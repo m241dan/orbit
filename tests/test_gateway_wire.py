@@ -1,6 +1,3 @@
-"""The gateway's wire: what a run network may reach as the runner carries it, the allow file it
-writes into the gateway, and the refusal report the gateway sends orbit serve."""
-
 from ipaddress import IPv4Network
 
 import pytest

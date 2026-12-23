@@ -1,10 +1,3 @@
-"""A lane that starts by itself: once kicked, it runs its roles' tasks one at a time, each in a
-snapshot of the base commit, shows busy while it does, starts none while blocked and skips those
-on a paused runtime or in a role the habitat isn't ready for, stops its task on the user's
-asking, even as it starts, forgets a runtime's outage once an agent on it ends its run but for
-the API not answering or the user's stop, and fails a task, or a review, whose role the session
-lacks without an agent; and the session's lanes, by name."""
-
 import asyncio
 from collections.abc import Collection
 
@@ -61,15 +54,11 @@ BUSY = BusyChanged(busy=True, lane="security")
 IDLE = BusyChanged(busy=False, lane="security")
 
 FAKE = "fake"
-"""A runtime other than Claude."""
 
 PENTEST = Role(instructions="Probe it.", verify=False, lane="security", runtime=FAKE)
-"""A role in the lane ``security``, on the fake runtime."""
 
 
 class Heard(Unpausable):
-    """Pauses no runtime, noting each runtime it hears from in :attr:`runtimes`."""
-
     def __init__(self) -> None:
         self.runtimes: list[str] = []
 
@@ -78,10 +67,9 @@ class Heard(Unpausable):
 
 
 class Lane:
-    """A board, what's published and what's posted, for runners of the lane ``security``,
-    blocked as :attr:`read_only` and :attr:`halted` say, skipping the tasks on the runtime
-    :attr:`paused` names, if any, pausing no runtime but noting those heard from in
-    :attr:`pauses`."""
+    """A board, what's published and what's posted, for runners of the lane ``security``, blocked as
+    :attr:`read_only` and :attr:`halted` say and skipping the tasks on the runtime :attr:`paused`
+    names."""
 
     def __init__(self) -> None:
         self.events: list[Event] = []
@@ -98,7 +86,6 @@ class Lane:
         self.events.append(event)
 
     def parts(self, desk: AgentDesk) -> LaneParts:
-        """What runners of the lane run with: ``desk``'s agents and :attr:`tasks`."""
         gate = SessionGate(lambda: self.halted, lambda: self.read_only)
         return LaneParts(
             desk,
@@ -131,7 +118,6 @@ class Lane:
             self.tasks.board.add(task)
 
     async def ran(self, runner: LaneRunner) -> None:
-        """Kick ``runner`` and wait until it stops."""
         self.stopped.clear()
         runner.kick()
         await asyncio.wait_for(self.stopped.wait(), 5)
@@ -334,7 +320,6 @@ def starting_through(lane: Lane) -> Gate:
 
 
 def agents_started(lane: Lane) -> list[str]:
-    """The tasks whose agents ``lane`` started, in order."""
     return [e.task_id for e in lane.events if isinstance(e, AgentStarted)]
 
 
@@ -372,8 +357,6 @@ async def test_cancelling_another_task_as_one_starts_leaves_it_running() -> None
 
 
 def failed_for_want_of(lane: Lane, role: str) -> None:
-    """Assert ``lane``'s one task failed without an agent, as the session has no role
-    ``role``, saying so."""
     message = f"No role named {role!r}."
     [task] = lane.tasks.board.tasks
     assert (task.status, task.reason, task.reason_detail) == ("error", f"Error: {message}", message)
@@ -458,8 +441,6 @@ async def test_a_run_started_as_the_last_one_ends_goes_on_showing_busy() -> None
 
 
 def lanes_of(lane: Lane) -> tuple[Lanes, LaneRunner]:
-    """The lanes ``build``, the planner's, ``security`` and one for reviews, with the runner of
-    ``security``."""
     security = lane.runner(claims_done)
     desk = desk_for(lane.publish, roles=WITH_SECURITY)
     review = LaneRunner("review", {"reviewer"}, lane.parts(desk))

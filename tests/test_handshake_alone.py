@@ -1,5 +1,3 @@
-"""Tests for the handshake on its own, with parts that record what it asks of them."""
-
 import asyncio
 import contextlib
 from collections.abc import Sequence
@@ -36,14 +34,9 @@ from orbit.wording import NO_STEPS_NOTE
 CATALOG = Catalog(workspaces=(), agents=(), triggers=(), lanes=())
 USAGE = UsageChanged(detail="fetched")
 OPEN = "open"
-"""The id of the host's open session."""
 
 
 class Parts:
-    """The parts of a control plane and a host as a handshake sees them, logging into ``log``
-    the events published, the envelopes resent and, as strings, what else it was asked to do;
-    ``missing`` is what the frontend missed, when it can catch up on it."""
-
     def __init__(self) -> None:
         self.log: list[Event | EventEnvelope | str] = []
         self.missing: Sequence[EventEnvelope] | None = None
@@ -108,8 +101,6 @@ class Parts:
     async def joined(
         self, since: int | None = None, session: str = OPEN, workspace: str | None = None
     ) -> Handshake:
-        """A handshake that welcomed a Hello giving ``since`` and joined ``session``, with the
-        log holding what the join did alone."""
         handshake = self.handshake()
         await handshake.hello(hello(since=since), "hi")
         self.log.clear()
@@ -318,8 +309,6 @@ async def test_a_closing_host_does_not_start_the_background() -> None:
 
 
 class Watched(Parts):
-    """Parts that note whether the handshake was ``listening`` as what was missed was read."""
-
     def __init__(self) -> None:
         super().__init__()
         self.handshake_seen: Handshake | None = None

@@ -1,5 +1,3 @@
-"""The envelopes commands and events travel in, and how the backend fills in events'."""
-
 import asyncio
 from typing import Any
 
@@ -82,8 +80,6 @@ def test_envelopes_refuse_unknown_fields(raw: dict[str, object]) -> None:
 
 
 def saved_session(usage: Source | None = None) -> WorkspaceHost:
-    """A session saved as ``session-1``, then ``session-2`` and so on, with usage from
-    ``usage``."""
     ids = iter(f"session-{n}" for n in range(1, 100))
     parts: dict[str, Any] = {"store": FakeStore(), "clock": Ticks(), "new_id": lambda: next(ids)}
     session = host_for(**parts)
@@ -92,8 +88,6 @@ def saved_session(usage: Source | None = None) -> WorkspaceHost:
 
 
 async def envelopes_until(session: WorkspaceHost, kind: type) -> list[EventEnvelope]:
-    """The session's envelopes up to and including the first holding a ``kind`` event, greeting
-    it first if it hasn't been."""
     envelopes: list[EventEnvelope] = []
     await greeted(session)
 

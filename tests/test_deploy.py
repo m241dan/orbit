@@ -1,5 +1,3 @@
-"""The container files in ``deploy/``, read as text: they match orbit and keep secrets out."""
-
 import itertools
 import json
 import os
@@ -50,40 +48,30 @@ PRIVATE_PYTHON = "/opt/orbit/.venv/bin/python"
 
 
 def service_text(compose: str, name: str) -> str:
-    """The lines of the service ``name`` in ``compose``, up to the next service or top-level key,
-    with the comments that follow it."""
     found = re.search(rf"^  {re.escape(name)}:\n(?P<body>(?:(?:    .*|\s*|#.*)\n)*)", compose, re.M)
     assert found, f"compose has no service {name}"
     return found["body"]
 
 
 COMPOSE = service_text(COMPOSE_FILE, "orbit")
-"""The orbit service, which the checks below read: the other services mount things of their own,
-and nginx publishes its port (see test_deploy_stack)."""
 
 
 def published_ports(compose: str) -> list[str]:
-    """The ports the service ``compose`` publishes under ``ports:``, as written."""
     found = re.search(r"^    ports:\n((?:      - .+\n)+)", compose, re.M)
     return re.findall(r'^      - "?([^"\n]+?)"?$', found[1], re.M) if found else []
 
 
 def healthcheck(compose: str) -> str:
-    """The healthcheck's command in ``compose``, or nothing without one."""
     found = re.search(r"^\s+healthcheck:\n\s+test: (.+)$", compose, re.M)
     return found.group(1) if found else ""
 
 
 def private_python_healthchecks(compose: str) -> list[str]:
-    """What follows orbit's Python in each healthcheck's shell command in ``compose``, commented
-    included."""
     return re.findall(rf'test: \["CMD-SHELL", "{re.escape(PRIVATE_PYTHON)} (.+)$', compose, re.M)
 
 
 @dataclass(frozen=True)
 class Stage:
-    """A Containerfile stage: its base image, its name (empty when it has none) and its body."""
-
     base: str
     name: str
     body: str
@@ -93,7 +81,6 @@ STAGE = re.compile(r"^FROM\s+(?P<base>\S+)(?:\s+AS\s+(?P<name>\S+))?\n", re.M | 
 
 
 def stages(containerfile: str) -> list[Stage]:
-    """The stages of ``containerfile``, in order, each with the instructions up to the next."""
     starts = list(STAGE.finditer(containerfile))
     ends = [start.start() for start in starts[1:]] + [len(containerfile)]
     return [
@@ -103,12 +90,10 @@ def stages(containerfile: str) -> list[Stage]:
 
 
 def stage_names(containerfile: str) -> list[str]:
-    """The names of the named stages in ``containerfile``."""
     return [stage.name for stage in stages(containerfile) if stage.name]
 
 
 def global_argument(containerfile: str, name: str) -> str | None:
-    """The default of the build argument ``name`` declared before the first ``FROM``, if any."""
     preamble = (
         containerfile[: first.start()] if (first := STAGE.search(containerfile)) else containerfile
     )
@@ -117,41 +102,34 @@ def global_argument(containerfile: str, name: str) -> str | None:
 
 
 def puts_on_path(containerfile: str, directory: str) -> bool:
-    """Whether ``containerfile`` sets ``PATH`` to include ``directory``."""
     return bool(
         re.search(rf"^\s*(?:ENV\s+)?PATH[=\s].*{re.escape(directory)}", containerfile, re.M)
     )
 
 
 def links(instructions: str) -> dict[str, str]:
-    """The target of each symbolic link ``instructions`` make with ``ln -s``, by the link's path."""
     found = re.findall(r"\bln\s+-sf?\s+(\S+)\s+(\S+)", instructions)
     return {link: target for target, link in found}
 
 
 def build_argument(compose: str, name: str) -> str | None:
-    """The value ``compose`` passes the build argument ``name``, if it passes one."""
     found = re.search(rf'^\s+{name}: "(.+)"$', compose, re.M)
     return found.group(1) if found else None
 
 
 @dataclass(frozen=True)
 class Mount:
-    """A mount's type, source and whether it's read-only."""
-
     type: str
     source: str
     read_only: bool = False
 
 
 def short_mount(source: str, read_only: bool) -> Mount:
-    """The mount ``source:target`` gives: a bind for a path or a variable, else a named volume."""
     kind = "bind" if source.startswith((".", "/", "~", "${")) else "volume"
     return Mount(kind, source, read_only)
 
 
 def mounts(compose: str) -> dict[str, Mount]:
-    """Each mount in ``compose``, in the short syntax, by its target."""
     return {
         short["target"]: short_mount(short["source"], short["read_only"] is not None)
         for short in SHORT_MOUNT.finditer(compose)
@@ -159,25 +137,21 @@ def mounts(compose: str) -> dict[str, Mount]:
 
 
 def environment_value(containerfile: str, name: str) -> str | None:
-    """The value ``containerfile`` sets the environment variable ``name`` to, if it sets one."""
     found = re.search(rf"^\s*(?:ENV\s+)?{name}=(\S+?)(?:\s+\\)?$", containerfile, re.M)
     return found.group(1) if found else None
 
 
 def environment(containerfile: str, name: str) -> str:
-    """The value ``containerfile`` sets the environment variable ``name`` to."""
     value = environment_value(containerfile, name)
     assert value is not None, f"the Containerfile doesn't set {name}"
     return value
 
 
 def copies_secret(line: str) -> bool:
-    """Whether the Containerfile ``line`` copies something named like a credential."""
     return bool(re.match(r"(COPY|ADD)\s", line) and SECRET.search(line))
 
 
 def secret_lines(containerfile: str) -> list[str]:
-    """The lines of ``containerfile`` that copy a credential into the image or set the API key."""
     lines = [line.strip() for line in containerfile.splitlines()]
     return [line for line in lines if copies_secret(line) or "ANTHROPIC_API_KEY" in line]
 
@@ -413,8 +387,6 @@ SETUP = (ROOT / "deploy" / "setup.sh").read_text()
 
 
 def runs_a_tool_in_orbit(text: str) -> bool:
-    """Whether ``text`` runs ``claude`` or ``kiro-cli`` in the orbit service, with
-    podman-compose's ``exec`` or ``run --entrypoint``."""
     return bool(
         re.search(r"\bexec\s+(?:-\S+\s+)*orbit\s+(?:claude|kiro-cli)\b", text)
         or re.search(r"--entrypoint\s+(?:claude|kiro-cli)\s+orbit\b", text)
@@ -422,8 +394,6 @@ def runs_a_tool_in_orbit(text: str) -> bool:
 
 
 def deploy_texts() -> dict[str, str]:
-    """The text of the root README, each doc under ``docs/serving/`` and each file in
-    ``deploy/``, by its path."""
     paths = [
         ROOT / "README.md",
         *SERVING.glob("*.md"),
@@ -475,8 +445,6 @@ LOGIN_DOCS = {"README.md": (ROOT / "README.md").read_text(), "container.md": CON
 
 
 def shell_commands(text: str) -> list[list[str]]:
-    """The commands in ``text``'s ``sh`` blocks, each joined across backslash continuations and
-    split as the shell would."""
     blocks = re.findall(r"^```sh\n(.*?)^```", text, re.M | re.S)
     return [
         shlex.split(line, comments=True)
@@ -487,8 +455,6 @@ def shell_commands(text: str) -> list[list[str]]:
 
 
 def tools_runs(text: str, tool: str) -> list[list[str]]:
-    """The options, up to and including the image, of each ``podman run`` of the orbit-tools
-    image's ``tool`` in ``text``'s shell blocks."""
     return [
         command[2 : command.index(TOOLS_IMAGE) + 1]
         for command in shell_commands(text)
@@ -499,8 +465,6 @@ def tools_runs(text: str, tool: str) -> list[list[str]]:
 
 
 def without_identity(options: list[str]) -> list[str]:
-    """``options`` without ``--rm``, ``-it``, and ``--user`` and ``--userns`` with their values,
-    which differ between setup.sh's command and the docs'."""
     return [
         option
         for previous, option in zip(["", *options], options, strict=False)
@@ -510,8 +474,6 @@ def without_identity(options: list[str]) -> list[str]:
 
 
 def volume_targets(options: list[str]) -> dict[str, str]:
-    """The path each volume in ``options``' ``-v`` mounts is mounted at, by its name without the
-    ``deploy_`` project prefix."""
     return {
         source.removeprefix("deploy_"): target
         for previous, mount in zip(["", *options], options, strict=False)
@@ -521,7 +483,6 @@ def volume_targets(options: list[str]) -> dict[str, str]:
 
 
 SETUP_CLAUDE_OPTIONS = without_identity(shlex.split(CLAUDE_RUN.format(ids="1000:1000")))
-"""setup.sh's options for the orbit-tools image's claude, apart from its user."""
 
 
 @pytest.mark.parametrize("doc", LOGIN_DOCS)
@@ -553,7 +514,6 @@ def test_a_docs_claude_login_drifting_from_setups_options_is_caught(
 
 
 def orbit_volume_targets() -> dict[str, str]:
-    """The path the orbit service mounts each named volume at, by the volume's name."""
     return {short["source"]: short["target"] for short in SHORT_MOUNT.finditer(COMPOSE)}
 
 
@@ -607,7 +567,6 @@ LAUNCHER = re.compile(
 
 
 def launchers(body: str) -> dict[str, str]:
-    """The script each ``RUN`` in ``body`` writes in place of any file, made executable, by path."""
     return {
         found["path"]: found["script"].replace("\\n", "\n")
         for step in instructions(body)
@@ -670,32 +629,26 @@ PACKAGE_MANAGER = re.compile(r"\b(?:apt-get|apt|dnf|yum|apk)\b")
 
 @dataclass(frozen=True)
 class Instruction:
-    """A Containerfile instruction's keyword and its arguments, continuation lines included."""
-
     keyword: str
     arguments: str
 
 
 def instructions(body: str) -> list[Instruction]:
-    """The instructions in the stage ``body``, in order, leaving out comments."""
     return [
         Instruction(found["keyword"], found["arguments"]) for found in INSTRUCTION.finditer(body)
     ]
 
 
 def final_instructions(containerfile: str) -> list[Instruction]:
-    """The instructions of the last stage of ``containerfile``."""
     return instructions(stages(containerfile)[-1].body)
 
 
 def final_user(body: str) -> str:
-    """The user the stage ``body`` ends as, or nothing when it sets none."""
     users = [step.arguments for step in instructions(body) if step.keyword == "USER"]
     return users[-1] if users else ""
 
 
 def runs_package_manager(body: str) -> bool:
-    """Whether a ``RUN`` in the stage ``body`` calls a package manager."""
     return any(
         step.keyword == "RUN" and PACKAGE_MANAGER.search(step.arguments)
         for step in instructions(body)
@@ -703,7 +656,6 @@ def runs_package_manager(body: str) -> bool:
 
 
 def step_after(steps: list[Instruction], keyword: str, arguments: str) -> Instruction | None:
-    """The instruction in ``steps`` right after the one with ``keyword`` and ``arguments``."""
     found = [
         following
         for step, following in itertools.pairwise(steps)
@@ -755,12 +707,10 @@ PRIVATE_DIRECTORIES = [
 
 
 def one_line(arguments: str) -> str:
-    """The instruction ``arguments`` on one line, with continuations joined and spaces collapsed."""
     return " ".join(arguments.replace("\\\n", " ").split())
 
 
 def final_commands(containerfile: str) -> list[str]:
-    """The commands of each ``RUN`` in ``containerfile``'s last stage, each on one line."""
     return [
         one_line(step.arguments)
         for step in final_instructions(containerfile)
@@ -769,7 +719,6 @@ def final_commands(containerfile: str) -> list[str]:
 
 
 def falls_back_to_creating(command: str) -> bool:
-    """Whether ``command`` makes the group and the user only when getent finds no build id."""
     user = USER_FALLBACK.search(command)
     return (
         GROUP_FALLBACK.search(command) is not None
@@ -779,7 +728,6 @@ def falls_back_to_creating(command: str) -> bool:
 
 
 def directory_options(command: str) -> dict[str, dict[str, str]]:
-    """The options of each ``install -d`` in ``command``, by the directory it makes."""
     return {
         path: dict(itertools.batched(found["options"].split(), 2, strict=True))
         for found in INSTALL_DIRECTORY.finditer(command)
@@ -788,7 +736,6 @@ def directory_options(command: str) -> dict[str, dict[str, str]]:
 
 
 def final_directory_options(containerfile: str) -> dict[str, dict[str, str]]:
-    """The options of each ``install -d`` in ``containerfile``'s last stage, by directory."""
     return {
         path: options
         for command in final_commands(containerfile)
@@ -860,28 +807,20 @@ def test_only_the_toolchain_tools_bootstrap_and_final_stages_run_a_package_manag
 
 APK_ADD = re.compile(r"^apk add --no-cache (?P<packages>[\w. -]+?) && install -d /usr/local/bin$")
 BOOTSTRAP_PACKAGES = {"git", "ca-certificates", "shadow", "posix-libc-utils"}
-"""What the bootstrap stage installs: git, CA certificates and the user tools the agent slice's
-user step uses, shadow's useradd and posix-libc-utils' getent."""
 FINAL_PACKAGES = {"git", "shadow", "posix-libc-utils", "ca-certificates"}
-"""What the final stage installs: git, the user tools its user step uses, and CA certificates."""
 
 
 def stage_runs(body: str) -> list[str]:
-    """The commands of each ``RUN`` in the stage ``body``, each on one line."""
     return [one_line(step.arguments) for step in instructions(body) if step.keyword == "RUN"]
 
 
 def apk_packages(body: str) -> set[str] | None:
-    """The packages the stage ``body`` installs, if its one ``RUN`` calling a package manager is
-    an ``apk add --no-cache`` that then makes ``/usr/local/bin``; none otherwise."""
     runs = [run for run in stage_runs(body) if PACKAGE_MANAGER.search(run)]
     found = APK_ADD.match(runs[0]) if len(runs) == 1 else None
     return set(found["packages"].split()) if found else None
 
 
 def bootstrap_packages(containerfile: str) -> set[str] | None:
-    """The packages ``containerfile``'s ``bootstrap`` stage installs, if its only ``RUN`` is
-    its ``apk add``; none if it runs anything else, or nothing."""
     body = named_stage(containerfile, "bootstrap").body
     return apk_packages(body) if len(stage_runs(body)) == 1 else None
 
@@ -965,7 +904,6 @@ UV_IMAGE = re.compile(
 
 
 def tool_install(containerfile: str, marker: str) -> str:
-    """The ``orbit-tools`` stage's ``RUN`` that mentions ``marker``, on one line, or nothing."""
     runs = [
         one_line(step.arguments)
         for step in instructions(named_stage(containerfile, "orbit-tools").body)
@@ -975,7 +913,6 @@ def tool_install(containerfile: str, marker: str) -> str:
 
 
 def installed_tools(install: str) -> set[str]:
-    """The names of the files ``install`` puts in the ``orbit-tools`` stage's bin directory."""
     found = TOOLS_INSTALL.search(install)
     return (
         {posixpath.basename(path.strip('"')) for path in found["files"].split()} if found else set()
@@ -983,19 +920,16 @@ def installed_tools(install: str) -> set[str]:
 
 
 def checks_before_unpacking(install: str) -> bool:
-    """Whether ``install`` checks the archive's sha256 against Kiro's index before unpacking it."""
     checked, unpacked = install.find("sha256sum -c"), install.find("zipfile -e")
     return "/stable/index.json" in install and -1 < checked < unpacked
 
 
 def checks_before_installing(install: str) -> bool:
-    """Whether ``install`` checks Claude's binary against its release manifest before keeping it."""
     checked, installed = install.find("sha256sum -c"), install.find(f"-t {TOOLS_BIN}")
     return "/manifest.json" in install and -1 < checked < installed
 
 
 def final_sources(containerfile: str) -> set[str]:
-    """The stages and images ``containerfile``'s last stage copies or mounts anything from."""
     return {
         found["source"]
         for step in final_instructions(containerfile)
@@ -1082,7 +1016,6 @@ CHROMIUM_DEPS = re.compile(r"\bplaywright@(?P<version>\S+) install-deps chromium
 
 
 def chromium_deps_versions(body: str) -> list[str]:
-    """The Playwright versions whose ``install-deps chromium`` the stage ``body`` runs."""
     return [
         found["version"]
         for step in instructions(body)
@@ -1198,39 +1131,33 @@ DEPENDENCY_SYNC = "RUN uv sync --frozen --no-dev --all-extras --no-install-proje
 
 
 def named_stage(containerfile: str, name: str) -> Stage:
-    """The stage of ``containerfile`` called ``name``."""
     found = [stage for stage in stages(containerfile) if stage.name == name]
     assert found, f"the Containerfile has no stage {name}"
     return found[0]
 
 
 def bundle_stage(containerfile: str) -> str:
-    """The instructions of ``containerfile``'s ``orbit-bundle`` stage."""
     return named_stage(containerfile, "orbit-bundle").body
 
 
 def run_commands(body: str) -> list[str]:
-    """The commands of each ``RUN`` in the stage ``body``, continuation lines joined."""
     return [
         step.arguments.replace("\\\n", " ") for step in instructions(body) if step.keyword == "RUN"
     ]
 
 
 def uv_syncs(body: str) -> list[str]:
-    """The options of each ``uv sync`` the stage ``body`` runs, in order."""
     return [
         found["options"] for command in run_commands(body) for found in UV_SYNC.finditer(command)
     ]
 
 
 def syncs_frozen_without_dev(body: str) -> bool:
-    """Whether the stage ``body`` syncs, and every ``uv sync`` in it is frozen and skips dev."""
     syncs = uv_syncs(body)
     return bool(syncs) and all({"--frozen", "--no-dev"} <= set(sync.split()) for sync in syncs)
 
 
 def asks_for_python(body: str, version: str) -> bool:
-    """Whether the stage ``body`` syncs or installs with uv on Python ``version``."""
     wanted = re.compile(rf"(?:^|\s){re.escape(version)}(?:\s|$)")
     on_sync = any(
         re.search(rf"--python[=\s]+{re.escape(version)}(?:\s|$)", sync) for sync in uv_syncs(body)
@@ -1244,7 +1171,6 @@ def asks_for_python(body: str, version: str) -> bool:
 
 
 def is_under_orbit(path: str | None) -> bool:
-    """Whether ``path`` lies inside ``/opt/orbit``, the only directory the final stage copies."""
     return path is not None and posixpath.normpath(path).startswith("/opt/orbit/")
 
 
@@ -1361,7 +1287,6 @@ PYTHON_INSTALL = "RUN uv python install 3.14"
 
 
 def context_sources(step: Instruction) -> list[str]:
-    """The build-context paths the ``COPY`` ``step`` copies: none for another step or image."""
     words = step.arguments.split()
     from_elsewhere = any(word.startswith("--from") for word in words)
     return (
@@ -1372,7 +1297,6 @@ def context_sources(step: Instruction) -> list[str]:
 
 
 def steps_before_checkout(body: str) -> list[Instruction]:
-    """The instructions of the stage ``body`` before it copies the whole checkout."""
     steps = instructions(body)
     found = [index for index, step in enumerate(steps) if context_sources(step) == ["."]]
     assert found, "the stage doesn't copy the whole checkout"
@@ -1380,12 +1304,10 @@ def steps_before_checkout(body: str) -> list[Instruction]:
 
 
 def steps_before_first_copy(body: str) -> list[Instruction]:
-    """The instructions of the stage ``body`` before it copies anything from the build context."""
     return list(itertools.takewhile(lambda step: not context_sources(step), instructions(body)))
 
 
 def installs_python(steps: list[Instruction], version: str) -> bool:
-    """Whether a ``RUN`` in ``steps`` installs Python ``version`` with uv."""
     wanted = re.compile(rf"(?:^|\s){re.escape(version)}(?:\s|$)")
     return any(
         wanted.search(found["versions"])
@@ -1396,7 +1318,6 @@ def installs_python(steps: list[Instruction], version: str) -> bool:
 
 
 def syncs_without_the_project(steps: list[Instruction]) -> bool:
-    """Whether a ``RUN`` in ``steps`` syncs the locked dependencies without installing orbit."""
     return any(
         "--no-install-project" in found["options"].split()
         for step in steps
@@ -1406,7 +1327,6 @@ def syncs_without_the_project(steps: list[Instruction]) -> bool:
 
 
 def copied_from_context(steps: list[Instruction]) -> set[str]:
-    """The build-context paths the ``COPY`` instructions in ``steps`` copy."""
     return {source for step in steps for source in context_sources(step)}
 
 
@@ -1469,7 +1389,6 @@ WEB_ENTRYPOINT = [
 
 
 def stage_steps(containerfile: str, name: str, keyword: str) -> list[str]:
-    """The arguments of each ``keyword`` instruction in ``containerfile``'s stage ``name``."""
     body = named_stage(containerfile, name).body
     return [step.arguments for step in instructions(body) if step.keyword == keyword]
 
@@ -1551,18 +1470,13 @@ case "$*" in
     *"$LISTING") printf '%s' "${STANDIN_LEFTOVER:-}" ;;
 esac
 """
-"""A stand-in podman-compose, logging each call with the directory it ran in and what it was
-given to write: the habitat builds with ``STANDIN_BUILD``'s status, the batch starts with
-``STANDIN_START``'s or hangs for ``STANDIN_HANG`` seconds, ``orbit batch status`` says
-``STANDIN_STATUS``, ``orbit batch delete`` ends with ``STANDIN_DELETE``'s status, and the
-runner's containers labelled ``orbit.started-by`` are
-``STANDIN_LEFTOVER``'s lines of an id and that label's value, listed only for the key-only filter
-and format a real runner would answer."""
+"""A stand-in podman-compose, logging each call: ``STANDIN_BUILD`` and ``STANDIN_DELETE`` give the
+habitat build's and ``orbit batch delete``'s status, ``STANDIN_START`` the batch start's or
+``STANDIN_HANG`` its seconds of hanging, ``STANDIN_STATUS`` what ``orbit batch status`` says, and
+``STANDIN_LEFTOVER`` the runner's labelled containers."""
 
 
 def word_smoke_status(state: BatchState, repo_state: RepoState, reason: str, phase: int) -> str:
-    """What ``orbit batch status`` says of a smoke batch in ``state`` over /projects/orbit, its
-    repository in ``repo_state`` for ``reason`` at ``phase``, in the CLI's own wording."""
     stage = StageSpec(title="Smoke test", goal="Add 'smoke test' to docs/log.md.")
     progress = RepoProgress(
         repo="/projects/orbit",
@@ -1578,15 +1492,10 @@ def word_smoke_status(state: BatchState, repo_state: RepoState, reason: str, pha
 
 
 LANDED_STATUS = word_smoke_status("finished", "done", "", 1)
-"""What ``orbit batch status`` says of a smoke batch whose task landed."""
 
 
 @dataclass(frozen=True)
 class StackRun:
-    """How ``deploy/smoke.sh stack`` ran: its ``status``, its ``output`` and ``errors``, the URLs
-    it curled, the podman-compose calls it made, each after the directory it ran in, and what
-    those calls were given to write."""
-
     status: int
     output: str
     errors: str
@@ -1596,9 +1505,6 @@ class StackRun:
 
 
 def run_stack(tmp_path: Path, env_file: str | None, environment: dict[str, str]) -> StackRun:
-    """How ``deploy/smoke.sh stack`` ran from a copy of ``deploy/`` beside ``env_file`` as its
-    ``.env``, with stand-in podman, podman-compose and curl, ``orbit batch status`` saying the
-    task landed, and ``environment`` added."""
     deploy = tmp_path / "repo" / "deploy"
     deploy.mkdir(parents=True)
     shutil.copy(SMOKE, deploy / "smoke.sh")
@@ -1648,12 +1554,9 @@ def run_stack(tmp_path: Path, env_file: str | None, environment: dict[str, str])
 
 
 SMOKE_PROJECTS = {"ORBIT_PROJECTS": "/projects"}
-"""The projects folder the stack runs below have, as deploy/.env would set it."""
 
 
 def run_smoke_stack(tmp_path: Path, env_file: str | None, environment: dict[str, str]) -> str:
-    """The URLs ``deploy/smoke.sh stack`` curls, run as :func:`run_stack` does, with a projects
-    folder, asserting it passes."""
     ran = run_stack(tmp_path, env_file, {**SMOKE_PROJECTS, **environment})
     assert ran.status == 0, ran.errors
     return "".join(f"{url}\n" for url in ran.curled)
@@ -1689,15 +1592,11 @@ def test_the_smoke_stack_check_ignores_a_commented_web_port(tmp_path: Path) -> N
 
 @dataclass(frozen=True)
 class SmokeRun:
-    """What a run of ``deploy/smoke.sh`` did: its ``result`` and the podman ``calls`` it made."""
-
     result: subprocess.CompletedProcess[str]
     calls: list[str]
 
 
 def run_smoke_image(tmp_path: Path, failing: str | None) -> SmokeRun:
-    """The run of ``deploy/smoke.sh`` from a copy of ``deploy/``, with a stand-in podman that logs
-    each call and exits 1 on the subcommand ``failing``, if any."""
     deploy = tmp_path / "repo" / "deploy"
     deploy.mkdir(parents=True)
     shutil.copy(SMOKE, deploy / "smoke.sh")
@@ -1780,7 +1679,6 @@ S1_ISOLATION = {
         "cgroups": "enabled",
     }
 }
-"""Spike S1's override of the Podman image's containers.conf, turning isolation back on."""
 CGROUP_MOVE = (
     "for p in $(cat /sys/fs/cgroup/cgroup.procs); "
     'do echo "$p" > /sys/fs/cgroup/init/cgroup.procs 2>/dev/null || true; done'
@@ -1790,20 +1688,16 @@ FUSE_SETTINGS = (
     '[storage.options.overlay]\nmount_program = "/usr/bin/fuse-overlayfs"\n'
     'mountopt = "nodev,fsync=0"\n'
 )
-"""The overlay settings of the Podman image's storage.conf, which mount with fuse-overlayfs."""
 NATIVE_SETTINGS = '[storage.options.overlay]\nmountopt = "nodev"\n'
 NATIVE_MARK = ".orbit-native-overlay"
 WRITTEN_FILE = re.compile(r"printf '(?P<text>[^']*)' > (?P<path>/etc/\S+)")
 
 
 def runner_stage(containerfile: str) -> str:
-    """The instructions of ``containerfile``'s ``orbit-runner`` stage."""
     return named_stage(containerfile, "orbit-runner").body
 
 
 def written_files(body: str) -> dict[str, str]:
-    """The text each ``RUN`` in the stage ``body`` writes with ``printf`` under ``/etc``, by
-    path."""
     return {
         found["path"]: found["text"].replace("\\n", "\n")
         for run in stage_runs(body)
@@ -1812,15 +1706,11 @@ def written_files(body: str) -> dict[str, str]:
 
 
 def isolation_override(containerfile: str) -> dict[str, object]:
-    """The settings the runner stage's containers.conf drop-in holds, or none when it writes
-    none."""
     text = written_files(runner_stage(containerfile)).get(ISOLATED_CONF)
     return tomllib.loads(text) if text is not None else {}
 
 
 def does_cgroup_step(script: str) -> bool:
-    """Whether the entry ``script`` moves every process out of the cgroup's root, leaving alone
-    one that's gone, then enables the cpu, memory and pids controllers, stopping on any error."""
     lines = script.splitlines()
     step = [
         "mkdir -p /sys/fs/cgroup/init",
@@ -1831,22 +1721,17 @@ def does_cgroup_step(script: str) -> bool:
 
 
 def rootless_check(script: str) -> str:
-    """The entry ``script`` up to its cgroup step, ending with ``echo started`` in its place, so
-    a test can run its check alone."""
     lines = script.splitlines()
     return "\n".join([*lines[: lines.index(STORAGE_STEP_START)], "echo started\n"])
 
 
 def storage_step(script: str) -> str:
-    """The entry ``script``'s choice of storage alone: from its first line to its cgroup step."""
     lines = script.splitlines()
     first, after = lines.index(STORAGE_STEP_START), lines.index("mkdir -p /sys/fs/cgroup/init")
     return "\n".join(["set -eu", *lines[first:after], ""])
 
 
 def run_storage_step(tmp_path: Path, *, mounts: bool) -> str:
-    """The storage settings left by the entry's storage step, run on the store ``tmp_path/store``
-    with a ``mount`` that works or fails as ``mounts`` says."""
     tools = tmp_path / "tools"
     tools.mkdir()
     for name, status in (("mount", 0 if mounts else 32), ("umount", 0)):
@@ -1871,7 +1756,6 @@ def run_storage_step(tmp_path: Path, *, mounts: bool) -> str:
 
 
 def run_rootless_check(tmp_path: Path, uid_map: str) -> subprocess.CompletedProcess[str]:
-    """A run of the runner entry's check, reading ``uid_map`` as its own uid map."""
     script = launchers(runner_stage(CONTAINERFILE))[RUNNER_START]
     (tmp_path / "uid_map").write_text(uid_map)
     (tmp_path / "check").write_text(rootless_check(script))
@@ -2019,19 +1903,14 @@ def test_the_containerfile_header_says_how_to_build_the_runner_image() -> None:
 PODMAN_REMOTE = "/usr/local/bin/podman-remote"
 PINNED_SHA256 = re.compile(r"^ARG PODMAN_REMOTE_SHA256_(?P<arch>AMD64|ARM64)=[0-9a-f]{64}$", re.M)
 CHECKSUM_CHECK = 'echo "${checksum} ${work}/${package}" | sha256sum -c -'
-"""The podman-remote install's check of the download against this machine's pinned sha256, on
-one line."""
 
 
 def podman_remote_install(containerfile: str) -> str:
-    """The ``toolchain`` stage's ``RUN`` that installs podman-remote, on one line, or nothing."""
     runs = stage_runs(named_stage(containerfile, "toolchain").body)
     return next((run for run in runs if PODMAN_REMOTE in run), "")
 
 
 def checks_podman_remote_before_installing(install: str) -> bool:
-    """Whether ``install`` downloads podman-remote's pinned release and checks it against the
-    sha256 pinned for its architecture before installing it."""
     downloaded = install.find("releases/download/v${PODMAN_REMOTE_VERSION}/")
     checked, installed = install.find(CHECKSUM_CHECK), install.find(PODMAN_REMOTE)
     pinned = all(
@@ -2090,10 +1969,8 @@ SHARED_VOLUMES = {
     f"{STATE}/mirrors": Mount("volume", "orbit-mirrors"),
     f"{STATE}/contracts": Mount("volume", "orbit-contracts"),
 }
-"""The directories orbit and the runner share, at the same paths in both."""
 SOCKET = {"/run/orbit": Mount("volume", "runner-sock")}
 AUTH_FILE = "/run/orbit-auth/auth.json"
-"""Where the runner's Podman finds the registry logins compose mounts."""
 RUNNER_COMMAND = [
     "--socket",
     "/run/orbit/runner.sock",
@@ -2117,7 +1994,6 @@ RUNNER_COMMAND = [
 
 
 def runner_mounts(compose: str) -> dict[str, Mount]:
-    """Each mount of the runner service in ``compose``, by its target."""
     return mounts(service_text(compose, "runner"))
 
 
@@ -2268,9 +2144,6 @@ exit 0
 
 @dataclass(frozen=True)
 class LoadRun:
-    """A run of ``load-images.sh``: its exit status and output, and the podman and podman-compose
-    commands it ran, in order."""
-
     status: int
     output: str
     commands: list[str]
@@ -2283,9 +2156,8 @@ def run_load_images(
     before: Mapping[str, str] | None = None,
     after: Mapping[str, str] | None = None,
 ) -> LoadRun:
-    """Run ``load-images.sh`` from a copy of ``deploy/`` with stand-ins for podman and
-    podman-compose, those holding ``failing`` failing when it's given, and ``env`` as its
-    ``.env`` when given. The runner's ``image inspect`` answers each image's id from ``before``
+    """Run ``load-images.sh`` with stand-ins for podman and podman-compose, those holding
+    ``failing`` failing. The runner's ``image inspect`` answers each image's id from ``before``
     until a load has run and from ``after`` once one has, failing for an image missing there."""
     deploy = tmp_path / "deploy"
     deploy.mkdir()
@@ -2318,8 +2190,6 @@ def run_load_images(
 
 
 def make_load_bin(tmp_path: Path) -> Path:
-    """The ``bin`` directory under ``tmp_path`` holding the podman and podman-compose stand-ins
-    and the tools ``load-images.sh`` and they use, made for the run."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     for name in ("podman", "podman-compose"):
@@ -2333,7 +2203,6 @@ def make_load_bin(tmp_path: Path) -> Path:
 
 
 def write_image_ids(path: Path, ids: Mapping[str, str]) -> None:
-    """Write ``ids`` to ``path`` as the stand-in reads them: an image and its id on each line."""
     path.write_text("".join(f"{image} {image_id}\n" for image, image_id in ids.items()))
 
 
@@ -2359,7 +2228,6 @@ def test_load_images_builds_the_tools_and_bootstrap_images_then_loads_three_into
 
 
 def load_builds(run: LoadRun) -> list[str]:
-    """The ``podman build`` commands ``run`` ran, in order."""
     return [command for command in run.commands if command.startswith("podman build ")]
 
 
@@ -2408,7 +2276,6 @@ NEW_IDS = {image: f"new-{index}" for index, image in enumerate(LOADED_IMAGES)}
 
 
 def removals(run: LoadRun) -> list[str]:
-    """The ``rmi`` commands ``run`` ran through the runner, in order."""
     return [command for command in run.commands if " podman rmi " in command]
 
 
@@ -2484,7 +2351,6 @@ TEST_PODMAN_VOLUMES = {
     "/run/podman-test": Mount("volume", "podman-test-sock"),
     "/var/lib/orbit-test": Mount("volume", "podman-test-scratch"),
 }
-"""The test Podman's socket and scratch, which the habitat-dev override shares with the runner."""
 TEST_PODMAN_OPTIONS = [
     "--test-socket",
     "/run/podman-test/podman.sock",
@@ -2519,8 +2385,6 @@ def test_a_habitat_dev_runner_command_drifting_from_the_base_is_caught() -> None
 
 
 def read_test_podman_isolation(compose: str) -> dict[str, object]:
-    """The settings the habitat-dev override's test Podman writes to its containers.conf
-    drop-in, or none when it writes none."""
     script = yaml.safe_load(compose)["services"]["podman-test"]["command"][-1]
     found = {
         match["path"]: match["text"].replace("\\n", "\n") for match in WRITTEN_FILE.finditer(script)
@@ -2530,8 +2394,6 @@ def read_test_podman_isolation(compose: str) -> dict[str, object]:
 
 
 TEST_PODMAN_ISOLATION = {"containers": {**S1_ISOLATION["containers"], "netns": "none"}}
-"""S1's override as the test Podman writes it: its containers on no network unless they ask for
-one, so a check's container doesn't reach out past the allow-list by default."""
 
 
 def test_the_test_podmans_containers_get_no_network_by_default() -> None:

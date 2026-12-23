@@ -1,6 +1,3 @@
-"""A lane rechecks the halt before each task or review it starts: a halt that lands as one ends,
-while its divert is still held open, starts no other."""
-
 import asyncio
 from collections.abc import Sequence
 
@@ -54,8 +51,7 @@ class Halting:
         self.gate = SessionGate(lambda: self.halt.halted)
         self.tasks = Tasks(TaskBoard(), self.publish)
 
-    async def quiet(self, event: Event) -> None:
-        """Publishes nothing."""
+    async def quiet(self, event: Event) -> None: ...
 
     async def held_divert(self) -> tuple[Sequence[EventEnvelope], str | None]:
         self.diverting.set()
@@ -73,13 +69,10 @@ class Halting:
     def desk(
         self, tree: FakeTree, *scripts: Script, reviewers: Sequence[Script] = ()
     ) -> tuple[AgentDesk, ScriptedLauncher]:
-        """A desk in ``tree`` whose tasks run through agents playing ``scripts`` and reviews
-        through ``reviewers``, publishing into the session, with the launcher that plays them."""
         desk, launcher = build_desk(self.publish, *scripts, reviewers=reviewers, tree=tree)
         return desk, launcher
 
     def add(self, role: str | None = None) -> str:
-        """Add a task, as ``role`` if given; returns its id."""
         spec = TaskSpec(prompt="Do it.") if role is None else TaskSpec(prompt="Do it.", role=role)
         return self.tasks.board.add(spec)
 

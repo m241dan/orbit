@@ -1,5 +1,3 @@
-"""Handing the repository over: what answering the offer of it does, and in what order."""
-
 import asyncio
 from collections.abc import Sequence
 
@@ -24,8 +22,6 @@ COMMAND_ID = "c1"
 
 
 class Effects:
-    """What a handover did, in order, through the fakes of its parts."""
-
     def __init__(self) -> None:
         self.log: list[object] = []
         self.answerable = True

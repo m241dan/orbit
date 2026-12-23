@@ -1,7 +1,3 @@
-"""The images runs hold: a task's run, a check set's run and a turn each hold the digest they
-start from while they last, so a rebuild that supersedes it removes it only once they end, as
-the next removal after does."""
-
 import asyncio
 from datetime import UTC, datetime
 
@@ -51,7 +47,6 @@ REBUILT_HABITAT = "sha256:habitat-2"
 REBUILT_SLICE = "sha256:slice-2"
 CHECKOUT = "/state/checkouts/w1/coder"
 PLACE = RunPlace(CHECKOUT, CHECKOUT, ())
-"""Where the task's agent works: in the coder's checkout."""
 CHECKS = (LINT, TESTS)
 
 
@@ -98,13 +93,10 @@ async def ignore(event: Event) -> None:
 
 
 async def edits_nothing(root: str) -> object:
-    """The tree's fingerprint, which no one changes."""
     return "tree"
 
 
 async def proven_builder(runtime: FakeBuildRuntime, held: HeldImages) -> HabitatBuilder:
-    """A builder for ``w1`` building with ``runtime``, keeping what ``held`` holds, its
-    habitat built and proven on :data:`HABITAT_ID` and :data:`SLICE_ID`."""
     tree = tree_tracking(*TRACKED)
     detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), ignore))
     await detection.detect()
@@ -127,7 +119,6 @@ async def proven_builder(runtime: FakeBuildRuntime, held: HeldImages) -> Habitat
 
 
 async def rebuild(builder: HabitatBuilder) -> None:
-    """Build with ``builder`` and wait for the build, and its removal, to end."""
     builder.start("asked")
     await eventually(lambda: builder.activity == "idle", poll=0)
 
@@ -137,16 +128,12 @@ def record_of(builder: HabitatBuilder) -> HabitatRecord | None:
 
 
 def site_of(runtime: FakeBuildRuntime, builder: HabitatBuilder, held: HeldImages) -> ContainerSite:
-    """Where steps run from the slice ``builder``'s habitat was last proven on, in containers
-    of ``runtime``, holding their digest in ``held``."""
     return ContainerSite(
         RunSite(runtime, held), "w1", MIRROR, lambda: record_of(builder), FakeCheckouts()
     )
 
 
 def task_run(steps: PlacedSteps, site: ContainerSite) -> AgentRun:
-    """A coder's run of a task it claims done at once, verified with :data:`CHECKS` run by
-    ``steps`` at ``site``."""
 
     async def plays(call: Call, feed: Feed, watch: Watch) -> TurnEndReason:
         await call("get_task")
@@ -172,13 +159,10 @@ def task_run(steps: PlacedSteps, site: ContainerSite) -> AgentRun:
 
 
 def rebuilt_on_new_images(runtime: FakeBuildRuntime) -> None:
-    """Have ``runtime``'s next build and slice give new images."""
     runtime.habitat_id, runtime.slice_id = REBUILT_HABITAT, REBUILT_SLICE
 
 
 def find_step_images(runtime: FakeBuildRuntime) -> list[str]:
-    """The images ``runtime`` started containers on :data:`CHECKOUT` from, in order: the steps',
-    as a proof's mount a checkout of its own."""
     return [
         spec.image
         for _, spec in runtime.started
@@ -227,8 +211,6 @@ async def test_a_slice_a_finished_run_held_goes_with_the_next_removal() -> None:
 
 
 def unclaimed_check(steps: PlacedSteps, site: ContainerSite) -> asyncio.Future[object]:
-    """A check of a task with no claimed image, as a landing's recheck makes, of
-    :data:`CHECKS` run by ``steps`` at ``site``, started."""
     board = TaskBoard()
     task_id = board.add(TaskSpec(prompt="a"))
     verifier = Verifier(
@@ -268,7 +250,6 @@ async def test_a_recheck_keeps_its_slice_as_a_rebuild_between_its_steps_supersed
 
 
 def set_runs_at(site: ContainerSite, steps: PlacedSteps) -> SetRuns:
-    """The runs of the set ``slow``, with :data:`CHECKS` run by ``steps`` at ``site``."""
     tree = FakeTree()
     tree.setup = Setup(command=("uv", "sync"))
     set_site = quiet_set_site(tree, steps, ignore, StepImages(site))

@@ -1,8 +1,3 @@
-"""How contained runs reach orbit and every other host: the gateway's URL, asked of the runtime
-before every contained run, through the desk, and the variables sending their traffic through
-its proxy, the mirrors' among them in ``mirrors-only``; a host that can't start fails them as
-the runtime's failures do."""
-
 from collections.abc import Mapping
 from dataclasses import replace
 
@@ -40,14 +35,11 @@ PROXY_ENV = {
     "http_proxy": "http://orbit-gateway-fake:3128",
     "no_proxy": "orbit-gateway-fake,localhost,127.0.0.1,::1",
 }
-"""The variables sending runs' traffic through the fake gateway's proxy."""
 
 HOST_URL = "http://127.0.0.1:18779/mcp"
 
 
 class PortedHost(FakeHost):
-    """A host serving at :data:`HOST_URL`."""
-
     async def start(
         self,
         handler: CallHandler,
@@ -58,8 +50,7 @@ class PortedHost(FakeHost):
         return HOST_URL
 
 
-async def ignore(event: Event) -> None:
-    """Publish nothing."""
+async def ignore(event: Event) -> None: ...
 
 
 def make_desk(
@@ -103,10 +94,8 @@ async def test_a_gateway_the_runtime_refuses_is_asked_for_again_next_time() -> N
 
 
 ALLOW_LIST = HabitatSettings(network="allow-list", public_registries=("pypi.org",))
-"""Habitats with an allow-list of one public registry."""
 
 RECORD = start_habitat("w1", HabitatOrigin("repository", "Dockerfile", None), ("db.example",))
-"""A habitat whose runs may reach ``db.example``."""
 
 
 async def test_a_policy_tells_the_gateway_the_workspaces_list_and_the_report_token() -> None:
@@ -187,7 +176,6 @@ MIRRORS_ONLY = HabitatSettings(
     mirror_hosts=("pypi.example.com",),
     mirror_env={"PIP_INDEX_URL": "https://pypi.example.com/simple"},
 )
-"""Habitats reaching only a mirror of PyPI, named to pip by ``PIP_INDEX_URL``."""
 
 
 async def test_a_mirrors_only_route_names_the_mirrors_beside_the_proxy() -> None:
@@ -259,12 +247,9 @@ async def test_a_step_whose_host_cannot_start_fails_with_the_hosts_failure() -> 
 THREE_STEPS = tuple(
     VerificationStep(name=name, command=(name,)) for name in ("Lint", "Types", "Tests")
 )
-"""A verification of three steps."""
 
 
 def gated_images(runtime: FakeBuildRuntime) -> StepImages:
-    """Step images for ``w1``'s proven habitat, starting containers through ``runtime`` with
-    the variables a desk finds through ``runtime``'s gateway."""
     desk = make_desk(GatewayLink(runtime, "orbit", "w1"), PortedHost())
     record = replace(RECORD, state="proven", slice_digest="sha256:a")
     site = ContainerSite(
@@ -279,7 +264,6 @@ def gated_images(runtime: FakeBuildRuntime) -> StepImages:
 
 
 async def run_verification(images: StepImages) -> list[StepOutcome]:
-    """How each of :data:`THREE_STEPS` came out, run as one run by ``images``."""
     run = images.make_runner(PlacedSteps(), DigestSteps("sha256:a"))
     return [await run(step, "/c") for step in THREE_STEPS]
 

@@ -1,7 +1,3 @@
-"""The gateway's HTTPS proxy, in-process over loopback: names resolved by a stand-in, each
-``CONNECT`` it carries on piped to a local echo server, and its refusals reported to a stand-in
-for orbit serve."""
-
 import asyncio
 import contextlib
 import json
@@ -45,15 +41,12 @@ from orbit.agent.external.gateway_wire import encode_allowances
 from tests.waiting import eventually, pause_for
 
 PUBLIC = "93.184.216.34"
-"""An address the proxy takes for public, which the stand-in connects to the echo server."""
 
 PRIVATE = "10.1.2.3"
-"""A private address a mirror may be at, which the stand-in connects to the echo server too."""
 
 ALLOWED = "api.anthropic.com"
 TOKEN = "report-token"
 LOOPBACK_NETWORK = IPv4Network("127.0.0.0/8")
-"""The run network the tests' clients, on loopback, are on."""
 
 
 def bind_loopback() -> socket.socket:
@@ -61,7 +54,6 @@ def bind_loopback() -> socket.socket:
 
 
 def accepts(port: int) -> bool:
-    """Whether something accepts connections on ``port``, on loopback."""
     try:
         socket.create_connection(("127.0.0.1", port), timeout=1).close()
     except OSError:
@@ -70,14 +62,12 @@ def accepts(port: int) -> bool:
 
 
 async def started(task: asyncio.Task[None], sock: socket.socket) -> int:
-    """The port ``sock`` is bound to, once ``task`` accepts connections on it."""
     port: int = sock.getsockname()[1]
     await eventually(lambda: task.done() or accepts(port))
     return port
 
 
 async def echo(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-    """Send back what's sent, until the client closes."""
     while chunk := await reader.read(1024):
         writer.write(chunk)
         await writer.drain()
@@ -85,7 +75,6 @@ async def echo(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> No
 
 
 Handler = Callable[[asyncio.StreamReader, asyncio.StreamWriter], Awaitable[None]]
-"""What serves each connection to a stand-in upstream."""
 
 
 @dataclass
@@ -107,7 +96,6 @@ class Ticker:
 
     @staticmethod
     async def _ended_within(reader: asyncio.StreamReader, wait: timedelta) -> bool:
-        """Whether the other side closes within ``wait``, reading nothing it sends."""
         try:
             async with asyncio.timeout(wait.total_seconds()):
                 await reader.read()
@@ -129,9 +117,6 @@ async def echoing(handler: Handler = echo) -> AsyncIterator[int]:
 
 @dataclass
 class Reports:
-    """Stands in for orbit serve: notes each refusal report posted to it, with its
-    ``Authorization``."""
-
     posted: list[tuple[str, dict[str, str]]] = field(default_factory=list)
 
     async def take(self, request: Request) -> Response:
@@ -157,8 +142,6 @@ async def taking_reports(reports: Reports) -> AsyncIterator[int]:
 
 @dataclass(frozen=True)
 class Timeouts:
-    """How long the proxy waits for a client's head, or to connect, and lets a pipe idle."""
-
     connect: timedelta = PROXY_CONNECT_TIMEOUT
     idle: timedelta = timedelta(minutes=31)
 
@@ -169,8 +152,6 @@ DEFAULT_TIMEOUTS = Timeouts()
 def make_net(
     echo_port: int, names: Mapping[str, list[str]], timeouts: Timeouts = DEFAULT_TIMEOUTS
 ) -> ProxyNet:
-    """A proxy net resolving ``names`` as given, connecting :data:`PUBLIC` and :data:`PRIVATE`
-    to the echo server at ``echo_port``, and refusing to connect to any other."""
 
     async def resolve(host: str) -> list[str]:
         if host not in names:
@@ -193,8 +174,6 @@ def write_allowances(path: Path, egress: Egress, network: IPv4Network = LOOPBACK
 
 @dataclass(frozen=True)
 class Proxy:
-    """A proxy serving on ``port``, reading ``allow_file``, reporting to ``reports``."""
-
     port: int
     allow_file: Path
     reports: Reports
@@ -207,9 +186,8 @@ async def proxying(
     timeouts: Timeouts = DEFAULT_TIMEOUTS,
     upstream_handler: Handler = echo,
 ) -> AsyncIterator[Proxy]:
-    """A proxy before an echo server, or one serving with ``upstream_handler``, and a stand-in
-    for orbit serve, allowing :data:`ALLOWED` to loopback clients, serving until the block
-    ends."""
+    """A proxy before an echo server, or one serving with ``upstream_handler``, and a stand-in for
+    orbit serve, serving until the block ends."""
     reports = Reports()
     allow_file = tmp_path / "allow.json"
     write_allowances(allow_file, EgressList(frozenset({ALLOWED})))
@@ -226,7 +204,6 @@ async def proxying(
 
 
 async def ask(port: int, request: bytes) -> tuple[bytes, Streams]:
-    """The status line of the proxy at ``port``'s answer to ``request``, and the connection."""
     reader, writer = await asyncio.open_connection("127.0.0.1", port)
     writer.write(request)
     await writer.drain()
@@ -240,8 +217,6 @@ def connect_to(host: str, port: int = 443) -> bytes:
 
 
 async def closed(streams: Streams) -> bytes:
-    """What's left to read before the connection ``streams`` ends, once the client has said
-    it's done."""
     with contextlib.suppress(OSError):
         streams[1].write_eof()
     async with asyncio.timeout(5):

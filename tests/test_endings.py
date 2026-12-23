@@ -1,5 +1,3 @@
-"""Why tasks end: given up, in error, by a bug or out of time, worded for the board."""
-
 import pytest
 
 from orbit.agent.domain.endings import (

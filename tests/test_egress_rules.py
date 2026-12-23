@@ -1,5 +1,3 @@
-"""The gateway's relay rules: its listen address, its upstream, and the headers it passes."""
-
 import pytest
 
 from orbit.agent.domain.egress import (

@@ -1,5 +1,3 @@
-"""A lane cancelled as it starts a task still ends the task, which can then be run or removed."""
-
 import asyncio
 from collections.abc import Awaitable, Callable
 
@@ -35,12 +33,10 @@ from tests.lane_fakes import Gate, Hearing, running
 
 
 def gated(read_only: bool = False, halted: Callable[[], bool] = lambda: False) -> SessionGate:
-    """A session's gate, ``read_only`` or not, halted as ``halted`` says."""
     return SessionGate(halted, lambda: read_only)
 
 
 def ended_and_free(tasks: Tasks, task_id: str, reason: str) -> None:
-    """Assert task ``task_id`` was cancelled for ``reason``, and can run again and be removed."""
     state = tasks.board.get(task_id)
     assert (state.status, state.reason, state.reason_detail) == ("cancelled", reason, "")
     assert tasks.board.next_runnable() == task_id
@@ -100,8 +96,6 @@ async def test_a_review_lane_cancelled_while_starting_a_review_cancels_it() -> N
 
 
 def review_lane_for(gate: Gate, built: SessionGate) -> ReviewLane:
-    """A review lane behind the session's gate ``built`` with a review waiting, publishing
-    through ``gate``."""
     tasks = Tasks(TaskBoard(), gate)
     tasks.board.add(TaskSpec(prompt="Review it.", role=REVIEWER))
     desk = desk_for(gate, tree=FakeTree())
@@ -148,7 +142,6 @@ async def test_a_work_lane_cancelled_again_as_it_cancels_a_task_just_cancels_it(
 
 
 def hearing(gate: Gate) -> Hearing:
-    """A review lane hearing of the tasks on a new board publishing through ``gate``."""
     return Hearing(desk_for(gate, tree=FakeTree()), Tasks(TaskBoard(), gate))
 
 
@@ -190,8 +183,6 @@ async def test_a_work_lane_the_user_stops_as_it_closes_still_just_closes() -> No
 
 
 class Watched(WorkLane):
-    """A work lane that keeps the turn each of its runs runs as."""
-
     def __init__(self, desk: AgentDesk, tasks: Tasks, verifier: Verifier, review: Hearing) -> None:
         super().__init__(desk, tasks, verifier, beside_for(desk, tasks, review=review))
         self.turns: list[asyncio.Task[object]] = []
@@ -204,9 +195,6 @@ class Watched(WorkLane):
 
 
 async def stop_turns_mid_run(stop: Callable[[WorkTurns], Awaitable[None]]) -> None:
-    """Start a work lane's turn beside a review lane, ``stop`` the turns once its task has
-    started, and assert the turn ended cancelled, its task too, telling the review lane
-    nothing."""
     gate = Gate(lambda event: isinstance(event, TaskStarted))
     review = hearing(gate)
     tasks = review.tasks

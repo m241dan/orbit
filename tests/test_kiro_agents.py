@@ -1,7 +1,3 @@
-"""Kiro's agent configs: what one holds for each workspace level and web access, and the
-owner-only files they're written to under ``~/.kiro/agents``, removed after their run or, left
-over, a day later, and the same config as a container's home file."""
-
 import json
 import os
 from datetime import UTC, datetime, timedelta
@@ -31,8 +27,6 @@ def acp_config(
     tools: tuple[str, ...] = ("get_task", "complete_task"),
     model: str | None = None,
 ) -> dict[str, Any]:
-    """The V3 config of a Kiro agent at workspace ``level``, with ``web`` access or not, on
-    ``model``, whose role is granted orbit's ``tools``."""
     settings = Settings(workspace_level=level, web=web, model=model)
     launch = LaunchPlan(
         AGENT,
@@ -53,21 +47,17 @@ ORBIT_RULE = {
     "match": ["orbit/get_task", "orbit/complete_task"],
     "effect": "allow",
 }
-"""The rule that allows the orbit tools ``acp_config`` grants by default."""
 
 
 def allow(capability: str) -> dict[str, str]:
-    """The V3 rule that allows ``capability``."""
     return {"capability": capability, "effect": "allow"}
 
 
 def deny(capability: str) -> dict[str, str]:
-    """The V3 rule that denies ``capability``."""
     return {"capability": capability, "effect": "deny"}
 
 
 def aged(path: Path, age: timedelta) -> Path:
-    """``path``, written with ``{}`` and last modified ``age`` before ``NOW``."""
     path.write_text("{}")
     modified = (NOW - age).timestamp()
     os.utime(path, (modified, modified))

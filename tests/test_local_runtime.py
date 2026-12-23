@@ -1,7 +1,3 @@
-"""The local stand-in runtime the suite runs its agents and steps through: commands run here, in
-their directory, with their container's variables, until their block or their container ends;
-its images, slices and gateway are fixed answers."""
-
 import asyncio
 import os
 from pathlib import Path
@@ -26,7 +22,6 @@ SPEC = ContainerSpec(
 
 
 async def started(runtime: LocalRuntime) -> str:
-    """The id of a container ``runtime`` started from :data:`SPEC`."""
     return (await runtime.start(SPEC)).container_id
 
 

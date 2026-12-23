@@ -1,5 +1,3 @@
-"""Matching repositories' fingerprints wherever they move, and the notes on re-attaching."""
-
 import pytest
 
 from orbit.agent.domain.fingerprints import (

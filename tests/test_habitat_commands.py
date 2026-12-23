@@ -1,7 +1,3 @@
-"""``BuildHabitat``: the owner asking for a workspace's habitat to be built and proven, accepted
-once the build starts, and refused, with exactly one outcome, when habitats are off, the
-workspace has no Dockerfile or isn't served, a build runs, or the host is closing."""
-
 import asyncio
 
 import pytest
@@ -44,18 +40,15 @@ BUILD_W1 = BuildHabitat(workspace_id="w1")
 
 
 def _answers(event: Event) -> bool:
-    """Whether ``event`` is the outcome of the command :func:`send` sent."""
     return isinstance(event, CommandAccepted | CommandRefused) and event.command_id == COMMAND_ID
 
 
 async def answer_to(session: WorkspaceHost, command: BuildHabitat) -> list[Event]:
-    """The events ``session`` publishes once ``command`` is sent, up to its outcome."""
     await send(session, command)
     return await events_until(session, Stop("answered", _answers))
 
 
 def outcomes(events: list[Event]) -> list[Event]:
-    """The outcomes among ``events`` of the commands :func:`send` sent."""
     return [event for event in events if _answers(event)]
 
 

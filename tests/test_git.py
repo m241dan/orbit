@@ -1,5 +1,3 @@
-"""Running git, against real throwaway git repositories."""
-
 from pathlib import Path
 
 import pytest
@@ -59,7 +57,6 @@ def test_git_sync_gives_the_same_as_git(repo: Path) -> None:
 
 
 def set_inherited_config(monkeypatch: pytest.MonkeyPatch, **variables: str) -> None:
-    """Give orbit's own environment a one-entry git config, ``orbit.layer``, with ``variables``."""
     monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
     monkeypatch.setenv("GIT_CONFIG_KEY_0", "orbit.layer")
     for name, value in variables.items():

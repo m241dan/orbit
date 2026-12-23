@@ -1,6 +1,3 @@
-"""Git for the coder's tree and the main repository's side of it, against real throwaway git
-repositories."""
-
 import asyncio
 import re
 import sys
@@ -44,8 +41,6 @@ def log(cwd: Path, ref: str = "HEAD") -> list[str]:
 
 
 def coder_worktree(repo: Path) -> Path:
-    """A worktree of ``repo`` on a new branch ``orbit/coder``, in its git directory, where an
-    older orbit kept the coder's tree."""
     path = repo / ".git" / "orbit" / "coder"
     git(repo, "worktree", "add", "-q", "-b", "orbit/coder", str(path), "HEAD")
     return path
@@ -338,8 +333,6 @@ async def test_catching_up_leaves_unmerged_work_that_conflicts_with_the_base(rep
 def failing_git(
     monkeypatch: pytest.MonkeyPatch, *command: str, status: int = 128
 ) -> list[tuple[str, ...]]:
-    """Make the git commands starting with ``command`` exit with ``status``, as on a corrupt
-    repository; returns the git commands run."""
     ran: list[tuple[str, ...]] = []
 
     async def fake(cwd: Path | str, *args: str) -> GitResult:
@@ -353,7 +346,6 @@ def failing_git(
 
 
 def failing_merge_base(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, ...]]:
-    """Make ``git merge-base`` fail as on a corrupt repository; returns the git commands run."""
     return failing_git(monkeypatch, "merge-base")
 
 
@@ -382,7 +374,6 @@ async def test_catching_up_raises_when_git_cant_tell_an_ancestor_and_moves_nothi
 
 
 def warning_git(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Make every git command warn on stderr, as a misconfigured repository can."""
 
     async def fake(cwd: Path | str, *args: str) -> GitResult:
         result = await run_git(cwd, *args)
@@ -424,15 +415,12 @@ async def test_a_tag_named_like_the_coder_branch_doesnt_change_the_leftovers(rep
 
 
 def counting_setup(repo: Path, watch: tuple[str, ...] = ()) -> tuple[Setup, Path]:
-    """A setup that appends an ``x`` to a file outside the repository each time it runs."""
     runs = repo.parent / "setup-runs"
     command = (sys.executable, "-c", f"open({str(runs)!r}, 'a').write('x')")
     return Setup(command=command, watch=watch), runs
 
 
 async def set_up(setup: Setup | None, path: Path, stamps: list[str]) -> None:
-    """Set the tree at ``path`` up with ``setup``, run beside orbit, the last of ``stamps``
-    its record, which a new one is added to."""
     await set_up_tree(
         setup,
         path,
@@ -1158,7 +1146,6 @@ class HeldAdd:
         self._gate = asyncio.Event()
 
     async def git(self, cwd: Path | str, *args: str) -> GitResult:
-        """Run ``git args`` in ``cwd``, holding it first if it's the first add."""
         if args[:1] == ("worktree",):
             self.started.append(args)
         if args[:2] == ("worktree", "add") and not self.holding.is_set():
@@ -1168,16 +1155,13 @@ class HeldAdd:
         return await run_git(cwd, *args)
 
     def release(self) -> None:
-        """Let the held add go on."""
         self._gate.set()
 
     def count(self, command: str) -> int:
-        """How many ``git worktree command`` commands have started."""
         return sum(args[1] == command for args in self.started)
 
 
 def held_add(monkeypatch: pytest.MonkeyPatch) -> HeldAdd:
-    """Git for the trees, with the first ``git worktree add`` held."""
     held = HeldAdd()
     monkeypatch.setattr(git_tree, "git", held.git)
     return held

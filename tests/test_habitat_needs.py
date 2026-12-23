@@ -1,13 +1,3 @@
-"""A coder's habitat needs end to end in a host with habitats on: ``needs_habitat`` queues one
-builder task and pauses the work lane for the habitat, running nothing else, as a coder's check
-lacking a program does, while a role not granted it, or a recheck after a rebase, is asked for a
-fix instead; a habitat proven anew reruns the task by itself on the work it left, its prompt
-saying what changed, a rerun cut short keeping its wait; a second ask stays paused for the owner
-without asking the builder again; a broken habitat keeps the pause with the failure shown;
-removing the waiting task lifts it; a restart is paused again, rerunning the task if the habitat
-stored was proven anew; and the review lane isn't told the waiting task ended, so its batch is
-reviewed only once its rerun lands."""
-
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import timedelta
@@ -81,8 +71,6 @@ ASKED_AGAIN = (
 
 
 def asks(prompts: list[str]) -> Script:
-    """A coder that fetches its task, noting its prompt in ``prompts``, and asks the habitat for
-    :data:`NEEDS`."""
 
     async def script(call: Call) -> TurnEndReason:
         prompts.append((await call("get_task")).text)
@@ -93,7 +81,6 @@ def asks(prompts: list[str]) -> Script:
 
 
 def completes(prompts: list[str]) -> Script:
-    """A coder that fetches its task, noting its prompt in ``prompts``, and claims it done."""
 
     async def script(call: Call) -> TurnEndReason:
         prompts.append((await call("get_task")).text)
@@ -105,9 +92,6 @@ def completes(prompts: list[str]) -> Script:
 
 @dataclass
 class Rig:
-    """A host with habitats on, its agents working in ``tree`` and saving to ``store``, each
-    coder's prompt noted in ``prompts``, in order."""
-
     session: WorkspaceHost
     store: FakeStore
     tree: FakeTree
@@ -123,38 +107,30 @@ class Rig:
         return self.session._board.get(task_id).status
 
     async def prove_anew(self) -> None:
-        """Prove the habitat with a slice other than the one it had."""
         record = replace(self.record, state="proven", slice_digest="sha256:slice-2")
         await detection_of(self.session).change(record)
 
     async def rebuild(self) -> None:
-        """Prove the habitat again with the slice it had, as the owner's rebuild of an unchanged
-        Dockerfile does."""
         proven_at = self.record.proven_at
         assert proven_at is not None
         record = replace(self.record, state="proven", proven_at=proven_at + timedelta(hours=1))
         await detection_of(self.session).change(record)
 
     async def halt(self) -> None:
-        """Halt the session with an append to its store failing."""
         self.store.append_failure = "disk full"
         await publish(self.session, Notice(message="n"))
         await eventually(lambda: self.session.storage_halted)
 
     async def lift(self) -> None:
-        """Lift the session's halt, appends to its store working again."""
         self.store.append_failure = None
         await send(self.session, ResumeStorage())
 
     async def notices(self) -> list[str]:
-        """The notices published since this was last asked."""
         events = await until_marked(self.session)
         return [event.message for event in events if isinstance(event, Notice)]
 
 
 def hosting(*scripts: Script, **parts: Any) -> Rig:
-    """A host with habitats on whose agents play ``scripts``, with ``parts`` as
-    :func:`opening` takes them."""
     tree = tree_tracking(*TRACKED)
     session, kept_in, _ = opening(
         FakeBuildRuntime(), PlacedSteps(), tree=tree, scripts=scripts, **parts
@@ -163,10 +139,9 @@ def hosting(*scripts: Script, **parts: Any) -> Rig:
 
 
 async def paused_rig(*later: Callable[[list[str]], Script], **parts: Any) -> Rig:
-    """A host whose first coder asks for :data:`NEEDS` on :data:`CODEC`, with :data:`FLAG`
-    queued after it, whose builder gives up, then whose agents play ``later``, each coder's
-    prompt noted, with ``parts`` as :func:`opening` takes them; returned once the run is paused
-    for the habitat and the builder's task has ended."""
+    """A host whose first coder asks for :data:`NEEDS` on :data:`CODEC`, with :data:`FLAG` queued
+    after it, whose builder gives up, then whose agents play ``later``; returned once the run is
+    paused for the habitat and the builder's task has ended."""
     prompts: list[str] = []
     rig = hosting(asks(prompts), gives_up, *(script(prompts) for script in later), **parts)
     rig.prompts = prompts
@@ -180,13 +155,10 @@ async def paused_rig(*later: Callable[[list[str]], Script], **parts: Any) -> Rig
 
 
 def reviews_of(session: WorkspaceHost) -> list[str]:
-    """The ids of the review tasks on ``session``'s board, in board order."""
     return [state.id for state in session._board.tasks if state.task.role == REVIEWER]
 
 
 def shown_pause(session: WorkspaceHost) -> str | None:
-    """What a frontend says of ``session``'s wait for the habitat, from its state as sent; none
-    while it doesn't wait for it."""
     summary = with_state(SessionSummary(id=session._keeper.id, name="main"), state_of(session))
     if summary.paused_for != PAUSED_FOR_HABITAT:
         return None
@@ -332,7 +304,6 @@ async def test_the_habitat_proven_anew_reruns_the_task_on_its_work_saying_what_c
 
 
 def leaves(prompts: list[str]) -> Script:
-    """A coder that exits without fetching its task, which ends it in error."""
 
     async def script(call: Call) -> TurnEndReason:
         return "completed"
@@ -493,9 +464,8 @@ async def test_a_restart_with_a_task_waiting_for_the_habitat_is_paused_again() -
 
 
 async def restarted(rig: Rig, slice_digest: str, *later: Script) -> Rig:
-    """A fresh host on ``rig``'s store, its agents playing ``later``, the habitat stored proven
-    with ``slice_digest`` as ``rig``'s session closed, opening the session saved; returned once
-    its habitat is detected."""
+    """A fresh host on ``rig``'s store, its agents playing ``later``, the habitat stored proven with
+    ``slice_digest``; returned once its habitat is detected."""
     await rig.session.close()
     rig.store.habitat_kept = replace(rig.record, state="proven", slice_digest=slice_digest)
     again = hosting(*later, store=rig.store, new_id=lambda: "session-2")
@@ -596,14 +566,11 @@ async def test_a_held_run_stays_held_when_the_habitat_is_proven_anew() -> None:
 
 
 def switching() -> Callable[[], str]:
-    """New session ids, each once."""
     ids = count(1)
     return lambda: f"session-{next(ids)}"
 
 
 async def switch_away_and_back(rig: Rig, record: HabitatRecord) -> None:
-    """Switch ``rig``'s session to a new one, have the habitat stand as ``record`` there, then
-    switch back."""
     asked_in = rig.session._keeper.id
     await send(rig.session, NewSession())
     await detection_of(rig.session).change(record)

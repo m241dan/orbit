@@ -1,7 +1,3 @@
-"""Lanes from roles: a role in a lane of its own runs there, starting by itself beside the work
-lane, which runs only on ctrl+r; a pause stops every lane, and each lane is busy and stopped by
-name."""
-
 import asyncio
 from collections.abc import Callable
 from datetime import timedelta
@@ -77,8 +73,6 @@ from tests.lane_fakes import SECURITY, WITH_SECURITY, audit
 from tests.telemetry_helpers import Traced
 
 SNAPSHOT = f"{CHECKOUTS}/{WORKSPACE}/snapshot-1"
-"""Where a role working on a snapshot runs: in a checkout of the base made from the mirror
-(docs/habitats/mounts.md)."""
 
 LIMIT = "You've hit your session limit · resets 6pm (UTC)"
 
@@ -92,7 +86,6 @@ class Held:
         self.gates: dict[str, asyncio.Event] = {}
 
     def script(self, name: str) -> Script:
-        """The run named ``name``."""
         started = self.started.setdefault(name, asyncio.Event())
         gate = self.gates.setdefault(name, asyncio.Event())
 
@@ -106,26 +99,21 @@ class Held:
         return play
 
     async def until_started(self, name: str) -> None:
-        """Wait until the run ``name`` has fetched its task."""
         await asyncio.wait_for(self.started[name].wait(), 5)
 
     def let(self, name: str) -> None:
-        """Let the run ``name`` end."""
         self.gates[name].set()
 
 
 def roles_of(launcher: ScriptedLauncher) -> list[str]:
-    """The roles of the agents launched so far, in order."""
     return [launch.agent.role for launch in launcher.launches]
 
 
 def statuses_by_role(events: list[Event]) -> list[tuple[str, str]]:
-    """Each task's role and status, as the board was last published in ``events``."""
     return [(t.task.role, t.status) for t in board(events)]
 
 
 def task_is(task_id: str, status: str) -> Callable[[Event], bool]:
-    """Stops when task ``task_id`` is published with ``status``."""
     return lambda e: (
         isinstance(e, TasksChanged) and any(t.id == task_id and t.status == status for t in e.tasks)
     )
@@ -202,8 +190,6 @@ async def errs(call: Call) -> TurnEndReason:
 
 
 async def limited_session(paused: Paused) -> tuple[WorkspaceHost, ScriptedLauncher]:
-    """A session whose first coder hits the usage limit, so the work lane waits out a pause,
-    then whose agents complete, with a security task queued during the pause."""
     session, _, launcher = session_for(
         errs, claims_done, claims_done, roles=WITH_SECURITY, pause=paused.pause
     )
@@ -351,8 +337,6 @@ BUILD_ROLES = {
         for name in ("coder", "overview-writer")
     },
 }
-"""The built-in roles, with the worktree's roles, the coder and the overview writer, in a lane
-named ``build``."""
 
 
 async def test_the_merging_lane_is_named_by_its_roles() -> None:
@@ -384,9 +368,6 @@ async def test_the_merging_lane_is_named_by_its_roles() -> None:
 def with_review_roles(
     reviewer: dict[str, object], super_lenses: dict[str, object]
 ) -> dict[str, Role]:
-    """The built-in roles, with the ``reviewer``'s fields and the super review's lenses' fields,
-    and the knowledge reviewer's, changed, as ``super_lenses`` says, and the per-commit lens
-    reviewers disabled."""
     return {
         **ROLES,
         REVIEWER: ROLES[REVIEWER].model_copy(update=reviewer),
@@ -435,10 +416,8 @@ async def test_with_the_reviewer_disabled_super_reviews_run_in_the_super_lenses_
 
 
 WITH_AUDITOR = {**ROLES, "auditor": SECURITY.model_copy(update={"lane": "review"})}
-"""The built-in roles, with ``auditor`` in the review lane, working in a snapshot."""
 
 AUDIT = TaskSpec(prompt="Audit it.", role="auditor")
-"""A task for the ``auditor`` role."""
 
 
 async def test_the_review_lane_runs_the_other_roles_in_its_lane() -> None:

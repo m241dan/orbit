@@ -1,8 +1,3 @@
-"""The habitat checkouts the builder and its proposals share: names numbered from one count
-across their kinds, a checkout left by an earlier orbit dropped before one is made under its
-name, each dropped as its work ends, and a failed drop recorded on the span current rather than
-raised."""
-
 from orbit.agent.application.habitat_checkouts import NumberedCheckouts
 from orbit.tracing import SpanEventName, use_span
 from tests.habitat_fakes import CHECKOUTS, EventSpan, FakeCheckouts

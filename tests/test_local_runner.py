@@ -1,7 +1,3 @@
-"""The stand-in runner the web app's full-stack test starts: the runner's own server answering
-through :class:`LocalRuntime`, reached by the runner's real client, as ``orbit serve`` reaches
-it, and run as its own process."""
-
 import asyncio
 import sys
 from collections.abc import AsyncIterator
@@ -29,7 +25,6 @@ SPEC = ContainerSpec(
 )
 
 WAIT = 10
-"""Seconds a test waits, at most, for the stand-in to answer."""
 
 
 @asynccontextmanager

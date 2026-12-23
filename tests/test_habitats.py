@@ -1,6 +1,3 @@
-"""The user's habitat settings, a project's habitat table, detecting a workspace's habitat, and
-the event a habitat's record is sent as."""
-
 import re
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -392,7 +389,6 @@ def test_a_stored_builder_record_whose_dockerfile_or_target_changed_is_replaced(
 
 
 NEVER_BUILT = start_habitat("w1", HabitatOrigin("repository", "Dockerfile", None), ())
-"""A habitat never built."""
 PROVEN = replace(NEVER_BUILT, state="proven", slice_digest="sha256:slice")
 
 

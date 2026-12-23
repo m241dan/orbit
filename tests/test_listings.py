@@ -1,6 +1,3 @@
-"""What frontends browsing the server's host are shown: directories in order, capped, marked,
-with their parent, and the paths refused."""
-
 import errno
 
 import pytest

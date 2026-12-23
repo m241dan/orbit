@@ -1,6 +1,3 @@
-"""The lines orbit adds to a git exclude file: its header once, each path once, after the lines
-already there, and nothing to write when every path is there."""
-
 from orbit.agent.domain.exclude_lines import add_exclude_lines, add_exclude_text
 
 HEADER = "# Added by orbit:"

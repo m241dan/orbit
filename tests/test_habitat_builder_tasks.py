@@ -1,13 +1,3 @@
-"""The habitat builder's tasks and the edges of taking its proposals: one task queued as a
-workspace opens with no habitat Dockerfile, or as a build orbit started breaks, never a second;
-needs joining the queued task's prompt; a host taking its proposals only while habitats are on
-with checkouts to build in; proposals whose files can't be read, whose habitat
-isn't detected, that change nothing, or that git fails to land; confirmed proposals, proven by
-the verify steps confirmed while there are no task checks, carried onto a base that moved while
-they were held, or broken when git fails, the base changed their files or no longer finds
-their Dockerfile or target, their build or proof fails, or their landing is blocked; and a held
-proposal dropped once a later one lands."""
-
 import asyncio
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -65,35 +55,24 @@ HOSTED = HabitatProposal("Containerfile", None, (), ("pypi.org",), "Adds pytest.
 PROPOSAL_COMMIT = "proposal-commit"
 
 
-async def publish_nothing(event: Event) -> None:
-    """Publish ``event`` to no one."""
+async def publish_nothing(event: Event) -> None: ...
 
 
-def post_nothing(event: Event) -> None:
-    """Post ``event`` to no one."""
+def post_nothing(event: Event) -> None: ...
 
 
 class FailingWrites(FakeCheckouts):
-    """Checkouts into which no file can be written."""
-
     async def write_files(self, path: str, files: Mapping[str, str | None]) -> None:
         raise TreeFailed("disk full")
 
 
 class Committing(FakeCheckouts):
-    """Checkouts whose changes are collected into the commit :data:`PROPOSAL_COMMIT`."""
-
     async def collect(self, path: str, message: str) -> str | None:
         return PROPOSAL_COMMIT
 
 
 @dataclass
 class Setup:
-    """Proposals taken over ``tree``, built through ``runtime`` in ``checkouts`` and proven by
-    ``steps``, their habitat detected by ``detection``, its record kept in ``store``, and built
-    by ``builder``, queuing the builder's tasks on ``tasks``' board, kicking the lanes
-    ``kicked`` lists; the habitat's changes ``detection`` published are in ``published``."""
-
     tree: FakeTree
     runtime: FakeBuildRuntime
     checkouts: FakeCheckouts
@@ -113,8 +92,6 @@ def set_up(
     checkouts: FakeCheckouts | None = None,
     task_checks: tuple[VerificationStep, ...] = (TESTS,),
 ) -> Setup:
-    """Proposals over a tree whose base tracks ``tracked``, with ``roles``, built in
-    ``checkouts``, fresh ones unless given, and proven by the ``task_checks``."""
     tree = FakeTree()
     tree.tracked[tree.base] = list(tracked)
     tree.files.update({(tree.base, path): f"{path} at the base\n" for path in tracked})
@@ -161,7 +138,6 @@ def set_up(
 
 
 def taken(last: bool = False) -> ProposalTaken:
-    """:data:`PROPOSAL`, made in :data:`COPY`, the ``last`` the builder may make or not."""
     return ProposalTaken("1", COPY, PROPOSAL, last)
 
 
@@ -375,7 +351,6 @@ async def test_a_build_asked_for_during_a_proposals_build_runs_once_it_ends() ->
 
 
 def proven(setup: Setup) -> bool:
-    """Whether ``setup``'s habitat is proven."""
     record = setup.detection.record
     return record is not None and record.state == "proven"
 
@@ -416,22 +391,17 @@ async def test_a_confirmed_proposal_git_fails_to_write_breaks_the_habitat() -> N
 
 
 def broken(setup: Setup) -> bool:
-    """Whether ``setup``'s habitat is broken."""
     record = setup.detection.record
     return record is not None and record.state == "broken"
 
 
 async def holding(setup: Setup, dockerfile: str = "FROM wolfi-base\n") -> None:
-    """Have ``setup``'s proposals hold :data:`HOSTED`, its Containerfile ``dockerfile``, for
-    the owner's confirmation."""
     await setup.detection.detect()
     setup.checkouts.copy_changes[COPY] = {"Containerfile": dockerfile}
     await setup.proposals.take(ProposalTaken("1", COPY, HOSTED, False))
 
 
 def move_base(setup: Setup, containerfile: str = "Containerfile at the base\n") -> None:
-    """Land another commit on ``setup``'s base, ``moved``, its Containerfile
-    ``containerfile`` and a new ``README.md``."""
     tree = setup.tree
     tree.base = "moved"
     tree.tracked["moved"] = ["Containerfile", "README.md"]

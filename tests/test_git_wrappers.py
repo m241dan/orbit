@@ -1,6 +1,3 @@
-"""The git wrappers the coder's worktree, the mirror and the shared checkouts share, against
-real throwaway git repositories."""
-
 from pathlib import Path
 
 import pytest

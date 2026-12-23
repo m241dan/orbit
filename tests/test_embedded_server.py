@@ -1,6 +1,3 @@
-"""The embedded uvicorn server: serving once it's up, cleaned up when it isn't, and stopping as soon
-as it's told to and its connections and tasks have finished, within its graceful shutdown."""
-
 import asyncio
 import contextlib
 import os
@@ -77,8 +74,6 @@ async def test_starting_cancelled_stops_serving_and_closes_the_socket(
 
 
 async def is_read_in_place_of(fd: int) -> bool:
-    """Whether the loop reads a pipe opened at ``fd``, the number a closed socket had: it reads
-    nothing there while it still holds the socket's reader."""
     read, write = os.pipe()
     readable = asyncio.Event()
     loop = asyncio.get_running_loop()
@@ -146,8 +141,6 @@ class Lingering:
 
 
 def with_lifespan(shutdowns: list[str], grace: int | None = None) -> EmbeddedServer:
-    """A server whose app notes its lifespan's shutdown in ``shutdowns``, giving its connections
-    ``grace`` seconds to close as it shuts down."""
 
     @asynccontextmanager
     async def lifespan(app: Starlette) -> AsyncIterator[None]:

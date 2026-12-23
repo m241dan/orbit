@@ -1,6 +1,3 @@
-"""What a host, an address and a port may be, judged alike by the user config, the gateway's
-rules and the runner's checks."""
-
 from ipaddress import ip_address
 
 import pytest
@@ -32,11 +29,9 @@ HOSTS = [
 ]
 
 HOST_NAMES = [host for host, _ in HOSTS if parse_address(host) is None]
-"""The entries of :data:`HOSTS` that aren't IP addresses."""
 
 
 def is_config_upstream_host(host: str) -> bool:
-    """Whether the user config takes ``host`` as ``[habitats] mcp_upstream_host``."""
     try:
         load_habitats({"habitats": {"mcp_upstream_host": host}})
     except ConfigError:
@@ -45,12 +40,10 @@ def is_config_upstream_host(host: str) -> bool:
 
 
 def is_runner_upstream_host(host: str) -> bool:
-    """Whether the runner takes ``host`` as a gateway's upstream host."""
     return check_gateway(GatewayTarget(host, 18779, "w1"), "img", "r1") == RunnerAccepted()
 
 
 def is_config_host_name(host: str, key: str) -> bool:
-    """Whether the user config takes ``host`` in its ``[habitats]`` list ``key``."""
     try:
         load_habitats({"habitats": {key: [host]}})
     except ConfigError:
@@ -59,8 +52,6 @@ def is_config_host_name(host: str, key: str) -> bool:
 
 
 def is_checked_host_name(host: str) -> bool:
-    """Whether :func:`check_host_names`, which checks a project's ``allowed_hosts`` too, takes
-    ``host``."""
     try:
         check_host_names((host,))
     except ValueError:
@@ -69,7 +60,6 @@ def is_checked_host_name(host: str) -> bool:
 
 
 def is_wire_host_name(allowed: WireEgress, mirrors: tuple[str, ...]) -> bool:
-    """Whether the gateway's wire takes ``allowed`` with ``mirrors``."""
     try:
         decode_egress(allowed, mirrors)
     except ValueError:

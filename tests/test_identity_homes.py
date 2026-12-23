@@ -1,7 +1,3 @@
-"""Identity runtime states in a temp state directory: seeded from orbit's own user's login
-files until a seeding finishes, owner-only, with the originals left in place, and every bind's
-source made, even without a login and when calls race."""
-
 import asyncio
 import fcntl
 import os
@@ -20,17 +16,13 @@ from tests.waiting import never_awaited
 KIRO_FILES = ("data.sqlite3", "data.sqlite3-wal", "data.sqlite3-shm")
 
 STATE_FILES = (".seeded", ".seeding")
-"""The files orbit keeps in a runtime's state beside what's bound."""
 
 
 def mode(path: Path) -> int:
-    """The permission bits of ``path``."""
     return stat.S_IMODE(path.stat().st_mode)
 
 
 def make_kiro_database(directory: Path, token: str) -> None:
-    """Make Kiro's database in ``directory``, in WAL mode, holding ``token`` in its write-ahead
-    log alone, never checkpointed into the database file."""
     directory.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(directory / "data.sqlite3")) as database:
         database.execute("PRAGMA journal_mode=WAL")
@@ -42,14 +34,12 @@ def make_kiro_database(directory: Path, token: str) -> None:
 
 
 def read_kiro_tokens(directory: Path) -> list[str]:
-    """The tokens Kiro's database in ``directory`` holds, read without changing it."""
     uri = f"{(directory / 'data.sqlite3').as_uri()}?mode=ro"
     with closing(sqlite3.connect(uri, uri=True)) as database:
         return [token for (token,) in database.execute("SELECT token FROM auth")]
 
 
 def assert_bind_sources_exist(root: Path, runtime: str) -> None:
-    """Assert that every source of ``runtime``'s binds under ``root`` exists, owner-only."""
     for bind in choose_state_binds(str(root), runtime, "/home/orbit-agent"):
         source = Path(bind.source)
         assert mode(source) == (0o700 if source.is_dir() else 0o600)
@@ -57,7 +47,6 @@ def assert_bind_sources_exist(root: Path, runtime: str) -> None:
 
 @pytest.fixture
 def state(tmp_path: Path) -> Path:
-    """An empty state directory."""
     path = tmp_path / "state"
     path.mkdir()
     return path
@@ -65,7 +54,6 @@ def state(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def own_home(tmp_path: Path) -> Path:
-    """Orbit's own user's home, logged in to both runtimes, with a Claude conversation."""
     home = tmp_path / "own"
     (home / ".claude" / "projects" / "p").mkdir(parents=True)
     (home / ".claude" / ".credentials.json").write_text('{"token": "claude"}')
@@ -78,7 +66,6 @@ def own_home(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def empty_home(tmp_path: Path) -> Path:
-    """Orbit's own user's home, logged in to neither runtime."""
     home = tmp_path / "empty"
     home.mkdir()
     return home

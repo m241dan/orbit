@@ -1,9 +1,3 @@
-"""``ConfirmHabitat``: the owner confirming the habitat proposal that awaits them, shown as
-``HabitatChanged.awaiting``, accepted when it names exactly the new hosts and verify steps that
-await, which then join the habitat's record before the proposal is built and landed; and refused,
-with exactly one outcome, when habitats are off, nothing awaits, what it names differs, the
-workspace isn't served, or the host is closing."""
-
 import pytest
 
 from orbit.agent.application.workspace_host import WorkspaceHost
@@ -45,24 +39,19 @@ COPY = "/state/checkouts/w1/copy-1"
 
 
 def _answers(event: Event) -> bool:
-    """Whether ``event`` is the outcome of the command :func:`send` sent."""
     return isinstance(event, CommandAccepted | CommandRefused) and event.command_id == COMMAND_ID
 
 
 async def answer_to(session: WorkspaceHost, command: ConfirmHabitat) -> list[Event]:
-    """The events ``session`` publishes once ``command`` is sent, up to its outcome."""
     await send(session, command)
     return await events_until(session, Stop("answered", _answers))
 
 
 def awaiting_of(events: list[Event]) -> list[HabitatAwaiting | None]:
-    """What each ``HabitatChanged`` among ``events`` shows awaiting, in order."""
     return [event.awaiting for event in events if isinstance(event, HabitatChanged)]
 
 
 async def holding_a_new_host() -> tuple[WorkspaceHost, FakeStore, FakeBuildRuntime, list[Event]]:
-    """A host whose builder proposed a Containerfile needing the new host ``pypi.org``, held
-    for the owner, with its store, its runtime and the events it published meanwhile."""
     tree, made_in = tree_tracking("README.md"), FakeCheckouts()
 
     async def proposes(call: Call) -> TurnEndReason:

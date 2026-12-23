@@ -1,5 +1,3 @@
-"""Keeping the open session saved: only once it's used, after each change, locked while open."""
-
 import asyncio
 import errno
 import os
@@ -63,7 +61,6 @@ def keeper_for(store: FakeStore) -> tuple[SessionKeeper, Published]:
 
 
 def halting_keeper(store: FakeStore) -> tuple[SessionKeeper, FakeHalt]:
-    """A keeper over ``store``, and the halt its failing saves are told to."""
     halt = FakeHalt()
     return SessionKeeper(store, Published(), halt, NewSessions(Ticks(), lambda: "session-1")), halt
 
@@ -327,8 +324,6 @@ async def test_a_lock_that_cannot_be_taken_halts_the_session_unkept() -> None:
 
 
 class LockingStore(FakeStore):
-    """A store taking its sessions' locks as files in ``directory``."""
-
     def __init__(self, directory: Path) -> None:
         super().__init__()
         self.locks = SessionLocks(directory)
@@ -456,7 +451,6 @@ async def test_a_lock_that_cannot_be_released_on_close_is_reported() -> None:
 
 
 def unreleasable_store_with(session_id: str) -> FakeStore:
-    """A store holding the session ``session_id``, whose locks can't be let go of."""
     store = FakeStore()
     store.saved = [SessionRecord(id=session_id, name=session_id, created=START, last_active=START)]
     store.release_failure = UNLOCKABLE
@@ -506,8 +500,8 @@ async def test_a_failed_rename_whose_lock_cannot_be_released_halts_and_reports_t
 
 
 def failed_rename() -> tuple[SessionKeeper, Published, FakeStore]:
-    """A keeper, what it publishes and its store, whose rename of the saved session ``other``
-    failed to save; the store works again."""
+    """A keeper, what it publishes and its store, whose rename of the saved session ``other`` failed
+    to save; the store works again."""
     store = FakeStore()
     store.saved = [SessionRecord(id="other", name="other", created=START, last_active=START)]
     store.failure = "disk full"
@@ -562,8 +556,6 @@ async def test_a_pending_rename_of_a_session_open_elsewhere_is_dropped_and_repor
 
 
 async def retried_through(store: FakeStore, keeper: SessionKeeper) -> None:
-    """Check that retrying ``keeper``'s pending rename while ``store`` has a problem fails,
-    keeping it, and that it's renamed once ``store`` works, every lock taken let go of."""
     error = await keeper.retry(lambda: EMPTY)
     assert isinstance(error, StoreFailed) and "other" in str(error)
     assert store.last.name == "other" and store.locked == set()
@@ -694,7 +686,6 @@ LISTING_FAILED = "Couldn't list the sessions in orbit.db: busy"
 
 
 def unlistable_store_with(session_id: str) -> FakeStore:
-    """A store holding the session ``session_id`` whose sessions can't be listed."""
     store = FakeStore()
     store.saved = [SessionRecord(id=session_id, name=session_id, created=START, last_active=START)]
     store.list_failure = StoreFailed(LISTING_FAILED)
@@ -747,8 +738,6 @@ async def test_a_listing_failing_after_one_that_worked_is_reported_again() -> No
 
 
 def forgetting_keeper(store: FakeStore) -> tuple[SessionKeeper, list[str]]:
-    """A keeper over ``store``, making ``session-1`` then ``session-2`` and so on, and the
-    sessions whose logged events it has removed."""
     forgotten: list[str] = []
     ids = iter(f"session-{n}" for n in range(1, 100))
     new_sessions = NewSessions(Ticks(), lambda: next(ids), forgotten.append)
@@ -905,7 +894,6 @@ async def raced[T](store: FakeStore, first: Awaitable[object], then: Awaitable[T
 
 
 def store_with_other() -> FakeStore:
-    """A store holding the saved session ``other``."""
     store = FakeStore()
     store.saved = [SessionRecord(id="other", name="other", created=START, last_active=START)]
     return store
@@ -972,8 +960,6 @@ async def test_a_pending_rename_of_a_session_opened_since_is_dropped_and_reporte
 
 
 def halting_unlocked(store: FakeStore) -> tuple[SessionKeeper, FakeHalt, list[str]]:
-    """A keeper over ``store``, its halt and the sessions whose logged events it has removed;
-    its session ``session-1`` is used but not yet saved."""
     halt, forgotten = FakeHalt(), list[str]()
     ids = iter(f"session-{n}" for n in range(1, 100))
     new_sessions = NewSessions(Ticks(), lambda: next(ids), forgotten.append)
@@ -983,8 +969,6 @@ def halting_unlocked(store: FakeStore) -> tuple[SessionKeeper, FakeHalt, list[st
 async def refused_once_halted[T](
     store: FakeStore, keeper: SessionKeeper, then: Awaitable[T]
 ) -> Refused:
-    """Why ``then`` is refused, started while the keeper's first save is taking its lock in
-    ``store``, which fails, halting the session."""
     store.lock_failure = "Couldn't lock the session: disk full"
     with pytest.raises(Refused) as refused:
         await raced(store, save(keeper, WITH_TASK), then)
@@ -993,8 +977,6 @@ async def refused_once_halted[T](
 
 
 def untouched(store: FakeStore, keeper: SessionKeeper, forgotten: list[str]) -> bool:
-    """Whether the keeper still holds its session, unforgotten, and ``store`` holds only the
-    saved session ``other``, unlocked."""
     return (
         keeper.id == "session-1"
         and forgotten == []
@@ -1077,7 +1059,6 @@ SECOND = TaskState(id="2", task=TASK.task)
 
 
 def changing(*states: TaskState) -> Contents:
-    """Holding :data:`TASK` and :data:`SECOND`, with ``states``' rows changed since last taken."""
     rows = {state.id: TaskRow(int(state.id) - 1, state) for state in states}
     return replace(EMPTY, tasks=(TASK, SECOND), changed=TaskRows(written=rows))
 

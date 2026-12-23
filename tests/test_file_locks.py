@@ -1,5 +1,3 @@
-"""File locks: an exclusive flock on a file that names whoever holds it."""
-
 import os
 import stat
 from pathlib import Path

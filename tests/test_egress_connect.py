@@ -1,6 +1,3 @@
-"""The gateway's proxy's rules: which ``CONNECT`` it carries on, for which run network, to which
-addresses; and the runner's rules for what it writes into the gateway."""
-
 from dataclasses import replace
 from ipaddress import IPv4Network
 

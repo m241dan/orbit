@@ -1,7 +1,3 @@
-"""When the planner hears of a change to its depth: no note before its first prompt or for the
-depth it last heard, a newer change replacing a pending note in its place, a change back
-dropping it, and a prompt carrying it."""
-
 import pytest
 
 from orbit.agent.domain.depth_notes import (
@@ -95,7 +91,6 @@ def test_a_restored_planner_has_heard_what_it_saved_else_the_depth_in_effect(
 
 
 MOVED = ("Record moved.", "Steps changed.")
-"""Notes other than those of a change to the planner's depth."""
 
 
 @pytest.mark.parametrize(

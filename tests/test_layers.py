@@ -1,5 +1,3 @@
-"""The layers orbit's configuration is resolved from, and the roles merged across them."""
-
 import pytest
 
 from orbit.agent.domain.config_errors import ConfigError
@@ -36,26 +34,21 @@ HELPER = {
     "merge": False,
     "verify": False,
 }
-"""A personal role's table: a helper in a lane of its own, on a snapshot."""
 
 
 def user(data: dict[str, object]) -> UserRoles:
-    """The user roles a user config holding ``data`` sets, beside the package's roles."""
     return load_user_roles(data, USER, PACKAGE_ROLES)
 
 
 def project(roles: dict[str, object]) -> ProjectRoles:
-    """The roles of a project file whose ``[roles]`` is ``roles``."""
     return ProjectRoles(PROJECT, roles)
 
 
 def merge(user: UserRoles = NO_USER_ROLES, project: ProjectRoles = NO_PROJECT_ROLES) -> MergedRoles:
-    """The package's roles merged with those ``user`` and ``project`` set, unvalidated."""
     return merge_roles(PACKAGE_ROLES, user, project)
 
 
 def validate(merged: MergedRoles) -> dict[str, Role]:
-    """The roles the ``merged`` tables describe, by name, each validated on its own."""
     return {name: Role.model_validate(table) for name, table in merged.tables.items()}
 
 
@@ -86,7 +79,6 @@ PROOF_CHECKS = (
     "the habitat's proof runs the setup and the task checks now; delete this trigger from your"
     " config.toml."
 )
-"""What replaced the tables orbit no longer takes, as their removal says."""
 
 
 @pytest.mark.parametrize(
@@ -295,7 +287,6 @@ def test_every_problem_with_the_user_configs_roles_is_named_on_a_line_of_its_own
 
 
 PLANNER_SAMPLE = {"model": "opus", "effort": "high", "runtime": "claude", "depth": "product"}
-"""A valid value for each field the user config sets for the planner."""
 
 
 def test_the_user_configs_planner_table_sets_the_planners_depth() -> None:
@@ -571,8 +562,6 @@ def test_a_role_only_the_user_config_names_isnt_a_role() -> None:
 
 
 def runtimes(user: UserRoles, project: ProjectRoles) -> dict[str, str]:
-    """Each role's runtime, by name, as unvalidated merging resolves it from the package's
-    roles, ``user`` and ``project``."""
     return {name: table["runtime"] for name, table in merge(user, project).tables.items()}
 
 

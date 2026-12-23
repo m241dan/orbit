@@ -1,9 +1,3 @@
-"""A workspace's habitat built and proven behind the gateway's proxy: its build and proof steps on
-its run network, the proxy passed to them, and in ``mirrors-only`` the mirrors too; a proposal
-naming a public host refused in ``mirrors-only`` rather than held for the owner; and the gateway
-told what runs may reach as the workspace opens and once the owner confirms new hosts, a failure
-to tell it, or to start the host it relays to, recorded on the span and carried past."""
-
 from dataclasses import replace
 from typing import Any
 
@@ -52,7 +46,6 @@ PROXY_ENV = {
     "http_proxy": PROXY,
     "no_proxy": "orbit-gateway-fake,localhost,127.0.0.1,::1",
 }
-"""The variables sending traffic through the fake gateway's proxy."""
 
 MIRROR_ENV = {"PIP_INDEX_URL": "https://pypi.example.com/simple"}
 MIRRORS_ONLY = ON.model_copy(
@@ -72,10 +65,6 @@ def gated(
     host: FakeHost | None = None,
     **parts: Any,
 ) -> WorkspaceHost:
-    """The workspace ``w1`` opening with ``settings``, building with ``runtime``, its runs
-    reaching orbit, served by ``host``, a :class:`FakeHost` by default, through
-    ``runtime``'s gateway, told what they may reach as ``settings`` say; the other ``parts``
-    go to :func:`opening`, its control plane traced with their ``telemetry`` too, if given."""
     gateway = GatewayLink(runtime, "orbit", "w1", GatewayPolicy(settings, None, "tok"))
     serving = FakeHost() if host is None else host
     session, _, _ = opening(
@@ -168,12 +157,10 @@ async def test_a_host_that_cannot_start_breaks_the_build_with_its_failure() -> N
 
 
 def is_answer(event: Event) -> bool:
-    """Whether ``event`` is the outcome of the command :func:`send` sent."""
     return isinstance(event, CommandAccepted | CommandRefused) and event.command_id == COMMAND_ID
 
 
 def span_errors(traced: Traced, name: str) -> list[str | None]:
-    """The errors recorded on the spans called ``name`` that ``traced`` exported."""
     return [span.status.description for span in traced.spans(name)]
 
 
@@ -198,9 +185,6 @@ async def test_opening_on_a_host_that_cannot_start_records_it_and_rechecks_the_h
 async def proposing(
     runtime: FakeBuildRuntime, settings: HabitatSettings, replies: list[str], **parts: Any
 ) -> WorkspaceHost:
-    """A host with ``settings`` whose builder proposed a Containerfile needing ``pypi.org``,
-    each reply it got noted in ``replies``, once its task ended; the other ``parts`` go to
-    :func:`gated`."""
     tree, made_in = tree_tracking("README.md"), FakeCheckouts()
 
     async def proposes(call: Call) -> TurnEndReason:

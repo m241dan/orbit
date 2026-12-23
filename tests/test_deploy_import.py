@@ -1,7 +1,3 @@
-"""``deploy/import-state.sh``: it copies orbit's database from a state directory on the host into
-the stack's ``orbit-state`` volume, setting the stack's own aside and stopping the stack's orbit
-while it does."""
-
 import os
 import shutil
 import subprocess
@@ -32,9 +28,8 @@ if args[:1] == ["run"] and "-c" in args:
     sys.exit(subprocess.run(["sh", "-c", script, *[mounts.get(arg, arg) for arg in given]],
                             env=environment).returncode)
 """
-"""podman-compose, logging each command and failing those holding ``COMPOSE_FAIL``; a ``run`` of
-a shell script runs it here, with each mount's target read as its source and the volume's state
-directory as ``ORBIT_STATE_DIR``."""
+"""podman-compose, logging each command and failing those holding ``COMPOSE_FAIL``; a ``run`` of a
+shell script runs it here, each mount's target read as its source."""
 
 FAKE_PODMAN = """#!/bin/sh
 case " $* " in
@@ -47,9 +42,8 @@ case "$*" in
 esac
 exit 0
 """
-"""podman, listing the orbit container's id as running when ``ORBIT_RUNNING`` holds one, and the
-runner's when ``RUNNER_RUNNING`` does, each only when asked for it in the compose project ``UP_IN``
-names."""
+"""podman, listing the orbit container as running when ``ORBIT_RUNNING`` holds its id and the
+runner's when ``RUNNER_RUNNING`` does, each only for the compose project ``UP_IN`` names."""
 
 FAKE_ORBIT = """#!/bin/sh
 # orbit db backup --state-dir SOURCE TARGET
@@ -58,18 +52,12 @@ set -e
 cp "$4/orbit.db" "$5"
 echo "Backed up orbit's database to $5."
 """
-"""orbit, whose ``db backup`` copies the source's database to the target."""
 
 TOOLS = ("dirname", "date", "mv", "cp")
-"""The commands the script and its in-container step run besides podman, linked into the
-sandbox so its ``PATH`` holds no real podman."""
 
 
 @dataclass(frozen=True)
 class ImportRun:
-    """A run of ``import-state.sh``: its exit status and output, and the podman-compose commands it
-    ran, one per line."""
-
     status: int
     output: str
     compose: list[str]
@@ -77,30 +65,22 @@ class ImportRun:
 
 @dataclass(frozen=True)
 class Sandbox:
-    """A copy of ``deploy/`` with the import script and its runner helper, a home with a state
-    directory holding an ``orbit.db``, the stack's state volume and stand-ins on a ``PATH`` of
-    their own."""
-
     root: Path
 
     @property
     def deploy(self) -> Path:
-        """The copy of ``deploy/``."""
         return self.root / "deploy"
 
     @property
     def host_state(self) -> Path:
-        """The host's state directory, ``~/.local/state/orbit``."""
         return self.root / "home" / ".local" / "state" / "orbit"
 
     @property
     def volume(self) -> Path:
-        """The state directory in the stack's ``orbit-state`` volume."""
         return self.root / "volume"
 
 
 def install(directory: Path, name: str, script: str) -> None:
-    """Put the stand-in ``script`` in ``directory`` as ``name``."""
     path = directory / name
     path.write_text(script)
     path.chmod(0o755)
@@ -108,7 +88,6 @@ def install(directory: Path, name: str, script: str) -> None:
 
 @pytest.fixture
 def sandbox(tmp_path: Path) -> Sandbox:
-    """A sandbox whose host database reads ``host``, with an empty volume."""
     made = Sandbox(tmp_path)
     made.deploy.mkdir()
     shutil.copy2(SCRIPT, made.deploy / SCRIPT.name)
@@ -130,10 +109,6 @@ def sandbox(tmp_path: Path) -> Sandbox:
 
 @dataclass(frozen=True)
 class Stack:
-    """What the stand-ins answer: the orbit container ``running`` and the runner's ``runner`` when
-    each is an id, in the compose project ``up_in``, and podman-compose failing the commands that
-    hold ``failing``, when given; ``project`` is ``COMPOSE_PROJECT_NAME``, unset when ``None``."""
-
     running: str = ""
     runner: str = "runner-id"
     failing: str = ""
@@ -142,12 +117,9 @@ class Stack:
 
 
 STOPPED = Stack()
-"""The stack's orbit stopped and its runner up, with nothing failing."""
 
 
 def run_import(sandbox: Sandbox, *given: str, stack: Stack = STOPPED) -> ImportRun:
-    """Run the import script in ``sandbox`` with ``given``, the stand-ins answering as ``stack``
-    says."""
     log = sandbox.root / "compose.log"
     log.unlink(missing_ok=True)
     environment = {
@@ -177,7 +149,6 @@ def run_import(sandbox: Sandbox, *given: str, stack: Stack = STOPPED) -> ImportR
 
 
 def kept(volume: Path) -> list[str]:
-    """The names of the databases set aside in ``volume``."""
     return sorted(path.name for path in volume.glob("orbit.db.before-import-*"))
 
 

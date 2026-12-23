@@ -1,6 +1,3 @@
-"""Keyed jobs: at most one task per key, each forgotten as it ends, its result passed on unless
-it was cancelled, and all stopped on close."""
-
 import asyncio
 from typing import Any
 
@@ -8,8 +5,6 @@ from orbit.execution.keyed_jobs import KeyedJobs
 
 
 class Ends:
-    """An on-ended callback that records the keys and results passed to it."""
-
     def __init__(self) -> None:
         self.seen: list[tuple[str, int]] = []
 
@@ -40,7 +35,6 @@ class Job:
 
 
 async def settle() -> None:
-    """Let the tasks ready to run, and their done callbacks, run."""
     for _ in range(3):
         await asyncio.sleep(0)
 

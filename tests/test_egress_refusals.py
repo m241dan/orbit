@@ -1,7 +1,3 @@
-"""Which run each of the gateway's refusals came from: the addresses of the containers orbit
-starts, noted as the runtime starts them and forgotten as it removes them, and each refusal
-recorded as an ``orbit.egress.refused`` event naming its run."""
-
 from dataclasses import replace
 
 import pytest

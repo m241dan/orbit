@@ -1,8 +1,3 @@
-"""The compose stack in ``deploy/``: orbit, the web app, nginx and the observability backend fit
-together, reached only through nginx on loopback, a client on the host joins orbit through it,
-and ``deploy/setup.sh`` makes what it needs, for podman, without putting a secret in the
-repository."""
-
 import json
 import os
 import re
@@ -62,8 +57,6 @@ OBSERVABILITY_SERVICES = {"otel-collector", "tempo", "loki", "prometheus", "graf
 STORES = ["tempo", "loki", "prometheus", "grafana"]
 WEB_PORT = 8433
 PULLED = sorted((OBSERVABILITY_SERVICES - {"otel-collector"}) | {"nginx"})
-"""The images pulled at a pinned release: the collector's is Chainguard's latest (see
-tests/test_deploy.py)."""
 PINNED = re.compile(r"^docker\.io/[\w./-]+:v?\d+\.\d+\.\d+(?:-[a-z]+)?$")
 BRACES = {"{": 1, "}": -1}
 VARIABLE = re.compile(r"\$\{(?P<name>[A-Z_][A-Z0-9_]*)")
@@ -75,20 +68,16 @@ PUBLISHED = re.compile(
 
 
 def published_part(published: str, part: str) -> str:
-    """The ``part`` (``bind``, ``host`` or ``container``) of a compose ``ports`` entry, as written;
-    empty for a bind address it leaves out."""
     found = PUBLISHED.match(published)
     assert found, published
     return found[part] or ""
 
 
 def container_port(published: str) -> int:
-    """The container port a compose ``ports`` entry publishes."""
     return int(published_part(published, "container"))
 
 
 def bind_address(published: str) -> str:
-    """The host address a compose ``ports`` entry binds, as written."""
     return published_part(published, "bind")
 
 
@@ -96,8 +85,6 @@ SHORT_VOLUME = re.compile(r"^(?P<source>\$\{[^}]*\}|[^:]+):(?P<target>\$\{[^}]*\
 
 
 def mount_targets(service: Mapping[str, Any]) -> dict[str, str]:
-    """The source of each short-syntax volume of ``service``, by its target in the container; a
-    ``${...}`` source or target is one piece, colons and all."""
     found = [
         SHORT_VOLUME.match(entry) for entry in service.get("volumes", []) if isinstance(entry, str)
     ]
@@ -105,20 +92,16 @@ def mount_targets(service: Mapping[str, Any]) -> dict[str, str]:
 
 
 def host_port(url: str) -> tuple[str, int]:
-    """The host and port ``url`` names, written with or without a scheme."""
     parts = urlsplit(url if "://" in url else f"//{url}")
     assert parts.hostname is not None and parts.port is not None, url
     return parts.hostname, parts.port
 
 
 def listen_port(endpoint: str) -> int:
-    """The port a ``host:port`` listening endpoint takes."""
     return int(endpoint.rsplit(":", 1)[1])
 
 
 def collector_exporter(pipeline: str) -> dict[str, Any]:
-    """The one OTLP exporter the collector's ``pipeline`` sends to, with its settings, beside any
-    archive it also writes."""
     names = [
         name
         for name in COLLECTOR["service"]["pipelines"][pipeline]["exporters"]
@@ -130,14 +113,12 @@ def collector_exporter(pipeline: str) -> dict[str, Any]:
 
 
 def panels(dashboard: Mapping[str, Any]) -> Iterator[dict[str, Any]]:
-    """Every panel of ``dashboard``, those inside rows included."""
     for panel in dashboard.get("panels", []):
         yield panel
         yield from panel.get("panels", [])
 
 
 def datasource_uids(dashboard: Mapping[str, Any]) -> set[str]:
-    """The uids of the data sources ``dashboard``'s panels and their queries name."""
     return {
         source["uid"]
         for panel in panels(dashboard)
@@ -147,41 +128,33 @@ def datasource_uids(dashboard: Mapping[str, Any]) -> set[str]:
 
 
 def target_source(target: Mapping[str, Any]) -> object:
-    """The data source a panel's query names, if any."""
     return target.get("datasource")
 
 
 def compose_variables(text: str) -> set[str]:
-    """The variables ``text`` interpolates, leaving out commented lines."""
     lines = (line for line in text.splitlines() if not line.lstrip().startswith("#"))
     return {found["name"] for line in lines for found in VARIABLE.finditer(line)}
 
 
 def env_keys(text: str) -> set[str]:
-    """The keys an env file ``text`` names, set or commented out as ``# KEY=``."""
     return set(re.findall(r"^#? ?([A-Z_][A-Z0-9_]*)=", text, re.M))
 
 
 def set_keys(text: str) -> dict[str, str]:
-    """The keys an env file ``text`` sets, uncommented, with their values."""
     return dict(re.findall(r"^([A-Z_][A-Z0-9_]*)=(.*)$", text, re.M))
 
 
 def uncommented(config: str) -> str:
-    """The nginx ``config`` without its comments."""
     return re.sub(r"#.*", "", config)
 
 
 def blocks(config: str, name: str) -> list[str]:
-    """The bodies of the ``name { ... }`` blocks in the nginx ``config``, outermost first, each
-    up to its own closing brace."""
     text = uncommented(config)
     starts = [found.end() for found in re.finditer(rf"(?<![\w$]){name}\s*\{{", text)]
     return [text[start : closing_brace(text, start)] for start in starts]
 
 
 def closing_brace(text: str, start: int) -> int:
-    """The index of the brace closing the block whose body begins at ``start`` in ``text``."""
     depths = accumulate((BRACES.get(char, 0) for char in text[start:]), initial=1)
     found = next((start + index - 1 for index, depth in enumerate(depths) if depth == 0), None)
     assert found is not None, f"no closing brace for the block at {start}"
@@ -189,36 +162,29 @@ def closing_brace(text: str, start: int) -> int:
 
 
 def block(config: str, name: str) -> str:
-    """The body of the one ``name { ... }`` block in the nginx ``config``."""
     [body] = blocks(config, name)
     return body
 
 
 def upstreams(context: str) -> dict[int, str]:
-    """The address each ``server`` in the nginx ``context`` sends to, by the port it listens on."""
     return dict(map(server_upstream, blocks(context, "server")))
 
 
 def server_upstream(server: str) -> tuple[int, str]:
-    """The one port the nginx ``server`` listens on, and the one address it sets ``$upstream``
-    to, which its ``proxy_pass`` names."""
     [port] = re.findall(r"(?:^|[;{])\s*listen\s+(\d+);", server, re.M)
     [target] = re.findall(r"(?:^|[;{])\s*set\s+\$upstream\s+(\S+);", server, re.M)
     return int(port), target
 
 
 def proxy_passes(config: str) -> list[str]:
-    """What each ``proxy_pass`` in the nginx ``config`` sends to, as written."""
     return re.findall(r"^\s*proxy_pass\s+(\S+);", uncommented(config), re.M)
 
 
 def networks(name: str) -> set[str]:
-    """The networks the service ``name`` joins."""
     return set(SERVICES[name].get("networks", []))
 
 
 def environment(name: str) -> dict[str, str]:
-    """The environment the service ``name`` sets in compose itself, leaving out env files."""
     return dict(SERVICES[name].get("environment", {}))
 
 
@@ -384,7 +350,6 @@ def test_nginx_upgrades_grafanas_live_websocket() -> None:
 
 
 def web_server() -> str:
-    """The body of nginx's ``server`` that sends to orbit-web."""
     [web] = [server for server in blocks(NGINX, "server") if "orbit-web" in server]
     return web
 
@@ -658,8 +623,6 @@ def test_a_panel_inside_a_row_counts_among_the_dashboards_panels() -> None:
 
 
 def row_panels(dashboard: Mapping[str, Any], title: str) -> dict[str, dict[str, Any]]:
-    """The panels under ``dashboard``'s row titled ``title``, by their titles: those after it on
-    the dashboard up to the next row."""
     top = dashboard["panels"]
     start = next(index for index, panel in enumerate(top) if panel["title"] == title) + 1
     following = list(enumerate(top))[start:]
@@ -668,7 +631,6 @@ def row_panels(dashboard: Mapping[str, Any], title: str) -> dict[str, dict[str, 
 
 
 def queries(panel: Mapping[str, Any]) -> list[str]:
-    """The PromQL or LogQL queries ``panel``'s targets run."""
     return [target["expr"] for target in panel["targets"]]
 
 
@@ -751,13 +713,10 @@ TOOL_CALL_PANELS = [
 
 
 def prometheus_labels(keys: tuple[str, ...]) -> set[str]:
-    """The Prometheus label names of the attributes ``keys``: dots become underscores."""
     return {key.replace(".", "_") for key in keys}
 
 
 def query_labels(query: str) -> set[str]:
-    """The labels ``query``'s ``by (...)`` and ``without (...)`` clauses and label matchers name,
-    leaving out ``le``, the histogram's own."""
     grouped = {
         label.strip()
         for clause in GROUPING_CLAUSE.findall(query)
@@ -894,10 +853,9 @@ case "$*" in
 esac
 exit 0
 """
-"""podman, logging each command but ``info`` and ``ps`` and failing those holding
-``PODMAN_FAIL``: ``info`` says whether it's rootless from ``PODMAN_ROOTLESS``, and ``ps`` lists a
-container only when asked for the runner service of the compose project ``PODMAN_RUNNING``
-names, by both labels."""
+"""podman, logging each command but ``info`` and ``ps`` and failing those holding ``PODMAN_FAIL``:
+``info`` is rootless as ``PODMAN_ROOTLESS`` says, and ``ps`` lists the runner only for the compose
+project ``PODMAN_RUNNING`` names."""
 
 SETUP_TOOLS = (
     "tail",
@@ -914,17 +872,10 @@ SETUP_TOOLS = (
     "hostname",
     "bash",
 )
-"""The commands ``setup.sh`` runs besides compose and podman, linked into the sandbox so its
-``PATH`` holds no real podman."""
 
 
 @dataclass(frozen=True)
 class SetupRun:
-    """A run of ``setup.sh`` in a copy of ``deploy/``: its directory, exit status and output, and
-    the podman-compose commands and the podman commands but ``podman info`` and ``podman ps`` it
-    ran, one per line,
-    each led by the tool's name."""
-
     deploy: Path
     status: int
     output: str
@@ -933,7 +884,6 @@ class SetupRun:
 
 
 def install(sandbox: Path, name: str, script: str) -> None:
-    """Put the stand-in ``script`` on the sandbox's ``PATH`` as ``name``."""
     path = sandbox / "bin" / name
     path.write_text(script)
     path.chmod(0o755)
@@ -941,9 +891,6 @@ def install(sandbox: Path, name: str, script: str) -> None:
 
 @pytest.fixture
 def sandbox(tmp_path: Path) -> Path:
-    """A copy of ``deploy/``'s setup files, a home with a git identity, the tools ``setup.sh``
-    runs and stand-ins for podman-compose and rootless podman, alone on a ``PATH`` of their
-    own."""
     deploy = tmp_path / "deploy"
     deploy.mkdir()
     for name in (
@@ -970,21 +917,16 @@ def sandbox(tmp_path: Path) -> Path:
 
 
 def put_runner_up(sandbox: Path, project: str) -> None:
-    """Have the sandbox's podman list a runner up in the compose project ``project``."""
     (sandbox / "running").write_text(project)
 
 
 def logged_calls(log: Path) -> list[str]:
-    """The commands a stand-in wrote to ``log``, one per line, none when it wrote none."""
     return log.read_text().splitlines() if log.exists() else []
 
 
 def run_setup(
     sandbox: Path, *names: str, failing: str = "", podman_failing: str = "", project: str = ""
 ) -> SetupRun:
-    """Run ``setup.sh`` in ``sandbox`` with ``names``, podman-compose failing the commands that
-    hold ``failing`` and podman those that hold ``podman_failing``, when given, and
-    ``COMPOSE_PROJECT_NAME`` set to ``project`` when given."""
     log = sandbox / "compose.log"
     log.unlink(missing_ok=True)
     podman_log = sandbox / "podman.log"
@@ -1021,7 +963,6 @@ def run_setup(
 
 
 def mode(path: Path) -> int:
-    """The permission bits of ``path``."""
     return stat.S_IMODE(path.stat().st_mode)
 
 
@@ -1152,8 +1093,6 @@ TOOLS_BUILD = (
 
 
 def claude_run() -> str:
-    """The options ``setup.sh`` runs the orbit-tools image's claude with, for this user under
-    rootless podman."""
     return CLAUDE_RUN.format(ids=f"{os.getuid()}:{os.getgid()}")
 
 
@@ -1380,8 +1319,6 @@ DEFAULTED = re.compile(r"^\$\{(?P<name>\w+):-")
 
 
 def defaults_its_own_name(environment: Mapping[str, str]) -> list[str]:
-    """The variables of ``environment`` defaulted from a setting of their own name, which
-    podman-compose 1.3 passes on as the text ``${NAME:-default}`` when the setting is unset."""
     return [
         name
         for name, value in environment.items()
@@ -1416,7 +1353,6 @@ def test_lokis_ingestion_limits_are_raised_with_its_line_limit() -> None:
 
 
 def tempo_logs_query() -> str:
-    """The query Tempo's data source finds a span's logs with."""
     by_uid = {entry["uid"]: entry for entry in DATASOURCES["datasources"]}
     query: str = by_uid["tempo"]["jsonData"]["tracesToLogsV2"]["query"]
     return query

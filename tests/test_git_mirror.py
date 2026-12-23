@@ -1,5 +1,3 @@
-"""A workspace's mirror of its repository, against real throwaway git repositories."""
-
 import asyncio
 from pathlib import Path
 

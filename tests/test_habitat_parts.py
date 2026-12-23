@@ -1,6 +1,3 @@
-"""The habitat parts of a control plane: what finds the runtime's capacity, prunes its orbit's
-leftovers and sets its registries, the last two only while this orbit holds the lock."""
-
 import pytest
 
 from orbit.agent.application.habitat_parts import LockHold, build_habitat_parts

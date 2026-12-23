@@ -1,11 +1,3 @@
-"""Refusing a coder's change to the habitat's Dockerfile at landing: a landing whose changes
-include it is refused, its commits set aside under a ref and the base unchanged, so no later
-landing carries them, as is work that waited under a hold on merges as the hold lifts, and a
-landing that repoints the config's ``[habitat]`` Dockerfile or whose commits add one detection
-would pick before it; a fix landing on such waiting work sets the work aside, told of as
-blocked, and lands alone; with habitats off, with a change to another Dockerfile, or under a
-Dockerfile only the checkout's config names, the work lands as it would."""
-
 import asyncio
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -75,8 +67,6 @@ CRASH = BlockingTask(BUGS_REVIEWER, "1a2b3c4d", "Fix the crash", None)
 
 
 class Recording:
-    """Publishing that keeps every event."""
-
     def __init__(self) -> None:
         self.events: list[Event] = []
 
@@ -86,9 +76,6 @@ class Recording:
 
 @dataclass
 class Landing:
-    """A work lane on ``task_ids``, each claimed done, landing in ``tree``, with the ``holds``
-    on its merges, none on unless put on, publishing to ``seen``."""
-
     lane: WorkLane
     tasks: Tasks
     task_ids: list[str]
@@ -97,22 +84,18 @@ class Landing:
     seen: Recording
 
     async def run(self) -> None:
-        """Run the tasks to their end."""
         assert await asyncio.wait_for(self.lane.run(), 5) == "finished"
 
     def merges(self) -> list[TaskMerged]:
         return [event for event in self.seen.events if isinstance(event, TaskMerged)]
 
     def told(self) -> list[tuple[str, str, str]]:
-        """Each task's merge as told: its id, result and detail, in order."""
         return [(merge.task_id, merge.result, merge.detail) for merge in self.merges()]
 
 
 async def habitat_rebuilds(
     tree: HistoryTree, seen: Recording, origin: HabitatOrigin, config: HabitatConfig | None
 ) -> HabitatRebuilds:
-    """The rebuilds of a habitat from ``origin``, its record in place, detected with the
-    project's ``[habitat]`` table ``config``."""
     detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), seen))
     await detection.change(start_habitat("w1", origin, ()))
     site = BuilderSite(
@@ -139,8 +122,6 @@ async def habitat_rebuilds(
 
 
 def prove_origin(origin: HabitatOrigin) -> HabitatRecord:
-    """``w1``'s habitat from ``origin``, proven, as the habitat of a workspace whose coder
-    works is."""
     return replace(start_habitat("w1", origin, ()), state="proven", slice_digest=LOCAL_SLICE_ID)
 
 
@@ -151,11 +132,6 @@ async def landing(
     origin: HabitatOrigin = DEPLOYED,
     config: HabitatConfig | None = None,
 ) -> Landing:
-    """A lane whose tasks' work each changes the files of one of ``changes``, in turn, the first
-    ``queued`` of them, all unless given, on the board and the rest for tasks added later, its
-    habitat from ``origin``, by default the configured :data:`HABITAT_DOCKERFILE` the base
-    tracks as :data:`DEPLOYED_FILES` says, detected with the ``[habitat]`` table ``config``,
-    if ``habitats`` are on."""
     seen = Recording()
     tree = HistoryTree(*changes)
     tree.lasting = dict(DEPLOYED_FILES)
@@ -180,8 +156,7 @@ async def landing(
     return Landing(lane, board, task_ids, tree, holds, seen)
 
 
-def unrun(name: str, trigger: str) -> None:
-    """Run no set again: none holds merges here."""
+def unrun(name: str, trigger: str) -> None: ...
 
 
 async def test_a_landing_changing_the_habitat_dockerfile_is_refused_setting_it_aside() -> None:
@@ -449,14 +424,10 @@ async def test_a_fix_changing_the_dockerfile_on_waiting_work_is_refused_alone() 
 
 
 def refuse_the_dockerfile(change: LandingChange) -> str | None:
-    """Refuse a landing that changed :data:`HABITAT_DOCKERFILE`."""
     return HABITAT_DOCKERFILE_REFUSAL if HABITAT_DOCKERFILE in change.changed else None
 
 
 async def land_alone_over_refused_work(steps: Steps) -> tuple[Recording, Landed]:
-    """A fix landed with ``steps`` verifying it over waiting work that changed the habitat
-    Dockerfile, which is set aside while the fix replays onto the base and merges, and what the
-    landing published."""
     seen = Recording()
     tasks = Tasks(TaskBoard(), seen)
     fix = tasks.board.add(TaskSpec(prompt="Fix the crash."))

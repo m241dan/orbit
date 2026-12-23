@@ -1,5 +1,3 @@
-"""Tests of the environment an agent or a step inherits from orbit's."""
-
 from collections.abc import Collection
 
 import pytest
@@ -13,7 +11,6 @@ from orbit.agent.domain.inherited_env import (
 from orbit.agent.domain.mounts import AGENT_HOME
 
 ENVIRON = {"A": "1", "B": "2", "C": "3"}
-"""An environment of three variables."""
 
 
 @pytest.mark.parametrize(

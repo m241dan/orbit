@@ -1,5 +1,3 @@
-"""The gateway's relay, ``orbit egress``, in-process over loopback, before a test upstream."""
-
 import asyncio
 import socket
 from collections.abc import AsyncIterator

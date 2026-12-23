@@ -1,7 +1,3 @@
-"""``deploy/backup.sh``: it backs the stack up into a new dated folder of its own, orbit's database
-safely while orbit runs and each other volume whole, with the stores stopped while theirs are
-written, keeping only the newest few backups once a new one has succeeded."""
-
 import os
 import shutil
 import stat
@@ -32,9 +28,8 @@ if args[:1] == ["run"] and args[-3:] == ["db", "backup", "/backup/orbit.db"]:
         with open(os.path.join(mounts["/backup"], "orbit.db"), "w") as backup:
             backup.write(store.read())
 """
-"""podman-compose, logging each command and failing those holding ``FAIL``; a ``run`` of
-``orbit db backup /backup/orbit.db`` copies the volume's database into the folder mounted at
-``/backup``."""
+"""podman-compose, logging each command and failing those holding ``FAIL``; a ``run`` of ``orbit db
+backup /backup/orbit.db`` copies the volume's database into ``/backup``."""
 
 FAKE_PODMAN = f"""#!{sys.executable}
 import os, sys
@@ -54,14 +49,11 @@ elif args[:2] == ["volume", "exists"]:
 elif args[:2] == ["volume", "export"]:
     print("tar of " + args[2])
 """
-"""podman, logging each command and failing those holding ``FAIL``: ``ps`` lists the container of
-each service named in ``RUNNING`` only when asked for it in the compose project ``UP_IN`` names, by
-both labels, a volume exists when ``EXISTING`` names it, and ``volume export``
-prints a stand-in for the volume's tar on stdout."""
+"""podman, logging each command and failing those holding ``FAIL``: ``ps`` lists each service
+``RUNNING`` names for the compose project ``UP_IN`` names, and a volume exists when ``EXISTING``
+names it."""
 
 TOOLS = ("dirname", "date", "mkdir", "tar", "sh", "rm")
-"""The commands the script runs besides podman, linked into the sandbox so its ``PATH`` holds no
-real podman."""
 
 ALL_VOLUMES = (
     "claude-login",
@@ -78,9 +70,6 @@ STORES = ("grafana", "loki", "tempo", "prometheus")
 
 @dataclass(frozen=True)
 class BackupRun:
-    """A run of ``backup.sh``: its exit status and output, and the podman and podman-compose
-    commands it ran, in order."""
-
     status: int
     output: str
     commands: list[str]
@@ -88,9 +77,6 @@ class BackupRun:
 
 @pytest.fixture
 def sandbox(tmp_path: Path) -> Path:
-    """A copy of ``deploy/`` with the backup script, its runner helper, and the files setup.sh
-    writes, a home, the stack's state volume holding an ``orbit.db``, and stand-ins on a ``PATH``
-    of their own."""
     deploy = tmp_path / "deploy"
     deploy.mkdir()
     shutil.copy2(SCRIPT, deploy / SCRIPT.name)
@@ -116,11 +102,6 @@ def sandbox(tmp_path: Path) -> Path:
 
 @dataclass(frozen=True)
 class Stack:
-    """What the stand-ins answer: the services ``running`` up and the stack's ``volumes`` there, in
-    the compose project ``up_in``, and the commands holding ``failing`` failing, when it's given;
-    ``keep`` is ``KEEP_BACKUPS`` and ``project`` is ``COMPOSE_PROJECT_NAME``, each unset when
-    ``None``."""
-
     running: tuple[str, ...] = (*STORES, "runner")
     volumes: tuple[str, ...] = ALL_VOLUMES
     failing: str = ""
@@ -130,12 +111,9 @@ class Stack:
 
 
 UP = Stack()
-"""The whole stack up, with every volume there and nothing failing."""
 
 
 def run_backup(sandbox: Path, *given: str, stack: Stack = UP, cwd: Path | None = None) -> BackupRun:
-    """Run the backup script in ``sandbox`` with ``given``, from ``cwd`` (the copy of ``deploy/``
-    by default), the stand-ins answering as ``stack`` says."""
     log = sandbox / "backup.log"
     log.unlink(missing_ok=True)
     environment = {
@@ -166,7 +144,6 @@ def run_backup(sandbox: Path, *given: str, stack: Stack = UP, cwd: Path | None =
 
 
 def find_backup(backups: Path) -> Path:
-    """The one backup folder in ``backups``."""
     [made] = list(backups.iterdir())
     return made
 
@@ -305,11 +282,9 @@ def test_without_podman_compose_it_says_so_and_writes_nothing(sandbox: Path) -> 
 
 
 OLD_BACKUPS = ("20200101T000000", "20200102T000000", "20200103T000000", "20200104T000000")
-"""Earlier backups' folders, oldest first, all older than any backup a run makes."""
 
 
 def make_old_backups(backups: Path) -> None:
-    """Make ``OLD_BACKUPS`` in ``backups``, each holding a file, beside a folder of another name."""
     for name in (*OLD_BACKUPS, "notes"):
         (backups / name).mkdir(parents=True)
         (backups / name / "orbit.db").write_text(name)

@@ -1,7 +1,3 @@
-"""The machine's local time zone: with ``TZ`` set to New York, it places every time as
-:mod:`zoneinfo`'s New York does, through both of a year's daylight saving changes, so a cron
-expression read in it comes due as it does in New York."""
-
 import time
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -15,7 +11,6 @@ from orbit.agent.external.local_zone import LocalZone
 NEW_YORK = ZoneInfo("America/New_York")
 SPRING = datetime(2026, 3, 8, 4, tzinfo=UTC)
 AUTUMN = datetime(2026, 11, 1, 3, tzinfo=UTC)
-"""Hours before New York's clocks go forward, and back, in 2026."""
 
 
 @pytest.fixture(autouse=True)
@@ -29,12 +24,10 @@ def in_new_york(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 
 
 def hours_around(start: datetime) -> list[datetime]:
-    """Each half hour for the six hours after ``start``."""
     return [start + timedelta(minutes=30 * half) for half in range(12)]
 
 
 def placed(when: datetime) -> tuple[datetime, timedelta | None, int]:
-    """``when``'s wall time, offset and fold."""
     return when.replace(tzinfo=None), when.utcoffset(), when.fold
 
 

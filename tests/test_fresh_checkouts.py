@@ -1,8 +1,3 @@
-"""A fresh checkout: one left by an earlier orbit under its name dropped before it's made, and
-none dropped when there's none left; entered for a piece of work, dropped however the work ends,
-cancellation included, a failed drop recorded on the span current, never replacing how the work
-came out."""
-
 import asyncio
 
 import pytest

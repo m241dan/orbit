@@ -1,5 +1,3 @@
-"""Shared checkouts from a workspace's mirror, against real throwaway git repositories."""
-
 import asyncio
 import os
 import re
@@ -30,7 +28,6 @@ from tests.waiting import eventually, pause_for
 
 @pytest.fixture(autouse=True)
 def git_identity(monkeypatch: pytest.MonkeyPatch) -> None:
-    """An identity for commits in checkouts, which a repository's own config doesn't reach."""
     for name in ("AUTHOR", "COMMITTER"):
         monkeypatch.setenv(f"GIT_{name}_NAME", "Orbit")
         monkeypatch.setenv(f"GIT_{name}_EMAIL", "orbit@example.com")

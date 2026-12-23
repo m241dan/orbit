@@ -1,6 +1,3 @@
-"""``orbit db forget``: purging a workspace, as :func:`forget_workspace` does, saying what it
-deleted, or why it's refused."""
-
 import asyncio
 import os
 import shutil
@@ -50,8 +47,6 @@ async def _used(state: Path, path: Path, sessions: int, *, managed: bool) -> str
 
 
 def used(state: Path, path: Path, sessions: int = 1, *, managed: bool = False) -> str:
-    """The id of the workspace at ``path``, registered in the store in ``state`` with
-    ``sessions`` sessions, each with an event, managed if asked."""
     path.mkdir(parents=True, exist_ok=True)
     return asyncio.run(_used(state, path, sessions, managed=managed))
 
@@ -69,19 +64,15 @@ async def _removed_purging_partway(state: Path, workspace_id: str) -> None:
 
 
 def removed_purging_partway(state: Path, workspace_id: str) -> None:
-    """Have the workspace ``workspace_id`` in the store in ``state`` flagged served and then
-    not, as a server removing it does, then purged as that server purges it, failing partway."""
     asyncio.run(_removed_purging_partway(state, workspace_id))
 
 
 def registered(state: Path) -> list[str]:
-    """The ids of the workspaces registered in the store in ``state``."""
     with closing(sqlite3.connect(state / "orbit.db")) as connection:
         return [str(row[0]) for row in connection.execute("SELECT id FROM workspaces")]
 
 
 def cloned(tmp_path: Path) -> Path:
-    """A clone, with its own git identity, of a bare repository with one commit."""
     clone = tmp_path / "clones" / "proj"
     git(tmp_path, "clone", "-q", str(bare_repository(tmp_path)), str(clone))
     git(clone, "config", "user.name", "Test")

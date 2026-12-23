@@ -1,6 +1,3 @@
-"""When an agent hears its model ignores its effort: only with an effort on a model taking none,
-naming the model and role, once per role in each session."""
-
 import pytest
 
 from orbit.agent.domain.effort_notes import (
@@ -21,7 +18,6 @@ def use_effort(
     session_id: str = "s1",
     role: str = "coder",
 ) -> EffortUse:
-    """An agent of ``role`` in ``session_id`` on ``auto``, given ``effort``."""
     return EffortUse(session_id, role, "auto", effort, model_effort)
 
 

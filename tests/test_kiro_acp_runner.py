@@ -1,8 +1,3 @@
-"""Agents on Kiro over ACP: ``kiro-cli acp`` run with each agent's own config, a new session opened
-once orbit's MCP server is connected, the prompt's notifications translated into orbit's events,
-its failures told and its effort noted, driven by the ACP stand-in replaying the captured
-fixtures."""
-
 import asyncio
 import contextlib
 import gc
@@ -80,9 +75,6 @@ EFFORT_NOTE = "kiro's model auto ignores effort; coder runs without it."
 
 
 class HereSpawner:
-    """Starts each command here, in the directory its options name, as the runner would in the
-    container its place names."""
-
     def spawn(
         self, command: Sequence[str], place: ContainerPlace, options: SpawnOptions
     ) -> contextlib.AbstractAsyncContextManager[RunningProcess]:
@@ -90,8 +82,6 @@ class HereSpawner:
 
 
 def make_runner(tmp_path: Path, **scenario: Any) -> tuple[KiroAcpRunner, Path]:
-    """A runner of the ACP stand-in playing ``scenario``, its agents' configs in ``tmp_path``'s
-    ``agents``, and where its calls are recorded."""
     agents_dir = tmp_path / "agents"
     scenario_path = tmp_path / "scenario.json"
     scenario_path.write_text(json.dumps({**scenario, "agents_dir": str(agents_dir)}))
@@ -104,8 +94,6 @@ def make_runner(tmp_path: Path, **scenario: Any) -> tuple[KiroAcpRunner, Path]:
 def launch_of(
     agent: Agent, settings: Settings | None = None, cwd: str = ".", session_id: str = "session-1"
 ) -> AgentLaunch:
-    """How ``agent`` starts, with ``settings``, in a container whose directory is ``cwd``, in
-    session ``session_id``."""
     return AgentLaunch(
         agent,
         URL,
@@ -130,18 +118,15 @@ async def converse(runner: KiroAcpRunner, launch: AgentLaunch, turn_id: str = "t
 
 
 def recorded(name: str) -> list[dict[str, Any]]:
-    """The lines of the fixture ``name``."""
     text = (FIXTURES / name).read_text()
     return [json.loads(line) for line in text.splitlines() if line.strip()]
 
 
 def index_of(lines: list[dict[str, Any]], method: str) -> int:
-    """Where the client's ``method`` request is among ``lines``."""
     return next(i for i, line in enumerate(lines) if line["message"].get("method") == method)
 
 
 def index_of_response(lines: list[dict[str, Any]], request_id: int) -> int:
-    """Where Kiro's response to the client's request ``request_id`` is among ``lines``."""
     return next(
         i
         for i, line in enumerate(lines)
@@ -150,7 +135,6 @@ def index_of_response(lines: list[dict[str, Any]], request_id: int) -> int:
 
 
 def index_of_text(lines: list[dict[str, Any]], text: str) -> int:
-    """Where the first of ``lines`` holding ``text`` is."""
     return next(i for i, line in enumerate(lines) if text in json.dumps(line))
 
 
@@ -160,7 +144,6 @@ def received_methods(scenario: Path) -> list[str]:
 
 
 def session_new(scenario: Path) -> dict[str, Any]:
-    """The params of the ``session/new`` the stand-in received."""
     [call] = read_calls(scenario)
     [params] = [m["params"] for m in call["received"] if m.get("method") == "session/new"]
     found: dict[str, Any] = params
@@ -176,7 +159,6 @@ def calls_started(events: list[Event]) -> list[ToolCallStarted]:
 
 
 def calls_finished(events: list[Event]) -> set[str]:
-    """The ids of the tool calls ``events`` finish."""
     return {event.call_id for event in events if isinstance(event, ToolCallFinished)}
 
 
@@ -185,14 +167,12 @@ def configs(tmp_path: Path) -> list[Path]:
 
 
 def record_loop_errors() -> list[dict[str, Any]]:
-    """The contexts the running loop's exception handler is given from now on."""
     errors: list[dict[str, Any]] = []
     asyncio.get_running_loop().set_exception_handler(lambda _, context: errors.append(context))
     return errors
 
 
 def has_received(scenario: Path, method: str) -> bool:
-    """Whether the stand-in has received the client's ``method``."""
     return any(
         message.get("method") == method
         for call in read_calls(scenario)
@@ -203,7 +183,6 @@ def has_received(scenario: Path, method: str) -> bool:
 async def run_until_received(
     turn: AsyncIterator[Event], scenario: Path, method: str
 ) -> asyncio.Task[None]:
-    """The task running ``turn``, once the stand-in has received ``method``."""
 
     async def consume() -> None:
         async for _ in turn:
@@ -223,8 +202,6 @@ async def cancel_once_received(turn: AsyncIterator[Event], scenario: Path, metho
 
 
 class RecordingSpan:
-    """A span keeping the attributes set on it."""
-
     def __init__(self) -> None:
         self.attributes: dict[str, AttributeValue] = {}
 
@@ -234,11 +211,9 @@ class RecordingSpan:
     def set_attributes(self, attributes: Attributes) -> None:
         self.attributes.update(attributes)
 
-    def event(self, name: str, attributes: Attributes | None = None) -> None:
-        """Ignore the event."""
+    def event(self, name: str, attributes: Attributes | None = None) -> None: ...
 
-    def error(self, message: str, exception: BaseException | None = None) -> None:
-        """Ignore the failure."""
+    def error(self, message: str, exception: BaseException | None = None) -> None: ...
 
 
 async def test_a_plain_turn_replies_and_completes_with_kiros_credits(tmp_path: Path) -> None:
@@ -264,7 +239,6 @@ class Clock:
 
 
 def without_elapsed_time(line: dict[str, Any]) -> dict[str, Any]:
-    """``line``, less the ``elapsedTime`` of the turn's completion it may carry."""
     text = json.dumps(line).replace('"elapsedTime": 1140, ', "")
     edited: dict[str, Any] = json.loads(text)
     return edited
@@ -371,9 +345,6 @@ async def test_a_launch_in_a_container_hands_the_spawner_that_place(tmp_path: Pa
 
 
 def contained_runner(tmp_path: Path) -> tuple[KiroAcpRunner, Path]:
-    """A runner of the ACP stand-in playing a plain turn, its configs on the host in
-    ``tmp_path``'s ``agents``, starting it in a container that runs it on the host, and where its
-    calls are recorded."""
     _, scenario = make_runner(tmp_path, transcript="plain.jsonl")
     command = (sys.executable, str(FAKE_ACP), str(scenario))
     spawner = ContainerSpawner(FakeHabitatRuntime())

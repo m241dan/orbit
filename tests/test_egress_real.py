@@ -1,11 +1,3 @@
-"""The network allow-list against a real test Podman: a runner of its own serving the test Podman
-over its socket, its gateway's proxy told what each workspace's runs may reach as Orbit tells it,
-and runs on the workspace's run network with the proxy's variables, reaching out with ``curl``.
-They run only when asked for, as ``tests/real_podman.py`` says. The one proving a refusal reaches
-Orbit's ``/egress/refused`` needs the test Podman's containers to reach this process by
-:data:`UPSTREAM_HOST`, as ``tests/test_habitat_runs_real.py`` does, so it runs only where that
-end-to-end test does; a case needing a public host the test Podman can't reach is skipped."""
-
 import asyncio
 import hashlib
 import io
@@ -62,32 +54,24 @@ from tests.telemetry_helpers import Traced
 from tests.waiting import eventually, eventually_awaited
 
 BUILD_WAIT = 600
-"""Seconds the images a test builds have, at most, to be built, their base images pulled."""
 
 WAIT = 60
-"""Seconds a request from a run has, at most, to be answered."""
 
 pytestmark = [pytest.mark.podman, needs_podman, pytest.mark.timeout(2 * BUILD_WAIT + 4 * WAIT)]
 
 UPSTREAM_HOST = find_upstream_host(os.environ) or "orbit"
-"""The name the test Podman's containers reach this process by, as in
-``tests/test_habitat_runs_real.py``."""
 
 TOKEN = "gateway-report-token"
-"""The token Orbit gives the gateway to report refusals with."""
 
 ALLOWED = "pypi.org"
-"""The public host the runs may reach: a public registry, allowed in ``allow-list``."""
 
 ALLOWED_URL = f"https://{ALLOWED}/"
 
 REFUSED = "example.org"
-"""The public host no list allows."""
 
 REFUSED_URL = f"https://{REFUSED}/"
 
 TASK_ID = "T-egress"
-"""The task the runs' containers are labelled with."""
 
 CURL_DOCKERFILE = f"""\
 FROM {IMAGE}
@@ -95,7 +79,6 @@ RUN apt-get update \\
     && apt-get install --yes --no-install-recommends curl ca-certificates \\
     && rm -rf /var/lib/apt/lists/*
 """
-"""The image the runs reach out from with ``curl``."""
 
 CURL_FORMAT = "%{http_connect} %{http_code}"
 
@@ -130,9 +113,6 @@ RUN pip install --no-cache-dir --disable-pip-version-check --retries 0 -vv \\
 
 @dataclass(frozen=True)
 class Fetched:
-    """What ``curl`` made of a request: its ``status``, the answer to its ``CONNECT``,
-    ``connect``, and the host's, ``answer``, each ``000`` when there was none."""
-
     status: int
     connect: str
     answer: str
@@ -140,11 +120,6 @@ class Fetched:
 
 @dataclass
 class Rig:
-    """A runner of its own, ``runner_id``, serving ``run`` through ``runtime``, which notes the
-    ``addresses`` of the runs it starts; Orbit's MCP host at ``host_url``, recording the
-    refusals reported to it with ``traced``, each in ``reported`` too; and the ``images`` built
-    and ``workspaces`` served, removed when the test ends."""
-
     run: PodmanRun
     runner_id: str
     runtime: AddressingRuntime
@@ -155,25 +130,22 @@ class Rig:
     workspaces: list[str] = field(default_factory=list)
 
 
-async def discard_output(stream: OutputStream, chunk: bytes) -> None:
-    """Drop a chunk of a build's output."""
+async def discard_output(stream: OutputStream, chunk: bytes) -> None: ...
 
 
 async def answer_nothing(token: str, tool: str, arguments: dict[str, Any]) -> Reply:
-    """No tool's answer: the runs call none."""
     return Reply("")
 
 
 def podman(run: PodmanRun, *arguments: str) -> subprocess.CompletedProcess[bytes]:
-    """How the test Podman ran with ``arguments``."""
     return subprocess.run(
         [*run.podman, *arguments], env=build_env(run.home), capture_output=True, timeout=BUILD_WAIT
     )
 
 
 async def clean_up(rig: Rig, podman_runner: PodmanRunner) -> None:
-    """Remove what ``rig``'s runner, ``podman_runner``, left: its containers, then its networks
-    and the images built, each removed though an earlier removal fails."""
+    """Remove what ``rig``'s runner left: its containers, then its networks and the images built,
+    each removed though an earlier removal fails."""
     networks = [name_run_network(rig.runner_id, workspace) for workspace in rig.workspaces]
     try:
         await podman_runner.remove_leftovers()
@@ -185,9 +157,9 @@ async def clean_up(rig: Rig, podman_runner: PodmanRunner) -> None:
 
 @asynccontextmanager
 async def rigged(run: PodmanRun, scratch: Path) -> AsyncIterator[Rig]:
-    """A runner of its own serving ``run`` from a socket in ``scratch``, its one root, with a
-    gateway image built for it, and Orbit's MCP host taking its gateway's refusal reports; what
-    it started and built is removed when the block ends."""
+    """A runner of its own serving ``run`` from a socket in ``scratch``, with a gateway image built
+    for it, and Orbit's MCP host taking its refusal reports; what it started and built is removed
+    when the block ends."""
     write_gateway_context(scratch / "gateway")
     runner_id = f"test{uuid.uuid4().hex[:12]}"
     builder = PodmanRunner(run.podman, runner_id, [str(scratch)])
@@ -224,8 +196,6 @@ async def rigged(run: PodmanRun, scratch: Path) -> AsyncIterator[Rig]:
 
 
 async def find_route(rig: Rig, settings: HabitatSettings) -> tuple[str, GatewayRoute]:
-    """A new workspace's id, and how its runs reach out, its gateway told what ``settings``
-    allow them, once its proxy listens."""
     workspace_id = uuid.uuid4().hex[:12]
     rig.workspaces.append(workspace_id)
     policy = GatewayPolicy(settings, None, TOKEN)
@@ -236,7 +206,6 @@ async def find_route(rig: Rig, settings: HabitatSettings) -> tuple[str, GatewayR
 
 
 async def is_proxying(rig: Rig) -> bool:
-    """Whether ``rig``'s gateway has started its proxy: the runner answers before it has."""
     listening = await asyncio.to_thread(
         podman, rig.run, "exec", name_gateway(rig.runner_id), "python", "-c", PROXY_PROBE
     )
@@ -244,8 +213,8 @@ async def is_proxying(rig: Rig) -> bool:
 
 
 async def build_curl_image(rig: Rig, context: Path) -> str:
-    """The id of the image the runner builds from :data:`CURL_DOCKERFILE` in ``context``, as the
-    test's; skips the test when it can't be built, as without a network."""
+    """The id of the image built from :data:`CURL_DOCKERFILE` in ``context``; skips the test when it
+    can't be built, as without a network."""
     (context / "Dockerfile").write_text(CURL_DOCKERFILE)
     spec = BuildSpec(str(context), "Dockerfile", None, {TEST_LABEL: rig.run.run_id})
     try:
@@ -257,8 +226,6 @@ async def build_curl_image(rig: Rig, context: Path) -> str:
 
 
 async def start_run(rig: Rig, image: str, workspace_id: str, route: GatewayRoute) -> str:
-    """The id of a container of ``image`` on ``workspace_id``'s run network, with ``route``'s
-    variables, labelled as a coder's turn of :data:`TASK_ID`."""
     labels = {
         TEST_LABEL: rig.run.run_id,
         WORKSPACE_LABEL: workspace_id,
@@ -270,7 +237,6 @@ async def start_run(rig: Rig, image: str, workspace_id: str, route: GatewayRoute
 
 
 async def read_all(process: RunningProcess) -> tuple[int, str]:
-    """``process``'s exit status and its stdout."""
     output, _ = await asyncio.wait_for(process.communicate(), WAIT)
     return await process.wait(), output.decode()
 
@@ -278,7 +244,6 @@ async def read_all(process: RunningProcess) -> tuple[int, str]:
 async def fetch(
     rig: Rig, container_id: str, env: dict[str, str], url: str, *options: str
 ) -> Fetched:
-    """What ``curl``, run in ``container_id`` with ``env`` and ``options``, made of ``url``."""
     command = ["curl", "-sS", "-o", "/dev/null", "--max-time", "20", "-w", CURL_FORMAT, *options]
     async with rig.runtime.spawn(container_id, [*command, url], "/", env) as process:
         status, output = await read_all(process)
@@ -287,8 +252,6 @@ async def fetch(
 
 
 def skip_unless_reachable(rig: Rig, image: str, url: str) -> None:
-    """Skip the test unless a container of ``image`` on the test Podman's bridge network,
-    asked for by name as its containers get none by default, reaches ``url``."""
     reached = podman(
         rig.run,
         "run",
@@ -311,8 +274,6 @@ def skip_unless_reachable(rig: Rig, image: str, url: str) -> None:
 
 
 def is_reached(fetched: Fetched) -> bool:
-    """Whether ``curl`` reached the host through the proxy: its ``CONNECT`` taken, and the host
-    answering, whatever it answered."""
     return fetched.connect == "200" and fetched.answer != "000"
 
 
@@ -320,9 +281,6 @@ def is_reached(fetched: Fetched) -> bool:
 async def curling(
     run: PodmanRun, scratch: Path, settings: HabitatSettings
 ) -> AsyncIterator[tuple[Rig, str, dict[str, str]]]:
-    """A rig, a run on a workspace's run network whose gateway allows what ``settings`` say,
-    from the curl image, once :data:`ALLOWED` and :data:`REFUSED` are seen to be reachable, and
-    the run's variables."""
     async with rigged(run, scratch) as rig:
         (scratch / "curl").mkdir()
         image = await build_curl_image(rig, scratch / "curl")
@@ -376,8 +334,6 @@ async def test_in_open_a_run_reaches_any_host_through_the_proxy(
 
 
 def write_certificate(directory: Path, host: str) -> None:
-    """Write a self-signed certificate for ``host``, ``mirror.pem``, and its key,
-    ``mirror.key``, in ``directory``."""
     subprocess.run(
         [
             "openssl",
@@ -405,7 +361,6 @@ def write_certificate(directory: Path, host: str) -> None:
 
 
 def build_wheel() -> bytes:
-    """A wheel of :data:`PACKAGE`, version 0.1: one empty module."""
     info = f"{PACKAGE}-0.1.dist-info"
     files = {
         f"{PACKAGE}.py": b"",
@@ -429,7 +384,6 @@ def build_wheel() -> bytes:
 
 
 def write_mirror_site(directory: Path) -> None:
-    """Lay out in ``directory`` a PyPI simple index holding :data:`PACKAGE` alone."""
     wheel = build_wheel()
     digest = hashlib.sha256(wheel).hexdigest()
     (directory / "files").mkdir(parents=True)
@@ -441,8 +395,6 @@ def write_mirror_site(directory: Path) -> None:
 
 
 def start_mirror(rig: Rig, directory: Path, name: str) -> None:
-    """Start the stand-in mirror as ``name`` on the runner's egress network, serving
-    ``directory``."""
     started = podman(
         rig.run,
         "run",
@@ -466,8 +418,6 @@ def start_mirror(rig: Rig, directory: Path, name: str) -> None:
 
 
 async def is_serving(rig: Rig, name: str) -> bool:
-    """Whether the stand-in mirror ``name`` listens: ``podman run --detach`` returns before it
-    does."""
     listening = await asyncio.to_thread(podman, rig.run, "exec", name, "python", "-c", MIRROR_PROBE)
     return listening.returncode == 0
 
@@ -482,9 +432,8 @@ async def await_mirror(rig: Rig, name: str) -> None:
 
 
 async def build_habitat(rig: Rig, context: Path, workspace_id: str, args: dict[str, str]) -> str:
-    """The id of the habitat built from :data:`PIP_DOCKERFILE` in ``context`` on
-    ``workspace_id``'s run network with ``args``, as Orbit builds one; its output kept in the
-    ``RuntimeFailed`` raised when it fails."""
+    """The id of the habitat built from :data:`PIP_DOCKERFILE` in ``context`` with ``args``. Raises
+    :class:`RuntimeFailed`, holding the build's output, when it fails."""
     lines: list[str] = []
     spec = BuildSpec(
         str(context),
@@ -506,8 +455,6 @@ async def build_habitat(rig: Rig, context: Path, workspace_id: str, args: dict[s
 async def mirrored(
     run: PodmanRun, scratch: Path
 ) -> AsyncIterator[tuple[Rig, Path, str, GatewayRoute]]:
-    """A rig with a stand-in mirror on its egress network, the build context of a habitat
-    installing from it, and a workspace in ``mirrors-only`` naming the mirror, with its route."""
     async with rigged(run, scratch) as rig:
         mirror = f"mirror-{rig.runner_id}"
         site = scratch / "mirror"

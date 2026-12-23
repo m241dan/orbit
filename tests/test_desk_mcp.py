@@ -1,7 +1,3 @@
-"""The desk proxying MCP servers' tools to its agents: each agent's listing and calls, through
-orbit's real MCP server and the stand-in server, and with a fake connector, the agent's run
-ending and the workspace closing."""
-
 import asyncio
 import json
 import sys
@@ -47,8 +43,6 @@ STAND_IN = str(Path(__file__).with_name("mcp_stand_in.py"))
 
 
 def role(orbit: tuple[str, ...], *mcp: object) -> Role:
-    """A task role granted the ``orbit`` tools, whose agents may use the MCP servers ``mcp``,
-    and not the web."""
     tools = RoleTools.model_validate({"orbit": orbit, "mcp": mcp, "web": False})
     return Role(instructions="Work.", tools=tools)
 
@@ -64,15 +58,11 @@ ROLES = {
 
 
 class Answering:
-    """Answers every call to orbit's tools with ``ok``."""
-
     async def handle(self, tool: str, arguments: dict[str, Any]) -> Reply:
         return Reply("ok")
 
 
 class Recorded:
-    """Notes what's published, and how many times it was saved."""
-
     def __init__(self) -> None:
         self.events: list[Event] = []
         self.saves = 0
@@ -85,9 +75,6 @@ class Recorded:
 
 
 def desk_with(host: AgentHost, connector: McpConnector, folder: Path, **options: Any) -> AgentDesk:
-    """A desk whose agents reach orbit through ``host``, in :data:`ROLES`, proxied the stand-in
-    as ``github`` and as ``own``, unshared, through ``connector``, the shared one in ``folder``;
-    ``options`` go to the desk."""
     command = (sys.executable, "-I", STAND_IN)
     servers = {
         "github": McpServer(command=command),
@@ -100,7 +87,6 @@ def desk_with(host: AgentHost, connector: McpConnector, folder: Path, **options:
 
 @asynccontextmanager
 async def connected(url: str, token: str) -> AsyncIterator[Client]:
-    """A client of orbit's MCP server at ``url``, as the agent with ``token``."""
     headers = {"Authorization": f"Bearer {token}"}
     async with (
         httpx2.AsyncClient(headers=headers) as http,

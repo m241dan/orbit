@@ -1,8 +1,3 @@
-"""``orbit habitat status``, ``build`` and ``confirm`` against the orbit serve running here:
-saying each workspace's habitat, or that it has none, building one, following its progress until
-it's proven or broken, and confirming the change awaiting there, exiting 1 when there's none
-running, it refuses, or the workspace isn't served."""
-
 import os
 import ssl
 from collections.abc import Sequence
@@ -56,7 +51,6 @@ DIGEST = "sha256:0123456789abcdef0123"
 
 
 def habitat(state: HabitatState, **fields: Any) -> HabitatChanged:
-    """The habitat of the workspace served, in ``state``, with ``fields``."""
     return HabitatChanged(
         workspace_id=WORKSPACE,
         state=state,
@@ -70,7 +64,6 @@ PROVEN = habitat("proven", digest=DIGEST, proven_at=datetime(2026, 12, 13, 12, 0
 
 
 def viewing_habitat(shown: HabitatChanged | None) -> Any:
-    """What a control plane tells on ``Attach``: a snapshot carrying ``shown``."""
     return lambda command_id: (snapshot().model_copy(update={"habitat": shown}),)
 
 
@@ -80,9 +73,6 @@ def _habitat(*args: str) -> Result:
 
 @dataclass
 class Joined:
-    """The orbit serve found running, answering as ``connection`` does, and the URLs
-    ``orbit habitat`` joined."""
-
     connection: FakeConnection
     urls: list[str] = field(default_factory=list)
 
@@ -98,8 +88,6 @@ class Joined:
 
 @pytest.fixture
 def joined(monkeypatch: pytest.MonkeyPatch, state: Path, token_file: Path) -> Joined:
-    """An orbit serve running for this account, serving the workspace at :data:`REPOSITORY`,
-    whose habitat is :data:`PROVEN`."""
     fake = Joined(FakeConnection({Attach: viewing_habitat(PROVEN)}))
     monkeypatch.setattr("orbit.cli.joining.accepts", fake.accepts)
     monkeypatch.setattr("orbit.cli.habitat.joined_client", fake.joined_client)
@@ -152,7 +140,6 @@ def test_build_refused_says_why_and_exits_1(joined: Joined) -> None:
 
 
 def building(*events: Event) -> Any:
-    """What a control plane tells on ``BuildHabitat``: it's accepted, then ``events``."""
     return lambda command_id: (CommandAccepted(command_id=command_id), *events)
 
 

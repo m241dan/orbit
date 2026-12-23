@@ -1,8 +1,3 @@
-"""The rules every habitat runtime the tests use keeps: the containers it starts, alone or in
-pods, are listed by their labels until stopped or pruned, and the commands it runs report what
-they print and how they exit, checked on the local stand-in the suite runs its agents and steps
-through and on the fakes beside it, so that tests built on one hold for the others."""
-
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
@@ -18,7 +13,6 @@ LABELS = {"orbit.workspace": "w1"}
 
 
 def spec_labelled(labels: dict[str, str]) -> ContainerSpec:
-    """A container on ``w1``'s run network, labelled ``labels``."""
     return ContainerSpec(
         image="localhost/w1:slice",
         user="agent",
@@ -31,21 +25,17 @@ def spec_labelled(labels: dict[str, str]) -> ContainerSpec:
 
 
 async def answered_runtime() -> tuple[HabitatRuntime, str]:
-    """A build runtime whose commands print ``hello`` and exit with 0, and a container it
-    started."""
     runtime = FakeBuildRuntime()
     runtime.answers = lambda _: Answer(0, "hello")
     return runtime, (await runtime.start(spec_labelled(LABELS))).container_id
 
 
 async def local_runtime() -> tuple[HabitatRuntime, str]:
-    """The local stand-in, and a container it started."""
     runtime = LocalRuntime()
     return runtime, (await runtime.start(spec_labelled(LABELS))).container_id
 
 
 async def host_runtime() -> tuple[HabitatRuntime, str]:
-    """The fake that runs commands on the host for any container, and a container's name."""
     return FakeHabitatRuntime(), "c1"
 
 
@@ -53,14 +43,12 @@ CONTAINING: dict[str, Callable[[], HabitatRuntime]] = {
     "local": LocalRuntime,
     "paper": FakeBuildRuntime,
 }
-"""The runtimes that start containers, by name."""
 
 RUNNING: dict[str, Callable[[], Awaitable[tuple[HabitatRuntime, str]]]] = {
     "local": local_runtime,
     "host": host_runtime,
     "paper": answered_runtime,
 }
-"""The runtimes that run commands, by name, each with a container to run them in."""
 
 
 @pytest.mark.parametrize("make", CONTAINING.values(), ids=CONTAINING.keys())

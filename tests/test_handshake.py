@@ -1,6 +1,3 @@
-"""The handshake every stream opens with: Hello from the frontend, Welcome and the catalog from
-the control plane, then the first Attach, answered with the session."""
-
 import asyncio
 import logging
 
@@ -72,13 +69,10 @@ from tests.waiting import eventually
 async def send_as(
     session: WorkspaceHost, command_id: str, command: Command, /, **fields: str
 ) -> None:
-    """Send ``command`` to ``session`` as ``command_id``, with the envelope's other ``fields``,
-    greeted or not."""
     await frontend(session).send(CommandEnvelope(command_id=command_id, payload=command, **fields))
 
 
 async def silent(session: WorkspaceHost) -> bool:
-    """Whether ``session`` publishes nothing for a moment."""
     try:
         await asyncio.wait_for(anext(frontend(session).events()), 0.05)
     except TimeoutError:

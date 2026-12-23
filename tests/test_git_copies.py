@@ -1,6 +1,3 @@
-"""The coder tree's copies, against real throwaway git repositories: writable detached trees of a
-commit under ``.git/orbit/copies``, set up as the tree is, removed when dropped."""
-
 import shutil
 import sys
 from pathlib import Path
@@ -13,10 +10,8 @@ from orbit.agent.external.git_tree import GitCoderTree
 from tests.git_repo import commit_file, git
 
 MARK = (sys.executable, "-c", "open('set-up', 'w').write('yes')")
-"""A setup that marks the directory it runs in as set up."""
 
 FAIL = (sys.executable, "-c", "import sys; print('no network'); sys.exit(1)")
-"""A setup that fails."""
 
 
 def copies_dir(repo: Path) -> Path:

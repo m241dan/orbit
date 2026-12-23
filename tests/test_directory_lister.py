@@ -1,6 +1,3 @@
-"""Reading the server host's directories: directories alone, symlinks to them included, marked
-as repositories, and the errors reading them raises."""
-
 import os
 from pathlib import Path
 
@@ -11,8 +8,6 @@ from orbit.agent.external.directory_lister import DirectoryLister
 
 
 def tree(root: Path) -> None:
-    """``b``, a repository, ``a``, ``.hidden``, a file and ``l``, a symlink to ``a``, in
-    ``root``."""
     (root / "b" / ".git").mkdir(parents=True)
     (root / "a").mkdir()
     (root / ".hidden").mkdir()

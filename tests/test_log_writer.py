@@ -1,5 +1,3 @@
-"""The writer keeping sessions' events in the store's log, and what the session logs through it."""
-
 import asyncio
 from collections.abc import AsyncIterator, Callable, Coroutine, Sequence
 from pathlib import Path
@@ -83,8 +81,6 @@ from tests.waiting import eventually
 
 
 class FailsFor(FakeStore):
-    """A log whose appends of the session ``failing`` fail."""
-
     def __init__(self, failing: str) -> None:
         super().__init__()
         self.failing = failing
@@ -96,8 +92,6 @@ class FailsFor(FakeStore):
 
 
 class FailingTrims(FakeStore):
-    """A log whose trims fail."""
-
     async def trim(self, session_id: str, limit: int, target: int) -> None:
         raise StoreFailed("trim failed")
 
@@ -139,9 +133,6 @@ def stored_session(store: FakeStore | OwnView) -> WorkspaceHost:
 
 
 def kept(sent: Sequence[EventEnvelope]) -> list[EventEnvelope]:
-    """The envelopes of ``sent`` the log keeps: a session's, but for those answering one
-    connection, the acceptance of the Attach and the note that there are no steps greeting it
-    among them."""
     connection = Welcome | Catalog | Snapshot
     greeting = (CommandAccepted(command_id=ATTACH_ID), Notice(message=NO_STEPS_NOTE))
     return [
@@ -154,7 +145,6 @@ def kept(sent: Sequence[EventEnvelope]) -> list[EventEnvelope]:
 
 
 def read_log(state: Path) -> list[EventEnvelope | None]:
-    """The events in the database in ``state``, decoded, in ``seq`` order."""
     with database(state) as connection:
         rows = connection.execute("SELECT json FROM events ORDER BY seq").fetchall()
     return [decode_event(text) for (text,) in rows]
@@ -836,7 +826,6 @@ class GatedReads(FakeStore):
         self.reading = asyncio.Event()
 
     async def _read_logged(self) -> list[EventEnvelope]:
-        """What's logged as the read starts, once the gate opens."""
         logged = list(self.logged)
         self.reading.set()
         await self.gate.wait()
@@ -849,8 +838,6 @@ FIRST_NOTICE = notice(1)
 async def written_while_read[T](
     read: Callable[[LogWriter], Coroutine[object, object, T]], first: EventEnvelope = FIRST_NOTICE
 ) -> T:
-    """What ``read`` reads from a writer whose event 1, ``first``, is moved from its queue to
-    the log while the log is read, and whose event 2 is added meanwhile."""
     log = GatedReads()
     writer = LogWriter(log, Published(), overflow=catch_overflow())
     writer.add("a", first)
@@ -1094,8 +1081,6 @@ async def test_whether_a_log_was_trimmed_is_the_logs() -> None:
 
 
 class Unreadable(FakeStore):
-    """A log whose events can't be read back."""
-
     def __init__(self) -> None:
         super().__init__()
         self.after_failure = self.bounds_failure = "database is locked"
@@ -1107,22 +1092,16 @@ class Unreadable(FakeStore):
 
 
 class UnreadableAgents(GatedLog):
-    """A gated log whose roles' agents can't be read back."""
-
     async def read_role(self, session_id: str, role: str) -> PagedRole:
         raise ReadFailed("database is locked")
 
 
 class UnreadableRecent(FakeStore):
-    """A log whose latest events can't be read back."""
-
     async def recent(self, session_id: str, limit: int) -> list[EventEnvelope]:
         raise ReadFailed("database is locked")
 
 
 class UntoldTrims(FakeStore):
-    """A log that can't tell whether events were trimmed from it."""
-
     async def trimmed(self, session_id: str) -> bool:
         raise ReadFailed("database is locked")
 
@@ -1151,7 +1130,6 @@ async def test_reading_whether_a_log_that_cant_be_read_was_trimmed_raises() -> N
 
 
 def after_snapshot(sent: Sequence[EventEnvelope]) -> tuple[Snapshot, Event | None]:
-    """The first snapshot ``sent`` and the event right after it, if any."""
     payloads = [envelope.payload for envelope in sent]
     at = next(i for i, payload in enumerate(payloads) if isinstance(payload, Snapshot))
     snapshot = payloads[at]
@@ -1332,7 +1310,6 @@ def gated_with_auth(queued: bool) -> GatedLog:
 
 
 async def pick_auth(session: WorkspaceHost, store: GatedLog) -> None:
-    """Pick the saved session ``auth`` in ``session``, then open ``store``'s gate and close."""
     await opened(session, ActivateSession(session="auth"))
     store.gate.set()
     await session.close()
@@ -1505,9 +1482,6 @@ async def test_a_session_opened_again_after_a_restart_shows_its_earlier_events(
 
 
 async def opened_after_another_logged_it(tmp_path: Path) -> WorkspaceHost:
-    """A session whose store opened while the log was empty, after another orbit's logged the
-    saved session ``auth`` up to ``seq`` 50, having opened ``auth``, published a notice and
-    closed."""
     workspace = tmp_path / "project"
     workspace.mkdir()
     this, other = [await open_view(tmp_path / "state", workspace) for _ in range(2)]
@@ -1523,7 +1497,6 @@ async def opened_after_another_logged_it(tmp_path: Path) -> WorkspaceHost:
 
 
 def of_auth(envelopes: Sequence[EventEnvelope | None]) -> list[EventEnvelope]:
-    """The envelopes of the session ``auth`` in ``envelopes``."""
     return [envelope for envelope in envelopes if envelope and envelope.session == "auth"]
 
 
@@ -1542,7 +1515,6 @@ async def test_a_session_another_orbit_logged_since_this_one_opened_goes_on_abov
 
 
 async def history(session: WorkspaceHost, command: History) -> list[Event]:
-    """What ``session`` answers ``command`` with: its page and its outcome."""
     await greet(session)
     delivered(session)
     await send(session, command)
@@ -1656,8 +1628,6 @@ async def test_history_of_a_role_holds_only_its_events_and_names_it() -> None:
 
 
 def far_behind_a_busy_coder() -> FakeStore:
-    """A store with the saved session ``auth``, whose planner spoke before more of a coder's
-    events than a role's page reads."""
     store = store_with(saved("auth"))
     coders = [said(seq, CODER_AGENT, "auth") for seq in range(4, ROLE_SCAN_ROWS + 104)]
     store.logged = [
@@ -1755,7 +1725,6 @@ async def test_history_of_a_trimmed_log_marks_only_its_oldest_page() -> None:
 
 
 def log_size(state: Path, session_id: str) -> int:
-    """The bytes of the session ``session_id``'s events in the database in ``state``."""
     with database(state) as connection:
         query = "SELECT coalesce(sum(size), 0) FROM events WHERE session_id = ?"
         (size,) = connection.execute(query, (session_id,)).fetchone()
@@ -1815,7 +1784,6 @@ async def test_after_trimming_the_oldest_page_is_marked_trimmed(sqlite: OwnView)
 
 
 async def hello_since(store: OwnView, since: int) -> list[EventEnvelope]:
-    """What a session on ``store`` sends a frontend that saw the events up to ``since``."""
     session = trimming_session(store, 1)
     hello = Hello(client="orbit-tests", protocol_version=PROTOCOL_VERSION, since=since)
     await frontend(session).send(CommandEnvelope(command_id=COMMAND_ID, payload=hello))
@@ -1825,8 +1793,6 @@ async def hello_since(store: OwnView, since: int) -> list[EventEnvelope]:
 
 
 async def trimmed_log(store: OwnView) -> int:
-    """The ``seq`` of the oldest event kept of a log of ``session-1`` written to ``store``, after
-    any logged before it, and trimmed."""
     await store.forget("session-1")
     start = await store.latest_seq() + 1
     await store.append("session-1", [big(seq, "session-1") for seq in range(start, start + 210)])

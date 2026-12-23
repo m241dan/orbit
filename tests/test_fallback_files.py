@@ -1,5 +1,3 @@
-"""Fallback files: a session's events parked on disk while the store can't take them."""
-
 import errno
 import os
 import stat
@@ -21,7 +19,6 @@ def files(tmp_path: Path) -> FallbackFiles:
 
 @pytest.fixture
 def unwritable(tmp_path: Path) -> Iterator[Path]:
-    """The state directory, readable but not writable."""
     state = tmp_path / "state"
     state.mkdir()
     state.chmod(0o500)

@@ -1,5 +1,3 @@
-"""Where orbit keeps its state and the user's config."""
-
 import os
 from pathlib import Path
 

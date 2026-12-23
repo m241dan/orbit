@@ -1,7 +1,3 @@
-"""A habitat builder's run: propose_habitat ends its turn with the proposal held on the run, and
-a refused proposal leaves its turn going on; a proposal orbit fails to take ends the run, one
-left queued as the run stops is answered, and one whose call is cancelled is still taken."""
-
 import asyncio
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -38,7 +34,6 @@ PROPOSAL: dict[str, Any] = {
 
 
 async def run_task(role: str, *scripts: Script) -> tuple[AgentRun, Outcome]:
-    """A run of one task in ``role``, played by ``scripts``, and how it ended."""
     tasks = TaskBoard()
     task_id = tasks.add(TaskSpec(prompt="Write the habitat.", role=role))
 
@@ -163,10 +158,9 @@ async def started(
     publish: Callable[[Event], Awaitable[None]],
     timeout_minutes: float | None = None,
 ) -> tuple[AgentRun, asyncio.Task[Outcome]]:
-    """A builder's run, taking proposals with ``take`` and timing out after
-    ``timeout_minutes``, whose agent has fetched its task and is working on it; the run
-    publishes to ``publish``. The agent works until it's stopped, so it's given only a moment
-    to exit."""
+    """A builder's run, taking proposals with ``take`` and timing out after ``timeout_minutes``,
+    once its agent is working on its task. The agent works until it's stopped, so it's given only a
+    moment to exit."""
     fetched = asyncio.Event()
 
     async def works(call: Call) -> TurnEndReason:
@@ -187,8 +181,7 @@ async def started(
     return run, running
 
 
-async def publish_nothing(event: Event) -> None:
-    """Publish ``event`` to no one."""
+async def publish_nothing(event: Event) -> None: ...
 
 
 async def test_a_proposal_left_queued_when_the_run_is_killed_is_answered_cancelled() -> None:

@@ -1,6 +1,3 @@
-"""Each launch an agent is handed, a task's run or a planner's turn, sent as an
-``orbit.agent.launch`` log record under the agent's process span, with what it was told."""
-
 import asyncio
 import json
 from collections.abc import Mapping
@@ -32,13 +29,11 @@ from tests.telemetry_helpers import Traced
 
 
 def skill(name: str) -> Skill:
-    """The skill ``name``, whose body and only file name it."""
     files = {"SKILL.md": SkillFile(text=name, layer=PACKAGE, location=f"/s/{name}/SKILL.md")}
     return Skill(name=name, description=f"{name}.", body=f"Be {name}.\n", files=files)
 
 
 LIBRARY = SkillLibrary(skills={name: skill(name) for name in ("code-style", "security")})
-"""The skills a coder is given by its role."""
 
 
 def attributes(record: ReadableLogRecord) -> Mapping[str, Any]:
@@ -50,7 +45,6 @@ def body(record: ReadableLogRecord) -> Any:
 
 
 def ids(span: ReadableSpan) -> tuple[int, int]:
-    """``span``'s trace and span id."""
     assert span.context is not None
     return span.context.trace_id, span.context.span_id
 
@@ -60,7 +54,6 @@ def record_ids(record: ReadableLogRecord) -> tuple[int | None, int | None]:
 
 
 def told(launch: AgentLaunch, skills: list[str]) -> dict[str, Any]:
-    """The body of the record of ``launch``, delivering ``skills``."""
     return {
         "prompt": launch.prompt,
         "instructions": launch.instructions,

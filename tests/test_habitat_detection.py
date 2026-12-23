@@ -1,8 +1,3 @@
-"""Detecting a workspace's habitat as it opens, or as a read-only orbit takes the repository
-over: the record saved and published, kept when it still holds, left as it was when the tree or
-store fails, and nothing at all with habitats off; and the habitat's inputs read at a commit
-from one listing of the tree."""
-
 from dataclasses import replace
 from typing import Any
 
@@ -42,35 +37,29 @@ from tests.waiting import eventually
 ORBITS = HabitatConfig(
     dockerfile="deploy/Containerfile", target="toolchain", allowed_hosts=("cdn.playwright.dev",)
 )
-"""Orbit's own ``[habitat]`` table."""
 
 CONFIGURED = start_habitat(
     "w1",
     HabitatOrigin("configured", "deploy/Containerfile", "toolchain"),
     ("cdn.playwright.dev",),
 )
-"""The record of a habitat detected from Orbit's own table, its Dockerfile tracked."""
 
 ON = HabitatSettings()
 
 
 def tree_tracking(*files: str) -> FakeTree:
-    """A tree whose base commit tracks ``files``."""
     tree = FakeTree()
     tree.tracked[tree.base] = list(files)
     return tree
 
 
 def opening(store: FakeStore, tree: FakeTree | None, **parts: Any) -> WorkspaceHost:
-    """The workspace ``w1``, saved in ``store``, its agents working in ``tree``, with habitats
-    on and Orbit's own table unless ``parts`` say otherwise; ``parts`` go to its host."""
     options: dict[str, Any] = {"habitats": ON, "habitat_config": ORBITS, **parts}
     session, _, _ = session_for(tree=tree, store=store, workspace_id="w1", **options)
     return session
 
 
 async def opened(session: WorkspaceHost) -> list[Event]:
-    """The events ``session`` publishes as a frontend attaches and its habitat is detected."""
     events = await until_marked(session)
     await eventually(lambda: not habitat_detecting_of(session).running, poll=0)
     return events + await until_marked(session)
@@ -196,12 +185,9 @@ EXPECTED = HabitatChanged(
     dockerfile_path="deploy/Containerfile",
     target="toolchain",
 )
-"""What a workspace detecting Orbit's own table publishes, its Dockerfile tracked."""
 
 
 class CountingTree(FakeTree):
-    """A tree counting how often its tracked files are listed, as each detection does once."""
-
     def __init__(self) -> None:
         super().__init__()
         self.listings = 0
@@ -212,8 +198,6 @@ class CountingTree(FakeTree):
 
 
 async def answered(session: WorkspaceHost, take: bool) -> list[Event]:
-    """The events ``session`` publishes once it offers the repository, up to accepting the
-    answer ``take`` and, if taken, until its habitat's detection ends."""
     events = await events_until(session, lambda event: isinstance(event, OwnershipOffered))
     await send(session, TakeOwnership(take=take))
     answer = await events_until(session, lambda event: event == ACCEPTED)
@@ -265,8 +249,6 @@ async def test_an_owning_workspace_detects_its_habitat_once() -> None:
 
 
 class Published:
-    """Records the events published."""
-
     def __init__(self) -> None:
         self.events: list[Event] = []
 
@@ -275,8 +257,6 @@ class Published:
 
 
 def detecting(store: FakeStore, tree: FakeTree, traced: Traced) -> HabitatDetection:
-    """The detection of the workspace ``w1``'s habitat from Orbit's table, in ``tree``, saved
-    in ``store``, traced by ``traced``, publishing nothing kept."""
     return HabitatDetection(
         DetectionParts("w1", ORBITS, tree, store, Published(), traced.telemetry)
     )

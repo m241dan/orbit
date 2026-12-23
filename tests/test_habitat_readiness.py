@@ -1,9 +1,3 @@
-"""Work refused, or left waiting, before a repository's habitat is proven: the commands that
-would start a role's work but the planner's and the habitat builder's are refused with
-``habitat_not_ready`` until the habitat has a proven slice, and the tasks orbit queues itself
-wait; in a plain directory, which has no habitat checkouts, every role's work and every step is
-refused with ``not_a_repository``."""
-
 from dataclasses import replace
 from typing import Any
 
@@ -56,35 +50,27 @@ from tests.waiting import eventually
 
 NOT_READY = refused(NOT_CONFIGURED, word_work_refusal(HABITAT_NOT_READY))
 IN_A_DIRECTORY = refused(NOT_CONFIGURED, word_work_refusal(NOT_A_REPOSITORY))
-"""The refusal of work in a plain directory."""
 CODER_TASK = TaskSpec(prompt="Add a flag.")
 NONE = start_habitat("w1", HabitatOrigin("repository", "Dockerfile", None), ())
-"""``w1``'s habitat, found at its root Dockerfile, before a build."""
 PROVEN = replace(NONE, state="proven", slice_digest=SLICE_ID)
 
 
 def _answers(event: Event) -> bool:
-    """Whether ``event`` is the outcome of the command :func:`send` sent."""
     return isinstance(event, CommandAccepted | CommandRefused) and event.command_id == COMMAND_ID
 
 
 async def answer_to(session: WorkspaceHost, command: Any) -> Event:
-    """The outcome of ``command`` sent to ``session``."""
     await send(session, command)
     events = await events_until(session, Stop("answered", _answers))
     return events[-1]
 
 
 UNPULLED = "The base image couldn't be pulled."
-"""Why every build of the runtime :func:`hosting` gives fails."""
 
 
 async def hosting(*scripts: Script, **parts: Any) -> WorkspaceHost:
-    """The workspace ``w1`` with habitats on, its tree tracking a root Dockerfile, its agents
-    playing ``scripts``, housed in the containers of a runtime whose builds fail, and ``parts``
-    as :func:`session_for` takes them; returned once its habitat is detected and nothing
-    builds, its store's habitat kept as it is unless it keeps none; its habitat checkouts only
-    names unless ``parts`` give them, none for a plain directory, where nothing builds."""
+    """The workspace ``w1`` with habitats on, its agents playing ``scripts`` in the containers of a
+    runtime whose builds fail; returned once its habitat is detected and nothing builds."""
     session, _, launcher = session_for(
         *scripts,
         tree=tree_tracking("Dockerfile", "src/main.py"),
@@ -99,16 +85,14 @@ async def hosting(*scripts: Script, **parts: Any) -> WorkspaceHost:
 
 
 async def hosting_unbuilt(*scripts: Script, **parts: Any) -> WorkspaceHost:
-    """The workspace :func:`hosting` gives, its store keeping no habitat, so its build fails
-    and its habitat stays unproven; returned once the builder's task to fix the habitat, whose
-    agent gives up, has ended, its other agents playing ``scripts``."""
+    """The workspace :func:`hosting` gives, its store keeping no habitat; returned once the
+    builder's task to fix the habitat, whose agent gives up, has ended."""
     session = await hosting(gives_up, *scripts, **parts)
     await eventually(lambda: [task.status for task in builder_tasks(session)] == ["gave_up"])
     return session
 
 
 def keeping(record: Any) -> FakeStore:
-    """A store keeping ``record`` as ``w1``'s habitat."""
     store = FakeStore()
     store.habitat_kept = record
     return store

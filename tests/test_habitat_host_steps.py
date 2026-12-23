@@ -1,9 +1,3 @@
-"""Where a workspace host runs verification steps: a named set's steps
-refused while the habitat was never proven, and, once it's proven while the host is open, a
-task's verification and a named set each running their steps in containers from the proven
-slice, mounting the mirror read-only, limited to the memory the habitats settings say and
-labelled as runs of the host's orbit."""
-
 import asyncio
 from typing import Any
 
@@ -23,16 +17,10 @@ from tests.habitat_hosts import LINT, MIRROR, ON, TESTS, built, opening
 MUTATION = VerificationStep("Mutation tests", ("mutmut", "run"), "slow")
 SLOW = CheckSet("slow", (MUTATION,))
 CHECKED = ("Lint", "Tests", "setup", "Mutation tests")
-"""The steps a task's verification and then slow's run run: the task checks, then the set's
-setup and its step."""
 PROOFS = f"{CHECKOUTS}/w1/proof-"
-"""Where the habitat builder's proofs run their steps."""
 
 
 def opening_with_slow(runtime: FakeBuildRuntime, steps: PlacedSteps, **parts: Any) -> WorkspaceHost:
-    """The workspace ``w1`` opening with habitats on, as :func:`opening` says, verifying tasks
-    with Lint and Tests and queuing no fixes, with the named set slow, its tasks played by one
-    agent claiming them done."""
     session, _, _ = opening(
         runtime,
         steps,
@@ -45,7 +33,6 @@ def opening_with_slow(runtime: FakeBuildRuntime, steps: PlacedSteps, **parts: An
 
 
 async def verify_task_and_set(session: WorkspaceHost) -> None:
-    """Run a task on ``session``, verifying it, then its named set slow, to its end."""
     await run(session)
     sets = sets_of(session)
     assert sets is not None
@@ -54,13 +41,10 @@ async def verify_task_and_set(session: WorkspaceHost) -> None:
 
 
 def checked_runs(steps: PlacedSteps) -> list[StepRun]:
-    """The runs of the task checks and of slow's setup and step among ``steps``', leaving the
-    proof's."""
     return [step_run for step_run in steps.runs if not step_run.root.startswith(PROOFS)]
 
 
 def first_task(session: WorkspaceHost) -> TaskState:
-    """The first task on ``session``'s board."""
     return session._board.tasks[0]
 
 

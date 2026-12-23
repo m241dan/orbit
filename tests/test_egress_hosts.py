@@ -1,6 +1,3 @@
-"""The hosts a workspace's runs may reach: the remote's host, the network mode's choice, and
-matching a host against the list and against the owner's blocked hosts."""
-
 import pytest
 
 from orbit.agent.domain.egress import (

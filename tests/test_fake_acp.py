@@ -1,6 +1,3 @@
-"""The ACP stand-in, ``tests/fake_acp.py``, run as a script: replaying a captured transcript to a
-client, refusing one that strays from it, and recording what the client sent."""
-
 import json
 import os
 import queue
@@ -24,10 +21,9 @@ CLIENT_ID_OFFSET = 100
 
 
 class Client:
-    """A client of the fake running ``scenario``, reading what it writes on a thread of its own.
-
-    ``tmp_path`` is where the scenario file goes, and ``cwd`` and ``env`` what the fake runs
-    in, the test's own when absent."""
+    """A client of the fake running ``scenario``, reading what it writes on a thread of its own; the
+    scenario file goes in ``tmp_path``, and the fake runs in ``cwd`` with ``env``, the test's own
+    when absent."""
 
     def __init__(
         self,
@@ -57,13 +53,11 @@ class Client:
             self.lines.put(line)
 
     def send(self, message: dict[str, Any]) -> None:
-        """Write ``message`` to the fake's stdin."""
         assert self.process.stdin is not None
         self.process.stdin.write(json.dumps(message) + "\n")
         self.process.stdin.flush()
 
     def close(self) -> None:
-        """Close the fake's stdin."""
         assert self.process.stdin is not None
         self.process.stdin.close()
 
@@ -73,7 +67,6 @@ class Client:
         return message
 
     def receive_until(self, method: str) -> list[dict[str, Any]]:
-        """The messages the fake writes up to and including the first with ``method``."""
         received = [self.receive()]
         return (
             received
@@ -82,30 +75,24 @@ class Client:
         )
 
     def wait(self) -> tuple[int, str]:
-        """The fake's exit code and stderr, once it exits."""
         assert self.process.stderr is not None
         code = self.process.wait(timeout=TIMEOUT)
         return code, self.process.stderr.read()
 
     def remaining(self) -> list[dict[str, Any]]:
-        """The messages the fake wrote that haven't been received, once it has exited."""
         self.process.wait(timeout=TIMEOUT)
         self.pump.join(timeout=TIMEOUT)
         return [json.loads(line) for line in iter_queue(self.lines)]
 
     def calls(self) -> list[dict[str, Any]]:
-        """The calls the fakes on this scenario recorded, in start order, none before one
-        starts."""
         return read_calls(self.scenario_path)
 
     def received(self) -> list[dict[str, Any]]:
-        """The messages the fake has recorded receiving so far."""
         calls = self.calls()
         return calls[0]["received"] if calls else []
 
 
 def iter_queue(lines: queue.Queue[str]) -> Iterator[str]:
-    """The lines waiting in ``lines``."""
     while not lines.empty():
         yield lines.get_nowait()
 
@@ -122,23 +109,19 @@ def clients() -> Iterator[list[Client]]:
 
 
 def transcript(name: str) -> list[dict[str, Any]]:
-    """The lines of the ACP fixture ``name``."""
     return [json.loads(line) for line in (ACP / name).read_text().splitlines()]
 
 
 def with_client_id(message: dict[str, Any]) -> dict[str, Any]:
-    """``message`` as a client of its own ids would send it: a request's id moved up."""
     is_request = "method" in message and "id" in message
     return {**message, "id": message["id"] + CLIENT_ID_OFFSET} if is_request else message
 
 
 def recorded_out(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The agent's messages in ``lines``, responses carrying the client's ids."""
     return [client_view(line["message"]) for line in lines if line["direction"] == "out"]
 
 
 def client_view(message: dict[str, Any]) -> dict[str, Any]:
-    """The agent's ``message`` as the client should see it: a response with the client's id."""
     is_response = "method" not in message
     return {**message, "id": message["id"] + CLIENT_ID_OFFSET} if is_response else message
 
@@ -185,7 +168,6 @@ def test_a_message_other_than_the_expected_one_exits_99_with_both_on_stderr(
 
 
 def first_turn(name: str) -> list[dict[str, Any]]:
-    """The client's messages in fixture ``name`` up to and including its first prompt."""
     sent = [line["message"] for line in transcript(name) if line["direction"] == "in"]
     methods = [message.get("method") for message in sent]
     return sent[: methods.index("session/prompt") + 1]
@@ -224,7 +206,6 @@ def test_the_client_s_reply_to_a_permission_request_is_recorded(
 
 
 def outs_before_cancel(name: str) -> int:
-    """How many messages the agent sends in fixture ``name`` before the client's cancel."""
     lines = transcript(name)
     methods = [line["message"].get("method") for line in lines]
     return sum(line["direction"] == "out" for line in lines[: methods.index("session/cancel")])
@@ -316,7 +297,6 @@ def test_a_run_records_its_argv_pid_cwd_and_only_the_recorded_environment(
 
 
 def hello(name: str) -> dict[str, Any]:
-    """A notification the client sends, telling runs apart by ``name``."""
     return {"jsonrpc": "2.0", "method": "hello", "params": {"name": name}}
 
 

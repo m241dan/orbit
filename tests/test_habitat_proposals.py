@@ -1,7 +1,3 @@
-"""The habitat builder's proposals: a propose_habitat call's arguments read into a proposal, or
-refused naming the argument at fault; the files a proposal may change, whether it waits for the
-owner, how one waiting is shown and confirmed, and the builder's prompts."""
-
 from dataclasses import replace
 from typing import Any
 
@@ -455,8 +451,6 @@ def test_a_base_config_that_isnt_toml_refuses_the_merge() -> None:
 
 
 def _rebase_config(start: str, copy: str, base: str) -> dict[str, str | None] | ProposalRefused:
-    """The files a proposal changing only the config to ``copy`` lands on ``base``, both moved
-    on from ``start``; or why it's refused."""
     config = ".orbit/config.toml"
     return rebase_proposal_files(
         {config: copy}, ProposalBases(BASE, {config: start}, {config: base})
@@ -521,7 +515,6 @@ def test_a_merge_of_a_config_that_isnt_toml_is_refused() -> None:
 
 
 MIRRORS = HabitatSettings(network="mirrors-only", mirror_hosts=("pypi.example.com",))
-"""Habitats reaching only a mirror of PyPI."""
 
 
 def test_a_mirrors_only_proposal_naming_public_hosts_is_refused_naming_each() -> None:

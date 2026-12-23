@@ -1,7 +1,3 @@
-"""Reading habitats and building one through a control plane, as ``orbit habitat`` does: each
-workspace viewed in turn, one listing no session shown with no habitat, and the refusals, a
-link that can't send, and the link's moves that settle nothing along the way."""
-
 import asyncio
 from collections.abc import Sequence
 
@@ -53,18 +49,13 @@ SPREAD = Catalog(
     triggers=(),
     lanes=(),
 )
-"""A catalog of three workspaces, the second listing no session."""
 
 
 def habitat_of(workspace_id: str) -> HabitatChanged:
-    """The habitat the snapshot of the workspace ``workspace_id`` carries, its own."""
     return HabitatChanged(workspace_id=workspace_id, state="proven", source="repository")
 
 
 def spread(refused: str | None = None) -> FakeConnection:
-    """A connection to a control plane serving :data:`SPREAD`, answering each ``Attach`` with
-    the snapshot of the workspace it names, carrying that workspace's own habitat, but for the
-    workspace ``refused``, if given, whose ``Attach`` it refuses."""
     connection = FakeConnection()
 
     def view(command_id: str) -> Sequence[Event]:
@@ -83,13 +74,10 @@ def spread(refused: str | None = None) -> FakeConnection:
 
 
 def attached(connection: FakeConnection) -> list[str]:
-    """The workspaces of the ``Attach`` commands sent through ``connection``, in order."""
     return [command.workspace for command in connection.commands if isinstance(command, Attach)]
 
 
 class Unsendable(FakeConnection):
-    """A connection whose link is down, so nothing can be sent."""
-
     async def send(self, envelope: CommandEnvelope, /) -> None:
         raise NotConnected
 

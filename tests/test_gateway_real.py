@@ -1,7 +1,3 @@
-"""The runner's gateway against a real test Podman: a Python image running the relay module
-relays a stand-in MCP server's ``tools/list`` to a run on a run network that reaches nothing
-else. It runs only when asked for, as ``tests/real_podman.py`` says."""
-
 import asyncio
 import random
 import subprocess
@@ -30,7 +26,6 @@ TOKEN = "Bearer made-up"
 STAND_IN_PORT = 9000
 
 WAIT = 60
-"""Seconds a command in the run has, at most, to finish."""
 
 STAND_IN = f"""\
 import http.server, json
@@ -68,12 +63,10 @@ except OSError:
 """
 
 
-async def discard_output(stream: OutputStream, chunk: bytes) -> None:
-    """Drop a chunk of a build's output."""
+async def discard_output(stream: OutputStream, chunk: bytes) -> None: ...
 
 
 def podman(run: PodmanRun, *arguments: str) -> None:
-    """Run the test Podman with ``arguments``, ignoring how it ends, as for cleaning up."""
     subprocess.run(
         [*run.podman, *arguments], env=build_env(run.home), capture_output=True, timeout=120
     )
@@ -105,14 +98,12 @@ async def gateway_runner(
 
 
 async def run_client(runner: PodmanRunner, container_id: str, url: str) -> str:
-    """What the run's client prints asking ``url`` for the tools."""
     async with runner.exec(container_id, ["python", "-c", CLIENT, url], "/", {}) as process:
         output, _ = await asyncio.wait_for(process.communicate(b""), WAIT)
     return output.decode()
 
 
 def start_stand_in(run: PodmanRun, name: str, network: str) -> None:
-    """Start the stand-in MCP server as ``name`` on ``network``."""
     subprocess.run(
         [
             *run.podman,

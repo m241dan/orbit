@@ -1,9 +1,3 @@
-"""An agent run's checks: its verification's steps and its agent's
-``run_check``\\s each run in a fresh container from the slice digest the run started with, its
-checkout an overlay and the mirror read-only, recorded for check reuse as that digest, its
-container's memory limit held at the gate on containers' limits; refused while the habitat was
-never proven."""
-
 import asyncio
 from collections.abc import Callable, Coroutine, Mapping
 from dataclasses import dataclass, field, replace
@@ -51,36 +45,27 @@ TESTS = VerificationStep(name="Tests", command=("pytest",))
 CHECKS = (LINT, TESTS)
 PROXIED = {"HTTPS_PROXY": "http://orbit-gateway-r1:3128", "NO_PROXY": "orbit-gateway-r1"}
 FRESH = start_habitat("w1", HabitatOrigin("repository", "Dockerfile", None), ())
-"""A habitat never built."""
 
 
 def proven_on(digest: str) -> HabitatRecord:
-    """The habitat, proven on the slice ``digest``."""
     return replace(FRESH, state="proven", slice_digest=digest)
 
 
 @dataclass
 class Habitat:
-    """The habitat's ``record`` as its detection holds it now."""
-
     record: HabitatRecord | None
 
 
 Script = Callable[[Call, Feed, Habitat], Coroutine[Any, Any, None]]
-"""Plays the agent between its ``get_task`` and its ``complete_task``, changing the habitat."""
 
 
 @dataclass
 class Checked:
-    """What came of a run: the containers ``runtime`` started and stopped, the ``steps`` run, and
-    the ``replies`` the agent got, its ``run_check``\\s' and its ``complete_task``'s."""
-
     runtime: FakeBuildRuntime
     steps: PlacedSteps
     replies: list[Reply] = field(default_factory=list)
 
     def specs(self) -> list[ContainerSpec]:
-        """The specs of the containers started, in order."""
         return [spec for _, spec in self.runtime.started]
 
 
@@ -89,14 +74,10 @@ async def ignore(event: Event) -> None:
 
 
 async def edits_nothing(root: str) -> object:
-    """The tree's fingerprint, which no one changes."""
     return "tree"
 
 
 class FromDigest(Verifier):
-    """A verifier that verifies a claim from the slice ``digest``, whatever the run started with,
-    as though the habitat's digest changed between the agent's checks and its verification."""
-
     digest = "sha256:b"
 
     async def check(
@@ -118,9 +99,6 @@ async def check(
     *,
     verifier: type[Verifier] = Verifier,
 ) -> Checked:
-    """Have a coder's agent play ``script`` in its checkout, in a turn in a container of its own,
-    then claim its task done, the habitat as ``record`` says, by default proven on
-    ``sha256:a``."""
     habitat = Habitat(proven_on("sha256:a") if record is None else record)
     checked = Checked(FakeBuildRuntime(), PlacedSteps())
 
@@ -159,35 +137,28 @@ async def check(
     return checked
 
 
-async def claims_at_once(call: Call, feed: Feed, habitat: Habitat) -> None:
-    """Claims the task done without running a check."""
+async def claims_at_once(call: Call, feed: Feed, habitat: Habitat) -> None: ...
 
 
 async def runs_lint(call: Call, feed: Feed, habitat: Habitat) -> None:
-    """Runs Lint as the agent, the stream reporting the call's start."""
     feed(started("check-0", "run_check", step=LINT.name))
     await call("run_check", step=LINT.name)
 
 
 async def runs_lint_then_the_habitat_moves(call: Call, feed: Feed, habitat: Habitat) -> None:
-    """Runs Lint, then has the habitat proven on another digest."""
     await runs_lint(call, feed, habitat)
     habitat.record = proven_on("sha256:b")
 
 
 def overlay_from(digest: str) -> tuple[str, str, tuple[BindMount, ...]]:
-    """A step container from ``digest``, running mapped, with the checkout as an overlay and
-    the mirror read-only."""
     return digest, "mapped", (BindMount(CHECKOUT, CHECKOUT, "overlay"), mirror_bind())
 
 
 def mirror_bind() -> BindMount:
-    """The mirror, bound read-only beside a step container's checkout."""
     return BindMount(MIRROR, MIRROR, "read-only")
 
 
 def described(spec: ContainerSpec) -> tuple[str, str, tuple[BindMount, ...]]:
-    """``spec``'s image, identity and binds."""
     return spec.image, spec.identity, spec.binds
 
 
@@ -279,16 +250,10 @@ async def test_a_verification_no_run_asked_for_runs_from_the_habitats_digest_now
 
 
 SET_CHECKOUT = "/state/checkouts/w1/set-slow"
-"""The checkout a run of the set ``slow`` makes from the mirror."""
 
 
 @dataclass
 class SetRun:
-    """A run of the set ``slow``, with ``CHECKS``, set up with ``uv sync``, started through
-    ``runtime`` from ``sha256:a``, its steps run by ``steps``, in checkouts ``checkouts`` makes
-    from the mirror, as the base ``tree`` names, its containers given the variables
-    ``find_env`` gives, the ``events`` it publishes recorded."""
-
     runtime: FakeBuildRuntime = field(default_factory=FakeBuildRuntime)
     steps: PlacedSteps = field(default_factory=PlacedSteps)
     checkouts: FakeCheckouts = field(default_factory=FakeCheckouts)
@@ -300,7 +265,6 @@ class SetRun:
         self.events.append(event)
 
     def start(self) -> SetRuns:
-        """The set's runs, its run started."""
         self.tree.setup = Setup(command=("uv", "sync"))
         record = proven_on("sha256:a")
         site = ContainerSite(
@@ -334,8 +298,6 @@ async def test_a_named_set_runs_from_the_digest_in_a_mirror_checkout_of_the_base
 
 @dataclass
 class CountedEnv:
-    """Finds ``PROXIED`` as a run's variables, counting each time it's ``asked``."""
-
     asked: int = 0
 
     async def find(self) -> Mapping[str, str]:

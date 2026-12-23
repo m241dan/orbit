@@ -1,6 +1,3 @@
-"""What the frontends see of a workspace's open session, assembled from the parts holding it:
-what's in progress there, its snapshot and the workspace's entry in the catalog."""
-
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -109,8 +106,6 @@ class FakeRunner:
 
 @dataclass(frozen=True)
 class FakeHeldCalls:
-    """The agents' calls held for approval, ``waiting``."""
-
     waiting: tuple[ToolCallHeld, ...] = ()
 
 
@@ -143,8 +138,6 @@ class FakeDesk:
 
 @dataclass
 class FakeSwitcher:
-    """What the open session is and spent, and when each summary asked for was last active."""
-
     spend: RoleSpend = field(default_factory=RoleSpend)
     asked: list[datetime | None] = field(default_factory=list)
 
@@ -155,9 +148,6 @@ class FakeSwitcher:
 
 @dataclass
 class FakeStates:
-    """The sessions' states, by id, and whether each time they were all asked for counted a
-    connection joining."""
-
     states: dict[str, SessionStateChanged] = field(default_factory=lambda: {OPEN: OPEN_STATE})
     joining: list[bool] = field(default_factory=list)
 
@@ -187,9 +177,6 @@ class FakeRoster:
 
 @dataclass
 class Held:
-    """The parts of a workspace and its open session, as what's shown of them reads them;
-    nothing runs, and nothing is known, by default."""
-
     turns: FakeTurns = field(default_factory=FakeTurns)
     work: FakeWork = field(default_factory=FakeWork)
     lane: FakeReviews | None = None
@@ -213,7 +200,6 @@ class Held:
     tool_calls: FakeHeldCalls = field(default_factory=lambda: FakeHeldCalls())
 
     def activity(self) -> Activity:
-        """What's in progress now."""
         parts = ActivityParts(
             self.turns, self.work, self.lane, self.runners, self.seats, self.checks
         )
@@ -225,7 +211,6 @@ class Held:
         return self.transcript
 
     async def shown(self) -> Shown:
-        """The open session's snapshot, last active at :data:`LAST_ACTIVE`."""
         return await SessionSnapshots(self.snapshot_parts()).snapshot(LAST_ACTIVE)
 
     async def snapshot(self) -> Snapshot:
@@ -251,7 +236,6 @@ class Held:
         )
 
     def entry(self, *sessions: SessionSummary) -> WorkspaceEntry:
-        """The workspace's entry in the catalog, holding ``sessions``."""
         parts = EntryParts(
             WORKSPACE,
             self.workspace,
@@ -265,8 +249,6 @@ class Held:
 
 
 def entry_of(**fields: object) -> WorkspaceEntry:
-    """The entry of the workspace :data:`WORKSPACE` with no directory, sessions or agents, but
-    for ``fields``."""
     empty = WorkspaceEntry(id=WORKSPACE, label=NO_WORKSPACE_LABEL, sessions=())
     return empty.model_copy(update=fields)
 

@@ -1,7 +1,3 @@
-"""The relative Markdown links in the README and every doc, indexes and the log included, which
-okflint doesn't check, point at files that exist, and so does every ``covers`` entry of every
-concept."""
-
 import os
 import re
 from collections.abc import Iterator
@@ -14,7 +10,6 @@ from orbit.agent.domain.path_globs import SortedPaths, is_any_matched, sort_path
 
 ROOT = Path(__file__).parent.parent
 DOCUMENTS = (ROOT / "README.md", *sorted((ROOT / "docs").rglob("*.md")))
-"""The README and every Markdown file of the docs bundle."""
 FENCED_BLOCK = re.compile(r"^[ \t]*(`{3,}|~{3,}).*?^[ \t]*\1[`~]*[ \t]*$", re.MULTILINE | re.DOTALL)
 CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`).+?(?<!`)\1(?!`)", re.DOTALL)
 LINK = re.compile(r"\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+[^)]*)?\)")
@@ -22,25 +17,19 @@ HEADING = re.compile(r"^ {0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$", re.MULTILI
 SLUG_DROPPED = re.compile(r"[^\w\- ]")
 EXTERNAL = ("http:", "https:", "mailto:")
 UNWALKED = frozenset({".git", ".venv", "node_modules", "__pycache__"})
-"""The directories whose files no concept covers: git's own, and what the tools install."""
 
 
 def find_link_targets(text: str) -> tuple[str, ...]:
-    """The targets of the relative links in the Markdown ``text``, anchors and bare anchors
-    included, leaving out external links and links inside code spans and fenced blocks."""
     prose = CODE_SPAN.sub("", FENCED_BLOCK.sub("", text))
     targets = (match.group(1) for match in LINK.finditer(prose))
     return tuple(target for target in targets if not target.startswith(EXTERNAL))
 
 
 def slug_heading(heading: str) -> str:
-    """The GitHub anchor of the heading text ``heading``, before any repeat suffix: lowercased,
-    with punctuation other than ``-`` and ``_`` dropped and spaces turned into ``-``."""
     return SLUG_DROPPED.sub("", heading.strip().lower()).replace(" ", "-")
 
 
 def suffix_repeats(slugs: tuple[str, ...]) -> tuple[str, ...]:
-    """The ``slugs``, each repeat of an earlier one suffixed ``-1``, ``-2`` and so on."""
     return tuple(
         f"{slug}-{count}" if (count := slugs[:index].count(slug)) else slug
         for index, slug in enumerate(slugs)
@@ -48,14 +37,11 @@ def suffix_repeats(slugs: tuple[str, ...]) -> tuple[str, ...]:
 
 
 def find_anchors(text: str) -> frozenset[str]:
-    """The GitHub anchors of the headings in the Markdown ``text``, outside fenced blocks."""
     headings = HEADING.finditer(FENCED_BLOCK.sub("", text))
     return frozenset(suffix_repeats(tuple(slug_heading(match.group(1)) for match in headings)))
 
 
 def is_broken(document: Path, target: str) -> bool:
-    """Whether the link ``target`` in ``document`` names no existing file, or an anchor that no
-    heading of its Markdown file, or of ``document`` for a bare anchor, gives."""
     path, _, anchor = target.partition("#")
     linked = document.parent / path if path else document
     if not linked.exists():
@@ -64,21 +50,16 @@ def is_broken(document: Path, target: str) -> bool:
 
 
 def read(document: Path) -> str:
-    """The text of ``document``."""
     return document.read_text(encoding="utf-8")
 
 
 def find_broken_links(document: Path) -> tuple[str, ...]:
-    """The relative link targets in ``document`` that name no existing file, or a missing
-    heading of a Markdown file."""
     return tuple(
         target for target in find_link_targets(read(document)) if is_broken(document, target)
     )
 
 
 def write_bundle(root: Path, documents: dict[str, str]) -> None:
-    """Write each of ``documents`` under ``root``, by its relative path, beside an existing
-    ``plans/a.md``."""
     for name, text in {"plans/a.md": "# A\n", **documents}.items():
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -181,28 +162,22 @@ def test_every_relative_link_in_the_readme_and_the_docs_names_an_existing_file()
 
 
 def walk_files(root: Path) -> Iterator[str]:
-    """The files under ``root``, each by its path from it, but for those in a directory named
-    in ``UNWALKED``."""
     for directory, names, files in os.walk(root):
         names[:] = [name for name in names if name not in UNWALKED]
         yield from ((Path(directory) / file).relative_to(root).as_posix() for file in files)
 
 
 def read_concepts(root: Path) -> tuple[Concept, ...]:
-    """The concepts of the docs bundle under ``root``."""
     documents = sorted((root / "docs").rglob("*.md"))
     texts = {document.relative_to(root).as_posix(): read(document) for document in documents}
     return parse_bundle(texts).concepts
 
 
 def find_dead_covers(concept: Concept, files: SortedPaths) -> tuple[str, ...]:
-    """The ``covers`` entries of ``concept`` that match none of ``files``."""
     return tuple(glob for glob in concept.covers if not is_any_matched((glob,), files))
 
 
 def find_all_dead_covers(root: Path) -> dict[str, tuple[str, ...]]:
-    """The ``covers`` entries that match no file under ``root``, by the path of each concept of
-    its docs bundle that has any."""
     files = sort_paths(walk_files(root))
     dead = {concept.path: find_dead_covers(concept, files) for concept in read_concepts(root)}
     return {path: globs for path, globs in dead.items() if globs}

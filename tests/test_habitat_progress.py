@@ -1,7 +1,3 @@
-"""The rules of ``orbit habitat``: the lines it says following a build and when the build has
-ended, the workspaces it shows and the session it views each through, and the lines it says of
-each habitat, of a change awaiting confirmation, and the confirmation it sends."""
-
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
@@ -54,7 +50,6 @@ EMPTY: dict[str, Any] = {"workspaces": (), "agents": (), "triggers": (), "lanes"
 
 
 def changed(state: HabitatState, workspace_id: str = "w1", **fields: Any) -> HabitatChanged:
-    """The habitat of the workspace ``workspace_id`` moving to ``state``, with ``fields``."""
     return HabitatChanged(
         workspace_id=workspace_id,
         state=state,
@@ -65,8 +60,6 @@ def changed(state: HabitatState, workspace_id: str = "w1", **fields: Any) -> Hab
 
 
 def followed(events: Sequence[Event]) -> tuple[list[str], BuildOutcome | None]:
-    """The lines ``orbit habitat build`` says following ``events`` for the workspace ``w1``,
-    up to the one that ends the build, and how it ended, if one did."""
     lines: list[str] = []
     for event in events:
         step = follow_build(event, "w1")

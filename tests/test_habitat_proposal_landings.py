@@ -1,7 +1,3 @@
-"""A habitat builder's proposals taken end to end in real repositories: checked against the
-files its copy changed, built and proven from a checkout of the base on paper, landed on the base
-as one commit by fast-forward, retried, broken, held for the owner, or blocked from landing."""
-
 import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -48,21 +44,14 @@ LANDING = "Update the habitat: A wolfi base with pytest."
 WOLFI = "FROM cgr.dev/chainguard/wolfi-base\n"
 
 
-async def publish_nothing(event: Event) -> None:
-    """Publish ``event`` to no one."""
+async def publish_nothing(event: Event) -> None: ...
 
 
-def post_nothing(event: Event) -> None:
-    """Post ``event`` to no one."""
+def post_nothing(event: Event) -> None: ...
 
 
 @dataclass
 class Rig:
-    """A workspace ``w1`` over the repository ``repo``, its agents' ``tree`` a checkout of its
-    mirror, its habitat detected by ``detection``, built by ``builder`` through ``runtime``,
-    proven by ``steps`` in checkouts ``checkouts`` makes, its proposals taken by
-    ``proposals``, on the board of ``tasks``, its record kept in ``store``."""
-
     repo: Path
     tree: CheckoutCoderTree
     checkouts: GitCheckouts
@@ -76,19 +65,15 @@ class Rig:
 
     @property
     def record(self) -> HabitatRecord:
-        """The habitat's record."""
         record = self.detection.record
         assert record is not None
         return record
 
     def head(self) -> str:
-        """The base branch's latest commit."""
         return git(self.repo, "rev-parse", "main")
 
 
 async def make_rig(tmp_path: Path, files: dict[str, str] | None = None) -> Rig:
-    """A rig over a repository at ``tmp_path`` whose first commit holds ``files``, by path,
-    and a README, its habitat detected."""
     repo = init_repo(tmp_path / "repo")
     for name, text in (files or {}).items():
         (repo / name).parent.mkdir(parents=True, exist_ok=True)
@@ -99,8 +84,6 @@ async def make_rig(tmp_path: Path, files: dict[str, str] | None = None) -> Rig:
 
 
 async def open_rig(repo: Path, state: Path, store: FakeStore, config: HabitatConfig | None) -> Rig:
-    """A rig over ``repo``, its state in ``state``, its habitat's record kept in ``store`` and
-    detected with the project's ``[habitat]`` table, ``config``."""
     mirror = GitMirror(state, "w1", str(repo))
     checkouts = GitCheckouts(state, lambda _: mirror)
     tree = CheckoutCoderTree(GitCoderTree(str(repo)), mirror, checkouts, "w1")
@@ -122,12 +105,9 @@ async def open_rig(repo: Path, state: Path, store: FakeStore, config: HabitatCon
 
 
 Turn = Callable[[Call, Path], Awaitable[TurnEndReason]]
-"""A builder's turns, calling orbit, in its copy."""
 
 
 async def run_builder(rig: Rig, turns: Turn) -> Outcome:
-    """How a habitat builder's task ended, its agent playing ``turns`` in a copy of the base, a
-    checkout of the mirror as a contained run's is."""
     copy = Path(await rig.checkouts.make("w1", await rig.tree.base_commit(), "copy-1"))
     task_id = rig.tasks.board.add(TaskSpec(prompt="Write the habitat.", role=HABITAT_BUILDER))
 
@@ -149,13 +129,11 @@ async def run_builder(rig: Rig, turns: Turn) -> Outcome:
 
 
 def write(copy: Path, name: str, text: str) -> None:
-    """Write ``text`` to ``name`` in ``copy``, making its directory."""
     (copy / name).parent.mkdir(parents=True, exist_ok=True)
     (copy / name).write_text(text)
 
 
 def landed_files(repo: Path) -> list[str]:
-    """The files the base's latest commit changed."""
     return git(repo, "show", "--name-only", "--format=", "main").splitlines()
 
 
@@ -596,7 +574,6 @@ async def test_a_users_checkout_blocking_the_landing_ends_the_task_with_the_reco
 
 
 async def committed_checkout(rig: Rig, name: str) -> tuple[str, str]:
-    """A checkout ``name`` of the base holding a new commit, and that commit."""
     checkout = await rig.checkouts.make("w1", rig.head(), name)
     write(Path(checkout), "Containerfile", WOLFI)
     commit = await rig.checkouts.collect(checkout, LANDING)

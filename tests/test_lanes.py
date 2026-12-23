@@ -1,7 +1,3 @@
-"""The helpers the lanes share: background work and a busy lane's turns, whose crashes are
-reported as the lane's and which start with no span current, a turn showing its lane busy and
-a second refused as busy, and an agent's run the user's stop cancels, even before it begins."""
-
 import asyncio
 from contextlib import suppress
 
@@ -22,8 +18,6 @@ def background() -> tuple[Background, asyncio.Queue[Event]]:
 
 
 class NotesSpan:
-    """Work that notes the span current as it runs, then is ``done``."""
-
     def __init__(self) -> None:
         self.seen: list[Span] = []
         self.done = asyncio.Event()
@@ -86,7 +80,6 @@ IDLE = BusyChanged(busy=False, lane="planner")
 
 
 async def ended(turn: asyncio.Task[object] | None) -> None:
-    """Wait until ``turn`` is done and its done-callbacks have run."""
     assert turn is not None
     with suppress(BaseException):
         await turn

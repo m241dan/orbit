@@ -1,6 +1,3 @@
-"""Removing a workspace's images: the contract the runner's client, over the runner serving the
-stand-in ``podman`` of ``tests/fake_podman.py``, and the fake build runtime both keep."""
-
 import json
 import sys
 from collections.abc import AsyncIterator, Mapping
@@ -20,24 +17,16 @@ from tests.runner_sockets import served
 FAKE_PODMAN = Path(__file__).parent / "fake_podman.py"
 
 RUNNER_ID = "testrunner"
-"""The runner serving the stand-in ``podman``."""
 
 WORKSPACE = "w1"
-"""The workspace whose images are removed."""
 
 
 class Images(Protocol):
-    """A habitat runtime holding images the test puts in it."""
+    @property
+    def runtime(self) -> HabitatRuntime: ...
 
     @property
-    def runtime(self) -> HabitatRuntime:
-        """The runtime removing the images."""
-        ...
-
-    @property
-    def runner_id(self) -> str:
-        """The runner whose label marks the runtime's own images."""
-        ...
+    def runner_id(self) -> str: ...
 
     def put(
         self,
@@ -48,8 +37,8 @@ class Images(Protocol):
         created: int | None = None,
     ) -> None:
         """Hold the untagged image ``image_id``, labelled ``labels``, used by a container when
-        ``in_use``, built on the image ``parent``, if given, and created in the second
-        ``created``, if given; each put without one after the last is the newer."""
+        ``in_use``, built on ``parent`` and created in the second ``created``, if given; an image
+        put without ``created`` is newer than the last put."""
         ...
 
     def take_after_listing(self, image_id: str) -> None:
@@ -57,31 +46,22 @@ class Images(Protocol):
         listed the images it removes."""
         ...
 
-    def held(self) -> set[str]:
-        """The ids of the images held."""
-        ...
+    def held(self) -> set[str]: ...
 
-    def fail_removals(self, message: str) -> None:
-        """Make every removal fail with ``message``."""
-        ...
+    def fail_removals(self, message: str) -> None: ...
 
 
 @dataclass
 class StandInImages:
-    """Images in the stand-in ``podman``'s store at ``scenario_path``, which the runner
-    ``runtime`` reaches through its client."""
-
     runtime: RunnerClient
     scenario_path: Path
     runner_id: str = RUNNER_ID
 
     @property
     def _store(self) -> Path:
-        """The stand-in's store of images."""
         return Path(f"{self.scenario_path}.images")
 
     def _read(self) -> list[dict[str, object]]:
-        """The images in the stand-in's store, oldest first."""
         return json.loads(self._store.read_text()) if self._store.exists() else []
 
     def put(
@@ -120,8 +100,6 @@ class StandInImages:
 
 @dataclass
 class FakeImages:
-    """Images the fake build runtime ``runtime`` holds."""
-
     runtime: FakeBuildRuntime
     runner_id: str = FAKE_RUNNER_ID
 
@@ -147,8 +125,6 @@ class FakeImages:
 
 @pytest.fixture(params=["runner", "fake"])
 async def images(request: pytest.FixtureRequest, tmp_path: Path) -> AsyncIterator[Images]:
-    """A runtime holding no images: the runner's client, over the runner serving the stand-in
-    ``podman``, and the fake build runtime."""
     if request.param == "fake":
         yield FakeImages(FakeBuildRuntime())
         return
@@ -161,7 +137,6 @@ async def images(request: pytest.FixtureRequest, tmp_path: Path) -> AsyncIterato
 
 
 def own(images: Images, workspace_id: str = WORKSPACE) -> dict[str, str]:
-    """The labels of an image ``images``' runtime built for the workspace ``workspace_id``."""
     return {RUNNER_LABEL: images.runner_id, WORKSPACE_LABEL: workspace_id}
 
 

@@ -1,6 +1,3 @@
-"""The SQLite store's event log: its rows, its highest ``seq``, and what deleting and failing do
-to it."""
-
 import logging
 import sqlite3
 from collections.abc import Awaitable, Callable
@@ -18,7 +15,6 @@ from tests.store_views import Opener, OwnView, big, database, record
 
 
 def logged(state: Path) -> list[tuple[str, int, str, str, int]]:
-    """The ``events`` table's rows, but for their workspace, by session and ``seq``."""
     with database(state) as connection:
         rows = connection.execute(
             "SELECT session_id, seq, type, json, size FROM events ORDER BY session_id, seq"
@@ -408,8 +404,6 @@ MB = 1024 * 1024
 def old_database(
     monkeypatch: pytest.MonkeyPatch, state: Path, workspace: Path, version: int
 ) -> None:
-    """Create the database in ``state`` with the schema of ``version``, registering
-    ``workspace``, leaving ``MIGRATIONS`` cut to that version until ``monkeypatch`` is undone."""
     monkeypatch.setattr(sqlite_schema, "MIGRATIONS", sqlite_schema.MIGRATIONS[:version])
     connection = sqlite_schema.open_database(state / "orbit.db")
     register(connection, workspace.resolve(), None)
@@ -417,7 +411,6 @@ def old_database(
 
 
 def insert_events(connection: sqlite3.Connection, rows: list[tuple[str, int, int]]) -> None:
-    """Add events, as their session, ``seq`` and size, to the only workspace's log."""
     for session, seq, size in rows:
         connection.execute(
             "INSERT INTO events VALUES ((SELECT id FROM workspaces), ?, ?, 'notice', '{}', ?)",
@@ -426,7 +419,6 @@ def insert_events(connection: sqlite3.Connection, rows: list[tuple[str, int, int
 
 
 def marks(state: Path) -> tuple[int, list[int]]:
-    """The highest ``seq`` ever appended, and each workspace's highest ``seq`` forgotten."""
     with database(state) as connection:
         (mark,) = connection.execute("SELECT seq FROM high_water").fetchone()
         forgotten = connection.execute("SELECT forgotten_seq FROM workspaces ORDER BY path")
@@ -434,14 +426,12 @@ def marks(state: Path) -> tuple[int, list[int]]:
 
 
 def stored_sizes(state: Path) -> dict[str, tuple[int, int]]:
-    """Each session's log in ``logs``, as its size and the highest seq trimmed, by its id."""
     with database(state) as connection:
         rows = connection.execute("SELECT session_id, size, trimmed_seq FROM logs")
         return {session: (size, trimmed) for session, size, trimmed in rows}
 
 
 def sizes_of_events(state: Path) -> dict[str, int]:
-    """The sum of each session's events' sizes in ``events``, by its id."""
     with database(state) as connection:
         rows = connection.execute("SELECT session_id, sum(size) FROM events GROUP BY session_id")
         return {session: size for session, size in rows}
@@ -582,7 +572,6 @@ async def test_deleting_a_session_forgets_its_trimmed_log(
 
 
 def workspace_sizes(state: Path) -> dict[str, int]:
-    """The sum of each workspace's events' sizes in ``events``, by its id."""
     with database(state) as connection:
         rows = connection.execute(
             "SELECT workspace_id, sum(size) FROM events GROUP BY workspace_id"
@@ -643,7 +632,6 @@ async def test_the_log_size_drops_the_sessions_forgotten_or_deleted(
 
 
 def failing_size(connection: sqlite3.Connection, workspace: str) -> int:
-    """Fails as reading a workspace's log size does when the disk fails."""
     raise sqlite3.OperationalError("disk I/O error")
 
 

@@ -1,9 +1,3 @@
-"""Work sent while a workspace's habitat isn't detected yet: a work command sent as the workspace
-opens waits for the first detection and is judged by the habitat stored, a read-only orbit, which
-detects none, queues its work, and taking the repository over detects the habitat before that
-work runs; the waits end however the detection does, closing stopping it first included, and
-work whose wait ends as orbit closes or a storage halt begins is refused."""
-
 import asyncio
 from collections.abc import Callable, Collection
 from typing import Any, Literal
@@ -59,7 +53,6 @@ TASK = AddTask(task=TaskSpec(prompt="Add a flag."))
 
 
 def offered(event: Event) -> bool:
-    """Whether ``event`` offers the repository to this orbit."""
     return isinstance(event, OwnershipOffered)
 
 
@@ -96,7 +89,6 @@ async def test_a_task_sent_as_the_workspace_opens_waits_for_the_habitat_stored_p
 
 
 def refused(event: Event) -> bool:
-    """Whether ``event`` refuses a command."""
     return isinstance(event, CommandRefused)
 
 
@@ -208,8 +200,6 @@ async def test_taking_the_repository_over_detects_the_habitat_before_its_queued_
 async def take_over_held() -> tuple[
     WorkspaceHost, ScriptedLauncher, HeldTree, asyncio.Future[None]
 ]:
-    """A read-only session with a ``RunTasks`` queued, its launcher and its tree, and the
-    ``TakeOwnership`` sent, held in the habitat's detection."""
     lock = FakeLock()
     tree = HeldTree()
     session, _, launcher = session_for(claims_done, owner=OWNER, lock=lock, tree=tree)
@@ -322,21 +312,17 @@ async def test_a_detection_that_fails_is_detected_and_starts_no_more() -> None:
 
 
 def unlistable_tree() -> FakeTree:
-    """A tree whose tracked files git fails to list."""
     tree = FakeTree()
     tree.failures["tracked_files"] = TreeFailed("git ls-tree failed: bad revision")
     return tree
 
 
 class UnloadableStore(FakeStore):
-    """A store whose saved habitat fails to be loaded."""
-
     async def load_habitat(self) -> HabitatRecord | None:
         raise StoreFailed("disk full")
 
 
 async def wait_through_detection(detection: HabitatDetection) -> None:
-    """Wait for ``detection``'s first detection, started before it runs, until it ends."""
     waiting = asyncio.ensure_future(detection.wait_detected())
     await asyncio.sleep(0)
     await detection.detect()
@@ -390,9 +376,8 @@ async def test_a_task_sent_as_the_workspace_opens_is_answered_when_detection_fai
 
 
 class BreakingStore(FakeStore):
-    """A store whose super review count fails to be read with :attr:`count_breaking`, and whose
-    merge holds fail to be read with :attr:`holds_breaking`, while set, unexpectedly, as no
-    store failure does."""
+    """A store whose super review count fails to be read while :attr:`count_breaking` is set, and
+    whose merge holds while :attr:`holds_breaking` is, unexpectedly, as no store failure does."""
 
     def __init__(self) -> None:
         super().__init__(workspace_id=UNREGISTERED_WORKSPACE)
@@ -411,7 +396,6 @@ class BreakingStore(FakeStore):
 
 
 def failed_with(message: str) -> Callable[[Event], bool]:
-    """Whether an event reports an internal error saying ``message``."""
     return lambda event: isinstance(event, ErrorOccurred) and event.message == message
 
 
@@ -420,9 +404,6 @@ async def take_over_breaking(
     habitat: Literal["unproven", "proven"] = "unproven",
     **options: Any,
 ) -> bool:
-    """Whether the coder's task started once a read-only orbit, keeping its habitat
-    ``habitat``, takes the repository over with a run queued and its store broken by
-    ``breaking``, which returns the error the announcement reports."""
     lock, tree, store = FakeLock(), FakeTree(), BreakingStore()
     if habitat == "unproven":
         store.habitat_kept = detect_habitat(
@@ -445,19 +426,16 @@ async def take_over_breaking(
 
 
 def break_catalog(store: BreakingStore) -> str:
-    """Make ``store`` fail listing the sessions the catalog summarises."""
     store.list_failure = RuntimeError("summaries gone")
     return "summaries gone"
 
 
 def break_count(store: BreakingStore) -> str:
-    """Make ``store`` fail reading the super review count."""
     store.count_breaking = RuntimeError("count gone")
     return "count gone"
 
 
 def break_holds(store: BreakingStore) -> str:
-    """Make ``store`` fail reading the merge holds."""
     store.holds_breaking = RuntimeError("holds gone")
     return "holds gone"
 

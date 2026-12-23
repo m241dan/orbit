@@ -1,6 +1,3 @@
-"""What importing the backend's domain loads: its own modules and the protocol's, and none of the
-layers above it, which a package importing them for its callers would load with every rule."""
-
 import subprocess
 import sys
 
@@ -11,7 +8,6 @@ for found in pkgutil.walk_packages(orbit.agent.domain.__path__, "orbit.agent.dom
     importlib.import_module(found.name)
 print("\\n".join(sorted(name for name in sys.modules if name.startswith("orbit."))))
 """
-"""Imports every module of the domain, then prints each of orbit's modules loaded."""
 
 ABOVE = ("orbit.agent.application", "orbit.agent.external", "orbit.cli", "orbit.headless")
 

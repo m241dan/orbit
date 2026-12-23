@@ -1,7 +1,3 @@
-"""Steps the system killed: run again, alone, up to twice, as the machine's failure rather than
-the code's, then the task fails without a fix, and an agent's run_check and a set's run report
-the line saying so."""
-
 import asyncio
 
 import pytest
@@ -59,7 +55,6 @@ UNIT_TESTS_KILLED = "Unit tests was killed, likely out of memory"
 
 
 def notes(events: list[Event]) -> list[str]:
-    """The notices among ``events``."""
     return [event.message for event in events if isinstance(event, Notice)]
 
 
@@ -179,7 +174,6 @@ async def test_a_recheck_killed_every_time_after_a_failure_queues_no_stale_fix()
 
 
 def claims_done_noting(replies: list[str]) -> Script:
-    """An agent that claims its task done, noting orbit's replies in ``replies``."""
 
     async def claims(call: Call) -> TurnEndReason:
         await call("get_task")
@@ -209,8 +203,6 @@ async def test_an_agents_run_check_killed_every_time_gets_the_line_saying_so() -
 
 
 def verifier_at(seat: CheckSeat, steps: Steps, events: list[Event]) -> Verifier:
-    """A verifier running ``STEP`` through ``steps``, holding its slots at ``seat`` and
-    publishing to ``events``."""
 
     async def publish(event: Event) -> None:
         events.append(event)

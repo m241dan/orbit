@@ -1,6 +1,3 @@
-"""Tests for storing the files messages carry in the workspace, against real directories and a
-throwaway git repository."""
-
 import asyncio
 import threading
 from datetime import date

@@ -1,5 +1,3 @@
-"""Calls to the store whose failures are told apart from other errors."""
-
 import logging
 
 import pytest
@@ -19,15 +17,11 @@ from tests.agent_fakes import FakeStore
 
 
 class Buggy(FakeStore):
-    """A store whose saves hit a bug rather than a storage problem."""
-
     async def save_review_count(self, count: SuperReviewCount) -> None:
         raise RuntimeError("a bug")
 
 
 class Unlistable(FakeStore):
-    """A store whose review count can't be read."""
-
     async def review_count(self) -> SuperReviewCount:
         raise ReadFailed("Couldn't read the review count")
 
@@ -94,7 +88,6 @@ async def test_failures_in_a_row_are_reported_once_until_a_call_works() -> None:
 
 
 def raised() -> ValueError:
-    """An error with a traceback, as one caught is."""
     try:
         raise ValueError("a bug")
     except ValueError as exc:

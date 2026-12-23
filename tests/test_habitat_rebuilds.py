@@ -1,12 +1,3 @@
-"""Rebuilding a habitat as landings change its inputs: a landing that edits an input marks a
-proven habitat stale and rebuilds it, keeping the old digests until the rebuild is proven; one
-that edits no input, or doesn't move the base, changes nothing; one during a build queues one
-more build, never more than one, for the newest landing's reason; each rebuild's span names
-just the inputs its landing changed; and a tree or store that fails leaves the landing as it was
-and the record unchanged, the failure on the landing's span. The inputs include the project's
-configured ones and the setup's watched files, and a workspace host wires it all in only with
-habitats on."""
-
 import asyncio
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
@@ -74,14 +65,12 @@ OLD_INPUTS = {"Dockerfile": "Dockerfile@0", "uv.lock": "uv.lock@old", ".python-v
 
 
 def commit_number(commit: str) -> int:
-    """How many commits ``commit`` is after the base: ``c2`` is 2, the base 0."""
     return int(commit.removeprefix("c")) if commit.startswith("c") else 0
 
 
 class InputsTree(LandingTree):
-    """A tree whose base follows what merges, tracking :data:`TRACKED` at every commit, each
-    file's blob id changing only at the commits ``edits`` say edit it: commit -> paths, which
-    are the files changed after a commit. It notes each commit it's asked the blob ids of."""
+    """A tree whose base follows what merges, tracking :data:`TRACKED`, each file's blob id changing
+    only at the commits ``edits`` say edit it; it notes each commit it's asked the blob ids of."""
 
     def __init__(self, edits: Mapping[str, tuple[str, ...]], *merges: Merge) -> None:
         super().__init__(*merges)
@@ -105,7 +94,6 @@ class InputsTree(LandingTree):
         return sorted({path for paths in edited for path in paths})
 
     def _blob(self, commit: str, path: str) -> str:
-        """The blob id of ``path`` at ``commit``: named for how often it was edited by then."""
         edited = sum(
             path in paths
             for edit, paths in self.edits.items()
@@ -174,8 +162,6 @@ class HeldBlobIds(InputsTree):
 
 
 class SavedRecords(FakeStore):
-    """A store noting every habitat record saved, in order, in :attr:`habitats_saved`."""
-
     def __init__(self, workspace_id: str) -> None:
         super().__init__(workspace_id=workspace_id)
         self.habitats_saved: list[HabitatRecord] = []
@@ -186,8 +172,6 @@ class SavedRecords(FakeStore):
 
 
 class Recording:
-    """Publishing that keeps every event."""
-
     def __init__(self) -> None:
         self.events: list[Event] = []
 
@@ -196,7 +180,6 @@ class Recording:
 
 
 def proven_record() -> HabitatRecord:
-    """``w1``'s habitat, proven at the base on :data:`OLD_SLICE`, from its inputs there."""
     record = start_habitat("w1", HabitatOrigin("repository", "Dockerfile", None), ())
     inputs = {path: f"{path}@0" for path in ("Dockerfile", "uv.lock", ".python-version")}
     build = ProvenBuild("sha256:old", OLD_SLICE, "base", inputs, (LINT,))
@@ -205,10 +188,6 @@ def proven_record() -> HabitatRecord:
 
 @dataclass
 class Rebuilding:
-    """A work lane on its ``task_ids``, each claimed done, landing in ``tree``, whose landings
-    rebuild the habitat ``detection`` owns with ``builder``, through ``rebuilds``, sliced by
-    ``runtime`` and proven by ``steps``, the habitat's changes published to ``seen``."""
-
     lane: WorkLane
     tasks: Tasks
     task_ids: list[str]
@@ -221,11 +200,9 @@ class Rebuilding:
     seen: Recording
 
     async def run(self) -> None:
-        """Run the tasks to their end."""
         assert await asyncio.wait_for(self.lane.run(), 5) == "finished"
 
     async def built(self) -> None:
-        """Wait for the builds started to end."""
         await eventually(lambda: self.builder.activity == "idle", poll=0)
 
     def states(self) -> list[str]:
@@ -241,10 +218,6 @@ class Rebuilding:
 async def rebuilding(
     tree: InputsTree, tasks: int = 1, telemetry: Telemetry | None = None, **parts: Any
 ) -> Rebuilding:
-    """A lane on ``tasks`` tasks, landing in ``tree``, as :class:`Rebuilding` says, its habitat
-    proven, its tasks traced with ``telemetry``; ``parts`` may give the habitat's ``store``,
-    the project's ``[habitat]`` table, ``config``, and the ``scripts`` its coders play, each
-    claiming its task done unless given."""
     seen = Recording()
     store = parts.get("store") or FakeStore()
     config = parts.get("config")
@@ -309,7 +282,6 @@ def task_span(traced: Traced) -> ReadableSpan:
 
 
 def build_reasons(traced: Traced) -> list[object]:
-    """The reasons the habitat's builds traced in ``traced`` ran for, in the order they ran."""
     return [
         dict(span.attributes or {})[AttributeKey.HABITAT_BUILD_REASON]
         for span in traced.spans(SpanName.HABITAT_BUILD)
@@ -618,9 +590,6 @@ async def test_a_landing_editing_an_unconfigured_script_changes_nothing() -> Non
 async def landed_in_host(
     edits: Mapping[str, tuple[str, ...]], runtime: FakeBuildRuntime, **parts: Any
 ) -> list[str]:
-    """The habitat states a workspace host over a tree with ``edits`` publishes as it opens,
-    builds its habitat with ``runtime`` and lands one task, its other ``parts`` given, until
-    the builds it started end."""
     tree = InputsTree(edits)
     session, _, _ = opening(
         runtime, PlacedSteps(), scripts=(claims_done,), tree=tree, triggers=NO_REVIEW, **parts

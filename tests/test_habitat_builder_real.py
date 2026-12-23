@@ -1,7 +1,3 @@
-"""Building, slicing and proving a habitat end to end through ``orbit runner`` and a real test
-Podman, its mirror and checkouts in a state directory under the scratch; these run only when
-asked for, as ``tests/real_podman.py`` says."""
-
 import subprocess
 import uuid
 from collections.abc import AsyncIterator, Callable
@@ -56,36 +52,30 @@ MISSING = VerificationStep("Missing program", ("sh", "-c", "orbit-not-installed 
 
 @dataclass
 class Rig:
-    """What a real build uses: the ``client`` reaching the runner, the ``store`` its record is
-    saved in, and the ids of the images built, ``images``, to remove afterwards."""
-
     client: RunnerClient
     store: FakeStore
     images: list[str]
 
 
-async def publish_nothing(event: Event) -> None:
-    """Publish ``event`` to no one."""
+async def publish_nothing(event: Event) -> None: ...
 
 
 def write_repository(root: Path) -> Path:
-    """A repository at ``root`` with a Dockerfile from :data:`IMAGE`."""
     init_repo(root)
     commit_file(root, "Dockerfile", f"FROM {IMAGE}\nRUN touch /built\n", "Add the habitat")
     return root
 
 
 def podman(run: PodmanRun, *arguments: str) -> None:
-    """Run the test Podman with ``arguments``, which must succeed."""
     command = [*run.podman, *arguments]
     subprocess.run(command, env=build_env(run.home), capture_output=True, check=True, timeout=60)
 
 
 @asynccontextmanager
 async def runner_for(run: PodmanRun, scratch: Path) -> AsyncIterator[Rig]:
-    """A runner serving the test Podman, confined to ``scratch``, with a tools image built,
-    and the workspace's run network, which a proof's containers join, made; every container,
-    network and image it made removed when the block ends."""
+    """A runner serving the test Podman, confined to ``scratch``, with a tools image built and the
+    workspace's run network made; every container, network and image it made is removed when the
+    block ends."""
     runner_id = f"test{uuid.uuid4().hex}"
     podman_runner = PodmanRunner(run.podman, runner_id, [str(scratch)])
     network = name_run_network(runner_id, "w1")
@@ -110,8 +100,6 @@ async def runner_for(run: PodmanRun, scratch: Path) -> AsyncIterator[Rig]:
 async def build_in(
     rig: Rig, scratch: Path, repository: Path, checks: tuple[VerificationStep, ...]
 ) -> HabitatRecord:
-    """The record of ``repository``'s habitat once built, sliced and proven by ``checks``
-    after a setup writing ``made.txt``, through ``rig``, in a state directory in ``scratch``."""
     state = scratch / "state"
     mirror = GitMirror(state, "w1", str(repository))
     checkouts = GitCheckouts(state, lambda _: mirror)

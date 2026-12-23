@@ -1,6 +1,3 @@
-"""The rules of the control plane's live gauges: how many agents run in each role in each
-workspace served."""
-
 from orbit.agent.domain.gauges import agents_by_role
 
 

@@ -1,5 +1,3 @@
-"""A workspace host's display name: its workspace's path, or its id without one."""
-
 from tests.agent_fakes import host_for
 
 

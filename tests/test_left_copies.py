@@ -1,8 +1,3 @@
-"""The copies an earlier orbit left in the tree's copies' folder, as one that stopped amid a
-pair's integration checks does: the orbit owning the repository drops them as it starts, a
-read-only one leaves them, and a failure to list or drop one is said, the host starting all the
-same."""
-
 from typing import Any
 
 from orbit.agent.application.ports import TreeFailed
@@ -19,25 +14,20 @@ from tests.agent_fakes import (
 from tests.waiting import eventually
 
 LEFT = ["/repo/.git/orbit/copies/copy-a", "/repo/.git/orbit/copies/copy-b"]
-"""The copies an earlier orbit left."""
 
 
 def leaving(*left: str) -> FakeTree:
-    """A tree in whose copies' folder an earlier orbit left the copies ``left``."""
     tree = FakeTree()
     tree.copies_left = list(left)
     return tree
 
 
 def starting(tree: FakeTree, **parts: Any) -> WorkspaceHost:
-    """A host whose agents work in ``tree``; ``parts`` go to it."""
     session, _, _ = session_for(tree=tree, **parts)
     return session
 
 
 async def started(session: WorkspaceHost) -> list[Event]:
-    """The events ``session`` publishes as a frontend attaches, once its start-up removal of
-    the copies left has ended."""
     events = await until_marked(session)
     await eventually(lambda: not copy_dropping_of(session).running, poll=0)
     return events + await until_marked(session)

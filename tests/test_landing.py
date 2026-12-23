@@ -1,5 +1,3 @@
-"""Landing finished work: committing it in the coder's tree and merging it into the base."""
-
 import asyncio
 from collections.abc import AsyncIterator, Callable
 from functools import partial
@@ -205,7 +203,6 @@ class SlowTree(FakeTree):
 
 
 def recorded(start: Callable[[Any], None], name: str, started: list[str]) -> Callable[[Any], None]:
-    """``start``, noting ``name`` in ``started`` on each call."""
 
     def wrapper(self: Any) -> None:
         started.append(name)

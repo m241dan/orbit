@@ -1,8 +1,3 @@
-"""Building, slicing and proving a workspace's habitat as it opens with habitats on: the
-record's states published in order, the proof run in fresh containers mounting a checkout as
-setup and checks need, the proof stored, every container stopped and checkout dropped however
-the build ends, and the proof doing what the startup check once did."""
-
 import asyncio
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
@@ -110,18 +105,15 @@ def detected(parts: BuilderParts) -> HabitatRecord:
 
 
 async def quiet(builder: HabitatBuilder) -> None:
-    """Wait for ``builder``'s background to go quiet, its builds ended."""
     await eventually(lambda: builder.activity == "idle", poll=0)
 
 
 async def build_quietly(builder: HabitatBuilder) -> None:
-    """Start a build with ``builder`` and wait for its background to go quiet."""
     builder.start("asked")
     await quiet(builder)
 
 
 async def asked_and_built(session: WorkspaceHost) -> None:
-    """Ask ``session`` to build its habitat, as the owner does, and wait for the build to end."""
     session.build_habitat()
     await eventually(lambda: not habitat_building(session), poll=0)
 
@@ -455,14 +447,10 @@ async def test_a_failing_phase_is_traced_as_failed() -> None:
 
 
 def dropped_builds(checkouts: FakeCheckouts) -> list[str]:
-    """The checkouts dropped among ``checkouts`` but the agents' own: the builds' and the
-    proofs', as the builder's task, started once a build breaks, drops its turn's too if it
-    got as far as making one."""
     return [path for path in checkouts.dropped if "/copy-" not in path]
 
 
 def cleanup_errors(traced: Traced) -> list[object]:
-    """The errors of the cleanups that failed, as the build's span records them."""
     [span] = traced.spans(SpanName.HABITAT_BUILD)
     return [
         (event.attributes or {}).get("error")
@@ -549,8 +537,6 @@ async def test_a_container_that_wont_start_breaks_the_habitat_storing_a_failed_p
 
 
 class FailingProofStore(FakeStore):
-    """A store that can't store a habitat proof."""
-
     async def save_habitat_proof(self, proof: Any) -> int:
         raise StoreFailed("disk full")
 
@@ -572,8 +558,6 @@ async def test_a_store_that_fails_ends_the_build_recording_the_failure() -> None
 
 
 class FailingRecordStore(FakeStore):
-    """A store that can't save a habitat record in one of the states ``failing``."""
-
     def __init__(self, *failing: HabitatState) -> None:
         super().__init__()
         self.failing = failing
@@ -641,8 +625,6 @@ async def test_without_checkouts_habitats_on_build_nothing() -> None:
 
 
 class Clock:
-    """A clock that tells the time it's set to."""
-
     def __init__(self) -> None:
         self.now = datetime(2026, 12, 13, 12, 0, tzinfo=UTC)
 
@@ -703,7 +685,6 @@ class ClockSleeps:
 
 
 async def sleep_forever(duration: timedelta) -> None:
-    """Never wake."""
     await asyncio.Event().wait()
 
 
@@ -769,8 +750,6 @@ async def parts_of(
     clock: Clock,
     sleep: Sleep,
 ) -> BuilderParts:
-    """The parts of a builder for ``w1`` building with ``runtime``, proving with ``steps`` and
-    ``LINT``, posting to ``posted``, throttled by ``clock`` and waiting with ``sleep``."""
     tree = tree_tracking(*TRACKED)
     detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), publish_nothing))
     await detection.detect()
@@ -795,7 +774,6 @@ async def builder_of(
     clock: Clock,
     sleep: Sleep,
 ) -> HabitatBuilder:
-    """A builder made of the parts :func:`parts_of` gives for the same arguments."""
     return HabitatBuilder(await parts_of(runtime, steps, posted, clock, sleep))
 
 
@@ -954,8 +932,6 @@ async def test_closing_the_builder_stops_its_running_build_and_starts_none_after
 
 
 class CrashingRuntime(FakeBuildRuntime):
-    """A runtime whose builds fail with an error nothing expects."""
-
     async def build(self, spec: BuildSpec, on_line: Callable[[str], None]) -> str:
         raise ValueError("bug")
 
@@ -1018,13 +994,10 @@ async def test_a_proof_of_several_steps_finds_its_variables_once_after_the_build
 
 @dataclass(frozen=True)
 class RecordingSeat(CheckSeat):
-    """A seat at uncapped slots noting in :attr:`log` each time it's held and released."""
-
     log: list[str] = field(default_factory=list)
 
     @asynccontextmanager
     async def hold(self, asker: str | None = None) -> AsyncIterator[None]:
-        """Hold a slot for the block, as :meth:`CheckSeat.hold` does, noting it."""
         async with super().hold(asker):
             self.log.append("held")
             try:
@@ -1034,8 +1007,6 @@ class RecordingSeat(CheckSeat):
 
 
 class SeatWatchingSteps(PlacedSteps):
-    """Placed steps noting in ``seat``'s log each step's name as it runs."""
-
     def __init__(self, seat: RecordingSeat, outcomes: Mapping[str, StepOutcome]) -> None:
         super().__init__(outcomes)
         self.seat = seat
@@ -1048,7 +1019,6 @@ class SeatWatchingSteps(PlacedSteps):
 
 
 def seat_recording() -> RecordingSeat:
-    """A recording seat at slots of its own, without a cap."""
     slots = CheckSlots()
     return RecordingSeat(lambda: slots, "w1", lambda: BACKGROUND)
 
@@ -1116,8 +1086,7 @@ async def test_the_proof_waits_for_its_containers_memory_before_running_a_step()
     await session.close()
 
 
-async def publish_nothing(event: Event) -> None:
-    """Publish ``event`` to no one."""
+async def publish_nothing(event: Event) -> None: ...
 
 
 async def test_orbit_stopping_mid_build_ends_its_follower_saying_the_connection_closed() -> None:

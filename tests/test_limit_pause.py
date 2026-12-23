@@ -1,6 +1,3 @@
-"""A run stopped at Claude's usage limit, or at a fix's error, and started again by itself once
-the limit resets."""
-
 import asyncio
 from datetime import UTC, datetime, timedelta
 
@@ -94,8 +91,6 @@ def limited(
     store: FakeStore | None = None,
     usage: UsageSource | None = None,
 ) -> tuple[WorkspaceHost, ScriptedLauncher]:
-    """A session whose first agent hits the usage limit, then plays ``scripts``, with usage
-    from ``usage``, if given."""
     session, _, launcher = session_for(errs, *scripts, pause=waits.pause, store=store, usage=usage)
     launcher.turn_errors.append(LIMIT)
     return session, launcher
@@ -106,7 +101,6 @@ def notes(events: list[Event]) -> list[str]:
 
 
 async def resumed(session: WorkspaceHost, waits: Waits) -> list[Event]:
-    """Release the wait, and the session's events until its run goes idle again."""
     waits.release.set()
     return await events_until(session, idle())
 
@@ -137,8 +131,6 @@ async def test_a_usage_limit_the_launcher_tells_in_its_own_words_stops_the_run_a
 
 
 def coder_on_fake(fake: ScriptedLauncher) -> tuple[WorkspaceHost, ScriptedLauncher]:
-    """A session whose coder runs on the runtime ``fake`` through the launcher ``fake``, with
-    the launcher of its roles on Claude."""
     roles = {**ROLES, CODER: ROLES[CODER].model_copy(update={"runtime": "fake"})}
     session, _, claude = session_for(
         host=fake.host, roles=roles, launchers={"fake": fake}, pause=Waits().pause
@@ -294,15 +286,12 @@ async def test_a_close_cancelled_while_the_wait_ends_is_cancelled_once_every_par
 
 
 async def halt(session: WorkspaceHost, store: FakeStore) -> list[Event]:
-    """Halt the session with a failing append to ``store``, and its events until it settles."""
     store.append_failure = "disk full"
     await publish(session, Notice(message="n"))
     return await quiet(payloads(session))
 
 
 async def resume(session: WorkspaceHost, store: FakeStore) -> list[Event]:
-    """Lift the session's halt, appends to ``store`` working again, and its events until it
-    settles."""
     store.append_failure = None
     await send(session, ResumeStorage())
     return await quiet(payloads(session))
@@ -358,7 +347,6 @@ async def test_a_wait_ending_while_halted_starts_nothing_and_says_nothing() -> N
 
 
 def fails_as_lifted(session: WorkspaceHost) -> None:
-    """Have a write fail while the session's next resume retries the writes that failed."""
     retry = retry_of(session)
 
     async def failing() -> Failure | None:
@@ -473,8 +461,6 @@ async def test_the_next_run_starts_with_the_task_at_the_limit_then_keeps_board_o
 
 
 def forgets_where_it_stopped(session: WorkspaceHost) -> None:
-    """Have the session's work lane forget the task its last run stopped at, as switching
-    sessions away and back does, leaving the board to say what runs first."""
     lane = work_lane_of(session)
     assert lane is not None
     lane.reset()
@@ -508,7 +494,6 @@ async def test_a_fix_in_error_runs_before_an_earlier_task_in_error_on_a_tree_wit
 
 
 def hits_the_limit(launcher: ScriptedLauncher) -> Script:
-    """A script whose turn ends in error as its agent hits the usage limit."""
 
     async def script(call: Call) -> TurnEndReason:
         launcher.turn_errors.append(LIMIT)
@@ -544,7 +529,6 @@ async def test_a_fix_at_the_limit_runs_before_an_earlier_task_in_error_on_starti
 
 
 async def reads_then_errs(call: Call) -> TurnEndReason:
-    """Fetches its task, then ends its turn in error, as the CLI does when it fails mid-task."""
     await call("get_task")
     return "error"
 

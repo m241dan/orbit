@@ -1,5 +1,3 @@
-"""The package's shared default for a callback told of changes no one watches."""
-
 from collections.abc import Callable
 
 from orbit.execution import ignore_change

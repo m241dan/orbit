@@ -1,9 +1,3 @@
-"""Reviews by lens in a session: the tasks the triggers ``review-rounds`` guards queue for one
-landing booked into one review, the findings its lenses report with ``report_finding``, and
-``reviews_finished`` raised once they have all ended, however they did, its tasks filing into
-the review's batch, the reviews of two landings fanning in apart as they run side by side; in a
-session as it runs, and in one read back from a save."""
-
 import asyncio
 import itertools
 import re
@@ -96,7 +90,6 @@ LENS_TOOLS = (GET_TASK, COMPLETE_TASK, REPORT_PROGRESS, GIVE_UP, REPORT_FINDING)
 
 
 def lens(blocking: bool) -> Role:
-    """A lens role in the review lane, reporting findings, blocking ones if ``blocking``."""
     return Role(
         instructions="Report what you find.",
         verify=False,
@@ -108,8 +101,6 @@ def lens(blocking: bool) -> Role:
 
 
 LENS_ROLES = {**ROLES, BUGS: lens(blocking=True), TESTS: lens(blocking=False)}
-"""The built-in roles, with a bugs lens, which may report blocking findings, and a tests lens,
-which may not."""
 
 
 MERGE_TOOLS = (GET_TASK, COMPLETE_TASK, REPORT_PROGRESS, GIVE_UP, SUGGEST_TASK, DISMISS_FINDING)
@@ -118,11 +109,9 @@ MERGING_ROLES = {
     **LENS_ROLES,
     REVIEWER: with_orbit_tools(LENS_ROLES[REVIEWER], MERGE_TOOLS),
 }
-"""The lens roles, with a reviewer that may dismiss findings, as a merge pass does."""
 
 
 def lens_trigger(role: str) -> Trigger:
-    """A project's trigger queuing ``role``'s look at each commit ``review-rounds`` finds due."""
     return Trigger(
         on="task_landed",
         role=role,
@@ -137,7 +126,6 @@ MERGE = Trigger(
     prompt="{title}\n\n{findings}\n\nAt most {cap}, a {trigger}.",
     when={"findings": "some"},
 )
-"""A project's merge pass, on a review whose lenses found something."""
 
 QUIET = Trigger(
     on="reviews_finished",
@@ -145,17 +133,12 @@ QUIET = Trigger(
     prompt="Nothing found at {commit}.",
     when={"findings": "none"},
 )
-"""A project's trigger on a review whose lenses found nothing."""
 
 
 OFF = ("review", "merge-pass")
-"""The triggers :func:`lens_triggers` disables: the single reviewer's and the shipped merge
-pass, as these tests' lenses and merge pass are their own."""
 
 
 def lens_triggers(**more: Trigger) -> dict[str, Trigger]:
-    """The triggers of :data:`~tests.agent_fakes.TRIGGERS` with the review and the shipped merge
-    pass disabled, a bugs and a tests lens reviewing each commit, and ``more``."""
     off = {name: TRIGGERS[name].model_copy(update={"enabled": False}) for name in OFF}
     return {
         **TRIGGERS,
@@ -166,8 +149,6 @@ def lens_triggers(**more: Trigger) -> dict[str, Trigger]:
 
 
 def reports(*findings: tuple[str, str], replies: list[Reply] | None = None) -> Script:
-    """A lens that reports ``findings``, each a title and severity, recording orbit's replies
-    in ``replies``, if given, then claims done."""
 
     async def look(call: Call) -> TurnEndReason:
         await call("get_task")
@@ -189,8 +170,6 @@ finding the second names."""
 
 
 def merges(*decisions: Decision, replies: list[Reply] | None = None) -> Script:
-    """A merge pass that makes ``decisions``, recording orbit's replies in ``replies``, if
-    given, with the reply to its claim that it's done last."""
 
     async def merge(call: Call) -> TurnEndReason:
         await call("get_task")
@@ -207,7 +186,6 @@ def merges(*decisions: Decision, replies: list[Reply] | None = None) -> Script:
 
 
 async def _decide(call: Call, decision: Decision) -> Reply:
-    """Make ``decision`` through ``call``."""
     title, findings, *severity = decision
     if title == "dismiss":
         return await call("dismiss_finding", finding=findings[0], reason="Not worth a task.")
@@ -219,10 +197,6 @@ async def _decide(call: Call, decision: Decision) -> Reply:
 
 
 def lensing(*scripts: Script, reviewers: tuple[Script, ...] = (), **options: Any) -> WorkspaceHost:
-    """A session landing work in a tree and reviewing it by lens, with the triggers of
-    :func:`lens_triggers` unless ``options`` give others, its tasks played by ``scripts`` and
-    its reviews by ``reviewers``, in a :class:`FakeTree` unless ``options`` give a ``tree``;
-    the other ``options`` go to :func:`session_for`."""
     defaults: dict[str, Any] = {
         "roles": LENS_ROLES,
         "triggers": lens_triggers(),
@@ -233,17 +207,14 @@ def lensing(*scripts: Script, reviewers: tuple[Script, ...] = (), **options: Any
 
 
 def shown(tasks: tuple[TaskState, ...]) -> list[tuple[str, str, str | None, TaskStatus]]:
-    """Each of ``tasks``' role, origin, batch and status."""
     return [(t.task.role, t.origin, t.batch, t.status) for t in tasks]
 
 
 def boards(events: list[Event]) -> list[tuple[TaskState, ...]]:
-    """Each board published in ``events``, in order."""
     return [event.tasks for event in events if isinstance(event, TasksChanged)]
 
 
 def reviews_of(store: FakeStore) -> LaneSnapshot:
-    """The review state last saved in ``store``."""
     reviews = store.last.reviews
     assert reviews is not None
     return reviews
@@ -255,8 +226,6 @@ TWO_FINDINGS = (
     "F2 · tests-reviewer · normal: No test for it\nDetails of no test for it.\n\n"
     "At most 5, a merge."
 )
-"""The merge pass's prompt for a review of c1 whose bugs and tests lenses each found one
-thing."""
 
 
 async def test_a_landing_books_both_lenses_into_one_review_that_fans_in_once() -> None:
@@ -433,21 +402,18 @@ async def test_a_lens_taken_off_the_board_counts_as_ended() -> None:
 
 
 class HeldLenses:
-    """Agents that claim their tasks done at once, but for lenses, each of which, once it has its
-    task, reports a finding titled by its commit and role, such as ``c1 bugs-reviewer``, then
-    waits for :meth:`gate` of that title before claiming done; :attr:`running` holds the titles
-    of the lenses waiting."""
+    """Agents that claim their tasks done at once, but for lenses: each reports a finding titled by
+    its commit and role, such as ``c1 bugs-reviewer``, then waits for :meth:`gate` of that title
+    before claiming done, its title in :attr:`running` meanwhile."""
 
     def __init__(self) -> None:
         self.gates: dict[str, asyncio.Event] = {}
         self.running: set[str] = set()
 
     def gate(self, look: str) -> asyncio.Event:
-        """The gate the lens titled ``look`` waits for."""
         return self.gates.setdefault(look, asyncio.Event())
 
     async def play(self, call: Call) -> TurnEndReason:
-        """Play a task: a lens's as the class says, any other's by claiming it done."""
         task = await call("get_task")
         found = LOOK.search(task.text)
         if found is not None:
@@ -456,7 +422,6 @@ class HeldLenses:
         return "completed"
 
     async def _look(self, call: Call, look: str) -> None:
-        """Report a finding titled ``look``, then wait for its gate."""
         await call("report_finding", title=look, body=f"Details of {look}.", severity="normal")
         self.running.add(look)
         await self.gate(look).wait()
@@ -464,12 +429,9 @@ class HeldLenses:
 
 
 LOOK = re.compile(r"Look at (c\d+) as ([\w-]+)\.")
-"""A lens's prompt, as :func:`lens_trigger` words it, with the commit and the role."""
 
 
 def merges_beside(lenses: HeldLenses, seen: list[tuple[str, frozenset[str]]]) -> Script:
-    """A merge pass recording in ``seen`` its task and the ``lenses`` running as it got it, then
-    claiming done."""
 
     async def merge(call: Call) -> TurnEndReason:
         task = await call("get_task")
@@ -483,8 +445,6 @@ def merges_beside(lenses: HeldLenses, seen: list[tuple[str, frozenset[str]]]) ->
 
 
 def merge_prompt(commit: str) -> str:
-    """The merge pass's prompt for a review of ``commit`` whose bugs and tests lenses each
-    reported one finding as :class:`HeldLenses` titles it."""
     findings = "\n\n".join(
         f"F{n} · {role} · normal: {commit} {role}\nDetails of {commit} {role}."
         for n, role in enumerate((BUGS, TESTS), start=1)
@@ -495,7 +455,6 @@ def merge_prompt(commit: str) -> str:
 
 
 def open_batches(events: list[Event]) -> list[int]:
-    """The open batches each review status in ``events`` counted, in order."""
     return [event.open_batches for event in events if isinstance(event, ReviewStatus)]
 
 
@@ -616,13 +575,9 @@ THREE_FINDINGS = (
     reports(("Crash on empty input", "blocking")),
     reports(("No test for it", "normal"), ("Flaky timing", "normal")),
 )
-"""A bugs lens reporting F1 and a tests lens reporting F2 and F3."""
 
 
 def merging(*scripts: Script, merge: Script, **options: Any) -> WorkspaceHost:
-    """A session whose task 1 lands and whose lenses report :data:`THREE_FINDINGS`, its merge
-    pass played by ``merge`` and its later tasks by ``scripts``; ``options`` go to
-    :func:`lensing`."""
     defaults: dict[str, Any] = {"roles": MERGING_ROLES, "triggers": lens_triggers(merge=MERGE)}
     return lensing(
         claims_done, *THREE_FINDINGS, *scripts, reviewers=(merge,), **(defaults | options)
@@ -630,19 +585,15 @@ def merging(*scripts: Script, merge: Script, **options: Any) -> WorkspaceHost:
 
 
 def span_attributes(span: ReadableSpan) -> Mapping[str, Any]:
-    """``span``'s attributes."""
     assert span.attributes is not None
     return span.attributes
 
 
 def outcomes(lane: LaneSnapshot) -> list[tuple[str, str, str | None, str | None]]:
-    """Each finding of ``lane``'s group of batch-1: its id, outcome, task and reason."""
     return [(f.id, f.outcome, f.task, f.reason) for f in lane.groups["batch-1"].findings]
 
 
 def watching(store: FakeStore, seen: list[LaneSnapshot], script: Script = claims_done) -> Script:
-    """A task that notes the review state last saved in ``store`` in ``seen`` as it starts,
-    then plays ``script``."""
 
     async def watch(call: Call) -> TurnEndReason:
         seen.append(reviews_of(store))
@@ -890,10 +841,6 @@ async def test_a_filed_task_giving_up_counts_its_findings_given_up_on_its_span()
 def fixing(
     fix: Script, store: FakeStore, seen: list[LaneSnapshot], traced: Traced
 ) -> WorkspaceHost:
-    """A session whose merge pass files task 5 for F1 and F3, and task 6 for F2, whose task 5
-    fails verification after its one fix, falling back to fix task 7, played by ``fix``, and
-    whose task 6 notes the review state saved in ``store`` in ``seen`` as it starts; traced by
-    ``traced``."""
     steps = SetSteps()
     steps.task_results = [True, False, False]
     return merging(
@@ -1089,7 +1036,6 @@ FOUND = Finding(
 
 
 def lens_task(task_id: str, role: str, status: TaskStatus) -> TaskState:
-    """Task ``task_id``, ``role``'s look queued as a review by its lens trigger, ``status``."""
     return TaskState(
         id=task_id,
         task=TaskSpec(prompt=f"Look at c1 as {role}.", role=role),
@@ -1100,8 +1046,6 @@ def lens_task(task_id: str, role: str, status: TaskStatus) -> TaskState:
 
 
 def mid_review(tests_status: TaskStatus) -> tuple[tuple[TaskState, ...], LaneSnapshot]:
-    """A board and review lane saved as the review of task 1's commit went on: its bugs lens
-    ended having found :data:`FOUND`, and its tests lens is ``tests_status``."""
     done = TaskState(id="1", task=TaskSpec(prompt="Make it faster."), status="completed")
     tasks = (done, lens_task("2", BUGS, "completed"), lens_task("3", TESTS, tests_status))
     lane = LaneSnapshot(
@@ -1116,8 +1060,6 @@ def mid_review(tests_status: TaskStatus) -> tuple[tuple[TaskState, ...], LaneSna
 def reopening(
     store: FakeStore, *scripts: Script, triggers: dict[str, Trigger]
 ) -> tuple[WorkspaceHost, ScriptedLauncher]:
-    """A session saved in ``store`` reviewing by lens with ``triggers``, whose tasks run
-    through agents playing ``scripts``."""
     parts = {"store": store, "clock": Ticks(), "new_id": lambda: "session-1"}
     return build_host(
         *scripts, tree=FakeTree(), review=True, roles=LENS_ROLES, triggers=triggers, parts=parts
@@ -1174,9 +1116,6 @@ async def test_a_review_interrupted_with_no_trigger_on_its_end_closes_on_load() 
 
 
 def lenses_ended(stage: ReviewStage) -> tuple[tuple[TaskState, ...], LaneSnapshot]:
-    """A board and review lane saved as the review of task 1's commit had every lens ended, its
-    bugs lens having found :data:`FOUND`, and its group at ``stage``, with no merge pass
-    booked."""
     tasks, lane = mid_review("completed")
     group = replace(lane.groups["batch-1"], ended=("2", "3"), stage=stage)
     return tasks, lane.model_copy(update={"groups": {"batch-1": group}})
@@ -1199,9 +1138,6 @@ async def test_a_review_saved_merging_with_findings_and_no_merge_pass_books_one_
 
 
 def merging_beside_booked() -> tuple[tuple[TaskState, ...], LaneSnapshot]:
-    """A board and review lane saved as the review of task 1's commit was raising
-    ``reviews_finished``: its one lens, bugs, ended having found :data:`FOUND`, and task 3,
-    booked into it without being a lens, is still pending, with no merge pass booked."""
     tasks, lane = mid_review("pending")
     group = ReviewGroup(JOB, lenses=("2",), ended=("2",), findings=(FOUND,), stage="merging")
     return tasks, lane.model_copy(update={"groups": {"batch-1": group}})
@@ -1365,14 +1301,10 @@ async def test_a_review_saved_after_its_batch_stopped_filling_is_left_as_saved_o
 def list_finding_states(
     tasks: tuple[TaskState, ...],
 ) -> dict[str, list[tuple[str, str, str | None]]]:
-    """Each of ``tasks``' findings, by the task's id, as its id, outcome and task filed for it;
-    tasks with no findings are left out."""
     return {t.id: [(f.id, f.outcome, f.task) for f in t.findings] for t in tasks if t.findings}
 
 
 def list_findings_shown(events: list[Event], task_id: str) -> list[tuple[FindingState, ...]]:
-    """The findings ``TaskChanged`` events for task ``task_id`` showed in ``events``, in order,
-    each once as it changed, once there were any."""
     shown = (
         event.task.findings
         for event in events
@@ -1457,8 +1389,6 @@ async def test_a_merge_pass_giving_up_shows_the_findings_it_left_unanswered() ->
 
 
 def merge_interrupted() -> tuple[tuple[TaskState, ...], LaneSnapshot]:
-    """A board and review lane saved as the merge pass of the review of task 1's commit, task 4,
-    ran, its bugs lens, task 2, having found :data:`FOUND`, undecided, and shown it."""
     tasks, lane = lenses_ended("merging")
     found = replace(FOUND, reported_in="2")
     shown_found = (FindingState(id="F1", title=FOUND.title, lens=BUGS, blocking=True),)
@@ -1496,9 +1426,6 @@ async def test_a_merge_pass_interrupted_shows_its_findings_unanswered_in_the_sna
 
 
 def reported_unshown() -> tuple[tuple[TaskState, ...], LaneSnapshot]:
-    """A board and review lane saved as the review of task 1's commit went on, its tests lens,
-    task 3, still pending: its bugs lens, task 2, ended having found :data:`FOUND`, which the
-    lane recorded before the board was saved showing it."""
     tasks, lane = mid_review("pending")
     group = replace(lane.groups["batch-1"], findings=(replace(FOUND, reported_in="2"),))
     return tasks, lane.model_copy(update={"groups": {"batch-1": group}})

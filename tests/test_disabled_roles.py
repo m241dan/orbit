@@ -1,7 +1,3 @@
-"""Roles with ``enabled = false``: left out of the catalog with their triggers and lanes, queuing
-no reviews, and refusing the work asked of them: messages, tasks, accepted drafts and runs, and,
-for the coder, agents' suggestions and proposals."""
-
 import asyncio
 
 from orbit.agent.application.control_plane import ControlPlane
@@ -91,23 +87,19 @@ CODE = TaskSpec(prompt="Add a flag.")
 
 
 def disabling(*names: str) -> dict[str, Role]:
-    """The built-in roles, with those ``names`` disabled."""
     return {
         name: role.model_copy(update={"enabled": name not in names}) for name, role in ROLES.items()
     }
 
 
 def disabled(role: str) -> CommandRefused:
-    """The refusal of work in ``role``, which is disabled."""
     return refused(NOT_CONFIGURED, f"{role} is disabled in this project's configuration.")
 
 
 CODER_DISABLED = Reply("coder is disabled in this project's configuration.", is_error=True)
-"""The reply to an agent suggesting or proposing a task while the coder is disabled."""
 
 
 async def catalog_of(host: WorkspaceHost) -> Catalog:
-    """The catalog a connection to a control plane serving ``host`` gets after its Hello."""
     plane = ControlPlane([host])
     connection = plane.connect()
     await say(connection, "hello", HELLO)
@@ -118,13 +110,11 @@ async def catalog_of(host: WorkspaceHost) -> Catalog:
 
 
 async def refusal_of(session: WorkspaceHost, command: Command) -> list[Event]:
-    """The events until ``command``, sent to ``session``, is refused."""
     await send(session, command)
     return await events_until(session, of_type(CommandRefused))
 
 
 def fireable(listed: Catalog) -> list[str]:
-    """The names of the triggers ``listed`` that the user can fire, in order."""
     return [trigger.name for trigger in listed.triggers if trigger.manual]
 
 
@@ -359,7 +349,6 @@ async def test_a_disabled_roles_task_is_left_on_the_board_by_a_run_it_does_not_b
 
 
 def super_reviewed(events: list[Event]) -> bool:
-    """Whether the board ``events`` last showed has a finished merge pass of a super review."""
     shown = [event.tasks for event in events if isinstance(event, TasksChanged)]
     return bool(shown) and any(
         t.task.role == REVIEWER and t.status in FINAL_STATUSES for t in shown[-1]
@@ -367,13 +356,11 @@ def super_reviewed(events: list[Event]) -> bool:
 
 
 LENS_TASKS = list(SUPER_LENS_REVIEWERS)
-"""The roles of the tasks a super review queues, one per lens."""
 
 
 async def super_review_suggesting(roles: dict[str, Role], replies: list[Reply]) -> list[Event]:
-    """The events until a super review, with ``roles``, has a finding that its merge pass files
-    as a task, then finishes, the filing's replies going to ``replies``; the session is closed
-    after."""
+    """The events until a super review with ``roles`` files a finding as a task and finishes, the
+    filing's replies going to ``replies``; the session is closed after."""
     session, _, _ = session_for(
         reports(("No tests", "normal")),
         claims_done,
@@ -405,7 +392,6 @@ async def test_with_every_role_enabled_a_reviewers_suggestion_is_queued() -> Non
 
 
 def proposes_the_flag(replies: list[Reply]) -> Script:
-    """A planner's turn proposing a task, its reply going to ``replies``."""
 
     async def turn(call: Call) -> TurnEndReason:
         replies.append(await call("propose_task", title="Add the flag", prompt="Add --fast."))

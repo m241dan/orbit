@@ -1,6 +1,3 @@
-"""The docs bundle's concepts as a knowledge review reads them: their front matter, those the
-changes touched, a rotating sample of the rest, and every one of them for a sweep."""
-
 from collections.abc import Mapping, Sequence
 
 import pytest
@@ -21,21 +18,17 @@ from orbit.agent.domain.knowledge import (
 from orbit.agent.domain.review_sample import Draw
 
 NEVER: Mapping[str, int] = {}
-"""A record of no concept sampled yet."""
 
 
 def first(paths: Sequence[str], size: int) -> list[str]:
-    """The first ``size`` of ``paths``: a choice tests can predict."""
     return list(paths[:size])
 
 
 def last(paths: Sequence[str], size: int) -> list[str]:
-    """The last ``size`` of ``paths``, in reverse: a choice tests can predict."""
     return list(paths[::-1][:size])
 
 
 def concept(path: str, *covers: str, kind: str = "concept") -> Concept:
-    """A concept at ``path`` of type ``kind``, covering ``covers``."""
     return Concept(path=path, type=kind, title=path, status=None, covers=covers)
 
 

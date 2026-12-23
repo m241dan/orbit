@@ -1,7 +1,3 @@
-"""The rules of a blocking finding's hold on merges: filing it holds them, filing it again from
-its fix's review fixes it again up to the limit, the end of that review lifts it or leaves it
-unchecked, and how it's restored, shown and told of."""
-
 from dataclasses import replace
 
 from orbit.agent.domain.merge_holds import (
@@ -34,13 +30,10 @@ from orbit.protocol import BUGS_REVIEWER, MergeHold
 
 STRESS = Hold("stress", "1a2b3c4d5e", "Stress tests", "2 failed", 1)
 CRASH = BlockingTask(BUGS_REVIEWER, "1a2b3c4d5e", "Fix the crash", None)
-"""A blocking task filed from a commit's review."""
 
 HELD = FindingHold(BUGS_REVIEWER, "1a2b3c4d5e", "Fix the crash", "9", "batch-2")
-"""The hold :data:`CRASH` starts, filed as task 9 in batch-2."""
 
 AGAIN = BlockingTask(BUGS_REVIEWER, "c9", "Fix the crash again", "batch-2")
-"""A blocking task from the bugs lens, filed by the review of :data:`HELD`'s fix."""
 
 
 def test_the_notices_name_the_lens_the_short_commit_the_title_and_the_fixes_tried() -> None:
@@ -91,8 +84,6 @@ def test_a_blocking_task_from_its_fixs_review_by_its_lens_fixes_the_hold_again()
 
 
 BOTH = BlockingTask("security-reviewer", "c9", "Escape and fix", "batch-2", (BUGS_REVIEWER,))
-"""A blocking task filed by the review of :data:`HELD`'s fix, listing the security lens's blocking
-finding first and the bugs lens's second."""
 
 
 def test_a_blocking_task_listing_its_lens_after_another_fixes_the_hold_again() -> None:

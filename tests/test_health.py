@@ -1,5 +1,3 @@
-"""The health checks ``orbit serve`` answers on its main port, without the token."""
-
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -21,8 +19,6 @@ HEALTH_JSON = "application/health+json"
 
 
 class Standing:
-    """A session whose ``read_only`` and ``storage_halted`` the test sets."""
-
     def __init__(self) -> None:
         self.session = ControlPlane([host_for()])
         self.read_only = False

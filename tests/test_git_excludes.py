@@ -1,6 +1,3 @@
-"""A git exclude file read and written whole: made when missing, left untouched when it holds
-the lines, and a failure to read or write it raised as ``ExcludeFailed``."""
-
 from pathlib import Path
 
 import pytest

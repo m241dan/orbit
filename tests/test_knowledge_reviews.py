@@ -1,9 +1,3 @@
-"""Knowledge reviews: every so many landings, or fired by hand, a review of whether the docs
-bundle says what the code does, told of the concepts the changes since its trigger's last review
-touched and a rotating sample of the rest, booked as a super review but counted apart from it;
-and the knowledge sweep, told of every concept, which leaves the knowledge review's rotation and
-commit as they are."""
-
 import asyncio
 from collections.abc import Mapping
 from typing import Any
@@ -63,56 +57,43 @@ BUNDLE = {
     "docs/plans/00001.md": "---\ntype: plan\ntitle: P\nstatus: done\n---\n",
     "docs/bad.md": "---\ntitle: No type\n---\n",
 }
-"""A docs bundle: three concepts, a plan, an unreadable file and the index."""
 UNREADABLE = "- docs/bad.md (unreadable: its front matter has no type)"
 SAMPLED = {"docs/a.md": 1, "docs/b.md": 2}
-"""The concepts sampled before, by the number of the review that last sampled each."""
 
 
 def knowledge_every(every: int, **others: Trigger) -> dict[str, Trigger]:
-    """The shipped knowledge-review trigger, due every ``every`` landings, with ``others``."""
     shipped = SHIPPED_TRIGGERS[KNOWLEDGE]
     return {KNOWLEDGE: shipped.model_copy(update={"every": every}), **others}
 
 
 def sweep_every(every: int) -> Trigger:
-    """The shipped knowledge-sweep trigger, due every ``every`` landings."""
     return SHIPPED_TRIGGERS[SWEEP].model_copy(update={"every": every})
 
 
 def bundled(tree: FakeTree, commit: str, bundle: Mapping[str, str] = BUNDLE) -> None:
-    """Have ``commit`` in ``tree`` track ``bundle``, its texts by path, the code and the
-    habitat's Dockerfile, which a repository whose habitat is proven tracks."""
     tree.tracked[commit] = [*bundle, "src/a.py", "src/b.py", "Dockerfile"]
     tree.files |= {(commit, path): text for path, text in bundle.items()}
 
 
 async def land(session: WorkspaceHost, events: list[Event], prompt: str) -> list[Event]:
-    """Run a task with ``prompt`` to its landing in ``session``, and what that queues to its
-    end; returns ``events`` with those it published."""
     await start(session, prompt)
     return await asyncio.wait_for(settle(session, events), 10)
 
 
 def knowledge_tasks(events: list[Event]) -> list[TaskState]:
-    """The knowledge reviews' tasks on the board ``events`` leave."""
     return [t for t in board(events) if t.task.role == KNOWLEDGE_REVIEWER]
 
 
 def of_role(events: list[Event], role: str) -> list[TaskState]:
-    """The tasks of ``role`` on the board ``events`` leave, in order."""
     return [t for t in board(events) if t.task.role == role]
 
 
 def session(*scripts: Any, triggers: Mapping[str, Trigger], **options: Any) -> WorkspaceHost:
-    """A session reviewing with ``triggers``, its agents playing ``scripts``."""
     host, _, _ = session_for(*scripts, review=True, triggers=triggers, **options)
     return host
 
 
 def stored(count: SuperReviewCount) -> FakeStore:
-    """A store keeping ``count`` as the repository's, which a session counts on from as it
-    starts."""
     store = FakeStore(workspace_id=WORKSPACE)
     store.count = count
     return store
@@ -161,7 +142,6 @@ GLOBBED = {
     "docs/other.md": "---\ntype: concept\ncovers: [tests/*]\n---\n",
     "docs/bad.md": "---\ntitle: No type\n---\n",
 }
-"""A docs bundle whose concepts cover globs, with ``*`` and ``**``, and an unreadable file."""
 
 
 async def test_a_knowledge_review_lists_the_concepts_whose_globs_match_a_changed_path() -> None:
@@ -251,9 +231,6 @@ async def test_bundle_present_holds_a_knowledge_review_back_until_the_commit_has
 
 
 class UnlistedOnceMerged(FakeTree):
-    """A tree whose files git can't list once its work has merged: what a landing's habitat
-    check lists before it merges is listed (docs/habitats/records.md)."""
-
     async def integrate(self) -> Merge:
         self.failures["tracked_files"] = TreeFailed("git ls-tree failed: bad revision")
         return await super().integrate()

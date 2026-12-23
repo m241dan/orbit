@@ -1,7 +1,3 @@
-"""The Kiro ACP fixtures, captured from kiro-cli by scripts/capture_kiro_acp_fixtures.py: what
-they hold for the tests that use them, and nothing of the machine, account or tokens they were
-captured with."""
-
 import importlib.util
 import json
 import re
@@ -25,7 +21,6 @@ LEAKS = re.compile(
 
 
 def capture_script() -> ModuleType:
-    """The capture script, loaded as a module."""
     spec = importlib.util.spec_from_file_location("capture_kiro_acp_fixtures", CAPTURE_SCRIPT)
     assert spec is not None and spec.loader is not None
     script = importlib.util.module_from_spec(spec)
@@ -34,12 +29,10 @@ def capture_script() -> ModuleType:
 
 
 def lines(fixture: Path) -> list[dict[str, Any]]:
-    """The transcript lines in ``fixture``, one per line."""
     return [json.loads(line) for line in fixture.read_text().splitlines()]
 
 
 def updates(fixture: Path) -> list[dict[str, Any]]:
-    """The ``session/update`` updates Kiro sent in ``fixture``, in order."""
     return [
         line["message"]["params"]["update"]
         for line in lines(fixture)
@@ -48,13 +41,11 @@ def updates(fixture: Path) -> list[dict[str, Any]]:
 
 
 def is_replayed(message: dict[str, Any]) -> bool:
-    """Whether ``message`` is an update Kiro marks as replayed history."""
     update = message.get("params", {}).get("update", {})
     return bool(update.get("_meta", {}).get("kiro", {}).get("replay"))
 
 
 def is_orbit_status(message: dict[str, Any], status: str) -> bool:
-    """Whether ``message`` is Kiro's status saying orbit's MCP server is ``status``."""
     servers = message.get("params", {}).get("servers", [])
     return message.get("method") == "_kiro/mcp/status" and any(
         server["name"] == "orbit" and server["status"] == status for server in servers
@@ -62,33 +53,27 @@ def is_orbit_status(message: dict[str, Any], status: str) -> bool:
 
 
 def is_orbit_connected(message: dict[str, Any]) -> bool:
-    """Whether ``message`` is Kiro's status saying orbit's MCP server is connected."""
     return is_orbit_status(message, "connected")
 
 
 def sent(fixture: Path, direction: str) -> list[dict[str, Any]]:
-    """The messages in ``fixture`` going ``direction``, in order."""
     return [line["message"] for line in lines(fixture) if line["direction"] == direction]
 
 
 def is_response(message: dict[str, Any], request_id: int) -> bool:
-    """Whether ``message`` is the response to request ``request_id``."""
     return message.get("id") == request_id and "method" not in message
 
 
 def first_index(messages: list[dict[str, Any]], method: str) -> int:
-    """The index in ``messages`` of the first request for ``method``."""
     return next(i for i, message in enumerate(messages) if message.get("method") == method)
 
 
 def response_index(messages: list[dict[str, Any]], method: str) -> int:
-    """The index in ``messages`` of the response to the first request for ``method``."""
     request_id = messages[first_index(messages, method)]["id"]
     return next(i for i, message in enumerate(messages) if is_response(message, request_id))
 
 
 def update_index(messages: list[dict[str, Any]], kind: str) -> int:
-    """The index in ``messages`` of the first ``session/update`` whose update is ``kind``."""
     return next(
         i
         for i, message in enumerate(messages)
@@ -98,15 +83,12 @@ def update_index(messages: list[dict[str, Any]], kind: str) -> int:
 
 
 def prompt_response(fixture: Path) -> dict[str, Any]:
-    """The response Kiro sent to the first ``session/prompt`` in ``fixture``."""
     messages = [line["message"] for line in lines(fixture)]
     response: dict[str, Any] = messages[response_index(messages, "session/prompt")]
     return response
 
 
 def connected_after(messages: list[dict[str, Any]], start: int) -> int:
-    """The index in ``messages`` of the first status after ``start`` saying orbit's MCP server
-    is connected."""
     return next(i for i in range(start + 1, len(messages)) if is_orbit_connected(messages[i]))
 
 
@@ -254,14 +236,11 @@ def test_a_cancelled_prompt_ends_in_a_cancelled_stop_reason() -> None:
 
 
 def prompt_error(fixture: Path) -> dict[str, Any]:
-    """The JSON-RPC error Kiro answered the prompt in ``fixture`` with."""
     error: dict[str, Any] = prompt_response(fixture)["error"]
     return error
 
 
 def display_errors(fixture: Path) -> list[str]:
-    """The error types of the errors Kiro's ``session_info_update`` updates in ``fixture`` ask
-    the client to display, in order."""
     return [
         update["_meta"]["kiro"]["displayError"]["errorType"]
         for update in updates(fixture)
@@ -299,8 +278,6 @@ def test_loading_an_unknown_session_replays_nothing() -> None:
 
 
 def anonymised(output: str) -> str:
-    """``output`` as the capture script anonymises it, with tokens ``secret-a`` and
-    ``secret-b``, home ``/home/kiro`` and email ``kiro@mail.test``."""
     script = capture_script()
     result: str = script.anonymised(
         output, ["secret-a", "secret-b"], "/home/kiro", "kiro@mail.test"
@@ -360,8 +337,6 @@ def test_anonymising_replaces_request_ids_in_free_text() -> None:
 
 
 def model_update(current: str) -> dict[str, Any]:
-    """A transcript line of Kiro's ``config_option_update`` whose model option is at
-    ``current`` and lists ``auto`` and the resume's second model."""
     model = {
         "type": "select",
         "id": "model",

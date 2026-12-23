@@ -1,7 +1,3 @@
-"""An agent's call to an MCP tool its server holds for approval, through a workspace's host:
-published as it's held and shown in the snapshot, decided once by the user, withdrawn as the
-agent is cancelled, declined as orbit closes, and numbered from the session's saved mark."""
-
 import asyncio
 
 from orbit.agent.application.desk import STOPPED_HANDLING
@@ -62,7 +58,6 @@ HELD = ToolCallHeld(
 
 
 def filing(heard: list[Reply]) -> Script:
-    """A coder that files an issue, noting what it hears, then claims its task done."""
 
     async def turn(call: Call) -> TurnEndReason:
         await call("get_task")
@@ -74,10 +69,6 @@ def filing(heard: list[Reply]) -> Script:
 
 
 class Filing:
-    """A session whose coder files an issue through a server that holds ``create_issue`` for
-    approval, saved in ``store``, with what the coder heard and the connector reaching the
-    server."""
-
     def __init__(self, store: FakeStore | None = None) -> None:
         self.heard: list[Reply] = []
         self.connector = FakeConnector(TOOLS)
@@ -89,7 +80,6 @@ class Filing:
         )[0]
 
     async def held(self) -> list[Event]:
-        """The events of the coder's task, run until its call is held."""
         await send(self.session, AddTask(task=TaskSpec(prompt="File the flaky test.")))
         await send(self.session, RunTasks())
         return await events_until(self.session, of_type(ToolCallHeld))
@@ -131,12 +121,10 @@ async def test_a_declined_call_never_reaches_the_server_and_a_later_decision_is_
 
 
 def requested(events: list[Event]) -> dict[str, str]:
-    """The tool each call among ``events`` was to, by request."""
     return {e.request_id: e.tool for e in events if isinstance(e, AgentRequest)}
 
 
 def reply_to(events: list[Event], tool: str) -> AgentReply:
-    """The reply, among ``events``, to the call to ``tool`` among them."""
     tools = requested(events)
     return next(e for e in events if isinstance(e, AgentReply) and tools.get(e.request_id) == tool)
 

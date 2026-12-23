@@ -1,8 +1,3 @@
-"""Removing the images a workspace's habitat builds no longer uses: those of the build before
-once a rebuild is proven, the rebuild's own once it breaks, never the slice a container uses or
-a bootstrap slice, and a removal that fails recorded on the build's span, the build's outcome
-standing."""
-
 import asyncio
 from collections.abc import Collection
 from dataclasses import replace
@@ -37,8 +32,7 @@ REBUILT_SLICE = "sha256:slice-2"
 BOOTSTRAP_SLICE = "sha256:bootstrap-slice"
 
 
-async def publish_nothing(event: Event) -> None:
-    """Publish ``event`` to no one."""
+async def publish_nothing(event: Event) -> None: ...
 
 
 async def builder_of(
@@ -47,8 +41,6 @@ async def builder_of(
     telemetry: Telemetry | None = None,
     bootstrap_slices: Collection[str] = (),
 ) -> HabitatBuilder:
-    """A builder for ``w1`` building with ``runtime``, proving with ``steps`` and ``LINT``,
-    traced with ``telemetry``, the ``bootstrap_slices`` remembered, its habitat detected."""
     tree = tree_tracking(*TRACKED)
     detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), publish_nothing))
     await detection.detect()
@@ -83,13 +75,11 @@ def record_of(builder: HabitatBuilder) -> HabitatRecord:
 
 
 async def build_quietly(builder: HabitatBuilder) -> None:
-    """Start a build with ``builder`` and wait for it to end."""
     builder.start("asked")
     await eventually(lambda: builder.activity == "idle", poll=0)
 
 
 async def rebuilt(runtime: FakeBuildRuntime, builder: HabitatBuilder) -> None:
-    """Build with ``builder`` once, then again, the rebuild's images new ones."""
     await build_quietly(builder)
     runtime.habitat_id, runtime.slice_id = REBUILT_HABITAT, REBUILT_SLICE
     await build_quietly(builder)

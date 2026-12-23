@@ -1,8 +1,3 @@
-"""Keeping blocking findings' holds on merges: filing one holds merges with its notice, its fix
-and the fixes carrying on from it land despite the holds, the end of its fix's review lifts it or
-leaves it unchecked, releasing by hand lifts it beside the sets', and it's kept in the store and
-restored whichever sets hold merges."""
-
 from orbit.agent.application.merge_holds import HoldParts, MergeHolds
 from orbit.agent.application.set_runs import SetResult
 from orbit.agent.application.tasks import Tasks
@@ -23,13 +18,9 @@ STEP = VerificationStep("Stress tests", ("stress",), "stress")
 STRESS = CheckSet("stress", (STEP,), "holds_merges")
 CRASH = BlockingTask(BUGS_REVIEWER, "1a2b3c4d", "Fix the crash", None)
 HELD = FindingHold(BUGS_REVIEWER, "1a2b3c4d", "Fix the crash", "1", "batch-2")
-"""The hold :data:`CRASH`, filed as task 1 in batch-2, starts."""
 
 
 class Holds:
-    """Holds of the set stress over ``store``, each queuing three fixes, recording what they
-    publish and how often they release."""
-
     def __init__(self, store: FakeStore | None = None) -> None:
         self.events: list[Event] = []
         self.releases = 0
@@ -58,7 +49,6 @@ class Holds:
 
 
 async def held(store: FakeStore | None = None) -> Holds:
-    """Holds whose holds kept were read, with :data:`CRASH` filed as task 1 in batch-2."""
     holds = Holds(store)
     await holds.holds.restore()
     await holds.holds.hold_finding(CRASH, "1", "batch-2")

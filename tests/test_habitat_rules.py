@@ -1,6 +1,3 @@
-"""The habitat's inputs, when they've gone stale, the steps that prove it, and its record's
-transitions."""
-
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 
@@ -505,8 +502,6 @@ DEPLOYED_FILES = frozenset({"deploy/Containerfile", CONFIG_PATH})
 
 
 def deployed_change(changed: tuple[str, ...]) -> LandingChange:
-    """A landing changing ``changed`` in a repository whose config keeps :data:`DEPLOYED`'s
-    Dockerfile, tracked at its start and at its head with the files changed."""
     return LandingChange(
         changed,
         start=DetectionView(DEPLOYED_FILES, "deploy/Containerfile"),
@@ -590,10 +585,6 @@ DEV = "dev/Containerfile"
 
 @dataclass(frozen=True)
 class Detected:
-    """A landing changing ``changed`` from a start tracking ``start_files`` to a head tracking
-    ``head_files``, each with a committed config naming the Dockerfile ``committed``, if any,
-    under a habitat detected with the config naming ``opened``, if any."""
-
     changed: tuple[str, ...]
     start_files: frozenset[str]
     head_files: frozenset[str]

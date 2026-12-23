@@ -1,6 +1,3 @@
-"""Kiro's ACP notifications, on its V3 engine, translated into orbit's events: from the captured
-transcripts, and from messages made up for what they don't show."""
-
 import json
 from datetime import timedelta
 from pathlib import Path
@@ -30,27 +27,23 @@ ELAPSED = timedelta(seconds=2)
 
 
 def sent(name: str) -> list[dict[str, Any]]:
-    """The messages Kiro sent in the ACP fixture ``name``, in order."""
     lines = [json.loads(line) for line in (ACP / name).read_text().splitlines()]
     return [line["message"] for line in lines if line["direction"] == "out"]
 
 
 def last_prompt_result(messages: list[dict[str, Any]]) -> dict[str, Any]:
-    """The result of the last ``session/prompt`` among ``messages``."""
     results = [m["result"] for m in messages if "stopReason" in (m.get("result") or {})]
     result: dict[str, Any] = results[-1]
     return result
 
 
 def turn_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The ``messages`` Kiro sent after the last ``session/prompt`` result but one."""
     ends = [i for i, m in enumerate(messages) if "stopReason" in (m.get("result") or {})]
     start = ends[-2] + 1 if len(ends) > 1 else 0
     return messages[start : ends[-1]]
 
 
 def translated(name: str) -> list[Event]:
-    """The events of the last turn in the ACP fixture ``name``, as turn ``t``."""
     messages = sent(name)
     translation = KiroAcpTranslation("t")
     fed = [event for message in turn_messages(messages) for event in translation.feed(message)]
@@ -58,26 +51,21 @@ def translated(name: str) -> list[Event]:
 
 
 def completions(name: str) -> list[dict[str, Any]]:
-    """What Kiro adds under ``_meta.kiro`` to the unreplayed ``turn_completion`` summaries in
-    the fixture ``name``."""
     metas = [kiro_meta(m) for m in sent(name) if m.get("method") == "session/update"]
     return [m for m in metas if m.get("kind") == "turn_completion" and not m.get("replay")]
 
 
 def kiro_meta(notification: dict[str, Any]) -> dict[str, Any]:
-    """What Kiro adds under ``_meta.kiro`` to the update a ``notification`` carries."""
     meta: dict[str, Any] = notification["params"]["update"].get("_meta", {}).get("kiro", {})
     return meta
 
 
 def summed_credits(name: str) -> float:
-    """The credits of the unreplayed ``turn_completion`` summaries in the fixture ``name``."""
     summaries = [summary for meta in completions(name) for summary in meta["promptTurnSummaries"]]
     return float(sum(summary["usage"] for summary in summaries if summary["unit"] == "credit"))
 
 
 def update(kind: str, **fields: Any) -> dict[str, Any]:
-    """A ``session/update`` notification of an update of kind ``kind`` with ``fields``."""
     return {
         "jsonrpc": "2.0",
         "method": "session/update",
@@ -86,39 +74,32 @@ def update(kind: str, **fields: Any) -> dict[str, Any]:
 
 
 def chunk(kind: str, text: str, **fields: Any) -> dict[str, Any]:
-    """A ``kind`` chunk of ``text``, with ``fields``."""
     return update(kind, content={"type": "text", "text": text}, **fields)
 
 
 def summary(**kiro: Any) -> dict[str, Any]:
-    """Session info carrying ``kiro`` under ``_meta.kiro``."""
     return update("session_info_update", _meta={"kiro": kiro})
 
 
 def completion(*usages: tuple[str, float], **kiro: Any) -> dict[str, Any]:
-    """A ``turn_completion`` summary charging each of ``usages``, in its unit."""
     summaries = [{"unit": unit, "usage": usage} for unit, usage in usages]
     return summary(kind="turn_completion", promptTurnSummaries=summaries, **kiro)
 
 
 def tool_call(**fields: Any) -> dict[str, Any]:
-    """The start of call ``c``, titled ``Reading``, with ``fields``."""
     return update("tool_call", **{"toolCallId": "c", "title": "Reading", **fields})
 
 
 def call_update(**fields: Any) -> dict[str, Any]:
-    """An update of call ``c`` with ``fields``."""
     return update("tool_call_update", **{"toolCallId": "c", **fields})
 
 
 def fed(*messages: dict[str, Any]) -> list[Event]:
-    """The events ``messages`` give, as turn ``t``, before its prompt's result."""
     translation = KiroAcpTranslation("t")
     return [event for message in messages for event in translation.feed(message)]
 
 
 def finished(*messages: dict[str, Any], result: dict[str, Any] | None = None) -> list[Event]:
-    """The events ``messages`` and the prompt's ``result`` give, as turn ``t``."""
     translation = KiroAcpTranslation("t")
     events = [event for message in messages for event in translation.feed(message)]
     return [*events, *translation.finish(result or {"stopReason": "end_turn"}, ELAPSED)]
@@ -136,7 +117,6 @@ def test_plain_gives_the_reply_then_the_completed_turn_with_its_credits() -> Non
 
 
 def orbit_tool_calls() -> list[tuple[ToolCallStarted, ToolCallFinished]]:
-    """Each tool call started in ``orbit-tools.jsonl``, with its end."""
     events = translated("orbit-tools.jsonl")
     ends = {event.call_id: event for event in events if isinstance(event, ToolCallFinished)}
     return [(e, ends[e.call_id]) for e in events if isinstance(e, ToolCallStarted)]
@@ -399,13 +379,11 @@ def test_known_message_missing_what_it_must_hold_raises(message: dict[str, Any])
 
 
 def prompt_error(name: str) -> AcpError:
-    """The error Kiro answered the ``session/prompt`` with in the fixture ``name``."""
     errors = [message["error"] for message in sent(name) if "error" in message]
     return parse_error(errors[-1])
 
 
 def failed_message(name: str) -> str:
-    """The message of the error ``fail`` gives for the fixture ``name``'s prompt error."""
     events = KiroAcpTranslation("t").fail(prompt_error(name))
     error = events[0]
     assert isinstance(error, ErrorOccurred)
@@ -469,13 +447,11 @@ def test_fail_releases_the_held_message_and_counts_the_credits_so_far() -> None:
 
 
 def mcp_status(*servers: tuple[str, str]) -> dict[str, Any]:
-    """A ``_kiro/mcp/status`` notification reporting each of ``servers`` with its status."""
     reported = [{"name": name, "status": status} for name, status in servers]
     return {"jsonrpc": "2.0", "method": "_kiro/mcp/status", "params": {"servers": reported}}
 
 
 def fed_translation(*messages: dict[str, Any]) -> KiroAcpTranslation:
-    """A translation fed ``messages``, as turn ``t``."""
     translation = KiroAcpTranslation("t")
     for message in messages:
         translation.feed(message)
@@ -531,7 +507,6 @@ def test_display_error_connecting_to_orbit_fails_the_mcp_state(
 
 
 def before_load_response(name: str) -> list[dict[str, Any]]:
-    """The messages Kiro sent in the fixture ``name`` before its ``session/load`` response."""
     messages = sent(name)
     response = next(i for i, m in enumerate(messages) if m.get("id") == 2)
     return messages[:response]
@@ -546,13 +521,11 @@ def test_not_replayed_after_a_load_of_an_unknown_session() -> None:
 
 
 def session_new_result(name: str) -> dict[str, Any]:
-    """The result of the ``session/new``, or ``session/load``, in the fixture ``name``."""
     result: dict[str, Any] = next(m["result"] for m in sent(name) if m.get("id") == 2)
     return result
 
 
 def model_option(result: dict[str, Any]) -> dict[str, Any]:
-    """The model option among a ``session/new`` ``result``'s config options."""
     option: dict[str, Any] = next(o for o in result["configOptions"] if o["id"] == "model")
     return option
 
@@ -569,7 +542,6 @@ def test_note_session_gives_the_results_model_and_whether_it_takes_effort() -> N
 
 
 def is_config_update(message: dict[str, Any]) -> bool:
-    """Whether ``message`` is a ``config_option_update`` notification."""
     return message.get("method") == "session/update" and (
         message["params"]["update"]["sessionUpdate"] == "config_option_update"
     )
@@ -589,13 +561,11 @@ def test_config_option_update_changes_the_model() -> None:
 
 
 def models(current: object, *entries: dict[str, Any]) -> dict[str, Any]:
-    """A ``session/new`` result whose model option has ``current`` and ``entries``."""
     option = {"id": "model", "currentValue": current, "options": list(entries)}
     return {"configOptions": [{"id": "mode", "currentValue": "vibe"}, option]}
 
 
 def entry(value: str, **kiro: Any) -> dict[str, Any]:
-    """A model entry for ``value``, carrying ``kiro`` under ``_meta.kiro``."""
     return {"value": value, "_meta": {"kiro": kiro}}
 
 

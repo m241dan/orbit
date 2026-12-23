@@ -1,7 +1,3 @@
-"""Skills the tasks orbit makes from others inherit: a review names the skills of the tasks it
-reviews, and its reviewer gets its lenses and those; a super review names none; a reviewer's
-suggestion names its review's; and a fallback fix names the failing task's."""
-
 import asyncio
 from collections.abc import Mapping
 
@@ -42,18 +38,13 @@ LIBRARY = SkillLibrary(
         for name in (*ROLES[REVIEWER].skills, "python", "application", "cpp")
     }
 )
-"""The skills a session's agents can be given: the reviewer's lenses and three more."""
 
 CHOSEN = TaskSpec(prompt="Add a flag.", skills=("python", "application"))
-"""A coder's task naming the skills ``python`` and ``application``."""
 
 
 async def reviewed(
     *reviewers: Script, triggers: Mapping[str, Trigger] = TRIGGERS
 ) -> tuple[list[TaskState], ScriptedLauncher]:
-    """The tasks on the board once :data:`CHOSEN` has landed and been reviewed by
-    ``reviewers``, with ``triggers``, and the suggestions they made have run and been reviewed in
-    turn; and the launcher that played them."""
     session, _, launcher = session_for(
         claims_done,
         claims_done,
@@ -71,7 +62,6 @@ async def reviewed(
 
 
 def headings(instructions: str) -> list[str]:
-    """The skills ``instructions`` deliver, by the headings of their sections, in order."""
     return [line.removeprefix("### ") for line in instructions.splitlines() if line[:4] == "### "]
 
 

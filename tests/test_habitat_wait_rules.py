@@ -1,6 +1,3 @@
-"""The rules of a coder's habitat needs: what a ``needs_habitat`` call must hold, how a task's
-asks count, when its wait reruns it or notes a broken habitat, and how each is said."""
-
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
@@ -37,8 +34,6 @@ REBUILT_AT = datetime(2026, 12, 13, 10, 0, tzinfo=UTC)
 def record(
     state: str, digest: str | None, failure: str | None = None, proven_at: datetime | None = None
 ) -> HabitatRecord:
-    """A habitat's record standing in ``state``, its slice ``digest``, failed with
-    ``failure``, last proven at ``proven_at``."""
     started = start_habitat("w1", HabitatOrigin("repository", "Containerfile", None), ())
     return replace(
         started,
