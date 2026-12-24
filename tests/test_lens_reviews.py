@@ -1083,79 +1083,97 @@ async def test_a_review_saved_mid_way_fans_in_with_its_findings_once_its_last_le
     assert reviews_of(store).groups == {}
 
 
-async def test_a_review_whose_last_lens_was_interrupted_fans_in_on_load() -> None:
-    tasks, lane = mid_review("running")
+type MidReview = tuple[tuple[TaskState, ...], LaneSnapshot]
+
+
+def regrouped(saved_mid: MidReview, **changes: Any) -> MidReview:
+    tasks, lane = saved_mid
+    group = replace(lane.groups["batch-1"], **changes)
+    return tasks, lane.model_copy(update={"groups": {"batch-1": group}})
+
+
+def lenses_ended(stage: ReviewStage, **changes: Any) -> MidReview:
+    return regrouped(mid_review("completed"), ended=("2", "3"), stage=stage, **changes)
+
+
+def merging_beside_booked() -> MidReview:
+    return regrouped(mid_review("pending"), lenses=("2",), stage="merging")
+
+
+async def loaded(
+    saved_mid: MidReview, merge: Trigger | None
+) -> tuple[Snapshot, FakeStore, ScriptedLauncher]:
+    tasks, lane = saved_mid
     store = store_with(saved("auth", *tasks, reviews=lane))
-    session, launcher = reopening(store, triggers=lens_triggers(merge=MERGE))
+    triggers = lens_triggers() if merge is None else lens_triggers(merge=merge)
+    session, launcher = reopening(store, triggers=triggers)
     events = await opened(session, ActivateSession(session="auth"))
     await quiet_within(0.05)
     await session.close()
+    return last_of(Snapshot, events), store, launcher
 
-    snapshot = last_of(Snapshot, events)
+
+@pytest.mark.parametrize(
+    ("saved_mid", "lens", "ended"),
+    [
+        (mid_review("running"), "cancelled", ("2", "3")),
+        (mid_review("completed"), "completed", ("2", "3")),
+        (mid_review("unverified"), "unverified", ("2", "3")),
+        (mid_review("gave_up"), "gave_up", ("2", "3")),
+        (mid_review("cancelled"), "cancelled", ("2", "3")),
+        (mid_review("error"), "error", ("2", "3")),
+        (lenses_ended("reviewing"), "completed", ("2", "3")),
+        (lenses_ended("merging"), "completed", ("2", "3")),
+        (merging_beside_booked(), "pending", ("2",)),
+    ],
+)
+async def test_a_review_saved_with_its_lenses_over_and_no_merge_pass_books_one_on_load(
+    saved_mid: MidReview, lens: TaskStatus, ended: tuple[str, ...]
+) -> None:
+    snapshot, store, launcher = await loaded(saved_mid, MERGE)
+
     assert shown(snapshot.tasks)[2:] == [
-        (TESTS, "tests", None, "cancelled"),
+        (TESTS, "tests", None, lens),
         (REVIEWER, "merge", None, "pending"),
     ]
     assert snapshot.tasks[3].task.prompt.split("\n\n")[1] == (
         "F1 · bugs-reviewer · blocking: Crash on empty input\nDetails of crash on empty input."
     )
     assert snapshot.review == ReviewStatus(paused=False, open_batches=1)
+    group = reviews_of(store).groups["batch-1"]
+    assert (group.stage, group.ended, group.merges) == ("merging", ended, ("4",))
     assert reviews_of(store).batches["4"] == "batch-1"
     assert launcher.launches == []
 
 
-async def test_a_review_interrupted_with_no_trigger_on_its_end_closes_on_load() -> None:
-    tasks, lane = mid_review("running")
-    session, _ = reopening(
-        store_with(saved("auth", *tasks, reviews=lane)), triggers=lens_triggers()
-    )
-    events = await opened(session, ActivateSession(session="auth"))
-    await session.close()
+@pytest.mark.parametrize(
+    ("saved_mid", "merge"),
+    [
+        (mid_review("running"), None),
+        (lenses_ended("merging"), None),
+        (lenses_ended("merging", findings=()), MERGE),
+        (regrouped(mid_review("completed"), findings=()), None),
+    ],
+    ids=["interrupted", "merging without a trigger", "merging nothing", "nothing found"],
+)
+async def test_a_review_saved_with_its_lenses_over_and_nothing_to_merge_closes_on_load(
+    saved_mid: MidReview, merge: Trigger | None
+) -> None:
+    snapshot, _, launcher = await loaded(saved_mid, merge)
 
-    assert last_of(Snapshot, events).review == ReviewStatus(paused=False, open_batches=0)
-
-
-def lenses_ended(stage: ReviewStage) -> tuple[tuple[TaskState, ...], LaneSnapshot]:
-    tasks, lane = mid_review("completed")
-    group = replace(lane.groups["batch-1"], ended=("2", "3"), stage=stage)
-    return tasks, lane.model_copy(update={"groups": {"batch-1": group}})
-
-
-async def test_a_review_saved_merging_with_findings_and_no_merge_pass_books_one_on_load() -> None:
-    tasks, lane = lenses_ended("merging")
-    store = store_with(saved("auth", *tasks, reviews=lane))
-    session, launcher = reopening(store, triggers=lens_triggers(merge=MERGE))
-    events = await opened(session, ActivateSession(session="auth"))
-    await quiet_within(0.05)
-    await session.close()
-
-    snapshot = last_of(Snapshot, events)
-    assert shown(snapshot.tasks)[3:] == [(REVIEWER, "merge", None, "pending")]
-    assert snapshot.review == ReviewStatus(paused=False, open_batches=1)
-    assert reviews_of(store).groups["batch-1"].merges == ("4",)
-    assert reviews_of(store).batches["4"] == "batch-1"
+    assert len(snapshot.tasks) == 3
+    assert snapshot.review == ReviewStatus(paused=False, open_batches=0)
     assert launcher.launches == []
 
 
-def merging_beside_booked() -> tuple[tuple[TaskState, ...], LaneSnapshot]:
-    tasks, lane = mid_review("pending")
-    group = ReviewGroup(JOB, lenses=("2",), ended=("2",), findings=(FOUND,), stage="merging")
-    return tasks, lane.model_copy(update={"groups": {"batch-1": group}})
+@pytest.mark.parametrize("lens", ["pending", "draft"])
+async def test_a_review_saved_with_a_lens_still_to_run_stays_open_on_load(lens: TaskStatus) -> None:
+    snapshot, store, launcher = await loaded(mid_review(lens), MERGE)
 
-
-async def test_a_review_saved_merging_beside_a_pending_booked_task_books_a_merge_on_load() -> None:
-    tasks, lane = merging_beside_booked()
-    store = store_with(saved("auth", *tasks, reviews=lane))
-    session, launcher = reopening(store, triggers=lens_triggers(merge=MERGE))
-    events = await opened(session, ActivateSession(session="auth"))
-    await quiet_within(0.05)
-    await session.close()
-
-    snapshot = last_of(Snapshot, events)
-    assert shown(snapshot.tasks)[3:] == [(REVIEWER, "merge", None, "pending")]
+    assert len(snapshot.tasks) == 3
     assert snapshot.review == ReviewStatus(paused=False, open_batches=1)
-    assert reviews_of(store).groups["batch-1"].merges == ("4",)
-    assert reviews_of(store).batches["4"] == "batch-1"
+    group = reviews_of(store).groups["batch-1"]
+    assert (group.stage, group.ended, group.merges) == ("reviewing", ("2",), ())
     assert launcher.launches == []
 
 
@@ -1174,113 +1192,6 @@ async def test_a_booked_task_ending_after_a_merge_booked_on_load_raises_no_secon
         (REVIEWER, "merge", None, "completed"),
     ]
     assert reviews_of(store).groups == {}
-
-
-async def test_a_review_saved_merging_with_findings_and_no_merge_trigger_closes_on_load() -> None:
-    tasks, lane = lenses_ended("merging")
-    store = store_with(saved("auth", *tasks, reviews=lane))
-    session, launcher = reopening(store, triggers=lens_triggers())
-    events = await opened(session, ActivateSession(session="auth"))
-    await session.close()
-
-    snapshot = last_of(Snapshot, events)
-    assert len(snapshot.tasks) == 3
-    assert snapshot.review == ReviewStatus(paused=False, open_batches=0)
-    assert launcher.launches == []
-
-
-async def test_a_review_saved_merging_with_no_findings_closes_on_load() -> None:
-    tasks, lane = lenses_ended("merging")
-    group = replace(lane.groups["batch-1"], findings=())
-    quiet = lane.model_copy(update={"groups": {"batch-1": group}})
-    store = store_with(saved("auth", *tasks, reviews=quiet))
-    session, launcher = reopening(store, triggers=lens_triggers(merge=MERGE))
-    events = await opened(session, ActivateSession(session="auth"))
-    await session.close()
-
-    snapshot = last_of(Snapshot, events)
-    assert len(snapshot.tasks) == 3
-    assert snapshot.review == ReviewStatus(paused=False, open_batches=0)
-    assert launcher.launches == []
-
-
-async def test_a_review_saved_with_every_lens_ended_fans_in_once_on_load() -> None:
-    tasks, lane = lenses_ended("reviewing")
-    store = store_with(saved("auth", *tasks, reviews=lane))
-    session, launcher = reopening(store, triggers=lens_triggers(merge=MERGE))
-    events = await opened(session, ActivateSession(session="auth"))
-    await quiet_within(0.05)
-    await session.close()
-
-    snapshot = last_of(Snapshot, events)
-    assert shown(snapshot.tasks)[3:] == [(REVIEWER, "merge", None, "pending")]
-    assert snapshot.review == ReviewStatus(paused=False, open_batches=1)
-    assert reviews_of(store).groups["batch-1"].stage == "merging"
-    assert reviews_of(store).batches["4"] == "batch-1"
-    assert launcher.launches == []
-
-
-async def test_a_review_saved_with_a_lens_pending_stays_open_on_load() -> None:
-    tasks, lane = mid_review("pending")
-    store = store_with(saved("auth", *tasks, reviews=lane))
-    session, _ = reopening(store, triggers=lens_triggers(merge=MERGE))
-    events = await opened(session, ActivateSession(session="auth"))
-    await session.close()
-
-    snapshot = last_of(Snapshot, events)
-    assert len(snapshot.tasks) == 3
-    assert snapshot.review == ReviewStatus(paused=False, open_batches=1)
-    assert reviews_of(store).groups["batch-1"].stage == "reviewing"
-
-
-@pytest.mark.parametrize("status", ["completed", "unverified", "gave_up", "cancelled", "error"])
-async def test_a_review_saved_with_its_last_lens_finished_on_the_board_fans_in_on_load(
-    status: TaskStatus,
-) -> None:
-    tasks, lane = mid_review(status)
-    store = store_with(saved("auth", *tasks, reviews=lane))
-    session, launcher = reopening(store, triggers=lens_triggers(merge=MERGE))
-    events = await opened(session, ActivateSession(session="auth"))
-    await quiet_within(0.05)
-    await session.close()
-
-    snapshot = last_of(Snapshot, events)
-    assert shown(snapshot.tasks)[3:] == [(REVIEWER, "merge", None, "pending")]
-    assert snapshot.review == ReviewStatus(paused=False, open_batches=1)
-    assert reviews_of(store).groups["batch-1"].ended == ("2", "3")
-    assert reviews_of(store).groups["batch-1"].merges == ("4",)
-    assert launcher.launches == []
-
-
-async def test_a_review_saved_with_its_last_lens_a_draft_stays_open_on_load() -> None:
-    tasks, lane = mid_review("draft")
-    store = store_with(saved("auth", *tasks, reviews=lane))
-    session, launcher = reopening(store, triggers=lens_triggers(merge=MERGE))
-    events = await opened(session, ActivateSession(session="auth"))
-    await quiet_within(0.05)
-    await session.close()
-
-    snapshot = last_of(Snapshot, events)
-    assert len(snapshot.tasks) == 3
-    assert snapshot.review == ReviewStatus(paused=False, open_batches=1)
-    assert reviews_of(store).groups["batch-1"].ended == ("2",)
-    assert reviews_of(store).groups["batch-1"].merges == ()
-    assert launcher.launches == []
-
-
-async def test_a_review_saved_with_its_lenses_finished_but_no_findings_closes_on_load() -> None:
-    tasks, lane = mid_review("completed")
-    group = replace(lane.groups["batch-1"], findings=())
-    quiet = lane.model_copy(update={"groups": {"batch-1": group}})
-    store = store_with(saved("auth", *tasks, reviews=quiet))
-    session, launcher = reopening(store, triggers=lens_triggers())
-    events = await opened(session, ActivateSession(session="auth"))
-    await session.close()
-
-    snapshot = last_of(Snapshot, events)
-    assert len(snapshot.tasks) == 3
-    assert snapshot.review == ReviewStatus(paused=False, open_batches=0)
-    assert launcher.launches == []
 
 
 async def test_a_review_saved_after_its_batch_stopped_filling_is_left_as_saved_on_load() -> None:

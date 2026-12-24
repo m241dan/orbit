@@ -10,8 +10,17 @@ from orbit.agent.domain.batches import (
 )
 from orbit.agent.domain.refusals import Refused
 from orbit.protocol import INVALID
-from orbit.protocol.batches import BatchSpec, BatchState, BatchSummary, BatchUpdate, StageSpec
+from orbit.protocol.batches import (
+    BatchSpec,
+    BatchState,
+    BatchSummary,
+    BatchUpdate,
+    RepoProgress,
+    StageSpec,
+)
 from tests.batch_fakes import STAGES, progress, spec, summary
+
+type Repos = tuple[RepoProgress, ...]
 
 SHIP = StageSpec(title="Ship it", goal="Ship the fixes.", done="Each fix is merged.")
 
@@ -33,26 +42,62 @@ def _update(batch: BatchSummary, new: BatchSpec, *starting: str) -> BatchSummary
     return update_batch(batch, new, (), _facts(*paths), starting).batch
 
 
-def test_entries_are_appended_queued_and_started_ones_kept_though_removed() -> None:
-    batch = summary("bug-sweep", progress("/code/a", "running"), progress("/code/b"))
-
-    updated = _update(batch, spec("bug-sweep", "/code/b", "/code/c"))
-
-    assert updated.repos == (
-        progress("/code/a", "running"),
-        progress("/code/b"),
-        progress("/code/c"),
-    )
-    assert updated.spec.repos == ("/code/a", "/code/b", "/code/c")
-    assert updated.state == "running"
+RUNNING = progress("/code/a", "running")
+SERVED = progress("/code/a").model_copy(update={"workspace_id": "w1", "added": True})
+FACTS = {
+    **_facts("/code/a", "/code/b", "/code/c", "/code/x"),
+    "/code/link": PathFacts("repository", "/code/a"),
+}
 
 
-def test_a_queued_repository_no_longer_listed_is_dropped() -> None:
-    batch = summary("bug-sweep", progress("/code/a", "running"), progress("/code/b"))
+@pytest.mark.parametrize(
+    ("held", "entries", "repos", "counts"),
+    [
+        (
+            (RUNNING, progress("/code/b"), progress("/code/x")),
+            ("/code/b", "/code/c"),
+            (RUNNING, progress("/code/b"), progress("/code/c")),
+            BatchUpdate(added=1, dropped=1, kept=1),
+        ),
+        (
+            (progress("/code/a"), progress("/code/b")),
+            ("/code/b",),
+            (progress("/code/b"),),
+            BatchUpdate(added=0, dropped=1, kept=0),
+        ),
+        (
+            (SERVED, progress("/code/b")),
+            ("/code/b",),
+            (SERVED, progress("/code/b")),
+            BatchUpdate(added=0, dropped=0, kept=1),
+        ),
+        (
+            (RUNNING,),
+            ("/code/link",),
+            (RUNNING, progress("/code/link", "failed", "in batch bug-sweep")),
+            BatchUpdate(added=1, dropped=0, kept=0),
+        ),
+        (
+            (progress("/code/a"),),
+            ("/code/link",),
+            (progress("/code/link"),),
+            BatchUpdate(added=1, dropped=1, kept=0),
+        ),
+    ],
+    ids=["started", "queued", "served", "another path to one held", "another path to one dropped"],
+)
+@pytest.mark.parametrize("state", ["running", "stopped"])
+def test_an_update_keeps_what_started_drops_what_is_queued_and_appends_what_is_new(
+    state: BatchState, held: Repos, entries: tuple[str, ...], repos: Repos, counts: BatchUpdate
+) -> None:
+    batch = _in_state(summary("bug-sweep", *held), state)
 
-    updated = _update(batch, spec("bug-sweep", "/code/a"))
+    started = update_batch(batch, spec("bug-sweep", *entries), (), FACTS, ())
 
-    assert updated.repos == (progress("/code/a", "running"),)
+    assert started.batch.repos == repos
+    assert started.batch.spec.repos == tuple(repo.repo for repo in repos)
+    assert started.batch.state == state
+    assert started.update == counts
 
 
 def test_a_queued_repository_being_started_is_kept_though_removed() -> None:
@@ -63,22 +108,10 @@ def test_a_queued_repository_being_started_is_kept_though_removed() -> None:
     assert updated.repos == (progress("/code/a"), progress("/code/b"))
 
 
-def test_a_queued_repository_holding_a_workspace_it_added_is_kept_though_removed() -> None:
-    served = progress("/code/a").model_copy(update={"workspace_id": "w1", "added": True})
-    batch = _in_state(summary("bug-sweep", served, progress("/code/b")), "stopped")
+def test_a_workspace_held_by_a_repository_removed_stays_one_the_batch_added() -> None:
+    batch = summary("bug-sweep", SERVED, progress("/code/b"))
 
-    updated = _update(batch, spec("bug-sweep", "/code/b"))
-
-    assert updated.repos == (served, progress("/code/b"))
-    assert list_added(updated) == ("w1",)
-
-
-def test_a_queued_repository_with_no_workspace_no_longer_listed_is_dropped() -> None:
-    batch = _in_state(summary("bug-sweep", progress("/code/a"), progress("/code/b")), "stopped")
-
-    updated = _update(batch, spec("bug-sweep", "/code/b"))
-
-    assert updated.repos == (progress("/code/b"),)
+    assert list_added(_update(batch, spec("bug-sweep", "/code/b"))) == ("w1",)
 
 
 def test_parallel_and_hub_take_the_new_values() -> None:
@@ -100,59 +133,6 @@ def test_an_entry_another_unfinished_batch_lists_is_appended_failed() -> None:
     ).batch
 
     assert updated.repos[-1] == progress("/code/c", "failed", "in batch nightly")
-
-
-def test_another_path_to_a_repository_the_batch_holds_is_appended_failed() -> None:
-    batch = summary("bug-sweep", progress("/code/a", "running"))
-    facts = {**_facts("/code/a"), "/code/link": PathFacts("repository", "/code/a")}
-
-    updated = update_batch(batch, spec("bug-sweep", "/code/link"), (), facts, ()).batch
-
-    assert updated.repos == (
-        progress("/code/a", "running"),
-        progress("/code/link", "failed", "in batch bug-sweep"),
-    )
-
-
-def test_a_queued_repository_dropped_frees_its_repository_for_another_path() -> None:
-    batch = summary("bug-sweep", progress("/code/a"))
-    facts = {**_facts("/code/a"), "/code/link": PathFacts("repository", "/code/a")}
-
-    updated = update_batch(batch, spec("bug-sweep", "/code/link"), (), facts, ()).batch
-
-    assert updated.repos == (progress("/code/link"),)
-
-
-def test_an_update_counts_entries_added_dropped_and_kept_though_removed() -> None:
-    batch = summary(
-        "bug-sweep", progress("/code/a", "running"), progress("/code/b"), progress("/code/x")
-    )
-    new = spec("bug-sweep", "/code/b", "/code/c")
-    paths = {*new.repos, *(repo.repo for repo in batch.repos)}
-
-    started = update_batch(batch, new, (), _facts(*paths), ())
-
-    assert started.update == BatchUpdate(added=1, dropped=1, kept=1)
-
-
-def test_an_update_counts_a_queued_repository_holding_a_workspace_as_kept() -> None:
-    served = progress("/code/a").model_copy(update={"workspace_id": "w1", "added": True})
-    batch = summary("bug-sweep", served, progress("/code/b"))
-
-    started = update_batch(
-        batch, spec("bug-sweep", "/code/b"), (), _facts("/code/a", "/code/b"), ()
-    )
-
-    assert started.update == BatchUpdate(added=0, dropped=0, kept=1)
-
-
-def test_an_update_doesnt_count_a_repository_listed_under_another_spelling_as_kept() -> None:
-    batch = summary("bug-sweep", progress("/code/a", "running"))
-    facts = {**_facts("/code/a"), "/code/link": PathFacts("repository", "/code/a")}
-
-    started = update_batch(batch, spec("bug-sweep", "/code/link"), (), facts, ())
-
-    assert started.update == BatchUpdate(added=1, dropped=0, kept=0)
 
 
 def test_a_batch_started_anew_counts_no_update() -> None:

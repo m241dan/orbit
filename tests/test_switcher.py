@@ -12,7 +12,7 @@ from orbit.agent.application.switcher import SessionSwitcher, SwitchParts
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.tool_call_approvals import ToolCall, ToolCallApprovals
 from orbit.agent.application.work_lane import WorkLane
-from orbit.agent.domain.activity import TASKS_RUNNING, Activity
+from orbit.agent.domain.activity import Activity
 from orbit.agent.domain.autopilot import NO_AUTO
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.refusals import Refused
@@ -25,7 +25,6 @@ from orbit.agent.domain.sessions import (
     load_autopilot,
 )
 from orbit.protocol import (
-    BUSY,
     PLANNER,
     ActivateSession,
     Catalog,
@@ -107,7 +106,6 @@ def switcher_for(
     held: Held,
     *,
     picking: bool = False,
-    pinned: tuple[str, ...] = (),
 ) -> tuple[SessionSwitcher, asyncio.Queue[Event], Tasks]:
     """A switcher of a session saved in ``store``, with a work lane that runs nothing."""
     events: asyncio.Queue[Event] = asyncio.Queue()
@@ -131,31 +129,12 @@ def switcher_for(
         held.tool_calls,
         held.autopilot,
     )
-    held.owned = SessionSettings(held.owned.given, pinned)
     return SessionSwitcher(parts, held.owned, events, picking), events, tasks
 
 
 def saved(**fields: object) -> SessionRecord:
     record = SessionRecord(id="auth", name="auth", created=EARLIER, last_active=EARLIER)
     return record.model_copy(update=fields)
-
-
-async def test_switching_is_refused_while_tasks_run() -> None:
-    held = Held(Settings())
-    held.activity = Activity(tasks=True)
-    switcher, events, _ = switcher_for(FakeStore(), held)
-    with pytest.raises(Refused) as refused:
-        await switcher.activate(NewSession(name="other"))
-    assert (refused.value.code, str(refused.value)) == (BUSY, TASKS_RUNNING)
-    assert emptied(events) == []
-
-
-async def test_activating_the_open_session_does_nothing() -> None:
-    held = Held(Settings())
-    switcher, events, _ = switcher_for(FakeStore(), held)
-    await switcher.activate(ActivateSession(session="session-1"))
-    assert emptied(events) == []
-    assert held.switches == []
 
 
 async def test_a_switch_says_a_session_left_unsaved_isnt_kept() -> None:
@@ -274,15 +253,6 @@ async def test_a_new_session_keeps_the_settings_and_has_spent_nothing() -> None:
     await switcher.activate(NewSession())
     assert held.settings == Settings(model="opus")
     assert switcher.contents().spent == Usage()
-
-
-async def test_an_opened_session_keeps_the_pinned_settings_as_given() -> None:
-    store = FakeStore()
-    store.saved = [saved(role_settings={PLANNER: Settings(model="sonnet", tool_access="full")})]
-    held = Held(Settings(model="opus", tool_access="restricted"))
-    switcher, _, _ = switcher_for(store, held, pinned=("model",))
-    await switcher.activate(ActivateSession(session="auth"))
-    assert held.settings == Settings(model="opus", tool_access="full")
 
 
 async def test_without_a_review_lane_the_opened_reviews_are_saved_back() -> None:

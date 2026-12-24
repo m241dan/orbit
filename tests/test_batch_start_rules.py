@@ -1,6 +1,8 @@
+import pytest
+
 from orbit.agent.domain.batch_file import PathFacts
 from orbit.agent.domain.batches import list_held_paths, start_batch
-from orbit.protocol.batches import BatchState, BatchSummary
+from orbit.protocol.batches import BatchState, BatchSummary, RepoProgress
 from tests.batch_fakes import progress, spec, summary
 
 
@@ -12,68 +14,65 @@ def _in_state(batch: BatchSummary, state: BatchState) -> BatchSummary:
     return batch.model_copy(update={"state": state})
 
 
-def test_an_entry_listed_twice_is_queued_once() -> None:
-    started = start_batch(spec("sweep", "/code/one", "/code/one"), (), _facts("/code/one")).batch
-
-    assert started.repos == (progress("/code/one"),)
-    assert started.spec.repos == ("/code/one",)
-
-
-def test_a_symlink_to_an_entry_listed_before_it_is_dropped() -> None:
-    facts = {**_facts("/code/one"), "/link": PathFacts(kind="repository", resolved="/code/one")}
-
-    started = start_batch(spec("sweep", "/code/one", "/link"), (), facts).batch
-
-    assert started.repos == (progress("/code/one"),)
-
-
-def test_a_stopped_batch_holds_its_repositories() -> None:
-    stopped = _in_state(summary("paused", progress("/code/one", "stuck")), "stopped")
-
-    started = start_batch(spec("sweep", "/code/one"), (stopped,), _facts("/code/one")).batch
-
-    assert started.repos == (progress("/code/one", "failed", "in batch paused"),)
+ONE = "/code/one"
+TWO = "/code/two"
+URL = "https://example.com/one.git"
+OTHER_URL = "https://example.com/two.git"
+PRINT = f"{'a' * 40} {URL}"
+FACTS = {
+    ONE: PathFacts("repository", ONE, PRINT),
+    TWO: PathFacts("repository", TWO),
+    "/link/one": PathFacts("repository", ONE),
+    "/link/two": PathFacts("repository", TWO),
+    "/code/copy": PathFacts("repository", "/code/copy", PRINT),
+}
+RUNNING = summary("first", progress(ONE))
+STOPPED = _in_state(summary("paused", progress(ONE, "stuck")), "stopped")
+FINISHED = _in_state(summary("old", progress(ONE, "done")), "finished")
 
 
-def test_a_finished_batch_frees_its_repositories() -> None:
-    finished = _in_state(summary("old", progress("/code/one", "done")), "finished")
-
-    started = start_batch(spec("sweep", "/code/one"), (finished,), _facts("/code/one")).batch
-
-    assert started.repos == (progress("/code/one"),)
+def _taken(entry: str, batch: str = "first") -> RepoProgress:
+    return progress(entry, "failed", f"in batch {batch}")
 
 
-def test_an_entry_two_unfinished_batches_list_names_the_earlier() -> None:
-    earlier = summary("first", progress("/code/one"))
-    later = _in_state(
-        summary("second", progress("/code/one", "failed", "in batch first")), "stopped"
-    )
+@pytest.mark.parametrize(
+    ("kept", "entries", "repos"),
+    [
+        ((), (ONE, ONE), (progress(ONE),)),
+        ((), (ONE, "/link/one"), (progress(ONE),)),
+        ((STOPPED,), (ONE,), (_taken(ONE, "paused"),)),
+        ((FINISHED,), (ONE,), (progress(ONE),)),
+        ((FINISHED,), ("/link/one",), (progress("/link/one"),)),
+        ((RUNNING, STOPPED), (ONE,), (_taken(ONE),)),
+        ((RUNNING,), (ONE, TWO), (_taken(ONE), progress(TWO))),
+        ((RUNNING,), ("/link/one",), (_taken("/link/one"),)),
+        ((RUNNING,), ("/link/two",), (progress("/link/two"),)),
+        ((RUNNING,), ("/code/copy",), (_taken("/code/copy"),)),
+        ((summary("first", progress(URL)),), (URL, OTHER_URL), (_taken(URL), progress(OTHER_URL))),
+    ],
+    ids=[
+        "listed twice",
+        "symlink to one before it",
+        "held by a stopped batch",
+        "freed by a finished batch",
+        "freed by a finished batch, by another path",
+        "in two unfinished batches",
+        "free beside one taken",
+        "another path to one taken",
+        "another path to one free",
+        "clone of one taken",
+        "urls compared by their text",
+    ],
+)
+def test_an_entry_is_queued_once_or_fails_naming_the_first_unfinished_batch_holding_it(
+    kept: tuple[BatchSummary, ...], entries: tuple[str, ...], repos: tuple[RepoProgress, ...]
+) -> None:
+    started = start_batch(spec("sweep", *entries), kept, FACTS).batch
 
-    started = start_batch(spec("sweep", "/code/one"), (earlier, later), _facts("/code/one")).batch
-
-    assert started.repos == (progress("/code/one", "failed", "in batch first"),)
-
-
-def test_a_batch_whose_only_repository_another_batch_lists_starts_finished() -> None:
-    running = summary("first", progress("/code/one"))
-
-    started = start_batch(spec("second", "/code/one"), (running,), _facts("/code/one")).batch
-
-    assert started.state == "finished"
-    assert started.repos == (progress("/code/one", "failed", "in batch first"),)
-
-
-def test_a_batch_with_a_free_repository_beside_a_taken_one_starts_running() -> None:
-    running = summary("first", progress("/code/one"))
-    facts = _facts("/code/one", "/code/two")
-
-    started = start_batch(spec("second", "/code/one", "/code/two"), (running,), facts).batch
-
-    assert started.state == "running"
-    assert started.repos == (
-        progress("/code/one", "failed", "in batch first"),
-        progress("/code/two"),
-    )
+    assert started.repos == repos
+    assert started.spec.repos == tuple(repo.repo for repo in repos)
+    settled = all(repo.state == "failed" for repo in repos)
+    assert started.state == ("finished" if settled else "running")
 
 
 def test_a_batch_finished_at_start_frees_its_repositories() -> None:
@@ -84,67 +83,6 @@ def test_a_batch_finished_at_start_frees_its_repositories() -> None:
     started = start_batch(spec("third", "/code/one"), (finished,), facts).batch
 
     assert started.repos == (progress("/code/one"),)
-
-
-def test_an_entry_inside_a_repository_an_unfinished_batch_lists_fails() -> None:
-    running = summary("first", progress("/code/one"))
-    facts = {**_facts("/code/one"), "/code/one/src": PathFacts("repository", "/code/one")}
-
-    started = start_batch(spec("second", "/code/one/src"), (running,), facts).batch
-
-    assert started.repos == (progress("/code/one/src", "failed", "in batch first"),)
-
-
-def test_a_symlink_to_a_repository_an_unfinished_batch_lists_fails() -> None:
-    running = summary("first", progress("/code/one"))
-    facts = {**_facts("/code/one"), "/code/link": PathFacts("repository", "/code/one")}
-
-    started = start_batch(spec("second", "/code/link"), (running,), facts).batch
-
-    assert started.repos == (progress("/code/link", "failed", "in batch first"),)
-
-
-def test_a_clone_with_the_fingerprint_of_one_an_unfinished_batch_lists_fails() -> None:
-    running = summary("first", progress("/code/one"))
-    fingerprint = f"{'a' * 40} https://example.com/one.git"
-    facts = {
-        "/code/one": PathFacts("repository", "/code/one", fingerprint),
-        "/code/copy": PathFacts("repository", "/code/copy", fingerprint),
-    }
-
-    started = start_batch(spec("second", "/code/copy"), (running,), facts).batch
-
-    assert started.repos == (progress("/code/copy", "failed", "in batch first"),)
-
-
-def test_an_entry_resolving_to_another_repository_is_queued() -> None:
-    running = summary("first", progress("/code/one"))
-    facts = {**_facts("/code/one"), "/code/link": PathFacts("repository", "/code/two")}
-
-    started = start_batch(spec("second", "/code/link"), (running,), facts).batch
-
-    assert started.repos == (progress("/code/link"),)
-
-
-def test_a_finished_batch_frees_a_repository_reached_by_another_path() -> None:
-    finished = _in_state(summary("old", progress("/code/one", "done")), "finished")
-    facts = {"/code/link": PathFacts("repository", "/code/one")}
-
-    started = start_batch(spec("second", "/code/link"), (finished,), facts).batch
-
-    assert started.repos == (progress("/code/link"),)
-
-
-def test_a_url_an_unfinished_batch_lists_fails_only_by_its_text() -> None:
-    url = "https://example.com/one.git"
-    running = summary("first", progress(url))
-
-    started = start_batch(spec("second", url, "https://example.com/two.git"), (running,), {}).batch
-
-    assert started.repos == (
-        progress(url, "failed", "in batch first"),
-        progress("https://example.com/two.git"),
-    )
 
 
 def test_the_held_paths_are_the_path_entries_of_unfinished_batches() -> None:

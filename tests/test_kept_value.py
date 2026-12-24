@@ -112,4 +112,4 @@ async def test_concurrent_sets_are_saved_one_at_a_time_the_newest_last() -> None
     kept, _ = kept_for(saves)
     await asyncio.gather(kept.save(1), kept.save(2), kept.retry())
     assert saves.most_at_once == 1
-    assert saves.saved[-1] == 2 and kept.saved == 2
+    assert saves.saved == [1, 2] and kept.saved == 2

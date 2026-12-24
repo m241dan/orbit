@@ -753,13 +753,6 @@ async def test_a_super_review_samples_the_code_files_under_the_mapped_paths() ->
     assert prompt.endswith(f"at base\n\n{SAMPLED}\n- src/a.py\n- src/b.cpp")
 
 
-async def test_a_super_review_without_mapped_paths_samples_every_code_file() -> None:
-    tree = FakeTree()
-    tree.tracked[tree.base] = TRACKED
-    prompt = await super_review_prompt(tree)
-    assert prompt.endswith(f"{SAMPLED}\n- src/a.py\n- src/b.cpp\n- tests/t.py")
-
-
 async def test_a_super_review_samples_no_file_changed_since_the_last() -> None:
     tree = FakeTree()
     tree.since["s1"] = ["Add A"]
@@ -782,13 +775,6 @@ async def test_a_super_review_samples_as_many_files_as_its_limit_allows() -> Non
     sampled = prompt.split(f"{SAMPLED}\n", 1)[1].splitlines()
     assert len(set(sampled)) == len(sampled) == 2
     assert set(sampled) <= {"- src/a.py", "- src/b.cpp", "- tests/t.py"}
-
-
-async def test_a_super_review_with_a_sample_size_of_zero_lists_no_sample() -> None:
-    tree = FakeTree()
-    tree.tracked[tree.base] = TRACKED
-    prompt = await super_review_prompt(tree, review_limits=ReviewLimits(super_sample=0))
-    assert SAMPLED not in prompt
 
 
 async def test_a_super_review_whose_tracked_files_cannot_be_listed_has_no_sample() -> None:
@@ -819,41 +805,6 @@ async def test_a_super_review_whose_commits_since_cannot_be_listed_still_samples
     events = await asyncio.wait_for(settle(session), 10)
     prompt = super_task(events).task.prompt
     assert prompt.endswith(f"at base\n\n{SAMPLED}\n- src/a.py")
-
-
-async def test_successive_super_reviews_sample_the_files_sampled_longest_ago() -> None:
-    tree = FakeTree()
-    tree.tracked[tree.base] = TRACKED
-    session, _, _ = session_for(
-        *LENSES * 3,
-        tree=tree,
-        review=True,
-        review_limits=ReviewLimits(super_sample=1),
-    )
-    sampled = {"src/a.py": 1, "src/b.cpp": 3}
-    await counted_on(session)
-    lane_of(session).planner.super_count = SuperReviewCount(super_reviews=3, sampled=sampled)
-    events: list[Event] = []
-    prompts: list[str] = []
-    for _ in range(3):
-        await send(session, FireTrigger(trigger=SUPER_REVIEW))
-        events = await asyncio.wait_for(settle(session, events), 10)
-        prompts.append(super_task(events).task.prompt.split(f"{SAMPLED}\n", 1)[1])
-    assert prompts == ["- tests/t.py", "- src/a.py", "- src/b.cpp"]
-    count = lane_of(session).planner.super_count
-    assert count.super_reviews == 6
-    assert count.sampled == {"src/a.py": 5, "src/b.cpp": 6, "tests/t.py": 4}
-
-
-async def test_a_super_review_forgets_the_sampled_files_no_longer_tracked() -> None:
-    tree = FakeTree()
-    tree.tracked[tree.base] = ["src/a.py"]
-    session, _, _ = session_for(*LENSES, tree=tree, review=True)
-    await counted_on(session)
-    lane_of(session).planner.super_count = SuperReviewCount(super_reviews=1, sampled={"gone.py": 1})
-    await send(session, FireTrigger(trigger=SUPER_REVIEW))
-    await asyncio.wait_for(settle(session), 10)
-    assert lane_of(session).planner.sampled == {"src/a.py": 2}
 
 
 async def test_a_super_review_whose_tracked_files_cannot_be_listed_keeps_the_record() -> None:

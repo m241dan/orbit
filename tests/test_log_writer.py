@@ -50,7 +50,6 @@ from tests.agent_fakes import (
     Ticks,
     attach_to,
     catch_overflow,
-    delivered,
     events_until,
     frontend,
     greet,
@@ -59,6 +58,7 @@ from tests.agent_fakes import (
     notice,
     payloads_of,
     publish,
+    queued_envelopes,
     reasoning,
     refused,
     save_used,
@@ -1143,7 +1143,7 @@ async def test_a_snapshot_whose_events_cant_be_read_comes_empty_then_says_why() 
     session = stored_session(store)
 
     await greet(session)
-    snapshot, then = after_snapshot(delivered(session))
+    snapshot, then = after_snapshot(queued_envelopes(session))
     await session.close()
 
     assert (snapshot.transcript, then) == ((), UNREAD)
@@ -1154,11 +1154,11 @@ async def test_a_saved_sessions_view_whose_events_cant_be_read_comes_empty_then_
     store.saved = [saved("auth")]
     session = stored_session(store)
     await greet(session)
-    delivered(session)
+    queued_envelopes(session)
 
     attach = CommandEnvelope(command_id=ATTACH_ID, payload=attach_to(session, "auth"))
     await frontend(session).send(attach)
-    snapshot, then = after_snapshot(delivered(session))
+    snapshot, then = after_snapshot(queued_envelopes(session))
     await session.close()
 
     assert (snapshot.session.id, snapshot.transcript, then) == ("auth", (), UNREAD)
@@ -1170,7 +1170,7 @@ async def test_a_snapshot_whose_events_can_be_read_comes_without_an_error() -> N
     session = stored_session(store)
 
     await greet(session)
-    snapshot, then = after_snapshot(delivered(session))
+    snapshot, then = after_snapshot(queued_envelopes(session))
     await session.close()
 
     assert snapshot.transcript == (notice(1, "session-1"),)
@@ -1204,7 +1204,7 @@ async def test_a_session_whose_log_cant_be_read_answers_since_with_a_snapshot() 
     await frontend(session).send(CommandEnvelope(command_id=ATTACH_ID, payload=attach_to(session)))
     await session.close()
 
-    assert payloads_of(Snapshot, delivered(session))
+    assert payloads_of(Snapshot, queued_envelopes(session))
 
 
 @pytest.fixture
@@ -1223,18 +1223,20 @@ async def test_opening_a_saved_session_whose_latest_seq_cant_be_read_is_refused(
     await sqlite.save(saved("auth"))
     session = stored_session(sqlite)
     await greet(session)
-    delivered(session)
+    queued_envelopes(session)
     with database(tmp_path / "state") as connection:
         connection.execute("DROP TABLE high_water")
 
     await send(session, ActivateSession(session="auth"))
     await session.close()
 
-    [answer] = [e.payload for e in delivered(session) if isinstance(e.payload, CommandRefused)]
+    [answer] = [
+        e.payload for e in queued_envelopes(session) if isinstance(e.payload, CommandRefused)
+    ]
     assert answer.code == INTERNAL
     assert "Couldn't read the latest seq from" in answer.message
     assert str(tmp_path / "state" / "orbit.db") in answer.message
-    assert not [e for e in delivered(session) if e.session == "auth"]
+    assert not [e for e in queued_envelopes(session) if e.session == "auth"]
 
 
 async def test_a_snapshot_whose_events_cant_be_read_from_the_database_says_why(
@@ -1245,7 +1247,7 @@ async def test_a_snapshot_whose_events_cant_be_read_from_the_database_says_why(
         connection.execute("DROP TABLE events")
 
     await greet(session)
-    snapshot, then = after_snapshot(delivered(session))
+    snapshot, then = after_snapshot(queued_envelopes(session))
     await session.close()
 
     assert snapshot.transcript == ()
@@ -1263,7 +1265,7 @@ async def test_a_sessions_events_are_logged_but_for_those_answering_one_connecti
     await publish(session, UsageChanged())
     await session.close()
 
-    stored, sent = read_log(tmp_path / "state"), delivered(session)
+    stored, sent = read_log(tmp_path / "state"), queued_envelopes(session)
     for kind in (Welcome, Catalog, Snapshot, UsageChanged):
         assert payloads_of(kind, sent)
     assert stored == kept(sent)
@@ -1295,7 +1297,7 @@ async def test_a_session_used_after_its_startup_notices_keeps_them(
     await session.close()
 
     stored = read_log(tmp_path / "state")
-    assert stored == kept(delivered(session))
+    assert stored == kept(queued_envelopes(session))
     assert Notice(message="Workspace: project") in [e.payload for e in stored if e is not None]
 
 
@@ -1348,7 +1350,7 @@ async def test_a_session_counts_on_from_the_highest_seq_logged() -> None:
     await greet(session)
     await session.close()
 
-    assert delivered(session)[0].seq == 42
+    assert queued_envelopes(session)[0].seq == 42
 
 
 async def test_events_published_at_once_are_written_in_few_appends_and_all_arrive() -> None:
@@ -1383,7 +1385,7 @@ async def test_an_unexpected_log_error_halts_the_session_as_a_failing_log_does()
     await quiet_within(0.01)
     await session.close()
 
-    sent = delivered(session)
+    sent = queued_envelopes(session)
     assert payloads_of(Notice, sent) == [Notice(message=NO_STEPS_NOTE), Notice(message="n0")]
     [error] = payloads_of(ErrorOccurred, sent)
     assert error.code == STORAGE_FAILED and "unexpected error: a bug" in error.message
@@ -1399,7 +1401,7 @@ async def test_a_failing_log_halts_the_session_and_the_frontend_gets_every_event
         await quiet_within(0.01)
     await session.close()
 
-    sent = delivered(session)
+    sent = queued_envelopes(session)
     published = [Notice(message=f"n{n}") for n in range(3)]
     assert payloads_of(Notice, sent) == [Notice(message=NO_STEPS_NOTE), *published]
     [error] = payloads_of(ErrorOccurred, sent)
@@ -1418,7 +1420,7 @@ async def test_a_snapshot_holds_the_sessions_last_500_logged_events_oldest_first
     await greet(session)
     await session.close()
 
-    [snapshot] = snapshots(delivered(session))
+    [snapshot] = snapshots(queued_envelopes(session))
     assert snapshot.transcript == tuple(notice(seq, "session-1") for seq in range(101, 601))
 
 
@@ -1433,7 +1435,7 @@ async def test_events_still_queued_end_a_snapshots_transcript_once() -> None:
     store.gate.set()
     await session.close()
 
-    [snapshot] = snapshots(delivered(session))
+    [snapshot] = snapshots(queued_envelopes(session))
     assert [envelope.payload for envelope in snapshot.transcript] == [
         Notice(message="n1"),
         Notice(message="being written"),
@@ -1474,7 +1476,7 @@ async def test_a_session_opened_again_after_a_restart_shows_its_earlier_events(
     await store.close()
 
     [_, reopened] = [event for event in events if isinstance(event, Snapshot)]
-    assert reopened.transcript == tuple(kept(delivered(first)))
+    assert reopened.transcript == tuple(kept(queued_envelopes(first)))
     assert [type(envelope.payload) for envelope in reopened.transcript] == [
         TasksChanged,
         CommandAccepted,
@@ -1505,7 +1507,7 @@ async def test_a_session_another_orbit_logged_since_this_one_opened_goes_on_abov
 ) -> None:
     session = await opened_after_another_logged_it(tmp_path)
 
-    sent = of_auth(delivered(session))
+    sent = of_auth(queued_envelopes(session))
     assert sent and min(envelope.seq for envelope in sent) > 50
     assert payloads_of(ErrorOccurred, sent) == []
     logged = of_auth(read_log(tmp_path / "state"))
@@ -1516,9 +1518,9 @@ async def test_a_session_another_orbit_logged_since_this_one_opened_goes_on_abov
 
 async def history(session: WorkspaceHost, command: History) -> list[Event]:
     await greet(session)
-    delivered(session)
+    queued_envelopes(session)
     await send(session, command)
-    return [envelope.payload for envelope in delivered(session)]
+    return [envelope.payload for envelope in queued_envelopes(session)]
 
 
 async def test_history_pages_back_from_the_snapshot_to_the_sessions_start(
@@ -1527,7 +1529,7 @@ async def test_history_pages_back_from_the_snapshot_to_the_sessions_start(
     await sqlite.append("session-1", [notice(seq, "session-1") for seq in range(1, 1201)])
     session = stored_session(sqlite)
     await greet(session)
-    [snapshot] = snapshots(delivered(session))
+    [snapshot] = snapshots(queued_envelopes(session))
     oldest = snapshot.transcript[0].seq
 
     first = await history(session, History(session="session-1", before_seq=oldest, limit=500))
@@ -1789,7 +1791,7 @@ async def hello_since(store: OwnView, since: int) -> list[EventEnvelope]:
     await frontend(session).send(CommandEnvelope(command_id=COMMAND_ID, payload=hello))
     await frontend(session).send(CommandEnvelope(command_id=ATTACH_ID, payload=attach_to(session)))
     await session.close()
-    return delivered(session)
+    return queued_envelopes(session)
 
 
 async def trimmed_log(store: OwnView) -> int:

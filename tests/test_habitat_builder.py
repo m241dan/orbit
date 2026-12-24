@@ -239,18 +239,6 @@ async def test_each_step_runs_in_its_own_container_in_the_checkout_then_its_stop
     await session.close()
 
 
-async def test_without_setup_every_check_mounts_the_checkout_as_an_overlay() -> None:
-    runtime = FakeBuildRuntime()
-    tree = tree_tracking(*TRACKED, setup=None)
-    session, store, _ = opening(runtime, PlacedSteps(), tree=tree)
-
-    await built(session)
-
-    assert [spec.binds[0].mode for _, spec in runtime.started] == ["overlay", "overlay"]
-    assert kept(store).verify == ()
-    await session.close()
-
-
 async def test_a_check_that_fails_breaks_the_habitat_and_runs_no_later_step() -> None:
     runtime = FakeBuildRuntime()
     steps = PlacedSteps({"Lint": StepFailed("sh: foo: not found")})

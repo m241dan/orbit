@@ -5,7 +5,15 @@ from orbit.agent.application.ports import ReadFailed
 from orbit.agent.domain.storage import StorageSettings
 from orbit.protocol import EventEnvelope, Notice, ToolCallFinished, UsageChanged, Welcome
 from orbit.tracing import NoTelemetry
-from tests.agent_fakes import FakeStore, close, delivered, greeted, outbox_for, publish, session_for
+from tests.agent_fakes import (
+    FakeStore,
+    close,
+    greeted,
+    outbox_for,
+    publish,
+    queued_envelopes,
+    session_for,
+)
 from tests.telemetry_helpers import Traced, traceparent_of
 
 ONE = Notice(message="one")
@@ -99,7 +107,7 @@ async def test_the_events_a_host_publishes_in_a_span_carry_its_trace_context() -
     with traced.telemetry.span("orbit.command"):
         await publish(host, ONE)
 
-    [published] = [envelope for envelope in delivered(host) if envelope.payload == ONE]
+    [published] = [envelope for envelope in queued_envelopes(host) if envelope.payload == ONE]
     [command] = traced.spans("orbit.command")
     assert published.traceparent == traceparent_of(command)
     await close(host)

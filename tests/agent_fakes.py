@@ -97,7 +97,6 @@ from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.checks import ConfiguredChecks, Setup
 from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.habitat_proofs import PROOFS_KEPT, HabitatProof
-from orbit.agent.domain.habitat_settings import HabitatConfig
 from orbit.agent.domain.habitats import ROOT_DOCKERFILES, HabitatRecord
 from orbit.agent.domain.merge_holds import AnyHold
 from orbit.agent.domain.ownership import WorkspaceOwner
@@ -2070,16 +2069,6 @@ def builds_habitat(session: WorkspaceHost) -> bool:
     return session._builder is not None
 
 
-def habitat_config_of(session: WorkspaceHost) -> HabitatConfig | None:
-    detection = session._habitat
-    assert detection is not None, "the session detects no habitat"
-    return detection._parts.config
-
-
-def detects_habitat(session: WorkspaceHost) -> bool:
-    return session._habitat is not None
-
-
 def copy_dropping_of(session: WorkspaceHost) -> Background:
     return session._copy_dropping
 
@@ -2240,11 +2229,6 @@ class GatedLog(FakeStore):
         self.waiting.set()
         await self.gate.wait()
         return await super().append(session_id, envelopes)
-
-
-def delivered(session: WorkspaceHost) -> list[EventEnvelope]:
-    """The envelopes the session has queued for the frontend, taken from its queue."""
-    return queued_envelopes(session)
 
 
 def payloads_of[T](kind: type[T], sent: Sequence[EventEnvelope]) -> list[T]:

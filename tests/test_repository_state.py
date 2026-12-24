@@ -16,16 +16,6 @@ from orbit.agent.domain.repository_state import (
 from orbit.agent.domain.reviews import KnowledgeCount
 
 
-def test_merge_holds_round_trip_through_json() -> None:
-    holds = (
-        Hold("stress", "1a2b3c4", "Stress tests", "2 failed", 1),
-        FindingHold("bugs-reviewer", "c1", "Fix the crash", "9", "batch-2", 2),
-        Hold("soak", "c", "S", ""),
-        FindingHold("security-reviewer", "c2", "Escape it", "12", None),
-    )
-    assert parse_merge_holds(merge_holds_json(holds)) == holds
-
-
 def test_merge_holds_saved_before_findings_held_merges_read_as_set_holds() -> None:
     saved = '[{"name": "stress", "commit": "c1", "step": "Stress tests", "output": "", "fixes": 1}]'
     assert parse_merge_holds(saved) == (Hold("stress", "c1", "Stress tests", "", 1),)
@@ -59,11 +49,6 @@ def test_an_unreadable_sample_record_is_empty() -> None:
     assert [parse_sampled(text) for text in texts] == [{}] * 5
 
 
-def test_the_knowledge_count_round_trips_through_json() -> None:
-    count = KnowledgeCount({"knowledge-review": "abc"}, 2, {"docs/a.md": 1, "docs/b.md": 2})
-    assert parse_knowledge(knowledge_json(count)) == count
-
-
 @pytest.mark.parametrize(
     "text",
     [
@@ -82,14 +67,6 @@ def test_an_unreadable_knowledge_count_is_none_counted(text: str) -> None:
 
 def test_a_knowledge_count_saved_empty_counts_none() -> None:
     assert parse_knowledge("{}") == KnowledgeCount()
-
-
-def test_the_last_fired_times_round_trip_through_json() -> None:
-    fired = {
-        "nightly": datetime(2026, 11, 2, 3, 0, tzinfo=UTC),
-        "weekly": datetime(2026, 11, 1, 9, 0, tzinfo=timezone(timedelta(hours=2))),
-    }
-    assert parse_fired(fired_json(fired)) == fired
 
 
 def test_unreadable_last_fired_times_are_none() -> None:

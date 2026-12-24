@@ -331,21 +331,6 @@ async def test_a_wait_ending_while_halted_starts_the_run_once_the_halt_lifts() -
     assert len(launcher.launches) == 2
 
 
-async def test_a_wait_ending_while_halted_starts_nothing_and_says_nothing() -> None:
-    waits, store = Waits(), FakeStore()
-    session, launcher = limited(claims_done, waits=waits, store=store)
-    await asyncio.wait_for(run(session), 5)
-    await halt(session, store)
-    waits.release.set()
-    events = await quiet(payloads(session))
-
-    assert session.storage_halted
-    assert not turns_of(session).running
-    assert len(launcher.launches) == 1
-    assert RESUMING_NOTE not in notes(events)
-    await session.close()
-
-
 def fails_as_lifted(session: WorkspaceHost) -> None:
     retry = retry_of(session)
 

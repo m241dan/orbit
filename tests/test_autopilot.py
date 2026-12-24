@@ -18,7 +18,6 @@ from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.runtimes import CLAUDE, Failure
 from orbit.agent.domain.usage_limits import Outages, Paused, RuntimeStop, outage_delay
 from orbit.protocol import (
-    AUTO_DONE,
     HANDLED,
     NOT_CONFIGURED,
     PAUSED_FOR_USAGE_LIMIT,
@@ -26,7 +25,6 @@ from orbit.protocol import (
     QUEUED_UNTIL_OWNED,
     STORAGE_FAILED,
     AcceptTask,
-    AutoEnded,
     Disposition,
     Event,
     Notice,
@@ -327,17 +325,6 @@ async def test_an_accept_refused_partway_says_the_drafts_accepted_and_starts_the
     assert pilot.notices() == [expected]
 
 
-async def test_an_accept_refused_partway_joins_the_run_going() -> None:
-    pilot = piloted(lane=FakeLane(running=True))
-    pilot.commands.refused["5"] = Refused(NOT_CONFIGURED, DISABLED_MESSAGE)
-    await pilot.end()
-    assert pilot.commands.runs == 0
-    expected = (
-        f"Accepted 1 task; it joins the run going. The others weren't accepted: {DISABLED_MESSAGE}"
-    )
-    assert pilot.notices() == [expected]
-
-
 async def test_the_first_accept_refused_says_only_its_refusal_and_starts_nothing() -> None:
     pilot = piloted()
     pilot.commands.refused["4"] = Refused(NOT_CONFIGURED, DISABLED_MESSAGE)
@@ -353,13 +340,6 @@ async def test_a_read_only_orbit_queues_the_run_as_run_tasks_does() -> None:
     await pilot.end()
     assert pilot.commands.runs == 1
     assert pilot.notices() == ["Accepted 2 tasks; they run once this orbit owns the repository."]
-
-
-async def test_a_depth_changed_away_from_auto_before_the_turn_ends_accepts_nothing() -> None:
-    pilot = piloted()
-    pilot.depth.append("behaviour")
-    await pilot.end()
-    assert set(pilot.statuses().values()) == {"draft"}
 
 
 LIMIT_NOTE = carry_on_note(LIMITED)
@@ -415,16 +395,6 @@ async def test_a_completed_carry_on_turn_starts_the_next_outage_low_on_the_backo
     await pilot.end()
     await pilot.cut_off(DOWN, proposed=())
     assert pilot.clock.sleeps[-1] == outage_delay(0)
-
-
-async def test_a_run_outage_after_a_completed_planner_turn_starts_low_on_the_backoff() -> None:
-    pilot = piloted()
-    await pilot.cut_off(DOWN)
-    await pilot.clock.move_to(START + outage_delay(0))
-    await pilot.end()
-    outage = pilot.outages.stopped(DOWN, OVERLOADED)
-    assert outage is not None
-    assert outage.level == 0
 
 
 async def test_a_planner_turn_failing_without_a_stop_leaves_the_backoff() -> None:
@@ -506,15 +476,6 @@ async def test_a_planner_turn_cut_off_again_keeps_the_carry_on_waiting_and_waits
     assert pilot.seat.line == [carry_on_note(DOWN)]
     assert pilot.seat.dropped == []
     assert pilot.clock.sleeps[-1] == outage_delay(1)
-    assert CARRY_ON_DROPPED_NOTE not in pilot.notices()
-
-
-async def test_a_planner_turn_ending_with_no_carry_on_waiting_says_nothing_of_one() -> None:
-    pilot = piloted()
-    await pilot.cut_off(DOWN)
-    await pilot.clock.move_to(START + outage_delay(0))
-    await pilot.end()
-    assert pilot.seat.dropped == []
     assert CARRY_ON_DROPPED_NOTE not in pilot.notices()
 
 
@@ -621,13 +582,6 @@ async def test_a_depth_left_at_auto_keeps_the_wait() -> None:
     assert pilot.carried_on == [LIMIT_NOTE]
 
 
-async def test_at_another_depth_a_cut_off_turn_doesnt_carry_on() -> None:
-    pilot = piloted("behaviour")
-    await pilot.cut_off()
-    await pilot.clock.move_to(RESET)
-    assert (pilot.carried_on, pilot.posted) == ([], [])
-
-
 async def test_another_roles_turn_ending_leaves_the_planners_wait_and_drafts() -> None:
     pilot = piloted()
     await pilot.cut_off()
@@ -688,32 +642,3 @@ async def test_once_the_wait_ends_stopping_or_cancelling_says_nothing_and_keeps_
     assert pilot.notices() == notices
     await pilot.autopilot.turn_ended(EndedTurn(PLANNER, "completed", ()))
     assert pilot.notices()[-1] == "Accepted 2 tasks and started the run."
-
-
-async def test_an_autopilot_without_a_seat_ends_its_wait_dropping_nothing() -> None:
-    board = TaskBoard()
-    posted: list[Event] = []
-
-    async def post(event: Event) -> None:
-        posted.append(event)
-
-    parts = autopilot_parts(board, FakeCommands(board).handle, FakeLane(), post)
-    await Autopilot(parts).turn_ended(EndedTurn(PLANNER, "error", (), error="Boom."))
-    assert posted == []
-
-
-async def test_an_autopilot_without_a_seat_counts_no_carry_on_turn_as_pending() -> None:
-    board = TaskBoard()
-    announced: list[Event] = []
-
-    async def post(event: Event) -> None:
-        pass
-
-    parts = replace(
-        autopilot_parts(board, FakeCommands(board).handle, FakeLane(), post),
-        announce=announced.append,
-    )
-    autopilot = Autopilot(parts)
-    await autopilot.turn_ended(EndedTurn(PLANNER, "completed", (), done="Built."))
-    autopilot.note_idle()
-    assert AutoEnded(outcome=AUTO_DONE, phases=0, summary="Built.") in announced

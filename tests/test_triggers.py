@@ -301,47 +301,127 @@ def test_valid_triggers_pass() -> None:
     check_triggers(PACKAGE_TRIGGERS, ROLES, SETS)
 
 
-def test_an_unknown_role_is_refused_naming_it_and_the_roles() -> None:
-    assert problems(on="task_finished", role="tidier", prompt="Tidy") == (
-        "triggers.x.role: tidier isn't a role; the roles are coder, reviewer."
-    )
+GO = {"role": "coder", "prompt": "Go"}
+RUN = {"checks": "slow"}
+BY_HAND = {"on": "manual", "manual": True}
+OPENED = {"on": "session_started", **RUN}
+NOT_A_ROLE = "isn't a role; the roles are coder, reviewer."
+OFF_REMOVED = 'when.verification = "off" was removed: set up verification with the planner.'
+STATES = "isn't a value of verification; its values are configured, missing."
+STATUSES = "isn't a value of status; its values are passed, failed."
+SET_VARIABLES = (
+    "isn't a variable of set_finished; its variables are {trigger}, {set}, {status}, {commit},"
+    " {output}."
+)
+NEEDS_LANDING = 'guards: review-rounds needs on = "task_landed".'
+NEEDS_ROUNDS = 'guards: raised-finding needs review-rounds and on = "task_landed".'
+NEEDS_ROLE = "guards: raised-finding needs a role; a trigger running a set has none."
+RAISED = ("review-rounds", "raised-finding")
 
 
-def test_a_role_listed_twice_is_refused_naming_it_once() -> None:
-    assert problems(on="task_finished", role=("reviewer", "coder", "reviewer"), prompt="Go") == (
-        "triggers.x.role: reviewer is listed twice."
-    )
+@pytest.mark.parametrize(
+    ("fields", "problem"),
+    [
+        ({**GO, "role": "tidier"}, f"role: tidier {NOT_A_ROLE}"),
+        ({**GO, "role": ("reviewer", "coder", "reviewer")}, "role: reviewer is listed twice."),
+        ({**GO, "role": ("coder", "coder", "coder")}, "role: coder is listed 3 times."),
+        ({}, "role: a trigger needs a role, or checks naming a set."),
+        ({**GO, **RUN}, "checks: a trigger has a role or checks, not both."),
+        ({"role": "coder"}, "prompt: a trigger with a role needs a prompt."),
+        ({**RUN, "prompt": "Go"}, "prompt: checks queues no task, so it takes no prompt."),
+        (
+            {**GO, "prompt": "Look at {diff} for {trigger}"},
+            "prompt: {diff} isn't a variable of task_finished; its variables are {trigger}.",
+        ),
+        ({**GO, "on": "set_finished", "prompt": "{diff}"}, f"prompt: {{diff}} {SET_VARIABLES}"),
+        (
+            {"on": "task_landed", **RUN, "when": {"status": "done"}},
+            "when: status isn't a field of task_landed; its fields are role, origin, review.",
+        ),
+        (
+            {**BY_HAND, "label": "C", **RUN, "when": {"role": "x"}},
+            "when: role isn't a field of manual; it has none.",
+        ),
+        ({**OPENED, "when": {"verification": "missng"}}, f"when: missng {STATES}"),
+        ({**OPENED, "when": {"verification": "off"}}, OFF_REMOVED),
+        ({**OPENED, "when": {"verification": ("missing", "off")}}, OFF_REMOVED),
+        ({"on": "set_finished", **RUN, "when": {"status": "off"}}, f"when: off {STATUSES}"),
+        ({"on": "set_finished", **RUN, "when": {"status": "maybe"}}, f"when: maybe {STATUSES}"),
+        (
+            {"on": "task_landed", **RUN, "when": {"review": "nothing"}},
+            "when: nothing isn't a value of review; its values are commit, batch.",
+        ),
+        ({"on": "task_landed", **RUN, "when": {"role": "codr"}}, f"when: codr {NOT_A_ROLE}"),
+        (
+            {"on": "task_landed", **RUN, "when": {"role": ("coder", "codr")}},
+            f"when: codr {NOT_A_ROLE}",
+        ),
+        ({"on": "task_landed", **GO, "every": 5}, 'every: every = 5 needs on = "commits".'),
+        ({**BY_HAND, **GO}, "label: manual = true needs a label."),
+        ({**BY_HAND, **GO, "label": ""}, "label: manual = true needs a label."),
+        ({"on": "commits", **GO, "paths": ("src/**",)}, 'paths: paths needs on = "task_landed".'),
+        (
+            {"on": "task_landed", **GO, "paths": ()},
+            "paths: a list of paths names at least one glob.",
+        ),
+        ({**GO, "guards": ("review-rounds",)}, NEEDS_LANDING),
+        ({"on": "commits", **GO, "guards": ("review-rounds",)}, NEEDS_LANDING),
+        ({**GO, "guards": ("review-rounds",), "enabled": False}, NEEDS_LANDING),
+        (
+            {"on": "commits", **GO, "guards": ("code-changed",)},
+            'guards: code-changed needs on = "task_landed".',
+        ),
+        (
+            {"on": "task_landed", **GO, "guards": ("bundle-present",)},
+            'guards: bundle-present needs on = "commits".',
+        ),
+        ({"on": "task_landed", **GO, "guards": ("raised-finding",)}, NEEDS_ROUNDS),
+        ({"on": "task_landed", **RUN, "guards": RAISED}, NEEDS_ROLE),
+    ],
+)
+def test_a_trigger_with_one_problem_is_refused_naming_it(
+    fields: dict[str, Any], problem: str
+) -> None:
+    assert problems(**{"on": "task_finished", **fields}) == f"triggers.x.{problem}"
 
 
-def test_a_role_listed_three_times_is_refused_saying_how_often() -> None:
-    assert problems(on="task_finished", role=("coder", "coder", "coder"), prompt="Go") == (
-        "triggers.x.role: coder is listed 3 times."
-    )
-
-
-def test_an_unknown_role_listed_twice_is_named_once_as_not_a_role() -> None:
-    assert problems(on="task_finished", role=("tidier", "coder", "tidier"), prompt="Go") == (
-        "triggers.x.role: tidier isn't a role; the roles are coder, reviewer.\n"
-        "triggers.x.role: tidier is listed twice."
-    )
+@pytest.mark.parametrize(
+    ("fields", "found"),
+    [
+        (
+            {**GO, "role": ("tidier", "coder", "tidier")},
+            [f"role: tidier {NOT_A_ROLE}", "role: tidier is listed twice."],
+        ),
+        (
+            {**OPENED, "when": {"verification": ("off", "missng")}},
+            [OFF_REMOVED, f"when: missng {STATES}"],
+        ),
+        (
+            {**GO, "on": "set_finished", "prompt": "{a} {b} {a} {set}"},
+            [f"prompt: {{a}} {SET_VARIABLES}", f"prompt: {{b}} {SET_VARIABLES}"],
+        ),
+        (
+            {**GO, "when": {"step": "Lint"}, "guards": ("review-rounds",), "every": 2},
+            [
+                "when: step isn't a field of task_finished; its fields are role, origin, status.",
+                NEEDS_LANDING,
+                'every: every = 2 needs on = "commits".',
+            ],
+        ),
+        ({**GO, "guards": RAISED}, [NEEDS_LANDING, NEEDS_ROUNDS]),
+    ],
+)
+def test_each_problem_of_a_trigger_is_named_once_on_its_own_line_in_order(
+    fields: dict[str, Any], found: list[str]
+) -> None:
+    message = problems(**{"on": "task_finished", **fields})
+    assert message.splitlines() == [f"triggers.x.{problem}" for problem in found]
 
 
 def test_a_list_of_distinct_roles_passes_and_keeps_its_order() -> None:
     trigger = Trigger(on="task_finished", role=("reviewer", "coder"), prompt="Go")
     check_triggers({"x": trigger}, ROLES)
     assert trigger.roles == ("reviewer", "coder")
-
-
-def test_a_trigger_needs_a_role_or_checks() -> None:
-    assert problems(on="task_finished") == (
-        "triggers.x.role: a trigger needs a role, or checks naming a set."
-    )
-
-
-def test_a_trigger_cant_have_both_a_role_and_checks() -> None:
-    assert problems(on="task_finished", role="coder", prompt="Go", checks="slow") == (
-        "triggers.x.checks: a trigger has a role or checks, not both."
-    )
 
 
 def test_a_trigger_runs_a_set_a_step_is_in() -> None:
@@ -372,70 +452,6 @@ def test_a_trigger_built_naming_the_task_checks_is_refused_as_naming_no_set(chec
     )
 
 
-def test_a_trigger_with_a_role_needs_a_prompt() -> None:
-    assert problems(on="task_finished", role="coder") == (
-        "triggers.x.prompt: a trigger with a role needs a prompt."
-    )
-
-
-def test_a_checks_trigger_takes_no_prompt() -> None:
-    assert problems(on="manual", checks="slow", prompt="Go", manual=True, label="Check") == (
-        "triggers.x.prompt: checks queues no task, so it takes no prompt."
-    )
-
-
-def test_a_when_field_its_event_lacks_is_refused_naming_it_and_the_fields() -> None:
-    assert problems(on="task_landed", checks="slow", when={"status": "done"}) == (
-        "triggers.x.when: status isn't a field of task_landed; its fields are role, origin, review."
-    )
-
-
-def test_a_when_field_of_an_event_without_fields_is_refused() -> None:
-    assert problems(on="manual", checks="slow", manual=True, label="C", when={"role": "x"}) == (
-        "triggers.x.when: role isn't a field of manual; it has none."
-    )
-
-
-def test_an_unknown_verification_is_refused_naming_it_and_the_values() -> None:
-    assert problems(on="session_started", checks="slow", when={"verification": "missng"}) == (
-        "triggers.x.when: missng isn't a value of verification; its values are configured, missing."
-    )
-
-
-def test_verification_off_is_refused_as_removed() -> None:
-    assert problems(on="session_started", checks="slow", when={"verification": "off"}) == (
-        'triggers.x.when.verification = "off" was removed: set up verification with the planner.'
-    )
-
-
-def test_verification_off_among_values_is_refused_as_removed_alone() -> None:
-    when: dict[str, str | tuple[str, ...]] = {"verification": ("missing", "off")}
-    assert problems(on="session_started", checks="slow", when=when) == (
-        'triggers.x.when.verification = "off" was removed: set up verification with the planner.'
-    )
-
-
-def test_a_removed_value_is_named_before_the_trigger_s_other_problems() -> None:
-    when: dict[str, str | tuple[str, ...]] = {"verification": ("off", "missng")}
-    assert problems(on="session_started", checks="slow", when=when).splitlines() == [
-        'triggers.x.when.verification = "off" was removed: set up verification with the planner.',
-        "triggers.x.when: missng isn't a value of verification; its values are configured,"
-        " missing.",
-    ]
-
-
-def test_off_is_only_removed_from_session_started_s_verification() -> None:
-    assert problems(on="set_finished", checks="slow", when={"status": "off"}) == (
-        "triggers.x.when: off isn't a value of status; its values are passed, failed."
-    )
-
-
-def test_an_unknown_landing_review_is_refused_naming_its_two_values() -> None:
-    assert problems(on="task_landed", checks="slow", when={"review": "nothing"}) == (
-        "triggers.x.when: nothing isn't a value of review; its values are commit, batch."
-    )
-
-
 def test_a_landing_review_of_the_super_review_is_refused_though_reviews_finished_takes_it() -> None:
     assert problems(on="task_landed", checks="slow", when={"review": "super"}) == (
         "triggers.x.when: super isn't a value of review; its values are commit, batch."
@@ -444,12 +460,6 @@ def test_a_landing_review_of_the_super_review_is_refused_though_reviews_finished
         {"x": Trigger(on="reviews_finished", checks="slow", when={"review": "super"})},
         ROLES,
         SETS,
-    )
-
-
-def test_an_unknown_set_status_is_refused_naming_its_two_values() -> None:
-    assert problems(on="set_finished", checks="slow", when={"status": "maybe"}) == (
-        "triggers.x.when: maybe isn't a value of status; its values are passed, failed."
     )
 
 
@@ -462,26 +472,10 @@ def test_a_set_finished_trigger_may_name_any_set_and_either_status() -> None:
     check_triggers({"x": Trigger(on="set_finished", role="coder", prompt=prompt, when=when)}, ROLES)
 
 
-def test_a_set_finished_trigger_using_another_events_variable_is_refused() -> None:
-    assert problems(on="set_finished", role="coder", prompt="{diff}") == (
-        "triggers.x.prompt: {diff} isn't a variable of set_finished; its variables are"
-        " {trigger}, {set}, {status}, {commit}, {output}."
-    )
-
-
 @pytest.mark.parametrize("review", ["commit", "batch", ("commit", "batch")])
 def test_each_landing_review_is_taken(review: str | tuple[str, ...]) -> None:
     trigger = Trigger(on="task_landed", checks="slow", when={"review": review})
     check_triggers({"x": trigger}, ROLES, SETS)
-
-
-@pytest.mark.parametrize("role", ["codr", ("coder", "codr")])
-def test_an_unknown_role_in_when_is_refused_naming_it_and_the_roles(
-    role: str | tuple[str, ...],
-) -> None:
-    assert problems(on="task_landed", checks="slow", when={"role": role}) == (
-        "triggers.x.when: codr isn't a role; the roles are coder, reviewer."
-    )
 
 
 @pytest.mark.parametrize(
@@ -523,22 +517,6 @@ def test_each_unknown_value_in_when_is_refused_after_the_other_problems() -> Non
         "triggers.x.when: revewer isn't a role; the roles are coder, reviewer.",
         "triggers.x.when: status isn't a field of task_landed; its fields are role, origin,"
         " review.",
-    ]
-
-
-def test_a_variable_its_event_doesnt_give_is_refused_naming_it_and_the_variables() -> None:
-    assert problems(on="task_finished", role="coder", prompt="Look at {diff} for {trigger}") == (
-        "triggers.x.prompt: {diff} isn't a variable of task_finished; its variables are {trigger}."
-    )
-
-
-def test_each_unknown_variable_is_refused_once() -> None:
-    message = problems(on="set_finished", role="coder", prompt="{a} {b} {a} {set}")
-    assert message.splitlines() == [
-        "triggers.x.prompt: {a} isn't a variable of set_finished; its variables are"
-        " {trigger}, {set}, {status}, {commit}, {output}.",
-        "triggers.x.prompt: {b} isn't a variable of set_finished; its variables are"
-        " {trigger}, {set}, {status}, {commit}, {output}.",
     ]
 
 
@@ -629,33 +607,6 @@ def test_the_shipped_built_in_triggers_pass_under_their_default_events() -> None
     check_triggers({name: SHIPPED_TRIGGERS[name] for name in names}, BUILT_IN_ROLE_NAMES)
 
 
-def test_every_needs_the_commits_event() -> None:
-    assert problems(on="task_landed", role="coder", prompt="Go", every=5) == (
-        'triggers.x.every: every = 5 needs on = "commits".'
-    )
-
-
-def test_a_manual_trigger_needs_a_label() -> None:
-    assert problems(on="manual", role="coder", prompt="Go", manual=True) == (
-        "triggers.x.label: manual = true needs a label."
-    )
-    assert problems(on="manual", role="coder", prompt="Go", manual=True, label="") == (
-        "triggers.x.label: manual = true needs a label."
-    )
-
-
-def test_paths_need_the_task_landed_event() -> None:
-    assert problems(on="commits", role="coder", prompt="Go", paths=("src/**",)) == (
-        'triggers.x.paths: paths needs on = "task_landed".'
-    )
-
-
-def test_paths_name_at_least_one_glob() -> None:
-    assert problems(on="task_landed", role="coder", prompt="Go", paths=()) == (
-        "triggers.x.paths: a list of paths names at least one glob."
-    )
-
-
 def unmatchable(glob: str) -> str:
     return (
         f'triggers.x.paths: "{glob}" can never match a git path, which neither starts nor ends'
@@ -705,46 +656,6 @@ def test_every_problem_of_every_trigger_is_named_on_a_line_of_its_own() -> None:
     ]
 
 
-@pytest.mark.parametrize(
-    "fields",
-    [
-        {"on": "task_finished", "role": "reviewer", "prompt": "Go"},
-        {"on": "commits", "role": "coder", "prompt": "Go"},
-        {"on": "task_finished", "role": "reviewer", "prompt": "Go", "enabled": False},
-    ],
-)
-def test_review_rounds_off_a_landing_is_refused(fields: dict[str, Any]) -> None:
-    problem = 'triggers.x.guards: review-rounds needs on = "task_landed".'
-    assert problems(guards=("review-rounds",), **fields) == problem
-
-
-def test_review_rounds_off_a_landing_is_refused_on_its_line_after_the_when() -> None:
-    message = problems(
-        on="task_finished",
-        role="coder",
-        prompt="Go",
-        when={"step": "Lint"},
-        guards=("review-rounds",),
-        every=2,
-    )
-    assert message.splitlines() == [
-        "triggers.x.when: step isn't a field of task_finished; its fields are role, origin,"
-        " status.",
-        'triggers.x.guards: review-rounds needs on = "task_landed".',
-        'triggers.x.every: every = 2 needs on = "commits".',
-    ]
-
-
-def test_code_changed_off_a_landing_is_refused() -> None:
-    message = problems(on="commits", role="reviewer", prompt="Go", guards=("code-changed",))
-    assert message == 'triggers.x.guards: code-changed needs on = "task_landed".'
-
-
-def test_bundle_present_off_commits_is_refused() -> None:
-    message = problems(on="task_landed", role="reviewer", prompt="Go", guards=("bundle-present",))
-    assert message == 'triggers.x.guards: bundle-present needs on = "commits".'
-
-
 def test_bundle_present_on_commits_is_taken() -> None:
     trigger = Trigger(on="commits", role="reviewer", prompt="Go", guards=("bundle-present",))
     check_triggers({"x": trigger}, ROLES)
@@ -762,34 +673,6 @@ def test_review_rounds_on_a_landing_takes_any_role() -> None:
 def test_review_rounds_may_guard_several_enabled_triggers() -> None:
     coder = REVIEW.model_copy(update={"role": "coder"})
     check_triggers({"review": REVIEW, "check": CHECK, "again": REVIEW, "more": coder}, ROLES, SETS)
-
-
-NEEDS_ROUNDS = 'triggers.x.guards: raised-finding needs review-rounds and on = "task_landed".'
-NEEDS_ROLE = "triggers.x.guards: raised-finding needs a role; a trigger running a set has none."
-
-
-def test_raised_finding_without_review_rounds_on_a_landing_is_refused() -> None:
-    message = problems(on="task_landed", role="reviewer", prompt="Go", guards=("raised-finding",))
-    assert message == NEEDS_ROUNDS
-
-
-def test_raised_finding_off_a_landing_is_refused_besides_review_rounds() -> None:
-    message = problems(
-        on="task_finished", role="reviewer", prompt="Go", guards=("review-rounds", "raised-finding")
-    )
-    assert message.splitlines() == [
-        'triggers.x.guards: review-rounds needs on = "task_landed".',
-        NEEDS_ROUNDS,
-    ]
-
-
-def test_raised_finding_on_a_trigger_running_a_set_is_refused() -> None:
-    trigger = Trigger(
-        on="task_landed", checks="mutation", guards=("review-rounds", "raised-finding")
-    )
-    with pytest.raises(ConfigError) as raised:
-        check_triggers({"x": trigger}, ROLES, sets=("mutation",))
-    assert str(raised.value) == NEEDS_ROLE
 
 
 def test_raised_finding_with_review_rounds_on_a_landing_role_trigger_loads() -> None:

@@ -134,6 +134,9 @@ The code types are those of the `application` skill (see [Code types](code-types
 Tests sit beside the code they test, as `*.test.ts` or `*.test.tsx`, with hand-written fakes of
 the ports, and the fixtures several tests share, in `src/testing/`, which coverage leaves out. The
 browser tests live apart, in `e2e/` (see [Browser tests](#browser-tests)), which Vitest leaves out.
+Most of `App`'s tests start it through `src/testing/app.tsx`: `serveApp` renders it over a fake link
+and greets it with a `Catalog`, `openSession` goes on to view a session, and `receive` hands it an
+event.
 
 ## Names
 
@@ -158,11 +161,8 @@ when that ratchet began, each keyed by its file, relative to `web/`, and name, a
 `src/view/workspaces.ts:workspaceLabel`, so a name baselined in one file lets no function of that
 name in another file through: a new noun-named function fails, and so does a baseline key no
 noun-named function has any more, so the list only shrinks as functions are renamed, and
-`WEB_NOUN_BASELINE_SIZE` pins its length. Either check passes a function listed in
-`WEB_NAMES_KEPT`, beside the checks, keyed by its file and name like `web_nouns` and saying why
-its name stays; an entry no function either check would report has any more fails. The browser
-tests' helpers, in
-`e2e/` and `e2e-stack/`, stay out of both.
+`WEB_NOUN_BASELINE_SIZE` pins its length. The browser tests' helpers, in `e2e/` and `e2e-stack/`,
+stay out of both.
 
 ## The protocol's types
 

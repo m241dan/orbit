@@ -52,6 +52,9 @@ Ruff doesn't flag a private name imported within the importer's own package, so 
 (dunders such as `__version__` aside), allowing only the uses it lists with their reason:
 `_Message`, the base of the protocol's wire models, which the protocol's own modules share.
 
+Ruff's `TID251` (banned-api) refuses an import of `orbit.agent.api`, the CLI's door into the
+backend, anywhere under `tests/`: a test imports each name from the module that defines it.
+
 Ruff's `W605` (invalid-escape-sequence) refuses a backslash Python doesn't know as an escape,
 such as ``` ``publish``\es ``` in a docstring, which compiles with a `SyntaxWarning` today and
 will be an error in a later Python. Docstrings say it in plain words instead ("what publishes").

@@ -5,8 +5,10 @@ import pkgutil
 import re
 import tokenize
 import tomllib
-from collections.abc import Collection, Iterator, Mapping, Sequence
+import unicodedata
+from collections.abc import Iterator, Sequence, Set
 from dataclasses import dataclass
+from functools import cache
 from itertools import accumulate
 from pathlib import Path
 from typing import Any, Literal, TypeIs
@@ -28,24 +30,12 @@ def _contract(name: str) -> dict[str, Any]:
     return next(contract for contract in contracts if contract["name"] == name)
 
 
-def _forbids(patterns: list[str], module: str) -> bool:
-    return any(re.fullmatch(_pattern_regex(pattern), module) for pattern in patterns)
-
-
-def _pattern_regex(pattern: str) -> str:
-    parts = (
-        {"*": r"[^.]+", "**": r"[^.]+(\.[^.]+)*"}.get(part, re.escape(part))
-        for part in pattern.split(".")
-    )
-    return r"\.".join(parts)
-
-
-def test_contract_patterns_name_modules_as_import_linter_does() -> None:
-    assert not _forbids(["textual", "orbit.tui.app"], "orbit.tui.sessions")
-    assert _forbids(["orbit.tui.sessions"], "orbit.tui.sessions")
-    assert _forbids(["orbit.tui.*"], "orbit.tui.sessions")
-    assert not _forbids(["orbit.tui.*"], "orbit.tui.a.b")
-    assert _forbids(["orbit.tui.**"], "orbit.tui.a.b")
+def _parse_marked(source: str, mark: re.Pattern[str]) -> ast.Module:
+    """``source`` parsed, or an empty module, for speed, where ``mark`` finds nothing in it.
+    ``mark`` must match every source its caller would report. It reads names as Python does, in
+    their NFKC form."""
+    is_marked = mark.search(unicodedata.normalize("NFKC", source)) is not None
+    return ast.parse(source if is_marked else "")
 
 
 def _imported(node: ast.AST) -> list[str]:
@@ -56,8 +46,12 @@ def _imported(node: ast.AST) -> list[str]:
     return []
 
 
+TEST_IMPORT_MARK = re.compile(r"\btests[\s\\]*(?:\.[\s\\]*test_|import\b)")
+
+
 def _test_module_imports(source: str) -> list[str]:
-    imported = [name for node in ast.walk(ast.parse(source)) for name in _imported(node)]
+    tree = _parse_marked(source, TEST_IMPORT_MARK)
+    imported = [name for node in ast.walk(tree) for name in _imported(node)]
     return [name for name in imported if name.startswith("tests.test_")]
 
 
@@ -85,44 +79,24 @@ def test_imports_from_test_modules_are_found_however_they_are_written() -> None:
     ]
 
 
-BACKEND_DOOR = "orbit.agent.api"
-
-
-def _backend_door_imports(source: str) -> list[str]:
-    imported = [name for node in ast.walk(ast.parse(source)) for name in _imported(node)]
-    return [
-        name for name in imported if name == BACKEND_DOOR or name.startswith(f"{BACKEND_DOOR}.")
-    ]
-
-
-def test_no_test_module_imports_the_backend_door() -> None:
-    importing = [
-        str(path.relative_to(TESTS))
-        for path in sorted(TESTS.rglob("*.py"))
-        if _backend_door_imports(path.read_text())
-    ]
-    assert not importing, (
-        f"{', '.join(importing)} import {BACKEND_DOOR}, the CLI's door into the backend; "
-        "import each name from the module that defines it"
-    )
-
-
-def test_imports_of_the_backend_door_are_found_however_they_are_written() -> None:
-    source = (
-        "import orbit.agent.api\n"
-        "from orbit.agent import api, domain\n"
-        "from orbit.agent.api import ControlPlane\n"
-        "from orbit.agent.application.control_plane import ControlPlane\n"
-        "import orbit.agent.apis\n"
-    )
-    assert _backend_door_imports(source) == [
-        "orbit.agent.api",
-        "orbit.agent.api",
-        "orbit.agent.api.ControlPlane",
-    ]
+@pytest.mark.parametrize(
+    "source",
+    [
+        "import os, tests.test_cli as cli\n",
+        "from tests import (\n    cli_fakes,\n    test_cli as cli,\n)\n",
+        "from tests import(test_cli)\n",
+        "from tests \\\n    import test_cli\n",
+        "from  tests . test_cli\timport notice\n",
+        "import tests \\\n    .test_cli\n",
+        "from \uff54ests import test_cli\n",
+    ],
+)
+def test_an_import_from_a_test_module_is_found_however_it_is_spaced(source: str) -> None:
+    assert _test_module_imports(source)[-1].startswith("tests.test_cli")
 
 
 FIXED_WAITS = ("pause_for", "block_for")
+WAIT_MARK = re.compile(r"\b(?:sleep|pause_for|block_for)\b")
 
 
 def _sleep_seconds(call: ast.Call) -> object:
@@ -163,7 +137,8 @@ def _is_unexplained_fixed_sleep(call: ast.Call) -> bool:
 
 
 def _unexplained_fixed_sleeps(source: str) -> list[int]:
-    calls = [node for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Call)]
+    tree = _parse_marked(source, WAIT_MARK)
+    calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call)]
     return sorted(call.lineno for call in calls if _is_unexplained_fixed_sleep(call))
 
 
@@ -209,7 +184,6 @@ WEB_SUFFIXES = (".ts", ".tsx", ".js", ".mjs")
 WEB_OUTPUT = frozenset(
     {"node_modules", "coverage", "dist", ".e2e-dist", "test-results", "playwright-report"}
 )
-WEB_NAMES_KEPT: Mapping[str, str] = {}
 NOUN_NAME = re.compile(
     r"(?:\bfunction\s+|\bconst\s+)(\w+(?:Of|After|Started|Finished|Exited))"
     r"(?:\s*[<(]|\s*=\s*(?:async\s*)?[(<])"
@@ -222,10 +196,6 @@ def _noun_name_keys(source: str, path: str) -> list[tuple[int, str]]:
         for number, line in enumerate(source.splitlines(), start=1)
         if (match := NOUN_NAME.search(line))
     ]
-
-
-def _unexplained_noun_names(source: str, path: str, kept: Collection[str]) -> list[int]:
-    return [number for number, key in _noun_name_keys(source, path) if key not in kept]
 
 
 def _web_files(directory: Path) -> Iterator[Path]:
@@ -254,23 +224,15 @@ def test_web_sources_skip_output_and_symlinked_directories(tmp_path: Path) -> No
     assert _web_sources(tmp_path) == [tmp_path / "src" / "a.ts"]
 
 
-def _web_noun_name_keys() -> list[tuple[int, str]]:
-    return [
-        found
-        for path in _web_sources()
-        for found in _noun_name_keys(path.read_text(), path.relative_to(WEB).as_posix())
-    ]
-
-
-def test_no_web_function_is_named_as_a_noun_or_a_past_event_unless_kept() -> None:
+def test_no_web_function_is_named_as_a_noun_or_a_past_event() -> None:
     named = [
         f"{key} (line {number})"
-        for number, key in _web_noun_name_keys()
-        if key not in WEB_NAMES_KEPT
+        for path in _web_sources()
+        for number, key in _noun_name_keys(path.read_text(), path.relative_to(WEB).as_posix())
     ]
     assert not named, (
         f"{', '.join(named)} name a function as a noun or a past event; name it with a verb "
-        "saying what it returns or does, or list it in WEB_NAMES_KEPT with why its name stays"
+        "saying what it returns or does"
     )
 
 
@@ -290,14 +252,8 @@ def test_web_noun_names_are_found_however_the_function_is_declared() -> None:
         'dispatch({ kind: "turnStarted" });\n'
         "export function findStarted(tasks: Task[]) {\n"
     )
-    assert _unexplained_noun_names(source, "src/a.ts", set()) == [1, 2, 3, 4, 5, 6, 7, 13]
-
-
-def test_a_web_noun_name_kept_passes_only_in_its_own_file() -> None:
-    source = "function payloadOf(object: object) {\n"
-    kept = {"src/a.ts:payloadOf"}
-    assert _unexplained_noun_names(source, "src/a.ts", kept) == []
-    assert _unexplained_noun_names(source, "src/b.ts", kept) == [1]
+    numbers = [number for number, _ in _noun_name_keys(source, "src/a.ts")]
+    assert numbers == [1, 2, 3, 4, 5, 6, 7, 13]
 
 
 ROOT = TESTS.parent
@@ -326,6 +282,8 @@ def _is_python_directive(comment: tokenize.TokenInfo) -> bool:
 
 
 def _python_comments(source: str) -> list[int]:
+    if "#" not in source:
+        return []
     tokens = tokenize.generate_tokens(io.StringIO(source).readline)
     return [
         token.start[0]
@@ -768,7 +726,7 @@ def test_tracing_imports_no_orbit_package_but_the_shared_wording() -> None:
     modules = pkgutil.iter_modules(orbit.__path__, prefix="orbit.")
     allowed = {"orbit.tracing", "orbit.wording"}
     others = sorted(module.name for module in modules if module.name not in allowed)
-    missing = [module for module in others if not _forbids(forbidden, module)]
+    missing = [module for module in others if module not in forbidden]
     assert not missing, f"{TRACING_CONTRACT!r} doesn't forbid {', '.join(missing)}"
 
 
@@ -776,7 +734,7 @@ def test_neither_the_domain_nor_the_protocol_may_import_tracing() -> None:
     contract = _contract("Neither the domain nor the protocol traces")
     assert contract["type"] == "forbidden"
     assert set(contract["source_modules"]) == {"orbit.agent.domain", "orbit.protocol"}
-    assert _forbids(contract["forbidden_modules"], "orbit.tracing")
+    assert "orbit.tracing" in contract["forbidden_modules"]
 
 
 def test_only_external_adapters_and_the_cli_may_import_the_runner() -> None:
@@ -798,7 +756,7 @@ def test_execution_imports_no_orbit_package() -> None:
     contract = _contract(EXECUTION_CONTRACT)
     assert contract["source_modules"] == ["orbit.execution"]
     others = sorted(_top_level() - {"orbit.execution"})
-    missing = [module for module in others if not _forbids(contract["forbidden_modules"], module)]
+    missing = [module for module in others if module not in contract["forbidden_modules"]]
     assert not missing, f"{EXECUTION_CONTRACT!r} doesn't forbid {', '.join(missing)}"
 
 
@@ -806,7 +764,7 @@ def test_shared_wording_imports_no_orbit_package() -> None:
     contract = _contract(WORDING_CONTRACT)
     assert contract["source_modules"] == ["orbit.wording"]
     others = sorted(_top_level() - {"orbit.wording"})
-    missing = [module for module in others if not _forbids(contract["forbidden_modules"], module)]
+    missing = [module for module in others if module not in contract["forbidden_modules"]]
     assert not missing, f"{WORDING_CONTRACT!r} doesn't forbid {', '.join(missing)}"
 
 
@@ -1030,8 +988,11 @@ def _raw_exited_lines(tree: ast.AST) -> list[int]:
     ]
 
 
+OS_ERROR_MARK = re.compile(r"\bOSError\b")
+
+
 def _raw_os_error_wordings(source: str) -> list[int]:
-    tree = ast.parse(source)
+    tree = _parse_marked(source, OS_ERROR_MARK)
     return sorted({*_raw_caught_lines(tree), *_raw_exited_lines(tree)})
 
 
@@ -1182,7 +1143,7 @@ def test_a_hand_written_plural_is_allowed_only_in_its_own_module() -> None:
 
 
 UNIT_SUFFIXED = re.compile(r"[A-Z0-9_]+_(SECONDS|MS)")
-UNIT_SUFFIXED_ALLOWED: frozenset[tuple[str, str]] = frozenset()
+UNIT_SUFFIX_MARK = re.compile(r"_(?:SECONDS|MS)\b")
 
 
 def _assigned_names(statement: ast.stmt) -> list[str]:
@@ -1198,33 +1159,19 @@ def _assigned_names(statement: ast.stmt) -> list[str]:
 def _unit_suffixed_constants(source: str) -> list[str]:
     return [
         name
-        for statement in ast.parse(source).body
+        for statement in _parse_marked(source, UNIT_SUFFIX_MARK).body
         for name in _assigned_names(statement)
         if UNIT_SUFFIXED.fullmatch(name)
     ]
 
 
-def _source_unit_suffixed_constants() -> list[tuple[str, str]]:
-    return [
-        (path.relative_to(SOURCE).as_posix(), name)
+def test_no_module_names_a_duration_constant_for_its_unit() -> None:
+    constants = [
+        f"{path.relative_to(SOURCE).as_posix()}: {name}"
         for path in sorted(SOURCE.rglob("*.py"))
         for name in _unit_suffixed_constants(path.read_text())
     ]
-
-
-def test_no_module_names_a_duration_constant_for_its_unit_unless_it_crosses_a_boundary() -> None:
-    constants = [
-        f"{module}: {name}"
-        for module, name in _source_unit_suffixed_constants()
-        if (module, name) not in UNIT_SUFFIXED_ALLOWED
-    ]
     assert not constants, f"{'; '.join(constants)} carry a unit; use a timedelta"
-
-
-def test_every_unit_suffixed_constant_allowed_is_still_defined() -> None:
-    constants = _source_unit_suffixed_constants()
-    stale = [f"{module}: {name}" for module, name in sorted(UNIT_SUFFIXED_ALLOWED - set(constants))]
-    assert not stale, f"{'; '.join(stale)} are no longer defined; drop them"
 
 
 def test_unit_suffixed_constants_are_found_only_at_module_level() -> None:
@@ -1266,12 +1213,13 @@ def _private_imports(source: str) -> list[tuple[str, str]]:
     ]
 
 
-def _source_private_imports() -> list[tuple[str, str, str]]:
-    return [
+@cache
+def _source_private_imports() -> tuple[tuple[str, str, str], ...]:
+    return tuple(
         (path.relative_to(SOURCE).as_posix(), module, name)
         for path in sorted(SOURCE.rglob("*.py"))
         for module, name in _private_imports(path.read_text())
-    ]
+    )
 
 
 def test_no_module_imports_a_name_private_to_another_unless_allowed() -> None:
@@ -1313,12 +1261,12 @@ def test_neither_the_domain_nor_the_protocol_may_import_execution() -> None:
     contract = _contract("Neither the domain nor the protocol uses execution")
     assert contract["type"] == "forbidden"
     assert set(contract["source_modules"]) == {"orbit.agent.domain", "orbit.protocol"}
-    assert _forbids(contract["forbidden_modules"], "orbit.execution")
+    assert "orbit.execution" in contract["forbidden_modules"]
 
 
 def test_only_the_cli_may_import_telemetry() -> None:
     contract = _contract("Only the CLI uses telemetry")
-    assert _forbids(contract["forbidden_modules"], "orbit.telemetry")
+    assert "orbit.telemetry" in contract["forbidden_modules"]
     assert _top_level() - set(contract["source_modules"]) == {"orbit.cli", "orbit.telemetry"}
 
 
@@ -1418,15 +1366,15 @@ def _is_verb_named(name: str, verbs: Verbs) -> bool:
     )
 
 
-def _noun_names(names: set[str], verbs: Verbs) -> set[str]:
+def _noun_names(names: Set[str], verbs: Verbs) -> set[str]:
     return {name for name in names if not _is_verb_named(_bare_name(name), verbs)}
 
 
-def _misnamed(names: set[str], verbs: Verbs, baseline: set[str]) -> list[str]:
+def _misnamed(names: Set[str], verbs: Verbs, baseline: set[str]) -> list[str]:
     return sorted(_noun_names(names, verbs) - baseline)
 
 
-def _stale(names: set[str], verbs: Verbs, baseline: set[str]) -> list[str]:
+def _stale(names: Set[str], verbs: Verbs, baseline: set[str]) -> list[str]:
     return sorted(baseline - _noun_names(names, verbs))
 
 
@@ -1435,12 +1383,13 @@ def _module_name(path: Path) -> str:
     return ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
 
 
-def _source_function_names() -> set[str]:
-    return {
+@cache
+def _source_function_names() -> frozenset[str]:
+    return frozenset(
         key
         for path in SOURCE.rglob("*.py")
         for key in _module_function_names(path.read_text(), _module_name(path))
-    }
+    )
 
 
 def test_every_function_orbit_names_starts_with_a_verb_unless_the_baseline_lists_it() -> None:
@@ -1592,12 +1541,8 @@ def _web_noun_names_in_use(verbs: frozenset[str]) -> list[tuple[int, str]]:
     ]
 
 
-def _web_misnamed(
-    found: list[tuple[int, str]], baseline: set[str], kept: Collection[str]
-) -> list[str]:
-    return [
-        f"{key} (line {number})" for number, key in found if key not in baseline and key not in kept
-    ]
+def _web_misnamed(found: list[tuple[int, str]], baseline: set[str]) -> list[str]:
+    return [f"{key} (line {number})" for number, key in found if key not in baseline]
 
 
 def _web_stale(found: list[tuple[int, str]], baseline: set[str]) -> list[str]:
@@ -1607,11 +1552,10 @@ def _web_stale(found: list[tuple[int, str]], baseline: set[str]) -> list[str]:
 def test_every_web_function_starts_with_a_verb_unless_the_web_baseline_lists_it() -> None:
     config = _function_names_config()
     found = _web_noun_names_in_use(frozenset(config["verbs"]))
-    misnamed = _web_misnamed(found, set(config["web_nouns"]), WEB_NAMES_KEPT)
+    misnamed = _web_misnamed(found, set(config["web_nouns"]))
     assert not misnamed, (
         f"{', '.join(misnamed)} should start with a verb from {FUNCTION_NAMES.name}, or with "
-        f"{', '.join(sorted(WEB_QUESTION_WORDS))}, or be listed in WEB_NAMES_KEPT with why its "
-        "name stays"
+        f"{', '.join(sorted(WEB_QUESTION_WORDS))}"
     )
 
 
@@ -1620,17 +1564,6 @@ def test_the_web_noun_baseline_lists_only_noun_names_still_in_use() -> None:
     found = _web_noun_names_in_use(frozenset(config["verbs"]))
     stale = _web_stale(found, set(config["web_nouns"]))
     assert not stale, f"drop {', '.join(stale)} from the web_nouns in {FUNCTION_NAMES.name}"
-
-
-def _stale_kept(kept: Collection[str], named: Collection[str]) -> list[str]:
-    return sorted(set(kept) - set(named))
-
-
-def test_every_web_name_kept_is_still_a_function_either_names_contract_reports() -> None:
-    verbs = frozenset(_function_names_config()["verbs"])
-    named = [key for _, key in _web_noun_name_keys() + _web_noun_names_in_use(verbs)]
-    stale = _stale_kept(WEB_NAMES_KEPT, named)
-    assert not stale, f"drop {', '.join(stale)} from WEB_NAMES_KEPT"
 
 
 def test_the_web_noun_baseline_grows_no_larger_than_its_pinned_size() -> None:
@@ -1682,29 +1615,13 @@ def test_a_newly_added_noun_named_web_function_fails_however_it_is_declared() ->
 def test_a_noun_named_web_function_the_web_baseline_lists_passes() -> None:
     found = _web_noun_keys(EXAMPLE_WEB_FUNCTIONS, "src/a.ts", EXAMPLE_WEB_VERBS)
     baseline = {"src/a.ts:copiedNote", "src/a.ts:sent", "src/a.ts:main", "src/a.ts:gone"}
-    assert _web_misnamed(found, baseline, set()) == [
+    assert _web_misnamed(found, baseline) == [
         "src/a.ts:detailTitle (line 1)",
         "src/a.ts:pagingNote (line 2)",
         "src/a.ts:prettyJson (line 3)",
         "src/a.ts:detailBody (line 6)",
         "src/a.ts:_bodyText (line 12)",
     ]
-
-
-def test_a_noun_named_web_function_kept_passes_and_unkept_is_reported() -> None:
-    found = _web_noun_keys(EXAMPLE_WEB_FUNCTIONS, "src/a.ts", EXAMPLE_WEB_VERBS)
-    others = {
-        f"src/a.ts:{name}"
-        for name in ("detailTitle", "pagingNote", "prettyJson", "copiedNote", "_bodyText")
-    } | {"src/a.ts:sent", "src/a.ts:main"}
-    assert _web_misnamed(found, others, {"src/a.ts:detailBody"}) == []
-    assert _web_misnamed(found, others, set()) == ["src/a.ts:detailBody (line 6)"]
-
-
-def test_a_web_name_kept_that_no_reported_function_has_is_stale() -> None:
-    kept = {"src/a.ts:detailBody", "src/a.ts:payloadOf", "src/a.ts:gone"}
-    named = ["src/a.ts:detailBody", "src/b.ts:gone", "src/a.ts:payloadOf"]
-    assert _stale_kept(kept, named) == ["src/a.ts:gone"]
 
 
 EXAMPLE_WEB_NOUN = "export function listed(): string[] {\n"
@@ -1714,12 +1631,12 @@ def test_a_web_noun_name_baselined_in_one_file_still_fails_in_another() -> None:
     found = _web_noun_keys(EXAMPLE_WEB_NOUN, "src/a.ts", EXAMPLE_WEB_VERBS) + _web_noun_keys(
         EXAMPLE_WEB_NOUN, "src/b.ts", EXAMPLE_WEB_VERBS
     )
-    assert _web_misnamed(found, {"src/a.ts:listed"}, set()) == ["src/b.ts:listed (line 1)"]
+    assert _web_misnamed(found, {"src/a.ts:listed"}) == ["src/b.ts:listed (line 1)"]
 
 
 def test_a_web_noun_name_baselined_for_its_own_file_passes() -> None:
     found = _web_noun_keys(EXAMPLE_WEB_NOUN, "src/b.ts", EXAMPLE_WEB_VERBS)
-    assert _web_misnamed(found, {"src/a.ts:listed", "src/b.ts:listed"}, set()) == []
+    assert _web_misnamed(found, {"src/a.ts:listed", "src/b.ts:listed"}) == []
 
 
 def test_a_web_baseline_key_goes_stale_when_only_another_file_has_the_name() -> None:
@@ -2247,10 +2164,13 @@ def _defaulted_annotations(tree: ast.AST) -> Iterator[tuple[ast.expr | None, ast
                 )
 
 
+LAMBDA_MARK = re.compile(r"\blambda\b")
+
+
 def _lambda_none_change_callbacks(source: str) -> list[int]:
     return sorted(
         line
-        for annotation, value, line in _defaulted_annotations(ast.parse(source))
+        for annotation, value, line in _defaulted_annotations(_parse_marked(source, LAMBDA_MARK))
         if _is_change_callback(annotation) and _is_lambda_none(value)
     )
 

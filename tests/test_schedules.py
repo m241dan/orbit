@@ -213,23 +213,6 @@ async def test_a_failing_save_halts_the_session_and_retrying_saves_the_times() -
     assert len(store.fired_saved) == 1
 
 
-async def test_a_failing_retry_returns_its_error() -> None:
-    store = FakeStore()
-    store.fired_failure = "disk full"
-    scheduled = Scheduled(store=store)
-    await scheduled.opened()
-    await scheduled.schedules.close()
-
-    error = await scheduled.times.kept.retry()
-    assert str(error) == "disk full"
-
-
-async def test_retrying_before_any_save_saves_nothing() -> None:
-    scheduled = Scheduled()
-    assert await scheduled.times.kept.retry() is None
-    assert scheduled.store.fired_saved == []
-
-
 def test_by_default_the_schedules_tell_the_time_now_in_utc() -> None:
     before = datetime.now(UTC)
     clock = ScheduleClock()

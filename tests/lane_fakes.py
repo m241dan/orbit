@@ -29,9 +29,6 @@ def running(event: Event) -> bool:
             return False
 
 
-async def no_work() -> None: ...
-
-
 class Hearing(ReviewLane):
     """A review lane on :attr:`tasks` that notes how it hears each task ended, as which state,
     and reviews none."""

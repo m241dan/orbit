@@ -98,11 +98,9 @@ their own baseline, `web_nouns`, as [the web app's code](web-frontend.md#names) 
 Units live in types, as the `code-style` skill says, so a module-level duration is a
 `timedelta` named for what it is, such as `PING_INTERVAL` or `STOP_GRACE`, and a call that takes
 a float of seconds passes its `.total_seconds()`. A contract in `tests/test_contracts.py` fails on
-a module-level constant under `src/orbit` named `*_SECONDS` or `*_MS`, asking for a timedelta,
-unless it's on `UNIT_SUFFIXED_ALLOWED`: plain numbers that cross a boundary, such as a config key
-or an environment variable another program reads. The list is empty: `SILENT_CALL_TIMEOUT`, which the
-Claude CLI reads in milliseconds, is a timedelta converted where it crosses. An allowed entry no
-module defines any more fails too.
+a module-level constant under `src/orbit` named `*_SECONDS` or `*_MS`, asking for a timedelta. A
+duration another program reads as a plain number is converted where it crosses, as
+`SILENT_CALL_TIMEOUT` is, which the Claude CLI reads in milliseconds.
 
 ## No comments
 

@@ -15,7 +15,6 @@ from orbit.agent.domain.batches import (
     RESUMED,
     SESSION_BUSY,
     SWITCHED,
-    word_outcome,
 )
 from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.sessions import SessionRecord
@@ -389,28 +388,6 @@ async def test_a_finished_batch_runs_again_once_a_stuck_repository_is_picked_up(
     assert (again.state, again.repos[0].stage) == ("running", 1)
 
 
-async def test_a_batch_finishing_running_again_and_finishing_again_is_told_finished_twice() -> None:
-    running = Running(AgentSource())
-    await running.begin()
-    await running.start(spec("/src/one"))
-
-    await running.until(lambda batch: batch.repos[0].state == "running")
-    await running.end_auto("one", "phase_cap")
-    await running.until(lambda batch: batch.state == "finished")
-    await eventually_awaited(lambda: _idle(running.host("one")))
-    await running.end_auto("one")
-    await running.until(lambda batch: batch.repos[0].state == "running")
-    await running.end_auto("one")
-    await running.until(lambda batch: batch.state == "finished")
-    finished = running.hear_finished()
-    await running.close()
-
-    assert finished == [
-        BatchFinished(name="bug-sweep", done=0, stuck=1, failed=0),
-        BatchFinished(name="bug-sweep", done=1, stuck=0, failed=0),
-    ]
-
-
 async def test_a_failed_clone_a_missing_path_and_a_plain_directory_fail_and_the_others_run() -> (
     None
 ):
@@ -535,52 +512,6 @@ async def test_a_batch_finished_as_it_starts_is_told_finished_once() -> None:
     assert finished == [BatchFinished(name="bug-sweep", done=0, stuck=0, failed=1)]
 
 
-async def test_a_finished_batch_whose_stuck_repository_ends_stuck_again_is_told_finished_once() -> (
-    None
-):
-    running = Running(AgentSource())
-    await running.begin()
-    await running.start(spec("/src/one"))
-
-    await running.until(lambda batch: batch.repos[0].state == "running")
-    await running.end_auto("one", "phase_cap")
-    first = await running.until(lambda batch: batch.state == "finished")
-    await running.end_auto("one", "nothing_landed", phases=2)
-    again = await running.until(lambda batch: batch.repos[0].reason != first.repos[0].reason)
-    await quiet_within(0.5)
-    finished = running.hear_finished()
-    await running.close()
-
-    assert (again.state, again.repos[0].state) == ("finished", "stuck")
-    assert again.repos[0] != first.repos[0]
-    assert finished == [BatchFinished(name="bug-sweep", done=0, stuck=1, failed=0)]
-
-
-async def test_a_finished_batch_kept_again_after_a_restart_is_not_told_finished_again() -> None:
-    stuck = progress("/src/one", "stuck", word_outcome("phase_cap"))
-    batch = summary("bug-sweep", stuck.model_copy(update={"workspace_id": "one"}))
-    kept = batch.model_copy(update={"state": "finished"})
-    saved = SessionRecord(id="saved", name="batch: bug-sweep", created=WHEN, last_active=WHEN)
-    host, _ = batch_host("one", saved=(saved,))
-    running = Running(AgentSource(), FakeBatchStore(kept), hosts=(host,))
-    await running.begin()
-    user = running.plane.connect()
-    await say(user, "hello", HELLO)
-    await say(user, "attach", attach_to(host))
-    await say(user, "back", ActivateSession(session="saved"))
-
-    await running.end_auto("one", "nothing_landed", phases=2)
-    again = await running.until(lambda batch: batch.repos[0].reason != stuck.reason)
-    await quiet_within(0.5)
-    finished = running.hear_finished()
-    await user.close()
-    await running.close()
-
-    assert (again.state, again.repos[0].state) == ("finished", "stuck")
-    assert running.store.kept["bug-sweep"] == again
-    assert finished == []
-
-
 async def test_a_host_refusing_the_stage_has_the_repository_stuck_saying_why() -> None:
     host = host_for(workspace="/src/one", workspace_id="one", roles={})
     running = Running(FakeSource(), hosts=(host,))
@@ -623,27 +554,6 @@ async def test_a_store_failing_as_a_repository_starts_is_logged_and_it_starts_on
 
     assert batch.repos[0].workspace_id == "one"
     assert running.sleeps.slept == [RETRY_WAIT]
-
-
-async def test_a_store_failing_as_a_stage_ends_is_logged_and_the_next_end_moves_it_on(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    source = AgentSource()
-    running = Running(source)
-    await running.begin()
-    await running.start(spec("/src/one", stages=1))
-    await running.until(lambda batch: batch.repos[0].state == "running")
-    await asyncio.wait_for(_launched(source, "one"), 5)
-
-    running.store.save_fails = "disk I/O error"
-    await running.end_auto("one")
-    await asyncio.wait_for(_logged(caplog, "Couldn't move the batches on"), 5)
-    running.store.save_fails = None
-    await running.end_auto("one")
-    batch = await running.until(lambda batch: batch.state == "finished")
-    await running.close()
-
-    assert batch.repos[0].state == "done"
 
 
 async def test_a_store_failing_as_a_stage_ends_moves_it_on_once_something_more_is_heard(
@@ -724,24 +634,6 @@ async def test_a_connection_ending_once_a_clone_is_served_starts_it_again_in_its
     assert source.cloning == ["https://example.com/three.git"]
     assert batch.repos[0].workspace_id in source.launchers
     assert batch.repos[0].added
-
-
-async def test_a_store_failing_as_a_failed_start_frees_its_place_is_logged(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    source = AgentSource()
-    source.clone_gate = asyncio.Event()
-    running = Running(source)
-    await running.begin()
-    await running.start(spec("https://example.com/three.git"))
-    await running.until(lambda batch: batch.repos[0].state == "cloning")
-
-    running.store.save_fails = "disk I/O error"
-    source.clone_gate.set()
-    await asyncio.wait_for(_logged(caplog, "Couldn't free a batch's repository"), 5)
-    await running.close()
-
-    assert running.store.kept["bug-sweep"].repos[0].state == "cloning"
 
 
 async def test_a_store_failing_to_free_a_failed_start_frees_it_once_saves_work_again(

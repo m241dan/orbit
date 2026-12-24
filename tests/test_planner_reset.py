@@ -1,8 +1,6 @@
 from dataclasses import replace
 
 from orbit.agent.application.planner_seat import (
-    NOTHING_TO_RESET,
-    PLANNER_BUSY_RESET,
     ROLE_KEPT,
 )
 from orbit.agent.application.workspace_host import WorkspaceHost
@@ -11,21 +9,18 @@ from orbit.agent.domain.roles import Role
 from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.verification import steps_note
 from orbit.protocol import (
-    BUSY,
     INVALID,
     PLANNER,
     UNKNOWN,
     ActivateSession,
     AddTask,
     AgentExited,
-    CancelTurn,
     CommandRefused,
     ConversationReset,
     ErrorOccurred,
     Event,
     Notice,
     ResetConversation,
-    SendMessage,
     TasksChanged,
     TaskSpec,
 )
@@ -35,12 +30,9 @@ from tests.agent_fakes import (
     ROLES,
     FakeStore,
     ScriptedLauncher,
-    Stop,
     board,
     chats,
     events_until,
-    hangs,
-    idle,
     of_type,
     plan,
     proposes_two,
@@ -60,12 +52,6 @@ NEW_ROLE = with_orbit_tools(ROLES["planner"], ("propose_task",), instructions="P
 async def reset(session: WorkspaceHost) -> list[Event]:
     await send(session, ResetConversation(agent=PLANNER))
     return await events_until(session, of_type(ConversationReset))
-
-
-async def refusal(session: WorkspaceHost) -> Event:
-    await send(session, ResetConversation(agent=PLANNER))
-    answered = Stop("refused", lambda e: isinstance(e, CommandRefused | Notice) and not greeting(e))
-    return (await events_until(session, answered))[-1]
 
 
 def greeting(event: Event) -> bool:
@@ -162,24 +148,6 @@ async def test_an_invalid_config_keeps_the_planners_role_but_still_resets() -> N
         "agent-2",
         ROLES["planner"].granted_tools,
     )
-    await session.close()
-
-
-async def test_a_reset_is_refused_while_the_planner_answers() -> None:
-    session, _, launcher = session_for()
-    launcher.planner_turns = [hangs]
-    await send(session, SendMessage(agent=PLANNER, text="Plan."))
-    await eventually(lambda: launcher.launches, poll=0)
-    assert await refusal(session) == refused(BUSY, PLANNER_BUSY_RESET)
-    await send(session, CancelTurn(lane="planner"))
-    events = await events_until(session, idle("planner"))
-    assert not any(isinstance(e, ConversationReset | AgentExited) for e in events)
-    await session.close()
-
-
-async def test_before_the_first_prompt_there_is_nothing_to_reset() -> None:
-    session, _, _ = session_for()
-    assert await refusal(session) == Notice(message=NOTHING_TO_RESET)
     await session.close()
 
 

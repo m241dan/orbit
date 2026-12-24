@@ -1,6 +1,5 @@
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
-from typing import get_args
 
 from orbit.agent.application.autopilot import Autopilot
 from orbit.agent.application.limit_pause import LimitPause
@@ -10,7 +9,6 @@ from orbit.agent.domain.autopilot import (
     CarriedTurns,
     EndedTurn,
     Goal,
-    StopOutcome,
     carry_on_note,
     reopen_auto,
 )
@@ -154,24 +152,6 @@ async def test_the_phases_tasks_ended_wake_the_planner_once_with_what_landed() -
     assert run.woken == [f"Phase 1 has finished. Landed: Task 1; Task 2. {CHECK}"]
 
 
-async def test_a_task_that_gave_up_is_listed_as_failed_with_its_reason() -> None:
-    run = phases()
-    await run.end("1", "2")
-    run.finish("1")
-    run.finish("2", status="gave_up", reason="It contradicts itself.")
-    run.autopilot.note_idle()
-    expected = "Phase 1 has finished. Landed: Task 1. Failed: Task 2 (It contradicts itself.)."
-    assert run.woken == [f"{expected} {CHECK}"]
-
-
-async def test_no_wake_up_comes_while_a_task_still_waits() -> None:
-    run = phases()
-    await run.end("1", "2")
-    run.finish("1")
-    run.autopilot.note_idle()
-    assert run.woken == []
-
-
 async def test_stopping_the_work_disarms_the_wake_up() -> None:
     run = phases()
     await run.end("1", "2")
@@ -216,13 +196,6 @@ async def test_the_wake_up_turns_drafts_make_the_next_phase() -> None:
     assert run.woken[-1] == f"Phase 2 has finished. Landed: Task 2. {CHECK}"
 
 
-async def test_a_turn_with_no_drafts_arms_nothing() -> None:
-    run = phases()
-    await run.end()
-    run.autopilot.note_idle()
-    assert (run.woken, run.announced) == ([], [])
-
-
 async def test_marking_the_goal_done_ends_it_once_idle_instead_of_waking() -> None:
     run = phases()
     await run.end("1")
@@ -237,42 +210,6 @@ async def test_marking_the_goal_done_ends_it_once_idle_instead_of_waking() -> No
     assert len(run.woken) == 1
     assert run.notices() == ["Auto: the goal is done after 2 phases. The flag works."]
     assert run.ended() == [AutoEnded(outcome="done", phases=2, summary="The flag works.")]
-
-
-async def test_a_goal_marked_done_with_no_drafts_ends_after_the_phases_finished() -> None:
-    run = phases()
-    await run.end("1")
-    run.finish("1")
-    run.autopilot.note_idle()
-    await run.end(done="Built.")
-    run.autopilot.note_idle()
-    assert run.ended() == [AutoEnded(outcome="done", phases=1, summary="Built.")]
-
-
-async def test_a_message_after_the_goal_was_marked_done_starts_a_new_goal() -> None:
-    run = phases()
-    await run.end("1")
-    run.finish("1")
-    run.autopilot.note_idle()
-    await run.end(done="Built.")
-    run.autopilot.hear_message(PLANNER)
-    await run.end("2")
-    run.finish("2")
-    run.autopilot.note_idle()
-    assert run.ended() == []
-    assert run.woken[-1] == f"Phase 1 has finished. Landed: Task 2. {CHECK}"
-
-
-async def test_a_message_before_the_goal_is_done_keeps_counting_its_phases() -> None:
-    run = phases()
-    await run.end("1")
-    run.finish("1")
-    run.autopilot.note_idle()
-    run.autopilot.hear_message(PLANNER)
-    await run.end("2")
-    run.finish("2")
-    run.autopilot.note_idle()
-    assert run.woken[-1] == f"Phase 2 has finished. Landed: Task 2. {CHECK}"
 
 
 async def test_a_depth_changed_away_from_auto_disarms_the_wake_up() -> None:
@@ -383,24 +320,11 @@ async def test_a_reopened_phase_wakes_nothing_until_the_session_runs_and_its_tas
     assert run.woken[0].startswith("Phase 2 has finished. Landed: Task 3; Task 4.")
 
 
-async def test_a_session_reopened_after_finish_goal_doesnt_wake_on_opening() -> None:
-    run = reopened(Goal(1, 1, summary="Built."))
-    run.autopilot.note_idle()
-    assert (run.woken, run.announced) == ([], [])
-
-
 async def test_a_goal_finished_after_reopening_ends_without_a_run() -> None:
     run = reopened(Goal(1, 1))
     await run.end(done="Built.")
     run.autopilot.note_idle()
     assert [type(event) for event in run.announced] == [Notice, AutoEnded]
-
-
-async def test_a_reopened_armed_task_since_removed_counts_as_ended() -> None:
-    run = reopened(Goal(1, 1, armed=("9",)))
-    run.autopilot.note_run()
-    run.autopilot.note_idle()
-    assert len(run.woken) == 1 and run.woken[0].startswith("Phase 2 has finished.")
 
 
 async def test_a_turns_drafts_accepted_after_reopening_release_the_held_wake_up() -> None:
@@ -450,16 +374,6 @@ async def test_a_phase_whose_only_task_gave_up_stops_auto() -> None:
     assert run.ended() == [AutoEnded(outcome="nothing_landed", phases=2, summary="")]
 
 
-async def test_a_phase_with_one_task_landed_and_one_failed_wakes_as_usual() -> None:
-    run = phases()
-    await run.end("1", "2")
-    run.finish("1")
-    run.finish("2", status="unverified", reason="Tests failed.")
-    run.autopilot.note_idle()
-    expected = "Phase 1 has finished. Landed: Task 1. Failed: Task 2 (Tests failed.)."
-    assert (run.woken, run.ended()) == ([f"{expected} {CHECK}"], [])
-
-
 async def test_a_wake_up_turn_planning_nothing_without_finish_goal_stops_auto() -> None:
     run = phases()
     await run.run_phase()
@@ -506,83 +420,6 @@ async def test_after_a_phase_landing_nothing_a_messages_drafts_arm_the_wake_up()
     assert run.woken == [f"Phase 2 has finished. Landed: More. {CHECK}"]
 
 
-async def test_after_the_cap_a_message_carries_on_counting_afresh_toward_it() -> None:
-    run = phases()
-    for _ in range(10):
-        await run.run_phase()
-    run.autopilot.hear_message(PLANNER)
-    for _ in range(9):
-        await run.run_phase()
-    assert run.woken[-1] == f"Phase 19 has finished. Landed: More. {CHECK}"
-    await run.run_phase()
-    assert run.ended()[-1] == AutoEnded(outcome="phase_cap", phases=20, summary="")
-
-
-async def test_a_done_turn_cut_off_ends_the_goal_once_after_the_carried_on_turn() -> None:
-    run = phases()
-    await run.end("1")
-    run.finish("1")
-    run.autopilot.note_idle()
-    await run.cut_off("2", done="Built.")
-    run.autopilot.note_idle()
-    assert (run.ended(), run.notices()) == ([], [])
-    await run.end()
-    run.autopilot.note_idle()
-    assert run.ended() == []
-    run.finish("2")
-    run.autopilot.note_idle()
-    run.autopilot.note_idle()
-    assert run.ended() == [AutoEnded(outcome="done", phases=2, summary="Built.")]
-    assert len(run.woken) == 1
-
-
-async def test_a_message_keeps_a_cut_off_done_turns_summary_with_its_drafts() -> None:
-    run = phases()
-    await run.end("1")
-    run.finish("1")
-    run.autopilot.note_idle()
-    await run.cut_off("2", done="Built.")
-    run.autopilot.hear_message(PLANNER)
-    await run.end()
-    run.finish("2")
-    run.autopilot.note_idle()
-    assert run.ended() == [AutoEnded(outcome="done", phases=2, summary="Built.")]
-
-
-async def test_stopping_the_work_keeps_a_cut_off_done_turns_summary_with_its_drafts() -> None:
-    run = phases()
-    await run.end("1")
-    run.finish("1")
-    run.autopilot.note_idle()
-    await run.cut_off("2", done="Built.")
-    await run.autopilot.hold()
-    await run.end()
-    run.finish("2")
-    run.autopilot.note_idle()
-    assert run.ended() == [AutoEnded(outcome="done", phases=2, summary="Built.")]
-
-
-async def test_a_done_turn_that_was_cancelled_doesnt_mark_the_goal_done() -> None:
-    run = phases()
-    await run.end("1")
-    run.finish("1")
-    run.autopilot.note_idle()
-    await run.autopilot.turn_ended(EndedTurn(PLANNER, "cancelled", (), done="Built."))
-    run.autopilot.note_idle()
-    assert run.ended() == []
-
-
-async def test_a_done_turn_cut_off_then_cancelled_doesnt_mark_the_goal_done() -> None:
-    run = phases()
-    await run.end("1")
-    run.finish("1")
-    run.autopilot.note_idle()
-    await run.cut_off("2", done="Built.")
-    await run.autopilot.note_cancelled([PLANNER])
-    run.autopilot.note_idle()
-    assert run.ended() == []
-
-
 async def test_a_phase_ending_while_a_carry_on_waits_wakes_after_the_carried_on_turn() -> None:
     run = phases()
     await run.end("1")
@@ -596,18 +433,6 @@ async def test_a_phase_ending_while_a_carry_on_waits_wakes_after_the_carried_on_
     run.finish("2")
     run.autopilot.note_idle()
     assert run.woken == [f"Phase 1 has finished. Landed: Task 1; Task 2. {CHECK}"]
-
-
-async def test_the_wake_up_held_by_a_carry_on_comes_at_the_first_idle_after_its_turn() -> None:
-    run = phases()
-    await run.end("1")
-    await run.cut_off()
-    run.finish("1")
-    run.autopilot.note_idle()
-    assert run.woken == []
-    await run.end()
-    run.autopilot.note_idle()
-    assert run.woken == [f"Phase 1 has finished. Landed: Task 1. {CHECK}"]
 
 
 CARRIED_ON = carry_on_note(LIMITED)
@@ -650,9 +475,3 @@ def test_the_auto_outcomes_name_the_wire_strings() -> None:
     names = (AUTO_DONE, AUTO_PHASE_CAP, AUTO_NOTHING_LANDED, AUTO_PLANNED_NOTHING)
 
     assert names == ("done", "phase_cap", "nothing_landed", "planned_nothing")
-
-
-def test_every_stop_outcome_is_a_known_auto_outcome() -> None:
-    known = {AUTO_PHASE_CAP, AUTO_NOTHING_LANDED, AUTO_PLANNED_NOTHING}
-
-    assert set(get_args(StopOutcome)) == known

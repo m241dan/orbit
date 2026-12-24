@@ -1,5 +1,4 @@
 import os
-import ssl
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -71,13 +70,6 @@ def fake_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
 @pytest.fixture
 def limited_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     return know_runtime(monkeypatch, tmp_path, LIMITED_RUNTIME, LimitedLauncher)
-
-
-@dataclass
-class FakeClient:
-    url: str
-    token_file: Path | None
-    ssl_context: ssl.SSLContext | None = None
 
 
 HELLO = CommandEnvelope(

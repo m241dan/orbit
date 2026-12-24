@@ -742,7 +742,7 @@ async def test_a_claim_left_queued_when_the_run_times_out_is_answered() -> None:
             calls.append(asyncio.ensure_future(runs[0].handle("complete_task", {"summary": "x"})))
             await asyncio.sleep(0)
 
-    agent_run, running = await started("coder", claims_at_the_timeout, timeout_minutes=0.005)
+    agent_run, running = await started("coder", claims_at_the_timeout, timeout_minutes=0.002)
     runs.append(agent_run)
     outcome = await asyncio.wait_for(running, 5)
     assert outcome.status == "error"
@@ -755,9 +755,9 @@ async def test_a_run_that_runs_out_of_time_ends_in_error_saying_so() -> None:
     async def publish(event: Event) -> None:
         events.append(event)
 
-    _, running = await started("coder", publish, timeout_minutes=0.005)
+    _, running = await started("coder", publish, timeout_minutes=0.002)
     outcome = await asyncio.wait_for(running, 5)
-    message = "agent-1 ran out of time (0.005 minutes)."
+    message = "agent-1 ran out of time (0.002 minutes)."
     assert (outcome.status, outcome.detail) == ("error", message)
     assert [e for e in events if isinstance(e, ErrorOccurred)] == [
         ErrorOccurred(agent_id="agent-1", code=TIMED_OUT, message=message)
@@ -799,7 +799,7 @@ async def checking_with(
 
 async def test_a_check_still_running_when_the_run_times_out_is_stopped() -> None:
     step = HangingStep()
-    running, call = await checking_with(step, timeout_minutes=0.005)
+    running, call = await checking_with(step, timeout_minutes=0.002)
     outcome = await asyncio.wait_for(running, 5)
     assert step.stopped and outcome.status == "error"
     assert await asyncio.wait_for(call, 5) == RUN_ENDED

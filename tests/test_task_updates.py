@@ -25,10 +25,10 @@ from tests.agent_fakes import (
     attach_to,
     board,
     claims_done,
-    delivered,
     frontend,
     host_for,
     next_board,
+    queued_envelopes,
     run,
     session_for,
     snapshot_of,
@@ -101,7 +101,7 @@ async def caught_up(store: FakeStore, since: int) -> list[EventEnvelope]:
     attaching = attach_to(session, OPEN)
     await frontend(session).send(CommandEnvelope(command_id=ATTACH_ID, payload=attaching))
     await session.close()
-    return delivered(session)
+    return queued_envelopes(session)
 
 
 def first_board(store: FakeStore) -> tuple[int, tuple[TaskState, ...]]:

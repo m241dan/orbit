@@ -40,11 +40,11 @@ from tests.agent_fakes import (
     GatedLog,
     Ticks,
     attach_to,
-    delivered,
     frontend,
     host_for,
     notice,
     publish,
+    queued_envelopes,
     reasoning,
     served,
 )
@@ -265,7 +265,7 @@ async def reconnected(
     session = host_for(store=store, clock=Ticks(), new_id=lambda: OPEN, workspace="/work")
     await rejoin(session, since, attach)
     await session.close()
-    return delivered(session)
+    return queued_envelopes(session)
 
 
 GREETING_NOTE = Notice(message=NO_STEPS_NOTE)
@@ -296,12 +296,12 @@ async def test_events_still_to_be_written_are_caught_up_on_once() -> None:
     await store.waiting.wait()
     await publish(session, Notice(message="b"))
     await publish(session, Notice(message="c"))
-    delivered(session)
+    queued_envelopes(session)
     await rejoin(session, 1)
     store.gate.set()
     await session.close()
 
-    replayed = [e for e in delivered(session) if isinstance(e.payload, Notice)]
+    replayed = [e for e in queued_envelopes(session) if isinstance(e.payload, Notice)]
     assert [(e.seq, e.payload) for e in replayed if e.payload != GREETING_NOTE] == [
         (2, Notice(message="b")),
         (3, Notice(message="c")),
@@ -349,7 +349,7 @@ async def test_a_hello_gets_nothing_it_missed_until_it_attaches() -> None:
     await frontend(session).send(CommandEnvelope(command_id=HELLO_ID, payload=hello))
     await session.close()
 
-    assert kinds(delivered(session)) == [Welcome, Catalog]
+    assert kinds(queued_envelopes(session)) == [Welcome, Catalog]
 
 
 async def test_a_frontend_ahead_of_the_log_gets_a_snapshot() -> None:

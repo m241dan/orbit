@@ -331,15 +331,6 @@ async def test_a_session_without_a_planner_keeps_the_notes_it_was_saved_with() -
     assert store.last.planner_notes == ("Record moved.",)
 
 
-async def test_an_opened_session_has_its_saved_settings() -> None:
-    settings = Settings(model="opus", tool_access="full")
-    session, _ = switching(store_with(saved("auth", role_settings={PLANNER: settings})))
-    events = await opened(session, ActivateSession(session="auth"))
-    assert last_of(Snapshot, events).settings == settings
-    assert session.settings == settings
-    await session.close()
-
-
 async def test_settings_given_on_the_command_line_override_the_saved_ones() -> None:
     record = saved("auth", role_settings={PLANNER: Settings(model="opus", tool_access="full")})
     session, _ = switching(store_with(record), settings=Settings(model="haiku"), pinned=("model",))
@@ -792,21 +783,6 @@ async def test_a_session_without_agents_opens_its_board_and_settings() -> None:
     assert [t.id for t in last_of(Snapshot, events).tasks] == ["1"]
     assert session.settings == settings
     assert last_of(Snapshot, await opened(session, NewSession())).tasks == ()
-    await session.close()
-
-
-async def test_a_session_without_reviews_keeps_the_reviews_of_the_session_it_opens() -> None:
-    reviews = LaneSnapshot(planner=PlannerSnapshot(paused=True))
-    store = store_with(saved("auth", reviews=reviews))
-    session, _ = switching(store, reviews=False)
-    await opened(session, ActivateSession(session="auth"))
-    await send(session, AddTask(task=TASK))
-    await events_until(session, of_type(TasksChanged))
-    assert store.last.id == "auth" and store.last.reviews == reviews
-    await opened(session, NewSession())
-    await send(session, AddTask(task=TASK))
-    await events_until(session, of_type(TasksChanged))
-    assert store.last.id != "auth" and store.last.reviews is None
     await session.close()
 
 

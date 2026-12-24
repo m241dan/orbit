@@ -1,6 +1,8 @@
 import asyncio
 from collections.abc import AsyncIterator, Callable
 
+import pytest
+
 from orbit.agent.application.batches import Batches, BatchRunner, RunnerParts
 from orbit.agent.domain.batches import DEPTH_CHANGED, word_outcome
 from orbit.protocol import (
@@ -14,6 +16,7 @@ from orbit.protocol import (
     EventEnvelope,
     Hello,
     PlannerDepthChanged,
+    SessionStateChanged,
     SessionSummary,
     WorkspaceEntry,
 )
@@ -42,12 +45,15 @@ WORKSPACES = (
 
 
 class ListedBatches(Batches):
-    """:class:`Batches` counting in ``listed`` how often they're read other than to update one."""
+    """:class:`Batches` counting in ``read`` how often they're read, and in ``listed`` how often
+    other than to update one."""
 
+    read = 0
     listed = 0
     _updating = 0
 
     async def list_batches(self) -> tuple[BatchSummary, ...]:
+        self.read += 1
         self.listed += self._updating == 0
         return await super().list_batches()
 
@@ -83,8 +89,14 @@ class CatalogFrontend:
         self._events.put_nowait(EventEnvelope(seq=self._seq, payload=event))
 
 
-class NoHosts:
+class CountedHosts:
+    """Hosts with no session open, counting how often they're asked which are in ``listed``."""
+
+    def __init__(self) -> None:
+        self.listed = 0
+
     def list_open_sessions(self) -> dict[str, str]:
+        self.listed += 1
         return {}
 
     def find_path(self, workspace_id: str) -> str | None:
@@ -114,11 +126,31 @@ def stopped_batches(state: RepoState, reason: str = "") -> FakeBatchStore:
     )
 
 
-def built(store: FakeBatchStore) -> tuple[BatchRunner, ListedBatches]:
+def built(
+    store: FakeBatchStore, hosts: CountedHosts | None = None
+) -> tuple[BatchRunner, ListedBatches]:
     batches = ListedBatches(store, FakeSource(), None, told)
     runner = BatchRunner(
-        batches, CatalogFrontend, FakeSource(), NoHosts(), RunnerParts(telemetry=NoTelemetry())
+        batches,
+        CatalogFrontend,
+        FakeSource(),
+        hosts or CountedHosts(),
+        RunnerParts(telemetry=NoTelemetry()),
     )
+    return runner, batches
+
+
+async def started_idle(hosts: CountedHosts) -> tuple[BatchRunner, ListedBatches]:
+    finished = summary("nightly", progress("/code/one", "done"))
+    stopped = summary("bug-sweep", progress("/code/two"))
+    store = FakeBatchStore(
+        finished.model_copy(update={"state": "finished"}),
+        stopped.model_copy(update={"state": "stopped"}),
+    )
+    runner, batches = built(store, hosts)
+    runner.start()
+    assert await quiet_within(5)
+    batches.read = 0
     return runner, batches
 
 
@@ -146,37 +178,43 @@ async def heard(store: FakeBatchStore, event: Event) -> tuple[list[RepoProgress]
     return [repo for batch in kept for repo in batch.repos], read
 
 
-async def test_work_changing_moves_only_the_repository_of_its_session_reading_no_batches() -> None:
-    repos, read = await heard(stopped_batches("stuck", CAPPED), BusyChanged(busy=True))
+@pytest.mark.parametrize(
+    ("event", "state", "reason", "moved", "reads"),
+    [
+        (
+            BusyChanged(busy=True),
+            "stuck",
+            CAPPED,
+            {"state": "running"},
+            0,
+        ),
+        (
+            PlannerDepthChanged(in_effect="behaviour"),
+            "running",
+            "",
+            {"state": "stuck", "reason": DEPTH_CHANGED},
+            1,
+        ),
+        (
+            AutoEnded(outcome="done", phases=1, summary=""),
+            "stuck",
+            CAPPED,
+            {"state": "queued", "reason": "", "stage": 1},
+            1,
+        ),
+    ],
+    ids=["work changing", "depth lost", "an ending"],
+)
+async def test_an_event_moves_only_the_repository_of_its_session_reading_no_other_batch(
+    event: Event, state: RepoState, reason: str, moved: dict[str, object], reads: int
+) -> None:
+    store = stopped_batches(state, reason)
+    before = [repo for batch in await store.list_batches() for repo in batch.repos]
 
-    assert [repo.state for repo in repos] == ["running", "stuck", "stuck"]
-    assert read == 0
+    repos, read = await heard(store, event)
 
-
-async def test_depth_lost_marks_only_the_repository_of_its_session_reading_it_alone() -> None:
-    repos, read = await heard(
-        stopped_batches("running"), PlannerDepthChanged(in_effect="behaviour")
-    )
-
-    assert [(repo.state, repo.reason) for repo in repos] == [
-        ("stuck", DEPTH_CHANGED),
-        ("running", ""),
-        ("running", ""),
-    ]
-    assert read == 1
-
-
-async def test_an_ending_moves_only_the_repository_of_its_session_reading_it_alone() -> None:
-    repos, read = await heard(
-        stopped_batches("stuck", CAPPED), AutoEnded(outcome="done", phases=1, summary="")
-    )
-
-    assert [(repo.state, repo.stage) for repo in repos] == [
-        ("queued", 1),
-        ("stuck", 0),
-        ("stuck", 0),
-    ]
-    assert read == 1
+    assert repos == [before[0].model_copy(update=moved), *before[1:]]
+    assert read == reads
 
 
 async def test_an_ending_heard_before_recovery_moves_only_the_repository_of_its_session() -> None:
@@ -194,3 +232,37 @@ async def test_an_ending_heard_before_recovery_moves_only_the_repository_of_its_
         ("stuck", 0),
         ("queued", 1),
     ]
+
+
+@pytest.mark.parametrize(
+    "event",
+    [
+        BusyChanged(busy=True),
+        AutoEnded(outcome="done", phases=1, summary=""),
+        PlannerDepthChanged(in_effect="behaviour"),
+        SessionStateChanged(session="today", active=True, state="running", viewers=1),
+    ],
+)
+async def test_an_event_of_a_session_no_batch_drives_gives_the_runner_nothing_to_do(
+    event: Event,
+) -> None:
+    hosts = CountedHosts()
+    runner, batches = await started_idle(hosts)
+    session = None if isinstance(event, SessionStateChanged) else "today"
+
+    runner.observe("one", EventEnvelope(seq=1, session=session, payload=event))
+    assert await quiet_within(5)
+    await runner.close()
+
+    assert (batches.read, hosts.listed) == (0, 0)
+
+
+async def test_a_check_asked_for_is_made_even_with_no_repository_running() -> None:
+    hosts = CountedHosts()
+    runner, _ = await started_idle(hosts)
+
+    runner.check()
+    assert await quiet_within(5)
+    await runner.close()
+
+    assert hosts.listed == 1

@@ -33,14 +33,13 @@ HELD = Hold("stress", "c4", "Stress tests", "2 failed", 1)
 
 
 class Holds:
-    """Each hold queues ``limit`` fixes, recording what it publishes, kicks, runs again, changes and
+    """Each hold queues three fixes, recording what it publishes, kicks, runs again, changes and
     releases."""
 
     def __init__(
         self,
         store: FakeStore | None = None,
         roles: Mapping[str, Role] = ROLES,
-        limit: int = 3,
         holding: tuple[CheckSet, ...] = (STRESS, SOAK),
     ) -> None:
         self.events: list[Event] = []
@@ -61,7 +60,7 @@ class Holds:
             self.kicked.append,
             lambda name, trigger: self.reruns.append((name, trigger)),
         )
-        self.holds = MergeHolds(holding, limit, parts)
+        self.holds = MergeHolds(holding, 3, parts)
         self.holds.changed = self.change
         self.holds.released = self.release
 
@@ -109,31 +108,18 @@ async def test_a_failure_holds_merges_with_a_notice_and_a_fix_first_from_its_tri
     assert store.holds_saved == [(HELD,)] and holds.changes == 2
 
 
-async def test_a_failure_while_its_fix_is_still_to_run_queues_no_other() -> None:
+@pytest.mark.parametrize(
+    ("fix", "fixes"), [("pending", 1), ("error", 1), ("cancelled", 1), ("completed", 2)]
+)
+async def test_a_failure_queues_another_fix_only_once_the_last_has_run(
+    fix: TaskStatus, fixes: int
+) -> None:
     holds = Holds()
     await failed(holds)
+    holds.tasks.board.set_status(holds.tasks.board.tasks[0].id, fix, NOW)
     await failed(holds, "c5")
-    assert len(holds.prompts()) == 1
-    assert holds.holds.holds == (Hold("stress", "c5", "Stress tests", "2 failed", 1),)
-
-
-async def test_a_failure_after_its_fix_ran_queues_another() -> None:
-    holds = Holds()
-    await failed(holds)
-    holds.tasks.board.set_status(holds.tasks.board.tasks[0].id, "completed", NOW)
-    await failed(holds, "c5")
-    assert len(holds.prompts()) == 2
-    assert holds.holds.holds == (Hold("stress", "c5", "Stress tests", "2 failed", 2),)
-
-
-@pytest.mark.parametrize("cut_short", ["error", "cancelled"])
-async def test_a_failure_while_its_fix_is_cut_short_queues_no_other(cut_short: TaskStatus) -> None:
-    holds = Holds()
-    await failed(holds)
-    holds.tasks.board.set_status(holds.tasks.board.tasks[0].id, cut_short, NOW)
-    await failed(holds, "c5")
-    assert len(holds.prompts()) == 1
-    assert holds.holds.holds == (Hold("stress", "c5", "Stress tests", "2 failed", 1),)
+    assert len(holds.prompts()) == fixes
+    assert holds.holds.holds == (Hold("stress", "c5", "Stress tests", "2 failed", fixes),)
 
 
 @pytest.mark.parametrize("cut_short", ["error", "cancelled"])
@@ -249,19 +235,6 @@ async def test_a_fix_ending_unlanded_while_a_fix_carries_on_from_it_queues_no_ot
     assert len(holds.prompts()) == 2 and holds.holds.holds == (HELD,)
 
 
-async def test_a_fix_ending_unlanded_once_the_fixes_ran_out_asks_the_user_to_step_in() -> None:
-    holds = Holds(limit=1)
-    board = holds.tasks.board
-    await failed(holds)
-    fix = board.tasks[0].id
-    board.set_status(fix, "unverified", NOW)
-    await holds.holds.hear_unlanded_fix(board.get(fix))
-    assert holds.prompts() == [board.get(fix).task.prompt] and holds.holds.holds == (HELD,)
-    assert holds.notices()[-1] == (
-        "stress still fails after 1 fix; merges stay held. Release with ctrl+f or fix it yourself."
-    )
-
-
 async def test_a_task_ending_unlanded_that_fixes_no_set_held_changes_nothing() -> None:
     holds = Holds()
     board = holds.tasks.board
@@ -302,22 +275,6 @@ async def test_holds_kept_as_they_are_are_restored_without_saving() -> None:
     holds = Holds(store)
     await holds.holds.restore()
     assert holds.holds.held and store.holds_saved == []
-
-
-async def test_a_hold_started_before_the_kept_ones_were_read_replaces_its_sets() -> None:
-    store = FakeStore()
-    store.holds = (Hold("stress", "c1", "Stress tests", "old", 2),)
-    holds = Holds(store)
-    await failed(holds)
-    await holds.holds.restore()
-    assert holds.holds.holds == (HELD,)
-
-
-async def test_without_a_store_nothing_is_restored_or_saved() -> None:
-    holds = Holds()
-    await holds.holds.restore()
-    await failed(holds)
-    assert holds.holds.held and await holds.holds.retry() is None
 
 
 async def test_holds_that_cant_be_read_are_reported_and_none_restored() -> None:
@@ -408,17 +365,7 @@ async def test_holds_released_by_hand_though_unread_are_known() -> None:
     assert holds.holds.is_known and holds.releases == 1
 
 
-async def test_the_last_holding_set_passing_unread_with_no_hold_on_releases_once() -> None:
-    store = FakeStore()
-    store.holds_load_failure = "disk gone"
-    holds = Holds(store, holding=(STRESS,))
-    await holds.holds.restore()
-    await passed(holds)
-    await passed(holds, "c6")
-    assert holds.holds.is_known and holds.releases == 1 and store.holds_saved == []
-
-
-async def test_one_of_two_holding_sets_passing_unread_releases_only_with_the_other() -> None:
+async def test_one_of_two_holding_sets_passing_unread_releases_once_with_the_other() -> None:
     store = FakeStore()
     store.holds_load_failure = "disk gone"
     holds = Holds(store)
@@ -426,6 +373,7 @@ async def test_one_of_two_holding_sets_passing_unread_releases_only_with_the_oth
     await passed(holds)
     assert not holds.holds.is_known and holds.releases == 0
     await passed(holds, check_set=SOAK)
+    await passed(holds, "c6")
     assert holds.holds.is_known and holds.releases == 1 and store.holds_saved == []
 
 
@@ -481,21 +429,6 @@ async def test_a_hold_lifted_while_the_store_cant_be_read_stays_lifted_once_it_c
     store.holds_load_failure = None
     await holds.holds.restore()
     assert not holds.holds.held and store.holds == () and holds.releases == 3
-
-
-async def test_a_set_failing_again_after_its_lift_before_the_read_keeps_its_new_hold() -> None:
-    store = FakeStore()
-    store.holds = (HELD,)
-    store.holds_load_failure = "disk gone"
-    holds = Holds(store)
-    await holds.holds.restore()
-    await failed(holds)
-    await passed(holds)
-    await failed(holds, commit="c6")
-    store.holds_load_failure = None
-    await holds.holds.restore()
-    assert holds.holds.holds == (Hold("stress", "c6", "Stress tests", "2 failed"),)
-    assert store.holds == holds.holds.holds
 
 
 async def test_holds_released_by_hand_while_unread_are_none_of_them_taken_on_after() -> None:

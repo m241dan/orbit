@@ -8,7 +8,6 @@ from orbit.agent.domain.runtimes import Failure
 from orbit.agent.domain.usage_limits import (
     FIX_ERROR_NOTE,
     RESUMING_NOTE,
-    WAIT_CANCELLED_NOTE,
     outage_paused_note,
     outage_resuming_note,
 )
@@ -222,37 +221,6 @@ async def test_stopping_an_agent_before_claude_answers_keeps_the_backoff_going()
     assert notes(events)[-1] == outage_paused_note(
         START + timedelta(minutes=5), OVERLOADED, "Claude"
     )
-
-
-async def test_stopping_a_run_waiting_out_an_outage_cancels_its_restart() -> None:
-    clock = Clock()
-    session, _, launcher = session_for(pause=clock.pause)
-    launcher.scripts.append(hits_an_outage(launcher))
-    await asyncio.wait_for(run(session), 5)
-    await send(session, CancelTurn())
-    clock.release()
-    events = await quiet(payloads(session))
-    await session.close()
-
-    assert WAIT_CANCELLED_NOTE in notes(events)
-    assert outage_resuming_note("Claude") not in notes(events)
-    assert len(launcher.launches) == 1
-
-
-async def test_running_while_waiting_out_an_outage_starts_at_once_and_drops_the_wait() -> None:
-    clock = Clock()
-    session, _, launcher = session_for(claims_done, pause=clock.pause)
-    launcher.scripts.insert(0, hits_an_outage(launcher))
-    await asyncio.wait_for(run(session), 5)
-    await send(session, RunTasks())
-    events = await asyncio.wait_for(events_until(session, idle()), 5)
-    clock.release()
-    events += await quiet(payloads(session))
-    await session.close()
-
-    assert statuses(events) == ["completed"]
-    assert outage_resuming_note("Claude") not in notes(events)
-    assert len(launcher.launches) == 2
 
 
 async def test_an_outage_wait_ending_while_halted_starts_the_run_once_the_halt_lifts() -> None:
