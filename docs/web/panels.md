@@ -10,7 +10,7 @@ covers:
   - web/src/ui/Panels.tsx
   - web/src/ui/ticking.ts
   - web/src/ui/PanelHead.tsx
-  - web/src/ui/SpendingModal.tsx
+  - web/src/ui/TextDialog.tsx
   - web/src/state/conversation.ts
   - web/src/state/app.ts
   - web/src/view/status.ts
@@ -101,7 +101,7 @@ itself`, `  caused experimenter: $1.10`), or `Nothing spent yet.`. `j`/`k` scrol
 its `Close` button closes it; while it shows, no other key is bound. It follows the session viewed's
 `role_spent` and `caused_spent`, from the `Snapshot` and each `SessionStateChanged` of that session,
 one that says none of either keeping what's known (`web/src/view/spend.ts`,
-`web/src/control/spending-keys.ts`, `web/src/ui/SpendingModal.tsx`).
+`web/src/control/spending-keys.ts`, a `TextDialog` in `web/src/ui/TextDialog.tsx`).
 
 ## What the session spent
 

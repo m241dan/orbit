@@ -6,7 +6,7 @@ covers:
   - web/src/view/storage.ts
   - web/src/state/halt.ts
   - web/src/control/halt-keys.ts
-  - web/src/ui/HaltModal.tsx
+  - web/src/ui/TextDialog.tsx
 ---
 
 # Storage halts in the web app
@@ -39,4 +39,4 @@ accepted, or a Snapshot of the session comes with `storage_halt` null. While the
 its keys are bound, over any other modal but those about the link (see
 [The web app's keys](keys.md)). Whether the session is halted, and whether the modal is open, is
 the app's state's `halt` (`web/src/state/halt.ts`); `HaltControl` in
-`web/src/control/halt-keys.ts` drives the modal, `web/src/ui/HaltModal.tsx`.
+`web/src/control/halt-keys.ts` drives the modal, a `TextDialog` (`web/src/ui/TextDialog.tsx`) with the role `alertdialog`.

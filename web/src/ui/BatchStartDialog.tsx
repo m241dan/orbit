@@ -1,4 +1,4 @@
-import { type ChangeEvent, type DragEvent, useEffect, useId, useRef } from "react";
+import { type ChangeEvent, type DragEvent, useEffect, useRef } from "react";
 import type { PickedFile } from "../control/batchStart";
 import {
   BACK_LABEL,
@@ -10,6 +10,7 @@ import {
   wordChosen,
 } from "../view/batchStart";
 import { takeChosenFiles } from "./chosenFiles";
+import { Dialog } from "./Dialog";
 
 export interface BatchStartActions {
   readonly onChoose: (files: readonly PickedFile[]) => void;
@@ -27,11 +28,8 @@ export function BatchStartDialog({
   readonly note: string | null;
   readonly actions: BatchStartActions;
 }) {
-  const titleId = useId();
-  const dialog = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    dialog.current?.focus();
     input.current?.click();
   }, []);
   const onDrop = (event: DragEvent<HTMLDivElement>) => {
@@ -43,49 +41,47 @@ export function BatchStartDialog({
     actions.onChoose(files);
   };
   return (
-    <div className="overlay">
-      <div
-        className="dialog batch-start"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        tabIndex={-1}
-        ref={dialog}
-        onDragOver={(event) => event.preventDefault()}
-        onDrop={onDrop}
-      >
-        <div className="dialog-head">
-          <h2 id={titleId}>{START_BATCH_TITLE}</h2>
-        </div>
-        <div className="dialog-body">
-          <label className="field chooser">
-            <span className="field-label">{CHOOSE_FILES_LABEL}</span>
-            <input ref={input} type="file" multiple onChange={onChange} />
-          </label>
-          <p className="chosen" role="status">
-            {wordChosen(chosen)}
-          </p>
-          {note === null ? null : (
-            <p className="note" role="alert">
-              {note}
+    <Dialog
+      className="batch-start"
+      focusing="self"
+      onDragOver={(event) => event.preventDefault()}
+      onDrop={onDrop}
+    >
+      {(titleId) => (
+        <>
+          <div className="dialog-head">
+            <h2 id={titleId}>{START_BATCH_TITLE}</h2>
+          </div>
+          <div className="dialog-body">
+            <label className="field chooser">
+              <span className="field-label">{CHOOSE_FILES_LABEL}</span>
+              <input ref={input} type="file" multiple onChange={onChange} />
+            </label>
+            <p className="chosen" role="status">
+              {wordChosen(chosen)}
             </p>
-          )}
-        </div>
-        <div className="dialog-foot">
-          <span className="hint">{START_BATCH_HINT}</span>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={chosen.kind !== "ready"}
-            onClick={actions.onStart}
-          >
-            {START_LABEL}
-          </button>
-          <button type="button" className="btn" onClick={actions.onBack}>
-            {BACK_LABEL}
-          </button>
-        </div>
-      </div>
-    </div>
+            {note === null ? null : (
+              <p className="note" role="alert">
+                {note}
+              </p>
+            )}
+          </div>
+          <div className="dialog-foot">
+            <span className="hint">{START_BATCH_HINT}</span>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={chosen.kind !== "ready"}
+              onClick={actions.onStart}
+            >
+              {START_LABEL}
+            </button>
+            <button type="button" className="btn" onClick={actions.onBack}>
+              {BACK_LABEL}
+            </button>
+          </div>
+        </>
+      )}
+    </Dialog>
   );
 }

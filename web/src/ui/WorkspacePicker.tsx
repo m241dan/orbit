@@ -1,4 +1,3 @@
-import { useId } from "react";
 import type { AgentRef, BatchSummary, WorkspaceCloning } from "../protocol";
 import type { Workspace } from "../state/app";
 import {
@@ -15,6 +14,7 @@ import {
   REMOVE_LABEL,
   WORKSPACES_TITLE,
 } from "../view/workspaces";
+import { Dialog } from "./Dialog";
 import { Icon, type IconName } from "./Icon";
 import { useFocusFollowingHighlight } from "./rowFocus";
 
@@ -117,36 +117,37 @@ export function WorkspacePicker({
   readonly onRemove: (index: number) => void;
   readonly onHighlight: (index: number) => void;
 }) {
-  const titleId = useId();
   const list = useFocusFollowingHighlight(highlighted);
   return (
-    <div className="overlay switching">
-      <div className="dialog switcher" role="dialog" aria-modal="true" aria-labelledby={titleId}>
-        <div className="dialog-head">
-          <h2 id={titleId}>{WORKSPACES_TITLE}</h2>
-        </div>
-        <ul ref={list} className="switcher-rows" aria-label={WORKSPACES_TITLE}>
-          {listWorkspaceRows(workspaces, cloning, batches)
-            .map((row) => describeRow(row, agents))
-            .map((row, index) => (
-              <PickerRow
-                key={row.key}
-                row={row}
-                index={index}
-                highlighted={index === highlighted}
-                onPick={onPick}
-                onRemove={onRemove}
-                onHighlight={onHighlight}
-              />
-            ))}
-        </ul>
-        {note === null ? null : (
-          <p className="note switcher-note" role="alert">
-            {note}
-          </p>
-        )}
-        <p className="hint switcher-hint">{onWorkspace ? LIST_HINT : MUST_PICK_HINT}</p>
-      </div>
-    </div>
+    <Dialog className="switcher" overlay="switching">
+      {(titleId) => (
+        <>
+          <div className="dialog-head">
+            <h2 id={titleId}>{WORKSPACES_TITLE}</h2>
+          </div>
+          <ul ref={list} className="switcher-rows" aria-label={WORKSPACES_TITLE}>
+            {listWorkspaceRows(workspaces, cloning, batches)
+              .map((row) => describeRow(row, agents))
+              .map((row, index) => (
+                <PickerRow
+                  key={row.key}
+                  row={row}
+                  index={index}
+                  highlighted={index === highlighted}
+                  onPick={onPick}
+                  onRemove={onRemove}
+                  onHighlight={onHighlight}
+                />
+              ))}
+          </ul>
+          {note === null ? null : (
+            <p className="note switcher-note" role="alert">
+              {note}
+            </p>
+          )}
+          <p className="hint switcher-hint">{onWorkspace ? LIST_HINT : MUST_PICK_HINT}</p>
+        </>
+      )}
+    </Dialog>
   );
 }

@@ -12,7 +12,7 @@ covers:
   - web/src/control/task-keys.ts
   - web/src/ui/TaskList.tsx
   - web/src/ui/LensStrip.tsx
-  - web/src/ui/WhyModal.tsx
+  - web/src/ui/TextDialog.tsx
   - web/src/ui/scrolling.ts
   - web/src/view/usage.ts
   - web/src/view/status.ts

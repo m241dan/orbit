@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useRef } from "react";
 import {
   CLOSE_SHORTCUTS_LABEL,
   NO_SHORTCUTS,
@@ -9,6 +9,7 @@ import {
   type ShortcutGroup,
   splitShortcutColumns,
 } from "../view/shortcuts";
+import { Dialog } from "./Dialog";
 import { Kbd } from "./Kbd";
 
 export function ShortcutSheet({
@@ -22,36 +23,37 @@ export function ShortcutSheet({
   readonly onFilter: (text: string) => void;
   readonly onClose: () => void;
 }) {
-  const titleId = useId();
   const box = useRef<HTMLInputElement>(null);
   useEffect(() => {
     box.current?.focus();
   }, []);
   return (
-    <div className="overlay">
-      <div className="dialog shortcuts" role="dialog" aria-modal="true" aria-labelledby={titleId}>
-        <div className="dialog-head shortcuts-head">
-          <div className="shortcuts-title">
-            <h2 id={titleId}>{SHORTCUTS_TITLE}</h2>
-            <p>{SHORTCUTS_NOTE}</p>
+    <Dialog className="shortcuts">
+      {(titleId) => (
+        <>
+          <div className="dialog-head shortcuts-head">
+            <div className="shortcuts-title">
+              <h2 id={titleId}>{SHORTCUTS_TITLE}</h2>
+              <p>{SHORTCUTS_NOTE}</p>
+            </div>
+            <input
+              ref={box}
+              className="input"
+              aria-label={SHORTCUTS_FILTER_LABEL}
+              placeholder={SHORTCUTS_FILTER_LABEL}
+              value={filter}
+              onChange={(event) => onFilter(event.target.value)}
+            />
+            <button type="button" className="btn btn-ghost" onClick={onClose}>
+              {CLOSE_SHORTCUTS_LABEL}
+            </button>
           </div>
-          <input
-            ref={box}
-            className="input"
-            aria-label={SHORTCUTS_FILTER_LABEL}
-            placeholder={SHORTCUTS_FILTER_LABEL}
-            value={filter}
-            onChange={(event) => onFilter(event.target.value)}
-          />
-          <button type="button" className="btn btn-ghost" onClick={onClose}>
-            {CLOSE_SHORTCUTS_LABEL}
-          </button>
-        </div>
-        <div className="dialog-body shortcuts-body">
-          {groups.length === 0 ? <p className="hint">{NO_SHORTCUTS}</p> : drawColumns(groups)}
-        </div>
-      </div>
-    </div>
+          <div className="dialog-body shortcuts-body">
+            {groups.length === 0 ? <p className="hint">{NO_SHORTCUTS}</p> : drawColumns(groups)}
+          </div>
+        </>
+      )}
+    </Dialog>
   );
 }
 

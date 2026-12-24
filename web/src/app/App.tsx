@@ -110,7 +110,6 @@ import { ExplorerModal } from "../ui/Explorer";
 import { Frame, LonePage, MenuButton } from "../ui/Frame";
 import { type FlowActions, FlowView } from "../ui/flow/FlowView";
 import { LandedCard } from "../ui/flow/LandedCard";
-import { HaltModal } from "../ui/HaltModal";
 import { Inspector, type InspectorActions } from "../ui/Inspector";
 import { Modal } from "../ui/Modal";
 import { Nav } from "../ui/Nav";
@@ -121,14 +120,13 @@ import { ReportsList, ReportsPage, ReportView } from "../ui/ReportsPage";
 import { SessionPicker } from "../ui/SessionPicker";
 import { SettingsPicker } from "../ui/SettingsPicker";
 import { ShortcutSheet } from "../ui/ShortcutSheet";
-import { SpendingModal } from "../ui/SpendingModal";
 import { TaskEditor } from "../ui/TaskEditor";
 import { TaskList, type TaskListActions } from "../ui/TaskList";
+import { TextDialog } from "../ui/TextDialog";
 import { Toasts } from "../ui/Toasts";
 import { TopBar } from "../ui/TopBar";
 import { TriggerMenu } from "../ui/TriggerMenu";
 import { useClockedDrawing } from "../ui/ticking";
-import { WhyModal } from "../ui/WhyModal";
 import { WorkspaceList } from "../ui/WorkspaceList";
 import { WorkspacePicker } from "../ui/WorkspacePicker";
 import { reviewLine } from "../view/agents";
@@ -159,9 +157,13 @@ import { promptPlaceholder, promptTitle } from "../view/prompt";
 import { reportMarkdown, reportTitle } from "../view/reports";
 import { describeListedRow, JUST_LOOK_CHOICE, labelNameBox, sessionsHint } from "../view/sessions";
 import { filterShortcutGroups, listShortcutGroups } from "../view/shortcuts";
+import { CLOSE_SPENDING_LABEL, SPENDING_HINT, SPENDING_TITLE } from "../view/spend";
+import { CLOSE_HALT_LABEL, HALT_HINT, HALT_TITLE, TRY_AGAIN_LABEL } from "../view/storage";
 import { findShownTab } from "../view/tabs";
 import {
+  CLOSE_WHY_LABEL,
   describeReason,
+  REASON_HINT,
   subtitleTaskList,
   titleReason,
   titleTaskList,
@@ -342,11 +344,13 @@ function Live({
         />
       )}
       {state.why === null ? null : (
-        <WhyModal
+        <TextDialog
           title={titleReason(state.why)}
           text={describeReason(state.why)}
+          hint={REASON_HINT}
+          buttons={[{ label: CLOSE_WHY_LABEL, onClick: () => dispatch({ kind: "whyClosed" }) }]}
+          className="why"
           onPane={controllers.tasks.attach}
-          onClose={() => dispatch({ kind: "whyClosed" })}
         />
       )}
       <Spending state={state} spending={controllers.spending} />
@@ -750,11 +754,17 @@ function Halt({ state, halt }: { readonly state: AppState; readonly halt: HaltCo
     return null;
   }
   return (
-    <HaltModal
-      explanation={explanation}
+    <TextDialog
+      title={HALT_TITLE}
+      text={explanation}
+      hint={HALT_HINT}
+      buttons={[
+        { label: TRY_AGAIN_LABEL, onClick: halt.retry },
+        { label: CLOSE_HALT_LABEL, onClick: halt.close },
+      ]}
+      className="why halt"
+      role="alertdialog"
       onPane={halt.attach}
-      onRetry={halt.retry}
-      onClose={halt.close}
     />
   );
 }
@@ -770,7 +780,14 @@ function Spending({
     return null;
   }
   return (
-    <SpendingModal text={findSpending(state)} onPane={spending.attach} onClose={spending.close} />
+    <TextDialog
+      title={SPENDING_TITLE}
+      text={findSpending(state)}
+      hint={SPENDING_HINT}
+      buttons={[{ label: CLOSE_SPENDING_LABEL, onClick: spending.close }]}
+      className="why"
+      onPane={spending.attach}
+    />
   );
 }
 

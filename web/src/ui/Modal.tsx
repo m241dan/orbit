@@ -1,5 +1,6 @@
-import { type KeyboardEvent, useEffect, useId, useRef } from "react";
+import { type KeyboardEvent, useEffect, useRef } from "react";
 import { type ConfirmNotice, findPrimaryChoice } from "../view/confirm";
+import { Dialog } from "./Dialog";
 
 /**
  * Its first choice is focused, and picked on escape unless `escaping` names the choice escape
@@ -14,7 +15,6 @@ export function Modal({
   readonly escaping?: string;
   readonly onChoose: (choice: string) => void;
 }) {
-  const titleId = useId();
   const first = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     first.current?.focus();
@@ -29,33 +29,29 @@ export function Modal({
     }
   };
   return (
-    <div className="overlay">
-      <div
-        className="dialog"
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        onKeyDown={onKeyDown}
-      >
-        <div className="dialog-head">
-          <h2 id={titleId}>{notice.title}</h2>
-          <p>{notice.message}</p>
-        </div>
-        <div className="dialog-foot">
-          {notice.choices.map((choice, index) => (
-            <button
-              key={choice}
-              ref={index === 0 ? first : undefined}
-              type="button"
-              className={choice === primary ? "btn btn-primary" : "btn"}
-              onClick={() => onChoose(choice)}
-            >
-              {choice}
-            </button>
-          ))}
-        </div>
-      </div>
-    </div>
+    <Dialog role="alertdialog" onKeyDown={onKeyDown}>
+      {(titleId) => (
+        <>
+          <div className="dialog-head">
+            <h2 id={titleId}>{notice.title}</h2>
+            <p>{notice.message}</p>
+          </div>
+          <div className="dialog-foot">
+            {notice.choices.map((choice, index) => (
+              <button
+                key={choice}
+                ref={index === 0 ? first : undefined}
+                type="button"
+                className={choice === primary ? "btn btn-primary" : "btn"}
+                onClick={() => onChoose(choice)}
+              >
+                {choice}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </Dialog>
   );
 }
 

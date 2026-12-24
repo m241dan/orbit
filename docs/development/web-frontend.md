@@ -103,6 +103,14 @@ The code types are those of the `application` skill (see [Code types](code-types
   whole string or template literal with words, in nested elements and elements given as an
   attribute's `{…}` value too, in a `src/ui/*.tsx` component other than a test. Their line icons all come from `Icon` in `src/ui/Icon.tsx`, by a name
   in its one table of paths (`ICON_PATHS`), so no component draws its own `<svg>` or keeps a path.
+  Every modal dialog over the page is a `Dialog` (`src/ui/Dialog.tsx`), a plain component rather
+  than the native `<dialog>` element, whose top layer and focus handling would change behaviour:
+  it draws the `overlay` (with `switching` for the pickers) and the `dialog` element with its
+  classes, its `role` (`dialog` or `alertdialog`), `aria-modal`, and the title id it hands its
+  children, or an `aria-label`; one that focuses itself takes `tabIndex=-1` and the focus as it
+  opens, while a dialog that focuses an input or a button keeps its own effect. The why, spending
+  and halt dialogs are one `TextDialog` (`src/ui/TextDialog.tsx`): a title, scrolling text bound
+  through `bindScroller`, a hint and buttons, the first primary, an `alertdialog` taking the focus.
 - **Entry**: `src/main.tsx`, which mounts `App` on the page's `#root`.
 
 Tests sit beside the code they test, as `*.test.ts` or `*.test.tsx`, with hand-written fakes of

@@ -35,6 +35,7 @@ import {
   type WorkspaceLevel,
   wordEditorSubtitle,
 } from "../view/taskEditor";
+import { Dialog } from "./Dialog";
 import { Kbd } from "./Kbd";
 
 export interface EditorActions {
@@ -62,7 +63,6 @@ export function TaskEditor({
   readonly offered: EditorChoices;
   readonly actions: EditorActions;
 }) {
-  const titleId = useId();
   const first = useRef<HTMLInputElement>(null);
   const last = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -77,30 +77,26 @@ export function TaskEditor({
     }
   };
   return (
-    <div className="overlay">
-      <div
-        className="dialog task-editor"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        onKeyDown={onKeyDown}
-      >
-        <div className="dialog-head">
-          <h2 id={titleId}>{titleEditor(editor.taskId)}</h2>
-          {task === null ? null : <p>{wordEditorSubtitle(task)}</p>}
-        </div>
-        <div className="dialog-body">
-          <TextFields editor={editor} offered={offered} first={first} actions={actions} />
-          <SettingsPickers editor={editor} offered={offered} onPick={actions.onPick} />
-          {editor.note === null ? null : (
-            <p className="editor-note" role="alert">
-              {editor.note}
-            </p>
-          )}
-        </div>
-        <EditorFoot editor={editor} last={last} actions={actions} />
-      </div>
-    </div>
+    <Dialog className="task-editor" onKeyDown={onKeyDown}>
+      {(titleId) => (
+        <>
+          <div className="dialog-head">
+            <h2 id={titleId}>{titleEditor(editor.taskId)}</h2>
+            {task === null ? null : <p>{wordEditorSubtitle(task)}</p>}
+          </div>
+          <div className="dialog-body">
+            <TextFields editor={editor} offered={offered} first={first} actions={actions} />
+            <SettingsPickers editor={editor} offered={offered} onPick={actions.onPick} />
+            {editor.note === null ? null : (
+              <p className="editor-note" role="alert">
+                {editor.note}
+              </p>
+            )}
+          </div>
+          <EditorFoot editor={editor} last={last} actions={actions} />
+        </>
+      )}
+    </Dialog>
   );
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useRef } from "react";
 import type { SessionsBox } from "../state/app";
 import {
   DELETE_LABEL,
@@ -12,6 +12,7 @@ import {
   type SessionWork,
   splitSessionLabel,
 } from "../view/sessions";
+import { Dialog } from "./Dialog";
 import { Icon } from "./Icon";
 import { useFocusFollowingHighlight } from "./rowFocus";
 import { StatusIcon } from "./StatusIcon";
@@ -212,38 +213,39 @@ export function SessionPicker({
   readonly submitLabel: string;
   readonly actions: SessionPickerActions;
 }) {
-  const titleId = useId();
   const list = useFocusFollowingHighlight(highlighted);
   const { onName, onSubmit } = actions;
   const text = findNameText(box);
   const notes = placeNote(note, text);
   return (
-    <div className="overlay switching">
-      <div className="dialog switcher" role="dialog" aria-modal="true" aria-labelledby={titleId}>
-        <div className="dialog-head">
-          <h2 id={titleId}>{SESSIONS_TITLE}</h2>
-        </div>
-        <ul ref={list} className="switcher-rows" aria-label={SESSIONS_TITLE}>
-          {rows.map((row, index) => (
-            <SessionItem
-              key={row.key}
-              row={row}
-              index={index}
-              highlighted={index === highlighted}
-              actions={actions}
-            />
-          ))}
-        </ul>
-        {notes.list === null ? null : (
-          <p className="note switcher-note" role="alert">
-            {notes.list}
-          </p>
-        )}
-        {text === null ? null : (
-          <NameBox text={text} label={submitLabel} onName={onName} onSubmit={onSubmit} />
-        )}
-        <Hint hint={hint} note={notes.box} />
-      </div>
-    </div>
+    <Dialog className="switcher" overlay="switching">
+      {(titleId) => (
+        <>
+          <div className="dialog-head">
+            <h2 id={titleId}>{SESSIONS_TITLE}</h2>
+          </div>
+          <ul ref={list} className="switcher-rows" aria-label={SESSIONS_TITLE}>
+            {rows.map((row, index) => (
+              <SessionItem
+                key={row.key}
+                row={row}
+                index={index}
+                highlighted={index === highlighted}
+                actions={actions}
+              />
+            ))}
+          </ul>
+          {notes.list === null ? null : (
+            <p className="note switcher-note" role="alert">
+              {notes.list}
+            </p>
+          )}
+          {text === null ? null : (
+            <NameBox text={text} label={submitLabel} onName={onName} onSubmit={onSubmit} />
+          )}
+          <Hint hint={hint} note={notes.box} />
+        </>
+      )}
+    </Dialog>
   );
 }
