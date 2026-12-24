@@ -40,10 +40,12 @@ tools' inputs and outputs would bypass orbit's redaction and duplicate what orbi
 Nor do they get `OTEL_LOG_RAW_API_BODIES`, which sends whole Messages API requests and responses
 as log events, past the redaction too, or `ENABLE_BETA_TRACING_DETAILED` and
 `BETA_TRACING_ENDPOINT`, which put tools' inputs and model output on spans and send the CLI's logs
-and traces to that other endpoint instead of orbit's collector. An inherited `TRACEPARENT` or
-`TRACESTATE` gives way to the process span's. Orbit drops the headers, the opt-ins and its own
-trace context from the environment agents inherit whatever the exporter: with `"console"`,
-`"file"` or `"none"`, agents get none of these variables at all. Kiro's agents get none of orbit's OTLP headers either (see
+and traces to that other endpoint instead of orbit's collector. Agents inherit nothing from orbit's
+environment: `build_agent_env` gives them only the variables orbit sets itself, its token, the
+CLI's settings and, with an OTLP exporter, the telemetry variables above, plus `HOME`, so no
+header, opt-in or trace context of orbit's own reaches them, whatever the exporter, and their
+`TRACEPARENT` and `TRACESTATE` are always the process span's. With `"console"`, `"file"` or
+`"none"`, agents get none of the telemetry variables at all. Kiro's agents, given none of orbit's own variables, get only `HOME` (see
 [Running agents on Kiro](../runtimes/kiro.md)).
 
 The [metrics and status plan](../plans/00025-feature-metrics-and-status.md) records the

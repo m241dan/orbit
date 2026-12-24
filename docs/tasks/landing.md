@@ -88,5 +88,7 @@ shows them as `orbit: unverified work …`); a fallback fix carries on from the 
 (see [Fixing failed checks](../verification/fixes.md)). At startup orbit mentions unmerged commits
 on `orbit/coder` and stashes it left behind, in the checkout and in your repository, and the snapshot
 worktrees in `.git/orbit` that an older orbit, which ran reviews and named sets there, left
-behind. It leaves those for you to remove with `git worktree remove`; orbit makes none there
-now.
+behind. It leaves those for you to remove with `git worktree remove`; the only worktrees orbit
+makes there now are the throwaway copies in `.git/orbit/copies` that a paired integration check
+runs in, each a side's parked work copied out of its tree (see [Paired
+tasks](../habitats/pairs.md)).

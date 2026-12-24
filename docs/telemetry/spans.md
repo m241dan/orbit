@@ -26,7 +26,7 @@ take them from there, so a rename renames both sides rather than silently zeroin
 contract in `tests/test_contracts.py` scans every module under `src/orbit` but `orbit.tracing.names`
 and fails on an `orbit.` or `gen_ai.` name, or `error.type`, spelled as a literal, apart from metric
 instruments' names and a short, commented list of strings that start `orbit.` without naming
-telemetry (the SQLite store's `orbit.db`, the `orbit.telemetry` logger, `orbit.runner`,
+telemetry (the SQLite store's `orbit.db`, `orbit.runner`,
 `orbit.workspace` and `orbit.pair`, the runner's, the workspace's and a pair's integration check pod's Podman labels in `orbit.agent.domain.containers`,
 `orbit.network` and `orbit.gateway`, the labels on a runner's networks and gateway container in
 `orbit.agent.domain.runner_networks`, and `orbit.task`, `orbit.role` and `orbit.turn`, the labels

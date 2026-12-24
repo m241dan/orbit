@@ -43,9 +43,10 @@ task.`
 
 Otherwise it runs orbit itself, in-process, in a new session named
 `overview`, kept in the store like any session, and with reviews off, since the command exits
-once the work lands. It starts the run the writer's task waits in, as `RunTasks` does. Outside a
-git repository there's no worktree, so the writer writes `docs/overview.html` in place and
-nothing is committed (see [Where tasks run](worktree.md)).
+once the work lands. It starts the run the writer's task waits in, as `RunTasks` does. It runs only in
+a git repository: a directory outside one is refused before anything starts (see [Exit
+codes](#exit-codes)). A writer's task that completes with nothing to merge, its work neither
+merged nor waiting on a merge hold, ends the command with `Wrote docs/overview.html.`
 
 Either way it fires the `overview` trigger with `FireTrigger`, sending only commands the protocol
 already has, and follows the `overview-writer` task still to run or running, the one it queued,
@@ -69,7 +70,7 @@ completes, its `TurnFinished` from the planner's agent, the one `AgentStarted` n
 planner's role, with the reason `completed`, `orbit overview` accepts every draft the planner
 proposed in that turn with `AcceptTask`, then starts the run with `RunTasks`.
 The bundle tasks run as ordinary verified tasks, their work landing as any task's does (see [How
-work lands](landing.md)); once every one has landed, or been written in place, it fires the
+work lands](landing.md)); once every one has landed, or completed with nothing to merge, it fires the
 `overview` trigger as below. It sends only commands the protocol already has, and touches no
 other session's planner.
 

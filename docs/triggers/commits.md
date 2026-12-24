@@ -18,7 +18,8 @@ judged before its task's prompt is rendered, so `dedupe` holds none back (see [G
 
 The `super-review` trigger's count is the repository's super review count, which carries on across
 sessions and restarts; a project's own `commits` trigger counts from when orbit opens the
-workspace. Each `commits` trigger that fires, or that you fire yourself (`ctrl+g` fires
+workspace. Each `commits` trigger with `checks` that fires runs its named set at the landing,
+and books no review. Each with a `role` that fires, or that you fire yourself (`ctrl+g` fires
 `super-review`), reviews the codebase at the commit: it renders the super review's variables, each
 task it queues is booked into one review, whose suggestions form a batch at round 1, and the super
 review's record moves on to that commit and its sample (see

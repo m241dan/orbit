@@ -40,13 +40,13 @@ again while an `overview-writer` task is still to run or running queues nothing,
 so a project without a docs bundle gets an overview written from its code.
 
 The `overview-writer` (see [Roles](../configuration/roles.md)) works as a coder does, in the
-worktree, verified, its commit landing (see [How work lands](landing.md)). It reads the skill first,
+coder's mirror checkout (see [Where tasks run](worktree.md)), verified, its commit landing (see [How work lands](landing.md)). It reads the skill first,
 then works out from git where to start: from the commit in the page's `overview-built-from`
 meta tag, else from the last commit that touched `docs/overview.html`, it updates the sections
 the commits since then affect, and with neither it writes the whole page. A tag whose commit
 isn't an ancestor of `HEAD`, so that `git merge-base --is-ancestor <sha> HEAD` fails, as it does
 for a sha git can't resolve, counts as no tag. Every time it writes
-the page it sets the tag to its worktree's `HEAD`, the commit its work starts from. It passes the skill's checker before completing, and its summary says what
+the page it sets the tag to its checkout's `HEAD`, the commit its work starts from. It passes the skill's checker before completing, and its summary says what
 changed and any fallback or placeholder it used.
 
 Firing `overview` while the project's config disables the `overview-writer` is refused, coded

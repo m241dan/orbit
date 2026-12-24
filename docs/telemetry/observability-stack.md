@@ -31,8 +31,7 @@ covers:
 `deploy/setup.sh` writes `deploy/orbit-config/config.toml` with `[telemetry]` sending OTLP over
 HTTP to `http://otel-collector:4318` every 15 seconds (see [Turning telemetry on](turning-on.md)),
 and the image has the extras that needs. So once the stack is up, `orbit serve` sends its spans and
-metrics (see [Spans](spans.md), [Metrics](metrics.md) and [Gauges](gauges.md)), chats run in
-the orbit container send theirs, and the agents orbit runs send the Claude Code CLI's own metrics and
+metrics (see [Spans](spans.md), [Metrics](metrics.md) and [Gauges](gauges.md)), and the agents orbit runs send the Claude Code CLI's own metrics and
 logs (see [Agents' own telemetry](agent-telemetry.md)), all to the collector by its service name.
 `orbit serve` also sends an `orbit.event` log record for every event it publishes, so Loki holds
 orbit's records, under `service_name="orbit"`, beside the CLI's (see
@@ -45,9 +44,10 @@ text fields are cut by `log_field_kb`, and its ingestion limits are raised with 
 `ingestion_rate_mb: 16`, `ingestion_burst_size_mb: 32`, `per_stream_rate_limit: 16MB` and
 `per_stream_rate_limit_burst: 32MB`.
 
-A chat on another machine can send its telemetry to the stack too, through nginx, which passes
+No chat runs in the orbit container: the TUI is orbit-tui's, joining from outside (see
+`deploy/compose.yaml`). An `orbit-tui chat` on another machine can send its telemetry to the stack too, through nginx, which passes
 OTLP over HTTP on the server's loopback port 4318 to the collector: forward it with
-`ssh -L 4318:127.0.0.1:4318`, install orbit with the `orbit[telemetry]` extra and set, in that
+`ssh -L 4318:127.0.0.1:4318`, install orbit, which orbit-tui runs on, with the `orbit[telemetry]` extra and set, in that
 machine's own `config.toml`:
 
 ```toml

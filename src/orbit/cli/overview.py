@@ -68,10 +68,10 @@ def update(
     tasks run; with ``no_bundle`` it doesn't, and the writer works from the code. It refuses to hand
     the overview of a project without a bundle to an orbit serve running here, unless ``no_bundle``.
     It prints each step of the bootstrap and of the overview writer's task, then where the page
-    landed, or why it didn't. Exits with status 0 once the overview landed, or was written in place
-    outside git, 1 if it or the bootstrap failed, couldn't land or couldn't be handed over, or no
-    runner answers as it runs orbit here, 130 when interrupted with Ctrl+C, which stops the writer,
-    its work kept, and 2 when ``convert_docs`` is given with ``no_bundle``.
+    landed, or why it didn't. Exits with status 0 once the overview landed, or its task completed
+    with nothing to merge, 1 if it or the bootstrap failed, couldn't land or couldn't be handed
+    over, or no runner answers as it runs orbit here, 130 when interrupted with Ctrl+C, which stops
+    the writer, its work kept, and 2 when ``convert_docs`` is given with ``no_bundle``.
     """
     usage_error = refuse_options(no_bundle, convert_docs)
     if usage_error is not None:
