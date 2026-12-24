@@ -1853,7 +1853,6 @@ nouns = [
     "orbit.telemetry.file_exporter:OtlpJsonFileExporter.shutdown",
     "orbit.telemetry.file_exporter:OtlpJsonLogsFileExporter.shutdown",
     "orbit.telemetry.file_exporter:OtlpJsonMetricsFileExporter.shutdown",
-    "orbit.telemetry.file_exporter:_hex_ids",
     "orbit.telemetry.file_exporter:_now",
     "orbit.telemetry.file_exporter:otlp_json",
     "orbit.telemetry.file_exporter:otlp_json_metrics",

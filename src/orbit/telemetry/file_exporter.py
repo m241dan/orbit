@@ -6,7 +6,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from google.protobuf.json_format import MessageToDict
 from opentelemetry.exporter.otlp.proto.common._log_encoder import encode_logs
@@ -23,6 +23,9 @@ from orbit.wording import word_os_error
 logger = logging.getLogger(__name__)
 
 _IDS = ("traceId", "spanId", "parentSpanId")
+_ATTRIBUTES = "attributes"
+
+type WriteOutcome = Literal["written", "failed"]
 
 
 def _now() -> datetime:
@@ -78,16 +81,8 @@ class OtlpJsonFileExporter(SpanExporter):
         self._lines = JsonLines(directory, "spans", rotation, clock)
 
     def export(self, spans: Sequence[ReadableSpan]) -> SpanExportResult:
-        try:
-            self._lines.write(otlp_json(spans))
-        except OSError as exc:
-            logger.warning(
-                "Telemetry couldn't write spans to %s: %s",
-                self._lines.directory,
-                word_os_error(exc),
-            )
-            return SpanExportResult.FAILURE
-        return SpanExportResult.SUCCESS
+        outcome = _write_line(self._lines, otlp_json(spans), "spans")
+        return SpanExportResult.SUCCESS if outcome == "written" else SpanExportResult.FAILURE
 
     def shutdown(self) -> None: ...
 
@@ -105,15 +100,8 @@ class OtlpJsonMetricsFileExporter(MetricExporter):
     def export(
         self, metrics_data: MetricsData, timeout_millis: float = 10_000, **kwargs: Any
     ) -> MetricExportResult:
-        try:
-            self._lines.write(otlp_json_metrics(metrics_data))
-        except OSError as exc:
-            directory = self._lines.directory
-            logger.warning(
-                "Telemetry couldn't write metrics to %s: %s", directory, word_os_error(exc)
-            )
-            return MetricExportResult.FAILURE
-        return MetricExportResult.SUCCESS
+        outcome = _write_line(self._lines, otlp_json_metrics(metrics_data), "metrics")
+        return MetricExportResult.SUCCESS if outcome == "written" else MetricExportResult.FAILURE
 
     def shutdown(self, timeout_millis: float = 30_000, **kwargs: Any) -> None: ...
 
@@ -128,15 +116,10 @@ class OtlpJsonLogsFileExporter(LogRecordExporter):
         self._lines = JsonLines(directory, "logs", rotation, clock)
 
     def export(self, batch: Sequence[ReadableLogRecord]) -> LogRecordExportResult:
-        try:
-            self._lines.write(encode_otlp_json_logs(batch))
-        except OSError as exc:
-            directory = self._lines.directory
-            logger.warning(
-                "Telemetry couldn't write log records to %s: %s", directory, word_os_error(exc)
-            )
-            return LogRecordExportResult.FAILURE
-        return LogRecordExportResult.SUCCESS
+        outcome = _write_line(self._lines, encode_otlp_json_logs(batch), "log records")
+        return (
+            LogRecordExportResult.SUCCESS if outcome == "written" else LogRecordExportResult.FAILURE
+        )
 
     def shutdown(self) -> None: ...
 
@@ -144,48 +127,46 @@ class OtlpJsonLogsFileExporter(LogRecordExporter):
         return True
 
 
+def _write_line(lines: JsonLines, request: dict[str, Any], signal: str) -> WriteOutcome:
+    try:
+        lines.write(request)
+    except OSError as exc:
+        logger.warning(
+            "Telemetry couldn't write %s to %s: %s", signal, lines.directory, word_os_error(exc)
+        )
+        return "failed"
+    return "written"
+
+
 def otlp_json(spans: Sequence[ReadableSpan]) -> dict[str, Any]:
-    request = MessageToDict(encode_spans(spans))
-    for resource in request.get("resourceSpans", []):
-        for scope in resource.get("scopeSpans", []):
-            for span in scope.get("spans", []):
-                _hex_ids(span)
-                for link in span.get("links", []):
-                    _hex_ids(link)
-    return request
+    return _convert_ids(MessageToDict(encode_spans(spans)))
 
 
 def otlp_json_metrics(metrics_data: MetricsData) -> dict[str, Any]:
-    request = MessageToDict(encode_metrics(metrics_data))
-    for resource in request.get("resourceMetrics", []):
-        for scope in resource.get("scopeMetrics", []):
-            for metric in scope.get("metrics", []):
-                for exemplar in _collect_exemplars(metric):
-                    _hex_ids(exemplar)
-    return request
-
-
-def _collect_exemplars(metric: dict[str, Any]) -> list[dict[str, Any]]:
-    return [
-        exemplar for point in _collect_points(metric) for exemplar in point.get("exemplars", [])
-    ]
-
-
-def _collect_points(metric: dict[str, Any]) -> list[dict[str, Any]]:
-    data = [value for value in metric.values() if isinstance(value, dict)]
-    return [point for each in data for point in each.get("dataPoints", [])]
+    return _convert_ids(MessageToDict(encode_metrics(metrics_data)))
 
 
 def encode_otlp_json_logs(batch: Sequence[ReadableLogRecord]) -> dict[str, Any]:
-    request = MessageToDict(encode_logs(batch))
-    for resource in request.get("resourceLogs", []):
-        for scope in resource.get("scopeLogs", []):
-            for record in scope.get("logRecords", []):
-                _hex_ids(record)
-    return request
+    return _convert_ids(MessageToDict(encode_logs(batch)))
 
 
-def _hex_ids(item: dict[str, Any]) -> None:
-    for key in _IDS:
-        if key in item:
-            item[key] = base64.b64decode(item[key]).hex()
+def _convert_ids(request: dict[str, Any]) -> dict[str, Any]:
+    return {key: _convert_entry(key, item) for key, item in request.items()}
+
+
+def _convert_entry(key: str, item: Any) -> Any:
+    if key in _IDS:
+        return base64.b64decode(item).hex()
+    if key == _ATTRIBUTES:
+        return item
+    return _convert_nested(item)
+
+
+def _convert_nested(item: Any) -> Any:
+    match item:
+        case dict():
+            return _convert_ids(item)
+        case list():
+            return [_convert_nested(each) for each in item]
+        case _:
+            return item

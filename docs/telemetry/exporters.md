@@ -30,7 +30,11 @@ state directory, readable by you alone: spans, one `ExportTraceServiceRequest` p
 `telemetry/metrics-*.jsonl`; and log records, one `ExportLogsServiceRequest` per line, to
 `telemetry/logs-*.jsonl`, cut, redacted and replaced when oversize as over OTLP. Each starts a
 new file before one would grow past `file_max_mb`, deleting its oldest so `file_keep` of each
-remain.
+remain. Every `traceId`, `spanId` and `parentSpanId` key in a line, on spans and their links,
+metric exemplars and log records, is written in hex rather than OTLP's base64, as the
+`otlpjsonfile` receiver reads it; attributes are written as given, even one named `traceId`.
+When a line can't be written, orbit logs `Telemetry couldn't write spans to <directory>:
+<reason>` (or `metrics`, or `log records`) and the export fails, without raising.
 
 The [telemetry pipeline plan](../plans/00021-feature-telemetry-pipeline.md), the
 [metrics and status plan](../plans/00025-feature-metrics-and-status.md) and the

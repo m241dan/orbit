@@ -14,6 +14,7 @@ from typing import Any, ClassVar
 
 import pytest
 from google.protobuf.json_format import Parse
+from opentelemetry._logs import LogRecord
 from opentelemetry.proto.collector.logs.v1.logs_service_pb2 import ExportLogsServiceRequest
 from opentelemetry.proto.collector.metrics.v1.metrics_service_pb2 import (
     ExportMetricsServiceRequest,
@@ -30,7 +31,7 @@ from opentelemetry.sdk.metrics.export import (
 )
 from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
-from opentelemetry.trace import Link
+from opentelemetry.trace import Link, set_span_in_context
 
 from orbit import __version__
 from orbit.telemetry import (
@@ -238,6 +239,65 @@ def test_otlp_json_writes_links_ids_in_hex() -> None:
     [link] = request["resourceSpans"][0]["scopeSpans"][0]["spans"][0]["links"]
     assert link["spanId"] == f"{linked.get_span_context().span_id:016x}"
     assert link["traceId"] == f"{linked.get_span_context().trace_id:032x}"
+
+
+def test_otlp_json_writes_a_spans_ids_in_hex_and_its_attributes_as_given() -> None:
+    tracer = TracerProvider().get_tracer("tests")
+    parent = tracer.start_span("orbit.task")
+    linked = tracer.start_span("orbit.review")
+    span = tracer.start_span(
+        "orbit.verify",
+        context=set_span_in_context(parent),
+        links=[Link(linked.get_span_context())],
+        attributes={"traceId": "user-value", "spanId": "x"},
+    )
+    span.end()
+    assert isinstance(span, ReadableSpan)
+
+    [written] = otlp_json([span])["resourceSpans"][0]["scopeSpans"][0]["spans"]
+
+    context = span.get_span_context()
+    [link] = written["links"]
+    assert (written["traceId"], written["spanId"], written["parentSpanId"]) == (
+        f"{context.trace_id:032x}",
+        f"{context.span_id:016x}",
+        f"{parent.get_span_context().span_id:016x}",
+    )
+    assert (link["traceId"], link["spanId"]) == (
+        f"{linked.get_span_context().trace_id:032x}",
+        f"{linked.get_span_context().span_id:016x}",
+    )
+    assert written["attributes"] == [
+        {"key": "traceId", "value": {"stringValue": "user-value"}},
+        {"key": "spanId", "value": {"stringValue": "x"}},
+    ]
+
+
+def test_encode_otlp_json_logs_leaves_nested_attributes_as_given() -> None:
+    record = _logged("orbit.event")
+    nested = ReadableLogRecord(
+        LogRecord(
+            trace_id=record.log_record.trace_id,
+            span_id=record.log_record.span_id,
+            attributes={"outer": {"traceId": "user-value"}},
+        ),
+        record.resource,
+        record.instrumentation_scope,
+    )
+
+    [written] = encode_otlp_json_logs([nested])["resourceLogs"][0]["scopeLogs"][0]["logRecords"]
+
+    assert written["traceId"] == f"{record.log_record.trace_id:032x}"
+    assert written["attributes"] == [
+        {
+            "key": "outer",
+            "value": {
+                "kvlistValue": {
+                    "values": [{"key": "traceId", "value": {"stringValue": "user-value"}}]
+                }
+            },
+        }
+    ]
 
 
 class Ticking:
