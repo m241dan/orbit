@@ -118,9 +118,10 @@ FAKE_CAPACITY = convert_megabytes(16384)
 
 class FakeBuildRuntime:
     """A habitat runtime on paper, noting each build, slice, container started and stopped, prune,
-    gateway, network removal, registry plan and pod in its lists. Each ``_failure`` given or set is
-    what its operation raises, doing nothing; it runs no commands until :attr:`answers` says how
-    each comes out, and given a :attr:`slice_gate`, a slice, once recorded, waits for it."""
+    gateway, network removal, registry plan and pod in its lists, and each run network address it
+    gives in :attr:`given_addresses`. Each ``_failure`` given or set is what its operation raises,
+    doing nothing; it runs no commands until :attr:`answers` says how each comes out, and given a
+    :attr:`slice_gate`, a slice, once recorded, waits for it."""
 
     def __init__(
         self,
@@ -152,6 +153,7 @@ class FakeBuildRuntime:
         self.slices: list[SliceAsked] = []
         self.started: list[tuple[str, ContainerSpec]] = []
         self.stopped: list[str] = []
+        self.given_addresses: dict[str, str] = {}
         self.pods: dict[str, tuple[str, ...]] = {}
         self.pod_labels: dict[str, Mapping[str, str]] = {}
         self.stopped_pods: list[str] = []
@@ -170,8 +172,10 @@ class FakeBuildRuntime:
         number = len(self.started) + 1
         name = f"container-{number}"
         self.started.append((name, spec))
-        address = f"10.213.1.{number + 1}" if isinstance(spec.network, RunNetwork) else None
-        return StartedContainer(name, address)
+        if not isinstance(spec.network, RunNetwork):
+            return StartedContainer(name)
+        self.given_addresses[name] = f"10.213.1.{number + 1}"
+        return StartedContainer(name, self.given_addresses[name])
 
     async def start_pod(
         self, specs: Sequence[ContainerSpec], labels: Mapping[str, str]

@@ -16,12 +16,14 @@ from typing import Any
 
 import pytest
 
+from orbit.agent.application.cleanups import enter_container
 from orbit.agent.application.egress_refusals import (
     RunAddresses,
     build_refusal_reports,
 )
 from orbit.agent.application.gateway_link import GatewayLink, GatewayPolicy, GatewayRoute
 from orbit.agent.application.ports import RefusalReports, Reply, RunningProcess, RuntimeFailed
+from orbit.agent.application.run_site import RunSite
 from orbit.agent.domain.containers import WORKSPACE_LABEL, BuildSpec, ContainerSpec, RunNetwork
 from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.runner_networks import (
@@ -225,7 +227,10 @@ async def build_curl_image(rig: Rig, context: Path) -> str:
     return image
 
 
-async def start_run(rig: Rig, image: str, workspace_id: str, route: GatewayRoute) -> str:
+@asynccontextmanager
+async def running(
+    rig: Rig, image: str, workspace_id: str, route: GatewayRoute
+) -> AsyncIterator[str]:
     labels = {
         TEST_LABEL: rig.run.run_id,
         WORKSPACE_LABEL: workspace_id,
@@ -233,9 +238,8 @@ async def start_run(rig: Rig, image: str, workspace_id: str, route: GatewayRoute
         ROLE_LABEL: "coder",
     }
     spec = ContainerSpec(image, "root", (), route.env, RunNetwork(workspace_id), None, labels)
-    started = await rig.runtime.start(spec)
-    rig.addresses.note(started, labels)
-    return started.container_id
+    async with enter_container(RunSite(rig.runtime, addresses=rig.addresses), spec) as container_id:
+        yield container_id
 
 
 async def read_all(process: RunningProcess) -> tuple[int, str]:
@@ -289,8 +293,8 @@ async def curling(
         skip_unless_reachable(rig, image, ALLOWED_URL)
         skip_unless_reachable(rig, image, REFUSED_URL)
         workspace_id, route = await find_route(rig, settings)
-        container_id = await start_run(rig, image, workspace_id, route)
-        yield rig, container_id, dict(route.env)
+        async with running(rig, image, workspace_id, route) as container_id:
+            yield rig, container_id, dict(route.env)
 
 
 @pytest.mark.podman_userns
