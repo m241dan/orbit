@@ -11,7 +11,9 @@ from orbit.agent.domain.triggers import verification_state
 from orbit.agent.domain.verification import (
     CheckSet,
     VerificationStep,
+    set_cancelled_note,
     set_failed_note,
+    set_unrunnable_note,
 )
 from orbit.agent.external.built_in_roles import read_built_in_roles
 from orbit.agent.external.built_in_triggers import read_built_in_triggers
@@ -131,6 +133,16 @@ def test_a_reporting_sets_failure_quotes_its_output_trimmed() -> None:
 
 def test_a_reporting_sets_failure_without_output_says_so() -> None:
     assert set_failed_note("slow", "Soak", " \n ") == "slow reported: Soak failed, with no output"
+
+
+def test_a_cancelled_sets_note_names_it() -> None:
+    assert set_cancelled_note("slow") == "slow cancelled."
+
+
+def test_an_unrunnable_sets_note_names_it_and_why() -> None:
+    assert set_unrunnable_note("slow", "git worktree add failed") == (
+        "slow couldn't run: git worktree add failed"
+    )
 
 
 PROGRESS = "run\r10%\r20%\r30%\r40%\r50%\r60%\r70%\r80%\r90%\r100%\r\nform\x0cfeed\nFAILED x\n"

@@ -92,6 +92,14 @@ class CheckSet:
     effect: SetEffect = "reports"
 
 
+def set_cancelled_note(name: str) -> str:
+    return f"{name} cancelled."
+
+
+def set_unrunnable_note(name: str, reason: str) -> str:
+    return f"{name} couldn't run: {reason}"
+
+
 def set_failed_note(name: str, step: str, output: str) -> str:
     tail = "\n".join(output_tail(trim_output(output)))
     if not tail:

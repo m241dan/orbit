@@ -14,7 +14,7 @@ from orbit.agent.application.ports import (
     TreeFailed,
 )
 from orbit.agent.application.run_site import RunSite
-from orbit.agent.application.set_runs import SetResult, SetRuns, SetSite, cancelled_note
+from orbit.agent.application.set_runs import SetResult, SetRuns, SetSite
 from orbit.agent.application.set_trace import SetTracing
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.containers import BindMount
@@ -27,6 +27,7 @@ from orbit.agent.domain.verification import (
     StepOutcome,
     VerificationStep,
     describe_retry,
+    set_cancelled_note,
     set_failed_note,
 )
 from orbit.protocol import (
@@ -502,7 +503,7 @@ async def test_stopping_cancels_the_run_going_and_the_run_due_after_it() -> None
     await settled()
     assert runs.events[-3:] == [
         shown("cancelled", "pending"),
-        Notice(message=cancelled_note("slow")),
+        Notice(message=set_cancelled_note("slow")),
         AgentExited(agent_id="set-slow", reason="killed"),
     ]
     assert len(runs.starts()) == 1
@@ -532,7 +533,7 @@ async def test_a_cancelled_run_marks_its_step_cancelled_notes_it_then_exits_kill
     await runs.runs.stop()
     assert runs.unwinding[-3:] == [
         (shown("cancelled", "pending"), asyncio.CancelledError),
-        (Notice(message=cancelled_note("slow")), asyncio.CancelledError),
+        (Notice(message=set_cancelled_note("slow")), asyncio.CancelledError),
         (AgentExited(agent_id="set-slow", reason="killed"), asyncio.CancelledError),
     ]
 
@@ -563,7 +564,7 @@ async def test_cancelling_a_run_while_it_sets_up_leaves_its_steps_pending() -> N
     assert steps.runs == ["setup"]
     assert runs.events[-3:] == [
         shown("pending", "pending"),
-        Notice(message=cancelled_note("slow")),
+        Notice(message=set_cancelled_note("slow")),
         AgentExited(agent_id="set-slow", reason="killed"),
     ]
 

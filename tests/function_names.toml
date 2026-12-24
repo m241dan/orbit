@@ -760,7 +760,6 @@ nouns = [
     "orbit.agent.application.session_state:_unviewed",
     "orbit.agent.application.set_runs:SetRuns._new_run",
     "orbit.agent.application.set_runs:_outcome_of",
-    "orbit.agent.application.set_runs:cancelled_note",
     "orbit.agent.application.set_trace:SetTracing.steps",
     "orbit.agent.application.settings:SessionSettings.changed",
     "orbit.agent.application.settings:SessionSettings.choices",

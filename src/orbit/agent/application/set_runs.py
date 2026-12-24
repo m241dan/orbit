@@ -26,7 +26,9 @@ from orbit.agent.domain.verification import (
     StepReport,
     VerificationStep,
     can_raise_triggers,
+    set_cancelled_note,
     set_failed_note,
+    set_unrunnable_note,
     show_status,
     trim_output,
 )
@@ -52,10 +54,6 @@ KEPT_PREFIX = "kept-"
 
 def set_agent(name: str) -> str:
     return f"{AGENT_PREFIX}{name}"
-
-
-def cancelled_note(name: str) -> str:
-    return f"{name} cancelled."
 
 
 @dataclass(frozen=True)
@@ -203,10 +201,10 @@ class SetRun:
             commit, found = await self._verify_base(check_set)
         except asyncio.CancelledError:
             await self._cancel_running()
-            await publish(Notice(message=cancelled_note(check_set.name)))
+            await publish(Notice(message=set_cancelled_note(check_set.name)))
             raise
         except TreeFailed as exc:
-            message = f"{check_set.name} couldn't run: {exc}"
+            message = set_unrunnable_note(check_set.name, str(exc))
             current_span().error(message, exc)
             await publish(ErrorOccurred(code=GIT_FAILED, message=message))
             return "crashed"
