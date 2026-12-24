@@ -40,7 +40,7 @@ next stage without waiting for its handoff. The placeholders are:
 
 | Placeholder | Filled with |
 |---|---|
-| `{repo}` | the repository's entry in the list, as the batch file names it |
+| `{repo}` | the repository's entry in the batch's stored spec: a URL as the list writes it, a path made absolute by `read_batch` (`anchor_spec_paths`), joined to the list's directory with `.` and empty parts dropped but `..` kept, so `../one` in `/code/lists/repos.txt` arrives as `/code/lists/../one` |
 | `{path}` | its workspace's path on the server, such as a URL's clone |
 | `{summary}` | the planner's summary of the stage, `AutoEnded.summary` |
 

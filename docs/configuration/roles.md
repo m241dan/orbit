@@ -82,8 +82,8 @@ and carries on meanwhile, asking you only about your own machine or accounts (se
 [Consultants](../planning/consultants.md)).
 
 The `coder` works in lane `work` in a `worktree` and merges; the `reviewer` and the lens reviewers
-work in `review` on a `snapshot`; the `planner` works in `planner` in your `checkout`, in
-conversation; all are enabled and run on `claude`, and none sets an effort.
+work in `review` on a `snapshot`; the `planner` works in `planner` in a `checkout`, a read-only checkout of
+the base commit, in conversation; all are enabled and run on `claude`, and none sets an effort.
 
 An agent still working when its role's time runs out (`timeout_minutes`) is stopped and the task
 fails. The planner's limit applies to each of its turns: one that runs out of time is stopped and

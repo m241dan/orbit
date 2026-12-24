@@ -15,8 +15,13 @@ When a write to the store fails, whether the event log, the session record (taki
 the first save included), the super review count, the turns' usage, the record moves, the merge
 holds or the schedules' last-fired times, orbit halts the session instead of carrying on with work it can't record: the running
 agents, the planner's turn, the reviews and the sets' runs are cancelled, and
-every command but `Attach` and `ResumeStorage`, a frontend's "Try again", is refused with `storage_failed` and the same
-explanation. Nothing more is written to `orbit.db` until storage is resumed (see
+every command the halted workspace handles but `ResumeStorage`, a frontend's "Try again", is
+refused with `storage_failed` and the same explanation. A connection's first `Attach` to that
+workspace, or one moving it there from another, joins it without the check; a later `Attach`
+while attached there, such as a session switch, is refused like the rest. Commands the control
+plane handles itself, `AddWorkspace`, `RemoveWorkspace`, `Watch`, `ListDirectory`,
+`BuildHabitat`, `ConfirmHabitat`, `EditContract` and the batch commands, are never refused for
+the halt. Nothing more is written to `orbit.db` until storage is resumed (see
 [Recovering unsaved events](recovering.md)).
 
 ## The explanation

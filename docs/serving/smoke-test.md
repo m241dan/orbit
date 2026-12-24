@@ -47,7 +47,9 @@ what failed:
    Once the task has landed it deletes the batch (`orbit batch delete smoke-<time>`), whose
    session stays: while a batch exists, the web app lists it in place of the workspaces it
    holds, so a smoke batch left behind hid the workspace it ran in. A batch whose task didn't
-   land is kept to look at, and the failure says how to delete it.
+   land is kept to look at; when the batch finished with the repository not `done`, the failure
+   says how to delete it (`orbit batch delete smoke-<time>`), while a timeout or a failed
+   `orbit batch start` says only that.
 4. No container whose `orbit.started-by` label names an `orbit serve`, a value such as
    `serve-0123456789abcdef`, may be left running in the runner: it lists the runner's containers
    carrying the label (`podman ps --filter label=orbit.started-by`, with each one's id and

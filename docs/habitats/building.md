@@ -132,8 +132,8 @@ each in a fresh container of its own:
   `node_modules`, stays for the checks;
 - each task check mounts it as an overlay, so no check sees another's writes.
 
-Every container mounts the checkout and the mirror, read-only, each at its own path, as the
-checkout's alternates need the mirror; runs as the mapped user, as a verification step does, so files
+Every container mounts the checkout, as the bullets above say, and the mirror, read-only, each
+at its own path, as the checkout's alternates need the mirror; runs as the mapped user, as a verification step does, so files
 setup writes stay orbit's and a check that relies on file permissions passes as it will later; joins the workspace's run
 network; and gets only the image's own environment, `NO_COLOR=1` and the variables sending its
 traffic through the gateway's proxy, never orbit's (see

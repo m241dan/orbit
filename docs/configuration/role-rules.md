@@ -15,8 +15,8 @@ A role whose fields don't go together is refused, naming the role and the rule:
 - `verify = true` needs `merge = true`, as checked work that doesn't merge would vanish once put
   aside.
 - `workspace = "checkout"` can't have the workspace level `write` or `shell` in its
-  `tools.workspace`, as the agent could edit your tree (`workspace = "checkout" can't have the
-  workspace level "shell"`).
+  `tools.workspace`, as its checkout of the base commit is mounted read-only, so an agent there
+  can't edit files (`workspace = "checkout" can't have the workspace level "shell"`).
 - `conversation = true` needs `get_task` left out of its `tools.orbit`, `merge = false`,
   `verify = false` and a workspace other than `worktree`; and no role that isn't conversational
   may share a conversational role's lane.
