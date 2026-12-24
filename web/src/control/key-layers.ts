@@ -5,8 +5,8 @@ import {
   findCover,
   findHeld,
   isPicking,
-  isWorkspaceShown,
 } from "../state/app";
+import { isTabStripShown } from "../state/shown";
 import { bindAppKeys } from "./app-keys";
 import type { Binding, Layers } from "./bindings";
 import { bindTabKeys } from "./tab-keys";
@@ -77,10 +77,6 @@ function listPageLayers(
     ...(viewing ? [controllers.settings.keys(), controllers.reports.keys()] : []),
     controllers.navRail.keys(),
   ];
-}
-
-function isTabStripShown(state: AppState): boolean {
-  return isWorkspaceShown(state) && state.flow.view === "conversation";
 }
 
 function listViewingLayers(state: AppState, controllers: KeyControllers): Layers {

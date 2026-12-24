@@ -1,11 +1,9 @@
-import type { BatchSummary, DeleteBatch, RepoProgress, ResumeBatch, StopBatch } from "../protocol";
+import type { BatchSummary, DeleteBatch, ResumeBatch, StopBatch } from "../protocol";
 import type { AppEvent, AppState } from "../state/app";
-import type { OpenBatchView } from "../state/batches";
+import { findOpenBatch, findShownBatch, type ShownBatch } from "../state/shown";
 import {
   type BatchAction,
   canAct,
-  filterRepos,
-  findBatch,
   findBatchSession,
   NOT_STARTED,
   type RepoChip,
@@ -39,33 +37,6 @@ export function changeBatch(
   const dispatch = deps.dispatch;
   dispatch({ kind: "batchNoted", note: null });
   deps.desk.send(command, { why: (note) => dispatch({ kind: "batchNoted", note }) });
-}
-
-export interface ShownBatch {
-  readonly view: OpenBatchView;
-  readonly batch: BatchSummary;
-  readonly rows: readonly RepoProgress[];
-}
-
-function findOpenBatch(state: AppState): Omit<ShownBatch, "rows"> | null {
-  const picker = state.picker;
-  if (picker.kind === "closed" || picker.batch.kind === "closed") {
-    return null;
-  }
-  const view = picker.batch;
-  const batch = findBatch(state.batches, view.name);
-  return batch === null ? null : { view, batch };
-}
-
-export function isBatchShown(state: AppState): boolean {
-  return findOpenBatch(state) !== null;
-}
-
-export function findShownBatch(state: AppState): ShownBatch | null {
-  const open = findOpenBatch(state);
-  return open === null
-    ? null
-    : { ...open, rows: filterRepos(open.batch, open.view.filter, state.workspaces) };
 }
 
 export class BatchControl {

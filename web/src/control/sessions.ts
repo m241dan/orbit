@@ -5,13 +5,8 @@ import type {
   NewSession,
   RenameSession,
 } from "../protocol";
-import {
-  type AppEvent,
-  type AppState,
-  findListedSessions,
-  listSessionRows,
-  type SessionsShown,
-} from "../state/app";
+import { type AppEvent, type AppState, findListedSessions, type SessionsShown } from "../state/app";
+import { findShownSessions } from "../state/shown";
 import { confirmDeleteSession, type SessionSpot } from "../view/confirm";
 import {
   canOpen,
@@ -25,14 +20,6 @@ import {
 import type { Binding } from "./bindings";
 import type { CommandDesk, Spot } from "./desk";
 import { bindMoves } from "./moves";
-
-export function findShownSessions(state: AppState): SessionsShown | null {
-  const picker = state.sessions;
-  if (picker.kind === "closed") {
-    return null;
-  }
-  return { picker, ...listSessionRows(state, picker) };
-}
 
 function findSessionIndex(listed: SessionsShown | null, session: string): number {
   return (listed?.rows ?? []).findIndex(

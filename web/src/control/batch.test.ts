@@ -2,8 +2,9 @@ import type { BatchSummary, CommandEnvelope } from "../protocol";
 import { type AppEvent, type AppState, INITIAL_STATE } from "../state/app";
 import { openBatchView } from "../state/batches";
 import { NOWHERE } from "../state/place";
+import { findShownBatch } from "../state/shown";
 import { PICKER_OPENED } from "../testing/picker";
-import { BATCH_ACT_KEYS, BATCH_BACK_KEY, BatchControl, findShownBatch } from "./batch";
+import { BATCH_ACT_KEYS, BATCH_BACK_KEY, BatchControl } from "./batch";
 import { CommandDesk } from "./desk";
 
 const SWEEP: BatchSummary = {

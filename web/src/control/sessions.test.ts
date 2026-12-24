@@ -10,10 +10,11 @@ import {
   type Workspace,
 } from "../state/app";
 import { NOWHERE } from "../state/place";
+import { findShownSessions } from "../state/shown";
 import { confirmDeleteSession } from "../view/confirm";
 import type { Binding } from "./bindings";
 import { CommandDesk } from "./desk";
-import { findShownSessions, SessionPicking } from "./sessions";
+import { SessionPicking } from "./sessions";
 
 const MAIN: SessionSummary = {
   id: "s1",

@@ -65,6 +65,11 @@ The code types are those of the `application` skill (see [Code types](code-types
   source, live in `src/state/flow-view.ts`; besides its caches, the only other changing variable
   in the state modules is `src/state/ids.ts`' id index, a pure memo keyed by the immutable
   arrays `findById` searches, built once per array and dropped with it.
+  What is on screen is decided in `src/state/shown.ts`: whether a batch shows and its rows
+  (`isBatchShown`, `findShownBatch`), the session picker's rows (`findShownSessions`), whether
+  a page (a batch or the reports) shows, and the sidebar, the right panel and the conversation's
+  tab strip beside it (`isPageShown`, `isSidebarShown`, `isRightPanelShown`, `isTabStripShown`);
+  the page frame, the controllers and `listKeyLayers` all ask these.
 - **Application**: the link to the control plane in `src/link/`, and the controllers in
   `src/control/`, such as the `CommandDesk` every command goes through, which shows a refusal
   no `why` callback takes through `refusalShown` (so a controller passes `why` only to route a

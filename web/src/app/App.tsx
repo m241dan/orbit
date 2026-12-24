@@ -18,7 +18,7 @@ import {
 import { AgentsControl } from "../control/agent-keys";
 import { isWatching } from "../control/app-keys";
 import { ApprovalControl } from "../control/approval-keys";
-import { type BatchControl, findShownBatch, isBatchShown, type ShownBatch } from "../control/batch";
+import type { BatchControl } from "../control/batch";
 import type { BatchStarting } from "../control/batchStart";
 import type { Layers } from "../control/bindings";
 import { ConversationBrowsing } from "../control/conversation-keys";
@@ -34,7 +34,7 @@ import { PromptControl } from "../control/prompt-keys";
 import { receiveEnvelope } from "../control/received";
 import { ReportsControl } from "../control/report-keys";
 import { RunControl } from "../control/run-keys";
-import { findShownSessions, SessionPicking } from "../control/sessions";
+import { SessionPicking } from "../control/sessions";
 import { SettingsControl } from "../control/settings-keys";
 import { ShortcutsControl } from "../control/shortcut-keys";
 import { SpendingControl } from "../control/spending-keys";
@@ -95,6 +95,13 @@ import {
 import { NAV_RAIL_KEY, readNavMode } from "../state/navRail";
 import { viewedName } from "../state/place";
 import { listMoreActions, type RunAction } from "../state/running";
+import {
+  findShownBatch,
+  findShownSessions,
+  isRightPanelShown,
+  isSidebarShown,
+  type ShownBatch,
+} from "../state/shown";
 import type { TaskEditor as TaskEditorState } from "../state/taskEditor";
 import { buildShownTaskList, countStages, countTabs, type TaskRowsState } from "../state/taskRows";
 import { isFiring, listManualTriggers } from "../state/triggers";
@@ -499,18 +506,6 @@ function RightPanel({
     return <InspectorBox state={state} pane={pane} detail={controllers.detail} />;
   }
   return <Sidebar state={state} clock={clock} controllers={controllers} dispatch={dispatch} />;
-}
-
-function isRightPanelShown(state: AppState): boolean {
-  return !isPageShown(state) && (state.detail.kind === "open" || isSidebarShown(state));
-}
-
-function isPageShown(state: AppState): boolean {
-  return isBatchShown(state) || state.reports.kind !== "closed";
-}
-
-function isSidebarShown(state: AppState): boolean {
-  return isWorkspaceShown(state) && state.sidebar === "shown";
 }
 
 function TopBarBox({
