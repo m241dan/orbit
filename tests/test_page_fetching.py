@@ -8,9 +8,9 @@ from orbit.agent.application.ports import PageRefused, Reply
 from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.page_fetching import FetchedPage
 from orbit.agent.domain.tools import FETCH_PAGE
-from orbit.protocol import CODER, Event, Settings
+from orbit.protocol import CODER, Settings
 from orbit.tracing import AttributeKey, SpanEventName, use_span
-from tests.agent_fakes import agents_for
+from tests.agent_fakes import agents_for, unheard
 from tests.telemetry_helpers import Traced
 
 PAGE = FetchedPage("https://example.com/", "# Hello", 7, cut=False)
@@ -34,10 +34,6 @@ class Pages:
 class Unanswered:
     async def handle(self, tool: str, arguments: dict[str, Any]) -> Reply:
         raise AssertionError(f"{tool} reached the run")
-
-
-async def ignore(event: Event) -> None:
-    pass
 
 
 def fetching(pages: Pages, **settings: object) -> PageFetching:
@@ -101,7 +97,7 @@ async def test_a_call_without_a_task_is_recorded_without_one() -> None:
 
 def desk_fetching(tmp_path: Path, pages: PageFetching) -> AgentDesk:
     agents, _ = agents_for(root=str(tmp_path), pages=pages)
-    return AgentDesk(agents, ignore)
+    return AgentDesk(agents, unheard)
 
 
 async def test_the_desk_answers_fetch_page_recording_the_agents_task(tmp_path: Path) -> None:

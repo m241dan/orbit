@@ -10,8 +10,8 @@ from orbit.agent.application.usage_recorder import UsageRecorder
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.agent.domain.usage_totals import EARLIER_AT, NO_ROLE, UsageRow
-from orbit.protocol import Event, Settings, Usage
-from tests.agent_fakes import START, FakeHalt, FakeLedger, Ticks, settled
+from orbit.protocol import Settings, Usage
+from tests.agent_fakes import START, FakeHalt, FakeLedger, Ticks, settled, unheard
 
 LAUNCH = LaunchPlan(
     Agent("agent-1", "coder", "1", "token-1"),
@@ -27,13 +27,9 @@ LAUNCH = LaunchPlan(
 USAGE = Usage(input_tokens=10, cost_usd=0.5, turns=1, duration_ms=900)
 
 
-async def unpublished(event: Event) -> None:
-    raise AssertionError(f"Nothing should be published: {event}")
-
-
 def recorder_for(ledger: FakeLedger) -> tuple[UsageRecorder, FakeHalt, Ticks]:
     halt, clock = FakeHalt(), Ticks()
-    return UsageRecorder(ledger, halt, unpublished, clock), halt, clock
+    return UsageRecorder(ledger, halt, unheard, clock), halt, clock
 
 
 def row_at(minutes: int) -> UsageRow:

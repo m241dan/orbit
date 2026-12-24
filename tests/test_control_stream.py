@@ -1,17 +1,15 @@
 import asyncio
 from collections.abc import Iterable
-from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
-from orbit.agent.application.ports import LaunchPlan, ReadFailed, StoreFailed, UsageLedger
+from orbit.agent.application.ports import ReadFailed, StoreFailed, UsageLedger
 from orbit.agent.application.usage_accounting import AccountParts, UsageAccounting
 from orbit.agent.application.usage_recorder import UsageRecorder
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.purging import Purged
-from orbit.agent.domain.role_spend import RoleSpend
 from orbit.agent.domain.sessions import SessionRecord
 from orbit.agent.domain.usage_totals import (
     NO_ROLE,
@@ -49,11 +47,13 @@ from orbit.protocol import (
 )
 from tests.agent_fakes import (
     ROOMY_HABITAT,
+    FakeBooks,
     FakeHalt,
     FakeLedger,
     board_of,
     claims_done,
     settled,
+    unheard,
 )
 from tests.connection_helpers import joined, say, taken
 from tests.plane_fakes import FakeSource, agent_workspace, idle, payloads, welcomed
@@ -99,10 +99,11 @@ class TotalingLedger(FakeLedger):
 
 
 def add_up_rows(rows: Iterable[UsageRow]) -> dict[str, Usage]:
-    totals: dict[str, Usage] = {}
-    for row in rows:
-        totals[row.workspace_id] = totals.get(row.workspace_id, Usage()) + row.usage
-    return totals
+    kept = tuple(rows)
+    return {
+        workspace_id: sum((row.usage for row in kept if row.workspace_id == workspace_id), Usage())
+        for workspace_id in dict.fromkeys(row.workspace_id for row in kept)
+    }
 
 
 class Clock:
@@ -648,22 +649,10 @@ def workspace_of(view: OwnView) -> WorkspaceHost:
     return workspace(view.workspace_id, view.store)
 
 
-@dataclass
-class Unlaunched:
-    spent: Usage = field(default_factory=Usage)
-    spend: RoleSpend = field(default_factory=RoleSpend)
-
-    def launched(self, agent_id: str | None) -> LaunchPlan | None:
-        return None
-
-
-async def unpublished(event: Event) -> None: ...
-
-
 def charging(view: OwnView, host: WorkspaceHost) -> tuple[UsageAccounting, UsageRecorder]:
-    recorder = UsageRecorder(view.store, FakeHalt(), unpublished, lambda: NOW)
+    recorder = UsageRecorder(view.store, FakeHalt(), unheard, lambda: NOW)
     recorder.recorded = host.usage_recorded
-    books = Unlaunched()
+    books = FakeBooks()
     parts = AccountParts(
         books,
         books,
@@ -671,7 +660,7 @@ def charging(view: OwnView, host: WorkspaceHost) -> tuple[UsageAccounting, Usage
         recorder,
         view.workspace_id,
         lambda: "abc",
-        unpublished,
+        unheard,
         lambda: None,
     )
     return UsageAccounting(parts), recorder
@@ -748,7 +737,7 @@ class FailingLedger:
 
 
 async def charge_and_save(view: OwnView, ledger: UsageLedger, halt: FakeHalt) -> None:
-    recorder = UsageRecorder(ledger, halt, unpublished, lambda: NOW)
+    recorder = UsageRecorder(ledger, halt, unheard, lambda: NOW)
     recorder.record(view.workspace_id, "abc", None, TURN)
     await settled()
     await view.save(record("abc").model_copy(update={"spent": TURN}))
@@ -757,7 +746,7 @@ async def charge_and_save(view: OwnView, ledger: UsageLedger, halt: FakeHalt) ->
 
 async def reopen_and_fill(opener: Opener, workspace: Path) -> tuple[OwnView, list[UsageRow]]:
     view = await opener(workspace)
-    recorder = UsageRecorder(view.store, FakeHalt(), unpublished, lambda: NOW)
+    recorder = UsageRecorder(view.store, FakeHalt(), unheard, lambda: NOW)
     filled: list[UsageRow] = []
     recorder.recorded = filled.append
     saved = await view.load("abc")
@@ -792,7 +781,7 @@ async def test_a_turn_pending_at_a_normal_close_counts_after_a_restart(
     open_store: Opener, workspace: Path
 ) -> None:
     view = await open_store(workspace)
-    recorder = UsageRecorder(view.store, FakeHalt(), unpublished, lambda: NOW)
+    recorder = UsageRecorder(view.store, FakeHalt(), unheard, lambda: NOW)
     recorder.record(view.workspace_id, "abc", None, TURN)
     await recorder.close()
     await view.close()

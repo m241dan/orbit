@@ -63,6 +63,7 @@ from tests.agent_fakes import (
     session_for,
     settle,
     suggests,
+    unheard,
 )
 from tests.session_builders import on_claude, opened, saved, store_with, switching
 from tests.telemetry_helpers import Traced, is_child_of, read_attributes, traceparent_of
@@ -130,10 +131,6 @@ async def checks_until_stopped(call: Call) -> TurnEndReason:
     await call("get_task")
     await call("run_check", step=STEP.name)
     raise AssertionError("unreachable")
-
-
-async def ignored(event: Event) -> None:
-    pass
 
 
 def hanging_steps() -> Steps:
@@ -572,7 +569,7 @@ async def test_a_call_from_an_agent_whose_process_isnt_traced_is_under_the_span_
 
 async def test_a_call_with_a_token_orbit_doesnt_know_has_no_span() -> None:
     traced = Traced()
-    desk, _ = build_desk(ignored, telemetry=traced.telemetry)
+    desk, _ = build_desk(unheard, telemetry=traced.telemetry)
 
     class Target:
         async def handle(self, tool: str, arguments: dict[str, Any]) -> Reply:

@@ -16,7 +16,6 @@ from orbit.protocol import (
     PLANNER,
     ActivateSession,
     ConversationReset,
-    Event,
     ResetConversation,
     TaskSpec,
     TurnEndReason,
@@ -36,6 +35,7 @@ from tests.agent_fakes import (
     run,
     send,
     session_for,
+    unheard,
 )
 from tests.session_builders import on_claude, opened, saved, store_with
 from tests.telemetry_helpers import Traced, read_attributes
@@ -343,15 +343,11 @@ async def test_a_planner_turns_process_records_its_skills_and_the_files_it_read(
     assert read_attributes(process)["orbit.agent.skill_files"] == ("python/testing.md",)
 
 
-async def ignored(event: Event) -> None:
-    pass
-
-
 SECURITY = {"skill": "security", "file": "SKILL.md"}
 
 
 async def test_a_read_from_an_agent_whose_process_isnt_traced_is_still_answered() -> None:
-    desk, _ = build_desk(ignored, skill_library=LIBRARY)
+    desk, _ = build_desk(unheard, skill_library=LIBRARY)
 
     class Reader:
         async def handle(self, tool: str, arguments: dict[str, Any]) -> Reply:
@@ -362,7 +358,7 @@ async def test_a_read_from_an_agent_whose_process_isnt_traced_is_still_answered(
 
 
 async def test_a_read_for_an_agent_not_yet_opened_is_still_answered() -> None:
-    desk, _ = build_desk(ignored, skill_library=LIBRARY)
+    desk, _ = build_desk(unheard, skill_library=LIBRARY)
     read_skill = desk.tools(CODER, None)[READ_SKILL]
     assert await read_skill(SECURITY) == Reply("security's SKILL.md")
 

@@ -70,6 +70,7 @@ from tests.agent_fakes import (
     switcher_of,
     tasks_of,
     turns_of,
+    unheard,
     verified,
 )
 from tests.attach_fakes import EARLIER, stored
@@ -387,10 +388,6 @@ async def test_an_owner_never_tries_the_lock_or_offers_it() -> None:
     await session.close()
 
 
-async def publish_nothing(event: Event) -> None:
-    raise AssertionError(event)
-
-
 async def offered_takeover(
     events: list[Event], lock: FakeLock, naps: Naps | None = None
 ) -> Takeover:
@@ -408,7 +405,7 @@ async def offered_takeover(
 async def test_a_takeover_tries_the_lock_every_five_seconds() -> None:
     naps = Naps()
     lock = FakeLock()
-    takeover = Takeover(True, lock, publish_nothing, sleep=naps.sleep)
+    takeover = Takeover(True, lock, unheard, sleep=naps.sleep)
     takeover.start()
     await eventually(lambda: lock.tries >= 3, poll=0)
     await takeover.close()
@@ -449,7 +446,7 @@ async def test_a_takeover_declined_stays_read_only() -> None:
 
 async def test_a_takeover_without_an_owner_is_not_read_only_and_never_tries_the_lock() -> None:
     lock = FakeLock(free=True)
-    takeover = Takeover(False, lock, publish_nothing, sleep=Naps().sleep)
+    takeover = Takeover(False, lock, unheard, sleep=Naps().sleep)
     takeover.start()
     await quiet_within(0.05)
     assert not takeover.read_only and lock.tries == 0

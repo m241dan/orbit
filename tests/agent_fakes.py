@@ -12,7 +12,7 @@ from collections.abc import (
     Mapping,
     Sequence,
 )
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast, get_args
 from weakref import WeakKeyDictionary
@@ -49,6 +49,7 @@ from orbit.agent.application.ports import (
     Fallback,
     HabitatRuntime,
     HostFailed,
+    LaunchPlan,
     LockLeft,
     Merge,
     PageRefused,
@@ -117,6 +118,7 @@ from orbit.agent.domain.replay import (
 )
 from orbit.agent.domain.reports import NewReport
 from orbit.agent.domain.reviews import LaneSnapshot, ReviewLimits, SuperReviewCount
+from orbit.agent.domain.role_spend import RoleSpend
 from orbit.agent.domain.roles import Role, RoleTools, built_in_roles
 from orbit.agent.domain.runtimes import (
     CLAUDE,
@@ -629,6 +631,37 @@ class FakeHalt:
     def check(self) -> None:
         if self.failures:
             raise Refused(STORAGE_FAILED, HALTED)
+
+
+@dataclass
+class FakeBooks:
+    """A session's spending and launches for usage accounting: the agents ``launches`` maps and
+    the role each role's consultations are asked by in ``askers``; it logs in ``log`` each row
+    recorded, event published and change told of."""
+
+    spent: Usage = field(default_factory=Usage)
+    spend: RoleSpend = field(default_factory=RoleSpend)
+    launches: dict[str, LaunchPlan] = field(default_factory=dict)
+    askers: dict[str, str] = field(default_factory=dict)
+    log: list[object] = field(default_factory=list)
+
+    def launched(self, agent_id: str | None) -> LaunchPlan | None:
+        return None if agent_id is None else self.launches.get(agent_id)
+
+    def asker(self, role: str) -> str | None:
+        return self.askers.get(role)
+
+    def record(
+        self, workspace_id: str, session_id: str, launch: LaunchPlan | None, usage: Usage
+    ) -> None:
+        agent_id = None if launch is None else launch.agent.id
+        self.log.append(("recorded", workspace_id, session_id, agent_id, usage))
+
+    async def publish(self, event: Event) -> None:
+        self.log.append(event)
+
+    def changed(self) -> None:
+        self.log.append("changed")
 
 
 class FakeLedger:
