@@ -16,18 +16,21 @@ export interface TaskListDeps {
   readonly desk: Pick<CommandDesk, "send">;
   readonly dispatch: (event: AppEvent) => void;
   readonly clipboard: Clipboard;
+  readonly read: () => AppState;
 }
 
 export class TaskListControl {
   readonly #dispatch: (event: AppEvent) => void;
   readonly #desk: Pick<CommandDesk, "send">;
   readonly #clipboard: Clipboard;
+  readonly #read: () => AppState;
   readonly #scroller = new HeldScroller();
 
   constructor(deps: TaskListDeps) {
     this.#dispatch = deps.dispatch;
     this.#desk = deps.desk;
     this.#clipboard = deps.clipboard;
+    this.#read = deps.read;
   }
 
   readonly attach = this.#scroller.attach;
@@ -56,38 +59,39 @@ export class TaskListControl {
     this.#dispatch({ kind: "editorOpened", taskId: id === NEW_TASK_ROW ? null : id });
   };
 
-  accept(state: AppState, id: string): void {
-    const command = decideAccept(state, id);
+  readonly accept = (id: string): void => {
+    const command = decideAccept(this.#read(), id);
     if (command !== null) {
       this.#send(command);
     }
-  }
+  };
 
-  remove(state: AppState, id: string): void {
-    if (listShownTasks(state).some((each) => each.id === id)) {
+  readonly remove = (id: string): void => {
+    if (listShownTasks(this.#read()).some((each) => each.id === id)) {
       this.#send({ type: "remove_task", task_id: id });
     }
-  }
+  };
 
   #send(command: AcceptTask | RemoveTask): void {
     this.#dispatch({ kind: "taskListNoted", note: null });
     this.#desk.send(command);
   }
 
-  keys(state: AppState): Binding[] {
+  keys(): Binding[] {
+    const state = this.#read();
     if (state.why !== null) {
       return this.#whyKeys(state.why);
     }
     const held = findHeldTaskRow(state);
-    return held === null ? [] : this.#heldKeys(state, held);
+    return held === null ? [] : this.#heldKeys(held);
   }
 
-  #heldKeys(state: AppState, held: string): Binding[] {
+  #heldKeys(held: string): Binding[] {
     const dispatch = this.#dispatch;
     return [
       { key: "enter", run: () => this.edit(held), description: "Edit" },
-      { key: ACCEPT_TASK_KEY, run: () => this.accept(state, held), description: "Accept" },
-      { key: "x", run: () => this.remove(state, held), description: "Remove" },
+      { key: ACCEPT_TASK_KEY, run: () => this.accept(held), description: "Accept" },
+      { key: "x", run: () => this.remove(held), description: "Remove" },
       { key: "f", run: () => dispatch({ kind: "whyOpened" }), description: "Why" },
       { key: "L", run: () => dispatch({ kind: "laneCycled" }), description: "Lanes" },
       { key: "esc", run: () => dispatch({ kind: "taskListEscaped" }), description: "Follow" },

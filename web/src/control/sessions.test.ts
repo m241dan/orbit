@@ -77,8 +77,13 @@ function pickerOver(downAfter = Number.POSITIVE_INFINITY) {
     spot: () => ({ workspace: "w9", session: "s9" }),
     show: () => {},
   });
-  const sessions = new SessionPicking({ desk, dispatch: (event) => events.push(event) });
-  return { sessions, sent, events };
+  const held = { state: INITIAL_STATE };
+  const sessions = new SessionPicking({
+    desk,
+    dispatch: (event) => events.push(event),
+    read: () => held.state,
+  });
+  return { sessions, sent, events, held };
 }
 
 function press(bindings: readonly Binding[], key: string): void {
@@ -447,7 +452,8 @@ test("picking a session in the nav sends what picking its row in the session pic
   const picker = pickerOver();
   const state = makeViewingState();
 
-  nav.sessions.pickListed(state, "s2");
+  nav.held.state = state;
+  nav.sessions.pickListed("s2");
   picker.sessions.pick(showOpenedOn(state), 1);
 
   expect(nav.sent.map((envelope) => envelope.payload)).toEqual(
@@ -457,30 +463,34 @@ test("picking a session in the nav sends what picking its row in the session pic
 });
 
 test("picking a session the nav can't open, or doesn't list, sends nothing", () => {
-  const { sessions, sent, events } = pickerOver();
+  const { sessions, sent, events, held } = pickerOver();
 
-  sessions.pickListed(makeViewingState(), "s3");
-  sessions.pickListed(makeViewingState(), "s9");
-  sessions.pickListed(INITIAL_STATE, "s1");
+  held.state = makeViewingState();
+  sessions.pickListed("s3");
+  sessions.pickListed("s9");
+  held.state = INITIAL_STATE;
+  sessions.pickListed("s1");
 
   expect(sent).toEqual([]);
   expect(events).toEqual([{ kind: "navCleared" }]);
 });
 
 test("a pick in the nav refused says why under its Sessions heading", () => {
-  const { sessions, events } = pickerOver(0);
+  const { sessions, events, held } = pickerOver(0);
+  held.state = makeViewingState();
 
-  sessions.pickListed(makeViewingState(), "s2");
+  sessions.pickListed("s2");
 
   expect(events.at(-1)).toEqual({ kind: "navRefused", why: "Not connected" });
   expect(events.some((event) => event.kind === "pickRefused")).toBe(false);
 });
 
 test("renaming or deleting in the nav opens the session picker on that session's row", () => {
-  const { sessions, events } = pickerOver();
+  const { sessions, events, held } = pickerOver();
+  held.state = makeViewingState();
 
-  sessions.renameListed(makeViewingState(), "s2");
-  sessions.removeListed(makeViewingState(), "s2");
+  sessions.renameListed("s2");
+  sessions.removeListed("s2");
 
   expect(events).toEqual([
     { kind: "sessionsOpened", workspace: "w1" },
@@ -493,22 +503,27 @@ test("renaming or deleting in the nav opens the session picker on that session's
 });
 
 test("renaming a session the nav doesn't list does nothing", () => {
-  const { sessions, events } = pickerOver();
+  const { sessions, events, held } = pickerOver();
 
-  sessions.renameListed(makeViewingState(), "s9");
-  sessions.removeListed(INITIAL_STATE, "s1");
+  held.state = makeViewingState();
+  sessions.renameListed("s9");
+  held.state = INITIAL_STATE;
+  sessions.removeListed("s1");
 
   expect(events).toEqual([]);
 });
 
 test("searching and New session open the session picker once a session is viewed", () => {
-  const { sessions, events } = pickerOver();
+  const { sessions, events, held } = pickerOver();
 
-  sessions.open(makeViewingState(null));
-  sessions.startNew(makeViewingState(null));
-  sessions.startNew(INITIAL_STATE);
-  sessions.open(makeViewingState());
-  sessions.startNew(makeViewingState());
+  held.state = makeViewingState(null);
+  sessions.open();
+  sessions.startNew();
+  held.state = INITIAL_STATE;
+  sessions.startNew();
+  held.state = makeViewingState();
+  sessions.open();
+  sessions.startNew();
 
   expect(events).toEqual([
     { kind: "sessionsOpened", workspace: "w1" },

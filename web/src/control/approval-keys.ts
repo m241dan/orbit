@@ -14,6 +14,7 @@ export interface ApprovalDeps {
   readonly desk: Pick<CommandDesk, "send">;
   readonly dispatch: (event: AppEvent) => void;
   readonly inView: MeasureInView;
+  readonly read: () => AppState;
 }
 
 /** Quiet: the decision was made elsewhere, or the request is no longer held. */
@@ -27,8 +28,8 @@ export class ApprovalControl {
     this.#deps = deps;
   }
 
-  keys(state: AppState): Binding[] {
-    const request = findHeld(state);
+  keys(): Binding[] {
+    const request = findHeld(this.#deps.read());
     if (request === null) {
       return [];
     }

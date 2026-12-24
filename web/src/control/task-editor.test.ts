@@ -5,14 +5,27 @@ import { TaskEditing } from "./task-editor";
 
 type Sent = [Command, Sending | undefined];
 
-function control(): { editing: TaskEditing; events: AppEvent[]; sent: Sent[] } {
+function control(): {
+  editing: TaskEditing;
+  events: AppEvent[];
+  sent: Sent[];
+  show: (state: AppState) => void;
+} {
   const events: AppEvent[] = [];
   const sent: Sent[] = [];
+  const shown = { state: INITIAL_STATE };
   const desk = { send: (command: Command, sending?: Sending) => sent.push([command, sending]) > 0 };
   return {
-    editing: new TaskEditing({ desk, dispatch: (event) => events.push(event) }),
+    editing: new TaskEditing({
+      desk,
+      dispatch: (event) => events.push(event),
+      read: () => shown.state,
+    }),
     events,
     sent,
+    show: (state) => {
+      shown.state = state;
+    },
   };
 }
 
@@ -35,8 +48,9 @@ test("typing and picking tell the state", () => {
 });
 
 test("saving sends the task, closing the editor once accepted and noting a refusal", () => {
-  const { editing: editor, events, sent } = control();
-  editor.save(editing("Go"));
+  const { editing: editor, events, sent, show } = control();
+  show(editing("Go"));
+  editor.save();
   expect(sent.map(([command]) => command)).toEqual([
     {
       type: "add_task",
@@ -59,28 +73,33 @@ test("saving sends the task, closing the editor once accepted and noting a refus
 });
 
 test("saving twice before the answer sends once, and again after a refusal", () => {
-  const { editing: editor, events, sent } = control();
+  const { editing: editor, events, sent, show } = control();
   const opened = editing("Go");
-  editor.save(opened);
-  const awaiting = events.reduce(reduce, opened);
-  editor.save(awaiting);
+  show(opened);
+  editor.save();
+  show(events.reduce(reduce, opened));
+  editor.save();
   expect(sent).toHaveLength(1);
   sent[0]?.[1]?.why?.("No such skill.");
-  editor.save(events.reduce(reduce, opened));
+  show(events.reduce(reduce, opened));
+  editor.save();
   expect(sent.map(([command]) => command.type)).toEqual(["add_task", "add_task"]);
 });
 
 test("a save refused here sends nothing, and a closed editor saves nothing", () => {
-  const { editing: editor, events, sent } = control();
-  editor.save(editing(" "));
-  editor.save(INITIAL_STATE);
+  const { editing: editor, events, sent, show } = control();
+  show(editing(" "));
+  editor.save();
+  show(INITIAL_STATE);
+  editor.save();
   expect(sent).toEqual([]);
   expect(events).toEqual([{ kind: "editorNoted", opening: 4, note: "A task needs a title." }]);
 });
 
 test("the open editor binds ctrl+s and esc even while typing; a closed one, nothing", () => {
-  const { editing: editor, events, sent } = control();
-  const keys = editor.keys(editing("Go"));
+  const { editing: editor, events, sent, show } = control();
+  show(editing("Go"));
+  const keys = editor.keys();
   expect(keys.map(({ key, description, whileTyping }) => [key, description, whileTyping])).toEqual([
     ["ctrl+s", "Save", true],
     ["esc", "Cancel", true],
@@ -90,5 +109,6 @@ test("the open editor binds ctrl+s and esc even while typing; a closed one, noth
   }
   expect(sent).toHaveLength(1);
   expect(events.at(-1)).toEqual({ kind: "editorClosed" });
-  expect(editor.keys(INITIAL_STATE)).toEqual([]);
+  show(INITIAL_STATE);
+  expect(editor.keys()).toEqual([]);
 });

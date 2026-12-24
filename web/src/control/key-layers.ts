@@ -13,30 +13,34 @@ import type { Binding, Layers } from "./bindings";
 import { findShownSessions } from "./sessions";
 import { bindTabKeys } from "./tab-keys";
 
-interface StateKeys {
-  keys(state: AppState): readonly Binding[];
+interface Keys {
+  keys(): readonly Binding[];
+}
+
+interface OpenKeys {
+  openKeys(): readonly Binding[];
 }
 
 export interface KeyControllers {
-  readonly workspaces: StateKeys;
+  readonly workspaces: Keys;
   readonly sessions: { keys(shown: SessionsShown): readonly Binding[] };
-  readonly browsing: StateKeys;
-  readonly detail: StateKeys;
-  readonly prompt: StateKeys & { offerKeys(state: AppState): readonly Binding[] };
-  readonly tasks: StateKeys;
-  readonly agents: StateKeys;
-  readonly editor: StateKeys;
-  readonly run: StateKeys & { confirmKeys(state: AppState): readonly Binding[] };
-  readonly spending: StateKeys & { openKeys(): readonly Binding[] };
-  readonly settings: StateKeys & { openKeys(state: AppState): readonly Binding[] };
-  readonly triggers: StateKeys;
-  readonly approvals: StateKeys;
-  readonly halt: { keys(): readonly Binding[] };
-  readonly takeover: { keys(): readonly Binding[] };
-  readonly reports: StateKeys & { openKeys(state: AppState): readonly Binding[] };
-  readonly shortcuts: { keys(): readonly Binding[] };
-  readonly flow: StateKeys;
-  readonly navRail: StateKeys;
+  readonly browsing: Keys;
+  readonly detail: Keys;
+  readonly prompt: Keys & { offerKeys(): readonly Binding[] };
+  readonly tasks: Keys;
+  readonly agents: Keys;
+  readonly editor: Keys;
+  readonly run: Keys & { confirmKeys(): readonly Binding[] };
+  readonly spending: Keys & OpenKeys;
+  readonly settings: Keys & OpenKeys;
+  readonly triggers: Keys;
+  readonly approvals: Keys;
+  readonly halt: Keys;
+  readonly takeover: Keys;
+  readonly reports: Keys & OpenKeys;
+  readonly shortcuts: Keys;
+  readonly flow: Keys;
+  readonly navRail: Keys;
 }
 
 export function listKeyLayers(
@@ -46,7 +50,7 @@ export function listKeyLayers(
 ): Layers {
   const cover = findCover(state);
   if (cover !== null) {
-    return COVER_LAYERS[cover](state, controllers);
+    return COVER_LAYERS[cover](controllers);
   }
   const app = bindAppKeys(state, dispatch);
   const shown = findShownSessions(state);
@@ -54,7 +58,7 @@ export function listKeyLayers(
     return [controllers.sessions.keys(shown), app];
   }
   if (isPicking(state)) {
-    return [controllers.workspaces.keys(state), app];
+    return [controllers.workspaces.keys(), app];
   }
   return [...listPageLayers(state, dispatch, controllers), app];
 }
@@ -67,14 +71,14 @@ function listPageLayers(
   const viewing = state.place.session !== null;
   const tabs = isTabStripShown(state);
   return [
-    ...(findHeld(state) === null ? [] : [controllers.approvals.keys(state)]),
+    ...(findHeld(state) === null ? [] : [controllers.approvals.keys()]),
     ...(viewing ? listViewingLayers(state, controllers) : []),
     ...(tabs ? [bindTabKeys(dispatch)] : []),
-    ...(viewing ? [controllers.spending.keys(state)] : []),
-    controllers.run.keys(state),
-    controllers.triggers.keys(state),
-    ...(viewing ? [controllers.settings.keys(state), controllers.reports.keys(state)] : []),
-    controllers.navRail.keys(state),
+    ...(viewing ? [controllers.spending.keys()] : []),
+    controllers.run.keys(),
+    controllers.triggers.keys(),
+    ...(viewing ? [controllers.settings.keys(), controllers.reports.keys()] : []),
+    controllers.navRail.keys(),
   ];
 }
 
@@ -84,35 +88,29 @@ function isTabStripShown(state: AppState): boolean {
 
 function listViewingLayers(state: AppState, controllers: KeyControllers): Layers {
   if (state.flow.view === "flow") {
-    return [
-      controllers.flow.keys(state),
-      controllers.tasks.keys(state),
-      controllers.agents.keys(state),
-    ];
+    return [controllers.flow.keys(), controllers.tasks.keys(), controllers.agents.keys()];
   }
   return [
-    controllers.detail.keys(state),
-    controllers.tasks.keys(state),
-    controllers.agents.keys(state),
-    controllers.browsing.keys(state),
-    controllers.prompt.keys(state),
-    controllers.flow.keys(state),
+    controllers.detail.keys(),
+    controllers.tasks.keys(),
+    controllers.agents.keys(),
+    controllers.browsing.keys(),
+    controllers.prompt.keys(),
+    controllers.flow.keys(),
   ];
 }
 
-const COVER_LAYERS: Readonly<
-  Record<Cover, (state: AppState, controllers: KeyControllers) => Layers>
-> = {
+const COVER_LAYERS: Readonly<Record<Cover, (controllers: KeyControllers) => Layers>> = {
   link: () => [],
-  halt: (_state, controllers) => [controllers.halt.keys()],
-  approval: (state, controllers) => [controllers.approvals.keys(state)],
-  takeover: (_state, controllers) => [controllers.takeover.keys()],
-  confirm: (state, controllers) => [controllers.run.confirmKeys(state)],
-  activation: (state, controllers) => [controllers.prompt.offerKeys(state)],
-  why: (state, controllers) => [controllers.tasks.keys(state)],
-  editor: (state, controllers) => [controllers.editor.keys(state)],
-  spending: (_state, controllers) => [controllers.spending.openKeys()],
-  settings: (state, controllers) => [controllers.settings.openKeys(state)],
-  reports: (state, controllers) => [controllers.reports.openKeys(state)],
-  shortcuts: (_state, controllers) => [controllers.shortcuts.keys()],
+  halt: (controllers) => [controllers.halt.keys()],
+  approval: (controllers) => [controllers.approvals.keys()],
+  takeover: (controllers) => [controllers.takeover.keys()],
+  confirm: (controllers) => [controllers.run.confirmKeys()],
+  activation: (controllers) => [controllers.prompt.offerKeys()],
+  why: (controllers) => [controllers.tasks.keys()],
+  editor: (controllers) => [controllers.editor.keys()],
+  spending: (controllers) => [controllers.spending.openKeys()],
+  settings: (controllers) => [controllers.settings.openKeys()],
+  reports: (controllers) => [controllers.reports.openKeys()],
+  shortcuts: (controllers) => [controllers.shortcuts.keys()],
 };

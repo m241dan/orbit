@@ -21,6 +21,7 @@ export interface ReportsDeps {
   readonly desk: Pick<CommandDesk, "send">;
   readonly dispatch: (event: AppEvent) => void;
   readonly clipboard: Clipboard;
+  readonly read: () => AppState;
 }
 
 function showRefusal(dispatch: (event: AppEvent) => void): (message: string) => void {
@@ -53,30 +54,31 @@ export class ReportsControl {
     this.#deps.dispatch({ kind: "reportsBack" });
   };
 
-  open(state: AppState): void {
-    if (!canOpenReports(state)) {
+  open(): void {
+    if (!canOpenReports(this.#deps.read())) {
       return;
     }
     this.#deps.dispatch({ kind: "reportsOpened" });
     this.#send({ type: "list_reports" });
   }
 
-  show(state: AppState, index: number): void {
-    const report = state.reports.kind === "open" ? state.reports.reports[index] : undefined;
+  show(index: number): void {
+    const reports = this.#deps.read().reports;
+    const report = reports.kind === "open" ? reports.reports[index] : undefined;
     if (report !== undefined) {
       this.#send({ type: "show_report", id: report.id });
     }
   }
 
-  askDelete(state: AppState): void {
-    const report = findHighlightedReport(state.reports);
+  askDelete(): void {
+    const report = findHighlightedReport(this.#deps.read().reports);
     if (report !== null) {
       this.#deps.dispatch({ kind: "confirmOpened", confirm: confirmDeleteReport(report) });
     }
   }
 
-  copy(state: AppState): void {
-    const reports = state.reports;
+  readonly copy = (): void => {
+    const reports = this.#deps.read().reports;
     if (reports.kind !== "open" || reports.box.kind !== "showing") {
       return;
     }
@@ -86,26 +88,26 @@ export class ReportsControl {
       () => note(copiedNote(text)),
       (error: unknown) => note(copyFailedNote(error)),
     );
+  };
+
+  keys(): Binding[] {
+    return [{ key: OPEN_REPORTS_KEY, run: () => this.open(), description: "Reports" }];
   }
 
-  keys(state: AppState): Binding[] {
-    return [{ key: OPEN_REPORTS_KEY, run: () => this.open(state), description: "Reports" }];
-  }
-
-  openKeys(state: AppState): Binding[] {
-    const reports = state.reports;
+  openKeys(): Binding[] {
+    const reports = this.#deps.read().reports;
     if (reports.kind === "closed") {
       return [];
     }
     switch (reports.box.kind) {
       case "showing":
-        return this.#reportKeys(state);
+        return this.#reportKeys();
       case "list":
-        return this.#listKeys(state, reports.highlighted);
+        return this.#listKeys(reports.highlighted);
     }
   }
 
-  #listKeys(state: AppState, highlighted: number | null): Binding[] {
+  #listKeys(highlighted: number | null): Binding[] {
     const dispatch = this.#deps.dispatch;
     const keys: Binding[] = [
       ...bindMoves((by) => dispatch({ kind: "reportsMoved", by })),
@@ -115,16 +117,16 @@ export class ReportsControl {
       return keys;
     }
     return [
-      { key: "enter", run: () => this.show(state, highlighted), description: "Show" },
-      { key: DELETE_REPORT_KEY, run: () => this.askDelete(state), description: "Delete" },
+      { key: "enter", run: () => this.show(highlighted), description: "Show" },
+      { key: DELETE_REPORT_KEY, run: () => this.askDelete(), description: "Delete" },
       ...keys,
     ];
   }
 
-  #reportKeys(state: AppState): Binding[] {
+  #reportKeys(): Binding[] {
     return [
       ...bindMoves(this.#scroller.scroll, "letters"),
-      { key: COPY_REPORT_KEY, run: () => this.copy(state), description: "Copy" },
+      { key: COPY_REPORT_KEY, run: this.copy, description: "Copy" },
       { key: BACK_TO_REPORTS_KEY, run: this.back, description: "Back" },
     ];
   }

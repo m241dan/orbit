@@ -27,6 +27,7 @@ export const PICKER_KEYS: readonly PickerKey[] = [
 export interface SettingsDeps {
   readonly desk: Pick<CommandDesk, "send">;
   readonly dispatch: (event: AppEvent) => void;
+  readonly read: () => AppState;
 }
 
 /**
@@ -52,7 +53,8 @@ export class SettingsControl {
     this.#deps.dispatch({ kind: "settingsHighlighted", index });
   };
 
-  pick(state: AppState, index: number): void {
+  pick(index: number): void {
+    const state = this.#deps.read();
     const picker = state.settingsPicker;
     if (picker.kind === "closed") {
       return;
@@ -73,12 +75,12 @@ export class SettingsControl {
     }));
   }
 
-  openKeys(state: AppState): Binding[] {
-    const picker = state.settingsPicker;
+  openKeys(): Binding[] {
+    const picker = this.#deps.read().settingsPicker;
     const highlighted = picker.kind === "open" ? picker.highlighted : 0;
     return [
       ...bindMoves((by) => this.#deps.dispatch({ kind: "settingsMoved", by })),
-      { key: "enter", run: () => this.pick(state, highlighted), description: "Pick" },
+      { key: "enter", run: () => this.pick(highlighted), description: "Pick" },
       { key: "esc", run: this.close, description: "Cancel" },
     ];
   }

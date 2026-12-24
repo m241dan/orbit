@@ -8,7 +8,11 @@ const VIEWING: AppState = {
   roleSettings: { planner: { effort: "low" } },
 };
 
-function control(): { settings: SettingsControl; events: AppEvent[]; sent: Command[] } {
+function control(state: AppState = VIEWING): {
+  settings: SettingsControl;
+  events: AppEvent[];
+  sent: Command[];
+} {
   const events: AppEvent[] = [];
   const sent: Command[] = [];
   const settings = new SettingsControl({
@@ -20,6 +24,7 @@ function control(): { settings: SettingsControl; events: AppEvent[]; sent: Comma
         return true;
       },
     },
+    read: () => state,
   });
   return { settings, events, sent };
 }
@@ -47,14 +52,13 @@ test("ctrl+o, ctrl+l, ctrl+y and ctrl+e open their pickers, only the first two w
 });
 
 test("enter picks the option highlighted, closing the picker, and a refusal shows", () => {
-  const { settings, events, sent } = control();
-  const state: AppState = {
+  const { settings, events, sent } = control({
     ...VIEWING,
     settingsPicker: { kind: "open", picker: "effort", role: "planner", highlighted: 3 },
-  };
+  });
 
   settings
-    .openKeys(state)
+    .openKeys()
     .find(({ key }) => key === "enter")
     ?.run();
 
@@ -72,7 +76,7 @@ test("enter with no picker open picks nothing", () => {
   const { settings, events, sent } = control();
 
   settings
-    .openKeys(VIEWING)
+    .openKeys()
     .find(({ key }) => key === "enter")
     ?.run();
 
@@ -82,7 +86,7 @@ test("enter with no picker open picks nothing", () => {
 test("j, k and the arrows move the highlight, esc closes, and focus highlights", () => {
   const { settings, events } = control();
 
-  const keys = settings.openKeys(VIEWING);
+  const keys = settings.openKeys();
   for (const binding of keys.filter(({ key }) => key !== "enter")) {
     binding.run();
   }

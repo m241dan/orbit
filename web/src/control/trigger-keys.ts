@@ -6,6 +6,7 @@ import type { CommandDesk } from "./desk";
 export interface TriggerDeps {
   readonly desk: Pick<CommandDesk, "send">;
   readonly dispatch: (event: AppEvent) => void;
+  readonly read: () => AppState;
 }
 
 export class TriggerControl {
@@ -15,17 +16,17 @@ export class TriggerControl {
     this.#deps = deps;
   }
 
-  keys(state: AppState): Binding[] {
-    return findTriggerKeys(state).map(({ key, trigger, label, whileTyping }) => ({
+  keys(): Binding[] {
+    return findTriggerKeys(this.#deps.read()).map(({ key, trigger, label, whileTyping }) => ({
       key,
       description: label,
       whileTyping,
-      run: () => this.fire(state, trigger),
+      run: () => this.fire(trigger),
     }));
   }
 
-  fire(state: AppState, trigger: string): void {
-    if (!isFiring(state)) {
+  fire(trigger: string): void {
+    if (!isFiring(this.#deps.read())) {
       return;
     }
     const dispatch = this.#deps.dispatch;

@@ -2,9 +2,16 @@ import { type AppEvent, type AppState, INITIAL_STATE, reduce } from "../state/ap
 import { WORKSPACE_ROLES } from "../testing/tabs";
 import { OPEN_SPENDING_KEY, SpendingControl } from "./spending-keys";
 
-function control(): { spending: SpendingControl; events: AppEvent[]; scrolled: number[] } {
+function control(state: AppState = INITIAL_STATE): {
+  spending: SpendingControl;
+  events: AppEvent[];
+  scrolled: number[];
+} {
   const events: AppEvent[] = [];
-  const spending = new SpendingControl({ dispatch: (event) => events.push(event) });
+  const spending = new SpendingControl({
+    dispatch: (event) => events.push(event),
+    read: () => state,
+  });
   const scrolled: number[] = [];
   spending.attach({ scrollBy: (lines) => scrolled.push(lines) });
   return { spending, events, scrolled };
@@ -24,8 +31,8 @@ function showing(key: string | null): AppState {
 }
 
 test("u opens the breakdown on a conversational role's tab", () => {
-  const { spending, events } = control();
-  const [binding] = spending.keys(showing("architect"));
+  const { spending, events } = control(showing("architect"));
+  const [binding] = spending.keys();
 
   expect(binding?.key).toBe("u");
   expect(binding?.description).toBe("Usage");
@@ -37,7 +44,7 @@ test.each<[string, AppState]>([
   ["on All", showing(null)],
   ["on a task role's tab", showing("coder")],
 ])("u binds nothing %s", (_, state) => {
-  expect(control().spending.keys(state)).toEqual([]);
+  expect(control(state).spending.keys()).toEqual([]);
 });
 
 test("while it shows, j and k scroll it and esc closes it, as its button does", () => {
@@ -66,7 +73,7 @@ test("its keys scroll nothing once its scroller has gone", () => {
 });
 
 test("the key the usage button names is the one that opens the breakdown", () => {
-  const keys = control().spending.keys(showing("architect"));
+  const keys = control(showing("architect")).spending.keys();
   expect(keys.map(({ key, description }) => [key, description])).toContainEqual([
     OPEN_SPENDING_KEY,
     "Usage",

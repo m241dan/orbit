@@ -38,7 +38,8 @@ report after it, or the one before the last, when its own is deleted (`keepRepor
   comes it takes the shown report's place, its note cleared and its row highlighted, so the list's
   **Delete** asks of the report being read (`showReport`). The report renders again
   only when it or its note changes (`ShownReport` in `web/src/app/App.tsx` works its title and
-  markdown out once per report and copies through the latest state, and `ReportView` is a
+  markdown out once per report and copies through `ReportsControl.copy`, which reads the state at
+  the press, and `ReportView` is a
   `React.memo`), so streamed output and other events don't parse and highlight it afresh.
 - **y** on a report shown copies it, its title heading and body as shown, through the browser's
   clipboard, and the report says `Copied 3 lines`, or why the browser refused (`Couldn't copy:

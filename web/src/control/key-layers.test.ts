@@ -335,6 +335,7 @@ function routeTaskKeys(state: AppState): { readonly ran: string[]; readonly sent
     desk: { send: (command) => sent.push(command) > 0 },
     dispatch: (event) => ran.push(`tasks ${event.kind}`),
     clipboard: { writeText: async () => {} },
+    read: () => state,
   });
   const browsing = {
     keys: (): readonly Binding[] =>

@@ -37,7 +37,7 @@ const VIEWING: AppState = {
   place: { ...NOWHERE, workspace: "w1", session: "s1" },
 };
 
-function pickerOver() {
+function pickerOver(state: AppState = OPEN) {
   const sent: CommandEnvelope[] = [];
   const events: AppEvent[] = [];
   const desk = new CommandDesk({
@@ -46,7 +46,11 @@ function pickerOver() {
     spot: () => NOWHERE,
     show: () => {},
   });
-  const picking = new WorkspacePicking({ desk, dispatch: (event) => events.push(event) });
+  const picking = new WorkspacePicking({
+    desk,
+    dispatch: (event) => events.push(event),
+    read: () => state,
+  });
   return { picking, sent, events, desk };
 }
 
@@ -63,17 +67,17 @@ function press(bindings: readonly Binding[], key: string): void {
 }
 
 test("picking a listed workspace opens its session picker", () => {
-  const { picking, events } = pickerOver();
+  const { picking, events } = pickerOver(OPEN);
 
-  picking.pick(OPEN, 1);
+  picking.pick(1);
 
   expect(events).toEqual([{ kind: "sessionsOpened", workspace: "w2" }]);
 });
 
 test("picking a row past the list does nothing", () => {
-  const { picking, events, sent } = pickerOver();
+  const { picking, events, sent } = pickerOver(OPEN);
 
-  picking.pick(OPEN, 4);
+  picking.pick(4);
 
   expect(events).toEqual([]);
   expect(sent).toEqual([]);
@@ -104,27 +108,27 @@ test("the picker with a clone lists the workspace, the clone, then its fixed row
 });
 
 test("picking a clone's row does nothing", () => {
-  const { picking, events, sent } = pickerOver();
+  const { picking, events, sent } = pickerOver(WITH_CLONE);
 
-  picking.pick(WITH_CLONE, 1);
+  picking.pick(1);
 
   expect(events).toEqual([]);
   expect(sent).toEqual([]);
 });
 
 test("a clicked clone's row takes the highlight and nothing else", () => {
-  const { picking, events, sent } = pickerOver();
+  const { picking, events, sent } = pickerOver(WITH_CLONE);
 
-  picking.click(WITH_CLONE, 1);
+  picking.click(1);
 
   expect(events).toEqual([{ kind: "pickerHighlighted", index: 1 }]);
   expect(sent).toEqual([]);
 });
 
 test("picking Add a path or URL… opens the explorer", () => {
-  const { picking, events } = pickerOver();
+  const { picking, events } = pickerOver(WITH_CLONE);
 
-  picking.pick(WITH_CLONE, 3);
+  picking.pick(3);
 
   expect(events[0]).toEqual({ kind: "explorerOpened" });
 });
@@ -139,9 +143,9 @@ test("a focused row takes the highlight and nothing else", () => {
 });
 
 test("a clicked row takes the highlight and is picked", () => {
-  const { picking, events } = pickerOver();
+  const { picking, events } = pickerOver(OPEN);
 
-  picking.click(OPEN, 0);
+  picking.click(0);
 
   expect(events).toEqual([
     { kind: "pickerHighlighted", index: 0 },
@@ -155,31 +159,31 @@ test.each([
   ["k", -1],
   ["up", -1],
 ])("%s moves the picker's highlight by %i", (key, by) => {
-  const { picking, events } = pickerOver();
+  const { picking, events } = pickerOver(OPEN);
 
-  press(picking.keys(OPEN), key);
+  press(picking.keys(), key);
 
   expect(events).toEqual([{ kind: "pickerMoved", by }]);
 });
 
 test("enter picks the highlighted workspace", () => {
-  const { picking, events } = pickerOver();
+  const { picking, events } = pickerOver(OPEN);
 
-  press(picking.keys(OPEN), "enter");
+  press(picking.keys(), "enter");
 
   expect(events).toEqual([{ kind: "sessionsOpened", workspace: "w2" }]);
 });
 
 test("esc closes the picker", () => {
-  const { picking, events } = pickerOver();
+  const { picking, events } = pickerOver(OPEN);
 
-  press(picking.keys(OPEN), "esc");
+  press(picking.keys(), "esc");
 
   expect(events).toEqual([{ kind: "pickerClosed" }]);
 });
 
 test("the closed picker binds no keys", () => {
-  expect(pickerOver().picking.keys(VIEWING)).toEqual([]);
+  expect(pickerOver(VIEWING).picking.keys()).toEqual([]);
 });
 
 test("watching sends Watch of the control-plane stream, and stopping a Watch of none", () => {
@@ -198,24 +202,23 @@ test("watching sends Watch of the control-plane stream, and stopping a Watch of 
 });
 
 test("x asks whether to stop serving the highlighted workspace", () => {
-  const { picking, events } = pickerOver();
+  const { picking, events } = pickerOver(OPEN);
 
-  press(picking.keys(OPEN), "x");
+  press(picking.keys(), "x");
 
   expect(events).toEqual([{ kind: "removeAsked", workspace: workspace("w2") }]);
 });
 
 test("removing Add a path or URL… or a row past the list asks nothing", () => {
-  const { picking, events } = pickerOver();
+  const { picking, events } = pickerOver(OPEN);
 
-  picking.remove(OPEN, 2);
-  picking.remove(OPEN, 5);
+  picking.remove(2);
+  picking.remove(5);
 
   expect(events).toEqual([]);
 });
 
 test("removing a clone's row asks nothing", () => {
-  const { picking, events } = pickerOver();
   const cloning: AppState = {
     ...OPEN,
     cloning: [
@@ -229,16 +232,17 @@ test("removing a clone's row asks nothing", () => {
     ],
   };
   expect(listPickerRows(cloning)[2]?.kind).toBe("cloning");
+  const { picking, events } = pickerOver(cloning);
 
-  picking.remove(cloning, 2);
+  picking.remove(2);
 
   expect(events).toEqual([]);
 });
 
 test("a remove button highlights its row and asks whether to stop serving its workspace", () => {
-  const { picking, events } = pickerOver();
+  const { picking, events } = pickerOver(OPEN);
 
-  picking.clickRemove(OPEN, 0);
+  picking.clickRemove(0);
 
   expect(events).toEqual([
     { kind: "pickerHighlighted", index: 0 },
@@ -250,9 +254,9 @@ test.each([
   ["Keep its sessions", false],
   ["Delete its sessions too", true],
 ])("choosing %s sends RemoveWorkspace, purge %s, clearing the note", (choice, purge) => {
-  const { picking, events, sent } = pickerOver();
+  const { picking, events, sent } = pickerOver(askRemoving(workspace("w2")));
 
-  picking.answer(askRemoving(workspace("w2")), choice);
+  picking.answer(choice);
 
   expect(events).toEqual([{ kind: "removeAnswered" }, { kind: "pickerNoted", note: null }]);
   expect(sent.map((envelope) => envelope.payload)).toEqual([
@@ -261,18 +265,18 @@ test.each([
 });
 
 test("a refused removal is noted under the picker's list", () => {
-  const { picking, events, desk } = pickerOver();
+  const { picking, events, desk } = pickerOver(askRemoving(workspace("w2")));
 
-  picking.answer(askRemoving(workspace("w2")), "Keep its sessions");
+  picking.answer("Keep its sessions");
   desk.answer({ type: "command_refused", command_id: "c1", code: "busy", message: "Busy." });
 
   expect(events.at(-1)).toEqual({ kind: "pickerNoted", note: "Busy." });
 });
 
 test("esc, while the picker asks, cancels, sending nothing", () => {
-  const { picking, events, sent } = pickerOver();
+  const { picking, events, sent } = pickerOver(askRemoving(workspace("w2")));
 
-  const keys = picking.keys(askRemoving(workspace("w2")));
+  const keys = picking.keys();
   press(keys, "esc");
 
   expect(keys.map((binding) => binding.key)).toEqual(["esc"]);
@@ -281,12 +285,13 @@ test("esc, while the picker asks, cancels, sending nothing", () => {
 });
 
 test("an answer while the picker asks nothing sends nothing", () => {
-  const { picking, sent } = pickerOver();
+  const open = pickerOver(OPEN);
+  const viewing = pickerOver(VIEWING);
 
-  picking.answer(OPEN, "Keep its sessions");
-  picking.answer(VIEWING, "Keep its sessions");
+  open.picking.answer("Keep its sessions");
+  viewing.picking.answer("Keep its sessions");
 
-  expect(sent).toEqual([]);
+  expect([...open.sent, ...viewing.sent]).toEqual([]);
 });
 
 test("the switcher opens the workspace picker, as alt+w does", () => {
@@ -298,9 +303,9 @@ test("the switcher opens the workspace picker, as alt+w does", () => {
 });
 
 test("a workspace picked in the nav opens its session picker, as its row does", () => {
-  const { picking, events } = pickerOver();
+  const { picking, events } = pickerOver(VIEWING);
 
-  picking.pickWorkspace(VIEWING, "w2");
+  picking.pickWorkspace("w2");
 
   expect(events).toEqual([
     { kind: "pickerOpened" },
@@ -310,9 +315,9 @@ test("a workspace picked in the nav opens its session picker, as its row does", 
 });
 
 test("a workspace removed in the nav asks in the workspace picker, as its row's Remove does", () => {
-  const { picking, events } = pickerOver();
+  const { picking, events } = pickerOver(VIEWING);
 
-  picking.removeWorkspace(VIEWING, "w2");
+  picking.removeWorkspace("w2");
 
   expect(events).toEqual([
     { kind: "pickerOpened" },
@@ -322,17 +327,16 @@ test("a workspace removed in the nav asks in the workspace picker, as its row's 
 });
 
 test("a batch picked in the nav opens its view, and adding opens the explorer", () => {
-  const { picking, events } = pickerOver();
   const batch: BatchSummary = {
     name: "sweep",
     repos: [],
     spec: { name: "sweep" },
     state: "running",
   };
-  const state = { ...VIEWING, batches: [batch] };
+  const { picking, events } = pickerOver({ ...VIEWING, batches: [batch] });
 
-  picking.pickBatch(state, "sweep");
-  picking.add(state);
+  picking.pickBatch("sweep");
+  picking.add();
 
   expect(events.slice(0, 3)).toEqual([
     { kind: "pickerOpened" },
@@ -347,11 +351,11 @@ test("a batch picked in the nav opens its view, and adding opens the explorer", 
 });
 
 test("a workspace or batch the nav no longer lists does nothing", () => {
-  const { picking, events } = pickerOver();
+  const { picking, events } = pickerOver(VIEWING);
 
-  picking.pickWorkspace(VIEWING, "w9");
-  picking.removeWorkspace(VIEWING, "w9");
-  picking.pickBatch(VIEWING, "gone");
+  picking.pickWorkspace("w9");
+  picking.removeWorkspace("w9");
+  picking.pickBatch("gone");
 
   expect(events).toEqual([]);
 });

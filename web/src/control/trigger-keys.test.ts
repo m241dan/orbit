@@ -6,23 +6,28 @@ import { TriggerControl } from "./trigger-keys";
 
 type Sent = [Command, Sending | undefined];
 
-function control(): { triggers: TriggerControl; events: AppEvent[]; sent: Sent[] } {
-  const events: AppEvent[] = [];
-  const sent: Sent[] = [];
-  const desk = { send: (command: Command, sending?: Sending) => sent.push([command, sending]) > 0 };
-  const triggers = new TriggerControl({ desk, dispatch: (event) => events.push(event) });
-  return { triggers, events, sent };
-}
-
 const VIEWING: AppState = {
   ...INITIAL_STATE,
   triggers: SHIPPED_TRIGGERS,
   place: { ...NOWHERE, workspace: "w1", session: "s1" },
 };
 
+function control(state: AppState = VIEWING): {
+  triggers: TriggerControl;
+  events: AppEvent[];
+  sent: Sent[];
+} {
+  const events: AppEvent[] = [];
+  const sent: Sent[] = [];
+  const desk = { send: (command: Command, sending?: Sending) => sent.push([command, sending]) > 0 };
+  const dispatch = (event: AppEvent) => events.push(event);
+  const triggers = new TriggerControl({ desk, dispatch, read: () => state });
+  return { triggers, events, sent };
+}
+
 test("each key is shown by its trigger's label and fires it", () => {
   const { triggers, sent } = control();
-  const keys = triggers.keys(VIEWING);
+  const keys = triggers.keys();
 
   for (const binding of keys) {
     binding.run();
@@ -45,7 +50,7 @@ test("each key is shown by its trigger's label and fires it", () => {
 test("a refusal shows in the conversation", () => {
   const { triggers, events, sent } = control();
 
-  triggers.fire(VIEWING, "overview");
+  triggers.fire("overview");
   sent[0]?.[1]?.why?.("The overview-writer role is disabled in this project's config.");
 
   expect(events).toEqual([
@@ -57,9 +62,9 @@ test("a refusal shows in the conversation", () => {
 });
 
 test("nothing fires while no session is viewed", () => {
-  const { triggers, sent } = control();
+  const { triggers, sent } = control({ ...VIEWING, place: NOWHERE });
 
-  triggers.fire({ ...VIEWING, place: NOWHERE }, "overview");
+  triggers.fire("overview");
 
   expect(sent).toEqual([]);
 });

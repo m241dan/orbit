@@ -66,6 +66,7 @@ export function findActionKey(action: RunAction): ActionKey {
 export interface RunDeps {
   readonly desk: Pick<CommandDesk, "send">;
   readonly dispatch: (event: AppEvent) => void;
+  readonly read: () => AppState;
 }
 
 export class RunControl {
@@ -75,41 +76,43 @@ export class RunControl {
     this.#deps = deps;
   }
 
-  keys(state: AppState): Binding[] {
-    const bound = findBoundActions(state);
+  keys(): Binding[] {
+    const bound = findBoundActions(this.#deps.read());
     return ACTION_KEYS.filter(({ action }) => bound.has(action)).map(
       ({ action, key, description, whileTyping }) => ({
         key,
         description,
         whileTyping,
-        run: () => this.act(state, action),
+        run: () => this.act(action),
       }),
     );
   }
 
-  confirmKeys(state: AppState): Binding[] {
-    const no = () => this.answer(state, false);
+  confirmKeys(): Binding[] {
+    const no = () => this.answer(false);
     return [
-      { key: "y", run: () => this.answer(state, true), description: "Confirm" },
+      { key: "y", run: () => this.answer(true), description: "Confirm" },
       { key: "n", run: no, description: "Cancel" },
       { key: "esc", run: no },
     ];
   }
 
-  offers(state: AppState): ReadonlySet<RunAction> {
-    return findOfferedActions(state);
+  offers(): ReadonlySet<RunAction> {
+    return findOfferedActions(this.#deps.read());
   }
 
-  act(state: AppState, action: RunAction): void {
+  act(action: RunAction): void {
+    const state = this.#deps.read();
     if (findOfferedActions(state).has(action)) {
       ACTS[action](this, state);
     }
   }
 
-  answer(state: AppState, confirmed: boolean): void {
+  answer(confirmed: boolean): void {
+    const confirm = this.#deps.read().confirm;
     this.#deps.dispatch({ kind: "confirmClosed" });
-    if (confirmed && state.confirm !== null) {
-      this.#sendConfirmed(state.confirm.command);
+    if (confirmed && confirm !== null) {
+      this.#sendConfirmed(confirm.command);
     }
   }
 

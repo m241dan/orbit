@@ -73,7 +73,8 @@ The code types are those of the `application` skill (see [Code types](code-types
   (`src/control/detail-keys.ts`, which copies through the `Clipboard` port of
   `src/link/clipboard.ts` and scrolls through the `PaneScroller` port the pane's widget
   implements, held, as the task list's and the usage breakdown's are, in a `HeldScroller` of
-  `src/control/scroller.ts`), which take the desk or the ports they need and a dispatch and
+  `src/control/scroller.ts`), which take the desk or the ports they need, a dispatch and, where
+  they read the app's state, `read: () => AppState` once in their dependencies, and
   return the `Binding`s (`src/control/bindings.ts`, beside the pure rules naming a key pressed,
   `nameKey`, telling whether focus takes typing, `isTyping`, and finding the binding a key runs,
   `findBinding`) they bind; the conversation's tab keys (`bindTabKeys` in
@@ -91,7 +92,11 @@ The code types are those of the `application` skill (see [Code types](code-types
   pass `FakePreferences` and `FakeMedia`. What picking a link modal's choice does is the pure `chooseEvent`
   in `src/state/link.ts`. The page frame only wires them, running the bindings on the page's keys
   (`pressKey` in `src/app/keys.ts`) and carrying out each choice, and their scenario and table
-  tests run against a fake link and dispatch without rendering React.
+  tests run against a fake link and dispatch without rendering React. `App` builds `read` once,
+  over one holder of the latest render's state (`useLatest` in `src/app/App.tsx`), which the
+  `CommandDesk`'s place comes from too, so a controller's methods take no state and its bindings
+  and callbacks act on the state as of when they run, staying the same across renders; a
+  controller test builds its controller with a `read` over a fixed or changing state.
 - **External**: the React components in `src/ui/` (with the page frame in `src/app/`), and the
   browser's WebSocket. The components spell no words of their own: every label, title,
   placeholder and line of text they show comes from the screen's module in `src/view/`

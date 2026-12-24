@@ -16,7 +16,7 @@ function viewing(name: string, batches: BatchSummary[]): AppState {
   return { ...INITIAL_STATE, batches, picker: { ...PICKER_OPENED, batch: openBatchView(name) } };
 }
 
-function controlOver() {
+function controlOver(state: AppState) {
   const sent: CommandEnvelope[] = [];
   const events: AppEvent[] = [];
   const desk = new CommandDesk({
@@ -25,36 +25,39 @@ function controlOver() {
     spot: () => NOWHERE,
     show: () => {},
   });
-  const control = new BatchControl({ desk, dispatch: (event) => events.push(event) });
+  const control = new BatchControl({
+    desk,
+    dispatch: (event) => events.push(event),
+    read: () => state,
+  });
   return { control, sent, events };
 }
 
 test("a view whose batch is gone shows nothing, binds no key, asks nothing and sends nothing", () => {
-  const { control, sent, events } = controlOver();
   const gone = viewing("bug-sweep", []);
+  const { control, sent, events } = controlOver(gone);
 
-  control.pick(gone, 0);
-  control.delete(gone);
+  control.pick(0);
+  control.delete();
 
   expect(findShownBatch(gone)).toBeNull();
   expect(findShownBatch(INITIAL_STATE)).toBeNull();
-  expect(control.keys(gone)).toEqual([]);
+  expect(control.keys()).toEqual([]);
   expect(sent).toEqual([]);
   expect(events).toEqual([]);
 });
 
 test("picking past the rows sends nothing", () => {
-  const { control, sent } = controlOver();
-  const shown = viewing("bug-sweep", [SWEEP]);
+  const { control, sent } = controlOver(viewing("bug-sweep", [SWEEP]));
 
-  control.pick(shown, 0);
+  control.pick(0);
 
   expect(sent).toEqual([]);
 });
 
 test("the keys the batch view's buttons name are the ones its list binds", () => {
-  const { control } = controlOver();
-  const keys = control.keys(viewing("bug-sweep", [SWEEP]));
+  const { control } = controlOver(viewing("bug-sweep", [SWEEP]));
+  const keys = control.keys();
 
   expect(keys.map(({ key, description }) => [key, description])).toEqual(
     expect.arrayContaining([

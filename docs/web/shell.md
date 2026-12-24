@@ -89,7 +89,8 @@ anything covers the page), which `readNavSource` takes from the state, with the 
 and a batch's count and bar; `useNavLists` in `web/src/app/nav.ts` keeps the lists it gave before
 while the source's fields are the same, the type checker holding its dependencies to them; `useNavActions` in
 `web/src/app/nav.ts` wires them to the pickers' controllers, the same actions across renders, each
-reading the state current at the click and closing the drawer first; and `NavListing` in
+closing the drawer first (`wrapClosingDrawer`, over every action) and then acting on the state the
+controller reads at the click; and `NavListing` in
 `web/src/ui/NavLists.tsx`, a `React.memo`, lays them out, so a transcript event or a streamed
 delta renders no row. At its foot:
 

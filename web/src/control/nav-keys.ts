@@ -11,31 +11,32 @@ export interface NavRailDeps {
   readonly dispatch: (event: AppEvent) => void;
   readonly preferences: Preferences;
   readonly media: Media;
+  readonly read: () => AppState;
 }
 
 export class NavRailControl {
   readonly #dispatch: (event: AppEvent) => void;
   readonly #preferences: Preferences;
   readonly #media: Media;
+  readonly #read: () => AppState;
 
   constructor(deps: NavRailDeps) {
     this.#dispatch = deps.dispatch;
     this.#preferences = deps.preferences;
     this.#media = deps.media;
+    this.#read = deps.read;
   }
 
-  readonly toggle = (state: AppState): void => {
+  readonly toggle = (): void => {
     if (this.#media.matches(NARROWEST_QUERY)) {
       return;
     }
-    const mode = switchNavMode(state.navMode);
+    const mode = switchNavMode(this.#read().navMode);
     this.#preferences.write(NAV_RAIL_KEY, mode);
     this.#dispatch({ kind: "navModeChosen", mode });
   };
 
-  keys(state: AppState): Binding[] {
-    return [
-      { key: TOGGLE_NAV_KEY, run: () => this.toggle(state), description: COLLAPSE_NAV_LABEL },
-    ];
+  keys(): Binding[] {
+    return [{ key: TOGGLE_NAV_KEY, run: this.toggle, description: COLLAPSE_NAV_LABEL }];
   }
 }

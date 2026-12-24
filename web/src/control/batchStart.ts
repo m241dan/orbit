@@ -7,6 +7,7 @@ import type { CommandDesk } from "./desk";
 export interface BatchStartDeps {
   readonly desk: Pick<CommandDesk, "send">;
   readonly dispatch: (event: AppEvent) => void;
+  readonly read: () => AppState;
 }
 
 export interface PickedFile {
@@ -42,8 +43,8 @@ export class BatchStarting {
     }
   };
 
-  start(state: AppState): void {
-    const picker = state.picker;
+  start(): void {
+    const picker = this.#deps.read().picker;
     if (picker.kind === "closed" || picker.starting.kind === "closed") {
       return;
     }
@@ -62,13 +63,13 @@ export class BatchStarting {
   }
 
   /** `enter` and `esc` work even with the file chooser focused, which takes no typing. */
-  keys(state: AppState): Binding[] {
-    const picker = state.picker;
+  keys(): Binding[] {
+    const picker = this.#deps.read().picker;
     if (picker.kind === "closed" || picker.starting.kind === "closed") {
       return [];
     }
     return [
-      { key: "enter", run: () => this.start(state), whileTyping: true, description: "Start" },
+      { key: "enter", run: () => this.start(), whileTyping: true, description: "Start" },
       { key: "esc", run: this.back, whileTyping: true, description: "Back" },
     ];
   }

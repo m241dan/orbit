@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { useMemo } from "react";
 import type { WorkspacePicking } from "../control/picker";
 import type { SessionPicking } from "../control/sessions";
 import type { AppState } from "../state/app";
@@ -20,64 +20,46 @@ export function useNavLists(state: AppState): NavLists {
 }
 
 /**
- * Each action calls `close` first, so a pick closes the nav's drawer, and acts on the state as it
- * is at the click; the actions stay the same while `workspaces`, `sessions` and `close` do, so a
- * transcript event or a streamed delta leaves the nav's rows alone.
+ * Each action calls `close` first, so a pick closes the nav's drawer; the actions stay the same while
+ * `workspaces`, `sessions` and `close` do, so a transcript event or a streamed delta leaves the
+ * nav's rows alone.
  */
 export function useNavActions(
-  state: AppState,
   workspaces: WorkspacePicking,
   sessions: SessionPicking,
   close: () => void,
 ): NavListActions {
-  const latest = useRef(state);
-  latest.current = state;
   return useMemo(
-    () =>
-      wrapClosingDrawer(
-        bindNavLists(() => latest.current, workspaces, sessions),
-        close,
-      ),
+    () => wrapClosingDrawer(bindNavLists(workspaces, sessions), close),
     [workspaces, sessions, close],
   );
 }
 
-function bindNavLists(
-  read: () => AppState,
-  workspaces: WorkspacePicking,
-  sessions: SessionPicking,
-): NavListActions {
+function bindNavLists(workspaces: WorkspacePicking, sessions: SessionPicking): NavListActions {
   return {
     onSwitch: () => workspaces.open(),
-    onNewSession: () => sessions.startNew(read()),
-    onSearch: () => sessions.open(read()),
-    onSession: (id) => sessions.pickListed(read(), id),
-    onRenameSession: (id) => sessions.renameListed(read(), id),
-    onDeleteSession: (id) => sessions.removeListed(read(), id),
-    onWorkspace: (id) => workspaces.pickWorkspace(read(), id),
-    onRemoveWorkspace: (id) => workspaces.removeWorkspace(read(), id),
-    onAdd: () => workspaces.add(read()),
-    onBatch: (name) => workspaces.pickBatch(read(), name),
+    onNewSession: () => sessions.startNew(),
+    onSearch: () => sessions.open(),
+    onSession: (id) => sessions.pickListed(id),
+    onRenameSession: (id) => sessions.renameListed(id),
+    onDeleteSession: (id) => sessions.removeListed(id),
+    onWorkspace: (id) => workspaces.pickWorkspace(id),
+    onRemoveWorkspace: (id) => workspaces.removeWorkspace(id),
+    onAdd: () => workspaces.add(),
+    onBatch: (name) => workspaces.pickBatch(name),
   };
 }
 
+type NavAction = (...args: string[]) => void;
+
 function wrapClosingDrawer(actions: NavListActions, close: () => void): NavListActions {
-  const wrap =
-    <Args extends unknown[]>(act: (...args: Args) => void) =>
-    (...args: Args) => {
-      close();
-      act(...args);
-    };
-  return {
-    onSwitch: wrap(actions.onSwitch),
-    onNewSession: wrap(actions.onNewSession),
-    onSearch: wrap(actions.onSearch),
-    onSession: wrap(actions.onSession),
-    onRenameSession: wrap(actions.onRenameSession),
-    onDeleteSession: wrap(actions.onDeleteSession),
-    onWorkspace: wrap(actions.onWorkspace),
-    onRemoveWorkspace: wrap(actions.onRemoveWorkspace),
-    onAdd: wrap(actions.onAdd),
-    onBatch: wrap(actions.onBatch),
-  };
+  return Object.fromEntries(
+    Object.entries(actions).map(([name, act]: [string, NavAction]) => [
+      name,
+      (...args: string[]) => {
+        close();
+        act(...args);
+      },
+    ]),
+  ) as Record<keyof NavListActions, NavAction>;
 }

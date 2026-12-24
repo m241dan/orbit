@@ -8,15 +8,18 @@ export const CANCEL_AGENT_KEY = "c";
 export interface AgentsDeps {
   readonly desk: Pick<CommandDesk, "send">;
   readonly dispatch: (event: AppEvent) => void;
+  readonly read: () => AppState;
 }
 
 export class AgentsControl {
   readonly #dispatch: (event: AppEvent) => void;
   readonly #desk: Pick<CommandDesk, "send">;
+  readonly #read: () => AppState;
 
   constructor(deps: AgentsDeps) {
     this.#dispatch = deps.dispatch;
     this.#desk = deps.desk;
+    this.#read = deps.read;
   }
 
   readonly click = (id: string): void => {
@@ -31,8 +34,8 @@ export class AgentsControl {
     );
   };
 
-  keys(state: AppState): Binding[] {
-    const highlighted = findHighlightedAgent(state);
+  keys(): Binding[] {
+    const highlighted = findHighlightedAgent(this.#read());
     if (highlighted === null) {
       return [];
     }

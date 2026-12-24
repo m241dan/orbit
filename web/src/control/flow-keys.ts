@@ -10,16 +10,19 @@ export const SWITCH_VIEW_KEY = "alt+v";
 export interface FlowDeps {
   readonly dispatch: (event: AppEvent) => void;
   readonly preferences: Preferences;
+  readonly read: () => AppState;
 }
 
 /** Sends no commands, so it works the same read-only. */
 export class FlowControl {
   readonly #dispatch: (event: AppEvent) => void;
   readonly #preferences: Preferences;
+  readonly #read: () => AppState;
 
   constructor(deps: FlowDeps) {
     this.#dispatch = deps.dispatch;
     this.#preferences = deps.preferences;
+    this.#read = deps.read;
   }
 
   readonly show = (view: CentreView): void => {
@@ -43,14 +46,15 @@ export class FlowControl {
     this.#dispatch({ kind: "flowWindowChosen", window });
   };
 
-  keys(state: AppState): Binding[] {
+  keys(): Binding[] {
     const dispatch = this.#dispatch;
+    const view = this.#read().flow.view;
     const switching: Binding = {
       key: SWITCH_VIEW_KEY,
-      run: () => this.show(switchCentreView(state.flow.view)),
+      run: () => this.show(switchCentreView(view)),
       description: "Conversation / Flow",
     };
-    if (state.flow.view !== "flow") {
+    if (view !== "flow") {
       return [switching];
     }
     return [

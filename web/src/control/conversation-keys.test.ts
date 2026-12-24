@@ -55,7 +55,8 @@ function marking(id: number): AppState {
   return { ...VIEWING, browsing: markEntry(NO_BROWSING, null, id) };
 }
 
-function browsingOver() {
+function browsingOver(state: AppState = VIEWING) {
+  const held = { state };
   const sent: CommandEnvelope[] = [];
   const events: AppEvent[] = [];
   const desk = new CommandDesk({
@@ -64,10 +65,14 @@ function browsingOver() {
     spot: () => ({ workspace: "w1", session: "s1" }),
     show: () => {},
   });
-  const browsing = new ConversationBrowsing({ desk, dispatch: (event) => events.push(event) });
+  const browsing = new ConversationBrowsing({
+    desk,
+    dispatch: (event) => events.push(event),
+    read: () => held.state,
+  });
   const refuse = () =>
     desk.answer({ type: "command_refused", command_id: "c1", code: "internal", message: "locked" });
-  return { browsing, sent, events, refuse };
+  return { browsing, sent, events, refuse, held };
 }
 
 function listKeys(bindings: readonly Binding[]): string[] {
@@ -83,16 +88,28 @@ function press(bindings: readonly Binding[], key: string): void {
 }
 
 test("the conversation binds enter, esc, j and k with the arrows, marked or not", () => {
-  const { browsing } = browsingOver();
-
-  expect(listKeys(browsing.keys(VIEWING))).toEqual(["enter", "esc", "j", "down", "k", "up"]);
-  expect(listKeys(browsing.keys(marking(2)))).toEqual(["enter", "esc", "j", "down", "k", "up"]);
+  expect(listKeys(browsingOver().browsing.keys())).toEqual([
+    "enter",
+    "esc",
+    "j",
+    "down",
+    "k",
+    "up",
+  ]);
+  expect(listKeys(browsingOver(marking(2)).browsing.keys())).toEqual([
+    "enter",
+    "esc",
+    "j",
+    "down",
+    "k",
+    "up",
+  ]);
 });
 
 test("the key the inspector's close button names is the one the conversation closes it with", () => {
   const { browsing } = browsingOver();
 
-  expect(browsing.keys(VIEWING).map(({ key, description }) => [key, description])).toContainEqual([
+  expect(browsing.keys().map(({ key, description }) => [key, description])).toContainEqual([
     CLOSE_DETAIL_KEY,
     "Close the detail pane, or clear the mark",
   ]);
@@ -101,15 +118,15 @@ test("the key the inspector's close button names is the one the conversation clo
 test("k with nothing marked marks the newest entry rather than asking for earlier ones", () => {
   const { browsing, sent, events } = browsingOver();
 
-  press(browsing.keys(VIEWING), "k");
+  press(browsing.keys(), "k");
 
   expect(events).toEqual([{ kind: "markMoved", by: -1 }]);
   expect(sent).toEqual([]);
 });
 
 test("the keys tell the state what the user pressed", () => {
-  const { browsing, events } = browsingOver();
-  const keys = browsing.keys(marking(2));
+  const { browsing, events } = browsingOver(marking(2));
+  const keys = browsing.keys();
 
   for (const key of ["enter", "esc", "j", "down", "k", "up"]) {
     press(keys, key);
@@ -126,9 +143,9 @@ test("the keys tell the state what the user pressed", () => {
 });
 
 test("k on the first entry asks for the page before the oldest event shown", () => {
-  const { browsing, sent, events } = browsingOver();
+  const { browsing, sent, events } = browsingOver(marking(1));
 
-  press(browsing.keys(marking(1)), "k");
+  press(browsing.keys(), "k");
 
   expect(events).toEqual([{ kind: "earlierAsked", role: null }]);
   expect(sent.map((envelope) => envelope.payload)).toEqual([
@@ -137,15 +154,15 @@ test("k on the first entry asks for the page before the oldest event shown", () 
 });
 
 test("k on a group's first drawn call asks for earlier entries when a request opens the group", () => {
-  const { browsing, sent, events } = browsingOver();
   const entries = [called(1, "report_progress", "request"), called(2, "Read", "tool")];
   const state = {
     ...VIEWING,
     conversation: { ...NO_CONVERSATION, entries },
     browsing: markEntry(NO_BROWSING, null, 2),
   };
+  const { browsing, sent, events } = browsingOver(state);
 
-  press(browsing.keys(state), "k");
+  press(browsing.keys(), "k");
 
   expect(events).toEqual([{ kind: "earlierAsked", role: null }]);
   expect(sent.map((envelope) => envelope.payload)).toEqual([
@@ -154,13 +171,9 @@ test("k on a group's first drawn call asks for earlier entries when a request op
 });
 
 test("k in a tab showing no entries asks for its earlier page", () => {
-  const { browsing, sent, events } = browsingOver();
-  const state: AppState = {
-    ...VIEWING,
-    conversation: NO_CONVERSATION,
-  };
+  const { browsing, sent, events } = browsingOver({ ...VIEWING, conversation: NO_CONVERSATION });
 
-  press(browsing.keys(state), "k");
+  press(browsing.keys(), "k");
 
   expect(events).toEqual([{ kind: "earlierAsked", role: null }]);
   expect(sent.map((envelope) => envelope.payload)).toEqual([
@@ -170,7 +183,7 @@ test("k in a tab showing no entries asks for its earlier page", () => {
 
 test("a refused page tells the state why", () => {
   const { browsing, events, refuse } = browsingOver();
-  browsing.earlier(VIEWING, "key");
+  browsing.earlier("key");
 
   refuse();
 
@@ -181,13 +194,12 @@ test("a refused page tells the state why", () => {
 });
 
 test("filling asks for a page of each conversational role whose tab shows nothing", () => {
-  const { browsing, sent, events } = browsingOver();
-  const state: AppState = {
+  const { browsing, sent, events } = browsingOver({
     ...VIEWING,
     rolePaging: { planner: { kind: "more", session: "s1", oldest: 101 } },
-  };
+  });
 
-  browsing.fill(state);
+  browsing.fill();
 
   expect(events).toEqual([{ kind: "earlierAsked", role: "planner" }]);
   expect(sent.map((envelope) => envelope.payload)).toEqual([
@@ -198,19 +210,20 @@ test("filling asks for a page of each conversational role whose tab shows nothin
 test("filling asks for nothing when no role's paging may ask", () => {
   const { browsing, sent } = browsingOver();
 
-  browsing.fill(VIEWING);
+  browsing.fill();
 
   expect(sent).toEqual([]);
 });
 
 test("a role's page asked before a Snapshot isn't superseded by one asked after it", () => {
-  const { browsing, events, refuse } = browsingOver();
   const asking: AppState = {
     ...VIEWING,
     rolePaging: { planner: { kind: "more", session: "s1", oldest: 101 } },
   };
-  browsing.fill(asking);
-  browsing.fill({ ...asking, conversation: { ...asking.conversation, generation: 1 } });
+  const { browsing, events, refuse, held } = browsingOver(asking);
+  browsing.fill();
+  held.state = { ...asking, conversation: { ...asking.conversation, generation: 1 } };
+  browsing.fill();
 
   refuse();
 
@@ -223,9 +236,12 @@ test("a role's page asked before a Snapshot isn't superseded by one asked after 
 });
 
 test("nothing is asked while a page loads", () => {
-  const { browsing, sent, events } = browsingOver();
+  const { browsing, sent, events } = browsingOver({
+    ...VIEWING,
+    paging: { kind: "loading", session: "s1", oldest: 101 },
+  });
 
-  browsing.earlier({ ...VIEWING, paging: { kind: "loading", session: "s1", oldest: 101 } }, "key");
+  browsing.earlier("key");
 
   expect(sent).toEqual([]);
   expect(events).toEqual([]);

@@ -27,11 +27,15 @@ export const BATCH_BACK_KEY = "esc";
 export interface BatchDeps {
   readonly desk: Pick<CommandDesk, "send">;
   readonly dispatch: (event: AppEvent) => void;
+  readonly read: () => AppState;
 }
 
 type BatchCommand = StopBatch | ResumeBatch | DeleteBatch;
 
-export function changeBatch(deps: BatchDeps, command: BatchCommand): void {
+export function changeBatch(
+  deps: Pick<BatchDeps, "desk" | "dispatch">,
+  command: BatchCommand,
+): void {
   const dispatch = deps.dispatch;
   dispatch({ kind: "batchNoted", note: null });
   deps.desk.send(command, { why: (note) => dispatch({ kind: "batchNoted", note }) });
@@ -87,11 +91,12 @@ export class BatchControl {
     this.#deps.dispatch({ kind: "batchClosed" });
   };
 
-  pick(state: AppState, index: number): void {
-    this.#pickShown(state, findShownBatch(state), index);
+  pick(index: number): void {
+    this.#pickShown(findShownBatch(this.#deps.read()), index);
   }
 
-  #pickShown(state: AppState, shown: ShownBatch | null, index: number): void {
+  #pickShown(shown: ShownBatch | null, index: number): void {
+    const state = this.#deps.read();
     const progress = shown?.rows[index];
     if (shown === null || progress === undefined) {
       return;
@@ -111,76 +116,76 @@ export class BatchControl {
     });
   }
 
-  click(state: AppState, index: number): void {
+  click(index: number): void {
     this.highlight(index);
-    this.pick(state, index);
+    this.pick(index);
   }
 
-  stop(state: AppState): void {
-    const name = this.#actOn(state, "stop");
+  stop(): void {
+    const name = this.#actOn("stop");
     if (name !== null) {
       this.#change({ type: "stop_batch", name, mode: "finish" });
     }
   }
 
-  stopNow(state: AppState): void {
-    this.#ask(state, "stop_now", confirmStopNow);
+  stopNow(): void {
+    this.#ask("stop_now", confirmStopNow);
   }
 
-  resume(state: AppState): void {
-    const name = this.#actOn(state, "resume");
+  resume(): void {
+    const name = this.#actOn("resume");
     if (name !== null) {
       this.#change({ type: "resume_batch", name });
     }
   }
 
-  delete(state: AppState): void {
-    this.#ask(state, "delete", (batch) => confirmDeleteBatch(batch.name));
+  delete(): void {
+    this.#ask("delete", (batch) => confirmDeleteBatch(batch.name));
   }
 
-  act(state: AppState, act: BatchAction): void {
+  act(act: BatchAction): void {
     switch (act) {
       case "stop":
-        this.stop(state);
+        this.stop();
         return;
       case "stop_now":
-        this.stopNow(state);
+        this.stopNow();
         return;
       case "resume":
-        this.resume(state);
+        this.resume();
         return;
       case "delete":
-        this.delete(state);
+        this.delete();
         return;
     }
   }
 
-  keys(state: AppState): Binding[] {
-    const shown = findShownBatch(state);
-    return shown === null ? [] : this.#listKeys(state, shown);
+  keys(): Binding[] {
+    const shown = findShownBatch(this.#deps.read());
+    return shown === null ? [] : this.#listKeys(shown);
   }
 
-  #listKeys(state: AppState, shown: ShownBatch): Binding[] {
+  #listKeys(shown: ShownBatch): Binding[] {
     const dispatch = this.#deps.dispatch;
     const highlighted = shown.view.highlighted;
     return [
       ...bindMoves((by) => dispatch({ kind: "batchMoved", by })),
-      { key: "enter", run: () => this.#pickShown(state, shown, highlighted), description: "Open" },
-      { key: BATCH_ACT_KEYS.stop, run: () => this.stop(state), description: "Stop" },
-      { key: BATCH_ACT_KEYS.stop_now, run: () => this.stopNow(state), description: "Stop now" },
-      { key: BATCH_ACT_KEYS.resume, run: () => this.resume(state), description: "Resume" },
-      { key: BATCH_ACT_KEYS.delete, run: () => this.delete(state), description: "Delete" },
+      { key: "enter", run: () => this.#pickShown(shown, highlighted), description: "Open" },
+      { key: BATCH_ACT_KEYS.stop, run: () => this.stop(), description: "Stop" },
+      { key: BATCH_ACT_KEYS.stop_now, run: () => this.stopNow(), description: "Stop now" },
+      { key: BATCH_ACT_KEYS.resume, run: () => this.resume(), description: "Resume" },
+      { key: BATCH_ACT_KEYS.delete, run: () => this.delete(), description: "Delete" },
       { key: BATCH_BACK_KEY, run: this.back, description: "Back" },
     ];
   }
 
-  #actOn(state: AppState, act: BatchAction): string | null {
-    const open = findOpenBatch(state);
+  #actOn(act: BatchAction): string | null {
+    const open = findOpenBatch(this.#deps.read());
     return open !== null && canAct(act, open.batch.state) ? open.batch.name : null;
   }
 
-  #ask(state: AppState, act: BatchAction, confirm: (batch: BatchSummary) => Confirm): void {
-    const open = findOpenBatch(state);
+  #ask(act: BatchAction, confirm: (batch: BatchSummary) => Confirm): void {
+    const open = findOpenBatch(this.#deps.read());
     if (open !== null && canAct(act, open.batch.state)) {
       this.#deps.dispatch({ kind: "confirmOpened", confirm: confirm(open.batch) });
     }

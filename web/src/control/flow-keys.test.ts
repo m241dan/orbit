@@ -4,17 +4,6 @@ import { NOWHERE } from "../state/place";
 import { FakePreferences } from "../testing/fakes";
 import { FlowControl, SWITCH_VIEW_KEY } from "./flow-keys";
 
-function control(preferences = new FakePreferences()): {
-  flow: FlowControl;
-  events: AppEvent[];
-} {
-  const events: AppEvent[] = [];
-  return {
-    flow: new FlowControl({ dispatch: (event) => events.push(event), preferences }),
-    events,
-  };
-}
-
 const VIEWING: AppState = {
   ...INITIAL_STATE,
   place: { ...NOWHERE, workspace: "w1", session: "s1" },
@@ -22,13 +11,25 @@ const VIEWING: AppState = {
 
 const IN_FLOW: AppState = { ...VIEWING, flow: { ...NO_FLOW, view: "flow" } };
 
-function keysIn(flow: FlowControl, state: AppState): string[] {
-  return flow.keys(state).map(({ key }) => key);
+function control(
+  state: AppState = VIEWING,
+  preferences = new FakePreferences(),
+): {
+  flow: FlowControl;
+  events: AppEvent[];
+} {
+  const events: AppEvent[] = [];
+  const dispatch = (event: AppEvent) => events.push(event);
+  return { flow: new FlowControl({ dispatch, preferences, read: () => state }), events };
 }
 
-function press(flow: FlowControl, state: AppState, key: string): void {
+function keysIn(flow: FlowControl): string[] {
+  return flow.keys().map(({ key }) => key);
+}
+
+function press(flow: FlowControl, key: string): void {
   flow
-    .keys(state)
+    .keys()
     .find((binding) => binding.key === key)
     ?.run();
 }
@@ -36,19 +37,19 @@ function press(flow: FlowControl, state: AppState, key: string): void {
 test("showing the conversation, only alt+v is bound, switching to Flow, not while typing", () => {
   const { flow, events } = control();
 
-  expect(keysIn(flow, VIEWING)).toEqual([SWITCH_VIEW_KEY]);
-  expect(flow.keys(VIEWING)[0]?.whileTyping).toBeUndefined();
-  press(flow, VIEWING, "alt+v");
+  expect(keysIn(flow)).toEqual([SWITCH_VIEW_KEY]);
+  expect(flow.keys()[0]?.whileTyping).toBeUndefined();
+  press(flow, "alt+v");
 
   expect(events).toEqual([{ kind: "centreShown", view: "flow" }]);
 });
 
 test("with Flow shown, 1, 2 and 3 pick its tabs, j/k step, enter shows, alt+v switches back", () => {
-  const { flow, events } = control();
+  const { flow, events } = control(IN_FLOW);
 
-  expect(keysIn(flow, IN_FLOW)).toEqual(["1", "2", "3", "j", "k", "enter", "alt+v"]);
+  expect(keysIn(flow)).toEqual(["1", "2", "3", "j", "k", "enter", "alt+v"]);
   for (const key of ["3", "1", "2", "j", "k", "enter", "alt+v"]) {
-    press(flow, IN_FLOW, key);
+    press(flow, key);
   }
 
   expect(events).toEqual([
@@ -80,11 +81,11 @@ test("the tool row's clicks pick the tab, the filter and a task", () => {
 
 test("choosing Session keeps the choice and shows it, with no key bound for it", () => {
   const preferences = new FakePreferences();
-  const { flow, events } = control(preferences);
+  const { flow, events } = control(IN_FLOW, preferences);
 
   flow.chooseWindow("session");
 
   expect(events).toEqual([{ kind: "flowWindowChosen", window: "session" }]);
   expect(preferences.read(FLOW_WINDOW_KEY)).toBe("session");
-  expect(keysIn(flow, IN_FLOW)).toEqual(["1", "2", "3", "j", "k", "enter", "alt+v"]);
+  expect(keysIn(flow)).toEqual(["1", "2", "3", "j", "k", "enter", "alt+v"]);
 });

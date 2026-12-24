@@ -28,6 +28,7 @@ export interface PickedAttachment {
 export interface PromptDeps {
   readonly desk: Pick<CommandDesk, "send">;
   readonly dispatch: (event: AppEvent) => void;
+  readonly read: () => AppState;
 }
 
 export class PromptControl {
@@ -48,14 +49,11 @@ export class PromptControl {
   };
 
   /** Decides by names and sizes first, so it reads only the files it takes. */
-  readonly attachFiles = async (
-    state: AppState,
-    files: readonly PickedAttachment[],
-  ): Promise<void> => {
+  readonly attachFiles = async (files: readonly PickedAttachment[]): Promise<void> => {
     if (files.length === 0) {
       return;
     }
-    const { accepted, note } = choosePromptAttaching(state, files);
+    const { accepted, note } = choosePromptAttaching(this.#deps.read(), files);
     if (accepted.length === 0) {
       this.#deps.dispatch({ kind: "promptNoted", note });
       return;
@@ -82,7 +80,8 @@ export class PromptControl {
    * The role's lane is busy from then until `BusyChanged` frees it or a refusal other than `busy`
    * does; the text and files stay until the prompt is accepted.
    */
-  submit(state: AppState): void {
+  submit(): void {
+    const state = this.#deps.read();
     if (isViewedReadOnly(state)) {
       this.#deps.dispatch({ kind: "activationAsked" });
       return;
@@ -111,23 +110,24 @@ export class PromptControl {
     );
   }
 
-  choose(state: AppState, choice: string): void {
+  choose(choice: string): void {
+    const { activation } = this.#deps.read();
     const dispatch = this.#deps.dispatch;
     dispatch({ kind: "activationClosed" });
-    const offered = state.activation?.choices.includes(choice) === true;
+    const offered = activation?.choices.includes(choice) === true;
     if (choice !== ACTIVATE_CHOICE || !offered) {
       return;
     }
     this.#deps.desk.send(
-      { type: "activate_session", session: state.activation.session },
+      { type: "activate_session", session: activation.session },
       { why: (message) => dispatch({ kind: "refusalShown", message }) },
     );
   }
 
-  offerKeys(state: AppState): Binding[] {
+  offerKeys(): Binding[] {
     return [
-      { key: "enter", run: () => this.choose(state, ACTIVATE_CHOICE), description: "Pick" },
-      { key: "esc", run: () => this.choose(state, JUST_LOOK_CHOICE), description: "Just look" },
+      { key: "enter", run: () => this.choose(ACTIVATE_CHOICE), description: "Pick" },
+      { key: "esc", run: () => this.choose(JUST_LOOK_CHOICE), description: "Just look" },
     ];
   }
 
@@ -135,11 +135,11 @@ export class PromptControl {
    * Its `enter`, `shift+enter` and `esc` come after the conversation's, which take them but while
    * typing, and the prompt's box is the only place on the page to type in.
    */
-  keys(state: AppState): Binding[] {
+  keys(): Binding[] {
     const insert = { key: "i", run: () => this.insert(), description: "Type" };
-    const description = isViewedReadOnly(state) ? "Make active" : "Send";
+    const description = isViewedReadOnly(this.#deps.read()) ? "Make active" : "Send";
     return [
-      { key: SEND_KEY, run: () => this.submit(state), whileTyping: true, description },
+      { key: SEND_KEY, run: () => this.submit(), whileTyping: true, description },
       { key: "shift+enter", run: () => undefined, whileTyping: true },
       { key: "esc", run: () => this.#focus?.blur(), whileTyping: true, description: "Stop typing" },
       insert,

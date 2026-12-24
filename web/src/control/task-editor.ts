@@ -6,6 +6,7 @@ import type { CommandDesk } from "./desk";
 export interface EditorDeps {
   readonly desk: Pick<CommandDesk, "send">;
   readonly dispatch: (event: AppEvent) => void;
+  readonly read: () => AppState;
 }
 
 export class TaskEditing {
@@ -33,8 +34,8 @@ export class TaskEditing {
     this.#deps.dispatch({ kind: "editorClosed" });
   };
 
-  save(state: AppState): void {
-    const saving = decideEditorSave(state);
+  readonly save = (): void => {
+    const saving = decideEditorSave(this.#deps.read());
     if (saving === null) {
       return;
     }
@@ -49,14 +50,14 @@ export class TaskEditing {
       accepted: () => dispatch({ kind: "editorSaved", opening }),
       why: (note) => dispatch({ kind: "editorNoted", opening, note }),
     });
-  }
+  };
 
-  keys(state: AppState): Binding[] {
-    if (state.editor === null) {
+  keys(): Binding[] {
+    if (this.#deps.read().editor === null) {
       return [];
     }
     return [
-      { key: "ctrl+s", run: () => this.save(state), whileTyping: true, description: "Save" },
+      { key: "ctrl+s", run: this.save, whileTyping: true, description: "Save" },
       { key: "esc", run: this.cancel, whileTyping: true, description: "Cancel" },
     ];
   }

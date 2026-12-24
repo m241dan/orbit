@@ -10,6 +10,7 @@ import { bindMoves } from "./moves";
 export interface PickerDeps {
   readonly desk: CommandDesk;
   readonly dispatch: (event: AppEvent) => void;
+  readonly read: () => AppState;
 }
 
 export class WorkspacePicking {
@@ -25,8 +26,8 @@ export class WorkspacePicking {
     this.starting = new BatchStarting(deps);
   }
 
-  pick(state: AppState, index: number): void {
-    const row = listPickerRows(state)[index];
+  pick(index: number): void {
+    const row = listPickerRows(this.#deps.read())[index];
     if (row?.kind === "workspace") {
       this.#deps.dispatch({ kind: "sessionsOpened", workspace: row.workspace.id });
     } else if (row?.kind === "batch") {
@@ -42,33 +43,33 @@ export class WorkspacePicking {
     this.#deps.dispatch({ kind: "pickerOpened" });
   }
 
-  pickWorkspace(state: AppState, workspace: string): void {
-    this.#pickListed(state, (row) => row.kind === "workspace" && row.workspace.id === workspace);
+  pickWorkspace(workspace: string): void {
+    this.#pickListed((row) => row.kind === "workspace" && row.workspace.id === workspace);
   }
 
-  pickBatch(state: AppState, name: string): void {
-    this.#pickListed(state, (row) => row.kind === "batch" && row.batch.name === name);
+  pickBatch(name: string): void {
+    this.#pickListed((row) => row.kind === "batch" && row.batch.name === name);
   }
 
-  add(state: AppState): void {
-    this.#pickListed(state, (row) => row.kind === "add");
+  add(): void {
+    this.#pickListed((row) => row.kind === "add");
   }
 
-  removeWorkspace(state: AppState, workspace: string): void {
-    const index = listPickerRows(state).findIndex(
+  removeWorkspace(workspace: string): void {
+    const index = listPickerRows(this.#deps.read()).findIndex(
       (row) => row.kind === "workspace" && row.workspace.id === workspace,
     );
     if (index >= 0) {
       this.open();
-      this.clickRemove(state, index);
+      this.clickRemove(index);
     }
   }
 
-  #pickListed(state: AppState, matches: (row: WorkspaceRow<Workspace>) => boolean): void {
-    const index = listPickerRows(state).findIndex(matches);
+  #pickListed(matches: (row: WorkspaceRow<Workspace>) => boolean): void {
+    const index = listPickerRows(this.#deps.read()).findIndex(matches);
     if (index >= 0) {
       this.open();
-      this.click(state, index);
+      this.click(index);
     }
   }
 
@@ -76,25 +77,25 @@ export class WorkspacePicking {
     this.#deps.dispatch({ kind: "pickerHighlighted", index });
   }
 
-  click(state: AppState, index: number): void {
+  click(index: number): void {
     this.highlight(index);
-    this.pick(state, index);
+    this.pick(index);
   }
 
-  remove(state: AppState, index: number): void {
-    const row = listPickerRows(state)[index];
+  remove(index: number): void {
+    const row = listPickerRows(this.#deps.read())[index];
     if (row?.kind === "workspace") {
       this.#deps.dispatch({ kind: "removeAsked", workspace: row.workspace });
     }
   }
 
-  clickRemove(state: AppState, index: number): void {
+  clickRemove(index: number): void {
     this.highlight(index);
-    this.remove(state, index);
+    this.remove(index);
   }
 
-  answer(state: AppState, choice: string): void {
-    const picker = state.picker;
+  answer(choice: string): void {
+    const picker = this.#deps.read().picker;
     const dispatch = this.#deps.dispatch;
     dispatch({ kind: "removeAnswered" });
     if (picker.kind === "closed" || picker.removing.kind === "nothing") {
@@ -107,28 +108,28 @@ export class WorkspacePicking {
     }
   }
 
-  keys(state: AppState): Binding[] {
-    const picker = state.picker;
+  keys(): Binding[] {
+    const picker = this.#deps.read().picker;
     if (picker.kind === "closed") {
       return [];
     }
     if (picker.explorer.kind === "open") {
-      return this.explorer.keys(state);
+      return this.explorer.keys();
     }
     if (picker.batch.kind === "open") {
-      return this.batch.keys(state);
+      return this.batch.keys();
     }
     if (picker.starting.kind === "open") {
-      return this.starting.keys(state);
+      return this.starting.keys();
     }
     if (picker.removing.kind === "asking") {
-      return [{ key: "esc", run: () => this.answer(state, CANCEL_CHOICE) }];
+      return [{ key: "esc", run: () => this.answer(CANCEL_CHOICE) }];
     }
     const dispatch = this.#deps.dispatch;
     return [
       ...bindMoves((by) => dispatch({ kind: "pickerMoved", by })),
-      { key: "enter", run: () => this.pick(state, picker.highlighted) },
-      { key: "x", run: () => this.remove(state, picker.highlighted) },
+      { key: "enter", run: () => this.pick(picker.highlighted) },
+      { key: "x", run: () => this.remove(picker.highlighted) },
       { key: "esc", run: () => dispatch({ kind: "pickerClosed" }) },
     ];
   }

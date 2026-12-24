@@ -25,11 +25,11 @@ import { ACTION_KEYS, findActionKey, RunControl } from "./run-keys";
 
 type Sent = [Command, Sending | undefined];
 
-function control(): { run: RunControl; events: AppEvent[]; sent: Sent[] } {
+function control(state: AppState = VIEWING): { run: RunControl; events: AppEvent[]; sent: Sent[] } {
   const events: AppEvent[] = [];
   const sent: Sent[] = [];
   const desk = { send: (command: Command, sending?: Sending) => sent.push([command, sending]) > 0 };
-  const run = new RunControl({ desk, dispatch: (event) => events.push(event) });
+  const run = new RunControl({ desk, dispatch: (event) => events.push(event), read: () => state });
   return { run, events, sent };
 }
 
@@ -52,8 +52,8 @@ function showing(key: string): AppState {
   return { ...VIEWING, tabs: { ...NO_TAB_VIEW, active: key } };
 }
 
-function press(run: RunControl, state: AppState, key: string): void {
-  const binding = run.keys(state).find((each) => each.key === key);
+function press(run: RunControl, key: string): void {
+  const binding = run.keys().find((each) => each.key === key);
   if (binding === undefined) {
     throw new Error(`Nothing binds ${key}.`);
   }
@@ -65,9 +65,10 @@ function commands(sent: readonly Sent[]): Command[] {
 }
 
 test("the keys are listed, ctrl+f only while merges are held, ctrl+x not while typing", () => {
-  const { run } = control();
   const shown = (state: AppState) =>
-    run.keys(state).map(({ key, description, whileTyping }) => [key, description, whileTyping]);
+    control(state)
+      .run.keys()
+      .map(({ key, description, whileTyping }) => [key, description, whileTyping]);
 
   expect(shown(VIEWING)).toEqual([
     ["ctrl+r", "Run tasks", true],
@@ -85,9 +86,9 @@ test("the keys are listed, ctrl+f only while merges are held, ctrl+x not while t
 });
 
 test("ctrl+r runs the tasks, a refusal showing in the conversation", () => {
-  const { run, events, sent } = control();
+  const { run, events, sent } = control(VIEWING);
 
-  press(run, VIEWING, "ctrl+r");
+  press(run, "ctrl+r");
   sent[0]?.[1]?.why?.("Nothing to run");
 
   expect(commands(sent)).toEqual([{ type: "run_tasks" }]);
@@ -95,18 +96,18 @@ test("ctrl+r runs the tasks, a refusal showing in the conversation", () => {
 });
 
 test("ctrl+r does nothing while the task run works", () => {
-  const { run, sent } = control();
   const working = { ...VIEWING, conversation: { ...VIEWING.conversation, busy: { work: true } } };
+  const { run, sent } = control(working);
 
-  press(run, working, "ctrl+r");
+  press(run, "ctrl+r");
 
   expect(sent).toEqual([]);
 });
 
 test("ctrl+s stops the work lane on any tab", () => {
-  const { run, sent } = control();
+  const { run, sent } = control(showing("architect"));
 
-  press(run, showing("architect"), "ctrl+s");
+  press(run, "ctrl+s");
 
   expect(commands(sent)).toEqual([{ type: "cancel_turn", lane: "work" }]);
 });
@@ -115,26 +116,26 @@ test.each([
   ["architect", "architect"],
   ["coder", "planner"],
 ])("ctrl+x on the %s's tab stops the %s's lane", (tab, lane) => {
-  const { run, sent } = control();
+  const { run, sent } = control(showing(tab));
 
-  press(run, showing(tab), "ctrl+x");
+  press(run, "ctrl+x");
 
   expect(commands(sent)).toEqual([{ type: "cancel_turn", lane }]);
 });
 
 test("alt+n asks before resetting the shown tab's role", () => {
-  const { run, events, sent } = control();
+  const { run, events, sent } = control(showing("architect"));
 
-  press(run, showing("architect"), "alt+n");
+  press(run, "alt+n");
 
   expect(events).toEqual([{ kind: "confirmOpened", confirm: confirmReset("architect") }]);
   expect(sent).toEqual([]);
 });
 
 test("ctrl+f asks before releasing the holds", () => {
-  const { run, events } = control();
+  const { run, events } = control({ ...VIEWING, mergeHolds: HOLDS });
 
-  press(run, { ...VIEWING, mergeHolds: HOLDS }, "ctrl+f");
+  press(run, "ctrl+f");
 
   expect(events).toEqual([{ kind: "confirmOpened", confirm: confirmRelease(HOLDS) }]);
 });
@@ -142,17 +143,16 @@ test("ctrl+f asks before releasing the holds", () => {
 test("releasing while no merges are held asks nothing", () => {
   const { run, events } = control();
 
-  run.act(VIEWING, "release");
+  run.act("release");
 
   expect(events).toEqual([]);
 });
 
 test("y closes the confirmation and sends its command", () => {
-  const { run, events, sent } = control();
-  const confirming = { ...VIEWING, confirm: confirmReset("planner") };
+  const { run, events, sent } = control({ ...VIEWING, confirm: confirmReset("planner") });
 
   run
-    .confirmKeys(confirming)
+    .confirmKeys()
     .find(({ key }) => key === "y")
     ?.run();
 
@@ -161,11 +161,10 @@ test("y closes the confirmation and sends its command", () => {
 });
 
 test.each(["n", "esc"])("%s closes the confirmation and sends nothing", (key) => {
-  const { run, events, sent } = control();
-  const confirming = { ...VIEWING, confirm: confirmReset("planner") };
+  const { run, events, sent } = control({ ...VIEWING, confirm: confirmReset("planner") });
 
   run
-    .confirmKeys(confirming)
+    .confirmKeys()
     .find((binding) => binding.key === key)
     ?.run();
 
@@ -174,8 +173,8 @@ test.each(["n", "esc"])("%s closes the confirmation and sends nothing", (key) =>
 });
 
 function answerYes(confirm: Confirm): { events: AppEvent[]; sent: Sent[] } {
-  const { run, events, sent } = control();
-  run.answer({ ...VIEWING, confirm }, true);
+  const { run, events, sent } = control({ ...VIEWING, confirm });
+  run.answer(true);
   return { events, sent };
 }
 
@@ -233,19 +232,18 @@ test("a confirmed session delete is sent from the sessions list's place, refused
 test("answering with no confirmation open sends nothing", () => {
   const { run, sent } = control();
 
-  run.answer(VIEWING, true);
+  run.answer(true);
 
   expect(sent).toEqual([]);
 });
 
 test("the top bar, its ⋯ menu and the panel header offer every action whose key would act", () => {
-  const { run } = control();
   const working = { ...VIEWING, conversation: { ...VIEWING.conversation, busy: { work: true } } };
 
-  expect([...run.offers({ ...VIEWING, mergeHolds: HOLDS })].sort()).toEqual(
+  expect([...control({ ...VIEWING, mergeHolds: HOLDS }).run.offers()].sort()).toEqual(
     ["release", "reset", "run", "stopRun", "stopTurn"].sort(),
   );
-  expect([...run.offers(working)].sort()).toEqual(["reset", "stopRun", "stopTurn"]);
+  expect([...control(working).run.offers()].sort()).toEqual(["reset", "stopRun", "stopTurn"]);
 });
 
 test.each<[string, AppState]>([
@@ -260,10 +258,10 @@ test.each<[string, AppState]>([
   ["while the task editor is open", { ...VIEWING, editor: openTaskEditor(1, null, null, null) }],
   ["while a confirmation shows", { ...VIEWING, confirm: confirmReset("planner") }],
 ])("nothing is bound or offered %s", (_, state) => {
-  const { run } = control();
+  const { run } = control(state);
 
-  expect(run.keys(state)).toEqual([]);
-  expect(run.offers(state).size).toBe(0);
+  expect(run.keys()).toEqual([]);
+  expect(run.offers().size).toBe(0);
 });
 
 test("the ⋯ menu's items come as Stop turn, Reset, Release hold, each with its key", () => {
@@ -284,12 +282,12 @@ test.each<[string, AppState]>([
   ["while a confirmation shows", { ...VIEWING, confirm: confirmReset("planner") }],
   ["before a session is viewed", INITIAL_STATE],
 ])("the buttons offer what the domain offers, and a key binds for each %s", (_, state) => {
-  const { run } = control();
+  const { run } = control(state);
   const offered = findOfferedActions(state);
   const bound = new Set(
-    run.keys(state).map(({ key }) => ACTION_KEYS.find((each) => each.key === key)?.action),
+    run.keys().map(({ key }) => ACTION_KEYS.find((each) => each.key === key)?.action),
   );
 
-  expect(run.offers(state)).toEqual(offered);
+  expect(run.offers()).toEqual(offered);
   expect([...offered].every((action) => bound.has(action))).toBe(true);
 });

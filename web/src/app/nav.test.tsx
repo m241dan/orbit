@@ -474,39 +474,35 @@ test("the nav's rows render again when the sessions change", () => {
   expect(findRow("Sessions", "auth")).toBeTruthy();
 });
 
-function recordPicks() {
-  const picked: AppState[] = [];
+function recordActs() {
+  const acts: string[] = [];
   const sessions = {
-    pickListed: (state: AppState) => picked.push(state),
+    pickListed: (id: string) => acts.push(`pick ${id}`),
   } as unknown as SessionPicking;
-  return { picked, sessions, workspaces: {} as WorkspacePicking };
+  const workspaces = {
+    add: () => acts.push("add"),
+    pickBatch: (name: string) => acts.push(`batch ${name}`),
+  } as unknown as WorkspacePicking;
+  return { acts, sessions, workspaces, close: () => acts.push("close") };
 }
 
-test("the nav's actions stay the same across a state change and act on the state at the click", () => {
-  const viewed = makeViewedState();
-  const { picked, sessions, workspaces } = recordPicks();
-  const close = vi.fn();
-  const { result, rerender } = renderHook(
-    (state: AppState) => useNavActions(state, workspaces, sessions, close),
-    { initialProps: viewed },
-  );
-  const before = result.current;
-  const noticed = after(viewed, {
-    kind: "received",
-    envelope: {
-      seq: 4,
-      session: "s1",
-      workspace: "w1",
-      payload: { type: "notice", message: "hi" },
-    },
-    at: 0,
-  } as AppEvent);
+test("each nav action closes the drawer and then acts", () => {
+  const { acts, sessions, workspaces, close } = recordActs();
+  const { result } = renderHook(() => useNavActions(workspaces, sessions, close));
 
-  rerender(noticed);
   result.current.onSession("s2");
+  result.current.onAdd();
+  result.current.onBatch("bug-sweep");
+
+  expect(acts).toEqual(["close", "pick s2", "close", "add", "close", "batch bug-sweep"]);
+});
+
+test("the nav's actions stay the same across renders while their controllers and close do", () => {
+  const { sessions, workspaces, close } = recordActs();
+  const { result, rerender } = renderHook(() => useNavActions(workspaces, sessions, close));
+  const before = result.current;
+
+  rerender();
 
   expect(result.current).toBe(before);
-  expect(picked).toEqual([noticed]);
-  expect(picked[0]).toBe(noticed);
-  expect(close).toHaveBeenCalledTimes(1);
 });

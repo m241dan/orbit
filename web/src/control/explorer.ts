@@ -15,6 +15,7 @@ import { bindMoves } from "./moves";
 export interface ExplorerDeps {
   readonly desk: Pick<CommandDesk, "send">;
   readonly dispatch: (event: AppEvent) => void;
+  readonly read: () => AppState;
 }
 
 function findExplorer(state: AppState): Explorer {
@@ -54,8 +55,8 @@ export class ExplorerControl {
     this.#deps.dispatch({ kind: "explorerFocused", focus });
   };
 
-  choose(state: AppState, index: number | null): void {
-    const shown = findEntryAt(findExplorer(state), index);
+  choose(index: number | null): void {
+    const shown = findEntryAt(this.#findExplorer(), index);
     if (shown === null) {
       return;
     }
@@ -67,32 +68,32 @@ export class ExplorerControl {
     this.#list(joinEntryPath(shown.listing, shown.entry));
   }
 
-  click(state: AppState, index: number): void {
+  click(index: number): void {
     this.highlight(index);
-    this.choose(state, index);
+    this.choose(index);
   }
 
-  into(state: AppState): void {
-    const shown = findHighlightedEntry(findExplorer(state));
+  into(): void {
+    const shown = findHighlightedEntry(this.#findExplorer());
     if (shown !== null) {
       this.#list(joinEntryPath(shown.listing, shown.entry));
     }
   }
 
-  up(state: AppState): void {
-    const explorer = findExplorer(state);
+  up(): void {
+    const explorer = this.#findExplorer();
     const parent = explorer.kind === "open" ? (explorer.listing?.parent ?? null) : null;
     if (parent !== null) {
       this.#list(parent);
     }
   }
 
-  add(state: AppState): void {
-    this.#addEntry(findHighlightedEntry(findExplorer(state)));
+  add(): void {
+    this.#addEntry(findHighlightedEntry(this.#findExplorer()));
   }
 
-  addAt(state: AppState, index: number): void {
-    this.#addEntry(findEntryAt(findExplorer(state), index));
+  addAt(index: number): void {
+    this.#addEntry(findEntryAt(this.#findExplorer(), index));
   }
 
   submit(text: string): void {
@@ -103,8 +104,8 @@ export class ExplorerControl {
   }
 
   /** A listing asked for to complete from isn't shown. */
-  complete(state: AppState): void {
-    const explorer = findExplorer(state);
+  complete(): void {
+    const explorer = this.#findExplorer();
     const parent = explorer.kind === "open" ? findCompletionParent(explorer.field) : null;
     if (explorer.kind === "closed" || parent === null) {
       return;
@@ -127,36 +128,36 @@ export class ExplorerControl {
     );
   }
 
-  keys(state: AppState): Binding[] {
-    const explorer = findExplorer(state);
+  keys(): Binding[] {
+    const explorer = this.#findExplorer();
     if (explorer.kind === "closed") {
       return [];
     }
-    const completing = explorer.focus === "field" ? [this.#completeKey(state)] : [];
+    const completing = explorer.focus === "field" ? [this.#completeKey()] : [];
     return [
-      ...this.#listKeys(state, explorer.highlighted),
+      ...this.#listKeys(explorer.highlighted),
       ...this.#fieldKeys(explorer.field),
       ...completing,
     ];
   }
 
-  #completeKey(state: AppState): Binding {
+  #completeKey(): Binding {
     return {
       key: "tab",
-      run: () => this.complete(state),
+      run: () => this.complete(),
       whileTyping: true,
       description: "Complete",
     };
   }
 
-  #listKeys(state: AppState, index: number | null): Binding[] {
+  #listKeys(index: number | null): Binding[] {
     const dispatch = this.#deps.dispatch;
     return [
       ...bindMoves((by) => dispatch({ kind: "explorerMoved", by })),
-      { key: "enter", run: () => this.choose(state, index), description: "Open" },
-      { key: "l", run: () => this.into(state) },
-      { key: "h", run: () => this.up(state), description: "Up" },
-      { key: "a", run: () => this.add(state), description: "Add" },
+      { key: "enter", run: () => this.choose(index), description: "Open" },
+      { key: "l", run: () => this.into() },
+      { key: "h", run: () => this.up(), description: "Up" },
+      { key: "a", run: () => this.add(), description: "Add" },
       { key: ".", run: this.toggleHidden, description: "Hidden" },
       { key: "/", run: () => this.focus("field"), description: "Type" },
       { key: "esc", run: this.back, description: "Back" },
@@ -168,6 +169,10 @@ export class ExplorerControl {
       { key: "enter", run: () => this.submit(text), whileTyping: true, description: "Add" },
       { key: "esc", run: () => this.focus("list"), whileTyping: true, description: "Back" },
     ];
+  }
+
+  #findExplorer(): Explorer {
+    return findExplorer(this.#deps.read());
   }
 
   #list(path: string | null): void {

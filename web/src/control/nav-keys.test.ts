@@ -4,17 +4,22 @@ import { FakeMedia, FakePreferences } from "../testing/fakes";
 import { NARROWEST_QUERY } from "../view/nav";
 import { NavRailControl, TOGGLE_NAV_KEY } from "./nav-keys";
 
-function control(preferences = new FakePreferences(), media = new FakeMedia()) {
+const RAIL: AppState = { ...INITIAL_STATE, navMode: "rail" };
+
+function control(
+  state: AppState = INITIAL_STATE,
+  preferences = new FakePreferences(),
+  media = new FakeMedia(),
+) {
   const events: AppEvent[] = [];
-  const nav = new NavRailControl({ dispatch: (event) => events.push(event), preferences, media });
+  const dispatch = (event: AppEvent) => events.push(event);
+  const nav = new NavRailControl({ dispatch, preferences, media, read: () => state });
   return { nav, events, preferences };
 }
 
-const RAIL: AppState = { ...INITIAL_STATE, navMode: "rail" };
-
-function press(nav: NavRailControl, state: AppState): void {
+function press(nav: NavRailControl): void {
   nav
-    .keys(state)
+    .keys()
     .find((binding) => binding.key === TOGGLE_NAV_KEY)
     ?.run();
 }
@@ -22,24 +27,27 @@ function press(nav: NavRailControl, state: AppState): void {
 test("alt+b is bound, not while typing, collapsing the nav as the sheet says", () => {
   const { nav } = control();
 
-  expect(nav.keys(INITIAL_STATE).map(({ key }) => key)).toEqual(["alt+b"]);
-  expect(nav.keys(INITIAL_STATE)[0]?.whileTyping).toBeUndefined();
-  expect(nav.keys(INITIAL_STATE)[0]?.description).toBe("Collapse nav");
+  expect(nav.keys().map(({ key }) => key)).toEqual(["alt+b"]);
+  expect(nav.keys()[0]?.whileTyping).toBeUndefined();
+  expect(nav.keys()[0]?.description).toBe("Collapse nav");
 });
 
 test("alt+b on the full nav collapses it to the rail, keeping rail under orbit.navRail", () => {
   const { nav, events, preferences } = control();
 
-  press(nav, INITIAL_STATE);
+  press(nav);
 
   expect(events).toEqual([{ kind: "navModeChosen", mode: "rail" }]);
   expect(preferences.read(NAV_RAIL_KEY)).toBe("rail");
 });
 
 test("alt+b on the rail shows the nav in full, keeping full under orbit.navRail", () => {
-  const { nav, events, preferences } = control(new FakePreferences({ [NAV_RAIL_KEY]: "rail" }));
+  const { nav, events, preferences } = control(
+    RAIL,
+    new FakePreferences({ [NAV_RAIL_KEY]: "rail" }),
+  );
 
-  press(nav, RAIL);
+  press(nav);
 
   expect(events).toEqual([{ kind: "navModeChosen", mode: "full" }]);
   expect(preferences.read(NAV_RAIL_KEY)).toBe("full");
@@ -48,8 +56,8 @@ test("alt+b on the rail shows the nav in full, keeping full under orbit.navRail"
 test("two toggles against the same state leave the app's mode and the kept one agreeing", () => {
   const { nav, events, preferences } = control();
 
-  nav.toggle(INITIAL_STATE);
-  nav.toggle(INITIAL_STATE);
+  nav.toggle();
+  nav.toggle();
   const state = events.reduce(reduce, INITIAL_STATE);
 
   expect(state.navMode).toBe("rail");
@@ -58,12 +66,13 @@ test("two toggles against the same state leave the app's mode and the kept one a
 
 test("on a narrow window, where the nav is a drawer, the toggle does nothing and keeps nothing", () => {
   const { nav, events, preferences } = control(
+    INITIAL_STATE,
     new FakePreferences(),
     new FakeMedia({ [NARROWEST_QUERY]: true }),
   );
 
-  press(nav, INITIAL_STATE);
-  nav.toggle(INITIAL_STATE);
+  press(nav);
+  nav.toggle();
 
   expect(events).toEqual([]);
   expect(preferences.read(NAV_RAIL_KEY)).toBeNull();

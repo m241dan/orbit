@@ -43,6 +43,7 @@ function findSessionIndex(listed: SessionsShown | null, session: string): number
 export interface SessionPickingDeps {
   readonly desk: CommandDesk;
   readonly dispatch: (event: AppEvent) => void;
+  readonly read: () => AppState;
 }
 
 type PickCommand = Attach | ActivateSession | NewSession;
@@ -75,24 +76,25 @@ export class SessionPicking {
     this.#pick(shown, index, this.#refusePick(shown));
   }
 
-  open(state: AppState): void {
-    const { workspace, session } = state.place;
+  open(): void {
+    const { workspace, session } = this.#deps.read().place;
     if (workspace !== null && session !== null) {
       this.#deps.dispatch({ kind: "sessionsOpened", workspace });
     }
   }
 
-  startNew(state: AppState): void {
+  startNew(): void {
+    const state = this.#deps.read();
     const listed = findListedSessions(state);
     if (listed === null || state.place.session === null) {
       return;
     }
-    this.open(state);
+    this.open();
     this.click(listed, listed.rows.length - 1);
   }
 
-  pickListed(state: AppState, session: string): void {
-    const listed = findListedSessions(state);
+  pickListed(session: string): void {
+    const listed = findListedSessions(this.#deps.read());
     const index = findSessionIndex(listed, session);
     if (listed === null || index < 0) {
       return;
@@ -102,20 +104,16 @@ export class SessionPicking {
     this.#pick(listed, index, (why) => dispatch({ kind: "navRefused", why }));
   }
 
-  renameListed(state: AppState, session: string): void {
-    this.#changeListed(state, session, (listed, index) => this.clickRename(listed, index));
+  renameListed(session: string): void {
+    this.#changeListed(session, (listed, index) => this.clickRename(listed, index));
   }
 
-  removeListed(state: AppState, session: string): void {
-    this.#changeListed(state, session, (listed, index) => this.clickRemove(listed, index));
+  removeListed(session: string): void {
+    this.#changeListed(session, (listed, index) => this.clickRemove(listed, index));
   }
 
-  #changeListed(
-    state: AppState,
-    session: string,
-    change: (listed: SessionsShown, index: number) => void,
-  ): void {
-    const listed = findListedSessions(state);
+  #changeListed(session: string, change: (listed: SessionsShown, index: number) => void): void {
+    const listed = findListedSessions(this.#deps.read());
     const index = findSessionIndex(listed, session);
     if (listed === null || index < 0) {
       return;

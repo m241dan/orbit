@@ -13,6 +13,7 @@ export interface DetailDeps {
   readonly dispatch: (event: AppEvent) => void;
   readonly clipboard: Clipboard;
   readonly clock: Clock;
+  readonly read: () => AppState;
 }
 
 export class DetailPaneControl {
@@ -34,8 +35,8 @@ export class DetailPaneControl {
     this.#scroller.scroll(by);
   }
 
-  copy(state: AppState): void {
-    const text = detailCopy(findDetailCall(state));
+  readonly copy = (): void => {
+    const text = detailCopy(findDetailCall(this.#deps.read()));
     if (text === null) {
       return;
     }
@@ -43,7 +44,7 @@ export class DetailPaneControl {
       () => this.#note(copiedNote(text)),
       (error: unknown) => this.#note(copyFailedNote(error)),
     );
-  }
+  };
 
   #note(note: string): void {
     const { dispatch, clock } = this.#deps;
@@ -52,12 +53,12 @@ export class DetailPaneControl {
     this.#timer = clock.after(COPY_NOTE_DELAY, () => dispatch({ kind: "detailNoted", note: null }));
   }
 
-  keys(state: AppState): Binding[] {
-    if (state.detail.kind === "closed") {
+  keys(): Binding[] {
+    if (this.#deps.read().detail.kind === "closed") {
       return [];
     }
     return [
-      { key: COPY_DETAIL_KEY, run: () => this.copy(state), description: "Copy" },
+      { key: COPY_DETAIL_KEY, run: this.copy, description: "Copy" },
       { key: "J", run: () => this.scroll(1) },
       { key: "K", run: () => this.scroll(-1) },
     ];

@@ -219,30 +219,31 @@ export function App({
   useNarrowPanel(media, state.generation, dispatch);
   const narrow = useMatches(media, NARROWEST_QUERY);
   const link = useRef<Link | null>(null);
-  const desk = useDesk(link, newId, state, dispatch);
-  const [workspaces] = useState(() => new WorkspacePicking({ desk, dispatch }));
-  const [sessions] = useState(() => new SessionPicking({ desk, dispatch }));
-  const [browsing] = useState(() => new ConversationBrowsing({ desk, dispatch }));
-  const [detail] = useState(() => new DetailPaneControl({ dispatch, clipboard, clock }));
-  const [prompt] = useState(() => new PromptControl({ desk, dispatch }));
-  const [tasks] = useState(() => new TaskListControl({ desk, dispatch, clipboard }));
-  const [agents] = useState(() => new AgentsControl({ desk, dispatch }));
-  const [editor] = useState(() => new TaskEditing({ desk, dispatch }));
-  const [run] = useState(() => new RunControl({ desk, dispatch }));
-  const [spending] = useState(() => new SpendingControl({ dispatch }));
-  const [settings] = useState(() => new SettingsControl({ desk, dispatch }));
-  const [triggers] = useState(() => new TriggerControl({ desk, dispatch }));
-  const [approvals] = useState(() => new ApprovalControl({ desk, dispatch, inView }));
+  const read = useLatest(state);
+  const desk = useDesk(link, newId, read, dispatch);
+  const [workspaces] = useState(() => new WorkspacePicking({ desk, dispatch, read }));
+  const [sessions] = useState(() => new SessionPicking({ desk, dispatch, read }));
+  const [browsing] = useState(() => new ConversationBrowsing({ desk, dispatch, read }));
+  const [detail] = useState(() => new DetailPaneControl({ dispatch, clipboard, clock, read }));
+  const [prompt] = useState(() => new PromptControl({ desk, dispatch, read }));
+  const [tasks] = useState(() => new TaskListControl({ desk, dispatch, clipboard, read }));
+  const [agents] = useState(() => new AgentsControl({ desk, dispatch, read }));
+  const [editor] = useState(() => new TaskEditing({ desk, dispatch, read }));
+  const [run] = useState(() => new RunControl({ desk, dispatch, read }));
+  const [spending] = useState(() => new SpendingControl({ dispatch, read }));
+  const [settings] = useState(() => new SettingsControl({ desk, dispatch, read }));
+  const [triggers] = useState(() => new TriggerControl({ desk, dispatch, read }));
+  const [approvals] = useState(() => new ApprovalControl({ desk, dispatch, inView, read }));
   const [halt] = useState(() => new HaltControl({ desk, dispatch }));
   const [takeover] = useState(() => new TakeoverControl({ desk, dispatch }));
-  const [reports] = useState(() => new ReportsControl({ desk, dispatch, clipboard }));
+  const [reports] = useState(() => new ReportsControl({ desk, dispatch, clipboard, read }));
   const [shortcuts] = useState(() => new ShortcutsControl({ dispatch }));
-  const [flow] = useState(() => new FlowControl({ dispatch, preferences }));
-  const [navRail] = useState(() => new NavRailControl({ dispatch, preferences, media }));
+  const [flow] = useState(() => new FlowControl({ dispatch, preferences, read }));
+  const [navRail] = useState(() => new NavRailControl({ dispatch, preferences, media, read }));
   useLink(startLink, state.generation, { link, desk, dispatch, clock });
   useLostTimer(findLostSince(state), clock, dispatch);
   useWatch(isWatching(state), workspaces);
-  useFillRoles(state, browsing);
+  useFillRoles(state.conversation.generation, browsing);
   const notice = findLinkNotice(state.link, state.asking);
   const controllers = {
     workspaces,
@@ -366,7 +367,7 @@ function Live({
         <Modal
           key={state.confirm.title}
           notice={noticeConfirm(state.confirm)}
-          onChoose={(choice) => controllers.run.answer(state, choice === state.confirm?.yes)}
+          onChoose={(choice) => controllers.run.answer(choice === state.confirm?.yes)}
         />
       )}
       <Activation state={state} prompt={controllers.prompt} />
@@ -409,21 +410,16 @@ function Shell({
   const [open, setOpen] = useState(false);
   const lists = useNavLists(state);
   const closeDrawer = useCallback(() => setOpen(false), []);
-  const listActions = useNavActions(
-    state,
-    controllers.workspaces,
-    controllers.sessions,
-    closeDrawer,
-  );
+  const listActions = useNavActions(controllers.workspaces, controllers.sessions, closeDrawer);
   const picking = (act: () => void) => () => {
     setOpen(false);
     act();
   };
   const actions = {
-    onReports: picking(() => controllers.reports.open(state)),
+    onReports: picking(() => controllers.reports.open()),
     onTheme: picking(nav.theme.onStep),
     onDisconnect: picking(nav.onDisconnect),
-    onToggle: () => controllers.navRail.toggle(state),
+    onToggle: controllers.navRail.toggle,
   };
   const navMode = nav.narrow ? "full" : state.navMode;
   const drawer = {
@@ -534,11 +530,11 @@ function TopBarBox({
     running: findViewedRunning(state),
     held: wordHoldPill(state.mergeHolds),
   };
-  const offered = run.offers(state);
+  const offered = run.offers();
   const actions = {
     offered,
     more: listMoreActions(state.mergeHolds, offered),
-    onAct: (action: RunAction) => run.act(state, action),
+    onAct: (action: RunAction) => run.act(action),
     sidebarShown: isSidebarShown(state),
     onToggleSidebar: () => dispatch({ kind: "sidebarToggled" }),
   };
@@ -552,7 +548,7 @@ function TopBarBox({
         <TriggerMenu
           triggers={listManualTriggers(state)}
           enabled={isFiring(state)}
-          onFire={(trigger) => triggers.fire(state, trigger)}
+          onFire={(trigger) => triggers.fire(trigger)}
         />
       }
     />
@@ -584,8 +580,8 @@ function Workspaces({
           highlighted={picker.highlighted}
           note={picker.note}
           onWorkspace={state.place.workspace !== null}
-          onPick={(index) => workspaces.click(state, index)}
-          onRemove={(index) => workspaces.clickRemove(state, index)}
+          onPick={(index) => workspaces.click(index)}
+          onRemove={(index) => workspaces.clickRemove(index)}
           onHighlight={(index) => workspaces.highlight(index)}
         />
       )}
@@ -598,7 +594,7 @@ function Workspaces({
             choices: listRemoveChoices(removing.workspace),
           }}
           escaping={CANCEL_CHOICE}
-          onChoose={(choice) => workspaces.answer(state, choice)}
+          onChoose={(choice) => workspaces.answer(choice)}
         />
       ) : null}
       <BatchStart state={state} starting={workspaces.starting} />
@@ -619,7 +615,6 @@ function BatchStart({
   }
   return (
     <OpenBatchStart
-      state={state}
       starting={starting}
       chosen={picker.starting.chosen}
       note={picker.starting.note}
@@ -628,12 +623,10 @@ function BatchStart({
 }
 
 function OpenBatchStart({
-  state,
   starting,
   chosen,
   note,
 }: {
-  readonly state: AppState;
   readonly starting: BatchStarting;
   readonly chosen: readonly ChosenFile[];
   readonly note: string | null;
@@ -645,7 +638,7 @@ function OpenBatchStart({
       note={note}
       actions={{
         onChoose: (files) => void starting.choose(files),
-        onStart: () => starting.start(state),
+        onStart: () => starting.start(),
         onBack: starting.back,
       }}
     />
@@ -666,11 +659,11 @@ function Batch({
   }
   const { view, batch: summary, rows } = shown;
   const actions = {
-    onPick: (index: number) => batch.click(state, index),
+    onPick: (index: number) => batch.click(index),
     onHighlight: batch.highlight,
     onChip: batch.pressChip,
     onFilter: batch.filterByText,
-    onAct: (act: BatchAction) => batch.act(state, act),
+    onAct: (act: BatchAction) => batch.act(act),
     onBack: batch.back,
   };
   return (
@@ -724,7 +717,7 @@ function Activation({
       key={offer.session}
       notice={offer}
       escaping={JUST_LOOK_CHOICE}
-      onChoose={(choice) => prompt.choose(state, choice)}
+      onChoose={(choice) => prompt.choose(choice)}
     />
   );
 }
@@ -803,7 +796,7 @@ function findOpenMenu(state: AppState, settings: SettingsControl): OpenMenu | nu
         key={shown.menu.title}
         menu={shown.menu}
         highlighted={shown.highlighted}
-        onPick={(index) => settings.pick(state, index)}
+        onPick={(index) => settings.pick(index)}
         onHighlight={settings.highlight}
         onClose={settings.close}
       />
@@ -821,11 +814,7 @@ function BannerBox({
   readonly prompt: PromptControl;
 }) {
   return (
-    <Banners
-      banners={findBanners(state)}
-      onRetry={halt.retry}
-      onActivate={() => prompt.submit(state)}
-    />
+    <Banners banners={findBanners(state)} onRetry={halt.retry} onActivate={() => prompt.submit()} />
   );
 }
 
@@ -844,10 +833,10 @@ function Explorer({
     <ExplorerModal
       explorer={picker.explorer}
       actions={{
-        onChoose: (index) => explorer.click(state, index),
+        onChoose: (index) => explorer.click(index),
         onHighlight: explorer.highlight,
-        onAdd: (index) => explorer.addAt(state, index),
-        onUp: () => explorer.up(state),
+        onAdd: (index) => explorer.addAt(index),
+        onUp: () => explorer.up(),
         onHidden: explorer.toggleHidden,
         onBack: explorer.back,
         onType: explorer.type,
@@ -871,9 +860,9 @@ function Reports({
   }
   const box = shelf.box;
   const actions = {
-    onShow: (index: number) => reports.show(state, index),
+    onShow: (index: number) => reports.show(index),
     onHighlight: reports.highlight,
-    onDelete: () => reports.askDelete(state),
+    onDelete: () => reports.askDelete(),
     onClose: reports.back,
   };
   return (
@@ -883,13 +872,7 @@ function Reports({
       }
       report={
         box.kind === "showing" ? (
-          <ShownReport
-            key={box.report.id}
-            report={box.report}
-            note={box.note}
-            state={state}
-            reports={reports}
-          />
+          <ShownReport key={box.report.id} report={box.report} note={box.note} reports={reports} />
         ) : null
       }
     />
@@ -903,26 +886,21 @@ function Reports({
 function ShownReport({
   report,
   note,
-  state,
   reports,
 }: {
   readonly report: ReportShown;
   readonly note: string | null;
-  readonly state: AppState;
   readonly reports: ReportsControl;
 }) {
-  const latest = useRef(state);
-  latest.current = state;
   const title = useMemo(() => reportTitle(report), [report]);
   const markdown = useMemo(() => reportMarkdown(report), [report]);
-  const copy = useCallback(() => reports.copy(latest.current), [reports]);
   return (
     <ReportView
       title={title}
       markdown={markdown}
       note={note}
       onPane={reports.attach}
-      onCopy={copy}
+      onCopy={reports.copy}
       onBack={reports.back}
     />
   );
@@ -937,14 +915,12 @@ function EditorBox({
   readonly state: AppState;
   readonly editing: TaskEditing;
 }) {
-  const latest = useRef(state);
-  latest.current = state;
   const actions = useMemo(
     () => ({
       onType: editing.type,
       onRole: editing.pickRole,
       onPick: editing.pick,
-      onSave: () => editing.save(latest.current),
+      onSave: editing.save,
       onCancel: editing.cancel,
     }),
     [editing],
@@ -1152,8 +1128,8 @@ function Sidebar({
         counts={counts}
         onView={(view) => dispatch({ kind: "panelViewShown", view })}
         spent={subtitleTaskList(state.conversation.spent)}
-        runOffered={run.offers(state).has("run")}
-        onRun={() => run.act(state, "run")}
+        runOffered={run.offers().has("run")}
+        onRun={() => run.act("run")}
       />
       <div className="panel-body">
         {landed === null ? null : <LandedCard tasks={landed} onTask={flowControl.selectTask} />}
@@ -1213,8 +1189,6 @@ function TaskListBox({
     [workspaces, place, triggers, listed, taskList, waitingToMerge, panelView],
   );
   const { rows, groups, follows } = useMemo(() => buildShownTaskList(rowsState), [rowsState]);
-  const latest = useRef(state);
-  latest.current = state;
   const actions = useMemo<TaskListActions>(
     () => ({
       onRow: tasks.click,
@@ -1222,8 +1196,8 @@ function TaskListBox({
       onHold: tasks.hold,
       onWhy: tasks.why,
       onEdit: tasks.edit,
-      onAccept: (id) => tasks.accept(latest.current, id),
-      onRemove: (id) => tasks.remove(latest.current, id),
+      onAccept: tasks.accept,
+      onRemove: tasks.remove,
     }),
     [tasks],
   );
@@ -1273,13 +1247,11 @@ function ConversationBox({
   );
   const shown = findShownTab(strip, tabs.active).key;
   const working = useMemo(() => listTabWorking(conversation, shown), [conversation, shown]);
-  const latest = useRef(state);
-  latest.current = state;
   const showTab = useCallback(
     (key: string | null) => dispatch({ kind: "tabShown", key }),
     [dispatch],
   );
-  const askEarlier = useCallback(() => browsing.earlier(latest.current, "scroll"), [browsing]);
+  const askEarlier = useCallback(() => browsing.earlier("scroll"), [browsing]);
   const decision = useDecision(state.held, approvals);
   return (
     <Conversation
@@ -1349,8 +1321,8 @@ function PromptBox({
       actions={{
         onRecipient: () => dispatch({ kind: "conversationsCycled" }),
         onSettings: settings.open,
-        onSend: () => prompt.submit(state),
-        onAttach: (files) => prompt.attachFiles(state, files),
+        onSend: () => prompt.submit(),
+        onAttach: prompt.attachFiles,
         onRemove: prompt.removeFile,
       }}
       onBox={prompt.attach}
@@ -1369,12 +1341,10 @@ function InspectorBox({
   readonly detail: DetailPaneControl;
 }) {
   const entry = markedEntry(state);
-  const latest = useRef(state);
-  latest.current = state;
   const actions = useMemo<InspectorActions>(
     () => ({
       onPane: detail.attach,
-      onCopy: () => detail.copy(latest.current),
+      onCopy: detail.copy,
       onClose: detail.close,
     }),
     [detail],
@@ -1441,17 +1411,15 @@ interface Controllers {
 function useDesk(
   link: RefObject<Link | null>,
   newId: () => string,
-  state: AppState,
+  read: () => AppState,
   dispatch: Dispatch,
 ): CommandDesk {
-  const place = useRef(state.place);
-  place.current = state.place;
   const [desk] = useState(
     () =>
       new CommandDesk({
         send: (envelope) => link.current?.send(envelope),
         newId,
-        spot: () => place.current,
+        spot: () => read().place,
         show: (refused) => dispatch({ kind: "refusalShown", message: refused.message }),
       }),
   );
@@ -1541,12 +1509,17 @@ function useWatch(watching: boolean, workspaces: WorkspacePicking): void {
   useEffect(() => (watching ? workspaces.watch() : undefined), [watching, workspaces]);
 }
 
-function useFillRoles(state: AppState, browsing: ConversationBrowsing): void {
-  const current = useRef(state);
-  current.current = state;
-  const { generation } = state.conversation;
+function useFillRoles(generation: number, browsing: ConversationBrowsing): void {
   // biome-ignore lint/correctness/useExhaustiveDependencies: each Snapshot's generation fills anew.
-  useEffect(() => browsing.fill(current.current), [generation, browsing]);
+  useEffect(() => browsing.fill(), [generation, browsing]);
+}
+
+/** The function returned stays the same, and gives the state of the latest render. */
+function useLatest(state: AppState): () => AppState {
+  const latest = useRef(state);
+  latest.current = state;
+  const [read] = useState(() => () => latest.current);
+  return read;
 }
 
 function useKeys(layers: Layers): void {

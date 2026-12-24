@@ -5,7 +5,12 @@ import { NOWHERE } from "../state/place";
 import { CommandDesk } from "./desk";
 import { ExplorerControl } from "./explorer";
 
-function makeExplorer() {
+const AWAITING: AppState = {
+  ...INITIAL_STATE,
+  picker: { ...PICKER_OPENED, explorer: EXPLORER_OPENED },
+};
+
+function makeExplorer(state: AppState = AWAITING) {
   const sent: CommandEnvelope[] = [];
   const events: AppEvent[] = [];
   const desk = new CommandDesk({
@@ -14,43 +19,42 @@ function makeExplorer() {
     spot: () => NOWHERE,
     show: () => {},
   });
-  const explorer = new ExplorerControl({ desk, dispatch: (event) => events.push(event) });
+  const explorer = new ExplorerControl({
+    desk,
+    dispatch: (event) => events.push(event),
+    read: () => state,
+  });
   return { explorer, sent, events };
 }
 
-const AWAITING: AppState = {
-  ...INITIAL_STATE,
-  picker: { ...PICKER_OPENED, explorer: EXPLORER_OPENED },
-};
-
 test("choosing, entering, going up and adding before a listing sends nothing", () => {
-  const { explorer, sent, events } = makeExplorer();
+  const { explorer, sent, events } = makeExplorer(AWAITING);
 
-  explorer.choose(AWAITING, null);
-  explorer.choose(AWAITING, 0);
-  explorer.into(AWAITING);
-  explorer.up(AWAITING);
-  explorer.add(AWAITING);
-  explorer.addAt(AWAITING, 0);
+  explorer.choose(null);
+  explorer.choose(0);
+  explorer.into();
+  explorer.up();
+  explorer.add();
+  explorer.addAt(0);
 
   expect(sent).toEqual([]);
   expect(events).toEqual([]);
 });
 
 test("the closed explorer binds no keys and sends nothing", () => {
-  const { explorer, sent } = makeExplorer();
+  const { explorer, sent } = makeExplorer(INITIAL_STATE);
 
-  expect(explorer.keys(INITIAL_STATE)).toEqual([]);
-  explorer.up(INITIAL_STATE);
+  expect(explorer.keys()).toEqual([]);
+  explorer.up();
 
   expect(sent).toEqual([]);
 });
 
 test("enter with no row highlighted chooses nothing", () => {
-  const { explorer, sent } = makeExplorer();
+  const { explorer, sent } = makeExplorer(AWAITING);
 
   explorer
-    .keys(AWAITING)
+    .keys()
     .find((binding) => binding.key === "enter")
     ?.run();
 
@@ -58,11 +62,12 @@ test("enter with no row highlighted chooses nothing", () => {
 });
 
 test("completing in the closed explorer, or with nothing typed, sends nothing", () => {
-  const { explorer, sent, events } = makeExplorer();
+  const closed = makeExplorer(INITIAL_STATE);
+  const awaiting = makeExplorer(AWAITING);
 
-  explorer.complete(INITIAL_STATE);
-  explorer.complete(AWAITING);
+  closed.explorer.complete();
+  awaiting.explorer.complete();
 
-  expect(sent).toEqual([]);
-  expect(events).toEqual([]);
+  expect([...closed.sent, ...awaiting.sent]).toEqual([]);
+  expect([...closed.events, ...awaiting.events]).toEqual([]);
 });

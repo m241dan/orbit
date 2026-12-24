@@ -3,20 +3,27 @@ import type { Command, CommandDesk, Sending } from "./desk";
 import { type PickedAttachment, PromptControl, SEND_KEY } from "./prompt-keys";
 
 test("the key the send button names is the one the prompt sends with", () => {
-  const prompt = new PromptControl({ desk: {} as CommandDesk, dispatch: () => {} });
-  const state: AppState = INITIAL_STATE;
+  const prompt = new PromptControl({
+    desk: {} as CommandDesk,
+    dispatch: () => {},
+    read: () => INITIAL_STATE,
+  });
 
-  expect(prompt.keys(state).map(({ key, description }) => [key, description])).toContainEqual([
+  expect(prompt.keys().map(({ key, description }) => [key, description])).toContainEqual([
     SEND_KEY,
     "Send",
   ]);
 });
 
 test("enter, shift+enter and esc work while typing, i not; i focuses the box and esc blurs it", () => {
-  const prompt = new PromptControl({ desk: {} as CommandDesk, dispatch: () => {} });
+  const prompt = new PromptControl({
+    desk: {} as CommandDesk,
+    dispatch: () => {},
+    read: () => INITIAL_STATE,
+  });
   const calls: string[] = [];
   prompt.attach({ focus: () => calls.push("focus"), blur: () => calls.push("blur") });
-  const keys = prompt.keys(INITIAL_STATE);
+  const keys = prompt.keys();
 
   expect(keys.map(({ key, whileTyping }) => [key, whileTyping])).toEqual([
     [SEND_KEY, true],
@@ -42,7 +49,7 @@ function preparePrompt() {
       return true;
     },
   };
-  const prompt = new PromptControl({ desk, dispatch });
+  const prompt = new PromptControl({ desk, dispatch, read: () => state });
   return { prompt, sent, state: () => state, type: (text: string) => prompt.type(text) };
 }
 
@@ -65,11 +72,11 @@ function pickRecorded(name: string, size: number) {
 }
 
 test("enter with text and a file attached sends both, the file in base64", async () => {
-  const { prompt, sent, state, type } = preparePrompt();
+  const { prompt, sent, type } = preparePrompt();
   type("Build this");
-  await prompt.attachFiles(state(), [pick("spec.md", "# Spec")]);
+  await prompt.attachFiles([pick("spec.md", "# Spec")]);
 
-  prompt.submit(state());
+  prompt.submit();
 
   expect(sent.map(([command]) => command)).toEqual([
     {
@@ -82,27 +89,27 @@ test("enter with text and a file attached sends both, the file in base64", async
 });
 
 test("enter with only a file attached sends it with empty text", async () => {
-  const { prompt, sent, state } = preparePrompt();
-  await prompt.attachFiles(state(), [pick("spec.md", "# Spec")]);
+  const { prompt, sent } = preparePrompt();
+  await prompt.attachFiles([pick("spec.md", "# Spec")]);
 
-  prompt.submit(state());
+  prompt.submit();
 
   expect(sent.map(([command]) => command)).toMatchObject([{ text: "", attachments: [{}] }]);
 });
 
 test("enter with neither text nor files sends nothing", () => {
-  const { prompt, sent, state } = preparePrompt();
+  const { prompt, sent } = preparePrompt();
 
-  prompt.submit(state());
+  prompt.submit();
 
   expect(sent).toEqual([]);
 });
 
 test("text alone is sent without attachments", () => {
-  const { prompt, sent, state, type } = preparePrompt();
+  const { prompt, sent, type } = preparePrompt();
   type("hello");
 
-  prompt.submit(state());
+  prompt.submit();
 
   expect(sent.map(([command]) => command)).toEqual([
     { type: "send_message", agent: "planner", text: "hello" },
@@ -112,8 +119,8 @@ test("text alone is sent without attachments", () => {
 test("an accepted message clears its text and files", async () => {
   const { prompt, sent, state, type } = preparePrompt();
   type("Build this");
-  await prompt.attachFiles(state(), [pick("spec.md", "# Spec")]);
-  prompt.submit(state());
+  await prompt.attachFiles([pick("spec.md", "# Spec")]);
+  prompt.submit();
 
   sent[0]?.[1].accepted?.({ type: "command_accepted", command_id: "c1" });
 
@@ -123,8 +130,8 @@ test("an accepted message clears its text and files", async () => {
 test("a refused message keeps its text and files, its refusal by the prompt", async () => {
   const { prompt, sent, state, type } = preparePrompt();
   type("Build this");
-  await prompt.attachFiles(state(), [pick("spec.md", "# Spec")]);
-  prompt.submit(state());
+  await prompt.attachFiles([pick("spec.md", "# Spec")]);
+  prompt.submit();
 
   sent[0]?.[1].why?.("spec.md: not UTF-8 text without NUL bytes");
 
@@ -137,7 +144,7 @@ test("a file larger than one chunk of bytes is encoded whole", async () => {
   const { prompt, state } = preparePrompt();
   const text = "x".repeat(70_000);
 
-  await prompt.attachFiles(state(), [pick("big.txt", text)]);
+  await prompt.attachFiles([pick("big.txt", text)]);
 
   expect(state().prompt.files).toMatchObject([{ size: 70_000, content: btoa(text) }]);
 });
@@ -145,7 +152,7 @@ test("a file larger than one chunk of bytes is encoded whole", async () => {
 test("a file refused isn't attached, its refusal by the prompt", async () => {
   const { prompt, state } = preparePrompt();
 
-  await prompt.attachFiles(state(), [pick("spec.docx", "x")]);
+  await prompt.attachFiles([pick("spec.docx", "x")]);
 
   expect(state().prompt.files).toEqual([]);
   expect(state().prompt.note).toBe("spec.docx: not a text file, PDF or image");
@@ -159,7 +166,7 @@ test("files that can't be read say so by the prompt", async () => {
     arrayBuffer: () => Promise.reject(new Error("gone")),
   };
 
-  await prompt.attachFiles(state(), [unreadable]);
+  await prompt.attachFiles([unreadable]);
 
   expect(state().prompt.files).toEqual([]);
   expect(state().prompt.note).toBe("Can't read the files attached: Error: gone");
@@ -169,7 +176,7 @@ test("a file too big for its kind is refused by its size without being read", as
   const { prompt, state } = preparePrompt();
   const { picked, reads } = pickRecorded("big.pdf", 21_000_000);
 
-  await prompt.attachFiles(state(), [picked]);
+  await prompt.attachFiles([picked]);
 
   expect(state().prompt.note).toBe("big.pdf: over 20 MB");
   expect(reads).toEqual([]);
@@ -179,7 +186,7 @@ test("a file of an unknown extension is refused by its name without being read",
   const { prompt, state } = preparePrompt();
   const { picked, reads } = pickRecorded("movie.mp4", 700_000_000);
 
-  await prompt.attachFiles(state(), [picked]);
+  await prompt.attachFiles([picked]);
 
   expect(state().prompt.note).toBe("movie.mp4: not a text file, PDF or image");
   expect(reads).toEqual([]);
@@ -189,7 +196,7 @@ test("only the files taken are read, the note naming the first refused", async (
   const { prompt, state } = preparePrompt();
   const big = pickRecorded("big.pdf", 21_000_000);
 
-  await prompt.attachFiles(state(), [pick("a.md", "a"), big.picked, pick("b.md", "b")]);
+  await prompt.attachFiles([pick("a.md", "a"), big.picked, pick("b.md", "b")]);
 
   expect(state().prompt.files.map(({ name }) => name)).toEqual(["a.md", "b.md"]);
   expect(state().prompt.note).toBe("big.pdf: over 20 MB");
@@ -205,7 +212,7 @@ test("a file refused wins the note over one that can't be read", async () => {
     arrayBuffer: () => Promise.reject(new Error("gone")),
   };
 
-  await prompt.attachFiles(state(), [pick("a.md", "a"), big.picked, unreadable]);
+  await prompt.attachFiles([pick("a.md", "a"), big.picked, unreadable]);
 
   expect(state().prompt.files.map(({ name }) => name)).toEqual(["a.md"]);
   expect(state().prompt.note).toBe("big.pdf: over 20 MB");
@@ -220,7 +227,7 @@ test("a file that can't be read is left out, the others that read attached", asy
     arrayBuffer: () => Promise.reject(new Error("gone")),
   };
 
-  await prompt.attachFiles(state(), [pick("spec.md", "# Spec"), unreadable]);
+  await prompt.attachFiles([pick("spec.md", "# Spec"), unreadable]);
 
   expect(state().prompt.files.map(({ name }) => name)).toEqual(["spec.md"]);
   expect(state().prompt.note).toBe("Can't read the files attached: Error: gone");
@@ -230,14 +237,14 @@ test("attaching no files changes nothing", async () => {
   const { prompt, state } = preparePrompt();
   const before = state();
 
-  await prompt.attachFiles(state(), []);
+  await prompt.attachFiles([]);
 
   expect(state()).toBe(before);
 });
 
 test("a file removed is no longer attached", async () => {
   const { prompt, state } = preparePrompt();
-  await prompt.attachFiles(state(), [pick("a.md", "a"), pick("b.md", "b")]);
+  await prompt.attachFiles([pick("a.md", "a"), pick("b.md", "b")]);
 
   prompt.removeFile(0);
 

@@ -18,6 +18,7 @@ export const CLOSE_DETAIL_KEY = "esc";
 export interface BrowsingDeps {
   readonly desk: CommandDesk;
   readonly dispatch: (event: AppEvent) => void;
+  readonly read: () => AppState;
 }
 
 export class ConversationBrowsing {
@@ -39,11 +40,13 @@ export class ConversationBrowsing {
     this.#deps.dispatch({ kind: "groupToggled", id });
   };
 
-  earlier(state: AppState, by: AskedBy): void {
+  earlier(by: AskedBy): void {
+    const state = this.#deps.read();
     this.#ask(state, findShownRole(state), by);
   }
 
-  fill(state: AppState): void {
+  fill(): void {
+    const state = this.#deps.read();
     for (const role of listUnfilledRoles(state)) {
       this.#ask(state, role, "key");
     }
@@ -68,9 +71,9 @@ export class ConversationBrowsing {
     });
   }
 
-  keys(state: AppState): Binding[] {
+  keys(): Binding[] {
     const dispatch = this.#deps.dispatch;
-    const step = (by: 1 | -1) => (by === 1 ? dispatch({ kind: "markMoved", by }) : this.#up(state));
+    const step = (by: 1 | -1) => (by === 1 ? dispatch({ kind: "markMoved", by }) : this.#up());
     return [
       { key: "enter", run: () => dispatch({ kind: "conversationEntered" }), description: "Choose" },
       {
@@ -82,10 +85,11 @@ export class ConversationBrowsing {
     ];
   }
 
-  #up(state: AppState): void {
+  #up(): void {
+    const state = this.#deps.read();
     const shown = listBrowsedEntries(state);
     if (shown.length === 0 || isAtFirst(state.browsing, findShownKey(state), shown)) {
-      this.earlier(state, "key");
+      this.earlier("key");
     } else {
       this.#deps.dispatch({ kind: "markMoved", by: -1 });
     }

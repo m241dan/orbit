@@ -1,16 +1,17 @@
-import { type AppEvent, INITIAL_STATE } from "../state/app";
+import { type AppEvent, type AppState, INITIAL_STATE } from "../state/app";
 import { ApprovalControl } from "./approval-keys";
 
-function control(): ApprovalControl {
+function control(state: AppState): ApprovalControl {
   return new ApprovalControl({
     desk: { send: () => true },
     dispatch: () => {},
     inView: () => () => {},
+    read: () => state,
   });
 }
 
 test("with nothing held, no key is bound", () => {
-  expect(control().keys(INITIAL_STATE)).toEqual([]);
+  expect(control(INITIAL_STATE).keys()).toEqual([]);
 });
 
 const CALL = {
@@ -26,7 +27,7 @@ const CALL = {
 test("a call held binds a and d, by their labels", () => {
   const held = [CALL];
 
-  const keys = control().keys({ ...INITIAL_STATE, held });
+  const keys = control({ ...INITIAL_STATE, held }).keys();
 
   expect(keys.map(({ key, description }) => `${key} ${description}`)).toEqual([
     "a Allow",
@@ -45,6 +46,7 @@ test("a card placed is measured, and its ratio in view placed as the request it 
       heard(0.75);
       return () => {};
     },
+    read: () => INITIAL_STATE,
   });
   const card = document.createElement("div");
 
