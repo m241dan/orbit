@@ -153,6 +153,9 @@ test("the Triggers button closes its menu again", () => {
   viewing();
 
   fireEvent.click(triggersButton());
+  const menu = screen.getByRole("menu", { name: "Triggers" });
+  expect(menu.id).not.toBe("");
+  expect(triggersButton().getAttribute("aria-controls")).toBe(menu.id);
   fireEvent.click(triggersButton());
 
   expect(screen.queryByRole("menu", { name: "Triggers" })).toBeNull();

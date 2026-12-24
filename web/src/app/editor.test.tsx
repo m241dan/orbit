@@ -553,6 +553,7 @@ test("each row's menu accepts, removes and edits its task, one menu open at a ti
     ["Remove", false],
     ["Edit", false],
   ]);
+  expect([menu("7"), ...items].map((each) => each.tabIndex)).toEqual([-1, -1, -1, -1]);
   act(() => {
     fireEvent.click(menu("12"));
   });

@@ -280,6 +280,9 @@ test("the panel header's Run looks enabled while the run works, though a click d
 test("under a confirm the buttons are disabled, and the ⋯ menu closes", () => {
   viewing();
   fireEvent.click(button("More actions"));
+  const menu = screen.getByRole("menu", { name: "More actions" });
+  expect(menu.id).not.toBe("");
+  expect(button("More actions").getAttribute("aria-controls")).toBe(menu.id);
 
   hold("n", "alt");
 

@@ -408,6 +408,8 @@ test("a row's menu opens and closes on its button", () => {
 
   fireEvent.click(more);
   expect(more.getAttribute("aria-expanded")).toBe("true");
+  const items = within(findNav()).getAllByRole("menuitem");
+  expect([more, ...items].map((each) => each.tabIndex)).not.toContain(-1);
   fireEvent.click(more);
 
   expect(more.getAttribute("aria-expanded")).toBe("false");
