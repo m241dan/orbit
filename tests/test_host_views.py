@@ -1,7 +1,6 @@
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Unpack
 
 from orbit.agent.application.host_views import (
     ActivityParts,
@@ -13,7 +12,6 @@ from orbit.agent.application.host_views import (
 )
 from orbit.agent.application.outbox import PairsRead, Shown, Transcript
 from orbit.agent.application.settings import SessionSettings
-from orbit.agent.application.views import SessionParts
 from orbit.agent.domain.activity import Activity, CheckPlace
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.catalog import NO_WORKSPACE_LABEL, agent_entries
@@ -163,8 +161,10 @@ class FakeViews:
     async def read_pairs(self) -> PairsRead:
         return PairsRead()
 
-    def snapshot(self, pairs: tuple[PairChanged, ...], **session: Unpack[SessionParts]) -> Snapshot:
-        return Snapshot(model_choices=(), pairs=pairs, **session)
+    def snapshot(
+        self, pairs: tuple[PairChanged, ...], session: Callable[..., Snapshot]
+    ) -> Snapshot:
+        return session(model_choices=(), pairs=pairs)
 
 
 @dataclass

@@ -1,13 +1,13 @@
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from functools import partial
 from pathlib import PurePath
-from typing import Protocol, Unpack
+from typing import Protocol
 
 from orbit.agent.application.lane_runner import Lanes
 from orbit.agent.application.outbox import PairsRead, Shown, Transcript
 from orbit.agent.application.settings import SessionSettings
-from orbit.agent.application.views import SessionParts
 from orbit.agent.domain.activity import Activity, CheckPlace
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.catalog import agent_entries, mapped_skills, workspace_entry
@@ -136,7 +136,7 @@ class Snapshotting(Protocol):
     async def read_pairs(self) -> PairsRead: ...
 
     def snapshot(
-        self, pairs: tuple[PairChanged, ...], **session: Unpack[SessionParts]
+        self, pairs: tuple[PairChanged, ...], session: Callable[..., Snapshot]
     ) -> Snapshot: ...
 
 
@@ -236,28 +236,31 @@ class SessionSnapshots:
         state = parts.states.of(parts.session())
         snapshot = parts.views.snapshot(
             pairs.pairs,
-            session=parts.switcher.summary(last_active),
-            settings=parts.settings.current,
-            role_settings={role: parts.settings.of(role) for role in parts.seats.names},
-            planner_depth=parts.settings.depth,
-            planner_depth_in_effect=parts.settings.depth_in_effect,
-            planner_depth_default=parts.settings.depth_default,
-            busy=self._busy(),
-            tasks=parts.board.tasks,
-            steps=panel.steps,
-            steps_title=panel.title,
-            steps_output=panel.output,
-            review=parts.lane.status if parts.lane else None,
-            agents=self._running_agents(),
-            approvals=parts.seats.approvals,
-            tool_calls=parts.tool_calls.waiting,
-            transcript=transcript.events,
-            transcript_unread=transcript.unread,
-            viewers=state.viewers,
-            role_spent=parts.switcher.spend.by_role,
-            caused_spent=parts.switcher.spend.caused,
-            merge_holds=state.merge_holds,
-            waiting_to_merge=state.waiting_to_merge,
+            partial(
+                Snapshot,
+                session=parts.switcher.summary(last_active),
+                settings=parts.settings.current,
+                role_settings={role: parts.settings.of(role) for role in parts.seats.names},
+                planner_depth=parts.settings.depth,
+                planner_depth_in_effect=parts.settings.depth_in_effect,
+                planner_depth_default=parts.settings.depth_default,
+                busy=self._busy(),
+                tasks=parts.board.tasks,
+                steps=panel.steps,
+                steps_title=panel.title,
+                steps_output=panel.output,
+                review=parts.lane.status if parts.lane else None,
+                agents=self._running_agents(),
+                approvals=parts.seats.approvals,
+                tool_calls=parts.tool_calls.waiting,
+                transcript=transcript.events,
+                transcript_unread=transcript.unread,
+                viewers=state.viewers,
+                role_spent=parts.switcher.spend.by_role,
+                caused_spent=parts.switcher.spend.caused,
+                merge_holds=state.merge_holds,
+                waiting_to_merge=state.waiting_to_merge,
+            ),
         )
         return Shown(snapshot, transcript.error, pairs.error)
 

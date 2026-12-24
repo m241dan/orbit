@@ -1,6 +1,6 @@
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import NotRequired, TypedDict, Unpack
+from functools import partial
 
 from orbit.agent.application.connection import Connections, SessionConnection
 from orbit.agent.application.keeper import SessionKeeper
@@ -26,33 +26,21 @@ from orbit.protocol import (
     UNKNOWN,
     WORK_LANE,
     ActivateSession,
-    ApprovalRequested,
     Attach,
-    BusyLane,
     Command,
     DeleteReport,
     DeleteSession,
-    EventEnvelope,
     HabitatChanged,
     History,
     ListReports,
-    MergeHold,
     NewSession,
     PairChanged,
-    PlannerDepth,
     RenameSession,
     ResumeStorage,
-    ReviewStatus,
-    RunningAgent,
     SessionRef,
-    SessionSummary,
     Settings,
     ShowReport,
     Snapshot,
-    StepState,
-    TaskState,
-    ToolCallHeld,
-    Usage,
 )
 
 VIEW_COMMANDS = (
@@ -67,32 +55,6 @@ VIEW_COMMANDS = (
     ShowReport,
     DeleteReport,
 )
-
-
-class SessionParts(TypedDict):
-    session: SessionSummary
-    settings: Settings
-    role_settings: dict[str, Settings]
-    planner_depth: NotRequired[PlannerDepth | None]
-    planner_depth_in_effect: NotRequired[PlannerDepth]
-    planner_depth_default: NotRequired[PlannerDepth]
-    busy: dict[BusyLane, bool]
-    tasks: tuple[TaskState, ...]
-    steps: tuple[StepState, ...]
-    steps_title: NotRequired[str]
-    steps_output: NotRequired[str]
-    review: ReviewStatus | None
-    agents: tuple[RunningAgent, ...]
-    approvals: NotRequired[tuple[ApprovalRequested, ...]]
-    tool_calls: NotRequired[tuple[ToolCallHeld, ...]]
-    transcript: tuple[EventEnvelope, ...]
-    transcript_unread: NotRequired[str]
-    active: NotRequired[bool]
-    viewers: int
-    role_spent: NotRequired[dict[str, Usage]]
-    caused_spent: NotRequired[dict[str, dict[str, Usage]]]
-    merge_holds: NotRequired[tuple[MergeHold, ...]]
-    waiting_to_merge: NotRequired[tuple[str, ...]]
 
 
 @dataclass(frozen=True)
@@ -207,10 +169,12 @@ class SessionViews:
     async def read_pairs(self) -> PairsRead:
         return await self._parts.pairs()
 
-    def snapshot(self, pairs: tuple[PairChanged, ...], **session: Unpack[SessionParts]) -> Snapshot:
+    def snapshot(
+        self, pairs: tuple[PairChanged, ...], session: Callable[..., Snapshot]
+    ) -> Snapshot:
         parts = self._parts
         choices, ids = parts.settings.choices()
-        return Snapshot(
+        return session(
             model_choices=choices,
             model_ids=ids,
             storage_halt=parts.halt.message,
@@ -219,7 +183,6 @@ class SessionViews:
             open_session=self.open_session(),
             habitat=parts.habitat(),
             pairs=pairs,
-            **session,
         )
 
     async def _view(self, record: SessionRecord) -> Shown:
@@ -228,23 +191,26 @@ class SessionViews:
         transcript = await parts.events.transcript(record.id)
         view = self.snapshot(
             pairs.pairs,
-            session=summarize(record),
-            settings=record.role_settings.get(PLANNER, Settings()),
-            role_settings=dict(record.role_settings),
-            planner_depth=record.planner_depth,
-            planner_depth_in_effect=parts.settings.resolve_depth(record.planner_depth),
-            planner_depth_default=parts.settings.depth_default,
-            busy={WORK_LANE: False, PLANNER_LANE: False},
-            tasks=record.tasks,
-            steps=(),
-            review=None,
-            agents=(),
-            transcript=transcript.events,
-            transcript_unread=transcript.unread,
-            active=False,
-            viewers=parts.states.of(record.id).viewers,
-            role_spent=record.role_spent,
-            caused_spent=record.caused_spent,
+            partial(
+                Snapshot,
+                session=summarize(record),
+                settings=record.role_settings.get(PLANNER, Settings()),
+                role_settings=dict(record.role_settings),
+                planner_depth=record.planner_depth,
+                planner_depth_in_effect=parts.settings.resolve_depth(record.planner_depth),
+                planner_depth_default=parts.settings.depth_default,
+                busy={WORK_LANE: False, PLANNER_LANE: False},
+                tasks=record.tasks,
+                steps=(),
+                review=None,
+                agents=(),
+                transcript=transcript.events,
+                transcript_unread=transcript.unread,
+                active=False,
+                viewers=parts.states.of(record.id).viewers,
+                role_spent=record.role_spent,
+                caused_spent=record.caused_spent,
+            ),
         )
         return Shown(view, transcript.error, pairs.error)
 
