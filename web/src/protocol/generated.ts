@@ -107,6 +107,7 @@ export interface ProtocolMessages {
   Settings?: Settings;
   SettingsChanged?: SettingsChanged;
   ShowReport?: ShowReport;
+  ShowTask?: ShowTask;
   Snapshot?: Snapshot;
   StageSpec?: StageSpec;
   StartBatch?: StartBatch;
@@ -117,6 +118,7 @@ export interface ProtocolMessages {
   TaskChanged?: TaskChanged;
   TaskGaveUp?: TaskGaveUp;
   TaskMerged?: TaskMerged;
+  TaskShown?: TaskShown;
   TaskSpec?: TaskSpec;
   TaskStarted?: TaskStarted;
   TaskState?: TaskState;
@@ -685,6 +687,7 @@ export interface CommandEnvelope {
     | DeleteSession
     | ResetConversation
     | History
+    | ShowTask
     | ResumeStorage
     | TakeOwnership
     | AddWorkspace
@@ -712,9 +715,12 @@ export interface CommandEnvelope {
  * it attaches the connection to no session, which ``Attach`` does. ``since`` is the last
  * ``seq`` the client saw, if any; once the connection attaches to a workspace's open session,
  * that session's events after it are sent again in place of a ``Snapshot`` when they're all
- * it missed.
+ * it missed. With ``brief_tasks``, each task that ended for good comes ``brief``, its prompt's
+ * title alone, but for those a ``Snapshot``'s transcript starts; ``ShowTask`` asks for one
+ * whole.
  */
 export interface Hello {
+  brief_tasks?: boolean;
   client: string;
   protocol_version: number;
   since?: number | null;
@@ -856,6 +862,15 @@ export interface History {
   role?: string | null;
   session: string;
   type: "history";
+}
+/**
+ * Ask for the task ``task`` of the session ``session`` whole, answered to this connection
+ * alone with ``TaskShown``. Refused with ``unknown`` for a session or task there's none of.
+ */
+export interface ShowTask {
+  session: string;
+  task: string;
+  type: "show_task";
 }
 /**
  * Retry the writes to the store that halted the session, and lift the halt once they work,
@@ -1234,6 +1249,7 @@ export interface EventEnvelope {
     | PeerMessageSent
     | Snapshot
     | HistoryPage
+    | TaskShown
     | Catalog
     | WorkspaceCloning
     | BatchChanged
@@ -1363,11 +1379,13 @@ export interface TasksChanged {
  * landed as, none before it did. ``started_at`` and ``ended_at`` say when the task started and
  * ended, and ``verify_started_at`` and ``verify_ended_at`` when its verification did; a
  * review's times are its review tasks' own. Each is none until known, as for a task from
- * before they were kept.
+ * before they were kept. ``brief`` says its prompt is the title alone, for a frontend that
+ * asked for ``brief_tasks``.
  */
 export interface TaskState {
   attempt?: number;
   batch?: string | null;
+  brief?: boolean;
   commit?: string | null;
   edited?: boolean;
   ended_at?: string | null;
@@ -1864,14 +1882,25 @@ export interface SessionRef {
  * The events of the session ``session`` that ``History`` asked for, oldest first, in the
  * envelopes they were sent in, only the ``role``'s when it asked for one's; ``more`` says
  * whether older ones remain, and ``trimmed`` whether older ones were removed from the log.
+ * ``tasks`` are those the events start, whole, as the session's list has them now.
  */
 export interface HistoryPage {
   events: EventEnvelope[];
   more: boolean;
   role?: string | null;
   session: string;
+  tasks?: TaskState[];
   trimmed?: boolean;
   type: "history_page";
+}
+/**
+ * The ``task`` of the session ``session`` that ``ShowTask`` asked for, whole; sent to the
+ * connection that asked alone and never logged.
+ */
+export interface TaskShown {
+  session: string;
+  task: TaskState;
+  type: "task_shown";
 }
 /**
  * The repository at ``url``, which ``AddWorkspace`` asked to serve, is being cloned, as

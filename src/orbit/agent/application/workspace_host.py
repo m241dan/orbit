@@ -187,6 +187,7 @@ from orbit.protocol import (
     ResumeStorage,
     Settings,
     ShowReport,
+    ShowTask,
     TakeOwnership,
     TaskStatus,
     TriggerEntry,
@@ -203,6 +204,7 @@ HostCommand = (
     | DeleteSession
     | WorkCommand
     | History
+    | ShowTask
     | ResumeStorage
     | TakeOwnership
     | Attach
@@ -396,7 +398,7 @@ class WorkspaceHost:
         self._commands = self._work_commands(parts.clock)
         self._handover = self._make_handover(parts.opens_session)
         self._greeting = self._host_greeting()
-        self._history = SessionHistory(self._keeper, self._events)
+        self._history = SessionHistory(self._keeper, self._events, self._board)
         self._states = self._session_states()
         self._views = self._session_views()
         self._snapshots = self._session_snapshots()
@@ -1291,6 +1293,7 @@ class WorkspaceHost:
         | DeleteSession
         | WorkCommand
         | History
+        | ShowTask
         | TakeOwnership
         | ReportCommand,
         command_id: str,
@@ -1298,6 +1301,8 @@ class WorkspaceHost:
     ) -> Disposition:
         if isinstance(command, History):
             await self._events.put(await self._history.page(command))
+        elif isinstance(command, ShowTask):
+            await self._events.put(await self._history.show_task(command))
         elif isinstance(command, ListReports | ShowReport | DeleteReport):
             await self._answer_reports(command, connection)
         elif isinstance(command, RenameSession | DeleteSession):

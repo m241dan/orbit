@@ -49,6 +49,7 @@ test("opening sends Hello first, and Welcome then Catalog lists the workspaces",
     type: "hello",
     client: "orbit-web 1.2",
     protocol_version: 6,
+    brief_tasks: true,
   });
   expect(screen.queryByText("Connecting…")).toBeNull();
   expect(within(screen.getByRole("main")).getByText("mine")).toBeTruthy();

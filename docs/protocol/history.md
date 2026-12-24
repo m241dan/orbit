@@ -27,6 +27,9 @@ of, `TasksChanged`, `TaskChanged`, `VerificationChanged` and `BusyChanged`; toge
 `UNREPLAYED_EVENT_TYPES`. None counts against its limit, and `more` is false when only such events
 remain earlier. A frontend catching up after a lost link still gets every one it missed.
 
+The page's `tasks` are those its `TaskStarted` events start, whole, as the session's list has them
+now, so a frontend showing brief tasks has their prompts (see [Tasks](tasks.md)).
+
 `History` may name a `role`, such as `planner`, to page back through that role's events alone,
 and its `HistoryPage` echoes the `role` asked for; without one, `role` is none on both and the
 page holds every shown event, as an older peer's `History` asks. A role's events are each

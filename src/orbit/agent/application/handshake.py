@@ -65,6 +65,7 @@ class Handshake:
         self._held: list[EventEnvelope] | None = None
         self._welcomed = False
         self._client_name: str | None = None
+        self._brief_tasks = False
         self._since: int | None = None
         self._greeted = False
         self._incompatible = False
@@ -76,6 +77,10 @@ class Handshake:
     @property
     def client(self) -> str | None:
         return self._client_name
+
+    @property
+    def brief_tasks(self) -> bool:
+        return self._brief_tasks
 
     @property
     def greeted(self) -> bool:
@@ -126,6 +131,7 @@ class Handshake:
         catalog = await self._parts.catalog()
         self._welcomed = True
         self._client_name = hello.client
+        self._brief_tasks = hello.brief_tasks
         since = hello.since
         self._since = since if since is not None and since <= self._parts.last_seq() else None
         await self._greet(Welcome(command_id=command_id, server_version=__version__))

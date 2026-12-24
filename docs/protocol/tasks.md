@@ -22,6 +22,20 @@ them in order; the Snapshot carries the whole list. An older frontend skips `Tas
 event it doesn't know, and shows a task as the last `TasksChanged` left it until the next. A
 command naming a task there's none of is refused with `unknown`: `No task with id 't9'.`
 
+A frontend may ask for brief tasks with `brief_tasks` in its `Hello`, as the web app does: each task
+that ended for good (`completed`, `unverified` or `gave_up`) then comes with its title for a
+prompt and `brief` true, wherever a `Snapshot`, `TasksChanged` or `TaskChanged` lists it
+(`shorten_tasks` in `orbit.agent.domain.task_briefs`). A task that may still run always comes
+whole, and so do the tasks a Snapshot's transcript starts, whose prompts its conversation shows.
+A frontend that doesn't ask, such as one older than this, gets every prompt whole. The store and
+the log always keep them whole. A session of 1,369 tasks opens with 1.1 MB of them rather than
+12.9 MB.
+
+`ShowTask(session, task)` asks for one task whole, answered to that connection alone with
+`TaskShown(session, task)`, for the open session or a saved one. It's refused with `unknown` for a
+session or a task there's none of. An `EditTask` replaces the whole prompt, so a frontend loads a
+brief task before editing it.
+
 A task's title is its prompt's first line that isn't blank, stripped, and empty for a blank
 prompt: `extract_title` in `orbit.protocol`, which every place that names a task follows,
 commit subjects, the task-list tools, duplicate checks and notes alike, so a

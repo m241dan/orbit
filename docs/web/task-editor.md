@@ -19,6 +19,11 @@ on that task, titled `Edit task <id>` (`Edit task 11`), with a line under the ti
 status, capitalised, and, for a draft a role edited, who edited it by the task list's rule
 (`Draft · edited by planner`, `wordEditorSubtitle`).
 
+A finished task comes with its title alone (see [Tasks](../protocol/tasks.md)), so opening the
+editor on one first asks for its whole prompt with `ShowTask`, saying `Loading task 11…` under the
+task list, and opens once it comes (`loadForEditor` in `web/src/state/app.ts`); a refusal shows
+there instead.
+
 ## Fields
 
 The editor is a dialog, its title at its head, its fields in its body, and its hint and its

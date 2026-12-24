@@ -63,8 +63,8 @@ An event travels in an `EventEnvelope`:
   `AddWorkspace` or `StartBatch` sent before `Attach`, carry `null`, and their `workspace` is
   `null` too. Every event of a session is kept in the store's event log but for
   `CONNECTION_EVENTS` (`Welcome`, `Catalog`, `Snapshot`, `HistoryPage`, `AgentsChanged`,
-  `UsageTotals`, `DirectoryListing`, `ReportsListed` and `ReportShown`), which answer one
-  connection or the connections watching a stream, and a connection's greeting (see
+  `UsageTotals`, `DirectoryListing`, `ReportsListed`, `ReportShown` and `TaskShown`),
+  which answer one connection or the connections watching a stream, and a connection's greeting (see
   [The handshake](handshake.md)).
 - `workspace`: the id of the workspace the event belongs to, but for the control plane's own
   events, the types in `CONTROL_PLANE_EVENTS` (`Welcome`, `Catalog`, `UsageChanged`,

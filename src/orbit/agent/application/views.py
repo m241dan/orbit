@@ -38,6 +38,7 @@ from orbit.protocol import (
     SessionRef,
     Settings,
     ShowReport,
+    ShowTask,
     Snapshot,
 )
 
@@ -46,6 +47,7 @@ VIEW_COMMANDS = (
     ActivateSession,
     NewSession,
     History,
+    ShowTask,
     RenameSession,
     DeleteSession,
     ResumeStorage,

@@ -350,6 +350,24 @@ test("the button loads earlier messages page by page, a refused one again, until
   expect(screen.queryByRole("button", { name: "Load earlier messages" })).toBeNull();
 });
 
+test("a page's task cards show the prompts it brings, whole", () => {
+  const brief = { id: "3", status: "completed", brief: true, task: { prompt: "Add a flag" } };
+  const { socket } = openSession({
+    snapshot: { tasks: [brief], transcript: envelopes(101, [notice("one")]) },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Load earlier messages" }));
+
+  receive(socket, {
+    type: "history_page",
+    session: "s1",
+    more: false,
+    events: envelopes(51, [{ type: "task_started", task_id: "3" }]),
+    tasks: [{ ...brief, brief: false, task: { prompt: "Add a flag\n\nIt says how fast." } }],
+  });
+
+  expect(items()[0]?.textContent).toContain("It says how fast.");
+});
+
 test("scrolling to the top with the mouse asks for the history once per page", () => {
   const socket = viewing(notice("one"));
   const list = sized(1000);

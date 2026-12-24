@@ -1186,6 +1186,7 @@
               "send_message": "#/$defs/SendMessage",
               "set_planner_depth": "#/$defs/SetPlannerDepth",
               "show_report": "#/$defs/ShowReport",
+              "show_task": "#/$defs/ShowTask",
               "start_batch": "#/$defs/StartBatch",
               "stop_batch": "#/$defs/StopBatch",
               "take_ownership": "#/$defs/TakeOwnership",
@@ -1260,6 +1261,9 @@
             },
             {
               "$ref": "#/$defs/History"
+            },
+            {
+              "$ref": "#/$defs/ShowTask"
             },
             {
               "$ref": "#/$defs/ResumeStorage"
@@ -2078,6 +2082,7 @@
               "task_changed": "#/$defs/TaskChanged",
               "task_gave_up": "#/$defs/TaskGaveUp",
               "task_merged": "#/$defs/TaskMerged",
+              "task_shown": "#/$defs/TaskShown",
               "task_started": "#/$defs/TaskStarted",
               "tasks_changed": "#/$defs/TasksChanged",
               "tool_call_decided": "#/$defs/ToolCallDecided",
@@ -2244,6 +2249,9 @@
             },
             {
               "$ref": "#/$defs/HistoryPage"
+            },
+            {
+              "$ref": "#/$defs/TaskShown"
             },
             {
               "$ref": "#/$defs/Catalog"
@@ -2685,8 +2693,13 @@
       "type": "object"
     },
     "Hello": {
-      "description": "Open the stream as ``client``, speaking ``protocol_version`` of the protocol; it must\ncome before any other command. Answered with ``Welcome``, then a ``Catalog``, or refused;\nit attaches the connection to no session, which ``Attach`` does. ``since`` is the last\n``seq`` the client saw, if any; once the connection attaches to a workspace's open session,\nthat session's events after it are sent again in place of a ``Snapshot`` when they're all\nit missed.",
+      "description": "Open the stream as ``client``, speaking ``protocol_version`` of the protocol; it must\ncome before any other command. Answered with ``Welcome``, then a ``Catalog``, or refused;\nit attaches the connection to no session, which ``Attach`` does. ``since`` is the last\n``seq`` the client saw, if any; once the connection attaches to a workspace's open session,\nthat session's events after it are sent again in place of a ``Snapshot`` when they're all\nit missed. With ``brief_tasks``, each task that ended for good comes ``brief``, its prompt's\ntitle alone, but for those a ``Snapshot``'s transcript starts; ``ShowTask`` asks for one\nwhole.",
       "properties": {
+        "brief_tasks": {
+          "default": false,
+          "title": "Brief Tasks",
+          "type": "boolean"
+        },
         "client": {
           "title": "Client",
           "type": "string"
@@ -2769,7 +2782,7 @@
       "type": "object"
     },
     "HistoryPage": {
-      "description": "The events of the session ``session`` that ``History`` asked for, oldest first, in the\nenvelopes they were sent in, only the ``role``'s when it asked for one's; ``more`` says\nwhether older ones remain, and ``trimmed`` whether older ones were removed from the log.",
+      "description": "The events of the session ``session`` that ``History`` asked for, oldest first, in the\nenvelopes they were sent in, only the ``role``'s when it asked for one's; ``more`` says\nwhether older ones remain, and ``trimmed`` whether older ones were removed from the log.\n``tasks`` are those the events start, whole, as the session's list has them now.",
       "properties": {
         "events": {
           "items": {
@@ -2797,6 +2810,14 @@
         "session": {
           "title": "Session",
           "type": "string"
+        },
+        "tasks": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/TaskState"
+          },
+          "title": "Tasks",
+          "type": "array"
         },
         "trimmed": {
           "default": false,
@@ -4272,6 +4293,32 @@
       "title": "ShowReport",
       "type": "object"
     },
+    "ShowTask": {
+      "description": "Ask for the task ``task`` of the session ``session`` whole, answered to this connection\nalone with ``TaskShown``. Refused with ``unknown`` for a session or task there's none of.",
+      "properties": {
+        "session": {
+          "title": "Session",
+          "type": "string"
+        },
+        "task": {
+          "title": "Task",
+          "type": "string"
+        },
+        "type": {
+          "const": "show_task",
+          "default": "show_task",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session",
+        "task",
+        "type"
+      ],
+      "title": "ShowTask",
+      "type": "object"
+    },
     "Snapshot": {
       "description": "The session a connection views as it stands, sent in answer to ``Attach`` and after every\nswitch; its envelope's ``seq`` is the point it's current to.\n\nIt holds the ``session``'s summary, its ``settings`` (the planner's), each conversational role's\nsettings by role (``role_settings``, the planner's among them) and the planner's\n``model_choices``, with the id each resolves to (``model_ids``, by alias), whether each lane\nis ``busy``, its ``tasks``, the verification ``steps``, the ``steps_title`` they show\nunder and the ``steps_output`` of a named set's failed run, as ``VerificationChanged`` has\nthem, the ``review`` status (none when reviews are off), the ``agents`` running, the\nconsultations held for ``approvals``, the agents' calls to MCP tools held for approval\n(``tool_calls``), the ``transcript``: the session's last logged events, at most 500, oldest\nfirst, in the envelopes they were sent in, with ``transcript_unread`` saying why it holds\nnone when they couldn't be read (empty when they were), and, while the session is halted\nbecause storage failed, ``storage_halt``: why, and how to resume; ``read_only`` says another\norbit owns the repository, so the work this one is asked to run waits, and\n``ownership_offered`` that the repository is offered, as ``OwnershipOffered`` said, until the\noffer is settled. ``active`` says whether the session is the workspace's open one, which runs\nwork; one that isn't is a read-only view, from its saved record and its last logged events.\n``open_session`` names the workspace's open session, and ``viewers`` counts the connections\nviewing this one. ``role_spent`` is what the session spent by role, and ``caused_spent`` what\neach role caused its consultants to spend, by asker then consultant. ``merge_holds`` are the\nnamed sets holding merges into the user's branch, and ``waiting_to_merge`` the ids of the\ntasks whose verified work waits in the coder's tree for them to lift, in the order it lands.\n``planner_depth`` is the depth the session picks for the planner, none for its role's, and\n``planner_depth_in_effect`` the depth it asks at, as ``PlannerDepthChanged`` has them.\n``habitat`` is the attached workspace's habitat, as ``HabitatChanged`` has it, none while it\nhas no record. ``pairs`` are the pairs of tasks with a side in the attached workspace, each\nas ``PairChanged`` has it.",
       "properties": {
@@ -4802,6 +4849,31 @@
       "title": "TaskMerged",
       "type": "object"
     },
+    "TaskShown": {
+      "description": "The ``task`` of the session ``session`` that ``ShowTask`` asked for, whole; sent to the\nconnection that asked alone and never logged.",
+      "properties": {
+        "session": {
+          "title": "Session",
+          "type": "string"
+        },
+        "task": {
+          "$ref": "#/$defs/TaskState"
+        },
+        "type": {
+          "const": "task_shown",
+          "default": "task_shown",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session",
+        "task",
+        "type"
+      ],
+      "title": "TaskShown",
+      "type": "object"
+    },
     "TaskSpec": {
       "description": "One queued prompt, run in its own fresh context with its own settings.\n\n``role`` names the kind of agent that takes it, such as ``coder`` or ``reviewer``.\n``skills`` are the skills its agent gets after its role's and before the project's mapped\nones, by name; each skill is given once, where first named.",
       "properties": {
@@ -4863,7 +4935,7 @@
       "type": "object"
     },
     "TaskState": {
-      "description": "One entry of the task list. ``id`` stays the same while the list changes around it.\n\n``fixes`` is the id of the task this one was added to fix, if any; it comes right\nafter that task. ``attempt`` counts the fixes asked of the agent working on it, out\nof ``max_attempts``; both are 0 until verification first fails. A task a review\nsuggested belongs to that review's ``batch``, at review ``round`` (0 otherwise).\n``usage`` adds up what every turn run for the task cost. A task that ended badly says why\nin ``reason``, one line such as ``Unit tests failed``, with the full text in\n``reason_detail``; both are empty otherwise. ``proposed_by`` is the conversational role\nthat proposed a draft, such as ``planner``; none for every other task. ``edited`` says\nthat role edited the draft since proposing it. ``queued_as`` says whether orbit queued it as\na ``review`` of its own, booked into its review lane, which can't be edited (see\n:data:`QueuedAs`). ``merge`` is what came of merging its work last it was merged, as its\nlatest ``TaskMerged`` says; none before it ever was.\n\n``reviewed`` holds the ids of the tasks a review task reviews: empty for other tasks and for\nsuper and set reviews, while a merge pass carries its review's. ``findings`` are those the\nlens review task reported (see :class:`FindingState`). ``commit`` is the commit the task\nlanded as, none before it did. ``started_at`` and ``ended_at`` say when the task started and\nended, and ``verify_started_at`` and ``verify_ended_at`` when its verification did; a\nreview's times are its review tasks' own. Each is none until known, as for a task from\nbefore they were kept.",
+      "description": "One entry of the task list. ``id`` stays the same while the list changes around it.\n\n``fixes`` is the id of the task this one was added to fix, if any; it comes right\nafter that task. ``attempt`` counts the fixes asked of the agent working on it, out\nof ``max_attempts``; both are 0 until verification first fails. A task a review\nsuggested belongs to that review's ``batch``, at review ``round`` (0 otherwise).\n``usage`` adds up what every turn run for the task cost. A task that ended badly says why\nin ``reason``, one line such as ``Unit tests failed``, with the full text in\n``reason_detail``; both are empty otherwise. ``proposed_by`` is the conversational role\nthat proposed a draft, such as ``planner``; none for every other task. ``edited`` says\nthat role edited the draft since proposing it. ``queued_as`` says whether orbit queued it as\na ``review`` of its own, booked into its review lane, which can't be edited (see\n:data:`QueuedAs`). ``merge`` is what came of merging its work last it was merged, as its\nlatest ``TaskMerged`` says; none before it ever was.\n\n``reviewed`` holds the ids of the tasks a review task reviews: empty for other tasks and for\nsuper and set reviews, while a merge pass carries its review's. ``findings`` are those the\nlens review task reported (see :class:`FindingState`). ``commit`` is the commit the task\nlanded as, none before it did. ``started_at`` and ``ended_at`` say when the task started and\nended, and ``verify_started_at`` and ``verify_ended_at`` when its verification did; a\nreview's times are its review tasks' own. Each is none until known, as for a task from\nbefore they were kept. ``brief`` says its prompt is the title alone, for a frontend that\nasked for ``brief_tasks``.",
       "properties": {
         "attempt": {
           "default": 0,
@@ -4882,6 +4954,11 @@
           ],
           "default": null,
           "title": "Batch"
+        },
+        "brief": {
+          "default": false,
+          "title": "Brief",
+          "type": "boolean"
         },
         "commit": {
           "anyOf": [

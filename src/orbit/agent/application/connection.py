@@ -8,6 +8,7 @@ from typing import Protocol
 
 from orbit.agent.application.handshake import Handshake, HandshakeParts
 from orbit.agent.application.outbox import EventSink
+from orbit.agent.domain.task_briefs import shorten_tasks
 from orbit.protocol import (
     CONNECTION_EVENTS,
     Attach,
@@ -301,6 +302,8 @@ class SessionConnection:
     def receive(self, envelope: EventEnvelope) -> None:
         if self._ended:
             return
+        if self._handshake.brief_tasks:
+            envelope = envelope.__replace__(payload=shorten_tasks(envelope.payload))
         try:
             self._queue.put_nowait(envelope)
         except asyncio.QueueFull:

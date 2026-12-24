@@ -549,7 +549,6 @@ nouns = [
     "orbit.agent.application.handshake:Handshake._steps",
     "orbit.agent.application.handshake:Handshake.hello",
     "orbit.agent.application.handshake:_notes",
-    "orbit.agent.application.history:SessionHistory._known",
     "orbit.agent.application.host_views:CatalogEntries._agents",
     "orbit.agent.application.host_views:CatalogEntries.entry",
     "orbit.agent.application.host_views:Seats.busy",

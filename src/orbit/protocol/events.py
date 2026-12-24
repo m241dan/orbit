@@ -720,16 +720,27 @@ class Snapshot(_Message):
         return _oldest_seq(self._dropped_oldest, self.transcript)
 
 
+class TaskShown(_Message):
+    """The ``task`` of the session ``session`` that ``ShowTask`` asked for, whole; sent to the
+    connection that asked alone and never logged."""
+
+    type: Literal["task_shown"] = "task_shown"
+    session: str
+    task: TaskState
+
+
 class HistoryPage(_Message):
     """The events of the session ``session`` that ``History`` asked for, oldest first, in the
     envelopes they were sent in, only the ``role``'s when it asked for one's; ``more`` says
-    whether older ones remain, and ``trimmed`` whether older ones were removed from the log."""
+    whether older ones remain, and ``trimmed`` whether older ones were removed from the log.
+    ``tasks`` are those the events start, whole, as the session's list has them now."""
 
     type: Literal["history_page"] = "history_page"
     session: str
     events: tuple[EventEnvelope, ...]
     more: bool
     trimmed: bool = False
+    tasks: tuple[TaskState, ...] = ()
     role: str | None = None
     _dropped_oldest: int | None = PrivateAttr(default=None)
 
@@ -1117,6 +1128,7 @@ Event = Annotated[
     | PeerMessageSent
     | Snapshot
     | HistoryPage
+    | TaskShown
     | Catalog
     | WorkspaceCloning
     | BatchChanged

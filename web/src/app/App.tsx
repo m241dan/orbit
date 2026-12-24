@@ -252,6 +252,7 @@ export function App({
   useLostTimer(findLostSince(state), clock, dispatch);
   useWatch(isWatching(state), workspaces);
   useFillRoles(state.conversation.generation, browsing);
+  useLoadTask(state.loadingTask, tasks);
   const notice = findLinkNotice(state.link, state.asking);
   const controllers = {
     workspaces,
@@ -1511,6 +1512,14 @@ function useWatch(watching: boolean, workspaces: WorkspacePicking): void {
 function useFillRoles(generation: number, browsing: ConversationBrowsing): void {
   // biome-ignore lint/correctness/useExhaustiveDependencies: each Snapshot's generation fills anew.
   useEffect(() => browsing.fill(), [generation, browsing]);
+}
+
+function useLoadTask(loading: string | null, tasks: TaskListControl): void {
+  useEffect(() => {
+    if (loading !== null) {
+      tasks.load(loading);
+    }
+  }, [loading, tasks]);
 }
 
 /** The function returned stays the same, and gives the state of the latest render. */

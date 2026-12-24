@@ -288,7 +288,8 @@ class TaskState(_Message):
     landed as, none before it did. ``started_at`` and ``ended_at`` say when the task started and
     ended, and ``verify_started_at`` and ``verify_ended_at`` when its verification did; a
     review's times are its review tasks' own. Each is none until known, as for a task from
-    before they were kept.
+    before they were kept. ``brief`` says its prompt is the title alone, for a frontend that
+    asked for ``brief_tasks``.
     """
 
     id: str
@@ -314,6 +315,7 @@ class TaskState(_Message):
     ended_at: AwareDatetime | None = None
     verify_started_at: AwareDatetime | None = None
     verify_ended_at: AwareDatetime | None = None
+    brief: bool = Field(default=False, exclude_if=lambda brief: not brief)
 
 
 SessionState = Literal["running", "idle"]

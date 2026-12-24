@@ -503,16 +503,21 @@ function noteProgress(
 
 const FOLLOWS_LIVE_ONLY: Shows = {
   tasks_changed: (conversation, event) => ({ ...conversation, tasks: event.tasks }),
-  task_changed: (conversation, { task }) => ({
-    ...conversation,
-    tasks: conversation.tasks.map((each) => (each.id === task.id ? task : each)),
-  }),
+  task_changed: (conversation, { task }) => showTasks(conversation, [task]),
   verification_changed: (conversation, event, now) => ({
     ...conversation,
     verification: followVerification(conversation.verification, event, now),
   }),
   busy_changed: (conversation, event) => markBusy(conversation, event.lane ?? "work", event.busy),
 };
+
+function replaceTask(tasks: readonly TaskState[], task: TaskState): readonly TaskState[] {
+  return tasks.map((each) => (each.id === task.id ? task : each));
+}
+
+export function showTasks(conversation: Conversation, tasks: readonly TaskState[]): Conversation {
+  return { ...conversation, tasks: tasks.reduce(replaceTask, conversation.tasks) };
+}
 
 export function markBusy(conversation: Conversation, lane: string, busy: boolean): Conversation {
   return { ...conversation, busy: { ...conversation.busy, [lane]: busy } };

@@ -7,7 +7,12 @@ export type Link = Pick<LinkSession, "watch" | "listen" | "send" | "close">;
 function helloFor(version: string, commandId: string): CommandEnvelope {
   return {
     command_id: commandId,
-    payload: { type: "hello", client: `orbit-web ${version}`, protocol_version: PROTOCOL_VERSION },
+    payload: {
+      type: "hello",
+      client: `orbit-web ${version}`,
+      protocol_version: PROTOCOL_VERSION,
+      brief_tasks: true,
+    },
   };
 }
 

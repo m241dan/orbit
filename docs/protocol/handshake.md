@@ -30,7 +30,8 @@ Version 4 replaced `BatchesChanged`, which carried every batch kept whenever one
 `BatchChanged`, carrying the one batch changed, and `BatchDeleted` (see
 [Compatibility](compatibility.md) and [Batches on the wire](batches.md)). Version 5 added the
 step status `reused`, and version 6 gave `VerificationFinished` one `result` in place of
-`passed` and `run` (see [Verification events](verification-events.md)).
+`passed` and `run` (see [Verification events](verification-events.md)). `brief_tasks`, false by
+default, asks for finished tasks with their titles alone (see [Tasks](tasks.md)).
 
 The backend publishes nothing but refusals before `Hello`: a command other than `Hello` sent
 before it is refused with `invalid`, and so is a second `Hello`. A `Hello` naming another major

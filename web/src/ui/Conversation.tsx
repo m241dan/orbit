@@ -10,7 +10,7 @@ import {
   NO_BROWSING,
 } from "../view/browsing";
 import { isAtBottom, isAtTop, revealedTop } from "../view/following";
-import type { Earlier } from "../view/history";
+import { type Earlier, LOAD_EARLIER_LABEL } from "../view/history";
 import { filterTabEntries, findShownTab, type Tab, type Thinking } from "../view/tabs";
 import { findHeadedTask, findHeadingRole, findRoleTag, nameHeadingsById } from "../view/timeline";
 import { groupToolCalls } from "../view/toolGroups";
@@ -220,7 +220,7 @@ function LoadEarlier({
   return (
     <li className="load-earlier" role="presentation">
       <button type="button" disabled={earlier === "loading"} onClick={onEarlier}>
-        Load earlier messages
+        {LOAD_EARLIER_LABEL}
       </button>
     </li>
   );

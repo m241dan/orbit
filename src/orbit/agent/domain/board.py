@@ -51,6 +51,10 @@ def interrupted(tasks: Sequence[TaskState], now: datetime) -> tuple[tuple[TaskSt
     return left, sum(state.status in ACTIVE_STATUSES for state in tasks)
 
 
+def refuse_missing(task_id: str) -> Refused:
+    return Refused(UNKNOWN, f"No task with id {task_id!r}.")
+
+
 def _cancelled(state: TaskState, now: datetime) -> TaskState:
     update: dict[str, object] = {
         "status": "cancelled",
@@ -201,7 +205,7 @@ class TaskBoard:
         task."""
         index = self._position_by_id.get(task_id)
         if index is None:
-            raise Refused(UNKNOWN, f"No task with id {task_id!r}.")
+            raise refuse_missing(task_id)
         return index
 
     def set_status(self, task_id: str, status: TaskStatus, now: datetime) -> None:

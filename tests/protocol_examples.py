@@ -105,6 +105,7 @@ from orbit.protocol import (
     Settings,
     SettingsChanged,
     ShowReport,
+    ShowTask,
     Snapshot,
     StartBatch,
     StartupChecked,
@@ -115,6 +116,7 @@ from orbit.protocol import (
     TaskGaveUp,
     TaskMerged,
     TasksChanged,
+    TaskShown,
     TaskSpec,
     TaskStarted,
     TaskState,
@@ -394,6 +396,7 @@ COMMANDS: tuple[CommandEnvelope, ...] = (
     ),
     command(ListReports()),
     command(ShowReport(id=3)),
+    command(ShowTask(session="s1", task="3")),
     command(DeleteReport(id=3)),
 )
 
@@ -645,6 +648,11 @@ EVENTS: tuple[EventEnvelope, ...] = (
         )
     ),
     event(HistoryPage(session="s1", events=(), more=False, role=PLANNER)),
+    event(
+        TaskShown(
+            session="s1", task=TaskState(id="3", task=TaskSpec(prompt="Fix it"), status="completed")
+        )
+    ),
     event(
         Catalog(
             workspaces=(

@@ -56,6 +56,7 @@ const EVENT_TYPES: Readonly<Record<EventType, true>> = {
   peer_message_sent: true,
   snapshot: true,
   history_page: true,
+  task_shown: true,
   catalog: true,
   workspace_cloning: true,
   batch_changed: true,

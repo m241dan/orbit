@@ -199,3 +199,17 @@ test("the key the Accept buttons name is the one the held list binds to accept",
   const state = buildViewed({ following: "picked", highlighted: "12" });
   expect(described(keys, state)).toContainEqual([ACCEPT_TASK_KEY, "Accept"]);
 });
+
+test("a task loads from the session shown, and in none asks for nothing", () => {
+  const { tasks, keys, sent, events } = control();
+  tasks.load("7");
+  expect(sent).toEqual([]);
+
+  keys(buildViewed());
+  tasks.load("7");
+
+  const [command, sending] = sent[0] as Sent;
+  expect(command).toEqual({ type: "show_task", session: "s1", task: "7" });
+  sending?.why?.("Gone.");
+  expect(events).toEqual([{ kind: "taskLoadRefused", taskId: "7", why: "Gone." }]);
+});

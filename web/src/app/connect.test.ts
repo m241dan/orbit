@@ -12,7 +12,12 @@ test("a link started connects to the relay and greets with a versioned Hello fir
   expect(sockets.last.commands()).toEqual([
     {
       command_id: "c1",
-      payload: { type: "hello", client: "orbit-web 1.2", protocol_version: PROTOCOL_VERSION },
+      payload: {
+        type: "hello",
+        client: "orbit-web 1.2",
+        protocol_version: PROTOCOL_VERSION,
+        brief_tasks: true,
+      },
     },
   ]);
 });

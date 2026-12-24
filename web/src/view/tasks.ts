@@ -137,6 +137,10 @@ export function findRole(state: TaskState): string {
   return state.task.role ?? DEFAULT_ROLE;
 }
 
+export function wordLoading(id: string): string {
+  return `Loading task ${id}…`;
+}
+
 export function extractTitle(text: string): string {
   return text.trim().split(/\r?\n/, 1).join("").trim();
 }

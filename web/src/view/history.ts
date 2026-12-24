@@ -2,6 +2,8 @@ import type { EventEnvelope, History, HistoryPage, Snapshot } from "../protocol"
 
 const LOADING_EARLIER = "Loading earlier messages…";
 
+export const LOAD_EARLIER_LABEL = "Load earlier messages";
+
 const TRIMMED_EARLIER = "Older events were removed (session_log_mb)";
 
 function wordNoEarlier(role: string): string {

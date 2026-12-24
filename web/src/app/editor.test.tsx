@@ -593,3 +593,76 @@ test("the editor's hint shows its keys as badges", () => {
     "esc",
   ]);
 });
+
+const BRIEF = task("3", "Add a flag", "completed", { brief: true });
+
+const WHOLE = task("3", "Add a flag\n\nIt says how fast.", "completed");
+
+function showTask(socket: Socket, session = "s1"): void {
+  receive(socket, { type: "task_shown", session, task: WHOLE });
+}
+
+function findNote(): string | undefined {
+  return within(taskList()).queryByRole("status")?.textContent || undefined;
+}
+
+function refuseLatest(socket: Socket, message: string): void {
+  const id = listSent(socket, "show_task").at(-1)?.command_id;
+  receive(socket, { type: "command_refused", command_id: id, code: "unknown", message });
+}
+
+test("editing a brief task loads its prompt whole before the editor opens", () => {
+  const socket = viewing([BRIEF]);
+  highlight("3");
+  press("Enter");
+
+  expect(editor()).toBeNull();
+  expect(findNote()).toBe("Loading task 3…");
+  expect(listSent(socket, "show_task").map(({ payload }) => payload)).toEqual([
+    { type: "show_task", session: "s1", task: "3" },
+  ]);
+
+  showTask(socket);
+
+  expect(field("Title").value).toBe("Add a flag");
+  expect(field("Prompt").value).toBe("It says how fast.");
+  expect(findNote()).toBeUndefined();
+});
+
+test("a refused load says why, and editing again asks again", () => {
+  const socket = viewing([BRIEF]);
+  highlight("3");
+  press("Enter");
+
+  refuseLatest(socket, "No task with id '3'.");
+
+  expect(editor()).toBeNull();
+  expect(findNote()).toBe("No task with id '3'.");
+  press("Enter");
+  expect(listSent(socket, "show_task")).toHaveLength(2);
+});
+
+test("a task shown that isn't the one waited for opens no editor", () => {
+  const socket = viewing([BRIEF]);
+  showTask(socket);
+  expect(editor()).toBeNull();
+
+  highlight("3");
+  press("Enter");
+  showTask(socket, "s2");
+
+  expect(editor()).toBeNull();
+});
+
+test("a new task's editor opened while a task loads stays open as the task comes", () => {
+  const socket = viewing([BRIEF]);
+  highlight("3");
+  press("Enter");
+  highlight("+");
+  press("Enter");
+
+  refuseLatest(socket, "No task with id '3'.");
+  showTask(socket);
+
+  expect(field("Title").value).toBe("");
+});

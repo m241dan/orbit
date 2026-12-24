@@ -131,7 +131,7 @@ import {
   pinnedKeys,
   type Tab,
 } from "../view/tabs";
-import { isAcceptable, isExplained, listLanesPresent, stepLane } from "../view/tasks";
+import { isAcceptable, isExplained, listLanesPresent, stepLane, wordLoading } from "../view/tasks";
 import { findTaskTab, type TaskTab } from "../view/taskTabs";
 import type { ToolCall } from "../view/toolCalls";
 import { findHoldingGroup, groupToolCalls, orderAsDrawn, type ToolGroup } from "../view/toolGroups";
@@ -185,6 +185,7 @@ import {
   NO_CONVERSATION,
   prependRoleEarlier,
   showRefusal,
+  showTasks,
 } from "./conversation";
 import {
   acceptCompletion,
@@ -437,6 +438,8 @@ export interface AppState {
   readonly navMode: NavMode;
   readonly agentsPane: AgentsPane;
   readonly why: TaskState | null;
+  /** The brief task whose prompt loads for the editor to open on. */
+  readonly loadingTask: string | null;
   readonly waitingToMerge: readonly string[];
   readonly mergeHolds: readonly MergeHold[];
   readonly review: ReviewStatus | null;
@@ -567,6 +570,7 @@ export type AppEvent =
   | { readonly kind: "whyClosed" }
   | { readonly kind: "taskListNoted"; readonly note: string | null }
   | { readonly kind: "editorOpened"; readonly taskId: string | null }
+  | { readonly kind: "taskLoadRefused"; readonly taskId: string; readonly why: string }
   | { readonly kind: "editorTyped"; readonly field: TextField; readonly text: string }
   | { readonly kind: "editorRolePicked"; readonly role: string }
   | { readonly kind: "editorSettingPicked"; readonly pick: SettingPick }
@@ -653,6 +657,7 @@ export const INITIAL_STATE: AppState = {
   navMode: "full",
   agentsPane: NO_AGENTS_PANE,
   why: null,
+  loadingTask: null,
   waitingToMerge: [],
   mergeHolds: [],
   review: null,
@@ -700,7 +705,13 @@ function forgetPages(state: AppState): AppState {
   const rolePaging = Object.fromEntries(
     Object.entries(state.rolePaging).map(([role, paging]) => [role, losePaging(paging)]),
   );
-  return { ...state, paging: losePaging(state.paging), rolePaging, latePages: {} };
+  return {
+    ...state,
+    paging: losePaging(state.paging),
+    rolePaging,
+    latePages: {},
+    loadingTask: null,
+  };
 }
 
 function decideAsking(state: AppState, link: LinkState): Asking {
@@ -789,6 +800,7 @@ const RECEIVERS: Receivers = {
   ownership_declined: (state, _declined, envelope) =>
     isOnWorkspace(state, envelope) ? { ...state, takeover: NO_TAKEOVER } : state,
   history_page: (state, page, _envelope, at) => showPage(state, page, at),
+  task_shown: (state, { session, task }) => editLoaded(state, session, task),
   reports_listed: (state, { reports }) => ({
     ...state,
     reports: listReports(state.reports, reports),
@@ -1159,6 +1171,15 @@ function changePaging(
     : { ...state, rolePaging: { ...state.rolePaging, [role]: paging } };
 }
 
+function prependPage(state: AppState, page: HistoryPage, at: number): Conversation {
+  const layout = computeLayout(state);
+  const known = showTasks(state.conversation, page.tasks ?? []);
+  const role = page.role ?? null;
+  return role === null
+    ? conversationWithEarlier(known, page.events, at, layout)
+    : prependRoleEarlier(known, role, page.events, at, layout);
+}
+
 function showPage(state: AppState, page: HistoryPage, at: number): AppState {
   const role = page.role ?? null;
   if (isLatePage(state, page)) {
@@ -1168,11 +1189,7 @@ function showPage(state: AppState, page: HistoryPage, at: number): AppState {
   if (paging === null) {
     return state;
   }
-  const layout = computeLayout(state);
-  const conversation =
-    role === null
-      ? conversationWithEarlier(state.conversation, page.events, at, layout)
-      : prependRoleEarlier(state.conversation, role, page.events, at, layout);
+  const conversation = prependPage(state, page, at);
   const browsing = forgetDropped(
     state.browsing,
     conversation.entries,
@@ -1764,6 +1781,7 @@ function viewing(
     flow: state.flow,
     agentsPane: readAgentsPane(snapshot.agents),
     why: null,
+    loadingTask: null,
     ...readHolds(snapshot),
     ...keepHeld(state, snapshot, place),
     halt: readHalt(snapshot.storage_halt),
@@ -2115,14 +2133,35 @@ function openEditor(state: AppState, taskId: string | null): AppState {
   if (refusal !== null) {
     return { ...state, taskList: noteTaskList(state.taskList, refusal.message) };
   }
-  return showEditor(state, taskId, current.task);
+  return current.brief === true
+    ? loadForEditor(state, taskId)
+    : showEditor(state, taskId, current.task);
+}
+
+function loadForEditor(state: AppState, taskId: string): AppState {
+  const taskList = noteTaskList(state.taskList, wordLoading(taskId));
+  return { ...state, loadingTask: taskId, taskList };
+}
+
+function editLoaded(state: AppState, session: string, task: TaskState): AppState {
+  if (state.loadingTask !== task.id || state.place.session !== session) {
+    return state;
+  }
+  return openEditor({ ...state, conversation: showTasks(state.conversation, [task]) }, task.id);
+}
+
+function refuseLoading(state: AppState, taskId: string, why: string): AppState {
+  return state.loadingTask === taskId
+    ? { ...state, loadingTask: null, taskList: noteTaskList(state.taskList, why) }
+    : state;
 }
 
 function showEditor(state: AppState, taskId: string | null, task: TaskSpec | null): AppState {
   const openings = state.openings + 1;
   const settings = findRoleSettings(state, findPromptSeat(state).name);
   const editor = openTaskEditor(openings, taskId, task, settings);
-  return { ...state, editor, openings, taskList: noteTaskList(state.taskList, null) };
+  const taskList = noteTaskList(state.taskList, null);
+  return { ...state, editor, openings, taskList, loadingTask: null };
 }
 
 function editEditor(
@@ -2293,6 +2332,7 @@ const HANDLERS: Handlers = {
   whyClosed: (state) => ({ ...state, why: null }),
   taskListNoted: (state, { note }) => ({ ...state, taskList: noteTaskList(state.taskList, note) }),
   editorOpened: (state, { taskId }) => openEditor(state, taskId),
+  taskLoadRefused: (state, { taskId, why }) => refuseLoading(state, taskId, why),
   editorTyped: (state, { field, text }) =>
     editEditor(state, (editor) => typeInEditor(editor, field, text)),
   editorRolePicked: (state, { role }) =>

@@ -110,3 +110,34 @@ test("at 1440×900 the editor heads a task by its id and status, and keeps Effor
     .evaluateAll((labels) => labels.map((label) => label.getBoundingClientRect().top));
   expect(new Set(tops).size).toBe(1);
 });
+
+test("on a phone, editing a brief task loads its whole prompt first, and saving keeps it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const plane = await viewSession(page);
+  const brief: TaskState = {
+    id: "7",
+    status: "completed",
+    brief: true,
+    task: { prompt: "Add a flag" },
+  };
+  plane.push({ type: "tasks_changed", tasks: [brief] });
+  await page.getByRole("button", { name: "Toggle sidebar" }).click();
+  const list = page.getByRole("region", { name: /^Task list/ });
+  const title = list.getByRole("listitem").getByText("Add a flag");
+  await title.click();
+  await title.click();
+
+  expect((await plane.next("show_task")).payload).toMatchObject({ session: "s1", task: "7" });
+  await expect(list.getByRole("status")).toHaveText("Loading task 7…");
+  const editor = page.getByRole("dialog", { name: "Edit task 7" });
+  await expect(editor).toBeHidden();
+  const whole = { ...brief, brief: false, task: { prompt: "Add a flag\n\nIt says how fast." } };
+  plane.push({ type: "task_shown", session: "s1", task: whole });
+
+  await expect(editor.getByLabel("Prompt")).toHaveValue("It says how fast.");
+  await editor.getByRole("button", { name: "Save" }).click();
+  const edited = await plane.next("edit_task");
+  expect(edited.payload).toMatchObject({ task: { prompt: "Add a flag\n\nIt says how fast." } });
+});

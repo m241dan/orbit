@@ -22,12 +22,15 @@ class Hello(_Message):
     it attaches the connection to no session, which ``Attach`` does. ``since`` is the last
     ``seq`` the client saw, if any; once the connection attaches to a workspace's open session,
     that session's events after it are sent again in place of a ``Snapshot`` when they're all
-    it missed."""
+    it missed. With ``brief_tasks``, each task that ended for good comes ``brief``, its prompt's
+    title alone, but for those a ``Snapshot``'s transcript starts; ``ShowTask`` asks for one
+    whole."""
 
     type: Literal["hello"] = "hello"
     client: str
     protocol_version: int
     since: int | None = None
+    brief_tasks: bool = False
 
 
 class SendMessage(_Message):
@@ -230,6 +233,15 @@ class History(_Message):
     before_seq: int = Field(ge=1)
     limit: int = Field(default=200, ge=1, le=500)
     role: str | None = None
+
+
+class ShowTask(_Message):
+    """Ask for the task ``task`` of the session ``session`` whole, answered to this connection
+    alone with ``TaskShown``. Refused with ``unknown`` for a session or task there's none of."""
+
+    type: Literal["show_task"] = "show_task"
+    session: str
+    task: str
 
 
 class ResumeStorage(_Message):
@@ -489,6 +501,7 @@ Command = Annotated[
     | DeleteSession
     | ResetConversation
     | History
+    | ShowTask
     | ResumeStorage
     | TakeOwnership
     | AddWorkspace

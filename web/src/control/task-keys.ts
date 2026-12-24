@@ -59,6 +59,16 @@ export class TaskListControl {
     this.#dispatch({ kind: "editorOpened", taskId: id === NEW_TASK_ROW ? null : id });
   };
 
+  readonly load = (id: string): void => {
+    const { session } = this.#read().place;
+    if (session !== null) {
+      this.#desk.send(
+        { type: "show_task", session, task: id },
+        { why: (why) => this.#dispatch({ kind: "taskLoadRefused", taskId: id, why }) },
+      );
+    }
+  };
+
   readonly accept = (id: string): void => {
     const command = decideAccept(this.#read(), id);
     if (command !== null) {
