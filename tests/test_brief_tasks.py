@@ -1,7 +1,6 @@
 import pytest
 
 from orbit.agent.application.connection import SessionConnection
-from orbit.agent.application.ports import StoreFailed
 from orbit.agent.domain.task_briefs import shorten_tasks
 from orbit.protocol import (
     PROTOCOL_VERSION,
@@ -120,16 +119,6 @@ async def test_a_task_or_session_there_is_none_of_is_refused(session: str, messa
     refused = outcome(await received(connection))
     assert isinstance(refused, CommandRefused)
     assert refused.code == UNKNOWN and message in refused.message
-
-
-async def test_a_task_is_refused_while_the_sessions_cant_be_listed() -> None:
-    store = with_whole_task()
-    connection, _ = await viewed(store, brief_tasks=True)
-    store.list_failure = StoreFailed("The store is gone.")
-    await say(connection, "show", ShowTask(session=EARLIER, task="t1"))
-    refused = outcome(await received(connection))
-    assert isinstance(refused, CommandRefused)
-    assert refused.code == UNKNOWN
 
 
 @pytest.mark.parametrize("status", ["completed", "unverified", "gave_up"])

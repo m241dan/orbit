@@ -16,7 +16,9 @@ A connection views one session at a time, of the workspace it's attached to. Its
 `session` there, answered as [The handshake](handshake.md) says; a later one views another
 session of that workspace, answered with that session's `Snapshot`, then `CommandAccepted`. An
 `Attach` for a workspace that isn't served, or a session there's none of, is refused with
-`unknown`, and one for a saved session that can't be read with `invalid`. One for another
+`unknown`, a session deleted since orbit started included, and one for a saved session that
+can't be read with `invalid`; one sent while the saved sessions can't be listed is accepted and
+changes nothing, the failure reported once as an `internal` error. One for another
 workspace served moves the connection there: it leaves the workspace it was attached to, whose
 sessions' `viewers` count it no longer, and is answered as a first `Attach` is, with that
 workspace's `Snapshot` and one-off notices; if the session is refused, the connection is

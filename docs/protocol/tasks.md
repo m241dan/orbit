@@ -33,7 +33,9 @@ the log always keep them whole. A session of 1,369 tasks opens with 1.1 MB of th
 
 `ShowTask(session, task)` asks for one task whole, answered to that connection alone with
 `TaskShown(session, task)`, for the open session or a saved one. It's refused with `unknown` for a
-session or a task there's none of. An `EditTask` replaces the whole prompt, so a frontend loads a
+session or a task there's none of, a session deleted since orbit started included, and accepted
+with no `TaskShown` while the saved sessions can't be listed, the failure reported once as an
+`internal` error. An `EditTask` replaces the whole prompt, so a frontend loads a
 brief task before editing it.
 
 A task's title is its prompt's first line that isn't blank, stripped, and empty for a blank

@@ -1303,10 +1303,8 @@ class WorkspaceHost:
         command_id: str,
         connection: SessionConnection,
     ) -> Disposition:
-        if isinstance(command, History):
-            await self._events.put(await self._history.page(command))
-        elif isinstance(command, ShowTask):
-            await self._events.put(await self._history.show_task(command))
+        if isinstance(command, History | ShowTask):
+            await self._answer_history(command)
         elif isinstance(command, ListReports | ShowReport | DeleteReport):
             await self._answer_reports(command, connection)
         elif isinstance(command, RenameSession | DeleteSession):
@@ -1323,6 +1321,14 @@ class WorkspaceHost:
     async def _wait_habitat_detected(self) -> None:
         if self._habitat.phase is not DetectionPhase.NOT_STARTED:
             await self._habitat.wait_detected()
+
+    async def _answer_history(self, command: History | ShowTask) -> None:
+        history = self._history
+        answer = await (
+            history.page(command) if isinstance(command, History) else history.show_task(command)
+        )
+        if answer is not None:
+            await self._events.put(answer)
 
     async def _answer_reports(self, command: ReportCommand, connection: SessionConnection) -> None:
         await self._reports.answer(command, connection.publish_here)

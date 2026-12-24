@@ -124,6 +124,35 @@ class AlreadyOpen:
 ALREADY_OPEN = AlreadyOpen()
 
 
+@dataclass(frozen=True)
+class LiveSession:
+    pass
+
+
+@dataclass(frozen=True)
+class SavedSession:
+    record: SessionRecord
+
+
+@dataclass(frozen=True)
+class Unlisted:
+    pass
+
+
+@dataclass(frozen=True)
+class DeletedSession:
+    pass
+
+
+LIVE_SESSION = LiveSession()
+UNLISTED = Unlisted()
+DELETED_SESSION = DeletedSession()
+
+FoundSession = LiveSession | SavedSession | Unlisted | DeletedSession
+"""What an id names: the open session, a saved one, one deleted during this run, or nothing
+known because the sessions couldn't be listed, which is reported."""
+
+
 def local_now() -> datetime:
     return datetime.now().astimezone()
 
@@ -202,6 +231,7 @@ class SessionKeeper:
         self._locked: bool | None = None
         self._closed = False
         self._failed_rename: _Renaming | None = None
+        self._deleted: set[str] = set()
         self._saving = asyncio.Lock()
 
     def rename(self, name: str | None) -> None:
@@ -328,11 +358,17 @@ class SessionKeeper:
         summary = tasks_summary(self.id, self.name, tasks, spent)
         return summary.model_copy(update={"current": True, "last_active": last_active})
 
-    async def saved(self, session_id: str) -> SessionRecord | None:
-        """None, reported, when the sessions can't be listed. Raises :class:`Refused` when there's
-        no such session or it's unreadable."""
+    async def find_session(self, session_id: str) -> FoundSession:
+        """Raises :class:`Refused` when there's no session ``session_id`` or it's unreadable; the
+        open session and those deleted are told apart again once the saved ones are read."""
+        if session_id == self.id:
+            return LIVE_SESSION
         found = await self._found(session_id, _VIEW)
-        return None if found is None else found[1]
+        if session_id in self._deleted:
+            return DELETED_SESSION
+        if session_id == self.id:
+            return LIVE_SESSION
+        return UNLISTED if found is None else SavedSession(found[1])
 
     async def rename_saved(self, session_id: str, name: str) -> bool:
         """Raises :class:`Refused` when the session can't be renamed; a failing save halts the
@@ -382,6 +418,7 @@ class SessionKeeper:
             await self._release(store, session_id)
             await self._publish(ErrorOccurred(code=SAVE_FAILED, message=str(error)))
             return False
+        self._deleted.add(session_id)
         self._forget(session_id)
         return True
 

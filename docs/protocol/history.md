@@ -18,7 +18,9 @@ them, 200 unless given, and from 1 to 500. The backend answers with a `HistoryPa
 they were sent in, and `more`, whether older events remain, to ask for with the oldest `seq` of
 this page; `trimmed`, on the page with no more before it, says whether older events were removed
 from the log because the session's log grew past `session_log_mb`, and is false on every other
-page. A `History` for a session that isn't this workspace's is refused with `unknown`, and one
+page. A `History` for a session that isn't this workspace's, or one deleted since orbit started,
+is refused with `unknown`; one sent while the saved sessions can't be listed is accepted with no
+page, the failure reported once as an `internal` error; and one
 whose log can't be read, such as while the database stays locked, is refused with `internal`,
 naming the database and the error, so the frontend can ask again. Neither the transcript nor a page holds the events no frontend shows,
 `HIDDEN_EVENT_TYPES` such as `ReasoningMessage`, derived from `HiddenEvent` in `orbit.protocol`

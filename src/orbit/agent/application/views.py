@@ -1,8 +1,15 @@
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from typing import assert_never
 
 from orbit.agent.application.connection import Connections, SessionConnection
-from orbit.agent.application.keeper import SessionKeeper
+from orbit.agent.application.keeper import (
+    DeletedSession,
+    LiveSession,
+    SavedSession,
+    SessionKeeper,
+    Unlisted,
+)
 from orbit.agent.application.outbox import Outbox, PairsRead, Shown
 from orbit.agent.application.session_state import SessionStates
 from orbit.agent.application.settings import SessionSettings
@@ -85,24 +92,25 @@ class ViewParts:
 class SessionViews:
     def __init__(self, parts: ViewParts) -> None:
         self._parts = parts
-        self._deleted: set[str] = set()
 
     async def attach(self, connection: SessionConnection, session_id: str) -> None:
         """Have ``connection`` view the session ``session_id`` and publish its snapshot to it.
         Raises :class:`Refused` for a session there's none of or that's unreadable; nothing
         changes if the saved sessions can't be listed, which is reported."""
-        parts = self._parts
-        record = None if session_id == parts.keeper.id else await parts.keeper.saved(session_id)
-        if session_id in self._deleted:
-            raise Refused(UNKNOWN, missing_message(session_id))
-        if session_id == parts.keeper.id:
-            await self._attach_live(connection)
-            return
-        if record is None:
-            return
-        connection.attach(SessionRef(id=record.id, name=record.name))
-        await self._show(record, [connection], attaching=True)
-        parts.states.check()
+        found = await self._parts.keeper.find_session(session_id)
+        match found:
+            case LiveSession():
+                await self._attach_live(connection)
+            case SavedSession(record=record):
+                connection.attach(SessionRef(id=record.id, name=record.name))
+                await self._show(record, [connection], attaching=True)
+                self._parts.states.check()
+            case Unlisted():
+                pass
+            case DeletedSession():
+                raise Refused(UNKNOWN, missing_message(session_id))
+            case _:
+                assert_never(found)
 
     async def _attach_live(self, connection: SessionConnection) -> None:
         connection.attach(None)
@@ -116,9 +124,9 @@ class SessionViews:
         session ``left``; nothing if it's open again by then or can't be read, which is reported."""
         parts = self._parts
         viewers = parts.connections.others_attached(left)
-        record = await parts.keeper.saved(left) if viewers else None
-        if record is not None:
-            await self._show(record, viewers)
+        found = await parts.keeper.find_session(left) if viewers else None
+        if isinstance(found, SavedSession):
+            await self._show(found.record, viewers)
 
     async def _show(
         self, record: SessionRecord, viewers: list[SessionConnection], attaching: bool = False
@@ -162,7 +170,6 @@ class SessionViews:
 
     async def deleted(self, session_id: str) -> None:
         parts = self._parts
-        self._deleted.add(session_id)
         moved = parts.connections.attached(session_id)
         for connection in moved:
             connection.attach(None)

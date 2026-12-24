@@ -569,7 +569,6 @@ nouns = [
     "orbit.agent.application.keeper:SessionKeeper._reported",
     "orbit.agent.application.keeper:SessionKeeper._stored",
     "orbit.agent.application.keeper:SessionKeeper.retried",
-    "orbit.agent.application.keeper:SessionKeeper.saved",
     "orbit.agent.application.keeper:SessionKeeper.summaries",
     "orbit.agent.application.keeper:SessionKeeper.summary",
     "orbit.agent.application.keeper:_counting_on",
