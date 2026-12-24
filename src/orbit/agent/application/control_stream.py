@@ -11,7 +11,7 @@ from orbit.agent.domain.usage_totals import (
     UsageRow,
     add_usage_row,
     day_start,
-    reset_today,
+    roll_today_over,
     totals_event,
     usage_totals,
 )
@@ -39,7 +39,7 @@ class ControlStream:
     """Tells the connections watching it, among those ``everywhere`` gives, every agent running
     and the usage totals, at once as each starts watching and whenever they change; a failure
     reading the totals in the background is published in ``events``. The totals are read from
-    ``ledger`` when the first watcher arrives and again after :meth:`totals_changed`, and kept
+    ``ledger`` when the first watcher arrives and again after :meth:`reread_totals`, and kept
     running in between, each row recorded added to them and today rolled over at its start."""
 
     def __init__(
@@ -55,7 +55,7 @@ class ControlStream:
         self._clock = clock
         self._agents: dict[tuple[str, str], AgentRef] = {}
         self._change_count = 0
-        self._known: DayTotals | None = None
+        self._running_totals: DayTotals | None = None
         self._stale = False
         self._reader = Background("usage totals", events.put)
 
@@ -98,15 +98,15 @@ class ControlStream:
         self._broadcast(self._agents_changed())
 
     def add_usage(self, row: UsageRow) -> None:
-        if self._known is None:
-            self.totals_changed()
+        if self._running_totals is None:
+            self.reread_totals()
             return
         self._change_count += 1
-        self._known = add_usage_row(self._reset_today(self._known), row)
-        self._broadcast(totals_event(self._known.totals))
+        self._running_totals = add_usage_row(self._roll_today_over(self._running_totals), row)
+        self._broadcast(totals_event(self._running_totals.totals))
 
-    def totals_changed(self) -> None:
-        self._known = None
+    def reread_totals(self) -> None:
+        self._running_totals = None
         self._change_count += 1
         if self._watchers():
             self._refresh()
@@ -121,25 +121,25 @@ class ControlStream:
     async def _send_totals(self) -> None:
         while self._stale:
             self._stale = False
-            self._broadcast(await self._read())
+            self._broadcast(await self._read_and_keep())
 
-    def _reset_today(self, known: DayTotals) -> DayTotals:
-        return reset_today(known, day_start(self._clock()))
+    def _roll_today_over(self, totals: DayTotals) -> DayTotals:
+        return roll_today_over(totals, day_start(self._clock()))
 
     async def _find_totals(self) -> UsageTotals | ErrorOccurred:
-        if self._known is None:
-            return await self._read()
-        self._known = self._reset_today(self._known)
-        return totals_event(self._known.totals)
+        if self._running_totals is None:
+            return await self._read_and_keep()
+        self._running_totals = self._roll_today_over(self._running_totals)
+        return totals_event(self._running_totals.totals)
 
-    async def _read(self) -> UsageTotals | ErrorOccurred:
+    async def _read_and_keep(self) -> UsageTotals | ErrorOccurred:
         changes = self._change_count
-        read = await self._read_ledger()
-        if isinstance(read, ErrorOccurred):
-            return read
+        fresh = await self._read_ledger()
+        if isinstance(fresh, ErrorOccurred):
+            return fresh
         if self._change_count == changes:
-            self._known = read
-        return totals_event((self._known or read).totals)
+            self._running_totals = fresh
+        return totals_event((self._running_totals or fresh).totals)
 
     async def _read_ledger(self) -> DayTotals | ErrorOccurred:
         day = day_start(self._clock())

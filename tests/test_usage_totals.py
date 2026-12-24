@@ -7,7 +7,7 @@ from orbit.agent.domain.usage_totals import (
     UsageTotalsData,
     add_usage_row,
     keep_counted_fields,
-    reset_today,
+    roll_today_over,
     subtract_usage,
     usage_totals,
 )
@@ -108,7 +108,7 @@ def test_a_row_from_before_the_day_adds_to_lifetime_alone() -> None:
 
 def test_rolling_over_to_a_new_day_empties_today_and_keeps_lifetime() -> None:
     tomorrow = MIDNIGHT + timedelta(days=1)
-    rolled = reset_today(known_totals(), tomorrow)
+    rolled = roll_today_over(known_totals(), tomorrow)
     assert rolled == DayTotals(
         tomorrow,
         UsageTotalsData(
@@ -123,4 +123,4 @@ def test_rolling_over_to_a_new_day_empties_today_and_keeps_lifetime() -> None:
 
 def test_rolling_over_to_the_same_day_keeps_the_totals() -> None:
     known = known_totals()
-    assert reset_today(known, MIDNIGHT) is known
+    assert roll_today_over(known, MIDNIGHT) is known

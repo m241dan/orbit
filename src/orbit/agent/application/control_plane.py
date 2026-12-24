@@ -318,7 +318,7 @@ class ControlPlane:
             begin=self._begin,
             detach=self._detach,
             changed=self._changed,
-            totals_changed=self._stream.totals_changed,
+            reread_totals=self._stream.reread_totals,
         )
 
     def _serve(self, host: WorkspaceHost) -> None:

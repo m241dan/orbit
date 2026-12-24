@@ -44,7 +44,7 @@ def _closing_parts(source: FakeSource, changing: asyncio.Lock) -> ServedParts:
         begin=_unbegun,
         detach=_undetached,
         changed=_unchanged,
-        totals_changed=lambda: None,
+        reread_totals=lambda: None,
     )
 
 

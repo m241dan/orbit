@@ -74,14 +74,14 @@ class DayTotals:
     totals: UsageTotalsData
 
 
-def reset_today(known: DayTotals, day: datetime) -> DayTotals:
-    if day == known.day:
-        return known
+def roll_today_over(totals: DayTotals, day: datetime) -> DayTotals:
+    if day == totals.day:
+        return totals
     workspaces = {
         workspace: SpendTotals(Usage(), spend.lifetime)
-        for workspace, spend in known.totals.workspaces.items()
+        for workspace, spend in totals.totals.workspaces.items()
     }
-    total = SpendTotals(Usage(), known.totals.total.lifetime)
+    total = SpendTotals(Usage(), totals.totals.total.lifetime)
     return DayTotals(day, UsageTotalsData(workspaces, total))
 
 
@@ -89,13 +89,13 @@ def _add_spend(spend: SpendTotals, today: Usage, lifetime: Usage) -> SpendTotals
     return SpendTotals(spend.today + today, spend.lifetime + lifetime)
 
 
-def add_usage_row(known: DayTotals, row: UsageRow) -> DayTotals:
-    today = row.usage if row.at >= known.day else Usage()
-    workspaces = known.totals.workspaces
+def add_usage_row(totals: DayTotals, row: UsageRow) -> DayTotals:
+    today = row.usage if row.at >= totals.day else Usage()
+    workspaces = totals.totals.workspaces
     spend = _add_spend(workspaces.get(row.workspace_id, SpendTotals()), today, row.usage)
     added = dict(sorted({**workspaces, row.workspace_id: spend}.items()))
-    total = _add_spend(known.totals.total, today, row.usage)
-    return DayTotals(known.day, UsageTotalsData(added, total))
+    total = _add_spend(totals.totals.total, today, row.usage)
+    return DayTotals(totals.day, UsageTotalsData(added, total))
 
 
 def _total(totals: SpendTotals) -> UsageTotal:

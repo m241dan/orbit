@@ -87,7 +87,7 @@ class ServedParts:
     begin: Callable[[WorkspaceHost], Awaitable[None]]
     detach: Callable[[SessionConnection], None]
     changed: Callable[[SessionConnection | None], Awaitable[None]]
-    totals_changed: Callable[[], None]
+    reread_totals: Callable[[], None]
 
 
 class ServedSet:
@@ -193,7 +193,7 @@ class ServedSet:
                     await stop()
         finally:
             if command.purge:
-                self._parts.totals_changed()
+                self._parts.reread_totals()
 
     async def _stop(
         self, host: WorkspaceHost, connection: SessionConnection, stack: AsyncExitStack
