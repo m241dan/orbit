@@ -10,7 +10,7 @@ import typer
 from orbit.agent.api import resolve_config_dir, resolve_state_dir
 from orbit.cli.errors import fail
 from orbit.cli.finding import FoundControlPlane, find_local_control_plane
-from orbit.cli.joining import joined_client, joining_for
+from orbit.cli.joining import joined_client, resolve_client_files
 from orbit.headless.exchange import Connection
 from orbit.headless.exchange_progress import INTERRUPTED_EXIT, Failed
 from orbit.protocol import Link
@@ -29,10 +29,9 @@ type Job[T, *Ts] = Callable[[Connection, Link, str, *Ts], Awaitable[T | Failed]]
 
 @dataclass(frozen=True)
 class Asking:
-    """Where and as whom a command asks: the running orbit serve found from ``ctx``, ``state``
-    and ``config_dir``, saying ``no_serve`` when there's none, as the client ``client``."""
+    """Where and as whom a command asks: the running orbit serve found from ``state`` and
+    ``config_dir``, saying ``no_serve`` when there's none, as the client ``client``."""
 
-    ctx: typer.Context
     state: Path | None
     config_dir: Path | None
     no_serve: str
@@ -55,7 +54,7 @@ def follow_joined[T, *Ts](asking: Asking, detached: str, job: Job[T, *Ts], *args
 
 
 def _join_for(asking: Asking) -> Joined:
-    return join(asking.ctx, asking.state, asking.config_dir, asking.no_serve)
+    return join(asking.state, asking.config_dir, asking.no_serve)
 
 
 def _settle[T](outcome: T | Failed) -> T:
@@ -64,18 +63,18 @@ def _settle[T](outcome: T | Failed) -> T:
     return outcome
 
 
-def join(ctx: typer.Context, state: Path | None, config_dir: Path | None, no_serve: str) -> Joined:
+def join(state: Path | None, config_dir: Path | None, no_serve: str) -> Joined:
     user_config = resolve_config_dir(config_dir, os.environ)
     found = find_local_control_plane(resolve_state_dir(state, os.environ), user_config)
     if found is None:
         fail(no_serve)
-    return join_found(ctx, found, user_config)
+    return join_found(found, user_config)
 
 
-def join_found(ctx: typer.Context, found: FoundControlPlane, config_dir: Path) -> Joined:
+def join_found(found: FoundControlPlane, config_dir: Path) -> Joined:
     """The client joined to the ``found`` control plane; exits with status 2 as
     :func:`joined_client` does."""
-    return joined_client(found.url, joining_for(ctx, found.files, config_dir, None))
+    return joined_client(found.url, resolve_client_files(found.files, config_dir))
 
 
 def follow_detaching[T](client: Joined, following: Awaitable[T], detached: str) -> T:

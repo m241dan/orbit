@@ -51,7 +51,6 @@ ConfirmWorkspaceArgument = Annotated[
 
 
 def show_status(
-    ctx: typer.Context,
     workspace: StatusWorkspaceArgument = None,
     state: StateDirOption = None,
     config_dir: ConfigDirOption = None,
@@ -69,7 +68,7 @@ def show_status(
     """
     name = None if workspace is None else _name_workspace(workspace)
     habitats = ask_joined(
-        Asking(ctx, state, config_dir, NO_SERVE, CLIENT),
+        Asking(state, config_dir, NO_SERVE, CLIENT),
         read_habitats,
         name,
     )
@@ -78,7 +77,6 @@ def show_status(
 
 
 def build(
-    ctx: typer.Context,
     workspace: BuildWorkspaceArgument = None,
     state: StateDirOption = None,
     config_dir: ConfigDirOption = None,
@@ -96,7 +94,7 @@ def build(
     outcome = cast(
         Proven | Broken,
         follow_joined(
-            Asking(ctx, state, config_dir, NO_SERVE, CLIENT),
+            Asking(state, config_dir, NO_SERVE, CLIENT),
             DETACHED,
             build_habitat,
             name,
@@ -107,7 +105,6 @@ def build(
 
 
 def confirm(
-    ctx: typer.Context,
     workspace: ConfirmWorkspaceArgument = None,
     state: StateDirOption = None,
     config_dir: ConfigDirOption = None,
@@ -123,7 +120,7 @@ def confirm(
     """
     name = _name_workspace(workspace or ".")
     ask_joined(
-        Asking(ctx, state, config_dir, NO_SERVE, CLIENT),
+        Asking(state, config_dir, NO_SERVE, CLIENT),
         confirm_habitat,
         name,
         typer.echo,

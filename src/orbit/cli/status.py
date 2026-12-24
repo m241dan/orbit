@@ -62,7 +62,7 @@ def status(
     found = find_control_plane(ctx, state, user_config, seeking)
     if found is None:
         fail(NO_SERVE)
-    client = join_found(ctx, found, user_config)
+    client = join_found(found, user_config)
     with exit_on(_Unreachable):
         report = asyncio.run(close_after(client, _read_report(client, found.url, STATUS_WAIT)))
     typer.echo(format_status_json(report) if as_json else format_status_text(report))

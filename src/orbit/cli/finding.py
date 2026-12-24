@@ -17,7 +17,7 @@ from orbit.agent.api import (
     running_server,
 )
 from orbit.cli.errors import exit_on, read_configured, refuse
-from orbit.cli.joining import ClientFiles
+from orbit.cli.joining import ClientFiles, read_credentials
 from orbit.client import (
     CaUnreadable,
     ClientCertUnusable,
@@ -25,9 +25,7 @@ from orbit.client import (
     TokenRejected,
     TokenUnreadable,
     accepts,
-    client_ssl_context,
     messages,
-    read_token,
 )
 
 
@@ -171,9 +169,8 @@ def _find_accepting_control_plane(
         return None
     files = _find_local_files(server, given, config_dir)
     url = server.local_url
-    context = None if server.tls is None else client_ssl_context(files.ca, files.cert, files.key)
-    token = None if files.token_file is None else read_token(files.token_file)
-    found = asyncio.run(accepts(url, token, context))
+    credentials = read_credentials(url, files)
+    found = asyncio.run(accepts(url, credentials.token, credentials.ssl_context))
     return FoundControlPlane(url, files) if found else None
 
 

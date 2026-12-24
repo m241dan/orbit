@@ -49,7 +49,6 @@ ConvertDocsOption = Annotated[
 
 def update(
     # #lizard forgives(parameter_count): Typer takes each of the command's options as a parameter.
-    ctx: typer.Context,
     workspace: WorkspaceOption = Path("."),
     state: StateDirOption = None,
     config_dir: ConfigDirOption = None,
@@ -81,7 +80,7 @@ def update(
     if found is None:
         outcome = _run_here(Directories(root, state_dir, user_config), bundling)
     else:
-        outcome = _write_handed_off(ctx, found, user_config, root, bundling)
+        outcome = _write_handed_off(found, user_config, root, bundling)
     raise typer.Exit(exit_code(outcome))
 
 
@@ -93,12 +92,12 @@ def _is_bundled(root: Path) -> bool:
 
 
 def _write_handed_off(
-    ctx: typer.Context, found: FoundControlPlane, config_dir: Path, root: Path, bundling: Bundling
+    found: FoundControlPlane, config_dir: Path, root: Path, bundling: Bundling
 ) -> Outcome:
     refusal = refuse_handing(bundling)
     if refusal is not None:
         fail(refusal)
-    client = join_found(ctx, found, config_dir)
+    client = join_found(found, config_dir)
     return asyncio.run(_write_through(client, client, root, "leave", bundling))
 
 

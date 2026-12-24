@@ -4,12 +4,11 @@ from typing import Any
 
 import pytest
 import typer
-from typer.core import TyperCommand
 
 from orbit.agent.external.run_file import RunFile
 from orbit.cli.finding import FoundControlPlane
 from orbit.cli.joined import Asking, ask_joined, follow_joined, join_found
-from orbit.cli.joining import ClientFiles, Joining
+from orbit.cli.joining import ClientFiles
 from orbit.headless.exchange import Connection
 from orbit.headless.exchange_progress import Failed
 from orbit.protocol import Link
@@ -43,7 +42,7 @@ def connection(monkeypatch: pytest.MonkeyPatch, state: Path, token_file: Path) -
 
 @pytest.fixture
 def asking(state: Path) -> Asking:
-    return Asking(typer.Context(TyperCommand("test")), state, None, NO_SERVE, CLIENT)
+    return Asking(state, None, NO_SERVE, CLIENT)
 
 
 type Asked = tuple[object, object, str]
@@ -138,22 +137,17 @@ def test_joining_found_joins_its_url_showing_its_files(
     monkeypatch: pytest.MonkeyPatch, config_dir: Path, tmp_path: Path
 ) -> None:
     fake = FakeConnection()
-    joined: list[tuple[str, Joining]] = []
+    joined: list[tuple[str, ClientFiles]] = []
 
-    def joined_client(url: str, joining: Joining) -> FakeConnection:
-        joined.append((url, joining))
+    def joined_client(url: str, files: ClientFiles) -> FakeConnection:
+        joined.append((url, files))
         return fake
 
     monkeypatch.setattr("orbit.cli.joined.joined_client", joined_client)
     token = tmp_path / "token"
     ca = tmp_path / "ca.pem"
 
-    client = join_found(
-        typer.Context(TyperCommand("test")),
-        FoundControlPlane(URL, ClientFiles(token, ca)),
-        config_dir,
-    )
+    client = join_found(FoundControlPlane(URL, ClientFiles(token, ca)), config_dir)
 
     assert client is fake
-    [(url, joining)] = joined
-    assert (url, joining.token_file, joining.ca, joining.opening) == (URL, token, ca, None)
+    assert joined == [(URL, ClientFiles(token, ca))]

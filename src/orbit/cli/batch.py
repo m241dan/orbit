@@ -144,7 +144,6 @@ def check(file: BatchFileArgument) -> None:
 
 
 def start(
-    ctx: typer.Context,
     file: BatchFileArgument,
     follow: FollowOption = False,
     state: StateDirOption = None,
@@ -164,7 +163,7 @@ def start(
     isn't TOML, and 130 when Ctrl+C stops following; the batch carries on.
     """
     spec = drop_repeats(*_read_checked_spec(file))
-    asking = Asking(ctx, state, config_dir, NO_SERVE, CLIENT)
+    asking = Asking(state, config_dir, NO_SERVE, CLIENT)
     if follow:
         _follow(asking, start_and_follow, spec, typer.echo)
     outcome = cast(Started | BatchUpdate, ask_joined(asking, start_batch, spec))
@@ -172,7 +171,6 @@ def start(
 
 
 def status(
-    ctx: typer.Context,
     name: BatchNameArgument = None,
     follow: FollowOption = False,
     state: StateDirOption = None,
@@ -190,8 +188,8 @@ def status(
     Ctrl+C stops following; the batch carries on.
     """
     if follow:
-        _follow_status(ctx, name, state, config_dir)
-    batches = ask_joined(Asking(ctx, state, config_dir, NO_SERVE, CLIENT), read_batches)
+        _follow_status(name, state, config_dir)
+    batches = ask_joined(Asking(state, config_dir, NO_SERVE, CLIENT), read_batches)
     if name is None:
         lines = word_batches(batches)
     else:
@@ -204,7 +202,6 @@ def status(
 
 
 def stop(
-    ctx: typer.Context,
     name: BatchToChangeArgument,
     now: NowOption = False,
     state: StateDirOption = None,
@@ -220,12 +217,11 @@ def stop(
     refuses, as when it keeps no batch named NAME.
     """
     mode: BatchStopMode = "now" if now else "finish"
-    _change(ctx, state, config_dir, StopBatch(name=name, mode=mode))
+    _change(state, config_dir, StopBatch(name=name, mode=mode))
     typer.echo(word_stopped(name, mode))
 
 
 def resume(
-    ctx: typer.Context,
     name: BatchToChangeArgument,
     state: StateDirOption = None,
     config_dir: ConfigDirOption = None,
@@ -238,12 +234,11 @@ def resume(
     Exits with status 0 once it's resumed. Exits with 1 if no orbit serve is running or it
     refuses, as when it keeps no batch named NAME.
     """
-    _change(ctx, state, config_dir, ResumeBatch(name=name))
+    _change(state, config_dir, ResumeBatch(name=name))
     typer.echo(word_resumed(name))
 
 
 def delete(
-    ctx: typer.Context,
     name: BatchToChangeArgument,
     state: StateDirOption = None,
     config_dir: ConfigDirOption = None,
@@ -256,18 +251,17 @@ def delete(
     Exits with status 0 once it's deleted. Exits with 1 if no orbit serve is running or it
     refuses, as when the batch is running or it keeps no batch named NAME.
     """
-    _change(ctx, state, config_dir, DeleteBatch(name=name))
+    _change(state, config_dir, DeleteBatch(name=name))
     typer.echo(word_deleted(name))
 
 
 def _change(
-    ctx: typer.Context,
     state: Path | None,
     config_dir: Path | None,
     command: StopBatch | ResumeBatch | DeleteBatch,
 ) -> None:
     ask_joined(
-        Asking(ctx, state, config_dir, NO_SERVE, CLIENT),
+        Asking(state, config_dir, NO_SERVE, CLIENT),
         change_batch,
         command,
     )
@@ -283,13 +277,11 @@ def _read_checked_spec(file: Path) -> tuple[BatchSpec, Mapping[str, PathFacts]]:
     return spec, facts
 
 
-def _follow_status(
-    ctx: typer.Context, name: str | None, state: Path | None, config_dir: Path | None
-) -> NoReturn:
+def _follow_status(name: str | None, state: Path | None, config_dir: Path | None) -> NoReturn:
     if name is None:
         refuse(FOLLOW_NEEDS_NAME)
     _follow(
-        Asking(ctx, state, config_dir, NO_SERVE, CLIENT),
+        Asking(state, config_dir, NO_SERVE, CLIENT),
         read_and_follow,
         name,
         typer.echo,

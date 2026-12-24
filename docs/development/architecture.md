@@ -178,7 +178,9 @@ a frontend  ──Command──▶  orbit.protocol.Session  ──▶  orbit.age
   `orbit config show` prints the configuration and the skill map, `options` the options they share and `errors` how
   they exit; `finding` which control plane a frontend joins, the one it was asked to join or
   the one `find_local_control_plane` finds running here; `joining` how it connects to it, with
-  the token or client certificate it shows it; `served` the workspaces `orbit serve` serves, added with `--add` or cloned while
+  the token or client certificate it shows it (`resolve_client_files`), and the token and TLS
+  context it reads for a URL (`read_credentials`, TLS for a `wss://` URL alone), which finding's
+  probe uses too; `served` the workspaces `orbit serve` serves, added with `--add` or cloned while
   it's served; `telemetry` starting the telemetry the user config asks for and stopping it on
   exit; and `runtimes` the runtimes agents run on, by name, and the launchers a workspace's
   enabled roles need, once each executable is found on `PATH` and recent enough; its `__init__` registers the commands on the app. `orbit status` joins a control

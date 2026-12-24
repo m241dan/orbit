@@ -2,8 +2,6 @@ import ssl
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-import typer
-
 from orbit.agent.api import TokenFile
 from orbit.cli.errors import exit_on, refuse
 from orbit.client import (
@@ -16,7 +14,6 @@ from orbit.client import (
     read_token,
 )
 from orbit.client.tls import refuse_plaintext
-from orbit.protocol import NewSession
 
 
 @dataclass(frozen=True)
@@ -38,60 +35,51 @@ class ClientFiles:
 
 
 @dataclass(frozen=True)
-class Joining:
-    ctx: typer.Context
-    token_file: Path | None
-    ca: Path | None
-    opening: NewSession | None
-    cert: Path | None = None
-    key: Path | None = None
-    repository: str | None = None
+class Credentials:
+    token: str | None
+    ssl_context: ssl.SSLContext | None
 
 
-def joining_for(
-    ctx: typer.Context, files: ClientFiles, config_dir: Path, opening: NewSession | None
-) -> Joining:
-    """How a frontend joins a control plane showing it ``files``; exits with status 2 if a client
-    certificate was given with a token file."""
-    joining = Joining(ctx, files.token_path(config_dir), files.ca, opening)
-    return _apply_client_cert(joining, files.cert, files.key, files.token_file)
-
-
-def _apply_client_cert(
-    joining: Joining, cert: Path | None, key: Path | None, token_file: Path | None
-) -> Joining:
-    if cert is None and key is None:
-        return joining
-    if token_file is not None:
+def resolve_client_files(files: ClientFiles, config_dir: Path) -> ClientFiles:
+    """The files a frontend shows a control plane given ``files``: the token at its default path
+    in ``config_dir`` unless named, or none beside a client certificate; exits with status 2 if a
+    client certificate was given with a token file."""
+    if files.cert is None and files.key is None:
+        return replace(files, token_file=files.token_path(config_dir))
+    if files.token_file is not None:
         refuse(
             "--cert and --key show a client certificate rather than the token, so they can't go"
             " with --token-file."
         )
-    return replace(joining, token_file=None, cert=cert, key=key)
+    return files
 
 
-def joined_client(url: str, joining: Joining) -> WebSocketSession:
+def joined_client(url: str, files: ClientFiles) -> WebSocketSession:
     """The session with the control plane at ``url``; exits with status 2 if ``url`` is a ws:// one
     beyond loopback, or the token, the CA or the client certificate can't be read."""
-    context = check_joining(url, joining)
-    return WebSocketSession(url, joining.token_file, ssl_context=context)
+    context = check_joining(url, files)
+    return WebSocketSession(url, files.token_file, ssl_context=context)
 
 
-def check_joining(url: str, joining: Joining) -> ssl.SSLContext | None:
-    """What verifies the control plane at ``url``, once ``joining`` is checked usable; exits with
+def check_joining(url: str, files: ClientFiles) -> ssl.SSLContext | None:
+    """What verifies the control plane at ``url``, once ``files`` are checked usable; exits with
     status 2 if ``url`` is a ws:// one beyond loopback, or the token, the CA or the client
     certificate can't be read."""
     with exit_on(TokenUnreadable, CaUnreadable, ClientCertUnusable, PlaintextRefused):
         refuse_plaintext(url)
-        if joining.token_file is not None:
-            read_token(joining.token_file)
-        return build_ssl_context(url, joining)
+        return read_credentials(url, files).ssl_context
 
 
-def build_ssl_context(url: str, joining: Joining) -> ssl.SSLContext | None:
-    """What verifies the control plane at ``url``, none for a ``ws://`` URL. Raises
+def read_credentials(url: str, files: ClientFiles) -> Credentials:
+    """The token in ``files``' token file, if one is named, and what verifies the control plane at
+    ``url``, none for a ``ws://`` URL. Raises :class:`TokenUnreadable` if the token can't be read,
     :class:`CaUnreadable` if the CA can't be read, and :class:`ClientCertUnusable` if the client
     certificate can't be used."""
+    token = None if files.token_file is None else read_token(files.token_file)
+    return Credentials(token, _build_ssl_context(url, files))
+
+
+def _build_ssl_context(url: str, files: ClientFiles) -> ssl.SSLContext | None:
     if not url.startswith("wss://"):
         return None
-    return client_ssl_context(joining.ca, joining.cert, joining.key)
+    return client_ssl_context(files.ca, files.cert, files.key)

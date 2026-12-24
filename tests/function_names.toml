@@ -1770,7 +1770,6 @@ nouns = [
     "orbit.cli.joining:ClientFiles.over",
     "orbit.cli.joining:ClientFiles.token_path",
     "orbit.cli.joining:joined_client",
-    "orbit.cli.joining:joining_for",
     "orbit.cli.maintenance:_backed_up",
     "orbit.cli.maintenance:backup",
     "orbit.cli.maintenance:version",

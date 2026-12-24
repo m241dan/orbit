@@ -10,7 +10,7 @@ from orbit import __version__
 from orbit.agent.api import resolve_config_dir
 from orbit.cli.errors import exit_on, refuse
 from orbit.cli.finding import Seeking, Targets, find_control_plane, word_no_serve
-from orbit.cli.joining import ClientFiles, Joining, check_joining, joining_for
+from orbit.cli.joining import ClientFiles, check_joining, resolve_client_files
 from orbit.cli.options import (
     AllowHostOption,
     AssetsOption,
@@ -66,9 +66,9 @@ def start_web(
     found = find_control_plane(ctx, state, user_config, seeking)
     if found is None:
         refuse(NO_SERVE)
-    joining = joining_for(ctx, found.files, user_config, None)
+    files = resolve_client_files(found.files, user_config)
     config = WebConfig(host, port, served, found.url, frozenset(allow_host or ()), __version__)
-    _serve(config, _build_opener(found.url, joining), listen)
+    _serve(config, _build_opener(found.url, files), listen)
 
 
 def _parse_listen_option(listen: str) -> tuple[str, int]:
@@ -87,8 +87,8 @@ def _check_built_assets(assets: Path) -> Path:
     return assets
 
 
-def _build_opener(url: str, joining: Joining) -> UpstreamOpener:
-    return open_upstream_for(url, joining.token_file, check_joining(url, joining))
+def _build_opener(url: str, files: ClientFiles) -> UpstreamOpener:
+    return open_upstream_for(url, files.token_file, check_joining(url, files))
 
 
 def _serve(config: WebConfig, opener: UpstreamOpener, listen: str) -> None:
