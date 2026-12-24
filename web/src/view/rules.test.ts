@@ -1,5 +1,5 @@
 import type { AgentExited, TurnFinished, Usage } from "../protocol";
-import { durationText, exitRule, resetEntry, turnRuleEntry, usageText } from "./rules";
+import { durationText, exitRule, resetEntry, turnRuleEntry } from "./rules";
 import type { EntryKind, Shown } from "./transcript";
 
 function ended(reason: TurnFinished["reason"], usage: Usage | null = null): TurnFinished {
@@ -35,7 +35,9 @@ test("a turn's tokens read what it read, cache included, and wrote", () => {
     cache_read_input_tokens: 1500,
   };
 
-  expect(usageText(usage)).toBe("↑2.5k ↓0");
+  expect(turnRuleEntry(ended("completed", usage), null, null)).toEqual(
+    showRuled("done · 0s", "rule", "↑2.5k ↓0"),
+  );
 });
 
 test.each([

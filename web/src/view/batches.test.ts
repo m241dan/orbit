@@ -1,32 +1,24 @@
 import type { BatchSummary, RepoProgress } from "../protocol";
 import {
-  ATTENTION_STATES,
   canAct,
   countDone,
-  countRepos,
-  DONE_STATES,
   dropBatch,
   filterRepos,
   findBatch,
   findBatchedWorkspaces,
   findBatchSession,
   findRepoLook,
-  findRepoWorkspace,
   listBatchCounts,
   listRepoChips,
   listToneStates,
   NO_FILTER,
   nameRepo,
   putBatch,
-  REPO_STATES,
   REPO_TONES,
-  RUNNING_STATES,
   TOAST_LOOKS,
-  WAITING_STATES,
   wordBatch,
   wordBatchFinish,
   wordBatchMeta,
-  wordBatchParts,
   wordNoMatch,
   wordRepoDetail,
   wordStage,
@@ -88,24 +80,18 @@ test("a batch row counts only those waiting as waiting, and the batch page those
   expect(listBatchCounts(counted)[1]).toEqual({ label: "Waiting", count: 63, tone: "plain" });
 });
 
-test.each<[string, readonly State[], number]>([
-  ["running", RUNNING_STATES, 3],
-  ["waiting", WAITING_STATES, 5],
-  ["attention", ATTENTION_STATES, 3],
-  ["done", DONE_STATES, 2],
-])("the %s repositories are counted together", (_, states, count) => {
+test("the running, waiting, attention and done repositories are counted together", () => {
   const counted = batch(
     makeCounted({ done: 2, running: 2, cloning: 1, queued: 4, waiting: 1, stuck: 2, failed: 1 }),
   );
 
-  expect(countRepos(counted, states)).toBe(count);
-});
-
-test("a repository's workspace is the one serving it, none before it's served", () => {
-  expect(
-    findRepoWorkspace(makeProgress("/src/two", "running", { workspace: "W2" }), [W1, W2]),
-  ).toBe(W2);
-  expect(findRepoWorkspace(makeProgress("/src/two"), [W1, W2])).toBeNull();
+  expect(listRepoChips(counted).map(({ chip, count }) => [chip, count])).toEqual([
+    ["all", 13],
+    ["attention", 3],
+    ["running", 3],
+    ["done", 2],
+  ]);
+  expect(listBatchCounts(counted)[1]?.count).toBe(5);
 });
 
 test("a batch row counts failed, cloning and waiting and says its state", () => {
@@ -117,7 +103,7 @@ test("a batch row counts failed, cloning and waiting and says its state", () => 
 });
 
 test("an empty batch is none done of none", () => {
-  expect(wordBatchParts(batch([]))).toEqual(["running", "0/0 done"]);
+  expect(wordBatch(batch([]))).toBe("Batch bug-sweep · running · 0/0 done");
 });
 
 test("a batch's page line counts its repositories and stages", () => {
@@ -405,8 +391,18 @@ test("each repository state's pill shows its own tone", () => {
   });
 });
 
-test("every repository state is listed once, in its tones' order", () => {
-  expect(REPO_STATES).toEqual(Object.keys(REPO_TONES));
+test("the all chip counts a repository of every state", () => {
+  const every = makeCounted({
+    queued: 1,
+    waiting: 1,
+    cloning: 1,
+    running: 1,
+    stuck: 1,
+    done: 1,
+    failed: 1,
+  });
+
+  expect(listRepoChips(batch(every))[0]?.count).toBe(7);
 });
 
 test("each tone groups the repository states that show in it", () => {

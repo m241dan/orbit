@@ -5,16 +5,21 @@ import { type FlowContext, type FlowFilter, selectFlowTasks } from "./filters";
 import {
   buildMetro,
   isDraftStart,
-  MAX_METRO_LINES,
   METRO_STATIONS,
   type Metro,
   type MetroFrame,
   type MetroLine,
-  type MetroStation,
   routeBranch,
 } from "./metro";
 import { LANDED_SPOKE } from "./orbital";
-import { EDGE_FADE, FADE_STEP, FADE_STEPS, type FlowWindow } from "./window";
+import type { FlowStation } from "./stages";
+import type { FlowWindow } from "./window";
+
+const EDGE_FADE = 0.4;
+
+const FADE_STEPS = 12;
+
+const FADE_STEP = 150_000;
 
 const NOTHING_HELD: FlowContext = {
   waitingToMerge: [],
@@ -66,7 +71,7 @@ function findLine(
   ) as MetroLine;
 }
 
-function findColumn(station: MetroStation): number {
+function findColumn(station: FlowStation): number {
   return METRO_STATIONS.findIndex((each) => each.station === station);
 }
 
@@ -632,36 +637,32 @@ test("items list the lines' ids top to bottom, each line's row its place", () =>
 });
 
 test("with no more lines than the limit nothing is left out", () => {
-  const tasks = Array.from({ length: MAX_METRO_LINES }, (_, n) => task(`${n + 1}`, "running"));
+  const tasks = Array.from({ length: 30 }, (_, n) => task(`${n + 1}`, "running"));
   const metro = buildMetro(selectFlowTasks(tasks, "all", NOTHING_HELD), NOTHING_HELD);
 
-  expect(metro.lines).toHaveLength(MAX_METRO_LINES);
+  expect(metro.lines).toHaveLength(30);
   expect(metro.leftOut).toBeNull();
 });
 
 test("past the limit the map keeps the latest lines, rows from 0, and says how many are left out", () => {
-  const tasks = Array.from({ length: MAX_METRO_LINES + 2 }, (_, n) => task(`${n + 1}`, "running"));
+  const tasks = Array.from({ length: 32 }, (_, n) => task(`${n + 1}`, "running"));
   const metro = buildMetro(selectFlowTasks(tasks, "all", NOTHING_HELD), NOTHING_HELD);
 
   expect(metro.items).toEqual(tasks.slice(2).map((each) => each.id));
   expect(metro.lines.map((line) => line.row)).toEqual(tasks.slice(2).map((_, row) => row));
-  expect(metro.rows).toBe(MAX_METRO_LINES);
-  expect(metro.leftOut).toBe(
-    `2 earlier tasks aren't shown; Metro keeps the latest ${MAX_METRO_LINES}.`,
-  );
+  expect(metro.rows).toBe(30);
+  expect(metro.leftOut).toBe(`2 earlier tasks aren't shown; Metro keeps the latest 30.`);
 });
 
 test("one earlier task left out reads in the singular, and a fix of it has no branch", () => {
   const tasks = [
     task("1", "error"),
-    ...Array.from({ length: MAX_METRO_LINES - 1 }, (_, n) => task(`${n + 2}`, "running")),
+    ...Array.from({ length: 29 }, (_, n) => task(`${n + 2}`, "running")),
     task("99", "running", { fixes: "1" }),
   ];
   const metro = buildMetro(selectFlowTasks(tasks, "all", NOTHING_HELD), NOTHING_HELD);
 
-  expect(metro.leftOut).toBe(
-    `1 earlier task isn't shown; Metro keeps the latest ${MAX_METRO_LINES}.`,
-  );
+  expect(metro.leftOut).toBe(`1 earlier task isn't shown; Metro keeps the latest 30.`);
   expect(metro.lines.at(-1)?.branch).toBeNull();
 });
 
@@ -860,15 +861,13 @@ test("in Live, tasks last active at the same time run newest task first", () => 
 });
 
 test("in Live past the limit the map keeps the latest active lines and says how many are left out", () => {
-  const tasks = Array.from({ length: MAX_METRO_LINES + 2 }, (_, n) =>
+  const tasks = Array.from({ length: 32 }, (_, n) =>
     task(`${n + 1}`, "running", { started_at: writeAgo(n + 1) }),
   );
   const metro = buildAt(tasks, "live");
 
-  expect(metro.items).toEqual(tasks.slice(0, MAX_METRO_LINES).map((each) => each.id));
-  expect(metro.leftOut).toBe(
-    `2 earlier tasks aren't shown; Metro keeps the latest ${MAX_METRO_LINES}.`,
-  );
+  expect(metro.items).toEqual(tasks.slice(0, 30).map((each) => each.id));
+  expect(metro.leftOut).toBe(`2 earlier tasks aren't shown; Metro keeps the latest 30.`);
 });
 
 const RISING: TaskState[] = [

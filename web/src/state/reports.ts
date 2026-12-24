@@ -2,7 +2,7 @@ import type { ReportShown, ReportSummary } from "../protocol";
 import { keepReportHighlight } from "../view/reports";
 import { changeOpen } from "./open";
 
-export type ReportsBox =
+type ReportsBox =
   | { readonly kind: "list" }
   | { readonly kind: "showing"; readonly report: ReportShown; readonly note: string | null };
 
@@ -14,8 +14,6 @@ export type Reports =
       readonly highlighted: number | null;
       readonly box: ReportsBox;
     };
-
-export type OpenReports = Extract<Reports, { kind: "open" }>;
 
 export const REPORTS_CLOSED: Reports = { kind: "closed" };
 
@@ -78,7 +76,7 @@ export function findHighlightedReport(reports: Reports): ReportSummary | null {
   return reports.reports[reports.highlighted] ?? null;
 }
 
-export function showReportsList(reports: Reports): Reports {
+function showReportsList(reports: Reports): Reports {
   return showBox(reports, LIST);
 }
 

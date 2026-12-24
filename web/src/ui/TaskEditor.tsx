@@ -38,7 +38,7 @@ import {
 import { Dialog } from "./Dialog";
 import { Kbd } from "./Kbd";
 
-export interface EditorActions {
+interface EditorActions {
   readonly onType: (field: TextField, text: string) => void;
   readonly onRole: (role: string) => void;
   readonly onPick: (pick: SettingPick) => void;
@@ -46,7 +46,7 @@ export interface EditorActions {
   readonly onCancel: () => void;
 }
 
-export interface EditorChoices {
+interface EditorChoices {
   readonly agents: readonly AgentEntry[];
   readonly choices: readonly string[];
   readonly ids: Readonly<Record<string, string>>;

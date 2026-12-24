@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { AgentRef, BatchSummary, WorkspaceCloning } from "../protocol";
 import type { Workspace } from "../state/app";
-import { findHue } from "../view/nav";
+import { pickRoleHue } from "../view/roles";
 import { WorkspacePicker } from "./WorkspacePicker";
 
 const WORKSPACES: Workspace[] = [
@@ -156,7 +156,7 @@ test("a workspace's row leads with its avatar, its initials drawn from an attrib
   shown();
 
   const avatar = screen.getByRole("button", { name: "one · /src/one" }).firstElementChild;
-  expect(avatar?.className).toBe(`avatar nav-avatar hue-${findHue("one")}`);
+  expect(avatar?.className).toBe(`avatar nav-avatar hue-${pickRoleHue("one")}`);
   expect(avatar?.getAttribute("data-initial")).toBe("ON");
   expect(avatar?.textContent).toBe("");
 });

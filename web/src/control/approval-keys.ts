@@ -10,7 +10,7 @@ import {
 import type { Binding } from "./bindings";
 import type { CommandDesk } from "./desk";
 
-export interface ApprovalDeps {
+interface ApprovalDeps {
   readonly desk: Pick<CommandDesk, "send">;
   readonly dispatch: (event: AppEvent) => void;
   readonly inView: MeasureInView;

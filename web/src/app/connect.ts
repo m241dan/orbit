@@ -4,7 +4,7 @@ import type { Config } from "../state/config";
 
 export type Link = Pick<LinkSession, "watch" | "listen" | "send" | "close">;
 
-export function helloFor(version: string, commandId: string): CommandEnvelope {
+function helloFor(version: string, commandId: string): CommandEnvelope {
   return {
     command_id: commandId,
     payload: { type: "hello", client: `orbit-web ${version}`, protocol_version: PROTOCOL_VERSION },

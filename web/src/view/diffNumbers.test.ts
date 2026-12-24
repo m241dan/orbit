@@ -1,5 +1,13 @@
-import { diffNumbers, editedSnippet } from "./diffNumbers";
-import { EDIT_SEPARATOR, lineDiff } from "./diffs";
+import { numberEdits } from "./diffNumbers";
+import { EDIT_SEPARATOR, fileDiff } from "./diffs";
+
+function listEditLines(old: string, next: string): readonly string[] {
+  return fileDiff("Edit", { file_path: "a.py", old_string: old, new_string: next })?.lines ?? [];
+}
+
+function listNumbers(name: string, lines: readonly string[], output: string) {
+  return numberEdits(name, lines, output).map((edit) => edit.numbers);
+}
 
 const HEADER =
   "The file /src/a.py has been updated. Here's the result of running `cat -n` on a snippet " +
@@ -8,37 +16,35 @@ const ARROW_RESULT = `${HEADER}\n   153→def go():\n   154→    x = 2\n   155�
 const TAB_RESULT = `${HEADER}\n   153\tdef go():\n   154\t    x = 2\n   155\t    return x\n   156\t`;
 
 test("a snippet is read with arrows", () => {
-  expect(editedSnippet(ARROW_RESULT)).toEqual([
-    [153, "def go():"],
-    [154, "    x = 2"],
-    [155, "    return x"],
-    [156, ""],
-  ]);
+  const lines = listEditLines("q", "def go():\n    x = 2\n    return x\n\n");
+
+  expect(listNumbers("Edit", lines, ARROW_RESULT)).toEqual([[153, 153, 154, 155, 156]]);
 });
 
-test("a snippet is read with tabs", () => {
-  expect(editedSnippet(TAB_RESULT)).toEqual(editedSnippet(ARROW_RESULT));
+test("a snippet is read with tabs as with arrows", () => {
+  const lines = listEditLines("q", "def go():\n    x = 2\n    return x\n\n");
+
+  expect(listNumbers("Edit", lines, TAB_RESULT)).toEqual(listNumbers("Edit", lines, ARROW_RESULT));
 });
 
 test("a snippet line holding a form feed stays one line", () => {
-  expect(editedSnippet(`${HEADER}\n     7→a\fb\n     8→c`)).toEqual([
-    [7, "a\fb"],
-    [8, "c"],
-  ]);
+  const output = `${HEADER}\n     7→a\fb\n     8→c`;
+
+  expect(listNumbers("Edit", ["-q", "+a\fb"], output)).toEqual([[7, 7]]);
 });
 
 test("an edit is numbered from where its new lines are found", () => {
-  const lines = lineDiff("    x = 1\n    return x", "    x = 2\n    return x");
+  const lines = listEditLines("    x = 1\n    return x", "    x = 2\n    return x");
 
-  expect(diffNumbers("Edit", lines, TAB_RESULT)).toEqual([154, 154, 155]);
+  expect(listNumbers("Edit", lines, TAB_RESULT)).toEqual([[154, 154, 155]]);
 });
 
 test("removed lines are numbered in the old file and the others in the new", () => {
-  const lines = lineDiff("a\nb\nc\nd", "a\nX\nd");
+  const lines = listEditLines("a\nb\nc\nd", "a\nX\nd");
 
   expect(lines).toEqual([" a", "-b", "-c", "+X", " d"]);
-  expect(diffNumbers("Edit", lines, `${HEADER}\n    10→a\n    11→X\n    12→d`)).toEqual([
-    10, 11, 12, 11, 12,
+  expect(listNumbers("Edit", lines, `${HEADER}\n    10→a\n    11→X\n    12→d`)).toEqual([
+    [10, 11, 12, 11, 12],
   ]);
 });
 
@@ -115,35 +121,48 @@ test.each([
   ["everything removed", "x", "", ARROW_RESULT, [null]],
   ["output without a snippet", "x", "def go():", "Updated.", [null, null]],
 ])("an edit with %s is numbered %#", (_, old, next, output, numbers) => {
-  expect(diffNumbers("Edit", lineDiff(old, next), output)).toEqual(numbers);
+  expect(listNumbers("Edit", listEditLines(old, next), output)).toEqual([numbers]);
 });
 
 test("a multi-edit numbers each edit it finds", () => {
-  const lines = [...lineDiff("x", "def go():"), EDIT_SEPARATOR, ...lineDiff("y", "missing")];
+  const lines = [
+    ...listEditLines("x", "def go():"),
+    EDIT_SEPARATOR,
+    ...listEditLines("y", "missing"),
+  ];
 
-  expect(diffNumbers("MultiEdit", lines, ARROW_RESULT)).toEqual([null, 153, null, null, null]);
+  expect(listNumbers("MultiEdit", lines, ARROW_RESULT)).toEqual([
+    [null, 153],
+    [null, null],
+  ]);
 });
 
 test("a multi-edit leaves every edit's removed lines unnumbered", () => {
   const result = `${HEADER}\n    10→one\n    11→two\n    51→keep\n    52→fresh\n`;
   const lines = ["-old", "+one", "+two", EDIT_SEPARATOR, " keep", "-gone", "+fresh"];
 
-  expect(diffNumbers("MultiEdit", lines, result)).toEqual([null, 10, 11, null, 51, null, 52]);
+  expect(listNumbers("MultiEdit", lines, result)).toEqual([
+    [null, 10, 11],
+    [51, null, 52],
+  ]);
 });
 
 test("a multi-edit leaves the first edit's removed lines unnumbered when a later one is above", () => {
   const result = `${HEADER}\n    10→a\n    11→b\n    12→c\n    53→fresh\n`;
   const lines = ["-gone", "+fresh", EDIT_SEPARATOR, "+a", "+b", "+c"];
 
-  expect(diffNumbers("MultiEdit", lines, result)).toEqual([null, 53, null, 10, 11, 12]);
+  expect(listNumbers("MultiEdit", lines, result)).toEqual([
+    [null, 53],
+    [10, 11, 12],
+  ]);
 });
 
 test("a multi-edit with one edit is numbered like an edit", () => {
   const lines = ["-gone", "+fresh"];
 
-  expect(diffNumbers("MultiEdit", lines, `${HEADER}\n    53→fresh\n`)).toEqual([53, 53]);
+  expect(listNumbers("MultiEdit", lines, `${HEADER}\n    53→fresh\n`)).toEqual([[53, 53]]);
 });
 
 test("a write is numbered from one", () => {
-  expect(diffNumbers("Write", ["+a", "+b"], "Created.")).toEqual([1, 2]);
+  expect(listNumbers("Write", ["+a", "+b"], "Created.")).toEqual([[1, 2]]);
 });

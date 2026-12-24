@@ -5,7 +5,7 @@ export interface Banner {
   readonly text: string;
 }
 
-export const BANNER_ORDER: readonly BannerKind[] = ["link", "halt", "viewing", "paused"];
+const BANNER_ORDER: readonly BannerKind[] = ["link", "halt", "viewing", "paused"];
 
 export type BannerTone = "warn" | "error" | "plain";
 

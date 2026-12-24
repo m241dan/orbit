@@ -1,6 +1,7 @@
 import type { MergeHold } from "../protocol";
+import { PICKER_OPENED } from "../testing/picker";
 import { confirmReset } from "../view/confirm";
-import { type AppEvent, type AppState, INITIAL_STATE, PICKER_OPENED, reduce } from "./app";
+import { type AppEvent, type AppState, INITIAL_STATE, reduce } from "./app";
 import { findBoundActions, findOfferedActions, listMoreActions, type RunAction } from "./running";
 import { openTaskEditor } from "./taskEditor";
 

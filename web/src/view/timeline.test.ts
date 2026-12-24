@@ -6,7 +6,6 @@ import {
   findLook,
   findRoleTag,
   type Headed,
-  nameHeadings,
   nameHeadingsById,
   readNotice,
   readRequestLine,
@@ -36,12 +35,16 @@ test.each([
   },
 );
 
+function listHeadings(entries: readonly Headed[]): (string | null)[] {
+  return [...nameHeadingsById(entries.map((entry, id) => ({ ...entry, id }))).values()];
+}
+
 function said(speaker: string | null, agent: string | null = speaker): Headed {
   return { kind: "assistant", speaker, agent, action: "toggle", task: null };
 }
 
 test("a message is headed only when who speaks it changes", () => {
-  expect(nameHeadings([said("agent-3"), said("agent-3"), said("agent-4")])).toEqual([
+  expect(listHeadings([said("agent-3"), said("agent-3"), said("agent-4")])).toEqual([
     "agent-3",
     null,
     "agent-4",
@@ -57,7 +60,7 @@ test("the planner's messages are headed as Planner, its calls keeping its headin
     task: null,
   };
 
-  expect(nameHeadings([said("agent-3"), said(null, "agent-1"), call, said(null, null)])).toEqual([
+  expect(listHeadings([said("agent-3"), said(null, "agent-1"), call, said(null, null)])).toEqual([
     "agent-3",
     "Planner",
     null,
@@ -76,7 +79,7 @@ test("a message after your prompt or a note of nobody's is headed again", () => 
   const note: Headed = { kind: "verify", speaker: null, agent: null, action: "toggle", task: null };
 
   expect(
-    nameHeadings([
+    listHeadings([
       said(null, "agent-1"),
       prompt,
       said(null, "agent-1"),
@@ -94,7 +97,7 @@ test.each([
 ] as const)("a message after %s by its own agent is headed again", (_name, kind, task) => {
   const between: Headed = { kind, speaker: "agent-3", agent: "agent-3", action: "toggle", task };
 
-  expect(nameHeadings([said("agent-3"), between, said("agent-3")])).toEqual([
+  expect(listHeadings([said("agent-3"), between, said("agent-3")])).toEqual([
     "agent-3",
     null,
     "agent-3",
@@ -110,7 +113,7 @@ test("a call line by the same agent carries its speaker on to its next message",
     task: null,
   };
 
-  expect(nameHeadings([said("agent-3"), call, said("agent-3")])).toEqual(["agent-3", null, null]);
+  expect(listHeadings([said("agent-3"), call, said("agent-3")])).toEqual(["agent-3", null, null]);
 });
 
 test("a request line by the same agent carries its speaker on to its next message", () => {
@@ -122,7 +125,7 @@ test("a request line by the same agent carries its speaker on to its next messag
     task: null,
   };
 
-  expect(nameHeadings([said("agent-3"), request, said("agent-3")])).toEqual([
+  expect(listHeadings([said("agent-3"), request, said("agent-3")])).toEqual([
     "agent-3",
     null,
     null,

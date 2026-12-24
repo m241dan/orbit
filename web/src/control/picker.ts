@@ -7,7 +7,7 @@ import type { CommandDesk } from "./desk";
 import { ExplorerControl } from "./explorer";
 import { bindMoves } from "./moves";
 
-export interface PickerDeps {
+interface PickerDeps {
   readonly desk: CommandDesk;
   readonly dispatch: (event: AppEvent) => void;
   readonly read: () => AppState;

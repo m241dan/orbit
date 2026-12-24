@@ -3,7 +3,7 @@ import { type AppEvent, type AppState, INITIAL_STATE } from "../state/app";
 import { type Entry, NO_CONVERSATION } from "../state/conversation";
 import { NOWHERE } from "../state/place";
 import { markEntry, NO_BROWSING } from "../view/browsing";
-import type { CallKind } from "../view/toolCalls";
+import type { ToolCall } from "../view/toolCalls";
 import type { Binding } from "./bindings";
 import { CLOSE_DETAIL_KEY, ConversationBrowsing } from "./conversation-keys";
 import { CommandDesk } from "./desk";
@@ -24,7 +24,7 @@ function entry(id: number, text: string): Entry {
   return { id, text, kind: "agent", action: "toggle", ...FIELDS };
 }
 
-function called(id: number, name: string, kind: CallKind): Entry {
+function called(id: number, name: string, kind: ToolCall["kind"]): Entry {
   const call = {
     callId: `k${id}`,
     name,

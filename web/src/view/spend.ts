@@ -2,11 +2,11 @@ import type { Usage } from "../protocol";
 import { addUsage, costText, NO_COST } from "./usage";
 import { countNoun } from "./wording";
 
-export const NAMED_CONSULTANTS = 2;
+const NAMED_CONSULTANTS = 2;
 
 export const SPENDING_TITLE = "Usage by role";
 export const SPENDING_HINT = "j/k scroll · esc close";
-export const NO_SPENDING = "Nothing spent yet.";
+const NO_SPENDING = "Nothing spent yet.";
 export const CLOSE_SPENDING_LABEL = "Close";
 export const OPEN_SPENDING_LABEL = "Usage by role";
 

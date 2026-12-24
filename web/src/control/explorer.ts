@@ -12,7 +12,7 @@ import type { Binding } from "./bindings";
 import type { CommandDesk } from "./desk";
 import { bindMoves } from "./moves";
 
-export interface ExplorerDeps {
+interface ExplorerDeps {
   readonly desk: Pick<CommandDesk, "send">;
   readonly dispatch: (event: AppEvent) => void;
   readonly read: () => AppState;

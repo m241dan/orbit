@@ -25,7 +25,7 @@ import { findById } from "./ids";
 import type { Place } from "./place";
 import type { TaskList } from "./taskList";
 
-export interface RowsWorkspace {
+interface RowsWorkspace {
   readonly id: string;
   readonly agents: readonly AgentEntry[];
   readonly sessions: readonly SessionSummary[];
@@ -70,10 +70,6 @@ export function listShownTasks(state: TaskRowsState): readonly TaskState[] {
   return tab === null ? [] : orderTabTasks(listShownRows(state), tab);
 }
 
-export function findFollowedTask(state: TaskRowsState): string | null {
-  return buildShownTaskList(state).follows;
-}
-
 function findFollowed(following: Following, shown: readonly TaskState[]): string | null {
   if (following !== "following") {
     return null;
@@ -82,7 +78,7 @@ function findFollowed(following: Following, shown: readonly TaskState[]): string
   return index === null ? null : (shown[index] as TaskState).id;
 }
 
-export function findRowContext(state: TaskRowsState): RowContext {
+function findRowContext(state: TaskRowsState): RowContext {
   const entry = findRowsWorkspace(state);
   const summary = findById(entry.sessions, state.place.session);
   return {
@@ -94,11 +90,7 @@ export function findRowContext(state: TaskRowsState): RowContext {
   };
 }
 
-export function listTaskRows(state: TaskRowsState): TaskRow[] {
-  return buildShownTaskList(state).rows;
-}
-
-export interface ShownTaskList {
+interface ShownTaskList {
   readonly rows: TaskRow[];
   readonly groups: ReviewGroup[] | null;
   readonly follows: string | null;

@@ -4,13 +4,13 @@ import { addUsage } from "./usage";
 export const NO_AGENTS_LABEL = "No agents running";
 export const AGENTS_TITLE = "Agents";
 export const CANCEL_LABEL = "Cancel";
-export const STARTUP_TASK = "startup";
-export const PLAN_TASK = "plan";
-export const SHORT_ID = 12;
+const STARTUP_TASK = "startup";
+const PLAN_TASK = "plan";
+const SHORT_ID = 12;
 
 type Payload = EventEnvelope["payload"];
 
-export interface OpenCall {
+interface OpenCall {
   readonly requestId: string;
   readonly tool: string;
 }
@@ -108,7 +108,7 @@ export function describeAgentWork(row: AgentRow): string {
   return [row.role, wordTask(row.taskId), doing, ...container].join(" · ");
 }
 
-export function wordContainer(container: AgentContainer): string {
+function wordContainer(container: AgentContainer): string {
   const at = container.digest.lastIndexOf(":");
   const algorithm = container.digest.slice(0, at + 1);
   const digest = `${algorithm}${container.digest.slice(at + 1, at + 1 + SHORT_ID)}`;

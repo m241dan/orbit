@@ -9,7 +9,7 @@ import type { TitledTask } from "../view/tasks";
 import type { AppState } from "./app";
 import { type Flow, type FlowDrawing, type FlowWindow, isFoldChosen } from "./flow";
 
-export type FlowAgent = Pick<AgentRow, "agentId" | "taskId">;
+type FlowAgent = Pick<AgentRow, "agentId" | "taskId">;
 
 export type FlowSource = Pick<AppState, "flow" | "waitingToMerge" | "mergeHolds" | "held"> & {
   readonly tasks: readonly TaskState[];
@@ -33,7 +33,7 @@ export function isSameFlowAgents(
   );
 }
 
-export function findFlowContext(source: FlowSource): FlowContext {
+function findFlowContext(source: FlowSource): FlowContext {
   return {
     waitingToMerge: source.waitingToMerge,
     mergeHolds: source.mergeHolds,
@@ -194,10 +194,6 @@ const drawTrace = rememberTimed<FlowDrawing & { readonly tab: "trace" }>(
     trace: buildTrace(keepFlowTasks(source), findFlowContext(source), now, source.flow.window),
   }),
 );
-
-export function listFlowTasks(source: FlowSource): readonly TaskState[] {
-  return keepFlowTasks(source).kept;
-}
 
 /**
  * Cached per source, and per time while the tab reads the clock; a new time that shows the same

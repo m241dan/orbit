@@ -1,5 +1,5 @@
 /** In a 24 by 24 box. */
-export const ICON_PATHS = {
+const ICON_PATHS = {
   PLUS: "M12 5v14M5 12h14",
   CROSS: "M6 6l12 12M18 6L6 18",
   CARET: "M9 6l6 6-6 6",

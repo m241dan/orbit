@@ -25,7 +25,7 @@ export interface PickedAttachment {
   readonly arrayBuffer: () => Promise<ArrayBuffer>;
 }
 
-export interface PromptDeps {
+interface PromptDeps {
   readonly desk: Pick<CommandDesk, "send">;
   readonly dispatch: (event: AppEvent) => void;
   readonly read: () => AppState;
@@ -118,10 +118,7 @@ export class PromptControl {
     if (choice !== ACTIVATE_CHOICE || !offered) {
       return;
     }
-    this.#deps.desk.send(
-      { type: "activate_session", session: activation.session },
-      { why: (message) => dispatch({ kind: "refusalShown", message }) },
-    );
+    this.#deps.desk.send({ type: "activate_session", session: activation.session });
   }
 
   offerKeys(): Binding[] {

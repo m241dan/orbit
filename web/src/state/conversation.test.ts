@@ -6,8 +6,8 @@ import {
   buildConversation,
   type Conversation,
   conversationWithEarlier,
+  listTabWorking,
   NO_CONVERSATION,
-  workingIn,
 } from "./conversation";
 
 type Payload = EventEnvelope["payload"];
@@ -411,7 +411,7 @@ test("a turn of no agent's starting draws nothing, but runs", () => {
   const shown = live(NO_CONVERSATION, started);
 
   expect(shown.entries).toEqual([]);
-  expect(workingIn(shown)).toEqual([{ agent: null, since: 0, calls: [], requests: [] }]);
+  expect(listTabWorking(shown, null)).toEqual([{ agent: null, since: 0, calls: [], requests: [] }]);
 });
 
 test("errors, notes and resets show as entries of their own kinds", () => {
@@ -778,8 +778,10 @@ test("a snapshot runs its agents mid-turn, and live turns and calls follow who r
     { type: "turn_finished", agent_id: "agent-3", turn_id: "t1", reason: "completed" },
   );
 
-  expect(workingIn(shown)).toEqual([{ agent: "agent-3", since: 0, calls: [], requests: [] }]);
-  expect(workingIn(after)).toEqual([
+  expect(listTabWorking(shown, null)).toEqual([
+    { agent: "agent-3", since: 0, calls: [], requests: [] },
+  ]);
+  expect(listTabWorking(after, null)).toEqual([
     {
       agent: "agent-4",
       since: 0,
@@ -803,7 +805,7 @@ test("a snapshot's open tool call of an agent mid-turn shows in the working row"
     NO_LAYOUT,
   );
 
-  expect(workingIn(shown)).toEqual([
+  expect(listTabWorking(shown, null)).toEqual([
     {
       agent: "agent-3",
       since: 5000,
@@ -831,7 +833,7 @@ test("a snapshot runs only its agents mid-turn, whatever turns its transcript le
     ),
   );
 
-  expect(workingIn(shown).map((running) => running.agent)).toEqual(["agent-3"]);
+  expect(listTabWorking(shown, null).map((running) => running.agent)).toEqual(["agent-3"]);
 });
 
 test("a seeded turn gives way to its agent's next turn, and ends with it", () => {
@@ -850,20 +852,22 @@ test("a seeded turn gives way to its agent's next turn, and ends with it", () =>
   );
   const ended = live(shown, finished("agent-3", "t2"));
 
-  expect(workingIn(started)).toEqual([{ agent: "agent-3", since: 1000, calls: [], requests: [] }]);
+  expect(listTabWorking(started, null)).toEqual([
+    { agent: "agent-3", since: 1000, calls: [], requests: [] },
+  ]);
   expect(Object.keys(started.turns.started)).toHaveLength(1);
-  expect(workingIn(ended)).toEqual([]);
+  expect(listTabWorking(ended, null)).toEqual([]);
 });
 
 test("a started turn runs until it finishes, or its agent exits", () => {
   const started = { type: "turn_started", agent_id: "agent-3", turn_id: "t1" };
   const exited = { type: "agent_exited", agent_id: "agent-3", reason: "finished" };
 
-  expect(workingIn(live(NO_CONVERSATION, started))).toEqual([
+  expect(listTabWorking(live(NO_CONVERSATION, started), null)).toEqual([
     { agent: "agent-3", since: 0, calls: [], requests: [] },
   ]);
-  expect(workingIn(live(NO_CONVERSATION, started, finished()))).toEqual([]);
-  expect(workingIn(live(NO_CONVERSATION, started, called("Bash"), exited))).toEqual([]);
+  expect(listTabWorking(live(NO_CONVERSATION, started, finished()), null)).toEqual([]);
+  expect(listTabWorking(live(NO_CONVERSATION, started, called("Bash"), exited), null)).toEqual([]);
 });
 
 test("live tool calls show in the row until they finish, and a turn's end drops them", () => {
@@ -877,12 +881,14 @@ test("live tool calls show in the row until they finish, and a turn's end drops 
   );
   const restarted = live(NO_CONVERSATION, started, called("Bash"), finished(), started);
 
-  expect(workingIn(running)[0]?.calls).toEqual([
+  expect(listTabWorking(running, null)[0]?.calls).toEqual([
     { callId: "k1", summary: "Bash {}", since: 1000 },
     { callId: "k2", summary: "Read {}", since: 2000 },
   ]);
-  expect(workingIn(done)[0]?.calls).toEqual([{ callId: "k2", summary: "Read {}", since: 2000 }]);
-  expect(workingIn(restarted)).toEqual([
+  expect(listTabWorking(done, null)[0]?.calls).toEqual([
+    { callId: "k2", summary: "Read {}", since: 2000 },
+  ]);
+  expect(listTabWorking(restarted, null)).toEqual([
     { agent: "agent-3", since: 3000, calls: [], requests: [] },
   ]);
 });
@@ -894,7 +900,9 @@ test("calls by an agent with no running turn stay out of the row", () => {
     called("Bash"),
   );
 
-  expect(workingIn(shown)).toEqual([{ agent: "agent-2", since: 0, calls: [], requests: [] }]);
+  expect(listTabWorking(shown, null)).toEqual([
+    { agent: "agent-2", since: 0, calls: [], requests: [] },
+  ]);
 });
 
 test("a restarted turn moves to the row's end", () => {
@@ -902,7 +910,10 @@ test("a restarted turn moves to the row's end", () => {
 
   const shown = live(NO_CONVERSATION, turn("agent-2"), turn("agent-3"), turn("agent-2"));
 
-  expect(workingIn(shown).map((running) => running.agent)).toEqual(["agent-3", "agent-2"]);
+  expect(listTabWorking(shown, null).map((running) => running.agent)).toEqual([
+    "agent-3",
+    "agent-2",
+  ]);
 });
 
 test("a turn's rule without usage is timed from its start", () => {
@@ -935,8 +946,10 @@ const openTurn = (agent: string | null = "agent-3", turn = "t1") => ({
 test("an agent's turn left open gives way to its next turn, and ends with it", () => {
   const running = live(NO_CONVERSATION, openTurn("agent-3", "t1"), openTurn("agent-3", "t2"));
 
-  expect(workingIn(running)).toEqual([{ agent: "agent-3", since: 1000, calls: [], requests: [] }]);
-  expect(workingIn(live(running, finished("agent-3", "t2")))).toEqual([]);
+  expect(listTabWorking(running, null)).toEqual([
+    { agent: "agent-3", since: 1000, calls: [], requests: [] },
+  ]);
+  expect(listTabWorking(live(running, finished("agent-3", "t2")), null)).toEqual([]);
 });
 
 test("a turn left open without an agent gives way to its next turn too", () => {
@@ -947,13 +960,16 @@ test("a turn left open without an agent gives way to its next turn too", () => {
     finished(null, "t2"),
   );
 
-  expect(workingIn(shown)).toEqual([]);
+  expect(listTabWorking(shown, null)).toEqual([]);
 });
 
 test("an agent starting a turn leaves another agent's open turn running", () => {
   const shown = live(NO_CONVERSATION, openTurn("agent-4", "t1"), openTurn("agent-3", "t1"));
 
-  expect(workingIn(shown).map((running) => running.agent)).toEqual(["agent-4", "agent-3"]);
+  expect(listTabWorking(shown, null).map((running) => running.agent)).toEqual([
+    "agent-4",
+    "agent-3",
+  ]);
 });
 
 test("an agent's next turn ends the tool calls its turn left open, as unfinished", () => {
@@ -964,7 +980,9 @@ test("an agent's next turn ends the tool calls its turn left open, as unfinished
     openTurn("agent-3", "t2"),
   );
 
-  expect(workingIn(shown)).toEqual([{ agent: "agent-3", since: 2000, calls: [], requests: [] }]);
+  expect(listTabWorking(shown, null)).toEqual([
+    { agent: "agent-3", since: 2000, calls: [], requests: [] },
+  ]);
   expect(texts(shown)).toEqual(["tool: agent-3: Bash [no_result]"]);
 });
 
@@ -977,7 +995,9 @@ test("a call an agent's next turn makes is its only running call", () => {
     called("Read", "agent-3", "k2", "t2"),
   );
 
-  expect(workingIn(shown)[0]?.calls).toEqual([{ callId: "k2", summary: "Read {}", since: 3000 }]);
+  expect(listTabWorking(shown, null)[0]?.calls).toEqual([
+    { callId: "k2", summary: "Read {}", since: 3000 },
+  ]);
 });
 
 test("a turn left open without an agent has its tool calls ended by its next turn", () => {
@@ -988,7 +1008,9 @@ test("a turn left open without an agent has its tool calls ended by its next tur
     openTurn(null, "t2"),
   );
 
-  expect(workingIn(shown)).toEqual([{ agent: null, since: 2000, calls: [], requests: [] }]);
+  expect(listTabWorking(shown, null)).toEqual([
+    { agent: null, since: 2000, calls: [], requests: [] },
+  ]);
   expect(texts(shown)).toEqual(["tool: Bash [no_result]"]);
 });
 
@@ -1009,7 +1031,9 @@ test("an agent starting a turn leaves another agent's running call and its own r
     openTurn("agent-3", "t1"),
   );
 
-  expect(workingIn(shown)[0]?.calls).toEqual([{ callId: "k1", summary: "Bash {}", since: 1000 }]);
+  expect(listTabWorking(shown, null)[0]?.calls).toEqual([
+    { callId: "k1", summary: "Bash {}", since: 1000 },
+  ]);
   expect(Object.keys(shown.calls)).toHaveLength(2);
 });
 

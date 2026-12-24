@@ -20,9 +20,9 @@ import {
 } from "./tasks";
 import { countNoun, shortenCommit } from "./wording";
 
-export const DEFAULT_REVIEW_ORIGIN = "review";
+const DEFAULT_REVIEW_ORIGIN = "review";
 
-export type ReviewGroupState = "running" | "failed" | "done" | "pending";
+type ReviewGroupState = "running" | "failed" | "done" | "pending";
 
 export interface ReviewGroup {
   readonly key: string;
@@ -140,7 +140,7 @@ export function listReviewGroups(
   return splitByKey(rows).map(([key, members]) => buildGroup(key, members, tasksById));
 }
 
-export type GroupDisclosure = "open" | "closed";
+type GroupDisclosure = "open" | "closed";
 
 export interface GroupOpening {
   readonly chosen: GroupDisclosure | undefined;
@@ -176,7 +176,7 @@ export function wordGroupDisclosure(group: ReviewGroup): string {
   return countNoun(group.count, "review task");
 }
 
-export interface ReviewGroupHead {
+interface ReviewGroupHead {
   readonly title: string;
   readonly commit: string;
   readonly state: string;

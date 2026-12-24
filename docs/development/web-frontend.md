@@ -66,7 +66,10 @@ The code types are those of the `application` skill (see [Code types](code-types
   in the state modules is `src/state/ids.ts`' id index, a pure memo keyed by the immutable
   arrays `findById` searches, built once per array and dropped with it.
 - **Application**: the link to the control plane in `src/link/`, and the controllers in
-  `src/control/`, such as the `CommandDesk` every command goes through and the workspace
+  `src/control/`, such as the `CommandDesk` every command goes through, which shows a refusal
+  no `why` callback takes through `refusalShown` (so a controller passes `why` only to route a
+  refusal elsewhere, such as a dialog's or a picker's note, or to drop it with `ignoreRefusal`),
+  and the workspace
   picker's `WorkspacePicking` (`src/control/picker.ts`), the session picker's `SessionPicking`
   (`src/control/sessions.ts`), the conversation's `ConversationBrowsing`
   (`src/control/conversation-keys.ts`) and its detail pane's `DetailPaneControl`

@@ -1,18 +1,19 @@
 import type { UsageChanged, UsageLimit } from "../protocol";
-import {
-  describeReset,
-  type LimitRow,
-  NO_LIMITS_NOTE,
-  pickUsageColour,
-  readUsage,
-  type UsageShown,
-} from "./limits";
+import { type LimitRow, readUsage } from "./limits";
 
 const ZONE = "Etc/GMT+4";
 const NOW = Date.parse("2026-10-16T13:00:00Z");
 
-function shown(limits: UsageLimit[] = [], fields: Partial<UsageChanged> = {}): UsageShown {
+function shown(
+  limits: UsageLimit[] = [],
+  fields: Partial<UsageChanged> = {},
+): ReturnType<typeof readUsage> {
   return readUsage({ type: "usage_changed", limits, ...fields }, NOW, ZONE);
+}
+
+function readResets(when: string, timeZone?: string): string | undefined {
+  const limits = [{ label: "Week", percent: 0, resets_at: when }];
+  return readUsage({ type: "usage_changed", limits }, NOW, timeZone).rows[0]?.resets;
 }
 
 function headers(limits: UsageLimit[], fields: Partial<UsageChanged> = {}): string[][] {
@@ -61,7 +62,7 @@ test.each([
   [90, "red"],
   [-1, "green"],
 ])("a meter %d%% full is %s", (percent, colour) => {
-  expect(pickUsageColour(percent)).toBe(colour);
+  expect(shown([{ label: "Week", percent }]).rows[0]?.colour).toBe(colour);
 });
 
 test("limits are stale and say why unless the fetch was fine", () => {
@@ -79,25 +80,25 @@ test("rate-limited usage says when it's retried, if it's known", () => {
 });
 
 test("a fetch with no limits says so", () => {
-  expect(shown().status).toBe(NO_LIMITS_NOTE);
+  expect(shown().status).toBe("no usage limits reported");
   expect(readUsage({ type: "usage_changed" }, NOW, ZONE)).toEqual({
     rows: [],
-    status: NO_LIMITS_NOTE,
+    status: "no usage limits reported",
   });
 });
 
 test("a reset on the same day is the time", () => {
-  expect(describeReset("2026-10-16T04:05:00Z", NOW, ZONE)).toBe("12:05am");
-  expect(describeReset("2026-10-16T16:00:00Z", NOW, ZONE)).toBe("12:00pm");
-  expect(describeReset("2026-10-17T03:59:00Z", NOW, ZONE)).toBe("11:59pm");
+  expect(readResets("2026-10-16T04:05:00Z", ZONE)).toBe("resets 12:05am");
+  expect(readResets("2026-10-16T16:00:00Z", ZONE)).toBe("resets 12:00pm");
+  expect(readResets("2026-10-17T03:59:00Z", ZONE)).toBe("resets 11:59pm");
 });
 
 test("a reset on another day names the day", () => {
-  expect(describeReset("2026-10-19T13:00:00Z", NOW, ZONE)).toBe("Mon 9:00am");
+  expect(readResets("2026-10-19T13:00:00Z", ZONE)).toBe("resets Mon 9:00am");
   const midnightUtcStillThe16thInTheZone = "2026-10-17T00:00:00Z";
-  expect(describeReset(midnightUtcStillThe16thInTheZone, NOW, ZONE)).toBe("8:00pm");
+  expect(readResets(midnightUtcStillThe16thInTheZone, ZONE)).toBe("resets 8:00pm");
 });
 
 test("a reset reads in the local zone by default", () => {
-  expect(describeReset(new Date(NOW).toISOString(), NOW)).toMatch(/^\d{1,2}:\d\d[ap]m$/);
+  expect(readResets(new Date(NOW).toISOString())).toMatch(/^resets \d{1,2}:\d\d[ap]m$/);
 });

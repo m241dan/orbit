@@ -46,7 +46,7 @@ export interface OpenMenu {
   readonly node: ReactNode;
 }
 
-export interface ComposerActions {
+interface ComposerActions {
   readonly onRecipient: () => void;
   readonly onSettings: (picker: PickerKind) => void;
   readonly onSend: () => void;

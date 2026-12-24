@@ -5,11 +5,11 @@ import { copiedNote, copyFailedNote, detailCopy } from "../view/detail";
 import type { Binding } from "./bindings";
 import { HeldScroller } from "./scroller";
 
-export const COPY_NOTE_DELAY = 2000;
+const COPY_NOTE_DELAY = 2000;
 
 export const COPY_DETAIL_KEY = "y";
 
-export interface DetailDeps {
+interface DetailDeps {
   readonly dispatch: (event: AppEvent) => void;
   readonly clipboard: Clipboard;
   readonly clock: Clock;

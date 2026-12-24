@@ -1,5 +1,5 @@
 import type { TaskState } from "../protocol";
-import { findEditRefusal, isOrbitReview } from "./edits";
+import { findEditRefusal } from "./edits";
 import type { TaskStatus } from "./tasks";
 
 function task(id: string, status?: TaskStatus, extra: Partial<TaskState> = {}): TaskState {
@@ -42,9 +42,9 @@ test.each<TaskStatus | undefined>([
 
 test("a task is queued as a task unless it says otherwise", () => {
   expect([
-    isOrbitReview(task("7")),
-    isOrbitReview(task("7", "pending", { queued_as: "task" })),
-  ]).toEqual([false, false]);
+    findEditRefusal(task("7")),
+    findEditRefusal(task("7", "pending", { queued_as: "task" })),
+  ]).toEqual([null, null]);
 });
 
 test.each([

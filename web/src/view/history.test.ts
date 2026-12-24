@@ -1,7 +1,6 @@
 import type { HistoryPage, Snapshot } from "../protocol";
 import {
   askEarlier,
-  LOADING_EARLIER,
   losePaging,
   NO_PAGING,
   type Paging,
@@ -12,8 +11,6 @@ import {
   refusePaging,
   reopenPaging,
   requestEarlier,
-  TRIMMED_EARLIER,
-  wordNoEarlier,
 } from "./history";
 
 function snapshot(...seqs: number[]): Snapshot {
@@ -97,14 +94,13 @@ test("a page not waited for, or of another session, is no answer", () => {
 });
 
 test("the note says a page loads, or why it was refused, and nothing otherwise", () => {
-  expect(pagingNote(askEarlier(more))).toBe(LOADING_EARLIER);
+  expect(pagingNote(askEarlier(more))).toBe("Loading earlier messages…");
   expect(pagingNote(refusePaging(askEarlier(more), "locked"))).toBe("locked");
   expect(pagingNote(more)).toBeNull();
 });
 
 test("a last page saying earlier events were trimmed says so at the top", () => {
-  expect(pagingNote(trimmed)).toBe(TRIMMED_EARLIER);
-  expect(TRIMMED_EARLIER).toBe("Older events were removed (session_log_mb)");
+  expect(pagingNote(trimmed)).toBe("Older events were removed (session_log_mb)");
 });
 
 test("a page saying trimmed while more remain keeps paging back", () => {
@@ -161,9 +157,8 @@ test("a role's request asks for that role's events alone", () => {
 });
 
 test("a role's tab whose paging ended untrimmed says it has no earlier messages", () => {
-  expect(wordNoEarlier("planner")).toBe("No earlier planner messages");
   expect(pagingNote(NO_PAGING, "planner")).toBe("No earlier planner messages");
-  expect(pagingNote(trimmed, "planner")).toBe(TRIMMED_EARLIER);
+  expect(pagingNote(trimmed, "planner")).toBe("Older events were removed (session_log_mb)");
   expect(pagingNote(more, "planner")).toBeNull();
 });
 

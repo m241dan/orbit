@@ -97,6 +97,19 @@ test("a refusal nothing takes is shown", () => {
   expect(shown.map((each) => each.command_id)).toEqual(["c1", "c9"]);
 });
 
+test("a refusal of a send awaiting only its acceptance is shown, Not connected too", () => {
+  const { desk, shown } = deskOver();
+  const accepted = vi.fn();
+  desk.send({ type: "delete_report", id: 7 }, { accepted });
+  desk.answer(refusal("c1", "No report 7."));
+  const down = deskOver(undefined, true);
+  down.desk.send({ type: "run_tasks" });
+
+  expect(accepted).not.toHaveBeenCalled();
+  expect(shown.map((each) => each.message)).toEqual(["No report 7."]);
+  expect(down.shown.map((each) => each.message)).toEqual(["Not connected"]);
+});
+
 test("an acceptance reaches what awaits its command, once", () => {
   const { desk } = deskOver();
   const accepted = vi.fn();

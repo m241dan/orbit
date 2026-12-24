@@ -16,18 +16,18 @@ const VIEW_ICONS: Readonly<Record<CentreView, IconName>> = {
   flow: "FLOW",
 };
 
-export interface TopBarViews {
+interface TopBarViews {
   readonly shown: CentreView;
   readonly onView: (view: CentreView) => void;
 }
 
-export interface TopBarStatus {
+interface TopBarStatus {
   readonly name: string;
   readonly running: RunPill | null;
   readonly held: string | null;
 }
 
-export interface TopBarActions {
+interface TopBarActions {
   readonly offered: ReadonlySet<RunAction>;
   readonly more: MoreActions;
   readonly onAct: (action: RunAction) => void;

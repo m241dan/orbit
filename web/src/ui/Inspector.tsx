@@ -34,7 +34,7 @@ const LINE_CLASSES: Readonly<Record<DiffLine["kind"], string>> = {
   hunk: "hunk",
 };
 
-export interface InspectorShown {
+interface InspectorShown {
   readonly label: string;
   readonly head: DetailHead;
   readonly maker: string;

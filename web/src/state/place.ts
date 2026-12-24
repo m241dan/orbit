@@ -73,13 +73,3 @@ export function viewedName(place: Place, workspaces: readonly Served[]): string 
   const summary = workspace === null ? null : findById(workspace.sessions, place.session);
   return summary?.name ?? place.sessionName;
 }
-
-export function attachActive(workspace: {
-  readonly id: string;
-  readonly sessions: readonly { readonly id: string; readonly active?: boolean }[];
-}): Attach | null {
-  const active = workspace.sessions.find((summary) => summary.active === true);
-  return active === undefined
-    ? null
-    : { type: "attach", workspace: workspace.id, session: active.id };
-}

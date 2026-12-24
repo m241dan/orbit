@@ -1,7 +1,6 @@
 import {
   countLabelChars,
   FLAT_LABEL_FONT,
-  type LabelFont,
   measureLabelWidth,
   ORBITAL_LABEL_CHARS,
   RING_LABEL_FONT,
@@ -11,7 +10,7 @@ test("Orbital cuts its labels at 22 characters", () => {
   expect(ORBITAL_LABEL_CHARS).toBe(22);
 });
 
-test.each<[string, LabelFont, number]>([
+test.each<[string, typeof FLAT_LABEL_FONT, number]>([
   ["a flat spoke or line label takes 7px a character", FLAT_LABEL_FONT, 7],
   ["a ring label takes 0.8em of 11px a character", RING_LABEL_FONT, 0.8 * 11],
 ])("measureLabelWidth: %s", (_, font, perChar) => {

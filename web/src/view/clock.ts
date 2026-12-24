@@ -25,7 +25,7 @@ const OFFSET_FORMAT: ClockFormat = {
 
 const DAY_MS = 24 * 60 * 60_000;
 
-export function findFormat(format: ClockFormat, timeZone?: string): Intl.DateTimeFormat {
+function findFormat(format: ClockFormat, timeZone?: string): Intl.DateTimeFormat {
   const key = JSON.stringify([timeZone ?? null, format]);
   const cached = FORMATS.get(key);
   if (cached !== undefined) {

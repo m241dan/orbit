@@ -2,9 +2,7 @@ import type { CommandEnvelope } from "../protocol";
 import { event } from "../testing/fakes";
 import { HANDSHAKE_REFUSED_CLOSE, TOKEN_REFUSED_CLOSE, UNREACHABLE_CLOSE } from "./closes";
 import {
-  type Connection,
   closeLink,
-  connectUrl,
   initialLinkState,
   type LinkSessionState,
   type LinkStep,
@@ -149,22 +147,12 @@ test("the backoff passed in sets the waits", () => {
   expect(effects.at(-1)).toEqual({ kind: "retry", delayMs: 100 });
 });
 
-test.each([
-  ["never connected", [sent(HELLO)], WS_URL],
-  ["opened but never spoken to", [...CONNECTED, lost(), RETRY_DUE], WS_URL],
-  [
-    "spoken to before",
-    [...CONNECTED, received(event(1, { type: "notice", text: "hi" })), lost(), RETRY_DUE],
-    `${WS_URL}?linked=1`,
-  ],
-])("a link %s connects to %s", (_, happenings, url) => {
-  expect(connectUrl(after(...happenings))).toBe(url);
-});
-
-test("the first command connects, and a retry due connects again saying it was linked", () => {
+test("the first command connects, and a retry due connects again saying if it was linked", () => {
+  const silent = after(...CONNECTED, lost());
   const spoken = after(...CONNECTED, received(event(1, { type: "notice", text: "hi" })), lost());
 
   expect(sendCommand(INITIAL, WATCH).effects).toEqual([{ kind: "connect", url: WS_URL }]);
+  expect(retryDue(silent).effects).toEqual([{ kind: "connect", url: WS_URL }]);
   expect(retryDue(spoken).effects).toEqual([{ kind: "connect", url: `${WS_URL}?linked=1` }]);
 });
 
@@ -296,7 +284,7 @@ test("closing the link cancels the retry, closes the socket and stops connecting
   expect(retryDue(state).effects).toEqual([]);
 });
 
-test.each<[string, Connection]>([
+test.each<[string, LinkSessionState["connection"]]>([
   ["idle", { kind: "idle" }],
   ["waiting", { kind: "waiting" }],
   ["closed", { kind: "closed" }],

@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import type { TaskState } from "../../protocol";
 import { type FlowContext, selectFlowTasks } from "../../view/flow/filters";
 import { LANDED_SPOKE } from "../../view/flow/orbital";
-import { buildTrace, MAX_TRACE_TASKS, type Trace } from "../../view/flow/trace";
+import { buildTrace, type Trace } from "../../view/flow/trace";
 import { TraceDrawing } from "./TraceDrawing";
 
 const NOTHING_HELD: FlowContext = {
@@ -200,7 +200,7 @@ test("with every task timed there's no note on tasks left out", () => {
 });
 
 test("past the waterfall's limit its note says how many earlier tasks are left out", () => {
-  const many = Array.from({ length: MAX_TRACE_TASKS + 1 }, (_, n) => ({
+  const many = Array.from({ length: 31 }, (_, n) => ({
     id: String(n + 1),
     status: "completed" as const,
     started_at: writeTime(n),
@@ -212,7 +212,7 @@ test("past the waterfall's limit its note says how many earlier tasks are left o
   );
 
   expect(container.querySelector(".trace-left-out")?.textContent).toBe(
-    `1 earlier task isn't shown; the waterfall keeps the latest ${MAX_TRACE_TASKS}.`,
+    `1 earlier task isn't shown; the waterfall keeps the latest 30.`,
   );
   expect(container.querySelector('.trace-label[data-task="1"]')).toBeNull();
 });

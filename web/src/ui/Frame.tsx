@@ -5,7 +5,7 @@ import { Icon } from "./Icon";
 
 export const NAV_ID = "nav";
 
-export interface NavDrawer {
+interface NavDrawer {
   readonly narrow: boolean;
   readonly open: boolean;
   readonly onToggle: () => void;

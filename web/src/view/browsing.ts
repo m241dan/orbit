@@ -85,7 +85,7 @@ export function toggleEntry(browsing: Browsing, entry: Browsed): Browsing {
   return { ...browsing, collapses };
 }
 
-export interface Folded {
+interface Folded {
   readonly id: number;
   readonly running: boolean;
 }
@@ -140,7 +140,7 @@ function nearestShown(
   return nearest === undefined ? null : nearest.id;
 }
 
-export type DroppedEnd = "oldest" | "newest";
+type DroppedEnd = "oldest" | "newest";
 
 export function forgetDropped(
   browsing: Browsing,

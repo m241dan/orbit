@@ -5,7 +5,7 @@ import { isUrl } from "./workspaces";
 const SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*:\/\//;
 const TOML_PREFIX = "Invalid TOML document: ";
 
-export type EntryKind = "clone_url" | "other_scheme" | "path";
+type EntryKind = "clone_url" | "other_scheme" | "path";
 
 export interface BatchFileError {
   readonly kind: "not_toml" | "invalid";
@@ -16,7 +16,7 @@ type Table = Readonly<Record<string, unknown>>;
 
 export type BatchTable = Table & { readonly repos: string[] };
 
-export type ReadBatch = { readonly kind: "read"; readonly table: BatchTable } | BatchFileError;
+type ReadBatch = { readonly kind: "read"; readonly table: BatchTable } | BatchFileError;
 
 type ReadToml = { readonly kind: "table"; readonly table: Table } | BatchFileError;
 
@@ -37,7 +37,7 @@ const STAGE_FIELDS = {
 const SPEC_KEYS: readonly string[] = Object.keys(SPEC_FIELDS);
 const STAGE_KEYS: readonly string[] = Object.keys(STAGE_FIELDS);
 
-export function parseRepositoryEntries(reposText: string): string[] {
+function parseRepositoryEntries(reposText: string): string[] {
   return reposText
     .split(/\r\n|\r|\n/)
     .map((line) => line.trim())

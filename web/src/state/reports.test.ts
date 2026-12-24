@@ -6,12 +6,10 @@ import {
   listReports,
   moveReports,
   noteReport,
-  type OpenReports,
   openReports,
   REPORTS_CLOSED,
   type Reports,
   showReport,
-  showReportsList,
   stepBackReports,
 } from "./reports";
 
@@ -21,7 +19,7 @@ const MEMORY: ReportSummary = { id: 2, title: "Memory", author: "planner", time:
 const SHOWN: ReportShown = { ...TIMINGS, type: "report_shown", body: "It took 3s." };
 
 const OPENED = openReports(REPORTS_CLOSED);
-const LISTED = listReports(OPENED, [MEMORY, TIMINGS]) as OpenReports;
+const LISTED = listReports(OPENED, [MEMORY, TIMINGS]);
 
 test("opening opens the list empty, highlighting nothing, and opening it again keeps it", () => {
   expect(OPENED).toEqual({ kind: "open", reports: [], highlighted: null, box: { kind: "list" } });
@@ -29,7 +27,7 @@ test("opening opens the list empty, highlighting nothing, and opening it again k
 });
 
 test("the reports listed fill the list newest first, highlighting the first", () => {
-  expect(LISTED.reports).toEqual([MEMORY, TIMINGS]);
+  expect(LISTED).toMatchObject({ reports: [MEMORY, TIMINGS] });
   expect(findHighlightedReport(LISTED)).toEqual(MEMORY);
 });
 
@@ -39,7 +37,6 @@ test.each<[string, (reports: Reports) => Reports]>([
   ["showing", (reports) => showReport(reports, SHOWN)],
   ["moving", (reports) => moveReports(reports, 1)],
   ["highlighting", (reports) => highlightReports(reports, 1)],
-  ["showing the list", showReportsList],
   ["noting", (reports) => noteReport(reports, "Copied")],
 ])("%s while closed keeps them closed", (_, change) => {
   expect(change(REPORTS_CLOSED)).toBe(REPORTS_CLOSED);
@@ -98,5 +95,6 @@ test("going back closes the report, then the list", () => {
 });
 
 test("a highlight past the list finds no report", () => {
-  expect(findHighlightedReport({ ...LISTED, highlighted: 5 })).toBeNull();
+  const past: Reports = { kind: "open", reports: [MEMORY], highlighted: 5, box: { kind: "list" } };
+  expect(findHighlightedReport(past)).toBeNull();
 });

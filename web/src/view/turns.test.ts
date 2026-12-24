@@ -6,7 +6,6 @@ import {
   startAgent,
   startTurn,
   type Turns,
-  turnKey,
   turnOutput,
 } from "./turns";
 
@@ -88,10 +87,5 @@ test("an exit mid-turn gives the final answers of only its agent's open turns", 
     ["t", [1]],
     ["u", []],
   ]);
-  expect(after).toEqual({
-    steps: { [turnKey("b", "t")]: [2] },
-    started: { [turnKey("b", "t")]: 2000 },
-    agentSince: { b: 2000 },
-    drawn: {},
-  });
+  expect(after).toEqual(turnOutput(startTurn(NO_TURNS, "b", "t", 2000), "b", "t", 2));
 });

@@ -2,9 +2,9 @@ import type { LinkState } from "../link/state";
 import type { ConfirmNotice } from "../view/confirm";
 import type { AppEvent, Asking } from "./app";
 
-export const LOST_AFTER_MS = 120_000;
+const LOST_AFTER_MS = 120_000;
 
-export const KEEP_TRYING = "Keep trying";
+const KEEP_TRYING = "Keep trying";
 export const DISCONNECT = "Disconnect";
 export const RECONNECT = "Reconnect";
 
@@ -20,7 +20,7 @@ export function describeLink(link: LinkState | null): string | null {
   }
 }
 
-export type PillTone = "ok" | "warn" | "error";
+type PillTone = "ok" | "warn" | "error";
 
 export interface LinkPill {
   readonly word: string;
@@ -94,10 +94,7 @@ export function findLinkNotice(link: LinkState | null, asking: Asking): Notice |
   return asking === "lost" ? lostNotice(link.url) : stoppedNotice(link.url);
 }
 
-export type ChoiceEvent = Extract<
-  AppEvent,
-  { kind: "keptTrying" | "disconnected" | "reconnected" }
->;
+type ChoiceEvent = Extract<AppEvent, { kind: "keptTrying" | "disconnected" | "reconnected" }>;
 
 export function chooseEvent(choice: string): ChoiceEvent {
   switch (choice) {

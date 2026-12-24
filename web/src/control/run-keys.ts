@@ -14,7 +14,7 @@ import { deleteReport } from "./report-keys";
 import { changeSession } from "./sessions";
 
 /** `whileTyping` where the prompt doesn't take the key itself. */
-export interface ActionKey {
+interface ActionKey {
   readonly action: RunAction;
   readonly key: string;
   readonly label: string;
@@ -55,7 +55,7 @@ const KEY_OF: Readonly<Record<RunAction, ActionKey>> = {
 };
 
 /** `ctrl+x` cuts while typing, so it stops nothing there. */
-export const ACTION_KEYS: readonly ActionKey[] = (
+const ACTION_KEYS: readonly ActionKey[] = (
   ["run", "release", "stopRun", "stopTurn", "reset"] as const
 ).map((action) => KEY_OF[action]);
 
@@ -63,7 +63,7 @@ export function findActionKey(action: RunAction): ActionKey {
   return KEY_OF[action];
 }
 
-export interface RunDeps {
+interface RunDeps {
   readonly desk: Pick<CommandDesk, "send">;
   readonly dispatch: (event: AppEvent) => void;
   readonly read: () => AppState;
@@ -142,10 +142,7 @@ export class RunControl {
   }
 
   send(command: RunTasks | CancelTurn | ResetConversation | ReleaseHold): void {
-    const dispatch = this.#deps.dispatch;
-    this.#deps.desk.send(command, {
-      why: (message) => dispatch({ kind: "refusalShown", message }),
-    });
+    this.#deps.desk.send(command);
   }
 }
 

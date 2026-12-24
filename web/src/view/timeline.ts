@@ -11,9 +11,9 @@ import {
   PLANNER,
 } from "./transcript";
 
-export const PLANNER_NAME = "Planner";
+const PLANNER_NAME = "Planner";
 
-export type EntryLook = "prompt" | "message" | "task" | "notice" | "rule" | "line";
+type EntryLook = "prompt" | "message" | "task" | "notice" | "rule" | "line";
 
 const LOOKS: Readonly<Record<EntryKind, EntryLook>> = {
   prompt: "prompt",
@@ -28,7 +28,7 @@ const LOOKS: Readonly<Record<EntryKind, EntryLook>> = {
   request: "line",
 };
 
-export interface Looked {
+interface Looked {
   readonly kind: EntryKind;
   readonly action: EntryAction;
   readonly task: string | null;
@@ -42,7 +42,7 @@ export function findLook(entry: Looked): EntryLook {
   return look === "task" && entry.task === null ? "notice" : look;
 }
 
-export interface Voiced {
+interface Voiced {
   readonly kind: EntryKind;
   readonly speaker: string | null;
   readonly agent: string | null;
@@ -60,7 +60,7 @@ export type Headed = Voiced & Looked;
 
 const CARRYING: ReadonlySet<EntryLook> = new Set(["message", "line"]);
 
-export function nameHeadings(entries: readonly Headed[]): (string | null)[] {
+function nameHeadings(entries: readonly Headed[]): (string | null)[] {
   const carried = entries.map((entry) => (CARRYING.has(findLook(entry)) ? findVoice(entry) : null));
   return entries.map((entry, index) => {
     const voice = findVoice(entry);
@@ -75,7 +75,7 @@ export function nameHeadingsById(
   return new Map(entries.map((entry, index) => [entry.id, headings[index] ?? null]));
 }
 
-export interface RequestLine {
+interface RequestLine {
   readonly asker: string;
   readonly words: string;
   readonly tool: string;
@@ -114,13 +114,13 @@ export function findHeadingRole(
   return roles[agent] ?? speaker ?? PLANNER;
 }
 
-export interface NoticeShown {
+interface NoticeShown {
   readonly icon: ShownStatus | null;
   readonly tone: NoticeTone;
   readonly words: string;
 }
 
-export interface Parted {
+interface Parted {
   readonly text: string;
   readonly parts: EntryParts | null;
 }
@@ -133,7 +133,7 @@ export function readNotice(entry: Parted): NoticeShown {
   return { icon: parts.status, tone: parts.tone, words: parts.words };
 }
 
-export interface RuleShown {
+interface RuleShown {
   readonly words: string;
   readonly tokens: string | null;
 }
@@ -145,7 +145,7 @@ export function readRule(entry: Parted): RuleShown {
     : { words: text, tokens: null };
 }
 
-export interface TaskCard {
+interface TaskCard {
   readonly status: ShownStatus | null;
   readonly id: string;
   readonly title: string;

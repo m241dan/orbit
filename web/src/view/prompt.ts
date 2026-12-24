@@ -3,9 +3,9 @@ import type { PromptFile } from "./attachments";
 import { conversationLanes } from "./tabs";
 import { PLANNER } from "./transcript";
 
-export const PLANNER_LABEL = "Planner";
+const PLANNER_LABEL = "Planner";
 
-export const READ_ONLY_MARK = "read-only";
+const READ_ONLY_MARK = "read-only";
 
 export const RECIPIENT_LABEL = "Next conversation";
 
@@ -37,7 +37,7 @@ export function promptTitle(role: string, busy: boolean, readOnly: boolean): str
   return ["Prompt", role, ...marks].join(" · ");
 }
 
-export function busyNote(label: string, answering: string | null): string {
+function busyNote(label: string, answering: string | null): string {
   return `${answering ?? label} is busy`;
 }
 

@@ -3,17 +3,17 @@ import { type Arguments, diffChange } from "./diffs";
 import { type EntryKind, textLines } from "./transcript";
 import { countNoun, cutText } from "./wording";
 
-export const TOOL_CALL_SUMMARY_LIMIT = 120;
+const TOOL_CALL_SUMMARY_LIMIT = 120;
 
-export const REPLY_LIMIT = 60;
+const REPLY_LIMIT = 60;
 
 const ORBIT_TOOL_PREFIX = "mcp__orbit__";
 
 const ORBIT_TOOL_FIELDS = ["summary", "title", "note", "reason", "name"];
 
-export type ToolCallStatus = "running" | "passed" | "failed" | "no_result";
+type ToolCallStatus = "running" | "passed" | "failed" | "no_result";
 
-export type CallKind = "tool" | "request";
+type CallKind = "tool" | "request";
 
 export interface ToolCall {
   readonly callId: string;
@@ -74,7 +74,7 @@ const KEY_ARGUMENTS: Readonly<Record<string, (args: Arguments) => string | null>
   TodoWrite: todos,
 };
 
-export function pythonJson(value: unknown): string {
+function pythonJson(value: unknown): string {
   if (Array.isArray(value)) {
     return `[${value.map(pythonJson).join(", ")}]`;
   }
@@ -130,7 +130,7 @@ export function describeCallArgument(name: string, args: Arguments, orbitTool?: 
   return cutText(argument, TOOL_CALL_SUMMARY_LIMIT);
 }
 
-export function toolCallTitle(name: string, args: Arguments, orbitTool?: string): string {
+function toolCallTitle(name: string, args: Arguments, orbitTool?: string): string {
   return Object.keys(args).length === 0 ? name : toolCallSummary(name, args, orbitTool);
 }
 
@@ -155,7 +155,7 @@ export function endToolCall(call: ToolCall): ToolCall {
   return call.status === "running" ? { ...call, status: "no_result" } : call;
 }
 
-export function lineCount(text: string): string {
+function lineCount(text: string): string {
   return countNoun(textLines(text).length, "line");
 }
 
@@ -169,7 +169,7 @@ const SEARCH_NOTES: readonly RegExp[] = [
 
 const EXIT_CODE = /^Exit code (\d+)\b/m;
 
-export type FinishedResult =
+type FinishedResult =
   | { readonly tone: "ok" | "err"; readonly words: string }
   | { readonly tone: "change"; readonly added: number; readonly removed: number | null };
 

@@ -3,7 +3,7 @@ import type { EventEnvelope } from "../protocol";
 import type { AppEvent } from "../state/app";
 import type { CommandDesk } from "./desk";
 
-export interface ReceivedDeps {
+interface ReceivedDeps {
   readonly desk: Pick<CommandDesk, "answer">;
   readonly dispatch: (event: AppEvent) => void;
   readonly clock: Pick<Clock, "now">;

@@ -4,7 +4,7 @@ import { readChosen, startCommand, wordUpdated } from "../view/batchStart";
 import type { Binding } from "./bindings";
 import type { CommandDesk } from "./desk";
 
-export interface BatchStartDeps {
+interface BatchStartDeps {
   readonly desk: Pick<CommandDesk, "send">;
   readonly dispatch: (event: AppEvent) => void;
   readonly read: () => AppState;

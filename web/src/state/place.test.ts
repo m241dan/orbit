@@ -1,6 +1,5 @@
 import type { Snapshot } from "../protocol";
 import {
-  attachActive,
   isAwaiting,
   isSamePlace,
   losePlace,
@@ -111,17 +110,6 @@ test("the session viewed is named as the catalog names it, else as its snapshot 
 
   expect(viewedName(on, SERVED)).toBe("renamed");
   expect(viewedName(on, [])).toBe("two");
-});
-
-test("attaching to a workspace's active session names it; none without one", () => {
-  const sessions = [{ id: "s1" }, { id: "s2", active: true }];
-
-  expect(attachActive({ id: "w1", sessions })).toEqual({
-    type: "attach",
-    workspace: "w1",
-    session: "s2",
-  });
-  expect(attachActive({ id: "w1", sessions: [{ id: "s1", active: false }] })).toBeNull();
 });
 
 test("places are the same when they view the same session on the same workspace", () => {

@@ -27,7 +27,7 @@ const FOLLOWING: Place = { following: true };
 
 const IGNORED = () => {};
 
-export interface ConversationActions {
+interface ConversationActions {
   readonly onTab?: (key: string | null) => void;
   readonly onMark?: (id: number) => void;
   readonly onToggle?: (id: number) => void;

@@ -8,11 +8,11 @@ export type FlowWindow = "live" | "session";
 /** 30 minutes, in milliseconds. */
 export const LIVE_WINDOW = 30 * 60_000;
 
-export const EDGE_FADE = 0.4;
+const EDGE_FADE = 0.4;
 
-export const FADE_STEPS = 12;
+const FADE_STEPS = 12;
 
-export const FADE_STEP = LIVE_WINDOW / FADE_STEPS;
+const FADE_STEP = LIVE_WINDOW / FADE_STEPS;
 
 export type TaskAge = "in flight" | "recent" | "history";
 
@@ -46,7 +46,7 @@ export function fadeByAge(task: TaskState, now: number): number {
   return 1 - ((1 - EDGE_FADE) * measureAge(task, now)) / LIVE_WINDOW;
 }
 
-export function findFadeStepStart(now: number): number {
+function findFadeStepStart(now: number): number {
   return Math.floor(now / FADE_STEP) * FADE_STEP;
 }
 
@@ -65,7 +65,7 @@ export function isLanded(place: FlowPlace): boolean {
   return place.station === "done";
 }
 
-export function listHistory<T extends AgedTask>(tasks: readonly T[], now: number): T[] {
+function listHistory<T extends AgedTask>(tasks: readonly T[], now: number): T[] {
   return tasks.filter(
     ({ task, place }) => isLanded(place) && findTaskAge(task, place, now) === "history",
   );
@@ -76,7 +76,7 @@ export interface FlowHistory {
   readonly tasks: readonly TitledTask[];
 }
 
-export interface LiveSplit<T> {
+interface LiveSplit<T> {
   readonly history: T[];
   readonly rest: T[];
 }

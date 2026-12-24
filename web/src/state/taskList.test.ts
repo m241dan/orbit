@@ -3,13 +3,7 @@ import { type TaskStatus, titleTaskList } from "../view/tasks";
 import type { AppEvent, AppState } from "./app";
 import { decideAccept, findHeldTaskRow, findMarkedTaskRow, INITIAL_STATE, reduce } from "./app";
 import { NEW_TASK_ROW } from "./taskList";
-import {
-  buildShownTaskList,
-  findFollowedTask,
-  findRowContext,
-  listShownTasks,
-  listTaskRows,
-} from "./taskRows";
+import { buildShownTaskList, listShownTasks } from "./taskRows";
 
 const AGENTS = [
   { name: "planner", label: "Planner", conversational: true, lane: "planner" },
@@ -80,21 +74,21 @@ function click(id: string): AppEvent {
 
 test("a session's tasks show as rows, kept current by TasksChanged and TaskChanged", () => {
   const state = viewing();
-  expect(listTaskRows(state).map((row) => `${row.id} ${row.status}`)).toEqual([
+  expect(buildShownTaskList(state).rows.map((row) => `${row.id} ${row.status}`)).toEqual([
     "7 completed",
     "12 running",
     "13 pending",
     "40 error",
   ]);
   const changed = after(state, received({ type: "task_changed", task: task("12", "verifying") }));
-  expect(listTaskRows(changed)[1]?.status).toBe("verifying");
+  expect(buildShownTaskList(changed).rows[1]?.status).toBe("verifying");
   const listed = after(state, received({ type: "tasks_changed", tasks: [task("1")] }));
-  expect(listTaskRows(listed).map((row) => row.id)).toEqual(["1"]);
+  expect(buildShownTaskList(listed).rows.map((row) => row.id)).toEqual(["1"]);
 });
 
 test("a row's details read the workspace's skills and the tasks waiting to merge", () => {
   const state = viewing([task("7", "completed")], { waiting_to_merge: ["7"] });
-  expect(listTaskRows(state)[0]?.details).toBe(
+  expect(buildShownTaskList(state).rows[0]?.details).toBe(
     "default · read + web · skills: code-style + layers · waiting to merge",
   );
   const lifted = after(
@@ -137,7 +131,7 @@ test("the task about to run says it waits for a coder, as its session's activity
       ],
     }),
   );
-  expect(listTaskRows(state)[0]?.details).toMatch(/ · waiting: 2 coders busy · /);
+  expect(buildShownTaskList(state).rows[0]?.details).toMatch(/ · waiting: 2 coders busy · /);
 });
 
 test("a click holds the list on its row; j moves, a new running task doesn't, esc follows", () => {
@@ -218,7 +212,7 @@ test("scrolling the list holds it without giving its keys or its highlight a row
   const held = after(onActive, "taskListHeld");
   expect(findHeldTaskRow(held)).toBeNull();
   expect(findMarkedTaskRow(held)).toBeNull();
-  expect(findFollowedTask(held)).toBeNull();
+  expect(buildShownTaskList(held).follows).toBeNull();
   expect(titleTaskList(held.taskList.following, held.taskList.lane)).toBe("Task list · held");
 });
 
@@ -234,7 +228,7 @@ test.each<[string, AppEvent]>([
 ])("%s lets a list a scroll held follow the active task again", (_, event) => {
   const released = after(viewing(), "taskListHeld", event);
   expect(released.taskList.following).toBe("following");
-  expect(findFollowedTask(released)).toBe("12");
+  expect(buildShownTaskList(released).follows).toBe("12");
 });
 
 test("picking the row a scrolled list left highlighted picks it without editing it", () => {
@@ -249,7 +243,7 @@ test("esc on a list a click picked follows again", () => {
   const following = after(viewing(), click("40"), "taskListEscaped");
   expect(following.taskList.following).toBe("following");
   expect(findHeldTaskRow(following)).toBeNull();
-  expect(findFollowedTask(following)).toBe("12");
+  expect(buildShownTaskList(following).follows).toBe("12");
 });
 
 test("L narrows the list to each lane its tasks run in, then shows them all again", () => {
@@ -361,17 +355,13 @@ test.each<[string, AppState, string | null]>([
   ],
   ["a held list", after(viewing(), "taskListHeld"), null],
 ])("the list follows, with %s, the topmost active task shown", (_, state, followed) => {
-  expect(findFollowedTask(state)).toBe(followed);
+  expect(buildShownTaskList(state).follows).toBe(followed);
 });
 
 test("off any workspace, the rows read no roles, waits or skills", () => {
-  expect(findRowContext(INITIAL_STATE)).toEqual({
-    agents: [],
-    waits: [],
-    waitingToMerge: [],
-    mappedSkills: [],
-    tasks: [],
-  });
+  const tasks = [task("7", "completed")];
+  const off = { ...INITIAL_STATE, conversation: { ...INITIAL_STATE.conversation, tasks } };
+  expect(buildShownTaskList(off).rows[0]?.details).toBe("default · read + web");
 });
 
 test("accepting a listed draft is an accept_task command", () => {
@@ -399,16 +389,16 @@ test("Reviews shows the review tasks alone, a fix indented only under a task sho
   const work = viewing(TABBED);
   const reviews = after(work, REVIEWS);
 
-  expect(listTaskRows(work).map((row) => [row.id, row.fix])).toEqual([
+  expect(buildShownTaskList(work).rows.map((row) => [row.id, row.fix])).toEqual([
     ["1", false],
     ["4", false],
   ]);
-  expect(listTaskRows(reviews).map((row) => [row.id, row.fix])).toEqual([
+  expect(buildShownTaskList(reviews).rows.map((row) => [row.id, row.fix])).toEqual([
     ["2", false],
     ["3", true],
   ]);
-  expect(findFollowedTask(reviews)).toBe("2");
-  expect(findFollowedTask(work)).toBeNull();
+  expect(buildShownTaskList(reviews).follows).toBe("2");
+  expect(buildShownTaskList(work).follows).toBeNull();
 });
 
 test("on Reviews the keys move among its rows, with no + new task row", () => {
@@ -451,8 +441,8 @@ test("on Reviews the list follows the topmost active task in the drawn groups' o
     REVIEWS,
   );
 
-  expect(listTaskRows(reviews).map((row) => row.id)).toEqual(["3", "2", "1"]);
-  expect(findFollowedTask(reviews)).toBe("3");
+  expect(buildShownTaskList(reviews).rows.map((row) => row.id)).toEqual(["3", "2", "1"]);
+  expect(buildShownTaskList(reviews).follows).toBe("3");
   expect(buildShownTaskList(reviews).follows).toBe("3");
 });
 
@@ -474,7 +464,7 @@ test("L narrows by the lanes of the tab's tasks alone", () => {
 test("Checks shows no task list, so its keys find no row", () => {
   const checks = after(viewing(TABBED), { kind: "panelViewShown", view: "checks" });
 
-  expect(listTaskRows(checks)).toEqual([]);
+  expect(buildShownTaskList(checks).rows).toEqual([]);
   expect(after(checks, DOWN).taskList.highlighted).toBeNull();
 });
 

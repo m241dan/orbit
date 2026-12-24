@@ -29,7 +29,7 @@ export interface TaskEditor {
   readonly stage: EditorStage;
 }
 
-export type EditorStage = "editing" | "saving";
+type EditorStage = "editing" | "saving";
 
 export type TextField = "title" | "body" | "skills";
 
@@ -107,7 +107,7 @@ export function noteEditor(editor: TaskEditor, note: string | null): TaskEditor 
   return { ...editor, note, stage: "editing" };
 }
 
-export function buildTaskSpec(editor: TaskEditor): TaskSpec | null {
+function buildTaskSpec(editor: TaskEditor): TaskSpec | null {
   if (editor.title.trim() === "") {
     return null;
   }

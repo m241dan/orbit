@@ -1,20 +1,20 @@
 import type { TriggerEntry } from "../protocol";
 import { type AppState, isPageOpen } from "./app";
 
-export interface TriggerKey {
+interface TriggerKey {
   readonly key: string;
   readonly trigger: string;
   readonly whileTyping: boolean;
 }
 
-export const TRIGGER_KEYS: readonly TriggerKey[] = [
+const TRIGGER_KEYS: readonly TriggerKey[] = [
   { key: "ctrl+g", trigger: "super-review", whileTyping: true },
   { key: "ctrl+d", trigger: "knowledge-review", whileTyping: false },
   { key: "ctrl+u", trigger: "knowledge-sweep", whileTyping: false },
   { key: "ctrl+a", trigger: "overview", whileTyping: false },
 ];
 
-export interface BoundTrigger extends TriggerKey {
+interface BoundTrigger extends TriggerKey {
   readonly label: string;
 }
 

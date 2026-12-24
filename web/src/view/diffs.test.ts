@@ -1,4 +1,8 @@
-import { diffChange, EDIT_SEPARATOR, fileDiff, lineDiff } from "./diffs";
+import { diffChange, EDIT_SEPARATOR, fileDiff } from "./diffs";
+
+function listEditLines(old: string, next: string): readonly string[] | undefined {
+  return fileDiff("Edit", { file_path: "a.py", old_string: old, new_string: next })?.lines;
+}
 
 test.each([
   ["a\nb\nc", "a\nB\nc\nd", [2, 1]],
@@ -56,15 +60,15 @@ test.each([
 });
 
 test("unchanged lines are kept around the removed then added ones", () => {
-  expect(lineDiff("a\nb\nc", "a\nB\nc\nd")).toEqual([" a", "-b", "+B", " c", "+d"]);
+  expect(listEditLines("a\nb\nc", "a\nB\nc\nd")).toEqual([" a", "-b", "+B", " c", "+d"]);
 });
 
 test("removing everything marks each line removed", () => {
-  expect(lineDiff("a\nb", "")).toEqual(["-a", "-b"]);
+  expect(listEditLines("a\nb", "")).toEqual(["-a", "-b"]);
 });
 
 test("lines matched as difflib matches them are unchanged in the diff", () => {
-  expect(lineDiff("x\na\ny\na", "a\nx\na")).toEqual(["+a", " x", " a", "-y", "-a"]);
+  expect(listEditLines("x\na\ny\na", "a\nx\na")).toEqual(["+a", " x", " a", "-y", "-a"]);
 });
 
 test("an edit diffs its old string against its new one", () => {

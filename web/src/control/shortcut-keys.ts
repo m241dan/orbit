@@ -1,7 +1,7 @@
 import type { AppEvent } from "../state/app";
 import type { Binding } from "./bindings";
 
-export interface ShortcutsDeps {
+interface ShortcutsDeps {
   readonly dispatch: (event: AppEvent) => void;
 }
 

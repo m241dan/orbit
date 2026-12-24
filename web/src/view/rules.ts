@@ -27,7 +27,7 @@ export function durationText(seconds: number): string {
   return minutes > 0 ? `${minutes}m${padded(secs)}s` : `${secs}s`;
 }
 
-export function usageText(usage: Usage): string {
+function usageText(usage: Usage): string {
   const read =
     (usage.input_tokens ?? 0) +
     (usage.cache_creation_input_tokens ?? 0) +
@@ -76,7 +76,7 @@ export interface DrawnRule {
   readonly elapsed: number | null;
 }
 
-export interface ExitRule {
+interface ExitRule {
   readonly shown: Shown;
   readonly replaces: boolean;
 }

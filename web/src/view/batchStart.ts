@@ -15,7 +15,7 @@ export const CHOOSE_FILES_LABEL = "Batch file and repository list";
 export const START_LABEL = "Start";
 export const BACK_LABEL = "Back";
 export const START_BATCH_HINT = "enter start · esc back";
-export const CHOOSE_NOTE =
+const CHOOSE_NOTE =
   "Choose the batch file and the repository list it names, together, or drop them here.";
 
 export interface ChosenFile {
@@ -77,7 +77,7 @@ function nameFile(path: string): string {
 }
 
 /** Relative and `~` entries: only the side that knows where the list is could make them absolute. */
-export function findUnanchored(entries: readonly string[]): string[] {
+function findUnanchored(entries: readonly string[]): string[] {
   return entries
     .filter((entry) => classifyEntry(entry) === "path" && !entry.startsWith("/"))
     .map((entry) => `${entry}: give an absolute path on the server's host or a URL`);
@@ -96,11 +96,11 @@ export function wordChosen(batch: ChosenBatch): string {
   }
 }
 
-export function wordFileError(error: BatchFileError): string {
+function wordFileError(error: BatchFileError): string {
   return error.problems.map((problem) => `error: ${problem}`).join("\n");
 }
 
-export function wordChecked(spec: BatchTable): string {
+function wordChecked(spec: BatchTable): string {
   const repos = countNoun(spec.repos.length, "repository", "repositories");
   const stages = countNoun(Array.isArray(spec.stages) ? spec.stages.length : 0, "stage");
   const counts = `${repos}, ${stages}.`;

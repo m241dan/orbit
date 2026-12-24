@@ -3,9 +3,12 @@ import { type MeasureInView, measureInBrowser } from "../link/inView";
 import type { CommandEnvelope } from "../protocol";
 import { type FakeSocket, fakeDeps } from "../testing/fakes";
 import { WORKSPACE_ROLES } from "../testing/tabs";
-import { APPROVAL_TITLE, TOOL_CALL_TITLE } from "../view/approvals";
 import { App } from "./App";
 import { startLink } from "./connect";
+
+const APPROVAL_TITLE = "Consultation past the hourly limit";
+
+const TOOL_CALL_TITLE = "Tool call waiting for approval";
 
 type Socket = () => FakeSocket;
 

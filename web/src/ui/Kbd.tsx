@@ -2,7 +2,7 @@
  * `hidden` on a button or menu item whose title carries the key; `read` standing alone in running
  * text that would lack it.
  */
-export type KbdReading = "hidden" | "read";
+type KbdReading = "hidden" | "read";
 
 /** `name` as `docs/web/keys.md` names it (`ctrl+r`). */
 export function Kbd({

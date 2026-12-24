@@ -1,15 +1,13 @@
 import type { LinkState } from "../link/state";
+import type { AppEvent } from "./app";
 import {
-  type ChoiceEvent,
   chooseEvent,
   computeLostDelay,
   DISCONNECT,
   describeLink,
   describeLinkPill,
   findLinkNotice,
-  KEEP_TRYING,
   type LinkPill,
-  LOST_AFTER_MS,
   RECONNECT,
 } from "./link";
 
@@ -56,16 +54,16 @@ test.each<[LinkState | null, LinkPill]>([
 });
 
 test("the user is asked two minutes after the link went down, at once if that's past", () => {
-  expect(computeLostDelay(1000, 1000)).toBe(LOST_AFTER_MS);
+  expect(computeLostDelay(1000, 1000)).toBe(120_000);
   expect(computeLostDelay(1000, 61_000)).toBe(60_000);
-  expect(computeLostDelay(0, LOST_AFTER_MS * 2)).toBe(0);
+  expect(computeLostDelay(0, 240_000)).toBe(0);
 });
 
 test("a link down two minutes asks whether to keep trying or disconnect", () => {
   expect(findLinkNotice({ kind: "reconnecting", url: URL, since: 0 }, "lost")).toEqual({
     title: "Lost the control plane at wss://cp/",
     message: "Orbit has been trying to reconnect to wss://cp/ for two minutes.",
-    choices: [KEEP_TRYING, DISCONNECT],
+    choices: ["Keep trying", DISCONNECT],
   });
 });
 
@@ -73,7 +71,7 @@ test("a stopped control plane asks whether to keep trying, Keep trying first", (
   expect(findLinkNotice({ kind: "reconnecting", url: URL, since: 0 }, "stopped")).toEqual({
     title: "The control plane stopped",
     message: "The control plane at wss://cp/ is shutting down. Orbit keeps trying to reconnect.",
-    choices: [KEEP_TRYING, DISCONNECT],
+    choices: ["Keep trying", DISCONNECT],
   });
 });
 
@@ -113,8 +111,8 @@ test("a link up, retrying unasked, or yet to be reported shows no modal", () => 
   expect(findLinkNotice(null, "lost")).toBeNull();
 });
 
-test.each<[string, ChoiceEvent]>([
-  [KEEP_TRYING, { kind: "keptTrying" }],
+test.each<[string, AppEvent]>([
+  ["Keep trying", { kind: "keptTrying" }],
   [DISCONNECT, { kind: "disconnected" }],
   [RECONNECT, { kind: "reconnected" }],
   ["anything else", { kind: "reconnected" }],

@@ -7,10 +7,10 @@ import {
   conversationWithEarlier,
   findOldestSeq,
   isOldestDropped,
+  listTabWorking,
   MAX_ENTRIES,
   NO_CONVERSATION,
   showRefusal,
-  workingIn,
 } from "./conversation";
 
 type Payload = EventEnvelope["payload"];
@@ -133,7 +133,7 @@ test("a call whose entry was dropped no longer runs there, and finishing shows i
 
   expect(dropped.entries.some((entry) => entry.id === 1)).toBe(false);
   expect(dropped.calls).toEqual({});
-  expect(workingIn(dropped)[0]?.calls).toEqual([]);
+  expect(listTabWorking(dropped, null)[0]?.calls).toEqual([]);
 
   const shown = live(dropped, MAX_ENTRIES + 3, [output("k1")]);
 

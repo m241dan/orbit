@@ -72,7 +72,7 @@ export function isTyping(target: EventTarget | null): boolean {
   return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
 }
 
-export function worksWhileTyping(binding: Binding, typing: boolean): boolean {
+function worksWhileTyping(binding: Binding, typing: boolean): boolean {
   return !typing || binding.whileTyping === true;
 }
 

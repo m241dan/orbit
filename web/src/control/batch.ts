@@ -24,7 +24,7 @@ export const BATCH_ACT_KEYS: Readonly<Record<BatchAction, string>> = {
 
 export const BATCH_BACK_KEY = "esc";
 
-export interface BatchDeps {
+interface BatchDeps {
   readonly desk: Pick<CommandDesk, "send">;
   readonly dispatch: (event: AppEvent) => void;
   readonly read: () => AppState;

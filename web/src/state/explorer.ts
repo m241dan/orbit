@@ -10,7 +10,7 @@ import {
 import { keptHighlight } from "../view/keptHighlight";
 import { changeOpen } from "./open";
 
-export type ListingAsked =
+type ListingAsked =
   | { readonly kind: "shown" }
   | {
       readonly kind: "awaited";
@@ -18,7 +18,7 @@ export type ListingAsked =
       readonly held: DirectoryListing | null;
     };
 
-export type Completing =
+type Completing =
   | { readonly kind: "idle" }
   | {
       readonly kind: "awaited";

@@ -11,7 +11,7 @@ export interface MenuItem {
   readonly act: () => void;
 }
 
-export interface MenuButton {
+interface MenuButton {
   readonly content: ReactNode;
   readonly className: string;
   readonly title?: string;

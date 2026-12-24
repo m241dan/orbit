@@ -1,6 +1,5 @@
 import type { ApprovalRequested, ToolCallHeld } from "../protocol";
 import {
-  APPROVAL_TITLE,
   askHeld,
   askHeldCard,
   buildDecision,
@@ -11,8 +10,6 @@ import {
   nameHeld,
   placeHeld,
   queueHeld,
-  showArguments,
-  TOOL_CALL_TITLE,
   tellDecided,
   tellHeld,
   wordMoreHeld,
@@ -45,7 +42,7 @@ function call(
 }
 
 test("a consultation is asked about with its asker, consultant, title and count", () => {
-  expect(nameHeld(request(1))).toBe(APPROVAL_TITLE);
+  expect(nameHeld(request(1))).toBe("Consultation past the hourly limit");
   expect(askHeld(request(1))).toBe(
     "The planner wants to ask the experimenter: 'Check X'. It has asked 6 times this hour.",
   );
@@ -58,7 +55,7 @@ test("a consultation is asked about with its asker, consultant, title and count"
 });
 
 test("a held call is asked about with its role, tool and arguments", () => {
-  expect(nameHeld(call(1))).toBe(TOOL_CALL_TITLE);
+  expect(nameHeld(call(1))).toBe("Tool call waiting for approval");
   expect(askHeld(call(1))).toBe(
     'The coder wants to call github__create_issue with {"title": "Flaky test"}.',
   );
@@ -66,13 +63,15 @@ test("a held call is asked about with its role, tool and arguments", () => {
 });
 
 test("long arguments are cut short and short ones kept, a space after each comma and colon", () => {
-  const shown = showArguments({
-    title: "t".repeat(100),
-    labels: ["bug", 2, null, true],
-    body: { text: "b".repeat(80) },
-  });
+  const { input } = askHeldCard(
+    call(1, {
+      title: "t".repeat(100),
+      labels: ["bug", 2, null, true],
+      body: { text: "b".repeat(80) },
+    }),
+  );
 
-  expect(shown).toBe(
+  expect(input).toBe(
     `{"title": "${"t".repeat(59)}…", "labels": ["bug", 2, null, true], ` +
       `"body": "{\\"text\\": \\"${"b".repeat(49)}…"}`,
   );
@@ -136,7 +135,7 @@ test("following those held drops the one asked once it isn't", () => {
 });
 
 test("an argument with no JSON of its own shows as null", () => {
-  expect(showArguments({ missing: undefined })).toBe('{"missing": null}');
+  expect(askHeldCard(call(1, { missing: undefined })).input).toBe('{"missing": null}');
 });
 
 test.each([

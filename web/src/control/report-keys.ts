@@ -17,22 +17,18 @@ export const COPY_REPORT_KEY = "y";
 
 export const BACK_TO_REPORTS_KEY = "esc";
 
-export interface ReportsDeps {
+interface ReportsDeps {
   readonly desk: Pick<CommandDesk, "send">;
   readonly dispatch: (event: AppEvent) => void;
   readonly clipboard: Clipboard;
   readonly read: () => AppState;
 }
 
-function showRefusal(dispatch: (event: AppEvent) => void): (message: string) => void {
-  return (message) => dispatch({ kind: "refusalShown", message });
-}
-
 export function deleteReport(deps: Pick<ReportsDeps, "desk" | "dispatch">, id: number): void {
   const dispatch = deps.dispatch;
   deps.desk.send(
     { type: "delete_report", id },
-    { accepted: () => dispatch({ kind: "reportDeleted", id }), why: showRefusal(dispatch) },
+    { accepted: () => dispatch({ kind: "reportDeleted", id }) },
   );
 }
 
@@ -132,6 +128,6 @@ export class ReportsControl {
   }
 
   #send(command: Command): void {
-    this.#deps.desk.send(command, { why: showRefusal(this.#deps.dispatch) });
+    this.#deps.desk.send(command);
   }
 }

@@ -6,7 +6,7 @@ import type { CommandDesk } from "./desk";
 import { bindMoves } from "./moves";
 
 /** `whileTyping` where the prompt doesn't take the key itself. */
-export interface PickerKey {
+interface PickerKey {
   readonly picker: PickerKind;
   readonly key: string;
   readonly description: string;
@@ -17,14 +17,14 @@ export interface PickerKey {
  * While typing, `ctrl+y` is the prompt's redo and `ctrl+e` moves to the line's end, so they open
  * nothing there.
  */
-export const PICKER_KEYS: readonly PickerKey[] = [
+const PICKER_KEYS: readonly PickerKey[] = [
   { picker: "model", key: PICKER_KEYS_BY_KIND.model, description: "Model", whileTyping: true },
   { picker: "level", key: PICKER_KEYS_BY_KIND.level, description: "Tools", whileTyping: true },
   { picker: "effort", key: PICKER_KEYS_BY_KIND.effort, description: "Effort", whileTyping: false },
   { picker: "depth", key: PICKER_KEYS_BY_KIND.depth, description: "Depth", whileTyping: false },
 ];
 
-export interface SettingsDeps {
+interface SettingsDeps {
   readonly desk: Pick<CommandDesk, "send">;
   readonly dispatch: (event: AppEvent) => void;
   readonly read: () => AppState;
@@ -61,9 +61,7 @@ export class SettingsControl {
     }
     const { dispatch, desk } = this.#deps;
     dispatch({ kind: "settingsClosed" });
-    desk.send(decideSettingsPick(state, picker, index), {
-      why: (message) => dispatch({ kind: "refusalShown", message }),
-    });
+    desk.send(decideSettingsPick(state, picker, index));
   }
 
   keys(): Binding[] {

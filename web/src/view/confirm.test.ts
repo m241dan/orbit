@@ -1,11 +1,4 @@
-import {
-  confirmRelease,
-  confirmReset,
-  findPrimaryChoice,
-  noticeConfirm,
-  resetMessage,
-  wordUndone,
-} from "./confirm";
+import { confirmRelease, confirmReset, findPrimaryChoice, noticeConfirm } from "./confirm";
 
 test("the planner's reset says its role is read again", () => {
   expect(confirmReset("planner")).toEqual({
@@ -19,7 +12,7 @@ test("the planner's reset says its role is read again", () => {
 });
 
 test("another role's reset doesn't say its role is read again", () => {
-  expect(resetMessage("architect")).toBe(
+  expect(confirmReset("architect").message).toBe(
     "The architect's conversation ends, and the next prompt starts a fresh one. Draft tasks stay.",
   );
 });
@@ -44,7 +37,12 @@ test.each([
   [[], ["a", "b", "c"], "the findings from a, b and c aren't fixed"],
   [[], [], ""],
 ])("the sets %j and lenses %j leave undone %j", (sets, lenses, words) => {
-  expect(wordUndone(sets, lenses)).toBe(words);
+  const holds = [
+    ...sets.map((set) => ({ set, commit: "abc", reason: "failed" })),
+    ...lenses.map((set) => ({ set, commit: "abc", reason: "blocking finding", finding: "Fix" })),
+  ];
+
+  expect(confirmRelease(holds).message).toBe(`${words}.`);
 });
 
 test("a confirmation shows its keys, cancelling first", () => {

@@ -13,7 +13,7 @@ import { Kbd } from "./Kbd";
 import { type NavListActions, NavListing } from "./NavLists";
 import { NavRail } from "./NavRail";
 
-export interface NavActions {
+interface NavActions {
   readonly onReports: () => void;
   readonly onTheme: () => void;
   readonly onDisconnect: () => void;

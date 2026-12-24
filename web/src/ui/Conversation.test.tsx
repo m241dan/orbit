@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { TaskState, ToolCallHeld } from "../protocol";
 import type { Entry } from "../state/conversation";
 import { type Browsing, NO_BROWSING } from "../view/browsing";
-import { ALL_TAB, type Tab } from "../view/tabs";
+import { findShownTab, type Tab } from "../view/tabs";
 import { readCallResult, type ToolCall } from "../view/toolCalls";
 import { type EntryKind, type Shown, showNotice } from "../view/transcript";
 import type { Working } from "../view/working";
@@ -46,6 +46,8 @@ function entry(id: number, kind: EntryKind, text: string, fields: Partial<Entry>
 function made(id: number, shown: Shown, fields: Partial<Entry> = {}): Entry {
   return entry(id, shown.kind, shown.text, { parts: shown.parts, ...fields });
 }
+
+const ALL_TAB = findShownTab([], null);
 
 const CODER_TAB: Tab = { ...ALL_TAB, key: "coder", name: "coder" };
 

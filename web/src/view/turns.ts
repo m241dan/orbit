@@ -10,19 +10,19 @@ export interface Turns {
 
 export const NO_TURNS: Turns = { steps: {}, started: {}, agentSince: {}, drawn: {} };
 
-export interface FinishedTurn {
+interface FinishedTurn {
   readonly answer: readonly number[];
   readonly elapsed: number | null;
 }
 
-export interface ExitedAgent {
+interface ExitedAgent {
   readonly answers: readonly (readonly [turn: string, answer: readonly number[]])[];
   readonly drawn: DrawnRule | null;
   readonly elapsed: number | null;
 }
 
 /** Turn ids needn't be unique across agents. */
-export function turnKey(agent: string | null, turn: string): string {
+function turnKey(agent: string | null, turn: string): string {
   return JSON.stringify([agent, turn]);
 }
 

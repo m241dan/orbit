@@ -68,7 +68,7 @@ function findBlocks(oldLines: readonly string[], newLines: readonly string[]): B
 }
 
 /** Lines match as Python's `difflib.SequenceMatcher` matches them, with no junk. */
-export function lineDiff(old: string, next: string): string[] {
+function lineDiff(old: string, next: string): string[] {
   const oldLines = textLines(old);
   const newLines = textLines(next);
   const ends: Block[] = [[oldLines.length, newLines.length, 0]];
@@ -89,7 +89,7 @@ function blockEnd([oldAt, newAt, size]: Block): readonly [number, number] {
 
 export const EDIT_SEPARATOR = "⋯";
 
-export interface FileDiff {
+interface FileDiff {
   readonly path: string;
   readonly lines: readonly string[];
 }

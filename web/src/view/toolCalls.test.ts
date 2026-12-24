@@ -3,14 +3,12 @@ import {
   describeCallArgument,
   endToolCall,
   finishToolCall,
-  lineCount,
   readCallKind,
   readCallResult,
   readRequestReply,
   startToolCall,
   type ToolCall,
   toolCallSummary,
-  toolCallTitle,
 } from "./toolCalls";
 
 test.each([
@@ -46,7 +44,8 @@ test("a call the backend names orbit's tool is summed up as orbit's, under any r
     "complete_task Fix it",
   );
   expect(describeCallArgument("@orbit/give_up", { reason: "Blocked" }, "give_up")).toBe("Blocked");
-  expect(toolCallTitle("@orbit/get_task", {}, "get_task")).toBe("@orbit/get_task");
+  const bare = { ...started, name: "@orbit/get_task", arguments: {}, orbit_tool: "get_task" };
+  expect(startToolCall(bare).summary).toBe("@orbit/get_task");
 });
 
 test("a started call the backend names orbit's tool keeps orbit's name and is summed up as it", () => {
@@ -105,8 +104,8 @@ test("a summary keeps 120 characters and cuts 121 with an ellipsis", () => {
 });
 
 test("a call without arguments is titled by the tool alone", () => {
-  expect(toolCallTitle("Read", {})).toBe("Read");
-  expect(toolCallTitle("Read", { file_path: "a.py" })).toBe("Read a.py");
+  expect(startToolCall({ ...started, arguments: {} }).summary).toBe("Read");
+  expect(startToolCall(started).summary).toBe("Read a.py");
 });
 
 const started: ToolCallStarted = {
@@ -178,7 +177,7 @@ test.each([
   ["one\ntwo", "2 lines"],
   ["a\fb\nc", "2 lines"],
 ])("%j counts %j", (text, count) => {
-  expect(lineCount(text)).toBe(count);
+  expect(readResult("Read", {}, text, "passed")).toEqual({ tone: "ok", words: count });
 });
 
 function call(name: string, status: ToolCall["status"], output = "", args = {}): ToolCall {

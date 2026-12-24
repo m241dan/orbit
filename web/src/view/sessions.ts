@@ -15,26 +15,26 @@ import { activeSession, coderPlace, findWait } from "./workspaces";
 
 export const SESSIONS_TITLE = "Sessions";
 export const NEW_SESSION_LABEL = "New session";
-export const RESUME_PREFIX = "Resume ";
+const RESUME_PREFIX = "Resume ";
 export const NAME_PLACEHOLDER = "Name (empty: the date and time)";
 export const NAME_LABEL = "Session name";
-export const START_LABEL = "Start";
-export const SAVE_LABEL = "Save";
-export const CURRENT_MARK = "● ";
-export const LOCKED_NOTE = "open in another orbit";
-export const ACTIVE_NOTE = "active";
-export const RUNNING_NOTE = "running";
-export const PAUSED_PREFIX = "run paused";
+const START_LABEL = "Start";
+const SAVE_LABEL = "Save";
+const CURRENT_MARK = "● ";
+const LOCKED_NOTE = "open in another orbit";
+const ACTIVE_NOTE = "active";
+const RUNNING_NOTE = "running";
+const PAUSED_PREFIX = "run paused";
 export const RENAME_LABEL = "Rename";
 export const DELETE_LABEL = "Delete";
 export const DELETE_TITLE = "Delete session";
 export const DELETE_YES = "delete";
-export const OPEN_UNDELETABLE = "Can't delete the open session.";
-export const LIST_HINT = "j/k move · enter open · r rename · x delete · esc close";
-export const STARTUP_HINT = "j/k move · enter open · r rename · x delete · esc back";
-export const NAME_HINT = "enter start · esc back";
-export const RENAME_HINT = "enter rename · esc back";
-export const DEFAULT_RUNTIME = "claude";
+const OPEN_UNDELETABLE = "Can't delete the open session.";
+const LIST_HINT = "j/k move · enter open · r rename · x delete · esc close";
+const STARTUP_HINT = "j/k move · enter open · r rename · x delete · esc back";
+const NAME_HINT = "enter start · esc back";
+const RENAME_HINT = "enter rename · esc back";
+const DEFAULT_RUNTIME = "claude";
 
 const PAUSED_REASONS: Readonly<Record<string, (runtime: string) => string>> = {
   api_unavailable: (runtime) => `: ${runtime}'s API isn't answering; trying again at`,
@@ -42,7 +42,7 @@ const PAUSED_REASONS: Readonly<Record<string, (runtime: string) => string>> = {
 };
 const PAUSED_UNKNOWN = "; starts again at";
 
-export type CountedStatus = NonNullable<TaskState["status"]>;
+type CountedStatus = NonNullable<TaskState["status"]>;
 
 const COUNT_ORDER: readonly CountedStatus[] = [
   "completed",
@@ -56,7 +56,7 @@ const COUNT_ORDER: readonly CountedStatus[] = [
   "draft",
 ];
 
-export interface TaskCount {
+interface TaskCount {
   readonly status: CountedStatus;
   readonly count: number;
 }
@@ -66,13 +66,13 @@ export interface SessionWork {
   readonly cost: string;
 }
 
-export const NO_WORK: SessionWork = { counts: [], cost: "" };
+const NO_WORK: SessionWork = { counts: [], cost: "" };
 
 export const NOTE_SEPARATOR = " · ";
 
 type WaitKind = "waiting_for_coder" | "waiting_for_checks" | "waiting_for_memory";
 
-export type Work = Activity & { readonly kind: Exclude<Activity["kind"], WaitKind> };
+type Work = Activity & { readonly kind: Exclude<Activity["kind"], WaitKind> };
 
 const ACTIVITY_WORDS: Readonly<Record<Work["kind"], string>> = {
   task_run: "a task",
@@ -114,13 +114,13 @@ export interface SessionRow {
   readonly resume: boolean;
 }
 
-export interface NewSessionRow {
+interface NewSessionRow {
   readonly kind: "new";
 }
 
 export type PickerRow = SessionRow | NewSessionRow;
 
-export const NEW_SESSION_ROW: NewSessionRow = { kind: "new" };
+const NEW_SESSION_ROW: NewSessionRow = { kind: "new" };
 
 export interface RowChanges {
   readonly renamable: boolean;
@@ -181,14 +181,14 @@ export function pickerRows(
   return [...rows, NEW_SESSION_ROW];
 }
 
-export function sessionLabel(row: SessionRow, timeZone?: string): string {
+function sessionLabel(row: SessionRow): string {
   const { summary, attached, resume } = row;
   const mark = attached ? CURRENT_MARK : "";
   const name = resume ? RESUME_PREFIX + summary.name : summary.name;
-  return mark + [name, ...details(summary, attached, timeZone)].join(NOTE_SEPARATOR);
+  return mark + [name, ...details(summary, attached)].join(NOTE_SEPARATOR);
 }
 
-export interface LabelPart {
+interface LabelPart {
   readonly text: string;
   readonly active: boolean;
 }
@@ -209,7 +209,7 @@ export function splitSessionLabel(label: string, active: boolean): LabelPart[] {
   ];
 }
 
-export function describeWork(summary: SessionSummary): SessionWork {
+function describeWork(summary: SessionSummary): SessionWork {
   if (!canOpen(summary)) {
     return NO_WORK;
   }
@@ -254,26 +254,22 @@ function wordLocked(name: string, action: string): string {
   return `Can't ${action} "${name}": it's open in another orbit.`;
 }
 
-function details(summary: SessionSummary, attached: boolean, timeZone?: string): string[] {
+function details(summary: SessionSummary, attached: boolean): string[] {
   if ((summary.unreadable ?? null) !== null) {
     return [`unreadable: ${summary.unreadable}`];
   }
-  const when = summary.last_active ? [localTime(summary.last_active, timeZone)] : [];
+  const when = summary.last_active ? [localTime(summary.last_active)] : [];
   if (summary.locked === true) {
     return [...when, LOCKED_NOTE];
   }
-  return [...when, ...stateNotes(summary, attached, timeZone)];
+  return [...when, ...stateNotes(summary, attached)];
 }
 
-export function stateNotes(
-  summary: SessionSummary,
-  attached: boolean,
-  timeZone?: string,
-): string[] {
+function stateNotes(summary: SessionSummary, attached: boolean): string[] {
   return [
     summary.active === true ? ACTIVE_NOTE : "",
     runningNote(summary),
-    pausedWords(summary, timeZone) ?? "",
+    pausedWords(summary) ?? "",
     viewedNote(summary, attached),
   ].filter(Boolean);
 }
@@ -312,7 +308,7 @@ function memoryWait(wait: Activity): string {
   return `waiting for memory: ${gigabytes(free)} free, needs ${gigabytes(needed)}`;
 }
 
-export function gigabytes(count: number): string {
+function gigabytes(count: number): string {
   const tenths = Math.round((count * 10) / GIGABYTE);
   const whole = Math.floor(tenths / 10);
   return tenths % 10 === 0 ? `${whole} GB` : `${whole}.${tenths % 10} GB`;
@@ -356,7 +352,7 @@ export function wordAge(
   return unit === undefined ? "now" : `${Math.floor(age / unit[0])}${unit[1]}`;
 }
 
-export function taskCounts(counts: Readonly<Record<string, number>>): TaskCount[] {
+function taskCounts(counts: Readonly<Record<string, number>>): TaskCount[] {
   return COUNT_ORDER.map((status) => ({ status, count: counts[status] ?? 0 })).filter(
     ({ count }) => count > 0,
   );
@@ -402,7 +398,7 @@ export function startingCommands(name: string | null, viewing: Viewing): (Attach
   return [{ type: "attach", workspace: viewing.workspace, session: viewing.attached }, start];
 }
 
-export type SessionsBoxKind = "list" | "naming" | "renaming";
+type SessionsBoxKind = "list" | "naming" | "renaming";
 
 export function sessionsHint(startup: boolean, box: SessionsBoxKind): string {
   if (box === "naming") {
@@ -433,7 +429,7 @@ export function viewingMark(name: string, active: string | null, running: string
   return `viewing ${name}; ${active} is ${running} (enter to switch when it's idle)`;
 }
 
-export const ACTIVATION_TITLE = "Not the active session";
+const ACTIVATION_TITLE = "Not the active session";
 export const ACTIVATE_CHOICE = "Make this the active session";
 export const JUST_LOOK_CHOICE = "Just look";
 
@@ -441,7 +437,7 @@ export interface ActivationOffer extends ConfirmNotice {
   readonly session: string;
 }
 
-export function wordActivation(viewed: string, open: string, running: string | null): string {
+function wordActivation(viewed: string, open: string, running: string | null): string {
   if (running !== null) {
     return `${open} is ${running}; you can switch once it's idle.`;
   }
@@ -494,7 +490,7 @@ export function wordRunPill(agents: number): RunPill {
   return { words: counted, title: `${run} · ${counted}` };
 }
 
-export function stateWords(activity: readonly Activity[]): string {
+function stateWords(activity: readonly Activity[]): string {
   const wait = findWait(activity);
   const work = activity.filter(isWork);
   if (wait === null) {
@@ -505,7 +501,7 @@ export function stateWords(activity: readonly Activity[]): string {
   return others.length > 0 ? `running ${activityWords(others)} and ${waiting}` : waiting;
 }
 
-export function activityWords(activity: readonly Work[]): string {
+function activityWords(activity: readonly Work[]): string {
   const words = activity.map((each) => ACTIVITY_WORDS[each.kind]);
   return words.length > 0 ? joinInWords(words) : "work";
 }

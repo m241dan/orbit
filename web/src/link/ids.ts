@@ -1,6 +1,6 @@
-export const ID_BYTES = 16;
+const ID_BYTES = 16;
 
-export function uuidFrom(bytes: Uint8Array): string {
+function uuidFrom(bytes: Uint8Array): string {
   if (bytes.length !== ID_BYTES) {
     throw new RangeError(`A UUID takes ${ID_BYTES} bytes, not ${bytes.length}.`);
   }

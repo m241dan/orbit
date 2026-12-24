@@ -1,19 +1,14 @@
 import type { TaskState } from "../protocol";
 import { role, SHIPPED_TRIGGERS, WORKSPACE_ROLES } from "../testing/tabs";
 import {
-  ALL_TAB,
   filterTabEntries,
   findShownTab,
   isGroupStart,
-  isTriggerTab,
   type Layout,
   layOutStrip,
-  listPinnedTabs,
   markUnread,
   NO_LAYOUT,
   NO_SEATING,
-  numberByRole,
-  pinnedKey,
   pinnedKeys,
   type Scope,
   type Seated,
@@ -22,16 +17,15 @@ import {
   seatAgents,
   stepConversation,
   stepTab,
-  tabbedRoles,
   tabKey,
   taskTabKey,
-  triggerTabKey,
-  triggerTabs,
   unseatAgent,
   wordTabDots,
 } from "./tabs";
 
 const SHIPPED: Layout = { triggers: SHIPPED_TRIGGERS, agents: WORKSPACE_ROLES };
+
+const ALL_TAB = findShownTab([], null);
 
 function agent(id: string, agentRole: string, tab: string | null = null): Seated {
   return { agent_id: id, role: agentRole, tab };
@@ -84,21 +78,22 @@ test.each([
   ["coder", "nowhere", "coder"],
   ["architect", null, "architect"],
 ])("an agent in %s from a trigger of the tab %s writes into %s", (agentRole, tab, key) => {
-  expect(pinnedKey(agentRole, tab, pinnedKeys(SHIPPED))).toBe(key);
+  expect(seatInOrder(SHIPPED, agent("agent-1", agentRole, tab)).routes["agent-1"] ?? null).toBe(
+    key,
+  );
 });
 
-test("the triggers' tabs are each named once, in order, and their roles found", () => {
-  expect(triggerTabs(SHIPPED_TRIGGERS)).toEqual([
-    "review",
-    "super-review",
-    "knowledge-review",
-    "overview",
+test("the triggers' tabs are each keyed once, in order, and the roles they queue lose theirs", () => {
+  const keys = layOutStrip(SHIPPED, NO_SEATING, {}, []).map((tab) => [tab.key, tab.group]);
+
+  expect(keys.filter(([, group]) => group === "trigger").map(([key]) => key)).toEqual([
+    "tab:review",
+    "tab:super-review",
+    "tab:knowledge-review",
+    "tab:overview",
   ]);
-  expect(tabbedRoles(SHIPPED_TRIGGERS).has("reviewer")).toBe(true);
-  expect(tabbedRoles(SHIPPED_TRIGGERS).has("coder")).toBe(false);
-  expect(isTriggerTab(triggerTabKey("review"))).toBe(true);
-  expect(isTriggerTab("review")).toBe(false);
-  expect(isTriggerTab(null)).toBe(false);
+  expect(keys.map(([key]) => key)).not.toContain("reviewer");
+  expect(keys.map(([key]) => key)).toContain("coder");
 });
 
 function task(taskRole: string | undefined, origin: string): TaskState {
@@ -119,17 +114,6 @@ test.each([
 
 test("a task not listed notes under All only", () => {
   expect(taskTabKey(null, SHIPPED)).toBeNull();
-});
-
-test("items are named by role, later ones of a key numbered from 2", () => {
-  expect(
-    numberByRole([
-      ["a", "coder"],
-      ["b", "checker"],
-      ["a", "coder"],
-      ["a", "coder"],
-    ]),
-  ).toEqual(["coder", "checker", "coder 2", "coder 3"]);
 });
 
 test("a coder's entries go under coder, and an agent with no pinned tab's under its own", () => {
@@ -315,8 +299,18 @@ test("a trigger listing no roles queues none, and a conversational role with no 
     agents: [{ name: "scout", label: "Scout", conversational: true }],
   };
 
-  expect(tabbedRoles(layout.triggers).size).toBe(0);
-  expect(listPinnedTabs(layout).at(-1)).toEqual({ key: "scout", role: "scout", lane: "work" });
+  const strip = layOutStrip(layout, NO_SEATING, {}, []);
+
+  expect(strip.map((tab) => tab.name)).toEqual([
+    "All",
+    "planner",
+    "experimenter",
+    "coder",
+    "reviewer",
+    "checks",
+    "scout",
+  ]);
+  expect([strip.at(-1)?.key, strip.at(-1)?.lane]).toEqual(["scout", "work"]);
 });
 
 test("unread tabs gain those of new output but All's, the one shown and those already in", () => {

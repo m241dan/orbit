@@ -37,7 +37,7 @@ import { Kbd } from "./Kbd";
 import { useFocusFollowingHighlight } from "./rowFocus";
 import { StatusIcon } from "./StatusIcon";
 
-export interface BatchViewActions {
+interface BatchViewActions {
   readonly onPick: (index: number) => void;
   readonly onHighlight: (index: number) => void;
   readonly onChip: (chip: RepoChip) => void;

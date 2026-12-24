@@ -4,7 +4,7 @@ import type { CommandDesk } from "./desk";
 import { bindMoves } from "./moves";
 import { HeldScroller } from "./scroller";
 
-export interface HaltDeps {
+interface HaltDeps {
   readonly desk: Pick<CommandDesk, "send">;
   readonly dispatch: (event: AppEvent) => void;
 }

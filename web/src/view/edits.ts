@@ -1,16 +1,16 @@
 import type { TaskState } from "../protocol";
 import { ACTIVE_STATUSES, findStatus } from "./tasks";
 
-export const BUSY = "busy";
+const BUSY = "busy";
 
-export const INVALID = "invalid";
+const INVALID = "invalid";
 
-export interface EditRefusal {
+interface EditRefusal {
   readonly code: string;
   readonly message: string;
 }
 
-export function isOrbitReview(state: TaskState): boolean {
+function isOrbitReview(state: TaskState): boolean {
   return state.queued_as === "review";
 }
 

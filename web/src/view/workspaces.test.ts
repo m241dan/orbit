@@ -1,7 +1,6 @@
 import type { Activity, AgentRef, SessionSummary, WorkspaceCloning } from "../protocol";
 import {
   addCommand,
-  agentsSummary,
   cloneLabel,
   conversationTitle,
   decideRemoval,
@@ -18,7 +17,6 @@ import {
   readTyped,
   removeTitle,
   simplifyPath,
-  waitNote,
   withState,
   workspaceLabel,
 } from "./workspaces";
@@ -61,21 +59,29 @@ test("an active session with no state given counts as idle", () => {
 });
 
 test("the agents are counted by role, the built-in ones first", () => {
-  expect(agentsSummary(["tests-reviewer", "reviewer", "coder", "planner", "coder"])).toBe(
-    "2 coders · 1 reviewer · 1 planner · 1 tests reviewer",
-  );
-  expect(agentsSummary([])).toBe("");
+  const roles = ["tests-reviewer", "reviewer", "coder", "planner", "coder"];
+
+  expect(
+    workspaceLabel(
+      listed({ path: null }),
+      roles.map((role) => agent(role)),
+    ),
+  ).toBe("orbit · 2 coders · 1 reviewer · 1 planner · 1 tests reviewer");
+  expect(workspaceLabel(listed({ path: null }), [])).toBe("orbit");
 });
 
-test.each<[Activity[], string | null]>([
-  [[], null],
-  [[{ kind: "task_run" }], null],
-  [[{ kind: "waiting_for_coder", position: 1 }], "waiting: next"],
-  [[{ kind: "waiting_for_coder" }], "waiting"],
-  [[{ kind: "waiting_for_memory" }, { kind: "waiting_for_checks", position: 3 }], "waiting: 3rd"],
-  [[{ kind: "waiting_for_memory" }], "waiting: memory"],
-])("the activity %j waits as %s", (activity, note) => {
-  expect(waitNote(activity)).toBe(note);
+test.each<[Activity[], string]>([
+  [[], "orbit · today, running"],
+  [[{ kind: "task_run" }], "orbit · today, running"],
+  [[{ kind: "waiting_for_coder", position: 1 }], "orbit · today, running · waiting: next"],
+  [[{ kind: "waiting_for_coder" }], "orbit · today, running · waiting"],
+  [
+    [{ kind: "waiting_for_memory" }, { kind: "waiting_for_checks", position: 3 }],
+    "orbit · today, running · waiting: 3rd",
+  ],
+  [[{ kind: "waiting_for_memory" }], "orbit · today, running · waiting: memory"],
+])("the activity %j waits as %s", (activity, label) => {
+  expect(workspaceLabel(listed({ path: null, sessions: [{ ...TODAY, activity }] }))).toBe(label);
 });
 
 test.each([

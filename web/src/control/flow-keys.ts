@@ -7,7 +7,7 @@ import type { Binding } from "./bindings";
 
 export const SWITCH_VIEW_KEY = "alt+v";
 
-export interface FlowDeps {
+interface FlowDeps {
   readonly dispatch: (event: AppEvent) => void;
   readonly preferences: Preferences;
   readonly read: () => AppState;

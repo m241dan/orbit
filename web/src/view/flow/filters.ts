@@ -60,7 +60,7 @@ function filterAttention(tasks: readonly TaskState[], context: FlowContext): rea
   return tasks.filter((task) => ATTENTION_STATUSES.has(task.status) || held.has(task.id));
 }
 
-export function filterFlowTasks(
+function filterFlowTasks(
   tasks: readonly TaskState[],
   filter: FlowFilter,
   context: FlowContext,

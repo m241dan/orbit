@@ -1,4 +1,4 @@
-export type HaltModal = "open" | "closed";
+type HaltModal = "open" | "closed";
 
 export type StorageHalt =
   | { readonly kind: "running" }

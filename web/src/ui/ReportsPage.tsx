@@ -20,7 +20,7 @@ import { Markdown } from "./Markdown";
 import { useFocusFollowingHighlight } from "./rowFocus";
 import { bindScroller } from "./scrolling";
 
-export interface ReportsListActions {
+interface ReportsListActions {
   readonly onShow: (index: number) => void;
   readonly onHighlight: (index: number) => void;
   readonly onDelete: () => void;

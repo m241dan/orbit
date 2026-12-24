@@ -4,17 +4,17 @@ import { type ToolCall, toolCallSummary } from "./toolCalls";
 import { nameSpeaker, PLANNER } from "./transcript";
 import { findOwner } from "./turns";
 
-export const WORKING_LINES_SHOWN = 3;
+const WORKING_LINES_SHOWN = 3;
 
 const PLANNER_LANE = "planner";
 
-export interface WorkingCall {
+interface WorkingCall {
   readonly callId: string;
   readonly summary: string;
   readonly since: number;
 }
 
-export interface WorkingAgent {
+interface WorkingAgent {
   readonly agent: string | null;
   readonly since: number;
   readonly calls: readonly WorkingCall[];
@@ -84,14 +84,11 @@ export function listWorking(
     .toSorted((one, other) => one.since - other.since);
 }
 
-export function workingLabel(
-  agent: string | null,
-  roles: Readonly<Record<string, string>>,
-): string {
+function workingLabel(agent: string | null, roles: Readonly<Record<string, string>>): string {
   return nameSpeaker(agent, roles) ?? PLANNER;
 }
 
-export function elapsedClock(ms: number): string {
+function elapsedClock(ms: number): string {
   const whole = Math.floor(ms / 1000);
   const hours = Math.floor(whole / 3600);
   const minutes = Math.floor(whole / 60) % 60;
@@ -100,7 +97,7 @@ export function elapsedClock(ms: number): string {
   return hours > 0 ? `${hours}:${padded(minutes)}:${tail}` : `${minutes}:${tail}`;
 }
 
-export interface WorkingLine {
+interface WorkingLine {
   readonly who: string;
   readonly call: string;
   readonly more: string;
@@ -113,7 +110,7 @@ function describeIdle(running: WorkingAgent): string {
   return request === undefined ? "" : wordWaitingOn(request);
 }
 
-export function workingLine(running: WorkingAgent, label: string, now: number): WorkingLine {
+function workingLine(running: WorkingAgent, label: string, now: number): WorkingLine {
   const turnClock = elapsedClock(now - running.since);
   const latest = running.calls.at(-1);
   if (latest === undefined) {
@@ -129,7 +126,7 @@ export function workingLine(running: WorkingAgent, label: string, now: number): 
   };
 }
 
-export interface WorkingRow {
+interface WorkingRow {
   readonly lines: readonly WorkingLine[];
   readonly more: string | null;
 }

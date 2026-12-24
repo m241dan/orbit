@@ -1,7 +1,7 @@
 import type { TitledTask } from "../../view/tasks";
 import { countNoun } from "../../view/wording";
 
-export const LANDED_TITLE = "Landed";
+const LANDED_TITLE = "Landed";
 
 export function LandedCard({
   tasks,

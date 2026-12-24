@@ -22,7 +22,7 @@ export interface Sending extends Awaited {
   readonly spot?: Spot;
 }
 
-export interface DeskDeps {
+interface DeskDeps {
   /** Throws `NotConnected` while the link is down. */
   readonly send: (envelope: CommandEnvelope) => void;
   readonly newId: () => string;
@@ -43,7 +43,7 @@ const CONTROL_PLANE_COMMANDS: ReadonlySet<Command["type"]> = new Set([
   "delete_batch",
 ]);
 
-export function envelopeFor(command: Command, commandId: string, spot: Spot): CommandEnvelope {
+function envelopeFor(command: Command, commandId: string, spot: Spot): CommandEnvelope {
   if (CONTROL_PLANE_COMMANDS.has(command.type)) {
     return { command_id: commandId, workspace: null, session: null, payload: command };
   }

@@ -120,7 +120,7 @@ function buildMerge(reviews: readonly TaskState[]): LensSquare | null {
   return { letter: "M", look, label: `Merge pass: ${MERGE_WORDS[look]}` };
 }
 
-export interface FiledFinding {
+interface FiledFinding {
   readonly finding: FindingState;
   readonly reviewed: readonly string[];
 }

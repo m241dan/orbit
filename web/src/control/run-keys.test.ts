@@ -1,15 +1,10 @@
 import type { BatchSummary, MergeHold } from "../protocol";
-import {
-  type AppEvent,
-  type AppState,
-  INITIAL_STATE,
-  PICKER_OPENED,
-  toWorkspace,
-} from "../state/app";
+import { type AppEvent, type AppState, INITIAL_STATE } from "../state/app";
 import { NOWHERE } from "../state/place";
-import { findOfferedActions, MORE_ACTIONS } from "../state/running";
+import { findOfferedActions, listMoreActions } from "../state/running";
 import { NO_TAB_VIEW } from "../state/tabs";
 import { openTaskEditor } from "../state/taskEditor";
+import { PICKER_OPENED } from "../testing/picker";
 import { WORKSPACE_ROLES } from "../testing/tabs";
 import {
   type Confirm,
@@ -21,7 +16,7 @@ import {
   confirmStopNow,
 } from "../view/confirm";
 import type { Command, Sending } from "./desk";
-import { ACTION_KEYS, findActionKey, RunControl } from "./run-keys";
+import { findActionKey, RunControl } from "./run-keys";
 
 type Sent = [Command, Sending | undefined];
 
@@ -44,7 +39,18 @@ const HOLDS: readonly MergeHold[] = [{ set: "stress", commit: "abc", reason: "St
 
 const VIEWING: AppState = {
   ...INITIAL_STATE,
-  workspaces: [toWorkspace({ id: "w1", label: "w1", agents: [...WORKSPACE_ROLES], sessions: [] })],
+  workspaces: [
+    {
+      id: "w1",
+      label: "w1",
+      path: null,
+      readOnly: false,
+      managed: false,
+      sessions: [],
+      agents: [...WORKSPACE_ROLES],
+      mappedSkills: [],
+    },
+  ],
   place: { ...NOWHERE, workspace: "w1", session: "s1" },
 };
 
@@ -85,14 +91,12 @@ test("the keys are listed, ctrl+f only while merges are held, ctrl+x not while t
   ]);
 });
 
-test("ctrl+r runs the tasks, a refusal showing in the conversation", () => {
-  const { run, events, sent } = control(VIEWING);
+test("ctrl+r runs the tasks, leaving a refusal to the desk", () => {
+  const { run, sent } = control(VIEWING);
 
   press(run, "ctrl+r");
-  sent[0]?.[1]?.why?.("Nothing to run");
 
-  expect(commands(sent)).toEqual([{ type: "run_tasks" }]);
-  expect(events).toEqual([{ kind: "refusalShown", message: "Nothing to run" }]);
+  expect(sent).toEqual([[{ type: "run_tasks" }, undefined]]);
 });
 
 test("ctrl+r does nothing while the task run works", () => {
@@ -198,18 +202,13 @@ test.each([
   },
 );
 
-test("a confirmed report delete drops the report once accepted, and shows a refusal", () => {
+test("a confirmed report delete drops the report once accepted, leaving a refusal to the desk", () => {
   const { events, sent } = answerYes(confirmDeleteReport(REPORT));
   const sending = sent[0]?.[1];
   sending?.accepted?.({ type: "command_accepted", command_id: "c1" });
-  sending?.why?.("No such report");
 
-  expect(commands(sent)).toEqual([{ type: "delete_report", id: 7 }]);
-  expect(events).toEqual([
-    { kind: "confirmClosed" },
-    { kind: "reportDeleted", id: 7 },
-    { kind: "refusalShown", message: "No such report" },
-  ]);
+  expect(sent).toEqual([[{ type: "delete_report", id: 7 }, { accepted: expect.any(Function) }]]);
+  expect(events).toEqual([{ kind: "confirmClosed" }, { kind: "reportDeleted", id: 7 }]);
 });
 
 test("a confirmed session delete is sent from the sessions list's place, refused under it", () => {
@@ -266,7 +265,9 @@ test.each<[string, AppState]>([
 
 test("the ⋯ menu's items come as Stop turn, Reset, Release hold, each with its key", () => {
   expect(
-    MORE_ACTIONS.map((action) => findActionKey(action)).map(({ label, key }) => `${label} ${key}`),
+    listMoreActions(HOLDS, new Set())
+      .actions.map((action) => findActionKey(action))
+      .map(({ label, key }) => `${label} ${key}`),
   ).toEqual(["Stop turn ctrl+x", "Reset alt+n", "Release hold ctrl+f"]);
   expect(findActionKey("run").key).toBe("ctrl+r");
   expect(findActionKey("stopRun").key).toBe("ctrl+s");
@@ -284,10 +285,8 @@ test.each<[string, AppState]>([
 ])("the buttons offer what the domain offers, and a key binds for each %s", (_, state) => {
   const { run } = control(state);
   const offered = findOfferedActions(state);
-  const bound = new Set(
-    run.keys().map(({ key }) => ACTION_KEYS.find((each) => each.key === key)?.action),
-  );
+  const bound = new Set(run.keys().map(({ key }) => key));
 
   expect(run.offers()).toEqual(offered);
-  expect([...offered].every((action) => bound.has(action))).toBe(true);
+  expect([...offered].every((action) => bound.has(findActionKey(action).key))).toBe(true);
 });

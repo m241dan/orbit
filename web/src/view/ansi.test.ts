@@ -1,10 +1,8 @@
-import { ANSI_COLOURS, type Ink, PLAIN_INK, parseAnsi, stripEscapes } from "./ansi";
+import { type Ink, parseAnsi, stripEscapes } from "./ansi";
 
 const ESC = "\u001b";
 
-function findColour(index: number): string {
-  return ANSI_COLOURS[index] as string;
-}
+const PLAIN_INK: Ink = { foreground: null, background: null, attributes: [] };
 
 function makeInk(fields: Partial<Ink>): Ink {
   return { ...PLAIN_INK, ...fields };
@@ -16,14 +14,14 @@ test.each([
     "red then plain",
     `${ESC}[31mred${ESC}[0m after`,
     [
-      { text: "red", ink: makeInk({ foreground: findColour(1) }) },
+      { text: "red", ink: makeInk({ foreground: "#f7768e" }) },
       { text: " after", ink: PLAIN_INK },
     ],
   ],
   [
     "bold green",
     `${ESC}[1;32mok`,
-    [{ text: "ok", ink: makeInk({ foreground: findColour(2), attributes: ["bold"] }) }],
+    [{ text: "ok", ink: makeInk({ foreground: "#9ece6a", attributes: ["bold"] }) }],
   ],
   ["256 colours", `${ESC}[38;5;196mx`, [{ text: "x", ink: makeInk({ foreground: "#ff0000" }) }]],
   ["truecolour", `${ESC}[38;2;1;2;3mx`, [{ text: "x", ink: makeInk({ foreground: "#010203" }) }]],
@@ -31,21 +29,21 @@ test.each([
     "256-colour backgrounds of the palette and the greys",
     `${ESC}[48;5;9ma${ESC}[48;5;232mb`,
     [
-      { text: "a", ink: makeInk({ background: findColour(9) }) },
+      { text: "a", ink: makeInk({ background: "#ff899d" }) },
       { text: "b", ink: makeInk({ background: "#080808" }) },
     ],
   ],
   [
     "bright colours and backgrounds",
     `${ESC}[91;104mx`,
-    [{ text: "x", ink: makeInk({ foreground: findColour(9), background: findColour(12) }) }],
+    [{ text: "x", ink: makeInk({ foreground: "#ff899d", background: "#8db0ff" }) }],
   ],
   [
     "a background reset by 49 and a foreground by 39",
     `${ESC}[33;41ma${ESC}[49mb${ESC}[39mc`,
     [
-      { text: "a", ink: makeInk({ foreground: findColour(3), background: findColour(1) }) },
-      { text: "b", ink: makeInk({ foreground: findColour(3) }) },
+      { text: "a", ink: makeInk({ foreground: "#e0af68", background: "#f7768e" }) },
+      { text: "b", ink: makeInk({ foreground: "#e0af68" }) },
       { text: "c", ink: PLAIN_INK },
     ],
   ],

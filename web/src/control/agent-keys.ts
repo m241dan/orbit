@@ -5,7 +5,7 @@ import { bindMoves } from "./moves";
 
 export const CANCEL_AGENT_KEY = "c";
 
-export interface AgentsDeps {
+interface AgentsDeps {
   readonly desk: Pick<CommandDesk, "send">;
   readonly dispatch: (event: AppEvent) => void;
   readonly read: () => AppState;
@@ -27,11 +27,7 @@ export class AgentsControl {
   };
 
   readonly cancel = (id: string): void => {
-    const dispatch = this.#dispatch;
-    this.#desk.send(
-      { type: "cancel_agent", agent_id: id },
-      { why: (message) => dispatch({ kind: "refusalShown", message }) },
-    );
+    this.#desk.send({ type: "cancel_agent", agent_id: id });
   };
 
   keys(): Binding[] {

@@ -5,7 +5,7 @@ import { TAB_HEADS, type TaskTab } from "./taskTabs";
 import { textLines } from "./transcript";
 import { shortenCommit } from "./wording";
 
-export type StepStatus = NonNullable<StepState["status"]>;
+type StepStatus = NonNullable<StepState["status"]>;
 
 export const VERIFICATION_TITLE = "Verification steps";
 export const VERIFICATION_HEAD = "Verification";
@@ -105,7 +105,7 @@ export function listWaitingLines(
   );
 }
 
-export const OUTPUT_TAIL_LINES = 10;
+const OUTPUT_TAIL_LINES = 10;
 
 export interface Verification {
   readonly steps: readonly StepState[];

@@ -1,6 +1,6 @@
 import type { Binding } from "./bindings";
 
-export type MoveKeys = "letters" | "lettersAndArrows";
+type MoveKeys = "letters" | "lettersAndArrows";
 
 export function bindMoves(
   step: (by: 1 | -1) => void,

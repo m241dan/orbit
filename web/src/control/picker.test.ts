@@ -4,10 +4,10 @@ import {
   type AppState,
   INITIAL_STATE,
   listPickerRows,
-  PICKER_OPENED,
   type Workspace,
 } from "../state/app";
 import { NOWHERE } from "../state/place";
+import { PICKER_OPENED } from "../testing/picker";
 import type { Binding } from "./bindings";
 import { CommandDesk } from "./desk";
 import { WorkspacePicking } from "./picker";

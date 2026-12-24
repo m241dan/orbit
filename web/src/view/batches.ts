@@ -4,8 +4,8 @@ import type { StatusLook, StatusShown } from "./status";
 import { countNoun } from "./wording";
 import { findAddedWorkspace } from "./workspaces";
 
-export const SEPARATOR = " · ";
-export const BATCH_PREFIX = "Batch ";
+const SEPARATOR = " · ";
+const BATCH_PREFIX = "Batch ";
 export const BATCH_TITLE = "Batch";
 export const BATCH_BUTTONS: Readonly<Record<BatchAction, string>> = {
   stop: "Stop",
@@ -21,7 +21,7 @@ export const DONE_LABEL = "Done";
 export const FILTER_PLACEHOLDER = "Filter repositories…";
 export const FILTER_LABEL = "Filter repositories";
 export const CHIPS_LABEL = "Repository states";
-export const NO_MATCH = "No repositories match.";
+const NO_MATCH = "No repositories match.";
 export const NOT_STARTED = "Not started yet.";
 export const STOP_NOW_TITLE = "Stop the batch now";
 export const STOP_NOW_YES = "stop now";
@@ -32,10 +32,10 @@ export const TOAST_TIMEOUT_MS = 5_000;
 type RepoState = RepoProgress["state"];
 type BatchState = BatchSummary["state"];
 
-export const RUNNING_STATES: readonly RepoState[] = ["running", "cloning"];
-export const WAITING_STATES: readonly RepoState[] = ["waiting", "queued"];
-export const ATTENTION_STATES: readonly RepoState[] = ["stuck", "failed"];
-export const DONE_STATES: readonly RepoState[] = ["done"];
+const RUNNING_STATES: readonly RepoState[] = ["running", "cloning"];
+const WAITING_STATES: readonly RepoState[] = ["waiting", "queued"];
+const ATTENTION_STATES: readonly RepoState[] = ["stuck", "failed"];
+const DONE_STATES: readonly RepoState[] = ["done"];
 
 export function countRepos(batch: BatchSummary, states: readonly RepoState[]): number {
   return batch.repos.filter((progress) => states.includes(progress.state)).length;
@@ -64,13 +64,13 @@ export const REPO_TONES: Readonly<Record<RepoState, PillTone>> = {
   failed: "error",
 };
 
-export const REPO_STATES = Object.keys(REPO_TONES) as RepoState[];
+const REPO_STATES = Object.keys(REPO_TONES) as RepoState[];
 
 export function listToneStates(tone: PillTone): RepoState[] {
   return REPO_STATES.filter((state) => REPO_TONES[state] === tone);
 }
 
-export type PillTone = "plain" | "running" | "warn" | "ok" | "error";
+type PillTone = "plain" | "running" | "warn" | "ok" | "error";
 
 const PAGE_COUNTS: readonly (readonly [string, readonly RepoState[], PillTone])[] = [
   ["Running", RUNNING_STATES, REPO_TONES.running],
@@ -120,7 +120,7 @@ export function dropBatch(kept: readonly BatchSummary[], name: string): BatchSum
   return kept.filter((batch) => batch.name !== name);
 }
 
-export function wordBatchParts(batch: BatchSummary): string[] {
+function wordBatchParts(batch: BatchSummary): string[] {
   const counts = COUNTED.map(([label, states]) => [label, countRepos(batch, states)] as const);
   return [
     batch.state,
@@ -165,10 +165,7 @@ export function nameRepo(progress: RepoProgress, workspaces: readonly Served[]):
   return findRepoWorkspace(progress, workspaces)?.label ?? progress.repo;
 }
 
-export function findRepoWorkspace(
-  progress: RepoProgress,
-  workspaces: readonly Served[],
-): Served | null {
+function findRepoWorkspace(progress: RepoProgress, workspaces: readonly Served[]): Served | null {
   return findById(workspaces, progress.workspace_id);
 }
 
@@ -176,7 +173,7 @@ export function findRepoLook(state: RepoState): StatusShown {
   return { look: REPO_LOOKS[state], word: state };
 }
 
-export interface BatchCount {
+interface BatchCount {
   readonly label: string;
   readonly count: number;
   readonly tone: PillTone;
@@ -215,7 +212,7 @@ const CHIP_STATES: Readonly<Record<RepoChip, readonly RepoState[]>> = {
   done: DONE_STATES,
 };
 
-export interface ChipCount {
+interface ChipCount {
   readonly chip: RepoChip;
   readonly label: string;
   readonly count: number;
@@ -295,7 +292,7 @@ export function wordDelete(name: string): string {
   return `Delete batch ${name}? Its sessions are kept.`;
 }
 
-export type ToastSeverity = "information" | "warning";
+type ToastSeverity = "information" | "warning";
 
 export const TOAST_LOOKS: Readonly<Record<ToastSeverity, StatusLook>> = {
   information: "done",

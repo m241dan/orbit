@@ -1,7 +1,7 @@
 import { type RefObject, useEffect, useState } from "react";
 import type { AreaSize } from "../../view/flow/area";
 
-export const DEFAULT_SIZE: AreaSize = { width: 960, height: 540 };
+const DEFAULT_SIZE: AreaSize = { width: 960, height: 540 };
 
 function fitSize(rect: AreaSize): AreaSize {
   return rect.width > 0 && rect.height > 0

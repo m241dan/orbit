@@ -21,7 +21,7 @@ import {
 import { Dialog } from "./Dialog";
 import { useFocusFollowingHighlight } from "./rowFocus";
 
-export interface ExplorerActions {
+interface ExplorerActions {
   readonly onChoose: (index: number) => void;
   readonly onHighlight: (index: number) => void;
   readonly onAdd: (index: number) => void;

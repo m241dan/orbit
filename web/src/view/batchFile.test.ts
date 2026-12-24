@@ -1,11 +1,4 @@
-import {
-  classifyEntry,
-  type EntryKind,
-  parseBatchFile,
-  parseRepositoryEntries,
-  parseReposPath,
-  type ReadBatch,
-} from "./batchFile";
+import { classifyEntry, parseBatchFile, parseReposPath } from "./batchFile";
 
 const BREAKING = "breaks the parser";
 
@@ -32,7 +25,9 @@ handoff = "Add {repo} to the shared bundle from this summary: {summary}"
 `;
 const REPOS = "/code/one\n\n# a comment\n/code/two\n";
 
-function messages(result: string | ReadBatch): readonly string[] {
+function messages(
+  result: ReturnType<typeof parseReposPath> | ReturnType<typeof parseBatchFile>,
+): readonly string[] {
   if (typeof result === "string" || result.kind === "read") {
     throw new Error("Not refused.");
   }
@@ -137,7 +132,10 @@ test("parsing says a batch file that isn't TOML isn't TOML, saying where", () =>
 });
 
 test("parsing reads the lines of a list with any line ending", () => {
-  expect(parseRepositoryEntries("  /a  \r\n#x\r/b\n\n")).toEqual(["/a", "/b"]);
+  expect(parseBatchFile('name = "x"', "  /a  \r\n#x\r/b\n\n")).toEqual({
+    kind: "read",
+    table: { name: "x", repos: ["/a", "/b"] },
+  });
 });
 
 test("the repos path is the list the batch file names", () => {
@@ -157,7 +155,7 @@ test("the repos path of a file that isn't TOML says so", () => {
   expect(parseReposPath("[")).toMatchObject({ kind: "not_toml" });
 });
 
-test.each<[string, EntryKind]>([
+test.each<[string, ReturnType<typeof classifyEntry>]>([
   ["https://example.com/a.git", "clone_url"],
   ["git@example.com:team/a.git", "clone_url"],
   ["ftp://x", "other_scheme"],

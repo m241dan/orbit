@@ -4,27 +4,27 @@ import { HANDSHAKE_REFUSED_CLOSE, TOKEN_REFUSED_CLOSE } from "./closes";
 import type { LinkState } from "./state";
 import { decodeEvent, EventUnreadable } from "./wire";
 
-export type HelloEnvelope = CommandEnvelope & { readonly payload: Hello };
-export type WatchEnvelope = CommandEnvelope & { readonly payload: Watch };
-export type AttachEnvelope = CommandEnvelope & { readonly payload: Attach };
+type HelloEnvelope = CommandEnvelope & { readonly payload: Hello };
+type WatchEnvelope = CommandEnvelope & { readonly payload: Watch };
+type AttachEnvelope = CommandEnvelope & { readonly payload: Attach };
 
-export type Heard = "silent" | "heard";
+type Heard = "silent" | "heard";
 
-export type Connection =
+type Connection =
   | { readonly kind: "idle" }
   | { readonly kind: "opening"; readonly heard: Heard }
   | { readonly kind: "open"; readonly heard: Heard }
   | { readonly kind: "waiting" }
   | { readonly kind: "closed" };
 
-export type Answer = "unanswered" | "accepted" | "settled";
+type Answer = "unanswered" | "accepted" | "settled";
 
-export interface Attaching {
+interface Attaching {
   readonly envelope: AttachEnvelope;
   readonly answer: Answer;
 }
 
-export interface LinkConfig {
+interface LinkConfig {
   readonly wsUrl: string;
   readonly url: string;
   readonly backoff: Backoff;
@@ -71,7 +71,7 @@ const FINAL_CLOSES: ReadonlyMap<number, Ending> = new Map([
   [HANDSHAKE_REFUSED_CLOSE, (url, message) => ({ kind: "handshakeFailed", url, message })],
 ]);
 
-export function unreadableReason(error: EventUnreadable): string {
+function unreadableReason(error: EventUnreadable): string {
   return `An event can't be read: ${error.message}`;
 }
 
@@ -94,7 +94,7 @@ function stay(state: LinkSessionState): LinkStep {
   return { state, effects: [] };
 }
 
-export function connectUrl(state: LinkSessionState): string {
+function connectUrl(state: LinkSessionState): string {
   return state.everLinked ? `${state.config.wsUrl}?linked=1` : state.config.wsUrl;
 }
 

@@ -43,11 +43,11 @@ export function listRows(tasks: readonly TaskState[], context: RowContext): List
   }));
 }
 
-export function listWorkRows(rows: readonly ListedRow[]): TaskRow[] {
+function listWorkRows(rows: readonly ListedRow[]): TaskRow[] {
   return fitFixIndents(filterTabRows(rows, "work")).map(({ row }) => row);
 }
 
-export function listReviewRows(rows: readonly ListedRow[]): TaskRow[] {
+function listReviewRows(rows: readonly ListedRow[]): TaskRow[] {
   return listGroupedReviews(
     rows,
     rows.map(({ task }) => task),
@@ -65,9 +65,9 @@ function listNoGroups(): null {
   return null;
 }
 
-export type TabSub = "following" | "review";
+type TabSub = "following" | "review";
 
-export interface TabDescription {
+interface TabDescription {
   readonly newTask: "row" | "none";
   readonly listRows: (rows: readonly ListedRow[]) => TaskRow[];
   readonly listGroups: (
@@ -102,9 +102,9 @@ function filterTabRows(rows: readonly ListedRow[], tab: TaskTab): ListedRow[] {
   return rows.filter(({ task }) => findTaskTab(task) === tab);
 }
 
-export type PipelineStage = "Draft" | "Queued" | "Coding" | "Verifying" | "Held" | "Landed";
+type PipelineStage = "Draft" | "Queued" | "Coding" | "Verifying" | "Held" | "Landed";
 
-export type StageTone = "active" | "idle";
+type StageTone = "active" | "idle";
 
 export interface StageCount {
   readonly label: PipelineStage;

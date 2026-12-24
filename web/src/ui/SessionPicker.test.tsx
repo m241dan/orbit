@@ -1,7 +1,9 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { SessionsBox } from "../state/app";
-import { type ListedRow, NO_WORK } from "../view/sessions";
+import type { ListedRow } from "../view/sessions";
 import { SessionPicker } from "./SessionPicker";
+
+const NO_WORK = { counts: [], cost: "" };
 
 const ROWS: ListedRow[] = [
   {

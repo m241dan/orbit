@@ -9,7 +9,7 @@ const RUN_ACTIONS: readonly RunAction[] = ["run", "stopRun", "stopTurn", "reset"
 
 const NO_ACTIONS: ReadonlySet<RunAction> = new Set();
 
-export const MORE_ACTIONS: readonly RunAction[] = ["stopTurn", "reset", "release"];
+const MORE_ACTIONS: readonly RunAction[] = ["stopTurn", "reset", "release"];
 
 export interface MoreActions {
   readonly actions: readonly RunAction[];

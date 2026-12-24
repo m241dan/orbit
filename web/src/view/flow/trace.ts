@@ -36,7 +36,7 @@ import {
 } from "./window";
 import { wordFlowItem, wordLeftOut } from "./words";
 
-export type GateLook =
+type GateLook =
   | "passed"
   | "clean"
   | "finding"
@@ -47,7 +47,7 @@ export type GateLook =
   | "failed"
   | "none";
 
-export interface GateCell {
+interface GateCell {
   readonly look: GateLook;
   readonly label: string;
 }
@@ -72,7 +72,7 @@ export const GATE_LEGEND: readonly { readonly look: GateLook; readonly label: st
   { look: "pending", label: "waiting" },
 ];
 
-export type SpanKind = "code" | "checks" | "review";
+type SpanKind = "code" | "checks" | "review";
 
 export const SPAN_LEGEND: readonly { readonly kind: SpanKind; readonly label: string }[] = [
   { kind: "code", label: "code" },
@@ -80,7 +80,7 @@ export const SPAN_LEGEND: readonly { readonly kind: SpanKind; readonly label: st
   { kind: "review", label: "review" },
 ];
 
-export type SpanMark = "path" | "none";
+type SpanMark = "path" | "none";
 
 /** `start` and `end` in milliseconds since the epoch. */
 export interface TraceSpan {
@@ -94,11 +94,11 @@ export interface TraceSpan {
   readonly mark: SpanMark;
 }
 
-export type TraceGroupKind = "task" | "review";
+type TraceGroupKind = "task" | "review";
 
 export type GroupShow = "open" | "collapsed";
 
-export interface TraceGroup {
+interface TraceGroup {
   readonly key: string;
   readonly kind: TraceGroupKind;
   readonly head: TraceSpan;
@@ -109,7 +109,7 @@ export interface TraceGroup {
 type BuiltGroup = Omit<TraceGroup, "initially">;
 
 /** `at` in milliseconds since the epoch. */
-export interface TraceTick {
+interface TraceTick {
   readonly at: number;
   readonly label: string;
 }
@@ -124,7 +124,7 @@ export interface TraceAxis {
   readonly ticks: readonly TraceTick[];
 }
 
-export type TraceMotion = "running" | "still";
+type TraceMotion = "running" | "still";
 
 /** `items` are the ids `j`/`k` step through, in the waterfall's order. */
 export interface Trace {
@@ -144,7 +144,7 @@ export interface Trace {
  * Enough for a working stretch, few enough that redrawing each tick stays cheap and the bars stay
  * wide.
  */
-export const MAX_TRACE_TASKS = 30;
+const MAX_TRACE_TASKS = 30;
 
 const MINUTE_MS = 60_000;
 const DAY_MS = 1440 * MINUTE_MS;
@@ -219,10 +219,7 @@ function buildGates(shown: readonly TaskState[], index: ReviewIndex): GateRow[] 
   );
 }
 
-export function wordWhyHeld(
-  holds: readonly MergeHold[],
-  waiting: readonly string[],
-): string | null {
+function wordWhyHeld(holds: readonly MergeHold[], waiting: readonly string[]): string | null {
   if (holds.length === 0) {
     return null;
   }
@@ -230,7 +227,7 @@ export function wordWhyHeld(
   return waiting.length === 0 ? held : `${held} Waiting to merge: ${listIds(waiting)}.`;
 }
 
-export function wordUntimed(count: number): string | null {
+function wordUntimed(count: number): string | null {
   if (count === 0) {
     return null;
   }
@@ -358,7 +355,7 @@ function sortByStart(tasks: readonly TimedTask[]): TimedTask[] {
   return [...tasks].sort((first, second) => first.start - second.start);
 }
 
-export function showByAge(age: TaskAge): GroupShow {
+function showByAge(age: TaskAge): GroupShow {
   return age === "in flight" ? "open" : "collapsed";
 }
 
@@ -428,12 +425,6 @@ function readWalls(start: number, end: number, timeZone: string | undefined): [n
   return [start + findOffset(start, timeZone), end + findOffset(end, timeZone)];
 }
 
-/** On `timeZone`'s clock, the local one by default. */
-export function listTicks(start: number, end: number, timeZone?: string): number[] {
-  const [wallStart, wallEnd] = readWalls(start, end, timeZone);
-  return placeTicks(wallStart, wallEnd, findTickStep(wallStart, wallEnd), timeZone);
-}
-
 function wordTick(at: number, step: number, timeZone?: string): TraceTick {
   const when = new Date(at).toISOString();
   const label = step >= DAY_MS ? localTime(when, timeZone) : clockTime(when, timeZone);
@@ -441,7 +432,7 @@ function wordTick(at: number, step: number, timeZone?: string): TraceTick {
 }
 
 /** On `timeZone`'s clock, the local one by default. */
-export function listAxisTicks(start: number, end: number, timeZone?: string): TraceTick[] {
+function listAxisTicks(start: number, end: number, timeZone?: string): TraceTick[] {
   const [wallStart, wallEnd] = readWalls(start, end, timeZone);
   const step = findTickStep(wallStart, wallEnd);
   return placeTicks(wallStart, wallEnd, step, timeZone).map((at) => wordTick(at, step, timeZone));

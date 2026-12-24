@@ -1,29 +1,27 @@
-import { expect, test } from "vitest";
-import {
-  clockTime,
-  findFormat,
-  findOffset,
-  findUtc,
-  localTime,
-  readParts,
-  wordDate,
-} from "./clock";
+import { expect, test, vi } from "vitest";
+import { clockTime, findOffset, findUtc, localTime, readParts, wordDate } from "./clock";
 
 const NEW_YORK = "America/New_York";
 const HOUR_MS = 60 * 60_000;
 const DAY_FORMAT = { year: "numeric", month: "numeric", day: "numeric" } as const;
 
 test("the formatter of a zone and format is built once and reused", () => {
-  const first = findFormat({ ...DAY_FORMAT }, NEW_YORK);
-  expect(findFormat({ ...DAY_FORMAT }, NEW_YORK)).toBe(first);
-  expect(findFormat(DAY_FORMAT, "Asia/Tokyo")).not.toBe(first);
-  expect(findFormat({ ...DAY_FORMAT, hour: "numeric" }, NEW_YORK)).not.toBe(first);
+  const built = vi.spyOn(Intl, "DateTimeFormat");
+  const when = new Date("2026-10-16T03:02:00Z");
+  readParts(when, { ...DAY_FORMAT }, "Asia/Kolkata");
+  readParts(when, { ...DAY_FORMAT }, "Asia/Kolkata");
+  expect(built).toHaveBeenCalledTimes(1);
+  readParts(when, DAY_FORMAT, "Asia/Dhaka");
+  readParts(when, { ...DAY_FORMAT, hour: "numeric" }, "Asia/Kolkata");
+  expect(built).toHaveBeenCalledTimes(3);
+  built.mockRestore();
 });
 
-test("the formatter is in the local zone by default", () => {
+test("a time's parts are read in the local zone by default", () => {
   const local = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  expect(findFormat(DAY_FORMAT).resolvedOptions().timeZone).toBe(local);
-  expect(findFormat(DAY_FORMAT)).toBe(findFormat(DAY_FORMAT));
+  const when = new Date("2026-10-16T03:02:00Z");
+  const format = { ...DAY_FORMAT, hour: "numeric", hourCycle: "h23" } as const;
+  expect(readParts(when, format)).toEqual(readParts(when, format, local));
 });
 
 test("a time's parts are read by type in the zone given", () => {

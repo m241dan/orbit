@@ -606,11 +606,11 @@ export function showRefusal(conversation: Conversation, message: string): Conver
   return append({ ...conversation, seq: null }, showNotice("error", message), null);
 }
 
-export function addSpent(spent: Usage, payload: Payload): Usage {
+function addSpent(spent: Usage, payload: Payload): Usage {
   return payload.type === "turn_finished" && payload.usage ? addUsage(spent, payload.usage) : spent;
 }
 
-export function workingIn(conversation: Conversation): Working {
+function workingIn(conversation: Conversation): Working {
   return listWorking(conversation.turns.started, Object.values(conversation.calls));
 }
 

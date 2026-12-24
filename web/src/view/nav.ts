@@ -37,9 +37,9 @@ export function wordActionsFor(name: string): string {
   return `Actions for ${name}`;
 }
 
-export type BatchTone = "ok" | "running" | "warn" | "error";
+type BatchTone = "ok" | "running" | "warn" | "error";
 
-export interface BatchPart {
+interface BatchPart {
   readonly tone: BatchTone;
   readonly share: number;
 }
@@ -107,17 +107,17 @@ export interface DescribedRow {
 
 const BAR_TONES: readonly BatchTone[] = ["ok", "running", "warn", "error"];
 
-export function findInitials(label: string): string {
+function findInitials(label: string): string {
   const words = label.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   const initials = words.length > 1 ? words.slice(0, 2).map((word) => word[0]) : [words[0] ?? ""];
   return initials.join("").slice(0, 2).toUpperCase();
 }
 
-export function findHue(label: string): number {
+function findHue(label: string): number {
   return pickRoleHue(label);
 }
 
-export function countBatch(batch: BatchSummary): string {
+function countBatch(batch: BatchSummary): string {
   return `${countDone(batch)}/${batch.repos.length}`;
 }
 
@@ -132,7 +132,7 @@ export function listBatchParts(batch: BatchSummary): BatchPart[] {
 }
 
 /** `useNavLists` memoises on these fields, so a slice the lists start reading must join them. */
-export type NavSource = Pick<
+type NavSource = Pick<
   AppState,
   "workspaces" | "batches" | "place" | "agents" | "picker" | "sessions" | "navNote"
 > & { readonly covered: boolean };
@@ -210,7 +210,7 @@ function describeWorkspace(workspace: Workspace, source: NavSource): NavWorkspac
   };
 }
 
-export function isRunningIn(agents: readonly AgentRef[], id: string): boolean {
+function isRunningIn(agents: readonly AgentRef[], id: string): boolean {
   return rolesIn(agents, id).length > 0;
 }
 

@@ -1,4 +1,4 @@
-import { describeRoleCorner, describeSpending, NO_SPENDING } from "./spend";
+import { describeRoleCorner, describeSpending } from "./spend";
 
 const ROLE_SPENT = { planner: { cost_usd: 0.42 }, experimenter: { cost_usd: 1.1 } };
 const CAUSED_ONE = { planner: { experimenter: { cost_usd: 1.1 } } };
@@ -48,7 +48,7 @@ test("the breakdown lists each role's own spend and what it caused", () => {
   expect(describeSpending(ROLE_SPENT, CAUSED_ONE)).toBe(
     "planner: $0.42 itself\n  caused experimenter: $1.10\nexperimenter: $1.10 itself",
   );
-  expect(describeSpending({}, {})).toBe(NO_SPENDING);
+  expect(describeSpending({}, {})).toBe("Nothing spent yet.");
 });
 
 test("the breakdown lists a role that only caused spend, with $0.00 of its own", () => {

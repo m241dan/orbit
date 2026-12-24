@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { type FakeClock, type FakeSocket, fakeDeps } from "../testing/fakes";
 import { WORKSPACE_ROLES } from "../testing/tabs";
-import { NO_SPENDING, OPEN_SPENDING_LABEL, SPENDING_TITLE } from "../view/spend";
+import { OPEN_SPENDING_LABEL, SPENDING_TITLE } from "../view/spend";
 import { App } from "./App";
 import { startLink } from "./connect";
 
@@ -196,7 +196,7 @@ test("the usage panel's button shows only where u works, opens the breakdown, an
   fireEvent.click(findSpendingButton() as HTMLElement);
 
   const dialog = screen.getByRole("dialog", { name: SPENDING_TITLE });
-  expect(within(dialog).getByText(NO_SPENDING)).toBeTruthy();
+  expect(within(dialog).getByText("Nothing spent yet.")).toBeTruthy();
   fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
   expect(screen.queryByRole("dialog", { name: SPENDING_TITLE })).toBeNull();
 });

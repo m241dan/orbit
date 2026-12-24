@@ -25,7 +25,7 @@ import {
 } from "./window";
 import { wordLeftOut } from "./words";
 
-export type MetroStation = FlowStation;
+type MetroStation = FlowStation;
 
 export const METRO_STATIONS: readonly { readonly station: MetroStation; readonly label: string }[] =
   [
@@ -38,9 +38,9 @@ export const METRO_STATIONS: readonly { readonly station: MetroStation; readonly
     { station: "done", label: "Done" },
   ];
 
-export type MetroReach = FlowReach | "drafted";
+type MetroReach = FlowReach | "drafted";
 
-export interface MetroPlace extends Omit<FlowPlace, "reach"> {
+interface MetroPlace extends Omit<FlowPlace, "reach"> {
   readonly reach: MetroReach;
 }
 
@@ -48,7 +48,7 @@ export interface MetroPlace extends Omit<FlowPlace, "reach"> {
  * `lane` counts out from 0, nearest `column`: an earlier-turning branch runs outside the later ones
  * its vertical overlaps, so none cross.
  */
-export interface MetroBranch {
+interface MetroBranch {
   readonly from: string;
   readonly row: number;
   readonly column: number;
@@ -61,9 +61,9 @@ export interface MetroNote {
   readonly column: number;
 }
 
-export type MetroTier = "beside" | "below";
+type MetroTier = "beside" | "below";
 
-export interface MetroReason extends MetroNote {
+interface MetroReason extends MetroNote {
   readonly tier: MetroTier;
 }
 
@@ -88,7 +88,7 @@ export interface MetroLine extends MetroPlace {
   readonly ended: number | null;
 }
 
-export interface MetroChips {
+interface MetroChips {
   readonly checks: MetroNote;
   readonly reviews: MetroNote;
 }
@@ -107,20 +107,20 @@ export interface Metro {
   readonly window: FlowWindow;
 }
 
-export const MAX_METRO_LINES = 30;
+const MAX_METRO_LINES = 30;
 
-export const CHECKS_BUSY = "checks busy";
-export const CHECKS_FREE = "checks free";
+const CHECKS_BUSY = "checks busy";
+const CHECKS_FREE = "checks free";
 
-export const MERGE_PASS_FAILED = "merge pass failed";
-export const LENS_FAILED = "lens failed";
+const MERGE_PASS_FAILED = "merge pass failed";
+const LENS_FAILED = "lens failed";
 
 const REVIEW_FAILURES: Readonly<Partial<Record<MetroStation, string>>> = {
   lenses: LENS_FAILED,
   merge: MERGE_PASS_FAILED,
 };
 
-export const FIX_OF_CHECKS = "fix of checks";
+const FIX_OF_CHECKS = "fix of checks";
 
 const COLUMNS: Readonly<Record<MetroStation, number>> = Object.fromEntries(
   METRO_STATIONS.map(({ station }, column) => [station, column]),
@@ -387,7 +387,7 @@ export interface MetroFrame {
 }
 
 /** A falling branch has `top` above `bottom`; a rising one, in Live, below. */
-export interface BranchRoute {
+interface BranchRoute {
   readonly source: number;
   readonly top: number;
   readonly turn: number;
@@ -397,9 +397,9 @@ export interface BranchRoute {
   readonly path: string;
 }
 
-export const BRANCH_INSET = 4;
-export const BRANCH_LANE_GAP = 6;
-export const BRANCH_CORNER = 12;
+const BRANCH_INSET = 4;
+const BRANCH_LANE_GAP = 6;
+const BRANCH_CORNER = 12;
 
 function findTurn(row: number, way: 1 | -1, frame: MetroFrame): number {
   return way > 0

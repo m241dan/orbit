@@ -5,7 +5,7 @@ export const NUMBERED_LINE = /^ *(\d+)(?:→|\t)([^\n]*)$/;
 
 type Snippet = readonly (readonly [number, string])[];
 
-export function editedSnippet(output: string): [number, string][] {
+function editedSnippet(output: string): [number, string][] {
   return textLines(output).flatMap((line) => {
     const match = NUMBERED_LINE.exec(line);
     return match === null ? [] : [[Number(match[1]), String(match[2])] as [number, string]];
@@ -42,16 +42,6 @@ export function numberEdits(
       numbers: edits.length > 1 ? forgetRemoved(edit, numbers) : numbers,
     };
   });
-}
-
-export function diffNumbers(
-  name: string,
-  lines: readonly string[],
-  output: string,
-): (number | null)[] {
-  return numberEdits(name, lines, output).flatMap((edit, index) =>
-    index ? [null, ...edit.numbers] : [...edit.numbers],
-  );
 }
 
 function forgetRemoved(

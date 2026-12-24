@@ -1,12 +1,10 @@
 import type { TaskState } from "../../protocol";
 import type { FlowPlace } from "./stages";
 import {
-  EDGE_FADE,
   fadeByAge,
   fadeInWindow,
   findTaskAge,
   LIVE_WINDOW,
-  listHistory,
   readTime,
   splitLive,
   type TaskAge,
@@ -65,14 +63,10 @@ test.each<[string, number | null, number]>([
   ["not ended is drawn in full", null, 1],
   ["ending later than now is drawn in full", -5 * MINUTE, 1],
   ["half the window ago is drawn at 70%", 15 * MINUTE, 0.7],
-  ["at the window's edge is drawn at the edge's fade", 30 * MINUTE, EDGE_FADE],
-  ["past the window is drawn no fainter than the edge", 90 * MINUTE, EDGE_FADE],
+  ["at the window's edge is drawn at the edge's fade", 30 * MINUTE, 0.4],
+  ["past the window is drawn no fainter than the edge", 90 * MINUTE, 0.4],
 ])("work %s", (_, ago, fade) => {
   expect(fadeByAge(ended(ago), NOW)).toBeCloseTo(fade);
-});
-
-test("the edge's fade is about 40%", () => {
-  expect(EDGE_FADE).toBeCloseTo(0.4);
 });
 
 test("history lists the tasks that ended before the window, in order", () => {
@@ -83,7 +77,7 @@ test("history lists the tasks that ended before the window, in order", () => {
     { task: ended(50 * MINUTE, "4"), place: DONE },
   ];
 
-  expect(listHistory(tasks, NOW).map(({ task }) => task.id)).toEqual(["1", "4"]);
+  expect(splitLive(tasks, "live", NOW).history.map(({ task }) => task.id)).toEqual(["1", "4"]);
 });
 
 test.each<[string, FlowPlace]>([
@@ -96,7 +90,7 @@ test.each<[string, FlowPlace]>([
     { task: ended(40 * MINUTE, "2"), place: DONE },
   ];
 
-  expect(listHistory(tasks, NOW).map(({ task }) => task.id)).toEqual(["2"]);
+  expect(splitLive(tasks, "live", NOW).history.map(({ task }) => task.id)).toEqual(["2"]);
 });
 
 test("a time reads as milliseconds since the epoch, and no time as none", () => {
@@ -123,10 +117,6 @@ test("Session splits every task into the rest, in order, folding none", () => {
 
   expect(listIds(split.history)).toEqual([]);
   expect(listIds(split.rest)).toEqual(["1", "2", "3", "4", "5"]);
-});
-
-test("Live folds the landed tasks past the window into history, in order", () => {
-  expect(listIds(splitLive(MIXED, "live", NOW).history)).toEqual(["1", "4"]);
 });
 
 test("Live keeps failed old tasks and recent ones in the rest, in order", () => {

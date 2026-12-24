@@ -3,7 +3,7 @@ import type { SettingPick, TextField } from "../state/taskEditor";
 import type { Binding } from "./bindings";
 import type { CommandDesk } from "./desk";
 
-export interface EditorDeps {
+interface EditorDeps {
   readonly desk: Pick<CommandDesk, "send">;
   readonly dispatch: (event: AppEvent) => void;
   readonly read: () => AppState;

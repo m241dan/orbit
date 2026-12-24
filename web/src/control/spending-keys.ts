@@ -5,7 +5,7 @@ import { HeldScroller } from "./scroller";
 
 export const OPEN_SPENDING_KEY = "u";
 
-export interface SpendingDeps {
+interface SpendingDeps {
   readonly dispatch: (event: AppEvent) => void;
   readonly read: () => AppState;
 }

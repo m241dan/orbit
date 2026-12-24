@@ -1,7 +1,5 @@
 import {
-  DEPTH_OPTIONS,
   describeSettings,
-  labelTools,
   listMenu,
   NO_DEPTH,
   type Offer,
@@ -21,12 +19,28 @@ const OFFER: Offer = {
 };
 
 test("the depth picker offers the default, then every depth but autonomous", () => {
-  expect(DEPTH_OPTIONS).toEqual([null, "technical", "behaviour", "product", "auto"]);
+  expect(listMenu("depth", OFFER).options.map(({ label }) => label)).toEqual([
+    "default (behaviour)",
+    "technical",
+    "behaviour",
+    "product",
+    "auto",
+  ]);
+  expect([0, 1, 2, 3, 4, 5].map(pickDepth)).toEqual([
+    null,
+    "technical",
+    "behaviour",
+    "product",
+    "auto",
+    null,
+  ]);
 });
 
 test("tools show the level, then web access", () => {
-  expect(labelTools(readSettings({ workspace_level: "read" }))).toBe("read + web");
-  expect(labelTools(readSettings({ workspace_level: "shell", web: false }))).toBe("shell");
+  expect(describeSettings({ workspace_level: "read" }, null).at(-1)?.value).toBe("read + web");
+  expect(describeSettings({ workspace_level: "shell", web: false }, null).at(-1)?.value).toBe(
+    "shell",
+  );
 });
 
 test("the settings chips show the model, the effort and the depth only when given", () => {

@@ -1,6 +1,7 @@
 import type { CommandEnvelope } from "../protocol";
-import { type AppEvent, type AppState, INITIAL_STATE, PICKER_OPENED } from "../state/app";
+import { type AppEvent, type AppState, INITIAL_STATE } from "../state/app";
 import { NOWHERE } from "../state/place";
+import { PICKER_OPENED } from "../testing/picker";
 import { BatchStarting } from "./batchStart";
 import { CommandDesk } from "./desk";
 

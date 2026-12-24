@@ -15,19 +15,19 @@ import type { ToolCall } from "./toolCalls";
 import { textLines } from "./transcript";
 import { countNoun } from "./wording";
 
-export const DETAIL_LINE_LIMIT = 200;
+const DETAIL_LINE_LIMIT = 200;
 
-export const DETAIL_TITLE = "Detail";
-export const COPY_ALL_HINT = "y copies all";
-export const NO_DETAILS = "No details for this entry";
-export const WAITING = "waiting for output…";
-export const EMPTY_DIFF = "no lines changed";
+const DETAIL_TITLE = "Detail";
+const COPY_ALL_HINT = "y copies all";
+const NO_DETAILS = "No details for this entry";
+const WAITING = "waiting for output…";
+const EMPTY_DIFF = "no lines changed";
 export const COPY_LABEL = "Copy";
 export const COPY_OUTPUT_LABEL = "Copy the call's whole output";
 export const CLOSE_LABEL = "Close the detail pane";
 export const CLOSE_TITLE = "Close";
 
-export type Tone = "plain" | "header" | "dim" | "error";
+type Tone = "plain" | "header" | "dim" | "error";
 
 export interface Span {
   readonly text: string;
@@ -130,12 +130,12 @@ export function copyFailedNote(error: unknown): string {
   return `Couldn't copy: ${String(error)}`;
 }
 
-export function capOutput(output: string, render: Render, limit = DETAIL_LINE_LIMIT): Row[] {
+function capOutput(output: string, render: Render): Row[] {
   const lines = textLines(output);
-  if (lines.length <= limit) {
+  if (lines.length <= DETAIL_LINE_LIMIT) {
     return render(output);
   }
-  const kept = Math.floor(limit / 2);
+  const kept = Math.floor(DETAIL_LINE_LIMIT / 2);
   const omitted = countNoun(lines.length - 2 * kept, "line");
   return [
     ...render(lines.slice(0, kept).join("\n")),
@@ -176,7 +176,7 @@ function readView(call: ToolCall): Row[] | null {
   return shown(readHeader(path, call.args), call, (text) => readOutput(text, language));
 }
 
-export function readOutput(output: string, language: string | null = null): Row[] {
+function readOutput(output: string, language: string | null): Row[] {
   const lines = textLines(output);
   const end = lines.findIndex((each) => !NUMBERED_LINE.test(each));
   const count = end === -1 ? lines.length : end;
@@ -203,7 +203,7 @@ function bashView(call: ToolCall): Row[] | null {
   return shown(header, call, drawAnsi);
 }
 
-export function drawAnsi(output: string): Row[] {
+function drawAnsi(output: string): Row[] {
   const lines = textLines(output);
   if (lines.length === 0) {
     return [];
@@ -247,7 +247,7 @@ function editView(call: ToolCall): Row[] | null {
     : drawOutput(call, inTone(call.status === "failed" ? "error" : "dim"));
 }
 
-export type DiffLineKind = "kept" | "added" | "removed" | "hunk";
+type DiffLineKind = "kept" | "added" | "removed" | "hunk";
 
 /** `number` is a removed line's in the old file, the others' in the new; `null` when unsure. */
 export interface DiffLine {
@@ -328,7 +328,7 @@ function capDiff(lines: readonly DiffLine[], limit: number): DiffLine[] {
   ];
 }
 
-export function prettyJson(text: string): string | null {
+function prettyJson(text: string): string | null {
   try {
     const value: unknown = JSON.parse(text);
     return typeof value === "object" && value !== null ? dumpJson(value) : null;
@@ -337,7 +337,7 @@ export function prettyJson(text: string): string | null {
   }
 }
 
-export function drawJson(json: string): Row[] {
+function drawJson(json: string): Row[] {
   return highlightLines(json, JSON_LANGUAGE).map(drawCodeLine);
 }
 

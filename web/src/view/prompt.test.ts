@@ -1,10 +1,8 @@
 import { role, WORKSPACE_ROLES } from "../testing/tabs";
 import {
   buildSubmission,
-  busyNote,
   findLabel,
   findSeat,
-  PLANNER_LABEL,
   promptPlaceholder,
   promptTitle,
   type Sending,
@@ -32,7 +30,7 @@ test.each([
 });
 
 test("the planner unlisted is labelled Planner in its own lane", () => {
-  expect(findSeat([], null)).toEqual({ name: "planner", label: PLANNER_LABEL, lane: "planner" });
+  expect(findSeat([], null)).toEqual({ name: "planner", label: "Planner", lane: "planner" });
 });
 
 test("a role's label is the one its workspace lists", () => {
@@ -56,14 +54,6 @@ test.each([
   [true, true, "Prompt · planner · busy · read-only"],
 ])("the title while busy is %s and read-only %s reads %s", (busy, readOnly, title) => {
   expect(promptTitle("planner", busy, readOnly)).toBe(title);
-});
-
-test("the busy warning names the role answering", () => {
-  expect(busyNote("Planner", "Architect")).toBe("Architect is busy");
-});
-
-test("the busy warning names the role itself when no one's known to answer", () => {
-  expect(busyNote("Planner", null)).toBe("Planner is busy");
 });
 
 const SPEC = { name: "spec.md", mediaType: "text/markdown", size: 2, content: "aGk=" };

@@ -1,7 +1,7 @@
 import type { AgentEntry, TaskState } from "../protocol";
 import type { TaskStatus } from "../view/tasks";
 import { type AppEvent, type AppState, decideEditorSave, INITIAL_STATE, reduce } from "./app";
-import { buildTaskSpec, decideSave, openTaskEditor, type TaskEditor } from "./taskEditor";
+import { decideSave, openTaskEditor, type TaskEditor } from "./taskEditor";
 
 const AGENTS: AgentEntry[] = [
   { name: "planner", label: "Planner", conversational: true, lane: "planner" },
@@ -164,11 +164,17 @@ test("typing fills the title, the prompt's body and the skills", () => {
     { kind: "editorTyped", field: "body", text: "\n\nCarefully.\n" },
     { kind: "editorTyped", field: "skills", text: "python, python , layers" },
   );
-  expect(buildTaskSpec(editorIn(state))).toEqual({
-    prompt: "Audit it\n\nCarefully.",
-    role: "coder",
-    settings: { model: "opus", workspace_level: "shell", web: true, effort: null },
-    skills: ["python", "layers"],
+  expect(decideSave(editorIn(state), [])).toMatchObject({
+    kind: "send",
+    command: {
+      type: "add_task",
+      task: {
+        prompt: "Audit it\n\nCarefully.",
+        role: "coder",
+        settings: { model: "opus", workspace_level: "shell", web: true, effort: null },
+        skills: ["python", "layers"],
+      },
+    },
   });
 });
 

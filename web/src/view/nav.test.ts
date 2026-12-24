@@ -1,36 +1,18 @@
 import type { BatchSummary, RepoProgress, SessionSummary } from "../protocol";
-import {
-  type AppState,
-  INITIAL_STATE,
-  PICKER_OPENED,
-  SESSIONS_LIST,
-  type Workspace,
-} from "../state/app";
+import { type AppState, INITIAL_STATE, type Workspace } from "../state/app";
 import { openBatchView } from "../state/batches";
 import { NOWHERE } from "../state/place";
-import {
-  ATTENTION_STATES,
-  countRepos,
-  DONE_STATES,
-  listBatchCounts,
-  REPO_TONES,
-  RUNNING_STATES,
-  WAITING_STATES,
-  wordBatch,
-} from "./batches";
+import { PICKER_OPENED } from "../testing/picker";
+import { countRepos, listBatchCounts, REPO_TONES, wordBatch } from "./batches";
 import { START_BATCH_LABEL } from "./batchStart";
 import {
-  countBatch,
   describeNavLists,
   describeRow,
-  findHue,
-  findInitials,
-  isRunningIn,
   listBatchParts,
   readNavSource,
   wordActionsFor,
 } from "./nav";
-import { ROLE_HUES } from "./roles";
+import { pickRoleHue } from "./roles";
 import { ADD_PATH_LABEL, type WorkspaceRow } from "./workspaces";
 
 const MAIN: SessionSummary = { id: "s1", name: "main", active: true, state: "idle" };
@@ -150,7 +132,7 @@ test.each<[string, (state: AppState) => AppState, boolean]>([
         startup: false,
         highlighted: 0,
         note: null,
-        box: SESSIONS_LIST,
+        box: { kind: "list" },
       },
     }),
     true,
@@ -206,6 +188,15 @@ function makeBatch(states: readonly RepoProgress["state"][]): BatchSummary {
   };
 }
 
+function findLead(label: string) {
+  return describeRow({ kind: "workspace", workspace: makeWorkspace("w1", label, []) }, []).lead;
+}
+
+function findBatchCount(batch: BatchSummary): string | undefined {
+  return describeNavLists(readNavSource({ ...makeState("s1"), batches: [batch] })).batches[0]
+    ?.count;
+}
+
 test.each([
   ["billing-worker", "BW"],
   ["web app tools", "WA"],
@@ -213,18 +204,23 @@ test.each([
   ["x", "X"],
   ["--", ""],
 ])("the initials of %s are %s", (label, initials) => {
-  expect(findInitials(label)).toBe(initials);
+  expect(findLead(label)).toEqual({ kind: "avatar", initials, hue: pickRoleHue(label) });
 });
 
 test("a label's hue is a role hue, the same each time", () => {
-  const hues = ["orbit", "notes", "billing-worker", ""].map(findHue);
+  const hues = ["orbit", "notes", "billing-worker", ""].map((label) => {
+    const lead = findLead(label);
+    return lead.kind === "avatar" ? lead.hue : 0;
+  });
 
-  expect(hues.every((hue) => hue >= 1 && hue <= ROLE_HUES)).toBe(true);
-  expect(findHue("orbit")).toBe(hues[0]);
+  expect(hues.every((hue) => hue >= 1 && hue <= 6)).toBe(true);
+  expect(findLead("orbit")).toEqual(findLead("orbit"));
 });
 
 test("a batch counts its repositories done of all", () => {
-  expect(countBatch(makeBatch(["done", "done", "done", ...Array(7).fill("queued")]))).toBe("3/10");
+  expect(findBatchCount(makeBatch(["done", "done", "done", ...Array(7).fill("queued")]))).toBe(
+    "3/10",
+  );
 });
 
 test("a batch's bar has a part per tone its repositories show, queued and waiting ones left as the track", () => {
@@ -247,30 +243,33 @@ test("a batch's bar has a part per tone its repositories show, queued and waitin
   ]);
 });
 
-test.each([
-  ["done", DONE_STATES, 1],
-  ["running", RUNNING_STATES, 2],
-  ["needing attention", ATTENTION_STATES, 2],
-  ["waiting", WAITING_STATES, 2],
+test.each<[string, RepoProgress["state"][], number]>([
+  ["done", ["done"], 1],
+  ["running", ["running", "cloning"], 2],
+  ["needing attention", ["stuck", "failed"], 2],
+  ["waiting", ["waiting", "queued"], 2],
 ])("a batch's bar counts its %s repositories together", (_, states, count) => {
   const batch = makeBatch(["done", "running", "cloning", "stuck", "failed", "waiting", "queued"]);
 
   expect(countRepos(batch, states)).toBe(count);
-  expect(countBatch(batch)).toBe(`${countRepos(batch, DONE_STATES)}/7`);
+  expect(findBatchCount(batch)).toBe("1/7");
 });
 
 test("a waiting repository shows plain in its pill, its page count and the bar, as the track", () => {
   const batch = makeBatch(["waiting", "stuck"]);
 
-  expect(countRepos(batch, WAITING_STATES)).toBe(1);
   expect(REPO_TONES.waiting).toBe("plain");
-  expect(listBatchCounts(batch).find(({ label }) => label === "Waiting")?.tone).toBe("plain");
+  expect(listBatchCounts(batch).find(({ label }) => label === "Waiting")).toEqual({
+    label: "Waiting",
+    count: 1,
+    tone: "plain",
+  });
   expect(listBatchParts(batch)).toEqual([{ tone: "warn", share: 50 }]);
 });
 
 test("a batch without repositories has an empty bar", () => {
   expect(listBatchParts(makeBatch([]))).toEqual([]);
-  expect(countBatch(makeBatch([]))).toBe("0/0");
+  expect(findBatchCount(makeBatch([]))).toBe("0/0");
 });
 
 const CODER = { agent_id: "a1", role: "coder", session: "s9", task_id: "1", workspace: "w1" };
@@ -279,7 +278,9 @@ test.each([
   ["w1", true],
   ["w2", false],
 ])("with a coder running in w1, workspace %s is running: %s", (id, running) => {
-  expect(isRunningIn([CODER], id)).toBe(running);
+  const row = describeRow({ kind: "workspace", workspace: makeWorkspace(id, "mine", []) }, [CODER]);
+
+  expect(row.running).toBe(running);
 });
 
 test.each([
@@ -302,7 +303,7 @@ test("a workspace row is keyed by its id, led by its label's initials and hue, a
 
   expect(row).toEqual({
     key: "w1",
-    lead: { kind: "avatar", initials: "BW", hue: findHue("billing-worker") },
+    lead: { kind: "avatar", initials: "BW", hue: pickRoleHue("billing-worker") },
     label: "billing-worker · /src/billing-worker",
     running: false,
     removable: true,

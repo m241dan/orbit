@@ -1,11 +1,11 @@
-import { findRoleInitial, pickRoleHue, ROLE_HUES } from "./roles";
+import { findRoleInitial, pickRoleHue } from "./roles";
 
 test("a role's hue is the same on every call, and one of the role hues", () => {
   const hue = pickRoleHue("coder");
 
   expect(pickRoleHue("coder")).toBe(hue);
   expect(hue).toBeGreaterThanOrEqual(1);
-  expect(hue).toBeLessThanOrEqual(ROLE_HUES);
+  expect(hue).toBeLessThanOrEqual(6);
 });
 
 test.each([
@@ -66,5 +66,5 @@ test.each([
 });
 
 test("orbit's built-in roles together cover every role hue", () => {
-  expect(new Set(BUILT_IN_ROLES.map(pickRoleHue)).size).toBe(ROLE_HUES);
+  expect(new Set(BUILT_IN_ROLES.map(pickRoleHue)).size).toBe(6);
 });

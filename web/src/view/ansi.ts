@@ -6,14 +6,14 @@ export interface Ink {
   readonly attributes: readonly Attribute[];
 }
 
-export interface Run {
+interface Run {
   readonly text: string;
   readonly ink: Ink;
 }
 
-export const PLAIN_INK: Ink = { foreground: null, background: null, attributes: [] };
+const PLAIN_INK: Ink = { foreground: null, background: null, attributes: [] };
 
-export const ANSI_COLOURS: readonly string[] = [
+const ANSI_COLOURS: readonly string[] = [
   "#15161e",
   "#f7768e",
   "#9ece6a",

@@ -1,14 +1,9 @@
 import { act, fireEvent, render } from "@testing-library/react";
 import type { TaskState } from "../../protocol";
 import { type FlowContext, selectFlowTasks } from "../../view/flow/filters";
-import {
-  buildMetro,
-  MAX_METRO_LINES,
-  METRO_STATIONS,
-  type Metro,
-  type MetroStation,
-} from "../../view/flow/metro";
+import { buildMetro, METRO_STATIONS, type Metro } from "../../view/flow/metro";
 import { LANDED_SPOKE } from "../../view/flow/orbital";
+import type { FlowStation } from "../../view/flow/stages";
 import { MetroDrawing } from "./MetroDrawing";
 
 const NOTHING_HELD: FlowContext = {
@@ -207,7 +202,7 @@ test("many lines grow the map taller than its area", () => {
   expect(Number(container.querySelector("svg")?.getAttribute("height"))).toBeGreaterThan(540);
 });
 
-function findStationX(container: HTMLElement, station: MetroStation): string {
+function findStationX(container: HTMLElement, station: FlowStation): string {
   const column = METRO_STATIONS.findIndex((each) => each.station === station);
   return container.querySelectorAll(".metro-head")[column]?.getAttribute("x") ?? "";
 }
@@ -440,7 +435,7 @@ test("a map with room to spare keeps its lines at the widest gap", () => {
 });
 
 test("past the map's limit its note says how many earlier tasks are left out", () => {
-  const many = Array.from({ length: MAX_METRO_LINES + 1 }, (_, n) => ({
+  const many = Array.from({ length: 31 }, (_, n) => ({
     id: `${n + 1}`,
     status: "running" as const,
     task: { prompt: `Task ${n + 1}` },
@@ -448,9 +443,9 @@ test("past the map's limit its note says how many earlier tasks are left out", (
 
   const container = draw(map(many));
 
-  expect(container.querySelectorAll(".metro-line")).toHaveLength(MAX_METRO_LINES);
+  expect(container.querySelectorAll(".metro-line")).toHaveLength(30);
   expect(container.querySelector(".metro-left-out")?.textContent).toBe(
-    `1 earlier task isn't shown; Metro keeps the latest ${MAX_METRO_LINES}.`,
+    `1 earlier task isn't shown; Metro keeps the latest 30.`,
   );
 });
 

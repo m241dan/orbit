@@ -1,8 +1,9 @@
 import type { LinkState } from "../link/state";
-import { type AppState, INITIAL_STATE, PICKER_OPENED, reduce } from "../state/app";
+import { type AppState, INITIAL_STATE, reduce } from "../state/app";
 import { NOWHERE } from "../state/place";
 import { openReports, REPORTS_CLOSED } from "../state/reports";
 import { openTaskEditor } from "../state/taskEditor";
+import { PICKER_OPENED } from "../testing/picker";
 import { confirmDeleteBatch } from "../view/confirm";
 import type { Binding } from "./bindings";
 import { type KeyControllers, listKeyLayers } from "./key-layers";

@@ -12,7 +12,7 @@ import {
 import { takeChosenFiles } from "./chosenFiles";
 import { Dialog } from "./Dialog";
 
-export interface BatchStartActions {
+interface BatchStartActions {
   readonly onChoose: (files: readonly PickedFile[]) => void;
   readonly onStart: () => void;
   readonly onBack: () => void;

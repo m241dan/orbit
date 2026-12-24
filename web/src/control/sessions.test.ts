@@ -5,7 +5,6 @@ import {
   type AppState,
   findListedSessions,
   INITIAL_STATE,
-  SESSIONS_LIST,
   type SessionsBox,
   type SessionsShown,
   type Workspace,
@@ -45,7 +44,7 @@ function workspace(id: string, sessions: readonly SessionSummary[]): Workspace {
 
 function picking(
   highlighted = 0,
-  box: SessionsBox = SESSIONS_LIST,
+  box: SessionsBox = { kind: "list" },
   sessions: readonly SessionSummary[] = [MAIN, OLD, LOCKED],
 ): AppState {
   return {
@@ -387,7 +386,7 @@ test("r and x on a session open in another orbit are refused here", () => {
 });
 
 test("an unreadable session can be deleted but not renamed", () => {
-  const { sessions, events } = pickerOver(picking(1, SESSIONS_LIST, [MAIN, UNREADABLE]));
+  const { sessions, events } = pickerOver(picking(1, { kind: "list" }, [MAIN, UNREADABLE]));
   const keys = sessions.keys();
 
   press(keys, "r");
@@ -528,7 +527,7 @@ function openOn(state: AppState): AppState {
       startup: false,
       highlighted: 0,
       note: null,
-      box: SESSIONS_LIST,
+      box: { kind: "list" },
     },
   };
 }

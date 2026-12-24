@@ -17,12 +17,12 @@ export type TaskStatus = NonNullable<TaskState["status"]>;
 
 export type Following = "following" | "held" | "picked";
 
-export const TASK_LIST_TITLE = "Task list";
+const TASK_LIST_TITLE = "Task list";
 export const NEW_TASK_LABEL = "New task";
-export const HELD_NOTE = "held";
-export const USAGE_UNKNOWN = "usage unknown";
-export const WAITING_TO_MERGE = "waiting to merge";
-export const CODER_WAIT = "waiting for a coder";
+const HELD_NOTE = "held";
+const USAGE_UNKNOWN = "usage unknown";
+const WAITING_TO_MERGE = "waiting to merge";
+const CODER_WAIT = "waiting for a coder";
 export const REASON_HINT = "j/k scroll · y copy · esc close";
 
 export const CLOSE_WHY_LABEL = "Close";
@@ -54,13 +54,13 @@ export const OPEN_STATUSES: ReadonlySet<TaskStatus> = new Set([
 ]);
 
 /** The note shows only while the task stands at one of `statuses`, so a stale wait says nothing. */
-export interface TaskWait {
+interface TaskWait {
   readonly taskId: string;
   readonly note: string;
   readonly statuses: readonly TaskStatus[];
 }
 
-export interface RowNotes {
+interface RowNotes {
   readonly waiting: string | null;
   readonly waitsWhile: readonly TaskStatus[];
   readonly lane: string | null;
@@ -72,7 +72,7 @@ export interface RowNotes {
   readonly filedFrom: FiledFrom | null;
 }
 
-export const NO_NOTES: RowNotes = {
+const NO_NOTES: RowNotes = {
   waiting: null,
   waitsWhile: WAITS_FOR_CODER,
   lane: null,
@@ -150,7 +150,7 @@ export function listTitles(tasks: readonly TaskState[]): TitledTask[] {
   return tasks.map((task) => ({ id: task.id, title: extractTitle(task.task.prompt) }));
 }
 
-export function settingsFields(settings: Settings = {}): [string, string] {
+function settingsFields(settings: Settings = {}): [string, string] {
   const level = settings.workspace_level ?? DEFAULT_LEVEL;
   const web = (settings.web ?? true) ? " + web" : "";
   return [settings.model ?? "default", `${level}${web}`];
@@ -160,11 +160,11 @@ export function tagLane(lane: string | null): string {
   return lane === null || lane === WORK_LANE ? "" : lane;
 }
 
-export function tagRole(role: string, lane: string | null): string {
+function tagRole(role: string, lane: string | null): string {
   return [role, tagLane(lane)].filter((part) => part !== "").join(" · ");
 }
 
-export function buildTaskRow(state: TaskState, notes: RowNotes = NO_NOTES): TaskRow {
+function buildTaskRow(state: TaskState, notes: RowNotes): TaskRow {
   const fix = (state.fixes ?? null) !== null;
   return {
     id: state.id,
@@ -180,7 +180,7 @@ export function buildTaskRow(state: TaskState, notes: RowNotes = NO_NOTES): Task
   };
 }
 
-export function describeDetails(state: TaskState, notes: RowNotes = NO_NOTES): string {
+function describeDetails(state: TaskState, notes: RowNotes): string {
   if (state.commit) {
     return `landed ${shortenCommit(state.commit)}${describeSpent(state, notes.usageUnknown)}`;
   }
@@ -228,7 +228,7 @@ function listOnce(items: readonly string[]): string[] {
   return [...new Set(items)];
 }
 
-export function describeSkills(
+function describeSkills(
   role: readonly string[],
   task: readonly string[],
   mapped: readonly string[],
@@ -378,12 +378,12 @@ export function wordTaskListSub(
   return notes.join(" · ");
 }
 
-export function wordMergesHeld(holds: readonly MergeHold[]): string {
+function wordMergesHeld(holds: readonly MergeHold[]): string {
   return `merges held: ${wordHoldReason(holds)}`;
 }
 
 /** Joined with commas rather than words, as the title has little room. */
-export function wordHoldReason(holds: readonly MergeHold[]): string {
+function wordHoldReason(holds: readonly MergeHold[]): string {
   const sets = holds.filter((hold) => !hasFinding(hold)).map((hold) => hold.set);
   const findings = holds.filter(hasFinding).length;
   const parts = [

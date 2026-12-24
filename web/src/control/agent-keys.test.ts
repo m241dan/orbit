@@ -83,12 +83,10 @@ test("with an agent highlighted, the pane moves, cancels and lets go", () => {
   ]);
 });
 
-test("c sends CancelAgent for the highlighted agent, a refusal showing in the conversation", () => {
-  const { keys, events, sent } = control();
+test("c sends CancelAgent for the highlighted agent, leaving its refusal to the desk", () => {
+  const { keys, sent } = control();
   press(keys, buildViewed({ highlighted: "agent-2" }), "c");
-  expect(sent.map(([command]) => command)).toEqual([{ type: "cancel_agent", agent_id: "agent-2" }]);
-  sent[0]?.[1]?.why?.("No such agent: agent-2");
-  expect(events).toEqual([{ kind: "refusalShown", message: "No such agent: agent-2" }]);
+  expect(sent).toEqual([[{ type: "cancel_agent", agent_id: "agent-2" }, undefined]]);
 });
 
 test("a click on a row highlights it", () => {

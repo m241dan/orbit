@@ -2,7 +2,7 @@ import { type AppEvent, type AppState, INITIAL_STATE } from "../state/app";
 import { NOWHERE } from "../state/place";
 import { listReports, openReports, REPORTS_CLOSED, showReport } from "../state/reports";
 import { confirmDeleteReport } from "../view/confirm";
-import type { Command } from "./desk";
+import type { Command, Sending } from "./desk";
 import {
   BACK_TO_REPORTS_KEY,
   COPY_REPORT_KEY,
@@ -12,63 +12,44 @@ import {
   ReportsControl,
 } from "./report-keys";
 
-function control(
-  state: AppState,
-  refusal: string | null = null,
-): {
+function control(state: AppState): {
   reports: ReportsControl;
   events: AppEvent[];
   sent: Command[];
+  sendings: (Sending | undefined)[];
 } {
   const events: AppEvent[] = [];
   const sent: Command[] = [];
+  const sendings: (Sending | undefined)[] = [];
   const reports = new ReportsControl({
     dispatch: (event) => events.push(event),
     desk: {
       send: (command, sending) => {
         sent.push(command);
-        if (refusal !== null) {
-          sending?.why?.(refusal);
-        }
+        sendings.push(sending);
         return true;
       },
     },
     clipboard: { writeText: () => new Promise(() => {}) },
     read: () => state,
   });
-  return { reports, events, sent };
+  return { reports, events, sent, sendings };
 }
 
-function sendDelete(refusal: string | null): AppEvent[] {
+test("an accepted report delete forgets the report, leaving a refusal to the desk", () => {
   const events: AppEvent[] = [];
+  const sent: [Command, Sending | undefined][] = [];
   deleteReport(
     {
       dispatch: (event) => events.push(event),
-      desk: {
-        send: (command, sending) => {
-          expect(command).toEqual({ type: "delete_report", id: 7 });
-          if (refusal === null) {
-            sending?.accepted?.({ type: "command_accepted", command_id: "c1" });
-          } else {
-            sending?.why?.(refusal);
-          }
-          return true;
-        },
-      },
+      desk: { send: (command, sending) => sent.push([command, sending]) > 0 },
     },
     7,
   );
-  return events;
-}
+  sent[0]?.[1]?.accepted?.({ type: "command_accepted", command_id: "c1" });
 
-test("an accepted report delete forgets the report", () => {
-  expect(sendDelete(null)).toEqual([{ kind: "reportDeleted", id: 7 }]);
-});
-
-test("a refused report delete shows its refusal", () => {
-  expect(sendDelete("No such report")).toEqual([
-    { kind: "refusalShown", message: "No such report" },
-  ]);
+  expect(sent).toEqual([[{ type: "delete_report", id: 7 }, { accepted: expect.any(Function) }]]);
+  expect(events).toEqual([{ kind: "reportDeleted", id: 7 }]);
 });
 
 const EMPTY: AppState = { ...INITIAL_STATE, reports: openReports(REPORTS_CLOSED) };
@@ -89,15 +70,12 @@ test("ctrl+k opens the reports, asking for them, but not while typing", () => {
   expect(sent).toEqual([{ type: "list_reports" }]);
 });
 
-test("a refused request for the reports shows its refusal", () => {
-  const { reports, events } = control(VIEWING, "Not connected");
+test("the request for the reports leaves its refusal to the desk", () => {
+  const { reports, sendings } = control(VIEWING);
 
   reports.open();
 
-  expect(events).toEqual([
-    { kind: "reportsOpened" },
-    { kind: "refusalShown", message: "Not connected" },
-  ]);
+  expect(sendings).toEqual([undefined]);
 });
 
 test("the reports don't open, asking nothing, while no session is viewed", () => {

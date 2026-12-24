@@ -51,7 +51,7 @@ export function showPlain(text: string, kind: EntryKind): Shown {
   return { text, kind, parts: null };
 }
 
-export interface NoticeLook {
+interface NoticeLook {
   readonly status?: ShownStatus;
   readonly tone?: NoticeTone;
 }
@@ -63,7 +63,7 @@ export function showNotice(kind: EntryKind, words: string, look: NoticeLook = {}
 
 export const PLANNER = "planner";
 
-export const PROMPT_LINES_SHOWN = 15;
+const PROMPT_LINES_SHOWN = 15;
 
 export function textLines(text: string): string[] {
   if (text === "") {

@@ -7,7 +7,7 @@ export interface Grouped {
   readonly call: ToolCall | null;
 }
 
-export interface GroupSummary {
+interface GroupSummary {
   readonly calls: string;
   readonly tools: string;
 }
@@ -23,12 +23,12 @@ export interface ToolGroup<E extends Grouped> {
   readonly running: boolean;
 }
 
-export interface LoneEntry<E extends Grouped> {
+interface LoneEntry<E extends Grouped> {
   readonly kind: "entry";
   readonly entry: E;
 }
 
-export type TimelineRun<E extends Grouped> = ToolGroup<E> | LoneEntry<E>;
+type TimelineRun<E extends Grouped> = ToolGroup<E> | LoneEntry<E>;
 
 function isCall(entry: Grouped): boolean {
   return entry.call !== null;

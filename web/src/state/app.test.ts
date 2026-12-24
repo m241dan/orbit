@@ -10,6 +10,7 @@ import type {
   PeerMessageSent,
   TaskState,
 } from "../protocol";
+import { PICKER_OPENED } from "../testing/picker";
 import { role, SHIPPED_TRIGGERS, WORKSPACE_ROLES } from "../testing/tabs";
 import type { PromptFile } from "../view/attachments";
 import { findMark } from "../view/browsing";
@@ -32,16 +33,13 @@ import {
   findHeldShow,
   findLostSince,
   findPaging,
-  findViewingMark,
   INITIAL_STATE,
   isPageOpen,
   isPicking,
   isWorkspaceShown,
   listSessionRows,
-  listSessions,
   listTabs,
   listUnfilledRoles,
-  PICKER_OPENED,
   reduce,
 } from "./app";
 import { openBatchView } from "./batches";
@@ -222,8 +220,8 @@ const ON_W2 = [
 ] as const;
 
 test("the viewing mark is none on no workspace, or viewing the active session", () => {
-  expect(findViewingMark(INITIAL_STATE)).toBeNull();
-  expect(findViewingMark(after(...ON_W2))).toBeNull();
+  expect(findBanners(INITIAL_STATE)).toEqual([]);
+  expect(findBanners(after(...ON_W2))).toEqual([]);
 });
 
 test("the banners over the composer show the link only while it's retried", () => {
@@ -236,7 +234,16 @@ test("the banners over the composer show the link only while it's retried", () =
 });
 
 test("the first catalog opens the picker, the first row highlighted", () => {
-  expect(after(catalog("w1", "w2")).picker).toEqual(PICKER_OPENED);
+  expect(after(catalog("w1", "w2")).picker).toEqual({
+    kind: "open",
+    highlighted: 0,
+    note: null,
+    explorer: { kind: "closed" },
+    adding: { kind: "nothing" },
+    removing: { kind: "nothing" },
+    batch: { kind: "closed" },
+    starting: { kind: "closed" },
+  });
 });
 
 test("the picker's highlight moves within its rows, the last adding a path or URL", () => {
@@ -863,11 +870,6 @@ test("removing the workspace the app is on leaves the picker open, where esc clo
 
 test("a catalog still listing the workspace the app is on leaves the picker closed", () => {
   expect(after(...ON_W2, catalog("w1", "w2")).picker).toEqual({ kind: "closed" });
-});
-
-test("a workspace not listed has no sessions", () => {
-  expect(listSessions(after(catalog("w1")).workspaces, "w9")).toEqual([]);
-  expect(listSessions(after(catalog("w1")).workspaces, "w1")).toHaveLength(1);
 });
 
 test("collapsing an entry the conversation doesn't hold changes nothing", () => {

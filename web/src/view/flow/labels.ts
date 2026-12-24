@@ -1,7 +1,7 @@
 export const ORBITAL_LABEL_CHARS = 22;
 
 /** `size` in pixels, `charEms` each character's width in ems. */
-export interface LabelFont {
+interface LabelFont {
   readonly size: number;
   readonly charEms: number;
 }

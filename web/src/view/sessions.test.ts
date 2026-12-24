@@ -4,23 +4,17 @@ import { confirmDeleteSession, noticeConfirm } from "./confirm";
 import { keptHighlight } from "./keptHighlight";
 import {
   ACTIVATE_CHOICE,
-  ACTIVATION_TITLE,
-  activityWords,
   canOpen,
   describeListedRow,
   describeWait,
-  describeWork,
   findDeleteRefusal,
   findRenameRefusal,
   findTurnedIdle,
   findViewing,
-  gigabytes,
   isReadOnly,
   isViewedOnly,
   JUST_LOOK_CHOICE,
   labelNameBox,
-  NEW_SESSION_ROW,
-  NO_WORK,
   offerActivation,
   offerIdleNow,
   type PickerRow,
@@ -29,12 +23,9 @@ import {
   pickerRows,
   runningWords,
   type SessionRow,
-  sessionLabel,
   sessionsHint,
   splitSessionLabel,
   startingCommands,
-  stateWords,
-  taskCounts,
   viewingMark,
   wordAge,
   wordRunPill,
@@ -46,17 +37,28 @@ const OLD: SessionSummary = { id: "s2", name: "old" };
 const OLDER: SessionSummary = { id: "s3", name: "older" };
 const SESSIONS = [OLD, MAIN, OLDER];
 const CODER_WAIT = { kind: "waiting_for_coder" as const, position: 2 };
+const NO_WORK = { counts: [], cost: "" };
+const NEW_SESSION_ROW = { kind: "new" } as const;
+const ACTIVATION_TITLE = "Not the active session";
 
 function row(summary: SessionSummary, extra: Partial<SessionRow> = {}): SessionRow {
   return { kind: "session", summary, attached: false, resume: false, ...extra };
 }
 
 function labels(rows: readonly PickerRow[]): string[] {
-  return rows.map((each) => (each.kind === "session" ? sessionLabel(each, UTC) : "New session"));
+  return rows.map((each) => describeListedRow(each).label);
 }
 
 function label(summary: SessionSummary, extra: Partial<SessionRow> = {}): string {
-  return sessionLabel(row(summary, extra), UTC);
+  return describeListedRow(row(summary, extra)).label;
+}
+
+function describeWork(summary: SessionSummary) {
+  return describeListedRow(row(summary)).work;
+}
+
+function wordState(activity: Activity[]): string | null {
+  return runningWords([{ ...MAIN, state: "running", activity }]);
 }
 
 test("a workspace the app isn't on is viewed unjoined, its active session to resume", () => {
@@ -124,7 +126,9 @@ test("a row says when it was last active and its state, its tasks and cost apart
     usage: { input_tokens: 1_200_000, cost_usd: 0.84 },
   };
 
-  expect(label(summary)).toBe("main · Oct 16 18:02 · active · running · viewed by 2");
+  expect(label(summary)).toBe(
+    `main · ${localTime("2026-10-16T18:02:00Z")} · active · running · viewed by 2`,
+  );
   expect(describeWork(summary)).toEqual({
     counts: [
       { status: "completed", count: 3 },
@@ -171,7 +175,7 @@ test("the app viewing a session doesn't count itself among its viewers", () => {
 test("a locked session says it's open in another orbit, and can't be opened", () => {
   const locked = { ...OLD, locked: true, last_active: "2026-10-16T18:02:00Z", active: true };
 
-  expect(label(locked)).toBe("old · Oct 16 18:02 · open in another orbit");
+  expect(label(locked)).toBe(`old · ${localTime(locked.last_active)} · open in another orbit`);
   expect(canOpen(locked)).toBe(false);
 });
 
@@ -199,7 +203,9 @@ test("a paused run says why and when it starts again", () => {
     "run paused; starts again at 18:01",
   );
   expect(pausedWords(OLD)).toBeNull();
-  expect(label({ ...OLD, paused_until: until })).toBe("old · run paused; starts again at 18:01");
+  expect(label({ ...OLD, paused_until: until })).toBe(
+    `old · run paused; starts again at ${clockTime(until)}`,
+  );
 });
 
 test("times in different zones each give their zone's time, and agree when repeated", () => {
@@ -228,17 +234,24 @@ test.each([
 });
 
 test("gigabytes keep one decimal unless it's 0", () => {
-  expect(gigabytes(1_249_999_999)).toBe("1.2 GB");
-  expect(gigabytes(2_000_000_000)).toBe("2 GB");
+  const wait = {
+    kind: "waiting_for_memory" as const,
+    free_bytes: 1_249_999_999,
+    needed_bytes: 2e9,
+  };
+
+  expect(describeWait(wait)).toBe("waiting for memory: 1.2 GB free, needs 2 GB");
 });
 
 test("task counts list finished work first, leaving out none", () => {
-  expect(taskCounts({ draft: 1, pending: 0, completed: 3, error: 1 })).toEqual([
+  const counted = { ...OLD, counts: { draft: 1, pending: 0, completed: 3, error: 1 } };
+
+  expect(describeWork(counted).counts).toEqual([
     { status: "completed", count: 3 },
     { status: "error", count: 1 },
     { status: "draft", count: 1 },
   ]);
-  expect(taskCounts({})).toEqual([]);
+  expect(describeWork({ ...OLD, counts: {} }).counts).toEqual([]);
 });
 
 test("picking the session viewed sends nothing", () => {
@@ -399,11 +412,11 @@ test("a session waiting for a coder says its place in line, after what else runs
   const planner = { kind: "planner" as const };
   const task = { kind: "task_run" as const, task_id: "t1" };
 
-  expect(stateWords([task, CODER_WAIT])).toBe("waiting for a coder: 2nd in line");
-  expect(stateWords([planner, task, CODER_WAIT])).toBe(
+  expect(wordState([task, CODER_WAIT])).toBe("waiting for a coder: 2nd in line");
+  expect(wordState([planner, task, CODER_WAIT])).toBe(
     "running the planner and waiting for a coder: 2nd in line",
   );
-  expect(stateWords([planner, task])).toBe("running the planner and a task");
+  expect(wordState([planner, task])).toBe("running the planner and a task");
 });
 
 test.each<[string, Activity]>([
@@ -419,14 +432,14 @@ test.each<[string, Activity]>([
   const planner = { kind: "planner" as const };
   const task = { kind: "task_run" as const, task_id: "t1" };
 
-  expect(stateWords([planner, task, wait])).toBe(words);
+  expect(wordState([planner, task, wait])).toBe(words);
 });
 
 test("each kind of work is named, tasks unnumbered, and none is work", () => {
-  expect(activityWords([{ kind: "review" }, { kind: "startup_check" }])).toBe(
-    "the review of a task and the startup check",
+  expect(wordState([{ kind: "review" }, { kind: "startup_check" }])).toBe(
+    "running the review of a task and the startup check",
   );
-  expect(activityWords([])).toBe("work");
+  expect(wordState([])).toBe("running work");
 });
 
 test("the offer to activate an idle workspace's session says it's a view, offering to switch", () => {
@@ -524,7 +537,7 @@ test("a session's row lists its label, work, and whether it opens, renames and d
     key: "s2",
     label: "old",
     active: false,
-    work: describeWork(spent),
+    work: { counts: [{ status: "completed", count: 2 }], cost: "$1.50" },
     openable: true,
     changes: { renamable: true, deletable: true },
   });
@@ -541,7 +554,7 @@ test("a locked session's row can't be opened, renamed or deleted", () => {
   const listed = describeListedRow(row({ ...OLD, locked: true }));
 
   expect(listed.openable).toBe(false);
-  expect(listed.work).toBe(NO_WORK);
+  expect(listed.work).toEqual(NO_WORK);
   expect(listed.changes).toEqual({ renamable: false, deletable: false });
 });
 

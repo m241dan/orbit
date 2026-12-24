@@ -2,9 +2,9 @@ import { WORKSPACE_ROLES } from "../testing/tabs";
 import {
   type AppEvent,
   type AppState,
+  findBanners,
   findCorner,
   findCover,
-  findPaused,
   findSpending,
   INITIAL_STATE,
   isConversationalShown,
@@ -126,6 +126,10 @@ test("the breakdown opens and closes, covering the page while it shows", () => {
   expect(findCover(reduce(open, { kind: "spendingClosed" }))).toBeNull();
 });
 
+function findPausedBanner(state: AppState): string | null {
+  return findBanners(state).find((banner) => banner.kind === "paused")?.text ?? null;
+}
+
 test("the paused line says why the session viewed's run is paused and until when", () => {
   const paused = {
     id: "s1",
@@ -134,11 +138,11 @@ test("the paused line says why the session viewed's run is paused and until when
     paused_for: "usage_limit",
   };
 
-  expect(findPaused(viewing({}, [paused]), "UTC")).toBe(
-    "run paused: usage limit on claude; starts again at 18:01",
+  expect(findPausedBanner(viewing({}, [paused]))).toMatch(
+    /^run paused: usage limit on claude; starts again at \d\d:\d\d$/,
   );
-  expect(findPaused(viewing(), "UTC")).toBeNull();
-  expect(findPaused(INITIAL_STATE)).toBeNull();
+  expect(findPausedBanner(viewing())).toBeNull();
+  expect(findPausedBanner(INITIAL_STATE)).toBeNull();
 });
 
 test("a pause starting and ending follows the session's state changes", () => {
@@ -149,8 +153,8 @@ test("a pause starting and ending follows the session's state changes", () => {
   );
   const resumed = after(paused, received({ ...STATE, session: "s1" }));
 
-  expect(findPaused(paused, "UTC")).toBe(
-    "run paused: kiro's API isn't answering; trying again at 14:20",
+  expect(findPausedBanner(paused)).toMatch(
+    /^run paused: kiro's API isn't answering; trying again at \d\d:\d\d$/,
   );
-  expect(findPaused(resumed, "UTC")).toBeNull();
+  expect(findPausedBanner(resumed)).toBeNull();
 });

@@ -1,41 +1,31 @@
 import type { TaskState } from "../../protocol";
 import { buildReviewIndex } from "../lensStrip";
 import type { TaskStatus } from "../tasks";
+import { cutText } from "../wording";
 import type { AreaSize, ViewBox } from "./area";
 import { type FlowContext, type FlowFilter, selectFlowTasks } from "./filters";
-import { ORBITAL_LABEL_CHARS } from "./labels";
+import { FLAT_LABEL_FONT, measureLabelWidth, ORBITAL_LABEL_CHARS } from "./labels";
 import {
-  ARC_BULGE,
-  anchorLabel,
   buildOrbital,
   CORE_RADIUS,
-  DIAL_END,
   findArcSector,
   findBend,
-  findClearAngle,
   findClearCentre,
   findLegendBox,
   fitRingLabels,
   GUIDE_OVERRUN,
-  LABEL_GAP,
-  LANDED_LEAST_SHARE,
   LANDED_SPOKE,
   type LabelledSpoke,
-  LEAST_GAP,
   LEGEND_INSET,
   layOrbitalArea,
   listPasses,
-  MIN_RADIUS,
-  measureLabelBoxes,
-  measureRingLabel,
-  measureRingLabelAngle,
   ORBITAL_RINGS,
   type Orbital,
+  type OrbitalScale,
   type OrbitalSpoke,
   OUTER_RADIUS,
   placeLegend,
   placeSpokeLabel,
-  SPOKE_MARGIN,
   wordCoreCount,
 } from "./orbital";
 
@@ -390,7 +380,7 @@ test("in Live, a task started 3 minutes ago sits at a smaller angle than one sta
   const angles = mapAngles(drawLive([startAgo("1", 20), startAgo("2", 3)]));
 
   expect(angles.get("2")).toBeLessThan(angles.get("1") as number);
-  expect(angles.get("1")).toBeCloseTo((20 / 30) * DIAL_END);
+  expect(angles.get("1")).toBeCloseTo(220);
 });
 
 test("in Live, adding a task started now leaves the other spokes' angles unchanged", () => {
@@ -408,7 +398,7 @@ test("in Live, two tasks started the same second end up at least the least gap a
 
   expect(
     Math.abs((angles.get("1") as number) - (angles.get("2") as number)),
-  ).toBeGreaterThanOrEqual(LEAST_GAP);
+  ).toBeGreaterThanOrEqual(8);
   expect(angles.get("2")).toBeLessThan(angles.get("1") as number);
 });
 
@@ -429,16 +419,16 @@ test("in Live, many unstarted tasks still sit within a quarter turn before the t
 });
 
 test("in Live, a start older than the window sits at the dial's end", () => {
-  expect(mapAngles(drawLive([startAgo("1", 45)])).get("1")).toBe(DIAL_END);
+  expect(mapAngles(drawLive([startAgo("1", 45)])).get("1")).toBe(330);
 });
 
 test("in Live, starts older than the window sit just before the landed spoke, a gap apart", () => {
   const orbital = drawLive([startAgo("1", 45), startAgo("2", 50), ...listEnded(1, 40, 3)]);
   const angles = mapAngles(orbital);
 
-  expect(angles.get(LANDED_SPOKE)).toBe(DIAL_END);
-  expect(angles.get("2")).toBe(DIAL_END - LEAST_GAP);
-  expect(angles.get("1")).toBe(DIAL_END - 2 * LEAST_GAP);
+  expect(angles.get(LANDED_SPOKE)).toBe(330);
+  expect(angles.get("2")).toBe(322);
+  expect(angles.get("1")).toBe(314);
   expect(orbital.items).toEqual(["1", "2", LANDED_SPOKE]);
 });
 
@@ -448,11 +438,11 @@ test("in Live, too many old starts to fit share the dial evenly, the last at its
   const angles = drawLive(tasks).spokes.map((spoke) => spoke.angle);
   const gaps = angles.slice(1).map((angle, at) => angle - (angles[at] as number));
 
-  expect(gaps[0]).toBeLessThan(LEAST_GAP);
+  expect(gaps[0]).toBeLessThan(8);
   for (const gap of gaps) {
     expect(gap).toBeCloseTo(gaps[0] as number);
   }
-  expect(angles.at(-1)).toBe(DIAL_END);
+  expect(angles.at(-1)).toBe(330);
   expect(Math.min(...angles)).toBeGreaterThanOrEqual(0);
 });
 
@@ -465,9 +455,9 @@ test("in Live, the landed spoke and old starts stop short of a wide unstarted fa
     ...listTasks(15, "pending").map((each) => angles.get(each.id) as number),
   );
 
-  expect(firstUnstarted).toBeLessThan(DIAL_END + LEAST_GAP);
-  expect(angles.get(LANDED_SPOKE)).toBe(firstUnstarted - LEAST_GAP);
-  expect(angles.get("16")).toBe(firstUnstarted - 2 * LEAST_GAP);
+  expect(firstUnstarted).toBeLessThan(338);
+  expect(angles.get(LANDED_SPOKE)).toBe(firstUnstarted - 8);
+  expect(angles.get("16")).toBe(firstUnstarted - 16);
 });
 
 test("in Live, a start in the future sits at the top", () => {
@@ -485,7 +475,7 @@ test("in Live, a spoke started near another older one pushes the older clockwise
   const angles = mapAngles(drawLive([startAgo("1", 0.5), startAgo("2", 0)]));
 
   expect(angles.get("2")).toBe(0);
-  expect(angles.get("1")).toBe(LEAST_GAP);
+  expect(angles.get("1")).toBe(8);
 });
 
 function landAgo(id: string, minutes: number): TaskState {
@@ -505,7 +495,7 @@ test("in Live, a recently landed spoke fades and is shorter than at full strengt
 test("in Live, a spoke landed near the window's edge never shrinks below its least share", () => {
   const spoke = drawLive([landAgo("1", 29)]).spokes[0] as OrbitalSpoke;
 
-  expect(spoke.radius).toBeCloseTo(0.9 * LANDED_LEAST_SHARE);
+  expect(spoke.radius).toBeCloseTo(0.45);
 });
 
 test("in Live, an open spoke and the landed spoke keep full strength and length", () => {
@@ -699,51 +689,68 @@ test.each([
 );
 
 test("an arc bends past the midpoint of its two rings by the bulge", () => {
-  expect(findBend({ angle: 0, radius: 0.9 }, { angle: 180, radius: 0.3 }).radius).toBeCloseTo(
-    0.6 + ARC_BULGE,
-  );
+  expect(findBend({ angle: 0, radius: 0.9 }, { angle: 180, radius: 0.3 }).radius).toBeCloseTo(0.7);
 });
 
-test("three spokes with no arcs put the ring labels in the gap nearest the top, at 60°", () => {
-  expect(findClearAngle([0, 120, 240], [])).toBeCloseTo(60);
-});
-
-test("an arc from 0° to 120° fills its gap, so the ring labels sit at 300°", () => {
-  expect(findClearAngle([0, 120, 240], [{ start: 0, end: 120 }])).toBeCloseTo(300);
-});
+function buildFix(id: string, from: string, reviewId: string): TaskState[] {
+  return [
+    review(reviewId, from, "bugs-reviewer", "completed", {
+      findings: [{ id: `F${id}`, lens: "bugs", title: "Off by one", task: id }],
+    }),
+    task(id, "running"),
+  ];
+}
 
 test("an arc from 0° to 240° runs backwards from 240°, so the ring labels sit at 60°", () => {
-  expect(findClearAngle([0, 120, 240], [{ start: 0, end: 240 }])).toBeCloseTo(60);
+  const orbital = draw([task("7", "completed"), task("8", "running"), ...buildFix("9", "7", "20")]);
+
+  expect(orbital.arcs.map(findArcSector)).toEqual([{ start: 0, end: 240 }]);
+  expect(orbital.ringLabelAngle).toBeCloseTo(60);
 });
 
 test("nine spokes with arcs over 0° to 80° put the ring labels clear of both", () => {
-  const spokes = Array.from({ length: 9 }, (_, at) => at * 40);
-  const angle = findClearAngle(spokes, [
+  const orbital = draw([
+    task("1", "completed"),
+    review("20", "1", "bugs-reviewer", "completed", {
+      findings: [
+        { id: "F1", lens: "bugs", title: "Off by one", task: "2" },
+        { id: "F2", lens: "bugs", title: "Off by two", task: "3" },
+      ],
+    }),
+    ...listTasks(8, "running", 2),
+  ]);
+  const angle = orbital.ringLabelAngle;
+  const distance = (spoke: number) => Math.abs(((angle - spoke + 540) % 360) - 180);
+
+  expect(orbital.arcs.map(findArcSector)).toEqual([
     { start: 0, end: 40 },
     { start: 0, end: 80 },
   ]);
-  const distance = (spoke: number) => Math.abs(((angle - spoke + 540) % 360) - 180);
-
-  expect(Math.min(...spokes.map(distance))).toBeGreaterThanOrEqual(SPOKE_MARGIN);
+  expect(Math.min(...orbital.spokes.map((spoke) => distance(spoke.angle)))).toBeGreaterThanOrEqual(
+    8,
+  );
   expect(angle).toBeGreaterThan(80);
 });
 
 test("with no spokes the ring labels sit at the top", () => {
-  expect(findClearAngle([], [])).toBe(0);
+  expect(draw([]).ringLabelAngle).toBe(0);
 });
 
 test("with no gap clear of the spokes and arcs the ring labels sit at the top", () => {
-  const arcs = [
-    { start: 0, end: 170 },
-    { start: 170, end: 340 },
-    { start: 340, end: 0 },
-  ];
+  const orbital = draw([...buildFix("1", "2", "20"), ...buildFix("2", "1", "21")]);
 
-  expect(findClearAngle([0, 180], arcs)).toBe(0);
+  expect(orbital.arcs.map(findArcSector)).toEqual([
+    { start: 180, end: 0 },
+    { start: 0, end: 180 },
+  ]);
+  expect(orbital.ringLabelAngle).toBe(0);
 });
 
 test("a wider gap wins over one nearer the top", () => {
-  expect(findClearAngle([0, 60], [])).toBeCloseTo(210);
+  const orbital = drawLive([startAgo("1", 0), startAgo("2", 6)]);
+
+  expect(orbital.spokes.map((spoke) => spoke.angle)).toEqual([0, 66]);
+  expect(orbital.ringLabelAngle).toBeCloseTo(213);
 });
 
 test("the drawing's ring labels sit clear of its spokes and arcs", () => {
@@ -771,54 +778,44 @@ function listSpokes(count: number): number[] {
   return Array.from({ length: count }, (_, at) => (at * 360) / count);
 }
 
-function measureApart(angle: number, spoke: number): number {
-  return Math.abs(((angle - spoke + 540) % 360) - 180);
-}
+test.each<[number, string[]]>([
+  [23.4, []],
+  [23.5, ["lenses"]],
+  [28.1, ["lenses", "merge"]],
+  [31.3, ["verify", "lenses", "merge"]],
+  [35.75, ["verify", "lenses", "merge"]],
+  [35.76, ["code", "verify", "lenses", "merge"]],
+])(
+  "at a 100px unit a ring label %s° from a spoke fits only where its half-width clears it: %j",
+  (angle, rings) => {
+    expect(fitRingLabels(angle, [0], [], 100)).toEqual(rings);
+  },
+);
 
-test("a ring label's width is its characters at the label font's per-character width", () => {
-  expect(measureRingLabel("Code")).toBeCloseTo(35.2);
-  expect(measureRingLabel("Merge pass")).toBeCloseTo(88);
+test("a ring label reaches more degrees either side on a narrower ring", () => {
+  expect(fitRingLabels(35.76, [0], [], 50)).toEqual([]);
 });
 
-test("a ring label reaches fewer degrees either side on a wider ring", () => {
-  expect(measureRingLabelAngle("Code", 60)).toBeGreaterThan(measureRingLabelAngle("Code", 120));
-});
-
-test("with fifteen spokes at a 200px unit, every ring label drawn keeps its half-width clear of every spoke", () => {
-  const spokes = listSpokes(15);
-  const angle = findClearAngle(spokes, []);
-  const fitting = fitRingLabels(angle, spokes, [], 200);
-
-  for (const { ring, label, radius } of ORBITAL_RINGS) {
-    const reach = measureRingLabelAngle(label, radius * 200);
-    const clear = spokes.every((spoke) => measureApart(angle, spoke) >= reach);
-    expect(fitting.includes(ring)).toBe(clear);
-  }
-  expect(fitting).toEqual([]);
+test("with fifteen spokes at a 200px unit, no ring label fits their narrow gaps", () => {
+  expect(fitRingLabels(12, listSpokes(15), [], 200)).toEqual([]);
 });
 
 test("with fifteen spokes at a 300px unit, only the Code ring's label is too wide for its gap", () => {
   const spokes = listSpokes(15);
 
-  expect(fitRingLabels(findClearAngle(spokes, []), spokes, [], 300)).toEqual([
-    "verify",
-    "lenses",
-    "merge",
-  ]);
+  expect(fitRingLabels(12, spokes, [], 300)).toEqual(["verify", "lenses", "merge"]);
 });
 
 test("with spokes so dense no gap fits a label, no ring's label is drawn", () => {
   const spokes = listSpokes(40);
 
-  expect(fitRingLabels(findClearAngle(spokes, []), spokes, [], 330)).toEqual([]);
+  expect(fitRingLabels(0, spokes, [], 330)).toEqual([]);
 });
 
 test("with three spokes every ring's label fits in their widest gap", () => {
   const spokes = [0, 120, 240];
 
-  expect(fitRingLabels(findClearAngle(spokes, []), spokes, [], 200)).toEqual(
-    ORBITAL_RINGS.map(({ ring }) => ring),
-  );
+  expect(fitRingLabels(60, spokes, [], 200)).toEqual(ORBITAL_RINGS.map(({ ring }) => ring));
 });
 
 test("with no spokes or arcs every ring's label fits at the top", () => {
@@ -870,6 +867,8 @@ test.each<FlowFilter>(["all", "review"])(
   },
 );
 
+const ORIGIN: OrbitalScale = { cx: 0, cy: 0, unit: 100 };
+
 test.each([
   [0, "middle"],
   [180, "middle"],
@@ -878,7 +877,7 @@ test.each([
   [270, "end"],
   [320, "end"],
 ] as const)("a label at %s° hangs from its %s", (angle, align) => {
-  expect(anchorLabel(angle)).toBe(align);
+  expect(placeSpokeLabel({ angle, label: "abcd", note: null }, ORIGIN).anchor).toBe(align);
 });
 
 const SCREEN_SPOKES: LabelledSpoke[] = (
@@ -900,6 +899,18 @@ const SCREEN_SIZES: AreaSize[] = [
   { width: 1384, height: 844 },
   { width: 960, height: 540 },
 ];
+
+const HANGS = { start: 0, middle: 0.5, end: 1 } as const;
+
+function measureLabelBoxes(spokes: readonly LabelledSpoke[], scale: OrbitalScale): ViewBox[] {
+  return spokes.map((spoke) => {
+    const { x, y, noteY, anchor } = placeSpokeLabel(spoke, scale);
+    const chars = [...cutText(spoke.label, ORBITAL_LABEL_CHARS)].length;
+    const width = measureLabelWidth(chars, FLAT_LABEL_FONT);
+    const left = x - width * HANGS[anchor];
+    return { left, top: y - 12, right: left + width, bottom: noteY ?? y };
+  });
+}
 
 function isOverlapping(a: ViewBox, b: ViewBox): boolean {
   return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
@@ -1035,7 +1046,7 @@ test.each(SCREEN_SIZES)(
     const legend = findLegendBox(size.height);
     const scale = layOrbitalArea(size, CROWDED_SPOKES, legend);
 
-    expect(scale.unit).toBeGreaterThan(MIN_RADIUS);
+    expect(scale.unit).toBeGreaterThan(80);
     expect(isFittingAt(size, CROWDED_SPOKES, legend, scale)).toBe(true);
   },
 );
@@ -1110,7 +1121,7 @@ test.each([
 
 test("a label's box hangs from its point by its anchor, a note adding a line under it", () => {
   const scale = { cx: 0, cy: 0, unit: 100 };
-  const reach = (OUTER_RADIUS + GUIDE_OVERRUN) * 100 + LABEL_GAP;
+  const reach = (OUTER_RADIUS + GUIDE_OVERRUN) * 100 + 14;
   const [top, right, left] = measureLabelBoxes(
     [
       { angle: 0, label: "abcd", note: null },
@@ -1168,7 +1179,7 @@ test("each label's box holds its baseline and its note's, whatever its anchor", 
 
 test("a label's baseline sits 4px under its point, and its note's 18px", () => {
   const scale = { cx: 500, cy: 400, unit: 100 };
-  const reach = (OUTER_RADIUS + GUIDE_OVERRUN) * 100 + LABEL_GAP;
+  const reach = (OUTER_RADIUS + GUIDE_OVERRUN) * 100 + 14;
 
   expect(placeSpokeLabel({ angle: 0, label: "abcd", note: "fix" }, scale)).toEqual({
     x: 500,
@@ -1203,7 +1214,7 @@ test("an area too small for the least unit centres the drawing at it", () => {
   expect(layOrbitalArea(size, SCREEN_SPOKES, findLegendBox(200))).toEqual({
     cx: 100,
     cy: 100,
-    unit: MIN_RADIUS,
+    unit: 80,
   });
 });
 

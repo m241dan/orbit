@@ -2,7 +2,7 @@ import type { UsageChanged, UsageLimit } from "../protocol";
 import { type ClockFormat, type ClockParts, readParts } from "./clock";
 
 export const USAGE_TITLE = "Usage";
-export const NO_LIMITS_NOTE = "no usage limits reported";
+const NO_LIMITS_NOTE = "no usage limits reported";
 
 export type UsageColour = "red" | "amber" | "green";
 
@@ -21,7 +21,7 @@ export interface LimitRow {
   readonly stale: boolean;
 }
 
-export interface UsageShown {
+interface UsageShown {
   readonly rows: readonly LimitRow[];
   readonly status: string;
 }
@@ -50,7 +50,7 @@ function buildLimitRow(
   };
 }
 
-export function pickUsageColour(percent: number): UsageColour {
+function pickUsageColour(percent: number): UsageColour {
   return USAGE_COLOURS.find(([least]) => percent >= least)?.[1] ?? "green";
 }
 
@@ -90,7 +90,7 @@ function formatDay(parts: ClockParts): string {
   return `${parts.year}-${parts.month}-${parts.day}`;
 }
 
-export function describeReset(when: string, now: number, timeZone?: string): string {
+function describeReset(when: string, now: number, timeZone?: string): string {
   const local = readParts(new Date(when), RESET_FORMAT, timeZone);
   const hours = Number(local.hour);
   const time = `${hours % 12 || 12}:${local.minute}${hours < 12 ? "am" : "pm"}`;

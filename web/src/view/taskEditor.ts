@@ -3,8 +3,8 @@ import { describeEdited, findStatus } from "./tasks";
 
 export const CANCEL_LABEL = "Cancel";
 export const SAVE_LABEL = "Save";
-export const NEW_TASK_TITLE = "New task";
-export const EDIT_TASK_TITLE = "Edit task";
+const NEW_TASK_TITLE = "New task";
+const EDIT_TASK_TITLE = "Edit task";
 export const TASK_TITLE_TITLE = "Title";
 export const TASK_PROMPT_TITLE = "Prompt";
 export const ROLE_TITLE = "Role";
@@ -14,7 +14,7 @@ export const TOOL_ACCESS_TITLE = "Tool access";
 export const WEB_TITLE = "Web access";
 export const EFFORT_TITLE = "Effort";
 export const TASK_SKILLS_HELP = "Comma-separated. The role's own skills are added.";
-export interface HintPart {
+interface HintPart {
   readonly keys: readonly string[];
   readonly does: string;
 }
@@ -61,13 +61,13 @@ export interface TaskSettings {
 
 export type SettingField = keyof TaskSettings;
 
-export interface ModelOption {
+interface ModelOption {
   readonly model: string | null;
   readonly label: string;
   readonly id: string | null;
 }
 
-export interface RoleOption {
+interface RoleOption {
   readonly name: string;
   readonly label: string;
 }
@@ -136,7 +136,7 @@ export function listTaskRoles(agents: readonly AgentEntry[]): AgentEntry[] {
   return agents.filter((agent) => !agent.conversational);
 }
 
-export function labelRole(role: AgentEntry): string {
+function labelRole(role: AgentEntry): string {
   const label = `${role.label} · ${role.lane ?? "work"}`;
   return role.personal === true ? `${label} · personal` : label;
 }

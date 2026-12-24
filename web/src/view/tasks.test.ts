@@ -1,9 +1,7 @@
-import type { Activity, FindingState, MergeHold, TaskState } from "../protocol";
+import type { Activity, AgentEntry, FindingState, MergeHold, TaskState } from "../protocol";
 import {
   ACTIVE_STATUSES,
-  buildTaskRow,
   buildTaskRows,
-  describeDetails,
   describeReason,
   extractTitle,
   filterLane,
@@ -16,19 +14,16 @@ import {
   listTitles,
   listWaitingToMerge,
   mapRoleLanes,
-  NO_NOTES,
   OPEN_STATUSES,
   QUEUED_STATUSES,
-  type RowNotes,
+  type RowContext,
   stepLane,
   subtitleTaskList,
   type TaskStatus,
   tagLane,
-  tagRole,
   titleReason,
   titleTaskList,
   wordHoldPill,
-  wordMergesHeld,
   wordTaskActions,
   wordTaskListSub,
   wordTaskMenu,
@@ -38,12 +33,32 @@ function task(id: string, prompt = "go", extra: Partial<TaskState> = {}): TaskSt
   return { id, task: { prompt }, ...extra };
 }
 
-function noted(notes: Partial<RowNotes>): RowNotes {
-  return { ...NO_NOTES, ...notes };
+const NO_CONTEXT: RowContext = {
+  agents: [],
+  waits: [],
+  waitingToMerge: [],
+  mappedSkills: [],
+  tasks: [],
+};
+
+function showRow(state: TaskState, context: Partial<RowContext> = {}) {
+  const [row] = buildTaskRows([state], { ...NO_CONTEXT, ...context });
+  if (row === undefined) {
+    throw new Error(`task ${state.id} should have a row`);
+  }
+  return row;
+}
+
+function describeDetails(state: TaskState, context: Partial<RowContext> = {}): string {
+  return showRow(state, context).details;
+}
+
+function buildAgent(name: string, extra: Partial<AgentEntry> = {}): AgentEntry {
+  return { name, label: name, conversational: false, ...extra };
 }
 
 test("a task's row is headed by its id, its status icon, title and role", () => {
-  expect(buildTaskRow(task("7", "Add a flag\n\nmore", { status: "completed" }))).toEqual({
+  expect(showRow(task("7", "Add a flag\n\nmore", { status: "completed" }))).toEqual({
     id: "7",
     acceptable: false,
     fix: false,
@@ -58,7 +73,7 @@ test("a task's row is headed by its id, its status icon, title and role", () => 
 });
 
 test("only a draft's row can be accepted", () => {
-  expect(buildTaskRow(task("12", "go", { status: "draft" })).acceptable).toBe(true);
+  expect(showRow(task("12", "go", { status: "draft" })).acceptable).toBe(true);
 });
 
 test("a draft is acceptable and every other status isn't", () => {
@@ -78,28 +93,28 @@ test("a draft is acceptable and every other status isn't", () => {
 });
 
 test("a fix task is indented under the task it fixes", () => {
-  const row = buildTaskRow(task("13", "Fix it", { fixes: "12" }));
+  const row = showRow(task("13", "Fix it", { fixes: "12" }));
   expect([row.fix, row.status]).toEqual([true, "pending"]);
 });
 
 test("a task's row shows the status it stands at, pending when it says none", () => {
-  expect(buildTaskRow(task("12", "go", { status: "running" })).status).toBe("running");
-  expect(buildTaskRow(task("12", "go")).status).toBe("pending");
+  expect(showRow(task("12", "go", { status: "running" })).status).toBe("running");
+  expect(showRow(task("12", "go")).status).toBe("pending");
 });
 
 test("a task with a reason shows it on a line under its row", () => {
-  const row = buildTaskRow(task("1", "go", { status: "unverified", reason: "Unit tests failed" }));
+  const row = showRow(task("1", "go", { status: "unverified", reason: "Unit tests failed" }));
   expect(row.reason).toBe("↳ Unit tests failed");
 });
 
-test.each([
-  [{ role: "reviewer" }, "review", "reviewer · review"],
-  [{}, "work", "coder"],
-  [{}, null, "coder"],
-])("a task of %j in the lane %s is tagged %s", (spec, lane, tag) => {
+test.each<[{ role?: string }, AgentEntry[], string]>([
+  [{ role: "reviewer" }, [buildAgent("reviewer", { lane: "review" })], "reviewer · review"],
+  [{}, [buildAgent("coder")], "coder"],
+  [{}, [], "coder"],
+  [{ role: "gone" }, [], "gone"],
+])("a task of %j among the agents %j is tagged %s", (spec, agents, tag) => {
   const state: TaskState = { id: "1", task: { prompt: "go", ...spec } };
-  expect(buildTaskRow(state, noted({ lane })).tag).toBe(tag);
-  expect(tagRole("gone", null)).toBe("gone");
+  expect(showRow(state, { agents }).tag).toBe(tag);
 });
 
 test.each([
@@ -110,7 +125,7 @@ test.each([
   expect(tagLane(lane)).toBe(tag);
 });
 
-test.each<[string, TaskState, Partial<RowNotes>, string]>([
+test.each<[string, TaskState, Partial<RowContext>, string]>([
   [
     "settings",
     task("1", "go", { task: { prompt: "go", settings: { model: "opus", web: false } } }),
@@ -127,19 +142,19 @@ test.each<[string, TaskState, Partial<RowNotes>, string]>([
   [
     "that its usage is unknown",
     task("1", "go", { usage: { input_tokens: 1500, cost_usd: 0.2 } }),
-    { usageUnknown: true },
+    { agents: [buildAgent("coder", { usage_known: false })] },
     " · usage unknown",
   ],
   [
     "that it waits for a coder",
     task("1"),
-    { waiting: "waiting: 3 coders busy" },
+    { waits: [{ taskId: "1", note: "waiting: 3 coders busy", statuses: ["pending"] }] },
     " · waiting: 3 coders busy",
   ],
   [
     "that it waits to merge",
     task("1", "go", { status: "completed" }),
-    { merging: "waiting to merge" },
+    { waitingToMerge: ["1"] },
     " · waiting to merge",
   ],
   [
@@ -155,7 +170,7 @@ test.each<[string, TaskState, Partial<RowNotes>, string]>([
     " · 1k tok · $0.50 · edited by planner · skills: python",
   ],
 ])("the details line says %s", (_what, state, notes, ending) => {
-  expect(describeDetails(state, noted(notes))).toMatch(new RegExp(`${escapeRegExp(ending)}$`));
+  expect(describeDetails(state, notes)).toMatch(new RegExp(`${escapeRegExp(ending)}$`));
 });
 
 function escapeRegExp(text: string): string {
@@ -164,9 +179,8 @@ function escapeRegExp(text: string): string {
 
 test("a task that started no longer says it waits", () => {
   const state = task("1", "go", { status: "running" });
-  expect(describeDetails(state, noted({ waiting: "waiting: 3 coders busy" }))).toBe(
-    "default · read + web",
-  );
+  const waits = [{ taskId: "1", note: "waiting: 3 coders busy", statuses: ["pending" as const] }];
+  expect(describeDetails(state, { waits })).toBe("default · read + web");
 });
 
 test("a fix or an edit whose numbers or role are missing says what it knows", () => {
@@ -180,23 +194,25 @@ test("an accepted draft no longer says who edited it", () => {
   expect(describeDetails(state)).toBe("default · read + web");
 });
 
-test.each<[string[], Partial<RowNotes>, string]>([
+test.each<[string[], string[] | null, string[], string]>([
   [
     ["python"],
-    {
-      roleSkills: ["code-style", "review-bugs"],
-      mappedSkills: ["application", "python", "layers", "orbit"],
-    },
+    ["code-style", "review-bugs"],
+    ["application", "python", "layers", "orbit"],
     " · skills: code-style, review-bugs + python, application, layers, orbit",
   ],
-  [["code-style", "python"], { roleSkills: ["code-style"] }, " · skills: code-style + python"],
-  [["python"], { roleSkills: ["code-style", "code-style"] }, " · skills: code-style + python"],
-  [["python"], { mappedSkills: ["layers"] }, " · skills: python, layers"],
-  [[], { roleSkills: ["code-style"] }, " · skills: code-style"],
-  [[], {}, ""],
-])("a task naming %j with %j says %j of skills", (skills, notes, said) => {
+  [["code-style", "python"], ["code-style"], [], " · skills: code-style + python"],
+  [["python"], ["code-style", "code-style"], [], " · skills: code-style + python"],
+  [["python"], null, ["layers"], " · skills: python, layers"],
+  [["python"], [], [], " · skills: python"],
+  [[], ["code-style"], [], " · skills: code-style"],
+  [[], null, [], ""],
+])("a task naming %j with role skills %j and mapped %j says %j", (skills, role, mapped, said) => {
   const state = task("1", "x", { task: { prompt: "x", skills } });
-  expect(describeDetails(state, noted(notes))).toBe(`default · read + web${said}`);
+  const agents = role === null ? [] : [buildAgent("coder", { skills: role })];
+  expect(describeDetails(state, { agents, mappedSkills: mapped })).toBe(
+    `default · read + web${said}`,
+  );
 });
 
 function waitingForCoder(busy: number | null): Activity[] {
@@ -260,24 +276,17 @@ test("a row's notes come from the catalog's role, the waits and the merges", () 
   };
   const coded = task("t2");
   const gone = task("t3", "x", { task: { prompt: "x", role: "gone" } });
-  const reviewNotes: RowNotes = {
-    waiting: "waiting: 2 coders busy",
-    waitsWhile: ["pending"],
-    lane: "review",
-    usageUnknown: true,
-    merging: "waiting to merge",
-    roleSkills: ["code-style"],
-    mappedSkills: ["layers"],
-    strip: null,
-    filedFrom: null,
-  };
   const rows = buildTaskRows([review, coded, gone], context);
-  expect(rows).toEqual([
-    buildTaskRow(review, reviewNotes),
-    buildTaskRow(coded, { ...NO_NOTES, lane: "work", mappedSkills: ["layers"] }),
-    buildTaskRow(gone, { ...NO_NOTES, mappedSkills: ["layers"] }),
+  expect(rows.map((row) => [row.tag, row.details, row.strip, row.blocking])).toEqual([
+    [
+      "reviewer · review",
+      "default · read + web · usage unknown · skills: code-style + layers · waiting to merge",
+      null,
+      false,
+    ],
+    ["coder", "default · read + web · skills: layers", null, false],
+    ["gone", "default · read + web · skills: layers", null, false],
   ]);
-  expect(rows[0]?.tag).toBe("reviewer · review");
 });
 
 test("the ids waiting to merge keep the list's order and leave out unfinished and unlisted tasks", () => {
@@ -305,8 +314,8 @@ test("only a completed task listed waiting to merge is waiting, so its row alone
     false,
   ]);
   expect(buildTaskRows([completed, verifying], context).map((row) => row.details)).toEqual([
-    buildTaskRow(completed, { ...NO_NOTES, merging: "waiting to merge" }).details,
-    buildTaskRow(verifying, NO_NOTES).details,
+    "default · read + web · waiting to merge",
+    "default · read + web",
   ]);
 });
 
@@ -385,11 +394,16 @@ test("the title names the sets holding merges before held and the lane", () => {
 });
 
 test("merges held joins the sets with commas, then counts blocking findings", () => {
-  expect(wordMergesHeld([hold("stress"), hold("soak")])).toBe("merges held: stress, soak failed");
-  expect(wordMergesHeld([hold("stress"), hold("bugs-reviewer", "Fix it")])).toBe(
-    "merges held: stress failed, blocking finding",
+  const titled = (holds: MergeHold[]) => titleTaskList("following", null, holds);
+  expect(titled([hold("stress"), hold("soak")])).toBe(
+    "Task list · merges held: stress, soak failed",
   );
-  expect(wordMergesHeld([hold("a", "x"), hold("b", "y")])).toBe("merges held: blocking findings");
+  expect(titled([hold("stress"), hold("bugs-reviewer", "Fix it")])).toBe(
+    "Task list · merges held: stress failed, blocking finding",
+  );
+  expect(titled([hold("a", "x"), hold("b", "y")])).toBe(
+    "Task list · merges held: blocking findings",
+  );
 });
 
 test("the top bar's hold pill words why merges are held, and shows nothing without a hold", () => {
@@ -483,7 +497,7 @@ const REVIEWS_OF_7 = [
   ]),
 ];
 
-test.each<[string, TaskState, Partial<RowNotes>, string]>([
+test.each<[string, TaskState, Partial<RowContext>, string]>([
   [
     "a landed task's short commit and what it spent",
     task("7", "go", { commit: "8e41c2a9f0", usage: { input_tokens: 1000, cost_usd: 0.22 } }),
@@ -499,11 +513,11 @@ test.each<[string, TaskState, Partial<RowNotes>, string]>([
   [
     "a filed fix's origin in place of its settings",
     task("14"),
-    { filedFrom: { reviewed: ["7"], blocking: true } },
+    { tasks: REVIEWS_OF_7 },
     "from review of #7",
   ],
 ])("the details say %s", (_name, state, notes, details) => {
-  expect(describeDetails(state, noted(notes))).toBe(details);
+  expect(describeDetails(state, notes)).toBe(details);
 });
 
 test("a reviewed task's row carries its strip, and its fixes' rows their origin", () => {

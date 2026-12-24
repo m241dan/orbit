@@ -40,7 +40,7 @@ function findSessionIndex(listed: SessionsShown | null, session: string): number
   );
 }
 
-export interface SessionPickingDeps {
+interface SessionPickingDeps {
   readonly desk: CommandDesk;
   readonly dispatch: (event: AppEvent) => void;
   readonly read: () => AppState;

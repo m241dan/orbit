@@ -2,7 +2,7 @@ import type { AppEvent } from "../state/app";
 import type { Binding } from "./bindings";
 import type { CommandDesk } from "./desk";
 
-export interface TakeoverDeps {
+interface TakeoverDeps {
   readonly desk: Pick<CommandDesk, "send">;
   readonly dispatch: (event: AppEvent) => void;
 }

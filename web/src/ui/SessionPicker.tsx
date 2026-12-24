@@ -17,7 +17,7 @@ import { Icon } from "./Icon";
 import { useFocusFollowingHighlight } from "./rowFocus";
 import { StatusIcon } from "./StatusIcon";
 
-export interface SessionPickerActions {
+interface SessionPickerActions {
   readonly onPick: (index: number) => void;
   readonly onHighlight: (index: number) => void;
   readonly onRename: (index: number) => void;

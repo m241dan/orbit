@@ -3,13 +3,10 @@ import {
   type AgentRow,
   describeAgentWork,
   findAgentTask,
-  PLAN_TASK,
   readAgents,
   reviewLine,
-  STARTUP_TASK,
   trackAgents,
   wordCancelAgent,
-  wordContainer,
 } from "./agents";
 import { costText } from "./usage";
 
@@ -150,8 +147,8 @@ test("an agent line names its earliest open call", () => {
 });
 
 test.each([
-  [STARTUP_TASK, "checker · base commit · working"],
-  [PLAN_TASK, "checker · planning · working"],
+  ["startup", "checker · base commit · working"],
+  ["plan", "checker · planning · working"],
   ["7", "checker · task 7 · working"],
 ])("an agent on task %s reads %s", (taskId, line) => {
   expect(describeAgentWork(row("set-slow", "checker", taskId))).toBe(line);
@@ -163,7 +160,7 @@ test.each([
   ["agent-9", null],
   [null, null],
 ])("agent %j's task is named %j", (agentId, words) => {
-  const rows = [row("agent-1", "coder", "1"), row("agent-2", "planner", PLAN_TASK)];
+  const rows = [row("agent-1", "coder", "1"), row("agent-2", "planner", "plan")];
 
   expect(findAgentTask(rows, agentId)).toBe(words);
 });
@@ -234,7 +231,9 @@ test("an agent line names its container by short ids", () => {
 });
 
 test("a digest without an algorithm is cut short as it is", () => {
-  expect(wordContainer({ container_id: "c1", digest: "5a1ce0123456789abcdef" })).toBe(
-    "container c1 from 5a1ce0123456",
+  const container = { container_id: "c1", digest: "5a1ce0123456789abcdef" };
+
+  expect(describeAgentWork({ ...row("agent-1", "coder", "4"), container })).toBe(
+    "coder · task 4 · working · container c1 from 5a1ce0123456",
   );
 });

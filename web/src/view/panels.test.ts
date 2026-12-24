@@ -9,17 +9,15 @@ import {
   listStepLines,
   listWaitingLines,
   NO_VERIFICATION,
-  OUTPUT_TAIL_LINES,
   outputTail,
   PANEL_VIEWS,
   type PanelView,
-  type StepStatus,
   stepPanelView,
   type Verification,
   wordRunTitle,
 } from "./panels";
 
-function report(...statuses: StepStatus[]): StepState[] {
+function report(...statuses: NonNullable<StepState["status"]>[]): StepState[] {
   const names = ["Unit tests", "Lint", "Types", "Docs", "Build", "Size", "Bench"];
   return statuses.map((status, index) => ({ name: names[index] ?? "", status }));
 }
@@ -95,7 +93,7 @@ test("a failed set's output shows its last lines", () => {
   const output = Array.from({ length: 12 }, (_, index) => `line ${index + 1}`).join("\n");
 
   expect(outputTail(`${output}\n`)).toEqual(
-    Array.from({ length: OUTPUT_TAIL_LINES }, (_, index) => `line ${index + 3}`),
+    Array.from({ length: 10 }, (_, index) => `line ${index + 3}`),
   );
   expect(outputTail("")).toEqual([]);
 });

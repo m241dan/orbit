@@ -3,7 +3,7 @@ import type { PaneScroller } from "../control/scroller";
 import { Dialog } from "./Dialog";
 import { bindScroller } from "./scrolling";
 
-export interface TextButton {
+interface TextButton {
   readonly label: string;
   readonly onClick: () => void;
 }

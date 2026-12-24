@@ -7,7 +7,7 @@ import type { Binding } from "./bindings";
 
 export const TOGGLE_NAV_KEY = "alt+b";
 
-export interface NavRailDeps {
+interface NavRailDeps {
   readonly dispatch: (event: AppEvent) => void;
   readonly preferences: Preferences;
   readonly media: Media;

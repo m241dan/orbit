@@ -1,14 +1,10 @@
 import type { BatchTable } from "./batchFile";
 import {
-  CHOOSE_NOTE,
   type ChosenFile,
-  findUnanchored,
   keepChosen,
   readChosen,
   startCommand,
-  wordChecked,
   wordChosen,
-  wordFileError,
   wordUpdated,
 } from "./batchStart";
 
@@ -115,7 +111,12 @@ test.each([
 });
 
 test("absolute paths and URLs go as they are", () => {
-  expect(findUnanchored(["/srv/app", "https://github.com/x/y", "git@h:o/z.git"])).toEqual([]);
+  const entries = ["/srv/app", "https://github.com/x/y", "git@h:o/z.git"];
+
+  expect(readChosen([BATCH_FILE, list(...entries)])).toEqual({
+    kind: "ready",
+    spec: makeSpec(...entries),
+  });
 });
 
 test("a batch file that isn't TOML, or names no list, is refused", () => {
@@ -157,7 +158,9 @@ test("files chosen later take the place of those of their names, first", () => {
 });
 
 test("the dialog says what the files give", () => {
-  expect(wordChosen({ kind: "nothing" })).toBe(CHOOSE_NOTE);
+  expect(wordChosen({ kind: "nothing" })).toBe(
+    "Choose the batch file and the repository list it names, together, or drop them here.",
+  );
   expect(wordChosen({ kind: "missing", name: "repos.txt" })).toBe(
     "The batch file names its repository list repos.txt; choose it too.",
   );
@@ -170,26 +173,28 @@ test("the dialog says what the files give", () => {
 });
 
 test("refusals are worded as orbit batch check words them", () => {
-  expect(wordFileError({ kind: "not_toml", problems: ["The batch file isn't TOML: x"] })).toBe(
-    "error: The batch file isn't TOML: x",
-  );
+  const error = { kind: "not_toml", problems: ["The batch file isn't TOML: x"] } as const;
+
+  expect(wordChosen({ kind: "refused", error })).toBe("error: The batch file isn't TOML: x");
 });
 
 test("a batch checked counts its repositories and stages", () => {
-  expect(wordChecked({ ...makeSpec("/a", "/b"), stages: [] })).toBe(
+  expect(wordChosen({ kind: "ready", spec: { ...makeSpec("/a", "/b"), stages: [] } })).toBe(
     "Batch bug-sweep: 2 repositories, 0 stages.",
   );
 });
 
 test("a batch without a name for a string is counted without one", () => {
-  expect(wordChecked({ ...makeSpec("/a"), name: 1 })).toBe("1 repository, 1 stage.");
+  expect(wordChosen({ kind: "ready", spec: { ...makeSpec("/a"), name: 1 } })).toBe(
+    "1 repository, 1 stage.",
+  );
 });
 
 test("stages that aren't a list count none", () => {
-  expect(wordChecked({ name: "x", repos: ["/a"], stages: 3 })).toBe(
+  expect(wordChosen({ kind: "ready", spec: { name: "x", repos: ["/a"], stages: 3 } })).toBe(
     "Batch x: 1 repository, 0 stages.",
   );
-  expect(wordChecked({ repos: [] })).toBe("0 repositories, 0 stages.");
+  expect(wordChosen({ kind: "ready", spec: { repos: [] } })).toBe("0 repositories, 0 stages.");
 });
 
 test("an update says what it added, dropped and kept, as orbit batch start does", () => {

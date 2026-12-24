@@ -3,13 +3,13 @@ import { findRole } from "./tasks";
 import { PLANNER } from "./transcript";
 import { without } from "./turns";
 
-export const ALL_TAB_LABEL = "All";
+const ALL_TAB_LABEL = "All";
 
-export const PINNED_ROLES: readonly string[] = [PLANNER, "experimenter", "coder", "reviewer"];
+const PINNED_ROLES: readonly string[] = [PLANNER, "experimenter", "coder", "reviewer"];
 
-export const PLANNER_LANE = "planner";
+const PLANNER_LANE = "planner";
 
-export const TRIGGER_TAB_PREFIX = "tab:";
+const TRIGGER_TAB_PREFIX = "tab:";
 
 export interface Layout {
   readonly triggers: readonly TriggerEntry[];
@@ -18,7 +18,7 @@ export interface Layout {
 
 export const NO_LAYOUT: Layout = { triggers: [], agents: [] };
 
-export interface PinnedTab {
+interface PinnedTab {
   readonly key: string;
   readonly role: string;
   readonly lane: string | null;
@@ -28,9 +28,9 @@ export type Seated = Pick<RunningAgent, "agent_id" | "role" | "tab">;
 
 export type TabGroup = "role" | "trigger" | "temporary";
 
-export type TabActivity = "running" | "idle";
+type TabActivity = "running" | "idle";
 
-export type TabSeen = "unread" | "seen";
+type TabSeen = "unread" | "seen";
 
 export interface Tab {
   readonly key: string | null;
@@ -41,7 +41,7 @@ export interface Tab {
   readonly lane: string | null;
 }
 
-export const ALL_TAB: Tab = {
+const ALL_TAB: Tab = {
   key: null,
   name: ALL_TAB_LABEL,
   group: "role",
@@ -50,15 +50,15 @@ export const ALL_TAB: Tab = {
   lane: null,
 };
 
-export function triggerTabKey(tab: string): string {
+function triggerTabKey(tab: string): string {
   return `${TRIGGER_TAB_PREFIX}${tab}`;
 }
 
-export function isTriggerTab(key: string | null): boolean {
+function isTriggerTab(key: string | null): boolean {
   return key?.startsWith(TRIGGER_TAB_PREFIX) === true;
 }
 
-export function triggerTabs(triggers: readonly TriggerEntry[]): string[] {
+function triggerTabs(triggers: readonly TriggerEntry[]): string[] {
   return [...new Set(triggers.flatMap((trigger) => (trigger.tab ? [trigger.tab] : [])))];
 }
 
@@ -66,7 +66,7 @@ function queuedRoles(triggers: readonly TriggerEntry[]): Set<string> {
   return new Set(triggers.flatMap((trigger) => trigger.roles ?? []));
 }
 
-export function tabbedRoles(triggers: readonly TriggerEntry[]): Set<string> {
+function tabbedRoles(triggers: readonly TriggerEntry[]): Set<string> {
   const untabbed = queuedRoles(triggers.filter((trigger) => !trigger.tab));
   const tabbed = queuedRoles(triggers.filter((trigger) => trigger.tab));
   return new Set([...tabbed].filter((role) => !untabbed.has(role)));
@@ -80,7 +80,7 @@ export function conversationLanes(agents: readonly AgentEntry[]): Record<string,
   ]);
 }
 
-export function listPinnedTabs(layout: Layout): PinnedTab[] {
+function listPinnedTabs(layout: Layout): PinnedTab[] {
   const lanes = conversationLanes(layout.agents);
   const dropped = tabbedRoles(layout.triggers);
   const builtIn = PINNED_ROLES.map((role) => ({ key: role, role, lane: lanes[role] ?? null }));
@@ -103,7 +103,7 @@ export function pinnedKeys(layout: Layout): ReadonlySet<string> {
   return new Set(listPinnedTabs(layout).map((tab) => tab.key));
 }
 
-export function pinnedKey(
+function pinnedKey(
   role: string,
   tab: string | null | undefined,
   pinned: ReadonlySet<string>,
@@ -123,11 +123,6 @@ export function taskTabKey(state: TaskState | null, layout: Layout): string | nu
   const trigger = layout.triggers.find((each) => each.name === state.origin);
   const tab = trigger?.roles?.includes(role) === true ? trigger.tab : null;
   return pinnedKey(role, tab, pinnedKeys(layout));
-}
-
-export function numberByRole(keyed: readonly (readonly [key: string, role: string])[]): string[] {
-  const keys = keyed.map(([key]) => key);
-  return keyed.map(([, role], index) => nameAmong(keys, index, role));
 }
 
 function nameAmong(keys: readonly string[], index: number, role: string): string {

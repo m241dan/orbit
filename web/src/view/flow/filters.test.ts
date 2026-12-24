@@ -1,7 +1,7 @@
 import type { TaskState } from "../../protocol";
 import { buildReviewIndex } from "../lensStrip";
 import type { TaskStatus } from "../tasks";
-import { type FlowContext, type FlowFilter, filterFlowTasks, selectFlowTasks } from "./filters";
+import { type FlowContext, type FlowFilter, selectFlowTasks } from "./filters";
 
 const NOTHING_HELD: FlowContext = {
   waitingToMerge: [],
@@ -35,7 +35,7 @@ function listKept(
   filter: FlowFilter,
   context: FlowContext = NOTHING_HELD,
 ): string[] {
-  return filterFlowTasks(tasks, filter, context, buildReviewIndex(tasks)).map((each) => each.id);
+  return selectFlowTasks(tasks, filter, context).kept.map((each) => each.id);
 }
 
 const FINDING = { id: "f1", lens: "bugs", title: "Off by one" };

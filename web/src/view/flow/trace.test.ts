@@ -3,17 +3,7 @@ import { buildReviewIndex } from "../lensStrip";
 import type { TaskStatus } from "../tasks";
 import { type FlowContext, type FlowFilter, selectFlowTasks } from "./filters";
 import { LANDED_SPOKE } from "./orbital";
-import {
-  buildTrace,
-  listCollapsed,
-  listTicks,
-  listTraceRows,
-  MAX_TRACE_TASKS,
-  showByAge,
-  type Trace,
-  type TraceGroup,
-  wordUntimed,
-} from "./trace";
+import { buildTrace, listCollapsed, listTraceRows, type Trace } from "./trace";
 import { LIVE_WINDOW } from "./window";
 
 const NOTHING_HELD: FlowContext = {
@@ -66,8 +56,8 @@ function traceAt(tasks: readonly TaskState[], filter: FlowFilter, now: number): 
   return buildTrace(selectFlowTasks(tasks, filter, NOTHING_HELD), NOTHING_HELD, now);
 }
 
-function findGroup(tasks: readonly TaskState[], key: string, context = NOTHING_HELD): TraceGroup {
-  return trace(tasks, context).groups.find((group) => group.key === key) as TraceGroup;
+function findGroup(tasks: readonly TaskState[], key: string, context = NOTHING_HELD) {
+  return trace(tasks, context).groups.find((group) => group.key === key) as Trace["groups"][number];
 }
 
 const LENS_ROLES = [
@@ -300,26 +290,21 @@ test("queued tasks without times are not counted, ended ones are", () => {
   );
 });
 
-test("the note reads singular for one, and is absent for none", () => {
-  expect(wordUntimed(1)).toBe("1 earlier task has no times and isn't shown.");
+test("the note is absent when every task has times", () => {
   expect(trace([makeLanded("1", 0, 1)]).untimed).toBeNull();
 });
 
 test("past the limit the waterfall keeps the latest tasks, noting those left out", () => {
-  const tasks = Array.from({ length: MAX_TRACE_TASKS + 2 }, (_, n) =>
-    makeLanded(String(n + 1), n, n + 1),
-  );
+  const tasks = Array.from({ length: 32 }, (_, n) => makeLanded(String(n + 1), n, n + 1));
   const result = trace(tasks);
   const kept = tasks.slice(2).map((each) => `task-${each.id}`);
 
   expect(result.groups.map((group) => group.key)).toEqual(kept);
-  expect(result.leftOut).toBe(
-    `2 earlier tasks aren't shown; the waterfall keeps the latest ${MAX_TRACE_TASKS}.`,
-  );
+  expect(result.leftOut).toBe(`2 earlier tasks aren't shown; the waterfall keeps the latest 30.`);
   expect(result.axis?.start).toBe(Date.parse(writeTime(2)));
   expect(result.items).toEqual(tasks.slice(2).map((each) => each.id));
   expect(traceAt(tasks, "all", 0).items).toEqual(result.items);
-  expect(result.gates).toHaveLength(MAX_TRACE_TASKS + 2);
+  expect(result.gates).toHaveLength(32);
 });
 
 test("a task left out keeps its review out too, and untimed tasks don't count toward the limit", () => {
@@ -330,15 +315,13 @@ test("a task left out keeps its review out too, and untimed tasks don't count to
       ended_at: writeTime(2),
     }),
     task("u", "completed"),
-    ...Array.from({ length: MAX_TRACE_TASKS }, (_, n) => makeLanded(String(n + 2), n + 2, n + 3)),
+    ...Array.from({ length: 30 }, (_, n) => makeLanded(String(n + 2), n + 2, n + 3)),
   ];
   const result = trace(tasks);
 
   expect(result.groups.some((group) => group.key === "review-1")).toBe(false);
   expect(result.items).not.toContain("r1");
-  expect(result.leftOut).toBe(
-    `1 earlier task isn't shown; the waterfall keeps the latest ${MAX_TRACE_TASKS}.`,
-  );
+  expect(result.leftOut).toBe(`1 earlier task isn't shown; the waterfall keeps the latest 30.`);
   expect(result.untimed).toBe("1 earlier task has no times and isn't shown.");
 });
 
@@ -516,6 +499,18 @@ test("the axis's ticks a day or more apart read their date too in the time zone 
   ]);
 });
 
+function listTraceTicks(start: number, end: number, timeZone?: string): number[] {
+  const tasks = [
+    task("1", "completed", {
+      started_at: new Date(start).toISOString(),
+      ended_at: new Date(end).toISOString(),
+    }),
+  ];
+  const flow = selectFlowTasks(tasks, "all", NOTHING_HELD);
+  const axis = buildTrace(flow, NOTHING_HELD, end, "session", timeZone).axis;
+  return axis?.ticks.map((tick) => tick.at) ?? [];
+}
+
 test.each<[string, number, number, number[]]>([
   ["a few minutes tick each minute", 0.5, 3, [1, 2, 3]],
   ["an hour from a round minute ticks every quarter", 0, 60, [0, 15, 30, 45, 60]],
@@ -528,13 +523,13 @@ test.each<[string, number, number, number[]]>([
     Array.from({ length: 5 }, (_, n) => 840 + 1440 + n * 2 * 1440),
   ],
 ])("%s", (_name, start, end, minutes) => {
-  const ticks = listTicks(T0 + start * 60_000, T0 + end * 60_000, "UTC");
+  const ticks = listTraceTicks(T0 + start * 60_000, T0 + end * 60_000, "UTC");
 
   expect(ticks.map((tick) => (tick - T0) / 60_000)).toEqual(minutes);
 });
 
 test.each([30, 365])("%i days tick at most six times", (days) => {
-  expect(listTicks(T0 - days * 1440 * 60_000, T0).length).toBeLessThanOrEqual(6);
+  expect(listTraceTicks(T0 - days * 1440 * 60_000, T0).length).toBeLessThanOrEqual(6);
 });
 
 test.each(["America/New_York", "Asia/Kolkata"])(
@@ -574,7 +569,7 @@ test.each(["America/New_York", "Asia/Kolkata", "Asia/Kathmandu"])(
   "30 and 365 days tick at most six times in %s",
   (timeZone) => {
     const counts = [30, 365].map(
-      (days) => listTicks(T0 - days * 1440 * 60_000, T0, timeZone).length,
+      (days) => listTraceTicks(T0 - days * 1440 * 60_000, T0, timeZone).length,
     );
 
     expect(counts.every((count) => count <= 6)).toBe(true);
@@ -583,7 +578,7 @@ test.each(["America/New_York", "Asia/Kolkata", "Asia/Kathmandu"])(
 
 test("ticks across a change of clocks stay on midnight", () => {
   const start = Date.parse("2026-10-25T00:00:00Z");
-  const ticks = listTicks(start, start + 10 * 1440 * 60_000, "America/New_York");
+  const ticks = listTraceTicks(start, start + 10 * 1440 * 60_000, "America/New_York");
   const hours = ticks.map((tick) =>
     new Date(tick).toLocaleTimeString("en-US", { timeZone: "America/New_York", hourCycle: "h23" }),
   );
@@ -594,7 +589,7 @@ test("ticks across a change of clocks stay on midnight", () => {
 test("a day whose midnight is skipped ticks at its first instant", () => {
   const start = Date.parse("2026-09-01T04:00:00Z");
   const end = Date.parse("2026-09-11T03:00:00Z");
-  const ticks = listTicks(start, end, "America/Santiago");
+  const ticks = listTraceTicks(start, end, "America/Santiago");
   const labels = ticks.map((tick) =>
     new Date(tick).toLocaleString("en-US", {
       timeZone: "America/Santiago",
@@ -620,7 +615,7 @@ test("a day whose midnight is skipped ticks at its first instant", () => {
 
 test("an hour a change of clocks skips ticks once the clock has jumped, never before", () => {
   const start = Date.parse("2026-03-08T05:30:00Z");
-  const ticks = listTicks(start, start + 270 * 60_000, "America/New_York");
+  const ticks = listTraceTicks(start, start + 270 * 60_000, "America/New_York");
   const hours = ticks.map((tick) =>
     new Date(tick).toLocaleTimeString("en-US", { timeZone: "America/New_York", hourCycle: "h23" }),
   );
@@ -662,9 +657,7 @@ test("Trace is still when the only open task isn't Work and draws no span", () =
 
 test("Trace is still when the only open task is older than the waterfall keeps", () => {
   const stuck = task("0", "running", { started_at: writeTime(0) });
-  const landed = Array.from({ length: MAX_TRACE_TASKS }, (_, n) =>
-    makeLanded(String(n + 1), n + 1, n + 2),
-  );
+  const landed = Array.from({ length: 30 }, (_, n) => makeLanded(String(n + 1), n + 1, n + 2));
 
   expect(isOpen([stuck, ...landed])).toBe(false);
 });
@@ -723,17 +716,13 @@ test("in Live the axis spans the window and the work before it is one history ro
 
 test("in Live the cap applies to the tasks left after the history folds out", () => {
   const older = ["h1", "h2", "h3"].map((id, n) => makeLanded(id, n, n + 1));
-  const recent = Array.from({ length: MAX_TRACE_TASKS + 1 }, (_, n) =>
-    makeLanded(String(n + 1), 30 + n * 0.5, 50),
-  );
+  const recent = Array.from({ length: 31 }, (_, n) => makeLanded(String(n + 1), 30 + n * 0.5, 50));
   const result = traceLive([...older, ...recent]);
 
   expect(result.groups.map((group) => group.key)).toEqual(
     recent.slice(1).map((each) => `task-${each.id}`),
   );
-  expect(result.leftOut).toBe(
-    `1 earlier task isn't shown; the waterfall keeps the latest ${MAX_TRACE_TASKS}.`,
-  );
+  expect(result.leftOut).toBe(`1 earlier task isn't shown; the waterfall keeps the latest 30.`);
   expect(result.history).toEqual({
     label: "3 landed earlier",
     tasks: older.map(({ id }) => ({ id, title: `Task ${id}` })),
@@ -832,14 +821,6 @@ test("the user's choice for a group wins over how it first shows", () => {
   ]);
 
   expect([...listCollapsed(groups, choices)]).toEqual(["task-3", "task-4"]);
-});
-
-test.each([
-  ["in flight", "open"],
-  ["recent", "collapsed"],
-  ["history", "collapsed"],
-] as const)("a task's group whose work is %s first shows %s", (age, show) => {
-  expect(showByAge(age)).toBe(show);
 });
 
 test("in Live the window's gates list the two landings inside it, every gate all three", () => {

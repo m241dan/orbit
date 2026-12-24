@@ -2334,7 +2334,6 @@ web_nouns = [
     "src/view/taskEditor.ts:titleEditor",
     "src/view/taskTabs.test.ts:rows",
     "src/view/taskTabs.test.ts:task",
-    "src/view/tasks.test.ts:noted",
     "src/view/tasks.test.ts:task",
     "src/view/tasks.test.ts:waitingForCoder",
     "src/view/tasks.ts:settingsFields",

@@ -1,14 +1,14 @@
 import type { EventEnvelope, History, HistoryPage, Snapshot } from "../protocol";
 
-export const LOADING_EARLIER = "Loading earlier messages…";
+const LOADING_EARLIER = "Loading earlier messages…";
 
-export const TRIMMED_EARLIER = "Older events were removed (session_log_mb)";
+const TRIMMED_EARLIER = "Older events were removed (session_log_mb)";
 
-export function wordNoEarlier(role: string): string {
+function wordNoEarlier(role: string): string {
   return `No earlier ${role} messages`;
 }
 
-export const PAGE_LIMIT = 200;
+const PAGE_LIMIT = 200;
 
 export type Paging =
   | { readonly kind: "none" }

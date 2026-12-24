@@ -1,6 +1,6 @@
 import type { TaskState } from "../protocol";
 import { findMark } from "../view/browsing";
-import { type FlowTab, selectFlowTasks } from "../view/flow/filters";
+import { type FlowContext, type FlowTab, selectFlowTasks } from "../view/flow/filters";
 import { buildMetro } from "../view/flow/metro";
 import { buildOrbital, LANDED_SPOKE } from "../view/flow/orbital";
 import { buildTrace } from "../view/flow/trace";
@@ -8,22 +8,26 @@ import {
   type AppEvent,
   type AppState,
   findFlowItem,
-  findFlowSelection,
   findMarkedTaskRow,
   INITIAL_STATE,
-  isConversationOpen,
   reduce,
 } from "./app";
 import type { FlowDrawing } from "./flow";
 import {
   drawFlow,
-  findFlowContext,
   isFlowMoving,
   isSameFlowAgents,
-  listFlowTasks,
   listLandedCard,
+  orderFlow,
   readFlowSource,
 } from "./flow-view";
+
+const NOTHING_HELD: FlowContext = {
+  waitingToMerge: [],
+  mergeHolds: [],
+  heldAgents: [],
+  agentTasks: new Map(),
+};
 
 const TASKS: TaskState[] = [
   { id: "7", status: "completed", task: { prompt: "Add a flag" } },
@@ -70,7 +74,6 @@ test("showing Flow puts it in the conversation's place, and the conversation no 
   const state = after(viewing(), FLOW);
 
   expect(state.flow.view).toBe("flow");
-  expect(isConversationOpen(state)).toBe(false);
 });
 
 test("showing the view already shown changes nothing", () => {
@@ -89,8 +92,8 @@ test("entering Flow takes the task list's highlight as its selection, not the ne
   const highlighted = after(viewing(), { kind: "taskClicked", id: "8" }, FLOW);
   const newRow = after(viewing(), { kind: "taskClicked", id: "+" }, FLOW);
 
-  expect(findFlowSelection(highlighted)).toBe("8");
-  expect(findFlowSelection(newRow)).toBeNull();
+  expect(findFlowItem(highlighted)).toBe("8");
+  expect(findFlowItem(newRow)).toBeNull();
 });
 
 test("a held request's card shown alone is asked about in the modal too once Flow shows", () => {
@@ -129,10 +132,10 @@ test("j selects the first task, highlighting its row on Work, and k stays on it"
   const state = after(viewing(), FLOW, IN_TASK_ORDER, { kind: "flowMoved", by: 1 });
   const back = after(state, { kind: "flowMoved", by: -1 });
 
-  expect(findFlowSelection(state)).toBe("7");
+  expect(findFlowItem(state)).toBe("7");
   expect(state.taskList.highlighted).toBe("7");
   expect(state.panelView).toBe("work");
-  expect(findFlowSelection(back)).toBe("7");
+  expect(findFlowItem(back)).toBe("7");
 });
 
 test("selecting a review task switches the panel to Reviews, highlighting its row", () => {
@@ -195,9 +198,9 @@ test("a Snapshot keeps the Flow view and its selection, dropping a task that's g
   const dropped = after(selected, snapshot({ tasks: [TASKS[0]] }));
 
   expect(kept.flow).toEqual(selected.flow);
-  expect(findFlowSelection(kept)).toBe("8");
+  expect(findFlowItem(kept)).toBe("8");
   expect(dropped.flow).toEqual(selected.flow);
-  expect(findFlowSelection(dropped)).toBeNull();
+  expect(findFlowItem(dropped)).toBeNull();
 });
 
 test("the task list's highlight moved while Flow shows is Flow's selection, j stepping from it", () => {
@@ -211,8 +214,8 @@ test("the task list's highlight moved while Flow shows is Flow's selection, j st
   const stepped = after(moved, { kind: "flowMoved", by: 1 });
 
   expect(moved.taskList.highlighted).toBe("7");
-  expect(findFlowSelection(moved)).toBe("7");
-  expect(findFlowSelection(stepped)).toBe("8");
+  expect(findFlowItem(moved)).toBe("7");
+  expect(findFlowItem(stepped)).toBe("8");
 });
 
 test("the held task list marks its highlight, the new task row included", () => {
@@ -282,12 +285,12 @@ test("Needs attention reads the held agents' tasks from the agents running", () 
     { kind: "flowFiltered", filter: "attention" },
   );
 
-  expect(findFlowContext(readFlowSource(state))).toMatchObject({ heldAgents: ["a8"] });
-  expect(listFlowTasks(readFlowSource(state)).map((task) => task.id)).toEqual(["8"]);
+  expect(listFlowIds(state)).toEqual(["8"]);
 });
 
-function listFlowIds(state: AppState): string[] {
-  return listFlowTasks(readFlowSource(state)).map((task) => task.id);
+function listFlowIds(state: AppState): readonly string[] {
+  const flow = { ...state.flow, tab: "metro" as const, window: "session" as const };
+  return orderFlow({ ...readFlowSource(state), flow });
 }
 
 const HOLD = { set: "stress", commit: "abc1234", reason: "Stress tests failed" };
@@ -371,8 +374,8 @@ const LANDED: AppEvent = { kind: "flowSelected", id: "landed" };
 
 test("the Landed card lists the folded tasks Orbital builds of the session, as Flow draws them", () => {
   const source = readFlowSource(openCrowded(LANDED));
-  const context = findFlowContext(source);
-  const { folded } = buildOrbital(selectFlowTasks(source.tasks, "all", context), context);
+  const flow = selectFlowTasks(source.tasks, "all", NOTHING_HELD);
+  const { folded } = buildOrbital(flow, NOTHING_HELD);
   const drawing = drawFlow(source, 0);
 
   expect(listLandedCard(source)).toEqual(folded);
@@ -388,12 +391,11 @@ const TIMED_CROWDED: TaskState[] = CROWDED.map((task, at) => ({
 }));
 
 function buildItems(tab: FlowTab, state: AppState): readonly string[] {
-  const context = findFlowContext(readFlowSource(state));
-  const tasks = selectFlowTasks(TIMED_CROWDED, "all", context);
+  const tasks = selectFlowTasks(TIMED_CROWDED, "all", NOTHING_HELD);
   const items = {
-    orbital: () => buildOrbital(tasks, context, state.flow.window).items,
-    metro: () => buildMetro(tasks, context, state.flow.window).items,
-    trace: () => buildTrace(tasks, context, 0).items,
+    orbital: () => buildOrbital(tasks, NOTHING_HELD, state.flow.window).items,
+    metro: () => buildMetro(tasks, NOTHING_HELD, state.flow.window).items,
+    trace: () => buildTrace(tasks, NOTHING_HELD, 0).items,
   };
   return items[tab]();
 }
@@ -445,7 +447,7 @@ test("a click on the landed spoke opens its card, and selecting a task closes it
 
   expect(listCard(opened)).toHaveLength(10);
   expect(listCard(closed)).toBeNull();
-  expect(findFlowSelection(closed)).toBe("4");
+  expect(findFlowItem(closed)).toBe("4");
 });
 
 test("the task list's highlight moving closes the Landed card", () => {

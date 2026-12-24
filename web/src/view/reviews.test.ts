@@ -4,12 +4,10 @@ import {
   findGroupDisclosure,
   findGroupStatus,
   followGroupMark,
-  type GroupDisclosure,
   type GroupOpening,
   listGroupFindings,
   listReviewGroups,
   type ReviewGroup,
-  type ReviewGroupState,
   toggleGroupDisclosure,
   wordGroupDisclosure,
   wordReviewGroup,
@@ -158,7 +156,7 @@ test.each<[string, TaskStatus[], string]>([
   expect(wordReviewGroup(group as ReviewGroup).state).toBe(state);
 });
 
-test.each<[TaskStatus, ReviewGroupState, string]>([
+test.each<[TaskStatus, ReviewGroup["state"], string]>([
   ["running", "running", "running"],
   ["error", "failed", "failed"],
   ["cancelled", "failed", "failed"],
@@ -422,7 +420,7 @@ function groupOfTwo(status: TaskStatus): ReviewGroup {
   return group;
 }
 
-test.each<[string, GroupDisclosure | undefined, GroupDisclosure]>([
+test.each<[string, GroupOpening["chosen"], GroupOpening["chosen"]]>([
   ["a group with nothing chosen", undefined, "closed"],
   ["a group the user opened", "open", "open"],
   ["a group the user closed", "closed", "closed"],
@@ -493,7 +491,7 @@ test("followGroupMark opens a closed group when the highlight comes back to anot
   expect(followGroupMark(group, away, "1")).toEqual({ chosen: "open", marked: "1" });
 });
 
-test.each<[string, GroupOpening, GroupDisclosure]>([
+test.each<[string, GroupOpening, GroupOpening["chosen"]]>([
   ["a click closes a group the highlight opened", { chosen: "open", marked: "2" }, "closed"],
   ["a click opens a group closed around the highlight", { chosen: "closed", marked: "2" }, "open"],
   [

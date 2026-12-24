@@ -3,7 +3,7 @@ import { findTriggerKeys, isFiring } from "../state/triggers";
 import type { Binding } from "./bindings";
 import type { CommandDesk } from "./desk";
 
-export interface TriggerDeps {
+interface TriggerDeps {
   readonly desk: Pick<CommandDesk, "send">;
   readonly dispatch: (event: AppEvent) => void;
   readonly read: () => AppState;
@@ -29,10 +29,6 @@ export class TriggerControl {
     if (!isFiring(this.#deps.read())) {
       return;
     }
-    const dispatch = this.#deps.dispatch;
-    this.#deps.desk.send(
-      { type: "fire_trigger", trigger },
-      { why: (message) => dispatch({ kind: "refusalShown", message }) },
-    );
+    this.#deps.desk.send({ type: "fire_trigger", trigger });
   }
 }

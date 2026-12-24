@@ -1,21 +1,15 @@
 import { INITIAL_STATE } from "../state/app";
 import type { Entry } from "../state/conversation";
-import { ANSI_COLOURS, PLAIN_INK } from "./ansi";
 import {
-  capOutput,
   copiedNote,
   copyFailedNote,
   detailBody,
   detailCopy,
   detailTitle,
-  drawAnsi,
-  drawJson,
   findMaker,
-  prettyJson,
   type Row,
   readDetailDiff,
   readDetailHead,
-  readOutput,
   wordDetailMaker,
 } from "./detail";
 import { EDIT_SEPARATOR } from "./diffs";
@@ -184,12 +178,16 @@ test("Read keeps an empty highlighted line", () => {
   expect(texts(rows).slice(2)).toEqual(["1 x", "2 ", "3 y"]);
 });
 
+function showRead(path: string, output: string): string[] {
+  return texts(detailBody(call("Read", { file_path: path }, output))).slice(2);
+}
+
 test("Read keeps a blank last highlighted line", () => {
-  expect(texts(readOutput("     1→x = 1\n     2→", "py"))).toEqual(["1 x = 1", "2 "]);
+  expect(showRead("a.py", "     1→x = 1\n     2→")).toEqual(["1 x = 1", "2 "]);
 });
 
 test("Read keeps a lone blank highlighted line", () => {
-  expect(texts(readOutput("     1→", "py"))).toEqual(["1 "]);
+  expect(showRead("a.py", "     1→")).toEqual(["1 "]);
 });
 
 test("Read of a Python file ending in a blank line opens", () => {
@@ -222,11 +220,11 @@ test("Read names the offset and limit dimly", () => {
 });
 
 test("Read's output without line numbers is plain", () => {
-  expect(texts(readOutput("one\ntwo"))).toEqual(["one", "two"]);
+  expect(showRead("Makefile", "one\ntwo")).toEqual(["one", "two"]);
 });
 
 test("Read numbers lines past a form feed", () => {
-  expect(texts(readOutput("1\ta\fb\n2\tc"))).toEqual(["1 a\fb", "2 c"]);
+  expect(showRead("Makefile", "1\ta\fb\n2\tc")).toEqual(["1 a\fb", "2 c"]);
 });
 
 test("Bash shows the whole command, then its output in its colours, without its escapes", () => {
@@ -235,16 +233,16 @@ test("Bash shows the whole command, then its output in its colours, without its 
 
   expect(texts(rows)).toEqual(["$ ls\n-la", "—", "red plain", "", "ok"]);
   const [red, plain] = rows[2]?.kind === "line" ? rows[2].spans : [];
-  expect(red?.ink?.foreground).toBe(ANSI_COLOURS[1]);
-  expect(plain?.ink).toEqual(PLAIN_INK);
+  expect(red?.ink?.foreground).toBe("#f7768e");
+  expect(plain?.ink).toEqual({ foreground: null, background: null, attributes: [] });
 });
 
 test("Bash's coloured runs carry on across lines", () => {
-  const rows = drawAnsi("\u001b[32ma\nb\u001b[0m");
+  const rows = detailBody(call("Bash", { command: "ls" }, "\u001b[32ma\nb\u001b[0m")).slice(2);
 
   expect(rows.map((row) => (row.kind === "line" ? row.spans[0]?.ink?.foreground : null))).toEqual([
-    ANSI_COLOURS[2],
-    ANSI_COLOURS[2],
+    "#9ece6a",
+    "#9ece6a",
   ]);
 });
 
@@ -301,12 +299,8 @@ test("a request's arguments are highlighted JSON", () => {
   );
 });
 
-test("JSON rows of empty text are none", () => {
-  expect(drawJson("")).toEqual([]);
-});
-
 test.each([["text"], ["3"], ["null"], ['"a"']])("pretty JSON leaves %s alone", (text) => {
-  expect(prettyJson(text)).toBeNull();
+  expect(texts(detailBody(call("WebFetch", {}, text)))).toEqual(["—", text]);
 });
 
 test("a call without arguments begins with the rule", () => {
@@ -551,22 +545,23 @@ test.each([
 });
 
 test("output of the limit is drawn whole", () => {
-  expect(
-    capOutput(lines(200), (text) => [{ kind: "line", spans: [{ text, tone: "plain" }] }]),
-  ).toEqual([{ kind: "line", spans: [{ text: lines(200), tone: "plain" }] }]);
+  expect(texts(detailBody(call("Tool", {}, lines(200))))).toEqual(["—", ...lines(200).split("\n")]);
 });
 
 test("longer output keeps each end around a dim count of the lines left out", () => {
-  const rows = capOutput(lines(203), (text) => [
-    { kind: "line", spans: [{ text, tone: "plain" }] },
-  ]);
+  const rows = detailBody(call("Tool", {}, lines(203)));
 
-  expect(texts(rows)[1]).toBe("… 3 lines omitted · y copies all …");
-  expect(texts(rows)[2]?.split("\n")[0]).toBe("line 104");
+  expect(rows).toHaveLength(1 + 100 + 1 + 100);
+  expect(texts(rows)[101]).toBe("… 3 lines omitted · y copies all …");
+  expect(tones(rows)[101]).toEqual(["dim"]);
+  expect(texts(rows)[100]).toBe("line 100");
+  expect(texts(rows)[102]).toBe("line 104");
 });
 
 test("one line left out is counted singly", () => {
-  expect(texts(capOutput(lines(5), () => [], 4))).toEqual(["… 1 line omitted · y copies all …"]);
+  expect(texts(detailBody(call("Tool", {}, lines(201))))[101]).toBe(
+    "… 1 line omitted · y copies all …",
+  );
 });
 
 test("y copies a finished call's whole output", () => {

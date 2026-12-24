@@ -15,16 +15,16 @@ export const READ_ONLY_NOTE = "read-only";
 export const NO_WORKSPACES_NOTE = "No workspaces are served.";
 export const LIST_HINT = "j/k move · enter open · x remove · esc close";
 export const MUST_PICK_HINT = "j/k move · enter open · x remove";
-export const CONVERSATION_TITLE = "Conversation";
+const CONVERSATION_TITLE = "Conversation";
 export const ADD_PATH_LABEL = "Add a path or URL…";
 export const REMOVE_LABEL = "Remove";
 export const REMOVE_MESSAGE =
   "Its sessions can be kept, for when it's added again, or deleted with it.";
-export const KEEP_CHOICE = "Keep its sessions";
-export const PURGE_CHOICE = "Delete its sessions too";
+const KEEP_CHOICE = "Keep its sessions";
+const PURGE_CHOICE = "Delete its sessions too";
 export const CANCEL_CHOICE = "Cancel";
-export const SESSION_NAME_WIDTH = 30;
-export const ROLE_ORDER: readonly string[] = ["coder", "reviewer", "planner"];
+const SESSION_NAME_WIDTH = 30;
+const ROLE_ORDER: readonly string[] = ["coder", "reviewer", "planner"];
 
 export interface Listed {
   readonly id: string;
@@ -40,7 +40,7 @@ export function workspaceLabel(entry: Listed, agents: readonly AgentRef[] = []):
   return [...place, ...activityNotes(entry, agents), ...readOnly].join(" · ");
 }
 
-export function activityNotes(entry: Listed, agents: readonly AgentRef[]): string[] {
+function activityNotes(entry: Listed, agents: readonly AgentRef[]): string[] {
   const active = activeSession(entry.sessions);
   const state = active === null ? null : `${active.name}, ${active.state ?? "idle"}`;
   const running = agentsSummary(rolesIn(agents, entry.id));
@@ -56,7 +56,7 @@ export function rolesIn(agents: readonly AgentRef[], workspace: string): string[
   return agents.filter((agent) => agent.workspace === workspace).map((agent) => agent.role);
 }
 
-export function agentsSummary(roles: readonly string[]): string {
+function agentsSummary(roles: readonly string[]): string {
   const rank = (role: string) => {
     const index = ROLE_ORDER.indexOf(role);
     return index === -1 ? ROLE_ORDER.length : index;
@@ -69,7 +69,7 @@ export function agentsSummary(roles: readonly string[]): string {
     .join(" · ");
 }
 
-export function waitNote(activity: readonly Activity[]): string | null {
+function waitNote(activity: readonly Activity[]): string | null {
   const wait = findWait(activity);
   if (wait === null) {
     return null;
@@ -133,7 +133,7 @@ export function conversationTitle(
   return readOnly ? `${title} · ${READ_ONLY_NOTE}` : title;
 }
 
-export const THINKING_HIDDEN_NOTE = "thinking hidden";
+const THINKING_HIDDEN_NOTE = "thinking hidden";
 
 export type WorkspaceRow<Entry> =
   | { readonly kind: "workspace"; readonly workspace: Entry }
@@ -142,7 +142,7 @@ export type WorkspaceRow<Entry> =
   | { readonly kind: "start" }
   | { readonly kind: "add" };
 
-export const START_ROW_KEY = "start batch";
+const START_ROW_KEY = "start batch";
 
 /** The web app runs in no repository, so no row offers to add the directory it runs in. */
 export function listWorkspaceRows<Entry>(

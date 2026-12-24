@@ -7,9 +7,7 @@ import {
   filterTab,
   findTaskTab,
   listGroupedReviews,
-  listReviewRows,
   listRows,
-  listWorkRows,
   orderTabTasks,
   type TaskTab,
 } from "./taskTabs";
@@ -59,14 +57,14 @@ test.each<[string, TaskState[], string[], string[]]>([
     ["1"],
   ],
 ])("%s", (_, tasks, work, reviews) => {
-  expect(listOutline(listWorkRows(rows(...tasks)))).toEqual(work);
-  expect(listOutline(listReviewRows(rows(...tasks)))).toEqual(reviews);
+  expect(listOutline(describeTab("work").listRows(rows(...tasks)))).toEqual(work);
+  expect(listOutline(describeTab("reviews").listRows(rows(...tasks)))).toEqual(reviews);
 });
 
 test("a tab's rows keep their words and their order", () => {
   const listed = rows(task("4", "task"), task("2"), task("9", "review"));
 
-  expect(listWorkRows(listed)).toEqual([listed[0]?.row, listed[1]?.row]);
+  expect(describeTab("work").listRows(listed)).toEqual([listed[0]?.row, listed[1]?.row]);
 });
 
 test("each task shows on the tab orbit queued it for, Work when it doesn't say", () => {
@@ -83,11 +81,11 @@ test("Work counts its tasks and Reviews its groups", () => {
   });
 });
 
-test.each<[TaskTab, "row" | "none", typeof listWorkRows, "following" | "review"]>([
-  ["work", "row", listWorkRows, "following"],
-  ["reviews", "none", listReviewRows, "review"],
-])("the %s tab's description: new task %s, its rows and its sub", (tab, newTask, lister, sub) => {
-  expect(describeTab(tab)).toMatchObject({ newTask, listRows: lister, sub });
+test.each<[TaskTab, "row" | "none", "following" | "review"]>([
+  ["work", "row", "following"],
+  ["reviews", "none", "review"],
+])("the %s tab's description: new task %s and its sub %s", (tab, newTask, sub) => {
+  expect(describeTab(tab)).toMatchObject({ newTask, sub });
 });
 
 test("Work draws its rows ungrouped and Reviews groups them by origin", () => {
@@ -217,5 +215,5 @@ test("Reviews lists its rows group by group by origin, the newest group first", 
     { ...task("3", "review"), origin: "merge-pass" },
   );
 
-  expect(listOutline(listReviewRows(listed))).toEqual(["1", "3", "2"]);
+  expect(listOutline(describeTab("reviews").listRows(listed))).toEqual(["1", "3", "2"]);
 });

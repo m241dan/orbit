@@ -8,8 +8,8 @@ export const FIELD_HINT = "tab complete · enter add · esc back";
 export const PATH_PLACEHOLDER =
   "Absolute path on the server's host, or a repository's URL to clone";
 export const FIELD_LABEL = "Path or URL";
-export const REPOSITORY_MARK = "⎇";
-export const SERVED_MARK = "(served)";
+const REPOSITORY_MARK = "⎇";
+const SERVED_MARK = "(served)";
 export const UP_LABEL = "Up";
 export const ADD_LABEL = "Add";
 export const BACK_LABEL = "Back";
@@ -66,7 +66,7 @@ export function isAnswer(asked: string | null, listing: DirectoryListing): boole
   return asked === null || listing.path === asked;
 }
 
-export interface Completion {
+interface Completion {
   readonly text: string;
   readonly candidates: readonly string[];
 }

@@ -38,20 +38,20 @@ export const ORBITAL_RINGS: readonly {
 
 export const CORE_RADIUS = 0.13;
 
-export const MAX_SPOKES = 15;
+const MAX_SPOKES = 15;
 
 export const LANDED_SPOKE = "landed";
 
 export const CORE_LABEL = "Plan";
 
-export const FIX_NOTE = "fix";
+const FIX_NOTE = "fix";
 
 export const ORBITAL_LEGEND = "Spoke = task · ring = stage · dot = agent";
 export const ARC_LEGEND = "- - - fix filed by a merge pass";
 
-export const ARC_BULGE = 0.1;
+const ARC_BULGE = 0.1;
 
-export type OrbitalOutcome = "open" | "failed" | "landed";
+type OrbitalOutcome = "open" | "failed" | "landed";
 
 /** `angle` is in degrees clockwise from the top, `radius` from 0 at the core to 1. */
 export interface OrbitalPoint {
@@ -67,9 +67,9 @@ export function findBend(start: OrbitalPoint, end: OrbitalPoint): OrbitalPoint {
   };
 }
 
-export type OrbitalAlign = "start" | "end" | "middle";
+type OrbitalAlign = "start" | "end" | "middle";
 
-export function anchorLabel(angle: number): OrbitalAlign {
+function anchorLabel(angle: number): OrbitalAlign {
   const across = Math.sin((angle * Math.PI) / 180);
   if (Math.abs(across) < 0.2) {
     return "middle";
@@ -77,10 +77,10 @@ export function anchorLabel(angle: number): OrbitalAlign {
   return across > 0 ? "start" : "end";
 }
 
-export const SPOKE_MARGIN = 8;
+const SPOKE_MARGIN = 8;
 
 /** Angles in degrees, joined the shorter way round. */
-export interface OrbitalSector {
+interface OrbitalSector {
   readonly start: number;
   readonly end: number;
 }
@@ -133,7 +133,7 @@ function isBetter(middle: Middle, best: Middle): boolean {
   return Math.abs(nearer) > TIE ? 0 > nearer : best.angle > middle.angle;
 }
 
-export function findClearAngle(
+function findClearAngle(
   spokeAngles: readonly number[],
   arcSectors: readonly OrbitalSector[],
 ): number {
@@ -154,9 +154,9 @@ export function findClearAngle(
   }).angle;
 }
 
-export const RING_LABEL_PAD = 4;
+const RING_LABEL_PAD = 4;
 
-export function measureRingLabel(label: string): number {
+function measureRingLabel(label: string): number {
   return measureLabelWidth(label.length, RING_LABEL_FONT);
 }
 
@@ -164,7 +164,7 @@ export function measureRingLabel(label: string): number {
  * The degrees either side of its middle a ring's `label` reaches, on a ring `radius` pixels from
  * the core.
  */
-export function measureRingLabelAngle(label: string, radius: number): number {
+function measureRingLabelAngle(label: string, radius: number): number {
   return (Math.atan2(measureRingLabel(label) / 2 + RING_LABEL_PAD, radius) * 180) / Math.PI;
 }
 
@@ -268,7 +268,7 @@ function isFix(task: TaskState, index: ReviewIndex): boolean {
   return Boolean(task.fixes) || index.filed.has(task.id);
 }
 
-export const LANDED_LEAST_SHARE = 0.5;
+const LANDED_LEAST_SHARE = 0.5;
 
 function measureReach(ring: OrbitalRing | null, outcome: OrbitalOutcome, fade: number): number {
   const radius = findRadius(ring);
@@ -330,9 +330,9 @@ function placeAround(spokes: readonly Unplaced[]): OrbitalSpoke[] {
   return spokes.map((spoke, at) => ({ ...spoke, angle: (at * 360) / spokes.length }));
 }
 
-export const DIAL_END = 330;
+const DIAL_END = 330;
 
-export const LEAST_GAP = 8;
+const LEAST_GAP = 8;
 
 const UNSTARTED_SPAN = 90;
 
@@ -426,7 +426,7 @@ function findPoint(spoke: OrbitalSpoke, ring: OrbitalRing): OrbitalPoint {
   return { angle: spoke.angle, radius: RADII[ring] * share };
 }
 
-export interface OrbitalPass {
+interface OrbitalPass {
   readonly ring: OrbitalRing;
   readonly at: OrbitalPoint;
 }
@@ -532,9 +532,9 @@ export const OUTER_RADIUS = Math.max(...ORBITAL_RINGS.map(({ radius }) => radius
 
 /** `GUIDE_OVERRUN` is a share of the unit radius, `LABEL_GAP` in pixels. */
 export const GUIDE_OVERRUN = 0.06;
-export const LABEL_GAP = 14;
+const LABEL_GAP = 14;
 
-export const MIN_RADIUS = 80;
+const MIN_RADIUS = 80;
 
 const LABEL_HEIGHT = 12;
 const LABEL_RISE = 8;
@@ -575,7 +575,7 @@ function measureHang(width: number, anchor: OrbitalAlign): number {
   return anchor === "end" ? width : width / 2;
 }
 
-export interface SpokeLabelPlace {
+interface SpokeLabelPlace {
   readonly x: number;
   readonly y: number;
   readonly noteY: number | null;
@@ -608,17 +608,6 @@ function measureLabelBox(spoke: LabelledSpoke, unit: number): ViewBox {
   const left = x - measureHang(width, anchorLabel(spoke.angle));
   const below = LABEL_HEIGHT - LABEL_RISE + (spoke.note === null ? 0 : NOTE_HEIGHT);
   return { left, top: y - LABEL_RISE, right: left + width, bottom: y + below };
-}
-
-function moveBox(box: ViewBox, x: number, y: number): ViewBox {
-  return { left: box.left + x, top: box.top + y, right: box.right + x, bottom: box.bottom + y };
-}
-
-export function measureLabelBoxes(
-  spokes: readonly LabelledSpoke[],
-  scale: OrbitalScale,
-): ViewBox[] {
-  return spokes.map((spoke) => moveBox(measureLabelBox(spoke, scale.unit), scale.cx, scale.cy));
 }
 
 function measureGuideBox(unit: number): ViewBox {

@@ -5,7 +5,6 @@ import {
   joinSkills,
   labelEffort,
   labelModelOption,
-  labelRole,
   listModelOptions,
   listRoleOptions,
   listTaskRoles,
@@ -128,9 +127,11 @@ test("the roles offered are the agents that aren't conversational, shown with th
     { name: "coder", label: "Coder · work" },
     { name: "security", label: "security · security" },
   ]);
-  expect(
-    labelRole({ ...CODER, name: "helper", label: "helper", lane: "helper", personal: true }),
-  ).toBe("helper · helper · personal");
+  const helper = { ...CODER, name: "helper", label: "helper", lane: "helper", personal: true };
+
+  expect(listRoleOptions([helper], "helper")).toEqual([
+    { name: "helper", label: "helper · helper · personal" },
+  ]);
 });
 
 test("a role not offered shows by its name after those that are", () => {

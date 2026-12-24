@@ -33,7 +33,7 @@ export const NO_OUTCOMES: Outcomes = { awaiting: new Map(), superseded: new Set(
 
 export const SUPERSEDED = "superseded";
 
-export type Settled = Awaited | typeof SUPERSEDED | null;
+type Settled = Awaited | typeof SUPERSEDED | null;
 
 export function awaiting(
   outcomes: Outcomes,

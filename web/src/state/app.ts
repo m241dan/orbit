@@ -327,17 +327,17 @@ export interface Workspace {
   readonly mappedSkills: readonly string[];
 }
 
-export type Adding = { readonly kind: "nothing" } | Added;
+type Adding = { readonly kind: "nothing" } | Added;
 
-export const NOT_ADDING: Adding = { kind: "nothing" };
+const NOT_ADDING: Adding = { kind: "nothing" };
 
-export type Removing =
+type Removing =
   | { readonly kind: "nothing" }
   | { readonly kind: "asking"; readonly workspace: Workspace };
 
-export const NOT_REMOVING: Removing = { kind: "nothing" };
+const NOT_REMOVING: Removing = { kind: "nothing" };
 
-export type Picker =
+type Picker =
   | { readonly kind: "closed" }
   | {
       readonly kind: "open";
@@ -350,10 +350,10 @@ export type Picker =
       readonly starting: BatchStart;
     };
 
-export type OpenPicker = Extract<Picker, { kind: "open" }>;
+type OpenPicker = Extract<Picker, { kind: "open" }>;
 
 const CLOSED: Picker = { kind: "closed" };
-export const PICKER_OPENED: OpenPicker = {
+const OPENED: Picker = {
   kind: "open",
   highlighted: 0,
   note: null,
@@ -363,16 +363,15 @@ export const PICKER_OPENED: OpenPicker = {
   batch: BATCH_CLOSED,
   starting: START_CLOSED,
 };
-const OPENED: Picker = PICKER_OPENED;
 
 export type SessionsBox =
   | { readonly kind: "list" }
   | { readonly kind: "naming"; readonly text: string }
   | { readonly kind: "renaming"; readonly session: string; readonly text: string };
 
-export const SESSIONS_LIST: SessionsBox = { kind: "list" };
+const SESSIONS_LIST: SessionsBox = { kind: "list" };
 
-export type SessionsPicker =
+type SessionsPicker =
   | { readonly kind: "closed" }
   | {
       readonly kind: "open";
@@ -383,15 +382,13 @@ export type SessionsPicker =
       readonly box: SessionsBox;
     };
 
-export type OpenSessionsPicker = Extract<SessionsPicker, { kind: "open" }>;
+type OpenSessionsPicker = Extract<SessionsPicker, { kind: "open" }>;
 
 const SESSIONS_CLOSED: SessionsPicker = { kind: "closed" };
 
-export type Spending = "open" | "closed";
+type Spending = "open" | "closed";
 
-export type Shortcuts =
-  | { readonly kind: "closed" }
-  | { readonly kind: "open"; readonly filter: string };
+type Shortcuts = { readonly kind: "closed" } | { readonly kind: "open"; readonly filter: string };
 
 const SHORTCUTS_CLOSED: Shortcuts = { kind: "closed" };
 
@@ -401,7 +398,7 @@ function filterShortcuts(shortcuts: Shortcuts, filter: string): Shortcuts {
 
 export type Asking = "nothing" | "lost" | "stopped";
 
-export type Page = "live" | "disconnected";
+type Page = "live" | "disconnected";
 
 export type { Sidebar } from "../view/panels";
 
@@ -684,7 +681,7 @@ export const INITIAL_STATE: AppState = {
   asking: "nothing",
 };
 
-export function toWorkspace(entry: WorkspaceEntry): Workspace {
+function toWorkspace(entry: WorkspaceEntry): Workspace {
   const { id, label, path = null, read_only: readOnly = false, managed = false, sessions } = entry;
   const { agents = [], mapped_skills: mappedSkills = [] } = entry;
   return { id, label, path, readOnly, managed, sessions, agents, mappedSkills };
@@ -805,7 +802,7 @@ export function findHeld(state: AppState): HeldRequest | null {
   return state.held[0] ?? null;
 }
 
-export interface HeldPlace {
+interface HeldPlace {
   readonly key: string;
   readonly show: HeldShow;
 }
@@ -902,7 +899,7 @@ function followHalt(state: AppState, envelope: EventEnvelope): AppState {
     : state;
 }
 
-export function findHaltStatus(state: AppState): string | null {
+function findHaltStatus(state: AppState): string | null {
   return state.halt.kind === "halted" ? haltStatus(state.halt.explanation) : null;
 }
 
@@ -926,10 +923,7 @@ function computeLayout(state: Pick<AppState, "workspaces" | "place" | "triggers"
 
 const NO_AGENTS: readonly AgentEntry[] = [];
 
-export type StripState = Pick<
-  AppState,
-  "workspaces" | "place" | "triggers" | "conversation" | "tabs"
->;
+type StripState = Pick<AppState, "workspaces" | "place" | "triggers" | "conversation" | "tabs">;
 
 export function listTabs(state: StripState): Tab[] {
   const { seating, busy } = state.conversation;
@@ -977,7 +971,7 @@ export function isWorkspaceShown(state: AppState): boolean {
   return state.serverVersion !== null && state.place.workspace !== null;
 }
 
-export function isConversationOpen(state: AppState): boolean {
+function isConversationOpen(state: AppState): boolean {
   const viewing = state.serverVersion !== null && state.place.session !== null;
   const covered = COVERS.some(([cover, covers]) => cover !== "approval" && covers(state));
   return viewing && state.flow.view === "conversation" && !isPicking(state) && !covered;
@@ -1050,15 +1044,15 @@ export function findSpending(state: AppState): string {
   return describeSpending(state.roleSpent, state.causedSpent);
 }
 
-export function findPaused(state: AppState, timeZone?: string): string | null {
+function findPaused(state: AppState): string | null {
   const { workspace, session } = state.place;
   const summary = listSessions(state.workspaces, workspace ?? "").find(
     (each) => each.id === session,
   );
-  return summary === undefined ? null : pausedWords(summary, timeZone);
+  return summary === undefined ? null : pausedWords(summary);
 }
 
-export function findViewingMark(state: AppState): string | null {
+function findViewingMark(state: AppState): string | null {
   const { workspace, session } = state.place;
   const sessions = workspace === null ? [] : listSessions(state.workspaces, workspace);
   if (!isReadOnly(sessions, session)) {
@@ -1073,7 +1067,7 @@ export function findViewedRunning(state: AppState): RunPill | null {
   return runningWords(viewed) === null ? null : wordRunPill(state.agentsPane.rows.length);
 }
 
-export function listShownEntries(state: AppState): readonly Entry[] {
+function listShownEntries(state: AppState): readonly Entry[] {
   return filterTabEntries(state.conversation.entries, findShownKey(state), state.tabs.thinking);
 }
 
@@ -1186,7 +1180,7 @@ export function findPromptSeat(state: AppState): Seat {
   return findSeat(computeLayout(state).agents, findShownKey(state));
 }
 
-export function answeringIn(state: AppState, lane: string): string | null {
+function answeringIn(state: AppState, lane: string): string | null {
   const role = state.prompt.answering[lane];
   return role === undefined ? null : findLabel(computeLayout(state).agents, role);
 }
@@ -1445,7 +1439,7 @@ function rowKeys(state: AppState, picker: OpenSessionsPicker): string[] {
   );
 }
 
-export interface SessionRows {
+interface SessionRows {
   readonly sessions: readonly SessionSummary[];
   readonly viewing: Viewing;
   readonly rows: readonly PickerRow[];
@@ -1493,7 +1487,7 @@ function withStates(
   }));
 }
 
-export function listSessions(
+function listSessions(
   workspaces: readonly Workspace[],
   workspace: string,
 ): readonly SessionSummary[] {
@@ -2003,10 +1997,10 @@ function openFlow(state: AppState): AppState {
   };
 }
 
-export type SelectionSource = Pick<AppState, "conversation" | "taskList" | "flow">;
+type SelectionSource = Pick<AppState, "conversation" | "taskList" | "flow">;
 
 /** The task list's highlight is the one owner of Flow's selection. */
-export function findFlowSelection(
+function findFlowSelection(
   state: Pick<SelectionSource, "conversation" | "taskList">,
 ): string | null {
   const highlighted = state.taskList.highlighted;

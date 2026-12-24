@@ -15,7 +15,7 @@ import { bindMoves } from "./moves";
 
 export const CLOSE_DETAIL_KEY = "esc";
 
-export interface BrowsingDeps {
+interface BrowsingDeps {
   readonly desk: CommandDesk;
   readonly dispatch: (event: AppEvent) => void;
   readonly read: () => AppState;

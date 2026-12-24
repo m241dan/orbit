@@ -1,4 +1,4 @@
-import { type Binding, findBinding, isTyping, nameKey, worksWhileTyping } from "./bindings";
+import { type Binding, findBinding, isTyping, nameKey } from "./bindings";
 
 function key(init: KeyboardEventInit): KeyboardEvent {
   return new KeyboardEvent("keydown", { cancelable: true, ...init });
@@ -61,6 +61,8 @@ test.each([
   ["no whileTyping", {}, true, false],
   ["whileTyping false", { whileTyping: false }, true, false],
   ["whileTyping true", { whileTyping: true }, true, true],
-])("a binding with %s, while typing is %s, runs: %s", (_case, extra, typing, works) => {
-  expect(worksWhileTyping({ key: "enter", run: () => {}, ...extra }, typing)).toBe(works);
+])("a binding with %s, while typing is %s, is found: %s", (_case, extra, typing, works) => {
+  const binding: Binding = { key: "enter", run: () => {}, ...extra };
+
+  expect(findBinding([[binding]], "enter", typing)).toBe(works ? binding : null);
 });

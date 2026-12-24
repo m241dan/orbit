@@ -6,7 +6,6 @@ import {
   errorEntry,
   isCollapsible,
   outputEntry,
-  PROMPT_LINES_SHOWN,
   showNotice,
   startsCollapsed,
   textLines,
@@ -20,15 +19,8 @@ test("text's lines drop a last newline and the carriage returns before newlines"
 test.each([
   ["one line", "one", false, false],
   ["two lines", "one\ntwo", true, false],
-  ["15 lines", Array(PROMPT_LINES_SHOWN).fill("x").join("\n"), true, false],
-  [
-    "16 lines",
-    Array(PROMPT_LINES_SHOWN + 1)
-      .fill("x")
-      .join("\n"),
-    true,
-    true,
-  ],
+  ["15 lines", Array(15).fill("x").join("\n"), true, false],
+  ["16 lines", Array(16).fill("x").join("\n"), true, true],
 ])(
   "a prompt of %s is collapsible %s and starts collapsed %s",
   (_case, text, collapsible, collapsed) => {
@@ -52,10 +44,10 @@ test.each([
 });
 
 test.each([
-  ["a prompt of 15 lines", "prompt", PROMPT_LINES_SHOWN, false],
-  ["a prompt of 16 lines", "prompt", PROMPT_LINES_SHOWN + 1, true],
+  ["a prompt of 15 lines", "prompt", 15, false],
+  ["a prompt of 16 lines", "prompt", 16, true],
   ["a prompt of 40 lines", "prompt", 40, true],
-  ["a tool output of 16 lines", "tool", PROMPT_LINES_SHOWN + 1, true],
+  ["a tool output of 16 lines", "tool", 16, true],
   ["a tool output of 2 lines", "tool", 2, true],
   ["a tool output of 1 line", "tool", 1, false],
   ["an error of 2 lines", "error", 2, false],

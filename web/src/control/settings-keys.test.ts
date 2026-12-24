@@ -1,4 +1,4 @@
-import type { Command } from "../control/desk";
+import type { Command, Sending } from "../control/desk";
 import { type AppEvent, type AppState, INITIAL_STATE } from "../state/app";
 import { SettingsControl } from "./settings-keys";
 
@@ -12,21 +12,23 @@ function control(state: AppState = VIEWING): {
   settings: SettingsControl;
   events: AppEvent[];
   sent: Command[];
+  sendings: (Sending | undefined)[];
 } {
   const events: AppEvent[] = [];
   const sent: Command[] = [];
+  const sendings: (Sending | undefined)[] = [];
   const settings = new SettingsControl({
     dispatch: (event) => events.push(event),
     desk: {
       send: (command, sending) => {
         sent.push(command);
-        sending?.why?.("Busy.");
+        sendings.push(sending);
         return true;
       },
     },
     read: () => state,
   });
-  return { settings, events, sent };
+  return { settings, events, sent, sendings };
 }
 
 test("ctrl+o, ctrl+l, ctrl+y and ctrl+e open their pickers, only the first two while typing", () => {
@@ -51,8 +53,8 @@ test("ctrl+o, ctrl+l, ctrl+y and ctrl+e open their pickers, only the first two w
   ]);
 });
 
-test("enter picks the option highlighted, closing the picker, and a refusal shows", () => {
-  const { settings, events, sent } = control({
+test("enter picks the option highlighted, closing the picker, leaving a refusal to the desk", () => {
+  const { settings, events, sent, sendings } = control({
     ...VIEWING,
     settingsPicker: { kind: "open", picker: "effort", role: "planner", highlighted: 3 },
   });
@@ -69,7 +71,8 @@ test("enter picks the option highlighted, closing the picker, and a refusal show
       settings: { model: null, workspace_level: "read", web: true, effort: "high" },
     },
   ]);
-  expect(events).toEqual([{ kind: "settingsClosed" }, { kind: "refusalShown", message: "Busy." }]);
+  expect(sendings).toEqual([undefined]);
+  expect(events).toEqual([{ kind: "settingsClosed" }]);
 });
 
 test("enter with no picker open picks nothing", () => {

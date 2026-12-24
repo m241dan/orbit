@@ -47,18 +47,12 @@ test("each key is shown by its trigger's label and fires it", () => {
   );
 });
 
-test("a refusal shows in the conversation", () => {
-  const { triggers, events, sent } = control();
+test("a fired trigger leaves its refusal to the desk", () => {
+  const { triggers, sent } = control();
 
   triggers.fire("overview");
-  sent[0]?.[1]?.why?.("The overview-writer role is disabled in this project's config.");
 
-  expect(events).toEqual([
-    {
-      kind: "refusalShown",
-      message: "The overview-writer role is disabled in this project's config.",
-    },
-  ]);
+  expect(sent).toEqual([[{ type: "fire_trigger", trigger: "overview" }, undefined]]);
 });
 
 test("nothing fires while no session is viewed", () => {

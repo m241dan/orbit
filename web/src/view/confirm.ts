@@ -23,13 +23,13 @@ import { DELETE_TITLE, DELETE_YES } from "./sessions";
 import { PLANNER } from "./transcript";
 import { joinInWords, wordByCount } from "./wording";
 
-export const RESET_YES = "reset";
+const RESET_YES = "reset";
 
-export const RELEASE_TITLE = "Release the merge hold?";
+const RELEASE_TITLE = "Release the merge hold?";
 
-export const RELEASE_YES = "release";
+const RELEASE_YES = "release";
 
-export const CONFIRM_NO = "cancel";
+const CONFIRM_NO = "cancel";
 
 export interface SessionSpot {
   readonly workspace: string;
@@ -56,13 +56,13 @@ export interface Confirm {
   readonly command: ConfirmCommand;
 }
 
-export type ConfirmAsked = Pick<Confirm, "title" | "message" | "yes">;
+type ConfirmAsked = Pick<Confirm, "title" | "message" | "yes">;
 
-export function resetTitle(role: string): string {
+function resetTitle(role: string): string {
   return `Reset the ${role}?`;
 }
 
-export function resetMessage(role: string): string {
+function resetMessage(role: string): string {
   const reread = role === PLANNER ? " with its role read again from .orbit/config.toml" : "";
   return `The ${role}'s conversation ends, and the next prompt starts a fresh one${reread}. Draft tasks stay.`;
 }
@@ -127,19 +127,19 @@ export function hasFinding(hold: MergeHold): boolean {
   return hold.finding !== null && hold.finding !== undefined;
 }
 
-export function wordUnpassed(sets: readonly string[]): string {
+function wordUnpassed(sets: readonly string[]): string {
   const verb = wordByCount(sets.length, "hasn't", "haven't");
   return `${joinInWords(sets)} ${verb} passed`;
 }
 
-export function wordUnfixed(lenses: readonly string[]): string {
+function wordUnfixed(lenses: readonly string[]): string {
   if (lenses.length === 1) {
     return `the finding from ${lenses[0]} isn't fixed`;
   }
   return `the findings from ${joinInWords(lenses)} aren't fixed`;
 }
 
-export function wordUndone(sets: readonly string[], lenses: readonly string[] = []): string {
+function wordUndone(sets: readonly string[], lenses: readonly string[]): string {
   const clauses = [
     ...(sets.length > 0 ? [wordUnpassed(sets)] : []),
     ...(lenses.length > 0 ? [wordUnfixed(lenses)] : []),
@@ -158,7 +158,7 @@ export function findPrimaryChoice(notice: ConfirmNotice): string {
   return notice.primary ?? notice.choices[0] ?? "";
 }
 
-export function confirmHint(yes: string, no: string = CONFIRM_NO): string {
+function confirmHint(yes: string, no: string = CONFIRM_NO): string {
   return `y ${yes} · n/esc ${no}`;
 }
 
@@ -172,15 +172,15 @@ export function noticeConfirm(confirm: ConfirmAsked): ConfirmNotice {
   };
 }
 
-export const TAKE_OVER_TITLE = "The repository is free";
+const TAKE_OVER_TITLE = "The repository is free";
 
-export const TAKE_OVER_MESSAGE =
+const TAKE_OVER_MESSAGE =
   "The orbit that owned this repository has gone. Take over to run the work queued here and" +
   " what you run from now on; stay read-only to leave it for another orbit.";
 
 export const TAKE_OVER_YES = "take over";
 
-export const TAKE_OVER_NO = "stay read-only";
+const TAKE_OVER_NO = "stay read-only";
 
 /** Staying read-only comes first, so `esc` and a stray `enter` keep it so. */
 export const TAKE_OVER_NOTICE: ConfirmNotice = {

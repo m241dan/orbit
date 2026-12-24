@@ -12,7 +12,7 @@ import { HeldScroller } from "./scroller";
 
 export const ACCEPT_TASK_KEY = "a";
 
-export interface TaskListDeps {
+interface TaskListDeps {
   readonly desk: Pick<CommandDesk, "send">;
   readonly dispatch: (event: AppEvent) => void;
   readonly clipboard: Clipboard;

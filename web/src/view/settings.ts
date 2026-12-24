@@ -13,14 +13,14 @@ import {
   TOOL_ACCESS_TITLE,
 } from "./taskEditor";
 
-export const DEPTH_TITLE = "Depth";
-export const DEFAULT_DEPTH_LABEL = "default";
-export const WEB_LABEL = " + web";
+const DEPTH_TITLE = "Depth";
+const DEFAULT_DEPTH_LABEL = "default";
+const WEB_LABEL = " + web";
 export const SETTINGS_HINT = "j/k move · enter pick · esc cancel";
 
-export type PlannerDepth = PlannerDepthChanged["in_effect"];
+type PlannerDepth = PlannerDepthChanged["in_effect"];
 
-export const DEFAULT_PLANNER_DEPTH: PlannerDepth = "behaviour";
+const DEFAULT_PLANNER_DEPTH: PlannerDepth = "behaviour";
 
 /** A record, not a list, so a depth the protocol adds can't be missed here. */
 const PROTOCOL_DEPTHS: Readonly<Record<PlannerDepth, null>> = {
@@ -34,7 +34,7 @@ const PROTOCOL_DEPTHS: Readonly<Record<PlannerDepth, null>> = {
 /** `autonomous` is for orbit's own headless runs. */
 const UNOFFERED_DEPTHS: ReadonlySet<PlannerDepth> = new Set(["autonomous"]);
 
-export const DEPTH_OPTIONS: readonly (PlannerDepth | null)[] = [
+const DEPTH_OPTIONS: readonly (PlannerDepth | null)[] = [
   null,
   ...(Object.keys(PROTOCOL_DEPTHS) as PlannerDepth[]).filter(
     (depth) => !UNOFFERED_DEPTHS.has(depth),
@@ -83,7 +83,7 @@ export const PICKER_KEYS_BY_KIND: Readonly<Record<PickerKind, string>> = {
   depth: "ctrl+e",
 };
 
-export function labelTools(settings: TaskSettings): string {
+function labelTools(settings: TaskSettings): string {
   return `${settings.workspace_level}${settings.web ? WEB_LABEL : ""}`;
 }
 
@@ -101,7 +101,7 @@ export function describeSettings(settings: Settings, depth: PlannerDepth | null)
   ];
 }
 
-export interface MenuOption {
+interface MenuOption {
   readonly label: string;
   readonly id: string | null;
 }
@@ -160,7 +160,7 @@ export function listMenu(picker: PickerKind, offer: Offer): Menu {
   return MENUS[picker](offer);
 }
 
-export type SettingKind = Exclude<PickerKind, "depth">;
+type SettingKind = Exclude<PickerKind, "depth">;
 
 const PICKS: Readonly<
   Record<

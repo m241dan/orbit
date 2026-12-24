@@ -8,9 +8,9 @@ import type {
 } from "../protocol";
 import { countNoun, cutText } from "./wording";
 
-export const APPROVAL_TITLE = "Consultation past the hourly limit";
+const APPROVAL_TITLE = "Consultation past the hourly limit";
 
-export const TOOL_CALL_TITLE = "Tool call waiting for approval";
+const TOOL_CALL_TITLE = "Tool call waiting for approval";
 
 export type ApprovalDecision = DecideApproval["decision"];
 
@@ -20,36 +20,36 @@ export interface HeldChoice {
   readonly label: string;
 }
 
-export const APPROVAL_CHOICES: readonly HeldChoice[] = [
+const APPROVAL_CHOICES: readonly HeldChoice[] = [
   { key: "a", decision: "allow", label: "Allow" },
   { key: "h", decision: "allow_hour", label: "Allow for the rest of the hour" },
   { key: "d", decision: "deny", label: "Deny" },
 ];
 
-export const TOOL_CALL_CHOICES: readonly HeldChoice[] = [
+const TOOL_CALL_CHOICES: readonly HeldChoice[] = [
   { key: "a", decision: "allow", label: "Allow" },
   { key: "d", decision: "deny", label: "Deny" },
 ];
 
-export const ARGUMENT_LIMIT = 60;
+const ARGUMENT_LIMIT = 60;
 
 export type HeldRequest = ApprovalRequested | ToolCallHeld;
 
-export type HeldDecision = ApprovalDecided | ToolCallDecided;
+type HeldDecision = ApprovalDecided | ToolCallDecided;
 
-export function askApproval(request: ApprovalRequested): string {
+function askApproval(request: ApprovalRequested): string {
   return (
     `The ${request.asker} wants to ask the ${request.consultant}: '${request.title}'. ` +
     `It has asked ${countNoun(request.asked, "time")} this hour.`
   );
 }
 
-export function askToolCall(request: ToolCallHeld): string {
+function askToolCall(request: ToolCallHeld): string {
   return `The ${request.role} wants to call ${request.tool} with ${showArguments(request.arguments)}.`;
 }
 
 /** Spaced as Python's `json.dumps` spaces it, long values cut to `ARGUMENT_LIMIT`. */
-export function showArguments(args: Readonly<Record<string, unknown>>): string {
+function showArguments(args: Readonly<Record<string, unknown>>): string {
   return dumpJson(
     Object.fromEntries(Object.entries(args).map(([key, value]) => [key, cut(value)])),
   );
@@ -89,7 +89,7 @@ export function listHeldChoices(request: HeldRequest): readonly HeldChoice[] {
   return isCall(request) ? TOOL_CALL_CHOICES : APPROVAL_CHOICES;
 }
 
-export interface CardQuestion {
+interface CardQuestion {
   readonly question: string;
   readonly input: string | null;
 }
@@ -110,9 +110,9 @@ export function wordMoreHeld(waiting: number): string {
 
 export type HeldShow = "card" | "card and modal";
 
-export type ConversationView = "shown" | "hidden";
+type ConversationView = "shown" | "hidden";
 
-export const CARD_IN_VIEW = 0.5;
+const CARD_IN_VIEW = 0.5;
 
 /** The modal joins the card unless half of it is in view, so a request can't go unseen. */
 export function placeHeld(ratio: number, conversation: ConversationView): HeldShow {
