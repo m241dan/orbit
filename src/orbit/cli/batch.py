@@ -1,8 +1,7 @@
-import asyncio
 import os
-from collections.abc import Awaitable, Mapping
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Annotated, NoReturn
+from typing import Annotated, NoReturn, cast
 
 import typer
 
@@ -15,9 +14,9 @@ from orbit.agent.api import (
     read_path_facts,
 )
 from orbit.cli.errors import exit_on
-from orbit.cli.joined import Joined, close_after, fail, follow_detaching, join
+from orbit.cli.joined import Asking, Job, ask_joined, fail, follow_joined
 from orbit.cli.options import ConfigDirOption, StateDirOption
-from orbit.headless.batch_progress import DETACHED, Finished, word_accepted
+from orbit.headless.batch_progress import DETACHED, Finished, Started, word_accepted
 from orbit.headless.batch_run import (
     change_batch,
     read_and_follow,
@@ -34,12 +33,12 @@ from orbit.headless.batch_status import (
     word_stopped,
     word_unknown_batch,
 )
-from orbit.headless.exchange_progress import Failed
 from orbit.protocol import BatchStopMode, DeleteBatch, ResumeBatch, StopBatch
 from orbit.protocol.batches import (
     BatchFileError,
     BatchProblem,
     BatchSpec,
+    BatchUpdate,
     find_batch,
     read_batch,
     word_problem,
@@ -163,12 +162,10 @@ def start(
     isn't TOML, and 130 when Ctrl+C stops following; the batch carries on.
     """
     spec = drop_repeats(*_read_checked_spec(file))
-    client = join(ctx, state, config_dir, NEEDS_SERVE)
+    asking = Asking(ctx, state, config_dir, NEEDS_SERVE, CLIENT)
     if follow:
-        _follow(client, start_and_follow(client, client, CLIENT, spec, typer.echo))
-    outcome = asyncio.run(close_after(client, start_batch(client, client, CLIENT, spec)))
-    if isinstance(outcome, Failed):
-        fail(outcome.message)
+        _follow(asking, start_and_follow, spec, typer.echo)
+    outcome = cast(Started | BatchUpdate, ask_joined(asking, start_batch, spec))
     typer.echo(word_accepted(spec, outcome))
 
 
@@ -192,10 +189,7 @@ def status(
     """
     if follow:
         _follow_status(ctx, name, state, config_dir)
-    client = join(ctx, state, config_dir, NEEDS_SERVE)
-    batches = asyncio.run(close_after(client, read_batches(client, client, CLIENT)))
-    if isinstance(batches, Failed):
-        fail(batches.message)
+    batches = ask_joined(Asking(ctx, state, config_dir, NEEDS_SERVE, CLIENT), read_batches)
     if name is None:
         lines = word_batches(batches)
     else:
@@ -270,10 +264,11 @@ def _change(
     config_dir: Path | None,
     command: StopBatch | ResumeBatch | DeleteBatch,
 ) -> None:
-    client = join(ctx, state, config_dir, NEEDS_SERVE)
-    outcome = asyncio.run(close_after(client, change_batch(client, client, CLIENT, command)))
-    if isinstance(outcome, Failed):
-        fail(outcome.message)
+    ask_joined(
+        Asking(ctx, state, config_dir, NEEDS_SERVE, CLIENT),
+        change_batch,
+        command,
+    )
 
 
 def _read_checked_spec(file: Path) -> tuple[BatchSpec, Mapping[str, PathFacts]]:
@@ -292,14 +287,16 @@ def _follow_status(
     if name is None:
         typer.echo(FOLLOW_NEEDS_NAME, err=True)
         raise typer.Exit(2)
-    client = join(ctx, state, config_dir, NEEDS_SERVE)
-    _follow(client, read_and_follow(client, client, CLIENT, name, typer.echo))
+    _follow(
+        Asking(ctx, state, config_dir, NEEDS_SERVE, CLIENT),
+        read_and_follow,
+        name,
+        typer.echo,
+    )
 
 
-def _follow(client: Joined, following: Awaitable[Finished | Failed]) -> NoReturn:
-    outcome = follow_detaching(client, following, DETACHED)
-    if isinstance(outcome, Failed):
-        fail(outcome.message)
+def _follow[*Ts](asking: Asking, following: Job[Finished, *Ts], *args: *Ts) -> NoReturn:
+    follow_joined(asking, DETACHED, following, *args)
     raise typer.Exit(0)
 
 

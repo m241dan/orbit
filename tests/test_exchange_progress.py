@@ -5,6 +5,7 @@ from orbit.headless.exchange_progress import (
     CLOSED,
     Failed,
     fail_link,
+    pick_answer,
     pick_catalog,
     pick_item,
     pick_refusal,
@@ -100,3 +101,18 @@ def test_a_link_lost_for_now_is_worded_with_its_url() -> None:
         "Can't reach orbit at wss://orbit."
     )
     assert word_link_loss(Stopped(url="wss://orbit")) == "Orbit at wss://orbit is shutting down."
+
+
+@pytest.mark.parametrize(
+    ("event", "picked"),
+    [
+        (CommandAccepted(command_id="start"), ANSWERED),
+        (CommandAccepted(command_id="other"), None),
+        (refused("start", "Busy."), Failed("Busy.")),
+        (Reconnecting(url="wss://orbit", since=0.0), None),
+    ],
+)
+def test_an_answer_is_picked_from_the_acceptance_or_refusal_of_its_command(
+    event: Event, picked: str | Failed | None
+) -> None:
+    assert pick_answer(event, "start", lambda _: ANSWERED) == picked

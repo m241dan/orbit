@@ -4,6 +4,7 @@ from typing import Final, assert_never
 
 from orbit.protocol import (
     Catalog,
+    CommandAccepted,
     CommandRefused,
     Connected,
     Ended,
@@ -73,3 +74,11 @@ def pick_refusal(event: Event, command_id: str) -> Failed | None:
     if isinstance(event, CommandRefused) and event.command_id == command_id:
         return Failed(strip_controls(event.message))
     return None
+
+
+def pick_answer[T](
+    event: Event, command_id: str, answer: Callable[[CommandAccepted], T]
+) -> T | Failed | None:
+    if isinstance(event, CommandAccepted) and event.command_id == command_id:
+        return answer(event)
+    return pick_refusal(event, command_id)

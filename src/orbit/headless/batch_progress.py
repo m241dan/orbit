@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
 from orbit.headless.batch_status import word_started, word_unknown_batch, word_updated
-from orbit.headless.exchange_progress import Failed, pick_refusal
+from orbit.headless.exchange_progress import Failed, pick_answer
 from orbit.protocol import BatchChanged, BatchDeleted, CommandAccepted, Event
 from orbit.protocol.batches import BatchSpec, BatchSummary, BatchUpdate
 
@@ -29,15 +29,15 @@ DETACHED = "Detached; the batch carries on."
 
 
 def pick_change_answer(event: Event) -> Changed | Failed | None:
-    if isinstance(event, CommandAccepted) and event.command_id == CHANGE_ID:
-        return Changed()
-    return pick_refusal(event, CHANGE_ID)
+    return pick_answer(event, CHANGE_ID, lambda _: Changed())
 
 
 def pick_start_answer(event: Event) -> Started | BatchUpdate | Failed | None:
-    if isinstance(event, CommandAccepted) and event.command_id == START_ID:
-        return Started() if event.batch_update is None else event.batch_update
-    return pick_refusal(event, START_ID)
+    return pick_answer(event, START_ID, read_start_answer)
+
+
+def read_start_answer(accepted: CommandAccepted) -> Started | BatchUpdate:
+    return Started() if accepted.batch_update is None else accepted.batch_update
 
 
 def pick_start(event: Event, name: str) -> Started | BatchUpdate | BatchSummary | Failed | None:

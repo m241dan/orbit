@@ -3,9 +3,8 @@ from dataclasses import dataclass
 from datetime import datetime, tzinfo
 from enum import IntEnum
 
-from orbit.headless.exchange_progress import INTERRUPTED_EXIT, Failed, pick_refusal
+from orbit.headless.exchange_progress import INTERRUPTED_EXIT, Failed, pick_answer, pick_refusal
 from orbit.protocol import (
-    CommandAccepted,
     ConfirmHabitat,
     Event,
     HabitatAwaiting,
@@ -205,9 +204,7 @@ def make_confirmation(workspace_id: str, awaiting: HabitatAwaiting | None) -> Co
 
 
 def pick_confirmation(event: Event) -> Confirmed | Failed | None:
-    if isinstance(event, CommandAccepted) and event.command_id == CONFIRM_ID:
-        return Confirmed()
-    return pick_refusal(event, CONFIRM_ID)
+    return pick_answer(event, CONFIRM_ID, lambda _: Confirmed())
 
 
 def word_dockerfile(habitat: HabitatChanged) -> str:

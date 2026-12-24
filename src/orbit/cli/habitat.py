@@ -1,17 +1,17 @@
-import asyncio
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, cast
 
 import typer
 
 from orbit import __version__
 from orbit.cli.backend import resolve_workspace
-from orbit.cli.joined import close_after, fail, follow_detaching, join
+from orbit.cli.joined import Asking, ask_joined, follow_joined
 from orbit.cli.options import ConfigDirOption, StateDirOption
-from orbit.headless.exchange_progress import Failed
 from orbit.headless.habitat_progress import (
     CONFIRMED,
     DETACHED,
+    Broken,
+    Proven,
     exit_code,
     word_habitats,
 )
@@ -67,10 +67,11 @@ def show_status(
     asked, or it serves no workspace WORKSPACE.
     """
     name = None if workspace is None else _name_workspace(workspace)
-    client = join(ctx, state, config_dir, NEEDS_SERVE)
-    habitats = asyncio.run(close_after(client, read_habitats(client, client, CLIENT, name)))
-    if isinstance(habitats, Failed):
-        fail(habitats.message)
+    habitats = ask_joined(
+        Asking(ctx, state, config_dir, NEEDS_SERVE, CLIENT),
+        read_habitats,
+        name,
+    )
     for line in word_habitats(habitats, None):
         typer.echo(line)
 
@@ -91,11 +92,16 @@ def build(
     following, and 130 when Ctrl+C stops following; the build carries on.
     """
     name = _name_workspace(workspace or ".")
-    client = join(ctx, state, config_dir, NEEDS_SERVE)
-    building = build_habitat(client, client, CLIENT, name, typer.echo)
-    outcome = follow_detaching(client, building, DETACHED)
-    if isinstance(outcome, Failed):
-        fail(outcome.message)
+    outcome = cast(
+        Proven | Broken,
+        follow_joined(
+            Asking(ctx, state, config_dir, NEEDS_SERVE, CLIENT),
+            DETACHED,
+            build_habitat,
+            name,
+            typer.echo,
+        ),
+    )
     raise typer.Exit(exit_code(outcome))
 
 
@@ -115,12 +121,12 @@ def confirm(
     the confirmation, saying why, as when no change awaits or it changed meanwhile.
     """
     name = _name_workspace(workspace or ".")
-    client = join(ctx, state, config_dir, NEEDS_SERVE)
-    outcome = asyncio.run(
-        close_after(client, confirm_habitat(client, client, CLIENT, name, typer.echo))
+    ask_joined(
+        Asking(ctx, state, config_dir, NEEDS_SERVE, CLIENT),
+        confirm_habitat,
+        name,
+        typer.echo,
     )
-    if isinstance(outcome, Failed):
-        fail(outcome.message)
     typer.echo(CONFIRMED)
 
 

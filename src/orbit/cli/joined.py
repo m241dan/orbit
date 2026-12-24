@@ -1,6 +1,7 @@
 import asyncio
 import os
-from collections.abc import Awaitable
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import NoReturn, Protocol
 
@@ -18,7 +19,7 @@ from orbit.cli.joining import (
 )
 from orbit.client import HandshakeRefused, TokenRejected, messages
 from orbit.headless.exchange import Connection
-from orbit.headless.exchange_progress import INTERRUPTED_EXIT
+from orbit.headless.exchange_progress import INTERRUPTED_EXIT, Failed
 from orbit.protocol import Link
 
 
@@ -28,6 +29,46 @@ class Closing(Connection, Protocol):
 
 class Joined(Closing, Link, Protocol):
     pass
+
+
+type Job[T, *Ts] = Callable[[Connection, Link, str, *Ts], Awaitable[T | Failed]]
+
+
+@dataclass(frozen=True)
+class Asking:
+    """Where and as whom a command asks: the running orbit serve found from ``ctx``, ``state``
+    and ``config_dir``, saying ``needs_serve`` when there's none, as the client ``client``."""
+
+    ctx: typer.Context
+    state: Path | None
+    config_dir: Path | None
+    needs_serve: str
+    client: str
+
+
+def ask_joined[T, *Ts](asking: Asking, job: Job[T, *Ts], *args: *Ts) -> T:
+    """The outcome of ``job`` run on the joined client, as connection and link, and ``args``; on
+    :class:`Failed` exits with status 1 saying why, the client closed either way."""
+    client = _join_for(asking)
+    return _settle(asyncio.run(close_after(client, job(client, client, asking.client, *args))))
+
+
+def follow_joined[T, *Ts](asking: Asking, detached: str, job: Job[T, *Ts], *args: *Ts) -> T:
+    """The outcome of ``job`` run as :func:`ask_joined` runs it; Ctrl+C prints ``detached`` and
+    exits with status 130."""
+    client = _join_for(asking)
+    following = job(client, client, asking.client, *args)
+    return _settle(follow_detaching(client, following, detached))
+
+
+def _join_for(asking: Asking) -> Joined:
+    return join(asking.ctx, asking.state, asking.config_dir, asking.needs_serve)
+
+
+def _settle[T](outcome: T | Failed) -> T:
+    if isinstance(outcome, Failed):
+        fail(outcome.message)
+    return outcome
 
 
 def join(
