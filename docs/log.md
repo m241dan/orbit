@@ -2,6 +2,8 @@
 
 ## 2026-12-24
 
+- `deploy/load-images.sh` removes from the host the images orbit's earlier rebuilds left untagged, once a day old, and no other project's ([Loading images into the runner](serving/container.md)).
+- Viewing a saved session, paging back in it, and opening, renaming or deleting it read that session alone, rather than every session of its workspace with all their tasks.
 - The stack keeps traces and metrics for 100 years by default, rather than 30 days and a year, as it keeps logs forever ([The observability stack](telemetry/observability-stack.md)); `TEMPO_RETENTION` and `PROMETHEUS_RETENTION` still set less.
 - The event log keeps each version of a task once, and a `TasksChanged` the ids of the versions it lists, rather than every task whole at each change ([The SQLite store](storage/sqlite-store.md)); each list reads back as it was logged, and those logged before stay as they are.
 - The web app opens a session with its finished tasks' titles rather than their whole prompts ([Tasks](protocol/tasks.md)), 1.1 MB rather than 12.9 MB for 1,369 tasks: `brief_tasks` in `Hello` asks for it, a `Snapshot` and each `HistoryPage` bring the prompts of the tasks their events start, and `ShowTask` brings one whole, as the web app asks before editing a finished task. Nothing stored changes, and a frontend that doesn't ask gets every prompt.

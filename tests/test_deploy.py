@@ -2282,7 +2282,39 @@ def removals(run: LoadRun) -> list[str]:
 def test_load_images_never_prunes_the_runners_images(tmp_path: Path) -> None:
     run = run_load_images(tmp_path, before=OLD_IDS, after=NEW_IDS)
     assert run.status == 0, run.output
-    assert not [command for command in run.commands if "prune" in command]
+    assert not [
+        command
+        for command in run.commands
+        if "prune" in command and command.startswith("podman-compose ")
+    ]
+
+
+PRUNE = "podman image prune --force --filter label=io.orbit.stack=true --filter until=24h"
+
+
+def test_load_images_prunes_only_the_hosts_orbit_images_over_a_day_old_once_all_have_loaded(
+    tmp_path: Path,
+) -> None:
+    run = run_load_images(tmp_path, before=OLD_IDS, after=NEW_IDS)
+    assert [command for command in run.commands if "prune" in command] == [PRUNE]
+    assert run.commands[-1] == PRUNE
+
+
+def test_load_images_carries_on_when_the_prune_fails(tmp_path: Path) -> None:
+    run = run_load_images(tmp_path, failing="image prune")
+    assert run.status == 0, run.output
+    assert "Couldn't remove orbit's older images" in run.output
+
+
+def test_load_images_prunes_nothing_when_a_load_fails(tmp_path: Path) -> None:
+    run = run_load_images(tmp_path, failing="podman load")
+    assert PRUNE not in run.commands
+
+
+def test_the_images_each_rebuild_replaces_are_labelled_for_the_prune() -> None:
+    label = "LABEL io.orbit.stack=true"
+    labelled = [stage.name for stage in stages(CONTAINERFILE) if label in stage.body]
+    assert labelled == ["orbit-bundle", "orbit-runner", "web-assets", "web", ""]
 
 
 def test_load_images_removes_through_the_runner_the_images_the_loads_replaced(

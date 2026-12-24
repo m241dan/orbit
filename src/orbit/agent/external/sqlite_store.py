@@ -426,8 +426,8 @@ class WorkspaceStore:
         check_session_id(session_id)
         return await self._store._read_or(self._store._unreadable, self._load, session_id)
 
-    async def sessions(self) -> list[StoredSession]:
-        rows = await self._store._or_raise("Couldn't list the sessions in", self._rows)
+    async def sessions(self, only: str | None = None) -> list[StoredSession]:
+        rows = await self._store._or_raise("Couldn't list the sessions in", self._rows, only)
         locks = self._store._locks_of(self._id)
         return await asyncio.to_thread(self._listed, locks, rows)
 
@@ -675,15 +675,17 @@ class WorkspaceStore:
         )
         return parse_record(str(row[0]), [str(text) for (text,) in tasks])
 
-    def _rows(self) -> list[SavedText]:
+    def _rows(self, only: str | None) -> list[SavedText]:
+        key = (self._id,) if only is None else (self._id, only)
+        id_is, session_id_is = ("", "") if only is None else ("AND id = ?", "AND session_id = ?")
         rows = self._db.execute(
-            "SELECT id, record FROM sessions WHERE workspace_id = ? ORDER BY id",
-            (self._id,),
+            f"SELECT id, record FROM sessions WHERE workspace_id = ? {id_is} ORDER BY id",
+            key,
         ).fetchall()
         tasks = self._db.execute(
-            """SELECT session_id, task FROM session_tasks WHERE workspace_id = ?
-            ORDER BY session_id, position""",
-            (self._id,),
+            f"""SELECT session_id, task FROM session_tasks
+            WHERE workspace_id = ? {session_id_is} ORDER BY session_id, position""",
+            key,
         )
         grouped = _grouped((str(session_id), str(text)) for session_id, text in tasks)
         return [

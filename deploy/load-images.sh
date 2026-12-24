@@ -6,7 +6,7 @@
 # registry ORBIT_CHAINGUARD_REGISTRY in .env names, or cgr.dev/chainguard, as compose.yaml builds
 # orbit's, and takes orbit's as `podman-compose build orbit` left it. Run it from anywhere, with
 # the runner up, after setup.sh and after each rebuild; it then removes from the runner the images
-# the loads replaced, and no other:
+# the loads replaced, and no other, and from the host orbit's own untagged images over a day old:
 #
 #   deploy/load-images.sh
 #
@@ -71,3 +71,9 @@ for image in "${images[@]}"; do
     fi
 done
 printf '%s\n' "Loaded orbit's images into the runner."
+
+# Each rebuild leaves the images it replaced on the host too, and those of its build's stages,
+# untagged. Only the Containerfile's own, by their label, are removed, and none a container uses;
+# those of the last day stay, so the next build still finds its layers.
+podman image prune --force --filter label=io.orbit.stack=true --filter until=24h >/dev/null \
+    || printf '%s\n' "load-images.sh: Couldn't remove orbit's older images; carrying on." >&2

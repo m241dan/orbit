@@ -7,6 +7,7 @@ import pytest
 from orbit.agent.application.ports import SessionStore, StoredSession
 from orbit.agent.domain.reviews import SuperReviewCount
 from orbit.agent.domain.sessions import Unreadable
+from orbit.protocol import TaskSpec, TaskState
 from tests.store_views import OwnView, open_view, record
 
 type Opener = Callable[[], Awaitable[SessionStore]]
@@ -78,6 +79,29 @@ async def test_listing_gives_the_sessions_by_id_marking_those_another_orbit_hold
         StoredSession("c", record("c"), locked=False),
     ]
     assert [entry.locked for entry in await other.sessions()] == [True, False, False]
+
+
+async def test_listing_one_session_gives_it_alone_with_its_tasks_and_lock(
+    open_store: Opener,
+) -> None:
+    store, other = await open_store(), await open_store()
+    held = record("a").model_copy(
+        update={"tasks": (TaskState(id="1", task=TaskSpec(prompt="Add a flag")),)}
+    )
+    await store.save(held)
+    await store.save(record("b"))
+    await other.acquire("a")
+    assert await store.sessions("a") == [StoredSession("a", held, locked=True)]
+    assert await store.sessions("b") == [StoredSession("b", record("b"), locked=False)]
+
+
+@pytest.mark.parametrize("session_id", ["gone", "", "../abc"])
+async def test_listing_one_session_not_saved_gives_none(
+    open_store: Opener, session_id: str
+) -> None:
+    store = await open_store()
+    await store.save(record("a"))
+    assert await store.sessions(session_id) == []
 
 
 async def test_deleting_removes_the_session_and_lets_go_of_its_lock(open_store: Opener) -> None:

@@ -965,8 +965,9 @@ class SessionStore(EventLog, Protocol):
         """The record saved as ``session_id``, or why it can't be read, missing included."""
         ...
 
-    async def sessions(self) -> list[StoredSession]:
-        """Every saved session, unreadable ones included. Raises :class:`ReadFailed` when the
+    async def sessions(self, only: str | None = None) -> list[StoredSession]:
+        """Every saved session, or just the one whose id is ``only`` if it's saved, unreadable
+        ones included. Raises :class:`ReadFailed` when the
         sessions can't be listed."""
         ...
 

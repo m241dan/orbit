@@ -422,19 +422,19 @@ class SessionKeeper:
             raise
 
     async def _found[T](self, session_id: str, action: _Action[T]) -> tuple[str, T] | None:
-        stored = await self._stored()
+        stored = await self._stored(session_id)
         if stored is None:
             return None
-        found = next((each for each in stored if each.id == session_id), None)
-        if found is None:
+        if not stored:
             raise Refused(UNKNOWN, missing_message(session_id))
+        [found] = stored
         checked = action.check(session_id, found.record, found.locked)
         if isinstance(checked, Refused):
             raise checked
         return record_name(session_id, found.record), checked
 
-    async def _stored(self) -> list[StoredSession] | None:
-        return await self._listings.value(self._store.sessions())
+    async def _stored(self, only: str | None = None) -> list[StoredSession] | None:
+        return await self._listings.value(self._store.sessions(only))
 
     async def _reread[T](self, store: SessionStore, session_id: str, action: _Action[T]) -> T:
         checked = action.check(session_id, await store.load(session_id), False)

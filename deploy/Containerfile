@@ -185,6 +185,8 @@ COPY pyproject.toml uv.lock /opt/orbit/src/
 RUN uv sync --frozen --no-dev --all-extras --no-install-project --python 3.14 && rm -rf /root/.cache/uv
 COPY . /opt/orbit/src
 RUN uv sync --frozen --no-dev --all-extras --no-editable --python 3.14 && rm -rf /root/.cache/uv
+# Marks the image as orbit's, so deploy/load-images.sh removes it once a rebuild replaces it.
+LABEL io.orbit.stack=true
 
 FROM quay.io/podman/stable:v5.6 AS orbit-runner
 
@@ -221,6 +223,7 @@ VOLUME /var/lib/containers
 ENTRYPOINT ["/usr/local/bin/orbit-runner-start"]
 # Cleared, so the base's own CMD isn't passed to orbit runner as arguments.
 CMD []
+LABEL io.orbit.stack=true
 
 FROM node AS web-assets
 
@@ -233,6 +236,7 @@ RUN npm ci && rm -rf /root/.npm
 COPY web /opt/orbit-web/src/web
 COPY schema /opt/orbit-web/src/schema
 RUN ORBIT_WEB_OUT=/opt/orbit-web/assets npm run build
+LABEL io.orbit.stack=true
 
 FROM debian:bookworm-slim AS web
 
@@ -259,6 +263,7 @@ EXPOSE 8433
 # Listening on every address in the container, for nginx; the flags joining a control plane,
 # such as --connect, --ca and --token-file, are the command.
 ENTRYPOINT ["/opt/orbit/.venv/bin/python", "-I", "-m", "orbit", "web", "--listen", "0.0.0.0:8433", "--assets", "/opt/orbit-web/assets"]
+LABEL io.orbit.stack=true
 
 FROM ${CHAINGUARD_REGISTRY}/wolfi-base:latest
 
@@ -304,3 +309,4 @@ EXPOSE 7433
 ENTRYPOINT ["orbit", "serve"]
 # Cleared, so the base's own CMD isn't passed to orbit as arguments.
 CMD []
+LABEL io.orbit.stack=true

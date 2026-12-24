@@ -758,15 +758,18 @@ class FakeStore:
         found = [r for r in self.saved if r.id == session_id]
         return found[-1] if found else Unreadable("it doesn't exist")
 
-    async def sessions(self) -> list[StoredSession]:
+    async def sessions(self, only: str | None = None) -> list[StoredSession]:
         if self.list_failure is not None:
             raise self.list_failure
-        latest: dict[str, SessionRecord | Unreadable] = {r.id: r for r in self.saved}
-        latest |= {i: Unreadable(reason) for i, reason in self.broken.items()}
-        listed = [StoredSession(i, r, i in self.elsewhere) for i, r in sorted(latest.items())]
+        listed = self.list_stored()
         if self.on_list is not None:
             await self.on_list()
-        return listed
+        return [each for each in listed if only in (None, each.id)]
+
+    def list_stored(self) -> list[StoredSession]:
+        latest: dict[str, SessionRecord | Unreadable] = {r.id: r for r in self.saved}
+        latest |= {i: Unreadable(reason) for i, reason in self.broken.items()}
+        return [StoredSession(i, r, i in self.elsewhere) for i, r in sorted(latest.items())]
 
     async def delete(self, session_id: str) -> None:
         if self.on_delete is not None:

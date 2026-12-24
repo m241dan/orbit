@@ -259,7 +259,11 @@ so the runner's storage doesn't grow with each rebuild. An old image a container
 its `rmi` and stays, and the script carries on; a load that fails stops it before any removal. It
 never runs `podman image prune`: the habitat images and slice bases the runner builds are
 untagged, so a prune would remove every one no container is running, and the next task on that
-habitat would fail until it was rebuilt. setup.sh runs it; run it again after each rebuild:
+habitat would fail until it was rebuilt. Last, it removes from the host the images earlier
+rebuilds left untagged: with `podman image prune`, only those the Containerfile labels
+`io.orbit.stack=true`, over a day old and that no container uses, so another project's images
+stay and the next build finds the layers of the last. A prune that fails is said and changes
+nothing else. setup.sh runs it; run it again after each rebuild:
 
 ```sh
 podman-compose build && podman-compose up -d && deploy/load-images.sh
