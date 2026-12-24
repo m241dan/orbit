@@ -567,6 +567,25 @@ test("the paging's note shows above the timeline", () => {
   expect(screen.getByRole("status").textContent).toBe("Loading earlier messages…");
 });
 
+test("the button above the first entry asks for earlier messages, without scrolling", () => {
+  const onEarlier = vi.fn();
+  render(<Conversation name="today" entries={[]} earlier="ready" onEarlier={onEarlier} />);
+
+  fireEvent.click(screen.getByRole("button", { name: "Load earlier messages" }));
+
+  expect(onEarlier).toHaveBeenCalledOnce();
+});
+
+test("the button waits while a page loads, and is gone at the session's start", () => {
+  const view = render(<Conversation name="today" entries={[]} earlier="loading" />);
+  const button = screen.getByRole("button", { name: "Load earlier messages" });
+  expect((button as HTMLButtonElement).disabled).toBe(true);
+
+  view.rerender(<Conversation name="today" entries={[]} earlier={null} />);
+
+  expect(screen.queryByRole("button", { name: "Load earlier messages" })).toBeNull();
+});
+
 test("a click outside any entry marks nothing", () => {
   const onMark = vi.fn();
   render(<Conversation name="today" entries={[entry(1, "assistant", "one")]} onMark={onMark} />);
@@ -704,19 +723,21 @@ test("entries dropped from the top leave a timeline following the latest output 
   expect(list.scrollTop).toBe(1000);
 });
 
-test("entries added above, as a page of history, leave a scrolled-up view where it was", () => {
+test.each([
+  ["at the top", 0],
+  ["further down", 200],
+])("a page of history added above keeps what you read in view, %s", (_, top) => {
   const { view, list, last, entries } = anchored();
-  list.scrollTop = 200;
-  fireEvent.scroll(list);
   placed(last, 500, 50);
-  view.rerender(<Conversation name="today" entries={[...entries]} />);
+  list.scrollTop = top;
+  fireEvent.scroll(list);
 
   placed(last, 700, 50);
   view.rerender(
     <Conversation name="today" entries={[entry(9, "assistant", "early"), ...entries]} />,
   );
 
-  expect(list.scrollTop).toBe(200);
+  expect(list.scrollTop).toBe(top + 200);
 });
 
 test("entries dropped from the top as another tab is shown leave that tab's place be", () => {

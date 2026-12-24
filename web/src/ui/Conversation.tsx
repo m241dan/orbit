@@ -10,6 +10,7 @@ import {
   NO_BROWSING,
 } from "../view/browsing";
 import { isAtBottom, isAtTop, revealedTop } from "../view/following";
+import type { Earlier } from "../view/history";
 import { filterTabEntries, findShownTab, type Tab, type Thinking } from "../view/tabs";
 import { findHeadedTask, findHeadingRole, findRoleTag, nameHeadingsById } from "../view/timeline";
 import { groupToolCalls } from "../view/toolGroups";
@@ -33,6 +34,7 @@ interface ConversationActions {
   readonly onToggle?: (id: number) => void;
   readonly onToggleGroup?: (id: number) => void;
   readonly onTop?: () => void;
+  readonly onEarlier?: () => void;
 }
 
 type ConversationProps = {
@@ -45,6 +47,7 @@ type ConversationProps = {
   readonly thinking?: Thinking;
   readonly browsing?: Browsing;
   readonly note?: string | null;
+  readonly earlier?: Earlier;
   readonly working?: Working;
   readonly roles?: Readonly<Record<string, string>>;
   readonly clock?: Clock;
@@ -68,6 +71,7 @@ function ConversationWindow({
   thinking = "shown",
   browsing = NO_BROWSING,
   note = null,
+  earlier = null,
   working = [],
   roles = {},
   clock = browserClock,
@@ -96,6 +100,7 @@ function ConversationWindow({
         tabKey={key}
         decision={decision}
         browsing={browsing}
+        earlier={earlier}
         workingLines={workingLineCount(working)}
         actions={told}
       />
@@ -115,6 +120,7 @@ const NO_ACTIONS: Required<ConversationActions> = {
   onToggle: IGNORED,
   onToggleGroup: IGNORED,
   onTop: IGNORED,
+  onEarlier: IGNORED,
 };
 
 interface TimelineShows {
@@ -129,6 +135,7 @@ function Timeline({
   tabKey,
   decision,
   browsing,
+  earlier,
   workingLines,
   actions,
 }: {
@@ -136,9 +143,10 @@ function Timeline({
   readonly tabKey: string | null;
   readonly decision: Decision | null;
   readonly browsing: Browsing;
+  readonly earlier: Earlier;
   readonly workingLines: number;
   readonly actions: Required<
-    Pick<ConversationActions, "onMark" | "onToggle" | "onToggleGroup" | "onTop">
+    Pick<ConversationActions, "onMark" | "onToggle" | "onToggleGroup" | "onTop" | "onEarlier">
   >;
 }) {
   const { entries, tasks, roles, thinking } = shown;
@@ -167,6 +175,7 @@ function Timeline({
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: entries are marked by key with j/k.
     <ol className="timeline" ref={list} onScroll={scrolled} onClick={clicked}>
+      {earlier === null ? null : <LoadEarlier earlier={earlier} onEarlier={actions.onEarlier} />}
       {runs.map((run) => {
         if (run.kind === "group") {
           return (
@@ -201,6 +210,22 @@ function Timeline({
   );
 }
 
+function LoadEarlier({
+  earlier,
+  onEarlier,
+}: {
+  readonly earlier: Earlier;
+  readonly onEarlier: () => void;
+}) {
+  return (
+    <li className="load-earlier" role="presentation">
+      <button type="button" disabled={earlier === "loading"} onClick={onEarlier}>
+        Load earlier messages
+      </button>
+    </li>
+  );
+}
+
 interface Scrolled {
   readonly key: string | null;
   readonly mark: number | null;
@@ -223,8 +248,8 @@ interface Anchor {
 }
 
 /**
- * Entries the conversation's cap drops from the top are made up for by scrolling up as much as they
- * took, so what it shows stays in place.
+ * Entries dropped from the top by the conversation's cap, or added there by a page of history, are
+ * made up for by scrolling as much as they took, so what it shows stays in place.
  */
 function useScrolling(
   list: RefObject<HTMLOListElement | null>,
@@ -252,6 +277,7 @@ function useScrolling(
     selfScrolledOffset.current = null;
     const following = isAtBottom(scrollTop, clientHeight, scrollHeight);
     places.current.set(key, following ? FOLLOWING : { following, top: scrollTop });
+    anchor.current = measureHeldAnchor(event.currentTarget, places.current, scrolled);
     if (theirs && isAtTop(scrollTop)) {
       onTop();
     }
@@ -266,8 +292,8 @@ function scrollTimeline(
   scrolled: Scrolled,
 ): number | null {
   const { key, mark } = scrolled;
-  const shift = measureDropped(list, anchor, key);
-  const madeUp = shift < 0 ? makeUpFor(list, places, key, shift) : null;
+  const shift = measureShift(list, anchor, key);
+  const madeUp = shift !== 0 ? makeUpFor(list, places, key, shift) : null;
   if (mark === null) {
     return follow(list, findPlace(places, key, before));
   }
@@ -290,14 +316,18 @@ function measureHeldAnchor(
   if (!held || !(last instanceof HTMLElement)) {
     return null;
   }
-  return { key, first: list.firstElementChild, last, top: last.offsetTop };
+  return { key, first: findFirstItem(list), last, top: last.offsetTop };
 }
 
-function measureDropped(list: HTMLOListElement, anchor: Anchor | null, key: string | null): number {
-  if (anchor === null || anchor.key !== key || list.firstElementChild === anchor.first) {
+function findFirstItem(list: HTMLOListElement): Element | null {
+  return list.querySelector(":scope > :not(.load-earlier)");
+}
+
+function measureShift(list: HTMLOListElement, anchor: Anchor | null, key: string | null): number {
+  if (anchor === null || anchor.key !== key || findFirstItem(list) === anchor.first) {
     return 0;
   }
-  return anchor.last.isConnected ? Math.min(0, anchor.last.offsetTop - anchor.top) : 0;
+  return anchor.last.isConnected ? anchor.last.offsetTop - anchor.top : 0;
 }
 
 function makeUpFor(

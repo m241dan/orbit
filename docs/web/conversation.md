@@ -260,8 +260,13 @@ last page says earlier events were trimmed from the log, past `session_log_mb`, 
 removed (session_log_mb)` shows at the top instead, so the oldest event kept isn't taken for the
 session's start, and nothing earlier is asked for, by key or by scrolling.
 
-Scrolling the timeline to its top with the mouse asks for the page too, once per page: not while
-one loads, nor after a refusal, which only `k` asks again; the timeline's own scrolling, such as
+While earlier events may remain, a `Load earlier messages` button heads the timeline
+(`findEarlier` in `web/src/view/history.ts`), so a phone, or a tab too short to scroll, reaches the
+session's start too: it asks for the page as `k` does, after a refusal as well, and waits, disabled,
+while one loads.
+
+Scrolling the timeline to its top asks for the page too, once per page: not while
+one loads, nor after a refusal, which `k` or the button asks again; the timeline's own scrolling, such as
 bringing a mark on the first entry into view, doesn't ask. In a tab showing no entries, `k` asks
 for that tab's page as it does on a first entry. Each Snapshot starts the paging afresh from its
 transcript, forgetting a page still loading and the line saying events were trimmed.
@@ -337,6 +342,10 @@ notes the `seq` of the event that added it.
   stay where you read them, at the top, and the page isn't dropped as soon as it comes; marks on
   dropped entries move to the newest entry their tab still shows. Live entries then come after
   the newest kept, the dropped ones missing between them until the next Snapshot starts afresh.
+
+A page added above scrolls the timeline down by as much as it took, so what you were reading stays
+in place and the page is there to scroll up through; the browser's own scroll anchoring, which
+Safari lacks and others skip at the very top, is off.
 
 ## Following the latest output
 

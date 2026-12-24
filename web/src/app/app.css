@@ -61,9 +61,18 @@
   color: var(--fg-muted);
 }
 
+.load-earlier {
+  text-align: center;
+}
+
+.load-earlier > button {
+  min-height: 44px;
+}
+
 .timeline {
   position: relative;
   min-height: 0;
+  overflow-anchor: none;
   list-style: none;
   margin: 0;
 }

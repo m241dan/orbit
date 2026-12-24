@@ -1,6 +1,7 @@
 import type { HistoryPage, Snapshot } from "../protocol";
 import {
   askEarlier,
+  findEarlier,
   losePaging,
   NO_PAGING,
   type Paging,
@@ -97,6 +98,14 @@ test("the note says a page loads, or why it was refused, and nothing otherwise",
   expect(pagingNote(askEarlier(more))).toBe("Loading earlier messages…");
   expect(pagingNote(refusePaging(askEarlier(more), "locked"))).toBe("locked");
   expect(pagingNote(more)).toBeNull();
+});
+
+test("earlier messages can be loaded while more may remain, and after a refusal", () => {
+  expect(findEarlier(more)).toBe("ready");
+  expect(findEarlier(refusePaging(askEarlier(more), "locked"))).toBe("ready");
+  expect(findEarlier(askEarlier(more))).toBe("loading");
+  expect(findEarlier(NO_PAGING)).toBeNull();
+  expect(findEarlier(trimmed)).toBeNull();
 });
 
 test("a last page saying earlier events were trimmed says so at the top", () => {

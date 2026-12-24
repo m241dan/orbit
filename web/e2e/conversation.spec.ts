@@ -1,5 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { callsOf, conversationOf, entriesOf, viewSession } from "./support/journey";
+import {
+  callsOf,
+  conversationOf,
+  entriesOf,
+  servedWith,
+  viewServed,
+  viewSession,
+} from "./support/journey";
 
 const TWELVE_LINES = Array.from({ length: 12 }, (_, index) => `line ${index + 1}`).join("\n");
 
@@ -76,4 +83,44 @@ test("working rows with one time and with two line up their turn clocks", async 
     .evaluateAll((clocks) => clocks.map((clock) => clock.getBoundingClientRect().left));
   expect(rightEdges[0]).toBe(rightEdges[1]);
   expect(callLefts[0]).toBe(callLefts[1]);
+});
+
+const PHONE = { width: 390, height: 844 };
+
+const notices = (what: string, count: number) =>
+  Array.from({ length: count }, (_, index) => ({
+    type: "notice" as const,
+    message: `${what} ${index + 1}`,
+  }));
+
+test("scrolling up on a phone loads a page above what you read, back to the session's start", async ({
+  page,
+}) => {
+  const rolePages = { "": notices("older", 40) };
+  await viewServed(page, { ...servedWith(...notices("recent", 40)), rolePages });
+  await page.setViewportSize(PHONE);
+  const scrollToTop = () => page.locator(".timeline").evaluate((list) => list.scrollTo(0, 0));
+  const start = entriesOf(page).filter({ hasText: /^older 1$/ });
+
+  await scrollToTop();
+
+  await expect(entriesOf(page)).toHaveCount(80);
+  await expect(entriesOf(page).filter({ hasText: /^recent 1$/ })).toBeInViewport();
+  await expect(start).not.toBeInViewport();
+  await scrollToTop();
+  await expect(start).toBeInViewport();
+});
+
+test("a conversation too short to scroll on a phone loads its history with a tap", async ({
+  page,
+}) => {
+  const rolePages = { "": notices("older", 2) };
+  await viewServed(page, { ...servedWith(...notices("recent", 1)), rolePages });
+  await page.setViewportSize(PHONE);
+  const load = page.getByRole("button", { name: "Load earlier messages" });
+
+  await load.click();
+
+  await expect(entriesOf(page)).toHaveText(["older 1", "older 2", "recent 1"]);
+  await expect(load).toHaveCount(0);
 });

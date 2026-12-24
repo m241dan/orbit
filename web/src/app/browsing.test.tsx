@@ -330,6 +330,26 @@ test("a refused History shows its reason, and k asks again", () => {
   expect(note()).toBe("Loading earlier messages…");
 });
 
+test("the button loads earlier messages page by page, a refused one again, until the start", () => {
+  const socket = viewing(notice("one"));
+  const load = () => screen.getByRole("button", { name: "Load earlier messages" });
+  fireEvent.click(load());
+  refuseHistory(socket, findLatestHistoryId(socket));
+  expect(note()).toBe("database locked");
+
+  fireEvent.click(load());
+  expect(histories(socket)).toHaveLength(2);
+  receive(socket, {
+    type: "history_page",
+    session: "s1",
+    more: false,
+    events: envelopes(51, [notice("earlier")]),
+  });
+
+  expect(items().map((item) => item.textContent)).toEqual(["earlier", "one"]);
+  expect(screen.queryByRole("button", { name: "Load earlier messages" })).toBeNull();
+});
+
 test("scrolling to the top with the mouse asks for the history once per page", () => {
   const socket = viewing(notice("one"));
   const list = sized(1000);

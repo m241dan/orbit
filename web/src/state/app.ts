@@ -69,6 +69,8 @@ import type { FlowFilter, FlowTab } from "../view/flow/filters";
 import { LANDED_SPOKE } from "../view/flow/orbital";
 import {
   askEarlier,
+  type Earlier,
+  findEarlier,
   losePaging,
   NO_PAGING,
   type Paging,
@@ -1140,6 +1142,10 @@ function countLatePages(state: AppState, session: string): Readonly<Record<strin
 export function findPagingNote(state: AppState): string | null {
   const role = findShownRole(state);
   return pagingNote(findPaging(state, role), role);
+}
+
+export function findShownEarlier(state: AppState): Earlier {
+  return findEarlier(findPaging(state, findShownRole(state)));
 }
 
 function changePaging(

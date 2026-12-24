@@ -53,6 +53,21 @@ export function rebasePaging(paging: Paging, oldest: number | null): Paging {
   return askable && oldest !== null && oldest < paging.oldest ? { ...paging, oldest } : paging;
 }
 
+/** Whether the button loading earlier messages is ready or waits for a page; `null` at the start. */
+export type Earlier = "ready" | "loading" | null;
+
+const EARLIER: Readonly<Record<Paging["kind"], Earlier>> = {
+  none: null,
+  trimmed: null,
+  more: "ready",
+  loading: "loading",
+  refused: "ready",
+};
+
+export function findEarlier(paging: Paging): Earlier {
+  return EARLIER[paging.kind];
+}
+
 export type AskedBy = "key" | "scroll";
 
 export function requestEarlier(paging: Paging, by: AskedBy, role: string | null): History | null {

@@ -65,6 +65,7 @@ import {
   findPromptSeat,
   findSettingsLine,
   findSettingsMenu,
+  findShownEarlier,
   findSpending,
   findViewedRunning,
   INITIAL_STATE,
@@ -1247,6 +1248,7 @@ function ConversationBox({
     [dispatch],
   );
   const askEarlier = useCallback(() => browsing.earlier("scroll"), [browsing]);
+  const loadEarlier = useCallback(() => browsing.earlier("key"), [browsing]);
   const decision = useDecision(state.held, approvals);
   return (
     <Conversation
@@ -1260,11 +1262,13 @@ function ConversationBox({
       thinking={tabs.thinking}
       browsing={state.browsing}
       note={findPagingNote(state)}
+      earlier={findShownEarlier(state)}
       onTab={showTab}
       onMark={browsing.mark}
       onToggle={browsing.toggle}
       onToggleGroup={browsing.toggleGroup}
       onTop={askEarlier}
+      onEarlier={loadEarlier}
       working={working}
       roles={conversation.roles}
       clock={clock}
