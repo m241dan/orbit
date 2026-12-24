@@ -64,7 +64,7 @@ from orbit.agent.external.sqlite_schema import (
 from orbit.execution.cancelling import shielded
 from orbit.protocol import EventEnvelope, PairState, ReportShown, ReportSummary
 from orbit.protocol.batches import BatchSummary
-from orbit.wording import word_os_error
+from orbit.wording import word_error, word_os_error
 
 DATABASE = "orbit.db"
 LOCKS = "locks"
@@ -501,7 +501,7 @@ class SqliteStore:
         try:
             await self._call(self._backup, target)
         except sqlite3.Error as error:
-            raise StoreError(self._backup_failed(target, error)) from error
+            raise StoreError(self._backup_failed(target, word_error(error))) from error
 
     async def _read_or[*A, T](
         self, fallback: Callable[[sqlite3.Error], T], function: Callable[[*A], T], *args: *A
@@ -578,10 +578,10 @@ class SqliteStore:
         try:
             copy_to(self._db, target)
         except (OSError, sqlite3.Error) as error:
-            raise StoreError(self._backup_failed(target, error)) from error
+            raise StoreError(self._backup_failed(target, word_error(error))) from error
 
-    def _backup_failed(self, target: Path, error: Exception) -> str:
-        return f"Couldn't back up the database {self._database} to {target}: {error}"
+    def _backup_failed(self, target: Path, reason: str) -> str:
+        return f"Couldn't back up the database {self._database} to {target}: {reason}"
 
     def _disconnect(self) -> None:
         if self._connection is not None:

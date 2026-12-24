@@ -14,8 +14,10 @@ from orbit.agent.external.reference_config import render_reference
 from orbit.agent.external.skill_files import SKILL_DIRECTORY, skill_names, skill_paths
 from orbit.agent.external.user_reference import render_user_reference
 from orbit.cli import app
+from orbit.cli import init as cli_init
 from orbit.protocol import BUILT_IN_ROLE_NAMES
 from tests.git_repo import init_repo
+from tests.os_errors import DENIED, deny
 
 runner = CliRunner()
 
@@ -129,6 +131,32 @@ def test_a_file_that_cant_be_written_exits_with_status_2(project: Path) -> None:
     assert result.stderr.startswith("Couldn't write orbit's reference config: ")
     assert str(project / ".orbit") in result.stderr
     assert result.stdout == ""
+
+
+def test_a_config_that_cant_be_written_is_refused_naming_it_once_with_the_bare_reason(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = project / ".orbit" / "config.toml"
+
+    def refuse(root: str, existing: str) -> None:
+        raise deny(path)
+
+    monkeypatch.setattr(cli_init, "init_config", refuse)
+    result = init(project)
+    assert result.exit_code == 2
+    assert result.stderr == f"Couldn't write orbit's reference config: {path}: {DENIED}\n"
+
+
+def test_a_failure_naming_no_file_is_refused_with_its_reason_alone(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(root: str, existing: str) -> None:
+        raise OSError("disk gone")
+
+    monkeypatch.setattr(cli_init, "init_config", refuse)
+    result = init(project)
+    assert result.exit_code == 2
+    assert result.stderr == "Couldn't write orbit's reference config: disk gone\n"
 
 
 def test_update_without_a_file_writes_the_reference_as_init_does(project: Path) -> None:

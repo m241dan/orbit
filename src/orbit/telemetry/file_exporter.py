@@ -18,6 +18,8 @@ from opentelemetry.sdk.metrics.export import MetricExporter, MetricExportResult,
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
 
+from orbit.wording import word_os_error
+
 logger = logging.getLogger(__name__)
 
 _IDS = ("traceId", "spanId", "parentSpanId")
@@ -79,7 +81,11 @@ class OtlpJsonFileExporter(SpanExporter):
         try:
             self._lines.write(otlp_json(spans))
         except OSError as exc:
-            logger.warning("Telemetry couldn't write spans to %s: %s", self._lines.directory, exc)
+            logger.warning(
+                "Telemetry couldn't write spans to %s: %s",
+                self._lines.directory,
+                word_os_error(exc),
+            )
             return SpanExportResult.FAILURE
         return SpanExportResult.SUCCESS
 
@@ -103,7 +109,9 @@ class OtlpJsonMetricsFileExporter(MetricExporter):
             self._lines.write(otlp_json_metrics(metrics_data))
         except OSError as exc:
             directory = self._lines.directory
-            logger.warning("Telemetry couldn't write metrics to %s: %s", directory, exc)
+            logger.warning(
+                "Telemetry couldn't write metrics to %s: %s", directory, word_os_error(exc)
+            )
             return MetricExportResult.FAILURE
         return MetricExportResult.SUCCESS
 
@@ -124,7 +132,9 @@ class OtlpJsonLogsFileExporter(LogRecordExporter):
             self._lines.write(encode_otlp_json_logs(batch))
         except OSError as exc:
             directory = self._lines.directory
-            logger.warning("Telemetry couldn't write log records to %s: %s", directory, exc)
+            logger.warning(
+                "Telemetry couldn't write log records to %s: %s", directory, word_os_error(exc)
+            )
             return LogRecordExportResult.FAILURE
         return LogRecordExportResult.SUCCESS
 

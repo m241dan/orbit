@@ -28,6 +28,7 @@ from orbit.agent.api import (
 from orbit.cli.backend import resolve_workspace
 from orbit.cli.errors import exit_on, refuse
 from orbit.cli.options import ConfigDirOption
+from orbit.wording import word_os_error
 
 CONFIG_EXISTS = (
     "{path} already exists. Use orbit init --update to add the settings it doesn't mention, or"
@@ -245,9 +246,14 @@ def _existing(force: bool) -> ExistingFile:
 
 
 def _say(failed: str, step: Callable[[], str]) -> None:
-    with exit_on(OSError, message=lambda exc: f"{failed}{exc}"):
+    with exit_on(OSError, message=lambda exc: _word_failure(failed, exc)):
         said = step()
     typer.echo(said)
+
+
+def _word_failure(failed: str, error: OSError) -> str:
+    where = "" if error.filename is None else f"{error.filename}: "
+    return f"{failed}{where}{word_os_error(error)}"
 
 
 def _written(result: InitResult, what: str = "orbit's reference config") -> str:

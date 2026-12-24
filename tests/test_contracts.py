@@ -936,22 +936,103 @@ def _names_caught_os_error(handler: ast.AST) -> TypeIs[ast.ExceptHandler]:
     )
 
 
+OS_ERROR_TAKERS = frozenset(
+    {
+        "BuildingDirFailed",
+        "_lock_failure",
+        "_word_failure",
+        "_unavailable",
+        "_word_unstorable",
+        "classify_start_failure",
+        "handshake_failure",
+        "start_failure",
+        "strip_bind_address",
+        "unreadable",
+        "word_error",
+        "word_os_error",
+        "word_unlistenable",
+    }
+)
+
+
+def _callee_name(function: ast.expr) -> str:
+    match function:
+        case ast.Name(id=name) | ast.Attribute(attr=name):
+            return name
+    return ""
+
+
+def _passes_raw(node: ast.AST, name: str) -> bool:
+    return (
+        isinstance(node, ast.Call)
+        and _callee_name(node.func) not in OS_ERROR_TAKERS
+        and any(
+            isinstance(argument, ast.Name) and argument.id == name
+            for argument in [*node.args, *(keyword.value for keyword in node.keywords)]
+        )
+    )
+
+
+def _words_raw(node: ast.AST, name: str) -> bool:
+    return _formats_raw(node, name) or _passes_raw(node, name)
+
+
 def _raw_lines(handler: ast.ExceptHandler) -> list[int]:
     return [
         node.lineno
         for statement in handler.body
         for node in ast.walk(statement)
-        if isinstance(node, ast.expr) and _formats_raw(node, handler.name or "")
+        if isinstance(node, ast.expr) and _words_raw(node, handler.name or "")
+    ]
+
+
+def _exits_on_os_error(call: ast.AST) -> TypeIs[ast.Call]:
+    return (
+        isinstance(call, ast.Call)
+        and _callee_name(call.func) == "exit_on"
+        and any(isinstance(error, ast.Name) and error.id == "OSError" for error in call.args)
+    )
+
+
+def _message_lambdas(call: ast.Call) -> list[ast.Lambda]:
+    return [
+        keyword.value
+        for keyword in call.keywords
+        if keyword.arg == "message" and isinstance(keyword.value, ast.Lambda)
+    ]
+
+
+def _raw_lambda_lines(message: ast.Lambda) -> list[int]:
+    return [
+        node.lineno
+        for parameter in message.args.args
+        for node in ast.walk(message.body)
+        if isinstance(node, ast.expr) and _words_raw(node, parameter.arg)
+    ]
+
+
+def _raw_caught_lines(tree: ast.AST) -> list[int]:
+    return [
+        number
+        for handler in ast.walk(tree)
+        if _names_caught_os_error(handler)
+        for number in _raw_lines(handler)
+    ]
+
+
+def _raw_exited_lines(tree: ast.AST) -> list[int]:
+    return [
+        number
+        for call in ast.walk(tree)
+        if _exits_on_os_error(call)
+        for message in _message_lambdas(call)
+        for number in _raw_lambda_lines(message)
     ]
 
 
 def _raw_os_error_wordings(source: str) -> list[int]:
-    return sorted(
-        number
-        for handler in ast.walk(ast.parse(source))
-        if _names_caught_os_error(handler)
-        for number in _raw_lines(handler)
-    )
+    tree = ast.parse(source)
+    return sorted({*_raw_caught_lines(tree), *_raw_exited_lines(tree)})
 
 
 def test_no_module_words_a_caught_os_error_raw() -> None:
@@ -981,6 +1062,51 @@ def test_raw_os_error_wordings_are_found_but_not_worded_ones_or_other_errors() -
         '    raise Failed(f"Couldn\'t read {path}")\n'
     )
     assert _raw_os_error_wordings(source) == [4, 6]
+
+
+def test_raw_os_error_wordings_are_found_one_call_away_but_not_through_wording_helpers() -> None:
+    source = (
+        "try:\n"
+        "    read()\n"
+        "except (OSError, UnicodeDecodeError) as error:\n"
+        "    raise Failed(failure(error)) from error\n"
+        "except OSError as exc:\n"
+        '    logger.warning("Couldn\'t write %s: %s", path, exc)\n'
+        "except OSError as exc:\n"
+        "    raise Failed(MESSAGE.format(path=path, reason=exc)) from None\n"
+        "except OSError as error:\n"
+        "    raise Failed(failure(word_error(error))) from error\n"
+        "except OSError as error:\n"
+        "    raise Failed(start_failure(command, cwd, error)) from error\n"
+        'with exit_on(OSError, message=lambda exc: f"{failed}{exc}"):\n'
+        "    step()\n"
+        'with exit_on(OSError, message=lambda exc: f"{failed}{word_os_error(exc)}"):\n'
+        "    step()\n"
+        'with exit_on(ConfigError, message=lambda exc: f"{failed}{exc}"):\n'
+        "    step()\n"
+    )
+    assert _raw_os_error_wordings(source) == [4, 6, 8, 13]
+
+
+OS_ERROR_OR_ELSE_STR = re.compile(r"isinstance\([^)]*\bOSError\) else str\(")
+
+
+def test_only_orbit_wording_words_an_os_error_or_else_any_error() -> None:
+    copies = [
+        f"{path.relative_to(SOURCE).as_posix()}:{number}"
+        for path in sorted(SOURCE.rglob("*.py"))
+        if path != SOURCE / "wording.py"
+        for number, line in enumerate(path.read_text().splitlines(), start=1)
+        if OS_ERROR_OR_ELSE_STR.search(line)
+    ]
+    assert not copies, f"{', '.join(copies)} copy orbit.wording.word_error; call it instead"
+
+
+def test_os_error_or_else_str_is_found_only_in_that_shape() -> None:
+    assert OS_ERROR_OR_ELSE_STR.search(
+        "    return word_os_error(error) if isinstance(error, OSError) else str(error)"
+    )
+    assert not OS_ERROR_OR_ELSE_STR.search("    return word_error(error)")
 
 
 HAND_WRITTEN_PLURAL = re.compile(r"""['"]\)? if [^=]*== 1 else f?(['"]|\()""")

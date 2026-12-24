@@ -1,3 +1,4 @@
+import errno
 import os
 import subprocess
 from collections.abc import Awaitable, Callable
@@ -8,6 +9,7 @@ import pytest
 from orbit.agent.application.ports import CoderTree, SetAside, SetupRunners, TreeFailed
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.coder_tree import word_not_own_file
+from orbit.agent.external import checkout_tree as checkout_tree_module
 from orbit.agent.external.checkout_tree import (
     CheckoutCoderTree,
     ignore_in,
@@ -18,6 +20,7 @@ from orbit.agent.external.git_checkouts import GitCheckouts, pin_config
 from orbit.agent.external.git_mirror import GitMirror
 from orbit.agent.external.git_tree import IGNORE_HEADER, GitCoderTree
 from tests.git_repo import commit_file, git, init_repo
+from tests.os_errors import DENIED, deny
 
 
 @pytest.fixture(autouse=True)
@@ -1192,7 +1195,38 @@ def test_a_checkout_that_cant_be_opened_fails_naming_the_file_and_the_cause(
     with pytest.raises(TreeFailed) as failed:
         touch(tree)
 
-    assert str(failed.value).startswith(f"{message} {tree / relative}: [Errno 2]")
+    assert str(failed.value) == f"{message} {tree / relative}: {os.strerror(errno.ENOENT)}"
+
+
+@pytest.mark.parametrize(
+    ("relative", "message", "touch"),
+    [
+        (".git/coder.synced", "Couldn't read the setup record in", lambda tree: read_stamp(tree)),
+        (
+            ".git/coder.synced",
+            "Couldn't record the setup in",
+            lambda tree: write_stamp(tree, "digest"),
+        ),
+        (".git/info/exclude", "Couldn't ignore files in", lambda tree: ignore_in(tree, ["b/"])),
+    ],
+)
+def test_a_setup_file_that_cant_be_opened_fails_naming_it_once_with_the_bare_reason(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    relative: str,
+    message: str,
+    touch: Callable[[Path], object],
+) -> None:
+    def refuse(tree: Path, relative: Path, *_: object) -> None:
+        raise deny(tree / relative)
+
+    for name in ("read_confined", "write_confined", "update_confined"):
+        monkeypatch.setattr(checkout_tree_module, name, refuse)
+
+    with pytest.raises(TreeFailed) as failed:
+        touch(tmp_path)
+
+    assert str(failed.value) == f"{message} {tmp_path / relative}: {DENIED}"
 
 
 async def test_ignore_adds_each_path_once_after_the_lines_already_there(

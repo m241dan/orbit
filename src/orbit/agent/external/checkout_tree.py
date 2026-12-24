@@ -270,7 +270,7 @@ def read_stamp(tree: Path) -> str | None:
     """The digest the setup record in the checkout at ``tree`` holds, if any. Raises
     :class:`TreeFailed` when it, or a directory above it, isn't its own, or it can't be read."""
     with confine_checkout_errors(
-        tree, STAMP, lambda error: f"Couldn't read the setup record in {tree / STAMP}: {error}"
+        tree, STAMP, lambda reason: f"Couldn't read the setup record in {tree / STAMP}: {reason}"
     ):
         return read_confined(tree, STAMP)
 
@@ -280,7 +280,7 @@ def write_stamp(tree: Path, digest: str) -> None:
     :class:`TreeFailed` when the record, or a directory above it, isn't its own, or it can't be
     written."""
     with confine_checkout_errors(
-        tree, STAMP, lambda error: f"Couldn't record the setup in {tree / STAMP}: {error}"
+        tree, STAMP, lambda reason: f"Couldn't record the setup in {tree / STAMP}: {reason}"
     ):
         write_confined(tree, STAMP, digest)
 
@@ -290,6 +290,6 @@ def ignore_in(tree: Path, paths: Collection[str]) -> None:
     each. Raises :class:`TreeFailed` when it, or a directory above it, isn't its own, or it can't
     be read or written."""
     with confine_checkout_errors(
-        tree, EXCLUDE, lambda error: f"Couldn't ignore files in {tree / EXCLUDE}: {error}"
+        tree, EXCLUDE, lambda reason: f"Couldn't ignore files in {tree / EXCLUDE}: {reason}"
     ):
         update_confined(tree, EXCLUDE, partial(add_exclude_text, header=IGNORE_HEADER, paths=paths))

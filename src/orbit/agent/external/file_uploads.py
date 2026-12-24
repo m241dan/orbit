@@ -11,7 +11,7 @@ from orbit.agent.domain.uploads import UPLOADS_DIR, UPLOADS_EXCLUDE, name_pdf_te
 from orbit.agent.external.git_excludes import ExcludeFailed, add_excludes
 from orbit.agent.external.repository import find_git_common_dir
 from orbit.agent.external.whole_files import create_whole_bytes
-from orbit.wording import word_os_error
+from orbit.wording import word_error, word_os_error
 
 EXCLUDE_COMMENT = "# Files sent to orbit's planner:"
 
@@ -97,8 +97,7 @@ def _name_files(name: str, upload: Upload) -> list[tuple[str, bytes]]:
 
 
 def _word_unstorable(directory: Path, error: OSError | ExcludeFailed) -> str:
-    reason = word_os_error(error) if isinstance(error, OSError) else str(error)
-    return f"Couldn't store the attachments in {directory}: {reason}"
+    return f"Couldn't store the attachments in {directory}: {word_error(error)}"
 
 
 async def make_uploads(root: str) -> str | None:

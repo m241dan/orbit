@@ -17,7 +17,7 @@ from orbit.agent.domain.mounts import (
     find_identity_root,
     find_state_layout,
 )
-from orbit.wording import word_os_error
+from orbit.wording import word_error
 
 PRIVATE_FILE = 0o600
 
@@ -51,13 +51,9 @@ class IdentityHomes:
             _make_bind_sources(state, layout)
         except (OSError, sqlite3.Error) as error:
             raise IdentityStateFailed(
-                f"Couldn't prepare {identity}'s {runtime} state in {root}: {_word_error(error)}"
+                f"Couldn't prepare {identity}'s {runtime} state in {root}: {word_error(error)}"
             ) from None
         return str(root)
-
-
-def _word_error(error: OSError | sqlite3.Error) -> str:
-    return word_os_error(error) if isinstance(error, OSError) else str(error)
 
 
 def _make_private_directories(base: Path, path: Path) -> Path:

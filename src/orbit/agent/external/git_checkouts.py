@@ -65,7 +65,7 @@ def _read_alternates(path: Path) -> list[Path]:
     with confine_checkout_errors(
         path,
         ALTERNATES,
-        lambda error: f"Couldn't read {listed}, so {path} isn't a shared checkout: {error}",
+        lambda reason: f"Couldn't read {listed}, so {path} isn't a shared checkout: {reason}",
     ):
         text = read_confined(path, ALTERNATES)
     if text is None:
@@ -75,18 +75,18 @@ def _read_alternates(path: Path) -> list[Path]:
 
 @contextlib.contextmanager
 def confine_checkout_errors(
-    tree: Path, relative: Path, failure: Callable[[Exception], str]
+    tree: Path, relative: Path, failure: Callable[[str], str]
 ) -> Iterator[None]:
     """Run the block, which reads or writes the file ``relative`` in the checkout at ``tree``
     through ``confined_files``. Raises ``TreeFailed`` with the refusal of the file when it isn't
-    its own, and with the message ``failure`` makes when the file can't be read, written or
-    decoded (``OSError``, ``UnicodeDecodeError``); any other error passes through."""
+    its own, and with the message ``failure`` makes of the reason when the file can't be read,
+    written or decoded (``OSError``, ``UnicodeDecodeError``); any other error passes through."""
     try:
         yield
     except NotOwnFile as error:
         raise TreeFailed(word_not_own_file(str(tree), str(relative))) from error
     except (OSError, UnicodeDecodeError) as error:
-        raise TreeFailed(failure(error)) from error
+        raise TreeFailed(failure(word_error(error))) from error
 
 
 def find_checkouts_dir(state_dir: Path | str, workspace_id: str) -> Path | None:
@@ -248,7 +248,7 @@ def _read_changed(tree: Path, name: str) -> str | None:
 
 def _write_checkout_file(tree: Path, relative: Path, text: str | None) -> None:
     with confine_checkout_errors(
-        tree, relative, lambda error: f"Couldn't write {relative} in {tree}: {error}"
+        tree, relative, lambda reason: f"Couldn't write {relative} in {tree}: {reason}"
     ):
         if text is not None:
             write_confined(tree, relative, text)

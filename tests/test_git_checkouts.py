@@ -1,4 +1,5 @@
 import asyncio
+import errno
 import os
 import re
 import shutil
@@ -286,6 +287,22 @@ async def test_drop_raises_tree_failed_when_the_checkout_cant_be_deleted(
     assert str(failed.value) == f"Couldn't delete {path}: {DENIED}"
 
 
+async def test_a_checkout_file_that_cant_be_written_fails_naming_it_once_with_the_bare_reason(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = await checkouts.make("ws1", "main", "run-1")
+
+    def refuse(tree: Path, relative: Path, text: str) -> None:
+        raise deny(tree / relative)
+
+    monkeypatch.setattr(git_checkouts, "write_confined", refuse)
+
+    with pytest.raises(TreeFailed) as failed:
+        await checkouts.write_files(path, {"notes.txt": "text"})
+    assert str(failed.value) == f"Couldn't write notes.txt in {path}: {DENIED}"
+
+
 async def test_find_returns_a_kept_checkout(repo: Path, tmp_path: Path) -> None:
     checkouts = checkouts_of(repo, tmp_path / "state")
     path = await checkouts.make("ws1", "main", "coder")
@@ -343,9 +360,27 @@ def test_a_tree_that_isnt_there_fails_naming_its_alternates_file_and_the_cause(
     with pytest.raises(TreeFailed) as failed:
         git_checkouts.check_alternates(path)
 
-    assert str(failed.value).startswith(
+    assert str(failed.value) == (
         f"Couldn't read {path / git_checkouts.ALTERNATES}, so {path} isn't a shared checkout: "
-        "[Errno 2]"
+        f"{os.strerror(errno.ENOENT)}"
+    )
+
+
+def test_an_alternates_file_that_cant_be_read_fails_naming_it_once_with_the_bare_reason(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    listed = tmp_path / git_checkouts.ALTERNATES
+
+    def refuse(tree: Path, relative: Path) -> str:
+        raise deny(tree / relative)
+
+    monkeypatch.setattr(git_checkouts, "read_confined", refuse)
+
+    with pytest.raises(TreeFailed) as failed:
+        git_checkouts.check_alternates(tmp_path)
+
+    assert str(failed.value) == (
+        f"Couldn't read {listed}, so {tmp_path} isn't a shared checkout: {DENIED}"
     )
 
 
@@ -1222,7 +1257,7 @@ async def test_reading_changes_refuses_a_path_that_isnt_a_checkout(
 def test_confine_checkout_errors_words_an_os_error_with_failure(tmp_path: Path) -> None:
     with (
         pytest.raises(TreeFailed, match=r"^Couldn't read: gone$"),
-        confine_checkout_errors(tmp_path, Path("file"), lambda error: f"Couldn't read: {error}"),
+        confine_checkout_errors(tmp_path, Path("file"), lambda reason: f"Couldn't read: {reason}"),
     ):
         raise OSError("gone")
 
@@ -1230,6 +1265,6 @@ def test_confine_checkout_errors_words_an_os_error_with_failure(tmp_path: Path) 
 def test_confine_checkout_errors_lets_an_unrelated_error_pass_through(tmp_path: Path) -> None:
     with (
         pytest.raises(ValueError, match=r"^unrelated$"),
-        confine_checkout_errors(tmp_path, Path("file"), lambda error: f"Couldn't read: {error}"),
+        confine_checkout_errors(tmp_path, Path("file"), lambda reason: f"Couldn't read: {reason}"),
     ):
         raise ValueError("unrelated")
