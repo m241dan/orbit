@@ -18,7 +18,7 @@ from orbit.cli import app
 from orbit.cli.backend import Backend, Directories, _InProcess, _MakeBackend, run_in_process
 from orbit.client import TokenRejected, messages
 from orbit.headless.bundle_progress import Bundling
-from orbit.headless.exchange import Greeting, Line
+from orbit.headless.exchange import Channel, Greeting
 from orbit.headless.overview_progress import CLOSED, HELLO_ID, Outcome, Written
 from orbit.headless.overview_run import OverviewRun
 from orbit.protocol import (
@@ -149,7 +149,7 @@ class WriterBroke(Exception):
 def test_a_writer_that_raises_still_closes_the_connection_and_removes_the_handler(
     joined: Joined, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    async def break_writer(line: Line, run: OverviewRun) -> Outcome:
+    async def break_writer(channel: Channel, run: OverviewRun) -> Outcome:
         raise WriterBroke
 
     monkeypatch.setattr("orbit.cli.overview.write_overview", break_writer)
@@ -262,9 +262,9 @@ class Asked:
     runs: list[OverviewRun] = field(default_factory=list)
     greetings: list[Greeting] = field(default_factory=list)
 
-    async def write_overview(self, line: Line, run: OverviewRun) -> Outcome:
+    async def write_overview(self, channel: Channel, run: OverviewRun) -> Outcome:
         self.runs.append(run)
-        self.greetings.append(line.greeting)
+        self.greetings.append(channel.greeting)
         return self.outcome
 
 

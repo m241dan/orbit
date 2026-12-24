@@ -2,8 +2,8 @@ import asyncio
 from functools import partial
 
 from orbit.headless.exchange import (
+    Channel,
     Connection,
-    Line,
     Say,
     exchange,
     say_lines,
@@ -29,16 +29,18 @@ from orbit.headless.habitat_progress import (
 from orbit.protocol import Attach, BuildHabitat, Catalog, WorkspaceEntry
 
 
-async def read_habitats(line: Line, name: str | None) -> tuple[WorkspaceHabitat, ...] | Failed:
+async def read_habitats(
+    channel: Channel, name: str | None
+) -> tuple[WorkspaceHabitat, ...] | Failed:
     async def ask(
         catalog: Catalog, items: asyncio.Queue[Item]
     ) -> tuple[WorkspaceHabitat, ...] | Failed:
         named = find_named_workspaces(catalog.workspaces, name)
         if isinstance(named, Failed):
             return named
-        return await _read_each(line.connection, items, named)
+        return await _read_each(channel.connection, items, named)
 
-    return await exchange(line, ask)
+    return await exchange(channel, ask)
 
 
 async def _read_each(
@@ -66,31 +68,31 @@ async def _read_one(
     return WorkspaceHabitat(entry, snapshot.habitat)
 
 
-async def build_habitat(line: Line, name: str, say: Say) -> BuildOutcome:
+async def build_habitat(channel: Channel, name: str, say: Say) -> BuildOutcome:
     async def ask(catalog: Catalog, items: asyncio.Queue[Item]) -> BuildOutcome:
-        viewed = await _read_named(line.connection, catalog, items, name)
+        viewed = await _read_named(channel.connection, catalog, items, name)
         if isinstance(viewed, Failed):
             return viewed
         workspace_id = viewed.entry.id
-        await send_command(line.connection, BUILD_ID, BuildHabitat(workspace_id=workspace_id))
+        await send_command(channel.connection, BUILD_ID, BuildHabitat(workspace_id=workspace_id))
         return await _follow(items, workspace_id, say)
 
-    return await exchange(line, ask)
+    return await exchange(channel, ask)
 
 
-async def confirm_habitat(line: Line, name: str, say: Say) -> Confirmed | Failed:
+async def confirm_habitat(channel: Channel, name: str, say: Say) -> Confirmed | Failed:
     async def ask(catalog: Catalog, items: asyncio.Queue[Item]) -> Confirmed | Failed:
-        viewed = await _read_named(line.connection, catalog, items, name)
+        viewed = await _read_named(channel.connection, catalog, items, name)
         if isinstance(viewed, Failed):
             return viewed
         awaiting = None if viewed.habitat is None else viewed.habitat.awaiting
         say_lines(say, () if awaiting is None else word_confirming(awaiting))
         await send_command(
-            line.connection, CONFIRM_ID, make_confirmation(viewed.entry.id, awaiting)
+            channel.connection, CONFIRM_ID, make_confirmation(viewed.entry.id, awaiting)
         )
         return await wait_for(items, pick_confirmation)
 
-    return await exchange(line, ask)
+    return await exchange(channel, ask)
 
 
 async def _read_named(

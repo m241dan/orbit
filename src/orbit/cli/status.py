@@ -22,7 +22,7 @@ from orbit.cli.options import (
     TokenFileOption,
 )
 from orbit.client import messages
-from orbit.headless.exchange import Greeting, Line
+from orbit.headless.exchange import Channel, Greeting
 from orbit.headless.exchange_progress import Failed
 from orbit.headless.status_progress import HELLO_ID
 from orbit.headless.status_report import StatusReport, format_status_json, format_status_text
@@ -79,7 +79,7 @@ async def _read_report(client: Joined, url: str, wait: timedelta) -> StatusRepor
     seconds = wait.total_seconds()
     try:
         async with asyncio.timeout(seconds):
-            report = await read_status(Line(client, client, GREETING), url)
+            report = await read_status(Channel(client, client, GREETING), url)
     except TimeoutError:
         raise _Unreachable(
             f"The control plane at {url} didn't answer within {seconds:g} seconds."

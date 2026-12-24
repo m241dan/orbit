@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from functools import partial
 
 from orbit.headless.bundle_progress import Bundling
-from orbit.headless.exchange import Connection, Line, Say, exchange, say_lines, send_command
+from orbit.headless.exchange import Channel, Connection, Say, exchange, say_lines, send_command
 from orbit.headless.overview_progress import (
     Interrupt,
     Item,
@@ -29,12 +29,12 @@ class OverviewRun:
     bundling: Bundling = "none"
 
 
-async def write_overview(line: Line, run: OverviewRun) -> Outcome:
-    """How writing the overview through ``line`` ended; a command that can't be sent, as the link
+async def write_overview(channel: Channel, run: OverviewRun) -> Outcome:
+    """How writing the overview through ``channel`` ended; a command that can't be sent, as the link
     is down, fails it."""
-    follow = partial(_follow_items, line.connection, run)
+    follow = partial(_follow_items, channel.connection, run)
     pass_interrupt = partial(_pass_interrupt, run.interrupted)
-    ended: Outcome | Interrupt = await exchange(line, follow, (pass_interrupt,))
+    ended: Outcome | Interrupt = await exchange(channel, follow, (pass_interrupt,))
     outcome = settle_outcome(ended)
     run.say(word_outcome(outcome))
     return outcome

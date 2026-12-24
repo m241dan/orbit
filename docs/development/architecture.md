@@ -137,11 +137,11 @@ a frontend  ──Command──▶  orbit.protocol.Session  ──▶  orbit.age
   `orbit batch`, `orbit habitat`, `orbit status` and `orbit overview` share one exchange with a running orbit serve: `exchange` is
   Application, holding the `Connection` port, `pump_events`,
   `send_command`, which sends a command in its envelope under its id, `Say` with `say_lines`,
-  which says each of a sequence of lines, `Line`, the bundle of a job's connection, its link (or
+  which says each of a sequence of lines, `Channel`, the bundle of a job's connection, its link (or
   none) and its `Greeting`, which every job takes, and `exchange` and `wait_for`; `listen`, which watches the link, pumps the events and runs any extra item
   sources beside them (`Source`, such as `orbit overview`'s Ctrl+C), hands the workflow every
   item they put, turns a lost link into `Failed` and stops the pump and the sources however it
-  ends; and `converse`, built on `listen`, which greets with its `Line`'s `Greeting` (the client
+  ends; and `converse`, built on `listen`, which greets with its `Channel`'s `Greeting` (the client
   and the command's own `Hello` id), then hands
   the workflow every event and link change after the hello, the greeting's own answers included,
   as `orbit status` needs the `Welcome`; `exchange` is built on it, and waits for the catalog, failing
@@ -151,7 +151,7 @@ a frontend  ──Command──▶  orbit.protocol.Session  ──▶  orbit.age
   item a source puts before the catalog ends `exchange` as that item, as `wait_for` ends with
   any such item put before the event it picks. The events ending fail `wait_for` and `exchange`
   with the closed wording they're given, `exchange`'s from its `Greeting`, the shared `CLOSED` by default. `write_overview` runs its
-  state machine in `exchange` on the `Line` it's given, its `OverviewRun` holding the rest, with
+  state machine in `exchange` on the `Channel` it's given, its `OverviewRun` holding the rest, with
   its Ctrl+C as a source, and the CLI greets with its own closed line: `begin` takes
   the catalog and attaches, and `settle_outcome` makes the overview's `Outcome` of a Ctrl+C
   before it; `exchange_progress` is Domain, what those make of the catalog (`pick_catalog`, given the
@@ -169,7 +169,7 @@ a frontend  ──Command──▶  orbit.protocol.Session  ──▶  orbit.age
   (`follow_detaching`), for `orbit batch`, `orbit habitat`, `orbit status` and `orbit overview`
   alike. Each of
   their commands asks in one step: `ask_joined` joins as an `Asking` says, runs the workflow on a
-  `Line` of the joined client, as connection and link, and the `Asking`'s greeting, built once
+  `Channel` of the joined client, as connection and link, and the `Asking`'s greeting, built once
   per module from its client and its `HELLO_ID`, closes the client and fails on `Failed`, and
   `follow_joined` does the same for a command that follows, detaching on Ctrl+C.
 - `orbit.cli`: the composition root, and the only place the two sides are wired together: it

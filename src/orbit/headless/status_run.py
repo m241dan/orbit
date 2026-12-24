@@ -1,18 +1,18 @@
 import asyncio
 
-from orbit.headless.exchange import Line, converse, send_command
+from orbit.headless.exchange import Channel, converse, send_command
 from orbit.headless.exchange_progress import Failed, Item
 from orbit.headless.status_progress import WATCH_ID, StatusAnswers, StatusStep, take_item
 from orbit.headless.status_report import StatusReport
 from orbit.protocol import CONTROL_PLANE_STREAM, Watch
 
 
-async def read_status(line: Line, url: str) -> StatusReport | Failed:
+async def read_status(channel: Channel, url: str) -> StatusReport | Failed:
     async def answer(items: asyncio.Queue[Item]) -> StatusReport | Failed:
-        await send_command(line.connection, WATCH_ID, Watch(streams=(CONTROL_PLANE_STREAM,)))
+        await send_command(channel.connection, WATCH_ID, Watch(streams=(CONTROL_PLANE_STREAM,)))
         return await _wait_for_report(items, url)
 
-    return await converse(line, answer)
+    return await converse(channel, answer)
 
 
 async def _wait_for_report(items: asyncio.Queue[Item], url: str) -> StatusReport | Failed:

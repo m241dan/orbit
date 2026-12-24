@@ -9,7 +9,7 @@ from orbit.agent.external.run_file import RunFile
 from orbit.cli.finding import FoundControlPlane
 from orbit.cli.joined import Asking, ask_joined, follow_joined, join_found
 from orbit.cli.joining import ClientFiles
-from orbit.headless.exchange import Greeting, Line
+from orbit.headless.exchange import Channel, Greeting
 from orbit.headless.exchange_progress import Failed
 from tests.overview_fakes import FakeConnection
 from tests.server_fakes import URL
@@ -44,26 +44,26 @@ def asking(state: Path) -> Asking:
     return Asking(state, None, NO_SERVE, GREETING)
 
 
-async def answer(line: Line) -> Line | Failed:
-    return line
+async def answer(channel: Channel) -> Channel | Failed:
+    return channel
 
 
-async def refuse(line: Line) -> Line | Failed:
+async def refuse(channel: Channel) -> Channel | Failed:
     return Failed("Refused.")
 
 
-async def interrupt(line: Line) -> Line | Failed:
+async def interrupt(channel: Channel) -> Channel | Failed:
     raise KeyboardInterrupt
 
 
-async def break_down(line: Line) -> Line | Failed:
+async def break_down(channel: Channel) -> Channel | Failed:
     raise Broke
 
 
-def test_asking_gives_the_job_a_line_of_the_client_and_greeting_and_closes_the_client(
+def test_asking_gives_the_job_a_channel_of_the_client_and_greeting_and_closes_the_client(
     connection: FakeConnection, asking: Asking
 ) -> None:
-    assert ask_joined(asking, answer) == Line(connection, connection, GREETING)
+    assert ask_joined(asking, answer) == Channel(connection, connection, GREETING)
     assert connection.closed
 
 
@@ -94,10 +94,10 @@ def test_asking_without_a_running_orbit_serve_exits_1_saying_so(
     assert capsys.readouterr().err.strip() == NO_SERVE
 
 
-def test_following_gives_the_job_a_line_of_the_client_and_greeting_and_closes_the_client(
+def test_following_gives_the_job_a_channel_of_the_client_and_greeting_and_closes_the_client(
     connection: FakeConnection, asking: Asking
 ) -> None:
-    assert follow_joined(asking, DETACHED, answer) == Line(connection, connection, GREETING)
+    assert follow_joined(asking, DETACHED, answer) == Channel(connection, connection, GREETING)
     assert connection.closed
 
 

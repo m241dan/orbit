@@ -3,7 +3,7 @@ from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 from orbit.headless.bundle_progress import Bundling
-from orbit.headless.exchange import Greeting, Line
+from orbit.headless.exchange import Channel, Greeting
 from orbit.headless.overview_progress import (
     CLOSED,
     HELLO_ID,
@@ -274,8 +274,8 @@ class Ran:
         self.run = OverviewRun(REPOSITORY, start, self.lines.append, self.interrupted, bundling)
 
     async def outcome(self) -> Outcome:
-        line = Line(self.connection, self.connection, Greeting(CLIENT, HELLO_ID, CLOSED))
-        return await asyncio.wait_for(write_overview(line, self.run), 5)
+        channel = Channel(self.connection, self.connection, Greeting(CLIENT, HELLO_ID, CLOSED))
+        return await asyncio.wait_for(write_overview(channel, self.run), 5)
 
 
 @dataclass(frozen=True)

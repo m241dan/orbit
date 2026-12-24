@@ -1,7 +1,7 @@
 import asyncio
 from collections.abc import Sequence
 
-from orbit.headless.exchange import Greeting, Line
+from orbit.headless.exchange import Channel, Greeting
 from orbit.headless.exchange_progress import CLOSED, Failed
 from orbit.headless.habitat_progress import HELLO_ID, Broken, Proven, WorkspaceHabitat
 from orbit.headless.habitat_run import build_habitat, confirm_habitat, read_habitats
@@ -88,30 +88,30 @@ class Unsendable(FakeConnection):
 async def test_a_link_that_cant_send_fails_reading_and_building() -> None:
     connection = Unsendable()
 
-    assert await read_habitats(Line(connection, connection, GREETING), None) == Failed(
+    assert await read_habitats(Channel(connection, connection, GREETING), None) == Failed(
         str(NotConnected())
     )
-    assert await build_habitat(Line(connection, connection, GREETING), WORKSPACE, print) == Failed(
-        str(NotConnected())
-    )
+    assert await build_habitat(
+        Channel(connection, connection, GREETING), WORKSPACE, print
+    ) == Failed(str(NotConnected()))
 
 
 async def test_a_refused_greeting_fails_reading_and_building() -> None:
     connection = FakeConnection({Hello: refusing(UNKNOWN, "Who?")})
     again = FakeConnection({Hello: refusing(UNKNOWN, "Who?")})
 
-    assert await read_habitats(Line(connection, connection, GREETING), None) == Failed("Who?")
-    assert await build_habitat(Line(again, again, GREETING), WORKSPACE, print) == Failed("Who?")
+    assert await read_habitats(Channel(connection, connection, GREETING), None) == Failed("Who?")
+    assert await build_habitat(Channel(again, again, GREETING), WORKSPACE, print) == Failed("Who?")
 
 
 async def test_a_refused_attach_fails_reading_and_building() -> None:
     connection = FakeConnection({Attach: refusing(UNKNOWN, "No session.")})
     again = FakeConnection({Attach: refusing(UNKNOWN, "No session.")})
 
-    assert await read_habitats(Line(connection, connection, GREETING), None) == Failed(
+    assert await read_habitats(Channel(connection, connection, GREETING), None) == Failed(
         "No session."
     )
-    assert await build_habitat(Line(again, again, GREETING), WORKSPACE, print) == Failed(
+    assert await build_habitat(Channel(again, again, GREETING), WORKSPACE, print) == Failed(
         "No session."
     )
     assert not any(isinstance(command, BuildHabitat) for command in again.commands)
@@ -120,7 +120,7 @@ async def test_a_refused_attach_fails_reading_and_building() -> None:
 async def test_building_a_workspace_not_served_fails_sending_no_build() -> None:
     connection = FakeConnection()
 
-    outcome = await build_habitat(Line(connection, connection, GREETING), "/elsewhere", print)
+    outcome = await build_habitat(Channel(connection, connection, GREETING), "/elsewhere", print)
 
     assert outcome == Failed("No workspace /elsewhere is served by the orbit serve running here.")
     assert not any(isinstance(command, BuildHabitat) for command in connection.commands)
@@ -129,7 +129,7 @@ async def test_building_a_workspace_not_served_fails_sending_no_build() -> None:
 async def test_a_workspace_listing_no_session_is_shown_with_no_habitat_without_a_link() -> None:
     connection = FakeConnection({Hello: lambda command_id: (catalog(sessions=()),)})
 
-    habitats = await read_habitats(Line(connection, None, GREETING), REPOSITORY)
+    habitats = await read_habitats(Channel(connection, None, GREETING), REPOSITORY)
 
     assert isinstance(habitats, tuple)
     [shown] = habitats
@@ -149,7 +149,9 @@ async def test_a_link_moving_up_while_following_settles_nothing() -> None:
     connection.answers[BuildHabitat] = accept_while_the_link_moves
     lines: list[str] = []
 
-    outcome = await build_habitat(Line(connection, connection, GREETING), WORKSPACE, lines.append)
+    outcome = await build_habitat(
+        Channel(connection, connection, GREETING), WORKSPACE, lines.append
+    )
 
     assert outcome == Proven()
     assert lines == ["Habitat proven."]
@@ -171,7 +173,7 @@ async def test_build_lines_are_said_in_order_across_progress_events() -> None:
     lines: list[str] = []
 
     outcome = await asyncio.wait_for(
-        build_habitat(Line(connection, connection, GREETING), WORKSPACE, lines.append), 2
+        build_habitat(Channel(connection, connection, GREETING), WORKSPACE, lines.append), 2
     )
 
     assert outcome == Proven()
@@ -190,7 +192,7 @@ async def test_a_link_closing_mid_build_fails_after_the_lines_said() -> None:
     lines: list[str] = []
 
     outcome = await asyncio.wait_for(
-        build_habitat(Line(connection, connection, GREETING), WORKSPACE, lines.append), 2
+        build_habitat(Channel(connection, connection, GREETING), WORKSPACE, lines.append), 2
     )
 
     assert outcome == Failed(CLOSED)
@@ -207,7 +209,7 @@ async def test_a_broken_build_is_returned_once_set_with_its_failure_said() -> No
     lines: list[str] = []
 
     outcome = await asyncio.wait_for(
-        build_habitat(Line(connection, connection, GREETING), WORKSPACE, lines.append), 2
+        build_habitat(Channel(connection, connection, GREETING), WORKSPACE, lines.append), 2
     )
 
     assert outcome == Broken()
@@ -219,7 +221,7 @@ async def test_a_refused_build_is_returned_as_its_failure() -> None:
     lines: list[str] = []
 
     outcome = await asyncio.wait_for(
-        build_habitat(Line(connection, connection, GREETING), WORKSPACE, lines.append), 2
+        build_habitat(Channel(connection, connection, GREETING), WORKSPACE, lines.append), 2
     )
 
     assert outcome == Failed("Already building.")
@@ -229,7 +231,7 @@ async def test_a_refused_build_is_returned_as_its_failure() -> None:
 async def test_each_workspace_is_read_in_catalog_order_with_its_own_habitat() -> None:
     connection = spread()
 
-    habitats = await asyncio.wait_for(read_habitats(Line(connection, None, GREETING), None), 2)
+    habitats = await asyncio.wait_for(read_habitats(Channel(connection, None, GREETING), None), 2)
 
     [w1, w2, w3] = SPREAD.workspaces
     assert habitats == (
@@ -243,7 +245,7 @@ async def test_each_workspace_is_read_in_catalog_order_with_its_own_habitat() ->
 async def test_a_refused_attach_after_the_first_workspace_fails_reading() -> None:
     connection = spread(refused="w3")
 
-    habitats = await asyncio.wait_for(read_habitats(Line(connection, None, GREETING), None), 2)
+    habitats = await asyncio.wait_for(read_habitats(Channel(connection, None, GREETING), None), 2)
 
     assert habitats == Failed("No session in w3.")
     assert attached(connection) == ["w1", "w3"]
@@ -252,7 +254,7 @@ async def test_a_refused_attach_after_the_first_workspace_fails_reading() -> Non
 async def test_confirming_in_a_workspace_not_served_fails_sending_no_confirmation() -> None:
     connection = FakeConnection()
 
-    outcome = await confirm_habitat(Line(connection, connection, GREETING), "/elsewhere", print)
+    outcome = await confirm_habitat(Channel(connection, connection, GREETING), "/elsewhere", print)
 
     assert outcome == Failed("No workspace /elsewhere is served by the orbit serve running here.")
     assert not any(isinstance(command, ConfirmHabitat) for command in connection.commands)
@@ -267,7 +269,7 @@ async def test_confirming_in_a_workspace_with_no_habitat_sends_nothing_to_confir
     )
     said: list[str] = []
 
-    outcome = await confirm_habitat(Line(connection, None, GREETING), REPOSITORY, said.append)
+    outcome = await confirm_habitat(Channel(connection, None, GREETING), REPOSITORY, said.append)
 
     assert outcome == Failed("Nothing waits.")
     assert connection.commands[-1] == ConfirmHabitat(workspace_id=WORKSPACE)

@@ -33,7 +33,7 @@ from orbit.agent.domain.verification import (
     VerificationStep,
 )
 from orbit.execution.sleeping import Sleep
-from orbit.headless.exchange import Greeting, Line
+from orbit.headless.exchange import Channel, Greeting
 from orbit.headless.exchange_progress import CLOSED, Failed
 from orbit.headless.habitat_progress import HELLO_ID, Broken, BuildOutcome, follow_build
 from orbit.headless.habitat_run import build_habitat
@@ -1105,7 +1105,7 @@ async def test_orbit_stopping_mid_build_ends_its_follower_saying_the_connection_
     lines: list[str] = []
     following = asyncio.create_task(
         build_habitat(
-            Line(plane.connect(), None, Greeting("orbit-habitat test", HELLO_ID)),
+            Channel(plane.connect(), None, Greeting("orbit-habitat test", HELLO_ID)),
             "w1",
             lines.append,
         )

@@ -11,7 +11,7 @@ from orbit.headless.batch_run import (
     start_and_follow,
     start_batch,
 )
-from orbit.headless.exchange import Greeting, Line
+from orbit.headless.exchange import Channel, Greeting
 from orbit.headless.exchange_progress import CLOSED, Failed
 from orbit.protocol import (
     BUSY,
@@ -52,7 +52,7 @@ def greeting_with_batches(command_id: str) -> Sequence[Event]:
 
 async def test_a_batch_accepted_is_started_after_the_greeting() -> None:
     connection = FakeConnection()
-    outcome = await start_batch(Line(connection, connection, GREETING), spec())
+    outcome = await start_batch(Channel(connection, connection, GREETING), spec())
     assert outcome == Started()
     assert [envelope.command_id for envelope in connection.sent] == [HELLO_ID, START_ID]
     assert isinstance(connection.commands[0], Hello)
@@ -63,7 +63,7 @@ async def test_a_batch_job_greets_with_its_lines_greeting_as_given() -> None:
     connection = FakeConnection()
     greeting = Greeting("orbit-batch elsewhere", "elsewhere-hello")
 
-    await read_batches(Line(connection, None, greeting))
+    await read_batches(Channel(connection, None, greeting))
 
     assert [envelope.command_id for envelope in connection.sent] == ["elsewhere-hello"]
     assert connection.commands == [
@@ -73,13 +73,13 @@ async def test_a_batch_job_greets_with_its_lines_greeting_as_given() -> None:
 
 async def test_a_batch_refused_fails_with_the_message_without_control_characters() -> None:
     connection = FakeConnection({StartBatch: refusing(BUSY, "A batch named \x1b[1mx exists.")})
-    outcome = await start_batch(Line(connection, None, GREETING), spec())
+    outcome = await start_batch(Channel(connection, None, GREETING), spec())
     assert outcome == Failed("A batch named [1mx exists.")
 
 
 async def test_a_refused_greeting_fails_sending_nothing_more() -> None:
     connection = FakeConnection({Hello: refusing(INCOMPATIBLE, "Speak version 3.")})
-    outcome = await start_batch(Line(connection, connection, GREETING), spec())
+    outcome = await start_batch(Channel(connection, connection, GREETING), spec())
     assert outcome == Failed("Speak version 3.")
     assert len(connection.sent) == 1
 
@@ -87,7 +87,7 @@ async def test_a_refused_greeting_fails_sending_nothing_more() -> None:
 async def test_a_refused_greeting_fails_a_command_about_a_batch_sending_nothing_more() -> None:
     connection = FakeConnection({Hello: refusing(INCOMPATIBLE, "Speak version 3.")})
     outcome = await change_batch(
-        Line(connection, connection, GREETING), StopBatch(name="bug-sweep")
+        Channel(connection, connection, GREETING), StopBatch(name="bug-sweep")
     )
     assert outcome == Failed("Speak version 3.")
     assert len(connection.sent) == 1
@@ -101,7 +101,7 @@ async def test_a_change_is_sent_under_the_change_id_and_accepted_by_it(
     command: StopBatch | ResumeBatch | DeleteBatch,
 ) -> None:
     connection = FakeConnection()
-    outcome = await change_batch(Line(connection, connection, GREETING), command)
+    outcome = await change_batch(Channel(connection, connection, GREETING), command)
     assert outcome == Changed()
     assert [envelope.command_id for envelope in connection.sent] == [HELLO_ID, CHANGE_ID]
     assert connection.commands[1] == command
@@ -109,7 +109,7 @@ async def test_a_change_is_sent_under_the_change_id_and_accepted_by_it(
 
 async def test_a_change_refused_fails_with_the_message() -> None:
     connection = FakeConnection({StopBatch: refusing(BUSY, "No batch named bug-sweep.")})
-    outcome = await change_batch(Line(connection, None, GREETING), StopBatch(name="bug-sweep"))
+    outcome = await change_batch(Channel(connection, None, GREETING), StopBatch(name="bug-sweep"))
     assert outcome == Failed("No batch named bug-sweep.")
 
 
@@ -119,7 +119,7 @@ async def test_a_start_acceptance_doesnt_answer_a_change() -> None:
         CommandAccepted(command_id=START_ID),
         CommandRefused(command_id=command_id, code=BUSY, message="Busy."),
     )
-    outcome = await change_batch(Line(connection, None, GREETING), StopBatch(name="bug-sweep"))
+    outcome = await change_batch(Channel(connection, None, GREETING), StopBatch(name="bug-sweep"))
     assert outcome == Failed("Busy.")
 
 
@@ -131,7 +131,7 @@ async def test_the_events_ending_before_an_answer_fails_it() -> None:
         return ()
 
     connection.answers[StartBatch] = end
-    outcome = await start_batch(Line(connection, connection, GREETING), spec())
+    outcome = await start_batch(Channel(connection, connection, GREETING), spec())
     assert outcome == Failed(CLOSED)
 
 
@@ -144,7 +144,7 @@ async def test_a_link_failing_for_good_fails_it_and_one_retried_doesnt() -> None
         return ()
 
     connection.answers[StartBatch] = fail_link
-    outcome = await start_batch(Line(connection, connection, GREETING), spec())
+    outcome = await start_batch(Channel(connection, connection, GREETING), spec())
     assert outcome == Failed("The token was turned away.")
 
 
@@ -154,7 +154,7 @@ async def test_answers_to_other_commands_are_passed_over() -> None:
         CommandRefused(command_id="other", code=BUSY, message="Not this one."),
         CommandAccepted(command_id=command_id),
     )
-    outcome = await start_batch(Line(connection, connection, GREETING), spec())
+    outcome = await start_batch(Channel(connection, connection, GREETING), spec())
     assert outcome == Started()
 
 
@@ -164,7 +164,7 @@ async def test_an_acceptance_of_another_command_is_passed_over() -> None:
         CommandAccepted(command_id="other"),
         CommandRefused(command_id=command_id, code=BUSY, message="Busy."),
     )
-    outcome = await start_batch(Line(connection, connection, GREETING), spec())
+    outcome = await start_batch(Channel(connection, connection, GREETING), spec())
     assert outcome == Failed("Busy.")
 
 
@@ -173,14 +173,14 @@ async def test_a_command_that_cant_be_sent_fails_it() -> None:
         async def send(self, envelope: object, /) -> None:
             raise NotConnected()
 
-    outcome = await start_batch(Line(Down(), None, GREETING), spec())
+    outcome = await start_batch(Channel(Down(), None, GREETING), spec())
     assert isinstance(outcome, Failed)
     assert outcome.message == str(NotConnected())
 
 
 async def test_the_batches_read_are_those_the_catalog_lists() -> None:
     connection = FakeConnection({Hello: greeting_with_batches})
-    assert await read_batches(Line(connection, connection, GREETING)) == (KEPT,)
+    assert await read_batches(Channel(connection, connection, GREETING)) == (KEPT,)
 
 
 async def test_an_event_that_cant_be_read_ends_the_reading() -> None:
@@ -189,7 +189,7 @@ async def test_an_event_that_cant_be_read_ends_the_reading() -> None:
             raise ProtocolError("not JSON")
             yield
 
-    assert await read_batches(Line(Garbled(), None, GREETING)) == Failed(CLOSED)
+    assert await read_batches(Channel(Garbled(), None, GREETING)) == Failed(CLOSED)
 
 
 def changed(batch: BatchSummary) -> BatchChanged:
@@ -213,7 +213,9 @@ async def test_a_batch_started_and_followed_says_each_change_until_it_finishes()
 
     connection = FakeConnection({StartBatch: accept_then_change})
     lines: list[str] = []
-    outcome = await start_and_follow(Line(connection, connection, GREETING), spec(), lines.append)
+    outcome = await start_and_follow(
+        Channel(connection, connection, GREETING), spec(), lines.append
+    )
     assert outcome == Finished()
     assert lines == [
         "Started batch bug-sweep: 2 repositories.",
@@ -231,7 +233,7 @@ async def test_a_batch_kept_already_is_updated_as_the_server_counted() -> None:
         changed(updated),
         CommandAccepted(command_id=command_id, batch_update=counts),
     )
-    outcome = await start_batch(Line(connection, connection, GREETING), spec())
+    outcome = await start_batch(Channel(connection, connection, GREETING), spec())
     assert outcome == counts
 
 
@@ -245,7 +247,9 @@ async def test_a_batch_kept_already_and_followed_says_it_was_updated() -> None:
         changed(FINISHED),
     )
     lines: list[str] = []
-    outcome = await start_and_follow(Line(connection, connection, GREETING), spec(), lines.append)
+    outcome = await start_and_follow(
+        Channel(connection, connection, GREETING), spec(), lines.append
+    )
     assert outcome == Finished()
     assert lines[0] == (
         "Updated batch bug-sweep: 0 added, 0 dropped, 0 kept though removed (already started)."
@@ -264,7 +268,9 @@ async def test_a_batch_changed_between_greeting_and_start_says_the_counts_the_se
         changed(FINISHED),
     )
     lines: list[str] = []
-    outcome = await start_and_follow(Line(connection, connection, GREETING), spec(), lines.append)
+    outcome = await start_and_follow(
+        Channel(connection, connection, GREETING), spec(), lines.append
+    )
     assert outcome == Finished()
     assert lines[0] == (
         "Updated batch bug-sweep: 1 added, 0 dropped, 1 kept though removed (already started)."
@@ -275,9 +281,9 @@ async def test_a_batch_refused_or_greeting_refused_is_not_followed() -> None:
     refusing_start = FakeConnection({StartBatch: refusing(BUSY, "Exists.")})
     refusing_hello = FakeConnection({Hello: refusing(INCOMPATIBLE, "Speak version 3.")})
     lines: list[str] = []
-    started = await start_and_follow(Line(refusing_start, None, GREETING), spec(), lines.append)
-    greeted = await start_and_follow(Line(refusing_hello, None, GREETING), spec(), lines.append)
-    read = await read_and_follow(Line(refusing_hello, None, GREETING), "bug-sweep", lines.append)
+    started = await start_and_follow(Channel(refusing_start, None, GREETING), spec(), lines.append)
+    greeted = await start_and_follow(Channel(refusing_hello, None, GREETING), spec(), lines.append)
+    read = await read_and_follow(Channel(refusing_hello, None, GREETING), "bug-sweep", lines.append)
     assert (started, greeted, read) == (
         Failed("Exists."),
         Failed("Speak version 3."),
@@ -292,7 +298,7 @@ async def test_a_batch_followed_from_the_catalog_says_it_first_then_its_changes(
 
     connection = FakeConnection({Hello: greet_then_change})
     lines: list[str] = []
-    outcome = await read_and_follow(Line(connection, None, GREETING), "bug-sweep", lines.append)
+    outcome = await read_and_follow(Channel(connection, None, GREETING), "bug-sweep", lines.append)
     assert outcome == Finished()
     assert lines[:2] == ["bug-sweep · running · 0/1 done", "/code/one · stage 1/2 Analyse · queued"]
     assert lines[2:] == [
@@ -311,7 +317,7 @@ async def test_a_batch_finished_already_is_said_finished_at_once() -> None:
 
     lines: list[str] = []
     connection = FakeConnection({Hello: greet_finished})
-    outcome = await read_and_follow(Line(connection, None, GREETING), "bug-sweep", lines.append)
+    outcome = await read_and_follow(Channel(connection, None, GREETING), "bug-sweep", lines.append)
     assert outcome == Finished()
     assert lines[-1] == "Batch bug-sweep finished: 1 done, 0 stuck, 0 failed."
 
@@ -321,9 +327,11 @@ async def test_a_batch_unknown_or_gone_cant_be_followed() -> None:
         return (*greeting_with_batches(command_id), BatchDeleted(name="bug-sweep"))
 
     connection = FakeConnection({Hello: greet_then_gone})
-    gone = await read_and_follow(Line(connection, None, GREETING), "bug-sweep", list[str]().append)
+    gone = await read_and_follow(
+        Channel(connection, None, GREETING), "bug-sweep", list[str]().append
+    )
     unknown = await read_and_follow(
-        Line(FakeConnection({Hello: greeting_with_batches}), None, GREETING),
+        Channel(FakeConnection({Hello: greeting_with_batches}), None, GREETING),
         "nope",
         list[str]().append,
     )
@@ -338,7 +346,9 @@ async def test_a_followed_batch_whose_events_end_fails_saying_so() -> None:
         return (CommandAccepted(command_id=command_id),)
 
     connection.answers[StartBatch] = accept_then_end
-    outcome = await start_and_follow(Line(connection, None, GREETING), spec(), list[str]().append)
+    outcome = await start_and_follow(
+        Channel(connection, None, GREETING), spec(), list[str]().append
+    )
     assert outcome == Failed(CLOSED)
 
 
@@ -360,7 +370,7 @@ async def test_a_batch_finished_as_it_starts_and_followed_is_said_finished_at_on
     connection = FakeConnection({StartBatch: change_then_accept})
     lines: list[str] = []
     outcome = await asyncio.wait_for(
-        start_and_follow(Line(connection, connection, GREETING), spec(), lines.append), timeout=5
+        start_and_follow(Channel(connection, connection, GREETING), spec(), lines.append), timeout=5
     )
     assert outcome == Finished()
     assert lines == [
@@ -380,7 +390,9 @@ async def test_a_batch_running_as_it_starts_says_only_the_changes_after_it() -> 
 
     connection = FakeConnection({StartBatch: change_then_accept})
     lines: list[str] = []
-    outcome = await start_and_follow(Line(connection, connection, GREETING), spec(), lines.append)
+    outcome = await start_and_follow(
+        Channel(connection, connection, GREETING), spec(), lines.append
+    )
     assert outcome == Finished()
     assert lines == [
         "Started batch bug-sweep: 2 repositories.",

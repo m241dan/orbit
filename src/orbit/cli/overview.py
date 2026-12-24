@@ -16,7 +16,7 @@ from orbit.cli.joined import Closing, close_after, join_found
 from orbit.cli.options import ConfigDirOption, StateDirOption, WorkspaceOption
 from orbit.execution.threads import ThreadedSession
 from orbit.headless.bundle_progress import Bundling
-from orbit.headless.exchange import Greeting, Line
+from orbit.headless.exchange import Channel, Greeting
 from orbit.headless.overview_policy import choose_bundling, refuse_handing, refuse_options
 from orbit.headless.overview_progress import (
     CLOSED,
@@ -130,6 +130,8 @@ async def _write_through(
     loop.add_signal_handler(signal.SIGINT, interrupted.set)
     run = OverviewRun(str(root), start, typer.echo, interrupted, bundling)
     try:
-        return await close_after(connection, write_overview(Line(connection, link, GREETING), run))
+        return await close_after(
+            connection, write_overview(Channel(connection, link, GREETING), run)
+        )
     finally:
         loop.remove_signal_handler(signal.SIGINT)
