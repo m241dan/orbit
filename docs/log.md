@@ -2,6 +2,7 @@
 
 ## 2026-12-24
 
+- Plan [Backend simplification](plans/00094-refactor-backend-simplification.md): `orbit.agent.application` and `orbit.agent.domain` are simplified task by task, with behaviour, stored data and the protocol unchanged.
 - The skill files' unlistable-folder and unreadable-file messages and a habitat identity's preparing failure word the OSError's reason with `word_os_error`, so an OSError with no `strerror` gives its message rather than "None"; a contract in `tests/test_contracts.py` fails on any other read of `.strerror` in `src/orbit` but `orbit.wording`, the standalone skill scripts and the script `podman_runner` writes into the container. Messages with a `strerror` are unchanged.
 - `trees`' `ChangedFiles`, the paths that changed between two trees or why they can't be told, becomes `PathsChanged`, taking the `ChangedPaths` port's words, and `Verifier._changed` becomes `_list_changed`. Behaviour is unchanged.
 - The web app's shown-panel selectors move to `src/state/shown.ts` ([The web app's code](development/web-frontend.md)): `isBatchShown`, `findShownBatch` and `findOpenBatch` from `control/batch.ts`, `findShownSessions` from `control/sessions.ts`, `isPageShown`, `isSidebarShown` and `isRightPanelShown` from `App.tsx`, and `isTabStripShown` from `control/key-layers.ts`, each with table tests; `App`, the controllers and `listKeyLayers` import them from there. What each state renders and which key layers are live are unchanged.
