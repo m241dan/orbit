@@ -228,6 +228,23 @@ test("scrolling a list a click picked keeps its row", () => {
   expect(findHeldTaskRow(picked)).toBe("40");
 });
 
+test.each<[string, AppEvent]>([
+  ["a marked entry", { kind: "entryMarked", id: 1 }],
+  ["a clicked agent row", { kind: "agentClicked", id: "agent-1" }],
+])("%s lets a list a scroll held follow the active task again", (_, event) => {
+  const released = after(viewing(), "taskListHeld", event);
+  expect(released.taskList.following).toBe("following");
+  expect(findFollowedTask(released)).toBe("12");
+});
+
+test("picking the row a scrolled list left highlighted picks it without editing it", () => {
+  const state = viewing();
+  const onActive = { ...state, taskList: { ...state.taskList, highlighted: "12" } };
+  const picked = after(onActive, "taskListHeld", { kind: "taskPicked", id: "12" });
+  expect(picked.editor).toBeNull();
+  expect(picked.taskList).toMatchObject({ following: "picked", highlighted: "12", note: null });
+});
+
 test("esc on a list a click picked follows again", () => {
   const following = after(viewing(), click("40"), "taskListEscaped");
   expect(following.taskList.following).toBe("following");
