@@ -7,7 +7,6 @@ import pytest
 
 from orbit.agent.domain.depth_notes import DepthNotes, PlannerNotes
 from orbit.agent.domain.habitat_waits import HabitatWait
-from orbit.agent.domain.repository_state import parse_review_count
 from orbit.agent.domain.reviews import (
     BatchSnapshot,
     Finding,
@@ -16,7 +15,6 @@ from orbit.agent.domain.reviews import (
     ReviewGroup,
     ReviewJob,
     ReviewTemplate,
-    SuperReviewCount,
 )
 from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.sessions import (
@@ -40,7 +38,6 @@ from orbit.protocol import (
     TaskState,
     Usage,
 )
-from tests.session_builders import review_count_json
 from tests.task_rows_helpers import reread
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -53,12 +50,6 @@ BUMP = (
 
 SESSION_V44 = FIXTURES / "session-v44.json"
 
-COUNT_CHANGED = (
-    "The saved review count format changed. Don't edit REVIEW_COUNT_V1: the counts orbits "
-    "have saved would read as 0, so keep reading them and pin the new format separately."
-)
-
-REVIEW_COUNT_V1 = '{"since_super":7}'
 
 USAGE = Usage(
     input_tokens=100,
@@ -461,12 +452,3 @@ def test_a_record_with_work_waiting_of_no_commits_is_unreadable() -> None:
     record["waiting"][0]["count"] = 0
     read = parse_record(json.dumps(record))
     assert isinstance(read, Unreadable) and read.reason.startswith("waiting.0.count:")
-
-
-def test_a_version_1_review_count_reads_as_its_count_with_no_last_super_commit() -> None:
-    assert parse_review_count(REVIEW_COUNT_V1) == SuperReviewCount(7)
-
-
-def test_a_review_count_is_written_in_the_version_1_format() -> None:
-    written = json.loads(review_count_json(7))
-    assert written == json.loads(REVIEW_COUNT_V1), COUNT_CHANGED

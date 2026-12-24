@@ -15,25 +15,10 @@ class Recovered:
 
 
 async def recover_parked(parked: ParkedEvents, log: SessionStore) -> list[Recovered]:
-    """Import every fallback file ``parked`` finds into ``log``, then delete it; a legacy file is
-    left alone unless ``log`` has its session. Raises :class:`RecoveryFailed` for the first file
-    that can't be read, imported or deleted, leaving it, or when the sessions can't be listed."""
-    files = await parked.parked()
-    owned = await _owned(log, [file for file in files if file.legacy])
-    return [
-        await _recover(parked, log, file)
-        for file in files
-        if not file.legacy or file.session_id in owned
-    ]
-
-
-async def _owned(log: SessionStore, legacy: list[ParkedFile]) -> set[str]:
-    if not legacy:
-        return set()
-    try:
-        return {session.id for session in await log.sessions()}
-    except StoreFailed as error:
-        raise RecoveryFailed(legacy[0].path, str(error)) from error
+    """Import every fallback file ``parked`` finds into ``log``, then delete it. Raises
+    :class:`RecoveryFailed` for the first file that can't be read, imported or deleted, leaving
+    it."""
+    return [await _recover(parked, log, file) for file in await parked.parked()]
 
 
 async def _recover(parked: ParkedEvents, log: SessionStore, file: ParkedFile) -> Recovered:

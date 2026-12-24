@@ -30,7 +30,6 @@ from orbit.agent.external.config_file import read_config
 from orbit.agent.external.directory_lister import DirectoryLister
 from orbit.agent.external.repository import RepositoryUnreadable, orbit_dir
 from orbit.agent.external.served_workspaces import ServedWorkspaces
-from orbit.agent.external.session_import import ImportBlocked
 from orbit.agent.external.sqlite_schema import StoreError
 from orbit.agent.external.sqlite_store import SqliteStore
 from orbit.agent.external.workspace_lock import WorkspaceLock
@@ -1290,7 +1289,6 @@ def failing_with(failure: Exception) -> Refusal:
 
 
 failing_store = failing_with(StoreError("The store failed."))
-failing_import = failing_with(ImportBlocked("Couldn't import /sessions: it's unreadable."))
 failing_recovery = failing_with(RecoveryFailed("/parked.jsonl", "it's unreadable"))
 
 
@@ -1300,7 +1298,7 @@ def chat_directories(tmp_path: Path, root: Path) -> Directories:
 
 @pytest.mark.parametrize(
     "refusal",
-    [invalid_config, unmakeable_lock, failing_store, failing_import, failing_recovery, outside_git],
+    [invalid_config, unmakeable_lock, failing_store, failing_recovery, outside_git],
 )
 def test_chat_and_a_frontend_add_refuse_a_workspace_saying_the_same_and_let_the_lock_go(
     refusal: Refusal,

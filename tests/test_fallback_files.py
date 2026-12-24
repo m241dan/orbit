@@ -206,14 +206,14 @@ async def test_a_workspace_sharing_the_repository_parks_none_of_anothers_files(
     assert await other.parked() == []
 
 
-async def test_a_legacy_repository_file_is_parked_by_its_session_as_legacy(
+async def test_a_repository_file_named_without_its_workspace_isnt_parked(
     files: FallbackFiles, tmp_path: Path
 ) -> None:
     repository = tmp_path / "repo" / ".git" / "orbit" / "fallback"
     repository.mkdir(parents=True)
     (repository / "s3.jsonl").write_text("")
 
-    assert await files.parked() == [ParkedFile(str(repository / "s3.jsonl"), "s3", legacy=True)]
+    assert await files.parked() == []
 
 
 async def test_with_no_fallback_directories_nothing_is_parked(files: FallbackFiles) -> None:

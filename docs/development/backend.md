@@ -85,8 +85,7 @@ review count, record moves and schedules' last-fired times in `orbit.db` in the 
 an orbit has a session open, `sqlite_schema` creating, migrating and opening the database,
 `sqlite_log` holding the events' log's statements, `sqlite_backup` copying it to a backup and `sqlite_errors` telling its errors apart;
 `directories` picks the state and config directories (`resolve_state_dir`,
-`resolve_config_dir`); `session_import` imports the session files
-older orbits saved in orbit's directory, under the names `session_files` gives. `WorkspaceLock`
+`resolve_config_dir`). `WorkspaceLock`
 (in `workspace_lock`) is the lock the orbit owning a repository holds.
 `ControlPlaneServer` (in `control_plane`) is the server adapter: it serves `ControlPlane`
 over a WebSocket (starlette on uvicorn, through `embedded_server`'s `EmbeddedServer`, which
@@ -270,5 +269,4 @@ its checkout catches up with that branch, and the notes on what earlier runs lef
 them again). `sessions` holds the rules of saved sessions: the `SessionRecord` and its format
 (versioned, with the oldest version still read, or why a record is unreadable), how the list of
 sessions summarizes and orders them, when one may be opened, renamed or deleted, and the
-notes and settings a resumed session starts with, and the note on sessions imported from an
-older orbit's files.
+notes and settings a resumed session starts with.

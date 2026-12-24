@@ -27,7 +27,6 @@ from orbit.agent.external.repository import (
     in_git_work_tree,
     orbit_dir,
 )
-from orbit.agent.external.session_import import ImportBlocked
 from orbit.agent.external.sqlite_schema import StoreError
 from orbit.agent.external.sqlite_store import SqliteStore
 from orbit.agent.external.store_startup import OpenedStore, open_workspace_store
@@ -424,7 +423,7 @@ def _orbit_dir(root: Path) -> Path:
 async def _open_view(
     store: SqliteStore, root: Path, *, owned: bool, opening: Opening
 ) -> OpenedStore:
-    with _raise_as_unavailable(StoreError, RepositoryUnreadable, ImportBlocked, RecoveryFailed):
+    with _raise_as_unavailable(StoreError, RepositoryUnreadable, RecoveryFailed):
         opened = await open_workspace_store(store, root, owned=owned)
         workspace_id = opened.store.workspace_id
         registry = WorkspaceRegistry(store)

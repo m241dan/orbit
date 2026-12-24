@@ -31,7 +31,7 @@ add <path>: <path> isn't a git repository, and Orbit runs agents only in git rep
 git init there.`, with nothing written in it), or a workspace whose configuration is invalid
 or whose repository git has no identity for commits in, with `unknown` for a path there's nothing
 at, and with `internal` when git can't be run to say whether it's a repository, orbit fails to make its lock, or fails partway through opening it in
-the store, importing its old sessions or recovering its fallback files, which may have changed
+the store or recovering its fallback files, which may have changed
 them.
 
 ```json

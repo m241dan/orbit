@@ -10,12 +10,10 @@ from orbit.agent.domain.repository_state import (
     parse_fired,
     parse_knowledge,
     parse_merge_holds,
-    parse_review_count,
     parse_sampled,
     sampled_json,
 )
-from orbit.agent.domain.reviews import KnowledgeCount, SuperReviewCount
-from tests.session_builders import review_count_json
+from orbit.agent.domain.reviews import KnowledgeCount
 
 
 def test_merge_holds_round_trip_through_json() -> None:
@@ -50,38 +48,6 @@ def test_merge_holds_saved_before_findings_held_merges_read_as_set_holds() -> No
 )
 def test_unreadable_merge_holds_are_none(text: str) -> None:
     assert parse_merge_holds(text) == ()
-
-
-def test_the_review_count_round_trips_through_json() -> None:
-    assert parse_review_count(review_count_json(7)) == SuperReviewCount(7)
-
-
-def test_the_review_count_and_last_super_commit_round_trip_through_json() -> None:
-    assert parse_review_count(review_count_json(7, "abc")) == SuperReviewCount(7, "abc")
-
-
-def test_the_review_count_and_its_sample_record_round_trip_through_json() -> None:
-    text = '{"since_super": 1, "super_reviews": 3, "sampled": {"a.py": 1, "b.py": 3}}'
-    assert parse_review_count(text) == SuperReviewCount(1, None, 3, {"a.py": 1, "b.py": 3})
-
-
-def test_a_review_count_saved_before_the_sample_was_kept_has_no_super_reviews_or_record() -> None:
-    assert parse_review_count(review_count_json(7, "abc")) == SuperReviewCount(7, "abc", 0, {})
-
-
-def test_an_unreadable_review_count_is_zero() -> None:
-    texts = (
-        "",
-        "{oops",
-        "[]",
-        '{"since_super": -1}',
-        '{"since_super": "many"}',
-        '{"since_super": 1, "last_super_commit": 5}',
-        '{"since_super": 1, "super_reviews": -1}',
-        '{"since_super": 1, "sampled": {"a.py": "often"}}',
-        '{"since_super": 1, "sampled": {"a.py": -1}}',
-    )
-    assert [parse_review_count(text) for text in texts] == [SuperReviewCount()] * 9
 
 
 def test_the_sample_record_round_trips_through_json() -> None:
@@ -142,10 +108,6 @@ TODAYS_HOLDS = (
 
 TODAYS_FIRED = '{"nightly":"2026-11-02T03:00:00Z","weekly":"2026-11-01T09:00:00+02:00"}'
 
-TODAYS_REVIEW_COUNT = (
-    '{"since_super":4,"last_super_commit":"abc","super_reviews":2,"sampled":{"a.py":1}}'
-)
-
 
 def test_todays_knowledge_reads_back_and_writes_the_same_json() -> None:
     count = KnowledgeCount({"knowledge-review": "abc"}, 2, {"docs/a.md": 1})
@@ -170,10 +132,6 @@ def test_todays_last_fired_times_read_back_and_write_the_same_json() -> None:
     }
     assert parse_fired(TODAYS_FIRED) == fired
     assert fired_json(fired) == TODAYS_FIRED
-
-
-def test_todays_review_count_reads_back() -> None:
-    assert parse_review_count(TODAYS_REVIEW_COUNT) == SuperReviewCount(4, "abc", 2, {"a.py": 1})
 
 
 def test_a_knowledge_count_with_an_unknown_key_is_none_counted() -> None:

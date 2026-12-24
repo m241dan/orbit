@@ -73,14 +73,6 @@ def _delete(path: Path) -> None:
         raise StoreFailed(word_os_error(error)) from error
 
 
-def _repository_file(path: Path, prefix: str) -> ParkedFile | None:
-    if path.stem.startswith(prefix):
-        return ParkedFile(str(path), path.stem.removeprefix(prefix))
-    if SEPARATOR in path.stem:
-        return None
-    return ParkedFile(str(path), path.stem, legacy=True)
-
-
 def remove_fallback_files(directories: Sequence[Path], workspace_id: str) -> int:
     """How many fallback files of the workspace ``workspace_id`` it deleted. Raises
     :class:`OSError` when one can't be."""
@@ -142,11 +134,9 @@ class FallbackFiles:
     def _parked(self) -> list[ParkedFile]:
         prefix = f"{self._workspace_id}{SEPARATOR}"
         state = sorted((self._state_dir / FALLBACK).glob(f"{prefix}*{SUFFIX}"))
-        repository = sorted((self._repository_dir / FALLBACK).glob(f"*{SUFFIX}"))
-        found = (_repository_file(path, prefix) for path in repository)
+        repository = sorted((self._repository_dir / FALLBACK).glob(f"{prefix}*{SUFFIX}"))
         return [
-            *(ParkedFile(str(path), path.stem.removeprefix(prefix)) for path in state),
-            *(file for file in found if file is not None),
+            ParkedFile(str(path), path.stem.removeprefix(prefix)) for path in state + repository
         ]
 
     async def read(self, file: ParkedFile) -> list[EventEnvelope]:

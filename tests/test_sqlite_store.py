@@ -2,7 +2,7 @@ import asyncio
 import logging
 import sqlite3
 from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import AbstractContextManager, closing, nullcontext
+from contextlib import closing
 from datetime import timedelta, timezone
 from pathlib import Path
 
@@ -23,7 +23,7 @@ from orbit.agent.domain.sessions import SavedWaiting, SessionRecord, Unreadable
 from orbit.agent.domain.storage_halt import StorageErrorKind
 from orbit.agent.external import sqlite_schema, sqlite_store
 from orbit.agent.external.sqlite_schema import StoreError
-from orbit.agent.external.sqlite_store import NewRows, SqliteStore
+from orbit.agent.external.sqlite_store import SqliteStore
 from orbit.protocol import EventEnvelope, Notice, ReportShown, TaskSpec, TaskState
 from tests.agent_fakes import settled
 from tests.git_repo import git
@@ -575,22 +575,6 @@ async def test_each_call_on_a_closed_store_has_its_own_failure(
             "the store is closed",
             StorageErrorKind.UNKNOWN,
         )
-
-
-def no_rows() -> AbstractContextManager[NewRows]:
-    return nullcontext(NewRows((), None))
-
-
-async def test_an_import_into_a_closed_store_fails_as_a_write(
-    open_store: Opener, state: Path, workspace: Path
-) -> None:
-    store = await open_store(workspace)
-    await store.close()
-    with pytest.raises(StorageFailed) as raised:
-        await store.insert_new(no_rows, nullcontext)
-    assert str(raised.value).endswith(f"{state / 'orbit.db'}: the store is closed")
-    assert raised.value.error == "the store is closed"
-    assert isinstance(raised.value.__cause__, sqlite3.ProgrammingError)
 
 
 async def test_a_read_that_falls_back_logs_why(

@@ -32,7 +32,6 @@ from orbit.protocol import (
     TaskState,
     Usage,
 )
-from orbit.wording import noun
 
 FORMAT_VERSION = 44
 
@@ -402,10 +401,3 @@ def runtime_changed_message(role: str, saved: str, runtime: str) -> str:
 
 def resumed_settings(saved: Settings, given: Settings, pinned: Collection[str]) -> Settings:
     return saved.updated({name: getattr(given, name) for name in pinned})
-
-
-def imported_note(count: int, sessions: str, folder: str) -> str:
-    return (
-        f"Imported {count} saved {noun(count, 'session')} from {sessions}; "
-        f"the old folder is now {folder}."
-    )

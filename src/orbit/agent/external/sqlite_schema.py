@@ -1,8 +1,8 @@
 import os
 import sqlite3
 import time
-from collections.abc import Callable, Iterator
-from contextlib import AbstractContextManager, contextmanager, nullcontext
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 from orbit.wording import word_os_error
@@ -229,17 +229,13 @@ class StoreError(Exception):
 
 
 @contextmanager
-def transaction(
-    connection: sqlite3.Connection,
-    committing: Callable[[], AbstractContextManager[None]] = nullcontext,
-) -> Iterator[None]:
-    """A transaction on ``connection`` around the block, committed inside ``committing()`` when it
-    ends and rolled back if anything fails, even a cancellation."""
+def transaction(connection: sqlite3.Connection) -> Iterator[None]:
+    """A transaction on ``connection`` around the block, committed when it ends and rolled back
+    if anything fails, even a cancellation."""
     try:
         connection.execute("BEGIN IMMEDIATE")
         yield
-        with committing():
-            connection.execute("COMMIT")
+        connection.execute("COMMIT")
     except BaseException:
         if connection.in_transaction:
             connection.execute("ROLLBACK")

@@ -3,12 +3,9 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from orbit.agent.application.recovery import recover_parked
-from orbit.agent.domain.sessions import imported_note
 from orbit.agent.domain.storage_halt import recovered_note
 from orbit.agent.external.fallback_files import FallbackFiles
 from orbit.agent.external.repository import orbit_dir
-from orbit.agent.external.session_files import SESSIONS
-from orbit.agent.external.session_import import import_session_files
 from orbit.agent.external.sqlite_store import SqliteStore, WorkspaceStore
 from orbit.agent.external.workspace_registry import WorkspaceRegistry
 
@@ -29,31 +26,23 @@ class OpenedStore:
 
 
 async def open_workspace_store(store: SqliteStore, root: Path, *, owned: bool) -> OpenedStore:
-    """The view of ``store`` for the workspace at ``root``, with the notes on what was imported into
-    it; an orbit that doesn't own it leaves its fallback files to the owner, which may still be
-    writing them.
+    """The view of ``store`` for the workspace at ``root``, with the notes on what was moved or
+    recovered into it; an orbit that doesn't own it leaves its fallback files to the owner, which
+    may still be writing them.
 
     Raises :class:`StoreError` if the workspace can't be registered, :class:`RepositoryUnreadable`
-    if git can't find orbit's directory in its repository, :class:`ImportBlocked` if the old
-    sessions can't be imported and :class:`RecoveryFailed` if a fallback file can't be recovered.
+    if git can't find orbit's directory in its repository and :class:`RecoveryFailed` if a
+    fallback file can't be recovered.
     """
     registered = await WorkspaceRegistry(store).find_or_register(str(root))
     view = store.workspace_view(registered.workspace_id)
     orbit = await asyncio.to_thread(orbit_dir, str(root))
     fallback = FallbackFiles(store.state_dir, registered.workspace_id, orbit)
     moved = [] if registered.note is None else [registered.note]
-    opened = OpenedStore(view, moved + await _imported(view, orbit, root), fallback, root)
+    opened = OpenedStore(view, moved, fallback, root)
     if not owned:
         return opened
     return replace(opened, notes=opened.notes + await opened.recover())
-
-
-async def _imported(store: WorkspaceStore, legacy: Path, root: Path) -> list[str]:
-    imported = await import_session_files(store, legacy)
-    if imported is None:
-        return []
-    sessions = str(_shown(legacy, root) / SESSIONS)
-    return [imported_note(imported.count, sessions, imported.folder)]
 
 
 async def _recovered(store: WorkspaceStore, fallback: FallbackFiles, root: Path) -> list[str]:

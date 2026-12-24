@@ -1,31 +1,19 @@
-import asyncio
 from pathlib import Path
 
 import pytest
 
-from orbit.agent.application.ports import ReadFailed, StoredSession
 from orbit.agent.application.recovery import RecoveryFailed
-from orbit.agent.domain.sessions import SessionRecord
-from orbit.agent.external import store_startup, workspace_registry
+from orbit.agent.external import workspace_registry
 from orbit.agent.external.repository import RepositoryUnreadable
-from orbit.agent.external.session_import import ImportBlocked, Imported
-from orbit.agent.external.sqlite_store import SqliteStore, WorkspaceStore
+from orbit.agent.external.sqlite_store import SqliteStore
 from orbit.agent.external.store_startup import OpenedStore, open_workspace_store
 from tests.store_views import (
-    WHEN,
-    held,
-    legacy_sessions,
     logged,
-    open_view,
+    old_sessions,
     park,
     park_in_state,
     parked_notice,
-    store_threads,
     workspace_id_of,
-)
-
-IMPORT_NOTE = (
-    "Imported 1 saved session from .orbit/sessions; the old folder is now sessions.imported."
 )
 
 
@@ -72,35 +60,26 @@ async def test_the_store_is_opened_with_the_workspaces_fallback_files(
         await store.close()
 
 
-async def test_old_session_files_are_imported_before_fallback_files_are_recovered(
-    state: Path, root: Path
-) -> None:
-    legacy_sessions(root / ".orbit")
-    path = await park_in_repository(state, root, 1)
+async def test_old_session_files_are_left_alone_and_unnoted(state: Path, root: Path) -> None:
+    sessions = old_sessions(root / ".orbit")
 
-    assert await opened_notes(state, root) == [
-        IMPORT_NOTE,
-        f"Recovered 1 event from {path.relative_to(root)} into the session's log.",
-    ]
-
-
-async def test_a_blocked_import_leaves_the_fallback_files_unrecovered(
-    state: Path, root: Path
-) -> None:
-    sessions = legacy_sessions(root / ".orbit")
-    path = await park_in_repository(state, root, 1)
-    with held(sessions / "abc.lock"), pytest.raises(ImportBlocked):
-        await opened_notes(state, root)
-
-    assert path.exists()
+    assert await opened_notes(state, root) == []
+    assert (sessions / "abc.json").exists()
+    assert not (root / ".orbit" / "sessions.imported").exists()
     assert await logged(state, root) == []
 
 
-async def test_an_import_of_old_session_files_is_noted_within_the_workspace(
+async def test_a_fallback_file_named_without_its_workspace_is_left_unread(
     state: Path, root: Path
 ) -> None:
-    legacy_sessions(root / ".orbit")
-    assert await opened_notes(state, root) == [IMPORT_NOTE]
+    path = park(root / ".orbit" / "fallback" / "s1.jsonl", 1)
+    scoped = await park_in_repository(state, root, 2)
+
+    assert await opened_notes(state, root) == [
+        f"Recovered 1 event from {scoped.relative_to(root)} into the session's log."
+    ]
+    assert path.exists()
+    assert await logged(state, root) == [parked_notice(2)]
 
 
 async def test_a_moved_repository_re_attached_is_noted_first(
@@ -111,14 +90,13 @@ async def test_a_moved_repository_re_attached_is_noted_first(
     old.mkdir()
     old_id = await workspace_id_of(state, old)
     old.rmdir()
-    legacy_sessions(root / ".orbit")
     store = await SqliteStore.open(state)
     try:
         opened = await open_workspace_store(store, root, owned=True)
     finally:
         await store.close()
     moved = f"Re-attached the sessions of {old}, which moved to {root}."
-    assert opened.store.workspace_id == old_id and opened.notes == [moved, IMPORT_NOTE]
+    assert opened.store.workspace_id == old_id and opened.notes == [moved]
 
 
 async def test_each_recovered_file_holding_new_events_is_noted(state: Path, root: Path) -> None:
@@ -166,35 +144,6 @@ async def test_a_parked_file_in_the_workspace_is_named_within_it(tmp_path: Path)
     ]
 
 
-async def test_a_failed_import_leaves_the_shared_store_open_for_other_workspaces(
-    state: Path, root: Path, tmp_path: Path
-) -> None:
-    sessions = legacy_sessions(root / ".orbit")
-    other = tmp_path / "other"
-    other.mkdir()
-    store = await SqliteStore.open(state)
-    try:
-        with held(sessions / "abc.lock"), pytest.raises(ImportBlocked):
-            await open_workspace_store(store, root, owned=True)
-        opened = await open_workspace_store(store, other, owned=True)
-        assert await opened.store.sessions() == []
-    finally:
-        await store.close()
-
-
-async def test_a_cancelled_import_is_cancelled(
-    monkeypatch: pytest.MonkeyPatch, state: Path, root: Path
-) -> None:
-    async def cancelled(store: WorkspaceStore, legacy_dir: Path) -> Imported | None:
-        raise asyncio.CancelledError
-
-    monkeypatch.setattr(store_startup, "import_session_files", cancelled)
-    with pytest.raises(asyncio.CancelledError):
-        await opened_notes(state, root)
-
-    assert store_threads() == []
-
-
 async def test_a_failed_recovery_keeps_the_fallback_file(state: Path, root: Path) -> None:
     path = await park_in_repository(state, root)
     path.write_text("not an envelope\n")
@@ -223,13 +172,6 @@ async def test_an_orbit_not_owning_the_workspace_leaves_its_fallback_files(
     assert await logged(state, root) == []
 
 
-async def test_an_orbit_not_owning_the_workspace_still_imports_old_session_files(
-    state: Path, root: Path
-) -> None:
-    legacy_sessions(root / ".orbit")
-    assert await opened_unowned(state, root) == [IMPORT_NOTE]
-
-
 async def test_recovering_later_imports_and_deletes_the_fallback_files_with_notes(
     state: Path, root: Path
 ) -> None:
@@ -245,52 +187,6 @@ async def test_recovering_later_imports_and_deletes_the_fallback_files_with_note
 
     assert not path.exists()
     assert await logged(state, root) == [parked_notice(1), parked_notice(2)]
-
-
-async def save_session(state: Path, root: Path, session_id: str) -> None:
-    store = await open_view(state, root)
-    try:
-        await store.save(SessionRecord(id=session_id, name="", created=WHEN, last_active=WHEN))
-    finally:
-        await store.close()
-
-
-async def test_a_legacy_file_is_recovered_by_the_workspace_with_its_session(
-    state: Path, root: Path
-) -> None:
-    await save_session(state, root, "s1")
-    path = park(root / ".orbit" / "fallback" / "s1.jsonl", 2, 1)
-
-    assert await opened_notes(state, root) == [
-        "Recovered 2 events from .orbit/fallback/s1.jsonl into the session's log."
-    ]
-    assert not path.exists()
-    assert await logged(state, root) == [parked_notice(1), parked_notice(2)]
-
-
-async def test_a_legacy_file_is_left_by_a_workspace_without_its_session(
-    state: Path, root: Path
-) -> None:
-    await save_session(state, root, "s2")
-    path = park(root / ".orbit" / "fallback" / "s1.jsonl", 1)
-
-    assert await opened_notes(state, root) == []
-    assert path.exists()
-    assert await logged(state, root) == []
-
-
-async def test_sessions_that_cant_be_listed_stop_the_recovery_of_a_legacy_file(
-    monkeypatch: pytest.MonkeyPatch, state: Path, root: Path
-) -> None:
-    async def unlisted(store: WorkspaceStore) -> list[StoredSession]:
-        raise ReadFailed("The sessions can't be listed.")
-
-    monkeypatch.setattr(WorkspaceStore, "sessions", unlisted)
-    path = park(root / ".orbit" / "fallback" / "s1.jsonl", 1)
-    with pytest.raises(RecoveryFailed, match="The sessions can't be listed"):
-        await opened_notes(state, root)
-
-    assert path.exists()
 
 
 async def test_a_repository_git_cant_read_stops_the_opening(state: Path, root: Path) -> None:

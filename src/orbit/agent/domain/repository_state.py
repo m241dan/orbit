@@ -14,7 +14,7 @@ from pydantic import (
 )
 
 from orbit.agent.domain.merge_holds import AnyHold, FindingHold, Hold
-from orbit.agent.domain.reviews import KnowledgeCount, SuperReviewCount
+from orbit.agent.domain.reviews import KnowledgeCount
 
 type _HoldKind = Literal["set", "finding"]
 
@@ -22,7 +22,6 @@ _SAMPLED: TypeAdapter[dict[str, int]] = TypeAdapter(dict[str, NonNegativeInt])
 
 _FIRED: TypeAdapter[dict[str, datetime]] = TypeAdapter(dict[str, AwareDatetime])
 
-_REVIEW_COUNT: TypeAdapter[SuperReviewCount] = TypeAdapter(SuperReviewCount)
 
 _KNOWLEDGE: TypeAdapter[KnowledgeCount] = TypeAdapter(KnowledgeCount)
 
@@ -54,13 +53,6 @@ _HOLDS: TypeAdapter[tuple[AnyHold, ...]] = TypeAdapter(
         ...,
     ]
 )
-
-
-def parse_review_count(text: str) -> SuperReviewCount:
-    try:
-        return _REVIEW_COUNT.validate_json(text)
-    except ValidationError:
-        return SuperReviewCount()
 
 
 def knowledge_json(count: KnowledgeCount) -> str:

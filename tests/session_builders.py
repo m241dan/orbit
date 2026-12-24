@@ -1,4 +1,3 @@
-import json
 from datetime import UTC, datetime
 from typing import Any
 
@@ -117,8 +116,3 @@ def store_logging(*logged: EventEnvelope) -> FakeStore:
     store = FakeStore()
     store.logged = list(logged)
     return store
-
-
-def review_count_json(count: int, last_super_commit: str | None = None) -> str:
-    last = {} if last_super_commit is None else {"last_super_commit": last_super_commit}
-    return json.dumps({"since_super": count} | last)

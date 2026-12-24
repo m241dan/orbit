@@ -426,35 +426,6 @@ def test_a_transaction_whose_block_raises_is_rolled_back() -> None:
         assert connection.execute("SELECT count(*) FROM t").fetchone() == (0,)
 
 
-def test_a_transaction_commits_inside_the_committing_context() -> None:
-    seen: list[str] = []
-
-    @contextmanager
-    def committing() -> Iterator[None]:
-        seen.append(f"before, in a transaction: {connection.in_transaction}")
-        yield
-        seen.append(f"after, in a transaction: {connection.in_transaction}")
-
-    with scratch() as connection:
-        with transaction(connection, committing):
-            connection.execute("INSERT INTO t VALUES (1)")
-        assert connection.execute("SELECT count(*) FROM t").fetchone() == (1,)
-    assert seen == ["before, in a transaction: True", "after, in a transaction: False"]
-
-
-def test_a_transaction_whose_commit_is_refused_is_rolled_back() -> None:
-    @contextmanager
-    def refusing() -> Iterator[None]:
-        raise RuntimeError("not now")
-        yield
-
-    with scratch() as connection:
-        with pytest.raises(RuntimeError, match="not now"), transaction(connection, refusing):
-            connection.execute("INSERT INTO t VALUES (1)")
-        assert not connection.in_transaction
-        assert connection.execute("SELECT count(*) FROM t").fetchone() == (0,)
-
-
 async def test_a_version_17_database_upgrades_its_review_counts_with_no_knowledge_count(
     monkeypatch: pytest.MonkeyPatch, state: Path, workspace: Path
 ) -> None:

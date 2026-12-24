@@ -6,8 +6,6 @@ covers:
   - src/orbit/agent/application/keeper.py
   - src/orbit/agent/external/sqlite_store.py
   - src/orbit/agent/external/sqlite_schema.py
-  - src/orbit/agent/external/session_import.py
-  - src/orbit/agent/external/session_files.py
 ---
 
 # Saving sessions
@@ -26,8 +24,8 @@ session it can't read.
 `SqliteStore` keeps them in `orbit.db` in the state directory: `--state-dir`, else
 `$ORBIT_STATE_DIR`, else `$XDG_STATE_HOME/orbit`, else `~/.local/state/orbit`. One database serves
 every repository, with each session keyed by its workspace, so the checkout never sees them.
-Sessions an older orbit saved as files are imported once, at startup (see
-[Importing older orbits' sessions](../storage/importing-old-sessions.md)).
+Sessions an older orbit saved as files, in a `sessions` folder in orbit's directory, are left
+alone and never read.
 
 ## Writes
 

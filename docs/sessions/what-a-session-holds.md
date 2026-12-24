@@ -105,6 +105,5 @@ The domain module holds the rules (the record and its format, summaries, when a 
 opened, renamed or deleted, crash recovery) without I/O. The application's `SessionKeeper` decides
 when to save and drives switches through the `SessionStore` port, and `SqliteStore` in
 `sqlite_store` is the adapter, with `sqlite_schema` to create, migrate and open the database,
-`sqlite_log` for the event log's statements, `sqlite_backup` to back it up, `session_locks` for
-the locks and `session_import` to import an older orbit's files once; `session_files` only names
-those files.
+`sqlite_log` for the event log's statements, `sqlite_backup` to back it up and `session_locks` for
+the locks.

@@ -28,7 +28,7 @@ directory outside a git repository, refused with
 `<path> isn't a git repository, and Orbit runs agents only in git repositories; run git init there.`
 and nothing written in it, an
 invalid `.orbit/config.toml`, no git identity for commits, a lock that can't be made or sessions
-that can't be opened or imported, or no git on `PATH`, whose message ends
+that can't be opened, or no git on `PATH`, whose message ends
 `Install git or put it on PATH: orbit needs it to work in a repository.`), which is left as it was rather than added, as are those added with it. A workspace added
 earlier whose directory has gone since, or that can't be served for any of those reasons, is
 skipped, with a warning naming it and why, and the rest are served; the warning of one that's no

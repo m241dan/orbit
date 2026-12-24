@@ -860,17 +860,13 @@ class Fallback(Protocol):
 
 @dataclass(frozen=True)
 class ParkedFile:
-    """A ``legacy`` file is named by its session alone, as earlier orbits named it, so it may be
-    another workspace's."""
-
     path: str
     session_id: str
-    legacy: bool = False
 
 
 class ParkedEvents(Protocol):
     async def parked(self) -> list[ParkedFile]:
-        """Every fallback file of this workspace, and every legacy one that may be."""
+        """Every fallback file of this workspace."""
         ...
 
     async def read(self, file: ParkedFile) -> list[EventEnvelope]:

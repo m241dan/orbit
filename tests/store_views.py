@@ -1,5 +1,3 @@
-import fcntl
-import os
 import sqlite3
 import threading
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
@@ -115,21 +113,11 @@ def record(session_id: str = "abc", name: str = "Oct 17 14:30") -> SessionRecord
 SAVED = record(name="auth rework")
 
 
-def legacy_sessions(orbit_dir: Path) -> Path:
+def old_sessions(orbit_dir: Path) -> Path:
     sessions = orbit_dir / "sessions"
     sessions.mkdir(parents=True)
     (sessions / "abc.json").write_text(record_json(SAVED))
     return sessions
-
-
-@contextmanager
-def held(lock: Path) -> Iterator[None]:
-    fd = os.open(lock, os.O_RDWR | os.O_CREAT)
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
-        yield
-    finally:
-        os.close(fd)
 
 
 @contextmanager

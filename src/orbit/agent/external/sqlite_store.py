@@ -3,7 +3,6 @@ import logging
 import sqlite3
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime
 from itertools import groupby
@@ -74,24 +73,10 @@ logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
-class SessionRow:
-    id: str
-    name: str
-    last_active: str
-    record: str
-
-
-@dataclass(frozen=True)
 class SavedText:
     id: str
     record: str
     tasks: tuple[str, ...]
-
-
-@dataclass(frozen=True)
-class NewRows:
-    rows: tuple[SessionRow, ...]
-    review_count: SuperReviewCount | None
 
 
 _REVIEW_COLUMNS = "since_super, last_super_commit, super_reviews, sampled, knowledge"
@@ -475,23 +460,6 @@ class SqliteStore:
         message = "Couldn't add up the usage in"
         return await self._or_raise(message, self._log(sqlite_usage.totals), today_start)
 
-    async def insert_new(
-        self,
-        workspace: str,
-        reading: Callable[[], AbstractContextManager[NewRows]],
-        committing: Callable[[], AbstractContextManager[None]],
-    ) -> int:
-        """Save the session rows ``reading()`` gives whose ids aren't saved yet, and its review
-        count unless one is, in one transaction committed inside ``committing()`` while
-        ``reading()`` is held, and rolled back if anything fails; returns how many it saved.
-        Raises :class:`StorageFailed` when the database fails, and whatever ``reading`` or
-        ``committing`` raises.
-        """
-        message = "Couldn't import the sessions into"
-        return await self._or_raise(
-            message, self._insert_new, workspace, reading, committing, write=True
-        )
-
     async def backup(self, target: Path) -> None:
         """Copy the database to ``target`` with SQLite's online backup, safe while another orbit
         uses it, replacing any file there only once the copy is whole. Raises
@@ -642,32 +610,6 @@ class SqliteStore:
             WHERE workspace_id = ? AND session_id = ? AND task_id = ?""",
             [(workspace, session_id, task_id) for task_id in changed.removed],
         )
-
-    def _insert_new(
-        self,
-        workspace: str,
-        reading: Callable[[], AbstractContextManager[NewRows]],
-        committing: Callable[[], AbstractContextManager[None]],
-    ) -> int:
-        with reading() as new, transaction(self._db, committing):
-            saved = sum(self._insert_row(workspace, row) for row in new.rows)
-            if new.review_count is not None:
-                self._db.execute(
-                    f"""INSERT INTO reviews (workspace_id, {_REVIEW_COLUMNS})
-                    VALUES (?, ?, ?, ?, ?, ?)
-                    ON CONFLICT (workspace_id) DO NOTHING""",
-                    (workspace, *_review_columns(new.review_count)),
-                )
-        return saved
-
-    def _insert_row(self, workspace: str, row: SessionRow) -> int:
-        cursor = self._db.execute(
-            """INSERT INTO sessions (workspace_id, id, name, last_active, record)
-            VALUES (?, ?, ?, ?, ?)
-            ON CONFLICT (workspace_id, id) DO NOTHING""",
-            (workspace, row.id, row.name, row.last_active, row.record),
-        )
-        return cursor.rowcount
 
     def _load(self, workspace: str, session_id: str) -> SessionRecord | Unreadable:
         row = self._db.execute(
@@ -943,10 +885,3 @@ class WorkspaceStore:
 
     async def save_habitat_proof(self, proof: HabitatProof) -> int:
         return await self._store.save_habitat_proof(self._id, proof)
-
-    async def insert_new(
-        self,
-        reading: Callable[[], AbstractContextManager[NewRows]],
-        committing: Callable[[], AbstractContextManager[None]],
-    ) -> int:
-        return await self._store.insert_new(self._id, reading, committing)
