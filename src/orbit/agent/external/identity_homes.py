@@ -17,6 +17,7 @@ from orbit.agent.domain.mounts import (
     find_identity_root,
     find_state_layout,
 )
+from orbit.wording import word_os_error
 
 PRIVATE_FILE = 0o600
 
@@ -55,8 +56,8 @@ class IdentityHomes:
         return str(root)
 
 
-def _word_error(error: OSError | sqlite3.Error) -> str | None:
-    return error.strerror if isinstance(error, OSError) else str(error)
+def _word_error(error: OSError | sqlite3.Error) -> str:
+    return word_os_error(error) if isinstance(error, OSError) else str(error)
 
 
 def _make_private_directories(base: Path, path: Path) -> Path:

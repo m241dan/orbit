@@ -9,6 +9,7 @@ from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.layers import PACKAGE, Layer
 from orbit.agent.domain.skills import SkillFile
 from orbit.agent.external.skill_files import SKILL_DIRECTORY, read_skill_library
+from tests.traversable_fakes import BrokenTraversable
 
 
 def skill_md(name: str) -> str:
@@ -230,3 +231,17 @@ def test_a_project_folder_that_cant_be_listed_is_refused_naming_it(tmp_path: Pat
             read_skill_library(str(tmp_path))
     finally:
         folder.chmod(0o755)
+
+
+def test_a_folder_that_cant_be_listed_for_a_reason_with_no_code_is_refused_with_it() -> None:
+    folder = BrokenTraversable("skills", OSError("boom"))
+    with pytest.raises(ConfigError, match=r"^skills: couldn't be listed: boom\.$"):
+        read_skill_library("/nonexistent", folder)
+
+
+def test_a_file_that_cant_be_read_for_a_reason_with_no_code_is_refused_with_it() -> None:
+    tests = BrokenTraversable("tests.md", OSError("boom"))
+    python = BrokenTraversable("python", OSError("unused"), [tests])
+    skills = BrokenTraversable("skills", OSError("unused"), [python])
+    with pytest.raises(ConfigError, match=r"^tests\.md: couldn't be read: boom\.$"):
+        read_skill_library("/nonexistent", skills)

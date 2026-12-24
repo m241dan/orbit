@@ -852,6 +852,59 @@ def test_hand_written_joins_are_found_however_they_are_quoted() -> None:
     assert _hand_written_joins(source) == [3, 4, 8, 9, 10]
 
 
+STRERROR_READ = re.compile(r"\.strerror\b(?!\s*\()")
+STRERROR_EMBEDDED = ("agent/external/podman_runner.py", "{error.strerror or error}")
+
+
+def _strerror_reads(source: str) -> list[tuple[int, str]]:
+    return [
+        (number, line)
+        for number, line in enumerate(source.splitlines(), start=1)
+        if STRERROR_READ.search(line)
+    ]
+
+
+def _may_read_strerror(module: str, line: str) -> bool:
+    embedded_module, embedded_part = STRERROR_EMBEDDED
+    return (
+        module == "wording.py"
+        or re.fullmatch(r"agent/external/skills/[^/]+/scripts/.+", module) is not None
+        or (module == embedded_module and embedded_part in line)
+    )
+
+
+def test_no_module_but_the_shared_wording_words_an_os_error_by_hand() -> None:
+    reads = [
+        f"{module}:{number}"
+        for path in sorted(SOURCE.rglob("*.py"))
+        for module in [path.relative_to(SOURCE).as_posix()]
+        for number, line in _strerror_reads(path.read_text())
+        if not _may_read_strerror(module, line)
+    ]
+    assert not reads, f"{', '.join(reads)} read strerror; use orbit.wording.word_os_error"
+
+
+def test_strerror_reads_are_found_but_not_calls_to_os_strerror() -> None:
+    source = (
+        '    raise ConfigError(f"{path}: {error.strerror}.")\n'
+        "    return error.strerror or str(error)\n"
+        "    reason = exc.strerror\n"
+        "    raise OSError(number, os.strerror(number), program)\n"
+        "    return word_os_error(error)\n"
+    )
+    assert [number for number, _ in _strerror_reads(source)] == [1, 2, 3]
+
+
+def test_strerror_reads_are_allowed_only_where_they_cant_use_the_shared_wording() -> None:
+    line = '    raise ConfigError(f"{path}: {error.strerror}.")'
+    embedded = '    sys.stderr.write(f"Could not start: {error.strerror or error}\\n")'
+    assert _may_read_strerror("wording.py", line)
+    assert _may_read_strerror("agent/external/skills/cpp/scripts/check_includes.py", line)
+    assert _may_read_strerror("agent/external/podman_runner.py", embedded)
+    assert not _may_read_strerror("agent/external/podman_runner.py", line)
+    assert not _may_read_strerror("agent/external/skill_files.py", line)
+
+
 HAND_WRITTEN_PLURAL = re.compile(r"""['"]\)? if [^=]*== 1 else f?(['"]|\()""")
 INFLECTING_PLURALS = frozenset(
     {

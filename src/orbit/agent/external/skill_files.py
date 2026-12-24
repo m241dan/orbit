@@ -6,6 +6,7 @@ from pathlib import Path
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.layers import PACKAGE, Layer
 from orbit.agent.domain.skills import SkillFile, SkillFolder, SkillLibrary, load_skill_library
+from orbit.wording import word_os_error
 
 SKILL_DIRECTORY = files(__package__) / "skills"
 
@@ -65,7 +66,7 @@ def _visible(folder: Traversable) -> Iterator[Traversable]:
     try:
         entries = tuple(folder.iterdir())
     except OSError as error:
-        raise ConfigError(f"{folder}: couldn't be listed: {error.strerror}.") from None
+        raise ConfigError(f"{folder}: couldn't be listed: {word_os_error(error)}.") from None
     return (entry for entry in entries if not entry.name.startswith("."))
 
 
@@ -73,7 +74,7 @@ def _read_file(path: Traversable, layer: LayerOf) -> SkillFile:
     try:
         text = path.read_bytes().decode("utf-8")
     except OSError as error:
-        raise ConfigError(f"{path}: couldn't be read: {error.strerror}.") from None
+        raise ConfigError(f"{path}: couldn't be read: {word_os_error(error)}.") from None
     except UnicodeDecodeError:
         raise ConfigError(f"{path}: isn't UTF-8 text.") from None
     return SkillFile(text=text, layer=layer(str(path)), location=str(path))

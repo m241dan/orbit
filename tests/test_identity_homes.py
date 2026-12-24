@@ -261,3 +261,15 @@ async def test_a_copy_that_fails_leaves_no_temporary_file(
     assert [path.name for path in (state / "homes" / "orbit-agent" / "claude").iterdir()] == [
         ".seeding"
     ]
+
+
+async def test_a_failure_with_no_code_fails_with_its_message(
+    state: Path, own_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(source: object, target: object) -> None:
+        raise OSError("boom")
+
+    monkeypatch.setattr(os, "replace", refuse)
+
+    with pytest.raises(IdentityStateFailed, match=r"orbit-agent's claude state in .*: boom$"):
+        await IdentityHomes(state, own_home).prepare("orbit-agent", "claude")
