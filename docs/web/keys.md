@@ -232,9 +232,10 @@ Beyond the three `alt` keys standing in for `ctrl+t`, `ctrl+w` and `ctrl+n`:
 `?` opens a dialog, Keyboard shortcuts, listing every key of the table above by group, in three
 columns, each key as a badge: Moving, Running, Settings and lists, Conversation, Flow, Detail
 pane, Task list, Agents, Pickers, Batches, Reports and Dialogs (`listShortcutGroups` in
-`web/src/view/shortcuts.ts`, drawn by `web/src/ui/ShortcutSheet.tsx`). Each group stays whole in
-one column, the columns taking runs of groups in order, balanced by entry count
-(`splitShortcutColumns`), and filled from the left, so no column before a filled one is empty.
+`web/src/view/shortcuts.ts`, drawn by `web/src/ui/ShortcutSheet.tsx`). The groups go straight
+into the sheet's body, a CSS multi-column of three (`.shortcuts-body` in `web/src/app/app.css`),
+which fills the columns in order, balancing their heights, and keeps each group whole in one
+column (`break-inside: avoid`).
 The sheet fits the viewport: its head, the title, filter box and Close,
 stays put while its body scrolls. Under its title it says
 `Browsers keep ctrl+t, ctrl+w and ctrl+n, so those keys are alt+t, alt+w and alt+n here.`

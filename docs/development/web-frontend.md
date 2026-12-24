@@ -24,8 +24,8 @@ indent, lines of at most 100, cognitive complexity at most 6). Messages render a
 react-markdown, remark-gfm and rehype-highlight, the detail pane highlights code with lowlight,
 and batch files are read as TOML with smol-toml.
 Every dependency is pinned exactly. Its look comes from the redesign's stylesheets,
-`web/src/app/orbit.css` and `alt.css`, copied verbatim from `design/web-redesign/` and left out of
-Biome's checks, then `shell.css`, the columns' drawers and the nav's buttons, then `app.css`,
+`web/src/app/orbit.css` and `alt.css`, copied from `design/web-redesign/` (`alt.css` keeping only
+the rules the app's components use) and left out of Biome's checks, then `shell.css`, the columns' drawers and the nav's buttons, then `app.css`,
 the rules of the app's components that those lack, on `orbit.css`'s variables (see
 [The web app's shell](../web/shell.md#the-code)). No font files are bundled.
 It connects to the control plane, lists the served workspaces, attaches to one picked in the
@@ -167,7 +167,7 @@ so neither can drift from the models; `exports.test.ts` holds that every `$defs`
 is exported as an interface or a type, and that nothing else is but `ProtocolMessages` and
 `PROTOCOL_VERSION`. A test in `generate.test.ts` pins the whole text `generate` makes for a small
 schema, so the options it passes json-schema-to-typescript (no index signatures, double quotes)
-can't change unnoticed. `src/protocol/index.ts` re-exports what the app uses. After
+can't change unnoticed. `src/protocol/index.ts` re-exports every generated type (`export type *`) and `PROTOCOL_VERSION`, and `index.test.ts` holds that it exports no other value. After
 changing the protocol's models, regenerate the schema, then the types:
 
 ```sh

@@ -701,20 +701,21 @@ aside.panel > .panel-body > .card.task-list {
 }
 
 .shortcuts-body {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: block;
+  column-count: 3;
   column-gap: 28px;
-  align-items: start;
   min-height: 0;
   overflow-y: auto;
   padding-bottom: var(--space-5);
   font-size: 13px;
 }
 
-.shortcut-column {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
+.shortcut-group {
+  break-inside: avoid;
+}
+
+.shortcut-group + .shortcut-group {
+  margin-top: var(--space-4);
 }
 
 .shortcut-group .nav-section {

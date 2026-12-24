@@ -226,8 +226,9 @@ beside it, or the button again closes it.
 
 ## The code
 
-`web/src/app/orbit.css` and `alt.css` are the redesign's stylesheets, copied verbatim from
-`design/web-redesign/` and left out of Biome's checks; `shell.css` adds what the columns need
+`web/src/app/orbit.css` and `alt.css` are the redesign's stylesheets, copied from
+`design/web-redesign/`, `alt.css` keeping only the rules the app's components use, and left out of
+Biome's checks; `shell.css` adds what the columns need
 beyond them (the drawers' media queries, the nav's buttons, the lone page, the inspector), and
 `app.css` holds the rules of the app's components that those three lack, on `orbit.css`'s
 variables, such as the markdown and code highlighting, the timeline's marked entry, the right

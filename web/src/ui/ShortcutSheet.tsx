@@ -7,7 +7,6 @@ import {
   SHORTCUTS_TITLE,
   type ShortcutEntry,
   type ShortcutGroup,
-  splitShortcutColumns,
 } from "../view/shortcuts";
 import { Dialog } from "./Dialog";
 import { Kbd } from "./Kbd";
@@ -49,21 +48,12 @@ export function ShortcutSheet({
             </button>
           </div>
           <div className="dialog-body shortcuts-body">
-            {groups.length === 0 ? <p className="hint">{NO_SHORTCUTS}</p> : drawColumns(groups)}
+            {groups.length === 0 ? <p className="hint">{NO_SHORTCUTS}</p> : groups.map(drawGroup)}
           </div>
         </>
       )}
     </Dialog>
   );
-}
-
-function drawColumns(groups: readonly ShortcutGroup[]) {
-  return splitShortcutColumns(groups).map((column, index) => (
-    // biome-ignore lint/suspicious/noArrayIndexKey: the columns are fixed, three in place
-    <div key={index} className="shortcut-column">
-      {column.map(drawGroup)}
-    </div>
-  ));
 }
 
 function drawGroup(group: ShortcutGroup) {

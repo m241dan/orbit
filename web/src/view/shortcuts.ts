@@ -187,27 +187,3 @@ export function filterShortcutGroups(
     }))
     .filter((group) => group.entries.length > 0);
 }
-
-const COLUMNS = 3;
-
-/**
- * Balanced by entry count: a group goes to the column its middle entry falls in, but never right
- * of its own place, nor more than one column right of the group before, so no column is skipped.
- */
-export function splitShortcutColumns(groups: readonly ShortcutGroup[]): ShortcutGroup[][] {
-  const sizes = groups.map((group) => group.entries.length);
-  const total = Math.max(
-    sizes.reduce((sum, size) => sum + size, 0),
-    1,
-  );
-  const middles = sizes.map(
-    (size, index) => sizes.slice(0, index).reduce((sum, before) => sum + before, 0) + size / 2,
-  );
-  const cuts = middles.map((middle) => Math.floor((middle * COLUMNS) / total));
-  const cutsAtMostOnePastThePlaceBefore = cuts.map((_, index) =>
-    Math.min(index, ...cuts.slice(0, index + 1).map((cut, before) => cut + index - before)),
-  );
-  return Array.from({ length: COLUMNS }, (_, column) =>
-    groups.filter((_, index) => cutsAtMostOnePastThePlaceBefore[index] === column),
-  );
-}
