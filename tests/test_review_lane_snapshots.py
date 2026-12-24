@@ -3,6 +3,7 @@ import asyncio
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.ports import Reply, TreeFailed
 from orbit.agent.application.workspace_host import WorkspaceHost
+from orbit.agent.domain.endings import QUEUED_FOR_RETIRED_ROLE
 from orbit.agent.domain.reviews import (
     DIFF_HELD,
     BatchSnapshot,
@@ -263,6 +264,44 @@ async def test_an_interrupted_reviews_queued_review_is_told_what_landed_since_as
     assert f"{LANDED}\n- Add B\n\n" in brief
     assert f"{LANDED}\n- Add B\n\n" in last_of(TasksChanged, events).tasks[-1].task.prompt
     assert tree.asked_since == [("3", None)]
+
+
+def finished_review(
+    status: TaskStatus, reason: str | None, *suggestions: TaskStatus
+) -> tuple[TaskState, ...]:
+    review = task("2", "reviewer", status, "review").model_copy(update={"reason": reason})
+    return (task("1", "coder", "completed"), review, *crashed(*suggestions)[2:])
+
+
+async def test_a_restored_batch_whose_review_an_upgrade_cancelled_is_closed() -> None:
+    tasks = finished_review("cancelled", QUEUED_FOR_RETIRED_ROLE)
+    session, _, store, events = await reopened(tasks, reviewing())
+    assert reviews_of(store).planner.batches == {}
+    assert last_of(Snapshot, events).review == ReviewStatus(paused=False, open_batches=0)
+    assert snapshot_statuses(events) == ["completed", "cancelled"]
+    await session.close()
+
+
+async def test_a_restored_batch_whose_review_is_done_queues_its_follow_up_review() -> None:
+    snapshot = reviewing("3", finished=frozenset({"3"}))
+    tasks = finished_review("completed", "Done", "completed")
+    session, launcher, store, events = await reopened(tasks, snapshot)
+    await quiet_within(0.05)
+    assert launcher.launches == []
+    added = last_of(Snapshot, events).tasks[-1]
+    assert (added.id, added.task.role, added.status) == ("4", "reviewer", "pending")
+    assert reviews_of(store).batches == {"4": "batch-2"}
+    assert last_of(Snapshot, events).review == ReviewStatus(paused=False, open_batches=1)
+    await session.close()
+
+
+async def test_a_restored_batch_whose_review_is_pending_stays_open_and_queued() -> None:
+    session, launcher, store, events = await reopened(finished_review("pending", None), reviewing())
+    assert reviews_of(store).planner.batches["batch-1"].filling is True
+    assert last_of(Snapshot, events).review == ReviewStatus(paused=False, open_batches=1)
+    assert snapshot_statuses(events) == ["completed", "pending"]
+    assert launcher.launches == []
+    await session.close()
 
 
 QUEUED = (task("1", "coder", "completed"), task("2", "reviewer", "pending", "review"))

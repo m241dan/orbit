@@ -289,6 +289,21 @@ def runnable_tasks(tasks: Iterable[TaskState]) -> set[str]:
     return {state.id for state in tasks if state.status not in ENDED_FOR_GOOD_STATUSES}
 
 
+def find_finished_bookings(
+    batches: Mapping[str, str],
+    groups: Collection[str],
+    filling: Callable[[str], bool],
+    finished: Callable[[str], bool],
+) -> dict[str, str]:
+    """The review booked into each batch still filling, with no group, whose review is
+    ``finished``, by batch: restored, it would never be ended otherwise."""
+    return {
+        batch: task
+        for task, batch in batches.items()
+        if filling(batch) and batch not in groups and finished(task)
+    }
+
+
 def kept_bookings(
     batches: Mapping[str, str],
     jobs: Mapping[str, ReviewJob],

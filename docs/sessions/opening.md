@@ -6,6 +6,7 @@ covers:
   - src/orbit/agent/domain/sessions.py
   - src/orbit/agent/application/switcher.py
   - src/orbit/agent/application/keeper.py
+  - src/orbit/agent/application/review_lane.py
 ---
 
 # Opening a session
@@ -17,7 +18,9 @@ Opening a session never starts work by itself: its pending tasks wait for `ctrl+
 A task that was running or being verified when the session was last saved (orbit crashed, say)
 comes back cancelled, so the next run picks it up again, and orbit says how many were interrupted.
 An interrupted review ends as a cancelled one does: if its batch is then due a review, one is
-queued for the next run.
+queued for the next run. So does a review saved still suggesting into its batch but already
+finished, or gone from the board, such as one an older orbit cancelled at an upgrade: its batch
+closes as the session opens, rather than staying open with its work never reviewed.
 
 ## Tasks ended at an upgrade
 

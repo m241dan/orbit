@@ -75,6 +75,7 @@ from orbit.agent.domain.reviews import (
     drop_diff,
     fan_in_due,
     fan_in_due_again,
+    find_finished_bookings,
     finding_refusal,
     finished_fields,
     finished_values,
@@ -283,6 +284,12 @@ class ReviewLane:
         self._status = self.status
 
     async def _settle_restored(self) -> None:
+        finished = find_finished_bookings(
+            self._batch_by_review, self._group_by_batch, self.planner.filling, self._finished
+        )
+        for batch, task_id in finished.items():
+            await self._end_quietly(task_id, batch)
+            await self._hooks.changed()
         for batch, saved_group in tuple(self._group_by_batch.items()):
             if self.planner.filling(batch):
                 await self._settle_filling(batch, self._with_finished(batch, saved_group))
