@@ -6,7 +6,7 @@ import sys
 import tempfile
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from ipaddress import IPv4Network
 from pathlib import Path
 from typing import Literal, assert_never
@@ -68,8 +68,10 @@ from orbit.agent.domain.runner_rules import (
     FORWARDED_SIGNALS,
     IMAGE_ID_PREFIX,
     IMAGE_NOT_KNOWN_MESSAGE,
+    ContainerStart,
     ListedImage,
     PodmanForTests,
+    PodMemberStart,
     StartPlace,
     StatsUnreadable,
     build_build_arguments,
@@ -83,6 +85,7 @@ from orbit.agent.domain.runner_rules import (
     build_owner_arguments,
     build_pod_list_arguments,
     build_pod_remove_arguments,
+    build_pod_start,
     build_processes_arguments,
     build_remove_arguments,
     build_signal_arguments,
@@ -261,7 +264,7 @@ class PodmanRunner:
         granted = self._grant_test_access((spec,))[0]
         sources = {**real_sources, **list_test_sources(self._test_podman)}
         container_id = (
-            await self._run(build_start_arguments("container", granted, self._place(), sources))
+            await self._run(build_start_arguments(ContainerStart(granted, sources), self._place()))
         ).strip()
         if not container_id:
             raise PodmanFailed("podman run printed no container id")
@@ -282,7 +285,7 @@ class PodmanRunner:
         and what it started."""
         real_sources = self._check_pod(specs, labels)
         granted = self._grant_test_access(specs)
-        create = build_start_arguments("pod", replace(specs[0], labels=labels), self._place(), {})
+        create = build_start_arguments(build_pod_start(specs, labels), self._place())
         pod_id = (await self._run(create)).strip()
         if not pod_id:
             raise PodmanFailed("podman pod create printed no pod id")
@@ -317,9 +320,7 @@ class PodmanRunner:
         self, pod_id: str, spec: ContainerSpec, real_sources: Mapping[str, str]
     ) -> str:
         sources = {**real_sources, **list_test_sources(self._test_podman)}
-        arguments = build_start_arguments(
-            "pod member", spec, replace(self._place(), pod_id=pod_id), sources
-        )
+        arguments = build_start_arguments(PodMemberStart(spec, sources, pod_id), self._place())
         container_id = (await self._run(arguments)).strip()
         if not container_id:
             raise PodmanFailed("podman run printed no container id")

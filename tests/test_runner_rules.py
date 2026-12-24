@@ -16,6 +16,7 @@ from orbit.agent.domain.containers import (
     BindMount,
     BuildSpec,
     ContainerSpec,
+    Identity,
     MountMode,
     RunNetwork,
 )
@@ -45,10 +46,13 @@ from orbit.agent.domain.runner_rules import (
     RECORD_PID,
     SLICE_USER_SCRIPT,
     WRITE_HOME_FILE,
+    ContainerStart,
     IdMap,
     ListAccepted,
     ListedImage,
     Parents,
+    PodMemberStart,
+    PodStart,
     RemovableImage,
     SignalSlots,
     StartKind,
@@ -66,6 +70,7 @@ from orbit.agent.domain.runner_rules import (
     build_owner_arguments,
     build_pod_list_arguments,
     build_pod_remove_arguments,
+    build_pod_start,
     build_processes_arguments,
     build_remove_arguments,
     build_signal_arguments,
@@ -318,7 +323,9 @@ def test_build_start_arguments_gives_every_part_of_the_spec() -> None:
         labels={"orbit.task": "7"},
     )
 
-    assert build_start_arguments("container", spec, StartPlace("local", 0), own_sources(spec)) == (
+    assert build_start_arguments(
+        ContainerStart(spec, own_sources(spec)), StartPlace("local", 0)
+    ) == (
         "run",
         "--detach",
         "--init",
@@ -362,14 +369,16 @@ def test_build_start_arguments_mounts_each_binds_real_path_not_the_requested_one
 ) -> None:
     spec = replace(SPEC, binds=(BindMount("/r/link", "/work", mode),))
 
-    built = build_start_arguments("container", spec, StartPlace("local", 0), {"/r/link": "/r/real"})
+    built = build_start_arguments(
+        ContainerStart(spec, {"/r/link": "/r/real"}), StartPlace("local", 0)
+    )
 
     assert built[7:9] == arguments
     assert "/r/link" not in "".join(built)
 
 
 def test_build_start_arguments_puts_a_spec_on_no_network_on_none() -> None:
-    assert build_start_arguments("container", SPEC, StartPlace("local", 0), {}) == (
+    assert build_start_arguments(ContainerStart(SPEC, {}), StartPlace("local", 0)) == (
         "run",
         "--detach",
         "--init",
@@ -405,7 +414,7 @@ MAPS_FOR_ROOT = (
 def test_build_start_arguments_runs_a_mapped_spec_as_1000_mapped_to_an_owner_of_0() -> None:
     spec = replace(SPEC, user="root", identity="mapped")
 
-    assert build_start_arguments("container", spec, StartPlace("local", 0), {}) == (
+    assert build_start_arguments(ContainerStart(spec, {}), StartPlace("local", 0)) == (
         "run",
         "--detach",
         "--init",
@@ -425,7 +434,7 @@ def test_build_start_arguments_runs_a_mapped_spec_as_1000_mapped_to_an_owner_of_
 
 def test_build_start_arguments_maps_a_mapped_spec_to_another_owner_using_no_id_twice() -> None:
     built = build_start_arguments(
-        "container", replace(SPEC, identity="mapped"), StartPlace("local", 1001), {}
+        ContainerStart(replace(SPEC, identity="mapped"), {}), StartPlace("local", 1001)
     )
     uid_maps = [built[index + 1] for index, word in enumerate(built) if word == "--uidmap"]
     gid_maps = [built[index + 1] for index, word in enumerate(built) if word == "--gidmap"]
@@ -437,7 +446,7 @@ def test_build_start_arguments_maps_a_mapped_spec_to_another_owner_using_no_id_t
 @pytest.mark.parametrize("owner_id", [0, 1001])
 def test_build_start_arguments_gives_an_image_spec_its_own_user_and_no_maps(owner_id: int) -> None:
     built = build_start_arguments(
-        "container", replace(SPEC, user="root"), StartPlace("local", owner_id), {}
+        ContainerStart(replace(SPEC, user="root"), {}), StartPlace("local", owner_id)
     )
 
     assert built[5:7] == ("--user", "root")
@@ -542,7 +551,7 @@ def test_build_start_arguments_never_gives_a_privileged_argument_for_an_accepted
     spec: ContainerSpec, owner_id: int
 ) -> None:
     arguments = build_start_arguments(
-        "container", spec, StartPlace("local", owner_id), own_sources(spec)
+        ContainerStart(spec, own_sources(spec)), StartPlace("local", owner_id)
     )
     networks = [arguments[index + 1] for index, word in enumerate(arguments) if word == "--network"]
 
@@ -1546,9 +1555,18 @@ def test_check_pod_refuses_a_bad_pod_or_spec_naming_it(
     assert named in refusal.reason
 
 
+@pytest.mark.parametrize("identity", ["mapped", "image"])
+def test_build_pod_start_gives_the_pods_labels_and_the_identity_its_specs_share(
+    identity: Identity,
+) -> None:
+    specs = (replace(SPEC, identity=identity), replace(SPEC, identity=identity, user="root"))
+
+    assert build_pod_start(specs, {"orbit.pair": "p1"}) == PodStart({"orbit.pair": "p1"}, identity)
+
+
 def test_build_start_arguments_creates_a_labelled_pod_on_no_network() -> None:
     assert build_start_arguments(
-        "pod", replace(SPEC, labels={"orbit.pair": "p1"}), StartPlace("local", 0), {}
+        PodStart({"orbit.pair": "p1"}, "image"), StartPlace("local", 0)
     ) == (
         "pod",
         "create",
@@ -1562,21 +1580,19 @@ def test_build_start_arguments_creates_a_labelled_pod_on_no_network() -> None:
 
 
 def test_build_start_arguments_gives_a_mapped_pod_the_maps_to_the_owner() -> None:
-    built = build_start_arguments(
-        "pod", replace(SPEC, identity="mapped", labels={}), StartPlace("local", 0), {}
-    )
+    built = build_start_arguments(PodStart({}, "mapped"), StartPlace("local", 0))
 
     assert built[6:] == MAPS_FOR_ROOT
 
 
 def test_build_start_arguments_runs_a_pod_member_as_a_container_without_a_network() -> None:
     spec = replace(bind_spec("/r/a"), env={"A": "1"}, memory=convert_megabytes(512))
-    alone = build_start_arguments("container", spec, StartPlace("local", 0), {"/r/a": "/r/real"})
+    alone = build_start_arguments(ContainerStart(spec, {"/r/a": "/r/real"}), StartPlace("local", 0))
     network_at = alone.index("--network")
     without_network = (*alone[:network_at], *alone[network_at + 2 :])
 
     built = build_start_arguments(
-        "pod member", spec, StartPlace("local", 0, "pod1"), {"/r/a": "/r/real"}
+        PodMemberStart(spec, {"/r/a": "/r/real"}, "pod1"), StartPlace("local", 0)
     )
 
     assert built == (*without_network[:5], "--pod", "pod1", *without_network[5:])
@@ -1584,7 +1600,7 @@ def test_build_start_arguments_runs_a_pod_member_as_a_container_without_a_networ
 
 def test_build_start_arguments_runs_a_mapped_pod_member_as_1000_with_no_maps_of_its_own() -> None:
     built = build_start_arguments(
-        "pod member", replace(SPEC, identity="mapped"), StartPlace("local", 0, "pod1"), {}
+        PodMemberStart(replace(SPEC, identity="mapped"), {}, "pod1"), StartPlace("local", 0)
     )
 
     assert built[5:9] == ("--pod", "pod1", "--user", f"{MAPPED_ID}:{MAPPED_ID}")
@@ -1602,6 +1618,8 @@ _KIND_SPEC = ContainerSpec(
     identity="mapped",
 )
 
+_KIND_SOURCES = {"/r/a": "/r/real"}
+
 _RUN_PARTS = (
     "--env",
     "A=1",
@@ -1614,7 +1632,7 @@ _RUN_PARTS = (
     ("kind", "arguments"),
     [
         (
-            "container",
+            ContainerStart(_KIND_SPEC, _KIND_SOURCES),
             (
                 "run",
                 "--detach",
@@ -1638,7 +1656,7 @@ _RUN_PARTS = (
             ),
         ),
         (
-            "pod member",
+            PodMemberStart(_KIND_SPEC, _KIND_SOURCES, "pod1"),
             (
                 "run",
                 "--detach",
@@ -1661,7 +1679,7 @@ _RUN_PARTS = (
             ),
         ),
         (
-            "pod",
+            build_pod_start((_KIND_SPEC,), _KIND_SPEC.labels),
             (
                 "pod",
                 "create",
@@ -1679,9 +1697,7 @@ _RUN_PARTS = (
 def test_build_start_arguments_gives_each_kind_its_own_arguments_from_one_spec(
     kind: StartKind, arguments: tuple[str, ...]
 ) -> None:
-    place = StartPlace("local", 0, "pod1")
-
-    assert build_start_arguments(kind, _KIND_SPEC, place, {"/r/a": "/r/real"}) == arguments
+    assert build_start_arguments(kind, StartPlace("local", 0)) == arguments
 
 
 def test_build_pod_list_arguments_filter_by_the_labels_and_the_runners_own() -> None:

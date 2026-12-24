@@ -6,7 +6,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from enum import Enum
-from typing import Literal, assert_never
+from typing import assert_never
 
 from orbit.agent.domain.containers import (
     ENV_NAME,
@@ -16,6 +16,7 @@ from orbit.agent.domain.containers import (
     BuildSpec,
     ContainerNetwork,
     ContainerSpec,
+    Identity,
     Network,
     RunNetwork,
 )
@@ -158,6 +159,11 @@ def check_pod(
     runner_id: str,
 ) -> RunnerCheck:
     return refuse_first(_find_pod_reasons(specs, labels, roots, real_sources, runner_id))
+
+
+def build_pod_start(specs: Sequence[ContainerSpec], labels: Mapping[str, str]) -> PodStart:
+    """``specs`` are a pod ``check_pod`` accepted, so they hold one identity between them."""
+    return PodStart(labels, specs[0].identity)
 
 
 def _find_pod_reasons(
@@ -336,40 +342,56 @@ def _is_option(value: str) -> bool:
     return value.startswith("-")
 
 
-StartKind = Literal["container", "pod member", "pod"]
+@dataclass(frozen=True)
+class ContainerStart:
+    spec: ContainerSpec
+    real_sources: Mapping[str, str]
+
+
+@dataclass(frozen=True)
+class PodMemberStart:
+    spec: ContainerSpec
+    real_sources: Mapping[str, str]
+    pod_id: str
+
+
+@dataclass(frozen=True)
+class PodStart:
+    labels: Mapping[str, str]
+    identity: Identity
+
+
+StartKind = ContainerStart | PodMemberStart | PodStart
 
 
 @dataclass(frozen=True)
 class StartPlace:
     runner_id: str
     owner_id: int
-    pod_id: str = ""
 
 
-def build_start_arguments(
-    kind: StartKind, spec: ContainerSpec, place: StartPlace, real_sources: Mapping[str, str]
-) -> tuple[str, ...]:
+def build_start_arguments(kind: StartKind, place: StartPlace) -> tuple[str, ...]:
     match kind:
-        case "container":
+        case ContainerStart(spec=spec, real_sources=real_sources):
             return _build_run(
                 spec,
                 place,
                 real_sources,
-                ("--user", _name_user(spec), *_build_maps_for(spec, place)),
+                ("--user", _name_user(spec), *_build_maps_for(spec.identity, place)),
                 _build_network_arguments(spec.network, place.runner_id),
             )
-        case "pod member":
+        case PodMemberStart(spec=spec, real_sources=real_sources, pod_id=pod_id):
             return _build_run(
-                spec, place, real_sources, ("--pod", place.pod_id, "--user", _name_user(spec)), ()
+                spec, place, real_sources, ("--pod", pod_id, "--user", _name_user(spec)), ()
             )
-        case "pod":
+        case PodStart(labels=labels, identity=identity):
             return (
                 "pod",
                 "create",
                 "--network",
                 "none",
-                *_build_all_label_arguments(spec, place),
-                *_build_maps_for(spec, place),
+                *_build_all_label_arguments(labels, place),
+                *_build_maps_for(identity, place),
             )
         case _:
             assert_never(kind)
@@ -386,7 +408,7 @@ def _build_run(
         "run",
         "--detach",
         "--init",
-        *_build_all_label_arguments(spec, place),
+        *_build_all_label_arguments(spec.labels, place),
         *identity,
         *_build_env_arguments(spec.env),
         *(
@@ -403,12 +425,12 @@ def _build_run(
     )
 
 
-def _build_all_label_arguments(spec: ContainerSpec, place: StartPlace) -> tuple[str, ...]:
-    return ("--label", f"{RUNNER_LABEL}={place.runner_id}", *_build_label_arguments(spec.labels))
+def _build_all_label_arguments(labels: Mapping[str, str], place: StartPlace) -> tuple[str, ...]:
+    return ("--label", f"{RUNNER_LABEL}={place.runner_id}", *_build_label_arguments(labels))
 
 
-def _build_maps_for(spec: ContainerSpec, place: StartPlace) -> tuple[str, ...]:
-    return _build_map_arguments(place.owner_id) if spec.identity == "mapped" else ()
+def _build_maps_for(identity: Identity, place: StartPlace) -> tuple[str, ...]:
+    return _build_map_arguments(place.owner_id) if identity == "mapped" else ()
 
 
 MAPPED_ID = 1000

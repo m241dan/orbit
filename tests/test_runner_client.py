@@ -43,6 +43,8 @@ from orbit.agent.domain.registries_conf import (
 )
 from orbit.agent.domain.runner_networks import GatewaySettings, GatewayTarget
 from orbit.agent.domain.runner_rules import (
+    PodMemberStart,
+    PodStart,
     StartPlace,
     build_home_file_arguments,
     build_slice_dockerfile,
@@ -1207,11 +1209,11 @@ async def test_start_pod_returns_the_pod_and_carries_each_spec_into_it(tmp_path:
     assert started == StartedPod("pod1", ("c1",))
     assert list(
         build_start_arguments(
-            "pod", replace(SPEC, labels={"orbit.pair": "p1"}), StartPlace(RUNNER_ID, 0), {}
+            PodStart({"orbit.pair": "p1"}, SPEC.identity), StartPlace(RUNNER_ID, 0)
         )
     ) in calls(scenario)
     assert list(
-        build_start_arguments("pod member", spec, StartPlace(RUNNER_ID, 0, "pod1"), real_sources)
+        build_start_arguments(PodMemberStart(spec, real_sources, "pod1"), StartPlace(RUNNER_ID, 0))
     ) in calls(scenario)
     assert list(build_home_file_arguments("c1", ".x")) in calls(scenario)
 

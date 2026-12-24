@@ -319,7 +319,7 @@ else, as a paired task's integration does (see
 and then starts each spec in it, in order, as `start` starts one (its labels, user, variables,
 binds, memory limit and home files) but with `--pod <pod id>` and no network argument of its own, the
 pod's network namespace being the one its containers share (`runner_rules`'
-`build_start_arguments` for the kinds `pod` and `pod member`). Mapped containers share the pod's
+`build_start_arguments` for a `PodStart` and a `PodMemberStart`). Mapped containers share the pod's
 user namespace, so the pod itself takes the id maps (`pod create --uidmap … --gidmap …`) and its
 containers only `--user 1000:1000`, as Podman lets no container joining a pod bring maps of its
 own. If any step fails, the runner removes the pod with what it started (`podman pod rm
