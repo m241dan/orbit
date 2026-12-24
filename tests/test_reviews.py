@@ -21,6 +21,7 @@ from orbit.agent.domain.reviews import (
     ReviewLimits,
     ReviewPlanner,
     SuperReviewCount,
+    find_finished_bookings,
     kept_bookings,
     kept_groups,
     pause_notice,
@@ -1112,6 +1113,24 @@ def test_a_booking_is_kept_while_its_batch_lives_a_hold_needs_it_or_its_task_cou
 ) -> None:
     bookings = kept_bookings({"6": "batch-2"}, {"6": FIX_JOB}, runnable, live, held)
     assert bookings == (frozenset({"6"}) if kept else frozenset())
+
+
+@pytest.mark.parametrize(
+    ("filling", "groups", "finished", "picked"),
+    [
+        pytest.param(True, (), True, True, id="filling_ungrouped_and_finished"),
+        pytest.param(False, (), True, False, id="batch_no_longer_filling"),
+        pytest.param(True, ("batch-2",), True, False, id="batch_has_a_group"),
+        pytest.param(True, (), False, False, id="review_not_finished"),
+    ],
+)
+def test_a_booking_is_found_finished_only_when_filling_ungrouped_and_its_review_finished(
+    filling: bool, groups: tuple[str, ...], finished: bool, picked: bool
+) -> None:
+    bookings = find_finished_bookings(
+        {"6": "batch-2"}, groups, lambda batch: filling, lambda task: finished
+    )
+    assert bookings == ({"batch-2": "6"} if picked else {})
 
 
 def test_the_tasks_that_could_run_are_those_not_done_for_good() -> None:

@@ -282,6 +282,14 @@ async def test_a_restored_batch_whose_review_an_upgrade_cancelled_is_closed() ->
     await session.close()
 
 
+async def test_a_restored_batch_whose_review_is_gone_from_the_board_is_closed() -> None:
+    tasks = (task("1", "coder", "completed"),)
+    session, _, store, events = await reopened(tasks, reviewing())
+    assert reviews_of(store).planner.batches == {}
+    assert last_of(Snapshot, events).review == ReviewStatus(paused=False, open_batches=0)
+    await session.close()
+
+
 async def test_a_restored_batch_whose_review_is_done_queues_its_follow_up_review() -> None:
     snapshot = reviewing("3", finished=frozenset({"3"}))
     tasks = finished_review("completed", "Done", "completed")
