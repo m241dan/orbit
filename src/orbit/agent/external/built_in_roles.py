@@ -6,6 +6,7 @@ from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.roles import Role, built_in_roles, load_built_in_roles
 from orbit.agent.external.toml_files import read_toml
 from orbit.protocol import PlannerDepth
+from orbit.wording import word_error
 
 ROLE_DIRECTORY = files(__package__) / "instructions"
 
@@ -44,4 +45,4 @@ def _read_text(path: Traversable) -> str:
     try:
         return path.read_text(encoding="utf-8").strip()
     except (OSError, UnicodeDecodeError) as exc:
-        raise ConfigError(f"{path}: {exc}") from None
+        raise ConfigError(f"{path}: {word_error(exc)}") from None

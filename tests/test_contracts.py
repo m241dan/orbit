@@ -905,6 +905,84 @@ def test_strerror_reads_are_allowed_only_where_they_cant_use_the_shared_wording(
     assert not _may_read_strerror("agent/external/skill_files.py", line)
 
 
+def _catches_os_error(caught: ast.expr) -> bool:
+    names = caught.elts if isinstance(caught, ast.Tuple) else [caught]
+    return any(isinstance(name, ast.Name) and name.id == "OSError" for name in names)
+
+
+def _formats_raw(node: ast.AST, name: str) -> bool:
+    match node:
+        case ast.FormattedValue(value=ast.Name(id=formatted)):
+            return formatted == name
+        case ast.Call(func=ast.Name(id="str"), args=[ast.Name(id=argument)]):
+            return argument == name
+    return False
+
+
+RAW_OS_ERRORS_NAMING_THEIR_PATH = frozenset(
+    {
+        ("agent/external/config_file.py", "raise ChecksUnreadable(str(exc)) from exc"),
+        ("agent/external/git_excludes.py", "raise ExcludeFailed(str(error)) from error"),
+    }
+)
+
+
+def _names_caught_os_error(handler: ast.AST) -> TypeIs[ast.ExceptHandler]:
+    return (
+        isinstance(handler, ast.ExceptHandler)
+        and handler.name is not None
+        and handler.type is not None
+        and _catches_os_error(handler.type)
+    )
+
+
+def _raw_lines(handler: ast.ExceptHandler) -> list[int]:
+    return [
+        node.lineno
+        for statement in handler.body
+        for node in ast.walk(statement)
+        if isinstance(node, ast.expr) and _formats_raw(node, handler.name or "")
+    ]
+
+
+def _raw_os_error_wordings(source: str) -> list[int]:
+    return sorted(
+        number
+        for handler in ast.walk(ast.parse(source))
+        if _names_caught_os_error(handler)
+        for number in _raw_lines(handler)
+    )
+
+
+def test_no_module_words_a_caught_os_error_raw() -> None:
+    raw = [
+        f"{module}:{number}"
+        for path in sorted(SOURCE.rglob("*.py"))
+        for module, lines in [(path.relative_to(SOURCE).as_posix(), path.read_text().splitlines())]
+        for number in _raw_os_error_wordings("\n".join(lines))
+        if (module, lines[number - 1].strip()) not in RAW_OS_ERRORS_NAMING_THEIR_PATH
+    ]
+    assert not raw, f"{', '.join(raw)} word an OSError raw; use orbit.wording.word_os_error"
+
+
+def test_raw_os_error_wordings_are_found_but_not_worded_ones_or_other_errors() -> None:
+    source = (
+        "try:\n"
+        "    read()\n"
+        "except OSError as error:\n"
+        '    raise Failed(f"Couldn\'t read {path}: {error}") from error\n'
+        "except (ValueError, OSError) as exc:\n"
+        "    raise Failed(str(exc))\n"
+        "except OSError as error:\n"
+        '    raise Failed(f"Couldn\'t read {path}: {word_os_error(error)}")\n'
+        "except sqlite3.Error as error:\n"
+        '    raise Failed(f"Couldn\'t read {path}: {error}")\n'
+        "except OSError:\n"
+        '    raise Failed(f"Couldn\'t read {path}")\n'
+    )
+    assert _raw_os_error_wordings(source) == [4, 6]
+
+
 HAND_WRITTEN_PLURAL = re.compile(r"""['"]\)? if [^=]*== 1 else f?(['"]|\()""")
 INFLECTING_PLURALS = frozenset(
     {

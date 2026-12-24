@@ -9,6 +9,7 @@ from orbit.agent.application.ports import ContractFilesFailed
 from orbit.agent.domain.pairs import Contract
 from orbit.agent.domain.path_segments import is_path_segment
 from orbit.agent.external.whole_files import create_whole
+from orbit.wording import word_os_error
 
 CONTRACTS_DIR = "contracts"
 
@@ -39,7 +40,8 @@ class ContractFiles:
             finally:
                 shutil.rmtree(staging, ignore_errors=True)
         except OSError as error:
-            message = f"Couldn't write the contract's files in {directory}: {error}"
+            reason = word_os_error(error)
+            message = f"Couldn't write the contract's files in {directory}: {reason}"
             raise ContractFilesFailed(message) from error
 
     def _make_parent(self, contract_id: str) -> Path:

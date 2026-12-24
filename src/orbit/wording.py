@@ -128,5 +128,9 @@ def word_os_error(error: OSError) -> str:
     return error.strerror or str(error)
 
 
+def word_error(error: Exception) -> str:
+    return word_os_error(error) if isinstance(error, OSError) else str(error)
+
+
 def word_unlistenable(where: str, error: OSError) -> str:
     return f"Can't listen on {where}: {word_os_error(error)}"

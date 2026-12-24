@@ -36,6 +36,7 @@ from orbit.agent.external.workspace_purge import purge_losses, purge_workspace
 from orbit.agent.external.workspace_registry import WorkspaceRegistry
 from orbit.execution.cancelling import shielded
 from orbit.protocol import INTERNAL, INVALID, WorkspaceCloning
+from orbit.wording import word_os_error
 
 
 @dataclass(frozen=True)
@@ -299,7 +300,7 @@ class ServedWorkspaces:
             if flagged:
                 await self._unflag_anyway(opened.workspace_id, opened.served.root)
             raise WorkspaceUnavailable(
-                f"Couldn't write the workspace lock {lock.path}: {exc}", INTERNAL
+                f"Couldn't write the workspace lock {lock.path}: {word_os_error(exc)}", INTERNAL
             ) from None
 
     async def set_served(self, workspace_id: str, served: bool) -> None:
@@ -409,7 +410,7 @@ def locked(root: Path, url: str | None = None) -> tuple[WorkspaceLock, Workspace
         return lock, lock.take()
     except OSError as exc:
         raise WorkspaceUnavailable(
-            f"Couldn't lock the repository with {lock.path}: {exc}", INTERNAL
+            f"Couldn't lock the repository with {lock.path}: {word_os_error(exc)}", INTERNAL
         ) from None
 
 

@@ -4,6 +4,7 @@ from importlib.resources.abc import Traversable
 from typing import Any
 
 from orbit.agent.domain.config_errors import ConfigError
+from orbit.wording import word_error
 
 
 def read_toml[T](path: Traversable, load: Callable[[dict[str, Any]], T]) -> T:
@@ -11,4 +12,4 @@ def read_toml[T](path: Traversable, load: Callable[[dict[str, Any]], T]) -> T:
     try:
         return load(tomllib.loads(path.read_text(encoding="utf-8")))
     except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError, ConfigError) as exc:
-        raise ConfigError(f"{path}: {exc}") from None
+        raise ConfigError(f"{path}: {word_error(exc)}") from None

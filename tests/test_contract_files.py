@@ -5,6 +5,7 @@ import pytest
 from orbit.agent.application.ports import ContractFilesFailed
 from orbit.agent.domain.pairs import Contract
 from orbit.agent.external.contract_files import CONTRACTS_DIR, ContractFiles
+from tests.os_errors import DENIED
 
 FILES = {"api/openapi.yaml": "openapi: 3.1.0\n", "README.md": "é\n"}
 
@@ -104,3 +105,19 @@ async def test_a_version_path_taken_by_a_file_fails_and_leaves_no_staging(state:
         await contracts_in(state).write(make_contract())
 
     assert [path.name for path in (state / "contracts" / "c1").iterdir()] == ["1"]
+
+
+async def test_a_contracts_directory_it_cant_write_names_the_version_once_with_the_bare_reason(
+    state: Path,
+) -> None:
+    contracts = state / "contracts"
+    contracts.mkdir(parents=True)
+    contracts.chmod(0o500)
+    try:
+        with pytest.raises(ContractFilesFailed) as failed:
+            await contracts_in(state).write(make_contract())
+    finally:
+        contracts.chmod(0o700)
+
+    directory = contracts / "c1" / "1"
+    assert str(failed.value) == f"Couldn't write the contract's files in {directory}: {DENIED}"

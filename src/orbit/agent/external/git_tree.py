@@ -34,6 +34,7 @@ from orbit.agent.external.processes import run_process, start_failure
 from orbit.agent.external.repository import ORBIT_DIR, find_git_common_dir
 from orbit.agent.external.worktree_locks import find_worktree_lock
 from orbit.execution.cancelling import shielded
+from orbit.wording import word_os_error
 
 BRANCH = "orbit/coder"
 STASH_MESSAGE = "orbit: unverified work"
@@ -70,7 +71,8 @@ def _hash_setup(setup: Setup, path: Path) -> str:
         try:
             content = file.read_bytes() if file.is_file() else None
         except OSError as error:
-            raise TreeFailed(f"Couldn't read {file} to check the setup: {error}") from error
+            reason = word_os_error(error)
+            raise TreeFailed(f"Couldn't read {file} to check the setup: {reason}") from error
         digest.update(repr((name, content)).encode())
     return digest.hexdigest()
 
@@ -80,7 +82,8 @@ def _make_tree_dir(parent: Path, prefix: str, what: str) -> Path:
         parent.mkdir(parents=True, exist_ok=True)
         return Path(tempfile.mkdtemp(prefix=prefix, dir=parent))
     except OSError as error:
-        raise TreeFailed(f"Couldn't make a {what} directory in {parent}: {error}") from error
+        reason = word_os_error(error)
+        raise TreeFailed(f"Couldn't make a {what} directory in {parent}: {reason}") from error
 
 
 def _tree_dirs(parent: Path, prefixes: tuple[str, ...], what: str) -> set[Path]:
@@ -91,7 +94,7 @@ def _tree_dirs(parent: Path, prefixes: tuple[str, ...], what: str) -> set[Path]:
             path for path in parent.iterdir() if path.is_dir() and path.name.startswith(prefixes)
         }
     except OSError as error:
-        raise TreeFailed(f"Couldn't list the {what} in {parent}: {error}") from error
+        raise TreeFailed(f"Couldn't list the {what} in {parent}: {word_os_error(error)}") from error
 
 
 async def try_git(

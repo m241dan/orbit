@@ -13,6 +13,7 @@ from orbit.wording import (
     noun,
     shorten_commit,
     strip_controls,
+    word_error,
     word_gigabytes,
     word_memory_wait,
     word_os_error,
@@ -298,6 +299,22 @@ def test_cut_mark_is_a_line_saying_the_text_was_cut() -> None:
 )
 def test_an_os_error_is_worded_by_its_reason_else_its_message(error: OSError, reason: str) -> None:
     assert word_os_error(error) == reason
+
+
+@pytest.mark.parametrize(
+    ("error", "reason"),
+    [
+        (PermissionError(13, "Permission denied", "/etc/shadow"), "Permission denied"),
+        (
+            ValueError("Separator is found, but chunk is longer than limit"),
+            "Separator is found, but chunk is longer than limit",
+        ),
+    ],
+)
+def test_an_os_error_is_worded_by_its_reason_and_any_other_error_by_its_message(
+    error: Exception, reason: str
+) -> None:
+    assert word_error(error) == reason
 
 
 @pytest.mark.parametrize(

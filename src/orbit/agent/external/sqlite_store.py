@@ -64,6 +64,7 @@ from orbit.agent.external.sqlite_schema import (
 from orbit.execution.cancelling import shielded
 from orbit.protocol import EventEnvelope, PairState, ReportShown, ReportSummary
 from orbit.protocol.batches import BatchSummary
+from orbit.wording import word_os_error
 
 DATABASE = "orbit.db"
 LOCKS = "locks"
@@ -820,7 +821,7 @@ class SqliteStore:
                 ]
         except OSError as error:
             message = f"Couldn't list the sessions in {self._database}: their locks can't be"
-            raise ReadFailed(f"{message} checked: {error}") from error
+            raise ReadFailed(f"{message} checked: {word_os_error(error)}") from error
 
 
 class WorkspaceStore:

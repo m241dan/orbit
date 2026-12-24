@@ -27,6 +27,7 @@ from orbit.agent.external.sqlite_store import NewRows, SqliteStore
 from orbit.protocol import EventEnvelope, Notice, ReportShown, TaskSpec, TaskState
 from tests.agent_fakes import settled
 from tests.git_repo import git
+from tests.os_errors import DENIED
 from tests.store_views import (
     WHEN,
     Opener,
@@ -442,6 +443,25 @@ async def test_sessions_whose_locks_cant_be_checked_fail_to_list(
     (state / "locks").write_text("in the way")
     with pytest.raises(ReadFailed, match=r"Couldn't list the sessions in .*orbit\.db: their"):
         await store.sessions()
+
+
+async def test_sessions_whose_lock_directory_cant_be_made_fail_with_the_bare_reason(
+    open_store: Opener, state: Path, workspace: Path
+) -> None:
+    store = await open_store(workspace)
+    await store.save(record())
+    locks = state / "locks"
+    locks.mkdir(exist_ok=True)
+    locks.chmod(0o500)
+    try:
+        with pytest.raises(ReadFailed) as failed:
+            await store.sessions()
+    finally:
+        locks.chmod(0o700)
+    assert str(failed.value) == (
+        f"Couldn't list the sessions in {state / 'orbit.db'}: their locks can't be checked:"
+        f" {DENIED}"
+    )
 
 
 async def test_a_broken_database_fails_each_call_as_the_port_says(

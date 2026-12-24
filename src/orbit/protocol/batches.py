@@ -10,7 +10,7 @@ from pydantic import Field, ValidationError
 
 from orbit.protocol.clones import looks_like_url
 from orbit.protocol.models import SessionSummary, WireTolerant, describe_validation_error
-from orbit.wording import strip_controls
+from orbit.wording import strip_controls, word_os_error
 
 if TYPE_CHECKING:
     from orbit.protocol.events import WorkspaceEntry
@@ -201,8 +201,10 @@ def _read_file(
 ) -> str | BatchFileError:
     try:
         return read_text(file)
-    except (OSError, UnicodeDecodeError) as exc:
-        return refuse_unreadable(what, file, str(exc)).model_copy(update={"kind": kind})
+    except OSError as exc:
+        return refuse_unreadable(what, file, word_os_error(exc)).model_copy(update={"kind": kind})
+    except UnicodeDecodeError:
+        return refuse_unreadable(what, file, "it isn't UTF-8").model_copy(update={"kind": kind})
 
 
 def refuse_unreadable(what: str, file: str, reason: str) -> BatchFileError:

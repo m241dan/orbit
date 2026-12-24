@@ -4,6 +4,7 @@ from typing import Any
 
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.roles import names_file
+from orbit.wording import word_error
 
 
 def resolve_instructions(value: str, base: Traversable) -> str:
@@ -15,7 +16,7 @@ def resolve_instructions(value: str, base: Traversable) -> str:
     try:
         return path.read_text(encoding="utf-8").strip()
     except (OSError, UnicodeDecodeError) as exc:
-        raise ConfigError(f"{path}: {exc}") from None
+        raise ConfigError(f"{path}: {word_error(exc)}") from None
 
 
 def with_instructions(

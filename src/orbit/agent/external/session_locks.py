@@ -11,6 +11,7 @@ from orbit.agent.application.ports import StorageFailed, StoreFailed
 from orbit.agent.external.file_locks import take_flock
 from orbit.agent.external.sqlite_errors import error_kind
 from orbit.execution.cancelling import shielded
+from orbit.wording import word_os_error
 
 
 def check_session_id(session_id: str) -> None:
@@ -51,7 +52,8 @@ def _lock_held(lock: Path) -> bool:
 
 
 def _lock_failure(failure: str, lock: Path, error: OSError) -> StorageFailed:
-    return StorageFailed(f"{failure}: {error}", str(lock), str(error), error_kind(error))
+    reason = word_os_error(error)
+    return StorageFailed(f"{failure}: {reason}", str(lock), reason, error_kind(error))
 
 
 class _Taken(Enum):

@@ -24,7 +24,7 @@ from orbit.agent.external.moved_dirs import (
 )
 from orbit.agent.external.pinned_config import write_pinned_env
 from orbit.execution.cancelling import waited_out
-from orbit.wording import word_os_error
+from orbit.wording import word_error, word_os_error
 
 CHECKOUTS_DIR = "checkouts"
 CHECKOUT_REFS = "refs/orbit/checkouts/"
@@ -243,7 +243,7 @@ def _read_changed(tree: Path, name: str) -> str | None:
     except NotOwnFile as error:
         raise TreeFailed(f"{name} in {tree} isn't a regular file of the tree's own.") from error
     except (OSError, UnicodeDecodeError) as error:
-        raise TreeFailed(f"Couldn't read {name} in {tree}: {error}") from error
+        raise TreeFailed(f"Couldn't read {name} in {tree}: {word_error(error)}") from error
 
 
 def _write_checkout_file(tree: Path, relative: Path, text: str | None) -> None:

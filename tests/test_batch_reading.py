@@ -1,6 +1,7 @@
 from collections.abc import Callable
 
 from orbit.protocol.batches import BatchFileError, BatchSpec, read_batch
+from tests.os_errors import DENIED, deny
 
 BATCH = """\
 name = "bug-sweep"
@@ -110,7 +111,18 @@ def test_a_batch_file_that_is_not_text_is_refused_as_unreadable() -> None:
 
     assert isinstance(result, BatchFileError)
     assert result.kind == "unreadable"
-    assert messages(result)[0].startswith("Can't read the batch file /work/batch.toml: ")
+    assert messages(result) == ["Can't read the batch file /work/batch.toml: it isn't UTF-8"]
+
+
+def test_a_batch_file_it_may_not_read_names_it_once_with_the_bare_reason() -> None:
+    def read_denied(path: str) -> str:
+        raise deny(path)
+
+    result = read_batch("batch.toml", "/work", read_denied, expand_user)
+
+    assert isinstance(result, BatchFileError)
+    assert result.kind == "unreadable"
+    assert messages(result) == [f"Can't read the batch file /work/batch.toml: {DENIED}"]
 
 
 def test_a_batch_file_that_is_not_toml_is_refused_as_not_toml() -> None:

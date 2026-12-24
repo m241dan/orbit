@@ -18,6 +18,7 @@ from orbit.agent.application.ports import StorageFailed, StoreFailed
 from orbit.agent.domain.storage_halt import StorageErrorKind
 from orbit.agent.external import session_locks
 from orbit.agent.external.session_locks import SessionLocks, locked_dir
+from tests.os_errors import DENIED
 
 
 def locks_in(directory: Path) -> SessionLocks:
@@ -110,6 +111,21 @@ async def test_a_lock_that_cant_be_taken_raises(tmp_path: Path) -> None:
         await locks_in(tmp_path).acquire("abc")
 
 
+async def test_a_lock_in_a_directory_it_cant_write_names_the_lock_once_with_the_bare_reason(
+    tmp_path: Path,
+) -> None:
+    sessions(tmp_path).mkdir()
+    sessions(tmp_path).chmod(0o500)
+    try:
+        with pytest.raises(StorageFailed) as caught:
+            await locks_in(tmp_path).acquire("abc")
+    finally:
+        sessions(tmp_path).chmod(0o700)
+    lock = sessions(tmp_path) / "abc.lock"
+    assert str(caught.value) == f"Couldn't lock the session {lock}: {DENIED}"
+    assert caught.value.error == DENIED and caught.value.database == str(lock)
+
+
 async def test_a_lock_that_fails_after_opening_is_let_go(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -140,7 +156,7 @@ async def test_a_lock_that_fails_to_be_taken_says_what_kind_of_failure_on_which_
         await locks_in(tmp_path).acquire("abc")
     error = caught.value
     assert error.kind == kind and error.database == str(sessions(tmp_path) / "abc.lock")
-    assert error.error == str(OSError(number, os.strerror(number)))
+    assert error.error == os.strerror(number)
 
 
 @pytest.mark.parametrize(("number", "kind"), FAILURES)

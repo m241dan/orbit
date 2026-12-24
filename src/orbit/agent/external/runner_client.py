@@ -68,7 +68,7 @@ from orbit.agent.external.runner_wire import (
     parse_runner_frame,
 )
 from orbit.execution.cancelling import stop_all
-from orbit.wording import word_os_error
+from orbit.wording import word_error, word_os_error
 
 END_WAIT = 10
 
@@ -410,7 +410,7 @@ async def _read_frame(reader: asyncio.StreamReader, socket_path: Path) -> Runner
             f" {describe_invalid(error)}"
         ) from None
     except (OSError, ValueError) as error:
-        raise RuntimeFailed(f"Lost the runner at {socket_path}: {error}") from None
+        raise RuntimeFailed(f"Lost the runner at {socket_path}: {word_error(error)}") from None
 
 
 def _fail(frame: RunnerFrame | None, socket_path: Path, when: str) -> RuntimeFailed:

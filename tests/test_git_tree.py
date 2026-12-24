@@ -33,6 +33,7 @@ from orbit.agent.external.repository import find_git_common_dir
 from orbit.protocol import TaskSpec
 from tests.git_repo import commit_file, git, init_repo
 from tests.loop_quiet import quiet_within
+from tests.os_errors import DENIED, deny
 from tests.waiting import eventually
 
 
@@ -1055,10 +1056,11 @@ async def test_a_copy_whose_directory_cant_be_made_raises(repo: Path) -> None:
     orbit.chmod(0o555)
     tree = GitCoderTree(str(repo))
     try:
-        with pytest.raises(TreeFailed, match="Couldn't make a copy directory"):
+        with pytest.raises(TreeFailed) as failed:
             await tree.copy("HEAD")
     finally:
         orbit.chmod(0o755)
+    assert str(failed.value) == f"Couldn't make a copy directory in {orbit / 'copies'}: {DENIED}"
     assert copy_dirs(repo) == [] and await tree.copies() == []
 
 
@@ -1067,10 +1069,11 @@ async def test_snapshots_that_cant_be_listed_raise(repo: Path) -> None:
     orbit.mkdir()
     orbit.chmod(0o000)
     try:
-        with pytest.raises(TreeFailed, match="Couldn't list the snapshots"):
+        with pytest.raises(TreeFailed) as failed:
             await GitCoderTree(str(repo)).leftovers()
     finally:
         orbit.chmod(0o755)
+    assert str(failed.value) == f"Couldn't list the snapshots in {orbit}: {DENIED}"
 
 
 async def test_a_copy_cancelled_while_being_added_leaves_nothing(
@@ -1280,11 +1283,12 @@ async def test_a_watched_file_that_cant_be_read_raises_a_tree_failure(
     setup, runs = counting_setup(repo, watch=("uv.lock",))
 
     def read_bytes(self: Path) -> bytes:
-        raise PermissionError("denied")
+        raise deny(self)
 
     monkeypatch.setattr(Path, "read_bytes", read_bytes)
-    with pytest.raises(TreeFailed, match=r"Couldn't read .*uv\.lock to check the setup: denied"):
+    with pytest.raises(TreeFailed) as failed:
         await set_up(setup, repo, [])
+    assert str(failed.value) == f"Couldn't read {repo / 'uv.lock'} to check the setup: {DENIED}"
     assert not runs.exists()
 
 
