@@ -108,7 +108,7 @@ show while it's open, though its keys stay the picker's, handed to the view, and
 a dialog named `Batch`, focused as it opens. While it shows, the right panel is hidden and the page
 takes its width too; closing it, by `esc` back to the workspace picker or attaching to a
 repository's session, puts the panel back as it was, the sidebar, the inspector or none, as
-`ctrl+b` left it (decision 48; `isRightPanelShown` in `web/src/app/App.tsx`, which leaves the
+`ctrl+b` left it (decision 48; `isRightPanelShown` in `web/src/state/shown.ts`, which leaves the
 `sidebar` state alone). Its head, like the top bar, gives the batch's name, its state as a pill
 (running blue, stopped amber, finished green, `BATCH_TONES`), how many repositories and stages it
 has (`100 repositories · 4 stages`, `wordBatchMeta`; the wire carries no batch file's path to

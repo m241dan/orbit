@@ -266,7 +266,7 @@ these change: a transcript event that leaves the tasks alone builds no rows.
 ## Following and holding
 
 The list follows the active task, the topmost running or verifying one of those it shows
-(`findFollowedTask` in `web/src/state/taskRows.ts`, which names none while the list is held): it scrolls its
+(`buildShownTaskList` in `web/src/state/taskRows.ts`, through its private `findFollowed(following, shown)`, which names none while the list is held): it scrolls its
 own body as little as brings that task's row into view, with the row above it where there's room, and only when it's out
 of view. A click on a row holds the list, its title reading `Task list · held` and its head's note
 `held`, and highlights that row, which shows only while the list is held; `j`/`k` (or the arrows)

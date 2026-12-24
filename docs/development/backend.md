@@ -225,7 +225,7 @@ making the CA and a server certificate (`init_certificates`), renewing the serve
 (`renew_server`), issuing a client's (`issue_client_certificate`), each setting the old files
 aside before it writes the new ones, and listing them (`list_certificate_lines`). `ports` defines what it needs
 from outside (`AgentHost`, `AgentLauncher`, `Spawner`, `HabitatRuntime`, `CoderTree`,
-`StepRunner`, `Workspace`, `ReadChecks`, `UsageSource`, `SessionStore`, `CertificateFiles`).
+`StepRunner`, `ReadChecks`, `UsageSource`, `SessionStore`, `CertificateFiles`).
 `Spawner.spawn` yields a `RunningProcess`, what Orbit's callers use of a started process (its
 streams, `wait`, `communicate`, `returncode` and `send_signal`), which `asyncio.subprocess.Process`
 is; `HabitatRuntime` starts containers, runs commands in them as `RunningProcess`es, and stops

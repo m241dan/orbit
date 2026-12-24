@@ -23,7 +23,7 @@ open. The page fills the centre column over the conversation, the nav beside it 
 the plan [Web redesign](../plans/00064-feature-web-redesign.md)), and takes the right panel's
 width too: while it shows, the panel is hidden, and closing it puts the panel back as it was, the
 sidebar, the inspector or none, as `ctrl+b` left it (decision 48; `isRightPanelShown` in
-`web/src/app/App.tsx`, which leaves the `sidebar` state alone): the list on the left, a dialog
+`web/src/state/shown.ts`, which leaves the `sidebar` state alone): the list on the left, a dialog
 named `Reports`, and the report shown on the right, rendered, or room for one while none is. The
 list fills as `ReportsListed` comes, in the order it brings, newest first, each row the
 report's title, author and date (`Timings · experimenter · 2026-10-25`), or `No reports yet.`;

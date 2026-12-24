@@ -59,7 +59,7 @@ get it, with where new ports, adapters, messages and tests go.
   imports no orbit package but `orbit.wording`; only `orbit.telemetry` uses OpenTelemetry, and only the CLI uses
   `orbit.telemetry` (but for `orbit.agent.external.user_reference`, which reads its
   `TelemetrySettings`) and `orbit.profiling`; only the CLI and `orbit.web` use `orbit.client`, which
-  imports no orbit package but the protocol and `orbit.execution`.
+  imports no orbit package but the protocol, `orbit.execution` and `orbit.wording`.
 - `orbit.execution` imports no orbit package, and neither the domain nor the protocol imports it.
 - `orbit.wording` imports no orbit package, so the domain and the view may both use it.
 - `orbit.web`, the relay carrying the web frontend's WebSocket to the control plane, may use

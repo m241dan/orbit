@@ -137,8 +137,8 @@ every CLI test starts; the tests of the runner check put the real `RunnerClient`
 
 The web app's full-stack test runs a real `orbit serve`, which finds its runner over a socket
 rather than through the autouse fixture. `tests/local_runner.py` is that runner, run as
-`uv run python -m tests.local_runner <socket>`: the runner's own server, `serve_runner`, with a
-`LocalPodmanRunner` that hands each request to a fresh `LocalRuntime`, so containers are only
+`uv run python -m tests.local_runner <socket>`: the runner's own server, `serve_runner`, with one
+`LocalPodmanRunner` over one `LocalRuntime`, which `serve_local_runner` builds and every request shares, so containers are only
 records and their commands, the planner's stand-in `claude` among them, run on the machine with
 the runner's `PATH`. It answers a `capacity` with `LOCAL_CAPACITY`, leaves the registries alone,
 prints `Stand-in runner listening on <socket>` once it answers, and runs until interrupted.

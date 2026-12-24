@@ -302,7 +302,7 @@ the running repositories' batch sessions carry on only once it is, so just once.
 The runner also notes, without sending them anything, the batch session of each served `stuck`
 repository, and of each `running` one of a batch not running, finding it by its name (`batch:
 <name>`) among its workspace's saved sessions (the Domain rules `pick_noted` and
-`find_batch_sessions`). So once such a stage's goal ends `done` there after the restart, the
+`find_batch_places`, with `orbit.protocol.batches`' `find_batch_session`). So once such a stage's goal ends `done` there after the restart, the
 batch still picks the repository up again, or, while it's stopped, queues it at its next stage.
 
 ## The states
