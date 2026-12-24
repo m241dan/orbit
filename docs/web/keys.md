@@ -232,9 +232,10 @@ Beyond the three `alt` keys standing in for `ctrl+t`, `ctrl+w` and `ctrl+n`:
 `?` opens a dialog, Keyboard shortcuts, listing every key of the table above by group, in three
 columns, each key as a badge: Moving, Running, Settings and lists, Conversation, Flow, Detail
 pane, Task list, Agents, Pickers, Batches, Reports and Dialogs (`listShortcutGroups` in
-`web/src/view/shortcuts.ts`, drawn by `web/src/ui/ShortcutSheet.tsx`). The groups go straight
-into the sheet's body, a CSS multi-column of three (`.shortcuts-body` in `web/src/app/app.css`),
-which fills the columns in order, balancing their heights, and keeps each group whole in one
+`web/src/view/shortcuts.ts`, drawn by `web/src/ui/ShortcutSheet.tsx`). The groups go into a CSS
+multi-column of three (`.shortcut-columns` in `web/src/app/app.css`) inside the sheet's body,
+`.shortcuts-body`, which scrolls; the columns have no height of their own, so a long list grows
+down rather than spilling into more columns to the right. The multi-column fills the columns in order, balancing their heights, and keeps each group whole in one
 column (`break-inside: avoid`).
 The sheet fits the viewport: its head, the title, filter box and Close,
 stays put while its body scrolls. Under its title it says

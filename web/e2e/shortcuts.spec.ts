@@ -59,3 +59,32 @@ test("at 1440×900 the shortcut sheet fits the viewport, keeps each group in one
   await expect(last).toBeInViewport();
   await expect(sheet.getByRole("heading", { name: "Keyboard shortcuts" })).toBeInViewport();
 });
+
+test("at 1280×700 the shortcut sheet's body scrolls down, with its three columns and no sideways overflow", {
+  tag: ["@key:?"],
+}, async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 700 });
+  await viewSession(page);
+
+  await page.keyboard.press("?");
+  const sheet = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  await expect(sheet).toBeVisible();
+
+  const body = sheet.locator(".shortcuts-body");
+  const sizes = await body.evaluate((element) => ({
+    sideways: element.scrollWidth > element.clientWidth,
+    down: element.scrollHeight > element.clientHeight,
+  }));
+  expect(sizes).toEqual({ sideways: false, down: true });
+
+  const lefts = await sheet
+    .locator(".shortcut-group h3")
+    .evaluateAll((headings) => headings.map((heading) => heading.getBoundingClientRect().left));
+  expect(new Set(lefts).size).toBe(3);
+
+  const last = sheet.getByRole("listitem").last();
+  await body.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  await expect(last).toBeInViewport();
+});

@@ -702,12 +702,15 @@ aside.panel > .panel-body > .card.task-list {
 
 .shortcuts-body {
   display: block;
-  column-count: 3;
-  column-gap: 28px;
   min-height: 0;
   overflow-y: auto;
   padding-bottom: var(--space-5);
   font-size: 13px;
+}
+
+.shortcut-columns {
+  column-count: 3;
+  column-gap: 28px;
 }
 
 .shortcut-group {

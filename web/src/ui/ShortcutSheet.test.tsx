@@ -3,12 +3,12 @@ import { filterShortcutGroups, listShortcutGroups } from "../view/shortcuts";
 import { ShortcutSheet } from "./ShortcutSheet";
 
 function listBodyGroupTitles(): string[] {
-  return [...document.querySelectorAll(".shortcuts-body > .shortcut-group")].map(
-    (group) => group.getAttribute("aria-label") ?? "",
-  );
+  return [
+    ...document.querySelectorAll(".shortcuts-body > .shortcut-columns > .shortcut-group"),
+  ].map((group) => group.getAttribute("aria-label") ?? "");
 }
 
-test("the shortcut sheet puts every group straight into its body, in order", () => {
+test("the shortcut sheet puts every group, in order, into the columns inside its scrolling body", () => {
   render(
     <ShortcutSheet
       groups={listShortcutGroups()}

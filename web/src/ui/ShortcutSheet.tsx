@@ -48,7 +48,11 @@ export function ShortcutSheet({
             </button>
           </div>
           <div className="dialog-body shortcuts-body">
-            {groups.length === 0 ? <p className="hint">{NO_SHORTCUTS}</p> : groups.map(drawGroup)}
+            {groups.length === 0 ? (
+              <p className="hint">{NO_SHORTCUTS}</p>
+            ) : (
+              <div className="shortcut-columns">{groups.map(drawGroup)}</div>
+            )}
           </div>
         </>
       )}
