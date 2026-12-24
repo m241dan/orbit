@@ -2,6 +2,7 @@
 
 ## 2026-12-24
 
+- Plan [Cut wasted checks and reviews](plans/00096-feature-cut-wasted-checks-and-reviews.md) is recorded: the naming, parameter-limit and docs-links tests move into Quick checks, coders are told where the verb list is, each Claude run's usage is counted once with its subagents', and orbit's own knowledge sweep runs every 300 landings.
 - The planner can read the files sent to it again: since turns run in containers, the uploads are outside its working directory, where Claude Code's `--restricted` refused to read them, as it did a pair's contract; orbit now names both with `--add-dir` ([Running agents on Claude Code](runtimes/claude.md)).
 - The web app lists every workspace, a batch's among them: one in a batch was left out of the nav and the workspace picker until the batch was deleted, even once it had finished ([Batches in the web app](web/batches.md)).
 - The deployment tests check the real files once each: tests of their own helpers, and those a stricter test covers, are gone, with 310 cases left of 518.
