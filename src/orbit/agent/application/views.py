@@ -1,6 +1,5 @@
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from functools import partial
 
 from orbit.agent.application.connection import Connections, SessionConnection
 from orbit.agent.application.keeper import SessionKeeper
@@ -34,7 +33,6 @@ from orbit.protocol import (
     History,
     ListReports,
     NewSession,
-    PairChanged,
     RenameSession,
     ResumeStorage,
     SessionRef,
@@ -55,6 +53,17 @@ VIEW_COMMANDS = (
     ShowReport,
     DeleteReport,
 )
+
+
+@dataclass(frozen=True)
+class WorkspaceView:
+    model_choices: tuple[str, ...]
+    model_ids: dict[str, str]
+    storage_halt: str | None
+    read_only: bool
+    ownership_offered: bool
+    open_session: SessionRef
+    habitat: HabitatChanged | None
 
 
 @dataclass(frozen=True)
@@ -169,12 +178,10 @@ class SessionViews:
     async def read_pairs(self) -> PairsRead:
         return await self._parts.pairs()
 
-    def snapshot(
-        self, pairs: tuple[PairChanged, ...], session: Callable[..., Snapshot]
-    ) -> Snapshot:
+    def read_workspace(self) -> WorkspaceView:
         parts = self._parts
         choices, ids = parts.settings.choices()
-        return session(
+        return WorkspaceView(
             model_choices=choices,
             model_ids=ids,
             storage_halt=parts.halt.message,
@@ -182,35 +189,39 @@ class SessionViews:
             ownership_offered=parts.takeover.offered,
             open_session=self.open_session(),
             habitat=parts.habitat(),
-            pairs=pairs,
         )
 
     async def _view(self, record: SessionRecord) -> Shown:
         parts = self._parts
         pairs = await self.read_pairs()
         transcript = await parts.events.transcript(record.id)
-        view = self.snapshot(
-            pairs.pairs,
-            partial(
-                Snapshot,
-                session=summarize(record),
-                settings=record.role_settings.get(PLANNER, Settings()),
-                role_settings=dict(record.role_settings),
-                planner_depth=record.planner_depth,
-                planner_depth_in_effect=parts.settings.resolve_depth(record.planner_depth),
-                planner_depth_default=parts.settings.depth_default,
-                busy={WORK_LANE: False, PLANNER_LANE: False},
-                tasks=record.tasks,
-                steps=(),
-                review=None,
-                agents=(),
-                transcript=transcript.events,
-                transcript_unread=transcript.unread,
-                active=False,
-                viewers=parts.states.of(record.id).viewers,
-                role_spent=record.role_spent,
-                caused_spent=record.caused_spent,
-            ),
+        workspace = self.read_workspace()
+        view = Snapshot(
+            session=summarize(record),
+            settings=record.role_settings.get(PLANNER, Settings()),
+            role_settings=dict(record.role_settings),
+            planner_depth=record.planner_depth,
+            planner_depth_in_effect=parts.settings.resolve_depth(record.planner_depth),
+            planner_depth_default=parts.settings.depth_default,
+            busy={WORK_LANE: False, PLANNER_LANE: False},
+            tasks=record.tasks,
+            steps=(),
+            review=None,
+            agents=(),
+            transcript=transcript.events,
+            transcript_unread=transcript.unread,
+            active=False,
+            viewers=parts.states.of(record.id).viewers,
+            role_spent=record.role_spent,
+            caused_spent=record.caused_spent,
+            model_choices=workspace.model_choices,
+            model_ids=workspace.model_ids,
+            storage_halt=workspace.storage_halt,
+            read_only=workspace.read_only,
+            ownership_offered=workspace.ownership_offered,
+            open_session=workspace.open_session,
+            habitat=workspace.habitat,
+            pairs=pairs.pairs,
         )
         return Shown(view, transcript.error, pairs.error)
 

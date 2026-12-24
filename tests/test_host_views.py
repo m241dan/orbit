@@ -12,6 +12,7 @@ from orbit.agent.application.host_views import (
 )
 from orbit.agent.application.outbox import PairsRead, Shown, Transcript
 from orbit.agent.application.settings import SessionSettings
+from orbit.agent.application.views import WorkspaceView
 from orbit.agent.domain.activity import Activity, CheckPlace
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.catalog import NO_WORKSPACE_LABEL, agent_entries
@@ -32,9 +33,9 @@ from orbit.protocol import (
     ErrorOccurred,
     EventEnvelope,
     Notice,
-    PairChanged,
     ReviewStatus,
     RunningAgent,
+    SessionRef,
     SessionStateChanged,
     SessionSummary,
     Settings,
@@ -161,10 +162,16 @@ class FakeViews:
     async def read_pairs(self) -> PairsRead:
         return PairsRead()
 
-    def snapshot(
-        self, pairs: tuple[PairChanged, ...], session: Callable[..., Snapshot]
-    ) -> Snapshot:
-        return session(model_choices=(), pairs=pairs)
+    def read_workspace(self) -> WorkspaceView:
+        return WorkspaceView(
+            model_choices=(),
+            model_ids={},
+            storage_halt=None,
+            read_only=False,
+            ownership_offered=False,
+            open_session=SessionRef(id=OPEN, name="open"),
+            habitat=None,
+        )
 
 
 @dataclass
