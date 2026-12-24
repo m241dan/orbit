@@ -1,7 +1,6 @@
 import asyncio
 import json
 import re
-import sys
 from collections.abc import Callable
 from ipaddress import IPv4Network
 from pathlib import Path
@@ -26,10 +25,8 @@ from orbit.agent.external.podman_runner import (
     PodmanRunner,
     RunnerSettings,
 )
-from tests.podman_calls import read_calls
+from tests.podman_calls import fake_podman_command, read_calls, write_scenario
 from tests.waiting import eventually, never_awaited
-
-FAKE_PODMAN = Path(__file__).parent / "fake_podman.py"
 
 RUNNER_ID = "r1"
 IMAGE = "localhost/orbit:latest"
@@ -72,11 +69,12 @@ def gateway(
 def make_runner(
     tmp_path: Path, scenario: dict[str, Any], image: str | None = IMAGE
 ) -> tuple[PodmanRunner, Path]:
-    scenario_path = tmp_path / "scenario.json"
-    scenario_path.write_text(json.dumps(scenario))
-    podman = (sys.executable, "-I", "-S", str(FAKE_PODMAN), str(scenario_path))
+    scenario_path = write_scenario(tmp_path, scenario)
     return PodmanRunner(
-        podman, RUNNER_ID, [], RunnerSettings(gateway=GatewaySettings(image, POOL))
+        fake_podman_command(scenario_path),
+        RUNNER_ID,
+        [],
+        RunnerSettings(gateway=GatewaySettings(image, POOL)),
     ), scenario_path
 
 

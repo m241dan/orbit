@@ -2,6 +2,7 @@
 
 ## 2026-12-24
 
+- The runner tests share `FAKE_PODMAN`, `write_scenario`, `fake_podman_command` and the whole-record reader `read_records` from `tests/podman_calls.py` rather than seven copies of the stand-in's path and command and `test_podman_runner`'s own `calls()`; every test runs the stand-in as `python -I -S`, `test_runner_test_podman`, `test_image_removal` and `test_container_ownership` included, and keeps its scenario, settings and assertions.
 - The web state tests share `receive`, `reduceAll` and `attachTo` from `web/src/testing/state.ts` rather than each defining its own `received`, `after` and `viewing`; each test feeds the reducer the same events as before ([The web app's code](development/web-frontend.md)).
 - The web list panes clamp and move their highlights with `keepWithin` and `moveWithin` from `web/src/view/keptHighlight.ts` rather than each writing the clamp, and the rule of starting at the first row when nothing is highlighted, inline; the highlights move as before ([The web app's code](development/web-frontend.md)).
 - The workspace picker's highlight keys are its listed rows' keys, from `findRowKey`, which `describeRow` keys each row with too, so the start row's key is `start` in both rather than `start batch` in one; `listRowKeys` is gone, and `WorkspacePicker` draws the rows the state lists (`listPickerRows`) rather than listing them again ([The web app's pickers](web/pickers.md)).

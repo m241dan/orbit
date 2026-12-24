@@ -4,7 +4,6 @@ import json
 import os
 import signal
 import stat
-import sys
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -28,11 +27,9 @@ from orbit.agent.external.runner_server import (
 )
 from orbit.agent.external.runner_wire import CHUNK, MAX_LINE
 from orbit.execution.cancelling import stop
-from tests.podman_calls import read_builds, read_calls
+from tests.podman_calls import fake_podman_command, read_builds, read_calls, write_scenario
 from tests.runner_sockets import WAIT, ask, encode, find_no_capacity, read_frames, served
 from tests.waiting import eventually
-
-FAKE_PODMAN = Path(__file__).parent / "fake_podman.py"
 
 RUNNER_ID = "testrunner"
 
@@ -44,10 +41,10 @@ START = {"request": "start", "image": "debian", "user": "root", "network": "none
 def make_runner(
     tmp_path: Path, scenario: Mapping[str, Any], roots: tuple[Path, ...] = ()
 ) -> tuple[PodmanRunner, Path]:
-    scenario_path = tmp_path / "scenario.json"
-    scenario_path.write_text(json.dumps({"ps": listing(), **scenario}))
-    podman = (sys.executable, "-I", "-S", str(FAKE_PODMAN), str(scenario_path))
-    return PodmanRunner(podman, RUNNER_ID, [str(root) for root in roots]), scenario_path
+    scenario_path = write_scenario(tmp_path, {"ps": listing(), **scenario})
+    return PodmanRunner(
+        fake_podman_command(scenario_path), RUNNER_ID, [str(root) for root in roots]
+    ), scenario_path
 
 
 def listing(*containers: Mapping[str, Any]) -> dict[str, Any]:
@@ -128,7 +125,7 @@ GATEWAY = {
 
 async def test_a_gateway_is_answered_with_the_url_runs_reach_it_at(tmp_path: Path) -> None:
     _, scenario = make_runner(tmp_path, {"network ls": {"stdout": "[]"}})
-    podman = (sys.executable, "-I", "-S", str(FAKE_PODMAN), str(scenario))
+    podman = fake_podman_command(scenario)
     runner = PodmanRunner(
         podman, RUNNER_ID, [], RunnerSettings(gateway=GatewaySettings("localhost/orbit"))
     )
@@ -246,7 +243,7 @@ class BrokenRunner(PodmanRunner):
 
 async def test_an_unexpected_error_fails_only_its_own_connection(tmp_path: Path) -> None:
     _, scenario = make_runner(tmp_path, {})
-    podman = (sys.executable, "-I", "-S", str(FAKE_PODMAN), str(scenario))
+    podman = fake_podman_command(scenario)
     socket_path = tmp_path / "r.sock"
 
     async with served(socket_path, BrokenRunner(podman, RUNNER_ID, ())):

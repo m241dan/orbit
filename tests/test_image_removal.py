@@ -1,5 +1,4 @@
 import json
-import sys
 from collections.abc import AsyncIterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -12,9 +11,8 @@ from orbit.agent.domain.containers import RUNNER_LABEL, WORKSPACE_LABEL
 from orbit.agent.external.podman_runner import PodmanRunner
 from orbit.agent.external.runner_client import RunnerClient
 from tests.habitat_fakes import FAKE_RUNNER_ID, FakeBuildRuntime, FakeImage
+from tests.podman_calls import fake_podman_command, write_scenario
 from tests.runner_sockets import served
-
-FAKE_PODMAN = Path(__file__).parent / "fake_podman.py"
 
 RUNNER_ID = "testrunner"
 
@@ -128,9 +126,8 @@ async def images(request: pytest.FixtureRequest, tmp_path: Path) -> AsyncIterato
     if request.param == "fake":
         yield FakeImages(FakeBuildRuntime())
         return
-    scenario_path = tmp_path / "scenario.json"
-    scenario_path.write_text(json.dumps({"ps": {"stdout": "[]"}}))
-    podman = (sys.executable, str(FAKE_PODMAN), str(scenario_path))
+    scenario_path = write_scenario(tmp_path, {"ps": {"stdout": "[]"}})
+    podman = fake_podman_command(scenario_path)
     socket_path = tmp_path / "r.sock"
     async with served(socket_path, PodmanRunner(podman, RUNNER_ID, [])):
         yield StandInImages(RunnerClient(socket_path), scenario_path)

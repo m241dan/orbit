@@ -1,6 +1,4 @@
 import asyncio
-import json
-import sys
 import uuid
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
@@ -10,9 +8,8 @@ import pytest
 
 from orbit.agent.domain.containers import ContainerSpec
 from orbit.agent.external.podman_runner import ContainerRefused, PodmanRunner
+from tests.podman_calls import fake_podman_command, write_scenario
 from tests.real_podman import IMAGE, TEST_LABEL, PodmanRun, needs_podman
-
-FAKE_PODMAN = Path(__file__).parent / "fake_podman.py"
 
 STATS = "1 (sleep) S 0 1 1 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 500 1000 200\n"
 
@@ -41,10 +38,9 @@ def make_spec(label: str) -> ContainerSpec:
 
 
 def make_stand_in(tmp_path: Path) -> tuple[str, ...]:
-    scenario_path = tmp_path / "scenario.json"
-    scenario_path.write_text(json.dumps({"exec": {"stdout": STATS}}))
+    scenario_path = write_scenario(tmp_path, {"exec": {"stdout": STATS}})
     Path(f"{scenario_path}.containers").write_text("[]")
-    return (sys.executable, str(FAKE_PODMAN), str(scenario_path))
+    return fake_podman_command(scenario_path)
 
 
 @pytest.fixture(params=["stand-in", pytest.param("real", marks=[pytest.mark.podman, needs_podman])])

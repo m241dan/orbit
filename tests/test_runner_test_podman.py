@@ -1,5 +1,3 @@
-import json
-import sys
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -20,9 +18,7 @@ from orbit.agent.domain.runner_rules import (
     list_test_sources,
 )
 from orbit.agent.external.podman_runner import ContainerRefused, PodmanRunner, RunnerSettings
-from tests.podman_calls import read_calls
-
-FAKE_PODMAN = Path(__file__).parent / "fake_podman.py"
+from tests.podman_calls import fake_podman_command, read_calls, write_scenario
 
 RUNNER_ID = "testrunner"
 
@@ -141,11 +137,9 @@ def test_a_test_podman_that_cant_be_mounted_at_its_own_path_is_refused_naming_it
 def make_runner(
     tmp_path: Path, scenario: dict[str, Any], test_podman: PodmanForTests | None
 ) -> tuple[PodmanRunner, Path]:
-    scenario_path = tmp_path / "scenario.json"
-    scenario_path.write_text(json.dumps(scenario))
-    podman = (sys.executable, str(FAKE_PODMAN), str(scenario_path))
+    scenario_path = write_scenario(tmp_path, scenario)
     return PodmanRunner(
-        podman, RUNNER_ID, [], RunnerSettings(test_podman=test_podman)
+        fake_podman_command(scenario_path), RUNNER_ID, [], RunnerSettings(test_podman=test_podman)
     ), scenario_path
 
 

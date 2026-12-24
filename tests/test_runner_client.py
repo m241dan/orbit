@@ -2,7 +2,6 @@ import asyncio
 import json
 import signal
 import socket
-import sys
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import replace
@@ -67,11 +66,9 @@ from orbit.agent.external.runner_wire import (
     parse_client_frame,
 )
 from orbit.execution.cancelling import stop
-from tests.podman_calls import read_builds, read_calls
+from tests.podman_calls import fake_podman_command, read_builds, read_calls, write_scenario
 from tests.runner_sockets import WAIT, find_no_capacity, served
 from tests.waiting import eventually, never_awaited
-
-FAKE_PODMAN = Path(__file__).parent / "fake_podman.py"
 
 RUNNER_ID = "testrunner"
 
@@ -91,11 +88,12 @@ SPEC = ContainerSpec(
 def make_runner(
     tmp_path: Path, scenario: Mapping[str, Any], roots: tuple[Path, ...] = (), owner_id: int = 0
 ) -> tuple[PodmanRunner, Path]:
-    scenario_path = tmp_path / "scenario.json"
-    scenario_path.write_text(json.dumps({"ps": listing(OWN), **scenario}))
-    podman = (sys.executable, "-I", "-S", str(FAKE_PODMAN), str(scenario_path))
+    scenario_path = write_scenario(tmp_path, {"ps": listing(OWN), **scenario})
     return PodmanRunner(
-        podman, RUNNER_ID, [str(root) for root in roots], RunnerSettings(owner_id)
+        fake_podman_command(scenario_path),
+        RUNNER_ID,
+        [str(root) for root in roots],
+        RunnerSettings(owner_id),
     ), scenario_path
 
 
@@ -134,7 +132,7 @@ async def test_start_on_a_run_network_carries_it(tmp_path: Path) -> None:
 
 async def test_gateway_returns_the_url_runs_reach_orbit_at(tmp_path: Path) -> None:
     _, scenario = make_runner(tmp_path, {"network ls": {"stdout": "[]"}, "ps": listing()})
-    podman = (sys.executable, "-I", "-S", str(FAKE_PODMAN), str(scenario))
+    podman = fake_podman_command(scenario)
     runner = PodmanRunner(
         podman, RUNNER_ID, [], RunnerSettings(gateway=GatewaySettings("localhost/orbit"))
     )
@@ -152,7 +150,7 @@ async def test_gateway_hands_the_runner_the_list_and_token_it_writes_into_the_ga
     tmp_path: Path,
 ) -> None:
     _, scenario = make_runner(tmp_path, {"network ls": {"stdout": "[]"}, "ps": listing()})
-    podman = (sys.executable, "-I", "-S", str(FAKE_PODMAN), str(scenario))
+    podman = fake_podman_command(scenario)
     runner = PodmanRunner(
         podman, RUNNER_ID, [], RunnerSettings(gateway=GatewaySettings("localhost/orbit"))
     )
