@@ -344,30 +344,14 @@ def _settle(state: BatchState, *, settled: bool) -> BatchState:
     return state
 
 
-def mark_cloning(progress: RepoProgress) -> RepoProgress:
-    return progress.model_copy(update={"state": "cloning", "reason": ""})
+def mark(progress: RepoProgress, state: RepoState, reason: str = "") -> RepoProgress:
+    return progress.model_copy(update={"state": state, "reason": reason})
 
 
 def mark_served(progress: RepoProgress, workspace_id: str, *, added: bool) -> RepoProgress:
     return progress.model_copy(
         update={"workspace_id": workspace_id, "added": progress.added or added}
     )
-
-
-def mark_failed(progress: RepoProgress, reason: str) -> RepoProgress:
-    return progress.model_copy(update={"state": "failed", "reason": reason})
-
-
-def mark_waiting(progress: RepoProgress, reason: str) -> RepoProgress:
-    return progress.model_copy(update={"state": "waiting", "reason": reason})
-
-
-def mark_stuck(progress: RepoProgress, reason: str) -> RepoProgress:
-    return progress.model_copy(update={"state": "stuck", "reason": reason})
-
-
-def mark_running(progress: RepoProgress) -> RepoProgress:
-    return progress.model_copy(update={"state": "running", "reason": ""})
 
 
 def fail_start(progress: RepoProgress, reason: str) -> RepoProgress:
@@ -381,7 +365,7 @@ def free_start(progress: RepoProgress, reason: str) -> RepoProgress | None:
         case "cloning":
             return _fail_clone(progress, words)
         case "running":
-            return mark_stuck(progress, words)
+            return mark(progress, "stuck", words)
         case "waiting":
             return _requeue(progress)
         case _:
@@ -390,7 +374,7 @@ def free_start(progress: RepoProgress, reason: str) -> RepoProgress | None:
 
 def _fail_clone(progress: RepoProgress, reason: str) -> RepoProgress:
     if progress.workspace_id is None:
-        return mark_failed(progress, reason)
+        return mark(progress, "failed", reason)
     return _requeue(progress)
 
 
@@ -404,7 +388,7 @@ def end_stage(
     if progress.state not in ("running", "stuck"):
         return progress
     if outcome != AUTO_DONE:
-        return mark_stuck(progress, word_outcome(outcome)).model_copy(update={"phase": phases})
+        return mark(progress, "stuck", word_outcome(outcome)).model_copy(update={"phase": phases})
     if progress.stage + 1 >= stages:
         return progress.model_copy(update={"state": "done", "reason": "", "phase": phases})
     state: RepoState = "running" if progress.state == "running" else "queued"
@@ -459,14 +443,13 @@ def _pick_switch(workspace: WorkspaceEntry, name: str) -> ActivateSession | NewS
 
 
 def hold_repo(progress: RepoProgress, hold: Hold) -> RepoProgress:
-    mark = mark_waiting if hold.state == "waiting" else mark_stuck
-    return mark(progress, hold.reason)
+    return mark(progress, hold.state, hold.reason)
 
 
 def refuse_opening(progress: RepoProgress, code: str, reason: str) -> RepoProgress:
     if code == BUSY:
-        return mark_waiting(progress, SESSION_BUSY)
-    return mark_stuck(progress, reason)
+        return mark(progress, "waiting", SESSION_BUSY)
+    return mark(progress, "stuck", reason)
 
 
 def can_free_waiting(event: Event) -> bool:
@@ -662,7 +645,7 @@ def is_depth_lost(event: Event) -> bool:
 def mark_depth_changed(progress: RepoProgress) -> RepoProgress:
     if progress.state != "running":
         return progress
-    return mark_stuck(progress, DEPTH_CHANGED)
+    return mark(progress, "stuck", DEPTH_CHANGED)
 
 
 def is_work_change(event: Event) -> TypeGuard[BusyChanged]:

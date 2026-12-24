@@ -18,6 +18,7 @@ from orbit.agent.domain.batches import (
     hold_repo,
     is_relaunched,
     is_waiting,
+    mark,
     mark_served,
     move_repo,
     pick_freed,
@@ -162,6 +163,31 @@ def test_a_batch_is_finished_once_every_repository_is_settled(
 def test_moving_a_repository_the_batch_doesnt_list_changes_nothing() -> None:
     kept = batch(progress("/a"))
     assert move_repo(kept, "/b", lambda repo: repo.model_copy(update={"state": "done"})) == kept
+
+
+@pytest.mark.parametrize(
+    ("state", "reason"),
+    [
+        ("cloning", ""),
+        ("running", ""),
+        ("failed", "clone failed"),
+        ("waiting", SESSION_BUSY),
+        ("stuck", NOT_SERVED),
+    ],
+)
+def test_marking_a_repository_sets_its_state_and_reason_and_keeps_the_rest(
+    state: RepoState, reason: str
+) -> None:
+    served = RepoProgress(
+        repo="/a", workspace_id="one", stage=1, state="queued", reason="before", phase=2, added=True
+    )
+    assert mark(served, state, reason) == served.model_copy(
+        update={"state": state, "reason": reason}
+    )
+
+
+def test_marking_a_repository_without_a_reason_clears_its_reason() -> None:
+    assert mark(progress("/a", "stuck", "before"), "running").reason == ""
 
 
 def test_a_repository_the_batch_added_stays_added() -> None:

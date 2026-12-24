@@ -42,12 +42,9 @@ from orbit.agent.domain.batches import (
     is_work_change,
     list_added,
     list_known_paths,
-    mark_cloning,
+    mark,
     mark_depth_changed,
-    mark_failed,
-    mark_running,
     mark_served,
-    mark_stuck,
     mark_work_changed,
     move_repo,
     pick_carried,
@@ -557,7 +554,7 @@ class BatchRunner:
             batches, self._sessions, open_sessions, self._jobs.running_keys
         ):
             self._end_span(key, "stuck")
-            await self._move(key, partial(mark_stuck, reason=reason))
+            await self._move(key, partial(mark, state="stuck", reason=reason))
 
     async def _fill(self) -> None:
         batches = pick_live(await self._batches.list_batches())
@@ -694,7 +691,7 @@ class BatchRunner:
             if not await self._attach_session(driver, key, workspace_id):
                 await self._note_carry(key, carry)
                 return
-            await self._move(key, mark_running)
+            await self._move(key, partial(mark, state="running"))
             if key not in self._stage_spans:
                 self._begin_span(key, workspace_id, progress.stage)
             await self._send_or_stick(driver, key, choose_carry(carry, driver.tasks))
@@ -724,13 +721,13 @@ class BatchRunner:
         return await self._add(driver, key)
 
     async def _clone(self, driver: Driver, key: RepoKey) -> str | None:
-        await self._move(key, mark_cloning)
+        await self._move(key, partial(mark, state="cloning"))
         answer = await driver.ask(AddWorkspace(url=key.entry))
         cloned = (
             answer if isinstance(answer, CommandRefused) else await driver.wait_for_clone(key.entry)
         )
         if isinstance(cloned, CommandRefused | ErrorOccurred):
-            await self._move(key, partial(mark_failed, reason=cloned.message))
+            await self._move(key, partial(mark, state="failed", reason=cloned.message))
             return None
         await self._move(key, partial(mark_served, workspace_id=cloned, added=True))
         return cloned
@@ -746,7 +743,7 @@ class BatchRunner:
                 key, partial(mark_served, workspace_id=workspace_id, added=served is None)
             )
         if failure is not None:
-            await self._move(key, partial(mark_failed, reason=failure))
+            await self._move(key, partial(mark, state="failed", reason=failure))
             return None
         return workspace_id
 
@@ -778,7 +775,7 @@ class BatchRunner:
         self, driver: Driver, key: RepoKey, workspace_id: str, stage: tuple[int, StageSpec]
     ) -> None:
         index, spec = stage
-        await self._move(key, mark_running)
+        await self._move(key, partial(mark, state="running"))
         self._begin_span(key, workspace_id, index)
         sent = await self._send_or_stick(
             driver,
@@ -802,7 +799,7 @@ class BatchRunner:
             answer = await driver.ask(command)
             if isinstance(answer, CommandRefused):
                 self._end_span(key, "refused")
-                await self._move(key, partial(mark_stuck, reason=answer.message))
+                await self._move(key, partial(mark, state="stuck", reason=answer.message))
                 return "stuck"
         return "sent"
 
