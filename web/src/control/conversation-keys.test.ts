@@ -15,7 +15,6 @@ const FIELDS = {
   turn: null,
   scope: "all" as const,
   speaker: null,
-  spinner: null,
   call: null,
   tab: null,
   task: null,

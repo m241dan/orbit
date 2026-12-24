@@ -37,10 +37,9 @@ import {
   unseatAgent,
 } from "../view/tabs";
 import {
-  type CallLine,
-  callLine,
   endToolCall,
   finishToolCall,
+  readCallKind,
   startToolCall,
   type ToolCall,
 } from "../view/toolCalls";
@@ -83,7 +82,6 @@ export interface Entry {
   readonly agent: string | null;
   readonly turn: string | null;
   readonly speaker: string | null;
-  readonly spinner: number | null;
   readonly action: EntryAction;
   readonly call: ToolCall | null;
   readonly tab: string | null;
@@ -140,10 +138,6 @@ function speakerIn(conversation: Conversation, agent: string | null): string | n
   return speaker === null ? null : (conversation.seating.names[speaker] ?? speaker);
 }
 
-function nameIn(conversation: Conversation, agent: string | null): string | null {
-  return agent === null ? null : (conversation.seating.names[agent] ?? agent);
-}
-
 function append(
   conversation: Conversation,
   shown: Shown,
@@ -163,7 +157,6 @@ function append(
     agent,
     turn,
     speaker,
-    spinner: null,
     action: "toggle",
     call: null,
     tab,
@@ -281,14 +274,6 @@ export function findOldestSeq(entries: readonly Entry[], tab: string | null = nu
   return entries.find((entry) => entry.seq !== null && shows(entry))?.seq ?? null;
 }
 
-function describeCall(
-  call: ToolCall,
-  line: CallLine,
-): Pick<Entry, "text" | "kind" | "spinner" | "action" | "call"> {
-  const spinner = call.status === "running" ? line.lead.length : null;
-  return { text: `${line.lead}${line.text}`, kind: line.kind, spinner, action: "inspect", call };
-}
-
 function think(conversation: Conversation, event: AssistantMessage): Conversation {
   const agent = event.agent_id ?? null;
   const turns = turnOutput(conversation.turns, agent, event.turn_id, conversation.nextId);
@@ -314,11 +299,11 @@ function addCall(
 }
 
 function showCall(conversation: Conversation, running: RunningCall): Conversation {
-  return patchEntry(conversation, running.entry, describeRunning(conversation, running));
+  return patchEntry(conversation, running.entry, inspectCall(running.call));
 }
 
-function describeRunning(conversation: Conversation, running: RunningCall): Partial<Entry> {
-  return describeCall(running.call, callLine(running.call, nameIn(conversation, running.agent)));
+function inspectCall(call: ToolCall): Pick<Entry, "kind" | "action" | "call"> {
+  return { kind: readCallKind(call), action: "inspect", call };
 }
 
 function startCall(conversation: Conversation, event: ToolCallStarted, now: number): Conversation {
@@ -353,10 +338,7 @@ function endCallsWhere(
     Object.entries(conversation.calls).filter(([, running]) => !ending(running)),
   );
   const patches = new Map(
-    ended.map((running) => [
-      running.entry,
-      describeRunning(conversation, { ...running, call: endToolCall(running.call) }),
-    ]),
+    ended.map((running) => [running.entry, inspectCall(endToolCall(running.call))]),
   );
   return patchEntries({ ...conversation, calls }, patches);
 }

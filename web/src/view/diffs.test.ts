@@ -1,4 +1,4 @@
-import { diffChange, EDIT_SEPARATOR, fileDiff, lineChange, lineDiff } from "./diffs";
+import { diffChange, EDIT_SEPARATOR, fileDiff, lineDiff } from "./diffs";
 
 test.each([
   ["a\nb\nc", "a\nB\nc\nd", [2, 1]],
@@ -11,11 +11,11 @@ test.each([
   ["a", "a\nb\nc", [2, 0]],
   ["a", "b\fc", [1, 1]],
 ])("turning %j into %j adds and removes %j, leaving out unchanged lines", (old, next, change) => {
-  expect(lineChange(old, next)).toEqual(change);
+  expect(diffChange("Edit", { old_string: old, new_string: next })).toEqual(change);
 });
 
 test("lines matched as difflib matches them leave the rest added and removed", () => {
-  expect(lineChange("x\na\ny\na", "a\nx\na")).toEqual([1, 2]);
+  expect(diffChange("Edit", { old_string: "x\na\ny\na", new_string: "a\nx\na" })).toEqual([1, 2]);
 });
 
 test("an edit's change counts its added and removed lines", () => {

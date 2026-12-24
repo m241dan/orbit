@@ -67,13 +67,13 @@ test.each([
 test.each([
   [
     { type: "agent_started", agent_id: "agent-3", role: "coder", task_id: "8" },
-    "▶ agent-3 (coder) started",
+    "agent-3 (coder) started",
     "agent",
     { words: "agent-3 (coder) started", status: null, tone: "plain" },
   ],
   [
     { type: "task_gave_up", agent_id: "agent-3", reason: "stuck", task_id: "8" },
-    "🏳 agent-3 gave up: stuck",
+    "agent-3 gave up: stuck",
     "error",
     { words: "agent-3 gave up: stuck", status: "gave_up", tone: "error" },
   ],
@@ -97,19 +97,19 @@ test.each([
   ],
   [
     { type: "notice", message: "Heads up" },
-    "📌 Heads up",
+    "Heads up",
     "verify",
     { words: "Heads up", status: null, tone: "plain" },
   ],
   [
     { type: "startup_checked", passed: true },
-    "✅ Startup check passed",
+    "Startup check passed",
     "verify",
     { words: "Startup check passed", status: "passed", tone: "plain" },
   ],
   [
     { type: "log_gap", first_seq: 1, last_seq: 2 },
-    "⚠ Events 1–2 weren't saved",
+    "Events 1–2 weren't saved",
     "error",
     { words: "Events 1–2 weren't saved", status: null, tone: "error" },
   ],
@@ -121,17 +121,17 @@ test.each([
   });
 });
 
-test("a failed startup check is a failed error notice quoting its step, its glyph apart", () => {
+test("a failed startup check is a failed error notice quoting its step, its text its words", () => {
   const shown = activityEntry({ type: "startup_checked", passed: false, step: "Lint" });
 
-  expect(shown.text.startsWith("❌ Startup check failed: Lint\n")).toBe(true);
+  expect(shown.text.startsWith("Startup check failed: Lint\n")).toBe(true);
   expect(shown.parts).toMatchObject({ part: "notice", status: "failed", tone: "error" });
-  expect(shown.text).toBe(`❌ ${shown.parts?.part === "notice" ? shown.parts.words : ""}`);
+  expect(shown.text).toBe(shown.parts?.part === "notice" ? shown.parts.words : "");
 });
 
-test("a consultation asked or answered is a plain notice, its arrow apart from its words", () => {
+test("a consultation asked or answered is a plain notice", () => {
   expect(askedEntry("architect", "Which?", 2)).toEqual(
-    showNotice("agent", "Asked architect: Which? (2nd in line)", { glyph: "→" }),
+    showNotice("agent", "Asked architect: Which? (2nd in line)"),
   );
   const answered = {
     type: "consultation_answered",
@@ -141,7 +141,7 @@ test("a consultation asked or answered is a plain notice, its arrow apart from i
     title: "Which?",
   } as const;
   expect(answeredEntry({ ...answered, reply: "Use it" })).toEqual({
-    text: "↩ Architect's reply to 'Which?' · 1 line\nUse it",
+    text: "Architect's reply to 'Which?' · 1 line\nUse it",
     kind: "agent",
     parts: {
       part: "notice",

@@ -1,17 +1,16 @@
 import type { AgentReply, AgentRequest, ToolCallFinished, ToolCallStarted } from "../protocol";
 import {
-  callLine,
   describeCallArgument,
   endToolCall,
   finishToolCall,
   lineCount,
+  readCallKind,
   readCallResult,
   readRequestReply,
   startToolCall,
   type ToolCall,
   toolCallSummary,
   toolCallTitle,
-  toolResultSummary,
 } from "./toolCalls";
 
 test.each([
@@ -186,69 +185,54 @@ function call(name: string, status: ToolCall["status"], output = "", args = {}):
   return { callId: "c", name, summary: `${name} a.py`, args, status, output, kind: "tool" };
 }
 
-test("a call's line runs behind its agent's label, then is ticked, crossed or has no result", () => {
-  expect(callLine(call("Read", "running"), "agent-3")).toEqual({
-    lead: "agent-3: ",
-    text: "Read a.py",
-    kind: "tool",
-  });
-  expect(callLine(call("Read", "passed", "a\nb"), null)).toEqual({
-    lead: "",
-    text: "→ Read a.py ✓ 2 lines",
-    kind: "tool",
-  });
-  expect(callLine(call("Read", "failed"), null).text).toBe("→ Read a.py ✗ 0 lines");
-  expect(callLine(call("Read", "failed"), null).kind).toBe("error");
-  expect(callLine(call("Read", "no_result"), null)).toEqual({
-    lead: "",
-    text: "→ Read a.py ⊘ no result",
-    kind: "tool",
-  });
-});
+function request(status: ToolCall["status"], reply = ""): ToolCall {
+  return { ...call("complete_task", status, reply), kind: "request" };
+}
 
-test("a request's line names its agent asking, then orbit's reply, clipped", () => {
-  const request: ToolCall = { ...call("complete_task", "running"), kind: "request" };
-  const reply = `${"x".repeat(100)}\nmore`;
+function readResult(
+  name: string,
+  args: Readonly<Record<string, unknown>>,
+  output: string,
+  status: "passed" | "failed",
+): ReturnType<typeof readCallResult> {
+  return readCallResult(call(name, status, output, args));
+}
 
-  expect(callLine(request, "agent-3")).toEqual({
-    lead: "",
-    text: "agent-3 → orbit complete_task a.py",
-    kind: "request",
-  });
-  expect(callLine({ ...request, status: "passed", output: reply }, "agent-3").text).toBe(
-    `agent-3 → orbit complete_task a.py ✓ ${"x".repeat(59)}…`,
-  );
-  expect(callLine({ ...request, status: "passed" }, "agent-3").text).toBe(
-    "agent-3 → orbit complete_task a.py ✓",
-  );
-  expect(callLine({ ...request, status: "failed", output: " No task.\n" }, null)).toEqual({
-    lead: "",
-    text: " → orbit complete_task a.py ✗ No task.",
-    kind: "error",
-  });
-  expect(callLine({ ...request, status: "no_result" }, "agent-3")).toEqual({
-    lead: "",
-    text: "agent-3 → orbit complete_task a.py ⊘ no reply",
-    kind: "tool",
-  });
+const sayOk = (words: string) => ({ tone: "ok", words });
+
+const sayErr = (words: string) => ({ tone: "err", words });
+
+const change = (added: number, removed: number | null) => ({ tone: "change", added, removed });
+
+test.each<[ToolCall, ReturnType<typeof readCallKind>]>([
+  [call("Read", "running"), "tool"],
+  [call("Read", "passed"), "tool"],
+  [call("Read", "failed"), "error"],
+  [call("Read", "no_result"), "tool"],
+  [request("running"), "request"],
+  [request("passed"), "request"],
+  [request("failed"), "error"],
+  [request("no_result"), "tool"],
+])("a call %# is an entry of its kind, an error once it fails", (shown, kind) => {
+  expect(readCallKind(shown)).toBe(kind);
 });
 
 test("a read's result counts its lines", () => {
-  expect(toolResultSummary("Read", { file_path: "a" }, "a\nb\nc", "passed")).toBe("✓ 3 lines");
+  expect(readResult("Read", { file_path: "a" }, "a\nb\nc", "passed")).toEqual(sayOk("3 lines"));
 });
 
 test.each([
-  ["a", "b", "✓ +1 −1"],
-  ["a\nb\nc", "a\nB\nc", "✓ +1 −1"],
-  ["a\nc", "a\nb1\nb2\nc", "✓ +2 −0"],
-  ["a\nb\nc", "a", "✓ +0 −2"],
-  ["", "x\ny", "✓ +2 −0"],
-  ["a", "a\nb\nc", "✓ +2 −0"],
-  ["a", "b\fc", "✓ +1 −1"],
-])("an edit of %j into %j shows %j", (old, next, summary) => {
+  ["a", "b", change(1, 1)],
+  ["a\nb\nc", "a\nB\nc", change(1, 1)],
+  ["a\nc", "a\nb1\nb2\nc", change(2, 0)],
+  ["a\nb\nc", "a", change(0, 2)],
+  ["", "x\ny", change(2, 0)],
+  ["a", "a\nb\nc", change(2, 0)],
+  ["a", "b\fc", change(1, 1)],
+])("an edit of %j into %j changes %j", (old, next, result) => {
   const args = { file_path: "a", old_string: old, new_string: next };
 
-  expect(toolResultSummary("Edit", args, "ok", "passed")).toBe(summary);
+  expect(readResult("Edit", args, "ok", "passed")).toEqual(result);
 });
 
 test("a multi-edit sums its edits, and a write counts the lines it wrote", () => {
@@ -258,8 +242,11 @@ test("a multi-edit sums its edits, and a write counts the lines it wrote", () =>
   ];
   const content = Array.from({ length: 40 }, (_, index) => `line ${index}`).join("\n");
 
-  expect(toolResultSummary("MultiEdit", { edits }, "ok", "passed")).toBe("✓ +2 −3");
-  expect(toolResultSummary("Write", { file_path: "a", content }, "ok", "passed")).toBe("✓ +40");
+  expect(readResult("MultiEdit", { edits }, "ok", "passed")).toEqual(change(2, 3));
+  expect(readResult("MultiEdit", { edits: [] }, "ok", "passed")).toEqual(change(0, 0));
+  expect(readResult("Write", { file_path: "a", content }, "ok", "passed")).toEqual(
+    change(40, null),
+  );
 });
 
 test.each([
@@ -267,58 +254,58 @@ test.each([
   ["MultiEdit", { edits: "a" }],
   ["Write", { content: ["a"] }],
 ])("%s with malformed arguments %j counts its output's lines", (name, args) => {
-  expect(toolResultSummary(name, args, "a\nb", "passed")).toBe("✓ 2 lines");
+  expect(readResult(name, args, "a\nb", "passed")).toEqual(sayOk("2 lines"));
 });
 
 test("a command's result is ticked alone", () => {
-  expect(toolResultSummary("Bash", { command: "ls" }, "a\nb", "passed")).toBe("✓");
+  expect(readResult("Bash", { command: "ls" }, "a\nb", "passed")).toEqual(sayOk(""));
 });
 
 test.each([
-  ["Exit code 1", "✗ exit 1"],
-  ["boom\nExit code 127\nmore\nExit code 3", "✗ exit 127"],
-  ["Exit code 12abc", "✗"],
-  ["not Exit code 2", "✗"],
-  ["boom", "✗"],
-  ["", "✗"],
-])("a failed command with output %j shows %j", (output, summary) => {
-  expect(toolResultSummary("Bash", { command: "ls" }, output, "failed")).toBe(summary);
+  ["Exit code 1", "exit 1"],
+  ["boom\nExit code 127\nmore\nExit code 3", "exit 127"],
+  ["Exit code 12abc", ""],
+  ["not Exit code 2", ""],
+  ["boom", ""],
+  ["", ""],
+])("a failed command with output %j shows %j", (output, words) => {
+  expect(readResult("Bash", { command: "ls" }, output, "failed")).toEqual(sayErr(words));
 });
 
 const searches: readonly (readonly [string, string])[] = [
-  ["a.py\nb.py\n\nc.py\n", "✓ 3 matches"],
-  ["a.py", "✓ 1 match"],
-  ["", "✓ 0 matches"],
-  ["No matches found", "✓ 0 matches"],
-  ["No files found", "✓ 0 matches"],
-  ["Found 2 files\na.py\nb.py", "✓ 2 matches"],
-  ["a.py:3\nb.py:1\n\nFound 4 total occurrences across 2 files.", "✓ 2 matches"],
-  ["a.py\nb.py\n(Results are truncated. Consider a more specific path.)", "✓ 2 matches"],
-  ["a.py\n(Showing 1 of 5 matching files; 4 more are not listed.)", "✓ 1 match"],
-  ["a.py\nb.py\n(Showing the first 2 files; there are more.)", "✓ 2 matches"],
-  ["a.py:1:x\nb.py:2:x\n\n[Showing results with pagination = limit: 2, offset: 0]", "✓ 2 matches"],
-  ["Found 1 file limit: 1, offset: 0\na.py", "✓ 1 match"],
-  ["No entries at this offset\n\n[Showing results with pagination = offset: 9]", "✓ 0 matches"],
-  ["No entries at this offset. [Showing results with pagination = offset: 9]", "✓ 0 matches"],
+  ["a.py\nb.py\n\nc.py\n", "3 matches"],
+  ["a.py", "1 match"],
+  ["", "0 matches"],
+  ["No matches found", "0 matches"],
+  ["No files found", "0 matches"],
+  ["Found 2 files\na.py\nb.py", "2 matches"],
+  ["a.py:3\nb.py:1\n\nFound 4 total occurrences across 2 files.", "2 matches"],
+  ["a.py\nb.py\n(Results are truncated. Consider a more specific path.)", "2 matches"],
+  ["a.py\n(Showing 1 of 5 matching files; 4 more are not listed.)", "1 match"],
+  ["a.py\nb.py\n(Showing the first 2 files; there are more.)", "2 matches"],
+  ["a.py:1:x\nb.py:2:x\n\n[Showing results with pagination = limit: 2, offset: 0]", "2 matches"],
+  ["Found 1 file limit: 1, offset: 0\na.py", "1 match"],
+  ["No entries at this offset\n\n[Showing results with pagination = offset: 9]", "0 matches"],
+  ["No entries at this offset. [Showing results with pagination = offset: 9]", "0 matches"],
 ];
 
 test.each(
-  ["Grep", "Glob"].flatMap((name) => searches.map(([output, summary]) => [name, output, summary])),
-)("a %s with output %j shows %j", (name, output, summary) => {
-  expect(toolResultSummary(name, { pattern: "x" }, output, "passed")).toBe(summary);
+  ["Grep", "Glob"].flatMap((name) => searches.map(([output, words]) => [name, output, words])),
+)("a %s with output %j shows %j", (name, output, words) => {
+  expect(readResult(name, { pattern: "x" }, output, "passed")).toEqual(sayOk(words));
 });
 
 test.each(["Read", "Edit", "Grep", "mcp__x__y"])(
   "any other failed %s counts its output's lines",
   (name) => {
-    expect(toolResultSummary(name, {}, "boom\nExit code 1", "failed")).toBe("✗ 2 lines");
+    expect(readResult(name, {}, "boom\nExit code 1", "failed")).toEqual(sayErr("2 lines"));
   },
 );
 
 test.each(["WebFetch", "mcp__orbit__get_task"])(
   "any other tool's result, %s's, counts lines",
   (name) => {
-    expect(toolResultSummary(name, {}, "a", "passed")).toBe("✓ 1 line");
+    expect(readResult(name, {}, "a", "passed")).toEqual(sayOk("1 line"));
   },
 );
 
@@ -358,13 +345,10 @@ test.each<[ToolCall, ReturnType<typeof readCallResult>]>([
   expect(readCallResult(shown)).toEqual(result);
 });
 
-function request(status: ToolCall["status"], reply = ""): ToolCall {
-  return { ...call("complete_task", status, reply), kind: "request" };
-}
-
 test.each<[ToolCall, ReturnType<typeof readRequestReply>]>([
   [request("running"), { tone: "running", words: "waiting…" }],
   [request("passed", "\n Accepted. \nMore"), { tone: "ok", words: "Accepted." }],
+  [request("passed", `${"x".repeat(100)}\nmore`), { tone: "ok", words: `${"x".repeat(59)}…` }],
   [request("failed", "Refused"), { tone: "err", words: "Refused" }],
   [request("no_result"), { tone: "plain", words: "no reply" }],
 ])("a request %# stands as its line words it", (shown, reply) => {

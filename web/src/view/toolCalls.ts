@@ -235,23 +235,6 @@ function readFinishedResult(
   return RESULT_SUMMARIES[name]?.(args, output) ?? sayOk(lineCount(output));
 }
 
-function markResult(result: FinishedResult): string {
-  if (result.tone === "change") {
-    return result.removed === null ? `✓ +${result.added}` : `✓ +${result.added} −${result.removed}`;
-  }
-  const mark = result.tone === "ok" ? "✓" : "✗";
-  return result.words === "" ? mark : `${mark} ${result.words}`;
-}
-
-export function toolResultSummary(
-  name: string,
-  args: Arguments,
-  output: string,
-  outcome: "passed" | "failed",
-): string {
-  return markResult(readFinishedResult(name, args, output, outcome));
-}
-
 export function readCallResult(call: ToolCall): CallResult {
   switch (call.status) {
     case "running":
@@ -281,52 +264,15 @@ export function readRequestReply(call: ToolCall): RequestReply {
   }
 }
 
-/** The spinner turns between `lead` and `text` while the call runs. */
-export interface CallLine {
-  readonly lead: string;
-  readonly text: string;
-  readonly kind: EntryKind;
-}
-
-function toolLine(call: ToolCall, agent: string | null): CallLine {
-  const lead = agent === null ? "" : `${agent}: `;
-  const result = (outcome: "passed" | "failed") =>
-    toolResultSummary(call.name, call.args, call.output, outcome);
-  switch (call.status) {
-    case "running":
-      return { lead, text: call.summary, kind: "tool" };
-    case "passed":
-      return { lead, text: `→ ${call.summary} ${result("passed")}`, kind: "tool" };
-    case "failed":
-      return { lead, text: `→ ${call.summary} ${result("failed")}`, kind: "error" };
-    case "no_result":
-      return { lead, text: `→ ${call.summary} ⊘ no result`, kind: "tool" };
-  }
-}
-
 function clipReplyLine(reply: string): string {
   return cutText(firstLine(reply.trim()).trim(), REPLY_LIMIT);
 }
 
-function addReply(mark: string, reply: string): string {
-  const first = clipReplyLine(reply);
-  return first === "" ? mark : `${mark} ${first}`;
-}
+const CALL_KINDS: Readonly<Record<CallKind, Readonly<Record<ToolCallStatus, EntryKind>>>> = {
+  tool: { running: "tool", passed: "tool", failed: "error", no_result: "tool" },
+  request: { running: "request", passed: "request", failed: "error", no_result: "tool" },
+};
 
-function requestLine(call: ToolCall, agent: string | null): CallLine {
-  const head = `${agent ?? ""} → orbit ${call.summary}`;
-  switch (call.status) {
-    case "running":
-      return { lead: "", text: head, kind: "request" };
-    case "passed":
-      return { lead: "", text: `${head} ${addReply("✓", call.output)}`, kind: "request" };
-    case "failed":
-      return { lead: "", text: `${head} ${addReply("✗", call.output)}`, kind: "error" };
-    case "no_result":
-      return { lead: "", text: `${head} ⊘ no reply`, kind: "tool" };
-  }
-}
-
-export function callLine(call: ToolCall, agent: string | null): CallLine {
-  return call.kind === "request" ? requestLine(call, agent) : toolLine(call, agent);
+export function readCallKind(call: ToolCall): EntryKind {
+  return CALL_KINDS[call.kind][call.status];
 }

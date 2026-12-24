@@ -68,13 +68,6 @@ function findBlocks(oldLines: readonly string[], newLines: readonly string[]): B
 }
 
 /** Lines match as Python's `difflib.SequenceMatcher` matches them, with no junk. */
-export function lineChange(old: string, next: string): Change {
-  const oldLines = textLines(old);
-  const newLines = textLines(next);
-  const same = findBlocks(oldLines, newLines).reduce((sum, [, , size]) => sum + size, 0);
-  return [newLines.length - same, oldLines.length - same];
-}
-
 export function lineDiff(old: string, next: string): string[] {
   const oldLines = textLines(old);
   const newLines = textLines(next);
@@ -92,43 +85,6 @@ export function lineDiff(old: string, next: string): string[] {
 
 function blockEnd([oldAt, newAt, size]: Block): readonly [number, number] {
   return [oldAt + size, newAt + size];
-}
-
-function editChange(edit: unknown): Change | null {
-  if (typeof edit !== "object" || edit === null) {
-    return null;
-  }
-  const { old_string: old, new_string: next } = edit as Arguments;
-  return typeof old === "string" && typeof next === "string" ? lineChange(old, next) : null;
-}
-
-function multiEditChange(edits: unknown): Change | null {
-  if (!Array.isArray(edits)) {
-    return null;
-  }
-  const changes = edits.map(editChange);
-  return changes.reduce<Change | null>(
-    (sum, change) =>
-      sum === null || change === null ? null : [sum[0] + change[0], sum[1] + change[1]],
-    [0, 0],
-  );
-}
-
-function writeChange(content: unknown): Change | null {
-  return typeof content === "string" ? [textLines(content).length, 0] : null;
-}
-
-export function diffChange(name: string, args: Arguments): Change | null {
-  switch (name) {
-    case "Edit":
-      return editChange(args);
-    case "MultiEdit":
-      return multiEditChange(args.edits);
-    case "Write":
-      return writeChange(args.content);
-    default:
-      return null;
-  }
 }
 
 export const EDIT_SEPARATOR = "⋯";
@@ -178,4 +134,14 @@ export function fileDiff(name: string, args: Arguments): FileDiff | null {
   const path = args.file_path;
   const lines = typeof path === "string" ? diffLines(name, args) : null;
   return lines === null ? null : { path: path as string, lines };
+}
+
+export function countChange(lines: readonly string[]): Change {
+  const counted = (marker: string) => lines.filter((each) => each.startsWith(marker)).length;
+  return [counted("+"), counted("-")];
+}
+
+export function diffChange(name: string, args: Arguments): Change | null {
+  const lines = diffLines(name, args);
+  return lines === null ? null : countChange(lines);
 }

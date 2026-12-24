@@ -52,15 +52,13 @@ export function showPlain(text: string, kind: EntryKind): Shown {
 }
 
 export interface NoticeLook {
-  readonly glyph?: string;
   readonly status?: ShownStatus;
   readonly tone?: NoticeTone;
 }
 
 export function showNotice(kind: EntryKind, words: string, look: NoticeLook = {}): Shown {
-  const { glyph, status = null, tone = kind === "error" ? "error" : "plain" } = look;
-  const text = glyph === undefined ? words : `${glyph} ${words}`;
-  return { text, kind, parts: { part: "notice", words, status, tone } };
+  const { status = null, tone = kind === "error" ? "error" : "plain" } = look;
+  return { text: words, kind, parts: { part: "notice", words, status, tone } };
 }
 
 export const PLANNER = "planner";
@@ -128,7 +126,7 @@ const STARTUP_TAIL_LINES = 20;
 
 function startupEntry(event: StartupChecked): Shown {
   if (event.passed) {
-    return showNotice("verify", "Startup check passed", { glyph: "✅", status: "passed" });
+    return showNotice("verify", "Startup check passed", { status: "passed" });
   }
   const step = event.step ?? "";
   const tail = textLines(event.output ?? "")
@@ -139,19 +137,17 @@ function startupEntry(event: StartupChecked): Shown {
     `Startup check failed: ${step}\n\n${tail}\n\n` +
       `📝 Added a draft task: Fix failing check: ${step}. If the steps themselves are` +
       " wrong, work with the planner to change them.",
-    { glyph: "❌", status: "failed" },
+    { status: "failed" },
   );
 }
 
 export function mergedEntry(event: TaskMerged): Shown {
   if (event.result === "merged") {
     return showNotice("verify", "Merged into the base branch.", {
-      glyph: "⇢",
       status: "completed",
     });
   }
   return showNotice("verify", `Not merged (${event.result}): ${event.detail ?? ""}`, {
-    glyph: "⚠",
     tone: "warn",
   });
 }
@@ -170,11 +166,9 @@ type Notes = {
 };
 
 const NOTES: Notes = {
-  agent_started: (event) =>
-    showNotice("agent", `${event.agent_id} (${event.role}) started`, { glyph: "▶" }),
+  agent_started: (event) => showNotice("agent", `${event.agent_id} (${event.role}) started`),
   task_gave_up: (event) =>
     showNotice("error", `${event.agent_id} gave up: ${event.reason}`, {
-      glyph: "🏳",
       status: "gave_up",
     }),
   agent_reply: (event) =>
@@ -183,12 +177,10 @@ const NOTES: Notes = {
       `orbit → ${event.agent_id}: ${event.text}`,
     ),
   progress_noted: (event) => showNotice("agent", `${event.agent_id}: ${event.note}`),
-  notice: (event) => showNotice("verify", event.message, { glyph: "📌" }),
+  notice: (event) => showNotice("verify", event.message),
   startup_checked: startupEntry,
   log_gap: (event) =>
-    showNotice("error", `Events ${event.first_seq}–${event.last_seq} weren't saved`, {
-      glyph: "⚠",
-    }),
+    showNotice("error", `Events ${event.first_seq}–${event.last_seq} weren't saved`),
 };
 
 export function activityEntry(event: AgentNote): Shown {
@@ -206,7 +198,7 @@ export function titleConsultation(event: ConsultationAsked | ConsultationAnswere
 
 export function askedEntry(consultant: string, title: string, position: number): Shown {
   const waiting = position > 1 ? ` (${ordinal(position)} in line)` : "";
-  return showNotice("agent", `Asked ${consultant}: ${title}${waiting}`, { glyph: "→" });
+  return showNotice("agent", `Asked ${consultant}: ${title}${waiting}`);
 }
 
 export function answeredEntry(event: ConsultationAnswered): Shown {
@@ -214,13 +206,9 @@ export function answeredEntry(event: ConsultationAnswered): Shown {
   const title = titleConsultation(event);
   const interrupted = event.interrupted ?? null;
   if (interrupted !== null) {
-    return showNotice("agent", `${who}'s consultation '${title}' was interrupted: ${interrupted}`, {
-      glyph: "↩",
-    });
+    return showNotice("agent", `${who}'s consultation '${title}' was interrupted: ${interrupted}`);
   }
   const lines = textLines(event.reply);
   const header = `${who}'s reply to '${title}' · ${countNoun(lines.length, "line")}`;
-  return showNotice("agent", [header, ...lines.slice(0, REPLY_LINES_SHOWN)].join("\n"), {
-    glyph: "↩",
-  });
+  return showNotice("agent", [header, ...lines.slice(0, REPLY_LINES_SHOWN)].join("\n"));
 }

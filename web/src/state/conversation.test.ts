@@ -1,5 +1,6 @@
 import type { EventEnvelope, Snapshot } from "../protocol";
 import { NO_LAYOUT } from "../view/tabs";
+import type { ToolCall } from "../view/toolCalls";
 import {
   applyToConversation,
   buildConversation,
@@ -42,9 +43,14 @@ function live(conversation: Conversation, ...payloads: object[]): Conversation {
   );
 }
 
+function showCall(call: ToolCall, agent: string | null): string {
+  return `${agent === null ? "" : `${agent}: `}${call.summary} [${call.status}]`;
+}
+
 function texts(conversation: Conversation): string[] {
   return conversation.entries.map(
-    (entry) => `${entry.kind}${entry.turn === null ? "" : " dim"}: ${entry.text}`,
+    (entry) =>
+      `${entry.kind}${entry.turn === null ? "" : " dim"}: ${entry.call === null ? entry.text : showCall(entry.call, entry.agent)}`,
   );
 }
 
@@ -136,7 +142,7 @@ test("a turn's end brightens the messages after its last tool call, and draws it
 
   expect(texts(shown)).toEqual([
     "assistant dim: Looking",
-    "tool: agent-3: → Read ⊘ no result",
+    "tool: agent-3: Read [no_result]",
     "assistant: Found it",
     "assistant: Done",
     "rule: agent-3 done · 1m12s · ↑1.2k ↓30",
@@ -151,7 +157,7 @@ test("a turn ending on a tool call brightens nothing, and one in error draws an 
 
   expect(texts(shown)).toEqual([
     "assistant dim: Trying",
-    "tool: agent-3: → Bash ⊘ no result",
+    "tool: agent-3: Bash [no_result]",
     "error_rule: agent-3 error",
   ]);
 });
@@ -168,7 +174,7 @@ test("a turn's end brightens only its own turn's messages", () => {
 
   expect(texts(shown)).toEqual([
     "assistant dim: Trying",
-    "tool: agent-3: → Bash ⊘ no result",
+    "tool: agent-3: Bash [no_result]",
     "rule: agent-3 done",
     "assistant: Answer",
     "rule: agent-3 done",
@@ -205,11 +211,10 @@ test("a finished call's line says how it went; output whose start isn't shown st
   );
 
   expect(texts(shown)).toEqual([
-    "tool: agent-3: → Read ✓ 1 line",
+    "tool: agent-3: Read [passed]",
     "tool: agent-3: out",
     "error: agent-3: out",
   ]);
-  expect(shown.entries.map((entry) => entry.spinner)).toEqual([null, null, null]);
 });
 
 test("a call of no agent's is a line, and its output, unshown, is nobody's", () => {
@@ -229,7 +234,7 @@ test("a call of no agent's is a line, and its output, unshown, is nobody's", () 
 
   const shown = live(NO_CONVERSATION, started, output("k1"), output("k2"));
 
-  expect(texts(shown)).toEqual(["tool: → Grep ✓ 1 match", "tool: found"]);
+  expect(texts(shown)).toEqual(["tool: Grep [passed]", "tool: found"]);
   expect(shown.entries.map((entry) => entry.agent)).toEqual([null, null]);
 });
 
@@ -258,7 +263,7 @@ test("a request to orbit is a line its reply ticks, and a reply to none shown st
   const shown = live(NO_CONVERSATION, request, reply("r1"), reply("r9", { is_error: true }));
 
   expect(texts(shown)).toEqual([
-    "request: agent-3 → orbit complete_task ✓ ok",
+    "request: agent-3: complete_task [passed]",
     "error: orbit → agent-3: ok",
   ]);
 });
@@ -285,8 +290,8 @@ test("an agent's start ends an earlier run's calls, and names its role", () => {
   const shown = live(NO_CONVERSATION, request, started, reply);
 
   expect(texts(shown)).toEqual([
-    "tool: agent-3 → orbit get_task ⊘ no reply",
-    "agent: ▶ agent-3 (coder) started",
+    "tool: agent-3: get_task [no_result]",
+    "agent: agent-3 (coder) started",
     "agent: orbit → agent-3: ok",
   ]);
   expect(shown.roles).toEqual({ "agent-3": "coder" });
@@ -319,7 +324,7 @@ test("a stopped agent brightens the answers of the turns it left open, and ends 
   );
 
   expect(texts(shown)).toEqual([
-    "tool: agent-3: → Read ⊘ no result",
+    "tool: agent-3: Read [no_result]",
     "assistant: Half done",
     "assistant: Other",
     "assistant dim: Still going",
@@ -426,10 +431,10 @@ test("errors, notes and resets show as entries of their own kinds", () => {
     "error: agent-3: Boom",
     "error: Unread",
     "agent: agent-3: tests",
-    "error: 🏳 agent-3 gave up: stuck",
-    "verify: 📌 Heads up",
-    "error: ⚠ Events 4–9 weren't saved",
-    "verify: ✅ Startup check passed",
+    "error: agent-3 gave up: stuck",
+    "verify: Heads up",
+    "error: Events 4–9 weren't saved",
+    "verify: Startup check passed",
     "rule: planner reset",
   ]);
 });
@@ -445,18 +450,14 @@ test("a failed startup check quotes the end of its output and the draft task add
   }).entries;
 
   expect(entry?.kind).toBe("error");
-  expect(entry?.text.split("\n").slice(0, 3)).toEqual([
-    "❌ Startup check failed: Lint",
-    "",
-    "line 6",
-  ]);
+  expect(entry?.text.split("\n").slice(0, 3)).toEqual(["Startup check failed: Lint", "", "line 6"]);
   expect(entry?.text).toContain("line 25\n\n📝 Added a draft task: Fix failing check: Lint.");
 });
 
 test("a failed startup check without its step or output still says it failed", () => {
   const [entry] = live(NO_CONVERSATION, { type: "startup_checked", passed: false }).entries;
 
-  expect(entry?.text.startsWith("❌ Startup check failed: \n\n\n\n📝")).toBe(true);
+  expect(entry?.text.startsWith("Startup check failed: \n\n\n\n📝")).toBe(true);
 });
 
 const TASKS = [
@@ -489,13 +490,13 @@ test("a task's notes name it by its id and its steps by name", () => {
     "user: Task 40: Fix the fix",
     "user: Task 41: Orphan fix",
     "user: Task 99",
-    "verify: 🔍 Verifying: Lint…",
-    "verify: ✅ Verification passed: Lint",
-    "error: ❌ Verification failed: step 2",
-    "verify: ⏩ Verification skipped: no files changed",
-    "verify: ⇢ Merged into the base branch.",
-    "verify: ⚠ Not merged (conflict): README.md",
-    "verify: ⚠ Not merged (blocked): ",
+    "verify: Verifying: Lint…",
+    "verify: Verification passed: Lint",
+    "error: Verification failed: step 2",
+    "verify: Verification skipped: no files changed",
+    "verify: Merged into the base branch.",
+    "verify: Not merged (conflict): README.md",
+    "verify: Not merged (blocked): ",
   ]);
 });
 
@@ -540,7 +541,7 @@ test("live changes to the tasks and steps rename later notes, but the log's leav
   expect(texts(shown)).toEqual([
     "user: Task 38: Add login",
     "user: Task 38: Add logout",
-    "verify: 🔍 Verifying: Types…",
+    "verify: Verifying: Types…",
     "user: Task 38",
   ]);
 });
@@ -566,10 +567,10 @@ test("a consultation's entry follows its place in line, and its answer comes aft
   const shown = live(NO_CONVERSATION, asked(2), said("Meanwhile"), asked(1), answered, asked(3));
 
   expect(texts(shown)).toEqual([
-    "agent: → Asked architect: Which store?",
+    "agent: Asked architect: Which store?",
     "assistant dim: Meanwhile",
-    "agent: ↩ Architect's reply to 'Which store?' · 4 lines\none\ntwo\nthree",
-    "agent: → Asked architect: Which store? (3rd in line)",
+    "agent: Architect's reply to 'Which store?' · 4 lines\none\ntwo\nthree",
+    "agent: Asked architect: Which store? (3rd in line)",
   ]);
   expect(shown.entries[0]?.parts).toEqual({
     part: "notice",
@@ -589,7 +590,7 @@ test("an interrupted consultation says why, and one without a title still shows"
     interrupted: "stopped",
   });
 
-  expect(texts(shown)).toEqual(["agent: ↩ Architect's consultation '' was interrupted: stopped"]);
+  expect(texts(shown)).toEqual(["agent: Architect's consultation '' was interrupted: stopped"]);
 });
 
 test("an event the conversation doesn't show leaves it the very same", () => {
@@ -619,17 +620,16 @@ const output = (text: string, agent: string | null = null, call = "k1", failed =
   is_error: failed,
 });
 
-test("a call runs behind its spinner, and its result turns that same entry", () => {
+test("a call runs, and its result turns that same entry", () => {
   const started = live(NO_CONVERSATION, calling("Read", { file_path: "src/x.py" }));
   const lines = Array.from({ length: 12 }, (_, index) => `line ${index}`).join("\n");
 
   const shown = live(started, output(lines));
 
-  expect(texts(started)).toEqual(["tool: Read src/x.py"]);
-  expect(started.entries[0]?.spinner).toBe(0);
-  expect(texts(shown)).toEqual(["tool: → Read src/x.py ✓ 12 lines"]);
-  expect(shown.entries[0]?.id).toBe(started.entries[0]?.id);
-  expect(shown.entries[0]?.spinner).toBeNull();
+  expect(texts(started)).toEqual(["tool: Read src/x.py [running]"]);
+  expect(texts(shown)).toEqual(["tool: Read src/x.py [passed]"]);
+  expect(shown.entries[0]).toMatchObject({ id: started.entries[0]?.id, action: "inspect" });
+  expect(shown.entries[0]?.call).toMatchObject({ args: { file_path: "src/x.py" }, output: lines });
 });
 
 test("a call's entry keeps its call as it stands, for the detail pane; others keep none", () => {
@@ -642,13 +642,7 @@ test("a call's entry keeps its call as it stands, for the detail pane; others ke
   expect(shown.entries[1]?.call).toBeNull();
 });
 
-test("an agent's call turns its spinner after the agent's label", () => {
-  const shown = live(NO_CONVERSATION, calling("Read", { file_path: "a.py" }, "agent-3"));
-
-  expect(shown.entries[0]?.spinner).toBe("agent-3: ".length);
-});
-
-test("an edit counts its lines added and removed, a multi-edit sums them, a write adds", () => {
+test("an edit, a multi-edit and a write keep their arguments on their calls", () => {
   const edit = { file_path: "a.py", old_string: "a", new_string: "a\nb\nc" };
   const edits = {
     file_path: "a.py",
@@ -670,13 +664,18 @@ test("an edit counts its lines added and removed, a multi-edit sums them, a writ
   );
 
   expect(texts(shown)).toEqual([
-    "tool: → Edit a.py ✓ +2 −0",
-    "tool: → MultiEdit a.py ✓ +2 −3",
-    "tool: → Write b.py ✓ +40",
+    "tool: Edit a.py [passed]",
+    "tool: MultiEdit a.py [passed]",
+    "tool: Write b.py [passed]",
+  ]);
+  expect(shown.entries.map((entry) => entry.call?.args)).toEqual([
+    edit,
+    edits,
+    { file_path: "b.py", content },
   ]);
 });
 
-test("a failed command shows its exit code as an error, and a search finding nothing 0 matches", () => {
+test("a failed command is an error keeping its output, and a search finding nothing passes", () => {
   const shown = live(
     NO_CONVERSATION,
     calling("Bash", { command: "false" }, null, "b1"),
@@ -685,9 +684,10 @@ test("a failed command shows its exit code as an error, and a search finding not
     output("No matches found", null, "g1"),
   );
 
-  expect(texts(shown)).toEqual([
-    "error: → Bash false ✗ exit 1",
-    "tool: → Grep nothing ✓ 0 matches",
+  expect(texts(shown)).toEqual(["error: Bash false [failed]", "tool: Grep nothing [passed]"]);
+  expect(shown.entries.map((entry) => entry.call?.output)).toEqual([
+    "Exit code 1",
+    "No matches found",
   ]);
 });
 
@@ -699,7 +699,7 @@ const asking = {
   arguments: { summary: "Add a flag" },
 };
 
-test("a request and its reply are one line, the reply's first line clipped and ticked", () => {
+test("a request and its reply are one entry, its call keeping the whole reply", () => {
   const reply = {
     type: "agent_reply",
     agent_id: "agent-3",
@@ -710,18 +710,16 @@ test("a request and its reply are one line, the reply's first line clipped and t
   const waiting = live(NO_CONVERSATION, asking);
   const shown = live(waiting, reply);
 
-  expect(texts(waiting)).toEqual(["request: agent-3 → orbit complete_task Add a flag"]);
-  expect(waiting.entries[0]?.spinner).toBe(0);
-  expect(texts(shown)).toEqual([
-    `request: agent-3 → orbit complete_task Add a flag ✓ ${"y".repeat(59)}…`,
-  ]);
+  expect(texts(waiting)).toEqual(["request: agent-3: complete_task Add a flag [running]"]);
+  expect(texts(shown)).toEqual(["request: agent-3: complete_task Add a flag [passed]"]);
+  expect(shown.entries[0]?.call).toMatchObject({ kind: "request", output: reply.text });
 });
 
 test("an agent exiting while it waits on orbit shows no reply, muted", () => {
   const exited = { type: "agent_exited", agent_id: "agent-3", reason: "crashed" };
 
   expect(texts(live(NO_CONVERSATION, asking, exited))[0]).toBe(
-    "tool: agent-3 → orbit complete_task Add a flag ⊘ no reply",
+    "tool: agent-3: complete_task Add a flag [no_result]",
   );
 });
 
@@ -738,8 +736,8 @@ test("a turn's end leaves its requests to orbit and other agents' calls running"
   const shown = live(NO_CONVERSATION, asking, called("Read", "agent-4"), finished(), reply, output);
 
   expect(texts(shown)).toEqual([
-    "request: agent-3 → orbit complete_task Add a flag ✓ ok",
-    "tool: agent-4: → Read ✓ 1 line",
+    "request: agent-3: complete_task Add a flag [passed]",
+    "tool: agent-4: Read [passed]",
     "rule: agent-3 done",
   ]);
 });
@@ -758,12 +756,11 @@ test("a snapshot's open calls run while their agents do, and the others have no 
   );
 
   expect(texts(shown)).toEqual([
-    "tool: agent-3: Read a.py",
-    "request: agent-3 → orbit complete_task Add a flag",
-    "tool: agent-9: → Read b.py ⊘ no result",
-    "tool: → Read c.py ⊘ no result",
+    "tool: agent-3: Read a.py [running]",
+    "request: agent-3: complete_task Add a flag [running]",
+    "tool: agent-9: Read b.py [no_result]",
+    "tool: Read c.py [no_result]",
   ]);
-  expect(shown.entries.map((entry) => entry.spinner !== null)).toEqual([true, true, false, false]);
 });
 
 test("a snapshot runs its agents mid-turn, and live turns and calls follow who runs", () => {
@@ -968,8 +965,7 @@ test("an agent's next turn ends the tool calls its turn left open, as unfinished
   );
 
   expect(workingIn(shown)).toEqual([{ agent: "agent-3", since: 2000, calls: [], requests: [] }]);
-  expect(texts(shown)).toEqual(["tool: agent-3: → Bash ⊘ no result"]);
-  expect(shown.entries.map((entry) => entry.spinner)).toEqual([null]);
+  expect(texts(shown)).toEqual(["tool: agent-3: Bash [no_result]"]);
 });
 
 test("a call an agent's next turn makes is its only running call", () => {
@@ -993,7 +989,7 @@ test("a turn left open without an agent has its tool calls ended by its next tur
   );
 
   expect(workingIn(shown)).toEqual([{ agent: null, since: 2000, calls: [], requests: [] }]);
-  expect(texts(shown)).toEqual(["tool: → Bash ⊘ no result"]);
+  expect(texts(shown)).toEqual(["tool: Bash [no_result]"]);
 });
 
 test("an agent starting a turn leaves another agent's running call and its own requests", () => {
@@ -1034,7 +1030,7 @@ test("earlier events go above the entries, as they were shown, under ids not yet
     "prompt: Then",
     "assistant dim: Before",
     "assistant dim: Now",
-    "tool: agent-3: → Bash ⊘ no result",
+    "tool: agent-3: Bash [no_result]",
   ]);
   expect(paged.entries.map((entry) => entry.id)).toEqual([3, 4, 1, 2]);
   expect(paged.nextId).toBe(5);
@@ -1047,7 +1043,7 @@ test("an earlier call still open shows as having no result, its result shown alr
 
   const paged = conversationWithEarlier(shown, transcript(called("Read")), 0, NO_LAYOUT);
 
-  expect(texts(paged)[0]).toBe("tool: agent-3: → Read ⊘ no result");
+  expect(texts(paged)[0]).toBe("tool: agent-3: Read [no_result]");
   expect(paged.entries[0]?.action).toBe("inspect");
 });
 
@@ -1070,9 +1066,9 @@ test("a turn's end after paging back brightens its answer, not a paged message o
   const shown = live(pagedMidTurn(), finished("agent-3", "u1"));
 
   expect(texts(shown).slice(0, 4)).toEqual([
-    "agent: ▶ agent-3 (coder) started",
+    "agent: agent-3 (coder) started",
     "assistant dim: early",
-    "tool: agent-3: → Read ⊘ no result",
+    "tool: agent-3: Read [no_result]",
     "assistant: later",
   ]);
 });

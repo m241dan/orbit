@@ -70,7 +70,8 @@ function markFirst(): AppState {
 
 function findMarked(state: AppState): string {
   const mark = findMark(state.browsing, null);
-  const text = state.conversation.entries.find((entry) => entry.id === mark)?.text ?? "";
+  const entry = state.conversation.entries.find((each) => each.id === mark);
+  const text = entry === undefined ? "" : (entry.call?.name ?? entry.text);
   const words = ["before", "after", "Read", "Grep", "report_progress"];
   return words.find((word) => text.includes(word)) ?? text;
 }

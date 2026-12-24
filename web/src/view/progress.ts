@@ -49,10 +49,9 @@ export function progressEntry(
     case "task_merged":
       return mergedEntry(event);
     case "verification_started":
-      return showNotice("verify", `Verifying: ${stepName(steps, event.step)}…`, { glyph: "🔍" });
+      return showNotice("verify", `Verifying: ${stepName(steps, event.step)}…`);
     case "verification_skipped":
       return showNotice("verify", `Verification skipped: ${SKIP_REASONS[event.reason]}`, {
-        glyph: "⏩",
         status: "skipped",
       });
     case "verification_finished":
@@ -68,15 +67,13 @@ function verificationFinishedEntry(
   switch (event.result) {
     case "reused":
       return showNotice("verify", `Verification reused: ${name}`, {
-        glyph: "🔁",
         status: "reused",
       });
     case "passed":
       return showNotice("verify", `Verification passed: ${name}`, {
-        glyph: "✅",
         status: "passed",
       });
     case "failed":
-      return showNotice("error", `Verification failed: ${name}`, { glyph: "❌", status: "failed" });
+      return showNotice("error", `Verification failed: ${name}`, { status: "failed" });
   }
 }

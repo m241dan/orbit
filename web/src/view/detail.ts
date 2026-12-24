@@ -3,7 +3,7 @@ import type { Entry } from "../state/conversation";
 import { findAgentTask } from "./agents";
 import { type Ink, parseAnsi, stripEscapes } from "./ansi";
 import { NUMBERED_LINE, type NumberedEdit, numberEdits } from "./diffNumbers";
-import { type Arguments, type Change, EDIT_SEPARATOR, fileDiff } from "./diffs";
+import { type Arguments, type Change, countChange, EDIT_SEPARATOR, fileDiff } from "./diffs";
 import {
   findLanguage,
   highlightCode,
@@ -326,11 +326,6 @@ function capDiff(lines: readonly DiffLine[], limit: number): DiffLine[] {
     drawHunk(`… ${omitted} omitted · ${COPY_ALL_HINT} …`),
     ...lines.slice(-kept),
   ];
-}
-
-function countChange(lines: readonly string[]): Change {
-  const counted = (marker: string) => lines.filter((each) => each.startsWith(marker)).length;
-  return [counted("+"), counted("-")];
 }
 
 export function prettyJson(text: string): string | null {

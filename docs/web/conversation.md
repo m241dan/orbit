@@ -84,13 +84,12 @@ and ids. Each kind of entry takes its look from the design's `session.html`, as
   the task it heads; a header of a task the list doesn't hold shows its id alone. Its title is
   the header's `parts`, which `progress.ts` gives beside its text (`readTaskCard`).
 - Verification results, merges, agents starting and giving up, progress notes, orbit's replies,
-  notices, consultations, lost events and errors are notices (`.notice`): the
-  emoji their text leads with gives way to a `StatusIcon` (`✅` passed, `❌` failed, `⇢` merged,
-  `🏳` gave up, `⏩` skipped) or goes, errors and refusals in the error colour (`.notice.error`)
-  and `⚠` warnings in the warning colour. The function making each entry decides this, as
-  `showNotice` in `transcript.ts` does, giving the entry `parts` beside its text: its words
-  without the emoji, the status its icon shows, if any, and its tone; `readNotice` draws those
-  parts and never reads the text, which keeps the emoji for copying.
+  notices, consultations, lost events and errors are notices (`.notice`): a passed, failed,
+  merged, gave-up or skipped one leads with its `StatusIcon`, errors and refusals in the error
+  colour (`.notice.error`) and warnings in the warning colour. The function making each entry
+  decides this, as `showNotice` in `transcript.ts` does, giving the entry `parts` beside its
+  text, which is its words: those words, the status its icon shows, if any, and its tone;
+  `readNotice` draws those parts and never reads the text.
 - The rule ending a turn or a run runs across the column (`.rule`, `.rule.error` for an error's),
   its tokens set apart in monospace, as its `parts` in `rules.ts` give its words and tokens
   apart (`readRule`).
@@ -128,8 +127,10 @@ the output names none, never its lines, and another failed call's lines, in the 
 (`.result.err`). While it runs, a
 running `StatusIcon` stands in for the result, turned by CSS, so nothing redraws the line. A call
 still running when its turn ends, or its agent exits, shows `no result`. The words come from
-`readCallResult` in `web/src/view/toolCalls.ts`; the glyph line, `toolResultSummary`, is
-the same result with its marks.
+`readCallResult` in `web/src/view/toolCalls.ts`, an edit's and a write's counts from the
+`+` and `-` lines of the diff `fileDiff` builds (`diffChange`), the count the detail pane shows.
+A call's entry has no text of its own: it holds the call, which the group's line draws, and its
+kind (`tool`, `request`, or `error` once it fails; `readCallKind`).
 
 An agent's request to orbit is a `.request` line under its group's box, outside its collapse, so a
 request still waiting stays in view while the group is collapsed; a run of requests alone draws no

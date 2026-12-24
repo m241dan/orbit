@@ -35,7 +35,6 @@ function entry(id: number, kind: EntryKind, text: string, fields: Partial<Entry>
     turn: null,
     scope: "all",
     speaker: null,
-    spinner: null,
     action: "toggle",
     call: null,
     tab: null,
@@ -294,8 +293,8 @@ test("a task's header the list doesn't hold shows its id alone, with no status",
 
 test("a verification result is a notice with a status icon in place of its emoji", () => {
   shown(
-    made(1, showNotice("verify", "Verification passed: Lint", { glyph: "✅", status: "passed" })),
-    made(2, showNotice("verify", "Heads up", { glyph: "📌" })),
+    made(1, showNotice("verify", "Verification passed: Lint", { status: "passed" })),
+    made(2, showNotice("verify", "Heads up")),
   );
 
   const [passed, noted] = items() as [HTMLElement, HTMLElement];

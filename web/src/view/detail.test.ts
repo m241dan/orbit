@@ -101,7 +101,6 @@ function makeEntry(agent: string | null): Entry {
     turn: null,
     scope: "all",
     speaker: null,
-    spinner: null,
     action: "inspect",
     call: null,
     tab: null,

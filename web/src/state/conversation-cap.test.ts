@@ -149,7 +149,7 @@ test("a call whose entry is kept still runs, and its entry turns in place", () =
 
   const shown = live(pushed, MAX_ENTRIES + 2, [output("k1")]);
 
-  expect(shown.entries.at(-2)?.text).toBe("agent-3: → Read ✓ 2 lines");
+  expect(shown.entries.at(-2)?.call).toMatchObject({ name: "Read", status: "passed" });
   expect(shown.entries.at(-2)?.id).toBe(MAX_ENTRIES);
 });
 
@@ -161,7 +161,7 @@ test("a consultation whose entry was dropped is shown afresh when its place in l
 
   const moved = live(dropped, MAX_ENTRIES + 2, [asked(1)]);
 
-  expect(moved.entries.at(-1)?.text).toBe("→ Asked architect: Which store?");
+  expect(moved.entries.at(-1)?.text).toBe("Asked architect: Which store?");
   expect(moved.asked).toEqual({ 7: moved.entries.at(-1)?.id });
 });
 

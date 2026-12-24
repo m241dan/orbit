@@ -13,7 +13,6 @@ function entry(id: number, tab: string | null): Entry {
     turn: null,
     scope: "all",
     speaker: null,
-    spinner: null,
     action: "toggle",
     call: null,
     tab,

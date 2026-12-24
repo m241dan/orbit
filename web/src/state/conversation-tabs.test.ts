@@ -55,7 +55,9 @@ const called = (id: string) => ({
 });
 
 function filed(conversation: Conversation): string[] {
-  return conversation.entries.map((entry) => `${entry.tab} ${entry.speaker}: ${entry.text}`);
+  return conversation.entries.map(
+    (entry) => `${entry.tab} ${entry.speaker}: ${entry.call?.summary ?? entry.text}`,
+  );
 }
 
 test("a coder's message goes under coder, the planner's prompts under planner", () => {
@@ -68,12 +70,12 @@ test("a coder's message goes under coder, the planner's prompts under planner", 
 
   expect(filed(shown)).toEqual([
     "planner null: Hi",
-    "coder agent-1: ▶ agent-1 (coder) started",
+    "coder agent-1: agent-1 (coder) started",
     "coder agent-1: Done",
   ]);
 });
 
-test("two coders' calls are each prefixed with their agent id", () => {
+test("two coders' calls are each their own agent's", () => {
   const shown = live(
     NO_CONVERSATION,
     start("agent-1", "coder"),
@@ -82,9 +84,9 @@ test("two coders' calls are each prefixed with their agent id", () => {
     called("agent-2"),
   );
 
-  expect(shown.entries.slice(-2).map((entry) => entry.text)).toEqual([
-    "agent-1: Read a.py",
-    "agent-2: Read a.py",
+  expect(shown.entries.slice(-2).map((entry) => [entry.agent, entry.call?.summary])).toEqual([
+    ["agent-1", "Read a.py"],
+    ["agent-2", "Read a.py"],
   ]);
 });
 
@@ -101,7 +103,7 @@ test("two bugs lenses in review are headed bugs-reviewer and bugs-reviewer 2", (
   expect(filed(shown).slice(-3)).toEqual([
     "tab:review bugs-reviewer: one",
     "tab:review bugs-reviewer 2: two",
-    "tab:review bugs-reviewer 2: bugs-reviewer 2: Read a.py",
+    "tab:review bugs-reviewer 2: Read a.py",
   ]);
 });
 
