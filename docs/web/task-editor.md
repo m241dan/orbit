@@ -13,8 +13,8 @@ covers:
 # The web app's task editor
 
 The web app adds and edits tasks in a modal, its rules in `web/src/view/taskEditor.ts`
-and `web/src/state/taskEditor.ts`. `enter` on a held [task list](task-list.md)'s highlighted `New task` row, or a
-click on that row once a held list highlights it, opens it on a new task, titled `New task`; on a task, or from its row's menu,
+and `web/src/state/taskEditor.ts`. `enter` on the highlighted `New task` row of a [task list](task-list.md) a click holds, or a
+click on that row once a list a click holds highlights it, opens it on a new task, titled `New task`; on a task, or from its row's menu,
 on that task, titled `Edit task <id>` (`Edit task 11`), with a line under the title giving its
 status, capitalised, and, for a draft a role edited, who edited it by the task list's rule
 (`Draft · edited by planner`, `wordEditorSubtitle`).
