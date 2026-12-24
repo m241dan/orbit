@@ -19,7 +19,7 @@ from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.check_reuse import Reuse, count_reusable_steps
 from orbit.agent.domain.habitat_waits import MissingTool, find_missing_program
 from orbit.agent.domain.step_images import StepImage
-from orbit.agent.domain.trees import ChangedFiles, NotTaken, Tree
+from orbit.agent.domain.trees import NotTaken, PathsChanged, Tree
 from orbit.agent.domain.verification import (
     KILL_RETRIES,
     MAX_FALLBACK_FIXES,
@@ -300,7 +300,7 @@ class Verifier:
         fixing: FixTarget | None,
     ) -> PickedSteps:
         target = None if fixes is None else fixing
-        changed = await self._changed(steps, root, _choose_trees(fixes, target, trees))
+        changed = await self._list_changed(steps, root, _choose_trees(fixes, target, trees))
         return pick_steps(steps, changed, _find_fix_state(fixes, target))
 
     async def _count_reused(
@@ -315,9 +315,9 @@ class Verifier:
         tree_now = after if isinstance(after, str) else await self.write_tree(root)
         return count_reusable_steps(reuse.window, steps, tree_now, reuse.environment)
 
-    async def _changed(
+    async def _list_changed(
         self, configured: tuple[VerificationStep, ...], root: str, trees: tuple[Tree, Tree]
-    ) -> ChangedFiles:
+    ) -> PathsChanged:
         changed_paths = self.verification.changed_paths
         comparable = find_comparable_trees(*trees)
         if changed_paths is None or comparable is None or not is_picking_by_changes(configured):

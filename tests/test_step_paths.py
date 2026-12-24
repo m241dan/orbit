@@ -13,10 +13,10 @@ from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.config import load_config
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.trees import (
-    ChangedFiles,
     GitFailed,
     ListedPaths,
     NotTaken,
+    PathsChanged,
     Tree,
     WrittenTree,
 )
@@ -75,7 +75,7 @@ def test_a_change_no_glob_matches_picks_only_the_steps_without_paths() -> None:
 
 
 @pytest.mark.parametrize("changed", [GitFailed(), NotTaken()])
-def test_changes_that_cannot_be_told_pick_every_step(changed: ChangedFiles) -> None:
+def test_changes_that_cannot_be_told_pick_every_step(changed: PathsChanged) -> None:
     assert names(pick_steps_for_changes((A, B, C), changed, None)) == ["A", "B", "C"]
 
 

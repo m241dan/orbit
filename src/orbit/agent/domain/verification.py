@@ -9,7 +9,7 @@ from pydantic_core import PydanticCustomError
 
 from orbit.agent.domain.path_globs import SortedPaths, is_any_matched, sort_paths
 from orbit.agent.domain.roles import check_plain
-from orbit.agent.domain.trees import ChangedFiles, GitFailed, NotTaken, Tree
+from orbit.agent.domain.trees import GitFailed, NotTaken, PathsChanged, Tree
 from orbit.protocol import TASK_CHECKS, SkipReason, StepState, StepStatus, TaskSpec, output_tail
 
 
@@ -207,7 +207,7 @@ class PickedSteps:
 
 
 def pick_steps_for_changes(
-    steps: Iterable[VerificationStep], changed: ChangedFiles, fixing: str | None
+    steps: Iterable[VerificationStep], changed: PathsChanged, fixing: str | None
 ) -> tuple[VerificationStep, ...]:
     match changed:
         case GitFailed() | NotTaken():
@@ -227,14 +227,14 @@ def _pick_matching(
 
 
 def pick_steps(
-    steps: tuple[VerificationStep, ...], changed: ChangedFiles, fix: FixState
+    steps: tuple[VerificationStep, ...], changed: PathsChanged, fix: FixState
 ) -> PickedSteps:
     picked = _pick_for_fix(steps, changed, fix)
     return PickedSteps(picked, _classify_picked(steps, picked))
 
 
 def _pick_for_fix(
-    steps: tuple[VerificationStep, ...], changed: ChangedFiles, fix: FixState
+    steps: tuple[VerificationStep, ...], changed: PathsChanged, fix: FixState
 ) -> tuple[VerificationStep, ...]:
     match fix:
         case FixOfUnknownStep():

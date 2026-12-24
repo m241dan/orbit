@@ -1,6 +1,6 @@
 import pytest
 
-from orbit.agent.domain.trees import ChangedFiles, GitFailed, NotTaken, Tree
+from orbit.agent.domain.trees import GitFailed, NotTaken, PathsChanged, Tree
 from orbit.agent.domain.verification import (
     FixOfStep,
     FixOfUnknownStep,
@@ -69,7 +69,7 @@ def test_only_tree_ids_on_both_sides_can_be_compared(
 )
 def test_a_tasks_changes_and_fix_state_pick_its_steps(
     steps: tuple[VerificationStep, ...],
-    changed: ChangedFiles,
+    changed: PathsChanged,
     fix: FixState,
     names: list[str],
     picked: StepsPicked,
