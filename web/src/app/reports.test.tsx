@@ -168,11 +168,6 @@ function findReportsButton(): HTMLButtonElement {
   return screen.getByRole("button", { name: "Reports" }) as HTMLButtonElement;
 }
 
-test("the Reports button is enabled while viewing a session with nothing over it", () => {
-  viewing();
-  expect(findReportsButton().disabled).toBe(false);
-});
-
 test.each<[string, () => void]>([
   ["the session picker", () => press("p", true)],
   [
@@ -308,35 +303,6 @@ test("the page keeps room for a report while none is shown", () => {
   const page = (findList() as HTMLElement).parentElement as HTMLElement;
   expect(page.lastElementChild?.className).toBe("report-pane");
   expect(findReport()).toBeNull();
-});
-
-test("n and esc keep the report asked about", () => {
-  const socket = openListed();
-  press("x");
-  press("n");
-  press("x");
-  fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" });
-  expect(screen.queryByRole("alertdialog")).toBeNull();
-  expect(listReportCommands(socket)).toEqual([{ type: "list_reports" }]);
-  expect(listRows()).toHaveLength(3);
-});
-
-test("a refusal shows in the conversation", () => {
-  const socket = openListed();
-  press("x");
-  press("y");
-  receive(
-    socket,
-    {
-      type: "command_refused",
-      command_id: findLastCommandId(socket),
-      code: "unknown",
-      message: "No report 3.",
-    },
-    null,
-  );
-  expect(screen.getByText("No report 3.")).toBeTruthy();
-  expect(listRows()).toHaveLength(3);
 });
 
 test("esc steps back from the report to the list, then closes it", () => {

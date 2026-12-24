@@ -7,8 +7,8 @@ import {
   type Workspace,
 } from "../state/app";
 import { NOWHERE } from "../state/place";
+import { press } from "../testing/control";
 import { PICKER_OPENED } from "../testing/picker";
-import type { Binding } from "./bindings";
 import { CommandDesk } from "./desk";
 import { WorkspacePicking } from "./picker";
 
@@ -56,14 +56,6 @@ function pickerOver(state: AppState = OPEN) {
 
 function askRemoving(entry: Workspace): AppState {
   return { ...OPEN, picker: { ...PICKER_OPENED, removing: { kind: "asking", workspace: entry } } };
-}
-
-function press(bindings: readonly Binding[], key: string): void {
-  const binding = bindings.find((each) => each.key === key);
-  if (binding === undefined) {
-    throw new Error(`Nothing binds ${key}.`);
-  }
-  binding.run();
 }
 
 test("picking a listed workspace opens its session picker", () => {

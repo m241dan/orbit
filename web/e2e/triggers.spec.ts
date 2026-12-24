@@ -1,13 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import type { TriggerEntry } from "../src/protocol";
-import { servedWith, viewServed } from "./support/journey";
-
-declare global {
-  interface Window {
-    viewedBefore?: boolean;
-    heldKeys: string[];
-  }
-}
+import { noteHeldKeys, servedWith, viewServed } from "./support/journey";
 
 function manual(name: string, label: string): TriggerEntry {
   return { name, label, manual: true, roles: [], tab: null };
@@ -20,18 +13,6 @@ const TRIGGERS: TriggerEntry[] = [
   manual("overview", "Update overview"),
   manual("browser-tests", "Browser tests"),
 ];
-
-async function noteHeldKeys(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    window.viewedBefore = true;
-    window.heldKeys = [];
-    window.addEventListener("keydown", (event) => {
-      if (event.ctrlKey && event.code.startsWith("Key")) {
-        window.heldKeys.push(`${event.code} ${event.defaultPrevented}`);
-      }
-    });
-  });
-}
 
 async function focusAndSelection(page: Page): Promise<[string, string]> {
   return page.evaluate(() => [

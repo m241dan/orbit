@@ -1,4 +1,5 @@
 import type { CommandEnvelope } from "../protocol";
+import { ATTACH, ATTACH_S2, HELLO, SEND, WATCH } from "../testing/commands";
 import { event, fakeDeps } from "../testing/fakes";
 import { HANDSHAKE_REFUSED_CLOSE, TOKEN_REFUSED_CLOSE, UNREACHABLE_CLOSE } from "./closes";
 import { LinkSession, NotConnected } from "./session";
@@ -7,27 +8,7 @@ import type { LinkState } from "./state";
 const WS_URL = "ws://localhost:8433/ws";
 const URL = "wss://orbit.example:7433/";
 
-const HELLO: CommandEnvelope = {
-  command_id: "h1",
-  payload: { type: "hello", client: "orbit-web 1.0", protocol_version: 3 },
-};
-const ATTACH: CommandEnvelope = {
-  command_id: "a1",
-  payload: { type: "attach", workspace: "w", session: "s1" },
-};
-const ATTACH_S2: CommandEnvelope = {
-  command_id: "a2",
-  payload: { type: "attach", workspace: "w", session: "s2" },
-};
-const WATCH: CommandEnvelope = {
-  command_id: "x1",
-  payload: { type: "watch", streams: ["control_plane"] },
-};
 const UNWATCH: CommandEnvelope = { command_id: "x2", payload: { type: "watch", streams: [] } };
-const SEND: CommandEnvelope = {
-  command_id: "m1",
-  payload: { type: "send_message", agent: "planner", text: "hi" },
-};
 
 function makeLink(chance = 0) {
   const fakes = fakeDeps(chance);

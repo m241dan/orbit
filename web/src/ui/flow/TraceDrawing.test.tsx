@@ -1,16 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { TaskState } from "../../protocol";
+import { NOTHING_HELD } from "../../testing/flow";
 import { type FlowContext, selectFlowTasks } from "../../view/flow/filters";
 import { LANDED_SPOKE } from "../../view/flow/orbital";
 import { buildTrace, type Trace } from "../../view/flow/trace";
 import { TraceDrawing } from "./TraceDrawing";
-
-const NOTHING_HELD: FlowContext = {
-  waitingToMerge: [],
-  mergeHolds: [],
-  heldAgents: [],
-  agentTasks: new Map(),
-};
 
 const T0 = Date.parse("2026-12-09T10:00:00Z");
 

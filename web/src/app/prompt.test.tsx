@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { type FakeSocket, fakeDeps } from "../testing/fakes";
+import { FakeResizeObserver } from "../testing/resize";
 import { role, WORKSPACE_ROLES } from "../testing/tabs";
 import { findCollapse } from "../view/browsing";
 import { App } from "./App";
@@ -447,30 +448,6 @@ test("the box starts a line high and fits its height to its text as it changes",
   expect(box().style.height).toBe("24px");
 });
 
-class FakeResizeObserver {
-  static last: FakeResizeObserver | null = null;
-  readonly callback: ResizeObserverCallback;
-  observed = false;
-
-  constructor(callback: ResizeObserverCallback) {
-    this.callback = callback;
-    FakeResizeObserver.last = this;
-  }
-
-  observe(): void {
-    this.observed = true;
-  }
-
-  disconnect(): void {
-    this.observed = false;
-  }
-
-  resize(width: number | null): void {
-    const entries = width === null ? [] : [{ contentRect: { width, height: 24 } }];
-    act(() => this.callback(entries as unknown as ResizeObserverEntry[], this as never));
-  }
-}
-
 test("the box refits when its width changes, and stops watching once gone", () => {
   vi.stubGlobal("ResizeObserver", FakeResizeObserver);
   viewing();
@@ -478,13 +455,13 @@ test("the box refits when its width changes, and stops watching once gone", () =
   const observer = FakeResizeObserver.last as FakeResizeObserver;
 
   layOut(96);
-  observer.resize(300);
+  observer.resize({ width: 300, height: 24 });
   expect(box().style.height).toBe("96px");
   layOut(48);
-  observer.resize(300);
+  observer.resize({ width: 300, height: 24 });
   observer.resize(null);
   expect(box().style.height).toBe("96px");
-  observer.resize(600);
+  observer.resize({ width: 600, height: 24 });
   expect(box().style.height).toBe("48px");
   expect(observer.observed).toBe(true);
   cleanup();

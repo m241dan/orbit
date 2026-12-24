@@ -1,15 +1,9 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { FlowWindow } from "../../state/flow";
+import { NOTHING_HELD } from "../../testing/flow";
 import { selectFlowTasks } from "../../view/flow/filters";
 import { buildMetro } from "../../view/flow/metro";
 import { type FlowActions, FlowView } from "./FlowView";
-
-const NOTHING_HELD = {
-  waitingToMerge: [],
-  mergeHolds: [],
-  heldAgents: [],
-  agentTasks: new Map(),
-};
 
 function makeActions(onWindow: (window: FlowWindow) => void = () => {}): FlowActions {
   return {

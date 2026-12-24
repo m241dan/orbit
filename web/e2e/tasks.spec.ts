@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { TaskState } from "../src/protocol";
-import { entriesOf, viewSession } from "./support/journey";
+import { type Box, entriesOf, viewSession } from "./support/journey";
 
 declare global {
   interface Window {
@@ -358,13 +358,6 @@ test("the task list's body anchors no scroll, the task list placing the row it f
 
   expect(await body.evaluate((element) => getComputedStyle(element).overflowAnchor)).toBe("none");
 });
-
-interface Box {
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-}
 
 test("a draft's Accept sits at the row's right edge, a title fitting up to it staying on one line", async ({
   page,

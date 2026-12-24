@@ -1,6 +1,8 @@
-import { act, fireEvent, render } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
 import type { TaskState } from "../../protocol";
-import { type FlowContext, selectFlowTasks } from "../../view/flow/filters";
+import { NOTHING_HELD } from "../../testing/flow";
+import { FakeResizeObserver } from "../../testing/resize";
+import { selectFlowTasks } from "../../view/flow/filters";
 import {
   ARC_LEGEND,
   buildOrbital,
@@ -21,13 +23,6 @@ vi.mock("../../view/flow/orbital", async (importOriginal) => {
   const view = await importOriginal<typeof import("../../view/flow/orbital")>();
   return { ...view, layOrbitalArea: vi.fn(view.layOrbitalArea) };
 });
-
-const NOTHING_HELD: FlowContext = {
-  waitingToMerge: [],
-  mergeHolds: [],
-  heldAgents: [],
-  agentTasks: new Map(),
-};
 
 function buildFor(
   tasks: readonly TaskState[],
@@ -255,26 +250,6 @@ test("the legend says what each mark is, the rings' colours and the dashed arc",
   expect(legend.textContent).toContain("VerifyLenses");
   expect(legend.textContent).toContain(ARC_LEGEND);
 });
-
-class FakeResizeObserver {
-  static last: FakeResizeObserver | null = null;
-  readonly callback: ResizeObserverCallback;
-
-  constructor(callback: ResizeObserverCallback) {
-    this.callback = callback;
-    FakeResizeObserver.last = this;
-  }
-
-  observe(): void {}
-
-  disconnect(): void {}
-
-  resize(rect: { width: number; height: number }): void {
-    act(() =>
-      this.callback([{ contentRect: rect }] as unknown as ResizeObserverEntry[], this as never),
-    );
-  }
-}
 
 test("the drawing redraws to the area's size, its outer ring the fitted one and never smaller than its least", () => {
   vi.stubGlobal("ResizeObserver", FakeResizeObserver);

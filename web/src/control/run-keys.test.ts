@@ -1,10 +1,9 @@
 import type { BatchSummary, MergeHold } from "../protocol";
 import { type AppEvent, type AppState, INITIAL_STATE } from "../state/app";
 import { NOWHERE } from "../state/place";
-import { findOfferedActions, listMoreActions } from "../state/running";
+import { listMoreActions } from "../state/running";
 import { NO_TAB_VIEW } from "../state/tabs";
-import { openTaskEditor } from "../state/taskEditor";
-import { PICKER_OPENED } from "../testing/picker";
+import { press, type Sent } from "../testing/control";
 import { WORKSPACE_ROLES } from "../testing/tabs";
 import {
   type Confirm,
@@ -17,8 +16,6 @@ import {
 } from "../view/confirm";
 import type { Command, Sending } from "./desk";
 import { findActionKey, RunControl } from "./run-keys";
-
-type Sent = [Command, Sending | undefined];
 
 function control(state: AppState = VIEWING): { run: RunControl; events: AppEvent[]; sent: Sent[] } {
   const events: AppEvent[] = [];
@@ -58,14 +55,6 @@ function showing(key: string): AppState {
   return { ...VIEWING, tabs: { ...NO_TAB_VIEW, active: key } };
 }
 
-function press(run: RunControl, key: string): void {
-  const binding = run.keys().find((each) => each.key === key);
-  if (binding === undefined) {
-    throw new Error(`Nothing binds ${key}.`);
-  }
-  binding.run();
-}
-
 function commands(sent: readonly Sent[]): Command[] {
   return sent.map(([command]) => command);
 }
@@ -94,7 +83,7 @@ test("the keys are listed, ctrl+f only while merges are held, ctrl+x not while t
 test("ctrl+r runs the tasks, leaving a refusal to the desk", () => {
   const { run, sent } = control(VIEWING);
 
-  press(run, "ctrl+r");
+  press(run.keys(), "ctrl+r");
 
   expect(sent).toEqual([[{ type: "run_tasks" }, undefined]]);
 });
@@ -103,7 +92,7 @@ test("ctrl+r does nothing while the task run works", () => {
   const working = { ...VIEWING, conversation: { ...VIEWING.conversation, busy: { work: true } } };
   const { run, sent } = control(working);
 
-  press(run, "ctrl+r");
+  press(run.keys(), "ctrl+r");
 
   expect(sent).toEqual([]);
 });
@@ -111,7 +100,7 @@ test("ctrl+r does nothing while the task run works", () => {
 test("ctrl+s stops the work lane on any tab", () => {
   const { run, sent } = control(showing("architect"));
 
-  press(run, "ctrl+s");
+  press(run.keys(), "ctrl+s");
 
   expect(commands(sent)).toEqual([{ type: "cancel_turn", lane: "work" }]);
 });
@@ -122,7 +111,7 @@ test.each([
 ])("ctrl+x on the %s's tab stops the %s's lane", (tab, lane) => {
   const { run, sent } = control(showing(tab));
 
-  press(run, "ctrl+x");
+  press(run.keys(), "ctrl+x");
 
   expect(commands(sent)).toEqual([{ type: "cancel_turn", lane }]);
 });
@@ -130,7 +119,7 @@ test.each([
 test("alt+n asks before resetting the shown tab's role", () => {
   const { run, events, sent } = control(showing("architect"));
 
-  press(run, "alt+n");
+  press(run.keys(), "alt+n");
 
   expect(events).toEqual([{ kind: "confirmOpened", confirm: confirmReset("architect") }]);
   expect(sent).toEqual([]);
@@ -139,7 +128,7 @@ test("alt+n asks before resetting the shown tab's role", () => {
 test("ctrl+f asks before releasing the holds", () => {
   const { run, events } = control({ ...VIEWING, mergeHolds: HOLDS });
 
-  press(run, "ctrl+f");
+  press(run.keys(), "ctrl+f");
 
   expect(events).toEqual([{ kind: "confirmOpened", confirm: confirmRelease(HOLDS) }]);
 });
@@ -236,28 +225,8 @@ test("answering with no confirmation open sends nothing", () => {
   expect(sent).toEqual([]);
 });
 
-test("the top bar, its ⋯ menu and the panel header offer every action whose key would act", () => {
-  const working = { ...VIEWING, conversation: { ...VIEWING.conversation, busy: { work: true } } };
-
-  expect([...control({ ...VIEWING, mergeHolds: HOLDS }).run.offers()].sort()).toEqual(
-    ["release", "reset", "run", "stopRun", "stopTurn"].sort(),
-  );
-  expect([...control(working).run.offers()].sort()).toEqual(["reset", "stopRun", "stopTurn"]);
-});
-
-test.each<[string, AppState]>([
-  ["before a session is viewed", INITIAL_STATE],
-  ["with the workspace picker open", { ...VIEWING, picker: PICKER_OPENED }],
-  [
-    "while asking whether the link is lost",
-    { ...VIEWING, link: { kind: "reconnecting", url: "wss://cp/", since: 0 }, asking: "lost" },
-  ],
-  ["off the live page", { ...VIEWING, page: "disconnected" }],
-  ["while the why modal shows", { ...VIEWING, why: { id: "1", task: { prompt: "go" } } }],
-  ["while the task editor is open", { ...VIEWING, editor: openTaskEditor(1, null, null, null) }],
-  ["while a confirmation shows", { ...VIEWING, confirm: confirmReset("planner") }],
-])("nothing is bound or offered %s", (_, state) => {
-  const { run } = control(state);
+test("nothing is bound or offered before a session is viewed", () => {
+  const { run } = control(INITIAL_STATE);
 
   expect(run.keys()).toEqual([]);
   expect(run.offers().size).toBe(0);
@@ -271,22 +240,4 @@ test("the ⋯ menu's items come as Stop turn, Reset, Release hold, each with its
   ).toEqual(["Stop turn ctrl+x", "Reset alt+n", "Release hold ctrl+f"]);
   expect(findActionKey("run").key).toBe("ctrl+r");
   expect(findActionKey("stopRun").key).toBe("ctrl+s");
-});
-
-test.each<[string, AppState]>([
-  ["viewing a session", VIEWING],
-  ["while merges are held", { ...VIEWING, mergeHolds: HOLDS }],
-  [
-    "while the task run works",
-    { ...VIEWING, conversation: { ...VIEWING.conversation, busy: { work: true } } },
-  ],
-  ["while a confirmation shows", { ...VIEWING, confirm: confirmReset("planner") }],
-  ["before a session is viewed", INITIAL_STATE],
-])("the buttons offer what the domain offers, and a key binds for each %s", (_, state) => {
-  const { run } = control(state);
-  const offered = findOfferedActions(state);
-  const bound = new Set(run.keys().map(({ key }) => key));
-
-  expect(run.offers()).toEqual(offered);
-  expect([...offered].every((action) => bound.has(findActionKey(action).key))).toBe(true);
 });

@@ -1,24 +1,5 @@
-import { expect, type Page, test } from "@playwright/test";
-import { servedWith, viewServed, viewSession } from "./support/journey";
-
-declare global {
-  interface Window {
-    viewedBefore?: boolean;
-    heldKeys: string[];
-  }
-}
-
-async function noteHeldKeys(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    window.viewedBefore = true;
-    window.heldKeys = [];
-    window.addEventListener("keydown", (event) => {
-      if ((event.ctrlKey || event.altKey) && event.code.startsWith("Key")) {
-        window.heldKeys.push(`${event.code} ${event.defaultPrevented}`);
-      }
-    });
-  });
-}
+import { expect, test } from "@playwright/test";
+import { noteHeldKeys, servedWith, viewServed, viewSession } from "./support/journey";
 
 test("ctrl+r, ctrl+s and ctrl+x reach the control plane, without reloading, saving or cutting", {
   tag: ["@key:enter", "@key:ctrl+r", "@key:ctrl+s", "@key:ctrl+x"],

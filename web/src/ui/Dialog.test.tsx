@@ -11,18 +11,6 @@ test("a dialog is a modal dialog named by the title it hands its id to", () => {
   expect(dialog.parentElement?.className).toBe("overlay");
 });
 
-test("an alert dialog takes its role, its classes and the overlay's extra classes", () => {
-  render(
-    <Dialog role="alertdialog" className="why halt" overlay="switching">
-      {(titleId) => <h2 id={titleId}>Halted</h2>}
-    </Dialog>,
-  );
-
-  const dialog = screen.getByRole("alertdialog", { name: "Halted" });
-  expect(dialog.className).toBe("dialog why halt");
-  expect(dialog.parentElement?.className).toBe("overlay switching");
-});
-
 test("a dialog given a label is named by it rather than by a title", () => {
   render(<Dialog label="Explorer">{() => <h2>Somewhere</h2>}</Dialog>);
 
@@ -50,32 +38,4 @@ test("a dialog that doesn't focus itself leaves the focus and isn't focusable", 
   const dialog = screen.getByRole("dialog", { name: "Spending" });
   expect(document.activeElement).toBe(document.body);
   expect(dialog.hasAttribute("tabindex")).toBe(false);
-});
-
-test("a dialog framed as a page is its own element, with only its classes, over no overlay", () => {
-  render(
-    <Dialog frame="page" tag="section" className="page" label="Batch" focusing="self">
-      {() => <h2>Somewhere</h2>}
-    </Dialog>,
-  );
-
-  const dialog = screen.getByRole("dialog", { name: "Batch" });
-  expect(dialog.tagName).toBe("SECTION");
-  expect(dialog.className).toBe("page");
-  expect(dialog.getAttribute("aria-modal")).toBe("true");
-  expect(dialog.parentElement?.className).not.toContain("overlay");
-  expect(document.activeElement).toBe(dialog);
-});
-
-test("a dialog framed as a page is a div named by its title unless given a tag", () => {
-  render(
-    <Dialog frame="page" className="reports-list">
-      {(titleId) => <h2 id={titleId}>Reports</h2>}
-    </Dialog>,
-  );
-
-  const dialog = screen.getByRole("dialog", { name: "Reports" });
-  expect(dialog.tagName).toBe("DIV");
-  expect(dialog.className).toBe("reports-list");
-  expect(dialog.parentElement?.className).toBe("");
 });

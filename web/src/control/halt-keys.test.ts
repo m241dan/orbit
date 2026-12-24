@@ -1,4 +1,5 @@
 import type { AppEvent } from "../state/app";
+import { press } from "../testing/control";
 import type { Command, Sending } from "./desk";
 import { HaltControl } from "./halt-keys";
 
@@ -17,17 +18,9 @@ function control() {
   return { halt, sent, events, scrolled };
 }
 
-function press(halt: HaltControl, key: string): void {
-  const binding = halt.keys().find((each) => each.key === key);
-  if (binding === undefined) {
-    throw new Error(`Nothing binds ${key}.`);
-  }
-  binding.run();
-}
-
 test("enter sends ResumeStorage, superseding any earlier try, lifting the halt once accepted", () => {
   const { halt, sent, events } = control();
-  press(halt, "enter");
+  press(halt.keys(), "enter");
 
   const [[command, sending] = []] = sent;
   expect(command).toEqual({ type: "resume_storage" });
@@ -49,7 +42,7 @@ test("a refused try says nothing where the refusals show", () => {
 test("j, k and the arrows scroll it, and esc closes it", () => {
   const { halt, events, scrolled } = control();
   for (const key of ["j", "down", "k", "up", "esc"]) {
-    press(halt, key);
+    press(halt.keys(), key);
   }
 
   expect(halt.keys().map(({ key }) => key)).toEqual(["enter", "j", "down", "k", "up", "esc"]);

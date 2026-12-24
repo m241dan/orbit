@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { entriesOf, viewSession } from "./support/journey";
+import { type Box, entriesOf, viewSession } from "./support/journey";
 
 test("a row clicked, j and c cancel the second agent, which goes on AgentExited; an entry clicked takes j back", {
   tag: ["@key:j", "@key:c"],
@@ -42,13 +42,6 @@ test("a row clicked, j and c cancel the second agent, which goes on AgentExited;
   await page.keyboard.press("j");
   await expect(fixing).toHaveAttribute("aria-current", "true");
 });
-
-interface Box {
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-}
 
 test("agent rows put the avatar on their first line, clamp what they do to two lines, and show whole under many tasks", async ({
   page,

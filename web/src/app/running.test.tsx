@@ -95,29 +95,6 @@ function runButton(): HTMLButtonElement {
   return within(sidebar).getByRole("button", { name: "Run tasks" }) as HTMLButtonElement;
 }
 
-test("ctrl+r runs the tasks and ctrl+s stops the work lane", () => {
-  const socket = viewing();
-
-  hold("r");
-  hold("s");
-
-  expect(sent(socket)).toEqual([{ type: "run_tasks" }, { type: "cancel_turn", lane: "work" }]);
-});
-
-test("ctrl+x on the architect's tab stops its lane, on the coder's the planner's", () => {
-  const socket = viewing();
-
-  fireEvent.click(screen.getByRole("tab", { name: "architect" }));
-  hold("x");
-  fireEvent.click(screen.getByRole("tab", { name: "coder" }));
-  hold("x");
-
-  expect(sent(socket)).toEqual([
-    { type: "cancel_turn", lane: "architect" },
-    { type: "cancel_turn", lane: "planner" },
-  ]);
-});
-
 test("alt+n then y resets the shown tab's role", () => {
   const socket = viewing();
   fireEvent.click(screen.getByRole("tab", { name: "architect" }));

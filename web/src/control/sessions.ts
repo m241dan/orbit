@@ -59,10 +59,6 @@ export class SessionPicking {
     this.#deps = deps;
   }
 
-  pick(index: number): void {
-    this.#actOnShown((shown) => this.#pick(shown, index, this.#refusePick(shown)));
-  }
-
   open(): void {
     const { workspace, session } = this.#deps.read().place;
     if (workspace !== null && session !== null) {
@@ -158,24 +154,8 @@ export class SessionPicking {
     this.#deps.dispatch({ kind: "nameTyped", text });
   }
 
-  start(text: string): void {
-    this.#actOnShown((shown) => this.#start(shown, text));
-  }
-
   submit(text: string): void {
     this.#actOnShown((shown) => this.#submit(shown, text));
-  }
-
-  rename(index: number): void {
-    this.#actOnShown((shown) => this.#rename(shown, index));
-  }
-
-  save(text: string): void {
-    this.#actOnShown((shown) => this.#save(shown, text));
-  }
-
-  remove(index: number): void {
-    this.#actOnShown((shown) => this.#remove(shown, index));
   }
 
   clickRename(index: number): void {

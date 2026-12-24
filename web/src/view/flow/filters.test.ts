@@ -1,14 +1,8 @@
 import type { TaskState } from "../../protocol";
+import { NOTHING_HELD } from "../../testing/flow";
 import { buildReviewIndex } from "../lensStrip";
 import type { TaskStatus } from "../tasks";
 import { type FlowContext, type FlowFilter, selectFlowTasks } from "./filters";
-
-const NOTHING_HELD: FlowContext = {
-  waitingToMerge: [],
-  mergeHolds: [],
-  heldAgents: [],
-  agentTasks: new Map(),
-};
 
 const HOLD = { commit: "abc123", reason: "checks failed", set: "slow" };
 

@@ -189,13 +189,6 @@ test("the nav's Reports is disabled until a session is viewed, then lists the re
   expect(findNavButton("Reports").title).toBe("ctrl+k");
 });
 
-test("the top bar no longer holds a Reports button", () => {
-  viewing();
-
-  const toolbar = screen.getByRole("toolbar", { name: "Actions" });
-  expect(within(toolbar).queryByRole("button", { name: "Reports" })).toBeNull();
-});
-
 test("the sidebar fills the right panel, closed in the columns while there's none", () => {
   const socket = openWelcomed();
   expect(findColumns().dataset.panel).toBe("closed");

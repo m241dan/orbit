@@ -205,12 +205,6 @@ test("on a narrow window, where the nav is a drawer, alt+b does nothing and a ke
   expect(within(findNav()).getByRole("group", { name: "Sessions" })).toBeTruthy();
 });
 
-test("the rail's icons are inert while the workspace picker is open", () => {
-  serve(new FakePreferences({ [NAV_RAIL_KEY]: "rail" }));
-
-  expect(findRailItems().hasAttribute("inert")).toBe(true);
-});
-
 test("the rail's icons are inert under the picker its badge opens, and take clicks once it closes", () => {
   viewing(new FakePreferences({ [NAV_RAIL_KEY]: "rail" }));
 

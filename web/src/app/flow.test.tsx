@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { browserPreferences, type Preferences } from "../link/preferences";
+import type { Preferences } from "../link/preferences";
 import type { TaskState } from "../protocol";
 import { FLOW_WINDOW_KEY } from "../state/flow";
 import { type FakeClock, FakePreferences, type FakeSockets, fakeDeps } from "../testing/fakes";
@@ -421,29 +421,6 @@ test("in Session, Trace ticks only while its drawing has a span open, and Metro 
   expect(countTraceTicks(fakes)).toBe(0);
   press("3");
   expect(countTraceTicks(fakes)).toBe(1);
-});
-
-test("a stored orbit.flow3d choice is ignored, Flow opening its drawing and leaving the choice stored", () => {
-  localStorage.setItem("orbit.flow3d", "3d");
-  try {
-    viewing(TASKS, browserPreferences);
-    press("v", true);
-
-    expect(within(findFlow() as HTMLElement).queryByRole("img", { name: "Metro" })).not.toBeNull();
-    expect(localStorage.getItem("orbit.flow3d")).toBe("3d");
-  } finally {
-    localStorage.clear();
-  }
-});
-
-test("v in Flow does nothing", () => {
-  viewing();
-  press("v", true);
-  const before = document.body.innerHTML;
-
-  press("v");
-
-  expect(document.body.innerHTML).toBe(before);
 });
 
 test("in Session, while the only open task draws no span, Trace's waterfall stands still", () => {

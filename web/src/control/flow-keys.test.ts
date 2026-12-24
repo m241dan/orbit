@@ -1,13 +1,8 @@
-import { type AppEvent, type AppState, INITIAL_STATE } from "../state/app";
+import type { AppEvent, AppState } from "../state/app";
 import { FLOW_WINDOW_KEY, NO_FLOW } from "../state/flow";
-import { NOWHERE } from "../state/place";
+import { VIEWING } from "../testing/control";
 import { FakePreferences } from "../testing/fakes";
 import { FlowControl, SWITCH_VIEW_KEY } from "./flow-keys";
-
-const VIEWING: AppState = {
-  ...INITIAL_STATE,
-  place: { ...NOWHERE, workspace: "w1", session: "s1" },
-};
 
 const IN_FLOW: AppState = { ...VIEWING, flow: { ...NO_FLOW, view: "flow" } };
 

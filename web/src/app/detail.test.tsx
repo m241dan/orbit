@@ -200,16 +200,6 @@ test("an Edit's pane, in the panel's column, numbers its lines under a hunk head
   expect(paneLines()).toEqual([]);
 });
 
-test("closing the pane by its button shows the task list again", () => {
-  viewing([calling("Bash", { command: "ls" }), output("a")]);
-  openOnLatest();
-
-  fireEvent.click(within(shownPane()).getByRole("button", { name: "Close the detail pane" }));
-
-  expect(pane()).toBeNull();
-  expect(screen.getByRole("region", { name: /^Task list/ })).toBeTruthy();
-});
-
 test("with the panel hidden by ctrl+b, the pane shows while open and the panel's hidden after", () => {
   viewing([calling("Bash", { command: "ls" }), output("a")]);
   act(() => {
@@ -448,6 +438,7 @@ test("a click on a call opens the pane, J scrolls it, and its close button close
   expect(paneBody().scrollTop).toBe(16);
   fireEvent.click(within(shownPane()).getByRole("button", { name: "Close the detail pane" }));
   expect(pane()).toBeNull();
+  expect(screen.getByRole("region", { name: /^Task list/ })).toBeTruthy();
 });
 
 test("y on a Bash call copies its output without its colour escapes", async () => {

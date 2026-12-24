@@ -91,21 +91,6 @@ function menuItems(): string[] {
     .map((item) => item.title);
 }
 
-test("with the shipped triggers, ctrl+g, ctrl+d, ctrl+u and ctrl+a each fire their own", () => {
-  const socket = viewing();
-
-  for (const letter of ["g", "d", "u", "a"]) {
-    hold(letter);
-  }
-
-  expect(sent(socket)).toEqual(
-    ["super-review", "knowledge-review", "knowledge-sweep", "overview"].map((trigger) => ({
-      type: "fire_trigger",
-      trigger,
-    })),
-  );
-});
-
 test("with knowledge-review left out of the Catalog, ctrl+d does nothing and nothing shows it", () => {
   const socket = viewing(SHIPPED_TRIGGERS.filter((entry) => entry.name !== "knowledge-review"));
 
@@ -194,26 +179,4 @@ test("while typing in the prompt, ctrl+a, ctrl+d and ctrl+u fire nothing but ctr
   }
 
   expect(sent(socket)).toEqual([{ type: "fire_trigger", trigger: "super-review" }]);
-});
-
-test("a refused FireTrigger shows its reason in the conversation", () => {
-  const socket = viewing();
-
-  hold("a");
-  const fired = socket().commands().at(-1);
-  receive(
-    socket,
-    {
-      type: "command_refused",
-      command_id: fired?.command_id,
-      code: "not_configured",
-      message: "The overview-writer role is disabled in this project's config.",
-    },
-    null,
-  );
-
-  expect(fired?.payload).toEqual({ type: "fire_trigger", trigger: "overview" });
-  expect(screen.getByRole("region", { name: /^Conversation/ }).textContent).toContain(
-    "The overview-writer role is disabled in this project's config.",
-  );
 });

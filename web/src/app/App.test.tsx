@@ -191,16 +191,6 @@ test.each([
   },
 );
 
-test("a close with 4502 retries", () => {
-  const { sockets, clock } = openApp();
-  happen(() => sockets.last.open());
-
-  happen(() => sockets.last.closeWith(4502, "control plane unreachable"));
-
-  expect(screen.queryByRole("alertdialog")).toBeNull();
-  expect(clock.pendingDelays()).toContain(500);
-});
-
 test("a frame that isn't JSON ends the link with a Disconnected modal", () => {
   const { sockets } = openApp();
   happen(() => sockets.last.open());
@@ -430,15 +420,6 @@ test("ArrowDown moves the picker's highlight down, and k moves it back up", () =
   press({ key: "ArrowDown" });
   expect(screen.getAllByRole("button", { current: true })[0]?.textContent).toContain("theirs");
   press({ key: "k", code: "KeyK" });
-
-  expect(screen.getAllByRole("button", { current: true })[0]?.textContent).toContain("mine");
-});
-
-test("ArrowUp moves the picker's highlight back up after ArrowDown", () => {
-  serveApp();
-
-  press({ key: "ArrowDown" });
-  press({ key: "ArrowUp" });
 
   expect(screen.getAllByRole("button", { current: true })[0]?.textContent).toContain("mine");
 });

@@ -1,6 +1,6 @@
 import type { BatchSummary } from "../protocol";
 import { PICKER_OPENED } from "../testing/picker";
-import { type AppState, INITIAL_STATE, reduce } from "./app";
+import { type AppState, INITIAL_STATE } from "./app";
 import { openBatchView } from "./batches";
 import { NOWHERE } from "./place";
 import { openReports, REPORTS_CLOSED } from "./reports";
@@ -8,8 +8,6 @@ import {
   findOpenBatch,
   findShownBatch,
   findShownSessions,
-  isBatchShown,
-  isPageShown,
   isRightPanelShown,
   isSidebarShown,
   isTabStripShown,
@@ -50,38 +48,12 @@ test.each<[string, AppState, boolean]>([
   ["with a view whose batch is gone", { ...BATCH_OPEN, batches: [] }, false],
   ["with a view on a listed batch", BATCH_OPEN, true],
 ])("a batch shows %s: %s", (_, state, shown) => {
-  expect(isBatchShown(state)).toBe(shown);
   expect(findOpenBatch(state) !== null).toBe(shown);
   expect(findShownBatch(state) !== null).toBe(shown);
 });
 
-test("the shown batch carries its view, its summary and its repos' rows", () => {
-  const shown = findShownBatch(BATCH_OPEN);
-
-  expect(shown?.view.name).toBe("bug-sweep");
-  expect(shown?.batch).toBe(SWEEP);
-  expect(shown?.rows).toEqual(SWEEP.repos);
-});
-
 test("a closed session picker shows no sessions", () => {
   expect(findShownSessions(INITIAL_STATE)).toBeNull();
-});
-
-test("an open session picker shows its picker and its rows", () => {
-  const state = reduce(IN_WORKSPACE, { kind: "sessionsOpened", workspace: "w1" });
-  const shown = findShownSessions(state);
-
-  expect(shown?.picker).toBe(state.sessions);
-  expect(shown?.rows).toBeDefined();
-});
-
-test.each<[string, AppState, boolean]>([
-  ["nothing is open", IN_WORKSPACE, false],
-  ["a batch is shown", BATCH_OPEN, true],
-  ["the reports are open", REPORTS_OPEN, true],
-  ["a view's batch is gone", { ...BATCH_OPEN, batches: [] }, false],
-])("a page is shown when %s: %s", (_, state, shown) => {
-  expect(isPageShown(state)).toBe(shown);
 });
 
 test.each<[string, AppState, boolean]>([
@@ -102,6 +74,7 @@ test.each<[string, AppState, boolean]>([
     false,
   ],
   ["a batch page hides the sidebar", BATCH_OPEN, false],
+  ["a view's batch is gone", { ...BATCH_OPEN, batches: [] }, true],
   [
     "the reports page hides the detail pane",
     { ...DETAIL_OPEN, reports: REPORTS_OPEN.reports },

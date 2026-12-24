@@ -1,17 +1,12 @@
-import { act, fireEvent, render } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
 import type { TaskState } from "../../protocol";
-import { type FlowContext, selectFlowTasks } from "../../view/flow/filters";
+import { NOTHING_HELD } from "../../testing/flow";
+import { FakeResizeObserver } from "../../testing/resize";
+import { selectFlowTasks } from "../../view/flow/filters";
 import { buildMetro, METRO_STATIONS, type Metro } from "../../view/flow/metro";
 import { LANDED_SPOKE } from "../../view/flow/orbital";
 import type { FlowStation } from "../../view/flow/stages";
 import { MetroDrawing } from "./MetroDrawing";
-
-const NOTHING_HELD: FlowContext = {
-  waitingToMerge: [],
-  mergeHolds: [],
-  heldAgents: [],
-  agentTasks: new Map(),
-};
 
 function map(tasks: readonly TaskState[], waiting: readonly string[] = []): Metro {
   const context = { ...NOTHING_HELD, waitingToMerge: waiting };
@@ -144,30 +139,6 @@ test("the chosen line is emphasised, and a click on a line selects its task", ()
   expect(findLine(container, "2").getAttribute("aria-current")).toBe("true");
   expect(chosen).toEqual(["3"]);
 });
-
-class FakeResizeObserver {
-  static last: FakeResizeObserver | null = null;
-  readonly callback: ResizeObserverCallback;
-  observed = false;
-
-  constructor(callback: ResizeObserverCallback) {
-    this.callback = callback;
-    FakeResizeObserver.last = this;
-  }
-
-  observe(): void {
-    this.observed = true;
-  }
-
-  disconnect(): void {
-    this.observed = false;
-  }
-
-  resize(rect: { width: number; height: number } | null): void {
-    const entries = rect === null ? [] : [{ contentRect: rect }];
-    act(() => this.callback(entries as unknown as ResizeObserverEntry[], this as never));
-  }
-}
 
 test("the map redraws to the area's size when it's resized, and stops watching once gone", () => {
   vi.stubGlobal("ResizeObserver", FakeResizeObserver);

@@ -1,14 +1,12 @@
 import { type AppEvent, type AppState, INITIAL_STATE } from "../state/app";
-import { NOWHERE } from "../state/place";
 import { listReports, openReports, REPORTS_CLOSED, showReport } from "../state/reports";
+import { VIEWING } from "../testing/control";
 import { confirmDeleteReport } from "../view/confirm";
 import type { Command, Sending } from "./desk";
 import {
   BACK_TO_REPORTS_KEY,
   COPY_REPORT_KEY,
   DELETE_REPORT_KEY,
-  deleteReport,
-  OPEN_REPORTS_KEY,
   ReportsControl,
 } from "./report-keys";
 
@@ -36,30 +34,10 @@ function control(state: AppState): {
   return { reports, events, sent, sendings };
 }
 
-test("an accepted report delete forgets the report, leaving a refusal to the desk", () => {
-  const events: AppEvent[] = [];
-  const sent: [Command, Sending | undefined][] = [];
-  deleteReport(
-    {
-      dispatch: (event) => events.push(event),
-      desk: { send: (command, sending) => sent.push([command, sending]) > 0 },
-    },
-    7,
-  );
-  sent[0]?.[1]?.accepted?.({ type: "command_accepted", command_id: "c1" });
-
-  expect(sent).toEqual([[{ type: "delete_report", id: 7 }, { accepted: expect.any(Function) }]]);
-  expect(events).toEqual([{ kind: "reportDeleted", id: 7 }]);
-});
-
 const EMPTY: AppState = { ...INITIAL_STATE, reports: openReports(REPORTS_CLOSED) };
-const VIEWING: AppState = {
-  ...INITIAL_STATE,
-  place: { ...NOWHERE, workspace: "w1", session: "s1" },
-};
 
-test("ctrl+k opens the reports, asking for them, but not while typing", () => {
-  const { reports, events, sent } = control(VIEWING);
+test("ctrl+k opens the reports, asking for them and leaving a refusal to the desk, but not while typing", () => {
+  const { reports, events, sent, sendings } = control(VIEWING);
   const [binding] = reports.keys();
 
   binding?.run();
@@ -68,13 +46,6 @@ test("ctrl+k opens the reports, asking for them, but not while typing", () => {
   expect(binding?.whileTyping).toBeUndefined();
   expect(events).toEqual([{ kind: "reportsOpened" }]);
   expect(sent).toEqual([{ type: "list_reports" }]);
-});
-
-test("the request for the reports leaves its refusal to the desk", () => {
-  const { reports, sendings } = control(VIEWING);
-
-  reports.open();
-
   expect(sendings).toEqual([undefined]);
 });
 
@@ -125,14 +96,6 @@ test("asking to delete the highlighted report opens its confirmation", () => {
   reports.askDelete();
 
   expect(events).toEqual([{ kind: "confirmOpened", confirm: confirmDeleteReport(summary) }]);
-});
-
-test("the key the nav's Reports button names is the one opening the reports", () => {
-  const { reports } = control(VIEWING);
-
-  expect(reports.keys().map(({ key, description }) => [key, description])).toEqual([
-    [OPEN_REPORTS_KEY, "Reports"],
-  ]);
 });
 
 test("the keys the reports' Delete, Copy and Back buttons name are the ones the reports bind", () => {

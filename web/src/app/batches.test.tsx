@@ -249,15 +249,6 @@ test("a queued repository without its batch session shows no session yet, withou
   expect(within(queued).queryByRole("button")).toBeNull();
 });
 
-test("the batch page has no line of key hints under its table", () => {
-  serveSweep();
-
-  openBatch();
-
-  expect(findBatchView().querySelector(".hint")).toBeNull();
-  expect(findBatchView().textContent).not.toContain("j/k move");
-});
-
 test("the batch view fills the centre column as a page, the nav beside it and no picker over it", () => {
   serveSweep();
 
@@ -340,16 +331,6 @@ test("the batch page's buttons show their keys, a stopped batch's pill its state
   expect(page.querySelector(".pill.warn")?.textContent).toBe("stopped");
 });
 
-test("Open session on a started repository attaches to its batch session, as enter does", () => {
-  const socket = serveSweep();
-
-  openBatch();
-  fireEvent.click(findOpenButton(0));
-
-  expect(listSent(socket, "attach")).toEqual([{ type: "attach", workspace: "W1", session: "s1" }]);
-  expect(screen.queryByRole("dialog", { name: "Batch" })).toBeNull();
-});
-
 test("a repository's row focused takes the highlight", () => {
   const socket = serveSweep();
 
@@ -424,30 +405,6 @@ test("S asks how much running work stopping now cancels, and y stops it now", ()
     { type: "stop_batch", name: "bug-sweep", mode: "now" },
   ]);
   expect(screen.queryByRole("alertdialog")).toBeNull();
-});
-
-test("n or esc answers no, sending nothing", () => {
-  const socket = serveSweep();
-
-  openBatch();
-  pressLetter("S");
-  pressLetter("n");
-  pressLetter("x");
-  press({ key: "Escape" });
-
-  expect(listSent(socket, "stop_batch")).toEqual([]);
-  expect(listSent(socket, "delete_batch")).toEqual([]);
-  expect(findBatchView()).toBeTruthy();
-});
-
-test("the confirmation's buttons answer it too", () => {
-  const socket = serveSweep();
-
-  openBatch();
-  pressLetter("x");
-  fireEvent.click(screen.getByRole("button", { name: "delete" }));
-
-  expect(listSent(socket, "delete_batch")).toEqual([{ type: "delete_batch", name: "bug-sweep" }]);
 });
 
 test("r resumes a stopped batch, once BatchChanged says it's stopped", () => {
@@ -685,6 +642,7 @@ test("Open session on the first row shown attaches to that row's repository", ()
   fireEvent.click(findOpenButton(0));
 
   expect(listSent(socket, "attach")).toEqual([{ type: "attach", workspace: "W2", session: "s2" }]);
+  expect(screen.queryByRole("dialog", { name: "Batch" })).toBeNull();
 });
 
 test("viewing another batch shows every repository again, All pressed and the box empty", () => {

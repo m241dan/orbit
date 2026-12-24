@@ -1,5 +1,5 @@
 import { type AppEvent, type AppState, INITIAL_STATE, reduce } from "../state/app";
-import { NOWHERE } from "../state/place";
+import { press, VIEWING } from "../testing/control";
 import { FakeClock } from "../testing/fakes";
 import { COPY_DETAIL_KEY, DetailPaneControl } from "./detail-keys";
 
@@ -18,20 +18,7 @@ function scrolling(state: AppState = INITIAL_STATE): {
   return { control, scrolled };
 }
 
-const VIEWING: AppState = {
-  ...INITIAL_STATE,
-  place: { ...NOWHERE, workspace: "w1", session: "s1" },
-};
-
 const OPEN_PANE: AppState = { ...VIEWING, detail: { kind: "open", note: null } };
-
-function press(control: DetailPaneControl, key: string): void {
-  const binding = control.keys().find((each) => each.key === key);
-  if (binding === undefined) {
-    throw new Error(`Nothing binds ${key}.`);
-  }
-  binding.run();
-}
 
 test("scrolling the pane before it's shown does nothing", () => {
   const control = new DetailPaneControl({
@@ -68,8 +55,8 @@ test("the open pane binds y, J and K alone, leaving j, k, tab and enter to other
 test("J and K ask the scroller to scroll down and up a line", () => {
   const { control, scrolled } = scrolling(OPEN_PANE);
 
-  press(control, "J");
-  press(control, "K");
+  press(control.keys(), "J");
+  press(control.keys(), "K");
 
   expect(scrolled).toEqual([1, -1]);
 });

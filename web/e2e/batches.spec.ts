@@ -1,6 +1,13 @@
 import { expect, type Page, test } from "@playwright/test";
 import type { BatchSummary, WorkspaceEntry } from "../src/protocol";
-import { conversationOf, openApp, rowsOf, servedWith, viewServed } from "./support/journey";
+import {
+  type Box,
+  conversationOf,
+  openApp,
+  rowsOf,
+  servedWith,
+  viewServed,
+} from "./support/journey";
 
 const ONE: WorkspaceEntry = {
   id: "w3",
@@ -167,30 +174,6 @@ test("a batch page hides the sidebar, shows a stuck repository's pill and reason
   await expect(page.getByRole("dialog", { name: "Workspaces" })).toBeHidden();
   await expect(sidebar).toBeVisible();
 });
-
-test("a sidebar ctrl+b hid stays hidden after the batch page closes", {
-  tag: ["@key:ctrl+b", "@key:alt+w", "@key:esc"],
-}, async ({ page }) => {
-  await serveViewingLint(page);
-  const sidebar = page.getByRole("complementary", { name: "Sidebar" });
-  await page.keyboard.press("Control+b");
-  await expect(sidebar).toBeHidden();
-
-  const batch = await openBatchView(page);
-  await expect(batch).toBeVisible();
-  await page.keyboard.press("Escape");
-  await page.keyboard.press("Escape");
-
-  await expect(page.getByRole("dialog", { name: "Workspaces" })).toBeHidden();
-  await expect(sidebar).toBeHidden();
-});
-
-interface Box {
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-}
 
 const NIGHTLY: BatchSummary = {
   name: "nightly",

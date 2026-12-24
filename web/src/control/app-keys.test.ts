@@ -1,5 +1,6 @@
 import { type AppEvent, type AppState, INITIAL_STATE } from "../state/app";
 import { NOWHERE } from "../state/place";
+import { VIEWING } from "../testing/control";
 import { PICKER_OPENED } from "../testing/picker";
 import {
   bindAppKeys,
@@ -13,11 +14,6 @@ import type { Binding } from "./bindings";
 const OPEN: AppState = {
   ...INITIAL_STATE,
   picker: PICKER_OPENED,
-};
-
-const VIEWING: AppState = {
-  ...INITIAL_STATE,
-  place: { ...NOWHERE, workspace: "w1", session: "s1" },
 };
 
 function press(state: AppState, key: string): AppEvent[] {

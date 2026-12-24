@@ -21,7 +21,7 @@ import {
   confirmReset,
   confirmStopNow,
 } from "../view/confirm";
-import type { FlowFilter, FlowTab } from "../view/flow/filters";
+import type { FlowFilter } from "../view/flow/filters";
 import { NO_PAGING } from "../view/history";
 import { pickerRows } from "../view/sessions";
 import {
@@ -262,12 +262,6 @@ test("highlighting a row of the picker puts the highlight on it, within its rows
   });
 });
 
-test("highlighting a row of the picker leaves the state itself while the picker is closed", () => {
-  const state = after(...ON_W2);
-
-  expect(reduce(state, { kind: "pickerHighlighted", index: 1 })).toBe(state);
-});
-
 test("a catalog with fewer workspaces keeps the highlight where it was, on a row", () => {
   const state = after(catalog("w1", "w2"), { kind: "pickerMoved", by: 1 }, catalog("w1"));
 
@@ -423,19 +417,10 @@ test.each<[string, boolean, AppState]>([
   ["with the session picker open", false, { ...VIEWING_W2, sessions: SESSION_PICKER }],
   ["with the workspace picker open", false, { ...VIEWING_W2, picker: WORKSPACE_PICKER }],
   ["under a confirm", false, { ...VIEWING_W2, confirm: confirmReset("planner") }],
-])("%s, the page takes actions: %s", (_when, open, state) => {
-  expect(isPageOpen(state)).toBe(open);
-});
-
-test.each<[string, boolean, AppState]>([
-  ["viewing a session with nothing over it", true, VIEWING_W2],
-  ["with no session viewed", false, { ...VIEWING_W2, place: NOWHERE }],
-  ["with the session picker open", false, { ...VIEWING_W2, sessions: SESSION_PICKER }],
-  ["with the workspace picker open", false, { ...VIEWING_W2, picker: WORKSPACE_PICKER }],
-  ["under a confirm", false, { ...VIEWING_W2, confirm: confirmReset("planner") }],
   ["with the reports open", false, { ...VIEWING_W2, reports: openReports(REPORTS_CLOSED) }],
-])("%s, the reports may open: %s", (_when, opens, state) => {
-  expect(canOpenReports(state)).toBe(opens);
+])("%s, the page takes actions and the reports may open: %s", (_when, open, state) => {
+  expect(isPageOpen(state)).toBe(open);
+  expect(canOpenReports(state)).toBe(open);
 });
 
 test("the session picker opened once the app views a session isn't at startup", () => {
@@ -486,11 +471,6 @@ test("the session picker's events change nothing while it's closed", () => {
   ] as const) {
     expect(reduce(closed, event)).toEqual(closed);
   }
-});
-
-test("highlighting a row of the session picker leaves the state itself while it's closed", () => {
-  const closed = after(catalog("w1"));
-
   expect(reduce(closed, { kind: "sessionsHighlighted", index: 1 })).toBe(closed);
 });
 
@@ -801,7 +781,7 @@ test("notes and moves change nothing while the picker is closed", () => {
 
   expect(reduce(on, { kind: "pickerNoted", note: "x" }).picker).toEqual({ kind: "closed" });
   expect(reduce(on, { kind: "pickerMoved", by: 1 }).picker).toEqual({ kind: "closed" });
-  expect(reduce(on, { kind: "pickerHighlighted", index: 1 }).picker).toEqual({ kind: "closed" });
+  expect(reduce(on, { kind: "pickerHighlighted", index: 1 })).toBe(on);
   expect(reduce(on, { kind: "attachSent", attach: ATTACH }).picker).toEqual({ kind: "closed" });
 });
 
@@ -1082,33 +1062,9 @@ test("a directory listing with the workspace picker closed changes nothing", () 
   expect(reduce(state, { kind: "received", envelope, at: 0 })).toBe(state);
 });
 
-test("the workspace's habitat changes nothing", () => {
-  const state = after(...ON_W2);
-  const habitat: HabitatChanged = {
-    type: "habitat_changed",
-    workspace_id: "w2",
-    state: "proven",
-    source: "repository",
-  };
-  const envelope = { seq: 99, workspace: "w2", session: null, payload: habitat };
-
-  expect(reduce(state, { kind: "received", envelope, at: 0 })).toBe(state);
-});
-
-test("the habitat's build progress changes nothing", () => {
-  const state = after(...ON_W2);
-  const progress: HabitatProgress = {
-    type: "habitat_progress",
-    workspace_id: "w2",
-    phase: "prove",
-    line: "12 passed",
-  };
-  const envelope = { seq: 99, workspace: "w2", session: null, payload: progress };
-
-  expect(reduce(state, { kind: "received", envelope, at: 0 })).toBe(state);
-});
-
-test.each<ContractChanged | PairChanged | PeerMessageSent>([
+test.each<ContractChanged | HabitatChanged | HabitatProgress | PairChanged | PeerMessageSent>([
+  { type: "habitat_changed", workspace_id: "w2", state: "proven", source: "repository" },
+  { type: "habitat_progress", workspace_id: "w2", phase: "prove", line: "12 passed" },
   {
     type: "pair_changed",
     pair_id: "p1",
@@ -1130,7 +1086,7 @@ test.each<ContractChanged | PairChanged | PeerMessageSent>([
     kind: "mail",
     text: "hi",
   },
-])("a pair's $type changes nothing", (payload) => {
+])("a workspace's $type changes nothing", (payload) => {
   const state = after(...ON_W2);
   const envelope = { seq: 99, workspace: "w2", session: "s2", payload };
 
@@ -1412,8 +1368,8 @@ const RUNNING_WORK: TaskState = {
   started_at: "2026-12-09T10:00:00Z",
 };
 
-function readFlowOn(tab: FlowTab, filter: FlowFilter, held: AppState["held"] = []) {
-  const state = after({ kind: "flowTabShown", tab }, { kind: "flowFiltered", filter });
+function readFlowOn(filter: FlowFilter, held: AppState["held"]) {
+  const state = after({ kind: "flowTabShown", tab: "trace" }, { kind: "flowFiltered", filter });
   return {
     ...readFlowSource({ ...state, held }),
     tasks: [RUNNING_WORK],
@@ -1421,30 +1377,17 @@ function readFlowOn(tab: FlowTab, filter: FlowFilter, held: AppState["held"] = [
   };
 }
 
-test("Flow moves on the Trace tab while a task it shows runs", () => {
-  expect(isFlowMoving(drawFlow(readFlowOn("trace", "all"), 0), "session")).toBe(true);
-});
-
-test("Flow stands still on the orbital tab", () => {
-  expect(isFlowMoving(drawFlow(readFlowOn("orbital", "all"), 0), "session")).toBe(false);
-});
-
-test("Flow stands still on the metro tab", () => {
-  expect(isFlowMoving(drawFlow(readFlowOn("metro", "all"), 0), "session")).toBe(false);
-});
-
-test("Flow stands still on the Trace tab when its filter drops the running task", () => {
-  expect(isFlowMoving(drawFlow(readFlowOn("trace", "review"), 0), "session")).toBe(false);
-});
-
-test("Flow moves on Trace's Needs attention when the running task's agent has a call held", () => {
-  expect(
-    isFlowMoving(drawFlow(readFlowOn("trace", "attention", [holdCall(1)]), 0), "session"),
-  ).toBe(true);
-});
-
-test("Flow stands still on Trace's Needs attention with nothing held", () => {
-  expect(isFlowMoving(drawFlow(readFlowOn("trace", "attention"), 0), "session")).toBe(false);
+test.each<[string, FlowFilter, AppState["held"], boolean]>([
+  ["whose filter drops the running task", "review", [], false],
+  [
+    "on Needs attention, the running task's agent having a call held",
+    "attention",
+    [holdCall(1)],
+    true,
+  ],
+  ["on Needs attention with nothing held", "attention", [], false],
+])("Flow on the Trace tab %s moves: %s", (_when, filter, held, moves) => {
+  expect(isFlowMoving(drawFlow(readFlowOn(filter, held), 0), "session")).toBe(moves);
 });
 
 const ARCHITECT_REFUSAL = "Architect can't take attachments; only the planner reads them.";

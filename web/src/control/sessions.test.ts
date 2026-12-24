@@ -11,8 +11,8 @@ import {
 } from "../state/app";
 import { NOWHERE } from "../state/place";
 import { findShownSessions } from "../state/shown";
+import { press } from "../testing/control";
 import { confirmDeleteSession } from "../view/confirm";
-import type { Binding } from "./bindings";
 import { CommandDesk } from "./desk";
 import { SessionPicking } from "./sessions";
 
@@ -95,22 +95,10 @@ function pickerOver(state: AppState = INITIAL_STATE, downAfter = Number.POSITIVE
   return { sessions, sent, events, held };
 }
 
-function press(bindings: readonly Binding[], key: string): void {
-  const binding = bindings.find((each) => each.key === key);
-  if (binding === undefined) {
-    throw new Error(`Nothing binds ${key}.`);
-  }
-  binding.run();
-}
-
-test("a closed session picker shows nothing", () => {
-  expect(findShownSessions(INITIAL_STATE)).toBeNull();
-});
-
 test("picking Resume attaches to the active session, at that session", () => {
   const { sessions, sent, events } = pickerOver(picking());
 
-  sessions.pick(0);
+  press(sessions.keys(), "enter");
 
   const attach = { type: "attach", workspace: "w1", session: "s1" } as const;
   expect(events).toEqual([{ kind: "sessionsClosed" }, { kind: "attachSent", attach }]);
@@ -118,9 +106,9 @@ test("picking Resume attaches to the active session, at that session", () => {
 });
 
 test("picking another session attaches to it and activates it, at the session attached to", () => {
-  const { sessions, sent } = pickerOver(picking());
+  const { sessions, sent } = pickerOver(picking(1));
 
-  sessions.pick(1);
+  press(sessions.keys(), "enter");
 
   expect(sent).toEqual([
     {
@@ -138,22 +126,13 @@ test("picking another session attaches to it and activates it, at the session at
   ]);
 });
 
-test("picking New session starts naming one", () => {
-  const { sessions, sent, events } = pickerOver(picking());
-
-  sessions.pick(3);
-
-  expect(events).toEqual([{ kind: "namingStarted" }]);
-  expect(sent).toEqual([]);
-});
-
 test.each([
   ["a session it can't open", 2],
   ["a row past the list", 4],
 ])("picking %s sends nothing", (_case, index) => {
-  const { sessions, sent, events } = pickerOver(picking());
+  const { sessions, sent, events } = pickerOver(picking(index));
 
-  sessions.pick(index);
+  press(sessions.keys(), "enter");
 
   expect(events).toEqual([]);
   expect(sent).toEqual([]);
@@ -186,9 +165,9 @@ test("a click highlights its row and picks it", () => {
 });
 
 test("a send refused stops the rest, opening the picker again saying why", () => {
-  const { sessions, sent, events } = pickerOver(picking(), 0);
+  const { sessions, sent, events } = pickerOver(picking(1), 0);
 
-  sessions.pick(1);
+  press(sessions.keys(), "enter");
 
   expect(sent).toEqual([]);
   expect(events.at(-1)).toEqual({
@@ -203,7 +182,7 @@ test("a send refused stops the rest, opening the picker again saying why", () =>
 test("starting a session attaches to the active one first, then starts it, trimmed", () => {
   const { sessions, sent, events } = pickerOver(picking(3, { kind: "naming", text: " new " }));
 
-  sessions.start(" new ");
+  sessions.submit(" new ");
 
   expect(sent.map((envelope) => envelope.payload)).toEqual([
     { type: "attach", workspace: "w1", session: "s1" },
@@ -216,7 +195,7 @@ test("starting a session attaches to the active one first, then starts it, trimm
 test("starting a session with an empty name names it for the date and time", () => {
   const { sessions, sent } = pickerOver(picking(3, { kind: "naming", text: "" }));
 
-  sessions.start("  ");
+  sessions.submit("  ");
 
   expect(sent.at(-1)?.payload).toEqual({ type: "new_session", name: null });
 });
@@ -235,13 +214,14 @@ test.each([
 });
 
 test("enter picks the highlighted row, and esc goes back", () => {
-  const { sessions, events } = pickerOver(picking(3));
+  const { sessions, sent, events } = pickerOver(picking(3));
   const keys = sessions.keys();
 
   press(keys, "enter");
   press(keys, "esc");
 
   expect(events).toEqual([{ kind: "namingStarted" }, { kind: "sessionsBack" }]);
+  expect(sent).toEqual([]);
 });
 
 test("while naming, enter starts the session named and esc goes back, even while typing", () => {
@@ -262,14 +242,6 @@ test("r on a session renames it, starting from its name", () => {
   press(sessions.keys(), "r");
 
   expect(events).toEqual([{ kind: "renameStarted", session: "s2", name: "old" }]);
-});
-
-test("r on the open session renames it too", () => {
-  const { sessions, events } = pickerOver(picking());
-
-  sessions.rename(0);
-
-  expect(events).toEqual([{ kind: "renameStarted", session: "s1", name: "main" }]);
 });
 
 test.each([
@@ -326,7 +298,7 @@ test("saving an emptied name keeps the old one, sending nothing", () => {
     picking(1, { kind: "renaming", session: "s2", text: "  " }),
   );
 
-  sessions.save("  ");
+  sessions.submit("  ");
 
   expect(events).toEqual([{ kind: "sessionsBack" }]);
   expect(sent).toEqual([]);
@@ -339,14 +311,6 @@ test("x on a session asks first, to delete it at the session viewed", () => {
 
   expect(events).toEqual([makeDeleteAsked("s2", "old")]);
   expect(sent).toEqual([]);
-});
-
-test("removing a session's row asks first, as x does", () => {
-  const { sessions, events } = pickerOver(picking());
-
-  sessions.remove(1);
-
-  expect(events).toEqual([makeDeleteAsked("s2", "old")]);
 });
 
 test("x on the open session is refused here, as the backend would", () => {
@@ -409,7 +373,7 @@ test("a rename or delete refused, or sent while the link is down, says why under
     0,
   );
 
-  sessions.save("older");
+  sessions.submit("older");
 
   expect(events.at(-1)).toEqual({
     kind: "changeRefused",
@@ -472,13 +436,8 @@ test("enter while naming picks the highlighted row once the box is back to the l
 test("with the session picker closed, it binds no keys and its rows' actions do nothing", () => {
   const { sessions, sent, events } = pickerOver();
 
-  sessions.pick(0);
   sessions.click(0);
-  sessions.start("x");
   sessions.submit("x");
-  sessions.rename(1);
-  sessions.save("x");
-  sessions.remove(1);
   sessions.clickRename(1);
   sessions.clickRemove(1);
 
@@ -554,7 +513,7 @@ test("picking a session in the nav sends what picking its row in the session pic
 
   nav.held.state = state;
   nav.sessions.pickListed("s2");
-  picker.sessions.pick(1);
+  picker.sessions.click(1);
 
   expect(nav.sent.map((envelope) => envelope.payload)).toEqual(
     picker.sent.map((envelope) => envelope.payload),

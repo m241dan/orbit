@@ -154,16 +154,6 @@ test("the delete's buttons answer it with the mouse", () => {
   expect(listSent(sockets, "delete_session")).toHaveLength(1);
 });
 
-test("x on the open session is refused here, saying why under the list", () => {
-  const sockets = picking(0);
-
-  press({ key: "x", code: "KeyX" });
-
-  expect(note()).toBe("Can't delete the open session.");
-  expect(screen.queryByRole("alertdialog")).toBeNull();
-  expect(listSent(sockets, "delete_session")).toEqual([]);
-});
-
 test("a refused rename shows why under the list, until the next rename", () => {
   const sockets = picking();
   press({ key: "r", code: "KeyR" });
@@ -187,29 +177,17 @@ test("a refused rename shows why under the list, until the next rename", () => {
   expect(note()).toBeNull();
 });
 
-test("each saved session's row has rename and delete buttons, disabled where refused", () => {
-  picking(0, catalog(2, [MAIN, OLD, { id: "s3", name: "theirs", locked: true }]));
-
-  expect(
-    listRowButtons().map((buttons) => buttons.slice(1).map((button) => button.disabled)),
-  ).toEqual([[false, true], [false, false], [true, true], []]);
-});
-
-test("a row's rename button highlights it and renames its session", () => {
-  picking(0);
-
-  fireEvent.click(listRowButtons()[1]?.[1] as HTMLButtonElement);
-
-  expect(nameBox().value).toBe("old");
-  expect(screen.getByRole("button", { current: true }).textContent).toBe("old");
-});
-
 function clickNameBoxButton(): void {
   const box = nameBox().parentElement as HTMLElement;
   fireEvent.click(within(box).getByRole("button"));
 }
 
-function checkButtonRenames(sockets: Sockets): void {
+test("a row's rename button highlights it, and the name box's button renames its session", () => {
+  const sockets = picking(0);
+
+  fireEvent.click(listRowButtons()[1]?.[1] as HTMLButtonElement);
+  expect(nameBox().value).toBe("old");
+  expect(screen.getByRole("button", { current: true }).textContent).toBe("old");
   expect(within(nameBox().parentElement as HTMLElement).getByRole("button").textContent).toBe(
     "Save",
   );
@@ -225,22 +203,6 @@ function checkButtonRenames(sockets: Sockets): void {
   ).toEqual([{ type: "rename_session", session_id: "s2", name: "older" }]);
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(screen.getByRole("dialog", { name: "Sessions" })).toBeTruthy();
-}
-
-test("a row's rename button, then the name box's button, renames the session", () => {
-  const sockets = picking(0);
-
-  fireEvent.click(listRowButtons()[1]?.[1] as HTMLButtonElement);
-
-  checkButtonRenames(sockets);
-});
-
-test("r, then the name box's button, renames the session", () => {
-  const sockets = picking();
-
-  press({ key: "r", code: "KeyR" });
-
-  checkButtonRenames(sockets);
 });
 
 test("the name box's button, naming a new session, starts it", () => {

@@ -1,9 +1,8 @@
 import { type AppEvent, type AppState, INITIAL_STATE, reduce } from "../state/app";
 import { openTaskEditor } from "../state/taskEditor";
+import type { Sent } from "../testing/control";
 import type { Command, Sending } from "./desk";
 import { TaskEditing } from "./task-editor";
-
-type Sent = [Command, Sending | undefined];
 
 function control(): {
   editing: TaskEditing;

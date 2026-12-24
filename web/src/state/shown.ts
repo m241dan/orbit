@@ -19,7 +19,7 @@ export function findOpenBatch(state: AppState): Omit<ShownBatch, "rows"> | null 
   return batch === null ? null : { view, batch };
 }
 
-export function isBatchShown(state: AppState): boolean {
+function isBatchShown(state: AppState): boolean {
   return findOpenBatch(state) !== null;
 }
 
@@ -38,7 +38,7 @@ export function findShownSessions(state: AppState): SessionsShown | null {
   return { picker, ...listSessionRows(state, picker) };
 }
 
-export function isPageShown(state: AppState): boolean {
+function isPageShown(state: AppState): boolean {
   return isBatchShown(state) || state.reports.kind !== "closed";
 }
 

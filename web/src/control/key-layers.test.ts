@@ -64,7 +64,24 @@ const APP = ["alt+w", "ctrl+p", "ctrl+b", "?"];
 
 const TABS = ["tab", "shift+tab", "alt+t", "t"];
 
-const MODAL_PLACED = { key: "tool_call 1", show: "card and modal" } as const;
+const HELD: Pick<AppState, "held" | "heldPlace"> = {
+  held: [
+    {
+      type: "tool_call_held",
+      call: 1,
+      agent_id: "a1",
+      role: "coder",
+      server: "github",
+      tool: "github__create_issue",
+      arguments: {},
+    },
+  ],
+  heldPlace: { key: "tool_call 1", show: "card and modal" },
+};
+
+const CONFIRM = confirmDeleteBatch("bug-sweep");
+
+const SHORTCUTS = { kind: "open", filter: "" } as const;
 
 test("with nothing covering the page, the detail pane's and the lists' keys come before the conversation's, and the app's last", () => {
   expect(keysIn(VIEWING)).toEqual([
@@ -191,48 +208,50 @@ test.each<[string, AppState]>([
   expect(keysIn(state)).toEqual([]);
 });
 
-test("while the why modal shows, only the task list's keys for it are bound", () => {
-  const why = { ...VIEWING, why: { id: "40", task: { prompt: "go" } } };
-  expect(keysIn(why)).toEqual([["tasks"]]);
-});
-
-test("while the breakdown of usage by role shows, only its keys are bound", () => {
-  expect(keysIn({ ...VIEWING, spending: "open" })).toEqual([["breakdown"]]);
-});
-
-test("while the shortcut sheet shows, only its keys are bound", () => {
-  expect(keysIn({ ...VIEWING, shortcuts: { kind: "open", filter: "" } })).toEqual([["shortcuts"]]);
-});
-
-test("while the shortcut sheet shows over a picker, only its keys are bound", () => {
-  expect(keysIn({ ...PICKING_SESSIONS, shortcuts: { kind: "open", filter: "" } })).toEqual([
-    ["shortcuts"],
-  ]);
-});
-
-test("while a settings picker is open, only its keys are bound", () => {
-  const settingsPicker = {
-    kind: "open",
-    picker: "model",
-    role: "planner",
-    highlighted: 0,
-  } as const;
-  expect(keysIn({ ...VIEWING, settingsPicker })).toEqual([["picker"]]);
-});
-
-test("while the task editor is open, only its keys are bound", () => {
-  const editor = openTaskEditor(1, null, null, null);
-  expect(keysIn({ ...VIEWING, editor })).toEqual([["editor"]]);
-});
-
-test("while a confirmation shows, only its keys are bound", () => {
-  const confirm = {
-    title: "Reset?",
-    message: "",
-    yes: "reset",
-    command: { type: "release_hold" as const },
-  };
-  expect(keysIn({ ...VIEWING, confirm })).toEqual([["confirm"]]);
+test.each<[string, string, Partial<AppState>]>([
+  ["the why modal shows", "tasks", { why: { id: "40", task: { prompt: "go" } } }],
+  ["the breakdown of usage by role shows", "breakdown", { spending: "open" }],
+  ["the shortcut sheet shows", "shortcuts", { shortcuts: SHORTCUTS }],
+  [
+    "the shortcut sheet shows over a picker",
+    "shortcuts",
+    { ...PICKING_SESSIONS, shortcuts: SHORTCUTS },
+  ],
+  [
+    "a settings picker is open",
+    "picker",
+    { settingsPicker: { kind: "open", picker: "model", role: "planner", highlighted: 0 } },
+  ],
+  ["the task editor is open", "editor", { editor: openTaskEditor(1, null, null, null) }],
+  ["a confirmation shows", "confirm", { confirm: CONFIRM }],
+  [
+    "a request held for approval is asked about over a confirm",
+    "approvals",
+    { ...HELD, confirm: CONFIRM },
+  ],
+  [
+    "a held request is asked about over the offer of the repository",
+    "approvals",
+    { ...HELD, takeover: "asking" },
+  ],
+  ["the reports are open", "shelf", { reports: openReports(REPORTS_CLOSED) }],
+  [
+    "the storage halt's modal shows over a held request",
+    "halt",
+    { ...HELD, halt: { kind: "halted", explanation: "Disk full.", modal: "open" } },
+  ],
+  [
+    "the offer of the repository shows over a confirm",
+    "takeover",
+    { confirm: CONFIRM, takeover: "asking" },
+  ],
+  [
+    "the offer to make the session viewed active shows",
+    "offer",
+    { activation: { session: "s1", title: "", message: "", choices: ["Just look"] } },
+  ],
+])("while %s, only the %s keys are bound", (_, bound, shown) => {
+  expect(keysIn({ ...VIEWING, ...shown })).toEqual([[bound]]);
 });
 
 test.each<[string, AppState]>([
@@ -240,81 +259,18 @@ test.each<[string, AppState]>([
   ["the sessions list", PICKING_SESSIONS],
   ["the reports", { ...VIEWING, reports: openReports(REPORTS_CLOSED) }],
 ])("a confirmation over %s takes the keys from it", (_case, state) => {
-  const confirm = confirmDeleteBatch("bug-sweep");
-  expect(keysIn({ ...state, confirm })).toEqual([["confirm"]]);
-});
-
-test("while a request held for approval is asked about, only its keys are bound, over a confirm", () => {
-  const confirm = {
-    title: "Reset?",
-    message: "",
-    yes: "reset",
-    command: { type: "release_hold" as const },
-  };
-  const held = [
-    { type: "tool_call_held" as const, call: 1, agent_id: "a1", role: "coder", server: "github" },
-  ].map((each) => ({ ...each, tool: "github__create_issue", arguments: {} }));
-  const heldPlace = MODAL_PLACED;
-  expect(keysIn({ ...VIEWING, confirm, held, heldPlace })).toEqual([["approvals"]]);
+  expect(keysIn({ ...state, confirm: CONFIRM })).toEqual([["confirm"]]);
 });
 
 test("while a held request's card shows alone, its keys come first and the page's still work", () => {
-  const held = [
-    {
-      type: "tool_call_held" as const,
-      call: 1,
-      agent_id: "a1",
-      role: "coder",
-      server: "github",
-      tool: "github__create_issue",
-      arguments: {},
-    },
-  ];
   const heldPlace = { key: "tool_call 1", show: "card" } as const;
 
-  expect(keysIn({ ...VIEWING, held, heldPlace })).toEqual([["approvals"], ...keysIn(VIEWING)]);
-});
-
-test("while the reports are open, only their keys are bound", () => {
-  const reports = { kind: "open", reports: [], highlighted: null, box: { kind: "list" } } as const;
-  expect(keysIn({ ...VIEWING, reports })).toEqual([["shelf"]]);
-});
-
-test("while the storage halt's modal shows, only its keys are bound, over a held request", () => {
-  const held = [
-    { type: "tool_call_held" as const, call: 1, agent_id: "a1", role: "coder", server: "github" },
-  ].map((each) => ({ ...each, tool: "github__create_issue", arguments: {} }));
-  const heldPlace = MODAL_PLACED;
-  const halt = { kind: "halted", explanation: "Disk full.", modal: "open" } as const;
-  expect(keysIn({ ...VIEWING, held, heldPlace, halt })).toEqual([["halt"]]);
+  expect(keysIn({ ...VIEWING, ...HELD, heldPlace })).toEqual([["approvals"], ...keysIn(VIEWING)]);
 });
 
 test("once the storage halt's modal is closed, its keys give way", () => {
   const halt = { kind: "halted", explanation: "Disk full.", modal: "closed" } as const;
   expect(keysIn({ ...VIEWING, halt })).toEqual(keysIn(VIEWING));
-});
-
-test("while the offer of the repository shows, only its keys are bound, over a confirm", () => {
-  const confirm = {
-    title: "Reset?",
-    message: "",
-    yes: "reset",
-    command: { type: "release_hold" as const },
-  };
-  expect(keysIn({ ...VIEWING, confirm, takeover: "asking" })).toEqual([["takeover"]]);
-});
-
-test("while a held request is asked about, the offer of the repository's keys give way", () => {
-  const held = [
-    { type: "tool_call_held" as const, call: 1, agent_id: "a1", role: "coder", server: "github" },
-  ].map((each) => ({ ...each, tool: "github__create_issue", arguments: {} }));
-  const heldPlace = MODAL_PLACED;
-  expect(keysIn({ ...VIEWING, held, heldPlace, takeover: "asking" })).toEqual([["approvals"]]);
-});
-
-test("while the offer to make the session viewed active shows, only its keys are bound", () => {
-  const activation = { session: "s1", title: "", message: "", choices: ["Just look"] };
-  expect(keysIn({ ...VIEWING, activation })).toEqual([["offer"]]);
 });
 
 test("the nav's toggle is bound on the page, but not under a picker or a modal", () => {

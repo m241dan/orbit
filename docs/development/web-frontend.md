@@ -132,8 +132,8 @@ The code types are those of the `application` skill (see [Code types](code-types
 - **Entry**: `src/main.tsx`, which mounts `App` on the page's `#root`.
 
 Tests sit beside the code they test, as `*.test.ts` or `*.test.tsx`, with hand-written fakes of
-the ports in `src/testing/`, which coverage leaves out. The browser tests live apart, in `e2e/`
-(see [Browser tests](#browser-tests)), which Vitest leaves out.
+the ports, and the fixtures several tests share, in `src/testing/`, which coverage leaves out. The
+browser tests live apart, in `e2e/` (see [Browser tests](#browser-tests)), which Vitest leaves out.
 
 ## Names
 

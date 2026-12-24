@@ -71,20 +71,3 @@ test("ctrl+k lists the reports, enter shows one, y copies it, and x deletes anot
   await expect(list).toBeHidden();
   await expect(sidebar).toBeVisible();
 });
-
-test("a sidebar ctrl+b hid stays hidden after the reports close", {
-  tag: ["@key:ctrl+b", "@key:ctrl+k", "@key:esc"],
-}, async ({ page }) => {
-  await viewServed(page, { ...servedWith(), reports: [TIMINGS] });
-  const sidebar = page.getByRole("complementary", { name: "Sidebar" });
-  await page.keyboard.press("Control+b");
-  await expect(sidebar).toBeHidden();
-
-  await page.keyboard.press("Control+k");
-  const list = page.getByRole("dialog", { name: "Reports" });
-  await expect(list.getByRole("listitem")).toHaveText(["Timings · experimenter · 2026-10-25"]);
-  await page.keyboard.press("Escape");
-
-  await expect(list).toBeHidden();
-  await expect(sidebar).toBeHidden();
-});

@@ -1,4 +1,5 @@
 import type { TaskState } from "../../protocol";
+import { NOTHING_HELD, review } from "../../testing/flow";
 import { buildReviewIndex } from "../lensStrip";
 import type { TaskStatus } from "../tasks";
 import { cutText } from "../wording";
@@ -29,30 +30,8 @@ import {
   wordCoreCount,
 } from "./orbital";
 
-const NOTHING_HELD: FlowContext = {
-  waitingToMerge: [],
-  mergeHolds: [],
-  heldAgents: [],
-  agentTasks: new Map(),
-};
-
 function task(id: string, status: TaskStatus, extra: Partial<TaskState> = {}): TaskState {
   return { id, status, task: { prompt: `Task ${id}\nmore` }, ...extra };
-}
-
-function review(
-  id: string,
-  reviewed: string,
-  role: string,
-  status: TaskStatus,
-  extra: Partial<TaskState> = {},
-): TaskState {
-  return task(id, status, {
-    queued_as: "review",
-    reviewed: [reviewed],
-    task: { prompt: "Review", role },
-    ...extra,
-  });
 }
 
 function draw(tasks: readonly TaskState[], context: FlowContext = NOTHING_HELD): Orbital {

@@ -1,17 +1,11 @@
 import type { TaskState } from "../../protocol";
+import { NOTHING_HELD, review } from "../../testing/flow";
 import { buildReviewIndex } from "../lensStrip";
 import type { TaskStatus } from "../tasks";
 import { type FlowContext, type FlowFilter, selectFlowTasks } from "./filters";
 import { LANDED_SPOKE } from "./orbital";
 import { buildTrace, listCollapsed, listTraceRows, type Trace } from "./trace";
 import { LIVE_WINDOW } from "./window";
-
-const NOTHING_HELD: FlowContext = {
-  waitingToMerge: [],
-  mergeHolds: [],
-  heldAgents: [],
-  agentTasks: new Map(),
-};
 
 const T0 = Date.parse("2026-12-09T10:00:00Z");
 function writeTime(minutes: number): string {
@@ -29,21 +23,6 @@ function makeLanded(id: string, start: number, end: number, extra: Partial<TaskS
     commit: `${id}abcdef0123`,
     started_at: writeTime(start),
     ended_at: writeTime(end),
-    ...extra,
-  });
-}
-
-function review(
-  id: string,
-  reviewed: string,
-  role: string,
-  status: TaskStatus,
-  extra: Partial<TaskState> = {},
-): TaskState {
-  return task(id, status, {
-    queued_as: "review",
-    reviewed: [reviewed],
-    task: { prompt: "Review", role },
     ...extra,
   });
 }

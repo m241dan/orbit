@@ -2,6 +2,20 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import type { AgentEntry } from "../../src/protocol";
 import { ControlPlane, type Payload, type Served } from "./controlPlane";
 
+declare global {
+  interface Window {
+    viewedBefore?: boolean;
+    heldKeys: string[];
+  }
+}
+
+export interface Box {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 const ROLES: AgentEntry[] = [
   { name: "planner", label: "Planner", conversational: true, lane: "planner" },
   { name: "coder", label: "Coder", conversational: false, lane: "work" },
@@ -63,4 +77,16 @@ export async function viewServed(page: Page, served: Served): Promise<ControlPla
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Conversation — auth rework" })).toBeVisible();
   return plane;
+}
+
+export async function noteHeldKeys(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    window.viewedBefore = true;
+    window.heldKeys = [];
+    window.addEventListener("keydown", (event) => {
+      if ((event.ctrlKey || event.altKey) && event.code.startsWith("Key")) {
+        window.heldKeys.push(`${event.code} ${event.defaultPrevented}`);
+      }
+    });
+  });
 }

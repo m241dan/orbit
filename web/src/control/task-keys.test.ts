@@ -2,11 +2,10 @@ import type { AppEvent, AppState } from "../state/app";
 import { INITIAL_STATE } from "../state/app";
 import { NOWHERE } from "../state/place";
 import { NEW_TASK_ROW, NO_TASK_LIST, type TaskList } from "../state/taskList";
+import type { Sent } from "../testing/control";
 import type { Binding } from "./bindings";
 import type { Command, Sending } from "./desk";
 import { ACCEPT_TASK_KEY, TaskListControl } from "./task-keys";
-
-type Sent = [Command, Sending | undefined];
 
 type Bindings = (state: AppState) => Binding[];
 

@@ -2,6 +2,7 @@ import type { CommandEnvelope } from "../protocol";
 import { type AppEvent, type AppState, INITIAL_STATE } from "../state/app";
 import { type Entry, NO_CONVERSATION } from "../state/conversation";
 import { NOWHERE } from "../state/place";
+import { press } from "../testing/control";
 import { markEntry, NO_BROWSING } from "../view/browsing";
 import type { ToolCall } from "../view/toolCalls";
 import type { Binding } from "./bindings";
@@ -77,14 +78,6 @@ function browsingOver(state: AppState = VIEWING) {
 
 function listKeys(bindings: readonly Binding[]): string[] {
   return bindings.map((binding) => binding.key);
-}
-
-function press(bindings: readonly Binding[], key: string): void {
-  const binding = bindings.find((each) => each.key === key);
-  if (binding === undefined) {
-    throw new Error(`Nothing binds ${key}.`);
-  }
-  binding.run();
 }
 
 test("the conversation binds enter, esc, j and k with the arrows, marked or not", () => {

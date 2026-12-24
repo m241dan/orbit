@@ -1,10 +1,9 @@
 import { type AppEvent, type AppState, INITIAL_STATE } from "../state/app";
 import { NOWHERE } from "../state/place";
+import type { Sent } from "../testing/control";
 import { SHIPPED_TRIGGERS } from "../testing/tabs";
 import type { Command, Sending } from "./desk";
 import { TriggerControl } from "./trigger-keys";
-
-type Sent = [Command, Sending | undefined];
 
 const VIEWING: AppState = {
   ...INITIAL_STATE,

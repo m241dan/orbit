@@ -1,6 +1,7 @@
 import type { TaskState } from "../protocol";
+import { NOTHING_HELD } from "../testing/flow";
 import { findMark } from "../view/browsing";
-import { type FlowContext, type FlowTab, selectFlowTasks } from "../view/flow/filters";
+import { type FlowTab, selectFlowTasks } from "../view/flow/filters";
 import { buildMetro } from "../view/flow/metro";
 import { buildOrbital, LANDED_SPOKE } from "../view/flow/orbital";
 import { buildTrace } from "../view/flow/trace";
@@ -21,13 +22,6 @@ import {
   orderFlow,
   readFlowSource,
 } from "./flow-view";
-
-const NOTHING_HELD: FlowContext = {
-  waitingToMerge: [],
-  mergeHolds: [],
-  heldAgents: [],
-  agentTasks: new Map(),
-};
 
 const TASKS: TaskState[] = [
   { id: "7", status: "completed", task: { prompt: "Add a flag" } },

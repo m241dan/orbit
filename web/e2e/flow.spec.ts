@@ -1,13 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import type { ControlPlane } from "./support/controlPlane";
-import { viewSession } from "./support/journey";
-
-interface Box {
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-}
+import { type Box, viewSession } from "./support/journey";
 
 const TASKS = [
   { id: "7", status: "completed", task: { prompt: "Add a flag" } },

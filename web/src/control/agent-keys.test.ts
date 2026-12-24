@@ -2,11 +2,10 @@ import { type AgentsPane, readAgentsPane } from "../state/agents";
 import type { AppEvent, AppState } from "../state/app";
 import { INITIAL_STATE } from "../state/app";
 import { NOWHERE } from "../state/place";
+import type { Sent } from "../testing/control";
 import { AgentsControl, CANCEL_AGENT_KEY } from "./agent-keys";
 import type { Binding } from "./bindings";
 import type { Command, Sending } from "./desk";
-
-type Sent = [Command, Sending | undefined];
 
 type Bindings = (state: AppState) => Binding[];
 
