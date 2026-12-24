@@ -16,6 +16,7 @@ MODEL_TOKEN_KINDS = {
     "cacheCreationInputTokens": "cache_creation_input_tokens",
     "cacheReadInputTokens": "cache_read_input_tokens",
 }
+FRESH_TOTAL = Usage()
 
 
 def read_claude_total(message: Mapping[str, Any]) -> Usage | None:
@@ -34,6 +35,26 @@ def find_usage_since(total: Usage, last: Usage | None, own: Usage) -> Usage:
     if last is None:
         return counted(own).model_copy(update={"cost_usd": 0.0})
     return earlier_spend(total, last)
+
+
+def is_unstarted_result(message: Mapping[str, Any]) -> bool:
+    return (
+        message.get("type") == "result"
+        and bool(message.get("is_error"))
+        and message.get("num_turns") == 0
+        and not message.get("result")
+    )
+
+
+def find_next_total(message: Mapping[str, Any], last: Usage | None) -> Usage | None:
+    if message.get("type") != "result" or is_unstarted_result(message):
+        return last
+    total = read_claude_total(message)
+    return last if total is None else total
+
+
+def choose_start_total(resume: str | None, kept: Usage | None) -> Usage | None:
+    return kept if resume else FRESH_TOTAL
 
 
 def _sum_model_tokens(models: Mapping[str, Mapping[str, Any]]) -> dict[str, int]:

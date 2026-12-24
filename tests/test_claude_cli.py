@@ -1454,6 +1454,32 @@ async def test_a_resumed_turn_counts_its_usage_since_the_last_turns_total(
     assert finished_usages(second) == [Usage(input_tokens=60, cost_usd=1.0)]
 
 
+async def test_a_failed_resume_keeps_the_last_total_for_the_next_resumed_turn(
+    tmp_path: Path,
+) -> None:
+    runs = [
+        {"stdout": lines(INIT, priced(2.0, 200))},
+        {"stdout": lines(NEVER_STARTED), "stderr": "No conversation found\n", "exit": 1},
+        {"stdout": lines(INIT, priced(3.0, 260))},
+    ]
+    runner, _ = make_runner(tmp_path, runs=runs)
+    await run(runner, "first")
+    with pytest.raises(ResumeFailed):
+        await run(runner, "second")
+    third = await run(runner, "third")
+    assert finished_usages(third) == [Usage(input_tokens=60, cost_usd=1.0)]
+
+
+async def test_a_result_without_a_total_keeps_the_last_total_for_the_next_result(
+    tmp_path: Path,
+) -> None:
+    untotalled = {"type": "result", "subtype": "success", "num_turns": 1}
+    stdout = lines(INIT, priced(1.0, 100), untotalled, priced(1.5, 160))
+    runner, _ = make_runner(tmp_path, stdout=stdout)
+    events = await run_agent(runner)
+    assert finished_usages(events)[-1] == Usage(input_tokens=60, cost_usd=0.5)
+
+
 async def test_a_resumed_turn_with_no_known_total_counts_its_own_usage_then_differences(
     tmp_path: Path,
 ) -> None:

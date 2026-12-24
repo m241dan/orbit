@@ -2,7 +2,14 @@ from typing import Any
 
 import pytest
 
-from orbit.agent.domain.claude_usage import find_usage_since, read_claude_total, read_own_usage
+from orbit.agent.domain.claude_usage import (
+    FRESH_TOTAL,
+    choose_start_total,
+    find_next_total,
+    find_usage_since,
+    read_claude_total,
+    read_own_usage,
+)
 from orbit.protocol import Usage
 
 OWN_TOKENS = {"input_tokens": 1, "output_tokens": 2, "cache_read_input_tokens": 3}
@@ -79,3 +86,46 @@ def test_the_usage_since_the_last_total_never_goes_below_zero_and_unknown_last_c
     total: Usage, last: Usage | None, since: Usage
 ) -> None:
     assert find_usage_since(total, last, OWN) == since
+
+
+LAST = Usage(input_tokens=200, cost_usd=2.0)
+UNSTARTED = {
+    "type": "result",
+    "is_error": True,
+    "num_turns": 0,
+    "usage": {"input_tokens": 0, "output_tokens": 0},
+}
+
+
+@pytest.mark.parametrize(
+    ("message", "last", "total"),
+    [
+        ({"type": "assistant", "total_cost_usd": 9.0}, LAST, LAST),
+        (UNSTARTED, LAST, LAST),
+        ({"type": "result", "num_turns": 2}, LAST, LAST),
+        ({"type": "result", "num_turns": 2}, None, None),
+        (
+            {"type": "result", "total_cost_usd": 3.0, "usage": {"input_tokens": 260}},
+            LAST,
+            Usage(input_tokens=260, cost_usd=3.0),
+        ),
+    ],
+)
+def test_only_a_started_result_carrying_a_total_replaces_the_last_total(
+    message: dict[str, Any], last: Usage | None, total: Usage | None
+) -> None:
+    assert find_next_total(message, last) == total
+
+
+@pytest.mark.parametrize(
+    ("resume", "kept", "total"),
+    [
+        (None, LAST, FRESH_TOTAL),
+        ("saved-7", LAST, LAST),
+        ("saved-7", None, None),
+    ],
+)
+def test_a_fresh_conversation_starts_from_zero_and_a_resumed_one_from_the_kept_total(
+    resume: str | None, kept: Usage | None, total: Usage | None
+) -> None:
+    assert choose_start_total(resume, kept) == total

@@ -76,6 +76,11 @@ run start from nothing; a resumed turn from the total its agent's last turn ende
 its session id (`Conversations.keep_total`) and dropped when `set_conversation` replaces or clears
 the session. A resumed turn whose earlier total orbit doesn't know, as the first after a restart,
 counts its result's own `usage` tokens and no cost, and the turns after it count from its total.
+Only a started result carrying a total replaces the last one (`find_next_total`): a result saying
+the CLI never started the turn, as a failed resume's does, and a result with no tokens or cost
+keep it, so the next result counts from the total before them. These rules, and which total a turn
+starts from (`choose_start_total`), are Domain functions in `orbit.agent.domain.claude_usage`; the
+runner only applies them.
 
 What Claude's outages look like is under [API outages](../tasks/api-outages.md), and its model
 aliases under [Models and their aliases](../configuration/models.md).

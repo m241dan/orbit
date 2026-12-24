@@ -18,7 +18,15 @@ from orbit.agent.application.ports import (
     Spawner,
 )
 from orbit.agent.domain.agents import Agent, attribute_task
-from orbit.agent.domain.claude_usage import find_usage_since, read_claude_total, read_own_usage
+from orbit.agent.domain.claude_usage import (
+    FRESH_TOTAL,
+    choose_start_total,
+    find_next_total,
+    find_usage_since,
+    is_unstarted_result,
+    read_claude_total,
+    read_own_usage,
+)
 from orbit.agent.domain.inherited_env import build_agent_env
 from orbit.agent.domain.runtimes import (
     Capabilities,
@@ -100,7 +108,6 @@ CAPABILITIES = Capabilities(
     attachments=frozenset(get_args(AttachmentKind)),
 )
 RESULT_TIMING = {"num_turns": "turns", "duration_ms": "duration_ms"}
-FRESH_TOTAL = Usage()
 DESCRIPTION = RuntimeDescription("Claude", "claude")
 MISSING_HINT = describe_missing_executable(DESCRIPTION)
 
@@ -239,15 +246,6 @@ def check_orbit_connected(message: dict[str, Any]) -> None:
         raise OrbitUnreached(f"The agent couldn't reach orbit's MCP server (status: {status}).")
 
 
-def is_unstarted_result(message: dict[str, Any]) -> bool:
-    return (
-        message.get("type") == "result"
-        and bool(message.get("is_error"))
-        and message.get("num_turns") == 0
-        and not message.get("result")
-    )
-
-
 def translate(
     turn_id: str, message: dict[str, Any], last: Usage | None = FRESH_TOTAL
 ) -> list[Event]:
@@ -352,13 +350,6 @@ def _read_timing(message: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def find_next_total(message: dict[str, Any], last: Usage | None) -> Usage | None:
-    if message.get("type") != "result" or is_unstarted_result(message):
-        return last
-    total = read_claude_total(message)
-    return last if total is None else total
-
-
 def _stdin(process: RunningProcess) -> ProcessInput:
     assert process.stdin
     return process.stdin
@@ -406,7 +397,8 @@ class ClaudeCliRunner(Conversations):
         :class:`ResumeFailed` when a resuming turn's CLI exits before reporting its session."""
         agent_id = launch.agent.id
         resume = self.conversation(agent_id)
-        turn = self._turn(launch, resume, self._find_start_total(agent_id, resume))
+        start_total = choose_start_total(resume, self.find_last_total(agent_id))
+        turn = self._turn(launch, resume, start_total)
         try:
             async for event in turn.run(turn_id):
                 yield event
@@ -417,9 +409,6 @@ class ClaudeCliRunner(Conversations):
         finally:
             self.remember(agent_id, turn.session_id)
             self.keep_total(agent_id, turn.total)
-
-    def _find_start_total(self, agent_id: str, resume: str | None) -> Usage | None:
-        return self.find_last_total(agent_id) if resume else FRESH_TOTAL
 
     def failure(self, message: str) -> Failure | None:
         return claude_failure(message)
