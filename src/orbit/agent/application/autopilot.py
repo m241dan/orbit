@@ -98,6 +98,7 @@ class AutopilotParts:
     carry_on: Callable[[str], None]
     drop_carry_ons: Callable[[], bool]
     carrying_on: Callable[[], bool]
+    awaiting_reply: Callable[[], bool]
     pause: LimitPause
     usage: Callable[[], UsageChanged | None]
     outages: Outages
@@ -132,7 +133,7 @@ class Autopilot:
             await self._parts.save()
 
     async def _end_turn(self, turn: EndedTurn, decision: AutoDecision) -> None:
-        ended = end_turn(self._goal, turn, decision)
+        ended = end_turn(self._goal, turn, decision, self._parts.awaiting_reply())
         if not isinstance(ended, StopAuto):
             self._goal = ended
             return

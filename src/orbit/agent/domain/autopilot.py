@@ -285,11 +285,15 @@ def stop_auto(outcome: StopOutcome, phases: int) -> StopAuto:
     return StopAuto(outcome, phases, Goal(finished=phases))
 
 
-def end_turn(goal: Goal, turn: EndedTurn, decision: AutoDecision) -> Goal | StopAuto:
+def end_turn(
+    goal: Goal, turn: EndedTurn, decision: AutoDecision, awaiting_reply: bool = False
+) -> Goal | StopAuto:
+    """``goal`` once ``turn`` ended as ``decision`` says, or auto's stop; a wake-up turn that
+    planned nothing while ``awaiting_reply`` leaves the turn hearing the reply to be judged."""
     if isinstance(decision, CarryOn) or goal.turn != "wake_up":
         return goal
     if _is_planning_nothing(goal, turn, decision):
-        return stop_auto("planned_nothing", goal.finished)
+        return goal if awaiting_reply else stop_auto("planned_nothing", goal.finished)
     return replace(goal, turn="prompted")
 
 

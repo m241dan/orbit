@@ -77,7 +77,7 @@ def find_control_plane(
         return find_local_control_plane(
             local_state, config_dir, seeking.given, seeking.token_refused
         )
-    _refuse_state_dir(ctx, target.flag)
+    refuse_state_dir(ctx, target.flag)
     return FoundControlPlane(target.url, target.files)
 
 
@@ -120,7 +120,8 @@ def _find_remote_files(remote: RemoteSettings) -> ClientFiles:
     return ClientFiles(*(None if path is None else Path(path) for path in paths))
 
 
-def _refuse_state_dir(ctx: typer.Context, flag: str) -> None:
+def refuse_state_dir(ctx: typer.Context, flag: str) -> None:
+    """Exit with status 2 if --state-dir was given beside ``flag``, --connect or --remote."""
     if is_option_given(ctx, "state"):
         refuse(
             f"--state-dir says where a control plane run here keeps its state, so it can't go"
@@ -158,12 +159,14 @@ def find_local_control_plane(
             HandshakeRefused, TokenUnreadable, LocalCertMissing, CaUnreadable, ClientCertUnusable
         ),
     ):
-        return read_configured(lambda: _find_accepting_control_plane(state, given, config_dir))
+        return read_configured(lambda: find_accepting_control_plane(state, given, config_dir))
 
 
-def _find_accepting_control_plane(
+def find_accepting_control_plane(
     state: Path, given: ClientFiles, config_dir: Path
 ) -> FoundControlPlane | None:
+    """As :func:`find_local_control_plane` finds it, raising its errors for a frontend that words
+    them itself."""
     server = running_server(state)
     if server is None:
         return None

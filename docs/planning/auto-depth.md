@@ -189,8 +189,10 @@ Auto stops instead of waking the planner in three cases:
   as usual, with its `Failed` list.
 - A wake-up turn completed with no drafts and without calling `finish_goal`: `Auto stopped: the
   planner planned nothing more without saying the goal is done.` A turn you prompted that
-  completes with no drafts still just starts nothing; and a wake-up turn cut off by a limit or an
-  outage is judged by the turn carrying it on.
+  completes with no drafts still just starts nothing; a wake-up turn cut off by a limit or an
+  outage is judged by the turn carrying it on; and one that ends with a consultation unanswered, or
+  its reply still to hear, is judged by the turn hearing the last reply, which
+  `ConversationSeats.is_awaiting_reply` tells.
 
 A goal marked done ends as done even if its last phase landed nothing. Each stop publishes
 `AutoEnded` with its outcome, `phase_cap`, `nothing_landed` or `planned_nothing`, the phases so

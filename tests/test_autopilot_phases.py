@@ -381,6 +381,19 @@ def test_a_wake_up_turn_marking_the_goal_done_with_no_drafts_doesnt_stop() -> No
     assert ended == Goal(finished=4, summary="Built.")
 
 
+def test_a_wake_up_turn_awaiting_a_reply_leaves_the_goal_to_the_turn_hearing_it() -> None:
+    goal = Goal(finished=4, turn="wake_up")
+    turn = EndedTurn(PLANNER, "completed", ())
+    assert end_turn(goal, turn, LeaveDrafts(), awaiting_reply=True) == goal
+
+
+def test_a_wake_up_turn_with_drafts_ends_the_wait_though_it_awaits_a_reply() -> None:
+    goal = Goal(finished=4, turn="wake_up")
+    turn = EndedTurn(PLANNER, "completed", ("1",))
+    ended = end_turn(goal, turn, AcceptDrafts(("1",)), awaiting_reply=True)
+    assert ended == Goal(finished=4)
+
+
 def test_a_prompted_turn_with_no_drafts_doesnt_stop() -> None:
     goal = Goal(finished=4, in_a_row=2)
     assert end_turn(goal, EndedTurn(PLANNER, "completed", ()), LeaveDrafts()) == goal

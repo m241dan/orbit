@@ -885,6 +885,7 @@ class WorkspaceHost:
             carry_on=lambda note: self._seats.planner.carry_on(note),
             drop_carry_ons=lambda: self._seats.planner.drop_carry_ons(),
             carrying_on=lambda: self._seats.planner.carrying_on,
+            awaiting_reply=lambda: self._seats.is_awaiting_reply(PLANNER),
             pause=self._desk.agents.pause,
             usage=lambda: self.latest_usage(),
             outages=self._outages,

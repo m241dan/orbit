@@ -18,6 +18,10 @@ def carry_on_none() -> bool:
     return False
 
 
+def await_no_reply() -> bool:
+    return False
+
+
 def post_nowhere(event: Event) -> None: ...
 
 
@@ -45,6 +49,7 @@ def autopilot_parts(
         carry_on=carry_on_nowhere,
         drop_carry_ons=drop_no_carry_ons,
         carrying_on=carry_on_none,
+        awaiting_reply=await_no_reply,
         pause=LimitPause(),
         usage=fetch_no_usage,
         outages=Outages(),

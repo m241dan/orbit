@@ -107,6 +107,12 @@ class ConversationSeats:
     def asker(self, role: str) -> str | None:
         return self._consultations.asker(role)
 
+    def is_awaiting_reply(self, role: str) -> bool:
+        """Whether ``role`` has a consultation unanswered, or a message delivered still to hear."""
+        return self._seats[role].has_unheard or any(
+            asked.asker == role for asked in self._consultations.saved
+        )
+
     @property
     def approvals(self) -> tuple[ApprovalRequested, ...]:
         return self._consultations.approvals.waiting

@@ -53,7 +53,7 @@ def test_a_named_target_is_found_without_asking_the_local_serve(
     def find_accepting(*args: object) -> FoundControlPlane:
         raise AssertionError("found the local serve")
 
-    monkeypatch.setattr("orbit.cli.finding._find_accepting_control_plane", find_accepting)
+    monkeypatch.setattr("orbit.cli.finding.find_accepting_control_plane", find_accepting)
     given = ClientFiles(token_file=tmp_path / "token")
     ctx = typer.Context(TyperCommand("test"))
 

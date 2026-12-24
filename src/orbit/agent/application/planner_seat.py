@@ -219,6 +219,10 @@ class PlannerSeat:
         return running or any(turn.source == "carry_on" for turn in self._line)
 
     @property
+    def has_unheard(self) -> bool:
+        return bool(self._unheard_messages)
+
+    @property
     def turn(self) -> asyncio.Task[object] | None:
         return self._turn
 
