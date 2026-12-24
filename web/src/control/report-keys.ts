@@ -23,6 +23,18 @@ export interface ReportsDeps {
   readonly clipboard: Clipboard;
 }
 
+function showRefusal(dispatch: (event: AppEvent) => void): (message: string) => void {
+  return (message) => dispatch({ kind: "refusalShown", message });
+}
+
+export function deleteReport(deps: Pick<ReportsDeps, "desk" | "dispatch">, id: number): void {
+  const dispatch = deps.dispatch;
+  deps.desk.send(
+    { type: "delete_report", id },
+    { accepted: () => dispatch({ kind: "reportDeleted", id }), why: showRefusal(dispatch) },
+  );
+}
+
 export class ReportsControl {
   readonly #deps: ReportsDeps;
   readonly #scroller = new HeldScroller();
@@ -118,9 +130,6 @@ export class ReportsControl {
   }
 
   #send(command: Command): void {
-    const dispatch = this.#deps.dispatch;
-    this.#deps.desk.send(command, {
-      why: (message) => dispatch({ kind: "refusalShown", message }),
-    });
+    this.#deps.desk.send(command, { why: showRefusal(this.#deps.dispatch) });
   }
 }

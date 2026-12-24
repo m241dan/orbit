@@ -90,8 +90,10 @@ deleting a session (`confirmDeleteSession`, after the sessions list's own refusa
 the list's workspace and session), are the same one: the app's state holds a single `confirm`,
 its title, message, yes-word and command, drawn as one `Modal`. It is a cover, so while it shows
 only its keys are bound, above the pickers, the sessions list and the reports. `RunControl.answer`
-closes it and sends its command, routing a refusal by the command's type: a batch's to the batch
-view's note, a session delete's under the sessions list, and the others to the conversation. A
+closes it and routes its command by type to the feature that sends it: a batch's to `changeBatch`,
+whose refusal shows in the batch view's note, a report delete to `deleteReport` in
+`web/src/control/report-keys.ts`, a session delete's to `changeSession`, refused under the
+sessions list, and the others sent with their refusal in the conversation. A
 batch's confirm closes once its batch is gone from the batches, and a stop-now confirm is rebuilt
 from each change of its batch, so its count of running work stays live. The merge
 holds come from the session's `Snapshot` and each `SessionStateChanged` of it.

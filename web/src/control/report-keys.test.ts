@@ -7,6 +7,7 @@ import {
   BACK_TO_REPORTS_KEY,
   COPY_REPORT_KEY,
   DELETE_REPORT_KEY,
+  deleteReport,
   OPEN_REPORTS_KEY,
   ReportsControl,
 } from "./report-keys";
@@ -33,6 +34,38 @@ function control(refusal: string | null = null): {
   });
   return { reports, events, sent };
 }
+
+function sendDelete(refusal: string | null): AppEvent[] {
+  const events: AppEvent[] = [];
+  deleteReport(
+    {
+      dispatch: (event) => events.push(event),
+      desk: {
+        send: (command, sending) => {
+          expect(command).toEqual({ type: "delete_report", id: 7 });
+          if (refusal === null) {
+            sending?.accepted?.({ type: "command_accepted", command_id: "c1" });
+          } else {
+            sending?.why?.(refusal);
+          }
+          return true;
+        },
+      },
+    },
+    7,
+  );
+  return events;
+}
+
+test("an accepted report delete forgets the report", () => {
+  expect(sendDelete(null)).toEqual([{ kind: "reportDeleted", id: 7 }]);
+});
+
+test("a refused report delete shows its refusal", () => {
+  expect(sendDelete("No such report")).toEqual([
+    { kind: "refusalShown", message: "No such report" },
+  ]);
+});
 
 const EMPTY: AppState = { ...INITIAL_STATE, reports: openReports(REPORTS_CLOSED) };
 const VIEWING: AppState = {

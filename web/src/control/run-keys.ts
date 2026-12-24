@@ -10,6 +10,7 @@ import {
 import { changeBatch } from "./batch";
 import type { Binding } from "./bindings";
 import type { CommandDesk } from "./desk";
+import { deleteReport } from "./report-keys";
 import { changeSession } from "./sessions";
 
 /** `whileTyping` where the prompt doesn't take the key itself. */
@@ -119,7 +120,7 @@ export class RunControl {
         changeBatch(this.#deps, command);
         return;
       case "delete_report":
-        this.#deleteReport(command.id);
+        deleteReport(this.#deps, command.id);
         return;
       case "delete_session":
         this.#deleteSession(command);
@@ -127,17 +128,6 @@ export class RunControl {
       default:
         this.send(command);
     }
-  }
-
-  #deleteReport(id: number): void {
-    const dispatch = this.#deps.dispatch;
-    this.#deps.desk.send(
-      { type: "delete_report", id },
-      {
-        accepted: () => dispatch({ kind: "reportDeleted", id }),
-        why: (message) => dispatch({ kind: "refusalShown", message }),
-      },
-    );
   }
 
   #deleteSession({ from, ...command }: SessionDelete): void {
