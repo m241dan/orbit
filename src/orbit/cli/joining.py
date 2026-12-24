@@ -14,7 +14,7 @@ from orbit.agent.api import (
     read_server,
     running_server,
 )
-from orbit.cli.errors import exit_on, read_configured
+from orbit.cli.errors import exit_on, read_configured, refuse
 from orbit.client import (
     CaUnreadable,
     ClientCertUnusable,
@@ -63,19 +63,14 @@ def named_target(
     if remote is None:
         return None if connect is None else Target(_check_connect_url(connect), given, "--connect")
     if connect is not None:
-        typer.echo(
-            "--remote names the control plane to connect to, so it can't go with --connect.",
-            err=True,
-        )
-        raise typer.Exit(2)
+        refuse("--remote names the control plane to connect to, so it can't go with --connect.")
     configured = _find_remote(config_dir, remote)
     return Target(configured.url, given.over(_find_remote_files(configured)), "--remote")
 
 
 def _check_connect_url(url: str) -> str:
     if not url.startswith(("ws://", "wss://")):
-        typer.echo(f"--connect takes a wss:// or ws:// URL, not {url}.", err=True)
-        raise typer.Exit(2)
+        refuse(f"--connect takes a wss:// or ws:// URL, not {url}.")
     return url
 
 
@@ -83,8 +78,7 @@ def _find_remote(config_dir: Path, name: str) -> RemoteSettings:
     remotes = read_configured(lambda: read_remotes(config_dir))
     if name in remotes:
         return remotes[name]
-    typer.echo(_unknown_remote(name, sorted(remotes), config_dir / USER_CONFIG_FILE), err=True)
-    raise typer.Exit(2)
+    refuse(_unknown_remote(name, sorted(remotes), config_dir / USER_CONFIG_FILE))
 
 
 def _unknown_remote(name: str, configured: list[str], path: Path) -> str:
@@ -126,23 +120,19 @@ def _apply_client_cert(
     if cert is None and key is None:
         return joining
     if token_file is not None:
-        typer.echo(
+        refuse(
             "--cert and --key show a client certificate rather than the token, so they can't go"
-            " with --token-file.",
-            err=True,
+            " with --token-file."
         )
-        raise typer.Exit(2)
     return replace(joining, token_file=None, cert=cert, key=key)
 
 
 def refuse_state_dir(ctx: typer.Context, flag: str) -> None:
     if is_option_given(ctx, "state"):
-        typer.echo(
+        refuse(
             f"--state-dir says where a control plane run here keeps its state, so it can't go"
-            f" with {flag}.",
-            err=True,
+            f" with {flag}."
         )
-        raise typer.Exit(2)
 
 
 def is_option_given(ctx: typer.Context, name: str) -> bool:

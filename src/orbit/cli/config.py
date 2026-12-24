@@ -20,7 +20,7 @@ from orbit.agent.api import (
 )
 from orbit.cli.backend import resolve_workspace
 from orbit.cli.config_text import config_json, config_text, skill_map_json, skill_map_text
-from orbit.cli.errors import exit_on, read_configured
+from orbit.cli.errors import exit_on, read_configured, refuse
 from orbit.cli.options import (
     ConfigDirOption,
     ConfigJsonOption,
@@ -81,8 +81,7 @@ def show(
 
 def _refuse_with_skills(key: str | None, full: bool) -> None:
     if key is not None or full:
-        typer.echo(SKILLS_ALONE, err=True)
-        raise typer.Exit(2)
+        refuse(SKILLS_ALONE)
 
 
 def _show_skills(root: Path, config_dir: Path, as_json: bool) -> None:

@@ -21,7 +21,7 @@ from orbit.agent.api import (
     word_forgotten,
 )
 from orbit.cli.backend import build_habitat_runtime, load_user_config
-from orbit.cli.errors import exit_on
+from orbit.cli.errors import exit_on, refuse
 from orbit.cli.options import ConfigDirOption, StateDirOption
 
 
@@ -38,8 +38,7 @@ def backup(
     """Back up the database of saved sessions to PATH, safely even while orbit runs."""
     target = path.expanduser().absolute()
     if target.exists() and not force:
-        typer.echo(f"{target} already exists; pass --force to replace it.", err=True)
-        raise typer.Exit(2)
+        refuse(f"{target} already exists; pass --force to replace it.")
     with exit_on(StoreError):
         asyncio.run(_backed_up(resolve_state_dir(state, os.environ), target))
     typer.echo(f"Backed up orbit's database to {target}.")

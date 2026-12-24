@@ -31,7 +31,7 @@ from orbit.agent.api import (
     serve_runner,
     word_unreadable_auth_file,
 )
-from orbit.cli.errors import exit_on
+from orbit.cli.errors import exit_on, refuse
 
 SocketOption = Annotated[
     Path,
@@ -202,14 +202,12 @@ def _find_auth_file(auth_file: Path | None) -> str | None:
     try:
         real_path = read_real_path(auth_file)
     except PathUnreadable as error:
-        typer.echo(word_unreadable_auth_file(str(auth_file), error.reason), err=True)
-        raise typer.Exit(2) from None
+        refuse(word_unreadable_auth_file(str(auth_file), error.reason))
     if real_path is None or not has_logins(real_path.file.mode, real_path.size):
         return None
     reason = check_auth_file(str(auth_file), real_path.entries, os.getuid())
     if reason is not None:
-        typer.echo(reason, err=True)
-        raise typer.Exit(2)
+        refuse(reason)
     return real_path.path
 
 
@@ -222,46 +220,38 @@ def _choose_capacity(memory_mb: int | None) -> Callable[[], Memory | None]:
 
 def _check_runner_id(runner_id: str) -> None:
     if check_runner_id(runner_id):
-        typer.echo(
+        refuse(
             f"--id {runner_id!r} isn't letters, digits, '_' and '.', starting with a letter or"
-            " digit: a '-' would let two runners' run networks share a name.",
-            err=True,
+            " digit: a '-' would let two runners' run networks share a name."
         )
-        raise typer.Exit(2)
 
 
 def _parse_run_subnets(run_subnets: str) -> IPv4Network:
     try:
         return parse_run_subnets(run_subnets)
     except ValueError as error:
-        typer.echo(f"--run-subnets takes an IPv4 CIDR such as 10.213.0.0/16: {error}", err=True)
-        raise typer.Exit(2) from None
+        refuse(f"--run-subnets takes an IPv4 CIDR such as 10.213.0.0/16: {error}")
 
 
 def _resolve_test_podman(socket: Path | None, scratch: Path | None) -> PodmanForTests | None:
     if socket is None and scratch is None:
         return None
     if socket is None or scratch is None:
-        typer.echo("--test-socket and --test-scratch go together: give both or neither.", err=True)
-        raise typer.Exit(2)
+        refuse("--test-socket and --test-scratch go together: give both or neither.")
     socket_directory, real_scratch = _resolve_roots(
         {"--test-socket's directory": socket.parent, "--test-scratch": scratch}
     )
     test_podman = PodmanForTests(os.path.join(socket_directory, socket.name), real_scratch)
     reasons = check_test_podman(test_podman)
     if reasons:
-        typer.echo(
-            f"The test Podman can't be mounted into check containers: {reasons[0]}", err=True
-        )
-        raise typer.Exit(2)
+        refuse(f"The test Podman can't be mounted into check containers: {reasons[0]}")
     return test_podman
 
 
 def _resolve_roots(given: dict[str, Path | None]) -> list[str]:
     for option, root in given.items():
         if root is not None and not root.is_dir():
-            typer.echo(f"{option} {root} isn't a directory.", err=True)
-            raise typer.Exit(2)
+            refuse(f"{option} {root} isn't a directory.")
     return [os.path.realpath(root) for root in given.values() if root is not None]
 
 

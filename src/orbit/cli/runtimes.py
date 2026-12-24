@@ -1,7 +1,5 @@
 from collections.abc import Mapping
 
-import typer
-
 from orbit.agent.api import (
     RUNNERS,
     AgentLauncher,
@@ -12,6 +10,7 @@ from orbit.agent.api import (
     knows_runtime,
     runtime_roles,
 )
+from orbit.cli.errors import refuse
 from orbit.telemetry import AgentCollector
 
 _NO_COLLECTOR = AgentCollector()
@@ -33,6 +32,5 @@ def given_runtime(runtime: str | None) -> str | None:
     """The runtime ``--runtime`` gives, if any; exits with status 2 if this version of orbit doesn't
     know it."""
     if runtime is not None and not knows_runtime(runtime):
-        typer.echo(f"--runtime {runtime}: {known_runtimes()}", err=True)
-        raise typer.Exit(2)
+        refuse(f"--runtime {runtime}: {known_runtimes()}")
     return runtime

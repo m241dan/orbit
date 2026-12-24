@@ -39,7 +39,7 @@ from orbit.agent.api import (
     tls_warnings,
 )
 from orbit.cli.backend import Backend, resolve_workspace
-from orbit.cli.errors import exit_on, read_configured
+from orbit.cli.errors import exit_on, read_configured, refuse
 from orbit.cli.options import (
     AddOption,
     CertOption,
@@ -189,10 +189,7 @@ def _refuse_second(state: Path, taken: bool) -> None:
         where = f"on {state}"
     else:
         return
-    typer.echo(
-        f"orbit serve is already running {where}; use --state-dir for a separate one.", err=True
-    )
-    raise typer.Exit(2)
+    refuse(f"orbit serve is already running {where}; use --state-dir for a separate one.")
 
 
 def _banner(

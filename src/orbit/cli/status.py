@@ -6,8 +6,8 @@ import typer
 
 from orbit import __version__
 from orbit.agent.api import resolve_config_dir
-from orbit.cli.errors import exit_on
-from orbit.cli.joined import Joined, Seeking, close_after, fail, find_named_or_local, join_found
+from orbit.cli.errors import exit_on, fail
+from orbit.cli.joined import Joined, Seeking, close_after, find_named_or_local, join_found
 from orbit.cli.joining import ClientFiles
 from orbit.cli.options import (
     CaOption,

@@ -2029,3 +2029,54 @@ def test_lambda_none_change_callbacks_are_found_however_they_are_written() -> No
         "    pass\n"
     )
     assert _lambda_none_change_callbacks(source) == [2, 4, 5, 8]
+
+
+CLI = SOURCE / "cli"
+CLI_ERRORS = CLI / "errors.py"
+REFUSAL_STATUSES = (1, 2)
+
+
+def _is_refusal_exit(node: ast.Raise) -> bool:
+    match node:
+        case ast.Raise(
+            exc=ast.Call(
+                func=ast.Attribute(value=ast.Name(id="typer"), attr="Exit") | ast.Name(id="Exit"),
+                args=[ast.Constant(value=int() as status), *_],
+            )
+        ):
+            return status in REFUSAL_STATUSES
+        case _:
+            return False
+
+
+def _hand_written_refusals(source: str) -> list[int]:
+    raises = [node for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Raise)]
+    return sorted(node.lineno for node in raises if _is_refusal_exit(node))
+
+
+def test_no_cli_module_but_its_errors_exits_1_or_2_by_hand() -> None:
+    refusals = [
+        f"{path.relative_to(SOURCE)}:{line}"
+        for path in sorted(CLI.rglob("*.py"))
+        if path != CLI_ERRORS
+        for line in _hand_written_refusals(path.read_text())
+    ]
+    assert not refusals, (
+        f"{', '.join(refusals)} exit with status 1 or 2 by hand; "
+        "use orbit.cli.errors' fail or refuse"
+    )
+
+
+def test_hand_written_refusals_are_found_however_they_are_written() -> None:
+    source = (
+        "def check() -> None:\n"
+        "    raise typer.Exit(2)\n"
+        "    raise typer.Exit(1) from None\n"
+        "    raise Exit(2)\n"
+        "    raise typer.Exit(0)\n"
+        "    raise typer.Exit(INTERRUPTED_EXIT) from None\n"
+        "    raise typer.Exit(exit_code(outcome))\n"
+        "    raise typer.Exit()\n"
+        "    print('raise typer.Exit(2)')\n"
+    )
+    assert _hand_written_refusals(source) == [2, 3, 4]

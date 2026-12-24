@@ -17,7 +17,7 @@ from orbit.agent.external.workspace_lock import WorkspaceLock
 from orbit.agent.external.workspace_registry import WorkspaceRegistry
 from orbit.cli import app
 from orbit.cli.backend import Backend, Directories, open_backend, resolve_workspace, run_in_process
-from orbit.cli.errors import exit_on, read_configured
+from orbit.cli.errors import exit_on, fail, read_configured, refuse
 from tests.git_repo import init_repo
 from tests.store_views import (
     SAVED,
@@ -41,6 +41,33 @@ def test_exit_on_echoes_the_error_and_exits_2(capsys: pytest.CaptureFixture[str]
     assert exited.value.exit_code == 2
     assert exited.value.__suppress_context__
     assert capsys.readouterr().err == "no good\n"
+
+
+def test_fail_echoes_the_message_to_stderr_and_exits_1(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(typer.Exit) as exited:
+        fail("No good.")
+    assert exited.value.exit_code == 1
+    assert capsys.readouterr().err == "No good.\n"
+
+
+def test_refuse_echoes_the_message_to_stderr_and_exits_2(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(typer.Exit) as exited:
+        refuse("Not like that.")
+    assert exited.value.exit_code == 2
+    assert capsys.readouterr().err == "Not like that.\n"
+
+
+def test_fail_hides_the_error_being_handled() -> None:
+    with pytest.raises(typer.Exit) as exited:
+        try:
+            raise ValueError("no good")
+        except ValueError:
+            fail("No good.")
+    assert exited.value.__suppress_context__
 
 
 def test_exit_on_echoes_the_message_made_of_the_error(

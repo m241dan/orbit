@@ -13,8 +13,8 @@ from orbit.agent.api import (
     list_named_paths,
     read_path_facts,
 )
-from orbit.cli.errors import exit_on
-from orbit.cli.joined import Asking, Job, ask_joined, fail, follow_joined
+from orbit.cli.errors import exit_on, fail, refuse
+from orbit.cli.joined import Asking, Job, ask_joined, follow_joined
 from orbit.cli.options import ConfigDirOption, StateDirOption
 from orbit.headless.batch_progress import DETACHED, Finished, Started, word_accepted
 from orbit.headless.batch_run import (
@@ -75,6 +75,8 @@ BATCH_EXISTS = "{path} exists; give another file, or edit that one."
 NEEDS_SERVE = "orbit batch needs a running orbit serve; start one with orbit serve."
 FOLLOW_NEEDS_NAME = "Name the batch to follow: orbit batch status NAME --follow."
 CLIENT = f"orbit-batch {__version__}"
+CHECK_FAILED_EXIT = 1
+UNREADABLE_EXIT = 2
 
 BatchFileArgument = Annotated[
     Path,
@@ -276,7 +278,7 @@ def _read_checked_spec(file: Path) -> tuple[BatchSpec, Mapping[str, PathFacts]]:
     problems = check_batch(spec, facts)
     _say(problems)
     if any(problem.severity == "error" for problem in problems):
-        raise typer.Exit(1)
+        raise typer.Exit(CHECK_FAILED_EXIT)
     return spec, facts
 
 
@@ -284,8 +286,7 @@ def _follow_status(
     ctx: typer.Context, name: str | None, state: Path | None, config_dir: Path | None
 ) -> NoReturn:
     if name is None:
-        typer.echo(FOLLOW_NEEDS_NAME, err=True)
-        raise typer.Exit(2)
+        refuse(FOLLOW_NEEDS_NAME)
     _follow(
         Asking(ctx, state, config_dir, NEEDS_SERVE, CLIENT),
         read_and_follow,
@@ -312,7 +313,7 @@ def _read_text(file: str) -> str:
 
 def _refuse(error: BatchFileError) -> NoReturn:
     _say(error.problems)
-    raise typer.Exit(1 if error.kind == "invalid" else 2)
+    raise typer.Exit(CHECK_FAILED_EXIT if error.kind == "invalid" else UNREADABLE_EXIT)
 
 
 def _say(problems: tuple[BatchProblem, ...]) -> None:

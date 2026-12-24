@@ -7,8 +7,6 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Protocol
 
-import typer
-
 from orbit.agent.api import (
     CONTRACTS_DIR,
     UNNAMED_ORBIT,
@@ -99,7 +97,7 @@ from orbit.agent.api import (
     word_no_runner,
     write_workspace_tree,
 )
-from orbit.cli.errors import exit_on, read_configured
+from orbit.cli.errors import exit_on, fail, read_configured, refuse
 from orbit.cli.runtimes import build_runtimes
 from orbit.protocol import PLANNER, PlannerDepth, Settings, WorkspaceLevel
 from orbit.telemetry import AgentCollector
@@ -116,11 +114,9 @@ def resolve_workspace(path: Path) -> Path:
     status 2 if ``path`` doesn't exist or isn't a directory."""
     resolved = path.expanduser().resolve()
     if not resolved.exists():
-        typer.echo(f"Workspace {resolved} doesn't exist.", err=True)
-        raise typer.Exit(2)
+        refuse(f"Workspace {resolved} doesn't exist.")
     if not resolved.is_dir():
-        typer.echo(f"Workspace {resolved} isn't a directory.", err=True)
-        raise typer.Exit(2)
+        refuse(f"Workspace {resolved} isn't a directory.")
     return top_level(resolved)
 
 
@@ -363,8 +359,7 @@ def check_runner(runtime: HabitatRuntime, habitats: HabitatSettings) -> None:
     try:
         asyncio.run(_ask_runner(runtime))
     except RuntimeFailed, TimeoutError:
-        typer.echo(word_no_runner(find_runner_socket(habitats.runner)), err=True)
-        raise typer.Exit(1) from None
+        fail(word_no_runner(find_runner_socket(habitats.runner)))
 
 
 async def _ask_runner(runtime: HabitatRuntime) -> None:

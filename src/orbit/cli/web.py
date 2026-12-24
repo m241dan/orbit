@@ -8,7 +8,7 @@ import typer
 import orbit.web
 from orbit import __version__
 from orbit.agent.api import resolve_config_dir
-from orbit.cli.errors import exit_on
+from orbit.cli.errors import exit_on, refuse
 from orbit.cli.joined import Seeking, find_named_or_local
 from orbit.cli.joining import ClientFiles, Joining, check_joining, joining_for
 from orbit.cli.options import (
@@ -65,8 +65,7 @@ def start_web(
     )
     found = find_named_or_local(ctx, state, user_config, seeking)
     if found is None:
-        typer.echo(NO_SERVE, err=True)
-        raise typer.Exit(2)
+        refuse(NO_SERVE)
     joining = joining_for(ctx, found.files, user_config, None)
     config = WebConfig(host, port, served, found.url, frozenset(allow_host or ()), __version__)
     _serve(config, _build_opener(found.url, joining), listen)
@@ -76,18 +75,15 @@ def _parse_listen_option(listen: str) -> tuple[str, int]:
     try:
         return parse_listen(listen)
     except ValueError:
-        typer.echo(f"--listen takes HOST:PORT, such as 127.0.0.1:8433, not {listen}.", err=True)
-        raise typer.Exit(2) from None
+        refuse(f"--listen takes HOST:PORT, such as 127.0.0.1:8433, not {listen}.")
 
 
 def _check_built_assets(assets: Path) -> Path:
     if not (assets / "index.html").is_file():
-        typer.echo(
+        refuse(
             f"The web app isn't built in {assets}: run npm --prefix web ci and npm --prefix web"
-            " run build, or pass --assets.",
-            err=True,
+            " run build, or pass --assets."
         )
-        raise typer.Exit(2)
     return assets
 
 

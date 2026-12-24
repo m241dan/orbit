@@ -17,7 +17,7 @@ from orbit.agent.api import (
     parse_upstream,
     serve_gateway,
 )
-from orbit.cli.errors import exit_on
+from orbit.cli.errors import exit_on, refuse
 
 EgressListenOption = Annotated[
     str,
@@ -91,8 +91,7 @@ def _parse_option[T](option: str, given: str, parse: Callable[[str], T], wanted:
     try:
         return parse(given)
     except ValueError:
-        typer.echo(f"{option} takes {wanted}, not {given}.", err=True)
-        raise typer.Exit(2) from None
+        refuse(f"{option} takes {wanted}, not {given}.")
 
 
 def _serve(

@@ -56,6 +56,14 @@ Ruff's `W605` (invalid-escape-sequence) refuses a backslash Python doesn't know 
 such as ``` ``publish``\es ``` in a docstring, which compiles with a `SyntaxWarning` today and
 will be an error in a later Python. Docstrings say it in plain words instead ("what publishes").
 
+A CLI command refuses through `orbit.cli.errors`: `fail(message)` prints the message to stderr
+and exits with status 1, `refuse(message)` does so with status 2, and `exit_on` refuses with an
+error's message. Both hide the exception being handled, so no traceback shows. A contract in
+`tests/test_contracts.py` fails on `raise typer.Exit(1)` or `raise typer.Exit(2)` in any other
+module of `orbit.cli`. An exit that refuses nothing on stderr names its status where it's decided,
+such as 130 when Ctrl+C detaches, or `orbit batch check`'s status 1 after its problems are
+reported on stdout.
+
 The program's output agents and users read is pinned byte for byte by snapshot files in
 `tests/fixtures/snapshots/`: `cli-help.txt` holds every command's `--help`, hidden commands
 included, rendered at 200 columns (`tests/test_cli_help.py`), and `mcp-tools.json` each MCP tool's

@@ -3,12 +3,12 @@ import os
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import NoReturn, Protocol
+from typing import Protocol
 
 import typer
 
 from orbit.agent.api import resolve_config_dir, resolve_state_dir
-from orbit.cli.errors import exit_on, read_configured
+from orbit.cli.errors import exit_on, fail, read_configured
 from orbit.cli.joining import (
     LOCAL_ERRORS,
     ClientFiles,
@@ -157,8 +157,3 @@ async def close_after[T](client: Joined, asking: Awaitable[T]) -> T:
         return await asking
     finally:
         await client.close()
-
-
-def fail(message: str) -> NoReturn:
-    typer.echo(message, err=True)
-    raise typer.Exit(1)

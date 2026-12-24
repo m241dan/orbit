@@ -37,7 +37,7 @@ from orbit.agent.api import (
     suggest_ca_setting,
     suggest_mtls_settings,
 )
-from orbit.cli.errors import exit_on, read_configured
+from orbit.cli.errors import exit_on, read_configured, refuse
 from orbit.cli.options import ConfigDirOption
 from orbit.wording import join_in_words
 
@@ -172,8 +172,7 @@ def init(
     with exit_on(CertificateError):
         issued = init_certificates(certs, request)
     if isinstance(issued, CaExists):
-        typer.echo(CA_EXISTS.format(directory=certs.path), err=True)
-        raise typer.Exit(2)
+        refuse(CA_EXISTS.format(directory=certs.path))
     _say_moved(issued.set_aside)
     typer.echo(_init_note(certs, issued, config / USER_CONFIG_FILE))
 
@@ -222,8 +221,7 @@ def client(
             certs, request, lambda: read_configured(lambda: read_server(config)).port
         )
     if not isinstance(issued, Issued):
-        typer.echo(_word_client_refusal(issued, name), err=True)
-        raise typer.Exit(2)
+        refuse(_word_client_refusal(issued, name))
     _say_moved(issued.set_aside)
     typer.echo(_client_note(certs, issued, bundle))
     if issued.replaced is not None:

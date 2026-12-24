@@ -10,7 +10,8 @@ import typer
 from orbit import __version__
 from orbit.agent.api import list_tracked_files, resolve_config_dir, resolve_state_dir
 from orbit.cli.backend import Backend, Directories, open_backend, resolve_workspace, run_in_process
-from orbit.cli.joined import Closing, fail, find_local_orbit, join_found
+from orbit.cli.errors import fail, refuse
+from orbit.cli.joined import Closing, find_local_orbit, join_found
 from orbit.cli.joining import Discovered
 from orbit.cli.options import ConfigDirOption, StateDirOption, WorkspaceOption
 from orbit.execution.threads import ThreadedSession
@@ -71,8 +72,7 @@ def update(
     """
     usage_error = refuse_options(no_bundle, convert_docs)
     if usage_error is not None:
-        typer.echo(usage_error, err=True)
-        raise typer.Exit(2)
+        refuse(usage_error)
     user_config = resolve_config_dir(config_dir, os.environ)
     state_dir = resolve_state_dir(state, os.environ)
     root = resolve_workspace(workspace)

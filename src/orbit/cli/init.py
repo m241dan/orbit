@@ -26,7 +26,7 @@ from orbit.agent.api import (
     update_user_config,
 )
 from orbit.cli.backend import resolve_workspace
-from orbit.cli.errors import exit_on
+from orbit.cli.errors import exit_on, refuse
 from orbit.cli.options import ConfigDirOption
 
 CONFIG_EXISTS = (
@@ -207,14 +207,12 @@ def _init_project(
 def _refuse_with_user(roles: bool, skills: bool, workspace: bool) -> None:
     for given, option in ((roles, "--roles"), (skills, "--skill"), (workspace, "-C")):
         if given:
-            typer.echo(WITH_USER.format(option=option), err=True)
-            raise typer.Exit(2)
+            refuse(WITH_USER.format(option=option))
 
 
 def _refuse_config_dir(config_dir: Path | None) -> None:
     if config_dir is not None:
-        typer.echo(CONFIG_DIR_WITHOUT_USER, err=True)
-        raise typer.Exit(2)
+        refuse(CONFIG_DIR_WITHOUT_USER)
 
 
 def _init_user(config_dir: Path | None, update: bool, force: bool) -> None:
@@ -239,8 +237,7 @@ def _init_user(config_dir: Path | None, update: bool, force: bool) -> None:
 def _refuse_with_force(force: bool, update: bool, roles: bool, skills: bool) -> None:
     for given, option in ((update, "--update"), (roles, "--roles"), (skills, "--skill")):
         if force and given:
-            typer.echo(WITH_FORCE.format(option=option), err=True)
-            raise typer.Exit(2)
+            refuse(WITH_FORCE.format(option=option))
 
 
 def _existing(force: bool) -> ExistingFile:
