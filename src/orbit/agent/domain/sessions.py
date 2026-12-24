@@ -18,14 +18,9 @@ from pydantic_core import from_json
 from orbit.agent.domain.autopilot import AutoState, CarriedTurns, Goal, reopen_auto
 from orbit.agent.domain.consultations import RESTARTED
 from orbit.agent.domain.depth_notes import NOTHING_HEARD, DepthNotes, PlannerNotes
-from orbit.agent.domain.endings import (
-    CANCELLED_AT_UPGRADE,
-    QUEUED_FOR_RETIRED_ROLE,
-)
 from orbit.agent.domain.habitat_waits import HabitatWait
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.reviews import LaneSnapshot
-from orbit.agent.domain.roles import RETIRED_ROLES
 from orbit.protocol import (
     BUSY,
     INVALID,
@@ -37,7 +32,7 @@ from orbit.protocol import (
     TaskState,
     Usage,
 )
-from orbit.wording import noun, shorten_commit
+from orbit.wording import noun
 
 FORMAT_VERSION = 44
 
@@ -50,31 +45,6 @@ DROPPED_TASKS_NOTE = (
 )
 
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-
-
-def _cancelled(task: dict[str, Any], reason: str) -> dict[str, Any]:
-    return task | {"status": "cancelled", "reason": reason, "reason_detail": ""}
-
-
-def _to_start(task: dict[str, Any]) -> bool:
-    status: object = task.get("status", "pending")
-    return status == "pending"
-
-
-def _retired_cancelled(rows: list[Any]) -> list[Any]:
-    return [_cancelled_if_retired(task) for task in rows]
-
-
-def _cancelled_if_retired(task: object) -> object:
-    if not isinstance(task, dict) or not _to_start(task) or _role_of(task) not in RETIRED_ROLES:
-        return task
-    return _cancelled(task, QUEUED_FOR_RETIRED_ROLE)
-
-
-def _role_of(task: dict[str, Any]) -> object:
-    spec = task.get("task")
-    return spec.get("role") if isinstance(spec, dict) else None
-
 
 EMPTY_NAME = "A session needs a name."
 OPEN_UNDELETABLE = "Can't delete the open session."
@@ -278,7 +248,7 @@ def _upgraded(data: dict[str, Any], rows: list[Any]) -> dict[str, Any] | Unreada
             f"{OLDEST_READABLE_VERSION}): an orbit from before 2026-12-21 upgrades it by "
             "opening it"
         )
-    return data | {"version": FORMAT_VERSION, "tasks": _retired_cancelled(rows)}
+    return data | {"version": FORMAT_VERSION, "tasks": rows}
 
 
 def _first_problem(error: ValidationError) -> str:
@@ -417,32 +387,6 @@ def drop_removed_tasks(record: SessionRecord) -> SessionRecord:
 def dropped_notes(record: SessionRecord) -> tuple[str, ...]:
     dropped = any(state.task.role == REMOVED_ROLE for state in record.tasks)
     return (DROPPED_TASKS_NOTE,) if dropped else ()
-
-
-def reviews_cancelled_at_upgrade(record: SessionRecord) -> tuple[str, ...]:
-    """The ids of ``record``'s reviews an upgrade cancelled whose batches are still open, which the
-    opened session must end as if they suggested nothing."""
-    reviews = record.reviews
-    if reviews is None:
-        return ()
-    return tuple(
-        state.id
-        for state in record.tasks
-        if state.reason in CANCELLED_AT_UPGRADE
-        and reviews.batches.get(state.id) in reviews.planner.batches
-    )
-
-
-def unreviewed_notes(record: SessionRecord, cancelled: Sequence[str]) -> tuple[str, ...]:
-    if not cancelled or record.reviews is None:
-        return ()
-    jobs = record.reviews.jobs
-    commits = dict.fromkeys(
-        shorten_commit(commit) for task in cancelled for commit in jobs[task].commits
-    )
-    return (
-        f"Reviews queued before lens reviewers were cancelled; unreviewed: {', '.join(commits)}.",
-    )
 
 
 def runtime_changed(conversation: SavedConversation | None, runtime: str) -> bool:

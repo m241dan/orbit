@@ -19,20 +19,16 @@ comes back cancelled, so the next run picks it up again, and orbit says how many
 An interrupted review ends as a cancelled one does: if its batch is then due a review, one is
 queued for the next run.
 
-## Reviews from before the lens reviewers
+## Tasks ended at an upgrade
 
 A session an orbit from before the lens reviewers saved (see
 [Lens reviews](../reviews/lens-reviews.md)) had the reviews it had waiting cancelled as it was
-upgraded, as their prompts are for the reviewer as it was (`Cancelled: queued for the reviewer
-before lens reviewers`). An orbit from before 2026-12-21 does that upgrade (see
-[Format versions](what-a-session-holds.md#format-versions)); as such a session opens, each of
-those reviews whose batch is still open ends as if it suggested nothing, closing its batch, and
-orbit names the commits they leave unreviewed (`Reviews queued before lens reviewers were
-cancelled; unreviewed: 1a2b3c4, 5d6e7f8.`); a review that was running comes back interrupted, as
-any task does, and one that had ended stays as it was. A task waiting for a role orbit no longer
-ships, such as the `super-reviewer`, which the super review's three lens reviewers replaced, is
-cancelled as its record is read, whichever orbit saved the session, as `Cancelled: queued for a
-role orbit no longer ships`, with the same notice naming the commit its review left unreviewed.
+upgraded (`Cancelled: queued for the reviewer before lens reviewers`), and tasks waiting for a
+role orbit no longer ships, such as the `super-reviewer`, which the super review's three lens
+reviewers replaced, were cancelled as `Cancelled: queued for a role orbit no longer ships`. An
+orbit from before 2026-12-21 does those upgrades (see
+[Format versions](what-a-session-holds.md#format-versions)); this one reads such tasks, and
+finished super-reviewer tasks, with their endings as they were saved.
 
 ## Conversations and settings
 

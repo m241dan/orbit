@@ -24,7 +24,6 @@ BUG = "Error: orbit hit a bug running this task"
 INTERRUPTED = "Interrupted: orbit stopped while it ran"
 QUEUED_BEFORE_LENSES = "Cancelled: queued for the reviewer before lens reviewers"
 QUEUED_FOR_RETIRED_ROLE = "Cancelled: queued for a role orbit no longer ships"
-CANCELLED_AT_UPGRADE = frozenset({QUEUED_BEFORE_LENSES, QUEUED_FOR_RETIRED_ROLE})
 WORK_GONE = "The work it fixes isn't in the coder's tree any more; look for it in git stash list."
 
 STATUSES: dict[Phase, TaskStatus] = {

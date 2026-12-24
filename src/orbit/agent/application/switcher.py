@@ -35,9 +35,7 @@ from orbit.agent.domain.sessions import (
     load_autopilot,
     load_planner_notes,
     resumed_notes,
-    reviews_cancelled_at_upgrade,
     session_name,
-    unreviewed_notes,
 )
 from orbit.protocol import (
     BUSY,
@@ -221,14 +219,8 @@ class SessionSwitcher:
             return opened
         record = drop_removed_tasks(opened.record)
         tasks, count = interrupted(record.tasks, record.last_active)
-        cancelled = reviews_cancelled_at_upgrade(record)
-        stopped = [*_stopped(record.tasks, tasks), *cancelled]
-        await self._switched(opened.left, stopped, record.last_active)
-        notes = (
-            *resumed_notes(record, count),
-            *dropped_notes(opened.record),
-            *unreviewed_notes(record, cancelled),
-        )
+        await self._switched(opened.left, _stopped(record.tasks, tasks), record.last_active)
+        notes = (*resumed_notes(record, count), *dropped_notes(opened.record))
         for note in notes:
             await self._events.put(Notice(message=note))
         return opened.left.id

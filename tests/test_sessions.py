@@ -37,14 +37,12 @@ from orbit.agent.domain.sessions import (
     renamable,
     resumed_notes,
     resumed_settings,
-    reviews_cancelled_at_upgrade,
     runtime_changed,
     runtime_changed_message,
     session_name,
     stored_summary,
     summarize,
     tasks_summary,
-    unreviewed_notes,
 )
 from orbit.protocol import (
     INVALID,
@@ -438,94 +436,25 @@ def test_dropping_removed_roles_tasks_is_noted_once_however_many(
     assert dropped_notes(record(tasks)) == notes
 
 
-def cancelled_at_upgrade(task_id: str) -> TaskState:
-    update = {"status": "cancelled", "reason": QUEUED_BEFORE_LENSES, "queued_as": "review"}
-    return task(task_id).model_copy(update=update)
+def in_role(task_id: str, role: str, status: TaskStatus, reason: str = "") -> TaskState:
+    return TaskState(id=task_id, task=TaskSpec(prompt="x", role=role), status=status, reason=reason)
 
 
-def upgraded(*open_batches: str) -> SessionRecord:
-    jobs = {
-        "2": ReviewJob(commits=("aaaaaaa111", "ccccccc333"), round=1, batch="b1"),
-        "3": ReviewJob(commits=("bbbbbbb222", "ccccccc333"), round=1, batch="b1"),
-        "4": ReviewJob(commits=("ddddddd444",), round=0, batch=None),
-    }
-    batches = {name: BatchSnapshot(round=1, cap=5) for name in open_batches}
-    reviews = LaneSnapshot(
-        planner=PlannerSnapshot(batches=batches),
-        jobs=jobs,
-        batches={"2": "b2", "3": "b3", "4": "b4"},
-    )
-    interrupted = task("4", "cancelled").model_copy(update={"reason": "Interrupted"})
-    tasks = (task("1"), cancelled_at_upgrade("2"), cancelled_at_upgrade("3"), interrupted)
-    return record(tasks, reviews)
-
-
-def test_the_reviews_cancelled_at_upgrade_are_those_whose_batches_are_still_open() -> None:
-    assert reviews_cancelled_at_upgrade(upgraded("b2", "b3", "b4")) == ("2", "3")
-    assert reviews_cancelled_at_upgrade(upgraded("b3")) == ("3",)
-    assert reviews_cancelled_at_upgrade(upgraded()) == ()
-
-
-def test_a_record_without_reviews_has_none_cancelled_at_upgrade() -> None:
-    assert reviews_cancelled_at_upgrade(record((cancelled_at_upgrade("2"),))) == ()
-
-
-def test_the_unreviewed_notes_name_each_commit_of_the_cancelled_reviews_once() -> None:
-    assert unreviewed_notes(upgraded("b2", "b3"), ("2", "3")) == (
-        "Reviews queued before lens reviewers were cancelled; unreviewed: aaaaaaa, ccccccc,"
-        " bbbbbbb.",
-    )
-
-
-def test_with_no_review_cancelled_at_upgrade_there_is_no_note() -> None:
-    assert unreviewed_notes(upgraded(), ()) == ()
-
-
-def in_role(task_id: str, role: str, status: TaskStatus) -> TaskState:
-    return TaskState(id=task_id, task=TaskSpec(prompt="x", role=role), status=status)
-
-
-def test_a_task_waiting_for_the_super_reviewer_is_cancelled_as_its_record_is_read() -> None:
+def test_finished_super_reviewer_tasks_read_with_their_endings_unchanged() -> None:
     tasks = (
-        in_role("1", "super-reviewer", "pending"),
-        in_role("2", "super-reviewer", "running"),
-        in_role("3", "super-reviewer", "completed"),
-        in_role("4", "drift-reviewer", "pending"),
+        in_role("1", "super-reviewer", "completed", "Done"),
+        in_role("2", "super-reviewer", "cancelled", QUEUED_FOR_RETIRED_ROLE),
+        in_role("3", "reviewer", "cancelled", QUEUED_BEFORE_LENSES),
     )
     read = reread(record(tasks))
     assert isinstance(read, SessionRecord)
-    assert [(t.id, t.status, t.reason) for t in read.tasks] == [
-        ("1", "cancelled", QUEUED_FOR_RETIRED_ROLE),
-        ("2", "running", ""),
-        ("3", "completed", ""),
-        ("4", "pending", ""),
-    ]
-
-
-def test_a_super_reviewer_task_cancelled_as_its_record_is_read_is_one_cancelled_at_upgrade() -> (
-    None
-):
-    reviews = LaneSnapshot(
-        planner=PlannerSnapshot(batches={"b1": BatchSnapshot(round=1, cap=10)}),
-        jobs={"1": ReviewJob(commits=("5555555abc",), round=0, batch=None, whole=True)},
-        batches={"1": "b1"},
-    )
-    read = reread(record((in_role("1", "super-reviewer", "pending"),), reviews))
-    assert isinstance(read, SessionRecord)
-    assert reviews_cancelled_at_upgrade(read) == ("1",)
-    assert unreviewed_notes(read, ("1",)) == (
-        "Reviews queued before lens reviewers were cancelled; unreviewed: 5555555.",
-    )
+    assert read.tasks == tasks
 
 
 def test_a_record_whose_task_rows_cannot_be_read_is_left_for_validation_to_refuse() -> None:
     rows = ['"odd"', json.dumps({"id": "1", "task": "odd", "status": "pending"})]
     read = parse_record(json.dumps(fields()), rows)
     assert isinstance(read, Unreadable) and read.reason.startswith("tasks.0:")
-
-
-def test_a_record_without_reviews_has_no_unreviewed_notes() -> None:
-    assert unreviewed_notes(record(), ("2",)) == ()
 
 
 def test_resumed_settings_are_the_saved_ones_but_for_those_pinned() -> None:

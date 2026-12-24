@@ -5,10 +5,6 @@ from typing import Any
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.endings import QUEUED_FOR_RETIRED_ROLE
 from orbit.agent.domain.reviews import (
-    BatchSnapshot,
-    LaneSnapshot,
-    PlannerSnapshot,
-    ReviewJob,
     ReviewLimits,
 )
 from orbit.agent.domain.sessions import SessionRecord
@@ -26,7 +22,6 @@ from orbit.protocol import (
     AgentStarted,
     FireTrigger,
     Notice,
-    ReviewStatus,
     Snapshot,
     TaskSpec,
     TaskState,
@@ -158,27 +153,26 @@ async def test_a_batch_filed_from_a_drift_finding_is_reviewed_by_drift_bugs_and_
     assert fix_review.startswith("Review the 1 commits made for review batch-1")
 
 
-def saved_with_a_super_reviewer_waiting() -> SessionRecord:
-    reviews = LaneSnapshot(
-        planner=PlannerSnapshot(next_batch=2, batches={"batch-1": BatchSnapshot(round=1, cap=10)}),
-        jobs={"2": ReviewJob(commits=("5555555abc",), round=0, batch=None, whole=True)},
-        batches={"2": "batch-1"},
-    )
-    coder = TaskState(id="1", task=TaskSpec(prompt="Make it faster."), status="completed")
-    review = TaskState(
-        id="2",
+def super_review(task_id: str, status: TaskStatus, reason: str) -> TaskState:
+    return TaskState(
+        id=task_id,
         task=TaskSpec(prompt="Super review of the codebase at 5555555", role="super-reviewer"),
-        status="pending",
+        status=status,
+        reason=reason,
         origin=SUPER_REVIEW,
-        queued_as="review",
     )
-    return saved("old", coder, review, reviews=reviews)
 
 
-async def test_a_super_reviewer_task_waiting_in_a_saved_session_is_cancelled_with_a_notice() -> (
-    None
-):
-    record = reread(saved_with_a_super_reviewer_waiting())
+def saved_with_super_reviews_finished() -> SessionRecord:
+    return saved(
+        "old",
+        super_review("1", "completed", "Done"),
+        super_review("2", "cancelled", QUEUED_FOR_RETIRED_ROLE),
+    )
+
+
+async def test_a_saved_session_with_finished_super_reviewer_tasks_shows_their_endings() -> None:
+    record = reread(saved_with_super_reviews_finished())
     assert isinstance(record, SessionRecord)
     store = store_with(record)
     session, _ = switching(store)
@@ -187,10 +181,7 @@ async def test_a_super_reviewer_task_waiting_in_a_saved_session_is_cancelled_wit
 
     tasks = last_of(Snapshot, events).tasks
     assert [(t.id, t.status, t.reason) for t in tasks] == [
-        ("1", "completed", ""),
+        ("1", "completed", "Done"),
         ("2", "cancelled", QUEUED_FOR_RETIRED_ROLE),
     ]
-    assert messages(Notice, events)[2:] == [
-        "Reviews queued before lens reviewers were cancelled; unreviewed: 5555555.",
-    ]
-    assert last_of(Snapshot, events).review == ReviewStatus(paused=False, open_batches=0)
+    assert messages(Notice, events)[2:] == []

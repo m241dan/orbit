@@ -6,7 +6,7 @@ from typing import Any
 from orbit.agent.application.ports import Reply, TreeFailed
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.agent_task import Limits
-from orbit.agent.domain.endings import INTERRUPTED, QUEUED_BEFORE_LENSES
+from orbit.agent.domain.endings import QUEUED_BEFORE_LENSES
 from orbit.agent.domain.reviews import (
     BLOCKING_REFUSED,
     DIFF_HELD,
@@ -53,7 +53,7 @@ from tests.agent_fakes import (
     start,
     verified,
 )
-from tests.session_builders import last_of, messages, opened, saved, store_with, switching
+from tests.session_builders import messages, opened, saved, store_with, switching
 from tests.task_rows_helpers import held_fields
 
 CODE = ("src/x.py",)
@@ -385,40 +385,6 @@ def saved_before_lenses() -> SessionRecord:
     cancelled = review("2", "cancelled").model_copy(update={"reason": QUEUED_BEFORE_LENSES})
     tasks = (coder, cancelled, review("3", "running"), review("4", "completed"))
     return saved("old", *tasks, reviews=reviews)
-
-
-async def test_a_review_waiting_in_an_older_session_is_cancelled_closing_its_batch() -> None:
-    store = store_with(saved_before_lenses())
-    session, _ = switching(store)
-    events = await opened(session, ActivateSession(session="old"))
-    await session.close()
-
-    tasks = last_of(Snapshot, events).tasks
-    assert [(t.id, t.status, t.reason) for t in tasks] == [
-        ("1", "completed", ""),
-        ("2", "cancelled", QUEUED_BEFORE_LENSES),
-        ("3", "cancelled", INTERRUPTED),
-        ("4", "completed", ""),
-    ]
-    assert messages(Notice, events)[2:] == [
-        "1 task was interrupted and is cancelled.",
-        "Reviews queued before lens reviewers were cancelled; unreviewed: 2222222.",
-    ]
-    assert last_of(Snapshot, events).review == ReviewStatus(paused=False, open_batches=0)
-    assert store.last.reviews is not None and store.last.reviews.planner.batches == {}
-
-
-async def test_an_upgraded_session_opened_again_gives_no_notice_again() -> None:
-    store = store_with(saved_before_lenses())
-    session, _ = switching(store)
-    await opened(session, ActivateSession(session="old"))
-    again = store.last.model_copy(update={"id": "again", "name": "again"})
-    store.saved.append(again)
-    events = await opened(session, ActivateSession(session="again"))
-    await session.close()
-
-    [resumed] = messages(Notice, events)
-    assert resumed.startswith('Resumed "again"')
 
 
 async def test_an_older_session_without_reviews_waiting_gives_no_notice() -> None:
