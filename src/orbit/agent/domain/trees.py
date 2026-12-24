@@ -18,4 +18,4 @@ ChangedFiles = Sequence[str] | GitFailed | NotTaken
 
 WrittenTree = str | GitFailed
 
-ListedFiles = list[str] | GitFailed
+ListedPaths = list[str] | GitFailed

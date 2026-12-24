@@ -15,7 +15,7 @@ from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.trees import (
     ChangedFiles,
     GitFailed,
-    ListedFiles,
+    ListedPaths,
     NotTaken,
     Tree,
     WrittenTree,
@@ -115,11 +115,11 @@ def test_a_glob_no_git_path_can_match_is_refused_naming_the_step(glob: str) -> N
 class FakeChangedPaths:
     """Reports ``paths`` as those changed between any two trees, recording each ask."""
 
-    def __init__(self, paths: ListedFiles) -> None:
+    def __init__(self, paths: ListedPaths) -> None:
         self.paths = paths
         self.asked: list[tuple[str, str, str]] = []
 
-    async def __call__(self, root: str, before: str, after: str) -> ListedFiles:
+    async def __call__(self, root: str, before: str, after: str) -> ListedPaths:
         self.asked.append((root, before, after))
         return self.paths
 
@@ -296,7 +296,7 @@ class ChangesSinceStart(FakeChangedPaths):
     def __init__(self) -> None:
         super().__init__(GitFailed())
 
-    async def __call__(self, root: str, before: str, after: str) -> ListedFiles:
+    async def __call__(self, root: str, before: str, after: str) -> ListedPaths:
         self.asked.append((root, before, after))
         return TASK_CHANGES if before == "t0" else ["src/a.py"]
 

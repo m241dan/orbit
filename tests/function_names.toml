@@ -1583,7 +1583,6 @@ nouns = [
     "orbit.agent.external.git_tree:GitCoderTree.leftovers",
     "orbit.agent.external.git_tree:GitCoderTree.messages",
     "orbit.agent.external.git_tree:GitCoderTree.tracked_files",
-    "orbit.agent.external.git_tree:_fingerprint",
     "orbit.agent.external.git_tree:_listed_commit",
     "orbit.agent.external.git_tree:_tree_dirs",
     "orbit.agent.external.kiro_acp_runner:KiroAcpRunner.failure",

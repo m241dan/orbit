@@ -3,7 +3,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from orbit.agent.domain.trees import GitFailed, ListedFiles, WrittenTree
+from orbit.agent.domain.trees import GitFailed, ListedPaths, WrittenTree
 from orbit.agent.external.git import GitUnavailable, git
 
 
@@ -31,7 +31,7 @@ async def _write_tree(root: Path | str) -> WrittenTree:
         return written.text if written.ok else GitFailed()
 
 
-async def list_changed_paths(root: Path | str, before: str, after: str) -> ListedFiles:
+async def list_changed_paths(root: Path | str, before: str, after: str) -> ListedPaths:
     try:
         listed = await git(
             root,

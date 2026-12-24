@@ -63,7 +63,7 @@ async def run_setup_beside_orbit(setup: Setup, path: str) -> str | None:
 BESIDE_ORBIT = SetupRunners(run_setup_beside_orbit, run_setup_beside_orbit)
 
 
-def _fingerprint(setup: Setup, path: Path) -> str:
+def _hash_setup(setup: Setup, path: Path) -> str:
     digest = hashlib.sha256(repr(setup.command).encode())
     for name in setup.watch:
         file = path / name
@@ -262,7 +262,7 @@ async def set_up_tree(
     digest."""
     if setup is None:
         return
-    digest = await asyncio.to_thread(_fingerprint, setup, path)
+    digest = await asyncio.to_thread(_hash_setup, setup, path)
     if await asyncio.to_thread(read_stamp) == digest:
         return
     why = await run(setup, str(path))
