@@ -11,7 +11,8 @@ from pathlib import Path
 from orbit.agent.application.ports import ContainerInfo, StartedContainer, StartedPod
 from orbit.agent.domain.containers import BuildSpec, ContainerSpec
 from orbit.agent.domain.memory import Memory
-from orbit.agent.domain.runner_networks import GatewayTarget, NetworkRemoval
+from orbit.agent.domain.runner_checks import Removal
+from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.external.podman_runner import OutputSink, PodmanRunner
 from orbit.agent.external.runner_server import RemoteRegistries, serve_runner
@@ -77,9 +78,9 @@ class LocalPodmanRunner(PodmanRunner):
     async def ensure_gateway(self, request: GatewayTarget) -> str:
         return await self._runtime.ensure_gateway(request)
 
-    async def remove_network(self, workspace_id: str) -> NetworkRemoval:
+    async def remove_network(self, workspace_id: str) -> Removal:
         await self._runtime.remove_network(workspace_id)
-        return NetworkRemoval.REMOVED
+        return Removal.REMOVED
 
 
 def find_local_capacity() -> Memory:

@@ -707,8 +707,6 @@ def build_pod_remove_arguments(pod_ids: Sequence[str]) -> tuple[str, ...]:
 
 IMAGE_ID_PREFIX = "sha256:"
 
-IMAGE_IN_USE = 2
-
 
 @dataclass(frozen=True)
 class ListedImage:
@@ -799,27 +797,7 @@ def build_image_remove_arguments(image: RemovableImage) -> tuple[str, ...]:
             assert_never(image.parents)
 
 
-IMAGE_NOT_KNOWN = 1
-
 IMAGE_NOT_KNOWN_MESSAGE = "image not known"
-
-
-class ImageRemoval(Enum):
-    REMOVED = "removed"
-
-    IN_USE = "in use"
-
-    FAILED = "failed"
-
-
-def read_image_removal(status: int, errors: str) -> ImageRemoval:
-    if status == 0:
-        return ImageRemoval.REMOVED
-    if status == IMAGE_IN_USE:
-        return ImageRemoval.IN_USE
-    if status == IMAGE_NOT_KNOWN and IMAGE_NOT_KNOWN_MESSAGE in errors:
-        return ImageRemoval.REMOVED
-    return ImageRemoval.FAILED
 
 
 LIST_PROCESSES = (

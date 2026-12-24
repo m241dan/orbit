@@ -524,26 +524,4 @@ def build_network_remove_arguments(network: str) -> tuple[str, ...]:
     return ("network", "rm", network)
 
 
-NETWORK_NOT_FOUND = 1
-
 NETWORK_NOT_FOUND_MESSAGE = "network not found"
-
-NETWORK_IN_USE = 2
-
-
-class NetworkRemoval(Enum):
-    REMOVED = "removed"
-
-    IN_USE = "in use"
-
-    FAILED = "failed"
-
-
-def read_network_removal(status: int, errors: str) -> NetworkRemoval:
-    if status == 0:
-        return NetworkRemoval.REMOVED
-    if status == NETWORK_IN_USE:
-        return NetworkRemoval.IN_USE
-    if status == NETWORK_NOT_FOUND and NETWORK_NOT_FOUND_MESSAGE in errors:
-        return NetworkRemoval.REMOVED
-    return NetworkRemoval.FAILED

@@ -8,6 +8,7 @@ from orbit.agent.external.runner_wire import (
     CapacityFrame,
     CapacityRequest,
     ConfigureRegistriesRequest,
+    DoneFrame,
     ExitedFrame,
     GatewayFrame,
     GatewayRequest,
@@ -297,3 +298,10 @@ def test_a_removed_frame_survives_the_wire() -> None:
     frame = RemovedFrame(image_ids=("old-habitat", "old-slice"))
 
     assert parse_runner_frame(encode_frame(frame)) == frame
+
+
+def test_removals_go_on_the_wire_as_the_removed_image_ids_and_a_done_network() -> None:
+    images = encode_frame(RemovedFrame(image_ids=("old-habitat", "old-slice")))
+
+    assert images == b'{"frame":"removed","image_ids":["old-habitat","old-slice"]}\n'
+    assert encode_frame(DoneFrame()) == b'{"frame":"done"}\n'

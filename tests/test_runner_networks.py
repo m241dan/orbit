@@ -9,10 +9,11 @@ from orbit.agent.domain.containers import (
     RunNetwork,
 )
 from orbit.agent.domain.egress import MCP_LOOPBACK, MCP_PATH, Upstream, parse_upstream
-from orbit.agent.domain.runner_checks import RunnerAccepted, RunnerRefused
+from orbit.agent.domain.runner_checks import Removal, RunnerAccepted, RunnerRefused, read_removal
 from orbit.agent.domain.runner_networks import (
     GATEWAY_LABEL,
     NETWORK_LABEL,
+    NETWORK_NOT_FOUND_MESSAGE,
     GatewayConnect,
     GatewayReady,
     GatewayStart,
@@ -24,7 +25,6 @@ from orbit.agent.domain.runner_networks import (
     NetworkDetach,
     NetworkInUse,
     NetworkKind,
-    NetworkRemoval,
     NetworkUser,
     SubnetsExhausted,
     build_gateway_run_arguments,
@@ -36,7 +36,6 @@ from orbit.agent.domain.runner_networks import (
     choose_network_detach,
     label_network,
     parse_run_subnets,
-    read_network_removal,
 )
 
 POOL = IPv4Network("10.213.0.0/22")
@@ -356,25 +355,25 @@ def test_a_run_network_is_detached_from_the_runners_gateway_alone_and_kept_for_a
 @pytest.mark.parametrize(
     ("status", "errors", "removal"),
     [
-        (0, "", NetworkRemoval.REMOVED),
+        (0, "", Removal.REMOVED),
         (
             1,
             "Error: unable to find network with name or ID n: network not found\n",
-            NetworkRemoval.REMOVED,
+            Removal.REMOVED,
         ),
         (
             2,
             "Error: n has associated containers with it: network is being used\n",
-            NetworkRemoval.IN_USE,
+            Removal.IN_USE,
         ),
-        (1, "Error: something else\n", NetworkRemoval.FAILED),
-        (125, "Error: network not found\n", NetworkRemoval.FAILED),
+        (1, "Error: something else\n", Removal.FAILED),
+        (125, "Error: network not found\n", Removal.FAILED),
     ],
 )
-def test_read_network_removal_counts_a_network_gone_already_as_removed_and_no_other_failure(
-    status: int, errors: str, removal: NetworkRemoval
+def test_read_removal_of_a_network_counts_a_network_gone_already_as_removed_and_no_other_failure(
+    status: int, errors: str, removal: Removal
 ) -> None:
-    assert read_network_removal(status, errors) == removal
+    assert read_removal(status, errors, NETWORK_NOT_FOUND_MESSAGE) == removal
 
 
 def test_the_gateway_is_not_labelled_as_a_run_so_a_restarted_orbit_keeps_it() -> None:

@@ -11,12 +11,12 @@ import pytest
 from orbit.agent.application.ports import StartedContainer
 from orbit.agent.domain.containers import RUNNER_LABEL, WORKSPACE_LABEL, ContainerSpec, RunNetwork
 from orbit.agent.domain.egress import EgressList, EgressOpen
+from orbit.agent.domain.runner_checks import Removal
 from orbit.agent.domain.runner_networks import (
     GATEWAY_LABEL,
     NETWORK_LABEL,
     GatewaySettings,
     GatewayTarget,
-    NetworkRemoval,
     build_allow_write_arguments,
 )
 from orbit.agent.external.podman_runner import (
@@ -571,7 +571,7 @@ async def test_removing_a_run_network_disconnects_the_gateway_first(tmp_path: Pa
     listed = gateway(networks=("orbit-egress-r1", "orbit-run-r1-w1"))
     runner, scenario = make_runner(tmp_path, {"ps": answer([listed])})
 
-    assert await runner.remove_network("w1") is NetworkRemoval.REMOVED
+    assert await runner.remove_network("w1") is Removal.REMOVED
 
     assert argvs(scenario) == [
         USERS_PS,
@@ -584,7 +584,7 @@ async def test_a_run_network_already_gone_counts_as_removed(tmp_path: Path) -> N
     gone = {"stderr": "Error: unable to find network: network not found", "exit": 1}
     runner, scenario = make_runner(tmp_path, {"ps": answer([]), "network rm": gone})
 
-    assert await runner.remove_network("w1") is NetworkRemoval.REMOVED
+    assert await runner.remove_network("w1") is Removal.REMOVED
 
     assert argvs(scenario) == [USERS_PS, ["network", "rm", "orbit-run-r1-w1"]]
 
@@ -595,7 +595,7 @@ async def test_a_run_network_a_run_container_uses_is_kept_with_the_gateway_on_it
     listed = gateway(networks=("orbit-egress-r1", "orbit-run-r1-w1"))
     runner, scenario = make_runner(tmp_path, {"ps": answer([listed, RUN_CONTAINER])})
 
-    assert await runner.remove_network("w1") is NetworkRemoval.IN_USE
+    assert await runner.remove_network("w1") is Removal.IN_USE
 
     assert argvs(scenario) == [USERS_PS]
 
@@ -604,7 +604,7 @@ async def test_a_run_network_podman_says_is_in_use_is_kept(tmp_path: Path) -> No
     in_use = {"stderr": "Error: network is being used", "exit": 2}
     runner, _ = make_runner(tmp_path, {"ps": answer([]), "network rm": in_use})
 
-    assert await runner.remove_network("w1") is NetworkRemoval.IN_USE
+    assert await runner.remove_network("w1") is Removal.IN_USE
 
 
 async def test_a_run_network_podman_fails_to_remove_fails(tmp_path: Path) -> None:
@@ -642,7 +642,7 @@ async def test_removing_a_run_network_waits_for_the_gateway_being_readied(tmp_pa
     await never_awaited(is_removing, window=0.3)
     gate.touch()
     await readying
-    assert await removing is NetworkRemoval.REMOVED
+    assert await removing is Removal.REMOVED
     calls = argvs(scenario)
     [users] = find_indexes(calls, lambda call: call[-1] == "network=orbit-run-r1-w0")
     assert users > find_indexes(calls, lambda call: call == WRITE_ALLOW)[0]
@@ -656,7 +656,7 @@ async def test_a_removed_run_networks_subnet_goes_to_a_later_workspace_the_gatew
     on_both = gateway(networks=("orbit-egress-r1", "orbit-run-r1-w0"))
     Path(f"{scenario}.containers").write_text(json.dumps([on_both]))
 
-    assert await runner.remove_network("w0") is NetworkRemoval.REMOVED
+    assert await runner.remove_network("w0") is Removal.REMOVED
     await runner.ensure_gateway(TARGET)
 
     [creation] = [call for call in argvs(scenario) if call[:2] == ["network", "create"]]

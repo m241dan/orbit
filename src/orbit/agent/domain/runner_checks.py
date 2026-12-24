@@ -1,5 +1,6 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
+from enum import Enum
 
 
 @dataclass(frozen=True)
@@ -17,3 +18,26 @@ RunnerCheck = RunnerAccepted | RunnerRefused
 
 def refuse_first(reasons: Sequence[str]) -> RunnerCheck:
     return RunnerRefused(reasons[0]) if reasons else RunnerAccepted()
+
+
+REMOVAL_GONE = 1
+
+REMOVAL_IN_USE = 2
+
+
+class Removal(Enum):
+    REMOVED = "removed"
+
+    IN_USE = "in use"
+
+    FAILED = "failed"
+
+
+def read_removal(status: int, errors: str, gone_message: str) -> Removal:
+    if status == 0:
+        return Removal.REMOVED
+    if status == REMOVAL_IN_USE:
+        return Removal.IN_USE
+    if status == REMOVAL_GONE and gone_message in errors:
+        return Removal.REMOVED
+    return Removal.FAILED

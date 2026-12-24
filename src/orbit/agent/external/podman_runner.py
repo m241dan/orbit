@@ -21,9 +21,10 @@ from orbit.agent.domain.inherited_env import (
     InheritedVariables,
     inherit_variables,
 )
-from orbit.agent.domain.runner_checks import RunnerRefused
+from orbit.agent.domain.runner_checks import Removal, RunnerRefused, read_removal
 from orbit.agent.domain.runner_networks import (
     GATEWAY_LABEL,
+    NETWORK_NOT_FOUND_MESSAGE,
     GatewayConnect,
     GatewayReady,
     GatewaySettings,
@@ -34,7 +35,6 @@ from orbit.agent.domain.runner_networks import (
     ListedNetwork,
     NetworkClash,
     NetworkInUse,
-    NetworkRemoval,
     NetworkUser,
     SubnetsExhausted,
     add_gateway_host,
@@ -62,16 +62,14 @@ from orbit.agent.domain.runner_networks import (
     name_run_network,
     put_allowance,
     read_address,
-    read_network_removal,
 )
 from orbit.agent.domain.runner_rules import (
     BUILD_ATTEMPTS,
     FORWARDED_SIGNALS,
     IMAGE_ID_PREFIX,
-    ImageRemoval,
+    IMAGE_NOT_KNOWN_MESSAGE,
     ListedImage,
     PodmanForTests,
-    RemovableImage,
     StatsUnreadable,
     build_build_arguments,
     build_exec_arguments,
@@ -106,7 +104,6 @@ from orbit.agent.domain.runner_rules import (
     grant_test_access,
     list_test_sources,
     parse_process_stats,
-    read_image_removal,
     select_own,
     word_build_failure,
     word_build_retry,
@@ -571,18 +568,18 @@ class PodmanRunner:
             [
                 image.image_id
                 for image in chosen
-                if await self._remove_image(image) is ImageRemoval.REMOVED
+                if await self._remove(build_image_remove_arguments(image), IMAGE_NOT_KNOWN_MESSAGE)
+                is Removal.REMOVED
             ]
         )
 
-    async def _remove_image(self, image: RemovableImage) -> ImageRemoval:
-        arguments = build_image_remove_arguments(image)
+    async def _remove(self, arguments: Sequence[str], gone_message: str) -> Removal:
         status, _, errors = await self._run_with_status(arguments)
-        removal = read_image_removal(status, errors.decode(errors="replace"))
+        removal = read_removal(status, errors.decode(errors="replace"), gone_message)
         match removal:
-            case ImageRemoval.REMOVED | ImageRemoval.IN_USE:
+            case Removal.REMOVED | Removal.IN_USE:
                 return removal
-            case ImageRemoval.FAILED:
+            case Removal.FAILED:
                 raise PodmanFailed(_word_failure(arguments, status, errors))
             case _:
                 assert_never(removal)
@@ -673,7 +670,7 @@ class PodmanRunner:
             case _:
                 assert_never(step)
 
-    async def remove_network(self, workspace_id: str) -> NetworkRemoval:
+    async def remove_network(self, workspace_id: str) -> Removal:
         """Remove the workspace's run network, disconnecting the gateway first, unless a container
         other than the gateway is on it; one request at a time with those changing the gateway.
 
@@ -689,25 +686,15 @@ class PodmanRunner:
             users = [NetworkUser(info.id, info.labels) for info in listed]
             detach = choose_network_detach(users, self._runner_id)
             if isinstance(detach, NetworkInUse):
-                return NetworkRemoval.IN_USE
+                return Removal.IN_USE
             for container_id in detach.container_ids:
                 await self._run(build_network_disconnect_arguments(network, container_id))
-            removal = await self._remove_network(network)
-            if removal is NetworkRemoval.REMOVED:
+            removal = await self._remove(
+                build_network_remove_arguments(network), NETWORK_NOT_FOUND_MESSAGE
+            )
+            if removal is Removal.REMOVED:
                 self._allowances = drop_allowance(self._allowances, workspace_id)
             return removal
-
-    async def _remove_network(self, network: str) -> NetworkRemoval:
-        arguments = build_network_remove_arguments(network)
-        status, _, errors = await self._run_with_status(arguments)
-        removal = read_network_removal(status, errors.decode(errors="replace"))
-        match removal:
-            case NetworkRemoval.REMOVED | NetworkRemoval.IN_USE:
-                return removal
-            case NetworkRemoval.FAILED:
-                raise PodmanFailed(_word_failure(arguments, status, errors))
-            case _:
-                assert_never(removal)
 
     async def remove_leftovers(self) -> None:
         """Raises ``PodmanFailed`` when Podman fails."""

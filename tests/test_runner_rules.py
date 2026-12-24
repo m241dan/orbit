@@ -20,7 +20,7 @@ from orbit.agent.domain.containers import (
     RunNetwork,
 )
 from orbit.agent.domain.memory import convert_megabytes
-from orbit.agent.domain.runner_checks import RunnerAccepted, RunnerRefused
+from orbit.agent.domain.runner_checks import Removal, RunnerAccepted, RunnerRefused, read_removal
 from orbit.agent.domain.runner_rules import (
     BUILD_ATTEMPTS,
     DELIVER_SIGNAL,
@@ -28,6 +28,7 @@ from orbit.agent.domain.runner_rules import (
     FORWARDED_SIGNALS,
     HOME_FILES_LIMIT,
     IMAGE_ID_PREFIX,
+    IMAGE_NOT_KNOWN_MESSAGE,
     LAST_MAPPED_ID,
     LIST_PROCESSES,
     MAPPED_ID,
@@ -39,7 +40,6 @@ from orbit.agent.domain.runner_rules import (
     SLICE_USER_SCRIPT,
     WRITE_HOME_FILE,
     IdMap,
-    ImageRemoval,
     ListAccepted,
     ListedImage,
     Parents,
@@ -78,7 +78,6 @@ from orbit.agent.domain.runner_rules import (
     check_spec,
     choose_removable_images,
     parse_process_stats,
-    read_image_removal,
     select_own,
     word_build_failure,
     word_build_retry,
@@ -852,17 +851,17 @@ def test_build_image_remove_arguments_remove_the_image_without_forcing(
 @pytest.mark.parametrize(
     ("status", "errors", "removal"),
     [
-        (0, "", ImageRemoval.REMOVED),
-        (1, "Error: sha256:i1: image not known\n", ImageRemoval.REMOVED),
-        (2, "Error: image i1 is in use by a container\n", ImageRemoval.IN_USE),
-        (1, "Error: the store is locked\n", ImageRemoval.FAILED),
-        (125, "Error: image not known\n", ImageRemoval.FAILED),
+        (0, "", Removal.REMOVED),
+        (1, "Error: sha256:i1: image not known\n", Removal.REMOVED),
+        (2, "Error: image i1 is in use by a container\n", Removal.IN_USE),
+        (1, "Error: the store is locked\n", Removal.FAILED),
+        (125, "Error: image not known\n", Removal.FAILED),
     ],
 )
-def test_read_image_removal_counts_an_image_gone_already_as_removed_and_no_other_failure(
-    status: int, errors: str, removal: ImageRemoval
+def test_read_removal_of_an_image_counts_an_image_gone_already_as_removed_and_no_other_failure(
+    status: int, errors: str, removal: Removal
 ) -> None:
-    assert read_image_removal(status, errors) == removal
+    assert read_removal(status, errors, IMAGE_NOT_KNOWN_MESSAGE) == removal
 
 
 def stat_line(pid: str, name: str = "sleep", start_ticks: str = "4242") -> str:
