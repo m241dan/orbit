@@ -74,8 +74,8 @@ async def test_retrying_saves_the_count_last_asked_for_though_halted() -> None:
     await count.save(SuperReviewCount(2))
     store.count_failure = None
 
-    assert await count.retry() is None
-    assert await count.retry() is None
+    assert await count.kept.retry() is None
+    assert await count.kept.retry() is None
     assert store.counts == [SuperReviewCount(2)] and len(halt.failures) == 1
 
 
@@ -85,7 +85,7 @@ async def test_a_count_retry_that_fails_returns_the_error() -> None:
     _, count, halt = await loaded(store)
     await count.save(SuperReviewCount(1))
 
-    error = await count.retry()
+    error = await count.kept.retry()
     assert isinstance(error, StoreFailed) and str(error) == "full"
     assert len(halt.failures) == 1
 
@@ -94,7 +94,7 @@ async def test_a_count_never_asked_for_isnt_retried() -> None:
     store = FakeStore()
     _, count, _ = both_for(store)
 
-    assert await count.retry() is None
+    assert await count.kept.retry() is None
     assert store.counts == []
 
 
@@ -153,7 +153,7 @@ async def test_a_count_that_cannot_be_read_is_reported_once_and_never_saved() ->
     assert await count.load() is None
     assert await count.load() is None
     await count.save(SuperReviewCount(1))
-    assert await count.retry() is None
+    assert await count.kept.retry() is None
     assert published.events == [ErrorOccurred(code=INTERNAL, message=store.count_load_failure)]
     assert store.counts == [] and store.count == SuperReviewCount(7)
 

@@ -1,8 +1,9 @@
 import asyncio
 
-from orbit.agent.application.failures import ReportedOnce, outcome
-from orbit.agent.application.ports import Publish, SessionStore, StoreFailed
-from orbit.agent.application.storage_halt import Halting, written
+from orbit.agent.application.failures import ReportedOnce
+from orbit.agent.application.kept_value import KeptValue
+from orbit.agent.application.ports import Publish, SessionStore
+from orbit.agent.application.storage_halt import Halting
 from orbit.agent.domain.reviews import ReviewPlanner, SuperReviewCount
 from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.protocol import INTERNAL
@@ -12,22 +13,19 @@ class ReviewCount:
     """A failing load is reported, and a failing save halts the session. Nothing is saved while
     it's halted, nor until a load has worked, so a count never read can't replace the one saved."""
 
-    write = FailedWrite.REVIEW_COUNT
-
     def __init__(self, store: SessionStore, halt: Halting, publish: Publish) -> None:
         self._store = store
-        self._halt = halt
         self._loads = ReportedOnce(publish, INTERNAL)
-        self._count: SuperReviewCount | None = None
-        self._wanted: SuperReviewCount | None = None
-        self._saving = asyncio.Lock()
+        self.kept: KeptValue[SuperReviewCount] = KeptValue(
+            FailedWrite.REVIEW_COUNT, store.save_review_count, halt
+        )
         self._loading = asyncio.Lock()
 
     async def count_on(self, planner: ReviewPlanner) -> None:
         """Have ``planner`` count on from the count saved, unless that's been read already, can't
         be read, or ``planner`` counted on itself while it was, so it isn't rolled back."""
         async with self._loading:
-            if self._count is None:
+            if self.kept.saved is None:
                 await self._count_on(planner)
 
     async def recount_on(self, planner: ReviewPlanner) -> None:
@@ -46,36 +44,14 @@ class ReviewCount:
     async def load(self) -> SuperReviewCount | None:
         """The count saved; none when it can't be read, the first such failure since a load worked
         reported."""
-        if not await self._loads.attempt(self._read(self._store)):
-            return None
-        return self._count
-
-    async def _read(self, store: SessionStore) -> None:
-        self._count = await store.review_count()
+        count = await self._loads.value(self._store.review_count())
+        if count is not None:
+            self.kept.mark_saved(count)
+        return count
 
     def forget(self) -> None:
         """Forget the count read; nothing is saved until a load works again."""
-        self._count = None
+        self.kept.forget()
 
     async def save(self, count: SuperReviewCount) -> None:
-        store = self._store
-        self._wanted = count
-        async with self._saving:
-            await written(self._halt, self.write, lambda: self._write(store, count))
-
-    async def retry(self) -> StoreFailed | None:
-        """Save the count last asked to be saved, if it changed, though the session is halted;
-        returns the error when the save fails."""
-        if self._wanted is None:
-            return None
-        async with self._saving:
-            return await self._write(self._store, self._wanted)
-
-    async def _write(self, store: SessionStore, count: SuperReviewCount) -> StoreFailed | None:
-        if self._count is None or count == self._count:
-            return None
-        error = await outcome(store.save_review_count(count))
-        if isinstance(error, StoreFailed):
-            return error
-        self._count = count
-        return None
+        await self.kept.save(count)

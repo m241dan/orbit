@@ -5,6 +5,7 @@ description: How a failed write to the store halts the session, what the explana
 covers:
   - src/orbit/agent/domain/storage_halt.py
   - src/orbit/agent/application/storage_halt.py
+  - src/orbit/agent/application/kept_value.py
   - src/orbit/agent/external/sqlite_errors.py
 ---
 

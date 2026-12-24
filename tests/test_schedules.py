@@ -191,7 +191,7 @@ async def test_times_are_never_saved_before_a_read_of_them_works() -> None:
     scheduled = Scheduled(store=store)
     assert await scheduled.times.load() is None
     await scheduled.times.save({"nightly": TUESDAY_MORNING})
-    assert await scheduled.times.retry() is None
+    assert await scheduled.times.kept.retry() is None
 
     assert store.fired_saved == []
 
@@ -207,9 +207,9 @@ async def test_a_failing_save_halts_the_session_and_retrying_saves_the_times() -
     assert scheduled.fired == [(("nightly",), day(3, days=1))]
 
     store.fired_failure = None
-    assert await scheduled.times.retry() is None
+    assert await scheduled.times.kept.retry() is None
     assert store.fired == {"nightly": day(3, days=1)}
-    assert await scheduled.times.retry() is None
+    assert await scheduled.times.kept.retry() is None
     assert len(store.fired_saved) == 1
 
 
@@ -220,13 +220,13 @@ async def test_a_failing_retry_returns_its_error() -> None:
     await scheduled.opened()
     await scheduled.schedules.close()
 
-    error = await scheduled.times.retry()
+    error = await scheduled.times.kept.retry()
     assert str(error) == "disk full"
 
 
 async def test_retrying_before_any_save_saves_nothing() -> None:
     scheduled = Scheduled()
-    assert await scheduled.times.retry() is None
+    assert await scheduled.times.kept.retry() is None
     assert scheduled.store.fired_saved == []
 
 

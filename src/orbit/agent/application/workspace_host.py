@@ -703,10 +703,10 @@ class WorkspaceHost:
             self._keeper,
             self._switcher.contents,
             (
-                self._review_count,
+                self._review_count.kept,
                 self._usage,
                 self._record_moves,
-                self._schedules.times,
+                self._schedules.times.kept,
                 *self._kept_holds(),
             ),
             self._events,

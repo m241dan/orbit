@@ -213,7 +213,7 @@ repository is free, and holds the offer of it until the user answers;
 `ReviewCount` (in `review_count`) keeps the repository's super review count apart from
 any one session; `Schedules` (in `schedules`) fires the `schedule` triggers once the
 workspace opens, or once a read-only orbit takes the repository over, on a `ScheduleClock` the CLI gives the machine's local time zone, and
-`FiredTimes` keeps the time each last fired; `RecordMoves` (in `record_moves`) moves a record a task names whose
+`FiredTimes` keeps the time each last fired, both saving through a `KeptValue` (in `kept_value`), which saves the value last asked for, one save at a time, and retries it once a storage halt is resumed; `RecordMoves` (in `record_moves`) moves a record a task names whose
 number another record took, keeping each move in the store and telling the planner; `SessionSettings` (in `settings`) holds the open session's settings, at
 first those given at startup (a session opened brings its saved ones, but for the pinned
 ones, which keep the given), and the models they may choose from; `outcome` and
