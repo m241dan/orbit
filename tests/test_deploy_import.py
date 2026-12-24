@@ -1,4 +1,3 @@
-import os
 import shutil
 import subprocess
 import sys
@@ -152,10 +151,6 @@ def kept(volume: Path) -> list[str]:
     return sorted(path.name for path in volume.glob("orbit.db.before-import-*"))
 
 
-def test_the_import_script_is_executable() -> None:
-    assert os.access(SCRIPT, os.X_OK)
-
-
 def test_import_copies_the_hosts_database_into_the_volume(sandbox: Sandbox) -> None:
     run = run_import(sandbox)
     assert run.status == 0, run.output
@@ -234,11 +229,6 @@ def test_import_starts_the_runner_before_the_one_off_run_when_it_isnt_up(
     assert run.status == 0, run.output
     assert run.compose[0] == "podman-compose up -d runner"
     assert run.compose[1].startswith("podman-compose run ")
-
-
-def test_import_leaves_a_runner_already_up_alone(sandbox: Sandbox) -> None:
-    run = run_import(sandbox)
-    assert not [call for call in run.compose if call.startswith("podman-compose up")]
 
 
 def test_import_starts_the_runner_when_it_is_up_only_in_another_project(

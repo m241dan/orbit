@@ -51,34 +51,13 @@ NETWORKS: dict[str, Any] = COMPOSE["networks"]
 SETUP = DEPLOY / "setup.sh"
 README = (ROOT / "README.md").read_text()
 GITIGNORE = (ROOT / ".gitignore").read_text().splitlines()
-CONTAINERIGNORE = (ROOT / ".containerignore").read_text().splitlines()
 
 OBSERVABILITY_SERVICES = {"otel-collector", "tempo", "loki", "prometheus", "grafana"}
 STORES = ["tempo", "loki", "prometheus", "grafana"]
 WEB_PORT = 8433
 PULLED = sorted((OBSERVABILITY_SERVICES - {"otel-collector"}) | {"nginx"})
-PINNED = re.compile(r"^docker\.io/[\w./-]+:v?\d+\.\d+\.\d+(?:-[a-z]+)?$")
 BRACES = {"{": 1, "}": -1}
 VARIABLE = re.compile(r"\$\{(?P<name>[A-Z_][A-Z0-9_]*)")
-
-
-PUBLISHED = re.compile(
-    r"^(?:(?P<bind>\$\{[^}]+\}|[^:$]+):)?(?P<host>\$\{[^}]+\}|\d+):(?P<container>\d+)$"
-)
-
-
-def published_part(published: str, part: str) -> str:
-    found = PUBLISHED.match(published)
-    assert found, published
-    return found[part] or ""
-
-
-def container_port(published: str) -> int:
-    return int(published_part(published, "container"))
-
-
-def bind_address(published: str) -> str:
-    return published_part(published, "bind")
 
 
 SHORT_VOLUME = re.compile(r"^(?P<source>\$\{[^}]*\}|[^:]+):(?P<target>\$\{[^}]*\}|[^:]+)")
@@ -192,16 +171,12 @@ def test_compose_runs_orbit_nginx_and_the_observability_stack() -> None:
     assert set(SERVICES) == {"orbit", "orbit-web", "runner", "nginx"} | OBSERVABILITY_SERVICES
 
 
-@pytest.mark.parametrize("name", PULLED)
-def test_each_pulled_image_is_pinned_to_a_release_on_its_registry(name: str) -> None:
-    assert PINNED.match(SERVICES[name]["image"])
+PINNED = re.compile(r"^docker\.io/[\w./-]+:v?\d+\.\d+\.\d+(?:-[a-z]+)?$")
 
 
-@pytest.mark.parametrize(
-    "image", ["prom/prometheus:v3.15.1", "docker.io/grafana/grafana:latest", "docker.io/x:1.2"]
-)
-def test_a_short_name_or_an_unpinned_image_is_caught(image: str) -> None:
-    assert not PINNED.match(image)
+def test_each_pulled_image_is_pinned_to_a_release_on_its_registry() -> None:
+    images = [SERVICES[name]["image"] for name in PULLED]
+    assert [image for image in images if not PINNED.match(image)] == []
 
 
 def test_each_store_runs_as_its_images_own_user() -> None:
@@ -209,37 +184,16 @@ def test_each_store_runs_as_its_images_own_user() -> None:
     assert not [store for store in stores if "user" in store or "entrypoint" in store]
 
 
-def test_only_nginx_publishes_ports() -> None:
-    assert {name for name, service in SERVICES.items() if "ports" in service} == {"nginx"}
-
-
-def test_every_port_nginx_publishes_listens_on_the_hosts_loopback_alone() -> None:
-    assert {bind_address(entry) for entry in SERVICES["nginx"]["ports"]} == {"127.0.0.1"}
-
-
-def test_nginx_publishes_orbits_port_grafana_otlp_over_http_and_the_web_app() -> None:
-    published = {container_port(entry) for entry in SERVICES["nginx"]["ports"]}
-    assert published == {ServerSettings().port, 3000, 4318, WEB_PORT}
-
-
-def test_nginx_publishes_the_web_app_on_the_port_the_env_names_8433_by_default() -> None:
-    assert "127.0.0.1:${ORBIT_WEB_PORT:-8433}:8433" in SERVICES["nginx"]["ports"]
-    assert "ORBIT_WEB_PORT" in env_keys(ENV_EXAMPLE)
-    assert "ORBIT_WEB_PORT" not in set_keys(ENV_EXAMPLE)
-
-
-@pytest.mark.parametrize(
-    ("published", "parts"),
-    [
-        ("7433:7433", ("", "7433", "7433")),
-        ("${OTLP_BIND:-127.0.0.1}:4317:4317", ("${OTLP_BIND:-127.0.0.1}", "4317", "4317")),
-        ("127.0.0.1:${PORT:-3000}:3000", ("127.0.0.1", "${PORT:-3000}", "3000")),
-    ],
-)
-def test_a_published_port_reads_as_its_bind_host_port_and_container_port(
-    published: str, parts: tuple[str, str, str]
-) -> None:
-    assert tuple(published_part(published, part) for part in ("bind", "host", "container")) == parts
+def test_nginx_alone_publishes_ports_each_on_the_hosts_loopback() -> None:
+    port = ServerSettings().port
+    assert {name: service["ports"] for name, service in SERVICES.items() if "ports" in service} == {
+        "nginx": [
+            f"127.0.0.1:{port}:{port}",
+            "127.0.0.1:${GRAFANA_PORT:-3000}:3000",
+            "127.0.0.1:4318:4318",
+            f"127.0.0.1:${{ORBIT_WEB_PORT:-{WEB_PORT}}}:{WEB_PORT}",
+        ]
+    }
 
 
 def test_every_network_but_the_edge_is_internal() -> None:
@@ -255,33 +209,28 @@ def test_every_service_names_its_networks_so_none_joins_the_default_one() -> Non
     assert set().union(*map(networks, SERVICES)) == set(NETWORKS)
 
 
-@pytest.mark.parametrize("store", STORES)
-def test_orbit_and_its_agents_share_no_network_with_a_store(store: str) -> None:
-    assert not networks("orbit") & networks(store)
+def test_orbit_and_its_agents_share_no_network_with_a_store() -> None:
+    assert [store for store in STORES if networks("orbit") & networks(store)] == []
 
 
-@pytest.mark.parametrize(
-    ("client", "server"),
-    [
-        ("nginx", "orbit"),
-        ("nginx", "grafana"),
-        ("nginx", "otel-collector"),
-        ("nginx", "orbit-web"),
-        ("orbit-web", "orbit"),
-        ("orbit", "otel-collector"),
-        ("otel-collector", "tempo"),
-        ("otel-collector", "loki"),
-        ("otel-collector", "prometheus"),
-        ("tempo", "prometheus"),
-        ("prometheus", "otel-collector"),
-        ("prometheus", "loki"),
-        ("grafana", "prometheus"),
-        ("grafana", "tempo"),
-        ("grafana", "loki"),
-    ],
-)
-def test_each_service_shares_a_network_with_each_it_reaches(client: str, server: str) -> None:
-    assert networks(client) & networks(server)
+REACHED = {
+    "nginx": ["orbit", "grafana", "otel-collector", "orbit-web"],
+    "orbit-web": ["orbit"],
+    "orbit": ["otel-collector"],
+    "otel-collector": ["tempo", "loki", "prometheus"],
+    "tempo": ["prometheus"],
+    "prometheus": ["otel-collector", "loki"],
+    "grafana": ["prometheus", "tempo", "loki"],
+}
+
+
+def test_each_service_shares_a_network_with_each_it_reaches() -> None:
+    pairs = [(client, server) for client, servers in REACHED.items() for server in servers]
+    assert [pair for pair in pairs if not networks(pair[0]) & networks(pair[1])] == []
+
+
+def test_every_service_restarts_unless_you_stop_it() -> None:
+    assert {service["restart"] for service in SERVICES.values()} == {"unless-stopped"}
 
 
 def test_podman_compose_runs_each_service_in_a_container_of_its_own_rather_than_a_pod() -> None:
@@ -289,13 +238,9 @@ def test_podman_compose_runs_each_service_in_a_container_of_its_own_rather_than_
 
 
 def test_nginx_renders_its_whole_config_from_the_template_compose_mounts() -> None:
-    assert mount_targets(SERVICES["nginx"]) == {
-        "/etc/nginx/templates/nginx.conf.template": "./nginx/nginx.conf.template"
-    }
-    assert (
+    assert SERVICES["nginx"]["volumes"] == [
         "./nginx/nginx.conf.template:/etc/nginx/templates/nginx.conf.template:ro"
-        in (SERVICES["nginx"]["volumes"])
-    )
+    ]
     assert environment("nginx") == {
         "NGINX_ENTRYPOINT_LOCAL_RESOLVERS": "1",
         "NGINX_ENVSUBST_OUTPUT_DIR": "/etc/nginx",
@@ -306,11 +251,6 @@ def test_nginx_renders_its_whole_config_from_the_template_compose_mounts() -> No
 def test_nginx_runs_as_its_images_own_unprivileged_user() -> None:
     assert "/nginxinc/nginx-unprivileged:" in SERVICES["nginx"]["image"]
     assert "user" not in SERVICES["nginx"]
-
-
-def test_nginx_listens_on_each_port_compose_publishes_and_no_other() -> None:
-    listening = set(upstreams(block(NGINX, "stream"))) | set(upstreams(block(NGINX, "http")))
-    assert listening == {container_port(entry) for entry in SERVICES["nginx"]["ports"]}
 
 
 def test_nginx_passes_orbits_port_through_to_orbit_with_its_tls_untouched() -> None:
@@ -402,16 +342,9 @@ def test_the_web_app_mounts_only_the_ca_and_token_from_orbits_config_read_only()
     ]
 
 
-def test_the_web_app_mounts_neither_orbits_config_directory_nor_its_certificates_whole() -> None:
-    sources = set(mount_targets(SERVICES["orbit-web"]).values())
-    whole = {"./orbit-config", "./orbit-config/", "./orbit-config/certs", "./orbit-config/certs/"}
-    assert sources.isdisjoint(whole)
-
-
 def test_the_web_app_is_on_the_control_network_alone_after_orbit() -> None:
     assert SERVICES["orbit-web"]["networks"] == ["control"]
     assert SERVICES["orbit-web"]["depends_on"] == ["orbit"]
-    assert SERVICES["orbit-web"]["restart"] == "unless-stopped"
 
 
 def test_the_web_apps_healthcheck_asks_healthz_with_orbits_isolated_python() -> None:
@@ -425,17 +358,6 @@ def test_nginx_takes_only_otlp_paths_on_the_collectors_port() -> None:
     [collector] = [server for server in blocks(NGINX, "server") if "otel-collector" in server]
     assert re.findall(r"location\s+(\S+)", collector) == ["/v1/", "/"]
     assert "return 404;" in block(collector, "location /")
-
-
-def test_a_block_reads_up_to_its_own_closing_brace_past_comments_and_inner_blocks() -> None:
-    config = "http { # {\n server { listen 1; set $upstream x; } }\nstream { }\n"
-    assert block(config, "http") == " \n server { listen 1; set $upstream x; } "
-    assert upstreams(config) == {1: "x"}
-
-
-def test_a_block_left_open_is_reported() -> None:
-    with pytest.raises(AssertionError, match="no closing brace"):
-        blocks("http { server {", "http")
 
 
 def test_the_orbit_service_depends_on_the_runner_alone_which_setup_starts_first() -> None:
@@ -462,10 +384,6 @@ def test_no_service_defaults_a_variable_it_names_in_its_own_environment() -> Non
         for key, value in environment(name).items()
         if f"${{{key}" in str(value)
     ]
-
-
-def test_the_local_remote_trusts_the_ca_the_server_names() -> None:
-    assert load_remotes(CONFIG_EXAMPLE)["local"].ca == CONFIG_EXAMPLE["server"]["ca"]
 
 
 def test_no_service_runs_only_in_a_profile_as_podman_compose_tears_the_stack_down_to_run_one() -> (
@@ -559,10 +477,11 @@ def test_prometheus_labels_agents_metrics_with_orbits_resource_attributes() -> N
     assert {"orbit.role", "orbit.workspace.id", "orbit.task.id"} <= promoted
 
 
-def test_every_named_volume_orbit_mounts_is_declared() -> None:
-    sources = set(mount_targets(SERVICES["orbit"]).values())
+def test_every_named_volume_a_service_mounts_is_declared() -> None:
+    sources = {
+        source for service in SERVICES.values() for source in mount_targets(service).values()
+    }
     named = {source for source in sources if not source.startswith((".", "/", "~", "$"))}
-    assert {"orbit-state", "claude-login", "kiro-home", "kiro-login"} <= named
     assert named <= set(COMPOSE["volumes"])
 
 
@@ -574,20 +493,12 @@ def test_each_store_keeps_its_data_in_a_named_volume() -> None:
     assert mount_targets(SERVICES["grafana"])["/var/lib/grafana"] in volumes
 
 
-@pytest.mark.parametrize(
-    ("source", "url"),
-    [
-        ("prometheus", "http://prometheus:9090"),
-        ("tempo", "http://tempo:3200"),
-        ("loki", "http://loki:3100"),
-    ],
-)
-def test_grafanas_data_sources_reach_each_store(source: str, url: str) -> None:
-    by_uid = {entry["uid"]: entry for entry in DATASOURCES["datasources"]}
-    assert by_uid[source]["url"] == url
-
-
-def test_tempo_serves_grafana_on_the_port_its_data_source_names() -> None:
+def test_grafanas_data_sources_reach_each_store() -> None:
+    assert {entry["uid"]: entry["url"] for entry in DATASOURCES["datasources"]} == {
+        "prometheus": "http://prometheus:9090",
+        "tempo": "http://tempo:3200",
+        "loki": "http://loki:3100",
+    }
     assert TEMPO["server"]["http_listen_port"] == 3200
 
 
@@ -616,12 +527,6 @@ def test_each_dashboards_panels_have_unique_ids(path: Path) -> None:
     assert len(ids) == len(set(ids))
 
 
-def test_a_panel_inside_a_row_counts_among_the_dashboards_panels() -> None:
-    dashboard = {"panels": [{"id": 1, "panels": [{"id": 2, "datasource": {"uid": "loki"}}]}]}
-    assert [panel["id"] for panel in panels(dashboard)] == [1, 2]
-    assert datasource_uids(dashboard) == {"loki"}
-
-
 def row_panels(dashboard: Mapping[str, Any], title: str) -> dict[str, dict[str, Any]]:
     top = dashboard["panels"]
     start = next(index for index, panel in enumerate(top) if panel["title"] == title) + 1
@@ -636,19 +541,6 @@ def queries(panel: Mapping[str, Any]) -> list[str]:
 
 ORBIT_DASHBOARD: dict[str, Any] = json.loads((GRAFANA / "dashboards" / "orbit.json").read_text())
 AGENT_ANALYSIS = row_panels(ORBIT_DASHBOARD, "Agent analysis")
-
-
-def test_the_panels_under_a_row_end_at_the_next_row() -> None:
-    dashboard = {
-        "panels": [
-            {"type": "row", "title": "A"},
-            {"type": "stat", "title": "a"},
-            {"type": "row", "title": "B"},
-            {"type": "stat", "title": "b"},
-        ]
-    }
-    assert list(row_panels(dashboard, "A")) == ["a"]
-    assert list(row_panels(dashboard, "B")) == ["b"]
 
 
 def test_the_agent_analysis_row_holds_its_panels() -> None:
@@ -727,16 +619,6 @@ def query_labels(query: str) -> set[str]:
     return (grouped | matched) - {"le"}
 
 
-def test_a_querys_labels_come_from_its_grouping_clauses_and_matchers_without_le() -> None:
-    query = 'sum by (le, a, b) (rate(m{c="x", d=~"y"}[5m])) / sum by(e) (m)'
-    assert query_labels(query) == {"a", "b", "c", "d", "e"}
-
-
-def test_a_querys_labels_include_its_without_clauses_with_or_without_a_space() -> None:
-    query = "sum without (f) (m) / sum without(g) (m)"
-    assert query_labels(query) == {"f", "g"}
-
-
 @pytest.mark.parametrize("title", TOOL_CALL_PANELS)
 def test_each_tool_call_panel_uses_only_labels_orbits_tool_call_metrics_carry(title: str) -> None:
     [query] = queries(AGENT_ANALYSIS[title])
@@ -773,14 +655,8 @@ def test_grafanas_admin_password_comes_from_a_file_of_its_own() -> None:
     assert "PASSWORD" not in COMPOSE_TEXT.replace("GF_SECURITY_ADMIN_PASSWORD", "")
 
 
-@pytest.mark.parametrize("entry", ["deploy/grafana.env", ".env"])
-def test_the_files_setup_writes_secrets_to_are_kept_out_of_git(entry: str) -> None:
-    assert entry in GITIGNORE
-
-
-@pytest.mark.parametrize("entry", ["**/grafana.env", "**/.env"])
-def test_the_files_setup_writes_secrets_to_are_kept_out_of_the_image(entry: str) -> None:
-    assert entry in CONTAINERIGNORE
+def test_the_secrets_setup_writes_and_the_log_archive_are_kept_out_of_git() -> None:
+    assert {"deploy/grafana.env", ".env", "deploy/telemetry-archive/"} <= set(GITIGNORE)
 
 
 def test_every_variable_compose_reads_is_in_the_env_example() -> None:
@@ -788,22 +664,22 @@ def test_every_variable_compose_reads_is_in_the_env_example() -> None:
     assert compose_variables(COMPOSE_TEXT) <= documented
 
 
-def test_a_commented_variable_isnt_one_compose_reads() -> None:
-    assert compose_variables("# ${HIDDEN}\nimage: ${SHOWN:-x}\n") == {"SHOWN"}
+def test_the_env_example_sets_only_what_every_stack_needs_leaving_credentials_commented() -> None:
+    assert set(set_keys(ENV_EXAMPLE)) == {"UID", "GID", "ORBIT_PROJECTS", "GRAFANA_PORT"}
+    assert {"ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"} <= env_keys(ENV_EXAMPLE)
 
 
-@pytest.mark.parametrize("key", ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"])
-def test_the_env_example_leaves_each_credential_commented_out(key: str) -> None:
-    assert key in env_keys(ENV_EXAMPLE)
-    assert key not in set_keys(ENV_EXAMPLE)
+COMPOSE_DEFAULT = re.compile(r"\$\{([A-Z_]+):-([^}]*)\}")
+SAMPLE_PATHS = {"ORBIT_REGISTRIES_AUTH", "ORBIT_TELEMETRY_ARCHIVE"}
 
 
-def test_the_env_example_sets_no_password() -> None:
-    assert not [key for key in set_keys(ENV_EXAMPLE) if "PASSWORD" in key or "TOKEN" in key]
-
-
-def test_the_setup_script_is_executable() -> None:
-    assert os.access(SETUP, os.X_OK)
+def test_the_env_example_shows_the_default_compose_gives_each_setting_but_the_sample_paths() -> (
+    None
+):
+    defaults = dict(COMPOSE_DEFAULT.findall(COMPOSE_TEXT))
+    shown = dict(re.findall(r"^(?:# )?([A-Z_]+)=(.*)$", ENV_EXAMPLE, re.M))
+    settings = defaults.keys() - SAMPLE_PATHS
+    assert {name: shown[name] for name in settings} == {name: defaults[name] for name in settings}
 
 
 def test_the_readme_says_how_to_run_the_stack() -> None:
@@ -889,9 +765,8 @@ def install(sandbox: Path, name: str, script: str) -> None:
     path.chmod(0o755)
 
 
-@pytest.fixture
-def sandbox(tmp_path: Path) -> Path:
-    deploy = tmp_path / "deploy"
+def build_sandbox(root: Path) -> Path:
+    deploy = root / "deploy"
     deploy.mkdir()
     for name in (
         "setup.sh",
@@ -901,19 +776,24 @@ def sandbox(tmp_path: Path) -> Path:
         "config.example.toml",
     ):
         shutil.copy2(DEPLOY / name, deploy / name)
-    home = tmp_path / "home"
+    home = root / "home"
     home.mkdir()
     (home / ".gitconfig").write_text("[user]\n\tname = Ada\n\temail = ada@example.com\n")
-    (tmp_path / "bin").mkdir()
+    (root / "bin").mkdir()
     for tool in SETUP_TOOLS:
         found = shutil.which(tool)
         assert found is not None, tool
-        (tmp_path / "bin" / tool).symlink_to(found)
-    install(tmp_path, "podman-compose", FAKE_COMPOSE)
-    install(tmp_path, "podman", FAKE_PODMAN)
-    (tmp_path / "rootless").write_text("true")
-    (tmp_path / "running").write_text("")
-    return tmp_path
+        (root / "bin" / tool).symlink_to(found)
+    install(root, "podman-compose", FAKE_COMPOSE)
+    install(root, "podman", FAKE_PODMAN)
+    (root / "rootless").write_text("true")
+    (root / "running").write_text("")
+    return root
+
+
+@pytest.fixture
+def sandbox(tmp_path: Path) -> Path:
+    return build_sandbox(tmp_path)
 
 
 def put_runner_up(sandbox: Path, project: str) -> None:
@@ -966,18 +846,25 @@ def mode(path: Path) -> int:
     return stat.S_IMODE(path.stat().st_mode)
 
 
-def test_setup_writes_the_env_file_for_this_user_readable_by_them_alone(sandbox: Path) -> None:
-    run = run_setup(sandbox)
+@pytest.fixture(scope="module")
+def first_setup(tmp_path_factory: pytest.TempPathFactory) -> SetupRun:
+    """One first run of ``setup.sh`` for the tests that only read what it did."""
+    run = run_setup(build_sandbox(tmp_path_factory.mktemp("first-setup")))
     assert run.status == 0, run.output
-    env = set_keys((run.deploy / ".env").read_text())
+    return run
+
+
+def test_setup_writes_the_env_file_for_this_user_readable_by_them_alone(
+    first_setup: SetupRun,
+) -> None:
+    env = set_keys((first_setup.deploy / ".env").read_text())
     assert (env["UID"], env["GID"]) == (str(os.getuid()), str(os.getgid()))
-    assert mode(run.deploy / ".env") == 0o600
+    assert mode(first_setup.deploy / ".env") == 0o600
 
 
-def test_setup_names_a_projects_folder_in_home_and_makes_it(sandbox: Path) -> None:
-    run = run_setup(sandbox)
-    projects = sandbox / "home" / "orbit-projects"
-    assert set_keys((run.deploy / ".env").read_text())["ORBIT_PROJECTS"] == str(projects)
+def test_setup_names_a_projects_folder_in_home_and_makes_it(first_setup: SetupRun) -> None:
+    projects = first_setup.deploy.parent / "home" / "orbit-projects"
+    assert set_keys((first_setup.deploy / ".env").read_text())["ORBIT_PROJECTS"] == str(projects)
     assert projects.is_dir()
     assert mode(projects) == 0o700
 
@@ -1015,19 +902,14 @@ def test_setup_stops_when_the_projects_folder_isnt_an_absolute_path(sandbox: Pat
     assert run.compose == []
 
 
-def test_setup_says_to_clone_projects_into_the_folder_and_add_them_in_the_tui(
-    sandbox: Path,
+def test_setup_writes_a_random_grafana_password_readable_by_this_user_alone(
+    first_setup: SetupRun,
 ) -> None:
-    run = run_setup(sandbox)
-    assert f"git clone <url> {sandbox / 'home' / 'orbit-projects'}/" in run.output
-    assert "Workspaces" in run.output
-
-
-def test_setup_writes_a_random_grafana_password_readable_by_this_user_alone(sandbox: Path) -> None:
-    run = run_setup(sandbox)
-    password = set_keys((run.deploy / "grafana.env").read_text())["GF_SECURITY_ADMIN_PASSWORD"]
+    password = set_keys((first_setup.deploy / "grafana.env").read_text())[
+        "GF_SECURITY_ADMIN_PASSWORD"
+    ]
     assert re.fullmatch(r"[A-Za-z0-9]{24,}", password)
-    assert mode(run.deploy / "grafana.env") == 0o600
+    assert mode(first_setup.deploy / "grafana.env") == 0o600
 
 
 def test_setup_makes_a_new_password_each_time_it_writes_one(sandbox: Path) -> None:
@@ -1038,26 +920,17 @@ def test_setup_makes_a_new_password_each_time_it_writes_one(sandbox: Path) -> No
     assert grafana_env.read_text() != first
 
 
-def test_setup_writes_orbits_config_directory_from_the_example(sandbox: Path) -> None:
-    run = run_setup(sandbox)
-    config = run.deploy / "orbit-config"
+def test_setup_writes_orbits_config_directory_from_the_example(first_setup: SetupRun) -> None:
+    config = first_setup.deploy / "orbit-config"
     assert mode(config) == 0o700
-    assert (config / "config.toml").read_text() == (run.deploy / "config.example.toml").read_text()
+    assert (config / "config.toml").read_text() == (
+        first_setup.deploy / "config.example.toml"
+    ).read_text()
     assert mode(config / "config.toml") == 0o600
 
 
-def test_setup_has_orbit_make_the_token_after_the_build_and_before_the_certificates(
-    sandbox: Path,
-) -> None:
-    run = run_setup(sandbox)
-    assert run.status == 0, run.output
-    assert run.compose[:3] == [BUILD, START_RUNNER, TOKEN_ENSURE]
-    assert " certs " in run.compose[3]
-
-
-def test_setup_writes_no_token_itself(sandbox: Path) -> None:
-    run = run_setup(sandbox)
-    assert not (run.deploy / "orbit-config" / "token").exists()
+def test_setup_writes_no_token_itself(first_setup: SetupRun) -> None:
+    assert not (first_setup.deploy / "orbit-config" / "token").exists()
     assert not re.search(r">>?\s*orbit-config/token", SETUP.read_text())
 
 
@@ -1077,13 +950,17 @@ def test_setup_stops_when_podman_compose_made_the_ca_a_directory(sandbox: Path) 
     assert not [command for command in run.compose if " certs " in command]
 
 
-def test_setup_builds_the_image_then_makes_certificates_for_the_names_given(sandbox: Path) -> None:
+def test_setup_builds_starts_the_runner_makes_the_token_then_certificates_for_the_names_given(
+    sandbox: Path,
+) -> None:
     run = run_setup(sandbox, "orbit.example.lan", "192.168.1.20")
     certs = "podman-compose run --rm --no-deps --entrypoint orbit orbit certs init"
-    assert run.compose[0] == BUILD
-    assert run.compose[3] == (
-        f"{certs} {socket.gethostname()} orbit orbit.example.lan 192.168.1.20"
-    )
+    assert run.compose[:4] == [
+        BUILD,
+        START_RUNNER,
+        TOKEN_ENSURE,
+        f"{certs} {socket.gethostname()} orbit orbit.example.lan 192.168.1.20",
+    ]
 
 
 TOOLS_BUILD = (
@@ -1096,18 +973,32 @@ def claude_run() -> str:
     return CLAUDE_RUN.format(ids=f"{os.getuid()}:{os.getgid()}")
 
 
-def test_setup_builds_the_tools_image_before_checking_claudes_login(sandbox: Path) -> None:
-    run = run_setup(sandbox)
-    assert run.podman.index(TOOLS_BUILD) < len(run.podman) - 1
-    assert "auth status" in run.podman[-1]
-
-
-def test_setup_checks_claudes_login_last_in_the_tools_image_with_orbits_volume(
-    sandbox: Path,
+def test_setup_loads_the_images_then_checks_claudes_login_last_in_the_tools_image(
+    first_setup: SetupRun,
 ) -> None:
-    run = run_setup(sandbox)
-    assert run.podman[-1] == f"podman run --rm {claude_run()} auth status"
-    assert "podman-compose up -d" in run.output
+    podman = first_setup.podman
+    saves = [call for call in podman if call.startswith("podman save ")]
+    assert TOOLS_BUILD in podman
+    assert saves == [f"podman save localhost/{name}:latest" for name in LOADED]
+    assert first_setup.compose.count("podman-compose exec -T runner podman load") == len(LOADED)
+    assert podman[-1] == f"podman run --rm {claude_run()} auth status"
+
+
+def test_setup_ends_saying_how_to_add_projects_run_reach_and_rebuild_the_stack(
+    first_setup: SetupRun,
+) -> None:
+    ready, after_rebuild = first_setup.output.split("After each rebuild")
+    for step in (
+        f"git clone <url> {first_setup.deploy.parent / 'home' / 'orbit-projects'}/",
+        "Workspaces",
+        "podman-compose up -d",
+        "orbit-tui chat --connect wss://localhost:7433/ --ca orbit-config/certs/ca.pem"
+        " --token-file orbit-config/token",
+        "ssh -L 7433:127.0.0.1:7433 -L 3000:127.0.0.1:3000 -L 8433:127.0.0.1:8433",
+        "http://localhost:8433/",
+    ):
+        assert step in ready
+    assert "deploy/load-images.sh" in after_rebuild
 
 
 def test_setup_never_runs_claude_in_the_orbit_image(sandbox: Path) -> None:
@@ -1161,16 +1052,6 @@ def test_setup_reissues_the_server_certificate_for_new_names(sandbox: Path) -> N
     run = run_setup(sandbox, "orbit.example.lan")
     assert f"{CERTS_SERVER} {socket.gethostname()} orbit orbit.example.lan" in run.compose
     assert KEEP_ORBIT not in run.compose
-
-
-def test_setup_has_orbit_keep_the_server_certificates_names_adding_orbit(
-    sandbox: Path,
-) -> None:
-    (sandbox / "deploy" / "orbit-config" / "certs").mkdir(parents=True)
-    (sandbox / "deploy" / "orbit-config" / "certs" / "server.pem").write_text("cert")
-    run = run_setup(sandbox)
-    assert run.status == 0, run.output
-    assert [call for call in run.compose if CERTS_SERVER in call] == [KEEP_ORBIT]
 
 
 def test_setup_reads_no_certificate_itself() -> None:
@@ -1227,16 +1108,6 @@ def test_setup_starts_the_runner_when_only_another_projects_is_up(sandbox: Path)
     assert run.compose[:3] == [BUILD, START_RUNNER, TOKEN_ENSURE]
 
 
-def test_setup_loads_the_images_into_the_runner_before_checking_claudes_login(
-    sandbox: Path,
-) -> None:
-    run = run_setup(sandbox)
-    assert run.compose.count("podman-compose exec -T runner podman load") == 3
-    saves = [call for call in run.podman if call.startswith("podman save ")]
-    assert saves == [f"podman save localhost/{name}:latest" for name in LOADED]
-    assert run.podman.index(saves[-1]) < len(run.podman) - 1
-
-
 def test_setup_builds_the_bootstrap_image_from_the_chainguard_mirror_env_names(
     sandbox: Path,
 ) -> None:
@@ -1250,26 +1121,10 @@ def test_setup_builds_the_bootstrap_image_from_the_chainguard_mirror_env_names(
     ) in run.podman
 
 
-def test_setup_says_to_load_the_images_again_after_each_rebuild(sandbox: Path) -> None:
-    run = run_setup(sandbox)
-    assert "deploy/load-images.sh" in run.output.split("After each rebuild")[1]
-
-
 def test_setup_stops_when_the_build_fails(sandbox: Path) -> None:
     run = run_setup(sandbox, failing="build")
     assert run.status != 0
     assert run.compose == [BUILD]
-
-
-def test_setup_says_how_to_run_the_stack_and_its_tui_with_podman_compose(sandbox: Path) -> None:
-    run = run_setup(sandbox)
-    assert run.status == 0, run.output
-    assert "podman-compose up -d" in run.output
-    tui = (
-        "orbit-tui chat --connect wss://localhost:7433/ --ca orbit-config/certs/ca.pem"
-        " --token-file orbit-config/token"
-    )
-    assert tui in run.output
 
 
 def test_setup_stops_without_podman_compose(sandbox: Path) -> None:
@@ -1280,15 +1135,13 @@ def test_setup_stops_without_podman_compose(sandbox: Path) -> None:
     assert not (run.deploy / ".env").exists()
 
 
-def test_setup_maps_this_user_onto_rootless_podmans_containers(sandbox: Path) -> None:
-    run = run_setup(sandbox)
-    assert set_keys((run.deploy / ".env").read_text())["PODMAN_USERNS"] == "keep-id"
-
-
-def test_setup_maps_this_user_once_however_often_it_runs(sandbox: Path) -> None:
+def test_setup_maps_this_user_onto_rootless_podmans_containers_once_however_often_it_runs(
+    sandbox: Path,
+) -> None:
     run_setup(sandbox)
     run = run_setup(sandbox)
-    assert len(re.findall(r"^PODMAN_USERNS=", (run.deploy / ".env").read_text(), re.M)) == 1
+    settings = (run.deploy / ".env").read_text()
+    assert re.findall(r"^PODMAN_USERNS=(.*)$", settings, re.M) == ["keep-id"]
 
 
 @pytest.mark.parametrize("rootless", ["false", ""])
@@ -1304,26 +1157,10 @@ def test_setup_refuses_podman_that_isnt_rootless_writing_building_and_starting_n
     assert (run.compose, run.podman) == ([], [])
 
 
-def test_setup_says_how_to_reach_the_stack_over_ssh(sandbox: Path) -> None:
-    run = run_setup(sandbox)
-    assert "ssh -L 7433:127.0.0.1:7433 -L 3000:127.0.0.1:3000 -L 8433:127.0.0.1:8433" in run.output
-    assert "http://localhost:8433/" in run.output
-
-
 RETENTIONS = [
     ("loki", "RETENTION_PERIOD", "LOKI_RETENTION", "0s"),
     ("tempo", "BLOCK_RETENTION", "TEMPO_RETENTION", "876000h"),
 ]
-ARCHIVE = "${ORBIT_TELEMETRY_ARCHIVE:-./telemetry-archive}"
-DEFAULTED = re.compile(r"^\$\{(?P<name>\w+):-")
-
-
-def defaults_its_own_name(environment: Mapping[str, str]) -> list[str]:
-    return [
-        name
-        for name, value in environment.items()
-        if (found := DEFAULTED.match(str(value))) and found["name"] == name
-    ]
 
 
 @pytest.mark.parametrize(("service", "variable", "setting", "default"), RETENTIONS)
@@ -1373,23 +1210,9 @@ def test_tempo_keeps_traces_for_the_period_its_environment_gives() -> None:
     assert TEMPO["compactor"]["compaction"]["block_retention"] == "${BLOCK_RETENTION}"
 
 
-def test_prometheus_keeps_metrics_for_a_year_unless_a_setting_says_otherwise() -> None:
+def test_prometheus_keeps_metrics_for_a_hundred_years_unless_a_setting_says_otherwise() -> None:
     retention = "--storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-100y}"
     assert retention in SERVICES["prometheus"]["command"]
-
-
-def test_no_service_defaults_a_variable_from_a_setting_of_its_own_name() -> None:
-    named = {
-        name: defaults_its_own_name(service.get("environment") or {})
-        for name, service in SERVICES.items()
-    }
-    assert not {name: found for name, found in named.items() if found}
-
-
-def test_a_variable_defaulted_from_its_own_name_is_caught() -> None:
-    assert defaults_its_own_name({"COLORTERM": "${COLORTERM:-truecolor}", "A": "${B:-c}"}) == [
-        "COLORTERM"
-    ]
 
 
 def test_the_collector_archives_every_log_as_plain_json_lines_it_never_deletes() -> None:
@@ -1405,22 +1228,9 @@ def test_the_collector_archives_every_log_as_plain_json_lines_it_never_deletes()
     ]
 
 
-def test_the_collector_writes_the_archive_into_your_folder_as_your_user() -> None:
-    collector = SERVICES["otel-collector"]
-    assert mount_targets(collector)["/archive"] == ARCHIVE
-    assert collector["user"] == "${UID:-1000}:${GID:-1000}"
-
-
-def test_the_archive_is_kept_out_of_git_and_the_image() -> None:
-    assert "deploy/telemetry-archive/" in GITIGNORE
-    assert "**/telemetry-archive" in CONTAINERIGNORE
-
-
-def test_setup_makes_the_telemetry_archive_readable_by_you_alone(sandbox: Path) -> None:
-    run = run_setup(sandbox)
-    assert run.status == 0, run.output
-    assert (run.deploy / "telemetry-archive").is_dir()
-    assert mode(run.deploy / "telemetry-archive") == 0o700
+def test_setup_makes_the_telemetry_archive_readable_by_you_alone(first_setup: SetupRun) -> None:
+    assert (first_setup.deploy / "telemetry-archive").is_dir()
+    assert mode(first_setup.deploy / "telemetry-archive") == 0o700
 
 
 def test_setup_makes_the_archive_folder_env_names_under_home(sandbox: Path) -> None:
@@ -1430,8 +1240,3 @@ def test_setup_makes_the_archive_folder_env_names_under_home(sandbox: Path) -> N
     assert run.status == 0, run.output
     assert mode(sandbox / "home" / "telemetry") == 0o700
     assert not (run.deploy / "~").exists()
-
-
-def test_a_volume_whose_source_defaults_with_a_colon_is_read_whole() -> None:
-    service = {"volumes": ["${A:-./x}:/a", "${P:?set P}:${P}:ro", "named:/n", {"type": "bind"}]}
-    assert mount_targets(service) == {"/a": "${A:-./x}", "${P}": "${P:?set P}", "/n": "named"}

@@ -1,6 +1,7 @@
 # Prometheus in deploy/compose.yaml: orbit's and the agents' metrics arrive over OTLP from the
 # collector, Tempo's span metrics by remote write, and it scrapes the stack's own metrics; kept
-# on the prometheus-data volume for 15 days. See docs/telemetry/observability-stack.md.
+# on the prometheus-data volume for 100 years, unless PROMETHEUS_RETENTION says otherwise. See
+# docs/telemetry/observability-stack.md.
 
 global:
   scrape_interval: 15s

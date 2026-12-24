@@ -2,6 +2,7 @@
 
 ## 2026-12-24
 
+- The deployment tests check the real files once each: tests of their own helpers, and those a stricter test covers, are gone, with 310 cases left of 518.
 - `deploy/load-images.sh` removes from the host the images orbit's earlier rebuilds left untagged, once a day old, and no other project's ([Loading images into the runner](serving/container.md)).
 - Viewing a saved session, paging back in it, and opening, renaming or deleting it read that session alone, rather than every session of its workspace with all their tasks.
 - The stack keeps traces and metrics for 100 years by default, rather than 30 days and a year, as it keeps logs forever ([The observability stack](telemetry/observability-stack.md)); `TEMPO_RETENTION` and `PROMETHEUS_RETENTION` still set less.

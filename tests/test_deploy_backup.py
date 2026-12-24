@@ -1,4 +1,3 @@
-import os
 import shutil
 import stat
 import subprocess
@@ -13,7 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "deploy" / "backup.sh"
 HELPER = ROOT / "deploy" / "start-runner.sh"
 
-FAKE_COMPOSE = f"""#!{sys.executable}
+FAKE_COMPOSE = f"""#!{sys.executable} -IS
 import os, sys
 args = sys.argv[1:]
 with open(os.environ["BACKUP_LOG"], "a") as log:
@@ -31,23 +30,30 @@ if args[:1] == ["run"] and args[-3:] == ["db", "backup", "/backup/orbit.db"]:
 """podman-compose, logging each command and failing those holding ``FAIL``; a ``run`` of ``orbit db
 backup /backup/orbit.db`` copies the volume's database into ``/backup``."""
 
-FAKE_PODMAN = f"""#!{sys.executable}
-import os, sys
-args = sys.argv[1:]
-with open(os.environ["BACKUP_LOG"], "a") as log:
-    log.write("podman " + " ".join(args) + "\\n")
-if os.environ["FAIL"] and os.environ["FAIL"] in " ".join(args):
-    sys.exit(1)
-if args[:1] == ["ps"]:
-    filters = {{args[at + 1] for at, arg in enumerate(args) if arg == "--filter"}}
-    service = next(a.rsplit("=", 1)[1] for a in filters if a.startswith("label=com.docker"))
-    project = "label=io.podman.compose.project=" + os.environ["UP_IN"]
-    if project in filters and service in os.environ["RUNNING"].split():
-        print("id-" + service)
-elif args[:2] == ["volume", "exists"]:
-    sys.exit(0 if args[2] in os.environ["EXISTING"].split() else 1)
-elif args[:2] == ["volume", "export"]:
-    print("tar of " + args[2])
+FAKE_PODMAN = """#!/bin/sh
+printf 'podman %s\\n' "$*" >> "$BACKUP_LOG"
+case "$*" in
+    *"$FAIL"*) [ -n "$FAIL" ] && exit 1 ;;
+esac
+case "$*" in
+    ps*)
+        case " $* " in
+            *" --filter label=io.podman.compose.project=$UP_IN "*) ;;
+            *) exit 0 ;;
+        esac
+        for service in $RUNNING; do
+            case " $* " in
+                *" --filter label=com.docker.compose.service=$service "*) echo "id-$service" ;;
+            esac
+        done ;;
+    "volume exists "*)
+        case " $EXISTING " in
+            *" $3 "*) ;;
+            *) exit 1 ;;
+        esac ;;
+    "volume export "*) echo "tar of $3" ;;
+esac
+exit 0
 """
 """podman, logging each command and failing those holding ``FAIL``: ``ps`` lists each service
 ``RUNNING`` names for the compose project ``UP_IN`` names, and a volume exists when ``EXISTING``
@@ -75,9 +81,8 @@ class BackupRun:
     commands: list[str]
 
 
-@pytest.fixture
-def sandbox(tmp_path: Path) -> Path:
-    deploy = tmp_path / "deploy"
+def build_sandbox(root: Path) -> Path:
+    deploy = root / "deploy"
     deploy.mkdir()
     shutil.copy2(SCRIPT, deploy / SCRIPT.name)
     shutil.copy2(HELPER, deploy / HELPER.name)
@@ -85,10 +90,10 @@ def sandbox(tmp_path: Path) -> Path:
     (deploy / "orbit-config" / "token").write_text("t0ken")
     (deploy / ".env").write_text("UID=1000\n")
     (deploy / "grafana.env").write_text("GF_SECURITY_ADMIN_PASSWORD=x\n")
-    (tmp_path / "home").mkdir()
-    (tmp_path / "volume").mkdir()
-    (tmp_path / "volume" / "orbit.db").write_text("store")
-    bin_dir = tmp_path / "bin"
+    (root / "home").mkdir()
+    (root / "volume").mkdir()
+    (root / "volume" / "orbit.db").write_text("store")
+    bin_dir = root / "bin"
     bin_dir.mkdir()
     for tool in TOOLS:
         found = shutil.which(tool)
@@ -97,7 +102,12 @@ def sandbox(tmp_path: Path) -> Path:
     for name, script in (("podman-compose", FAKE_COMPOSE), ("podman", FAKE_PODMAN)):
         (bin_dir / name).write_text(script)
         (bin_dir / name).chmod(0o755)
-    return tmp_path
+    return root
+
+
+@pytest.fixture
+def sandbox(tmp_path: Path) -> Path:
+    return build_sandbox(tmp_path)
 
 
 @dataclass(frozen=True)
@@ -148,20 +158,29 @@ def find_backup(backups: Path) -> Path:
     return made
 
 
-def test_the_script_is_executable() -> None:
-    assert os.access(SCRIPT, os.X_OK)
+@dataclass(frozen=True)
+class MadeBackup:
+    run: BackupRun
+    folder: Path
 
 
-def test_a_backup_holds_the_database_each_volume_and_the_config(sandbox: Path) -> None:
-    run = run_backup(sandbox)
+@pytest.fixture(scope="module")
+def made_backup(tmp_path_factory: pytest.TempPathFactory) -> MadeBackup:
+    """One backup of a running stack for the tests that only read what it did."""
+    root = build_sandbox(tmp_path_factory.mktemp("made-backup"))
+    run = run_backup(root)
     assert run.status == 0, run.output
-    backup = find_backup(sandbox / "home" / "orbit-backups")
+    return MadeBackup(run, find_backup(root / "home" / "orbit-backups"))
+
+
+def test_a_backup_holds_the_database_each_volume_and_the_config(made_backup: MadeBackup) -> None:
+    backup = made_backup.folder
     assert (backup / "orbit.db").read_text() == "store"
     for volume in ALL_VOLUMES:
         assert (backup / f"{volume}.tar").read_text() == f"tar of deploy_{volume}\n"
     with tarfile.open(backup / "config.tar") as config:
         assert set(config.getnames()) >= {"orbit-config/token", ".env", "grafana.env"}
-    assert str(backup) in run.output
+    assert str(backup) in made_backup.run.output
 
 
 def test_the_volumes_orbit_rebuilds_are_left_out_of_a_backup(sandbox: Path) -> None:
@@ -173,21 +192,22 @@ def test_the_volumes_orbit_rebuilds_are_left_out_of_a_backup(sandbox: Path) -> N
     assert not [command for command in run.commands if any(v in command for v in rebuildable)]
 
 
-def test_a_backup_is_readable_by_you_alone_and_named_by_its_time(sandbox: Path) -> None:
-    run_backup(sandbox)
-    backup = find_backup(sandbox / "home" / "orbit-backups")
+def test_a_backup_is_readable_by_you_alone_and_named_by_its_time(made_backup: MadeBackup) -> None:
+    backup = made_backup.folder
     assert stat.S_IMODE(backup.stat().st_mode) == 0o700
     assert {stat.S_IMODE(path.stat().st_mode) for path in backup.iterdir()} == {0o600}
     assert len(backup.name) == len("20261128T120000")
     assert backup.name[8] == "T"
 
 
-def test_orbits_database_is_backed_up_with_orbit_in_a_one_off_container(sandbox: Path) -> None:
-    run = run_backup(sandbox)
-    [orbit] = [c for c in run.commands if c.startswith("podman-compose run")]
+def test_orbits_database_is_backed_up_with_orbit_in_a_one_off_container(
+    made_backup: MadeBackup,
+) -> None:
+    commands = made_backup.run.commands
+    [orbit] = [c for c in commands if c.startswith("podman-compose run")]
     assert "--rm --no-deps" in orbit
     assert orbit.endswith("--entrypoint orbit orbit db backup /backup/orbit.db")
-    assert "orbit-state" not in " ".join(run.commands)
+    assert "orbit-state" not in " ".join(commands)
 
 
 def test_the_runner_is_started_before_the_one_off_run_when_it_isnt_up(sandbox: Path) -> None:
@@ -198,10 +218,8 @@ def test_the_runner_is_started_before_the_one_off_run_when_it_isnt_up(sandbox: P
     assert up < orbit
 
 
-def test_a_runner_already_up_is_left_alone(sandbox: Path) -> None:
-    run = run_backup(sandbox)
-    assert run.status == 0, run.output
-    assert not [c for c in run.commands if c.startswith("podman-compose up")]
+def test_a_runner_already_up_is_left_alone(made_backup: MadeBackup) -> None:
+    assert not [c for c in made_backup.run.commands if c.startswith("podman-compose up")]
 
 
 def test_a_runner_up_in_another_project_doesnt_stop_the_runner_starting(sandbox: Path) -> None:

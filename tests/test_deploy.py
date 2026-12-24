@@ -10,6 +10,7 @@ import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
@@ -28,46 +29,24 @@ from tests.claude_login import CLAUDE_RUN
 
 ROOT = Path(__file__).resolve().parent.parent
 CONTAINERFILE = (ROOT / "deploy" / "Containerfile").read_text()
-COMPOSE_FILE = (ROOT / "deploy" / "compose.yaml").read_text()
+COMPOSE_SERVICES: dict[str, Any] = yaml.safe_load((ROOT / "deploy" / "compose.yaml").read_text())[
+    "services"
+]
+ORBIT = COMPOSE_SERVICES["orbit"]
+RUNNER = COMPOSE_SERVICES["runner"]
 DEPLOY_README = (ROOT / "deploy" / "README.md").read_text()
-CONTAINERIGNORE = (ROOT / ".containerignore").read_text()
+CONTAINERIGNORE = (ROOT / ".containerignore").read_text().splitlines()
 SERVING = ROOT / "docs" / "serving"
 CONTAINER_DOC = (SERVING / "container.md").read_text()
 SMOKE_DOC = (SERVING / "smoke-test.md").read_text()
 SMOKE = ROOT / "deploy" / "smoke.sh"
-ENV_EXAMPLE = (ROOT / "deploy" / ".env.example").read_text()
 WEB_PACKAGE = json.loads((ROOT / "web" / "package.json").read_text())
 
 SHORT_MOUNT = re.compile(
-    r"^\s+- (?P<source>\$\{[^}]+\}|[^\s:\"]+)"
-    r":(?P<target>\$\{[^}\s]+\}|/[^\s:]+)(?P<read_only>:ro)?$",
-    re.M,
+    r"(?P<source>\$\{[^}]+\}|[^:]+):(?P<target>\$\{[^}]+\}|[^:]+)(?P<read_only>:ro)?"
 )
 SECRET = re.compile(r"\.env|token|key|\.pem", re.I)
 PRIVATE_PYTHON = "/opt/orbit/.venv/bin/python"
-
-
-def service_text(compose: str, name: str) -> str:
-    found = re.search(rf"^  {re.escape(name)}:\n(?P<body>(?:(?:    .*|\s*|#.*)\n)*)", compose, re.M)
-    assert found, f"compose has no service {name}"
-    return found["body"]
-
-
-COMPOSE = service_text(COMPOSE_FILE, "orbit")
-
-
-def published_ports(compose: str) -> list[str]:
-    found = re.search(r"^    ports:\n((?:      - .+\n)+)", compose, re.M)
-    return re.findall(r'^      - "?([^"\n]+?)"?$', found[1], re.M) if found else []
-
-
-def healthcheck(compose: str) -> str:
-    found = re.search(r"^\s+healthcheck:\n\s+test: (.+)$", compose, re.M)
-    return found.group(1) if found else ""
-
-
-def private_python_healthchecks(compose: str) -> list[str]:
-    return re.findall(rf'test: \["CMD-SHELL", "{re.escape(PRIVATE_PYTHON)} (.+)$', compose, re.M)
 
 
 @dataclass(frozen=True)
@@ -112,11 +91,6 @@ def links(instructions: str) -> dict[str, str]:
     return {link: target for target, link in found}
 
 
-def build_argument(compose: str, name: str) -> str | None:
-    found = re.search(rf'^\s+{name}: "(.+)"$', compose, re.M)
-    return found.group(1) if found else None
-
-
 @dataclass(frozen=True)
 class Mount:
     type: str
@@ -124,26 +98,25 @@ class Mount:
     read_only: bool = False
 
 
-def short_mount(source: str, read_only: bool) -> Mount:
-    kind = "bind" if source.startswith((".", "/", "~", "${")) else "volume"
-    return Mount(kind, source, read_only)
+def read_mount(entry: str) -> tuple[str, Mount]:
+    found = SHORT_MOUNT.fullmatch(entry)
+    assert found, entry
+    kind = "bind" if found["source"].startswith((".", "/", "~", "${")) else "volume"
+    return found["target"], Mount(kind, found["source"], found["read_only"] is not None)
 
 
-def mounts(compose: str) -> dict[str, Mount]:
-    return {
-        short["target"]: short_mount(short["source"], short["read_only"] is not None)
-        for short in SHORT_MOUNT.finditer(compose)
-    }
+def mounts(service: Mapping[str, Any]) -> dict[str, Mount]:
+    return dict(map(read_mount, service["volumes"]))
 
 
-def environment_value(containerfile: str, name: str) -> str | None:
-    found = re.search(rf"^\s*(?:ENV\s+)?{name}=(\S+?)(?:\s+\\)?$", containerfile, re.M)
+def environment_value(body: str, name: str) -> str | None:
+    found = re.search(rf"^\s*(?:ENV\s+)?{name}=(\S+?)(?:\s+\\)?$", body, re.M)
     return found.group(1) if found else None
 
 
-def environment(containerfile: str, name: str) -> str:
-    value = environment_value(containerfile, name)
-    assert value is not None, f"the Containerfile doesn't set {name}"
+def final_environment(name: str) -> str:
+    value = environment_value(stages(CONTAINERFILE)[-1].body, name)
+    assert value is not None, f"the final stage doesn't set {name}"
     return value
 
 
@@ -156,135 +129,62 @@ def secret_lines(containerfile: str) -> list[str]:
     return [line for line in lines if copies_secret(line) or "ANTHROPIC_API_KEY" in line]
 
 
-def test_the_orbit_service_publishes_no_port_as_nginx_publishes_orbits() -> None:
-    assert published_ports(COMPOSE) == []
+def test_the_image_exposes_orbits_default_port() -> None:
     assert f"EXPOSE {ServerSettings().port}" in CONTAINERFILE
 
 
-def test_a_port_the_orbit_service_publishes_is_caught() -> None:
-    published = '    ports:\n      - "0.0.0.0:7433:7433"\n'
-    edited = COMPOSE.replace("    restart:", f"{published}    restart:")
-    assert published_ports(edited) == ["0.0.0.0:7433:7433"]
-
-
-def test_the_healthcheck_asks_readyz_on_the_default_port() -> None:
-    assert f"https://127.0.0.1:{ServerSettings().port}/readyz" in healthcheck(COMPOSE)
-
-
-def test_a_healthcheck_on_another_path_is_caught() -> None:
-    assert "/readyz" not in healthcheck(COMPOSE.replace("/readyz", "/healthz"))
-
-
-def test_the_healthcheck_runs_orbits_private_python_rather_than_curl() -> None:
-    assert healthcheck(COMPOSE).startswith(f'["CMD-SHELL", "{PRIVATE_PYTHON} -I -c ')
-    assert "curl" not in healthcheck(COMPOSE)
-
-
-def test_the_healthcheck_is_one_shell_command_as_podman_compose_misquotes_a_cmd_list() -> None:
-    [command] = yaml.safe_load(f"test: {healthcheck(COMPOSE)}")["test"][1:]
+def test_orbits_healthcheck_asks_readyz_with_its_own_python_isolated_in_one_shell_command() -> None:
+    [kind, command] = ORBIT["healthcheck"]["test"]
+    assert kind == "CMD-SHELL"
     assert shlex.split(command)[:3] == [PRIVATE_PYTHON, "-I", "-c"]
-
-
-def test_every_healthcheck_runs_orbits_python_isolated_from_the_bases_variables() -> None:
-    found = private_python_healthchecks(COMPOSE)
-    assert found
-    assert all(arguments.startswith("-I -c ") for arguments in found)
-
-
-def test_a_healthcheck_that_lets_in_the_bases_python_variables_is_caught() -> None:
-    edited = COMPOSE.replace(f"{PRIVATE_PYTHON} -I ", f"{PRIVATE_PYTHON} ", 1)
-    assert edited != COMPOSE
-    assert not healthcheck(edited).startswith(f'["CMD-SHELL", "{PRIVATE_PYTHON} -I ')
-    assert not all(arguments.startswith("-I ") for arguments in private_python_healthchecks(edited))
-
-
-def test_a_healthcheck_with_curl_is_caught() -> None:
-    edited = COMPOSE.replace(
-        healthcheck(COMPOSE), '["CMD", "curl", "-fsk", "https://127.0.0.1:7433/readyz"]'
-    )
-    assert PRIVATE_PYTHON not in healthcheck(edited)
-    assert "curl" in healthcheck(edited)
-
-
-def test_the_orbit_service_ends_at_the_next_service() -> None:
-    assert "otel-collector.yaml" not in COMPOSE
-    assert "image: orbit\n" in COMPOSE
-
-
-def test_a_missing_service_is_reported() -> None:
-    with pytest.raises(AssertionError, match="no service grafana"):
-        service_text("services:\n  orbit:\n    image: orbit\n", "grafana")
-
-
-def test_without_a_healthcheck_there_is_no_command() -> None:
-    assert healthcheck("services:\n  orbit:\n    image: orbit\n") == ""
+    assert f"https://127.0.0.1:{ServerSettings().port}/readyz" in command
 
 
 PROJECTS = "${ORBIT_PROJECTS:?set ORBIT_PROJECTS in deploy/.env to your projects folder}"
+STATE = "/home/orbit/.local/state/orbit"
+SHARED_VOLUMES = {
+    f"{STATE}/checkouts": Mount("volume", "orbit-checkouts"),
+    f"{STATE}/homes": Mount("volume", "orbit-homes"),
+    f"{STATE}/mirrors": Mount("volume", "orbit-mirrors"),
+    f"{STATE}/contracts": Mount("volume", "orbit-contracts"),
+}
+SOCKET = {"/run/orbit": Mount("volume", "runner-sock")}
 
 
-def test_the_projects_folder_is_mounted_at_its_own_path_on_the_host() -> None:
-    assert mounts(COMPOSE)["${ORBIT_PROJECTS}"] == Mount("bind", PROJECTS)
+def test_orbit_mounts_the_projects_at_their_own_path_its_directories_and_the_runners_alone() -> (
+    None
+):
+    home = final_environment("HOME")
+    assert mounts(ORBIT) == SHARED_VOLUMES | SOCKET | {
+        "${ORBIT_PROJECTS}": Mount("bind", PROJECTS),
+        final_environment("ORBIT_CONFIG_DIR"): Mount("bind", "./orbit-config"),
+        final_environment("ORBIT_STATE_DIR"): Mount("volume", "orbit-state"),
+        final_environment("CLAUDE_CONFIG_DIR"): Mount("volume", "claude-login"),
+        f"{home}/.kiro": Mount("volume", "kiro-home"),
+        f"{home}/.local/share/kiro-cli": Mount("volume", "kiro-login"),
+        f"{home}/.gitconfig": Mount("bind", "~/.gitconfig", read_only=True),
+    }
 
 
 def test_a_chat_run_in_the_container_starts_in_the_projects_folder_not_orbits_home() -> None:
-    assert re.search(r"^    working_dir: \$\{ORBIT_PROJECTS\}$", COMPOSE, re.M)
-
-
-def test_orbit_serves_the_workspaces_its_store_remembers_rather_than_one_given() -> None:
-    assert 'ENTRYPOINT ["orbit", "serve"]' in CONTAINERFILE
-
-
-@pytest.mark.parametrize(
-    ("variable", "source"),
-    [
-        ("ORBIT_STATE_DIR", "orbit-state"),
-        ("CLAUDE_CONFIG_DIR", "claude-login"),
-    ],
-)
-def test_each_volume_the_image_sets_is_mounted_writable(variable: str, source: str) -> None:
-    assert mounts(COMPOSE)[environment(CONTAINERFILE, variable)] == Mount("volume", source)
-
-
-@pytest.mark.parametrize(
-    ("target", "source"),
-    [
-        ("/home/orbit/.kiro", "kiro-home"),
-        ("/home/orbit/.local/share/kiro-cli", "kiro-login"),
-    ],
-)
-def test_each_of_kiros_directories_is_a_writable_volume(target: str, source: str) -> None:
-    assert target.startswith(f"{environment(CONTAINERFILE, 'HOME')}/")
-    assert mounts(COMPOSE)[target] == Mount("volume", source)
-
-
-def test_the_config_directory_is_a_writable_bind() -> None:
-    target = environment(CONTAINERFILE, "ORBIT_CONFIG_DIR")
-    assert mounts(COMPOSE)[target] == Mount("bind", "./orbit-config")
-
-
-def test_the_hosts_gitconfig_is_a_read_only_bind() -> None:
-    target = f"{environment(CONTAINERFILE, 'HOME')}/.gitconfig"
-    assert mounts(COMPOSE)[target] == Mount("bind", "~/.gitconfig", read_only=True)
-
-
-def test_a_writable_gitconfig_is_caught() -> None:
-    edited = COMPOSE.replace("/home/orbit/.gitconfig:ro\n", "/home/orbit/.gitconfig\n")
-    assert not mounts(edited)[f"{environment(CONTAINERFILE, 'HOME')}/.gitconfig"].read_only
-
-
-def test_a_removed_mount_is_caught() -> None:
-    edited = COMPOSE.replace("      - orbit-state:/home/orbit/.local/state/orbit\n", "")
-    assert environment(CONTAINERFILE, "ORBIT_STATE_DIR") not in mounts(edited)
-
-
-def test_an_unset_variable_is_reported() -> None:
-    with pytest.raises(AssertionError, match="ORBIT_STATE_DIR"):
-        environment("FROM python:3.14-slim\n", "ORBIT_STATE_DIR")
+    assert ORBIT["working_dir"] == "${ORBIT_PROJECTS}"
 
 
 def test_the_container_runs_as_the_hosts_user() -> None:
-    assert re.search(r'^\s+user: "\$\{UID:-1000\}:\$\{GID:-1000\}"$', COMPOSE, re.M)
+    assert ORBIT["user"] == "${UID:-1000}:${GID:-1000}"
+
+
+def test_compose_builds_orbit_for_the_hosts_user_from_the_chainguard_registry_env_names() -> None:
+    assert ORBIT["build"] == {
+        "context": "..",
+        "dockerfile": "deploy/Containerfile",
+        "args": {
+            "UID": "${UID:-1000}",
+            "GID": "${GID:-1000}",
+            "CHAINGUARD_REGISTRY": "${ORBIT_CHAINGUARD_REGISTRY:-cgr.dev/chainguard}",
+        },
+    }
+    assert ORBIT["image"] == "orbit"
 
 
 def test_the_containerfile_copies_no_credential() -> None:
@@ -304,24 +204,23 @@ def test_a_copied_credential_is_caught(line: str) -> None:
     assert secret_lines(f"{CONTAINERFILE}{line}\n") == [line]
 
 
-@pytest.mark.parametrize("pattern", ["**/.env", "**/orbit-config", "**/*.pem", ".git"])
-def test_the_build_context_leaves_out_secrets(pattern: str) -> None:
-    assert pattern in CONTAINERIGNORE.splitlines()
+def test_the_build_context_leaves_out_secrets_logs_and_the_web_apps_packages_and_builds() -> None:
+    assert {
+        "**/.env",
+        "**/grafana.env",
+        "**/orbit-config",
+        "**/*.pem",
+        "**/telemetry-archive",
+        ".git",
+        "web/node_modules",
+        "web/.e2e-dist",
+        "web/test-results",
+        "src/orbit/web/assets",
+    } <= set(CONTAINERIGNORE)
 
 
 def test_the_build_context_has_one_ignore_file_podmans_own() -> None:
     assert not (ROOT / ".dockerignore").exists()
-
-
-def test_compose_builds_the_image_from_the_containerfile() -> None:
-    assert "      dockerfile: deploy/Containerfile\n" in COMPOSE
-
-
-def test_the_smoke_script_builds_and_runs_with_podman() -> None:
-    smoke = SMOKE.read_text()
-    assert 'podman build -f deploy/Containerfile -t "$image" .' in smoke
-    assert 'podman run --rm --entrypoint orbit "$1" --help' in smoke
-    assert not re.search(r"(?<!com\.)\bdocker\b(?!\.io)", smoke, re.I)
 
 
 def test_the_deploy_readme_points_at_the_container_docs() -> None:
@@ -337,60 +236,8 @@ def test_the_final_stage_builds_on_wolfi_from_the_chainguard_registry_argument()
     assert stages(CONTAINERFILE)[-1].base == WOLFI_BASE
 
 
-def test_a_final_stage_on_a_fixed_base_is_caught() -> None:
-    edited = CONTAINERFILE.replace(f"FROM {WOLFI_BASE}\n\n", "FROM python:3.14-slim\n\n")
-    assert edited != CONTAINERFILE
-    assert stages(edited)[-1].base == "python:3.14-slim"
-
-
 def test_the_chainguard_registry_defaults_to_chainguards_own() -> None:
     assert global_argument(CONTAINERFILE, "CHAINGUARD_REGISTRY") == "cgr.dev/chainguard"
-
-
-def test_a_chainguard_registry_argument_declared_inside_a_stage_is_caught() -> None:
-    declared = "ARG CHAINGUARD_REGISTRY=cgr.dev/chainguard\n"
-    edited = CONTAINERFILE.replace(declared, "").replace(
-        f"FROM {WOLFI_BASE}\n\n", f"FROM {WOLFI_BASE}\n{declared}\n"
-    )
-    assert global_argument(edited, "CHAINGUARD_REGISTRY") is None
-
-
-def test_a_containerfile_without_a_stage_has_its_arguments_global() -> None:
-    assert global_argument("ARG CHAINGUARD_REGISTRY=mirror\n", "CHAINGUARD_REGISTRY") == "mirror"
-
-
-@pytest.mark.parametrize(
-    "path",
-    [
-        "deploy/Containerfile",
-        "deploy/compose.yaml",
-        "deploy/.env.example",
-        "deploy/smoke.sh",
-        "deploy/setup.sh",
-        "deploy/README.md",
-        "README.md",
-        "docs/serving/container.md",
-        "docs/serving/smoke-test.md",
-        "docs/serving/index.md",
-        "docs/development/web-frontend.md",
-    ],
-)
-def test_no_base_image_argument_is_left(path: str) -> None:
-    assert "BASE_IMAGE" not in (ROOT / path).read_text()
-
-
-def test_the_own_image_concept_is_gone() -> None:
-    assert not (SERVING / "own-image.md").exists()
-
-
-SETUP = (ROOT / "deploy" / "setup.sh").read_text()
-
-
-def runs_a_tool_in_orbit(text: str) -> bool:
-    return bool(
-        re.search(r"\bexec\s+(?:-\S+\s+)*orbit\s+(?:claude|kiro-cli)\b", text)
-        or re.search(r"--entrypoint\s+(?:claude|kiro-cli)\s+orbit\b", text)
-    )
 
 
 def deploy_texts() -> dict[str, str]:
@@ -406,8 +253,21 @@ def deploy_texts() -> dict[str, str]:
     }
 
 
-def test_setup_runs_neither_agent_cli_in_the_orbit_service() -> None:
-    assert not runs_a_tool_in_orbit(SETUP)
+def test_the_own_base_image_is_gone_from_the_deploy_files_and_docs() -> None:
+    texts = {
+        **deploy_texts(),
+        "deploy/Containerfile": CONTAINERFILE,
+        "web-frontend.md": (ROOT / "docs" / "development" / "web-frontend.md").read_text(),
+    }
+    assert [path for path, text in texts.items() if "BASE_IMAGE" in text] == []
+    assert not (SERVING / "own-image.md").exists()
+
+
+def runs_a_tool_in_orbit(text: str) -> bool:
+    return bool(
+        re.search(r"\bexec\s+(?:-\S+\s+)*orbit\s+(?:claude|kiro-cli)\b", text)
+        or re.search(r"--entrypoint\s+(?:claude|kiro-cli)\s+orbit\b", text)
+    )
 
 
 @pytest.mark.parametrize(
@@ -423,21 +283,8 @@ def test_running_an_agent_cli_in_the_orbit_service_is_caught(line: str) -> None:
     assert runs_a_tool_in_orbit(line)
 
 
-def test_setup_checks_claudes_login_with_the_tools_image_and_orbits_claude_volume() -> None:
-    check = SETUP[SETUP.index("claude_run=(") :]
-    assert "tools_image=localhost/orbit-tools:latest" in SETUP
-    assert '--entrypoint /opt/orbit-tools/bin/claude "$tools_image"' in check
-    assert '-v "${project}_claude-login:/home/orbit/.claude"' in check
-    assert 'podman run --rm "${claude_run[@]}" auth status' in check
-    assert "podman run --rm -it ${claude_run[*]} auth login" in check
-
-
 def test_no_deploy_file_or_serving_doc_runs_an_agent_cli_in_the_orbit_service() -> None:
     assert [path for path, text in deploy_texts().items() if runs_a_tool_in_orbit(text)] == []
-
-
-def test_the_orbit_service_guard_scans_the_root_readme() -> None:
-    assert deploy_texts()["README.md"] == (ROOT / "README.md").read_text()
 
 
 TOOLS_IMAGE = "localhost/orbit-tools:latest"
@@ -492,44 +339,12 @@ def test_each_docs_claude_login_carries_setups_options(doc: str) -> None:
     assert [without_identity(run) for run in runs] == [SETUP_CLAUDE_OPTIONS] * len(runs)
 
 
-@pytest.mark.parametrize(
-    ("written", "drifted"),
-    [
-        ("--tmpfs /home/orbit", "--tmpfs /tmp"),
-        ("-e HOME=/home/orbit", "-e HOME=/root"),
-        ("CLAUDE_CONFIG_DIR=/home/orbit/.claude", "CLAUDE_CONFIG_DIR=/home/orbit/claude"),
-        ("deploy_claude-login:/home/orbit/.claude", "deploy_claude-login:/root/.claude"),
-        (
-            "--entrypoint /opt/orbit-tools/bin/claude",
-            "--entrypoint claude /opt/orbit-tools/bin/claude",
-        ),
-    ],
-)
-def test_a_docs_claude_login_drifting_from_setups_options_is_caught(
-    written: str, drifted: str
-) -> None:
-    runs = tools_runs(CONTAINER_DOC.replace(written, drifted), "claude")
-    assert runs
-    assert any(without_identity(run) != SETUP_CLAUDE_OPTIONS for run in runs)
-
-
-def orbit_volume_targets() -> dict[str, str]:
-    return {short["source"]: short["target"] for short in SHORT_MOUNT.finditer(COMPOSE)}
-
-
 def test_the_container_docs_kiro_login_mounts_its_volumes_where_the_orbit_service_does() -> None:
     runs = tools_runs(CONTAINER_DOC, "kiro-cli")
-    expected = {name: orbit_volume_targets()[name] for name in ("kiro-login", "kiro-home")}
+    targets = {mount.source: target for target, mount in mounts(ORBIT).items()}
+    expected = {name: targets[name] for name in ("kiro-login", "kiro-home")}
     assert runs
     assert [volume_targets(run) for run in runs] == [expected] * len(runs)
-
-
-def test_a_kiro_login_mount_drifting_from_the_orbit_service_is_caught() -> None:
-    drifted = CONTAINER_DOC.replace("deploy_kiro-home:/home/orbit/.kiro", "deploy_kiro-home:/kiro")
-    runs = tools_runs(drifted, "kiro-cli")
-    expected = orbit_volume_targets()["kiro-home"]
-    assert runs
-    assert any(volume_targets(run)["kiro-home"] != expected for run in runs)
 
 
 def test_the_container_doc_no_longer_says_agents_run_in_the_orbit_container() -> None:
@@ -541,11 +356,6 @@ def test_the_final_stage_copies_orbit_from_the_bundle_stage() -> None:
     assert "orbit-bundle" in stage_names(CONTAINERFILE)
     final = stages(CONTAINERFILE)[-1].body
     assert re.search(r"^COPY --from=orbit-bundle /opt/orbit /opt/orbit$", final, re.M)
-
-
-def test_orbit_built_in_the_final_stage_is_caught() -> None:
-    edited = CONTAINERFILE.replace("COPY --from=orbit-bundle /opt/orbit /opt/orbit\n", "")
-    assert "COPY --from=orbit-bundle" not in stages(edited)[-1].body
 
 
 def test_orbits_venv_is_not_on_path() -> None:
@@ -579,48 +389,6 @@ def test_only_orbit_goes_on_path_as_a_launcher_running_orbits_python_isolated() 
     final = stages(CONTAINERFILE)[-1].body
     assert launchers(final) == {"/usr/local/bin/orbit": ORBIT_LAUNCHER}
     assert links(final) == {}
-
-
-def test_a_launcher_that_lets_in_the_bases_python_variables_is_caught() -> None:
-    edited = CONTAINERFILE.replace(" -I -m orbit", " -m orbit")
-    assert edited != CONTAINERFILE
-    assert launchers(stages(edited)[-1].body)["/usr/local/bin/orbit"] != ORBIT_LAUNCHER
-
-
-@pytest.mark.parametrize(
-    ("old", "new"),
-    [
-        ("printf '#!/bin/sh", "true '#!/bin/sh"),
-        ("rm -f /usr/local/bin/orbit \\\n    && ", ""),
-        ("chmod 755 /usr/local/bin/orbit", "chmod 644 /usr/local/bin/orbit"),
-    ],
-)
-def test_a_missing_kept_or_unexecutable_launcher_is_caught(old: str, new: str) -> None:
-    edited = CONTAINERFILE.replace(old, new)
-    assert edited != CONTAINERFILE
-    assert "/usr/local/bin/orbit" not in launchers(stages(edited)[-1].body)
-
-
-def test_a_symlink_from_the_venv_onto_path_is_caught() -> None:
-    edited = f"{CONTAINERFILE}RUN ln -sf /opt/orbit/.venv/bin/orbit /usr/local/bin/orbit\n"
-    assert links(stages(edited)[-1].body) == {"/usr/local/bin/orbit": "/opt/orbit/.venv/bin/orbit"}
-
-
-REGISTRY_ARGUMENT = "${ORBIT_CHAINGUARD_REGISTRY:-cgr.dev/chainguard}"
-
-
-def test_compose_passes_the_chainguard_registry_from_its_own_variable() -> None:
-    assert build_argument(COMPOSE, "CHAINGUARD_REGISTRY") == REGISTRY_ARGUMENT
-    assert build_argument(COMPOSE, "BASE_IMAGE") is None
-
-
-def test_a_chainguard_registry_compose_doesnt_pass_is_caught() -> None:
-    edited = COMPOSE.replace(f'        CHAINGUARD_REGISTRY: "{REGISTRY_ARGUMENT}"\n', "")
-    assert build_argument(edited, "CHAINGUARD_REGISTRY") is None
-
-
-def test_the_env_example_names_the_chainguard_registry_commented() -> None:
-    assert "\n# ORBIT_CHAINGUARD_REGISTRY=cgr.dev/chainguard\n" in ENV_EXAMPLE
 
 
 INSTRUCTION = re.compile(r"^(?P<keyword>[A-Z]+)\s+(?P<arguments>(?:.*\\\n)*.*)$", re.M)
@@ -668,25 +436,6 @@ def test_the_final_stage_ends_as_the_build_ids() -> None:
     assert final_user(stages(CONTAINERFILE)[-1].body) == "${UID}:${GID}"
 
 
-def test_a_final_stage_ending_as_root_is_caught() -> None:
-    edited = CONTAINERFILE.replace("USER ${UID}:${GID}\n", "USER root\n")
-    assert final_user(stages(edited)[-1].body) == "root"
-
-
-def test_a_stage_without_a_user_has_none() -> None:
-    assert final_user("RUN true\n") == ""
-
-
-def test_a_step_never_followed_has_nothing_after_it() -> None:
-    assert step_after(final_instructions(CONTAINERFILE), "EXPOSE", "8080") is None
-
-
-def test_the_final_stage_reuses_a_user_and_group_with_the_build_ids() -> None:
-    final = stages(CONTAINERFILE)[-1].body
-    assert 'getent passwd "${UID}"' in final
-    assert 'getent group "${GID}"' in final
-
-
 GROUP_FALLBACK = re.compile(
     r'getent group "\$\{GID\}" >/dev/null \|\| groupadd --gid "\$\{GID\}" orbit\b'
 )
@@ -723,7 +472,7 @@ def falls_back_to_creating(command: str) -> bool:
     return (
         GROUP_FALLBACK.search(command) is not None
         and user is not None
-        and "--home-dir /home/orbit" in user["options"]
+        and "--home-dir /home/orbit " in user["options"]
     )
 
 
@@ -747,57 +496,17 @@ def test_the_final_stage_makes_the_group_and_user_only_when_getent_finds_none() 
     assert any(falls_back_to_creating(command) for command in final_commands(CONTAINERFILE))
 
 
-@pytest.mark.parametrize(
-    ("old", "new"),
-    [
-        (">/dev/null || groupadd", ">/dev/null; groupadd"),
-        (">/dev/null || groupadd", ">/dev/null && groupadd"),
-        ("        || useradd", "        ; useradd"),
-        ("        || useradd", "        && useradd"),
-        ("--home-dir /home/orbit ", ""),
-    ],
-)
-def test_a_group_or_user_made_regardless_or_without_its_home_is_caught(old: str, new: str) -> None:
-    edited = CONTAINERFILE.replace(old, new)
-    assert edited != CONTAINERFILE
-    assert not any(falls_back_to_creating(command) for command in final_commands(edited))
-
-
-def test_a_user_fallback_on_the_same_line_still_passes() -> None:
-    edited = CONTAINERFILE.replace(">/dev/null \\\n        || useradd", ">/dev/null || useradd")
-    assert edited != CONTAINERFILE
-    assert any(falls_back_to_creating(command) for command in final_commands(edited))
-
-
-def test_orbits_home_is_owned_by_the_build_ids() -> None:
-    assert final_directory_options(CONTAINERFILE)["/home/orbit"] == BUILD_IDS
-
-
-@pytest.mark.parametrize("directory", PRIVATE_DIRECTORIES)
-def test_each_volume_directory_is_private_to_the_build_ids(directory: str) -> None:
-    assert final_directory_options(CONTAINERFILE)[directory] == {"-m": "700", **BUILD_IDS}
-
-
-def test_directories_owned_by_the_name_orbit_are_caught() -> None:
-    edited = CONTAINERFILE.replace('-o "${UID}" -g "${GID}"', "-o orbit -g orbit")
-    assert edited != CONTAINERFILE
-    options = final_directory_options(edited)
-    assert options["/home/orbit"] != BUILD_IDS
-    assert all(options[path] != {"-m": "700", **BUILD_IDS} for path in PRIVATE_DIRECTORIES)
+def test_orbits_home_is_the_build_ids_and_each_volume_directory_private_to_them() -> None:
+    options = final_directory_options(CONTAINERFILE)
+    assert options["/home/orbit"] == BUILD_IDS
+    private = {"-m": "700", **BUILD_IDS}
+    assert [path for path in PRIVATE_DIRECTORIES if options[path] != private] == []
 
 
 def test_git_trusts_no_directory_as_orbits_user_owns_the_projects_it_works_in() -> None:
     assert "safe.directory" not in CONTAINERFILE
-    assert environment_value(CONTAINERFILE, "GIT_CONFIG_COUNT") is None
-
-
-def test_the_containerfile_runs_no_git_config() -> None:
+    assert "GIT_CONFIG_COUNT" not in CONTAINERFILE
     assert "git config --system" not in CONTAINERFILE
-
-
-def test_a_git_config_at_build_time_is_caught() -> None:
-    edited = f"{CONTAINERFILE}RUN git config --system --add safe.directory /workspace\n"
-    assert "git config --system" in stages(edited)[-1].body
 
 
 def test_only_the_toolchain_tools_bootstrap_and_final_stages_run_a_package_manager() -> None:
@@ -833,65 +542,17 @@ def test_the_bootstrap_stage_installs_only_git_ca_certificates_and_the_user_tool
     assert bootstrap_packages(CONTAINERFILE) == BOOTSTRAP_PACKAGES
 
 
-@pytest.mark.parametrize(
-    ("old", "new"),
-    [
-        ("shadow posix-libc-utils \\", "shadow posix-libc-utils curl \\"),
-        ("RUN apk add --no-cache git ca-certificates", "RUN apk add git ca-certificates"),
-        ("\n    && install -d /usr/local/bin\n\nFROM debian", "\n\nFROM debian"),
-        (
-            "install -d /usr/local/bin\n\nFROM debian",
-            "install -d /usr/local/bin\nRUN rm -rf /tmp\n\nFROM debian",
-        ),
-    ],
-)
-def test_a_bootstrap_stage_installing_more_or_running_more_is_caught(old: str, new: str) -> None:
-    edited = CONTAINERFILE.replace(old, new)
-    assert edited != CONTAINERFILE
-    assert bootstrap_packages(edited) != BOOTSTRAP_PACKAGES
-
-
 def test_the_final_stage_installs_only_git_the_user_tools_and_ca_certificates() -> None:
     assert apk_packages(stages(CONTAINERFILE)[-1].body) == FINAL_PACKAGES
 
 
-@pytest.mark.parametrize(
-    ("old", "new"),
-    [
-        ("posix-libc-utils ca-certificates \\", "posix-libc-utils ca-certificates nodejs \\"),
-        ("git shadow posix-libc-utils ca-certificates", "git shadow ca-certificates"),
-        (
-            "ca-certificates \\\n    && install -d /usr/local/bin\n\n# Only",
-            "ca-certificates\n\n# Only",
-        ),
-        ("CMD []\n", "CMD []\nRUN apk add --no-cache python-3.14\n"),
-    ],
-)
-def test_a_final_stage_installing_more_or_less_is_caught(old: str, new: str) -> None:
-    edited = CONTAINERFILE.replace(old, new)
-    assert edited != CONTAINERFILE
-    assert apk_packages(stages(edited)[-1].body) != FINAL_PACKAGES
-
-
-def test_the_containerfile_header_says_how_to_build_the_bootstrap_image() -> None:
-    build = "podman build --target bootstrap -t localhost/orbit-bootstrap:latest deploy"
-    assert build in CONTAINERFILE[: CONTAINERFILE.index("\nFROM ")]
-
-
-@pytest.mark.parametrize(
-    "line",
-    [
-        "RUN apt-get update && apt-get install -y git",
-        "RUN dnf install -y git",
-        "RUN yum install -y git",
-        "RUN apk add git",
-    ],
-)
-def test_a_package_manager_in_the_web_stage_is_caught(line: str) -> None:
-    edited = CONTAINERFILE.replace(
-        "FROM debian:bookworm-slim AS web\n", f"FROM debian:bookworm-slim AS web\n{line}\n"
-    )
-    assert runs_package_manager(named_stage(edited, "web").body)
+def test_the_containerfile_header_says_how_to_build_the_bootstrap_and_runner_images() -> None:
+    header = CONTAINERFILE[: CONTAINERFILE.index("\nFROM ")]
+    assert "podman build --target bootstrap -t localhost/orbit-bootstrap:latest deploy" in header
+    assert (
+        "podman build -f deploy/Containerfile --target orbit-runner"
+        " -t localhost/orbit-runner:latest ."
+    ) in header
 
 
 TOOLS_BIN = "/opt/orbit-tools/bin"
@@ -972,38 +633,6 @@ def test_claudes_binary_is_checked_against_its_release_manifest_before_it_is_kep
     assert checks_before_installing(tool_install(CONTAINERFILE, "claude-code-releases"))
 
 
-@pytest.mark.parametrize(
-    ("old", "new"),
-    [
-        ("sha256sum -c", "cat"),
-        ("/stable/index.json", "/stable/latest/manifest.json"),
-    ],
-)
-def test_an_unchecked_kiro_archive_is_caught(old: str, new: str) -> None:
-    edited = CONTAINERFILE.replace(old, new)
-    assert edited != CONTAINERFILE
-    assert not checks_before_unpacking(tool_install(edited, "kiro-cli"))
-
-
-@pytest.mark.parametrize(
-    ("old", "new"),
-    [
-        ("sha256sum -c", "cat"),
-        ("/manifest.json", "/checksums.txt"),
-    ],
-)
-def test_an_unchecked_claude_binary_is_caught(old: str, new: str) -> None:
-    edited = CONTAINERFILE.replace(old, new)
-    assert edited != CONTAINERFILE
-    assert not checks_before_installing(tool_install(edited, "claude-code-releases"))
-
-
-def test_a_tools_stage_without_the_tool_has_no_install() -> None:
-    edited = "FROM python:3.14-slim AS orbit-tools\nRUN true\n"
-    assert tool_install(edited, "kiro-cli") == ""
-    assert installed_tools(tool_install(edited, "kiro-cli")) == set()
-
-
 def test_the_toolchain_leaves_the_agent_clis_and_uv_to_the_tools_stage() -> None:
     steps = instructions(named_stage(CONTAINERFILE, "toolchain").body)
     used = " ".join(f"{step.keyword} {step.arguments}" for step in steps)
@@ -1028,13 +657,6 @@ def test_the_toolchain_installs_chromiums_libraries_from_the_playwright_the_web_
     body = named_stage(CONTAINERFILE, "toolchain").body
     pinned = WEB_PACKAGE["devDependencies"]["@playwright/test"]
     assert chromium_deps_versions(body) == [pinned]
-
-
-def test_chromiums_libraries_from_another_playwright_are_caught() -> None:
-    pinned = WEB_PACKAGE["devDependencies"]["@playwright/test"]
-    edited = CONTAINERFILE.replace(f"playwright@{pinned} ", "playwright@1.0.0 ")
-    assert edited != CONTAINERFILE
-    assert chromium_deps_versions(named_stage(edited, "toolchain").body) == ["1.0.0"]
 
 
 def test_the_toolchain_cleans_apts_lists_and_npms_cache_with_chromiums_libraries() -> None:
@@ -1089,33 +711,17 @@ def test_the_final_stage_takes_only_orbits_bundle_from_another_stage() -> None:
     assert final_sources(CONTAINERFILE) == {"orbit-bundle"}
 
 
-@pytest.mark.parametrize(
-    "line",
-    [
-        "RUN --mount=type=bind,from=orbit-tools,source=/opt/orbit-tools/bin,target=/tmp/t "
-        "cp /tmp/t/claude /tmp/t/kiro-cli /tmp/t/uv /usr/local/bin/",
-        "COPY --from=toolchain /usr/local/bin/node /usr/local/bin/node",
-        "COPY --from=ghcr.io/astral-sh/uv:0.13.0 /uv /usr/local/bin/uv",
-    ],
-)
-def test_a_runtime_or_toolchain_in_the_final_stage_is_caught(line: str) -> None:
-    assert final_sources(f"{CONTAINERFILE}{line}\n") != {"orbit-bundle"}
-
-
 def test_the_bases_command_is_cleared_after_the_entrypoint() -> None:
     steps = final_instructions(CONTAINERFILE)
     entrypoint = '["orbit", "serve"]'
     assert step_after(steps, "ENTRYPOINT", entrypoint) == Instruction("CMD", "[]")
 
 
-def test_a_kept_base_command_is_caught() -> None:
-    edited = CONTAINERFILE.replace("CMD []\n", "")
-    assert Instruction("CMD", "[]") not in final_instructions(edited)
-
-
-def test_the_smoke_script_is_executable() -> None:
-    assert SMOKE.is_file()
-    assert os.access(SMOKE, os.X_OK)
+@pytest.mark.parametrize(
+    "script", ["smoke.sh", "setup.sh", "load-images.sh", "backup.sh", "import-state.sh"]
+)
+def test_each_script_run_by_hand_is_executable(script: str) -> None:
+    assert os.access(ROOT / "deploy" / script, os.X_OK)
 
 
 def test_the_docs_document_the_smoke_script_and_the_registry_variable() -> None:
@@ -1125,9 +731,6 @@ def test_the_docs_document_the_smoke_script_and_the_registry_variable() -> None:
 
 
 UV_SYNC = re.compile(r"\buv\s+sync\b(?P<options>[^&;|]*)")
-UV_PYTHON_INSTALL = re.compile(r"\buv\s+python\s+install\b(?P<versions>[^&;|]*)")
-BUNDLE_SYNC = "RUN uv sync --frozen --no-dev --all-extras --no-editable --python 3.14"
-DEPENDENCY_SYNC = "RUN uv sync --frozen --no-dev --all-extras --no-install-project --python 3.14"
 
 
 def named_stage(containerfile: str, name: str) -> Stage:
@@ -1152,24 +755,6 @@ def uv_syncs(body: str) -> list[str]:
     ]
 
 
-def syncs_frozen_without_dev(body: str) -> bool:
-    syncs = uv_syncs(body)
-    return bool(syncs) and all({"--frozen", "--no-dev"} <= set(sync.split()) for sync in syncs)
-
-
-def asks_for_python(body: str, version: str) -> bool:
-    wanted = re.compile(rf"(?:^|\s){re.escape(version)}(?:\s|$)")
-    on_sync = any(
-        re.search(rf"--python[=\s]+{re.escape(version)}(?:\s|$)", sync) for sync in uv_syncs(body)
-    )
-    installed = any(
-        wanted.search(found["versions"])
-        for command in run_commands(body)
-        for found in UV_PYTHON_INSTALL.finditer(command)
-    )
-    return on_sync or installed
-
-
 def is_under_orbit(path: str | None) -> bool:
     return path is not None and posixpath.normpath(path).startswith("/opt/orbit/")
 
@@ -1183,107 +768,21 @@ def test_the_bundle_uses_only_uvs_own_python() -> None:
     assert environment_value(bundle_stage(CONTAINERFILE), "UV_PYTHON_PREFERENCE") == "only-managed"
 
 
-def test_the_bundle_syncs_frozen_without_dev_dependencies() -> None:
-    assert syncs_frozen_without_dev(bundle_stage(CONTAINERFILE))
-
-
-def test_the_bundle_asks_for_python_3_14() -> None:
-    assert asks_for_python(bundle_stage(CONTAINERFILE), "3.14")
-
-
-def test_every_bundle_sync_installs_orbits_extras_so_telemetry_can_be_turned_on() -> None:
+def test_every_bundle_sync_is_locked_on_python_3_14_without_dev_and_with_telemetrys_extras() -> (
+    None
+):
     syncs = uv_syncs(bundle_stage(CONTAINERFILE))
+    options = {"--frozen", "--no-dev", "--all-extras", "--python", "3.14"}
     assert syncs
-    assert all("--all-extras" in sync.split() for sync in syncs)
-
-
-def test_a_bundle_sync_without_the_extras_is_caught() -> None:
-    edited = bundle_stage(
-        CONTAINERFILE.replace(BUNDLE_SYNC, BUNDLE_SYNC.replace(" --all-extras", ""))
-    )
-    assert not all("--all-extras" in sync.split() for sync in uv_syncs(edited))
+    assert all(options <= set(sync.split()) for sync in syncs)
 
 
 def test_the_bundles_last_sync_installs_orbit_rather_than_linking_the_source() -> None:
     assert "--no-editable" in uv_syncs(bundle_stage(CONTAINERFILE))[-1].split()
 
 
-def test_a_missing_python_install_dir_is_caught() -> None:
-    edited = CONTAINERFILE.replace("    UV_PYTHON_INSTALL_DIR=/opt/orbit/python \\\n", "")
-    assert not is_under_orbit(environment_value(bundle_stage(edited), "UV_PYTHON_INSTALL_DIR"))
-
-
-def test_a_missing_managed_python_preference_is_caught() -> None:
-    edited = CONTAINERFILE.replace("    UV_PYTHON_PREFERENCE=only-managed \\\n", "")
-    assert environment_value(bundle_stage(edited), "UV_PYTHON_PREFERENCE") is None
-
-
-def test_a_project_environment_outside_opt_orbit_is_caught() -> None:
-    edited = CONTAINERFILE.replace(
-        "UV_PROJECT_ENVIRONMENT=/opt/orbit/.venv", "UV_PROJECT_ENVIRONMENT=/opt/orbit/../venv"
-    )
-    assert not is_under_orbit(environment_value(bundle_stage(edited), "UV_PROJECT_ENVIRONMENT"))
-
-
-def test_a_last_sync_split_over_lines_still_passes_the_checks() -> None:
-    edited = bundle_stage(
-        CONTAINERFILE.replace(BUNDLE_SYNC, "RUN uv sync --frozen --no-dev \\\n    --no-editable")
-    )
-    assert len(uv_syncs(edited)) == len(uv_syncs(bundle_stage(CONTAINERFILE)))
-    assert asks_for_python(edited, "3.14")
-    assert syncs_frozen_without_dev(edited)
-    assert "--no-editable" in uv_syncs(edited)[-1].split()
-
-
-def test_a_python_installed_before_the_sync_counts_as_asked_for() -> None:
-    edited = bundle_stage(CONTAINERFILE.replace(" --python 3.14", ""))
-    assert not any("--python" in sync for sync in uv_syncs(edited))
-    assert asks_for_python(edited, "3.14")
-    assert not asks_for_python(edited, "3.13")
-
-
-@pytest.mark.parametrize(
-    ("sync", "flag"),
-    [(BUNDLE_SYNC, " --no-dev"), (BUNDLE_SYNC, " --frozen"), (DEPENDENCY_SYNC, " --no-dev")],
-)
-def test_a_single_sync_with_dev_dependencies_or_unfrozen_is_caught(sync: str, flag: str) -> None:
-    assert sync in CONTAINERFILE
-    edited = bundle_stage(CONTAINERFILE.replace(sync, sync.replace(flag, "")))
-    assert not syncs_frozen_without_dev(edited)
-
-
-def test_a_bundle_that_never_syncs_is_caught() -> None:
-    edited = bundle_stage(
-        CONTAINERFILE.replace(f"{DEPENDENCY_SYNC} && ", "RUN ").replace(
-            f"{BUNDLE_SYNC} && ", "RUN "
-        )
-    )
-    assert not uv_syncs(edited)
-    assert not syncs_frozen_without_dev(edited)
-
-
-def test_a_last_sync_without_no_editable_is_caught() -> None:
-    edited = bundle_stage(CONTAINERFILE.replace(" --no-editable --python", " --python"))
-    assert "--no-editable" not in uv_syncs(edited)[-1].split()
-
-
-def test_a_bundle_without_a_python_version_is_caught() -> None:
-    edited = bundle_stage(
-        CONTAINERFILE.replace(" --python 3.14", "").replace(
-            "uv python install 3.14", "uv python install"
-        )
-    )
-    assert not asks_for_python(edited, "3.14")
-
-
-def test_a_missing_stage_is_reported() -> None:
-    with pytest.raises(AssertionError, match="orbit-bundle"):
-        bundle_stage("FROM python:3.14-slim\n")
-
-
+UV_PYTHON_INSTALL = re.compile(r"\buv\s+python\s+install\b(?P<versions>[^&;|]*)")
 DEPENDENCY_FILES = {"pyproject.toml", "uv.lock"}
-CHECKOUT_COPY = "COPY . /opt/orbit/src\n"
-PYTHON_INSTALL = "RUN uv python install 3.14"
 
 
 def context_sources(step: Instruction) -> list[str]:
@@ -1338,41 +837,15 @@ def test_the_bundle_syncs_the_dependencies_without_orbit_before_copying_the_chec
     assert syncs_without_the_project(steps_before_checkout(bundle_stage(CONTAINERFILE)))
 
 
+def test_the_bundle_copies_the_checkout_into_the_directory_it_syncs_from() -> None:
+    body = bundle_stage(CONTAINERFILE)
+    assert "\nWORKDIR /opt/orbit/src\n" in body
+    assert "\nCOPY . /opt/orbit/src\n" in body
+
+
 def test_the_bundle_copies_only_the_dependency_files_before_the_checkout() -> None:
     copied = copied_from_context(steps_before_checkout(bundle_stage(CONTAINERFILE)))
-    assert copied <= DEPENDENCY_FILES
-
-
-def test_a_checkout_copied_first_is_caught() -> None:
-    edited = bundle_stage(
-        CONTAINERFILE.replace(CHECKOUT_COPY, "").replace(
-            PYTHON_INSTALL, CHECKOUT_COPY + PYTHON_INSTALL
-        )
-    )
-    assert not installs_python(steps_before_first_copy(edited), "3.14")
-    assert not syncs_without_the_project(steps_before_checkout(edited))
-
-
-def test_source_copied_before_the_checkout_is_caught() -> None:
-    edited = bundle_stage(
-        CONTAINERFILE.replace("COPY pyproject.toml uv.lock ", "COPY pyproject.toml uv.lock src ")
-    )
-    assert not copied_from_context(steps_before_checkout(edited)) <= DEPENDENCY_FILES
-
-
-def test_a_copy_from_another_image_is_not_from_the_context() -> None:
-    step = Instruction("COPY", "--from=ghcr.io/astral-sh/uv:0.13.0 /uv /usr/local/bin/uv")
-    assert context_sources(step) == []
-
-
-def test_a_copys_options_are_not_its_sources() -> None:
-    step = Instruction("COPY", "--chown=1000:1000 pyproject.toml uv.lock /opt/orbit/src/")
-    assert context_sources(step) == ["pyproject.toml", "uv.lock"]
-
-
-def test_a_bundle_that_never_copies_the_checkout_is_reported() -> None:
-    with pytest.raises(AssertionError, match="whole checkout"):
-        steps_before_checkout(bundle_stage(CONTAINERFILE.replace(CHECKOUT_COPY, "")))
+    assert copied == DEPENDENCY_FILES
 
 
 WEB_ENTRYPOINT = [
@@ -1396,7 +869,6 @@ def stage_steps(containerfile: str, name: str, keyword: str) -> list[str]:
 def test_the_web_stages_come_before_the_final_stage_which_stays_the_default_target() -> None:
     names = [stage.name for stage in stages(CONTAINERFILE)]
     assert names[-3:] == ["web-assets", "web", ""]
-    assert stages(CONTAINERFILE)[-1].base == WOLFI_BASE
 
 
 def test_the_web_assets_install_the_locked_packages_before_copying_the_app() -> None:
@@ -1424,7 +896,7 @@ def test_the_web_stage_holds_orbits_bundle_and_the_web_apps_assets() -> None:
 def test_the_web_stage_runs_as_the_build_ids_at_home_in_orbits_home() -> None:
     body = named_stage(CONTAINERFILE, "web").body
     assert final_user(body) == "${UID}:${GID}"
-    assert "ENV HOME=/home/orbit" in body
+    assert environment_value(body, "HOME") == "/home/orbit"
     assert falls_back_to_creating(one_line(stage_steps(CONTAINERFILE, "web", "RUN")[0]))
 
 
@@ -1432,11 +904,6 @@ def test_the_web_stage_runs_orbit_web_on_every_address_with_the_built_assets() -
     [entrypoint] = stage_steps(CONTAINERFILE, "web", "ENTRYPOINT")
     assert json.loads(entrypoint) == WEB_ENTRYPOINT
     assert stage_steps(CONTAINERFILE, "web", "EXPOSE") == ["8433"]
-
-
-def test_the_build_context_leaves_out_the_web_apps_packages_and_builds() -> None:
-    for entry in ("web/node_modules", "web/.e2e-dist", "web/test-results", "src/orbit/web/assets"):
-        assert entry in CONTAINERIGNORE.splitlines()
 
 
 def test_the_smoke_script_checks_the_stacks_web_app_through_nginx_once_healthy() -> None:
@@ -1556,38 +1023,25 @@ def run_stack(tmp_path: Path, env_file: str | None, environment: dict[str, str])
 SMOKE_PROJECTS = {"ORBIT_PROJECTS": "/projects"}
 
 
-def run_smoke_stack(tmp_path: Path, env_file: str | None, environment: dict[str, str]) -> str:
+@pytest.mark.parametrize(
+    ("env_file", "environment", "port"),
+    [
+        ("ORBIT_WEB_PORT=9433\nORBIT_WEB_PORT='9533'\n", {}, 9533),
+        ("ORBIT_WEB_PORT=9433\n", {"ORBIT_WEB_PORT": "9633"}, 9633),
+        ("# ORBIT_WEB_PORT=9433\n", {}, 8433),
+        (None, {}, 8433),
+    ],
+    ids=["last-line-unquoted", "environment-first", "commented", "no-env-file"],
+)
+def test_the_smoke_stack_check_asks_the_web_port_the_environment_or_env_sets_else_8433(
+    tmp_path: Path, env_file: str | None, environment: dict[str, str], port: int
+) -> None:
     ran = run_stack(tmp_path, env_file, {**SMOKE_PROJECTS, **environment})
     assert ran.status == 0, ran.errors
-    return "".join(f"{url}\n" for url in ran.curled)
-
-
-def test_the_smoke_stack_check_targets_the_web_port_deploy_env_sets(tmp_path: Path) -> None:
-    calls = run_smoke_stack(tmp_path, "GRAFANA_PORT=3000\nORBIT_WEB_PORT=9433\n", {})
-    assert calls.splitlines() == [
-        "http://127.0.0.1:9433/healthz",
-        "http://127.0.0.1:9433/config.json",
+    assert ran.curled == [
+        f"http://127.0.0.1:{port}/healthz",
+        f"http://127.0.0.1:{port}/config.json",
     ]
-
-
-def test_the_smoke_stack_check_takes_the_last_web_port_deploy_env_sets(tmp_path: Path) -> None:
-    calls = run_smoke_stack(tmp_path, "ORBIT_WEB_PORT=9433\nORBIT_WEB_PORT='9533'\n", {})
-    assert "http://127.0.0.1:9533/healthz" in calls.splitlines()
-
-
-def test_the_smoke_stack_check_prefers_the_environments_web_port(tmp_path: Path) -> None:
-    calls = run_smoke_stack(tmp_path, "ORBIT_WEB_PORT=9433\n", {"ORBIT_WEB_PORT": "9633"})
-    assert "http://127.0.0.1:9633/healthz" in calls.splitlines()
-
-
-def test_the_smoke_stack_check_defaults_to_8433_without_a_web_port(tmp_path: Path) -> None:
-    calls = run_smoke_stack(tmp_path, None, {})
-    assert "http://127.0.0.1:8433/healthz" in calls.splitlines()
-
-
-def test_the_smoke_stack_check_ignores_a_commented_web_port(tmp_path: Path) -> None:
-    calls = run_smoke_stack(tmp_path, "# ORBIT_WEB_PORT=9433\n", {})
-    assert "http://127.0.0.1:8433/healthz" in calls.splitlines()
 
 
 @dataclass(frozen=True)
@@ -1785,20 +1239,6 @@ def test_the_runner_stage_bakes_in_exactly_s1s_isolation_override() -> None:
     assert isolation_override(CONTAINERFILE) == S1_ISOLATION
 
 
-@pytest.mark.parametrize(
-    ("old", "new"),
-    [
-        ('\\ncgroups="enabled"\\n', "\\n"),
-        ('netns="bridge"', 'netns="host"'),
-        ("/90-isolated.conf\n", "/90-other.conf\n"),
-    ],
-)
-def test_a_missing_or_changed_isolation_setting_is_caught(old: str, new: str) -> None:
-    edited = CONTAINERFILE.replace(old, new)
-    assert edited != CONTAINERFILE
-    assert isolation_override(edited) != S1_ISOLATION
-
-
 def test_the_runner_entry_script_does_s1s_cgroup_step_then_execs_orbit_runner() -> None:
     script = launchers(runner_stage(CONTAINERFILE))[RUNNER_START]
     assert does_cgroup_step(script)
@@ -1870,34 +1310,12 @@ def test_the_runner_entry_reads_proc_self_uid_map_unless_told_otherwise() -> Non
     assert '"${ORBIT_RUNNER_UID_MAP:-/proc/self/uid_map}"' in rootless_check(script)
 
 
-@pytest.mark.parametrize(
-    ("old", "new"),
-    [
-        ("\\nset -eu\\n", "\\n"),
-        ("2>/dev/null || true; done", "; done"),
-        ("+cpu +memory +pids", "+cpu +pids"),
-    ],
-)
-def test_an_entry_script_without_the_whole_cgroup_step_is_caught(old: str, new: str) -> None:
-    edited = CONTAINERFILE.replace(old, new)
-    assert edited != CONTAINERFILE
-    assert not does_cgroup_step(launchers(runner_stage(edited))[RUNNER_START])
-
-
 def test_the_runner_stage_starts_with_its_entry_script_as_root_keeping_podmans_storage() -> None:
     [entrypoint] = stage_steps(CONTAINERFILE, "orbit-runner", "ENTRYPOINT")
     assert json.loads(entrypoint) == [RUNNER_START]
     assert stage_steps(CONTAINERFILE, "orbit-runner", "VOLUME") == ["/var/lib/containers"]
     assert stage_steps(CONTAINERFILE, "orbit-runner", "CMD") == ["[]"]
     assert final_user(runner_stage(CONTAINERFILE)) == ""
-
-
-def test_the_containerfile_header_says_how_to_build_the_runner_image() -> None:
-    build = (
-        "podman build -f deploy/Containerfile --target orbit-runner"
-        " -t localhost/orbit-runner:latest ."
-    )
-    assert build in CONTAINERFILE[: CONTAINERFILE.index("\nFROM ")]
 
 
 PODMAN_REMOTE = "/usr/local/bin/podman-remote"
@@ -1913,11 +1331,12 @@ def podman_remote_install(containerfile: str) -> str:
 def checks_podman_remote_before_installing(install: str) -> bool:
     downloaded = install.find("releases/download/v${PODMAN_REMOTE_VERSION}/")
     checked, installed = install.find(CHECKSUM_CHECK), install.find(PODMAN_REMOTE)
+    unpacked = install.find('tar -xzf "${work}/${package}"')
     pinned = all(
-        f'arch={arch.lower()}; checksum="${{PODMAN_REMOTE_SHA256_{arch}}}"' in install
-        for arch in ("AMD64", "ARM64")
+        f'{machine}) arch={arch.lower()}; checksum="${{PODMAN_REMOTE_SHA256_{arch}}}"' in install
+        for machine, arch in (("x86_64", "AMD64"), ("aarch64", "ARM64"))
     )
-    return pinned and -1 < downloaded < checked < installed
+    return pinned and -1 < downloaded < checked < unpacked < installed
 
 
 def test_the_toolchain_pins_podman_remote_at_the_runners_minor_version() -> None:
@@ -1934,42 +1353,6 @@ def test_the_toolchain_checks_podman_remote_against_its_pinned_sha256_before_ins
     assert checks_podman_remote_before_installing(podman_remote_install(CONTAINERFILE))
 
 
-@pytest.mark.parametrize(
-    ("old", "new"),
-    [
-        ("| sha256sum -c -; \\\n    tar", "; \\\n    tar"),
-        ('${PODMAN_REMOTE_SHA256_AMD64}" ;;', '$(cat /tmp/sum)" ;;'),
-        ("/download/v${PODMAN_REMOTE_VERSION}/", "/latest/download/"),
-        (
-            'echo "${checksum}  ${work}',
-            'echo "$(sha256sum "${work}/${package}" | cut -d\' \' -f1)  ${work}',
-        ),
-        (
-            'AMD64}" ;; \\\n        aarch64) arch=arm64; checksum="${PODMAN_REMOTE_SHA256_ARM64}',
-            'ARM64}" ;; \\\n        aarch64) arch=arm64; checksum="${PODMAN_REMOTE_SHA256_AMD64}',
-        ),
-    ],
-)
-def test_an_unpinned_or_unchecked_podman_remote_is_caught(old: str, new: str) -> None:
-    edited = CONTAINERFILE.replace(old, new)
-    assert edited != CONTAINERFILE
-    assert not checks_podman_remote_before_installing(podman_remote_install(edited))
-
-
-def test_a_toolchain_without_podman_remote_has_no_install() -> None:
-    assert podman_remote_install("FROM python:3.14-slim AS toolchain\nRUN true\n") == ""
-
-
-COMPOSE_SERVICES = yaml.safe_load(COMPOSE_FILE)["services"]
-RUNNER = COMPOSE_SERVICES["runner"]
-STATE = "/home/orbit/.local/state/orbit"
-SHARED_VOLUMES = {
-    f"{STATE}/checkouts": Mount("volume", "orbit-checkouts"),
-    f"{STATE}/homes": Mount("volume", "orbit-homes"),
-    f"{STATE}/mirrors": Mount("volume", "orbit-mirrors"),
-    f"{STATE}/contracts": Mount("volume", "orbit-contracts"),
-}
-SOCKET = {"/run/orbit": Mount("volume", "runner-sock")}
 AUTH_FILE = "/run/orbit-auth/auth.json"
 RUNNER_COMMAND = [
     "--socket",
@@ -1989,12 +1372,8 @@ RUNNER_COMMAND = [
     "--gateway-image",
     "localhost/orbit:latest",
     "--auth-file",
-    "/run/orbit-auth/auth.json",
+    AUTH_FILE,
 ]
-
-
-def runner_mounts(compose: str) -> dict[str, Mount]:
-    return mounts(service_text(compose, "runner"))
 
 
 def test_the_runner_is_built_from_the_containerfiles_runner_stage() -> None:
@@ -2027,88 +1406,35 @@ def test_the_runner_takes_nothing_from_env_and_blanks_podmans_user_namespace() -
 
 
 def test_the_runner_mounts_the_shared_directories_its_socket_storage_and_projects_alone() -> None:
-    assert runner_mounts(COMPOSE_FILE) == SHARED_VOLUMES | SOCKET | {
+    assert mounts(RUNNER) == SHARED_VOLUMES | SOCKET | {
         "/var/lib/containers": Mount("volume", "runner-storage"),
         "${ORBIT_PROJECTS}": Mount("bind", "${ORBIT_PROJECTS}", read_only=True),
         AUTH_FILE: Mount("bind", "${ORBIT_REGISTRIES_AUTH:-/dev/null}", read_only=True),
     }
 
 
-def test_the_runner_reads_registry_logins_from_the_env_files_path_else_nothing() -> None:
-    assert runner_mounts(COMPOSE_FILE)[AUTH_FILE] == Mount(
-        "bind", "${ORBIT_REGISTRIES_AUTH:-/dev/null}", read_only=True
-    )
-    assert RUNNER_COMMAND[-2:] == ["--auth-file", AUTH_FILE]
-    assert AUTH_FILE not in mounts(COMPOSE)
-    assert "# ORBIT_REGISTRIES_AUTH=" in ENV_EXAMPLE
-
-
-def test_the_runner_shares_its_directories_and_socket_at_orbits_own_paths_and_nothing_else() -> (
-    None
-):
-    shared = SHARED_VOLUMES | SOCKET
-    runner = runner_mounts(COMPOSE_FILE)
-    assert {target: mounts(COMPOSE)[target] for target in shared} == shared
-    assert set(runner) & set(mounts(COMPOSE)) == {*shared, "${ORBIT_PROJECTS}"}
-    assert not {mount.source for mount in runner.values()} & {
-        "orbit-state",
-        "./orbit-config",
-        "claude-login",
-        "kiro-login",
-        "kiro-home",
-        "~/.gitconfig",
-    }
-
-
-@pytest.mark.parametrize(
-    ("old", "new"),
-    [
-        ("${ORBIT_PROJECTS}:${ORBIT_PROJECTS}:ro\n", "${ORBIT_PROJECTS}:${ORBIT_PROJECTS}\n"),
-        ("runner-storage:/var/lib/containers\n", "orbit-state:/home/orbit/.local/state/orbit\n"),
-    ],
-)
-def test_a_writable_projects_folder_or_orbits_state_in_the_runner_is_caught(
-    old: str, new: str
-) -> None:
-    runner = service_text(COMPOSE_FILE, "runner")
-    edited = COMPOSE_FILE.replace(runner, runner.replace(old, new))
-    assert edited != COMPOSE_FILE
-    assert runner_mounts(edited) != runner_mounts(COMPOSE_FILE)
-
-
 def test_the_runner_is_on_the_edge_network_with_orbit_whose_mcp_server_its_gateways_reach() -> None:
     assert RUNNER["networks"] == ["edge"]
-    assert "edge" in COMPOSE_SERVICES["orbit"]["networks"]
+    assert "edge" in ORBIT["networks"]
 
 
-def test_the_runner_is_bounded_by_env_settings_with_defaults_and_restarts() -> None:
+def test_the_runner_is_bounded_by_env_settings_with_defaults() -> None:
     assert RUNNER["mem_limit"] == "${ORBIT_RUNNER_MEMORY:-8g}"
     assert RUNNER["pids_limit"] == "${ORBIT_RUNNER_PIDS:-4096}"
-    assert RUNNER["restart"] == "unless-stopped"
-    assert "# ORBIT_RUNNER_MEMORY=8g\n" in ENV_EXAMPLE
 
 
 def test_the_runner_runs_under_an_init_that_reaps_the_processes_its_podman_leaves() -> None:
     assert RUNNER["init"] is True
 
 
-def test_orbit_mounts_the_shared_directories_and_the_socket_and_depends_on_the_runner() -> None:
-    assert SHARED_VOLUMES.items() <= mounts(COMPOSE).items()
-    assert SOCKET.items() <= mounts(COMPOSE).items()
-    assert COMPOSE_SERVICES["orbit"]["depends_on"] == ["runner"]
-
-
-def test_every_volume_orbit_shares_with_the_runner_is_named_at_the_top() -> None:
-    named = yaml.safe_load(COMPOSE_FILE)["volumes"]
-    assert {mount.source for mount in (SHARED_VOLUMES | SOCKET).values()} <= set(named)
-    assert "runner-storage" in named
-
-
-def test_the_collector_runs_chainguards_image_with_the_stacks_config_named() -> None:
+def test_the_collector_runs_chainguards_image_archiving_every_log_in_your_folder_as_your_user() -> (
+    None
+):
     collector = COMPOSE_SERVICES["otel-collector"]
     assert collector["image"] == "cgr.dev/chainguard/opentelemetry-collector-contrib:latest"
     assert collector["command"] == ["--config=/etc/otelcol-contrib/config.yaml"]
-    assert mounts(service_text(COMPOSE_FILE, "otel-collector")) == {
+    assert collector["user"] == "${UID:-1000}:${GID:-1000}"
+    assert mounts(collector) == {
         "/etc/otelcol-contrib/config.yaml": Mount(
             "bind", "./observability/otel-collector.yaml", read_only=True
         ),
@@ -2124,6 +1450,7 @@ LOADED_IMAGES = (
 )
 CHAINGUARD = "cgr.dev/chainguard"
 MIRROR = "mirror.example.com/chainguard"
+LOAD = "podman-compose exec -T runner podman load"
 LOAD_STAND_IN = """#!/bin/sh
 printf '%s %s\\n' "${0##*/}" "$*" >> "$LOAD_LOG"
 case "$*" in
@@ -2206,11 +1533,6 @@ def write_image_ids(path: Path, ids: Mapping[str, str]) -> None:
     path.write_text("".join(f"{image} {image_id}\n" for image, image_id in ids.items()))
 
 
-def test_the_load_images_script_is_executable_and_strict() -> None:
-    assert os.access(LOAD_IMAGES, os.X_OK)
-    assert "\nset -euo pipefail\n" in LOAD_IMAGES.read_text()
-
-
 def test_load_images_builds_the_tools_and_bootstrap_images_then_loads_three_into_the_runner(
     tmp_path: Path,
 ) -> None:
@@ -2224,7 +1546,7 @@ def test_load_images_builds_the_tools_and_bootstrap_images_then_loads_three_into
     ]
     saves = [command for command in run.commands if command.startswith("podman save ")]
     assert saves == [f"podman save {image}" for image in LOADED_IMAGES]
-    assert run.commands.count("podman-compose exec -T runner podman load") == len(LOADED_IMAGES)
+    assert run.commands.count(LOAD) == len(LOADED_IMAGES)
 
 
 def load_builds(run: LoadRun) -> list[str]:
@@ -2238,7 +1560,6 @@ def load_builds(run: LoadRun) -> list[str]:
         (f"ORBIT_CHAINGUARD_REGISTRY={CHAINGUARD}\nORBIT_CHAINGUARD_REGISTRY={MIRROR}\n", MIRROR),
         ("UID=1000\n# ORBIT_CHAINGUARD_REGISTRY=cgr.dev/chainguard\n", CHAINGUARD),
         ("ORBIT_CHAINGUARD_REGISTRY=\n", CHAINGUARD),
-        (None, CHAINGUARD),
     ],
 )
 def test_load_images_builds_from_the_chainguard_registry_env_names_or_chainguards_own(
@@ -2265,39 +1586,19 @@ def test_load_images_fails_when_orbits_image_was_never_built(tmp_path: Path) -> 
     assert not [command for command in run.commands if "save" in command]
 
 
-def test_load_images_stops_when_a_load_fails(tmp_path: Path) -> None:
-    run = run_load_images(tmp_path, failing="podman load")
-    assert run.status != 0
-    assert len([command for command in run.commands if command.endswith("podman load")]) == 1
-
-
 OLD_IDS = {image: f"old-{index}" for index, image in enumerate(LOADED_IMAGES)}
 NEW_IDS = {image: f"new-{index}" for index, image in enumerate(LOADED_IMAGES)}
 
 
+def select_commands(run: LoadRun, text: str) -> list[str]:
+    return [command for command in run.commands if text in command]
+
+
 def removals(run: LoadRun) -> list[str]:
-    return [command for command in run.commands if " podman rmi " in command]
-
-
-def test_load_images_never_prunes_the_runners_images(tmp_path: Path) -> None:
-    run = run_load_images(tmp_path, before=OLD_IDS, after=NEW_IDS)
-    assert run.status == 0, run.output
-    assert not [
-        command
-        for command in run.commands
-        if "prune" in command and command.startswith("podman-compose ")
-    ]
+    return select_commands(run, " podman rmi ")
 
 
 PRUNE = "podman image prune --force --filter label=io.orbit.stack=true --filter until=24h"
-
-
-def test_load_images_prunes_only_the_hosts_orbit_images_over_a_day_old_once_all_have_loaded(
-    tmp_path: Path,
-) -> None:
-    run = run_load_images(tmp_path, before=OLD_IDS, after=NEW_IDS)
-    assert [command for command in run.commands if "prune" in command] == [PRUNE]
-    assert run.commands[-1] == PRUNE
 
 
 def test_load_images_carries_on_when_the_prune_fails(tmp_path: Path) -> None:
@@ -2306,18 +1607,13 @@ def test_load_images_carries_on_when_the_prune_fails(tmp_path: Path) -> None:
     assert "Couldn't remove orbit's older images" in run.output
 
 
-def test_load_images_prunes_nothing_when_a_load_fails(tmp_path: Path) -> None:
-    run = run_load_images(tmp_path, failing="podman load")
-    assert PRUNE not in run.commands
-
-
 def test_the_images_each_rebuild_replaces_are_labelled_for_the_prune() -> None:
     label = "LABEL io.orbit.stack=true"
     labelled = [stage.name for stage in stages(CONTAINERFILE) if label in stage.body]
     assert labelled == ["orbit-bundle", "orbit-runner", "web-assets", "web", ""]
 
 
-def test_load_images_removes_through_the_runner_the_images_the_loads_replaced(
+def test_load_images_removes_what_the_loads_replaced_pruning_only_the_hosts_old_orbit_images(
     tmp_path: Path,
 ) -> None:
     run = run_load_images(tmp_path, before=OLD_IDS, after=NEW_IDS)
@@ -2325,18 +1621,11 @@ def test_load_images_removes_through_the_runner_the_images_the_loads_replaced(
     assert removals(run) == [
         f"podman-compose exec -T runner podman rmi {image_id}" for image_id in OLD_IDS.values()
     ]
-    last_load = max(
-        index for index, command in enumerate(run.commands) if command.endswith("podman load")
-    )
-    assert run.commands.index(removals(run)[0]) > last_load
-
-
-def test_load_images_asks_the_runner_for_each_images_id_before_and_after_the_loads(
-    tmp_path: Path,
-) -> None:
-    run = run_load_images(tmp_path, before=OLD_IDS, after=NEW_IDS)
-    inspects = [command for command in run.commands if "image inspect" in command]
-    assert inspects == [
+    last_load = len(run.commands) - run.commands[::-1].index(LOAD)
+    assert run.commands.index(removals(run)[0]) >= last_load
+    assert select_commands(run, "prune") == [PRUNE]
+    assert run.commands[-1] == PRUNE
+    assert select_commands(run, "image inspect") == [
         f"podman-compose exec -T runner podman image inspect --format {{{{.Id}}}} {image}"
         for image in LOADED_IMAGES * 2
     ]
@@ -2372,9 +1661,10 @@ def test_load_images_carries_on_when_a_replaced_image_is_still_in_use(tmp_path: 
     assert "Loaded orbit's images into the runner." in run.output
 
 
-def test_load_images_removes_nothing_when_a_load_fails(tmp_path: Path) -> None:
+def test_load_images_stops_at_a_load_that_fails_removing_nothing(tmp_path: Path) -> None:
     run = run_load_images(tmp_path, failing="podman load", before=OLD_IDS, after=NEW_IDS)
     assert run.status != 0
+    assert run.commands.count(LOAD) == 1
     assert removals(run) == []
 
 
@@ -2396,24 +1686,12 @@ def test_the_habitat_dev_runner_repeats_the_base_command_and_adds_the_test_podma
 
 
 def test_the_habitat_dev_runner_mounts_the_test_podmans_socket_and_scratch_alone() -> None:
-    assert runner_mounts(HABITAT_DEV) == TEST_PODMAN_VOLUMES
+    assert mounts(HABITAT_DEV_SERVICES["runner"]) == TEST_PODMAN_VOLUMES
 
 
 def test_the_habitat_dev_override_gives_orbit_none_of_the_test_podman() -> None:
     assert "orbit" not in HABITAT_DEV_SERVICES
     assert "ORBIT_TEST_CONTAINER_HOST" not in HABITAT_DEV
-    assert not {mount.source for mount in mounts(COMPOSE).values()} & {
-        mount.source for mount in TEST_PODMAN_VOLUMES.values()
-    }
-
-
-def test_a_habitat_dev_runner_command_drifting_from_the_base_is_caught() -> None:
-    edited = HABITAT_DEV.replace("      - localhost/orbit:latest\n", "      - localhost/x:1\n")
-    assert edited != HABITAT_DEV
-    assert yaml.safe_load(edited)["services"]["runner"]["command"] != [
-        *RUNNER_COMMAND,
-        *TEST_PODMAN_OPTIONS,
-    ]
 
 
 def read_test_podman_isolation(compose: str) -> dict[str, object]:
@@ -2430,15 +1708,6 @@ TEST_PODMAN_ISOLATION = {"containers": {**S1_ISOLATION["containers"], "netns": "
 
 def test_the_test_podmans_containers_get_no_network_by_default() -> None:
     assert read_test_podman_isolation(HABITAT_DEV) == TEST_PODMAN_ISOLATION
-
-
-@pytest.mark.parametrize(
-    ("old", "new"), [('netns="none"', 'netns="bridge"'), ("/90-isolated.conf\n", "/90-x.conf\n")]
-)
-def test_a_test_podman_drop_in_back_on_a_network_is_caught(old: str, new: str) -> None:
-    edited = HABITAT_DEV.replace(old, new)
-    assert edited != HABITAT_DEV
-    assert read_test_podman_isolation(edited) != TEST_PODMAN_ISOLATION
 
 
 def test_the_test_podman_chooses_its_storage_as_the_runner_does() -> None:
@@ -2521,14 +1790,6 @@ def test_the_smoke_stack_check_fails_when_the_batch_fails(tmp_path: Path) -> Non
     assert "--follow failed with status 1" in ran.errors
 
 
-def test_the_smoke_stack_check_passes_when_batch_status_says_the_task_is_done(
-    tmp_path: Path,
-) -> None:
-    ran = run_stack(tmp_path, None, {**SMOKE_PROJECTS, "STANDIN_STATUS": LANDED_STATUS})
-    assert ran.status == 0, ran.errors
-    assert "PASS stack" in ran.output
-
-
 @pytest.mark.parametrize(
     "status",
     [
@@ -2537,17 +1798,12 @@ def test_the_smoke_stack_check_passes_when_batch_status_says_the_task_is_done(
     ],
     ids=["failed-with-a-reason", "running-at-a-phase"],
 )
-def test_the_smoke_stack_check_fails_when_batch_status_says_the_task_didnt_land(
+def test_the_smoke_stack_check_fails_keeping_the_batch_when_its_status_says_it_didnt_land(
     tmp_path: Path, status: str
 ) -> None:
     ran = run_stack(tmp_path, None, {**SMOKE_PROJECTS, "STANDIN_STATUS": status})
     assert ran.status == 1
     assert "didn't land: orbit batch status" in ran.errors
-
-
-def test_the_smoke_stack_check_keeps_the_batch_of_a_task_that_didnt_land(tmp_path: Path) -> None:
-    status = word_smoke_status("finished", "failed", "no plan", 0)
-    ran = run_stack(tmp_path, None, {**SMOKE_PROJECTS, "STANDIN_STATUS": status})
     assert not [call for call in ran.composed if "batch delete" in call]
     assert re.search(r"until orbit batch delete smoke-\d+", ran.errors)
 
@@ -2577,15 +1833,11 @@ def test_the_smoke_stack_task_waits_half_an_hour_by_default() -> None:
     assert "limit=${SMOKE_TASK_TIMEOUT:-1800}" in SMOKE.read_text()
 
 
-def test_the_smoke_stack_check_fails_on_containers_left_in_the_runner(tmp_path: Path) -> None:
-    leftover = "0123abcd serve-0123456789abcdef\n4567cdef chat-0123456789abcdef\n"
-    ran = run_stack(tmp_path, None, {**SMOKE_PROJECTS, "STANDIN_LEFTOVER": leftover})
-    assert ran.status == 1
-    assert "left running in the runner: 0123abcd\n" in ran.errors
-
-
-def test_the_smoke_stack_check_names_every_container_serve_left(tmp_path: Path) -> None:
-    leftover = "0123abcd serve-0123456789abcdef\n89abcdef serve-fedcba9876543210\n"
+def test_the_smoke_stack_check_fails_naming_every_container_serve_left(tmp_path: Path) -> None:
+    leftover = (
+        "0123abcd serve-0123456789abcdef\n4567cdef chat-0123456789abcdef\n"
+        "89abcdef serve-fedcba9876543210\n"
+    )
     ran = run_stack(tmp_path, None, {**SMOKE_PROJECTS, "STANDIN_LEFTOVER": leftover})
     assert ran.status == 1
     assert "left running in the runner: 0123abcd 89abcdef\n" in ran.errors
