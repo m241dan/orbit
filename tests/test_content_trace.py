@@ -29,6 +29,7 @@ from orbit.protocol import (
 )
 from orbit.tracing import RecordName, SpanName
 from tests.agent_fakes import (
+    ROOMY_HABITAT,
     FakeStore,
     claims_done,
     close,
@@ -280,7 +281,9 @@ async def test_an_event_of_an_agent_closed_before_its_published_carries_its_id_a
 async def test_a_planners_event_is_a_record_under_its_turn_span_without_a_task() -> None:
     traced = Traced()
     host, _, launcher = session_for(telemetry=traced.telemetry)
-    plane = ControlPlane([host], parts=PlaneParts(telemetry=traced.telemetry))
+    plane = ControlPlane(
+        [host], parts=PlaneParts(telemetry=traced.telemetry, habitat=ROOMY_HABITAT)
+    )
     launcher.planner_turns = [proposes_two]
     await send(plane, SendMessage(agent=PLANNER, text="Plan."))
     await events_until(plane, idle("planner"))
@@ -300,7 +303,9 @@ async def fetch_limits() -> UsageFetch:
 async def test_the_control_planes_own_event_is_a_record_without_a_workspace() -> None:
     traced = Traced()
     host, _, _ = session_for(telemetry=traced.telemetry)
-    plane = ControlPlane([host], fetch_limits, parts=PlaneParts(telemetry=traced.telemetry))
+    plane = ControlPlane(
+        [host], fetch_limits, parts=PlaneParts(telemetry=traced.telemetry, habitat=ROOMY_HABITAT)
+    )
     await greeted(plane)
     await events_until(plane, lambda event: isinstance(event, UsageChanged))
     await close(plane)
@@ -312,7 +317,9 @@ async def test_the_control_planes_own_event_is_a_record_without_a_workspace() ->
 async def test_a_later_connections_greeting_with_the_latest_usage_is_no_second_record() -> None:
     traced = Traced()
     host, _, _ = session_for(telemetry=traced.telemetry)
-    plane = ControlPlane([host], fetch_limits, parts=PlaneParts(telemetry=traced.telemetry))
+    plane = ControlPlane(
+        [host], fetch_limits, parts=PlaneParts(telemetry=traced.telemetry, habitat=ROOMY_HABITAT)
+    )
     await greeted(plane)
     await events_until(plane, lambda event: isinstance(event, UsageChanged))
     later = await joined(plane, "later")

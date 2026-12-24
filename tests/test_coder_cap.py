@@ -22,6 +22,7 @@ from orbit.protocol import (
     TurnEndReason,
 )
 from tests.agent_fakes import (
+    PLANE_PARTS,
     ROLES,
     SURVEYOR,
     SURVEYOR_ROLE,
@@ -79,7 +80,7 @@ def running(host: WorkspaceHost) -> Callable[[], bool]:
 
 
 def capped(limit: int, *hosts: WorkspaceHost) -> ControlPlane:
-    plane = ControlPlane(hosts)
+    plane = ControlPlane(hosts, parts=PLANE_PARTS)
     plane.cap_coders(limit)
     return plane
 

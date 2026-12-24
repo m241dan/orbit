@@ -1,4 +1,5 @@
 import asyncio
+import functools
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, replace
 from typing import Literal
@@ -32,24 +33,21 @@ from orbit.agent.application.content_trace import (
 )
 from orbit.agent.application.control_stream import ControlStream
 from orbit.agent.application.failures import command_failure, log_unexpected, outcome
+from orbit.agent.application.habitat_parts import HabitatParts
 from orbit.agent.application.handshake import HandshakeParts
 from orbit.agent.application.keeper import Clock, local_now
-from orbit.agent.application.leftovers import remove_leftovers
 from orbit.agent.application.outbox import Seqs
 from orbit.agent.application.pair_landings import LandingParts
 from orbit.agent.application.plane_gauges import PlaneGauges
 from orbit.agent.application.ports import (
     BatchStore,
-    ConfigureRegistries,
-    FindCapacity,
     PairStore,
-    PruneContainers,
+    RuntimeFailed,
     SeqMark,
     StoreFailed,
     UsageLedger,
     UsageSource,
 )
-from orbit.agent.application.registries import set_registries
 from orbit.agent.application.seq_mark import MarkReservations
 from orbit.agent.application.served_set import ServedParts, ServedSet
 from orbit.agent.application.task_pairs import NoOpenSession, PairSide, TaskPairs
@@ -59,7 +57,7 @@ from orbit.agent.application.workspace_source import WorkspaceSource, WorkspaceU
 from orbit.agent.domain.batches import LOCAL_BATCHES
 from orbit.agent.domain.catalog import catalog
 from orbit.agent.domain.command_targets import find_named_task
-from orbit.agent.domain.containers import UNNAMED_ORBIT
+from orbit.agent.domain.containers import UNNAMED_ORBIT, label_run
 from orbit.agent.domain.listings import LOCAL_BROWSING
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.roles import Role
@@ -100,7 +98,7 @@ from orbit.protocol.pairs import (
     find_contract_edit_refusal_code,
     word_contract_edit_refusal,
 )
-from orbit.tracing import Gauges, NoGauges, NoTelemetry, Span, Telemetry
+from orbit.tracing import Gauges, NoGauges, NoTelemetry, Span, SpanName, Telemetry, no_span
 
 _NO_TELEMETRY = NoTelemetry()
 _NO_GAUGES = NoGauges()
@@ -211,21 +209,30 @@ class _ServedHosts:
 
 @dataclass(frozen=True, kw_only=True)
 class PlaneParts:
+    habitat: HabitatParts
     mark: SeqMark | None = None
     ledger: UsageLedger | None = None
     batches: BatchStore | None = None
     pairs: PairStore | None = None
     clock: Clock = local_now
     sleep: Sleep = sleep_for
-    container_capacity: FindCapacity | None = None
-    prune_containers: PruneContainers | None = None
-    configure_registries: ConfigureRegistries | None = None
     orbit_id: str = UNNAMED_ORBIT
     telemetry: Telemetry = _NO_TELEMETRY
     gauges: Gauges = _NO_GAUGES
 
 
-_NO_PARTS = PlaneParts()
+async def _record_start_up(
+    name: str, action: Callable[[], Awaitable[None]] | None, telemetry: Telemetry
+) -> None:
+    """Run ``action``, if any, on a span of its own; a runtime failure marks the span failed
+    rather than raising, so start-up goes on."""
+    if action is None:
+        return
+    with no_span(), telemetry.span(name) as span:
+        try:
+            await action()
+        except RuntimeFailed as error:
+            span.error(str(error), error)
 
 
 class ControlPlane:
@@ -239,7 +246,8 @@ class ControlPlane:
         usage: UsageSource | None = None,
         workspaces: WorkspaceSource | None = None,
         browsing: Browsing | None = None,
-        parts: PlaneParts = _NO_PARTS,
+        *,
+        parts: PlaneParts,
     ) -> None:
         self._telemetry = parts.telemetry
         self._gauges = parts.gauges
@@ -256,10 +264,9 @@ class ControlPlane:
         self._clones = Clones(self._events.announce)
         self._coders = CoderSlots(changed=self._check_states)
         self._checks = CheckSlots(changed=self._check_states)
-        self._containers = ContainerMemory(parts.container_capacity, self._check_states)
+        self._containers = ContainerMemory(parts.habitat.container_capacity, self._check_states)
         self._pairs = self._make_pairs(parts)
-        self._prune_containers = parts.prune_containers
-        self._configure_registries = parts.configure_registries
+        self._habitat = parts.habitat
         self._orbit_id = parts.orbit_id
         self._stream = ControlStream(self._events, self._everywhere, parts.ledger, parts.clock)
         PlaneGauges(
@@ -566,10 +573,11 @@ class ControlPlane:
     async def start(self) -> None:
         """Raises what opening a session raises, such as :class:`RuntimeError` when a store
         fails."""
-        if self._prune_containers is not None:
-            await remove_leftovers(self._prune_containers, self._orbit_id, self._telemetry)
-        if self._configure_registries is not None:
-            await set_registries(self._configure_registries, self._telemetry)
+        prune = self._habitat.prune_containers
+        leftovers = None if prune is None else functools.partial(prune, label_run(self._orbit_id))
+        await _record_start_up(SpanName.HABITAT_PRUNE, leftovers, self._telemetry)
+        registries = self._habitat.configure_registries
+        await _record_start_up(SpanName.HABITAT_REGISTRIES, registries, self._telemetry)
         for host in self.hosts:
             await self._begin(host)
         if self._pairs is not None:

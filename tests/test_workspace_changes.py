@@ -34,6 +34,7 @@ from orbit.protocol import (
 from tests.agent_fakes import (
     HELLO,
     NO_TREE,
+    PLANE_PARTS,
     FakeStore,
     board_of,
     host_for,
@@ -123,7 +124,7 @@ class SlowSource(FakeSource):
 
 async def test_adding_a_workspace_serves_it_and_sends_the_catalog_listing_it() -> None:
     source = FakeSource()
-    plane = ControlPlane([workspace("a")], workspaces=source)
+    plane = ControlPlane([workspace("a")], workspaces=source, parts=PLANE_PARTS)
     connection = await welcomed(plane)
 
     await say(connection, "add", AddWorkspace(path="/src/c"))
@@ -152,7 +153,7 @@ async def test_a_workspace_added_opens_its_latest_session_raising_session_starte
             made.append(host)
             return host
 
-    plane = ControlPlane(workspaces=Opening())
+    plane = ControlPlane(workspaces=Opening(), parts=PLANE_PARTS)
     connection = await welcomed(plane)
     await say(connection, "add", AddWorkspace(path="/src/c"))
     await eventually(lambda: [t.status for t in board_of(made[0]).tasks] == ["draft"])
@@ -166,7 +167,7 @@ async def test_a_workspace_added_reserves_the_seqs_stamped_while_none_was_served
         def make(self, name: str) -> WorkspaceHost:
             return host_for(workspace=f"/src/{name}", workspace_id=name, store=store)
 
-    plane = ControlPlane(workspaces=Stored())
+    plane = ControlPlane(workspaces=Stored(), parts=PLANE_PARTS)
     connection = await welcomed(plane)
     await say(connection, "add", AddWorkspace(path="/src/c"))
     await plane.close()
@@ -176,7 +177,7 @@ async def test_a_workspace_added_reserves_the_seqs_stamped_while_none_was_served
 
 async def test_adding_a_workspace_served_already_is_accepted_changing_nothing() -> None:
     source = FakeSource()
-    plane = ControlPlane(workspaces=source)
+    plane = ControlPlane(workspaces=source, parts=PLANE_PARTS)
     connection = await welcomed(plane)
     await say(connection, "add", AddWorkspace(path="/src/c"))
     taken(connection)
@@ -191,7 +192,7 @@ async def test_adding_a_workspace_served_already_is_accepted_changing_nothing() 
 
 async def test_a_path_inside_a_repository_adds_its_top_level() -> None:
     source = FakeSource(tops={"/src/c/docs": "/src/c"})
-    plane = ControlPlane(workspaces=source)
+    plane = ControlPlane(workspaces=source, parts=PLANE_PARTS)
     connection = await welcomed(plane)
 
     await say(connection, "add", AddWorkspace(path="/src/c/docs"))
@@ -203,7 +204,7 @@ async def test_a_path_inside_a_repository_adds_its_top_level() -> None:
 
 
 async def test_a_relative_path_is_refused_as_invalid() -> None:
-    plane = ControlPlane(workspaces=FakeSource())
+    plane = ControlPlane(workspaces=FakeSource(), parts=PLANE_PARTS)
     connection = await welcomed(plane)
 
     await say(connection, "add", AddWorkspace(path="relative"))
@@ -215,7 +216,7 @@ async def test_a_relative_path_is_refused_as_invalid() -> None:
 
 
 async def test_a_path_with_nothing_there_is_refused_as_unknown() -> None:
-    plane = ControlPlane(workspaces=FakeSource({"/src/gone": PathKind.MISSING}))
+    plane = ControlPlane(workspaces=FakeSource({"/src/gone": PathKind.MISSING}), parts=PLANE_PARTS)
     connection = await welcomed(plane)
 
     await say(connection, "add", AddWorkspace(path="/src/gone"))
@@ -227,7 +228,7 @@ async def test_a_path_with_nothing_there_is_refused_as_unknown() -> None:
 
 async def test_a_path_to_a_file_is_refused_as_invalid() -> None:
     source = FakeSource({"/src/notes.txt": PathKind.FILE})
-    plane = ControlPlane(workspaces=source)
+    plane = ControlPlane(workspaces=source, parts=PLANE_PARTS)
     connection = await welcomed(plane)
 
     await say(connection, "add", AddWorkspace(path="/src/notes.txt"))
@@ -242,7 +243,7 @@ async def test_a_path_to_a_file_is_refused_as_invalid() -> None:
 async def test_a_workspace_that_cant_be_served_is_refused_as_invalid_saying_why() -> None:
     source = FakeSource()
     source.unavailable = "Invalid orbit configuration: no roles."
-    plane = ControlPlane(workspaces=source)
+    plane = ControlPlane(workspaces=source, parts=PLANE_PARTS)
     connection = await welcomed(plane)
 
     await say(connection, "add", AddWorkspace(path="/src/c"))
@@ -258,7 +259,7 @@ async def test_a_workspace_whose_store_fails_partway_is_refused_as_internal_sayi
     source = FakeSource()
     source.unavailable = "The store failed."
     source.unavailable_code = INTERNAL
-    plane = ControlPlane(workspaces=source)
+    plane = ControlPlane(workspaces=source, parts=PLANE_PARTS)
     connection = await welcomed(plane)
 
     await say(connection, "add", AddWorkspace(path="/src/c"))
@@ -270,7 +271,7 @@ async def test_a_workspace_whose_store_fails_partway_is_refused_as_internal_sayi
 
 
 async def test_a_local_orbit_refuses_adding_and_removing_workspaces() -> None:
-    plane = ControlPlane([workspace("a")])
+    plane = ControlPlane([workspace("a")], parts=PLANE_PARTS)
     connection = await welcomed(plane)
 
     await say(connection, "add", AddWorkspace(path="/src/c"))
@@ -285,7 +286,7 @@ async def test_a_local_orbit_refuses_adding_and_removing_workspaces() -> None:
 async def test_removing_an_idle_workspace_closes_it_and_leaves_the_others() -> None:
     first, second = workspace("a"), workspace("c")
     source = FakeSource()
-    plane = ControlPlane([first, second], workspaces=source)
+    plane = ControlPlane([first, second], workspaces=source, parts=PLANE_PARTS)
     in_a = await joined(plane, host=first)
     connection = await welcomed(plane)
     taken(in_a)
@@ -306,7 +307,7 @@ async def test_a_workspace_whose_flag_cant_be_cleared_stays_served_and_is_refuse
     host = workspace("c")
     source = FakeSource()
     source.unflag_fails = "The store failed."
-    plane = ControlPlane([host], workspaces=source)
+    plane = ControlPlane([host], workspaces=source, parts=PLANE_PARTS)
     in_c = await joined(plane, host=host)
     taken(in_c)
 
@@ -326,7 +327,7 @@ async def test_a_workspace_viewed_as_its_flag_is_cleared_is_restored_and_refused
     host = workspace("c")
     source = FakeSource()
     source.flag_gate = asyncio.Event()
-    plane = ControlPlane([host], workspaces=source)
+    plane = ControlPlane([host], workspaces=source, parts=PLANE_PARTS)
     connection = await welcomed(plane)
     removing = asyncio.create_task(say(connection, "remove", RemoveWorkspace(workspace="c")))
     await quiet_within(0.01)
@@ -346,7 +347,7 @@ async def test_a_workspace_viewed_as_its_flag_is_cleared_is_restored_and_refused
 
 
 async def test_removing_a_workspace_not_served_is_refused_as_unknown() -> None:
-    plane = ControlPlane([workspace("a")], workspaces=FakeSource())
+    plane = ControlPlane([workspace("a")], workspaces=FakeSource(), parts=PLANE_PARTS)
     connection = await welcomed(plane)
 
     await say(connection, "remove", RemoveWorkspace(workspace="c"))
@@ -361,7 +362,7 @@ async def test_removing_a_workspace_running_a_task_is_refused_as_busy() -> None:
     gate = asyncio.Event()
     started: list[str] = []
     host = working("c", gate, started)
-    plane = ControlPlane([host], workspaces=FakeSource())
+    plane = ControlPlane([host], workspaces=FakeSource(), parts=PLANE_PARTS)
     in_c = await joined(plane, host=host)
     await say(in_c, "add", AddTask(task=TASK))
     await say(in_c, "run", RunTasks())
@@ -378,7 +379,7 @@ async def test_removing_a_workspace_running_a_task_is_refused_as_busy() -> None:
 
 async def test_removing_a_workspace_another_frontend_views_is_refused_as_busy() -> None:
     host = workspace("c")
-    plane = ControlPlane([host], workspaces=FakeSource())
+    plane = ControlPlane([host], workspaces=FakeSource(), parts=PLANE_PARTS)
     await joined(plane, host=host)
     connection = await welcomed(plane)
 
@@ -394,7 +395,7 @@ async def test_removing_a_workspace_another_frontend_views_is_refused_as_busy() 
 
 async def test_removing_the_workspace_attached_to_leaves_the_connection_free_to_attach() -> None:
     first, second = workspace("a"), workspace("c")
-    plane = ControlPlane([first, second], workspaces=FakeSource())
+    plane = ControlPlane([first, second], workspaces=FakeSource(), parts=PLANE_PARTS)
     in_c = await joined(plane, host=second)
     taken(in_c)
 
@@ -418,7 +419,7 @@ async def test_an_attach_after_removing_the_workspace_attached_to_gets_a_snapsho
         return [stale]
 
     install_greeting(first, replace(first.greeting, missed=missed))
-    plane = ControlPlane([first, second], workspaces=FakeSource())
+    plane = ControlPlane([first, second], workspaces=FakeSource(), parts=PLANE_PARTS)
     connection = plane.connect()
     await say(connection, "hello", HELLO.model_copy(update={"since": 0}))
     await say(connection, "attach-c", Attach(workspace="c", session="c-1"))
@@ -435,7 +436,7 @@ async def test_an_attach_after_removing_the_workspace_attached_to_gets_a_snapsho
 async def test_a_workspace_being_added_as_the_control_plane_closes_is_closed_with_it() -> None:
     source = FakeSource()
     source.gate = asyncio.Event()
-    plane = ControlPlane(workspaces=source)
+    plane = ControlPlane(workspaces=source, parts=PLANE_PARTS)
     connection = await welcomed(plane)
     adding = asyncio.create_task(say(connection, "add", AddWorkspace(path="/src/c")))
     await eventually(lambda: source.opened)
@@ -452,7 +453,7 @@ async def test_a_workspace_being_added_as_the_control_plane_closes_is_closed_wit
 async def test_a_change_waiting_its_turn_as_the_control_plane_closes_is_refused() -> None:
     source = FakeSource()
     source.gate = asyncio.Event()
-    plane = ControlPlane(workspaces=source)
+    plane = ControlPlane(workspaces=source, parts=PLANE_PARTS)
     first, second = await welcomed(plane), await welcomed(plane)
     adding = asyncio.create_task(say(first, "add", AddWorkspace(path="/src/c")))
     await eventually(lambda: source.opened)
@@ -468,7 +469,7 @@ async def test_a_change_waiting_its_turn_as_the_control_plane_closes_is_refused(
 
 async def test_a_workspace_whose_latest_session_fails_to_open_is_let_go() -> None:
     source = SlowSource()
-    plane = ControlPlane(workspaces=source)
+    plane = ControlPlane(workspaces=source, parts=PLANE_PARTS)
     connection = await welcomed(plane)
 
     await say(connection, "add", AddWorkspace(path="/src/c"))
@@ -488,7 +489,7 @@ async def test_a_workspace_whose_latest_session_fails_to_open_is_let_go() -> Non
 async def test_an_add_cancelled_as_its_latest_session_opens_lets_the_workspace_go() -> None:
     gate = asyncio.Event()
     source = SlowSource(gate)
-    plane = ControlPlane(workspaces=source)
+    plane = ControlPlane(workspaces=source, parts=PLANE_PARTS)
     connection = await welcomed(plane)
     adding = asyncio.create_task(say(connection, "add", AddWorkspace(path="/src/c")))
     await eventually(lambda: source.hosts)
@@ -508,7 +509,7 @@ async def test_an_add_cancelled_as_its_latest_session_opens_lets_the_workspace_g
 async def test_a_workspace_added_is_not_served_until_its_latest_session_is_open() -> None:
     gate = asyncio.Event()
     source = SlowSource(gate, fail=False)
-    plane = ControlPlane(workspaces=source)
+    plane = ControlPlane(workspaces=source, parts=PLANE_PARTS)
     connection = await welcomed(plane)
     adding = asyncio.create_task(say(connection, "add", AddWorkspace(path="/src/c")))
     await eventually(lambda: source.hosts)
@@ -526,7 +527,7 @@ async def test_a_workspace_added_is_not_served_until_its_latest_session_is_open(
 async def test_a_workspace_that_fails_to_close_is_still_removed_from_the_catalog() -> None:
     first, second = workspace("a"), Unclosable("c")
     source = FakeSource()
-    plane = ControlPlane([first, second], workspaces=source)
+    plane = ControlPlane([first, second], workspaces=source, parts=PLANE_PARTS)
     in_a = await joined(plane, host=first)
     connection = await welcomed(plane)
     taken(in_a)
@@ -545,7 +546,7 @@ async def test_a_workspace_that_fails_to_close_is_still_removed_from_the_catalog
 
 async def test_a_hello_listing_as_a_workspace_is_added_gets_the_catalog_as_it_began() -> None:
     first = Listing("a")
-    plane = ControlPlane([first], workspaces=FakeSource())
+    plane = ControlPlane([first], workspaces=FakeSource(), parts=PLANE_PARTS)
     adder = await welcomed(plane)
     first.gate = gate = asyncio.Event()
     greeted = plane.connect()
@@ -589,7 +590,7 @@ async def test_an_add_whose_start_fails_refuses_with_its_own_failure_not_the_unf
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     source = Unflaggable(failing=False)
-    plane = ControlPlane(workspaces=source)
+    plane = ControlPlane(workspaces=source, parts=PLANE_PARTS)
     connection = await welcomed(plane)
 
     with caplog.at_level(logging.ERROR):
@@ -610,7 +611,7 @@ async def test_an_add_cancelled_stays_cancelled_when_unflagging_fails(
 ) -> None:
     gate = asyncio.Event()
     source = Unflaggable(gate, failing=False)
-    plane = ControlPlane(workspaces=source)
+    plane = ControlPlane(workspaces=source, parts=PLANE_PARTS)
     connection = await welcomed(plane)
     adding = asyncio.create_task(say(connection, "add", AddWorkspace(path="/src/c")))
     await eventually(lambda: source.hosts)
@@ -634,7 +635,7 @@ async def test_a_remove_gone_busy_is_refused_as_busy_when_flagging_again_fails(
     host = workspace("c")
     source = Unflaggable(failing=True)
     source.flag_gate = asyncio.Event()
-    plane = ControlPlane([host], workspaces=source)
+    plane = ControlPlane([host], workspaces=source, parts=PLANE_PARTS)
     connection = await welcomed(plane)
     removing = asyncio.create_task(say(connection, "remove", RemoveWorkspace(workspace="c")))
     await quiet_within(0.01)

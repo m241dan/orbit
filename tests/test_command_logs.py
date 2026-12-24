@@ -38,6 +38,7 @@ from tests.agent_fakes import (
     COMMAND_ID,
     HELLO,
     HELLO_ID,
+    ROOMY_HABITAT,
     WORKSPACE,
     FakeStore,
     board_of,
@@ -63,7 +64,7 @@ CREDENTIAL_URL = f"https://alice:{PASSWORD}@git.example.com/repo.git"
 
 def _plane(traced: Traced) -> ControlPlane:
     host, _, _ = session_for(telemetry=traced.telemetry)
-    return ControlPlane([host], parts=PlaneParts(telemetry=traced.telemetry))
+    return ControlPlane([host], parts=PlaneParts(telemetry=traced.telemetry, habitat=ROOMY_HABITAT))
 
 
 def _attributes(record: ReadableLogRecord) -> Mapping[str, Any]:
@@ -259,7 +260,9 @@ async def test_a_command_whose_handling_fails_is_an_error_record(
     traced = Traced()
     store = FakeStore()
     store.list_failure = ValueError("the disk is gone")
-    plane = ControlPlane([host_for(store=store)], parts=PlaneParts(telemetry=traced.telemetry))
+    plane = ControlPlane(
+        [host_for(store=store)], parts=PlaneParts(telemetry=traced.telemetry, habitat=ROOMY_HABITAT)
+    )
     await frontend(plane).send(CommandEnvelope(command_id=HELLO_ID, payload=HELLO))
     await close(plane)
 
@@ -286,7 +289,9 @@ async def test_a_hello_and_an_attach_are_records_too() -> None:
 async def test_an_accepted_clone_records_its_url_with_no_password() -> None:
     traced = Traced()
     source = FakeSource()
-    plane = ControlPlane(workspaces=source, parts=PlaneParts(telemetry=traced.telemetry))
+    plane = ControlPlane(
+        workspaces=source, parts=PlaneParts(telemetry=traced.telemetry, habitat=ROOMY_HABITAT)
+    )
     connection = await welcomed(plane)
     await say(connection, "clone", AddWorkspace(url=CREDENTIAL_URL))
     await eventually(lambda: source.opened)

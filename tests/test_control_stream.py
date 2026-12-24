@@ -30,7 +30,7 @@ from orbit.protocol import (
     Watch,
     WorkspaceUsage,
 )
-from tests.agent_fakes import FakeLedger, board_of, claims_done, settled
+from tests.agent_fakes import ROOMY_HABITAT, FakeLedger, board_of, claims_done, settled
 from tests.connection_helpers import joined, say, taken
 from tests.plane_fakes import FakeSource, agent_workspace, idle, payloads, welcomed
 
@@ -79,7 +79,9 @@ def workspace(name: str, ledger: FakeLedger | None = None, *usages: Usage) -> Wo
 
 
 def plane_of(*hosts: WorkspaceHost, ledger: FakeLedger | None = None) -> ControlPlane:
-    return ControlPlane(hosts, parts=PlaneParts(ledger=ledger, clock=lambda: NOW))
+    return ControlPlane(
+        hosts, parts=PlaneParts(ledger=ledger, clock=lambda: NOW, habitat=ROOMY_HABITAT)
+    )
 
 
 async def run_task(connection: SessionConnection) -> None:
@@ -335,7 +337,9 @@ async def removing(
     ledger.rows = [row("a"), row("b")]
     source = LedgerSource(ledger)
     plane = ControlPlane(
-        [workspace("a"), workspace("b")], workspaces=source, parts=PlaneParts(ledger=ledger)
+        [workspace("a"), workspace("b")],
+        workspaces=source,
+        parts=PlaneParts(ledger=ledger, habitat=ROOMY_HABITAT),
     )
     watcher, remover = await welcomed(plane), await welcomed(plane)
     if watching:
@@ -366,7 +370,9 @@ async def test_a_purge_that_fails_still_tells_watchers_the_totals_read_afresh() 
     ledger.rows = [row("a")]
     source = LedgerSource(ledger)
     source.purge_fails = "The store failed."
-    plane = ControlPlane([workspace("a")], workspaces=source, parts=PlaneParts(ledger=ledger))
+    plane = ControlPlane(
+        [workspace("a")], workspaces=source, parts=PlaneParts(ledger=ledger, habitat=ROOMY_HABITAT)
+    )
     watcher, remover = await welcomed(plane), await welcomed(plane)
     await say(watcher, "watch", WATCH)
     taken(watcher)

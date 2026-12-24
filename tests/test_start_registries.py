@@ -1,18 +1,18 @@
 import asyncio
-import functools
 from collections.abc import Mapping
 from pathlib import Path
 
 from opentelemetry.trace import StatusCode
 
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
-from orbit.agent.application.habitat_parts import LockHold
+from orbit.agent.application.habitat_parts import LockHold, build_habitat_parts
 from orbit.agent.domain.containers import name_orbit
 from orbit.agent.domain.habitat_settings import HabitatSettings, ImageSettings
 from orbit.agent.domain.registries_conf import RegistryPlan, build_registry_plan
 from orbit.agent.domain.storage import StorageSettings
 from orbit.cli.backend import UserConfig, choose_habitat_parts
 from orbit.tracing import SpanName
+from tests.agent_fakes import ROOMY_HABITAT
 from tests.habitat_fakes import FakeBuildRuntime
 from tests.telemetry_helpers import Traced
 
@@ -40,8 +40,7 @@ class OrderedRuntime(FakeBuildRuntime):
 async def test_starting_makes_the_drop_in_the_runtimes_registries_after_the_prune() -> None:
     runtime, traced = OrderedRuntime(), Traced()
     parts = PlaneParts(
-        prune_containers=runtime.prune,
-        configure_registries=functools.partial(runtime.configure_registries, DROP_IN),
+        habitat=build_habitat_parts(runtime, DROP_IN, LockHold.HELD),
         orbit_id=SERVE,
         telemetry=traced.telemetry,
     )
@@ -59,7 +58,7 @@ async def test_registries_the_runtime_refuses_are_on_their_span_and_start_up_com
     runtime, traced = OrderedRuntime(), Traced()
     runtime.registries_failure = REFUSAL
     parts = PlaneParts(
-        configure_registries=functools.partial(runtime.configure_registries, DROP_IN),
+        habitat=build_habitat_parts(runtime, DROP_IN, LockHold.HELD),
         telemetry=traced.telemetry,
     )
 
@@ -70,10 +69,12 @@ async def test_registries_the_runtime_refuses_are_on_their_span_and_start_up_com
     assert runtime.registries == []
 
 
-async def test_without_a_runtime_no_registries_are_set() -> None:
+async def test_a_plane_reading_the_lock_sets_no_registries() -> None:
     traced = Traced()
 
-    await ControlPlane([], parts=PlaneParts(telemetry=traced.telemetry)).start()
+    await ControlPlane(
+        [], parts=PlaneParts(telemetry=traced.telemetry, habitat=ROOMY_HABITAT)
+    ).start()
 
     assert traced.spans(SpanName.HABITAT_REGISTRIES) == []
 

@@ -1,4 +1,5 @@
 import asyncio
+from dataclasses import replace
 
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
@@ -6,7 +7,7 @@ from orbit.agent.application.verifier import Verification
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.memory import Memory, convert_megabytes
 from orbit.protocol import Activity, SessionStateChanged
-from tests.agent_fakes import STEP, Steps, build_host
+from tests.agent_fakes import ROOMY_HABITAT, STEP, Steps, build_host
 from tests.connection_helpers import joined, taken
 from tests.memory_fakes import wait_in_bytes
 from tests.plane_fakes import payloads
@@ -38,7 +39,10 @@ async def capacity_of_4096() -> Memory:
 
 async def test_a_containers_wait_for_its_limit_is_told_in_its_sessions_activity() -> None:
     host = workspace(Steps())
-    plane = ControlPlane([host], parts=PlaneParts(container_capacity=capacity_of_4096))
+    plane = ControlPlane(
+        [host],
+        parts=PlaneParts(habitat=replace(ROOMY_HABITAT, container_capacity=capacity_of_4096)),
+    )
     connection = await joined(plane, host=host)
     taken(connection)
     other = host.container_memory.hold("b", "b-1", "t9", LIMIT)

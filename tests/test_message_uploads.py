@@ -32,6 +32,7 @@ from tests.agent_fakes import (
     COMMAND_ID,
     EVERYTHING,
     ROLES,
+    ROOMY_HABITAT,
     FakeHost,
     ScriptedLauncher,
     chats,
@@ -225,7 +226,7 @@ async def busy_refusal(
     host, _, launcher = session_for(
         root=str(root), roles=IN_THE_PLANNERS_LANE, uploads=stores, telemetry=telemetry
     )
-    plane = ControlPlane([host], parts=PlaneParts(telemetry=telemetry))
+    plane = ControlPlane([host], parts=PlaneParts(telemetry=telemetry, habitat=ROOMY_HABITAT))
     gate = asyncio.Event()
     launcher.planner_turns = [gated_planner(gate)]
     await send(plane, SendMessage(agent=ARCHITECT, text="Design."))
@@ -332,7 +333,9 @@ async def test_the_files_count_and_size_are_on_the_commands_span(tmp_path: Path)
     traced = Traced()
     host, _, launcher = session_for(root=str(tmp_path), telemetry=traced.telemetry)
     launcher.planner_turns = [chats]
-    plane = ControlPlane([host], parts=PlaneParts(telemetry=traced.telemetry))
+    plane = ControlPlane(
+        [host], parts=PlaneParts(telemetry=traced.telemetry, habitat=ROOMY_HABITAT)
+    )
     await send(plane, message(attachment("a.md", b"abc"), attachment("b.md", b"de")))
     await close(plane)
 

@@ -90,20 +90,17 @@ def serve_workspaces(
 
         def build(browsing: Browsing) -> ControlPlane:
             hosts = [make() for make in makers]
-            habitat = choose_habitat_parts(runtime, user, LockHold.HELD)
             parts = PlaneParts(
                 mark=store,
                 ledger=store,
                 batches=store,
                 pairs=store,
-                container_capacity=habitat.container_capacity,
-                prune_containers=habitat.prune_containers,
-                configure_registries=habitat.configure_registries,
+                habitat=choose_habitat_parts(runtime, user, LockHold.HELD),
                 orbit_id=orbit_id,
                 telemetry=flags.telemetry,
                 gauges=flags.gauges,
             )
-            return ControlPlane(hosts, usage_source, source, browsing, parts)
+            return ControlPlane(hosts, usage_source, source, browsing, parts=parts)
 
         source.keep_clones()
         yield _Serving(build, workspaces, source)

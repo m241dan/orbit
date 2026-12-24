@@ -30,7 +30,7 @@ from orbit.protocol import (
     decode_event,
     encode,
 )
-from tests.agent_fakes import host_for
+from tests.agent_fakes import PLANE_PARTS, host_for
 from tests.server_fakes import Lines, serving_plane
 from tests.tls_certs import Ca, ServerFiles, make_ca, make_client, make_server
 
@@ -62,7 +62,7 @@ def _context(ca: Ca, client: ServerFiles | None) -> ssl.SSLContext:
 async def serving(
     settings: ServerSettings, lines: Lines, revoked: list[str] | None = None
 ) -> AsyncIterator[tuple[str, ControlPlaneServer]]:
-    served = ControlPlane([host_for()])
+    served = ControlPlane([host_for()], parts=PLANE_PARTS)
     async with serving_plane(served, served.close, settings, token=lambda: "", say=lines) as (
         url,
         server,
@@ -172,7 +172,9 @@ def _status_without_certificate(client: TestClient, route: BaseRoute) -> int:
 def test_every_route_but_the_health_checks_turns_away_a_client_without_a_certificate(
     settings: ServerSettings,
 ) -> None:
-    app = ControlPlaneServer(ControlPlane([host_for()]), lambda: "", settings, Lines()).app()
+    app = ControlPlaneServer(
+        ControlPlane([host_for()], parts=PLANE_PARTS), lambda: "", settings, Lines()
+    ).app()
     guarded = [route for route in app.routes if getattr(route, "path", None) not in HEALTH_PATHS]
     assert guarded
     with TestClient(app) as client:
@@ -232,7 +234,9 @@ async def test_the_settings_revoked_fingerprints_are_used_by_default(
 def test_a_request_to_another_path_without_a_certificate_is_turned_away_with_401(
     settings: ServerSettings, ca: Ca, path: str
 ) -> None:
-    app = ControlPlaneServer(ControlPlane([host_for()]), lambda: "", settings, Lines()).app()
+    app = ControlPlaneServer(
+        ControlPlane([host_for()], parts=PLANE_PARTS), lambda: "", settings, Lines()
+    ).app()
     response = TestClient(app).get(path)
     assert response.status_code == 401
     assert response.text == tls_messages.CLIENT_CERT_REQUIRED.format(client_ca=ca.path)
@@ -250,7 +254,9 @@ class _Uncertified:
 async def test_a_websocket_without_a_certificate_is_turned_away(
     settings: ServerSettings, ca: Ca
 ) -> None:
-    server = ControlPlaneServer(ControlPlane([host_for()]), lambda: "", settings, Lines())
+    server = ControlPlaneServer(
+        ControlPlane([host_for()], parts=PLANE_PARTS), lambda: "", settings, Lines()
+    )
     websocket = _Uncertified()
     await server._websocket(cast(WebSocket, websocket))
     [denied] = websocket.denied

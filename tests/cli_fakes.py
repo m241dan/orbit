@@ -19,7 +19,7 @@ from orbit.agent.external.claude_cli import ClaudeCliRunner
 from orbit.agent.external.runtimes import RUNNERS
 from orbit.protocol import PROTOCOL_VERSION, CommandEnvelope, Hello, Settings
 from orbit.telemetry import Off, TelemetryRun, TelemetrySettings
-from tests.agent_fakes import LIMITED, LIMITED_RUNTIME, host_for
+from tests.agent_fakes import LIMITED, LIMITED_RUNTIME, PLANE_PARTS, host_for
 from tests.server_fakes import serving_plane
 from tests.stand_ins import stand_in
 
@@ -87,7 +87,7 @@ HELLO = CommandEnvelope(
 
 @asynccontextmanager
 async def control_plane(settings: ServerSettings) -> AsyncIterator[int]:
-    served = ControlPlane([host_for()])
+    served = ControlPlane([host_for()], parts=PLANE_PARTS)
     async with serving_plane(served, served.close, settings) as (url, _):
         yield int(url.rstrip("/").rsplit(":", 1)[1])
 

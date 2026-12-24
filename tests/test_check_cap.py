@@ -22,6 +22,7 @@ from orbit.protocol import (
     TurnEndReason,
 )
 from tests.agent_fakes import (
+    PLANE_PARTS,
     STEP,
     TRIGGERS,
     Call,
@@ -65,7 +66,7 @@ def gated(*results: bool) -> tuple[Steps, asyncio.Event]:
 
 
 def capped(limit: int, *hosts: WorkspaceHost) -> ControlPlane:
-    plane = ControlPlane(hosts)
+    plane = ControlPlane(hosts, parts=PLANE_PARTS)
     plane.cap_checks(limit)
     return plane
 

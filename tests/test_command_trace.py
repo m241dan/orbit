@@ -37,6 +37,7 @@ from tests.agent_fakes import (
     COMMAND_ID,
     HELLO,
     HELLO_ID,
+    ROOMY_HABITAT,
     WORKSPACE,
     FakeStore,
     board_of,
@@ -59,7 +60,7 @@ _TYPE = "orbit.command.type"
 
 def _plane(traced: Traced) -> ControlPlane:
     host, _, _ = session_for(telemetry=traced.telemetry)
-    return ControlPlane([host], parts=PlaneParts(telemetry=traced.telemetry))
+    return ControlPlane([host], parts=PlaneParts(telemetry=traced.telemetry, habitat=ROOMY_HABITAT))
 
 
 def _commands(traced: Traced, kind: str) -> list[ReadableSpan]:
@@ -186,7 +187,9 @@ async def test_a_first_attach_records_the_workspace_and_session_it_names() -> No
 
 async def test_an_attach_to_another_session_records_that_session_not_the_one_viewed() -> None:
     traced = Traced()
-    plane = ControlPlane([workspace(stored())], parts=PlaneParts(telemetry=traced.telemetry))
+    plane = ControlPlane(
+        [workspace(stored())], parts=PlaneParts(telemetry=traced.telemetry, habitat=ROOMY_HABITAT)
+    )
     await greeted(plane)
     switch = Attach(workspace=WORKSPACE, session=EARLIER)
     await frontend(plane).send(CommandEnvelope(command_id=COMMAND_ID, payload=switch))
@@ -221,7 +224,9 @@ async def test_a_command_whose_handling_fails_has_the_error_status(
     traced = Traced()
     store = FakeStore()
     store.list_failure = ValueError("the disk is gone")
-    plane = ControlPlane([host_for(store=store)], parts=PlaneParts(telemetry=traced.telemetry))
+    plane = ControlPlane(
+        [host_for(store=store)], parts=PlaneParts(telemetry=traced.telemetry, habitat=ROOMY_HABITAT)
+    )
     await frontend(plane).send(CommandEnvelope(command_id=HELLO_ID, payload=HELLO))
     await close(plane)
 

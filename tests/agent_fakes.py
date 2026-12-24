@@ -26,6 +26,7 @@ from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.desk import AgentDesk, Agents
 from orbit.agent.application.gateway_link import GatewayLink
 from orbit.agent.application.habitat_builder import HabitatCheckouts
+from orbit.agent.application.habitat_parts import HabitatParts, LockHold, build_habitat_parts
 from orbit.agent.application.habitat_waits import HabitatWaits, WaitParts
 from orbit.agent.application.handshake import Handshake, HostGreeting
 from orbit.agent.application.lane_runner import LaneRunner, Lanes
@@ -102,6 +103,7 @@ from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.page_fetching import FetchedPage
 from orbit.agent.domain.pairs import Contract
 from orbit.agent.domain.refusals import Refused
+from orbit.agent.domain.registries_conf import RegistryPlan
 from orbit.agent.domain.replay import (
     LogBounds,
     LogPage,
@@ -293,6 +295,11 @@ def super_every(every: int) -> dict[str, Trigger]:
 SCRIPTED_REVIEWERS = frozenset({REVIEWER})
 
 URL = "http://127.0.0.1:8123/mcp"
+
+ROOMY_HABITAT: HabitatParts = build_habitat_parts(LocalRuntime(), RegistryPlan(), LockHold.READ)
+"""Habitat parts reading a capacity no test reaches, and neither pruning nor setting registries."""
+
+PLANE_PARTS = PlaneParts(habitat=ROOMY_HABITAT)
 """Where :class:`FakeHost` serves: on a port of its own, as orbit's MCP host does, so a gateway
 can relay to it."""
 
@@ -1902,7 +1909,7 @@ def served(
 ) -> ControlPlane:
     """A control plane around ``host``, which the helpers here drive ``host`` through from now
     on."""
-    _PLANES[host] = ControlPlane([host], usage, parts=parts or PlaneParts())
+    _PLANES[host] = ControlPlane([host], usage, parts=parts or PLANE_PARTS)
     return _PLANES[host]
 
 

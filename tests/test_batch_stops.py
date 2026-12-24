@@ -53,6 +53,7 @@ from orbit.protocol.batches import BatchSpec, BatchState, BatchSummary, RepoProg
 from orbit.tracing import SpanName
 from tests.agent_fakes import (
     HELLO,
+    ROOMY_HABITAT,
     Call,
     FakeStore,
     attach_to,
@@ -740,7 +741,9 @@ async def test_a_name_no_batch_has_is_refused_as_unknown(command: Command) -> No
     [StopBatch(name="bug-sweep"), ResumeBatch(name="bug-sweep"), DeleteBatch(name="bug-sweep")],
 )
 async def test_a_local_orbit_refuses_stopping_resuming_and_deleting(command: Command) -> None:
-    plane = ControlPlane([workspace("a")], parts=PlaneParts(batches=FakeBatchStore()))
+    plane = ControlPlane(
+        [workspace("a")], parts=PlaneParts(batches=FakeBatchStore(), habitat=ROOMY_HABITAT)
+    )
     connection = await welcomed(plane)
     await say(connection, "ask", command)
     outcome = payloads(taken(connection))

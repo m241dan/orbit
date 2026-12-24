@@ -63,6 +63,7 @@ from orbit.protocol.habitats import HABITAT_NOT_READY, word_work_refusal
 from orbit.tracing import SpanEventName, use_span
 from tests.agent_fakes import (
     ROLES,
+    ROOMY_HABITAT,
     Call,
     FakeHost,
     FakeTree,
@@ -365,7 +366,9 @@ async def test_a_chats_live_turn_container_outlives_a_serve_starting_on_the_same
     running = asyncio.create_task(run_in_role_workspace(task_id, tasks, chat.desk))
     await asyncio.wait_for(fetched.wait(), 5)
     serve_id = name_orbit("serve", "/other-state")
-    parts = PlaneParts(prune_containers=chat.runtime.prune, orbit_id=serve_id)
+    parts = PlaneParts(
+        habitat=replace(ROOMY_HABITAT, prune_containers=chat.runtime.prune), orbit_id=serve_id
+    )
 
     await ControlPlane([], parts=parts).start()
 

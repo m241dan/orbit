@@ -43,6 +43,7 @@ from orbit.protocol.habitats import (
 )
 from orbit.tracing import AttributeKey, SpanEventName, SpanName
 from tests.agent_fakes import (
+    ROOMY_HABITAT,
     FakeStore,
     FakeTree,
     Stop,
@@ -1071,7 +1072,10 @@ async def test_the_proof_waits_for_its_containers_memory_before_running_a_step()
     runtime, steps = FakeBuildRuntime(), PlacedSteps()
     runtime.memory_capacity = convert_megabytes(4096)
     session, store, _ = opening(runtime, steps)
-    served(session, parts=PlaneParts(container_capacity=runtime.find_capacity))
+    served(
+        session,
+        parts=PlaneParts(habitat=replace(ROOMY_HABITAT, container_capacity=runtime.find_capacity)),
+    )
     other = session.container_memory.hold("w2", BACKGROUND, None, convert_megabytes(4096))
     await other.__aenter__()
 

@@ -5,7 +5,7 @@ description: Every agent turn runs in a fresh container of its own, from the ima
 covers:
   - src/orbit/agent/application/turn_containers.py
   - src/orbit/agent/domain/turn_specs.py
-  - src/orbit/agent/application/leftovers.py
+  - src/orbit/agent/application/control_plane.py
 ---
 
 # How a turn runs in a container
@@ -94,8 +94,9 @@ on its one `RunSite`, which its turns', steps' and proofs' containers all start 
 
 When `orbit serve` starts, its control plane, before it opens any
 workspace's session or starts its work, has the runner remove every container labelled with
-its own id (`HabitatRuntime.prune`, through `remove_leftovers` in
-`orbit.agent.application.leftovers`), so the turns and steps its previous run left running,
+its own id (`HabitatRuntime.prune`, through `HabitatParts.prune_containers`, which
+`ControlPlane.start` runs on a span of its own, marking the span failed rather than stopping
+start-up when the runtime fails), so the turns and steps its previous run left running,
 as when it crashed, end with it. A chat does the same as it starts, once it holds its
 workspace's lock, removing those a chat killed in that workspace left; a chat that opens the
 workspace read-only, another orbit holding the lock, removes none, and a chat that takes the

@@ -33,7 +33,7 @@ from orbit.protocol import (
     encode,
 )
 from orbit.tracing import SpanName
-from tests.agent_fakes import host_for
+from tests.agent_fakes import ROOMY_HABITAT, host_for
 from tests.plane_fakes import FakeSource
 from tests.server_fakes import LOOPBACK, TOKEN, quiet, serving_plane, the_token
 from tests.telemetry_helpers import Traced, trace_id
@@ -51,7 +51,7 @@ async def traced_server(
     plane = ControlPlane(
         hosts or [host_for()],
         workspaces=workspaces,
-        parts=PlaneParts(telemetry=traced.telemetry),
+        parts=PlaneParts(telemetry=traced.telemetry, habitat=ROOMY_HABITAT),
     )
     async with serving_plane(plane, plane.close) as served:
         yield served
@@ -233,7 +233,10 @@ async def test_a_websocket_the_frontend_closes_records_its_own_code_and_reason()
 
 async def test_a_connection_open_as_the_server_stops_records_it_going_away_once() -> None:
     traced = Traced()
-    plane = ControlPlane([host_for(workspace_id="w")], parts=PlaneParts(telemetry=traced.telemetry))
+    plane = ControlPlane(
+        [host_for(workspace_id="w")],
+        parts=PlaneParts(telemetry=traced.telemetry, habitat=ROOMY_HABITAT),
+    )
     server = ControlPlaneServer(plane, the_token, LOOPBACK, quiet)
     url = await server.start()
     async with frontend(url, server) as websocket:

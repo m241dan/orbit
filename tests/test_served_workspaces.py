@@ -35,6 +35,7 @@ from tests.agent_fakes import (
     HELLO,
     LIMITED,
     LIMITED_RUNTIME,
+    PLANE_PARTS,
     ROLES,
     FakeHost,
     FakeLock,
@@ -49,7 +50,9 @@ from tests.waiting import eventually
 
 
 async def test_the_catalog_lists_every_workspace_served_each_read_only_if_it_is() -> None:
-    plane = ControlPlane([workspace("a"), workspace("b", owner=WorkspaceOwner(pid=1))])
+    plane = ControlPlane(
+        [workspace("a"), workspace("b", owner=WorkspaceOwner(pid=1))], parts=PLANE_PARTS
+    )
     connection = plane.connect()
     await say(connection, "hello", HELLO)
     welcome, catalog = payloads(taken(connection))
@@ -69,7 +72,7 @@ async def detected(*hosts: WorkspaceHost) -> None:
 
 async def test_a_connection_gets_the_events_of_its_own_workspace_alone() -> None:
     first, second = workspace("a"), workspace("b")
-    plane = ControlPlane([first, second])
+    plane = ControlPlane([first, second], parts=PLANE_PARTS)
     in_a, in_b = await joined(plane, host=first), await joined(plane, host=second)
     await detected(first, second)
     taken(in_a), taken(in_b)
@@ -85,7 +88,7 @@ async def test_a_connection_gets_the_events_of_its_own_workspace_alone() -> None
 
 async def test_a_command_goes_to_the_workspace_its_connection_is_attached_to() -> None:
     first, second = workspace("a"), workspace("b")
-    plane = ControlPlane([first, second])
+    plane = ControlPlane([first, second], parts=PLANE_PARTS)
     in_b = await joined(plane, host=second)
 
     await say(in_b, "add", AddTask(task=TASK))
@@ -97,7 +100,7 @@ async def test_a_command_goes_to_the_workspace_its_connection_is_attached_to() -
 
 async def test_attaching_to_another_workspace_moves_the_connection_there_greeting_it() -> None:
     first, second = workspace("a"), workspace("b")
-    plane = ControlPlane([first, second])
+    plane = ControlPlane([first, second], parts=PLANE_PARTS)
     in_a = await joined(plane, host=first)
     taken(in_a)
 
@@ -113,7 +116,7 @@ async def test_attaching_to_another_workspace_moves_the_connection_there_greetin
 
 async def test_a_connection_moved_gets_its_new_workspaces_events_alone() -> None:
     first, second = workspace("a"), workspace("b")
-    plane = ControlPlane([first, second])
+    plane = ControlPlane([first, second], parts=PLANE_PARTS)
     moving, staying = await joined(plane, host=first), await joined(plane, host=first)
     await say(moving, "attach", Attach(workspace="b", session="b-1"))
     await detected(first, second)
@@ -133,7 +136,7 @@ async def test_a_connection_moved_gets_its_new_workspaces_events_alone() -> None
 
 async def test_moving_to_another_workspace_drops_the_old_sessions_viewers() -> None:
     first, second = workspace("a"), workspace("b")
-    plane = ControlPlane([first, second])
+    plane = ControlPlane([first, second], parts=PLANE_PARTS)
     moving, staying = await joined(plane, host=first), await joined(plane, host=first)
     taken(staying)
 
@@ -147,7 +150,7 @@ async def test_moving_to_another_workspace_drops_the_old_sessions_viewers() -> N
 
 async def test_a_refused_move_leaves_the_connection_attached_to_none() -> None:
     first, second = workspace("a"), workspace("b")
-    plane = ControlPlane([first, second])
+    plane = ControlPlane([first, second], parts=PLANE_PARTS)
     in_a = await joined(plane, host=first)
     taken(in_a)
 
@@ -168,7 +171,7 @@ async def test_a_refused_move_leaves_the_connection_attached_to_none() -> None:
 
 async def test_another_command_for_another_workspace_is_refused_naming_both() -> None:
     first, second = workspace("a"), workspace("b")
-    plane = ControlPlane([first, second])
+    plane = ControlPlane([first, second], parts=PLANE_PARTS)
     in_a = await joined(plane, host=first)
     taken(in_a)
 
@@ -187,7 +190,7 @@ async def test_another_command_for_another_workspace_is_refused_naming_both() ->
 
 async def test_a_change_to_one_workspaces_sessions_sends_everyone_the_whole_catalog() -> None:
     first, second = workspace("a"), workspace("b")
-    plane = ControlPlane([first, second])
+    plane = ControlPlane([first, second], parts=PLANE_PARTS)
     in_a, in_b = await joined(plane, host=first), await joined(plane, host=second)
     taken(in_a), taken(in_b)
 
@@ -205,7 +208,7 @@ async def test_the_catalogs_agents_carry_the_lane_and_defaults_of_the_first_role
     auditor = ROLES[REVIEWER].model_copy(update=audit)
     first, _ = agent_workspace("a", roles={**ROLES, "auditor": auditor})
     second, _ = agent_workspace("b", roles={**ROLES, "auditor": ROLES[REVIEWER]})
-    plane = ControlPlane([first, second])
+    plane = ControlPlane([first, second], parts=PLANE_PARTS)
     connection = plane.connect()
     await say(connection, "hello", HELLO)
     _, catalog = payloads(taken(connection))
@@ -287,7 +290,7 @@ async def test_the_catalogs_agents_are_personal_as_the_first_role_named_is() -> 
     first, _ = agent_workspace("a", roles=roles, personal=frozenset({"helper"}))
     second, _ = agent_workspace("b", roles=roles)
     bare = workspace("c")
-    plane = ControlPlane([first, second, bare])
+    plane = ControlPlane([first, second, bare], parts=PLANE_PARTS)
     connection = plane.connect()
     await say(connection, "hello", HELLO)
     _, catalog = payloads(taken(connection))
@@ -303,7 +306,7 @@ async def test_a_role_personal_only_in_a_later_workspace_isnt_listed_personal() 
     roles = {**ROLES, "helper": helper}
     first, _ = agent_workspace("a", roles=roles)
     second, _ = agent_workspace("b", roles=roles, personal=frozenset({"helper"}))
-    plane = ControlPlane([first, second])
+    plane = ControlPlane([first, second], parts=PLANE_PARTS)
     connection = plane.connect()
     await say(connection, "hello", HELLO)
     _, catalog = payloads(taken(connection))
@@ -315,7 +318,7 @@ async def test_a_role_personal_only_in_a_later_workspace_isnt_listed_personal() 
 
 
 async def catalog_served(*hosts: WorkspaceHost) -> Catalog:
-    plane = ControlPlane(list(hosts))
+    plane = ControlPlane(list(hosts), parts=PLANE_PARTS)
     connection = plane.connect()
     await say(connection, "hello", HELLO)
     _, catalog = payloads(taken(connection))
@@ -374,7 +377,7 @@ async def test_a_workspaces_entry_leaves_out_the_roles_it_disables_or_lacks() ->
 
 async def test_the_catalog_a_change_sends_carries_each_workspaces_agents() -> None:
     first, _ = agent_workspace("a")
-    plane = ControlPlane([first, workspace("b")])
+    plane = ControlPlane([first, workspace("b")], parts=PLANE_PARTS)
     connection = await joined(plane, host=first)
     taken(connection)
 
@@ -394,7 +397,7 @@ def read_only_in(envelopes: list[EventEnvelope]) -> list[dict[str, bool]]:
 async def test_taking_over_a_workspace_sends_everyone_a_catalog_saying_so() -> None:
     lock = FakeLock(free=True)
     first, second = workspace("a"), workspace("b", owner=WorkspaceOwner(pid=1), lock=lock)
-    plane = ControlPlane([first, second])
+    plane = ControlPlane([first, second], parts=PLANE_PARTS)
     in_a, in_b = await joined(plane, host=first), await joined(plane, host=second)
     await asyncio.wait_for(offered(in_b), 5)
     taken(in_a), taken(in_b)
@@ -409,7 +412,7 @@ async def test_taking_over_a_workspace_sends_everyone_a_catalog_saying_so() -> N
 async def test_declining_a_workspace_sends_no_catalog() -> None:
     lock = FakeLock(free=True)
     first, second = workspace("a"), workspace("b", owner=WorkspaceOwner(pid=1), lock=lock)
-    plane = ControlPlane([first, second])
+    plane = ControlPlane([first, second], parts=PLANE_PARTS)
     in_a, in_b = await joined(plane, host=first), await joined(plane, host=second)
     await asyncio.wait_for(offered(in_b), 5)
     taken(in_a)
@@ -423,7 +426,7 @@ async def test_declining_a_workspace_sends_no_catalog() -> None:
 
 async def test_every_workspaces_events_share_one_count_of_seqs() -> None:
     first, second = workspace("a"), workspace("b")
-    plane = ControlPlane([first, second])
+    plane = ControlPlane([first, second], parts=PLANE_PARTS)
     in_a, in_b = await joined(plane, host=first), await joined(plane, host=second)
     await say(in_a, "add", AddTask(task=TASK))
     await say(in_b, "add", AddTask(task=TASK))
@@ -434,7 +437,7 @@ async def test_every_workspaces_events_share_one_count_of_seqs() -> None:
 
 
 async def test_a_control_plane_serving_nothing_lists_no_workspace_and_refuses_attaching() -> None:
-    plane = ControlPlane()
+    plane = ControlPlane(parts=PLANE_PARTS)
     connection = plane.connect()
     await say(connection, "hello", HELLO)
     await say(connection, "attach", Attach(workspace="a", session="a-1"))
@@ -450,13 +453,15 @@ async def test_a_control_plane_serving_nothing_lists_no_workspace_and_refuses_at
 
 
 async def test_the_control_plane_is_read_only_while_any_workspace_is() -> None:
-    plane = ControlPlane([workspace("a"), workspace("b", owner=WorkspaceOwner(pid=1))])
+    plane = ControlPlane(
+        [workspace("a"), workspace("b", owner=WorkspaceOwner(pid=1))], parts=PLANE_PARTS
+    )
     await plane.close()
     assert plane.read_only
 
 
 async def test_closing_ends_the_stream_of_a_connection_attached_to_no_workspace() -> None:
-    plane = ControlPlane([workspace("a")])
+    plane = ControlPlane([workspace("a")], parts=PLANE_PARTS)
     connection = plane.connect()
     await say(connection, "hello", HELLO)
     await plane.close()
@@ -479,7 +484,7 @@ async def test_a_task_runs_in_each_workspace_at_once() -> None:
     gate = asyncio.Event()
     started: list[str] = []
     first, second = working("a", gate, started), working("b", gate, started)
-    plane = ControlPlane([first, second])
+    plane = ControlPlane([first, second], parts=PLANE_PARTS)
     in_a, in_b = await joined(plane, host=first), await joined(plane, host=second)
     for connection in (in_a, in_b):
         await say(connection, "add", AddTask(task=TASK))

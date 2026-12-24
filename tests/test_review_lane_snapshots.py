@@ -34,6 +34,7 @@ from orbit.tracing import SpanName
 from orbit.wording import NO_STEPS_NOTE
 from tests.agent_fakes import (
     ONE_AT_A_TIME,
+    ROOMY_HABITAT,
     Call,
     FakeStore,
     FakeTree,
@@ -361,7 +362,9 @@ async def test_an_interrupted_reviews_queued_review_links_to_the_command_opening
     store = store_with(saved("auth", *crashed("completed"), reviews=snapshot))
     session, launcher = switching(store, telemetry=traced.telemetry)
     launcher.reviewers.append(suggests())
-    plane = ControlPlane([session], parts=PlaneParts(telemetry=traced.telemetry))
+    plane = ControlPlane(
+        [session], parts=PlaneParts(telemetry=traced.telemetry, habitat=ROOMY_HABITAT)
+    )
     await send(plane, ActivateSession(session="auth"))
     await events_until(plane, of_type(CommandAccepted))
     await send(plane, RunTasks())

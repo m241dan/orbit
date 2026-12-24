@@ -25,6 +25,7 @@ from orbit.protocol import (
 )
 from orbit.tracing import SpanName
 from tests.agent_fakes import (
+    ROOMY_HABITAT,
     WORKSPACE,
     Call,
     FakeTree,
@@ -70,7 +71,9 @@ def traced_plane(
         review=True,
         **options,
     )
-    return ControlPlane([host], parts=PlaneParts(telemetry=traced.telemetry)), launcher
+    return ControlPlane(
+        [host], parts=PlaneParts(telemetry=traced.telemetry, habitat=ROOMY_HABITAT)
+    ), launcher
 
 
 async def reviewed(plane: ControlPlane, *tasks: TaskSpec) -> None:

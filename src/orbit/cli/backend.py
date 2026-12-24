@@ -246,9 +246,7 @@ def _build_chat_parts(
     return PlaneParts(
         ledger=store,
         pairs=store,
-        container_capacity=habitat.container_capacity,
-        prune_containers=habitat.prune_containers,
-        configure_registries=habitat.configure_registries,
+        habitat=habitat,
         orbit_id=orbit_id,
         telemetry=flags.telemetry,
         gauges=flags.gauges,

@@ -38,6 +38,7 @@ from tests.agent_fakes import (
     HELLO,
     LOCK_RETRY,
     ROLES,
+    ROOMY_HABITAT,
     Call,
     FakeStore,
     ScriptedLauncher,
@@ -309,6 +310,7 @@ class Running:
             batches=self.store,
             sleep=sleep or self.sleeps.sleep,
             telemetry=telemetry or NoTelemetry(),
+            habitat=ROOMY_HABITAT,
         )
         self.plane = ControlPlane(hosts, workspaces=source, parts=parts)
         self._watcher: SessionConnection | None = None

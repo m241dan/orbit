@@ -4,7 +4,7 @@ title: Image registries
 description: The [images] table of your config.toml, chainguard and mirrors, and how orbit serve renders mirrors into the runner's Podman registries.conf.d drop-in as it starts, through the runner's configure_registries request, blocking the well-known public registries not named in mirrors-only; a runner reaching a remote Podman refuses it; the auth file compose mounts read-only into the runner as REGISTRY_AUTH_FILE, ORBIT_REGISTRIES_AUTH in .env being the one setting for it, refused unless owner-only.
 covers:
   - src/orbit/agent/domain/registries_conf.py
-  - src/orbit/agent/application/registries.py
+  - src/orbit/agent/application/control_plane.py
   - src/orbit/agent/application/habitat_parts.py
 ---
 
@@ -37,7 +37,10 @@ As `orbit serve` starts, once it has pruned its previous run's containers
 running its backend in-process and holding its workspace's lock does the same; one reading a workspace whose lock another
 orbit holds neither prunes nor sends it. Both commands build these parts with one rule,
 `build_habitat_parts` in `orbit.agent.application.habitat_parts`, from the runtime, the plan
-and a `LockHold` (`held` or `read`). The runner checks every name in it, renders
+and a `LockHold` (`held` or `read`), and hand them to the control plane as `PlaneParts.habitat`;
+the runtime is required. `ControlPlane.start` sets the registries on a span of its own, after
+the prune; a refusal or a runtime failure marks the span failed, and start-up goes on with the
+registries the runtime had. The runner checks every name in it, renders
 the same drop-in from it, `render_registry_plan`, and writes it, whole, to
 `/etc/containers/registries.conf.d/90-orbit.conf`, replacing the one there, which Podman reads
 on its next pull.

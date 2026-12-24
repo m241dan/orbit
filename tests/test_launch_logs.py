@@ -14,6 +14,7 @@ from orbit.protocol import CODER, PLANNER, AgentStarted, SendMessage
 from orbit.tracing import RecordName, SpanName
 from tests.agent_fakes import (
     ROLES,
+    ROOMY_HABITAT,
     FakeHost,
     ScriptedLauncher,
     claims_done,
@@ -95,7 +96,9 @@ async def test_a_coders_run_is_one_launch_record_under_its_process() -> None:
 async def test_each_planner_turn_is_a_launch_record_with_its_prompt_and_no_task() -> None:
     traced = Traced()
     host, _, launcher = session_for(telemetry=traced.telemetry)
-    plane = ControlPlane([host], parts=PlaneParts(telemetry=traced.telemetry))
+    plane = ControlPlane(
+        [host], parts=PlaneParts(telemetry=traced.telemetry, habitat=ROOMY_HABITAT)
+    )
     launcher.planner_turns = [proposes_two, proposes_two]
     await send(plane, SendMessage(agent=PLANNER, text="Plan."))
     await events_until(plane, idle("planner"))

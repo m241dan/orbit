@@ -22,7 +22,7 @@ from orbit.protocol import (
     EventEnvelope,
     WorkspaceCloning,
 )
-from tests.agent_fakes import habitat_detecting_of, logged_with_traceback, parts_for
+from tests.agent_fakes import PLANE_PARTS, habitat_detecting_of, logged_with_traceback, parts_for
 from tests.connection_helpers import joined, say, taken
 from tests.plane_fakes import FakeSource, ids, payloads, refused, welcomed, workspace
 from tests.waiting import eventually
@@ -66,7 +66,7 @@ async def removed(source: FakeSource) -> None:
 
 async def test_a_url_is_accepted_at_once_then_cloned_and_served_managed() -> None:
     source = FakeSource()
-    plane = ControlPlane([workspace("a")], workspaces=source)
+    plane = ControlPlane([workspace("a")], workspaces=source, parts=PLANE_PARTS)
     connection = await welcomed(plane)
 
     await say(connection, "add", AddWorkspace(url=URL))
@@ -88,7 +88,7 @@ async def test_a_url_is_accepted_at_once_then_cloned_and_served_managed() -> Non
 async def test_a_clones_news_reaches_connections_attached_too() -> None:
     host = workspace("a")
     source = FakeSource()
-    plane = ControlPlane([host], workspaces=source)
+    plane = ControlPlane([host], workspaces=source, parts=PLANE_PARTS)
     viewer = await joined(plane, host=host)
     await eventually(lambda: not habitat_detecting_of(host).running, poll=0)
     taken(viewer)
@@ -104,7 +104,7 @@ async def test_a_clones_news_reaches_connections_attached_too() -> None:
 
 async def test_a_clones_news_doesnt_reach_a_connection_before_its_hello() -> None:
     source = FakeSource()
-    plane = ControlPlane(workspaces=source)
+    plane = ControlPlane(workspaces=source, parts=PLANE_PARTS)
     stranger = plane.connect()
     connection = await welcomed(plane)
 
@@ -118,7 +118,7 @@ async def test_a_clones_news_doesnt_reach_a_connection_before_its_hello() -> Non
 async def test_a_clone_that_fails_is_told_as_git_failed_and_serves_nothing() -> None:
     source = FakeSource()
     source.clone_fails = "Couldn't clone it: not found"
-    plane = ControlPlane(workspaces=source)
+    plane = ControlPlane(workspaces=source, parts=PLANE_PARTS)
     connection = await welcomed(plane)
 
     await say(connection, "add", AddWorkspace(url=URL))
@@ -136,7 +136,7 @@ async def test_a_clone_that_fails_is_told_as_git_failed_and_serves_nothing() -> 
 async def test_a_clone_that_cant_be_served_is_told_with_the_refusals_code() -> None:
     source = FakeSource()
     source.unavailable = "Its configuration is invalid."
-    plane = ControlPlane(workspaces=source)
+    plane = ControlPlane(workspaces=source, parts=PLANE_PARTS)
     connection = await welcomed(plane)
 
     await say(connection, "add", AddWorkspace(url=URL))
@@ -158,7 +158,7 @@ async def test_a_clone_whose_serving_fails_is_told_as_internal() -> None:
             return Broken(parts_for(workspace=f"/clones/{name}", workspace_id=name))
 
     source = BrokenSource()
-    plane = ControlPlane(workspaces=source)
+    plane = ControlPlane(workspaces=source, parts=PLANE_PARTS)
     connection = await welcomed(plane)
 
     await say(connection, "add", AddWorkspace(url=URL))
@@ -182,7 +182,7 @@ async def test_a_clone_whose_serving_fails_is_logged_with_its_traceback(
         def make(self, name: str) -> WorkspaceHost:
             return Broken(parts_for(workspace=f"/clones/{name}", workspace_id=name))
 
-    plane = ControlPlane(workspaces=BrokenSource())
+    plane = ControlPlane(workspaces=BrokenSource(), parts=PLANE_PARTS)
     connection = await welcomed(plane)
 
     with caplog.at_level(logging.ERROR):
@@ -197,7 +197,7 @@ async def test_a_clone_whose_serving_fails_is_logged_with_its_traceback(
 async def test_a_url_being_cloned_already_is_refused_as_busy() -> None:
     source = FakeSource()
     source.clone_gate = asyncio.Event()
-    plane = ControlPlane(workspaces=source)
+    plane = ControlPlane(workspaces=source, parts=PLANE_PARTS)
     connection = await welcomed(plane)
 
     await say(connection, "first", AddWorkspace(url=URL))
@@ -232,7 +232,7 @@ async def test_a_url_is_free_again_as_soon_as_its_clone_is_served() -> None:
 async def test_other_changes_go_on_while_a_clone_runs() -> None:
     source = FakeSource()
     source.clone_gate = asyncio.Event()
-    plane = ControlPlane(workspaces=source)
+    plane = ControlPlane(workspaces=source, parts=PLANE_PARTS)
     connection = await welcomed(plane)
 
     await say(connection, "clone", AddWorkspace(url=URL))
@@ -261,7 +261,7 @@ async def test_an_add_with_both_neither_or_an_unknown_source_is_refused_as_inval
     command: AddWorkspace, message: str
 ) -> None:
     source = FakeSource()
-    plane = ControlPlane(workspaces=source)
+    plane = ControlPlane(workspaces=source, parts=PLANE_PARTS)
     connection = await welcomed(plane)
 
     await say(connection, "add", command)
@@ -273,7 +273,7 @@ async def test_an_add_with_both_neither_or_an_unknown_source_is_refused_as_inval
 
 
 async def test_a_local_orbit_refuses_a_url() -> None:
-    plane = ControlPlane([workspace("a")])
+    plane = ControlPlane([workspace("a")], parts=PLANE_PARTS)
     connection = await welcomed(plane)
 
     await say(connection, "add", AddWorkspace(url=URL))
@@ -286,7 +286,7 @@ async def test_a_local_orbit_refuses_a_url() -> None:
 async def test_a_url_as_the_control_plane_closes_is_refused() -> None:
     source = FakeSource()
     source.gate = asyncio.Event()
-    plane = ControlPlane(workspaces=source)
+    plane = ControlPlane(workspaces=source, parts=PLANE_PARTS)
     first, second = await welcomed(plane), await welcomed(plane)
     adding = asyncio.create_task(say(first, "add", AddWorkspace(path="/src/c")))
     await eventually(lambda: source.opened)
@@ -304,7 +304,7 @@ async def test_a_url_as_the_control_plane_closes_is_refused() -> None:
 async def test_closing_the_control_plane_stops_a_clone_under_way() -> None:
     source = FakeSource()
     source.clone_gate = asyncio.Event()
-    plane = ControlPlane(workspaces=source)
+    plane = ControlPlane(workspaces=source, parts=PLANE_PARTS)
     connection = await welcomed(plane)
 
     await say(connection, "add", AddWorkspace(url=URL))
@@ -317,7 +317,7 @@ async def test_closing_the_control_plane_stops_a_clone_under_way() -> None:
 async def test_closing_while_a_clone_waits_to_be_served_removes_it() -> None:
     source = FakeSource()
     source.gate = asyncio.Event()
-    plane = ControlPlane(workspaces=source)
+    plane = ControlPlane(workspaces=source, parts=PLANE_PARTS)
     connection = await welcomed(plane)
     adding = asyncio.create_task(say(connection, "add", AddWorkspace(path="/src/c")))
     await eventually(lambda: source.opened)
@@ -336,7 +336,7 @@ async def test_closing_while_a_clone_waits_to_be_served_removes_it() -> None:
 async def test_a_workspace_added_by_path_that_cant_be_served_isnt_removed() -> None:
     source = FakeSource()
     source.unavailable = "Its configuration is invalid."
-    plane = ControlPlane(workspaces=source)
+    plane = ControlPlane(workspaces=source, parts=PLANE_PARTS)
     connection = await welcomed(plane)
 
     await say(connection, "add", AddWorkspace(path="/src/c"))

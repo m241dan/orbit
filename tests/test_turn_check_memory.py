@@ -1,4 +1,5 @@
 import asyncio
+from dataclasses import replace
 
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
 from orbit.agent.application.control_plane import PlaneParts
@@ -12,6 +13,7 @@ from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.turn_specs import TASK_LABEL
 from orbit.protocol import TurnEndReason
 from tests.agent_fakes import (
+    ROOMY_HABITAT,
     Call,
     FakeHost,
     board_of,
@@ -62,7 +64,10 @@ def contained(runtime: FakeBuildRuntime, steps: PlacedSteps, coder: CheckingCode
         gateway=GatewayLink(runtime, "orbit", WORKSPACE),
         containers=TurnContainers(FakeIdentityStates(), slices, BOOTSTRAP_IMAGE),
     )
-    served(session, parts=PlaneParts(container_capacity=runtime.find_capacity))
+    served(
+        session,
+        parts=PlaneParts(habitat=replace(ROOMY_HABITAT, container_capacity=runtime.find_capacity)),
+    )
     return session
 
 

@@ -12,7 +12,7 @@ from orbit.agent.application.control_plane import ControlPlane
 from orbit.agent.domain.health import Readiness, readiness, ready_answer
 from orbit.agent.external.control_plane import ControlPlaneServer
 from orbit.tracing import NoTelemetry
-from tests.agent_fakes import host_for
+from tests.agent_fakes import PLANE_PARTS, host_for
 from tests.server_fakes import LOOPBACK, TOKEN, quiet, serving_plane
 
 HEALTH_JSON = "application/health+json"
@@ -20,7 +20,7 @@ HEALTH_JSON = "application/health+json"
 
 class Standing:
     def __init__(self) -> None:
-        self.session = ControlPlane([host_for()])
+        self.session = ControlPlane([host_for()], parts=PLANE_PARTS)
         self.read_only = False
         self.storage_halted = False
         self.telemetry = NoTelemetry()

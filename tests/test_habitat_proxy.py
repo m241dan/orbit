@@ -22,6 +22,7 @@ from orbit.tracing import SpanName
 from tests.agent_fakes import (
     ACCEPTED,
     COMMAND_ID,
+    ROOMY_HABITAT,
     UNBOUND,
     Call,
     FakeHost,
@@ -71,7 +72,7 @@ def gated(
         runtime, PlacedSteps(), habitats=settings, gateway=gateway, host=serving, **parts
     )
     if "telemetry" in parts:
-        served(session, parts=PlaneParts(telemetry=parts["telemetry"]))
+        served(session, parts=PlaneParts(telemetry=parts["telemetry"], habitat=ROOMY_HABITAT))
     return session
 
 

@@ -19,7 +19,7 @@ from orbit.protocol import (
     TaskSpec,
     TurnEndReason,
 )
-from tests.agent_fakes import ROLES, Call, Script, Ticks, board_of, host_for, notice
+from tests.agent_fakes import ROLES, ROOMY_HABITAT, Call, Script, Ticks, board_of, host_for, notice
 from tests.connection_helpers import joined, say
 from tests.plane_fakes import agent_workspace, idle, welcomed
 from tests.store_views import database
@@ -42,7 +42,9 @@ def traced() -> Iterator[Traced]:
 
 
 def gauged(traced: Traced, *hosts: WorkspaceHost) -> ControlPlane:
-    return ControlPlane(hosts, parts=PlaneParts(gauges=traced.telemetry.gauges))
+    return ControlPlane(
+        hosts, parts=PlaneParts(gauges=traced.telemetry.gauges, habitat=ROOMY_HABITAT)
+    )
 
 
 def by_workspace_and_role(points: list[GaugePoint]) -> dict[tuple[object, object], float]:

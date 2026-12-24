@@ -14,7 +14,7 @@ from orbit.agent.domain.purging import Purged, PurgeLosses
 from orbit.agent.domain.workspaces import PathKind
 from orbit.agent.external.sqlite_store import SqliteStore
 from orbit.protocol import AddWorkspace, WorkspaceCloning
-from tests.agent_fakes import HELLO, FakeStore, host_for, parts_for
+from tests.agent_fakes import HELLO, ROOMY_HABITAT, FakeStore, host_for, parts_for
 from tests.connection_helpers import say, taken
 from tests.loop_quiet import quiet_within
 from tests.waiting import eventually
@@ -40,7 +40,7 @@ async def mark_of(state: Path) -> int:
 
 async def served_empty(state: Path, connections: int) -> list[int]:
     store = await SqliteStore.open(state)
-    plane = ControlPlane(parts=PlaneParts(mark=store))
+    plane = ControlPlane(parts=PlaneParts(mark=store, habitat=ROOMY_HABITAT))
     seqs = [seq for _ in range(connections) for seq in await greeted(plane)]
     await plane.close()
     await store.close()
@@ -140,7 +140,7 @@ async def adding(plane: ControlPlane, source: GatedSource) -> int:
 async def test_a_block_crossed_while_a_workspace_is_added_is_recorded(tmp_path: Path) -> None:
     store = await SqliteStore.open(tmp_path)
     source = GatedSource()
-    plane = ControlPlane(workspaces=source, parts=PlaneParts(mark=store))
+    plane = ControlPlane(workspaces=source, parts=PlaneParts(mark=store, habitat=ROOMY_HABITAT))
 
     highest = await adding(plane, source)
     await plane.close()
@@ -155,7 +155,7 @@ async def test_one_block_is_reserved_once_however_many_workspaces_are_served() -
     hosts = [
         host_for(workspace_id=name, store=store) for name, store in [("a", first), ("b", second)]
     ]
-    plane = ControlPlane(hosts, parts=PlaneParts(mark=mark))
+    plane = ControlPlane(hosts, parts=PlaneParts(mark=mark, habitat=ROOMY_HABITAT))
 
     await greeted(plane)
     await plane.close()
@@ -167,7 +167,9 @@ async def test_one_block_is_reserved_once_however_many_workspaces_are_served() -
 async def test_the_seqs_stamped_start_past_the_mark_and_the_hosts_logs() -> None:
     mark, log = FakeStore(), FakeStore()
     mark.seq, log.seq = 300, 200
-    plane = ControlPlane([host_for(workspace_id="a", store=log)], parts=PlaneParts(mark=mark))
+    plane = ControlPlane(
+        [host_for(workspace_id="a", store=log)], parts=PlaneParts(mark=mark, habitat=ROOMY_HABITAT)
+    )
 
     seqs = await greeted(plane)
     await plane.close()

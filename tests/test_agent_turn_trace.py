@@ -33,6 +33,7 @@ from orbit.protocol import (
 from orbit.tracing import NoSpan, NoTelemetry, SpanName, Telemetry, current_span
 from tests.agent_fakes import (
     ROLES,
+    ROOMY_HABITAT,
     Call,
     FakeHost,
     ScriptedLauncher,
@@ -272,7 +273,9 @@ async def test_without_telemetry_no_event_of_a_run_carries_a_traceparent() -> No
 async def test_a_planner_turns_agent_turn_nests_under_its_process() -> None:
     traced = Traced()
     host, _, launcher = session_for(telemetry=traced.telemetry)
-    plane = ControlPlane([host], parts=PlaneParts(telemetry=traced.telemetry))
+    plane = ControlPlane(
+        [host], parts=PlaneParts(telemetry=traced.telemetry, habitat=ROOMY_HABITAT)
+    )
     launcher.planner_turns = [proposes_two]
     launcher.planner_usages = [USAGE]
     await send(plane, SendMessage(agent=PLANNER, text="Plan."))

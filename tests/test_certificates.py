@@ -35,7 +35,7 @@ from orbit.agent.external.certificates import (
 )
 from orbit.agent.external.tls import tls_warnings
 from orbit.protocol import PROTOCOL_VERSION, CommandEnvelope, Hello, Welcome, decode_event, encode
-from tests.agent_fakes import host_for
+from tests.agent_fakes import PLANE_PARTS, host_for
 from tests.server_fakes import Lines, serving_plane
 
 NAMES = ("orbit.example.com", "10.0.0.5")
@@ -788,7 +788,7 @@ async def test_orbit_serve_serves_mutual_tls_to_a_client_with_the_certificates_m
     assert tls_warnings(settings) == ()
     context = ssl.create_default_context(cafile=certs.ca)
     context.load_cert_chain(certs.client("laptop"), certs.client_key("laptop"))
-    served = ControlPlane([host_for()])
+    served = ControlPlane([host_for()], parts=PLANE_PARTS)
     lines = Lines()
     async with serving_plane(served, served.close, settings, lambda: "", lines) as (url, _):
         assert await _welcomed(url.replace("127.0.0.1", "localhost"), context)

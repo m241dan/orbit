@@ -27,6 +27,7 @@ from orbit.protocol import (
 from orbit.tracing import NoTelemetry, SpanName
 from tests.agent_fakes import (
     ROLES,
+    ROOMY_HABITAT,
     WORKSPACE,
     Call,
     Script,
@@ -73,7 +74,9 @@ def traced_plane(
 ) -> tuple[ControlPlane, ScriptedLauncher]:
     host, _, launcher = session_for(telemetry=traced.telemetry, roles=roles)
     launcher.planner_turns = list(turns)
-    return ControlPlane([host], parts=PlaneParts(telemetry=traced.telemetry)), launcher
+    return ControlPlane(
+        [host], parts=PlaneParts(telemetry=traced.telemetry, habitat=ROOMY_HABITAT)
+    ), launcher
 
 
 async def planned(plane: ControlPlane) -> None:

@@ -37,6 +37,7 @@ from orbit.protocol import (
 )
 from tests.agent_fakes import (
     HELLO,
+    PLANE_PARTS,
     ROLES,
     FakeHost,
     FakeStore,
@@ -100,7 +101,7 @@ async def refusal_of(session: WorkspaceHost, command: Command) -> Event:
 
 
 async def catalog_of(host: WorkspaceHost) -> Catalog:
-    plane = ControlPlane([host])
+    plane = ControlPlane([host], parts=PLANE_PARTS)
     connection = plane.connect()
     await say(connection, "hello", HELLO)
     _, listed = payloads(taken(connection))

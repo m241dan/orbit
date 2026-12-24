@@ -52,7 +52,7 @@ from orbit.protocol import (
     Watch,
     Welcome,
 )
-from tests.agent_fakes import Call, FakeLedger, board_of
+from tests.agent_fakes import ROOMY_HABITAT, Call, FakeLedger, board_of
 from tests.connection_helpers import joined, say
 from tests.plane_fakes import agent_workspace, idle
 from tests.server_fakes import TASK, URL, serving_plane
@@ -86,7 +86,7 @@ async def busy_plane() -> AsyncIterator[Busy]:
         return "completed"
 
     host, _ = agent_workspace("a", waits)
-    plane = ControlPlane([host], parts=PlaneParts(ledger=SpentLedger()))
+    plane = ControlPlane([host], parts=PlaneParts(ledger=SpentLedger(), habitat=ROOMY_HABITAT))
     async with serving_plane(plane, plane.close) as (url, _):
         connection = await joined(plane, host=host)
         await say(connection, "add", AddTask(task=TASK))

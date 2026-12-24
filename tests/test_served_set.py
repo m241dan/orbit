@@ -11,6 +11,7 @@ from orbit.agent.application.served_set import ServedParts, ServedSet
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.refusals import STOPPING, Refused
 from orbit.protocol import INVALID, AddWorkspace, Event, RemoveWorkspace
+from tests.agent_fakes import PLANE_PARTS
 from tests.plane_fakes import FakeSource
 
 
@@ -59,7 +60,7 @@ async def test_a_change_refused_once_closing_leaves_the_lock_free(
     served = ServedSet(_closing_parts(source, changing))
 
     with pytest.raises(Refused) as refused:
-        await served.change(command, ControlPlane().connect())
+        await served.change(command, ControlPlane(parts=PLANE_PARTS).connect())
 
     assert (refused.value.code, str(refused.value)) == (INVALID, STOPPING)
     assert not changing.locked() and source.opened == []
@@ -70,7 +71,9 @@ async def test_a_clone_refused_once_closing_starts_no_clone() -> None:
     served = ServedSet(_closing_parts(source, asyncio.Lock()))
 
     with pytest.raises(Refused):
-        await served.change(AddWorkspace(url="https://example.com/r.git"), ControlPlane().connect())
+        await served.change(
+            AddWorkspace(url="https://example.com/r.git"), ControlPlane(parts=PLANE_PARTS).connect()
+        )
     await asyncio.sleep(0)
 
     assert source.cloning == []

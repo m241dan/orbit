@@ -31,6 +31,7 @@ from orbit.protocol import (
 )
 from orbit.tracing import NoTelemetry, Telemetry
 from tests.agent_fakes import (
+    ROOMY_HABITAT,
     Call,
     FakeStore,
     Script,
@@ -267,7 +268,7 @@ async def serving(
     telemetry: Telemetry = NO_TELEMETRY,
 ) -> ControlPlane:
     """A control plane serving ``sides``, returned once started and each side's habitat detected."""
-    parts = PlaneParts(pairs=pairs, sleep=sleep, telemetry=telemetry)
+    parts = PlaneParts(pairs=pairs, sleep=sleep, telemetry=telemetry, habitat=ROOMY_HABITAT)
     plane = ControlPlane([each.host for each in sides], parts=parts)
     await plane.start()
     hosts = [each.host for each in sides]

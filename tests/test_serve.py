@@ -71,7 +71,7 @@ from orbit.protocol import (
     decode_event,
     encode,
 )
-from tests.agent_fakes import host_for, parts_for
+from tests.agent_fakes import PLANE_PARTS, host_for, parts_for
 from tests.cli_fakes import AGENT_LAUNCH, StartedTelemetry
 from tests.git_repo import bare_repository, commit_file, init_repo
 from tests.server_fakes import TASK
@@ -1743,7 +1743,9 @@ async def test_cancelling_serve_as_its_server_starts_stops_the_server_and_closes
 
     monkeypatch.setattr(serve, "ControlPlaneServer", made)
     host = host_for(workspace="/src/a", workspace_id="a")
-    serving = asyncio.create_task(serve._served(serve_parts(ControlPlane([host]), tmp_path), None))
+    serving = asyncio.create_task(
+        serve._served(serve_parts(ControlPlane([host], parts=PLANE_PARTS), tmp_path), None)
+    )
     await eventually(lambda: servers)
     await asyncio.wait_for(servers[0].starting.wait(), 5)
 
@@ -1761,7 +1763,7 @@ async def test_a_store_failing_as_serve_opens_a_latest_session_exits_with_status
     host = StoreGone(parts_for(workspace="/src/a", workspace_id="a"))
 
     with pytest.raises(typer.Exit) as exited:
-        await serve._served(serve_parts(ControlPlane([host]), tmp_path), None)
+        await serve._served(serve_parts(ControlPlane([host], parts=PLANE_PARTS), tmp_path), None)
 
     assert exited.value.exit_code == 2
     assert "The store is gone." in capsys.readouterr().err
@@ -1770,7 +1772,7 @@ async def test_a_store_failing_as_serve_opens_a_latest_session_exits_with_status
 
 class Capped(ControlPlane):
     def __init__(self, hosts: list[WorkspaceHost]) -> None:
-        super().__init__(hosts)
+        super().__init__(hosts, parts=PLANE_PARTS)
         self.caps: list[int] = []
         self.check_caps: list[int] = []
 

@@ -50,6 +50,7 @@ from orbit.protocol import (
 from tests.agent_fakes import (
     ACCEPTED,
     HELLO,
+    PLANE_PARTS,
     ROLES,
     SURVEYOR,
     SURVEYOR_ROLE,
@@ -100,7 +101,7 @@ CODER_DISABLED = Reply("coder is disabled in this project's configuration.", is_
 
 
 async def catalog_of(host: WorkspaceHost) -> Catalog:
-    plane = ControlPlane([host])
+    plane = ControlPlane([host], parts=PLANE_PARTS)
     connection = plane.connect()
     await say(connection, "hello", HELLO)
     _, listed = payloads(taken(connection))

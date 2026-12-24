@@ -46,7 +46,7 @@ from orbit.protocol import (
     decode_command,
     encode,
 )
-from tests.agent_fakes import host_for
+from tests.agent_fakes import PLANE_PARTS, host_for
 from tests.server_fakes import TOKEN, serving_plane
 from tests.stopping import SlowToStop
 from tests.waiting import pause_for
@@ -803,7 +803,7 @@ async def test_a_connection_dropped_without_a_close_frame_is_reconnected_after()
 
 
 async def test_an_incompatible_hello_ends_the_link_to_the_control_plane_server() -> None:
-    served = ControlPlane([host_for()])
+    served = ControlPlane([host_for()], parts=PLANE_PARTS)
     async with serving_plane(served, served.close) as (url, _):
         session, states = client(url)
         session.events()
@@ -1006,7 +1006,7 @@ async def test_the_backoff_doubles_up_to_its_most_and_jitters() -> None:
 
 async def test_it_talks_to_the_control_plane_server() -> None:
     host = host_for()
-    served = ControlPlane([host])
+    served = ControlPlane([host], parts=PLANE_PARTS)
     async with serving_plane(served, served.close) as (url, _):
         session, _ = client(url)
         events = session.events()
@@ -1023,7 +1023,7 @@ async def test_it_talks_to_the_control_plane_server() -> None:
 
 async def test_a_rotated_token_file_is_shown_on_reconnecting() -> None:
     tokens = [TOKEN]
-    served = ControlPlane([host_for()])
+    served = ControlPlane([host_for()], parts=PLANE_PARTS)
     async with serving_plane(served, served.close, token=lambda: tokens[-1]) as (url, _):
         session, states = client(url)
         events = session.events()

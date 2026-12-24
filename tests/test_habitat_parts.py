@@ -8,22 +8,14 @@ PLAN = RegistryPlan(blocked=("docker.io",))
 
 
 @pytest.mark.parametrize(
-    ("hold", "habitats", "capacity", "prunes", "configures"),
-    [
-        (LockHold.HELD, True, True, True, True),
-        (LockHold.READ, True, True, False, False),
-        (LockHold.HELD, False, False, False, False),
-        (LockHold.READ, False, False, False, False),
-    ],
+    ("hold", "prunes", "configures"),
+    [(LockHold.HELD, True, True), (LockHold.READ, False, False)],
 )
-def test_habitat_parts_follow_the_lock_and_whether_habitats_are_on(
-    hold: LockHold, habitats: bool, capacity: bool, prunes: bool, configures: bool
+def test_habitat_parts_prune_and_set_registries_only_holding_the_lock(
+    hold: LockHold, prunes: bool, configures: bool
 ) -> None:
-    runtime = FakeBuildRuntime() if habitats else None
+    parts = build_habitat_parts(FakeBuildRuntime(), PLAN, hold)
 
-    parts = build_habitat_parts(runtime, PLAN, hold)
-
-    assert (parts.container_capacity is not None) == capacity
     assert (parts.prune_containers is not None) == prunes
     assert (parts.configure_registries is not None) == configures
 

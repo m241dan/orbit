@@ -38,6 +38,7 @@ from orbit.protocol import (
 from orbit.tracing import SpanName
 from tests.agent_fakes import (
     ROLES,
+    ROOMY_HABITAT,
     STEP,
     Call,
     FakeHost,
@@ -445,7 +446,9 @@ def traced_plane(
     host, _, launcher = session_for(
         *scripts, telemetry=traced.telemetry, host=ServerHost(), **options
     )
-    return ControlPlane([host], parts=PlaneParts(telemetry=traced.telemetry)), launcher
+    return ControlPlane(
+        [host], parts=PlaneParts(telemetry=traced.telemetry, habitat=ROOMY_HABITAT)
+    ), launcher
 
 
 async def test_a_planner_turns_process_is_under_the_turn_with_its_calls_under_it() -> None:

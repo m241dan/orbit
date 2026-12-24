@@ -1,6 +1,7 @@
 import asyncio
 import re
 from collections.abc import Callable, Mapping
+from dataclasses import replace
 
 from opentelemetry.trace import StatusCode
 
@@ -19,7 +20,7 @@ from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.runner_networks import GATEWAY_LABEL
 from orbit.agent.domain.turn_specs import TurnFacts, TurnSpecParts, build_turn_spec
 from orbit.tracing import SpanName
-from tests.agent_fakes import claims_done, habitat_detecting_of, session_for
+from tests.agent_fakes import ROOMY_HABITAT, claims_done, habitat_detecting_of, session_for
 from tests.habitat_fakes import FakeBuildRuntime, FakeCheckouts
 from tests.habitat_hosts import MIRROR, ON, TRACKED, tree_tracking
 from tests.telemetry_helpers import Traced
@@ -106,7 +107,9 @@ def test_an_orbits_id_holds_only_what_any_label_value_takes() -> None:
 async def test_a_restart_removes_its_previous_runs_container_and_keeps_the_gateway() -> None:
     runtime = WitnessRuntime()
     host = habitat_host(runtime)
-    parts = PlaneParts(prune_containers=runtime.prune, orbit_id=SERVE)
+    parts = PlaneParts(
+        habitat=replace(ROOMY_HABITAT, prune_containers=runtime.prune), orbit_id=SERVE
+    )
     plane = ControlPlane([host], parts=parts)
 
     await plane.start()
@@ -120,7 +123,9 @@ async def test_a_restart_removes_the_leftovers_before_any_workspace_starts_its_w
     runtime = WitnessRuntime()
     host = habitat_host(runtime)
     runtime.working = lambda: habitat_detecting_of(host).running
-    parts = PlaneParts(prune_containers=runtime.prune, orbit_id=SERVE)
+    parts = PlaneParts(
+        habitat=replace(ROOMY_HABITAT, prune_containers=runtime.prune), orbit_id=SERVE
+    )
     plane = ControlPlane([host], parts=parts)
 
     await plane.start()
@@ -134,7 +139,11 @@ async def test_a_prune_the_runtime_fails_is_on_its_span_and_start_up_completes()
     runtime, traced = WitnessRuntime(), Traced()
     runtime.prune_failure = PRUNE_FAILURE
     host = habitat_host(runtime)
-    parts = PlaneParts(prune_containers=runtime.prune, orbit_id=SERVE, telemetry=traced.telemetry)
+    parts = PlaneParts(
+        habitat=replace(ROOMY_HABITAT, prune_containers=runtime.prune),
+        orbit_id=SERVE,
+        telemetry=traced.telemetry,
+    )
     plane = ControlPlane([host], parts=parts)
 
     await asyncio.wait_for(plane.start(), 5)

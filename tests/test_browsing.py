@@ -17,7 +17,7 @@ from orbit.protocol import (
     Event,
     ListDirectory,
 )
-from tests.agent_fakes import habitat_detecting_of, host_for
+from tests.agent_fakes import PLANE_PARTS, habitat_detecting_of, host_for
 from tests.connection_helpers import joined, say, taken
 from tests.plane_fakes import FakeSource, payloads, refused, welcomed, workspace
 from tests.waiting import eventually
@@ -43,7 +43,7 @@ def tree(root: Path) -> None:
 
 async def test_a_directory_lists_its_directories_repositories_first(tmp_path: Path) -> None:
     tree(tmp_path)
-    plane = ControlPlane(workspaces=FakeSource(), browsing=browsing(tmp_path))
+    plane = ControlPlane(workspaces=FakeSource(), browsing=browsing(tmp_path), parts=PLANE_PARTS)
 
     outcome = await listed(plane, str(tmp_path))
     await plane.close()
@@ -67,7 +67,7 @@ async def test_a_served_workspaces_directory_carries_its_id(tmp_path: Path) -> N
         def make(self, name: str) -> WorkspaceHost:
             return host_for(workspace=str(tmp_path / "src" / name), workspace_id=name)
 
-    plane = ControlPlane(workspaces=There(), browsing=browsing(tmp_path))
+    plane = ControlPlane(workspaces=There(), browsing=browsing(tmp_path), parts=PLANE_PARTS)
     connection = await welcomed(plane)
     await say(connection, "add", AddWorkspace(path=str(tmp_path / "src" / "a")))
     taken(connection)
@@ -87,7 +87,7 @@ async def test_more_directories_than_the_cap_are_truncated_counting_them_all(
 ) -> None:
     for index in range(2001):
         (tmp_path / f"d{index}").mkdir()
-    plane = ControlPlane(workspaces=FakeSource(), browsing=browsing(tmp_path))
+    plane = ControlPlane(workspaces=FakeSource(), browsing=browsing(tmp_path), parts=PLANE_PARTS)
 
     listing, _ = await listed(plane, str(tmp_path))
     await plane.close()
@@ -98,7 +98,7 @@ async def test_more_directories_than_the_cap_are_truncated_counting_them_all(
 
 async def test_no_path_lists_the_home_directory(tmp_path: Path) -> None:
     (tmp_path / "a").mkdir()
-    plane = ControlPlane(workspaces=FakeSource(), browsing=browsing(tmp_path))
+    plane = ControlPlane(workspaces=FakeSource(), browsing=browsing(tmp_path), parts=PLANE_PARTS)
 
     listing, _ = await listed(plane, None)
     await plane.close()
@@ -114,7 +114,7 @@ def latest(path: Path | None) -> FakeSource:
 
 
 async def starting_path(home: Path, source: FakeSource, root: Path | None = None) -> str:
-    plane = ControlPlane(workspaces=source, browsing=browsing(home, root))
+    plane = ControlPlane(workspaces=source, browsing=browsing(home, root), parts=PLANE_PARTS)
     listing, _ = await listed(plane, None)
     await plane.close()
     assert isinstance(listing, DirectoryListing)
@@ -154,7 +154,7 @@ async def test_no_path_lists_the_root_when_the_latest_added_workspace_is_outside
 
 
 async def test_no_path_lists_home_without_a_source_of_workspaces(tmp_path: Path) -> None:
-    plane = ControlPlane(browsing=browsing(tmp_path))
+    plane = ControlPlane(browsing=browsing(tmp_path), parts=PLANE_PARTS)
 
     listing, _ = await listed(plane, None)
     await plane.close()
@@ -165,7 +165,7 @@ async def test_no_path_lists_home_without_a_source_of_workspaces(tmp_path: Path)
 async def test_no_path_is_refused_when_the_latest_added_cant_be_found(tmp_path: Path) -> None:
     source = FakeSource()
     source.latest_fails = "The store failed."
-    plane = ControlPlane(workspaces=source, browsing=browsing(tmp_path))
+    plane = ControlPlane(workspaces=source, browsing=browsing(tmp_path), parts=PLANE_PARTS)
 
     outcome = await listed(plane, None)
     await plane.close()
@@ -176,7 +176,9 @@ async def test_no_path_is_refused_when_the_latest_added_cant_be_found(tmp_path: 
 
 async def test_only_the_connection_asking_gets_the_listing(tmp_path: Path) -> None:
     host = workspace("w")
-    plane = ControlPlane([host], workspaces=FakeSource(), browsing=browsing(tmp_path))
+    plane = ControlPlane(
+        [host], workspaces=FakeSource(), browsing=browsing(tmp_path), parts=PLANE_PARTS
+    )
     asking, other = await joined(plane, host=host), await joined(plane, host=host)
     await eventually(lambda: not habitat_detecting_of(host).running, poll=0)
     taken(asking), taken(other)
@@ -191,7 +193,7 @@ async def test_only_the_connection_asking_gets_the_listing(tmp_path: Path) -> No
 
 
 async def test_a_missing_directory_is_refused_as_unknown(tmp_path: Path) -> None:
-    plane = ControlPlane(workspaces=FakeSource(), browsing=browsing(tmp_path))
+    plane = ControlPlane(workspaces=FakeSource(), browsing=browsing(tmp_path), parts=PLANE_PARTS)
 
     outcome = await listed(plane, str(tmp_path / "gone"))
     await plane.close()
@@ -205,7 +207,9 @@ async def test_an_unreadable_directory_is_refused_as_invalid(tmp_path: Path) -> 
         async def directories(self, path: str) -> list[FoundDirectory]:
             raise PermissionError(13, "Permission denied", path)
 
-    plane = ControlPlane(workspaces=FakeSource(), browsing=Browsing(Unreadable(), str(tmp_path)))
+    plane = ControlPlane(
+        workspaces=FakeSource(), browsing=Browsing(Unreadable(), str(tmp_path)), parts=PLANE_PARTS
+    )
 
     outcome = await listed(plane, str(tmp_path))
     await plane.close()
@@ -215,7 +219,7 @@ async def test_an_unreadable_directory_is_refused_as_invalid(tmp_path: Path) -> 
 
 async def test_a_file_is_refused_as_invalid(tmp_path: Path) -> None:
     (tmp_path / "notes.txt").write_text("")
-    plane = ControlPlane(workspaces=FakeSource(), browsing=browsing(tmp_path))
+    plane = ControlPlane(workspaces=FakeSource(), browsing=browsing(tmp_path), parts=PLANE_PARTS)
 
     outcome = await listed(plane, str(tmp_path / "notes.txt"))
     await plane.close()
@@ -225,7 +229,7 @@ async def test_a_file_is_refused_as_invalid(tmp_path: Path) -> None:
 
 
 async def test_a_relative_path_is_refused_as_invalid(tmp_path: Path) -> None:
-    plane = ControlPlane(workspaces=FakeSource(), browsing=browsing(tmp_path))
+    plane = ControlPlane(workspaces=FakeSource(), browsing=browsing(tmp_path), parts=PLANE_PARTS)
 
     outcome = await listed(plane, "src")
     await plane.close()
@@ -235,7 +239,7 @@ async def test_a_relative_path_is_refused_as_invalid(tmp_path: Path) -> None:
 
 
 async def test_a_local_orbit_refuses_listing_directories() -> None:
-    plane = ControlPlane([workspace("a")])
+    plane = ControlPlane([workspace("a")], parts=PLANE_PARTS)
 
     outcome = await listed(plane, "/src")
     await plane.close()
@@ -253,7 +257,7 @@ def fenced(tmp_path: Path) -> tuple[Path, Path]:
 
 async def test_outside_the_browsable_root_nothing_is_listed(tmp_path: Path) -> None:
     x, y = fenced(tmp_path)
-    plane = ControlPlane(workspaces=FakeSource(), browsing=browsing(tmp_path, x))
+    plane = ControlPlane(workspaces=FakeSource(), browsing=browsing(tmp_path, x), parts=PLANE_PARTS)
 
     beside = await listed(plane, str(y))
     linked = await listed(plane, str(x / "out"))
@@ -267,7 +271,7 @@ async def test_outside_the_browsable_root_nothing_is_listed(tmp_path: Path) -> N
 async def test_a_directory_beside_the_root_sharing_its_name_is_outside(tmp_path: Path) -> None:
     x, _ = fenced(tmp_path)
     (tmp_path / "xa").mkdir()
-    plane = ControlPlane(workspaces=FakeSource(), browsing=browsing(tmp_path, x))
+    plane = ControlPlane(workspaces=FakeSource(), browsing=browsing(tmp_path, x), parts=PLANE_PARTS)
 
     outcome = await listed(plane, str(tmp_path / "xa"))
     await plane.close()
@@ -277,7 +281,7 @@ async def test_a_directory_beside_the_root_sharing_its_name_is_outside(tmp_path:
 
 
 async def test_the_filesystems_root_has_no_parent(tmp_path: Path) -> None:
-    plane = ControlPlane(workspaces=FakeSource(), browsing=browsing(tmp_path))
+    plane = ControlPlane(workspaces=FakeSource(), browsing=browsing(tmp_path), parts=PLANE_PARTS)
 
     listing, _ = await listed(plane, "/")
     await plane.close()
@@ -290,7 +294,7 @@ async def test_inside_the_browsable_root_directories_are_listed_up_to_it(
     tmp_path: Path,
 ) -> None:
     x, _ = fenced(tmp_path)
-    plane = ControlPlane(workspaces=FakeSource(), browsing=browsing(tmp_path, x))
+    plane = ControlPlane(workspaces=FakeSource(), browsing=browsing(tmp_path, x), parts=PLANE_PARTS)
 
     inside, _ = await listed(plane, str(x / "a"))
     top, _ = await listed(plane, None)
@@ -305,7 +309,7 @@ async def test_inside_the_browsable_root_directories_are_listed_up_to_it(
 async def test_outside_the_browsable_root_nothing_is_added(tmp_path: Path) -> None:
     x, y = fenced(tmp_path)
     source = FakeSource()
-    plane = ControlPlane(workspaces=source, browsing=browsing(tmp_path, x))
+    plane = ControlPlane(workspaces=source, browsing=browsing(tmp_path, x), parts=PLANE_PARTS)
     connection = await welcomed(plane)
 
     await say(connection, "add", AddWorkspace(path=str(y / "repo")))
@@ -329,7 +333,7 @@ async def test_a_repository_whose_top_level_is_outside_the_browsable_root_isnt_a
 ) -> None:
     x, _ = fenced(tmp_path)
     source = FakeSource(tops={str(x / "a"): str(tmp_path)})
-    plane = ControlPlane(workspaces=source, browsing=browsing(tmp_path, x))
+    plane = ControlPlane(workspaces=source, browsing=browsing(tmp_path, x), parts=PLANE_PARTS)
     connection = await welcomed(plane)
 
     await say(connection, "add", AddWorkspace(path=str(x / "a")))
@@ -346,7 +350,7 @@ async def test_a_repository_whose_top_level_is_inside_the_browsable_root_is_adde
     x, _ = fenced(tmp_path)
     (x / "a" / "sub").mkdir()
     source = FakeSource(tops={str(x / "a" / "sub"): str(x / "a")})
-    plane = ControlPlane(workspaces=source, browsing=browsing(tmp_path, x))
+    plane = ControlPlane(workspaces=source, browsing=browsing(tmp_path, x), parts=PLANE_PARTS)
     connection = await welcomed(plane)
 
     await say(connection, "add", AddWorkspace(path=str(x / "a" / "sub")))
@@ -360,7 +364,7 @@ async def test_a_repository_whose_top_level_is_inside_the_browsable_root_is_adde
 async def test_a_clone_is_added_wherever_the_clone_directory_is(tmp_path: Path) -> None:
     x, _ = fenced(tmp_path)
     source = FakeSource()
-    plane = ControlPlane(workspaces=source, browsing=browsing(tmp_path, x))
+    plane = ControlPlane(workspaces=source, browsing=browsing(tmp_path, x), parts=PLANE_PARTS)
     connection = await welcomed(plane)
 
     await say(connection, "clone", AddWorkspace(url="https://github.com/o/proj.git"))
@@ -373,7 +377,7 @@ async def test_a_clone_is_added_wherever_the_clone_directory_is(tmp_path: Path) 
 async def test_outside_the_browsable_root_no_local_repository_is_cloned(tmp_path: Path) -> None:
     x, y = fenced(tmp_path)
     source = FakeSource()
-    plane = ControlPlane(workspaces=source, browsing=browsing(tmp_path, x))
+    plane = ControlPlane(workspaces=source, browsing=browsing(tmp_path, x), parts=PLANE_PARTS)
     connection = await welcomed(plane)
 
     await say(connection, "path", AddWorkspace(url=str(y / "repo")))
@@ -394,7 +398,7 @@ async def test_outside_the_browsable_root_no_local_repository_is_cloned(tmp_path
 async def test_inside_the_browsable_root_a_local_repository_is_cloned(tmp_path: Path) -> None:
     x, _ = fenced(tmp_path)
     source = FakeSource()
-    plane = ControlPlane(workspaces=source, browsing=browsing(tmp_path, x))
+    plane = ControlPlane(workspaces=source, browsing=browsing(tmp_path, x), parts=PLANE_PARTS)
     connection = await welcomed(plane)
 
     await say(connection, "path", AddWorkspace(url=str(x / "a")))

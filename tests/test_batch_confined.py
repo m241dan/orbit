@@ -6,6 +6,7 @@ from orbit.agent.domain.batch_file import PathFacts
 from orbit.agent.external.directory_lister import DirectoryLister
 from orbit.protocol import INVALID, BatchChanged, CommandAccepted, Event, StartBatch
 from orbit.protocol.batches import BatchSpec
+from tests.agent_fakes import ROOMY_HABITAT
 from tests.batch_fakes import STAGES, FakeBatchStore
 from tests.connection_helpers import say, taken
 from tests.plane_fakes import FakeSource, payloads, refused, welcomed, workspace
@@ -16,7 +17,7 @@ def confined(root: Path, store: FakeBatchStore, source: FakeSource | None = None
         [workspace("a")],
         workspaces=source or FakeSource(),
         browsing=Browsing(DirectoryLister(), str(root), str(root)),
-        parts=PlaneParts(batches=store),
+        parts=PlaneParts(batches=store, habitat=ROOMY_HABITAT),
     )
 
 

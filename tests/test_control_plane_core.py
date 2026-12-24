@@ -27,6 +27,7 @@ from orbit.protocol import (
 from tests.agent_fakes import (
     HELLO,
     LIMITS,
+    PLANE_PARTS,
     FakeStore,
     Source,
     host_for,
@@ -42,7 +43,7 @@ async def drained(connection: SessionConnection) -> list[Event]:
 
 
 async def test_a_connection_is_welcomed_with_the_catalog_and_snapshot_of_the_host() -> None:
-    plane = ControlPlane([host_for()])
+    plane = ControlPlane([host_for()], parts=PLANE_PARTS)
     connection = await joined(plane, "first")
     events = await until(connection, of_type(Snapshot))
     await plane.close()
@@ -53,7 +54,7 @@ async def test_a_connection_is_welcomed_with_the_catalog_and_snapshot_of_the_hos
 
 async def test_the_hosts_events_reach_every_connection() -> None:
     host = host_for()
-    plane = ControlPlane([host])
+    plane = ControlPlane([host], parts=PLANE_PARTS)
     first, second = await joined(plane, "first"), await joined(plane, "second")
     await until(first, of_type(Notice))
     await until(second, of_type(Notice))
@@ -66,7 +67,7 @@ async def test_the_hosts_events_reach_every_connection() -> None:
 
 
 async def test_a_command_is_routed_to_the_host_and_answered() -> None:
-    plane = ControlPlane([host_for()])
+    plane = ControlPlane([host_for()], parts=PLANE_PARTS)
     connection = await joined(plane, "first")
     await until(connection, of_type(CommandAccepted))
 
@@ -81,7 +82,7 @@ async def test_a_command_is_routed_to_the_host_and_answered() -> None:
 
 async def test_the_usage_monitor_runs_once_however_many_connect() -> None:
     source = Source(UsageReport(LIMITS))
-    plane = ControlPlane([host_for()], source)
+    plane = ControlPlane([host_for()], source, parts=PLANE_PARTS)
     first, second = await joined(plane, "first"), await joined(plane, "second")
 
     assert (await until(first, of_type(UsageChanged)))[-1] == UsageChanged(limits=LIMITS)
@@ -92,7 +93,7 @@ async def test_the_usage_monitor_runs_once_however_many_connect() -> None:
 
 async def test_closing_stops_the_usage_monitor_and_ends_every_stream() -> None:
     source = Source(UsageReport(LIMITS))
-    plane = ControlPlane([host_for()], source)
+    plane = ControlPlane([host_for()], source, parts=PLANE_PARTS)
     connection = await joined(plane, "first")
     await until(connection, of_type(UsageChanged))
 
@@ -104,7 +105,7 @@ async def test_closing_stops_the_usage_monitor_and_ends_every_stream() -> None:
 
 async def test_a_connection_after_closing_starts_no_usage_monitor() -> None:
     source = Source(UsageReport(LIMITS))
-    plane = ControlPlane([host_for()], source)
+    plane = ControlPlane([host_for()], source, parts=PLANE_PARTS)
     await plane.close()
 
     connection = plane.connect()
@@ -115,7 +116,7 @@ async def test_a_connection_after_closing_starts_no_usage_monitor() -> None:
 
 def test_it_reads_the_hosts_ownership_and_storage() -> None:
     host = host_for(owner=WorkspaceOwner(pid=1))
-    plane = ControlPlane([host])
+    plane = ControlPlane([host], parts=PLANE_PARTS)
 
     assert plane.hosts == (host,)
     assert plane.read_only
@@ -127,7 +128,7 @@ async def test_the_seqs_stamped_are_reserved_in_the_log_of_every_workspace_serve
     hosts = [
         host_for(workspace_id=name, store=store) for name, store in [("a", first), ("b", second)]
     ]
-    plane = ControlPlane(hosts)
+    plane = ControlPlane(hosts, parts=PLANE_PARTS)
     connection = plane.connect()
     await connection.send(CommandEnvelope(command_id="hello", payload=HELLO))
     await plane.close()
@@ -140,7 +141,7 @@ async def test_a_host_whose_close_is_cancelled_still_lets_go_of_its_lock_and_end
 ) -> None:
     store = FakeStore()
     host = host_for(workspace_id="a", store=store)
-    plane = ControlPlane([host])
+    plane = ControlPlane([host], parts=PLANE_PARTS)
     connection = await joined(plane, "first")
     add = AddTask(task=TaskSpec(prompt="Add a flag."))
     await connection.send(CommandEnvelope(command_id="add", payload=add))
@@ -172,7 +173,7 @@ async def test_a_failing_stop_of_the_clones_still_closes_every_host(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     hosts = two_hosts()
-    plane = ControlPlane(hosts)
+    plane = ControlPlane(hosts, parts=PLANE_PARTS)
 
     async def failing(self: Clones) -> None:
         raise RuntimeError("The clones didn't stop.")
@@ -188,7 +189,7 @@ async def test_a_close_cancelled_as_the_clones_stop_still_closes_every_host(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     hosts = two_hosts()
-    plane = ControlPlane(hosts)
+    plane = ControlPlane(hosts, parts=PLANE_PARTS)
     stopping = asyncio.Event()
 
     async def blocked(self: Clones) -> None:

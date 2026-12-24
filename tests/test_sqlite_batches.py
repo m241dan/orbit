@@ -8,7 +8,7 @@ from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.ports import ReadFailed, StorageFailed
 from orbit.agent.external.sqlite_store import SqliteStore
 from orbit.protocol import Catalog
-from tests.agent_fakes import HELLO
+from tests.agent_fakes import HELLO, ROOMY_HABITAT
 from tests.batch_fakes import progress, summary
 from tests.connection_helpers import say, taken
 from tests.plane_fakes import FakeSource, payloads, workspace
@@ -62,7 +62,11 @@ async def test_a_connection_is_greeted_with_the_batches_beside_a_corrupt_one(
     with database(state) as connection:
         connection.execute("INSERT INTO batches (name, record) VALUES ('bad', '{oops')")
     await store.save_batch(BATCH)
-    plane = ControlPlane([workspace("a")], workspaces=FakeSource(), parts=PlaneParts(batches=store))
+    plane = ControlPlane(
+        [workspace("a")],
+        workspaces=FakeSource(),
+        parts=PlaneParts(batches=store, habitat=ROOMY_HABITAT),
+    )
     greeted = plane.connect()
 
     await say(greeted, "hello", HELLO)

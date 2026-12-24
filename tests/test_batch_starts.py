@@ -15,7 +15,7 @@ from orbit.protocol import (
     StartBatch,
 )
 from orbit.protocol.batches import BatchSummary, BatchUpdate, StageSpec
-from tests.agent_fakes import HELLO
+from tests.agent_fakes import HELLO, ROOMY_HABITAT
 from tests.batch_fakes import STAGES, FakeBatchStore, GatedBatchStore, progress, spec, summary
 from tests.connection_helpers import joined, say, taken
 from tests.loop_quiet import quiet_within
@@ -25,7 +25,11 @@ QUEUED = summary("bug-sweep", progress("/code/one"), progress("/code/two"))
 
 
 def serving(store: FakeBatchStore) -> ControlPlane:
-    return ControlPlane([workspace("a")], workspaces=FakeSource(), parts=PlaneParts(batches=store))
+    return ControlPlane(
+        [workspace("a")],
+        workspaces=FakeSource(),
+        parts=PlaneParts(batches=store, habitat=ROOMY_HABITAT),
+    )
 
 
 async def greeted_batches(plane: ControlPlane) -> tuple[BatchSummary, ...]:
@@ -90,7 +94,9 @@ async def test_the_catalog_lists_the_batches_the_store_kept_before_reading_them_
 
 
 async def test_a_local_orbit_refuses_batches() -> None:
-    plane = ControlPlane([workspace("a")], parts=PlaneParts(batches=FakeBatchStore()))
+    plane = ControlPlane(
+        [workspace("a")], parts=PlaneParts(batches=FakeBatchStore(), habitat=ROOMY_HABITAT)
+    )
     connection = await welcomed(plane)
 
     await say(connection, "start", StartBatch(spec=spec()))
@@ -351,7 +357,9 @@ async def test_a_path_inside_a_repository_an_unfinished_batch_lists_fails_in_the
     store = FakeBatchStore(summary("bug-sweep", progress("/code/one")))
     source = FakeSource()
     source.facts["/code/one/src"] = PathFacts(kind="repository", resolved="/code/one")
-    plane = ControlPlane([workspace("a")], workspaces=source, parts=PlaneParts(batches=store))
+    plane = ControlPlane(
+        [workspace("a")], workspaces=source, parts=PlaneParts(batches=store, habitat=ROOMY_HABITAT)
+    )
     connection = await welcomed(plane)
 
     await say(connection, "start", StartBatch(spec=spec("second", "/code/one/src")))
