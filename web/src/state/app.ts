@@ -228,6 +228,7 @@ import {
 import { findById } from "./ids";
 import { describeLink, findLinkNotice } from "./link";
 import type { NavMode } from "./navRail";
+import { changeOpen } from "./open";
 import {
   isAwaiting,
   isSamePlace,
@@ -400,7 +401,7 @@ export type Shortcuts =
 const SHORTCUTS_CLOSED: Shortcuts = { kind: "closed" };
 
 function filterShortcuts(shortcuts: Shortcuts, filter: string): Shortcuts {
-  return shortcuts.kind === "open" ? { kind: "open", filter } : shortcuts;
+  return changeOpen(shortcuts, () => ({ kind: "open", filter }));
 }
 
 export type Asking = "nothing" | "lost" | "stopped";
@@ -1561,27 +1562,24 @@ export function listPickerRows(state: AppState): WorkspaceRow<Workspace>[] {
   return listWorkspaceRows(listUnbatched(state), state.cloning, state.batches);
 }
 
+function changePicker(state: AppState, change: (picker: OpenPicker) => Picker): AppState {
+  const picker = changeOpen(state.picker, change);
+  return picker === state.picker ? state : { ...state, picker };
+}
+
 function keepBatches(state: AppState, batches: readonly BatchSummary[]): AppState {
-  const picker = state.picker;
-  if (picker.kind === "closed") {
-    return { ...state, batches };
-  }
-  const batch = followBatchView(picker.batch, state.batches, batches, state.workspaces);
-  return { ...state, batches, picker: { ...picker, batch } };
+  return changePicker({ ...state, batches }, (picker) => ({
+    ...picker,
+    batch: followBatchView(picker.batch, state.batches, batches, state.workspaces),
+  }));
 }
 
 function changeBatchView(state: AppState, change: (view: BatchView) => BatchView): AppState {
-  const picker = state.picker;
-  return picker.kind === "closed"
-    ? state
-    : { ...state, picker: { ...picker, batch: change(picker.batch) } };
+  return changePicker(state, (picker) => ({ ...picker, batch: change(picker.batch) }));
 }
 
 function changeBatchStart(state: AppState, change: (start: BatchStart) => BatchStart): AppState {
-  const picker = state.picker;
-  return picker.kind === "closed"
-    ? state
-    : { ...state, picker: { ...picker, starting: change(picker.starting) } };
+  return changePicker(state, (picker) => ({ ...picker, starting: change(picker.starting) }));
 }
 
 function countBatchRows(state: AppState): number {
@@ -1612,18 +1610,15 @@ function pickAdded(state: AppState): AppState {
 
 function failClone(state: AppState, url: string, message: string): AppState {
   const cloning = dropClone(state.cloning, url);
-  const picker = state.picker;
-  if (picker.kind === "closed" || picker.adding.kind !== "url" || picker.adding.url !== url) {
-    return { ...state, cloning };
-  }
-  return { ...state, cloning, picker: { ...picker, note: message, adding: NOT_ADDING } };
+  return changePicker({ ...state, cloning }, (picker) =>
+    picker.adding.kind === "url" && picker.adding.url === url
+      ? { ...picker, note: message, adding: NOT_ADDING }
+      : picker,
+  );
 }
 
 function changeExplorer(state: AppState, change: (explorer: Explorer) => Explorer): AppState {
-  const picker = state.picker;
-  return picker.kind === "closed"
-    ? state
-    : { ...state, picker: { ...picker, explorer: change(picker.explorer) } };
+  return changePicker(state, (picker) => ({ ...picker, explorer: change(picker.explorer) }));
 }
 
 function openExplorer(state: AppState): AppState {
@@ -1639,10 +1634,9 @@ function acceptAdd(state: AppState, added: Added): AppState {
 }
 
 function serveSessions(picker: SessionsPicker, workspaces: readonly Workspace[]): SessionsPicker {
-  if (picker.kind === "closed" || findById(workspaces, picker.workspace) !== null) {
-    return picker;
-  }
-  return SESSIONS_CLOSED;
+  return changeOpen(picker, (open) =>
+    findById(workspaces, open.workspace) === null ? SESSIONS_CLOSED : open,
+  );
 }
 
 function keepWithin(index: number, rows: number): number {
@@ -1801,14 +1795,10 @@ function movePicker(state: AppState, by: number): AppState {
 }
 
 function highlightPicker(state: AppState, index: number): AppState {
-  const picker = state.picker;
-  if (picker.kind === "closed") {
-    return state;
-  }
-  return {
-    ...state,
-    picker: { ...picker, highlighted: keepWithin(index, countPickerRows(state)) },
-  };
+  return changePicker(state, (picker) => ({
+    ...picker,
+    highlighted: keepWithin(index, countPickerRows(state)),
+  }));
 }
 
 function closePicker(state: AppState): AppState {
@@ -1816,7 +1806,7 @@ function closePicker(state: AppState): AppState {
 }
 
 function notePicker(state: AppState, note: string | null): AppState {
-  return state.picker.kind === "open" ? { ...state, picker: { ...state.picker, note } } : state;
+  return changePicker(state, (picker) => ({ ...picker, note }));
 }
 
 function placeRefusal(state: AppState, message: string): AppState {
@@ -1833,11 +1823,11 @@ function placeRefusal(state: AppState, message: string): AppState {
 }
 
 function askPicker(state: AppState, removing: Removing): AppState {
-  return state.picker.kind === "open" ? { ...state, picker: { ...state.picker, removing } } : state;
+  return changePicker(state, (picker) => ({ ...picker, removing }));
 }
 
 function attachSent(state: AppState, attach: Attach): AppState {
-  const picker = state.picker.kind === "open" ? { ...state.picker, note: null } : state.picker;
+  const picker = changeOpen(state.picker, (open) => ({ ...open, note: null }));
   return { ...state, place: placeAttaching(state.place, attach), picker, navNote: null };
 }
 
@@ -1861,18 +1851,24 @@ function sessionsAt(workspace: string, startup: boolean, note: string | null): S
   };
 }
 
+function changeSessions(
+  state: AppState,
+  change: (sessions: OpenSessionsPicker) => SessionsPicker,
+): AppState {
+  const sessions = changeOpen(state.sessions, change);
+  return sessions === state.sessions ? state : { ...state, sessions };
+}
+
 function moveSessions(state: AppState, by: number): AppState {
   const shown = state.sessions;
   return shown.kind === "closed" ? state : highlightSessions(state, shown.highlighted + by);
 }
 
 function highlightSessions(state: AppState, index: number): AppState {
-  const shown = state.sessions;
-  if (shown.kind === "closed") {
-    return state;
-  }
-  const rows = listSessions(state.workspaces, shown.workspace).length + 1;
-  return { ...state, sessions: { ...shown, highlighted: keepWithin(index, rows) } };
+  return changeSessions(state, (shown) => {
+    const rows = listSessions(state.workspaces, shown.workspace).length + 1;
+    return { ...shown, highlighted: keepWithin(index, rows) };
+  });
 }
 
 function sessionsBack(state: AppState): AppState {
@@ -1887,20 +1883,14 @@ function sessionsBack(state: AppState): AppState {
 }
 
 function startNaming(state: AppState): AppState {
-  const shown = state.sessions;
-  if (shown.kind === "closed") {
-    return state;
-  }
-  return { ...state, sessions: { ...shown, box: { kind: "naming", text: "" } } };
+  return changeSessions(state, (shown) => ({ ...shown, box: { kind: "naming", text: "" } }));
 }
 
 function nameSessions(state: AppState, text: string): AppState {
-  const shown = state.sessions;
-  if (shown.kind === "closed") {
-    return state;
-  }
-  const box = fillName(shown.box, text);
-  return box === shown.box ? state : { ...state, sessions: { ...shown, box } };
+  return changeSessions(state, (shown) => {
+    const box = fillName(shown.box, text);
+    return box === shown.box ? shown : { ...shown, box };
+  });
 }
 
 function fillName(box: SessionsBox, text: string): SessionsBox {
@@ -1908,19 +1898,13 @@ function fillName(box: SessionsBox, text: string): SessionsBox {
 }
 
 function showSessionsBox(state: AppState, box: SessionsBox): AppState {
-  const shown = state.sessions;
-  if (shown.kind === "closed") {
-    return state;
-  }
-  return { ...state, sessions: { ...shown, box, note: null } };
+  return changeSessions(state, (shown) => ({ ...shown, box, note: null }));
 }
 
 function refuseChange(state: AppState, workspace: string, why: string): AppState {
-  const shown = state.sessions;
-  if (shown.kind === "closed" || shown.workspace !== workspace) {
-    return state;
-  }
-  return { ...state, sessions: { ...shown, note: why } };
+  return changeSessions(state, (shown) =>
+    shown.workspace === workspace ? { ...shown, note: why } : shown,
+  );
 }
 
 function refusePick(state: AppState, workspace: string, startup: boolean, why: string): AppState {

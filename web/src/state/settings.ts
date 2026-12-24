@@ -8,6 +8,7 @@ import {
   type ReportedDepth,
 } from "../view/settings";
 import { PLANNER } from "../view/transcript";
+import { changeOpen } from "./open";
 
 export type SettingsPicker =
   | { readonly kind: "closed" }
@@ -59,11 +60,10 @@ export function highlightSettings(
   picker: SettingsPicker,
   index: number,
 ): SettingsPicker {
-  if (picker.kind === "closed") {
-    return picker;
-  }
-  const last = findMenu(report, picker).options.length - 1;
-  return { ...picker, highlighted: Math.max(0, Math.min(index, last)) };
+  return changeOpen(picker, (open) => {
+    const last = findMenu(report, open).options.length - 1;
+    return { ...open, highlighted: Math.max(0, Math.min(index, last)) };
+  });
 }
 
 export function moveSettings(
@@ -71,9 +71,7 @@ export function moveSettings(
   picker: SettingsPicker,
   by: number,
 ): SettingsPicker {
-  return picker.kind === "closed"
-    ? picker
-    : highlightSettings(report, picker, picker.highlighted + by);
+  return changeOpen(picker, (open) => highlightSettings(report, open, open.highlighted + by));
 }
 
 export function decideSettingsPick(

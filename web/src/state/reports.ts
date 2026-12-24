@@ -1,5 +1,6 @@
 import type { ReportShown, ReportSummary } from "../protocol";
 import { keepReportHighlight } from "../view/reports";
+import { changeOpen } from "./open";
 
 export type ReportsBox =
   | { readonly kind: "list" }
@@ -28,51 +29,50 @@ export function openReports(reports: Reports): Reports {
 }
 
 function showBox(reports: Reports, box: ReportsBox): Reports {
-  return reports.kind === "open" ? { ...reports, box } : reports;
+  return changeOpen(reports, (open) => ({ ...open, box }));
 }
 
 export function listReports(reports: Reports, listed: readonly ReportSummary[]): Reports {
-  if (reports.kind === "closed") {
-    return reports;
-  }
-  const shown = reports.reports.map((report) => report.id);
-  const ids = listed.map((report) => report.id);
-  const highlighted = keepReportHighlight(shown, reports.highlighted, ids);
-  return { ...reports, reports: listed, highlighted };
+  return changeOpen(reports, (open) => {
+    const shown = open.reports.map((report) => report.id);
+    const ids = listed.map((report) => report.id);
+    const highlighted = keepReportHighlight(shown, open.highlighted, ids);
+    return { ...open, reports: listed, highlighted };
+  });
 }
 
 export function dropReport(reports: Reports, id: number): Reports {
-  if (reports.kind === "closed") {
-    return reports;
-  }
-  return listReports(
-    reports,
-    reports.reports.filter((report) => report.id !== id),
+  return changeOpen(reports, (open) =>
+    listReports(
+      open,
+      open.reports.filter((report) => report.id !== id),
+    ),
   );
 }
 
 export function showReport(reports: Reports, report: ReportShown): Reports {
-  if (reports.kind === "closed" || reports.box.kind === "deleting") {
-    return reports;
-  }
-  const row = reports.reports.findIndex((listed) => listed.id === report.id);
-  const highlighted = row === -1 ? reports.highlighted : row;
-  return { ...reports, highlighted, box: { kind: "showing", report, note: null } };
+  return changeOpen(reports, (open) => {
+    if (open.box.kind === "deleting") {
+      return open;
+    }
+    const row = open.reports.findIndex((listed) => listed.id === report.id);
+    const highlighted = row === -1 ? open.highlighted : row;
+    return { ...open, highlighted, box: { kind: "showing", report, note: null } };
+  });
 }
 
 export function moveReports(reports: Reports, by: number): Reports {
-  if (reports.kind === "closed" || reports.highlighted === null) {
-    return reports;
-  }
-  return highlightReports(reports, reports.highlighted + by);
+  return changeOpen(reports, (open) =>
+    open.highlighted === null ? open : highlightReports(open, open.highlighted + by),
+  );
 }
 
 export function highlightReports(reports: Reports, index: number): Reports {
-  if (reports.kind === "closed" || reports.reports.length === 0) {
-    return reports;
-  }
-  const highlighted = Math.max(0, Math.min(index, reports.reports.length - 1));
-  return { ...reports, highlighted };
+  return changeOpen(reports, (open) =>
+    open.reports.length === 0
+      ? open
+      : { ...open, highlighted: Math.max(0, Math.min(index, open.reports.length - 1)) },
+  );
 }
 
 export function findHighlightedReport(reports: Reports): ReportSummary | null {
@@ -99,8 +99,7 @@ export function stepBackReports(reports: Reports): Reports {
 }
 
 export function noteReport(reports: Reports, note: string): Reports {
-  if (reports.kind === "closed" || reports.box.kind !== "showing") {
-    return reports;
-  }
-  return showBox(reports, { ...reports.box, note });
+  return changeOpen(reports, (open) =>
+    open.box.kind === "showing" ? showBox(open, { ...open.box, note }) : open,
+  );
 }

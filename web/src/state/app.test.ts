@@ -248,6 +248,12 @@ test("highlighting a row of the picker puts the highlight on it, within its rows
   });
 });
 
+test("highlighting a row of the picker leaves the state itself while the picker is closed", () => {
+  const state = after(...ON_W2);
+
+  expect(reduce(state, { kind: "pickerHighlighted", index: 1 })).toBe(state);
+});
+
 test("a catalog with fewer workspaces keeps the highlight where it was, on a row", () => {
   const state = after(catalog("w1", "w2"), { kind: "pickerMoved", by: 1 }, catalog("w1"));
 
@@ -468,6 +474,12 @@ test("the session picker's events change nothing while it's closed", () => {
   ] as const) {
     expect(reduce(closed, event)).toEqual(closed);
   }
+});
+
+test("highlighting a row of the session picker leaves the state itself while it's closed", () => {
+  const closed = after(catalog("w1"));
+
+  expect(reduce(closed, { kind: "sessionsHighlighted", index: 1 })).toBe(closed);
 });
 
 test("naming a session shows the name typed, and going back leaves the name box", () => {

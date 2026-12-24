@@ -8,6 +8,7 @@ import {
   joinEntryPath,
 } from "../view/explorer";
 import { keptHighlight } from "../view/keptHighlight";
+import { changeOpen } from "./open";
 
 export type ListingAsked =
   | { readonly kind: "shown" }
@@ -97,26 +98,26 @@ export function findHighlightedEntry(explorer: Explorer): ShownEntry | null {
 }
 
 export function askListing(explorer: Explorer, path: string | null): Explorer {
-  if (explorer.kind === "closed") {
-    return explorer;
-  }
-  return { ...explorer, asked: { kind: "awaited", asked: path, held: null }, note: null };
+  return changeOpen(explorer, (open) => ({
+    ...open,
+    asked: { kind: "awaited", asked: path, held: null },
+    note: null,
+  }));
 }
 
 export function receiveListing(explorer: Explorer, listing: DirectoryListing): Explorer {
-  if (explorer.kind === "closed") {
-    return explorer;
-  }
-  const asked = explorer.asked;
-  const answered = asked.kind === "awaited" && isAnswer(asked.asked, listing);
-  const held = holdToComplete(explorer, listing, answered);
-  if (answered) {
-    return showListing(held, listing);
-  }
-  if (asked.kind === "shown" || held !== explorer) {
-    return held;
-  }
-  return { ...held, asked: { ...asked, held: listing } };
+  return changeOpen(explorer, (open) => {
+    const asked = open.asked;
+    const answered = asked.kind === "awaited" && isAnswer(asked.asked, listing);
+    const held = holdToComplete(open, listing, answered);
+    if (answered) {
+      return showListing(held, listing);
+    }
+    if (asked.kind === "shown" || held !== open) {
+      return held;
+    }
+    return { ...held, asked: { ...asked, held: listing } };
+  });
 }
 
 function holdToComplete(
@@ -131,18 +132,17 @@ function holdToComplete(
 }
 
 export function acceptListing(explorer: Explorer): Explorer {
-  if (explorer.kind === "closed" || explorer.asked.kind === "shown") {
-    return explorer;
-  }
-  const held = explorer.asked.held;
-  return held === null ? { ...explorer, asked: { kind: "shown" } } : showListing(explorer, held);
+  return changeOpen(explorer, (open) => {
+    if (open.asked.kind === "shown") {
+      return open;
+    }
+    const held = open.asked.held;
+    return held === null ? { ...open, asked: { kind: "shown" } } : showListing(open, held);
+  });
 }
 
 export function refuseListing(explorer: Explorer, why: string): Explorer {
-  if (explorer.kind === "closed") {
-    return explorer;
-  }
-  return { ...explorer, asked: { kind: "shown" }, note: why };
+  return changeOpen(explorer, (open) => ({ ...open, asked: { kind: "shown" }, note: why }));
 }
 
 function showListing(explorer: OpenExplorer, listing: DirectoryListing): OpenExplorer {
@@ -151,27 +151,26 @@ function showListing(explorer: OpenExplorer, listing: DirectoryListing): OpenExp
 }
 
 export function moveExplorer(explorer: Explorer, by: number): Explorer {
-  if (explorer.kind === "closed" || explorer.highlighted === null) {
-    return explorer;
-  }
-  return highlightExplorer(explorer, explorer.highlighted + by);
+  return changeOpen(explorer, (open) =>
+    open.highlighted === null ? open : highlightExplorer(open, open.highlighted + by),
+  );
 }
 
 export function highlightExplorer(explorer: Explorer, index: number): Explorer {
-  const rows = listShownEntries(explorer).length;
-  if (explorer.kind === "closed" || rows === 0) {
-    return explorer;
-  }
-  return { ...explorer, highlighted: Math.max(0, Math.min(index, rows - 1)), focus: "list" };
+  return changeOpen(explorer, (open) => {
+    const rows = listShownEntries(open).length;
+    return rows === 0
+      ? open
+      : { ...open, highlighted: Math.max(0, Math.min(index, rows - 1)), focus: "list" };
+  });
 }
 
 export function toggleHidden(explorer: Explorer): Explorer {
-  if (explorer.kind === "closed") {
-    return explorer;
-  }
-  const hidden: Hidden = explorer.hidden === "shown" ? "hidden" : "shown";
-  const toggled = { ...explorer, hidden };
-  return { ...toggled, highlighted: keepHighlight(explorer, toggled) };
+  return changeOpen(explorer, (open) => {
+    const hidden: Hidden = open.hidden === "shown" ? "hidden" : "shown";
+    const toggled = { ...open, hidden };
+    return { ...toggled, highlighted: keepHighlight(open, toggled) };
+  });
 }
 
 function keepHighlight(before: OpenExplorer, after: OpenExplorer): number | null {
@@ -184,44 +183,44 @@ function keepHighlight(before: OpenExplorer, after: OpenExplorer): number | null
 }
 
 export function writeField(explorer: Explorer, text: string): Explorer {
-  return explorer.kind === "open" ? { ...explorer, field: text } : explorer;
+  return changeOpen(explorer, (open) => ({ ...open, field: text }));
 }
 
 export function focusExplorer(explorer: Explorer, focus: ExplorerFocus): Explorer {
-  return explorer.kind === "open" ? { ...explorer, focus } : explorer;
+  return changeOpen(explorer, (open) => ({ ...open, focus }));
 }
 
 export function noteExplorer(explorer: Explorer, place: NotePlace, note: string | null): Explorer {
-  if (explorer.kind === "closed") {
-    return explorer;
-  }
-  return place === "list" ? { ...explorer, note } : { ...explorer, fieldNote: note };
+  return changeOpen(explorer, (open) =>
+    place === "list" ? { ...open, note } : { ...open, fieldNote: note },
+  );
 }
 
 export function askCompletion(explorer: Explorer, parent: string, request: number): Explorer {
-  if (explorer.kind === "closed") {
-    return explorer;
-  }
-  return { ...explorer, completing: { kind: "awaited", request, parent, listing: null } };
+  return changeOpen(explorer, (open) => ({
+    ...open,
+    completing: { kind: "awaited", request, parent, listing: null },
+  }));
 }
 
 export function acceptCompletion(explorer: Explorer, request: number): Explorer {
-  if (explorer.kind === "closed" || !isAwaitedCompletion(explorer, request)) {
-    return explorer;
-  }
-  const { parent, listing } = explorer.completing;
-  const settled: OpenExplorer = { ...explorer, completing: { kind: "idle" } };
-  return listing === null ? settled : completeField(settled, listing, parent);
+  return changeOpen(explorer, (open) => {
+    if (!isAwaitedCompletion(open, request)) {
+      return open;
+    }
+    const { parent, listing } = open.completing;
+    const settled: OpenExplorer = { ...open, completing: { kind: "idle" } };
+    return listing === null ? settled : completeField(settled, listing, parent);
+  });
 }
 
 export function refuseCompletion(explorer: Explorer, request: number, why: string): Explorer {
-  if (explorer.kind === "closed") {
-    return explorer;
-  }
-  const refused = { ...explorer, fieldNote: why, candidates: [] };
-  return isAwaitedCompletion(explorer, request)
-    ? { ...refused, completing: { kind: "idle" } }
-    : refused;
+  return changeOpen(explorer, (open) => {
+    const refused = { ...open, fieldNote: why, candidates: [] };
+    return isAwaitedCompletion(open, request)
+      ? { ...refused, completing: { kind: "idle" } }
+      : refused;
+  });
 }
 
 function isAwaitedCompletion(
@@ -236,13 +235,12 @@ export function completeField(
   listing: DirectoryListing,
   parent: string,
 ): Explorer {
-  if (explorer.kind === "closed") {
-    return explorer;
-  }
-  const typed = explorer.field;
-  const names = filterShownEntries(listing.entries, explorer.hidden).map((entry) => entry.name);
-  const completion = findCompletionParent(typed) === parent ? completePath(typed, names) : null;
-  return completion === null
-    ? { ...explorer, candidates: [] }
-    : { ...explorer, field: completion.text, candidates: completion.candidates };
+  return changeOpen(explorer, (open) => {
+    const typed = open.field;
+    const names = filterShownEntries(listing.entries, open.hidden).map((entry) => entry.name);
+    const completion = findCompletionParent(typed) === parent ? completePath(typed, names) : null;
+    return completion === null
+      ? { ...open, candidates: [] }
+      : { ...open, field: completion.text, candidates: completion.candidates };
+  });
 }
