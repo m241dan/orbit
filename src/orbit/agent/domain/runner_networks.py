@@ -1,7 +1,7 @@
 import ipaddress
 import itertools
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import Enum
 from ipaddress import IPv4Network
@@ -160,35 +160,27 @@ def check_run_network(network: RunNetwork, runner_id: str) -> tuple[str, ...]:
 
 
 def check_gateway(request: GatewayTarget, image: str | None, runner_id: str) -> RunnerCheck:
-    reasons = (
-        *_check_image(image),
-        *check_run_network(RunNetwork(request.workspace_id), runner_id),
-        *_check_upstream(request),
+    return refuse_first(
+        itertools.chain(
+            _check_image(image),
+            check_run_network(RunNetwork(request.workspace_id), runner_id),
+            _check_upstream(request),
+        )
     )
-    return refuse_first(reasons)
 
 
-def _check_image(image: str | None) -> tuple[str, ...]:
+def _check_image(image: str | None) -> Iterator[str]:
     if image is None:
-        return ("the runner was started without --gateway-image, so it runs no gateway",)
-    if not image or image.startswith("-"):
-        return (f"the gateway image {image!r} is empty or could be read as an option",)
-    return ()
+        yield "the runner was started without --gateway-image, so it runs no gateway"
+    elif not image or image.startswith("-"):
+        yield f"the gateway image {image!r} is empty or could be read as an option"
 
 
-def _check_upstream(request: GatewayTarget) -> tuple[str, ...]:
-    return (
-        *(
-            (f"the upstream host {request.upstream_host!r} isn't a host name or IP address",)
-            if not is_host_or_address(request.upstream_host)
-            else ()
-        ),
-        *(
-            (f"the upstream port {request.upstream_port} isn't from 1 to {HIGHEST_PORT}",)
-            if not is_port(request.upstream_port, lowest=1)
-            else ()
-        ),
-    )
+def _check_upstream(request: GatewayTarget) -> Iterator[str]:
+    if not is_host_or_address(request.upstream_host):
+        yield f"the upstream host {request.upstream_host!r} isn't a host name or IP address"
+    if not is_port(request.upstream_port, lowest=1):
+        yield f"the upstream port {request.upstream_port} isn't from 1 to {HIGHEST_PORT}"
 
 
 def label_network(kind: NetworkKind, runner_id: str, workspace_id: str = "") -> dict[str, str]:

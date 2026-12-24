@@ -20,7 +20,13 @@ from orbit.agent.domain.containers import (
     RunNetwork,
 )
 from orbit.agent.domain.memory import convert_megabytes
-from orbit.agent.domain.runner_checks import Removal, RunnerAccepted, RunnerRefused, read_removal
+from orbit.agent.domain.runner_checks import (
+    Removal,
+    RunnerAccepted,
+    RunnerRefused,
+    read_removal,
+    refuse_first,
+)
 from orbit.agent.domain.runner_rules import (
     BUILD_ATTEMPTS,
     DELIVER_SIGNAL,
@@ -214,6 +220,34 @@ def test_check_spec_refuses_a_source_with_no_real_path() -> None:
     assert check_spec(bind_spec("/scratch/checkouts/x"), ROOTS, {}, "local") == RunnerRefused(
         "the bind source '/scratch/checkouts/x' has no known real path"
     )
+
+
+def test_check_spec_with_two_problems_names_the_image_before_the_bind() -> None:
+    spec = replace(bind_spec("/scratch/checkouts/x", "/proc/x"), image="-x")
+
+    assert check_spec(spec, ROOTS, {}, "local") == RunnerRefused(
+        "the image '-x' could be read as an option"
+    )
+
+
+def test_check_spec_with_two_bind_problems_names_the_source_before_the_target() -> None:
+    spec = bind_spec("/scratch/checkouts/x", "/proc/x")
+
+    assert check_spec(spec, ROOTS, {}, "local") == RunnerRefused(
+        "the bind source '/scratch/checkouts/x' has no known real path"
+    )
+
+
+def test_refuse_first_refuses_for_the_first_reason_a_generator_yields() -> None:
+    reasons = (reason for reason in ("first", "second"))
+
+    assert refuse_first(reasons) == RunnerRefused("first")
+
+
+def test_refuse_first_accepts_a_generator_that_yields_nothing() -> None:
+    no_reasons: tuple[str, ...] = ()
+
+    assert refuse_first(reason for reason in no_reasons) == RunnerAccepted()
 
 
 def test_check_spec_refuses_a_run_network_for_a_runner_whose_id_has_a_dash() -> None:

@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import Enum
 
@@ -16,8 +16,9 @@ class RunnerRefused:
 RunnerCheck = RunnerAccepted | RunnerRefused
 
 
-def refuse_first(reasons: Sequence[str]) -> RunnerCheck:
-    return RunnerRefused(reasons[0]) if reasons else RunnerAccepted()
+def refuse_first(reasons: Iterable[str]) -> RunnerCheck:
+    reason = next(iter(reasons), None)
+    return RunnerAccepted() if reason is None else RunnerRefused(reason)
 
 
 REMOVAL_GONE = 1

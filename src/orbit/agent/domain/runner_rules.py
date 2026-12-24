@@ -3,7 +3,7 @@ import posixpath
 import re
 import signal
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from enum import Enum
 from typing import assert_never
@@ -69,20 +69,18 @@ _MOUNT_SEPARATORS = (",", ":")
 def check_spec(
     spec: ContainerSpec, roots: Sequence[str], real_sources: Mapping[str, str], runner_id: str
 ) -> RunnerCheck:
-    reasons = _find_spec_reasons(spec, roots, real_sources, runner_id)
-    return refuse_first(reasons)
+    return refuse_first(_find_spec_reasons(spec, roots, real_sources, runner_id))
 
 
 def _find_spec_reasons(
     spec: ContainerSpec, roots: Sequence[str], real_sources: Mapping[str, str], runner_id: str
-) -> tuple[str, ...]:
-    return (
-        *_check_names(spec),
-        *_check_network(spec.network, runner_id),
-        *_check_memory(spec),
-        *(reason for bind in spec.binds for reason in _check_bind(bind, roots, real_sources)),
-        *_check_home_files(spec.home_files),
-    )
+) -> Iterator[str]:
+    yield from _check_names(spec)
+    yield from _check_network(spec.network, runner_id)
+    yield from _check_memory(spec)
+    for bind in spec.binds:
+        yield from _check_bind(bind, roots, real_sources)
+    yield from _check_home_files(spec.home_files)
 
 
 @dataclass(frozen=True)
@@ -106,21 +104,19 @@ def check_test_podman(test_podman: PodmanForTests) -> tuple[str, ...]:
 def check_test_access(
     specs: Sequence[ContainerSpec], test_podman: PodmanForTests | None
 ) -> RunnerCheck:
-    reasons = tuple(
+    return refuse_first(
         reason
         for spec in specs
         if spec.test_access == "test-podman"
         for reason in _check_test_access(spec, test_podman)
     )
-    return refuse_first(reasons)
 
 
-def _check_test_access(spec: ContainerSpec, test_podman: PodmanForTests | None) -> tuple[str, ...]:
+def _check_test_access(spec: ContainerSpec, test_podman: PodmanForTests | None) -> Iterator[str]:
     if spec.kind != "check":
-        return (f"only a check's container may reach the test Podman, not a {spec.kind}'s",)
-    if test_podman is None:
-        return ("the runner has no test Podman (--test-socket and --test-scratch)",)
-    return ()
+        yield f"only a check's container may reach the test Podman, not a {spec.kind}'s"
+    elif test_podman is None:
+        yield "the runner has no test Podman (--test-socket and --test-scratch)"
 
 
 def grant_test_access(spec: ContainerSpec, test_podman: PodmanForTests | None) -> ContainerSpec:
@@ -162,127 +158,106 @@ def check_pod(
     real_sources: Mapping[str, str],
     runner_id: str,
 ) -> RunnerCheck:
-    reasons = (
-        *_check_pod_shape(specs),
-        *_check_labels(labels),
-        *(
-            reason
-            for spec in specs
-            for reason in (
-                *_check_pod_network(spec.network),
-                *_find_spec_reasons(spec, roots, real_sources, runner_id),
-            )
-        ),
-    )
-    return refuse_first(reasons)
+    return refuse_first(_find_pod_reasons(specs, labels, roots, real_sources, runner_id))
 
 
-def _check_pod_shape(specs: Sequence[ContainerSpec]) -> tuple[str, ...]:
-    return (
-        *(("the pod holds no containers",) if not specs else ()),
-        *(
-            (f"the pod holds {len(specs)} containers, more than {MAX_POD_SPECS}",)
-            if len(specs) > MAX_POD_SPECS
-            else ()
-        ),
-        *(
-            ("the pod's containers share its user namespace, so they're all mapped or none",)
-            if len({spec.identity for spec in specs}) > 1
-            else ()
-        ),
-    )
+def _find_pod_reasons(
+    specs: Sequence[ContainerSpec],
+    labels: Mapping[str, str],
+    roots: Sequence[str],
+    real_sources: Mapping[str, str],
+    runner_id: str,
+) -> Iterator[str]:
+    yield from _check_pod_shape(specs)
+    yield from _check_labels(labels)
+    for spec in specs:
+        yield from _check_pod_network(spec.network)
+        yield from _find_spec_reasons(spec, roots, real_sources, runner_id)
 
 
-def _check_pod_network(network: ContainerNetwork) -> tuple[str, ...]:
+def _check_pod_shape(specs: Sequence[ContainerSpec]) -> Iterator[str]:
+    if not specs:
+        yield "the pod holds no containers"
+    if len(specs) > MAX_POD_SPECS:
+        yield f"the pod holds {len(specs)} containers, more than {MAX_POD_SPECS}"
+    if len({spec.identity for spec in specs}) > 1:
+        yield "the pod's containers share its user namespace, so they're all mapped or none"
+
+
+def _check_pod_network(network: ContainerNetwork) -> Iterator[str]:
     match network:
         case "none":
-            return ()
+            pass
         case RunNetwork(workspace_id=workspace_id):
-            return (
+            yield (
                 "a pod's network is none, so its container can't join the run network of the"
-                f" workspace {workspace_id!r}",
+                f" workspace {workspace_id!r}"
             )
         case _:
             assert_never(network)
 
 
 def check_exec(command: Sequence[str], cwd: str, env: Mapping[str, str]) -> RunnerCheck:
-    reasons = (
-        *(("the command is empty",) if not command else ()),
-        *(
-            (f"the working directory {cwd!r} isn't an absolute, normal path",)
-            if not _is_normal_absolute(cwd)
-            else ()
-        ),
-        *_check_env_names(env),
-    )
-    return refuse_first(reasons)
+    return refuse_first(_find_exec_reasons(command, cwd, env))
 
 
-def _check_names(spec: ContainerSpec) -> tuple[str, ...]:
-    return (
-        *_check_options(spec),
-        *_check_env_names(spec.env),
-        *_check_labels(spec.labels),
-    )
+def _find_exec_reasons(command: Sequence[str], cwd: str, env: Mapping[str, str]) -> Iterator[str]:
+    if not command:
+        yield "the command is empty"
+    if not _is_normal_absolute(cwd):
+        yield f"the working directory {cwd!r} isn't an absolute, normal path"
+    yield from _check_env_names(env)
 
 
-def _check_env_names(env: Mapping[str, str]) -> tuple[str, ...]:
-    return tuple(
-        f"the environment variable name {name!r} isn't [A-Za-z_][A-Za-z0-9_]*"
-        for name in env
-        if not ENV_NAME.fullmatch(name)
-    )
+def _check_names(spec: ContainerSpec) -> Iterator[str]:
+    yield from _check_options(spec)
+    yield from _check_env_names(spec.env)
+    yield from _check_labels(spec.labels)
 
 
-def _check_options(spec: ContainerSpec) -> tuple[str, ...]:
-    return (
-        *(("the image is empty",) if not spec.image else ()),
-        *(
-            (f"the image {spec.image!r} could be read as an option",)
-            if _is_option(spec.image)
-            else ()
-        ),
-        *((f"the user {spec.user!r} could be read as an option",) if _is_option(spec.user) else ()),
-    )
+def _check_env_names(env: Mapping[str, str]) -> Iterator[str]:
+    for name in env:
+        if not ENV_NAME.fullmatch(name):
+            yield f"the environment variable name {name!r} isn't [A-Za-z_][A-Za-z0-9_]*"
 
 
-def _check_labels(labels: Iterable[str]) -> tuple[str, ...]:
-    return tuple(reason for name in labels for reason in _check_label(name))
+def _check_options(spec: ContainerSpec) -> Iterator[str]:
+    if not spec.image:
+        yield "the image is empty"
+    if _is_option(spec.image):
+        yield f"the image {spec.image!r} could be read as an option"
+    if _is_option(spec.user):
+        yield f"the user {spec.user!r} could be read as an option"
 
 
-def _check_label(name: str) -> tuple[str, ...]:
+def _check_labels(labels: Iterable[str]) -> Iterator[str]:
+    for name in labels:
+        yield from _check_label(name)
+
+
+def _check_label(name: str) -> Iterator[str]:
     if name == RUNNER_LABEL:
-        return (f"the label {RUNNER_LABEL!r} is the runner's own",)
-    if not name or "=" in name:
-        return (f"the label name {name!r} is empty or holds '='",)
-    return ()
+        yield f"the label {RUNNER_LABEL!r} is the runner's own"
+    elif not name or "=" in name:
+        yield f"the label name {name!r} is empty or holds '='"
 
 
 def _check_network(network: Network, runner_id: str) -> tuple[str, ...]:
     return check_run_network(network, runner_id) if isinstance(network, RunNetwork) else ()
 
 
-def _check_memory(spec: ContainerSpec) -> tuple[str, ...]:
+def _check_memory(spec: ContainerSpec) -> Iterator[str]:
     if spec.memory is not None and spec.memory <= NO_MEMORY:
-        return (f"the memory limit {spec.memory.megabytes} MB isn't positive",)
-    return ()
+        yield f"the memory limit {spec.memory.megabytes} MB isn't positive"
 
 
-def _check_home_files(home_files: Mapping[str, str]) -> tuple[str, ...]:
+def _check_home_files(home_files: Mapping[str, str]) -> Iterator[str]:
+    for path in home_files:
+        if not _is_home_file_path(path):
+            yield f"the home file {path!r} isn't a relative path to a file without '..'"
     size = sum(len(text.encode()) for text in home_files.values())
-    return (
-        *(
-            f"the home file {path!r} isn't a relative path to a file without '..'"
-            for path in home_files
-            if not _is_home_file_path(path)
-        ),
-        *(
-            (f"the home files hold {size} bytes, more than {HOME_FILES_LIMIT}",)
-            if size > HOME_FILES_LIMIT
-            else ()
-        ),
-    )
+    if size > HOME_FILES_LIMIT:
+        yield f"the home files hold {size} bytes, more than {HOME_FILES_LIMIT}"
 
 
 def _is_home_file_path(path: str) -> bool:
@@ -298,47 +273,43 @@ def _is_home_file_path(path: str) -> bool:
 
 def _check_bind(
     bind: BindMount, roots: Sequence[str], real_sources: Mapping[str, str]
-) -> tuple[str, ...]:
+) -> Iterator[str]:
     if not roots:
-        return (f"the runner has no roots, so the bind of {bind.source!r} is refused",)
-    return (*_check_source(bind.source, roots, real_sources), *_check_target(bind.target))
+        yield f"the runner has no roots, so the bind of {bind.source!r} is refused"
+    else:
+        yield from _check_source(bind.source, roots, real_sources)
+        yield from _check_target(bind.target)
 
 
 def _check_source(
     source: str, roots: Sequence[str], real_sources: Mapping[str, str]
-) -> tuple[str, ...]:
+) -> Iterator[str]:
     real_source = real_sources.get(source)
     if real_source is None:
-        return (f"the bind source {source!r} has no known real path",)
-    shape = _check_source_shape(source, real_source)
-    if shape:
-        return shape
-    if not any(_is_within(real_source, root) for root in roots):
-        return (
-            f"the bind source {source!r}, really {real_source!r}, is outside the runner's roots",
-        )
-    return ()
+        yield f"the bind source {source!r} has no known real path"
+    elif shape := tuple(_check_source_shape(source, real_source)):
+        yield from shape
+    elif not any(_is_within(real_source, root) for root in roots):
+        yield f"the bind source {source!r}, really {real_source!r}, is outside the runner's roots"
 
 
-def _check_source_shape(source: str, real_source: str) -> tuple[str, ...]:
+def _check_source_shape(source: str, real_source: str) -> Iterator[str]:
     if not _is_normal_absolute(source):
-        return (f"the bind source {source!r} isn't an absolute, normal path",)
-    if _has_separator(source):
-        return (f"the bind source {source!r} holds ',' or ':'",)
-    if _has_separator(real_source):
-        return (f"the bind source {source!r}, really {real_source!r}, holds ',' or ':'",)
-    return ()
+        yield f"the bind source {source!r} isn't an absolute, normal path"
+    elif _has_separator(source):
+        yield f"the bind source {source!r} holds ',' or ':'"
+    elif _has_separator(real_source):
+        yield f"the bind source {source!r}, really {real_source!r}, holds ',' or ':'"
 
 
-def _check_target(target: str) -> tuple[str, ...]:
-    if not _is_normal_absolute(target):
-        return (f"the bind target {target!r} isn't an absolute, normal path",)
-    if _has_separator(target):
-        return (f"the bind target {target!r} holds ',' or ':'",)
+def _check_target(target: str) -> Iterator[str]:
     parts = _split_path(target)
-    if not parts or parts[0] in _SYSTEM_DIRECTORIES:
-        return (f"the bind target {target!r} is '/', '/proc', '/sys', '/dev' or under them",)
-    return ()
+    if not _is_normal_absolute(target):
+        yield f"the bind target {target!r} isn't an absolute, normal path"
+    elif _has_separator(target):
+        yield f"the bind target {target!r} holds ',' or ':'"
+    elif not parts or parts[0] in _SYSTEM_DIRECTORIES:
+        yield f"the bind target {target!r} is '/', '/proc', '/sys', '/dev' or under them"
 
 
 def _is_within(path: str, root: str) -> bool:
@@ -619,7 +590,7 @@ ListCheck = ListAccepted | RunnerRefused
 
 
 def build_list_arguments(labels: Mapping[str, str], runner_id: str) -> ListCheck:
-    reasons = _check_labels(labels)
+    reasons = tuple(_check_labels(labels))
     if reasons:
         return RunnerRefused(reasons[0])
     return ListAccepted(
@@ -678,7 +649,7 @@ def build_remove_arguments(container_ids: Sequence[str]) -> tuple[str, ...]:
 
 
 def build_pod_list_arguments(labels: Mapping[str, str], runner_id: str) -> ListCheck:
-    reasons = _check_labels(labels)
+    reasons = tuple(_check_labels(labels))
     if reasons:
         return RunnerRefused(reasons[0])
     return ListAccepted(("pod", "ps", "--format", "json", *_build_label_filters(labels, runner_id)))
@@ -885,70 +856,65 @@ def check_image_build(
     real_dockerfile: str,
     runner_id: str,
 ) -> RunnerCheck:
-    reasons = (
-        *_check_context(spec.context, roots, real_context),
-        *_check_dockerfile(spec.dockerfile, real_context, real_dockerfile),
-        *_check_build_target(spec.target),
-        *_check_labels(spec.labels),
-        *_check_network(spec.network, runner_id),
-        *_check_build_arg_names(spec.build_args),
+    return refuse_first(
+        itertools.chain(
+            _check_context(spec.context, roots, real_context),
+            _check_dockerfile(spec.dockerfile, real_context, real_dockerfile),
+            _check_build_target(spec.target),
+            _check_labels(spec.labels),
+            _check_network(spec.network, runner_id),
+            _check_build_arg_names(spec.build_args),
+        )
     )
-    return refuse_first(reasons)
 
 
-def _check_build_arg_names(build_args: Mapping[str, str]) -> tuple[str, ...]:
-    return tuple(
-        f"the build argument name {name!r} isn't [A-Za-z_][A-Za-z0-9_]*"
-        for name in build_args
-        if not ENV_NAME.fullmatch(name)
-    )
+def _check_build_arg_names(build_args: Mapping[str, str]) -> Iterator[str]:
+    for name in build_args:
+        if not ENV_NAME.fullmatch(name):
+            yield f"the build argument name {name!r} isn't [A-Za-z_][A-Za-z0-9_]*"
 
 
 def check_slice(habitat_image: str, tools_image: str, labels: Mapping[str, str]) -> RunnerCheck:
-    reasons = (
-        *_check_image_reference("habitat", habitat_image),
-        *_check_image_reference("tools", tools_image),
-        *_check_labels(labels),
+    return refuse_first(
+        itertools.chain(
+            _check_image_reference("habitat", habitat_image),
+            _check_image_reference("tools", tools_image),
+            _check_labels(labels),
+        )
     )
-    return refuse_first(reasons)
 
 
-def _check_context(context: str, roots: Sequence[str], real_context: str) -> tuple[str, ...]:
+def _check_context(context: str, roots: Sequence[str], real_context: str) -> Iterator[str]:
     if not roots:
-        return (f"the runner has no roots, so the build context {context!r} is refused",)
-    if not _is_normal_absolute(context):
-        return (f"the build context {context!r} isn't an absolute, normal path",)
-    if not any(_is_within(real_context, root) for root in roots):
-        return (
-            f"the build context {context!r}, really {real_context!r}, is outside the runner's"
-            " roots",
+        yield f"the runner has no roots, so the build context {context!r} is refused"
+    elif not _is_normal_absolute(context):
+        yield f"the build context {context!r} isn't an absolute, normal path"
+    elif not any(_is_within(real_context, root) for root in roots):
+        yield (
+            f"the build context {context!r}, really {real_context!r}, is outside the runner's roots"
         )
-    return ()
 
 
-def _check_dockerfile(dockerfile: str, real_context: str, real_dockerfile: str) -> tuple[str, ...]:
+def _check_dockerfile(dockerfile: str, real_context: str, real_dockerfile: str) -> Iterator[str]:
     if not dockerfile or dockerfile.startswith("/") or ".." in _split_path(dockerfile):
-        return (f"the Dockerfile {dockerfile!r} isn't a relative path without '..'",)
-    if not _is_within(real_dockerfile, real_context) or real_dockerfile == real_context:
-        return (
+        yield f"the Dockerfile {dockerfile!r} isn't a relative path without '..'"
+    elif not _is_within(real_dockerfile, real_context) or real_dockerfile == real_context:
+        yield (
             f"the Dockerfile {dockerfile!r}, really {real_dockerfile!r}, is outside the build"
-            " context",
+            " context"
         )
-    return ()
 
 
-def _check_build_target(target: str | None) -> tuple[str, ...]:
+def _check_build_target(target: str | None) -> Iterator[str]:
     if target is not None and (not target or _is_option(target)):
-        return (f"the target {target!r} is empty or could be read as an option",)
-    return ()
+        yield f"the target {target!r} is empty or could be read as an option"
 
 
-def _check_image_reference(role: str, image: str) -> tuple[str, ...]:
+def _check_image_reference(role: str, image: str) -> Iterator[str]:
     if _is_option(image):
-        return (f"the {role} image {image!r} could be read as an option",)
-    if not _IMAGE_REFERENCE.fullmatch(image):
-        return (f"the {role} image {image!r} isn't an image reference",)
-    return ()
+        yield f"the {role} image {image!r} could be read as an option"
+    elif not _IMAGE_REFERENCE.fullmatch(image):
+        yield f"the {role} image {image!r} isn't an image reference"
 
 
 def build_build_arguments(
