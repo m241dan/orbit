@@ -1687,6 +1687,12 @@ test.each<[string, Confirm, object, boolean]>([
     false,
   ],
   [
+    "deleting a batch changed",
+    confirmDeleteBatch("bug-sweep"),
+    { type: "batch_changed", batch: BATCH },
+    true,
+  ],
+  [
     "stopping a batch deleted",
     confirmStopNow(BATCH),
     { type: "batch_deleted", name: "bug-sweep" },
@@ -1706,4 +1712,41 @@ test.each<[string, Confirm, object, boolean]>([
   });
 
   expect(reduce(asking, received(payload)).confirm).toEqual(stays ? confirm : null);
+});
+
+function makeRunning(count: number): BatchSummary {
+  const repos = Array.from({ length: count }, (_, index) => ({
+    repo: `/src/r${index}`,
+    state: "running" as const,
+    reason: "",
+    stage: 0,
+    phase: 0,
+    workspace_id: null,
+  }));
+  return { ...BATCH, repos };
+}
+
+test.each<[string, object]>([
+  [
+    "a catalog",
+    {
+      type: "catalog",
+      agents: [],
+      lanes: [],
+      triggers: [],
+      workspaces: [],
+      batches: [makeRunning(1)],
+    },
+  ],
+  ["a batch change", { type: "batch_changed", batch: makeRunning(1) }],
+])("a stop-now confirmation counts the running work afresh on %s", (_case, payload) => {
+  const asking = after(received({ type: "batch_changed", batch: makeRunning(3) }), {
+    kind: "confirmOpened",
+    confirm: confirmStopNow(makeRunning(3)),
+  });
+
+  const confirm = reduce(asking, received(payload)).confirm;
+
+  expect(confirm?.message).toBe("Cancel the running work in 1 repository?");
+  expect(confirm?.command).toEqual({ type: "stop_batch", name: "bug-sweep", mode: "now" });
 });

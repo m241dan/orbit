@@ -207,7 +207,8 @@ the rows its filter keeps, which the app does once per render and hands to the p
 (`web/src/ui/Frame.tsx`) to fill the centre column (`Batch` in `web/src/app/App.tsx`). The
 questions are the app's one confirm (see [The confirms](running.md#the-confirms)), built by
 `confirmStopNow` and `confirmDeleteBatch` in `web/src/view/confirm.ts`; a question about a batch
-closes as the batches change once its batch is gone.
+closes as the batches change once its batch is gone, and while it stays the stop-now question is
+rebuilt from the changed batch, so its count of running work stays live.
 
 `web/src/view/batchFile.ts` reads a batch file, parsing TOML with `smol-toml`: `parseReposPath`,
 `parseRepositoryEntries` and `classifyEntry` mirror `orbit.protocol.batches`' functions of those

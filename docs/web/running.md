@@ -92,7 +92,8 @@ its title, message, yes-word and command, drawn as one `Modal`. It is a cover, s
 only its keys are bound, above the pickers, the sessions list and the reports. `RunControl.answer`
 closes it and sends its command, routing a refusal by the command's type: a batch's to the batch
 view's note, a session delete's under the sessions list, and the others to the conversation. A
-batch's confirm closes once its batch is gone from the batches. The merge
+batch's confirm closes once its batch is gone from the batches, and a stop-now confirm is rebuilt
+from each change of its batch, so its count of running work stays live. The merge
 holds come from the session's `Snapshot` and each `SessionStateChanged` of it.
 
 ## Firing triggers

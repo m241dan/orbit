@@ -63,7 +63,7 @@ import {
   toggleEntry,
   toggleGroup,
 } from "../view/browsing";
-import type { Confirm } from "../view/confirm";
+import { type Confirm, confirmStopNow } from "../view/confirm";
 import { findEditRefusal } from "../view/edits";
 import type { FlowFilter, FlowTab } from "../view/flow/filters";
 import { LANDED_SPOKE } from "../view/flow/orbital";
@@ -1570,10 +1570,14 @@ function keepBatchConfirm(
   batches: readonly BatchSummary[],
 ): Confirm | null {
   const command = confirm?.command;
-  const gone =
-    (command?.type === "stop_batch" || command?.type === "delete_batch") &&
-    findBatch(batches, command.name) === null;
-  return gone ? null : confirm;
+  if (command?.type !== "stop_batch" && command?.type !== "delete_batch") {
+    return confirm;
+  }
+  const batch = findBatch(batches, command.name);
+  if (batch === null) {
+    return null;
+  }
+  return command.type === "stop_batch" ? confirmStopNow(batch) : confirm;
 }
 
 function changeBatchView(state: AppState, change: (view: BatchView) => BatchView): AppState {
