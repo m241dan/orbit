@@ -33,9 +33,7 @@ the reason, and can't be opened either.
 
 `Attach` views a session, and `NewSession` starts one, named as asked or, with no name, for the
 date and time it started (see [Attaching](../protocol/attaching.md) and
-[Activation](../protocol/activation.md)). Until the first session is picked on an orbit
-running its backend in-process, any draft orbit added before the pick carries over into the
-session picked, and the session it was added to is then deleted.
+[Activation](../protocol/activation.md)).
 
 ## Switching
 

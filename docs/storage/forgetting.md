@@ -51,7 +51,7 @@ deleted, such as `Forgot /home/me/code/old: deleted 3 sessions and 0 fallback fi
 the uploads only when there were some (`… 0 fallback files and 2 uploads.`) and a clone's
 directory last (`… and its clone /clones/old.`), worded by Domain's `word_forgotten` beside
 `Purged`, and takes
-`--state-dir` as `chat` does and `--config-dir` as `serve` does.
+`--state-dir` and `--config-dir` as `serve` does.
 
 It refuses, with status 2 and deleting nothing:
 

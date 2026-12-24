@@ -10,7 +10,7 @@ covers:
 # Backing up the store
 
 `orbit db backup PATH` backs the database up to `PATH`, readable by you alone, with SQLite's
-online backup, so it's safe while orbit runs. It takes `--state-dir` as `chat` does, refuses
+online backup, so it's safe while orbit runs. It takes `--state-dir` as `serve` does, refuses
 (status 2) when `PATH` exists unless given `--force`, and when the state directory has no
 `orbit.db` says there's nothing to back up. It refuses, even with `--force`, to write over
 `orbit.db` itself or its `-wal` and `-shm` files, by any path. The copy goes to a temporary file

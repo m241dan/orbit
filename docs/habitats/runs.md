@@ -79,8 +79,8 @@ Every container orbit starts for a run carries the label `orbit.started-by`, its
 of the orbit that started it (`label_run`, in `orbit.agent.domain.containers`): a turn's, a
 verification or check step's and a habitat proof step's. The runner's gateway doesn't.
 
-An orbit's id is its kind, `serve` for `orbit serve` and `chat` for a backend in the
-frontend's own process (`orbit-tui chat`, `orbit overview`), and the first 16 hex digits of a
+An orbit's id is its kind, `serve` for `orbit serve` and `chat` for the backend
+`orbit overview` (and orbit-tui's `chat`) runs in-process, and the first 16 hex digits of a
 SHA-256, such as `serve-3f2a9c0b1d4e5f60` (`name_orbit`): of its state directory for a serve,
 and of its state directory and the path of the workspace lock it holds for a chat
 (`name_chat`, in `orbit.cli.backend`), as only one live chat can hold a workspace's lock. A
