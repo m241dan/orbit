@@ -28,6 +28,7 @@ from orbit.agent.domain.pair_integration import (
     word_side_gone,
 )
 from orbit.agent.domain.pairs import Contract, TaskPair, TaskRef, choose_landing_order
+from orbit.execution import ignore_change
 from orbit.execution.keyed_jobs import KeyedJobs
 from orbit.execution.sleeping import Sleep, sleep_for
 from orbit.protocol import Event, Notice, PairState
@@ -89,9 +90,6 @@ type Note = Literal["unnoted", "noted"]
 type Hold = Literal["unheld", "held"]
 
 
-def _ignore_end(pair_id: str, ended: None) -> None: ...
-
-
 @dataclass(frozen=True)
 class PairJob:
     note: Note = "unnoted"
@@ -118,7 +116,7 @@ class PairLandings:
         self._publish = publish
         self._sleep = parts.sleep
         self._telemetry = parts.telemetry
-        self._jobs: KeyedJobs[str, None] = KeyedJobs(_ignore_end)
+        self._jobs: KeyedJobs[str, None] = KeyedJobs(ignore_change)
         self._moving = asyncio.Lock()
         self._landed: dict[str, frozenset[TaskRef]] = {}
         self._reading: dict[str, PairJob] = {}

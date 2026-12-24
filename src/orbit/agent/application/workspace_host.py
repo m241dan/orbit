@@ -261,9 +261,6 @@ UNREGISTERED_WORKSPACE = "unregistered"
 async def _unannounced(entry: WorkspaceEntry) -> None: ...
 
 
-def _ignore_row(row: UsageRow) -> None: ...
-
-
 @dataclass(frozen=True)
 class _LanePauses:
     turns: Callable[[], WorkTurns]
@@ -322,7 +319,7 @@ class WorkspaceHost:
         self.owned: Callable[[], None] = ignore_change
         self.latest_usage: Callable[[], UsageChanged | None] = lambda: None
         self.catalog_changed: Callable[[WorkspaceEntry], Awaitable[None]] = _unannounced
-        self.usage_recorded: Callable[[UsageRow], None] = _ignore_row
+        self.usage_recorded: Callable[[UsageRow], None] = ignore_change
         self.coder_slots = CoderSlots()
         self.check_slots = CheckSlots()
         self.container_memory = UNLIMITED

@@ -8,10 +8,8 @@ from orbit.agent.application.ports import LaunchPlan, Publish, StoreFailed, Usag
 from orbit.agent.application.storage_halt import Halting, written
 from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.agent.domain.usage_totals import NO_ROLE, UsageRow, keep_counted_fields
+from orbit.execution import ignore_change
 from orbit.protocol import Usage
-
-
-def _ignore_recorded(row: UsageRow) -> None: ...
 
 
 class UsageRecorder:
@@ -27,7 +25,7 @@ class UsageRecorder:
         self._pending: list[UsageRow] = []
         self._writer = Background("usage", publish)
         self._writing = asyncio.Lock()
-        self.recorded: Callable[[UsageRow], None] = _ignore_recorded
+        self.recorded: Callable[[UsageRow], None] = ignore_change
 
     def record(
         self, workspace_id: str, session_id: str, launch: LaunchPlan | None, usage: Usage

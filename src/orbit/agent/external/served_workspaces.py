@@ -33,6 +33,7 @@ from orbit.agent.external.store_startup import OpenedStore, open_workspace_store
 from orbit.agent.external.workspace_lock import WorkspaceLock
 from orbit.agent.external.workspace_purge import purge_losses, purge_workspace
 from orbit.agent.external.workspace_registry import WorkspaceRegistry
+from orbit.execution import ignore_change
 from orbit.execution.cancelling import shielded
 from orbit.protocol import INTERNAL, INVALID, WorkspaceCloning
 from orbit.wording import word_os_error
@@ -175,7 +176,7 @@ class ServedWorkspaces:
     def cloned(self, url: str) -> str:
         """Make a clone that :meth:`drop_clones` removes unless
         :meth:`keep_clones` is called first. Raises :class:`CloneFailed` if it fails."""
-        path = asyncio.run(self.clone(url, _ignore_progress))
+        path = asyncio.run(self.clone(url, ignore_change))
         self._fresh.append(path)
         return path
 
@@ -355,9 +356,6 @@ def _collect_restored(
         tuple(outcome for outcome in outcomes if not isinstance(outcome, str)),
         tuple(outcome for outcome in outcomes if isinstance(outcome, str)),
     )
-
-
-def _ignore_progress(progress: WorkspaceCloning) -> None: ...
 
 
 def _let_go_prepared(preparing: asyncio.Future[_Prepared]) -> None:

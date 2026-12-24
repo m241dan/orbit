@@ -13,10 +13,11 @@ covers:
 the backend, the CLI and a frontend built on orbit can all use them. It imports no orbit package, and neither the
 backend's domain nor the protocol imports it (see [Code types](code-types.md)).
 
-The package itself exports `ignore_change`, which does nothing: the one default for a callback
-told of changes no one watches, such as `Slots`' `changed`, `Background.ended`, `TurnSlot.freed`
-the backend's `ContainerMemory`, merge holds, lane runner, verifier
-and `WorkspaceHost`. A contract in
+The package itself exports `ignore_change`, which takes any arguments and does nothing: the one
+default for a sync callback no one watches, whatever it's told, such as `Slots`' `changed`,
+`Background.ended`, `TurnSlot.freed`, the backend's `ContainerMemory`, merge holds, lane runner,
+verifier, `UsageRecorder.recorded`, `WorkspaceHost`'s `owned` and `usage_recorded`, pair
+landings' `KeyedJobs` and a served workspace's clone progress. A contract in
 `tests/test_contracts.py` fails on a `Callable[[], None]` defaulted to `lambda: None` instead.
 
 - `cancelling`: `cancelling()`, whether the task running now is being cancelled; `stop(task)`,
