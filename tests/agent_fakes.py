@@ -674,11 +674,6 @@ def outbox_for(
     return Outbox(open_session, log, storage, catch_overflow())
 
 
-def _is_board_before(envelope: EventEnvelope, session_id: str, seq: int) -> bool:
-    is_board = isinstance(envelope.payload, TasksChanged | TaskChanged)
-    return is_board and envelope.session == session_id and envelope.seq < seq
-
-
 class FakeStore:
     """Saved sessions, their events and the workspace's records kept in memory, each save, append,
     trim and lock noted in its public list, though no event is trimmed: tests of trimming use the
@@ -825,12 +820,7 @@ class FakeStore:
         stored = {envelope.seq for envelope in self.logged}
         added = [envelope for envelope in envelopes if envelope.seq not in stored]
         self.logged += added
-        self._drop_replaced_boards(session_id, added)
         return len(added)
-
-    def _drop_replaced_boards(self, session_id: str, added: Sequence[EventEnvelope]) -> None:
-        newest = max((e.seq for e in added if isinstance(e.payload, TasksChanged)), default=0)
-        self.logged = [e for e in self.logged if not _is_board_before(e, session_id, newest)]
 
     async def recent(self, session_id: str, limit: int) -> list[EventEnvelope]:
         if self.on_recent is not None:

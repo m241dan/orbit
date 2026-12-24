@@ -32,12 +32,11 @@ what's kept for later.
 
 ## Trimming a session's log
 
-A session's log keeps its latest `TasksChanged`, the whole task list, and the `TaskChanged` events
-after it: as a new list is appended, the earlier ones and the changes to single tasks before it are
-deleted, since the new one holds where they led. A frontend catching up from before it ends with
-the same list. Each copy can pass 12 MB, so kept ones would soon outgrow the conversation.
+By default a session's log is never trimmed, so its whole history stays for you to page through and
+for agents to learn from. Each `TasksChanged` holds the whole task list and can pass 12 MB, so in a
+session with many tasks a limit is mostly spent on those, at the cost of older conversation.
 
-With `session_log_mb` set, the log is trimmed too.
+With `session_log_mb` set, the log is trimmed.
 After each batch of events it writes, orbit checks the size of each session it wrote to: a session
 whose stored events come to more than `session_log_mb` has its oldest events deleted until they
 come to under 90% of it, so the newest are kept and it isn't trimmed again with every event. The
