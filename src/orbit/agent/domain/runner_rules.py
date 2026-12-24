@@ -27,7 +27,7 @@ from orbit.agent.domain.runner_checks import (
     RunnerRefused,
     refuse_first,
 )
-from orbit.agent.domain.runner_networks import check_run_network, name_run_network
+from orbit.agent.domain.runner_networks import find_run_network_reasons, name_run_network
 from orbit.agent.domain.stray_processes import ProcessIdentity
 
 _IMAGE_REFERENCE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/:@-]*")
@@ -75,12 +75,12 @@ def check_spec(
 def _find_spec_reasons(
     spec: ContainerSpec, roots: Sequence[str], real_sources: Mapping[str, str], runner_id: str
 ) -> Iterator[str]:
-    yield from _check_names(spec)
-    yield from _check_network(spec.network, runner_id)
-    yield from _check_memory(spec)
+    yield from _find_name_reasons(spec)
+    yield from _find_network_reasons(spec.network, runner_id)
+    yield from _find_memory_reasons(spec)
     for bind in spec.binds:
-        yield from _check_bind(bind, roots, real_sources)
-    yield from _check_home_files(spec.home_files)
+        yield from _find_bind_reasons(bind, roots, real_sources)
+    yield from _find_home_file_reasons(spec.home_files)
 
 
 @dataclass(frozen=True)
@@ -93,12 +93,10 @@ class PodmanForTests:
         return posixpath.dirname(self.socket)
 
 
-def check_test_podman(test_podman: PodmanForTests) -> tuple[str, ...]:
-    return tuple(
-        reason
-        for directory in (test_podman.socket_directory, test_podman.scratch)
-        for reason in (*_check_source_shape(directory, directory), *_check_target(directory))
-    )
+def find_test_podman_reasons(test_podman: PodmanForTests) -> Iterator[str]:
+    for directory in (test_podman.socket_directory, test_podman.scratch):
+        yield from _find_source_shape_reasons(directory, directory)
+        yield from _find_target_reasons(directory)
 
 
 def check_test_access(
@@ -108,11 +106,13 @@ def check_test_access(
         reason
         for spec in specs
         if spec.test_access == "test-podman"
-        for reason in _check_test_access(spec, test_podman)
+        for reason in _find_test_access_reasons(spec, test_podman)
     )
 
 
-def _check_test_access(spec: ContainerSpec, test_podman: PodmanForTests | None) -> Iterator[str]:
+def _find_test_access_reasons(
+    spec: ContainerSpec, test_podman: PodmanForTests | None
+) -> Iterator[str]:
     if spec.kind != "check":
         yield f"only a check's container may reach the test Podman, not a {spec.kind}'s"
     elif test_podman is None:
@@ -173,14 +173,14 @@ def _find_pod_reasons(
     real_sources: Mapping[str, str],
     runner_id: str,
 ) -> Iterator[str]:
-    yield from _check_pod_shape(specs)
-    yield from _check_labels(labels)
+    yield from _find_pod_shape_reasons(specs)
+    yield from _find_label_reasons(labels)
     for spec in specs:
-        yield from _check_pod_network(spec.network)
+        yield from _find_pod_network_reasons(spec.network)
         yield from _find_spec_reasons(spec, roots, real_sources, runner_id)
 
 
-def _check_pod_shape(specs: Sequence[ContainerSpec]) -> Iterator[str]:
+def _find_pod_shape_reasons(specs: Sequence[ContainerSpec]) -> Iterator[str]:
     if not specs:
         yield "the pod holds no containers"
     if len(specs) > MAX_POD_SPECS:
@@ -189,7 +189,7 @@ def _check_pod_shape(specs: Sequence[ContainerSpec]) -> Iterator[str]:
         yield "the pod's containers share its user namespace, so they're all mapped or none"
 
 
-def _check_pod_network(network: ContainerNetwork) -> Iterator[str]:
+def _find_pod_network_reasons(network: ContainerNetwork) -> Iterator[str]:
     match network:
         case "none":
             pass
@@ -211,22 +211,22 @@ def _find_exec_reasons(command: Sequence[str], cwd: str, env: Mapping[str, str])
         yield "the command is empty"
     if not _is_normal_absolute(cwd):
         yield f"the working directory {cwd!r} isn't an absolute, normal path"
-    yield from _check_env_names(env)
+    yield from _find_env_name_reasons(env)
 
 
-def _check_names(spec: ContainerSpec) -> Iterator[str]:
-    yield from _check_options(spec)
-    yield from _check_env_names(spec.env)
-    yield from _check_labels(spec.labels)
+def _find_name_reasons(spec: ContainerSpec) -> Iterator[str]:
+    yield from _find_option_reasons(spec)
+    yield from _find_env_name_reasons(spec.env)
+    yield from _find_label_reasons(spec.labels)
 
 
-def _check_env_names(env: Mapping[str, str]) -> Iterator[str]:
+def _find_env_name_reasons(env: Mapping[str, str]) -> Iterator[str]:
     for name in env:
         if not ENV_NAME.fullmatch(name):
             yield f"the environment variable name {name!r} isn't [A-Za-z_][A-Za-z0-9_]*"
 
 
-def _check_options(spec: ContainerSpec) -> Iterator[str]:
+def _find_option_reasons(spec: ContainerSpec) -> Iterator[str]:
     if not spec.image:
         yield "the image is empty"
     if _is_option(spec.image):
@@ -235,28 +235,29 @@ def _check_options(spec: ContainerSpec) -> Iterator[str]:
         yield f"the user {spec.user!r} could be read as an option"
 
 
-def _check_labels(labels: Iterable[str]) -> Iterator[str]:
+def _find_label_reasons(labels: Iterable[str]) -> Iterator[str]:
     for name in labels:
-        yield from _check_label(name)
+        yield from _find_label_name_reasons(name)
 
 
-def _check_label(name: str) -> Iterator[str]:
+def _find_label_name_reasons(name: str) -> Iterator[str]:
     if name == RUNNER_LABEL:
         yield f"the label {RUNNER_LABEL!r} is the runner's own"
     elif not name or "=" in name:
         yield f"the label name {name!r} is empty or holds '='"
 
 
-def _check_network(network: Network, runner_id: str) -> tuple[str, ...]:
-    return check_run_network(network, runner_id) if isinstance(network, RunNetwork) else ()
+def _find_network_reasons(network: Network, runner_id: str) -> Iterator[str]:
+    if isinstance(network, RunNetwork):
+        yield from find_run_network_reasons(network, runner_id)
 
 
-def _check_memory(spec: ContainerSpec) -> Iterator[str]:
+def _find_memory_reasons(spec: ContainerSpec) -> Iterator[str]:
     if spec.memory is not None and spec.memory <= NO_MEMORY:
         yield f"the memory limit {spec.memory.megabytes} MB isn't positive"
 
 
-def _check_home_files(home_files: Mapping[str, str]) -> Iterator[str]:
+def _find_home_file_reasons(home_files: Mapping[str, str]) -> Iterator[str]:
     for path in home_files:
         if not _is_home_file_path(path):
             yield f"the home file {path!r} isn't a relative path to a file without '..'"
@@ -276,29 +277,29 @@ def _is_home_file_path(path: str) -> bool:
     )
 
 
-def _check_bind(
+def _find_bind_reasons(
     bind: BindMount, roots: Sequence[str], real_sources: Mapping[str, str]
 ) -> Iterator[str]:
     if not roots:
         yield f"the runner has no roots, so the bind of {bind.source!r} is refused"
     else:
-        yield from _check_source(bind.source, roots, real_sources)
-        yield from _check_target(bind.target)
+        yield from _find_source_reasons(bind.source, roots, real_sources)
+        yield from _find_target_reasons(bind.target)
 
 
-def _check_source(
+def _find_source_reasons(
     source: str, roots: Sequence[str], real_sources: Mapping[str, str]
 ) -> Iterator[str]:
     real_source = real_sources.get(source)
     if real_source is None:
         yield f"the bind source {source!r} has no known real path"
-    elif shape := tuple(_check_source_shape(source, real_source)):
+    elif shape := tuple(_find_source_shape_reasons(source, real_source)):
         yield from shape
     elif not any(_is_within(real_source, root) for root in roots):
         yield f"the bind source {source!r}, really {real_source!r}, is outside the runner's roots"
 
 
-def _check_source_shape(source: str, real_source: str) -> Iterator[str]:
+def _find_source_shape_reasons(source: str, real_source: str) -> Iterator[str]:
     if not _is_normal_absolute(source):
         yield f"the bind source {source!r} isn't an absolute, normal path"
     elif _has_separator(source):
@@ -307,7 +308,7 @@ def _check_source_shape(source: str, real_source: str) -> Iterator[str]:
         yield f"the bind source {source!r}, really {real_source!r}, holds ',' or ':'"
 
 
-def _check_target(target: str) -> Iterator[str]:
+def _find_target_reasons(target: str) -> Iterator[str]:
     parts = _split_path(target)
     if not _is_normal_absolute(target):
         yield f"the bind target {target!r} isn't an absolute, normal path"
@@ -636,7 +637,7 @@ def _name_prefix(kind: OwnedKind) -> tuple[str, ...]:
 
 
 def build_list_arguments(kind: OwnedKind, labels: Mapping[str, str], runner_id: str) -> ListCheck:
-    check = refuse_first(_check_labels(labels))
+    check = refuse_first(_find_label_reasons(labels))
     if isinstance(check, RunnerRefused):
         return check
     return ListAccepted((*_build_ps(kind), *_build_label_filters(labels, runner_id)))
@@ -865,17 +866,17 @@ def check_image_build(
 ) -> RunnerCheck:
     return refuse_first(
         itertools.chain(
-            _check_context(spec.context, roots, real_context),
-            _check_dockerfile(spec.dockerfile, real_context, real_dockerfile),
-            _check_build_target(spec.target),
-            _check_labels(spec.labels),
-            _check_network(spec.network, runner_id),
-            _check_build_arg_names(spec.build_args),
+            _find_context_reasons(spec.context, roots, real_context),
+            _find_dockerfile_reasons(spec.dockerfile, real_context, real_dockerfile),
+            _find_build_target_reasons(spec.target),
+            _find_label_reasons(spec.labels),
+            _find_network_reasons(spec.network, runner_id),
+            _find_build_arg_name_reasons(spec.build_args),
         )
     )
 
 
-def _check_build_arg_names(build_args: Mapping[str, str]) -> Iterator[str]:
+def _find_build_arg_name_reasons(build_args: Mapping[str, str]) -> Iterator[str]:
     for name in build_args:
         if not ENV_NAME.fullmatch(name):
             yield f"the build argument name {name!r} isn't [A-Za-z_][A-Za-z0-9_]*"
@@ -884,14 +885,14 @@ def _check_build_arg_names(build_args: Mapping[str, str]) -> Iterator[str]:
 def check_slice(habitat_image: str, tools_image: str, labels: Mapping[str, str]) -> RunnerCheck:
     return refuse_first(
         itertools.chain(
-            _check_image_reference("habitat", habitat_image),
-            _check_image_reference("tools", tools_image),
-            _check_labels(labels),
+            _find_image_reference_reasons("habitat", habitat_image),
+            _find_image_reference_reasons("tools", tools_image),
+            _find_label_reasons(labels),
         )
     )
 
 
-def _check_context(context: str, roots: Sequence[str], real_context: str) -> Iterator[str]:
+def _find_context_reasons(context: str, roots: Sequence[str], real_context: str) -> Iterator[str]:
     if not roots:
         yield f"the runner has no roots, so the build context {context!r} is refused"
     elif not _is_normal_absolute(context):
@@ -902,7 +903,9 @@ def _check_context(context: str, roots: Sequence[str], real_context: str) -> Ite
         )
 
 
-def _check_dockerfile(dockerfile: str, real_context: str, real_dockerfile: str) -> Iterator[str]:
+def _find_dockerfile_reasons(
+    dockerfile: str, real_context: str, real_dockerfile: str
+) -> Iterator[str]:
     if not dockerfile or dockerfile.startswith("/") or ".." in _split_path(dockerfile):
         yield f"the Dockerfile {dockerfile!r} isn't a relative path without '..'"
     elif not _is_within(real_dockerfile, real_context) or real_dockerfile == real_context:
@@ -912,12 +915,12 @@ def _check_dockerfile(dockerfile: str, real_context: str, real_dockerfile: str) 
         )
 
 
-def _check_build_target(target: str | None) -> Iterator[str]:
+def _find_build_target_reasons(target: str | None) -> Iterator[str]:
     if target is not None and (not target or _is_option(target)):
         yield f"the target {target!r} is empty or could be read as an option"
 
 
-def _check_image_reference(role: str, image: str) -> Iterator[str]:
+def _find_image_reference_reasons(role: str, image: str) -> Iterator[str]:
     if _is_option(image):
         yield f"the {role} image {image!r} could be read as an option"
     elif not _IMAGE_REFERENCE.fullmatch(image):

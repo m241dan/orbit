@@ -51,12 +51,12 @@ from orbit.agent.domain.runner_networks import (
     build_network_remove_arguments,
     build_network_users_arguments,
     check_gateway,
-    check_run_network,
     choose_gateway_step,
     choose_network_creations,
     choose_network_detach,
     drop_allowance,
     find_allowed_subnet,
+    find_run_network_reasons,
     find_run_subnet,
     name_gateway,
     name_run_network,
@@ -686,7 +686,7 @@ class PodmanRunner:
         Raises ``ContainerRefused`` when the runner's rules refuse the workspace's id, and
         ``PodmanFailed`` when Podman fails otherwise or prints what isn't its list.
         """
-        _accept(refuse_first(check_run_network(RunNetwork(workspace_id), self._runner_id)))
+        _accept(refuse_first(find_run_network_reasons(RunNetwork(workspace_id), self._runner_id)))
         network = name_run_network(self._runner_id, workspace_id)
         async with self._gateway_change_lock:
             listed = _parse_listing(await self._run(build_network_users_arguments(network)))

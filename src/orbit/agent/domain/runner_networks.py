@@ -142,41 +142,35 @@ def build_gateway_url(runner_id: str) -> str:
     return build_http_url(name_gateway(runner_id), GATEWAY_PORT, MCP_PATH)
 
 
-def check_runner_id(runner_id: str) -> tuple[str, ...]:
-    if _RUNNER_ID.fullmatch(runner_id):
-        return ()
-    return (f"the runner's id {runner_id!r} isn't {_RUNNER_ID.pattern}",)
+def find_runner_id_reasons(runner_id: str) -> Iterator[str]:
+    if not _RUNNER_ID.fullmatch(runner_id):
+        yield f"the runner's id {runner_id!r} isn't {_RUNNER_ID.pattern}"
 
 
-def check_run_network(network: RunNetwork, runner_id: str) -> tuple[str, ...]:
-    return (
-        *check_runner_id(runner_id),
-        *(
-            (f"the run network's workspace id {network.workspace_id!r} isn't {_NAME.pattern}",)
-            if not _NAME.fullmatch(network.workspace_id)
-            else ()
-        ),
-    )
+def find_run_network_reasons(network: RunNetwork, runner_id: str) -> Iterator[str]:
+    yield from find_runner_id_reasons(runner_id)
+    if not _NAME.fullmatch(network.workspace_id):
+        yield f"the run network's workspace id {network.workspace_id!r} isn't {_NAME.pattern}"
 
 
 def check_gateway(request: GatewayTarget, image: str | None, runner_id: str) -> RunnerCheck:
     return refuse_first(
         itertools.chain(
-            _check_image(image),
-            check_run_network(RunNetwork(request.workspace_id), runner_id),
-            _check_upstream(request),
+            _find_image_reasons(image),
+            find_run_network_reasons(RunNetwork(request.workspace_id), runner_id),
+            _find_upstream_reasons(request),
         )
     )
 
 
-def _check_image(image: str | None) -> Iterator[str]:
+def _find_image_reasons(image: str | None) -> Iterator[str]:
     if image is None:
         yield "the runner was started without --gateway-image, so it runs no gateway"
     elif not image or image.startswith("-"):
         yield f"the gateway image {image!r} is empty or could be read as an option"
 
 
-def _check_upstream(request: GatewayTarget) -> Iterator[str]:
+def _find_upstream_reasons(request: GatewayTarget) -> Iterator[str]:
     if not is_host_or_address(request.upstream_host):
         yield f"the upstream host {request.upstream_host!r} isn't a host name or IP address"
     if not is_port(request.upstream_port, lowest=1):

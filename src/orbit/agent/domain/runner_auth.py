@@ -8,7 +8,7 @@ def has_logins(mode: int, size: int) -> bool:
     return stat.S_ISREG(mode) and size > 0
 
 
-def check_auth_file(given: str, entries: Sequence[PathEntry], runner_uid: int) -> str | None:
+def find_auth_file_refusal(given: str, entries: Sequence[PathEntry], runner_uid: int) -> str | None:
     secret = SecretFile(f"--auth-file {given}", "registry logins", "the runner")
     return check_private_path(secret, entries, runner_uid)
 

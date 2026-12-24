@@ -21,10 +21,10 @@ from orbit.agent.api import (
     Registries,
     RemoteRegistries,
     RunnerSettings,
-    check_auth_file,
-    check_runner_id,
-    check_test_podman,
     convert_megabytes,
+    find_auth_file_refusal,
+    find_runner_id_reasons,
+    find_test_podman_reasons,
     has_logins,
     parse_run_subnets,
     read_memory_capacity,
@@ -207,7 +207,7 @@ def _find_auth_file(auth_file: Path | None) -> str | None:
         refuse(word_unreadable_auth_file(str(auth_file), error.reason))
     if real_path is None or not has_logins(real_path.file.mode, real_path.size):
         return None
-    reason = check_auth_file(str(auth_file), real_path.entries, os.getuid())
+    reason = find_auth_file_refusal(str(auth_file), real_path.entries, os.getuid())
     if reason is not None:
         refuse(reason)
     return real_path.path
@@ -221,7 +221,7 @@ def _choose_capacity(memory_mb: int | None) -> Callable[[], Memory | None]:
 
 
 def _check_runner_id(runner_id: str) -> None:
-    if check_runner_id(runner_id):
+    if tuple(find_runner_id_reasons(runner_id)):
         refuse(
             f"--id {runner_id!r} isn't letters, digits, '_' and '.', starting with a letter or"
             " digit: a '-' would let two runners' run networks share a name."
@@ -244,7 +244,7 @@ def _resolve_test_podman(socket: Path | None, scratch: Path | None) -> PodmanFor
         {"--test-socket's directory": socket.parent, "--test-scratch": scratch}
     )
     test_podman = PodmanForTests(os.path.join(socket_directory, socket.name), real_scratch)
-    reasons = check_test_podman(test_podman)
+    reasons = tuple(find_test_podman_reasons(test_podman))
     if reasons:
         refuse(f"The test Podman can't be mounted into check containers: {reasons[0]}")
     return test_podman

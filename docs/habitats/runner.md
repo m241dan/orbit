@@ -57,7 +57,7 @@ answers every open connection, closes them and removes the socket.
   others any permission, execute included, or under any directory of its real path, from `/` down, that they
   can write to without the sticky bit, or whose file or any such directory is owned by anyone
   but the runner's uid or root, exits with status 2, naming the path, the offending real path
-  and what to do (`check_auth_file`, by `check_private_path` of
+  and what to do (`find_auth_file_refusal`, by `check_private_path` of
   [Secret files](../development/secret-files.md), given each step's `PathEntry` as `read_real_path` states them), and so
   does a path the
   runner can't stat for any reason but its not existing, naming the reason

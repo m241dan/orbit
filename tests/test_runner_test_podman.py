@@ -15,7 +15,7 @@ from orbit.agent.domain.runner_rules import (
     StartPlace,
     build_start_arguments,
     check_test_access,
-    check_test_podman,
+    find_test_podman_reasons,
     grant_test_access,
     list_test_sources,
 )
@@ -117,7 +117,7 @@ def test_the_test_sources_are_the_sockets_directory_and_the_scratch_each_its_own
 
 
 def test_a_test_podman_at_ordinary_paths_can_be_mounted() -> None:
-    assert check_test_podman(TEST_PODMAN) == ()
+    assert tuple(find_test_podman_reasons(TEST_PODMAN)) == ()
 
 
 @pytest.mark.parametrize(
@@ -131,7 +131,7 @@ def test_a_test_podman_at_ordinary_paths_can_be_mounted() -> None:
 def test_a_test_podman_that_cant_be_mounted_at_its_own_path_is_refused_naming_it(
     test_podman: PodmanForTests, named: str
 ) -> None:
-    reasons = check_test_podman(test_podman)
+    reasons = tuple(find_test_podman_reasons(test_podman))
 
     assert reasons
     assert repr(named) in reasons[0]

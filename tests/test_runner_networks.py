@@ -30,10 +30,10 @@ from orbit.agent.domain.runner_networks import (
     build_gateway_run_arguments,
     build_gateway_url,
     check_gateway,
-    check_run_network,
     choose_gateway_step,
     choose_network_creations,
     choose_network_detach,
+    find_run_network_reasons,
     label_network,
     parse_run_subnets,
 )
@@ -63,21 +63,21 @@ def test_a_targets_upstream_brackets_an_ipv6_host() -> None:
 
 @pytest.mark.parametrize("workspace_id", ["", "../w", "-w", "w/1", "w 1"])
 def test_a_run_network_no_workspace_id_names_is_refused(workspace_id: str) -> None:
-    assert check_run_network(RunNetwork(workspace_id), "r1") != ()
+    assert tuple(find_run_network_reasons(RunNetwork(workspace_id), "r1")) != ()
 
 
 @pytest.mark.parametrize("runner_id", ["", "a-b", "-a", "r/1", "r 1"])
 def test_a_run_network_of_a_runner_whose_id_has_a_dash_or_names_nothing_is_refused(
     runner_id: str,
 ) -> None:
-    assert check_run_network(RunNetwork("w"), runner_id) == (
+    assert tuple(find_run_network_reasons(RunNetwork("w"), runner_id)) == (
         f"the runner's id {runner_id!r} isn't [A-Za-z0-9][A-Za-z0-9_.]*",
     )
 
 
 def test_a_run_network_of_a_runner_and_workspace_id_is_accepted() -> None:
-    assert check_run_network(RunNetwork("0123abcd"), "r_1.a") == ()
-    assert check_run_network(RunNetwork("b-W"), "local") == ()
+    assert tuple(find_run_network_reasons(RunNetwork("0123abcd"), "r_1.a")) == ()
+    assert tuple(find_run_network_reasons(RunNetwork("b-W"), "local")) == ()
 
 
 def test_runners_whose_ids_would_share_a_run_networks_name_are_refused_but_one() -> None:

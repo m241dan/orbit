@@ -91,15 +91,19 @@ from orbit.agent.domain.registries_conf import build_registry_plan
 from orbit.agent.domain.remotes import RemoteSettings
 from orbit.agent.domain.role_runtimes import runtime_roles
 from orbit.agent.domain.roles import Role
-from orbit.agent.domain.runner_auth import check_auth_file, has_logins, word_unreadable_auth_file
+from orbit.agent.domain.runner_auth import (
+    find_auth_file_refusal,
+    has_logins,
+    word_unreadable_auth_file,
+)
 from orbit.agent.domain.runner_networks import (
     ALLOW_FILE,
     DEFAULT_RUN_SUBNETS,
     GatewaySettings,
-    check_runner_id,
+    find_runner_id_reasons,
     parse_run_subnets,
 )
-from orbit.agent.domain.runner_rules import PodmanForTests, check_test_podman
+from orbit.agent.domain.runner_rules import PodmanForTests, find_test_podman_reasons
 from orbit.agent.domain.runtimes import CLAUDE, known_runtimes, knows_runtime
 from orbit.agent.domain.server import (
     LocalTls,
@@ -350,18 +354,18 @@ __all__ = [
     "build_registry_plan",
     "build_step_runner",
     "bundle_directory",
-    "check_auth_file",
     "check_batch",
-    "check_runner_id",
-    "check_test_podman",
     "config_report",
     "convert_megabytes",
     "create_user_config",
     "drop_repeats",
     "file_names",
+    "find_auth_file_refusal",
     "find_mcp_folder",
     "find_remote_host",
+    "find_runner_id_reasons",
     "find_runner_socket",
+    "find_test_podman_reasons",
     "forget_workspace",
     "has_logins",
     "in_git_work_tree",

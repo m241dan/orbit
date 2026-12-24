@@ -2,7 +2,11 @@ import stat
 
 import pytest
 
-from orbit.agent.domain.runner_auth import check_auth_file, has_logins, word_unreadable_auth_file
+from orbit.agent.domain.runner_auth import (
+    find_auth_file_refusal,
+    has_logins,
+    word_unreadable_auth_file,
+)
 from orbit.protocol.privacy import PathEntry
 
 RUNNER = 1000
@@ -41,14 +45,14 @@ GIVEN = "/etc/auth.json"
     ids=["private", "sticky", "sticky-group", "runner-owned", "root-owned", "0400", "0700"],
 )
 def test_a_private_path_from_the_root_is_accepted(entries: list[PathEntry]) -> None:
-    assert check_auth_file(GIVEN, entries, RUNNER) is None
+    assert find_auth_file_refusal(GIVEN, entries, RUNNER) is None
 
 
 @pytest.mark.parametrize(("mode", "worded"), [(0o777, "0777"), (0o775, "0775"), (0o757, "0757")])
 def test_an_ancestor_others_can_write_without_the_sticky_bit_is_refused_by_name(
     mode: int, worded: str
 ) -> None:
-    reason = check_auth_file(GIVEN, build_path(shared_mode=mode), RUNNER)
+    reason = find_auth_file_refusal(GIVEN, build_path(shared_mode=mode), RUNNER)
 
     assert reason == (
         f"--auth-file {GIVEN} is in /srv/shared, mode {worded}, which others can write to, so"
@@ -63,7 +67,7 @@ def test_the_immediate_directory_others_can_write_is_refused() -> None:
         PathEntry("/a/auth.json", stat.S_IFREG | 0o600, RUNNER),
     ]
 
-    reason = check_auth_file("/a/auth.json", entries, RUNNER)
+    reason = find_auth_file_refusal("/a/auth.json", entries, RUNNER)
 
     assert reason is not None
     assert reason.startswith("--auth-file /a/auth.json is in /a, mode 0777")
@@ -80,7 +84,7 @@ def test_the_immediate_directory_others_can_write_is_refused() -> None:
 def test_a_path_owned_by_another_uid_is_refused_by_name(
     entries: list[PathEntry], named: str
 ) -> None:
-    reason = check_auth_file(GIVEN, entries, RUNNER)
+    reason = find_auth_file_refusal(GIVEN, entries, RUNNER)
 
     assert reason == (
         f"--auth-file {GIVEN} lies at or under {named}, owned by uid {OTHER}, not the runner's"
@@ -95,7 +99,7 @@ def test_a_root_runner_refuses_a_file_another_user_owns() -> None:
         PathEntry("/run/auth.json", stat.S_IFREG | 0o600, OTHER),
     ]
 
-    reason = check_auth_file("/run/auth.json", entries, 0)
+    reason = find_auth_file_refusal("/run/auth.json", entries, 0)
 
     assert reason is not None
     assert f"/run/auth.json, owned by uid {OTHER}, not the runner's uid 0" in reason
@@ -105,7 +109,7 @@ def test_a_root_runner_refuses_a_file_another_user_owns() -> None:
 def test_an_auth_file_its_group_or_others_reach_is_refused_by_path_and_mode(
     mode: int, worded: str
 ) -> None:
-    reason = check_auth_file(GIVEN, build_path(file_mode=mode), RUNNER)
+    reason = find_auth_file_refusal(GIVEN, build_path(file_mode=mode), RUNNER)
 
     assert reason == (
         f"--auth-file {GIVEN} is /srv/shared/private/auth.json, mode {worded}, so its group or"
