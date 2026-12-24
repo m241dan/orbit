@@ -1,8 +1,9 @@
 import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import type { WorkspacePicking } from "../control/picker";
 import type { SessionPicking } from "../control/sessions";
-import { type AppEvent, type AppState, INITIAL_STATE, reduce } from "../state/app";
+import { type AppEvent, type AppState, INITIAL_STATE } from "../state/app";
 import { event, fakeDeps } from "../testing/fakes";
+import { reduceAll } from "../testing/state";
 import { Icon } from "../ui/Icon";
 import { wordActionsFor } from "../view/nav";
 import { App } from "./App";
@@ -76,7 +77,7 @@ function serve() {
 
 type Served = ReturnType<typeof serve>;
 
-function viewing(): Served {
+function serveSession(): Served {
   const served = serve();
   press({ key: "Enter" });
   press({ key: "Enter" });
@@ -138,7 +139,7 @@ test("before a workspace is open the nav shows Workspaces and Batches and no Ses
 });
 
 test("the nav lists the workspace's sessions, the active one marked and the viewed one current", () => {
-  viewing();
+  serveSession();
 
   const auth = findRow("Sessions", "auth rework");
   const old = findRow("Sessions", "old");
@@ -153,7 +154,7 @@ test("the nav lists the workspace's sessions, the active one marked and the view
 });
 
 test("a session's row shows how long ago it was active, the active session its pill instead", () => {
-  viewing();
+  serveSession();
 
   expect(findRow("Sessions", "old").querySelector(".meta")?.textContent).toBe("12m");
   expect(findRow("Sessions", "auth rework").querySelector(".meta")).toBeNull();
@@ -161,7 +162,7 @@ test("a session's row shows how long ago it was active, the active session its p
 });
 
 test("the sessions' ages move on each minute as the clock runs, with nothing else changing", () => {
-  const served = viewing();
+  const served = serveSession();
 
   act(() => served.clock.advance(59_999));
   expect(findRow("Sessions", "old").querySelector(".meta")?.textContent).toBe("12m");
@@ -170,10 +171,6 @@ test("the sessions' ages move on each minute as the clock runs, with nothing els
   act(() => served.clock.advance(3 * 60 * 60_000));
   expect(findRow("Sessions", "old").querySelector(".meta")?.textContent).toBe("3h");
 });
-
-function after(state: AppState, ...events: AppEvent[]): AppState {
-  return events.reduce(reduce, state);
-}
 
 function makeViewedState(): AppState {
   const events = [
@@ -190,7 +187,7 @@ function makeViewedState(): AppState {
       at: 0,
     },
   ] as AppEvent[];
-  return after(INITIAL_STATE, ...events);
+  return reduceAll(INITIAL_STATE, ...events);
 }
 
 test("the nav's lists are kept, not built again, when a transcript entry arrives", () => {
@@ -199,7 +196,7 @@ test("the nav's lists are kept, not built again, when a transcript entry arrives
     initialProps: viewed,
   });
   const before = result.current;
-  const noticed = after(viewed, {
+  const noticed = reduceAll(viewed, {
     kind: "received",
     envelope: {
       seq: 4,
@@ -225,19 +222,19 @@ test("the nav's lists are built again when the sessions change", () => {
   const renamed = { ...CATALOG_PAYLOAD.workspaces[0], sessions: [{ ...AUTH, name: "auth" }] };
   const catalog = { ...CATALOG_PAYLOAD, workspaces: [renamed, CATALOG_PAYLOAD.workspaces[1]] };
 
-  rerender(after(viewed, { kind: "received", envelope: event(4, catalog), at: 0 } as AppEvent));
+  rerender(reduceAll(viewed, { kind: "received", envelope: event(4, catalog), at: 0 } as AppEvent));
 
   expect(result.current).not.toBe(before);
   expect(result.current.sessions?.rows.map((row) => row.name)).toEqual(["auth"]);
 });
 
 test("clicking a session in the nav sends what picking it in the session picker sends", () => {
-  const nav = viewing();
+  const nav = serveSession();
   fireEvent.click(findRow("Sessions", "old"));
   const fromNav = listSent(nav, "attach").at(-1);
   nav.unmount();
 
-  const picker = viewing();
+  const picker = serveSession();
   press({ key: "p", ctrlKey: true });
   const dialog = screen.getByRole("dialog", { name: "Sessions" });
   fireEvent.click(within(dialog).getByRole("button", { name: /^old/ }));
@@ -247,7 +244,7 @@ test("clicking a session in the nav sends what picking it in the session picker 
 });
 
 test("a session another orbit has open is disabled in the nav and sends nothing", () => {
-  const served = viewing();
+  const served = serveSession();
   const before = served.sockets.last.commands().length;
 
   fireEvent.click(findRow("Sessions", "theirs"));
@@ -257,7 +254,7 @@ test("a session another orbit has open is disabled in the nav and sends nothing"
 });
 
 test("a pick in the nav refused says why under the Sessions heading", () => {
-  const served = viewing();
+  const served = serveSession();
   fireEvent.click(findRow("Sessions", "old"));
   const id = served.sockets.last.commands().at(-1)?.command_id ?? "";
 
@@ -280,7 +277,7 @@ test("a pick in the nav refused says why under the Sessions heading", () => {
 });
 
 test("Rename in a session's menu opens the session picker's name box on it, and saving renames it", () => {
-  const served = viewing();
+  const served = serveSession();
 
   chooseFromMenu("old", "Rename");
   const box = screen.getByRole("textbox", { name: "Session name" }) as HTMLInputElement;
@@ -294,7 +291,7 @@ test("Rename in a session's menu opens the session picker's name box on it, and 
 });
 
 test("Delete in a session's menu asks first, and y deletes it", () => {
-  const served = viewing();
+  const served = serveSession();
 
   chooseFromMenu("old", "Delete");
   expect(screen.getByRole("alertdialog", { name: "Delete session" })).toBeTruthy();
@@ -306,7 +303,7 @@ test("Delete in a session's menu asks first, and y deletes it", () => {
 });
 
 test("a session's menu disables what the session picker refuses", () => {
-  viewing();
+  serveSession();
 
   expect(findMenuItem("auth rework", "Delete").disabled).toBe(true);
   expect(within(findNav()).getByRole("menuitem", { name: "Rename" })).toHaveProperty(
@@ -317,7 +314,7 @@ test("a session's menu disables what the session picker refuses", () => {
 });
 
 test("New session opens the session picker's name box, and search opens the session picker", () => {
-  viewing();
+  serveSession();
 
   fireEvent.click(within(findNav()).getByRole("button", { name: "New session" }));
   expect((screen.getByRole("textbox", { name: "Session name" }) as HTMLInputElement).value).toBe(
@@ -332,7 +329,7 @@ test("New session opens the session picker's name box, and search opens the sess
 });
 
 test("clicking another workspace opens its session picker", () => {
-  viewing();
+  serveSession();
 
   fireEvent.click(findRow("Workspaces", "web-app"));
 
@@ -345,7 +342,7 @@ test("clicking another workspace opens its session picker", () => {
 });
 
 test("a workspace with agents running shows it, with its avatar's initials", () => {
-  const served = viewing();
+  const served = serveSession();
   act(() =>
     served.sockets.last.receive(
       event(4, {
@@ -363,7 +360,7 @@ test("a workspace with agents running shows it, with its avatar's initials", () 
 });
 
 test("Remove in a workspace's menu asks the workspace picker's remove question", () => {
-  viewing();
+  serveSession();
 
   chooseFromMenu("web-app", "Remove");
 
@@ -371,7 +368,7 @@ test("Remove in a workspace's menu asks the workspace picker's remove question",
 });
 
 test("the switcher opens the workspace picker, and Add a path or URL… the explorer", () => {
-  viewing();
+  serveSession();
 
   fireEvent.click(within(findNav()).getByTitle("Switch workspace (alt+w)"));
   expect(screen.getByRole("dialog", { name: "Workspaces" })).toBeTruthy();
@@ -382,7 +379,7 @@ test("the switcher opens the workspace picker, and Add a path or URL… the expl
 });
 
 test("a batch's row counts its repositories done and opens its view", () => {
-  viewing();
+  serveSession();
 
   const row = findRow("Batches", "bug-sweep 3/10");
   expect(row.textContent).toContain("3/10");
@@ -403,7 +400,7 @@ test("the nav says when there are no batches", () => {
 });
 
 test("a row's menu opens and closes on its button", () => {
-  viewing();
+  serveSession();
   const more = within(findNav()).getByRole("button", { name: "Actions for old" });
 
   fireEvent.click(more);
@@ -423,13 +420,13 @@ test("the nav's lists are inert while the workspace picker is open", () => {
 });
 
 test("the nav's lists take clicks while nothing covers the page", () => {
-  viewing();
+  serveSession();
 
   expect(findNav().querySelector(".nav-lists")?.hasAttribute("inert")).toBe(false);
 });
 
 test("the nav's lists are inert while the reports cover the page with no picker open", () => {
-  viewing();
+  serveSession();
 
   fireEvent.click(screen.getByRole("button", { name: "Reports" }));
   expect(screen.getByRole("dialog", { name: "Reports" })).toBeTruthy();
@@ -452,7 +449,7 @@ function receiveOnS1(served: Served, seq: number, payload: object): void {
 }
 
 test("no nav row renders again when a transcript entry or a streamed message arrives", () => {
-  const served = viewing();
+  const served = serveSession();
   clearRowRenders();
 
   const message = { type: "assistant_message", agent_id: "agent-1", turn_id: "u1", text: "hi" };
@@ -464,7 +461,7 @@ test("no nav row renders again when a transcript entry or a streamed message arr
 });
 
 test("the nav's rows render again when the sessions change", () => {
-  const served = viewing();
+  const served = serveSession();
   clearRowRenders();
   const renamed = { ...CATALOG_PAYLOAD.workspaces[0], sessions: [{ ...AUTH, name: "auth" }] };
   const catalog = { ...CATALOG_PAYLOAD, workspaces: [renamed, CATALOG_PAYLOAD.workspaces[1]] };

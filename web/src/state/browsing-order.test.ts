@@ -1,42 +1,24 @@
+import { attachTo, receive, reduceAll } from "../testing/state";
 import { findMark } from "../view/browsing";
-import type { AppEvent, AppState } from "./app";
+import type { AppState } from "./app";
 import { INITIAL_STATE, reduce } from "./app";
 
-function viewing(...payloads: object[]): AppState {
+function attachSession(...payloads: object[]): AppState {
   const transcript = payloads.map((payload, index) => ({ seq: index + 1, session: "s1", payload }));
-  const events = [
-    {
-      kind: "received",
-      envelope: {
-        seq: 1,
-        payload: {
-          type: "catalog",
-          agents: [],
-          lanes: [],
-          triggers: [],
-          workspaces: [
-            { id: "w1", label: "w1", sessions: [{ id: "s1", name: "s1", active: true }] },
-          ],
-        },
-      },
-      at: 0,
-    },
-    { kind: "attachSent", attach: { type: "attach", workspace: "w1", session: "s1" } },
-    {
-      kind: "received",
-      envelope: {
-        seq: 2,
-        workspace: "w1",
-        payload: { type: "snapshot", session: { id: "s1", name: "s1" }, transcript },
-      },
-      at: 0,
-    },
-  ] as AppEvent[];
-  return events.reduce(reduce, INITIAL_STATE);
-}
-
-function after(state: AppState, ...events: AppEvent[]): AppState {
-  return events.reduce(reduce, state);
+  const catalog = {
+    type: "catalog",
+    agents: [],
+    lanes: [],
+    triggers: [],
+    workspaces: [{ id: "w1", label: "w1", sessions: [{ id: "s1", name: "s1", active: true }] }],
+  };
+  const snapshot = { type: "snapshot", session: { id: "s1", name: "s1" }, transcript };
+  return reduceAll(
+    INITIAL_STATE,
+    ...attachTo(receive(snapshot, { session: null, seq: 2 }), {
+      catalog: receive(catalog, { session: null, workspace: null }),
+    }),
+  );
 }
 
 function called(callId: string, name: string): object[] {
@@ -58,7 +40,7 @@ function asked(tool: string): object[] {
 const notice = (message: string) => ({ type: "notice", message });
 
 function markFirst(): AppState {
-  const state = viewing(
+  const state = attachSession(
     notice("before"),
     ...called("k1", "Read"),
     ...asked("report_progress"),
@@ -87,7 +69,7 @@ function walk(state: AppState, by: 1 | -1, steps: number): string[] {
 }
 
 test("j steps through a group's calls, then its requests, then past it, and k walks back", () => {
-  const end = after(
+  const end = reduceAll(
     markFirst(),
     ...Array.from({ length: 4 }, () => ({ kind: "markMoved", by: 1 }) as const),
   );
@@ -101,7 +83,7 @@ test("the mark landing on a collapsed group's call expands it, on its request le
   const onRead = reduce(markFirst(), { kind: "markMoved", by: 1 });
   const onGrep = reduce(onRead, { kind: "markMoved", by: 1 });
   const group = findMark(onRead.browsing, null) as number;
-  const onRequest = after(
+  const onRequest = reduceAll(
     onGrep,
     { kind: "groupToggled", id: group },
     { kind: "markMoved", by: 1 },

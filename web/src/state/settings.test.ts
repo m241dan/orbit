@@ -1,3 +1,4 @@
+import { attachTo, receive, reduceAll } from "../testing/state";
 import { WORKSPACE_ROLES } from "../testing/tabs";
 import { NO_DEPTH } from "../view/settings";
 import { type AppEvent, type AppState, INITIAL_STATE, reduce } from "./app";
@@ -76,22 +77,20 @@ test("the depth picker sends the depth picked, none for the default", () => {
   });
 });
 
-function received(payload: object, session: string | null = "s1"): AppEvent {
-  const envelope = { seq: 1, workspace: session && "w1", session, payload };
-  return { kind: "received", envelope, at: 0 } as AppEvent;
-}
-
 function openModelPicker(): AppState {
   const workspaces = [
     { id: "w1", label: "mine", sessions: [{ id: "s1" }], agents: WORKSPACE_ROLES },
   ];
   const settings = { model_choices: ["opus"], model_ids: {}, settings: { model: "opus" } };
-  return [
-    received({ type: "catalog", agents: [], lanes: [], triggers: [], workspaces }, null),
-    { kind: "attachSent", attach: { type: "attach", workspace: "w1", session: "s1" } },
-    received({ type: "snapshot", session: { id: "s1", name: "today" }, ...settings }),
+  const catalog = { type: "catalog", agents: [], lanes: [], triggers: [], workspaces };
+  const snapshot = { type: "snapshot", session: { id: "s1", name: "today" }, ...settings };
+  return reduceAll(
+    INITIAL_STATE,
+    ...attachTo(receive(snapshot), {
+      catalog: receive(catalog, { session: null, workspace: null }),
+    }),
     { kind: "settingsOpened", picker: "model" },
-  ].reduce<AppState>((state, event) => reduce(state, event as AppEvent), INITIAL_STATE);
+  );
 }
 
 test.each<AppEvent>([

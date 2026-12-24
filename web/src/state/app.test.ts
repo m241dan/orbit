@@ -11,6 +11,7 @@ import type {
   TaskState,
 } from "../protocol";
 import { PICKER_OPENED } from "../testing/picker";
+import { receive, reduceAll } from "../testing/state";
 import { role, SHIPPED_TRIGGERS, WORKSPACE_ROLES } from "../testing/tabs";
 import type { PromptFile } from "../view/attachments";
 import { findMark } from "../view/browsing";
@@ -55,6 +56,7 @@ const URL = "wss://cp/";
 const CONNECTED: LinkState = { kind: "connected", url: URL };
 const RECONNECTING: LinkState = { kind: "reconnecting", url: URL, since: 7 };
 const STOPPED: LinkState = { kind: "stopped", url: URL };
+const UNADDRESSED = { session: null, workspace: null };
 const ARCHITECT = {
   name: "architect",
   label: "Architect",
@@ -62,37 +64,33 @@ const ARCHITECT = {
   lane: "architect",
 };
 
-function after(...events: AppEvent[]): AppState {
-  return events.reduce(reduce, INITIAL_STATE);
-}
-
-function received(payload: object): AppEvent {
-  return { kind: "received", envelope: { seq: 1, payload } as EventEnvelope, at: 0 };
-}
-
 test("Welcome gives the server's version and the Catalog its workspaces", () => {
-  const state = after(
-    received({ type: "welcome", command_id: "h", server_version: "1.0" }),
-    received({
-      type: "catalog",
-      agents: [],
-      lanes: [],
-      triggers: [],
-      workspaces: [
-        {
-          id: "w1",
-          label: "one",
-          path: "/src/one",
-          read_only: true,
-          managed: true,
-          sessions: [],
-          agents: [ARCHITECT],
-          mapped_skills: ["python"],
-        },
-        { id: "w2", label: "two", sessions: [] },
-      ],
-    }),
-    received({ type: "notice", text: "ignored" }),
+  const state = reduceAll(
+    INITIAL_STATE,
+    receive({ type: "welcome", command_id: "h", server_version: "1.0" }, UNADDRESSED),
+    receive(
+      {
+        type: "catalog",
+        agents: [],
+        lanes: [],
+        triggers: [],
+        workspaces: [
+          {
+            id: "w1",
+            label: "one",
+            path: "/src/one",
+            read_only: true,
+            managed: true,
+            sessions: [],
+            agents: [ARCHITECT],
+            mapped_skills: ["python"],
+          },
+          { id: "w2", label: "two", sessions: [] },
+        ],
+      },
+      UNADDRESSED,
+    ),
+    receive({ type: "notice", text: "ignored" }, UNADDRESSED),
   );
 
   expect(state.serverVersion).toBe("1.0");
@@ -121,11 +119,14 @@ test("Welcome gives the server's version and the Catalog its workspaces", () => 
 });
 
 test("the link's state is kept", () => {
-  expect(after({ kind: "linkChanged", state: CONNECTED }).link).toEqual(CONNECTED);
+  expect(reduceAll(INITIAL_STATE, { kind: "linkChanged", state: CONNECTED }).link).toEqual(
+    CONNECTED,
+  );
 });
 
 test("a stopped control plane asks at once, and keeps asking while reconnecting", () => {
-  const state = after(
+  const state = reduceAll(
+    INITIAL_STATE,
     { kind: "linkChanged", state: STOPPED },
     { kind: "linkChanged", state: RECONNECTING },
   );
@@ -134,8 +135,13 @@ test("a stopped control plane asks at once, and keeps asking while reconnecting"
 });
 
 test("a link down long enough asks whether it's lost, unless something's asked", () => {
-  const lost = after({ kind: "linkChanged", state: RECONNECTING }, { kind: "lostDue" });
-  const stopped = after(
+  const lost = reduceAll(
+    INITIAL_STATE,
+    { kind: "linkChanged", state: RECONNECTING },
+    { kind: "lostDue" },
+  );
+  const stopped = reduceAll(
+    INITIAL_STATE,
     { kind: "linkChanged", state: STOPPED },
     { kind: "linkChanged", state: RECONNECTING },
     { kind: "lostDue" },
@@ -144,12 +150,17 @@ test("a link down long enough asks whether it's lost, unless something's asked",
   expect(lost.asking).toBe("lost");
   expect(stopped.asking).toBe("stopped");
   expect(
-    after({ kind: "linkChanged", state: STOPPED }, { kind: "linkChanged", state: STOPPED }).asking,
+    reduceAll(
+      INITIAL_STATE,
+      { kind: "linkChanged", state: STOPPED },
+      { kind: "linkChanged", state: STOPPED },
+    ).asking,
   ).toBe("stopped");
 });
 
 test("a stop while asking whether the link's lost keeps asking that", () => {
-  const state = after(
+  const state = reduceAll(
+    INITIAL_STATE,
     { kind: "linkChanged", state: RECONNECTING },
     { kind: "lostDue" },
     { kind: "linkChanged", state: STOPPED },
@@ -159,20 +170,23 @@ test("a stop while asking whether the link's lost keeps asking that", () => {
 });
 
 test("being due to ask changes nothing once connected", () => {
-  expect(after({ kind: "linkChanged", state: CONNECTED }, { kind: "lostDue" }).asking).toBe(
-    "nothing",
-  );
+  expect(
+    reduceAll(INITIAL_STATE, { kind: "linkChanged", state: CONNECTED }, { kind: "lostDue" }).asking,
+  ).toBe("nothing");
 });
 
 test("connecting again stops asking, and so does keeping trying", () => {
   const down = [{ kind: "linkChanged", state: RECONNECTING }, { kind: "lostDue" }] as const;
 
-  expect(after(...down, { kind: "linkChanged", state: CONNECTED }).asking).toBe("nothing");
-  expect(after(...down, { kind: "keptTrying" }).asking).toBe("nothing");
+  expect(reduceAll(INITIAL_STATE, ...down, { kind: "linkChanged", state: CONNECTED }).asking).toBe(
+    "nothing",
+  );
+  expect(reduceAll(INITIAL_STATE, ...down, { kind: "keptTrying" }).asking).toBe("nothing");
 });
 
 test("disconnecting shows the disconnected page, and reconnecting starts afresh", () => {
-  const disconnected = after(
+  const disconnected = reduceAll(
+    INITIAL_STATE,
     { kind: "linkChanged", state: RECONNECTING },
     { kind: "lostDue" },
     { kind: "disconnected" },
@@ -185,27 +199,32 @@ test("disconnecting shows the disconnected page, and reconnecting starts afresh"
 });
 
 test("the link counts as lost since it went down only while the app is live", () => {
-  const down = after({ kind: "linkChanged", state: RECONNECTING });
+  const down = reduceAll(INITIAL_STATE, { kind: "linkChanged", state: RECONNECTING });
 
   expect(findLostSince(down)).toBe(7);
   expect(findLostSince(reduce(down, { kind: "disconnected" }))).toBeNull();
-  expect(findLostSince(after({ kind: "linkChanged", state: CONNECTED }))).toBeNull();
+  expect(
+    findLostSince(reduceAll(INITIAL_STATE, { kind: "linkChanged", state: CONNECTED })),
+  ).toBeNull();
 });
 
 const ATTACH = { type: "attach" as const, workspace: "w2", session: "s2" };
 
 function catalog(...ids: string[]): AppEvent {
-  return received({
-    type: "catalog",
-    agents: [],
-    lanes: [],
-    triggers: [],
-    workspaces: ids.map((id) => ({
-      id,
-      label: id,
-      sessions: [{ id: `s${id.slice(1)}`, name: `session ${id}`, active: true, state: "idle" }],
-    })),
-  });
+  return receive(
+    {
+      type: "catalog",
+      agents: [],
+      lanes: [],
+      triggers: [],
+      workspaces: ids.map((id) => ({
+        id,
+        label: id,
+        sessions: [{ id: `s${id.slice(1)}`, name: `session ${id}`, active: true, state: "idle" }],
+      })),
+    },
+    UNADDRESSED,
+  );
 }
 
 function snapshot(id: string, workspace: string | null = null): AppEvent {
@@ -224,7 +243,7 @@ const ON_W2 = [
 
 test("the viewing mark is none on no workspace, or viewing the active session", () => {
   expect(findBanners(INITIAL_STATE)).toEqual([]);
-  expect(findBanners(after(...ON_W2))).toEqual([]);
+  expect(findBanners(reduceAll(INITIAL_STATE, ...ON_W2))).toEqual([]);
 });
 
 test("the banners over the composer show the link only while it's retried", () => {
@@ -237,7 +256,7 @@ test("the banners over the composer show the link only while it's retried", () =
 });
 
 test("the first catalog opens the picker, the first row highlighted", () => {
-  expect(after(catalog("w1", "w2")).picker).toEqual({
+  expect(reduceAll(INITIAL_STATE, catalog("w1", "w2")).picker).toEqual({
     kind: "open",
     highlighted: 0,
     note: null,
@@ -250,14 +269,21 @@ test("the first catalog opens the picker, the first row highlighted", () => {
 });
 
 test("the picker's highlight moves within its rows, the last adding a path or URL", () => {
-  const down = after(catalog("w1", "w2"), ...Array(4).fill({ kind: "pickerMoved", by: 1 }));
+  const down = reduceAll(
+    INITIAL_STATE,
+    catalog("w1", "w2"),
+    ...Array(4).fill({ kind: "pickerMoved", by: 1 }),
+  );
 
   expect(down.picker).toMatchObject({ highlighted: 3 });
   expect(reduce(down, { kind: "pickerMoved", by: -5 }).picker).toMatchObject({ highlighted: 0 });
 });
 
 test("highlighting a row of the picker puts the highlight on it, within its rows", () => {
-  const two = after(catalog("w1", "w2"), { kind: "pickerHighlighted", index: 1 });
+  const two = reduceAll(INITIAL_STATE, catalog("w1", "w2"), {
+    kind: "pickerHighlighted",
+    index: 1,
+  });
 
   expect(two.picker).toMatchObject({ highlighted: 1 });
   expect(reduce(two, { kind: "pickerHighlighted", index: 5 }).picker).toMatchObject({
@@ -266,24 +292,32 @@ test("highlighting a row of the picker puts the highlight on it, within its rows
 });
 
 test("a catalog with fewer workspaces keeps the highlight where it was, on a row", () => {
-  const state = after(catalog("w1", "w2"), { kind: "pickerMoved", by: 1 }, catalog("w1"));
+  const state = reduceAll(
+    INITIAL_STATE,
+    catalog("w1", "w2"),
+    { kind: "pickerMoved", by: 1 },
+    catalog("w1"),
+  );
 
   expect(state.picker).toMatchObject({ highlighted: 1 });
 });
 
 function receiveCatalogWithBatch(...ids: string[]): AppEvent {
-  return received({
-    type: "catalog",
-    agents: [],
-    lanes: [],
-    triggers: [],
-    batches: [BATCH],
-    workspaces: ids.map((id) => ({ id, label: id, sessions: [] })),
-  });
+  return receive(
+    {
+      type: "catalog",
+      agents: [],
+      lanes: [],
+      triggers: [],
+      batches: [BATCH],
+      workspaces: ids.map((id) => ({ id, label: id, sessions: [] })),
+    },
+    UNADDRESSED,
+  );
 }
 
 test("the picker's keys are its described rows' keys in order, the start row's included", () => {
-  const state = after(receiveCatalogWithBatch("w1", "w2"));
+  const state = reduceAll(INITIAL_STATE, receiveCatalogWithBatch("w1", "w2"));
   const described = listPickerRows(state).map((row) => describeRow(row, state.agents).key);
 
   expect(listPickerKeys(state)).toEqual(["w1", "w2", "batch bug-sweep", "start"]);
@@ -294,7 +328,8 @@ test.each([
   ["the batch row", 1],
   ["the start row", 2],
 ])("a workspace added above %s keeps the highlight on it", (_, index) => {
-  const state = after(
+  const state = reduceAll(
+    INITIAL_STATE,
     receiveCatalogWithBatch("w1"),
     { kind: "pickerHighlighted", index },
     receiveCatalogWithBatch("w0", "w1"),
@@ -304,7 +339,7 @@ test.each([
 });
 
 test("the snapshot answering the Attach sent closes the picker, on its workspace", () => {
-  const state = after(...ON_W2);
+  const state = reduceAll(INITIAL_STATE, ...ON_W2);
 
   expect(state.picker).toEqual({ kind: "closed" });
   expect(state.place).toEqual({
@@ -317,7 +352,7 @@ test("the snapshot answering the Attach sent closes the picker, on its workspace
 });
 
 test("the strip follows the state's triggers and its workspace's roles, with no step between", () => {
-  const state = after(...ON_W2);
+  const state = reduceAll(INITIAL_STATE, ...ON_W2);
   const labels = (shown: AppState) => listTabs(shown).map((tab) => tab.name);
   const triggered = { ...state, triggers: SHIPPED_TRIGGERS };
   const designer = [role("designer", true, "d")];
@@ -341,18 +376,22 @@ test("the strip on no workspace pins the built-in roles", () => {
 });
 
 test("a snapshot answering nothing sent leaves the picker as it is", () => {
-  expect(after(catalog("w1"), snapshot("s1", "w1")).picker.kind).toBe("open");
+  expect(reduceAll(INITIAL_STATE, catalog("w1"), snapshot("s1", "w1")).picker.kind).toBe("open");
 });
 
 test("closing the picker is refused while the app is on no workspace", () => {
-  expect(after(catalog("w1"), { kind: "pickerClosed" }).picker.kind).toBe("open");
-  expect(after(...ON_W2, { kind: "pickerOpened" }, { kind: "pickerClosed" }).picker.kind).toBe(
-    "closed",
+  expect(reduceAll(INITIAL_STATE, catalog("w1"), { kind: "pickerClosed" }).picker.kind).toBe(
+    "open",
   );
+  expect(
+    reduceAll(INITIAL_STATE, ...ON_W2, { kind: "pickerOpened" }, { kind: "pickerClosed" }).picker
+      .kind,
+  ).toBe("closed");
 });
 
 test("opening the picker shown already keeps its highlight", () => {
-  const state = after(
+  const state = reduceAll(
+    INITIAL_STATE,
     catalog("w1", "w2"),
     { kind: "pickerMoved", by: 1 },
     { kind: "pickerOpened" },
@@ -362,7 +401,7 @@ test("opening the picker shown already keeps its highlight", () => {
 });
 
 test("sending an Attach clears the note under the workspace picker's list", () => {
-  const noted = after(catalog("w1"), { kind: "pickerNoted", note: "No stream" });
+  const noted = reduceAll(INITIAL_STATE, catalog("w1"), { kind: "pickerNoted", note: "No stream" });
 
   expect(noted.picker).toMatchObject({ note: "No stream" });
   expect(reduce(noted, { kind: "attachSent", attach: ATTACH }).picker).toMatchObject({
@@ -371,14 +410,17 @@ test("sending an Attach clears the note under the workspace picker's list", () =
 });
 
 test("a refusal before a workspace is open shows under the workspace list, not the conversation", () => {
-  const shown = after(catalog("w1"), { kind: "refusalShown", message: "No stream" });
+  const shown = reduceAll(INITIAL_STATE, catalog("w1"), {
+    kind: "refusalShown",
+    message: "No stream",
+  });
 
   expect(shown.picker).toMatchObject({ note: "No stream" });
   expect(shown.conversation.entries).toEqual([]);
 });
 
 test("a refusal with a workspace open shows in the conversation, not under the list", () => {
-  const shown = after(...ON_W2, { kind: "refusalShown", message: "No stream" });
+  const shown = reduceAll(INITIAL_STATE, ...ON_W2, { kind: "refusalShown", message: "No stream" });
 
   expect(shown.conversation.entries.map(({ text, kind }) => [text, kind])).toEqual([
     ["No stream", "error"],
@@ -389,14 +431,18 @@ test("a refusal with a workspace open shows in the conversation, not under the l
 const OPENED_W2 = [catalog("w1", "w2"), { kind: "sessionsOpened", workspace: "w2" }] as const;
 
 test("a refusal on the session picker before a workspace is open shows under its list", () => {
-  const shown = after(...OPENED_W2, { kind: "refusalShown", message: "No stream" });
+  const shown = reduceAll(INITIAL_STATE, ...OPENED_W2, {
+    kind: "refusalShown",
+    message: "No stream",
+  });
 
   expect(shown.sessions).toMatchObject({ kind: "open", workspace: "w2", note: "No stream" });
   expect(shown.conversation.entries).toEqual([]);
 });
 
 test("a refusal while a batch session's Attach awaits its answer shows as a warning toast", () => {
-  const shown = after(
+  const shown = reduceAll(
+    INITIAL_STATE,
     catalog("w1", "w2"),
     { kind: "batchAttached", attach: ATTACH },
     { kind: "refusalShown", message: "No stream" },
@@ -404,13 +450,13 @@ test("a refusal while a batch session's Attach awaits its answer shows as a warn
 
   expect(shown.toasts.shown).toEqual([{ id: 1, message: "No stream", severity: "warning" }]);
   expect(shown.place).toEqual(
-    after(catalog("w1", "w2"), { kind: "batchAttached", attach: ATTACH }).place,
+    reduceAll(INITIAL_STATE, catalog("w1", "w2"), { kind: "batchAttached", attach: ATTACH }).place,
   );
   expect(shown.conversation.entries).toEqual([]);
 });
 
 test("opening a workspace's session picker closes the workspace picker, at startup", () => {
-  const state = after(...OPENED_W2);
+  const state = reduceAll(INITIAL_STATE, ...OPENED_W2);
 
   expect(state.picker).toEqual({ kind: "closed" });
   expect(state.sessions).toEqual({
@@ -423,9 +469,9 @@ test("opening a workspace's session picker closes the workspace picker, at start
   });
 });
 
-const VIEWING_W2 = after(...ON_W2);
-const WORKSPACE_PICKER = after(...ON_W2, { kind: "pickerOpened" }).picker;
-const SESSION_PICKER = after(...OPENED_W2).sessions;
+const VIEWING_W2 = reduceAll(INITIAL_STATE, ...ON_W2);
+const WORKSPACE_PICKER = reduceAll(INITIAL_STATE, ...ON_W2, { kind: "pickerOpened" }).picker;
+const SESSION_PICKER = reduceAll(INITIAL_STATE, ...OPENED_W2).sessions;
 const WELCOMED_W2 = { ...VIEWING_W2, serverVersion: "1.0" };
 
 test.each<[string, AppState, boolean]>([
@@ -459,13 +505,16 @@ test.each<[string, boolean, AppState]>([
 });
 
 test("the session picker opened once the app views a session isn't at startup", () => {
-  expect(after(...ON_W2, { kind: "sessionsOpened", workspace: "w2" }).sessions).toMatchObject({
+  expect(
+    reduceAll(INITIAL_STATE, ...ON_W2, { kind: "sessionsOpened", workspace: "w2" }).sessions,
+  ).toMatchObject({
     startup: false,
   });
 });
 
 test("opening the session picker shown already keeps its highlight", () => {
-  const state = after(
+  const state = reduceAll(
+    INITIAL_STATE,
     ...OPENED_W2,
     { kind: "sessionsMoved", by: 1 },
     { kind: "sessionsOpened", workspace: "w2" },
@@ -475,7 +524,11 @@ test("opening the session picker shown already keeps its highlight", () => {
 });
 
 test("the session picker's highlight moves within its sessions and New session", () => {
-  const down = after(...OPENED_W2, ...Array(3).fill({ kind: "sessionsMoved", by: 1 }));
+  const down = reduceAll(
+    INITIAL_STATE,
+    ...OPENED_W2,
+    ...Array(3).fill({ kind: "sessionsMoved", by: 1 }),
+  );
 
   expect(down.sessions).toMatchObject({ highlighted: 1 });
   expect(reduce(down, { kind: "sessionsMoved", by: -5 }).sessions).toMatchObject({
@@ -484,7 +537,7 @@ test("the session picker's highlight moves within its sessions and New session",
 });
 
 test("highlighting a row of the session picker puts the highlight on it, within its rows", () => {
-  const state = after(...OPENED_W2, { kind: "sessionsHighlighted", index: 1 });
+  const state = reduceAll(INITIAL_STATE, ...OPENED_W2, { kind: "sessionsHighlighted", index: 1 });
 
   expect(state.sessions).toMatchObject({ highlighted: 1 });
   expect(reduce(state, { kind: "sessionsHighlighted", index: -1 }).sessions).toMatchObject({
@@ -493,7 +546,7 @@ test("highlighting a row of the session picker puts the highlight on it, within 
 });
 
 test("the session picker's events change nothing while it's closed", () => {
-  const closed = after(catalog("w1"));
+  const closed = reduceAll(INITIAL_STATE, catalog("w1"));
 
   for (const event of [
     { kind: "sessionsMoved", by: 1 },
@@ -510,7 +563,12 @@ test("the session picker's events change nothing while it's closed", () => {
 });
 
 test("naming a session shows the name typed, and going back leaves the name box", () => {
-  const typed = after(...OPENED_W2, { kind: "namingStarted" }, { kind: "nameTyped", text: "auth" });
+  const typed = reduceAll(
+    INITIAL_STATE,
+    ...OPENED_W2,
+    { kind: "namingStarted" },
+    { kind: "nameTyped", text: "auth" },
+  );
 
   expect(typed.sessions).toMatchObject({ box: { kind: "naming", text: "auth" } });
   expect(reduce(typed, { kind: "sessionsBack" }).sessions).toMatchObject({
@@ -520,7 +578,8 @@ test("naming a session shows the name typed, and going back leaves the name box"
 });
 
 test("renaming a session shows the name box from its name, clearing the note, and back leaves it", () => {
-  const renaming = after(
+  const renaming = reduceAll(
+    INITIAL_STATE,
     ...OPENED_W2,
     { kind: "changeRefused", workspace: "w2", why: "busy" },
     { kind: "renameStarted", session: "s2", name: "drafts" },
@@ -536,7 +595,8 @@ test("renaming a session shows the name box from its name, clearing the note, an
 });
 
 test("typing while renaming changes the new name, keeping the session renamed", () => {
-  const typed = after(
+  const typed = reduceAll(
+    INITIAL_STATE,
     ...OPENED_W2,
     { kind: "renameStarted", session: "s2", name: "drafts" },
     { kind: "nameTyped", text: "notes" },
@@ -548,14 +608,15 @@ test("typing while renaming changes the new name, keeping the session renamed", 
 });
 
 test("typing over the list, with no name box, changes nothing", () => {
-  const shown = after(...OPENED_W2);
+  const shown = reduceAll(INITIAL_STATE, ...OPENED_W2);
 
   expect(reduce(shown, { kind: "nameTyped", text: "x" })).toBe(shown);
 });
 
 test("asking to delete a session opens the confirmation, clearing the note, keeping the list", () => {
   const confirm = confirmDeleteSession("drafts", "s2", { workspace: "w2", session: null });
-  const asking = after(
+  const asking = reduceAll(
+    INITIAL_STATE,
     ...OPENED_W2,
     { kind: "changeRefused", workspace: "w2", why: "busy" },
     { kind: "confirmOpened", confirm },
@@ -566,7 +627,8 @@ test("asking to delete a session opens the confirmation, clearing the note, keep
 });
 
 test("a refusal while renaming leaves the name box for the list", () => {
-  const state = after(
+  const state = reduceAll(
+    INITIAL_STATE,
     ...OPENED_W2,
     { kind: "renameStarted", session: "s2", name: "drafts" },
     { kind: "pickRefused", workspace: "w2", startup: true, why: "busy" },
@@ -576,22 +638,31 @@ test("a refusal while renaming leaves the name box for the list", () => {
 });
 
 test("a rename or delete refused shows under the list of the session picker it was sent from", () => {
-  const refused = after(...OPENED_W2, { kind: "changeRefused", workspace: "w2", why: "busy" });
-  const elsewhere = after(...OPENED_W2, { kind: "changeRefused", workspace: "w1", why: "busy" });
+  const refused = reduceAll(INITIAL_STATE, ...OPENED_W2, {
+    kind: "changeRefused",
+    workspace: "w2",
+    why: "busy",
+  });
+  const elsewhere = reduceAll(INITIAL_STATE, ...OPENED_W2, {
+    kind: "changeRefused",
+    workspace: "w1",
+    why: "busy",
+  });
 
   expect(refused.sessions).toMatchObject({ note: "busy" });
   expect(elsewhere.sessions).toMatchObject({ note: null });
 });
 
 test("going back at startup returns to the workspace picker", () => {
-  const state = after(...OPENED_W2, { kind: "sessionsBack" });
+  const state = reduceAll(INITIAL_STATE, ...OPENED_W2, { kind: "sessionsBack" });
 
   expect(state.sessions).toEqual({ kind: "closed" });
   expect(state.picker.kind).toBe("open");
 });
 
 test("going back once the app views a session closes the session picker", () => {
-  const state = after(
+  const state = reduceAll(
+    INITIAL_STATE,
     ...ON_W2,
     { kind: "sessionsOpened", workspace: "w2" },
     { kind: "sessionsBack" },
@@ -602,7 +673,8 @@ test("going back once the app views a session closes the session picker", () => 
 });
 
 test("a refused pick opens the session picker again, saying why", () => {
-  const refused = after(
+  const refused = reduceAll(
+    INITIAL_STATE,
     ...OPENED_W2,
     { kind: "sessionsClosed" },
     { kind: "attachSent", attach: ATTACH },
@@ -624,18 +696,18 @@ const STARTING_W2 = [
 ] as const;
 
 test("a NewSession sent awaits its session's snapshot on its workspace", () => {
-  expect(after(...STARTING_W2).place.starting).toBe("w2");
+  expect(reduceAll(INITIAL_STATE, ...STARTING_W2).place.starting).toBe("w2");
 });
 
 test("a catalog while a NewSession is awaited leaves the workspace picker closed", () => {
-  const state = after(...STARTING_W2, catalog("w1", "w2"));
+  const state = reduceAll(INITIAL_STATE, ...STARTING_W2, catalog("w1", "w2"));
 
   expect(state.picker).toEqual({ kind: "closed" });
   expect(state.place.starting).toBe("w2");
 });
 
 test("the snapshot answering a NewSession closes the pickers and awaits nothing", () => {
-  const state = after(...STARTING_W2, catalog("w1", "w2"), snapshot("s9"));
+  const state = reduceAll(INITIAL_STATE, ...STARTING_W2, catalog("w1", "w2"), snapshot("s9"));
 
   expect(state.picker).toEqual({ kind: "closed" });
   expect(state.sessions).toEqual({ kind: "closed" });
@@ -643,7 +715,8 @@ test("the snapshot answering a NewSession closes the pickers and awaits nothing"
 });
 
 test("a catalog after the link dropped while a NewSession was awaited opens the workspace picker", () => {
-  const state = after(
+  const state = reduceAll(
+    INITIAL_STATE,
     ...STARTING_W2,
     { kind: "linkChanged", state: RECONNECTING },
     { kind: "linkChanged", state: CONNECTED },
@@ -655,7 +728,8 @@ test("a catalog after the link dropped while a NewSession was awaited opens the 
 });
 
 test("an Attach awaited across a reconnect is still awaited, its catalog opening no picker", () => {
-  const state = after(
+  const state = reduceAll(
+    INITIAL_STATE,
     ...OPENED_W2,
     { kind: "sessionsClosed" },
     { kind: "attachSent", attach: ATTACH },
@@ -669,7 +743,7 @@ test("an Attach awaited across a reconnect is still awaited, its catalog opening
 });
 
 test("a refused NewSession opens the session picker again and awaits nothing", () => {
-  const state = after(...STARTING_W2, {
+  const state = reduceAll(INITIAL_STATE, ...STARTING_W2, {
     kind: "pickRefused",
     workspace: "w2",
     startup: true,
@@ -681,7 +755,8 @@ test("a refused NewSession opens the session picker again and awaits nothing", (
 });
 
 test("a refusal while the session picker is open there keeps its highlight", () => {
-  const state = after(
+  const state = reduceAll(
+    INITIAL_STATE,
     ...OPENED_W2,
     { kind: "sessionsMoved", by: 1 },
     { kind: "namingStarted" },
@@ -692,47 +767,60 @@ test("a refusal while the session picker is open there keeps its highlight", () 
 });
 
 test("the snapshot answering the Attach sent closes the session picker", () => {
-  const state = after(...OPENED_W2, { kind: "attachSent", attach: ATTACH }, snapshot("s2"));
+  const state = reduceAll(
+    INITIAL_STATE,
+    ...OPENED_W2,
+    { kind: "attachSent", attach: ATTACH },
+    snapshot("s2"),
+  );
 
   expect(state.sessions).toEqual({ kind: "closed" });
 });
 
 test("a catalog without the session picker's workspace closes it, opening the workspace picker", () => {
-  const state = after(...OPENED_W2, catalog("w1"));
+  const state = reduceAll(INITIAL_STATE, ...OPENED_W2, catalog("w1"));
 
   expect(state.sessions).toEqual({ kind: "closed" });
   expect(state.picker.kind).toBe("open");
 });
 
 test("a catalog still listing the session picker's workspace keeps it open on that workspace", () => {
-  const state = after(...OPENED_W2, catalog("w1", "w2"));
+  const state = reduceAll(INITIAL_STATE, ...OPENED_W2, catalog("w1", "w2"));
 
   expect(state.sessions).toMatchObject({ kind: "open", workspace: "w2" });
 });
 
 test("a catalog keeps the session picker's highlight within its rows", () => {
-  const state = after(...OPENED_W2, { kind: "sessionsMoved", by: 1 }, catalog("w2"));
+  const state = reduceAll(
+    INITIAL_STATE,
+    ...OPENED_W2,
+    { kind: "sessionsMoved", by: 1 },
+    catalog("w2"),
+  );
 
   expect(state.sessions).toMatchObject({ highlighted: 1 });
 });
 
 function sessionsCatalog(...others: string[]): AppEvent {
-  return received({
-    type: "catalog",
-    agents: [],
-    lanes: [],
-    triggers: [],
-    workspaces: [
-      {
-        id: "w1",
-        label: "w1",
-        sessions: [
-          { id: "s1", name: "main", active: true, state: "idle" },
-          ...others.map((id) => ({ id, name: id })),
-        ],
-      },
-    ],
-  });
+  return receive(
+    {
+      type: "catalog",
+      agents: [],
+      lanes: [],
+      triggers: [],
+      workspaces: [
+        {
+          id: "w1",
+          label: "w1",
+          sessions: [
+            { id: "s1", name: "main", active: true, state: "idle" },
+            ...others.map((id) => ({ id, name: id })),
+          ],
+        },
+      ],
+    },
+    UNADDRESSED,
+  );
 }
 
 const OPENED_W1 = [
@@ -741,7 +829,7 @@ const OPENED_W1 = [
 ] as const;
 
 test("the session picker's rows list its active session first, then the others, then New session", () => {
-  const state = after(...OPENED_W1);
+  const state = reduceAll(INITIAL_STATE, ...OPENED_W1);
   const picker = state.sessions;
   if (picker.kind === "closed") {
     throw new Error("the session picker is closed");
@@ -761,19 +849,30 @@ test("the session picker's rows list its active session first, then the others, 
 });
 
 test("a catalog reordering the sessions keeps the highlight on its session", () => {
-  const state = after(...OPENED_W1, { kind: "sessionsMoved", by: 1 }, sessionsCatalog("s3", "s2"));
+  const state = reduceAll(
+    INITIAL_STATE,
+    ...OPENED_W1,
+    { kind: "sessionsMoved", by: 1 },
+    sessionsCatalog("s3", "s2"),
+  );
 
   expect(state.sessions).toMatchObject({ highlighted: 2 });
 });
 
 test("a catalog without the highlighted session keeps the highlight where it was", () => {
-  const state = after(...OPENED_W1, { kind: "sessionsMoved", by: 2 }, sessionsCatalog("s2"));
+  const state = reduceAll(
+    INITIAL_STATE,
+    ...OPENED_W1,
+    { kind: "sessionsMoved", by: 2 },
+    sessionsCatalog("s2"),
+  );
 
   expect(state.sessions).toMatchObject({ highlighted: 1 });
 });
 
 test("a catalog adding a session keeps the highlight on New session", () => {
-  const state = after(
+  const state = reduceAll(
+    INITIAL_STATE,
     ...OPENED_W1,
     { kind: "sessionsMoved", by: 3 },
     sessionsCatalog("s2", "s3", "s4"),
@@ -783,18 +882,26 @@ test("a catalog adding a session keeps the highlight on New session", () => {
 });
 
 test("another session made active keeps the highlight on its session as it moves", () => {
-  const state = after(
+  const state = reduceAll(
+    INITIAL_STATE,
     ...OPENED_W1,
     { kind: "sessionsMoved", by: 2 },
-    received({ type: "session_state_changed", session: "s1", active: false, state: "idle" }),
-    received({ type: "session_state_changed", session: "s3", active: true, state: "idle" }),
+    receive(
+      { type: "session_state_changed", session: "s1", active: false, state: "idle" },
+      UNADDRESSED,
+    ),
+    receive(
+      { type: "session_state_changed", session: "s3", active: true, state: "idle" },
+      UNADDRESSED,
+    ),
   );
 
   expect(state.sessions).toMatchObject({ highlighted: 0 });
 });
 
 test("a catalog while an Attach is awaited leaves the workspace picker closed", () => {
-  const state = after(
+  const state = reduceAll(
+    INITIAL_STATE,
     ...OPENED_W2,
     { kind: "sessionsClosed" },
     { kind: "attachSent", attach: ATTACH },
@@ -805,14 +912,14 @@ test("a catalog while an Attach is awaited leaves the workspace picker closed", 
 });
 
 test("opening the workspace picker closes the session picker", () => {
-  const state = after(...OPENED_W2, { kind: "pickerOpened" });
+  const state = reduceAll(INITIAL_STATE, ...OPENED_W2, { kind: "pickerOpened" });
 
   expect(state.sessions).toEqual({ kind: "closed" });
   expect(state.picker.kind).toBe("open");
 });
 
 test("notes and moves change nothing while the picker is closed", () => {
-  const on = after(...ON_W2);
+  const on = reduceAll(INITIAL_STATE, ...ON_W2);
 
   expect(reduce(on, { kind: "pickerNoted", note: "x" }).picker).toEqual({ kind: "closed" });
   expect(reduce(on, { kind: "pickerMoved", by: 1 }).picker).toEqual({ kind: "closed" });
@@ -821,7 +928,7 @@ test("notes and moves change nothing while the picker is closed", () => {
 });
 
 test("a catalog without the workspace the app is on reopens the picker", () => {
-  const state = after(...ON_W2, catalog("w1"));
+  const state = reduceAll(INITIAL_STATE, ...ON_W2, catalog("w1"));
 
   expect(state.place.workspace).toBeNull();
   expect(state.picker.kind).toBe("open");
@@ -829,16 +936,20 @@ test("a catalog without the workspace the app is on reopens the picker", () => {
 
 test("AgentsChanged gives the agents running, and SessionStateChanged a session's state", () => {
   const agents = [{ agent_id: "a", role: "coder", session: "s1", task_id: "t", workspace: "w1" }];
-  const state = after(
+  const state = reduceAll(
+    INITIAL_STATE,
     catalog("w1"),
-    received({ type: "agents_changed", agents }),
-    received({
-      type: "session_state_changed",
-      session: "s1",
-      active: true,
-      state: "running",
-      viewers: 1,
-    }),
+    receive({ type: "agents_changed", agents }, UNADDRESSED),
+    receive(
+      {
+        type: "session_state_changed",
+        session: "s1",
+        active: true,
+        state: "running",
+        viewers: 1,
+      },
+      UNADDRESSED,
+    ),
   );
 
   expect(state.agents).toEqual(agents);
@@ -846,7 +957,7 @@ test("AgentsChanged gives the agents running, and SessionStateChanged a session'
 });
 
 test("asking to remove a workspace holds it over the picker until it's answered", () => {
-  const listed = after(catalog("w1", "w2"));
+  const listed = reduceAll(INITIAL_STATE, catalog("w1", "w2"));
   const workspace = listed.workspaces[1];
   if (workspace === undefined) {
     throw new Error("w2 isn't listed.");
@@ -860,7 +971,7 @@ test("asking to remove a workspace holds it over the picker until it's answered"
 });
 
 test("a removal asked or answered while the picker is closed changes nothing", () => {
-  const on = after(...ON_W2);
+  const on = reduceAll(INITIAL_STATE, ...ON_W2);
   const workspace = on.workspaces[0];
   if (workspace === undefined) {
     throw new Error("w1 isn't listed.");
@@ -871,24 +982,26 @@ test("a removal asked or answered while the picker is closed changes nothing", (
 });
 
 test("a null note clears the note under the picker's list", () => {
-  const noted = after(catalog("w1"), { kind: "pickerNoted", note: "busy" });
+  const noted = reduceAll(INITIAL_STATE, catalog("w1"), { kind: "pickerNoted", note: "busy" });
 
   expect(reduce(noted, { kind: "pickerNoted", note: null }).picker).toMatchObject({ note: null });
 });
 
 test("removing the workspace the app is on leaves the picker open, where esc closes nothing", () => {
-  const removed = after(...ON_W2, { kind: "pickerOpened" }, catalog("w1"));
+  const removed = reduceAll(INITIAL_STATE, ...ON_W2, { kind: "pickerOpened" }, catalog("w1"));
 
   expect(removed.place.workspace).toBeNull();
   expect(reduce(removed, { kind: "pickerClosed" }).picker.kind).toBe("open");
 });
 
 test("a catalog still listing the workspace the app is on leaves the picker closed", () => {
-  expect(after(...ON_W2, catalog("w1", "w2")).picker).toEqual({ kind: "closed" });
+  expect(reduceAll(INITIAL_STATE, ...ON_W2, catalog("w1", "w2")).picker).toEqual({
+    kind: "closed",
+  });
 });
 
 test("collapsing an entry the conversation doesn't hold changes nothing", () => {
-  expect(after({ kind: "entryToggled", id: 9 })).toBe(INITIAL_STATE);
+  expect(reduceAll(INITIAL_STATE, { kind: "entryToggled", id: 9 })).toBe(INITIAL_STATE);
 });
 
 function spentSnapshot(id: string, usage: object): AppEvent {
@@ -912,31 +1025,40 @@ function finishTurn(session: string, extra: object = {}): AppEvent {
 const SPENT_S2 = [...ON_W2.slice(0, 2), spentSnapshot("s2", { cost_usd: 1 })] as const;
 
 test("the session's spending starts from what its snapshot says it saved", () => {
-  expect(after(...SPENT_S2).conversation.spent).toEqual({ cost_usd: 1 });
-  expect(after(...ON_W2).conversation.spent).toEqual({});
+  expect(reduceAll(INITIAL_STATE, ...SPENT_S2).conversation.spent).toEqual({ cost_usd: 1 });
+  expect(reduceAll(INITIAL_STATE, ...ON_W2).conversation.spent).toEqual({});
 });
 
 test("a turn of the session viewed that finishes with usage adds it to the session's spending", () => {
-  const state = after(...SPENT_S2, finishTurn("s2", { usage: { cost_usd: 0.25 } }));
+  const state = reduceAll(
+    INITIAL_STATE,
+    ...SPENT_S2,
+    finishTurn("s2", { usage: { cost_usd: 0.25 } }),
+  );
 
   expect(state.conversation.spent).toMatchObject({ cost_usd: 1.25 });
 });
 
 test("a turn that finishes without usage leaves the session's spending as it was", () => {
-  const before = after(...SPENT_S2);
+  const before = reduceAll(INITIAL_STATE, ...SPENT_S2);
   const state = reduce(before, finishTurn("s2", { usage: null }));
 
   expect(state.conversation.spent).toBe(before.conversation.spent);
 });
 
 test("a turn of another session leaves the session's spending as it was", () => {
-  const state = after(...SPENT_S2, finishTurn("s9", { usage: { cost_usd: 0.25 } }));
+  const state = reduceAll(
+    INITIAL_STATE,
+    ...SPENT_S2,
+    finishTurn("s9", { usage: { cost_usd: 0.25 } }),
+  );
 
   expect(state.conversation.spent).toEqual({ cost_usd: 1 });
 });
 
 test("attaching another session starts its spending afresh from what that session saved", () => {
-  const state = after(
+  const state = reduceAll(
+    INITIAL_STATE,
     ...SPENT_S2,
     finishTurn("s2", { usage: { cost_usd: 0.25 } }),
     spentSnapshot("s3", { cost_usd: 0.4 }),
@@ -988,7 +1110,12 @@ function livePrompt(seq: number): AppEvent {
 }
 
 test("a live event past the cap moves marks off what it drops, and pages back for it", () => {
-  const state = after(...FULL_W2, { kind: "entryMarked", id: 1 }, livePrompt(MAX_ENTRIES + 2));
+  const state = reduceAll(
+    INITIAL_STATE,
+    ...FULL_W2,
+    { kind: "entryMarked", id: 1 },
+    livePrompt(MAX_ENTRIES + 2),
+  );
 
   expect(state.conversation.entries[0]?.id).toBe(2);
   expect(findMark(state.browsing, null)).toBe(2);
@@ -996,13 +1123,16 @@ test("a live event past the cap moves marks off what it drops, and pages back fo
 });
 
 test("a Snapshot pages each conversational role's tab back from its transcript's oldest", () => {
-  const state = after(...FULL_W2);
+  const state = reduceAll(INITIAL_STATE, ...FULL_W2);
 
   expect(state.rolePaging).toEqual({ planner: { kind: "more", session: "s2", oldest: 1 } });
 });
 
 test("a live event past the cap reopens the paging of a role whose tab's entries it drops", () => {
-  const ended = { ...after(...FULL_W2), rolePaging: { planner: NO_PAGING, architect: NO_PAGING } };
+  const ended = {
+    ...reduceAll(INITIAL_STATE, ...FULL_W2),
+    rolePaging: { planner: NO_PAGING, architect: NO_PAGING },
+  };
 
   const state = reduce(ended, livePrompt(MAX_ENTRIES + 2));
 
@@ -1013,7 +1143,7 @@ test("a live event past the cap reopens the paging of a role whose tab's entries
 });
 
 test("a role whose tab the cap empties pages back from the oldest entry the conversation keeps", () => {
-  const full = after(...FULL_W2);
+  const full = reduceAll(INITIAL_STATE, ...FULL_W2);
   const [first, ...rest] = full.conversation.entries;
   const architect = { ...(first as Entry), tab: "architect" };
   const ended = {
@@ -1028,14 +1158,14 @@ test("a role whose tab the cap empties pages back from the oldest entry the conv
 });
 
 test("a role the Snapshot didn't know pages back from the conversation's oldest event", () => {
-  const state = { ...after(...FULL_W2), rolePaging: {} };
+  const state = { ...reduceAll(INITIAL_STATE, ...FULL_W2), rolePaging: {} };
 
   expect(findPaging(state, "architect")).toEqual({ kind: "more", session: "s2", oldest: 1 });
 });
 
 test("a role's paging reopened past the cap keeps a refusal, asking from the oldest kept", () => {
   const refused = {
-    ...after(...FULL_W2),
+    ...reduceAll(INITIAL_STATE, ...FULL_W2),
     rolePaging: { planner: { kind: "refused", session: "s2", oldest: 1, why: "locked" } as const },
   };
 
@@ -1050,7 +1180,7 @@ test("a role's paging reopened past the cap keeps a refusal, asking from the old
 });
 
 test("a live event within the cap leaves the marks and the paging as they were", () => {
-  const short = after(...FULL_W2.slice(0, 2), livePrompt(1));
+  const short = reduceAll(INITIAL_STATE, ...FULL_W2.slice(0, 2), livePrompt(1));
 
   const state = reduce(short, livePrompt(2));
 
@@ -1059,16 +1189,19 @@ test("a live event within the cap leaves the marks and the paging as they were",
 });
 
 test("a page past the cap drops the newest entries, moving marks on them to the newest kept", () => {
-  const marked = after(...FULL_W2, { kind: "entryMarked", id: MAX_ENTRIES });
+  const marked = reduceAll(INITIAL_STATE, ...FULL_W2, { kind: "entryMarked", id: MAX_ENTRIES });
 
   const paged = reduce(
     { ...marked, paging: { kind: "loading", session: "s2", oldest: 1 } },
-    received({
-      type: "history_page",
-      session: "s2",
-      more: true,
-      events: [{ seq: 0, session: "s2", payload: { type: "notice", message: "early" } }],
-    }),
+    receive(
+      {
+        type: "history_page",
+        session: "s2",
+        more: true,
+        events: [{ seq: 0, session: "s2", payload: { type: "notice", message: "early" } }],
+      },
+      UNADDRESSED,
+    ),
   );
 
   expect(paged.conversation.entries).toHaveLength(MAX_ENTRIES);
@@ -1078,7 +1211,8 @@ test("a page past the cap drops the newest entries, moving marks on them to the 
 
 test("an add accepted once the explorer's closed awaits nothing", () => {
   const added = { kind: "path", path: "/srv/app" } as const;
-  const state = after(
+  const state = reduceAll(
+    INITIAL_STATE,
     catalog("w1"),
     { kind: "explorerOpened" },
     { kind: "explorerClosed" },
@@ -1090,7 +1224,7 @@ test("an add accepted once the explorer's closed awaits nothing", () => {
 });
 
 test("a directory listing with the workspace picker closed changes nothing", () => {
-  const state = after(...ON_W2);
+  const state = reduceAll(INITIAL_STATE, ...ON_W2);
   const listing: DirectoryListing = { type: "directory_listing", path: "/", entries: [], total: 0 };
   const envelope = { seq: 99, workspace: null, session: null, payload: listing };
 
@@ -1122,7 +1256,7 @@ test.each<ContractChanged | HabitatChanged | HabitatProgress | PairChanged | Pee
     text: "hi",
   },
 ])("a workspace's $type changes nothing", (payload) => {
-  const state = after(...ON_W2);
+  const state = reduceAll(INITIAL_STATE, ...ON_W2);
   const envelope = { seq: 99, workspace: "w2", session: "s2", payload };
 
   expect(reduce(state, { kind: "received", envelope, at: 0 })).toBe(state);
@@ -1144,25 +1278,31 @@ test("the dialog starting a batch changes nothing while the picker is closed", (
 });
 
 test("asking to make the session viewed active while on no workspace offers nothing", () => {
-  expect(after({ kind: "activationAsked" }).activation).toBeNull();
+  expect(reduceAll(INITIAL_STATE, { kind: "activationAsked" }).activation).toBeNull();
 });
 
 test("OwnershipTaken on w2 clears read-only there, leaving w1 as it was", () => {
   const readOnly = (state: AppState) => state.workspaces.map((entry) => entry.readOnly);
-  const served = received({
-    type: "catalog",
-    agents: [],
-    lanes: [],
-    triggers: [],
-    workspaces: ["w1", "w2"].map((id) => ({ id, label: id, read_only: true, sessions: [] })),
-  });
+  const served = receive(
+    {
+      type: "catalog",
+      agents: [],
+      lanes: [],
+      triggers: [],
+      workspaces: ["w1", "w2"].map((id) => ({ id, label: id, read_only: true, sessions: [] })),
+    },
+    UNADDRESSED,
+  );
   const taken = {
     kind: "received",
     envelope: { seq: 4, workspace: "w2", session: "s2", payload: { type: "ownership_taken" } },
     at: 0,
   } as AppEvent;
 
-  expect(readOnly(after(served, ...ON_W2.slice(1), taken))).toEqual([true, false]);
+  expect(readOnly(reduceAll(INITIAL_STATE, served, ...ON_W2.slice(1), taken))).toEqual([
+    true,
+    false,
+  ]);
 });
 
 test("a pick in the nav refused says why under its heading, until a new pick clears it", () => {
@@ -1185,7 +1325,10 @@ test("a pick in the nav refused says why under its heading, until a new pick cle
 });
 
 test("a pick in the nav refused, then an Attach sent at another session, clears its note", () => {
-  const refused = after(...ON_W2, { kind: "navRefused", why: "No such session" });
+  const refused = reduceAll(INITIAL_STATE, ...ON_W2, {
+    kind: "navRefused",
+    why: "No such session",
+  });
   const attach = { type: "attach", workspace: "w2", session: "s3" } as const;
 
   expect(refused.navNote).toBe("No such session");
@@ -1195,29 +1338,40 @@ test("a pick in the nav refused, then an Attach sent at another session, clears 
 });
 
 test("a pick in the nav refused, then the app moving to another workspace, clears its note", () => {
-  const refused = after(...ON_W2, { kind: "navRefused", why: "No such session" });
+  const refused = reduceAll(INITIAL_STATE, ...ON_W2, {
+    kind: "navRefused",
+    why: "No such session",
+  });
 
   expect(reduce(refused, snapshot("s1", "w1")).navNote).toBeNull();
   expect(reduce(refused, catalog("w1")).navNote).toBeNull();
 });
 
 test("a pick in the nav refused keeps its note through events that leave the place be", () => {
-  const refused = after(...ON_W2, { kind: "navRefused", why: "No such session" });
+  const refused = reduceAll(INITIAL_STATE, ...ON_W2, {
+    kind: "navRefused",
+    why: "No such session",
+  });
 
-  expect(after(...ON_W2, { kind: "navRefused", why: "busy" }, catalog("w1", "w2")).navNote).toBe(
-    "busy",
-  );
+  expect(
+    reduceAll(INITIAL_STATE, ...ON_W2, { kind: "navRefused", why: "busy" }, catalog("w1", "w2"))
+      .navNote,
+  ).toBe("busy");
   expect(reduce(refused, snapshot("s2", "w2")).navNote).toBe("No such session");
 });
 
 test("toggling a group of tool calls the tab shown doesn't show leaves the state the very same", () => {
-  const state = after();
+  const state = reduceAll(INITIAL_STATE);
 
   expect(reduce(state, { kind: "groupToggled", id: 9 })).toBe(state);
 });
 
 test("moving the mark in an empty conversation marks nothing, and expands no group", () => {
-  const state = after({ kind: "markMoved", by: 1 }, { kind: "conversationEntered" });
+  const state = reduceAll(
+    INITIAL_STATE,
+    { kind: "markMoved", by: 1 },
+    { kind: "conversationEntered" },
+  );
 
   expect(findMark(state.browsing, null)).toBeNull();
   expect(state.browsing.collapses.size).toBe(0);
@@ -1295,17 +1449,17 @@ function receiveHolding(session: string): AppEvent {
 test("a request placed in one session leaves another session's same call unplaced", () => {
   const placed = reduce(HOLDING, { kind: "heldPlaced", key: "tool_call 1", ratio: 1 });
 
-  const viewing = reduce(placed, receiveHolding("s2"));
+  const elsewhere = reduce(placed, receiveHolding("s2"));
 
-  expect(findHeldShow(viewing)).toBeNull();
-  expect(viewing.heldPlace).toBeNull();
+  expect(findHeldShow(elsewhere)).toBeNull();
+  expect(elsewhere.heldPlace).toBeNull();
 });
 
 test("another session's call out of view opens its modal though one in view was placed before", () => {
   const placed = reduce(HOLDING, { kind: "heldPlaced", key: "tool_call 1", ratio: 1 });
 
-  const viewing = reduce(placed, receiveHolding("s2"));
-  const state = reduce(viewing, { kind: "heldPlaced", key: "tool_call 1", ratio: 0 });
+  const elsewhere = reduce(placed, receiveHolding("s2"));
+  const state = reduce(elsewhere, { kind: "heldPlaced", key: "tool_call 1", ratio: 0 });
 
   expect(findHeldShow(state)).toBe("card and modal");
 });
@@ -1313,8 +1467,8 @@ test("another session's call out of view opens its modal though one in view was 
 test("another session's call in view shows its card though one out of view was placed before", () => {
   const placed = reduce(HOLDING, { kind: "heldPlaced", key: "tool_call 1", ratio: 0 });
 
-  const viewing = reduce(placed, receiveHolding("s2"));
-  const state = reduce(viewing, { kind: "heldPlaced", key: "tool_call 1", ratio: 1 });
+  const elsewhere = reduce(placed, receiveHolding("s2"));
+  const state = reduce(elsewhere, { kind: "heldPlaced", key: "tool_call 1", ratio: 1 });
 
   expect(findHeldShow(state)).toBe("card");
 });
@@ -1375,13 +1529,18 @@ test("leaving the session viewed for none drops the placement", () => {
 
 test("typing in the open shortcut sheet's filter box sets its filter", () => {
   expect(
-    after({ kind: "shortcutsOpened" }, { kind: "shortcutsFiltered", filter: "esc" }).shortcuts,
+    reduceAll(
+      INITIAL_STATE,
+      { kind: "shortcutsOpened" },
+      { kind: "shortcutsFiltered", filter: "esc" },
+    ).shortcuts,
   ).toEqual({ kind: "open", filter: "esc" });
 });
 
 test("closing and reopening the shortcut sheet starts with an empty filter", () => {
   expect(
-    after(
+    reduceAll(
+      INITIAL_STATE,
       { kind: "shortcutsOpened" },
       { kind: "shortcutsFiltered", filter: "esc" },
       { kind: "shortcutsClosed" },
@@ -1391,7 +1550,7 @@ test("closing and reopening the shortcut sheet starts with an empty filter", () 
 });
 
 test("filtering the closed shortcut sheet leaves it closed", () => {
-  expect(after({ kind: "shortcutsFiltered", filter: "esc" }).shortcuts).toEqual({
+  expect(reduceAll(INITIAL_STATE, { kind: "shortcutsFiltered", filter: "esc" }).shortcuts).toEqual({
     kind: "closed",
   });
 });
@@ -1404,7 +1563,11 @@ const RUNNING_WORK: TaskState = {
 };
 
 function readFlowOn(filter: FlowFilter, held: AppState["held"]) {
-  const state = after({ kind: "flowTabShown", tab: "trace" }, { kind: "flowFiltered", filter });
+  const state = reduceAll(
+    INITIAL_STATE,
+    { kind: "flowTabShown", tab: "trace" },
+    { kind: "flowFiltered", filter },
+  );
   return {
     ...readFlowSource({ ...state, held }),
     tasks: [RUNNING_WORK],
@@ -1442,7 +1605,8 @@ function showTab(key: string | null): AppState {
       envelope: { seq: 1, workspace: session && "w1", session, payload },
       at: 0,
     }) as AppEvent;
-  return after(
+  return reduceAll(
+    INITIAL_STATE,
     envelope({ type: "catalog", agents: [], lanes: [], triggers: [], workspaces }, null),
     { kind: "attachSent", attach: { type: "attach", workspace: "w1", session: "s1" } },
     envelope({ type: "snapshot", session: { id: "s1", name: "today" } }, "s1"),
@@ -1501,26 +1665,32 @@ function buildSnapshot(...payloads: object[]): AppEvent {
 }
 
 function openWithArchitect(shown: AppEvent): AppState {
-  const catalogued = received({
-    type: "catalog",
-    agents: [],
-    lanes: [],
-    triggers: [],
-    workspaces: [
-      {
-        id: "w2",
-        label: "w2",
-        sessions: [{ id: "s2", name: "s2", active: true }],
-        agents: [ARCHITECT],
-      },
-    ],
-  });
-  return after(catalogued, { kind: "attachSent", attach: ATTACH }, shown);
+  const catalogued = receive(
+    {
+      type: "catalog",
+      agents: [],
+      lanes: [],
+      triggers: [],
+      workspaces: [
+        {
+          id: "w2",
+          label: "w2",
+          sessions: [{ id: "s2", name: "s2", active: true }],
+          agents: [ARCHITECT],
+        },
+      ],
+    },
+    UNADDRESSED,
+  );
+  return reduceAll(INITIAL_STATE, catalogued, { kind: "attachSent", attach: ATTACH }, shown);
 }
 
 function buildPlannerPage(more: boolean): AppEvent {
   const events = enveloped(100, prompts(1));
-  return received({ type: "history_page", session: "s2", role: "planner", more, events });
+  return receive(
+    { type: "history_page", session: "s2", role: "planner", more, events },
+    UNADDRESSED,
+  );
 }
 
 const NOTICE = { type: "notice", message: "coding" };
@@ -1605,12 +1775,15 @@ test("a role's page asked before the link dropped isn't awaited, and the page as
 
 test("the unfiltered page asked before the link dropped isn't awaited, and the one asked anew shows", () => {
   const asked: AppEvent = { kind: "earlierAsked", role: null };
-  const page = received({
-    type: "history_page",
-    session: "s2",
-    more: false,
-    events: enveloped(100, prompts(1)),
-  });
+  const page = receive(
+    {
+      type: "history_page",
+      session: "s2",
+      more: false,
+      events: enveloped(100, prompts(1)),
+    },
+    UNADDRESSED,
+  );
   const dropped: AppEvent = { kind: "linkChanged", state: RECONNECTING };
   const reattached = [asked, dropped, buildSnapshot(NOTICE)].reduce(
     reduce,
@@ -1686,12 +1859,16 @@ test.each<[string, Confirm, object, boolean]>([
   ],
   ["a reset", confirmReset("planner"), { type: "batch_deleted", name: "bug-sweep" }, true],
 ])("a confirmation of %s stays only while its batch does", (_case, confirm, payload, stays) => {
-  const asking = after(received({ type: "batch_changed", batch: BATCH }), {
-    kind: "confirmOpened",
-    confirm,
-  });
+  const asking = reduceAll(
+    INITIAL_STATE,
+    receive({ type: "batch_changed", batch: BATCH }, UNADDRESSED),
+    {
+      kind: "confirmOpened",
+      confirm,
+    },
+  );
 
-  expect(reduce(asking, received(payload)).confirm).toEqual(stays ? confirm : null);
+  expect(reduce(asking, receive(payload, UNADDRESSED)).confirm).toEqual(stays ? confirm : null);
 });
 
 function makeRunning(count: number): BatchSummary {
@@ -1720,12 +1897,16 @@ test.each<[string, object]>([
   ],
   ["a batch change", { type: "batch_changed", batch: makeRunning(1) }],
 ])("a stop-now confirmation counts the running work afresh on %s", (_case, payload) => {
-  const asking = after(received({ type: "batch_changed", batch: makeRunning(3) }), {
-    kind: "confirmOpened",
-    confirm: confirmStopNow(makeRunning(3)),
-  });
+  const asking = reduceAll(
+    INITIAL_STATE,
+    receive({ type: "batch_changed", batch: makeRunning(3) }, UNADDRESSED),
+    {
+      kind: "confirmOpened",
+      confirm: confirmStopNow(makeRunning(3)),
+    },
+  );
 
-  const confirm = reduce(asking, received(payload)).confirm;
+  const confirm = reduce(asking, receive(payload, UNADDRESSED)).confirm;
 
   expect(confirm?.message).toBe("Cancel the running work in 1 repository?");
   expect(confirm?.command).toEqual({ type: "stop_batch", name: "bug-sweep", mode: "now" });

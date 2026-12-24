@@ -13,7 +13,7 @@ const BROWSER_TESTS: TriggerEntry = {
   tab: null,
 };
 
-function viewing(triggers: readonly TriggerEntry[] = SHIPPED_TRIGGERS): AppState {
+function placeTriggers(triggers: readonly TriggerEntry[] = SHIPPED_TRIGGERS): AppState {
   return { ...INITIAL_STATE, triggers, place: { ...NOWHERE, workspace: "w1", session: "s1" } };
 }
 
@@ -27,7 +27,7 @@ function keysIn(state: AppState): [string, string, string, boolean][] {
 }
 
 test("with the shipped triggers, each key fires its own, labelled as the Catalog labels it", () => {
-  expect(keysIn(viewing())).toEqual([
+  expect(keysIn(placeTriggers())).toEqual([
     ["ctrl+g", "super-review", "Super review", true],
     ["ctrl+d", "knowledge-review", "Knowledge review", false],
     ["ctrl+u", "knowledge-sweep", "Knowledge sweep", false],
@@ -38,20 +38,24 @@ test("with the shipped triggers, each key fires its own, labelled as the Catalog
 test("a key whose trigger the Catalog leaves out is not bound", () => {
   const without = SHIPPED_TRIGGERS.filter((entry) => entry.name !== "knowledge-review");
 
-  expect(keysIn(viewing(without)).map(([key]) => key)).toEqual(["ctrl+g", "ctrl+u", "ctrl+a"]);
+  expect(keysIn(placeTriggers(without)).map(([key]) => key)).toEqual([
+    "ctrl+g",
+    "ctrl+u",
+    "ctrl+a",
+  ]);
 });
 
 test.each<[string, AppState]>([
-  ["no session viewed", { ...viewing(), place: NOWHERE }],
-  ["the workspace picker open", reduce(viewing(), { kind: "pickerOpened" })],
-  ["a confirm over the page", { ...viewing(), confirm: confirmReset("planner") }],
+  ["no session viewed", { ...placeTriggers(), place: NOWHERE }],
+  ["the workspace picker open", reduce(placeTriggers(), { kind: "pickerOpened" })],
+  ["a confirm over the page", { ...placeTriggers(), confirm: confirmReset("planner") }],
 ])("nothing fires with %s", (_name, state) => {
   expect(isFiring(state)).toBe(false);
   expect(findTriggerKeys(state)).toEqual([]);
 });
 
 test("the menu offers the Catalog's manual triggers, in its order", () => {
-  const offered = listManualTriggers(viewing([...SHIPPED_TRIGGERS, BROWSER_TESTS]));
+  const offered = listManualTriggers(placeTriggers([...SHIPPED_TRIGGERS, BROWSER_TESTS]));
 
   expect(offered.map(({ label }) => label)).toEqual([
     "Super review",

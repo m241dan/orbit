@@ -1,6 +1,7 @@
 import type { AgentEntry, TaskState } from "../protocol";
+import { attachTo, receive, reduceAll } from "../testing/state";
 import type { TaskStatus } from "../view/tasks";
-import { type AppEvent, type AppState, decideEditorSave, INITIAL_STATE, reduce } from "./app";
+import { type AppEvent, type AppState, decideEditorSave, INITIAL_STATE } from "./app";
 import { decideSave, openTaskEditor, type TaskEditor } from "./taskEditor";
 
 const AGENTS: AgentEntry[] = [
@@ -37,12 +38,7 @@ const TASKS = [
   task("40", "pending", { queued_as: "review" }),
 ];
 
-function received(payload: object, session: string | null = "s1", workspace = "w1"): AppEvent {
-  const envelope = { seq: 1, workspace, session, payload };
-  return { kind: "received", envelope, at: 0 } as AppEvent;
-}
-
-function viewing(extra: object = {}): AppState {
+function attachSession(extra: object = {}): AppState {
   const catalog = {
     type: "catalog",
     agents: [],
@@ -62,19 +58,9 @@ function viewing(extra: object = {}): AppState {
     model_ids: { opus: "claude-opus-5-5" },
     ...extra,
   };
-  return after(
+  return reduceAll(
     INITIAL_STATE,
-    received(catalog, null),
-    { kind: "attachSent", attach: { type: "attach", workspace: "w1", session: "s1" } },
-    received(snapshot),
-  );
-}
-
-function after(state: AppState, ...events: (AppEvent | AppEvent["kind"])[]): AppState {
-  return events.reduce<AppState>(
-    (each, event) =>
-      reduce(each, typeof event === "string" ? ({ kind: event } as AppEvent) : event),
-    state,
+    ...attachTo(receive(snapshot), { catalog: receive(catalog, { session: null }) }),
   );
 }
 
@@ -88,7 +74,7 @@ function editorIn(state: AppState): TaskEditor {
 const NEW: AppEvent = { kind: "editorOpened", taskId: null };
 
 test("a new task starts blank, as the coder, with the planner's settings but effort unset", () => {
-  const state = after(viewing(), NEW);
+  const state = reduceAll(attachSession(), NEW);
   expect(state.editor).toEqual({
     opening: 1,
     taskId: null,
@@ -108,17 +94,17 @@ test("a new task starts blank, as the coder, with the planner's settings but eff
 });
 
 test("a new task takes the settings of the conversational role whose tab is shown", () => {
-  const state = after(viewing(), { kind: "tabShown", key: "reporter" }, NEW);
+  const state = reduceAll(attachSession(), { kind: "tabShown", key: "reporter" }, NEW);
   expect(editorIn(state).settings.model).toBe("fast");
 });
 
 test("a new task takes the planner's settings when the shown tab's role has none reported", () => {
-  const state = after(viewing(), { kind: "tabShown", key: "helper" }, NEW);
+  const state = reduceAll(attachSession(), { kind: "tabShown", key: "helper" }, NEW);
   expect(editorIn(state).settings.model).toBe("opus");
 });
 
 test("editing a task starts from its prompt, role, skills and settings", () => {
-  const state = after(viewing(), { kind: "editorOpened", taskId: "12" });
+  const state = reduceAll(attachSession(), { kind: "editorOpened", taskId: "12" });
   expect(editorIn(state)).toMatchObject({
     taskId: "12",
     title: "Fix the parser",
@@ -127,22 +113,22 @@ test("editing a task starts from its prompt, role, skills and settings", () => {
     role: "reviewer",
     settings: { model: "sonnet", workspace_level: "write", web: false, effort: "low" },
   });
-  const plain = after(viewing(), { kind: "editorOpened", taskId: "7" });
+  const plain = reduceAll(attachSession(), { kind: "editorOpened", taskId: "7" });
   expect(plain.editor).toBeNull();
 });
 
 test("a task left out of the list opens nothing", () => {
-  const state = viewing();
-  expect(after(state, { kind: "editorOpened", taskId: "99" })).toBe(state);
+  const state = attachSession();
+  expect(reduceAll(state, { kind: "editorOpened", taskId: "99" })).toBe(state);
 });
 
 test("a running task or a review orbit queued isn't edited, the list saying why", () => {
-  const running = after(viewing(), { kind: "editorOpened", taskId: "7" });
+  const running = reduceAll(attachSession(), { kind: "editorOpened", taskId: "7" });
   expect(running.editor).toBeNull();
   expect(running.taskList.note).toBe("Task '7' can't be edited while it runs.");
-  const review = after(viewing(), { kind: "editorOpened", taskId: "40" });
+  const review = reduceAll(attachSession(), { kind: "editorOpened", taskId: "40" });
   expect(review.taskList.note).toBe("Reviews can't be edited; remove it instead.");
-  expect(after(running, NEW).taskList.note).toBeNull();
+  expect(reduceAll(running, NEW).taskList.note).toBeNull();
 });
 
 test("a task with no role, settings or skills edits as the coder's defaults", () => {
@@ -157,8 +143,8 @@ test("a task with no role, settings or skills edits as the coder's defaults", ()
 });
 
 test("typing fills the title, the prompt's body and the skills", () => {
-  const state = after(
-    viewing(),
+  const state = reduceAll(
+    attachSession(),
     NEW,
     { kind: "editorTyped", field: "title", text: "Audit it " },
     { kind: "editorTyped", field: "body", text: "\n\nCarefully.\n" },
@@ -179,13 +165,13 @@ test("typing fills the title, the prompt's body and the skills", () => {
 });
 
 test("picking a role brings its defaults, but those picked in this edit", () => {
-  const reviewer = after(viewing(), NEW, { kind: "editorRolePicked", role: "reviewer" });
+  const reviewer = reduceAll(attachSession(), NEW, { kind: "editorRolePicked", role: "reviewer" });
   expect(editorIn(reviewer)).toMatchObject({
     role: "reviewer",
     settings: { model: "opus", workspace_level: "read", web: false, effort: "high" },
   });
-  const picked = after(
-    viewing(),
+  const picked = reduceAll(
+    attachSession(),
     NEW,
     { kind: "editorSettingPicked", pick: { field: "model", value: "sonnet" } },
     { kind: "editorSettingPicked", pick: { field: "effort", value: "low" } },
@@ -199,68 +185,77 @@ test("picking a role brings its defaults, but those picked in this edit", () => 
 });
 
 test("a refusal for a closed editor shows under the task list", () => {
-  const sent = after(viewing(), NEW, { kind: "editorSent", opening: 1 });
-  const closed = after(sent, "editorClosed");
-  const refused = after(closed, { kind: "editorNoted", opening: 1, note: "No such skill." });
+  const sent = reduceAll(attachSession(), NEW, { kind: "editorSent", opening: 1 });
+  const closed = reduceAll(sent, "editorClosed");
+  const refused = reduceAll(closed, { kind: "editorNoted", opening: 1, note: "No such skill." });
   expect(refused.taskList.note).toBe("No such skill.");
   expect(refused.editor).toBeNull();
 });
 
 test("a refusal for an editor a snapshot closed shows under the task list", () => {
-  const sent = after(viewing(), NEW, { kind: "editorSent", opening: 1 });
-  const snapped = after(
+  const sent = reduceAll(attachSession(), NEW, { kind: "editorSent", opening: 1 });
+  const snapped = reduceAll(
     sent,
-    received({ type: "snapshot", session: { id: "s1", name: "s1" }, tasks: TASKS }),
+    receive({ type: "snapshot", session: { id: "s1", name: "s1" }, tasks: TASKS }),
   );
   expect(snapped.editor).toBeNull();
-  const refused = after(snapped, { kind: "editorNoted", opening: 1, note: "Busy." });
+  const refused = reduceAll(snapped, { kind: "editorNoted", opening: 1, note: "Busy." });
   expect(refused.taskList.note).toBe("Busy.");
 });
 
 test("an older opening's refusal leaves a newer editor's note alone and shows under the task list", () => {
-  const second = after(viewing(), NEW, { kind: "editorSent", opening: 1 }, "editorClosed", NEW);
-  const refused = after(second, { kind: "editorNoted", opening: 1, note: "No such skill." });
+  const second = reduceAll(
+    attachSession(),
+    NEW,
+    { kind: "editorSent", opening: 1 },
+    "editorClosed",
+    NEW,
+  );
+  const refused = reduceAll(second, { kind: "editorNoted", opening: 1, note: "No such skill." });
   expect(editorIn(refused)).toBe(editorIn(second));
   expect(refused.taskList.note).toBe("No such skill.");
 });
 
 test("clearing the note of a closed editor changes nothing", () => {
-  const closed = after(viewing(), NEW, "editorClosed");
-  expect(after(closed, { kind: "editorNoted", opening: 1, note: null })).toBe(closed);
+  const closed = reduceAll(attachSession(), NEW, "editorClosed");
+  expect(reduceAll(closed, { kind: "editorNoted", opening: 1, note: null })).toBe(closed);
 });
 
 test("a conversational role or one not listed isn't picked", () => {
-  const state = after(viewing(), NEW);
-  expect(after(state, { kind: "editorRolePicked", role: "planner" })).toEqual(state);
-  expect(after(state, { kind: "editorRolePicked", role: "ghost" })).toEqual(state);
+  const state = reduceAll(attachSession(), NEW);
+  expect(reduceAll(state, { kind: "editorRolePicked", role: "planner" })).toEqual(state);
+  expect(reduceAll(state, { kind: "editorRolePicked", role: "ghost" })).toEqual(state);
 });
 
 test("the editor notes and closes only for its own opening, and esc closes it", () => {
-  const first = after(viewing(), NEW);
-  const second = after(first, "editorClosed", NEW);
+  const first = reduceAll(attachSession(), NEW);
+  const second = reduceAll(first, "editorClosed", NEW);
   expect(editorIn(second).opening).toBe(2);
-  expect(after(second, { kind: "editorSaved", opening: 1 })).toBe(second);
-  expect(after(second, { kind: "editorNoted", opening: 1, note: null })).toBe(second);
-  expect(editorIn(after(second, { kind: "editorNoted", opening: 2, note: "no" })).note).toBe("no");
-  expect(after(second, { kind: "editorSaved", opening: 2 }).editor).toBeNull();
+  expect(reduceAll(second, { kind: "editorSaved", opening: 1 })).toBe(second);
+  expect(reduceAll(second, { kind: "editorNoted", opening: 1, note: null })).toBe(second);
+  expect(editorIn(reduceAll(second, { kind: "editorNoted", opening: 2, note: "no" })).note).toBe(
+    "no",
+  );
+  expect(reduceAll(second, { kind: "editorSaved", opening: 2 }).editor).toBeNull();
   expect(
-    after(viewing(), "editorClosed", { kind: "editorTyped", field: "title", text: "x" }).editor,
+    reduceAll(attachSession(), "editorClosed", { kind: "editorTyped", field: "title", text: "x" })
+      .editor,
   ).toBeNull();
 });
 
 test("a new Snapshot closes the editor", () => {
-  const state = after(
-    viewing(),
+  const state = reduceAll(
+    attachSession(),
     NEW,
-    received({ type: "snapshot", session: { id: "s1", name: "s1" }, settings: {} }),
+    receive({ type: "snapshot", session: { id: "s1", name: "s1" }, settings: {} }),
   );
   expect(state.editor).toBeNull();
 });
 
 test("SettingsChanged of the session viewed changes a role's settings and the model choices", () => {
-  const changed = after(
-    viewing(),
-    received({
+  const changed = reduceAll(
+    attachSession(),
+    receive({
       type: "settings_changed",
       settings: { model: "sonnet" },
       model_choices: ["sonnet"],
@@ -272,37 +267,41 @@ test("SettingsChanged of the session viewed changes a role's settings and the mo
     ["sonnet"],
     {},
   ]);
-  const reporter = after(
-    viewing(),
-    received({ type: "settings_changed", role: "reporter", settings: {}, model_ids: { a: "b" } }),
+  const reporter = reduceAll(
+    attachSession(),
+    receive({ type: "settings_changed", role: "reporter", settings: {}, model_ids: { a: "b" } }),
   );
   expect([reporter.roleSettings.reporter, reporter.modelChoices, reporter.modelIds]).toEqual([
     {},
     [],
     { a: "b" },
   ]);
-  const state = viewing();
+  const state = attachSession();
   const elsewhere = { type: "settings_changed", settings: { model: "x" } };
-  expect(after(state, received(elsewhere, "s2"))).toBe(state);
-  expect(after(state, received(elsewhere, "s1", "w2"))).toBe(state);
+  expect(reduceAll(state, receive(elsewhere, { session: "s2" }))).toBe(state);
+  expect(reduceAll(state, receive(elsewhere, { workspace: "w2" }))).toBe(state);
 });
 
 test("saving a task without a title is refused, sending nothing", () => {
-  expect(decideEditorSave(after(viewing(), NEW))).toEqual({
+  expect(decideEditorSave(reduceAll(attachSession(), NEW))).toEqual({
     kind: "refused",
     opening: 1,
     note: "A task needs a title.",
   });
-  expect(decideEditorSave(viewing())).toBeNull();
+  expect(decideEditorSave(attachSession())).toBeNull();
 });
 
 test("saving a new task adds it, and an edited one edits its task", () => {
-  const added = after(viewing(), NEW, { kind: "editorTyped", field: "title", text: "Go" });
+  const added = reduceAll(attachSession(), NEW, {
+    kind: "editorTyped",
+    field: "title",
+    text: "Go",
+  });
   expect(decideEditorSave(added)).toMatchObject({
     kind: "send",
     command: { type: "add_task", task: { prompt: "Go" } },
   });
-  const edited = after(viewing(), { kind: "editorOpened", taskId: "12" });
+  const edited = reduceAll(attachSession(), { kind: "editorOpened", taskId: "12" });
   expect(decideEditorSave(edited)).toMatchObject({
     kind: "send",
     command: {
@@ -314,20 +313,20 @@ test("saving a new task adds it, and an edited one edits its task", () => {
 });
 
 test("an edit awaiting its answer saves nothing more, until a refusal opens it again", () => {
-  const edited = after(viewing(), { kind: "editorOpened", taskId: "12" });
-  const noted = after(edited, { kind: "editorNoted", opening: 1, note: "no" });
-  const sent = after(noted, { kind: "editorSent", opening: 1 });
+  const edited = reduceAll(attachSession(), { kind: "editorOpened", taskId: "12" });
+  const noted = reduceAll(edited, { kind: "editorNoted", opening: 1, note: "no" });
+  const sent = reduceAll(noted, { kind: "editorSent", opening: 1 });
   expect(editorIn(sent)).toMatchObject({ stage: "saving", note: null });
   expect(decideEditorSave(sent)).toBeNull();
-  expect(after(sent, { kind: "editorSent", opening: 2 })).toBe(sent);
-  const refused = after(sent, { kind: "editorNoted", opening: 1, note: "Busy." });
+  expect(reduceAll(sent, { kind: "editorSent", opening: 2 })).toBe(sent);
+  const refused = reduceAll(sent, { kind: "editorNoted", opening: 1, note: "Busy." });
   expect(editorIn(refused)).toMatchObject({ stage: "editing", note: "Busy." });
   expect(decideEditorSave(refused)).toMatchObject({ kind: "send", command: { type: "edit_task" } });
 });
 
 test("saving a task that started running meanwhile is refused as edits.py refuses it", () => {
-  const edited = after(viewing(), { kind: "editorOpened", taskId: "12" });
-  const running = after(edited, received({ type: "task_changed", task: task("12", "running") }));
+  const edited = reduceAll(attachSession(), { kind: "editorOpened", taskId: "12" });
+  const running = reduceAll(edited, receive({ type: "task_changed", task: task("12", "running") }));
   expect(decideEditorSave(running)).toEqual({
     kind: "refused",
     opening: 1,

@@ -139,7 +139,10 @@ the ports, and the fixtures several tests share, in `src/testing/`, which covera
 browser tests live apart, in `e2e/` (see [Browser tests](#browser-tests)), which Vitest leaves out.
 Most of `App`'s tests start it through `src/testing/app.tsx`: `serveApp` renders it over a fake link
 and greets it with a `Catalog`, `openSession` goes on to view a session, and `receive` hands it an
-event.
+event. The reducer's tests share `src/testing/state.ts`: `receive` wraps a payload in a `received`
+event for a session and workspace, `reduceAll` reduces a run of events (or bare kinds) over a
+state, and `attachTo` lists the events that attach to a session: an optional `Catalog`, the
+attach sent, and its snapshot.
 
 ## Names
 

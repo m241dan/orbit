@@ -1,38 +1,22 @@
+import { attachTo, receive, reduceAll } from "../testing/state";
 import {
   type AppEvent,
   type AppState,
   findHighlightedAgent,
   findViewedRunning,
   INITIAL_STATE,
-  reduce,
 } from "./app";
 
 const REVIEW = { type: "review_status", paused: false, open_batches: 2 };
 
-function received(payload: object, session = "s1", at = 0): AppEvent {
-  const envelope = { seq: 1, workspace: "w1", session, payload };
-  return { kind: "received", envelope, at } as AppEvent;
-}
-
-function after(state: AppState, ...events: AppEvent[]): AppState {
-  return events.reduce<AppState>(reduce, state);
-}
-
-function viewing(extra: object = {}, at = 0): AppState {
-  return after(
-    INITIAL_STATE,
-    { kind: "attachSent", attach: { type: "attach", workspace: "w1", session: "s1" } },
-    received(
-      { type: "snapshot", session: { id: "s1", name: "s1" }, steps: [], ...extra },
-      "s1",
-      at,
-    ),
-  );
+function attachSession(extra: object = {}, at = 0): AppState {
+  const snapshot = { type: "snapshot", session: { id: "s1", name: "s1" }, steps: [], ...extra };
+  return reduceAll(INITIAL_STATE, ...attachTo(receive(snapshot, { at })));
 }
 
 test("the snapshot gives the steps, their title and a failed set's output", () => {
   const steps = [{ name: "Lint", status: "running" }];
-  const shown = viewing({ steps, steps_title: "mutation", steps_output: "boom" }, 5_000);
+  const shown = attachSession({ steps, steps_title: "mutation", steps_output: "boom" }, 5_000);
 
   expect(shown.conversation.verification).toEqual({
     steps,
@@ -44,7 +28,7 @@ test("the snapshot gives the steps, their title and a failed set's output", () =
 });
 
 test("a snapshot without steps reports none", () => {
-  const shown = viewing({ steps: undefined });
+  const shown = attachSession({ steps: undefined });
 
   expect(shown.conversation.verification.steps).toEqual([]);
 });
@@ -54,9 +38,9 @@ test("a VerificationChanged of the session viewed follows the steps, timing the 
     { name: "Lint", status: "passed" },
     { name: "Tests", status: "running" },
   ];
-  const shown = after(
-    viewing(),
-    received({ type: "verification_changed", steps, title: "Startup check" }, "s1", 3_000),
+  const shown = reduceAll(
+    attachSession(),
+    receive({ type: "verification_changed", steps, title: "Startup check" }, { at: 3_000 }),
   );
 
   expect(shown.conversation.verification).toMatchObject({
@@ -69,28 +53,31 @@ test("a VerificationChanged of the session viewed follows the steps, timing the 
 });
 
 test("the snapshot gives the review, and the session's ReviewStatus follows it", () => {
-  const reviewed = viewing({ review: REVIEW });
+  const reviewed = attachSession({ review: REVIEW });
   const paused = { ...REVIEW, paused: true };
 
   expect(reviewed.review).toEqual(REVIEW);
-  expect(after(reviewed, received(paused)).review).toEqual(paused);
-  expect(viewing({ review: null }).review).toBeNull();
-  expect(viewing().review).toBeNull();
+  expect(reduceAll(reviewed, receive(paused)).review).toEqual(paused);
+  expect(attachSession({ review: null }).review).toBeNull();
+  expect(attachSession().review).toBeNull();
 });
 
 test("another session's ReviewStatus leaves the review as it is", () => {
   expect(
-    after(viewing({ review: REVIEW }), received({ ...REVIEW, paused: true }, "s2")).review,
+    reduceAll(
+      attachSession({ review: REVIEW }),
+      receive({ ...REVIEW, paused: true }, { session: "s2" }),
+    ).review,
   ).toEqual(REVIEW);
 });
 
 test("the sidebar shows Work until the user picks another tab, which a new Snapshot keeps", () => {
-  const reviews = after(viewing(), { kind: "panelViewShown", view: "reviews" });
-  const snapshot = received({ type: "snapshot", session: { id: "s1", name: "s1" }, steps: [] });
+  const reviews = reduceAll(attachSession(), { kind: "panelViewShown", view: "reviews" });
+  const snapshot = receive({ type: "snapshot", session: { id: "s1", name: "s1" }, steps: [] });
 
-  expect(viewing().panelView).toBe("work");
-  expect(after(reviews, snapshot).panelView).toBe("reviews");
-  expect(after(reviews, { kind: "panelViewShown", view: "checks" }).panelView).toBe("checks");
+  expect(attachSession().panelView).toBe("work");
+  expect(reduceAll(reviews, snapshot).panelView).toBe("reviews");
+  expect(reduceAll(reviews, { kind: "panelViewShown", view: "checks" }).panelView).toBe("checks");
 });
 
 function catalog(sessions: object[]): AppEvent {
@@ -107,9 +94,12 @@ function catalog(sessions: object[]): AppEvent {
 const RUNNING = { state: "running", activity: [{ kind: "task_run" }] };
 
 test("the viewed session's running pill shows while it runs, and not another's", () => {
-  const running = after(viewing(), catalog([{ id: "s1", name: "s1", active: true, ...RUNNING }]));
-  const other = after(
-    viewing(),
+  const running = reduceAll(
+    attachSession(),
+    catalog([{ id: "s1", name: "s1", active: true, ...RUNNING }]),
+  );
+  const other = reduceAll(
+    attachSession(),
     catalog([
       { id: "s1", name: "s1" },
       { id: "s2", name: "s2", active: true, ...RUNNING },
@@ -121,16 +111,19 @@ test("the viewed session's running pill shows while it runs, and not another's",
     title: "Run in progress",
   });
   expect(findViewedRunning(other)).toBeNull();
-  expect(findViewedRunning(viewing())).toBeNull();
+  expect(findViewedRunning(attachSession())).toBeNull();
 });
 
 const AGENTS = [{ agent_id: "agent-1", role: "coder", task_id: "7" }];
 
 test("the agent highlighted is the keys' while Work shows the agents pane", () => {
-  const clicked = after(viewing({ agents: AGENTS }), { kind: "agentClicked", id: "agent-1" });
+  const clicked = reduceAll(attachSession({ agents: AGENTS }), {
+    kind: "agentClicked",
+    id: "agent-1",
+  });
 
   expect(findHighlightedAgent(clicked)).toBe("agent-1");
-  expect(findHighlightedAgent(viewing({ agents: AGENTS }))).toBeNull();
+  expect(findHighlightedAgent(attachSession({ agents: AGENTS }))).toBeNull();
 });
 
 test.each<[string, AppEvent]>([
@@ -138,17 +131,23 @@ test.each<[string, AppEvent]>([
   ["Checks", { kind: "panelViewShown", view: "checks" }],
   ["the sidebar hidden", { kind: "sidebarToggled" }],
 ])("with %s, no agent highlighted is the keys'", (_, event) => {
-  const clicked = after(viewing({ agents: AGENTS }), { kind: "agentClicked", id: "agent-1" });
-  const hidden = after(clicked, event);
+  const clicked = reduceAll(attachSession({ agents: AGENTS }), {
+    kind: "agentClicked",
+    id: "agent-1",
+  });
+  const hidden = reduceAll(clicked, event);
 
   expect(hidden.agentsPane.highlighted).toBe("agent-1");
   expect(findHighlightedAgent(hidden)).toBeNull();
 });
 
 test("a click in one list lets the other go", () => {
-  const agent = after(viewing({ agents: AGENTS }), { kind: "agentClicked", id: "agent-1" });
-  const task = after(agent, { kind: "taskClicked", id: "+" });
-  const back = after(task, { kind: "agentClicked", id: "agent-1" });
+  const agent = reduceAll(attachSession({ agents: AGENTS }), {
+    kind: "agentClicked",
+    id: "agent-1",
+  });
+  const task = reduceAll(agent, { kind: "taskClicked", id: "+" });
+  const back = reduceAll(task, { kind: "agentClicked", id: "agent-1" });
 
   expect(task.agentsPane.highlighted).toBeNull();
   expect(task.taskList.following).toBe("picked");

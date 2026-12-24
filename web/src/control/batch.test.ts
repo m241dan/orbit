@@ -14,7 +14,7 @@ const SWEEP: BatchSummary = {
   spec: { name: "bug-sweep" },
 };
 
-function viewing(name: string, batches: BatchSummary[]): AppState {
+function openBatch(name: string, batches: BatchSummary[]): AppState {
   return { ...INITIAL_STATE, batches, picker: { ...PICKER_OPENED, batch: openBatchView(name) } };
 }
 
@@ -36,7 +36,7 @@ function controlOver(state: AppState) {
 }
 
 test("a view whose batch is gone shows nothing, binds no key, asks nothing and sends nothing", () => {
-  const gone = viewing("bug-sweep", []);
+  const gone = openBatch("bug-sweep", []);
   const { control, sent, events } = controlOver(gone);
 
   control.pick(0);
@@ -50,7 +50,7 @@ test("a view whose batch is gone shows nothing, binds no key, asks nothing and s
 });
 
 test("picking past the rows sends nothing", () => {
-  const { control, sent } = controlOver(viewing("bug-sweep", [SWEEP]));
+  const { control, sent } = controlOver(openBatch("bug-sweep", [SWEEP]));
 
   control.pick(0);
 
@@ -58,7 +58,7 @@ test("picking past the rows sends nothing", () => {
 });
 
 test("the keys the batch view's buttons name are the ones its list binds", () => {
-  const { control } = controlOver(viewing("bug-sweep", [SWEEP]));
+  const { control } = controlOver(openBatch("bug-sweep", [SWEEP]));
   const keys = control.keys();
 
   expect(keys.map(({ key, description }) => [key, description])).toEqual(

@@ -1,5 +1,6 @@
 import type { TaskState } from "../protocol";
 import { NOTHING_HELD } from "../testing/flow";
+import { attachTo, receive, reduceAll } from "../testing/state";
 import { findMark } from "../view/browsing";
 import { type FlowTab, selectFlowTasks } from "../view/flow/filters";
 import { buildMetro } from "../view/flow/metro";
@@ -35,27 +36,14 @@ const TASKS: TaskState[] = [
   },
 ];
 
-function received(payload: object): AppEvent {
-  return {
-    kind: "received",
-    envelope: { seq: 1, workspace: "w1", session: "s1", payload },
-    at: 0,
-  } as AppEvent;
-}
-
-function after(state: AppState, ...events: AppEvent[]): AppState {
-  return events.reduce<AppState>(reduce, state);
-}
-
 function snapshot(extra: object = {}): AppEvent {
-  return received({ type: "snapshot", session: { id: "s1", name: "s1" }, tasks: TASKS, ...extra });
+  return receive({ type: "snapshot", session: { id: "s1", name: "s1" }, tasks: TASKS, ...extra });
 }
 
-function viewing(extra: object = {}): AppState {
-  return after(
+function attachSession(extra: object = {}): AppState {
+  return reduceAll(
     { ...INITIAL_STATE, serverVersion: "1.0", link: { kind: "connected", url: "wss://cp/" } },
-    { kind: "attachSent", attach: { type: "attach", workspace: "w1", session: "s1" } },
-    snapshot(extra),
+    ...attachTo(snapshot(extra)),
   );
 }
 
@@ -65,26 +53,26 @@ const IN_TASK_ORDER: AppEvent = { kind: "flowWindowChosen", window: "session" };
 const CONVERSATION: AppEvent = { kind: "centreShown", view: "conversation" };
 
 test("showing Flow puts it in the conversation's place, and the conversation no longer shows", () => {
-  const state = after(viewing(), FLOW);
+  const state = reduceAll(attachSession(), FLOW);
 
   expect(state.flow.view).toBe("flow");
 });
 
 test("showing the view already shown changes nothing", () => {
-  const state = viewing();
+  const state = attachSession();
 
   expect(reduce(state, CONVERSATION)).toBe(state);
 });
 
 test("showing Flow closes the detail pane", () => {
-  const detail = after({ ...viewing(), detail: { kind: "open", note: null } }, FLOW);
+  const detail = reduceAll({ ...attachSession(), detail: { kind: "open", note: null } }, FLOW);
 
   expect(detail.detail.kind).toBe("closed");
 });
 
 test("entering Flow takes the task list's highlight as its selection, not the new task row", () => {
-  const highlighted = after(viewing(), { kind: "taskClicked", id: "8" }, FLOW);
-  const newRow = after(viewing(), { kind: "taskClicked", id: "+" }, FLOW);
+  const highlighted = reduceAll(attachSession(), { kind: "taskClicked", id: "8" }, FLOW);
+  const newRow = reduceAll(attachSession(), { kind: "taskClicked", id: "+" }, FLOW);
 
   expect(findFlowItem(highlighted)).toBe("8");
   expect(findFlowItem(newRow)).toBeNull();
@@ -100,31 +88,31 @@ test("a held request's card shown alone is asked about in the modal too once Flo
     tool: "github__create_issue",
     arguments: {},
   };
-  const placed = after(viewing(), received(call), {
+  const placed = reduceAll(attachSession(), receive(call), {
     kind: "heldPlaced",
     key: "tool_call 1",
     ratio: 1,
   });
 
   expect(placed.heldPlace?.show).toBe("card");
-  expect(after(placed, FLOW).heldPlace?.show).toBe("card and modal");
-  expect(after(viewing(), FLOW).heldPlace).toBeNull();
+  expect(reduceAll(placed, FLOW).heldPlace?.show).toBe("card and modal");
+  expect(reduceAll(attachSession(), FLOW).heldPlace).toBeNull();
 });
 
 test("a request arriving while Flow shows is asked about in the modal at once", () => {
   const call = { ...{ type: "tool_call_held", call: 2, agent_id: "a1", role: "coder" } };
-  const state = after(
-    viewing(),
+  const state = reduceAll(
+    attachSession(),
     FLOW,
-    received({ ...call, server: "s", tool: "t", arguments: {} }),
+    receive({ ...call, server: "s", tool: "t", arguments: {} }),
   );
 
   expect(state.heldPlace?.show).toBe("card and modal");
 });
 
 test("j selects the first task, highlighting its row on Work, and k stays on it", () => {
-  const state = after(viewing(), FLOW, IN_TASK_ORDER, { kind: "flowMoved", by: 1 });
-  const back = after(state, { kind: "flowMoved", by: -1 });
+  const state = reduceAll(attachSession(), FLOW, IN_TASK_ORDER, { kind: "flowMoved", by: 1 });
+  const back = reduceAll(state, { kind: "flowMoved", by: -1 });
 
   expect(findFlowItem(state)).toBe("7");
   expect(state.taskList.highlighted).toBe("7");
@@ -133,27 +121,27 @@ test("j selects the first task, highlighting its row on Work, and k stays on it"
 });
 
 test("selecting a review task switches the panel to Reviews, highlighting its row", () => {
-  const state = after(viewing(), FLOW, { kind: "flowSelected", id: "9" });
+  const state = reduceAll(attachSession(), FLOW, { kind: "flowSelected", id: "9" });
 
   expect(state.panelView).toBe("reviews");
   expect(state.taskList.highlighted).toBe("9");
 });
 
 test("selecting a task the session hasn't changes nothing", () => {
-  const state = after(viewing(), FLOW);
+  const state = reduceAll(attachSession(), FLOW);
 
   expect(reduce(state, { kind: "flowSelected", id: "99" })).toBe(state);
 });
 
 test("stepping through a filter that keeps nothing changes nothing", () => {
-  const state = after(viewing(), FLOW, { kind: "flowFiltered", filter: "attention" });
+  const state = reduceAll(attachSession(), FLOW, { kind: "flowFiltered", filter: "attention" });
 
   expect(state.flow.filter).toBe("attention");
   expect(reduce(state, { kind: "flowMoved", by: 1 })).toBe(state);
 });
 
 test("reconnecting keeps Flow's window, starting the rest anew", () => {
-  const start = viewing();
+  const start = attachSession();
   const inSession: AppState = { ...start, flow: { ...start.flow, window: "session" } };
 
   const again = reduce(inSession, { kind: "reconnected" });
@@ -162,12 +150,14 @@ test("reconnecting keeps Flow's window, starting the rest anew", () => {
 });
 
 test("the tab picked is kept", () => {
-  expect(after(viewing(), FLOW, { kind: "flowTabShown", tab: "trace" }).flow.tab).toBe("trace");
+  expect(reduceAll(attachSession(), FLOW, { kind: "flowTabShown", tab: "trace" }).flow.tab).toBe(
+    "trace",
+  );
 });
 
 test("enter shows the hidden panel on the selected task's tab, holding the list on its row", () => {
-  const state = after(
-    viewing(),
+  const state = reduceAll(
+    attachSession(),
     FLOW,
     { kind: "flowSelected", id: "8" },
     { kind: "sidebarToggled" },
@@ -181,15 +171,15 @@ test("enter shows the hidden panel on the selected task's tab, holding the list 
 });
 
 test("enter with nothing selected changes nothing", () => {
-  const state = after(viewing(), FLOW);
+  const state = reduceAll(attachSession(), FLOW);
 
   expect(reduce(state, { kind: "flowEntered" })).toBe(state);
 });
 
 test("a Snapshot keeps the Flow view and its selection, dropping a task that's gone", () => {
-  const selected = after(viewing(), FLOW, { kind: "flowSelected", id: "8" });
-  const kept = after(selected, snapshot());
-  const dropped = after(selected, snapshot({ tasks: [TASKS[0]] }));
+  const selected = reduceAll(attachSession(), FLOW, { kind: "flowSelected", id: "8" });
+  const kept = reduceAll(selected, snapshot());
+  const dropped = reduceAll(selected, snapshot({ tasks: [TASKS[0]] }));
 
   expect(kept.flow).toEqual(selected.flow);
   expect(findFlowItem(kept)).toBe("8");
@@ -198,14 +188,14 @@ test("a Snapshot keeps the Flow view and its selection, dropping a task that's g
 });
 
 test("the task list's highlight moved while Flow shows is Flow's selection, j stepping from it", () => {
-  const moved = after(
-    viewing(),
+  const moved = reduceAll(
+    attachSession(),
     FLOW,
     IN_TASK_ORDER,
     { kind: "flowSelected", id: "8" },
     { kind: "taskMoved", by: -1 },
   );
-  const stepped = after(moved, { kind: "flowMoved", by: 1 });
+  const stepped = reduceAll(moved, { kind: "flowMoved", by: 1 });
 
   expect(moved.taskList.highlighted).toBe("7");
   expect(findFlowItem(moved)).toBe("7");
@@ -213,15 +203,15 @@ test("the task list's highlight moved while Flow shows is Flow's selection, j st
 });
 
 test("the held task list marks its highlight, the new task row included", () => {
-  const state = after(viewing(), FLOW, { kind: "taskClicked", id: "+" });
+  const state = reduceAll(attachSession(), FLOW, { kind: "taskClicked", id: "+" });
 
   expect(findMarkedTaskRow(state)).toBe("+");
 });
 
 test("while Flow shows and the list follows, the list marks Flow's selection alone", () => {
-  const selected = after(viewing(), FLOW, { kind: "flowSelected", id: "8" });
-  const newRow = after(
-    viewing(),
+  const selected = reduceAll(attachSession(), FLOW, { kind: "flowSelected", id: "8" });
+  const newRow = reduceAll(
+    attachSession(),
     FLOW,
     { kind: "taskClicked", id: "+" },
     { kind: "taskListEscaped" },
@@ -232,23 +222,28 @@ test("while Flow shows and the list follows, the list marks Flow's selection alo
 });
 
 test("with the list left and the conversation shown, the list marks no row", () => {
-  const state = after(viewing(), FLOW, { kind: "flowSelected", id: "8" }, CONVERSATION);
+  const state = reduceAll(attachSession(), FLOW, { kind: "flowSelected", id: "8" }, CONVERSATION);
 
   expect(findMarkedTaskRow(state)).toBeNull();
 });
 
 test("back in the conversation, Flow's selected task's header is marked in the tab shown", () => {
-  const started = after(viewing(), received({ type: "task_started", task_id: "8" }));
+  const started = reduceAll(attachSession(), receive({ type: "task_started", task_id: "8" }));
   const header = started.conversation.entries.findLast((entry) => entry.task === "8");
-  const state = after(started, FLOW, { kind: "flowSelected", id: "8" }, CONVERSATION);
+  const state = reduceAll(started, FLOW, { kind: "flowSelected", id: "8" }, CONVERSATION);
 
   expect(state.flow.view).toBe("conversation");
   expect(findMark(state.browsing, null)).toBe(header?.id);
 });
 
 test("back in the conversation with no header or nothing selected, nothing is marked", () => {
-  const headless = after(viewing(), FLOW, { kind: "flowSelected", id: "8" }, CONVERSATION);
-  const unselected = after(viewing(), FLOW, CONVERSATION);
+  const headless = reduceAll(
+    attachSession(),
+    FLOW,
+    { kind: "flowSelected", id: "8" },
+    CONVERSATION,
+  );
+  const unselected = reduceAll(attachSession(), FLOW, CONVERSATION);
 
   expect(findMark(headless.browsing, null)).toBeNull();
   expect(findMark(unselected.browsing, null)).toBeNull();
@@ -272,10 +267,10 @@ test("Needs attention reads the held agents' tasks from the agents running", () 
     asked: 1,
     title: "Look",
   };
-  const state = after(
-    viewing({ agents: [{ agent_id: "a8", role: "coder", task_id: "8" }] }),
-    received(call),
-    received(consultation),
+  const state = reduceAll(
+    attachSession({ agents: [{ agent_id: "a8", role: "coder", task_id: "8" }] }),
+    receive(call),
+    receive(consultation),
     { kind: "flowFiltered", filter: "attention" },
   );
 
@@ -290,8 +285,8 @@ function listFlowIds(state: AppState): readonly string[] {
 const HOLD = { set: "stress", commit: "abc1234", reason: "Stress tests failed" };
 
 function openAttention(extra: object = {}): AppState {
-  const state = after(
-    viewing({ agents: [{ agent_id: "a8", role: "coder", task_id: "8" }], ...extra }),
+  const state = reduceAll(
+    attachSession({ agents: [{ agent_id: "a8", role: "coder", task_id: "8" }], ...extra }),
     { kind: "flowFiltered", filter: "attention" },
   );
   listFlowIds(state);
@@ -300,9 +295,9 @@ function openAttention(extra: object = {}): AppState {
 
 test("Needs attention rebuilds when a call is held, though the tasks stay the same", () => {
   const state = openAttention();
-  const held = after(
+  const held = reduceAll(
     state,
-    received({
+    receive({
       type: "tool_call_held",
       call: 1,
       agent_id: "a8",
@@ -351,8 +346,8 @@ const CROWDED: TaskState[] = Array.from({ length: 16 }, (_, at) => ({
 }));
 
 function openCrowded(...events: AppEvent[]): AppState {
-  return after(
-    viewing({ tasks: CROWDED }),
+  return reduceAll(
+    attachSession({ tasks: CROWDED }),
     FLOW,
     { kind: "flowTabShown", tab: "orbital" },
     ...events,
@@ -396,7 +391,7 @@ function buildItems(tab: FlowTab, state: AppState): readonly string[] {
 
 function stepItems(state: AppState, count: number): (string | null)[] {
   const steps = Array.from({ length: count }).reduce<AppState[]>(
-    (states) => [...states, after(states.at(-1) ?? state, { kind: "flowMoved", by: 1 })],
+    (states) => [...states, reduceAll(states.at(-1) ?? state, { kind: "flowMoved", by: 1 })],
     [],
   );
   return steps.map(findFlowItem);
@@ -405,7 +400,10 @@ function stepItems(state: AppState, count: number): (string | null)[] {
 test.each<FlowTab>(["orbital", "metro", "trace"])(
   "j steps through %s's items in the order its builder draws them",
   (tab) => {
-    const state = after(viewing({ tasks: TIMED_CROWDED }), FLOW, { kind: "flowTabShown", tab });
+    const state = reduceAll(attachSession({ tasks: TIMED_CROWDED }), FLOW, {
+      kind: "flowTabShown",
+      tab,
+    });
     const items = buildItems(tab, state);
 
     expect(items.length).toBeGreaterThan(1);
@@ -419,7 +417,7 @@ test("j onto Orbital's landed spoke selects it, the list marking no row, the car
   expect(findFlowItem(state)).toBe("landed");
   expect(findMarkedTaskRow(state)).toBeNull();
   expect(listCard(state)).toBeNull();
-  expect(findFlowItem(after(state, { kind: "flowMoved", by: 1 }))).toBe("11");
+  expect(findFlowItem(reduceAll(state, { kind: "flowMoved", by: 1 }))).toBe("11");
 });
 
 test("enter on the landed spoke shows the hidden panel with the Landed card", () => {
@@ -437,7 +435,7 @@ test("enter on the landed spoke shows the hidden panel with the Landed card", ()
 
 test("a click on the landed spoke opens its card, and selecting a task closes it", () => {
   const opened = openCrowded(LANDED);
-  const closed = after(opened, { kind: "flowSelected", id: "4" });
+  const closed = reduceAll(opened, { kind: "flowSelected", id: "4" });
 
   expect(listCard(opened)).toHaveLength(10);
   expect(listCard(closed)).toBeNull();
@@ -462,7 +460,7 @@ test("with the panel hidden, a click on the landed spoke shows it with the Lande
 
 test("the task list's highlight moving away and back leaves the Landed card closed", () => {
   const opened = openCrowded({ kind: "taskClicked", id: "12" }, LANDED);
-  const state = after(
+  const state = reduceAll(
     opened,
     { kind: "taskMoved", by: 1 },
     { kind: "taskMoved", by: -1 },
@@ -543,7 +541,7 @@ const AGED: TaskState[] = [
 const SESSION: AppEvent = { kind: "flowWindowChosen", window: "session" };
 
 function showAged(tab: FlowTab, ...events: AppEvent[]): AppState {
-  return after(viewing({ tasks: AGED }), FLOW, { kind: "flowTabShown", tab }, ...events);
+  return reduceAll(attachSession({ tasks: AGED }), FLOW, { kind: "flowTabShown", tab }, ...events);
 }
 
 test("Flow starts Live, and choosing Session shows Session", () => {
@@ -578,7 +576,7 @@ function readLandedLabel(drawing: FlowDrawing): string | undefined {
 test("in Live, Orbital's landed spoke says `3 landed earlier`, its card listing those three", () => {
   const shown = showAged("orbital");
   const drawing = drawFlow(readFlowSource(shown), NOW);
-  const opened = after(shown, LANDED);
+  const opened = reduceAll(shown, LANDED);
 
   expect(readLandedLabel(drawing)).toBe("3 landed earlier");
   expect(listCard(opened)).toEqual(["1", "2", "3"]);
@@ -603,7 +601,7 @@ test("Live keeps Orbital's drawing while no spoke moves or fades and no task cro
     { id: "5", status: "running" as const, task: { prompt: "Q" } },
   ];
   const live = readFlowSource(
-    after(viewing({ tasks: still }), FLOW, { kind: "flowTabShown", tab: "orbital" }),
+    reduceAll(attachSession({ tasks: still }), FLOW, { kind: "flowTabShown", tab: "orbital" }),
   );
   const session = readFlowSource(showAged("orbital", SESSION));
 
@@ -644,7 +642,10 @@ test("Live redraws Orbital when the landed spoke's words change though the same 
     task: { prompt: `Task ${at + 1}` },
     ended_at: new Date(NOW - (at === 0 ? 29 : 1) * 60_000).toISOString(),
   }));
-  const shown = after(viewing({ tasks: capped }), FLOW, { kind: "flowTabShown", tab: "orbital" });
+  const shown = reduceAll(attachSession({ tasks: capped }), FLOW, {
+    kind: "flowTabShown",
+    tab: "orbital",
+  });
   const live = readFlowSource(shown);
   const before = drawFlow(live, NOW);
   const crossed = drawFlow(live, NOW + 2 * 60_000);
@@ -657,7 +658,10 @@ test("Live redraws Orbital when the landed spoke's words change though the same 
 
 test("Live keeps Metro's drawing while no line fades or folds", () => {
   const steady = AGED.filter((task) => task.id !== "4");
-  const shown = after(viewing({ tasks: steady }), FLOW, { kind: "flowTabShown", tab: "metro" });
+  const shown = reduceAll(attachSession({ tasks: steady }), FLOW, {
+    kind: "flowTabShown",
+    tab: "metro",
+  });
   const live = readFlowSource(shown);
 
   expect(drawFlow(live, NOW)).toBe(drawFlow(live, NOW + 5_000));
@@ -665,8 +669,8 @@ test("Live keeps Metro's drawing while no line fades or folds", () => {
 
 test("in Session, Metro keeps its drawing as the clock moves half a minute", () => {
   const steady = AGED.filter((task) => task.id !== "4");
-  const shown = after(
-    viewing({ tasks: steady }),
+  const shown = reduceAll(
+    attachSession({ tasks: steady }),
     FLOW,
     { kind: "flowTabShown", tab: "metro" },
     SESSION,
@@ -678,7 +682,10 @@ test("in Session, Metro keeps its drawing as the clock moves half a minute", () 
 
 test("in Live, Metro keeps its drawing as the clock moves half a minute while no line fades or folds", () => {
   const steady = AGED.filter((task) => task.id !== "4");
-  const shown = after(viewing({ tasks: steady }), FLOW, { kind: "flowTabShown", tab: "metro" });
+  const shown = reduceAll(attachSession({ tasks: steady }), FLOW, {
+    kind: "flowTabShown",
+    tab: "metro",
+  });
   const live = readFlowSource(shown);
 
   expect(drawFlow(live, NOW + HALF_MINUTE)).toBe(drawFlow(live, NOW));
@@ -708,7 +715,7 @@ const SPREAD_AGED: TaskState[] = Array.from({ length: 30 }, (_, at) => ({
 }));
 
 test("Live keeps Metro's drawing on every tick within a fade step, however spread its recent lines' ends", () => {
-  const shown = after(viewing({ tasks: SPREAD_AGED }), FLOW, {
+  const shown = reduceAll(attachSession({ tasks: SPREAD_AGED }), FLOW, {
     kind: "flowTabShown",
     tab: "metro",
   });
@@ -736,8 +743,8 @@ const CROWDED_AGED: TaskState[] = [
 ];
 
 test("Live redraws Metro when a task past its limit folds, though its lines stay the same", () => {
-  const state = after(
-    viewing({ tasks: CROWDED_AGED }),
+  const state = reduceAll(
+    attachSession({ tasks: CROWDED_AGED }),
     FLOW,
     { kind: "flowTabShown", tab: "metro" },
     LANDED,
@@ -761,7 +768,10 @@ test("Live redraws Metro when a task past its limit folds, though its lines stay
 
 test.each<FlowTab>(["orbital", "metro"])("in Live, a new source redraws %s", (tab) => {
   const before = drawFlow(readFlowSource(showAged(tab)), NOW);
-  const changed = after(viewing({ tasks: [...AGED] }), FLOW, { kind: "flowTabShown", tab });
+  const changed = reduceAll(attachSession({ tasks: [...AGED] }), FLOW, {
+    kind: "flowTabShown",
+    tab,
+  });
 
   expect(drawFlow(readFlowSource(changed), NOW)).not.toBe(before);
 });
@@ -772,7 +782,7 @@ test("choosing another window closes the Landed card", () => {
   drawFlow(readFlowSource(state), NOW);
 
   expect(listCard(state)).toEqual(["1", "2", "3"]);
-  expect(after(state, SESSION).flow.fold).toBeNull();
+  expect(reduceAll(state, SESSION).flow.fold).toBeNull();
 });
 
 test("in Live, Metro's stub's Landed card lists the three that landed before the window", () => {

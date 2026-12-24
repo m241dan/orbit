@@ -2,6 +2,7 @@
 
 ## 2026-12-24
 
+- The web state tests share `receive`, `reduceAll` and `attachTo` from `web/src/testing/state.ts` rather than each defining its own `received`, `after` and `viewing`; each test feeds the reducer the same events as before ([The web app's code](development/web-frontend.md)).
 - The web list panes clamp and move their highlights with `keepWithin` and `moveWithin` from `web/src/view/keptHighlight.ts` rather than each writing the clamp, and the rule of starting at the first row when nothing is highlighted, inline; the highlights move as before ([The web app's code](development/web-frontend.md)).
 - The workspace picker's highlight keys are its listed rows' keys, from `findRowKey`, which `describeRow` keys each row with too, so the start row's key is `start` in both rather than `start batch` in one; `listRowKeys` is gone, and `WorkspacePicker` draws the rows the state lists (`listPickerRows`) rather than listing them again ([The web app's pickers](web/pickers.md)).
 - `WorkspaceStore` reaches the store through `SqliteStore`'s public calls (`run_or_raise`, `read_or`, `on_connection`, which was `_log`, `find_locks`, `mark_seq`, `read_log_size`) rather than its private members, and the SQL of the sessions, their tasks, the reviews row and the record moves moved into the connection modules `sqlite_sessions` and `sqlite_reviews`, as the other tables' did; messages, errors and stored data are as before ([The SQLite store](storage/sqlite-store.md)).
