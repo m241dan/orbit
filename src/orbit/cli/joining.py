@@ -23,14 +23,14 @@ class ClientFiles:
     cert: Path | None = None
     key: Path | None = None
 
-    def over(self, configured: ClientFiles) -> ClientFiles:
+    def fill_from(self, configured: ClientFiles) -> ClientFiles:
         return replace(self if self.identified else configured, ca=self.ca or configured.ca)
 
     @property
     def identified(self) -> bool:
         return (self.token_file, self.cert, self.key) != (None, None, None)
 
-    def token_path(self, config_dir: Path) -> Path:
+    def find_token_path(self, config_dir: Path) -> Path:
         return self.token_file or TokenFile(config_dir).path
 
 
@@ -45,7 +45,7 @@ def resolve_client_files(files: ClientFiles, config_dir: Path) -> ClientFiles:
     in ``config_dir`` unless named, or none beside a client certificate; exits with status 2 if a
     client certificate was given with a token file."""
     if files.cert is None and files.key is None:
-        return replace(files, token_file=files.token_path(config_dir))
+        return replace(files, token_file=files.find_token_path(config_dir))
     if files.token_file is not None:
         refuse(
             "--cert and --key show a client certificate rather than the token, so they can't go"
@@ -54,14 +54,14 @@ def resolve_client_files(files: ClientFiles, config_dir: Path) -> ClientFiles:
     return files
 
 
-def joined_client(url: str, files: ClientFiles) -> WebSocketSession:
-    """The session with the control plane at ``url``; exits with status 2 if ``url`` is a ws:// one
-    beyond loopback, or the token, the CA or the client certificate can't be read."""
-    context = check_joining(url, files)
+def open_session(url: str, files: ClientFiles) -> WebSocketSession:
+    """The session with the control plane at ``url``; exits as :func:`read_upstream_context`
+    does."""
+    context = read_upstream_context(url, files)
     return WebSocketSession(url, files.token_file, ssl_context=context)
 
 
-def check_joining(url: str, files: ClientFiles) -> ssl.SSLContext | None:
+def read_upstream_context(url: str, files: ClientFiles) -> ssl.SSLContext | None:
     """What verifies the control plane at ``url``, once ``files`` are checked usable; exits with
     status 2 if ``url`` is a ws:// one beyond loopback, or the token, the CA or the client
     certificate can't be read."""

@@ -91,7 +91,7 @@ def find_named_control_plane(
     if connect is not None:
         refuse("--remote names the control plane to connect to, so it can't go with --connect.")
     configured = _find_remote(config_dir, remote)
-    return Target(configured.url, given.over(_find_remote_files(configured)), "--remote")
+    return Target(configured.url, given.fill_from(_find_remote_files(configured)), "--remote")
 
 
 def _check_connect_url(url: str) -> str:
@@ -151,7 +151,7 @@ def find_local_control_plane(
     status 2 if the token, the user config, the CA or the client certificate can't be used, the
     control plane turns the token away, saying ``token_refused`` with the token's path, or
     refuses the handshake."""
-    refused = token_refused.format(path=given.token_path(config_dir))
+    refused = token_refused.format(path=given.find_token_path(config_dir))
     with (
         exit_on(TokenRejected, message=lambda _: refused),
         exit_on(
@@ -177,10 +177,10 @@ def _find_accepting_control_plane(
 def _find_local_files(server: RunningServer, given: ClientFiles, config_dir: Path) -> ClientFiles:
     ca = None if server.tls is None else Path(server.tls.ca)
     if given.identified:
-        return given.over(ClientFiles(ca=ca))
+        return given.fill_from(ClientFiles(ca=ca))
     if server.tls is None or not server.tls.mutual:
-        return given.over(ClientFiles(TokenFile(config_dir).path, ca))
-    return given.over(replace(_find_local_cert(server, config_dir), ca=ca))
+        return given.fill_from(ClientFiles(TokenFile(config_dir).path, ca))
+    return given.fill_from(replace(_find_local_cert(server, config_dir), ca=ca))
 
 
 def _find_local_cert(server: RunningServer, config_dir: Path) -> ClientFiles:

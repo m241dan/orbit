@@ -76,7 +76,7 @@ class Joined:
             raise TokenRejected()
         return self.answer
 
-    def joined_client(self, url: str, joining: Any) -> FakeConnection:
+    def open_session(self, url: str, joining: Any) -> FakeConnection:
         self.urls.append(url)
         return self.connection
 
@@ -97,7 +97,7 @@ def joined(monkeypatch: pytest.MonkeyPatch, project: Path, state: Path, token_fi
     )
     fake = Joined(connection)
     monkeypatch.setattr("orbit.cli.finding.accepts", fake.accepts)
-    monkeypatch.setattr("orbit.cli.joined.joined_client", fake.joined_client)
+    monkeypatch.setattr("orbit.cli.joined.open_session", fake.open_session)
     monkeypatch.setattr("orbit.cli.overview.open_backend", no_backend)
     RunFile(state).write(URL, os.getpid(), None)
     return fake

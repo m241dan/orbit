@@ -92,7 +92,7 @@ class Joined:
     ) -> bool:
         return True
 
-    def joined_client(self, url: str, joining: Any) -> FakeConnection:
+    def open_session(self, url: str, joining: Any) -> FakeConnection:
         self.urls.append(url)
         return self.connection
 
@@ -101,7 +101,7 @@ class Joined:
 def joined(monkeypatch: pytest.MonkeyPatch, state: Path, token_file: Path) -> Joined:
     fake = Joined(FakeConnection({Hello: greeting}))
     monkeypatch.setattr("orbit.cli.finding.accepts", fake.accepts)
-    monkeypatch.setattr("orbit.cli.joined.joined_client", fake.joined_client)
+    monkeypatch.setattr("orbit.cli.joined.open_session", fake.open_session)
     RunFile(state).write(URL, os.getpid(), None)
     return fake
 

@@ -10,7 +10,7 @@ import typer
 from orbit.agent.api import resolve_config_dir, resolve_state_dir
 from orbit.cli.errors import fail
 from orbit.cli.finding import FoundControlPlane, find_local_control_plane
-from orbit.cli.joining import joined_client, resolve_client_files
+from orbit.cli.joining import open_session, resolve_client_files
 from orbit.headless.exchange import Connection
 from orbit.headless.exchange_progress import INTERRUPTED_EXIT, Failed
 from orbit.protocol import Link
@@ -73,8 +73,8 @@ def join(state: Path | None, config_dir: Path | None, no_serve: str) -> Joined:
 
 def join_found(found: FoundControlPlane, config_dir: Path) -> Joined:
     """The client joined to the ``found`` control plane; exits with status 2 as
-    :func:`joined_client` does."""
-    return joined_client(found.url, resolve_client_files(found.files, config_dir))
+    :func:`open_session` does."""
+    return open_session(found.url, resolve_client_files(found.files, config_dir))
 
 
 def follow_detaching[T](client: Joined, following: Awaitable[T], detached: str) -> T:

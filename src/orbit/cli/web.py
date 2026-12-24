@@ -11,7 +11,7 @@ from orbit import __version__
 from orbit.agent.api import resolve_config_dir
 from orbit.cli.errors import exit_on, refuse
 from orbit.cli.finding import Seeking, Targets, find_control_plane, word_no_serve
-from orbit.cli.joining import ClientFiles, check_joining, resolve_client_files
+from orbit.cli.joining import ClientFiles, read_upstream_context, resolve_client_files
 from orbit.cli.options import (
     AllowHostOption,
     AssetsOption,
@@ -90,7 +90,7 @@ def _check_built_assets(assets: Path) -> Path:
 
 
 def _build_opener(url: str, files: ClientFiles) -> UpstreamOpener:
-    return open_upstream_for(url, files.token_file, check_joining(url, files))
+    return open_upstream_for(url, files.token_file, read_upstream_context(url, files))
 
 
 def _serve(config: WebConfig, opener: UpstreamOpener, listen: str) -> None:

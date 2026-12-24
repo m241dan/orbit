@@ -31,11 +31,11 @@ def connection(monkeypatch: pytest.MonkeyPatch, state: Path, token_file: Path) -
     async def accepts(*args: object) -> bool:
         return True
 
-    def joined_client(url: str, joining: Any) -> FakeConnection:
+    def open_session(url: str, joining: Any) -> FakeConnection:
         return fake
 
     monkeypatch.setattr("orbit.cli.finding.accepts", accepts)
-    monkeypatch.setattr("orbit.cli.joined.joined_client", joined_client)
+    monkeypatch.setattr("orbit.cli.joined.open_session", open_session)
     RunFile(state).write(URL, os.getpid(), None)
     return fake
 
@@ -139,11 +139,11 @@ def test_joining_found_joins_its_url_showing_its_files(
     fake = FakeConnection()
     joined: list[tuple[str, ClientFiles]] = []
 
-    def joined_client(url: str, files: ClientFiles) -> FakeConnection:
+    def open_session(url: str, files: ClientFiles) -> FakeConnection:
         joined.append((url, files))
         return fake
 
-    monkeypatch.setattr("orbit.cli.joined.joined_client", joined_client)
+    monkeypatch.setattr("orbit.cli.joined.open_session", open_session)
     token = tmp_path / "token"
     ca = tmp_path / "ca.pem"
 
