@@ -47,7 +47,6 @@ from orbit.agent.application.ports import (
     ContainerScan,
     EventLog,
     Fallback,
-    Fingerprint,
     HabitatRuntime,
     HostFailed,
     LockLeft,
@@ -70,7 +69,7 @@ from orbit.agent.application.ports import (
     ToolListing,
     TreeFailed,
     UsageSource,
-    Workspace,
+    WriteTree,
 )
 from orbit.agent.application.record_moves import MoveHooks, RecordMoves
 from orbit.agent.application.review_count import ReviewCount
@@ -133,6 +132,7 @@ from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.domain.task_rows import TaskRows
 from orbit.agent.domain.tools import name_orbit_tools
+from orbit.agent.domain.trees import WrittenTree
 from orbit.agent.domain.triggers import SetOutcome, Trigger
 from orbit.agent.domain.usage import UsageFetch, UsageUnavailable
 from orbit.agent.domain.usage_limits import Outages, RuntimeStop, claude_failure
@@ -1002,13 +1002,13 @@ def python_step(code: str, name: str = "check") -> VerificationStep:
     return VerificationStep(name=name, command=(sys.executable, "-c", code))
 
 
-class FakeWorkspace:
+class FakeWriteTree:
     """Reports ``states`` in turn as the working tree's state."""
 
-    def __init__(self, *states: Fingerprint) -> None:
+    def __init__(self, *states: WrittenTree) -> None:
         self.states = list(states)
 
-    async def __call__(self, root: str) -> Fingerprint:
+    async def __call__(self, root: str) -> WrittenTree:
         return self.states.pop(0)
 
 
@@ -1213,16 +1213,16 @@ class Checking:
 def checking(
     task_checks: tuple[VerificationStep, ...],
     run_step: StepRunner,
-    workspace: Workspace | None = None,
+    write_tree: WriteTree | None = None,
     fallback_fixes: int = MAX_FALLBACK_FIXES,
 ) -> Checking:
-    return Checking(task_checks, Verification(run_step, workspace, fallback_fixes))
+    return Checking(task_checks, Verification(run_step, write_tree, fallback_fixes))
 
 
 def verified(
-    steps: Steps, workspace: FakeWorkspace | None = None, fallback_fixes: int = 3
+    steps: Steps, write_tree: FakeWriteTree | None = None, fallback_fixes: int = 3
 ) -> Checking:
-    return checking((STEP,), steps, workspace, fallback_fixes)
+    return checking((STEP,), steps, write_tree, fallback_fixes)
 
 
 LOCK_RETRY = timedelta(milliseconds=10)

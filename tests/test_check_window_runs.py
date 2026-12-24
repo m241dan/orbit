@@ -55,7 +55,7 @@ class WorkTree(FakeTree):
     async def untracked(self) -> frozenset[str]:
         return frozenset(self.created)
 
-    async def fingerprint(self, root: str) -> str:
+    async def write_tree(self, root: str) -> str:
         ignored = set().union(*self.ignored)
         return " ".join([self.content, *sorted(self.created - ignored)])
 
@@ -94,7 +94,7 @@ def recorded(window: CheckWindow) -> CheckRun:
 
 async def test_a_passing_step_that_changes_nothing_records_a_pass_on_equal_trees() -> None:
     tree = WorkTree()
-    verification = Verification(Steps(True, True), tree.fingerprint)
+    verification = Verification(Steps(True, True), tree.write_tree)
 
     run = recorded(await window_after(verification, tree, CHECK_STARTED))
 
@@ -115,7 +115,7 @@ async def test_a_step_that_rewrites_a_tracked_file_records_unequal_trees() -> No
         tree.content = "formatted"
         return StepPassed("reformatted")
 
-    run = recorded(await window_after(Verification(formats, tree.fingerprint), tree, CHECK_STARTED))
+    run = recorded(await window_after(Verification(formats, tree.write_tree), tree, CHECK_STARTED))
 
     assert (run.result, run.tree_before, run.tree_after) == (
         "passed",
@@ -131,14 +131,14 @@ async def test_a_step_that_creates_an_untracked_file_records_equal_trees() -> No
         tree.created.add("coverage.xml")
         return StepPassed("all good")
 
-    run = recorded(await window_after(Verification(creates, tree.fingerprint), tree, CHECK_STARTED))
+    run = recorded(await window_after(Verification(creates, tree.write_tree), tree, CHECK_STARTED))
 
     assert run.tree_before == run.tree_after == "original"
 
 
 async def test_a_failing_step_records_a_failed_run() -> None:
     tree = WorkTree()
-    verification = Verification(Steps(False, True), tree.fingerprint)
+    verification = Verification(Steps(False, True), tree.write_tree)
 
     run = recorded(await window_after(verification, tree, CHECK_STARTED))
 
@@ -147,7 +147,7 @@ async def test_a_failing_step_records_a_failed_run() -> None:
 
 async def test_a_step_killed_every_time_records_a_failed_run() -> None:
     tree = WorkTree()
-    verification = Verification(Steps(KILLED, KILLED, KILLED, True), tree.fingerprint)
+    verification = Verification(Steps(KILLED, KILLED, KILLED, True), tree.write_tree)
 
     run = recorded(await window_after(verification, tree, CHECK_STARTED))
 
@@ -156,7 +156,7 @@ async def test_a_step_killed_every_time_records_a_failed_run() -> None:
 
 async def test_a_killed_step_retried_into_a_pass_records_one_passing_run() -> None:
     tree = WorkTree()
-    verification = Verification(Steps(KILLED, True, True), tree.fingerprint)
+    verification = Verification(Steps(KILLED, True, True), tree.write_tree)
 
     run = recorded(await window_after(verification, tree, CHECK_STARTED))
 
@@ -174,7 +174,7 @@ async def test_a_check_whose_start_the_stream_never_reported_leaves_the_window_w
 ):
     tree = WorkTree()
 
-    window = await window_after(Verification(Steps(True, True), tree.fingerprint), tree)
+    window = await window_after(Verification(Steps(True, True), tree.write_tree), tree)
 
     assert window.entries == ()
 
@@ -245,7 +245,7 @@ def build_test_run(
     board = TaskBoard()
     task_id = board.add(TaskSpec(prompt="a"))
     tasks = Tasks(board, ignore)
-    verification = Verification(runner, tree.fingerprint)
+    verification = Verification(runner, tree.write_tree)
     verifier = Verifier(verification, lambda: (BUILD, TEST), tasks, ignore, tree)
     verifier.images = local_step_images()
     return AgentRun(task_id, tasks, verifier, desk)
@@ -253,7 +253,7 @@ def build_test_run(
 
 async def reusable(window: CheckWindow, tree: WorkTree) -> int:
     return count_reusable_steps(
-        window, (BUILD, TEST), await tree.fingerprint("."), LOCAL_ENVIRONMENT
+        window, (BUILD, TEST), await tree.write_tree("."), LOCAL_ENVIRONMENT
     )
 
 

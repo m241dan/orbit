@@ -13,7 +13,7 @@ from orbit.agent.application.ports import (
     Publish,
     RunStep,
     StepRunner,
-    Workspace,
+    WriteTree,
 )
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.check_reuse import Reuse, count_reusable_steps
@@ -180,7 +180,7 @@ NO_CLAIM = Claim()
 @dataclass(frozen=True)
 class Verification:
     run_step: StepRunner
-    workspace: Workspace | None = None
+    write_tree: WriteTree | None = None
     fallback_fixes: int = MAX_FALLBACK_FIXES
     changed_paths: ChangedPaths | None = None
 
@@ -234,7 +234,7 @@ class Verifier:
     async def state_before(self, task: TaskSpec, root: str) -> Tree:
         if not may_change_files(task):
             return NotTaken()
-        return await self.fingerprint(root)
+        return await self.write_tree(root)
 
     async def check(
         self,
@@ -249,7 +249,7 @@ class Verifier:
         held for the whole check so no removal of superseded images takes it between two steps."""
         state = self._board.get(task_id)
         configured = self._checks()
-        after = await self.fingerprint(root) if isinstance(before, str) else NotTaken()
+        after = await self.write_tree(root) if isinstance(before, str) else NotTaken()
         picked = await self._pick(state.fixes, configured, root, (before, after), fixing)
         reason = skip_reason(
             state.task,
@@ -312,7 +312,7 @@ class Verifier:
     ) -> int:
         if reuse is None:
             return 0
-        tree_now = after if isinstance(after, str) else await self.fingerprint(root)
+        tree_now = after if isinstance(after, str) else await self.write_tree(root)
         return count_reusable_steps(reuse.window, steps, tree_now, reuse.environment)
 
     async def _changed(
@@ -357,11 +357,11 @@ class Verifier:
             await self._publish(Notice(message=message))
         return result
 
-    async def fingerprint(self, root: str) -> Tree:
-        workspace = self.verification.workspace
-        if workspace is None:
+    async def write_tree(self, root: str) -> Tree:
+        write_tree = self.verification.write_tree
+        if write_tree is None:
             return NotTaken()
-        return await workspace(root)
+        return await write_tree(root)
 
     async def skip_unchanged(self, task_id: str) -> None:
         self._progress = self._progress.skip()

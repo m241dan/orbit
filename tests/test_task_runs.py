@@ -75,7 +75,7 @@ from tests.agent_fakes import (
     FailingHost,
     FakeStore,
     FakeTree,
-    FakeWorkspace,
+    FakeWriteTree,
     Steps,
     beside_for,
     board,
@@ -544,7 +544,7 @@ async def test_the_fix_cap_survives_a_cancelled_and_restarted_run() -> None:
 
 
 async def test_tasks_with_tools_off_skip_verification() -> None:
-    workspace = FakeWorkspace()
+    workspace = FakeWriteTree()
     steps = Steps()
     session, _, _ = session_for(claims_done, verification=verified(steps, workspace))
     events = await asyncio.wait_for(
@@ -557,7 +557,7 @@ async def test_tasks_with_tools_off_skip_verification() -> None:
 
 async def test_tasks_that_change_no_files_skip_verification() -> None:
     steps = Steps()
-    session, _, _ = session_for(claims_done, verification=verified(steps, FakeWorkspace("t", "t")))
+    session, _, _ = session_for(claims_done, verification=verified(steps, FakeWriteTree("t", "t")))
     events = await asyncio.wait_for(run(session), 5)
     assert VerificationSkipped(task_id="1", reason="no_changes") in events
     assert steps.runs == []
@@ -567,7 +567,7 @@ async def test_tasks_that_change_no_files_skip_verification() -> None:
 async def test_a_fix_that_changes_no_files_is_verified_before_its_task_completes() -> None:
     tree = {"state": "clean"}
 
-    async def fingerprint(root: str) -> str:
+    async def write_tree(root: str) -> str:
         return tree["state"]
 
     async def edits_and_keeps_claiming(call: Call) -> TurnEndReason:
@@ -578,7 +578,7 @@ async def test_a_fix_that_changes_no_files_is_verified_before_its_task_completes
     session, _, _ = session_for(
         edits_and_keeps_claiming,
         claims_done,
-        verification=checking((STEP,), steps, fingerprint),
+        verification=checking((STEP,), steps, write_tree),
         limits=Limits(max_attempts=1),
     )
     events = await asyncio.wait_for(run(session), 5)
@@ -674,7 +674,7 @@ async def test_a_work_lane_without_steps_skips_verification_saying_why(
 
     tasks = Tasks(TaskBoard(), publish)
     task_id = tasks.board.add(TaskSpec(prompt="Add a flag."))
-    verification = checking((), Steps(), FakeWorkspace("a", after))
+    verification = checking((), Steps(), FakeWriteTree("a", after))
     desk = desk_for(publish, claims_done)
     lane = WorkLane(desk, tasks, verifier_of(verification, tasks, publish), beside_for(desk, tasks))
     try:
@@ -688,7 +688,7 @@ async def test_a_work_lane_without_steps_skips_verification_saying_why(
 async def test_tasks_are_verified_when_the_tree_cannot_be_read() -> None:
     steps = Steps(True)
     session, _, _ = session_for(
-        claims_done, verification=verified(steps, FakeWorkspace(GitFailed(), GitFailed()))
+        claims_done, verification=verified(steps, FakeWriteTree(GitFailed(), GitFailed()))
     )
     events = await asyncio.wait_for(run(session), 5)
     assert steps.runs == ["Unit tests"]

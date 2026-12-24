@@ -451,7 +451,7 @@ class AgentRun:
         match self._tree_at_last_failure:
             case str() as tree:
                 assert self._verifier is not None
-                return await self._verifier.fingerprint(self._root) == tree
+                return await self._verifier.write_tree(self._root) == tree
             case GitFailed() | NotTaken():
                 return False
             case _:
@@ -506,7 +506,7 @@ class AgentRun:
         if self._work.phase == "working":
             assert self._verifier is not None
             self._span.set_attributes({AttributeKey.FIX_ATTEMPTS: self._work.attempt})
-            self._tree_at_last_failure = await self._verifier.fingerprint(self._root)
+            self._tree_at_last_failure = await self._verifier.write_tree(self._root)
             await self._tasks.change_task(self._task_id, self._retry)
         return reply
 
@@ -594,7 +594,7 @@ class AgentRun:
     async def _run_one(self, step: VerificationStep, request: Span) -> _Checked | _NotCalledFor:
         assert self._verifier is not None
         async with self._step_lock:
-            before = await self._verifier.fingerprint(self._root)
+            before = await self._verifier.write_tree(self._root)
             trees = (self._tree_at_start, before)
             if not await self._verifier.is_called_for(
                 step, self._task_id, self._root, trees, self._fixing
@@ -603,7 +603,7 @@ class AgentRun:
             outcome = await self._verifier.run_one(
                 step, self._root, self._task_id, request, self._image
             )
-            after = await self._verifier.fingerprint(self._root)
+            after = await self._verifier.write_tree(self._root)
         return _Checked(outcome, before, after)
 
     async def _report_progress(self, arguments: dict[str, Any]) -> Reply:

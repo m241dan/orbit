@@ -36,7 +36,7 @@ from orbit.agent.domain.storage_halt import StorageErrorKind
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.domain.task_rows import TaskRows
 from orbit.agent.domain.tools import OrbitToolNames
-from orbit.agent.domain.trees import GitFailed
+from orbit.agent.domain.trees import ListedFiles, WrittenTree
 from orbit.agent.domain.usage import UsageFetch
 from orbit.agent.domain.usage_totals import UsageRow, UsageTotalsData
 from orbit.agent.domain.verification import StepOutcome, VerificationStep
@@ -94,17 +94,13 @@ PlannerRoleReader = Callable[[], Role | ConfigError]
 UsageSource = Callable[[], Awaitable[UsageFetch]]
 
 
-Fingerprint = str | GitFailed
+WriteTree = Callable[[str], Awaitable[WrittenTree]]
+"""Writes the working tree in a directory as a git tree, the same before and after a task that
+changed no files."""
 
-Changes = list[str] | GitFailed
-
-Workspace = Callable[[str], Awaitable[Fingerprint]]
-"""A fingerprint of the working tree in a directory, equal before and after a task that changed
-no files."""
-
-ChangedPaths = Callable[[str, str, str], Awaitable[Changes]]
-"""The repository-relative paths that differ between two :data:`Workspace` fingerprints of the
-tree in a directory, given the directory, then the tree before and after."""
+ChangedPaths = Callable[[str, str, str], Awaitable[ListedFiles]]
+"""The repository-relative paths that differ between two trees :data:`WriteTree` wrote of the
+working tree in a directory, given the directory, then the tree before and after."""
 
 
 @dataclass(frozen=True)

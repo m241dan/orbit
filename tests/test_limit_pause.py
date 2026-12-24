@@ -37,7 +37,7 @@ from tests.agent_fakes import (
     FakeHost,
     FakeStore,
     FakeTree,
-    FakeWorkspace,
+    FakeWriteTree,
     Script,
     ScriptedLauncher,
     Source,
@@ -540,7 +540,7 @@ async def test_an_agent_at_the_limit_after_reading_its_task_doesnt_complete_it()
         claims_done,
         claims_done,
         pause=waits.pause,
-        verification=verified(steps, FakeWorkspace(*["tree"] * 5)),
+        verification=verified(steps, FakeWriteTree(*["tree"] * 5)),
     )
     launcher.turn_errors.append(LIMIT)
     first = await asyncio.wait_for(run(session, TaskSpec(prompt="a"), TaskSpec(prompt="b")), 5)
@@ -556,7 +556,7 @@ async def test_an_agent_at_the_limit_after_reading_its_task_doesnt_complete_it()
 
 async def test_an_agent_at_the_limit_after_changing_files_is_rerun_afresh_unverified() -> None:
     waits, steps, tree = Waits(), Steps(True), FakeTree()
-    workspace = FakeWorkspace("before", "edited", "again", "done")
+    workspace = FakeWriteTree("before", "edited", "again", "done")
     session, _, launcher = session_for(
         reads_then_errs,
         claims_done,
@@ -581,7 +581,7 @@ async def test_an_agent_failing_otherwise_after_reading_its_task_fails_it_and_th
     None
 ):
     session, _, launcher = session_for(
-        reads_then_errs, claims_done, verification=verified(Steps(), FakeWorkspace(*["tree"] * 3))
+        reads_then_errs, claims_done, verification=verified(Steps(), FakeWriteTree(*["tree"] * 3))
     )
     launcher.turn_errors.append("API Error: 400 bad request")
     events = await asyncio.wait_for(run(session, TaskSpec(prompt="a"), TaskSpec(prompt="b")), 5)

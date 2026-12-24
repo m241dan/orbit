@@ -33,7 +33,7 @@ from tests.agent_fakes import (
     Call,
     FakeHost,
     FakeTree,
-    FakeWorkspace,
+    FakeWriteTree,
     Script,
     ScriptedLauncher,
     Steps,
@@ -418,7 +418,7 @@ async def test_a_merge_conflict_is_its_result_and_an_event() -> None:
 
 async def test_verification_of_a_task_that_changed_nothing_is_skipped() -> None:
     traced = Traced()
-    unchanged = verified(Steps(), FakeWorkspace("a", "a"))
+    unchanged = verified(Steps(), FakeWriteTree("a", "a"))
     session = traced_session(traced, claims_done, verification=unchanged)
     await asyncio.wait_for(run(session), 5)
 

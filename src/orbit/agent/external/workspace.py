@@ -3,12 +3,11 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from orbit.agent.application.ports import Changes, Fingerprint
-from orbit.agent.domain.trees import GitFailed
+from orbit.agent.domain.trees import GitFailed, ListedFiles, WrittenTree
 from orbit.agent.external.git import GitUnavailable, git
 
 
-async def write_workspace_tree(root: Path | str) -> Fingerprint:
+async def write_workspace_tree(root: Path | str) -> WrittenTree:
     """Leave the repository's own index untouched."""
     try:
         return await _write_tree(root)
@@ -16,7 +15,7 @@ async def write_workspace_tree(root: Path | str) -> Fingerprint:
         return GitFailed()
 
 
-async def _write_tree(root: Path | str) -> Fingerprint:
+async def _write_tree(root: Path | str) -> WrittenTree:
     located = await git(root, "rev-parse", "--git-path", "index", stderr=False)
     if not located.ok:
         return GitFailed()
@@ -32,7 +31,7 @@ async def _write_tree(root: Path | str) -> Fingerprint:
         return written.text if written.ok else GitFailed()
 
 
-async def list_changed_paths(root: Path | str, before: str, after: str) -> Changes:
+async def list_changed_paths(root: Path | str, before: str, after: str) -> ListedFiles:
     try:
         listed = await git(
             root,

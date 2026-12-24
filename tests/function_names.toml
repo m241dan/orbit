@@ -828,7 +828,6 @@ nouns = [
     "orbit.agent.application.verifier:Verifier._changed",
     "orbit.agent.application.verifier:Verifier._runner",
     "orbit.agent.application.verifier:Verifier._tidily",
-    "orbit.agent.application.verifier:Verifier.fingerprint",
     "orbit.agent.application.verifier:Verifier.state_before",
     "orbit.agent.application.verifier:_pending",
     "orbit.agent.application.verifier:first_failure",

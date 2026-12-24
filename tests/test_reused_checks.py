@@ -62,7 +62,7 @@ BASH = ToolCallStarted(
 PASSED = "All verification steps passed."
 
 
-class Workspace:
+class EditedTree:
     def __init__(self) -> None:
         self.state = "edited"
 
@@ -85,7 +85,7 @@ class EventSpan(NoSpan):
         ]
 
 
-Script = Callable[[Call, Feed, Workspace], Coroutine[Any, Any, None]]
+Script = Callable[[Call, Feed, EditedTree], Coroutine[Any, Any, None]]
 """Plays the agent up to its ``complete_task``, editing the workspace it's given."""
 
 
@@ -129,7 +129,7 @@ async def verify(
     checks: tuple[VerificationStep, ...] = CHECKS,
     changed: ChangedPaths | None = None,
 ) -> Verified:
-    workspace = Workspace()
+    workspace = EditedTree()
     replies: list[Reply] = []
     events: list[Event] = []
 
@@ -165,7 +165,7 @@ async def verify(
     return Verified(steps.runs, events, span, replies)
 
 
-async def runs_every_check(call: Call, feed: Feed, workspace: Workspace) -> None:
+async def runs_every_check(call: Call, feed: Feed, workspace: EditedTree) -> None:
     await runs_checks(call, feed, CHECKS)
 
 
@@ -207,7 +207,7 @@ async def test_picked_steps_the_agent_ran_are_reused_past_one_the_change_drops()
     assert [reply.text.startswith(PASSED) for reply in verified.replies] == [True]
 
 
-async def runs_all_but_the_first(call: Call, feed: Feed, workspace: Workspace) -> None:
+async def runs_all_but_the_first(call: Call, feed: Feed, workspace: EditedTree) -> None:
     await runs_checks(call, feed, CHECKS[1:])
 
 
@@ -218,7 +218,7 @@ async def test_steps_run_without_the_first_are_all_run_again() -> None:
     assert verified.finished() == [(0, "passed"), (1, "passed"), (2, "passed")]
 
 
-async def runs_bash_after_the_checks(call: Call, feed: Feed, workspace: Workspace) -> None:
+async def runs_bash_after_the_checks(call: Call, feed: Feed, workspace: EditedTree) -> None:
     await runs_checks(call, feed, CHECKS)
     feed(BASH)
 
@@ -229,7 +229,7 @@ async def test_a_foreign_call_after_the_checks_has_every_step_run() -> None:
     assert verified.verified(3) == [STEP.name, LINT.name, TYPES.name]
 
 
-async def edits_after_the_checks(call: Call, feed: Feed, workspace: Workspace) -> None:
+async def edits_after_the_checks(call: Call, feed: Feed, workspace: EditedTree) -> None:
     await runs_checks(call, feed, CHECKS)
     workspace.state = "edited again"
 
@@ -240,7 +240,7 @@ async def test_a_change_after_the_checks_has_every_step_run() -> None:
     assert verified.verified(3) == [STEP.name, LINT.name, TYPES.name]
 
 
-async def runs_the_first_two(call: Call, feed: Feed, workspace: Workspace) -> None:
+async def runs_the_first_two(call: Call, feed: Feed, workspace: EditedTree) -> None:
     await runs_checks(call, feed, CHECKS[:2])
 
 
@@ -284,7 +284,7 @@ async def test_a_check_without_reuse_runs_every_step() -> None:
     board = TaskBoard()
     task_id = board.add(TaskSpec(prompt="a"))
     steps = Steps(True, True, True)
-    verification = Verification(steps, Workspace())
+    verification = Verification(steps, EditedTree())
     verifier = Verifier(verification, lambda: CHECKS, Tasks(board, ignore), ignore)
     verifier.images = local_step_images()
 

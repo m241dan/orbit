@@ -12,7 +12,6 @@ from orbit.agent.application.outcomes import Outcome, see_to_end, tree_failed
 from orbit.agent.application.ports import (
     CallHandler,
     ContainerPlace,
-    Fingerprint,
     HostFailed,
     Reply,
     TokenCheck,
@@ -30,7 +29,7 @@ from orbit.agent.domain.check_reuse import (
 from orbit.agent.domain.endings import BUG, STOPPED_BY_YOU
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.tools import OrbitToolNames, name_orbit_tools
-from orbit.agent.domain.trees import GitFailed, NotTaken
+from orbit.agent.domain.trees import GitFailed, NotTaken, WrittenTree
 from orbit.agent.domain.verification import StepOutcome, VerificationStep, failure_report
 from orbit.agent.external.mcp_host import is_never_issued, list_every_tool
 from orbit.protocol import (
@@ -71,7 +70,7 @@ from tests.agent_fakes import (
     Checking,
     FailingHost,
     FakeHost,
-    FakeWorkspace,
+    FakeWriteTree,
     GatedHost,
     Steps,
     board,
@@ -287,7 +286,7 @@ async def test_an_agent_whose_turn_errors_after_changes_fails_with_its_error_unv
         return "error"
 
     steps = Steps()
-    workspace = FakeWorkspace("before", "edited")
+    workspace = FakeWriteTree("before", "edited")
     session, _, launcher = session_for(errors, verification=verified(steps, workspace))
     launcher.turn_errors.append("API Error: 400 bad request")
     events = await asyncio.wait_for(run(session), 5)
@@ -321,7 +320,7 @@ async def test_an_agent_that_exits_without_claiming_done_or_changes_skips_verifi
 
     steps = Steps()
     session, _, _ = session_for(
-        just_reads, verification=verified(steps, FakeWorkspace("tree", "tree"))
+        just_reads, verification=verified(steps, FakeWriteTree("tree", "tree"))
     )
     events = await asyncio.wait_for(run(session), 5)
 
@@ -590,7 +589,7 @@ async def stops_after_a_fix_request(call: Call) -> TurnEndReason:
 
 async def test_an_agent_that_stops_without_changing_anything_falls_back_unverified() -> None:
     steps = Steps(False, True)
-    workspace = FakeWorkspace("before", "edited", "edited", "edited", "fix-before", "fixed")
+    workspace = FakeWriteTree("before", "edited", "edited", "edited", "fix-before", "fixed")
     session, _, launcher = session_for(
         stops_after_a_fix_request, passes, verification=verified(steps, workspace)
     )
@@ -603,7 +602,7 @@ async def test_an_agent_that_stops_without_changing_anything_falls_back_unverifi
 
 
 async def test_an_agent_that_stops_without_changing_anything_keeps_its_last_failure() -> None:
-    workspace = FakeWorkspace("before", "edited", "edited", "edited", "fix-before", "fixed")
+    workspace = FakeWriteTree("before", "edited", "edited", "edited", "fix-before", "fixed")
     session, _, _ = session_for(
         stops_after_a_fix_request,
         passes,
@@ -618,7 +617,7 @@ async def test_an_agent_that_stops_without_changing_anything_keeps_its_last_fail
 
 async def test_an_agent_that_stops_after_changing_files_is_verified_again() -> None:
     steps = Steps(False, True)
-    workspace = FakeWorkspace("before", "edited", "edited", "edited again", "edited again")
+    workspace = FakeWriteTree("before", "edited", "edited", "edited again", "edited again")
     session, _, launcher = session_for(
         stops_after_a_fix_request, verification=verified(steps, workspace)
     )
@@ -631,7 +630,7 @@ async def test_an_agent_that_stops_after_changing_files_is_verified_again() -> N
 
 async def test_an_agent_that_stops_after_a_failure_is_verified_again_when_git_fails() -> None:
     steps = Steps(False, True)
-    workspace = FakeWorkspace(*[GitFailed()] * 5)
+    workspace = FakeWriteTree(*[GitFailed()] * 5)
     session, _, launcher = session_for(
         stops_after_a_fix_request, verification=verified(steps, workspace)
     )
@@ -1095,8 +1094,8 @@ async def test_a_run_cancelled_while_the_host_starts_closes_its_agent_unannounce
 GIT_STATUS_FAILED = RuntimeError("git status failed")
 
 
-class BreakingWorkspace(FakeWorkspace):
-    async def __call__(self, root: str) -> Fingerprint:
+class BreakingWorkspace(FakeWriteTree):
+    async def __call__(self, root: str) -> WrittenTree:
         if not self.states:
             raise GIT_STATUS_FAILED
         return await super().__call__(root)

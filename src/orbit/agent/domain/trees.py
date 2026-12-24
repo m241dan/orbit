@@ -15,3 +15,7 @@ class NotTaken:
 Tree = str | GitFailed | NotTaken
 
 ChangedFiles = Sequence[str] | GitFailed | NotTaken
+
+WrittenTree = str | GitFailed
+
+ListedFiles = list[str] | GitFailed

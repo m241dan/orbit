@@ -5,7 +5,7 @@ import pytest
 
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.planner import PlannerChat
-from orbit.agent.application.ports import Workspace
+from orbit.agent.application.ports import WriteTree
 from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.usage_monitor import UsageMonitor
 from orbit.agent.application.work_turns import WorkTurns
@@ -217,9 +217,9 @@ RUN_IN_CONTAINERS = build_step_runner(ContainerSpawner(LocalRuntime()))
 def verified(
     steps: Sequence[VerificationStep],
     fallback_fixes: int = MAX_FALLBACK_FIXES,
-    workspace: Workspace | None = None,
+    write_tree: WriteTree | None = None,
 ) -> Checking:
-    return checking(tuple(steps), RUN_IN_CONTAINERS, workspace, fallback_fixes)
+    return checking(tuple(steps), RUN_IN_CONTAINERS, write_tree, fallback_fixes)
 
 
 FAILING_STEP = VerificationStep(

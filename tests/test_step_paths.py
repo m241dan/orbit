@@ -5,7 +5,6 @@ from typing import Any
 import pytest
 
 from orbit.agent.application.agent_run import AgentRun
-from orbit.agent.application.ports import Changes, Fingerprint
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verification, Verifier
 from orbit.agent.application.workspace_host import WorkspaceHost
@@ -13,7 +12,14 @@ from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.config import load_config
 from orbit.agent.domain.config_errors import ConfigError
-from orbit.agent.domain.trees import ChangedFiles, GitFailed, NotTaken, Tree
+from orbit.agent.domain.trees import (
+    ChangedFiles,
+    GitFailed,
+    ListedFiles,
+    NotTaken,
+    Tree,
+    WrittenTree,
+)
 from orbit.agent.domain.verification import (
     FixTarget,
     VerificationStep,
@@ -34,7 +40,7 @@ from tests.agent_fakes import (
     RUN_PLACE,
     Call,
     Checking,
-    FakeWorkspace,
+    FakeWriteTree,
     Script,
     Steps,
     board,
@@ -109,11 +115,11 @@ def test_a_glob_no_git_path_can_match_is_refused_naming_the_step(glob: str) -> N
 class FakeChangedPaths:
     """Reports ``paths`` as those changed between any two trees, recording each ask."""
 
-    def __init__(self, paths: Changes) -> None:
+    def __init__(self, paths: ListedFiles) -> None:
         self.paths = paths
         self.asked: list[tuple[str, str, str]] = []
 
-    async def __call__(self, root: str, before: str, after: str) -> Changes:
+    async def __call__(self, root: str, before: str, after: str) -> ListedFiles:
         self.asked.append((root, before, after))
         return self.paths
 
@@ -127,11 +133,11 @@ class Lane:
         checks: tuple[VerificationStep, ...],
         steps: Steps,
         changed: FakeChangedPaths,
-        *trees: Fingerprint,
+        *trees: WrittenTree,
     ) -> None:
         self.published: list[Event] = []
         self.tasks = Tasks(TaskBoard(), self.publish)
-        verification = Verification(steps, FakeWorkspace(*trees), changed_paths=changed)
+        verification = Verification(steps, FakeWriteTree(*trees), changed_paths=changed)
         self.verifier = Verifier(verification, lambda: checks, self.tasks, self.publish)
         self.verifier.images = local_step_images()
 
@@ -256,7 +262,7 @@ async def test_without_a_way_to_tell_the_changes_every_step_runs() -> None:
         published.append(event)
 
     tasks = Tasks(TaskBoard(), publish)
-    verification = Verification(steps, FakeWorkspace("after"))
+    verification = Verification(steps, FakeWriteTree("after"))
     verifier = Verifier(verification, lambda: (B, C), tasks, publish)
     verifier.images = local_step_images()
     task_id = tasks.board.add(TaskSpec(prompt="Do it."))
@@ -290,7 +296,7 @@ class ChangesSinceStart(FakeChangedPaths):
     def __init__(self) -> None:
         super().__init__(GitFailed())
 
-    async def __call__(self, root: str, before: str, after: str) -> Changes:
+    async def __call__(self, root: str, before: str, after: str) -> ListedFiles:
         self.asked.append((root, before, after))
         return TASK_CHANGES if before == "t0" else ["src/a.py"]
 
@@ -376,7 +382,7 @@ def runs_checks(*steps: VerificationStep, replies: list[str]) -> Script:
 
 
 async def ask_for_checks(
-    changed: FakeChangedPaths, tree: Fingerprint, before: Tree = "before"
+    changed: FakeChangedPaths, tree: WrittenTree, before: Tree = "before"
 ) -> list[str]:
     replies: list[str] = []
     lane = Lane((B, C), Steps(*[True] * 9), changed, *[tree] * 9)
