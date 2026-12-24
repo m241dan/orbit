@@ -2,6 +2,7 @@
 
 ## 2026-12-24
 
+- Quick checks runs the function-name, parameter-limit and docs-links tests (`tests/test_contracts.py`, `tests/test_parameter_limit.py`, `tests/test_docs_links.py`), so a name or parameter failure shows in seconds rather than after the unit tests; the `Web names and docs links` step, which ran two of them for the web app, its docs and the log, is gone, leaving orbit five task checks ([Verification steps](verification/steps.md)).
 - Plan [Cut wasted checks and reviews](plans/00096-feature-cut-wasted-checks-and-reviews.md) is recorded: the naming, parameter-limit and docs-links tests move into Quick checks, coders are told where the verb list is, each Claude run's usage is counted once with its subagents', and orbit's own knowledge sweep runs every 300 landings.
 - The planner can read the files sent to it again: since turns run in containers, the uploads are outside its working directory, where Claude Code's `--restricted` refused to read them, as it did a pair's contract; orbit now names both with `--add-dir` ([Running agents on Claude Code](runtimes/claude.md)).
 - The web app lists every workspace, a batch's among them: one in a batch was left out of the nav and the workspace picker until the batch was deleted, even once it had finished ([Batches in the web app](web/batches.md)).

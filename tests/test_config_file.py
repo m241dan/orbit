@@ -1172,6 +1172,8 @@ ORBITS_OWN_STEPS = [
             "uv run lint-imports",
             "uv run lizard src tests web/src web/e2e web/e2e-stack"
             " -x '*/generated.ts' -w -C 6 -L 100",
+            "uv run pytest -n 0 -q tests/test_contracts.py tests/test_parameter_limit.py"
+            " tests/test_docs_links.py",
         ),
     ),
     (
@@ -1183,10 +1185,6 @@ ORBITS_OWN_STEPS = [
             "npm --prefix web run typecheck",
             "npm --prefix web run protocol:check",
         ),
-    ),
-    (
-        "Web names and docs links",
-        ("uv", "run", "pytest", "tests/test_contracts.py", "tests/test_docs_links.py"),
     ),
     ("Unit tests with 100% coverage", ("uv", "run", "pytest", "--cov", "--cov-fail-under=100")),
     ("Web tests with 100% coverage", ("npm", "--prefix", "web", "run", "test")),
@@ -1228,10 +1226,10 @@ PYTHON_PATHS = (
     "web/src/link/**",
 )
 
-WEB_READ_PATHS = ("web/**", "docs/web/**", "docs/log.md")
+QUICK_READ_PATHS = ("web/**", "docs/web/**", "docs/log.md")
 
 
-def test_orbit_verifies_itself_with_its_six_steps_quick_ones_first(config_dir: Path) -> None:
+def test_orbit_verifies_itself_with_its_five_steps_quick_ones_first(config_dir: Path) -> None:
     root = Path(__file__).parent.parent
     steps = read_config(str(root), config_dir).verification.steps
     assert [(s.name, s.command) for s in steps if s.set is None] == ORBITS_OWN_STEPS
@@ -1243,14 +1241,13 @@ def test_orbit_runs_its_web_steps_only_for_the_web_app_or_schema(config_dir: Pat
     narrowed = {s.name: s.paths for s in steps if s.paths}
     assert narrowed == {
         "Web quick checks": WEB_PATHS,
-        "Web names and docs links": WEB_READ_PATHS,
         "Unit tests with 100% coverage": PYTHON_PATHS,
         "Web tests with 100% coverage": WEB_PATHS,
         "Web browser tests (Playwright)": WEB_PATHS,
     }
 
 
-def test_every_tracked_file_is_checked_by_the_unit_tests_or_the_web_read_step() -> None:
+def test_every_tracked_file_is_checked_by_the_unit_tests_or_read_by_the_quick_checks() -> None:
     root = Path(__file__).parent.parent
     listed = subprocess.run(
         ["git", "-C", str(root), "ls-files"], capture_output=True, text=True, check=True
@@ -1260,7 +1257,7 @@ def test_every_tracked_file_is_checked_by_the_unit_tests_or_the_web_read_step() 
     missed = [
         path
         for path in tracked
-        if not any(matches_path(glob, path) for glob in PYTHON_PATHS + WEB_READ_PATHS)
+        if not any(matches_path(glob, path) for glob in PYTHON_PATHS + QUICK_READ_PATHS)
     ]
     assert missed == []
 

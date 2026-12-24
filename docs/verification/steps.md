@@ -216,7 +216,7 @@ whatever their `paths`.
 
 ## Orbit's own steps
 
-Orbit's own [`.orbit/config.toml`](../../.orbit/config.toml) lists nine. Six run as every task's
+Orbit's own [`.orbit/config.toml`](../../.orbit/config.toml) lists eight. Five run as every task's
 checks, quick ones first so a failure shows up in seconds; the three `Web` steps that run the web
 app's own tools carry `paths = ["web/**", "schema/**"]`, so only a task changing the web app or the
 schema runs them (see [The web app's code](../development/web-frontend.md)). The two quick steps
@@ -233,24 +233,26 @@ sees all it has to fix at once:
      Every function, tests and the web app's included, its browser journeys and full-stack test
      too, must have a cyclomatic complexity of at most 6 and at most 100 lines. The limit of 5
      parameters is held by a test rather than Lizard: `tests/test_parameter_limit.py`, which the
-     unit tests run, parses every function in `src` and `tests`, leaving out a method's `self` or
-     `cls` and a bare `*`; a CLI command, in `orbit.cli` or `orbit.__main__`, may pass it with
+     next command and the unit tests run, parses every function in `src` and `tests`, leaving out
+     a method's `self` or `cls` and a bare `*`; a CLI command, in `orbit.cli` or `orbit.__main__`, may pass it with
      `# #lizard forgives(parameter_count): <why>` on its signature.
+   - `uv run pytest -n 0 -q tests/test_contracts.py tests/test_parameter_limit.py
+     tests/test_docs_links.py`, the function-name, parameter-limit and docs-links tests, so a name
+     or parameter failure shows in seconds; with no `paths`, they also read the web app's sources,
+     its docs and the log, which the unit tests' paths leave out.
 2. Web quick checks: `npm --prefix web run lint`, Biome's lint and format; `npm --prefix web run
    typecheck`; and `npm --prefix web run protocol:check`, failing when
    `web/src/protocol/generated.ts` differs from what the schema generates.
-3. Web names and docs links: `uv run pytest tests/test_contracts.py tests/test_docs_links.py`,
-    for a change under `web/`, under `docs/web/` or to `docs/log.md`: the two test files that
-    read the web app's sources and every doc's links, which the unit tests run too.
-4. Unit tests with 100% coverage: `uv run pytest --cov --cov-fail-under=100`, for every path
+3. Unit tests with 100% coverage: `uv run pytest --cov --cov-fail-under=100`, for every path
     but the web app's own: its `paths` list each top-level directory but `web/`, the root's
     files, the docs but `docs/web/` and `docs/log.md`, and what Python's tests read of the web
     app, `web/package.json`, `web/package-lock.json` and `web/src/link/`. A task that changes
     only the web app, its docs and the log skips it, the longest check in the
-    habitat; `tests/test_config_file.py` holds every tracked file to these paths or step 3's,
+    habitat; `tests/test_config_file.py` holds every tracked file to these paths or to the
+    web app's and log files Quick checks' tests read (`web/**`, `docs/web/**`, `docs/log.md`),
     so a new top-level directory fails until it is listed.
-5. Web tests with 100% coverage: `npm --prefix web run test`
-6. Web browser tests (Playwright): `npm --prefix web run e2e`, the web app's browser journeys in
+4. Web tests with 100% coverage: `npm --prefix web run test`
+5. Web browser tests (Playwright): `npm --prefix web run e2e`, the web app's browser journeys in
     headless Chromium, which needs Chromium's system libraries on the checking machine (see
     [The web app's code](../development/web-frontend.md#browser-tests)).
 

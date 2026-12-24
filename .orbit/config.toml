@@ -33,7 +33,9 @@
 # side in one container, every failure shown: lint, format, the docs bundle's front matter and
 # links as okf-base.yaml sets out, strict types, import contracts, and every function's cyclomatic
 # complexity, at most 6, and length, at most 100 lines, the web app's included but its generated
-# protocol types. tests/test_parameter_limit.py, rather than Lizard, holds the limit of 5 parameters.
+# protocol types. It also runs the function-name, parameter-limit and docs-links tests, so a name or
+# parameter failure shows in seconds: tests/test_parameter_limit.py, rather than Lizard, holds the
+# limit of 5 parameters.
 [[verification.steps]]
 name = "Quick checks"
 command = [
@@ -44,6 +46,7 @@ command = [
     "uv run mypy",
     "uv run lint-imports",
     "uv run lizard src tests web/src web/e2e web/e2e-stack -x '*/generated.ts' -w -C 6 -L 100",
+    "uv run pytest -n 0 -q tests/test_contracts.py tests/test_parameter_limit.py tests/test_docs_links.py",
 ]
 
 # The web app's lint and format (Biome's in CI mode), its strict TypeScript, and its protocol
@@ -58,17 +61,10 @@ command = [
 ]
 paths = ["web/**", "schema/**"]
 
-# The two test files that read what the unit tests' paths leave out: the web app's function
-# names and the links of every doc. The unit tests run them too.
-[[verification.steps]]
-name = "Web names and docs links"
-command = ["uv", "run", "pytest", "tests/test_contracts.py", "tests/test_docs_links.py"]
-paths = ["web/**", "docs/web/**", "docs/log.md"]
-
 # The slowest check, run for every path but the web app's own (web/, less the files Python's tests
 # read: its package files and web/src/link), the web app's docs (docs/web/) and the log.
-# tests/test_config_file.py holds every tracked file to these paths or to those of
-# "Web names and docs links" above. A check to run less often would join a named set, which a
+# tests/test_config_file.py holds every tracked file to these paths, or to the web app's and log
+# files Quick checks' tests read. A check to run less often would join a named set, which a
 # trigger runs:
 # set = "<name>"
 [[verification.steps]]
