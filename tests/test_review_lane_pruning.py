@@ -135,3 +135,37 @@ async def test_removing_a_review_with_a_batch_but_no_job_ends_its_batch_and_forg
     snapshot = lane.snapshot()
     await session.close()
     assert (snapshot.planner.batches, snapshot.batches) == ({}, {})
+
+
+JOB_ONLY_TEMPLATED = LaneSnapshot(
+    planner=PlannerSnapshot(next_batch=2),
+    jobs={"2": JOB_ONLY_REVIEW},
+    templates={"2": ReviewTemplate("Review {commit}.", {"commit": "c3"})},
+)
+
+
+async def removed_job_only_lane() -> tuple[WorkspaceHost, ReviewLane]:
+    session, _, _ = session_for(tree=FakeTree(), review=True)
+    board = board_of(session)
+    board.restore((task("1", CODER, "completed"), task("2", "reviewer", "pending")))
+    lane = lane_of(session)
+    lane.load(JOB_ONLY_TEMPLATED)
+    removed = board.get("2")
+    board.remove("2")
+    await lane.removed("2", removed)
+    return session, lane
+
+
+async def test_removing_a_review_with_a_job_but_no_batch_forgets_its_template() -> None:
+    session, lane = await removed_job_only_lane()
+    snapshot = lane.snapshot()
+    await session.close()
+    assert snapshot.templates == {}
+
+
+async def test_a_removed_review_with_a_job_but_no_batch_is_forgotten_by_pruning() -> None:
+    session, lane = await removed_job_only_lane()
+    await lane.ended(board_of(session).get("1"))
+    snapshot = lane.snapshot()
+    await session.close()
+    assert (snapshot.jobs, snapshot.batches, snapshot.templates) == ({}, {}, {})

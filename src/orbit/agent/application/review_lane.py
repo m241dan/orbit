@@ -533,14 +533,14 @@ class ReviewLane:
         """Task ``task_id``, which was ``state``, was taken off the board. A review's batch ends as
         if it suggested nothing, or, for a task of a review that keeps a group, the task counts as
         ended; any other task leaves its batch."""
-        self._change(task_id, lambda booking: replace(booking, shown_job=None))
+        self._change(
+            task_id, lambda booking: replace(booking, shown_job=None, cause=None, template=None)
+        )
         batch = self._find_booking(task_id).batch
         if batch is None:
             await self._queue(self.planner.removed(state))
             return
-        self._change(
-            task_id, lambda booking: replace(_clear_booking(booking), cause=None, template=None)
-        )
+        self._change(task_id, _clear_booking)
         group = self._group_by_batch.get(batch)
         if group is not None and self.planner.filling(batch):
             await self._settle(batch, end_task_in(group, task_id), "published")
