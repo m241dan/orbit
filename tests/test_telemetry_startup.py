@@ -653,7 +653,7 @@ def _handler(received: Received) -> type[BaseHTTPRequestHandler]:
 def collector() -> Iterator[tuple[str, Received]]:
     received = Received()
     server = ThreadingHTTPServer(("127.0.0.1", 0), _handler(received))
-    thread = Thread(target=server.serve_forever, daemon=True)
+    thread = Thread(target=server.serve_forever, args=(0.01,), daemon=True)
     thread.start()
     yield f"http://127.0.0.1:{server.server_address[1]}", received
     server.shutdown()

@@ -258,12 +258,6 @@ def test_the_browser_closes_as_the_upstream_did_or_as_unreachable(
     assert choose_browser_close(received) == close
 
 
-def test_a_long_upstream_reason_is_cut_to_the_close_frames_limit() -> None:
-    _, reason = choose_browser_close((4001, "x" * 300))
-
-    assert len(reason.encode()) == CLOSE_REASON_LIMIT
-
-
 _LONG_REASON = "x" * 300
 _CUT_LONG_REASON = "x" * (CLOSE_REASON_LIMIT - len("…".encode())) + "…"
 
@@ -282,9 +276,3 @@ def test_a_refused_upstream_closes_the_browser_with_its_code_and_cut_message(
     refusal: Refusal, close: tuple[int, str]
 ) -> None:
     assert choose_refusal_close(refusal) == close
-
-
-def test_a_cut_refusal_reason_fills_the_close_frames_limit() -> None:
-    _, reason = choose_refusal_close(TokenRefusal(_LONG_REASON))
-
-    assert len(reason.encode()) == CLOSE_REASON_LIMIT

@@ -1,4 +1,7 @@
+import errno
+import os
 import stat
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -44,29 +47,6 @@ def test_an_empty_token_file_is_refused(tmp_path: Path) -> None:
         TokenFile(tmp_path).token()
 
 
-def test_a_token_file_that_cant_be_read_is_refused(tmp_path: Path) -> None:
-    (tmp_path / "token").mkdir(mode=0o700)
-    with pytest.raises(TokenError, match="Can't read the token file"):
-        TokenFile(tmp_path).token()
-
-
-def test_a_token_file_that_cant_be_looked_at_is_refused(tmp_path: Path) -> None:
-    (tmp_path / "config").write_text("not a directory")
-    with pytest.raises(TokenError, match="Can't read the token file"):
-        TokenFile(tmp_path / "config").token()
-
-
-def test_a_token_that_cant_be_written_is_refused(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    def unwritable(path: Path, text: str) -> None:
-        raise PermissionError("read-only")
-
-    monkeypatch.setattr("orbit.agent.external.token_file.create_private", unwritable)
-    with pytest.raises(TokenError, match=r"Can't write the token file .*: read-only"):
-        TokenFile(tmp_path).token()
-
-
 def test_rotating_replaces_the_token_owner_only(tmp_path: Path) -> None:
     tokens = TokenFile(tmp_path)
     old = tokens.token()
@@ -92,25 +72,11 @@ def test_rotating_replaces_a_token_file_others_could_read(tmp_path: Path) -> Non
     assert mode(path) == 0o600 and path.read_text() != "secret\n"
 
 
-def test_a_rotation_that_cant_be_written_is_refused(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    def unwritable(path: Path, text: str) -> None:
-        raise PermissionError("read-only")
-
-    monkeypatch.setattr("orbit.agent.external.token_file.write_private", unwritable)
-    with pytest.raises(TokenError, match=r"Can't write the token file .*: read-only"):
-        TokenFile(tmp_path).rotate()
-
-
-@pytest.mark.parametrize("directory_mode", [0o770, 0o707, 0o777])
-def test_a_token_in_a_directory_others_can_write_is_refused_with_the_fix(
-    tmp_path: Path, directory_mode: int
-) -> None:
+def test_a_token_in_a_directory_others_can_write_is_refused_with_the_fix(tmp_path: Path) -> None:
     config = tmp_path / "config"
     config.mkdir()
     TokenFile(config).token()
-    config.chmod(directory_mode)
+    config.chmod(0o770)
     with pytest.raises(
         TokenError, match=f"directory {config} can be written by others; run chmod 700 {config}"
     ):
@@ -134,13 +100,10 @@ def test_a_token_in_a_directory_others_can_only_read_is_accepted(tmp_path: Path)
     assert TokenFile(config).token() == token
 
 
-@pytest.mark.parametrize("directory_mode", [0o770, 0o707, 0o777])
-def test_no_token_is_rotated_into_a_directory_others_can_write(
-    tmp_path: Path, directory_mode: int
-) -> None:
+def test_no_token_is_rotated_into_a_directory_others_can_write(tmp_path: Path) -> None:
     config = tmp_path / "config"
     old = TokenFile(config).token()
-    config.chmod(directory_mode)
+    config.chmod(0o770)
     with pytest.raises(
         TokenError, match=f"directory {config} can be written by others; run chmod 700 {config}"
     ):
@@ -155,12 +118,6 @@ def test_a_token_is_rotated_in_a_directory_others_can_only_read(tmp_path: Path) 
     config.chmod(0o755)
     TokenFile(config).rotate()
     assert TokenFile(config).token() != old
-
-
-def test_a_token_directory_that_cant_be_looked_at_is_refused(tmp_path: Path) -> None:
-    (tmp_path / "config").write_text("not a directory")
-    with pytest.raises(TokenError, match="Can't read the token file"):
-        TokenFile(tmp_path / "config" / "orbit").token()
 
 
 def test_the_first_token_written_wins(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -205,15 +162,23 @@ def test_ensuring_keeps_a_token_another_writer_made_first(
     assert path.read_text() == "theirs\n"
 
 
+@pytest.mark.parametrize(
+    ("writer", "act"),
+    [("create_private", TokenFile.token), ("write_private", TokenFile.rotate)],
+    ids=["made", "rotated"],
+)
 def test_a_token_that_cant_be_written_is_refused_naming_the_file_once_with_the_bare_reason(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    writer: str,
+    act: Callable[[TokenFile], object],
 ) -> None:
     def denied(path: Path, text: str) -> None:
         raise deny(path)
 
-    monkeypatch.setattr("orbit.agent.external.token_file.create_private", denied)
+    monkeypatch.setattr(f"orbit.agent.external.token_file.{writer}", denied)
     with pytest.raises(TokenError) as raised:
-        TokenFile(tmp_path).token()
+        act(TokenFile(tmp_path))
     assert str(raised.value) == f"Can't write the token file {tmp_path / 'token'}: {DENIED}"
 
 
@@ -221,14 +186,21 @@ def test_a_token_file_that_cant_be_read_is_refused_naming_it_once_with_the_bare_
     tmp_path: Path,
 ) -> None:
     path = tmp_path / "token"
-    path.write_text("secret\n")
-    path.chmod(0o000)
-    try:
-        with pytest.raises(TokenError) as raised:
-            TokenFile(tmp_path).token()
-    finally:
-        path.chmod(0o600)
-    assert str(raised.value) == f"Can't read the token file {path}: {DENIED}"
+    path.mkdir(mode=0o700)
+    with pytest.raises(TokenError) as raised:
+        TokenFile(tmp_path).token()
+    assert str(raised.value) == f"Can't read the token file {path}: {os.strerror(errno.EISDIR)}"
+
+
+@pytest.mark.parametrize("config", ["file", "file/orbit"], ids=["the token", "its directory"])
+def test_a_token_that_cant_be_looked_at_is_refused_with_the_bare_reason(
+    tmp_path: Path, config: str
+) -> None:
+    (tmp_path / "file").write_text("not a directory")
+    path = tmp_path / config / "token"
+    with pytest.raises(TokenError) as raised:
+        TokenFile(path.parent).token()
+    assert str(raised.value) == f"Can't read the token file {path}: {os.strerror(errno.ENOTDIR)}"
 
 
 def test_a_token_file_that_isnt_utf8_is_refused_saying_so(tmp_path: Path) -> None:

@@ -3,6 +3,7 @@ import sqlite3
 import time
 from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -216,60 +217,99 @@ async def test_a_store_that_fails_to_open_closes_its_connection(
     assert store_threads() == []
 
 
-async def test_a_version_4_database_upgrades_with_no_workspace_served(
-    monkeypatch: pytest.MonkeyPatch, state: Path, workspace: Path
+type MakeOld = Callable[[int, str | None], None]
+
+
+@pytest.fixture
+def make_old(monkeypatch: pytest.MonkeyPatch, state: Path, workspace: Path) -> MakeOld:
+    """Leaves a database of a version with the workspace registered, and the row an insert adds
+    given the workspace's id."""
+
+    def make(version: int, insert: str | None) -> None:
+        with monkeypatch.context() as patched:
+            patched.setattr(sqlite_schema, "MIGRATIONS", MIGRATIONS[:version])
+            with closing(sqlite_schema.open_database(state / "orbit.db")) as connection:
+                workspace_id = register(connection, workspace.resolve(), None).workspace_id
+                if insert is not None:
+                    connection.execute(insert, (workspace_id,))
+
+    return make
+
+
+@dataclass(frozen=True)
+class Upgrade:
+    version: int
+    query: str
+    row: tuple[object, ...]
+    insert: str | None = None
+
+
+UPGRADES = (
+    Upgrade(4, "SELECT served FROM workspaces", (0,)),
+    Upgrade(5, "SELECT managed FROM workspaces", (0,)),
+    Upgrade(6, "SELECT (SELECT count(*) FROM usage), count(*) FROM workspaces", (0, 1)),
+    Upgrade(8, "SELECT count(*) FROM record_moves", (0,)),
+    Upgrade(
+        9,
+        "SELECT cost_usd, credits FROM usage",
+        (0.5, 0),
+        insert="INSERT INTO usage VALUES (?, 's', 'coder', NULL, 1, 2, 3, 4, 0.5, 'then')",
+    ),
+    Upgrade(10, "SELECT count(*) FROM reports", (0,)),
+    Upgrade(20, "SELECT (SELECT count(*) FROM habitats), count(*) FROM habitat_proofs", (0, 0)),
+    Upgrade(
+        21,
+        "SELECT (SELECT count(*) FROM task_pairs), (SELECT count(*) FROM contracts),"
+        " count(*) FROM peer_messages",
+        (0, 0, 0),
+    ),
+)
+
+
+@pytest.mark.parametrize("upgrade", UPGRADES, ids=lambda upgrade: f"version {upgrade.version}")
+async def test_an_older_database_upgrades_to_the_newest_version_keeping_its_rows(
+    make_old: MakeOld, state: Path, upgrade: Upgrade
 ) -> None:
-    with monkeypatch.context() as patched:
-        patched.setattr(sqlite_schema, "MIGRATIONS", MIGRATIONS[:4])
-        connection = sqlite_schema.open_database(state / "orbit.db")
-        register(connection, workspace.resolve(), None)
-        connection.close()
-    store = await SqliteStore.open(state)
-    await store.close()
+    make_old(upgrade.version, upgrade.insert)
+    await (await SqliteStore.open(state)).close()
     with database(state) as connection:
         assert connection.execute("SELECT max(version) FROM schema_version").fetchone() == (
             len(MIGRATIONS),
         )
-        assert connection.execute("SELECT path, served FROM workspaces").fetchall() == [
-            (str(workspace), 0)
-        ]
+        assert connection.execute(upgrade.query).fetchall() == [upgrade.row]
 
 
-async def test_a_version_5_database_upgrades_to_6_with_no_workspace_managed(
-    monkeypatch: pytest.MonkeyPatch, state: Path, workspace: Path
+@pytest.mark.parametrize(
+    "reviews",
+    [
+        (12, "4", SuperReviewCount(4)),
+        (13, "4, 'abc'", SuperReviewCount(4, "abc", 0, {})),
+        (14, "4, 'abc', 1, '{}'", SuperReviewCount(4, "abc", 1, {})),
+        (
+            17,
+            "4, 'abc', 1, '{}', '[]', '{}'",
+            SuperReviewCount(4, "abc", 1, {}, KnowledgeCount()),
+        ),
+    ],
+)
+async def test_an_older_databases_review_counts_upgrade_with_what_it_lacks_empty(
+    make_old: MakeOld, state: Path, workspace: Path, reviews: tuple[int, str, SuperReviewCount]
 ) -> None:
-    with monkeypatch.context() as patched:
-        patched.setattr(sqlite_schema, "MIGRATIONS", MIGRATIONS[:5])
-        connection = sqlite_schema.open_database(state / "orbit.db")
-        register(connection, workspace.resolve(), None)
-        connection.close()
-    store = await SqliteStore.open(state)
-    await store.close()
-    with database(state) as connection:
-        assert connection.execute("SELECT max(version) FROM schema_version").fetchone() == (
-            len(MIGRATIONS),
-        )
-        assert connection.execute("SELECT path, managed FROM workspaces").fetchall() == [
-            (str(workspace), 0)
-        ]
+    version, values, count = reviews
+    make_old(version, f"INSERT INTO reviews VALUES (?, {values})")
+    view = await open_view(state, workspace)
+    try:
+        assert await view.review_count() == count
+        assert await view.merge_holds() == ()
+    finally:
+        await view.close()
 
 
-async def test_a_version_6_database_upgrades_to_7_with_no_usage_recorded(
-    monkeypatch: pytest.MonkeyPatch, state: Path, workspace: Path
-) -> None:
-    with monkeypatch.context() as patched:
-        patched.setattr(sqlite_schema, "MIGRATIONS", MIGRATIONS[:6])
-        connection = sqlite_schema.open_database(state / "orbit.db")
-        register(connection, workspace.resolve(), None)
-        connection.close()
-    store = await SqliteStore.open(state)
-    await store.close()
-    with database(state) as connection:
-        assert connection.execute("SELECT max(version) FROM schema_version").fetchone() == (
-            len(MIGRATIONS),
+def test_a_pairs_tables_arent_a_workspaces(state: Path) -> None:
+    with closing(sqlite_schema.open_database(state / "orbit.db")) as connection:
+        assert not {"task_pairs", "contracts", "peer_messages"} & set(
+            sqlite_schema.workspace_tables(connection)
         )
-        assert connection.execute("SELECT count(*) FROM usage").fetchone() == (0,)
-        assert connection.execute("SELECT path FROM workspaces").fetchall() == [(str(workspace),)]
 
 
 async def test_a_version_7_database_upgrades_to_8_stamping_the_served_workspaces(
@@ -302,114 +342,6 @@ async def test_a_version_7_database_upgrades_to_8_stamping_the_served_workspaces
     )
 
 
-async def test_a_version_8_database_upgrades_to_9_with_no_record_moved(
-    monkeypatch: pytest.MonkeyPatch, state: Path, workspace: Path
-) -> None:
-    with monkeypatch.context() as patched:
-        patched.setattr(sqlite_schema, "MIGRATIONS", MIGRATIONS[:8])
-        connection = sqlite_schema.open_database(state / "orbit.db")
-        register(connection, workspace.resolve(), None)
-        connection.close()
-    store = await SqliteStore.open(state)
-    await store.close()
-    with database(state) as connection:
-        assert connection.execute("SELECT max(version) FROM schema_version").fetchone() == (
-            len(MIGRATIONS),
-        )
-        assert connection.execute("SELECT count(*) FROM record_moves").fetchone() == (0,)
-
-
-async def test_a_version_9_database_upgrades_to_10_with_no_credits_spent_by_its_turns(
-    monkeypatch: pytest.MonkeyPatch, state: Path, workspace: Path
-) -> None:
-    with monkeypatch.context() as patched:
-        patched.setattr(sqlite_schema, "MIGRATIONS", MIGRATIONS[:9])
-        connection = sqlite_schema.open_database(state / "orbit.db")
-        workspace_id = register(connection, workspace.resolve(), None).workspace_id
-        connection.execute(
-            "INSERT INTO usage VALUES (?, 's', 'coder', NULL, 1, 2, 3, 4, 0.5, 'then')",
-            (workspace_id,),
-        )
-        connection.close()
-    store = await SqliteStore.open(state)
-    await store.close()
-    with database(state) as connection:
-        assert connection.execute("SELECT max(version) FROM schema_version").fetchone() == (
-            len(MIGRATIONS),
-        )
-        assert connection.execute("SELECT cost_usd, credits FROM usage").fetchall() == [(0.5, 0)]
-
-
-async def test_a_version_10_database_upgrades_with_no_reports(
-    monkeypatch: pytest.MonkeyPatch, state: Path, workspace: Path
-) -> None:
-    with monkeypatch.context() as patched:
-        patched.setattr(sqlite_schema, "MIGRATIONS", MIGRATIONS[:10])
-        connection = sqlite_schema.open_database(state / "orbit.db")
-        register(connection, workspace.resolve(), None)
-        connection.close()
-    store = await SqliteStore.open(state)
-    await store.close()
-    with database(state) as connection:
-        assert connection.execute("SELECT max(version) FROM schema_version").fetchone() == (
-            len(MIGRATIONS),
-        )
-        assert connection.execute("SELECT count(*) FROM reports").fetchone() == (0,)
-
-
-async def test_a_version_13_database_upgrades_its_review_counts_with_no_sample_record(
-    monkeypatch: pytest.MonkeyPatch, state: Path, workspace: Path
-) -> None:
-    with monkeypatch.context() as patched:
-        patched.setattr(sqlite_schema, "MIGRATIONS", MIGRATIONS[:13])
-        connection = sqlite_schema.open_database(state / "orbit.db")
-        workspace_id = register(connection, workspace.resolve(), None).workspace_id
-        connection.execute("INSERT INTO reviews VALUES (?, 4, 'abc')", (workspace_id,))
-        connection.close()
-    view = await open_view(state, workspace)
-    try:
-        assert await view.review_count() == SuperReviewCount(4, "abc", 0, {})
-    finally:
-        await view.close()
-
-
-async def test_a_version_14_database_upgrades_its_review_counts_with_no_merge_holds(
-    monkeypatch: pytest.MonkeyPatch, state: Path, workspace: Path
-) -> None:
-    with monkeypatch.context() as patched:
-        patched.setattr(sqlite_schema, "MIGRATIONS", MIGRATIONS[:14])
-        connection = sqlite_schema.open_database(state / "orbit.db")
-        workspace_id = register(connection, workspace.resolve(), None).workspace_id
-        connection.execute("INSERT INTO reviews VALUES (?, 4, 'abc', 1, '{}')", (workspace_id,))
-        connection.close()
-    view = await open_view(state, workspace)
-    try:
-        assert await view.merge_holds() == ()
-        assert await view.review_count() == SuperReviewCount(4, "abc", 1, {})
-    finally:
-        await view.close()
-
-
-async def test_a_version_12_database_upgrades_its_review_counts_with_no_last_super_commit(
-    monkeypatch: pytest.MonkeyPatch, state: Path, workspace: Path
-) -> None:
-    with monkeypatch.context() as patched:
-        patched.setattr(sqlite_schema, "MIGRATIONS", MIGRATIONS[:12])
-        connection = sqlite_schema.open_database(state / "orbit.db")
-        workspace_id = register(connection, workspace.resolve(), None).workspace_id
-        connection.execute("INSERT INTO reviews VALUES (?, 4)", (workspace_id,))
-        connection.close()
-    view = await open_view(state, workspace)
-    try:
-        assert await view.review_count() == SuperReviewCount(4)
-    finally:
-        await view.close()
-    with database(state) as connection:
-        assert connection.execute("SELECT max(version) FROM schema_version").fetchone() == (
-            len(MIGRATIONS),
-        )
-
-
 @contextmanager
 def scratch() -> Iterator[sqlite3.Connection]:
     with closing(sqlite3.connect(":memory:", isolation_level=None)) as connection:
@@ -424,24 +356,6 @@ def test_a_transaction_whose_block_raises_is_rolled_back() -> None:
             raise RuntimeError("broke")
         assert not connection.in_transaction
         assert connection.execute("SELECT count(*) FROM t").fetchone() == (0,)
-
-
-async def test_a_version_17_database_upgrades_its_review_counts_with_no_knowledge_count(
-    monkeypatch: pytest.MonkeyPatch, state: Path, workspace: Path
-) -> None:
-    with monkeypatch.context() as patched:
-        patched.setattr(sqlite_schema, "MIGRATIONS", MIGRATIONS[:17])
-        connection = sqlite_schema.open_database(state / "orbit.db")
-        workspace_id = register(connection, workspace.resolve(), None).workspace_id
-        connection.execute(
-            "INSERT INTO reviews VALUES (?, 4, 'abc', 1, '{}', '[]', '{}')", (workspace_id,)
-        )
-        connection.close()
-    view = await open_view(state, workspace)
-    try:
-        assert await view.review_count() == SuperReviewCount(4, "abc", 1, {}, KnowledgeCount())
-    finally:
-        await view.close()
 
 
 async def test_a_version_18_database_upgrades_to_keep_batches(
@@ -459,43 +373,6 @@ async def test_a_version_18_database_upgrades_to_keep_batches(
     with database(state) as connection:
         assert connection.execute("SELECT max(version) FROM schema_version").fetchone() == (
             len(MIGRATIONS),
-        )
-
-
-async def test_a_version_20_database_upgrades_to_keep_habitats_and_their_proofs(
-    monkeypatch: pytest.MonkeyPatch, state: Path, workspace: Path
-) -> None:
-    with monkeypatch.context() as patched:
-        patched.setattr(sqlite_schema, "MIGRATIONS", MIGRATIONS[:20])
-        connection = sqlite_schema.open_database(state / "orbit.db")
-        register(connection, workspace.resolve(), None)
-        connection.close()
-    await (await SqliteStore.open(state)).close()
-    with database(state) as connection:
-        assert connection.execute("SELECT max(version) FROM schema_version").fetchone() == (
-            len(MIGRATIONS),
-        )
-        assert connection.execute("SELECT count(*) FROM habitats").fetchone() == (0,)
-        assert connection.execute("SELECT count(*) FROM habitat_proofs").fetchone() == (0,)
-
-
-async def test_a_version_21_database_upgrades_to_keep_pairs_contracts_and_peer_messages(
-    monkeypatch: pytest.MonkeyPatch, state: Path, workspace: Path
-) -> None:
-    with monkeypatch.context() as patched:
-        patched.setattr(sqlite_schema, "MIGRATIONS", MIGRATIONS[:21])
-        connection = sqlite_schema.open_database(state / "orbit.db")
-        register(connection, workspace.resolve(), None)
-        connection.close()
-    await (await SqliteStore.open(state)).close()
-    with database(state) as connection:
-        assert connection.execute("SELECT max(version) FROM schema_version").fetchone() == (
-            len(MIGRATIONS),
-        )
-        for table in ("task_pairs", "contracts", "peer_messages"):
-            assert connection.execute(f"SELECT count(*) FROM {table}").fetchone() == (0,)
-        assert not {"task_pairs", "contracts", "peer_messages"} & set(
-            sqlite_schema.workspace_tables(connection)
         )
 
 

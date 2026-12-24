@@ -73,7 +73,7 @@ def make_runner(
 ) -> tuple[PodmanRunner, Path]:
     scenario_path = tmp_path / "scenario.json"
     scenario_path.write_text(json.dumps(scenario))
-    podman = (sys.executable, str(FAKE_PODMAN), str(scenario_path))
+    podman = (sys.executable, "-I", "-S", str(FAKE_PODMAN), str(scenario_path))
     return PodmanRunner(
         podman, RUNNER_ID, [], RunnerSettings(gateway=GatewaySettings(image, POOL))
     ), scenario_path

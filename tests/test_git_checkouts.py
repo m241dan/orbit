@@ -779,18 +779,36 @@ async def test_collect_refuses_a_checkout_whose_config_defines_a_filter(
     assert not marker.exists()
 
 
-async def test_collect_runs_no_filter_the_users_own_config_defines(
-    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.fixture
+def user_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[[str], Path]:
+    """Writes the user's own Git config, ``{script}`` in it a script making the marker returned."""
+
+    def write(text: str) -> Path:
+        marker, script, path = tmp_path / "ran", tmp_path / "ran.sh", tmp_path / "gitconfig"
+        write_marker_script(script, marker)
+        path.write_text(text.format(script=script))
+        monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(path))
+        return marker
+
+    return write
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '[filter "lfs"]\n\tclean = {script}\n\trequired = true\n'
+        '[filter "odd=name"]\n\tsmudge = {script}\n',
+        '[filter "lfs"]\n\tprocess = {script}\n',
+        "[core]\n\tfsmonitor = {script}\n",
+    ],
+    ids=["filter", "filter process", "fsmonitor"],
+)
+async def test_collect_runs_no_program_the_users_own_config_names(
+    repo: Path, tmp_path: Path, user_config: Callable[[str], Path], text: str
 ) -> None:
     checkouts = checkouts_of(repo, tmp_path / "state")
     path = Path(await checkouts.make("ws1", "main", "run-1"))
-    marker = tmp_path / "filtered"
-    user_config = tmp_path / "gitconfig"
-    user_config.write_text(
-        f'[filter "lfs"]\n\tclean = touch {marker}; cat\n\trequired = true\n'
-        f'[filter "odd=name"]\n\tsmudge = touch {marker}; cat\n'
-    )
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(user_config))
+    marker = user_config(text)
     (path / ".gitattributes").write_text("* filter=lfs\n")
     (path / "a.txt").write_text("changed\n")
 
@@ -801,83 +819,20 @@ async def test_collect_runs_no_filter_the_users_own_config_defines(
     assert not marker.exists()
 
 
-async def test_make_checks_out_without_running_the_users_filters(
-    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    "text",
+    [
+        '[filter "lfs"]\n\tsmudge = {script}\n',
+        '[filter "lfs"]\n\tprocess = {script}\n',
+        "[core]\n\tfsmonitor = {script}\n",
+    ],
+    ids=["filter", "filter process", "fsmonitor"],
+)
+async def test_make_checks_out_without_running_a_program_the_users_own_config_names(
+    repo: Path, tmp_path: Path, user_config: Callable[[str], Path], text: str
 ) -> None:
     commit_file(repo, ".gitattributes", "* filter=lfs\n", "attributes")
-    marker = tmp_path / "filtered"
-    user_config = tmp_path / "gitconfig"
-    user_config.write_text(f'[filter "lfs"]\n\tsmudge = touch {marker}; cat\n')
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(user_config))
-
-    path = Path(await checkouts_of(repo, tmp_path / "state").make("ws1", "main", "run-1"))
-
-    assert (path / "a.txt").read_text() == "one\n"
-    assert not marker.exists()
-
-
-async def test_collect_runs_no_fsmonitor_the_users_own_config_sets(
-    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    checkouts = checkouts_of(repo, tmp_path / "state")
-    path = Path(await checkouts.make("ws1", "main", "run-1"))
-    marker = tmp_path / "monitored"
-    write_marker_script(tmp_path / "monitor.sh", marker)
-    user_config = tmp_path / "gitconfig"
-    user_config.write_text(f"[core]\n\tfsmonitor = {tmp_path / 'monitor.sh'}\n")
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(user_config))
-    (path / "a.txt").write_text("changed\n")
-
-    commit = await checkouts.collect(str(path), "the work")
-
-    assert commit is not None
-    assert not marker.exists()
-
-
-async def test_make_checks_out_without_running_the_users_fsmonitor(
-    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    marker = tmp_path / "monitored"
-    write_marker_script(tmp_path / "monitor.sh", marker)
-    user_config = tmp_path / "gitconfig"
-    user_config.write_text(f"[core]\n\tfsmonitor = {tmp_path / 'monitor.sh'}\n")
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(user_config))
-
-    path = Path(await checkouts_of(repo, tmp_path / "state").make("ws1", "main", "run-1"))
-
-    assert (path / "a.txt").read_text() == "one\n"
-    assert not marker.exists()
-
-
-async def test_collect_runs_no_filter_process_the_users_own_config_defines(
-    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    checkouts = checkouts_of(repo, tmp_path / "state")
-    path = Path(await checkouts.make("ws1", "main", "run-1"))
-    marker = tmp_path / "filtered"
-    write_marker_script(tmp_path / "process.sh", marker)
-    user_config = tmp_path / "gitconfig"
-    user_config.write_text(f'[filter "lfs"]\n\tprocess = {tmp_path / "process.sh"}\n')
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(user_config))
-    (path / ".gitattributes").write_text("* filter=lfs\n")
-    (path / "a.txt").write_text("changed\n")
-
-    commit = await checkouts.collect(str(path), "the work")
-
-    assert commit is not None
-    assert git(path, "show", f"{commit}:a.txt") == "changed"
-    assert not marker.exists()
-
-
-async def test_make_checks_out_without_running_the_users_filter_process(
-    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    commit_file(repo, ".gitattributes", "* filter=lfs\n", "attributes")
-    marker = tmp_path / "filtered"
-    write_marker_script(tmp_path / "process.sh", marker)
-    user_config = tmp_path / "gitconfig"
-    user_config.write_text(f'[filter "lfs"]\n\tprocess = {tmp_path / "process.sh"}\n')
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(user_config))
+    marker = user_config(text)
 
     path = Path(await checkouts_of(repo, tmp_path / "state").make("ws1", "main", "run-1"))
 

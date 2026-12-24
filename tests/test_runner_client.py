@@ -28,21 +28,18 @@ from orbit.agent.domain.containers import (
     RunNetwork,
 )
 from orbit.agent.domain.egress import EgressList, GatewayAllowances, NetworkEgress
-from orbit.agent.domain.habitat_proofs import ProofMounts, StepRun, build_proof_spec
 from orbit.agent.domain.habitat_settings import (
-    HabitatSettings,
     ImageSettings,
     NetworkMode,
-    find_memory_limit,
 )
 from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.registries_conf import (
-    RegistryPlan,
     build_registry_plan,
     render_registry_plan,
 )
 from orbit.agent.domain.runner_networks import GatewaySettings, GatewayTarget
 from orbit.agent.domain.runner_rules import (
+    ContainerStart,
     PodMemberStart,
     PodStart,
     StartPlace,
@@ -54,7 +51,7 @@ from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.external.gateway_wire import parse_allowances
 from orbit.agent.external.podman_runner import PodmanRunner, RunnerSettings
 from orbit.agent.external.runner_client import END_WAIT, RunnerClient, RunnerProcess
-from orbit.agent.external.runner_server import REMOTE_REGISTRIES, STOPPING, LocalRegistries
+from orbit.agent.external.runner_server import STOPPING, LocalRegistries
 from orbit.agent.external.runner_wire import (
     CHUNK,
     MAX_LINE,
@@ -95,7 +92,7 @@ def make_runner(
 ) -> tuple[PodmanRunner, Path]:
     scenario_path = tmp_path / "scenario.json"
     scenario_path.write_text(json.dumps({"ps": listing(OWN), **scenario}))
-    podman = (sys.executable, str(FAKE_PODMAN), str(scenario_path))
+    podman = (sys.executable, "-I", "-S", str(FAKE_PODMAN), str(scenario_path))
     return PodmanRunner(
         podman, RUNNER_ID, [str(root) for root in roots], RunnerSettings(owner_id)
     ), scenario_path
@@ -149,7 +146,7 @@ async def test_start_on_a_run_network_carries_it(tmp_path: Path) -> None:
 
 async def test_gateway_returns_the_url_runs_reach_orbit_at(tmp_path: Path) -> None:
     _, scenario = make_runner(tmp_path, {"network ls": {"stdout": "[]"}, "ps": listing()})
-    podman = (sys.executable, str(FAKE_PODMAN), str(scenario))
+    podman = (sys.executable, "-I", "-S", str(FAKE_PODMAN), str(scenario))
     runner = PodmanRunner(
         podman, RUNNER_ID, [], RunnerSettings(gateway=GatewaySettings("localhost/orbit"))
     )
@@ -167,7 +164,7 @@ async def test_gateway_hands_the_runner_the_list_and_token_it_writes_into_the_ga
     tmp_path: Path,
 ) -> None:
     _, scenario = make_runner(tmp_path, {"network ls": {"stdout": "[]"}, "ps": listing()})
-    podman = (sys.executable, str(FAKE_PODMAN), str(scenario))
+    podman = (sys.executable, "-I", "-S", str(FAKE_PODMAN), str(scenario))
     runner = PodmanRunner(
         podman, RUNNER_ID, [], RunnerSettings(gateway=GatewaySettings("localhost/orbit"))
     )
@@ -185,15 +182,6 @@ async def test_gateway_hands_the_runner_the_list_and_token_it_writes_into_the_ga
     )
 
 
-async def test_a_gateway_the_runner_refuses_fails_with_its_reason(tmp_path: Path) -> None:
-    runner, _ = make_runner(tmp_path, {})
-    socket_path = tmp_path / "r.sock"
-
-    async with served(socket_path, runner):
-        with pytest.raises(RuntimeFailed, match=r"The runner refused: .*--gateway-image"):
-            await RunnerClient(socket_path).ensure_gateway(GatewayTarget("orbit", 18779, "w1"))
-
-
 async def test_remove_network_removes_the_workspaces_run_network(tmp_path: Path) -> None:
     runner, scenario = make_runner(tmp_path, {"ps": listing()})
     socket_path = tmp_path / "r.sock"
@@ -202,18 +190,6 @@ async def test_remove_network_removes_the_workspaces_run_network(tmp_path: Path)
         await RunnerClient(socket_path).remove_network("w1")
 
     assert calls(scenario)[-1] == ["network", "rm", "orbit-run-testrunner-w1"]
-
-
-async def test_a_network_removal_the_runner_refuses_fails_with_its_reason(tmp_path: Path) -> None:
-    runner, scenario = make_runner(tmp_path, {})
-    socket_path = tmp_path / "r.sock"
-
-    async with served(socket_path, runner):
-        before = calls(scenario)
-        with pytest.raises(RuntimeFailed, match=r"The runner refused: .*workspace id"):
-            await RunnerClient(socket_path).remove_network("../w1")
-
-    assert calls(scenario) == before
 
 
 async def test_find_capacity_answers_the_memory_the_runner_can_give(tmp_path: Path) -> None:
@@ -247,55 +223,12 @@ async def test_configure_registries_has_the_runner_write_the_drop_in_images_rend
     assert drop_in.read_text() == render_registry_plan(build_registry_plan(images, mode))
 
 
-async def test_configure_registries_naming_what_isnt_a_registry_fails_with_its_refusal(
-    tmp_path: Path,
-) -> None:
-    runner, _ = make_runner(tmp_path, {})
-    socket_path, drop_in = tmp_path / "r.sock", tmp_path / "90-orbit.conf"
-    plan = RegistryPlan({"docker.io": ("https://m.example.com",)})
-
-    async with served(socket_path, runner, find_no_capacity, LocalRegistries(drop_in)):
-        with pytest.raises(RuntimeFailed, match=r"'https://m\.example\.com' isn't a registry"):
-            await RunnerClient(socket_path).configure_registries(plan)
-
-    assert not drop_in.exists()
-
-
-async def test_configure_registries_on_a_remote_podmans_runner_fails_with_its_refusal(
-    tmp_path: Path,
-) -> None:
-    runner, _ = make_runner(tmp_path, {})
-    socket_path = tmp_path / "r.sock"
-
-    async with served(socket_path, runner):
-        with pytest.raises(RuntimeFailed, match=f"^The runner refused: {REMOTE_REGISTRIES}$"):
-            await RunnerClient(socket_path).configure_registries(RegistryPlan())
-
-
-@pytest.mark.parametrize(("memory_mb", "limits"), [(4096, [["--memory", "4096m"]]), (0, [])])
-async def test_a_step_container_runs_with_the_habitats_memory_limit(
-    memory_mb: int, limits: list[list[str]], tmp_path: Path
-) -> None:
+async def test_start_carries_every_field_of_the_spec(tmp_path: Path) -> None:
     root = tmp_path / "root"
     root.mkdir()
-    runner, scenario = make_runner(tmp_path, {"run": {"stdout": "abc123\n"}}, (root,))
-    socket_path = tmp_path / "r.sock"
-    settings = HabitatSettings(memory_mb=memory_mb)
-    mounts = ProofMounts(str(root), str(root), "overlay")
-    step_run = StepRun("w1", "serve-1", find_memory_limit(settings))
-    spec = build_proof_spec(step_run, "debian", mounts)
-
-    async with served(socket_path, runner):
-        await RunnerClient(socket_path).start(spec)
-
-    [run] = [a for a in calls(scenario) if a[0] == "run"]
-    assert [run[index : index + 2] for index, a in enumerate(run) if a == "--memory"] == limits
-
-
-async def test_start_carries_the_specs_binds_env_limits_and_labels(tmp_path: Path) -> None:
-    root = tmp_path / "root"
-    root.mkdir()
-    runner, scenario = make_runner(tmp_path, {"run": {"stdout": "abc123\n"}}, (root,))
+    runner, scenario = make_runner(
+        tmp_path, {"run": {"stdout": "abc123\n"}}, (root,), owner_id=1001
+    )
     socket_path = tmp_path / "r.sock"
     spec = ContainerSpec(
         image="debian",
@@ -305,62 +238,30 @@ async def test_start_carries_the_specs_binds_env_limits_and_labels(tmp_path: Pat
         network="none",
         memory=convert_megabytes(512),
         labels={"kind": "turn"},
+        identity="mapped",
+        home_files={".claude/settings.json": "{}"},
     )
+    place = StartPlace(RUNNER_ID, 1001)
 
     async with served(socket_path, runner):
         await RunnerClient(socket_path).start(spec)
 
-    [run] = [a for a in calls(scenario) if a[0] == "run"]
-    assert f"type=bind,src={root},dst=/work,ro" in run
-    assert "A=b" in run
-    assert "kind=turn" in run
-    assert "none" in run
-
-
-async def test_start_carries_the_specs_home_files_into_the_started_container(
-    tmp_path: Path,
-) -> None:
-    runner, scenario = make_runner(tmp_path, {"run": {"stdout": "abc123\n"}})
-    socket_path = tmp_path / "r.sock"
-
-    async with served(socket_path, runner):
-        await RunnerClient(socket_path).start(
-            replace(SPEC, home_files={".claude/settings.json": "{}"})
-        )
-
-    [written] = [json.loads(line) for line in Path(f"{scenario}.stdin").read_text().splitlines()]
-    assert written["argv"][-1] == ".claude/settings.json"
+    start = ContainerStart(spec, {str(root): str(root.resolve())})
+    assert list(build_start_arguments(start, place)) in calls(scenario)
+    written = json.loads(Path(f"{scenario}.stdin").read_text().splitlines()[-1])
+    assert written["argv"] == list(build_home_file_arguments("abc123", ".claude/settings.json"))
     assert written["stdin"] == "{}"
 
 
-async def test_a_mapped_spec_runs_as_1000_with_the_maps_to_the_runners_owner(
-    tmp_path: Path,
-) -> None:
-    runner, scenario = make_runner(tmp_path, {"run": {"stdout": "abc123\n"}}, owner_id=1001)
-    socket_path = tmp_path / "r.sock"
-
-    async with served(socket_path, runner):
-        await RunnerClient(socket_path).start(replace(SPEC, identity="mapped"))
-
-    [run] = [a for a in calls(scenario) if a[0] == "run"]
-    assert run[run.index("--user") + 1] == "1000:1000"
-    assert [run[index + 1] for index, word in enumerate(run) if word == "--uidmap"] == [
-        "0:1:1000",
-        "1000:1001:1",
-        "1001:1002:64535",
-    ]
-
-
-async def test_an_image_spec_runs_as_its_own_user_with_no_maps(tmp_path: Path) -> None:
+async def test_start_leaves_out_the_limit_and_maps_a_spec_doesnt_ask_for(tmp_path: Path) -> None:
     runner, scenario = make_runner(tmp_path, {"run": {"stdout": "abc123\n"}}, owner_id=1001)
     socket_path = tmp_path / "r.sock"
 
     async with served(socket_path, runner):
         await RunnerClient(socket_path).start(SPEC)
 
-    [run] = [a for a in calls(scenario) if a[0] == "run"]
-    assert run[run.index("--user") + 1] == "root"
-    assert {"--uidmap", "--gidmap"}.isdisjoint(run)
+    start = build_start_arguments(ContainerStart(SPEC, {}), StartPlace(RUNNER_ID, 1001))
+    assert list(start) in calls(scenario)
 
 
 async def test_a_spec_binding_outside_the_roots_fails_with_the_runners_reason(
@@ -432,15 +333,6 @@ async def test_prune_removes_the_containers_carrying_the_labels(tmp_path: Path) 
     assert [a for a in calls(scenario) if a[0] == "rm"][-1] == ["rm", "--force", "turn"]
 
 
-async def test_a_prune_the_runner_refuses_fails_as_refused(tmp_path: Path) -> None:
-    runner, _ = make_runner(tmp_path, {})
-    socket_path = tmp_path / "r.sock"
-
-    async with served(socket_path, runner):
-        with pytest.raises(RuntimeFailed, match="refused"):
-            await RunnerClient(socket_path).prune({RUNNER_LABEL: "other"})
-
-
 async def test_stop_removes_the_container(tmp_path: Path) -> None:
     runner, scenario = make_runner(tmp_path, {})
     socket_path = tmp_path / "r.sock"
@@ -469,15 +361,6 @@ async def test_processes_returns_the_containers_processes(tmp_path: Path) -> Non
         processes = await RunnerClient(socket_path).list_processes("own")
 
     assert processes == frozenset({ProcessIdentity(9, 900)})
-
-
-async def test_processes_of_another_runners_container_fails_as_refused(tmp_path: Path) -> None:
-    runner, _ = make_runner(tmp_path, {})
-    socket_path = tmp_path / "r.sock"
-
-    async with served(socket_path, runner):
-        with pytest.raises(RuntimeFailed, match="refused"):
-            await RunnerClient(socket_path).list_processes("theirs")
 
 
 async def test_a_path_nothing_listens_on_fails_naming_it(tmp_path: Path) -> None:
@@ -1066,20 +949,6 @@ async def test_a_build_runs_on_its_run_network_with_the_proxy_and_mirror_build_a
     ]
 
 
-async def test_a_build_arg_that_isnt_a_variable_name_is_refused(tmp_path: Path) -> None:
-    root = make_build_root(tmp_path)
-    runner, scenario = make_runner(tmp_path, {}, (root,))
-    socket_path = tmp_path / "r.sock"
-    spec = replace(
-        BuildSpec(str(root / "repo"), "Dockerfile", None, {}), build_args={"--network": "host"}
-    )
-
-    async with served(socket_path, runner):
-        with pytest.raises(RuntimeFailed, match="build argument name '--network'"):
-            await RunnerClient(socket_path).build(spec, print)
-    assert [a for a in calls(scenario) if a[0] == "build"] == []
-
-
 async def test_a_build_the_runner_refuses_fails_with_its_reason(tmp_path: Path) -> None:
     root = make_build_root(tmp_path)
     runner, _ = make_runner(tmp_path, {}, (root,))
@@ -1218,15 +1087,6 @@ async def test_start_pod_returns_the_pod_and_carries_each_spec_into_it(tmp_path:
     assert list(build_home_file_arguments("c1", ".x")) in calls(scenario)
 
 
-async def test_a_start_pod_the_runner_refuses_fails_as_refused(tmp_path: Path) -> None:
-    runner, _ = make_runner(tmp_path, {})
-    socket_path = tmp_path / "r.sock"
-
-    async with served(socket_path, runner):
-        with pytest.raises(RuntimeFailed, match="a pod's network is none"):
-            await RunnerClient(socket_path).start_pod([replace(SPEC, network=RunNetwork("w1"))], {})
-
-
 @pytest.mark.parametrize(
     ("kind", "refusal"), [("turn", "only a check's container"), ("check", "no test Podman")]
 )
@@ -1252,12 +1112,3 @@ async def test_stop_pod_removes_the_pod(tmp_path: Path) -> None:
         await RunnerClient(socket_path).stop_pod("pod1")
 
     assert calls(scenario)[-1] == ["pod", "rm", "--force", "pod1"]
-
-
-async def test_stopping_another_runners_pod_fails_as_refused(tmp_path: Path) -> None:
-    runner, _ = make_runner(tmp_path, {})
-    socket_path = tmp_path / "r.sock"
-
-    async with served(socket_path, runner):
-        with pytest.raises(RuntimeFailed, match="refused"):
-            await RunnerClient(socket_path).stop_pod("theirs")

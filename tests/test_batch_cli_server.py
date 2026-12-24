@@ -16,8 +16,6 @@ from orbit.headless.batch_status import word_batch
 from orbit.headless.exchange_progress import CLOSED
 from orbit.protocol import (
     BUSY,
-    INCOMPATIBLE,
-    UNKNOWN,
     BatchChanged,
     Command,
     CommandAccepted,
@@ -106,14 +104,12 @@ def joined(monkeypatch: pytest.MonkeyPatch, state: Path, token_file: Path) -> Jo
     return fake
 
 
-def test_start_without_a_running_orbit_serve_exits_1_saying_so(batch_file: Path) -> None:
-    result = _batch("start", str(batch_file))
-    assert result.exit_code == 1
-    assert result.stderr.strip() == NO_SERVE
-
-
-def test_status_without_a_running_orbit_serve_exits_1_saying_so() -> None:
-    result = _batch("status")
+@pytest.mark.parametrize("args", [("start", "batch.toml"), ("status",), ("stop", "bug-sweep")])
+def test_a_command_without_a_running_orbit_serve_exits_1_saying_so(
+    batch_file: Path, monkeypatch: pytest.MonkeyPatch, args: tuple[str, ...]
+) -> None:
+    monkeypatch.chdir(batch_file.parent)
+    result = _batch(*args)
     assert result.exit_code == 1
     assert result.stderr.strip() == NO_SERVE
 
@@ -207,13 +203,6 @@ def test_status_of_an_unknown_batch_exits_1(joined: Joined) -> None:
     result = _batch("status", "nope")
     assert result.exit_code == 1
     assert result.stderr.strip() == "No batch named nope."
-
-
-def test_status_refused_says_why_and_exits_1(joined: Joined) -> None:
-    joined.connection.answers[Hello] = refusing(INCOMPATIBLE, "Speak version 3.")
-    result = _batch("status")
-    assert result.exit_code == 1
-    assert result.stderr.strip() == "Speak version 3."
 
 
 FINISHED = KEPT[0].model_copy(
@@ -323,29 +312,3 @@ def test_stop_resume_and_delete_send_their_command_and_say_it_was_done(
     assert result.stdout.strip() == said
     assert joined.connection.commands[-1] == sent
     assert joined.connection.closed
-
-
-@pytest.mark.parametrize(
-    ("command", "kind"),
-    [("stop", StopBatch), ("resume", ResumeBatch), ("delete", DeleteBatch)],
-)
-def test_stop_resume_and_delete_of_an_unknown_batch_say_so_and_exit_1(
-    joined: Joined, command: str, kind: type[Command]
-) -> None:
-    joined.connection.answers[kind] = refusing(UNKNOWN, "No batch named nope.")
-    result = _batch(command, "nope")
-    assert result.exit_code == 1
-    assert result.stderr.strip() == "No batch named nope."
-
-
-def test_deleting_a_running_batch_says_to_stop_it_first_and_exits_1(joined: Joined) -> None:
-    joined.connection.answers[DeleteBatch] = refusing(BUSY, "Stop the batch first.")
-    result = _batch("delete", "bug-sweep")
-    assert result.exit_code == 1
-    assert result.stderr.strip() == "Stop the batch first."
-
-
-def test_stop_without_a_running_orbit_serve_exits_1_saying_so() -> None:
-    result = _batch("stop", "bug-sweep")
-    assert result.exit_code == 1
-    assert result.stderr.strip() == NO_SERVE

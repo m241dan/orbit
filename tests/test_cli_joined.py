@@ -1,4 +1,5 @@
 import os
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +18,10 @@ from tests.server_fakes import URL
 NO_SERVE = "Start orbit serve."
 GREETING = Greeting("orbit-test 1.0", "test-hello")
 DETACHED = "Detached."
+
+
+type Answering = Callable[[Channel], Awaitable[Channel | Failed]]
+type Joining = Callable[[Asking, Answering], Channel]
 
 
 class Broke(Exception):
@@ -60,28 +65,38 @@ async def break_down(channel: Channel) -> Channel | Failed:
     raise Broke
 
 
-def test_asking_gives_the_job_a_channel_of_the_client_and_greeting_and_closes_the_client(
-    connection: FakeConnection, asking: Asking
+def follow(asking: Asking, job: Answering) -> Channel:
+    return follow_joined(asking, DETACHED, job)
+
+
+@pytest.mark.parametrize("join_for", [ask_joined, follow])
+def test_joining_gives_the_job_a_channel_of_the_client_and_greeting_and_closes_the_client(
+    connection: FakeConnection, asking: Asking, join_for: Joining
 ) -> None:
-    assert ask_joined(asking, answer) == Channel(connection, connection, GREETING)
+    assert join_for(asking, answer) == Channel(connection, connection, GREETING)
     assert connection.closed
 
 
-def test_asking_failed_exits_1_saying_why_and_closes_the_client(
-    connection: FakeConnection, asking: Asking, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize("join_for", [ask_joined, follow])
+def test_a_job_that_fails_exits_1_saying_why_and_closes_the_client(
+    connection: FakeConnection,
+    asking: Asking,
+    capsys: pytest.CaptureFixture[str],
+    join_for: Joining,
 ) -> None:
     with pytest.raises(typer.Exit) as exited:
-        ask_joined(asking, refuse)
+        join_for(asking, refuse)
     assert exited.value.exit_code == 1
     assert capsys.readouterr().err.strip() == "Refused."
     assert connection.closed
 
 
-def test_asking_a_job_that_raises_closes_the_client(
-    connection: FakeConnection, asking: Asking
+@pytest.mark.parametrize("join_for", [ask_joined, follow])
+def test_a_job_that_raises_closes_the_client(
+    connection: FakeConnection, asking: Asking, join_for: Joining
 ) -> None:
     with pytest.raises(Broke):
-        ask_joined(asking, break_down)
+        join_for(asking, break_down)
     assert connection.closed
 
 
@@ -92,31 +107,6 @@ def test_asking_without_a_running_orbit_serve_exits_1_saying_so(
         ask_joined(asking, answer)
     assert exited.value.exit_code == 1
     assert capsys.readouterr().err.strip() == NO_SERVE
-
-
-def test_following_gives_the_job_a_channel_of_the_client_and_greeting_and_closes_the_client(
-    connection: FakeConnection, asking: Asking
-) -> None:
-    assert follow_joined(asking, DETACHED, answer) == Channel(connection, connection, GREETING)
-    assert connection.closed
-
-
-def test_following_failed_exits_1_saying_why_and_closes_the_client(
-    connection: FakeConnection, asking: Asking, capsys: pytest.CaptureFixture[str]
-) -> None:
-    with pytest.raises(typer.Exit) as exited:
-        follow_joined(asking, DETACHED, refuse)
-    assert exited.value.exit_code == 1
-    assert capsys.readouterr().err.strip() == "Refused."
-    assert connection.closed
-
-
-def test_following_a_job_that_raises_closes_the_client(
-    connection: FakeConnection, asking: Asking
-) -> None:
-    with pytest.raises(Broke):
-        follow_joined(asking, DETACHED, break_down)
-    assert connection.closed
 
 
 def test_following_interrupted_detaches_exiting_130_and_closes_the_client(

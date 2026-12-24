@@ -12,13 +12,14 @@ from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
 from orbit.agent.domain.egress import CONNECT_TIMEOUT, IDLE_TIMEOUT, Listen, Upstream
+from orbit.agent.external import egress_proxy
 from orbit.agent.external.egress_proxy import (
     UNREACHABLE,
     build_timeout,
     open_listener,
     serve_egress,
 )
-from tests.waiting import eventually, pause_for
+from tests.waiting import eventually
 
 TOKEN = "Bearer tok-1"
 SESSION = "session-7"
@@ -45,7 +46,7 @@ class StandInUpstream:
             case "stream":
                 return StreamingResponse(self.stream(), media_type="text/event-stream")
             case "hold":
-                await pause_for(3, why="the call is held past a few seconds")
+                await self.release.wait()
                 return JSONResponse({"held": True})
             case "forever":
                 return StreamingResponse(self.stream_forever(), media_type="text/event-stream")
@@ -173,11 +174,15 @@ async def test_an_event_stream_arrives_chunk_by_chunk_as_the_upstream_writes_it(
     assert (first, second) == (b"data: one\n\n", b"data: two\n\n")
 
 
-async def test_a_call_held_past_a_few_seconds_is_answered() -> None:
+async def test_a_call_held_past_the_relays_timeout_is_a_bad_gateway(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(egress_proxy, "build_timeout", lambda: httpx.Timeout(0.1))
     upstream = StandInUpstream()
-    async with through_relay(upstream) as url, httpx.AsyncClient(timeout=30) as client:
+    async with through_relay(upstream) as url, httpx.AsyncClient(timeout=5) as client:
         answer = await client.post(f"{url}/mcp", params={"mode": "hold"})
-    assert answer.json() == {"held": True}
+        upstream.release.set()
+    assert (answer.status_code, answer.text) == (502, UNREACHABLE)
 
 
 async def test_a_client_that_goes_closes_the_upstream_request() -> None:

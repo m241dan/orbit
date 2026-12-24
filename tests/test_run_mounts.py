@@ -84,22 +84,26 @@ async def test_a_snapshot_run_reads_a_fresh_checkout_of_the_base_and_the_mirror(
     assert not Path(path).exists()
 
 
-async def test_a_snapshot_runs_checkout_is_dropped_when_the_run_fails(
-    habitats: Habitats,
+@pytest.mark.parametrize("where", ["snapshot", "none"])
+async def test_a_runs_directory_is_dropped_when_the_run_fails(
+    habitats: Habitats, where: Workspace
 ) -> None:
     with pytest.raises(RuntimeError, match="broke"):
-        async with place_for("snapshot", habitats.desk) as place:
+        async with place_for(where, habitats.desk) as place:
             assert Path(place.root).is_dir()
             raise RuntimeError("broke")
     assert not Path(place.root).exists()
 
 
-async def test_a_runs_checkout_is_dropped_when_the_run_is_cancelled(habitats: Habitats) -> None:
+@pytest.mark.parametrize(("where", "name"), [("copy", "copy-1"), ("none", "workroom-1")])
+async def test_a_runs_directory_is_dropped_when_the_run_is_cancelled(
+    habitats: Habitats, where: Workspace, name: str
+) -> None:
     inside = asyncio.Event()
     entered_at: list[str] = []
 
     async def run() -> None:
-        async with place_for("copy", habitats.desk) as place:
+        async with place_for(where, habitats.desk) as place:
             entered_at.append(place.root)
             inside.set()
             await asyncio.Event().wait()
@@ -109,6 +113,7 @@ async def test_a_runs_checkout_is_dropped_when_the_run_is_cancelled(habitats: Ha
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
+    assert entered_at == [str(habitats.checkouts_dir / name)]
     assert not Path(entered_at[0]).exists()
 
 
@@ -168,33 +173,6 @@ async def test_a_contained_planner_with_no_checkout_is_accepted_by_the_runner(
         real_sources = {bind.source: os.path.realpath(bind.source) for bind in spec.binds}
         assert check_spec(spec, roots, real_sources, "local") == RunnerAccepted()
         assert place.binds[-1] == BindMount(habitats.uploads, UPLOADS_TARGET, "read-only")
-
-
-async def test_a_runs_workroom_is_dropped_when_the_run_fails(habitats: Habitats) -> None:
-    with pytest.raises(RuntimeError, match="broke"):
-        async with place_for("none", habitats.desk) as place:
-            assert Path(place.root).is_dir()
-            raise RuntimeError("broke")
-    assert not Path(place.root).exists()
-
-
-async def test_a_runs_workroom_is_dropped_when_the_run_is_cancelled(habitats: Habitats) -> None:
-    inside = asyncio.Event()
-    entered_at: list[str] = []
-
-    async def run() -> None:
-        async with place_for("none", habitats.desk) as place:
-            entered_at.append(place.root)
-            inside.set()
-            await asyncio.Event().wait()
-
-    task = asyncio.create_task(run())
-    await asyncio.wait_for(inside.wait(), 5)
-    task.cancel()
-    with pytest.raises(asyncio.CancelledError):
-        await task
-    assert entered_at == [str(habitats.checkouts_dir / "workroom-1")]
-    assert not Path(entered_at[0]).exists()
 
 
 async def test_a_workroom_left_under_a_runs_name_is_replaced_by_an_empty_one(
@@ -344,10 +322,13 @@ async def test_a_checkout_left_under_a_runs_name_is_dropped_before_its_made() ->
         assert checkouts.made == [(place.root, "base")]
 
 
-async def test_a_checkout_that_cant_be_dropped_is_published_and_the_run_stands() -> None:
+@pytest.mark.parametrize("where", ["copy", "none"])
+async def test_a_directory_that_cant_be_dropped_is_published_and_the_run_stands(
+    where: Workspace,
+) -> None:
     checkouts = FakeCheckouts(drop_failure="disk full")
     faked = Faked(checkouts)
-    async with place_for("copy", faked.desk) as place:
+    async with place_for(where, faked.desk) as place:
         pass
     message = f"The checkout at {place.root} couldn't be dropped and is left over: disk full"
     assert faked.events == [ErrorOccurred(code=GIT_FAILED, message=message)]
@@ -368,15 +349,6 @@ async def test_a_run_cancelled_while_its_checkout_drops_still_completes_the_drop
     with pytest.raises(asyncio.CancelledError):
         await task
     assert checkouts.dropped == ["/state/checkouts/ws1/copy-1"]
-
-
-async def test_a_workroom_that_cant_be_dropped_is_published_and_the_run_stands() -> None:
-    checkouts = FakeCheckouts(drop_failure="disk full")
-    faked = Faked(checkouts)
-    async with place_for("none", faked.desk) as place:
-        assert checkouts.workrooms == ["/state/checkouts/ws1/workroom-1"]
-    message = f"The checkout at {place.root} couldn't be dropped and is left over: disk full"
-    assert faked.events == [ErrorOccurred(code=GIT_FAILED, message=message)]
 
 
 async def test_a_workroom_that_cant_be_made_fails_with_nothing_to_drop() -> None:

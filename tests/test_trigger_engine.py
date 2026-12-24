@@ -363,10 +363,13 @@ async def test_each_lens_task_booked_into_a_commits_review_names_the_task_that_l
     assert engine.events[-1].tasks[0].reviewed == ("7",)
 
 
-async def test_a_task_a_landing_queues_without_booking_it_reviews_no_task() -> None:
+async def test_a_trigger_without_review_rounds_books_no_task_into_the_review_due() -> None:
+    booked: dict[str, ReviewTemplate] = {}
     engine = Engine({"look": look()})
-    [task_id] = await engine.engine.landed(ended("7"), COMMIT)
-    assert engine.board.get(task_id).reviewed == ()
+    review = ReviewRound(commit_review("7", COMMIT), booked.__setitem__)
+    [task_id] = await engine.engine.landed(ended("7"), COMMIT, review)
+    queued = engine.board.get(task_id)
+    assert (queued.queued_as, queued.reviewed, booked) == ("task", (), {})
 
 
 async def test_a_review_due_is_booked_with_the_template_and_values_its_prompt_renders_from() -> (

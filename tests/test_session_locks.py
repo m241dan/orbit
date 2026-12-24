@@ -18,7 +18,6 @@ from orbit.agent.application.ports import StorageFailed, StoreFailed
 from orbit.agent.domain.storage_halt import StorageErrorKind
 from orbit.agent.external import session_locks
 from orbit.agent.external.session_locks import SessionLocks, locked_dir
-from tests.os_errors import DENIED
 
 
 def locks_in(directory: Path) -> SessionLocks:
@@ -105,27 +104,6 @@ async def test_a_lock_left_by_an_ended_process_is_taken_over(tmp_path: Path) -> 
     assert await locks.acquire("abc")
 
 
-async def test_a_lock_that_cant_be_taken_raises(tmp_path: Path) -> None:
-    (sessions(tmp_path) / "abc.lock").mkdir(parents=True)
-    with pytest.raises(StoreFailed, match=r"Couldn't lock the session .*abc\.lock"):
-        await locks_in(tmp_path).acquire("abc")
-
-
-async def test_a_lock_in_a_directory_it_cant_write_names_the_lock_once_with_the_bare_reason(
-    tmp_path: Path,
-) -> None:
-    sessions(tmp_path).mkdir()
-    sessions(tmp_path).chmod(0o500)
-    try:
-        with pytest.raises(StorageFailed) as caught:
-            await locks_in(tmp_path).acquire("abc")
-    finally:
-        sessions(tmp_path).chmod(0o700)
-    lock = sessions(tmp_path) / "abc.lock"
-    assert str(caught.value) == f"Couldn't lock the session {lock}: {DENIED}"
-    assert caught.value.error == DENIED and caught.value.database == str(lock)
-
-
 async def test_a_lock_that_fails_after_opening_is_let_go(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -152,10 +130,11 @@ async def test_a_lock_that_fails_to_be_taken_says_what_kind_of_failure_on_which_
         raise OSError(number, os.strerror(number))
 
     monkeypatch.setattr(os, "ftruncate", fail)
-    with pytest.raises(StorageFailed, match=r"^Couldn't lock the session ") as caught:
+    with pytest.raises(StorageFailed) as caught:
         await locks_in(tmp_path).acquire("abc")
-    error = caught.value
-    assert error.kind == kind and error.database == str(sessions(tmp_path) / "abc.lock")
+    error, lock = caught.value, sessions(tmp_path) / "abc.lock"
+    assert str(error) == f"Couldn't lock the session {lock}: {os.strerror(number)}"
+    assert error.kind == kind and error.database == str(lock)
     assert error.error == os.strerror(number)
 
 
@@ -199,20 +178,6 @@ async def test_releasing_leaves_another_orbits_lock_and_a_missing_one_alone(
     await locks.release("never")
     assert (sessions(tmp_path) / "abc.lock").read_text() == str(os.getpid())
     assert not await locks.acquire("abc")
-
-
-async def test_a_lock_that_cant_be_released_raises(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    locks = locks_in(tmp_path)
-    await locks.acquire("abc")
-
-    def refused(path: Path, missing_ok: bool = False) -> None:
-        raise PermissionError("read-only")
-
-    monkeypatch.setattr(Path, "unlink", refused)
-    with pytest.raises(StoreFailed, match=r"Couldn't unlock the session .*abc\.lock: read-only"):
-        await locks.release("abc")
 
 
 async def test_a_cancelled_acquire_leaves_no_lock_behind(

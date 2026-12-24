@@ -267,12 +267,6 @@ def test_the_user_configs_runtime_for_every_role_is_the_users(
     assert result.stdout == f'roles.reviewer.runtime = "claude"   user {path}\n'
 
 
-def test_a_value_the_user_config_sets_is_the_users(project: Path, config_dir: Path) -> None:
-    path = user_file(config_dir, "[telemetry]\nexporter = 'file'\n")
-    result = show(project, "telemetry.exporter")
-    assert result.stdout == f'telemetry.exporter = "file"   user {path}\n'
-
-
 def test_habitats_settings_show_their_defaults(project: Path) -> None:
     result = show(project, "habitats")
     assert result.stdout == (

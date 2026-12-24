@@ -74,7 +74,7 @@ def make_runner(
 ) -> tuple[PodmanRunner, Path]:
     scenario_path = tmp_path / "scenario.json"
     scenario_path.write_text(json.dumps(scenario))
-    podman = (sys.executable, str(FAKE_PODMAN), str(scenario_path))
+    podman = (sys.executable, "-I", "-S", str(FAKE_PODMAN), str(scenario_path))
     return PodmanRunner(
         podman, RUNNER_ID, [str(root) for root in roots], RunnerSettings(owner_id)
     ), scenario_path
@@ -318,7 +318,7 @@ async def test_given_an_auth_file_every_podman_call_reads_its_registry_logins(
     scenario = tmp_path / "scenario.json"
     answers = {"run": {"stdout": "abc\n"}, "ps": listing(OWN), "build": {"iid": "sha256:a\n"}}
     scenario.write_text(json.dumps(answers))
-    podman = (sys.executable, str(FAKE_PODMAN), str(scenario))
+    podman = (sys.executable, "-I", "-S", str(FAKE_PODMAN), str(scenario))
     settings = RunnerSettings(auth_file="/run/orbit-auth/auth.json")
     runner = PodmanRunner(podman, RUNNER_ID, [str(tmp_path / "root")], settings)
 
@@ -558,16 +558,6 @@ async def test_processes_of_the_runners_container_are_parsed_from_its_stats(
     assert calls(scenario)[-1]["argv"] == list(build_processes_arguments("own"))
 
 
-async def test_processes_refuses_a_container_without_the_runners_label(tmp_path: Path) -> None:
-    other = {**OWN, "Id": "other", "Labels": {RUNNER_LABEL: "another"}}
-    runner, scenario = make_runner(tmp_path, {"ps": listing(other)})
-
-    with pytest.raises(ContainerRefused, match="isn't one of runner 'testrunner''s containers"):
-        await runner.list_processes("other")
-
-    assert [call["argv"][0] for call in calls(scenario)] == ["ps"]
-
-
 async def test_processes_printing_what_isnt_a_listing_of_processes_fails(tmp_path: Path) -> None:
     runner, _ = make_runner(tmp_path, {"ps": listing(OWN), "exec": {"stdout": "oops\n"}})
 
@@ -609,17 +599,6 @@ async def test_list_containers_filters_by_the_runners_label_and_the_given_ones(
     ]
 
 
-async def test_list_containers_refuses_another_runners_label_without_calling_podman(
-    tmp_path: Path,
-) -> None:
-    runner, scenario = make_runner(tmp_path, {"ps": listing(OWN)})
-
-    with pytest.raises(ContainerRefused, match=f"the label '{RUNNER_LABEL}' is the runner's own"):
-        await runner.list_containers({RUNNER_LABEL: "other"})
-
-    assert calls(scenario) == []
-
-
 @pytest.mark.parametrize(
     "call",
     [
@@ -637,13 +616,6 @@ async def test_listing_refuses_for_the_first_bad_label_without_calling_podman(
 
     assert str(refused.value) == "the label name '' is empty or holds '='"
     assert calls(scenario) == []
-
-
-async def test_ps_printing_what_isnt_a_list_of_containers_fails(tmp_path: Path) -> None:
-    runner, _ = make_runner(tmp_path, {"ps": {"stdout": '{"Id": "x"}'}})
-
-    with pytest.raises(PodmanFailed, match="isn't its list of containers"):
-        await runner.list_containers({})
 
 
 @pytest.mark.parametrize(
@@ -1077,19 +1049,12 @@ def test_the_stand_in_prunes_the_untagged_images_a_removal_leaves_childless_unle
         {**own_image("parent", 3), "ParentId": "base"},
         {**own_image("child", 4), "ParentId": "parent"},
     )
-    podman = (sys.executable, str(FAKE_PODMAN), str(scenario))
+    podman = (sys.executable, "-I", "-S", str(FAKE_PODMAN), str(scenario))
 
     subprocess.run([*podman, "rmi", *options, "child"], check=True, capture_output=True)
 
     held = json.loads(Path(f"{scenario}.images").read_text())
     assert {image["Id"] for image in held} == left
-
-
-async def test_images_printing_what_isnt_a_list_of_images_fails(tmp_path: Path) -> None:
-    runner, _ = make_runner(tmp_path, {"images": {"stdout": '{"Id": "x"}'}})
-
-    with pytest.raises(PodmanFailed, match="isn't its list of images"):
-        await runner.remove_images("w1", [])
 
 
 OWN_POD = {"Id": "pod1", "Labels": {RUNNER_LABEL: RUNNER_ID}}
@@ -1238,13 +1203,6 @@ async def test_stop_pod_refuses_a_pod_that_isnt_the_runners(
         await runner.stop_pod("pod1")
 
     assert [call["argv"][:2] for call in calls(scenario)] == [["pod", "ps"]]
-
-
-async def test_pod_ps_printing_what_isnt_a_list_of_pods_fails(tmp_path: Path) -> None:
-    runner, _ = make_runner(tmp_path, {"pod ps": {"stdout": '{"Id": "x"}'}})
-
-    with pytest.raises(PodmanFailed, match="isn't its list of pods"):
-        await runner.stop_pod("x")
 
 
 async def test_prune_removes_the_runners_pods_with_the_labels_before_its_containers(

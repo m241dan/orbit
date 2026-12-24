@@ -141,12 +141,15 @@ async def test_a_failed_second_write_removes_the_first_and_fails(tmp_path: Path)
     def write_once(path: Path, data: bytes) -> None:
         writes.append(path)
         if len(writes) > 1:
-            raise OSError("No space left on device")
+            raise deny(path)
         create_whole_bytes(path, data)
 
     uploads = FileUploads(str(tmp_path), write_once)
-    with pytest.raises(UploadFailed, match="No space left on device"):
+    with pytest.raises(UploadFailed) as failed:
         await uploads.store([SPEC, Upload("b.md", b"b")], DAY)
+    assert str(failed.value) == (
+        f"Couldn't store the attachments in {uploads_dir(tmp_path)}: {DENIED}"
+    )
     assert list(uploads_dir(tmp_path).iterdir()) == []
 
 
@@ -163,19 +166,6 @@ async def test_a_failed_store_removes_only_the_files_it_created(tmp_path: Path) 
         await uploads.store([SPEC, Upload("b.md", b"b")], DAY)
     assert [path.name for path in uploads_dir(tmp_path).iterdir()] == ["2026-12-10-spec.md"]
     assert (uploads_dir(tmp_path) / "2026-12-10-spec.md").read_bytes() == b"other"
-
-
-async def test_a_file_that_cant_be_written_fails_naming_the_directory_once_with_the_bare_reason(
-    tmp_path: Path,
-) -> None:
-    def denied(path: Path, data: bytes) -> None:
-        raise deny(path)
-
-    with pytest.raises(UploadFailed) as failed:
-        await FileUploads(str(tmp_path), denied).store([SPEC], DAY)
-    assert str(failed.value) == (
-        f"Couldn't store the attachments in {uploads_dir(tmp_path)}: {DENIED}"
-    )
 
 
 async def test_an_uploads_directory_that_cant_be_made_fails(tmp_path: Path) -> None:

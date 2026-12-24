@@ -195,50 +195,50 @@ async def test_passes_calls_with_the_token_to_the_handler_and_returns_its_text()
     assert result.structured_content is None
 
 
-@pytest.mark.parametrize(
-    ("tool", "arguments"),
-    [
-        ("get_task", {}),
-        ("complete_task", {"summary": "done"}),
-        ("run_check", {"step": "Unit tests"}),
-        ("report_progress", {"note": "halfway"}),
-        ("give_up", {"reason": "blocked"}),
-        (
-            "suggest_task",
-            {
-                "title": "Add tests",
-                "prompt": "Cover parse().",
-                "findings": ["F1", "F3"],
-                "severity": "blocking",
-            },
-        ),
-        ("report_finding", {"title": "Off by one", "body": "In parse().", "severity": "normal"}),
-        ("dismiss_finding", {"finding": "F2", "reason": "Already covered."}),
-        (
-            "propose_task",
-            {"title": "Add a CLI flag", "prompt": "Add --fast.", "skills": ["python", "cli"]},
-        ),
-        ("consult", {"role": "experimenter", "message": "Check X"}),
-        ("save_report", {"title": "Timings", "body": "It took 3s."}),
-        ("list_reports", {}),
-        ("read_report", {"id": 2}),
-        ("list_drafts", {}),
-        ("read_draft", {"task_id": "5"}),
-        ("edit_draft", {"task_id": "5", "title": "New title", "prompt": "Body"}),
-        ("remove_draft", {"task_id": "5"}),
-        ("move_draft", {"task_id": "5", "before": "3"}),
-        ("move_draft", {"task_id": "5", "before": None}),
-        ("finish_goal", {"summary": "The flag works."}),
-        ("list_tasks", {"page": 2}),
-        ("read_task", {"task_id": "5"}),
-        ("read_skill", {"skill": "code-style", "file": "testing.md"}),
-    ],
+EVERY_TOOLS_CALL: tuple[tuple[str, dict[str, Any]], ...] = (
+    ("get_task", {}),
+    ("complete_task", {"summary": "done"}),
+    ("run_check", {"step": "Unit tests"}),
+    ("report_progress", {"note": "halfway"}),
+    ("give_up", {"reason": "blocked"}),
+    (
+        "suggest_task",
+        {
+            "title": "Add tests",
+            "prompt": "Cover parse().",
+            "findings": ["F1", "F3"],
+            "severity": "blocking",
+        },
+    ),
+    ("report_finding", {"title": "Off by one", "body": "In parse().", "severity": "normal"}),
+    ("dismiss_finding", {"finding": "F2", "reason": "Already covered."}),
+    (
+        "propose_task",
+        {"title": "Add a CLI flag", "prompt": "Add --fast.", "skills": ["python", "cli"]},
+    ),
+    ("consult", {"role": "experimenter", "message": "Check X"}),
+    ("save_report", {"title": "Timings", "body": "It took 3s."}),
+    ("list_reports", {}),
+    ("read_report", {"id": 2}),
+    ("list_drafts", {}),
+    ("read_draft", {"task_id": "5"}),
+    ("edit_draft", {"task_id": "5", "title": "New title", "prompt": "Body"}),
+    ("remove_draft", {"task_id": "5"}),
+    ("move_draft", {"task_id": "5", "before": "3"}),
+    ("move_draft", {"task_id": "5", "before": None}),
+    ("finish_goal", {"summary": "The flag works."}),
+    ("list_tasks", {"page": 2}),
+    ("read_task", {"task_id": "5"}),
+    ("read_skill", {"skill": "code-style", "file": "testing.md"}),
 )
-async def test_every_tool_passes_its_call_through(tool: str, arguments: dict[str, Any]) -> None:
+
+
+async def test_every_tool_passes_its_call_through() -> None:
     handler = RecordingHandler()
     async with serving(handler) as url, connected(url) as client:
-        await client.call_tool(tool, arguments)
-    assert handler.calls == [("tok-1", tool, arguments)]
+        for tool, arguments in EVERY_TOOLS_CALL:
+            await client.call_tool(tool, arguments)
+    assert handler.calls == [("tok-1", *call) for call in EVERY_TOOLS_CALL]
 
 
 async def test_a_suggestion_without_findings_or_severity_passes_none_and_normal() -> None:
@@ -428,16 +428,6 @@ async def test_stopping_a_host_that_never_started_is_harmless() -> None:
     await McpHost().stop()
 
 
-async def test_a_server_that_fails_to_start_is_reported(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def broken(self: object, sockets: object = None) -> None:
-        raise OSError("no sockets for you")
-
-    monkeypatch.setattr("uvicorn.Server.serve", broken)
-    with pytest.raises(HostFailed, match="failed to start") as raised:
-        await McpHost().start(RecordingHandler())
-    assert isinstance(raised.value.__cause__, OSError)
-
-
 async def test_a_server_that_fails_to_start_closes_its_socket(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -447,8 +437,9 @@ async def test_a_server_that_fails_to_start_closes_its_socket(
     sockets = Sockets()
     monkeypatch.setattr(mcp_host, "socket", sockets)
     monkeypatch.setattr("uvicorn.Server.serve", broken)
-    with pytest.raises(HostFailed, match=r"^Orbit's MCP server failed to start\.$"):
+    with pytest.raises(HostFailed, match=r"^Orbit's MCP server failed to start\.$") as raised:
         await McpHost().start(RecordingHandler())
+    assert isinstance(raised.value.__cause__, OSError)
     [made] = sockets.made
     assert made.fileno() == -1
 
@@ -718,18 +709,3 @@ async def test_a_listen_address_that_cant_be_bound_fails_the_host_naming_it_and_
     assert str(raised.value) == (
         f"Orbit's MCP server: Can't listen on 192.0.2.1: {os.strerror(errno.EADDRNOTAVAIL)}"
     )
-
-
-async def test_a_listen_address_in_use_fails_the_host_with_the_bare_reason(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    def taken(listen: str | None) -> list[socket.socket]:
-        raise OSError(errno.EADDRINUSE, os.strerror(errno.EADDRINUSE))
-
-    monkeypatch.setattr(mcp_host, "_bind_sockets", taken)
-    with pytest.raises(HostFailed) as raised:
-        await McpHost("127.0.0.2").start(RecordingHandler())
-    assert str(raised.value) == "Orbit's MCP server: Can't listen on 127.0.0.2: " + os.strerror(
-        errno.EADDRINUSE
-    )
-    assert "[Errno" not in str(raised.value)

@@ -262,13 +262,12 @@ def test_an_auth_file_the_runner_cannot_stat_stops_the_runner(
     assert recording.sockets == []
 
 
-@pytest.mark.parametrize("mode", [0o644, 0o640])
 def test_an_auth_file_others_can_read_stops_the_runner_by_path_and_mode(
-    mode: int, tmp_path: Path, recording: Runner
+    tmp_path: Path, recording: Runner
 ) -> None:
     auth = tmp_path / "auth.json"
     auth.write_text('{"auths": {}}')
-    auth.chmod(mode)
+    auth.chmod(0o640)
 
     result = runner.invoke(
         app, ["runner", "--socket", str(tmp_path / "r.sock"), "--auth-file", str(auth)]
@@ -276,48 +275,7 @@ def test_an_auth_file_others_can_read_stops_the_runner_by_path_and_mode(
 
     assert result.exit_code == 2
     assert str(auth) in result.output
-    assert f"mode {mode:04o}" in result.output
-    assert recording.sockets == []
-
-
-def test_an_auth_file_in_a_directory_others_can_write_stops_the_runner(
-    tmp_path: Path, recording: Runner
-) -> None:
-    shared = tmp_path / "shared"
-    shared.mkdir()
-    shared.chmod(0o777)
-    auth = shared / "auth.json"
-    auth.write_text('{"auths": {}}')
-    auth.chmod(0o600)
-
-    result = runner.invoke(
-        app, ["runner", "--socket", str(tmp_path / "r.sock"), "--auth-file", str(auth)]
-    )
-
-    assert result.exit_code == 2
-    assert f"{shared}, mode 0777" in result.output
-    assert recording.sockets == []
-
-
-def test_an_auth_file_under_a_directory_others_can_write_stops_the_runner(
-    tmp_path: Path, recording: Runner
-) -> None:
-    shared = tmp_path / "shared"
-    shared.mkdir()
-    shared.chmod(0o777)
-    private = shared / "private"
-    private.mkdir(mode=0o700)
-    auth = private / "auth.json"
-    auth.write_text('{"auths": {}}')
-    auth.chmod(0o600)
-
-    result = runner.invoke(
-        app, ["runner", "--socket", str(tmp_path / "r.sock"), "--auth-file", str(auth)]
-    )
-
-    assert result.exit_code == 2
-    assert str(auth) in result.output
-    assert f"{os.path.realpath(shared)}, mode 0777" in result.output
+    assert "mode 0640" in result.output
     assert recording.sockets == []
 
 

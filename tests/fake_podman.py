@@ -8,13 +8,17 @@ path exists."""
 
 import json
 import os
-import subprocess
 import sys
 import time
-import uuid
-from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+
+TYPE_CHECKING = False
+"""A constant of this script's own, as importing ``typing`` for it, like the modules only some
+subcommands use, would lengthen every run."""
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from typing import Any
 
 RECORDED_ENV = ("PODMAN_USERNS", "CONTAINER_HOST", "REGISTRY_AUTH_FILE")
 
@@ -68,6 +72,8 @@ def find_command(arguments: list[str]) -> list[str]:
 
 
 def run_locally(scenario_path: Path, answer: dict[str, object]) -> int:
+    import subprocess
+
     command = find_command(sys.argv[3:])
     if "--interactive" not in sys.argv:
         record_call(scenario_path)
@@ -175,6 +181,12 @@ def read_labels() -> dict[str, str]:
     return {name: value for name, value in pairs}
 
 
+def make_id() -> str:
+    import uuid
+
+    return f"{uuid.uuid4().hex}{uuid.uuid4().hex}"
+
+
 def describe_created(named: str) -> dict[str, Any]:
     if named == "network create":
         return {
@@ -183,7 +195,7 @@ def describe_created(named: str) -> dict[str, Any]:
             "subnets": [{"subnet": option_value("--subnet")}],
         }
     return {
-        "Id": option_value("--name") or f"{uuid.uuid4().hex}{uuid.uuid4().hex}",
+        "Id": option_value("--name") or make_id(),
         "Image": "",
         "Labels": read_labels(),
         "State": "running",

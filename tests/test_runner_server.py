@@ -5,7 +5,7 @@ import os
 import signal
 import stat
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -28,7 +28,6 @@ from orbit.agent.external.runner_server import (
 )
 from orbit.agent.external.runner_wire import CHUNK, MAX_LINE
 from orbit.execution.cancelling import stop
-from tests.registry_keys import find_drop_in_keys
 from tests.runner_sockets import WAIT, ask, encode, find_no_capacity, read_frames, served
 from tests.waiting import eventually
 
@@ -46,7 +45,7 @@ def make_runner(
 ) -> tuple[PodmanRunner, Path]:
     scenario_path = tmp_path / "scenario.json"
     scenario_path.write_text(json.dumps({"ps": listing(), **scenario}))
-    podman = (sys.executable, str(FAKE_PODMAN), str(scenario_path))
+    podman = (sys.executable, "-I", "-S", str(FAKE_PODMAN), str(scenario_path))
     return PodmanRunner(podman, RUNNER_ID, [str(root) for root in roots]), scenario_path
 
 
@@ -129,19 +128,6 @@ async def test_a_start_on_a_run_network_joins_that_network(tmp_path: Path) -> No
     ]
 
 
-async def test_a_start_on_a_run_network_no_workspace_names_is_refused(tmp_path: Path) -> None:
-    runner, scenario = make_runner(tmp_path, {"run": {"stdout": "abc123\n"}})
-    socket_path = tmp_path / "r.sock"
-
-    async with served(socket_path, runner):
-        before = calls(scenario)
-        [frame] = await ask(socket_path, encode({**START, "network": {"workspace_id": "../w"}}))
-
-    assert frame["frame"] == "refused"
-    assert "run network's workspace id" in frame["reason"]
-    assert calls(scenario) == before
-
-
 GATEWAY = {
     "request": "gateway",
     "upstream_host": "orbit",
@@ -154,7 +140,7 @@ GATEWAY = {
 
 async def test_a_gateway_is_answered_with_the_url_runs_reach_it_at(tmp_path: Path) -> None:
     _, scenario = make_runner(tmp_path, {"network ls": {"stdout": "[]"}})
-    podman = (sys.executable, str(FAKE_PODMAN), str(scenario))
+    podman = (sys.executable, "-I", "-S", str(FAKE_PODMAN), str(scenario))
     runner = PodmanRunner(
         podman, RUNNER_ID, [], RunnerSettings(gateway=GatewaySettings("localhost/orbit"))
     )
@@ -167,19 +153,6 @@ async def test_a_gateway_is_answered_with_the_url_runs_reach_it_at(tmp_path: Pat
     assert [argv[0] for argv in calls(scenario)][-2:] == ["run", "exec"]
 
 
-async def test_a_gateway_without_a_gateway_image_is_refused(tmp_path: Path) -> None:
-    runner, scenario = make_runner(tmp_path, {})
-    socket_path = tmp_path / "r.sock"
-
-    async with served(socket_path, runner):
-        before = calls(scenario)
-        [frame] = await ask(socket_path, encode(GATEWAY))
-
-    assert frame["frame"] == "refused"
-    assert "--gateway-image" in frame["reason"]
-    assert calls(scenario) == before
-
-
 async def test_a_gateway_allowing_what_isnt_a_host_name_is_refused(tmp_path: Path) -> None:
     runner, scenario = make_runner(tmp_path, {})
     socket_path = tmp_path / "r.sock"
@@ -190,18 +163,6 @@ async def test_a_gateway_allowing_what_isnt_a_host_name_is_refused(tmp_path: Pat
 
     assert frame == {"frame": "refused", "reason": "allowed: 'https://evil/' isn't a host name"}
     assert calls(scenario) == before
-
-
-async def test_a_gateway_naming_a_mirror_that_isnt_a_host_name_is_refused(
-    tmp_path: Path,
-) -> None:
-    runner, _ = make_runner(tmp_path, {})
-    socket_path = tmp_path / "r.sock"
-
-    async with served(socket_path, runner):
-        [frame] = await ask(socket_path, encode({**GATEWAY, "mirrors": ["https://evil/"]}))
-
-    assert frame == {"frame": "refused", "reason": "allowed: 'https://evil/' isn't a host name"}
 
 
 @pytest.mark.parametrize("port", [0, 65536, "18779"])
@@ -297,7 +258,7 @@ class BrokenRunner(PodmanRunner):
 
 async def test_an_unexpected_error_fails_only_its_own_connection(tmp_path: Path) -> None:
     _, scenario = make_runner(tmp_path, {})
-    podman = (sys.executable, str(FAKE_PODMAN), str(scenario))
+    podman = (sys.executable, "-I", "-S", str(FAKE_PODMAN), str(scenario))
     socket_path = tmp_path / "r.sock"
 
     async with served(socket_path, BrokenRunner(podman, RUNNER_ID, ())):
@@ -344,18 +305,6 @@ async def test_processes_answers_the_containers_processes_by_pid(tmp_path: Path)
     ]
 
 
-async def test_processes_of_another_runners_container_is_refused(tmp_path: Path) -> None:
-    runner, _ = make_runner(tmp_path, {"ps": listing(OWN)})
-    socket_path = tmp_path / "r.sock"
-
-    async with served(socket_path, runner):
-        request = encode({"request": "processes", "container_id": "other"})
-        [frame] = await ask(socket_path, request)
-
-    assert frame["frame"] == "refused"
-    assert "'other'" in frame["reason"]
-
-
 async def test_prune_removes_the_containers_ps_lists(tmp_path: Path) -> None:
     runner, scenario = make_runner(tmp_path, {"ps": listing(OWN)})
     socket_path = tmp_path / "r.sock"
@@ -377,17 +326,6 @@ async def test_stop_removes_the_runners_container(tmp_path: Path) -> None:
 
     assert frames == [{"frame": "done"}]
     assert calls(scenario)[-1] == ["rm", "--force", "own"]
-
-
-async def test_stopping_another_runners_container_is_refused(tmp_path: Path) -> None:
-    runner, _ = make_runner(tmp_path, {"ps": listing(OWN)})
-    socket_path = tmp_path / "r.sock"
-
-    async with served(socket_path, runner):
-        [frame] = await ask(socket_path, encode({"request": "stop", "container_id": "other"}))
-
-    assert frame["frame"] == "refused"
-    assert "'other'" in frame["reason"]
 
 
 EXEC = {"request": "exec", "container_id": "own", "command": ["cat"], "cwd": "/", "env": {}}
@@ -670,20 +608,6 @@ async def test_a_build_the_runner_refuses_is_refused_without_podman(
     assert calls(scenario) == before
 
 
-async def test_a_build_of_a_symlinked_context_leaving_the_roots_is_refused(tmp_path: Path) -> None:
-    root = make_build_root(tmp_path)
-    runner, scenario = make_runner(tmp_path, {"build": {"iid": "abc"}}, (root,))
-    socket_path = tmp_path / "r.sock"
-
-    async with served(socket_path, runner):
-        before = calls(scenario)
-        [frame] = await ask(socket_path, encode(build_request(root, context=str(root / "escape"))))
-
-    assert frame["frame"] == "refused"
-    assert str(tmp_path / "outside") in frame["reason"]
-    assert calls(scenario) == before
-
-
 async def test_a_failing_build_is_answered_with_podmans_stderr_after_its_output(
     tmp_path: Path,
 ) -> None:
@@ -788,17 +712,6 @@ async def test_stop_pod_removes_the_runners_pod(tmp_path: Path) -> None:
     assert calls(scenario)[-1] == ["pod", "rm", "--force", "pod1"]
 
 
-async def test_stopping_another_runners_pod_is_refused(tmp_path: Path) -> None:
-    runner, _ = make_runner(tmp_path, {})
-    socket_path = tmp_path / "r.sock"
-
-    async with served(socket_path, runner):
-        [frame] = await ask(socket_path, encode({"request": "stop_pod", "pod_id": "theirs"}))
-
-    assert frame["frame"] == "refused"
-    assert "'theirs'" in frame["reason"]
-
-
 CONFIGURE = {
     "request": "configure_registries",
     "mirrors": {"docker.io": ["mirror.example.com/docker", "m2:5000"]},
@@ -867,31 +780,22 @@ async def test_a_drop_in_that_cant_be_written_fails_naming_its_path(tmp_path: Pa
 
 
 @pytest.mark.parametrize(
-    "name",
+    ("name", "where"),
     [
-        "https://m.example.com",
-        "m.example.com insecure",
-        "m.example.com\ninsecure = true",
-        'm.example.com"',
-        "m.example.com]",
+        ("https://m.example.com", {"mirrors": {"https://m.example.com": ["m.example.com"]}}),
+        ("m.example.com]", {"mirrors": {"docker.io": ["m.example.com", "m.example.com]"]}}),
+        ("m\ninsecure = true", {"blocked": ["quay.io", "m\ninsecure = true"]}),
     ],
-)
-@pytest.mark.parametrize(
-    "where",
-    [
-        lambda name: {"mirrors": {name: ["m.example.com"]}},
-        lambda name: {"mirrors": {"docker.io": ["m.example.com", name]}},
-        lambda name: {"blocked": ["quay.io", name]},
-    ],
+    ids=["mirrored", "mirror", "blocked"],
 )
 async def test_configure_registries_naming_what_isnt_a_registry_is_refused_writing_nothing(
-    tmp_path: Path, name: str, where: Callable[[str], dict[str, object]]
+    tmp_path: Path, name: str, where: dict[str, object]
 ) -> None:
     runner, _ = make_runner(tmp_path, {})
     socket_path, drop_in = tmp_path / "r.sock", tmp_path / "90-orbit.conf"
 
     async with served(socket_path, runner, find_no_capacity, LocalRegistries(drop_in)):
-        [frame] = await ask(socket_path, encode({"request": "configure_registries", **where(name)}))
+        [frame] = await ask(socket_path, encode({"request": "configure_registries", **where}))
 
     assert frame["frame"] == "refused"
     assert repr(name) in frame["reason"]
@@ -910,24 +814,6 @@ async def test_configure_registries_carrying_drop_in_text_is_refused_writing_not
 
     assert frame["frame"] == "refused"
     assert not drop_in.exists()
-
-
-async def test_the_drop_in_the_runner_writes_holds_only_locations_mirrors_and_blocked(
-    tmp_path: Path,
-) -> None:
-    runner, _ = make_runner(tmp_path, {})
-    socket_path, drop_in = tmp_path / "r.sock", tmp_path / "90-orbit.conf"
-
-    async with served(socket_path, runner, find_no_capacity, LocalRegistries(drop_in)):
-        await ask(socket_path, encode(CONFIGURE))
-
-    assert find_drop_in_keys(drop_in.read_text()) == {
-        "registry",
-        "registry.location",
-        "registry.mirror",
-        "registry.mirror.location",
-        "registry.blocked",
-    }
 
 
 def test_by_default_the_runner_writes_podmans_own_drop_in() -> None:

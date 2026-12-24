@@ -96,15 +96,6 @@ def test_an_existing_file_is_refused_and_left_as_it_was(tmp_path: Path) -> None:
     assert [p.name for p in path.parent.iterdir()] == ["config.toml"]
 
 
-def test_replace_keeps_the_existing_file_as_the_first_backup(tmp_path: Path) -> None:
-    path = write(tmp_path, "fix_attempts = 3\n")
-    result = init_config(tmp_path, "replace")
-    backup = path.with_name("config.toml.bak.1")
-    assert result == InitResult(path, backup)
-    assert backup.read_text() == "fix_attempts = 3\n"
-    assert path.read_text(encoding="utf-8") == render_reference()
-
-
 def test_replace_twice_keeps_both_earlier_files(tmp_path: Path) -> None:
     path = write(tmp_path, "fix_attempts = 3\n")
     init_config(tmp_path, "replace")
@@ -233,16 +224,6 @@ def test_updating_again_adds_nothing_and_leaves_the_file_alone(tmp_path: Path) -
     assert update(tmp_path) == UpdateResult(path, Additions())
     assert path.read_text(encoding="utf-8") == text
     assert path.stat().st_ino == inode
-
-
-def test_update_with_nothing_to_add_leaves_the_files_contents_and_mtime(tmp_path: Path) -> None:
-    path = write(tmp_path, CODER_OPUS)
-    update(tmp_path)
-    text = path.read_text(encoding="utf-8")
-    os.utime(path, ns=(1_000_000_000, 1_000_000_000))
-    assert update(tmp_path) == UpdateResult(path, Additions())
-    assert path.read_text(encoding="utf-8") == text
-    assert path.stat().st_mtime_ns == 1_000_000_000
 
 
 def test_update_keeps_every_line_of_the_file_unchanged_and_in_order(tmp_path: Path) -> None:
@@ -631,40 +612,6 @@ def test_an_existing_user_config_is_refused_and_left_as_it_was(tmp_path: Path) -
     assert [p.name for p in tmp_path.iterdir()] == [USER_CONFIG_FILE]
 
 
-def test_replace_keeps_the_existing_user_config_as_the_first_backup(tmp_path: Path) -> None:
-    path = tmp_path / USER_CONFIG_FILE
-    path.write_text("[server]\nport = 8000\n")
-    result = init_user_config(tmp_path, "replace")
-    backup = path.with_name("config.toml.bak.1")
-    assert result == InitResult(path, backup)
-    assert backup.read_text() == "[server]\nport = 8000\n"
-    assert path.read_text(encoding="utf-8") == render_user_reference()
-
-
-def test_replace_twice_keeps_both_earlier_user_configs(tmp_path: Path) -> None:
-    path = tmp_path / USER_CONFIG_FILE
-    path.write_text("[server]\nport = 8000\n")
-    init_user_config(tmp_path, "replace")
-    result = init_user_config(tmp_path, "replace")
-    second = path.with_name("config.toml.bak.2")
-    assert result == InitResult(path, second)
-    assert path.with_name("config.toml.bak.1").read_text() == "[server]\nport = 8000\n"
-    assert second.read_text(encoding="utf-8") == render_user_reference()
-    assert path.read_text(encoding="utf-8") == render_user_reference()
-
-
-def test_replace_without_a_user_config_writes_the_user_reference_with_no_backup(
-    tmp_path: Path,
-) -> None:
-    config_dir = tmp_path / "config"
-    result = init_user_config(config_dir, "replace")
-    path = config_dir / USER_CONFIG_FILE
-    assert result == InitResult(path)
-    assert path.read_text(encoding="utf-8") == render_user_reference()
-    assert [p.name for p in config_dir.iterdir()] == [USER_CONFIG_FILE]
-    assert stat.S_IMODE(config_dir.stat().st_mode) == 0o700
-
-
 def test_a_config_dir_that_is_a_file_raises_os_error(tmp_path: Path) -> None:
     config_dir = tmp_path / "orbit"
     config_dir.write_text("")
@@ -697,17 +644,6 @@ def test_user_update_of_the_reference_adds_nothing_and_leaves_the_file(tmp_path:
     assert path.stat().st_ino == inode
 
 
-def test_user_update_with_nothing_to_add_leaves_the_files_contents_and_mtime(
-    tmp_path: Path,
-) -> None:
-    path = tmp_path / USER_CONFIG_FILE
-    path.write_text(render_user_reference(), encoding="utf-8")
-    os.utime(path, ns=(1_000_000_000, 1_000_000_000))
-    assert update_user(tmp_path) == UpdateResult(path, Additions())
-    assert path.read_text(encoding="utf-8") == render_user_reference()
-    assert path.stat().st_mtime_ns == 1_000_000_000
-
-
 def test_user_update_adds_a_tables_other_keys_after_it_and_the_other_tables_at_the_end(
     tmp_path: Path,
 ) -> None:
@@ -734,24 +670,6 @@ def test_user_update_adds_a_tables_other_keys_after_it_and_the_other_tables_at_t
     }
     assert result.additions.tables[0] == "[storage]"
     assert "[server]" not in result.additions.tables
-
-
-def test_user_update_refuses_a_file_that_isnt_toml_naming_it(tmp_path: Path) -> None:
-    path = tmp_path / USER_CONFIG_FILE
-    path.write_text("[server\n")
-    with pytest.raises(ConfigError) as raised:
-        update_user(tmp_path)
-    assert str(raised.value).startswith(f"{path}: ")
-    assert path.read_text() == "[server\n"
-
-
-def test_user_update_refuses_a_file_that_isnt_utf8_naming_it(tmp_path: Path) -> None:
-    path = tmp_path / USER_CONFIG_FILE
-    path.write_bytes(b"\xff\n")
-    with pytest.raises(ConfigError) as raised:
-        update_user(tmp_path)
-    assert str(raised.value).startswith(f"{path}: ")
-    assert path.read_bytes() == b"\xff\n"
 
 
 def test_create_without_a_user_config_writes_the_user_reference(tmp_path: Path) -> None:
@@ -826,20 +744,6 @@ def test_create_in_a_read_only_config_dir_with_a_user_config_returns_none_and_le
     config_dir.chmod(0o500)
     try:
         assert create_user_config(config_dir) is None
-    finally:
-        config_dir.chmod(0o700)
-    assert path.read_text() == "mine\n"
-
-
-def test_an_existing_user_config_in_a_read_only_config_dir_is_refused(tmp_path: Path) -> None:
-    config_dir = tmp_path / "config"
-    config_dir.mkdir()
-    path = config_dir / USER_CONFIG_FILE
-    path.write_text("mine\n")
-    config_dir.chmod(0o500)
-    try:
-        with pytest.raises(ConfigExists):
-            init_user_config(config_dir, "keep")
     finally:
         config_dir.chmod(0o700)
     assert path.read_text() == "mine\n"

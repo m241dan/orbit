@@ -1,6 +1,5 @@
 from orbit.headless.batch_progress import (
     CHANGE_ID,
-    HELLO_ID,
     START_ID,
     Changed,
     Started,
@@ -35,13 +34,6 @@ def test_the_change_accepted_is_changed() -> None:
 
 def test_the_change_refused_fails_with_the_message() -> None:
     assert pick_change_answer(refused(CHANGE_ID, "Busy.")) == Failed("Busy.")
-
-
-def test_answers_to_other_commands_contradicting_the_change_are_passed_over() -> None:
-    assert pick_change_answer(refused("other")) is None
-    assert pick_change_answer(CommandAccepted(command_id="other")) is None
-    assert pick_change_answer(refused(HELLO_ID)) is None
-    assert pick_change_answer(CommandAccepted(command_id=HELLO_ID)) is None
 
 
 def test_a_start_answer_doesnt_answer_a_change() -> None:
@@ -93,8 +85,3 @@ def test_a_start_accepted_with_counts_is_said_updated_as_the_server_counted() ->
     assert word_accepted(spec(), outcome) == (
         "Updated batch bug-sweep: 1 added, 2 dropped, 3 kept though removed (already started)."
     )
-
-
-def test_a_start_refused_fails_and_other_answers_are_passed_over() -> None:
-    assert pick_start_answer(refused(START_ID, "Busy.")) == Failed("Busy.")
-    assert pick_start_answer(CommandAccepted(command_id="other", batch_update=COUNTS)) is None

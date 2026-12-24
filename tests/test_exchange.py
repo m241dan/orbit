@@ -3,19 +3,18 @@ from collections.abc import AsyncIterator, Callable, Sequence
 
 import pytest
 
-from orbit.headless.batch_progress import HELLO_ID as BATCH_HELLO_ID
 from orbit.headless.exchange import (
     Channel,
     Greeting,
     converse,
     exchange,
     listen,
+    pump_events,
     say_lines,
     send_command,
     wait_for,
 )
 from orbit.headless.exchange_progress import CLOSED, Failed, Item
-from orbit.headless.habitat_progress import HELLO_ID as HABITAT_HELLO_ID
 from orbit.protocol import (
     INCOMPATIBLE,
     PROTOCOL_VERSION,
@@ -25,6 +24,7 @@ from orbit.protocol import (
     EventEnvelope,
     Hello,
     NotConnected,
+    ProtocolError,
     StopBatch,
     TokenRefused,
     Welcome,
@@ -33,7 +33,7 @@ from tests.overview_fakes import FakeConnection, catalog, refusing
 
 CLIENT = "orbit-exchange test"
 WAIT = 5.0
-HELLO_IDS = pytest.mark.parametrize("hello_id", [BATCH_HELLO_ID, HABITAT_HELLO_ID])
+HELLO_ID = "hello"
 
 
 class PumpedConnection(FakeConnection):
@@ -55,6 +55,12 @@ class UnsendableConnection(PumpedConnection):
     async def send(self, envelope: CommandEnvelope, /) -> None:
         await asyncio.wait_for(self.pumping.wait(), WAIT)
         raise NotConnected()
+
+
+class GarbledConnection(FakeConnection):
+    async def events(self) -> AsyncIterator[EventEnvelope]:
+        raise ProtocolError("not JSON")
+        yield
 
 
 class Source:
@@ -90,14 +96,13 @@ class Asked:
         return "answered"
 
 
-@HELLO_IDS
-async def test_the_hello_is_sent_first_with_the_given_id_and_client(hello_id: str) -> None:
+async def test_the_hello_is_sent_first_with_the_given_id_and_client() -> None:
     connection = PumpedConnection()
 
-    outcome = await exchange(Channel(connection, connection, Greeting(CLIENT, hello_id)), Asked())
+    outcome = await exchange(Channel(connection, connection, Greeting(CLIENT, HELLO_ID)), Asked())
 
     assert outcome == "answered"
-    assert [envelope.command_id for envelope in connection.sent] == [hello_id]
+    assert [envelope.command_id for envelope in connection.sent] == [HELLO_ID]
     assert connection.commands == [Hello(client=CLIENT, protocol_version=PROTOCOL_VERSION)]
 
 
@@ -105,23 +110,31 @@ async def test_the_ask_is_handed_the_catalog_that_follows_the_hello() -> None:
     connection = PumpedConnection()
     asked = Asked()
 
-    await exchange(Channel(connection, connection, Greeting(CLIENT, BATCH_HELLO_ID)), asked)
+    await exchange(Channel(connection, connection, Greeting(CLIENT, HELLO_ID)), asked)
 
     assert asked.catalogs == [catalog()]
 
 
-@HELLO_IDS
-async def test_a_refused_hello_fails_with_its_message_without_asking(hello_id: str) -> None:
+async def test_a_refused_hello_fails_with_its_message_without_asking() -> None:
     connection = FakeConnection({Hello: refusing(INCOMPATIBLE, "Speak version 3.")})
     asked = Asked()
 
-    outcome = await exchange(Channel(connection, connection, Greeting(CLIENT, hello_id)), asked)
+    outcome = await exchange(Channel(connection, connection, Greeting(CLIENT, HELLO_ID)), asked)
 
     assert outcome == Failed("Speak version 3.")
     assert asked.catalogs == []
 
 
-async def test_the_link_closing_before_the_catalog_fails_with_closed_without_asking() -> None:
+@pytest.mark.parametrize(
+    ("greeting", "closed"),
+    [
+        (Greeting(CLIENT, HELLO_ID), CLOSED),
+        (Greeting(CLIENT, HELLO_ID, "Gone early."), "Gone early."),
+    ],
+)
+async def test_the_link_closing_before_the_catalog_fails_with_its_closed_wording_without_asking(
+    greeting: Greeting, closed: str
+) -> None:
     connection = FakeConnection()
 
     def end(command_id: str) -> Sequence[Event]:
@@ -131,27 +144,18 @@ async def test_the_link_closing_before_the_catalog_fails_with_closed_without_ask
     connection.answers[Hello] = end
     asked = Asked()
 
-    outcome = await exchange(
-        Channel(connection, connection, Greeting(CLIENT, BATCH_HELLO_ID)), asked
-    )
+    outcome = await exchange(Channel(connection, connection, greeting), asked)
 
-    assert outcome == Failed(CLOSED)
+    assert outcome == Failed(closed)
     assert asked.catalogs == []
 
 
-async def test_the_link_closing_before_the_catalog_fails_with_the_closed_wording_given() -> None:
-    connection = FakeConnection()
+async def test_an_event_that_cant_be_read_ends_the_events_as_their_end_does() -> None:
+    items: list[EventEnvelope | None] = []
 
-    def end(command_id: str) -> Sequence[Event]:
-        connection.end()
-        return ()
+    await pump_events(GarbledConnection(), items.append)
 
-    connection.answers[Hello] = end
-    greeting = Greeting(CLIENT, BATCH_HELLO_ID, "Gone early.")
-
-    outcome = await exchange(Channel(connection, connection, greeting), Asked())
-
-    assert outcome == Failed("Gone early.")
+    assert items == [None]
 
 
 async def test_the_link_failing_before_the_catalog_fails_with_its_message_without_asking() -> None:
@@ -164,9 +168,7 @@ async def test_the_link_failing_before_the_catalog_fails_with_its_message_withou
     connection.answers[Hello] = fail_link
     asked = Asked()
 
-    outcome = await exchange(
-        Channel(connection, connection, Greeting(CLIENT, HABITAT_HELLO_ID)), asked
-    )
+    outcome = await exchange(Channel(connection, connection, Greeting(CLIENT, HELLO_ID)), asked)
 
     assert outcome == Failed("Turned away.")
     assert asked.catalogs == []
@@ -176,8 +178,7 @@ async def test_the_pump_is_stopped_once_the_ask_is_answered() -> None:
     connection = PumpedConnection()
 
     assert (
-        await exchange(Channel(connection, None, Greeting(CLIENT, BATCH_HELLO_ID)), Asked())
-        == "answered"
+        await exchange(Channel(connection, None, Greeting(CLIENT, HELLO_ID)), Asked()) == "answered"
     )
     assert connection.pumped_out
 
@@ -186,9 +187,7 @@ async def test_a_lost_link_fails_with_its_message_and_stops_the_pump() -> None:
     connection = UnsendableConnection()
     asked = Asked()
 
-    outcome = await exchange(
-        Channel(connection, connection, Greeting(CLIENT, HABITAT_HELLO_ID)), asked
-    )
+    outcome = await exchange(Channel(connection, connection, Greeting(CLIENT, HELLO_ID)), asked)
 
     assert outcome == Failed(str(NotConnected()))
     assert asked.catalogs == []
@@ -202,7 +201,7 @@ async def test_an_ask_that_raises_still_stops_the_pump() -> None:
         raise AskFailed
 
     with pytest.raises(AskFailed):
-        await exchange(Channel(connection, connection, Greeting(CLIENT, BATCH_HELLO_ID)), ask)
+        await exchange(Channel(connection, connection, Greeting(CLIENT, HELLO_ID)), ask)
     assert connection.pumped_out
 
 
@@ -213,7 +212,7 @@ async def test_the_link_moving_reaches_the_ask() -> None:
         connection.move_link(TokenRefused(message="Turned away."))
         return await wait_for(items, lambda event: None)
 
-    outcome = await exchange(Channel(connection, connection, Greeting(CLIENT, BATCH_HELLO_ID)), ask)
+    outcome = await exchange(Channel(connection, connection, Greeting(CLIENT, HELLO_ID)), ask)
 
     assert outcome == Failed("Turned away.")
 
@@ -228,18 +227,14 @@ async def test_a_command_is_sent_in_an_envelope_under_its_id() -> None:
     ]
 
 
-async def test_the_events_ending_fail_the_wait_with_closed() -> None:
+@pytest.mark.parametrize(("given", "closed"), [((), CLOSED), (("Gone early.",), "Gone early.")])
+async def test_the_events_ending_fail_the_wait_with_its_closed_wording(
+    given: tuple[str, ...], closed: str
+) -> None:
     items: asyncio.Queue[Item] = asyncio.Queue()
     items.put_nowait(None)
 
-    assert await wait_for(items, lambda event: None) == Failed(CLOSED)
-
-
-async def test_the_events_ending_fail_the_wait_with_the_closed_wording_given() -> None:
-    items: asyncio.Queue[Item] = asyncio.Queue()
-    items.put_nowait(None)
-
-    assert await wait_for(items, lambda event: None, "Gone early.") == Failed("Gone early.")
+    assert await wait_for(items, lambda event: None, *given) == Failed(closed)
 
 
 async def test_a_source_item_put_before_the_picked_event_ends_the_wait_as_itself() -> None:
@@ -260,9 +255,7 @@ async def test_a_conversation_hands_the_answer_the_greetings_own_answers() -> No
         item = await items.get()
         return item.payload if isinstance(item, EventEnvelope) else Failed("not an event")
 
-    outcome = await converse(
-        Channel(connection, connection, Greeting(CLIENT, BATCH_HELLO_ID)), answer
-    )
+    outcome = await converse(Channel(connection, connection, Greeting(CLIENT, HELLO_ID)), answer)
 
     assert isinstance(outcome, Welcome)
     assert connection.pumped_out
@@ -321,7 +314,7 @@ async def test_a_conversation_hands_the_answer_what_its_sources_put() -> None:
     source = Source("interrupted")
 
     outcome = await converse(
-        Channel(connection, connection, Greeting(CLIENT, BATCH_HELLO_ID)), take_sourced, (source,)
+        Channel(connection, connection, Greeting(CLIENT, HELLO_ID)), take_sourced, (source,)
     )
 
     assert outcome == "interrupted"
@@ -342,7 +335,7 @@ async def test_an_item_a_source_puts_after_the_catalog_reaches_the_ask() -> None
         return await take_sourced(items)
 
     outcome = await exchange(
-        Channel(connection, connection, Greeting(CLIENT, BATCH_HELLO_ID)), ask, (source,)
+        Channel(connection, connection, Greeting(CLIENT, HELLO_ID)), ask, (source,)
     )
 
     assert outcome == "interrupted"
@@ -359,7 +352,7 @@ async def test_an_item_a_source_puts_before_the_catalog_ends_the_exchange_withou
         return "answered"
 
     outcome = await exchange(
-        Channel(connection, connection, Greeting(CLIENT, BATCH_HELLO_ID)), ask, (source,)
+        Channel(connection, connection, Greeting(CLIENT, HELLO_ID)), ask, (source,)
     )
 
     assert outcome == "interrupted"

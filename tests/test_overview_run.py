@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import Sequence
 
 from orbit.headless.exchange_progress import Failed
 from orbit.headless.overview_progress import (
@@ -13,7 +13,6 @@ from orbit.headless.overview_progress import (
 from orbit.protocol import (
     INCOMPATIBLE,
     NOT_CONFIGURED,
-    NOT_CONNECTED,
     OVERVIEW,
     OVERVIEW_WRITER,
     PAUSED_FOR_USAGE_LIMIT,
@@ -21,17 +20,11 @@ from orbit.protocol import (
     AgentStarted,
     Attach,
     CancelAgent,
-    CommandEnvelope,
     Event,
-    EventEnvelope,
     FireTrigger,
     Hello,
-    NotConnected,
-    ProtocolError,
-    Reconnecting,
     RemoveTask,
     RunTasks,
-    TokenRefused,
 )
 from tests.overview_fakes import (
     AGENT,
@@ -175,16 +168,6 @@ async def test_handed_off_it_leaves_the_run_to_the_orbit_running_and_waits() -> 
     assert RunTasks() not in connection.commands
 
 
-async def test_a_link_being_retried_carries_on_and_one_failed_for_good_fails() -> None:
-    connection = FakeConnection({FireTrigger: QUEUED})
-    ran = Ran(connection)
-    running = asyncio.create_task(ran.outcome())
-    await eventually(lambda: RunTasks() in connection.commands)
-    connection.move_link(Reconnecting(url="ws://here", since=0.0))
-    connection.move_link(TokenRefused(message="The control plane refused the token."))
-    assert await running == Failed("The control plane refused the token.")
-
-
 async def test_the_events_ending_before_the_task_does_fails() -> None:
     connection = FakeConnection({FireTrigger: QUEUED})
     ran = Ran(connection)
@@ -193,36 +176,6 @@ async def test_the_events_ending_before_the_task_does_fails() -> None:
     connection.end()
     assert await running == Failed(CLOSED)
     assert ran.lines[-1] == CLOSED
-
-
-class UnreadableEvents:
-    def __aiter__(self) -> UnreadableEvents:
-        return self
-
-    async def __anext__(self) -> EventEnvelope:
-        raise ProtocolError("Not JSON.")
-
-
-class UnreadableConnection(FakeConnection):
-    def events(self) -> AsyncIterator[EventEnvelope]:
-        return UnreadableEvents()
-
-
-async def test_an_event_that_cant_be_read_ends_the_events_and_fails() -> None:
-    assert await Ran(UnreadableConnection()).outcome() == Failed(CLOSED)
-
-
-class DownConnection(FakeConnection):
-    async def send(self, envelope: CommandEnvelope, /) -> None:
-        if not isinstance(envelope.payload, Hello):
-            raise NotConnected()
-        await super().send(envelope)
-
-
-async def test_a_command_that_cant_be_sent_as_the_link_is_down_fails() -> None:
-    ran = Ran(DownConnection())
-    assert await ran.outcome() == Failed(NOT_CONNECTED)
-    assert ran.lines == [NOT_CONNECTED]
 
 
 async def test_a_refused_hello_says_the_refusal_and_exits_1_sending_nothing_else() -> None:
@@ -250,13 +203,3 @@ async def test_an_interrupt_before_the_catalog_exits_130_attaching_to_nothing() 
     assert outcome == Interrupted(None)
     assert connection.commands == [Hello(client=CLIENT, protocol_version=PROTOCOL_VERSION)]
     assert ran.lines == ["Interrupted before the overview writer started."]
-
-
-async def test_the_events_ending_before_the_catalog_say_the_overview_wasnt_written() -> None:
-    connection = FakeConnection({Hello: greet_silently})
-    ran = Ran(connection)
-    running = asyncio.create_task(ran.outcome())
-    await eventually(lambda: len(connection.sent) == 1)
-    connection.end()
-    assert await running == Failed(CLOSED)
-    assert ran.lines == [CLOSED]

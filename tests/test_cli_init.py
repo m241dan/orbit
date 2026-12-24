@@ -1,3 +1,5 @@
+import errno
+import os
 import re
 import stat
 import tomllib
@@ -17,7 +19,6 @@ from orbit.cli import app
 from orbit.cli import init as cli_init
 from orbit.protocol import BUILT_IN_ROLE_NAMES
 from tests.git_repo import init_repo
-from tests.os_errors import DENIED, deny
 
 runner = CliRunner()
 
@@ -100,14 +101,6 @@ def test_force_twice_keeps_both_earlier_files_and_names_them(project: Path) -> N
     ]
 
 
-def test_force_without_a_file_just_writes_the_reference(project: Path) -> None:
-    result = init(project, "--force")
-    assert result.exit_code == 0, result.output
-    path = project / ".orbit" / "config.toml"
-    assert path.read_text(encoding="utf-8") == REFERENCE
-    assert result.stdout.splitlines()[0] == f"Wrote orbit's reference config to {path}."
-
-
 def test_a_repositorys_subdirectory_writes_to_its_top_level(tmp_path: Path) -> None:
     repo = init_repo(tmp_path / "repo")
     (repo / "src" / "pkg").mkdir(parents=True)
@@ -128,23 +121,9 @@ def test_a_file_that_cant_be_written_exits_with_status_2(project: Path) -> None:
     (project / ".orbit").write_text("")
     result = init(project)
     assert result.exit_code == 2
-    assert result.stderr.startswith("Couldn't write orbit's reference config: ")
-    assert str(project / ".orbit") in result.stderr
+    named = f"{project / '.orbit'}: {os.strerror(errno.EEXIST)}"
+    assert result.stderr == f"Couldn't write orbit's reference config: {named}\n"
     assert result.stdout == ""
-
-
-def test_a_config_that_cant_be_written_is_refused_naming_it_once_with_the_bare_reason(
-    project: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    path = project / ".orbit" / "config.toml"
-
-    def refuse(root: str, existing: str) -> None:
-        raise deny(path)
-
-    monkeypatch.setattr(cli_init, "init_config", refuse)
-    result = init(project)
-    assert result.exit_code == 2
-    assert result.stderr == f"Couldn't write orbit's reference config: {path}: {DENIED}\n"
 
 
 def test_a_failure_naming_no_file_is_refused_with_its_reason_alone(
@@ -463,19 +442,6 @@ def test_skill_copies_the_skills_files_and_writes_no_config(project: Path) -> No
     assert not (project / ".orbit" / "config.toml").exists()
 
 
-def test_skill_keeps_a_file_already_there_and_says_so(project: Path) -> None:
-    mine = project / ".orbit" / "skills" / "python" / "tests.md"
-    mine.parent.mkdir(parents=True)
-    mine.write_text("# Our tests\n")
-    result = init(project, "--skill", "python")
-    assert result.exit_code == 0, result.output
-    assert result.stdout.splitlines() == [
-        "Copied python's files to .orbit/skills/python/.",
-        "Kept your .orbit/skills/python/tests.md.",
-    ]
-    assert mine.read_text() == "# Our tests\n"
-
-
 def test_skill_again_says_only_which_files_it_kept(project: Path) -> None:
     init(project, "--skill", "python")
     result = init(project, "--skill", "python")
@@ -496,6 +462,7 @@ def test_skills_named_twice_are_copied_in_that_order(project: Path) -> None:
         "Kept your .orbit/skills/python/tests.md.",
         "Copied cpp's files to .orbit/skills/cpp/.",
     ]
+    assert mine.read_text() == "# Our tests\n"
     assert skill_copy(project, "cpp") == shipped_skill("cpp")
 
 

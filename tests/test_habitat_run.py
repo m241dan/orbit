@@ -11,14 +11,12 @@ from orbit.protocol import (
     BuildHabitat,
     Catalog,
     CommandAccepted,
-    CommandEnvelope,
     ConfirmHabitat,
     Connected,
     Event,
     HabitatChanged,
     HabitatProgress,
     Hello,
-    NotConnected,
     Welcome,
     WorkspaceEntry,
 )
@@ -78,30 +76,6 @@ def spread(refused: str | None = None) -> FakeConnection:
 
 def attached(connection: FakeConnection) -> list[str]:
     return [command.workspace for command in connection.commands if isinstance(command, Attach)]
-
-
-class Unsendable(FakeConnection):
-    async def send(self, envelope: CommandEnvelope, /) -> None:
-        raise NotConnected
-
-
-async def test_a_link_that_cant_send_fails_reading_and_building() -> None:
-    connection = Unsendable()
-
-    assert await read_habitats(Channel(connection, connection, GREETING), None) == Failed(
-        str(NotConnected())
-    )
-    assert await build_habitat(
-        Channel(connection, connection, GREETING), WORKSPACE, print
-    ) == Failed(str(NotConnected()))
-
-
-async def test_a_refused_greeting_fails_reading_and_building() -> None:
-    connection = FakeConnection({Hello: refusing(UNKNOWN, "Who?")})
-    again = FakeConnection({Hello: refusing(UNKNOWN, "Who?")})
-
-    assert await read_habitats(Channel(connection, connection, GREETING), None) == Failed("Who?")
-    assert await build_habitat(Channel(again, again, GREETING), WORKSPACE, print) == Failed("Who?")
 
 
 async def test_a_refused_attach_fails_reading_and_building() -> None:

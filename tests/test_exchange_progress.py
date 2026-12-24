@@ -1,6 +1,5 @@
 import pytest
 
-from orbit.headless.batch_progress import HELLO_ID as BATCH_HELLO_ID
 from orbit.headless.exchange_progress import (
     CLOSED,
     Failed,
@@ -11,7 +10,6 @@ from orbit.headless.exchange_progress import (
     pick_refusal,
     word_link_loss,
 )
-from orbit.headless.habitat_progress import HELLO_ID as HABITAT_HELLO_ID
 from orbit.protocol import (
     BUSY,
     INCOMPATIBLE,
@@ -27,7 +25,7 @@ from orbit.protocol import (
 )
 from tests.overview_fakes import catalog
 
-HELLO_IDS = pytest.mark.parametrize("hello_id", [BATCH_HELLO_ID, HABITAT_HELLO_ID])
+HELLO_ID = "hello"
 
 ANSWERED = "answered"
 
@@ -40,28 +38,20 @@ def pick_accepted(event: Event) -> str | Failed | None:
     return ANSWERED if isinstance(event, CommandAccepted) else None
 
 
-@HELLO_IDS
-def test_a_catalog_is_what_the_greeting_waits_for(hello_id: str) -> None:
+def test_a_catalog_is_what_the_greeting_waits_for() -> None:
     kept = catalog()
-    assert pick_catalog(kept, hello_id) == kept
+    assert pick_catalog(kept, HELLO_ID) == kept
 
 
-@HELLO_IDS
-def test_the_greeting_refused_fails_with_the_message(hello_id: str) -> None:
-    assert pick_catalog(refused(hello_id, "Speak version 3."), hello_id) == Failed(
+def test_the_greeting_refused_fails_with_the_message() -> None:
+    assert pick_catalog(refused(HELLO_ID, "Speak version 3."), HELLO_ID) == Failed(
         "Speak version 3."
     )
 
 
-@HELLO_IDS
-def test_the_greeting_passes_over_answers_to_other_commands(hello_id: str) -> None:
-    assert pick_catalog(refused("other"), hello_id) is None
-    assert pick_catalog(Welcome(command_id=hello_id, server_version="1.0"), hello_id) is None
-
-
-def test_the_greeting_passes_over_the_refusal_of_another_commands_greeting() -> None:
-    assert pick_catalog(refused(BATCH_HELLO_ID), HABITAT_HELLO_ID) is None
-    assert pick_catalog(refused(HABITAT_HELLO_ID), BATCH_HELLO_ID) is None
+def test_the_greeting_passes_over_answers_to_other_commands() -> None:
+    assert pick_catalog(refused("other"), HELLO_ID) is None
+    assert pick_catalog(Welcome(command_id=HELLO_ID, server_version="1.0"), HELLO_ID) is None
 
 
 def test_a_refusal_loses_its_control_characters() -> None:

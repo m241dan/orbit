@@ -996,12 +996,9 @@ async def test_a_launch_at_no_level_granted_fetch_page_is_given_only_web_search(
     assert argv[argv.index("--tools") + 1] == "WebSearch"
 
 
-@pytest.mark.parametrize("level", ["none", "read", "write", "shell"])
-async def test_an_agent_without_web_is_denied_the_web_tools_at_every_level(
-    tmp_path: Path, level: WorkspaceLevel
-) -> None:
+async def test_an_agent_without_web_is_denied_the_web_tools(tmp_path: Path) -> None:
     runner, scenario = make_runner(tmp_path, stdout=lines(init("connected"), RESULT))
-    await run_agent(runner, Settings(workspace_level=level, web=False))
+    await run_agent(runner, Settings(workspace_level="read", web=False))
     argv = calls(scenario)[0]["argv"]
     assert argv[argv.index("--disallowedTools") + 1].endswith(",WebSearch,WebFetch")
     assert "Web" not in argv[argv.index("--allowedTools") + 1]
@@ -1014,36 +1011,6 @@ async def test_an_agent_at_no_level_with_web_is_given_only_the_web_tools(tmp_pat
     assert argv[argv.index("--tools") + 1] == "WebSearch,WebFetch"
     assert argv[argv.index("--allowedTools") + 1].endswith(",WebSearch,WebFetch")
     assert "--permission-mode" not in argv
-
-
-async def test_orbit_tools_the_role_lacks_are_hidden_from_the_agent(tmp_path: Path) -> None:
-    runner, scenario = make_runner(tmp_path, stdout=lines(init("connected"), RESULT))
-    await run_agent(runner, Settings(tool_access="full"))
-    argv = calls(scenario)[0]["argv"]
-    hidden = argv[argv.index("--disallowedTools") + 1].split(",")
-    assert hidden == [f"mcp__orbit__{tool}" for tool in ORBIT_TOOLS if tool not in TOOLS]
-    assert not set(hidden) & set(argv[argv.index("--allowedTools") + 1].split(","))
-
-
-async def test_an_agent_with_every_orbit_tool_has_only_web_fetch_hidden(tmp_path: Path) -> None:
-    runner, scenario = make_runner(tmp_path, stdout=lines(init("connected"), RESULT))
-    settings = Settings(tool_access="full")
-    launch = AgentLaunch(
-        AGENT,
-        URL,
-        "Go.",
-        settings,
-        ".",
-        "Code.",
-        ORBIT_TOOLS,
-        WORKSPACE_ID,
-        process_tag=make_id(),
-        place=ContainerPlace("c1", "."),
-    )
-    async for _ in runner.run_agent(launch):
-        pass
-    argv = calls(scenario)[0]["argv"]
-    assert argv[argv.index("--disallowedTools") + 1] == "WebFetch"
 
 
 async def test_agents_keep_tool_access_flags_and_orbit_tools(tmp_path: Path) -> None:

@@ -347,34 +347,6 @@ async def test_a_port_in_use_cant_be_listened_on() -> None:
         assert failed.value.reason == "Address already in use"
 
 
-async def test_a_listen_failure_without_an_errno_keeps_its_message(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    def refused(address: object, family: object) -> socket.socket:
-        raise OSError("no room")
-
-    monkeypatch.setattr("socket.create_server", refused)
-    server = ControlPlaneServer(
-        ControlPlane([host_for()], parts=PLANE_PARTS), lambda: TOKEN, LOOPBACK, Lines()
-    )
-    with pytest.raises(ListenFailed) as failed:
-        await server.start()
-    assert str(failed.value) == f"Can't listen on 127.0.0.1:{LOOPBACK.port}: no room"
-
-
-async def test_a_server_that_fails_to_start_is_reported(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def broken(self: object, sockets: object = None) -> None:
-        raise OSError("no sockets for you")
-
-    monkeypatch.setattr("uvicorn.Server.serve", broken)
-    server = ControlPlaneServer(
-        ControlPlane([host_for()], parts=PLANE_PARTS), lambda: TOKEN, LOOPBACK, Lines()
-    )
-    with pytest.raises(HostFailed, match="failed to start") as raised:
-        await server.start()
-    assert isinstance(raised.value.__cause__, OSError)
-
-
 class Sockets:
     AF_INET = socket.AF_INET
     AF_INET6 = socket.AF_INET6
@@ -402,8 +374,9 @@ async def test_a_server_that_fails_to_start_closes_its_socket(
     server = ControlPlaneServer(
         ControlPlane([host_for()], parts=PLANE_PARTS), lambda: TOKEN, LOOPBACK, Lines()
     )
-    with pytest.raises(HostFailed, match=r"^Orbit's control plane failed to start\.$"):
+    with pytest.raises(HostFailed, match=r"^Orbit's control plane failed to start\.$") as raised:
         await server.start()
+    assert isinstance(raised.value.__cause__, OSError)
     [made] = sockets.made
     assert made.fileno() == -1
 

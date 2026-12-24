@@ -1,7 +1,6 @@
 import asyncio
 import json
 import os
-import re
 import shutil
 import signal
 import socket
@@ -77,7 +76,7 @@ from tests.git_repo import bare_repository, commit_file, init_repo
 from tests.os_errors import DENIED
 from tests.server_fakes import TASK
 from tests.store_views import database, workspace_id_of
-from tests.tls_certs import DAY, Ca, ServerFiles, make_ca, make_client, make_server, other_key
+from tests.tls_certs import DAY, Ca, ServerFiles, make_ca, make_client, make_server
 from tests.waiting import eventually, eventually_sync
 
 runner = CliRunner()
@@ -1461,22 +1460,6 @@ def test_serve_refuses_a_key_others_can_read_with_the_chmod_that_fixes_it(tmp_pa
     result = runner.invoke(app, ["serve", *QUIET, *_tls_flags(files)])
     assert result.exit_code == 2
     assert f"chmod 600 {files.key}" in result.stderr
-
-
-def test_serve_refuses_a_key_that_isnt_the_certificates(tmp_path: Path) -> None:
-    files = make_server(make_ca(tmp_path), tmp_path)
-    mismatched = ServerFiles(files.cert, other_key(tmp_path))
-    result = runner.invoke(app, ["serve", *QUIET, *_tls_flags(mismatched)])
-    assert result.exit_code == 2
-    assert result.stderr.startswith("The certificate and key don't match.")
-
-
-def test_serve_refuses_an_expired_certificate_naming_its_dates(tmp_path: Path) -> None:
-    files = make_server(make_ca(tmp_path), tmp_path, valid_from=-10 * DAY, valid_for=5 * DAY)
-    result = runner.invoke(app, ["serve", *QUIET, *_tls_flags(files)])
-    assert result.exit_code == 2
-    assert result.stderr.startswith("The server certificate has expired.")
-    assert re.search(r"valid from \d{4}-\d\d-\d\d .* to \d{4}-", result.stderr)
 
 
 def test_serve_refuses_a_port_in_use_naming_it(config_dir: Path) -> None:

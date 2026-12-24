@@ -4,6 +4,7 @@ import signal
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,7 @@ from orbit.agent.external.processes import (
     MissingDirectory,
     MissingProgram,
     Reach,
+    StartFailure,
     Unstartable,
     classify_start_failure,
     find_unstarted_program,
@@ -267,10 +269,47 @@ def test_a_process_id_too_large_for_one_is_not_alive() -> None:
     assert not process_alive(2**64)
 
 
-def test_a_start_failure_names_a_missing_program(tmp_path: Path) -> None:
-    error = FileNotFoundError(2, "No such file or directory")
-    assert start_failure(("orbit-x", "-v"), tmp_path, error) == (
-        "Could not start 'orbit-x': no such program."
+NO_SUCH = FileNotFoundError(2, "No such file or directory")
+
+NOT_A_DIRECTORY = NotADirectoryError(20, "Not a directory")
+
+NOT_PERMITTED = PermissionError(13, "Permission denied")
+
+UNNUMBERED = OSError("exec format")
+
+
+@pytest.mark.parametrize(
+    ("directory", "error", "make_failure", "wording"),
+    [
+        ("", NO_SUCH, lambda cwd: MissingProgram("orbit-x"), ": no such program."),
+        ("gone", NO_SUCH, MissingDirectory, ": there's no directory {cwd} to run it in."),
+        ("file", NOT_A_DIRECTORY, MissingDirectory, ": there's no directory {cwd} to run it in."),
+        (
+            "",
+            NOT_PERMITTED,
+            lambda cwd: Unstartable(cwd, NOT_PERMITTED),
+            " in {cwd}: Permission denied.",
+        ),
+        ("", UNNUMBERED, lambda cwd: Unstartable(cwd, UNNUMBERED), " in {cwd}: exec format."),
+    ],
+    ids=["program", "directory", "file", "not permitted", "no strerror"],
+)
+def test_a_start_failure_is_worded_and_names_a_missing_program_from_one_classification(
+    tmp_path: Path,
+    directory: str,
+    error: OSError,
+    make_failure: Callable[[Path], StartFailure],
+    wording: str,
+) -> None:
+    (tmp_path / "file").write_text("")
+    command, cwd = ("orbit-x", "-v"), tmp_path / directory
+    failure = classify_start_failure(command, cwd, error)
+    assert failure == make_failure(cwd)
+    worded = f"Could not start 'orbit-x'{wording.format(cwd=cwd)}"
+    assert word_start_failure(command, failure) == worded
+    assert start_failure(command, cwd, error) == worded
+    assert find_unstarted_program(failure) == (
+        "orbit-x" if isinstance(failure, MissingProgram) else None
     )
 
 
@@ -279,66 +318,6 @@ def test_a_start_failure_for_a_missing_program_ends_with_the_hint(tmp_path: Path
     assert start_failure(("orbit-x",), tmp_path, error, missing_hint="Install it.") == (
         "Could not start 'orbit-x': no such program. Install it."
     )
-
-
-def test_a_start_failure_names_a_missing_directory_not_the_program(tmp_path: Path) -> None:
-    missing = tmp_path / "gone"
-    error = FileNotFoundError(2, "No such file or directory")
-    assert start_failure(("orbit-x",), missing, error, missing_hint="Install it.") == (
-        f"Could not start 'orbit-x': there's no directory {missing} to run it in."
-    )
-
-
-def test_a_start_failure_names_a_file_given_as_the_directory(tmp_path: Path) -> None:
-    file = tmp_path / "file"
-    file.write_text("")
-    error = NotADirectoryError(20, "Not a directory")
-    assert start_failure(("orbit-x",), file, error) == (
-        f"Could not start 'orbit-x': there's no directory {file} to run it in."
-    )
-
-
-def test_a_start_failure_names_a_permission_error(tmp_path: Path) -> None:
-    error = PermissionError(13, "Permission denied")
-    assert start_failure(("orbit-x",), tmp_path, error, missing_hint="Install it.") == (
-        f"Could not start 'orbit-x' in {tmp_path}: Permission denied."
-    )
-
-
-def test_a_start_failure_without_a_strerror_gives_the_error_itself(tmp_path: Path) -> None:
-    assert start_failure(("orbit-x",), tmp_path, OSError("exec format")) == (
-        f"Could not start 'orbit-x' in {tmp_path}: exec format."
-    )
-
-
-def test_a_missing_program_is_worded_and_named_from_one_classification(tmp_path: Path) -> None:
-    command = ("orbit-x", "-v")
-    failure = classify_start_failure(command, tmp_path, FileNotFoundError(2, "No such file"))
-    assert failure == MissingProgram("orbit-x")
-    assert word_start_failure(command, failure) == "Could not start 'orbit-x': no such program."
-    assert find_unstarted_program(failure) == "orbit-x"
-
-
-def test_a_missing_directory_is_worded_with_no_missing_program(tmp_path: Path) -> None:
-    missing = tmp_path / "gone"
-    failure = classify_start_failure(("orbit-x",), missing, FileNotFoundError(2, "No such file"))
-    assert failure == MissingDirectory(missing)
-    assert word_start_failure(("orbit-x",), failure, missing_hint="Install it.") == (
-        f"Could not start 'orbit-x': there's no directory {missing} to run it in."
-    )
-    assert find_unstarted_program(failure) is None
-
-
-def test_a_permission_error_is_worded_by_its_strerror_with_no_missing_program(
-    tmp_path: Path,
-) -> None:
-    error = PermissionError(13, "Permission denied")
-    failure = classify_start_failure(("orbit-x",), tmp_path, error)
-    assert failure == Unstartable(tmp_path, error)
-    assert word_start_failure(("orbit-x",), failure) == (
-        f"Could not start 'orbit-x' in {tmp_path}: Permission denied."
-    )
-    assert find_unstarted_program(failure) is None
 
 
 def test_classifying_a_start_failure_looks_at_the_directory_once(
@@ -761,3 +740,10 @@ def test_killing_what_carries_a_tag_stops_looking_after_its_rounds(
     monkeypatch.setattr(processes, "find_tagged", always_found)
     processes.kill_tagged("mine")
     assert looks == ["mine"] * processes.SWEEP_ROUNDS
+
+
+def test_the_hint_for_a_missing_program_is_left_out_of_other_failures(tmp_path: Path) -> None:
+    for cwd, error in ((tmp_path / "gone", NO_SUCH), (tmp_path, NOT_PERMITTED)):
+        assert "Install it." not in start_failure(
+            ("orbit-x",), cwd, error, missing_hint="Install it."
+        )
