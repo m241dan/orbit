@@ -41,6 +41,11 @@ def test_merge_holds_saved_before_findings_held_merges_read_as_set_holds() -> No
         '[{"name": "stress"}]',
         '[{"fixes": -1}]',
         '[{"kind": "finding", "lens": "bugs-reviewer"}]',
+        '[{"kind": "set", "name": "s", "commit": "c", "step": "S", "output": "", "fixes": -1}]',
+        (
+            '[{"kind": "finding", "lens": "l", "commit": "c", "title": "t", "task": "1",'
+            ' "batch": null, "fixes": -1}]'
+        ),
     ],
 )
 def test_unreadable_merge_holds_are_none(text: str) -> None:
@@ -95,7 +100,15 @@ def test_the_knowledge_count_round_trips_through_json() -> None:
 
 @pytest.mark.parametrize(
     "text",
-    ["", "{oops", "[]", '{"reviews": -1}', '{"sampled": {"docs/a.md": "x"}}', '{"commits": 3}'],
+    [
+        "",
+        "{oops",
+        "[]",
+        '{"reviews": -1}',
+        '{"sampled": {"docs/a.md": "x"}}',
+        '{"sampled": {"docs/a.md": -1}}',
+        '{"commits": 3}',
+    ],
 )
 def test_an_unreadable_knowledge_count_is_none_counted(text: str) -> None:
     assert parse_knowledge(text) == KnowledgeCount()
