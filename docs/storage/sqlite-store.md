@@ -5,6 +5,8 @@ description: The one SQLite database per user that keeps every repository's sess
 covers:
   - src/orbit/agent/external/sqlite_store.py
   - src/orbit/agent/external/sqlite_schema.py
+  - src/orbit/agent/external/sqlite_sessions.py
+  - src/orbit/agent/external/sqlite_reviews.py
   - src/orbit/agent/external/store_startup.py
   - src/orbit/agent/external/task_versions.py
   - src/orbit/agent/external/workspace_registry.py
@@ -28,7 +30,11 @@ schema carries a version and is upgraded by forward-only migrations as orbit ope
 transaction of its own. In code, `SqliteStore` owns the connection, the highest `seq` across
 workspaces, the usage ledger, batches and pairs, while each workspace's sessions, event log,
 session locks, counts, reports and habitat are reached through its `WorkspaceStore`, from
-`SqliteStore.workspace_view`. A database that can't be opened, or whose schema is newer than this orbit,
+`SqliteStore.workspace_view`. The SQL of each table lives in a module of its own, as functions
+of the connection (`sqlite_sessions` for the sessions and their tasks, `sqlite_reviews` for the
+reviews row and the record moves, `sqlite_log`, `sqlite_reports`, `sqlite_habitats` and the
+rest), which `WorkspaceStore` runs on the store's thread through `SqliteStore`'s public calls:
+`run_or_raise`, `read_or`, `on_connection`, its locks and its seq and log-size marks. A database that can't be opened, or whose schema is newer than this orbit,
 stops orbit before the app starts, with status 2 and a message naming the file and the versions.
 
 Each `TasksChanged` lists every task of its session, so the log keeps a task's text once per

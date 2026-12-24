@@ -25,7 +25,7 @@ from orbit.agent.external import sqlite_schema, sqlite_store
 from orbit.agent.external.sqlite_schema import StoreError
 from orbit.agent.external.sqlite_store import SqliteStore
 from orbit.protocol import EventEnvelope, Notice, ReportShown, TaskSpec, TaskState
-from tests.agent_fakes import settled
+from tests.agent_fakes import notice, settled
 from tests.git_repo import git
 from tests.os_errors import DENIED
 from tests.store_views import (
@@ -484,6 +484,37 @@ async def test_a_broken_database_fails_each_call_as_the_port_says(
         await store.review_count()
     with pytest.raises(StorageFailed, match=r"Couldn't save the review count to .*orbit\.db"):
         await store.save_review_count(SuperReviewCount(1))
+
+
+@pytest.mark.parametrize(
+    "failing",
+    [
+        ("sessions", lambda store: store.save(record()), "Couldn't save the session abc to"),
+        (
+            "events",
+            lambda store: store.append("abc", [notice(1, "abc")]),
+            "Couldn't save the events of the session abc to",
+        ),
+        (
+            "record_moves",
+            lambda store: store.save_record_moves({"a.md": "b.md"}),
+            "Couldn't save the record moves to",
+        ),
+    ],
+)
+async def test_a_failed_write_raises_storage_failed_saying_what_and_where(
+    open_store: Opener, state: Path, workspace: Path, failing: tuple[str, StoreCall, str]
+) -> None:
+    table, call, message = failing
+    store = await open_store(workspace)
+    with database(state) as connection:
+        connection.execute(f"DROP TABLE {table}")
+    with pytest.raises(StorageFailed) as failed:
+        await call(store)
+    database_file = state / "orbit.db"
+    assert str(failed.value) == f"{message} {database_file}: no such table: {table}"
+    assert failed.value.database == str(database_file)
+    assert failed.value.error == f"no such table: {table}"
 
 
 async def test_a_delete_whose_lock_file_cannot_be_removed_deletes_and_says_so(

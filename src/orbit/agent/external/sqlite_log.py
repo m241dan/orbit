@@ -374,6 +374,13 @@ def bounds(
     return LogBounds(first_seq=first, others_seq=int(others), own_seq=own)
 
 
+def forget(connection: sqlite3.Connection, workspace: str, session_id: str) -> None:
+    """Delete the session ``session_id``'s events as :func:`forget_log` does, in a transaction of
+    their own."""
+    with transaction(connection):
+        forget_log(connection, workspace, session_id)
+
+
 def forget_log(connection: sqlite3.Connection, workspace: str, session_id: str) -> None:
     """Delete the session ``session_id``'s events and its row in ``logs`` within the caller's
     transaction, raising the workspace's ``forgotten_seq`` to the highest deleted."""

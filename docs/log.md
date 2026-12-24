@@ -2,6 +2,7 @@
 
 ## 2026-12-24
 
+- `WorkspaceStore` reaches the store through `SqliteStore`'s public calls (`run_or_raise`, `read_or`, `on_connection`, which was `_log`, `find_locks`, `mark_seq`, `read_log_size`) rather than its private members, and the SQL of the sessions, their tasks, the reviews row and the record moves moved into the connection modules `sqlite_sessions` and `sqlite_reviews`, as the other tables' did; messages, errors and stored data are as before ([The SQLite store](storage/sqlite-store.md)).
 - Paging back in a session and showing one of its tasks while the saved sessions can't be listed report the failure once and are accepted with no answer, rather than refused a second time as no such session; they refuse a session deleted since orbit started as `unknown`, as attaching does. The keeper resolves an id once for all three (`SessionKeeper.find_session`: the open session, a saved one, one deleted, or unlisted) and keeps the deleted ids ([Paging through history](protocol/history.md), [Tasks](protocol/tasks.md), [Attaching](protocol/attaching.md)).
 
 - The control-plane stream keeps the usage totals running rather than adding up every turn and session record again after each turn: they're read once as the first watcher arrives and again after a purge or a failed read, each recorded turn is added to its workspace and the total, and today rolls over at midnight; the ledger's per-session sums use a new `usage_session` index on `usage (workspace_id, session_id)` ([The control-plane stream](protocol/control-plane-stream.md)).
