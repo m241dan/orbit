@@ -3,6 +3,7 @@ from dataclasses import dataclass, field, replace
 from enum import Enum, IntEnum
 from typing import Literal, assert_never
 
+from orbit.headless import exchange_progress
 from orbit.headless.bundle_progress import (
     Board,
     Bootstrap,
@@ -116,7 +117,7 @@ class Interrupt:
     pass
 
 
-type Item = EventEnvelope | LinkState | Interrupt | None
+type Item = exchange_progress.Item | Interrupt
 
 Phase = Literal["greeting", "attaching", "bootstrapping", "firing", "queued", "watching"]
 

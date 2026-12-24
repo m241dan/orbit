@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Sequence
 from functools import partial
 from typing import Protocol
 
@@ -19,6 +19,8 @@ from orbit.protocol import (
 )
 
 type Say = Callable[[str], None]
+
+type Source[E] = Callable[[Callable[[E], None]], Coroutine[object, object, None]]
 
 
 class Connection(Protocol):
@@ -58,18 +60,37 @@ async def converse[T](
     """The answer ``answer`` makes of every event and link change once greeted with
     ``hello_id``, the greeting's own answers included; a command that can't be sent, as the
     link is down, fails it."""
-    items: asyncio.Queue[Item] = asyncio.Queue()
+
+    async def greet_then_answer(items: asyncio.Queue[Item]) -> T | Failed:
+        hello = Hello(client=client, protocol_version=PROTOCOL_VERSION)
+        await send_command(connection, hello_id, hello)
+        return await answer(items)
+
+    return await listen(connection, link, greet_then_answer)
+
+
+async def listen[T, E](
+    connection: Connection,
+    link: Link | None,
+    answer: Callable[[asyncio.Queue[Item | E]], Awaitable[T | Failed]],
+    sources: Sequence[Source[E]] = (),
+) -> T | Failed:
+    """The answer ``answer`` makes of every event, link change and item ``sources`` put, each
+    source run beside it and stopped once it ends, however it does; a command that can't be
+    sent, as the link is down, fails it."""
+    items: asyncio.Queue[Item | E] = asyncio.Queue()
     if link is not None:
         link.watch(items.put_nowait)
-    pump = asyncio.create_task(pump_events(connection, items.put_nowait))
-    hello = Hello(client=client, protocol_version=PROTOCOL_VERSION)
+    helpers = (
+        asyncio.create_task(pump_events(connection, items.put_nowait)),
+        *(asyncio.create_task(source(items.put_nowait)) for source in sources),
+    )
     try:
-        await send_command(connection, hello_id, hello)
         return await answer(items)
     except NotConnected as exc:
         return Failed(str(exc))
     finally:
-        await stop_all((pump,))
+        await stop_all(helpers)
 
 
 async def send_command(connection: Connection, command_id: str, command: Command) -> None:

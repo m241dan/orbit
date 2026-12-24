@@ -133,17 +133,21 @@ a frontend  ──Command──▶  orbit.protocol.Session  ──▶  orbit.age
   it reports and how it prints it; and `status_run` is Application, `read_status`, greeting,
   watching the control-plane stream and folding the answers into the report (see [Checking on a
   server](../serving/status.md)).
-  `orbit batch`, `orbit habitat` and `orbit status` share one exchange with a running orbit serve: `exchange` is
-  Application, holding the `Connection` port and `pump_events`, which `overview_run` uses too,
+  `orbit batch`, `orbit habitat`, `orbit status` and `orbit overview` share one exchange with a running orbit serve: `exchange` is
+  Application, holding the `Connection` port, `pump_events`,
   `send_command`, which sends a command in its envelope under its id, `Say`, and `exchange` and
-  `wait_for`, and `converse`, which watches the link, pumps the events and greets, then hands
+  `wait_for`; `listen`, which watches the link, pumps the events and runs any extra item
+  sources beside them (`Source`, such as `orbit overview`'s Ctrl+C), hands the workflow every
+  item they put, turns a lost link into `Failed` and stops the pump and the sources however it
+  ends, which `write_overview` runs its state machine in, greeting through `begin`'s own
+  commands; and `converse`, built on `listen`, which greets, then hands
   the workflow every event and link change after the hello, the greeting's own answers included,
   as `orbit status` needs the `Welcome`; `exchange` is built on it, and greets with the command's own `Hello` id, waits for the catalog, failing
   without asking the workflow when the hello is refused or the link fails or closes first, then
   hands the workflow the catalog and the events and link changes after it, turns a lost link into
   `Failed` and stops the pump however it ends; `exchange_progress` is Domain, what those make of the catalog (`pick_catalog`, given the
   hello id), a command's answer (`pick_answer`, accepted with its id or `pick_refusal`), a refusal, the link failing or the events ending, with the one `Failed` that
-  `overview_progress` uses too, and the interrupted exit code 130. On the CLI's side,
+  `overview_progress` uses too, whose `Item` adds its `Interrupt` to the exchange's, and the interrupted exit code 130. On the CLI's side,
   `orbit.cli.finding` finds a control plane: the serve running here
   (`find_local_control_plane`, given the client files and what a refused token says, or the
   default files, as `join` and `orbit overview` use), the one `--connect` or `--remote` names
@@ -152,7 +156,7 @@ a frontend  ──Command──▶  orbit.protocol.Session  ──▶  orbit.age
   once (`word_no_serve`, given the command and whether `--connect` and `--remote` apply).
   `orbit.cli.joined` joins what was found (`join_found`, which `join`, saying the command's own
   `NO_SERVE`, `orbit status` and `orbit overview` use), closes the client after
-  (`close_after`), fails with status 1 (`fail`) and detaches on Ctrl+C with status 130
+  (`close_after`, which `orbit overview` closes its connection through, in process too), fails with status 1 (`fail`) and detaches on Ctrl+C with status 130
   (`follow_detaching`), for `orbit batch`, `orbit habitat`, `orbit status` and `orbit overview`
   alike. Each of
   their commands asks in one step: `ask_joined` joins as an `Asking` says, runs the workflow with

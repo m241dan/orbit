@@ -1,10 +1,10 @@
 import asyncio
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Callable, Sequence
 
 import pytest
 
 from orbit.headless.batch_progress import HELLO_ID as BATCH_HELLO_ID
-from orbit.headless.exchange import converse, exchange, send_command, wait_for
+from orbit.headless.exchange import converse, exchange, listen, send_command, wait_for
 from orbit.headless.exchange_progress import CLOSED, Failed, Item
 from orbit.headless.habitat_progress import HELLO_ID as HABITAT_HELLO_ID
 from orbit.protocol import (
@@ -46,6 +46,26 @@ class UnsendableConnection(PumpedConnection):
     async def send(self, envelope: CommandEnvelope, /) -> None:
         await asyncio.wait_for(self.pumping.wait(), WAIT)
         raise NotConnected()
+
+
+class Source:
+    def __init__(self, item: str) -> None:
+        self.item = item
+        self.stopped = False
+
+    async def __call__(self, put: Callable[[str], None]) -> None:
+        put(self.item)
+        try:
+            await asyncio.Event().wait()
+        finally:
+            self.stopped = True
+
+
+async def take_sourced(items: asyncio.Queue[Item | str]) -> str | Failed:
+    while True:
+        item = await items.get()
+        if isinstance(item, str):
+            return item
 
 
 class AskFailed(Exception):
@@ -192,4 +212,52 @@ async def test_a_conversation_hands_the_answer_the_greetings_own_answers() -> No
     outcome = await converse(connection, connection, CLIENT, BATCH_HELLO_ID, answer)
 
     assert isinstance(outcome, Welcome)
+    assert connection.pumped_out
+
+
+async def test_an_extra_source_is_drained_and_stopped_once_the_answer_is_made() -> None:
+    connection = PumpedConnection()
+    source = Source("interrupted")
+
+    outcome = await listen(connection, connection, take_sourced, (source,))
+
+    assert outcome == "interrupted"
+    assert source.stopped
+    assert connection.pumped_out
+
+
+async def test_an_extra_source_is_stopped_when_a_command_cant_be_sent() -> None:
+    connection = UnsendableConnection()
+    source = Source("interrupted")
+
+    async def send_then_take(items: asyncio.Queue[Item | str]) -> str | Failed:
+        await send_command(connection, "batch-change", StopBatch(name="bug-sweep"))
+        return await take_sourced(items)
+
+    outcome = await listen(connection, None, send_then_take, (source,))
+
+    assert outcome == Failed(str(NotConnected()))
+    assert source.stopped
+    assert connection.pumped_out
+
+
+async def test_an_extra_source_is_stopped_when_the_exchange_is_cancelled() -> None:
+    connection = PumpedConnection()
+    source = Source("interrupted")
+    answering = asyncio.Event()
+
+    async def hang(items: asyncio.Queue[Item | str]) -> str | Failed:
+        await take_sourced(items)
+        await asyncio.wait_for(connection.pumping.wait(), WAIT)
+        answering.set()
+        await asyncio.Event().wait()
+        return "never"
+
+    listening = asyncio.create_task(listen(connection, None, hang, (source,)))
+    await asyncio.wait_for(answering.wait(), WAIT)
+    listening.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await listening
+    assert source.stopped
     assert connection.pumped_out

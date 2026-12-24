@@ -12,7 +12,7 @@ from orbit.agent.api import list_tracked_files, resolve_config_dir, resolve_stat
 from orbit.cli.backend import Backend, Directories, open_backend, resolve_workspace, run_in_process
 from orbit.cli.errors import fail, refuse
 from orbit.cli.finding import FoundControlPlane, find_local_control_plane
-from orbit.cli.joined import Closing, join_found
+from orbit.cli.joined import Closing, close_after, join_found
 from orbit.cli.options import ConfigDirOption, StateDirOption, WorkspaceOption
 from orbit.execution.threads import ThreadedSession
 from orbit.headless.bundle_progress import Bundling
@@ -126,7 +126,6 @@ async def _write_through(
     loop.add_signal_handler(signal.SIGINT, interrupted.set)
     run = OverviewRun(str(root), start, CLIENT, typer.echo, interrupted, link, bundling)
     try:
-        return await write_overview(connection, run)
+        return await close_after(connection, write_overview(connection, run))
     finally:
         loop.remove_signal_handler(signal.SIGINT)
-        await connection.close()

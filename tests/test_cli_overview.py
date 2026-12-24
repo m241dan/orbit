@@ -141,6 +141,24 @@ def test_ctrl_c_while_a_running_orbits_writer_works_stops_its_agent_and_exits_13
     assert signal.getsignal(signal.SIGINT) == handler
 
 
+class WriterBroke(Exception):
+    pass
+
+
+def test_a_writer_that_raises_still_closes_the_connection_and_removes_the_handler(
+    joined: Joined, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def break_writer(connection: Connection, run: OverviewRun) -> Outcome:
+        raise WriterBroke
+
+    monkeypatch.setattr("orbit.cli.overview.write_overview", break_writer)
+    handler = signal.getsignal(signal.SIGINT)
+    result = runner.invoke(app, ["overview"])
+    assert isinstance(result.exception, WriterBroke)
+    assert joined.connection.closed
+    assert signal.getsignal(signal.SIGINT) == handler
+
+
 def test_a_running_orbit_turning_the_token_away_stops_it_naming_the_token_file(
     joined: Joined, token_file: Path
 ) -> None:

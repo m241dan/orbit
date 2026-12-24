@@ -87,7 +87,7 @@ def follow_detaching[T](client: Joined, following: Awaitable[T], detached: str) 
         raise typer.Exit(INTERRUPTED_EXIT) from None
 
 
-async def close_after[T](client: Joined, asking: Awaitable[T]) -> T:
+async def close_after[T](client: Closing, asking: Awaitable[T]) -> T:
     try:
         return await asking
     finally:

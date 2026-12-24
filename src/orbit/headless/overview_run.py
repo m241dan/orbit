@@ -1,11 +1,10 @@
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 
-from orbit.execution.cancelling import stop_all
 from orbit.headless.bundle_progress import Bundling
-from orbit.headless.exchange import Connection, pump_events
-from orbit.headless.exchange_progress import Failed
+from orbit.headless.exchange import Connection, listen
 from orbit.headless.overview_progress import (
     Interrupt,
     Item,
@@ -17,7 +16,7 @@ from orbit.headless.overview_progress import (
     take,
     word_outcome,
 )
-from orbit.protocol import CommandEnvelope, Link, NotConnected
+from orbit.protocol import CommandEnvelope, Link
 
 
 @dataclass(frozen=True)
@@ -34,19 +33,9 @@ class OverviewRun:
 async def write_overview(connection: Connection, run: OverviewRun) -> Outcome:
     """How writing the overview through ``connection`` ended; a command that can't be sent, as the
     link is down, fails it."""
-    items: asyncio.Queue[Item] = asyncio.Queue()
-    if run.link is not None:
-        run.link.watch(items.put_nowait)
-    helpers = (
-        asyncio.create_task(pump_events(connection, items.put_nowait)),
-        asyncio.create_task(_pass_interrupt(run.interrupted, items)),
-    )
-    try:
-        outcome = await _follow_items(connection, run, items)
-    except NotConnected as exc:
-        outcome = Failed(str(exc))
-    finally:
-        await stop_all(helpers)
+    follow = partial(_follow_items, connection, run)
+    pass_interrupt = partial(_pass_interrupt, run.interrupted)
+    outcome: Outcome = await listen(connection, run.link, follow, (pass_interrupt,))
     run.say(word_outcome(outcome))
     return outcome
 
@@ -69,6 +58,6 @@ async def _carry_out(connection: Connection, say: Callable[[str], None], step: N
         await connection.send(CommandEnvelope(command_id=name_command(command), payload=command))
 
 
-async def _pass_interrupt(interrupted: asyncio.Event, items: asyncio.Queue[Item]) -> None:
+async def _pass_interrupt(interrupted: asyncio.Event, put: Callable[[Interrupt], None]) -> None:
     await interrupted.wait()
-    items.put_nowait(Interrupt())
+    put(Interrupt())
