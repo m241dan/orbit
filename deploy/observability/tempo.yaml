@@ -1,5 +1,5 @@
 # Tempo in deploy/compose.yaml: orbit's spans, from the collector, kept on the tempo-data volume
-# for BLOCK_RETENTION, which compose.yaml sets from TEMPO_RETENTION (30 days by default), with span
+# for BLOCK_RETENTION, which compose.yaml sets from TEMPO_RETENTION (100 years by default), with span
 # metrics and service graphs written to Prometheus. Tempo runs with -config.expand-env=true to read
 # it.
 # See docs/telemetry/observability-stack.md.

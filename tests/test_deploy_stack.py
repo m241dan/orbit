@@ -1312,7 +1312,7 @@ def test_setup_says_how_to_reach_the_stack_over_ssh(sandbox: Path) -> None:
 
 RETENTIONS = [
     ("loki", "RETENTION_PERIOD", "LOKI_RETENTION", "0s"),
-    ("tempo", "BLOCK_RETENTION", "TEMPO_RETENTION", "720h"),
+    ("tempo", "BLOCK_RETENTION", "TEMPO_RETENTION", "876000h"),
 ]
 ARCHIVE = "${ORBIT_TELEMETRY_ARCHIVE:-./telemetry-archive}"
 DEFAULTED = re.compile(r"^\$\{(?P<name>\w+):-")
@@ -1374,7 +1374,7 @@ def test_tempo_keeps_traces_for_the_period_its_environment_gives() -> None:
 
 
 def test_prometheus_keeps_metrics_for_a_year_unless_a_setting_says_otherwise() -> None:
-    retention = "--storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-1y}"
+    retention = "--storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-100y}"
     assert retention in SERVICES["prometheus"]["command"]
 
 

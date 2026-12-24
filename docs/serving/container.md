@@ -635,8 +635,8 @@ again from the projects, and `deploy/load-images.sh` the images. The collector's
 [The observability stack](../telemetry/observability-stack.md#data-and-retention)).
 
 Run it on a timer from wherever the stack runs, such as a systemd user timer on the host, or a cron
-job. Each backup holds every volume whole, and Loki keeps its logs forever and Prometheus its
-metrics for a year by default, so backups grow as the stack ages: once a backup has fully
+job. Each backup holds every volume whole, and the stack keeps its logs, traces and
+metrics for good by default, so backups grow as the stack ages: once a backup has fully
 succeeded, the script removes all but the newest `KEEP_BACKUPS` backups in the folder, 7 by
 default, such as `KEEP_BACKUPS=14 deploy/backup.sh`, or none with `KEEP_BACKUPS=0`. It only ever
 removes folders directly in it named by the time as its own are, never anything else or through a

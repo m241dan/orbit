@@ -127,15 +127,15 @@ CLI's cost and tokens (`claude_code.cost.usage`, `claude_code.token.usage`) spli
 
 ## Data and retention
 
-Loki keeps logs forever, Tempo spans for 30 days and Prometheus metrics for a year, each in a named
+The stack keeps everything: Loki logs forever, Tempo spans and Prometheus metrics for 100 years, each in a named
 volume of its own (`loki-data`, `tempo-data`, `prometheus-data`), with Grafana's in
 `grafana-data`. Each period is a setting in `deploy/.env`, read as the stack starts:
 
 | Setting | Default | Format |
 | --- | --- | --- |
 | `LOKI_RETENTION` | `0s`, forever | a duration such as `720h`; `0s` turns deletion off |
-| `TEMPO_RETENTION` | `720h` | a duration in hours |
-| `PROMETHEUS_RETENTION` | `1y` | a duration such as `15d` or `1y` |
+| `TEMPO_RETENTION` | `876000h`, 100 years | a duration in hours |
+| `PROMETHEUS_RETENTION` | `100y` | a duration such as `15d` or `1y` |
 
 Loki and Tempo read theirs from their environment, with `-config.expand-env=true`, as
 `RETENTION_PERIOD` and `BLOCK_RETENTION`: variables named apart from the settings, as

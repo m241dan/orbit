@@ -291,10 +291,10 @@ services:
   tempo:
     image: docker.io/grafana/tempo:2.10.10
     command: ["-config.file=/etc/tempo.yaml", "-config.expand-env=true"]
-    # How long Tempo keeps traces: TEMPO_RETENTION in .env, 30 days by default. A variable of
+    # How long Tempo keeps traces: TEMPO_RETENTION in .env, 100 years by default. A variable of
     # another name, as podman-compose 1.3 can't default one from a setting of its own name.
     environment:
-      BLOCK_RETENTION: "${TEMPO_RETENTION:-720h}"
+      BLOCK_RETENTION: "${TEMPO_RETENTION:-876000h}"
     volumes:
       - ./observability/tempo.yaml:/etc/tempo.yaml:ro
       - tempo-data:/var/tempo
@@ -318,8 +318,8 @@ services:
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
-      # How long it keeps metrics: PROMETHEUS_RETENTION in .env, a year by default.
-      - --storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-1y}
+      # How long it keeps metrics: PROMETHEUS_RETENTION in .env, 100 years by default.
+      - --storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-100y}
       # Metrics arrive over OTLP from the collector, and Tempo's span metrics by remote write.
       - --web.enable-otlp-receiver
       - --web.enable-remote-write-receiver
