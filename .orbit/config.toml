@@ -1301,7 +1301,7 @@ use = ["application", "python", "layers", "orbit"]
 
 [[skills]]
 paths = ["web"]
-use = ["application"]
+use = ["application", "orbit"]
 
 # The MCP servers roles may use, by name, which orbit proxies through its own. For example:
 # [mcp.github]

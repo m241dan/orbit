@@ -234,7 +234,7 @@ reading `web/`, `docs/web/` and `docs/log.md`, which the unit tests' paths leave
 but `generated.ts`, `web/e2e` and `web/e2e-stack` to its limits (see
 [Verification steps](../verification/steps.md#orbits-own-steps)). The full-stack test is no task
 check but the `stack` set (see below). A `[[skills]]` entry gives agents working in `web` the
-`application` skill.
+`application` and `orbit` skills.
 
 ## Browser tests
 

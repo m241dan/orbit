@@ -31,7 +31,7 @@ use = ["cpp"]
 
 Orbit's own [`.orbit/config.toml`](../../.orbit/config.toml) maps `src` and `tests` to
 `application`, `python` and its own two skills in [`.orbit/skills/`](../../.orbit/skills/),
-`layers` and `orbit`, and `web` to `application`.
+`layers` and `orbit`, and `web` to `application` and `orbit`.
 
 The entries' `paths` also decide what counts as code for the `code-changed` guard, and which files
 a super review samples (see [Guards](../triggers/guards.md) and

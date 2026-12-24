@@ -54,6 +54,12 @@ Write new and changed functions as verbs, and leave older noun names to the rena
 task already changes a function's parameters, it also turns that function's bools into
 enumerations and its unit-suffixed numbers into unit types.
 
+A function's first word comes from `verbs` in `tests/function_names.toml`, or is a question word
+(`is`, `has`, `can`). Add a verb there only when none on the list says what the function does.
+Whoever renames or deletes a function listed in `nouns` or `web_nouns` removes its entry and
+lowers `NOUN_BASELINE_SIZE` or `WEB_NOUN_BASELINE_SIZE` in `tests/test_contracts.py` to match;
+those lists only shrink.
+
 ## Tests
 
 - Agents are played by a stand-in `claude` on `PATH`, driven by JSON scenarios
