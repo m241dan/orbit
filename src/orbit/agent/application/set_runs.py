@@ -1,28 +1,49 @@
+import asyncio
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 
-from orbit.agent.application.check_run import CheckRun, CheckRunSite, CheckWording
 from orbit.agent.application.check_slots import CheckSeat
 from orbit.agent.application.closing import close_all
-from orbit.agent.application.container_steps import StepImages
+from orbit.agent.application.container_steps import RunEnv, StepImages
 from orbit.agent.application.lanes import Background
-from orbit.agent.application.ports import CoderTree, Publish, RunStep, StepRunner
+from orbit.agent.application.ports import CoderTree, Publish, RunStep, StepRunner, TreeFailed
 from orbit.agent.application.set_trace import SetTracing
 from orbit.agent.application.verifier import (
     Failure,
     convert_to_failure,
+    first_failure,
     record_result,
+    retry_kills,
 )
+from orbit.agent.domain.checks import Setup, setup_step
+from orbit.agent.domain.containers import MountMode
 from orbit.agent.domain.step_images import StepImage
 from orbit.agent.domain.triggers import SetOutcome
 from orbit.agent.domain.verification import (
     CheckSet,
     Killed,
+    StepProgress,
+    StepReport,
+    VerificationStep,
     can_raise_triggers,
     set_failed_note,
+    show_status,
     trim_output,
 )
-from orbit.protocol import Notice, RunningAgent, VerificationChanged
+from orbit.protocol import (
+    GIT_FAILED,
+    STARTUP_TASK,
+    AgentExited,
+    AgentExitReason,
+    AgentStarted,
+    ErrorOccurred,
+    Notice,
+    RunningAgent,
+    VerificationChanged,
+)
+from orbit.tracing import current_span
+
+ROLE = "checker"
 
 AGENT_PREFIX = "set-"
 
@@ -50,6 +71,10 @@ class SetResult:
         return convert_to_failure(self.found)
 
 
+def _start_progress(check_set: CheckSet) -> StepProgress:
+    return StepProgress.of(step.name for step in check_set.steps)
+
+
 def _outcome_of(result: SetResult) -> SetOutcome:
     failure = result.failure
     failed = None if failure is None else (failure[0].name, failure[1])
@@ -59,7 +84,8 @@ def _outcome_of(result: SetResult) -> SetOutcome:
 @dataclass(frozen=True)
 class SetSite:
     """``finished`` raises ``set_finished`` for each run that ended and returns whether a trigger
-    queued a task for it; each run holds a slot at ``seat`` from its setup to its last step."""
+    queued a task for it; each run holds a slot at ``seat`` from its setup to its last step,
+    running a step the system killed again."""
 
     tree: CoderTree
     run_step: StepRunner
@@ -72,9 +98,9 @@ class SetSite:
 
 
 class SetRun:
-    """A run runs the set as it is when the run starts; ``shown`` hears the set's name each time a
-    run shows its progress in the verification panel, as it does from its start until
-    :meth:`release_panel`."""
+    """A run runs the set as it is when the run starts, shown as a ``checker`` agent from its
+    start to its exit; ``shown`` hears the set's name each time a run shows its progress in the
+    verification panel, as it does from its start until :meth:`release_panel`."""
 
     def __init__(
         self,
@@ -88,7 +114,8 @@ class SetRun:
         self._tracing = tracing
         self._shown = shown
         self._image: StepImage = site.images.choose_image()
-        self._check_run = self._new_run(check_set)
+        self._progress = _start_progress(check_set)
+        self._agent: RunningAgent | None = None
         self._run_due = False
         self._shown_in_panel = False
         self._background = Background(f"{check_set.name} set", site.publish)
@@ -107,12 +134,12 @@ class SetRun:
 
     @property
     def agent(self) -> RunningAgent | None:
-        return self._check_run.agent
+        return self._agent
 
     @property
     def panel(self) -> VerificationChanged:
         return VerificationChanged(
-            steps=self._check_run.progress.steps, title=self._set.name, output=self._failing_output
+            steps=self._progress.steps, title=self._set.name, output=self._failing_output
         )
 
     def use(self, check_set: CheckSet) -> None:
@@ -152,40 +179,76 @@ class SetRun:
         check_set = self._set
         with self._tracing.run(check_set.name):
             self._image = self._site.images.choose_image()
-            self._check_run = self._new_run(check_set)
+            self._progress = _start_progress(check_set)
             self._shown_in_panel = True
             self._failing_output = ""
-
-            async def check() -> SetResult:
-                commit, found = await self._verify_base()
-                return SetResult(check_set, commit, trigger, found)
-
-            wording = CheckWording(cancelled_note(check_set.name), check_set.name)
             with self._site.images.hold_image(self._image):
-                await self._check_run.run(check, self._report, wording)
+                await self._announce(check_set, trigger)
 
-    async def _verify_base(self) -> tuple[str, Failure | Killed | None]:
+    async def _announce(self, check_set: CheckSet, trigger: str) -> None:
+        publish = self._site.publish
+        await publish(AgentStarted(agent_id=self.agent_id, role=ROLE, task_id=STARTUP_TASK))
+        self._agent = RunningAgent(agent_id=self.agent_id, role=ROLE, task_id=STARTUP_TASK)
+        await self._show()
+        reason: AgentExitReason = "killed"
+        try:
+            reason = await self._check(check_set, trigger)
+        finally:
+            self._agent = None
+            await publish(AgentExited(agent_id=self.agent_id, reason=reason))
+
+    async def _check(self, check_set: CheckSet, trigger: str) -> AgentExitReason:
+        publish = self._site.publish
+        try:
+            commit, found = await self._verify_base(check_set)
+        except asyncio.CancelledError:
+            await self._cancel_running()
+            await publish(Notice(message=cancelled_note(check_set.name)))
+            raise
+        except TreeFailed as exc:
+            message = f"{check_set.name} couldn't run: {exc}"
+            current_span().error(message, exc)
+            await publish(ErrorOccurred(code=GIT_FAILED, message=message))
+            return "crashed"
+        await self._report(SetResult(check_set, commit, trigger, found))
+        return "finished"
+
+    async def _verify_base(self, check_set: CheckSet) -> tuple[str, Failure | Killed | None]:
         tree = self._site.tree
         commit = await tree.base_commit()
         images = self._site.images
-        self._image = await images.add_kept_directory(self._image, f"{KEPT_PREFIX}{self._set.name}")
+        self._image = await images.add_kept_directory(self._image, f"{KEPT_PREFIX}{check_set.name}")
         checkout = images.make_checkout(self._image, commit, self.agent_id)
         async with checkout as root:
-            return commit, await self._check_run.verify(root, tree.setup)
+            return commit, await self._verify(check_set.steps, root, tree.setup)
 
-    def _new_run(self, check_set: CheckSet) -> CheckRun:
-        images = self._site.images
-        run_step = self._site.run_step
-        env = images.make_run_env()
+    async def _verify(
+        self, steps: tuple[VerificationStep, ...], root: str, setup: Setup | None
+    ) -> Failure | Killed | None:
+        env = self._site.images.make_run_env()
+        runner = self._make_runner("overlay", env)
+        async with self._site.seat.hold():
+            if setup is not None:
+                set_up = self._make_runner("writable", env)
+                failure = await first_failure((setup_step(setup),), set_up, root)
+                if failure is not None:
+                    return failure
+            return await first_failure(steps, runner, root, self._set_step)
 
-        def run_checks() -> RunStep:
-            return self._tracing.steps(images.make_runner(run_step, self._image, env=env))
+    def _make_runner(self, mode: MountMode, env: RunEnv) -> RunStep:
+        site = self._site
+        runner = site.images.make_runner(site.run_step, self._image, mode, env)
+        return retry_kills(self._tracing.steps(runner), site.seat.alone, site.publish)
 
-        def set_up() -> RunStep:
-            return self._tracing.steps(images.make_runner(run_step, self._image, "writable", env))
+    async def _cancel_running(self) -> None:
+        cancelled = self._progress.cancel_running()
+        if cancelled != self._progress:
+            self._progress = cancelled
+            await self._show()
 
-        site = CheckRunSite(run_checks, self._site.publish, self._site.seat, set_up)
-        return CheckRun(self.agent_id, check_set.steps, site, self._show)
+    async def _set_step(self, number: int, status: StepReport) -> None:
+        self._progress = self._progress.set(number, show_status(status))
+        await self._show()
 
     async def _report(self, result: SetResult) -> None:
         failure = result.failure

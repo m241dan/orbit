@@ -1,4 +1,5 @@
 import asyncio
+import sys
 from collections.abc import Mapping
 from typing import Any
 
@@ -507,6 +508,33 @@ async def test_stopping_cancels_the_run_going_and_the_run_due_after_it() -> None
     assert len(runs.starts()) == 1
     assert runs.checkouts.dropped == [CHECKOUT]
     assert runs.runs.failures == {}
+
+
+class UnwindingRuns(Runs):
+    """Runs noting, with each event they publish, the exception unwinding as it is published."""
+
+    def __init__(self, steps: StepRunner) -> None:
+        self.unwinding: list[tuple[Event, type[BaseException] | None]] = []
+        super().__init__(steps)
+
+    async def publish(self, event: Event) -> None:
+        raised = sys.exception()
+        self.unwinding.append((event, None if raised is None else type(raised)))
+        await super().publish(event)
+
+
+async def test_a_cancelled_run_marks_its_step_cancelled_notes_it_then_exits_killed() -> None:
+    steps, _ = gated(True)
+    runs = UnwindingRuns(steps)
+    runs.runs.run("slow", "slow")
+    await eventually(lambda: steps.runs)
+
+    await runs.runs.stop()
+    assert runs.unwinding[-3:] == [
+        (shown("cancelled", "pending"), asyncio.CancelledError),
+        (Notice(message=cancelled_note("slow")), asyncio.CancelledError),
+        (AgentExited(agent_id="set-slow", reason="killed"), asyncio.CancelledError),
+    ]
 
 
 async def test_a_run_cancelled_after_a_failure_shows_no_output() -> None:
