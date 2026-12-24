@@ -48,7 +48,7 @@ async def workspace_id_of(state: Path, workspace: Path | str) -> str:
 async def logged(state: Path, workspace: Path | str) -> list[EventEnvelope]:
     store = await open_view(state, workspace)
     try:
-        return await store.recent("s1", 100)
+        return await store.read_recent_events("s1", 100)
     finally:
         await store.close()
 

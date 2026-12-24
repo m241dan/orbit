@@ -907,12 +907,12 @@ class EventLog(SeqMark, Protocol):
         :class:`StorageFailed` when the database failed, when it can't."""
         ...
 
-    async def recent(self, session_id: str, limit: int) -> list[EventEnvelope]:
+    async def read_recent_events(self, session_id: str, limit: int) -> list[EventEnvelope]:
         """The last ``limit`` events logged of the session of the types frontends show, oldest
         first. Raises :class:`ReadFailed` when they can't be read."""
         ...
 
-    async def before(
+    async def read_events_before(
         self, session_id: str, before_seq: int, limit: int, role: PagedRole | None = None
     ) -> LogPage:
         """The page of the last ``limit`` shown events of the session before ``before_seq``; with
@@ -927,12 +927,12 @@ class EventLog(SeqMark, Protocol):
         :class:`ReadFailed` when they can't be read."""
         ...
 
-    async def after(self, session_id: str, after_seq: int) -> list[EventEnvelope]:
+    async def read_events_after(self, session_id: str, after_seq: int) -> list[EventEnvelope]:
         """The events logged of the session after ``after_seq``, oldest first. Raises
         :class:`ReadFailed` when they can't be read."""
         ...
 
-    async def bounds(self, session_id: str, since: int) -> LogBounds:
+    async def read_log_bounds(self, session_id: str, since: int) -> LogBounds:
         """Where the session's log stands in its workspace's, for a frontend that saw the events
         up to ``since``. Raises :class:`ReadFailed` when that can't be read."""
         ...
@@ -943,7 +943,7 @@ class EventLog(SeqMark, Protocol):
         log may stay over ``target``. Raises :class:`StorageFailed` when it can't."""
         ...
 
-    async def trimmed(self, session_id: str) -> bool:
+    async def is_trimmed(self, session_id: str) -> bool:
         """Whether events of the session were trimmed from its log. Raises :class:`ReadFailed`
         when that can't be read."""
         ...
@@ -969,7 +969,7 @@ class SessionStore(EventLog, Protocol):
         """The record saved as ``session_id``, or why it can't be read, missing included."""
         ...
 
-    async def sessions(self, only: str | None = None) -> list[StoredSession]:
+    async def list_sessions(self, only: str | None = None) -> list[StoredSession]:
         """Every saved session, or just the one whose id is ``only`` if it's saved, unreadable
         ones included. Raises :class:`ReadFailed` when the
         sessions can't be listed."""
@@ -992,7 +992,7 @@ class SessionStore(EventLog, Protocol):
         can't."""
         ...
 
-    async def review_count(self) -> SuperReviewCount:
+    async def load_review_count(self) -> SuperReviewCount:
         """The saved count of super reviews, empty when none is saved. Raises :class:`ReadFailed`
         when the store can't be read."""
         ...
@@ -1002,7 +1002,7 @@ class SessionStore(EventLog, Protocol):
         database failed, when it can't."""
         ...
 
-    async def fired_times(self) -> dict[str, datetime]:
+    async def load_fired_times(self) -> dict[str, datetime]:
         """The time each ``schedule`` trigger last fired, by name. Raises :class:`ReadFailed`
         when they can't be read."""
         ...
@@ -1012,7 +1012,7 @@ class SessionStore(EventLog, Protocol):
         :class:`StorageFailed` when the database failed, when they can't be saved."""
         ...
 
-    async def merge_holds(self) -> tuple[AnyHold, ...]:
+    async def load_merge_holds(self) -> tuple[AnyHold, ...]:
         """The holds on merges into the user's branch, in the order they started. Raises
         :class:`ReadFailed` when they can't be read."""
         ...
@@ -1022,7 +1022,7 @@ class SessionStore(EventLog, Protocol):
         :class:`StorageFailed` when the database failed, when they can't be saved."""
         ...
 
-    async def record_moves(self) -> dict[str, str]:
+    async def load_record_moves(self) -> dict[str, str]:
         """Each path tasks named a requirements record by, mapped to the path orbit moved it to
         when another record took its number. Raises :class:`ReadFailed` when they can't be read."""
         ...
@@ -1039,11 +1039,11 @@ class SessionStore(EventLog, Protocol):
         saved."""
         ...
 
-    async def reports(self) -> list[ReportSummary]:
+    async def list_reports(self) -> list[ReportSummary]:
         """The reports kept, newest first. Raises :class:`ReadFailed` when they can't be read."""
         ...
 
-    async def report(self, report_id: int) -> ReportShown | None:
+    async def load_report(self, report_id: int) -> ReportShown | None:
         """The report ``report_id``, if one is kept. Raises :class:`ReadFailed` when it can't be
         read."""
         ...
@@ -1078,7 +1078,7 @@ class UsageLedger(Protocol):
         database failed, when it can't."""
         ...
 
-    async def totals(self, today_start: datetime) -> UsageTotalsData:
+    async def read_usage_totals(self, today_start: datetime) -> UsageTotalsData:
         """Today's totals, of the rows at or after ``today_start``, and lifetime ones, with what
         sessions spent before turns were recorded, per workspace and in all. Raises
         :class:`ReadFailed` when they can't be read."""

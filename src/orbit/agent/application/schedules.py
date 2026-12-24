@@ -45,7 +45,7 @@ class FiredTimes:
     async def load(self) -> Mapping[str, datetime] | None:
         """The times kept; ``None`` when they can't be read, the first such failure since a read
         worked reported."""
-        read = await self._reads.value(self._store.fired_times())
+        read = await self._reads.value(self._store.load_fired_times())
         if read is not None:
             self.kept.mark_saved(read)
         return read

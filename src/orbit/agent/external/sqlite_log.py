@@ -172,7 +172,7 @@ def _list_versions(
     return len(version_ids) + added
 
 
-def recent(
+def read_recent_events(
     connection: sqlite3.Connection, workspace: str, session_id: str, limit: int
 ) -> list[EventEnvelope]:
     """The session ``session_id``'s last ``limit`` events of the types frontends show, oldest first,
@@ -184,7 +184,7 @@ def recent(
     return _decoded(_json_rows(rows))
 
 
-def before(
+def read_events_before(
     connection: sqlite3.Connection, workspace: str, session_id: str, page: PageAsked
 ) -> LogPage:
     """The page of the session ``session_id``'s last ``page.limit`` events before
@@ -253,7 +253,7 @@ def read_role(
     return PagedRole(role, agent_ids, None if first is None else int(first))
 
 
-def after(
+def read_events_after(
     connection: sqlite3.Connection, workspace: str, session_id: str, after_seq: int
 ) -> list[EventEnvelope]:
     """The session ``session_id``'s events after ``after_seq``, oldest first, but for those of types
@@ -340,7 +340,7 @@ def log_size(connection: sqlite3.Connection, workspace: str) -> int:
     return int(size)
 
 
-def trimmed(connection: sqlite3.Connection, workspace: str, session_id: str) -> bool:
+def is_trimmed(connection: sqlite3.Connection, workspace: str, session_id: str) -> bool:
     row = connection.execute(
         "SELECT trimmed_seq FROM logs WHERE workspace_id = ? AND session_id = ?",
         (workspace, session_id),
@@ -348,7 +348,7 @@ def trimmed(connection: sqlite3.Connection, workspace: str, session_id: str) -> 
     return row is not None and row[0] > 0
 
 
-def bounds(
+def read_log_bounds(
     connection: sqlite3.Connection, workspace: str, session_id: str, since: int
 ) -> LogBounds:
     (first,) = connection.execute(

@@ -63,7 +63,7 @@ async def test_today_counts_the_rows_from_its_start_and_lifetime_every_row(
         row(view, Usage(output_tokens=5, cost_usd=0.25), TODAY + timedelta(hours=3))
     )
     await view.ledger.record(row(view, Usage(credits=0.5), TODAY + timedelta(hours=4)))
-    totals = await view.ledger.totals(TODAY)
+    totals = await view.ledger.read_usage_totals(TODAY)
     expected = SpendTotals(
         Usage(input_tokens=10, output_tokens=5, cost_usd=0.25, credits=0.5),
         Usage(input_tokens=11, output_tokens=5, cost_usd=0.25, credits=0.5),
@@ -86,7 +86,7 @@ async def test_lifetime_adds_the_spend_sessions_recorded_before_their_turns_were
     await view.store.workspace_view(other_id).save(
         record("old").model_copy(update={"spent": spent})
     )
-    totals = await view.ledger.totals(TODAY)
+    totals = await view.ledger.read_usage_totals(TODAY)
     assert totals.workspaces == {
         view.workspace_id: SpendTotals(
             Usage(input_tokens=30, cost_usd=0.25), Usage(input_tokens=100, cost_usd=1.0)
@@ -104,7 +104,7 @@ async def test_a_session_record_that_cant_be_read_adds_no_earlier_spend(
         connection.execute(
             "INSERT INTO sessions VALUES (?, 'bad', 'bad', '', 'not json')", (view.workspace_id,)
         )
-    totals = await view.ledger.totals(TODAY)
+    totals = await view.ledger.read_usage_totals(TODAY)
     assert (totals.workspaces, totals.total) == ({}, SpendTotals())
 
 
@@ -133,4 +133,4 @@ async def test_adding_up_once_the_store_is_closed_fails_as_a_read(
     view = await open_store(workspace)
     await view.close()
     with pytest.raises(ReadFailed, match="Couldn't add up the usage in"):
-        await view.ledger.totals(TODAY)
+        await view.ledger.read_usage_totals(TODAY)

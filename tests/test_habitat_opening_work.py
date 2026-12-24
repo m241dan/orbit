@@ -384,15 +384,15 @@ class BreakingStore(FakeStore):
         self.count_breaking: Exception | None = None
         self.holds_breaking: Exception | None = None
 
-    async def review_count(self) -> SuperReviewCount:
+    async def load_review_count(self) -> SuperReviewCount:
         if self.count_breaking is not None:
             raise self.count_breaking
-        return await super().review_count()
+        return await super().load_review_count()
 
-    async def merge_holds(self) -> tuple[AnyHold, ...]:
+    async def load_merge_holds(self) -> tuple[AnyHold, ...]:
         if self.holds_breaking is not None:
             raise self.holds_breaking
-        return await super().merge_holds()
+        return await super().load_merge_holds()
 
 
 def failed_with(message: str) -> Callable[[Event], bool]:

@@ -146,7 +146,7 @@ class ControlStream:
         if self._ledger is None:
             return DayTotals(day, usage_totals({}, {}, {}))
         try:
-            totals = await self._ledger.totals(day)
+            totals = await self._ledger.read_usage_totals(day)
         except ReadFailed as exc:
             return ErrorOccurred(code=INTERNAL, message=str(exc))
         return DayTotals(day, totals)

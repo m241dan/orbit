@@ -299,8 +299,8 @@ async def test_an_older_databases_review_counts_upgrade_with_what_it_lacks_empty
     make_old(version, f"INSERT INTO reviews VALUES (?, {values})")
     view = await open_view(state, workspace)
     try:
-        assert await view.review_count() == count
-        assert await view.merge_holds() == ()
+        assert await view.load_review_count() == count
+        assert await view.load_merge_holds() == ()
     finally:
         await view.close()
 

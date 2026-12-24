@@ -104,10 +104,10 @@ class SlowStore(FakeStore):
         super().__init__(count=count)
         self.reads = 0
 
-    async def review_count(self) -> SuperReviewCount:
+    async def load_review_count(self) -> SuperReviewCount:
         self.reads += 1
         await asyncio.sleep(0)
-        return await super().review_count()
+        return await super().load_review_count()
 
 
 def planner() -> ReviewPlanner:

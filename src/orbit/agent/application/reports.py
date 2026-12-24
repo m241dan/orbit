@@ -51,13 +51,13 @@ class Reports:
         return Reply(saved_note(await self._store.save_report(report)))
 
     async def _list(self, arguments: dict[str, Any]) -> Reply:
-        return Reply(report_list(await self._store.reports()))
+        return Reply(report_list(await self._store.list_reports()))
 
     async def _read(self, arguments: dict[str, Any]) -> Reply:
         wanted = read_report_id(arguments)
         if isinstance(wanted, ArgumentsRefused):
             return refuse_arguments(wanted)
-        report = await self._store.report(wanted)
+        report = await self._store.load_report(wanted)
         if report is None:
             return Reply(unknown_report(wanted), is_error=True)
         return Reply(report_text(report))
@@ -73,11 +73,11 @@ class Reports:
             await self.delete(command.id)
 
     async def listed(self) -> ReportsListed:
-        return ReportsListed(reports=tuple(await self._store.reports()))
+        return ReportsListed(reports=tuple(await self._store.list_reports()))
 
     async def shown(self, wanted: int) -> ReportShown:
         """The report ``wanted``. Raises :class:`Refused` as ``unknown`` when there's none."""
-        report = await self._store.report(wanted)
+        report = await self._store.load_report(wanted)
         if report is None:
             raise Refused(UNKNOWN, unknown_report(wanted))
         return report

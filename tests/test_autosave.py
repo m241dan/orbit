@@ -332,10 +332,10 @@ async def test_a_join_while_the_super_count_cannot_be_saved_keeps_it_to_save_on_
 class MovingStore(FakeStore):
     session: WorkspaceHost | None = None
 
-    async def review_count(self) -> SuperReviewCount:
+    async def load_review_count(self) -> SuperReviewCount:
         assert self.session is not None
         lane_of(self.session).planner.counts = {SUPER_REVIEW: 9}
-        return await super().review_count()
+        return await super().load_review_count()
 
 
 async def test_a_super_count_moved_while_it_was_read_is_kept() -> None:

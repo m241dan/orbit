@@ -243,6 +243,6 @@ async def test_each_listed_session_holds_its_own_tasks(open_store: Opener, works
     await store.save(with_tasks(2))
     await store.save(with_tasks(1).model_copy(update={"id": "s2"}))
     await store.save(SessionRecord(id="s3", name="empty", created=WHEN, last_active=WHEN))
-    listed = {stored.id: stored.record for stored in await store.sessions()}
+    listed = {stored.id: stored.record for stored in await store.list_sessions()}
     tasks = {i: len(r.tasks) for i, r in listed.items() if isinstance(r, SessionRecord)}
     assert tasks == {"s1": 2, "s2": 1, "s3": 0}

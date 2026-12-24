@@ -199,9 +199,9 @@ async def test_recent_events_are_a_sessions_last_ones_oldest_first(
     await store.append("def", [notice(3, "def")])
     await other.append("abc", [notice(6)])
 
-    assert await store.recent("abc", 3) == [notice(2), notice(4), notice(5)]
-    assert await store.recent("abc", 10) == [notice(seq) for seq in (1, 2, 4, 5)]
-    assert await store.recent("ghi", 10) == []
+    assert await store.read_recent_events("abc", 3) == [notice(2), notice(4), notice(5)]
+    assert await store.read_recent_events("abc", 10) == [notice(seq) for seq in (1, 2, 4, 5)]
+    assert await store.read_recent_events("ghi", 10) == []
 
 
 async def test_recent_events_of_types_this_orbit_doesnt_know_are_left_out(
@@ -214,7 +214,7 @@ async def test_recent_events_of_types_this_orbit_doesnt_know_are_left_out(
             "UPDATE events SET json = replace(json, '\"notice\"', '\"later\"') WHERE seq = 1"
         )
 
-    assert await store.recent("abc", 10) == [notice(2)]
+    assert await store.read_recent_events("abc", 10) == [notice(2)]
 
 
 type Read = Callable[[OwnView], Awaitable[object]]
@@ -223,9 +223,9 @@ type Read = Callable[[OwnView], Awaitable[object]]
 @pytest.mark.parametrize(
     "read",
     [
-        lambda store: store.recent("abc", 10),
-        lambda store: store.before("abc", 3, 10),
-        lambda store: store.after("abc", 0),
+        lambda store: store.read_recent_events("abc", 10),
+        lambda store: store.read_events_before("abc", 3, 10),
+        lambda store: store.read_events_after("abc", 0),
     ],
 )
 @pytest.mark.parametrize(
@@ -256,7 +256,7 @@ async def test_recent_events_that_cant_be_read_raise_naming_the_database(
 
     match = r"Couldn't read the events of the session abc from .*orbit\.db: the store is closed"
     with pytest.raises(ReadFailed, match=match):
-        await store.recent("abc", 10)
+        await store.read_recent_events("abc", 10)
 
 
 async def test_recent_events_under_an_id_that_isnt_a_plain_file_name_are_refused(
@@ -264,7 +264,7 @@ async def test_recent_events_under_an_id_that_isnt_a_plain_file_name_are_refused
 ) -> None:
     store = await open_store(workspace)
     with pytest.raises(ValueError, match="Not a session id"):
-        await store.recent("../abc", 10)
+        await store.read_recent_events("../abc", 10)
 
 
 async def test_events_before_a_seq_are_the_latest_before_it_oldest_first_and_whether_more_remain(
@@ -274,16 +274,20 @@ async def test_events_before_a_seq_are_the_latest_before_it_oldest_first_and_whe
     await store.append("abc", [notice(seq) for seq in range(1, 1201)])
     await store.append("def", [notice(1201, "def")])
 
-    assert await store.before("abc", 1201, 500) == LogPage(
+    assert await store.read_events_before("abc", 1201, 500) == LogPage(
         tuple(notice(s) for s in range(701, 1201)), 701
     )
-    assert await store.before("abc", 701, 500) == LogPage(
+    assert await store.read_events_before("abc", 701, 500) == LogPage(
         tuple(notice(s) for s in range(201, 701)), 201
     )
-    assert await store.before("abc", 201, 500) == LogPage(tuple(notice(s) for s in range(1, 201)))
-    assert await store.before("abc", 201, 200) == LogPage(tuple(notice(s) for s in range(1, 201)))
-    assert await store.before("abc", 1, 500) == LogPage(())
-    assert await store.before("ghi", 10, 500) == LogPage(())
+    assert await store.read_events_before("abc", 201, 500) == LogPage(
+        tuple(notice(s) for s in range(1, 201))
+    )
+    assert await store.read_events_before("abc", 201, 200) == LogPage(
+        tuple(notice(s) for s in range(1, 201))
+    )
+    assert await store.read_events_before("abc", 1, 500) == LogPage(())
+    assert await store.read_events_before("ghi", 10, 500) == LogPage(())
 
 
 async def test_events_before_a_seq_of_types_this_orbit_doesnt_know_are_left_out(
@@ -296,7 +300,7 @@ async def test_events_before_a_seq_of_types_this_orbit_doesnt_know_are_left_out(
             "UPDATE events SET json = replace(json, '\"notice\"', '\"later\"') WHERE seq = 2"
         )
 
-    assert await store.before("abc", 4, 2) == LogPage((notice(3),), 2)
+    assert await store.read_events_before("abc", 4, 2) == LogPage((notice(3),), 2)
 
 
 async def test_events_before_a_seq_that_cant_be_read_raise_naming_the_database(
@@ -308,7 +312,7 @@ async def test_events_before_a_seq_that_cant_be_read_raise_naming_the_database(
 
     match = r"Couldn't read the events of the session abc from .*orbit\.db: "
     with pytest.raises(ReadFailed, match=match):
-        await store.before("abc", 10, 10)
+        await store.read_events_before("abc", 10, 10)
 
 
 async def test_events_before_a_seq_under_an_id_that_isnt_a_plain_file_name_are_refused(
@@ -316,7 +320,7 @@ async def test_events_before_a_seq_under_an_id_that_isnt_a_plain_file_name_are_r
 ) -> None:
     store = await open_store(workspace)
     with pytest.raises(ValueError, match="Not a session id"):
-        await store.before("../abc", 10, 10)
+        await store.read_events_before("../abc", 10, 10)
 
 
 async def test_events_after_a_seq_are_the_sessions_later_ones_oldest_first(
@@ -329,9 +333,9 @@ async def test_events_after_a_seq_are_the_sessions_later_ones_oldest_first(
     await store.append("def", [notice(3, "def")])
     await other.append("abc", [notice(6)])
 
-    assert await store.after("abc", 1) == [notice(2), notice(4), notice(5)]
-    assert await store.after("abc", 5) == []
-    assert await store.after("ghi", 0) == []
+    assert await store.read_events_after("abc", 1) == [notice(2), notice(4), notice(5)]
+    assert await store.read_events_after("abc", 5) == []
+    assert await store.read_events_after("ghi", 0) == []
 
 
 async def test_events_after_a_seq_of_types_this_orbit_doesnt_know_are_left_out(
@@ -344,7 +348,7 @@ async def test_events_after_a_seq_of_types_this_orbit_doesnt_know_are_left_out(
             "UPDATE events SET json = replace(json, '\"notice\"', '\"later\"') WHERE seq = 1"
         )
 
-    assert await store.after("abc", 0) == [notice(2)]
+    assert await store.read_events_after("abc", 0) == [notice(2)]
 
 
 async def test_events_after_a_seq_that_cant_be_read_raise(
@@ -354,7 +358,7 @@ async def test_events_after_a_seq_that_cant_be_read_raise(
     await store.close()
 
     with pytest.raises(ReadFailed, match=r"Couldn't read the events of the session abc from "):
-        await store.after("abc", 0)
+        await store.read_events_after("abc", 0)
 
 
 async def test_bounds_are_the_sessions_oldest_seq_the_highest_of_its_workspaces_others_and_its_own(
@@ -363,14 +367,18 @@ async def test_bounds_are_the_sessions_oldest_seq_the_highest_of_its_workspaces_
     other_workspace = tmp_path / "other"
     other_workspace.mkdir()
     store, other = await open_store(workspace), await open_store(other_workspace)
-    assert await store.bounds("abc", 9) == LogBounds(first_seq=None, others_seq=0, own_seq=None)
+    assert await store.read_log_bounds("abc", 9) == LogBounds(
+        first_seq=None, others_seq=0, own_seq=None
+    )
     await store.append("abc", [notice(seq) for seq in (3, 4, 7)])
     await store.append("def", [notice(5, "def")])
     await other.append("ghi", [notice(6, "ghi"), notice(9, "ghi")])
 
-    assert await store.bounds("abc", 6) == LogBounds(first_seq=3, others_seq=5, own_seq=4)
-    assert await store.bounds("abc", 2) == LogBounds(first_seq=3, others_seq=5, own_seq=None)
-    assert await store.bounds("def", 9) == LogBounds(first_seq=5, others_seq=7, own_seq=5)
+    assert await store.read_log_bounds("abc", 6) == LogBounds(first_seq=3, others_seq=5, own_seq=4)
+    assert await store.read_log_bounds("abc", 2) == LogBounds(
+        first_seq=3, others_seq=5, own_seq=None
+    )
+    assert await store.read_log_bounds("def", 9) == LogBounds(first_seq=5, others_seq=7, own_seq=5)
 
 
 async def test_bounds_that_cant_be_read_raise(open_store: Opener, workspace: Path) -> None:
@@ -378,7 +386,7 @@ async def test_bounds_that_cant_be_read_raise(open_store: Opener, workspace: Pat
     await store.close()
 
     with pytest.raises(ReadFailed, match=r"Couldn't read where the session abc's log stands in "):
-        await store.bounds("abc", 0)
+        await store.read_log_bounds("abc", 0)
 
 
 async def test_a_role_that_cant_be_read_raises_naming_it_the_session_and_the_database(
@@ -398,7 +406,11 @@ async def test_reading_after_a_seq_under_an_id_that_isnt_a_plain_file_name_is_re
 ) -> None:
     store = await open_store(workspace)
     with pytest.raises(ValueError, match="Not a session id"):
-        await (store.after("../abc", 0) if read == "after" else store.bounds("../abc", 0))
+        await (
+            store.read_events_after("../abc", 0)
+            if read == "after"
+            else store.read_log_bounds("../abc", 0)
+        )
 
 
 MB = 1024 * 1024
@@ -503,8 +515,8 @@ async def test_trimming_a_log_leaves_other_sessions_as_they_are(
     await store.trim("abc", MB, MB * 9 // 10)
 
     assert logged(state)[-1:] == others
-    assert await store.trimmed("abc")
-    assert not await store.trimmed("def")
+    assert await store.is_trimmed("abc")
+    assert not await store.is_trimmed("def")
 
 
 async def test_a_log_within_the_limit_or_never_written_isnt_trimmed(
@@ -517,7 +529,7 @@ async def test_a_log_within_the_limit_or_never_written_isnt_trimmed(
     await store.trim("def", 1, 1)
 
     assert logged(state) == before and "def" not in stored_sizes(state)
-    assert not await store.trimmed("abc")
+    assert not await store.is_trimmed("abc")
 
 
 async def test_the_oldest_page_after_trimming_has_nothing_more(
@@ -526,13 +538,13 @@ async def test_the_oldest_page_after_trimming_has_nothing_more(
     store = await open_store(workspace)
     await store.append("abc", [big(seq) for seq in range(1, 211)])
     await store.trim("abc", MB, MB * 9 // 10)
-    first = (await store.recent("abc", 1000))[0].seq
+    first = (await store.read_recent_events("abc", 1000))[0].seq
 
-    assert await store.before("abc", first + 1, 500) == LogPage((big(first),))
-    assert await store.bounds("abc", first) == LogBounds(
+    assert await store.read_events_before("abc", first + 1, 500) == LogPage((big(first),))
+    assert await store.read_log_bounds("abc", first) == LogBounds(
         first_seq=first, others_seq=0, own_seq=first
     )
-    assert await store.bounds("abc", first - 1) == LogBounds(
+    assert await store.read_log_bounds("abc", first - 1) == LogBounds(
         first_seq=first, others_seq=0, own_seq=first - 1
     )
 
@@ -544,12 +556,12 @@ async def test_a_log_whose_newest_event_alone_reaches_the_target_keeps_that_even
     await store.append("abc", [big(1), big(2)])
     await store.trim("abc", 1, 1)
 
-    assert await store.recent("abc", 10) == [big(2)]
-    assert await store.trimmed("abc")
+    assert await store.read_recent_events("abc", 10) == [big(2)]
+    assert await store.is_trimmed("abc")
     assert stored_sizes(state)["abc"] == (len(encode(big(2)).encode()), 1)
-    assert await store.before("abc", 2, 10) == LogPage(())
-    assert await store.bounds("abc", 2) == LogBounds(first_seq=2, others_seq=0, own_seq=2)
-    assert await store.bounds("abc", 1) == LogBounds(first_seq=2, others_seq=0, own_seq=1)
+    assert await store.read_events_before("abc", 2, 10) == LogPage(())
+    assert await store.read_log_bounds("abc", 2) == LogBounds(first_seq=2, others_seq=0, own_seq=2)
+    assert await store.read_log_bounds("abc", 1) == LogBounds(first_seq=2, others_seq=0, own_seq=1)
 
 
 async def test_a_log_of_one_event_over_the_limit_is_kept_untrimmed(
@@ -559,8 +571,8 @@ async def test_a_log_of_one_event_over_the_limit_is_kept_untrimmed(
     await store.append("abc", [big(1)])
     await store.trim("abc", 1, 1)
 
-    assert await store.recent("abc", 10) == [big(1)]
-    assert not await store.trimmed("abc")
+    assert await store.read_recent_events("abc", 10) == [big(1)]
+    assert not await store.is_trimmed("abc")
     assert stored_sizes(state)["abc"] == (len(encode(big(1)).encode()), 0)
 
 
@@ -572,7 +584,7 @@ async def test_deleting_a_session_forgets_its_trimmed_log(
     await store.trim("abc", 1, 1)
     await store.delete("abc")
 
-    assert stored_sizes(state) == {} and not await store.trimmed("abc")
+    assert stored_sizes(state) == {} and not await store.is_trimmed("abc")
 
 
 def workspace_sizes(state: Path) -> dict[str, int]:
@@ -673,7 +685,7 @@ async def test_a_forget_or_delete_whose_log_size_cant_be_read_again_still_drops_
     with caplog.at_level(logging.WARNING):
         await (store.forget("abc") if call == "forget" else store.delete("abc"))
 
-    assert await store.recent("abc", 10) == []
+    assert await store.read_recent_events("abc", 10) == []
     assert store.log_size() == before
     assert "disk I/O error" in caplog.text
 
@@ -741,7 +753,7 @@ async def test_a_trim_that_fails_is_refused_and_so_is_reading_whether_it_was_tri
         await store.trim("abc", 1, 1)
     match = r"Couldn't read whether the session abc's log was trimmed in .*orbit\.db: "
     with pytest.raises(ReadFailed, match=match):
-        await store.trimmed("abc")
+        await store.is_trimmed("abc")
 
 
 @pytest.mark.parametrize("call", ["trim", "trimmed"])
@@ -750,7 +762,7 @@ async def test_trimming_under_an_id_that_isnt_a_plain_file_name_is_refused(
 ) -> None:
     store = await open_store(workspace)
     with pytest.raises(ValueError, match="Not a session id"):
-        await (store.trim("../abc", 1, 1) if call == "trim" else store.trimmed("../abc"))
+        await (store.trim("../abc", 1, 1) if call == "trim" else store.is_trimmed("../abc"))
 
 
 async def test_forgetting_a_session_deletes_its_events_and_log_alone(
@@ -764,8 +776,8 @@ async def test_forgetting_a_session_deletes_its_events_and_log_alone(
     await store.forget("abc")
 
     assert [session for session, *_ in logged(state)] == ["def"]
-    assert list(stored_sizes(state)) == ["def"] and not await store.trimmed("abc")
-    assert [s.id for s in await store.sessions()] == ["abc"]
+    assert list(stored_sizes(state)) == ["def"] and not await store.is_trimmed("abc")
+    assert [s.id for s in await store.list_sessions()] == ["abc"]
 
 
 async def test_a_forget_that_fails_is_refused(open_store: Opener, workspace: Path) -> None:
@@ -862,7 +874,7 @@ async def test_a_frontend_that_last_saw_a_forgotten_sessions_events_isnt_replaye
     await drop(store, "x")
     await store.append("auth", [notice(21, "auth"), notice(22, "auth")])
 
-    bounds = await store.bounds("auth", 20)
+    bounds = await store.read_log_bounds("auth", 20)
     assert bounds == LogBounds(first_seq=1, others_seq=20, own_seq=5)
     assert not can_replay(20, 22, bounds)
 
@@ -876,7 +888,7 @@ async def test_a_frontend_that_saw_the_open_sessions_events_after_those_forgotte
     await store.forget("x")
     await store.append("auth", [notice(seq, "auth") for seq in range(11, 16)])
 
-    bounds = await store.bounds("auth", 12)
+    bounds = await store.read_log_bounds("auth", 12)
     assert bounds == LogBounds(first_seq=1, others_seq=10, own_seq=12)
     assert can_replay(12, 15, bounds)
 
@@ -899,7 +911,7 @@ async def test_forgetting_keeps_the_highest_seq_forgotten_in_its_workspace_alone
         zip(sorted([str(workspace), str(other_workspace)]), marks(state)[1], strict=True)
     )
     assert forgotten == {str(workspace): 7, str(other_workspace): 0}
-    assert await other.bounds("z", 9) == LogBounds(first_seq=9, others_seq=0, own_seq=9)
+    assert await other.read_log_bounds("z", 9) == LogBounds(first_seq=9, others_seq=0, own_seq=9)
 
 
 async def test_trimming_leaves_the_highest_seq_forgotten_and_the_next_seq_alone(
@@ -911,6 +923,6 @@ async def test_trimming_leaves_the_highest_seq_forgotten_and_the_next_seq_alone(
     await store.close()
     reopened = await open_store(workspace)
 
-    assert await reopened.trimmed("abc")
+    assert await reopened.is_trimmed("abc")
     assert marks(state) == (3, [0])
     assert reopened.max_seq() == 3

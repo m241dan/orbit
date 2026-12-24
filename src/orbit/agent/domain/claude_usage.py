@@ -2,7 +2,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from orbit.agent.domain.usage_totals import counted, earlier_spend
+from orbit.agent.domain.usage_totals import keep_counted_fields, subtract_usage
 from orbit.protocol import Usage
 
 TOKEN_KINDS = (
@@ -40,8 +40,8 @@ def read_own_usage(message: Mapping[str, Any]) -> Usage:
 
 def find_usage_since(total: Usage, last: Usage | None, own: Usage) -> Usage:
     if last is None:
-        return counted(own).model_copy(update={"cost_usd": 0.0})
-    return earlier_spend(total, last)
+        return keep_counted_fields(own).model_copy(update={"cost_usd": 0.0})
+    return subtract_usage(total, last)
 
 
 def is_unstarted_result(message: Mapping[str, Any]) -> bool:

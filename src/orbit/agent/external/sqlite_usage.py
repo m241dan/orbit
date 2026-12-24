@@ -75,5 +75,5 @@ def _spent(connection: sqlite3.Connection) -> dict[SessionKey, Usage]:
     return spent
 
 
-def totals(connection: sqlite3.Connection, today_start: datetime) -> UsageTotalsData:
+def read_usage_totals(connection: sqlite3.Connection, today_start: datetime) -> UsageTotalsData:
     return usage_totals(_today(connection, today_start), _recorded(connection), _spent(connection))

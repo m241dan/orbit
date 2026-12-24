@@ -58,11 +58,11 @@ async def test_an_id_that_isnt_a_plain_file_name_is_refused(
 
 
 async def test_without_sessions_none_are_listed(open_store: Opener) -> None:
-    assert await (await open_store()).sessions() == []
+    assert await (await open_store()).list_sessions() == []
 
 
 async def test_without_a_saved_review_count_it_reads_as_zero(open_store: Opener) -> None:
-    assert await (await open_store()).review_count() == SuperReviewCount(0)
+    assert await (await open_store()).load_review_count() == SuperReviewCount(0)
 
 
 async def test_listing_gives_the_sessions_by_id_marking_those_another_orbit_holds(
@@ -73,12 +73,12 @@ async def test_listing_gives_the_sessions_by_id_marking_those_another_orbit_hold
         await store.save(record(session_id))
     await store.acquire("a")
     await other.acquire("b")
-    assert await store.sessions() == [
+    assert await store.list_sessions() == [
         StoredSession("a", record("a"), locked=False),
         StoredSession("b", record("b"), locked=True),
         StoredSession("c", record("c"), locked=False),
     ]
-    assert [entry.locked for entry in await other.sessions()] == [True, False, False]
+    assert [entry.locked for entry in await other.list_sessions()] == [True, False, False]
 
 
 async def test_listing_one_session_gives_it_alone_with_its_tasks_and_lock(
@@ -91,8 +91,8 @@ async def test_listing_one_session_gives_it_alone_with_its_tasks_and_lock(
     await store.save(held)
     await store.save(record("b"))
     await other.acquire("a")
-    assert await store.sessions("a") == [StoredSession("a", held, locked=True)]
-    assert await store.sessions("b") == [StoredSession("b", record("b"), locked=False)]
+    assert await store.list_sessions("a") == [StoredSession("a", held, locked=True)]
+    assert await store.list_sessions("b") == [StoredSession("b", record("b"), locked=False)]
 
 
 @pytest.mark.parametrize("session_id", ["gone", "", "../abc"])
@@ -101,7 +101,7 @@ async def test_listing_one_session_not_saved_gives_none(
 ) -> None:
     store = await open_store()
     await store.save(record("a"))
-    assert await store.sessions(session_id) == []
+    assert await store.list_sessions(session_id) == []
 
 
 async def test_deleting_removes_the_session_and_lets_go_of_its_lock(open_store: Opener) -> None:
@@ -110,7 +110,7 @@ async def test_deleting_removes_the_session_and_lets_go_of_its_lock(open_store: 
     await store.acquire("abc")
     await store.delete("abc")
     await store.delete("never")
-    assert await store.sessions() == []
+    assert await store.list_sessions() == []
     assert isinstance(await store.load("abc"), Unreadable)
     assert await (await open_store()).acquire("abc")
 
@@ -147,8 +147,10 @@ async def test_two_orbits_acquiring_at_once_cant_both_win(open_store: Opener) ->
 
 async def test_the_review_count_is_zero_until_saved_then_loads_back(open_store: Opener) -> None:
     store = await open_store()
-    assert await store.review_count() == SuperReviewCount(0)
+    assert await store.load_review_count() == SuperReviewCount(0)
     await store.save_review_count(SuperReviewCount(3))
     await store.save_review_count(SuperReviewCount(4, "abc", 2, {"a.py": 2}))
-    assert await store.review_count() == SuperReviewCount(4, "abc", 2, {"a.py": 2})
-    assert await (await open_store()).review_count() == SuperReviewCount(4, "abc", 2, {"a.py": 2})
+    assert await store.load_review_count() == SuperReviewCount(4, "abc", 2, {"a.py": 2})
+    assert await (await open_store()).load_review_count() == SuperReviewCount(
+        4, "abc", 2, {"a.py": 2}
+    )

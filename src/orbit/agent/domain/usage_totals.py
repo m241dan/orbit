@@ -29,7 +29,7 @@ class UsageTotalsData:
     total: SpendTotals
 
 
-def counted(usage: Usage) -> Usage:
+def keep_counted_fields(usage: Usage) -> Usage:
     return Usage(
         input_tokens=usage.input_tokens,
         output_tokens=usage.output_tokens,
@@ -40,8 +40,11 @@ def counted(usage: Usage) -> Usage:
     )
 
 
-def earlier_spend(spent: Usage, recorded: Usage) -> Usage:
-    mine, theirs = counted(spent).model_dump(), counted(recorded).model_dump()
+def subtract_usage(spent: Usage, recorded: Usage) -> Usage:
+    mine, theirs = (
+        keep_counted_fields(spent).model_dump(),
+        keep_counted_fields(recorded).model_dump(),
+    )
     return Usage(**{name: max(mine[name] - theirs[name], 0) for name in mine})
 
 
@@ -58,7 +61,7 @@ def usage_totals(
     for (workspace, _), usage in recorded.items():
         lifetime[workspace] = lifetime.get(workspace, Usage()) + usage
     for key, usage in spent.items():
-        earlier = earlier_spend(usage, recorded.get(key, Usage()))
+        earlier = subtract_usage(usage, recorded.get(key, Usage()))
         lifetime[key[0]] = lifetime.get(key[0], Usage()) + earlier
     workspaces = {
         workspace: SpendTotals(today.get(workspace, Usage()), lifetime.get(workspace, Usage()))

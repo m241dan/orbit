@@ -44,7 +44,7 @@ class ReviewCount:
     async def load(self) -> SuperReviewCount | None:
         """The count saved; none when it can't be read, the first such failure since a load worked
         reported."""
-        count = await self._loads.value(self._store.review_count())
+        count = await self._loads.value(self._store.load_review_count())
         if count is not None:
             self.kept.mark_saved(count)
         return count

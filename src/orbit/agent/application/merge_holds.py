@@ -125,7 +125,7 @@ class MergeHolds:
         store = self._parts.store
         async with self._loading:
             self._read = "unread"
-            loaded = await self._reads.value(store.merge_holds())
+            loaded = await self._reads.value(store.load_merge_holds())
             if loaded is not None:
                 await self._take_on(store, loaded)
 

@@ -638,7 +638,7 @@ class FakeLedger:
             raise StoreFailed(self.failure)
         self.rows.append(row)
 
-    async def totals(self, today_start: datetime) -> UsageTotalsData:
+    async def read_usage_totals(self, today_start: datetime) -> UsageTotalsData:
         return usage_totals({}, {}, {})
 
 
@@ -766,7 +766,7 @@ class FakeStore:
         found = [r for r in self.saved if r.id == session_id]
         return found[-1] if found else Unreadable("it doesn't exist")
 
-    async def sessions(self, only: str | None = None) -> list[StoredSession]:
+    async def list_sessions(self, only: str | None = None) -> list[StoredSession]:
         if self.list_failure is not None:
             raise self.list_failure
         listed = self.list_stored()
@@ -833,13 +833,13 @@ class FakeStore:
         self.logged += added
         return len(added)
 
-    async def recent(self, session_id: str, limit: int) -> list[EventEnvelope]:
+    async def read_recent_events(self, session_id: str, limit: int) -> list[EventEnvelope]:
         if self.on_recent is not None:
             await self.on_recent(session_id)
         logged = await self._read_logged()
         return shown([envelope for envelope in logged if envelope.session == session_id])[-limit:]
 
-    async def before(
+    async def read_events_before(
         self, session_id: str, before_seq: int, limit: int, role: PagedRole | None = None
     ) -> LogPage:
         logged = [e for e in await self._read_logged() if e.session == session_id]
@@ -875,12 +875,12 @@ class FakeStore:
             return logged
         return select_role_events(logged, role.name, role.agent_ids)
 
-    async def after(self, session_id: str, after_seq: int) -> list[EventEnvelope]:
+    async def read_events_after(self, session_id: str, after_seq: int) -> list[EventEnvelope]:
         self._fail(self.after_failure)
         logged = await self._read_logged()
         return [e for e in logged if e.session == session_id and e.seq > after_seq]
 
-    async def bounds(self, session_id: str, since: int) -> LogBounds:
+    async def read_log_bounds(self, session_id: str, since: int) -> LogBounds:
         self._fail(self.bounds_failure)
         logged = await self._read_logged()
         own = [e.seq for e in logged if e.session == session_id]
@@ -909,7 +909,7 @@ class FakeStore:
     async def trim(self, session_id: str, limit: int, target: int) -> None:
         self.trims.append((session_id, limit, target))
 
-    async def trimmed(self, session_id: str) -> bool:
+    async def is_trimmed(self, session_id: str) -> bool:
         return session_id in self.trimmed_logs
 
     def log_size(self) -> int:
@@ -927,7 +927,7 @@ class FakeStore:
         self.seq = max([self.seq, *dropped])
         self.logged = [envelope for envelope in self.logged if envelope.session != session_id]
 
-    async def review_count(self) -> SuperReviewCount:
+    async def load_review_count(self) -> SuperReviewCount:
         if self.count_load_failure is not None:
             raise StoreFailed(self.count_load_failure)
         return self.count
@@ -940,7 +940,7 @@ class FakeStore:
         self.count = count
         self.counts.append(count)
 
-    async def fired_times(self) -> dict[str, datetime]:
+    async def load_fired_times(self) -> dict[str, datetime]:
         await self._read(self.fired_load_failure)
         return dict(self.fired)
 
@@ -951,7 +951,7 @@ class FakeStore:
         self.fired = dict(fired)
         self.fired_saved.append(self.fired)
 
-    async def merge_holds(self) -> tuple[AnyHold, ...]:
+    async def load_merge_holds(self) -> tuple[AnyHold, ...]:
         await self._read(self.holds_load_failure)
         return self.holds
 
@@ -962,7 +962,7 @@ class FakeStore:
         self.holds = tuple(holds)
         self.holds_saved.append(self.holds)
 
-    async def record_moves(self) -> dict[str, str]:
+    async def load_record_moves(self) -> dict[str, str]:
         await self._read(self.moves_load_failure)
         return dict(self.moves)
 
@@ -979,14 +979,14 @@ class FakeStore:
         self.reports_kept[report_id] = report
         return report_id
 
-    async def reports(self) -> list[ReportSummary]:
+    async def list_reports(self) -> list[ReportSummary]:
         await self._read(None)
         return [
             ReportSummary(id=report_id, title=kept.title, author=kept.author, time=kept.at)
             for report_id, kept in sorted(self.reports_kept.items(), reverse=True)
         ]
 
-    async def report(self, report_id: int) -> ReportShown | None:
+    async def load_report(self, report_id: int) -> ReportShown | None:
         await self._read(None)
         kept = self.reports_kept.get(report_id)
         if kept is None:

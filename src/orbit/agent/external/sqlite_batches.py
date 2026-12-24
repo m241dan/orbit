@@ -28,7 +28,7 @@ def delete(connection: sqlite3.Connection, name: str) -> None:
         connection.execute("DELETE FROM batches WHERE name = ?", (name,))
 
 
-def listed(connection: sqlite3.Connection) -> list[BatchSummary]:
+def list_batches(connection: sqlite3.Connection) -> list[BatchSummary]:
     """The batches in ``connection`` in the order they were first saved; each row that isn't a valid
     summary is logged and left out."""
     rows = connection.execute("SELECT name, record FROM batches ORDER BY rowid").fetchall()

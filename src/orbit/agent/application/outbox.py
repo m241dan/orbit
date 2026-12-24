@@ -176,7 +176,9 @@ class Outbox:
         """The session's last :data:`TRANSCRIPT_LENGTH` shown events, logged or still to be; none,
         with the error saying why, when the log can't be read."""
         try:
-            return Transcript(tuple(await self._writer.recent(session_id, TRANSCRIPT_LENGTH)))
+            return Transcript(
+                tuple(await self._writer.read_recent_events(session_id, TRANSCRIPT_LENGTH))
+            )
         except ReadFailed as error:
             return _unread(error)
 
@@ -188,16 +190,16 @@ class Outbox:
         page = await self._read_page(self._writer, session_id, before_seq, limit, paged)
         if page.more:
             return HistoryRead(page.events, "more")
-        trimmed = await self._writer.trimmed(session_id)
+        trimmed = await self._writer.is_trimmed(session_id)
         return HistoryRead(page.events, "trimmed" if trimmed else "start")
 
     @staticmethod
     async def _read_page(
         writer: LogWriter, session_id: str, before_seq: int, limit: int, role: PagedRole | None
     ) -> LogPage:
-        page = await writer.before(session_id, before_seq, limit, role)
+        page = await writer.read_events_before(session_id, before_seq, limit, role)
         while not page.events and page.resume_seq is not None:
-            page = await writer.before(session_id, page.resume_seq, limit, role)
+            page = await writer.read_events_before(session_id, page.resume_seq, limit, role)
         return page
 
     async def missed(self, session_id: str, since: int) -> tuple[EventEnvelope, ...] | None:
@@ -207,13 +209,13 @@ class Outbox:
         try:
             if not await self._replayable(session_id, since, last):
                 return None
-            events = await self._writer.after(session_id, since)
+            events = await self._writer.read_events_after(session_id, since)
         except ReadFailed:
             return None
         return tuple(e for e in events if e.seq <= last)
 
     async def _replayable(self, session_id: str, since: int, last: int) -> bool:
-        return can_replay(since, last, await self._writer.bounds(session_id, since))
+        return can_replay(since, last, await self._writer.read_log_bounds(session_id, since))
 
     def forget(self, session_id: str) -> None:
         """Have the session's events deleted from the log once those queued for it are written."""

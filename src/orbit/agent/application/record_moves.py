@@ -66,7 +66,7 @@ class RecordMoves:
         return moved_records(prompt, listings, others, await self._logged())
 
     async def _logged(self) -> Mapping[str, str]:
-        return await self._reads.value(self._store.record_moves()) or {}
+        return await self._reads.value(self._store.load_record_moves()) or {}
 
     async def _keep(self, moves: Mapping[str, str]) -> None:
         store = self._store

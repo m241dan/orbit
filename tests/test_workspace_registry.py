@@ -243,7 +243,7 @@ async def test_a_moved_repository_takes_over_its_workspace_and_sessions(
         f"Re-attached the sessions of {old.resolve()}, which moved to {new.resolve()}.",
     )
     assert await registry.path(first.workspace_id) == str(new.resolve())
-    sessions = await store.workspace_view(first.workspace_id).sessions()
+    sessions = await store.workspace_view(first.workspace_id).list_sessions()
     assert [session.id for session in sessions] == ["abc"]
     query = "SELECT name, fingerprint FROM workspaces"
     rows = await store.run("Couldn't read", lambda connection: connection.execute(query).fetchall())

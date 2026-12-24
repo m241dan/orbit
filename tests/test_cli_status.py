@@ -59,7 +59,7 @@ LIFETIME = Usage(input_tokens=5000, output_tokens=1000, cost_usd=1.5)
 
 
 class SpentLedger(FakeLedger):
-    async def totals(self, today_start: datetime) -> UsageTotalsData:
+    async def read_usage_totals(self, today_start: datetime) -> UsageTotalsData:
         return usage_totals({"a": TODAY}, {("a", "a-1"): LIFETIME}, {})
 
 

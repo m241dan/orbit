@@ -65,4 +65,4 @@ def test_delete_removes_the_session_its_tasks_and_its_log(connection: sqlite3.Co
     sqlite_sessions.delete(connection, WORKSPACE, "abc")
     assert sqlite_sessions.load(connection, WORKSPACE, "abc") == Unreadable("it isn't saved")
     assert connection.execute("SELECT count(*) FROM session_tasks").fetchone() == (0,)
-    assert sqlite_log.recent(connection, WORKSPACE, "abc", 10) == []
+    assert sqlite_log.read_recent_events(connection, WORKSPACE, "abc", 10) == []

@@ -22,7 +22,7 @@ class Buggy(FakeStore):
 
 
 class Unlistable(FakeStore):
-    async def review_count(self) -> SuperReviewCount:
+    async def load_review_count(self) -> SuperReviewCount:
         raise ReadFailed("Couldn't read the review count")
 
 
@@ -36,7 +36,7 @@ async def test_a_store_failure_is_the_outcome() -> None:
 
 
 async def test_a_read_failure_is_the_outcome() -> None:
-    result = await outcome(Unlistable().review_count())
+    result = await outcome(Unlistable().load_review_count())
 
     assert isinstance(result, ReadFailed)
 
@@ -65,7 +65,7 @@ async def test_a_store_failure_is_reported_with_the_code_given() -> None:
     async def publish(event: Event) -> None:
         published.append(event)
 
-    assert await ReportedOnce(publish, INTERNAL).value(Unlistable().review_count()) is None
+    assert await ReportedOnce(publish, INTERNAL).value(Unlistable().load_review_count()) is None
     assert published == [ErrorOccurred(code=INTERNAL, message="Couldn't read the review count")]
 
 

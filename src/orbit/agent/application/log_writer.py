@@ -108,12 +108,12 @@ class LogWriter:
         if self._task is None:
             self._task = asyncio.create_task(self._run())
 
-    async def recent(self, session_id: str, limit: int) -> list[EventEnvelope]:
+    async def read_recent_events(self, session_id: str, limit: int) -> list[EventEnvelope]:
         """The last ``limit`` events of the session ``session_id`` that frontends show, oldest
         first, logged or still to be written, each once. Raises :class:`ReadFailed` when the log
         can't be read."""
         logged, unwritten = await self._read_around(
-            session_id, lambda: self._log.recent(session_id, limit)
+            session_id, lambda: self._log.read_recent_events(session_id, limit)
         )
         return latest(in_order(shown([*logged, *unwritten])), limit)
 
@@ -125,33 +125,35 @@ class LogWriter:
         )
         return join_paged_roles(logged, find_paged_role(unwritten, role))
 
-    async def before(
+    async def read_events_before(
         self, session_id: str, before_seq: int, limit: int, role: PagedRole | None = None
     ) -> LogPage:
         """The page of the last ``limit`` shown events of the session ``session_id`` before
         ``before_seq``, only the ``role``'s when one is given, logged or still to be written, each
         once. Raises :class:`ReadFailed` when the log can't be read."""
         logged, unwritten = await self._read_around(
-            session_id, lambda: self._log.before(session_id, before_seq, limit, role)
+            session_id, lambda: self._log.read_events_before(session_id, before_seq, limit, role)
         )
         wanted = unwritten if role is None else select_paged_role_events(unwritten, role)
         return join_page(logged, wanted, before_seq, limit)
 
-    async def after(self, session_id: str, after_seq: int) -> list[EventEnvelope]:
+    async def read_events_after(self, session_id: str, after_seq: int) -> list[EventEnvelope]:
         """The events of the session ``session_id`` after ``after_seq``, oldest first, logged or
         still to be written, each once. Raises :class:`ReadFailed` when the log can't be read."""
         logged, unwritten = await self._read_around(
-            session_id, lambda: self._log.after(session_id, after_seq)
+            session_id, lambda: self._log.read_events_after(session_id, after_seq)
         )
         return [
             envelope for envelope in in_order([*logged, *unwritten]) if envelope.seq > after_seq
         ]
 
-    async def bounds(self, session_id: str, since: int) -> LogBounds:
+    async def read_log_bounds(self, session_id: str, since: int) -> LogBounds:
         """Where the log of the session ``session_id`` stands for a frontend that saw the events up
         to ``since``, counting those still to be written as logged. Raises :class:`ReadFailed` when
         the log can't be read."""
-        logged, pending = await self._read_around_all(lambda: self._log.bounds(session_id, since))
+        logged, pending = await self._read_around_all(
+            lambda: self._log.read_log_bounds(session_id, since)
+        )
         return pending_bounds(logged, session_id, since, pending)
 
     async def _read_around[T](
@@ -165,10 +167,10 @@ class LogWriter:
         logged = await read()
         return logged, [*before, *self._pending()]
 
-    async def trimmed(self, session_id: str) -> bool:
+    async def is_trimmed(self, session_id: str) -> bool:
         """Whether events of the session ``session_id`` were trimmed from the log. Raises
         :class:`ReadFailed` when that can't be read."""
-        return await self._log.trimmed(session_id)
+        return await self._log.is_trimmed(session_id)
 
     def _unwritten(self, session_id: str) -> list[EventEnvelope]:
         return [envelope for session, envelope in self._pending() if session == session_id]

@@ -92,7 +92,7 @@ async def test_purging_deletes_every_record_leaving_other_workspaces(
     assert (tmp_path / "b").is_dir()
     again = await WorkspaceRegistry(store).find_or_register(str(tmp_path / "b"))
     assert again.workspace_id != second
-    assert await store.workspace_view(again.workspace_id).sessions() == []
+    assert await store.workspace_view(again.workspace_id).list_sessions() == []
 
 
 async def test_a_workspace_purged_and_added_again_numbers_its_reports_from_1(
@@ -100,7 +100,7 @@ async def test_a_workspace_purged_and_added_again_numbers_its_reports_from_1(
 ) -> None:
     await purge_workspace(store, await used(store, tmp_path / "a"))
     workspace_id = await used(store, tmp_path / "a")
-    assert [report.id for report in await store.workspace_view(workspace_id).reports()] == [1]
+    assert [report.id for report in await store.workspace_view(workspace_id).list_reports()] == [1]
 
 
 KEYED = {

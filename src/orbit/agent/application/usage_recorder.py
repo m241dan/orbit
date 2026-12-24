@@ -7,7 +7,7 @@ from orbit.agent.application.lanes import Background
 from orbit.agent.application.ports import LaunchPlan, Publish, StoreFailed, UsageLedger
 from orbit.agent.application.storage_halt import Halting, written
 from orbit.agent.domain.storage_halt import FailedWrite
-from orbit.agent.domain.usage_totals import UsageRow, counted
+from orbit.agent.domain.usage_totals import UsageRow, keep_counted_fields
 from orbit.protocol import Usage
 
 
@@ -32,7 +32,12 @@ class UsageRecorder:
     def record(self, workspace_id: str, session_id: str, launch: LaunchPlan, usage: Usage) -> None:
         model = launch.settings.model
         row = UsageRow(
-            workspace_id, session_id, launch.agent.role, model, counted(usage), self._clock()
+            workspace_id,
+            session_id,
+            launch.agent.role,
+            model,
+            keep_counted_fields(usage),
+            self._clock(),
         )
         self._pending.append(row)
         self._writer.start(self._write_pending(self._ledger))

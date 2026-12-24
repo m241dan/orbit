@@ -317,9 +317,9 @@ class CountedTrims(FakeStore):
         super().__init__()
         self.trimmed_asked = 0
 
-    async def trimmed(self, session_id: str) -> bool:
+    async def is_trimmed(self, session_id: str) -> bool:
         self.trimmed_asked += 1
-        return await super().trimmed(session_id)
+        return await super().is_trimmed(session_id)
 
 
 def logged(*seqs: int) -> tuple[EventEnvelope, ...]:

@@ -146,7 +146,7 @@ class SqliteStore:
 
     async def list_batches(self) -> list[BatchSummary]:
         message = "Couldn't list the batches in"
-        return await self.run_or_raise(message, self.on_connection(sqlite_batches.listed))
+        return await self.run_or_raise(message, self.on_connection(sqlite_batches.list_batches))
 
     async def delete_batch(self, name: str) -> None:
         message = f"Couldn't delete the batch {name} from"
@@ -233,10 +233,10 @@ class SqliteStore:
         message = f"Couldn't record the usage of a turn in the session {row.session_id} in"
         await self.run_or_raise(message, self.on_connection(sqlite_usage.record), row, write=True)
 
-    async def totals(self, today_start: datetime) -> UsageTotalsData:
+    async def read_usage_totals(self, today_start: datetime) -> UsageTotalsData:
         message = "Couldn't add up the usage in"
         return await self.run_or_raise(
-            message, self.on_connection(sqlite_usage.totals), today_start
+            message, self.on_connection(sqlite_usage.read_usage_totals), today_start
         )
 
     async def backup(self, target: Path) -> None:
@@ -397,7 +397,7 @@ class WorkspaceStore:
         function = self._bind(sqlite_sessions.load)
         return await self._store.read_or(self._store.describe_unreadable, function, session_id)
 
-    async def sessions(self, only: str | None = None) -> list[StoredSession]:
+    async def list_sessions(self, only: str | None = None) -> list[StoredSession]:
         function = self._bind(sqlite_sessions.list_sessions)
         rows = await self._store.run_or_raise("Couldn't list the sessions in", function, only)
         locks = self._store.find_locks(self._id)
@@ -433,17 +433,17 @@ class WorkspaceStore:
             session_id, message, self._append, session_id, envelopes, write=True
         )
 
-    async def recent(self, session_id: str, limit: int) -> list[EventEnvelope]:
+    async def read_recent_events(self, session_id: str, limit: int) -> list[EventEnvelope]:
         message = f"Couldn't read the events of the session {session_id} from"
-        function = self._bind(sqlite_log.recent)
+        function = self._bind(sqlite_log.read_recent_events)
         return await self._run_on_session(session_id, message, function, session_id, limit)
 
-    async def before(
+    async def read_events_before(
         self, session_id: str, before_seq: int, limit: int, role: PagedRole | None = None
     ) -> LogPage:
         message = f"Couldn't read the events of the session {session_id} from"
         page = sqlite_log.PageAsked(before_seq, limit, role)
-        function = self._bind(sqlite_log.before)
+        function = self._bind(sqlite_log.read_events_before)
         return await self._run_on_session(session_id, message, function, session_id, page)
 
     async def read_role(self, session_id: str, role: str) -> PagedRole:
@@ -451,14 +451,14 @@ class WorkspaceStore:
         function = self._bind(sqlite_log.read_role)
         return await self._run_on_session(session_id, message, function, session_id, role)
 
-    async def after(self, session_id: str, after_seq: int) -> list[EventEnvelope]:
+    async def read_events_after(self, session_id: str, after_seq: int) -> list[EventEnvelope]:
         message = f"Couldn't read the events of the session {session_id} from"
-        function = self._bind(sqlite_log.after)
+        function = self._bind(sqlite_log.read_events_after)
         return await self._run_on_session(session_id, message, function, session_id, after_seq)
 
-    async def bounds(self, session_id: str, since: int) -> LogBounds:
+    async def read_log_bounds(self, session_id: str, since: int) -> LogBounds:
         message = f"Couldn't read where the session {session_id}'s log stands in"
-        function = self._bind(sqlite_log.bounds)
+        function = self._bind(sqlite_log.read_log_bounds)
         return await self._run_on_session(session_id, message, function, session_id, since)
 
     async def trim(self, session_id: str, limit: int, target: int) -> None:
@@ -467,9 +467,9 @@ class WorkspaceStore:
             session_id, message, self._trim, session_id, limit, target, write=True
         )
 
-    async def trimmed(self, session_id: str) -> bool:
+    async def is_trimmed(self, session_id: str) -> bool:
         message = f"Couldn't read whether the session {session_id}'s log was trimmed in"
-        function = self._bind(sqlite_log.trimmed)
+        function = self._bind(sqlite_log.is_trimmed)
         return await self._run_on_session(session_id, message, function, session_id)
 
     async def forget(self, session_id: str) -> None:
@@ -482,7 +482,7 @@ class WorkspaceStore:
     async def release(self, session_id: str) -> None:
         await self._store.find_locks(self._id).release(session_id)
 
-    async def review_count(self) -> SuperReviewCount:
+    async def load_review_count(self) -> SuperReviewCount:
         message = "Couldn't read the review count from"
         return await self._run(message, self._bind(sqlite_reviews.read_review_count))
 
@@ -491,7 +491,7 @@ class WorkspaceStore:
         function = self._bind(sqlite_reviews.save_review_count)
         await self._run(message, function, count, write=True)
 
-    async def fired_times(self) -> dict[str, datetime]:
+    async def load_fired_times(self) -> dict[str, datetime]:
         message = "Couldn't read the schedules' last-fired times from"
         return await self._run(message, self._bind(sqlite_reviews.read_fired_times))
 
@@ -500,7 +500,7 @@ class WorkspaceStore:
         function = self._bind(sqlite_reviews.save_fired_times)
         await self._run(message, function, fired, write=True)
 
-    async def merge_holds(self) -> tuple[AnyHold, ...]:
+    async def load_merge_holds(self) -> tuple[AnyHold, ...]:
         message = "Couldn't read the merge holds from"
         return await self._run(message, self._bind(sqlite_reviews.read_merge_holds))
 
@@ -509,7 +509,7 @@ class WorkspaceStore:
         function = self._bind(sqlite_reviews.save_merge_holds)
         await self._run(message, function, holds, write=True)
 
-    async def record_moves(self) -> dict[str, str]:
+    async def load_record_moves(self) -> dict[str, str]:
         message = "Couldn't read the record moves from"
         return await self._run(message, self._bind(sqlite_reviews.read_record_moves))
 
@@ -522,12 +522,14 @@ class WorkspaceStore:
         message = "Couldn't save a report to"
         return await self._run(message, self._bind(sqlite_reports.save), report, write=True)
 
-    async def reports(self) -> list[ReportSummary]:
-        return await self._run("Couldn't list the reports in", self._bind(sqlite_reports.listed))
+    async def list_reports(self) -> list[ReportSummary]:
+        return await self._run(
+            "Couldn't list the reports in", self._bind(sqlite_reports.list_reports)
+        )
 
-    async def report(self, report_id: int) -> ReportShown | None:
+    async def load_report(self, report_id: int) -> ReportShown | None:
         message = f"Couldn't read the report {report_id} from"
-        return await self._run(message, self._bind(sqlite_reports.shown), report_id)
+        return await self._run(message, self._bind(sqlite_reports.load_report), report_id)
 
     async def delete_report(self, report_id: int) -> bool:
         message = f"Couldn't delete the report {report_id} from"

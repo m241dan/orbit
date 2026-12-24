@@ -6,9 +6,9 @@ from orbit.agent.domain.usage_totals import (
     UsageRow,
     UsageTotalsData,
     add_usage_row,
-    counted,
-    earlier_spend,
+    keep_counted_fields,
     reset_today,
+    subtract_usage,
     usage_totals,
 )
 from orbit.protocol import Usage
@@ -27,7 +27,7 @@ def test_a_rows_usage_keeps_only_tokens_and_cost() -> None:
         turns=6,
         duration_ms=7,
     )
-    assert counted(usage) == Usage(
+    assert keep_counted_fields(usage) == Usage(
         input_tokens=1,
         output_tokens=2,
         cache_creation_input_tokens=3,
@@ -37,10 +37,10 @@ def test_a_rows_usage_keeps_only_tokens_and_cost() -> None:
     )
 
 
-def test_earlier_spend_is_what_the_record_spent_beyond_the_rows() -> None:
+def test_subtracting_usage_leaves_what_the_record_spent_beyond_the_rows_never_below_zero() -> None:
     spent = Usage(input_tokens=300, output_tokens=50, cost_usd=2.0, credits=1.5, turns=5)
     recorded = Usage(input_tokens=100, output_tokens=80, cost_usd=0.5, credits=0.5)
-    assert earlier_spend(spent, recorded) == Usage(input_tokens=200, cost_usd=1.5, credits=1.0)
+    assert subtract_usage(spent, recorded) == Usage(input_tokens=200, cost_usd=1.5, credits=1.0)
 
 
 def test_totals_count_today_the_rows_given_and_lifetime_every_row_and_earlier_spend() -> None:

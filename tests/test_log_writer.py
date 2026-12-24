@@ -362,9 +362,9 @@ async def test_envelopes_sent_to_the_fallback_are_still_read_back() -> None:
     writer.add("a", notice(2))
     await writer.stop("a")
 
-    assert await writer.recent("a", 10) == [notice(1), notice(2)]
-    assert await writer.after("a", 0) == [notice(1), notice(2)]
-    bounds = await writer.bounds("b", 2)
+    assert await writer.read_recent_events("a", 10) == [notice(1), notice(2)]
+    assert await writer.read_events_after("a", 0) == [notice(1), notice(2)]
+    bounds = await writer.read_log_bounds("b", 2)
     assert bounds is not None and bounds.others_seq == 2
     await writer.close()
 
@@ -402,7 +402,7 @@ async def test_resuming_reports_the_spans_of_events_that_reached_no_fallback() -
 
     assert await writer.resume() == [(1, 2)]
     assert log.logged == [notice(3), notice(4)]
-    assert await writer.recent("a", 10) == [notice(3), notice(4)]
+    assert await writer.read_recent_events("a", 10) == [notice(3), notice(4)]
     await writer.close()
 
 
@@ -435,7 +435,7 @@ async def test_a_cancelled_resume_keeps_the_queued_events_and_stays_stopped() ->
 
     with pytest.raises(asyncio.CancelledError):
         await resuming
-    assert await writer.recent("a", 10) == [notice(1), notice(2)]
+    assert await writer.read_recent_events("a", 10) == [notice(1), notice(2)]
     await eventually(lambda: fallback.files == {"a": [notice(1), notice(2)]}, poll=0)
     assert fallback.files == {"a": [notice(1), notice(2)]}
     log.gate.set()
@@ -533,7 +533,7 @@ async def test_a_session_forgotten_while_stopped_isnt_appended_on_resuming() -> 
     await eventually(lambda: set(fallback.files) == {"b"}, poll=0)
 
     assert fallback.files == {"b": [notice(2, "b")]}
-    assert await writer.recent("a", 10) == []
+    assert await writer.read_recent_events("a", 10) == []
     assert await writer.resume() == []
     await writer.close()
     assert log.logged == [notice(2, "b")] and fallback.files == {}
@@ -799,8 +799,8 @@ async def test_recent_events_are_the_logged_ones_then_those_still_queued() -> No
     writer.add("b", notice(4, "b"))
     writer.add("a", notice(5))
 
-    assert await writer.recent("a", 10) == [notice(1), notice(3), notice(5)]
-    assert await writer.recent("a", 2) == [notice(3), notice(5)]
+    assert await writer.read_recent_events("a", 10) == [notice(1), notice(3), notice(5)]
+    assert await writer.read_recent_events("a", 2) == [notice(3), notice(5)]
     log.gate.set()
     await writer.close()
 
@@ -809,7 +809,7 @@ async def test_recent_events_written_while_the_log_is_read_are_there_once() -> N
     log = FakeStore()
     writer = LogWriter(log, Published(), overflow=catch_overflow())
     writer.add("a", notice(1))
-    reading = asyncio.create_task(writer.recent("a", 10))
+    reading = asyncio.create_task(writer.read_recent_events("a", 10))
     await asyncio.sleep(0)
     writer.add("a", notice(2))
 
@@ -854,11 +854,14 @@ async def written_while_read[T](
 
 
 async def test_recent_events_moved_to_the_log_while_it_is_read_are_there_once() -> None:
-    assert await written_while_read(lambda w: w.recent("a", 10)) == [notice(1), notice(2)]
+    assert await written_while_read(lambda w: w.read_recent_events("a", 10)) == [
+        notice(1),
+        notice(2),
+    ]
 
 
 async def test_earlier_events_moved_to_the_log_while_it_is_read_are_there_once() -> None:
-    page = await written_while_read(lambda w: w.before("a", 10, 10))
+    page = await written_while_read(lambda w: w.read_events_before("a", 10, 10))
 
     assert page == LogPage((notice(1), notice(2)))
 
@@ -872,11 +875,11 @@ async def test_a_roles_first_event_moved_to_the_log_while_it_is_read_is_there() 
 
 
 async def test_events_after_a_seq_moved_to_the_log_while_it_is_read_are_there_once() -> None:
-    assert await written_while_read(lambda w: w.after("a", 0)) == [notice(1), notice(2)]
+    assert await written_while_read(lambda w: w.read_events_after("a", 0)) == [notice(1), notice(2)]
 
 
 async def test_bounds_count_events_moved_to_the_log_while_it_is_read() -> None:
-    bounds = await written_while_read(lambda w: w.bounds("a", 2))
+    bounds = await written_while_read(lambda w: w.read_log_bounds("a", 2))
 
     assert bounds == LogBounds(first_seq=1, others_seq=0, own_seq=2)
 
@@ -890,9 +893,11 @@ async def test_events_before_a_seq_are_the_logged_ones_then_those_still_queued()
     writer.add("a", notice(5))
     writer.add("a", notice(6))
 
-    assert await writer.before("a", 6, 10) == LogPage((notice(1), notice(2), notice(4), notice(5)))
-    assert await writer.before("a", 6, 2) == LogPage((notice(4), notice(5)), 4)
-    assert await writer.before("a", 2, 1) == LogPage((notice(1),))
+    assert await writer.read_events_before("a", 6, 10) == LogPage(
+        (notice(1), notice(2), notice(4), notice(5))
+    )
+    assert await writer.read_events_before("a", 6, 2) == LogPage((notice(4), notice(5)), 4)
+    assert await writer.read_events_before("a", 2, 1) == LogPage((notice(1),))
     log.gate.set()
     await writer.close()
 
@@ -902,7 +907,7 @@ async def test_events_before_a_seq_say_more_remain_when_the_log_holds_more() -> 
     log.logged = [notice(1), notice(2), notice(3)]
     writer = LogWriter(log, Published(), overflow=catch_overflow())
 
-    assert await writer.before("a", 3, 1) == LogPage((notice(2),), 2)
+    assert await writer.read_events_before("a", 3, 1) == LogPage((notice(2),), 2)
 
 
 async def test_a_roles_events_still_queued_join_its_logged_ones_each_once() -> None:
@@ -923,11 +928,13 @@ async def test_a_roles_events_still_queued_join_its_logged_ones_each_once() -> N
 
     role = PagedRole("planner", frozenset({PLANNER_AGENT}), 1)
 
-    assert await writer.before("a", 10, 10, role) == LogPage(page)
-    assert await writer.before("a", 6, 1, role) == LogPage((page[2],), 5)
+    assert await writer.read_events_before("a", 10, 10, role) == LogPage(page)
+    assert await writer.read_events_before("a", 6, 1, role) == LogPage((page[2],), 5)
     log.gate.set()
     await writer.close()
-    assert await writer.before("a", 10, 10, await writer.read_role("a", "planner")) == LogPage(page)
+    assert await writer.read_events_before(
+        "a", 10, 10, await writer.read_role("a", "planner")
+    ) == LogPage(page)
 
 
 async def test_a_roles_agents_are_those_logged_and_those_still_queued() -> None:
@@ -977,7 +984,7 @@ async def test_a_roles_page_takes_its_agents_from_the_role_without_reading_them(
     writer = LogWriter(log, Published(), overflow=catch_overflow())
     role = PagedRole("planner", frozenset({PLANNER_AGENT}), 1)
 
-    assert await writer.before("a", 10, 10, role) == LogPage((said(1, PLANNER_AGENT),))
+    assert await writer.read_events_before("a", 10, 10, role) == LogPage((said(1, PLANNER_AGENT),))
 
 
 async def test_a_roles_page_holds_the_queued_events_of_its_agents_started_queued() -> None:
@@ -990,7 +997,7 @@ async def test_a_roles_page_holds_the_queued_events_of_its_agents_started_queued
     page = (started(1, PLANNER_AGENT, "planner"), said(2, PLANNER_AGENT))
     role = PagedRole("planner", frozenset(), 1)
 
-    assert await writer.before("a", 10, 10, role) == LogPage(page)
+    assert await writer.read_events_before("a", 10, 10, role) == LogPage(page)
     log.gate.set()
     await writer.close()
 
@@ -1005,9 +1012,9 @@ async def test_recent_and_earlier_events_leave_out_hidden_ones_still_queued() ->
     writer.add("a", notice(5))
     writer.add("a", reasoning(6))
 
-    assert await writer.recent("a", 2) == [notice(3), notice(5)]
-    assert await writer.before("a", 7, 2) == LogPage((notice(3), notice(5)), 3)
-    assert await writer.before("a", 5, 2) == LogPage((notice(1), notice(3)))
+    assert await writer.read_recent_events("a", 2) == [notice(3), notice(5)]
+    assert await writer.read_events_before("a", 7, 2) == LogPage((notice(3), notice(5)), 3)
+    assert await writer.read_events_before("a", 5, 2) == LogPage((notice(1), notice(3)))
     log.gate.set()
     await writer.close()
 
@@ -1021,8 +1028,8 @@ async def test_events_after_a_seq_are_the_logged_ones_then_those_still_queued() 
     writer.add("a", notice(5))
     writer.add("b", notice(6, "b"))
 
-    assert await writer.after("a", 1) == [notice(2), notice(4), notice(5)]
-    assert await writer.after("a", 4) == [notice(5)]
+    assert await writer.read_events_after("a", 1) == [notice(2), notice(4), notice(5)]
+    assert await writer.read_events_after("a", 4) == [notice(5)]
     log.gate.set()
     await writer.close()
 
@@ -1036,11 +1043,15 @@ async def test_bounds_count_the_events_still_queued_as_logged() -> None:
     writer.add("b", notice(6, "b"))
     writer.add("c", notice(7, "c"))
 
-    assert await writer.bounds("a", 7) == LogBounds(first_seq=3, others_seq=7, own_seq=5)
-    assert await writer.bounds("a", 4) == LogBounds(first_seq=3, others_seq=7, own_seq=3)
-    assert await writer.bounds("c", 7) == LogBounds(first_seq=7, others_seq=6, own_seq=7)
-    assert await writer.bounds("c", 6) == LogBounds(first_seq=7, others_seq=6, own_seq=None)
-    assert await writer.bounds("d", 7) == LogBounds(first_seq=None, others_seq=7, own_seq=None)
+    assert await writer.read_log_bounds("a", 7) == LogBounds(first_seq=3, others_seq=7, own_seq=5)
+    assert await writer.read_log_bounds("a", 4) == LogBounds(first_seq=3, others_seq=7, own_seq=3)
+    assert await writer.read_log_bounds("c", 7) == LogBounds(first_seq=7, others_seq=6, own_seq=7)
+    assert await writer.read_log_bounds("c", 6) == LogBounds(
+        first_seq=7, others_seq=6, own_seq=None
+    )
+    assert await writer.read_log_bounds("d", 7) == LogBounds(
+        first_seq=None, others_seq=7, own_seq=None
+    )
     log.gate.set()
     await writer.close()
 
@@ -1079,7 +1090,7 @@ async def test_whether_a_log_was_trimmed_is_the_logs() -> None:
     log.trimmed_logs = {"a"}
     writer = LogWriter(log, Published(), overflow=catch_overflow())
 
-    assert await writer.trimmed("a") and not await writer.trimmed("b")
+    assert await writer.is_trimmed("a") and not await writer.is_trimmed("b")
 
 
 class Unreadable(FakeStore):
@@ -1087,7 +1098,7 @@ class Unreadable(FakeStore):
         super().__init__()
         self.after_failure = self.bounds_failure = "database is locked"
 
-    async def before(
+    async def read_events_before(
         self, session_id: str, before_seq: int, limit: int, role: PagedRole | None = None
     ) -> LogPage:
         raise ReadFailed("database is locked")
@@ -1099,12 +1110,12 @@ class UnreadableAgents(GatedLog):
 
 
 class UnreadableRecent(FakeStore):
-    async def recent(self, session_id: str, limit: int) -> list[EventEnvelope]:
+    async def read_recent_events(self, session_id: str, limit: int) -> list[EventEnvelope]:
         raise ReadFailed("database is locked")
 
 
 class UntoldTrims(FakeStore):
-    async def trimmed(self, session_id: str) -> bool:
+    async def is_trimmed(self, session_id: str) -> bool:
         raise ReadFailed("database is locked")
 
 
@@ -1119,7 +1130,7 @@ async def test_recent_reads_of_a_log_that_cant_be_read_raise() -> None:
     writer.add("a", notice(1))
 
     with pytest.raises(ReadFailed, match="database is locked"):
-        await writer.recent("a", 10)
+        await writer.read_recent_events("a", 10)
     await writer.close()
 
 
@@ -1127,7 +1138,7 @@ async def test_reading_whether_a_log_that_cant_be_read_was_trimmed_raises() -> N
     writer = LogWriter(UntoldTrims(), Published(), overflow=catch_overflow())
 
     with pytest.raises(ReadFailed, match="database is locked"):
-        await writer.trimmed("a")
+        await writer.is_trimmed("a")
     await writer.close()
 
 
@@ -1184,7 +1195,7 @@ async def test_reads_before_a_seq_of_a_log_that_cant_be_read_raise() -> None:
     writer.add("a", notice(1))
 
     with pytest.raises(ReadFailed, match="database is locked"):
-        await writer.before("a", 10, 10)
+        await writer.read_events_before("a", 10, 10)
     await writer.close()
 
 
@@ -1193,9 +1204,9 @@ async def test_reads_after_a_seq_of_a_log_that_cant_be_read_raise() -> None:
     writer.add("a", notice(1))
 
     with pytest.raises(ReadFailed, match="database is locked"):
-        await writer.after("a", 0)
+        await writer.read_events_after("a", 0)
     with pytest.raises(ReadFailed, match="database is locked"):
-        await writer.bounds("a", 1)
+        await writer.read_log_bounds("a", 1)
     await writer.close()
 
 
@@ -1752,10 +1763,10 @@ async def test_a_session_log_over_its_limit_is_trimmed_after_the_next_batch(
     await session.close()
 
     state = tmp_path / "state"
-    kept = await sqlite.recent("session-1", 1000)
+    kept = await sqlite.read_recent_events("session-1", 1000)
     assert log_size(state, "session-1") < 1024 * 1024 * 9 // 10
     assert payloads_of(Notice, kept)[-1] == Notice(message="hi") and kept[0].seq > 1
-    assert len(await sqlite.recent("other", 1000)) == 210
+    assert len(await sqlite.read_recent_events("other", 1000)) == 210
 
 
 async def test_with_no_limit_a_session_log_is_never_trimmed(
@@ -1767,8 +1778,8 @@ async def test_with_no_limit_a_session_log_is_never_trimmed(
     await publish(session, Notice(message="hi"))
     await session.close()
 
-    assert (await sqlite.recent("session-1", 1000))[0].seq == 1
-    assert not await sqlite.trimmed("session-1")
+    assert (await sqlite.read_recent_events("session-1", 1000))[0].seq == 1
+    assert not await sqlite.is_trimmed("session-1")
 
 
 async def test_after_trimming_the_oldest_page_is_marked_trimmed(sqlite: OwnView) -> None:
@@ -1777,7 +1788,7 @@ async def test_after_trimming_the_oldest_page_is_marked_trimmed(sqlite: OwnView)
     await save_used(writing)
     await publish(writing, Notice(message="hi"))
     await writing.close()
-    first = (await sqlite.recent("session-1", 1000))[0].seq
+    first = (await sqlite.read_recent_events("session-1", 1000))[0].seq
     session = trimming_session(sqlite, 1)
 
     answer = await history(session, History(session="session-1", before_seq=first + 1))
@@ -1802,7 +1813,7 @@ async def trimmed_log(store: OwnView) -> int:
     start = await store.latest_seq() + 1
     await store.append("session-1", [big(seq, "session-1") for seq in range(start, start + 210)])
     await store.trim("session-1", 1024 * 1024, 1024 * 1024 * 9 // 10)
-    return (await store.recent("session-1", 1000))[0].seq
+    return (await store.read_recent_events("session-1", 1000))[0].seq
 
 
 async def test_a_frontend_that_saw_only_trimmed_events_gets_a_fresh_snapshot(

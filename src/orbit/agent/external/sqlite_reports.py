@@ -36,7 +36,7 @@ def save(connection: sqlite3.Connection, workspace: str, report: NewReport) -> i
     return report_id
 
 
-def listed(connection: sqlite3.Connection, workspace: str) -> list[ReportSummary]:
+def list_reports(connection: sqlite3.Connection, workspace: str) -> list[ReportSummary]:
     rows = connection.execute(
         "SELECT id, title, author, at FROM reports WHERE workspace_id = ? ORDER BY id DESC",
         (workspace,),
@@ -47,7 +47,9 @@ def listed(connection: sqlite3.Connection, workspace: str) -> list[ReportSummary
     ]
 
 
-def shown(connection: sqlite3.Connection, workspace: str, report_id: int) -> ReportShown | None:
+def load_report(
+    connection: sqlite3.Connection, workspace: str, report_id: int
+) -> ReportShown | None:
     row = connection.execute(
         "SELECT title, body, author, at FROM reports WHERE workspace_id = ? AND id = ?",
         (workspace, report_id),

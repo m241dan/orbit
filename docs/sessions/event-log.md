@@ -34,9 +34,9 @@ session of 1,369 tasks once opened with 15 old copies of it, 190 MB in all.
 
 A page of one role's events, as the web app asks for a conversational role's tab (see [Paging
 through history](../protocol/history.md)), reads the log a stretch of at most 2,000 rows at a
-time, `ROLE_SCAN_ROWS` in `orbit.agent.external.sqlite_log`, each `EventLog.before` returning a
-`LogPage` whose `resume_seq` says where the next read starts, so it may come back short with more
-to come; a stretch with none of the role's events is followed by the next before the page is
+time, `ROLE_SCAN_ROWS` in `orbit.agent.external.sqlite_log`, each `EventLog.read_events_before`
+returning a `LogPage` whose `resume_seq` says where the next read starts, so it may come back short
+with more to come; a stretch with none of the role's events is followed by the next before the page is
 sent, so writes to the log wait at most one stretch's reading. The stretches stop at the role's
 oldest event, `PagedRole.first_seq`, the oldest of those naming it as their own, logged or still
 to be written, before which none of its events can lie; a role naming no event reads no stretch.

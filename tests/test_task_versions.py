@@ -27,7 +27,7 @@ def append(connection: sqlite3.Connection, *envelopes: EventEnvelope, session: s
 
 
 def read(connection: sqlite3.Connection, session: str = "a") -> list[EventEnvelope]:
-    return sqlite_log.after(connection, WORKSPACE, session, 0)
+    return sqlite_log.read_events_after(connection, WORKSPACE, session, 0)
 
 
 def list_versions(connection: sqlite3.Connection, session: str = "a") -> list[str]:
@@ -152,7 +152,7 @@ def test_a_log_its_versions_take_over_the_limit_is_trimmed(
     append(connection, listed(1, first), listed(2, first, second))
     sqlite_log.trim(connection, *KEY, 1_000, 900)
     assert read(connection) == [listed(2, first, second)]
-    assert sqlite_log.trimmed(connection, *KEY)
+    assert sqlite_log.is_trimmed(connection, *KEY)
 
 
 def test_trimming_stops_once_the_versions_only_older_lists_hold_are_gone(

@@ -471,7 +471,7 @@ class SessionKeeper:
         return record_name(session_id, found.record), checked
 
     async def _stored(self, only: str | None = None) -> list[StoredSession] | None:
-        return await self._listings.value(self._store.sessions(only))
+        return await self._listings.value(self._store.list_sessions(only))
 
     async def _reread[T](self, store: SessionStore, session_id: str, action: _Action[T]) -> T:
         checked = action.check(session_id, await store.load(session_id), False)

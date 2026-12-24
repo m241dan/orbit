@@ -59,7 +59,7 @@ class TotalingLedger(FakeLedger):
         self.unreadable: str | None = None
         self.spent: dict[SessionKey, Usage] = {}
 
-    async def totals(self, today_start: datetime) -> UsageTotalsData:
+    async def read_usage_totals(self, today_start: datetime) -> UsageTotalsData:
         self.asked.append(today_start)
         rows = list(self.rows)
         if self.gate is not None:
