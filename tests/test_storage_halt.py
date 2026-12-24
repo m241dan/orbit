@@ -3,6 +3,7 @@ import re
 import stat
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -27,8 +28,10 @@ from orbit.agent.domain.storage_halt import (
     halting_message,
 )
 from orbit.agent.domain.task_rows import TaskRows
+from orbit.agent.domain.triggers import Trigger
 from orbit.agent.external.fallback_files import FallbackFiles
 from orbit.protocol import (
+    CODER,
     PLANNER,
     PLANNER_LANE,
     REVIEWER,
@@ -56,6 +59,7 @@ from tests.agent_fakes import (
     ACCEPTED,
     NO_TREE,
     START,
+    TRIGGERS,
     Call,
     FakeFallback,
     FakeLedger,
@@ -94,12 +98,15 @@ from tests.agent_fakes import (
 )
 from tests.habitat_path import prove_habitat
 from tests.loop_quiet import quiet_within
+from tests.schedule_clock import FakeScheduleClock
 from tests.server_fakes import TASK
 from tests.store_views import fill_up, open_view
 from tests.waiting import eventually
 
 TOO_BIG_FOR_A_FULL_DATABASE = Notice(message="x" * 100_000)
 APPENDS_FOR_THE_PARKED_EVENTS = 1
+TUESDAY_MORNING = datetime(2026, 3, 3, 8, tzinfo=UTC)
+TIDY = Trigger(on="schedule", cron="0 3 * * *", role=CODER, prompt="Tidy up after {trigger}")
 
 
 def halted(event: Event | EventEnvelope) -> bool:
@@ -811,6 +818,34 @@ async def test_resuming_while_the_review_count_still_fails_names_it() -> None:
 
     refusal = (await outcome_of(session, ResumeStorage()))[-1].payload
     assert isinstance(refusal, CommandRefused) and "saving the review count" in refusal.message
+    await session.close()
+
+
+async def test_resuming_while_the_fired_times_still_fail_names_them_and_saves_them_once_fixed() -> (
+    None
+):
+    clock = FakeScheduleClock(TUESDAY_MORNING)
+    store = FakeStore()
+    store.fired = {"tidy": TUESDAY_MORNING - timedelta(days=7)}
+    store.fired_failure = "times still full"
+    session, _, _ = session_for(
+        tree=FakeTree(),
+        opens_session=True,
+        store=store,
+        fallback=FakeFallback(),
+        schedule_clock=clock.schedule_clock,
+        triggers={**TRIGGERS, "tidy": TIDY},
+    )
+    error = await halt_error(session)
+    assert "the schedules' last-fired times" in error.message
+    await eventually(lambda: not session._halt._halting)
+
+    refusal = (await outcome_of(session, ResumeStorage()))[-1].payload
+    assert isinstance(refusal, CommandRefused)
+    assert "the schedules' last-fired times" in refusal.message
+    store.fired_failure = None
+    assert (await outcome_of(session, ResumeStorage()))[-1].payload == ACCEPTED
+    assert store.fired == {"tidy": TUESDAY_MORNING}
     await session.close()
 
 
