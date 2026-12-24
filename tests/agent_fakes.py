@@ -377,9 +377,7 @@ class FailingHost(FakeHost):
         return await super().start(handler, lister, is_issued)
 
 
-UNBOUND = (
-    "Orbit's MCP server couldn't listen on 192.0.2.1: [Errno 99] Cannot assign requested address"
-)
+UNBOUND = "Orbit's MCP server: Can't listen on 192.0.2.1: Cannot assign requested address"
 
 
 class UnboundHost(FakeHost):

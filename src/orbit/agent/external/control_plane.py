@@ -1,5 +1,6 @@
 import asyncio
 import hmac
+import os
 import socket
 import ssl
 from collections.abc import Awaitable, Callable, Collection
@@ -52,7 +53,7 @@ from orbit.protocol import (
 )
 from orbit.protocol.transport import netloc
 from orbit.tracing import Span, Telemetry
-from orbit.wording import keep_head_bytes, word_os_error
+from orbit.wording import keep_head_bytes, word_os_error, word_unlistenable
 
 UNAUTHORIZED_BODY = "Send the token in orbit's token file as Authorization: Bearer <token>."
 
@@ -85,10 +86,15 @@ class Connectable(Protocol):
 
 
 class ListenFailed(Exception):
-    def __init__(self, host: str, port: int, reason: str) -> None:
-        super().__init__(f"Can't listen on {host}:{port}: {reason}")
+    def __init__(self, host: str, port: int, error: OSError) -> None:
+        super().__init__(word_unlistenable(f"{host}:{port}", error))
         self.port = port
-        self.reason = reason
+        self.error = error
+        self.reason = word_os_error(error)
+
+
+def _strip_bind_address(error: OSError) -> OSError:
+    return OSError(error.errno, os.strerror(error.errno)) if error.errno else error
 
 
 class _TooBig(Exception):
@@ -254,7 +260,7 @@ class ControlPlaneServer:
             family = socket.AF_INET6 if ":" in host else socket.AF_INET
             sock = socket.create_server((host, port), family=family)
         except OSError as exc:
-            raise ListenFailed(host, port, word_os_error(exc)) from None
+            raise ListenFailed(host, port, _strip_bind_address(exc)) from None
         try:
             url = ws_url(host, sock.getsockname()[1], self._settings.secure)
             server = EmbeddedServer(self._config())

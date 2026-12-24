@@ -256,7 +256,7 @@ orbit](../runtimes/reaching-orbit.md)). With `mcp_listen` unset, it binds
 network it shares with the runner; `0.0.0.0` belongs only inside the compose container, whose
 `deploy/config.example.toml` sets it. When a socket can't be bound, as with an `mcp_listen`
 address that isn't on the machine or is taken, `start` closes any it bound and raises
-`HostFailed`, `Orbit's MCP server couldn't listen on <address>: <the OS's reason>`: a turn then
+`HostFailed`, `Orbit's MCP server: Can't listen on <address>: <the OS's reason>`: a turn then
 ends in error with `AGENT_FAILED`, and a contained run fails as a gateway failure does.
 
 The gateway reaches `orbit serve` by `[habitats] mcp_upstream_host`, by default `orbit`, the

@@ -64,6 +64,7 @@ from orbit.cli.telemetry import find_agent_collector, run_telemetry
 from orbit.profiling import profiled
 from orbit.protocol import looks_like_url
 from orbit.telemetry import TelemetryRun
+from orbit.wording import word_unlistenable
 
 logger = logging.getLogger(__name__)
 CANT_OPEN = "Orbit couldn't open a workspace's latest session: "
@@ -220,8 +221,8 @@ def _serve_until_stopped(parts: _ServeParts, profile: Path | None, user_config: 
 
     def unable(failed: ListenFailed) -> str:
         return (
-            f"Can't listen on port {failed.port}: {failed.reason}. Choose another with --port,"
-            f" or with port in [server] in {config_file}."
+            f"{word_unlistenable(f'port {failed.port}', failed.error)}. Choose another with"
+            f" --port, or with port in [server] in {config_file}."
         )
 
     with exit_on(ListenFailed, message=unable):

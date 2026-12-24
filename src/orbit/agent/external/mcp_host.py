@@ -68,6 +68,7 @@ from orbit.agent.domain.tools import (
 from orbit.agent.external.embedded_server import EmbeddedServer
 from orbit.agent.external.gateway_wire import MAX_REPORT, parse_report
 from orbit.protocol import bearer_token
+from orbit.wording import word_unlistenable
 
 INSTRUCTIONS = (
     "Orbit hands out tasks and verifies the work; these tools are how an agent talks to it."
@@ -520,7 +521,7 @@ class McpHost:
             sockets = _bind_sockets(self.listen)
         except OSError as error:
             raise HostFailed(
-                f"Orbit's MCP server couldn't listen on {self.listen or MCP_LOOPBACK}: {error}"
+                f"Orbit's MCP server: {word_unlistenable(self.listen or MCP_LOOPBACK, error)}"
             ) from error
         try:
             port = sockets[0].getsockname()[1]

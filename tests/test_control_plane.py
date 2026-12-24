@@ -340,9 +340,26 @@ async def test_a_port_in_use_cant_be_listened_on() -> None:
             ServerSettings(port=port),
             Lines(),
         )
-        with pytest.raises(ListenFailed, match=f"Can't listen on 127.0.0.1:{port}: ") as failed:
+        with pytest.raises(ListenFailed) as failed:
             await server.start()
+        assert str(failed.value) == f"Can't listen on 127.0.0.1:{port}: Address already in use"
         assert failed.value.port == port
+        assert failed.value.reason == "Address already in use"
+
+
+async def test_a_listen_failure_without_an_errno_keeps_its_message(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def refused(address: object, family: object) -> socket.socket:
+        raise OSError("no room")
+
+    monkeypatch.setattr("socket.create_server", refused)
+    server = ControlPlaneServer(
+        ControlPlane([host_for()], parts=PLANE_PARTS), lambda: TOKEN, LOOPBACK, Lines()
+    )
+    with pytest.raises(ListenFailed) as failed:
+        await server.start()
+    assert str(failed.value) == f"Can't listen on 127.0.0.1:{LOOPBACK.port}: no room"
 
 
 async def test_a_server_that_fails_to_start_is_reported(monkeypatch: pytest.MonkeyPatch) -> None:

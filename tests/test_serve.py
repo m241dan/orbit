@@ -1483,8 +1483,11 @@ def test_serve_refuses_a_port_in_use_naming_it(config_dir: Path) -> None:
         port = taken.getsockname()[1]
         result = runner.invoke(app, ["serve", *QUIET, "--port", str(port)])
     assert result.exit_code == 2
-    assert f"Can't listen on port {port}" in result.output
-    assert "--port" in result.output and str(config_dir / "config.toml") in result.output
+    assert result.stderr.startswith(
+        f"Can't listen on port {port}: Address already in use. Choose another with --port,"
+    )
+    assert "[Errno" not in result.stderr
+    assert str(config_dir / "config.toml") in result.output
 
 
 @pytest.fixture

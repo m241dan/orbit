@@ -716,6 +716,20 @@ async def test_a_listen_address_that_cant_be_bound_fails_the_host_naming_it_and_
         await McpHost("192.0.2.1").start(RecordingHandler())
     assert isinstance(raised.value.__cause__, OSError)
     assert str(raised.value) == (
-        f"Orbit's MCP server couldn't listen on 192.0.2.1: {raised.value.__cause__}"
+        f"Orbit's MCP server: Can't listen on 192.0.2.1: {os.strerror(errno.EADDRNOTAVAIL)}"
     )
-    assert os.strerror(errno.EADDRNOTAVAIL) in str(raised.value)
+
+
+async def test_a_listen_address_in_use_fails_the_host_with_the_bare_reason(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def taken(listen: str | None) -> list[socket.socket]:
+        raise OSError(errno.EADDRINUSE, os.strerror(errno.EADDRINUSE))
+
+    monkeypatch.setattr(mcp_host, "_bind_sockets", taken)
+    with pytest.raises(HostFailed) as raised:
+        await McpHost("127.0.0.2").start(RecordingHandler())
+    assert str(raised.value) == "Orbit's MCP server: Can't listen on 127.0.0.2: " + os.strerror(
+        errno.EADDRINUSE
+    )
+    assert "[Errno" not in str(raised.value)
