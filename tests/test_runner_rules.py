@@ -50,6 +50,7 @@ from orbit.agent.domain.runner_rules import (
     IdMap,
     ListAccepted,
     ListedImage,
+    OwnedKind,
     Parents,
     PodMemberStart,
     PodStart,
@@ -66,10 +67,7 @@ from orbit.agent.domain.runner_rules import (
     build_image_remove_arguments,
     build_list_arguments,
     build_own_arguments,
-    build_own_pod_arguments,
     build_owner_arguments,
-    build_pod_list_arguments,
-    build_pod_remove_arguments,
     build_pod_start,
     build_processes_arguments,
     build_remove_arguments,
@@ -93,7 +91,6 @@ from orbit.agent.domain.runner_rules import (
     word_build_failure,
     word_build_retry,
     word_not_own,
-    word_not_own_pod,
 )
 from orbit.agent.domain.stray_processes import ProcessIdentity
 
@@ -702,17 +699,39 @@ _PS = ("ps", "--all", "--format", "json")
 def test_build_list_arguments_filters_by_the_labels_and_the_runners_own(
     labels: dict[str, str], filters: tuple[str, ...]
 ) -> None:
-    assert build_list_arguments(labels, "r1") == ListAccepted((*_PS, *filters))
+    assert build_list_arguments(OwnedKind.CONTAINER, labels, "r1") == ListAccepted((*_PS, *filters))
 
 
-def test_build_own_arguments_filters_by_the_id_and_the_runners_label() -> None:
-    assert build_own_arguments("abc123", "r1") == (
-        *_PS,
+_POD_PS = ("pod", "ps", "--format", "json")
+
+
+@pytest.mark.parametrize(("kind", "ps"), [(OwnedKind.CONTAINER, _PS), (OwnedKind.POD, _POD_PS)])
+def test_build_list_arguments_lists_each_kind_by_the_labels_and_the_runners_own(
+    kind: OwnedKind, ps: tuple[str, ...]
+) -> None:
+    assert build_list_arguments(kind, {"kind": "turn"}, "r1") == ListAccepted(
+        (*ps, "--filter", "label=kind=turn", "--filter", f"label={RUNNER_LABEL}=r1")
+    )
+
+
+@pytest.mark.parametrize(("kind", "ps"), [(OwnedKind.CONTAINER, _PS), (OwnedKind.POD, _POD_PS)])
+def test_build_own_arguments_filters_each_kind_by_the_id_and_the_runners_label(
+    kind: OwnedKind, ps: tuple[str, ...]
+) -> None:
+    assert build_own_arguments(kind, "abc123", "r1") == (
+        *ps,
         "--filter",
         "id=abc123",
         "--filter",
         f"label={RUNNER_LABEL}=r1",
     )
+
+
+@pytest.mark.parametrize("kind", list(OwnedKind))
+def test_build_list_arguments_refuses_each_kind_for_the_first_bad_label(kind: OwnedKind) -> None:
+    refusal = build_list_arguments(kind, {"": "x", RUNNER_LABEL: "other"}, "r1")
+
+    assert refusal == RunnerRefused("the label name '' is empty or holds '='")
 
 
 @pytest.mark.parametrize(
@@ -727,7 +746,7 @@ def test_build_own_arguments_filters_by_the_id_and_the_runners_label() -> None:
 def test_build_list_arguments_refuses_a_bad_label_naming_it(
     labels: dict[str, str], named: str
 ) -> None:
-    refusal = build_list_arguments(labels, "r1")
+    refusal = build_list_arguments(OwnedKind.CONTAINER, labels, "r1")
 
     assert isinstance(refusal, RunnerRefused)
     assert named in refusal.reason
@@ -755,12 +774,28 @@ def test_select_own_keeps_the_containers_with_every_wanted_label_and_the_runners
     assert select_own(list(containers), containers.__getitem__, labels, "r1") == kept
 
 
-def test_word_not_own_names_the_container_and_the_runner() -> None:
-    assert word_not_own("c1", "r1") == "the container 'c1' isn't one of runner 'r1''s containers"
+@pytest.mark.parametrize(
+    ("kind", "wording"),
+    [
+        (OwnedKind.CONTAINER, "the container 'c1' isn't one of runner 'r1''s containers"),
+        (OwnedKind.POD, "the pod 'c1' isn't one of runner 'r1''s pods"),
+    ],
+)
+def test_word_not_own_names_the_kind_the_id_and_the_runner(kind: OwnedKind, wording: str) -> None:
+    assert word_not_own(kind, "c1", "r1") == wording
 
 
-def test_build_remove_arguments_force_removes_every_container() -> None:
-    assert build_remove_arguments(["c1", "c2"]) == ("rm", "--force", "c1", "c2")
+@pytest.mark.parametrize(
+    ("kind", "arguments"),
+    [
+        (OwnedKind.CONTAINER, ("rm", "--force", "c1", "c2")),
+        (OwnedKind.POD, ("pod", "rm", "--force", "c1", "c2")),
+    ],
+)
+def test_build_remove_arguments_force_removes_every_one_of_the_kind(
+    kind: OwnedKind, arguments: tuple[str, ...]
+) -> None:
+    assert build_remove_arguments(kind, ["c1", "c2"]) == arguments
 
 
 def test_build_image_list_arguments_list_every_image_of_the_workspace_and_the_runner() -> None:
@@ -1294,7 +1329,7 @@ def test_build_slice_dockerfile_restores_the_images_own_default_user() -> None:
 def _refuse_labels(labels: dict[str, str]) -> tuple[str, ...]:
     refusals = (
         check_own_sources(replace(SPEC, labels=labels)),
-        build_list_arguments(labels, "r1"),
+        build_list_arguments(OwnedKind.CONTAINER, labels, "r1"),
         check_own_build(replace(BUILD, labels=labels)),
         check_slice("habitat", "tools", labels),
     )
@@ -1698,45 +1733,3 @@ def test_build_start_arguments_gives_each_kind_its_own_arguments_from_one_spec(
     kind: StartKind, arguments: tuple[str, ...]
 ) -> None:
     assert build_start_arguments(kind, StartPlace("local", 0)) == arguments
-
-
-def test_build_pod_list_arguments_filter_by_the_labels_and_the_runners_own() -> None:
-    assert build_pod_list_arguments({"kind": "turn"}, "r1") == ListAccepted(
-        (
-            "pod",
-            "ps",
-            "--format",
-            "json",
-            "--filter",
-            "label=kind=turn",
-            "--filter",
-            f"label={RUNNER_LABEL}=r1",
-        )
-    )
-
-
-def test_build_pod_list_arguments_refuse_the_runners_own_label() -> None:
-    refusal = build_pod_list_arguments({RUNNER_LABEL: "other"}, "r1")
-
-    assert refusal == RunnerRefused(f"the label '{RUNNER_LABEL}' is the runner's own")
-
-
-def test_build_own_pod_arguments_filter_by_the_id_and_the_runners_label() -> None:
-    assert build_own_pod_arguments("p1", "r1") == (
-        "pod",
-        "ps",
-        "--format",
-        "json",
-        "--filter",
-        "id=p1",
-        "--filter",
-        f"label={RUNNER_LABEL}=r1",
-    )
-
-
-def test_word_not_own_pod_names_the_pod_and_the_runner() -> None:
-    assert word_not_own_pod("p1", "r1") == "the pod 'p1' isn't one of runner 'r1''s pods"
-
-
-def test_build_pod_remove_arguments_force_remove_every_pod() -> None:
-    assert build_pod_remove_arguments(["p1", "p2"]) == ("pod", "rm", "--force", "p1", "p2")

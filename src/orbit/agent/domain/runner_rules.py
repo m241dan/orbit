@@ -615,31 +615,40 @@ class ListAccepted:
 ListCheck = ListAccepted | RunnerRefused
 
 
-def build_list_arguments(labels: Mapping[str, str], runner_id: str) -> ListCheck:
-    reasons = tuple(_check_labels(labels))
-    if reasons:
-        return RunnerRefused(reasons[0])
-    return ListAccepted(
-        (
-            "ps",
-            "--all",
-            "--format",
-            "json",
-            *_build_label_filters(labels, runner_id),
-        )
-    )
+class OwnedKind(Enum):
+    CONTAINER = "container"
+
+    POD = "pod"
 
 
-def build_own_arguments(container_id: str, runner_id: str) -> tuple[str, ...]:
-    """Podman's id filter matches any id ``container_id`` begins, so the caller compares ids
+def _build_ps(kind: OwnedKind) -> tuple[str, ...]:
+    match kind:
+        case OwnedKind.CONTAINER:
+            return ("ps", "--all", "--format", "json")
+        case OwnedKind.POD:
+            return ("pod", "ps", "--format", "json")
+        case _:
+            assert_never(kind)
+
+
+def _name_prefix(kind: OwnedKind) -> tuple[str, ...]:
+    return ("pod",) if kind is OwnedKind.POD else ()
+
+
+def build_list_arguments(kind: OwnedKind, labels: Mapping[str, str], runner_id: str) -> ListCheck:
+    check = refuse_first(_check_labels(labels))
+    if isinstance(check, RunnerRefused):
+        return check
+    return ListAccepted((*_build_ps(kind), *_build_label_filters(labels, runner_id)))
+
+
+def build_own_arguments(kind: OwnedKind, owned_id: str, runner_id: str) -> tuple[str, ...]:
+    """Podman's id filter matches any id ``owned_id`` begins, so the caller compares ids
     exactly."""
     return (
-        "ps",
-        "--all",
-        "--format",
-        "json",
+        *_build_ps(kind),
         "--filter",
-        f"id={container_id}",
+        f"id={owned_id}",
         *_build_label_filters({}, runner_id),
     )
 
@@ -666,40 +675,12 @@ def _add_runner_label(labels: Mapping[str, str], runner_id: str) -> dict[str, st
     return {**labels, RUNNER_LABEL: runner_id}
 
 
-def word_not_own(container_id: str, runner_id: str) -> str:
-    return f"the container {container_id!r} isn't one of runner {runner_id!r}'s containers"
+def word_not_own(kind: OwnedKind, owned_id: str, runner_id: str) -> str:
+    return f"the {kind.value} {owned_id!r} isn't one of runner {runner_id!r}'s {kind.value}s"
 
 
-def build_remove_arguments(container_ids: Sequence[str]) -> tuple[str, ...]:
-    return ("rm", "--force", *container_ids)
-
-
-def build_pod_list_arguments(labels: Mapping[str, str], runner_id: str) -> ListCheck:
-    reasons = tuple(_check_labels(labels))
-    if reasons:
-        return RunnerRefused(reasons[0])
-    return ListAccepted(("pod", "ps", "--format", "json", *_build_label_filters(labels, runner_id)))
-
-
-def build_own_pod_arguments(pod_id: str, runner_id: str) -> tuple[str, ...]:
-    """Podman's id filter matches any id ``pod_id`` begins, so the caller compares ids exactly."""
-    return (
-        "pod",
-        "ps",
-        "--format",
-        "json",
-        "--filter",
-        f"id={pod_id}",
-        *_build_label_filters({}, runner_id),
-    )
-
-
-def word_not_own_pod(pod_id: str, runner_id: str) -> str:
-    return f"the pod {pod_id!r} isn't one of runner {runner_id!r}'s pods"
-
-
-def build_pod_remove_arguments(pod_ids: Sequence[str]) -> tuple[str, ...]:
-    return ("pod", "rm", "--force", *pod_ids)
+def build_remove_arguments(kind: OwnedKind, owned_ids: Sequence[str]) -> tuple[str, ...]:
+    return (*_name_prefix(kind), "rm", "--force", *owned_ids)
 
 
 IMAGE_ID_PREFIX = "sha256:"

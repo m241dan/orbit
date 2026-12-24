@@ -9,7 +9,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequenc
 from dataclasses import dataclass, field
 from ipaddress import IPv4Network
 from pathlib import Path
-from typing import Literal, assert_never
+from typing import Literal, Protocol, assert_never
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
@@ -70,6 +70,7 @@ from orbit.agent.domain.runner_rules import (
     IMAGE_NOT_KNOWN_MESSAGE,
     ContainerStart,
     ListedImage,
+    OwnedKind,
     PodmanForTests,
     PodMemberStart,
     StartPlace,
@@ -81,10 +82,7 @@ from orbit.agent.domain.runner_rules import (
     build_image_remove_arguments,
     build_list_arguments,
     build_own_arguments,
-    build_own_pod_arguments,
     build_owner_arguments,
-    build_pod_list_arguments,
-    build_pod_remove_arguments,
     build_pod_start,
     build_processes_arguments,
     build_remove_arguments,
@@ -110,7 +108,6 @@ from orbit.agent.domain.runner_rules import (
     word_build_failure,
     word_build_retry,
     word_not_own,
-    word_not_own_pod,
 )
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.external.gateway_wire import encode_allowances
@@ -233,6 +230,21 @@ class _ListedNetwork(BaseModel):
 
 _NETWORKS = _Listing(TypeAdapter(list[_ListedNetwork]), "network ls", "networks")
 
+
+class _Owned(Protocol):
+    @property
+    def id(self) -> str: ...
+
+    @property
+    def labels(self) -> dict[str, str] | None: ...
+
+
+@dataclass(frozen=True)
+class _OwnedListing[Owned: _Owned]:
+    kind: OwnedKind
+    parse: Callable[[str], list[Owned]]
+
+
 _Refusal = RunnerRefused | SubnetsExhausted | NetworkClash
 
 _REFUSALS = (RunnerRefused, SubnetsExhausted, NetworkClash)
@@ -282,7 +294,7 @@ class PodmanRunner:
             address = await self._find_address(container_id, granted)
         except PodmanFailed:
             with contextlib.suppress(PodmanFailed):
-                await self._run(build_remove_arguments((container_id,)))
+                await self._run(build_remove_arguments(OwnedKind.CONTAINER, (container_id,)))
             raise
         return StartedContainer(container_id, address)
 
@@ -304,7 +316,7 @@ class PodmanRunner:
             ]
         except PodmanFailed:
             with contextlib.suppress(PodmanFailed):
-                await self._run(build_pod_remove_arguments((pod_id,)))
+                await self._run(build_remove_arguments(OwnedKind.POD, (pod_id,)))
             raise
         return StartedPod(pod_id, tuple(container_ids))
 
@@ -338,8 +350,8 @@ class PodmanRunner:
     async def stop_pod(self, pod_id: str) -> None:
         """Raises ``ContainerRefused`` when the pod isn't one of the runner's, and ``PodmanFailed``
         when Podman fails."""
-        await self._check_own_pod(pod_id)
-        await self._run(build_pod_remove_arguments((pod_id,)))
+        await self._check_own(_OWN_PODS, pod_id)
+        await self._run(build_remove_arguments(OwnedKind.POD, (pod_id,)))
 
     async def _prepare_home(self, container_id: str, spec: ContainerSpec) -> None:
         owner_arguments = build_owner_arguments(container_id, spec)
@@ -367,7 +379,7 @@ class PodmanRunner:
         them.
         """
         _accept(check_exec(command, cwd, env))
-        await self._check_own(container_id)
+        await self._check_own(_OWN_CONTAINERS, container_id)
         pid_file = f"{PID_DIRECTORY}/orbit-exec-{uuid.uuid4().hex}.pid"
         arguments = build_exec_arguments(
             container_id, build_wrapped_command(pid_file, command), cwd, env
@@ -401,26 +413,22 @@ class PodmanRunner:
     async def stop(self, container_id: str) -> None:
         """Raises ``ContainerRefused`` when the container isn't one of the runner's, and
         ``PodmanFailed`` when Podman fails."""
-        await self._check_own(container_id)
-        await self._run(build_remove_arguments((container_id,)))
+        await self._check_own(_OWN_CONTAINERS, container_id)
+        await self._run(build_remove_arguments(OwnedKind.CONTAINER, (container_id,)))
 
     async def list_containers(self, labels: Mapping[str, str]) -> list[ContainerInfo]:
         """Raises ``ContainerRefused`` when the runner's rules refuse a label, such as its own
         ``orbit.runner``, and ``PodmanFailed`` when Podman fails or prints what isn't its list."""
         return [
-            _describe_container(container) for container in await self._list_own_containers(labels)
+            _describe_container(container)
+            for container in await self._list_own(_OWN_CONTAINERS, labels)
         ]
-
-    async def _list_own_containers(self, labels: Mapping[str, str]) -> list[_ListedContainer]:
-        listing = _accept(build_list_arguments(labels, self._runner_id))
-        containers = _parse_containers(await self._run(listing.arguments))
-        return select_own(containers, _read_listed_labels, labels, self._runner_id)
 
     async def list_processes(self, container_id: str) -> frozenset[ProcessIdentity]:
         """Raises ``ContainerRefused`` when the container isn't one of the runner's, and
         ``PodmanFailed`` when Podman fails, as when the container has stopped, or prints what isn't
         a listing of processes."""
-        await self._check_own(container_id)
+        await self._check_own(_OWN_CONTAINERS, container_id)
         listing = parse_process_stats(await self._run(build_processes_arguments(container_id)))
         if isinstance(listing, StatsUnreadable):
             raise PodmanFailed(
@@ -435,17 +443,17 @@ class PodmanRunner:
         Raises ``ContainerRefused`` when the runner's rules refuse a label, and ``PodmanFailed``
         when Podman fails or prints what isn't its list.
         """
-        pod_ids = await self._list_pods(labels)
+        pod_ids = await self._list_own_pod_ids(labels)
         if pod_ids:
-            await self._run(build_pod_remove_arguments(pod_ids))
-        containers = await self._list_own_containers(labels)
+            await self._run(build_remove_arguments(OwnedKind.POD, pod_ids))
+        containers = await self._list_own(_OWN_CONTAINERS, labels)
         holding_ids = await self._find_holding_pods(containers, pod_ids)
         if holding_ids:
-            await self._run(build_pod_remove_arguments(holding_ids))
+            await self._run(build_remove_arguments(OwnedKind.POD, holding_ids))
         removed = {*pod_ids, *holding_ids}
         left = [container.id for container in containers if container.pod not in removed]
         if left:
-            await self._run(build_remove_arguments(left))
+            await self._run(build_remove_arguments(OwnedKind.CONTAINER, left))
 
     async def _find_holding_pods(
         self, containers: Sequence[_ListedContainer], removed: Sequence[str]
@@ -453,7 +461,7 @@ class PodmanRunner:
         held = {container.pod for container in containers if container.pod} - {*removed}
         if not held:
             return []
-        return [pod_id for pod_id in await self._list_pods({}) if pod_id in held]
+        return [pod_id for pod_id in await self._list_own_pod_ids({}) if pod_id in held]
 
     async def build(self, spec: BuildSpec, on_output: OutputSink) -> str:
         """Raises ``ContainerRefused`` when the runner's rules refuse ``spec``, such as a context
@@ -663,7 +671,7 @@ class PodmanRunner:
                 return False
             case GatewayStart(removed=removed, networks=networks):
                 if removed:
-                    await self._run(build_remove_arguments(removed))
+                    await self._run(build_remove_arguments(OwnedKind.CONTAINER, removed))
                 await self._run(
                     build_gateway_run_arguments(request, image, self._runner_id, networks)
                 )
@@ -699,24 +707,22 @@ class PodmanRunner:
         """Raises ``PodmanFailed`` when Podman fails."""
         await self.prune({})
 
-    async def _check_own(self, container_id: str) -> None:
-        listed = _parse_listing(await self._run(build_own_arguments(container_id, self._runner_id)))
-        own = select_own(listed, _read_labels, {}, self._runner_id)
-        if container_id not in {info.id for info in own}:
-            raise ContainerRefused(word_not_own(container_id, self._runner_id))
+    async def _list_own[Owned: _Owned](
+        self, owned: _OwnedListing[Owned], labels: Mapping[str, str]
+    ) -> list[Owned]:
+        listing = _accept(build_list_arguments(owned.kind, labels, self._runner_id))
+        listed = owned.parse(await self._run(listing.arguments))
+        return select_own(listed, _read_owned_labels, labels, self._runner_id)
 
-    async def _list_pods(self, labels: Mapping[str, str]) -> list[str]:
-        listing = _accept(build_pod_list_arguments(labels, self._runner_id))
-        pods = _parse_listed(await self._run(listing.arguments), _PODS, _keep)
-        return [pod.id for pod in select_own(pods, _read_pod_labels, labels, self._runner_id)]
+    async def _list_own_pod_ids(self, labels: Mapping[str, str]) -> list[str]:
+        return [pod.id for pod in await self._list_own(_OWN_PODS, labels)]
 
-    async def _check_own_pod(self, pod_id: str) -> None:
-        listed = _parse_listed(
-            await self._run(build_own_pod_arguments(pod_id, self._runner_id)), _PODS, _keep
-        )
-        own = select_own(listed, _read_pod_labels, {}, self._runner_id)
-        if pod_id not in {pod.id for pod in own}:
-            raise ContainerRefused(word_not_own_pod(pod_id, self._runner_id))
+    async def _check_own[Owned: _Owned](self, owned: _OwnedListing[Owned], owned_id: str) -> None:
+        arguments = build_own_arguments(owned.kind, owned_id, self._runner_id)
+        listed = owned.parse(await self._run(arguments))
+        own = select_own(listed, _read_owned_labels, {}, self._runner_id)
+        if owned_id not in {item.id for item in own}:
+            raise ContainerRefused(word_not_own(owned.kind, owned_id, self._runner_id))
 
     async def _kill_recorded(self, container_id: str, pid_file: str) -> None:
         with contextlib.suppress(PodmanFailed):
@@ -781,10 +787,6 @@ def _build_podman_env(auth_file: str | None) -> dict[str, str]:
     return inherited if auth_file is None else {**inherited, "REGISTRY_AUTH_FILE": auth_file}
 
 
-def _read_labels(info: ContainerInfo) -> Mapping[str, str]:
-    return info.labels
-
-
 def _accept[Accepted](check: Accepted | _Refusal) -> Accepted:
     if isinstance(check, _REFUSALS):
         raise ContainerRefused(check.reason)
@@ -816,16 +818,16 @@ def _parse_containers(output: str) -> list[_ListedContainer]:
     return [container for container in containers if not container.is_infra]
 
 
-def _read_listed_labels(container: _ListedContainer) -> Mapping[str, str]:
-    return container.labels or {}
+def _parse_pods(output: str) -> list[_ListedPod]:
+    return _parse_listed(output, _PODS, _keep)
+
+
+def _read_owned_labels(owned: _Owned) -> Mapping[str, str]:
+    return owned.labels or {}
 
 
 def _describe_container(container: _ListedContainer) -> ContainerInfo:
     return ContainerInfo(container.id, container.image, container.labels or {}, container.state)
-
-
-def _read_pod_labels(pod: _ListedPod) -> Mapping[str, str]:
-    return pod.labels or {}
 
 
 def _describe_network(network: _ListedNetwork) -> ListedNetwork:
@@ -847,3 +849,8 @@ def _describe_gateway(container: _ListedGateway) -> ListedGateway:
 
 def _describe_image(image: _ListedImage) -> ListedImage:
     return ListedImage(image.id, image.labels or {}, image.created, image.parent or "")
+
+
+_OWN_CONTAINERS = _OwnedListing(OwnedKind.CONTAINER, _parse_containers)
+
+_OWN_PODS = _OwnedListing(OwnedKind.POD, _parse_pods)

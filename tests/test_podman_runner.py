@@ -30,6 +30,7 @@ from orbit.agent.domain.runner_rules import (
     RECORD_PID,
     ContainerStart,
     ListAccepted,
+    OwnedKind,
     Parents,
     PodMemberStart,
     PodStart,
@@ -232,7 +233,9 @@ async def test_a_home_file_that_cant_be_written_fails_having_removed_the_contain
     with pytest.raises(PodmanFailed, match="podman exec exited with 2: sh: can't create"):
         await runner.start(replace(make_spec(), home_files={"a": "b"}))
 
-    assert calls(scenario)[-1]["argv"] == list(build_remove_arguments(("abc123",)))
+    assert calls(scenario)[-1]["argv"] == list(
+        build_remove_arguments(OwnedKind.CONTAINER, ("abc123",))
+    )
 
 
 async def test_a_bind_outside_the_roots_is_refused_without_calling_podman(tmp_path: Path) -> None:
@@ -490,7 +493,9 @@ async def test_the_ownership_check_lists_only_the_asked_container_of_the_runners
 
     await runner.stop("own")
 
-    assert calls(scenario)[0]["argv"] == list(build_own_arguments("own", RUNNER_ID))
+    assert calls(scenario)[0]["argv"] == list(
+        build_own_arguments(OwnedKind.CONTAINER, "own", RUNNER_ID)
+    )
 
 
 async def test_a_container_whose_id_only_begins_with_the_asked_one_is_refused(
@@ -612,6 +617,25 @@ async def test_list_containers_refuses_another_runners_label_without_calling_pod
     with pytest.raises(ContainerRefused, match=f"the label '{RUNNER_LABEL}' is the runner's own"):
         await runner.list_containers({RUNNER_LABEL: "other"})
 
+    assert calls(scenario) == []
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda runner, labels: runner.list_containers(labels),
+        lambda runner, labels: runner.prune(labels),
+    ],
+)
+async def test_listing_refuses_for_the_first_bad_label_without_calling_podman(
+    tmp_path: Path, call: Callable[[PodmanRunner, dict[str, str]], Awaitable[object]]
+) -> None:
+    runner, scenario = make_runner(tmp_path, {"ps": listing(OWN)})
+
+    with pytest.raises(ContainerRefused) as refused:
+        await call(runner, {"": "x", RUNNER_LABEL: "other"})
+
+    assert str(refused.value) == "the label name '' is empty or holds '='"
     assert calls(scenario) == []
 
 
