@@ -277,6 +277,23 @@ def _restore_row(
         raise UndecodableEvent(seq, error) from error
 
 
+_CUT = """WITH newest AS (
+        SELECT listed.value AS id, max(events.seq) AS seq
+        FROM events, json_each(events.version_ids) AS listed
+        WHERE events.workspace_id = ?1 AND events.session_id = ?2 GROUP BY listed.value
+    ), versions AS (
+        SELECT newest.seq, sum(length(CAST(task_versions.json AS BLOB))) AS size
+        FROM newest JOIN task_versions USING (id) GROUP BY newest.seq
+    ) SELECT max(seq) FROM (
+        SELECT events.seq, row_number() OVER (ORDER BY events.seq DESC) AS place,
+            sum(events.size + coalesce(versions.size, 0)) OVER (ORDER BY events.seq DESC) AS kept
+        FROM events LEFT JOIN versions USING (seq)
+        WHERE events.workspace_id = ?1 AND events.session_id = ?2
+    ) WHERE kept >= ?3 AND place > 1"""
+"""The newest event to delete so those after it come under the size given as the third parameter,
+each task version counted with the newest list holding it, as it goes when that one does."""
+
+
 def trim(
     connection: sqlite3.Connection, workspace: str, session_id: str, limit: int, target: int
 ) -> None:
@@ -291,11 +308,7 @@ def trim(
         if row is None or row[0] <= limit:
             return
         (cut,) = connection.execute(
-            """SELECT max(seq) FROM (
-                SELECT seq, sum(size) OVER (ORDER BY seq DESC) AS kept,
-                    row_number() OVER (ORDER BY seq DESC) AS place FROM events
-                WHERE workspace_id = ? AND session_id = ?
-            ) WHERE kept >= ? AND place > 1""",
+            _CUT,
             (*key, target),
         ).fetchone()
         connection.execute(

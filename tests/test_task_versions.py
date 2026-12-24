@@ -158,6 +158,26 @@ def test_trimming_drops_only_the_versions_no_list_left_holds(
     assert sqlite_log.log_size(connection, WORKSPACE) == measure(connection)
 
 
+def test_a_log_its_versions_take_over_the_limit_is_trimmed(
+    connection: sqlite3.Connection,
+) -> None:
+    first, second = task("1", "x" * 600), task("2", "y" * 600)
+    append(connection, listed(1, first), listed(2, first, second))
+    sqlite_log.trim(connection, *KEY, 1_000, 900)
+    assert read(connection) == [listed(2, first, second)]
+    assert sqlite_log.trimmed(connection, *KEY)
+
+
+def test_trimming_stops_once_the_versions_only_older_lists_hold_are_gone(
+    connection: sqlite3.Connection,
+) -> None:
+    old, kept = task("1", "x" * 2_000), task("2", "y" * 600)
+    append(connection, listed(1, old), listed(2, kept), listed(3, kept), notice(4))
+    sqlite_log.trim(connection, *KEY, 2_500, 2_000)
+    assert read(connection) == [listed(2, kept), listed(3, kept), notice(4)]
+    assert sqlite_log.log_size(connection, WORKSPACE) == measure(connection)
+
+
 def test_forgetting_a_log_drops_its_versions_and_no_other_sessions(
     connection: sqlite3.Connection,
 ) -> None:
