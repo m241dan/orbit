@@ -1,4 +1,4 @@
-import { memo, type ReactNode, useCallback, useEffect, useId, useRef } from "react";
+import { memo, type ReactNode, type Ref, useCallback } from "react";
 import { BACK_TO_REPORTS_KEY, COPY_REPORT_KEY, DELETE_REPORT_KEY } from "../control/report-keys";
 import type { PaneScroller } from "../control/scroller";
 import type { ReportSummary } from "../protocol";
@@ -14,6 +14,7 @@ import {
   REPORTS_TITLE,
   reportRow,
 } from "../view/reports";
+import { Dialog } from "./Dialog";
 import { Icon } from "./Icon";
 import { Kbd } from "./Kbd";
 import { Markdown } from "./Markdown";
@@ -55,48 +56,61 @@ export function ReportsList({
   readonly highlighted: number | null;
   readonly actions: ReportsListActions;
 }) {
-  const titleId = useId();
-  const dialog = useRef<HTMLDivElement>(null);
   const list = useFocusFollowingHighlight(highlighted ?? -1);
-  useEffect(() => {
-    dialog.current?.focus();
-  }, []);
   return (
-    <div
-      className="reports-list"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby={titleId}
-      tabIndex={-1}
-      ref={dialog}
-    >
-      <ListHead
-        titleId={titleId}
-        deletable={highlighted !== null}
-        onDelete={actions.onDelete}
-        onClose={actions.onClose}
-      />
-      {reports.length === 0 ? (
-        <p className="note page-empty">{NO_REPORTS_ROW}</p>
-      ) : (
-        <ul ref={list} className="switcher-rows" aria-label={REPORTS_TITLE}>
-          {reports.map((report, index) => (
-            <li key={report.id} className="nav-row">
-              <button
-                type="button"
-                className={index === highlighted ? "row nav-item highlighted" : "row nav-item"}
-                aria-current={index === highlighted ? "true" : undefined}
-                onClick={() => actions.onShow(index)}
-                onFocus={() => actions.onHighlight(index)}
-              >
-                <span className="label">{reportRow(report)}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+    <Dialog frame="page" className="reports-list" focusing="self">
+      {(titleId) => (
+        <>
+          <ListHead
+            titleId={titleId}
+            deletable={highlighted !== null}
+            onDelete={actions.onDelete}
+            onClose={actions.onClose}
+          />
+          {reports.length === 0 ? (
+            <p className="note page-empty">{NO_REPORTS_ROW}</p>
+          ) : (
+            <ReportRows
+              listRef={list}
+              reports={reports}
+              highlighted={highlighted}
+              actions={actions}
+            />
+          )}
+          <p className="hint page-hint">{REPORTS_HINT}</p>
+        </>
       )}
-      <p className="hint page-hint">{REPORTS_HINT}</p>
-    </div>
+    </Dialog>
+  );
+}
+
+function ReportRows({
+  listRef,
+  reports,
+  highlighted,
+  actions,
+}: {
+  readonly listRef: Ref<HTMLUListElement>;
+  readonly reports: readonly ReportSummary[];
+  readonly highlighted: number | null;
+  readonly actions: ReportsListActions;
+}) {
+  return (
+    <ul ref={listRef} className="switcher-rows" aria-label={REPORTS_TITLE}>
+      {reports.map((report, index) => (
+        <li key={report.id} className="nav-row">
+          <button
+            type="button"
+            className={index === highlighted ? "row nav-item highlighted" : "row nav-item"}
+            aria-current={index === highlighted ? "true" : undefined}
+            onClick={() => actions.onShow(index)}
+            onFocus={() => actions.onHighlight(index)}
+          >
+            <span className="label">{reportRow(report)}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -152,55 +166,47 @@ export const ReportView = memo(function ReportView({
   readonly onCopy: () => void;
   readonly onBack: () => void;
 }) {
-  const titleId = useId();
-  const dialog = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    dialog.current?.focus();
-  }, []);
   const attached = useCallback(
     (body: HTMLDivElement | null) => onPane(body === null ? null : bindScroller(body)),
     [onPane],
   );
   return (
-    <div
-      className="report-pane"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby={titleId}
-      tabIndex={-1}
-      ref={dialog}
-    >
-      <header className="topbar page-head">
-        <h2 id={titleId}>{title}</h2>
-        <span className="spacer" />
-        {note === null ? null : (
-          <span className="note" role="status">
-            {note}
-          </span>
-        )}
-        <button
-          type="button"
-          className="btn"
-          title={wordKeyedTitle(COPY_REPORT_LABEL, COPY_REPORT_KEY)}
-          onClick={onCopy}
-        >
-          {COPY_REPORT_LABEL}
-          <Kbd name={COPY_REPORT_KEY} />
-        </button>
-        <button
-          type="button"
-          className="btn"
-          title={wordKeyedTitle(BACK_LABEL, BACK_TO_REPORTS_KEY)}
-          onClick={onBack}
-        >
-          {BACK_LABEL}
-          <Kbd name={BACK_TO_REPORTS_KEY} />
-        </button>
-      </header>
-      <div className="report-body" ref={attached}>
-        <Markdown text={markdown} />
-      </div>
-      <p className="hint page-hint">{REPORT_HINT}</p>
-    </div>
+    <Dialog frame="page" className="report-pane" focusing="self">
+      {(titleId) => (
+        <>
+          <header className="topbar page-head">
+            <h2 id={titleId}>{title}</h2>
+            <span className="spacer" />
+            {note === null ? null : (
+              <span className="note" role="status">
+                {note}
+              </span>
+            )}
+            <button
+              type="button"
+              className="btn"
+              title={wordKeyedTitle(COPY_REPORT_LABEL, COPY_REPORT_KEY)}
+              onClick={onCopy}
+            >
+              {COPY_REPORT_LABEL}
+              <Kbd name={COPY_REPORT_KEY} />
+            </button>
+            <button
+              type="button"
+              className="btn"
+              title={wordKeyedTitle(BACK_LABEL, BACK_TO_REPORTS_KEY)}
+              onClick={onBack}
+            >
+              {BACK_LABEL}
+              <Kbd name={BACK_TO_REPORTS_KEY} />
+            </button>
+          </header>
+          <div className="report-body" ref={attached}>
+            <Markdown text={markdown} />
+          </div>
+          <p className="hint page-hint">{REPORT_HINT}</p>
+        </>
+      )}
+    </Dialog>
   );
 });

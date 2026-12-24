@@ -51,3 +51,31 @@ test("a dialog that doesn't focus itself leaves the focus and isn't focusable", 
   expect(document.activeElement).toBe(document.body);
   expect(dialog.hasAttribute("tabindex")).toBe(false);
 });
+
+test("a dialog framed as a page is its own element, with only its classes, over no overlay", () => {
+  render(
+    <Dialog frame="page" tag="section" className="page" label="Batch" focusing="self">
+      {() => <h2>Somewhere</h2>}
+    </Dialog>,
+  );
+
+  const dialog = screen.getByRole("dialog", { name: "Batch" });
+  expect(dialog.tagName).toBe("SECTION");
+  expect(dialog.className).toBe("page");
+  expect(dialog.getAttribute("aria-modal")).toBe("true");
+  expect(dialog.parentElement?.className).not.toContain("overlay");
+  expect(document.activeElement).toBe(dialog);
+});
+
+test("a dialog framed as a page is a div named by its title unless given a tag", () => {
+  render(
+    <Dialog frame="page" className="reports-list">
+      {(titleId) => <h2 id={titleId}>Reports</h2>}
+    </Dialog>,
+  );
+
+  const dialog = screen.getByRole("dialog", { name: "Reports" });
+  expect(dialog.tagName).toBe("DIV");
+  expect(dialog.className).toBe("reports-list");
+  expect(dialog.parentElement?.className).toBe("");
+});

@@ -131,6 +131,18 @@ test("ctrl+k asks for the reports and lists them newest first, the first highlig
   expect(findHighlighted()).toBe("Latest · planner · 2026-10-26");
 });
 
+test("the list takes the focus as it opens", () => {
+  openListed();
+
+  expect(document.activeElement).toBe(findList());
+});
+
+test("a report shown takes the focus as it opens", () => {
+  showing();
+
+  expect(document.activeElement).toBe(findReport());
+});
+
 test("the list says there are no reports while none is listed", () => {
   const socket = viewing();
   press("k", true);

@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useEffect, useRef } from "react";
+import { type KeyboardEvent, useRef } from "react";
 import { BATCH_ACT_KEYS, BATCH_BACK_KEY } from "../control/batch";
 import type { BatchSummary, RepoProgress, StageSpec } from "../protocol";
 import {
@@ -32,6 +32,7 @@ import {
 } from "../view/batches";
 import { wordKeyedTitle } from "../view/keys";
 import { listBatchParts } from "../view/nav";
+import { Dialog } from "./Dialog";
 import { Icon } from "./Icon";
 import { Kbd } from "./Kbd";
 import { useFocusFollowingHighlight } from "./rowFocus";
@@ -72,50 +73,51 @@ export function BatchView({
   readonly actions: BatchViewActions;
 }) {
   const page = useRef<HTMLElement>(null);
-  useEffect(() => {
-    page.current?.focus();
-  }, []);
   return (
-    <section
+    <Dialog
+      frame="page"
+      tag="section"
       className="page"
-      role="dialog"
-      aria-modal="true"
-      aria-label={BATCH_TITLE}
-      tabIndex={-1}
+      label={BATCH_TITLE}
+      focusing="self"
       ref={page}
     >
-      <BatchHead batch={batch} actions={actions} />
-      <div className="page-body">
-        <BatchCounts batch={batch} />
-        <div className="progress batch-progress" aria-hidden="true">
-          {listBatchParts(batch).map((part) => (
-            <span
-              key={part.tone}
-              className={`part-${part.tone}`}
-              style={{ width: `${part.share}%` }}
+      {() => (
+        <>
+          <BatchHead batch={batch} actions={actions} />
+          <div className="page-body">
+            <BatchCounts batch={batch} />
+            <div className="progress batch-progress" aria-hidden="true">
+              {listBatchParts(batch).map((part) => (
+                <span
+                  key={part.tone}
+                  className={`part-${part.tone}`}
+                  style={{ width: `${part.share}%` }}
+                />
+              ))}
+            </div>
+            <RepoFilters
+              batch={batch}
+              filter={filter}
+              actions={actions}
+              onLeave={() => page.current?.focus()}
             />
-          ))}
-        </div>
-        <RepoFilters
-          batch={batch}
-          filter={filter}
-          actions={actions}
-          onLeave={() => page.current?.focus()}
-        />
-        <RepoTable
-          batch={batch}
-          rows={rows}
-          workspaces={workspaces}
-          highlighted={highlighted}
-          actions={actions}
-        />
-        {note === null ? null : (
-          <p className="note" role="alert">
-            {note}
-          </p>
-        )}
-      </div>
-    </section>
+            <RepoTable
+              batch={batch}
+              rows={rows}
+              workspaces={workspaces}
+              highlighted={highlighted}
+              actions={actions}
+            />
+            {note === null ? null : (
+              <p className="note" role="alert">
+                {note}
+              </p>
+            )}
+          </div>
+        </>
+      )}
+    </Dialog>
   );
 }
 

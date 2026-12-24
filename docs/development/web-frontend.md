@@ -116,7 +116,10 @@ The code types are those of the `application` skill (see [Code types](code-types
   it draws the `overlay` (with `switching` for the pickers) and the `dialog` element with its
   classes, its `role` (`dialog` or `alertdialog`), `aria-modal`, and the title id it hands its
   children, or an `aria-label`; one that focuses itself takes `tabIndex=-1` and the focus as it
-  opens, while a dialog that focuses an input or a button keeps its own effect. The why, spending
+  opens, while a dialog that focuses an input or a button keeps its own effect. Framed as a page
+  (`frame="page"`), it draws no overlay and only its own classes, on the tag it's given: the batch
+  view (a `section` named by an `aria-label`), the reports list and the report shown are such
+  dialogs, each taking the focus as it opens. The why, spending
   and halt dialogs are one `TextDialog` (`src/ui/TextDialog.tsx`): a title, scrolling text bound
   through `bindScroller`, a hint and buttons, the first primary, an `alertdialog` taking the focus.
 - **Entry**: `src/main.tsx`, which mounts `App` on the page's `#root`.
