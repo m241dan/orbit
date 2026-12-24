@@ -88,11 +88,7 @@ from orbit.agent.application.set_trace import SetTracing
 from orbit.agent.application.settings import SessionSettings
 from orbit.agent.application.storage_halt import HaltHooks, StorageHalt
 from orbit.agent.application.storage_resume import ResumeParts, StorageResume
-from orbit.agent.application.switcher import (
-    SessionCommand,
-    SessionSwitcher,
-    SwitchParts,
-)
+from orbit.agent.application.switcher import SessionSwitcher, SwitchParts
 from orbit.agent.application.takeover import (
     DECLINED_RETRY,
     RETRY,
@@ -199,6 +195,19 @@ from orbit.protocol import (
 )
 from orbit.protocol.habitats import NOTHING_AWAITING, WorkRefusal
 from orbit.tracing import AttributeKey, SpanName, Telemetry, current_span
+
+HostCommand = (
+    ActivateSession
+    | NewSession
+    | RenameSession
+    | DeleteSession
+    | WorkCommand
+    | History
+    | ResumeStorage
+    | TakeOwnership
+    | Attach
+    | ReportCommand
+)
 
 
 def _make_run_site(parts: HostParts) -> RunSite:
@@ -1204,7 +1213,7 @@ class WorkspaceHost:
             if summary.locked or summary.unreadable is not None:
                 continue
             with suppress(Refused):
-                await self._switcher.handle(ActivateSession(session=summary.id))
+                await self._switcher.activate(ActivateSession(session=summary.id))
                 return
 
     async def hold_auto(self, session: str) -> None:
@@ -1243,34 +1252,11 @@ class WorkspaceHost:
         self._views.check_addressed(connection, session)
 
     async def handle(
-        self,
-        command: SessionCommand
-        | WorkCommand
-        | History
-        | ResumeStorage
-        | TakeOwnership
-        | Attach
-        | ReportCommand,
-        command_id: str,
-        connection: SessionConnection,
+        self, command: HostCommand, command_id: str, connection: SessionConnection
     ) -> Disposition:
         """Raises :class:`Refused` once closing, while the session is halted but for
         ``ResumeStorage``, and for a command a read-only view doesn't let through."""
         self._views.admit(connection, command)
-        return await self._admitted(command, command_id, connection)
-
-    async def _admitted(
-        self,
-        command: SessionCommand
-        | WorkCommand
-        | History
-        | ResumeStorage
-        | TakeOwnership
-        | Attach
-        | ReportCommand,
-        command_id: str,
-        connection: SessionConnection,
-    ) -> Disposition:
         self._check_modes(command)
         if isinstance(command, ResumeStorage):
             await self._resume.resume()
@@ -1283,16 +1269,7 @@ class WorkspaceHost:
             return HANDLED
         return await self._handle(command, command_id, connection)
 
-    def _check_modes(
-        self,
-        command: SessionCommand
-        | WorkCommand
-        | History
-        | ResumeStorage
-        | TakeOwnership
-        | Attach
-        | ReportCommand,
-    ) -> None:
+    def _check_modes(self, command: HostCommand) -> None:
         if self._closing:
             raise Refused(INVALID, STOPPING)
         if not isinstance(command, ResumeStorage):

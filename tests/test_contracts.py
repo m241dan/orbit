@@ -1125,7 +1125,7 @@ def test_only_telemetry_may_import_opentelemetry() -> None:
 
 
 FUNCTION_NAMES = TESTS / "function_names.toml"
-NOUN_BASELINE_SIZE = 1470
+NOUN_BASELINE_SIZE = 1469
 """How many noun names the baseline lists; lower it as entries are removed, never raise it."""
 QUESTION_PREFIXES = ("is_", "has_", "can_")
 HOOK_PREFIXES = ("on_", "watch_", "action_", "validate_", "compute_", "key_")

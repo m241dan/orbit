@@ -1,7 +1,7 @@
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Sequence
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol, assert_never
 
@@ -24,14 +24,11 @@ from orbit.agent.application.work_lane import WorkLane
 from orbit.agent.domain.activity import Activity, switch_refusal
 from orbit.agent.domain.autopilot import NO_AUTO, AutoState
 from orbit.agent.domain.board import interrupted
-from orbit.agent.domain.habitat_waits import HabitatWait
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.reviews import LaneSnapshot, PlannerSnapshot
 from orbit.agent.domain.role_spend import RoleSpend
 from orbit.agent.domain.sessions import (
     EMPTY_NAME,
-    SavedParked,
-    SavedWaiting,
     SessionRecord,
     drop_removed_tasks,
     dropped_notes,
@@ -59,8 +56,6 @@ from orbit.protocol import (
 
 NO_REVIEWS = LaneSnapshot(planner=PlannerSnapshot())
 
-SessionCommand = ActivateSession | NewSession | RenameSession | DeleteSession
-
 
 def _stopped(saved: Sequence[TaskState], now: Sequence[TaskState]) -> list[str]:
     return [task.id for task, was in zip(now, saved, strict=True) if task != was]
@@ -69,14 +64,6 @@ def _stopped(saved: Sequence[TaskState], now: Sequence[TaskState]) -> list[str]:
 class AutoHolder(Protocol):
     @property
     def state(self) -> AutoState: ...
-
-    def restore(self, state: AutoState) -> None: ...
-
-
-class _NoAuto:
-    @property
-    def state(self) -> AutoState:
-        return NO_AUTO
 
     def restore(self, state: AutoState) -> None: ...
 
@@ -97,7 +84,7 @@ class SwitchParts:
     broadcast: Callable[[WorkspaceEntry], Awaitable[None]]
     switching: Callable[[bool], None]
     tool_calls: ToolCallApprovals
-    autopilot: AutoHolder = field(default_factory=_NoAuto)
+    autopilot: AutoHolder
 
 
 class SessionSwitcher:
@@ -127,15 +114,6 @@ class SessionSwitcher:
     def stay(self) -> None:
         """Note that the user works on in this session, so what orbit added stays in it."""
         self._picking = False
-
-    async def handle(self, command: SessionCommand) -> None:
-        match command:
-            case ActivateSession() | NewSession():
-                await self.activate(command)
-            case RenameSession() | DeleteSession():
-                await self.change_saved(command)
-            case _:
-                assert_never(command)
 
     async def activate(self, command: ActivateSession | NewSession) -> str | AlreadyOpen | None:
         """Returns the id of the session left if its lock was held, then let go of or, if no session
@@ -286,59 +264,53 @@ class SessionSwitcher:
         self._may_switch()
         self._leaving()
         record = drop_removed_tasks(saved)
-        tasks = interrupted(record.tasks, record.last_active)[0]
         self.spent = record.spent
         self.spend = RoleSpend(record.role_spent, record.caused_spent)
         self._settings.resume(record.role_settings, record.planner_depth)
-        self._hold(tasks, record)
+        self._hold_record(record)
 
     def _clear(self) -> None:
         self._may_switch()
         self._leaving()
         self.spent = Usage()
         self.spend = RoleSpend()
-        self._hold((), None)
+        self._hold_nothing()
 
     def _leaving(self) -> None:
         self._parts.switching(self._keeper.kept and not self._picking)
 
-    def _hold(self, tasks: tuple[TaskState, ...], record: SessionRecord | None) -> None:
+    def _hold_record(self, record: SessionRecord) -> None:
         parts = self._parts
-        self._replace_board(tasks, record)
-        if record is None:
-            self._hold_waiting((), None, ())
-        else:
-            self._hold_waiting(record.waiting, record.habitat_wait, record.parked)
-        if record is None:
-            parts.seats.replace({})
-            parts.tool_calls.replace(0)
-            parts.autopilot.restore(NO_AUTO)
-        else:
-            parts.tool_calls.replace(record.last_tool_call)
-            parts.autopilot.restore(load_autopilot(record))
-            parts.seats.replace(
-                record.conversations,
-                load_planner_notes(record),
-                record.consultations,
-                record.last_consultation,
-            )
-        reviews = record.reviews if record else None
-        if parts.lane is not None:
-            parts.lane.load(reviews or NO_REVIEWS)
+        self._replace_board(interrupted(record.tasks, record.last_active)[0], record.last_task)
+        parts.work.reset(record.waiting, record.habitat_wait, record.parked)
+        parts.tool_calls.replace(record.last_tool_call)
+        parts.autopilot.restore(load_autopilot(record))
+        parts.seats.replace(
+            record.conversations,
+            load_planner_notes(record),
+            record.consultations,
+            record.last_consultation,
+        )
+        self._hold_reviews(record.reviews)
+
+    def _hold_nothing(self) -> None:
+        parts = self._parts
+        self._replace_board((), 0)
+        parts.work.reset((), None, ())
+        parts.seats.replace({})
+        parts.tool_calls.replace(0)
+        parts.autopilot.restore(NO_AUTO)
+        self._hold_reviews(None)
+
+    def _hold_reviews(self, reviews: LaneSnapshot | None) -> None:
+        if self._parts.lane is not None:
+            self._parts.lane.load(reviews or NO_REVIEWS)
         self._kept_reviews = reviews
 
-    def _hold_waiting(
-        self,
-        waiting: tuple[SavedWaiting, ...],
-        habitat_wait: HabitatWait | None,
-        parked: tuple[SavedParked, ...],
-    ) -> None:
-        self._parts.work.reset(waiting, habitat_wait, parked)
-
-    def _replace_board(self, tasks: tuple[TaskState, ...], record: SessionRecord | None) -> None:
+    def _replace_board(self, tasks: tuple[TaskState, ...], last_task: int) -> None:
         board = self._parts.tasks.board
         carried = board.tasks if self._picking else ()
-        board.restore(tasks, record.last_task if record else 0)
+        board.restore(tasks, last_task)
         for state in carried:
             board.append(state)
 

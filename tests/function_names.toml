@@ -859,7 +859,6 @@ nouns = [
     "orbit.agent.application.work_turns:WorkTurns.heard_from",
     "orbit.agent.application.work_turns:WorkTurns.lifted",
     "orbit.agent.application.work_turns:_posting",
-    "orbit.agent.application.workspace_host:WorkspaceHost._admitted",
     "orbit.agent.application.workspace_host:WorkspaceHost._agent_desk",
     "orbit.agent.application.workspace_host:WorkspaceHost._catalog_entries",
     "orbit.agent.application.workspace_host:WorkspaceHost._connections_changed",

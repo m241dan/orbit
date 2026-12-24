@@ -122,7 +122,7 @@ port; frontends add and
 remove workspaces through its
 `WorkspaceSource` port, which `orbit serve` fills and a local orbit doesn't. `WorkspaceHost` (in `workspace_host`) is one workspace's
 backend: its open session, lanes, agents and workspace lock; it takes the commands routed
-to it, asks the domain what follows, drives the ports and publishes its events. Its
+to it, the `HostCommand` union, asks the domain what follows, drives the ports and publishes its events. Its
 `HostParts` name what it's built from: every host has its `agents`, the `store` its sessions
 are saved in, the `ledger` its usage is recorded in, the `habitat_runtime` its containers
 start with, its `settings`, the `fallback` its events go to while the store can't take
@@ -202,7 +202,8 @@ records on it; `SessionKeeper` (in `keeper`) is the open session:
 it saves it after every change once it's used, and opens, renames and deletes saved sessions
 through the store, each under its lock; `SessionSwitcher` (in `switcher`) switches the
 session between saved ones: it lists, opens, renames and deletes them through the keeper,
-opens another or a new one in place of the one open, and holds what the session's agents have
+opens another or a new one in place of the one open, restoring the auto state from the
+`autopilot` its `SwitchParts` require, and holds what the session's agents have
 spent, which `UsageAccounting` (in `usage_accounting`) adds each of their turns' cost to, by
 role and under the role consulting, and records; `WorkCommands` (in `work_commands`) handles the other commands, the prompts, tasks,
 board and agents' work, refusing those that name no such agent, lane or trigger, and

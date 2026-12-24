@@ -92,7 +92,7 @@ from orbit.agent.application.work_lane import Beside, WorkLane
 from orbit.agent.application.work_turns import WorkParts, WorkTurns
 from orbit.agent.application.workspace_host import UNREGISTERED_WORKSPACE, HostParts, WorkspaceHost
 from orbit.agent.domain.agent_task import Limits
-from orbit.agent.domain.autopilot import EndedTurn
+from orbit.agent.domain.autopilot import NO_AUTO, AutoState, EndedTurn
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.checks import ConfiguredChecks, Setup
 from orbit.agent.domain.commits import Commit
@@ -587,6 +587,18 @@ class Ticks:
 
 
 HALTED = "The session is halted."
+
+
+class FakeAutoHolder:
+    def __init__(self) -> None:
+        self.restored: list[AutoState] = []
+
+    @property
+    def state(self) -> AutoState:
+        return self.restored[-1] if self.restored else NO_AUTO
+
+    def restore(self, state: AutoState) -> None:
+        self.restored.append(state)
 
 
 class FakeHalt:
