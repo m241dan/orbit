@@ -126,7 +126,9 @@ The code types are those of the `application` skill (see [Code types](code-types
   view (a `section` named by an `aria-label`), the reports list and the report shown are such
   dialogs, each taking the focus as it opens. The why, spending
   and halt dialogs are one `TextDialog` (`src/ui/TextDialog.tsx`): a title, scrolling text bound
-  through `bindScroller`, a hint and buttons, the first primary, an `alertdialog` taking the focus.
+  through `bindScroller`, a hint and buttons, the first primary. It is a `dialog` that takes no
+  focus (`focusing="none"`) unless given `role="alertdialog"`, as only the halt dialog is, which
+  takes the focus as it opens.
 - **Entry**: `src/main.tsx`, which mounts `App` on the page's `#root`.
 
 Tests sit beside the code they test, as `*.test.ts` or `*.test.tsx`, with hand-written fakes of

@@ -23,8 +23,8 @@
   shares with the task list and the conversation, its empty state, dimming while the link is down,
   and working the same read-only.
 - [The web app's detail pane](detail-pane.md): the inspector filling the right panel's column
-  that shows a tool call's or request's full content, an edit's numbered diff, scrolling it,
-  moving between it and the conversation, and copying its call through the browser's clipboard.
+  that shows a tool call's or request's full content, an edit's numbered diff, scrolling it
+  with `J`/`K` while `j`/`k` stay with the conversation, and copying its call through the browser's clipboard.
 - [The web app's conversation tabs](tabs.md): the strip above the conversation, which tab each
   entry goes under, the running and unread marks, and switching between tabs.
 - [The web app's prompt](prompt.md): the composer at the foot, its chips, whom it talks to, its title and

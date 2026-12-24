@@ -257,10 +257,11 @@ reader reads the whole sentence.
 
 Each key pressed is named by one rule: `j`, `J`, `enter`, `esc`, `tab`, `shift+tab`,
 `up`, `ctrl+p`, `alt+w`. A key held with `ctrl`, `alt` or `meta` is named by where it is on the
-keyboard, not what it types, so `alt+w` is `alt+w` on a Mac too, where it types `∑`. The focused
-window's bindings come first, then the app's; a key pressed while typing in an input, a text area
+keyboard, not what it types, so `alt+w` is `alt+w` on a Mac too, where it types `∑`. The first
+binding for the key, across the layers in `listKeyLayers`' order (below), runs (`findBinding`);
+no window holds the focus. A key pressed while typing in an input, a text area
 or editable text runs only a binding that says it works there (`worksWhileTyping` in
-`web/src/control/bindings.ts`, beside `findBinding`). A key a binding takes isn't left to
+`web/src/control/bindings.ts`). A key a binding takes isn't left to
 the browser. A key an input method is composing with, such as the `enter` that confirms a
 Japanese, Chinese or Korean conversion, runs no binding and is left to the input method.
 

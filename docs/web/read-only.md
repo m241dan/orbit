@@ -20,7 +20,7 @@ and a workspace whose repository another orbit owns (see
 While the session viewed isn't the workspace's active one, the conversation's title says
 `· read-only` and a banner over the composer says what the active session is doing (see
 [The banners](prompt.md#the-banners)); the prompt's placeholder still names the role it talks to.
-`enter` on the prompt, while it's selected, or the banner's Make active button,
+`enter` on the prompt, while its box has the keyboard focus, or the banner's Make active button,
 sends nothing the prompt holds; it asks, in a modal titled `Not the active
 session` (`offerActivation` in `web/src/view/sessions.ts`):
 
