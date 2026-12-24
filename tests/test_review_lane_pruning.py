@@ -1,7 +1,13 @@
 from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.merge_holds import FindingHold
-from orbit.agent.domain.reviews import LaneSnapshot, PlannerSnapshot, ReviewJob, ReviewTemplate
+from orbit.agent.domain.reviews import (
+    BatchSnapshot,
+    LaneSnapshot,
+    PlannerSnapshot,
+    ReviewJob,
+    ReviewTemplate,
+)
 from orbit.protocol import BUGS_REVIEWER, CODER, TaskSpec, TaskState, TaskStatus
 from tests.agent_fakes import (
     LINT,
@@ -109,3 +115,23 @@ async def test_pruning_forgets_a_job_without_a_batch_and_a_closed_batch_without_
     await session.close()
     assert (snapshot.jobs, snapshot.batches) == ({"3": COMMIT_REVIEW}, {"3": "batch-1"})
     assert snapshot.templates == PARTLY_BOOKED.templates
+
+
+BATCH_ONLY = LaneSnapshot(
+    planner=PlannerSnapshot(next_batch=2, batches={"batch-1": BatchSnapshot(round=0, cap=5)}),
+    batches={"2": "batch-1"},
+)
+
+
+async def test_removing_a_review_with_a_batch_but_no_job_ends_its_batch_and_forgets_it() -> None:
+    session, _, _ = session_for(tree=FakeTree(), review=True)
+    board = board_of(session)
+    board.restore((task("1", CODER, "completed"), task("2", "reviewer", "pending")))
+    lane = lane_of(session)
+    lane.load(BATCH_ONLY)
+    removed = board.get("2")
+    board.remove("2")
+    await lane.removed("2", removed)
+    snapshot = lane.snapshot()
+    await session.close()
+    assert (snapshot.planner.batches, snapshot.batches) == ({}, {})

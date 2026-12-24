@@ -10,16 +10,22 @@ from opentelemetry.trace import StatusCode
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.review_trace import Queued, ReviewTracing
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.reviews import ReviewJob
+from orbit.agent.domain.reviews import LaneSnapshot, PlannerSnapshot, ReviewJob
 from orbit.protocol import (
+    CODER,
     REVIEWER,
     SUPER_LENS_REVIEWERS,
     SUPER_REVIEW,
+    ActivateSession,
     AddTask,
+    CommandAccepted,
+    Event,
     FireTrigger,
     RunTasks,
     Settings,
+    TasksChanged,
     TaskSpec,
+    TaskState,
     TurnEndReason,
     Usage,
 )
@@ -33,15 +39,18 @@ from tests.agent_fakes import (
     ScriptedLauncher,
     claims_done,
     close,
+    events_until,
     gives_up,
     host_of,
     lane_of,
+    of_type,
     send,
     session_for,
     settle,
     suggests,
     super_every,
 )
+from tests.session_builders import saved, store_with, switching
 from tests.task_clocks import NOW
 from tests.telemetry_helpers import Traced, linked_to, trace_id
 from tests.waiting import eventually
@@ -321,6 +330,52 @@ async def test_a_review_the_user_queued_records_no_job_and_links_to_nothing() ->
     assert not [name for name in attributes(review) if name.endswith(("commits", "round", "cap"))]
     assert "orbit.review.batch" not in attributes(review)
     assert attributes(review)["orbit.review.refused"] == 1
+
+
+JOB_ONLY = LaneSnapshot(
+    planner=PlannerSnapshot(next_batch=2),
+    jobs={"2": ReviewJob(commits=("c1",), round=0, batch=None, reviewed=("1",))},
+)
+JOB_ONLY_TASKS = (
+    TaskState(id="1", task=TaskSpec(prompt="Add a flag.", role=CODER), status="completed"),
+    TaskState(
+        id="2", task=TaskSpec(prompt="Review c1.", role=REVIEWER), status="pending", origin="review"
+    ),
+)
+QUEUED_MARKS = {
+    "orbit.review.commits",
+    "orbit.review.round",
+    "orbit.review.batch",
+    "orbit.review.cap",
+    "orbit.lens",
+}
+
+
+def review_ended(events: list[Event]) -> bool:
+    changes = [e for e in events if isinstance(e, TasksChanged)]
+    return bool(changes) and changes[-1].tasks[-1].status not in ("pending", "running")
+
+
+async def test_a_restored_review_with_a_job_but_no_batch_runs_to_its_end_without_queued_marks() -> (
+    None
+):
+    traced = Traced()
+    store = store_with(saved("auth", *JOB_ONLY_TASKS, reviews=JOB_ONLY))
+    session, launcher = switching(store, telemetry=traced.telemetry)
+    launcher.reviewers.append(suggests())
+    plane = ControlPlane(
+        [session], parts=PlaneParts(telemetry=traced.telemetry, habitat=ROOMY_HABITAT)
+    )
+    await send(plane, ActivateSession(session="auth"))
+    await events_until(plane, of_type(CommandAccepted))
+    await send(plane, RunTasks())
+    events = await asyncio.wait_for(settle(plane, until=review_ended), 10)
+    await close(plane)
+
+    [review] = traced.spans(SpanName.REVIEW)
+    assert [e for e in events if isinstance(e, TasksChanged)][-1].tasks[-1].status == "completed"
+    assert not QUEUED_MARKS & attributes(review).keys()
+    assert review.links == ()
 
 
 def test_a_review_that_ends_in_error_has_the_error_status() -> None:
