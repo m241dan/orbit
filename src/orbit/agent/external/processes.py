@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, assert_never
 
 from orbit.execution.cancelling import shielded
+from orbit.wording import word_os_error
 
 STOP_GRACE = timedelta(seconds=2)
 
@@ -301,7 +302,7 @@ def start_failure(
 
 def _unstartable(program: str, cwd: Path | str | None, error: OSError) -> str:
     where = "" if cwd is None else f" in {cwd}"
-    return f"Could not start {program!r}{where}: {error.strerror or error}."
+    return f"Could not start {program!r}{where}: {word_os_error(error)}."
 
 
 def process_alive(pid: int) -> bool:

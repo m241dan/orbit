@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 from orbit.protocol.privacy import PathEntry
+from orbit.wording import word_os_error
 
 
 class PathUnreadable(Exception):
@@ -32,7 +33,7 @@ def read_real_path(given: Path) -> RealPath | None:
     except FileNotFoundError:
         return None
     except OSError as error:
-        raise PathUnreadable(error.strerror or str(error)) from None
+        raise PathUnreadable(word_os_error(error)) from None
     return RealPath(resolved, entries, status.st_size)
 
 

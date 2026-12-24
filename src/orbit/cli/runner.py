@@ -1,5 +1,6 @@
 import asyncio
 import contextlib
+import functools
 import os
 from collections.abc import Callable
 from ipaddress import IPv4Network
@@ -32,6 +33,7 @@ from orbit.agent.api import (
     word_unreadable_auth_file,
 )
 from orbit.cli.errors import exit_on, refuse
+from orbit.wording import word_unlistenable
 
 SocketOption = Annotated[
     Path,
@@ -264,14 +266,11 @@ def _serve(
     def announce(served: str) -> None:
         typer.echo(f"orbit runner listening on {served}")
 
-    def describe_unlistenable(error: OSError) -> str:
-        return f"Can't listen on {socket}: {error.strerror or error}"
-
     def describe_failed(error: PodmanFailed) -> str:
         return f"Can't remove the runner's leftover containers: {error}"
 
     with (
-        exit_on(OSError, message=describe_unlistenable),
+        exit_on(OSError, message=functools.partial(word_unlistenable, str(socket))),
         exit_on(PodmanFailed, message=describe_failed),
         contextlib.suppress(KeyboardInterrupt),
     ):

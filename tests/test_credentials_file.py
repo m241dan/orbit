@@ -118,3 +118,17 @@ def test_a_config_directory_that_cant_be_looked_at_is_refused(tmp_path: Path) ->
     with pytest.raises(CredentialsUnreadable) as raised:
         CredentialsFile(config)("GITHUB_TOKEN")
     assert str(raised.value) == f"Can't read {config / 'credentials.toml'}: Not a directory."
+
+
+def test_a_read_failing_without_an_os_reason_is_refused_with_its_message(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = write_credentials(tmp_path, 'GITHUB_TOKEN = "token"\n')
+
+    def fail_to_open(*_: object, **__: object) -> None:
+        raise OSError("the disk went away")
+
+    monkeypatch.setattr(Path, "open", fail_to_open)
+    with pytest.raises(CredentialsUnreadable) as raised:
+        CredentialsFile(tmp_path)("GITHUB_TOKEN")
+    assert str(raised.value) == f"Can't read {path}: the disk went away."

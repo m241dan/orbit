@@ -3,6 +3,7 @@ from dataclasses import dataclass
 
 from orbit.agent.domain.refusals import Refused
 from orbit.protocol import INVALID, UNKNOWN, DirectoryEntry, DirectoryListing
+from orbit.wording import word_os_error
 
 MAX_ENTRIES = 2000
 
@@ -37,7 +38,7 @@ def unreadable(path: str, error: OSError) -> Refused:
         return Refused(INVALID, f"Permission denied: {path}")
     if isinstance(error, NotADirectoryError):
         return Refused(INVALID, f"Can't list {path}: it isn't a directory.")
-    return Refused(INVALID, f"Can't list {path}: {error.strerror or error}")
+    return Refused(INVALID, f"Can't list {path}: {word_os_error(error)}")
 
 
 def listing(

@@ -15,8 +15,10 @@ from orbit.wording import (
     strip_controls,
     word_gigabytes,
     word_memory_wait,
+    word_os_error,
     word_undone,
     word_unfixed,
+    word_unlistenable,
     word_unpassed,
 )
 
@@ -285,3 +287,31 @@ def test_joining_the_ends_drops_a_character_split_at_either_end() -> None:
 
 def test_cut_mark_is_a_line_saying_the_text_was_cut() -> None:
     assert CUT_MARK == "\n[… cut]"
+
+
+@pytest.mark.parametrize(
+    ("error", "reason"),
+    [
+        (OSError(13, "Permission denied", "/etc/shadow"), "Permission denied"),
+        (OSError("the disk went away"), "the disk went away"),
+    ],
+)
+def test_an_os_error_is_worded_by_its_reason_else_its_message(error: OSError, reason: str) -> None:
+    assert word_os_error(error) == reason
+
+
+@pytest.mark.parametrize(
+    ("where", "error", "worded"),
+    [
+        (
+            "127.0.0.1:8433",
+            OSError(98, "Address already in use"),
+            "Can't listen on 127.0.0.1:8433: Address already in use",
+        ),
+        ("/run/orbit.sock", OSError("no room"), "Can't listen on /run/orbit.sock: no room"),
+    ],
+)
+def test_an_unlistenable_address_is_worded_with_where_and_why(
+    where: str, error: OSError, worded: str
+) -> None:
+    assert word_unlistenable(where, error) == worded

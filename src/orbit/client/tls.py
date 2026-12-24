@@ -5,6 +5,7 @@ from urllib.parse import urlsplit
 from orbit.client import messages
 from orbit.protocol.privacy import is_too_open
 from orbit.protocol.transport import is_loopback
+from orbit.wording import word_os_error
 
 
 class CaUnreadable(Exception):
@@ -29,7 +30,7 @@ def client_ssl_context(
     try:
         context = ssl.create_default_context(cafile=ca)
     except OSError as exc:
-        reason = exc.strerror or str(exc)
+        reason = word_os_error(exc)
         raise CaUnreadable(messages.CA_UNREADABLE.format(path=ca, reason=reason)) from None
     if cert is not None or key is not None:
         _load_client_certificate(context, cert, key)
@@ -44,7 +45,7 @@ def _load_client_certificate(context: ssl.SSLContext, cert: Path | None, key: Pa
         _check_key(key)
         context.load_cert_chain(cert, key)
     except OSError as exc:
-        reason = exc.strerror or str(exc)
+        reason = word_os_error(exc)
         message = messages.CLIENT_CERT_UNREADABLE.format(cert=cert, key=key, reason=reason)
         raise ClientCertUnusable(message) from None
 

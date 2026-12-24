@@ -1,5 +1,6 @@
 import asyncio
 import contextlib
+import functools
 import os
 from pathlib import Path
 
@@ -27,6 +28,7 @@ from orbit.cli.options import (
 from orbit.client import messages
 from orbit.web.relay import UpstreamOpener, WebConfig, open_upstream_for, serve_web
 from orbit.web.rules import parse_listen
+from orbit.wording import word_unlistenable
 
 BUILT_ASSETS = Path(orbit.web.__file__).parent / "assets"
 
@@ -95,8 +97,8 @@ def _serve(config: WebConfig, opener: UpstreamOpener, listen: str) -> None:
     def announce(served: str) -> None:
         typer.echo(f"orbit web serving {served} for {config.url}")
 
-    def describe_unlistenable(error: OSError) -> str:
-        return f"Can't listen on {listen}: {error.strerror or error}"
-
-    with exit_on(OSError, message=describe_unlistenable), contextlib.suppress(KeyboardInterrupt):
+    with (
+        exit_on(OSError, message=functools.partial(word_unlistenable, listen)),
+        contextlib.suppress(KeyboardInterrupt),
+    ):
         asyncio.run(serve_web(config, opener, announce))

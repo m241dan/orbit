@@ -1,5 +1,6 @@
 import asyncio
 import contextlib
+import functools
 import socket
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -18,6 +19,7 @@ from orbit.agent.api import (
     serve_gateway,
 )
 from orbit.cli.errors import exit_on, refuse
+from orbit.wording import word_unlistenable
 
 EgressListenOption = Annotated[
     str,
@@ -111,8 +113,5 @@ def _serve(
 
 
 def _open(listening: _Listening) -> socket.socket:
-    def describe_unlistenable(error: OSError) -> str:
-        return f"Can't listen on {listening.given}: {error.strerror or error}"
-
-    with exit_on(OSError, message=describe_unlistenable):
+    with exit_on(OSError, message=functools.partial(word_unlistenable, listening.given)):
         return open_listener(listening.listen)

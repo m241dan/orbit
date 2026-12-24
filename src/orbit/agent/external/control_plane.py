@@ -52,7 +52,7 @@ from orbit.protocol import (
 )
 from orbit.protocol.transport import netloc
 from orbit.tracing import Span, Telemetry
-from orbit.wording import keep_head_bytes
+from orbit.wording import keep_head_bytes, word_os_error
 
 UNAUTHORIZED_BODY = "Send the token in orbit's token file as Authorization: Bearer <token>."
 
@@ -254,7 +254,7 @@ class ControlPlaneServer:
             family = socket.AF_INET6 if ":" in host else socket.AF_INET
             sock = socket.create_server((host, port), family=family)
         except OSError as exc:
-            raise ListenFailed(host, port, exc.strerror or str(exc)) from None
+            raise ListenFailed(host, port, word_os_error(exc)) from None
         try:
             url = ws_url(host, sock.getsockname()[1], self._settings.secure)
             server = EmbeddedServer(self._config())

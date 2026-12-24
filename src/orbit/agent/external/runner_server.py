@@ -82,6 +82,7 @@ from orbit.agent.external.runner_wire import (
 from orbit.agent.external.whole_files import write_whole
 from orbit.execution.cancelling import stop_all
 from orbit.execution.crew import Crew
+from orbit.wording import word_os_error
 
 SOCKET_MODE = 0o600
 
@@ -304,7 +305,7 @@ async def _write_registries(text: str, registries: Registries) -> Outcome:
             try:
                 await asyncio.to_thread(_write_drop_in, path, text)
             except OSError as error:
-                return FailedFrame(message=f"Can't write {path}: {error.strerror or error}")
+                return FailedFrame(message=f"Can't write {path}: {word_os_error(error)}")
             return DoneFrame()
         case _:
             assert_never(registries)

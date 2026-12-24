@@ -14,6 +14,7 @@ from orbit.agent.domain.credentials import (
     word_unreadable,
 )
 from orbit.protocol.privacy import can_others_write, is_too_open
+from orbit.wording import word_os_error
 
 
 class CredentialsFile:
@@ -54,7 +55,7 @@ class CredentialsFile:
             return None
         except OSError as exc:
             raise CredentialsUnreadable(
-                word_unreadable(str(self.path), exc.strerror or "")
+                word_unreadable(str(self.path), word_os_error(exc))
             ) from None
 
     def _check_private(self, file_mode: int) -> None:

@@ -122,3 +122,11 @@ def keep_ends(text: str, limit_bytes: int, setting: str) -> str:
     return join_ends(
         encoded[:half], len(encoded) - 2 * half, encoded[len(encoded) - half :], setting
     )
+
+
+def word_os_error(error: OSError) -> str:
+    return error.strerror or str(error)
+
+
+def word_unlistenable(where: str, error: OSError) -> str:
+    return f"Can't listen on {where}: {word_os_error(error)}"

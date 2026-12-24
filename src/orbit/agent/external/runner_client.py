@@ -68,6 +68,7 @@ from orbit.agent.external.runner_wire import (
     parse_runner_frame,
 )
 from orbit.execution.cancelling import stop_all
+from orbit.wording import word_os_error
 
 END_WAIT = 10
 
@@ -233,7 +234,7 @@ class RunnerClient:
             return await asyncio.open_unix_connection(str(self._socket_path), limit=MAX_LINE)
         except OSError as error:
             raise RuntimeFailed(
-                f"The runner isn't answering at {self._socket_path}: {error.strerror or error}"
+                f"The runner isn't answering at {self._socket_path}: {word_os_error(error)}"
             ) from None
 
 

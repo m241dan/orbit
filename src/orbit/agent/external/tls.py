@@ -17,6 +17,7 @@ from orbit.agent.domain.server import (
 from orbit.agent.external import tls_messages
 from orbit.protocol.privacy import is_too_open
 from orbit.protocol.transport import is_loopback
+from orbit.wording import word_os_error
 
 
 class TlsError(Exception):
@@ -61,7 +62,7 @@ def _check_key(path: Path) -> None:
         mode = path.stat().st_mode
         data = path.read_bytes()
     except OSError as exc:
-        raise TlsError(_unreadable(path, exc.strerror or str(exc))) from None
+        raise TlsError(_unreadable(path, word_os_error(exc))) from None
     if is_too_open(mode):
         raise TlsError(tls_messages.KEY_READABLE.format(path=path))
     try:
@@ -89,7 +90,7 @@ def _certificate(path: Path) -> x509.Certificate:
     try:
         return x509.load_pem_x509_certificate(path.read_bytes())
     except OSError as exc:
-        raise TlsError(_unreadable(path, exc.strerror or str(exc))) from None
+        raise TlsError(_unreadable(path, word_os_error(exc))) from None
     except ValueError:
         raise TlsError(_unreadable(path, "not a PEM certificate")) from None
 

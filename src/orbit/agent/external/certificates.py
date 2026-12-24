@@ -18,7 +18,7 @@ from orbit.agent.domain.certificate_names import list_server_names
 from orbit.agent.domain.client_bundle import BundledFile, client_bundle
 from orbit.agent.domain.server import client_fingerprint
 from orbit.agent.external.whole_files import PRIVATE, replacing, write_whole
-from orbit.wording import keep_head_bytes
+from orbit.wording import keep_head_bytes, word_os_error
 
 type PrivateKey = ed25519.Ed25519PrivateKey | ec.EllipticCurvePrivateKey
 
@@ -178,7 +178,7 @@ def write_bundle(path: Path, files: Iterable[BundledFile]) -> None:
             tar.flush()
             os.fsync(tar.fileno())
     except OSError as exc:
-        reason = exc.strerror or str(exc)
+        reason = word_os_error(exc)
         directory = path.absolute().parent
         message = CANT_WRITE_BUNDLE.format(path=path, reason=reason, directory=directory)
         raise CertificateError(message) from None
@@ -244,7 +244,7 @@ def _read(path: Path) -> bytes:
     try:
         return path.read_bytes()
     except OSError as exc:
-        reason = exc.strerror or str(exc)
+        reason = word_os_error(exc)
         raise CertificateError(CANT_READ.format(path=path, reason=reason)) from None
 
 
@@ -429,7 +429,7 @@ class CertsDir:
             path.parent.mkdir(mode=0o700, exist_ok=True)
             write_whole(path, pem, mode)
         except OSError as exc:
-            reason = exc.strerror or str(exc)
+            reason = word_os_error(exc)
             message = CANT_WRITE.format(path=path, reason=reason, directory=self.path)
             raise CertificateError(message) from None
 
@@ -441,7 +441,7 @@ class CertsDir:
             try:
                 os.replace(path, old / path.name)
             except OSError as exc:
-                reason = exc.strerror or str(exc)
+                reason = word_os_error(exc)
                 message = CANT_MOVE.format(path=path, old=old, reason=reason, directory=self.path)
                 raise CertificateError(message) from None
         return old
@@ -457,6 +457,6 @@ class CertsDir:
             except FileExistsError:
                 count += 1
             except OSError as exc:
-                reason = exc.strerror or str(exc)
+                reason = word_os_error(exc)
                 message = CANT_MAKE.format(path=old, reason=reason, directory=self.path)
                 raise CertificateError(message) from None
