@@ -2,6 +2,7 @@
 
 ## 2026-12-24
 
+- Orbit's own habitat runs the unit tests on five workers instead of four ([Running orbit in a container](serving/container.md)): under a check's 4 GB they took 70 s instead of 94 s, at a peak of 3.3 GB. Six took 63 s and left too little room, at 3.7 GB.
 - The tests of the adapters, the runner, the CLI and the headless jobs are fewer: a refusal or an error's words are tested where the rule is, with one test at each place that must apply it, each checked by breaking the code on purpose. The stand-in Podman and the telemetry, MCP host and egress tests are quicker, and tests now guard two rules none did: the egress relay's timeout, and that a landing's trigger without `review-rounds` books no task into the review due ([Triggers](triggers/triggers.md)).
 - The backend's domain and application tests are fewer: 83 that another test already covers go, each shown to by breaking the code on purpose, and the trigger refusals, the reviews booked on load and the batch start, update and event rules become tables. What Orbit does is unchanged.
 - The contract tests take under half the time and hold the same rules ([Code types](development/code-types.md), [Setup](development/setup.md)): six of them parse only the files whose text could break their rule, and ruff's `TID251` (banned-api) now refuses an import of `orbit.agent.api` under `tests/`, in place of a contract. The empty allowlists `UNIT_SUFFIXED_ALLOWED` and `WEB_NAMES_KEPT` go, with the wildcard matching no import contract used and the test helpers no test called.

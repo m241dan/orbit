@@ -59,8 +59,9 @@ RUN npm exec --yes -- playwright@1.65.2 install-deps chromium \
 # The browser goes in web/node_modules rather than a home: a habitat's setup and checks each run in
 # a container of their own, sharing only the checkout.
 ENV PLAYWRIGHT_BROWSERS_PATH=0
-# Four test workers rather than two per CPU: each grows to some 700 MB, and a check has 4 GB.
-ENV PYTEST_XDIST_AUTO_NUM_WORKERS=4
+# Five test workers rather than two per CPU: a check has 4 GB, of which five took 3.3 at their
+# peak and six 3.7.
+ENV PYTEST_XDIST_AUTO_NUM_WORKERS=5
 
 # The Python the checks run on: the build uv installs, which uv then makes each worktree's
 # environment on. It ran orbit's unit tests in 269 s where this image's own Python, built with a

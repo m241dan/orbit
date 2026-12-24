@@ -1062,7 +1062,7 @@ def test_the_toolchain_keeps_playwrights_browser_in_the_worktree() -> None:
 def test_the_toolchain_has_npx_and_as_many_test_workers_as_a_checks_memory_holds() -> None:
     body = named_stage(CONTAINERFILE, "toolchain").body
     assert any(run.endswith("npx-cli.js /usr/local/bin/npx") for run in stage_runs(body))
-    assert "PYTEST_XDIST_AUTO_NUM_WORKERS=4" in [
+    assert "PYTEST_XDIST_AUTO_NUM_WORKERS=5" in [
         step.arguments.strip() for step in instructions(body) if step.keyword == "ENV"
     ]
 
