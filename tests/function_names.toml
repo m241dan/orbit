@@ -1615,7 +1615,6 @@ nouns = [
     "orbit.agent.external.sqlite_batches:listed",
     "orbit.agent.external.sqlite_errors:error_kind",
     "orbit.agent.external.sqlite_log:_decoded",
-    "orbit.agent.external.sqlite_log:_event_row",
     "orbit.agent.external.sqlite_log:_json_rows",
     "orbit.agent.external.sqlite_log:after",
     "orbit.agent.external.sqlite_log:before",

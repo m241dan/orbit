@@ -5,15 +5,23 @@ from dataclasses import dataclass
 
 from orbit.agent.domain.replay import ROLE_NAMING_FIELDS, LogBounds, LogPage, PagedRole
 from orbit.agent.external.sqlite_schema import transaction
+from orbit.agent.external.task_versions import (
+    LogKey,
+    TaskList,
+    drop_unlisted,
+    keep_versions,
+    restore_list,
+    split_list,
+)
 from orbit.protocol import (
     UNREPLAYED_EVENT_TYPES,
     EventEnvelope,
     ProtocolError,
+    TasksChanged,
     decode_event,
     encode,
 )
 
-type EventRow = tuple[str, str, int, str, str, int]
 type JsonRow = tuple[int, str]
 
 _UNREPLAYED_TYPES = tuple(sorted(UNREPLAYED_EVENT_TYPES))
@@ -88,11 +96,6 @@ def max_seq(connection: sqlite3.Connection) -> int:
     return int(seq)
 
 
-def _event_row(workspace: str, session_id: str, envelope: EventEnvelope) -> EventRow:
-    text = encode(envelope)
-    return (workspace, session_id, envelope.seq, envelope.payload.type, text, len(text.encode()))
-
-
 def _json_rows(cursor: sqlite3.Cursor) -> list[JsonRow]:
     return [(int(seq), str(text)) for seq, text in cursor]
 
@@ -118,15 +121,15 @@ def append(
     """Add ``envelopes`` to the session ``session_id``'s log, but for those whose ``seq`` it holds
     already, in one transaction; returns how many it added and the highest ``seq`` among
     ``envelopes``, 0 when there's none."""
-    rows = [_event_row(workspace, session_id, envelope) for envelope in envelopes]
+    key = (workspace, session_id)
     highest = max([0, *(envelope.seq for envelope in envelopes)])
     with transaction(connection):
-        inserted = [row for row in rows if _insert_event(connection, row)]
-        added = sum(row[5] for row in inserted)
+        sizes = [_insert_event(connection, key, envelope) for envelope in envelopes]
+        inserted = [size for size in sizes if size is not None]
         connection.execute(
             """INSERT INTO logs (workspace_id, session_id, size) VALUES (?, ?, ?)
             ON CONFLICT (workspace_id, session_id) DO UPDATE SET size = size + excluded.size""",
-            (workspace, session_id, added),
+            (*key, sum(inserted)),
         )
         reserve(connection, highest)
     return len(inserted), highest
@@ -138,13 +141,35 @@ def reserve(connection: sqlite3.Connection, seq: int) -> None:
     connection.execute("UPDATE high_water SET seq = max(seq, ?)", (seq,))
 
 
-def _insert_event(connection: sqlite3.Connection, row: EventRow) -> bool:
+def _insert_event(
+    connection: sqlite3.Connection, key: LogKey, envelope: EventEnvelope
+) -> int | None:
+    """The bytes it added, or None when the log holds the event's ``seq`` already."""
+    payload = envelope.payload
+    split = split_list(envelope, payload) if isinstance(payload, TasksChanged) else None
+    text = encode(envelope) if split is None else split.shell
+    size = len(text.encode())
+    row = (*key, envelope.seq)
     cursor = connection.execute(
         """INSERT INTO events (workspace_id, session_id, seq, type, json, size)
         VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING""",
-        row,
+        (*row, payload.type, text, size),
     )
-    return cursor.rowcount > 0
+    if cursor.rowcount == 0:
+        return None
+    return size if split is None else size + _list_versions(connection, row, split)
+
+
+def _list_versions(
+    connection: sqlite3.Connection, row: tuple[str, str, int], split: TaskList
+) -> int:
+    version_ids, added = keep_versions(connection, row[:2], split.tasks)
+    connection.execute(
+        """UPDATE events SET version_ids = ?, size = size + ?
+        WHERE workspace_id = ? AND session_id = ? AND seq = ?""",
+        (version_ids, len(version_ids), *row),
+    )
+    return len(version_ids) + added
 
 
 def recent(
@@ -234,11 +259,22 @@ def after(
     """The session ``session_id``'s events after ``after_seq``, oldest first, but for those of types
     this orbit doesn't know."""
     rows = connection.execute(
-        """SELECT seq, json FROM events WHERE workspace_id = ? AND session_id = ? AND seq > ?
-        ORDER BY seq DESC""",
+        """SELECT seq, json, version_ids FROM events
+        WHERE workspace_id = ? AND session_id = ? AND seq > ? ORDER BY seq DESC""",
         (workspace, session_id, after_seq),
-    )
-    return _decoded(_json_rows(rows))
+    ).fetchall()
+    return _decoded([_restore_row(connection, *row) for row in rows])
+
+
+def _restore_row(
+    connection: sqlite3.Connection, seq: int, text: str, version_ids: str | None
+) -> JsonRow:
+    if version_ids is None:
+        return seq, text
+    try:
+        return seq, restore_list(connection, text, version_ids)
+    except ProtocolError as error:
+        raise UndecodableEvent(seq, error) from error
 
 
 def trim(
@@ -266,9 +302,12 @@ def trim(
             "DELETE FROM events WHERE workspace_id = ? AND session_id = ? AND seq <= ?",
             (*key, cut),
         )
+        drop_unlisted(connection, key)
         connection.execute(
             """UPDATE logs SET
                 size = (SELECT coalesce(sum(size), 0) FROM events
+                    WHERE workspace_id = ?1 AND session_id = ?2)
+                    + (SELECT coalesce(sum(length(CAST(json AS BLOB))), 0) FROM task_versions
                     WHERE workspace_id = ?1 AND session_id = ?2),
                 trimmed_seq = coalesce(?3, trimmed_seq)
             WHERE workspace_id = ?1 AND session_id = ?2""",
@@ -333,6 +372,10 @@ def forget_log(connection: sqlite3.Connection, workspace: str, session_id: str) 
     )
     connection.execute(
         "DELETE FROM events WHERE workspace_id = ? AND session_id = ?",
+        (workspace, session_id),
+    )
+    connection.execute(
+        "DELETE FROM task_versions WHERE workspace_id = ? AND session_id = ?",
         (workspace, session_id),
     )
     connection.execute(

@@ -2,6 +2,7 @@
 
 ## 2026-12-24
 
+- The event log keeps each version of a task once, and a `TasksChanged` the ids of the versions it lists, rather than every task whole at each change ([The SQLite store](storage/sqlite-store.md)); each list reads back as it was logged, and those logged before stay as they are.
 - The web app opens a session with its finished tasks' titles rather than their whole prompts ([Tasks](protocol/tasks.md)), 1.1 MB rather than 12.9 MB for 1,369 tasks: `brief_tasks` in `Hello` asks for it, a `Snapshot` and each `HistoryPage` bring the prompts of the tasks their events start, and `ShowTask` brings one whole, as the web app asks before editing a finished task. Nothing stored changes, and a frontend that doesn't ask gets every prompt.
 - The web app pages back to a session's start without a keyboard: a `Load earlier messages` button heads the timeline while earlier events may remain, after a refused page too, and a page added above keeps what you were reading in place ([The conversation](web/conversation.md)).
 - A session keeps its whole history: `session_log_mb` is 0, no limit, by default ([How much the store keeps](storage/storage-settings.md)). Copies of the task list, up to 12 MB each, had filled 88 to 99% of the largest logs, so the 200 MB default deleted old conversation to make room for them.

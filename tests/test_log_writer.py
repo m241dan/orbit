@@ -14,6 +14,7 @@ from orbit.agent.domain.replay import (
 )
 from orbit.agent.domain.storage import StorageSettings
 from orbit.agent.external.sqlite_log import ROLE_SCAN_ROWS
+from orbit.agent.external.task_versions import restore_list
 from orbit.protocol import (
     INTERNAL,
     PROTOCOL_VERSION,
@@ -146,8 +147,9 @@ def kept(sent: Sequence[EventEnvelope]) -> list[EventEnvelope]:
 
 def read_log(state: Path) -> list[EventEnvelope | None]:
     with database(state) as connection:
-        rows = connection.execute("SELECT json FROM events ORDER BY seq").fetchall()
-    return [decode_event(text) for (text,) in rows]
+        rows = connection.execute("SELECT json, version_ids FROM events ORDER BY seq").fetchall()
+        texts = [text if ids is None else restore_list(connection, text, ids) for text, ids in rows]
+    return [decode_event(text) for text in texts]
 
 
 async def test_what_queued_is_written_in_one_append_per_session_in_order() -> None:

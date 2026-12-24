@@ -40,7 +40,8 @@ async def test_appended_events_are_kept_with_their_type_json_and_size_in_bytes(
         ("abc", 2, "tasks_changed"),
     ]
     assert [decode_event(text) for _, _, _, text, _ in rows] == [notice(1, message="café"), tasks]
-    assert [size for *_, size in rows] == [len(text.encode()) for _, _, _, text, _ in rows]
+    noted, listed = (len(text.encode()) for _, _, _, text, _ in rows)
+    assert [size for *_, size in rows] == [noted, listed + len("[]")]
     assert rows[0][4] == len(rows[0][3]) + 1
 
 
@@ -161,7 +162,8 @@ async def test_a_new_database_gets_the_events_table(
         with pytest.raises(sqlite3.IntegrityError):
             for _ in range(2):
                 connection.execute(
-                    "INSERT INTO events VALUES ((SELECT id FROM workspaces), 'a', 1, 't', '{}', 2)"
+                    "INSERT INTO events VALUES "
+                    "((SELECT id FROM workspaces), 'a', 1, 't', '{}', 2, NULL)"
                 )
     assert [name for (name,) in columns] == [
         "workspace_id",
@@ -170,6 +172,7 @@ async def test_a_new_database_gets_the_events_table(
         "type",
         "json",
         "size",
+        "version_ids",
     ]
 
 
@@ -413,7 +416,8 @@ def old_database(
 def insert_events(connection: sqlite3.Connection, rows: list[tuple[str, int, int]]) -> None:
     for session, seq, size in rows:
         connection.execute(
-            "INSERT INTO events VALUES ((SELECT id FROM workspaces), ?, ?, 'notice', '{}', ?)",
+            """INSERT INTO events (workspace_id, session_id, seq, type, json, size)
+            VALUES ((SELECT id FROM workspaces), ?, ?, 'notice', '{}', ?)""",
             (session, seq, size),
         )
 

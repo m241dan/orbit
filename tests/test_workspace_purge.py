@@ -140,6 +140,8 @@ def fill(connection: sqlite3.Connection, table: str, workspace_id: str) -> None:
     each other column."""
     row = {name: FILLER.get(kind, "x") for name, kind in columns(connection, table).items()}
     row["workspace_id"] = workspace_id
+    if table == "task_versions":
+        del row["id"]
     places = ", ".join("?" * len(row))
     connection.execute(f"INSERT INTO {table} ({', '.join(row)}) VALUES ({places})", [*row.values()])
 

@@ -221,6 +221,17 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         "CREATE INDEX peer_messages_pair ON peer_messages (pair_id)",
     ),
     ("CREATE INDEX task_pairs_owner ON task_pairs (owner_workspace_id)",),
+    (
+        """CREATE TABLE task_versions (
+            id INTEGER PRIMARY KEY,
+            workspace_id TEXT NOT NULL REFERENCES workspaces (id),
+            session_id TEXT NOT NULL,
+            digest BLOB NOT NULL,
+            json TEXT NOT NULL,
+            UNIQUE (workspace_id, session_id, digest)
+        )""",
+        "ALTER TABLE events ADD COLUMN version_ids TEXT",
+    ),
 )
 
 

@@ -6,6 +6,7 @@ covers:
   - src/orbit/agent/external/sqlite_store.py
   - src/orbit/agent/external/sqlite_schema.py
   - src/orbit/agent/external/store_startup.py
+  - src/orbit/agent/external/task_versions.py
   - src/orbit/agent/external/workspace_registry.py
 ---
 
@@ -29,6 +30,20 @@ workspaces, the usage ledger, batches and pairs, while each workspace's sessions
 session locks, counts, reports and habitat are reached through its `WorkspaceStore`, from
 `SqliteStore.workspace_view`. A database that can't be opened, or whose schema is newer than this orbit,
 stops orbit before the app starts, with status 2 and a message naming the file and the versions.
+
+Each `TasksChanged` lists every task of its session, so the log keeps a task's text once per
+version of it, in `task_versions`, and the list's row in `events` holds the ids of its versions
+in order, in `version_ids`, and an envelope with no task in its list. The log gives back each list
+as it was logged, letter for letter; those logged before versions were kept have no `version_ids`
+and hold their tasks in their `json`. A version goes
+once no list left holds it, as when the log is trimmed. This reads the tasks of the list logged
+as `seq` 42:
+
+```sql
+SELECT task_versions.json FROM events, json_each(events.version_ids) AS listed
+JOIN task_versions ON task_versions.id = listed.value
+WHERE events.seq = 42 ORDER BY listed.key
+```
 
 `orbit.db` can be read with `sqlite3`, but its schema isn't an API, and writing to it while orbit
 may use it isn't supported. To copy it safely while orbit runs, back it up (see
