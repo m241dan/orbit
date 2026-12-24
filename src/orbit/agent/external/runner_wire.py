@@ -13,11 +13,13 @@ from pydantic import (
     ValidationError,
 )
 
+from orbit.agent.application.ports import ContainerInfo
 from orbit.agent.domain.containers import (
+    BindMount,
     ContainerKind,
     Identity,
-    MountMode,
     NetworkPolicy,
+    RunNetwork,
     TestAccess,
 )
 from orbit.agent.domain.hosts import HIGHEST_PORT
@@ -53,25 +55,15 @@ class _Closed(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True, allow_inf_nan=False)
 
 
-class WireBind(_Closed):
-    source: str
-    target: str
-    mode: MountMode
-
-
-class WireRunNetwork(_Closed):
-    workspace_id: str
-
-
 class WireSpec(_Closed):
     """The maps of a mapped container are the runner's to choose, so a request can't carry any,
     nor bind the test Podman, nor name a network but none or a workspace's run network."""
 
     image: str
     user: str
-    binds: tuple[WireBind, ...] = ()
+    binds: tuple[BindMount, ...] = ()
     env: dict[str, str] = Field(default_factory=dict)
-    network: Literal["none"] | WireRunNetwork
+    network: Literal["none"] | RunNetwork
     memory_mb: int | None = None
     labels: dict[str, str] = Field(default_factory=dict)
     identity: Identity = "image"
@@ -129,7 +121,7 @@ class BuildRequest(_Closed):
     dockerfile: str
     target: str | None = None
     labels: dict[str, str] = Field(default_factory=dict)
-    network: NetworkPolicy | WireRunNetwork = "open"
+    network: NetworkPolicy | RunNetwork = "open"
     build_args: dict[str, str] = Field(default_factory=dict)
 
 
@@ -208,13 +200,6 @@ class SignalFrame(_Closed):
 ClientFrame = Annotated[StdinFrame | CloseStdinFrame | SignalFrame, Field(discriminator="frame")]
 
 
-class WireContainer(_Closed):
-    id: str
-    image: str
-    labels: dict[str, str]
-    state: str
-
-
 class StartedFrame(_Closed):
     frame: Literal["started"] = "started"
     container_id: str
@@ -229,7 +214,7 @@ class StartedPodFrame(_Closed):
 
 class ContainersFrame(_Closed):
     frame: Literal["containers"] = "containers"
-    containers: tuple[WireContainer, ...]
+    containers: tuple[ContainerInfo, ...]
 
 
 class WireProcess(_Closed):

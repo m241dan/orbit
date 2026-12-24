@@ -16,8 +16,6 @@ from orbit.agent.application.ports import (
 from orbit.agent.domain.containers import (
     BuildSpec,
     ContainerSpec,
-    NetworkPolicy,
-    RunNetwork,
 )
 from orbit.agent.domain.memory import Memory, convert_megabytes
 from orbit.agent.domain.registries_conf import RegistryPlan
@@ -60,8 +58,6 @@ from orbit.agent.external.runner_wire import (
     StdoutFrame,
     StopPodRequest,
     StopRequest,
-    WireBind,
-    WireRunNetwork,
     WireSpec,
     describe_invalid,
     encode_frame,
@@ -129,10 +125,7 @@ class RunnerClient:
 
     async def list_containers(self, labels: Mapping[str, str]) -> list[ContainerInfo]:
         answer = await self._ask(ListRequest(request="list", labels=dict(labels)), ContainersFrame)
-        return [
-            ContainerInfo(container.id, container.image, container.labels, container.state)
-            for container in answer.containers
-        ]
+        return list(answer.containers)
 
     async def prune(self, labels: Mapping[str, str]) -> None:
         await self._ask(PruneRequest(request="prune", labels=dict(labels)), DoneFrame)
@@ -151,7 +144,7 @@ class RunnerClient:
             dockerfile=spec.dockerfile,
             target=spec.target,
             labels=dict(spec.labels),
-            network=_build_wire_network(spec.network),
+            network=spec.network,
             build_args=dict(spec.build_args),
         )
         return await self._ask_built(request, on_line)
@@ -429,11 +422,9 @@ def _build_wire_spec(spec: ContainerSpec) -> WireSpec:
     return WireSpec(
         image=spec.image,
         user=spec.user,
-        binds=tuple(
-            WireBind(source=bind.source, target=bind.target, mode=bind.mode) for bind in spec.binds
-        ),
+        binds=spec.binds,
         env=dict(spec.env),
-        network=_build_wire_network(spec.network),
+        network=spec.network,
         memory_mb=None if spec.memory is None else spec.memory.megabytes,
         labels=dict(spec.labels),
         identity=spec.identity,
@@ -441,11 +432,3 @@ def _build_wire_spec(spec: ContainerSpec) -> WireSpec:
         kind=spec.kind,
         test_access=spec.test_access,
     )
-
-
-def _build_wire_network[Policy: NetworkPolicy](
-    network: Policy | RunNetwork,
-) -> Policy | WireRunNetwork:
-    if isinstance(network, RunNetwork):
-        return WireRunNetwork(workspace_id=network.workspace_id)
-    return network

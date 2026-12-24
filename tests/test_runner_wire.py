@@ -1,6 +1,10 @@
+from dataclasses import fields
+
 import pytest
 from pydantic import ValidationError
 
+from orbit.agent.application.ports import ContainerInfo
+from orbit.agent.domain.containers import BindMount, RunNetwork
 from orbit.agent.external.runner_wire import (
     AddSliceRequest,
     BuildRequest,
@@ -8,6 +12,7 @@ from orbit.agent.external.runner_wire import (
     CapacityFrame,
     CapacityRequest,
     ConfigureRegistriesRequest,
+    ContainersFrame,
     DoneFrame,
     ExitedFrame,
     GatewayFrame,
@@ -23,7 +28,6 @@ from orbit.agent.external.runner_wire import (
     StdinFrame,
     StdoutFrame,
     WireProcess,
-    WireRunNetwork,
     encode_frame,
     parse_client_frame,
     parse_request,
@@ -60,7 +64,110 @@ def test_a_start_request_names_a_run_network_by_its_workspace() -> None:
     request = parse_request(line)
 
     assert isinstance(request, StartRequest)
-    assert request.network == WireRunNetwork(workspace_id="w1")
+    assert request.network == RunNetwork("w1")
+
+
+START_LINE = (
+    b'{"image":"d","user":"r",'
+    b'"binds":[{"source":"/s","target":"/t","mode":"writable"}],"env":{},'
+    b'"network":{"workspace_id":"w1"},"memory_mb":null,"labels":{},"identity":"image",'
+    b'"home_files":{},"kind":"other","test_access":"none","request":"start"}\n'
+)
+
+CONTAINERS_LINE = (
+    b'{"frame":"containers","containers":'
+    b'[{"id":"c1","image":"debian","labels":{"orbit.runner":"r1"},"state":"running"}]}\n'
+)
+
+
+def test_a_start_with_binds_and_a_run_network_encodes_to_the_wire_json_and_back() -> None:
+    request = StartRequest(
+        request="start",
+        image="d",
+        user="r",
+        binds=(BindMount("/s", "/t", "writable"),),
+        network=RunNetwork("w1"),
+    )
+
+    assert encode_frame(request) == START_LINE
+    assert parse_request(START_LINE) == request
+
+
+def test_a_container_listing_encodes_to_the_wire_json_and_back() -> None:
+    frame = ContainersFrame(
+        containers=(ContainerInfo("c1", "debian", {"orbit.runner": "r1"}, "running"),)
+    )
+
+    assert encode_frame(frame) == CONTAINERS_LINE
+    assert parse_runner_frame(CONTAINERS_LINE) == frame
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        b'{"source": "/s", "target": "/t", "mode": "writable", "privileged": true}',
+        b'{"source": "/s", "target": "/t", "mode": 1}',
+        b'{"source": "/s", "target": 2, "mode": "writable"}',
+        b'{"source": "/s", "target": "/t"}',
+    ],
+)
+def test_a_start_with_a_bad_bind_is_refused(value: bytes) -> None:
+    line = b'{"request": "start", "image": "d", "user": "r", "network": "none", "binds": [%s]}'
+
+    refused = parse_request(line % value)
+
+    assert isinstance(refused, RefusedFrame)
+    assert refused.reason.startswith("start.binds.0")
+
+
+@pytest.mark.parametrize(
+    "network",
+    [b'{"workspace_id": "w1", "name": "host"}', b'{"workspace_id": 1}', b"{}"],
+)
+def test_a_start_with_a_bad_run_network_is_refused(network: bytes) -> None:
+    line = b'{"request": "start", "image": "d", "user": "r", "network": %s}' % network
+
+    refused = parse_request(line)
+
+    assert isinstance(refused, RefusedFrame)
+    assert refused.reason.startswith("start.network")
+
+
+@pytest.mark.parametrize(
+    "network",
+    [b'{"workspace_id": "w1", "name": "host"}', b'{"workspace_id": 1}', b"{}"],
+)
+def test_a_build_with_a_bad_run_network_is_refused(network: bytes) -> None:
+    line = b'{"request": "build", "context": "/c", "dockerfile": "D", "network": %s}' % network
+
+    refused = parse_request(line)
+
+    assert isinstance(refused, RefusedFrame)
+    assert refused.reason.startswith("build.network")
+
+
+@pytest.mark.parametrize(
+    "container",
+    [
+        b'{"id": "c1", "image": "d", "labels": {}, "state": "running", "extra": "x"}',
+        b'{"id": "c1", "image": "d", "labels": {"a": 1}, "state": "running"}',
+        b'{"id": "c1", "image": "d", "labels": [], "state": "running"}',
+        b'{"id": "c1", "image": "d", "labels": {}}',
+    ],
+)
+def test_a_container_listing_with_a_bad_container_raises(container: bytes) -> None:
+    with pytest.raises(ValidationError):
+        parse_runner_frame(b'{"frame": "containers", "containers": [%s]}' % container)
+
+
+def test_the_wire_dataclasses_have_exactly_the_fields_a_client_may_set() -> None:
+    kinds = (BindMount, RunNetwork, ContainerInfo)
+
+    assert [tuple(field.name for field in fields(kind)) for kind in kinds] == [
+        ("source", "target", "mode"),
+        ("workspace_id",),
+        ("id", "image", "labels", "state"),
+    ]
 
 
 @pytest.mark.parametrize("network", [b'"open"', b'"host"', b'"orbit-run-w1"', b'{"name": "w1"}'])

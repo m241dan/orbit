@@ -4,18 +4,14 @@ import errno
 import os
 import socket
 import stat
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import assert_never
 
-from orbit.agent.application.ports import ContainerInfo
 from orbit.agent.domain.containers import (
-    BindMount,
     BuildSpec,
     ContainerSpec,
-    NetworkPolicy,
-    RunNetwork,
 )
 from orbit.agent.domain.memory import Memory, convert_megabytes
 from orbit.agent.domain.registries_conf import (
@@ -70,9 +66,7 @@ from orbit.agent.external.runner_wire import (
     StdoutFrame,
     StopPodRequest,
     StopRequest,
-    WireContainer,
     WireProcess,
-    WireRunNetwork,
     WireSpec,
     encode_frame,
     parse_client_frame,
@@ -327,7 +321,7 @@ async def _answer_found(
     podman_runner = served.podman_runner
     match request:
         case ListRequest(labels=labels):
-            return _build_containers_frame(await podman_runner.list_containers(labels))
+            return ContainersFrame(containers=tuple(await podman_runner.list_containers(labels)))
         case ProcessesRequest(container_id=container_id):
             return _build_processes_frame(await podman_runner.list_processes(container_id))
         case GatewayRequest():
@@ -422,7 +416,7 @@ async def _run_build(
                 request.dockerfile,
                 request.target,
                 request.labels,
-                _read_network(request.network),
+                request.network,
                 request.build_args,
             )
             image_id = await podman_runner.build(spec, connection.send_output)
@@ -433,15 +427,6 @@ async def _run_build(
         case _:
             assert_never(request)
     return BuiltFrame(image_id=image_id)
-
-
-def _build_containers_frame(infos: Sequence[ContainerInfo]) -> ContainersFrame:
-    return ContainersFrame(
-        containers=tuple(
-            WireContainer(id=info.id, image=info.image, labels=dict(info.labels), state=info.state)
-            for info in infos
-        )
-    )
 
 
 def _build_processes_frame(identities: frozenset[ProcessIdentity]) -> ProcessesFrame:
@@ -457,9 +442,9 @@ def _build_spec(request: WireSpec) -> ContainerSpec:
     return ContainerSpec(
         image=request.image,
         user=request.user,
-        binds=tuple(BindMount(bind.source, bind.target, bind.mode) for bind in request.binds),
+        binds=request.binds,
         env=request.env,
-        network=_read_network(request.network),
+        network=request.network,
         memory=None if request.memory_mb is None else convert_megabytes(request.memory_mb),
         labels=request.labels,
         identity=request.identity,
@@ -467,14 +452,6 @@ def _build_spec(request: WireSpec) -> ContainerSpec:
         kind=request.kind,
         test_access=request.test_access,
     )
-
-
-def _read_network[Policy: NetworkPolicy](
-    network: Policy | WireRunNetwork,
-) -> Policy | RunNetwork:
-    if isinstance(network, WireRunNetwork):
-        return RunNetwork(network.workspace_id)
-    return network
 
 
 async def _run_exec(

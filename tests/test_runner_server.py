@@ -94,6 +94,8 @@ async def test_a_valid_start_is_answered_with_the_containers_id(tmp_path: Path) 
         ({"gidmap": ["0:0:65536"]}, "gidmap"),
         ({"userns": "host"}, "userns"),
         ({"identity": "root"}, "identity"),
+        ({"binds": [{"source": "/s", "target": "/t", "mode": "writable", "rw": 1}]}, "binds"),
+        ({"network": {"workspace_id": "w1", "name": "host"}}, "network"),
     ],
 )
 async def test_a_start_asking_for_more_than_the_wire_allows_is_refused_without_podman(

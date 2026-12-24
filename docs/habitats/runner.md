@@ -408,7 +408,10 @@ Each refusal's reason names the field or value at fault:
 
 - a line that isn't JSON, isn't an object, names an unknown `request`, or is longer than 1 MiB;
 - a field the request doesn't know, such as `privileged`, `cap_add` or `devices`: every model is
-  closed, so there is no field through which a flag could reach Podman;
+  closed, so there is no field through which a flag could reach Podman. A bind, a run network
+  and a listed container are the frozen dataclasses `BindMount`, `RunNetwork` and
+  `ContainerInfo`, which the closed models hold to the same refusals of an unknown or missing
+  key and a wrong type;
 - a `network` other than `none` or a workspace's run network (a `build` may also name `open`),
   `host` and any network's name included; a run network whose workspace id isn't one word of letters, digits and `_.-`
   starting with a letter or digit, or whose runner's id holds a `-` or isn't one word of
