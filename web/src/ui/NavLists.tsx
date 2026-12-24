@@ -26,6 +26,7 @@ import {
   wordAge,
 } from "../view/sessions";
 import { ADD_PATH_LABEL, REMOVE_LABEL, WORKSPACES_TITLE } from "../view/workspaces";
+import { Menu, type MenuControl, type MenuItem } from "./Dropdown";
 import { Icon } from "./Icon";
 import { Kbd } from "./Kbd";
 import { useTicking } from "./ticking";
@@ -43,12 +44,6 @@ export interface NavListActions {
   readonly onRemoveWorkspace: (id: string) => void;
   readonly onAdd: () => void;
   readonly onBatch: (name: string) => void;
-}
-
-interface MenuItem {
-  readonly label: string;
-  readonly act: () => void;
-  readonly disabled: boolean;
 }
 
 /**
@@ -81,6 +76,14 @@ export const NavListing = memo(function NavListing({
 interface Menus {
   readonly open: string | null;
   readonly onMenu: (key: string | null) => void;
+}
+
+function controlMenu(menus: Menus, kind: string, id: string): MenuControl {
+  const key = `${kind} ${id}`;
+  return {
+    open: menus.open === key,
+    onOpen: (open: boolean) => menus.onMenu(open ? key : null),
+  };
 }
 
 function Switcher({
@@ -216,7 +219,13 @@ function SessionItem({
         <span className="label">{row.name}</span>
         {row.active ? <ActivePill /> : <Age lastActive={row.lastActive} now={now} />}
       </button>
-      <RowMenu name={row.name} menuKey={`session ${row.id}`} items={items} menus={menus} />
+      <Menu
+        className="nav-menu"
+        name={row.name}
+        button={{ content: "⋯", className: "nav-more", label: wordActionsFor(row.name) }}
+        items={items}
+        control={controlMenu(menus, "session", row.id)}
+      />
     </li>
   );
 }
@@ -290,7 +299,13 @@ function WorkspaceItem({
           <span className="status running nav-status" role="img" aria-label={RUNNING_LABEL} />
         ) : null}
       </button>
-      <RowMenu name={label} menuKey={`workspace ${id}`} items={items} menus={menus} />
+      <Menu
+        className="nav-menu"
+        name={label}
+        button={{ content: "⋯", className: "nav-more", label: wordActionsFor(label) }}
+        items={items}
+        control={controlMenu(menus, "workspace", id)}
+      />
     </li>
   );
 }
@@ -347,53 +362,5 @@ function BatchItem({
         ))}
       </div>
     </li>
-  );
-}
-
-function RowMenu({
-  name,
-  menuKey,
-  items,
-  menus,
-}: {
-  readonly name: string;
-  readonly menuKey: string;
-  readonly items: readonly MenuItem[];
-  readonly menus: Menus;
-}) {
-  const open = menus.open === menuKey;
-  const choose = (item: MenuItem) => () => {
-    menus.onMenu(null);
-    item.act();
-  };
-  return (
-    <div className="nav-menu">
-      <button
-        type="button"
-        className="nav-more"
-        aria-label={wordActionsFor(name)}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => menus.onMenu(open ? null : menuKey)}
-      >
-        ⋯
-      </button>
-      {open ? (
-        <div className="menu-pop" role="menu" aria-label={name}>
-          {items.map((item) => (
-            <button
-              key={item.label}
-              type="button"
-              className="mi"
-              role="menuitem"
-              disabled={item.disabled}
-              onClick={choose(item)}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-      ) : null}
-    </div>
   );
 }

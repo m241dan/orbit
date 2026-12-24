@@ -36,6 +36,7 @@ import {
   wordTaskMenu,
 } from "../view/tasks";
 import { describeTab, TAB_HEADS, type TaskTab } from "../view/taskTabs";
+import { Menu } from "./Dropdown";
 import { Icon } from "./Icon";
 import { LensStrip } from "./LensStrip";
 import { StatusIcon } from "./StatusIcon";
@@ -542,7 +543,22 @@ function RowActions({
   readonly actions: TaskListActions;
 }) {
   const rowMenu = (
-    <RowMenu id={id} acceptable={acceptable} open={menu} onMenu={onMenu} actions={actions} />
+    <Menu
+      className="task-menu"
+      name={wordTaskMenu(id)}
+      button={{
+        content: "⋯",
+        className: "btn btn-ghost btn-icon btn-sm menu",
+        label: wordTaskActions(id),
+      }}
+      items={[
+        { label: ACCEPT_LABEL, act: () => actions.onAccept(id), disabled: !acceptable },
+        { label: REMOVE_LABEL, act: () => actions.onRemove(id), disabled: false },
+        { label: EDIT_LABEL, act: () => actions.onEdit(id), disabled: false },
+      ]}
+      control={{ open: menu, onOpen: (open) => onMenu(open ? id : null) }}
+      tabIndex={-1}
+    />
   );
   if (!acceptable) {
     return <div className="task-actions">{rowMenu}</div>;
@@ -559,68 +575,6 @@ function RowActions({
         {ACCEPT_LABEL}
       </button>
       {rowMenu}
-    </div>
-  );
-}
-
-interface MenuItem {
-  readonly label: string;
-  readonly act: (id: string) => void;
-  readonly disabled: boolean;
-}
-
-function RowMenu({
-  id,
-  acceptable,
-  open,
-  onMenu,
-  actions,
-}: {
-  readonly id: string;
-  readonly acceptable: boolean;
-  readonly open: boolean;
-  readonly onMenu: (id: string | null) => void;
-  readonly actions: TaskListActions;
-}) {
-  const pick = (item: MenuItem) => () => {
-    onMenu(null);
-    item.act(id);
-  };
-  const items: readonly MenuItem[] = [
-    { label: ACCEPT_LABEL, act: actions.onAccept, disabled: !acceptable },
-    { label: REMOVE_LABEL, act: actions.onRemove, disabled: false },
-    { label: EDIT_LABEL, act: actions.onEdit, disabled: false },
-  ];
-  return (
-    <div className="task-menu">
-      <button
-        type="button"
-        tabIndex={-1}
-        className="btn btn-ghost btn-icon btn-sm menu"
-        aria-label={wordTaskActions(id)}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => onMenu(open ? null : id)}
-      >
-        ⋯
-      </button>
-      {open ? (
-        <div className="menu-pop" role="menu" aria-label={wordTaskMenu(id)}>
-          {items.map((item) => (
-            <button
-              key={item.label}
-              type="button"
-              className="mi"
-              role="menuitem"
-              tabIndex={-1}
-              disabled={item.disabled}
-              onClick={pick(item)}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-      ) : null}
     </div>
   );
 }

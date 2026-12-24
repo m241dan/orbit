@@ -15,6 +15,7 @@ covers:
   - web/src/view/keys.ts
   - web/src/ui/Nav.tsx
   - web/src/ui/NavLists.tsx
+  - web/src/ui/Dropdown.tsx
   - web/src/ui/NavRail.tsx
   - web/src/state/navRail.ts
   - web/src/control/nav-keys.ts
@@ -190,6 +191,9 @@ The top bar's Stop run and sidebar toggle end their tooltips with their keys, na
 keys through), showing them in the tooltip only; Triggers' tooltip is just `Triggers`, and `⋯`'s
 `More: stop turn, reset, release hold`. The items inside those two menus end their tooltips with
 their keys and show them as a `Kbd` badge too (`web/src/ui/Dropdown.tsx`, `web/src/ui/Kbd.tsx`).
+Those menus, the nav rows' `⋯` menus and the task rows' are one `Menu` component, in
+`web/src/ui/Dropdown.tsx`: a top bar menu holds its own open state as a `Dropdown`, closing once
+it is disabled, while the nav lists and the task list each hold which one of their menus is open.
 
 ## Themes
 

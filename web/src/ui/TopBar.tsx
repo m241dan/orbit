@@ -8,7 +8,7 @@ import { CENTRE_VIEWS, VIEWS_LABEL } from "../view/flow/words";
 import { wordKeyedTitle } from "../view/keys";
 import type { RunPill } from "../view/sessions";
 import { ACTIONS_LABEL, MORE_LABEL, MORE_TITLE, TOGGLE_SIDEBAR_LABEL } from "../view/topBar";
-import { Dropdown, type DropdownItem } from "./Dropdown";
+import { Dropdown, type MenuItem } from "./Dropdown";
 import { Icon, type IconName } from "./Icon";
 
 const VIEW_ICONS: Readonly<Record<CentreView, IconName>> = {
@@ -114,7 +114,7 @@ function ViewSwitch({ views }: { readonly views: TopBarViews }) {
 }
 
 function MoreMenu({ actions }: { readonly actions: TopBarActions }) {
-  const items = actions.more.actions.map((action): DropdownItem => {
+  const items = actions.more.actions.map((action): MenuItem => {
     const { label, key, description } = findActionKey(action);
     return {
       id: action,

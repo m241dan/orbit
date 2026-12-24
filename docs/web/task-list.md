@@ -11,6 +11,7 @@ covers:
   - web/src/state/taskRows.ts
   - web/src/control/task-keys.ts
   - web/src/ui/TaskList.tsx
+  - web/src/ui/Dropdown.tsx
   - web/src/ui/LensStrip.tsx
   - web/src/ui/TextDialog.tsx
   - web/src/ui/scrolling.ts
@@ -190,7 +191,8 @@ Each row is drawn as `orbit.css`'s `.task-row`, by the rules in `web/src/view/ta
   at the row's right edge, and a `⋯` button opening the row's menu, for the mouse: `Accept`, disabled
   unless the task is a draft, `Remove` and `Edit`, each doing what `a`, `x` and `enter` do on it. On a
   draft the `⋯` sits under `Accept`, taking no room beside it, so the title wraps only at `Accept`;
-  on other rows it ends the title's line. One menu is open at a time.
+  on other rows it ends the title's line. One menu is open at a time, the list holding which; the
+  menu is the `Menu` the nav's rows and the top bar's menus share (`web/src/ui/Dropdown.tsx`).
 
 The highlighted row carries `aria-current="true"` and the accent tint. On Work, the list ends with
 a dim `New task` row beside its plus icon, which no task's
