@@ -21,7 +21,6 @@ from orbit.agent.api import (
     WorkspaceHost,
     WorkspaceUnavailable,
     name_orbit,
-    read_available_memory,
 )
 from orbit.cli.backend import (
     Backend,
@@ -97,7 +96,6 @@ def serve_workspaces(
                 ledger=store,
                 batches=store,
                 pairs=store,
-                free_memory=read_available_memory,
                 container_capacity=habitat.container_capacity,
                 prune_containers=habitat.prune_containers,
                 configure_registries=habitat.configure_registries,

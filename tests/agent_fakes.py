@@ -21,7 +21,6 @@ from orbit.agent.application.bootstrap_slices import BootstrapSlices
 from orbit.agent.application.check_slots import UNCAPPED
 from orbit.agent.application.coder_slots import CoderSeat, CoderSlots
 from orbit.agent.application.connection import SessionConnection
-from orbit.agent.application.container_memory import UNLIMITED
 from orbit.agent.application.container_steps import ContainerSite, StepImages
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.desk import AgentDesk, Agents
@@ -32,7 +31,6 @@ from orbit.agent.application.handshake import Handshake, HostGreeting
 from orbit.agent.application.lane_runner import LaneRunner, Lanes
 from orbit.agent.application.lanes import OPEN_GATE, Background
 from orbit.agent.application.log_writer import Failed, Overflow
-from orbit.agent.application.memory_gate import MemoryGate, MemorySeat
 from orbit.agent.application.merge_holds import MergeHolds
 from orbit.agent.application.outbox import Outbox
 from orbit.agent.application.page_fetching import PageFetching
@@ -1416,9 +1414,8 @@ def waits_for() -> HabitatWaits:
 
 def beside_for(desk: AgentDesk, tasks: Tasks, **given: Any) -> Beside:
     """What runs beside a work lane a test builds itself: the :class:`Beside` fields ``given``, and
-    for the rest stand-ins that run nothing, leave the gate open, keep memory free and find every
-    role ready."""
-    slots, gate = CoderSlots(), MemoryGate()
+    for the rest stand-ins that run nothing, leave the gate open and find every role ready."""
+    slots = CoderSlots()
     made: dict[str, Any] = {
         "review": None,
         "gate": OPEN_GATE,
@@ -1434,7 +1431,6 @@ def beside_for(desk: AgentDesk, tasks: Tasks, **given: Any) -> Beside:
         "sets": None,
         "holds": None,
         "save": unchanged,
-        "memory": MemorySeat(lambda: gate, WORKSPACE, lambda: "session-1", lambda: UNLIMITED),
         "habitats": None,
         "waits": waits_for(),
         "ready": lambda role: True,

@@ -5,10 +5,8 @@ description: The caps on coders and on check runs going at once across the works
 covers:
   - src/orbit/agent/application/coder_slots.py
   - src/orbit/agent/application/check_slots.py
-  - src/orbit/agent/application/memory_gate.py
   - src/orbit/agent/application/container_memory.py
   - src/orbit/agent/domain/memory.py
-  - src/orbit/agent/external/meminfo.py
   - src/orbit/agent/domain/server.py
 ---
 
@@ -72,9 +70,8 @@ does while it runs.
 Every turn and check run starts a container limited to `[habitats] memory_mb` MB (see
 [Habitat settings](../habitats/settings.md)), so the gate counts those limits rather than the
 machine's free memory: `ContainerMemory` (in `orbit.agent.application.container_memory`), one per
-control plane, gates them. `min_free_memory_gb`, in the same `[server]` table, is still read but
-ignored, as the gate on free memory it set (`MemoryGate`, reading `MemAvailable` in
-`/proc/meminfo`) is never set while containers' limits are counted. A turn,
+control plane, gates them. `min_free_memory_gb`, in the `[server]` table, is accepted and
+ignored: nothing gates runs on the machine's free memory. A turn,
 as [How a turn runs in a container](../habitats/runs.md) says, holds its container's limit from
 just before the container starts until it's removed; a check run (a task's verification, an
 agent's `run_check`, a named set's run, or the habitat builder's proof) holds one, once it holds

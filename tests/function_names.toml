@@ -607,8 +607,6 @@ nouns = [
     "orbit.agent.application.log_writer:LogWriter.trimmed",
     "orbit.agent.application.log_writer:_by_session",
     "orbit.agent.application.log_writer:_without",
-    "orbit.agent.application.memory_gate:_Waiter.at",
-    "orbit.agent.application.memory_gate:_unread",
     "orbit.agent.application.merge_holds:MergeHolds._fixes",
     "orbit.agent.application.merge_holds:MergeHolds._fixing",
     "orbit.agent.application.merge_holds:MergeHolds._subjects",

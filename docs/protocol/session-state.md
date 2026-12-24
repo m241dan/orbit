@@ -23,9 +23,9 @@ Each session in a `Catalog` carries its state as it is when the Catalog is sent:
   `waiting_for_coder` while that task waits for a coder, `waiting_for_checks` of task `task_id`
   while that task's verification or the `run_check` of the agent working on it waits for a
   check run's slot, one per waiting task in line's order, `waiting_for_memory` for each coder's
-  task or check run that holds its slot but waits for free memory, of its task `task_id`, null
-  for a check run no task asked for, with `free_bytes` and `needed_bytes`, the memory free and
-  the server's `min_free_memory_gb` in bytes, a `task_run` of each
+  turn or check run whose container waits for room under the runner's memory capacity, of its
+  task `task_id`, null for a check run no task asked for, with `free_bytes` and `needed_bytes`,
+  the capacity not yet held and the container's limit in bytes, a `task_run` of each
   task running in a
   lane of its own (a lane other than the work lane whose tasks start by themselves, such as a
   custom role's), a `review` of task `task_id`, the task whose work it reviews,

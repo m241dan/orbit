@@ -35,7 +35,6 @@ from orbit.agent.application.failures import command_failure, log_unexpected, ou
 from orbit.agent.application.handshake import HandshakeParts
 from orbit.agent.application.keeper import Clock, local_now
 from orbit.agent.application.leftovers import remove_leftovers
-from orbit.agent.application.memory_gate import MemoryGate
 from orbit.agent.application.outbox import Seqs
 from orbit.agent.application.pair_landings import LandingParts
 from orbit.agent.application.plane_gauges import PlaneGauges
@@ -45,7 +44,6 @@ from orbit.agent.application.ports import (
     FindCapacity,
     PairStore,
     PruneContainers,
-    ReadAvailableMemory,
     SeqMark,
     StoreFailed,
     UsageLedger,
@@ -63,7 +61,6 @@ from orbit.agent.domain.catalog import catalog
 from orbit.agent.domain.command_targets import find_named_task
 from orbit.agent.domain.containers import UNNAMED_ORBIT
 from orbit.agent.domain.listings import LOCAL_BROWSING
-from orbit.agent.domain.memory import Memory, convert_gigabytes
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.workspaces import LOCAL_ONLY, addressed_workspace, served_workspace
@@ -212,10 +209,6 @@ class _ServedHosts:
             await host.hold_auto(session)
 
 
-def _read_no_memory() -> Memory | None:
-    return None
-
-
 @dataclass(frozen=True, kw_only=True)
 class PlaneParts:
     mark: SeqMark | None = None
@@ -224,7 +217,6 @@ class PlaneParts:
     pairs: PairStore | None = None
     clock: Clock = local_now
     sleep: Sleep = sleep_for
-    free_memory: ReadAvailableMemory = _read_no_memory
     container_capacity: FindCapacity | None = None
     prune_containers: PruneContainers | None = None
     configure_registries: ConfigureRegistries | None = None
@@ -264,10 +256,8 @@ class ControlPlane:
         self._clones = Clones(self._events.announce)
         self._coders = CoderSlots(changed=self._check_states)
         self._checks = CheckSlots(changed=self._check_states)
-        self._memory = MemoryGate(parts.free_memory, parts.sleep, self._check_states)
         self._containers = ContainerMemory(parts.container_capacity, self._check_states)
         self._pairs = self._make_pairs(parts)
-        self._container_capacity = parts.container_capacity
         self._prune_containers = parts.prune_containers
         self._configure_registries = parts.configure_registries
         self._orbit_id = parts.orbit_id
@@ -315,7 +305,6 @@ class ControlPlane:
             closing=lambda: self._closing,
             coders=self._coders,
             checks=self._checks,
-            memory=self._memory,
             clones=self._clones,
             browsing=self._browsing,
             serve=self._serve,
@@ -335,7 +324,6 @@ class ControlPlane:
         host.latest_usage = self._latest_usage
         host.coder_slots = self._coders
         host.check_slots = self._checks
-        host.memory_gate = self._memory
         host.container_memory = self._containers
         host.usage_recorded = self._stream.totals_changed
         host.task_pairs = self._pairs
@@ -364,12 +352,6 @@ class ControlPlane:
         """Run at most ``limit`` check runs at once across the workspaces served, or any number
         if it's 0."""
         self._checks.cap(limit)
-
-    def gate_memory(self, gigabytes: float | None) -> None:
-        """Start no coder or check run while less than ``gigabytes`` GB of memory is free, or
-        whatever is free if it's none; nothing while the gate on containers' limits counts."""
-        if self._container_capacity is None:
-            self._memory.set_needed(convert_gigabytes(gigabytes))
 
     def _check_states(self) -> None:
         for host in self._hosts.values():

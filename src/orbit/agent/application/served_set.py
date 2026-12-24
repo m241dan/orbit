@@ -11,7 +11,6 @@ from orbit.agent.application.clones import Clones
 from orbit.agent.application.coder_slots import CoderSlots
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.failures import log_unexpected
-from orbit.agent.application.memory_gate import MemoryGate
 from orbit.agent.application.purge import purge
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.application.workspace_source import WorkspaceSource, WorkspaceUnavailable
@@ -82,7 +81,6 @@ class ServedParts:
     closing: Callable[[], bool]
     coders: CoderSlots
     checks: CheckSlots
-    memory: MemoryGate
     clones: Clones
     browsing: Browsing | None
     serve: Callable[[WorkspaceHost], None]
@@ -235,5 +233,4 @@ class ServedSet:
         self._hosts.pop(host.workspace_id, None)
         self._parts.coders.drop(host.workspace_id)
         self._parts.checks.drop(host.workspace_id)
-        self._parts.memory.drop(host.workspace_id)
         await host.close()

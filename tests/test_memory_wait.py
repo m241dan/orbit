@@ -1,67 +1,21 @@
 import asyncio
-import itertools
-from datetime import timedelta
-from typing import Any
 
-from orbit.agent.application.check_slots import BACKGROUND, CheckSeat
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
-from orbit.agent.application.ports import (
-    ContainerPlace,
-)
 from orbit.agent.application.verifier import Verification
 from orbit.agent.application.workspace_host import WorkspaceHost
-from orbit.agent.domain.memory import MEMORY_RECHECK, Memory, MemoryWait, convert_megabytes
-from orbit.agent.domain.triggers import Trigger
-from orbit.agent.domain.verification import CheckSet, StepOutcome, StepPassed, VerificationStep
-from orbit.protocol import (
-    OVERVIEW,
-    Activity,
-    AddTask,
-    CancelTurn,
-    FireTrigger,
-    NewSession,
-    RemoveTask,
-    RemoveWorkspace,
-    RunTasks,
-    SessionStateChanged,
-    TaskSpec,
-    TurnEndReason,
-)
-from tests.agent_fakes import (
-    STEP,
-    TRIGGERS,
-    Call,
-    FakeTree,
-    Script,
-    Steps,
-    board_of,
-    build_host,
-)
-from tests.connection_helpers import joined, say, taken
-from tests.memory_fakes import GB, FakeMemory, MovedClock, wait_in_bytes
-from tests.plane_fakes import FakeSource, checks_running, coders_running, idle, payloads
+from orbit.agent.domain.memory import Memory, convert_megabytes
+from orbit.protocol import Activity, SessionStateChanged
+from tests.agent_fakes import STEP, Steps, build_host
+from tests.connection_helpers import joined, taken
+from tests.memory_fakes import wait_in_bytes
+from tests.plane_fakes import payloads
 from tests.waiting import eventually
 
-LOW = 1_200_000_000
+LIMIT = convert_megabytes(4096)
 
 
-class Started:
-    """Note each start in ``count``, then wait for ``gate`` before claiming the task done."""
-
-    def __init__(self) -> None:
-        self.count = 0
-        self.gate = asyncio.Event()
-
-    async def play(self, call: Call) -> TurnEndReason:
-        self.count += 1
-        await self.gate.wait()
-        await call("get_task")
-        await call("complete_task", summary="done")
-        return "completed"
-
-
-def workspace(steps: Steps, *scripts: Script) -> WorkspaceHost:
+def workspace(steps: Steps) -> WorkspaceHost:
     ids = iter(range(1, 10))
     parts = {
         "workspace": "/src/a",
@@ -69,27 +23,8 @@ def workspace(steps: Steps, *scripts: Script) -> WorkspaceHost:
         "new_id": lambda: f"a-{next(ids)}",
         "verification": Verification(steps),
     }
-    host, _ = build_host(
-        *scripts, root="/src/a", tokens="a-token", task_checks=(STEP,), parts=parts
-    )
+    host, _ = build_host(root="/src/a", tokens="a-token", task_checks=(STEP,), parts=parts)
     return host
-
-
-def gated(
-    host: WorkspaceHost, memory: FakeMemory, clock: MovedClock, gigabytes: float | None = 2
-) -> ControlPlane:
-    plane = ControlPlane([host], parts=PlaneParts(free_memory=memory.read, sleep=clock.sleep))
-    plane.gate_memory(gigabytes)
-    return plane
-
-
-async def runs(connection: SessionConnection) -> None:
-    await say(connection, "add", AddTask(task=TaskSpec(prompt="Add a flag.")))
-    await say(connection, "run", RunTasks())
-
-
-def first_task(host: WorkspaceHost) -> str:
-    return board_of(host).tasks[0].id
 
 
 def told_activity(connection: SessionConnection) -> tuple[Activity, ...]:
@@ -97,249 +32,8 @@ def told_activity(connection: SessionConnection) -> tuple[Activity, ...]:
     return [event for event in events if isinstance(event, SessionStateChanged)][-1].activity
 
 
-async def test_a_coders_task_waits_for_memory_then_starts_once_enough_is_free() -> None:
-    started, memory, clock = Started(), FakeMemory(LOW), MovedClock()
-    host = workspace(Steps(True), started.play)
-    plane = gated(host, memory, clock)
-    connection = await joined(plane, host=host)
-    taken(connection)
-    await runs(connection)
-    await eventually(lambda: clock.sleeping == 1)
-
-    task_id = first_task(host)
-    assert host.activity.waiting_for_memory == (wait_in_bytes(task_id, LOW, 2 * GB),)
-    wait = Activity(kind="waiting_for_memory", task_id=task_id, free_bytes=LOW, needed_bytes=2 * GB)
-    assert wait in told_activity(connection)
-    assert coders_running(plane) == 1
-    assert started.count == 0
-    memory.free = 3 * GB
-    clock.move(timedelta(seconds=5))
-    await eventually(lambda: started.count == 1)
-    assert not host.activity.waiting_for_memory
-    started.gate.set()
-    await asyncio.wait_for(idle(connection), 5)
-    assert [state.status for state in board_of(host).tasks] == ["completed"]
-    await plane.close()
-
-
-async def test_a_check_run_waits_for_memory_holding_its_slot_then_runs() -> None:
-    started, memory, clock = Started(), FakeMemory(3 * GB), MovedClock()
-    steps = Steps(True)
-    host = workspace(steps, started.play)
-    plane = gated(host, memory, clock)
-    connection = await joined(plane, host=host)
-    await runs(connection)
-    await eventually(lambda: started.count == 1)
-    memory.free = LOW
-    started.gate.set()
-    await eventually(lambda: clock.sleeping == 1)
-
-    task_id = first_task(host)
-    assert host.activity.waiting_for_memory == (wait_in_bytes(task_id, LOW, 2 * GB),)
-    assert checks_running(plane) == 1
-    assert steps.runs == []
-    memory.free = 3 * GB
-    clock.move(timedelta(seconds=5))
-    await asyncio.wait_for(idle(connection), 5)
-    assert steps.runs == [STEP.name]
-    assert checks_running(plane) == 0
-    assert [state.status for state in board_of(host).tasks] == ["completed"]
-    await plane.close()
-
-
-async def test_removing_a_task_waiting_for_memory_frees_its_slot_and_starts_nothing() -> None:
-    started, memory, clock = Started(), FakeMemory(LOW), MovedClock()
-    host = workspace(Steps(), started.play)
-    plane = gated(host, memory, clock)
-    connection = await joined(plane, host=host)
-    await runs(connection)
-    await eventually(lambda: clock.sleeping == 1)
-
-    await say(connection, "remove", RemoveTask(task_id=first_task(host)))
-
-    await asyncio.wait_for(idle(connection), 5)
-    assert coders_running(plane) == 0
-    assert not host.activity.waiting_for_memory
-    assert started.count == 0
-    await plane.close()
-
-
-async def test_stopping_a_run_waiting_for_memory_frees_its_slot_and_starts_nothing() -> None:
-    started, memory, clock = Started(), FakeMemory(LOW), MovedClock()
-    host = workspace(Steps(), started.play)
-    plane = gated(host, memory, clock)
-    connection = await joined(plane, host=host)
-    await runs(connection)
-    await eventually(lambda: clock.sleeping == 1)
-
-    await say(connection, "cancel", CancelTurn())
-
-    await asyncio.wait_for(idle(connection), 5)
-    assert coders_running(plane) == 0
-    assert not host.activity.waiting_for_memory
-    assert [state.status for state in board_of(host).tasks] == ["pending"]
-    assert started.count == 0
-    await plane.close()
-
-
-async def test_stopping_the_work_lane_keeps_another_lanes_check_waiting_for_memory() -> None:
-    started, memory, clock = Started(), FakeMemory(LOW), MovedClock()
-    steps = Steps(True)
-    host = workspace(steps, started.play)
-    plane = gated(host, memory, clock)
-    connection = await joined(plane, host=host)
-    await runs(connection)
-    await eventually(lambda: clock.sleeping == 1)
-    seat = CheckSeat(
-        lambda: host.check_slots, "a", lambda: host.saved_session.id, lambda: host.memory_gate
-    )
-
-    async def check() -> StepOutcome:
-        async with seat.hold("review-1"):
-            return await steps(STEP, "/src/a", ContainerPlace("local-1", "/src/a"))
-
-    reviewing = asyncio.create_task(check())
-    await eventually(lambda: len(host.activity.waiting_for_memory) == 2)
-
-    await say(connection, "cancel", CancelTurn())
-
-    await asyncio.wait_for(idle(connection), 5)
-    assert coders_running(plane) == 0
-    assert host.activity.waiting_for_memory == (wait_in_bytes("review-1", LOW, 2 * GB),)
-    memory.free = 3 * GB
-    clock.move(timedelta(seconds=5))
-    assert isinstance(await asyncio.wait_for(reviewing, 5), StepPassed)
-    assert steps.runs == [STEP.name]
-    assert started.count == 0
-    await plane.close()
-
-
-async def test_switching_sessions_ends_the_waits_for_memory_of_the_session_left() -> None:
-    memory, clock = FakeMemory(LOW), MovedClock()
-    host = workspace(Steps())
-    plane = gated(host, memory, clock)
-    connection = await joined(plane, host=host)
-    left = asyncio.create_task(host.memory_gate.wait("a", host.saved_session.id, "t1"))
-    await eventually(lambda: clock.sleeping == 1)
-
-    await say(connection, "new", NewSession())
-
-    assert await asyncio.wait_for(left, 5) is False
-    assert not host.activity.waiting_for_memory
-    await plane.close()
-
-
-async def test_without_a_gate_a_task_starts_whatever_memory_is_free() -> None:
-    started, memory, clock = Started(), FakeMemory(LOW), MovedClock()
-    host = workspace(Steps(True), started.play)
-    plane = gated(host, memory, clock, gigabytes=None)
-    connection = await joined(plane, host=host)
-    await runs(connection)
-
-    await eventually(lambda: started.count == 1)
-    started.gate.set()
-    await asyncio.wait_for(idle(connection), 5)
-    assert clock.slept == []
-    await plane.close()
-
-
-SLOW = CheckSet("slow", (VerificationStep("Soak", ("soak",), "slow"),))
-
-RUN_SLOW = Trigger(on="manual", checks="slow", manual=True, label="Slow checks")
-"""Configured under a built-in trigger's name, ``overview``, as only those fire by hand."""
-
-
-def background_workspace(steps: Steps, **options: Any) -> WorkspaceHost:
-    ids = itertools.count(1)
-    parts = {
-        "workspace": "/src/a",
-        "workspace_id": "a",
-        "new_id": lambda: f"a-{next(ids)}",
-        "verification": Verification(steps),
-    }
-    host, _ = build_host(
-        root="/src/a",
-        tokens="a-token",
-        task_checks=(STEP,),
-        tree=FakeTree(),
-        parts=parts,
-        **options,
-    )
-    return host
-
-
-def background_waits(host: WorkspaceHost) -> tuple[MemoryWait, ...]:
-    return host.memory_gate.find_waits(host.workspace_id, BACKGROUND)
-
-
-async def test_a_sets_run_waits_for_memory_holding_its_slot_then_runs() -> None:
-    memory, clock = FakeMemory(LOW), MovedClock()
-    steps = Steps(True)
-    triggers = {**TRIGGERS, OVERVIEW: RUN_SLOW}
-    host = background_workspace(steps, sets=(SLOW,), triggers=triggers)
-    plane = gated(host, memory, clock)
-    connection = await joined(plane, host=host)
-    await say(connection, "fire", FireTrigger(trigger=OVERVIEW))
-    await eventually(lambda: clock.sleeping == 1)
-
-    assert clock.slept == [MEMORY_RECHECK]
-    assert steps.runs == []
-    assert checks_running(plane) == 1
-    assert background_waits(host) == (wait_in_bytes(None, LOW, 2 * GB),)
-    memory.free = 3 * GB
-    clock.move(MEMORY_RECHECK)
-    await eventually(lambda: steps.runs == ["Soak"])
-    await eventually(lambda: checks_running(plane) == 0)
-    assert background_waits(host) == ()
-    await plane.close()
-
-
-async def test_removing_a_workspace_ends_its_background_runs_wait_for_memory() -> None:
-    memory, clock = FakeMemory(LOW), MovedClock()
-    steps = Steps(True)
-    triggers = {**TRIGGERS, OVERVIEW: RUN_SLOW}
-    host = background_workspace(steps, sets=(SLOW,), triggers=triggers)
-    plane = ControlPlane(
-        [host],
-        workspaces=FakeSource(),
-        parts=PlaneParts(free_memory=memory.read, sleep=clock.sleep),
-    )
-    plane.gate_memory(2)
-    connection = await joined(plane, host=host)
-    await say(connection, "fire", FireTrigger(trigger=OVERVIEW))
-    await eventually(lambda: clock.sleeping == 1)
-
-    await say(connection, "remove", RemoveWorkspace(workspace="a"))
-
-    await eventually(lambda: clock.sleeping == 0)
-    assert host.closing
-    assert background_waits(host) == ()
-    assert checks_running(plane) == 0
-    memory.free = 3 * GB
-    clock.move(MEMORY_RECHECK)
-    assert steps.runs == []
-    await plane.close()
-
-
-LIMIT = convert_megabytes(4096)
-
-
 async def capacity_of_4096() -> Memory:
     return LIMIT
-
-
-async def test_with_habitats_the_free_memory_gate_is_left_unset() -> None:
-    memory, clock = FakeMemory(LOW), MovedClock()
-    host = workspace(Steps())
-    parts = PlaneParts(
-        free_memory=memory.read, sleep=clock.sleep, container_capacity=capacity_of_4096
-    )
-    plane = ControlPlane([host], parts=parts)
-    plane.gate_memory(2)
-
-    assert await host.memory_gate.wait("a", host.saved_session.id, "t1")
-    assert clock.slept == []
-    await plane.close()
 
 
 async def test_a_containers_wait_for_its_limit_is_told_in_its_sessions_activity() -> None:

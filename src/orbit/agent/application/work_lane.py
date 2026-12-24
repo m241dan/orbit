@@ -13,7 +13,6 @@ from orbit.agent.application.habitat_waits import HabitatWaits
 from orbit.agent.application.landing import Lander, Landing, Refusal, RefuseChanges, Stacked
 from orbit.agent.application.lane_runner import runtime_stop
 from orbit.agent.application.lanes import Background, SessionGate, StoppableRun
-from orbit.agent.application.memory_gate import MemorySeat
 from orbit.agent.application.merge_holds import MergeHolds
 from orbit.agent.application.outcomes import Outcome, UserStop, ended, run_task_to_end
 from orbit.agent.application.ports import ChecksUnreadable, CoderTree, TreeFailed
@@ -66,7 +65,6 @@ from orbit.agent.domain.verification import (
     fix_prompt,
 )
 from orbit.execution.cancelling import stop, waited_out
-from orbit.execution.racing import Interrupted, run_unless
 from orbit.protocol import (
     CHECKS_EXHAUSTED,
     CUT_SHORT_STATUSES,
@@ -102,7 +100,6 @@ class Beside:
     sets: SetRuns | None
     holds: MergeHolds | None
     save: Changed
-    memory: MemorySeat
     habitats: HabitatRebuilds | None
     waits: HabitatWaits
     ready: Callable[[str], bool]
@@ -164,7 +161,6 @@ class WorkLane:
         self._sets = beside.sets
         self._holds = beside.holds
         self._save = beside.save
-        self._memory = beside.memory
         self._habitats = beside.habitats
         self._waits = beside.waits
         self._waiting_in_tree: list[_Waiting] = []
@@ -181,7 +177,6 @@ class WorkLane:
         self._running = False
         self._agent = StoppableRun[Outcome]()
         self._current: str | None = None
-        self._short_of_memory: str | None = None
         self._stopped_at: str | None = None
         self._runtime_stop: RuntimeStop | None = None
 
@@ -253,14 +248,12 @@ class WorkLane:
                 await mail.note_parked(pairing)
 
     def stopped_by_user(self) -> bool:
-        """Cancel the agent's run of the task going and run no other, ending its task's wait for
-        memory but not the session's other runs'; returns whether a run was going."""
+        """Cancel the agent's run of the task going and run no other; returns whether a run was
+        going."""
         if not self._running:
             return False
         self._agent.stop()
         self._coders.drop()
-        if self._short_of_memory is not None:
-            self._memory.drop(self._short_of_memory)
         return True
 
     @property
@@ -344,27 +337,7 @@ class WorkLane:
         if not self._takes_slot(task_id):
             self._unseat()
             return "seated"
-        coders = self._coders
-        seating: Seating = (
-            "seated" if self._holds_coder_slot else await self._wait_in_line(coders, tried)
-        )
-        if seating != "seated":
-            return seating
-        return await self._wait_for_memory(self._memory, task_id, tried)
-
-    async def _wait_for_memory(self, memory: MemorySeat, task_id: str, tried: set[str]) -> Seating:
-        self._short_of_memory = task_id
-        try:
-            raced = await run_unless(memory.wait(task_id), self._leave_board(task_id, tried))
-        finally:
-            self._short_of_memory = None
-        if isinstance(raced, Interrupted):
-            return "unneeded"
-        return "seated" if raced.result else "dropped"
-
-    async def _leave_board(self, task_id: str, tried: set[str]) -> None:
-        while self.next_work(tried) == task_id:
-            await self._tasks.moved()
+        return "seated" if self._holds_coder_slot else await self._wait_in_line(self._coders, tried)
 
     async def _wait_in_line(self, coders: CoderSeat, tried: set[str]) -> Seating:
         watch = asyncio.create_task(self._leave_line_unneeded(coders, tried))

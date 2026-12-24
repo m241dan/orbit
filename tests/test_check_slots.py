@@ -3,11 +3,7 @@ import asyncio
 import pytest
 
 from orbit.agent.application.check_slots import BACKGROUND, UNCAPPED, CheckSeat, CheckSlots
-from orbit.agent.application.memory_gate import MemoryGate
 from orbit.agent.domain.activity import CheckPlace
-from orbit.agent.domain.memory import Memory
-from tests.memory_fakes import GB, FakeMemory, MovedClock
-from tests.waiting import eventually
 
 
 async def waiting(slots: CheckSlots, workspace: str, session: str = "s") -> asyncio.Task[bool]:
@@ -110,30 +106,6 @@ async def test_a_seat_whose_place_is_dropped_ends_cancelled_running_nothing() ->
         await held
     assert ran == []
     assert slots.taken == 1
-
-
-async def test_a_seat_whose_wait_for_memory_is_dropped_ends_cancelled_giving_its_slot_back() -> (
-    None
-):
-    slots, clock = CheckSlots(1), MovedClock()
-    gate = MemoryGate(FakeMemory(GB).read, clock.sleep)
-    gate.set_needed(Memory(bytes=2 * GB))
-    seat = CheckSeat(lambda: slots, "b", lambda: "s", lambda: gate)
-    ran: list[str] = []
-
-    async def hold() -> None:
-        async with seat.hold("t1"):
-            ran.append("step")
-
-    held = asyncio.create_task(hold())
-    await eventually(lambda: clock.sleeping == 1)
-    assert slots.taken == 1
-    seat.drop()
-
-    with pytest.raises(asyncio.CancelledError):
-        await held
-    assert ran == []
-    assert slots.taken == 0
 
 
 async def test_the_uncapped_seat_never_waits() -> None:

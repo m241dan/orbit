@@ -1092,6 +1092,17 @@ def test_serve_takes_its_port_from_the_config_file(state: Path, config_dir: Path
     assert not str(frontend.run_file["url"]).endswith(":7433/")
 
 
+def test_serve_starts_with_a_config_setting_the_ignored_free_memory_gate_saying_nothing_of_it(
+    state: Path, config_dir: Path
+) -> None:
+    config_dir.mkdir()
+    (config_dir / "config.toml").write_text("[server]\nport = 0\nmin_free_memory_gb = 4\n")
+    frontend = Frontend(state, config_dir)
+    output = served(frontend)
+    assert "Serving at " in output
+    assert "memory" not in output
+
+
 @pytest.mark.usefixtures("accepting_work")
 def test_serve_with_no_flags_serves_the_workspaces_added_before_resuming_their_sessions(
     project: Path, state: Path, config_dir: Path
@@ -1762,7 +1773,6 @@ class Capped(ControlPlane):
         super().__init__(hosts)
         self.caps: list[int] = []
         self.check_caps: list[int] = []
-        self.memory_gates: list[float | None] = []
 
     def cap_coders(self, limit: int) -> None:
         self.caps.append(limit)
@@ -1771,10 +1781,6 @@ class Capped(ControlPlane):
     def cap_checks(self, limit: int) -> None:
         self.check_caps.append(limit)
         super().cap_checks(limit)
-
-    def gate_memory(self, gigabytes: float | None) -> None:
-        self.memory_gates.append(gigabytes)
-        super().gate_memory(gigabytes)
 
 
 async def test_serve_caps_the_coders_running_at_once_as_its_settings_say(tmp_path: Path) -> None:
@@ -1795,20 +1801,6 @@ async def test_serve_caps_the_check_runs_at_once_as_its_settings_say(tmp_path: P
         await serve._served(parts, None)
 
     assert plane.check_caps == [1]
-
-
-@pytest.mark.parametrize("gigabytes", [2.5, None])
-async def test_serve_gates_on_free_memory_as_its_settings_say(
-    tmp_path: Path, gigabytes: float | None
-) -> None:
-    plane = Capped([StoreGone(parts_for(workspace="/src/a", workspace_id="a"))])
-    settings = ServerSettings(port=0, min_free_memory_gb=gigabytes)
-    parts = replace(serve_parts(plane, tmp_path), settings=settings)
-
-    with pytest.raises(typer.Exit):
-        await serve._served(parts, None)
-
-    assert plane.memory_gates == [gigabytes]
 
 
 def test_serve_traces_with_the_telemetry_configured_and_closes_it_before_stopping(

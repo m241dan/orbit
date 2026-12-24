@@ -155,7 +155,7 @@ from orbit.agent.external.mcp_connectors import TransportConnector
 from orbit.agent.external.mcp_host import McpHost
 from orbit.agent.external.mcp_http import HttpConnector
 from orbit.agent.external.mcp_stdio import StdioConnector, find_mcp_folder
-from orbit.agent.external.meminfo import read_available_memory, read_memory_capacity
+from orbit.agent.external.meminfo import read_memory_capacity
 from orbit.agent.external.page_fetcher import HttpxPageFetcher
 from orbit.agent.external.podman_runner import PodmanFailed, PodmanRunner, RunnerSettings
 from orbit.agent.external.pypdf_reader import PypdfReader
@@ -389,7 +389,6 @@ __all__ = [
     "parse_listen",
     "parse_run_subnets",
     "parse_upstream",
-    "read_available_memory",
     "read_checks",
     "read_config",
     "read_config_sources",

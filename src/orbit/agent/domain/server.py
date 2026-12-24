@@ -133,8 +133,7 @@ class ServerSettings(TlsSettings):
         default=None,
         ge=0,
         allow_inf_nan=False,
-        description="The free memory, in GB, below which no coder or check run starts; no gate"
-        " if unset.",
+        description="Accepted and ignored, so older config files still load.",
     )
     browse_root: str | None = Field(
         default=None,

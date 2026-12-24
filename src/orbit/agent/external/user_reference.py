@@ -42,6 +42,8 @@ TABLES: tuple[tuple[str, type[BaseModel]], ...] = (
     ("roles", RoleFields),
 )
 
+IGNORED_SETTINGS = frozenset({"min_free_memory_gb"})
+
 EXAMPLE_ROLE_MODEL = PlannerFields(model="opus", depth="product")
 EXAMPLE_PERSONAL_ROLE = "helper"
 EXAMPLE_PERSONAL_FIELDS = Role(
@@ -97,7 +99,7 @@ def write_user_reference(path: Path) -> None:
 
 
 def _render_table(header: str, model: type[BaseModel]) -> list[str]:
-    defaults: Mapping[str, Any] = model().model_dump(mode="json")
+    defaults: Mapping[str, Any] = model().model_dump(mode="json", exclude=set(IGNORED_SETTINGS))
     return [
         f"# [{header}]",
         *describe_values(

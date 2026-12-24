@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from orbit.agent.domain.memory import Memory, parse_available_memory
+from orbit.agent.domain.memory import Memory
 from orbit.agent.domain.runner_memory import (
     find_cgroup_path,
     find_tightest_limit,
@@ -8,14 +8,7 @@ from orbit.agent.domain.runner_memory import (
     parse_mem_total,
 )
 
-MEMINFO = Path("/proc/meminfo")
-
 ROOT = Path("/")
-
-
-def read_available_memory(path: Path = MEMINFO) -> Memory | None:
-    text = _read(path)
-    return None if text is None else parse_available_memory(text)
 
 
 def read_memory_capacity(root: Path = ROOT) -> Memory | None:

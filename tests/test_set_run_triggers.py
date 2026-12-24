@@ -113,8 +113,10 @@ async def test_a_commits_trigger_runs_its_set_in_a_snapshot_after_every_second_l
         review=True,
         triggers=slow_trigger(on="commits", every=2, when={}),
     )
-    await start(session, "One.", "Two.", "Three.")
-    events = await asyncio.wait_for(settle(session, until=checked(3)), 10)
+    await start(session, "One.", "Two.")
+    events = await asyncio.wait_for(settle(session, until=checked(2)), 10)
+    await start(session, "Three.")
+    await asyncio.wait_for(settle(session, events, until=checked(3)), 10)
     await session.close()
 
     assert started_checkers(events) == [

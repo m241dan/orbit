@@ -1,19 +1,9 @@
-import re
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import timedelta
-
-from orbit.wording import GIGABYTE
-
-MEMORY_RECHECK = timedelta(seconds=5)
 
 _BYTES_PER_MEGABYTE = 1024 * 1024
 
 _BYTES_PER_KIBIBYTE = 1024
-
-SHOWN_MEMORY = GIGABYTE // 10
-
-_AVAILABLE = re.compile(r"^MemAvailable:\s+(\d{1,20})\s+kB\s*$", re.MULTILINE)
 
 
 @dataclass(frozen=True, order=True)
@@ -43,23 +33,6 @@ def convert_kibibytes(kibibytes: int) -> Memory:
 
 def convert_megabytes(megabytes: int) -> Memory:
     return Memory(bytes=megabytes * _BYTES_PER_MEGABYTE)
-
-
-def parse_available_memory(meminfo: str) -> Memory | None:
-    found = _AVAILABLE.search(meminfo)
-    return None if found is None else convert_kibibytes(int(found.group(1)))
-
-
-def convert_gigabytes(gigabytes: float | None) -> Memory | None:
-    return None if gigabytes is None else Memory(bytes=int(gigabytes * GIGABYTE))
-
-
-def convert_to_shown_memory(free: Memory) -> Memory:
-    return Memory(bytes=round(free.bytes * 10 / GIGABYTE) * SHOWN_MEMORY)
-
-
-def is_short_of_memory(free: Memory | None, needed: Memory | None) -> bool:
-    return free is not None and needed is not None and free < needed
 
 
 @dataclass(frozen=True)

@@ -9,7 +9,7 @@ from orbit.agent.application.check_slots import BACKGROUND, CheckSeat, CheckSlot
 from orbit.agent.application.closing import close_all
 from orbit.agent.application.coder_slots import CoderSeat, CoderSlots
 from orbit.agent.application.connection import Connections, Place, SessionConnection
-from orbit.agent.application.container_memory import UNLIMITED
+from orbit.agent.application.container_memory import UNLIMITED, ContainerWaits
 from orbit.agent.application.container_steps import ContainerSite, StepImages
 from orbit.agent.application.conversation_seats import ConversationSeats
 from orbit.agent.application.desk import AgentDesk, Agents
@@ -52,7 +52,6 @@ from orbit.agent.application.lane_runner import LaneParts, LaneRunner, Lanes, Ru
 from orbit.agent.application.lanes import Background, SessionGate
 from orbit.agent.application.left_copies import drop_left_copies
 from orbit.agent.application.log_writer import Overflow
-from orbit.agent.application.memory_gate import MemoryGate, MemorySeat
 from orbit.agent.application.merge_holds import HoldParts, MergeHolds
 from orbit.agent.application.outbox import Outbox, Shown
 from orbit.agent.application.pair_parking import PairParking, PodParts
@@ -307,7 +306,6 @@ class WorkspaceHost:
         self.usage_recorded: Callable[[], None] = ignore_change
         self.coder_slots = CoderSlots()
         self.check_slots = CheckSlots()
-        self.memory_gate = MemoryGate()
         self.container_memory = UNLIMITED
         self._takeover = self._make_takeover(parts)
         self._settings = self._make_session_settings(parts)
@@ -363,7 +361,7 @@ class WorkspaceHost:
         self._runners = self._lane_runners()
         self._lanes = self._session_lanes()
         self._coders = self._make_coder_seat()
-        self._memory = self._make_memory_seat()
+        self._container_waits = self._make_container_waits()
         self._checks = self._make_session_seat()
         self._verifier.seat = self._checks
         self._place_setups()
@@ -758,7 +756,7 @@ class WorkspaceHost:
             self._runners,
             self._seats,
             self._checks,
-            self._memory,
+            self._container_waits,
         )
         return SessionActivity(parts)
 
@@ -835,7 +833,6 @@ class WorkspaceHost:
         self._autopilot.drop()
         self._coders.drop()
         self._checks.drop()
-        self._memory.drop()
         dropped = self._commands.drop_queued()
         if dropped:
             self._events.put_nowait(Notice(message=queued_dropped_note(dropped)))
@@ -961,7 +958,6 @@ class WorkspaceHost:
             self._sets,
             self._holds,
             self._save,
-            self._memory,
             self._rebuilds,
             self._waits,
             self._is_habitat_ready,
@@ -1000,7 +996,6 @@ class WorkspaceHost:
             lambda: self.check_slots,
             self._workspace_id,
             lambda: self._keeper.id,
-            lambda: self.memory_gate,
             lambda: self.container_memory,
             self._images.memory,
         )
@@ -1008,12 +1003,11 @@ class WorkspaceHost:
     def _make_coder_seat(self) -> CoderSeat:
         return CoderSeat(lambda: self.coder_slots, self._workspace_id, lambda: self._keeper.id)
 
-    def _make_memory_seat(self) -> MemorySeat:
-        return MemorySeat(
-            lambda: self.memory_gate,
+    def _make_container_waits(self) -> ContainerWaits:
+        return ContainerWaits(
+            lambda: self.container_memory,
             self._workspace_id,
             lambda: self._keeper.id,
-            lambda: self.container_memory,
         )
 
     def _make_background_seat(self) -> CheckSeat:
@@ -1021,7 +1015,6 @@ class WorkspaceHost:
             lambda: self.check_slots,
             self._workspace_id,
             lambda: BACKGROUND,
-            lambda: self.memory_gate,
             lambda: self.container_memory,
             self._images.memory,
         )

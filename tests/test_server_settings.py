@@ -33,8 +33,10 @@ def test_the_files_check_cap_is_read_and_0_means_none(tmp_path: Path) -> None:
     assert read_server(tmp_path).max_checks == 0
 
 
-@pytest.mark.parametrize(("value", "gigabytes"), [("2", 2), ("1.5", 1.5), ("0", 0)])
-def test_the_files_memory_gate_is_read_in_gb(tmp_path: Path, value: str, gigabytes: float) -> None:
+@pytest.mark.parametrize(("value", "gigabytes"), [("4", 4), ("1.5", 1.5), ("0", 0)])
+def test_the_files_ignored_memory_gate_is_still_read_in_gb(
+    tmp_path: Path, value: str, gigabytes: float
+) -> None:
     (tmp_path / "config.toml").write_text(f"[server]\nmin_free_memory_gb = {value}\n")
     assert read_server(tmp_path).min_free_memory_gb == gigabytes
 

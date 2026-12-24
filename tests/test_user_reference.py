@@ -23,7 +23,7 @@ from orbit.agent.external.user_config import (
     read_user_models,
     read_user_roles,
 )
-from orbit.agent.external.user_reference import render_user_reference
+from orbit.agent.external.user_reference import IGNORED_SETTINGS, render_user_reference
 from orbit.protocol import BUILT_IN_ROLE_NAMES
 from orbit.telemetry.settings import TelemetrySettings, load_telemetry
 
@@ -70,6 +70,10 @@ def named(line: str) -> str | None:
     return match[1] if match else None
 
 
+def list_listed_fields(model: type[BaseModel]) -> list[str]:
+    return [key for key in model.model_fields if key not in IGNORED_SETTINGS]
+
+
 def description(model: type[BaseModel], key: str) -> str:
     return model.model_fields[key].description or ""
 
@@ -110,7 +114,7 @@ def test_each_table_lists_every_field_under_its_description(name: str) -> None:
     model = TABLES[name]
     block = table(f"# [{name}]")
     keys = [key for line in block if (key := named(line)) is not None]
-    assert keys == list(model.model_fields)
+    assert keys == list_listed_fields(model)
     for key in keys:
         index = next(i for i, line in enumerate(block) if named(line) == key)
         assert block[index - 1] == f"# {description(model, key)}"

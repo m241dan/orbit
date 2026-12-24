@@ -146,3 +146,14 @@ async def _find(find_capacity: FindCapacity) -> Memory | None:
 
 
 UNLIMITED = ContainerMemory()
+
+
+@dataclass(frozen=True)
+class ContainerWaits:
+    containers: Callable[[], ContainerMemory]
+    group: str
+    member: Callable[[], str]
+
+    @property
+    def waits(self) -> tuple[MemoryWait, ...]:
+        return self.containers().find_waits(self.group, self.member())
