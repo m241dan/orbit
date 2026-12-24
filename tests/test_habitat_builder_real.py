@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.application.check_slots import UNCAPPED
+from orbit.agent.application.egress_refusals import RunAddresses
 from orbit.agent.application.habitat_builder import (
     BuilderParts,
     BuilderSite,
@@ -109,7 +110,7 @@ async def build_in(
     await detection.detect()
     run_step = build_step_runner(ContainerSpawner(rig.client))
     site = BuilderSite(
-        RunSite(rig.client),
+        RunSite(rig.client, addresses=RunAddresses()),
         rig.images[0],
         NumberedCheckouts(checkouts, "w1"),
         str(mirror.path),

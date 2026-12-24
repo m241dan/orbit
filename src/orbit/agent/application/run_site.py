@@ -14,4 +14,4 @@ class RunSite:
     held: HeldImages = field(default_factory=HeldImages)
     memory: Memory | None = DEFAULT_MEMORY
     orbit_id: str = UNNAMED_ORBIT
-    addresses: RunAddresses = field(default_factory=RunAddresses)
+    addresses: RunAddresses = field(kw_only=True)

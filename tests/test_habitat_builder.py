@@ -9,6 +9,7 @@ import pytest
 
 from orbit.agent.application.check_slots import BACKGROUND, UNCAPPED, CheckSeat, CheckSlots
 from orbit.agent.application.control_plane import PlaneParts
+from orbit.agent.application.egress_refusals import RunAddresses
 from orbit.agent.application.habitat_builder import BuilderParts, BuilderSite, HabitatBuilder
 from orbit.agent.application.habitat_checkouts import NumberedCheckouts
 from orbit.agent.application.habitat_detection import DetectionParts, HabitatDetection
@@ -654,7 +655,7 @@ async def test_ten_lines_within_half_a_second_send_the_first_and_the_last() -> N
     detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), publish_nothing))
     await detection.detect()
     site = BuilderSite(
-        RunSite(ChattyRuntime(clock)),
+        RunSite(ChattyRuntime(clock), addresses=RunAddresses()),
         "tools",
         NumberedCheckouts(FakeCheckouts(), "w1"),
         MIRROR,
@@ -755,7 +756,7 @@ async def parts_of(
     detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), publish_nothing))
     await detection.detect()
     site = BuilderSite(
-        RunSite(runtime),
+        RunSite(runtime, addresses=RunAddresses()),
         "tools",
         NumberedCheckouts(FakeCheckouts(), "w1"),
         MIRROR,
@@ -954,7 +955,7 @@ async def test_a_builder_without_a_store_proves_the_habitat_storing_no_proof() -
     detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), publish_nothing))
     await detection.detect()
     site = BuilderSite(
-        RunSite(FakeBuildRuntime()),
+        RunSite(FakeBuildRuntime(), addresses=RunAddresses()),
         "tools",
         NumberedCheckouts(FakeCheckouts(), "w1"),
         MIRROR,
@@ -1033,7 +1034,7 @@ async def test_the_proof_holds_its_check_slot_while_every_step_runs_and_releases
         await detection.detect()
         steps = SeatWatchingSteps(seat, outcomes)
         site = BuilderSite(
-            RunSite(FakeBuildRuntime()),
+            RunSite(FakeBuildRuntime(), addresses=RunAddresses()),
             "tools",
             NumberedCheckouts(FakeCheckouts(), "w1"),
             MIRROR,

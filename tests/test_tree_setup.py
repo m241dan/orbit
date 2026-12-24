@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 
 from orbit.agent.application.check_slots import BACKGROUND, CheckSeat, CheckSlots
 from orbit.agent.application.container_steps import ContainerSite, StepImages
+from orbit.agent.application.egress_refusals import RunAddresses
 from orbit.agent.application.ports import SetupRunners
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.tree_setup import SetupSite, make_setup_runners
@@ -48,7 +49,11 @@ class Trees:
     @property
     def runners(self) -> SetupRunners:
         site = ContainerSite(
-            RunSite(self.runtime), "w1", MIRROR, lambda: self.record, FakeCheckouts()
+            RunSite(self.runtime, addresses=RunAddresses()),
+            "w1",
+            MIRROR,
+            lambda: self.record,
+            FakeCheckouts(),
         )
         return make_setup_runners(SetupSite(StepImages(site), self.steps, self.seat, self.publish))
 

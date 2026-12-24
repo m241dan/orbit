@@ -24,6 +24,7 @@ from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.container_steps import ContainerSite, StepImages
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.desk import AgentDesk, Agents
+from orbit.agent.application.egress_refusals import RunAddresses
 from orbit.agent.application.gateway_link import GatewayLink
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.habitat_parts import HabitatParts, LockHold, build_habitat_parts
@@ -1484,7 +1485,7 @@ def build_desk(
     agents, launcher = agents_for(*scripts, **leave_out(given, DESK_OPTIONS))
     desk = AgentDesk(agents, publish, workspace_id=WORKSPACE, **pick(given, DESK_PARTS))
     desk.habitat_record = given.get("habitat_record") or keep_record(given["tree"])
-    desk.run_site = RunSite(runtime)
+    desk.run_site = RunSite(runtime, addresses=RunAddresses())
     return desk, launcher
 
 
@@ -1521,6 +1522,7 @@ HOST_STAND_INS: Mapping[str, Callable[[], Any]] = {
     "recover": lambda: find_nothing_parked,
     "telemetry": NoTelemetry,
     "schedule_clock": ScheduleClock,
+    "run_addresses": RunAddresses,
 }
 """What makes each part every host has that a test's options leave out, but its store, by the
 part's name: a stand-in of the test's own, or the value orbit starts with."""
@@ -2507,6 +2509,10 @@ def quiet_set_site(
 def local_step_images(workspace_id: str = WORKSPACE) -> StepImages:
     record = prove_habitat(workspace_id, None, ("Dockerfile",))
     site = ContainerSite(
-        RunSite(LocalRuntime()), workspace_id, LOCAL_MIRROR, lambda: record, FakeCheckouts()
+        RunSite(LocalRuntime(), addresses=RunAddresses()),
+        workspace_id,
+        LOCAL_MIRROR,
+        lambda: record,
+        FakeCheckouts(),
     )
     return StepImages(site)

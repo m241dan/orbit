@@ -11,6 +11,7 @@ from opentelemetry.trace import StatusCode
 from orbit.agent.application.check_slots import BACKGROUND, UNCAPPED, CheckSeat, CheckSlots
 from orbit.agent.application.container_memory import ContainerMemory
 from orbit.agent.application.container_steps import ContainerSite, StepImages
+from orbit.agent.application.egress_refusals import RunAddresses
 from orbit.agent.application.integration_pod import IntegrationPod, PodSide
 from orbit.agent.application.pair_landings import (
     IntegrationRefused,
@@ -1311,7 +1312,11 @@ async def test_a_side_without_contained_steps_takes_no_place_in_a_pod() -> None:
 async def test_a_side_whose_contract_files_cant_be_written_takes_no_place_in_a_pod() -> None:
     tree = FakeTree()
     site = ContainerSite(
-        RunSite(FakeBuildRuntime()), "api", "/m", lambda: habitat_of("api"), FakeCheckouts()
+        RunSite(FakeBuildRuntime(), addresses=RunAddresses()),
+        "api",
+        "/m",
+        lambda: habitat_of("api"),
+        FakeCheckouts(),
     )
 
     async def fail_writing(contract: Contract) -> str:
@@ -1344,7 +1349,11 @@ class Seated:
 def seated() -> Seated:
     tree = FakeTree()
     site = ContainerSite(
-        RunSite(FakeBuildRuntime()), "api", "/m", lambda: habitat_of("api"), FakeCheckouts()
+        RunSite(FakeBuildRuntime(), addresses=RunAddresses()),
+        "api",
+        "/m",
+        lambda: habitat_of("api"),
+        FakeCheckouts(),
     )
 
     async def write(contract: Contract) -> str:
@@ -1407,7 +1416,11 @@ def parked_side(
 ) -> PairParking:
     tree = FakeTree()
     site = ContainerSite(
-        RunSite(runtime), workspace_id, "/m", lambda: habitat_of(workspace_id), FakeCheckouts()
+        RunSite(runtime, addresses=RunAddresses()),
+        workspace_id,
+        "/m",
+        lambda: habitat_of(workspace_id),
+        FakeCheckouts(),
     )
 
     async def write(contract: Contract) -> str:

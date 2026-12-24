@@ -5,6 +5,7 @@ import pytest
 
 from orbit.agent.application.container_steps import ContainerSite, StepImages
 from orbit.agent.application.desk import NO_GATEWAY, AgentDesk
+from orbit.agent.application.egress_refusals import RunAddresses
 from orbit.agent.application.gateway_link import GatewayLink, GatewayPolicy
 from orbit.agent.application.ports import (
     CallHandler,
@@ -229,7 +230,7 @@ async def test_a_step_whose_host_cannot_start_fails_with_the_hosts_failure() -> 
     desk = make_desk(GatewayLink(runtime, "orbit", "w1"), UnboundHost())
     record = replace(RECORD, state="proven", slice_digest="sha256:a")
     site = ContainerSite(
-        RunSite(runtime),
+        RunSite(runtime, addresses=RunAddresses()),
         "w1",
         "/state/mirrors/w1.git",
         lambda: record,
@@ -253,7 +254,7 @@ def gated_images(runtime: FakeBuildRuntime) -> StepImages:
     desk = make_desk(GatewayLink(runtime, "orbit", "w1"), PortedHost())
     record = replace(RECORD, state="proven", slice_digest="sha256:a")
     site = ContainerSite(
-        RunSite(runtime),
+        RunSite(runtime, addresses=RunAddresses()),
         "w1",
         "/m.git",
         lambda: record,

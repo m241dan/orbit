@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 import pytest
 
 from orbit.agent.application.check_slots import UNCAPPED
+from orbit.agent.application.egress_refusals import RunAddresses
 from orbit.agent.application.habitat_builder import BuilderParts, BuilderSite, HabitatBuilder
 from orbit.agent.application.habitat_checkouts import NumberedCheckouts
 from orbit.agent.application.habitat_detection import DetectionParts, HabitatDetection
@@ -105,7 +106,9 @@ def set_up(
     store = FakeStore()
     detection = HabitatDetection(DetectionParts("w1", None, tree, store, publish))
     numbered = NumberedCheckouts(made_in, "w1")
-    site = BuilderSite(RunSite(runtime), "tools", numbered, MIRROR, tree, steps, UNCAPPED)
+    site = BuilderSite(
+        RunSite(runtime, addresses=RunAddresses()), "tools", numbered, MIRROR, tree, steps, UNCAPPED
+    )
 
     def clock() -> datetime:
         return datetime(2026, 12, 13, tzinfo=UTC)

@@ -5,6 +5,7 @@ from dataclasses import dataclass, field, replace
 import pytest
 
 from orbit.agent.application.container_steps import ContainerSite, StepImages
+from orbit.agent.application.egress_refusals import RunAddresses
 from orbit.agent.application.ports import ContainerPlace, RuntimeFailed
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.domain.containers import STARTED_BY_LABEL, BindMount, RunNetwork
@@ -46,7 +47,13 @@ class EventSpan(NoSpan):
 
 def images_of(runtime: FakeBuildRuntime, record: HabitatRecord | None = PROVEN) -> StepImages:
     return StepImages(
-        ContainerSite(RunSite(runtime), "w1", MIRROR, lambda: record, FakeCheckouts())
+        ContainerSite(
+            RunSite(runtime, addresses=RunAddresses()),
+            "w1",
+            MIRROR,
+            lambda: record,
+            FakeCheckouts(),
+        )
     )
 
 
@@ -92,7 +99,11 @@ async def test_each_step_runs_in_a_fresh_container_from_the_digest_stopped_once_
 async def test_a_steps_container_is_labelled_as_a_run_of_its_sites_orbit() -> None:
     runtime = FakeBuildRuntime()
     site = ContainerSite(
-        RunSite(runtime, orbit_id="chat-1"), "w1", MIRROR, lambda: PROVEN, FakeCheckouts()
+        RunSite(runtime, orbit_id="chat-1", addresses=RunAddresses()),
+        "w1",
+        MIRROR,
+        lambda: PROVEN,
+        FakeCheckouts(),
     )
     run = StepImages(site).make_runner(PlacedSteps(), DigestSteps("sha256:a"))
 
@@ -105,7 +116,12 @@ async def test_a_steps_container_is_labelled_as_a_run_of_its_sites_orbit() -> No
 async def test_a_steps_container_is_a_checks_asking_for_its_sites_test_access() -> None:
     runtime = FakeBuildRuntime()
     site = ContainerSite(
-        RunSite(runtime), "w1", MIRROR, lambda: PROVEN, FakeCheckouts(), test_access="test-podman"
+        RunSite(runtime, addresses=RunAddresses()),
+        "w1",
+        MIRROR,
+        lambda: PROVEN,
+        FakeCheckouts(),
+        test_access="test-podman",
     )
     run = StepImages(site).make_runner(PlacedSteps(), DigestSteps("sha256:a"))
 
@@ -188,7 +204,9 @@ async def find_proxied_env() -> Mapping[str, str]:
 
 async def test_a_step_container_runs_on_the_run_network_with_the_sites_proxy_variables() -> None:
     runtime = FakeBuildRuntime()
-    site = ContainerSite(RunSite(runtime), "w1", MIRROR, lambda: PROVEN, FakeCheckouts())
+    site = ContainerSite(
+        RunSite(runtime, addresses=RunAddresses()), "w1", MIRROR, lambda: PROVEN, FakeCheckouts()
+    )
     proxied = replace(site, find_env=find_proxied_env)
     run = StepImages(proxied).make_runner(PlacedSteps(), DigestSteps("sha256:a"))
 
@@ -203,7 +221,9 @@ async def test_a_step_whose_gateway_fails_fails_with_the_runtimes_message() -> N
         raise RuntimeFailed("no --gateway-image")
 
     runtime = FakeBuildRuntime()
-    site = ContainerSite(RunSite(runtime), "w1", MIRROR, lambda: PROVEN, FakeCheckouts())
+    site = ContainerSite(
+        RunSite(runtime, addresses=RunAddresses()), "w1", MIRROR, lambda: PROVEN, FakeCheckouts()
+    )
     run = StepImages(replace(site, find_env=refuse_gateway)).make_runner(
         PlacedSteps(), DigestSteps("sha256:a")
     )
@@ -220,7 +240,9 @@ async def test_runners_sharing_a_run_env_find_its_variables_once() -> None:
         return PROXIED
 
     runtime = FakeBuildRuntime()
-    site = ContainerSite(RunSite(runtime), "w1", MIRROR, lambda: PROVEN, FakeCheckouts())
+    site = ContainerSite(
+        RunSite(runtime, addresses=RunAddresses()), "w1", MIRROR, lambda: PROVEN, FakeCheckouts()
+    )
     images = StepImages(replace(site, find_env=find_counted_env))
     env = images.make_run_env()
     set_up = images.make_runner(PlacedSteps(), DigestSteps("sha256:a"), "writable", env)

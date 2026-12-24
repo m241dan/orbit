@@ -103,7 +103,10 @@ async def test_a_cancelled_run_forgets_its_address_before_its_container_is_stopp
 
 async def test_each_run_site_notes_only_its_own_containers() -> None:
     runtime = FakeBuildRuntime()
-    first, second = RunSite(runtime), RunSite(runtime)
+    first, second = (
+        RunSite(runtime, addresses=RunAddresses()),
+        RunSite(runtime, addresses=RunAddresses()),
+    )
 
     async with enter_container(first, TURN_SPEC):
         found = (first.addresses.find("10.213.1.2"), second.addresses.find("10.213.1.2"))

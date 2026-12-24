@@ -4,6 +4,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 
 from orbit.agent.application.check_slots import UNCAPPED
+from orbit.agent.application.egress_refusals import RunAddresses
 from orbit.agent.application.habitat_builder import BuilderParts, BuilderSite, HabitatBuilder
 from orbit.agent.application.habitat_checkouts import NumberedCheckouts
 from orbit.agent.application.habitat_detection import DetectionParts, HabitatDetection
@@ -45,7 +46,7 @@ async def builder_of(
     detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), publish_nothing))
     await detection.detect()
     site = BuilderSite(
-        RunSite(runtime),
+        RunSite(runtime, addresses=RunAddresses()),
         "tools",
         NumberedCheckouts(FakeCheckouts(), "w1"),
         MIRROR,

@@ -8,6 +8,7 @@ from opentelemetry.sdk.trace import ReadableSpan
 
 from orbit.agent.application.check_slots import BACKGROUND, CheckSeat, CheckSlots
 from orbit.agent.application.container_steps import ContainerSite, StepImages
+from orbit.agent.application.egress_refusals import RunAddresses
 from orbit.agent.application.ports import (
     ContainerPlace,
     StepRunner,
@@ -60,7 +61,7 @@ CHECKOUT = "/state/checkouts/ws/set-slow"
 
 def images_making(checkouts: FakeCheckouts, runtime: LocalRuntime | None = None) -> StepImages:
     record = prove_habitat("ws", None, ("Dockerfile",))
-    run = RunSite(runtime or LocalRuntime())
+    run = RunSite(runtime or LocalRuntime(), addresses=RunAddresses())
     site = ContainerSite(run, "ws", LOCAL_MIRROR, lambda: record, checkouts)
     return StepImages(site)
 

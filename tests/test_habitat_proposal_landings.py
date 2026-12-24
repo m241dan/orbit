@@ -9,6 +9,7 @@ import pytest
 
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.check_slots import UNCAPPED
+from orbit.agent.application.egress_refusals import RunAddresses
 from orbit.agent.application.habitat_builder import BuilderParts, BuilderSite, HabitatBuilder
 from orbit.agent.application.habitat_checkouts import NumberedCheckouts
 from orbit.agent.application.habitat_detection import DetectionParts, HabitatDetection
@@ -92,7 +93,15 @@ async def open_rig(repo: Path, state: Path, store: FakeStore, config: HabitatCon
     await detection.detect()
     runtime, steps = FakeBuildRuntime(), PlacedSteps()
     numbered = NumberedCheckouts(checkouts, "w1")
-    site = BuilderSite(RunSite(runtime), "tools", numbered, str(mirror.path), tree, steps, UNCAPPED)
+    site = BuilderSite(
+        RunSite(runtime, addresses=RunAddresses()),
+        "tools",
+        numbered,
+        str(mirror.path),
+        tree,
+        steps,
+        UNCAPPED,
+    )
     clock: Callable[[], datetime] = lambda: datetime(2026, 12, 13, tzinfo=UTC)  # noqa: E731
     builder = HabitatBuilder(
         BuilderParts("w1", site, detection, config, lambda: (TESTS,), store, post_nothing, clock)

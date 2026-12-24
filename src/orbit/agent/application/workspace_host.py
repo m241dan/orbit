@@ -1,6 +1,6 @@
 from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from contextlib import suppress
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import partial
 
@@ -203,7 +203,9 @@ from orbit.tracing import AttributeKey, SpanName, Telemetry, current_span
 
 def _make_run_site(parts: HostParts) -> RunSite:
     memory = find_memory_limit(parts.habitats)
-    return RunSite(parts.habitat_runtime, HeldImages(), memory, parts.orbit_id, parts.run_addresses)
+    return RunSite(
+        parts.habitat_runtime, HeldImages(), memory, parts.orbit_id, addresses=parts.run_addresses
+    )
 
 
 def _choose_step_images(
@@ -272,6 +274,7 @@ class HostParts:
     telemetry: Telemetry
     schedule_clock: ScheduleClock
     habitats: HabitatSettings
+    run_addresses: RunAddresses
     workspace: str | None = None
     opens_session: bool = False
     workspace_id: str = UNREGISTERED_WORKSPACE
@@ -290,7 +293,6 @@ class HostParts:
     habitat_config: HabitatConfig | None = None
     habitat_checkouts: HabitatCheckouts | None = None
     orbit_id: str = UNNAMED_ORBIT
-    run_addresses: RunAddresses = field(default_factory=RunAddresses)
 
 
 class WorkspaceHost:

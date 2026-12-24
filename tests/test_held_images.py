@@ -6,6 +6,7 @@ import pytest
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.check_slots import UNCAPPED
 from orbit.agent.application.container_steps import ContainerSite, StepImages
+from orbit.agent.application.egress_refusals import RunAddresses
 from orbit.agent.application.habitat_builder import BuilderParts, BuilderSite, HabitatBuilder
 from orbit.agent.application.habitat_checkouts import NumberedCheckouts
 from orbit.agent.application.habitat_detection import DetectionParts, HabitatDetection
@@ -102,7 +103,7 @@ async def proven_builder(runtime: FakeBuildRuntime, held: HeldImages) -> Habitat
     detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), ignore))
     await detection.detect()
     checkouts = NumberedCheckouts(FakeCheckouts(), "w1")
-    run_site = RunSite(runtime, held)
+    run_site = RunSite(runtime, held, addresses=RunAddresses())
     site = BuilderSite(run_site, "tools", checkouts, MIRROR, tree, PlacedSteps(), UNCAPPED)
     parts = BuilderParts(
         "w1",
@@ -130,7 +131,11 @@ def record_of(builder: HabitatBuilder) -> HabitatRecord | None:
 
 def site_of(runtime: FakeBuildRuntime, builder: HabitatBuilder, held: HeldImages) -> ContainerSite:
     return ContainerSite(
-        RunSite(runtime, held), "w1", MIRROR, lambda: record_of(builder), FakeCheckouts()
+        RunSite(runtime, held, addresses=RunAddresses()),
+        "w1",
+        MIRROR,
+        lambda: record_of(builder),
+        FakeCheckouts(),
     )
 
 
@@ -285,7 +290,11 @@ def test_steps_run_from_a_digest_hold_it_at_their_site() -> None:
     held = HeldImages()
     images = StepImages(
         ContainerSite(
-            RunSite(FakeBuildRuntime(), held), "w1", MIRROR, lambda: None, FakeCheckouts()
+            RunSite(FakeBuildRuntime(), held, addresses=RunAddresses()),
+            "w1",
+            MIRROR,
+            lambda: None,
+            FakeCheckouts(),
         )
     )
 

@@ -10,6 +10,7 @@ from orbit.agent.application.bootstrap_slices import BootstrapSlices
 from orbit.agent.application.container_memory import ContainerMemory
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.desk import AgentDesk
+from orbit.agent.application.egress_refusals import RunAddresses
 from orbit.agent.application.gateway_link import GatewayLink
 from orbit.agent.application.lane_runner import run_in_role_workspace
 from orbit.agent.application.outcomes import Outcome
@@ -157,7 +158,7 @@ def make_contained(
 
     desk = AgentDesk(agents, publish, workspace_id=WORKSPACE)
     desk.habitat_record = lambda: record
-    desk.run_site = RunSite(built)
+    desk.run_site = RunSite(built, addresses=RunAddresses())
     return Contained(desk, built, launcher, checkouts, identities, tree, events)
 
 

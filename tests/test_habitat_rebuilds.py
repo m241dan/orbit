@@ -8,6 +8,7 @@ from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.trace import StatusCode
 
 from orbit.agent.application.check_slots import UNCAPPED
+from orbit.agent.application.egress_refusals import RunAddresses
 from orbit.agent.application.habitat_builder import BuilderParts, BuilderSite, HabitatBuilder
 from orbit.agent.application.habitat_checkouts import NumberedCheckouts
 from orbit.agent.application.habitat_detection import (
@@ -225,7 +226,7 @@ async def rebuilding(
     await detection.change(proven_record())
     runtime, steps = FakeBuildRuntime(), PlacedSteps()
     site = BuilderSite(
-        RunSite(runtime),
+        RunSite(runtime, addresses=RunAddresses()),
         "tools",
         NumberedCheckouts(FakeCheckouts(), "w1"),
         "/mirror",
