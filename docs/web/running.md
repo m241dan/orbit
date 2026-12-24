@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Running, stopping and resetting from the web app
-description: The web app's ctrl+r, ctrl+s, ctrl+x, alt+n and ctrl+f, and their buttons in the top bar, its ⋯ menu and the panel header, running the tasks, stopping the run or a role's turn, resetting a conversational role and releasing the merge hold, the y/n confirms before the last two, firing triggers with ctrl+g, ctrl+d, ctrl+u, ctrl+a or the top bar's Triggers menu, each button and item showing its key, and where a refusal shows.
+description: The web app's ctrl+r, ctrl+s, ctrl+x, alt+n and ctrl+f, and their buttons in the top bar, its ⋯ menu and the panel header, running the tasks, stopping the run or a role's turn, resetting a conversational role and releasing the merge hold, the y/n confirms before the last two, the one confirm that batch, report and session deletes share, firing triggers with ctrl+g, ctrl+d, ctrl+u, ctrl+a or the top bar's Triggers menu, each button and item showing its key, and where a refusal shows.
 covers:
   - web/src/control/run-keys.ts
   - web/src/control/trigger-keys.ts
@@ -85,8 +85,14 @@ fixed, as `stress hasn't passed.` Each shows as a dialog, its title and message 
 its buttons at its foot, `cancel` first and focused as it opens, and what `y` does, `reset` or
 `release`, the primary button. `y` goes ahead; `n` and `esc` cancel, and so does `enter`, on the
 focused `cancel`, so a stray `enter` sends nothing. The other confirms, deleting a batch, stopping
-one now, deleting a session and deleting a report, open the same way. While a confirm shows, only
-its keys are bound. The merge
+one now (`confirmDeleteBatch`, `confirmStopNow`), deleting a report (`confirmDeleteReport`) and
+deleting a session (`confirmDeleteSession`, after the sessions list's own refusals, and sent from
+the list's workspace and session), are the same one: the app's state holds a single `confirm`,
+its title, message, yes-word and command, drawn as one `Modal`. It is a cover, so while it shows
+only its keys are bound, above the pickers, the sessions list and the reports. `RunControl.answer`
+closes it and sends its command, routing a refusal by the command's type: a batch's to the batch
+view's note, a session delete's under the sessions list, and the others to the conversation. A
+batch's confirm closes once its batch is gone from the batches. The merge
 holds come from the session's `Snapshot` and each `SessionStateChanged` of it.
 
 ## Firing triggers

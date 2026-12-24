@@ -1,10 +1,5 @@
-import {
-  confirmDeleteReport,
-  keepReportHighlight,
-  reportMarkdown,
-  reportRow,
-  reportTitle,
-} from "./reports";
+import { confirmDeleteReport, noticeConfirm } from "./confirm";
+import { keepReportHighlight, reportMarkdown, reportRow, reportTitle } from "./reports";
 
 const WHEN = "2026-10-25T12:00:00Z";
 const TIMINGS = { id: 1, title: "Timings", author: "experimenter", time: WHEN };
@@ -20,12 +15,15 @@ test("a report shown is titled by its id, author and date and reads as markdown"
 });
 
 test("deleting asks naming the report, cancelling first", () => {
-  expect(confirmDeleteReport(TIMINGS)).toEqual({
+  const confirm = confirmDeleteReport(TIMINGS);
+
+  expect(noticeConfirm(confirm)).toEqual({
     title: "Delete report",
     message: "Delete the report 'Timings'? This can't be undone. (y delete · n/esc cancel)",
     choices: ["cancel", "delete"],
     primary: "delete",
   });
+  expect(confirm.command).toEqual({ type: "delete_report", id: 1 });
 });
 
 test.each<[string, number[], number | null, number[], number | null]>([

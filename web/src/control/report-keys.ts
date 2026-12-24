@@ -1,5 +1,7 @@
 import type { Clipboard } from "../link/clipboard";
 import { type AppEvent, type AppState, canOpenReports } from "../state/app";
+import { findHighlightedReport } from "../state/reports";
+import { confirmDeleteReport } from "../view/confirm";
 import { copiedNote, copyFailedNote } from "../view/detail";
 import { reportMarkdown } from "../view/reports";
 import type { Binding } from "./bindings";
@@ -35,10 +37,6 @@ export class ReportsControl {
     this.#deps.dispatch({ kind: "reportsHighlighted", index });
   };
 
-  readonly askDelete = (): void => {
-    this.#deps.dispatch({ kind: "reportDeleteAsked" });
-  };
-
   readonly back = (): void => {
     this.#deps.dispatch({ kind: "reportsBack" });
   };
@@ -58,16 +56,11 @@ export class ReportsControl {
     }
   }
 
-  answer(state: AppState, confirmed: boolean): void {
-    const reports = state.reports;
-    this.#deps.dispatch({ kind: "reportDeleteAnswered" });
-    if (!confirmed || reports.kind !== "open" || reports.box.kind !== "deleting") {
-      return;
+  askDelete(state: AppState): void {
+    const report = findHighlightedReport(state.reports);
+    if (report !== null) {
+      this.#deps.dispatch({ kind: "confirmOpened", confirm: confirmDeleteReport(report) });
     }
-    const id = reports.box.report.id;
-    this.#send({ type: "delete_report", id }, () =>
-      this.#deps.dispatch({ kind: "reportDeleted", id }),
-    );
   }
 
   copy(state: AppState): void {
@@ -95,8 +88,6 @@ export class ReportsControl {
     switch (reports.box.kind) {
       case "showing":
         return this.#reportKeys(state);
-      case "deleting":
-        return this.#confirmKeys(state);
       case "list":
         return this.#listKeys(state, reports.highlighted);
     }
@@ -113,17 +104,8 @@ export class ReportsControl {
     }
     return [
       { key: "enter", run: () => this.show(state, highlighted), description: "Show" },
-      { key: DELETE_REPORT_KEY, run: this.askDelete, description: "Delete" },
+      { key: DELETE_REPORT_KEY, run: () => this.askDelete(state), description: "Delete" },
       ...keys,
-    ];
-  }
-
-  #confirmKeys(state: AppState): Binding[] {
-    const no = () => this.answer(state, false);
-    return [
-      { key: "y", run: () => this.answer(state, true), description: "Confirm" },
-      { key: "n", run: no, description: "Cancel" },
-      { key: "esc", run: no },
     ];
   }
 
@@ -135,10 +117,9 @@ export class ReportsControl {
     ];
   }
 
-  #send(command: Command, accepted?: () => void): void {
+  #send(command: Command): void {
     const dispatch = this.#deps.dispatch;
     this.#deps.desk.send(command, {
-      ...(accepted === undefined ? {} : { accepted }),
       why: (message) => dispatch({ kind: "refusalShown", message }),
     });
   }

@@ -1,9 +1,16 @@
 import type { CancelTurn, ReleaseHold, ResetConversation, RunTasks } from "../protocol";
 import { type AppEvent, type AppState, findPromptSeat } from "../state/app";
 import { findBoundActions, findOfferedActions, type RunAction, WORK_LANE } from "../state/running";
-import { confirmRelease, confirmReset } from "../view/confirm";
+import {
+  type ConfirmCommand,
+  confirmRelease,
+  confirmReset,
+  type SessionDelete,
+} from "../view/confirm";
+import { changeBatch } from "./batch";
 import type { Binding } from "./bindings";
 import type { CommandDesk } from "./desk";
+import { changeSession } from "./sessions";
 
 /** `whileTyping` where the prompt doesn't take the key itself. */
 export interface ActionKey {
@@ -101,8 +108,40 @@ export class RunControl {
   answer(state: AppState, confirmed: boolean): void {
     this.#deps.dispatch({ kind: "confirmClosed" });
     if (confirmed && state.confirm !== null) {
-      this.send(state.confirm.command);
+      this.#sendConfirmed(state.confirm.command);
     }
+  }
+
+  #sendConfirmed(command: ConfirmCommand): void {
+    switch (command.type) {
+      case "stop_batch":
+      case "delete_batch":
+        changeBatch(this.#deps, command);
+        return;
+      case "delete_report":
+        this.#deleteReport(command.id);
+        return;
+      case "delete_session":
+        this.#deleteSession(command);
+        return;
+      default:
+        this.send(command);
+    }
+  }
+
+  #deleteReport(id: number): void {
+    const dispatch = this.#deps.dispatch;
+    this.#deps.desk.send(
+      { type: "delete_report", id },
+      {
+        accepted: () => dispatch({ kind: "reportDeleted", id }),
+        why: (message) => dispatch({ kind: "refusalShown", message }),
+      },
+    );
+  }
+
+  #deleteSession({ from, ...command }: SessionDelete): void {
+    changeSession(this.#deps, command, from);
   }
 
   ask(event: AppEvent): void {

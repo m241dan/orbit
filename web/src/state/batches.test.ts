@@ -1,6 +1,5 @@
 import type { BatchSummary } from "../protocol";
 import {
-  askBatchView,
   BATCH_CLOSED,
   chooseFiles,
   filterBatchView,
@@ -31,7 +30,6 @@ test("a closed view stays closed whatever happens to it", () => {
   expect(highlightBatchView(BATCH_CLOSED, 1, 3)).toBe(BATCH_CLOSED);
   expect(moveBatchView(BATCH_CLOSED, 1, 3)).toBe(BATCH_CLOSED);
   expect(noteBatchView(BATCH_CLOSED, "no")).toBe(BATCH_CLOSED);
-  expect(askBatchView(BATCH_CLOSED, "delete")).toBe(BATCH_CLOSED);
   expect(followBatchView(BATCH_CLOSED, [], [batch("a")], [])).toBe(BATCH_CLOSED);
   expect(pressBatchChip(BATCH_CLOSED, "done")).toBe(BATCH_CLOSED);
   expect(filterBatchView(BATCH_CLOSED, "a")).toBe(BATCH_CLOSED);
@@ -45,11 +43,10 @@ test("an open view's highlight moves within its rows", () => {
   expect(highlightBatchView(view, 3, 0)).toEqual(view);
 });
 
-test("an open view notes and asks", () => {
+test("an open view notes", () => {
   const view = openBatchView("a");
 
   expect(noteBatchView(view, "no")).toEqual({ ...view, note: "no" });
-  expect(askBatchView(view, "stop_now")).toEqual({ ...view, asking: "stop_now" });
 });
 
 test("following the batches keeps the highlight on its repository, and closes once it's gone", () => {

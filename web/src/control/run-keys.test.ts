@@ -1,4 +1,4 @@
-import type { MergeHold } from "../protocol";
+import type { BatchSummary, MergeHold } from "../protocol";
 import {
   type AppEvent,
   type AppState,
@@ -11,7 +11,15 @@ import { findOfferedActions, MORE_ACTIONS } from "../state/running";
 import { NO_TAB_VIEW } from "../state/tabs";
 import { openTaskEditor } from "../state/taskEditor";
 import { WORKSPACE_ROLES } from "../testing/tabs";
-import { confirmRelease, confirmReset } from "../view/confirm";
+import {
+  type Confirm,
+  confirmDeleteBatch,
+  confirmDeleteReport,
+  confirmDeleteSession,
+  confirmRelease,
+  confirmReset,
+  confirmStopNow,
+} from "../view/confirm";
 import type { Command, Sending } from "./desk";
 import { ACTION_KEYS, findActionKey, RunControl } from "./run-keys";
 
@@ -24,6 +32,13 @@ function control(): { run: RunControl; events: AppEvent[]; sent: Sent[] } {
   const run = new RunControl({ desk, dispatch: (event) => events.push(event) });
   return { run, events, sent };
 }
+
+const SWEEP: BatchSummary = {
+  name: "bug-sweep",
+  state: "running",
+  repos: [],
+  spec: { name: "bug-sweep" },
+};
 
 const HOLDS: readonly MergeHold[] = [{ set: "stress", commit: "abc", reason: "Stress failed" }];
 
@@ -156,6 +171,63 @@ test.each(["n", "esc"])("%s closes the confirmation and sends nothing", (key) =>
 
   expect(events).toEqual([{ kind: "confirmClosed" }]);
   expect(sent).toEqual([]);
+});
+
+function answerYes(confirm: Confirm): { events: AppEvent[]; sent: Sent[] } {
+  const { run, events, sent } = control();
+  run.answer({ ...VIEWING, confirm }, true);
+  return { events, sent };
+}
+
+const REPORT = { id: 7, title: "Timings", author: "experimenter", time: "2026-01-01T00:00:00Z" };
+
+test.each([
+  ["delete", confirmDeleteBatch("bug-sweep"), { type: "delete_batch", name: "bug-sweep" }],
+  ["stop now", confirmStopNow(SWEEP), { type: "stop_batch", name: "bug-sweep", mode: "now" }],
+])(
+  "a confirmed batch %s clears the batch note and shows its refusal there",
+  (_act, confirm, command) => {
+    const { events, sent } = answerYes(confirm);
+    sent[0]?.[1]?.why?.("Still running");
+
+    expect(commands(sent)).toEqual([command]);
+    expect(events).toEqual([
+      { kind: "confirmClosed" },
+      { kind: "batchNoted", note: null },
+      { kind: "batchNoted", note: "Still running" },
+    ]);
+  },
+);
+
+test("a confirmed report delete drops the report once accepted, and shows a refusal", () => {
+  const { events, sent } = answerYes(confirmDeleteReport(REPORT));
+  const sending = sent[0]?.[1];
+  sending?.accepted?.({ type: "command_accepted", command_id: "c1" });
+  sending?.why?.("No such report");
+
+  expect(commands(sent)).toEqual([{ type: "delete_report", id: 7 }]);
+  expect(events).toEqual([
+    { kind: "confirmClosed" },
+    { kind: "reportDeleted", id: 7 },
+    { kind: "refusalShown", message: "No such report" },
+  ]);
+});
+
+test("a confirmed session delete is sent from the sessions list's place, refused under it", () => {
+  const from = { workspace: "w2", session: "s9" };
+  const { events, sent } = answerYes(confirmDeleteSession("old", "s2", from));
+  sent[0]?.[1]?.why?.("Busy");
+
+  expect(sent).toEqual([
+    [
+      { type: "delete_session", session_id: "s2" },
+      { why: expect.any(Function), spot: from },
+    ],
+  ]);
+  expect(events).toEqual([
+    { kind: "confirmClosed" },
+    { kind: "changeRefused", workspace: "w2", why: "Busy" },
+  ]);
 });
 
 test("answering with no confirmation open sends nothing", () => {

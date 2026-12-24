@@ -1,5 +1,4 @@
 import type { ReportShown, ReportSummary } from "../protocol";
-import { type ConfirmNotice, noticeConfirm } from "./confirm";
 
 export const REPORTS_TITLE = "Reports";
 export const REPORTS_HINT = "enter show · x delete · esc close";
@@ -26,12 +25,6 @@ export function reportTitle(report: ReportShown): string {
 
 export function reportMarkdown(report: ReportShown): string {
   return `# ${report.title}\n\n${report.body}`;
-}
-
-/** Cancelling comes first, so `esc` and a stray `enter` keep the report. */
-export function confirmDeleteReport(report: ReportSummary): ConfirmNotice {
-  const message = `Delete the report '${report.title}'? This can't be undone.`;
-  return noticeConfirm({ title: DELETE_REPORT_TITLE, message, yes: DELETE_REPORT_YES });
 }
 
 export function keepReportHighlight(

@@ -29,26 +29,25 @@ function controlOver() {
   return { control, sent, events };
 }
 
-test("a view whose batch is gone shows nothing, binds no key and sends nothing", () => {
+test("a view whose batch is gone shows nothing, binds no key, asks nothing and sends nothing", () => {
   const { control, sent, events } = controlOver();
   const gone = viewing("bug-sweep", []);
 
   control.pick(gone, 0);
-  control.answer(gone, true);
+  control.delete(gone);
 
   expect(findShownBatch(gone)).toBeNull();
   expect(findShownBatch(INITIAL_STATE)).toBeNull();
   expect(control.keys(gone)).toEqual([]);
   expect(sent).toEqual([]);
-  expect(events).toEqual([{ kind: "batchAsked", asking: "nothing" }]);
+  expect(events).toEqual([]);
 });
 
-test("picking past the rows, or confirming with nothing asked, sends nothing", () => {
+test("picking past the rows sends nothing", () => {
   const { control, sent } = controlOver();
   const shown = viewing("bug-sweep", [SWEEP]);
 
   control.pick(shown, 0);
-  control.answer(shown, true);
 
   expect(sent).toEqual([]);
 });

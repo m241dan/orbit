@@ -11,6 +11,7 @@ import {
   type Workspace,
 } from "../state/app";
 import { NOWHERE } from "../state/place";
+import { confirmDeleteSession } from "../view/confirm";
 import type { Binding } from "./bindings";
 import { CommandDesk } from "./desk";
 import { findShownSessions, SessionPicking } from "./sessions";
@@ -319,34 +320,12 @@ test("saving an emptied name keeps the old one, sending nothing", () => {
   expect(sent).toEqual([]);
 });
 
-test("x on a session asks first, and y deletes it at the session viewed", () => {
+test("x on a session asks first, to delete it at the session viewed", () => {
   const { sessions, sent, events } = pickerOver();
 
   press(sessions.keys(readShown(picking(1))), "x");
-  const deleting = { kind: "deleting", session: "s2", name: "old" } as const;
-  press(sessions.keys(readShown(picking(1, deleting))), "y");
 
-  expect(events).toEqual([
-    { kind: "deleteAsked", session: "s2", name: "old" },
-    { kind: "deleteAnswered" },
-  ]);
-  expect(sent).toEqual([
-    {
-      command_id: "c1",
-      workspace: "w1",
-      session: "s1",
-      payload: { type: "delete_session", session_id: "s2" },
-    },
-  ]);
-});
-
-test.each(["n", "esc"])("%s in the delete's confirmation deletes nothing", (key) => {
-  const { sessions, sent, events } = pickerOver();
-  const deleting = { kind: "deleting", session: "s2", name: "old" } as const;
-
-  press(sessions.keys(readShown(picking(1, deleting))), key);
-
-  expect(events).toEqual([{ kind: "deleteAnswered" }]);
+  expect(events).toEqual([makeDeleteAsked("s2", "old")]);
   expect(sent).toEqual([]);
 });
 
@@ -392,7 +371,7 @@ test("an unreadable session can be deleted but not renamed", () => {
 
   expect(events).toEqual([
     { kind: "changeRefused", workspace: "w1", why: "Can't rename the session s4: bad JSON." },
-    { kind: "deleteAsked", session: "s4", name: "s4" },
+    makeDeleteAsked("s4", "s4"),
   ]);
 });
 
@@ -415,9 +394,14 @@ test("a click on a row's buttons highlights it and renames or deletes its sessio
     { kind: "sessionsHighlighted", index: 1 },
     { kind: "renameStarted", session: "s2", name: "old" },
     { kind: "sessionsHighlighted", index: 1 },
-    { kind: "deleteAsked", session: "s2", name: "old" },
+    makeDeleteAsked("s2", "old"),
   ]);
 });
+
+function makeDeleteAsked(session: string, name: string): AppEvent {
+  const from = { workspace: "w1", session: "s1" };
+  return { kind: "confirmOpened", confirm: confirmDeleteSession(name, session, from) };
+}
 
 function makeViewingState(
   viewed: string | null = "s1",
@@ -504,7 +488,7 @@ test("renaming or deleting in the nav opens the session picker on that session's
     { kind: "renameStarted", session: "s2", name: "old" },
     { kind: "sessionsOpened", workspace: "w1" },
     { kind: "sessionsHighlighted", index: 1 },
-    { kind: "deleteAsked", session: "s2", name: "old" },
+    makeDeleteAsked("s2", "old"),
   ]);
 });
 

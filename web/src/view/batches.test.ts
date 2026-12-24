@@ -2,8 +2,6 @@ import type { BatchSummary, RepoProgress } from "../protocol";
 import {
   ATTENTION_STATES,
   canAct,
-  confirmDeleteBatch,
-  confirmStopNow,
   countDone,
   countRepos,
   DONE_STATES,
@@ -33,6 +31,7 @@ import {
   wordRepoDetail,
   wordStage,
 } from "./batches";
+import { confirmDeleteBatch, confirmStopNow, noticeConfirm } from "./confirm";
 
 const STAGES = [
   { title: "Analyse", goal: "Survey the repository." },
@@ -346,12 +345,15 @@ test("stopping now asks how many repositories' running work it cancels", () => {
     makeProgress("/c", "done"),
   ];
 
-  expect(confirmStopNow(batch(repos))).toEqual({
+  const confirm = confirmStopNow(batch(repos));
+
+  expect(noticeConfirm(confirm)).toEqual({
     title: "Stop the batch now",
     message: "Cancel the running work in 2 repositories? (y stop now · n/esc cancel)",
     choices: ["cancel", "stop now"],
     primary: "stop now",
   });
+  expect(confirm.command).toEqual({ type: "stop_batch", name: "bug-sweep", mode: "now" });
   expect(confirmStopNow(batch([makeProgress("/a", "running")])).message).toContain(
     "in 1 repository?",
   );
@@ -365,12 +367,15 @@ test("stopping now counts the repositories being cloned as running, as the batch
 });
 
 test("deleting asks naming the batch and saying its sessions are kept", () => {
-  expect(confirmDeleteBatch("bug-sweep")).toEqual({
+  const confirm = confirmDeleteBatch("bug-sweep");
+
+  expect(noticeConfirm(confirm)).toEqual({
     title: "Delete the batch",
     message: "Delete batch bug-sweep? Its sessions are kept. (y delete · n/esc cancel)",
     choices: ["cancel", "delete"],
     primary: "delete",
   });
+  expect(confirm.command).toEqual({ type: "delete_batch", name: "bug-sweep" });
 });
 
 test("a batch finished with none stuck or failed is news, else a warning", () => {

@@ -47,7 +47,7 @@ import type { Clock } from "../link/clock";
 import { type MeasureInView, measureInBrowser } from "../link/inView";
 import { browserMedia, type Media } from "../link/media";
 import { browserPreferences, type Preferences } from "../link/preferences";
-import type { BatchSummary, ReportShown } from "../protocol";
+import type { ReportShown } from "../protocol";
 import {
   type AppEvent,
   type AppState,
@@ -134,13 +134,7 @@ import { WorkspacePicker } from "../ui/WorkspacePicker";
 import { reviewLine } from "../view/agents";
 import { askHeld, type HeldQueue, listHeldChoices, nameHeld, tellHeld } from "../view/approvals";
 import { refuseAttaching } from "../view/attachments";
-import {
-  type BatchAction,
-  confirmDeleteBatch,
-  confirmStopNow,
-  DELETE_BATCH_YES,
-  STOP_NOW_YES,
-} from "../view/batches";
+import type { BatchAction } from "../view/batches";
 import { type ChosenFile, readChosen } from "../view/batchStart";
 import { noticeConfirm, TAKE_OVER_NOTICE, TAKE_OVER_YES } from "../view/confirm";
 import {
@@ -162,20 +156,8 @@ import {
   wordRunTitle,
 } from "../view/panels";
 import { promptPlaceholder, promptTitle } from "../view/prompt";
-import {
-  confirmDeleteReport,
-  DELETE_REPORT_YES,
-  reportMarkdown,
-  reportTitle,
-} from "../view/reports";
-import {
-  confirmDelete,
-  DELETE_YES,
-  describeListedRow,
-  JUST_LOOK_CHOICE,
-  labelNameBox,
-  sessionsHint,
-} from "../view/sessions";
+import { reportMarkdown, reportTitle } from "../view/reports";
+import { describeListedRow, JUST_LOOK_CHOICE, labelNameBox, sessionsHint } from "../view/sessions";
 import { filterShortcutGroups, listShortcutGroups } from "../view/shortcuts";
 import { findShownTab } from "../view/tabs";
 import {
@@ -368,7 +350,6 @@ function Live({
         />
       )}
       <Spending state={state} spending={controllers.spending} />
-      <ReportAsking state={state} reports={controllers.reports} />
       {state.shortcuts.kind === "open" ? (
         <ShortcutSheet
           groups={filterShortcutGroups(listShortcutGroups(), state.shortcuts.filter)}
@@ -616,7 +597,6 @@ function Workspaces({
           onChoose={(choice) => workspaces.answer(state, choice)}
         />
       ) : null}
-      <BatchAsking state={state} shown={batch} batch={workspaces.batch} />
       <BatchStart state={state} starting={workspaces.starting} />
     </>
   );
@@ -700,43 +680,6 @@ function Batch({
       actions={actions}
     />
   );
-}
-
-function BatchAsking({
-  state,
-  shown,
-  batch,
-}: {
-  readonly state: AppState;
-  readonly shown: ShownBatch | null;
-  readonly batch: BatchControl;
-}) {
-  if (shown === null || shown.view.asking === "nothing") {
-    return null;
-  }
-  return (
-    <BatchConfirm
-      key={shown.view.asking}
-      asking={shown.view.asking}
-      batch={shown.batch}
-      onAnswer={(confirmed) => batch.answer(state, confirmed)}
-    />
-  );
-}
-
-function BatchConfirm({
-  asking,
-  batch,
-  onAnswer,
-}: {
-  readonly asking: "stop_now" | "delete";
-  readonly batch: BatchSummary;
-  readonly onAnswer: (confirmed: boolean) => void;
-}) {
-  const deleting = asking === "delete";
-  const yes = deleting ? DELETE_BATCH_YES : STOP_NOW_YES;
-  const notice = deleting ? confirmDeleteBatch(batch.name) : confirmStopNow(batch);
-  return <Modal notice={notice} onChoose={(choice) => onAnswer(choice === yes)} />;
 }
 
 function Held({
@@ -913,7 +856,7 @@ function Reports({
   const actions = {
     onShow: (index: number) => reports.show(state, index),
     onHighlight: reports.highlight,
-    onDelete: reports.askDelete,
+    onDelete: () => reports.askDelete(state),
     onClose: reports.back,
   };
   return (
@@ -932,27 +875,6 @@ function Reports({
           />
         ) : null
       }
-    />
-  );
-}
-
-function ReportAsking({
-  state,
-  reports,
-}: {
-  readonly state: AppState;
-  readonly reports: ReportsControl;
-}) {
-  const shelf = state.reports;
-  if (shelf.kind === "closed" || shelf.box.kind !== "deleting") {
-    return null;
-  }
-  const report = shelf.box.report;
-  return (
-    <Modal
-      key={report.id}
-      notice={confirmDeleteReport(report)}
-      onChoose={(choice) => reports.answer(state, choice === DELETE_REPORT_YES)}
     />
   );
 }
@@ -1037,24 +959,15 @@ function Sessions({
     onSubmit: (text: string) => sessions.submit(shown, text),
   };
   return (
-    <>
-      <SessionPicker
-        rows={shown.rows.map(describeListedRow)}
-        highlighted={picker.highlighted}
-        note={picker.note}
-        hint={sessionsHint(picker.startup, box.kind)}
-        box={box}
-        submitLabel={labelNameBox(box.kind)}
-        actions={actions}
-      />
-      {box.kind === "deleting" ? (
-        <Modal
-          key={box.session}
-          notice={confirmDelete(box.name)}
-          onChoose={(choice) => sessions.answer(shown, choice === DELETE_YES)}
-        />
-      ) : null}
-    </>
+    <SessionPicker
+      rows={shown.rows.map(describeListedRow)}
+      highlighted={picker.highlighted}
+      note={picker.note}
+      hint={sessionsHint(picker.startup, box.kind)}
+      box={box}
+      submitLabel={labelNameBox(box.kind)}
+      actions={actions}
+    />
   );
 }
 

@@ -1,5 +1,6 @@
 import type { LinkState } from "../link/state";
 import type {
+  BatchSummary,
   ContractChanged,
   DirectoryListing,
   EventEnvelope,
@@ -12,7 +13,13 @@ import type {
 import { role, SHIPPED_TRIGGERS, WORKSPACE_ROLES } from "../testing/tabs";
 import type { PromptFile } from "../view/attachments";
 import { findMark } from "../view/browsing";
-import { confirmReset } from "../view/confirm";
+import {
+  type Confirm,
+  confirmDeleteBatch,
+  confirmDeleteSession,
+  confirmReset,
+  confirmStopNow,
+} from "../view/confirm";
 import type { FlowFilter, FlowTab } from "../view/flow/filters";
 import { NO_PAGING } from "../view/history";
 import { pickerRows } from "../view/sessions";
@@ -468,8 +475,6 @@ test("the session picker's events change nothing while it's closed", () => {
     { kind: "namingStarted" },
     { kind: "nameTyped", text: "x" },
     { kind: "renameStarted", session: "s2", name: "old" },
-    { kind: "deleteAsked", session: "s2", name: "old" },
-    { kind: "deleteAnswered" },
     { kind: "changeRefused", workspace: "w2", why: "busy" },
   ] as const) {
     expect(reduce(closed, event)).toEqual(closed);
@@ -520,29 +525,22 @@ test("typing while renaming changes the new name, keeping the session renamed", 
   });
 });
 
-test.each<[string, AppEvent[]]>([
-  ["the list", []],
-  ["the delete confirmation", [{ kind: "deleteAsked", session: "s2", name: "drafts" }]],
-])("typing over %s, with no name box, changes nothing", (_case, events) => {
-  const shown = after(...OPENED_W2, ...events);
+test("typing over the list, with no name box, changes nothing", () => {
+  const shown = after(...OPENED_W2);
 
   expect(reduce(shown, { kind: "nameTyped", text: "x" })).toBe(shown);
 });
 
-test("deleting a session asks first, clearing the note, until it's answered", () => {
+test("asking to delete a session opens the confirmation, clearing the note, keeping the list", () => {
+  const confirm = confirmDeleteSession("drafts", "s2", { workspace: "w2", session: null });
   const asking = after(
     ...OPENED_W2,
     { kind: "changeRefused", workspace: "w2", why: "busy" },
-    { kind: "deleteAsked", session: "s2", name: "drafts" },
+    { kind: "confirmOpened", confirm },
   );
 
-  expect(asking.sessions).toMatchObject({
-    note: null,
-    box: { kind: "deleting", session: "s2", name: "drafts" },
-  });
-  expect(reduce(asking, { kind: "deleteAnswered" }).sessions).toMatchObject({
-    box: { kind: "list" },
-  });
+  expect(asking.confirm).toEqual(confirm);
+  expect(asking.sessions).toMatchObject({ note: null, box: { kind: "list" } });
 });
 
 test("a refusal while renaming leaves the name box for the list", () => {
@@ -1672,4 +1670,40 @@ test("a refusal from before a Snapshot that left no page late changes no paging"
 
   expect(state.rolePaging).toEqual(shown.rolePaging);
   expect(state.latePages).toEqual({ planner: 0 });
+});
+
+const BATCH: BatchSummary = {
+  name: "bug-sweep",
+  state: "running",
+  repos: [],
+  spec: { name: "bug-sweep" },
+};
+
+test.each<[string, Confirm, object, boolean]>([
+  [
+    "deleting a batch deleted",
+    confirmDeleteBatch("bug-sweep"),
+    { type: "batch_deleted", name: "bug-sweep" },
+    false,
+  ],
+  [
+    "stopping a batch deleted",
+    confirmStopNow(BATCH),
+    { type: "batch_deleted", name: "bug-sweep" },
+    false,
+  ],
+  [
+    "stopping a batch changed",
+    confirmStopNow(BATCH),
+    { type: "batch_changed", batch: BATCH },
+    true,
+  ],
+  ["a reset", confirmReset("planner"), { type: "batch_deleted", name: "bug-sweep" }, true],
+])("a confirmation of %s stays only while its batch does", (_case, confirm, payload, stays) => {
+  const asking = after(received({ type: "batch_changed", batch: BATCH }), {
+    kind: "confirmOpened",
+    confirm,
+  });
+
+  expect(reduce(asking, received(payload)).confirm).toEqual(stays ? confirm : null);
 });

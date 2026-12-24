@@ -10,6 +10,7 @@ import {
   NOT_STARTED,
   type RepoChip,
 } from "../view/batches";
+import { type Confirm, confirmDeleteBatch, confirmStopNow } from "../view/confirm";
 import type { Binding } from "./bindings";
 import type { CommandDesk } from "./desk";
 import { bindMoves } from "./moves";
@@ -29,6 +30,12 @@ export interface BatchDeps {
 }
 
 type BatchCommand = StopBatch | ResumeBatch | DeleteBatch;
+
+export function changeBatch(deps: BatchDeps, command: BatchCommand): void {
+  const dispatch = deps.dispatch;
+  dispatch({ kind: "batchNoted", note: null });
+  deps.desk.send(command, { why: (note) => dispatch({ kind: "batchNoted", note }) });
+}
 
 export interface ShownBatch {
   readonly view: OpenBatchView;
@@ -117,7 +124,7 @@ export class BatchControl {
   }
 
   stopNow(state: AppState): void {
-    this.#ask(state, "stop_now");
+    this.#ask(state, "stop_now", confirmStopNow);
   }
 
   resume(state: AppState): void {
@@ -128,7 +135,7 @@ export class BatchControl {
   }
 
   delete(state: AppState): void {
-    this.#ask(state, "delete");
+    this.#ask(state, "delete", (batch) => confirmDeleteBatch(batch.name));
   }
 
   act(state: AppState, act: BatchAction): void {
@@ -148,28 +155,9 @@ export class BatchControl {
     }
   }
 
-  answer(state: AppState, confirmed: boolean): void {
-    const open = findOpenBatch(state);
-    this.#deps.dispatch({ kind: "batchAsked", asking: "nothing" });
-    if (!confirmed || open === null || open.view.asking === "nothing") {
-      return;
-    }
-    const name = open.batch.name;
-    this.#change(
-      open.view.asking === "delete"
-        ? { type: "delete_batch", name }
-        : { type: "stop_batch", name, mode: "now" },
-    );
-  }
-
   keys(state: AppState): Binding[] {
     const shown = findShownBatch(state);
-    if (shown === null) {
-      return [];
-    }
-    return shown.view.asking === "nothing"
-      ? this.#listKeys(state, shown)
-      : this.#confirmKeys(state);
+    return shown === null ? [] : this.#listKeys(state, shown);
   }
 
   #listKeys(state: AppState, shown: ShownBatch): Binding[] {
@@ -186,29 +174,19 @@ export class BatchControl {
     ];
   }
 
-  #confirmKeys(state: AppState): Binding[] {
-    const no = () => this.answer(state, false);
-    return [
-      { key: "y", run: () => this.answer(state, true), description: "Confirm" },
-      { key: "n", run: no, description: "Cancel" },
-      { key: "esc", run: no },
-    ];
-  }
-
   #actOn(state: AppState, act: BatchAction): string | null {
     const open = findOpenBatch(state);
     return open !== null && canAct(act, open.batch.state) ? open.batch.name : null;
   }
 
-  #ask(state: AppState, act: "stop_now" | "delete"): void {
-    if (this.#actOn(state, act) !== null) {
-      this.#deps.dispatch({ kind: "batchAsked", asking: act });
+  #ask(state: AppState, act: BatchAction, confirm: (batch: BatchSummary) => Confirm): void {
+    const open = findOpenBatch(state);
+    if (open !== null && canAct(act, open.batch.state)) {
+      this.#deps.dispatch({ kind: "confirmOpened", confirm: confirm(open.batch) });
     }
   }
 
   #change(command: BatchCommand): void {
-    const dispatch = this.#deps.dispatch;
-    dispatch({ kind: "batchNoted", note: null });
-    this.#deps.desk.send(command, { why: (note) => dispatch({ kind: "batchNoted", note }) });
+    changeBatch(this.#deps, command);
   }
 }

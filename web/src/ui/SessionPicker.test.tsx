@@ -152,11 +152,8 @@ test("focus moving to a row highlights it", () => {
   expect(onPick).not.toHaveBeenCalled();
 });
 
-test.each<[string, SessionsBox]>([
-  ["the list", LIST],
-  ["the delete confirmation", { kind: "deleting", session: "s1", name: "main" }],
-])("over %s the note shows under the list, with no name box", (_case, box) => {
-  shown(box, "Can't switch");
+test("over the list the note shows under it, with no name box", () => {
+  shown(LIST, "Can't switch");
 
   expect(screen.getByRole("alert").textContent).toBe("Can't switch");
   expect(screen.getByRole("alert").className).toBe("note switcher-note");

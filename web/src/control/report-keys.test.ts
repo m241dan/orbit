@@ -1,6 +1,7 @@
 import { type AppEvent, type AppState, INITIAL_STATE } from "../state/app";
 import { NOWHERE } from "../state/place";
 import { listReports, openReports, REPORTS_CLOSED, showReport } from "../state/reports";
+import { confirmDeleteReport } from "../view/confirm";
 import type { Command } from "./desk";
 import {
   BACK_TO_REPORTS_KEY,
@@ -10,14 +11,21 @@ import {
   ReportsControl,
 } from "./report-keys";
 
-function control(): { reports: ReportsControl; events: AppEvent[]; sent: Command[] } {
+function control(refusal: string | null = null): {
+  reports: ReportsControl;
+  events: AppEvent[];
+  sent: Command[];
+} {
   const events: AppEvent[] = [];
   const sent: Command[] = [];
   const reports = new ReportsControl({
     dispatch: (event) => events.push(event),
     desk: {
-      send: (command) => {
+      send: (command, sending) => {
         sent.push(command);
+        if (refusal !== null) {
+          sending?.why?.(refusal);
+        }
         return true;
       },
     },
@@ -44,6 +52,17 @@ test("ctrl+k opens the reports, asking for them, but not while typing", () => {
   expect(sent).toEqual([{ type: "list_reports" }]);
 });
 
+test("a refused request for the reports shows its refusal", () => {
+  const { reports, events } = control("Not connected");
+
+  reports.open(VIEWING);
+
+  expect(events).toEqual([
+    { kind: "reportsOpened" },
+    { kind: "refusalShown", message: "Not connected" },
+  ]);
+});
+
 test("the reports don't open, asking nothing, while no session is viewed", () => {
   const { reports, events, sent } = control();
   reports.open(INITIAL_STATE);
@@ -61,10 +80,10 @@ test("closed, the reports bind no keys, show nothing, copy nothing and delete no
 
   reports.show(INITIAL_STATE, 0);
   reports.copy(INITIAL_STATE);
-  reports.answer(INITIAL_STATE, true);
+  reports.askDelete(INITIAL_STATE);
 
   expect(reports.openKeys(INITIAL_STATE)).toEqual([]);
-  expect(events).toEqual([{ kind: "reportDeleteAnswered" }]);
+  expect(events).toEqual([]);
   expect(sent).toEqual([]);
 });
 
@@ -77,10 +96,20 @@ test("an empty list binds only moving and esc, and shows no row", () => {
   expect(sent).toEqual([]);
 });
 
-test("answering yes with no confirmation asked deletes nothing", () => {
-  const { reports, sent } = control();
-  reports.answer(EMPTY, true);
-  expect(sent).toEqual([]);
+test("asking to delete with no report highlighted asks nothing", () => {
+  const { reports, events } = control();
+  reports.askDelete(EMPTY);
+  expect(events).toEqual([]);
+});
+
+test("asking to delete the highlighted report opens its confirmation", () => {
+  const { reports, events } = control();
+  const summary = { id: 1, title: "Timings", author: "experimenter", time: "2026-01-01T00:00:00Z" };
+  const listed = listReports(openReports(REPORTS_CLOSED), [summary]);
+
+  reports.askDelete({ ...VIEWING, reports: listed });
+
+  expect(events).toEqual([{ kind: "confirmOpened", confirm: confirmDeleteReport(summary) }]);
 });
 
 test("the key the nav's Reports button names is the one opening the reports", () => {

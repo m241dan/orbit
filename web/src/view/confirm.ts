@@ -1,5 +1,25 @@
-import type { MergeHold, ReleaseHold, ResetConversation } from "../protocol";
+import type {
+  BatchSummary,
+  DeleteBatch,
+  DeleteReport,
+  DeleteSession,
+  MergeHold,
+  ReleaseHold,
+  ReportSummary,
+  ResetConversation,
+  StopBatch,
+} from "../protocol";
+import {
+  DELETE_BATCH_TITLE,
+  DELETE_BATCH_YES,
+  STOP_NOW_TITLE,
+  STOP_NOW_YES,
+  wordDelete,
+  wordStopNow,
+} from "./batches";
 import { wordKeyedTitle } from "./keys";
+import { DELETE_REPORT_TITLE, DELETE_REPORT_YES } from "./reports";
+import { DELETE_TITLE, DELETE_YES } from "./sessions";
 import { PLANNER } from "./transcript";
 import { joinInWords, wordByCount } from "./wording";
 
@@ -11,11 +31,29 @@ export const RELEASE_YES = "release";
 
 export const CONFIRM_NO = "cancel";
 
+export interface SessionSpot {
+  readonly workspace: string;
+  readonly session: string | null;
+}
+
+/** Deleting a session is sent from the sessions list's workspace, wherever the app is. */
+export interface SessionDelete extends DeleteSession {
+  readonly from: SessionSpot;
+}
+
+export type ConfirmCommand =
+  | ResetConversation
+  | ReleaseHold
+  | StopBatch
+  | DeleteBatch
+  | DeleteReport
+  | SessionDelete;
+
 export interface Confirm {
   readonly title: string;
   readonly message: string;
   readonly yes: string;
-  readonly command: ResetConversation | ReleaseHold;
+  readonly command: ConfirmCommand;
 }
 
 export type ConfirmAsked = Pick<Confirm, "title" | "message" | "yes">;
@@ -46,6 +84,42 @@ export function confirmRelease(holds: readonly MergeHold[]): Confirm {
     message: `${wordUndone(sets, lenses)}.`,
     yes: RELEASE_YES,
     command: { type: "release_hold" },
+  };
+}
+
+export function confirmStopNow(batch: BatchSummary): Confirm {
+  return {
+    title: STOP_NOW_TITLE,
+    message: wordStopNow(batch),
+    yes: STOP_NOW_YES,
+    command: { type: "stop_batch", name: batch.name, mode: "now" },
+  };
+}
+
+export function confirmDeleteBatch(name: string): Confirm {
+  return {
+    title: DELETE_BATCH_TITLE,
+    message: wordDelete(name),
+    yes: DELETE_BATCH_YES,
+    command: { type: "delete_batch", name },
+  };
+}
+
+export function confirmDeleteReport(report: ReportSummary): Confirm {
+  return {
+    title: DELETE_REPORT_TITLE,
+    message: `Delete the report '${report.title}'? This can't be undone.`,
+    yes: DELETE_REPORT_YES,
+    command: { type: "delete_report", id: report.id },
+  };
+}
+
+export function confirmDeleteSession(name: string, session: string, from: SessionSpot): Confirm {
+  return {
+    title: DELETE_TITLE,
+    message: `Delete "${name}"? Its tasks and review state are gone for good.`,
+    yes: DELETE_YES,
+    command: { type: "delete_session", session_id: session, from },
   };
 }
 

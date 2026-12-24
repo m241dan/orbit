@@ -1,7 +1,9 @@
 import type { LinkState } from "../link/state";
 import { type AppState, INITIAL_STATE, PICKER_OPENED, reduce } from "../state/app";
 import { NOWHERE } from "../state/place";
+import { openReports, REPORTS_CLOSED } from "../state/reports";
 import { openTaskEditor } from "../state/taskEditor";
+import { confirmDeleteBatch } from "../view/confirm";
 import type { Binding } from "./bindings";
 import { type KeyControllers, listKeyLayers } from "./key-layers";
 import { TaskListControl } from "./task-keys";
@@ -230,6 +232,15 @@ test("while a confirmation shows, only its keys are bound", () => {
     command: { type: "release_hold" as const },
   };
   expect(keysIn({ ...VIEWING, confirm })).toEqual([["confirm"]]);
+});
+
+test.each<[string, AppState]>([
+  ["the workspace picker", { ...VIEWING, picker: PICKER_OPENED }],
+  ["the sessions list", PICKING_SESSIONS],
+  ["the reports", { ...VIEWING, reports: openReports(REPORTS_CLOSED) }],
+])("a confirmation over %s takes the keys from it", (_case, state) => {
+  const confirm = confirmDeleteBatch("bug-sweep");
+  expect(keysIn({ ...state, confirm })).toEqual([["confirm"]]);
 });
 
 test("while a request held for approval is asked about, only its keys are bound, over a confirm", () => {

@@ -4,7 +4,6 @@ import { changeOpen } from "./open";
 
 export type ReportsBox =
   | { readonly kind: "list" }
-  | { readonly kind: "deleting"; readonly report: ReportSummary }
   | { readonly kind: "showing"; readonly report: ReportShown; readonly note: string | null };
 
 export type Reports =
@@ -52,9 +51,6 @@ export function dropReport(reports: Reports, id: number): Reports {
 
 export function showReport(reports: Reports, report: ReportShown): Reports {
   return changeOpen(reports, (open) => {
-    if (open.box.kind === "deleting") {
-      return open;
-    }
     const row = open.reports.findIndex((listed) => listed.id === report.id);
     const highlighted = row === -1 ? open.highlighted : row;
     return { ...open, highlighted, box: { kind: "showing", report, note: null } };
@@ -80,11 +76,6 @@ export function findHighlightedReport(reports: Reports): ReportSummary | null {
     return null;
   }
   return reports.reports[reports.highlighted] ?? null;
-}
-
-export function askDeleteReport(reports: Reports): Reports {
-  const report = findHighlightedReport(reports);
-  return report === null ? reports : showBox(reports, { kind: "deleting", report });
 }
 
 export function showReportsList(reports: Reports): Reports {

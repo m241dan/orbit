@@ -156,9 +156,7 @@ import {
   releaseAgents,
 } from "./agents";
 import {
-  askBatchView,
   BATCH_CLOSED,
-  type BatchAsking,
   type BatchStart,
   type BatchView,
   chooseFiles,
@@ -253,7 +251,6 @@ import {
   stepAnswering,
 } from "./prompt";
 import {
-  askDeleteReport,
   dropReport,
   highlightReports,
   listReports,
@@ -263,7 +260,6 @@ import {
   REPORTS_CLOSED,
   type Reports,
   showReport,
-  showReportsList,
   stepBackReports,
 } from "./reports";
 import {
@@ -372,8 +368,7 @@ const OPENED: Picker = PICKER_OPENED;
 export type SessionsBox =
   | { readonly kind: "list" }
   | { readonly kind: "naming"; readonly text: string }
-  | { readonly kind: "renaming"; readonly session: string; readonly text: string }
-  | { readonly kind: "deleting"; readonly session: string; readonly name: string };
+  | { readonly kind: "renaming"; readonly session: string; readonly text: string };
 
 export const SESSIONS_LIST: SessionsBox = { kind: "list" };
 
@@ -513,7 +508,6 @@ export type AppEvent =
   | { readonly kind: "batchChipPressed"; readonly chip: RepoChip }
   | { readonly kind: "batchFilterTyped"; readonly text: string }
   | { readonly kind: "batchNoted"; readonly note: string | null }
-  | { readonly kind: "batchAsked"; readonly asking: BatchAsking }
   | { readonly kind: "batchClosed" }
   | { readonly kind: "batchStartOpened" }
   | { readonly kind: "batchFilesChosen"; readonly chosen: readonly ChosenFile[] }
@@ -619,14 +613,10 @@ export type AppEvent =
   | { readonly kind: "reportsMoved"; readonly by: number }
   | { readonly kind: "reportsHighlighted"; readonly index: number }
   | { readonly kind: "reportsBack" }
-  | { readonly kind: "reportDeleteAsked" }
-  | { readonly kind: "reportDeleteAnswered" }
   | { readonly kind: "reportDeleted"; readonly id: number }
   | { readonly kind: "reportNoted"; readonly note: string }
   | { readonly kind: "namingStarted" }
   | { readonly kind: "renameStarted"; readonly session: string; readonly name: string }
-  | { readonly kind: "deleteAsked"; readonly session: string; readonly name: string }
-  | { readonly kind: "deleteAnswered" }
   | { readonly kind: "changeRefused"; readonly workspace: string; readonly why: string }
   | { readonly kind: "nameTyped"; readonly text: string }
   | {
@@ -1568,10 +1558,22 @@ function changePicker(state: AppState, change: (picker: OpenPicker) => Picker): 
 }
 
 function keepBatches(state: AppState, batches: readonly BatchSummary[]): AppState {
-  return changePicker({ ...state, batches }, (picker) => ({
+  const confirm = keepBatchConfirm(state.confirm, batches);
+  return changePicker({ ...state, batches, confirm }, (picker) => ({
     ...picker,
     batch: followBatchView(picker.batch, state.batches, batches, state.workspaces),
   }));
+}
+
+function keepBatchConfirm(
+  confirm: Confirm | null,
+  batches: readonly BatchSummary[],
+): Confirm | null {
+  const command = confirm?.command;
+  const gone =
+    (command?.type === "stop_batch" || command?.type === "delete_batch") &&
+    findBatch(batches, command.name) === null;
+  return gone ? null : confirm;
 }
 
 function changeBatchView(state: AppState, change: (view: BatchView) => BatchView): AppState {
@@ -2191,7 +2193,6 @@ const HANDLERS: Handlers = {
   batchFilterTyped: (state, { text }) =>
     changeBatchView(state, (view) => filterBatchView(view, text)),
   batchNoted: (state, { note }) => changeBatchView(state, (view) => noteBatchView(view, note)),
-  batchAsked: (state, { asking }) => changeBatchView(state, (view) => askBatchView(view, asking)),
   batchClosed: (state) => changeBatchView(state, () => BATCH_CLOSED),
   batchAttached: (state, { attach }) => attachBatchSession(state, attach),
   batchStartOpened: (state) => changeBatchStart(state, () => START_OPENED),
@@ -2310,7 +2311,10 @@ const HANDLERS: Handlers = {
   groupToggled: (state, { id }) => toggleGroupById(state, id),
   earlierAsked: (state, { role }) => changePaging(state, role, askEarlier),
   earlierRefused: (state, { role, why, generation }) => refuseEarlier(state, role, why, generation),
-  confirmOpened: (state, { confirm }) => ({ ...state, confirm }),
+  confirmOpened: (state, { confirm }) => ({
+    ...changeSessions(state, (shown) => ({ ...shown, note: null })),
+    confirm,
+  }),
   confirmClosed: (state) => ({ ...state, confirm: null }),
   activationAsked: (state) => ({ ...state, activation: findActivation(state) }),
   pickViewed: offerPicked,
@@ -2350,16 +2354,11 @@ const HANDLERS: Handlers = {
     reports: highlightReports(state.reports, index),
   }),
   reportsBack: (state) => ({ ...state, reports: stepBackReports(state.reports) }),
-  reportDeleteAsked: (state) => ({ ...state, reports: askDeleteReport(state.reports) }),
-  reportDeleteAnswered: (state) => ({ ...state, reports: showReportsList(state.reports) }),
   reportDeleted: (state, { id }) => ({ ...state, reports: dropReport(state.reports, id) }),
   reportNoted: (state, { note }) => ({ ...state, reports: noteReport(state.reports, note) }),
   namingStarted: (state) => startNaming(state),
   renameStarted: (state, { session, name }) =>
     showSessionsBox(state, { kind: "renaming", session, text: name }),
-  deleteAsked: (state, { session, name }) =>
-    showSessionsBox(state, { kind: "deleting", session, name }),
-  deleteAnswered: (state) => showSessionsBox(state, SESSIONS_LIST),
   changeRefused: (state, { workspace, why }) => refuseChange(state, workspace, why),
   nameTyped: (state, { text }) => nameSessions(state, text),
   pickRefused: (state, { workspace, startup, why }) => refusePick(state, workspace, startup, why),

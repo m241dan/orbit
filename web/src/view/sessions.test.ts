@@ -1,12 +1,12 @@
 import type { Activity, SessionSummary } from "../protocol";
 import { clockTime, localTime } from "./clock";
+import { confirmDeleteSession, noticeConfirm } from "./confirm";
 import { keptHighlight } from "./keptHighlight";
 import {
   ACTIVATE_CHOICE,
   ACTIVATION_TITLE,
   activityWords,
   canOpen,
-  confirmDelete,
   describeListedRow,
   describeWait,
   describeWork,
@@ -293,7 +293,6 @@ test("the hint names the name box's keys, or the list's, esc going back at start
   expect(sessionsHint(false, "list")).toBe(
     "j/k move · enter open · r rename · x delete · esc close",
   );
-  expect(sessionsHint(false, "deleting")).toBe(sessionsHint(false, "list"));
 });
 
 test("the name box's button saves while renaming, else starts", () => {
@@ -346,14 +345,18 @@ test.each<[string, SessionSummary, boolean, string | null]>([
   expect(findDeleteRefusal(summary, attached)).toBe(why);
 });
 
-test("deleting asks first, cancelling by default", () => {
-  expect(confirmDelete("old")).toEqual({
+test("deleting asks first, cancelling by default, to delete from the list's place", () => {
+  const from = { workspace: "w1", session: "s1" };
+  const confirm = confirmDeleteSession("old", "s2", from);
+
+  expect(noticeConfirm(confirm)).toEqual({
     title: "Delete session",
     message:
       'Delete "old"? Its tasks and review state are gone for good. (y delete · n/esc cancel)',
     choices: ["cancel", "delete"],
     primary: "delete",
   });
+  expect(confirm.command).toEqual({ type: "delete_session", session_id: "s2", from });
 });
 
 test("a session listed but not active is read-only", () => {

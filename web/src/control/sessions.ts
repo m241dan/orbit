@@ -12,6 +12,7 @@ import {
   listSessionRows,
   type SessionsShown,
 } from "../state/app";
+import { confirmDeleteSession, type SessionSpot } from "../view/confirm";
 import {
   canOpen,
   findDeleteRefusal,
@@ -47,6 +48,16 @@ export interface SessionPickingDeps {
 type PickCommand = Attach | ActivateSession | NewSession;
 
 type SessionChange = RenameSession | DeleteSession;
+
+export function changeSession(
+  deps: { readonly desk: Pick<CommandDesk, "send">; readonly dispatch: (event: AppEvent) => void },
+  change: SessionChange,
+  from: SessionSpot,
+): void {
+  const why = (message: string) =>
+    deps.dispatch({ kind: "changeRefused", workspace: from.workspace, why: message });
+  deps.desk.send(change, { why, spot: from });
+}
 
 interface PickSpot extends Spot {
   readonly workspace: string;
@@ -193,19 +204,15 @@ export class SessionPicking {
     }
     const { id, name } = row.summary;
     const why = findDeleteRefusal(row.summary, row.attached);
+    const { workspace, attached } = shown.viewing;
     this.#deps.dispatch(
       why === null
-        ? { kind: "deleteAsked", session: id, name }
+        ? {
+            kind: "confirmOpened",
+            confirm: confirmDeleteSession(name, id, { workspace, session: attached }),
+          }
         : { kind: "changeRefused", workspace: shown.picker.workspace, why },
     );
-  }
-
-  answer(shown: SessionsShown, confirmed: boolean): void {
-    const box = shown.picker.box;
-    this.#deps.dispatch({ kind: "deleteAnswered" });
-    if (confirmed && box.kind === "deleting") {
-      this.#change(shown, { type: "delete_session", session_id: box.session });
-    }
   }
 
   clickRename(shown: SessionsShown, index: number): void {
@@ -221,23 +228,12 @@ export class SessionPicking {
   keys(shown: SessionsShown): Binding[] {
     const box = shown.picker.box;
     switch (box.kind) {
-      case "deleting":
-        return this.#confirmKeys(shown);
       case "naming":
       case "renaming":
         return this.#nameKeys(shown, box.text);
       case "list":
         return this.#listKeys(shown);
     }
-  }
-
-  #confirmKeys(shown: SessionsShown): Binding[] {
-    const no = () => this.answer(shown, false);
-    return [
-      { key: "y", run: () => this.answer(shown, true), description: "Confirm" },
-      { key: "n", run: no, description: "Cancel" },
-      { key: "esc", run: no },
-    ];
   }
 
   #nameKeys(shown: SessionsShown, text: string): Binding[] {
@@ -264,11 +260,9 @@ export class SessionPicking {
     return row?.kind === "session" ? row : null;
   }
 
-  #change(shown: SessionsShown, change: SessionChange): void {
+  #change(shown: SessionsShown, change: RenameSession): void {
     const { workspace, attached } = shown.viewing;
-    const why = (message: string) =>
-      this.#deps.dispatch({ kind: "changeRefused", workspace, why: message });
-    this.#deps.desk.send(change, { why, spot: { workspace, session: attached } });
+    changeSession(this.#deps, change, { workspace, session: attached });
   }
 
   #send(

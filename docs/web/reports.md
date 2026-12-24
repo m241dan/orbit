@@ -36,8 +36,7 @@ report after it, or the one before the last, when its own is deleted (`keepRepor
   rendered as markdown, as messages are in [the conversation](conversation.md). `j`/`k` scroll it.
   A row clicked while a report shows sends `ShowReport` for its report, and when `ReportShown`
   comes it takes the shown report's place, its note cleared and its row highlighted, so the list's
-  **Delete** asks of the report being read; one arriving while the delete's confirm asks is left
-  (`showReport`). The report renders again
+  **Delete** asks of the report being read (`showReport`). The report renders again
   only when it or its note changes (`ShownReport` in `web/src/app/App.tsx` works its title and
   markdown out once per report and copies through the latest state, and `ReportView` is a
   `React.memo`), so streamed output and other events don't parse and highlight it afresh.
@@ -49,13 +48,14 @@ report after it, or the one before the last, when its own is deleted (`keepRepor
   `DeleteReport` and `n` or `esc` keeping it; the row leaves the list once the control plane
   accepts. The list's **Delete** button, with its `x` badge, asks of the highlighted report too,
   and is disabled while none is (`ReportsControl.askDelete`).
-- **esc** steps back: from a report or the confirm to the list, then out of it. The report's
+- **esc** steps back: from a report to the list, then out of it. The report's
   **Back** button and the list's **Close** button do the same.
 
 A refusal, such as `unknown` for a report another frontend deleted, shows in the conversation. While the reports are open, only their keys are bound (see
-[The web app's keys](keys.md)). The list, the report shown beside it and the confirm are the app's
+[The web app's keys](keys.md)). The list and the report shown beside it are the app's
 state's `reports` (`web/src/state/reports.ts`), which `ReportsControl` in
 `web/src/control/report-keys.ts` drives. `web/src/ui/ReportsPage.tsx` lays out the page
 (`ReportsPage`), the list (`ReportsList`) and the report (`ReportView`), the page passed to the
-shell's `Frame` to fill the centre column, while the delete's confirm stays a modal over it
-(`Reports`, `ReportAsking` in `web/src/app/App.tsx`).
+shell's `Frame` to fill the centre column (`Reports` in `web/src/app/App.tsx`). The delete's
+confirm is the app's one confirm (see [The confirms](running.md#the-confirms)), built by
+`confirmDeleteReport` in `web/src/view/confirm.ts`.

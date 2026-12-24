@@ -1,6 +1,5 @@
 import type { ReportShown, ReportSummary } from "../protocol";
 import {
-  askDeleteReport,
   dropReport,
   findHighlightedReport,
   highlightReports,
@@ -40,7 +39,6 @@ test.each<[string, (reports: Reports) => Reports]>([
   ["showing", (reports) => showReport(reports, SHOWN)],
   ["moving", (reports) => moveReports(reports, 1)],
   ["highlighting", (reports) => highlightReports(reports, 1)],
-  ["asking to delete", askDeleteReport],
   ["showing the list", showReportsList],
   ["noting", (reports) => noteReport(reports, "Copied")],
 ])("%s while closed keeps them closed", (_, change) => {
@@ -57,7 +55,6 @@ test("an empty list highlights nothing, however it's moved or clicked", () => {
   expect(moveReports(OPENED, 1)).toBe(OPENED);
   expect(highlightReports(OPENED, 0)).toBe(OPENED);
   expect(findHighlightedReport(OPENED)).toBeNull();
-  expect(askDeleteReport(OPENED)).toBe(OPENED);
 });
 
 test("a report shows beside the list, its row highlighted", () => {
@@ -83,11 +80,6 @@ test("a report not listed shows, keeping the highlight", () => {
   });
 });
 
-test("a report arriving while deleting is asked about is ignored", () => {
-  const asking = askDeleteReport(LISTED);
-  expect(showReport(asking, SHOWN)).toBe(asking);
-});
-
 test("a report shown says its note, which nothing else does", () => {
   expect(noteReport(showReport(LISTED, SHOWN), "Copied 3 lines")).toMatchObject({
     box: { note: "Copied 3 lines" },
@@ -95,19 +87,12 @@ test("a report shown says its note, which nothing else does", () => {
   expect(noteReport(LISTED, "Copied 3 lines")).toBe(LISTED);
 });
 
-test("deleting asks about the report highlighted, and answering shows the list again", () => {
-  const asking = askDeleteReport(LISTED);
-  expect(asking).toMatchObject({ box: { kind: "deleting", report: MEMORY } });
-  expect(showReportsList(asking)).toEqual(LISTED);
-});
-
 test("a report deleted leaves the list, the highlight going to the one after it", () => {
   expect(dropReport(LISTED, 2)).toMatchObject({ reports: [TIMINGS], highlighted: 0 });
 });
 
-test("going back closes the report or the confirmation, then the list", () => {
+test("going back closes the report, then the list", () => {
   expect(stepBackReports(showReport(LISTED, SHOWN))).toEqual({ ...LISTED, highlighted: 1 });
-  expect(stepBackReports(askDeleteReport(LISTED))).toEqual(LISTED);
   expect(stepBackReports(LISTED)).toBe(REPORTS_CLOSED);
   expect(stepBackReports(REPORTS_CLOSED)).toBe(REPORTS_CLOSED);
 });

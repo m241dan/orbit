@@ -1,6 +1,5 @@
 import type { Attach, BatchFinished, BatchSummary, RepoProgress, StageSpec } from "../protocol";
 import { findById } from "../state/ids";
-import { type ConfirmNotice, noticeConfirm } from "./confirm";
 import type { StatusLook, StatusShown } from "./status";
 import { countNoun } from "./wording";
 import { findAddedWorkspace } from "./workspaces";
@@ -294,18 +293,6 @@ export function wordStopNow(batch: BatchSummary): string {
 
 export function wordDelete(name: string): string {
   return `Delete batch ${name}? Its sessions are kept.`;
-}
-
-export function confirmStopNow(batch: BatchSummary): ConfirmNotice {
-  return noticeConfirm({ title: STOP_NOW_TITLE, message: wordStopNow(batch), yes: STOP_NOW_YES });
-}
-
-export function confirmDeleteBatch(name: string): ConfirmNotice {
-  return noticeConfirm({
-    title: DELETE_BATCH_TITLE,
-    message: wordDelete(name),
-    yes: DELETE_BATCH_YES,
-  });
 }
 
 export type ToastSeverity = "information" | "warning";

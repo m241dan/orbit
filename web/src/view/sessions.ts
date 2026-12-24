@@ -8,7 +8,7 @@ import type {
 } from "../protocol";
 import { findById } from "../state/ids";
 import { clockTime, localTime, wordDate } from "./clock";
-import { type ConfirmNotice, noticeConfirm } from "./confirm";
+import type { ConfirmNotice } from "./confirm";
 import { isSpent, usageLabel } from "./usage";
 import { countNoun, joinInWords, wordByCount } from "./wording";
 import { activeSession, coderPlace, findWait } from "./workspaces";
@@ -254,11 +254,6 @@ function wordLocked(name: string, action: string): string {
   return `Can't ${action} "${name}": it's open in another orbit.`;
 }
 
-export function confirmDelete(name: string): ConfirmNotice {
-  const message = `Delete "${name}"? Its tasks and review state are gone for good.`;
-  return noticeConfirm({ title: DELETE_TITLE, message, yes: DELETE_YES });
-}
-
 function details(summary: SessionSummary, attached: boolean, timeZone?: string): string[] {
   if ((summary.unreadable ?? null) !== null) {
     return [`unreadable: ${summary.unreadable}`];
@@ -407,7 +402,7 @@ export function startingCommands(name: string | null, viewing: Viewing): (Attach
   return [{ type: "attach", workspace: viewing.workspace, session: viewing.attached }, start];
 }
 
-export type SessionsBoxKind = "list" | "naming" | "renaming" | "deleting";
+export type SessionsBoxKind = "list" | "naming" | "renaming";
 
 export function sessionsHint(startup: boolean, box: SessionsBoxKind): string {
   if (box === "naming") {

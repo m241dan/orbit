@@ -11,8 +11,6 @@ import { type ChosenFile, keepChosen } from "../view/batchStart";
 import { keptHighlight } from "../view/keptHighlight";
 import { changeOpen } from "./open";
 
-export type BatchAsking = "nothing" | "stop_now" | "delete";
-
 export type BatchView =
   | { readonly kind: "closed" }
   | {
@@ -21,7 +19,6 @@ export type BatchView =
       readonly filter: RepoFilter;
       readonly highlighted: number;
       readonly note: string | null;
-      readonly asking: BatchAsking;
     };
 
 export type OpenBatchView = Extract<BatchView, { kind: "open" }>;
@@ -29,7 +26,7 @@ export type OpenBatchView = Extract<BatchView, { kind: "open" }>;
 export const BATCH_CLOSED: BatchView = { kind: "closed" };
 
 export function openBatchView(name: string): BatchView {
-  return { kind: "open", name, filter: NO_FILTER, highlighted: 0, note: null, asking: "nothing" };
+  return { kind: "open", name, filter: NO_FILTER, highlighted: 0, note: null };
 }
 
 export function pressBatchChip(view: BatchView, chip: RepoChip): BatchView {
@@ -61,10 +58,6 @@ export function moveBatchView(view: BatchView, by: number, rows: number): BatchV
 
 export function noteBatchView(view: BatchView, note: string | null): BatchView {
   return changeOpen(view, (open) => ({ ...open, note }));
-}
-
-export function askBatchView(view: BatchView, asking: BatchAsking): BatchView {
-  return changeOpen(view, (open) => ({ ...open, asking }));
 }
 
 export function followBatchView(
