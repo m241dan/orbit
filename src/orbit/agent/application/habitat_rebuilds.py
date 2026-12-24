@@ -13,8 +13,8 @@ from orbit.agent.domain.habitat_settings import HabitatConfig
 from orbit.agent.domain.habitats import (
     HabitatRecord,
     LandingChange,
-    StartRebuild,
-    choose_rebuild,
+    can_start_rebuild,
+    mark_stale,
     refuse_habitat_change,
     word_rebuild_reason,
 )
@@ -89,7 +89,6 @@ class HabitatRebuilds:
 
     async def _start_rebuild(self, record: HabitatRecord, reason: str) -> None:
         builder = self._parts.builder
-        step = choose_rebuild(record, builder.activity)
-        if isinstance(step, StartRebuild):
-            await self._parts.detection.change(step.record)
+        if can_start_rebuild(builder.activity):
+            await self._parts.detection.change(mark_stale(record))
         builder.start(reason)

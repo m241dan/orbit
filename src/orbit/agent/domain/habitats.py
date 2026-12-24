@@ -212,27 +212,14 @@ class BuildBlocked:
     reason: HabitatRefusal
 
 
-@dataclass(frozen=True)
-class NoBuilder:
-    pass
-
-
-@dataclass(frozen=True)
-class BuilderReady:
-    record: HabitatRecord | None
-
-
-type HabitatMode = NoBuilder | BuilderReady
-
-
-def check_build(mode: HabitatMode, activity: BuildActivity) -> HabitatRecord | BuildBlocked:
-    if isinstance(mode, NoBuilder):
-        return BuildBlocked(NO_HABITAT_DOCKERFILE)
+def check_build(
+    record: HabitatRecord | None, activity: BuildActivity
+) -> HabitatRecord | BuildBlocked:
     if activity == "building":
         return BuildBlocked(HABITAT_BUILD_RUNNING)
-    if mode.record is None or mode.record.dockerfile_path is None:
+    if record is None or record.dockerfile_path is None:
         return BuildBlocked(NO_HABITAT_DOCKERFILE)
-    return mode.record
+    return record
 
 
 def refuse_build(reason: HabitatRefusal) -> Refused:
@@ -247,23 +234,8 @@ def mark_stale(record: HabitatRecord) -> HabitatRecord:
     return replace(record, state="stale")
 
 
-@dataclass(frozen=True)
-class StartRebuild:
-    record: HabitatRecord
-
-
-@dataclass(frozen=True)
-class QueueRebuild:
-    pass
-
-
-type RebuildStep = StartRebuild | QueueRebuild
-
-
-def choose_rebuild(record: HabitatRecord, activity: BuildActivity) -> RebuildStep:
-    if activity == "building":
-        return QueueRebuild()
-    return StartRebuild(mark_stale(record))
+def can_start_rebuild(activity: BuildActivity) -> bool:
+    return activity == "idle"
 
 
 def word_rebuild_reason(paths: Sequence[str]) -> str:

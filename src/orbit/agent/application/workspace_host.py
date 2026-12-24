@@ -137,10 +137,7 @@ from orbit.agent.domain.habitat_settings import (
 from orbit.agent.domain.habitats import (
     BuildActivity,
     BuildBlocked,
-    BuilderReady,
-    HabitatMode,
     HabitatRecord,
-    NoBuilder,
     check_build,
     refuse_build,
     refuse_confirmation,
@@ -1227,7 +1224,8 @@ class WorkspaceHost:
             raise Refused(INVALID, STOPPING)
         builder = self._builder
         activity: BuildActivity = "idle" if builder is None else builder.activity
-        checked = check_build(self._find_habitat_mode(), activity)
+        record = None if builder is None else self._habitat.record
+        checked = check_build(record, activity)
         if isinstance(checked, BuildBlocked):
             raise refuse_build(checked.reason)
         assert builder is not None
@@ -1241,11 +1239,6 @@ class WorkspaceHost:
             raise refuse_confirmation(NOTHING_AWAITING)
         await self._proposals.confirm(command.verify, command.allowed_hosts)
         await self._tell_gateway()
-
-    def _find_habitat_mode(self) -> HabitatMode:
-        if self._builder is None:
-            return NoBuilder()
-        return BuilderReady(self._habitat.record)
 
     def check_addressed(self, connection: SessionConnection, session: str | None) -> None:
         """Raises :class:`Refused` when ``session`` names one other than the session

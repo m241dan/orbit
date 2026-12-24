@@ -31,19 +31,14 @@ from orbit.agent.domain.habitats import (
     LAST_FAILURE_LIMIT,
     BuildActivity,
     BuildBlocked,
-    BuilderReady,
     DetectionView,
-    HabitatMode,
     HabitatOrigin,
     HabitatRecord,
     LandingChange,
-    NoBuilder,
     ProvenBuild,
-    QueueRebuild,
-    StartRebuild,
     break_habitat,
+    can_start_rebuild,
     check_build,
-    choose_rebuild,
     detect_habitat,
     find_dockerfile,
     is_built_on_open,
@@ -761,19 +756,12 @@ def test_a_config_change_with_no_habitat_lands() -> None:
 ALL_STATES: tuple[HabitatState, ...] = ("none", "stale", "building", "proving", "proven", "broken")
 
 
-@pytest.mark.parametrize("state", ALL_STATES)
-def test_a_rebuild_with_the_builder_idle_marks_the_habitat_stale_and_starts(
-    state: HabitatState,
-) -> None:
-    record = replace(PROVEN, state=state)
-    assert choose_rebuild(record, "idle") == StartRebuild(mark_stale(record))
+def test_a_rebuild_with_the_builder_idle_starts_now() -> None:
+    assert can_start_rebuild("idle")
 
 
-@pytest.mark.parametrize("state", ALL_STATES)
-def test_a_rebuild_while_the_builder_builds_only_queues_whatever_the_record_says(
-    state: HabitatState,
-) -> None:
-    assert choose_rebuild(replace(PROVEN, state=state), "building") == QueueRebuild()
+def test_a_rebuild_while_the_builder_builds_waits() -> None:
+    assert not can_start_rebuild("building")
 
 
 def test_a_rebuild_for_changed_inputs_names_them() -> None:
@@ -889,26 +877,27 @@ def test_a_record_save_failure_names_the_record_and_the_stores_error() -> None:
 
 
 @pytest.mark.parametrize(
-    ("mode", "activity", "refusal"),
+    ("record", "activity", "refusal"),
     [
-        (NoBuilder(), "idle", NO_HABITAT_DOCKERFILE),
-        (NoBuilder(), "building", NO_HABITAT_DOCKERFILE),
-        (BuilderReady(_with_state("proven")), "building", HABITAT_BUILD_RUNNING),
-        (BuilderReady(_with_state("none", None)), "building", HABITAT_BUILD_RUNNING),
-        (BuilderReady(None), "building", HABITAT_BUILD_RUNNING),
-        (BuilderReady(_with_state("none", None)), "idle", NO_HABITAT_DOCKERFILE),
-        (BuilderReady(None), "idle", NO_HABITAT_DOCKERFILE),
+        (_with_state("proven"), "building", HABITAT_BUILD_RUNNING),
+        (_with_state("none", None), "building", HABITAT_BUILD_RUNNING),
+        (None, "building", HABITAT_BUILD_RUNNING),
+        (_with_state("none", None), "idle", NO_HABITAT_DOCKERFILE),
+        (None, "idle", NO_HABITAT_DOCKERFILE),
     ],
 )
 def test_a_build_is_refused_for_the_first_reason_in_priority_order(
-    mode: HabitatMode, activity: BuildActivity, refusal: HabitatRefusal
+    record: HabitatRecord | None, activity: BuildActivity, refusal: HabitatRefusal
 ) -> None:
-    assert check_build(mode, activity) == BuildBlocked(refusal)
+    assert check_build(record, activity) == BuildBlocked(refusal)
 
 
-def test_a_build_with_a_ready_builder_a_dockerfile_and_none_running_may_start() -> None:
-    record = _with_state("proven")
-    assert check_build(BuilderReady(record), "idle") == record
+@pytest.mark.parametrize("state", ALL_STATES)
+def test_a_build_with_a_dockerfile_and_none_running_may_start_whatever_the_record_says(
+    state: HabitatState,
+) -> None:
+    record = _with_state(state)
+    assert check_build(record, "idle") == record
 
 
 START = ProofStart("sha256:slice", "abc123", datetime(2026, 12, 13, 12, 0, tzinfo=UTC))

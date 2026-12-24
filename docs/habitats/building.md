@@ -54,12 +54,12 @@ habitat's state.
 One build runs per workspace at a time: asking for another while one runs is refused, saying
 "This habitat is already being built.", and a habitat without a Dockerfile is refused with "This
 repository has no habitat Dockerfile yet." The domain's `check_build` makes every one of those
-decisions, in this order: no builder (`NoBuilder`, refused as
-having no Dockerfile), a build running, then no Dockerfile in the record a ready builder
-(`BuilderReady`) detected. It takes the habitat's mode, a `HabitatMode`, and whether a build
-runs, and returns the record to build or a `BuildBlocked` holding its `HabitatRefusal`, which
-`refuse_build` codes and words as `orbit.protocol.habitats` does; the host only gathers the
-mode and asks once, refusing on its own only once closing. Each phase's name is the domain's
+decisions, in this order: a build running, then no record or no Dockerfile in it. It takes the
+habitat record the builder detected, or `None` when there is none or no builder, and whether a
+build runs, and returns the record to build or a `BuildBlocked` holding its `HabitatRefusal`,
+which `refuse_build` codes and words as `orbit.protocol.habitats` does; without a builder the
+host passes `None`, so it's refused as having no Dockerfile. The host only gathers the record
+and asks once, refusing on its own only once closing. Each phase's name is the domain's
 too. A build that fails
 never stops the workspace opening.
 
@@ -223,9 +223,9 @@ as `HabitatChanged`, and starts a build in the background for the reason
 other files, such as `src/a.py`, changes nothing, so a `broken` habitat waits for a change of
 its inputs or the owner's rebuild, however many landings it sees.
 
-The builder alone says whether a build runs: `choose_rebuild` takes the record and the
-builder's `BuildActivity` and returns `StartRebuild`, carrying the record marked `stale`, for an
-idle builder, or `QueueRebuild` for one building, whatever the record says yet, as in the moment
+The builder alone says whether a build runs: `can_start_rebuild` takes the builder's
+`BuildActivity` and says the rebuild starts now, with the record marked `stale` first, for an
+idle builder, or waits, only queued, for one building, whatever the record says yet, as in the moment
 between a build starting and its first save of the `building` record. While a build runs, the
 record is left as the build saves it, and the change only queues one more build, run as soon as
 the running one ends, whatever started it, as the builder's `start` queues it. At most one
