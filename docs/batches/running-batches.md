@@ -122,9 +122,10 @@ being opened is checked for lost batch sessions only while some repository is `r
 `Batches` tracks with each change it keeps (`has_running_repo`, `track_running`). What it does
 on each turn, starting repositories, checking for lost sessions, retrying frees and filling
 hubs, goes over the batches still live (`pick_live`), skipping the `finished` ones with nothing
-left for their hubs; finished batches are still kept, listed and sent whole. Picking the
-repositories an ending or a change of work moves (`pick_ended`) still reads finished batches, as
-their stuck repositories can be picked up again.
+left for their hubs; finished batches are still kept, listed and sent whole. The repositories an
+ending, a change of work or a depth loss moves are those `SessionPlaces` holds at its workspace
+and session, so picking them reads no batches, while finished batches' stuck repositories can
+still be picked up again.
 
 **The line.** At most `parallel` repositories of a batch are in flight (`cloning`, `waiting` or
 `running`); the rest stay `queued`, in list order, and a repository `stuck`, `done` or `failed`
@@ -167,8 +168,8 @@ the same way, or, after the last, makes the repository `done`. Any other ending 
 with the ending in words: `a phase landed nothing`, `the planner planned nothing more`, or `auto
 reached its phase cap without a message from you`. Its `phase` is the phases auto ran, and starts
 at 0 with each stage. Auto ending in another session of the same workspace, such as one you
-made there, moves no repository: the Domain rule `pick_ended` picks only the repositories whose
-batch session it's of, and `is_relaunched` says one left `running` gets its next stage. In a
+made there, moves no repository: only the repositories whose batch session it's of, as
+`SessionPlaces` indexes them, are moved, and `is_relaunched` says one left `running` gets its next stage. In a
 batch with a hub, a stage with `handoff` that ends `done` queues its handoff for the hub in the
 same change (`end_handing_off`), and the repository moves on without waiting for it (see
 [Handoffs to a batch's hub](handoffs.md)).

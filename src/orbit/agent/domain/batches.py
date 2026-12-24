@@ -413,21 +413,6 @@ def end_stage(
     )
 
 
-def pick_ended(
-    batches: Sequence[BatchSummary],
-    sessions: Mapping[RepoKey, str],
-    workspace_id: str,
-    session: str,
-) -> tuple[RepoKey, ...]:
-    return tuple(
-        RepoKey(batch=batch.name, entry=progress.repo)
-        for batch in batches
-        for progress in batch.repos
-        if progress.workspace_id == workspace_id
-        and sessions.get(RepoKey(batch=batch.name, entry=progress.repo)) == session
-    )
-
-
 def is_relaunched(moved: RepoProgress) -> bool:
     return moved.state == "running"
 

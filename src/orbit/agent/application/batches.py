@@ -51,7 +51,6 @@ from orbit.agent.domain.batches import (
     mark_work_changed,
     move_repo,
     pick_carried,
-    pick_ended,
     pick_freed,
     pick_live,
     pick_lost,
@@ -361,8 +360,7 @@ class BatchRunner:
         if self._recovery == "owed":
             return True
         if isinstance(heard, _Ended | _WorkChanged | _DepthLost):
-            place = SessionPlace(workspace_id=heard.workspace_id, session=heard.session)
-            return bool(self._places.list_at(place))
+            return bool(self._list_at(heard.workspace_id, heard.session))
         return not isinstance(heard, _Check) or self._batches.is_any_repo_running()
 
     def list_starting(self, name: str) -> frozenset[str]:
@@ -526,7 +524,7 @@ class BatchRunner:
         if isinstance(heard, HubHeard):
             await self._hub.settle(heard)
         elif isinstance(heard, _Ended):
-            await self._note_ending(heard)
+            self._note_ending(heard)
         elif isinstance(heard, _DepthLost):
             await self._mark_depth_changed(heard)
         elif isinstance(heard, _WorkChanged):
@@ -538,17 +536,18 @@ class BatchRunner:
         else:
             await self._check_lost()
 
+    def _list_at(self, workspace_id: str, session: str) -> tuple[RepoKey, ...]:
+        return self._places.list_at(SessionPlace(workspace_id=workspace_id, session=session))
+
     async def _mark_depth_changed(self, heard: _DepthLost) -> None:
-        batches = await self._batches.list_batches()
-        for key in pick_ended(batches, self._sessions, heard.workspace_id, heard.session):
+        for key in self._list_at(heard.workspace_id, heard.session):
             _, progress = await self._find(key)
             if progress is not None and progress.state == "running":
                 self._end_span(key, "stuck")
                 await self._move(key, mark_depth_changed)
 
     async def _mark_work_changed(self, heard: _WorkChanged) -> None:
-        batches = await self._batches.list_batches()
-        for key in pick_ended(batches, self._sessions, heard.workspace_id, heard.session):
+        for key in self._list_at(heard.workspace_id, heard.session):
             await self._move(key, partial(mark_work_changed, busy=heard.busy))
 
     async def _check_lost(self) -> None:
@@ -586,9 +585,8 @@ class BatchRunner:
             if batch is not None and progress is not None and is_waiting(batch, progress):
                 self._launch(batch, progress)
 
-    async def _note_ending(self, heard: _Ended) -> None:
-        batches = await self._batches.list_batches()
-        for key in pick_ended(batches, self._sessions, heard.workspace_id, heard.session):
+    def _note_ending(self, heard: _Ended) -> None:
+        for key in self._list_at(heard.workspace_id, heard.session):
             self._unsaved_endings[key] = (*self._unsaved_endings.get(key, ()), heard.event)
 
     async def _end_noted(self) -> None:
