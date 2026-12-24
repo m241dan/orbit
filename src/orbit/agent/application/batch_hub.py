@@ -5,6 +5,7 @@ from typing import Literal, Protocol, TypeGuard
 
 from orbit.agent.application.batch_frontend import Driver, Frontend, open_driver
 from orbit.agent.application.failures import log_unexpected
+from orbit.agent.application.session_places import SessionPlaces
 from orbit.agent.application.workspace_source import WorkspaceSource
 from orbit.agent.domain.batches import (
     Hold,
@@ -88,7 +89,7 @@ class Hub:
         self._workspaces = workspaces
         self._wake = wake
         self._retry = retry
-        self._hub_places: dict[str, SessionPlace] = {}
+        self._hub_places: SessionPlaces[str] = SessionPlaces()
         self._waiting: dict[str, str] = {}
         self._jobs: KeyedJobs[str, _Reached] = KeyedJobs(self._end_job)
         self._freed_in_flight: set[str] = set()
@@ -99,11 +100,9 @@ class Hub:
     def hear(self, workspace_id: str, envelope: EventEnvelope) -> HubHeard | None:
         event = envelope.payload
         session = event.session if isinstance(event, SessionStateChanged) else envelope.session
-        if (
-            session is None
-            or SessionPlace(workspace_id=workspace_id, session=session)
-            not in self._hub_places.values()
-        ):
+        if session is None:
+            return None
+        if not self._list_at(SessionPlace(workspace_id=workspace_id, session=session)):
             return None
         if isinstance(event, TaskChanged | TasksChanged | TaskMerged) or _is_open(event):
             return HubHeard(workspace_id, session, event)
@@ -122,8 +121,8 @@ class Hub:
             for name in self._list_at(place):
                 await self._settle_batch(name, place, tasks)
 
-    def _list_at(self, place: SessionPlace) -> list[str]:
-        return [name for name, each in self._hub_places.items() if each == place]
+    def _list_at(self, place: SessionPlace) -> tuple[str, ...]:
+        return self._hub_places.list_at(place)
 
     async def _release(self, place: SessionPlace, waiting: frozenset[str]) -> None:
         released = self._awaiting_merge.get(place, frozenset()) - waiting
@@ -177,7 +176,7 @@ class Hub:
     def forget(self, name: str) -> None:
         """Forget the batch ``name``'s hub, as it's deleted, and stop the task driving it, so a new
         batch of that name may drive its own."""
-        self._hub_places.pop(name, None)
+        self._hub_places.pop(name)
         self._waiting.pop(name, None)
         self._freed_in_flight.discard(name)
         self._unreadable_transcripts.discard(name)
@@ -247,7 +246,7 @@ class Hub:
             return None
         assert driver.viewed is not None, "Attaching answers with the session's Snapshot."
         place = SessionPlace(workspace_id=workspace_id, session=driver.viewed)
-        self._hub_places[name] = place
+        self._hub_places.put(name, place)
         return place
 
     async def _add_queued(self, driver: Driver, name: str) -> bool:

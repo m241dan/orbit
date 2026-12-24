@@ -11,6 +11,7 @@ from orbit.agent.application.batch_hub import Hub, HubHeard
 from orbit.agent.application.browsing import Browsing
 from orbit.agent.application.failures import log_unexpected
 from orbit.agent.application.ports import BatchStore, StoreFailed
+from orbit.agent.application.session_places import SessionIds, SessionPlaces
 from orbit.agent.application.workspace_source import WorkspaceSource
 from orbit.agent.domain.batch_file import PathFacts, list_named_paths
 from orbit.agent.domain.batches import (
@@ -27,11 +28,12 @@ from orbit.agent.domain.batches import (
     fail_start,
     find_add_failure,
     find_batch_named,
-    find_batch_sessions,
+    find_batch_places,
     find_finish,
     find_repo,
     find_served,
     free_start,
+    has_running_repo,
     hold_repo,
     hold_stopped,
     is_depth_lost,
@@ -51,6 +53,7 @@ from orbit.agent.domain.batches import (
     pick_carried,
     pick_ended,
     pick_freed,
+    pick_live,
     pick_lost,
     pick_noted,
     pick_starts,
@@ -60,6 +63,7 @@ from orbit.agent.domain.batches import (
     resume_batch,
     start_batch,
     stop_batch,
+    track_running,
     word_stage_message,
 )
 from orbit.agent.domain.clones import local_clone_source
@@ -121,6 +125,7 @@ class Batches:
         self._browsing = browsing
         self._changed = changed
         self._kept: tuple[BatchSummary, ...] | None = None
+        self._running: frozenset[str] = frozenset()
         self._reading = asyncio.Lock()
         self._changing = asyncio.Lock()
 
@@ -130,7 +135,15 @@ class Batches:
         async with self._reading:
             if self._kept is None:
                 self._kept = tuple(await self._store.list_batches())
+                self._running = frozenset(
+                    batch.name for batch in self._kept if has_running_repo(batch)
+                )
             return self._kept
+
+    def is_any_repo_running(self) -> bool:
+        """Whether a repository of a batch kept runs, as far as is known without reading the
+        store: before the batches are first read, it may."""
+        return self._kept is None or bool(self._running)
 
     async def start(
         self, spec: BatchSpec, starting: Callable[[str], Collection[str]]
@@ -183,6 +196,7 @@ class Batches:
             check_deletable(batch)
             await self._store.delete_batch(name)
             self._kept = drop_batch(await self.list_batches(), name)
+            self._running -= {name}
             await self._changed(BatchDeleted(name=name))
             return batch
 
@@ -190,6 +204,7 @@ class Batches:
         await self._store.save_batch(batch)
         before = await self.list_batches()
         self._kept = put_batch(before, batch)
+        self._running = track_running(self._running, batch)
         await self._changed(BatchChanged(batch=batch))
         finish = find_finish(before, batch)
         if finish is not None:
@@ -310,7 +325,8 @@ class BatchRunner:
         self._heard: asyncio.Queue[_Heard] = asyncio.Queue()
         self._loop: asyncio.Task[None] | None = None
         self._jobs: KeyedJobs[RepoKey, _Freeing] = KeyedJobs(self._end_job)
-        self._sessions: dict[RepoKey, str] = {}
+        self._places: SessionPlaces[RepoKey] = SessionPlaces()
+        self._sessions = SessionIds(self._places)
         self._stage_spans: dict[RepoKey, SpanHandle] = {}
         self._unsaved_endings: dict[RepoKey, tuple[AutoEnded, ...]] = {}
         self._freed_in_flight: frozenset[RepoKey] = frozenset()
@@ -335,9 +351,19 @@ class BatchRunner:
         self._heard.put_nowait(_Check())
 
     def observe(self, workspace_id: str, envelope: EventEnvelope) -> None:
+        """Queue what ``envelope`` means for the batches, if anything: every event of every
+        workspace comes here, so what no batch drives is passed over without reading them."""
         for heard in (self._hub.hear(workspace_id, envelope), _hear_of(workspace_id, envelope)):
-            if heard is not None:
+            if heard is not None and self._is_heeded(heard):
                 self._heard.put_nowait(heard)
+
+    def _is_heeded(self, heard: _Heard) -> bool:
+        if self._recovery == "owed":
+            return True
+        if isinstance(heard, _Ended | _WorkChanged | _DepthLost):
+            place = SessionPlace(workspace_id=heard.workspace_id, session=heard.session)
+            return bool(self._places.list_at(place))
+        return not isinstance(heard, _Check) or self._batches.is_any_repo_running()
 
     def list_starting(self, name: str) -> frozenset[str]:
         return frozenset(key.entry for key in self._jobs.running_keys if key.batch == name)
@@ -408,8 +434,9 @@ class BatchRunner:
     def _forget_batch(self, name: str) -> None:
         for key in _list_keys(self._stage_spans, name):
             self._end_span(key, "deleted")
+        for key in _list_keys(self._places, name):
+            self._places.pop(key)
         for noted in (
-            self._sessions,
             self._unsaved_endings,
             self._carrying,
             self._unsaved_failures,
@@ -492,7 +519,8 @@ class BatchRunner:
         if not any(pick_noted(batch) for batch in batches):
             return
         async with open_driver(self._connect) as driver:
-            self._sessions.update(find_batch_sessions(batches, driver.catalog.workspaces))
+            for key, place in find_batch_places(batches, driver.catalog.workspaces).items():
+                self._places.put(key, place)
 
     async def _hear(self, heard: _Owed) -> None:
         if isinstance(heard, HubHeard):
@@ -524,7 +552,7 @@ class BatchRunner:
             await self._move(key, partial(mark_work_changed, busy=heard.busy))
 
     async def _check_lost(self) -> None:
-        batches = await self._batches.list_batches()
+        batches = pick_live(await self._batches.list_batches())
         open_sessions = self._hosts.list_open_sessions()
         for key, reason in pick_lost(
             batches, self._sessions, open_sessions, self._jobs.running_keys
@@ -533,7 +561,7 @@ class BatchRunner:
             await self._move(key, partial(mark_stuck, reason=reason))
 
     async def _fill(self) -> None:
-        batches = await self._batches.list_batches()
+        batches = pick_live(await self._batches.list_batches())
         for batch in batches:
             starting = {key.entry for key in self._jobs.running_keys if key.batch == batch.name}
             for progress in pick_starts(batch, starting):
@@ -541,7 +569,7 @@ class BatchRunner:
         self._hub.fill(batches)
 
     async def _retry(self, workspace_id: str) -> None:
-        for batch in await self._batches.list_batches():
+        for batch in pick_live(await self._batches.list_batches()):
             for progress in pick_waiting(batch, workspace_id):
                 self._launch(batch, progress)
             starting = {key.entry for key in self._jobs.running_keys if key.batch == batch.name}
@@ -745,7 +773,7 @@ class BatchRunner:
             )
             return False
         assert driver.viewed is not None, "Attaching answers with the session's Snapshot."
-        self._sessions[key] = driver.viewed
+        self._places.put(key, SessionPlace(workspace_id=workspace_id, session=driver.viewed))
         return True
 
     async def _run_stage(

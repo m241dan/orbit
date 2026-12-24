@@ -8,11 +8,12 @@ from orbit.agent.domain.batches import (
     WORKSPACE_REMOVED,
     Carry,
     RepoKey,
+    SessionPlace,
     check_deletable,
     choose_carry,
     end_repo,
     find_batch_named,
-    find_batch_sessions,
+    find_batch_places,
     is_depth_lost,
     list_added,
     mark_depth_changed,
@@ -202,8 +203,10 @@ def test_a_noted_repositorys_batch_session_is_found_by_its_name_in_its_workspace
         ),
     )
     workspaces = (entry("w1", "today", "batch: nightly", "batch: bug-sweep"), entry("w2", "today"))
-    assert find_batch_sessions(kept, workspaces) == {
-        RepoKey(batch="bug-sweep", entry="/code/one"): "w1/batch: bug-sweep"
+    assert find_batch_places(kept, workspaces) == {
+        RepoKey(batch="bug-sweep", entry="/code/one"): SessionPlace(
+            workspace_id="w1", session="w1/batch: bug-sweep"
+        )
     }
 
 

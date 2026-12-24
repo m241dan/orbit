@@ -306,6 +306,26 @@ def _list_queued(batch: BatchSummary, starting: Collection[str]) -> list[RepoPro
     return [repo for repo in batch.repos if repo.state == "queued" and repo.repo not in starting]
 
 
+def is_settled(batch: BatchSummary) -> bool:
+    """Whether ``batch`` is finished with nothing left for its hub, so running it does nothing
+    more until it's started again."""
+    return batch.state == "finished" and not batch.handoff_queue and not batch.handoff_tasks
+
+
+def pick_live(batches: Sequence[BatchSummary]) -> tuple[BatchSummary, ...]:
+    return tuple(batch for batch in batches if not is_settled(batch))
+
+
+def has_running_repo(batch: BatchSummary) -> bool:
+    return any(progress.state == "running" for progress in batch.repos)
+
+
+def track_running(running: frozenset[str], batch: BatchSummary) -> frozenset[str]:
+    if has_running_repo(batch):
+        return running | {batch.name}
+    return running - {batch.name}
+
+
 def find_repo(batch: BatchSummary, entry: str) -> RepoProgress | None:
     return next((repo for repo in batch.repos if repo.repo == entry), None)
 
@@ -609,18 +629,23 @@ def pick_noted(batch: BatchSummary) -> tuple[RepoProgress, ...]:
     )
 
 
-def find_batch_sessions(
+def find_batch_places(
     batches: Sequence[BatchSummary], workspaces: Sequence[WorkspaceEntry]
-) -> dict[RepoKey, str]:
+) -> dict[RepoKey, SessionPlace]:
     found = (
         (
             RepoKey(batch=batch.name, entry=progress.repo),
+            progress.workspace_id,
             find_batch_session(workspaces, progress, batch.name),
         )
         for batch in batches
         for progress in pick_noted(batch)
     )
-    return {key: session.id for key, session in found if session is not None}
+    return {
+        key: SessionPlace(workspace_id=workspace_id, session=session.id)
+        for key, workspace_id, session in found
+        if workspace_id is not None and session is not None
+    }
 
 
 def choose_carry(carry: Carry, tasks: Sequence[TaskState]) -> RunTasks | SendMessage:

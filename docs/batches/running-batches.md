@@ -12,6 +12,7 @@ covers:
   - src/orbit/headless/exchange_progress.py
   - src/orbit/cli/joined.py
   - src/orbit/agent/application/batches.py
+  - src/orbit/agent/application/session_places.py
   - src/orbit/agent/domain/batches.py
   - src/orbit/agent/external/sqlite_batches.py
 ---
@@ -112,6 +113,18 @@ without stopping its work, which no command does, it asks of the workspace's hos
 (`WorkspaceHost.hold_auto`). It starts once `orbit serve` has opened its workspaces, and stops
 before them.
 
+**What an event costs.** Every event of every workspace comes to the runner, so it passes over
+those of no batch without reading the batches: an `AutoEnded`, a work-lane `BusyChanged` or a
+planner depth leaving `auto` is handled only in a session some batch drives, the runner indexing
+the batch sessions it opened by workspace and session (`SessionPlaces`), and another session
+being opened is checked for lost batch sessions only while some repository is `running`, as
+`Batches` tracks with each change it keeps (`has_running_repo`, `track_running`). What it does
+on each turn, starting repositories, checking for lost sessions, retrying frees and filling
+hubs, goes over the batches still live (`pick_live`), skipping the `finished` ones with nothing
+left for their hubs; finished batches are still kept, listed and sent whole. Picking the
+repositories an ending or a change of work moves (`pick_ended`) still reads finished batches, as
+their stuck repositories can be picked up again.
+
 **The line.** At most `parallel` repositories of a batch are in flight (`cloning`, `waiting` or
 `running`); the rest stay `queued`, in list order, and a repository `stuck`, `done` or `failed`
 frees its place for the next. Coders still share `max_coders` across every workspace.
@@ -201,7 +214,7 @@ starting over from its served workspace rather than cloning again. The Domain ru
 `free_start` says how it moves, and that one no longer in flight frees no place. When the
 store can't save a change, the runner waits 10 seconds (`RETRY_WAIT`), then tries again what
 that left undone, and again after each further failure, or sooner if it hears anything more
-meanwhile: a repository still `queued`, as when the store can't save its first change, is
+of its batches meanwhile: a repository still `queued`, as when the store can't save its first change, is
 started again; one whose move to `failed`, `stuck` or `queued` couldn't be saved is moved so
 again, freeing its place, unless it was started again meanwhile, as when its workspace frees
 while its failed start is still ending, which then starts it again instead; an auto ending the

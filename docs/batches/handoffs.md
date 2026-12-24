@@ -60,7 +60,9 @@ dropped and counted failed.
 The runner notes each task it added (`handoff_tasks`) and learns how it ends from the hub
 session's task events (`TaskChanged`, `TasksChanged` and `TaskMerged`), and from the tasks in the
 session's snapshot each time it opens it, so a task that ended while the server was down is
-counted too (`settle_handoffs`, `settle_hub_task`). A task that completes counts as landed once
+counted too (`settle_handoffs`, `settle_hub_task`). The hub sessions opened are indexed by
+workspace and session as well as by batch (`SessionPlaces`), so telling a hub session's event
+from any other's is a lookup, however many batches have had hubs. A task that completes counts as landed once
 its work is merged; one that gave up, failed verification, ended in an error or was cancelled, or
 whose merge left its work off the base (`is_unmerged`: `conflict`, `blocked`, `detached`, or
 `rebased`, as when the base kept moving and the work was left on the task's branch), counts as
