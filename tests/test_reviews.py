@@ -1,5 +1,4 @@
 from collections.abc import Callable, Sequence
-from dataclasses import fields
 
 import pytest
 
@@ -22,7 +21,6 @@ from orbit.agent.domain.reviews import (
     ReviewLimits,
     ReviewPlanner,
     SuperReviewCount,
-    _Batch,
     kept_bookings,
     kept_groups,
     pause_notice,
@@ -852,22 +850,43 @@ def test_a_snapshot_saved_before_suggestions_were_remembered_still_loads() -> No
     assert PlannerSnapshot.model_validate(saved).suggested == frozenset()
 
 
-def test_a_batch_and_its_snapshot_have_the_same_fields() -> None:
-    assert [f.name for f in fields(_Batch)] == list(BatchSnapshot.model_fields)
+def test_a_batch_whose_last_task_lands_is_due_at_once() -> None:
+    reviews = planner()
+    batch = filled(reviews, "2")
+    job = reviews.landed(state("2", origin="review", batch=batch), "c2")
+    assert job == ReviewJob(commits=("c2",), round=1, batch=batch, reviewed=("2",))
+    assert batch not in reviews.snapshot().batches
 
 
-def test_a_batch_thawed_from_a_snapshot_freezes_back_to_it() -> None:
-    snapshot = BatchSnapshot(
-        round=2,
-        cap=4,
-        tasks=("5", "6"),
-        finished=frozenset({"5"}),
-        commits=("c5",),
-        missing=("6",),
-        landed=("5",),
+def test_a_batch_whose_last_task_ends_unlanded_is_due_at_once() -> None:
+    reviews = planner()
+    batch = filled(reviews, "2", "3")
+    assert reviews.landed(state("3", origin="review", batch=batch), "c3") is None
+    job = reviews.ended(state("2", status="gave_up", origin="review", batch=batch))
+    assert job == ReviewJob(commits=("c3",), round=1, batch=batch, missing=("2",), reviewed=("3",))
+
+
+def test_a_batch_whose_last_unfinished_task_is_removed_is_due_at_once() -> None:
+    reviews = planner()
+    batch = filled(reviews, "2", "3")
+    assert reviews.landed(state("2", origin="review", batch=batch), "c2") is None
+    job = reviews.removed(state("3", origin="review", batch=batch))
+    assert job == ReviewJob(commits=("c2",), round=1, batch=batch, reviewed=("2",))
+
+
+def test_a_landing_is_kept_in_the_batchs_snapshot() -> None:
+    reviews = planner()
+    batch = filled(reviews, "2", "3")
+    reviews.landed(state("2", origin="review", batch=batch), "c2")
+    assert reviews.snapshot().batches[batch] == BatchSnapshot(
+        round=1,
+        cap=5,
+        tasks=("2", "3"),
+        finished=frozenset({"2"}),
+        commits=("c2",),
+        landed=("2",),
         filling=False,
     )
-    assert _Batch.thawed(snapshot).frozen() == snapshot
 
 
 def test_a_restored_planner_numbers_batches_on_from_where_it_was() -> None:

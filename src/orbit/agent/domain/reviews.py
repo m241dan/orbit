@@ -397,46 +397,6 @@ class BatchSnapshot(BaseModel):
     filling: bool = True
 
 
-@dataclass
-class _Batch:
-    round: int
-    cap: int
-    tasks: list[str] = field(default_factory=list)
-    finished: set[str] = field(default_factory=set)
-    commits: list[str] = field(default_factory=list)
-    missing: list[str] = field(default_factory=list)
-    landed: list[str] = field(default_factory=list)
-    filling: bool = True
-
-    def reviewed(self) -> tuple[str, ...]:
-        return tuple(task for task in self.tasks if task in self.landed)
-
-    def frozen(self) -> BatchSnapshot:
-        return BatchSnapshot(
-            round=self.round,
-            cap=self.cap,
-            tasks=tuple(self.tasks),
-            finished=frozenset(self.finished),
-            commits=tuple(self.commits),
-            missing=tuple(self.missing),
-            landed=tuple(self.landed),
-            filling=self.filling,
-        )
-
-    @classmethod
-    def thawed(cls, snapshot: BatchSnapshot) -> _Batch:
-        return cls(
-            round=snapshot.round,
-            cap=snapshot.cap,
-            tasks=list(snapshot.tasks),
-            finished=set(snapshot.finished),
-            commits=list(snapshot.commits),
-            missing=list(snapshot.missing),
-            landed=list(snapshot.landed),
-            filling=snapshot.filling,
-        )
-
-
 class PlannerSnapshot(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -472,15 +432,14 @@ class ReviewPlanner:
         self.sampled: Mapping[str, int] = {}
         self.knowledge = KnowledgeCount()
         self._next_batch = 1
-        self._open: dict[str, _Batch] = {}
+        self._open: dict[str, BatchSnapshot] = {}
         self._accepted_titles: set[str] = set()
 
     def snapshot(self) -> PlannerSnapshot:
-        batches = {batch_id: batch.frozen() for batch_id, batch in self._open.items()}
         return PlannerSnapshot(
             paused=self.paused,
             next_batch=self._next_batch,
-            batches=batches,
+            batches=dict(self._open),
             suggested=frozenset(self._accepted_titles),
         )
 
@@ -488,9 +447,7 @@ class ReviewPlanner:
         """Replace the planner's state with ``snapshot``'s; the super review count is kept."""
         self.paused = snapshot.paused
         self._next_batch = snapshot.next_batch
-        self._open = {
-            batch_id: _Batch.thawed(batch) for batch_id, batch in snapshot.batches.items()
-        }
+        self._open = dict(snapshot.batches)
         self._accepted_titles = set(snapshot.suggested)
 
     @property
@@ -526,29 +483,31 @@ class ReviewPlanner:
         return self._open[batch].cap
 
     def open_batch(self, job: ReviewJob) -> str:
-        return self._open_new(_Batch(round=job.round + 1, cap=self.cap(job)))
+        return self._open_new(BatchSnapshot(round=job.round + 1, cap=self.cap(job)))
 
     def open_fix_batch(self, round: int) -> str:
-        return self._open_new(_Batch(round=round, cap=self.limits.suggestions, filling=False))
+        return self._open_new(
+            BatchSnapshot(round=round, cap=self.limits.suggestions, filling=False)
+        )
 
-    def _open_new(self, batch: _Batch) -> str:
+    def _open_new(self, batch: BatchSnapshot) -> str:
         batch_id = f"batch-{self._next_batch}"
         self._next_batch += 1
         self._open[batch_id] = batch
         return batch_id
 
     def added(self, batch: str, task_id: str, title: str | None = None) -> None:
-        self._open[batch].tasks.append(task_id)
+        tasks = self._open[batch].tasks
+        self._open[batch] = self._open[batch].model_copy(update={"tasks": (*tasks, task_id)})
         if title is not None:
             self._accepted_titles.add(_normalized(title))
 
     def review_ended(self, batch_id: str) -> ReviewJob | None:
         """A batch the review suggested nothing into is closed."""
-        batch = self._open[batch_id]
-        batch.filling = False
-        if not batch.tasks:
+        if not self._open[batch_id].tasks:
             del self._open[batch_id]
             return None
+        self._open[batch_id] = self._open[batch_id].model_copy(update={"filling": False})
         return self._due(batch_id)
 
     def refusal(
@@ -623,35 +582,28 @@ class ReviewPlanner:
         batch = self._open.get(state.batch)
         if batch is None:
             return None
-        batch.commits.append(commit)
-        batch.landed.append(state.id)
-        batch.finished.add(state.id)
+        self._open[state.batch] = _land_in(batch, state.id, commit)
         return self._due(state.batch)
 
     def ended(self, state: TaskState) -> ReviewJob | None:
         batch_id = state.batch
         if batch_id is None or batch_id not in self._open:
             return None
-        batch = self._open[batch_id]
-        batch.finished.add(state.id)
-        if state.status != "unverified":
-            batch.missing.append(state.id)
+        self._open[batch_id] = _end_in(self._open[batch_id], state)
         return self._due(batch_id)
 
     def removed(self, state: TaskState) -> ReviewJob | None:
         batch_id = state.batch
         if batch_id is None or batch_id not in self._open:
             return None
-        batch = self._open[batch_id]
-        batch.tasks.remove(state.id)
-        _forget_finish(batch, state.id)
+        self._open[batch_id] = _remove_from(self._open[batch_id], state.id)
         return self._due(batch_id)
 
     def reopened(self, state: TaskState) -> None:
-        batch = self._open.get(state.batch) if state.batch is not None else None
-        if batch is None:
+        batch_id = state.batch
+        if batch_id is None or batch_id not in self._open:
             return
-        _forget_finish(batch, state.id)
+        self._open[batch_id] = _forget_finish(self._open[batch_id], state.id)
 
     def _due(self, batch_id: str) -> ReviewJob | None:
         batch = self._open[batch_id]
@@ -660,18 +612,18 @@ class ReviewPlanner:
         del self._open[batch_id]
         return self._batch_review(batch_id, batch)
 
-    def _batch_review(self, batch_id: str, batch: _Batch) -> ReviewJob | None:
+    def _batch_review(self, batch_id: str, batch: BatchSnapshot) -> ReviewJob | None:
         if not batch.commits or not self._reviewing():
             return None
         if batch.round >= self.limits.rounds:
             self.paused = True
             return None
         return ReviewJob(
-            tuple(batch.commits),
+            batch.commits,
             batch.round,
             batch_id,
-            tuple(batch.missing),
-            reviewed=batch.reviewed(),
+            batch.missing,
+            reviewed=tuple(task for task in batch.tasks if task in batch.landed),
         )
 
 
@@ -683,10 +635,29 @@ def set_review(name: str, commit: str) -> ReviewJob:
     return ReviewJob(commits=(commit,), round=0, batch=None, check_set=name)
 
 
-def _forget_finish(batch: _Batch, task_id: str) -> None:
-    batch.finished.discard(task_id)
-    if task_id in batch.missing:
-        batch.missing.remove(task_id)
+def _land_in(batch: BatchSnapshot, task_id: str, commit: str) -> BatchSnapshot:
+    return batch.model_copy(
+        update={
+            "commits": (*batch.commits, commit),
+            "landed": (*batch.landed, task_id),
+            "finished": batch.finished | {task_id},
+        }
+    )
+
+
+def _end_in(batch: BatchSnapshot, state: TaskState) -> BatchSnapshot:
+    missing = batch.missing if state.status == "unverified" else (*batch.missing, state.id)
+    return batch.model_copy(update={"finished": batch.finished | {state.id}, "missing": missing})
+
+
+def _remove_from(batch: BatchSnapshot, task_id: str) -> BatchSnapshot:
+    tasks = tuple(task for task in batch.tasks if task != task_id)
+    return _forget_finish(batch.model_copy(update={"tasks": tasks}), task_id)
+
+
+def _forget_finish(batch: BatchSnapshot, task_id: str) -> BatchSnapshot:
+    missing = tuple(task for task in batch.missing if task != task_id)
+    return batch.model_copy(update={"finished": batch.finished - {task_id}, "missing": missing})
 
 
 def _normalized(text: str) -> str:
