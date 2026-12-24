@@ -19,7 +19,7 @@ from orbit.agent.external.cli_turns import (
     followed,
     started,
 )
-from orbit.protocol import AssistantMessage, Event, TurnFinished, Usage
+from orbit.protocol import AssistantMessage, Event, TurnFinished
 from tests.process_checks import DETACHED, gone
 from tests.spawner_fakes import HereSpawner
 
@@ -295,28 +295,3 @@ def test_a_conversation_set_for_an_agent_is_resumed_and_can_be_dropped() -> None
     conversations.set_conversation("agent-1", None)
     conversations.set_conversation("agent-1", None)
     assert conversations.conversation("agent-1") is None
-
-
-def test_a_kept_total_stays_with_its_conversation_until_the_conversation_changes() -> None:
-    conversations = Conversations()
-    conversations.remember("agent-1", "session-1")
-    conversations.keep_total("agent-1", Usage(cost_usd=2.0))
-    conversations.set_conversation("agent-1", "session-1")
-    assert conversations.find_last_total("agent-1") == Usage(cost_usd=2.0)
-    conversations.set_conversation("agent-1", "session-2")
-    assert conversations.find_last_total("agent-1") is None
-
-
-def test_a_cleared_conversation_drops_its_kept_total() -> None:
-    conversations = Conversations()
-    conversations.remember("agent-1", "session-1")
-    conversations.keep_total("agent-1", Usage(cost_usd=2.0))
-    conversations.set_conversation("agent-1", None)
-    assert conversations.find_last_total("agent-1") is None
-
-
-def test_keeping_no_total_forgets_the_last_one() -> None:
-    conversations = Conversations()
-    conversations.keep_total("agent-1", Usage(cost_usd=2.0))
-    conversations.keep_total("agent-1", None)
-    assert conversations.find_last_total("agent-1") is None

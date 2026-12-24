@@ -72,14 +72,18 @@ its `usage` tokens instead. Its `TurnFinished` carries what the session spent si
 orbit saw, field by field and never below zero (`find_usage_since`), with the result's `num_turns`
 and `duration_ms` as they are; so a run that emits two results counts the second's cost beyond the
 first, and a resumed turn its cost beyond the turns before it. A fresh conversation and an agent's
-run start from nothing; a resumed turn from the total its agent's last turn ended at, kept beside
-its session id (`Conversations.keep_total`) and dropped when `set_conversation` replaces or clears
-the session. A resumed turn whose earlier total orbit doesn't know, as the first after a restart,
+run start from nothing; a resumed turn from the total its agent's last turn ended at. The runner
+keeps each agent's session id and total as one record, a `ClaudeSession`, replaced whole when a
+turn ends (`find_next_session`): the same session takes the turn's new total, a session a turn
+moved to has only the total that turn reported, and a turn reporting no session leaves the record
+as it was. `set_conversation` to another handle starts a record with no known total, and clearing
+it drops the record (`choose_session`). Kiro's runner shares only the session bookkeeping
+(`Conversations`). A resumed turn whose earlier total orbit doesn't know, as the first after a restart,
 counts its result's own `usage` tokens and no cost, and the turns after it count from its total.
 Only a started result carrying a total replaces the last one (`find_next_total`): a result saying
 the CLI never started the turn, as a failed resume's does, and a result with no tokens or cost
 keep it, so the next result counts from the total before them. These rules, and which total a turn
-starts from (`choose_start_total`), are Domain functions in `orbit.agent.domain.claude_usage`; the
+starts from (`choose_start_total`) and what record follows a turn, are Domain functions in `orbit.agent.domain.claude_usage`; the
 runner only applies them.
 
 What Claude's outages look like is under [API outages](../tasks/api-outages.md), and its model

@@ -775,6 +775,11 @@ def test_kiro_over_acp_reports_orbits_tools_by_their_kiro_names() -> None:
     assert KiroAcpRunner.orbit_tools["@orbit/complete_task"] == "complete_task"
 
 
+def test_kiros_runner_keeps_no_usage_totals() -> None:
+    totals = {"find_last_total", "keep_total", "remember_total"}
+    assert not totals & set(dir(KiroAcpRunner))
+
+
 def test_kiros_failures_are_told_from_its_errors() -> None:
     runner = KiroAcpRunner(spawner=RecordingSpawner())
     outage = (

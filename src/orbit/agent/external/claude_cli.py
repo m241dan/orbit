@@ -20,7 +20,10 @@ from orbit.agent.application.ports import (
 from orbit.agent.domain.agents import Agent, attribute_task
 from orbit.agent.domain.claude_usage import (
     FRESH_TOTAL,
+    ClaudeSession,
+    choose_session,
     choose_start_total,
+    find_next_session,
     find_next_total,
     find_usage_since,
     is_unstarted_result,
@@ -39,7 +42,6 @@ from orbit.agent.domain.tools import FETCH_PAGE, name_orbit_tools, orbit_tool_gr
 from orbit.agent.domain.usage_limits import claude_failure
 from orbit.agent.external.cli_turns import (
     CliCommand,
-    Conversations,
     Crashed,
     RunnerWiring,
     crashed,
@@ -350,7 +352,7 @@ def _read_timing(message: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _stdin(process: RunningProcess) -> ProcessInput:
+def _find_stdin(process: RunningProcess) -> ProcessInput:
     assert process.stdin
     return process.stdin
 
@@ -362,7 +364,7 @@ async def _send(stdin: ProcessInput, prompt: str) -> None:
     stdin.close()
 
 
-class ClaudeCliRunner(Conversations):
+class ClaudeCliRunner:
     capabilities = CAPABILITIES
     orbit_tools = name_orbit_tools(orbit_tool_name)
     full_model_ids = starting_with(MODEL_ID_PREFIX)
@@ -377,7 +379,7 @@ class ClaudeCliRunner(Conversations):
         spawner: Spawner,
         reconnect_waits: tuple[float, ...] = RECONNECT_WAITS,
     ) -> None:
-        super().__init__()
+        self._session_by_agent: dict[str, ClaudeSession] = {}
         self._command = tuple(command)
         self._spawner = spawner
         self._reconnect_waits = reconnect_waits
@@ -388,6 +390,21 @@ class ClaudeCliRunner(Conversations):
     def build(cls, wiring: RunnerWiring) -> Self:
         return cls(endpoint=wiring.endpoint, protocol=wiring.protocol, spawner=wiring.spawner)
 
+    def conversation(self, agent_id: str) -> str | None:
+        session = self._session_by_agent.get(agent_id)
+        return None if session is None else session.session_id
+
+    def set_conversation(self, agent_id: str, handle: str | None) -> None:
+        self._replace_session(
+            agent_id, choose_session(self._session_by_agent.get(agent_id), handle)
+        )
+
+    def _replace_session(self, agent_id: str, session: ClaudeSession | None) -> None:
+        if session is None:
+            self._session_by_agent.pop(agent_id, None)
+        else:
+            self._session_by_agent[agent_id] = session
+
     async def run_agent(self, launch: AgentLaunch) -> AsyncIterator[Event]:
         async for event in self._turn(launch, None, FRESH_TOTAL).run(launch.agent.id):
             yield event
@@ -397,7 +414,7 @@ class ClaudeCliRunner(Conversations):
         :class:`ResumeFailed` when a resuming turn's CLI exits before reporting its session."""
         agent_id = launch.agent.id
         resume = self.conversation(agent_id)
-        start_total = choose_start_total(resume, self.find_last_total(agent_id))
+        start_total = choose_start_total(self._session_by_agent.get(agent_id))
         turn = self._turn(launch, resume, start_total)
         try:
             async for event in turn.run(turn_id):
@@ -407,8 +424,9 @@ class ClaudeCliRunner(Conversations):
                 raise ResumeFailed(str(exc)) from exc
             raise
         finally:
-            self.remember(agent_id, turn.session_id)
-            self.keep_total(agent_id, turn.total)
+            current = self._session_by_agent.get(agent_id)
+            reported = find_next_session(current, turn.session_id, turn.reported_total)
+            self._replace_session(agent_id, reported)
 
     def failure(self, message: str) -> Failure | None:
         return claude_failure(message)
@@ -458,6 +476,7 @@ class _Turn:
         self.reconnect_waits: tuple[float, ...] = ()
         self.session_id: str | None = None
         self.total: Usage | None = FRESH_TOTAL
+        self.reported_total: Usage | None = None
 
     async def run(self, turn_id: str) -> AsyncIterator[Event]:
         async for event in self._run(turn_id):
@@ -480,7 +499,7 @@ class _Turn:
     async def _launch(self, turn_id: str) -> AsyncIterator[Event]:
         async with contextlib.AsyncExitStack() as stack:
             process = await started(stack, self._spawner, self._command, asyncio.subprocess.PIPE)
-            converse = partial(self._converse, turn_id, _stdin(process))
+            converse = partial(self._converse, turn_id, _find_stdin(process))
             async for event in followed(
                 process, converse, partial(crashed, DESCRIPTION.executable)
             ):
@@ -505,6 +524,7 @@ class _Turn:
     def _translate(self, turn_id: str, message: dict[str, Any]) -> list[Event]:
         events = translate(turn_id, message, self.total)
         self.total = find_next_total(message, self.total)
+        self.reported_total = find_next_total(message, self.reported_total)
         return events
 
     def _parse(self, line: str) -> dict[str, Any]:

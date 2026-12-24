@@ -29,6 +29,7 @@ from orbit.agent.external.claude_cli import (
     tool_rules,
     translate,
 )
+from orbit.agent.external.cli_turns import Crashed
 from orbit.protocol import (
     AGENT_FAILED,
     PLAN_TASK,
@@ -1504,3 +1505,41 @@ async def test_a_fresh_conversation_counts_from_zero_whatever_the_last_one_spent
     runner.set_conversation("agent-3", None)
     second = await run(runner, "second")
     assert finished_usages(second) == [Usage(input_tokens=50, cost_usd=0.5)]
+
+
+async def test_a_conversation_set_to_another_handle_counts_its_own_usage_on_resuming(
+    tmp_path: Path,
+) -> None:
+    runs = [{"stdout": lines(INIT, priced(2.0, 200))}, {"stdout": lines(INIT, priced(2.5, 250))}]
+    runner, _ = make_runner(tmp_path, runs=runs)
+    await run(runner, "first")
+    runner.set_conversation("agent-3", "saved-7")
+    second = await run(runner, "second")
+    assert finished_usages(second) == [Usage(input_tokens=1)]
+
+
+async def test_setting_the_same_conversation_keeps_its_total(tmp_path: Path) -> None:
+    runs = [{"stdout": lines(INIT, priced(2.0, 200))}, {"stdout": lines(INIT, priced(2.5, 250))}]
+    runner, _ = make_runner(tmp_path, runs=runs)
+    await run(runner, "first")
+    runner.set_conversation("agent-3", SESSION_ID)
+    second = await run(runner, "second")
+    assert finished_usages(second) == [Usage(input_tokens=50, cost_usd=0.5)]
+
+
+async def test_a_resumed_turn_moving_to_another_session_without_a_total_forgets_the_old_total(
+    tmp_path: Path,
+) -> None:
+    moved = {**INIT, "session_id": "moved-1"}
+    runs = [
+        {"stdout": lines(INIT, priced(2.0, 200))},
+        {"stdout": lines(moved), "stderr": "gone\n", "exit": 1},
+        {"stdout": lines(INIT, priced(2.5, 250))},
+    ]
+    runner, _ = make_runner(tmp_path, runs=runs)
+    await run(runner, "first")
+    with pytest.raises(Crashed):
+        await run(runner, "second")
+    assert runner.conversation("agent-3") == "moved-1"
+    third = await run(runner, "third")
+    assert finished_usages(third) == [Usage(input_tokens=1)]

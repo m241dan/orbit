@@ -4,7 +4,10 @@ import pytest
 
 from orbit.agent.domain.claude_usage import (
     FRESH_TOTAL,
+    ClaudeSession,
+    choose_session,
     choose_start_total,
+    find_next_session,
     find_next_total,
     find_usage_since,
     read_claude_total,
@@ -118,14 +121,65 @@ def test_only_a_started_result_carrying_a_total_replaces_the_last_total(
 
 
 @pytest.mark.parametrize(
-    ("resume", "kept", "total"),
+    ("session", "total"),
     [
-        (None, LAST, FRESH_TOTAL),
-        ("saved-7", LAST, LAST),
-        ("saved-7", None, None),
+        (None, FRESH_TOTAL),
+        (ClaudeSession("saved-7", LAST), LAST),
+        (ClaudeSession("saved-7", None), None),
     ],
 )
 def test_a_fresh_conversation_starts_from_zero_and_a_resumed_one_from_the_kept_total(
-    resume: str | None, kept: Usage | None, total: Usage | None
+    session: ClaudeSession | None, total: Usage | None
 ) -> None:
-    assert choose_start_total(resume, kept) == total
+    assert choose_start_total(session) == total
+
+
+NEXT = Usage(input_tokens=300, cost_usd=3.0)
+SESSION = ClaudeSession("session-1", LAST)
+
+
+@pytest.mark.parametrize(
+    ("session_id", "total", "following"),
+    [
+        ("session-1", NEXT, ClaudeSession("session-1", NEXT)),
+        ("session-1", None, SESSION),
+        ("session-2", NEXT, ClaudeSession("session-2", NEXT)),
+        ("session-2", None, ClaudeSession("session-2", None)),
+        (None, NEXT, SESSION),
+        (None, None, SESSION),
+    ],
+)
+def test_a_turn_keeps_its_sessions_total_and_a_new_session_only_the_total_it_reported(
+    session_id: str | None, total: Usage | None, following: ClaudeSession
+) -> None:
+    assert find_next_session(SESSION, session_id, total) == following
+
+
+@pytest.mark.parametrize(
+    ("session_id", "total", "following"),
+    [
+        ("session-1", NEXT, ClaudeSession("session-1", NEXT)),
+        ("session-1", None, ClaudeSession("session-1", FRESH_TOTAL)),
+        (None, NEXT, None),
+    ],
+)
+def test_a_fresh_conversations_session_starts_from_zero_unless_it_reported_a_total(
+    session_id: str | None, total: Usage | None, following: ClaudeSession | None
+) -> None:
+    assert find_next_session(None, session_id, total) == following
+
+
+@pytest.mark.parametrize(
+    ("session", "handle", "chosen"),
+    [
+        (SESSION, "session-1", SESSION),
+        (SESSION, "session-2", ClaudeSession("session-2", None)),
+        (None, "session-2", ClaudeSession("session-2", None)),
+        (SESSION, None, None),
+        (None, None, None),
+    ],
+)
+def test_setting_a_conversation_keeps_its_total_only_when_the_session_stays_the_same(
+    session: ClaudeSession | None, handle: str | None, chosen: ClaudeSession | None
+) -> None:
+    assert choose_session(session, handle) == chosen

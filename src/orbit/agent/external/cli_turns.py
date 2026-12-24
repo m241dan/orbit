@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from orbit.agent.application.ports import ContainerPlace, RunningProcess, Spawner, SpawnOptions
 from orbit.agent.external.processes import start_failure
 from orbit.execution.cancelling import stop
-from orbit.protocol import Event, TurnFinished, Usage
+from orbit.protocol import Event, TurnFinished
 
 LINE_LIMIT = 64 * 1024 * 1024
 STDERR_TAIL = 64 * 1024
@@ -34,14 +34,11 @@ class RunnerWiring:
 class Conversations:
     def __init__(self) -> None:
         self._session_by_agent: dict[str, str] = {}
-        self._total_by_agent: dict[str, Usage] = {}
 
     def conversation(self, agent_id: str) -> str | None:
         return self._session_by_agent.get(agent_id)
 
     def set_conversation(self, agent_id: str, handle: str | None) -> None:
-        if handle != self.conversation(agent_id):
-            self._total_by_agent.pop(agent_id, None)
         if handle is None:
             self._session_by_agent.pop(agent_id, None)
         else:
@@ -50,15 +47,6 @@ class Conversations:
     def remember(self, agent_id: str, session_id: str | None) -> None:
         if session_id:
             self._session_by_agent[agent_id] = session_id
-
-    def find_last_total(self, agent_id: str) -> Usage | None:
-        return self._total_by_agent.get(agent_id)
-
-    def keep_total(self, agent_id: str, total: Usage | None) -> None:
-        if total is None:
-            self._total_by_agent.pop(agent_id, None)
-        else:
-            self._total_by_agent[agent_id] = total
 
 
 class StderrTail:
