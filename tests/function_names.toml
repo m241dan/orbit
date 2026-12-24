@@ -1613,8 +1613,6 @@ nouns = [
     "orbit.agent.external.sqlite_store:WorkspaceStore._listed",
     "orbit.agent.external.sqlite_store:WorkspaceStore.latest_seq",
     "orbit.agent.external.sqlite_store:WorkspaceStore.max_seq",
-    "orbit.agent.external.sqlite_usage:_recorded",
-    "orbit.agent.external.sqlite_usage:_spent",
     "orbit.agent.external.sqlite_usage:_today",
     "orbit.agent.external.sqlite_usage:_usage",
     "orbit.agent.external.sqlite_usage:stored_time",

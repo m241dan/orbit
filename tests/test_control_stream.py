@@ -1,12 +1,26 @@
 import asyncio
+from collections.abc import Iterable
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
-from orbit.agent.application.ports import ReadFailed
+from orbit.agent.application.ports import LaunchPlan, ReadFailed, UsageLedger
+from orbit.agent.application.usage_accounting import AccountParts, UsageAccounting
+from orbit.agent.application.usage_recorder import UsageRecorder
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.purging import Purged
-from orbit.agent.domain.usage_totals import SessionKey, UsageRow, UsageTotalsData, usage_totals
+from orbit.agent.domain.role_spend import RoleSpend
+from orbit.agent.domain.usage_totals import (
+    NO_ROLE,
+    UsageRow,
+    UsageTotalsData,
+    totals_event,
+    usage_totals,
+)
+from orbit.agent.external.sqlite_store import SqliteStore
+from orbit.agent.external.workspace_registry import WorkspaceRegistry
 from orbit.protocol import (
     CONTROL_PLANE_STREAM,
     INTERNAL,
@@ -24,19 +38,32 @@ from orbit.protocol import (
     RemoveWorkspace,
     RunTasks,
     TaskSpec,
+    TurnFinished,
     Usage,
     UsageTotal,
     UsageTotals,
     Watch,
     WorkspaceUsage,
 )
-from tests.agent_fakes import ROOMY_HABITAT, FakeLedger, board_of, claims_done, settled
+from tests.agent_fakes import (
+    ROOMY_HABITAT,
+    FakeHalt,
+    FakeLedger,
+    board_of,
+    claims_done,
+    settled,
+)
 from tests.connection_helpers import joined, say, taken
 from tests.plane_fakes import FakeSource, agent_workspace, idle, payloads, welcomed
+from tests.store_views import Opener, OwnView, record
 
 NOW = datetime(2026, 10, 22, 15, 0, tzinfo=UTC)
 
 MIDNIGHT = datetime(2026, 10, 22, tzinfo=UTC)
+
+EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+
+HOUR = timedelta(hours=1)
 
 TURN = Usage(input_tokens=10, output_tokens=20, cost_usd=0.5, turns=1, duration_ms=900)
 COUNTED = Usage(input_tokens=10, output_tokens=20, cost_usd=0.5)
@@ -46,10 +73,9 @@ WATCH = Watch(streams=(CONTROL_PLANE_STREAM,))
 
 
 class TotalingLedger(FakeLedger):
-    """A ledger in memory adding up its rows as they were when asked, every one today's, and
-    the ``spent`` of sessions saved before their rows, noting each day's start it's asked the
-    totals from in ``asked``; while ``gate`` is set, adding up waits for it, and while
-    ``unreadable`` is, it fails with it."""
+    """A ledger in memory adding up its rows as they were when asked, noting each day's start
+    it's asked the totals from in ``asked``; while ``gate`` is set, adding up waits for it, and
+    while ``unreadable`` is, it fails with it."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -57,7 +83,6 @@ class TotalingLedger(FakeLedger):
         self.gate: asyncio.Event | None = None
         self.reading = asyncio.Event()
         self.unreadable: str | None = None
-        self.spent: dict[SessionKey, Usage] = {}
 
     async def read_usage_totals(self, today_start: datetime) -> UsageTotalsData:
         self.asked.append(today_start)
@@ -67,11 +92,15 @@ class TotalingLedger(FakeLedger):
             await self.gate.wait()
         if self.unreadable is not None:
             raise ReadFailed(self.unreadable)
-        today: dict[str, Usage] = {}
-        for row in rows:
-            today[row.workspace_id] = today.get(row.workspace_id, Usage()) + row.usage
-        recorded = {(row.workspace_id, row.session_id): row.usage for row in rows}
-        return usage_totals(today, recorded, self.spent)
+        today = add_up_rows(row for row in rows if row.at >= today_start)
+        return usage_totals(today, add_up_rows(rows))
+
+
+def add_up_rows(rows: Iterable[UsageRow]) -> dict[str, Usage]:
+    totals: dict[str, Usage] = {}
+    for row in rows:
+        totals[row.workspace_id] = totals.get(row.workspace_id, Usage()) + row.usage
+    return totals
 
 
 class Clock:
@@ -82,14 +111,14 @@ class Clock:
         return self.now
 
 
-def workspace(name: str, ledger: FakeLedger | None = None, *usages: Usage) -> WorkspaceHost:
+def workspace(name: str, ledger: UsageLedger | None = None, *usages: Usage) -> WorkspaceHost:
     claims = (claims_done for _ in range(3))
     host, launcher = agent_workspace(name, *claims, ledger=ledger, root=".")
     launcher.usages = [(usage,) for usage in usages]
     return host
 
 
-def plane_of(*hosts: WorkspaceHost, ledger: FakeLedger | None = None) -> ControlPlane:
+def plane_of(*hosts: WorkspaceHost, ledger: UsageLedger | None = None) -> ControlPlane:
     return ControlPlane(
         hosts, parts=PlaneParts(ledger=ledger, clock=lambda: NOW, habitat=ROOMY_HABITAT)
     )
@@ -363,7 +392,7 @@ async def test_a_recorded_row_adds_to_its_workspace_and_the_total_without_readin
 
 async def test_the_first_watcher_is_told_old_sessions_spend_and_rows_add_to_it() -> None:
     ledger = TotalingLedger()
-    ledger.spent = {("a", "old"): Usage(cost_usd=2.0)}
+    ledger.rows = [UsageRow("a", "old", NO_ROLE, None, Usage(cost_usd=2.0), EPOCH)]
     plane, a, watcher = await watching_totals(ledger)
     first = told(watcher, UsageTotals)
 
@@ -488,7 +517,7 @@ async def removing(
     plane = ControlPlane(
         [workspace("a"), workspace("b")],
         workspaces=source,
-        parts=PlaneParts(ledger=ledger, habitat=ROOMY_HABITAT),
+        parts=PlaneParts(ledger=ledger, clock=lambda: NOW, habitat=ROOMY_HABITAT),
     )
     watcher, remover = await welcomed(plane), await welcomed(plane)
     if watching:
@@ -545,3 +574,114 @@ async def test_purging_with_no_one_watching_reads_no_totals() -> None:
     _, ledger, source = await removing(RemoveWorkspace(workspace="a", purge=True), watching=False)
 
     assert source.purged == ["a"] and ledger.asked == []
+
+
+async def told_totals_and_fresh_read(
+    store: SqliteStore, watcher: SessionConnection
+) -> tuple[UsageTotals, UsageTotals]:
+    running = told(watcher, UsageTotals)[-1]
+    return running, totals_event(await store.read_usage_totals(MIDNIGHT))
+
+
+async def test_a_turn_spent_before_its_row_is_written_counts_once_in_lifetime(
+    open_store: Opener, workspace: Path
+) -> None:
+    view = await open_store(workspace)
+    await view.save(record("abc").model_copy(update={"spent": TURN}))
+    a = workspace_of(view)
+    plane = plane_of(a, ledger=view.store)
+    watcher = await welcomed(plane)
+    await say(watcher, "watch", WATCH)
+    pending = UsageRow(view.workspace_id, "abc", "coder", None, COUNTED, NOW)
+
+    await view.ledger.record(pending)
+    a.usage_recorded(pending)
+
+    once = totals_of(WorkspaceUsage(workspace=view.workspace_id, today=COUNTED, lifetime=COUNTED))
+    assert told(watcher, UsageTotals) == [NO_TOTALS, once]
+    assert totals_event(await view.store.read_usage_totals(MIDNIGHT)) == once
+    await plane.close()
+
+
+def workspace_of(view: OwnView) -> WorkspaceHost:
+    return workspace(view.workspace_id, view.store)
+
+
+@dataclass
+class Unlaunched:
+    spent: Usage = field(default_factory=Usage)
+    spend: RoleSpend = field(default_factory=RoleSpend)
+
+    def launched(self, agent_id: str | None) -> LaunchPlan | None:
+        return None
+
+
+async def unpublished(event: Event) -> None: ...
+
+
+def charging(view: OwnView, host: WorkspaceHost) -> tuple[UsageAccounting, UsageRecorder]:
+    recorder = UsageRecorder(view.store, FakeHalt(), unpublished, lambda: NOW)
+    recorder.recorded = host.usage_recorded
+    books = Unlaunched()
+    parts = AccountParts(
+        books,
+        books,
+        lambda role: None,
+        recorder,
+        view.workspace_id,
+        lambda: "abc",
+        unpublished,
+        lambda: None,
+    )
+    return UsageAccounting(parts), recorder
+
+
+async def test_a_turn_charged_with_no_launch_counts_alike_running_and_read_afresh(
+    open_store: Opener, workspace: Path
+) -> None:
+    view = await open_store(workspace)
+    a = workspace_of(view)
+    plane = plane_of(a, ledger=view.store)
+    watcher = await welcomed(plane)
+    await say(watcher, "watch", WATCH)
+    accounting, recorder = charging(view, a)
+
+    await accounting.publish(
+        TurnFinished(turn_id="t", agent_id=None, reason="completed", usage=TURN)
+    )
+    assert await recorder.retry() is None
+
+    counted = totals_of(
+        WorkspaceUsage(workspace=view.workspace_id, today=COUNTED, lifetime=COUNTED)
+    )
+    assert await told_totals_and_fresh_read(view.store, watcher) == (counted, counted)
+    await recorder.close()
+    await plane.close()
+
+
+async def test_a_read_after_many_rows_agrees_with_the_running_totals(
+    open_store: Opener, tmp_path: Path
+) -> None:
+    project, other = tmp_path / "project", tmp_path / "other"
+    project.mkdir()
+    other.mkdir()
+    view = await open_store(project)
+    other_id = (await WorkspaceRegistry(view.store).find_or_register(str(other))).workspace_id
+    a, b = workspace_of(view), workspace(other_id, view.store)
+    plane = plane_of(a, b, ledger=view.store)
+    watcher = await welcomed(plane)
+    await say(watcher, "watch", WATCH)
+
+    for step in range(40):
+        host, workspace_id = (a, view.workspace_id) if step % 3 else (b, other_id)
+        usage = Usage(input_tokens=step, output_tokens=2 * step, cost_usd=0.25, credits=0.5)
+        added = UsageRow(workspace_id, f"s{step % 4}", "coder", None, usage, NOW - step * HOUR)
+        await view.ledger.record(added)
+        host.usage_recorded(added)
+
+    running, read = await told_totals_and_fresh_read(view.store, watcher)
+    assert running == read
+    assert running.total.lifetime == Usage(
+        input_tokens=780, output_tokens=1560, cost_usd=10.0, credits=20.0
+    )
+    await plane.close()

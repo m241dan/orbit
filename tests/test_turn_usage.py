@@ -1,5 +1,5 @@
 from orbit.agent.application.workspace_host import UNREGISTERED_WORKSPACE, WorkspaceHost
-from orbit.agent.domain.usage_totals import UsageRow
+from orbit.agent.domain.usage_totals import NO_ROLE, UsageRow, keep_counted_fields
 from orbit.protocol import (
     PLANNER,
     AddTask,
@@ -70,14 +70,17 @@ async def test_a_coder_turn_and_a_planner_turn_are_recorded_as_rows() -> None:
     await session.close()
 
 
-async def test_a_turn_of_no_agent_launched_is_counted_but_not_recorded() -> None:
+async def test_a_turn_of_no_agent_launched_is_counted_and_recorded_under_no_role() -> None:
     ledger = FakeLedger()
     session, _, _ = session_for(ledger=ledger)
     for agent_id in ("agent-9", None):
         turn = TurnFinished(turn_id="t", agent_id=agent_id, reason="completed", usage=CODER_USAGE)
         await publish_agents(session, turn)
     await settled()
-    assert ledger.rows == []
+    assert [(row.role, row.model, row.usage) for row in ledger.rows] == [
+        (NO_ROLE, None, keep_counted_fields(CODER_USAGE)),
+        (NO_ROLE, None, keep_counted_fields(CODER_USAGE)),
+    ]
     assert switcher_of(session).spent == CODER_USAGE + CODER_USAGE
     assert desk_of(session) is not None
     await session.close()

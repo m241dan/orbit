@@ -11,10 +11,12 @@ import pytest
 
 from orbit.agent.domain.pairs import TaskPair, TaskRef
 from orbit.agent.domain.reviews import KnowledgeCount, SuperReviewCount
+from orbit.agent.domain.usage_totals import SpendTotals
 from orbit.agent.external import sqlite_log, sqlite_pairs, sqlite_schema, sqlite_usage
 from orbit.agent.external.sqlite_schema import MIGRATIONS, StoreError, transaction
 from orbit.agent.external.sqlite_store import SqliteStore
 from orbit.agent.external.workspace_registry import register
+from orbit.protocol import Usage
 from tests.batch_fakes import progress, summary
 from tests.os_errors import DENIED
 from tests.store_views import Opener, database, open_view, store_threads
@@ -312,6 +314,65 @@ def test_a_pairs_tables_arent_a_workspaces(state: Path) -> None:
         )
 
 
+EARLIER_RECORDS = (
+    ("covered", '{"spent": {"input_tokens": 30, "output_tokens": 5, "cost_usd": 0.25}}'),
+    ("beyond", '{"spent": {"input_tokens": 100, "cost_usd": 1.0, "credits": 0.5, "turns": 4}}'),
+    ("never", '{"spent": {"output_tokens": 7, "cache_read_input_tokens": 3}}'),
+    ("idle", '{"spent": {}}'),
+    ("unspent", '{"name": "no spend"}'),
+    ("odd", '{"spent": "plenty"}'),
+    ("broken", "not json"),
+)
+
+YESTERDAY = "2026-10-21T12:00:00.000000+00:00"
+
+EARLIER_ROWS = (
+    ("covered", 30, 9, 0.25),
+    ("beyond", 40, 2, 0.25),
+)
+
+
+def make_spent_before_rows(state: Path) -> str:
+    with database(state) as connection:
+        (workspace_id,) = connection.execute("SELECT id FROM workspaces").fetchone()
+        for session, text in EARLIER_RECORDS:
+            connection.execute(
+                "INSERT INTO sessions VALUES (?, ?, ?, '', ?)",
+                (workspace_id, session, session, text),
+            )
+        for session, inputs, outputs, cost in EARLIER_ROWS:
+            connection.execute(
+                "INSERT INTO usage VALUES (?, ?, 'coder', NULL, ?, ?, 0, 0, ?, ?, 0)",
+                (workspace_id, session, inputs, outputs, cost, YESTERDAY),
+            )
+    return str(workspace_id)
+
+
+async def test_upgrading_backfills_what_each_session_spent_beyond_its_rows_as_one_old_row(
+    make_old: MakeOld, state: Path
+) -> None:
+    make_old(len(MIGRATIONS) - 1, None)
+    workspace_id = make_spent_before_rows(state)
+    store = await SqliteStore.open(state)
+    totals = await store.read_usage_totals(datetime(2026, 10, 22, tzinfo=UTC))
+    await store.close()
+    with database(state) as connection:
+        backfilled = connection.execute(
+            """SELECT session_id, model, input_tokens, output_tokens, cache_creation_input_tokens,
+                cache_read_input_tokens, cost_usd, credits, at
+            FROM usage WHERE role = '' ORDER BY session_id"""
+        ).fetchall()
+    epoch = "1970-01-01T00:00:00.000000+00:00"
+    assert backfilled == [
+        ("beyond", None, 60, 0, 0, 0, 0.75, 0.5, epoch),
+        ("never", None, 0, 7, 0, 3, 0.0, 0.0, epoch),
+    ]
+    lifetime = Usage(
+        input_tokens=130, output_tokens=18, cache_read_input_tokens=3, cost_usd=1.25, credits=0.5
+    )
+    assert totals.workspaces == {workspace_id: SpendTotals(Usage(), lifetime)}
+
+
 async def test_a_version_7_database_upgrades_to_8_stamping_the_served_workspaces(
     monkeypatch: pytest.MonkeyPatch, state: Path, tmp_path: Path
 ) -> None:
@@ -489,9 +550,9 @@ async def test_a_page_of_shown_events_is_read_by_seq_on_the_primary_key(state: P
     ]
 
 
-async def test_each_sessions_recorded_usage_is_summed_on_the_session_index(state: Path) -> None:
+async def test_each_workspaces_lifetime_usage_is_summed_on_the_session_index(state: Path) -> None:
     await (await SqliteStore.open(state)).close()
-    assert query_plan(state, sqlite_usage._RECORDED, ()) == ["SCAN usage USING INDEX usage_session"]
+    assert query_plan(state, sqlite_usage._LIFETIME, ()) == ["SCAN usage USING INDEX usage_session"]
 
 
 PAIR_INDEXES = {

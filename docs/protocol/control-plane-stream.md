@@ -5,6 +5,8 @@ description: Watch, and the AgentsChanged and UsageTotals events that tell a wat
 covers:
   - src/orbit/agent/application/control_stream.py
   - src/orbit/protocol/events.py
+  - src/orbit/agent/domain/usage_totals.py
+  - src/orbit/agent/external/sqlite_usage.py
 ---
 
 # The control-plane stream
@@ -36,7 +38,11 @@ sends nothing more.
   `WorkspaceUsage(workspace, today, lifetime)` per workspace that recorded any, and `total`
   adds them up. Today starts at midnight in the server's local time; the
   lifetime counts every turn recorded, sessions since deleted included, and what sessions spent
-  before turns were recorded. It's sent again after each turn finishes, once its usage is
+  before turns were recorded. Every turn charged to a session is recorded as a row in the usage
+  ledger, one whose agent orbit didn't launch too, under no role and no model; what each session
+  had spent beyond its rows when the ledger's backfill migration ran is one more row of its own,
+  dated 1970 so it counts in no today. The ledger's rows are the only source of the totals, so a
+  session saved with a turn's cost before that turn's row is written isn't counted twice. It's sent again after each turn finishes, once its usage is
   recorded, and after a `RemoveWorkspace` with `purge`, which deletes the workspace's turns and
   sessions. When the totals can't be read, an `ErrorOccurred` coded `internal` saying why is
   sent in their place.
@@ -45,7 +51,7 @@ sends nothing more.
   watching, and again after a purge or a failed read; in between it keeps them running, adding
   each turn's recorded usage to its workspace's today and lifetime and to the total, and
   emptying today when a turn or a watcher arrives after midnight, so a turn costs no rescan of
-  the ledger or the saved sessions.
+  the ledger. A read afresh adds up the same rows the running totals added, so the two agree.
 
 Both reach only the connections watching the stream, carry no workspace and no session, and
 aren't logged. Workspaces and sessions changing reach every connection as before, in the

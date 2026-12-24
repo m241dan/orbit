@@ -4,7 +4,7 @@ from datetime import datetime
 
 from orbit.protocol import Usage, UsageTotal, UsageTotals, WorkspaceUsage
 
-SessionKey = tuple[str, str]
+NO_ROLE = ""
 
 
 @dataclass(frozen=True)
@@ -52,17 +52,7 @@ def _summed(usages: Iterable[Usage]) -> Usage:
     return sum(usages, Usage())
 
 
-def usage_totals(
-    today: Mapping[str, Usage],
-    recorded: Mapping[SessionKey, Usage],
-    spent: Mapping[SessionKey, Usage],
-) -> UsageTotalsData:
-    lifetime: dict[str, Usage] = {}
-    for (workspace, _), usage in recorded.items():
-        lifetime[workspace] = lifetime.get(workspace, Usage()) + usage
-    for key, usage in spent.items():
-        earlier = subtract_usage(usage, recorded.get(key, Usage()))
-        lifetime[key[0]] = lifetime.get(key[0], Usage()) + earlier
+def usage_totals(today: Mapping[str, Usage], lifetime: Mapping[str, Usage]) -> UsageTotalsData:
     workspaces = {
         workspace: SpendTotals(today.get(workspace, Usage()), lifetime.get(workspace, Usage()))
         for workspace in sorted({*today, *lifetime})

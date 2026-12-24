@@ -144,7 +144,7 @@ class ControlStream:
     async def _read_ledger(self) -> DayTotals | ErrorOccurred:
         day = day_start(self._clock())
         if self._ledger is None:
-            return DayTotals(day, usage_totals({}, {}, {}))
+            return DayTotals(day, usage_totals({}, {}))
         try:
             totals = await self._ledger.read_usage_totals(day)
         except ReadFailed as exc:

@@ -3,14 +3,13 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 
-from orbit.agent.domain.sessions import Unreadable, parse_record
-from orbit.agent.domain.usage_totals import SessionKey, UsageRow, UsageTotalsData, usage_totals
+from orbit.agent.domain.usage_totals import UsageRow, UsageTotalsData, usage_totals
 from orbit.protocol import Usage
 
 _SUMS = """sum(input_tokens), sum(output_tokens), sum(cache_creation_input_tokens),
     sum(cache_read_input_tokens), sum(cost_usd), sum(credits)"""
 
-_RECORDED = f"SELECT workspace_id, session_id, {_SUMS} FROM usage GROUP BY workspace_id, session_id"
+_LIFETIME = f"SELECT workspace_id, {_SUMS} FROM usage GROUP BY workspace_id"
 
 
 def stored_time(when: datetime) -> str:
@@ -60,20 +59,10 @@ def _today(connection: sqlite3.Connection, today_start: datetime) -> dict[str, U
     return {str(workspace): _usage(sums) for workspace, *sums in rows}
 
 
-def _recorded(connection: sqlite3.Connection) -> dict[SessionKey, Usage]:
-    rows = connection.execute(_RECORDED)
-    return {(str(workspace), str(session)): _usage(sums) for workspace, session, *sums in rows}
-
-
-def _spent(connection: sqlite3.Connection) -> dict[SessionKey, Usage]:
-    rows = connection.execute("SELECT workspace_id, id, record FROM sessions")
-    spent: dict[SessionKey, Usage] = {}
-    for workspace, session, text in rows:
-        parsed = parse_record(str(text))
-        if not isinstance(parsed, Unreadable):
-            spent[(str(workspace), str(session))] = parsed.spent
-    return spent
+def _sum_lifetime(connection: sqlite3.Connection) -> dict[str, Usage]:
+    rows = connection.execute(_LIFETIME)
+    return {str(workspace): _usage(sums) for workspace, *sums in rows}
 
 
 def read_usage_totals(connection: sqlite3.Connection, today_start: datetime) -> UsageTotalsData:
-    return usage_totals(_today(connection, today_start), _recorded(connection), _spent(connection))
+    return usage_totals(_today(connection, today_start), _sum_lifetime(connection))

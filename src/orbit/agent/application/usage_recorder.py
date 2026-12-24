@@ -7,7 +7,7 @@ from orbit.agent.application.lanes import Background
 from orbit.agent.application.ports import LaunchPlan, Publish, StoreFailed, UsageLedger
 from orbit.agent.application.storage_halt import Halting, written
 from orbit.agent.domain.storage_halt import FailedWrite
-from orbit.agent.domain.usage_totals import UsageRow, keep_counted_fields
+from orbit.agent.domain.usage_totals import NO_ROLE, UsageRow, keep_counted_fields
 from orbit.protocol import Usage
 
 
@@ -29,13 +29,14 @@ class UsageRecorder:
         self._writing = asyncio.Lock()
         self.recorded: Callable[[UsageRow], None] = _ignore_recorded
 
-    def record(self, workspace_id: str, session_id: str, launch: LaunchPlan, usage: Usage) -> None:
-        model = launch.settings.model
+    def record(
+        self, workspace_id: str, session_id: str, launch: LaunchPlan | None, usage: Usage
+    ) -> None:
         row = UsageRow(
             workspace_id,
             session_id,
-            launch.agent.role,
-            model,
+            NO_ROLE if launch is None else launch.agent.role,
+            None if launch is None else launch.settings.model,
             keep_counted_fields(usage),
             self._clock(),
         )

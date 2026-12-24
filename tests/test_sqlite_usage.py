@@ -72,40 +72,16 @@ async def test_today_counts_the_rows_from_its_start_and_lifetime_every_row(
     assert totals.total == expected
 
 
-async def test_lifetime_adds_the_spend_sessions_recorded_before_their_turns_were(
-    open_store: Opener, tmp_path: Path, workspace: Path
+async def test_a_sessions_spend_counts_only_through_its_rows(
+    open_store: Opener, workspace: Path
 ) -> None:
     view = await open_store(workspace)
-    other = tmp_path / "other"
-    other.mkdir()
-    registry = WorkspaceRegistry(view.store)
-    other_id = (await registry.find_or_register(str(other))).workspace_id
     spent = Usage(input_tokens=100, cost_usd=1.0, turns=4)
     await view.save(record("abc").model_copy(update={"spent": spent}))
     await view.ledger.record(row(view, Usage(input_tokens=30, cost_usd=0.25), TODAY))
-    await view.store.workspace_view(other_id).save(
-        record("old").model_copy(update={"spent": spent})
-    )
     totals = await view.ledger.read_usage_totals(TODAY)
-    assert totals.workspaces == {
-        view.workspace_id: SpendTotals(
-            Usage(input_tokens=30, cost_usd=0.25), Usage(input_tokens=100, cost_usd=1.0)
-        ),
-        other_id: SpendTotals(Usage(), Usage(input_tokens=100, cost_usd=1.0)),
-    }
-    assert totals.total.lifetime == Usage(input_tokens=200, cost_usd=2.0)
-
-
-async def test_a_session_record_that_cant_be_read_adds_no_earlier_spend(
-    open_store: Opener, state: Path, workspace: Path
-) -> None:
-    view = await open_store(workspace)
-    with database(state) as connection:
-        connection.execute(
-            "INSERT INTO sessions VALUES (?, 'bad', 'bad', '', 'not json')", (view.workspace_id,)
-        )
-    totals = await view.ledger.read_usage_totals(TODAY)
-    assert (totals.workspaces, totals.total) == ({}, SpendTotals())
+    counted = Usage(input_tokens=30, cost_usd=0.25)
+    assert totals.workspaces == {view.workspace_id: SpendTotals(counted, counted)}
 
 
 async def test_purging_a_workspace_deletes_its_usage(

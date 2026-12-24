@@ -233,6 +233,50 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         "ALTER TABLE events ADD COLUMN version_ids TEXT",
     ),
     ("CREATE INDEX usage_session ON usage (workspace_id, session_id)",),
+    (
+        """INSERT INTO usage (workspace_id, session_id, role, model, input_tokens, output_tokens,
+            cache_creation_input_tokens, cache_read_input_tokens, cost_usd, credits, at)
+        WITH spent AS (
+            SELECT workspace_id, id AS session_id,
+                CASE
+                    WHEN NOT json_valid(record) THEN NULL
+                    WHEN json_type(record, '$.spent') = 'object'
+                        THEN json_extract(record, '$.spent')
+                END AS spent
+            FROM sessions
+        ), recorded AS (
+            SELECT workspace_id, session_id, sum(input_tokens) AS input_tokens,
+                sum(output_tokens) AS output_tokens,
+                sum(cache_creation_input_tokens) AS cache_creation_input_tokens,
+                sum(cache_read_input_tokens) AS cache_read_input_tokens,
+                sum(cost_usd) AS cost_usd, sum(credits) AS credits
+            FROM usage GROUP BY workspace_id, session_id
+        ), earlier AS (
+            SELECT spent.workspace_id, spent.session_id,
+                max(coalesce(json_extract(spent, '$.input_tokens'), 0)
+                    - coalesce(recorded.input_tokens, 0), 0) AS input_tokens,
+                max(coalesce(json_extract(spent, '$.output_tokens'), 0)
+                    - coalesce(recorded.output_tokens, 0), 0) AS output_tokens,
+                max(coalesce(json_extract(spent, '$.cache_creation_input_tokens'), 0)
+                    - coalesce(recorded.cache_creation_input_tokens, 0), 0)
+                    AS cache_creation_input_tokens,
+                max(coalesce(json_extract(spent, '$.cache_read_input_tokens'), 0)
+                    - coalesce(recorded.cache_read_input_tokens, 0), 0)
+                    AS cache_read_input_tokens,
+                max(coalesce(json_extract(spent, '$.cost_usd'), 0)
+                    - coalesce(recorded.cost_usd, 0), 0) AS cost_usd,
+                max(coalesce(json_extract(spent, '$.credits'), 0)
+                    - coalesce(recorded.credits, 0), 0) AS credits
+            FROM spent LEFT JOIN recorded USING (workspace_id, session_id)
+            WHERE spent IS NOT NULL
+        )
+        SELECT workspace_id, session_id, '', NULL, input_tokens, output_tokens,
+            cache_creation_input_tokens, cache_read_input_tokens, cost_usd, credits,
+            '1970-01-01T00:00:00.000000+00:00'
+        FROM earlier
+        WHERE input_tokens + output_tokens + cache_creation_input_tokens
+            + cache_read_input_tokens + cost_usd + credits > 0""",
+    ),
 )
 
 

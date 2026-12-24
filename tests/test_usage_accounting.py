@@ -44,8 +44,11 @@ class Books:
     def asker(self, role: str) -> str | None:
         return self.askers.get(role)
 
-    def record(self, workspace_id: str, session_id: str, launch: LaunchPlan, usage: Usage) -> None:
-        self.log.append(("recorded", workspace_id, session_id, launch.agent.id, usage))
+    def record(
+        self, workspace_id: str, session_id: str, launch: LaunchPlan | None, usage: Usage
+    ) -> None:
+        agent_id = None if launch is None else launch.agent.id
+        self.log.append(("recorded", workspace_id, session_id, agent_id, usage))
 
     async def publish(self, event: Event) -> None:
         self.log.append(event)
@@ -84,11 +87,16 @@ async def test_a_turn_answering_a_consultation_is_charged_to_its_asker_too() -> 
     assert books.spend == RoleSpend({EXPERIMENTER: COST}, {PLANNER: {EXPERIMENTER: COST}})
 
 
-async def test_an_agent_not_launched_counts_only_in_what_the_session_spent_in_all() -> None:
+async def test_an_agent_not_launched_is_recorded_without_one_and_charged_to_no_role() -> None:
     books = Books()
     ended = turn("agent-9")
     await books.account(ended)
-    assert (books.spent, books.spend, books.log) == (COST, RoleSpend(), [ended, "changed"])
+    recorded = ("recorded", WORKSPACE, OPEN, None, COST)
+    assert (books.spent, books.spend, books.log) == (
+        COST,
+        RoleSpend(),
+        [recorded, ended, "changed"],
+    )
 
 
 async def test_other_events_and_turns_without_usage_are_only_published() -> None:

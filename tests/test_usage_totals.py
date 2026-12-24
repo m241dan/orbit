@@ -43,28 +43,22 @@ def test_subtracting_usage_leaves_what_the_record_spent_beyond_the_rows_never_be
     assert subtract_usage(spent, recorded) == Usage(input_tokens=200, cost_usd=1.5, credits=1.0)
 
 
-def test_totals_count_today_the_rows_given_and_lifetime_every_row_and_earlier_spend() -> None:
+def test_totals_count_each_workspaces_today_and_lifetime_and_add_them_up() -> None:
     totals = usage_totals(
         today={"w1": Usage(input_tokens=10)},
-        recorded={
-            ("w1", "s1"): Usage(input_tokens=30),
-            ("w1", "gone"): Usage(input_tokens=5),
-            ("w2", "s2"): Usage(output_tokens=7),
-        },
-        spent={("w1", "s1"): Usage(input_tokens=100), ("w3", "old"): Usage(cost_usd=1.0)},
+        lifetime={"w1": Usage(input_tokens=105), "w2": Usage(output_tokens=7)},
     )
     assert totals.workspaces == {
         "w1": SpendTotals(Usage(input_tokens=10), Usage(input_tokens=105)),
         "w2": SpendTotals(Usage(), Usage(output_tokens=7)),
-        "w3": SpendTotals(Usage(), Usage(cost_usd=1.0)),
     }
     assert totals.total == SpendTotals(
-        Usage(input_tokens=10), Usage(input_tokens=105, output_tokens=7, cost_usd=1.0)
+        Usage(input_tokens=10), Usage(input_tokens=105, output_tokens=7)
     )
 
 
-def test_with_nothing_recorded_nor_spent_the_totals_are_zero() -> None:
-    totals = usage_totals({}, {}, {})
+def test_with_nothing_recorded_the_totals_are_zero() -> None:
+    totals = usage_totals({}, {})
     assert (totals.workspaces, totals.total) == ({}, SpendTotals())
 
 

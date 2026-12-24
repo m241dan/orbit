@@ -639,7 +639,7 @@ class FakeLedger:
         self.rows.append(row)
 
     async def read_usage_totals(self, today_start: datetime) -> UsageTotalsData:
-        return usage_totals({}, {}, {})
+        return usage_totals({}, {})
 
 
 class FakeFallback:

@@ -5,7 +5,7 @@ from orbit.agent.application.tasks import make_id
 from orbit.agent.application.usage_recorder import UsageRecorder
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.storage_halt import FailedWrite
-from orbit.agent.domain.usage_totals import UsageRow
+from orbit.agent.domain.usage_totals import NO_ROLE, UsageRow
 from orbit.protocol import Event, Settings, Usage
 from tests.agent_fakes import START, FakeHalt, FakeLedger, Ticks, settled
 
@@ -50,6 +50,16 @@ async def test_a_turn_is_recorded_with_its_role_model_tokens_cost_and_time() -> 
     recorder.record("w", "s", LAUNCH, USAGE)
     await settled()
     assert ledger.rows == [row_at(0), row_at(1)]
+    await recorder.close()
+
+
+async def test_a_turn_with_no_launch_is_recorded_with_no_role_and_no_model() -> None:
+    ledger = FakeLedger()
+    recorder, _, _ = recorder_for(ledger)
+    recorder.record("w", "s", None, USAGE)
+    await settled()
+    counted = Usage(input_tokens=10, cost_usd=0.5)
+    assert ledger.rows == [UsageRow("w", "s", NO_ROLE, None, counted, START)]
     await recorder.close()
 
 

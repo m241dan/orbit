@@ -18,7 +18,7 @@ class Launches(Protocol):
 
 class Recording(Protocol):
     def record(
-        self, workspace_id: str, session_id: str, launch: LaunchPlan, usage: Usage
+        self, workspace_id: str, session_id: str, launch: LaunchPlan | None, usage: Usage
     ) -> None: ...
 
 
@@ -53,8 +53,8 @@ class UsageAccounting:
         spending = parts.spending
         spending.spent += usage
         launch = parts.desk.launched(agent_id)
+        parts.recorder.record(parts.workspace_id, parts.session(), launch, usage)
         if launch is None:
             return
-        parts.recorder.record(parts.workspace_id, parts.session(), launch, usage)
         role = launch.agent.role
         spending.spend = spending.spend.charged(role, usage, parts.asker(role))
