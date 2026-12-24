@@ -17,8 +17,13 @@ The package itself exports `ignore_change`, which takes any arguments and does n
 default for a sync callback no one watches, whatever it's told, such as `Slots`' `changed`,
 `Background.ended`, `TurnSlot.freed`, the backend's `ContainerMemory`, merge holds, lane runner,
 verifier, `UsageRecorder.recorded`, `WorkspaceHost`'s `owned` and `usage_recorded`, pair
-landings' `KeyedJobs` and a served workspace's clone progress. A contract in
-`tests/test_contracts.py` fails on a `Callable[[], None]` defaulted to `lambda: None` instead.
+landings' `KeyedJobs`, a served workspace's clone progress, the outbox's `deliver` and
+`reserve`, the planner seat's `placed` and `freed`, `TaskPairs.ask_planner`, `NewSessions.forget`,
+the session state's `idle`, the lane runner's `check` and the bootstrap's build lines. Contracts in
+`tests/test_contracts.py` fail on a `Callable[[], None]` defaulted to `lambda: None` instead, and
+on a module-level sync function in `src` returning `None` whose body is only `...` or `pass`, a
+private copy of the no-op; `desk`'s `_find_no_refusal`, whose `None` answers "no refusal", is
+listed as allowed with that reason.
 
 - `cancelling`: `cancelling()`, whether the task running now is being cancelled; `stop(task)`,
   which cancels a task and waits for it to end, a cancellation meant for the caller going on;

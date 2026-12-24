@@ -44,6 +44,7 @@ from orbit.agent.domain.sessions import (
 )
 from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.agent.domain.task_rows import NO_ROWS, TaskRows, merge_rows
+from orbit.execution import ignore_change
 from orbit.protocol import (
     INTERNAL,
     INVALID,
@@ -157,10 +158,6 @@ def local_now() -> datetime:
     return datetime.now().astimezone()
 
 
-def _kept(session_id: str) -> None:
-    pass
-
-
 async def _counting_on() -> None:
     pass
 
@@ -169,7 +166,7 @@ async def _counting_on() -> None:
 class NewSessions:
     clock: Clock = local_now
     new_id: IdMaker = make_id
-    forget: Forget = _kept
+    forget: Forget = ignore_change
     catch_up: CatchUp = _counting_on
 
 

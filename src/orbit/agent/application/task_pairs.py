@@ -80,6 +80,7 @@ from orbit.agent.domain.refusals import ArgumentsRefused, Refused
 from orbit.agent.domain.roles import Role, disabled_note
 from orbit.agent.domain.run_images import check_role_work
 from orbit.agent.domain.suggestions import suggested_task, suggestion_refusal
+from orbit.execution import ignore_change
 from orbit.protocol import (
     CODER,
     INTERNAL,
@@ -102,9 +103,6 @@ from orbit.protocol.pairs import (
 from orbit.tracing import SpanName, span_block
 
 
-def _ask_no_planner(text: str) -> None: ...
-
-
 async def give_up_nothing(pair_id: str, task_id: str, reason: str) -> SideEnd:
     return "idle"
 
@@ -123,7 +121,7 @@ class PairSide:
     roles: Mapping[str, Role]
     kick: Callable[[str], None]
     find_refusal: Callable[[str | None], WorkRefusal | None]
-    ask_planner: Callable[[str], None] = _ask_no_planner
+    ask_planner: Callable[[str], None] = ignore_change
     give_up_pair: Callable[[str, str, str], Awaitable[SideEnd]] = give_up_nothing
     write_contract: MountContract = mount_no_contract
     lane: PairLane | None = None

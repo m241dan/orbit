@@ -31,6 +31,7 @@ from orbit.agent.domain.sessions import (
     runtime_changed_message,
 )
 from orbit.agent.domain.uploads import AttachedPath
+from orbit.execution import ignore_change
 from orbit.protocol import (
     BUSY,
     INVALID,
@@ -63,9 +64,6 @@ def nothing_to_reset(role: str) -> str:
 
 PLANNER_BUSY_RESET = busy_reset(PLANNER)
 NOTHING_TO_RESET = nothing_to_reset(PLANNER)
-
-
-def _unplaced(position: int) -> None: ...
 
 
 async def _unanswered(reason: TurnEndReason, reply: str, why: str | None) -> None: ...
@@ -109,7 +107,7 @@ class WaitingTurn:
     settings: Settings
     opened: Callable[[], AbstractContextManager[Span]]
     answered: Callable[[TurnEndReason, str, str | None], Awaitable[None]] = _unanswered
-    placed: Callable[[int], None] = _unplaced
+    placed: Callable[[int], None] = ignore_change
     links: tuple[Span, ...] = ()
     root: bool = False
     source: TurnSource = "consultation"
@@ -129,16 +127,13 @@ class SeatHooks:
     timer: Timer = field(default_factory=Timer)
 
 
-def _unwatched(lane: BusyLane) -> None: ...
-
-
 class SeatLanes:
     """The turn slots of the seats' lanes, posting through ``post``: one for each lane, shared
     by every seat in it, so a lane runs one turn at a time; ``freed`` is told each lane that's
     free again."""
 
     def __init__(
-        self, post: Callable[[Event], None], freed: Callable[[BusyLane], None] = _unwatched
+        self, post: Callable[[Event], None], freed: Callable[[BusyLane], None] = ignore_change
     ) -> None:
         self._post = post
         self._freed = freed

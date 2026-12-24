@@ -7,12 +7,10 @@ from orbit.agent.domain.activity import Activity, reported
 from orbit.agent.domain.habitat_waits import HabitatPaused, RunPause
 from orbit.agent.domain.role_spend import RoleSpend
 from orbit.agent.domain.usage_limits import Paused
+from orbit.execution import ignore_change
 from orbit.protocol import PAUSED_FOR_HABITAT, Event, MergeHold, SessionStateChanged
 
 _PauseFields = tuple[datetime | None, str | None, str | None, tuple[str, ...]]
-
-
-def _stay_put() -> None: ...
 
 
 @dataclass(frozen=True)
@@ -25,7 +23,7 @@ class StateParts:
     spend: Callable[[], RoleSpend]
     holds: Callable[[], tuple[MergeHold, ...]]
     waiting: Callable[[], tuple[str, ...]]
-    idle: Callable[[], None] = _stay_put
+    idle: Callable[[], None] = ignore_change
 
 
 def _unviewed(session_id: str) -> SessionStateChanged:

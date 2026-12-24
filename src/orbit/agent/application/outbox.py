@@ -8,6 +8,7 @@ from orbit.agent.application.ports import EventLog, ReadFailed, StoreFailed
 from orbit.agent.domain.replay import LogPage, PagedRole, can_replay
 from orbit.agent.domain.storage import StorageSettings, cut_fields
 from orbit.agent.domain.storage_halt import SeqSpan
+from orbit.execution import ignore_change
 from orbit.protocol import (
     CONNECTION_EVENTS,
     CONTROL_PLANE_EVENTS,
@@ -70,9 +71,6 @@ def _unread(error: ReadFailed) -> Transcript:
 _NO_TELEMETRY = NoTelemetry()
 
 
-def _drop(envelope: EventEnvelope) -> None: ...
-
-
 class EventSink(Protocol):
     async def put(self, item: Event) -> None: ...
 
@@ -82,15 +80,12 @@ class EventSink(Protocol):
 SEQ_BLOCK = 100
 
 
-def _reserved_nowhere(seq: int) -> None: ...
-
-
 class Seqs:
     """One count for every workspace's events, so no two share a ``seq``. Each block of
     :data:`SEQ_BLOCK` is reserved with ``reserve`` before any of it is stamped, so a log reopened
     counts on past it."""
 
-    def __init__(self, last: int = 0, reserve: Callable[[int], None] = _reserved_nowhere) -> None:
+    def __init__(self, last: int = 0, reserve: Callable[[int], None] = ignore_change) -> None:
         self.last = last
         self.reserved = last
         self._reserve = reserve
@@ -126,7 +121,7 @@ class Outbox:
         self._cut_bytes = storage.tool_output_bytes
         self.seqs = Seqs(log.max_seq(), self.reserve)
         self._event_log = log
-        self.deliver: Callable[[EventEnvelope], None] = _drop
+        self.deliver: Callable[[EventEnvelope], None] = ignore_change
         log_bytes = storage.session_log_bytes
         self._writer = LogWriter(log, self.put, log_bytes, overflow=overflow)
 

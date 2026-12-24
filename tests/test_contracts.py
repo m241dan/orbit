@@ -1,4 +1,5 @@
 import ast
+import builtins
 import io
 import os
 import pkgutil
@@ -1277,7 +1278,7 @@ def test_only_telemetry_may_import_opentelemetry() -> None:
 
 
 FUNCTION_NAMES = TESTS / "function_names.toml"
-NOUN_BASELINE_SIZE = 1385
+NOUN_BASELINE_SIZE = 1381
 """How many noun names the baseline lists; lower it as entries are removed, never raise it."""
 QUESTION_PREFIXES = ("is_", "has_", "can_")
 HOOK_PREFIXES = ("on_", "watch_", "action_", "validate_", "compute_", "key_")
@@ -2205,6 +2206,67 @@ def test_lambda_none_change_callbacks_are_found_however_they_are_written() -> No
         "    pass\n"
     )
     assert _lambda_none_change_callbacks(source) == [2, 4, 5, 8]
+
+
+ALLOWED_NO_OP_COPIES = {
+    ("execution/__init__.py", "ignore_change"): "the shared no-op itself",
+    ("agent/application/desk.py", "_find_no_refusal"): (
+        "a Callable[[str], str | None] whose None is the answer no refusal, not a no-op"
+    ),
+}
+
+
+def _is_empty_body(body: list[ast.stmt]) -> bool:
+    match body:
+        case [ast.Pass()] | [ast.Expr(value=ast.Constant(value=builtins.Ellipsis))]:
+            return True
+    return False
+
+
+def _is_no_op(node: ast.stmt) -> bool:
+    match node:
+        case ast.FunctionDef(decorator_list=[], returns=ast.Constant(value=None), body=body):
+            return _is_empty_body(body)
+    return False
+
+
+def _no_op_copies(source: str) -> list[tuple[str, int]]:
+    return [
+        (node.name, node.lineno)
+        for node in ast.parse(source).body
+        if isinstance(node, ast.FunctionDef) and _is_no_op(node)
+    ]
+
+
+def test_no_module_keeps_its_own_copy_of_the_no_op_callback() -> None:
+    copies = [
+        f"{relative}:{line} {name}"
+        for path in sorted(SOURCE.rglob("*.py"))
+        for relative in [path.relative_to(SOURCE).as_posix()]
+        for name, line in _no_op_copies(path.read_text())
+        if (relative, name) not in ALLOWED_NO_OP_COPIES
+    ]
+    assert not copies, (
+        f"{', '.join(copies)} define a function that does nothing; "
+        "use orbit.execution.ignore_change"
+    )
+
+
+def test_no_op_copies_are_sync_module_functions_with_empty_bodies_returning_none() -> None:
+    source = (
+        "def _noop(x: int) -> None: ...\n"
+        "def _skip() -> None:\n"
+        "    pass\n"
+        "async def _awaited() -> None: ...\n"
+        "def _found(x: int) -> int | None: ...\n"
+        "def _told(x: int) -> None:\n"
+        "    print(x)\n"
+        "@overload\n"
+        "def _shaped(x: int) -> None: ...\n"
+        "class Port(Protocol):\n"
+        "    def step(self) -> None: ...\n"
+    )
+    assert _no_op_copies(source) == [("_noop", 1), ("_skip", 2)]
 
 
 CLI = SOURCE / "cli"

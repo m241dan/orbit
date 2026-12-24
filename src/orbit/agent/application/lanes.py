@@ -6,16 +6,13 @@ from typing import Any
 from orbit.agent.application.failures import unexpected
 from orbit.agent.application.ports import Publish
 from orbit.agent.domain.refusals import Refused, stopped_on
-from orbit.execution import background, turns
+from orbit.execution import background, ignore_change, turns
 from orbit.protocol import BUSY, INTERNAL, BusyChanged, BusyLane, ErrorOccurred, Event
 from orbit.tracing import no_span
 
 
 def _never() -> bool:
     return False
-
-
-def _admit() -> None: ...
 
 
 @dataclass(frozen=True)
@@ -25,7 +22,7 @@ class SessionGate:
 
     halted: Callable[[], bool] = _never
     read_only: Callable[[], bool] = _never
-    check: Callable[[], None] = _admit
+    check: Callable[[], None] = ignore_change
 
 
 OPEN_GATE = SessionGate()

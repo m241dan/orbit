@@ -2,9 +2,7 @@ import asyncio
 from collections.abc import Mapping
 
 from orbit.agent.application.ports import HabitatRuntime
-
-
-def _drop_line(_: str) -> None: ...
+from orbit.execution import ignore_change
 
 
 class BootstrapSlices:
@@ -33,7 +31,7 @@ class BootstrapSlices:
             if known is not None:
                 return known
             built = await self._runtime.add_slice(
-                image, self._tools_image, self._labels, _drop_line
+                image, self._tools_image, self._labels, ignore_change
             )
             self._slice_by_image[image] = built
             return built
