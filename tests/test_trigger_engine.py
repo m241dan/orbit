@@ -1,10 +1,11 @@
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 
 from orbit.agent.application.ports import TreeFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.triggers import (
+    Publishing,
     ReviewRound,
     TriggerEngine,
     TriggerHooks,
@@ -328,7 +329,9 @@ async def test_a_list_reviewing_a_batch_queues_only_the_roles_that_raised_its_fi
     guards = ["review-rounds", "raised-finding"]
     engine = Engine({"look": looks(when={}, guards=guards)})
     raised = frozenset({DRIFT_REVIEWER, CODER})
-    queued = await engine.engine.reviewed(ReviewRound(BATCH, booked.__setitem__, raised))
+    queued = await engine.engine.reviewed(
+        ReviewRound(BATCH, booked.__setitem__, raised), "published"
+    )
     assert [role for role, _, _, _ in engine.shown()] == [DRIFT_REVIEWER]
     assert list(booked) == list(queued)
 
@@ -485,7 +488,7 @@ async def test_a_trigger_with_paths_leaves_the_others_on_the_landing_firing() ->
 async def test_a_batchs_review_fires_a_trigger_with_paths_one_of_its_commits_matches() -> None:
     engine = Engine({"security-review": security(guards=("review-rounds",), when={})})
     engine.tree.changed |= {"c2^": ["README.md"], "c3^": ["pyproject.toml"]}
-    queued = await engine.engine.reviewed(ReviewRound(BATCH, unbooked))
+    queued = await engine.engine.reviewed(ReviewRound(BATCH, unbooked), "published")
     assert [engine.board.get(task_id).origin for task_id in queued] == ["security-review"]
     assert engine.tree.asked_changed == [("c2^", "c2"), ("c3^", "c3")]
 
@@ -493,13 +496,13 @@ async def test_a_batchs_review_fires_a_trigger_with_paths_one_of_its_commits_mat
 async def test_a_batchs_review_holds_back_a_trigger_with_paths_none_of_its_commits_match() -> None:
     engine = Engine({"security-review": security(guards=("review-rounds",), when={})})
     engine.tree.changed |= {"c2^": ["README.md"], "c3^": ["docs/plan.md"]}
-    assert await engine.engine.reviewed(ReviewRound(BATCH, unbooked)) == ()
+    assert await engine.engine.reviewed(ReviewRound(BATCH, unbooked), "published") == ()
 
 
 async def test_no_changed_paths_are_asked_for_while_no_trigger_listening_has_paths() -> None:
     engine = Engine({"look": look(), "security-review": security(when={"role": REVIEWER})})
     await engine.engine.landed(ended(), COMMIT)
-    await engine.engine.reviewed(ReviewRound(BATCH, unbooked))
+    await engine.engine.reviewed(ReviewRound(BATCH, unbooked), "published")
     assert engine.tree.asked_changed == []
 
 
@@ -604,7 +607,7 @@ def three_tasks(engine: Engine) -> ReviewJob:
 async def test_a_batchs_review_changing_no_code_notes_its_first_task_and_how_many_more() -> None:
     engine = Engine({"bugs-review": lens(guards=("review-rounds", "code-changed"), when={})})
     job = three_tasks(engine)
-    assert await engine.engine.reviewed(ReviewRound(job, unbooked)) == ()
+    assert await engine.engine.reviewed(ReviewRound(job, unbooked), "published") == ()
     assert engine.notices() == [
         'Skipped the bugs reviews of "Fix the parser" and 2 more: it changed no code.'
     ]
@@ -615,7 +618,12 @@ async def test_a_batchs_review_changing_no_code_notes_only_the_lenses_that_raise
     lenses = look(role=[BUGS_REVIEWER, TESTS_REVIEWER], guards=guards, when={})
     engine = Engine({"lenses": lenses})
     raised = frozenset({BUGS_REVIEWER})
-    assert await engine.engine.reviewed(ReviewRound(three_tasks(engine), unbooked, raised)) == ()
+    assert (
+        await engine.engine.reviewed(
+            ReviewRound(three_tasks(engine), unbooked, raised), "published"
+        )
+        == ()
+    )
     assert engine.notices() == [
         'Skipped the bugs reviews of "Fix the parser" and 2 more: it changed no code.'
     ]
@@ -624,14 +632,14 @@ async def test_a_batchs_review_changing_no_code_notes_only_the_lenses_that_raise
 async def test_a_batchs_review_with_one_commit_changing_code_fires_a_guarded_trigger() -> None:
     engine = Engine({"bugs-review": lens(guards=("review-rounds", "code-changed"), when={})})
     engine.tree.changed |= {"c2^": ["docs/plan.md"], "c3^": ["src/x.py"]}
-    queued = await engine.engine.reviewed(ReviewRound(BATCH, unbooked))
+    queued = await engine.engine.reviewed(ReviewRound(BATCH, unbooked), "published")
     assert [engine.board.get(task_id).origin for task_id in queued] == ["bugs-review"]
     assert engine.notices() == []
 
 
 async def test_a_batchs_review_raised_quietly_notes_nothing_it_holds_back() -> None:
     engine = Engine({"bugs-review": lens(guards=("review-rounds", "code-changed"), when={})})
-    await engine.engine.reviewed_quietly(ReviewRound(three_tasks(engine), unbooked))
+    await engine.engine.reviewed(ReviewRound(three_tasks(engine), unbooked), "quiet")
     assert len(engine.board.tasks) == 3
     assert engine.events == []
 
@@ -673,21 +681,46 @@ BATCH = ReviewJob(commits=("c2", "c3"), round=1, batch="batch-1", reviewed=("2",
 
 async def test_a_batchs_review_task_names_the_tasks_that_landed_its_commits_in_order() -> None:
     engine = Engine({"review": TRIGGERS["review"]})
-    [task_id] = await engine.engine.reviewed(ReviewRound(BATCH, unbooked))
+    [task_id] = await engine.engine.reviewed(ReviewRound(BATCH, unbooked), "published")
     assert engine.board.get(task_id).reviewed == ("2", "3")
 
 
-@pytest.mark.parametrize("quietly", [False, True])
-async def test_a_merge_pass_names_the_tasks_its_review_reviewed(quietly: bool) -> None:
-    engine = Engine({"merge": Trigger(on="reviews_finished", role=REVIEWER, prompt="Merge")})
-    event = TriggerEvent("reviews_finished", {"findings": "some", "review": "batch"})
-    review = ReviewRound(BATCH, unbooked)
-    if quietly:
-        await engine.engine.fan_in_quietly(event, _no_values, review)
-    else:
-        await engine.engine.fan_in(event, _no_values, review)
+def merge_engine() -> Engine:
+    return Engine({"merge": Trigger(on="reviews_finished", role=REVIEWER, prompt="Merge")})
+
+
+MERGE_EVENT = TriggerEvent("reviews_finished", {"findings": "some", "review": "batch"})
+
+
+@pytest.mark.parametrize("publishing", get_args(Publishing))
+async def test_a_merge_pass_names_the_tasks_its_review_reviewed(publishing: Publishing) -> None:
+    engine = merge_engine()
+    await engine.engine.fan_in(MERGE_EVENT, _no_values, ReviewRound(BATCH, unbooked), publishing)
     [merge] = engine.board.tasks
     assert (merge.queued_as, merge.reviewed) == ("review", ("2", "3"))
+
+
+async def test_a_published_merge_pass_returns_its_task_and_publishes_the_board() -> None:
+    engine = merge_engine()
+    review = ReviewRound(BATCH, unbooked)
+    [task_id] = await engine.engine.fan_in(MERGE_EVENT, _no_values, review, "published")
+    assert engine.board.get(task_id).origin == "merge"
+    assert isinstance(engine.events[-1], TasksChanged)
+
+
+async def test_a_quiet_merge_pass_returns_nothing_and_publishes_nothing() -> None:
+    engine = merge_engine()
+    review = ReviewRound(BATCH, unbooked)
+    assert await engine.engine.fan_in(MERGE_EVENT, _no_values, review, "quiet") == ()
+    assert len(engine.board.tasks) == 1
+    assert engine.events == []
+
+
+async def test_a_quiet_merge_pass_with_none_listening_adds_nothing() -> None:
+    engine = Engine({})
+    review = ReviewRound(BATCH, unbooked)
+    assert await engine.engine.fan_in(MERGE_EVENT, _no_values, review, "quiet") == ()
+    assert engine.board.tasks == ()
 
 
 async def test_a_set_reports_review_task_reviews_no_task() -> None:
@@ -705,7 +738,7 @@ async def test_a_batchs_review_fires_only_the_triggers_review_rounds_guards() ->
     triggers = {"review": TRIGGERS["review"], "look": look(when={})}
     engine = Engine(triggers)
     engine.board.add(TaskSpec(prompt="Add tests", skills=("python",)))
-    [task_id] = await engine.engine.reviewed(ReviewRound(BATCH, booked.__setitem__))
+    [task_id] = await engine.engine.reviewed(ReviewRound(BATCH, booked.__setitem__), "published")
     review = engine.board.get(task_id)
     assert review.origin == "review"
     assert review.task.prompt == (
@@ -719,20 +752,20 @@ async def test_a_batchs_review_fires_only_the_triggers_review_rounds_guards() ->
 async def test_a_batchs_review_with_the_review_trigger_disabled_queues_nothing() -> None:
     off = TRIGGERS["review"].model_copy(update={"enabled": False})
     engine = Engine({"review": off})
-    assert await engine.engine.reviewed(ReviewRound(BATCH, unbooked)) == ()
+    assert await engine.engine.reviewed(ReviewRound(BATCH, unbooked), "published") == ()
     assert engine.board.tasks == ()
 
 
 async def test_a_batchs_review_queued_quietly_is_not_published() -> None:
     engine = Engine({"review": TRIGGERS["review"]})
-    await engine.engine.reviewed_quietly(ReviewRound(BATCH, unbooked))
+    assert await engine.engine.reviewed(ReviewRound(BATCH, unbooked), "quiet") == ()
     assert [role for role, _, _, _ in engine.shown()] == [REVIEWER]
     assert engine.events == []
 
 
 async def test_a_batchs_review_queued_quietly_with_none_listening_adds_nothing() -> None:
     engine = Engine({})
-    await engine.engine.reviewed_quietly(ReviewRound(BATCH, unbooked))
+    await engine.engine.reviewed(ReviewRound(BATCH, unbooked), "quiet")
     assert engine.board.tasks == ()
 
 

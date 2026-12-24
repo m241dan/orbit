@@ -67,6 +67,8 @@ from orbit.protocol import (
 )
 from orbit.tracing import AttributeKey, SpanEventName, current_span
 
+Publishing = Literal["published", "quiet"]
+
 Values = Callable[[], Awaitable[Mapping[str, str] | None]]
 """The gatherer of an event's template values, but the trigger's name; it returns none when they
 can't be gathered, and then no trigger fires."""
@@ -160,10 +162,13 @@ class TriggerEngine:
         fields = {"role": state.task.role, "origin": state.origin, "status": state.status}
         return await self.fire(TriggerEvent(TASK_FINISHED, fields, state), _no_values)
 
-    async def reviewed(self, review: ReviewRound) -> tuple[str, ...]:
+    async def reviewed(self, review: ReviewRound, publishing: Publishing) -> tuple[str, ...]:
         """Fire the triggers ``review-rounds`` guards on ``task_landed`` for ``review``, of a batch
-        that's done; returns the ids of the tasks queued."""
+        that's done; returns the ids of the tasks queued. Quietly, the tasks are queued without
+        publishing the board, running them or noting the reviews held back, and none is returned."""
         fired = await self._batch_firing(review)
+        if publishing == "quiet":
+            return self._add_quietly(fired.firing)
         queued = () if fired.firing is None else await self._queue(fired.firing)
         board = self._tasks.board
         found = (board.find(task_id) for task_id in review.job.reviewed)
@@ -171,29 +176,21 @@ class TriggerEngine:
         await self._note_skipped(fired, prompts)
         return queued
 
-    async def reviewed_quietly(self, review: ReviewRound) -> None:
-        """Fire the triggers as :meth:`reviewed` does, queuing their tasks without publishing the
-        board or running them."""
-        firing = (await self._batch_firing(review)).firing
-        if firing is not None:
-            self._add(self._tasks.board, firing)
-
     async def fan_in(
-        self, event: TriggerEvent, values: Values, review: ReviewRound
+        self, event: TriggerEvent, values: Values, review: ReviewRound, publishing: Publishing
     ) -> tuple[str, ...]:
         """Raise ``event`` for ``review``, whose lenses have all ended, each task queued booked into
-        the review; returns their ids, for :meth:`run`."""
+        the review; returns their ids, for :meth:`run`. Quietly, the tasks are queued without
+        publishing the board or running them, and none is returned."""
         firing = await self._fan_in_firing(event, values, review)
+        if publishing == "quiet":
+            return self._add_quietly(firing)
         return () if firing is None else await self._queue(firing)
 
-    async def fan_in_quietly(
-        self, event: TriggerEvent, values: Values, review: ReviewRound
-    ) -> None:
-        """Raise ``event`` for ``review`` as :meth:`fan_in` does, queuing the tasks without
-        publishing the board or running them."""
-        firing = await self._fan_in_firing(event, values, review)
+    def _add_quietly(self, firing: _Firing | None) -> tuple[str, ...]:
         if firing is not None:
             self._add(self._tasks.board, firing)
+        return ()
 
     async def _fan_in_firing(
         self, event: TriggerEvent, values: Values, review: ReviewRound

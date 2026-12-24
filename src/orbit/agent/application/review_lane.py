@@ -4,7 +4,6 @@ from collections.abc import Awaitable, Callable, Collection, Iterable, Iterator,
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass, replace
 from functools import partial, reduce
-from typing import Literal
 
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.desk import AgentDesk
@@ -24,6 +23,7 @@ from orbit.agent.application.review_trace import Queued, ReviewTally, ReviewTrac
 from orbit.agent.application.role_workspace import enter_snapshot_place
 from orbit.agent.application.tasks import Changed, Tasks
 from orbit.agent.application.triggers import (
+    Publishing,
     ReviewRound,
     TriggerEngine,
     note_triggers,
@@ -137,8 +137,6 @@ _ENDED_FINDINGS: Mapping[TaskEnding, str] = {
     "fixed": AttributeKey.FINDINGS_FIXED,
     "given_up": AttributeKey.FINDINGS_GIVEN_UP,
 }
-
-Publishing = Literal["published", "quiet"]
 
 
 class _Booking:
@@ -680,7 +678,7 @@ class ReviewLane:
         await self._queue_ended(await self._queue_job(job))
 
     async def _queue_job(self, job: ReviewJob | None) -> tuple[str, ...]:
-        queued = () if job is None else await self._triggers.reviewed(self._round(job))
+        queued = () if job is None else await self._triggers.reviewed(self._round(job), "published")
         self._prune()
         await self._check_fixes()
         return queued
@@ -692,7 +690,7 @@ class ReviewLane:
 
     async def _queue_quietly(self, job: ReviewJob | None) -> None:
         if job is not None:
-            await self._triggers.reviewed_quietly(self._round(job))
+            await self._triggers.reviewed(self._round(job), "quiet")
         self._prune()
         await self._check_fixes()
 
@@ -985,10 +983,7 @@ class ReviewLane:
         event = TriggerEvent(REVIEWS_FINISHED, finished_fields(job, group.findings))
         values = partial(self._finished_values, batch, group)
         review = ReviewRound(job, partial(self._book, _Booking(job, current_span(), batch)))
-        if publishing == "quiet":
-            await self._triggers.fan_in_quietly(event, values, review)
-            return ()
-        return await self._triggers.fan_in(event, values, review)
+        return await self._triggers.fan_in(event, values, review, publishing)
 
     async def _finished_values(self, batch: str, group: ReviewGroup) -> Mapping[str, str]:
         job = group.job

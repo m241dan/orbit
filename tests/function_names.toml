@@ -810,7 +810,6 @@ nouns = [
     "orbit.agent.application.triggers:TriggerEngine.finished",
     "orbit.agent.application.triggers:TriggerEngine.landed",
     "orbit.agent.application.triggers:TriggerEngine.reviewed",
-    "orbit.agent.application.triggers:TriggerEngine.reviewed_quietly",
     "orbit.agent.application.triggers:TriggerEngine.scheduled",
     "orbit.agent.application.triggers:TriggerEngine.started",
     "orbit.agent.application.triggers:_Firing._books",
