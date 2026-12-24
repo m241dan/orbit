@@ -230,7 +230,8 @@ its list, staying open. `esc` goes back to the list too. The box's `enter` and i
 through `SessionPicking.submit` (`web/src/control/sessions.ts`), which saves while renaming and
 starts a new session otherwise, and the button's label comes from `labelNameBox` in
 `web/src/view/sessions.ts`. `x` deletes the highlighted session after a `y`/`n` confirm,
-`Delete "old"? Its tasks and review state are gone for good.`, where `esc` is no and `y` sends
+`Delete "old"? Its tasks and review state are gone for good.`, the app's one confirm (see
+[The confirms](running.md#the-confirms)), where `esc` is no and `y` sends
 `DeleteSession(session)`. Both go to the picker's workspace, at the session the app views there,
 or else its active session. Each saved session's row also has `Rename` and `Delete` buttons for
 the mouse, which highlight the row and do what `r` and `x` do. On `New session`, `r` and `x` do
@@ -259,7 +260,8 @@ as `ctrl+p` would open it on the workspace open (`findListedSessions` in
 (`navRefused`), cleared by the next pick there, by any `Attach` or `NewSession` sent, from the
 nav, a picker or a batch view, and once the app moves to another workspace (`leaveNavNote` in
 `web/src/state/app.ts`). Its menu's Rename opens the session picker on its
-name box, renaming that session, and Delete opens the session picker asking the same confirmation;
+name box, renaming that session, and Delete opens the app's one confirm asking the same question (see
+[The confirms](running.md#the-confirms));
 `New session` opens the session picker on its name box, naming a new session. A workspace's row
 opens the workspace picker and picks its row, which opens its session picker; its Remove opens the
 workspace picker asking the remove question; `Add a path or URL…` opens the explorer over the
@@ -290,14 +292,13 @@ it's on, the session it views and the `Attach` or `NewSession` it awaits, is a `
 pure functions of the `Catalog` and each `Snapshot`. Both pickers' state, each open with its
 highlight and note or closed, and the session picker's workspace, whether it opened at startup,
 and what it shows over its list (`box`, one union: just the list, the name box naming a new
-session or renaming a saved one with the name typed, or the confirmation asking whether to
-delete one), is part of the app's reducer in `web/src/state/app.ts`, whose
+session or renaming a saved one with the name typed), is part of the app's reducer in `web/src/state/app.ts`, whose
 `listSessionRows` derives the session picker's rows once, for the reducer keeping the highlight on
 its session and the controller picking the highlighted row, so both index the same order;
 the session picker's controller, `SessionPicking` in `web/src/control/sessions.ts`, highlights a row clicked or focused, takes what's typed in the name box, sends a pick's or a new
 session's commands until one fails to send, renames and deletes saved sessions, refusing locally
-what the backend would refuse, and binds the picker's keys, the delete confirmation's while it
-asks; the workspace picker's
+what the backend would refuse, opening the app's one confirm for a delete, and binds the
+picker's keys; the workspace picker's
 controller, `WorkspacePicking` in `web/src/control/picker.ts`, holds what picking a row and highlighting a row clicked or focused do, asking
 whether to remove a workspace and sending the `RemoveWorkspace` chosen, the keys the picker binds,
 and watching the control-plane stream, and owns the explorer's controller,
