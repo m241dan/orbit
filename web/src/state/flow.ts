@@ -4,6 +4,7 @@ import type { Metro } from "../view/flow/metro";
 import type { Orbital } from "../view/flow/orbital";
 import type { Trace } from "../view/flow/trace";
 import type { FlowWindow } from "../view/flow/window";
+import { moveWithin } from "../view/keptHighlight";
 
 export type { FlowWindow } from "../view/flow/window";
 
@@ -48,7 +49,7 @@ export function stepFlowItem(
   by: 1 | -1,
 ): string | null {
   const at = order.indexOf(selected ?? "");
-  const index = at === -1 ? 0 : Math.max(0, Math.min(at + by, order.length - 1));
+  const index = moveWithin(at, by, order.length);
   return order[index] ?? null;
 }
 

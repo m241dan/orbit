@@ -1,4 +1,5 @@
 import type { ReportShown, ReportSummary } from "../protocol";
+import { keepWithin } from "../view/keptHighlight";
 import { keepReportHighlight } from "../view/reports";
 import { changeOpen } from "./open";
 
@@ -65,7 +66,7 @@ export function highlightReports(reports: Reports, index: number): Reports {
   return changeOpen(reports, (open) =>
     open.reports.length === 0
       ? open
-      : { ...open, highlighted: Math.max(0, Math.min(index, open.reports.length - 1)) },
+      : { ...open, highlighted: keepWithin(index, open.reports.length) },
   );
 }
 

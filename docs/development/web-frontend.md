@@ -60,7 +60,10 @@ The code types are those of the `application` skill (see [Code types](code-types
   the shared time words, each in an optional zone that defaults to the local one; no other
   module keeps its own formatter cache. Where a list's highlight goes when its rows change, for
   the session picker, the explorer and the batches, is `keptHighlight` in
-  `src/view/keptHighlight.ts`. `src/state/app.ts` holds no module-level mutable state: what
+  `src/view/keptHighlight.ts`, beside `keepWithin`, which keeps an index within a list's rows
+  (0 for an empty list), and `moveWithin`, which moves a highlight by a step, landing on the
+  first row when nothing is highlighted; every list pane clamps its highlight with these
+  rather than its own. `src/state/app.ts` holds no module-level mutable state: what
   Flow draws of the state, and the single-entry caches that build each tab once per equal
   source, live in `src/state/flow-view.ts`; besides its caches, the only other changing variable
   in the state modules is `src/state/ids.ts`' id index, a pure memo keyed by the immutable

@@ -8,7 +8,7 @@ import {
   type Served,
 } from "../view/batches";
 import { type ChosenFile, keepChosen } from "../view/batchStart";
-import { keptHighlight } from "../view/keptHighlight";
+import { keepWithin, keptHighlight } from "../view/keptHighlight";
 import { changeOpen } from "./open";
 
 export type BatchView =
@@ -48,7 +48,7 @@ export function filterBatchView(view: BatchView, text: string): BatchView {
 export function highlightBatchView(view: BatchView, index: number, rows: number): BatchView {
   return changeOpen(view, (open) => ({
     ...open,
-    highlighted: Math.max(0, Math.min(index, rows - 1)),
+    highlighted: keepWithin(index, rows),
   }));
 }
 

@@ -1,4 +1,5 @@
 import type { TaskState } from "../protocol";
+import { moveWithin } from "../view/keptHighlight";
 import { type Following, findActiveTask } from "../view/tasks";
 import { describeTab, type TaskTab } from "../view/taskTabs";
 
@@ -70,7 +71,7 @@ export function moveTaskHighlight(
 ): TaskList {
   const keys = listRowKeys(visible, tab);
   const at = keys.indexOf(list.highlighted ?? "");
-  const index = at === -1 ? 0 : Math.max(0, Math.min(at + by, keys.length - 1));
+  const index = moveWithin(at, by, keys.length);
   return { ...list, highlighted: keys[index] ?? null };
 }
 

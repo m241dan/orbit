@@ -1,3 +1,4 @@
+import { keepWithin } from "./keptHighlight";
 import { type Filed, filterTabEntries, type Thinking } from "./tabs";
 import { type EntryAction, type EntryKind, isCollapsible, startsCollapsed } from "./transcript";
 
@@ -54,7 +55,7 @@ export function moveMark(
   if (place < 0) {
     return markNewest(browsing, key, shown);
   }
-  const moved = shown[Math.max(0, Math.min(place + by, shown.length - 1))] as Browsed;
+  const moved = shown[keepWithin(place + by, shown.length)] as Browsed;
   return withMark(browsing, key, moved.id);
 }
 

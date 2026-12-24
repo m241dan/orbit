@@ -80,7 +80,7 @@ import {
   refusePaging,
   reopenPaging,
 } from "../view/history";
-import { keptHighlight } from "../view/keptHighlight";
+import { keepWithin, keptHighlight } from "../view/keptHighlight";
 import {
   findViewTab,
   listPanelWindows,
@@ -1651,10 +1651,6 @@ function serveSessions(picker: SessionsPicker, workspaces: readonly Workspace[])
   return changeOpen(picker, (open) =>
     findById(workspaces, open.workspace) === null ? SESSIONS_CLOSED : open,
   );
-}
-
-function keepWithin(index: number, rows: number): number {
-  return Math.max(0, Math.min(index, rows - 1));
 }
 
 function applySnapshot(

@@ -12,5 +12,13 @@ export function keptHighlight(
     return keys.length;
   }
   const index = keys.indexOf(key);
-  return index >= 0 ? index : Math.max(0, Math.min(highlighted, keys.length - 1));
+  return index >= 0 ? index : keepWithin(highlighted, keys.length);
+}
+
+export function keepWithin(index: number, count: number): number {
+  return Math.max(0, Math.min(index, count - 1));
+}
+
+export function moveWithin(at: number, by: number, count: number): number {
+  return at === -1 ? 0 : keepWithin(at + by, count);
 }

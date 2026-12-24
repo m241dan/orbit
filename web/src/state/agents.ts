@@ -1,5 +1,6 @@
 import type { EventEnvelope, RunningAgent } from "../protocol";
 import { type AgentRow, readAgents, trackAgents } from "../view/agents";
+import { moveWithin } from "../view/keptHighlight";
 
 export interface AgentsPane {
   readonly rows: readonly AgentRow[];
@@ -35,7 +36,7 @@ export function releaseAgents(pane: AgentsPane): AgentsPane {
 
 export function moveAgentHighlight(pane: AgentsPane, by: 1 | -1): AgentsPane {
   const at = pane.rows.findIndex((row) => row.agentId === pane.highlighted);
-  const index = at === -1 ? 0 : Math.max(0, Math.min(at + by, pane.rows.length - 1));
+  const index = moveWithin(at, by, pane.rows.length);
   return { ...pane, highlighted: pane.rows[index]?.agentId ?? null };
 }
 

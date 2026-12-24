@@ -7,7 +7,7 @@ import {
   isAnswer,
   joinEntryPath,
 } from "../view/explorer";
-import { keptHighlight } from "../view/keptHighlight";
+import { keepWithin, keptHighlight } from "../view/keptHighlight";
 import { changeOpen } from "./open";
 
 type ListingAsked =
@@ -159,9 +159,7 @@ export function moveExplorer(explorer: Explorer, by: number): Explorer {
 export function highlightExplorer(explorer: Explorer, index: number): Explorer {
   return changeOpen(explorer, (open) => {
     const rows = listShownEntries(open).length;
-    return rows === 0
-      ? open
-      : { ...open, highlighted: Math.max(0, Math.min(index, rows - 1)), focus: "list" };
+    return rows === 0 ? open : { ...open, highlighted: keepWithin(index, rows), focus: "list" };
   });
 }
 

@@ -1,4 +1,5 @@
 import type { SetPlannerDepth, Settings, UpdateSettings } from "../protocol";
+import { keepWithin } from "../view/keptHighlight";
 import {
   listMenu,
   type Menu,
@@ -61,8 +62,8 @@ export function highlightSettings(
   index: number,
 ): SettingsPicker {
   return changeOpen(picker, (open) => {
-    const last = findMenu(report, open).options.length - 1;
-    return { ...open, highlighted: Math.max(0, Math.min(index, last)) };
+    const count = findMenu(report, open).options.length;
+    return { ...open, highlighted: keepWithin(index, count) };
   });
 }
 
