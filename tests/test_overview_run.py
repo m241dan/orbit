@@ -192,6 +192,7 @@ async def test_the_events_ending_before_the_task_does_fails() -> None:
     await eventually(lambda: RunTasks() in connection.commands)
     connection.end()
     assert await running == Failed(CLOSED)
+    assert ran.lines[-1] == CLOSED
 
 
 class UnreadableEvents:

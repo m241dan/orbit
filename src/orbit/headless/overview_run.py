@@ -6,6 +6,7 @@ from functools import partial
 from orbit.headless.bundle_progress import Bundling
 from orbit.headless.exchange import Connection, Greeting, Say, exchange, send_command
 from orbit.headless.overview_progress import (
+    CLOSED,
     HELLO_ID,
     Interrupt,
     Item,
@@ -37,7 +38,7 @@ async def write_overview(connection: Connection, run: OverviewRun) -> Outcome:
     link is down, fails it."""
     follow = partial(_follow_items, connection, run)
     pass_interrupt = partial(_pass_interrupt, run.interrupted)
-    greeting = Greeting(run.client, HELLO_ID)
+    greeting = Greeting(run.client, HELLO_ID, CLOSED)
     ended: Outcome | Interrupt = await exchange(
         connection, run.link, greeting, follow, (pass_interrupt,)
     )

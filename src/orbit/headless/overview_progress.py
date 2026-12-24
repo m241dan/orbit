@@ -213,8 +213,6 @@ def settle_outcome(ended: Outcome | Interrupt) -> Outcome:
     match ended:
         case Interrupt():
             return Interrupted(None)
-        case Failed(message=exchange_progress.CLOSED):
-            return Failed(CLOSED)
         case _:
             return ended
 

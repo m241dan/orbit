@@ -5,7 +5,14 @@ from functools import partial
 from typing import Protocol, overload
 
 from orbit.execution.cancelling import stop_all
-from orbit.headless.exchange_progress import Failed, Item, is_item, pick_catalog, pick_item
+from orbit.headless.exchange_progress import (
+    CLOSED,
+    Failed,
+    Item,
+    is_item,
+    pick_catalog,
+    pick_item,
+)
 from orbit.protocol import (
     PROTOCOL_VERSION,
     Catalog,
@@ -28,6 +35,7 @@ type Source[E] = Callable[[Callable[[E], None]], Coroutine[object, object, None]
 class Greeting:
     client: str
     hello_id: str
+    closed: str = CLOSED
 
 
 class Connection(Protocol):
@@ -68,10 +76,13 @@ async def exchange[T, E](
     """The answer ``ask`` makes of the catalog and the events, link changes and items ``sources``
     put after it, once greeted with ``greeting``; the hello refused, the link failing or closing
     before the catalog, or a command that can't be sent, as the link is down, fails it without
-    asking, and an item a source puts before the catalog ends it as that item."""
+    asking, the events ending failing it with the greeting's ``closed``, and an item a source
+    puts before the catalog ends it as that item."""
 
     async def answer(items: asyncio.Queue[Item | E]) -> T | E | Failed:
-        catalog = await _wait_for_catalog(items, greeting.hello_id)
+        catalog = await wait_for(
+            items, partial(pick_catalog, hello_id=greeting.hello_id), greeting.closed
+        )
         return await ask(catalog, items) if isinstance(catalog, Catalog) else catalog
 
     return await converse(connection, link, greeting, answer, sources)
@@ -124,23 +135,31 @@ async def send_command(connection: Connection, command_id: str, command: Command
     await connection.send(CommandEnvelope(command_id=command_id, payload=command))
 
 
+@overload
 async def wait_for[T](
-    items: asyncio.Queue[Item], pick: Callable[[Event], T | Failed | None]
-) -> T | Failed:
-    while True:
-        picked = pick_item(await items.get(), pick)
-        if picked is not None:
-            return picked
+    items: asyncio.Queue[Item], pick: Callable[[Event], T | Failed | None], closed: str = ...
+) -> T | Failed: ...
 
 
-async def _wait_for_catalog[E](
-    items: asyncio.Queue[Item | E], hello_id: str
-) -> Catalog | E | Failed:
+@overload
+async def wait_for[T, E](
+    items: asyncio.Queue[Item | E], pick: Callable[[Event], T | Failed | None], closed: str = ...
+) -> T | E | Failed: ...
+
+
+async def wait_for[T, E](
+    items: asyncio.Queue[Item | E],
+    pick: Callable[[Event], T | Failed | None],
+    closed: str = CLOSED,
+) -> T | E | Failed:
+    """What ``pick`` first makes of an event, a failing link, or the events ending, which fails
+    with ``closed``; an item a source put that isn't an event or a link change ends it as that
+    item."""
     while True:
         item = await items.get()
         if not is_item(item):
             return item
-        picked = pick_item(item, partial(pick_catalog, hello_id=hello_id))
+        picked = pick_item(item, pick, closed)
         if picked is not None:
             return picked
 

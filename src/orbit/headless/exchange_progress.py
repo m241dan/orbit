@@ -34,9 +34,11 @@ def is_item(item: object) -> TypeIs[Item]:
     return item is None or isinstance(item, EventEnvelope | LinkState)
 
 
-def pick_item[T](item: Item, pick: Callable[[Event], T | Failed | None]) -> T | Failed | None:
+def pick_item[T](
+    item: Item, pick: Callable[[Event], T | Failed | None], closed: str = CLOSED
+) -> T | Failed | None:
     if item is None:
-        return Failed(CLOSED)
+        return Failed(closed)
     return pick(item.payload) if isinstance(item, EventEnvelope) else fail_link(item)
 
 

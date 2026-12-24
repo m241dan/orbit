@@ -146,9 +146,11 @@ a frontend  ──Command──▶  orbit.protocol.Session  ──▶  orbit.age
   without asking the workflow when the hello is refused or the link fails or closes first, then
   hands the workflow the catalog and the events and link changes after it, turns a lost link into
   `Failed` and stops the pump however it ends. Both pass on any extra sources to `listen`; an
-  item a source puts before the catalog ends `exchange` as that item. `write_overview` runs its
-  state machine in `exchange`, with its Ctrl+C as a source: `begin` takes the catalog and
-  attaches, and `settle_outcome` makes the overview's `Outcome` of a Ctrl+C or the events ending
+  item a source puts before the catalog ends `exchange` as that item, as `wait_for` ends with
+  any such item put before the event it picks. The events ending fail `wait_for` and `exchange`
+  with the closed wording they're given, `exchange`'s from its `Greeting`, the shared `CLOSED` by default. `write_overview` runs its
+  state machine in `exchange`, with its Ctrl+C as a source and its own closed line: `begin` takes
+  the catalog and attaches, and `settle_outcome` makes the overview's `Outcome` of a Ctrl+C
   before it; `exchange_progress` is Domain, what those make of the catalog (`pick_catalog`, given the
   hello id), a command's answer (`pick_answer`, accepted with its id or `pick_refusal`), a refusal, the link failing or the events ending, with the one `Failed` that
   `overview_progress` uses too, whose `Item` adds its `Interrupt` to the exchange's, and the interrupted exit code 130. On the CLI's side,

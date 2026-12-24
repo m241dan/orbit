@@ -128,8 +128,8 @@ def test_an_interrupt_before_the_catalog_settles_as_interrupted_before_the_write
     assert settle_outcome(Interrupt()) == Interrupted(None)
 
 
-def test_the_events_ending_before_the_catalog_settle_as_closed_before_the_overview() -> None:
-    assert settle_outcome(Failed(exchange_progress.CLOSED)) == Failed(CLOSED)
+def test_a_failure_worded_as_the_shared_closed_line_settles_as_itself() -> None:
+    assert settle_outcome(Failed(exchange_progress.CLOSED)) == Failed(exchange_progress.CLOSED)
 
 
 @pytest.mark.parametrize("outcome", [Failed("The hello was refused."), Written(), Interrupted("a")])

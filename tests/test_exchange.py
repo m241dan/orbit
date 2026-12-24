@@ -128,6 +128,21 @@ async def test_the_link_closing_before_the_catalog_fails_with_closed_without_ask
     assert asked.catalogs == []
 
 
+async def test_the_link_closing_before_the_catalog_fails_with_the_closed_wording_given() -> None:
+    connection = FakeConnection()
+
+    def end(command_id: str) -> Sequence[Event]:
+        connection.end()
+        return ()
+
+    connection.answers[Hello] = end
+    greeting = Greeting(CLIENT, BATCH_HELLO_ID, "Gone early.")
+
+    outcome = await exchange(connection, connection, greeting, Asked())
+
+    assert outcome == Failed("Gone early.")
+
+
 async def test_the_link_failing_before_the_catalog_fails_with_its_message_without_asking() -> None:
     connection = FakeConnection()
 
@@ -200,6 +215,24 @@ async def test_the_events_ending_fail_the_wait_with_closed() -> None:
     items.put_nowait(None)
 
     assert await wait_for(items, lambda event: None) == Failed(CLOSED)
+
+
+async def test_the_events_ending_fail_the_wait_with_the_closed_wording_given() -> None:
+    items: asyncio.Queue[Item] = asyncio.Queue()
+    items.put_nowait(None)
+
+    assert await wait_for(items, lambda event: None, "Gone early.") == Failed("Gone early.")
+
+
+async def test_a_source_item_put_before_the_picked_event_ends_the_wait_as_itself() -> None:
+    items: asyncio.Queue[Item | str] = asyncio.Queue()
+    items.put_nowait("interrupted")
+    items.put_nowait(EventEnvelope(seq=1, payload=catalog()))
+
+    def pick(event: Event) -> Event:
+        return event
+
+    assert await wait_for(items, pick) == "interrupted"
 
 
 async def test_a_conversation_hands_the_answer_the_greetings_own_answers() -> None:
