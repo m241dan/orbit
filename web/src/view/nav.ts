@@ -14,6 +14,7 @@ import { canOpen, findDeleteRefusal, findRenameRefusal, type PickerRow } from ".
 import {
   ADD_PATH_LABEL,
   cloneLabel,
+  findRowKey,
   rolesIn,
   type WorkspaceRow,
   workspaceLabel,
@@ -221,7 +222,7 @@ export function describeRow(
   switch (row.kind) {
     case "workspace":
       return {
-        key: row.workspace.id,
+        key: findRowKey(row),
         lead: {
           kind: "avatar",
           initials: findInitials(row.workspace.label),
@@ -233,27 +234,32 @@ export function describeRow(
       };
     case "cloning":
       return {
-        key: `cloning ${row.cloning.url}`,
+        key: findRowKey(row),
         lead: { kind: "cloning" },
         label: cloneLabel(row.cloning),
         ...plain,
       };
     case "batch":
       return {
-        key: `batch ${row.batch.name}`,
+        key: findRowKey(row),
         lead: { kind: "icon", icon: "batch" },
         label: wordBatch(row.batch),
         ...plain,
       };
     case "start":
       return {
-        key: "start",
+        key: findRowKey(row),
         lead: { kind: "icon", icon: "start" },
         label: START_BATCH_LABEL,
         ...plain,
       };
     case "add":
-      return { key: "add", lead: { kind: "icon", icon: "add" }, label: ADD_PATH_LABEL, ...plain };
+      return {
+        key: findRowKey(row),
+        lead: { kind: "icon", icon: "add" },
+        label: ADD_PATH_LABEL,
+        ...plain,
+      };
   }
 }
 

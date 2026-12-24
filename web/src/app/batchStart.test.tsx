@@ -70,6 +70,26 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+test("the highlight drawn on Start a batch from a file… stays on it as a workspace is added above, and enter acts on it", () => {
+  const socket = serveApp({ workspaces: [MINE] }).socket;
+  press("j");
+  const added = { id: "w0", label: "added", path: "/src/added", sessions: [] };
+  receive(socket, {
+    type: "catalog",
+    agents: [],
+    lanes: [],
+    triggers: [],
+    workspaces: [added, MINE],
+  });
+
+  const highlighted = within(screen.getByRole("dialog", { name: "Workspaces" }))
+    .getAllByRole("button")
+    .filter((button) => button.getAttribute("aria-current") === "true");
+  expect(highlighted.map((button) => button.textContent)).toEqual(["Start a batch from a file…"]);
+  press("Enter");
+  expect(findDialog()).toBeTruthy();
+});
+
 test("enter on Start a batch from a file… opens the dialog, asking for the files", () => {
   opened();
 

@@ -6,12 +6,12 @@ import {
   decideRemoval,
   dropClone,
   findAddedWorkspace,
+  findRowKey,
   followClone,
   isUrl,
   joinPath,
   type Listed,
   listRemoveChoices,
-  listRowKeys,
   listWorkspaceRows,
   ordinal,
   readTyped,
@@ -160,11 +160,6 @@ test("the picker lists the workspaces, then the clones, then starting a batch, t
     { kind: "start" },
     { kind: "add" },
   ]);
-  expect(listRowKeys(["w1"], [CLONE])).toEqual([
-    "w1",
-    "cloning https://github.com/o/proj.git",
-    "start batch",
-  ]);
 });
 
 test("the batches come after the clones and before adding a path or URL, keyed by name", () => {
@@ -177,7 +172,18 @@ test("the batches come after the clones and before adding a path or URL, keyed b
     { kind: "start" },
     { kind: "add" },
   ]);
-  expect(listRowKeys(["w1"], [], [sweep])).toEqual(["w1", "batch sweep", "start batch"]);
+});
+
+test("each row's key is its workspace's id, its clone's URL, its batch's name or its kind", () => {
+  const sweep = { name: "sweep", state: "running" as const, repos: [], spec: { name: "sweep" } };
+
+  expect(listWorkspaceRows([{ id: "w1" }], [CLONE], [sweep]).map(findRowKey)).toEqual([
+    "w1",
+    "cloning https://github.com/o/proj.git",
+    "batch sweep",
+    "start",
+    "add",
+  ]);
 });
 
 test("a clone's row says its name and how far it's got, or its phase, or its URL without a name", () => {

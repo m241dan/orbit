@@ -141,8 +141,8 @@ import {
   activeSession,
   dropClone,
   findAddedWorkspace,
+  findRowKey,
   followClone,
-  listRowKeys,
   listWorkspaceRows,
   type WorkspaceRow,
   withState,
@@ -1545,12 +1545,11 @@ function relistPicker(before: AppState, after: AppState): AppState {
   return { ...after, picker: { ...next, highlighted } };
 }
 
-function listPickerKeys(state: AppState): string[] {
-  return listRowKeys(
-    state.workspaces.map((entry) => entry.id),
-    state.cloning,
-    state.batches,
-  );
+/** In `listPickerRows` order; the last row, adding a path or URL, has no key. */
+export function listPickerKeys(state: AppState): string[] {
+  return listPickerRows(state)
+    .filter((row) => row.kind !== "add")
+    .map(findRowKey);
 }
 
 function countPickerRows(state: AppState): number {

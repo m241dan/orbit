@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { AgentRef, BatchSummary, WorkspaceCloning } from "../protocol";
 import type { Workspace } from "../state/app";
 import { pickRoleHue } from "../view/roles";
+import { listWorkspaceRows } from "../view/workspaces";
 import { WorkspacePicker } from "./WorkspacePicker";
 
 const WORKSPACES: Workspace[] = [
@@ -31,8 +32,7 @@ function shown(onWorkspace = false, note: string | null = null) {
   const calls = { onPick: vi.fn(), onRemove: vi.fn(), onHighlight: vi.fn() };
   render(
     <WorkspacePicker
-      workspaces={WORKSPACES}
-      cloning={[]}
+      rows={listWorkspaceRows(WORKSPACES, [])}
       agents={[]}
       highlighted={1}
       note={note}
@@ -67,9 +67,7 @@ const NOTHING = () => undefined;
 function showBusy(): void {
   render(
     <WorkspacePicker
-      workspaces={WORKSPACES}
-      cloning={[CLONING]}
-      batches={[SWEEP]}
+      rows={listWorkspaceRows(WORKSPACES, [CLONING], [SWEEP])}
       agents={[CODER]}
       highlighted={0}
       note={null}

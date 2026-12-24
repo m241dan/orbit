@@ -44,7 +44,9 @@ running dot, named `Agents running`, while agents run in it; a clone's row leads
 spinner, and a batch's, `Start a batch from a file…` and `Add a path or URL…` with an icon.
 What each workspace picker row shows, its key, lead, words, running dot and whether it can be
 removed (only a workspace's can), is `describeRow` in `web/src/view/nav.ts`, its running rule
-the nav's own (`isRunningIn`); the widget only lays it out. A
+the nav's own (`isRunningIn`), its key `findRowKey` in `web/src/view/workspaces.ts`; the widget
+lays out the rows the state lists (`listPickerRows` in `web/src/state/app.ts`), the same rows the
+keys act on. A
 session's row leads with the nav's chat icon, `New session` with a plus, and the workspace's
 active session shows its `active` note as the nav's `active` pill (`splitSessionLabel` in
 `web/src/view/sessions.ts`, the row's words the same). What each session picker row lists, its
@@ -70,7 +72,8 @@ or URL…`, last. The first row is highlighted. The app sends `Watch(["control_p
 either picker is open, so `AgentsChanged` keeps the agents current, and `Watch([])` once both
 are closed; each `Catalog`, `SessionStateChanged` and `WorkspaceCloning` keeps the rows current,
 the highlight staying on the row it was on, or where it was, within the rows, once that one's
-gone (`web/src/view/keptHighlight.ts`).
+gone (`web/src/view/keptHighlight.ts`), the rows told apart by their described keys
+(`listPickerKeys` in `web/src/state/app.ts`).
 
 ### Picking a workspace
 

@@ -2,6 +2,7 @@
 
 ## 2026-12-24
 
+- The workspace picker's highlight keys are its listed rows' keys, from `findRowKey`, which `describeRow` keys each row with too, so the start row's key is `start` in both rather than `start batch` in one; `listRowKeys` is gone, and `WorkspacePicker` draws the rows the state lists (`listPickerRows`) rather than listing them again ([The web app's pickers](web/pickers.md)).
 - `WorkspaceStore` reaches the store through `SqliteStore`'s public calls (`run_or_raise`, `read_or`, `on_connection`, which was `_log`, `find_locks`, `mark_seq`, `read_log_size`) rather than its private members, and the SQL of the sessions, their tasks, the reviews row and the record moves moved into the connection modules `sqlite_sessions` and `sqlite_reviews`, as the other tables' did; messages, errors and stored data are as before ([The SQLite store](storage/sqlite-store.md)).
 - Paging back in a session and showing one of its tasks while the saved sessions can't be listed report the failure once and are accepted with no answer, rather than refused a second time as no such session; they refuse a session deleted since orbit started as `unknown`, as attaching does. The keeper resolves an id once for all three (`SessionKeeper.find_session`: the open session, a saved one, one deleted, or unlisted) and keeps the deleted ids ([Paging through history](protocol/history.md), [Tasks](protocol/tasks.md), [Attaching](protocol/attaching.md)).
 

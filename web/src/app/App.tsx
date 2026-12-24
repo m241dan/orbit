@@ -74,6 +74,7 @@ import {
   isViewedReadOnly,
   isWorkspaceReadOnly,
   isWorkspaceShown,
+  listPickerRows,
   listTabs,
   listWorkspaceAgents,
   markedEntry,
@@ -569,9 +570,7 @@ function Workspaces({
     <>
       {batch !== null ? null : (
         <WorkspacePicker
-          workspaces={state.workspaces}
-          cloning={state.cloning}
-          batches={state.batches}
+          rows={listPickerRows(state)}
           agents={state.agents}
           highlighted={picker.highlighted}
           note={picker.note}

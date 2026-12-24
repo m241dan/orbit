@@ -142,8 +142,6 @@ export type WorkspaceRow<Entry> =
   | { readonly kind: "start" }
   | { readonly kind: "add" };
 
-const START_ROW_KEY = "start batch";
-
 /** The web app runs in no repository, so no row offers to add the directory it runs in. */
 export function listWorkspaceRows<Entry>(
   workspaces: readonly Entry[],
@@ -159,18 +157,18 @@ export function listWorkspaceRows<Entry>(
   ];
 }
 
-/** In `listWorkspaceRows` order; the last row, adding a path or URL, has no key. */
-export function listRowKeys(
-  ids: readonly string[],
-  cloning: readonly WorkspaceCloning[],
-  batches: readonly BatchSummary[] = [],
-): string[] {
-  return [
-    ...ids,
-    ...cloning.map((clone) => `cloning ${clone.url}`),
-    ...batches.map((batch) => `batch ${batch.name}`),
-    START_ROW_KEY,
-  ];
+export function findRowKey(row: WorkspaceRow<{ readonly id: string }>): string {
+  switch (row.kind) {
+    case "workspace":
+      return row.workspace.id;
+    case "cloning":
+      return `cloning ${row.cloning.url}`;
+    case "batch":
+      return `batch ${row.batch.name}`;
+    case "start":
+    case "add":
+      return row.kind;
+  }
 }
 
 export function cloneLabel(cloning: WorkspaceCloning): string {

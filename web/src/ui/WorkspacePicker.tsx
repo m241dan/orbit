@@ -1,4 +1,4 @@
-import type { AgentRef, BatchSummary, WorkspaceCloning } from "../protocol";
+import type { AgentRef } from "../protocol";
 import type { Workspace } from "../state/app";
 import {
   type DescribedRow,
@@ -9,10 +9,10 @@ import {
 } from "../view/nav";
 import {
   LIST_HINT,
-  listWorkspaceRows,
   MUST_PICK_HINT,
   REMOVE_LABEL,
   WORKSPACES_TITLE,
+  type WorkspaceRow,
 } from "../view/workspaces";
 import { Dialog } from "./Dialog";
 import { Icon, type IconName } from "./Icon";
@@ -95,9 +95,7 @@ function PickerRow({
  * the same row.
  */
 export function WorkspacePicker({
-  workspaces,
-  cloning,
-  batches = [],
+  rows,
   agents,
   highlighted,
   note,
@@ -106,9 +104,7 @@ export function WorkspacePicker({
   onRemove,
   onHighlight,
 }: {
-  readonly workspaces: readonly Workspace[];
-  readonly cloning: readonly WorkspaceCloning[];
-  readonly batches?: readonly BatchSummary[];
+  readonly rows: readonly WorkspaceRow<Workspace>[];
   readonly agents: readonly AgentRef[];
   readonly highlighted: number;
   readonly note: string | null;
@@ -126,7 +122,7 @@ export function WorkspacePicker({
             <h2 id={titleId}>{WORKSPACES_TITLE}</h2>
           </div>
           <ul ref={list} className="switcher-rows" aria-label={WORKSPACES_TITLE}>
-            {listWorkspaceRows(workspaces, cloning, batches)
+            {rows
               .map((row) => describeRow(row, agents))
               .map((row, index) => (
                 <PickerRow

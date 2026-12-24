@@ -23,6 +23,7 @@ import {
 } from "../view/confirm";
 import type { FlowFilter } from "../view/flow/filters";
 import { NO_PAGING } from "../view/history";
+import { describeRow } from "../view/nav";
 import { pickerRows } from "../view/sessions";
 import {
   type AppEvent,
@@ -37,6 +38,8 @@ import {
   isPageOpen,
   isPicking,
   isWorkspaceShown,
+  listPickerKeys,
+  listPickerRows,
   listSessionRows,
   listTabs,
   listUnfilledRoles,
@@ -266,6 +269,38 @@ test("a catalog with fewer workspaces keeps the highlight where it was, on a row
   const state = after(catalog("w1", "w2"), { kind: "pickerMoved", by: 1 }, catalog("w1"));
 
   expect(state.picker).toMatchObject({ highlighted: 1 });
+});
+
+function receiveCatalogWithBatch(...ids: string[]): AppEvent {
+  return received({
+    type: "catalog",
+    agents: [],
+    lanes: [],
+    triggers: [],
+    batches: [BATCH],
+    workspaces: ids.map((id) => ({ id, label: id, sessions: [] })),
+  });
+}
+
+test("the picker's keys are its described rows' keys in order, the start row's included", () => {
+  const state = after(receiveCatalogWithBatch("w1", "w2"));
+  const described = listPickerRows(state).map((row) => describeRow(row, state.agents).key);
+
+  expect(listPickerKeys(state)).toEqual(["w1", "w2", "batch bug-sweep", "start"]);
+  expect(listPickerKeys(state)).toEqual(described.slice(0, -1));
+});
+
+test.each([
+  ["the batch row", 1],
+  ["the start row", 2],
+])("a workspace added above %s keeps the highlight on it", (_, index) => {
+  const state = after(
+    receiveCatalogWithBatch("w1"),
+    { kind: "pickerHighlighted", index },
+    receiveCatalogWithBatch("w0", "w1"),
+  );
+
+  expect(state.picker).toMatchObject({ highlighted: index + 1 });
 });
 
 test("the snapshot answering the Attach sent closes the picker, on its workspace", () => {
