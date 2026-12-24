@@ -2,6 +2,7 @@
 
 ## 2026-12-24
 
+- The planner can read the files sent to it again: since turns run in containers, the uploads are outside its working directory, where Claude Code's `--restricted` refused to read them, as it did a pair's contract; orbit now names both with `--add-dir` ([Running agents on Claude Code](runtimes/claude.md)).
 - The web app lists every workspace, a batch's among them: one in a batch was left out of the nav and the workspace picker until the batch was deleted, even once it had finished ([Batches in the web app](web/batches.md)).
 - The deployment tests check the real files once each: tests of their own helpers, and those a stricter test covers, are gone, with 310 cases left of 518.
 - `deploy/load-images.sh` removes from the host the images orbit's earlier rebuilds left untagged, once a day old, and no other project's ([Loading images into the runner](serving/container.md)).

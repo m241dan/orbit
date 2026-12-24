@@ -62,7 +62,8 @@ one turn, from its agent's launch until its process exits; a conversation has on
 7. **The launch.** The runtime runs with `place = ContainerPlace(container_id, workdir)`, through
    the `ContainerSpawner`, so its output is read as a local process's would be. Its working directory is the
    place's workdir: the checkout's path, bound at the same path, or `/work` without one; Claude
-   Code's `--add-dir` and Kiro's session `cwd` name it.
+   Code's `--add-dir` and Kiro's session `cwd` name it. The place's `folders` are the uploads and
+   the contract bound outside it, each an `--add-dir` of its own.
 8. **Check reuse.** A task's run hands its container's id to check reuse, whose per-turn process
    scan lists every process in it (see
    [Reused steps](../verification/steps.md#reused-steps)).

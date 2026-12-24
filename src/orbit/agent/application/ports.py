@@ -58,8 +58,12 @@ Publish = Callable[[Event], Awaitable[None]]
 
 @dataclass(frozen=True)
 class ContainerPlace:
+    """``folders`` are those outside ``cwd`` a runtime confining its agent to ``cwd`` must also let
+    it read."""
+
     container_id: str
     cwd: str
+    folders: tuple[str, ...] = ()
 
 
 StepRunner = Callable[[VerificationStep, str, ContainerPlace], Awaitable[StepOutcome]]

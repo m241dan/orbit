@@ -21,7 +21,8 @@ does:
   and `Edit`, `Write` and `NotebookEdit` are disallowed. `WebFetch` isn't allowed, as
   `--restricted` disables it. The project's `CLAUDE.md` still loads: `--restricted` skips it, so
   orbit names the agent's directory with `--add-dir` and sets
-  `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1`.
+  `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1`. `--restricted` also confines the file tools to
+  the directories named, so orbit names the planner's uploads and a pair's contract the same way.
 - `write`: also edit files, but run no commands. As at `read`, under `--restricted`, with `Edit`,
   `Write` and `NotebookEdit` allowed too and approved as they come (`--permission-mode
   acceptEdits`), and `Bash`, `PowerShell` and `Monitor`, which run commands, disallowed.

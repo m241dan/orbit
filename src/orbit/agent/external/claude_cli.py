@@ -166,7 +166,8 @@ def agent_args(launch: AgentLaunch) -> list[str]:
     args = [*("--mcp-config", json.dumps(config), "--strict-mcp-config")]
     if launch.settings.workspace_level in RESTRICTED_LEVELS:
         tree_with_claude_md = os.path.abspath(launch.workdir)
-        args += ["--restricted", "--add-dir", tree_with_claude_md]
+        folders = (tree_with_claude_md, *launch.place.folders)
+        args += ["--restricted", *(arg for folder in folders for arg in ("--add-dir", folder))]
     args += ["--disallowedTools", ",".join(tools.denied)]
     return [*args, "--allowedTools", ",".join(tools.allowed), "--append-system-prompt", rules]
 

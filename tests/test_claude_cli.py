@@ -3,6 +3,7 @@ import json
 import os
 import sys
 from dataclasses import replace
+from itertools import pairwise
 from pathlib import Path
 from typing import Any, get_args
 
@@ -1378,3 +1379,14 @@ async def test_a_restricted_agent_in_a_container_names_its_containers_directory(
     [spawn] = spawner.spawns
     command = list(spawn.command)
     assert command[command.index("--add-dir") + 1] == "/work/repo"
+
+
+async def test_a_restricted_agent_may_read_the_folders_handed_to_it_beside_its_directory() -> None:
+    spawner = RecordingSpawner()
+    runner = ClaudeCliRunner(command=("claude-x",), spawner=spawner)
+    place = ContainerPlace("c1", "/work/repo", ("/work/.orbit-uploads", "/work/.orbit-contract"))
+    with pytest.raises(RuntimeError):
+        [e async for e in runner.run_agent(spawning_launch(Path("/host/tree"), place))]
+    [spawn] = spawner.spawns
+    named = [after for flag, after in pairwise(spawn.command) if flag == "--add-dir"]
+    assert named == ["/work/repo", "/work/.orbit-uploads", "/work/.orbit-contract"]

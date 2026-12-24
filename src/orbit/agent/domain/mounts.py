@@ -12,6 +12,8 @@ UPLOADS_TARGET = "/work/.orbit-uploads"
 
 CONTRACT_TARGET = "/work/.orbit-contract"
 
+HANDED_TARGETS = frozenset({UPLOADS_TARGET, CONTRACT_TARGET})
+
 KEPT_TARGET = "/work/.orbit-kept"
 
 NO_CHECKOUT_WORKDIR = "/work"
@@ -143,6 +145,10 @@ def bind_contract(mounts: Sequence[Mount], directory: str | None) -> tuple[BindM
 
 def find_contract_binds(binds: Sequence[BindMount]) -> tuple[BindMount, ...]:
     return tuple(bind for bind in binds if bind.target == CONTRACT_TARGET)
+
+
+def find_handed_folders(binds: Sequence[BindMount]) -> tuple[str, ...]:
+    return tuple(bind.target for bind in binds if bind.target in HANDED_TARGETS)
 
 
 WORKROOM = "workroom"

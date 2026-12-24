@@ -16,6 +16,7 @@ from orbit.agent.domain.mounts import (
     choose_mounts,
     choose_state_binds,
     find_contract_binds,
+    find_handed_folders,
     find_identity_root,
     find_state_layout,
     name_checkout,
@@ -142,6 +143,16 @@ def test_a_contracts_directory_is_bound_read_only_at_the_contract_target() -> No
 
     assert place.binds == (BindMount(CODERS, CODERS, "writable"), MIRROR_BIND, CONTRACT_BIND)
     assert find_contract_binds(place.binds) == (CONTRACT_BIND,)
+
+
+def test_the_folders_handed_to_a_run_are_its_uploads_and_its_contract() -> None:
+    mounts = (*choose_mounts("snapshot", "abc", "ws1", "conversational-planner", CONTRACT),)
+    paths = MountPaths((CODERS,), MIRROR, FOLDER, None, CONTRACT_DIRECTORY)
+
+    place = place_mounts(mounts, paths)
+
+    assert find_handed_folders(place.binds) == (UPLOADS_TARGET, CONTRACT_TARGET)
+    assert find_handed_folders((MIRROR_BIND, WORKROOM_BIND)) == ()
 
 
 def test_a_contract_mount_binds_nothing_while_its_directory_isnt_made() -> None:

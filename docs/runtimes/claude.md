@@ -41,7 +41,9 @@ spans nest under the agent's `orbit.agent.process`, but never the content opt-in
 Each turn's CLI runs in a container of its own (see
 [How a turn runs in a container](../habitats/runs.md)) through the `ContainerSpawner`: its MCP URL
 is the gateway's; at the workspace levels `read` and `write` (`RESTRICTED_LEVELS`) it passes
-`--restricted` with `--add-dir` naming the container's working directory, and at `none` and
+`--restricted` with an `--add-dir` naming the container's working directory and one for each
+folder handed to the run beside it, the planner's uploads and a pair's contract
+(`find_handed_folders`), as `--restricted` refuses to read anywhere else, and at `none` and
 `shell` neither (see [Workspace levels](workspace-levels.md)); and its environment is
 only the variables orbit sets for it, the token among them, and `HOME`, the container's home, none
 of orbit's own (`agent_env`, through `build_agent_env`). Its home files are

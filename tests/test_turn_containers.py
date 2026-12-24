@@ -544,7 +544,7 @@ async def test_a_planner_working_in_none_writes_in_its_workroom_bound_at_work(
         BindMount(uploads, UPLOADS_TARGET, "read-only"),
     )
     assert contained.launcher.launches[-1].place == ContainerPlace(
-        "container-1", NO_CHECKOUT_WORKDIR
+        "container-1", NO_CHECKOUT_WORKDIR, (UPLOADS_TARGET,)
     )
 
 
@@ -568,7 +568,8 @@ async def test_a_planner_turn_told_the_uploads_target_runs_in_its_container(tmp_
     await chat.answer("Plan from it.", Settings(), attached=(AttachedPath("x.md", "text"),))
     launch = contained.launcher.launches[-1]
     assert UPLOADS_TARGET in launch.prompt.splitlines()[0]
-    assert launch.place == ContainerPlace("container-1", f"{CHECKOUTS}/{WORKSPACE}/checkout-1")
+    checkout = f"{CHECKOUTS}/{WORKSPACE}/checkout-1"
+    assert launch.place == ContainerPlace("container-1", checkout, (UPLOADS_TARGET,))
 
 
 async def test_a_desk_given_no_habitat_record_refuses_a_coder_as_before_detection() -> None:

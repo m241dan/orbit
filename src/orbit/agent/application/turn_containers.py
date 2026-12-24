@@ -16,7 +16,12 @@ from orbit.agent.application.ports import (
 from orbit.agent.application.run_mounts import RunPlace
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.domain.habitats import HabitatRecord
-from orbit.agent.domain.mounts import AGENT_HOME, AGENT_IDENTITY, choose_state_binds
+from orbit.agent.domain.mounts import (
+    AGENT_HOME,
+    AGENT_IDENTITY,
+    choose_state_binds,
+    find_handed_folders,
+)
 from orbit.agent.domain.run_images import BootstrapRun, RefusedRun, choose_run_start
 from orbit.agent.domain.run_proxy import build_turn_env
 from orbit.agent.domain.turn_specs import TurnFacts, TurnSpecParts, build_turn_spec
@@ -83,7 +88,8 @@ async def enter_turn_container(
             site.hold_memory(run.memory),
             enter_container(run, spec) as container_id,
         ):
-            place = ContainerPlace(container_id, turn.place.workdir)
+            folders = find_handed_folders(turn.place.binds)
+            place = ContainerPlace(container_id, turn.place.workdir, folders)
             container = AgentContainer(container_id=container_id, digest=image)
             yield place_launch(launch, place), container
 
