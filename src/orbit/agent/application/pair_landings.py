@@ -75,33 +75,10 @@ class PairLane(Protocol):
 FindLane = Callable[[TaskRef], PairLane | None]
 
 
-type MakeLandings = Callable[
-    [
-        PairStore,
-        FindLane,
-        Callable[[TaskPair], Awaitable[None]],
-        Callable[[TaskPair, Event], Awaitable[None]],
-        LandingParts,
-    ],
-    PairLandings,
-]
-
-
-def build_landings(
-    store: PairStore,
-    find_lane: FindLane,
-    tell: Callable[[TaskPair], Awaitable[None]],
-    publish: Callable[[TaskPair, Event], Awaitable[None]],
-    parts: LandingParts,
-) -> PairLandings:
-    return PairLandings(store, find_lane, tell, publish, parts)
-
-
 @dataclass(frozen=True)
 class LandingParts:
     sleep: Sleep = sleep_for
     telemetry: Telemetry = field(default_factory=NoTelemetry)
-    make_landings: MakeLandings = build_landings
 
 
 DEFAULT_LANDING_PARTS = LandingParts()

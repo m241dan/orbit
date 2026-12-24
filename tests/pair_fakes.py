@@ -9,6 +9,7 @@ from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.pair_landings import PairLandings
 from orbit.agent.application.ports import ReadFailed, Reply, StorageFailed
+from orbit.agent.application.task_pairs import TaskPairs
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
@@ -194,6 +195,10 @@ class GatedPairStore(FakePairStore):
         self.waiting += 1
         await self.gate.wait()
         return loaded
+
+
+def landings_in(pairs: TaskPairs) -> PairLandings:
+    return pairs._landings
 
 
 def has_landed_sides(landings: PairLandings, pair_id: str) -> bool:

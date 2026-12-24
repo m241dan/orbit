@@ -7,6 +7,7 @@ from orbit.agent.application.outbox import PairsRead
 from orbit.agent.application.pair_landings import (
     DEFAULT_LANDING_PARTS,
     LandingParts,
+    PairLandings,
     PairLane,
 )
 from orbit.agent.application.ports import MountContract, PairStore, ReadFailed, StoreFailed
@@ -150,7 +151,7 @@ class TaskPairs:
         self._new_id = new_id
         self._now = now
         self._telemetry = parts.telemetry
-        self._landings = parts.make_landings(
+        self._landings = PairLandings(
             store, self._find_lane, self._tell_latest, self._publish, parts
         )
         self._counting = self._landings.moving
