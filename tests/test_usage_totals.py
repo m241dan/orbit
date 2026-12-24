@@ -41,10 +41,10 @@ def test_a_rows_usage_keeps_only_tokens_and_cost() -> None:
     )
 
 
-def test_subtracting_usage_leaves_what_the_record_spent_beyond_the_rows_never_below_zero() -> None:
-    spent = Usage(input_tokens=300, output_tokens=50, cost_usd=2.0, credits=1.5, turns=5)
-    recorded = Usage(input_tokens=100, output_tokens=80, cost_usd=0.5, credits=0.5)
-    assert subtract_usage(spent, recorded) == Usage(input_tokens=200, cost_usd=1.5, credits=1.0)
+def test_subtracting_a_reading_leaves_each_counted_field_beyond_it_never_below_zero() -> None:
+    total = Usage(input_tokens=300, output_tokens=50, cost_usd=2.0, credits=1.5, turns=5)
+    taken = Usage(input_tokens=100, output_tokens=80, cost_usd=0.5, credits=0.5)
+    assert subtract_usage(total, taken) == Usage(input_tokens=200, cost_usd=1.5, credits=1.0)
 
 
 def test_totals_count_each_workspaces_today_and_lifetime_and_add_them_up() -> None:

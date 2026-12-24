@@ -42,12 +42,12 @@ def keep_counted_fields(usage: Usage) -> Usage:
     )
 
 
-def subtract_usage(spent: Usage, recorded: Usage) -> Usage:
-    mine, theirs = (
-        keep_counted_fields(spent).model_dump(),
-        keep_counted_fields(recorded).model_dump(),
+def subtract_usage(total: Usage, taken: Usage) -> Usage:
+    total_fields, taken_fields = (
+        keep_counted_fields(total).model_dump(),
+        keep_counted_fields(taken).model_dump(),
     )
-    return Usage(**{name: max(mine[name] - theirs[name], 0) for name in mine})
+    return Usage(**{name: max(total_fields[name] - taken_fields[name], 0) for name in total_fields})
 
 
 @dataclass(frozen=True)
