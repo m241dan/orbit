@@ -10,6 +10,8 @@ from orbit.protocol import Usage
 _SUMS = """sum(input_tokens), sum(output_tokens), sum(cache_creation_input_tokens),
     sum(cache_read_input_tokens), sum(cost_usd), sum(credits)"""
 
+_RECORDED = f"SELECT workspace_id, session_id, {_SUMS} FROM usage GROUP BY workspace_id, session_id"
+
 
 def stored_time(when: datetime) -> str:
     """``when`` as a row's ``at``: in UTC, to the microsecond, so rows sort by time as text."""
@@ -59,9 +61,7 @@ def _today(connection: sqlite3.Connection, today_start: datetime) -> dict[str, U
 
 
 def _recorded(connection: sqlite3.Connection) -> dict[SessionKey, Usage]:
-    rows = connection.execute(
-        f"SELECT workspace_id, session_id, {_SUMS} FROM usage GROUP BY workspace_id, session_id"
-    )
+    rows = connection.execute(_RECORDED)
     return {(str(workspace), str(session)): _usage(sums) for workspace, session, *sums in rows}
 
 

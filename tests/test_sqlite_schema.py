@@ -11,7 +11,7 @@ import pytest
 
 from orbit.agent.domain.pairs import TaskPair, TaskRef
 from orbit.agent.domain.reviews import KnowledgeCount, SuperReviewCount
-from orbit.agent.external import sqlite_log, sqlite_pairs, sqlite_schema
+from orbit.agent.external import sqlite_log, sqlite_pairs, sqlite_schema, sqlite_usage
 from orbit.agent.external.sqlite_schema import MIGRATIONS, StoreError, transaction
 from orbit.agent.external.sqlite_store import SqliteStore
 from orbit.agent.external.workspace_registry import register
@@ -487,6 +487,11 @@ async def test_a_page_of_shown_events_is_read_by_seq_on_the_primary_key(state: P
         "SEARCH events USING INDEX sqlite_autoindex_events_1 "
         "(workspace_id=? AND session_id=? AND seq<?)"
     ]
+
+
+async def test_each_sessions_recorded_usage_is_summed_on_the_session_index(state: Path) -> None:
+    await (await SqliteStore.open(state)).close()
+    assert query_plan(state, sqlite_usage._RECORDED, ()) == ["SCAN usage USING INDEX usage_session"]
 
 
 PAIR_INDEXES = {

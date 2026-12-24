@@ -515,7 +515,6 @@ nouns = [
     "orbit.agent.application.control_plane:_listed_roles",
     "orbit.agent.application.control_plane:_untold",
     "orbit.agent.application.control_stream:ControlStream._agents_changed",
-    "orbit.agent.application.control_stream:ControlStream._totals",
     "orbit.agent.application.control_stream:ControlStream._watchers",
     "orbit.agent.application.control_stream:ControlStream.totals_changed",
     "orbit.agent.application.conversation_seats:ConversationSeats._each",

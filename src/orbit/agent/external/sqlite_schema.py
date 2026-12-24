@@ -232,6 +232,7 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         )""",
         "ALTER TABLE events ADD COLUMN version_ids TEXT",
     ),
+    ("CREATE INDEX usage_session ON usage (workspace_id, session_id)",),
 )
 
 

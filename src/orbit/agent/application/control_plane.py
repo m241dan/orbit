@@ -332,7 +332,7 @@ class ControlPlane:
         host.coder_slots = self._coders
         host.check_slots = self._checks
         host.container_memory = self._containers
-        host.usage_recorded = self._stream.totals_changed
+        host.usage_recorded = self._stream.add_usage
         host.task_pairs = self._pairs
 
     def _reserve(self, seq: int) -> None:

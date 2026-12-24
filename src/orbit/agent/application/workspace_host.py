@@ -161,6 +161,7 @@ from orbit.agent.domain.triggers import (
     verification_state,
 )
 from orbit.agent.domain.usage_limits import Outages, RuntimeStop
+from orbit.agent.domain.usage_totals import UsageRow
 from orbit.agent.domain.verification import CheckSet
 from orbit.execution import ignore_change
 from orbit.execution.sleeping import Sleep, sleep_for
@@ -260,6 +261,9 @@ UNREGISTERED_WORKSPACE = "unregistered"
 async def _unannounced(entry: WorkspaceEntry) -> None: ...
 
 
+def _ignore_row(row: UsageRow) -> None: ...
+
+
 @dataclass(frozen=True)
 class _LanePauses:
     turns: Callable[[], WorkTurns]
@@ -318,7 +322,7 @@ class WorkspaceHost:
         self.owned: Callable[[], None] = ignore_change
         self.latest_usage: Callable[[], UsageChanged | None] = lambda: None
         self.catalog_changed: Callable[[WorkspaceEntry], Awaitable[None]] = _unannounced
-        self.usage_recorded: Callable[[], None] = ignore_change
+        self.usage_recorded: Callable[[UsageRow], None] = _ignore_row
         self.coder_slots = CoderSlots()
         self.check_slots = CheckSlots()
         self.container_memory = UNLIMITED
@@ -346,7 +350,7 @@ class WorkspaceHost:
         self._review_count = ReviewCount(parts.store, self._halt, self._events.put)
         self._schedules = self._make_schedules(parts)
         self._usage = UsageRecorder(parts.ledger, self._halt, self._events.put, parts.clock)
-        self._usage.recorded = lambda: self.usage_recorded()
+        self._usage.recorded = lambda row: self.usage_recorded(row)
         self._count_loader = Background("review count", self._events.put)
         self._opening = Background("session start", self._events.put)
         self._tasks = Tasks(TaskBoard(), self._events.put, self._save, parts.clock)

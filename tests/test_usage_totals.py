@@ -1,5 +1,19 @@
-from orbit.agent.domain.usage_totals import SpendTotals, counted, earlier_spend, usage_totals
+from datetime import UTC, datetime, timedelta
+
+from orbit.agent.domain.usage_totals import (
+    DayTotals,
+    SpendTotals,
+    UsageRow,
+    UsageTotalsData,
+    add_usage_row,
+    counted,
+    earlier_spend,
+    reset_today,
+    usage_totals,
+)
 from orbit.protocol import Usage
+
+MIDNIGHT = datetime(2026, 10, 22, tzinfo=UTC)
 
 
 def test_a_rows_usage_keeps_only_tokens_and_cost() -> None:
@@ -52,3 +66,67 @@ def test_totals_count_today_the_rows_given_and_lifetime_every_row_and_earlier_sp
 def test_with_nothing_recorded_nor_spent_the_totals_are_zero() -> None:
     totals = usage_totals({}, {}, {})
     assert (totals.workspaces, totals.total) == ({}, SpendTotals())
+
+
+def known_totals() -> DayTotals:
+    return DayTotals(
+        MIDNIGHT,
+        UsageTotalsData(
+            {
+                "w1": SpendTotals(Usage(input_tokens=1), Usage(input_tokens=10)),
+                "w3": SpendTotals(Usage(), Usage(cost_usd=1.0)),
+            },
+            SpendTotals(Usage(input_tokens=1), Usage(input_tokens=10, cost_usd=1.0)),
+        ),
+    )
+
+
+def usage_row(workspace_id: str, usage: Usage, at: datetime) -> UsageRow:
+    return UsageRow(workspace_id, "s1", "coder", None, usage, at)
+
+
+def test_a_row_of_today_adds_to_its_workspaces_today_and_lifetime_and_the_total() -> None:
+    added = add_usage_row(known_totals(), usage_row("w1", Usage(input_tokens=5), MIDNIGHT))
+    assert added.totals.workspaces == {
+        "w1": SpendTotals(Usage(input_tokens=6), Usage(input_tokens=15)),
+        "w3": SpendTotals(Usage(), Usage(cost_usd=1.0)),
+    }
+    assert added.totals.total == SpendTotals(
+        Usage(input_tokens=6), Usage(input_tokens=15, cost_usd=1.0)
+    )
+    assert added.day == MIDNIGHT
+
+
+def test_a_row_of_a_workspace_not_yet_counted_adds_it_in_order() -> None:
+    added = add_usage_row(known_totals(), usage_row("w2", Usage(credits=0.5), MIDNIGHT))
+    assert list(added.totals.workspaces) == ["w1", "w2", "w3"]
+    assert added.totals.workspaces["w2"] == SpendTotals(Usage(credits=0.5), Usage(credits=0.5))
+
+
+def test_a_row_from_before_the_day_adds_to_lifetime_alone() -> None:
+    before = MIDNIGHT - timedelta(microseconds=1)
+    added = add_usage_row(known_totals(), usage_row("w1", Usage(input_tokens=5), before))
+    assert added.totals.workspaces["w1"] == SpendTotals(
+        Usage(input_tokens=1), Usage(input_tokens=15)
+    )
+    assert added.totals.total.today == Usage(input_tokens=1)
+
+
+def test_rolling_over_to_a_new_day_empties_today_and_keeps_lifetime() -> None:
+    tomorrow = MIDNIGHT + timedelta(days=1)
+    rolled = reset_today(known_totals(), tomorrow)
+    assert rolled == DayTotals(
+        tomorrow,
+        UsageTotalsData(
+            {
+                "w1": SpendTotals(Usage(), Usage(input_tokens=10)),
+                "w3": SpendTotals(Usage(), Usage(cost_usd=1.0)),
+            },
+            SpendTotals(Usage(), Usage(input_tokens=10, cost_usd=1.0)),
+        ),
+    )
+
+
+def test_rolling_over_to_the_same_day_keeps_the_totals() -> None:
+    known = known_totals()
+    assert reset_today(known, MIDNIGHT) is known

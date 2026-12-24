@@ -11,7 +11,7 @@ from orbit.agent.domain.usage_totals import UsageRow, counted
 from orbit.protocol import Usage
 
 
-def _ignore_recorded() -> None: ...
+def _ignore_recorded(row: UsageRow) -> None: ...
 
 
 class UsageRecorder:
@@ -27,7 +27,7 @@ class UsageRecorder:
         self._pending: list[UsageRow] = []
         self._writer = Background("usage", publish)
         self._writing = asyncio.Lock()
-        self.recorded: Callable[[], None] = _ignore_recorded
+        self.recorded: Callable[[UsageRow], None] = _ignore_recorded
 
     def record(self, workspace_id: str, session_id: str, launch: LaunchPlan, usage: Usage) -> None:
         model = launch.settings.model
@@ -52,8 +52,7 @@ class UsageRecorder:
             error = await outcome(ledger.record(self._pending[0]))
             if isinstance(error, StoreFailed):
                 return error
-            self._pending.pop(0)
-            self.recorded()
+            self.recorded(self._pending.pop(0))
         return None
 
     async def close(self) -> None:

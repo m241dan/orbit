@@ -1,12 +1,12 @@
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.ports import ReadFailed
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.purging import Purged
-from orbit.agent.domain.usage_totals import UsageRow, UsageTotalsData, usage_totals
+from orbit.agent.domain.usage_totals import SessionKey, UsageRow, UsageTotalsData, usage_totals
 from orbit.protocol import (
     CONTROL_PLANE_STREAM,
     INTERNAL,
@@ -46,8 +46,9 @@ WATCH = Watch(streams=(CONTROL_PLANE_STREAM,))
 
 
 class TotalingLedger(FakeLedger):
-    """A ledger in memory adding up its rows, every one today's, noting each day's start it's
-    asked the totals from in ``asked``; while ``gate`` is set, adding up waits for it, and while
+    """A ledger in memory adding up its rows as they were when asked, every one today's, and
+    the ``spent`` of sessions saved before their rows, noting each day's start it's asked the
+    totals from in ``asked``; while ``gate`` is set, adding up waits for it, and while
     ``unreadable`` is, it fails with it."""
 
     def __init__(self) -> None:
@@ -56,19 +57,29 @@ class TotalingLedger(FakeLedger):
         self.gate: asyncio.Event | None = None
         self.reading = asyncio.Event()
         self.unreadable: str | None = None
+        self.spent: dict[SessionKey, Usage] = {}
 
     async def totals(self, today_start: datetime) -> UsageTotalsData:
         self.asked.append(today_start)
+        rows = list(self.rows)
         if self.gate is not None:
             self.reading.set()
             await self.gate.wait()
         if self.unreadable is not None:
             raise ReadFailed(self.unreadable)
         today: dict[str, Usage] = {}
-        for row in self.rows:
+        for row in rows:
             today[row.workspace_id] = today.get(row.workspace_id, Usage()) + row.usage
-        recorded = {(row.workspace_id, row.session_id): row.usage for row in self.rows}
-        return usage_totals(today, recorded, {})
+        recorded = {(row.workspace_id, row.session_id): row.usage for row in rows}
+        return usage_totals(today, recorded, self.spent)
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = NOW
+
+    def __call__(self) -> datetime:
+        return self.now
 
 
 def workspace(name: str, ledger: FakeLedger | None = None, *usages: Usage) -> WorkspaceHost:
@@ -215,7 +226,7 @@ async def test_a_finished_turn_tells_watchers_the_totals_with_it_counted() -> No
         )
     ]
     assert told(other, UsageTotals) == []
-    assert set(ledger.asked) == {MIDNIGHT}
+    assert ledger.asked == [MIDNIGHT]
     await plane.close()
 
 
@@ -255,7 +266,7 @@ async def test_a_turn_recorded_while_the_totals_are_read_has_them_read_again() -
     watching = asyncio.create_task(say(watcher, "watch", WATCH))
     await ledger.reading.wait()
 
-    a.usage_recorded()
+    a.usage_recorded(row("a"))
     ledger.gate.set()
     await watching
     await settled()
@@ -313,6 +324,143 @@ async def test_an_unknown_stream_is_refused_naming_the_streams_there_are() -> No
     await plane.close()
 
 
+def totals_of(*workspaces: WorkspaceUsage) -> UsageTotals:
+    today = sum((usage.today for usage in workspaces), Usage())
+    lifetime = sum((usage.lifetime for usage in workspaces), Usage())
+    return UsageTotals(workspaces=workspaces, total=UsageTotal(today=today, lifetime=lifetime))
+
+
+async def watching_totals(
+    ledger: TotalingLedger, clock: Clock | None = None
+) -> tuple[ControlPlane, WorkspaceHost, SessionConnection]:
+    a, b = workspace("a", ledger), workspace("b", ledger)
+    plane = ControlPlane(
+        [a, b], parts=PlaneParts(ledger=ledger, clock=clock or Clock(), habitat=ROOMY_HABITAT)
+    )
+    watcher = await welcomed(plane)
+    await say(watcher, "watch", WATCH)
+    return plane, a, watcher
+
+
+async def test_a_recorded_row_adds_to_its_workspace_and_the_total_without_reading_again() -> None:
+    ledger = TotalingLedger()
+    ledger.rows = [row("a"), row("b")]
+    plane, a, watcher = await watching_totals(ledger)
+    taken(watcher)
+
+    a.usage_recorded(row("a", Usage(output_tokens=5)))
+
+    added = Usage(input_tokens=20, output_tokens=45, cost_usd=1.0)
+    assert told(watcher, UsageTotals) == [
+        totals_of(
+            WorkspaceUsage(workspace="a", today=added, lifetime=added),
+            WorkspaceUsage(workspace="b", today=COUNTED, lifetime=COUNTED),
+        )
+    ]
+    assert ledger.asked == [MIDNIGHT]
+    await plane.close()
+
+
+async def test_the_first_watcher_is_told_old_sessions_spend_and_rows_add_to_it() -> None:
+    ledger = TotalingLedger()
+    ledger.spent = {("a", "old"): Usage(cost_usd=2.0)}
+    plane, a, watcher = await watching_totals(ledger)
+    first = told(watcher, UsageTotals)
+
+    a.usage_recorded(row("a"))
+
+    old = WorkspaceUsage(workspace="a", today=Usage(), lifetime=Usage(cost_usd=2.0))
+    lifetime = Usage(input_tokens=10, output_tokens=20, cost_usd=2.5)
+    assert first == [totals_of(old)]
+    assert told(watcher, UsageTotals) == [
+        totals_of(WorkspaceUsage(workspace="a", today=COUNTED, lifetime=lifetime))
+    ]
+    await plane.close()
+
+
+async def test_a_row_recorded_after_midnight_rolls_today_over_before_adding() -> None:
+    ledger = TotalingLedger()
+    ledger.rows = [row("a"), row("b")]
+    clock = Clock()
+    plane, a, watcher = await watching_totals(ledger, clock)
+    taken(watcher)
+    clock.now = NOW + timedelta(days=1)
+
+    a.usage_recorded(row("a", at=clock.now))
+
+    doubled = Usage(input_tokens=20, output_tokens=40, cost_usd=1.0)
+    assert told(watcher, UsageTotals) == [
+        totals_of(
+            WorkspaceUsage(workspace="a", today=COUNTED, lifetime=doubled),
+            WorkspaceUsage(workspace="b", today=Usage(), lifetime=COUNTED),
+        )
+    ]
+    assert ledger.asked == [MIDNIGHT]
+    await plane.close()
+
+
+async def test_a_watcher_arriving_the_next_day_is_told_today_empty_without_a_read() -> None:
+    ledger = TotalingLedger()
+    ledger.rows = [row("a")]
+    clock = Clock()
+    plane, _, _ = await watching_totals(ledger, clock)
+    clock.now = NOW + timedelta(days=1)
+    later = await welcomed(plane)
+
+    await say(later, "watch", WATCH)
+
+    assert told(later, UsageTotals) == [
+        totals_of(WorkspaceUsage(workspace="a", today=Usage(), lifetime=COUNTED))
+    ]
+    assert ledger.asked == [MIDNIGHT]
+    await plane.close()
+
+
+async def test_a_row_recorded_after_a_failed_read_has_the_totals_read_again() -> None:
+    ledger = TotalingLedger()
+    ledger.unreadable = "Couldn't add up the usage in orbit.db: disk I/O error"
+    plane, a, watcher = await watching_totals(ledger)
+    taken(watcher)
+    ledger.unreadable = None
+    ledger.rows = [row("a")]
+
+    a.usage_recorded(row("a"))
+    await settled()
+
+    assert told(watcher, UsageTotals) == [
+        totals_of(WorkspaceUsage(workspace="a", today=COUNTED, lifetime=COUNTED))
+    ]
+    assert len(ledger.asked) == 2
+    await plane.close()
+
+
+async def test_a_watcher_whose_read_overlaps_a_row_is_told_the_running_totals() -> None:
+    ledger = TotalingLedger()
+    a = workspace("a")
+    plane = plane_of(a, ledger=ledger)
+    first, second = await welcomed(plane), await welcomed(plane)
+    first_gate = ledger.gate = asyncio.Event()
+    first_watching = asyncio.create_task(say(first, "watch", WATCH))
+    await ledger.reading.wait()
+    ledger.reading.clear()
+    ledger.gate = asyncio.Event()
+    second_watching = asyncio.create_task(say(second, "watch", WATCH))
+    await ledger.reading.wait()
+    first_gate.set()
+    await first_watching
+
+    a.usage_recorded(row("a"))
+    ledger.rows = [row("a")]
+    ledger.gate.set()
+    await second_watching
+    await settled()
+
+    running = totals_of(WorkspaceUsage(workspace="a", today=COUNTED, lifetime=COUNTED))
+    assert told(first, UsageTotals) == [NO_TOTALS, running, running]
+    assert told(second, UsageTotals) == [running, running]
+    await plane.close()
+
+
 class LedgerSource(FakeSource):
     """Workspaces whose purging deletes their rows from the ``ledger``, even if it then
     fails."""
@@ -326,8 +474,9 @@ class LedgerSource(FakeSource):
         return await super().purge(workspace_id)
 
 
-def row(workspace_id: str) -> UsageRow:
-    return UsageRow(workspace_id, f"{workspace_id}-1", "coder", None, COUNTED, NOW)
+def row(workspace_id: str, extra: Usage | None = None, at: datetime = NOW) -> UsageRow:
+    usage = COUNTED + extra if extra is not None else COUNTED
+    return UsageRow(workspace_id, f"{workspace_id}-1", "coder", None, usage, at)
 
 
 async def removing(
@@ -354,7 +503,7 @@ async def removing(
 
 
 async def test_purging_a_workspace_tells_watchers_the_totals_without_it() -> None:
-    totals, _, _ = await removing(RemoveWorkspace(workspace="a", purge=True))
+    totals, ledger, _ = await removing(RemoveWorkspace(workspace="a", purge=True))
 
     spent = UsageTotal(today=COUNTED, lifetime=COUNTED)
     assert totals == [
@@ -363,6 +512,7 @@ async def test_purging_a_workspace_tells_watchers_the_totals_without_it() -> Non
             total=spent,
         )
     ]
+    assert len(ledger.asked) == 1
 
 
 async def test_a_purge_that_fails_still_tells_watchers_the_totals_read_afresh() -> None:

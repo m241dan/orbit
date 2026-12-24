@@ -41,6 +41,12 @@ sends nothing more.
   sessions. When the totals can't be read, an `ErrorOccurred` coded `internal` saying why is
   sent in their place.
 
+  The backend adds the totals up from the usage ledger once, when the first connection starts
+  watching, and again after a purge or a failed read; in between it keeps them running, adding
+  each turn's recorded usage to its workspace's today and lifetime and to the total, and
+  emptying today when a turn or a watcher arrives after midnight, so a turn costs no rescan of
+  the ledger or the saved sessions.
+
 Both reach only the connections watching the stream, carry no workspace and no session, and
 aren't logged. Workspaces and sessions changing reach every connection as before, in the
 `Catalog` and `SessionStateChanged` (see [Session state](session-state.md)), whether it watches or

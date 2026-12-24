@@ -75,6 +75,36 @@ def day_start(now: datetime) -> datetime:
     return now.replace(hour=0, minute=0, second=0, microsecond=0)
 
 
+@dataclass(frozen=True)
+class DayTotals:
+    day: datetime
+    totals: UsageTotalsData
+
+
+def reset_today(known: DayTotals, day: datetime) -> DayTotals:
+    if day == known.day:
+        return known
+    workspaces = {
+        workspace: SpendTotals(Usage(), spend.lifetime)
+        for workspace, spend in known.totals.workspaces.items()
+    }
+    total = SpendTotals(Usage(), known.totals.total.lifetime)
+    return DayTotals(day, UsageTotalsData(workspaces, total))
+
+
+def _add_spend(spend: SpendTotals, today: Usage, lifetime: Usage) -> SpendTotals:
+    return SpendTotals(spend.today + today, spend.lifetime + lifetime)
+
+
+def add_usage_row(known: DayTotals, row: UsageRow) -> DayTotals:
+    today = row.usage if row.at >= known.day else Usage()
+    workspaces = known.totals.workspaces
+    spend = _add_spend(workspaces.get(row.workspace_id, SpendTotals()), today, row.usage)
+    added = dict(sorted({**workspaces, row.workspace_id: spend}.items()))
+    total = _add_spend(known.totals.total, today, row.usage)
+    return DayTotals(known.day, UsageTotalsData(added, total))
+
+
 def _total(totals: SpendTotals) -> UsageTotal:
     return UsageTotal(today=totals.today, lifetime=totals.lifetime)
 

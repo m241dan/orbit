@@ -6,7 +6,15 @@ from orbit.agent.application.keeper import Clock
 from orbit.agent.application.lanes import Background
 from orbit.agent.application.ports import ReadFailed, UsageLedger
 from orbit.agent.domain.streams import check_streams
-from orbit.agent.domain.usage_totals import day_start, totals_event, usage_totals
+from orbit.agent.domain.usage_totals import (
+    DayTotals,
+    UsageRow,
+    add_usage_row,
+    day_start,
+    reset_today,
+    totals_event,
+    usage_totals,
+)
 from orbit.protocol import (
     CONTROL_PLANE_STREAM,
     INTERNAL,
@@ -29,8 +37,10 @@ class ControlEvents(Protocol):
 
 class ControlStream:
     """Tells the connections watching it, among those ``everywhere`` gives, every agent running
-    and today's usage totals from ``ledger``, at once as each starts watching and whenever they
-    change; a failure reading the totals in the background is published in ``events``."""
+    and the usage totals, at once as each starts watching and whenever they change; a failure
+    reading the totals in the background is published in ``events``. The totals are read from
+    ``ledger`` when the first watcher arrives and again after :meth:`totals_changed`, and kept
+    running in between, each row recorded added to them and today rolled over at its start."""
 
     def __init__(
         self,
@@ -45,6 +55,7 @@ class ControlStream:
         self._clock = clock
         self._agents: dict[tuple[str, str], AgentRef] = {}
         self._change_count = 0
+        self._known: DayTotals | None = None
         self._stale = False
         self._reader = Background("usage totals", events.put)
 
@@ -56,7 +67,7 @@ class ControlStream:
             connection.streams = frozenset(streams)
             return
         changes = self._change_count
-        totals = await self._totals()
+        totals = await self._find_totals()
         connection.streams = frozenset(streams)
         connection.tell(self._stamp(self._agents_changed()))
         connection.tell(self._stamp(totals))
@@ -86,7 +97,16 @@ class ControlStream:
             return
         self._broadcast(self._agents_changed())
 
+    def add_usage(self, row: UsageRow) -> None:
+        if self._known is None:
+            self.totals_changed()
+            return
+        self._change_count += 1
+        self._known = add_usage_row(self._reset_today(self._known), row)
+        self._broadcast(totals_event(self._known.totals))
+
     def totals_changed(self) -> None:
+        self._known = None
         self._change_count += 1
         if self._watchers():
             self._refresh()
@@ -101,16 +121,35 @@ class ControlStream:
     async def _send_totals(self) -> None:
         while self._stale:
             self._stale = False
-            self._broadcast(await self._totals())
+            self._broadcast(await self._read())
 
-    async def _totals(self) -> UsageTotals | ErrorOccurred:
+    def _reset_today(self, known: DayTotals) -> DayTotals:
+        return reset_today(known, day_start(self._clock()))
+
+    async def _find_totals(self) -> UsageTotals | ErrorOccurred:
+        if self._known is None:
+            return await self._read()
+        self._known = self._reset_today(self._known)
+        return totals_event(self._known.totals)
+
+    async def _read(self) -> UsageTotals | ErrorOccurred:
+        changes = self._change_count
+        read = await self._read_ledger()
+        if isinstance(read, ErrorOccurred):
+            return read
+        if self._change_count == changes:
+            self._known = read
+        return totals_event((self._known or read).totals)
+
+    async def _read_ledger(self) -> DayTotals | ErrorOccurred:
+        day = day_start(self._clock())
         if self._ledger is None:
-            return totals_event(usage_totals({}, {}, {}))
+            return DayTotals(day, usage_totals({}, {}, {}))
         try:
-            totals = await self._ledger.totals(day_start(self._clock()))
+            totals = await self._ledger.totals(day)
         except ReadFailed as exc:
             return ErrorOccurred(code=INTERNAL, message=str(exc))
-        return totals_event(totals)
+        return DayTotals(day, totals)
 
     def _agents_changed(self) -> AgentsChanged:
         return AgentsChanged(agents=tuple(self._agents.values()))
