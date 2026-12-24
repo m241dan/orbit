@@ -1,7 +1,7 @@
 import asyncio
 from collections.abc import Awaitable, Callable, Collection, Sequence
 from contextlib import AbstractAsyncContextManager, nullcontext
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from functools import partial
 from typing import Literal
 
@@ -105,30 +105,7 @@ class Beside:
     ready: Callable[[str], bool]
 
 
-@dataclass(frozen=True)
-class _Waiting:
-    state: TaskState
-    count: int
-    subjects: tuple[str, ...]
-
-    @property
-    def stacked(self) -> Stacked:
-        return self.state.id, self.subjects
-
-
-@dataclass(frozen=True)
-class _Parked:
-    pair_id: str
-    state: TaskState
-    start: str
-    tip: str
-    base: str
-    subjects: tuple[str, ...]
-    ref: str
-
-    @property
-    def waiting(self) -> _Waiting:
-        return _Waiting(self.state, len(self.subjects), self.subjects)
+type _Landable = SavedWaiting | SavedParked
 
 
 class WorkLane:
@@ -163,8 +140,8 @@ class WorkLane:
         self._save = beside.save
         self._habitats = beside.habitats
         self._waits = beside.waits
-        self._waiting_in_tree: list[_Waiting] = []
-        self._parked_by_side: dict[str, _Parked] = {}
+        self._waiting_in_tree: list[SavedWaiting] = []
+        self._parked_by_side: dict[str, SavedParked] = {}
         self._stacked: list[tuple[TaskState, str | None]] = []
         self._tree_lock = asyncio.Lock()
         self._releasing = Background("landing", desk.publish)
@@ -195,11 +172,9 @@ class WorkLane:
         self._merged_commit_by_task.clear()
         self._fixes_landed.clear()
         self._head_at_start.clear()
-        self._waiting_in_tree = [
-            _Waiting(each.state, each.count, each.subjects) for each in waiting
-        ]
+        self._waiting_in_tree = list(waiting)
         self._stacked.clear()
-        self._parked_by_side = {each.task_id: _load_parked(each) for each in parked}
+        self._parked_by_side = {each.task_id: each for each in parked}
 
     async def recheck_habitat(self) -> None:
         await self._waits.recheck()
@@ -210,16 +185,11 @@ class WorkLane:
 
     @property
     def waiting(self) -> tuple[SavedWaiting, ...]:
-        return tuple(
-            SavedWaiting(state=each.state, count=each.count, subjects=each.subjects)
-            for each in self._waiting_in_tree
-        )
+        return tuple(self._waiting_in_tree)
 
     @property
     def parked(self) -> tuple[SavedParked, ...]:
-        return tuple(
-            _describe_parked(task_id, each) for task_id, each in self._parked_by_side.items()
-        )
+        return tuple(self._parked_by_side.values())
 
     @property
     def habitat_wait(self) -> HabitatWait | None:
@@ -649,12 +619,15 @@ class WorkLane:
         made = await tree.list_commits(self._head_at_start[state.id], await tree.head())
         if made:
             done = state.model_copy(update={"status": "completed"})
-            self._waiting_in_tree.append(_Waiting(done, len(made), tuple(c.subject for c in made)))
+            subjects = tuple(commit.subject for commit in made)
+            self._waiting_in_tree.append(
+                SavedWaiting(state=done, count=len(made), subjects=subjects)
+            )
             await self._waiting_changed()
 
     async def _merge(self, task_id: str, lander: Lander, message: str, root: str) -> Landing:
         beneath = tuple(self._waiting_in_tree)
-        stacked = [waiting.stacked for waiting in beneath]
+        stacked = [_describe_stacked(waiting) for waiting in beneath]
         try:
             return await lander.land(task_id, message, root, self._head_at_start[task_id], stacked)
         finally:
@@ -662,7 +635,7 @@ class WorkLane:
                 self._merged_commit_by_task[task_id] = lander.merged
             self._take_stacked(beneath, lander.stacked)
 
-    def _take_stacked(self, beneath: Sequence[_Waiting], stacked: Sequence[str | None]) -> None:
+    def _take_stacked(self, beneath: Sequence[_Landable], stacked: Sequence[str | None]) -> None:
         if not stacked:
             return
         self._stacked += [(w.state, c) for w, c in zip(beneath, stacked, strict=True)]
@@ -694,26 +667,26 @@ class WorkLane:
                 await self._report_stacked()
                 await self._report_unmerged(waiting, landing)
 
-    def _landable(self, waiting: Sequence[_Waiting]) -> bool:
+    def _landable(self, waiting: Sequence[SavedWaiting]) -> bool:
         holds = self._holds
         held = holds is not None and (holds.held or not holds.is_known)
         return bool(waiting) and not held and not self._gate.halted()
 
-    async def _land_stacked(self, waiting: Sequence[_Waiting]) -> Landing:
+    async def _land_stacked(self, waiting: Sequence[_Landable]) -> Landing:
         tree = self._desk.agents.tree
         assert tree is not None
         return await self._land_reloading_checks(tree, lambda: self._merge_stacked(tree, waiting))
 
-    async def _merge_stacked(self, tree: CoderTree, waiting: Sequence[_Waiting]) -> Landing:
+    async def _merge_stacked(self, tree: CoderTree, waiting: Sequence[_Landable]) -> Landing:
         last = waiting[-1].state
         lander = Lander(tree, self._recheck(last), self._publish_noting, self._refuse_changes())
-        stacked = [each.stacked for each in waiting]
+        stacked = [_describe_stacked(each) for each in waiting]
         try:
             return await lander.land_stacked(await tree.prepare(True), stacked)
         finally:
             self._take_stacked(waiting, lander.stacked)
 
-    async def _report_unmerged(self, waiting: Sequence[_Waiting], landing: Landing) -> None:
+    async def _report_unmerged(self, waiting: Sequence[SavedWaiting], landing: Landing) -> None:
         if landing.result == "merged":
             return
         result, detail = _unmerged(landing)
@@ -776,18 +749,25 @@ class WorkLane:
         assert tree is not None
         await tree.commit(message)
         done = state.model_copy(update={"status": "completed"})
-        parked = _Parked(pairing.pair.id, done, self._head_at_start[state.id], "", "", (), "")
-        await self._take_off(tree, pairing.task.task_id, parked)
+        parked = SavedParked(
+            task_id=pairing.task.task_id,
+            pair_id=pairing.pair.id,
+            state=done,
+            start=self._head_at_start[state.id],
+            tip="",
+            base="",
+        )
+        await self._take_off(tree, parked)
         await self._desk.pairs.note_parked(pairing)
 
-    async def _take_off(self, tree: CoderTree, task_id: str, parked: _Parked) -> None:
+    async def _take_off(self, tree: CoderTree, parked: SavedParked) -> None:
         tip = await tree.head()
         made = await tree.list_commits(parked.start, tip)
         ref = (await tree.set_aside(parked.start, tip)).ref if made else ""
         subjects = tuple(commit.subject for commit in made)
         base = await tree.base_commit()
-        self._parked_by_side[task_id] = replace(
-            parked, tip=tip, base=base, subjects=subjects, ref=ref
+        self._parked_by_side[parked.task_id] = parked.model_copy(
+            update={"tip": tip, "base": base, "subjects": subjects, "ref": ref}
         )
         await self._save_parked()
 
@@ -811,14 +791,14 @@ class WorkLane:
         await self._save_parked()
         return None
 
-    async def _restore_commits(self, parked: _Parked) -> bool:
+    async def _restore_commits(self, parked: SavedParked) -> bool:
         tree = self._desk.agents.tree
         assert tree is not None
         if not parked.subjects:
             return True
         return await tree.restore_aside(parked.start, parked.tip) != "refused"
 
-    async def _replay_parked(self, parked: _Parked) -> bool:
+    async def _replay_parked(self, parked: SavedParked) -> bool:
         tree = self._desk.agents.tree
         assert tree is not None
         if not parked.subjects:
@@ -851,7 +831,7 @@ class WorkLane:
             before = await tree.head()
             if not await self._replay_parked(parked):
                 return "conflict"
-            await self._take_off(tree, task_id, replace(parked, start=before))
+            await self._take_off(tree, parked.model_copy(update={"start": before}))
             return "rebased"
 
     async def land_parked(self, task_id: str) -> str | None:
@@ -884,7 +864,7 @@ class WorkLane:
             return LANDING_CONFLICT
         del self._parked_by_side[task_id]
         try:
-            landing = await self._land_stacked([parked.waiting])
+            landing = await self._land_stacked([parked])
         except BaseException:
             self._parked_by_side[task_id] = parked
             raise
@@ -893,7 +873,7 @@ class WorkLane:
         if merged or isinstance(landing.failure, Refusal):
             await self._save_parked()
         else:
-            await self._take_off(tree, task_id, replace(parked, start=before))
+            await self._take_off(tree, parked.model_copy(update={"start": before}))
         return None if merged else _unmerged(landing)[1]
 
     async def queue_pair_fix(self, task_id: str, prompt: str) -> None:
@@ -934,23 +914,8 @@ class WorkLane:
         await self._tasks.change(add)
 
 
-def _load_parked(saved: SavedParked) -> _Parked:
-    return _Parked(
-        saved.pair_id, saved.state, saved.start, saved.tip, saved.base, saved.subjects, saved.ref
-    )
-
-
-def _describe_parked(task_id: str, parked: _Parked) -> SavedParked:
-    return SavedParked(
-        task_id=task_id,
-        pair_id=parked.pair_id,
-        state=parked.state,
-        start=parked.start,
-        tip=parked.tip,
-        base=parked.base,
-        subjects=parked.subjects,
-        ref=parked.ref,
-    )
+def _describe_stacked(work: _Landable) -> Stacked:
+    return work.state.id, work.subjects
 
 
 def _unmerged(landing: Landing) -> tuple[MergeResult, str]:

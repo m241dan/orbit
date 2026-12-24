@@ -344,3 +344,16 @@ async def test_parked_work_a_session_saved_is_parked_again_as_it_reopens() -> No
     assert parked.lane.find_parked_tip(parked.paired) == "c1"
     assert await parked.lane.land_parked(parked.paired) is None
     assert parked.merged() == [parked.task_ids[1], parked.paired]
+
+
+async def test_parked_work_with_no_commits_lands_as_nothing_and_leaves_none_waiting() -> None:
+    parked = parking((), tree=Unchanging())
+    await parked.run()
+
+    result = await parked.lane.land_parked(parked.paired)
+
+    assert result is None
+    assert not [event for event in parked.seen.events if isinstance(event, TaskMerged)]
+    assert parked.tree.replayed_aside == []
+    assert not parked.lane.is_parked(parked.paired)
+    assert parked.lane.waiting == ()
