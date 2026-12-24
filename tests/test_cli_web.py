@@ -319,6 +319,16 @@ def test_a_port_already_taken_exits_saying_it_cant_listen(assets: Path) -> None:
     assert result.stderr == f"Can't listen on {listen}: Address already in use\n"
 
 
+@pytest.mark.usefixtures("token_file")
+def test_an_unresolvable_listen_host_exits_with_the_resolvers_reason(assets: Path) -> None:
+    listen = "nosuchhost.invalid:8080"
+    result = runner.invoke(app, web(assets, "--connect", URL, "--listen", listen))
+    assert result.exit_code == 2
+    assert result.stderr.startswith(f"Can't listen on {listen}: ")
+    assert result.stderr.strip() != f"Can't listen on {listen}:"
+    assert "Unknown error" not in result.stderr
+
+
 @pytest.fixture
 def upstream() -> Iterator[str]:
     def echo(connection: ServerConnection) -> None:

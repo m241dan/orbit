@@ -1,5 +1,6 @@
 import errno
 import os
+import socket
 
 from orbit.execution.binding import strip_bind_address
 
@@ -13,4 +14,14 @@ def test_a_bind_error_with_an_errno_keeps_only_the_os_reason() -> None:
 
 def test_a_bind_error_without_an_errno_is_kept_as_it_is() -> None:
     error = OSError("no room")
+    assert strip_bind_address(error) is error
+
+
+def test_a_host_lookup_failure_is_kept_with_the_resolvers_reason() -> None:
+    error = socket.gaierror(socket.EAI_NONAME, "Name or service not known")
+    assert strip_bind_address(error) is error
+
+
+def test_an_error_with_a_negative_errno_is_kept_as_it_is() -> None:
+    error = OSError(-2, "Name or service not known")
     assert strip_bind_address(error) is error

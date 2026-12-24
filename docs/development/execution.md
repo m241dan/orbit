@@ -65,8 +65,9 @@ the backend's `ContainerMemory`, merge holds, lane runner, verifier,
   line with the task waiting in each.
 - `binding`: `strip_bind_address` gives a failed bind's `OSError` the OS's bare reason for its
   errno, without the address `socket.create_server` and asyncio's `create_server` wrap it in,
-  so the control plane and `orbit web` say `Address already in use`; one without an errno is
-  kept as it is.
+  so the control plane and `orbit web` say `Address already in use`; one without a positive OS
+  errno, such as a host lookup's `socket.gaierror`, is kept as it is, so it keeps the resolver's
+  reason.
 - `sleeping`: `sleep_for` waits out a length of time, through a port tests replace with a clock
   of their own.
 - `threads`: `ThreadedSession` runs a session on its own thread and event loop, as `orbit
