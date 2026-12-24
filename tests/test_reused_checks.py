@@ -1,6 +1,6 @@
 import asyncio
 from collections.abc import Callable, Coroutine, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from functools import partial
 from typing import Any
 
@@ -20,7 +20,7 @@ from orbit.protocol import (
     VerificationResult,
     VerificationStarted,
 )
-from orbit.tracing import Attributes, AttributeValue, NoSpan, SpanEventName, use_span
+from orbit.tracing import AttributeValue, SpanEventName, use_span
 from tests.agent_fakes import (
     RUN_PLACE,
     STEP,
@@ -41,6 +41,7 @@ from tests.claim_fakes import (
     completion,
     started,
 )
+from tests.habitat_fakes import EventSpan
 
 
 def scan_with(live: FakeLiveProcesses, container_id: str) -> ContainerScan:
@@ -70,19 +71,12 @@ class EditedTree:
         return self.state
 
 
-@dataclass(frozen=True, eq=False)
-class EventSpan(NoSpan):
-    events: list[tuple[str, dict[str, AttributeValue]]] = field(default_factory=list)
-
-    def event(self, name: str, attributes: Attributes | None = None) -> None:
-        self.events.append((name, dict(attributes or {})))
-
-    def steps(self) -> list[tuple[AttributeValue, AttributeValue, AttributeValue]]:
-        return [
-            (event["name"], event["result"], event["duration_ms"])
-            for name, event in self.events
-            if name == SpanEventName.VERIFY_STEP
-        ]
+def find_steps(span: EventSpan) -> list[tuple[AttributeValue, AttributeValue, AttributeValue]]:
+    return [
+        (event["name"], event["result"], event["duration_ms"])
+        for name, event in span.events
+        if name == SpanEventName.VERIFY_STEP
+    ]
 
 
 Script = Callable[[Call, Feed, EditedTree], Coroutine[Any, Any, None]]
@@ -175,7 +169,7 @@ async def test_steps_the_agent_ran_last_in_order_are_reused_not_run_again() -> N
     assert verified.verified(3) == []
     assert verified.started() == []
     assert verified.finished() == [(0, "reused"), (1, "reused"), (2, "reused")]
-    assert verified.span.steps() == [
+    assert find_steps(verified.span) == [
         (STEP.name, "reused", 0),
         (LINT.name, "reused", 0),
         (TYPES.name, "reused", 0),
@@ -199,7 +193,7 @@ async def test_picked_steps_the_agent_ran_are_reused_past_one_the_change_drops()
 
     assert verified.verified(3) == []
     assert verified.finished() == [(0, "reused"), (1, "reused"), (2, "reused")]
-    assert verified.span.steps() == [
+    assert find_steps(verified.span) == [
         (STEP.name, "reused", 0),
         (LINT.name, "reused", 0),
         (TYPES.name, "reused", 0),
@@ -250,7 +244,7 @@ async def test_the_leading_steps_run_are_reused_and_the_rest_run() -> None:
     assert verified.verified(2) == [TYPES.name]
     assert verified.started() == [2]
     assert verified.finished() == [(0, "reused"), (1, "reused"), (2, "passed")]
-    assert [(name, result) for name, result, _ in verified.span.steps()] == [
+    assert [(name, result) for name, result, _ in find_steps(verified.span)] == [
         (STEP.name, "reused"),
         (LINT.name, "reused"),
         (TYPES.name, "passed"),

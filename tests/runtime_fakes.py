@@ -1,33 +1,17 @@
 import contextlib
 from asyncio import StreamReader
-from collections.abc import AsyncIterator, Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import AsyncIterator, Mapping, Sequence
 
 from orbit.agent.application.ports import (
     ASYNCIO_STREAM_LIMIT,
-    ContainerInfo,
     ProcessInput,
     RunningProcess,
     RuntimeFailed,
     SpawnOptions,
-    StartedContainer,
-    StartedPod,
 )
-from orbit.agent.domain.containers import BuildSpec, ContainerSpec
-from orbit.agent.domain.memory import Memory
-from orbit.agent.domain.registries_conf import RegistryPlan
-from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.stray_processes import ProcessIdentity, ProcessScan, is_scanned
+from tests.habitat_fakes import FakeBuildRuntime, Spawned
 from tests.spawner_fakes import spawn_here
-
-
-@dataclass(frozen=True)
-class ContainerSpawn:
-    container_id: str
-    command: tuple[str, ...]
-    cwd: str
-    env: Mapping[str, str]
-    limit: int
 
 
 class FailingProcess:
@@ -65,12 +49,12 @@ class FailingProcess:
         self.process.send_signal(signal)
 
 
-class FakeHabitatRuntime:
-    """Records each command it's asked to start in :attr:`spawns`, then starts it here, or, given a
-    ``failure``, raises :class:`RuntimeFailed`; given a ``running_failure``, the process it yields
-    is a :class:`FailingProcess`. Each container's processes are listed as the next of its ``scans``
-    says, raising for :data:`UNSCANNED` and for a container it has no scans for, and it refuses
-    every other operation."""
+class FakeHabitatRuntime(FakeBuildRuntime):
+    """A :class:`FakeBuildRuntime` that notes each command it's asked to start in
+    :attr:`spawned`, then starts it here, or, given a ``failure``, raises :class:`RuntimeFailed`;
+    given a ``running_failure``, the process it yields is a :class:`FailingProcess`, noted in
+    :attr:`processes`. Each container's processes are listed as the next of its ``scans`` says,
+    raising for :data:`UNSCANNED` and for a container it has no scans for."""
 
     def __init__(
         self,
@@ -78,10 +62,10 @@ class FakeHabitatRuntime:
         running_failure: str | None = None,
         scans: Mapping[str, Sequence[ProcessScan]] | None = None,
     ) -> None:
+        super().__init__()
         self.failure = failure
         self.running_failure = running_failure
-        self.spawns: list[ContainerSpawn] = []
-        self.started: list[RunningProcess] = []
+        self.processes: list[RunningProcess] = []
         self.scans = {container_id: list(each) for container_id, each in (scans or {}).items()}
         self.scanned: list[str] = []
 
@@ -94,7 +78,7 @@ class FakeHabitatRuntime:
         env: Mapping[str, str],
         limit: int = ASYNCIO_STREAM_LIMIT,
     ) -> AsyncIterator[RunningProcess]:
-        self.spawns.append(ContainerSpawn(container_id, tuple(command), cwd, env, limit))
+        self.spawned.append(Spawned(container_id, tuple(command), cwd, dict(env), limit))
         if self.failure is not None:
             raise RuntimeFailed(self.failure)
         options = SpawnOptions(cwd=".", env=env, stdin=-1, stdout=-1, stderr=-1, limit=limit)
@@ -104,28 +88,8 @@ class FakeHabitatRuntime:
                 if self.running_failure is None
                 else FailingProcess(process, self.running_failure)
             )
-            self.started.append(yielded)
+            self.processes.append(yielded)
             yield yielded
-
-    async def start(self, spec: ContainerSpec) -> StartedContainer:
-        raise RuntimeFailed("the fake runtime starts no containers")
-
-    async def stop(self, container_id: str) -> None:
-        raise RuntimeFailed("the fake runtime stops no containers")
-
-    async def start_pod(
-        self, specs: Sequence[ContainerSpec], labels: Mapping[str, str]
-    ) -> StartedPod:
-        raise RuntimeFailed("the fake runtime starts no pods")
-
-    async def stop_pod(self, pod_id: str) -> None:
-        raise RuntimeFailed("the fake runtime stops no pods")
-
-    async def list_containers(self, labels: Mapping[str, str]) -> list[ContainerInfo]:
-        return []
-
-    async def prune(self, labels: Mapping[str, str]) -> None:
-        raise RuntimeFailed("the fake runtime prunes no containers")
 
     async def list_processes(self, container_id: str) -> frozenset[ProcessIdentity]:
         self.scanned.append(container_id)
@@ -136,30 +100,3 @@ class FakeHabitatRuntime:
         if not is_scanned(scan):
             raise RuntimeFailed("the runner couldn't list the processes")
         return scan
-
-    async def build(self, spec: BuildSpec, on_line: Callable[[str], None]) -> str:
-        raise RuntimeFailed("the fake runtime builds no images")
-
-    async def add_slice(
-        self,
-        habitat_image: str,
-        tools_image: str,
-        labels: Mapping[str, str],
-        on_line: Callable[[str], None],
-    ) -> str:
-        raise RuntimeFailed("the fake runtime adds no slices")
-
-    async def remove_images(self, workspace_id: str, keep: Collection[str]) -> frozenset[str]:
-        raise RuntimeFailed("the fake runtime removes no images")
-
-    async def remove_network(self, workspace_id: str) -> None:
-        raise RuntimeFailed("the fake runtime removes no networks")
-
-    async def find_capacity(self) -> Memory:
-        raise RuntimeFailed("the fake runtime has no memory to give")
-
-    async def ensure_gateway(self, target: GatewayTarget) -> str:
-        raise RuntimeFailed("the fake runtime runs no gateway")
-
-    async def configure_registries(self, plan: RegistryPlan) -> None:
-        raise RuntimeFailed("the fake runtime sets no registries")

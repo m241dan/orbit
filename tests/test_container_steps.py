@@ -1,6 +1,6 @@
 import asyncio
 from collections.abc import Mapping
-from dataclasses import dataclass, field, replace
+from dataclasses import replace
 
 import pytest
 
@@ -17,8 +17,9 @@ from orbit.agent.domain.step_images import (
 )
 from orbit.agent.domain.verification import StepFailed, StepPassed, VerificationStep
 from orbit.protocol.habitats import HABITAT_NOT_READY, NOT_A_REPOSITORY, word_work_refusal
-from orbit.tracing import Attributes, AttributeValue, NoSpan, SpanEventName, use_span
+from orbit.tracing import SpanEventName, use_span
 from tests.habitat_fakes import (
+    EventSpan,
     FakeBuildRuntime,
     FakeCheckouts,
     GatedStartRuntime,
@@ -35,14 +36,6 @@ PROVEN = replace(
     state="proven",
     slice_digest="sha256:a",
 )
-
-
-@dataclass(frozen=True, eq=False)
-class EventSpan(NoSpan):
-    events: list[tuple[str, dict[str, AttributeValue]]] = field(default_factory=list)
-
-    def event(self, name: str, attributes: Attributes | None = None) -> None:
-        self.events.append((name, dict(attributes or {})))
 
 
 def images_of(runtime: FakeBuildRuntime, record: HabitatRecord | None = PROVEN) -> StepImages:
