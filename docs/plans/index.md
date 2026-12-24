@@ -1,5 +1,6 @@
 # Plans
 
+- [Web simplification requirements](00093-refactor-web-simplification.md): the web app loses its unused call text, repeated confirmations, dialog shells, row menus, open-state guards and latest-state refs, with its behaviour and look unchanged.
 - [Web feature removals requirements](00092-refactor-web-feature-removals.md): the Flow view's 3D drawings, the browser's copy of the batch-file validation, and moving between panes with its selected-pane outline are removed from the web app; the 2D drawings, explorer Tab completion, j/k scrolling and the other shortcuts stay.
 - [Docstrings that earn their place requirements](00091-refactor-docstrings-that-earn-their-place.md): docstrings and web documentation blocks that restate the code are removed area by area; those that are program output or state a contract stay, and behaviour is unchanged.
 - [Code without comments requirements](00090-refactor-code-without-comments.md): the skills tell agents to write code without comments, a docstring only for program output or a contract, and the correct solution rather than a shortcut with a note, then the code's comments are removed area by area.
