@@ -1,58 +1,15 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { FakeClock, fakeDeps } from "../testing/fakes";
-import { App } from "./App";
-import { startLink } from "./connect";
+import { act, fireEvent, screen, within } from "@testing-library/react";
+import { pickFirstSession, receive, type Socket, serveApp, TODAY } from "../testing/app";
+import { FakeClock } from "../testing/fakes";
 
 let clock: FakeClock = new FakeClock();
 
-function serveApp() {
-  const fakes = fakeDeps();
-  clock = fakes.clock;
-  const start = () =>
-    startLink({ url: "wss://cp/", version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
-  let count = 0;
-  const newId = () => {
-    count += 1;
-    return `c${count}`;
-  };
-  render(<App startLink={start} clock={fakes.clock} newId={newId} />);
-  const socket = () => fakes.sockets.last;
-  act(() => socket().open());
-  receive(socket, { type: "welcome", command_id: "h1", server_version: "1.2" }, null, null);
-  receive(
-    socket,
-    {
-      type: "catalog",
-      agents: [],
-      lanes: [],
-      triggers: [],
-      workspaces: [
-        {
-          id: "w1",
-          label: "mine",
-          path: "/src/mine",
-          sessions: [{ id: "s1", name: "today", active: true }],
-        },
-      ],
-    },
-    null,
-    null,
-  );
-  return socket;
-}
-
-type Socket = () => ReturnType<typeof fakeDeps>["sockets"]["last"];
-
-let seq = 0;
-
-function receive(
-  socket: Socket,
-  payload: object,
-  session: string | null = "s1",
-  workspace: string | null = "w1",
-): void {
-  seq += 1;
-  act(() => socket().receive({ seq, session, workspace, payload }));
+function openApp(): Socket {
+  const served = serveApp({
+    workspaces: [{ id: "w1", label: "mine", path: "/src/mine", sessions: [TODAY] }],
+  });
+  clock = served.clock;
+  return served.socket;
 }
 
 function snapshot(socket: Socket, ...payloads: object[]): void {
@@ -73,9 +30,8 @@ function snapshot(socket: Socket, ...payloads: object[]): void {
 }
 
 function viewing() {
-  const socket = serveApp();
-  fireEvent.keyDown(document.body, { key: "Enter" });
-  fireEvent.keyDown(document.body, { key: "Enter" });
+  const socket = openApp();
+  pickFirstSession();
   return socket;
 }
 
@@ -199,14 +155,14 @@ test("events of another session or workspace, and those not shown, are ignored",
 
   receive(socket, said("theirs"), "s2");
   receive(socket, said("elsewhere"), "s1", "w2");
-  receive(socket, said("nobody's"), null);
+  receive(socket, said("nobody's"), null, "w1");
   receive(socket, { type: "reasoning_message", agent_id: "agent-3", turn_id: "t1", text: "hm" });
 
   expect(entries().map((entry) => entry.textContent)).toEqual(["agent-3mine"]);
 });
 
 test("live events before any session is viewed are ignored", () => {
-  const socket = serveApp();
+  const socket = openApp();
 
   receive(socket, said("early"));
 

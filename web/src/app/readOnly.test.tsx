@@ -1,16 +1,9 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { type FakeSocket, fakeDeps } from "../testing/fakes";
+import { act, fireEvent, screen, within } from "@testing-library/react";
+import { pickFirstSession, receive as receiveFrom, type Socket, serveApp } from "../testing/app";
 import { WORKSPACE_ROLES } from "../testing/tabs";
-import { App } from "./App";
-import { startLink } from "./connect";
-
-type Socket = () => FakeSocket;
-
-let seq = 0;
 
 function receive(socket: Socket, payload: object, session: string | null = "old"): void {
-  seq += 1;
-  act(() => socket().receive({ seq, session, workspace: session && "w1", payload }));
+  receiveFrom(socket, payload, session);
 }
 
 function catalog(active: string, readOnly = false, state = "idle"): object {
@@ -49,21 +42,8 @@ function snapshot(active: boolean, extra: object = {}): object {
 }
 
 function viewing(served: object = catalog("new"), shown: object = snapshot(false)): Socket {
-  const fakes = fakeDeps();
-  const start = () =>
-    startLink({ url: "wss://cp/", version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
-  let count = 0;
-  const newId = () => {
-    count += 1;
-    return `c${count}`;
-  };
-  render(<App startLink={start} clock={fakes.clock} newId={newId} />);
-  const socket = () => fakes.sockets.last;
-  act(() => socket().open());
-  receive(socket, { type: "welcome", command_id: "h1", server_version: "1.2" }, null);
-  receive(socket, served, null);
-  fireEvent.keyDown(document.body, { key: "Enter" });
-  fireEvent.keyDown(document.body, { key: "Enter" });
+  const { socket } = serveApp(served);
+  pickFirstSession();
   receive(socket, shown);
   return socket;
 }
@@ -316,12 +296,10 @@ test("OwnershipDeclined closes the offer, staying read-only", () => {
 
 test("ownership events of another workspace are left alone", () => {
   const socket = viewing(catalog("old", true), snapshot(true, { read_only: true }));
-  seq += 1;
-  const elsewhere = { seq, session: "s9", workspace: "w9" };
 
-  act(() => socket().receive({ ...elsewhere, payload: { type: "ownership_offered" } }));
-  act(() => socket().receive({ ...elsewhere, payload: { type: "ownership_taken" } }));
-  act(() => socket().receive({ ...elsewhere, payload: { type: "ownership_declined" } }));
+  receiveFrom(socket, { type: "ownership_offered" }, "s9", "w9");
+  receiveFrom(socket, { type: "ownership_taken" }, "s9", "w9");
+  receiveFrom(socket, { type: "ownership_declined" }, "s9", "w9");
 
   expect(findModal()).toBeNull();
   expect(box().labels?.[0]?.textContent).toBe("Prompt · planner · read-only");

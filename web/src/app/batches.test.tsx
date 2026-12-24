@@ -1,15 +1,8 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { type FakeClock, type FakeSocket, fakeDeps } from "../testing/fakes";
-import { App } from "./App";
-import { startLink } from "./connect";
-
-type Socket = () => FakeSocket;
-
-let seq = 0;
+import { act, fireEvent, screen, within } from "@testing-library/react";
+import { pickFirstSession, receive as receiveFrom, type Socket, serveApp } from "../testing/app";
 
 function receive(socket: Socket, payload: object, workspace: string | null = null): void {
-  seq += 1;
-  act(() => socket().receive({ seq, session: null, workspace, payload }));
+  receiveFrom(socket, payload, null, workspace);
 }
 
 const STAGES = [
@@ -59,23 +52,6 @@ function sweep(state = "running", repos: object[] = [RUNNING_ONE, QUEUED_TWO, ST
 
 function catalog(workspaces: object[], batches: object[] = []): object {
   return { type: "catalog", agents: [], lanes: [], triggers: [], workspaces, batches };
-}
-
-function serveApp(served: object): { socket: Socket; clock: FakeClock } {
-  const fakes = fakeDeps();
-  let made = 0;
-  const newId = () => {
-    made += 1;
-    return `c${made}`;
-  };
-  const start = () =>
-    startLink({ url: "wss://cp/", version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
-  render(<App startLink={start} clock={fakes.clock} newId={newId} />);
-  const socket = () => fakes.sockets.last;
-  act(() => socket().open());
-  receive(socket, { type: "welcome", command_id: "h1", server_version: "1.2" });
-  receive(socket, served);
-  return { socket, clock: fakes.clock };
 }
 
 function serveSweep(state = "running"): Socket {
@@ -753,17 +729,8 @@ function findSidebar(): HTMLElement | null {
 function serveViewingMine(): Socket {
   const today = { id: "m1", name: "today", active: true };
   const { socket } = serveApp(catalog([{ ...MINE, sessions: [today] }, ONE, TWO, HUB], [sweep()]));
-  press({ key: "Enter" });
-  press({ key: "Enter" });
-  seq += 1;
-  act(() =>
-    socket().receive({
-      seq,
-      session: "m1",
-      workspace: "w0",
-      payload: { type: "snapshot", session: { id: "m1", name: "today" } },
-    }),
-  );
+  pickFirstSession();
+  receiveFrom(socket, { type: "snapshot", session: { id: "m1", name: "today" } }, "m1", "w0");
   return socket;
 }
 
@@ -794,21 +761,18 @@ function findInspector(): HTMLElement | null {
 
 test("the batch page hides the open inspector and closing it shows the inspector again", () => {
   const socket = serveViewingMine();
-  seq += 1;
-  act(() =>
-    socket().receive({
-      seq,
-      session: "m1",
-      workspace: "w0",
-      payload: {
-        type: "tool_call_started",
-        agent_id: "agent-3",
-        turn_id: "u1",
-        call_id: "k1",
-        name: "Read",
-        arguments: { file_path: "a.py" },
-      },
-    }),
+  receiveFrom(
+    socket,
+    {
+      type: "tool_call_started",
+      agent_id: "agent-3",
+      turn_id: "u1",
+      call_id: "k1",
+      name: "Read",
+      arguments: { file_path: "a.py" },
+    },
+    "m1",
+    "w0",
   );
   press({ key: "j" });
   press({ key: "Enter" });

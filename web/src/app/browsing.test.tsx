@@ -1,23 +1,7 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import type { AgentEntry } from "../protocol";
-import { type FakeClock, type FakeSocket, fakeDeps } from "../testing/fakes";
+import { openSession, receive, type Socket } from "../testing/app";
 import { role, WORKSPACE_ROLES } from "../testing/tabs";
-import { App } from "./App";
-import { startLink } from "./connect";
-
-type Socket = () => FakeSocket;
-
-let seq = 1000;
-
-function receive(
-  socket: Socket,
-  payload: object,
-  session: string | null = "s1",
-  workspace: string | null = "w1",
-): void {
-  seq += 1;
-  act(() => socket().receive({ seq, session, workspace, payload }));
-}
 
 function envelopes(first: number, payloads: readonly object[]): object[] {
   return payloads.map((payload, index) => ({ seq: first + index, session: "s1", payload }));
@@ -43,45 +27,8 @@ function viewingWith(agents: readonly AgentEntry[], transcript: readonly object[
   return openViewing(agents, transcript).socket;
 }
 
-function openViewing(
-  agents: readonly AgentEntry[],
-  transcript: readonly object[],
-): { socket: Socket; clock: FakeClock } {
-  const fakes = fakeDeps();
-  const start = () =>
-    startLink({ url: "wss://cp/", version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
-  let count = 0;
-  const newId = () => {
-    count += 1;
-    return `c${count}`;
-  };
-  render(<App startLink={start} clock={fakes.clock} newId={newId} />);
-  const socket = () => fakes.sockets.last;
-  act(() => socket().open());
-  receive(socket, { type: "welcome", command_id: "h1", server_version: "1.2" }, null, null);
-  receive(
-    socket,
-    {
-      type: "catalog",
-      agents: [],
-      lanes: [],
-      triggers: [],
-      workspaces: [
-        {
-          id: "w1",
-          label: "mine",
-          sessions: [{ id: "s1", name: "today", active: true }],
-          agents,
-        },
-      ],
-    },
-    null,
-    null,
-  );
-  fireEvent.keyDown(document.body, { key: "Enter" });
-  fireEvent.keyDown(document.body, { key: "Enter" });
-  receive(socket, buildSnapshot(transcript));
-  return { socket, clock: fakes.clock };
+function openViewing(agents: readonly AgentEntry[], transcript: readonly object[]) {
+  return openSession({ workspace: { agents }, snapshot: { transcript } });
 }
 
 const notice = (message: string) => ({ type: "notice", message });

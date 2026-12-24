@@ -1,24 +1,13 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import type { Clipboard } from "../link/clipboard";
 import type { CommandEnvelope } from "../protocol";
-import { type FakeSocket, fakeDeps } from "../testing/fakes";
+import { openSession, receive, type Socket } from "../testing/app";
 import { Markdown } from "../ui/Markdown";
-import { App } from "./App";
-import { startLink } from "./connect";
 
 vi.mock("../ui/Markdown", async (importActual) => {
   const actual = await importActual<typeof import("../ui/Markdown")>();
   return { ...actual, Markdown: vi.fn(actual.Markdown) };
 });
-
-type Socket = () => FakeSocket;
-
-let seq = 0;
-
-function receive(socket: Socket, payload: object, session: string | null = "s1"): void {
-  seq += 1;
-  act(() => socket().receive({ seq, session, workspace: session && "w1", payload }));
-}
 
 function fakeClipboard(refusal: Error | null = null): Clipboard & { written: string[] } {
   const written: string[] = [];
@@ -34,26 +23,7 @@ function fakeClipboard(refusal: Error | null = null): Clipboard & { written: str
 }
 
 function viewing(clipboard: Clipboard = fakeClipboard()): Socket {
-  const fakes = fakeDeps();
-  let made = 0;
-  const newId = () => {
-    made += 1;
-    return `c${made}`;
-  };
-  const start = () =>
-    startLink({ url: "wss://cp/", version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
-  render(<App startLink={start} clock={fakes.clock} newId={newId} clipboard={clipboard} />);
-  const socket = () => fakes.sockets.last;
-  act(() => socket().open());
-  receive(socket, { type: "welcome", command_id: "h1", server_version: "1.2" }, null);
-  const workspaces = [
-    { id: "w1", label: "mine", sessions: [{ id: "s1", name: "today", active: true }] },
-  ];
-  receive(socket, { type: "catalog", agents: [], lanes: [], triggers: [], workspaces }, null);
-  fireEvent.keyDown(document.body, { key: "Enter" });
-  fireEvent.keyDown(document.body, { key: "Enter" });
-  receive(socket, { type: "snapshot", session: { id: "s1", name: "today" } });
-  return socket;
+  return openSession({ props: { clipboard } }).socket;
 }
 
 const WHEN = "2026-10-25T12:00:00Z";

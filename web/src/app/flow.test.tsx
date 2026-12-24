@@ -1,34 +1,21 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import type { Preferences } from "../link/preferences";
 import type { TaskState } from "../protocol";
 import { FLOW_WINDOW_KEY } from "../state/flow";
-import { type FakeClock, FakePreferences, type FakeSockets, fakeDeps } from "../testing/fakes";
+import { openSession, receive, type Socket } from "../testing/app";
+import { FakePreferences } from "../testing/fakes";
 import { WORKSPACE_ROLES } from "../testing/tabs";
 import { selectFlowTasks } from "../view/flow/filters";
 import type { TaskStatus } from "../view/tasks";
-import { App } from "./App";
-import { startLink } from "./connect";
 
 vi.mock("../view/flow/filters", async (importActual) => {
   const actual = await importActual<typeof import("../view/flow/filters")>();
   return { ...actual, selectFlowTasks: vi.fn(actual.selectFlowTasks) };
 });
 
-let seq = 0;
-
-interface Fakes {
-  readonly sockets: FakeSockets;
-  readonly clock: FakeClock;
-}
-
-function receive(fakes: Fakes, payload: object, session: string | null = "s1"): void {
-  seq += 1;
-  act(() => fakes.sockets.last.receive({ seq, session, workspace: session && "w1", payload }));
-}
-
-function greetLink(fakes: Fakes): void {
-  act(() => fakes.sockets.last.open());
-  receive(fakes, { type: "welcome", command_id: "h1", server_version: "1.2" }, null);
+function greetLink(socket: Socket): void {
+  act(() => socket().open());
+  receive(socket, { type: "welcome", command_id: "h1", server_version: "1.2" }, null);
 }
 
 const TASKS: TaskState[] = [
@@ -46,37 +33,15 @@ const TASKS: TaskState[] = [
 function viewing(
   tasks: readonly TaskState[] = TASKS,
   preferences: Preferences = new FakePreferences(),
-): Fakes {
-  const fakes = fakeDeps();
-  const start = () =>
-    startLink({ url: "wss://cp/", version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
-  render(
-    <App startLink={start} clock={fakes.clock} newId={() => "c1"} preferences={preferences} />,
-  );
-  greetLink(fakes);
-  receive(
-    fakes,
-    {
-      type: "catalog",
-      agents: [],
-      lanes: [],
-      triggers: [],
-      workspaces: [
-        {
-          id: "w1",
-          label: "mine",
-          sessions: [{ id: "s1", name: "today", active: true }],
-          agents: WORKSPACE_ROLES,
-        },
-      ],
-    },
-    null,
-  );
-  fireEvent.keyDown(document.body, { key: "Enter" });
-  fireEvent.keyDown(document.body, { key: "Enter" });
-  receive(fakes, { type: "snapshot", session: { id: "s1", name: "today" }, tasks });
-  return fakes;
+) {
+  return openSession({
+    workspace: { agents: WORKSPACE_ROLES },
+    snapshot: { tasks },
+    props: { preferences },
+  });
 }
+
+type Served = ReturnType<typeof viewing>;
 
 function spend(agentId: string): object {
   return {
@@ -183,14 +148,14 @@ test("a session with no tasks says to ask the planner for some", () => {
 });
 
 test("while the link reconnects Flow keeps its state, dimmed, and undims on reconnect", () => {
-  const fakes = viewing();
+  const served = viewing();
   press("v", true);
 
-  act(() => fakes.sockets.last.closeWith(1006));
+  act(() => served.socket().closeWith(1006));
   expect((findFlow() as HTMLElement).getAttribute("aria-busy")).toBe("true");
   expect(listLines()).toEqual(["8", "7"]);
-  act(() => fakes.clock.runNext());
-  greetLink(fakes);
+  act(() => served.clock.runNext());
+  greetLink(served.socket);
 
   expect((findFlow() as HTMLElement).getAttribute("aria-busy")).toBe("false");
 });
@@ -223,8 +188,8 @@ test("enter with the panel hidden by ctrl+b shows it on task 8's row", () => {
 });
 
 test("back in the conversation, task 8's header entry is marked", () => {
-  const fakes = viewing(TASKS, keepSession());
-  receive(fakes, { type: "task_started", task_id: "8" });
+  const served = viewing(TASKS, keepSession());
+  receive(served.socket, { type: "task_started", task_id: "8" });
   press("v", true);
   fireEvent.click(screen.getByRole("region", { name: "Flow" }));
   press("j");
@@ -237,25 +202,25 @@ test("back in the conversation, task 8's header entry is marked", () => {
 });
 
 test("a transcript event or an agent's call or spend leaves Flow's tasks be, while a task change redoes them", () => {
-  const fakes = viewing();
-  receive(fakes, { type: "agent_started", agent_id: "a8", role: "coder", task_id: "8" });
+  const served = viewing();
+  receive(served.socket, { type: "agent_started", agent_id: "a8", role: "coder", task_id: "8" });
   press("v", true);
   vi.mocked(selectFlowTasks).mockClear();
 
-  receive(fakes, { type: "assistant_message", agent_id: "a8", turn_id: "t1", text: "hm" });
-  receive(fakes, {
+  receive(served.socket, { type: "assistant_message", agent_id: "a8", turn_id: "t1", text: "hm" });
+  receive(served.socket, {
     type: "agent_request",
     agent_id: "a8",
     request_id: "r1",
     tool: "get_task",
     arguments: {},
   });
-  receive(fakes, spend("a8"));
+  receive(served.socket, spend("a8"));
 
   expect(selectFlowTasks).not.toHaveBeenCalled();
-  receive(fakes, { type: "agent_started", agent_id: "a9", role: "coder", task_id: "9" });
+  receive(served.socket, { type: "agent_started", agent_id: "a9", role: "coder", task_id: "9" });
   expect(selectFlowTasks).toHaveBeenCalledTimes(1);
-  receive(fakes, { type: "task_changed", task: { ...TASKS[1], status: "error" } });
+  receive(served.socket, { type: "task_changed", task: { ...TASKS[1], status: "error" } });
   expect(selectFlowTasks).toHaveBeenCalledTimes(2);
   expect(listLines()).toEqual(["8", "7"]);
 });
@@ -325,10 +290,10 @@ test("j and k in Flow scroll the task list to the selected row, leaving the list
 });
 
 test("while the link reconnects Flow shows the reconnecting banner beside it", () => {
-  const fakes = viewing();
+  const served = viewing();
   press("v", true);
 
-  act(() => fakes.sockets.last.closeWith(1006));
+  act(() => served.socket().closeWith(1006));
 
   expect(findFlow()).not.toBeNull();
   expect(screen.getByRole("status").textContent).toBe("Reconnecting to wss://cp/…");
@@ -378,8 +343,8 @@ test("on Trace, j steps through the waterfall's order and a click on a bar selec
 });
 
 test("while a span is open, Trace's waterfall runs on to now with the clock", () => {
-  const fakes = viewing(TIMED);
-  fakes.clock.time = Date.parse("2026-12-09T10:20:00Z");
+  const served = viewing(TIMED);
+  served.clock.time = Date.parse("2026-12-09T10:20:00Z");
   press("v", true);
   press("3");
   const width = () =>
@@ -388,13 +353,13 @@ test("while a span is open, Trace's waterfall runs on to now with the clock", ()
       ?.getAttribute("width");
   const before = width();
 
-  act(() => fakes.clock.advance(60 * 60_000));
+  act(() => served.clock.advance(60 * 60_000));
 
   expect(width()).not.toBe(before);
 });
 
-function countTraceTicks(fakes: Fakes): number {
-  return fakes.clock.pendingDelays().filter((delay) => delay === 5_000).length;
+function countTraceTicks({ clock }: Served): number {
+  return clock.pendingDelays().filter((delay) => delay === 5_000).length;
 }
 
 /** Session is the window where Metro runs its lines in task order. */
@@ -403,24 +368,24 @@ function keepSession(): FakePreferences {
 }
 
 test("in Session, Trace ticks only while its drawing has a span open, and Metro never, building Flow's tasks once a change", () => {
-  const fakes = viewing(TIMED, keepSession());
+  const served = viewing(TIMED, keepSession());
   press("v", true);
   press("3");
-  expect(countTraceTicks(fakes)).toBe(1);
+  expect(countTraceTicks(served)).toBe(1);
   vi.mocked(selectFlowTasks).mockClear();
 
-  receive(fakes, {
+  receive(served.socket, {
     type: "task_changed",
     task: { ...TIMED[2], status: "completed", ended_at: "2026-12-09T10:15:00Z" },
   });
 
   expect(selectFlowTasks).toHaveBeenCalledTimes(1);
-  expect(countTraceTicks(fakes)).toBe(0);
+  expect(countTraceTicks(served)).toBe(0);
   press("2");
-  receive(fakes, { type: "task_changed", task: TIMED[2] });
-  expect(countTraceTicks(fakes)).toBe(0);
+  receive(served.socket, { type: "task_changed", task: TIMED[2] });
+  expect(countTraceTicks(served)).toBe(0);
   press("3");
-  expect(countTraceTicks(fakes)).toBe(1);
+  expect(countTraceTicks(served)).toBe(1);
 });
 
 test("in Session, while the only open task draws no span, Trace's waterfall stands still", () => {
@@ -437,8 +402,8 @@ test("in Session, while the only open task draws no span, Trace's waterfall stan
     started_at: "2026-12-09T10:16:00Z",
     task: { prompt: "Review #99", role: "bugs-reviewer" },
   };
-  const fakes = viewing([...ended, stray], keepSession());
-  fakes.clock.time = Date.parse("2026-12-09T10:20:00Z");
+  const served = viewing([...ended, stray], keepSession());
+  served.clock.time = Date.parse("2026-12-09T10:20:00Z");
   press("v", true);
   press("3");
   const width = () =>
@@ -447,7 +412,7 @@ test("in Session, while the only open task draws no span, Trace's waterfall stan
       ?.getAttribute("width");
   const before = width();
 
-  act(() => fakes.clock.advance(60 * 60_000));
+  act(() => served.clock.advance(60 * 60_000));
 
   expect(width()).toBe(before);
 });
@@ -522,30 +487,30 @@ test("clicking the landed spoke shows the Landed card, and selecting a spoke clo
   expect(findHighlighted()).toBe("12");
 });
 
-function openLandedCard(): Fakes {
-  const fakes = viewing([...listTasks(10, "completed"), ...listTasks(8, "running", 11)]);
-  receive(fakes, { type: "agent_started", agent_id: "a12", role: "coder", task_id: "12" });
+function openLandedCard(): Served {
+  const served = viewing([...listTasks(10, "completed"), ...listTasks(8, "running", 11)]);
+  receive(served.socket, { type: "agent_started", agent_id: "a12", role: "coder", task_id: "12" });
   press("v", true);
   press("1");
   fireEvent.click(findSpoke("landed"));
   vi.mocked(selectFlowTasks).mockClear();
-  return fakes;
+  return served;
 }
 
 test("while the Landed card is open, an agent's call or spend leaves its tasks be, while a task change redoes them", () => {
-  const fakes = openLandedCard();
+  const served = openLandedCard();
 
-  receive(fakes, {
+  receive(served.socket, {
     type: "agent_request",
     agent_id: "a12",
     request_id: "r1",
     tool: "get_task",
     arguments: {},
   });
-  receive(fakes, spend("a12"));
+  receive(served.socket, spend("a12"));
 
   expect(selectFlowTasks).not.toHaveBeenCalled();
-  receive(fakes, {
+  receive(served.socket, {
     type: "task_changed",
     task: { ...listTasks(1, "running", 12)[0], status: "completed" },
   });
@@ -553,9 +518,9 @@ test("while the Landed card is open, an agent's call or spend leaves its tasks b
 });
 
 test("while the Landed card is open, an agent starting on another task redoes Flow's tasks once for the drawing and the card", () => {
-  const fakes = openLandedCard();
+  const served = openLandedCard();
 
-  receive(fakes, { type: "agent_started", agent_id: "a13", role: "coder", task_id: "13" });
+  receive(served.socket, { type: "agent_started", agent_id: "a13", role: "coder", task_id: "13" });
 
   expect(selectFlowTasks).toHaveBeenCalledTimes(1);
   expect(within(findLandedCard() as HTMLElement).getAllByRole("button")).toHaveLength(10);
@@ -563,16 +528,16 @@ test("while the Landed card is open, an agent starting on another task redoes Fl
 
 test("while Live, every tab ticks with the clock; choosing Session keeps it and stops Metro's", () => {
   const preferences = new FakePreferences();
-  const fakes = viewing(TASKS, preferences);
+  const served = viewing(TASKS, preferences);
   press("v", true);
   const live = within(screen.getByRole("group", { name: "Window" })).getByRole("button", {
     name: "Live",
   });
 
   expect(live.getAttribute("aria-pressed")).toBe("true");
-  expect(countTraceTicks(fakes)).toBe(1);
+  expect(countTraceTicks(served)).toBe(1);
   fireEvent.click(screen.getByRole("button", { name: "Session" }));
 
   expect(preferences.read(FLOW_WINDOW_KEY)).toBe("session");
-  expect(countTraceTicks(fakes)).toBe(0);
+  expect(countTraceTicks(served)).toBe(0);
 });

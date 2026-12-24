@@ -1,21 +1,15 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { type ReactNode, StrictMode } from "react";
-import { FakeMedia, FakePreferences, type FakeSocket, fakeDeps } from "../testing/fakes";
+import { greetApp, pickFirstSession, receive, type Socket, TODAY } from "../testing/app";
+import { FakeMedia, FakePreferences, fakeDeps } from "../testing/fakes";
 import { App } from "./App";
 import { startLink } from "./connect";
-
-type Socket = () => FakeSocket;
 
 const DARK = "(prefers-color-scheme: dark)";
 const NARROW = "(width < 1100px)";
 const NARROWEST = "(width < 760px)";
 
-let seq = 0;
-
-function receive(socket: Socket, payload: object, session: string | null = "s1"): void {
-  seq += 1;
-  act(() => socket().receive({ seq, session, workspace: session && "w1", payload }));
-}
+const CATALOG = { workspaces: [{ id: "w1", label: "mine", sessions: [TODAY] }] };
 
 function openApp(
   preferences = new FakePreferences(),
@@ -41,17 +35,8 @@ function openApp(
 
 function openWelcomed(preferences?: FakePreferences, media?: FakeMedia): Socket {
   const socket = openApp(preferences, media);
-  greetApp(socket);
+  greetApp(socket, CATALOG);
   return socket;
-}
-
-function greetApp(socket: Socket): void {
-  act(() => socket().open());
-  receive(socket, { type: "welcome", command_id: "h1", server_version: "1.2" }, null);
-  const workspaces = [
-    { id: "w1", label: "mine", sessions: [{ id: "s1", name: "today", active: true }] },
-  ];
-  receive(socket, { type: "catalog", agents: [], lanes: [], triggers: [], workspaces }, null);
 }
 
 function viewing(preferences?: FakePreferences, media?: FakeMedia): Socket {
@@ -61,8 +46,7 @@ function viewing(preferences?: FakePreferences, media?: FakeMedia): Socket {
 }
 
 function pickSession(socket: Socket): void {
-  fireEvent.keyDown(document.body, { key: "Enter" });
-  fireEvent.keyDown(document.body, { key: "Enter" });
+  pickFirstSession();
   receive(socket, { type: "snapshot", session: { id: "s1", name: "today" } });
 }
 
@@ -231,7 +215,7 @@ test("reconnecting below 1100px hides the sidebar again, as a reload does", () =
   fireEvent.click(findNavButton("Disconnect"));
   fireEvent.click(screen.getByRole("button", { name: "Reconnect" }));
 
-  greetApp(socket);
+  greetApp(socket, CATALOG);
   pickSession(socket);
 
   expect(screen.queryByRole("complementary", { name: "Sidebar" })).toBeNull();
@@ -243,7 +227,7 @@ test("reconnecting above 1100px shows the sidebar", () => {
   fireEvent.click(findNavButton("Disconnect"));
   fireEvent.click(screen.getByRole("button", { name: "Reconnect" }));
 
-  greetApp(socket);
+  greetApp(socket, CATALOG);
   pickSession(socket);
 
   expect(screen.getByRole("complementary", { name: "Sidebar" })).toBeTruthy();
@@ -252,7 +236,7 @@ test("reconnecting above 1100px shows the sidebar", () => {
 test("loading below 1100px in StrictMode hides the sidebar, and narrowing twice keeps it hidden", () => {
   const media = new FakeMedia({ [NARROW]: true });
   const socket = openApp(undefined, media, (app) => <StrictMode>{app}</StrictMode>);
-  greetApp(socket);
+  greetApp(socket, CATALOG);
   pickSession(socket);
   expect(screen.queryByRole("complementary", { name: "Sidebar" })).toBeNull();
 

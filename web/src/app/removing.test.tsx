@@ -1,15 +1,8 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { type FakeSocket, fakeDeps } from "../testing/fakes";
-import { App } from "./App";
-import { startLink } from "./connect";
-
-type Socket = () => FakeSocket;
-
-let seq = 0;
+import { fireEvent, screen, within } from "@testing-library/react";
+import { receive as receiveFrom, type Socket, serveApp, TODAY } from "../testing/app";
 
 function receive(socket: Socket, payload: object, workspace: string | null = null): void {
-  seq += 1;
-  act(() => socket().receive({ seq, session: null, workspace, payload }));
+  receiveFrom(socket, payload, null, workspace);
 }
 
 const MINE = { id: "w1", label: "mine", path: "/src/mine", sessions: [] };
@@ -18,23 +11,6 @@ const CLONED = { id: "w7", label: "y", path: "/var/clones/y", managed: true, ses
 
 function catalog(...workspaces: object[]): object {
   return { type: "catalog", agents: [], lanes: [], triggers: [], workspaces };
-}
-
-function serveApp(...workspaces: object[]): Socket {
-  const fakes = fakeDeps();
-  let made = 0;
-  const newId = () => {
-    made += 1;
-    return `c${made}`;
-  };
-  const start = () =>
-    startLink({ url: "wss://cp/", version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
-  render(<App startLink={start} clock={fakes.clock} newId={newId} />);
-  const socket = () => fakes.sockets.last;
-  act(() => socket().open());
-  receive(socket, { type: "welcome", command_id: "h1", server_version: "1.2" });
-  receive(socket, catalog(...workspaces));
-  return socket;
 }
 
 function press(init: object, target: Element = document.body): void {
@@ -71,7 +47,7 @@ function listRowLabels(): string[] {
 }
 
 test("x on app, then enter on Keep its sessions, sends RemoveWorkspace of app", () => {
-  const socket = serveApp(MINE, APP);
+  const socket = serveApp(catalog(MINE, APP)).socket;
 
   removeRow(1);
   expect(findQuestion("app").textContent).toContain(
@@ -93,7 +69,7 @@ test("x on app, then enter on Keep its sessions, sends RemoveWorkspace of app", 
 });
 
 test("enter on Delete its sessions too sends RemoveWorkspace with purge", () => {
-  const socket = serveApp(MINE, APP);
+  const socket = serveApp(catalog(MINE, APP)).socket;
 
   removeRow(1);
   press({ key: "Enter" }, findChoice("app", "Delete its sessions too"));
@@ -104,7 +80,7 @@ test("enter on Delete its sessions too sends RemoveWorkspace with purge", () => 
 });
 
 test("removing a clone orbit made names its directory, which deleting its sessions deletes", () => {
-  const socket = serveApp(MINE, CLONED);
+  const socket = serveApp(catalog(MINE, CLONED)).socket;
 
   removeRow(1);
   fireEvent.click(
@@ -121,7 +97,7 @@ test.each([
   ["esc on the page", () => press({ key: "Escape" })],
   ["Cancel", () => fireEvent.click(findChoice("app", "Cancel"))],
 ])("%s removes nothing, back in the picker", (_, cancel) => {
-  const socket = serveApp(MINE, APP);
+  const socket = serveApp(catalog(MINE, APP)).socket;
 
   removeRow(1);
   cancel();
@@ -132,7 +108,7 @@ test.each([
 });
 
 test("a busy refusal shows under the list, with why", () => {
-  const socket = serveApp(MINE, APP);
+  const socket = serveApp(catalog(MINE, APP)).socket;
 
   removeRow(1);
   press({ key: "Enter" }, findChoice("app", "Keep its sessions"));
@@ -154,7 +130,7 @@ test("a busy refusal shows under the list, with why", () => {
 });
 
 test("removing the workspace the app is on leaves the picker open, where esc does nothing", () => {
-  const socket = serveApp({ ...MINE, sessions: [{ id: "s1", name: "today", active: true }] }, APP);
+  const socket = serveApp(catalog({ ...MINE, sessions: [TODAY] }, APP)).socket;
   press({ key: "Enter" });
   press({ key: "Enter" });
   receive(socket, { type: "snapshot", session: { id: "s1", name: "today" } }, "w1");
@@ -177,7 +153,7 @@ test("removing the workspace the app is on leaves the picker open, where esc doe
 });
 
 test("x on the Add a path or URL… row does nothing", () => {
-  const socket = serveApp(MINE);
+  const socket = serveApp(catalog(MINE)).socket;
 
   removeRow(1);
 
@@ -186,7 +162,7 @@ test("x on the Add a path or URL… row does nothing", () => {
 });
 
 test("a workspace row's Remove button asks whether to stop serving it", () => {
-  serveApp(MINE, APP);
+  serveApp(catalog(MINE, APP));
 
   const dialog = screen.getByRole("dialog", { name: "Workspaces" });
   const [, appRemove] = within(dialog).getAllByRole("button", { name: "Remove" });

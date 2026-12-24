@@ -1,24 +1,13 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { type FakeSocket, fakeDeps } from "../testing/fakes";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { pickFirstSession, receive, type Socket, serveApp } from "../testing/app";
 import { FakeResizeObserver } from "../testing/resize";
 import { role, WORKSPACE_ROLES } from "../testing/tabs";
 import { findCollapse } from "../view/browsing";
-import { App } from "./App";
-import { startLink } from "./connect";
 
 vi.mock("../view/browsing", async (importActual) => {
   const actual = await importActual<typeof import("../view/browsing")>();
   return { ...actual, findCollapse: vi.fn(actual.findCollapse) };
 });
-
-type Socket = () => FakeSocket;
-
-let seq = 0;
-
-function receive(socket: Socket, payload: object, session: string | null = "s1"): void {
-  seq += 1;
-  act(() => socket().receive({ seq, session, workspace: session && "w1", payload }));
-}
 
 interface Served {
   readonly roles?: readonly object[];
@@ -61,21 +50,8 @@ function snapshot(socket: Socket, busy: object = {}, ...payloads: object[]): voi
 }
 
 function viewing(served: Served = {}, busy: object = {}, ...payloads: object[]): Socket {
-  const fakes = fakeDeps();
-  const start = () =>
-    startLink({ url: "wss://cp/", version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
-  let count = 0;
-  const newId = () => {
-    count += 1;
-    return `c${count}`;
-  };
-  render(<App startLink={start} clock={fakes.clock} newId={newId} />);
-  const socket = () => fakes.sockets.last;
-  act(() => socket().open());
-  receive(socket, { type: "welcome", command_id: "h1", server_version: "1.2" }, null);
-  receive(socket, catalog(served), null);
-  fireEvent.keyDown(document.body, { key: "Enter" });
-  fireEvent.keyDown(document.body, { key: "Enter" });
+  const { socket } = serveApp(catalog(served));
+  pickFirstSession();
   snapshot(socket, busy, ...payloads);
   return socket;
 }
@@ -281,9 +257,8 @@ test("a message sent on another session leaves who answers in the lane alone", (
 
 test("a message sent on another workspace leaves who answers in the lane alone", () => {
   const socket = viewingHelper();
-  seq += 1;
   const payload = { type: "message_sent", agent: "planner", command_id: "x", text: "go" };
-  act(() => socket().receive({ seq, session: "s1", workspace: "w2", payload }));
+  receive(socket, payload, "s1", "w2");
   receive(socket, { type: "busy_changed", lane: "planner", busy: true });
 
   sendToHelper();

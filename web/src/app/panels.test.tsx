@@ -1,49 +1,11 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { type FakeClock, type FakeSocket, fakeDeps } from "../testing/fakes";
+import { act, fireEvent, screen, within } from "@testing-library/react";
+import { openSession, receive } from "../testing/app";
+import type { FakeClock } from "../testing/fakes";
 import { WORKSPACE_ROLES } from "../testing/tabs";
 import { NO_STEPS_NOTE } from "../view/panels";
-import { App } from "./App";
-import { startLink } from "./connect";
 
-type Socket = () => FakeSocket;
-
-let seq = 0;
-
-function receive(socket: Socket, payload: object, session: string | null = "s1"): void {
-  seq += 1;
-  act(() => socket().receive({ seq, session, workspace: session && "w1", payload }));
-}
-
-function viewing(extra: object = {}): { socket: Socket; clock: FakeClock } {
-  const fakes = fakeDeps();
-  const start = () =>
-    startLink({ url: "wss://cp/", version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
-  render(<App startLink={start} clock={fakes.clock} newId={() => "c1"} />);
-  const socket = () => fakes.sockets.last;
-  act(() => socket().open());
-  receive(socket, { type: "welcome", command_id: "h1", server_version: "1.2" }, null);
-  receive(
-    socket,
-    {
-      type: "catalog",
-      agents: [],
-      lanes: [],
-      triggers: [],
-      workspaces: [
-        {
-          id: "w1",
-          label: "mine",
-          sessions: [{ id: "s1", name: "today", active: true }],
-          agents: WORKSPACE_ROLES,
-        },
-      ],
-    },
-    null,
-  );
-  fireEvent.keyDown(document.body, { key: "Enter" });
-  fireEvent.keyDown(document.body, { key: "Enter" });
-  receive(socket, { type: "snapshot", session: { id: "s1", name: "today" }, ...extra });
-  return { socket, clock: fakes.clock };
+function viewing(snapshot: object = {}) {
+  return openSession({ workspace: { agents: WORKSPACE_ROLES }, snapshot });
 }
 
 function panel(name: string): HTMLElement {

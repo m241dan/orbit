@@ -1,55 +1,12 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { type FakeSocket, fakeDeps } from "../testing/fakes";
+import { act, fireEvent, screen, within } from "@testing-library/react";
+import { openSession, receive, type Socket, TODAY } from "../testing/app";
 import { WORKSPACE_ROLES } from "../testing/tabs";
-import { App } from "./App";
-import { startLink } from "./connect";
-
-type Socket = () => FakeSocket;
-
-let seq = 0;
-
-function receive(socket: Socket, payload: object, session: string | null = "s1"): void {
-  seq += 1;
-  act(() => socket().receive({ seq, session, workspace: session && "w1", payload }));
-}
 
 const HOLD = { set: "stress", commit: "abc", reason: "Stress failed" };
 
-function viewing(extra: object = {}, summary: object = {}): Socket {
-  const fakes = fakeDeps();
-  const start = () =>
-    startLink({ url: "wss://cp/", version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
-  let count = 0;
-  const newId = () => {
-    count += 1;
-    return `c${count}`;
-  };
-  render(<App startLink={start} clock={fakes.clock} newId={newId} />);
-  const socket = () => fakes.sockets.last;
-  act(() => socket().open());
-  receive(socket, { type: "welcome", command_id: "h1", server_version: "1.2" }, null);
-  receive(
-    socket,
-    {
-      type: "catalog",
-      agents: [],
-      lanes: [],
-      triggers: [],
-      workspaces: [
-        {
-          id: "w1",
-          label: "mine",
-          sessions: [{ id: "s1", name: "today", active: true, ...summary }],
-          agents: WORKSPACE_ROLES,
-        },
-      ],
-    },
-    null,
-  );
-  fireEvent.keyDown(document.body, { key: "Enter" });
-  fireEvent.keyDown(document.body, { key: "Enter" });
-  receive(socket, { type: "snapshot", session: { id: "s1", name: "today" }, ...extra });
-  return socket;
+function viewing(snapshot: object = {}, summary: object = {}): Socket {
+  const workspace = { sessions: [{ ...TODAY, ...summary }], agents: WORKSPACE_ROLES };
+  return openSession({ workspace, snapshot }).socket;
 }
 
 function hold(letter: string, held: "ctrl" | "alt" = "ctrl", target: Element = document.body) {

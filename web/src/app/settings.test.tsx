@@ -1,18 +1,7 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import type { CommandEnvelope } from "../protocol";
-import { type FakeSocket, fakeDeps } from "../testing/fakes";
+import { openSession, receive, type Socket } from "../testing/app";
 import { WORKSPACE_ROLES } from "../testing/tabs";
-import { App } from "./App";
-import { startLink } from "./connect";
-
-type Socket = () => FakeSocket;
-
-let seq = 0;
-
-function receive(socket: Socket, payload: object, session: string | null = "s1"): void {
-  seq += 1;
-  act(() => socket().receive({ seq, session, workspace: session && "w1", payload }));
-}
 
 const CHOICES = {
   model_choices: ["fable", "sonnet", "custom"],
@@ -28,22 +17,8 @@ const SNAPSHOT = {
   planner_depth_default: "product",
 };
 
-function viewing(extra: object = SNAPSHOT): Socket {
-  const fakes = fakeDeps();
-  const start = () =>
-    startLink({ url: "wss://cp/", version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
-  let id = 0;
-  render(<App startLink={start} clock={fakes.clock} newId={() => `c${++id}`} />);
-  const socket = () => fakes.sockets.last;
-  act(() => socket().open());
-  receive(socket, { type: "welcome", command_id: "h1", server_version: "1.2" }, null);
-  const session = { id: "s1", name: "today", active: true };
-  const workspaces = [{ id: "w1", label: "mine", sessions: [session], agents: WORKSPACE_ROLES }];
-  receive(socket, { type: "catalog", agents: [], lanes: [], triggers: [], workspaces }, null);
-  fireEvent.keyDown(document.body, { key: "Enter" });
-  fireEvent.keyDown(document.body, { key: "Enter" });
-  receive(socket, { type: "snapshot", session, ...extra });
-  return socket;
+function viewing(snapshot: object = SNAPSHOT): Socket {
+  return openSession({ workspace: { agents: WORKSPACE_ROLES }, snapshot }).socket;
 }
 
 function ctrl(letter: string, target: Element = document.body): void {

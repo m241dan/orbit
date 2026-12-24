@@ -1,9 +1,7 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import type { Clipboard } from "../link/clipboard";
-import { type FakeClock, type FakeSocket, fakeDeps } from "../testing/fakes";
+import { openSession, receive } from "../testing/app";
 import { detailBody, readDetailDiff, readDetailHead } from "../view/detail";
-import { App } from "./App";
-import { startLink } from "./connect";
 
 vi.mock("../view/detail", async (importActual) => {
   const actual = await importActual<typeof import("../view/detail")>();
@@ -14,15 +12,6 @@ vi.mock("../view/detail", async (importActual) => {
     readDetailHead: vi.fn(actual.readDetailHead),
   };
 });
-
-type Socket = () => FakeSocket;
-
-let seq = 1000;
-
-function receive(socket: Socket, payload: object, session: string | null = "s1"): void {
-  seq += 1;
-  act(() => socket().receive({ seq, session, workspace: session && "w1", payload }));
-}
 
 function fakeClipboard(refusal: Error | null = null): Clipboard & { written: string[] } {
   const written: string[] = [];
@@ -37,45 +26,15 @@ function fakeClipboard(refusal: Error | null = null): Clipboard & { written: str
   };
 }
 
-interface Viewed {
-  readonly socket: Socket;
-  readonly clock: FakeClock;
-  readonly clipboard: ReturnType<typeof fakeClipboard>;
-}
-
-function viewing(payloads: readonly object[], clipboard = fakeClipboard()): Viewed {
-  const fakes = fakeDeps();
-  const start = () =>
-    startLink({ url: "wss://cp/", version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
-  render(<App startLink={start} clock={fakes.clock} newId={() => "c1"} clipboard={clipboard} />);
-  const socket = () => fakes.sockets.last;
-  act(() => socket().open());
-  receive(socket, { type: "welcome", command_id: "h1", server_version: "1.2" }, null);
-  receive(
-    socket,
-    {
-      type: "catalog",
-      agents: [],
-      lanes: [],
-      triggers: [],
-      workspaces: [
-        { id: "w1", label: "mine", sessions: [{ id: "s1", name: "today", active: true }] },
-      ],
+function viewing(payloads: readonly object[], clipboard = fakeClipboard()) {
+  const served = openSession({
+    snapshot: {
+      agents: [{ agent_id: "agent-3", role: "coder", task_id: "8" }],
+      transcript: payloads.map((payload, index) => ({ seq: 101 + index, session: "s1", payload })),
     },
-    null,
-  );
-  fireEvent.keyDown(document.body, { key: "Enter" });
-  fireEvent.keyDown(document.body, { key: "Enter" });
-  receive(socket, {
-    type: "snapshot",
-    session: { id: "s1", name: "today" },
-    agents: [{ agent_id: "agent-3", role: "coder", task_id: "8" }],
-    busy: {},
-    tasks: [],
-    steps: [],
-    transcript: payloads.map((payload, index) => ({ seq: 101 + index, session: "s1", payload })),
+    props: { clipboard },
   });
-  return { socket, clock: fakes.clock, clipboard };
+  return { ...served, clipboard };
 }
 
 function calling(name: string, args: object, id = "k1"): object {

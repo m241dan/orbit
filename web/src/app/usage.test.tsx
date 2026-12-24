@@ -1,11 +1,7 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { type FakeClock, type FakeSocket, fakeDeps } from "../testing/fakes";
+import { act, fireEvent, screen, within } from "@testing-library/react";
+import { pickFirstSession, receive, serveApp, TODAY } from "../testing/app";
 import { WORKSPACE_ROLES } from "../testing/tabs";
 import { OPEN_SPENDING_LABEL, SPENDING_TITLE } from "../view/spend";
-import { App } from "./App";
-import { startLink } from "./connect";
-
-type Socket = () => FakeSocket;
 
 const MORNING = new Date(2026, 9, 16, 9, 0).getTime();
 
@@ -13,29 +9,19 @@ function local(day: number, hour: number, minute: number): string {
   return new Date(2026, 9, day, hour, minute).toISOString();
 }
 
-let seq = 0;
-
-function receive(socket: Socket, payload: object, session: string | null = "s1"): void {
-  seq += 1;
-  act(() => socket().receive({ seq, session, workspace: session && "w1", payload }));
-}
-
-function viewing(extra: object = {}, summary: object = {}): { socket: Socket; clock: FakeClock } {
-  const fakes = fakeDeps();
-  fakes.clock.time = MORNING;
-  const start = () =>
-    startLink({ url: "wss://cp/", version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
-  render(<App startLink={start} clock={fakes.clock} newId={() => "c1"} />);
-  const socket = () => fakes.sockets.last;
-  act(() => socket().open());
-  receive(socket, { type: "welcome", command_id: "h1", server_version: "1.2" }, null);
-  const session = { id: "s1", name: "today", active: true, ...summary };
-  const workspaces = [{ id: "w1", label: "mine", sessions: [session], agents: WORKSPACE_ROLES }];
-  receive(socket, { type: "catalog", agents: [], lanes: [], triggers: [], workspaces }, null);
-  fireEvent.keyDown(document.body, { key: "Enter" });
-  fireEvent.keyDown(document.body, { key: "Enter" });
-  receive(socket, { type: "snapshot", session: { id: "s1", name: "today" }, ...extra });
-  return { socket, clock: fakes.clock };
+function viewing(snapshot: object = {}, summary: object = {}) {
+  const sessions = [{ ...TODAY, ...summary }];
+  const served = serveApp({
+    workspaces: [{ id: "w1", label: "mine", sessions, agents: WORKSPACE_ROLES }],
+  });
+  served.clock.time = MORNING;
+  pickFirstSession();
+  receive(served.socket, {
+    type: "snapshot",
+    session: { id: "s1", name: "today" },
+    ...snapshot,
+  });
+  return served;
 }
 
 function usagePanel(): HTMLElement {

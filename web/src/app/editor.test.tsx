@@ -1,19 +1,8 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import type { CommandEnvelope, TaskState } from "../protocol";
-import { type FakeSocket, fakeDeps } from "../testing/fakes";
+import { openSession, receive, type Socket } from "../testing/app";
 import { TASK_SKILLS_HELP } from "../view/taskEditor";
 import type { TaskStatus } from "../view/tasks";
-import { App } from "./App";
-import { startLink } from "./connect";
-
-type Socket = () => FakeSocket;
-
-let seq = 1000;
-
-function receive(socket: Socket, payload: object, session: string | null = "s1"): void {
-  seq += 1;
-  act(() => socket().receive({ seq, session, workspace: session && "w1", payload }));
-}
 
 function task(
   id: string,
@@ -48,50 +37,15 @@ const AGENTS = [
 ];
 
 function viewing(tasks: readonly TaskState[] = TASKS): Socket {
-  const fakes = fakeDeps();
-  const start = () =>
-    startLink({ url: "wss://cp/", version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
-  let made = 0;
-  const newId = () => {
-    made += 1;
-    return `c${made}`;
-  };
-  render(<App startLink={start} clock={fakes.clock} newId={newId} />);
-  const socket = () => fakes.sockets.last;
-  act(() => socket().open());
-  receive(socket, { type: "welcome", command_id: "h1", server_version: "1.2" }, null);
-  receive(
-    socket,
-    {
-      type: "catalog",
-      agents: [],
-      lanes: [],
-      triggers: [],
-      workspaces: [
-        {
-          id: "w1",
-          label: "mine",
-          sessions: [{ id: "s1", name: "today", active: true }],
-          agents: AGENTS,
-        },
-      ],
+  return openSession({
+    workspace: { agents: AGENTS },
+    snapshot: {
+      tasks,
+      settings: { model: "opus", workspace_level: "none", web: false, effort: "max" },
+      model_choices: ["opus", "sonnet"],
+      model_ids: { opus: "claude-opus-5-5", sonnet: "claude-sonnet-5-5" },
     },
-    null,
-  );
-  press("Enter");
-  press("Enter");
-  receive(socket, {
-    type: "snapshot",
-    session: { id: "s1", name: "today" },
-    agents: [],
-    busy: {},
-    tasks,
-    steps: [],
-    settings: { model: "opus", workspace_level: "none", web: false, effort: "max" },
-    model_choices: ["opus", "sonnet"],
-    model_ids: { opus: "claude-opus-5-5", sonnet: "claude-sonnet-5-5" },
-  });
-  return socket;
+  }).socket;
 }
 
 function press(key: string, ctrl = false, target: Element | Document = document): void {

@@ -1,21 +1,14 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { type FakeSocket, fakeDeps } from "../testing/fakes";
+import { act, fireEvent, screen, within } from "@testing-library/react";
+import { receive as receiveFrom, type Socket, serveApp } from "../testing/app";
 import { readChosen } from "../view/batchStart";
-import { App } from "./App";
-import { startLink } from "./connect";
 
 vi.mock("../view/batchStart", async (importActual) => {
   const actual = await importActual<typeof import("../view/batchStart")>();
   return { ...actual, readChosen: vi.fn(actual.readChosen) };
 });
 
-type Socket = () => FakeSocket;
-
-let seq = 0;
-
 function receive(socket: Socket, payload: object): void {
-  seq += 1;
-  act(() => socket().receive({ seq, session: null, workspace: null, payload }));
+  receiveFrom(socket, payload, null);
 }
 
 const MINE = { id: "w1", label: "mine", path: "/src/mine", sessions: [] };
@@ -33,29 +26,12 @@ const SPEC = {
   stages: [{ title: "Map", goal: "Map it.", done: "Mapped." }],
 };
 
-function serveApp(): Socket {
-  const fakes = fakeDeps();
-  let made = 0;
-  const newId = () => {
-    made += 1;
-    return `c${made}`;
-  };
-  const start = () =>
-    startLink({ url: "wss://cp/", version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
-  render(<App startLink={start} clock={fakes.clock} newId={newId} />);
-  const socket = () => fakes.sockets.last;
-  act(() => socket().open());
-  receive(socket, { type: "welcome", command_id: "h1", server_version: "1.2" });
-  receive(socket, { type: "catalog", agents: [], lanes: [], triggers: [], workspaces: [MINE] });
-  return socket;
-}
-
 function press(key: string): void {
   fireEvent.keyDown(document.body, { key });
 }
 
 function opened(): Socket {
-  const socket = serveApp();
+  const socket = serveApp({ workspaces: [MINE] }).socket;
   press("j");
   press("Enter");
   return socket;
@@ -116,7 +92,7 @@ test("opening the dialog opens its file chooser, once", () => {
 });
 
 test("a click on the row opens it too", () => {
-  serveApp();
+  serveApp({ workspaces: [MINE] });
 
   fireEvent.click(screen.getByRole("button", { name: "Start a batch from a file…" }));
 

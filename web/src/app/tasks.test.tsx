@@ -1,11 +1,9 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import type { Clipboard } from "../link/clipboard";
 import type { TaskState, Usage } from "../protocol";
-import { type FakeSocket, fakeDeps } from "../testing/fakes";
+import { openSession, receive, type Socket } from "../testing/app";
 import { StatusIcon } from "../ui/StatusIcon";
 import { buildTaskRows, type TaskStatus } from "../view/tasks";
-import { App } from "./App";
-import { startLink } from "./connect";
 
 vi.mock("../view/tasks", async (importActual) => {
   const actual = await importActual<typeof import("../view/tasks")>();
@@ -16,15 +14,6 @@ vi.mock("../ui/StatusIcon", async (importActual) => {
   const actual = await importActual<typeof import("../ui/StatusIcon")>();
   return { ...actual, StatusIcon: vi.fn(actual.StatusIcon) };
 });
-
-type Socket = () => FakeSocket;
-
-let seq = 1000;
-
-function receive(socket: Socket, payload: object, session: string | null = "s1"): void {
-  seq += 1;
-  act(() => socket().receive({ seq, session, workspace: session && "w1", payload }));
-}
 
 function task(
   id: string,
@@ -46,50 +35,21 @@ const TASKS = [
   },
 ];
 
+const AGENTS = [
+  { name: "coder", label: "Coder", conversational: false },
+  { name: "reviewer", label: "Reviewer", conversational: false, lane: "review" },
+];
+
 function viewing(
   tasks: readonly TaskState[] = TASKS,
   usage: Usage = {},
   clipboard: Clipboard = { writeText: async () => {} },
 ): Socket {
-  const fakes = fakeDeps();
-  const start = () =>
-    startLink({ url: "wss://cp/", version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
-  render(<App startLink={start} clock={fakes.clock} newId={() => "c1"} clipboard={clipboard} />);
-  const socket = () => fakes.sockets.last;
-  act(() => socket().open());
-  receive(socket, { type: "welcome", command_id: "h1", server_version: "1.2" }, null);
-  receive(
-    socket,
-    {
-      type: "catalog",
-      agents: [],
-      lanes: [],
-      triggers: [],
-      workspaces: [
-        {
-          id: "w1",
-          label: "mine",
-          sessions: [{ id: "s1", name: "today", active: true }],
-          agents: [
-            { name: "coder", label: "Coder", conversational: false },
-            { name: "reviewer", label: "Reviewer", conversational: false, lane: "review" },
-          ],
-        },
-      ],
-    },
-    null,
-  );
-  press("Enter");
-  press("Enter");
-  receive(socket, {
-    type: "snapshot",
-    session: { id: "s1", name: "today", usage },
-    agents: [],
-    busy: {},
-    tasks,
-    steps: [],
-  });
-  return socket;
+  return openSession({
+    workspace: { agents: AGENTS },
+    snapshot: { session: { id: "s1", name: "today", usage }, tasks },
+    props: { clipboard },
+  }).socket;
 }
 
 function press(key: string, ctrl = false): void {

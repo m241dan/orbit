@@ -1,17 +1,6 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { type FakeSocket, fakeDeps } from "../testing/fakes";
+import { act, fireEvent, screen, within } from "@testing-library/react";
+import { openSession, receive, type Socket } from "../testing/app";
 import { pickRoleHue } from "../view/roles";
-import { App } from "./App";
-import { startLink } from "./connect";
-
-type Socket = () => FakeSocket;
-
-let seq = 1000;
-
-function receive(socket: Socket, payload: object, session: string | null = "s1"): void {
-  seq += 1;
-  act(() => socket().receive({ seq, session, workspace: session && "w1", payload }));
-}
 
 const TWO_AGENTS = [
   { agent_id: "agent-1", role: "coder", task_id: "7" },
@@ -28,43 +17,7 @@ function viewing(
   agents: readonly object[] = TWO_AGENTS,
   transcript: readonly object[] = [],
 ): Socket {
-  const fakes = fakeDeps();
-  const start = () =>
-    startLink({ url: "wss://cp/", version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
-  let count = 0;
-  const newId = () => {
-    count += 1;
-    return `c${count}`;
-  };
-  render(<App startLink={start} clock={fakes.clock} newId={newId} />);
-  const socket = () => fakes.sockets.last;
-  act(() => socket().open());
-  receive(socket, { type: "welcome", command_id: "h1", server_version: "1.2" }, null);
-  receive(
-    socket,
-    {
-      type: "catalog",
-      agents: [],
-      lanes: [],
-      triggers: [],
-      workspaces: [
-        { id: "w1", label: "mine", sessions: [{ id: "s1", name: "today", active: true }] },
-      ],
-    },
-    null,
-  );
-  press("Enter");
-  press("Enter");
-  receive(socket, {
-    type: "snapshot",
-    session: { id: "s1", name: "today" },
-    agents,
-    busy: {},
-    tasks: [],
-    steps: [],
-    transcript,
-  });
-  return socket;
+  return openSession({ snapshot: { agents, transcript } }).socket;
 }
 
 function press(...keys: string[]): void {

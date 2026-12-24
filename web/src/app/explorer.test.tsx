@@ -1,17 +1,11 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import type { CommandEnvelope, DirectoryListing } from "../protocol";
-import { type FakeClock, type FakeSocket, fakeDeps } from "../testing/fakes";
+import { greetApp, receive as receiveFrom, type Socket, serveApp } from "../testing/app";
+import type { FakeClock } from "../testing/fakes";
 import { FIELD_HINT } from "../view/explorer";
-import { App } from "./App";
-import { startLink } from "./connect";
-
-type Socket = () => FakeSocket;
-
-let seq = 0;
 
 function receive(socket: Socket, payload: object): void {
-  seq += 1;
-  act(() => socket().receive({ seq, session: null, workspace: null, payload }));
+  receiveFrom(socket, payload, null);
 }
 
 const MINE = { id: "w1", label: "mine", path: "/src/mine", sessions: [] };
@@ -20,27 +14,6 @@ const CLONED = { id: "w7", label: "y", path: "/var/clones/y", sessions: [] };
 
 function catalog(...workspaces: object[]): object {
   return { type: "catalog", agents: [], lanes: [], triggers: [], workspaces };
-}
-
-function serveApp(): { socket: Socket; clock: FakeClock } {
-  const fakes = fakeDeps();
-  let made = 0;
-  const newId = () => {
-    made += 1;
-    return `c${made}`;
-  };
-  const start = () =>
-    startLink({ url: "wss://cp/", version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
-  render(<App startLink={start} clock={fakes.clock} newId={newId} />);
-  const socket = () => fakes.sockets.last;
-  greet(socket);
-  return { socket, clock: fakes.clock };
-}
-
-function greet(socket: Socket): void {
-  act(() => socket().open());
-  receive(socket, { type: "welcome", command_id: "h1", server_version: "1.2" });
-  receive(socket, catalog(MINE));
 }
 
 const PROJECTS: DirectoryListing = {
@@ -110,7 +83,7 @@ function findHighlighted(): string | null {
 }
 
 function opened(): { socket: Socket; clock: FakeClock } {
-  const served = serveApp();
+  const served = serveApp(catalog(MINE));
   press("j");
   press("j");
   press("Enter");
@@ -136,7 +109,7 @@ function submitTyped(text: string): void {
 }
 
 test("the workspace picker lists Add a path or URL… last", () => {
-  serveApp();
+  serveApp(catalog(MINE));
 
   expect(listRows("Workspaces")).toEqual([
     "mine · /src/mine",
@@ -158,7 +131,7 @@ test("Add a path or URL… opens the explorer, which lists where the server star
 });
 
 test("a click on Add a path or URL… opens the explorer too", () => {
-  const { socket } = serveApp();
+  const { socket } = serveApp(catalog(MINE));
 
   const picker = screen.getByRole("dialog", { name: "Workspaces" });
   fireEvent.click(within(picker).getByRole("button", { name: "Add a path or URL…" }));
@@ -487,7 +460,7 @@ test("a git_failed error removes the clone's row and shows git's message", () =>
 });
 
 test("another frontend's clone failing removes its row and says nothing", () => {
-  const { socket } = serveApp();
+  const { socket } = serveApp(catalog(MINE));
   receive(socket, {
     type: "workspace_cloning",
     url: "git@h:o/z.git",
@@ -518,7 +491,7 @@ test("reconnecting clears the clones' rows", () => {
 
   act(() => socket().closeWith(1006));
   act(() => clock.runNext());
-  greet(socket);
+  greetApp(socket, catalog(MINE));
 
   expect(listRows("Workspaces")).toEqual([
     "mine · /src/mine",
@@ -528,7 +501,7 @@ test("reconnecting clears the clones' rows", () => {
 });
 
 test("the highlight stays on Add a path or URL… as a clone's row comes", () => {
-  const { socket } = serveApp();
+  const { socket } = serveApp(catalog(MINE));
   press("j");
   press("j");
 

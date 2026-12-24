@@ -1,22 +1,6 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { fakeDeps } from "../testing/fakes";
+import { act, fireEvent, screen, within } from "@testing-library/react";
+import { pickFirstSession, receive, type Socket, serveApp } from "../testing/app";
 import { role, SHIPPED_TRIGGERS, WORKSPACE_ROLES } from "../testing/tabs";
-import { App } from "./App";
-import { startLink } from "./connect";
-
-type Socket = () => ReturnType<typeof fakeDeps>["sockets"]["last"];
-
-let seq = 0;
-
-function receive(
-  socket: Socket,
-  payload: object,
-  session: string | null = "s1",
-  workspace: string | null = "w1",
-): void {
-  seq += 1;
-  act(() => socket().receive({ seq, session, workspace, payload }));
-}
 
 function catalog(roles: readonly object[] = WORKSPACE_ROLES): object {
   return {
@@ -40,16 +24,8 @@ function viewing(...payloads: object[]): Socket {
 }
 
 function viewingWith(agents: readonly object[], ...payloads: object[]): Socket {
-  const fakes = fakeDeps();
-  const start = () =>
-    startLink({ url: "wss://cp/", version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
-  render(<App startLink={start} clock={fakes.clock} newId={() => "c1"} />);
-  const socket = () => fakes.sockets.last;
-  act(() => socket().open());
-  receive(socket, { type: "welcome", command_id: "h1", server_version: "1.2" }, null, null);
-  receive(socket, catalog(), null, null);
-  fireEvent.keyDown(document.body, { key: "Enter" });
-  fireEvent.keyDown(document.body, { key: "Enter" });
+  const { socket } = serveApp(catalog());
+  pickFirstSession();
   snapshotWith(socket, agents, ...payloads);
   return socket;
 }
