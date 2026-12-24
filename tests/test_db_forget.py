@@ -39,8 +39,9 @@ async def _used(state: Path, path: Path, sessions: int, *, managed: bool) -> str
         if managed:
             await registry.set_managed(workspace_id)
         for number in range(sessions):
-            await store.save(workspace_id, record(f"s{number}"))
-            await store.append(workspace_id, f"s{number}", [notice(number + 1, f"s{number}", "")])
+            view = store.workspace_view(workspace_id)
+            await view.save(record(f"s{number}"))
+            await view.append(f"s{number}", [notice(number + 1, f"s{number}", "")])
     finally:
         await store.close()
     return workspace_id

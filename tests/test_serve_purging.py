@@ -57,8 +57,9 @@ async def added(connection: SessionConnection, path: Path) -> dict[str, str]:
 
 
 async def saved(store: SqliteStore, workspace_id: str, seq: int) -> None:
-    await store.save(workspace_id, record())
-    await store.append(workspace_id, "abc", [notice(seq, "abc", "hi")])
+    view = store.workspace_view(workspace_id)
+    await view.save(record())
+    await view.append("abc", [notice(seq, "abc", "hi")])
 
 
 def entry_of(events: list[Event], path: Path) -> WorkspaceEntry:

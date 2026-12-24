@@ -42,12 +42,13 @@ async def used(store: SqliteStore, path: Path, *, managed: bool = False) -> str:
     workspace_id = (await registry.find_or_register(str(path))).workspace_id
     if managed:
         await registry.set_managed(workspace_id)
-    await store.save(workspace_id, record())
-    await store.append(workspace_id, "abc", [notice(1, "abc", "hi")])
-    await store.save_review_count(workspace_id, SuperReviewCount(3))
-    await store.save_record_moves(workspace_id, {"docs/00001-a.md": "docs/00002-a.md"})
-    await store.save_report(workspace_id, NewReport("Timings", "3s", "planner", "abc", WHEN))
-    assert await store.acquire(workspace_id, "abc")
+    view = store.workspace_view(workspace_id)
+    await view.save(record())
+    await view.append("abc", [notice(1, "abc", "hi")])
+    await view.save_review_count(SuperReviewCount(3))
+    await view.save_record_moves({"docs/00001-a.md": "docs/00002-a.md"})
+    await view.save_report(NewReport("Timings", "3s", "planner", "abc", WHEN))
+    assert await view.acquire("abc")
     files = FallbackFiles(store.state_dir, workspace_id, orbit_dir(str(path)))
     for place in files.places("abc"):
         place.parent.mkdir(parents=True, exist_ok=True)
@@ -99,7 +100,7 @@ async def test_purging_deletes_every_record_leaving_other_workspaces(
     assert (tmp_path / "b").is_dir()
     again = await WorkspaceRegistry(store).find_or_register(str(tmp_path / "b"))
     assert again.workspace_id != second
-    assert await store.sessions(again.workspace_id) == []
+    assert await store.workspace_view(again.workspace_id).sessions() == []
 
 
 async def test_a_workspace_purged_and_added_again_numbers_its_reports_from_1(
@@ -107,7 +108,7 @@ async def test_a_workspace_purged_and_added_again_numbers_its_reports_from_1(
 ) -> None:
     await purge_workspace(store, await used(store, tmp_path / "a"))
     workspace_id = await used(store, tmp_path / "a")
-    assert [report.id for report in await store.reports(workspace_id)] == [1]
+    assert [report.id for report in await store.workspace_view(workspace_id).reports()] == [1]
 
 
 KEYED = {

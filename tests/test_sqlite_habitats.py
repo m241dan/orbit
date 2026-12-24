@@ -100,10 +100,10 @@ async def test_a_habitat_of_another_workspace_is_refused_leaving_its_record(
         registry = WorkspaceRegistry(store.store)
         other_id = (await registry.find_or_register(str(other))).workspace_id
         kept = full_record(other_id)
-        await store.store.save_habitat(other_id, kept)
+        await store.store.workspace_view(other_id).save_habitat(kept)
         with pytest.raises(StoreFailed, match=f"the habitat of the workspace {other_id}"):
             await store.save_habitat(replace(kept, state="broken", allowed_hosts=()))
-        assert await store.store.load_habitat(other_id) == kept
+        assert await store.store.workspace_view(other_id).load_habitat() == kept
         assert await store.load_habitat() is None
     finally:
         await store.close()
@@ -132,7 +132,7 @@ async def test_another_workspaces_habitat_is_none(
         await store.save_habitat(full_record(store.workspace_id))
         registry = WorkspaceRegistry(store.store)
         other_id = (await registry.find_or_register(str(other))).workspace_id
-        assert await store.store.load_habitat(other_id) is None
+        assert await store.store.workspace_view(other_id).load_habitat() is None
     finally:
         await store.close()
 
@@ -177,7 +177,7 @@ async def test_a_habitat_saved_once_the_store_is_closed_fails_as_storage(
 ) -> None:
     await store.close()
     with pytest.raises(StorageFailed, match="Couldn't save the habitat to"):
-        await store.save_habitat("w1", replace(full_record("w1"), state="stale"))
+        await store.workspace_view("w1").save_habitat(replace(full_record("w1"), state="stale"))
 
 
 def proof_of(outcome: str, output: str) -> HabitatProof:
@@ -224,7 +224,7 @@ async def test_a_habitat_proof_saved_once_the_store_is_closed_fails_as_storage(
 ) -> None:
     await store.close()
     with pytest.raises(StorageFailed, match="Couldn't save a habitat proof to"):
-        await store.save_habitat_proof("w1", proof_of("passed", ""))
+        await store.workspace_view("w1").save_habitat_proof(proof_of("passed", ""))
 
 
 async def test_the_fake_store_keeps_the_proofs_in_order() -> None:

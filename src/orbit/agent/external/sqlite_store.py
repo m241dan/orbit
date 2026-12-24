@@ -174,35 +174,6 @@ class SqliteStore:
         except sqlite3.Error as error:
             raise StoreError(self._message(message, error)) from error
 
-    async def save(
-        self, workspace: str, record: SessionRecord, changed: TaskRows | None = None
-    ) -> None:
-        check_session_id(record.id)
-        message = f"Couldn't save the session {record.id} to"
-        await self._or_raise(message, self._save, workspace, record, changed, write=True)
-
-    async def load(self, workspace: str, session_id: str) -> SessionRecord | Unreadable:
-        check_session_id(session_id)
-        return await self._read_or(self._unreadable, self._load, workspace, session_id)
-
-    async def sessions(self, workspace: str) -> list[StoredSession]:
-        rows = await self._or_raise("Couldn't list the sessions in", self._rows, workspace)
-        locks = self._locks_of(workspace)
-        return await asyncio.to_thread(self._listed, workspace, locks, rows)
-
-    async def delete(self, workspace: str, session_id: str) -> None:
-        check_session_id(session_id)
-        message = f"Couldn't delete the session {session_id} from"
-        await self._or_raise(message, self._delete, workspace, session_id, write=True)
-        locks = self._locks_of(workspace)
-        try:
-            await locks.remove(session_id)
-        except StoreFailed as error:
-            lock = locks.path(session_id)
-            detail = error.__cause__ or error
-            message = f"Deleted the session {session_id}, but couldn't remove its lock file {lock}"
-            raise LockLeft(f"{message}: {detail}") from error
-
     def max_seq(self) -> int:
         """The highest ``seq`` logged or reserved across workspaces as the store read it on
         opening or in the last :meth:`latest_seq`, or as it wrote it since."""
@@ -211,85 +182,9 @@ class SqliteStore:
     async def latest_seq(self) -> int:
         return await self._or_raise("Couldn't read the latest seq from", self._latest_seq)
 
-    def log_size(self, workspace: str) -> int:
-        return self._log_sizes_by_workspace.get(workspace, 0)
-
     async def reserve(self, seq: int) -> None:
         message = f"Couldn't reserve the seq numbers up to {seq} in"
         await self._or_raise(message, self._reserve, seq, write=True)
-
-    async def append(
-        self, workspace: str, session_id: str, envelopes: Sequence[EventEnvelope]
-    ) -> int:
-        check_session_id(session_id)
-        message = f"Couldn't save the events of the session {session_id} to"
-        return await self._or_raise(
-            message, self._append, workspace, session_id, envelopes, write=True
-        )
-
-    async def recent(self, workspace: str, session_id: str, limit: int) -> list[EventEnvelope]:
-        check_session_id(session_id)
-        message = f"Couldn't read the events of the session {session_id} from"
-        return await self._or_raise(
-            message, self._log(sqlite_log.recent), workspace, session_id, limit
-        )
-
-    async def before(
-        self,
-        workspace: str,
-        session_id: str,
-        before_seq: int,
-        limit: int,
-        role: PagedRole | None,
-    ) -> LogPage:
-        check_session_id(session_id)
-        message = f"Couldn't read the events of the session {session_id} from"
-        page = sqlite_log.PageAsked(before_seq, limit, role)
-        return await self._or_raise(
-            message, self._log(sqlite_log.before), workspace, session_id, page
-        )
-
-    async def read_role(self, workspace: str, session_id: str, role: str) -> PagedRole:
-        check_session_id(session_id)
-        message = f"Couldn't read the {role} of the session {session_id} from"
-        return await self._or_raise(
-            message, self._log(sqlite_log.read_role), workspace, session_id, role
-        )
-
-    async def after(self, workspace: str, session_id: str, after_seq: int) -> list[EventEnvelope]:
-        check_session_id(session_id)
-        message = f"Couldn't read the events of the session {session_id} from"
-        return await self._or_raise(
-            message, self._log(sqlite_log.after), workspace, session_id, after_seq
-        )
-
-    async def bounds(self, workspace: str, session_id: str, since: int) -> LogBounds:
-        check_session_id(session_id)
-        message = f"Couldn't read where the session {session_id}'s log stands in"
-        return await self._or_raise(
-            message, self._log(sqlite_log.bounds), workspace, session_id, since
-        )
-
-    async def trim(self, workspace: str, session_id: str, limit: int, target: int) -> None:
-        check_session_id(session_id)
-        message = f"Couldn't trim the events of the session {session_id} in"
-        await self._or_raise(message, self._trim, workspace, session_id, limit, target, write=True)
-
-    async def trimmed(self, workspace: str, session_id: str) -> bool:
-        check_session_id(session_id)
-        message = f"Couldn't read whether the session {session_id}'s log was trimmed in"
-        return await self._or_raise(message, self._log(sqlite_log.trimmed), workspace, session_id)
-
-    async def forget(self, workspace: str, session_id: str) -> None:
-        check_session_id(session_id)
-        message = f"Couldn't delete the events of the session {session_id} from"
-        await self._or_raise(message, self._forget, workspace, session_id, write=True)
-
-    async def acquire(self, workspace: str, session_id: str) -> bool:
-        return await self._locks_of(workspace).acquire(session_id)
-
-    async def release(self, workspace: str, session_id: str) -> None:
-        await self._locks_of(workspace).release(session_id)
 
     async def remove_locks(self, workspace: str) -> None:
         """Let go of the workspace ``workspace``'s session locks and remove their directory,
@@ -299,77 +194,6 @@ class SqliteStore:
             locks.close()
         directory = self._lock_dir(workspace)
         await asyncio.to_thread(remove_moved_aside, directory)
-
-    async def review_count(self, workspace: str) -> SuperReviewCount:
-        message = "Couldn't read the review count from"
-        return await self._or_raise(message, self._review_count, workspace)
-
-    async def save_review_count(self, workspace: str, count: SuperReviewCount) -> None:
-        message = "Couldn't save the review count to"
-        await self._or_raise(message, self._save_review_count, workspace, count, write=True)
-
-    async def fired_times(self, workspace: str) -> dict[str, datetime]:
-        message = "Couldn't read the schedules' last-fired times from"
-        return await self._or_raise(message, self._fired_times, workspace)
-
-    async def save_fired_times(self, workspace: str, fired: Mapping[str, datetime]) -> None:
-        message = "Couldn't save the schedules' last-fired times to"
-        await self._or_raise(message, self._save_fired_times, workspace, fired, write=True)
-
-    async def merge_holds(self, workspace: str) -> tuple[AnyHold, ...]:
-        message = "Couldn't read the merge holds from"
-        return await self._or_raise(message, self._merge_holds, workspace)
-
-    async def save_merge_holds(self, workspace: str, holds: Sequence[AnyHold]) -> None:
-        message = "Couldn't save the merge holds to"
-        await self._or_raise(message, self._save_merge_holds, workspace, holds, write=True)
-
-    async def record_moves(self, workspace: str) -> dict[str, str]:
-        message = "Couldn't read the record moves from"
-        return await self._or_raise(message, self._record_moves, workspace)
-
-    async def save_record_moves(self, workspace: str, moves: Mapping[str, str]) -> None:
-        message = "Couldn't save the record moves to"
-        await self._or_raise(message, self._save_record_moves, workspace, moves, write=True)
-
-    async def save_report(self, workspace: str, report: NewReport) -> int:
-        message = "Couldn't save a report to"
-        return await self._or_raise(
-            message, self._log(sqlite_reports.save), workspace, report, write=True
-        )
-
-    async def reports(self, workspace: str) -> list[ReportSummary]:
-        message = "Couldn't list the reports in"
-        return await self._or_raise(message, self._log(sqlite_reports.listed), workspace)
-
-    async def report(self, workspace: str, report_id: int) -> ReportShown | None:
-        message = f"Couldn't read the report {report_id} from"
-        return await self._or_raise(message, self._log(sqlite_reports.shown), workspace, report_id)
-
-    async def delete_report(self, workspace: str, report_id: int) -> bool:
-        message = f"Couldn't delete the report {report_id} from"
-        return await self._or_raise(
-            message, self._log(sqlite_reports.delete), workspace, report_id, write=True
-        )
-
-    async def load_habitat(self, workspace: str) -> HabitatRecord | None:
-        message = "Couldn't read the habitat from"
-        return await self._or_raise(message, self._log(sqlite_habitats.load), workspace)
-
-    async def save_habitat(self, workspace: str, record: HabitatRecord) -> None:
-        if record.workspace_id != workspace:
-            raise StoreFailed(
-                f"Won't save the habitat of the workspace {record.workspace_id} as the"
-                f" workspace {workspace}'s"
-            )
-        message = "Couldn't save the habitat to"
-        await self._or_raise(message, self._log(sqlite_habitats.save), record, write=True)
-
-    async def save_habitat_proof(self, workspace: str, proof: HabitatProof) -> int:
-        message = "Couldn't save a habitat proof to"
-        return await self._or_raise(
-            message, self._log(sqlite_habitats.save_proof), workspace, proof, write=True
-        )
 
     async def save_batch(self, batch: BatchSummary) -> None:
         message = f"Couldn't save the batch {batch.name} to"
@@ -555,102 +379,6 @@ class SqliteStore:
         if self._connection is not None:
             self._connection.close()
 
-    def _save(self, workspace: str, record: SessionRecord, changed: TaskRows | None) -> None:
-        with transaction(self._db):
-            self._db.execute(
-                """INSERT INTO sessions (workspace_id, id, name, last_active, record)
-                VALUES (?, ?, ?, ?, ?)
-                ON CONFLICT (workspace_id, id) DO UPDATE SET
-                    name = excluded.name, last_active = excluded.last_active,
-                    record = excluded.record
-                """,
-                (
-                    workspace,
-                    record.id,
-                    record.name,
-                    record.last_active.isoformat(),
-                    record_json(record),
-                ),
-            )
-            if changed is None:
-                self._replace_tasks(workspace, record)
-            else:
-                self._change_tasks(workspace, record.id, changed)
-
-    def _replace_tasks(self, workspace: str, record: SessionRecord) -> None:
-        self._db.execute(
-            "DELETE FROM session_tasks WHERE workspace_id = ? AND session_id = ?",
-            (workspace, record.id),
-        )
-        rows = (TaskRow(position, state) for position, state in enumerate(record.tasks))
-        self._db.executemany(
-            """INSERT INTO session_tasks (workspace_id, session_id, task_id, position, task)
-            VALUES (?, ?, ?, ?, ?)""",
-            _task_columns(workspace, record.id, rows),
-        )
-
-    def _change_tasks(self, workspace: str, session_id: str, changed: TaskRows) -> None:
-        self._db.executemany(
-            """INSERT INTO session_tasks (workspace_id, session_id, task_id, position, task)
-            VALUES (?, ?, ?, ?, ?)
-            ON CONFLICT (workspace_id, session_id, task_id) DO UPDATE SET
-                position = excluded.position, task = excluded.task""",
-            _task_columns(workspace, session_id, changed.written.values()),
-        )
-        self._db.executemany(
-            """UPDATE session_tasks SET position = ?
-            WHERE workspace_id = ? AND session_id = ? AND task_id = ?""",
-            [
-                (position, workspace, session_id, task_id)
-                for task_id, position in changed.moved.items()
-            ],
-        )
-        self._db.executemany(
-            """DELETE FROM session_tasks
-            WHERE workspace_id = ? AND session_id = ? AND task_id = ?""",
-            [(workspace, session_id, task_id) for task_id in changed.removed],
-        )
-
-    def _load(self, workspace: str, session_id: str) -> SessionRecord | Unreadable:
-        row = self._db.execute(
-            "SELECT record FROM sessions WHERE workspace_id = ? AND id = ?",
-            (workspace, session_id),
-        ).fetchone()
-        if row is None:
-            return Unreadable("it isn't saved")
-        tasks = self._db.execute(
-            """SELECT task FROM session_tasks WHERE workspace_id = ? AND session_id = ?
-            ORDER BY position""",
-            (workspace, session_id),
-        )
-        return parse_record(str(row[0]), [str(text) for (text,) in tasks])
-
-    def _rows(self, workspace: str) -> list[SavedText]:
-        rows = self._db.execute(
-            "SELECT id, record FROM sessions WHERE workspace_id = ? ORDER BY id",
-            (workspace,),
-        ).fetchall()
-        tasks = self._db.execute(
-            """SELECT session_id, task FROM session_tasks WHERE workspace_id = ?
-            ORDER BY session_id, position""",
-            (workspace,),
-        )
-        grouped = _grouped((str(session_id), str(text)) for session_id, text in tasks)
-        return [
-            SavedText(str(session_id), str(text), grouped.get(str(session_id), ()))
-            for session_id, text in rows
-        ]
-
-    def _append(self, workspace: str, session_id: str, envelopes: Sequence[EventEnvelope]) -> int:
-        added, highest = sqlite_log.append(self._db, workspace, session_id, envelopes)
-        self._high_water_seq = max(self._high_water_seq, highest)
-        self._read_log_size(workspace)
-        return added
-
-    def _trim(self, workspace: str, session_id: str, limit: int, target: int) -> None:
-        sqlite_log.trim(self._db, workspace, session_id, limit, target)
-        self._read_log_size(workspace)
-
     def _read_log_size(self, workspace: str) -> None:
         try:
             self._log_sizes_by_workspace[workspace] = sqlite_log.log_size(self._db, workspace)
@@ -658,112 +386,19 @@ class SqliteStore:
             message = "Couldn't read the size of the workspace %s's logs from %s: %s"
             logger.warning(message, workspace, self._database, error)
 
-    def _reserve(self, seq: int) -> None:
-        sqlite_log.reserve(self._db, seq)
+    def _find_log_size(self, workspace: str) -> int:
+        return self._log_sizes_by_workspace.get(workspace, 0)
+
+    def _mark_seq(self, seq: int) -> None:
         self._high_water_seq = max(self._high_water_seq, seq)
 
+    def _reserve(self, seq: int) -> None:
+        sqlite_log.reserve(self._db, seq)
+        self._mark_seq(seq)
+
     def _latest_seq(self) -> int:
-        self._high_water_seq = max(self._high_water_seq, sqlite_log.max_seq(self._db))
+        self._mark_seq(sqlite_log.max_seq(self._db))
         return self._high_water_seq
-
-    def _forget(self, workspace: str, session_id: str) -> None:
-        with transaction(self._db):
-            sqlite_log.forget_log(self._db, workspace, session_id)
-        self._read_log_size(workspace)
-
-    def _delete(self, workspace: str, session_id: str) -> None:
-        with transaction(self._db):
-            sqlite_log.forget_log(self._db, workspace, session_id)
-            self._db.execute(
-                "DELETE FROM session_tasks WHERE workspace_id = ? AND session_id = ?",
-                (workspace, session_id),
-            )
-            self._db.execute(
-                "DELETE FROM sessions WHERE workspace_id = ? AND id = ?",
-                (workspace, session_id),
-            )
-        self._read_log_size(workspace)
-
-    def _review_count(self, workspace: str) -> SuperReviewCount:
-        row = self._db.execute(
-            f"SELECT {_REVIEW_COLUMNS} FROM reviews WHERE workspace_id = ?", (workspace,)
-        ).fetchone()
-        if row is None:
-            return SuperReviewCount()
-        since_super, last, super_reviews, sampled, knowledge = row
-        last_commit = None if last is None else str(last)
-        return SuperReviewCount(
-            int(since_super),
-            last_commit,
-            int(super_reviews),
-            parse_sampled(str(sampled)),
-            parse_knowledge(str(knowledge)),
-        )
-
-    def _save_review_count(self, workspace: str, count: SuperReviewCount) -> None:
-        self._db.execute(
-            f"""INSERT INTO reviews (workspace_id, {_REVIEW_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?)
-            ON CONFLICT (workspace_id) DO UPDATE SET
-            since_super = excluded.since_super, last_super_commit = excluded.last_super_commit,
-            super_reviews = excluded.super_reviews, sampled = excluded.sampled,
-            knowledge = excluded.knowledge""",
-            (workspace, *_review_columns(count)),
-        )
-
-    def _merge_holds(self, workspace: str) -> tuple[AnyHold, ...]:
-        row = self._db.execute(
-            "SELECT merge_holds FROM reviews WHERE workspace_id = ?", (workspace,)
-        ).fetchone()
-        return () if row is None else parse_merge_holds(str(row[0]))
-
-    def _save_merge_holds(self, workspace: str, holds: Sequence[AnyHold]) -> None:
-        self._db.execute(
-            """INSERT INTO reviews (workspace_id, since_super, merge_holds) VALUES (?, 0, ?)
-            ON CONFLICT (workspace_id) DO UPDATE SET merge_holds = excluded.merge_holds""",
-            (workspace, merge_holds_json(holds)),
-        )
-
-    def _fired_times(self, workspace: str) -> dict[str, datetime]:
-        row = self._db.execute(
-            "SELECT fired FROM reviews WHERE workspace_id = ?", (workspace,)
-        ).fetchone()
-        return {} if row is None else parse_fired(str(row[0]))
-
-    def _save_fired_times(self, workspace: str, fired: Mapping[str, datetime]) -> None:
-        self._db.execute(
-            """INSERT INTO reviews (workspace_id, since_super, fired) VALUES (?, 0, ?)
-            ON CONFLICT (workspace_id) DO UPDATE SET fired = excluded.fired""",
-            (workspace, fired_json(fired)),
-        )
-
-    def _record_moves(self, workspace: str) -> dict[str, str]:
-        rows = self._db.execute(
-            "SELECT old_path, new_path FROM record_moves WHERE workspace_id = ?", (workspace,)
-        ).fetchall()
-        return {str(old): str(new) for old, new in rows}
-
-    def _save_record_moves(self, workspace: str, moves: Mapping[str, str]) -> None:
-        self._db.executemany(
-            """INSERT INTO record_moves (workspace_id, old_path, new_path) VALUES (?, ?, ?)
-            ON CONFLICT (workspace_id, old_path) DO UPDATE SET new_path = excluded.new_path""",
-            [(workspace, old, new) for old, new in moves.items()],
-        )
-
-    def _listed(
-        self, workspace: str, locks: SessionLocks, rows: list[SavedText]
-    ) -> list[StoredSession]:
-        try:
-            self._lock_dir(workspace).mkdir(parents=True, exist_ok=True)
-            with locks.checking():
-                return [
-                    StoredSession(
-                        row.id, parse_record(row.record, row.tasks), locks.held_elsewhere(row.id)
-                    )
-                    for row in rows
-                ]
-        except OSError as error:
-            message = f"Couldn't list the sessions in {self._database}: their locks can't be"
-            raise ReadFailed(f"{message} checked: {word_os_error(error)}") from error
 
 
 class WorkspaceStore:
@@ -783,16 +418,31 @@ class WorkspaceStore:
         return self._store
 
     async def save(self, record: SessionRecord, changed: TaskRows | None = None) -> None:
-        await self._store.save(self._id, record, changed)
+        check_session_id(record.id)
+        message = f"Couldn't save the session {record.id} to"
+        await self._store._or_raise(message, self._save, record, changed, write=True)
 
     async def load(self, session_id: str) -> SessionRecord | Unreadable:
-        return await self._store.load(self._id, session_id)
+        check_session_id(session_id)
+        return await self._store._read_or(self._store._unreadable, self._load, session_id)
 
     async def sessions(self) -> list[StoredSession]:
-        return await self._store.sessions(self._id)
+        rows = await self._store._or_raise("Couldn't list the sessions in", self._rows)
+        locks = self._store._locks_of(self._id)
+        return await asyncio.to_thread(self._listed, locks, rows)
 
     async def delete(self, session_id: str) -> None:
-        await self._store.delete(self._id, session_id)
+        check_session_id(session_id)
+        message = f"Couldn't delete the session {session_id} from"
+        await self._store._or_raise(message, self._delete, session_id, write=True)
+        locks = self._store._locks_of(self._id)
+        try:
+            await locks.remove(session_id)
+        except StoreFailed as error:
+            lock = locks.path(session_id)
+            detail = error.__cause__ or error
+            message = f"Deleted the session {session_id}, but couldn't remove its lock file {lock}"
+            raise LockLeft(f"{message}: {detail}") from error
 
     def max_seq(self) -> int:
         return self._store.max_seq()
@@ -801,87 +451,349 @@ class WorkspaceStore:
         return await self._store.latest_seq()
 
     def log_size(self) -> int:
-        return self._store.log_size(self._id)
+        return self._store._find_log_size(self._id)
 
     async def reserve(self, seq: int) -> None:
         await self._store.reserve(seq)
 
     async def append(self, session_id: str, envelopes: Sequence[EventEnvelope]) -> int:
-        return await self._store.append(self._id, session_id, envelopes)
+        check_session_id(session_id)
+        message = f"Couldn't save the events of the session {session_id} to"
+        return await self._store._or_raise(message, self._append, session_id, envelopes, write=True)
 
     async def recent(self, session_id: str, limit: int) -> list[EventEnvelope]:
-        return await self._store.recent(self._id, session_id, limit)
+        check_session_id(session_id)
+        message = f"Couldn't read the events of the session {session_id} from"
+        return await self._store._or_raise(
+            message, self._store._log(sqlite_log.recent), self._id, session_id, limit
+        )
 
     async def before(
         self, session_id: str, before_seq: int, limit: int, role: PagedRole | None = None
     ) -> LogPage:
-        return await self._store.before(self._id, session_id, before_seq, limit, role)
+        check_session_id(session_id)
+        message = f"Couldn't read the events of the session {session_id} from"
+        page = sqlite_log.PageAsked(before_seq, limit, role)
+        return await self._store._or_raise(
+            message, self._store._log(sqlite_log.before), self._id, session_id, page
+        )
 
     async def read_role(self, session_id: str, role: str) -> PagedRole:
-        return await self._store.read_role(self._id, session_id, role)
+        check_session_id(session_id)
+        message = f"Couldn't read the {role} of the session {session_id} from"
+        return await self._store._or_raise(
+            message, self._store._log(sqlite_log.read_role), self._id, session_id, role
+        )
 
     async def after(self, session_id: str, after_seq: int) -> list[EventEnvelope]:
-        return await self._store.after(self._id, session_id, after_seq)
+        check_session_id(session_id)
+        message = f"Couldn't read the events of the session {session_id} from"
+        return await self._store._or_raise(
+            message, self._store._log(sqlite_log.after), self._id, session_id, after_seq
+        )
 
     async def bounds(self, session_id: str, since: int) -> LogBounds:
-        return await self._store.bounds(self._id, session_id, since)
+        check_session_id(session_id)
+        message = f"Couldn't read where the session {session_id}'s log stands in"
+        return await self._store._or_raise(
+            message, self._store._log(sqlite_log.bounds), self._id, session_id, since
+        )
 
     async def trim(self, session_id: str, limit: int, target: int) -> None:
-        await self._store.trim(self._id, session_id, limit, target)
+        check_session_id(session_id)
+        message = f"Couldn't trim the events of the session {session_id} in"
+        await self._store._or_raise(message, self._trim, session_id, limit, target, write=True)
 
     async def trimmed(self, session_id: str) -> bool:
-        return await self._store.trimmed(self._id, session_id)
+        check_session_id(session_id)
+        message = f"Couldn't read whether the session {session_id}'s log was trimmed in"
+        return await self._store._or_raise(
+            message, self._store._log(sqlite_log.trimmed), self._id, session_id
+        )
 
     async def forget(self, session_id: str) -> None:
-        await self._store.forget(self._id, session_id)
+        check_session_id(session_id)
+        message = f"Couldn't delete the events of the session {session_id} from"
+        await self._store._or_raise(message, self._forget, session_id, write=True)
 
     async def acquire(self, session_id: str) -> bool:
-        return await self._store.acquire(self._id, session_id)
+        return await self._store._locks_of(self._id).acquire(session_id)
 
     async def release(self, session_id: str) -> None:
-        await self._store.release(self._id, session_id)
+        await self._store._locks_of(self._id).release(session_id)
 
     async def review_count(self) -> SuperReviewCount:
-        return await self._store.review_count(self._id)
+        message = "Couldn't read the review count from"
+        return await self._store._or_raise(message, self._review_count)
 
     async def save_review_count(self, count: SuperReviewCount) -> None:
-        await self._store.save_review_count(self._id, count)
+        message = "Couldn't save the review count to"
+        await self._store._or_raise(message, self._save_review_count, count, write=True)
 
     async def fired_times(self) -> dict[str, datetime]:
-        return await self._store.fired_times(self._id)
+        message = "Couldn't read the schedules' last-fired times from"
+        return await self._store._or_raise(message, self._fired_times)
 
     async def save_fired_times(self, fired: Mapping[str, datetime]) -> None:
-        await self._store.save_fired_times(self._id, fired)
+        message = "Couldn't save the schedules' last-fired times to"
+        await self._store._or_raise(message, self._save_fired_times, fired, write=True)
 
     async def merge_holds(self) -> tuple[AnyHold, ...]:
-        return await self._store.merge_holds(self._id)
+        message = "Couldn't read the merge holds from"
+        return await self._store._or_raise(message, self._merge_holds)
 
     async def save_merge_holds(self, holds: Sequence[AnyHold]) -> None:
-        await self._store.save_merge_holds(self._id, holds)
+        message = "Couldn't save the merge holds to"
+        await self._store._or_raise(message, self._save_merge_holds, holds, write=True)
 
     async def record_moves(self) -> dict[str, str]:
-        return await self._store.record_moves(self._id)
+        message = "Couldn't read the record moves from"
+        return await self._store._or_raise(message, self._record_moves)
 
     async def save_record_moves(self, moves: Mapping[str, str]) -> None:
-        await self._store.save_record_moves(self._id, moves)
+        message = "Couldn't save the record moves to"
+        await self._store._or_raise(message, self._save_record_moves, moves, write=True)
 
     async def save_report(self, report: NewReport) -> int:
-        return await self._store.save_report(self._id, report)
+        message = "Couldn't save a report to"
+        return await self._store._or_raise(
+            message, self._store._log(sqlite_reports.save), self._id, report, write=True
+        )
 
     async def reports(self) -> list[ReportSummary]:
-        return await self._store.reports(self._id)
+        message = "Couldn't list the reports in"
+        return await self._store._or_raise(
+            message, self._store._log(sqlite_reports.listed), self._id
+        )
 
     async def report(self, report_id: int) -> ReportShown | None:
-        return await self._store.report(self._id, report_id)
+        message = f"Couldn't read the report {report_id} from"
+        return await self._store._or_raise(
+            message, self._store._log(sqlite_reports.shown), self._id, report_id
+        )
 
     async def delete_report(self, report_id: int) -> bool:
-        return await self._store.delete_report(self._id, report_id)
+        message = f"Couldn't delete the report {report_id} from"
+        return await self._store._or_raise(
+            message, self._store._log(sqlite_reports.delete), self._id, report_id, write=True
+        )
 
     async def load_habitat(self) -> HabitatRecord | None:
-        return await self._store.load_habitat(self._id)
+        message = "Couldn't read the habitat from"
+        return await self._store._or_raise(
+            message, self._store._log(sqlite_habitats.load), self._id
+        )
 
     async def save_habitat(self, record: HabitatRecord) -> None:
-        await self._store.save_habitat(self._id, record)
+        if record.workspace_id != self._id:
+            raise StoreFailed(
+                f"Won't save the habitat of the workspace {record.workspace_id} as the"
+                f" workspace {self._id}'s"
+            )
+        message = "Couldn't save the habitat to"
+        await self._store._or_raise(
+            message, self._store._log(sqlite_habitats.save), record, write=True
+        )
 
     async def save_habitat_proof(self, proof: HabitatProof) -> int:
-        return await self._store.save_habitat_proof(self._id, proof)
+        message = "Couldn't save a habitat proof to"
+        return await self._store._or_raise(
+            message, self._store._log(sqlite_habitats.save_proof), self._id, proof, write=True
+        )
+
+    @property
+    def _db(self) -> sqlite3.Connection:
+        return self._store._db
+
+    def _save(self, record: SessionRecord, changed: TaskRows | None) -> None:
+        with transaction(self._db):
+            self._db.execute(
+                """INSERT INTO sessions (workspace_id, id, name, last_active, record)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT (workspace_id, id) DO UPDATE SET
+                    name = excluded.name, last_active = excluded.last_active,
+                    record = excluded.record
+                """,
+                (
+                    self._id,
+                    record.id,
+                    record.name,
+                    record.last_active.isoformat(),
+                    record_json(record),
+                ),
+            )
+            if changed is None:
+                self._replace_tasks(record)
+            else:
+                self._change_tasks(record.id, changed)
+
+    def _replace_tasks(self, record: SessionRecord) -> None:
+        self._db.execute(
+            "DELETE FROM session_tasks WHERE workspace_id = ? AND session_id = ?",
+            (self._id, record.id),
+        )
+        rows = (TaskRow(position, state) for position, state in enumerate(record.tasks))
+        self._db.executemany(
+            """INSERT INTO session_tasks (workspace_id, session_id, task_id, position, task)
+            VALUES (?, ?, ?, ?, ?)""",
+            _task_columns(self._id, record.id, rows),
+        )
+
+    def _change_tasks(self, session_id: str, changed: TaskRows) -> None:
+        self._db.executemany(
+            """INSERT INTO session_tasks (workspace_id, session_id, task_id, position, task)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT (workspace_id, session_id, task_id) DO UPDATE SET
+                position = excluded.position, task = excluded.task""",
+            _task_columns(self._id, session_id, changed.written.values()),
+        )
+        self._db.executemany(
+            """UPDATE session_tasks SET position = ?
+            WHERE workspace_id = ? AND session_id = ? AND task_id = ?""",
+            [
+                (position, self._id, session_id, task_id)
+                for task_id, position in changed.moved.items()
+            ],
+        )
+        self._db.executemany(
+            """DELETE FROM session_tasks
+            WHERE workspace_id = ? AND session_id = ? AND task_id = ?""",
+            [(self._id, session_id, task_id) for task_id in changed.removed],
+        )
+
+    def _load(self, session_id: str) -> SessionRecord | Unreadable:
+        row = self._db.execute(
+            "SELECT record FROM sessions WHERE workspace_id = ? AND id = ?",
+            (self._id, session_id),
+        ).fetchone()
+        if row is None:
+            return Unreadable("it isn't saved")
+        tasks = self._db.execute(
+            """SELECT task FROM session_tasks WHERE workspace_id = ? AND session_id = ?
+            ORDER BY position""",
+            (self._id, session_id),
+        )
+        return parse_record(str(row[0]), [str(text) for (text,) in tasks])
+
+    def _rows(self) -> list[SavedText]:
+        rows = self._db.execute(
+            "SELECT id, record FROM sessions WHERE workspace_id = ? ORDER BY id",
+            (self._id,),
+        ).fetchall()
+        tasks = self._db.execute(
+            """SELECT session_id, task FROM session_tasks WHERE workspace_id = ?
+            ORDER BY session_id, position""",
+            (self._id,),
+        )
+        grouped = _grouped((str(session_id), str(text)) for session_id, text in tasks)
+        return [
+            SavedText(str(session_id), str(text), grouped.get(str(session_id), ()))
+            for session_id, text in rows
+        ]
+
+    def _append(self, session_id: str, envelopes: Sequence[EventEnvelope]) -> int:
+        added, highest = sqlite_log.append(self._db, self._id, session_id, envelopes)
+        self._store._mark_seq(highest)
+        self._store._read_log_size(self._id)
+        return added
+
+    def _trim(self, session_id: str, limit: int, target: int) -> None:
+        sqlite_log.trim(self._db, self._id, session_id, limit, target)
+        self._store._read_log_size(self._id)
+
+    def _forget(self, session_id: str) -> None:
+        with transaction(self._db):
+            sqlite_log.forget_log(self._db, self._id, session_id)
+        self._store._read_log_size(self._id)
+
+    def _delete(self, session_id: str) -> None:
+        with transaction(self._db):
+            sqlite_log.forget_log(self._db, self._id, session_id)
+            self._db.execute(
+                "DELETE FROM session_tasks WHERE workspace_id = ? AND session_id = ?",
+                (self._id, session_id),
+            )
+            self._db.execute(
+                "DELETE FROM sessions WHERE workspace_id = ? AND id = ?",
+                (self._id, session_id),
+            )
+        self._store._read_log_size(self._id)
+
+    def _review_count(self) -> SuperReviewCount:
+        row = self._db.execute(
+            f"SELECT {_REVIEW_COLUMNS} FROM reviews WHERE workspace_id = ?", (self._id,)
+        ).fetchone()
+        if row is None:
+            return SuperReviewCount()
+        since_super, last, super_reviews, sampled, knowledge = row
+        last_commit = None if last is None else str(last)
+        return SuperReviewCount(
+            int(since_super),
+            last_commit,
+            int(super_reviews),
+            parse_sampled(str(sampled)),
+            parse_knowledge(str(knowledge)),
+        )
+
+    def _save_review_count(self, count: SuperReviewCount) -> None:
+        self._db.execute(
+            f"""INSERT INTO reviews (workspace_id, {_REVIEW_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT (workspace_id) DO UPDATE SET
+            since_super = excluded.since_super, last_super_commit = excluded.last_super_commit,
+            super_reviews = excluded.super_reviews, sampled = excluded.sampled,
+            knowledge = excluded.knowledge""",
+            (self._id, *_review_columns(count)),
+        )
+
+    def _merge_holds(self) -> tuple[AnyHold, ...]:
+        row = self._db.execute(
+            "SELECT merge_holds FROM reviews WHERE workspace_id = ?", (self._id,)
+        ).fetchone()
+        return () if row is None else parse_merge_holds(str(row[0]))
+
+    def _save_merge_holds(self, holds: Sequence[AnyHold]) -> None:
+        self._db.execute(
+            """INSERT INTO reviews (workspace_id, since_super, merge_holds) VALUES (?, 0, ?)
+            ON CONFLICT (workspace_id) DO UPDATE SET merge_holds = excluded.merge_holds""",
+            (self._id, merge_holds_json(holds)),
+        )
+
+    def _fired_times(self) -> dict[str, datetime]:
+        row = self._db.execute(
+            "SELECT fired FROM reviews WHERE workspace_id = ?", (self._id,)
+        ).fetchone()
+        return {} if row is None else parse_fired(str(row[0]))
+
+    def _save_fired_times(self, fired: Mapping[str, datetime]) -> None:
+        self._db.execute(
+            """INSERT INTO reviews (workspace_id, since_super, fired) VALUES (?, 0, ?)
+            ON CONFLICT (workspace_id) DO UPDATE SET fired = excluded.fired""",
+            (self._id, fired_json(fired)),
+        )
+
+    def _record_moves(self) -> dict[str, str]:
+        rows = self._db.execute(
+            "SELECT old_path, new_path FROM record_moves WHERE workspace_id = ?", (self._id,)
+        ).fetchall()
+        return {str(old): str(new) for old, new in rows}
+
+    def _save_record_moves(self, moves: Mapping[str, str]) -> None:
+        self._db.executemany(
+            """INSERT INTO record_moves (workspace_id, old_path, new_path) VALUES (?, ?, ?)
+            ON CONFLICT (workspace_id, old_path) DO UPDATE SET new_path = excluded.new_path""",
+            [(self._id, old, new) for old, new in moves.items()],
+        )
+
+    def _listed(self, locks: SessionLocks, rows: list[SavedText]) -> list[StoredSession]:
+        try:
+            self._store._lock_dir(self._id).mkdir(parents=True, exist_ok=True)
+            with locks.checking():
+                return [
+                    StoredSession(
+                        row.id, parse_record(row.record, row.tasks), locks.held_elsewhere(row.id)
+                    )
+                    for row in rows
+                ]
+        except OSError as error:
+            message = f"Couldn't list the sessions in {self._store._database}: their locks can't be"
+            raise ReadFailed(f"{message} checked: {word_os_error(error)}") from error

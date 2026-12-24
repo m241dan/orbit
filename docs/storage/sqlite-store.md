@@ -24,7 +24,10 @@ its path, with its own sessions, so the checkout never sees them.
 The database is in WAL mode, with a busy timeout. One connection serves it, owned by a single
 thread through which every call to the store goes, a statement or a transaction at a time. Its
 schema carries a version and is upgraded by forward-only migrations as orbit opens it, each in a
-transaction of its own. A database that can't be opened, or whose schema is newer than this orbit,
+transaction of its own. In code, `SqliteStore` owns the connection, the highest `seq` across
+workspaces, the usage ledger, batches and pairs, while each workspace's sessions, event log,
+session locks, counts, reports and habitat are reached through its `WorkspaceStore`, from
+`SqliteStore.workspace_view`. A database that can't be opened, or whose schema is newer than this orbit,
 stops orbit before the app starts, with status 2 and a message naming the file and the versions.
 
 `orbit.db` can be read with `sqlite3`, but its schema isn't an API, and writing to it while orbit
