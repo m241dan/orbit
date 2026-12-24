@@ -877,6 +877,31 @@ async def test_a_store_failing_as_the_runner_starts_carries_the_batches_on_once_
     assert RESUMED in launcher.launches[0].prompt
 
 
+async def test_a_stuck_repositorys_session_ending_before_the_runner_recovers_moves_it_on(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    saved = SessionRecord(id="saved", name="batch: bug-sweep", created=WHEN, last_active=WHEN)
+    host, _ = batch_host("one", saved=(saved,))
+    stuck = progress("/src/one", "stuck", DEPTH_CHANGED).model_copy(update={"workspace_id": "one"})
+    store = FakeBatchStore(summary("bug-sweep", progress("/src/two", "cloning"), stuck))
+    store.save_fails = "disk I/O error"
+    running = Running(AgentSource(), store, hosts=(host,))
+
+    await running.begin()
+    await asyncio.wait_for(_logged(caplog, "Couldn't carry the batches on"), 5)
+    user = running.plane.connect()
+    await say(user, "hello", HELLO)
+    await say(user, "attach", attach_to(host, saved.id))
+    await running.end_auto("one")
+    store.save_fails = None
+    await running.sleeps.wake()
+    batch = await running.until(lambda batch: batch.repos[1].stage == 1)
+    await user.close()
+    await running.close()
+
+    assert batch.repos[1].state != "stuck"
+
+
 async def test_a_store_failing_as_a_waiting_repositorys_workspace_frees_starts_it_on_retry(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
