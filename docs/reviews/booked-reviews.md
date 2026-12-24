@@ -28,8 +28,10 @@ filling until they have all ended. The shipped lens reviewers review by lens thi
 project's own roles can (see [Findings](findings.md)).
 
 A saved session keeps each booking: the review's job, its batch and the template its prompt
-renders from. One saved with only a job or only a batch opens as it was saved, and is forgotten,
-as any booking is, once its batch has closed and its task can't run again.
+renders from. One saved with only a job or only a batch opens as it was saved. Pruning forgets a
+booking's job and batch once its batch has closed and its task can't run again, and keeps its
+template, which goes when the review ends or its task is removed. A booking saved with only a job
+has no batch to keep it, so its job is forgotten at the first prune, whatever its task's state.
 
 ## What a review names
 
