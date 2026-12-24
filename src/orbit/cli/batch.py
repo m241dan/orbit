@@ -90,8 +90,7 @@ def init(file: BatchFileArgument) -> None:
     Exits with status 0 once written, and 1, leaving the file as it is, if FILE exists.
     """
     if file.exists():
-        typer.echo(BATCH_EXISTS.format(path=file), err=True)
-        raise typer.Exit(1)
+        fail(BATCH_EXISTS.format(path=file))
     repos = file.parent / REPOS_FILE
     with exit_on(OSError):
         file.write_text(BATCH_TEMPLATE)

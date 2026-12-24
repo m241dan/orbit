@@ -16,6 +16,8 @@ from orbit.cli.joining import (
     discover_control_plane,
     joined_client,
     joining_for,
+    named_target,
+    refuse_state_dir,
 )
 from orbit.client import HandshakeRefused, TokenRejected, messages
 from orbit.headless.exchange import Connection
@@ -78,7 +80,40 @@ def join(
     found = find_local_orbit(resolve_state_dir(state, os.environ), user_config)
     if found is None:
         fail(needs_serve)
-    return joined_client(found.url, joining_for(ctx, found.files, user_config, None))
+    return join_found(ctx, found, user_config)
+
+
+def join_found(ctx: typer.Context, found: Discovered, config_dir: Path) -> Joined:
+    """The client joined to the ``found`` control plane; exits with status 2 as
+    :func:`joined_client` does."""
+    return joined_client(found.url, joining_for(ctx, found.files, config_dir, None))
+
+
+@dataclass(frozen=True)
+class Seeking:
+    """Which control plane a command seeks: the one ``connect`` or ``remote`` names, showing it
+    ``given``, or else the orbit serve running here, saying ``token_refused`` if it turns the
+    token away."""
+
+    connect: str | None
+    remote: str | None
+    given: ClientFiles
+    token_refused: str
+
+
+def find_named_or_local(
+    ctx: typer.Context, state: Path | None, config_dir: Path, seeking: Seeking
+) -> Discovered | None:
+    """The control plane ``seeking`` names, or else the orbit serve running on the ``state``
+    directory; none if it names none and none is running. Exits with status 2 as
+    :func:`named_target` and :func:`find_running_orbit` do, or if --state-dir was given beside
+    --connect or --remote."""
+    target = named_target(seeking.connect, seeking.remote, config_dir, seeking.given)
+    if target is None:
+        local_state = resolve_state_dir(state, os.environ)
+        return find_running_orbit(local_state, config_dir, seeking.given, seeking.token_refused)
+    refuse_state_dir(ctx, target.flag)
+    return Discovered(target.url, target.files)
 
 
 def find_local_orbit(state: Path, config_dir: Path) -> Discovered | None:

@@ -97,7 +97,7 @@ def joined(monkeypatch: pytest.MonkeyPatch, project: Path, state: Path, token_fi
     )
     fake = Joined(connection)
     monkeypatch.setattr("orbit.cli.joining.accepts", fake.accepts)
-    monkeypatch.setattr("orbit.cli.overview.joined_client", fake.joined_client)
+    monkeypatch.setattr("orbit.cli.joined.joined_client", fake.joined_client)
     monkeypatch.setattr("orbit.cli.overview.open_backend", no_backend)
     RunFile(state).write(URL, os.getpid(), None)
     return fake

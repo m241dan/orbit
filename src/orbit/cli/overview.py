@@ -10,15 +10,14 @@ import typer
 from orbit import __version__
 from orbit.agent.api import list_tracked_files, resolve_config_dir, resolve_state_dir
 from orbit.cli.backend import Backend, Directories, open_backend, resolve_workspace, run_in_process
-from orbit.cli.joined import Closing, find_local_orbit
-from orbit.cli.joining import Discovered, joined_client, joining_for
+from orbit.cli.joined import Closing, fail, find_local_orbit, join_found
+from orbit.cli.joining import Discovered
 from orbit.cli.options import ConfigDirOption, StateDirOption, WorkspaceOption
 from orbit.execution.threads import ThreadedSession
 from orbit.headless.bundle_progress import Bundling
 from orbit.headless.overview_policy import choose_bundling, refuse_handing, refuse_options
 from orbit.headless.overview_progress import (
     OVERVIEW_SESSION,
-    ExitCode,
     Outcome,
     RunStart,
     exit_code,
@@ -98,9 +97,8 @@ def _write_handed_off(
 ) -> Outcome:
     refusal = refuse_handing(bundling)
     if refusal is not None:
-        typer.echo(refusal, err=True)
-        raise typer.Exit(ExitCode.FAILED)
-    client = joined_client(found.url, joining_for(ctx, found.files, config_dir, None))
+        fail(refusal)
+    client = join_found(ctx, found, config_dir)
     return asyncio.run(_write_through(client, client, root, "leave", bundling))
 
 

@@ -1,22 +1,14 @@
 import asyncio
 import os
 from datetime import timedelta
-from pathlib import Path
 
 import typer
 
 from orbit import __version__
-from orbit.agent.api import resolve_config_dir, resolve_state_dir
+from orbit.agent.api import resolve_config_dir
 from orbit.cli.errors import exit_on
-from orbit.cli.joined import Joined, find_running_orbit
-from orbit.cli.joining import (
-    ClientFiles,
-    Discovered,
-    joined_client,
-    joining_for,
-    named_target,
-    refuse_state_dir,
-)
+from orbit.cli.joined import Joined, Seeking, close_after, fail, find_named_or_local, join_found
+from orbit.cli.joining import ClientFiles
 from orbit.cli.options import (
     CaOption,
     ClientCertOption,
@@ -63,32 +55,24 @@ def status(
     can't read, or no answer within 10 seconds.
     """
     user_config = resolve_config_dir(config_dir, os.environ)
-    given = ClientFiles(token_file, ca, cert, key)
-    target = named_target(connect, remote, user_config, given)
-    if target is None:
-        found = _find_running(resolve_state_dir(state, os.environ), given, user_config)
-    else:
-        refuse_state_dir(ctx, target.flag)
-        found = Discovered(target.url, target.files)
-    client = joined_client(found.url, joining_for(ctx, found.files, user_config, None))
-    with exit_on(_Unreachable):
-        report = asyncio.run(_read_report(client, found.url, STATUS_WAIT.total_seconds()))
-    typer.echo(format_status_json(report) if as_json else format_status_text(report))
-
-
-def _find_running(state: Path, given: ClientFiles, config_dir: Path) -> Discovered:
-    found = find_running_orbit(state, config_dir, given, messages.TOKEN_REFUSED)
+    seeking = Seeking(
+        connect, remote, ClientFiles(token_file, ca, cert, key), messages.TOKEN_REFUSED
+    )
+    found = find_named_or_local(ctx, state, user_config, seeking)
     if found is None:
-        typer.echo(NOT_RUNNING, err=True)
-        raise typer.Exit(1)
-    return found
+        fail(NOT_RUNNING)
+    client = join_found(ctx, found, user_config)
+    with exit_on(_Unreachable):
+        report = asyncio.run(close_after(client, _read_report(client, found.url, STATUS_WAIT)))
+    typer.echo(format_status_json(report) if as_json else format_status_text(report))
 
 
 class _Unreachable(Exception):
     pass
 
 
-async def _read_report(client: Joined, url: str, seconds: float) -> StatusReport:
+async def _read_report(client: Joined, url: str, wait: timedelta) -> StatusReport:
+    seconds = wait.total_seconds()
     try:
         async with asyncio.timeout(seconds):
             report = await read_status(client, client, CLIENT, url)
@@ -96,8 +80,6 @@ async def _read_report(client: Joined, url: str, seconds: float) -> StatusReport
         raise _Unreachable(
             f"The control plane at {url} didn't answer within {seconds:g} seconds."
         ) from None
-    finally:
-        await client.close()
     if isinstance(report, Failed):
         raise _Unreachable(report.message)
     return report

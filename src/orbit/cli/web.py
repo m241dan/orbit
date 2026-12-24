@@ -7,19 +7,10 @@ import typer
 
 import orbit.web
 from orbit import __version__
-from orbit.agent.api import resolve_config_dir, resolve_state_dir
-from orbit.cli.errors import exit_on, read_configured
-from orbit.cli.joining import (
-    LOCAL_ERRORS,
-    ClientFiles,
-    Discovered,
-    Joining,
-    check_joining,
-    discover_control_plane,
-    joining_for,
-    named_target,
-    refuse_state_dir,
-)
+from orbit.agent.api import resolve_config_dir
+from orbit.cli.errors import exit_on
+from orbit.cli.joined import Seeking, find_named_or_local
+from orbit.cli.joining import ClientFiles, Joining, check_joining, joining_for
 from orbit.cli.options import (
     AllowHostOption,
     AssetsOption,
@@ -33,11 +24,7 @@ from orbit.cli.options import (
     StateDirOption,
     TokenFileOption,
 )
-from orbit.client import (
-    HandshakeRefused,
-    TokenRejected,
-    messages,
-)
+from orbit.client import messages
 from orbit.web.relay import UpstreamOpener, WebConfig, open_upstream_for, serve_web
 from orbit.web.rules import parse_listen
 
@@ -67,14 +54,19 @@ def start_web(
     certificate with --cert and --key, as orbit-tui chat does, or else the orbit serve running
     here; it never runs one itself. Ctrl+C stops it.
     """
-    user_config = resolve_config_dir(config_dir, os.environ)
-    given = ClientFiles(token_file, ca, cert, key)
-    target = named_target(connect, remote, user_config, given)
-    if target is not None:
-        refuse_state_dir(ctx, target.flag)
     host, port = _parse_listen_option(listen)
     served = _check_built_assets(assets or BUILT_ASSETS)
-    found = target or _discover_or_exit(resolve_state_dir(state, os.environ), given, user_config)
+    user_config = resolve_config_dir(config_dir, os.environ)
+    seeking = Seeking(
+        connect,
+        remote,
+        ClientFiles(token_file, ca, cert, key),
+        messages.LOCAL_TOKEN_REFUSED_JOIN_ONLY,
+    )
+    found = find_named_or_local(ctx, state, user_config, seeking)
+    if found is None:
+        typer.echo(NO_SERVE, err=True)
+        raise typer.Exit(2)
     joining = joining_for(ctx, found.files, user_config, None)
     config = WebConfig(host, port, served, found.url, frozenset(allow_host or ()), __version__)
     _serve(config, _build_opener(found.url, joining), listen)
@@ -97,19 +89,6 @@ def _check_built_assets(assets: Path) -> Path:
         )
         raise typer.Exit(2)
     return assets
-
-
-def _discover_or_exit(state: Path, given: ClientFiles, config_dir: Path) -> Discovered:
-    refused = messages.LOCAL_TOKEN_REFUSED_JOIN_ONLY.format(path=given.token_path(config_dir))
-    with (
-        exit_on(TokenRejected, message=lambda _: refused),
-        exit_on(HandshakeRefused, *LOCAL_ERRORS),
-    ):
-        found = read_configured(lambda: discover_control_plane(state, given, config_dir))
-    if found is None:
-        typer.echo(NO_SERVE, err=True)
-        raise typer.Exit(2)
-    return found
 
 
 def _build_opener(url: str, joining: Joining) -> UpstreamOpener:

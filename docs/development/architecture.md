@@ -146,9 +146,13 @@ a frontend  ──Command──▶  orbit.protocol.Session  ──▶  orbit.age
   `overview_progress` uses too, and the interrupted exit code 130. On the CLI's side,
   `orbit.cli.joined` finds the running serve (`find_running_orbit`, given the client files and
   what a refused token says, and `find_local_orbit`, with the default files, which `orbit
-  overview` uses too), joins it (`join`, saying the command's own `NEEDS_SERVE`),
-  closes the client after (`close_after`), fails with status 1 (`fail`) and detaches on Ctrl+C
-  with status 130 (`follow_detaching`), for `orbit batch` and `orbit habitat` alike. Each of
+  overview` uses too), or the control plane `--connect` or `--remote` names, refusing
+  `--state-dir` beside them, else the running serve (`find_named_or_local`, as a `Seeking` says,
+  for `orbit status` and `orbit web`), joins what it found (`join_found`, which `join`, saying the
+  command's own `NEEDS_SERVE`, `orbit status` and `orbit overview` use), closes the client after
+  (`close_after`), fails with status 1 (`fail`) and detaches on Ctrl+C with status 130
+  (`follow_detaching`), for `orbit batch`, `orbit habitat`, `orbit status` and `orbit overview`
+  alike. Each of
   their commands asks in one step: `ask_joined` joins as an `Asking` says, runs the workflow with
   the joined client as connection and link, closes the client and fails on `Failed`, and
   `follow_joined` does the same for a command that follows, detaching on Ctrl+C.

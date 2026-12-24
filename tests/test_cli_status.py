@@ -17,9 +17,11 @@ from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.domain.usage_totals import UsageTotalsData, usage_totals
 from orbit.agent.external.run_file import RunFile
 from orbit.cli import app
+from orbit.cli.joined import close_after
 from orbit.cli.status import NOT_RUNNING, _read_report, _Unreachable
 from orbit.client import HandshakeRefused, messages
 from orbit.headless.exchange_progress import CLOSED
+from orbit.headless.status_report import StatusReport
 from orbit.protocol import (
     CONTROL_PLANE_STREAM,
     AddTask,
@@ -306,6 +308,12 @@ class SlowToStopSession(ScriptedSession):
         self._play(state)
 
 
+async def read_closing(
+    session: ScriptedSession, wait: timedelta = timedelta(seconds=5)
+) -> StatusReport:
+    return await close_after(session, _read_report(session, URL, wait))
+
+
 WELCOME = Welcome(command_id="status", server_version="9.9.9")
 CATALOG = Catalog(workspaces=(), agents=(), triggers=(), lanes=())
 CODER = AgentRef(workspace="w", session="s", agent_id="agent-1", role="coder", task_id="t1")
@@ -319,7 +327,7 @@ async def test_the_report_says_hello_watches_the_control_plane_and_closes_once_a
         Connected(URL), WELCOME, CATALOG, CommandAccepted(command_id="watch"), AGENTS, TOTALS
     )
 
-    report = await _read_report(session, URL, 5)
+    report = await read_closing(session)
 
     assert (report.url, report.server_version) == (URL, "9.9.9")
     assert [agent.agent_id for agent in report.agents] == ["agent-1"]
@@ -334,7 +342,7 @@ async def test_the_latest_of_each_answer_is_read_report() -> None:
     later = AgentsChanged(agents=())
     session = ScriptedSession(WELCOME, AGENTS, later, CATALOG, TOTALS)
 
-    report = await _read_report(session, URL, 5)
+    report = await read_closing(session)
 
     assert report.agents == ()
 
@@ -367,7 +375,7 @@ async def test_a_link_that_fails_before_every_answer_comes_is_unreachable(
     session = ScriptedSession(WELCOME, CATALOG, step)
 
     with pytest.raises(_Unreachable) as raised:
-        await _read_report(session, URL, 5)
+        await read_closing(session)
 
     assert str(raised.value) == message
     assert session.closed
@@ -377,7 +385,7 @@ async def test_an_error_in_place_of_the_usage_totals_is_unreachable_saying_why()
     session = ScriptedSession(WELCOME, CATALOG, AGENTS, DISK_ERROR)
 
     with pytest.raises(_Unreachable) as raised:
-        await _read_report(session, URL, 5)
+        await read_closing(session)
 
     assert str(raised.value) == "The control plane couldn't read its usage totals: disk I/O error"
     assert session.closed
@@ -393,7 +401,7 @@ async def test_an_error_in_place_of_the_usage_totals_is_unreachable_saying_why()
 async def test_an_error_at_any_other_time_is_ignored(script: tuple[Step, ...]) -> None:
     session = ScriptedSession(*script)
 
-    report = await _read_report(session, URL, 5)
+    report = await read_closing(session)
 
     assert report.usage.today.tokens == 1200
 
@@ -402,7 +410,7 @@ async def test_an_event_that_cant_be_read_ends_the_events_before_every_answer_co
     session = ScriptedSession(WELCOME, ProtocolError("Not JSON."), CATALOG)
 
     with pytest.raises(_Unreachable) as raised:
-        await _read_report(session, URL, 5)
+        await read_closing(session)
 
     assert str(raised.value) == CLOSED
 
@@ -411,7 +419,7 @@ async def test_a_control_plane_that_doesnt_answer_in_time_is_unreachable() -> No
     session = ScriptedSession(WELCOME, CATALOG, AGENTS)
 
     with pytest.raises(_Unreachable) as raised:
-        await _read_report(session, URL, 0.05)
+        await read_closing(session, timedelta(seconds=0.05))
 
     assert str(raised.value) == f"The control plane at {URL} didn't answer within 0.05 seconds."
     assert session.closed
@@ -420,7 +428,7 @@ async def test_a_control_plane_that_doesnt_answer_in_time_is_unreachable() -> No
 async def test_asking_cancelled_while_the_events_stop_is_cancelled_and_closes_the_client() -> None:
     work = SlowToStop()
     session = SlowToStopSession(work)
-    asking = asyncio.create_task(_read_report(session, URL, 5))
+    asking = asyncio.create_task(read_closing(session))
     await asyncio.wait_for(work.started.wait(), 5)
     session.moved(Stopped(URL))
     await asyncio.sleep(0)
