@@ -316,7 +316,7 @@ def test_a_port_already_taken_exits_saying_it_cant_listen(assets: Path) -> None:
         listen = f"127.0.0.1:{taken.getsockname()[1]}"
         result = runner.invoke(app, web(assets, "--connect", URL, "--listen", listen))
     assert result.exit_code == 2
-    assert result.stderr.startswith(f"Can't listen on {listen}: ")
+    assert result.stderr == f"Can't listen on {listen}: Address already in use\n"
 
 
 @pytest.fixture

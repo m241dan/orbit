@@ -1,6 +1,5 @@
 import asyncio
 import hmac
-import os
 import socket
 import ssl
 from collections.abc import Awaitable, Callable, Collection
@@ -32,6 +31,7 @@ from orbit.agent.external.client_certs import (
     reporting_handshakes,
 )
 from orbit.agent.external.embedded_server import EmbeddedServer
+from orbit.execution.binding import strip_bind_address
 from orbit.protocol import (
     CERTIFICATE_CHALLENGE,
     FORBIDDEN,
@@ -91,10 +91,6 @@ class ListenFailed(Exception):
         self.port = port
         self.error = error
         self.reason = word_os_error(error)
-
-
-def _strip_bind_address(error: OSError) -> OSError:
-    return OSError(error.errno, os.strerror(error.errno)) if error.errno else error
 
 
 class _TooBig(Exception):
@@ -260,7 +256,7 @@ class ControlPlaneServer:
             family = socket.AF_INET6 if ":" in host else socket.AF_INET
             sock = socket.create_server((host, port), family=family)
         except OSError as exc:
-            raise ListenFailed(host, port, _strip_bind_address(exc)) from None
+            raise ListenFailed(host, port, strip_bind_address(exc)) from None
         try:
             url = ws_url(host, sock.getsockname()[1], self._settings.secure)
             server = EmbeddedServer(self._config())

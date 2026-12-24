@@ -19,6 +19,7 @@ from websockets.protocol import State
 from orbit.client import HandshakeRefused, TokenRejected, TokenUnreadable, messages, read_token
 from orbit.client.session import PING_INTERVAL
 from orbit.client.upgrade import open_connection
+from orbit.execution.binding import strip_bind_address
 from orbit.execution.cancelling import stop_all
 from orbit.execution.crew import Crew
 from orbit.protocol.transport import wrap_host
@@ -107,9 +108,13 @@ async def serve_web(
     async def answer(connection: ServerConnection, request: Request) -> Response | None:
         return await _answer(config, request)
 
-    async with serve(
-        handle, config.host, config.port, process_request=answer, max_size=None
-    ) as server:
+    try:
+        server = await serve(
+            handle, config.host, config.port, process_request=answer, max_size=None
+        )
+    except OSError as error:
+        raise strip_bind_address(error) from None
+    async with server:
         port = next(iter(server.sockets)).getsockname()[1]
         ready(_build_served_url(config.host, port))
         try:
