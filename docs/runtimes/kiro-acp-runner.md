@@ -12,7 +12,7 @@ covers:
 Protocol (see the [ACP runtime](../plans/00057-feature-acp-runtime.md)), through the
 [ACP client](acp-client.md), translating what Kiro says with
 [Kiro's ACP updates](kiro-acp-updates.md). It is the launcher `runtime = "kiro"` builds, with
-`KiroAcpRunner.build(wiring)`, which sweeps leftover configs as of the time the
+`KiroAcpRunner.build(wiring)`, which sweeps configs an older orbit left as of the time the
 `RunnerWiring`'s clock tells before any agent starts, and ignores its collector, Kiro's agents
 sending no telemetry of their own (see [Running agents on Kiro](kiro.md)).
 
@@ -21,8 +21,9 @@ sending no telemetry of their own (see [Running agents on Kiro](kiro.md)).
 `run_agent(launch)`, and `converse` for a conversation's first turn, each run one turn as a new
 Kiro session:
 
-1. Yield `TurnStarted`, and write the agent's V3 config (see
-   [Kiro's agent configs](kiro-agent-configs.md)), removed when the turn ends however it ends.
+1. Yield `TurnStarted`. The agent's V3 config isn't written by the turn: it's a home file of the
+   turn's container, from `build_home_files`, which `build_kiro_acp_agent_config` builds (see
+   [Kiro's agent configs](kiro-agent-configs.md)), so the turn has nothing to remove when it ends.
 2. Start `kiro-cli acp --agent-engine v3` in the launch's directory, without orbit's OTLP headers,
    and send `initialize` with protocol version 1, advertising neither file nor terminal access.
 3. Send `session/new` in the launch's directory, with no MCP servers but the config's, naming the
@@ -48,8 +49,7 @@ than left to exit, as Kiro takes seconds to once its stdin closes.
 When the turn's task is cancelled while its `session/prompt` is in flight, the runner sends
 `session/cancel` with the session's id and gives Kiro up to 5 s (`CANCEL_GRACE`) to end the
 prompt, shielded so the wait runs to its end however often the task is cancelled meanwhile. Then
-the process is stopped (SIGTERM, then SIGKILL after the process group's grace), the config
-removed, and the `CancelledError` re-raised; no events follow the cancellation. Kiro may thereby
+the process is stopped (SIGTERM, then SIGKILL after the process group's grace) and the `CancelledError` re-raised; no events follow the cancellation. Kiro may thereby
 keep the cancelled turn's tail in its session.
 
 Cancelled before the prompt is sent, during `initialize`, opening the session or the MCP wait, the
@@ -63,9 +63,8 @@ same Kiro session on.
   its exit status when it printed none.
 - A permission Kiro asks for, which the client refuses, is recorded on the current span as
   `orbit.agent.permission_rejected` with the tool's title, and the turn carries on.
-- A config that can't be written raises `Couldn't write the agent's Kiro config: …`.
 - `failure(message)` tells Kiro's errors as [Kiro's limits and errors](kiro-errors.md) says, and
-  `sweep(now)` removes the configs crashed runs left over a day.
+  `sweep(now)` removes the configs an older orbit left in `~/.kiro/agents` over a day.
 
 ## Carrying a conversation on
 

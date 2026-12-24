@@ -23,8 +23,7 @@ were.
 `AddWorkspace(path)` serves the workspace at `path`, an absolute path on the server's host to a
 directory in a git repository, whose top level it stands for. It's registered, or found by its path with the sessions it had, opens its most
 recently active session, takes its lock (or is read-only while another orbit holds it, see
-[Read-only orbits](read-only-orbits.md)) and starts its background work, such as its startup
-check. Adding a workspace already served is accepted with nothing more done. It's refused with
+[Read-only orbits](read-only-orbits.md)) and starts its background work, detecting its habitat. Adding a workspace already served is accepted with nothing more done. It's refused with
 `invalid` for a relative path, a file, a path outside the server's `browse_root` (see
 [Browsing the server's directories](browsing.md)), a directory outside a git repository (`Can't
 add <path>: <path> isn't a git repository, and Orbit runs agents only in git repositories; run

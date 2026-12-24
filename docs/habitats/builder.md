@@ -105,8 +105,8 @@ with the agent's turn going on: a `dockerfile_path` that's absolute or has a `..
 project`), an empty `target`, a host with a scheme, port or path, as `[habitat] allowed_hosts`
 refuses it, and a verify step without a name, command or program, or with another's name. A
 valid proposal is held on the agent's run, and the call waits while orbit takes it, as a
-`complete_task` call waits for verification. Where habitats can't be built (no runtime or
-checkouts), there's nothing to take it, so it ends the task unverified at once.
+`complete_task` call waits for verification. Where habitats can't be built, as outside a git
+repository, which leaves the habitat checkouts or the agents' tree missing, there's nothing to take it, so it ends the task unverified at once.
 `AgentTask.propose` decides, returning `CallAccepted` or `CallRefused`: a second proposal made
 while one is held, or after the task is finished, is a tool error (`This task is finished. End
 your turn now.`) and is never taken, as a second `give_up` is.

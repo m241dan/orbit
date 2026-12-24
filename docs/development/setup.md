@@ -165,20 +165,12 @@ job leaves them out, as GitHub's rootless Podman maps ids differently. Run them 
 ORBIT_PODMAN_TESTS=1 ORBIT_PODMAN_USERNS_TESTS=1 uv run pytest -m podman_userns -n 2
 ```
 
-Among them, `tests/test_habitat_runs_real.py` proves runs in habitats end to end: Orbit's backend
-in the test's process, with its state and config under the scratch, and a
-runner of its own on the test Podman, its roots the scratch, with a gateway image and a tools
-image the test builds, whose `claude` is a stand-in (`tests/contained_claude.py`). A coder's task
-in a repository with a Dockerfile (from `docker.io/library/python:3.14-slim`, which it pulls) runs,
-is verified in a second container and lands, its file the test's user's; the stand-ins report what
-they see from inside their containers, the reviewer's read-only checkout included; and a repository
-without one answers its planner and refuses a coder's task with `habitat_not_ready`. Besides the
-variables above, it needs `ORBIT_TEST_UPSTREAM_HOST`, the name the test Podman's containers reach
-the test's process by, and skips without it. Orbit's check containers don't set it, as nothing
-reaches into them, so Orbit's own checks skip it; its
-MCP host listens on every address of the test's machine while it runs, refusing requests without a
-token Orbit issued. `tests/test_egress_real.py`'s `allow-list` case runs among them too, as it
-needs the same variable: a run reaches `https://pypi.org/`, a public registry, and is refused
+Among them, `tests/test_egress_real.py`'s `allow-list` case needs `ORBIT_TEST_UPSTREAM_HOST`,
+the name the test Podman's containers reach the test's process by, and skips without it; that
+file is the only one that reads the variable, through `tests/real_podman.py`'s `needs_upstream`
+(and `find_upstream_host`, which names the host its gateway reaches).
+Orbit's check containers don't set it, as nothing reaches into them, so Orbit's own checks skip
+it. In it, a run reaches `https://pypi.org/`, a public registry, and is refused
 `https://example.org/` with the proxy's 403, reaches nothing with `--noproxy '*'`, and the refusal
 reaches Orbit's `/egress/refused`, recorded as an `orbit.egress.refused` event with the task id
 of the run's container's labels.

@@ -42,8 +42,7 @@ Each session in a `Catalog` carries its state as it is when the Catalog is sent:
   for every other kind, and `free_bytes` and `needed_bytes` for every kind but
   `waiting_for_memory`. The session is `running` while it waits. A review of several tasks' work, such as
   a batch's, is one `review` per task, in task order; a super review reviews no particular task,
-  so it's one `review` whose `task_id` is null. It's empty for any other session. The startup
-  check shows here though it leaves the state `idle`.
+  so it's one `review` whose `task_id` is null. It's empty for any other session.
 - `paused_until`, `paused_for` and `paused_runtime`: while the open session's task run waits to
   start again by itself, because a runtime's usage limit or its API not answering stopped it,
   when it starts again (timezone-aware), why: `usage_limit` or `api_unavailable`, and on which
