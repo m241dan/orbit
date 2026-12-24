@@ -60,7 +60,7 @@ export type Sidebar = "shown" | "hidden";
 
 const SIDEBAR_WINDOWS: ReadonlySet<string> = new Set<SidebarWindow>(["tasks", "steps", "agents"]);
 
-export function isSidebarWindow(window: string): window is SidebarWindow {
+function isSidebarWindow(window: string): window is SidebarWindow {
   return SIDEBAR_WINDOWS.has(window);
 }
 

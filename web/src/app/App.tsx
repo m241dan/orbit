@@ -1143,7 +1143,6 @@ function FlowBox({
       onTab: flow.pickTab,
       onFilter: flow.filter,
       onTask: flow.selectTask,
-      onSelect: flow.selectWindow,
       onWindow: flow.chooseWindow,
     }),
     [flow],
@@ -1178,10 +1177,6 @@ function Sidebar({
   readonly dispatch: Dispatch;
 }) {
   const { run, tasks, agents, spending, flow: flowControl } = controllers;
-  const selectSteps = useCallback(
-    () => dispatch({ kind: "windowSelected", window: "steps" }),
-    [dispatch],
-  );
   const { tasks: listed } = state.conversation;
   const stages = useMemo(
     () => countStages(listed, state.waitingToMerge),
@@ -1208,7 +1203,6 @@ function Sidebar({
         verification={state.conversation.verification}
         run={wordRunTitle(state.conversation.verification, listed)}
         clock={clock}
-        onSelect={selectSteps}
       />
     ),
     usage: () => (
@@ -1248,10 +1242,9 @@ function AgentsBox({
   readonly state: AppState;
   readonly agents: AgentsControl;
 }) {
-  const { rows, highlighted, focus } = state.agentsPane;
-  const selected = state.selected === "agents";
+  const { rows, highlighted } = state.agentsPane;
   const actions = useMemo<AgentsActions>(
-    () => ({ onSelect: agents.select, onRow: agents.click, onCancel: agents.cancel }),
+    () => ({ onRow: agents.click, onCancel: agents.cancel }),
     [agents],
   );
   return (
@@ -1259,7 +1252,6 @@ function AgentsBox({
       rows={rows}
       subtitle={reviewLine(state.review)}
       highlighted={highlighted}
-      active={selected && focus === "active"}
       actions={actions}
     />
   );
@@ -1295,7 +1287,6 @@ function TaskListBox({
   latest.current = state;
   const actions = useMemo<TaskListActions>(
     () => ({
-      onSelect: tasks.select,
       onRow: tasks.click,
       onPick: tasks.pick,
       onHold: tasks.hold,
@@ -1373,7 +1364,6 @@ function ConversationBox({
       browsing={state.browsing}
       note={findPagingNote(state)}
       onTab={showTab}
-      onSelect={browsing.select}
       onMark={browsing.mark}
       onToggle={browsing.toggle}
       onToggleGroup={browsing.toggleGroup}
@@ -1435,7 +1425,6 @@ function PromptBox({
       }}
       onBox={prompt.attach}
       onType={prompt.type}
-      onSelect={prompt.select}
     />
   );
 }
@@ -1455,7 +1444,6 @@ function InspectorBox({
   const actions = useMemo<InspectorActions>(
     () => ({
       onPane: detail.attach,
-      onSelect: detail.select,
       onCopy: () => detail.copy(latest.current),
       onClose: detail.close,
     }),

@@ -70,6 +70,6 @@
   workspaces they hide, starting one from a batch file, the batch view of one batch's
   repositories, stopping, resuming and deleting it with `s`, `S`, `r` and `x` or its buttons,
   opening a repository's batch session, and the toast every tab shows as a batch finishes.
-- [The web app's keys](keys.md): the keys bound, Flow's among them, the window selected by a click, the `?` sheet
+- [The web app's keys](keys.md): the keys bound, Flow's among them, which pane takes `j`/`k`, `enter` and `esc`, the `?` sheet
   listing every key by group, how a key pressed is named and bound, the `alt` keys in place of
   those browsers keep, and the tests holding the table to the shortcut sheet and the browser journeys.

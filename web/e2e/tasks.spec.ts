@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { TaskState } from "../src/protocol";
-import { viewSession } from "./support/journey";
+import { entriesOf, viewSession } from "./support/journey";
 
 declare global {
   interface Window {
@@ -8,10 +8,15 @@ declare global {
   }
 }
 
-test("a click selects the task list, enter and j reach a failed task, f says why, ctrl+b hides it", {
-  tag: ["@key:enter", "@key:j", "@key:f", "@key:esc", "@key:ctrl+b"],
+test("a row clicked holds the list, j reaches a failed task, f says why, esc lets go, ctrl+b hides it", {
+  tag: ["@key:j", "@key:f", "@key:esc", "@key:ctrl+b"],
 }, async ({ page }) => {
-  const plane = await viewSession(page);
+  const plane = await viewSession(page, {
+    type: "assistant_message",
+    turn_id: "t0",
+    text: "Reading the parser",
+  });
+  const entry = entriesOf(page).filter({ hasText: "Reading the parser" });
   plane.push({
     type: "tasks_changed",
     tasks: [
@@ -32,11 +37,13 @@ test("a click selects the task list, enter and j reach a failed task, f says why
   await expect(rows.nth(0)).toContainText("7 Add a flag");
   await expect(rows.nth(2)).toContainText("↳ Unit tests failed");
 
-  await list.getByRole("heading", { name: "Work" }).click();
-  await page.keyboard.press("Enter");
+  await rows.nth(1).getByText("Fix the parser").click();
   await expect(rows.nth(1)).toHaveAttribute("aria-current", "true");
+  await expect(list).toHaveAccessibleName("Task list · held");
+  await expect(list.locator(".card-head .sub")).toHaveText("held");
   await page.keyboard.press("j");
   await expect(rows.nth(2)).toHaveAttribute("aria-current", "true");
+  await expect(entry).not.toHaveAttribute("aria-current", "true");
   await page.keyboard.press("f");
   const why = page.getByRole("dialog", { name: "Why task 40 failed" });
   await expect(why).toContainText("3 tests failed in tests/test_parser.py");
@@ -44,8 +51,10 @@ test("a click selects the task list, enter and j reach a failed task, f says why
   await page.keyboard.press("Escape");
   await expect(why).toBeHidden();
   await page.keyboard.press("Escape");
-  await expect(list).toHaveAccessibleName("Task list · held");
-  await expect(list.locator(".card-head .sub")).toHaveText("held");
+  await expect(list).toHaveAccessibleName("Task list");
+  await expect(rows.nth(2)).not.toHaveAttribute("aria-current", "true");
+  await page.keyboard.press("j");
+  await expect(entry).toHaveAttribute("aria-current", "true");
 
   await page.evaluate(() => {
     window.sidebarKeys = [];
@@ -61,8 +70,8 @@ test("a click selects the task list, enter and j reach a failed task, f says why
   expect(await page.evaluate(() => document.hasFocus())).toBe(true);
 });
 
-test("L narrows the active task list to each lane in turn, then shows every task again", {
-  tag: ["@key:enter", "@key:L"],
+test("L narrows the held task list to each lane in turn, then shows every task again", {
+  tag: ["@key:L"],
 }, async ({ page }) => {
   const plane = await viewSession(page);
   plane.push({
@@ -77,8 +86,7 @@ test("L narrows the active task list to each lane in turn, then shows every task
   const rows = list.getByRole("listitem");
   await expect(rows).toHaveCount(3);
 
-  await list.getByRole("heading", { name: "Work" }).click();
-  await page.keyboard.press("Enter");
+  await rows.nth(0).getByText("Add a flag").click();
   await page.keyboard.press("Shift+L");
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("Plan the rename");

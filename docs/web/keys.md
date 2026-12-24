@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's keys
-description: The keys the web app binds, with alt standing in where browsers keep a ctrl key, the storage halt's enter and esc, a held request's card's and the approval modal's a/h/d, the takeover modal's y/n/esc and the offer to make a session active's enter/esc, ctrl+k and the reports' keys, its pickers' (removing workspaces, renaming and deleting sessions, the explorer adding workspaces, the batch view and the dialog starting a batch, included), the settings pickers', the conversation's, its detail pane's, the task list's, the why modal's, the agents pane's, the task editor's and the prompt's included, alt+v switching to Flow and Flow's 1/2/3, j/k and enter, u for the usage breakdown by role, running, stopping and resetting, firing triggers, hiding the sidebar, the window selected by a click, i or tab, the keys a window active leaves, the ? sheet listing every key by group, how a key pressed is named and bound, and the alt keys standing in for those browsers keep, and the test holding every key of the table to a browser journey.
+description: The keys the web app binds, with alt standing in where browsers keep a ctrl key, the storage halt's enter and esc, a held request's card's and the approval modal's a/h/d, the takeover modal's y/n/esc and the offer to make a session active's enter/esc, ctrl+k and the reports' keys, its pickers' (removing workspaces, renaming and deleting sessions, the explorer adding workspaces, the batch view and the dialog starting a batch, included), the settings pickers', the conversation's, its detail pane's, the task list's, the why modal's, the agents pane's, the task editor's and the prompt's included, alt+v switching to Flow and Flow's 1/2/3, j/k and enter, u for the usage breakdown by role, running, stopping and resetting, firing triggers, hiding the sidebar, which pane takes j/k, enter and esc, with a list taking them once a row is clicked, the ? sheet listing every key by group, how a key pressed is named and bound, and the alt keys standing in for those browsers keep, and the test holding every key of the table to a browser journey.
 covers:
   - web/src/app/keys.ts
   - web/src/control/bindings.ts
@@ -87,38 +87,28 @@ browser journey that presses it.
 | `y` | a confirm | Go ahead |
 | `n`, `esc` | a confirm | Cancel |
 | `enter` | a confirm | Cancel: its `cancel` button is focused as it opens, so a stray `enter` sends nothing |
-| `tab` / `shift+tab` | conversation, no picker open, no window active, not while typing | Show the next [tab](tabs.md), or the one before, wrapping round |
+| `tab` / `shift+tab` | conversation, no picker open, not while typing | Show the next [tab](tabs.md), or the one before, wrapping round |
 | `alt+t` | conversation, no picker open, not while typing | Show the planner's tab; again, each other conversational role's in turn, then back to the tab you were on |
-| `t` | conversation, no picker open, no window active but the conversation, not while typing | Hide agents' dim messages, still thinking out loud, in every tab; again, show them |
-| `u` | a conversational role's tab shown, viewing a session, no picker open, no window active, not while typing | Open the usage breakdown by role: each role's own spend and what it caused each consultant to spend (see [Usage](panels.md#usage)); on any other tab, nothing |
+| `t` | conversation, no picker open, not while typing | Hide agents' dim messages, still thinking out loud, in every tab; again, show them |
+| `u` | a conversational role's tab shown, viewing a session, no picker open, not while typing | Open the usage breakdown by role: each role's own spend and what it caused each consultant to spend (see [Usage](panels.md#usage)); on any other tab, nothing |
 | `j` / `k` | usage breakdown | Scroll it |
 | `esc` | usage breakdown | Close it |
-| `enter` | conversation selected, no picker open | Activate it, marking the latest entry with the accent bar down its left side unless the tab holds a mark; again, collapse or expand the marked entry, or open the [detail pane](detail-pane.md) on a tool call or request (see [Moving through it](conversation.md#moving-through-it)) |
-| `j`, `down` | conversation, active | Move the mark down |
-| `k`, `up` | conversation, active | Move the mark up; on the first entry, or in a tab showing none, load earlier ones (on a conversational role's tab, that role's alone) (see [Paging back through history](conversation.md#paging-back-through-history)) |
-| `esc` | conversation selected, no picker open | Close the detail pane if it's open; else leave, holding the marked entry, so the conversation stops following new output; with nothing active, let go of it, closing the detail pane, and follow the latest output again |
-| `J` / `K` | conversation selected, detail pane open | Scroll the [detail pane](detail-pane.md) a line down or up |
-| `y` | conversation or detail pane selected, detail pane open | Copy the whole of the pane's call to the clipboard |
-| `tab` | conversation selected, detail pane open | Select and activate the detail pane, in place of showing the next tab |
-| `j` | conversation selected but not active, detail pane open | Select the detail pane |
-| `j` / `k` | detail pane, active | Scroll it a line down or up |
-| `esc` | detail pane, active | Leave it, selected and still open |
-| `enter` | detail pane selected | Activate it again |
-| `k` | detail pane selected | Go back to the conversation |
-| `esc` | detail pane selected, not active | Close it, selecting the conversation |
-| `enter` | task list selected | Activate and hold the [task list](task-list.md), highlighting the running task |
-| `j`, `down` / `k`, `up` | task list, active | Move the highlight down or up |
-| `enter` | task list, active | Open the [task editor](task-editor.md) on the highlighted task, or a new task on `New task` |
-| `a` | task list, active | Accept the highlighted task, if it's a draft |
-| `x` | task list, active | Remove the highlighted task, without asking |
-| `f` | task list, active | Show why the highlighted task failed, gave up or stopped, in a modal |
-| `L` | task list, active | Narrow the list to each lane its tasks run in, in turn, then show them all again |
-| `esc` | task list, active | Leave it, still held |
-| `esc` | task list selected, held, not active | Let go, so it follows the running task again |
-| `enter` | agents pane selected | Activate the [agents pane](agents-pane.md), highlighting the agent highlighted before, else the first |
-| `j`, `down` / `k`, `up` | agents pane, active | Move the highlight down or up |
-| `c` | agents pane, active | Cancel the highlighted agent's work, sending `CancelAgent` without asking |
-| `esc` | agents pane, active | Leave it |
+| `j`, `down` | conversation, no picker open, not while typing | Move the mark down; the first press marks the latest entry, with the accent bar down its left side, unless the tab holds a mark (see [Moving through it](conversation.md#moving-through-it)) |
+| `k`, `up` | conversation, no picker open, not while typing | Move the mark up, the first press marking the latest entry; on the first entry, or in a tab showing none, load earlier ones (on a conversational role's tab, that role's alone) (see [Paging back through history](conversation.md#paging-back-through-history)) |
+| `enter` | conversation, no picker open, not while typing | Collapse or expand the marked entry, or open the [detail pane](detail-pane.md) on a tool call or request |
+| `esc` | conversation, no picker open, not while typing | Close the detail pane if it's open; else let go of the mark, so the conversation follows the latest output again |
+| `J` / `K` | detail pane open, not while typing | Scroll the [detail pane](detail-pane.md) a line down or up |
+| `y` | detail pane open, not while typing | Copy the whole of the pane's call to the clipboard |
+| `j`, `down` / `k`, `up` | task list held on a row clicked | Move the [task list](task-list.md)'s highlight down or up |
+| `enter` | task list held on a row clicked | Open the [task editor](task-editor.md) on the highlighted task, or a new task on `New task` |
+| `a` | task list held on a row clicked | Accept the highlighted task, if it's a draft |
+| `x` | task list held on a row clicked | Remove the highlighted task, without asking |
+| `f` | task list held on a row clicked | Show why the highlighted task failed, gave up or stopped, in a modal |
+| `L` | task list held on a row clicked | Narrow the list to each lane its tasks run in, in turn, then show them all again |
+| `esc` | task list held on a row clicked | Let go, so it follows the running task again |
+| `j`, `down` / `k`, `up` | agents pane, a row clicked | Move the [agents pane](agents-pane.md)'s highlight down or up |
+| `c` | agents pane, a row clicked | Cancel the highlighted agent's work, sending `CancelAgent` without asking |
+| `esc` | agents pane, a row clicked | Let go, clearing the highlight |
 | `j`, `down` / `k`, `up` | why a task ended | Scroll the modal |
 | `y` | why a task ended | Copy the task's reason and details to the clipboard, a toast saying so |
 | `esc` | why a task ended | Close the modal |
@@ -127,18 +117,18 @@ browser journey that presses it.
 | `enter` | task editor, but in the prompt or on a button | Save the task |
 | `ctrl+s` | task editor, even while typing | Save the task |
 | `esc` | task editor, even while typing | Close it without saving |
-| `i` | viewing a session, no picker open, not while typing | Select the [prompt](prompt.md) and start typing in it |
-| `enter` | prompt selected, even while typing | Send the prompt to the role it talks to; while the session viewed is read-only, ask whether to make it the active session (see [Read-only views and orbits in the web app](read-only.md)) |
+| `i` | viewing a session, no picker open, not while typing | Focus the [prompt](prompt.md)'s box, to start typing in it |
+| `enter` | typing in the prompt | Send the prompt to the role it talks to; while the session viewed is read-only, ask whether to make it the active session (see [Read-only views and orbits in the web app](read-only.md)) |
 | `enter` | the offer to make the session viewed the active one | Make it the active session, if offered, sending `ActivateSession` |
 | `esc` | the offer to make the session viewed the active one | Just look, sending nothing |
 | `y` | the [takeover modal](read-only.md#taking-over-the-repository) | Take the repository over, sending `TakeOwnership(take=true)` |
 | `n`, `esc` | the takeover modal | Stay read-only, sending `TakeOwnership(take=false)` |
-| `shift+enter` | prompt selected, even while typing | Nothing: newlines can't be typed, only pasted |
-| `esc` | prompt selected, even while typing | Stop typing |
+| `shift+enter` | typing in the prompt | Nothing: newlines can't be typed, only pasted |
+| `esc` | typing in the prompt | Stop typing |
 | `alt+v` | viewing a session, no modal or picker open, not while typing | Show [Flow](flow.md) in the conversation's place; again, the conversation |
-| `1` / `2` / `3` | Flow selected, not while typing | Show Flow's Orbital, Metro or Trace tab |
-| `j` / `k` | Flow selected, not while typing | Select the next or previous task of the tab shown, highlighting it in the task list, on its tab, or the tab's summary item, `landed` (see [Selection](flow.md#selection)) |
-| `enter` | Flow selected, not while typing | Show the right panel, if `ctrl+b` hid it, held on the selected task's row; on the summary item, open the [Landed card](flow.md#orbital) instead |
+| `1` / `2` / `3` | Flow shown, not while typing | Show Flow's Orbital, Metro or Trace tab |
+| `j` / `k` | Flow shown, not while typing | Select the next or previous task of the tab shown, highlighting it in the task list, on its tab, or the tab's summary item, `landed` (see [Selection](flow.md#selection)) |
+| `enter` | Flow shown, not while typing | Show the right panel, if `ctrl+b` hid it, held on the selected task's row; on the summary item, open the [Landed card](flow.md#orbital) instead |
 | `j`, `down` | workspace or session picker | Move the highlight down |
 | `k`, `up` | workspace or session picker | Move the highlight up |
 | `enter` | workspace picker | Open the highlighted workspace's session picker; on a batch's row, open its [batch view](batches.md#the-batch-view); on `Start a batch from a file…`, open the dialog [starting a batch](batches.md#starting-a-batch-from-files); on `Add a path or URL…`, open the [explorer](pickers.md#adding-workspaces); on a clone's row, nothing |
@@ -198,35 +188,35 @@ while a settings picker is open, while the reports are open, and while the
 
 While the task editor is open, only its keys are bound; `tab`, the arrows and `enter` work
 through the browser's own focus and radio buttons, and the editor's own handler (see
-[The web app's task editor](task-editor.md#keys)). A click on a task's row on the active list, or its `⋯`
-menu, edits, accepts and removes it with the mouse (see [On the active list](task-list.md#on-the-active-list)).
+[The web app's task editor](task-editor.md#keys)). A second click on a task's row, or its `⋯`
+menu, edits, accepts and removes it with the mouse (see [On the held list](task-list.md#on-the-held-list)).
 
-## The window selected
+## Which pane takes a key
 
-The app has a selected window, whose keys work. The windows are the conversation, which starts
-selected, its [detail pane](detail-pane.md) while it's open, the [prompt](prompt.md), and the
-[task list](task-list.md), the [verification steps](panels.md#verification-steps) and the
-[agents pane](agents-pane.md) in the sidebar. A click selects a window, `i` selects the prompt,
-and `tab` from the conversation selects and activates the open detail pane; no key moves from one
-window to another. Nothing draws which window is selected: the conversation and Flow mark their
-highlighted entry or item, and the task list and agents pane their highlighted row once active.
-The verification steps, selected, bind no keys of their own, so `enter` and `esc` there do nothing.
-Hiding the sidebar with `ctrl+b` while one of its windows is selected selects the conversation,
-and switching the right panel to a tab that doesn't show the window selected does too (see
-[The web app's panels](panels.md)). While the detail pane is open its inspector covers the
-sidebar, and the pane opens only from the conversation, so none of the sidebar's windows is
-selected while it shows and their keys, such as the task list's `enter`, `x` and `a`, can't act
-unseen. While a window is active, the conversation, its detail pane, the task list or the agents
-pane, its own keys take over: `tab`, `shift+tab` and `u` aren't bound, and nor is `t` but in the
-active conversation, so `j` and `k` move the mark in the active conversation, scroll the active
-pane and move the active list's and the active agents pane's highlight, and `esc` leaves first
-(`findActiveWindow` in `web/src/state/app.ts`). A new Snapshot keeps the window selected, but for
-the detail pane, which closes, selecting the conversation.
+No pane is selected: a key goes to the pane it acts on, and a click on a pane takes no key of its
+own. `j` and `k`, and the arrows, move through the [conversation](conversation.md): the first
+press marks the latest entry, `k` on the first entry loads earlier ones, `enter` expands the
+marked entry or opens the [detail pane](detail-pane.md) on one to inspect, and `esc` closes the
+detail pane if it's open, else lets go of the mark. The detail pane is open only some of the
+time, so it takes `J` and `K` to scroll and `y` to copy whenever it's open, and `tab` still shows
+the next tab, closing it. The [task list](task-list.md) and the [agents pane](agents-pane.md) are
+side panes reached by a click: a click on a task's row highlights it and holds the list, and from
+then until `esc` lets go, the list takes `j`, `k`, `enter`, `a`, `x`, `f` and `L`; a click on an
+agent's row highlights it, and the pane takes `j`, `k` and `c` until `esc` clears the highlight. A
+click in one list lets the other go, and a click on a conversation entry lets both go, so `j` and
+`k` move through the conversation again. The list held takes its keys before the conversation's
+(`findHeldTaskRow` and `findHighlightedAgent` in `web/src/state/app.ts`), but only while it shows:
+hiding the sidebar with `ctrl+b`, a right panel tab without it, or the open detail pane's
+inspector covering the sidebar, leaves its keys to the conversation, so none acts unseen. The
+[prompt](prompt.md)'s `enter`, `shift+enter` and `esc` act only while its box has the keyboard
+focus, which `i` or a click gives it: they come after the conversation's, which don't work while
+typing, and the box is the only place on the page to type in. `tab`, `shift+tab`, `t` and `u` are
+bound whenever nothing covers the page.
 
-While [Flow](flow.md) shows, it's a window in the conversation's place: a click selects it, and
-hiding the sidebar, or a tab hiding the window selected, selects Flow. The conversation's, the
-detail pane's, the prompt's and the tabs' keys aren't bound while Flow shows, since none of them
-shows (`listViewingLayers` in `web/src/control/key-layers.ts`).
+While [Flow](flow.md) shows, it's in the conversation's place, and its keys, `1`, `2`, `3`, `j`,
+`k` and `enter`, act whenever it shows, before the task list's and the agents pane's. The
+conversation's, the detail pane's, the prompt's and the tabs' keys aren't bound while Flow shows,
+since none of them shows (`listViewingLayers` in `web/src/control/key-layers.ts`).
 
 ## What the browser keeps
 
@@ -283,15 +273,14 @@ while the shortcut sheet shows, only its `esc` (each a cover, in `findCover`'s o
 nothing covering the page and the session picker open, only its keys, then the app's; with the
 workspace picker open, only its keys (the explorer's while it's open over the picker, or the batch view's while that page fills the centre column and the picker hides, the picker's controller handing them to it), then the app's;
 otherwise, while a request is held, its card's keys first, then, viewing a session and showing
-the conversation, the detail pane's, the conversation's, the task list's, the agents pane's and the prompt's, or, while
-[Flow](flow.md) shows, Flow's, the task list's and the agents pane's, then, on a workspace showing the conversation (not Flow), the tabs' (while a window is active, only `alt+t`,
-and `t` in the active conversation), then, viewing a session with no window active, `u`, then running and stopping and firing triggers, then, viewing a session, the
+the conversation, the detail pane's, the held task list's, the agents pane's with a row highlighted, the conversation's and the prompt's, or, while
+[Flow](flow.md) shows, Flow's, the task list's and the agents pane's, then, on a workspace showing the conversation (not Flow), the tabs', then, viewing a session, `u`, then running and stopping and firing triggers, then, viewing a session, the
 settings pickers' and `ctrl+k`, then `alt+b`, collapsing the nav to its rail
 (`web/src/control/nav-keys.ts`), then the app's. Only
-`listKeyLayers` decides that a picker, the place or a window active shuts a layer out; each controller checks only
-its own condition, such as its window being selected. The pickers, lists and panes moving with
+`listKeyLayers` decides that a picker or the place shuts a layer out; each controller checks only
+its own condition, such as the detail pane being open or the task list held. The pickers, lists and panes moving with
 `j`/`k` take their moves from `bindMoves` in `web/src/control/moves.ts`, with `down`/`up` beside
-them, but for the active detail pane, the usage breakdown and a report shown, which take only `j`/`k`. What covers the page, and which cover wins, is
+them, but for the usage breakdown and a report shown, which take only `j`/`k`. What covers the page, and which cover wins, is
 `findCover` in `web/src/state/app.ts`, which the run actions and the triggers also follow. Naming a key (`nameKey`), whether
 focus takes typing (`isTyping`) and the binding a key runs (`findBinding`) are pure rules in
 `web/src/control/bindings.ts`; `pressKey` in `web/src/app/keys.ts` is only the edge running them
@@ -301,8 +290,8 @@ The buttons and badges naming a key read it from the controller that binds it, s
 renames them too: `findActionKey` in `web/src/control/run-keys.ts` for the run actions, and
 exported constants for the others, such as `SWITCH_WORKSPACE_KEY`, `SEARCH_SESSIONS_KEY` and
 `TOGGLE_SIDEBAR_KEY` in `web/src/control/app-keys.ts`, `TOGGLE_NAV_KEY` in
-`web/src/control/nav-keys.ts`, `COPY_DETAIL_KEY` and `CLOSE_DETAIL_KEY` in
-`web/src/control/detail-keys.ts`, `CANCEL_AGENT_KEY`, `ACCEPT_TASK_KEY`, `OPEN_SPENDING_KEY`,
+`web/src/control/nav-keys.ts`, `COPY_DETAIL_KEY` in
+`web/src/control/detail-keys.ts` and `CLOSE_DETAIL_KEY` in `web/src/control/conversation-keys.ts`, `CANCEL_AGENT_KEY`, `ACCEPT_TASK_KEY`, `OPEN_SPENDING_KEY`,
 `BATCH_ACT_KEYS` and `BATCH_BACK_KEY`, the reports' `OPEN_REPORTS_KEY`, `DELETE_REPORT_KEY`, `COPY_REPORT_KEY` and
 `BACK_TO_REPORTS_KEY`, `CYCLE_CONVERSATIONS_KEY` and the prompt's `SEND_KEY`, each controller's
 tests pinning its constants among its bindings. A button's title ends with its key through

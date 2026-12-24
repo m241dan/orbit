@@ -148,7 +148,7 @@ the next Snapshot, as entries' collapses are. A group that ran expanded stays ex
 calls finish, unless it was collapsed, so it doesn't fold away under the reader. `j`/`k` still
 step through every call, in the order they're drawn (`orderAsDrawn`): a group's tool calls, then
 its requests below the box, then what follows it. The mark landing on a tool call of a collapsed
-group, or `enter` marking the latest entry when that's one, expands it; landing on a request
+group, or the first `j`/`k` marking the latest entry when that's one, expands it; landing on a request
 leaves the group as it is, the request sitting outside its collapse. `enter` on a marked call, or a click on one, opens the
 [detail pane](detail-pane.md) on it, and the call shown has `aria-selected="true"`.
 
@@ -219,31 +219,26 @@ lines has a caret turned down. Like any entry of several lines, it collapses and
 
 ## Moving through it
 
-The conversation is a window the app can select, its focus shown on its marked entry, as the
-mockups show it; clicking it selects it. It starts selected, and its
-[detail pane](detail-pane.md), the [prompt](prompt.md) and the sidebar's windows, the
-[task list](task-list.md), the [verification steps](panels.md#verification-steps) and the
-[agents pane](agents-pane.md), are windows of their own (see
-[The window selected](keys.md#the-window-selected)). Its keys work while it's selected and no picker is open, kept in
-`web/src/view/browsing.ts` and bound by `web/src/control/conversation-keys.ts`:
+Its keys work while it shows and no picker is open, but while typing, kept in
+`web/src/view/browsing.ts` and bound by `web/src/control/conversation-keys.ts`; a task list held
+on a row clicked, or an agent's row clicked, takes `j`, `k`, `enter` and `esc` before it, until
+`esc` lets go of the list (see [Which pane takes a key](keys.md#which-pane-takes-a-key)):
 
-- `enter` activates it, marking the latest entry with the accent bar down its left side
-  (`aria-current="true"`), unless the tab shown already marks one; `j`/`k` (or the arrow keys) then move the mark.
+- `j`/`k` (or the arrow keys) move the mark. The first press marks the latest entry with the
+  accent bar down its left side (`aria-current="true"`), unless the tab shown already marks one.
 - `enter` on the marked entry collapses or expands it. An entry of more than one line collapses
   to its first line, plain, and a count of the rest (`first line (+4 lines)`), behind a caret
   button, and has a caret turned down, named `Collapse`, while expanded; a one-line entry has no
   caret. A tool call or request isn't expanded:
   `enter` on one opens the [detail pane](detail-pane.md) on it. A group of calls collapses and
   expands by a click on its head (see [above](#tool-calls-and-requests-to-orbit)).
-- `esc` closes the detail pane if it's open, staying active; else it leaves and holds the marked
-  entry: the mark stays, and the conversation stops following
-  new output, which neither scrolls it nor moves the mark; `enter` picks up there again. `esc`
-  again, with nothing active, lets go of the mark, closing the detail pane, and the conversation
+- While an entry is marked, the conversation holds it: the mark stays, and the conversation stops
+  following new output, which neither scrolls it nor moves the mark.
+- `esc` closes the detail pane if it's open; else it lets go of the mark, and the conversation
   follows the latest output again.
-- Each tab holds its own mark, kept while you switch tabs; switching leaves the conversation,
-  so `enter` picks up in the tab switched to.
-- Clicking an entry marks it, activating the conversation, and clicking its caret collapses
-  or expands it.
+- Each tab holds its own mark, kept while you switch tabs.
+- Clicking an entry marks it, letting go of a held task list and of an agent's row clicked, and
+  clicking its caret collapses or expands it.
 
 Moving the mark scrolls the timeline just enough to bring the marked entry into view.
 

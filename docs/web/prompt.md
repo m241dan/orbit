@@ -16,9 +16,10 @@ covers:
 # The web app's prompt
 
 The prompt is the composer, a rounded box at the foot of the centre column, under the
-conversation, while the app views a session. `i` selects it and focuses its text box to type, and `esc` stops
-typing; clicking the box selects it too. It's a window of its own (see
-[The window selected](keys.md#the-window-selected)).
+conversation, while the app views a session. `i` focuses its text box to type, as clicking the box does, and
+`esc` stops typing. Its `enter`, `shift+enter` and `esc` act only while the box has the keyboard
+focus; elsewhere they're the conversation's (see
+[Which pane takes a key](keys.md#which-pane-takes-a-key)).
 
 Under the text box, a row holds:
 

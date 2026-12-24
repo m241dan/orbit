@@ -457,8 +457,9 @@ test("on Reviews, a click on a group's disclosure shows its rows, and another on
 test("on Reviews, j from the last row of the first group highlights the first of the second", () => {
   viewing({ tasks: REVIEWS.map((review) => ({ ...review, status: "pending" })) });
   pickView("Reviews");
-  fireEvent.click(panel("Task list"));
-  fireEvent.keyDown(document.body, { key: "Enter" });
+  const [first] = within(panel("Task list")).getAllByRole("group");
+  fireEvent.click(findDisclosure(first as HTMLElement));
+  fireEvent.click((first as HTMLElement).querySelector('[data-task="1"] .t-title') as HTMLElement);
   const highlighted = () =>
     document.querySelector('[aria-current="true"]')?.getAttribute("data-task");
   fireEvent.keyDown(document.body, { key: "j" });

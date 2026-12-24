@@ -18,7 +18,6 @@ export interface FlowActions {
   readonly onTab: (tab: FlowTab) => void;
   readonly onFilter: (filter: FlowFilter) => void;
   readonly onTask: (id: string) => void;
-  readonly onSelect: () => void;
   readonly onWindow: (window: FlowWindow) => void;
 }
 
@@ -43,9 +42,7 @@ export const FlowView = memo(function FlowView({
 }) {
   const dimmed = look === "dimmed";
   return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: Flow's keys are bound on the page.
-    // biome-ignore lint/a11y/noStaticElementInteractions: a click selects Flow.
-    <div className="flow-view" onClick={actions.onSelect}>
+    <div className="flow-view">
       <div className="flow-tools">
         <FlowTabs tab={tab} onTab={actions.onTab} />
         <FlowFilters filter={filter} onFilter={actions.onFilter} />

@@ -36,11 +36,10 @@ function control(): {
   return { tasks, events, sent, scrolled, copied };
 }
 
-function selected(list: Partial<TaskList> = {}): AppState {
+function buildViewed(list: Partial<TaskList> = {}): AppState {
   return {
     ...INITIAL_STATE,
     place: { ...NOWHERE, workspace: "w1", session: "s1" },
-    selected: "tasks",
     taskList: { ...NO_TASK_LIST, ...list },
   };
 }
@@ -59,27 +58,30 @@ function press(tasks: TaskListControl, state: AppState, ...keys: string[]): void
   }
 }
 
-test("the selected list, following, binds enter alone; held, esc lets go", () => {
-  const { tasks, events } = control();
-  expect(described(tasks, selected())).toEqual([["enter", "Activate"]]);
-  expect(described(tasks, selected({ following: "held" }))).toEqual([
-    ["enter", "Activate"],
-    ["esc", "Follow"],
-  ]);
-  press(tasks, selected({ following: "held" }), "enter", "esc");
-  expect(events).toEqual([{ kind: "taskListEntered" }, { kind: "taskListEscaped" }]);
+test("the list binds nothing while following, or held on no row", () => {
+  const { tasks } = control();
+  expect(tasks.keys(buildViewed({ highlighted: "12" }))).toEqual([]);
+  expect(tasks.keys(buildViewed({ following: "held" }))).toEqual([]);
 });
 
-test("the active list moves, explains, narrows and leaves", () => {
+test("a held list the hidden sidebar, the Checks tab or the open detail pane hides binds nothing", () => {
+  const { tasks } = control();
+  const state = buildViewed({ following: "held", highlighted: "12" });
+  expect(tasks.keys({ ...state, sidebar: "hidden" })).toEqual([]);
+  expect(tasks.keys({ ...state, panelView: "checks" })).toEqual([]);
+  expect(tasks.keys({ ...state, detail: { kind: "open", note: null } })).toEqual([]);
+});
+
+test("the list held on a row moves, explains, narrows and lets go", () => {
   const { tasks, events } = control();
-  const state = selected({ following: "held", focus: "active" });
+  const state = buildViewed({ following: "held", highlighted: "12" });
   expect(described(tasks, state).filter(([, description]) => description)).toEqual([
     ["enter", "Edit"],
     ["a", "Accept"],
     ["x", "Remove"],
     ["f", "Why"],
     ["L", "Lanes"],
-    ["esc", "Leave"],
+    ["esc", "Follow"],
   ]);
   press(tasks, state, "j", "down", "k", "up", "f", "L", "esc");
   expect(events).toEqual([
@@ -93,17 +95,9 @@ test("the active list moves, explains, narrows and leaves", () => {
   ]);
 });
 
-test("the list binds nothing with another window selected", () => {
-  expect(control().tasks.keys({ ...selected(), selected: "conversation" })).toEqual([]);
-});
-
 test("the why modal scrolls with j/k and closes with esc, until its scroller goes", () => {
   const { tasks, events, scrolled } = control();
-  const state = {
-    ...selected(),
-    selected: "prompt" as const,
-    why: { id: "4", task: { prompt: "x" } },
-  };
+  const state = { ...buildViewed(), why: { id: "4", task: { prompt: "x" } } };
   press(tasks, state, "j", "down", "k", "up", "esc");
   expect(scrolled).toEqual([1, 1, -1, -1]);
   expect(events).toEqual([{ kind: "whyClosed" }]);
@@ -115,7 +109,7 @@ test("the why modal scrolls with j/k and closes with esc, until its scroller goe
 test("y in the why modal copies why the task ended, and a toast says so", async () => {
   const { tasks, events, copied } = control();
   const why = { id: "4", status: "error", task: { prompt: "x" }, reason: "boom" } as const;
-  press(tasks, { ...selected(), why }, "y");
+  press(tasks, { ...buildViewed(), why }, "y");
   await vi.waitFor(() => expect(copied).toEqual(["boom"]));
   expect(events).toEqual([
     { kind: "toastShown", toast: { message: "Copied 1 line", severity: "information" } },
@@ -125,7 +119,7 @@ test("y in the why modal copies why the task ended, and a toast says so", async 
 test("y in the why modal says why copying failed", async () => {
   const { tasks, events } = control();
   const why = { id: "4", status: "error", task: { prompt: "x" }, reason: "refused" } as const;
-  press(tasks, { ...selected(), why }, "y");
+  press(tasks, { ...buildViewed(), why }, "y");
   await vi.waitFor(() =>
     expect(events).toEqual([
       {
@@ -136,26 +130,24 @@ test("y in the why modal says why copying failed", async () => {
   );
 });
 
-test("a click selects the list, a row's highlights it, scrolling holds it, and why? explains it", () => {
+test("a row's click highlights it, scrolling holds it, and why? explains it", () => {
   const { tasks, events } = control();
-  tasks.select();
   tasks.click("12");
   tasks.hold();
   tasks.why("40");
   expect(events).toEqual([
-    { kind: "windowSelected", window: "tasks" },
     { kind: "taskClicked", id: "12" },
     { kind: "taskListHeld" },
     { kind: "whyClicked", id: "40" },
   ]);
 });
 
-function holding(list: Partial<TaskList> = {}): AppState {
+function holding(list: Partial<TaskList>): AppState {
   const tasks = [
     { id: "12", status: "draft" as const, task: { prompt: "Draft it" } },
     { id: "7", status: "running" as const, task: { prompt: "Run it" } },
   ];
-  const state = selected({ following: "held", focus: "active", ...list });
+  const state = buildViewed({ following: "held", ...list });
   return { ...state, conversation: { ...state.conversation, tasks } };
 }
 
@@ -166,11 +158,10 @@ test("a on a draft accepts it, awaiting nothing, so a refusal shows in the conve
   expect(events).toEqual([{ kind: "taskListNoted", note: null }]);
 });
 
-test("a does nothing on a task that isn't a draft, the + new task row, or no highlight", () => {
+test("a does nothing on a task that isn't a draft, or the + new task row", () => {
   const { tasks, events, sent } = control();
   press(tasks, holding({ highlighted: "7" }), "a");
   press(tasks, holding({ highlighted: NEW_TASK_ROW }), "a");
-  press(tasks, holding(), "a");
   expect([sent, events]).toEqual([[], []]);
 });
 
@@ -186,15 +177,14 @@ test("enter edits the highlighted task, or a new one on the + new task row", () 
   const { tasks, events } = control();
   press(tasks, holding({ highlighted: "12" }), "enter");
   press(tasks, holding({ highlighted: NEW_TASK_ROW }), "enter");
-  press(tasks, holding(), "enter");
   expect(events).toEqual([
     { kind: "editorOpened", taskId: "12" },
     { kind: "editorOpened", taskId: null },
   ]);
 });
 
-test("the key the Accept buttons name is the one the active list binds to accept", () => {
+test("the key the Accept buttons name is the one the held list binds to accept", () => {
   const { tasks } = control();
-  const state = selected({ following: "held", focus: "active" });
+  const state = buildViewed({ following: "held", highlighted: "12" });
   expect(described(tasks, state)).toContainEqual([ACCEPT_TASK_KEY, "Accept"]);
 });

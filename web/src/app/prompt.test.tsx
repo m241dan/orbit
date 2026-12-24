@@ -564,7 +564,7 @@ test("the title says read-only while another orbit owns the repository", () => {
   expect(title()).toBe("Prompt · planner · read-only");
 });
 
-test("i focuses the prompt and esc stops typing, leaving it selected", () => {
+test("i focuses the prompt, and esc stops typing, after which enter on the page sends nothing", () => {
   const socket = viewing();
 
   press("i");
@@ -573,22 +573,6 @@ test("i focuses the prompt and esc stops typing, leaving it selected", () => {
 
   expect(focused).toBe(true);
   expect(document.activeElement).toBe(document.body);
-  expect(canSendFromPage(socket)).toBe(true);
-});
-
-test("focusing the box selects the prompt", () => {
-  const socket = viewing();
-
-  act(() => {
-    fireEvent.focus(box());
-  });
-
-  expect(canSendFromPage(socket)).toBe(true);
-});
-
-test("with the conversation selected, enter on the page doesn't send the prompt", () => {
-  const socket = viewing();
-
   expect(canSendFromPage(socket)).toBe(false);
 });
 
@@ -601,27 +585,33 @@ const call = {
   arguments: { command: "ls" },
 };
 
-test("the pane's keys go with the prompt selected", () => {
-  viewing({}, {}, call);
-  press("Enter");
-  press("Enter");
-  press("Tab");
-  press("Escape");
-  press("i");
+function findDetail(): HTMLElement | null {
+  return screen.queryByRole("region", { name: /^Detail/ });
+}
 
-  press("Escape", {}, box());
+test("enter outside the box acts on the conversation, opening the pane, and sends nothing", () => {
+  const socket = viewing({}, {}, call);
 
-  expect(screen.queryByRole("region", { name: /^Detail/ })).not.toBeNull();
+  expect(canSendFromPage(socket)).toBe(false);
+  press("j");
+  press("Enter");
+
+  expect(findDetail()).not.toBeNull();
+  expect(messages(socket)).toEqual([]);
 });
 
-test("a new Snapshot keeps the prompt selected", () => {
-  const socket = viewing();
+test("esc in the box stops typing, leaving the detail pane open; on the page it closes it", () => {
+  viewing({}, {}, call);
+  press("j");
+  press("Enter");
   press("i");
+
   press("Escape", {}, box());
+  const open = findDetail();
+  press("Escape");
 
-  snapshot(socket);
-
-  expect(canSendFromPage(socket)).toBe(true);
+  expect(open).not.toBeNull();
+  expect(findDetail()).toBeNull();
 });
 
 function findSheet(): HTMLElement | null {
@@ -660,7 +650,7 @@ test("the shortcut sheet focuses its filter box, which narrows its keys", () => 
     within(findSheet() as HTMLElement)
       .getAllByRole("listitem")
       .map((item) => item.textContent),
-  ).toEqual(["Stop runctrl+s", "Stop turnctrl+x"]);
+  ).toEqual(["Stop runctrl+s", "Stop turnctrl+x", "Stop typingesc"]);
 });
 
 test("the shortcut sheet says when its filter keeps no key, and its Close button closes it", () => {

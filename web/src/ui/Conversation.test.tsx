@@ -519,7 +519,7 @@ test("the planner's tab carries its avatar, its name left as it is", () => {
 });
 
 function marking(id: number): Browsing {
-  return { ...NO_BROWSING, focus: "active", marks: new Map([[null, id]]) };
+  return { ...NO_BROWSING, marks: new Map([[null, id]]) };
 }
 
 test("the marked entry is the current one, with no gutter marker, and no other is", () => {
@@ -564,15 +564,6 @@ test("the paging's note shows above the timeline", () => {
   render(<Conversation name="today" entries={[]} note="Loading earlier messages…" />);
 
   expect(screen.getByRole("status").textContent).toBe("Loading earlier messages…");
-});
-
-test("a click on the window selects it", () => {
-  const onSelect = vi.fn();
-  render(<Conversation name="today" entries={[]} onSelect={onSelect} />);
-
-  fireEvent.click(screen.getByRole("region"));
-
-  expect(onSelect).toHaveBeenCalledOnce();
 });
 
 test("a click outside any entry marks nothing", () => {

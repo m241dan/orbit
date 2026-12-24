@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's task list
-description: The sidebar's task list in the web app, on the Work and Reviews tabs, Reviews grouped by the tasks reviewed with their findings and outcomes, else by origin, each group flat with a divider between, its rows folded under a disclosure until the highlight enters it, lens tasks titled by their lens, the tab counting reviews, the pipeline row counting Work's tasks by stage, a card of rows by task id with status icons, role tags and fix tasks on a tree line, an Accept button on drafts, the details line, a reviewed task's lens strip, a landed task's commit, a filed fix's review, the New task row, the session's spend in the panel header, the merge holds in its title, following the running task, holding and letting go, accepting, removing and editing tasks by key, a click on the active list or a row's menu, narrowing to a lane, the "why it ended" modal, and hiding the sidebar with ctrl+b.
+description: The sidebar's task list in the web app, on the Work and Reviews tabs, Reviews grouped by the tasks reviewed with their findings and outcomes, else by origin, each group flat with a divider between, its rows folded under a disclosure until the highlight enters it, lens tasks titled by their lens, the tab counting reviews, the pipeline row counting Work's tasks by stage, a card of rows by task id with status icons, role tags and fix tasks on a tree line, an Accept button on drafts, the details line, a reviewed task's lens strip, a landed task's commit, a filed fix's review, the New task row, the session's spend in the panel header, the merge holds in its title, following the running task, holding and letting go, accepting, removing and editing tasks by key, a click on a row or its menu, narrowing to a lane, the "why it ended" modal, and hiding the sidebar with ctrl+b.
 covers:
   - web/src/view/tasks.ts
   - web/src/view/taskTabs.ts
@@ -24,8 +24,8 @@ covers:
 The web app shows the task list of the session it views in a sidebar on the right of the
 conversation and the prompt. Under it are the sidebar's
 [panels](panels.md), the verification steps first, then its [agents pane](agents-pane.md) and the
-usage limits. The list is a window, which a click selects (see
-[The window selected](keys.md#the-window-selected)). While
+usage limits. A click on a row gives the list its keys (see
+[Which pane takes a key](keys.md#which-pane-takes-a-key)). While
 the [detail pane](detail-pane.md) is open, its inspector covers the sidebar, the task list with
 it, until it closes (see [The web app's shell](shell.md#the-centre-and-the-sidebar)).
 
@@ -62,13 +62,12 @@ its tasks, and Reviews its reviews, the groups its tasks make (`countTabTasks` i
 `web/src/view/taskTabs.ts`, with `countReviewGroups` in `web/src/view/reviews.ts`), so twenty
 review tasks in three reviews count 3.
 
-Switching tabs widens the list to every lane and puts its highlight on a row of the new tab, as
-entering the list would: the active task's, else the row it was on if the new tab shows it, else
+Switching tabs widens the list to every lane and puts its highlight on a row of the new tab: the
+active task's, else the row it was on if the new tab shows it, else
 the first, else none (`fitTaskListToTab` in `web/src/state/taskList.ts`); Checks, which shows no
-list, leaves the highlight where it was. The list stays active or
-left and keeps following or held, so a highlight on Work's `New task` row moves to a Reviews
-task rather than opening the editor from Reviews. Switching to a tab that hides the list, or the
-agents pane, while it's selected leaves it and selects the conversation.
+list, leaves the highlight where it was. The list keeps following or held, so a highlight on
+Work's `New task` row moves to a Reviews task rather than opening the editor from Reviews. While a
+tab hides the list, or the agents pane, its keys aren't bound, and come back with it.
 
 ## Review groups
 
@@ -113,8 +112,8 @@ enter, and a click on the disclosure toggles it (`toggleGroupDisclosure`), its c
 down while open (`aria-expanded`). The click wins over the highlight: it closes a group holding
 the highlighted row, whose row stays highlighted though hidden, and the next `j` or `k` opens the
 group again whichever row it lands on in it, so the keys still reach every row. Only the
-highlight's moving opens a group: the list left for another window, or Flow toggled, and activated
-again with the highlight where it was leaves a closed group closed. A group's rows keep the
+highlight's moving opens a group: the list let go, or Flow toggled, and held again with the
+highlight where it was leaves a closed group closed. A group's rows keep the
 list's order, and the groups go newest first, by where their newest task stands in the list. A
 fix indents under the task it fixes only when that task is in its group.
 
@@ -267,12 +266,12 @@ these change: a transcript event that leaves the tasks alone builds no rows.
 The list follows the active task, the topmost running or verifying one of those it shows
 (`findFollowedTask` in `web/src/state/taskRows.ts`, which names none while the list is held): it scrolls its
 own body as little as brings that task's row into view, with the row above it where there's room, and only when it's out
-of view. With the list selected, `enter` activates and holds it, the highlight on the active task,
-or where it was, or on the first row; `j`/`k` (or the arrows) move the highlight, and `esc` leaves
-the list still held, its title reading `Task list · held` and its head's note `held`. A held list doesn't scroll by itself,
-however the tasks change: while it's active, it scrolls only to bring the highlight into view as
-the highlight moves, so a list scrolled away from its highlight stays where it is. `esc` again, with nothing active, lets go: the list follows again,
-scrolling to the active task at once. Scrolling the list's body yourself holds it too, by the mouse wheel over its rows,
+of view. A click on a row holds the list, its title reading `Task list · held` and its head's note
+`held`, and highlights that row, which shows only while the list is held; `j`/`k` (or the arrows)
+then move the highlight, before the conversation's keys. A held list doesn't scroll by itself,
+however the tasks change: it scrolls only to bring the highlight into view as the highlight moves,
+so a list scrolled away from its highlight stays where it is. `esc` lets go: the list follows
+again, scrolling to the active task at once, and `j`/`k` move through the conversation again. Scrolling the list's body yourself holds it too, by the mouse wheel over its rows,
 its scrollbar, touch or the keyboard, so rows scrolled to stay put as the tasks change: the list
 holds on each scroll of its body that something the user did backs, a wheel over it, a press on
 its scrollbar, a touch on it or a key that scrolls it, within a second before (or while the press
@@ -283,26 +282,25 @@ as it grows taller while scrolled to its end, hold nothing, and the list's body 
 scrolls to keep a row in view don't hold it, as it notes where each left its body; nor does
 scrolling the panel body or another card's own body, such as a long Verification or Agents
 card's. The list's body is a different element on Work and on Reviews, so switching tabs moves
-these listeners onto the body drawn, and scrolling it holds the list on either tab. And
-clicking a row of a list that isn't active selects the list, activates and holds it, and
-highlights that row. A click on a row of the active list highlights it and edits its task, or adds
-one on the `New task` row, so a double click edits
-too (`pickTaskRow` in `web/src/state/app.ts`). A click on a row's `⋯` menu never edits: it
-selects the list, activates and holds it, and highlights the row, whether the list was active or
-not (`clickTaskRow`, handling its `taskClicked`). The highlight moves onto the
+these listeners onto the body drawn, and scrolling it holds the list on either tab. A click on
+the row a held list highlights edits its task, or adds one on the `New task` row, so a double
+click edits too (`pickTaskRow` in `web/src/state/app.ts`). A click on a row's `⋯` menu never
+edits: it holds the list and highlights the row (`clickTaskRow`, handling its `taskClicked`). A
+click on a task's row lets go of an agent's row clicked, and a click on a conversation entry lets
+go of the list. The highlight moves onto the
 `New task` row after the last task, and starts there on a list with no tasks. A new `Snapshot`
 follows again, with all the lanes shown, keeping the highlight only on a task it still lists, as
 the highlight is also [Flow](flow.md#selection)'s selection (`keepTaskList` in
 `web/src/state/taskList.ts`).
 
-## On the active list
+## On the held list
 
 - `f` on a task that failed, gave up or stopped opens a modal titled by its id, `Why task 40
   failed` (`stopped` for a cancelled task), with its reason, a blank line and its details in full.
   It shows the task as it was when opened; `j`/`k` scroll it, `y` copies its reason and details
   to the clipboard, a toast saying `Copied 3 lines` or why it couldn't, and
   `esc` or its `Close` button closes it. While it shows, only its keys are bound. A click on a row's
-  `why?`, on the list active or not, opens it too, its row highlighted, rather than the editor.
+  `why?`, on the list held or not, opens it too, its row highlighted, rather than the editor.
 - `L` narrows the list to each lane the tasks on its tab run in, in the order the catalog lists the roles,
   then shows them all again, the title naming the lane: `Task list · review`, or
   `Task list · held · review`.
@@ -326,5 +324,5 @@ the control plane sends the new tasks (see [Tasks](../protocol/tasks.md)).
 [the shell](shell.md), so the conversation takes its width, and again shows it as it was; it doesn't
 work while typing, and the browser doesn't act on it. Below 1100px wide the sidebar starts
 hidden, as resizing the window below 1100px hides it, and `ctrl+b` shows it as a drawer over the
-conversation (see [The drawers](shell.md#the-drawers)). Hiding it while the list is
-selected selects the conversation.
+conversation (see [The drawers](shell.md#the-drawers)). While it's hidden, a held list's keys
+aren't bound, so `j`/`k` move through the conversation.

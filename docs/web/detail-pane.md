@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's detail pane
-description: The web app's inspector, filling the right panel's column, or a drawer on a narrow window, that shows a tool call's or request's full content, highlighted, in a command's colours, or as a numbered diff, scrolling it, moving between it and the conversation, and copying its call through the browser's clipboard.
+description: The web app's inspector, filling the right panel's column, or a drawer on a narrow window, that shows a tool call's or request's full content, highlighted, in a command's colours, or as a numbered diff, scrolling it, closing it, and copying its call through the browser's clipboard.
 covers:
   - web/src/view/detail.ts
   - web/src/view/ansi.ts
@@ -16,7 +16,7 @@ covers:
 # The web app's detail pane
 
 The web app's conversation (see [The web app's conversation](conversation.md)) opens a detail pane: `enter` on a marked tool call or
-request to orbit, with the conversation active, or a click on one, opens it. It's an inspector
+request to orbit, or a click on one, opens it. It's an inspector
 that fills the right panel's column in place of its cards, the task list and the rest, until it
 closes, when the panel shows what it showed again. It shows even while `ctrl+b` hides the sidebar,
 and closing it then leaves the panel hidden. Below 1100px wide it opens as the panel's drawer over
@@ -83,28 +83,22 @@ theme's `hljs-*` rules, and a command's runs as spans with their colours inline,
 
 ## Moving in it
 
-The pane's state is the app's (`detail` in `web/src/state/app.ts`): closed, or open, active or not,
-with the note copying left. It always shows the call of the entry the conversation's tab shown
+The pane's state is the app's (`detail` in `web/src/state/app.ts`): closed, or open with the note
+copying left. It always shows the call of the entry the conversation's tab shown
 marks, so it follows the mark as `j`/`k` move it, showing a dim `No details for this entry` on other
 entries, and starts at the top for each call it shows, keeping its place as the same call updates. Its
 head, diff and rows are built again only when its call changes (`OpenInspector` in
 `web/src/app/App.tsx` memoises them on the call, and `Inspector` is a `React.memo`), so events
 elsewhere while it's open don't rebuild a large edit's diff.
 
-- From the conversation, `J`/`K` scroll the open pane a line at a time, and `tab` selects and
-  activates it, in place of showing the next tab.
-- On the active pane, `j`/`k` scroll it, and `esc` leaves it, still selected and open, still
-  following the conversation's mark.
-- On the pane selected but not active, `enter` activates it again and `esc` closes it. The pane
-  covers the [task list](task-list.md) and the rest of the sidebar while it's open. A click on the
-  pane selects it, and a click on the conversation goes back to it.
-- `esc` on the active conversation closes the open pane, staying active; `esc` on the conversation
-  with nothing active lets go of its mark, which closes the pane too.
-- Switching tabs closes it, and so does a new Snapshot. Whenever it closes while it's selected,
-  the conversation is selected again; with another window selected, such as the prompt, that
-  window stays selected.
+- `J`/`K` scroll the open pane a line at a time, and `y` copies its call, whatever was clicked
+  last; `j`/`k` still move the conversation's mark, which the pane follows.
+- `esc` closes it (the conversation's `esc`, `CLOSE_DETAIL_KEY` in
+  `web/src/control/conversation-keys.ts`); `esc` again lets go of the mark. The pane covers the
+  [task list](task-list.md) and the rest of the sidebar while it's open, so their keys wait.
+- Switching tabs closes it, `tab` included, and so does a new Snapshot.
 
-`web/src/control/detail-keys.ts` binds these keys, ahead of the conversation's and the tabs', and
+`web/src/control/detail-keys.ts` binds `J`, `K` and `y`, ahead of the conversation's and the tabs', and
 scrolls the pane through the `PaneScroller` port, declared in `web/src/control/scroller.ts`,
 asking it for a line down or up. `bindScroller` in `web/src/ui/scrolling.ts` implements it over an
 element, scrolling a line of the element's own height at a time, or 16px (`FALLBACK_LINE`) when
@@ -113,7 +107,7 @@ body.
 
 ## Copying
 
-`y`, from the conversation or the pane while the pane is open, copies the whole of its call: all of the output or orbit's reply, a command's without its escapes, lines omitted from the pane included, or the
+`y`, while the pane is open, copies the whole of its call: all of the output or orbit's reply, a command's without its escapes, lines omitted from the pane included, or the
 arguments as JSON while the call still runs or when it has no output; for an Edit, MultiEdit or
 Write, the whole diff instead, unless it has no lines. On an entry without details it does nothing.
 

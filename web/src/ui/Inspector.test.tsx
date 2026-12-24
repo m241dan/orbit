@@ -19,7 +19,6 @@ function rendered(rows: readonly Row[] = []): {
   };
   const actions = {
     onPane: (scroller: PaneScroller | null) => scrollers.push(scroller),
-    onSelect: () => {},
     onCopy: () => {},
     onClose: () => {},
   };

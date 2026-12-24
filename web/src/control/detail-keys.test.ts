@@ -1,7 +1,7 @@
-import { type AppState, INITIAL_STATE, type WindowName } from "../state/app";
+import { type AppState, INITIAL_STATE } from "../state/app";
 import { NOWHERE } from "../state/place";
 import { FakeClock } from "../testing/fakes";
-import { CLOSE_DETAIL_KEY, COPY_DETAIL_KEY, DetailPaneControl } from "./detail-keys";
+import { COPY_DETAIL_KEY, DetailPaneControl } from "./detail-keys";
 
 function scrolling(): { control: DetailPaneControl; scrolled: number[] } {
   const control = new DetailPaneControl({
@@ -14,14 +14,12 @@ function scrolling(): { control: DetailPaneControl; scrolled: number[] } {
   return { control, scrolled };
 }
 
-function openPane(selected: WindowName, active: boolean): AppState {
-  return {
-    ...INITIAL_STATE,
-    place: { ...NOWHERE, workspace: "w1", session: "s1" },
-    selected,
-    detail: { kind: "open", focus: active ? "active" : "left", note: null },
-  };
-}
+const VIEWING: AppState = {
+  ...INITIAL_STATE,
+  place: { ...NOWHERE, workspace: "w1", session: "s1" },
+};
+
+const OPEN_PANE: AppState = { ...VIEWING, detail: { kind: "open", note: null } };
 
 function press(control: DetailPaneControl, state: AppState, key: string): void {
   const binding = control.keys(state).find((each) => each.key === key);
@@ -50,60 +48,32 @@ test("scrolling the pane once it's let go does nothing", () => {
   expect(scrolled).toEqual([]);
 });
 
-test("J and K from the conversation ask the scroller to scroll down and up a line", () => {
-  const { control, scrolled } = scrolling();
-  const state = openPane("conversation", false);
+test("the closed pane binds no keys", () => {
+  const { control } = scrolling();
 
-  press(control, state, "J");
-  press(control, state, "K");
+  expect(control.keys(VIEWING)).toEqual([]);
+});
+
+test("the open pane binds y, J and K alone, leaving j, k, tab and enter to others", () => {
+  const { control } = scrolling();
+
+  expect(control.keys(OPEN_PANE).map(({ key }) => key)).toEqual(["y", "J", "K"]);
+});
+
+test("J and K ask the scroller to scroll down and up a line", () => {
+  const { control, scrolled } = scrolling();
+
+  press(control, OPEN_PANE, "J");
+  press(control, OPEN_PANE, "K");
 
   expect(scrolled).toEqual([1, -1]);
 });
 
-test("j and k on the active pane ask the scroller to scroll down and up a line", () => {
-  const { control, scrolled } = scrolling();
-  const state = openPane("detail", true);
-
-  press(control, state, "j");
-  press(control, state, "k");
-
-  expect(scrolled).toEqual([1, -1]);
-});
-
-test("the active pane moves with j and k alone, leaving the arrows unbound", () => {
+test("the key the inspector's Copy button names is the one the pane binds", () => {
   const { control } = scrolling();
-
-  expect(control.keys(openPane("detail", true)).map(({ key }) => key)).toEqual([
-    "y",
-    "j",
-    "k",
-    "esc",
-  ]);
-});
-
-test("the keys the inspector's Copy and close buttons name are the ones the pane binds", () => {
-  const { control } = scrolling();
-  const keys = control.keys(openPane("detail", false));
-  expect(keys.map(({ key, description }) => [key, description])).toEqual(
-    expect.arrayContaining([
-      [COPY_DETAIL_KEY, "Copy"],
-      [CLOSE_DETAIL_KEY, "Close"],
-    ]),
-  );
-});
-
-test("from the conversation, j doesn't select the open pane", () => {
-  const { control } = scrolling();
-
-  expect(control.keys(openPane("conversation", false)).map(({ key }) => key)).not.toContain("j");
-});
-
-test("from the selected pane, k doesn't select the conversation", () => {
-  const { control } = scrolling();
-
-  expect(control.keys(openPane("detail", false)).map(({ key }) => key)).toEqual([
-    "y",
-    "enter",
-    "esc",
+  const keys = control.keys(OPEN_PANE);
+  expect(keys.map(({ key, description }) => [key, description])).toContainEqual([
+    COPY_DETAIL_KEY,
+    "Copy",
   ]);
 });

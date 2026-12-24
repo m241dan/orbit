@@ -69,7 +69,6 @@ export function Prompt({
   actions,
   onBox,
   onType,
-  onSelect,
 }: {
   readonly banners: ReactNode;
   readonly title: string;
@@ -84,7 +83,6 @@ export function Prompt({
   readonly actions: ComposerActions;
   readonly onBox: (focus: PromptFocus | null) => void;
   readonly onType: (text: string) => void;
-  readonly onSelect: () => void;
 }) {
   const boxId = useId();
   const box = useRef<HTMLTextAreaElement | null>(null);
@@ -117,7 +115,6 @@ export function Prompt({
           placeholder={placeholder}
           value={text}
           onChange={(event) => onType(event.target.value)}
-          onFocus={onSelect}
         />
         <div className="composer-row">
           <button

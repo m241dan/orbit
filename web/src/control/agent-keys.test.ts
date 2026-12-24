@@ -1,4 +1,4 @@
-import { type AgentsPane, NO_AGENTS_PANE, readAgentsPane } from "../state/agents";
+import { type AgentsPane, readAgentsPane } from "../state/agents";
 import type { AppEvent, AppState } from "../state/app";
 import { INITIAL_STATE } from "../state/app";
 import { NOWHERE } from "../state/place";
@@ -20,11 +20,10 @@ const TWO_AGENTS = readAgentsPane([
   { agent_id: "agent-2", role: "reviewer", task_id: "8" },
 ]);
 
-function selected(pane: Partial<AgentsPane> = {}): AppState {
+function buildViewed(pane: Partial<AgentsPane> = {}): AppState {
   return {
     ...INITIAL_STATE,
     place: { ...NOWHERE, workspace: "w1", session: "s1" },
-    selected: "agents",
     agentsPane: { ...TWO_AGENTS, ...pane },
   };
 }
@@ -43,24 +42,24 @@ function press(agents: AgentsControl, state: AppState, ...keys: string[]): void 
   }
 }
 
-test("another window selected binds none of the pane's keys", () => {
+test("with no agent highlighted, the pane binds no keys", () => {
   const { agents } = control();
-  expect(agents.keys({ ...selected(), selected: "tasks" })).toEqual([]);
+  expect(agents.keys(buildViewed())).toEqual([]);
 });
 
-test("the selected pane binds enter alone, which activates it", () => {
-  const { agents, events } = control();
-  expect(described(agents, selected())).toEqual([["enter", "Activate"]]);
-  press(agents, selected(), "enter");
-  expect(events).toEqual([{ kind: "agentsEntered" }]);
+test("a highlight the hidden sidebar or Checks tab hides binds no keys", () => {
+  const { agents } = control();
+  const state = buildViewed({ highlighted: "agent-2" });
+  expect(agents.keys({ ...state, sidebar: "hidden" })).toEqual([]);
+  expect(agents.keys({ ...state, panelView: "checks" })).toEqual([]);
 });
 
-test("the active pane moves, cancels and leaves", () => {
+test("with an agent highlighted, the pane moves, cancels and lets go", () => {
   const { agents, events } = control();
-  const state = selected({ focus: "active", highlighted: "agent-2" });
+  const state = buildViewed({ highlighted: "agent-2" });
   expect(described(agents, state).filter(([, description]) => description)).toEqual([
     ["c", "Cancel agent"],
-    ["esc", "Leave"],
+    ["esc", "Let go"],
   ]);
   press(agents, state, "j", "down", "k", "up", "esc");
   expect(events).toEqual([
@@ -74,30 +73,20 @@ test("the active pane moves, cancels and leaves", () => {
 
 test("c sends CancelAgent for the highlighted agent, a refusal showing in the conversation", () => {
   const { agents, events, sent } = control();
-  press(agents, selected({ focus: "active", highlighted: "agent-2" }), "c");
+  press(agents, buildViewed({ highlighted: "agent-2" }), "c");
   expect(sent.map(([command]) => command)).toEqual([{ type: "cancel_agent", agent_id: "agent-2" }]);
   sent[0]?.[1]?.why?.("No such agent: agent-2");
   expect(events).toEqual([{ kind: "refusalShown", message: "No such agent: agent-2" }]);
 });
 
-test("c with no agent highlighted cancels nothing", () => {
-  const { agents, sent } = control();
-  press(agents, selected({ ...NO_AGENTS_PANE, focus: "active" }), "c");
-  expect(sent).toEqual([]);
-});
-
-test("a click selects the pane, or activates it on the row clicked", () => {
+test("a click on a row highlights it", () => {
   const { agents, events } = control();
-  agents.select();
   agents.click("agent-1");
-  expect(events).toEqual([
-    { kind: "windowSelected", window: "agents" },
-    { kind: "agentClicked", id: "agent-1" },
-  ]);
+  expect(events).toEqual([{ kind: "agentClicked", id: "agent-1" }]);
 });
 
-test("the key the cancel buttons name is the one the active pane binds to cancel", () => {
+test("the key the cancel buttons name is the one the highlighted pane binds to cancel", () => {
   const { agents } = control();
-  const state = selected({ focus: "active", highlighted: "agent-2" });
+  const state = buildViewed({ highlighted: "agent-2" });
   expect(described(agents, state)).toContainEqual([CANCEL_AGENT_KEY, "Cancel agent"]);
 });

@@ -62,12 +62,12 @@ const TABS = ["tab", "shift+tab", "alt+t", "t"];
 
 const MODAL_PLACED = { key: "tool_call 1", show: "card and modal" } as const;
 
-test("with no picker open, the detail pane's keys come first and the app's last", () => {
+test("with nothing covering the page, the detail pane's and the lists' keys come before the conversation's, and the app's last", () => {
   expect(keysIn(VIEWING)).toEqual([
     ["detail"],
-    ["browsing"],
     ["tasks"],
     ["agents"],
+    ["browsing"],
     ["prompt"],
     ["flow"],
     TABS,
@@ -86,70 +86,27 @@ function pageKeysIn(state: AppState): string[] {
 }
 
 test.each<[string, AppState]>([
-  ["the conversation selected", { ...VIEWING, selected: "conversation" }],
-  [
-    "the conversation selected beside the open detail pane",
-    { ...VIEWING, selected: "conversation", detail: { kind: "open", focus: "left", note: null } },
-  ],
-  ["Flow selected", { ...VIEWING, selected: "flow", flow: { ...VIEWING.flow, view: "flow" } }],
-  ["the task list selected", { ...VIEWING, selected: "tasks" }],
+  ["the conversation shown", VIEWING],
+  ["the detail pane open", { ...VIEWING, detail: { kind: "open", note: null } }],
+  ["Flow shown", { ...VIEWING, flow: { ...VIEWING.flow, view: "flow" } }],
 ])("with %s, the page binds none of h, j, k and l to move between panes", (_, state) => {
   expect(pageKeysIn(state).filter((key) => ["h", "j", "k", "l"].includes(key))).toEqual([]);
 });
 
-const ACTIVE_TASKS: AppState = {
-  ...VIEWING,
-  selected: "tasks",
-  taskList: { ...VIEWING.taskList, focus: "active" },
-};
-
-const ACTIVE_CONVERSATION: AppState = {
-  ...VIEWING,
-  selected: "conversation",
-  browsing: { ...VIEWING.browsing, focus: "active" },
-};
-
-test.each<[string, AppState, string[]]>([
-  ["the task list", ACTIVE_TASKS, ["alt+t"]],
+test.each<[string, AppState]>([
   [
-    "the agents pane",
-    { ...VIEWING, selected: "agents", agentsPane: { ...VIEWING.agentsPane, focus: "active" } },
-    ["alt+t"],
+    "a held task list",
+    { ...VIEWING, taskList: { ...VIEWING.taskList, following: "held", highlighted: "7" } },
   ],
-  ["the conversation", ACTIVE_CONVERSATION, ["alt+t", "t"]],
-])(
-  "with %s active, only alt+t of the tabs' keys, t in the conversation, is bound, and not u",
-  (_, state, tabs) => {
-    expect(keysIn(state)).toEqual([
-      ["detail"],
-      ["browsing"],
-      ["tasks"],
-      ["agents"],
-      ["prompt"],
-      ["flow"],
-      tabs,
-      ["run"],
-      ["triggers"],
-      ["settings"],
-      ["reports"],
-      ["navRail"],
-      APP,
-    ]);
-  },
-);
-
-test("with the detail pane active, only alt+t of the tabs' keys is bound", () => {
-  const state: AppState = {
-    ...VIEWING,
-    selected: "detail",
-    detail: { kind: "open", focus: "active", note: null },
-  };
-  expect(keysIn(state)[6]).toEqual(["alt+t"]);
-  expect(keysIn(state)).toHaveLength(13);
+  ["a highlighted agent", { ...VIEWING, agentsPane: { ...VIEWING.agentsPane, highlighted: "a1" } }],
+  ["the detail pane open", { ...VIEWING, detail: { kind: "open", note: null } }],
+])("with %s, the tabs' keys and u stay bound", (_, state) => {
+  expect(keysIn(state)[6]).toEqual(TABS);
+  expect(keysIn(state)[7]).toEqual(["spending"]);
 });
 
 test("showing Flow, its keys come first, then the sidebar's, and the conversation's tabs aren't bound", () => {
-  const state: AppState = { ...VIEWING, selected: "flow", flow: { ...VIEWING.flow, view: "flow" } };
+  const state: AppState = { ...VIEWING, flow: { ...VIEWING.flow, view: "flow" } };
 
   expect(keysIn(state)).toEqual([
     ["flow"],
@@ -200,9 +157,9 @@ test.each<[string, AppState, string[][]]>([
     { ...VIEWING, serverVersion: null },
     [
       ["detail"],
-      ["browsing"],
       ["tasks"],
       ["agents"],
+      ["browsing"],
       ["prompt"],
       ["flow"],
       ["spending"],

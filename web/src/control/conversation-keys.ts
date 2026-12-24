@@ -13,6 +13,8 @@ import type { Binding } from "./bindings";
 import type { CommandDesk } from "./desk";
 import { bindMoves } from "./moves";
 
+export const CLOSE_DETAIL_KEY = "esc";
+
 export interface BrowsingDeps {
   readonly desk: CommandDesk;
   readonly dispatch: (event: AppEvent) => void;
@@ -24,10 +26,6 @@ export class ConversationBrowsing {
   constructor(deps: BrowsingDeps) {
     this.#deps = deps;
   }
-
-  readonly select = (): void => {
-    this.#deps.dispatch({ kind: "windowSelected", window: "conversation" });
-  };
 
   readonly mark = (id: number): void => {
     this.#deps.dispatch({ kind: "entryMarked", id });
@@ -71,19 +69,17 @@ export class ConversationBrowsing {
   }
 
   keys(state: AppState): Binding[] {
-    if (state.selected !== "conversation") {
-      return [];
-    }
     const dispatch = this.#deps.dispatch;
-    const always: Binding[] = [
-      { key: "enter", run: () => dispatch({ kind: "conversationEntered" }), description: "Choose" },
-      { key: "esc", run: () => dispatch({ kind: "conversationEscaped" }), description: "Leave" },
-    ];
-    if (state.browsing.focus !== "active") {
-      return always;
-    }
     const step = (by: 1 | -1) => (by === 1 ? dispatch({ kind: "markMoved", by }) : this.#up(state));
-    return [...always, ...bindMoves(step)];
+    return [
+      { key: "enter", run: () => dispatch({ kind: "conversationEntered" }), description: "Choose" },
+      {
+        key: CLOSE_DETAIL_KEY,
+        run: () => dispatch({ kind: "conversationEscaped" }),
+        description: "Close the detail pane, or clear the mark",
+      },
+      ...bindMoves(step),
+    ];
   }
 
   #up(state: AppState): void {

@@ -24,7 +24,10 @@ const TWO_AGENTS = [
   },
 ];
 
-function viewing(agents: readonly object[] = TWO_AGENTS): Socket {
+function viewing(
+  agents: readonly object[] = TWO_AGENTS,
+  transcript: readonly object[] = [],
+): Socket {
   const fakes = fakeDeps();
   const start = () =>
     startLink({ url: "wss://cp/", version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
@@ -59,6 +62,7 @@ function viewing(agents: readonly object[] = TWO_AGENTS): Socket {
     busy: {},
     tasks: [],
     steps: [],
+    transcript,
   });
   return socket;
 }
@@ -81,9 +85,19 @@ function pane(): HTMLElement {
   return screen.getByRole("region", { name: "Agents" });
 }
 
-function selectPane(): void {
-  fireEvent.click(within(pane()).getByRole("heading", { name: "Agents" }));
+function clickAgent(id: string): void {
+  fireEvent.click(within(pane()).getByText(id));
 }
+
+function findMarkedEntry(): string | null {
+  const conversation = screen.getByRole("region", { name: /^Conversation/ });
+  return conversation.querySelector('li[aria-current="true"]')?.textContent ?? null;
+}
+
+const NOTICES = [
+  { seq: 101, session: "s1", payload: { type: "notice", message: "one" } },
+  { seq: 102, session: "s1", payload: { type: "notice", message: "two" } },
+];
 
 function findHighlighted(): string[] {
   return [...pane().querySelectorAll('[aria-current="true"]')].map(
@@ -169,11 +183,11 @@ test("another session's agent events leave the pane as it is", () => {
   expect(lines()).toEqual(["No agents running"]);
 });
 
-test("enter, j, c sends CancelAgent for the second agent, and a refusal shows its reason", () => {
+test("a click on the first agent, j and c send CancelAgent for the second agent, and a refusal shows its reason", () => {
   const socket = viewing();
 
-  selectPane();
-  press("enter", "j");
+  clickAgent("agent-1");
+  press("j");
   const second = within(pane()).getAllByRole("listitem")[1] as HTMLElement;
   expect(second.getAttribute("aria-current")).toBe("true");
   press("c");
@@ -211,46 +225,57 @@ test("a row's cancel button sends CancelAgent as c does, and clicking a row high
   expect(second.getAttribute("aria-current")).toBe("true");
 });
 
-test("clicking the pane outside its rows selects it, so enter activates it on its first row", () => {
-  viewing();
+test("a click outside the pane's rows highlights nothing, and j and c then do nothing", () => {
+  const socket = viewing();
 
-  selectPane();
-  press("enter");
+  fireEvent.click(within(pane()).getByRole("heading", { name: "Agents" }));
+  press("j", "c");
 
-  expect(findHighlighted()).toEqual(["agent-1"]);
+  expect(findHighlighted()).toEqual([]);
+  expect(sent(socket)).toEqual([]);
 });
 
-test("clicking the task list leaves the active pane, so a click comes back to it inactive", () => {
+test("esc clears the highlight, so c then cancels nothing", () => {
+  const socket = viewing();
+
+  clickAgent("agent-2");
+  press("Escape", "c");
+
+  expect(findHighlighted()).toEqual([]);
+  expect(sent(socket)).toEqual([]);
+});
+
+test("a click on the task list lets go of the highlighted agent", () => {
   viewing();
 
-  selectPane();
-  press("enter");
-  fireEvent.click(screen.getByRole("heading", { name: "Work" }));
-  selectPane();
+  clickAgent("agent-1");
+  fireEvent.click(screen.getByRole("button", { name: /New task/ }));
 
   expect(findHighlighted()).toEqual([]);
 });
 
-test("hiding the sidebar leaves the active pane, so it comes back inactive", () => {
-  viewing();
+test("a click on a conversation entry lets go of the agent, giving j and k back to the conversation", () => {
+  viewing(TWO_AGENTS, NOTICES);
 
-  selectPane();
-  press("enter");
-  hideOrShowSidebar();
-  hideOrShowSidebar();
-  selectPane();
+  clickAgent("agent-1");
+  press("j");
+  expect(findHighlighted()).toEqual(["agent-2"]);
+  fireEvent.click(screen.getByText("one"));
+  press("j");
 
   expect(findHighlighted()).toEqual([]);
+  expect(findMarkedEntry()).toContain("two");
 });
 
-test("hiding the sidebar leaves the selected pane, so enter doesn't activate it once shown", () => {
-  viewing();
+test("hiding the sidebar unbinds the pane's keys, its highlight still there once shown", () => {
+  const socket = viewing();
 
-  selectPane();
+  clickAgent("agent-1");
   hideOrShowSidebar();
   expect(screen.queryByRole("region", { name: "Agents" })).toBeNull();
+  press("j", "c");
   hideOrShowSidebar();
-  press("enter");
 
-  expect(findHighlighted()).toEqual([]);
+  expect(findHighlighted()).toEqual(["agent-1"]);
+  expect(sent(socket)).toEqual([]);
 });

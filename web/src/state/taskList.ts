@@ -1,5 +1,4 @@
 import type { TaskState } from "../protocol";
-import type { Focus } from "../view/browsing";
 import { type Following, findActiveTask } from "../view/tasks";
 import { describeTab, type TaskTab } from "../view/taskTabs";
 
@@ -7,7 +6,6 @@ export const NEW_TASK_ROW = "+";
 
 export interface TaskList {
   readonly following: Following;
-  readonly focus: Focus;
   readonly highlighted: string | null;
   readonly lane: string | null;
   readonly note: string | null;
@@ -15,7 +13,6 @@ export interface TaskList {
 
 export const NO_TASK_LIST: TaskList = {
   following: "following",
-  focus: "left",
   highlighted: null,
   lane: null,
   note: null,
@@ -30,15 +27,6 @@ export function keepTaskList(list: TaskList, tasks: readonly TaskState[]): TaskL
 function listRowKeys(visible: readonly TaskState[], tab: TaskTab | null): string[] {
   const newTask = tab !== null && describeTab(tab).newTask === "row";
   return [...visible.map((state) => state.id), ...(newTask ? [NEW_TASK_ROW] : [])];
-}
-
-export function enterTaskList(
-  list: TaskList,
-  visible: readonly TaskState[],
-  tab: TaskTab | null = "work",
-): TaskList {
-  const highlighted = findEntryRow(list, visible, listRowKeys(visible, tab));
-  return { ...list, following: "held", focus: "active", highlighted };
 }
 
 export function fitTaskListToTab(
@@ -66,15 +54,8 @@ function findKeptRow(list: TaskList, keys: readonly string[]): number {
   return Math.max(keys.indexOf(list.highlighted ?? ""), 0);
 }
 
-export function escapeTaskList(list: TaskList): TaskList {
-  if (list.focus === "active") {
-    return { ...list, focus: "left" };
-  }
+export function releaseTaskList(list: TaskList): TaskList {
   return list.following === "held" ? { ...list, following: "following" } : list;
-}
-
-export function leaveTaskList(list: TaskList): TaskList {
-  return list.focus === "left" ? list : { ...list, focus: "left" };
 }
 
 export function holdTaskList(list: TaskList): TaskList {
@@ -94,7 +75,7 @@ export function moveTaskHighlight(
 }
 
 export function clickTask(list: TaskList, id: string): TaskList {
-  return { ...list, following: "held", focus: "active", highlighted: id };
+  return { ...list, following: "held", highlighted: id };
 }
 
 export function noteTaskList(list: TaskList, note: string | null): TaskList {

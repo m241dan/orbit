@@ -3,14 +3,11 @@ import type { Clock, Timer } from "../link/clock";
 import { type AppEvent, type AppState, findDetailCall } from "../state/app";
 import { copiedNote, copyFailedNote, detailCopy } from "../view/detail";
 import type { Binding } from "./bindings";
-import { bindMoves } from "./moves";
 import { HeldScroller } from "./scroller";
 
 export const COPY_NOTE_DELAY = 2000;
 
 export const COPY_DETAIL_KEY = "y";
-
-export const CLOSE_DETAIL_KEY = "esc";
 
 export interface DetailDeps {
   readonly dispatch: (event: AppEvent) => void;
@@ -28,10 +25,6 @@ export class DetailPaneControl {
   }
 
   readonly attach = this.#scroller.attach;
-
-  readonly select = (): void => {
-    this.#deps.dispatch({ kind: "windowSelected", window: "detail" });
-  };
 
   readonly close = (): void => {
     this.#deps.dispatch({ kind: "detailClosed" });
@@ -60,35 +53,13 @@ export class DetailPaneControl {
   }
 
   keys(state: AppState): Binding[] {
-    if (state.selected === "prompt" || state.detail.kind === "closed") {
+    if (state.detail.kind === "closed") {
       return [];
     }
-    const copy = { key: COPY_DETAIL_KEY, run: () => this.copy(state), description: "Copy" };
-    if (state.selected === "conversation") {
-      return [copy, ...this.#fromConversation()];
-    }
-    return [copy, ...this.#onPane(state.detail.focus === "active")];
-  }
-
-  #fromConversation(): Binding[] {
-    const dispatch = this.#deps.dispatch;
     return [
+      { key: COPY_DETAIL_KEY, run: () => this.copy(state), description: "Copy" },
       { key: "J", run: () => this.scroll(1) },
       { key: "K", run: () => this.scroll(-1) },
-      { key: "tab", run: () => dispatch({ kind: "detailActivated" }), description: "Detail" },
-    ];
-  }
-
-  #onPane(active: boolean): Binding[] {
-    const dispatch = this.#deps.dispatch;
-    const escaped = () => dispatch({ kind: "detailEscaped" });
-    if (active) {
-      const leave = { key: "esc", run: escaped, description: "Leave" };
-      return [...bindMoves(this.#scroller.scroll, "letters"), leave];
-    }
-    return [
-      { key: "enter", run: () => dispatch({ kind: "detailActivated" }), description: "Scroll" },
-      { key: CLOSE_DETAIL_KEY, run: escaped, description: "Close" },
     ];
   }
 }

@@ -1,10 +1,16 @@
 import { expect, test } from "@playwright/test";
-import { viewSession } from "./support/journey";
+import { entriesOf, viewSession } from "./support/journey";
 
-test("a click selects the agents pane, enter, j and c cancel the second agent, which goes on AgentExited", {
-  tag: ["@key:enter", "@key:j", "@key:c"],
+test("a row clicked, j and c cancel the second agent, which goes on AgentExited; an entry clicked takes j back", {
+  tag: ["@key:j", "@key:c"],
 }, async ({ page }) => {
-  const plane = await viewSession(page);
+  const plane = await viewSession(
+    page,
+    { type: "assistant_message", turn_id: "t0", text: "Reading the parser" },
+    { type: "assistant_message", turn_id: "t0", text: "Fixing the parser" },
+  );
+  const reading = entriesOf(page).filter({ hasText: "Reading the parser" });
+  const fixing = entriesOf(page).filter({ hasText: "Fixing the parser" });
   const agents = page.getByRole("region", { name: "Agents" });
   const rows = agents.getByRole("listitem");
   await expect(rows).toHaveText(["No agents running"]);
@@ -15,11 +21,11 @@ test("a click selects the agents pane, enter, j and c cancel the second agent, w
   await expect(rows.nth(0)).toContainText("agent-1 coder · task 7 · working");
   await expect(rows.nth(1)).toContainText("agent-2 reviewer · task 8 · working");
 
-  await agents.getByRole("heading", { name: "Agents" }).click();
-  await page.keyboard.press("Enter");
+  await rows.nth(0).getByText("agent-1").click();
   await expect(rows.nth(0)).toHaveAttribute("aria-current", "true");
   await page.keyboard.press("j");
   await expect(rows.nth(1)).toHaveAttribute("aria-current", "true");
+  await expect(fixing).not.toHaveAttribute("aria-current", "true");
   await page.keyboard.press("c");
 
   const cancel = await plane.next("cancel_agent");
@@ -29,6 +35,12 @@ test("a click selects the agents pane, enter, j and c cancel the second agent, w
   await expect(rows).toHaveCount(1);
   await expect(rows.nth(0)).toContainText("agent-1 coder · task 7 · working");
   await expect(rows.nth(0)).toHaveAttribute("aria-current", "true");
+
+  await reading.getByText("Reading the parser").click();
+  await expect(reading).toHaveAttribute("aria-current", "true");
+  await expect(rows.nth(0)).not.toHaveAttribute("aria-current", "true");
+  await page.keyboard.press("j");
+  await expect(fixing).toHaveAttribute("aria-current", "true");
 });
 
 interface Box {

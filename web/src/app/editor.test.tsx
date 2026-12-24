@@ -507,15 +507,23 @@ test("an enter an input method composes with doesn't save", () => {
   expect(listSent(socket, "add_task")).toEqual([]);
 });
 
-test("a click on a row of the active list edits it, and on the New task row a new task", () => {
+test("a click on the row a held list highlights edits it, and on the New task row a new task", () => {
   viewing();
   highlight("7");
   expect(editor()).toBeNull();
   act(() => {
     fireEvent.click(row("12"));
   });
+  expect(editor()).toBeNull();
+  act(() => {
+    fireEvent.click(row("12"));
+  });
   expect(screen.getByRole("dialog", { name: "Edit task 12" })).toBeTruthy();
   press("Escape");
+  act(() => {
+    fireEvent.click(newTaskRow());
+  });
+  expect(editor()).toBeNull();
   act(() => {
     fireEvent.click(newTaskRow());
   });

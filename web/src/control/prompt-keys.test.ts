@@ -2,9 +2,9 @@ import { type AppEvent, type AppState, INITIAL_STATE, reduce } from "../state/ap
 import type { Command, CommandDesk, Sending } from "./desk";
 import { type PickedAttachment, PromptControl, SEND_KEY } from "./prompt-keys";
 
-test("the key the send button names is the one the selected prompt sends with", () => {
+test("the key the send button names is the one the prompt sends with", () => {
   const prompt = new PromptControl({ desk: {} as CommandDesk, dispatch: () => {} });
-  const state: AppState = { ...INITIAL_STATE, selected: "prompt" };
+  const state: AppState = INITIAL_STATE;
 
   expect(prompt.keys(state).map(({ key, description }) => [key, description])).toContainEqual([
     SEND_KEY,
@@ -12,9 +12,27 @@ test("the key the send button names is the one the selected prompt sends with", 
   ]);
 });
 
+test("enter, shift+enter and esc work while typing, i not; i focuses the box and esc blurs it", () => {
+  const prompt = new PromptControl({ desk: {} as CommandDesk, dispatch: () => {} });
+  const calls: string[] = [];
+  prompt.attach({ focus: () => calls.push("focus"), blur: () => calls.push("blur") });
+  const keys = prompt.keys(INITIAL_STATE);
+
+  expect(keys.map(({ key, whileTyping }) => [key, whileTyping])).toEqual([
+    [SEND_KEY, true],
+    ["shift+enter", true],
+    ["esc", true],
+    ["i", undefined],
+  ]);
+  for (const key of ["i", "shift+enter", "esc"]) {
+    keys.find((binding) => binding.key === key)?.run();
+  }
+  expect(calls).toEqual(["focus", "blur"]);
+});
+
 function preparePrompt() {
   const sent: [Command, Sending][] = [];
-  let state: AppState = { ...INITIAL_STATE, selected: "prompt" };
+  let state: AppState = INITIAL_STATE;
   const dispatch = (event: AppEvent) => {
     state = reduce(state, event);
   };

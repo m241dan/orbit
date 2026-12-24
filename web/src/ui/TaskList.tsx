@@ -41,7 +41,6 @@ import { LensStrip } from "./LensStrip";
 import { StatusIcon } from "./StatusIcon";
 
 export interface TaskListActions {
-  readonly onSelect: () => void;
   readonly onRow: (id: string) => void;
   readonly onPick: (id: string) => void;
   /**
@@ -245,8 +244,9 @@ function tellClick(target: EventTarget, actions: TaskListActions): void {
   const row = findRow(target);
   const element = target as Element;
   if (row === null) {
-    actions.onSelect();
-  } else if (element.closest(".why-link") !== null) {
+    return;
+  }
+  if (element.closest(".why-link") !== null) {
     actions.onWhy(row);
   } else if (element.closest(".task-actions") === null) {
     actions.onPick(row);

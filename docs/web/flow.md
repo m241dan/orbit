@@ -43,8 +43,7 @@ nothing. In Flow, the centre shows Flow's tool row and drawing in place of the c
 strip, timeline, working row and composer.
 
 Showing Flow closes the [detail pane](detail-pane.md), whose inspector is about a conversation
-entry, and selects Flow in place of the conversation or the prompt, a window of the sidebar
-staying selected. A held request's card, at the end of the timeline, can't be seen in Flow, so a
+entry. A held request's card, at the end of the timeline, can't be seen in Flow, so a
 request held while Flow shows, or one whose card showed alone, is asked about in the
 [approval modal](approvals.md) too.
 
@@ -420,9 +419,9 @@ the filter drops, a task that isn't Work, or one older than the waterfall keeps,
 
 ## Keys
 
-Flow is a window in the conversation's place (see
-[The window selected](keys.md#the-window-selected)). A click on Flow selects it. While it's
-selected, and not while typing (`FlowControl` in `web/src/control/flow-keys.ts`):
+Flow is in the conversation's place, and its keys act whenever it shows, before the task list's
+and the agents pane's, but not while typing (`FlowControl` in `web/src/control/flow-keys.ts`; see
+[Which pane takes a key](keys.md#which-pane-takes-a-key)):
 
 - `1`, `2` and `3` show Orbital, Metro and Trace.
 - `j` and `k` step the selection through the shown tab's items, in the order the tab gives
@@ -445,14 +444,14 @@ Flow, the task list and the conversation share the selection (decision 67):
 - Flow's selection is the task list's highlight, while it's on a task: the highlight is the one
   owner of the selected task, and `findFlowSelection` in `web/src/state/app.ts` reads it. So
   showing Flow takes the list's highlight as its selection, and moving the highlight in the list,
-  as `l`, `j`/`k` and `h` back to Flow do, moves Flow's selection and the task its `j`/`k` step
+  as `j`/`k` on a held list do, moves Flow's selection and the task its `j`/`k` step
   from. A tab with rows of its own moves the highlight onto one, as for the list; Checks, which
   has no task list, leaves it, and Flow's selection, where it was.
 - Selecting a task in Flow, with `j`/`k` or a click, highlights its row in the
   [task list](task-list.md), switching the right panel to the tab holding it, Work or Reviews,
   and widening the list to every lane if the lane it's narrowed to leaves the task out; the list
-  shows that highlight while Flow shows, keeping its row in view, without being activated.
-  `findMarkedTaskRow` decides the row the list marks: its highlight while it's active, else
+  shows that highlight while Flow shows, keeping its row in view, without being held.
+  `findMarkedTaskRow` decides the row the list marks: its highlight while it's held, else
   Flow's selection while Flow shows, else none.
 - `enter` shows the right panel, if `ctrl+b` hid it, and holds the task list on the selected
   task's row.

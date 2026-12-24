@@ -1,5 +1,6 @@
 import { type CSSProperties, memo, useCallback, useLayoutEffect, useRef } from "react";
-import { CLOSE_DETAIL_KEY, COPY_DETAIL_KEY } from "../control/detail-keys";
+import { CLOSE_DETAIL_KEY } from "../control/conversation-keys";
+import { COPY_DETAIL_KEY } from "../control/detail-keys";
 import type { PaneScroller } from "../control/scroller";
 import type { Attribute, Ink } from "../view/ansi";
 import {
@@ -46,7 +47,6 @@ export interface InspectorShown {
 /** What scrolls its body goes to `onPane`, and `null` once it's gone. */
 export interface InspectorActions {
   readonly onPane: (scroller: PaneScroller | null) => void;
-  readonly onSelect: () => void;
   readonly onCopy: () => void;
   readonly onClose: () => void;
 }
@@ -63,7 +63,7 @@ export const Inspector = memo(function Inspector({
   readonly shows: string | null;
   readonly actions: InspectorActions;
 }) {
-  const { onPane, onSelect } = actions;
+  const { onPane } = actions;
   const body = useRef<HTMLDivElement | null>(null);
   const attached = useCallback(
     (pane: HTMLDivElement | null) => {
@@ -77,8 +77,7 @@ export const Inspector = memo(function Inspector({
     (body.current as HTMLDivElement).scrollTop = 0;
   }, [shows]);
   return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: the pane's keys are bound on the page.
-    <section className="panel inspector" aria-label={shown.label} onClick={onSelect}>
+    <section className="panel inspector" aria-label={shown.label}>
       <InspectorHead head={shown.head} actions={actions} />
       <div className="panel-body inspector-body" ref={attached}>
         <MakerLine shown={shown} />

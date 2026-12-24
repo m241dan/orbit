@@ -20,7 +20,7 @@ const VIEWING: AppState = {
   place: { ...NOWHERE, workspace: "w1", session: "s1" },
 };
 
-const IN_FLOW: AppState = { ...VIEWING, selected: "flow", flow: { ...NO_FLOW, view: "flow" } };
+const IN_FLOW: AppState = { ...VIEWING, flow: { ...NO_FLOW, view: "flow" } };
 
 function keysIn(flow: FlowControl, state: AppState): string[] {
   return flow.keys(state).map(({ key }) => key);
@@ -43,13 +43,7 @@ test("showing the conversation, only alt+v is bound, switching to Flow, not whil
   expect(events).toEqual([{ kind: "centreShown", view: "flow" }]);
 });
 
-test("showing Flow with another window selected, only alt+v is bound", () => {
-  const { flow } = control();
-
-  expect(keysIn(flow, { ...IN_FLOW, selected: "tasks" })).toEqual([SWITCH_VIEW_KEY]);
-});
-
-test("with Flow selected, 1, 2 and 3 pick its tabs, j/k step, enter shows, alt+v switches back", () => {
+test("with Flow shown, 1, 2 and 3 pick its tabs, j/k step, enter shows, alt+v switches back", () => {
   const { flow, events } = control();
 
   expect(keysIn(flow, IN_FLOW)).toEqual(["1", "2", "3", "j", "k", "enter", "alt+v"]);
@@ -68,20 +62,18 @@ test("with Flow selected, 1, 2 and 3 pick its tabs, j/k step, enter shows, alt+v
   ]);
 });
 
-test("the tool row's clicks pick the tab, the filter, a task and Flow itself", () => {
+test("the tool row's clicks pick the tab, the filter and a task", () => {
   const { flow, events } = control();
 
   flow.pickTab("trace");
   flow.filter("attention");
   flow.selectTask("8");
-  flow.selectWindow();
   flow.show("conversation");
 
   expect(events).toEqual([
     { kind: "flowTabShown", tab: "trace" },
     { kind: "flowFiltered", filter: "attention" },
     { kind: "flowSelected", id: "8" },
-    { kind: "windowSelected", window: "flow" },
     { kind: "centreShown", view: "conversation" },
   ]);
 });

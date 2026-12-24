@@ -434,15 +434,14 @@ test("two held show one card with +1 more and a count of 2 on All, then the seco
   expect(findModal(APPROVAL_TITLE)).toBeNull();
 });
 
-test("while a call's card shows alone, h leaves the selected pane selected", () => {
+test("while a call's card shows alone, h does nothing, the agent highlighted staying so", () => {
   const agents = [{ agent_id: "agent-1", role: "coder", task_id: "7" }];
   const socket = viewing({ agents }, seeInViewAt(1));
   const pane = screen.getByRole("region", { name: "Agents" });
-  fireEvent.click(within(pane).getByRole("heading", { name: "Agents" }));
+  fireEvent.click(within(pane).getByText("agent-1"));
   receive(socket, holdCall(1));
 
   press("h");
-  press("Enter");
 
   expect(within(pane).getByRole("listitem").getAttribute("aria-current")).toBe("true");
   expect(listDecisions(socket)).toEqual([]);

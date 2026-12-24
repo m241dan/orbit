@@ -9,8 +9,8 @@ const LONG_OUTPUT = Array.from({ length: 200 }, (_, index) => `row ${index + 1}`
 
 const OUTPUT = Array.from({ length: 12 }, (_, index) => `line ${index + 1}`).join("\n");
 
-test("enter on a marked tool call opens the detail pane, y copies its output, esc closes it", {
-  tag: ["@key:enter", "@key:k", "@key:y", "@key:esc"],
+test("j marks the newest entry and k the call, enter opens its pane, y copies, esc closes it, esc again clears the mark", {
+  tag: ["@key:j", "@key:enter", "@key:k", "@key:y", "@key:esc"],
 }, async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await viewSession(
@@ -28,7 +28,7 @@ test("enter on a marked tool call opens the detail pane, y copies its output, es
   );
   const call = callsOf(page).filter({ hasText: "Read src/x.py" });
 
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("j");
   await page.keyboard.press("k");
   await expect(call).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Enter");
@@ -45,10 +45,13 @@ test("enter on a marked tool call opens the detail pane, y copies its output, es
   await page.keyboard.press("Escape");
   await expect(pane).toBeHidden();
   await expect(tasks).toBeVisible();
+  await expect(call).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Escape");
+  await expect(call).not.toHaveAttribute("aria-selected", "true");
 });
 
-test("up marks a tool call, and J and K scroll its detail pane from the conversation", {
-  tag: ["@key:enter", "@key:up", "@key:J", "@key:K"],
+test("up marks a tool call, J and K scroll its detail pane, and tab shows the next tab, closing it", {
+  tag: ["@key:enter", "@key:up", "@key:J", "@key:K", "@key:tab"],
 }, async ({ page }) => {
   await viewSession(
     page,
@@ -65,7 +68,7 @@ test("up marks a tool call, and J and K scroll its detail pane from the conversa
   );
   const call = callsOf(page).filter({ hasText: "Read src/long.py" });
 
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ArrowUp");
   await expect(call).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Enter");
@@ -79,6 +82,10 @@ test("up marks a tool call, and J and K scroll its detail pane from the conversa
   await page.keyboard.press("Shift+K");
   await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBe(0);
   await expect(call).toHaveAttribute("aria-selected", "true");
+
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("tab", { name: /planner/ })).toHaveAttribute("aria-selected", "true");
+  await expect(pane).toBeHidden();
 });
 
 test("a Bash call's pane shows its output in colour, and is a drawer on a narrow window", {

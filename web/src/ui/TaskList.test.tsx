@@ -3,7 +3,6 @@ import type { TaskTab } from "../view/taskTabs";
 import { TaskList, type TaskListActions } from "./TaskList";
 
 const ACTIONS: TaskListActions = {
-  onSelect: () => undefined,
   onRow: () => undefined,
   onPick: () => undefined,
   onHold: () => undefined,

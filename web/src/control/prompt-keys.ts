@@ -43,10 +43,6 @@ export class PromptControl {
     this.#focus = focus;
   };
 
-  readonly select = (): void => {
-    this.#deps.dispatch({ kind: "windowSelected", window: "prompt" });
-  };
-
   readonly type = (text: string): void => {
     this.#deps.dispatch({ kind: "promptTyped", text });
   };
@@ -79,7 +75,6 @@ export class PromptControl {
   };
 
   insert(): void {
-    this.select();
     this.#focus?.focus();
   }
 
@@ -136,11 +131,12 @@ export class PromptControl {
     ];
   }
 
+  /**
+   * Its `enter`, `shift+enter` and `esc` come after the conversation's, which take them but while
+   * typing, and the prompt's box is the only place on the page to type in.
+   */
   keys(state: AppState): Binding[] {
     const insert = { key: "i", run: () => this.insert(), description: "Type" };
-    if (state.selected !== "prompt") {
-      return [insert];
-    }
     const description = isViewedReadOnly(state) ? "Make active" : "Send";
     return [
       { key: SEND_KEY, run: () => this.submit(state), whileTyping: true, description },

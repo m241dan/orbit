@@ -2,12 +2,11 @@ import type { EventEnvelope } from "../protocol";
 import {
   type AgentsPane,
   clickAgent,
-  enterAgents,
   followAgents,
-  leaveAgents,
   moveAgentHighlight,
   NO_AGENTS_PANE,
   readAgentsPane,
+  releaseAgents,
 } from "./agents";
 
 type Payload = EventEnvelope["payload"];
@@ -31,33 +30,27 @@ function highlightSecond(): AgentsPane {
     startAgent("agent-2"),
     startAgent("agent-3"),
   );
-  return moveAgentHighlight(enterAgents(pane), 1);
+  return clickAgent(pane, "agent-2");
 }
 
-test("a viewed session's pane lists its Snapshot's agents, left, nothing highlighted", () => {
+test("a viewed session's pane lists its Snapshot's agents, nothing highlighted", () => {
   const pane = readAgentsPane([{ agent_id: "agent-1", role: "coder", task_id: "7" }]);
   expect(pane.rows.map((row) => row.agentId)).toEqual(["agent-1"]);
-  expect([pane.focus, pane.highlighted]).toEqual(["left", null]);
+  expect(pane.highlighted).toBeNull();
 });
 
-test("entering highlights the first row, and moving stays within the rows", () => {
-  const pane = enterAgents(follow(NO_AGENTS_PANE, startAgent("agent-1"), startAgent("agent-2")));
-  expect([pane.focus, pane.highlighted]).toEqual(["active", "agent-1"]);
+test("moving stays within the rows", () => {
+  const pane = clickAgent(
+    follow(NO_AGENTS_PANE, startAgent("agent-1"), startAgent("agent-2")),
+    "agent-1",
+  );
   expect(moveAgentHighlight(pane, -1).highlighted).toBe("agent-1");
   const down = moveAgentHighlight(moveAgentHighlight(pane, 1), 1);
   expect(down.highlighted).toBe("agent-2");
 });
 
-test("entering keeps the highlight where it was", () => {
-  const pane = leaveAgents(highlightSecond());
-  expect(pane.focus).toBe("left");
-  expect(enterAgents(pane).highlighted).toBe("agent-2");
-});
-
-test("entering an empty pane highlights nothing, and moving it nothing either", () => {
-  const pane = enterAgents(NO_AGENTS_PANE);
-  expect(pane.highlighted).toBeNull();
-  expect(moveAgentHighlight(pane, 1).highlighted).toBeNull();
+test("moving in an empty pane highlights nothing", () => {
+  expect(moveAgentHighlight(NO_AGENTS_PANE, 1).highlighted).toBeNull();
 });
 
 test("moving from no highlight puts it on the first row", () => {
@@ -65,8 +58,14 @@ test("moving from no highlight puts it on the first row", () => {
   expect(moveAgentHighlight(pane, 1).highlighted).toBe("agent-1");
 });
 
-test("leaving a pane already left gives the very same pane", () => {
-  expect(leaveAgents(NO_AGENTS_PANE)).toBe(NO_AGENTS_PANE);
+test("releasing clears the highlight, keeping the rows", () => {
+  const pane = releaseAgents(highlightSecond());
+  expect(pane.highlighted).toBeNull();
+  expect(pane.rows).toHaveLength(3);
+});
+
+test("releasing a pane highlighting nothing gives the very same pane", () => {
+  expect(releaseAgents(NO_AGENTS_PANE)).toBe(NO_AGENTS_PANE);
 });
 
 test("the highlight stays on its agent as one above it exits", () => {
@@ -91,10 +90,10 @@ test("an event leaving the rows as they are gives the very same pane", () => {
   expect(followAgents(pane, { type: "notice", message: "x" })).toBe(pane);
 });
 
-test("a click activates the pane on the agent clicked", () => {
+test("a click highlights the agent clicked", () => {
   const pane = clickAgent(
     follow(NO_AGENTS_PANE, startAgent("agent-1"), startAgent("agent-2")),
     "agent-2",
   );
-  expect([pane.focus, pane.highlighted]).toEqual(["active", "agent-2"]);
+  expect(pane.highlighted).toBe("agent-2");
 });

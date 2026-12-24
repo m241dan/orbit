@@ -7,7 +7,7 @@ const TASKS: TaskState[] = [
   { id: "12", status: "draft", task: { prompt: "Tidy the docs" } },
 ];
 
-test("a task added with the keyboard from the clicked list appears once sent, edits by a click, a accepts and x removes", {
+test("a task added with the keyboard from the clicked list appears once sent, edits by a second click, a accepts and x removes", {
   tag: ["@key:enter", "@key:j", "@key:tab", "@key:down", "@key:k", "@key:a", "@key:x"],
 }, async ({ page }) => {
   const plane = await viewSession(page);
@@ -22,8 +22,7 @@ test("a task added with the keyboard from the clicked list appears once sent, ed
   const newTask = list.getByRole("button", { name: "New task" });
   await expect(list.getByRole("listitem")).toHaveCount(2);
 
-  await list.getByRole("heading", { name: "Work" }).click();
-  await page.keyboard.press("Enter");
+  await list.getByRole("listitem").first().getByText("Add a flag").click();
   await page.keyboard.press("j");
   await page.keyboard.press("j");
   await expect(newTask).toHaveAttribute("aria-current", "true");
@@ -58,6 +57,8 @@ test("a task added with the keyboard from the clicked list appears once sent, ed
   const row = list.getByRole("listitem").filter({ hasText: "Audit the parser" });
   await expect(row).toContainText("13 Audit the parser");
 
+  await row.getByText("Audit the parser").click();
+  await expect(row).toHaveAttribute("aria-current", "true");
   await row.getByText("Audit the parser").click();
   const editing = page.getByRole("dialog", { name: "Edit task" });
   await expect(editing.getByLabel("Title")).toHaveValue("Audit the parser");

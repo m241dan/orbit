@@ -43,10 +43,6 @@ export class FlowControl {
     this.#dispatch({ kind: "flowWindowChosen", window });
   };
 
-  readonly selectWindow = (): void => {
-    this.#dispatch({ kind: "windowSelected", window: "flow" });
-  };
-
   keys(state: AppState): Binding[] {
     const dispatch = this.#dispatch;
     const switching: Binding = {
@@ -54,7 +50,7 @@ export class FlowControl {
       run: () => this.show(switchCentreView(state.flow.view)),
       description: "Conversation / Flow",
     };
-    if (state.flow.view !== "flow" || state.selected !== "flow") {
+    if (state.flow.view !== "flow") {
       return [switching];
     }
     return [

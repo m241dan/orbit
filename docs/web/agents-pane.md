@@ -40,12 +40,13 @@ Whether review is paused shows at the right of the card's head (see
 
 ## Moving and cancelling
 
-The pane is a window: a click on it selects it (see
-[The window selected](keys.md#the-window-selected)). `enter` activates it, highlighting the agent highlighted before, else the first;
-`j`/`k` move the highlight, and `c` cancels the highlighted agent's work, sending `CancelAgent`
-without asking (see [Stopping work](../protocol/stopping-work.md)); `esc` leaves it. The
-highlight stays on its agent as others come and go, and moves to the nearest row when its own
-agent exits. A click on a row activates the pane on it, and each row's cancel button, titled `Cancel (c)`,
+A click on a row highlights it, letting go of a held task list, and gives the pane its keys (see
+[Which pane takes a key](keys.md#which-pane-takes-a-key)): while an agent is highlighted, `j`/`k`
+move the highlight, before the conversation's keys, and `c` cancels the highlighted agent's work,
+sending `CancelAgent` without asking (see [Stopping work](../protocol/stopping-work.md)); `esc`
+clears the highlight, and a click on a conversation entry does too. The highlight stays on its
+agent as others come and go, and moves to the nearest row when its own agent exits. Each row's
+cancel button, titled `Cancel (c)`,
 cancels its agent's work for the mouse, sending `CancelAgent` as `c` does. The row stays until `AgentExited` says the agent has gone.
 
 A refused `CancelAgent` shows its reason in the conversation. The keys are `web/src/control/agent-keys.ts`,

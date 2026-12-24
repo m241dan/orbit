@@ -1213,10 +1213,9 @@ test("toggling a group of tool calls the tab shown doesn't show leaves the state
   expect(reduce(state, { kind: "groupToggled", id: 9 })).toBe(state);
 });
 
-test("entering an empty conversation marks nothing, and expands no group", () => {
-  const state = after({ kind: "conversationEntered" });
+test("moving the mark in an empty conversation marks nothing, and expands no group", () => {
+  const state = after({ kind: "markMoved", by: 1 }, { kind: "conversationEntered" });
 
-  expect(state.browsing.focus).toBe("active");
   expect(findMark(state.browsing, null)).toBeNull();
   expect(state.browsing.collapses.size).toBe(0);
 });

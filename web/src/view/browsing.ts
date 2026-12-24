@@ -8,17 +8,14 @@ export interface Browsed extends Filed {
   readonly action: EntryAction;
 }
 
-export type Focus = "left" | "active";
-
 export type Collapse = "collapsed" | "expanded";
 
 export interface Browsing {
-  readonly focus: Focus;
   readonly marks: ReadonlyMap<string | null, number>;
   readonly collapses: ReadonlyMap<number, Collapse>;
 }
 
-export const NO_BROWSING: Browsing = { focus: "left", marks: new Map(), collapses: new Map() };
+export const NO_BROWSING: Browsing = { marks: new Map(), collapses: new Map() };
 
 export function findMark(browsing: Browsing, key: string | null): number | null {
   return browsing.marks.get(key) ?? null;
@@ -30,17 +27,8 @@ function withMark(browsing: Browsing, key: string | null, id: number | null): Br
   return { ...browsing, marks };
 }
 
-export function activate(
-  browsing: Browsing,
-  key: string | null,
-  shown: readonly Browsed[],
-): Browsing {
-  const mark = findMark(browsing, key) ?? shown.at(-1)?.id ?? null;
-  return { ...withMark(browsing, key, mark), focus: "active" };
-}
-
 export function markEntry(browsing: Browsing, key: string | null, id: number): Browsing {
-  return { ...withMark(browsing, key, id), focus: "active" };
+  return withMark(browsing, key, id);
 }
 
 function markedPlace(browsing: Browsing, key: string | null, shown: readonly Browsed[]): number {
@@ -64,21 +52,19 @@ export function moveMark(
 ): Browsing {
   const place = markedPlace(browsing, key, shown);
   if (place < 0) {
-    return browsing;
+    return markNewest(browsing, key, shown);
   }
   const moved = shown[Math.max(0, Math.min(place + by, shown.length - 1))] as Browsed;
   return withMark(browsing, key, moved.id);
 }
 
-export function escapeFrom(browsing: Browsing, key: string | null): Browsing {
-  if (browsing.focus === "active") {
-    return { ...browsing, focus: "left" };
-  }
-  return withMark(browsing, key, null);
+function markNewest(browsing: Browsing, key: string | null, shown: readonly Browsed[]): Browsing {
+  const newest = shown.at(-1);
+  return newest === undefined ? browsing : withMark(browsing, key, newest.id);
 }
 
-export function leave(browsing: Browsing): Browsing {
-  return browsing.focus === "left" ? browsing : { ...browsing, focus: "left" };
+export function clearMark(browsing: Browsing, key: string | null): Browsing {
+  return withMark(browsing, key, null);
 }
 
 export function findCollapse(browsing: Browsing, entry: Browsed): Collapse | null {

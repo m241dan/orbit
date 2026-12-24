@@ -1,14 +1,12 @@
 import type { EventEnvelope, RunningAgent } from "../protocol";
 import { type AgentRow, readAgents, trackAgents } from "../view/agents";
-import type { Focus } from "../view/browsing";
 
 export interface AgentsPane {
   readonly rows: readonly AgentRow[];
-  readonly focus: Focus;
   readonly highlighted: string | null;
 }
 
-export const NO_AGENTS_PANE: AgentsPane = { rows: [], focus: "left", highlighted: null };
+export const NO_AGENTS_PANE: AgentsPane = { rows: [], highlighted: null };
 
 export function readAgentsPane(agents: readonly RunningAgent[] | undefined): AgentsPane {
   return { ...NO_AGENTS_PANE, rows: readAgents(agents) };
@@ -31,16 +29,8 @@ function keepHighlight(pane: AgentsPane, rows: readonly AgentRow[]): string | nu
   return rows[Math.min(was, rows.length - 1)]?.agentId ?? null;
 }
 
-export function enterAgents(pane: AgentsPane): AgentsPane {
-  return {
-    ...pane,
-    focus: "active",
-    highlighted: pane.highlighted ?? pane.rows[0]?.agentId ?? null,
-  };
-}
-
-export function leaveAgents(pane: AgentsPane): AgentsPane {
-  return pane.focus === "left" ? pane : { ...pane, focus: "left" };
+export function releaseAgents(pane: AgentsPane): AgentsPane {
+  return pane.highlighted === null ? pane : { ...pane, highlighted: null };
 }
 
 export function moveAgentHighlight(pane: AgentsPane, by: 1 | -1): AgentsPane {
@@ -50,5 +40,5 @@ export function moveAgentHighlight(pane: AgentsPane, by: 1 | -1): AgentsPane {
 }
 
 export function clickAgent(pane: AgentsPane, agentId: string): AgentsPane {
-  return { ...pane, focus: "active", highlighted: agentId };
+  return { ...pane, highlighted: agentId };
 }

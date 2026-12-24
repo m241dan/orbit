@@ -14,7 +14,6 @@ import { costText } from "../view/usage";
 import { Icon } from "./Icon";
 
 export interface AgentsActions {
-  readonly onSelect: () => void;
   readonly onRow: (id: string) => void;
   readonly onCancel: (id: string) => void;
 }
@@ -23,23 +22,18 @@ export const AgentsPane = memo(function AgentsPane({
   rows,
   subtitle,
   highlighted,
-  active,
   actions,
 }: {
   readonly rows: readonly AgentRow[];
   readonly subtitle: string;
   readonly highlighted: string | null;
-  readonly active: boolean;
   readonly actions: AgentsActions;
 }) {
   const titleId = useId();
-  const marked = active ? highlighted : null;
   const clicked = (event: { readonly target: EventTarget }) => {
     const target = event.target as Element;
     const row = target.closest("[data-agent]");
-    if (row === null) {
-      actions.onSelect();
-    } else if (target.closest(".agent-cancel") === null) {
+    if (row !== null && target.closest(".agent-cancel") === null) {
       actions.onRow(row.getAttribute("data-agent") as string);
     }
   };
@@ -56,7 +50,7 @@ export const AgentsPane = memo(function AgentsPane({
           <AgentRowView
             key={row.agentId}
             row={row}
-            highlighted={row.agentId === marked}
+            highlighted={row.agentId === highlighted}
             onCancel={actions.onCancel}
           />
         ))}

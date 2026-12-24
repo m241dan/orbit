@@ -36,12 +36,10 @@ export function VerificationPanel({
   verification,
   run,
   clock,
-  onSelect,
 }: {
   readonly verification: Verification;
   readonly run: string;
   readonly clock: Clock;
-  readonly onSelect: () => void;
 }) {
   useTicking(clock, verification.running !== null, TICK_MS);
   const lines = listStepLines(verification, clock.now());
@@ -54,7 +52,6 @@ export function VerificationPanel({
       label={VERIFICATION_TITLE}
       className="verification"
       head={run === "" ? null : <span className="sub">{run}</span>}
-      onClick={onSelect}
     >
       {empty ? <p className="panel-note">{NO_STEPS_NOTE}</p> : null}
       <StepLines lines={lines} />
@@ -218,18 +215,15 @@ function Panel({
   className,
   children,
   head,
-  onClick,
 }: {
   readonly title: string;
   readonly label?: string;
   readonly className: string;
   readonly children: ReactNode;
   readonly head?: ReactNode;
-  readonly onClick?: () => void;
 }) {
   return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: the window's keys are bound on the page.
-    <section className={`card ${className}`} aria-label={label} onClick={onClick}>
+    <section className={`card ${className}`} aria-label={label}>
       <div className="card-head">
         <h2>{title}</h2>
         {head}

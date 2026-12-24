@@ -274,16 +274,18 @@ never on fixed sleeps; a journey about timers installs Playwright's clock and mo
 - `conversation`: render a reply as markdown and a tool call finishing in place;
 - `tabs`: show a coder's message under its tab, hide thinking, and go back a tab with
   `shift+tab`, focus left where it was;
-- `detail`: open the detail pane on a tool call and copy from it, and scroll it with `J`/`K`
-  from the conversation;
+- `detail`: mark a tool call with `j`/`k`, open the detail pane on it and copy from it, close it
+  and clear the mark with `esc`, scroll it with `J`/`K`, and show the next tab with `tab`;
 - `prompt`: send a prompt, cleared once accepted, kept when refused, `shift+enter` doing nothing;
 - `reconnecting`: reconnect from the last `seq`, and stop on a refused token;
 - `windows`: reopen the pickers by key, leaving `ctrl+w`, `ctrl+t` and `ctrl+c` to the browser;
-- `tasks`: move through the task list, read why a task failed, and hide the sidebar with
-  `ctrl+b`, which the browser is kept from acting on, and narrow the list by lane with `L`;
-- `editing`: add a task with the keyboard, edit it by a click on the active list, accept it and
+- `tasks`: hold the task list by a click on a row, move through it, read why a task failed, let
+  go with `esc`, giving `j` back to the conversation, and hide the sidebar with `ctrl+b`, which the
+  browser is kept from acting on, and narrow the list by lane with `L`;
+- `editing`: add a task with the keyboard, edit it by a second click on its row, accept it and
   see its refusal in the conversation, and remove it;
-- `agents`: reach the agents pane and cancel an agent's work;
+- `agents`: highlight an agent by a click, cancel its work by key, and give `j` back to the
+  conversation by a click on an entry;
 - `panels`: follow the verification steps, scroll a long failing output, show a merge hold in
   the task list's title until it lifts, and the review line under the agents pane;
 - `usage`: read the usage, the session's total in the panel header, and the breakdown by role

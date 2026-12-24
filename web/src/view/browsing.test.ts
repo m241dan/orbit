@@ -1,9 +1,8 @@
 import {
-  activate,
   type Browsed,
   type Browsing,
   chooseMarked,
-  escapeFrom,
+  clearMark,
   expandGroup,
   findCollapse,
   findGroupCollapse,
@@ -11,7 +10,6 @@ import {
   forgetDropped,
   isAtFirst,
   keepGroupShown,
-  leave,
   markEntry,
   marksShown,
   moveMark,
@@ -39,28 +37,19 @@ function marking(id: number): Browsing {
   return markEntry(NO_BROWSING, null, id);
 }
 
-test("activating marks the latest entry", () => {
-  const active = activate(NO_BROWSING, null, shown);
-
-  expect(active.focus).toBe("active");
-  expect(findMark(active, null)).toBe(3);
-});
-
-test("activating keeps the mark the tab holds, and marks nothing in an empty tab", () => {
-  expect(findMark(activate(leave(marking(1)), null, shown), null)).toBe(1);
-  expect(findMark(activate(NO_BROWSING, null, []), null)).toBeNull();
-});
-
 test("moving the mark stays within the entries shown", () => {
   expect(findMark(moveMark(marking(2), null, shown, -1), null)).toBe(1);
   expect(findMark(moveMark(marking(1), null, shown, -1), null)).toBe(1);
   expect(findMark(moveMark(marking(3), null, shown, 1), null)).toBe(3);
 });
 
-test("moving a mark on no entry shown leaves it be", () => {
-  const browsing = marking(9);
+test("moving a mark on no entry shown marks the newest, whichever way", () => {
+  expect(findMark(moveMark(marking(9), null, shown, 1), null)).toBe(3);
+  expect(findMark(moveMark(NO_BROWSING, null, shown, -1), null)).toBe(3);
+});
 
-  expect(moveMark(browsing, null, shown, 1)).toBe(browsing);
+test("moving with no entries shown leaves the browsing be", () => {
+  expect(moveMark(NO_BROWSING, null, [], 1)).toBe(NO_BROWSING);
 });
 
 test("only a mark on the first entry is at the first", () => {
@@ -69,12 +58,8 @@ test("only a mark on the first entry is at the first", () => {
   expect(isAtFirst(NO_BROWSING, null, [])).toBe(false);
 });
 
-test("esc leaves, holding the mark, and esc again lets go of it", () => {
-  const left = escapeFrom(marking(2), null);
-  expect(left.focus).toBe("left");
-  expect(findMark(left, null)).toBe(2);
-
-  expect(findMark(escapeFrom(left, null), null)).toBeNull();
+test("clearing the mark lets go of it", () => {
+  expect(findMark(clearMark(marking(2), null), null)).toBeNull();
 });
 
 test("each tab holds its own mark", () => {
@@ -82,11 +67,8 @@ test("each tab holds its own mark", () => {
 
   expect(findMark(both, null)).toBe(1);
   expect(findMark(both, "coder")).toBe(2);
-  expect(findMark(escapeFrom(leave(both), "coder"), null)).toBe(1);
-});
-
-test("leaving what's left already is the very same browsing", () => {
-  expect(leave(NO_BROWSING)).toBe(NO_BROWSING);
+  expect(findMark(clearMark(both, "coder"), null)).toBe(1);
+  expect(findMark(clearMark(both, "coder"), "coder")).toBeNull();
 });
 
 test.each([

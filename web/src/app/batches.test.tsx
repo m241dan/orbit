@@ -852,7 +852,7 @@ test("the batch page hides the open inspector and closing it shows the inspector
       },
     }),
   );
-  press({ key: "Enter" });
+  press({ key: "j" });
   press({ key: "Enter" });
   expect(findInspector()).not.toBeNull();
 

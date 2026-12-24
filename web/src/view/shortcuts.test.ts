@@ -70,10 +70,10 @@ test("filtering by ctrl+r keeps only Run tasks", () => {
   expect(listDescriptions(groups)).toEqual(["Run tasks"]);
 });
 
-test("filtering by stop keeps Stop run and Stop turn, whatever the case", () => {
+test("filtering by stop keeps Stop run, Stop turn and Stop typing, whatever the case", () => {
   const groups = filterShortcutGroups(listShortcutGroups(), "STOP");
 
-  expect(listDescriptions(groups)).toEqual(["Stop run", "Stop turn"]);
+  expect(listDescriptions(groups)).toEqual(["Stop run", "Stop turn", "Stop typing"]);
 });
 
 test("filtering by text nothing contains gives no groups", () => {
@@ -119,11 +119,11 @@ test("no column holds more entries than the largest group's plus the mean column
 test("the shortcut groups split by entry count into three balanced columns", () => {
   const counts = splitShortcutColumns(listShortcutGroups()).map(countEntries);
 
-  expect(counts).toEqual([25, 26, 29]);
+  expect(counts).toEqual([25, 24, 29]);
 });
 
 test("splitting one group puts it in the first column", () => {
-  const groups = filterShortcutGroups(listShortcutGroups(), "STOP");
+  const groups = filterShortcutGroups(listShortcutGroups(), "STOP R");
 
   expect(splitShortcutColumns(groups)).toEqual([groups, [], []]);
 });

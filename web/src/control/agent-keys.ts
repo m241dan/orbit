@@ -1,4 +1,4 @@
-import type { AppEvent, AppState } from "../state/app";
+import { type AppEvent, type AppState, findHighlightedAgent } from "../state/app";
 import type { Binding } from "./bindings";
 import type { CommandDesk } from "./desk";
 import { bindMoves } from "./moves";
@@ -19,10 +19,6 @@ export class AgentsControl {
     this.#desk = deps.desk;
   }
 
-  readonly select = (): void => {
-    this.#dispatch({ kind: "windowSelected", window: "agents" });
-  };
-
   readonly click = (id: string): void => {
     this.#dispatch({ kind: "agentClicked", id });
   };
@@ -36,28 +32,14 @@ export class AgentsControl {
   };
 
   keys(state: AppState): Binding[] {
-    if (state.selected !== "agents") {
+    const highlighted = findHighlightedAgent(state);
+    if (highlighted === null) {
       return [];
     }
     const dispatch = this.#dispatch;
-    const pane = state.agentsPane;
-    if (pane.focus === "left") {
-      return [
-        { key: "enter", run: () => dispatch({ kind: "agentsEntered" }), description: "Activate" },
-      ];
-    }
-    const highlighted = pane.highlighted;
     return [
-      {
-        key: CANCEL_AGENT_KEY,
-        run: () => {
-          if (highlighted !== null) {
-            this.cancel(highlighted);
-          }
-        },
-        description: "Cancel agent",
-      },
-      { key: "esc", run: () => dispatch({ kind: "agentsEscaped" }), description: "Leave" },
+      { key: CANCEL_AGENT_KEY, run: () => this.cancel(highlighted), description: "Cancel agent" },
+      { key: "esc", run: () => dispatch({ kind: "agentsEscaped" }), description: "Let go" },
       ...bindMoves((by) => dispatch({ kind: "agentMoved", by })),
     ];
   }

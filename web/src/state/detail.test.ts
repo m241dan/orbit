@@ -1,5 +1,6 @@
+import { findMark } from "../view/browsing";
 import type { AppEvent, AppState } from "./app";
-import { findDetailCall, INITIAL_STATE, reduce } from "./app";
+import { findDetailCall, findHeldTaskRow, INITIAL_STATE, reduce } from "./app";
 
 function viewing(...payloads: object[]): AppState {
   const transcript = payloads.map((payload, index) => ({ seq: index + 1, session: "s1", payload }));
@@ -53,22 +54,22 @@ const read = {
 };
 
 function onCall(): AppState {
-  return after(viewing(read, notice), "conversationEntered", { kind: "markMoved", by: -1 });
+  return after(viewing(read, notice), { kind: "markMoved", by: 1 }, { kind: "markMoved", by: -1 });
 }
 
 test("enter on a marked call opens the pane on it, closed, left and saying nothing", () => {
   const state = after(onCall(), "conversationEntered");
 
-  expect(state.detail).toEqual({ kind: "open", focus: "left", note: null });
+  expect(state.detail).toEqual({ kind: "open", note: null });
   expect(findDetailCall(state)?.name).toBe("Read");
 });
 
 test("enter on another entry leaves the pane closed", () => {
-  expect(after(viewing(read, notice), "conversationEntered", "conversationEntered").detail).toEqual(
-    {
-      kind: "closed",
-    },
-  );
+  expect(
+    after(viewing(read, notice), { kind: "markMoved", by: 1 }, "conversationEntered").detail,
+  ).toEqual({
+    kind: "closed",
+  });
 });
 
 test("the open pane follows the mark, showing no call on an entry without one", () => {
@@ -91,72 +92,36 @@ test("clicking a call marks it and opens the pane; clicking another entry only m
   expect(after(viewing(read, notice), { kind: "entryMarked", id: 2 }).detail.kind).toBe("closed");
 });
 
-test("esc on the active conversation closes the open pane, staying active", () => {
-  const state = after(onCall(), "conversationEntered", "conversationEscaped");
+test("clicking an entry lets go of the held task list and the agent highlighted", () => {
+  const state = viewing(read, notice);
+  const holding = {
+    ...state,
+    taskList: { ...state.taskList, following: "held" as const, highlighted: "7" },
+    agentsPane: { ...state.agentsPane, highlighted: "agent-1" },
+  };
+  const clicked = after(holding, { kind: "entryMarked", id: 2 });
 
-  expect(state.detail.kind).toBe("closed");
-  expect(state.browsing.focus).toBe("active");
+  expect(findMark(clicked.browsing, null)).toBe(2);
+  expect(clicked.taskList).toMatchObject({ following: "following", highlighted: "7" });
+  expect(clicked.agentsPane.highlighted).toBeNull();
 });
 
-test("esc on the conversation left lets go of its mark and closes the pane", () => {
-  const state = after(
-    onCall(),
-    "conversationEntered",
-    "detailActivated",
-    { kind: "windowSelected", window: "conversation" },
-    "conversationEscaped",
-  );
+test("esc closes the open pane, keeping the mark; again, clears the mark", () => {
+  const closed = after(onCall(), "conversationEntered", "conversationEscaped");
 
-  expect(state.detail.kind).toBe("closed");
-  expect(findDetailCall(state)).toBeNull();
+  expect(closed.detail.kind).toBe("closed");
+  expect(findDetailCall(closed)?.name).toBe("Read");
+  const cleared = after(closed, "conversationEscaped");
+  expect(findMark(cleared.browsing, null)).toBeNull();
+  expect(findDetailCall(cleared)).toBeNull();
 });
 
-test("tab activates the pane, leaving the conversation holding its mark", () => {
-  const state = after(onCall(), "conversationEntered", "detailActivated");
+test("the open pane covers the sidebar, so a held list holds no row the keys act on", () => {
+  const held = after(onCall(), { kind: "taskListHeld" }, { kind: "taskMoved", by: 1 });
+  const opened = after(held, "conversationEntered");
 
-  expect(state.selected).toBe("detail");
-  expect(state.detail).toMatchObject({ focus: "active" });
-  expect(state.browsing.focus).toBe("left");
-  expect(findDetailCall(state)?.name).toBe("Read");
-});
-
-test("esc on the active pane leaves it open; again, closes it, the conversation selected", () => {
-  const left = after(onCall(), "conversationEntered", "detailActivated", "detailEscaped");
-
-  expect(left.detail).toMatchObject({ kind: "open", focus: "left" });
-  expect(left.selected).toBe("detail");
-  expect(after(left, "detailEscaped")).toMatchObject({
-    detail: { kind: "closed" },
-    selected: "conversation",
-  });
-});
-
-test("selecting the conversation leaves the pane, open", () => {
-  const state = after(onCall(), "conversationEntered", "detailActivated", {
-    kind: "windowSelected",
-    window: "conversation",
-  });
-
-  expect(state.selected).toBe("conversation");
-  expect(state.detail).toMatchObject({ kind: "open", focus: "left" });
-});
-
-test("the open pane covers the sidebar, whose windows can't be selected", () => {
-  const state = after(onCall(), "conversationEntered", "detailActivated");
-
-  for (const window of ["tasks", "steps", "agents"] as const) {
-    expect(after(state, { kind: "windowSelected", window })).toBe(state);
-  }
-});
-
-test("the closed pane can't be selected or activated", () => {
-  const state = onCall();
-
-  expect(after(state, { kind: "windowSelected", window: "detail" })).toBe(state);
-  expect(after(state, "detailActivated")).toMatchObject({
-    selected: "conversation",
-    detail: { kind: "closed" },
-  });
+  expect(opened.detail.kind).toBe("open");
+  expect(findHeldTaskRow(opened)).toBeNull();
 });
 
 test("the open pane says a note, and stops; the closed one says nothing", () => {
@@ -171,17 +136,14 @@ test("the close button closes the pane", () => {
   expect(after(onCall(), "conversationEntered", "detailClosed").detail.kind).toBe("closed");
 });
 
-test("switching tabs closes the pane, the conversation selected", () => {
-  const state = after(onCall(), "conversationEntered", "detailActivated", {
-    kind: "tabCycled",
-    by: 1,
-  });
+test("switching tabs closes the pane", () => {
+  const state = after(onCall(), "conversationEntered", { kind: "tabCycled", by: 1 });
 
-  expect(state).toMatchObject({ detail: { kind: "closed" }, selected: "conversation" });
+  expect(state.detail).toEqual({ kind: "closed" });
 });
 
-test("a new snapshot closes the pane, the conversation selected", () => {
-  const state = after(onCall(), "conversationEntered", "detailActivated", {
+test("a new snapshot closes the pane", () => {
+  const state = after(onCall(), "conversationEntered", {
     kind: "received",
     envelope: {
       seq: 3,
@@ -192,5 +154,4 @@ test("a new snapshot closes the pane, the conversation selected", () => {
   } as AppEvent);
 
   expect(state.detail).toEqual({ kind: "closed" });
-  expect(state.selected).toBe("conversation");
 });

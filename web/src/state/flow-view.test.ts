@@ -66,11 +66,10 @@ const FLOW: AppEvent = { kind: "centreShown", view: "flow" };
 const IN_TASK_ORDER: AppEvent = { kind: "flowWindowChosen", window: "session" };
 const CONVERSATION: AppEvent = { kind: "centreShown", view: "conversation" };
 
-test("showing Flow selects it in the conversation's place, and the conversation no longer shows", () => {
+test("showing Flow puts it in the conversation's place, and the conversation no longer shows", () => {
   const state = after(viewing(), FLOW);
 
   expect(state.flow.view).toBe("flow");
-  expect(state.selected).toBe("flow");
   expect(isConversationOpen(state)).toBe(false);
 });
 
@@ -80,16 +79,10 @@ test("showing the view already shown changes nothing", () => {
   expect(reduce(state, CONVERSATION)).toBe(state);
 });
 
-test("showing Flow closes the detail pane and keeps a sidebar window selected", () => {
-  const open = after(viewing(), { kind: "windowSelected", window: "tasks" }, FLOW);
-  const detail = after(
-    { ...viewing(), detail: { kind: "open", focus: "active", note: null }, selected: "detail" },
-    FLOW,
-  );
+test("showing Flow closes the detail pane", () => {
+  const detail = after({ ...viewing(), detail: { kind: "open", note: null } }, FLOW);
 
-  expect(open.selected).toBe("tasks");
   expect(detail.detail.kind).toBe("closed");
-  expect(detail.selected).toBe("flow");
 });
 
 test("entering Flow takes the task list's highlight as its selection, not the new task row", () => {
@@ -196,19 +189,6 @@ test("enter with nothing selected changes nothing", () => {
   expect(reduce(state, { kind: "flowEntered" })).toBe(state);
 });
 
-test("hiding the sidebar or its tab's window selects Flow in place of a sidebar window", () => {
-  const selected = after(viewing(), FLOW, { kind: "windowSelected", window: "agents" });
-
-  expect(after(selected, { kind: "sidebarToggled" }).selected).toBe("flow");
-  expect(after(selected, { kind: "panelViewShown", view: "reviews" }).selected).toBe("flow");
-});
-
-test("Flow can't be selected while the conversation shows", () => {
-  const state = viewing();
-
-  expect(reduce(state, { kind: "windowSelected", window: "flow" })).toBe(state);
-});
-
 test("a Snapshot keeps the Flow view and its selection, dropping a task that's gone", () => {
   const selected = after(viewing(), FLOW, { kind: "flowSelected", id: "8" });
   const kept = after(selected, snapshot());
@@ -226,10 +206,7 @@ test("the task list's highlight moved while Flow shows is Flow's selection, j st
     FLOW,
     IN_TASK_ORDER,
     { kind: "flowSelected", id: "8" },
-    { kind: "windowSelected", window: "tasks" },
-    { kind: "taskListEntered" },
     { kind: "taskMoved", by: -1 },
-    { kind: "windowSelected", window: "flow" },
   );
   const stepped = after(moved, { kind: "flowMoved", by: 1 });
 
@@ -238,19 +215,19 @@ test("the task list's highlight moved while Flow shows is Flow's selection, j st
   expect(findFlowSelection(stepped)).toBe("8");
 });
 
-test("the active task list marks its highlight, the new task row included", () => {
+test("the held task list marks its highlight, the new task row included", () => {
   const state = after(viewing(), FLOW, { kind: "taskClicked", id: "+" });
 
   expect(findMarkedTaskRow(state)).toBe("+");
 });
 
-test("while Flow shows and the list isn't active, the list marks Flow's selection alone", () => {
+test("while Flow shows and the list follows, the list marks Flow's selection alone", () => {
   const selected = after(viewing(), FLOW, { kind: "flowSelected", id: "8" });
   const newRow = after(
     viewing(),
     FLOW,
     { kind: "taskClicked", id: "+" },
-    { kind: "windowSelected", window: "flow" },
+    { kind: "taskListEscaped" },
   );
 
   expect(findMarkedTaskRow(selected)).toBe("8");
@@ -268,7 +245,7 @@ test("back in the conversation, Flow's selected task's header is marked in the t
   const header = started.conversation.entries.findLast((entry) => entry.task === "8");
   const state = after(started, FLOW, { kind: "flowSelected", id: "8" }, CONVERSATION);
 
-  expect(state.selected).toBe("conversation");
+  expect(state.flow.view).toBe("conversation");
   expect(findMark(state.browsing, null)).toBe(header?.id);
 });
 
@@ -278,9 +255,6 @@ test("back in the conversation with no header or nothing selected, nothing is ma
 
   expect(findMark(headless.browsing, null)).toBeNull();
   expect(findMark(unselected.browsing, null)).toBeNull();
-  expect(
-    after(viewing(), FLOW, { kind: "windowSelected", window: "tasks" }, CONVERSATION).selected,
-  ).toBe("tasks");
 });
 
 test("Needs attention reads the held agents' tasks from the agents running", () => {
@@ -475,13 +449,10 @@ test("a click on the landed spoke opens its card, and selecting a task closes it
 });
 
 test("the task list's highlight moving closes the Landed card", () => {
-  const state = openCrowded(
-    { kind: "flowSelected", id: "12" },
-    LANDED,
-    { kind: "windowSelected", window: "tasks" },
-    { kind: "taskListEntered" },
-    { kind: "taskMoved", by: -1 },
-  );
+  const state = openCrowded({ kind: "flowSelected", id: "12" }, LANDED, {
+    kind: "taskMoved",
+    by: -1,
+  });
 
   expect(listCard(state)).toBeNull();
 });
@@ -494,12 +465,7 @@ test("with the panel hidden, a click on the landed spoke shows it with the Lande
 });
 
 test("the task list's highlight moving away and back leaves the Landed card closed", () => {
-  const opened = openCrowded(
-    { kind: "windowSelected", window: "tasks" },
-    { kind: "taskListEntered" },
-    { kind: "taskMoved", by: 1 },
-    LANDED,
-  );
+  const opened = openCrowded({ kind: "taskClicked", id: "12" }, LANDED);
   const state = after(
     opened,
     { kind: "taskMoved", by: 1 },

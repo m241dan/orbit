@@ -49,16 +49,13 @@ import {
 } from "../view/batches";
 import type { ChosenFile } from "../view/batchStart";
 import {
-  activate,
   type Browsing,
   chooseMarked,
-  escapeFrom,
+  clearMark,
   expandGroup,
-  type Focus,
   findMark,
   forgetDropped,
   keepGroupShown,
-  leave,
   markEntry,
   marksShown,
   moveMark,
@@ -85,7 +82,6 @@ import {
 import { keptHighlight } from "../view/keptHighlight";
 import {
   findViewTab,
-  isSidebarWindow,
   listPanelWindows,
   type PanelView,
   type Sidebar,
@@ -153,12 +149,11 @@ import {
 import {
   type AgentsPane,
   clickAgent,
-  enterAgents,
   followAgents,
-  leaveAgents,
   moveAgentHighlight,
   NO_AGENTS_PANE,
   readAgentsPane,
+  releaseAgents,
 } from "./agents";
 import {
   askBatchView,
@@ -310,17 +305,15 @@ import {
 } from "./taskEditor";
 import {
   clickTask,
-  enterTaskList,
-  escapeTaskList,
   fitTaskListToTab,
   holdTaskList,
   keepTaskList,
-  leaveTaskList,
   moveTaskHighlight,
   NEW_TASK_ROW,
   NO_TASK_LIST,
   narrowTaskList,
   noteTaskList,
+  releaseTaskList,
   type TaskList,
 } from "./taskList";
 import { findRoleLanes, listShownTasks, listTabTasks } from "./taskRows";
@@ -416,14 +409,12 @@ export type Page = "live" | "disconnected";
 
 export type { Sidebar } from "../view/panels";
 
-export type WindowName = "conversation" | "detail" | "prompt" | "flow" | SidebarWindow;
-
 export type DetailPane =
   | { readonly kind: "closed" }
-  | { readonly kind: "open"; readonly focus: Focus; readonly note: string | null };
+  | { readonly kind: "open"; readonly note: string | null };
 
 const DETAIL_CLOSED: DetailPane = { kind: "closed" };
-const DETAIL_OPENED: DetailPane = { kind: "open", focus: "left", note: null };
+const DETAIL_OPENED: DetailPane = { kind: "open", note: null };
 
 export interface AppState {
   readonly generation: number;
@@ -442,7 +433,6 @@ export interface AppState {
   readonly paging: Paging;
   readonly rolePaging: Readonly<Record<string, Paging>>;
   readonly latePages: Readonly<Record<string, number>>;
-  readonly selected: WindowName;
   readonly detail: DetailPane;
   readonly prompt: PromptState;
   readonly sidebar: Sidebar;
@@ -542,9 +532,6 @@ export type AppEvent =
   | { readonly kind: "tabCycled"; readonly by: 1 | -1 }
   | { readonly kind: "conversationsCycled" }
   | { readonly kind: "thinkingToggled" }
-  | { readonly kind: "windowSelected"; readonly window: WindowName }
-  | { readonly kind: "detailActivated" }
-  | { readonly kind: "detailEscaped" }
   | { readonly kind: "detailClosed" }
   | { readonly kind: "detailNoted"; readonly note: string | null }
   | { readonly kind: "promptTyped"; readonly text: string }
@@ -565,7 +552,6 @@ export type AppEvent =
   | { readonly kind: "panelViewShown"; readonly view: PanelView }
   | { readonly kind: "windowNarrowed" }
   | { readonly kind: "navModeChosen"; readonly mode: NavMode }
-  | { readonly kind: "taskListEntered" }
   | { readonly kind: "taskListEscaped" }
   | { readonly kind: "taskMoved"; readonly by: 1 | -1 }
   | { readonly kind: "taskClicked"; readonly id: string }
@@ -578,7 +564,6 @@ export type AppEvent =
   | { readonly kind: "flowSelected"; readonly id: string }
   | { readonly kind: "flowEntered" }
   | { readonly kind: "flowWindowChosen"; readonly window: FlowWindow }
-  | { readonly kind: "agentsEntered" }
   | { readonly kind: "agentsEscaped" }
   | { readonly kind: "agentMoved"; readonly by: 1 | -1 }
   | { readonly kind: "agentClicked"; readonly id: string }
@@ -669,7 +654,6 @@ export const INITIAL_STATE: AppState = {
   paging: NO_PAGING,
   rolePaging: {},
   latePages: {},
-  selected: "conversation",
   detail: DETAIL_CLOSED,
   prompt: NO_PROMPT,
   sidebar: "shown",
@@ -1025,16 +1009,21 @@ export function findShownKey(state: AppState): string | null {
   return findShownTab(listTabs(state), state.tabs.active).key;
 }
 
-const IS_ACTIVE: Readonly<Partial<Record<WindowName, (state: AppState) => boolean>>> = {
-  conversation: (state) => state.browsing.focus === "active",
-  detail: (state) => state.detail.kind === "open" && state.detail.focus === "active",
-  tasks: (state) => state.taskList.focus === "active",
-  agents: (state) => state.agentsPane.focus === "active",
-};
+/** The detail pane's inspector covers the sidebar while it's open. */
+function isSidebarWindowShown(state: AppState, window: SidebarWindow): boolean {
+  const covered = state.sidebar === "hidden" || state.detail.kind === "open";
+  return !covered && listPanelWindows(state.panelView).includes(window);
+}
 
-export function findActiveWindow(state: AppState): WindowName | null {
-  const isActive = IS_ACTIVE[state.selected];
-  return isActive?.(state) === true ? state.selected : null;
+/** The highlighted row of a held task list shown, whose keys then come before the conversation's. */
+export function findHeldTaskRow(state: AppState): string | null {
+  const { following, highlighted } = state.taskList;
+  return following === "held" && isSidebarWindowShown(state, "tasks") ? highlighted : null;
+}
+
+/** The agents pane's highlighted row, while the pane shows. */
+export function findHighlightedAgent(state: AppState): string | null {
+  return isSidebarWindowShown(state, "agents") ? state.agentsPane.highlighted : null;
 }
 
 export function isConversationalShown(state: AppState): boolean {
@@ -1287,68 +1276,7 @@ function openDetail(state: AppState): AppState {
 }
 
 function closeDetail(state: AppState): AppState {
-  return { ...state, detail: DETAIL_CLOSED, selected: withoutDetail(state.selected) };
-}
-
-function withoutDetail(selected: WindowName): WindowName {
-  return selected === "detail" ? "conversation" : selected;
-}
-
-function focusDetail(detail: DetailPane, focus: Focus): DetailPane {
-  return detail.kind === "open" ? { ...detail, focus } : detail;
-}
-
-function selectWindow(state: AppState, window: WindowName): AppState {
-  const selected = isSidebarWindow(window)
-    ? selectSidebarWindow(state, window)
-    : selectMainWindow(state, window);
-  if (selected === state) {
-    return state;
-  }
-  return {
-    ...selected,
-    taskList: window === "tasks" ? selected.taskList : leaveTaskList(selected.taskList),
-    agentsPane: window === "agents" ? selected.agentsPane : leaveAgents(selected.agentsPane),
-  };
-}
-
-function selectSidebarWindow(state: AppState, window: SidebarWindow): AppState {
-  const covered = state.sidebar === "hidden" || state.detail.kind === "open";
-  if (covered || !listPanelWindows(state.panelView).includes(window)) {
-    return state;
-  }
-  const detail = focusDetail(state.detail, "left");
-  return { ...state, selected: window, detail, browsing: leave(state.browsing) };
-}
-
-function selectMainWindow(state: AppState, window: Exclude<WindowName, SidebarWindow>): AppState {
-  if (window === "flow") {
-    return state.flow.view === "flow" ? { ...state, selected: window } : state;
-  }
-  if (window === "conversation") {
-    return { ...state, selected: window, detail: focusDetail(state.detail, "left") };
-  }
-  if (window === "prompt") {
-    const detail = focusDetail(state.detail, "left");
-    return { ...state, selected: window, detail, browsing: leave(state.browsing) };
-  }
-  if (state.detail.kind === "closed") {
-    return state;
-  }
-  return { ...state, selected: window, browsing: leave(state.browsing) };
-}
-
-function activateDetail(state: AppState): AppState {
-  const selected = selectWindow(state, "detail");
-  return { ...selected, detail: focusDetail(selected.detail, "active") };
-}
-
-function escapeDetail(state: AppState): AppState {
-  const detail = state.detail;
-  if (detail.kind === "open" && detail.focus === "active") {
-    return { ...state, detail: { ...detail, focus: "left" } };
-  }
-  return closeDetail(state);
+  return { ...state, detail: DETAIL_CLOSED };
 }
 
 function noteDetail(state: AppState, note: string | null): AppState {
@@ -1356,31 +1284,26 @@ function noteDetail(state: AppState, note: string | null): AppState {
 }
 
 function enterConversation(state: AppState): AppState {
-  const active = state.browsing.focus === "active";
-  if (active && markedEntry(state)?.action === "inspect") {
+  if (markedEntry(state)?.action === "inspect") {
     return openDetail(state);
   }
-  return expandMarkedGroup(
-    browseShown(state, (browsing, key, shown) =>
-      active ? chooseMarked(browsing, key, shown) : activate(browsing, key, shown),
-    ),
-  );
+  return expandMarkedGroup(browseShown(state, chooseMarked));
 }
 
 function escapeConversation(state: AppState): AppState {
-  const active = state.browsing.focus === "active";
-  if (active && state.detail.kind === "open") {
+  if (state.detail.kind === "open") {
     return closeDetail(state);
   }
-  const escaped = browseShown(state, (browsing, key) => escapeFrom(browsing, key));
-  return active ? escaped : closeDetail(escaped);
+  return browseShown(state, clearMark);
 }
 
 function clickEntry(state: AppState, id: number): AppState {
-  const marked = selectWindow(
-    { ...state, browsing: markEntry(state.browsing, findShownKey(state), id) },
-    "conversation",
-  );
+  const marked = {
+    ...state,
+    browsing: markEntry(state.browsing, findShownKey(state), id),
+    taskList: releaseTaskList(state.taskList),
+    agentsPane: releaseAgents(state.agentsPane),
+  };
   const entry = findById(state.conversation.entries, id);
   return entry?.action === "inspect" ? openDetail(marked) : marked;
 }
@@ -1431,8 +1354,7 @@ function keepEndedGroupsShown(state: AppState, before: Conversation): AppState {
 }
 
 function showTabs(state: AppState, tabs: TabView): AppState {
-  const browsing = leave(state.browsing);
-  return { ...closeDetail(state), tabs, browsing, settingsPicker: SETTINGS_CLOSED };
+  return { ...closeDetail(state), tabs, settingsPicker: SETTINGS_CLOSED };
 }
 
 function toggleThinkingShown(state: AppState): AppState {
@@ -1837,7 +1759,6 @@ function viewing(
     rolePaging: resetRolePaging(snapshot, layout, conversation.entries),
     latePages: countLatePages(state, snapshot.session.id),
     detail: DETAIL_CLOSED,
-    selected: withoutDetail(state.selected),
     prompt: { ...state.prompt, answering: {} },
     taskList: keepTaskList(state.taskList, conversation.tasks),
     flow: state.flow,
@@ -2029,18 +1950,7 @@ function showPanelView(state: AppState, view: PanelView): AppState {
     return state;
   }
   const widened = { ...state, panelView: view, taskList: narrowTaskList(state.taskList, null) };
-  const shown = listTasks(widened, fitTaskListToTab);
-  const hidden =
-    isSidebarWindow(state.selected) && !listPanelWindows(view).includes(state.selected);
-  if (!hidden) {
-    return shown;
-  }
-  return {
-    ...shown,
-    selected: findCentreWindow(state),
-    taskList: leaveTaskList(shown.taskList),
-    agentsPane: leaveAgents(state.agentsPane),
-  };
+  return listTasks(widened, fitTaskListToTab);
 }
 
 function toggleSidebar(state: AppState): AppState {
@@ -2048,33 +1958,30 @@ function toggleSidebar(state: AppState): AppState {
 }
 
 function hideSidebar(state: AppState): AppState {
-  if (state.sidebar === "hidden") {
-    return state;
-  }
-  const selected = isSidebarWindow(state.selected) ? findCentreWindow(state) : state.selected;
-  return {
-    ...state,
-    sidebar: "hidden",
-    selected,
-    taskList: leaveTaskList(state.taskList),
-    agentsPane: leaveAgents(state.agentsPane),
-  };
+  return state.sidebar === "hidden" ? state : { ...state, sidebar: "hidden" };
 }
 
 function clickTaskRow(state: AppState, id: string): AppState {
-  const selected = selectWindow(state, "tasks");
-  return { ...selected, taskList: clickTask(selected.taskList, id) };
+  return {
+    ...state,
+    taskList: clickTask(state.taskList, id),
+    agentsPane: releaseAgents(state.agentsPane),
+  };
 }
 
 function pickTaskRow(state: AppState, id: string): AppState {
-  const active = state.selected === "tasks" && state.taskList.focus === "active";
+  const { following, highlighted } = state.taskList;
   const clicked = clickTaskRow(state, id);
-  return active ? openEditor(clicked, id === NEW_TASK_ROW ? null : id) : clicked;
+  const editing = following === "held" && highlighted === id;
+  return editing ? openEditor(clicked, id === NEW_TASK_ROW ? null : id) : clicked;
 }
 
 function clickAgentRow(state: AppState, id: string): AppState {
-  const selected = selectWindow(state, "agents");
-  return { ...selected, agentsPane: clickAgent(selected.agentsPane, id) };
+  return {
+    ...state,
+    agentsPane: clickAgent(state.agentsPane, id),
+    taskList: releaseTaskList(state.taskList),
+  };
 }
 
 function holdList(state: AppState): AppState {
@@ -2090,10 +1997,6 @@ function cycleLane(state: AppState): AppState {
   };
 }
 
-function findCentreWindow(state: AppState): WindowName {
-  return state.flow.view === "flow" ? "flow" : "conversation";
-}
-
 function showCentre(state: AppState, view: CentreView): AppState {
   if (view === state.flow.view) {
     return state;
@@ -2105,14 +2008,12 @@ function openFlow(state: AppState): AppState {
   const closed = closeDetail(state);
   return {
     ...closed,
-    selected: isSidebarWindow(closed.selected) ? closed.selected : "flow",
-    browsing: leave(closed.browsing),
     flow: { ...state.flow, view: "flow" },
     heldPlace: showCardModal(state.heldPlace),
   };
 }
 
-export type SelectionSource = Pick<AppState, "conversation" | "taskList" | "flow" | "selected">;
+export type SelectionSource = Pick<AppState, "conversation" | "taskList" | "flow">;
 
 /** The task list's highlight is the one owner of Flow's selection. */
 export function findFlowSelection(
@@ -2129,7 +2030,7 @@ export function findFlowItem(
 }
 
 export function findMarkedTaskRow(state: SelectionSource): string | null {
-  if (state.selected === "tasks" && state.taskList.focus === "active") {
+  if (state.taskList.following === "held") {
     return state.taskList.highlighted;
   }
   return state.flow.view === "flow" && findFlowItem(state) !== LANDED_SPOKE
@@ -2145,7 +2046,6 @@ function closeFlow(state: AppState): AppState {
   const shown = {
     ...state,
     flow: { ...state.flow, view: "conversation" as const },
-    selected: state.selected === "flow" ? "conversation" : state.selected,
   } satisfies AppState;
   const header = findTaskHeader(listShownEntries(shown), findFlowSelection(state));
   return header === null
@@ -2358,9 +2258,6 @@ const HANDLERS: Handlers = {
   tabCycled: (state, { by }) => showTabs(state, cycleTab(state.tabs, listTabs(state), by)),
   conversationsCycled: (state) => showTabs(state, cycleConversations(state.tabs, listTabs(state))),
   thinkingToggled: toggleThinkingShown,
-  windowSelected: (state, { window }) => selectWindow(state, window),
-  detailActivated: activateDetail,
-  detailEscaped: escapeDetail,
   detailClosed: closeDetail,
   detailNoted: (state, { note }) => noteDetail(state, note),
   promptTyped: (state, { text }) => ({ ...state, prompt: { ...state.prompt, text } }),
@@ -2379,9 +2276,7 @@ const HANDLERS: Handlers = {
   panelViewShown: (state, { view }) => showPanelView(state, view),
   windowNarrowed: hideSidebar,
   navModeChosen: (state, { mode }) => ({ ...state, navMode: mode }),
-  taskListEntered: (state) =>
-    listTasks(state, (list, shown, tab) => enterTaskList(list, shown, tab)),
-  taskListEscaped: (state) => ({ ...state, taskList: escapeTaskList(state.taskList) }),
+  taskListEscaped: (state) => ({ ...state, taskList: releaseTaskList(state.taskList) }),
   taskMoved: (state, { by }) =>
     listTasks(state, (list, shown, tab) => moveTaskHighlight(list, shown, by, tab)),
   taskClicked: (state, { id }) => clickTaskRow(state, id),
@@ -2398,8 +2293,7 @@ const HANDLERS: Handlers = {
     flow: { ...state.flow, window, fold: null },
   }),
   laneCycled: cycleLane,
-  agentsEntered: (state) => ({ ...state, agentsPane: enterAgents(state.agentsPane) }),
-  agentsEscaped: (state) => ({ ...state, agentsPane: leaveAgents(state.agentsPane) }),
+  agentsEscaped: (state) => ({ ...state, agentsPane: releaseAgents(state.agentsPane) }),
   agentMoved: (state, { by }) => ({
     ...state,
     agentsPane: moveAgentHighlight(state.agentsPane, by),

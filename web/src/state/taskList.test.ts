@@ -1,7 +1,7 @@
 import type { TaskState } from "../protocol";
 import type { TaskStatus } from "../view/tasks";
 import type { AppEvent, AppState } from "./app";
-import { decideAccept, INITIAL_STATE, reduce } from "./app";
+import { decideAccept, findHeldTaskRow, findMarkedTaskRow, INITIAL_STATE, reduce } from "./app";
 import { NEW_TASK_ROW } from "./taskList";
 import {
   buildShownTaskList,
@@ -71,9 +71,12 @@ function after(state: AppState, ...events: (AppEvent | AppEvent["kind"])[]): App
   );
 }
 
-const SELECT_TASKS: AppEvent = { kind: "windowSelected", window: "tasks" };
 const DOWN: AppEvent = { kind: "taskMoved", by: 1 };
 const UP: AppEvent = { kind: "taskMoved", by: -1 };
+
+function click(id: string): AppEvent {
+  return { kind: "taskClicked", id };
+}
 
 test("a session's tasks show as rows, kept current by TasksChanged and TaskChanged", () => {
   const state = viewing();
@@ -137,35 +140,42 @@ test("the task about to run says it waits for a coder, as its session's activity
   expect(listTaskRows(state)[0]?.details).toMatch(/ · waiting: 2 coders busy · /);
 });
 
-test("enter activates and holds the list on the running task; j moves, esc leaves it held", () => {
-  const entered = after(viewing(), SELECT_TASKS, "taskListEntered");
-  expect(entered.taskList).toEqual({
+test("a click holds the list on its row; j moves, a new running task doesn't, esc follows", () => {
+  const clicked = after(viewing(), click("12"));
+  expect(clicked.taskList).toEqual({
     following: "held",
-    focus: "active",
     highlighted: "12",
     lane: null,
     note: null,
   });
-  const moved = after(entered, DOWN, DOWN, DOWN, DOWN, UP, UP);
+  const moved = after(clicked, DOWN, DOWN, DOWN, DOWN, UP, UP);
   expect(moved.taskList.highlighted).toBe("13");
-  const left = after(moved, "taskListEscaped");
-  expect(left.taskList).toMatchObject({ following: "held", focus: "left", highlighted: "13" });
-  const running = after(left, received({ type: "task_changed", task: task("13", "running") }));
-  expect(running.taskList).toBe(left.taskList);
-  expect(after(left, "taskListEscaped").taskList.following).toBe("following");
-  const following = after(left, "taskListEscaped");
+  const running = after(moved, received({ type: "task_changed", task: task("13", "running") }));
+  expect(running.taskList).toBe(moved.taskList);
+  const following = after(moved, "taskListEscaped");
+  expect(following.taskList).toMatchObject({ following: "following", highlighted: "13" });
   expect(after(following, "taskListEscaped").taskList).toBe(following.taskList);
 });
 
-test("enter with nothing running keeps the highlight where it was, else takes the first row", () => {
-  const idle = [task("1", "completed"), task("2", "completed")];
-  const first = after(viewing(idle), SELECT_TASKS, "taskListEntered");
-  expect(first.taskList.highlighted).toBe("1");
-  const kept = after(first, DOWN, "taskListEscaped", "taskListEntered");
-  expect(kept.taskList.highlighted).toBe("2");
-  const empty = after(viewing([]), SELECT_TASKS, "taskListEntered");
-  expect(empty.taskList.highlighted).toBe(NEW_TASK_ROW);
-  expect(after(empty, DOWN).taskList.highlighted).toBe(NEW_TASK_ROW);
+test("a held list's highlighted row is the held row, and marks the list", () => {
+  const clicked = after(viewing(), click("40"));
+  expect(findHeldTaskRow(clicked)).toBe("40");
+  expect(findMarkedTaskRow(clicked)).toBe("40");
+});
+
+test.each<[string, AppState]>([
+  ["following", after(viewing(), click("40"), "taskListEscaped")],
+  ["with the sidebar hidden", after(viewing(), click("40"), "sidebarToggled")],
+  [
+    "on Checks, which shows no task list",
+    after(viewing(), click("40"), { kind: "panelViewShown", view: "checks" }),
+  ],
+])("a list %s holds no row the keys act on", (_, state) => {
+  expect(findHeldTaskRow(state)).toBeNull();
+});
+
+test("a list following marks no row", () => {
+  expect(findMarkedTaskRow(after(viewing(), click("40"), "taskListEscaped"))).toBeNull();
 });
 
 test("moving with nothing highlighted highlights the first row", () => {
@@ -177,16 +187,23 @@ test("the highlight moves past the last task onto the + new task row, and stops 
   expect(last.taskList.highlighted).toBe(NEW_TASK_ROW);
   expect(after(last, DOWN).taskList.highlighted).toBe(NEW_TASK_ROW);
   expect(after(last, UP).taskList.highlighted).toBe("40");
-  const kept = after(last, "taskListEscaped", "taskListEntered");
-  expect(kept.taskList.highlighted).toBe("12");
 });
 
-test("a click on a row selects the list and holds it, highlighted there", () => {
-  const clicked = after(viewing(), { kind: "taskClicked", id: "40" });
-  expect(clicked.selected).toBe("tasks");
-  expect(clicked.taskList).toMatchObject({ following: "held", focus: "active", highlighted: "40" });
-  const elsewhere = after(clicked, { kind: "windowSelected", window: "prompt" });
-  expect(elsewhere.taskList.focus).toBe("left");
+test("picking a row holds the list there; picking the row a held list highlights edits it", () => {
+  const picked = after(viewing(), { kind: "taskPicked", id: "40" });
+  expect(picked.taskList).toMatchObject({ following: "held", highlighted: "40" });
+  expect(picked.editor).toBeNull();
+  const other = after(picked, { kind: "taskPicked", id: "7" });
+  expect(other.taskList.highlighted).toBe("7");
+  expect(other.editor).toBeNull();
+  expect(after(picked, { kind: "taskPicked", id: "40" }).editor).not.toBeNull();
+  const following = after(picked, "taskListEscaped", { kind: "taskPicked", id: "40" });
+  expect(following.editor).toBeNull();
+});
+
+test("picking the + new task row a held list highlights opens a new task", () => {
+  const held = after(viewing(), click(NEW_TASK_ROW), { kind: "taskPicked", id: NEW_TASK_ROW });
+  expect(held.editor).not.toBeNull();
 });
 
 test("scrolling the list holds it, once", () => {
@@ -217,31 +234,24 @@ test("f shows why the highlighted task ended, as it was, and esc closes it", () 
 test("a why? clicked highlights its row and shows why its task ended", () => {
   const clicked = after(viewing(), { kind: "whyClicked", id: "40" });
   expect(clicked.taskList.highlighted).toBe("40");
-  expect(clicked.selected).toBe("tasks");
+  expect(clicked.taskList.following).toBe("held");
   expect(clicked.why?.id).toBe("40");
 });
 
-test("ctrl+b hides the sidebar, selecting the conversation in the task list's place", () => {
-  const hidden = after(viewing(), SELECT_TASKS, "taskListEntered", "sidebarToggled");
-  expect(hidden).toMatchObject({ sidebar: "hidden", selected: "conversation" });
-  expect(hidden.taskList.focus).toBe("left");
-  expect(after(hidden, SELECT_TASKS)).toBe(hidden);
-  const prompt = after(viewing(), { kind: "windowSelected", window: "prompt" }, "sidebarToggled");
-  expect(prompt.selected).toBe("prompt");
+test("ctrl+b hides the sidebar, keeping the list held, and shows it again", () => {
+  const hidden = after(viewing(), click("40"), "sidebarToggled");
+  expect(hidden.sidebar).toBe("hidden");
+  expect(hidden.taskList.following).toBe("held");
   expect(after(hidden, "sidebarToggled").sidebar).toBe("shown");
 });
 
-test("a narrowed window hides the sidebar, selecting the conversation in the task list's place", () => {
-  const hidden = after(viewing(), SELECT_TASKS, "taskListEntered", "windowNarrowed");
-  expect(hidden).toMatchObject({ sidebar: "hidden", selected: "conversation" });
-  expect(hidden.taskList.focus).toBe("left");
+test("a narrowed window hides the sidebar", () => {
+  expect(after(viewing(), "windowNarrowed").sidebar).toBe("hidden");
 });
 
 test("a narrowed window leaves a hidden sidebar as it is", () => {
   const hidden = after(viewing(), "sidebarToggled");
   expect(after(hidden, "windowNarrowed")).toBe(hidden);
-  const once = after(viewing(), SELECT_TASKS, "windowNarrowed");
-  expect(after(once, "windowNarrowed")).toEqual(once);
 });
 
 test("a new Snapshot follows again, all lanes shown, nothing held or explained", () => {
@@ -249,7 +259,6 @@ test("a new Snapshot follows again, all lanes shown, nothing held or explained",
   const again = after(held, received({ type: "snapshot", session: { id: "s1", name: "s1" } }));
   expect(again.taskList).toEqual({
     following: "following",
-    focus: "left",
     highlighted: null,
     lane: null,
     note: null,
@@ -282,7 +291,7 @@ test("enter on Flow's task the narrowed lane leaves out widens the list and hold
 test("a new Snapshot keeps the highlight on a task it still lists, and drops any other", () => {
   const snapshot = { type: "snapshot", session: { id: "s1", name: "s1" }, tasks: TASKS };
   const kept = after(viewing(), { kind: "taskClicked", id: "40" }, received(snapshot));
-  expect(kept.taskList).toMatchObject({ following: "following", focus: "left", highlighted: "40" });
+  expect(kept.taskList).toMatchObject({ following: "following", highlighted: "40" });
   const newRow = after(viewing(), { kind: "taskClicked", id: NEW_TASK_ROW }, received(snapshot));
   expect(newRow.taskList.highlighted).toBeNull();
 });
@@ -363,7 +372,7 @@ test("Reviews shows the review tasks alone, a fix indented only under a task sho
 });
 
 test("on Reviews the keys move among its rows, with no + new task row", () => {
-  const entered = after(viewing(TABBED), REVIEWS, SELECT_TASKS, "taskListEntered");
+  const entered = after(viewing(TABBED), REVIEWS, click("2"));
 
   expect(entered.taskList.highlighted).toBe("2");
   expect(after(entered, DOWN, DOWN).taskList.highlighted).toBe("3");
@@ -381,7 +390,7 @@ test("on Reviews the keys move through the drawn groups' rows, group by group", 
   const reviews = after(viewing(ORIGINS), REVIEWS);
   const { rows, groups } = buildShownTaskList(reviews);
   const drawn = (groups ?? []).flatMap((group) => group.rows.map((row) => row.id));
-  const entered = after(reviews, SELECT_TASKS, "taskListEntered", UP, UP, UP, UP, UP);
+  const entered = after(reviews, click("5"), UP, UP, UP, UP, UP);
   const walked = [0, 1, 2, 3, 4].map(
     (steps) => after(entered, ...Array<AppEvent>(steps).fill(DOWN)).taskList.highlighted,
   );
@@ -426,7 +435,7 @@ test("Checks shows no task list, so its keys find no row", () => {
   const checks = after(viewing(TABBED), { kind: "panelViewShown", view: "checks" });
 
   expect(listTaskRows(checks)).toEqual([]);
-  expect(after(checks, "taskListEntered", DOWN).taskList.highlighted).toBeNull();
+  expect(after(checks, DOWN).taskList.highlighted).toBeNull();
 });
 
 test("L on Checks finds no lane to narrow to", () => {
@@ -435,12 +444,12 @@ test("L on Checks finds no lane to narrow to", () => {
   expect(after(checks, "laneCycled").taskList.lane).toBeNull();
 });
 
-test("switching tabs puts the active list's highlight on a row of the new tab", () => {
-  const onNew = after(viewing(TABBED), SELECT_TASKS, "taskListEntered", DOWN, DOWN, DOWN);
+test("switching tabs puts the held list's highlight on a row of the new tab", () => {
+  const onNew = after(viewing(TABBED), click(NEW_TASK_ROW));
   const reviews = after(onNew, REVIEWS);
 
   expect(onNew.taskList.highlighted).toBe(NEW_TASK_ROW);
-  expect(reviews.taskList).toMatchObject({ focus: "active", highlighted: "2" });
+  expect(reviews.taskList).toMatchObject({ following: "held", highlighted: "2" });
   expect(after(reviews, { kind: "panelViewShown", view: "work" }).taskList.highlighted).toBe("1");
 });
 
@@ -461,14 +470,4 @@ test("showing the tab shown again changes nothing", () => {
   const work = viewing(TABBED);
 
   expect(after(work, { kind: "panelViewShown", view: "work" })).toBe(work);
-});
-
-test("switching to Checks leaves the active list, selecting the conversation", () => {
-  const checks = after(viewing(), SELECT_TASKS, "taskListEntered", {
-    kind: "panelViewShown",
-    view: "checks",
-  });
-
-  expect(checks.selected).toBe("conversation");
-  expect(checks.taskList.focus).toBe("left");
 });

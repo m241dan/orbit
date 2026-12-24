@@ -125,11 +125,11 @@ function note(): string | null {
   return within(conversation()).queryByRole("status")?.textContent ?? null;
 }
 
-test("enter marks the last entry, and k moves the mark up", () => {
+test("j marks the newest entry, and k moves the mark up", () => {
   viewing(notice("one"), notice("two"), notice("three"));
   expect(findMarked()).toBeNull();
 
-  press("Enter");
+  press("j");
   expect(findMarked()).toBe("three");
 
   press("k");
@@ -140,7 +140,7 @@ test("enter marks the last entry, and k moves the mark up", () => {
 
 test("enter on a message of five lines collapses it to its first line, and expands it again", () => {
   viewing(started, said("first\nsecond\nthird\nfourth\nfifth"), finished);
-  press("Enter");
+  press("j");
   press("k");
 
   press("Enter");
@@ -161,7 +161,7 @@ test("enter on a message of five lines collapses it to its first line, and expan
 
 test("a one-line entry has no collapse marker, and enter on it changes nothing", () => {
   viewing(notice("alone"));
-  press("Enter");
+  press("j");
 
   press("Enter");
 
@@ -178,7 +178,7 @@ test("enter on a tool call does nothing until the detail pane lands", () => {
     name: "Bash",
     arguments: { command: "ls" },
   });
-  press("Enter");
+  press("j");
   const call = () => within(conversation()).getByRole("option");
   const before = call().textContent;
 
@@ -195,28 +195,25 @@ function sized(scrollHeight: number): HTMLElement {
   return list;
 }
 
-test("esc holds the mark: new output moves neither the view nor the mark, and enter resumes there", () => {
+test("a mark holds the view: new output moves neither the view nor the mark", () => {
   const socket = viewing(notice("one"), notice("two"));
   const list = sized(1000);
-  press("Enter");
+  press("j");
   press("k");
   list.scrollTop = 300;
 
-  press("Escape");
   receive(socket, notice("three"));
 
   expect(list.scrollTop).toBe(300);
   expect(findMarked()).toBe("one");
-  press("Enter");
   press("j");
   expect(findMarked()).toBe("two");
 });
 
-test("esc again lets go of the mark, and the view follows new output", () => {
+test("esc lets go of the mark, and the view follows new output", () => {
   const socket = viewing(notice("one"), notice("two"));
   const list = sized(1000);
-  press("Enter");
-  press("Escape");
+  press("j");
 
   press("Escape");
   expect(findMarked()).toBeNull();
@@ -226,26 +223,15 @@ test("esc again lets go of the mark, and the view follows new output", () => {
   expect(list.scrollTop).toBe(1200);
 });
 
-test("j and k do nothing while the conversation isn't active", () => {
-  viewing(notice("one"), notice("two"));
-  press("Enter");
-  press("Escape");
-
-  press("k");
-
-  expect(findMarked()).toBe("two");
-});
-
 test("each tab keeps its own mark across switches", () => {
   viewing(started, said("coding"), finished, notice("all"));
-  press("Enter");
+  press("j");
   expect(findMarked()).toBe("all");
 
   fireEvent.click(screen.getByRole("tab", { name: "coder" }));
-  press("Enter");
+  press("j");
   press("k");
   expect(findMarked()).toBe("agent-3codercoding");
-  press("Escape");
 
   fireEvent.click(screen.getByRole("tab", { name: "All" }));
   expect(findMarked()).toBe("all");
@@ -253,27 +239,14 @@ test("each tab keeps its own mark across switches", () => {
   expect(findMarked()).toBe("agent-3codercoding");
 });
 
-test("switching tabs leaves the conversation, so j and k wait for enter", () => {
+test("tab shows the next tab while an entry is marked", () => {
   viewing(notice("one"), notice("two"));
-  press("Enter");
-
-  press("t", { code: "KeyT", altKey: true });
-  fireEvent.click(screen.getByRole("tab", { name: "All" }));
-  press("k");
-
-  expect(findMarked()).toBe("two");
-});
-
-test("tab shows no other tab while the conversation is active", () => {
-  viewing(notice("one"), notice("two"));
-  press("Enter");
+  press("j");
 
   press("Tab");
-  press("k");
 
   const strip = screen.getByRole("tablist", { name: "Tabs" });
-  expect(within(strip).getByRole("tab", { selected: true }).textContent).toBe("All");
-  expect(findMarked()).toBe("one");
+  expect(within(strip).getByRole("tab", { selected: true }).textContent).toBe("planner");
 });
 
 test("clicking an entry marks it, and clicking its marker collapses it", () => {
@@ -290,7 +263,7 @@ test("clicking an entry marks it, and clicking its marker collapses it", () => {
 
 test("k on the first entry asks for the history before it, and shows that it loads", () => {
   const socket = viewing(notice("one"), notice("two"));
-  press("Enter");
+  press("j");
   press("k");
 
   press("k");
@@ -305,7 +278,7 @@ test("k on the first entry asks for the history before it, and shows that it loa
 
 test("the page shows above the entries as the feed made them, the mark staying on its entry", () => {
   const socket = viewing(notice("one"));
-  press("Enter");
+  press("j");
   press("k");
 
   receive(socket, {
@@ -329,7 +302,7 @@ test("the page shows above the entries as the feed made them, the mark staying o
 
 test("the next page asks from the oldest event shown, and the last asks no more", () => {
   const socket = viewing(notice("one"));
-  press("Enter");
+  press("j");
   press("k");
   receive(socket, {
     type: "history_page",
@@ -357,7 +330,7 @@ test("the next page asks from the oldest event shown, and the last asks no more"
 
 test("a last page saying earlier events were trimmed says so, until a new snapshot", () => {
   const socket = viewing(notice("one"));
-  press("Enter");
+  press("j");
   press("k");
   receive(socket, {
     type: "history_page",
@@ -399,7 +372,7 @@ test("a page not asked for is ignored", () => {
 
 test("a refused History shows its reason, and k asks again", () => {
   const socket = viewing(notice("one"));
-  press("Enter");
+  press("j");
   press("k");
 
   refuseHistory(socket, findLatestHistoryId(socket));
@@ -428,7 +401,7 @@ test("scrolling to the top with the mouse asks for the history once per page", (
 
 test("hiding thinking with the mark on a dim message moves it to the entry before", () => {
   viewing(notice("before"), started, said("pondering"));
-  press("Enter");
+  press("j");
   expect(findMarked()).toContain("pondering");
 
   press("t");
@@ -438,7 +411,7 @@ test("hiding thinking with the mark on a dim message moves it to the entry befor
 
 test("a new snapshot lets go of the marks", () => {
   const socket = viewing(notice("one"));
-  press("Enter");
+  press("j");
 
   receive(socket, {
     type: "snapshot",
@@ -478,7 +451,7 @@ function findHistoryId(socket: Socket, role: string): string {
 
 function enterTab(name: string): void {
   fireEvent.click(screen.getByRole("tab", { name }));
-  press("Enter");
+  press("j");
 }
 
 function texts(): (string | null)[] {
@@ -671,7 +644,7 @@ function findLatestHistoryId(socket: Socket): string {
 
 test("a refused unfiltered page shows under All though a planner page was asked after it", () => {
   const socket = viewing(notice("one"));
-  press("Enter");
+  press("j");
   press("k");
   const unfiltered = findLatestHistoryId(socket);
   enterTab("planner");
@@ -683,7 +656,7 @@ test("a refused unfiltered page shows under All though a planner page was asked 
   expect(texts()).toEqual(["a"]);
   fireEvent.click(screen.getByRole("tab", { name: "All" }));
   expect(note()).toBe("database locked");
-  press("Enter");
+  press("j");
   press("k");
   expect(listAsked(socket).at(-1)).toEqual({
     type: "history",
@@ -698,7 +671,7 @@ test("a refused planner page shows under its tab though an unfiltered page was a
   enterTab("planner");
   const planner = findHistoryId(socket, "planner");
   fireEvent.click(screen.getByRole("tab", { name: "All" }));
-  press("Enter");
+  press("j");
   press("k");
 
   refuseHistory(socket, planner);

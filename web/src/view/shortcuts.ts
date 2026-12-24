@@ -71,12 +71,12 @@ const GROUPS: readonly ShortcutGroup[] = [
   {
     title: "Conversation",
     entries: [
-      entry("enter", "Activate, expand or inspect"),
       entry(MOVES, "Move the mark"),
-      entry("esc", "Leave, or follow the latest output"),
-      entry("enter", "Send the prompt"),
+      entry("enter", "Expand or inspect the marked entry"),
+      entry("esc", "Close the detail pane, or follow the latest output"),
+      entry("enter", "Send the prompt, while typing it"),
       entry("shift+enter", "Nothing: newlines are only pasted"),
-      entry("esc", "Leave the prompt"),
+      entry("esc", "Stop typing"),
     ],
   },
   {
@@ -92,29 +92,27 @@ const GROUPS: readonly ShortcutGroup[] = [
   },
   {
     title: "Detail pane",
-    entries: [
-      entry("J K", "Scroll it from the conversation"),
-      entry("tab", "Select it"),
-      entry("j k", "Scroll it"),
-      entry("y", "Copy the call"),
-      entry("esc", "Leave, or close it"),
-    ],
+    entries: [entry("J K", "Scroll it"), entry("y", "Copy the call")],
   },
   {
     title: "Task list",
     entries: [
-      entry("enter", "Activate, or edit the task"),
-      entry(MOVES, "Move the highlight"),
+      entry(MOVES, "Move the highlight, once a row is clicked"),
+      entry("enter", "Edit the task"),
       entry("a", "Accept draft"),
       entry("x", "Remove task"),
       entry("f", "Why it ended"),
       entry("L", "Cycle lanes"),
-      entry("esc", "Leave, or let go"),
+      entry("esc", "Let go, following the running task"),
     ],
   },
   {
     title: "Agents",
-    entries: [entry("enter", "Activate the pane"), entry("c", "Cancel the agent's work")],
+    entries: [
+      entry(MOVES, "Move the highlight, once a row is clicked"),
+      entry("c", "Cancel the agent's work"),
+      entry("esc", "Let go"),
+    ],
   },
   {
     title: "Pickers",

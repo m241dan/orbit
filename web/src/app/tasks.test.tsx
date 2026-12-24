@@ -102,8 +102,18 @@ function taskList(): HTMLElement | null {
   return screen.queryByRole("region", { name: /^Task list/ });
 }
 
-function selectTaskList(): void {
-  fireEvent.click(within(taskList() as HTMLElement).getAllByRole("heading")[0] as HTMLElement);
+function clickRow(id: string): void {
+  fireEvent.click(row(id).querySelector(".t-title") as HTMLElement);
+}
+
+function openFirstGroup(): void {
+  const [group] = within(taskList() as HTMLElement).getAllByRole("group");
+  fireEvent.click(group?.querySelector(".group-disclosure") as HTMLElement);
+}
+
+function findMarkedEntry(): string | null {
+  const conversation = screen.getByRole("region", { name: /^Conversation/ });
+  return conversation.querySelector('li[aria-current="true"]')?.textContent ?? null;
 }
 
 function rows(): HTMLElement[] {
@@ -250,9 +260,7 @@ test("the task list is headed Work, noting the task it follows, then that it's h
   expect(findHead()).toEqual(["Work", "following #12"]);
   expect(title()).toBe("Task list");
 
-  selectTaskList();
-  press("Enter");
-  press("Escape");
+  clickRow("12");
 
   expect(findHead()).toEqual(["Work", "held"]);
   expect(title()).toBe("Task list · held");
@@ -279,15 +287,13 @@ test("following brings the running task into view, with the row above it", () =>
   expect(list.scrollTop).toBe(160);
 });
 
-test("enter, j and esc hold the list; a new running task doesn't move it; esc again follows", () => {
+test("a click and j hold the list; a new running task doesn't move it; esc follows again", () => {
   const socket = viewing([...TASKS, task("50", "Later", "pending"), task("51", "Last", "pending")]);
   const list = laidOut();
-  selectTaskList();
-  press("Enter");
+  clickRow("12");
   expect(highlighted()).toBe("12");
   press("j");
   expect(highlighted()).toBe("13");
-  press("Escape");
   expect(title()).toBe("Task list · held");
   list.scrollTop = 0;
 
@@ -304,11 +310,10 @@ const MANY = [...TASKS, task("50", "Later", "pending"), task("51", "Last", "pend
 /** Changes no task. */
 const SAID = { type: "assistant_message", agent_id: "agent-3", turn_id: "t1", text: "hm" };
 
-test("j and k on the active list scroll the highlighted row into view", () => {
+test("j and k on the held list scroll the highlighted row into view", () => {
   viewing(MANY);
   const list = laidOut();
-  selectTaskList();
-  press("Enter");
+  clickRow("12");
 
   for (const _ of [1, 2, 3, 4]) {
     press("j");
@@ -322,11 +327,10 @@ test("j and k on the active list scroll the highlighted row into view", () => {
   expect(list.scrollTop).toBe(0);
 });
 
-test("a held, active list scrolled away from its highlight stays put as the tasks change", () => {
+test("a held list scrolled away from its highlight stays put as the tasks change", () => {
   const socket = viewing(MANY);
   const list = laidOut();
-  selectTaskList();
-  press("Enter");
+  clickRow("12");
   list.scrollTop = 200;
 
   receive(socket, { type: "task_changed", task: task("50", "Later", "running") });
@@ -375,8 +379,7 @@ test("a transcript event that changes no task builds no rows and lays none out",
 test("y in the why modal copies the task's reason and details, a toast saying so", async () => {
   const written: string[] = [];
   viewing(TASKS, {}, { writeText: async (text) => void written.push(text) });
-  selectTaskList();
-  press("Enter");
+  clickRow("12");
   press("j");
   press("j");
   press("f");
@@ -392,8 +395,7 @@ test("y in the why modal copies the task's reason and details, a toast saying so
 
 test("f on a failed task opens a modal naming it, with its full reason; esc closes it", () => {
   viewing();
-  selectTaskList();
-  press("Enter");
+  clickRow("12");
   press("j");
   press("j");
 
@@ -420,8 +422,6 @@ test("an unverified task's why? highlights its row and opens why it failed; a do
     task("9", "Check it", "unverified", { reason: "Unit tests failed" }),
   ]);
   expect(within(row("7")).queryByRole("button", { name: "why?" })).toBeNull();
-  selectTaskList();
-  press("Enter");
 
   fireEvent.click(within(row("9")).getByRole("button", { name: "why?" }));
   expect(highlighted()).toBe("9");
@@ -432,8 +432,7 @@ test("an unverified task's why? highlights its row and opens why it failed; a do
 
 test("L narrows the list to each lane its tasks run in, then shows them all again", () => {
   viewing();
-  selectTaskList();
-  press("Enter");
+  clickRow("12");
 
   press("L");
   press("L");
@@ -443,17 +442,40 @@ test("L narrows the list to each lane its tasks run in, then shows them all agai
   expect(rows()).toHaveLength(4);
 });
 
-test("a row clicked takes the highlight, holding the list, and a click elsewhere selects it", () => {
+test("a row clicked takes the highlight, holding the list, and esc lets go, hiding it", () => {
   viewing();
 
   fireEvent.click(within(row("7")).getByText("Add a flag"));
   expect(highlighted()).toBe("7");
   expect(title()).toBe("Task list · held");
-  fireEvent.click(screen.getByRole("region", { name: /^Conversation/ }));
+  press("Escape");
   expect(highlighted()).toBeNull();
+  expect(title()).toBe("Task list");
+});
+
+test("a click outside the rows holds nothing, so j leaves the list following", () => {
+  viewing();
+
   fireEvent.click(screen.getByRole("heading", { name: "Work" }));
-  press("Enter");
-  expect(highlighted()).toBe("12");
+  press("j");
+
+  expect(highlighted()).toBeNull();
+  expect(title()).toBe("Task list");
+});
+
+test("j moves the held list's highlight, not the conversation's mark, until esc gives it back", () => {
+  const socket = viewing();
+  receive(socket, SAID);
+
+  clickRow("12");
+  press("j");
+  expect(highlighted()).toBe("13");
+  expect(findMarkedEntry()).toBeNull();
+  press("Escape");
+  press("j");
+
+  expect(findMarkedEntry()).toContain("hm");
+  expect(title()).toBe("Task list");
 });
 
 test("the title names the sets holding merges, and the waiting task says so", () => {
@@ -693,9 +715,8 @@ test("Reviews by click shows only the review row, which j and enter act on", () 
   fireEvent.click(findPanelTab("Reviews 1"));
   expect(within(taskList() as HTMLElement).queryAllByRole("listitem")).toEqual([]);
   expect(findHead()[0]).toBe("Reviews");
-  selectTaskList();
-  press("Enter");
-  press("j");
+  openFirstGroup();
+  clickRow("9");
   expect(rows().map((each) => each.dataset.task)).toEqual(["9"]);
   expect(highlighted()).toBe("9");
   press("Enter");
@@ -865,8 +886,8 @@ test("j moves across the rows of every Reviews group in the order drawn, opening
     task("s1", "Super review", "pending", { origin: "super-review", queued_as: "review" }),
   ]);
   fireEvent.click(findPanelTab("Reviews 2"));
-  selectTaskList();
-  press("Enter");
+  openFirstGroup();
+  clickRow("s1");
   const first = highlighted();
 
   expect(rows().map((each) => each.dataset.task)).toEqual(["s1"]);
@@ -880,27 +901,26 @@ test("j moves across the rows of every Reviews group in the order drawn, opening
   expect([first, ...seen]).toEqual(["s1", "r1", "r2", "r3", "m1"]);
 });
 
-test("a Reviews group clicked closed stays closed when the list is left and activated again, and j within it opens it", () => {
+test("a Reviews group clicked closed stays closed when the list is let go and held again, and j into it opens it", () => {
   viewing([
     ...REVIEWED,
     task("s1", "Super review", "pending", { origin: "super-review", queued_as: "review" }),
   ]);
   fireEvent.click(findPanelTab("Reviews 2"));
-  selectTaskList();
-  press("Enter");
+  openFirstGroup();
+  clickRow("s1");
   press("j");
   const card = within(taskList() as HTMLElement).getByRole("group", { name: "Review of #7" });
   const disclosure = () => card.querySelector(".group-disclosure") as HTMLElement;
   fireEvent.click(disclosure());
   expect(disclosure().getAttribute("aria-expanded")).toBe("false");
 
-  fireEvent.click(screen.getByRole("region", { name: /^Conversation/ }));
+  press("Escape");
   expect(highlighted()).toBeNull();
-  fireEvent.click(screen.getByRole("heading", { name: "Reviews" }));
-  press("Enter");
+  clickRow("s1");
 
   expect(disclosure().getAttribute("aria-expanded")).toBe("false");
   press("j");
   expect(disclosure().getAttribute("aria-expanded")).toBe("true");
-  expect(highlighted()).toBe("r2");
+  expect(highlighted()).toBe("r1");
 });

@@ -417,7 +417,7 @@ test("the reports page hides the open inspector and closing it shows the inspect
     name: "Read",
     arguments: { file_path: "a.py" },
   });
-  press("Enter");
+  press("j");
   press("Enter");
   expect(findInspector()).not.toBeNull();
 

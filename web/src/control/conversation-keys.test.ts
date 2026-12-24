@@ -5,7 +5,7 @@ import { NOWHERE } from "../state/place";
 import { markEntry, NO_BROWSING } from "../view/browsing";
 import type { CallKind } from "../view/toolCalls";
 import type { Binding } from "./bindings";
-import { ConversationBrowsing } from "./conversation-keys";
+import { CLOSE_DETAIL_KEY, ConversationBrowsing } from "./conversation-keys";
 import { CommandDesk } from "./desk";
 
 const FIELDS = {
@@ -83,17 +83,29 @@ function press(bindings: readonly Binding[], key: string): void {
   binding.run();
 }
 
-test("the conversation left binds enter and esc, and active j and k too", () => {
+test("the conversation binds enter, esc, j and k with the arrows, marked or not", () => {
   const { browsing } = browsingOver();
 
-  expect(listKeys(browsing.keys(VIEWING))).toEqual(["enter", "esc"]);
+  expect(listKeys(browsing.keys(VIEWING))).toEqual(["enter", "esc", "j", "down", "k", "up"]);
   expect(listKeys(browsing.keys(marking(2)))).toEqual(["enter", "esc", "j", "down", "k", "up"]);
 });
 
-test("nothing is bound with another window selected", () => {
+test("the key the inspector's close button names is the one the conversation closes it with", () => {
   const { browsing } = browsingOver();
 
-  expect(browsing.keys({ ...VIEWING, selected: "tasks" })).toEqual([]);
+  expect(browsing.keys(VIEWING).map(({ key, description }) => [key, description])).toContainEqual([
+    CLOSE_DETAIL_KEY,
+    "Close the detail pane, or clear the mark",
+  ]);
+});
+
+test("k with nothing marked marks the newest entry rather than asking for earlier ones", () => {
+  const { browsing, sent, events } = browsingOver();
+
+  press(browsing.keys(VIEWING), "k");
+
+  expect(events).toEqual([{ kind: "markMoved", by: -1 }]);
+  expect(sent).toEqual([]);
 });
 
 test("the keys tell the state what the user pressed", () => {
@@ -147,7 +159,6 @@ test("k in a tab showing no entries asks for its earlier page", () => {
   const state: AppState = {
     ...VIEWING,
     conversation: NO_CONVERSATION,
-    browsing: { ...NO_BROWSING, focus: "active" },
   };
 
   press(browsing.keys(state), "k");
@@ -221,16 +232,14 @@ test("nothing is asked while a page loads", () => {
   expect(events).toEqual([]);
 });
 
-test("clicks select the window, mark an entry, collapse one and collapse a group", () => {
+test("clicks mark an entry, collapse one and collapse a group", () => {
   const { browsing, events } = browsingOver();
 
-  browsing.select();
   browsing.mark(2);
   browsing.toggle(2);
   browsing.toggleGroup(3);
 
   expect(events).toEqual([
-    { kind: "windowSelected", window: "conversation" },
     { kind: "entryMarked", id: 2 },
     { kind: "entryToggled", id: 2 },
     { kind: "groupToggled", id: 3 },

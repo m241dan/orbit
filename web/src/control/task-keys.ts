@@ -1,6 +1,6 @@
 import type { Clipboard } from "../link/clipboard";
 import type { AcceptTask, RemoveTask, TaskState } from "../protocol";
-import { type AppEvent, type AppState, decideAccept } from "../state/app";
+import { type AppEvent, type AppState, decideAccept, findHeldTaskRow } from "../state/app";
 import { NEW_TASK_ROW } from "../state/taskList";
 import { listShownTasks } from "../state/taskRows";
 import { copiedNote, copyFailedNote } from "../view/detail";
@@ -32,17 +32,13 @@ export class TaskListControl {
 
   readonly attach = this.#scroller.attach;
 
-  readonly select = (): void => {
-    this.#dispatch({ kind: "windowSelected", window: "tasks" });
-  };
-
   readonly click = (id: string): void => {
     this.#dispatch({ kind: "taskClicked", id });
   };
 
   /**
-   * Edits the task, or a new one on the `+ new task` row, if the list is active; else activates the
-   * list on that row.
+   * Edits the task, or a new one on the `+ new task` row, if a held list highlights it; else holds
+   * the list on that row.
    */
   readonly pick = (id: string): void => {
     this.#dispatch({ kind: "taskPicked", id });
@@ -82,32 +78,19 @@ export class TaskListControl {
     if (state.why !== null) {
       return this.#whyKeys(state.why);
     }
-    if (state.selected !== "tasks") {
-      return [];
-    }
-    return state.taskList.focus === "active" ? this.#activeKeys(state) : this.#leftKeys(state);
+    const held = findHeldTaskRow(state);
+    return held === null ? [] : this.#heldKeys(state, held);
   }
 
-  #leftKeys(state: AppState): Binding[] {
-    const list = state.taskList;
-    const enter = { key: "enter", run: () => this.#dispatch({ kind: "taskListEntered" }) };
-    const follow = { key: "esc", run: () => this.#dispatch({ kind: "taskListEscaped" }) };
-    return [
-      { ...enter, description: "Activate" },
-      ...(list.following === "held" ? [{ ...follow, description: "Follow" }] : []),
-    ];
-  }
-
-  #activeKeys(state: AppState): Binding[] {
+  #heldKeys(state: AppState, held: string): Binding[] {
     const dispatch = this.#dispatch;
-    const on = (act: (id: string) => void) => runOn(state.taskList.highlighted, act);
     return [
-      { key: "enter", run: on(this.edit), description: "Edit" },
-      { key: ACCEPT_TASK_KEY, run: on((id) => this.accept(state, id)), description: "Accept" },
-      { key: "x", run: on((id) => this.remove(state, id)), description: "Remove" },
+      { key: "enter", run: () => this.edit(held), description: "Edit" },
+      { key: ACCEPT_TASK_KEY, run: () => this.accept(state, held), description: "Accept" },
+      { key: "x", run: () => this.remove(state, held), description: "Remove" },
       { key: "f", run: () => dispatch({ kind: "whyOpened" }), description: "Why" },
       { key: "L", run: () => dispatch({ kind: "laneCycled" }), description: "Lanes" },
-      { key: "esc", run: () => dispatch({ kind: "taskListEscaped" }), description: "Leave" },
+      { key: "esc", run: () => dispatch({ kind: "taskListEscaped" }), description: "Follow" },
       ...bindMoves((by) => dispatch({ kind: "taskMoved", by })),
     ];
   }
@@ -136,12 +119,4 @@ export class TaskListControl {
         }),
     );
   }
-}
-
-function runOn(highlighted: string | null, act: (id: string) => void): () => void {
-  return () => {
-    if (highlighted !== null) {
-      act(highlighted);
-    }
-  };
 }

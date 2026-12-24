@@ -16,7 +16,6 @@ function makeActions(onWindow: (window: FlowWindow) => void = () => {}): FlowAct
     onTab: () => {},
     onFilter: () => {},
     onTask: () => {},
-    onSelect: () => {},
     onWindow,
   };
 }

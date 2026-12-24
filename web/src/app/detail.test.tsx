@@ -139,7 +139,7 @@ function paneBody(): HTMLElement {
 }
 
 function openOnLatest(): void {
-  press("Enter");
+  press("j");
   press("Enter");
 }
 
@@ -354,7 +354,7 @@ test("a write the browser refuses shows its error", async () => {
 
 test("y copies nothing while the pane shows an entry without a call", async () => {
   const { clipboard } = viewing([calling("Bash", { command: "ls" }), output("a"), notice]);
-  press("Enter");
+  press("j");
   press("k");
   press("Enter");
   press("j");
@@ -366,7 +366,7 @@ test("y copies nothing while the pane shows an entry without a call", async () =
   expect(clipboard.written).toEqual([]);
 });
 
-test("J and K scroll the pane a line at a time from the conversation", () => {
+test("J and K scroll the pane a line at a time", () => {
   viewing([calling("Bash", { command: "ls" }), output("a")]);
   openOnLatest();
 
@@ -378,70 +378,13 @@ test("J and K scroll the pane a line at a time from the conversation", () => {
   expect(paneBody().scrollTop).toBe(12);
 });
 
-test("tab selects the pane, where j and k scroll it and esc leaves it open", () => {
-  viewing([calling("Bash", { command: "ls" }), output("a")]);
-  openOnLatest();
-
-  press("Tab");
-  press("j");
-  press("j");
-  press("k");
-  expect(paneBody().scrollTop).toBe(16);
-  press("Escape");
-  press("j");
-  expect(pane()).not.toBeNull();
-  expect(paneBody().scrollTop).toBe(16);
-});
-
-test("on the pane left, enter activates it again, and esc closes it", () => {
-  viewing([calling("Bash", { command: "ls" }), output("a")]);
-  openOnLatest();
-  press("Tab");
-  press("Escape");
-
-  press("Enter");
-  press("j");
-  expect(paneBody().scrollTop).toBe(16);
-  press("Escape");
-  press("Escape");
-  expect(pane()).toBeNull();
-});
-
-test("k on the pane left doesn't go back to the conversation", () => {
-  viewing([calling("Bash", { command: "ls" }), output("a")]);
-  openOnLatest();
-  press("Tab");
-  press("Escape");
-
-  press("k");
-  press("Enter");
-  press("j");
-
-  expect(paneBody().scrollTop).toBe(16);
-});
-
-test("j from the conversation selected beside the open pane doesn't select the pane", () => {
-  viewing([calling("Bash", { command: "ls" }), output("a")]);
-  openOnLatest();
-  press("Tab");
-  press("Escape");
-  fireEvent.click(screen.getByRole("region", { name: /^Conversation/ }));
-
-  press("j");
-  press("J");
-
-  expect(paneBody().scrollTop).toBe(16);
-});
-
-test("l, x and a on the pane left act on neither the pane nor the task list it covers", () => {
+test("l, x and a with the pane open act on neither the pane nor the task list it covers", () => {
   const { socket } = viewing([calling("Bash", { command: "ls" }), output("a")]);
   receive(socket, {
     type: "tasks_changed",
     tasks: [{ id: "7", status: "pending", task: { prompt: "Add a flag" } }],
   });
   openOnLatest();
-  press("Tab");
-  press("Escape");
   const sent = socket().commands().length;
 
   for (const key of ["l", "x", "a"]) {
@@ -450,12 +393,10 @@ test("l, x and a on the pane left act on neither the pane nor the task list it c
 
   expect(socket().commands()).toHaveLength(sent);
   expect(screen.queryByRole("region", { name: /^Task list/ })).toBeNull();
-  press("Enter");
-  press("j");
-  expect(paneBody().scrollTop).toBe(16);
+  expect(paneLines()[0]).toBe("$ ls");
 });
 
-test("esc from the conversation closes the pane; again, leaves", () => {
+test("esc closes the pane; again, clears the mark", () => {
   viewing([calling("Bash", { command: "ls" }), output("a")]);
   openOnLatest();
 
@@ -493,7 +434,7 @@ test("the pane keeps its place as the call it shows finishes", () => {
   expect(paneBody().scrollTop).toBe(16);
 });
 
-test("a click on a call opens the pane, a click on the pane selects it, and its close button closes it", () => {
+test("a click on a call opens the pane, J scrolls it, and its close button closes it", () => {
   viewing([calling("Bash", { command: "ls" }), output("a"), notice]);
   fireEvent.click(screen.getByRole("button", { name: "1 tool call Bash" }));
   const call = screen.getByRole("option", { name: "Bash ls" });
@@ -503,9 +444,7 @@ test("a click on a call opens the pane, a click on the pane selects it, and its 
   expect(screen.getByRole("option", { name: "Bash ls" }).getAttribute("aria-selected")).toBe(
     "true",
   );
-  fireEvent.click(paneBody());
-  press("Enter");
-  press("j");
+  press("J");
   expect(paneBody().scrollTop).toBe(16);
   fireEvent.click(within(shownPane()).getByRole("button", { name: "Close the detail pane" }));
   expect(pane()).toBeNull();
@@ -542,10 +481,10 @@ test("a Read call's pane highlights its lines by the file's type", () => {
   expect(within(shownPane()).getByText("def").className).toBe("tone-plain hljs-keyword");
 });
 
-test("enter onto a latest call in a collapsed group expands it and marks the call", () => {
+test("j onto a latest call in a collapsed group expands it and marks the call", () => {
   viewing([calling("Bash", { command: "ls" }), output("a")]);
 
-  press("Enter");
+  press("j");
 
   expect(
     screen.getByRole("button", { name: "1 tool call Bash" }).getAttribute("aria-expanded"),
@@ -557,7 +496,7 @@ test("enter onto a latest call in a collapsed group expands it and marks the cal
 
 test("k onto a call in a collapsed group expands it and marks the call, and enter opens the pane on it", () => {
   viewing([notice, calling("Bash", { command: "ls" }), output("a"), { ...notice, message: "bye" }]);
-  press("Enter");
+  press("j");
   expect(screen.queryByRole("option")).toBeNull();
 
   press("k");

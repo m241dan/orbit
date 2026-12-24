@@ -1,4 +1,11 @@
-import { type AppEvent, type AppState, findViewedRunning, INITIAL_STATE, reduce } from "./app";
+import {
+  type AppEvent,
+  type AppState,
+  findHighlightedAgent,
+  findViewedRunning,
+  INITIAL_STATE,
+  reduce,
+} from "./app";
 
 const REVIEW = { type: "review_status", paused: false, open_batches: 2 };
 
@@ -86,22 +93,6 @@ test("the sidebar shows Work until the user picks another tab, which a new Snaps
   expect(after(reviews, { kind: "panelViewShown", view: "checks" }).panelView).toBe("checks");
 });
 
-test("switching to a tab that hides the window selected selects the conversation", () => {
-  const steps = after(viewing(), { kind: "windowSelected", window: "steps" });
-  const reviews = after(steps, { kind: "panelViewShown", view: "reviews" });
-  const checks = after(steps, { kind: "panelViewShown", view: "checks" });
-
-  expect(steps.selected).toBe("steps");
-  expect(reviews.selected).toBe("conversation");
-  expect(checks.selected).toBe("steps");
-});
-
-test("a window the tab shown doesn't show can't be selected", () => {
-  const checks = after(viewing(), { kind: "panelViewShown", view: "checks" });
-
-  expect(after(checks, { kind: "windowSelected", window: "tasks" }).selected).toBe("conversation");
-});
-
 function catalog(sessions: object[]): AppEvent {
   const workspaces = [{ id: "w1", label: "mine", sessions, agents: [] }];
   const envelope = {
@@ -133,20 +124,34 @@ test("the viewed session's running pill shows while it runs, and not another's",
   expect(findViewedRunning(viewing())).toBeNull();
 });
 
-test("switching to a tab that hides the active agents pane leaves it, selecting the conversation", () => {
-  const entered = after(
-    viewing(),
-    { kind: "windowSelected", window: "agents" },
-    {
-      kind: "agentsEntered",
-    },
-  );
-  const reviews = after(entered, { kind: "panelViewShown", view: "reviews" });
-  const checks = after(entered, { kind: "panelViewShown", view: "checks" });
+const AGENTS = [{ agent_id: "agent-1", role: "coder", task_id: "7" }];
 
-  expect(entered.agentsPane.focus).toBe("active");
-  expect(reviews.selected).toBe("conversation");
-  expect(reviews.agentsPane.focus).toBe("left");
-  expect(checks.selected).toBe("conversation");
-  expect(checks.agentsPane.focus).toBe("left");
+test("the agent highlighted is the keys' while Work shows the agents pane", () => {
+  const clicked = after(viewing({ agents: AGENTS }), { kind: "agentClicked", id: "agent-1" });
+
+  expect(findHighlightedAgent(clicked)).toBe("agent-1");
+  expect(findHighlightedAgent(viewing({ agents: AGENTS }))).toBeNull();
+});
+
+test.each<[string, AppEvent]>([
+  ["Reviews", { kind: "panelViewShown", view: "reviews" }],
+  ["Checks", { kind: "panelViewShown", view: "checks" }],
+  ["the sidebar hidden", { kind: "sidebarToggled" }],
+])("with %s, no agent highlighted is the keys'", (_, event) => {
+  const clicked = after(viewing({ agents: AGENTS }), { kind: "agentClicked", id: "agent-1" });
+  const hidden = after(clicked, event);
+
+  expect(hidden.agentsPane.highlighted).toBe("agent-1");
+  expect(findHighlightedAgent(hidden)).toBeNull();
+});
+
+test("a click in one list lets the other go", () => {
+  const agent = after(viewing({ agents: AGENTS }), { kind: "agentClicked", id: "agent-1" });
+  const task = after(agent, { kind: "taskClicked", id: "+" });
+  const back = after(task, { kind: "agentClicked", id: "agent-1" });
+
+  expect(task.agentsPane.highlighted).toBeNull();
+  expect(task.taskList.following).toBe("held");
+  expect(back.taskList.following).toBe("following");
+  expect(back.agentsPane.highlighted).toBe("agent-1");
 });

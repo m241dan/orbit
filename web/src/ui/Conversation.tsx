@@ -29,7 +29,6 @@ const IGNORED = () => {};
 
 export interface ConversationActions {
   readonly onTab?: (key: string | null) => void;
-  readonly onSelect?: () => void;
   readonly onMark?: (id: number) => void;
   readonly onToggle?: (id: number) => void;
   readonly onToggleGroup?: (id: number) => void;
@@ -79,11 +78,10 @@ function ConversationWindow({
   const titleId = useId();
   const tab = findShownTab(tabs, active);
   const key = tab.key;
-  const { onTab, onSelect, ...told } = { ...NO_ACTIONS, ...actions };
+  const { onTab, ...told } = { ...NO_ACTIONS, ...actions };
   const label = key === null ? null : tab.name;
   return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: the window's keys are bound on the page.
-    <section className="conversation" aria-labelledby={titleId} onClick={onSelect}>
+    <section className="conversation" aria-labelledby={titleId}>
       <h2 id={titleId}>{conversationTitle(name, readOnly, label, thinking)}</h2>
       {tabs.length === 0 ? null : (
         <TabStrip tabs={tabs} active={key} held={countHeld(decision)} onTab={onTab} />
@@ -113,7 +111,6 @@ function countHeld(decision: Decision | null): number {
 
 const NO_ACTIONS: Required<ConversationActions> = {
   onTab: IGNORED,
-  onSelect: IGNORED,
   onMark: IGNORED,
   onToggle: IGNORED,
   onToggleGroup: IGNORED,

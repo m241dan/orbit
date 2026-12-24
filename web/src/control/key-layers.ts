@@ -2,7 +2,6 @@ import {
   type AppEvent,
   type AppState,
   type Cover,
-  findActiveWindow,
   findCover,
   findHeld,
   isPicking,
@@ -66,13 +65,12 @@ function listPageLayers(
   controllers: KeyControllers,
 ): Layers {
   const viewing = state.place.session !== null;
-  const active = findActiveWindow(state);
   const tabs = isTabStripShown(state);
   return [
     ...(findHeld(state) === null ? [] : [controllers.approvals.keys(state)]),
     ...(viewing ? listViewingLayers(state, controllers) : []),
-    ...(tabs ? [bindTabKeys(dispatch, active)] : []),
-    ...(viewing && active === null ? [controllers.spending.keys(state)] : []),
+    ...(tabs ? [bindTabKeys(dispatch)] : []),
+    ...(viewing ? [controllers.spending.keys(state)] : []),
     controllers.run.keys(state),
     controllers.triggers.keys(state),
     ...(viewing ? [controllers.settings.keys(state), controllers.reports.keys(state)] : []),
@@ -94,9 +92,9 @@ function listViewingLayers(state: AppState, controllers: KeyControllers): Layers
   }
   return [
     controllers.detail.keys(state),
-    controllers.browsing.keys(state),
     controllers.tasks.keys(state),
     controllers.agents.keys(state),
+    controllers.browsing.keys(state),
     controllers.prompt.keys(state),
     controllers.flow.keys(state),
   ];
