@@ -6,7 +6,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 from google.protobuf.json_format import MessageToDict
 from opentelemetry.exporter.otlp.proto.common._log_encoder import encode_logs
@@ -24,8 +24,6 @@ logger = logging.getLogger(__name__)
 
 _IDS = ("traceId", "spanId", "parentSpanId")
 _ATTRIBUTES = "attributes"
-
-type WriteOutcome = Literal["written", "failed"]
 
 
 def _now() -> datetime:
@@ -81,8 +79,13 @@ class OtlpJsonFileExporter(SpanExporter):
         self._lines = JsonLines(directory, "spans", rotation, clock)
 
     def export(self, spans: Sequence[ReadableSpan]) -> SpanExportResult:
-        outcome = _write_line(self._lines, otlp_json(spans), "spans")
-        return SpanExportResult.SUCCESS if outcome == "written" else SpanExportResult.FAILURE
+        return _write_line(
+            self._lines,
+            encode_otlp_spans(spans),
+            "spans",
+            SpanExportResult.SUCCESS,
+            SpanExportResult.FAILURE,
+        )
 
     def shutdown(self) -> None: ...
 
@@ -100,8 +103,13 @@ class OtlpJsonMetricsFileExporter(MetricExporter):
     def export(
         self, metrics_data: MetricsData, timeout_millis: float = 10_000, **kwargs: Any
     ) -> MetricExportResult:
-        outcome = _write_line(self._lines, otlp_json_metrics(metrics_data), "metrics")
-        return MetricExportResult.SUCCESS if outcome == "written" else MetricExportResult.FAILURE
+        return _write_line(
+            self._lines,
+            encode_otlp_metrics(metrics_data),
+            "metrics",
+            MetricExportResult.SUCCESS,
+            MetricExportResult.FAILURE,
+        )
 
     def shutdown(self, timeout_millis: float = 30_000, **kwargs: Any) -> None: ...
 
@@ -116,9 +124,12 @@ class OtlpJsonLogsFileExporter(LogRecordExporter):
         self._lines = JsonLines(directory, "logs", rotation, clock)
 
     def export(self, batch: Sequence[ReadableLogRecord]) -> LogRecordExportResult:
-        outcome = _write_line(self._lines, encode_otlp_json_logs(batch), "log records")
-        return (
-            LogRecordExportResult.SUCCESS if outcome == "written" else LogRecordExportResult.FAILURE
+        return _write_line(
+            self._lines,
+            encode_otlp_logs(batch),
+            "log records",
+            LogRecordExportResult.SUCCESS,
+            LogRecordExportResult.FAILURE,
         )
 
     def shutdown(self) -> None: ...
@@ -127,26 +138,28 @@ class OtlpJsonLogsFileExporter(LogRecordExporter):
         return True
 
 
-def _write_line(lines: JsonLines, request: dict[str, Any], signal: str) -> WriteOutcome:
+def _write_line[R](
+    lines: JsonLines, request: dict[str, Any], signal: str, written: R, failed: R
+) -> R:
     try:
         lines.write(request)
     except OSError as exc:
         logger.warning(
             "Telemetry couldn't write %s to %s: %s", signal, lines.directory, word_os_error(exc)
         )
-        return "failed"
-    return "written"
+        return failed
+    return written
 
 
-def otlp_json(spans: Sequence[ReadableSpan]) -> dict[str, Any]:
+def encode_otlp_spans(spans: Sequence[ReadableSpan]) -> dict[str, Any]:
     return _convert_ids(MessageToDict(encode_spans(spans)))
 
 
-def otlp_json_metrics(metrics_data: MetricsData) -> dict[str, Any]:
+def encode_otlp_metrics(metrics_data: MetricsData) -> dict[str, Any]:
     return _convert_ids(MessageToDict(encode_metrics(metrics_data)))
 
 
-def encode_otlp_json_logs(batch: Sequence[ReadableLogRecord]) -> dict[str, Any]:
+def encode_otlp_logs(batch: Sequence[ReadableLogRecord]) -> dict[str, Any]:
     return _convert_ids(MessageToDict(encode_logs(batch)))
 
 

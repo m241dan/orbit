@@ -48,9 +48,9 @@ from orbit.telemetry.file_exporter import (
     OtlpJsonLogsFileExporter,
     OtlpJsonMetricsFileExporter,
     Rotation,
-    encode_otlp_json_logs,
-    otlp_json,
-    otlp_json_metrics,
+    encode_otlp_logs,
+    encode_otlp_metrics,
+    encode_otlp_spans,
 )
 from orbit.telemetry.otel import KILOBYTE, OtelTelemetry
 from orbit.tracing import NoGauges
@@ -153,7 +153,7 @@ def _metric_lines(directory: Path) -> list[str]:
     return [line for path in files for line in path.read_text().splitlines()]
 
 
-def test_the_file_exporter_writes_metrics_lines_that_parse_as_otlp_json_metrics(
+def test_the_file_exporter_writes_metrics_lines_that_parse_as_otlp_metrics(
     tmp_path: Path,
 ) -> None:
     telemetry = start_telemetry(TelemetrySettings(exporter="file"), _run(tmp_path))
@@ -227,21 +227,21 @@ def test_each_start_is_a_new_instance_named_as_configured(tmp_path: Path) -> Non
     assert len({resource["service.instance.id"] for resource in resources}) == 2
 
 
-def test_otlp_json_writes_links_ids_in_hex() -> None:
+def test_encode_otlp_spans_writes_links_ids_in_hex() -> None:
     tracer = TracerProvider().get_tracer("tests")
     linked = tracer.start_span("orbit.review")
     span = tracer.start_span("orbit.task", links=[Link(linked.get_span_context())])
     span.end()
     assert isinstance(span, ReadableSpan)
 
-    request = otlp_json([span])
+    request = encode_otlp_spans([span])
 
     [link] = request["resourceSpans"][0]["scopeSpans"][0]["spans"][0]["links"]
     assert link["spanId"] == f"{linked.get_span_context().span_id:016x}"
     assert link["traceId"] == f"{linked.get_span_context().trace_id:032x}"
 
 
-def test_otlp_json_writes_a_spans_ids_in_hex_and_its_attributes_as_given() -> None:
+def test_encode_otlp_spans_writes_a_spans_ids_in_hex_and_its_attributes_as_given() -> None:
     tracer = TracerProvider().get_tracer("tests")
     parent = tracer.start_span("orbit.task")
     linked = tracer.start_span("orbit.review")
@@ -254,7 +254,7 @@ def test_otlp_json_writes_a_spans_ids_in_hex_and_its_attributes_as_given() -> No
     span.end()
     assert isinstance(span, ReadableSpan)
 
-    [written] = otlp_json([span])["resourceSpans"][0]["scopeSpans"][0]["spans"]
+    [written] = encode_otlp_spans([span])["resourceSpans"][0]["scopeSpans"][0]["spans"]
 
     context = span.get_span_context()
     [link] = written["links"]
@@ -273,7 +273,7 @@ def test_otlp_json_writes_a_spans_ids_in_hex_and_its_attributes_as_given() -> No
     ]
 
 
-def test_encode_otlp_json_logs_leaves_nested_attributes_as_given() -> None:
+def test_encode_otlp_logs_leaves_nested_attributes_as_given() -> None:
     record = _logged("orbit.event")
     nested = ReadableLogRecord(
         LogRecord(
@@ -285,7 +285,7 @@ def test_encode_otlp_json_logs_leaves_nested_attributes_as_given() -> None:
         record.instrumentation_scope,
     )
 
-    [written] = encode_otlp_json_logs([nested])["resourceLogs"][0]["scopeLogs"][0]["logRecords"]
+    [written] = encode_otlp_logs([nested])["resourceLogs"][0]["scopeLogs"][0]["logRecords"]
 
     assert written["traceId"] == f"{record.log_record.trace_id:032x}"
     assert written["attributes"] == [
@@ -319,7 +319,7 @@ def _ended(name: str) -> ReadableSpan:
 
 
 def test_the_file_exporter_rotates_past_its_size_keeping_the_newest_files(tmp_path: Path) -> None:
-    line = len(json.dumps(otlp_json([_ended("orbit.task")]), separators=(",", ":"))) + 1
+    line = len(json.dumps(encode_otlp_spans([_ended("orbit.task")]), separators=(",", ":"))) + 1
     exporter = OtlpJsonFileExporter(tmp_path, Rotation(2 * line + 10, keep=2), Ticking())
 
     results = [exporter.export([_ended(f"span-{n}")]) for n in range(7)]
@@ -400,7 +400,7 @@ def _metric_names(directory: Path) -> list[str]:
 def test_the_metrics_file_exporter_rotates_past_its_size_keeping_the_newest_files(
     tmp_path: Path,
 ) -> None:
-    line = len(json.dumps(otlp_json_metrics(_metrics("m-0")), separators=(",", ":"))) + 1
+    line = len(json.dumps(encode_otlp_metrics(_metrics("m-0")), separators=(",", ":"))) + 1
     exporter = OtlpJsonMetricsFileExporter(tmp_path, Rotation(2 * line + 10, keep=2), Ticking())
 
     results = [exporter.export(_metrics(f"m-{n}")) for n in range(5)]
@@ -470,7 +470,7 @@ def _log_names(directory: Path) -> list[str]:
     ]
 
 
-def test_the_file_exporter_writes_log_records_as_encode_otlp_json_logs_lines(
+def test_the_file_exporter_writes_log_records_as_encode_otlp_logs_lines(
     tmp_path: Path,
 ) -> None:
     telemetry = start_telemetry(TelemetrySettings(exporter="file"), _run(tmp_path))
@@ -522,7 +522,7 @@ def test_without_content_logs_the_file_exporter_writes_no_logs_file(tmp_path: Pa
 def test_the_logs_file_exporter_rotates_past_its_size_keeping_the_newest_files(
     tmp_path: Path,
 ) -> None:
-    line = len(json.dumps(encode_otlp_json_logs([_logged("log-0")]), separators=(",", ":"))) + 1
+    line = len(json.dumps(encode_otlp_logs([_logged("log-0")]), separators=(",", ":"))) + 1
     exporter = OtlpJsonLogsFileExporter(tmp_path, Rotation(2 * line + 10, keep=2), Ticking())
 
     results = [exporter.export([_logged(f"log-{n}")]) for n in range(5)]
@@ -545,11 +545,11 @@ def test_logs_and_span_files_rotate_apart(tmp_path: Path) -> None:
     assert _log_names(tmp_path) == ["orbit.event"]
 
 
-def test_encode_otlp_json_logs_writes_a_records_ids_in_hex() -> None:
+def test_encode_otlp_logs_writes_a_records_ids_in_hex() -> None:
     record = _logged("orbit.event")
     context = record.log_record
 
-    [written] = encode_otlp_json_logs([record])["resourceLogs"][0]["scopeLogs"][0]["logRecords"]
+    [written] = encode_otlp_logs([record])["resourceLogs"][0]["scopeLogs"][0]["logRecords"]
 
     assert written["traceId"] == f"{context.trace_id:032x}"
     assert written["spanId"] == f"{context.span_id:016x}"

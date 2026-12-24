@@ -2,6 +2,7 @@
 
 ## 2026-12-24
 
+- The telemetry file exporter's OTLP encoders are one verb family, `encode_otlp_spans`, `encode_otlp_metrics` and `encode_otlp_logs`, which were `otlp_json`, `otlp_json_metrics` and `encode_otlp_json_logs`; `_write_line` takes each exporter's success and failure results and returns one, so every `export` is one call written the same way. The lines written and the warnings are unchanged ([Exporters](telemetry/exporters.md)).
 - The runner tests share `FAKE_PODMAN`, `write_scenario`, `fake_podman_command` and the whole-record reader `read_records` from `tests/podman_calls.py` rather than seven copies of the stand-in's path and command and `test_podman_runner`'s own `calls()`; every test runs the stand-in as `python -I -S`, `test_runner_test_podman`, `test_image_removal` and `test_container_ownership` included, and keeps its scenario, settings and assertions.
 - The web state tests share `receive`, `reduceAll` and `attachTo` from `web/src/testing/state.ts` rather than each defining its own `received`, `after` and `viewing`; each test feeds the reducer the same events as before ([The web app's code](development/web-frontend.md)).
 - The web list panes clamp and move their highlights with `keepWithin` and `moveWithin` from `web/src/view/keptHighlight.ts` rather than each writing the clamp, and the rule of starting at the first row when nothing is highlighted, inline; the highlights move as before ([The web app's code](development/web-frontend.md)).
