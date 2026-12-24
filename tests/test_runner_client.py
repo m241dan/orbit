@@ -43,10 +43,10 @@ from orbit.agent.domain.registries_conf import (
 )
 from orbit.agent.domain.runner_networks import GatewaySettings, GatewayTarget
 from orbit.agent.domain.runner_rules import (
+    StartPlace,
     build_home_file_arguments,
-    build_pod_create_arguments,
-    build_pod_run_arguments,
     build_slice_dockerfile,
+    build_start_arguments,
 )
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.external.gateway_wire import parse_allowances
@@ -1205,10 +1205,14 @@ async def test_start_pod_returns_the_pod_and_carries_each_spec_into_it(tmp_path:
         started = await RunnerClient(socket_path).start_pod([spec], {"orbit.pair": "p1"})
 
     assert started == StartedPod("pod1", ("c1",))
-    assert list(build_pod_create_arguments("image", {"orbit.pair": "p1"}, RUNNER_ID, 0)) in calls(
-        scenario
-    )
-    assert list(build_pod_run_arguments(spec, "pod1", RUNNER_ID, real_sources)) in calls(scenario)
+    assert list(
+        build_start_arguments(
+            "pod", replace(SPEC, labels={"orbit.pair": "p1"}), StartPlace(RUNNER_ID, 0), {}
+        )
+    ) in calls(scenario)
+    assert list(
+        build_start_arguments("pod member", spec, StartPlace(RUNNER_ID, 0, "pod1"), real_sources)
+    ) in calls(scenario)
     assert list(build_home_file_arguments("c1", ".x")) in calls(scenario)
 
 

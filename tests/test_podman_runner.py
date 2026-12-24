@@ -29,6 +29,7 @@ from orbit.agent.domain.runner_rules import (
     ListAccepted,
     Parents,
     RemovableImage,
+    StartPlace,
     build_build_arguments,
     build_exec_arguments,
     build_home_file_arguments,
@@ -36,13 +37,11 @@ from orbit.agent.domain.runner_rules import (
     build_image_remove_arguments,
     build_own_arguments,
     build_owner_arguments,
-    build_pod_create_arguments,
-    build_pod_run_arguments,
     build_processes_arguments,
     build_remove_arguments,
-    build_run_arguments,
     build_signal_arguments,
     build_slice_dockerfile,
+    build_start_arguments,
     check_exec,
     word_build_retry,
 )
@@ -111,8 +110,11 @@ async def test_start_runs_podman_with_the_specs_arguments_and_returns_the_printe
     assert container_id == "abc123"
     assert [call["argv"] for call in calls(scenario)] == [
         list(
-            build_run_arguments(
-                spec, RUNNER_ID, {str(root / "work"): str((root / "work").resolve())}, 0
+            build_start_arguments(
+                "container",
+                spec,
+                StartPlace(RUNNER_ID, 0),
+                {str(root / "work"): str((root / "work").resolve())},
             )
         )
     ]
@@ -125,7 +127,7 @@ async def test_a_mapped_start_runs_with_the_maps_to_the_runners_owner(tmp_path: 
     await runner.start(spec)
 
     assert [call["argv"] for call in calls(scenario)] == [
-        list(build_run_arguments(spec, RUNNER_ID, {}, 1001))
+        list(build_start_arguments("container", spec, StartPlace(RUNNER_ID, 1001), {}))
     ]
     assert "1000:1001:1" in calls(scenario)[0]["argv"]
 
@@ -1052,9 +1054,20 @@ async def test_start_pod_creates_a_pod_on_no_network_and_starts_each_spec_in_it(
     assert started == StartedPod("pod1", tuple(container_ids))
     assert len(set(container_ids)) == 2
     assert [call["argv"] for call in calls(scenario)] == [
-        list(build_pod_create_arguments("image", {"orbit.pair": "p1"}, RUNNER_ID, 0)),
-        list(build_pod_run_arguments(first, "pod1", RUNNER_ID, real_sources)),
-        list(build_pod_run_arguments(second, "pod1", RUNNER_ID, {})),
+        list(
+            build_start_arguments(
+                "pod",
+                replace(make_spec(), labels={"orbit.pair": "p1"}),
+                StartPlace(RUNNER_ID, 0),
+                {},
+            )
+        ),
+        list(
+            build_start_arguments(
+                "pod member", first, StartPlace(RUNNER_ID, 0, "pod1"), real_sources
+            )
+        ),
+        list(build_start_arguments("pod member", second, StartPlace(RUNNER_ID, 0, "pod1"), {})),
     ]
     assert calls(scenario)[0]["argv"][:4] == ["pod", "create", "--network", "none"]
     assert all("--network" not in call["argv"] for call in calls(scenario)[1:])
@@ -1068,7 +1081,12 @@ async def test_a_mapped_pod_takes_the_maps_to_the_runners_owner(tmp_path: Path) 
     await runner.start_pod([replace(make_spec(), identity="mapped")], {})
 
     assert calls(scenario)[0]["argv"] == list(
-        build_pod_create_arguments("mapped", {}, RUNNER_ID, 1001)
+        build_start_arguments(
+            "pod",
+            replace(make_spec(), identity="mapped", labels={}),
+            StartPlace(RUNNER_ID, 1001),
+            {},
+        )
     )
     assert "1000:1001:1" in calls(scenario)[0]["argv"]
 

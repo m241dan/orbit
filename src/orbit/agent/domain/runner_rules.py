@@ -6,7 +6,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from enum import Enum
-from typing import assert_never
+from typing import Literal, assert_never
 
 from orbit.agent.domain.containers import (
     ENV_NAME,
@@ -16,7 +16,6 @@ from orbit.agent.domain.containers import (
     BuildSpec,
     ContainerNetwork,
     ContainerSpec,
-    Identity,
     Network,
     RunNetwork,
 )
@@ -337,41 +336,58 @@ def _is_option(value: str) -> bool:
     return value.startswith("-")
 
 
-def build_run_arguments(
-    spec: ContainerSpec, runner_id: str, real_sources: Mapping[str, str], owner_id: int
-) -> tuple[str, ...]:
-    return _build_run(
-        spec,
-        runner_id,
-        real_sources,
-        _build_identity_arguments(spec, owner_id),
-        _build_network_arguments(spec.network, runner_id),
-    )
+StartKind = Literal["container", "pod member", "pod"]
 
 
-def build_pod_run_arguments(
-    spec: ContainerSpec, pod_id: str, runner_id: str, real_sources: Mapping[str, str]
+@dataclass(frozen=True)
+class StartPlace:
+    runner_id: str
+    owner_id: int
+    pod_id: str = ""
+
+
+def build_start_arguments(
+    kind: StartKind, spec: ContainerSpec, place: StartPlace, real_sources: Mapping[str, str]
 ) -> tuple[str, ...]:
-    return _build_run(
-        spec, runner_id, real_sources, ("--pod", pod_id, "--user", _name_user(spec)), ()
-    )
+    match kind:
+        case "container":
+            return _build_run(
+                spec,
+                place,
+                real_sources,
+                ("--user", _name_user(spec), *_build_maps_for(spec, place)),
+                _build_network_arguments(spec.network, place.runner_id),
+            )
+        case "pod member":
+            return _build_run(
+                spec, place, real_sources, ("--pod", place.pod_id, "--user", _name_user(spec)), ()
+            )
+        case "pod":
+            return (
+                "pod",
+                "create",
+                "--network",
+                "none",
+                *_build_all_label_arguments(spec, place),
+                *_build_maps_for(spec, place),
+            )
+        case _:
+            assert_never(kind)
 
 
 def _build_run(
     spec: ContainerSpec,
-    runner_id: str,
+    place: StartPlace,
     real_sources: Mapping[str, str],
-    placement: Sequence[str],
+    identity: Sequence[str],
     network: Sequence[str],
 ) -> tuple[str, ...]:
     return (
         "run",
         "--detach",
         "--init",
-        "--label",
-        f"{RUNNER_LABEL}={runner_id}",
-        *_build_label_arguments(spec.labels),
-        *placement,
+        *_build_all_label_arguments(spec, place),
+        *identity,
         *_build_env_arguments(spec.env),
         *(
             argument
@@ -387,19 +403,12 @@ def _build_run(
     )
 
 
-def build_pod_create_arguments(
-    identity: Identity, labels: Mapping[str, str], runner_id: str, owner_id: int
-) -> tuple[str, ...]:
-    return (
-        "pod",
-        "create",
-        "--network",
-        "none",
-        "--label",
-        f"{RUNNER_LABEL}={runner_id}",
-        *_build_label_arguments(labels),
-        *(_build_map_arguments(owner_id) if identity == "mapped" else ()),
-    )
+def _build_all_label_arguments(spec: ContainerSpec, place: StartPlace) -> tuple[str, ...]:
+    return ("--label", f"{RUNNER_LABEL}={place.runner_id}", *_build_label_arguments(spec.labels))
+
+
+def _build_maps_for(spec: ContainerSpec, place: StartPlace) -> tuple[str, ...]:
+    return _build_map_arguments(place.owner_id) if spec.identity == "mapped" else ()
 
 
 MAPPED_ID = 1000
@@ -449,11 +458,6 @@ def _map_ranges(containers: tuple[IdRange, ...], hosts: tuple[IdRange, ...]) -> 
 def _drop_ids(ranges: tuple[IdRange, ...], count: int) -> tuple[IdRange, ...]:
     start, end = ranges[0]
     return ((start + count, end), *ranges[1:]) if start + count < end else ranges[1:]
-
-
-def _build_identity_arguments(spec: ContainerSpec, owner_id: int) -> tuple[str, ...]:
-    maps = _build_map_arguments(owner_id) if spec.identity == "mapped" else ()
-    return ("--user", _name_user(spec), *maps)
 
 
 def _name_user(spec: ContainerSpec) -> str:

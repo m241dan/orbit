@@ -10,8 +10,8 @@ from orbit.agent.domain.containers import BindMount, ContainerKind, ContainerSpe
 from orbit.agent.domain.runner_checks import RunnerAccepted, RunnerRefused
 from orbit.agent.domain.runner_rules import (
     PodmanForTests,
-    build_pod_run_arguments,
-    build_run_arguments,
+    StartPlace,
+    build_start_arguments,
     check_test_access,
     check_test_podman,
     grant_test_access,
@@ -164,7 +164,9 @@ async def test_the_runner_starts_a_check_with_the_test_podman_mounted(tmp_path: 
 
     granted = grant_test_access(UNBOUND_CHECK, TEST_PODMAN)
     sources = list_test_sources(TEST_PODMAN)
-    assert calls(scenario) == [list(build_run_arguments(granted, RUNNER_ID, sources, 0))]
+    assert calls(scenario) == [
+        list(build_start_arguments("container", granted, StartPlace(RUNNER_ID, 0), sources))
+    ]
     assert "ORBIT_PODMAN_TESTS=1" in calls(scenario)[0]
 
 
@@ -198,7 +200,9 @@ async def test_the_runner_starts_a_pods_check_with_the_test_podman_mounted(tmp_p
 
     granted = grant_test_access(UNBOUND_CHECK, TEST_PODMAN)
     sources = list_test_sources(TEST_PODMAN)
-    assert calls(scenario)[1] == list(build_pod_run_arguments(granted, "pod1", RUNNER_ID, sources))
+    assert calls(scenario)[1] == list(
+        build_start_arguments("pod member", granted, StartPlace(RUNNER_ID, 0, "pod1"), sources)
+    )
 
 
 async def test_the_runner_refuses_a_pod_whose_turn_asks_for_the_test_podman(
