@@ -20,12 +20,12 @@ def finished(output: str) -> ToolCallFinished:
 
 
 def test_without_storage_the_defaults_apply() -> None:
-    assert load_storage({}) == StorageSettings(tool_output_kb=64, session_log_mb=200)
+    assert load_storage({}) == StorageSettings(tool_output_kb=64, session_log_mb=0)
 
 
 def test_storage_is_read_over_the_defaults() -> None:
     settings = load_storage({"storage": {"tool_output_kb": 1}})
-    assert settings == StorageSettings(tool_output_kb=1, session_log_mb=200)
+    assert settings == StorageSettings(tool_output_kb=1, session_log_mb=0)
     assert settings.tool_output_bytes == 1024
 
 

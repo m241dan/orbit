@@ -57,8 +57,12 @@ async def ran(store: FakeStore, *prompts: str) -> Ran:
     return shown
 
 
+def appended(store: FakeStore) -> list[EventEnvelope]:
+    return [envelope for _, envelopes in store.appends for envelope in envelopes]
+
+
 def logged_after_usage(store: FakeStore) -> list[Event]:
-    payloads = [envelope.payload for envelope in store.logged]
+    payloads = [envelope.payload for envelope in appended(store)]
     turn = next(
         i for i, p in enumerate(payloads) if isinstance(p, TurnFinished) and p.usage is not None
     )
@@ -104,10 +108,10 @@ async def caught_up(store: FakeStore, since: int) -> list[EventEnvelope]:
     return queued_envelopes(session)
 
 
-def first_board(store: FakeStore) -> tuple[int, tuple[TaskState, ...]]:
-    first = next(e for e in store.logged if isinstance(e.payload, TasksChanged))
-    assert isinstance(first.payload, TasksChanged)
-    return first.seq, first.payload.tasks
+def first_kept(store: FakeStore) -> tuple[int, tuple[TaskState, ...]]:
+    since = store.logged[0].seq
+    seen = [envelope.payload for envelope in appended(store) if envelope.seq <= since]
+    return since, reduce(next_board, board_events(seen), ())
 
 
 def replayed(sent: Iterable[EventEnvelope], since: int, last: int) -> list[Event]:
@@ -119,14 +123,14 @@ def replayed(sent: Iterable[EventEnvelope], since: int, last: int) -> list[Event
 async def test_a_frontend_catching_up_from_the_log_ends_with_the_live_board() -> None:
     store = FakeStore()
     held = (await ran(store, "one", "two")).live
-    since, seen = first_board(store)
+    since, seen = first_kept(store)
     last = store.logged[-1].seq
 
     sent = await caught_up(store, since)
 
     assert Snapshot not in {type(envelope.payload) for envelope in sent}
     missed = board_events(replayed(sent, since, last))
-    assert TaskChanged in {type(event) for event in missed}
+    assert missed
     assert reduce(next_board, missed, seen) == held
     assert [t.usage for t in held] == [USAGE, USAGE]
 

@@ -36,6 +36,7 @@ from orbit.protocol import (
     Snapshot,
     TasksChanged,
     TaskSpec,
+    TaskState,
     UsageChanged,
     Welcome,
     decode_event,
@@ -1754,6 +1755,30 @@ async def test_a_session_log_over_its_limit_is_trimmed_after_the_next_batch(
     assert log_size(state, "session-1") < 1024 * 1024 * 9 // 10
     assert payloads_of(Notice, kept)[-1] == Notice(message="hi") and kept[0].seq > 1
     assert len(await sqlite.recent("other", 1000)) == 210
+
+
+async def test_task_lists_replaced_by_a_later_one_never_push_a_conversation_out(
+    sqlite: OwnView, tmp_path: Path
+) -> None:
+    board = TasksChanged(
+        tasks=(TaskState(id="1", task=TaskSpec(prompt="x" * 200_000), status="pending"),)
+    )
+    await sqlite.append("session-1", [notice(1, "session-1")])
+    for seq in range(2, 22):
+        await sqlite.append(
+            "session-1", [EventEnvelope(seq=seq, session="session-1", payload=board)]
+        )
+    session = trimming_session(sqlite, 1)
+    await save_used(session)
+    await publish(session, Notice(message="hi"))
+    await session.close()
+
+    assert (await sqlite.recent("session-1", 1000))[0] == notice(1, "session-1")
+    with database(tmp_path / "state") as connection:
+        (counted,) = connection.execute(
+            "SELECT size FROM logs WHERE session_id = 'session-1'"
+        ).fetchone()
+    assert counted == log_size(tmp_path / "state", "session-1") < 1024 * 1024
 
 
 async def test_with_no_limit_a_session_log_is_never_trimmed(

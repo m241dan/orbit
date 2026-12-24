@@ -17,10 +17,11 @@ The `[storage]` table of your own `config.toml`, in the config directory (see
 ```toml
 [storage]
 tool_output_kb = 64   # the longest text field a stored event keeps whole
-session_log_mb = 200  # the most of a session's event log to keep
+session_log_mb = 0    # the most of a session's event log to keep
 ```
 
-Both values are the defaults, and 0 means unlimited.
+Both values are the defaults, and 0 means unlimited: a session keeps its whole conversation unless
+you set a limit.
 
 ## Long text fields
 
@@ -31,6 +32,12 @@ what's kept for later.
 
 ## Trimming a session's log
 
+A session's log keeps its latest `TasksChanged`, the whole task list, and the `TaskChanged` events
+after it: as a new list is appended, the earlier ones and the changes to single tasks before it are
+deleted, since the new one holds where they led. A frontend catching up from before it ends with
+the same list. Each copy can pass 12 MB, so kept ones would soon outgrow the conversation.
+
+With `session_log_mb` set, the log is trimmed too.
 After each batch of events it writes, orbit checks the size of each session it wrote to: a session
 whose stored events come to more than `session_log_mb` has its oldest events deleted until they
 come to under 90% of it, so the newest are kept and it isn't trimmed again with every event. The

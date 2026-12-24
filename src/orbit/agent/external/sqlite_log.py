@@ -116,13 +116,15 @@ def append(
     envelopes: Sequence[EventEnvelope],
 ) -> tuple[int, int]:
     """Add ``envelopes`` to the session ``session_id``'s log, but for those whose ``seq`` it holds
-    already, in one transaction; returns how many it added and the highest ``seq`` among
-    ``envelopes``, 0 when there's none."""
+    already, in one transaction, a whole task list taking the place of the session's earlier ones
+    and of the changes to single tasks before it; returns how many it added and the highest ``seq``
+    among ``envelopes``, 0 when there's none."""
     rows = [_event_row(workspace, session_id, envelope) for envelope in envelopes]
     highest = max([0, *(envelope.seq for envelope in envelopes)])
     with transaction(connection):
         inserted = [row for row in rows if _insert_event(connection, row)]
-        added = sum(row[5] for row in inserted)
+        replaced = _drop_replaced_boards(connection, workspace, session_id, inserted)
+        added = sum(row[5] for row in inserted) - replaced
         connection.execute(
             """INSERT INTO logs (workspace_id, session_id, size) VALUES (?, ?, ?)
             ON CONFLICT (workspace_id, session_id) DO UPDATE SET size = size + excluded.size""",
@@ -130,6 +132,18 @@ def append(
         )
         reserve(connection, highest)
     return len(inserted), highest
+
+
+def _drop_replaced_boards(
+    connection: sqlite3.Connection, workspace: str, session_id: str, inserted: Sequence[EventRow]
+) -> int:
+    newest = max((row[2] for row in inserted if row[3] == "tasks_changed"), default=0)
+    dropped = connection.execute(
+        """DELETE FROM events WHERE workspace_id = ? AND session_id = ?
+        AND type IN ('tasks_changed', 'task_changed') AND seq < ? RETURNING size""",
+        (workspace, session_id, newest),
+    )
+    return sum(size for (size,) in dropped)
 
 
 def reserve(connection: sqlite3.Connection, seq: int) -> None:

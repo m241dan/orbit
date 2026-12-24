@@ -192,6 +192,37 @@ async def test_the_transcript_and_a_page_leave_out_the_changes_of_state_a_snapsh
     assert await store.after("a", 1) == [*STATE_CHANGES, notice(6)]
 
 
+def _board(seq: int, session: str = "a") -> EventEnvelope:
+    return EventEnvelope(seq=seq, session=session, payload=TasksChanged(tasks=()))
+
+
+async def test_a_new_task_list_takes_the_place_of_its_sessions_earlier_ones(
+    subject: Subject,
+) -> None:
+    store = subject.store
+    _, changed, *_ = STATE_CHANGES
+    await store.append("b", [_board(1, "b")])
+    await store.append("a", [_board(2), changed, notice(4)])
+    assert await store.append("a", [_board(5), notice(6), _board(7)]) == 3
+    assert await store.after("a", 0) == [notice(4), notice(6), _board(7)]
+    assert await store.after("b", 0) == [_board(1, "b")]
+
+
+async def test_a_change_to_a_task_after_the_task_list_is_kept_beside_it(subject: Subject) -> None:
+    store = subject.store
+    _, changed, *_ = STATE_CHANGES
+    await store.append("a", [_board(2)])
+    await store.append("a", [changed])
+    assert await store.after("a", 0) == [_board(2), changed]
+
+
+async def test_an_earlier_task_list_appended_late_leaves_the_later_one(subject: Subject) -> None:
+    store = subject.store
+    await store.append("a", [_board(5)])
+    await store.append("a", [_board(2)])
+    assert _board(5) in await store.after("a", 0)
+
+
 async def test_hidden_events_stay_logged_for_reading_after_a_seq(subject: Subject) -> None:
     store = subject.store
     await store.append("a", [notice(1), reasoning(2)])

@@ -16,7 +16,7 @@ class StorageSettings(BaseModel):
         description="The longest text field, in KB, a stored event keeps whole; 0 keeps every one.",
     )
     session_log_mb: int = Field(
-        default=200,
+        default=0,
         ge=0,
         description="The most of a session's event log kept, in MB; 0 keeps all of it.",
     )

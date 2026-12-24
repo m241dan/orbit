@@ -5,7 +5,7 @@
 # The longest text field, in KB, a stored event keeps whole; 0 keeps every one.
 # tool_output_kb = 64
 # The most of a session's event log kept, in MB; 0 keeps all of it.
-# session_log_mb = 200
+# session_log_mb = 0
 
 # [server]
 # How orbit serve serves: off (plaintext), tls, or mtls (mutual TLS).
