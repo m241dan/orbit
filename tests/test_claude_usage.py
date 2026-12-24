@@ -1,0 +1,81 @@
+from typing import Any
+
+import pytest
+
+from orbit.agent.domain.claude_usage import find_usage_since, read_claude_total, read_own_usage
+from orbit.protocol import Usage
+
+OWN_TOKENS = {"input_tokens": 1, "output_tokens": 2, "cache_read_input_tokens": 3}
+OPUS = {
+    "inputTokens": 10,
+    "outputTokens": 20,
+    "cacheCreationInputTokens": 30,
+    "cacheReadInputTokens": 40,
+    "costUSD": 1.0,
+}
+HAIKU = {"inputTokens": 5, "outputTokens": 6, "cacheReadInputTokens": 7}
+
+
+@pytest.mark.parametrize(
+    ("message", "total"),
+    [
+        (
+            {"modelUsage": {"opus": OPUS, "haiku": HAIKU}, "usage": OWN_TOKENS},
+            Usage(
+                input_tokens=15,
+                output_tokens=26,
+                cache_creation_input_tokens=30,
+                cache_read_input_tokens=47,
+            ),
+        ),
+        (
+            {"modelUsage": {"haiku": HAIKU}, "total_cost_usd": 1.5},
+            Usage(input_tokens=5, output_tokens=6, cache_read_input_tokens=7, cost_usd=1.5),
+        ),
+        ({"usage": OWN_TOKENS, "total_cost_usd": 0.5}, Usage(**OWN_TOKENS, cost_usd=0.5)),
+        ({"modelUsage": {}, "usage": OWN_TOKENS}, Usage(**OWN_TOKENS)),
+        ({"usage": {"input_tokens": None, "output_tokens": 4}}, Usage(output_tokens=4)),
+        ({"total_cost_usd": 0.25}, Usage(cost_usd=0.25)),
+        ({"usage": {}, "num_turns": 3, "duration_ms": 9}, None),
+        ({}, None),
+    ],
+)
+def test_a_results_total_sums_every_models_tokens_or_falls_back_to_its_own(
+    message: dict[str, Any], total: Usage | None
+) -> None:
+    assert read_claude_total(message) == total
+
+
+@pytest.mark.parametrize(
+    ("message", "own"),
+    [
+        ({"usage": OWN_TOKENS, "modelUsage": {"opus": OPUS}}, Usage(**OWN_TOKENS)),
+        ({"total_cost_usd": 2.0}, Usage()),
+    ],
+)
+def test_a_results_own_usage_is_only_its_usage_tokens(message: dict[str, Any], own: Usage) -> None:
+    assert read_own_usage(message) == own
+
+
+TOTAL = Usage(input_tokens=300, output_tokens=50, cost_usd=1.5)
+OWN = Usage(input_tokens=7, output_tokens=8, cost_usd=0.75)
+
+
+@pytest.mark.parametrize(
+    ("total", "last", "since"),
+    [
+        (TOTAL, Usage(), TOTAL),
+        (
+            TOTAL,
+            Usage(input_tokens=100, output_tokens=20, cost_usd=1.0),
+            Usage(input_tokens=200, output_tokens=30, cost_usd=0.5),
+        ),
+        (TOTAL, Usage(input_tokens=400, output_tokens=60, cost_usd=2.0), Usage()),
+        (TOTAL, Usage(input_tokens=400, cost_usd=1.0), Usage(output_tokens=50, cost_usd=0.5)),
+        (TOTAL, None, Usage(input_tokens=7, output_tokens=8)),
+    ],
+)
+def test_the_usage_since_the_last_total_never_goes_below_zero_and_unknown_last_counts_own(
+    total: Usage, last: Usage | None, since: Usage
+) -> None:
+    assert find_usage_since(total, last, OWN) == since

@@ -6,6 +6,7 @@ covers:
   - src/orbit/agent/external/claude_cli.py
   - src/orbit/agent/domain/tools.py
   - src/orbit/agent/domain/inherited_env.py
+  - src/orbit/agent/domain/claude_usage.py
 ---
 
 # Running agents on Claude Code
@@ -63,6 +64,18 @@ Each assistant message's content blocks become events in their order: text that 
 `ReasoningMessage`, kept in the session log and sent to telemetry but not shown (see
 [Conversations](../protocol/conversations.md)). Blank thinking, redacted thinking and other
 blocks make none.
+
+Each result message finishes the turn with what it cost, counted once. A result's `total_cost_usd`
+and its `modelUsage`, whose tokens of each kind are summed over every model, subagents' included,
+are running totals for the Claude session (`read_claude_total`); a result without `modelUsage` gives
+its `usage` tokens instead. Its `TurnFinished` carries what the session spent since the last total
+orbit saw, field by field and never below zero (`find_usage_since`), with the result's `num_turns`
+and `duration_ms` as they are; so a run that emits two results counts the second's cost beyond the
+first, and a resumed turn its cost beyond the turns before it. A fresh conversation and an agent's
+run start from nothing; a resumed turn from the total its agent's last turn ended at, kept beside
+its session id (`Conversations.keep_total`) and dropped when `set_conversation` replaces or clears
+the session. A resumed turn whose earlier total orbit doesn't know, as the first after a restart,
+counts its result's own `usage` tokens and no cost, and the turns after it count from its total.
 
 What Claude's outages look like is under [API outages](../tasks/api-outages.md), and its model
 aliases under [Models and their aliases](../configuration/models.md).

@@ -1390,3 +1390,91 @@ async def test_a_restricted_agent_may_read_the_folders_handed_to_it_beside_its_d
     [spawn] = spawner.spawns
     named = [after for flag, after in pairwise(spawn.command) if flag == "--add-dir"]
     assert named == ["/work/repo", "/work/.orbit-uploads", "/work/.orbit-contract"]
+
+
+def priced(cost_usd: float, input_tokens: int, own_tokens: int = 1) -> dict[str, Any]:
+    return {
+        **RESULT,
+        "total_cost_usd": cost_usd,
+        "usage": {"input_tokens": own_tokens},
+        "modelUsage": {"claude-opus-5-5": {"inputTokens": input_tokens}},
+    }
+
+
+def finished_usages(events: list[Event]) -> list[Usage | None]:
+    return [event.usage for event in events if isinstance(event, TurnFinished)]
+
+
+def test_a_results_tokens_sum_every_model_its_subagents_used_not_its_own_usage() -> None:
+    result = {
+        **RESULT,
+        "usage": {"input_tokens": 1, "output_tokens": 2},
+        "modelUsage": {
+            "claude-opus-5-5": {"inputTokens": 100, "outputTokens": 200, "costUSD": 0.9},
+            "claude-haiku-5-5": {"inputTokens": 10, "cacheReadInputTokens": 30},
+        },
+        "total_cost_usd": 1.0,
+        "num_turns": 4,
+    }
+    [finished] = translate("t", result)
+    assert finished == TurnFinished(
+        turn_id="t",
+        reason="completed",
+        usage=Usage(
+            input_tokens=110, output_tokens=200, cache_read_input_tokens=30, cost_usd=1.0, turns=4
+        ),
+    )
+
+
+def test_a_results_total_below_the_last_one_counts_nothing_below_zero() -> None:
+    last = Usage(input_tokens=500, cost_usd=2.0)
+    [finished] = translate("t", priced(1.5, 400), last)
+    assert finished == TurnFinished(turn_id="t", reason="completed", usage=Usage())
+
+
+async def test_a_run_emitting_two_results_counts_the_second_since_the_first(
+    tmp_path: Path,
+) -> None:
+    runner, _ = make_runner(tmp_path, stdout=lines(INIT, priced(1.0, 100), priced(1.5, 160)))
+    events = await run_agent(runner)
+    assert finished_usages(events) == [
+        Usage(input_tokens=100, cost_usd=1.0),
+        Usage(input_tokens=60, cost_usd=0.5),
+    ]
+
+
+async def test_a_resumed_turn_counts_its_usage_since_the_last_turns_total(
+    tmp_path: Path,
+) -> None:
+    runs = [{"stdout": lines(INIT, priced(2.0, 200))}, {"stdout": lines(INIT, priced(3.0, 260))}]
+    runner, _ = make_runner(tmp_path, runs=runs)
+    first = await run(runner, "first")
+    second = await run(runner, "second")
+    assert finished_usages(first) == [Usage(input_tokens=200, cost_usd=2.0)]
+    assert finished_usages(second) == [Usage(input_tokens=60, cost_usd=1.0)]
+
+
+async def test_a_resumed_turn_with_no_known_total_counts_its_own_usage_then_differences(
+    tmp_path: Path,
+) -> None:
+    runs = [
+        {"stdout": lines(INIT, priced(5.0, 500, own_tokens=7))},
+        {"stdout": lines(INIT, priced(5.5, 540))},
+    ]
+    runner, _ = make_runner(tmp_path, runs=runs)
+    runner.set_conversation("agent-3", "saved-7")
+    first = await run(runner, "Carry on.")
+    second = await run(runner, "And on.")
+    assert finished_usages(first) == [Usage(input_tokens=7)]
+    assert finished_usages(second) == [Usage(input_tokens=40, cost_usd=0.5)]
+
+
+async def test_a_fresh_conversation_counts_from_zero_whatever_the_last_one_spent(
+    tmp_path: Path,
+) -> None:
+    runs = [{"stdout": lines(INIT, priced(2.0, 200))}, {"stdout": lines(INIT, priced(0.5, 50))}]
+    runner, _ = make_runner(tmp_path, runs=runs)
+    await run(runner, "first")
+    runner.set_conversation("agent-3", None)
+    second = await run(runner, "second")
+    assert finished_usages(second) == [Usage(input_tokens=50, cost_usd=0.5)]
