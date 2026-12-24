@@ -36,7 +36,7 @@ from orbit.agent.domain.verification import (
 )
 from orbit.protocol import GIT_FAILED, AgentExited, ErrorOccurred, Event, TaskSpec, TurnEndReason
 from orbit.protocol.habitats import HABITAT_NOT_READY, word_work_refusal
-from tests.agent_fakes import FakeHost, FakeTree, build_desk, quiet_set_site, trace_as
+from tests.agent_fakes import FakeHost, FakeTree, build_desk, quiet_set_site, trace_as, unheard
 from tests.claim_fakes import Call, FakeLiveProcesses, FedLauncher, Feed, Watch, completion, started
 from tests.habitat_fakes import FakeBuildRuntime, FakeCheckouts, PlacedSteps, StepRun
 from tests.waiting import eventually
@@ -70,10 +70,6 @@ class Checked:
 
     def specs(self) -> list[ContainerSpec]:
         return [spec for _, spec in self.runtime.started]
-
-
-async def ignore(event: Event) -> None:
-    return None
 
 
 async def edits_nothing(root: str) -> str:
@@ -120,7 +116,7 @@ async def check(
     watch = Watch()
     host = FakeHost()
     desk, _ = build_desk(
-        ignore,
+        unheard,
         host=host,
         task_checks=CHECKS,
         launchers={CLAUDE: FedLauncher(host, plays, watch)},
@@ -128,9 +124,9 @@ async def check(
     )
     board = TaskBoard()
     task_id = board.add(TaskSpec(prompt="a"))
-    tasks = Tasks(board, ignore)
+    tasks = Tasks(board, unheard)
     verification = Verification(checked.steps, edits_nothing)
-    checker = verifier(verification, lambda: CHECKS, tasks, ignore, FakeTree())
+    checker = verifier(verification, lambda: CHECKS, tasks, unheard, FakeTree())
     site = ContainerSite(
         RunSite(checked.runtime, addresses=RunAddresses()),
         "w1",
@@ -184,7 +180,7 @@ async def test_step_containers_have_4096_mb_unless_their_site_says_otherwise() -
     runtime, steps = FakeBuildRuntime(), PlacedSteps()
     board = TaskBoard()
     task_id = board.add(TaskSpec(prompt="a"))
-    verifier = Verifier(Verification(steps), lambda: CHECKS, Tasks(board, ignore), ignore)
+    verifier = Verifier(Verification(steps), lambda: CHECKS, Tasks(board, unheard), unheard)
     record = proven_on("sha256:a")
     for memory in (convert_megabytes(4096), None):
         run_site = RunSite(runtime, memory=memory, addresses=RunAddresses())
@@ -246,7 +242,7 @@ async def test_a_verification_no_run_asked_for_runs_from_the_habitats_digest_now
     habitat = Habitat(proven_on("sha256:a"))
     board = TaskBoard()
     task_id = board.add(TaskSpec(prompt="a"))
-    verifier = Verifier(Verification(steps), lambda: CHECKS, Tasks(board, ignore), ignore)
+    verifier = Verifier(Verification(steps), lambda: CHECKS, Tasks(board, unheard), unheard)
     verifier.images = StepImages(
         ContainerSite(
             RunSite(runtime, addresses=RunAddresses()),
@@ -418,7 +414,7 @@ async def test_a_verification_step_waits_for_its_containers_memory_and_runs_once
     memory = ContainerMemory(runtime.find_capacity)
     board = TaskBoard()
     task_id = board.add(TaskSpec(prompt="a"))
-    verifier = Verifier(Verification(steps), lambda: (LINT,), Tasks(board, ignore), ignore)
+    verifier = Verifier(Verification(steps), lambda: (LINT,), Tasks(board, unheard), unheard)
     record = proven_on("sha256:a")
     verifier.images = StepImages(
         ContainerSite(

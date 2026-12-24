@@ -11,19 +11,13 @@ from orbit.agent.external.credentials_file import CredentialsFile
 from orbit.agent.external.environment_credentials import EnvironmentCredentials
 from orbit.protocol import Event, Notice
 from orbit.tracing import NoSpan
+from tests.config_files import write_credentials
 from tests.mcp_fakes import FakeConnector, FakeCredentials
 
 GITHUB = McpServer(command=("github-mcp-server", "stdio"), env={"TOKEN": "$GITHUB_TOKEN"})
 ROLE = Role(instructions="Work.", tools=RoleTools.model_validate({"mcp": ["github"]}))
 CODER = Caller("a1", "coder", ROLE, "/work/a1", NoSpan("a"))
 UNSET = "GITHUB_TOKEN isn't set in orbit's environment or credentials.toml."
-
-
-def write_credentials(config_dir: Path, text: str, mode: int = 0o600) -> Path:
-    path = config_dir / "credentials.toml"
-    path.write_text(text)
-    path.chmod(mode)
-    return path
 
 
 class Started:

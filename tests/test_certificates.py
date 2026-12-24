@@ -2,7 +2,6 @@ import asyncio
 import ipaddress
 import re
 import ssl
-import stat
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -36,6 +35,7 @@ from orbit.agent.external.certificates import (
 from orbit.agent.external.tls import tls_warnings
 from orbit.protocol import PROTOCOL_VERSION, CommandEnvelope, Hello, Welcome, decode_event, encode
 from tests.agent_fakes import PLANE_PARTS, host_for
+from tests.file_modes import read_mode
 from tests.server_fakes import Lines, serving_plane
 
 NAMES = ("orbit.example.com", "10.0.0.5")
@@ -311,18 +311,14 @@ def test_the_files_are_in_certs_in_the_config_directory(tmp_path: Path) -> None:
     assert certs.client_key("laptop") == tmp_path / "certs" / "clients" / "laptop-key.pem"
 
 
-def _mode(path: Path) -> int:
-    return stat.S_IMODE(path.stat().st_mode)
-
-
 def test_a_certificate_is_written_in_pem_readable_by_all_in_an_owner_only_directory(
     ca: tuple[x509.Certificate, PrivateKey], tmp_path: Path
 ) -> None:
     certs = CertsDir(tmp_path / "config")
     certs.write(certs.ca, ca[0])
     assert x509.load_pem_x509_certificate(certs.ca.read_bytes()) == ca[0]
-    assert _mode(certs.ca) == 0o644
-    assert _mode(certs.path) == 0o700
+    assert read_mode(certs.ca) == 0o644
+    assert read_mode(certs.path) == 0o700
 
 
 def test_a_key_is_written_in_unencrypted_pem_readable_by_its_owner_alone(
@@ -333,8 +329,8 @@ def test_a_key_is_written_in_unencrypted_pem_readable_by_its_owner_alone(
     loaded = load_pem_private_key(certs.client_key("laptop").read_bytes(), password=None)
     assert isinstance(loaded, ed25519.Ed25519PrivateKey)
     assert loaded.public_key() == ca[1].public_key()
-    assert _mode(certs.client_key("laptop")) == 0o600
-    assert _mode(certs.path) == _mode(certs.path / "clients") == 0o700
+    assert read_mode(certs.client_key("laptop")) == 0o600
+    assert read_mode(certs.path) == read_mode(certs.path / "clients") == 0o700
 
 
 def test_a_file_written_replaces_the_one_there_whole(
@@ -379,7 +375,7 @@ def test_files_set_aside_move_to_an_owner_only_directory_named_for_the_time(
     assert sorted(p.name for p in old.iterdir()) == ["ca.pem", "laptop.pem", "server.pem"]
     assert (old / "laptop.pem").read_text() == "laptop.pem"
     assert not any(path.exists() for path in paths)
-    assert _mode(old) == 0o700
+    assert read_mode(old) == 0o700
 
 
 def test_files_set_aside_in_the_same_second_go_to_a_directory_of_their_own(

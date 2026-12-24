@@ -29,6 +29,7 @@ from tests.merge_hold_helpers import (
     LandingTree,
     Seen,
     SetSteps,
+    list_waiting_to_merge,
     parts_of,
     reviews,
     status,
@@ -106,12 +107,6 @@ async def test_a_hold_lifting_as_a_fix_runs_lands_the_work_beneath_with_it() -> 
     assert seen.merged() == [("1", "c1"), ("2", "c2")]
     assert seen.notices() == [HELD, "Merges resumed: stress passed."]
     assert steps.runs == ["stress", "stress"]
-
-
-def waiting(session: WorkspaceHost) -> tuple[str, ...]:
-    lane = work_lane_of(session)
-    assert lane is not None
-    return lane.waiting_to_merge
 
 
 async def test_work_beneath_whose_commits_were_dropped_landed_nothing() -> None:
@@ -227,7 +222,7 @@ async def test_released_work_failing_its_recheck_after_a_rebase_landed_nothing()
     sets, holds = parts_of(session)
     sets.run("stress", "nightly")
     await eventually(lambda: not holds.held and steps.task_results == [])
-    await eventually(lambda: waiting(session) == ())
+    await eventually(lambda: list_waiting_to_merge(session) == ())
     seen.close()
     await session.close()
     assert seen.merged() == []
@@ -274,10 +269,10 @@ async def test_released_pieces_that_conflict_are_each_told_of_before_they_stop_w
     await eventually(lambda: holds.held)
     check_state_after_merges(session)
     await start(session, "Add A.", "Add B.")
-    await eventually(lambda: waiting(session) == ("1", "2"))
+    await eventually(lambda: list_waiting_to_merge(session) == ("1", "2"))
     sets, _ = parts_of(session)
     sets.run("stress", "nightly")
-    await eventually(lambda: waiting(session) == () and not holds.held)
+    await eventually(lambda: list_waiting_to_merge(session) == () and not holds.held)
     seen.close()
     await session.close()
     merges = [e for e in seen.events if isinstance(e, TaskMerged)]
@@ -291,7 +286,7 @@ async def test_released_work_failing_its_recheck_is_told_of_as_rebased_with_the_
     await waiting_in(session)
     sets, holds = parts_of(session)
     sets.run("stress", "nightly")
-    await eventually(lambda: waiting(session) == () and not holds.held)
+    await eventually(lambda: list_waiting_to_merge(session) == () and not holds.held)
     seen.close()
     await session.close()
     assert [e for e in seen.events if isinstance(e, TaskMerged)] == [

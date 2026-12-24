@@ -43,6 +43,7 @@ from tests.agent_fakes import (
     events_until,
     idle,
     local_step_images,
+    read_notices,
     run,
     send,
     session_for,
@@ -52,10 +53,6 @@ from tests.waiting import eventually
 
 KILLED = StepKilled("Killed")
 UNIT_TESTS_KILLED = "Unit tests was killed, likely out of memory"
-
-
-def notes(events: list[Event]) -> list[str]:
-    return [event.message for event in events if isinstance(event, Notice)]
 
 
 def test_the_lines_name_the_step_and_count_the_retries() -> None:
@@ -119,8 +116,8 @@ async def test_a_step_killed_once_runs_again_alone_and_the_task_passes() -> None
 
     assert steps.runs == ["Lint", "Unit tests", "Unit tests"]
     assert [task.status for task in board(events)] == ["completed"]
-    assert notes(events).count(describe_retry(STEP, 1)) == 1
-    assert describe_retry(STEP, 2) not in notes(events)
+    assert read_notices(events).count(describe_retry(STEP, 1)) == 1
+    assert describe_retry(STEP, 2) not in read_notices(events)
 
 
 async def test_a_step_killed_every_time_fails_the_task_with_no_fix() -> None:
@@ -146,7 +143,7 @@ async def test_a_step_killed_every_time_fails_the_task_with_no_fix() -> None:
     assert VerificationFinished(task_id=task.id, step=1, result="failed") in events
     assert len(launcher.launches) == 1
     assert [describe_retry(STEP, 1), describe_retry(STEP, 2)] == [
-        note for note in notes(events) if "killed" in note
+        note for note in read_notices(events) if "killed" in note
     ]
     assert replies[0].startswith(f"{UNIT_TESTS_KILLED}; the task is marked failed")
 

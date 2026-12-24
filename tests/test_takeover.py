@@ -74,6 +74,7 @@ from tests.agent_fakes import (
 )
 from tests.attach_fakes import EARLIER, stored
 from tests.connection_helpers import views_on_joining
+from tests.gated_work import BlockedRecovery
 from tests.loop_quiet import quiet_within
 from tests.naps import Naps
 from tests.waiting import eventually
@@ -680,19 +681,6 @@ async def test_a_host_given_nothing_to_recover_takes_over_with_no_recovered_note
     assert notices == [OWNED_NOTE]
     assert not session.read_only
     await session.close()
-
-
-class BlockedRecovery:
-    """Recovers nothing, but only once ``release`` is set; ``started`` is set once it's run."""
-
-    def __init__(self) -> None:
-        self.started = asyncio.Event()
-        self.release = asyncio.Event()
-
-    async def __call__(self) -> Sequence[str]:
-        self.started.set()
-        await self.release.wait()
-        return ()
 
 
 async def test_work_sent_while_taking_over_runs_after_the_work_queued_before() -> None:

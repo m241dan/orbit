@@ -31,7 +31,7 @@ from orbit.agent.domain.habitats import (
 )
 from orbit.agent.domain.merge_holds import BlockingTask
 from orbit.agent.domain.verification import VerificationStep
-from orbit.protocol import BUGS_REVIEWER, Event, TaskMerged, TaskSpec
+from orbit.protocol import BUGS_REVIEWER, TaskMerged, TaskSpec
 from orbit.tracing import NoTelemetry
 from tests.agent_fakes import (
     ROLES,
@@ -50,6 +50,7 @@ from tests.agent_fakes import (
 )
 from tests.habitat_fakes import FakeBuildRuntime, FakeCheckouts, PlacedSteps
 from tests.history_tree import ROOT, HistoryTree
+from tests.keeper_fakes import Published
 from tests.local_runtime import LOCAL_SLICE_ID
 from tests.merge_hold_helpers import NO_REVIEW
 from tests.waiting import eventually
@@ -67,14 +68,6 @@ NOW = datetime(2026, 12, 1, tzinfo=UTC)
 CRASH = BlockingTask(BUGS_REVIEWER, "1a2b3c4d", "Fix the crash", None)
 
 
-class Recording:
-    def __init__(self) -> None:
-        self.events: list[Event] = []
-
-    async def __call__(self, event: Event) -> None:
-        self.events.append(event)
-
-
 @dataclass
 class Landing:
     lane: WorkLane
@@ -82,7 +75,7 @@ class Landing:
     task_ids: list[str]
     tree: HistoryTree
     holds: MergeHolds
-    seen: Recording
+    seen: Published
 
     async def run(self) -> None:
         assert await asyncio.wait_for(self.lane.run(), 5) == "finished"
@@ -95,7 +88,7 @@ class Landing:
 
 
 async def habitat_rebuilds(
-    tree: HistoryTree, seen: Recording, origin: HabitatOrigin, config: HabitatConfig | None
+    tree: HistoryTree, seen: Published, origin: HabitatOrigin, config: HabitatConfig | None
 ) -> HabitatRebuilds:
     detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), seen))
     await detection.change(start_habitat("w1", origin, ()))
@@ -133,7 +126,7 @@ async def landing(
     origin: HabitatOrigin = DEPLOYED,
     config: HabitatConfig | None = None,
 ) -> Landing:
-    seen = Recording()
+    seen = Published()
     tree = HistoryTree(*changes)
     tree.lasting = dict(DEPLOYED_FILES)
     board = Tasks(TaskBoard(), seen)
@@ -148,7 +141,7 @@ async def landing(
     )
     verifier = Verifier(checking((), PlacedSteps()).verification, lambda: (), board, seen, tree)
     hold_parts = HoldParts(
-        board, lambda: ROLES, tree, Recording(), FakeStore(), FakeHalt(), lambda role: None, unrun
+        board, lambda: ROLES, tree, Published(), FakeStore(), FakeHalt(), lambda role: None, unrun
     )
     holds = MergeHolds((), 3, hold_parts)
     rebuilds = await habitat_rebuilds(tree, seen, origin, config) if habitats else None
@@ -428,8 +421,8 @@ def refuse_the_dockerfile(change: LandingChange) -> str | None:
     return HABITAT_DOCKERFILE_REFUSAL if HABITAT_DOCKERFILE in change.changed else None
 
 
-async def land_alone_over_refused_work(steps: Steps) -> tuple[Recording, Landed]:
-    seen = Recording()
+async def land_alone_over_refused_work(steps: Steps) -> tuple[Published, Landed]:
+    seen = Published()
     tasks = Tasks(TaskBoard(), seen)
     fix = tasks.board.add(TaskSpec(prompt="Fix the crash."))
     tree = FakeTree()

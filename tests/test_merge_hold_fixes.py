@@ -17,7 +17,6 @@ from tests.agent_fakes import (
     keeps_claiming,
     session_for,
     start,
-    work_lane_of,
 )
 from tests.merge_hold_helpers import (
     FAILED,
@@ -26,6 +25,7 @@ from tests.merge_hold_helpers import (
     LandingTree,
     Seen,
     SetSteps,
+    list_waiting_to_merge,
     parts_of,
 )
 from tests.waiting import eventually
@@ -98,18 +98,12 @@ def has_ended(session: WorkspaceHost, task_id: str) -> bool:
     return state is not None and state.status in ("gave_up", "completed")
 
 
-def waiting(session: WorkspaceHost) -> tuple[str, ...]:
-    lane = work_lane_of(session)
-    assert lane is not None
-    return lane.waiting_to_merge
-
-
 async def test_a_fix_gives_up_when_only_waiting_tasks_commits_are_left_in_the_tree() -> None:
     session = held_session(LandingTree(), "put_aside")
     await run_to_fix(session)
     fix = board_of(session).get("4")
     await session.close()
-    assert waiting(session) == ("1", "2")
+    assert list_waiting_to_merge(session) == ("1", "2")
     assert board_of(session).get("3").status == "unverified"
     assert (fix.status, fix.reason) == ("gave_up", f"Gave up: {WORK_GONE}")
 
@@ -146,9 +140,9 @@ async def run_released(session: WorkspaceHost) -> None:
     sets, holds = parts_of(session)
     await eventually(lambda: holds.held)
     await start(session, "Add A.", "Add B.")
-    await eventually(lambda: waiting(session) == ("1", "2"))
+    await eventually(lambda: list_waiting_to_merge(session) == ("1", "2"))
     sets.run("stress", "nightly")
-    await eventually(lambda: waiting(session) == () and not holds.held)
+    await eventually(lambda: list_waiting_to_merge(session) == () and not holds.held)
     await start(session, "Add C.")
     await eventually(lambda: has_ended(session, "4"))
     seen.close()

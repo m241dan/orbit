@@ -9,20 +9,20 @@ from orbit.agent.domain.endings import STOPPED_BY_YOU
 from orbit.agent.domain.runtimes import CLAUDE, Failure
 from orbit.agent.domain.usage_limits import Outages, RuntimeStop
 from orbit.protocol import AgentStarted, Event, TaskSpec, TaskStatus, TurnEndReason
-from tests.agent_fakes import Call, Script, beside_for, build_desk, claims_done, stepless
+from tests.agent_fakes import (
+    Call,
+    Script,
+    beside_for,
+    build_desk,
+    claims_done,
+    errs,
+    stepless,
+)
 from tests.lane_fakes import Gate, running
 
 OVERLOADED = 'API Error: 529 {"type":"error","error":{"type":"overloaded_error"}}'
 
 LIMIT = "You've hit your session limit · resets 6pm (UTC)"
-
-
-async def quiet(event: Event) -> None: ...
-
-
-async def errs(call: Call) -> TurnEndReason:
-    """Ends its turn in error, before it fetches its task, as the CLI does when it fails."""
-    return "error"
 
 
 class Works:

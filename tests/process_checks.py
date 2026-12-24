@@ -1,5 +1,6 @@
 import asyncio
 import contextlib
+import socket
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 
@@ -62,3 +63,11 @@ def ordinary_score() -> Iterator[None]:
         yield
     finally:
         OWN_SCORE.write_text(before)
+
+
+def is_port_open(port: int) -> bool:
+    try:
+        socket.create_connection(("127.0.0.1", port), timeout=1).close()
+    except OSError:
+        return False
+    return True

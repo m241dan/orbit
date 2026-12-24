@@ -1,7 +1,6 @@
 import errno
 import os
 import stat
-from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -16,15 +15,6 @@ from tests.os_errors import DENIED
 @pytest.fixture
 def files(tmp_path: Path) -> FallbackFiles:
     return FallbackFiles(tmp_path / "state", "w1", tmp_path / "repo" / ".git" / "orbit")
-
-
-@pytest.fixture
-def unwritable(tmp_path: Path) -> Iterator[Path]:
-    state = tmp_path / "state"
-    state.mkdir()
-    state.chmod(0o500)
-    yield state
-    state.chmod(0o700)
 
 
 def decoded(path: Path) -> list[EventEnvelope | None]:

@@ -1,10 +1,8 @@
 import asyncio
 import json
-from collections.abc import Mapping
 from typing import Any
 
 from opentelemetry.sdk._logs import ReadableLogRecord
-from opentelemetry.sdk.trace import ReadableSpan
 
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.ports import AgentLaunch
@@ -26,7 +24,7 @@ from tests.agent_fakes import (
     send,
     session_for,
 )
-from tests.telemetry_helpers import Traced
+from tests.telemetry_helpers import Traced, read_record_attributes, read_record_ids, read_span_ids
 
 
 def skill(name: str) -> Skill:
@@ -37,21 +35,8 @@ def skill(name: str) -> Skill:
 LIBRARY = SkillLibrary(skills={name: skill(name) for name in ("code-style", "security")})
 
 
-def attributes(record: ReadableLogRecord) -> Mapping[str, Any]:
-    return record.log_record.attributes or {}
-
-
 def body(record: ReadableLogRecord) -> Any:
     return json.loads(str(record.log_record.body))
-
-
-def ids(span: ReadableSpan) -> tuple[int, int]:
-    assert span.context is not None
-    return span.context.trace_id, span.context.span_id
-
-
-def record_ids(record: ReadableLogRecord) -> tuple[int | None, int | None]:
-    return record.log_record.trace_id, record.log_record.span_id
 
 
 def told(launch: AgentLaunch, skills: list[str]) -> dict[str, Any]:
@@ -82,7 +67,7 @@ async def test_a_coders_run_is_one_launch_record_under_its_process() -> None:
     assert body(record) == told(launch, ["code-style", "security"])
     assert f"You are {started.agent_id}" in body(record)["prompt"]
     assert "Be security." in body(record)["instructions"]
-    assert dict(attributes(record)) == {
+    assert dict(read_record_attributes(record)) == {
         "orbit.agent.id": started.agent_id,
         "orbit.task.id": started.task_id,
         "orbit.role": CODER,
@@ -90,7 +75,7 @@ async def test_a_coders_run_is_one_launch_record_under_its_process() -> None:
         "orbit.workspace.id": session.workspace_id,
         "orbit.session.id": launch.session_id,
     }
-    assert record_ids(record) == ids(process)
+    assert read_record_ids(record) == read_span_ids(process)
 
 
 async def test_each_planner_turn_is_a_launch_record_with_its_prompt_and_no_task() -> None:
@@ -113,9 +98,17 @@ async def test_each_planner_turn_is_a_launch_record_with_its_prompt_and_no_task(
     ]
     assert "Plan." in body(first)["prompt"]
     assert "Again." in body(second)["prompt"]
-    assert [record_ids(first), record_ids(second)] == [ids(process) for process in processes]
-    assert {attributes(first)["orbit.role"], attributes(second)["orbit.role"]} == {PLANNER}
-    assert "orbit.task.id" not in {**attributes(first), **attributes(second)}
+    assert [read_record_ids(first), read_record_ids(second)] == [
+        read_span_ids(process) for process in processes
+    ]
+    assert {
+        read_record_attributes(first)["orbit.role"],
+        read_record_attributes(second)["orbit.role"],
+    } == {PLANNER}
+    assert "orbit.task.id" not in {
+        **read_record_attributes(first),
+        **read_record_attributes(second),
+    }
 
 
 async def test_a_kiro_roles_launch_record_names_its_runtime() -> None:
@@ -130,5 +123,5 @@ async def test_a_kiro_roles_launch_record_names_its_runtime() -> None:
 
     [launch] = kiro.launches
     [record] = traced.records(RecordName.AGENT_LAUNCH)
-    assert attributes(record)["orbit.runtime"] == "kiro"
+    assert read_record_attributes(record)["orbit.runtime"] == "kiro"
     assert body(record)["prompt"] == launch.prompt

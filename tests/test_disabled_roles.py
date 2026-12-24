@@ -1,6 +1,5 @@
 import asyncio
 
-from orbit.agent.application.control_plane import ControlPlane
 from orbit.agent.application.ports import Reply
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.roles import Role
@@ -49,8 +48,6 @@ from orbit.protocol import (
 )
 from tests.agent_fakes import (
     ACCEPTED,
-    HELLO,
-    PLANE_PARTS,
     ROLES,
     SURVEYOR,
     SURVEYOR_ROLE,
@@ -81,8 +78,7 @@ from tests.agent_fakes import (
     until_idle,
     verified,
 )
-from tests.connection_helpers import say, taken
-from tests.plane_fakes import payloads
+from tests.plane_fakes import read_catalog
 
 CODE = TaskSpec(prompt="Add a flag.")
 
@@ -100,16 +96,6 @@ def disabled(role: str) -> CommandRefused:
 CODER_DISABLED = Reply("coder is disabled in this project's configuration.", is_error=True)
 
 
-async def catalog_of(host: WorkspaceHost) -> Catalog:
-    plane = ControlPlane([host], parts=PLANE_PARTS)
-    connection = plane.connect()
-    await say(connection, "hello", HELLO)
-    _, listed = payloads(taken(connection))
-    await plane.close()
-    assert isinstance(listed, Catalog)
-    return listed
-
-
 async def refusal_of(session: WorkspaceHost, command: Command) -> list[Event]:
     await send(session, command)
     return await events_until(session, of_type(CommandRefused))
@@ -121,7 +107,7 @@ def fireable(listed: Catalog) -> list[str]:
 
 async def test_with_every_role_enabled_the_catalog_lists_them_their_triggers_and_lanes() -> None:
     session, _, _ = session_for(tree=FakeTree(), review=True)
-    listed = await catalog_of(session)
+    listed = await read_catalog(session)
     assert tuple(agent.name for agent in listed.agents) == BUILT_IN_ROLE_NAMES
     assert [(trigger.name, trigger.tab) for trigger in listed.triggers] == [
         ("review", None),
@@ -139,7 +125,7 @@ async def test_with_every_role_enabled_the_catalog_lists_them_their_triggers_and
 
 async def test_one_disabled_super_lens_leaves_the_super_review_in_the_catalog() -> None:
     session, _, _ = session_for(tree=FakeTree(), review=True, roles=disabling(DRIFT_REVIEWER))
-    listed = await catalog_of(session)
+    listed = await read_catalog(session)
     assert fireable(listed)[0] == SUPER_REVIEW
     assert DRIFT_REVIEWER not in [agent.name for agent in listed.agents]
 
@@ -149,7 +135,7 @@ async def test_disabled_reviewers_and_planner_take_their_lanes_out_of_the_catalo
         PLANNER, REVIEWER, *LENS_REVIEWERS, *SUPER_LENS_REVIEWERS, *KNOWLEDGE_REVIEWERS
     )
     session, _, _ = session_for(tree=FakeTree(), review=True, roles=roles)
-    listed = await catalog_of(session)
+    listed = await read_catalog(session)
     assert [agent.name for agent in listed.agents] == [
         EXPERIMENTER,
         CODER,

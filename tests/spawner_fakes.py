@@ -3,7 +3,7 @@ from collections.abc import Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, replace
 
-from orbit.agent.application.ports import ContainerPlace, SpawnOptions
+from orbit.agent.application.ports import ContainerPlace, RunningProcess, SpawnOptions
 from orbit.agent.external.processes import Reach, spawned
 
 
@@ -58,3 +58,10 @@ class PassingSpawner:
     ) -> AbstractAsyncContextManager[asyncio.subprocess.Process]:
         self.spawns.append(Spawn(tuple(command), place, options))
         return spawn_here(("true",), replace(options, cwd="."))
+
+
+class HereSpawner:
+    def spawn(
+        self, command: Sequence[str], place: ContainerPlace, options: SpawnOptions
+    ) -> AbstractAsyncContextManager[RunningProcess]:
+        return spawn_here(command, options)

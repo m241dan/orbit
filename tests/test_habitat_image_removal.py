@@ -12,9 +12,8 @@ from orbit.agent.application.run_site import RunSite
 from orbit.agent.domain.containers import RUNNER_LABEL, WORKSPACE_LABEL
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.verification import StepFailed
-from orbit.protocol import Event
 from orbit.tracing import NoTelemetry, SpanEventName, SpanName, Telemetry
-from tests.agent_fakes import FakeStore
+from tests.agent_fakes import FakeStore, unheard
 from tests.habitat_fakes import (
     FAKE_RUNNER_ID,
     HABITAT_ID,
@@ -33,9 +32,6 @@ REBUILT_SLICE = "sha256:slice-2"
 BOOTSTRAP_SLICE = "sha256:bootstrap-slice"
 
 
-async def publish_nothing(event: Event) -> None: ...
-
-
 async def builder_of(
     runtime: FakeBuildRuntime,
     steps: PlacedSteps,
@@ -43,7 +39,7 @@ async def builder_of(
     bootstrap_slices: Collection[str] = (),
 ) -> HabitatBuilder:
     tree = tree_tracking(*TRACKED)
-    detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), publish_nothing))
+    detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), unheard))
     await detection.detect()
     site = BuilderSite(
         RunSite(runtime, addresses=RunAddresses()),

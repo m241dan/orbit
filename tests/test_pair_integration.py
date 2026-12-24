@@ -93,6 +93,7 @@ from tests.agent_fakes import (
     desk_for,
     find_no_refusal,
     session_for,
+    unheard,
 )
 from tests.habitat_fakes import (
     Answer,
@@ -1183,9 +1184,9 @@ async def test_closing_the_landings_mid_check_removes_the_checks_pod() -> None:
 
 def pairs_over(landed: Landings) -> TaskPairs:
     def find_side(workspace_id: str) -> PairSide:
-        tasks = Tasks(TaskBoard(), no_publish)
+        tasks = Tasks(TaskBoard(), unheard)
         lane = landed.served.get(workspace_id)
-        side = PairSide(workspace_id, "s1", None, "proven", tasks, no_publish, ROLES, *IDLE)
+        side = PairSide(workspace_id, "s1", None, "proven", tasks, unheard, ROLES, *IDLE)
         return replace(side, lane=lane)
 
     return TaskPairs(landed.store, find_side, parts=LandingParts(no_wait))
@@ -1288,15 +1289,10 @@ async def test_a_revision_racing_a_move_of_its_pair_keeps_its_count() -> None:
 
 
 def lane_of(tree: FakeTree) -> WorkLane:
-    tasks = Tasks(TaskBoard(), no_publish)
-    desk = desk_for(no_publish, tree=tree)
-    verifier = Verifier(
-        checking((), PlacedSteps()).verification, lambda: (), tasks, no_publish, tree
-    )
+    tasks = Tasks(TaskBoard(), unheard)
+    desk = desk_for(unheard, tree=tree)
+    verifier = Verifier(checking((), PlacedSteps()).verification, lambda: (), tasks, unheard, tree)
     return WorkLane(desk, tasks, verifier, beside_for(desk, tasks))
-
-
-async def no_publish(event: Event) -> None: ...
 
 
 async def test_a_side_without_contained_steps_takes_no_place_in_a_pod() -> None:

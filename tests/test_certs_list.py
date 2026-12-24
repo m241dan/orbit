@@ -3,31 +3,22 @@ import socket
 from pathlib import Path
 
 import pytest
-from cryptography import x509
 from typer.testing import CliRunner, Result
 
 from orbit.agent.domain.config_errors import INVALID_CONFIG
 from orbit.agent.external.certificates import CertsDir, fingerprint
-from orbit.cli import app
+from tests.certs_helpers import read_certificate, run_certs
 from tests.tls_certs import DAY, Ca, make_server
 
 runner = CliRunner()
 
 
-def _certs(config_dir: Path, *args: str) -> Result:
-    return runner.invoke(app, ["certs", *args, "--config-dir", str(config_dir)])
-
-
-def _certificate(path: Path) -> x509.Certificate:
-    return x509.load_pem_x509_certificate(path.read_bytes())
-
-
 def _expiry(path: Path) -> str:
-    return f"{_certificate(path).not_valid_after_utc:%Y-%m-%d}"
+    return f"{read_certificate(path).not_valid_after_utc:%Y-%m-%d}"
 
 
 def _fingerprint(path: Path) -> str:
-    return fingerprint(_certificate(path))
+    return fingerprint(read_certificate(path))
 
 
 def _cells(result: Result) -> list[list[str]]:
@@ -42,7 +33,7 @@ def _revoke(config_dir: Path, *fingerprints: str) -> None:
 @pytest.fixture
 def certs(config_dir: Path) -> CertsDir:
     for args in (("init", "box"), ("client", "laptop")):
-        result = _certs(config_dir, *args)
+        result = run_certs(config_dir, *args)
         assert result.exit_code == 0, result.output
     return CertsDir(config_dir)
 
@@ -50,7 +41,7 @@ def certs(config_dir: Path) -> CertsDir:
 def test_list_shows_the_ca_the_server_with_its_names_and_each_client(
     certs: CertsDir, config_dir: Path
 ) -> None:
-    result = _certs(config_dir, "list")
+    result = run_certs(config_dir, "list")
 
     assert result.exit_code == 0, result.output
     laptop = certs.client("laptop")
@@ -77,7 +68,7 @@ def test_a_client_whose_fingerprint_is_revoked_is_marked_revoked(
     certs: CertsDir, config_dir: Path
 ) -> None:
     _revoke(config_dir, _fingerprint(certs.client("laptop")))
-    result = _certs(config_dir, "list")
+    result = run_certs(config_dir, "list")
 
     assert result.exit_code == 0, result.output
     assert [cells[3] for cells in _cells(result)] == [
@@ -90,8 +81,8 @@ def test_a_client_whose_fingerprint_is_revoked_is_marked_revoked(
 def test_a_certificate_expiring_within_14_days_is_marked_expires_soon(
     certs: CertsDir, config_dir: Path
 ) -> None:
-    _certs(config_dir, "client", "phone", "--days", "10")
-    result = _certs(config_dir, "list")
+    run_certs(config_dir, "client", "phone", "--days", "10")
+    result = run_certs(config_dir, "list")
 
     assert _cells(result)[-1][:4] == [
         "client",
@@ -105,16 +96,16 @@ def test_an_expired_certificate_is_marked_expired(
     certs: CertsDir, config_dir: Path, ca: Ca
 ) -> None:
     make_server(ca, certs.path, valid_from=-30 * DAY, valid_for=20 * DAY, hosts=("box",))
-    result = _certs(config_dir, "list")
+    result = run_certs(config_dir, "list")
 
     assert result.exit_code == 0, result.output
     assert _cells(result)[1][:4] == ["server", "localhost (box)", _expiry(certs.server), "expired"]
 
 
 def test_files_set_aside_arent_listed(certs: CertsDir, config_dir: Path) -> None:
-    _certs(config_dir, "server", "orbit.example.com")
-    _certs(config_dir, "client", "laptop", "--force")
-    result = _certs(config_dir, "list")
+    run_certs(config_dir, "server", "orbit.example.com")
+    run_certs(config_dir, "client", "laptop", "--force")
+    result = run_certs(config_dir, "list")
 
     assert [cells[:2] for cells in _cells(result)] == [
         ["CA", f"orbit CA ({socket.gethostname()})"],
@@ -125,7 +116,7 @@ def test_files_set_aside_arent_listed(certs: CertsDir, config_dir: Path) -> None
 
 
 def test_without_certs_list_says_there_are_none_pointing_to_init(config_dir: Path) -> None:
-    result = _certs(config_dir, "list")
+    result = run_certs(config_dir, "list")
 
     assert result.exit_code == 0, result.output
     assert result.stdout == (
@@ -136,7 +127,7 @@ def test_without_certs_list_says_there_are_none_pointing_to_init(config_dir: Pat
 
 def test_list_with_an_invalid_config_is_refused(certs: CertsDir, config_dir: Path) -> None:
     _revoke(config_dir, "AB:CD")
-    result = _certs(config_dir, "list")
+    result = run_certs(config_dir, "list")
 
     assert result.exit_code == 2
     assert result.stderr.startswith(f"{INVALID_CONFIG}")
@@ -147,7 +138,7 @@ def test_list_with_a_certificate_that_cant_be_read_is_refused_naming_it(
     certs: CertsDir, config_dir: Path
 ) -> None:
     certs.client("laptop").write_text("not a certificate")
-    result = _certs(config_dir, "list")
+    result = run_certs(config_dir, "list")
 
     assert result.exit_code == 2
     assert result.stderr.startswith(f"Can't read {certs.client('laptop')}: it isn't a certificate")

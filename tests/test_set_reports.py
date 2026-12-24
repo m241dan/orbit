@@ -9,7 +9,6 @@ from orbit.protocol import (
     REVIEWER,
     TESTS_REVIEWER,
     Event,
-    Notice,
     TasksChanged,
     TaskState,
     TaskStatus,
@@ -27,6 +26,7 @@ from tests.agent_fakes import (
     checking,
     claims_done,
     files,
+    read_notices,
     reports,
     session_for,
     settle,
@@ -106,10 +106,6 @@ def shown(tasks: tuple[TaskState, ...]) -> list[tuple[str, str, str | None, int,
     return [(t.task.role, t.origin, t.batch, t.round, t.status) for t in tasks]
 
 
-def notices(events: list[Event]) -> list[str]:
-    return [event.message for event in events if isinstance(event, Notice)]
-
-
 async def test_a_failing_mutation_run_goes_to_the_tests_lens_and_one_merge_pass() -> None:
     session = reporting(
         Steps(True, False, True),
@@ -136,7 +132,7 @@ async def test_a_failing_mutation_run_goes_to_the_tests_lens_and_one_merge_pass(
         "Merge the findings of the mutation report at base\n\n"
         f"F1 · {TESTS_REVIEWER} · normal: Mutants survive in the parser\nWhy.\n\nAt most 5."
     )
-    assert notices(events) == []
+    assert read_notices(events) == []
 
 
 async def test_a_failing_reporting_set_no_trigger_listens_for_gives_its_notice() -> None:
@@ -148,7 +144,7 @@ async def test_a_failing_reporting_set_no_trigger_listens_for_gives_its_notice()
     )
     events = await run_until(session, "completed")
 
-    assert notices(events) == [
+    assert read_notices(events) == [
         "mutation reported: Mutation tests failed. Its output ended:\n\n1 test failed"
     ]
 
@@ -161,7 +157,7 @@ async def test_a_trigger_naming_a_set_there_is_none_of_never_listens() -> None:
     events = await run_until(session, "completed")
 
     assert [t.task.role for t in board(events)] == [CODER]
-    assert len(notices(events)) == 1
+    assert len(read_notices(events)) == 1
 
 
 MUTATION_NOTICE = "mutation reported: Mutation tests failed. Its output ended:\n\n1 test failed"
@@ -192,7 +188,7 @@ async def test_a_listening_trigger_held_back_by_not_queued_leaves_the_notice() -
     await start(session)
     events: list[Event] = []
     collecting = asyncio.ensure_future(settle(session, events))
-    await eventually(lambda: notices(events))
+    await eventually(lambda: read_notices(events))
     gate.set()
     await asyncio.wait_for(collecting, 10)
     await session.close()
@@ -201,7 +197,7 @@ async def test_a_listening_trigger_held_back_by_not_queued_leaves_the_notice() -
         (CODER, "manual", None, 0, "completed"),
         (TESTS_REVIEWER, "look", None, 0, "completed"),
     ]
-    assert notices(events) == [MUTATION_NOTICE]
+    assert read_notices(events) == [MUTATION_NOTICE]
 
 
 SMOKE = VerificationStep("Smoke tests", ("smoke",), "smoke")
@@ -228,7 +224,7 @@ async def test_a_listening_trigger_that_only_runs_another_set_leaves_the_notice(
 
     assert steps.runs == ["Lint", "Mutation tests", "Smoke tests"]
     assert [t.task.role for t in board(events)] == [CODER]
-    assert notices(events) == [MUTATION_NOTICE]
+    assert read_notices(events) == [MUTATION_NOTICE]
 
 
 async def test_a_review_rounds_trigger_queues_its_task_with_no_notice_while_reviews_run() -> None:
@@ -242,7 +238,7 @@ async def test_a_review_rounds_trigger_queues_its_task_with_no_notice_while_revi
     events = await run_until(session, "completed", "completed")
 
     assert [t.task.role for t in board(events)] == [CODER, TESTS_REVIEWER]
-    assert notices(events) == []
+    assert read_notices(events) == []
 
 
 async def test_without_reviews_a_listening_trigger_queues_its_task_with_no_notice() -> None:
@@ -256,7 +252,7 @@ async def test_without_reviews_a_listening_trigger_queues_its_task_with_no_notic
     events = await run_until(session, "completed", "completed")
 
     assert shown(board(events))[1] == (TESTS_REVIEWER, "mutation-report", None, 0, "completed")
-    assert notices(events) == []
+    assert read_notices(events) == []
 
 
 PASSED = Trigger(
@@ -278,7 +274,7 @@ async def test_a_passing_run_raises_passed_with_no_output_queuing_an_ordinary_ta
     ]
     assert tasks[1].task.prompt == "mutation passed at base.\n\nFrom passed."
     assert tasks[1].queued_as == "task"
-    assert notices(events) == []
+    assert read_notices(events) == []
 
 
 async def test_without_reviews_a_trigger_on_a_sets_end_still_queues_its_task() -> None:

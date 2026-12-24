@@ -1,15 +1,14 @@
 import asyncio
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator
 from typing import Any
 
 import pytest
-from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.trace import StatusCode
 
 from orbit.agent.application.agent_trace import AgentTracing
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.planner import PlannerChat
-from orbit.agent.application.ports import AgentLaunch, Reply, ResumeFailed
+from orbit.agent.application.ports import AgentLaunch, Reply
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.agents import Agent
@@ -34,7 +33,6 @@ from orbit.tracing import NoSpan, NoTelemetry, SpanName, Telemetry, current_span
 from tests.agent_fakes import (
     ROLES,
     ROOMY_HABITAT,
-    Call,
     FakeHost,
     ScriptedLauncher,
     build_desk,
@@ -44,11 +42,12 @@ from tests.agent_fakes import (
     events_until,
     frontend,
     idle,
+    loses_resume,
     proposes_two,
     send,
     session_for,
 )
-from tests.telemetry_helpers import Traced, traceparent_of
+from tests.telemetry_helpers import Traced, is_child_of, read_attributes, traceparent_of
 
 USAGE = Usage(input_tokens=10, output_tokens=5, cache_read_input_tokens=3, cost_usd=0.25)
 USAGE_ATTRIBUTES = {
@@ -78,16 +77,6 @@ class TurnsLauncher(ScriptedLauncher):
             if n == 0:
                 await self.scripts.pop(0)(call)
             yield TurnFinished(turn_id=turn_id, agent_id=agent.id, reason=reason, usage=USAGE)
-
-
-def attributes(span: ReadableSpan) -> Mapping[str, Any]:
-    assert span.attributes is not None
-    return span.attributes
-
-
-def child_of(child: ReadableSpan, parent: ReadableSpan) -> bool:
-    assert child.parent is not None and parent.context is not None
-    return bool(child.parent.span_id == parent.context.span_id)
 
 
 def turns_session(
@@ -129,8 +118,8 @@ async def test_a_coders_turn_is_a_span_under_its_process_carried_by_its_events()
 
     [process] = traced.spans(SpanName.AGENT_PROCESS)
     [turn] = traced.spans(SpanName.AGENT_TURN)
-    assert child_of(turn, process)
-    assert dict(attributes(turn)) == {
+    assert is_child_of(turn, process)
+    assert dict(read_attributes(turn)) == {
         "orbit.turn.id": "t1",
         "orbit.agent.id": "agent-1",
         "orbit.role": CODER,
@@ -152,11 +141,11 @@ async def test_two_turns_are_sibling_spans_in_order() -> None:
 
     [process] = traced.spans(SpanName.AGENT_PROCESS)
     first, second = sorted(traced.spans(SpanName.AGENT_TURN), key=lambda s: s.start_time or 0)
-    assert [attributes(first)["orbit.turn.id"], attributes(second)["orbit.turn.id"]] == [
+    assert [read_attributes(first)["orbit.turn.id"], read_attributes(second)["orbit.turn.id"]] == [
         "t1",
         "t2",
     ]
-    assert child_of(first, process) and child_of(second, process)
+    assert is_child_of(first, process) and is_child_of(second, process)
     assert (first.end_time or 0) <= (second.start_time or 0)
 
 
@@ -187,9 +176,9 @@ def test_a_turn_open_as_its_process_is_killed_ends_unfinished_before_it() -> Non
 
     [process_span] = traced.spans(SpanName.AGENT_PROCESS)
     [turn] = traced.spans(SpanName.AGENT_TURN)
-    assert attributes(process_span)["orbit.agent.exit_reason"] == "killed"
-    assert attributes(turn)["orbit.turn.reason"] == "unfinished"
-    assert "gen_ai.usage.input_tokens" not in attributes(turn)
+    assert read_attributes(process_span)["orbit.agent.exit_reason"] == "killed"
+    assert read_attributes(turn)["orbit.turn.reason"] == "unfinished"
+    assert "gen_ai.usage.input_tokens" not in read_attributes(turn)
     assert (turn.end_time or 0) <= (process_span.end_time or 0)
 
 
@@ -206,8 +195,8 @@ def test_a_turn_finished_in_error_is_a_failed_span() -> None:
             pass
 
     [turn] = traced.spans(SpanName.AGENT_TURN)
-    assert attributes(turn)["orbit.turn.reason"] == "error"
-    assert "gen_ai.usage.input_tokens" not in attributes(turn)
+    assert read_attributes(turn)["orbit.turn.reason"] == "error"
+    assert "gen_ai.usage.input_tokens" not in read_attributes(turn)
     assert turn.status.status_code is StatusCode.ERROR
 
 
@@ -225,7 +214,7 @@ def test_a_turn_started_while_another_is_open_ends_that_one_unfinished() -> None
             pass
 
     reasons = {
-        attributes(span)["orbit.turn.id"]: attributes(span)["orbit.turn.reason"]
+        read_attributes(span)["orbit.turn.id"]: read_attributes(span)["orbit.turn.reason"]
         for span in traced.spans(SpanName.AGENT_TURN)
     }
     assert reasons == {"t1": "unfinished", "t2": "completed"}
@@ -243,7 +232,7 @@ def test_a_turn_finished_for_another_turn_leaves_the_open_turn_open() -> None:
             assert span is not process.span
 
     [turn] = traced.spans(SpanName.AGENT_TURN)
-    assert attributes(turn)["orbit.turn.reason"] == "unfinished"
+    assert read_attributes(turn)["orbit.turn.reason"] == "unfinished"
 
 
 def test_without_telemetry_the_current_span_in_a_turn_is_the_turns_no_op_span() -> None:
@@ -284,14 +273,10 @@ async def test_a_planner_turns_agent_turn_nests_under_its_process() -> None:
 
     [process] = traced.spans(SpanName.AGENT_PROCESS)
     [turn] = traced.spans(SpanName.AGENT_TURN)
-    assert child_of(turn, process)
-    assert attributes(turn)["orbit.role"] == PLANNER
-    assert attributes(turn)["orbit.turn.reason"] == "completed"
-    assert attributes(turn)["gen_ai.usage.input_tokens"] == 10
-
-
-async def resume_lost(call: Call) -> TurnEndReason:
-    raise ResumeFailed("No conversation found with session ID: saved-1")
+    assert is_child_of(turn, process)
+    assert read_attributes(turn)["orbit.role"] == PLANNER
+    assert read_attributes(turn)["orbit.turn.reason"] == "completed"
+    assert read_attributes(turn)["gen_ai.usage.input_tokens"] == 10
 
 
 async def test_a_planner_turn_started_fresh_after_a_failed_resume_has_its_own_turn_span() -> None:
@@ -305,7 +290,7 @@ async def test_a_planner_turn_started_fresh_after_a_failed_resume_has_its_own_tu
             )
 
     desk, launcher = build_desk(publish, telemetry=traced.telemetry)
-    launcher.planner_turns = [resume_lost, chats]
+    launcher.planner_turns = [loses_resume, chats]
     launcher.planner_usages = [USAGE]
 
     chat = PlannerChat(desk, Tasks(TaskBoard(), publish), lambda: ())
@@ -313,7 +298,7 @@ async def test_a_planner_turn_started_fresh_after_a_failed_resume_has_its_own_tu
     assert await chat.answer("Carry on.", Settings()) == "completed"
 
     _, fresh = sorted(traced.spans(SpanName.AGENT_PROCESS), key=lambda s: s.start_time or 0)
-    [turn] = [span for span in traced.spans(SpanName.AGENT_TURN) if child_of(span, fresh)]
-    assert attributes(turn)["orbit.turn.reason"] == "completed"
-    assert {k: attributes(turn)[k] for k in USAGE_ATTRIBUTES} == USAGE_ATTRIBUTES
+    [turn] = [span for span in traced.spans(SpanName.AGENT_TURN) if is_child_of(span, fresh)]
+    assert read_attributes(turn)["orbit.turn.reason"] == "completed"
+    assert {k: read_attributes(turn)[k] for k in USAGE_ATTRIBUTES} == USAGE_ATTRIBUTES
     assert finishing == [traceparent_of(turn)]

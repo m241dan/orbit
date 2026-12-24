@@ -46,6 +46,7 @@ from tests.agent_fakes import (
     board,
     board_of,
     build_desk,
+    claims_done,
     events_until,
     idle,
     keeps_claiming,
@@ -299,12 +300,6 @@ class ChangesSinceStart(FakeChangedPaths):
     async def __call__(self, root: str, before: str, after: str) -> ListedPaths:
         self.asked.append((root, before, after))
         return TASK_CHANGES if before == "t0" else ["src/a.py"]
-
-
-async def claims_done(call: Call) -> TurnEndReason:
-    await call("get_task")
-    await call("complete_task", summary="done")
-    return "completed"
 
 
 def path_session(steps: Steps, changed: FakeChangedPaths, *scripts: Script) -> WorkspaceHost:

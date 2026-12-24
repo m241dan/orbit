@@ -12,7 +12,7 @@ from orbit.agent.domain.reviews import (
     ReviewPlanner,
 )
 from orbit.agent.domain.triggers import Trigger
-from orbit.protocol import CODER, REVIEWER, AgentStarted, Event, TaskSpec, TaskState
+from orbit.protocol import CODER, REVIEWER, AgentStarted, TaskSpec, TaskState
 from orbit.tracing import NoSpan, SpanName
 from tests.agent_fakes import (
     TRIGGERS,
@@ -24,6 +24,7 @@ from tests.agent_fakes import (
     session_for,
     settle,
     start,
+    unheard,
 )
 from tests.telemetry_helpers import Traced
 
@@ -121,13 +122,10 @@ def named(span: ReadableSpan, attribute: str) -> str:
     return value
 
 
-async def quiet(event: Event) -> None: ...
-
-
 async def test_a_review_lane_firing_its_agents_triggers_leaves_other_lanes_tasks_waiting() -> None:
     document = LOOK.model_copy(update={"role": CODER, "prompt": "Document {commit}"})
-    desk = desk_for(quiet, tree=FakeTree(), triggers={"document": document})
-    tasks = Tasks(TaskBoard(), quiet)
+    desk = desk_for(unheard, tree=FakeTree(), triggers={"document": document})
+    tasks = Tasks(TaskBoard(), unheard)
     planner = ReviewPlanner(ReviewLimits())
     lane = ReviewLane(desk, tasks, planner, review_hooks_for(desk, tasks))
     landed = TaskState(id="1", task=TaskSpec(prompt="Add a flag."), status="completed")

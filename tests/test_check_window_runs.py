@@ -29,6 +29,7 @@ from tests.agent_fakes import (
     Steps,
     build_desk,
     local_step_images,
+    unheard,
 )
 from tests.loop_quiet import quiet_within
 
@@ -60,10 +61,6 @@ class WorkTree(FakeTree):
         return " ".join([self.content, *sorted(self.created - ignored)])
 
 
-async def ignore(event: Event) -> None:
-    return None
-
-
 async def checks_then_claims(call: Call) -> TurnEndReason:
     await call("get_task")
     await call("run_check", step=STEP.name)
@@ -74,12 +71,12 @@ async def checks_then_claims(call: Call) -> TurnEndReason:
 async def window_after(
     verification: Verification, tree: FakeTree | None = None, *stream: Event
 ) -> CheckWindow:
-    desk, launcher = build_desk(ignore, checks_then_claims, task_checks=(STEP,))
+    desk, launcher = build_desk(unheard, checks_then_claims, task_checks=(STEP,))
     launcher.streams = [stream]
     board = TaskBoard()
     task_id = board.add(TaskSpec(prompt="a"))
-    tasks = Tasks(board, ignore)
-    verifier = Verifier(verification, lambda: (STEP,), tasks, ignore, tree)
+    tasks = Tasks(board, unheard)
+    verifier = Verifier(verification, lambda: (STEP,), tasks, unheard, tree)
     verifier.images = local_step_images()
     agent_run = AgentRun(task_id, tasks, verifier, desk)
     await asyncio.wait_for(agent_run.run(NotTaken(), ".", place=RUN_PLACE), 5)
@@ -238,15 +235,15 @@ def build_test_run(
     runner: Steps | HangsFirstBuild | HoldsFirstTest,
     tree: WorkTree,
     stream: tuple[Event, ...] = BUILD_TEST_BUILD,
-    publish: Publish = ignore,
+    publish: Publish = unheard,
 ) -> AgentRun:
     desk, launcher = build_desk(publish, script, task_checks=(BUILD, TEST))
     launcher.streams = [stream]
     board = TaskBoard()
     task_id = board.add(TaskSpec(prompt="a"))
-    tasks = Tasks(board, ignore)
+    tasks = Tasks(board, unheard)
     verification = Verification(runner, tree.write_tree)
-    verifier = Verifier(verification, lambda: (BUILD, TEST), tasks, ignore, tree)
+    verifier = Verifier(verification, lambda: (BUILD, TEST), tasks, unheard, tree)
     verifier.images = local_step_images()
     return AgentRun(task_id, tasks, verifier, desk)
 
@@ -435,11 +432,11 @@ async def test_a_check_naming_a_non_string_step_is_refused_and_its_ticket_retire
         await call("complete_task", summary="done")
         return "completed"
 
-    desk, _ = build_desk(ignore, checks_a_number, task_checks=(NUMBERED,))
+    desk, _ = build_desk(unheard, checks_a_number, task_checks=(NUMBERED,))
     board = TaskBoard()
     task_id = board.add(TaskSpec(prompt="a"))
-    tasks = Tasks(board, ignore)
-    verifier = Verifier(Verification(Steps(True)), lambda: (NUMBERED,), tasks, ignore)
+    tasks = Tasks(board, unheard)
+    verifier = Verifier(Verification(Steps(True)), lambda: (NUMBERED,), tasks, unheard)
     verifier.images = local_step_images()
     agent_run = AgentRun(task_id, tasks, verifier, desk)
     await asyncio.wait_for(agent_run.run(NotTaken(), ".", place=RUN_PLACE), 5)
@@ -456,11 +453,11 @@ async def test_a_claim_with_a_non_string_summary_claims_an_empty_summary_tickete
         await call("complete_task", summary=5)
         return "completed"
 
-    desk, _ = build_desk(ignore, claims_a_number, task_checks=(STEP,))
+    desk, _ = build_desk(unheard, claims_a_number, task_checks=(STEP,))
     board = TaskBoard()
     task_id = board.add(TaskSpec(prompt="a"))
-    tasks = Tasks(board, ignore)
-    verifier = Verifier(Verification(Steps(True)), lambda: (STEP,), tasks, ignore)
+    tasks = Tasks(board, unheard)
+    verifier = Verifier(Verification(Steps(True)), lambda: (STEP,), tasks, unheard)
     verifier.images = local_step_images()
     agent_run = AgentRun(task_id, tasks, verifier, desk)
     outcome = await asyncio.wait_for(agent_run.run(NotTaken(), ".", place=RUN_PLACE), 5)

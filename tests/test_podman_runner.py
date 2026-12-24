@@ -60,6 +60,7 @@ from orbit.agent.external.podman_runner import (
     PodmanRunner,
     RunnerSettings,
 )
+from tests.fake_podman import is_group_live
 from tests.waiting import eventually
 
 FAKE_PODMAN = Path(__file__).parent / "fake_podman.py"
@@ -397,14 +398,6 @@ async def test_leaving_exec_with_the_command_running_kills_it_in_the_container(
     assert kill == list(build_signal_arguments("own", signal.SIGKILL, pid_file))
 
 
-def group_running(group: int) -> bool:
-    try:
-        os.killpg(group, 0)
-    except ProcessLookupError:
-        return False
-    return True
-
-
 async def test_leaving_exec_after_killing_the_relay_kills_the_command_and_the_client(
     tmp_path: Path,
 ) -> None:
@@ -414,13 +407,13 @@ async def test_leaving_exec_after_killing_the_relay_kills_the_command_and_the_cl
         await eventually(lambda: len(calls(scenario)) == 2)
         process.kill()
         await asyncio.wait_for(process.wait(), 10)
-        assert group_running(process.pid)
+        assert is_group_live(process.pid)
 
     argv = calls(scenario)[1]["argv"]
     pid_file = argv[argv.index(RECORD_PID) + 1]
     kill = calls(scenario)[2]["argv"]
     assert kill == list(build_signal_arguments("own", signal.SIGKILL, pid_file))
-    await eventually(lambda: not group_running(process.pid))
+    await eventually(lambda: not is_group_live(process.pid))
 
 
 def is_process_live(pid: int) -> bool:
@@ -460,7 +453,7 @@ async def test_leaving_exec_after_the_command_finished_leaves_no_relay_group(
         await asyncio.wait_for(process.communicate(), 10)
 
     assert process.returncode == 0
-    assert not group_running(process.pid)
+    assert not is_group_live(process.pid)
 
 
 async def test_a_failed_kill_on_leaving_exec_is_let_be(tmp_path: Path) -> None:

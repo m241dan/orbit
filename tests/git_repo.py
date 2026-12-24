@@ -77,3 +77,18 @@ def rmtree_stopping_partway(path: str | os.PathLike[str]) -> None:
 async def started(pidfile: Path) -> int:
     await eventually(lambda: pidfile.exists() and pidfile.read_text().strip())
     return int(pidfile.read_text())
+
+
+@pytest.fixture
+def git_identity(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{name}_NAME", "Orbit")
+        monkeypatch.setenv(f"GIT_{name}_EMAIL", "orbit@example.com")
+
+
+def clone_repository(tmp_path: Path) -> Path:
+    clone = tmp_path / "clones" / "proj"
+    git(tmp_path, "clone", "-q", str(bare_repository(tmp_path)), str(clone))
+    git(clone, "config", "user.name", "Test")
+    git(clone, "config", "user.email", "test@example.com")
+    return clone

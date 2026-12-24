@@ -1,7 +1,5 @@
 import os
-import ssl
 from collections.abc import Sequence
-from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -35,6 +33,7 @@ from orbit.protocol.habitats import (
     word_confirm_refusal,
     word_habitat_refusal,
 )
+from tests.cli_fakes import Joined
 from tests.overview_fakes import (
     REPOSITORY,
     WORKSPACE,
@@ -69,21 +68,6 @@ def viewing_habitat(shown: HabitatChanged | None) -> Any:
 
 def _habitat(*args: str) -> Result:
     return runner.invoke(app, ["habitat", *args])
-
-
-@dataclass
-class Joined:
-    connection: FakeConnection
-    urls: list[str] = field(default_factory=list)
-
-    async def accepts(
-        self, url: str, token: str | None, ssl_context: ssl.SSLContext | None = None
-    ) -> bool:
-        return True
-
-    def open_session(self, url: str, joining: Any) -> FakeConnection:
-        self.urls.append(url)
-        return self.connection
 
 
 @pytest.fixture

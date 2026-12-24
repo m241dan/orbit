@@ -24,8 +24,7 @@ from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.step_images import DigestSteps
 from orbit.agent.domain.verification import StepFailed, StepOutcome, VerificationStep
 from orbit.agent.external.mcp_host import is_never_issued, list_every_tool
-from orbit.protocol import Event
-from tests.agent_fakes import UNBOUND, FailingHost, FakeHost, UnboundHost, agents_for
+from tests.agent_fakes import UNBOUND, FailingHost, FakeHost, UnboundHost, agents_for, unheard
 from tests.habitat_fakes import GATEWAY_URL, FakeBuildRuntime, FakeCheckouts, PlacedSteps
 
 PROXY_ENV = {
@@ -51,14 +50,11 @@ class PortedHost(FakeHost):
         return HOST_URL
 
 
-async def ignore(event: Event) -> None: ...
-
-
 def make_desk(
     gateway: GatewayLink | None, host: FakeHost, roles: Mapping[str, Role] | None = None
 ) -> AgentDesk:
     agents, _ = agents_for(host=host, roles=dict(roles or {}), root="/work/root", gateway=gateway)
-    return AgentDesk(agents, ignore)
+    return AgentDesk(agents, unheard)
 
 
 async def test_the_gateway_is_asked_for_the_hosts_port_and_the_workspace() -> None:

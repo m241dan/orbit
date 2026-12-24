@@ -29,13 +29,13 @@ from tests.agent_fakes import (
     ROLES,
     ROOMY_HABITAT,
     WORKSPACE,
-    Call,
     Script,
     ScriptedLauncher,
     build_desk,
     chats,
     close,
     events_until,
+    fails_to_start,
     gated_planner,
     hangs,
     idle,
@@ -43,7 +43,7 @@ from tests.agent_fakes import (
     send,
     session_for,
 )
-from tests.telemetry_helpers import Traced
+from tests.telemetry_helpers import Traced, is_child_of, read_attributes
 from tests.waiting import eventually
 
 ON_OPUS = {**ROLES, PLANNER: ROLES[PLANNER].model_copy(update={"model": "opus"})}
@@ -57,16 +57,6 @@ TURN_COST = Usage(
 )
 
 _END_REASON = "orbit.planner.end_reason"
-
-
-def attributes(span: ReadableSpan) -> Mapping[str, Any]:
-    assert span.attributes is not None
-    return span.attributes
-
-
-def child_of(child: ReadableSpan, parent: ReadableSpan) -> bool:
-    assert child.parent is not None and parent.context is not None
-    return bool(child.parent.span_id == parent.context.span_id)
 
 
 def traced_plane(
@@ -86,11 +76,9 @@ async def planned(plane: ControlPlane) -> None:
 
 def messages(traced: Traced) -> list[ReadableSpan]:
     commands = traced.spans(SpanName.COMMAND)
-    return [span for span in commands if attributes(span)["orbit.command.type"] == "send_message"]
-
-
-async def fails(call: Call) -> TurnEndReason:
-    raise RuntimeError("Could not start 'claude'.")
+    return [
+        span for span in commands if read_attributes(span)["orbit.command.type"] == "send_message"
+    ]
 
 
 async def test_a_turn_is_a_child_of_its_message_with_its_model_cost_and_end_reason() -> None:
@@ -102,8 +90,8 @@ async def test_a_turn_is_a_child_of_its_message_with_its_model_cost_and_end_reas
 
     [message] = messages(traced)
     [turn] = traced.spans(SpanName.PLANNER_TURN)
-    assert child_of(turn, message)
-    assert dict(attributes(turn)) == {
+    assert is_child_of(turn, message)
+    assert dict(read_attributes(turn)) == {
         "orbit.workspace.id": WORKSPACE,
         "orbit.session.id": "session-1",
         "gen_ai.request.model": "opus",
@@ -125,8 +113,8 @@ async def test_a_turn_on_the_clis_default_model_names_none() -> None:
     await close(plane)
 
     [turn] = traced.spans(SpanName.PLANNER_TURN)
-    assert "gen_ai.request.model" not in attributes(turn)
-    assert attributes(turn)["orbit.cost.usd"] == 0.0
+    assert "gen_ai.request.model" not in read_attributes(turn)
+    assert read_attributes(turn)["orbit.cost.usd"] == 0.0
 
 
 async def test_each_turn_counts_the_drafts_it_proposed() -> None:
@@ -137,7 +125,7 @@ async def test_each_turn_counts_the_drafts_it_proposed() -> None:
     await close(plane)
 
     turns = sorted(traced.spans(SpanName.PLANNER_TURN), key=lambda span: span.start_time or 0)
-    assert [attributes(turn)["orbit.planner.drafts"] for turn in turns] == [2, 0]
+    assert [read_attributes(turn)["orbit.planner.drafts"] for turn in turns] == [2, 0]
 
 
 async def test_a_cancelled_turn_ends_cancelled() -> None:
@@ -150,18 +138,18 @@ async def test_a_cancelled_turn_ends_cancelled() -> None:
     await close(plane)
 
     [turn] = traced.spans(SpanName.PLANNER_TURN)
-    assert attributes(turn)[_END_REASON] == "cancelled"
+    assert read_attributes(turn)[_END_REASON] == "cancelled"
     assert turn.status.status_code is StatusCode.UNSET
 
 
 async def test_a_turn_that_fails_has_the_error_status_and_ends_in_error() -> None:
     traced = Traced()
-    plane, _ = traced_plane(traced, fails)
+    plane, _ = traced_plane(traced, fails_to_start)
     await planned(plane)
     await close(plane)
 
     [turn] = traced.spans(SpanName.PLANNER_TURN)
-    assert attributes(turn)[_END_REASON] == "error"
+    assert read_attributes(turn)[_END_REASON] == "error"
     assert turn.status.status_code is StatusCode.ERROR
     assert turn.status.description == "Could not start 'claude'."
     assert [event.name for event in turn.events] == ["exception"]
@@ -175,7 +163,7 @@ async def test_a_turn_the_cli_ends_in_error_has_the_error_status_with_its_messag
     await close(plane)
 
     [turn] = traced.spans(SpanName.PLANNER_TURN)
-    assert attributes(turn)[_END_REASON] == "error"
+    assert read_attributes(turn)[_END_REASON] == "error"
     assert turn.status.status_code is StatusCode.ERROR
     assert turn.status.description == "API Error: 529 Overloaded"
 
@@ -193,7 +181,7 @@ async def test_a_message_refused_as_busy_starts_no_turn() -> None:
 
     first, _ = sorted(messages(traced), key=lambda span: span.start_time or 0)
     [turn] = traced.spans(SpanName.PLANNER_TURN)
-    assert child_of(turn, first)
+    assert is_child_of(turn, first)
 
 
 async def test_a_turn_cancelled_again_as_it_ends_still_ends_cancelled() -> None:
@@ -222,7 +210,7 @@ async def test_a_turn_cancelled_again_as_it_ends_still_ends_cancelled() -> None:
         await answering
 
     [turn] = traced.spans(SpanName.PLANNER_TURN)
-    assert attributes(turn)[_END_REASON] == "cancelled"
+    assert read_attributes(turn)[_END_REASON] == "cancelled"
 
 
 def started_turn(model: str | None) -> Mapping[str, Any]:
@@ -233,7 +221,7 @@ def started_turn(model: str | None) -> Mapping[str, Any]:
         pass
 
     [turn] = traced.spans(SpanName.PLANNER_TURN)
-    return attributes(turn)
+    return read_attributes(turn)
 
 
 def test_a_turn_on_no_known_model_starts_with_its_workspace_and_session_alone() -> None:

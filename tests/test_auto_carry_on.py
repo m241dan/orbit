@@ -19,20 +19,19 @@ from orbit.protocol import (
     SendMessage,
     SetPlannerDepth,
     TaskSpec,
-    TurnEndReason,
 )
 from tests.agent_fakes import (
     ROLES,
-    Call,
-    Script,
     ScriptedLauncher,
     board_of,
     chats,
     claims_done,
     events_until,
+    fails_with,
     gated_planner,
     idle,
     proposes_two,
+    read_notices,
     run,
     send,
     session_for,
@@ -74,24 +73,12 @@ class Clock:
         return LimitPause(now=lambda: self.now, sleep=self.sleep)
 
 
-def notes(events: list[Event]) -> list[str]:
-    return [event.message for event in events if isinstance(event, Notice)]
-
-
 def said(message: str) -> Callable[[Event], bool]:
     return lambda event: isinstance(event, Notice) and event.message == message
 
 
 def planner_launches(launcher: ScriptedLauncher) -> int:
     return sum(launch.agent.role == PLANNER for launch in launcher.launches)
-
-
-def fails(launcher: ScriptedLauncher, message: str) -> Script:
-    async def script(call: Call) -> TurnEndReason:
-        launcher.turn_errors.append(message)
-        return "error"
-
-    return script
 
 
 async def cut_off(
@@ -114,12 +101,12 @@ async def test_a_limited_auto_turn_carries_on_at_the_reset_and_its_drafts_then_r
     waiting = (
         "The planner hit Claude's usage limit; it carries on by itself at Wed 21 Oct 18:00 UTC."
     )
-    assert waiting in notes(events)
+    assert waiting in read_notices(events)
     assert {state.status for state in board_of(session).tasks} == {"draft"}
     clock.move_to(RESET)
     events = await events_until(session, idle())
-    assert CARRYING_ON_NOTE in notes(events)
-    assert "Accepted 2 tasks and started the run." in notes(events)
+    assert CARRYING_ON_NOTE in read_notices(events)
+    assert "Accepted 2 tasks and started the run." in read_notices(events)
     assert {state.status for state in board_of(session).tasks} == {"completed"}
     assert launcher.launches[-3].prompt.endswith(
         "Your last turn was cut off by the usage limit; carry on from where you stopped."
@@ -138,7 +125,7 @@ async def test_resetting_the_planners_conversation_drops_the_wait_and_its_drafts
     assert {state.status for state in board_of(session).tasks} == {"draft"}
     await send(session, SendMessage(agent=PLANNER, text="Anything else?"))
     events = await events_until(session, idle(PLANNER))
-    assert ACCEPTED not in notes(events)
+    assert ACCEPTED not in read_notices(events)
     assert {state.status for state in board_of(session).tasks} == {"draft"}
     await session.close()
 
@@ -156,7 +143,7 @@ async def test_resetting_the_planner_drops_a_carry_on_waiting_for_its_lane() -> 
     events = await events_until(session, idle(PLANNER))
     await settled()
     assert not any(CARRY_ON_TEXT in launch.prompt for launch in launcher.launches)
-    assert ACCEPTED not in notes(events)
+    assert ACCEPTED not in read_notices(events)
     assert {state.status for state in board_of(session).tasks} == {"draft"}
     await session.close()
 
@@ -167,8 +154,8 @@ async def test_resetting_another_roles_conversation_leaves_the_wait() -> None:
     await send(session, ResetConversation(agent=EXPERIMENTER))
     clock.move_to(RESET)
     events = await events_until(session, idle())
-    assert CARRYING_ON_NOTE in notes(events)
-    assert "Accepted 2 tasks and started the run." in notes(events)
+    assert CARRYING_ON_NOTE in read_notices(events)
+    assert "Accepted 2 tasks and started the run." in read_notices(events)
     await session.close()
 
 
@@ -235,7 +222,7 @@ async def test_switching_the_session_drops_the_wait() -> None:
 async def test_a_planner_outage_after_a_runs_on_its_runtime_waits_on_the_shared_backoff() -> None:
     clock = Clock()
     session, _, launcher = session_for(pause=clock.pause)
-    launcher.scripts.append(fails(launcher, OVERLOADED))
+    launcher.scripts.append(fails_with(launcher, OVERLOADED))
     await run(session, TaskSpec(prompt="Code it."))
     launcher.planner_turns = [proposes_two]
     launcher.planner_errors = [OVERLOADED]
@@ -244,5 +231,5 @@ async def test_a_planner_outage_after_a_runs_on_its_runtime_waits_on_the_shared_
     events = await events_until(session, idle(PLANNER))
     at = word_time(START + outage_delay(1))
     waiting = f"Claude's API isn't answering; the planner carries on by itself at {at}."
-    assert waiting in notes(events)
+    assert waiting in read_notices(events)
     await session.close()

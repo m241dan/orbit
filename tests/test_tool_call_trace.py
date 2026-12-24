@@ -21,20 +21,10 @@ from orbit.protocol import (
     TurnStarted,
 )
 from orbit.tracing import NoSpan, NoTelemetry, SpanName, current_span
-from tests.telemetry_helpers import Traced, traceparent_of
+from tests.telemetry_helpers import Traced, is_child_of, read_attributes, traceparent_of
 
 AGENT = Agent(id="agent-1", role=CODER, task_id="t", token="token-1")
 KIRO_SHELL = Path(__file__).parent / "fixtures" / "kiro" / "acp" / "shell.jsonl"
-
-
-def attributes(span: ReadableSpan) -> Mapping[str, Any]:
-    assert span.attributes is not None
-    return span.attributes
-
-
-def child_of(child: ReadableSpan, parent: ReadableSpan) -> bool:
-    assert child.parent is not None and parent.context is not None
-    return bool(child.parent.span_id == parent.context.span_id)
 
 
 def started(
@@ -85,8 +75,8 @@ def test_a_failed_tool_call_is_a_failed_span_under_its_turn_carried_by_its_event
 
     [turn] = traced.spans(SpanName.AGENT_TURN)
     [call] = traced.spans(SpanName.TOOL_CALL)
-    assert child_of(call, turn)
-    assert dict(attributes(call)) == {
+    assert is_child_of(call, turn)
+    assert dict(read_attributes(call)) == {
         "gen_ai.operation.name": "execute_tool",
         "gen_ai.tool.name": "Bash",
         "gen_ai.tool.call.id": "c1",
@@ -112,8 +102,8 @@ def test_a_successful_tool_call_comes_out_ok_without_an_error() -> None:
         publish(traced, process, [TURN_STARTED, started("c1"), finished("c1"), TURN_FINISHED])
 
     [call] = traced.spans(SpanName.TOOL_CALL)
-    assert attributes(call)["orbit.tool.outcome"] == "ok"
-    assert "error.type" not in attributes(call)
+    assert read_attributes(call)["orbit.tool.outcome"] == "ok"
+    assert "error.type" not in read_attributes(call)
     assert call.status.status_code is StatusCode.UNSET
 
 
@@ -126,7 +116,7 @@ def test_a_tool_call_open_when_its_turn_finishes_ends_unfinished_before_the_turn
 
     [turn] = traced.spans(SpanName.AGENT_TURN)
     [call] = traced.spans(SpanName.TOOL_CALL)
-    assert attributes(call)["orbit.tool.outcome"] == "unfinished"
+    assert read_attributes(call)["orbit.tool.outcome"] == "unfinished"
     assert (call.end_time or 0) <= (turn.end_time or 0)
 
 
@@ -143,8 +133,8 @@ def test_a_tool_call_open_when_its_process_is_killed_ends_unfinished() -> None:
 
     [process_span] = traced.spans(SpanName.AGENT_PROCESS)
     [call] = traced.spans(SpanName.TOOL_CALL)
-    assert child_of(call, process_span)
-    assert attributes(call)["orbit.tool.outcome"] == "unfinished"
+    assert is_child_of(call, process_span)
+    assert read_attributes(call)["orbit.tool.outcome"] == "unfinished"
     assert (call.end_time or 0) <= (process_span.end_time or 0)
 
 
@@ -219,9 +209,10 @@ def test_two_tool_calls_in_flight_each_end_with_their_own_finish() -> None:
         )
 
     calls = {
-        attributes(span)["gen_ai.tool.call.id"]: span for span in traced.spans(SpanName.TOOL_CALL)
+        read_attributes(span)["gen_ai.tool.call.id"]: span
+        for span in traced.spans(SpanName.TOOL_CALL)
     }
-    assert {k: attributes(v)["orbit.tool.outcome"] for k, v in calls.items()} == {
+    assert {k: read_attributes(v)["orbit.tool.outcome"] for k, v in calls.items()} == {
         "c1": "ok",
         "c2": "error",
     }
@@ -242,7 +233,7 @@ def test_a_tool_call_keeps_its_arguments_and_output_off_the_span() -> None:
         publish(traced, process, [TURN_STARTED, started("c1"), finished("c1"), TURN_FINISHED])
 
     [call] = traced.spans(SpanName.TOOL_CALL)
-    values = [str(value) for value in attributes(call).values()]
+    values = [str(value) for value in read_attributes(call).values()]
     assert not any("pytest" in value or "secret" in value for value in values)
 
 
@@ -259,7 +250,7 @@ def traced_call(event: ToolCallStarted) -> ReadableSpan:
 def test_a_shell_tool_call_names_the_program_its_command_runs(name: str) -> None:
     call = traced_call(started("c1", name, arguments={"command": "git push"}))
 
-    assert attributes(call)["orbit.tool.program"] == "git"
+    assert read_attributes(call)["orbit.tool.program"] == "git"
 
 
 def kiro_shell_call() -> dict[str, Any]:
@@ -278,13 +269,13 @@ def test_a_kiro_shell_call_names_the_program_its_command_runs() -> None:
 
     call = traced_call(event)
 
-    assert attributes(call)["orbit.tool.program"] == "echo"
+    assert read_attributes(call)["orbit.tool.program"] == "echo"
 
 
 def test_a_tool_call_to_another_tool_names_no_program() -> None:
     call = traced_call(started("c1", "Read", arguments={"command": "git push"}))
 
-    assert "orbit.tool.program" not in attributes(call)
+    assert "orbit.tool.program" not in read_attributes(call)
 
 
 @pytest.mark.parametrize("arguments", [{}, {"command": ["git", "push"]}, {"command": "X=1"}])
@@ -293,7 +284,7 @@ def test_a_shell_tool_call_without_a_program_in_its_command_names_none(
 ) -> None:
     call = traced_call(started("c1", "Bash", arguments=arguments))
 
-    assert "orbit.tool.program" not in attributes(call)
+    assert "orbit.tool.program" not in read_attributes(call)
 
 
 def test_without_telemetry_a_tool_calls_events_are_published_under_its_no_op_span() -> None:
@@ -321,8 +312,8 @@ def test_a_repeated_tool_call_start_ends_the_earlier_call_unfinished() -> None:
 
     [turn] = traced.spans(SpanName.AGENT_TURN)
     first, second = traced.spans(SpanName.TOOL_CALL)
-    assert attributes(first)["orbit.tool.outcome"] == "unfinished"
-    assert attributes(second)["orbit.tool.outcome"] == "ok"
+    assert read_attributes(first)["orbit.tool.outcome"] == "unfinished"
+    assert read_attributes(second)["orbit.tool.outcome"] == "ok"
     assert all((call.end_time or 0) <= (turn.end_time or 0) for call in (first, second))
 
 
@@ -340,9 +331,9 @@ def test_a_tool_call_from_another_turn_is_under_the_process_and_outlives_the_tur
     [process_span] = traced.spans(SpanName.AGENT_PROCESS)
     [turn] = traced.spans(SpanName.AGENT_TURN)
     [call] = traced.spans(SpanName.TOOL_CALL)
-    assert child_of(call, process_span)
-    assert not child_of(call, turn)
-    assert attributes(call)["orbit.tool.outcome"] == "ok"
+    assert is_child_of(call, process_span)
+    assert not is_child_of(call, turn)
+    assert read_attributes(call)["orbit.tool.outcome"] == "ok"
     assert carried == {
         "tool_call_started:c1": traceparent_of(call),
         "tool_call_finished:c1": traceparent_of(call),

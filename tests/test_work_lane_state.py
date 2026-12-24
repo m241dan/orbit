@@ -34,7 +34,9 @@ from tests.agent_fakes import (
     gives_up,
     review_hooks_for,
     stepless,
+    unheard,
 )
+from tests.keeper_fakes import Published
 from tests.lane_fakes import Gate, Hearing, running
 from tests.waiting import eventually
 
@@ -43,9 +45,6 @@ OTHERS_SLOT = ("other", "s")
 
 def completed(event: Event) -> bool:
     return isinstance(event, TasksChanged) and any(t.status == "completed" for t in event.tasks)
-
-
-async def quiet(event: Event) -> None: ...
 
 
 def lane_for(
@@ -62,7 +61,7 @@ def lane_for(
 def queueing_lane_for(
     tasks: Tasks, *scripts: Script, tree: FakeTree | None = None
 ) -> tuple[WorkLane, ReviewLane]:
-    desk = desk_for(quiet, *scripts, tree=tree or FakeTree())
+    desk = desk_for(unheard, *scripts, tree=tree or FakeTree())
     hooks = review_hooks_for(desk, tasks, gate=SessionGate(read_only=lambda: True))
     review = ReviewLane(desk, tasks, ReviewPlanner(ReviewLimits()), hooks)
     return WorkLane(desk, tasks, stepless(tasks), beside_for(desk, tasks, review=review)), review
@@ -138,9 +137,9 @@ async def test_after_a_reset_a_reused_id_that_lands_nothing_reports_it_ended() -
 
 
 async def test_a_task_that_errors_reports_it_ended() -> None:
-    tasks = Tasks(TaskBoard(), quiet)
+    tasks = Tasks(TaskBoard(), unheard)
     task_id = tasks.board.add(TaskSpec(prompt="a"))
-    lane, review = lane_for(quiet, tasks, chats)
+    lane, review = lane_for(unheard, tasks, chats)
 
     assert await asyncio.wait_for(lane.run(), 5) == "finished"
 
@@ -149,9 +148,9 @@ async def test_a_task_that_errors_reports_it_ended() -> None:
 
 
 async def test_a_reused_id_after_an_error_lands_from_its_own_start() -> None:
-    tasks = Tasks(TaskBoard(), quiet)
+    tasks = Tasks(TaskBoard(), unheard)
     task_id = tasks.board.add(TaskSpec(prompt="a"))
-    lane, review = lane_for(quiet, tasks, chats, claims_done)
+    lane, review = lane_for(unheard, tasks, chats, claims_done)
     assert await asyncio.wait_for(lane.run(), 5) == "finished"
 
     await run_reused(lane, tasks, task_id)
@@ -163,7 +162,7 @@ async def test_a_task_removed_once_it_landed_still_has_its_commit_reviewed() -> 
     board = TaskBoard()
     task_id = board.add(TaskSpec(prompt="a"))
     next_id = board.add(TaskSpec(prompt="b"))
-    tasks = Tasks(board, quiet, removing_once_finished(board, task_id))
+    tasks = Tasks(board, unheard, removing_once_finished(board, task_id))
     lane, review = queueing_lane_for(tasks, claims_done, gives_up)
 
     assert await asyncio.wait_for(lane.run(), 5) == "finished"
@@ -180,8 +179,8 @@ async def test_a_task_removed_once_it_ended_without_landing_does_not_stop_the_la
     board = TaskBoard()
     task_id = board.add(TaskSpec(prompt="a"))
     next_id = board.add(TaskSpec(prompt="b"))
-    tasks = Tasks(board, quiet, removing_once_finished(board, task_id))
-    lane, review = lane_for(quiet, tasks, gives_up, claims_done)
+    tasks = Tasks(board, unheard, removing_once_finished(board, task_id))
+    lane, review = lane_for(unheard, tasks, gives_up, claims_done)
 
     assert await asyncio.wait_for(lane.run(), 5) == "finished"
 
@@ -189,20 +188,12 @@ async def test_a_task_removed_once_it_ended_without_landing_does_not_stop_the_la
     assert review.heard == [("ended", task_id, "gave_up"), ("landed", next_id, "c1")]
 
 
-class Recording:
-    def __init__(self) -> None:
-        self.events: list[Event] = []
-
-    async def __call__(self, event: Event) -> None:
-        self.events.append(event)
-
-
 UNMERGED: tuple[MergeResult, ...] = ("conflict", "blocked", "detached")
 
 
 @pytest.mark.parametrize("result", UNMERGED)
 async def test_work_that_did_not_merge_ends_completed_without_landing(result: MergeResult) -> None:
-    published = Recording()
+    published = Published()
     tasks = Tasks(TaskBoard(), published)
     task_id = tasks.board.add(TaskSpec(prompt="a"))
     tree = FakeTree(Merge(result, "why it didn't merge"))
@@ -221,7 +212,7 @@ async def test_work_that_did_not_merge_ends_completed_without_landing(result: Me
 async def test_work_that_did_not_merge_does_not_count_toward_a_super_review(
     result: MergeResult,
 ) -> None:
-    tasks = Tasks(TaskBoard(), quiet)
+    tasks = Tasks(TaskBoard(), unheard)
     tasks.board.add(TaskSpec(prompt="a"))
     tree = FakeTree(Merge(result, "why it didn't merge"))
     lane, review = queueing_lane_for(tasks, claims_done, tree=tree)
@@ -233,7 +224,7 @@ async def test_work_that_did_not_merge_does_not_count_toward_a_super_review(
 
 
 async def test_work_that_merged_lands_its_commit_and_counts() -> None:
-    tasks = Tasks(TaskBoard(), quiet)
+    tasks = Tasks(TaskBoard(), unheard)
     task_id = tasks.board.add(TaskSpec(prompt="a"))
     lane, review = queueing_lane_for(tasks, claims_done, tree=FakeTree(Merge("merged")))
 
@@ -245,7 +236,7 @@ async def test_work_that_merged_lands_its_commit_and_counts() -> None:
 
 
 async def test_work_whose_base_kept_moving_ends_without_landing() -> None:
-    published = Recording()
+    published = Published()
     tasks = Tasks(TaskBoard(), published)
     task_id = tasks.board.add(TaskSpec(prompt="a"))
     tree = FakeTree(*[Merge("rebased")] * 4)
@@ -280,7 +271,7 @@ class HeldHead(FakeTree):
 
 
 async def test_a_stop_between_the_merge_and_its_report_leaves_the_task_landed() -> None:
-    published = Recording()
+    published = Published()
     tasks = Tasks(TaskBoard(), published)
     task_id = tasks.board.add(TaskSpec(prompt="a"))
     tree = HeldHead()
@@ -301,7 +292,7 @@ async def test_a_stop_between_the_merge_and_its_report_leaves_the_task_landed() 
 async def test_a_lane_cancelled_between_the_merge_and_its_report_still_reports_the_landing() -> (
     None
 ):
-    published = Recording()
+    published = Published()
     tasks = Tasks(TaskBoard(), published)
     task_id = tasks.board.add(TaskSpec(prompt="a"))
     tree = HeldHead()
@@ -329,10 +320,10 @@ async def test_a_stop_during_the_agents_run_cancels_the_task_and_lands_nothing()
         await asyncio.Event().wait()
         return "completed"
 
-    tasks = Tasks(TaskBoard(), quiet)
+    tasks = Tasks(TaskBoard(), unheard)
     task_id = tasks.board.add(TaskSpec(prompt="a"))
     tree = FakeTree()
-    lane, review = lane_for(quiet, tasks, works_on, tree=tree)
+    lane, review = lane_for(unheard, tasks, works_on, tree=tree)
     run = asyncio.create_task(lane.run())
     await asyncio.wait_for(working.wait(), 5)
 
@@ -400,9 +391,9 @@ async def test_the_watch_has_ended_before_a_seated_task_starts() -> None:
 
 
 async def test_the_watch_has_ended_once_the_run_leaves_the_line() -> None:
-    tasks = Tasks(TaskBoard(), quiet)
+    tasks = Tasks(TaskBoard(), unheard)
     task_id = tasks.board.add(TaskSpec(prompt="a"))
-    lane, slots = await waiting_lane_for(quiet, tasks, claims_done)
+    lane, slots = await waiting_lane_for(unheard, tasks, claims_done)
     run = asyncio.create_task(lane.run())
     watch = await in_line(lane, run)
 
@@ -414,9 +405,9 @@ async def test_the_watch_has_ended_once_the_run_leaves_the_line() -> None:
 
 
 async def test_stopping_a_run_as_it_waits_leaves_no_watch_behind() -> None:
-    tasks = Tasks(TaskBoard(), quiet)
+    tasks = Tasks(TaskBoard(), unheard)
     tasks.board.add(TaskSpec(prompt="a"))
-    lane, slots = await waiting_lane_for(quiet, tasks, claims_done)
+    lane, slots = await waiting_lane_for(unheard, tasks, claims_done)
     run = asyncio.create_task(lane.run())
     watch = await in_line(lane, run)
 
@@ -428,9 +419,9 @@ async def test_stopping_a_run_as_it_waits_leaves_no_watch_behind() -> None:
 
 
 async def test_a_place_dropped_from_outside_the_lane_ends_the_run_cancelled() -> None:
-    tasks = Tasks(TaskBoard(), quiet)
+    tasks = Tasks(TaskBoard(), unheard)
     tasks.board.add(TaskSpec(prompt="a"))
-    lane, slots = await waiting_lane_for(quiet, tasks, claims_done)
+    lane, slots = await waiting_lane_for(unheard, tasks, claims_done)
     run = asyncio.create_task(lane.run())
     watch = await in_line(lane, run)
 
@@ -443,9 +434,9 @@ async def test_a_place_dropped_from_outside_the_lane_ends_the_run_cancelled() ->
 
 
 async def test_cancelling_a_run_as_it_waits_leaves_no_watch_behind() -> None:
-    tasks = Tasks(TaskBoard(), quiet)
+    tasks = Tasks(TaskBoard(), unheard)
     tasks.board.add(TaskSpec(prompt="a"))
-    lane, slots = await waiting_lane_for(quiet, tasks, claims_done)
+    lane, slots = await waiting_lane_for(unheard, tasks, claims_done)
     run = asyncio.create_task(lane.run())
     watch = await in_line(lane, run)
 
@@ -458,9 +449,9 @@ async def test_cancelling_a_run_as_it_waits_leaves_no_watch_behind() -> None:
 
 
 async def test_a_watch_that_fails_fails_the_run_and_gives_the_slot_back() -> None:
-    tasks = Unwatchable(TaskBoard(), quiet)
+    tasks = Unwatchable(TaskBoard(), unheard)
     tasks.board.add(TaskSpec(prompt="a"))
-    lane, slots = await waiting_lane_for(quiet, tasks, claims_done)
+    lane, slots = await waiting_lane_for(unheard, tasks, claims_done)
     run = asyncio.create_task(lane.run())
     await in_line(lane, run)
 

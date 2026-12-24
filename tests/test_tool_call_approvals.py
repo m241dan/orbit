@@ -15,6 +15,7 @@ from orbit.protocol import (
     ToolCallDecision,
     ToolCallHeld,
 )
+from tests.sleep_clocks import Clock
 from tests.waiting import eventually
 
 CALL = ToolCall("agent-1", "coder", "github", "github__create_issue", {"title": "Flaky"})
@@ -29,20 +30,6 @@ def held(number: int) -> ToolCallHeld:
         tool="github__create_issue",
         arguments={"title": "Flaky"},
     )
-
-
-class Clock:
-    def __init__(self) -> None:
-        self.now = 0.0
-        self.slept: list[timedelta] = []
-
-    def __call__(self) -> float:
-        return self.now
-
-    async def sleep(self, duration: timedelta) -> None:
-        self.slept.append(duration)
-        self.now += duration.total_seconds()
-        await asyncio.sleep(0)
 
 
 class Holding:

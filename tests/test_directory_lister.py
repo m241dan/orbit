@@ -5,20 +5,13 @@ import pytest
 
 from orbit.agent.domain.listings import FoundDirectory
 from orbit.agent.external.directory_lister import DirectoryLister
-
-
-def tree(root: Path) -> None:
-    (root / "b" / ".git").mkdir(parents=True)
-    (root / "a").mkdir()
-    (root / ".hidden").mkdir()
-    (root / "notes.txt").write_text("")
-    (root / "l").symlink_to("a")
+from tests.stand_ins import plant_directories
 
 
 async def test_only_directories_are_found_symlinks_to_them_with_their_targets(
     tmp_path: Path,
 ) -> None:
-    tree(tmp_path)
+    plant_directories(tmp_path)
     found = await DirectoryLister().directories(str(tmp_path))
     assert sorted(found, key=lambda directory: directory.name) == [
         FoundDirectory(".hidden", str(tmp_path / ".hidden"), False),

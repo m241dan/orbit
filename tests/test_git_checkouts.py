@@ -27,12 +27,7 @@ from tests.loop_quiet import quiet_within
 from tests.os_errors import DENIED, deny
 from tests.waiting import eventually, pause_for
 
-
-@pytest.fixture(autouse=True)
-def git_identity(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in ("AUTHOR", "COMMITTER"):
-        monkeypatch.setenv(f"GIT_{name}_NAME", "Orbit")
-        monkeypatch.setenv(f"GIT_{name}_EMAIL", "orbit@example.com")
+pytestmark = pytest.mark.usefixtures("git_identity")
 
 
 def checkouts_of(repo: Path, state: Path) -> GitCheckouts:

@@ -1,31 +1,26 @@
 import asyncio
-from collections.abc import Mapping
-from datetime import timedelta
 from typing import Any
 
 from opentelemetry.sdk.trace import ReadableSpan
 
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
-from orbit.agent.application.limit_pause import LimitPause
 from orbit.protocol import (
     AddTask,
     Notice,
     ResumeStorage,
     RunTasks,
     TaskSpec,
-    TurnEndReason,
 )
 from orbit.tracing import SpanName
 from tests.agent_fakes import (
     ROOMY_HABITAT,
-    START,
-    Call,
     FakeStore,
     FakeTree,
     Script,
     ScriptedLauncher,
     claims_done,
     close,
+    errs,
     events_until,
     idle,
     payloads,
@@ -37,29 +32,11 @@ from tests.agent_fakes import (
     suggests,
 )
 from tests.connection_helpers import quiet
-from tests.telemetry_helpers import Traced, linked_to, trace_id
+from tests.sleep_clocks import Waits
+from tests.telemetry_helpers import Traced, linked_to, read_attributes, trace_id
 
 LIMIT = "You've hit your session limit · resets 6pm (UTC)"
 OVERLOADED = 'API Error: 529 {"type":"error","error":{"type":"overloaded_error"}}'
-
-
-class Waits:
-    """The clock stands at :data:`START`, and each sleep lasts until released."""
-
-    def __init__(self) -> None:
-        self.release = asyncio.Event()
-
-    async def sleep(self, duration: timedelta) -> None:
-        await self.release.wait()
-
-    @property
-    def pause(self) -> LimitPause:
-        return LimitPause(now=lambda: START, sleep=self.sleep)
-
-
-def attributes(span: ReadableSpan) -> Mapping[str, Any]:
-    assert span.attributes is not None
-    return span.attributes
 
 
 def traced_plane(
@@ -80,12 +57,10 @@ async def ran(plane: ControlPlane, *prompts: str) -> None:
 
 def task_spans(traced: Traced, task_id: str) -> list[ReadableSpan]:
     return [
-        span for span in traced.spans(SpanName.TASK) if attributes(span)["orbit.task.id"] == task_id
+        span
+        for span in traced.spans(SpanName.TASK)
+        if read_attributes(span)["orbit.task.id"] == task_id
     ]
-
-
-async def errs(call: Call) -> TurnEndReason:
-    return "error"
 
 
 def stopped_by(traced: Traced, waits: Waits, error: str, **options: Any) -> ControlPlane:
@@ -125,7 +100,7 @@ async def test_tasks_run_after_a_usage_limit_pause_still_link_to_the_run_tasks_c
 
     run_tasks = traced.command("run_tasks")
     tasks = traced.spans(SpanName.TASK)
-    assert [attributes(task)["orbit.task.id"] for task in tasks] == ["1", "1", "2"]
+    assert [read_attributes(task)["orbit.task.id"] for task in tasks] == ["1", "1", "2"]
     assert all(linked_to(task, run_tasks) for task in tasks)
 
 
@@ -145,7 +120,7 @@ async def test_a_run_started_again_once_a_halt_lifts_links_to_the_run_tasks_comm
 
     run_tasks = traced.command("run_tasks")
     again = task_spans(traced, "1")[-1]
-    assert attributes(again)["orbit.task.status"] == "completed"
+    assert read_attributes(again)["orbit.task.status"] == "completed"
     assert linked_to(again, run_tasks)
 
 
@@ -159,7 +134,7 @@ async def test_tasks_run_after_an_outage_pause_still_link_to_the_run_tasks_comma
 
     run_tasks = traced.command("run_tasks")
     tasks = traced.spans(SpanName.TASK)
-    assert [attributes(task)["orbit.task.id"] for task in tasks] == ["1", "1", "2"]
+    assert [read_attributes(task)["orbit.task.id"] for task in tasks] == ["1", "1", "2"]
     assert all(linked_to(task, run_tasks) for task in tasks)
 
 
@@ -179,7 +154,7 @@ async def test_a_run_an_outage_stopped_started_again_once_a_halt_lifts_links_to_
 
     run_tasks = traced.command("run_tasks")
     again = task_spans(traced, "1")[-1]
-    assert attributes(again)["orbit.task.status"] == "completed"
+    assert read_attributes(again)["orbit.task.status"] == "completed"
     assert linked_to(again, run_tasks)
 
 
@@ -200,7 +175,7 @@ async def test_a_run_of_the_work_a_review_queued_links_its_tasks_to_that_review(
 
     first_review = min(traced.spans(SpanName.REVIEW), key=lambda span: span.start_time or 0)
     [suggestion] = task_spans(traced, "3")
-    assert attributes(suggestion)["orbit.trigger"] == "review"
+    assert read_attributes(suggestion)["orbit.trigger"] == "review"
     assert linked_to(suggestion, first_review)
 
 

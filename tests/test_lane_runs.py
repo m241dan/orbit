@@ -54,6 +54,7 @@ from tests.agent_fakes import (
     board,
     board_of,
     claims_done,
+    errs,
     events_until,
     greeted,
     idle,
@@ -183,10 +184,6 @@ class Paused:
     @property
     def pause(self) -> LimitPause:
         return LimitPause(sleep=self.sleep)
-
-
-async def errs(call: Call) -> TurnEndReason:
-    return "error"
 
 
 async def limited_session(paused: Paused) -> tuple[WorkspaceHost, ScriptedLauncher]:

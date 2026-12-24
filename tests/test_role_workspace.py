@@ -4,18 +4,14 @@ from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import TreeFailed
 from orbit.agent.application.role_workspace import enter_snapshot_place, place_for
 from orbit.agent.domain.roles import Workspace
-from orbit.protocol import Event
 from orbit.protocol.habitats import NOT_A_REPOSITORY, word_work_refusal
-from tests.agent_fakes import NO_TREE, desk_for
+from tests.agent_fakes import NO_TREE, desk_for, unheard
 
 REFUSAL = f"^{word_work_refusal(NOT_A_REPOSITORY)}$".replace(".", r"\.")
 
 
-async def ignore(event: Event) -> None: ...
-
-
 def desk_in_directory() -> AgentDesk:
-    desk = desk_for(ignore, tree=NO_TREE)
+    desk = desk_for(unheard, tree=NO_TREE)
     assert (desk.agents.tree, desk.agents.mounts) == (None, None)
     return desk
 

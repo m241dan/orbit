@@ -1,12 +1,10 @@
 import asyncio
 import itertools
 import re
-from collections.abc import Mapping
 from dataclasses import replace
 from typing import Any
 
 import pytest
-from opentelemetry.sdk.trace import ReadableSpan
 
 from orbit.agent.application.ports import Reply
 from orbit.agent.application.workspace_host import WorkspaceHost
@@ -22,13 +20,11 @@ from orbit.agent.domain.reviews import (
     ReviewLimits,
     ReviewStage,
 )
-from orbit.agent.domain.roles import Role, RoleTools
 from orbit.agent.domain.tools import (
     COMPLETE_TASK,
     DISMISS_FINDING,
     GET_TASK,
     GIVE_UP,
-    REPORT_FINDING,
     REPORT_PROGRESS,
     SUGGEST_TASK,
 )
@@ -66,10 +62,12 @@ from tests.agent_fakes import (
     board,
     board_of,
     build_host,
+    build_lens,
     checking,
     claims_done,
     gives_up,
     keeps_claiming,
+    read_reviews,
     send,
     session_for,
     settle,
@@ -80,27 +78,14 @@ from tests.agent_fakes import (
 from tests.loop_quiet import quiet_within
 from tests.merge_hold_helpers import STRESS, LandingTree, SetSteps, parts_of, status, waits_for
 from tests.session_builders import last_of, opened, saved, store_with
-from tests.telemetry_helpers import Traced
+from tests.telemetry_helpers import Traced, read_attributes
 from tests.waiting import eventually
 
 BUGS = "bugs-reviewer"
 TESTS = "tests-reviewer"
 
-LENS_TOOLS = (GET_TASK, COMPLETE_TASK, REPORT_PROGRESS, GIVE_UP, REPORT_FINDING)
 
-
-def lens(blocking: bool) -> Role:
-    return Role(
-        instructions="Report what you find.",
-        verify=False,
-        lane="review",
-        workspace="snapshot",
-        tools=RoleTools(orbit=LENS_TOOLS),
-        blocking_findings=blocking,
-    )
-
-
-LENS_ROLES = {**ROLES, BUGS: lens(blocking=True), TESTS: lens(blocking=False)}
+LENS_ROLES = {**ROLES, BUGS: build_lens(blocking=True), TESTS: build_lens(blocking=False)}
 
 
 MERGE_TOOLS = (GET_TASK, COMPLETE_TASK, REPORT_PROGRESS, GIVE_UP, SUGGEST_TASK, DISMISS_FINDING)
@@ -214,12 +199,6 @@ def boards(events: list[Event]) -> list[tuple[TaskState, ...]]:
     return [event.tasks for event in events if isinstance(event, TasksChanged)]
 
 
-def reviews_of(store: FakeStore) -> LaneSnapshot:
-    reviews = store.last.reviews
-    assert reviews is not None
-    return reviews
-
-
 TWO_FINDINGS = (
     "Merge the findings of the review of commit c1\n\n"
     "F1 · bugs-reviewer · blocking: Crash on empty input\nDetails of crash on empty input.\n\n"
@@ -252,7 +231,7 @@ async def test_a_landing_books_both_lenses_into_one_review_that_fans_in_once() -
     first = next(tasks for tasks in boards(events) if len(tasks) == 4)
     assert [t.status for t in first[1:3]] == ["completed", "completed"]
     assert all(len(tasks) <= 4 for tasks in boards(events))
-    reviews = reviews_of(store)
+    reviews = read_reviews(store)
     assert (reviews.jobs, reviews.batches) == ({}, {})
     assert (reviews.groups, reviews.planner.batches) == ({}, {})
 
@@ -490,7 +469,7 @@ async def test_reviews_of_two_commits_side_by_side_each_fan_in_on_their_own_lens
         merge_prompt("c1"),
     ]
     assert open_batches(events) == [1, 2, 1, 0]
-    reviews = reviews_of(store)
+    reviews = read_reviews(store)
     assert (reviews.jobs, reviews.batches) == ({}, {})
     assert (reviews.groups, reviews.planner.batches) == ({}, {})
 
@@ -584,11 +563,6 @@ def merging(*scripts: Script, merge: Script, **options: Any) -> WorkspaceHost:
     )
 
 
-def span_attributes(span: ReadableSpan) -> Mapping[str, Any]:
-    assert span.attributes is not None
-    return span.attributes
-
-
 def outcomes(lane: LaneSnapshot) -> list[tuple[str, str, str | None, str | None]]:
     return [(f.id, f.outcome, f.task, f.reason) for f in lane.groups["batch-1"].findings]
 
@@ -596,7 +570,7 @@ def outcomes(lane: LaneSnapshot) -> list[tuple[str, str, str | None, str | None]
 def watching(store: FakeStore, seen: list[LaneSnapshot], script: Script = claims_done) -> Script:
 
     async def watch(call: Call) -> TurnEndReason:
-        seen.append(reviews_of(store))
+        seen.append(read_reviews(store))
         return await script(call)
 
     return watch
@@ -628,7 +602,7 @@ async def test_a_merge_pass_files_merges_and_dismisses_every_finding_then_comple
         (CODER, "merge", "batch-2", "completed"),
         (REVIEWER, "merge", None, "completed"),
     )
-    assert (reviews_of(store).groups, reviews_of(store).severities) == ({}, {})
+    assert (read_reviews(store).groups, read_reviews(store).severities) == ({}, {})
 
 
 async def test_a_merge_pass_completing_with_a_finding_undecided_is_refused_naming_it() -> None:
@@ -792,7 +766,7 @@ async def test_a_filed_task_landing_fixes_its_findings_and_one_giving_up_gives_t
         ("F2", "filed", "6", None),
         ("F3", "fixed", "5", None),
     ]
-    assert reviews_of(store).groups == {}
+    assert read_reviews(store).groups == {}
 
 
 async def test_spans_count_lens_findings_merge_outcomes_and_the_findings_fixed() -> None:
@@ -803,7 +777,7 @@ async def test_spans_count_lens_findings_merge_outcomes_and_the_findings_fixed()
     await asyncio.wait_for(settle(session), 10)
     await session.close()
 
-    by_role = [span_attributes(span) for span in traced.spans(SpanName.REVIEW)]
+    by_role = [read_attributes(span) for span in traced.spans(SpanName.REVIEW)]
     lenses = [
         (a["orbit.role"], a.get("orbit.lens"), a.get("orbit.review.findings")) for a in by_role
     ]
@@ -818,7 +792,7 @@ async def test_spans_count_lens_findings_merge_outcomes_and_the_findings_fixed()
     assert [merged[f"orbit.findings.{name}"] for name in COUNTED_OUTCOMES] == [1, 1, 1, 0]
     assert "orbit.findings.filed" not in by_role[0]
     tasks = {
-        span_attributes(s)["orbit.task.id"]: span_attributes(s) for s in traced.spans(SpanName.TASK)
+        read_attributes(s)["orbit.task.id"]: read_attributes(s) for s in traced.spans(SpanName.TASK)
     }
     assert tasks["5"]["orbit.findings.fixed"] == 2
     assert "orbit.findings.fixed" not in tasks["1"]
@@ -833,7 +807,7 @@ async def test_a_filed_task_giving_up_counts_its_findings_given_up_on_its_span()
     await session.close()
 
     tasks = {
-        span_attributes(s)["orbit.task.id"]: span_attributes(s) for s in traced.spans(SpanName.TASK)
+        read_attributes(s)["orbit.task.id"]: read_attributes(s) for s in traced.spans(SpanName.TASK)
     }
     assert tasks["5"]["orbit.findings.given_up"] == 3
 
@@ -872,7 +846,7 @@ async def test_a_fix_of_a_filed_task_landing_fixes_the_findings_filed_in_it() ->
         ("F3", "fixed", "5", None),
     ]
     tasks = {
-        span_attributes(s)["orbit.task.id"]: span_attributes(s) for s in traced.spans(SpanName.TASK)
+        read_attributes(s)["orbit.task.id"]: read_attributes(s) for s in traced.spans(SpanName.TASK)
     }
     assert tasks["7"]["orbit.findings.fixed"] == 2
     assert "orbit.findings.fixed" not in tasks["5"]
@@ -893,7 +867,7 @@ async def test_a_fix_of_a_filed_task_giving_up_gives_up_the_findings_filed_in_it
         ("F3", "given_up", "5", None),
     ]
     tasks = {
-        span_attributes(s)["orbit.task.id"]: span_attributes(s) for s in traced.spans(SpanName.TASK)
+        read_attributes(s)["orbit.task.id"]: read_attributes(s) for s in traced.spans(SpanName.TASK)
     }
     assert tasks["7"]["orbit.findings.given_up"] == 2
 
@@ -931,7 +905,7 @@ async def test_a_filed_task_landing_stacked_after_a_hold_counts_nothing_on_the_l
         ("F3", "fixed", "5", None),
     ]
     tasks = {
-        span_attributes(s)["orbit.task.id"]: span_attributes(s) for s in traced.spans(SpanName.TASK)
+        read_attributes(s)["orbit.task.id"]: read_attributes(s) for s in traced.spans(SpanName.TASK)
     }
     fix = board_of(session).get("7")
     assert (fix.origin, fix.status) == ("nightly", "completed")
@@ -947,9 +921,9 @@ async def test_a_merge_pass_ending_unanswered_counts_them_on_its_span() -> None:
     await session.close()
 
     [merged] = [
-        span_attributes(s)
+        read_attributes(s)
         for s in traced.spans(SpanName.REVIEW)
-        if span_attributes(s)["orbit.role"] == REVIEWER
+        if read_attributes(s)["orbit.role"] == REVIEWER
     ]
     assert [merged[f"orbit.findings.{name}"] for name in COUNTED_OUTCOMES] == [0, 0, 0, 3]
 
@@ -1010,7 +984,7 @@ async def test_a_lens_running_in_the_work_lane_reports_into_its_review_untraced(
     await session.close()
 
     assert [reply.text for reply in replies] == ["Recorded as F1."]
-    assert [span_attributes(s)["orbit.role"] for s in traced.spans(SpanName.REVIEW)] == [BUGS]
+    assert [read_attributes(s)["orbit.role"] for s in traced.spans(SpanName.REVIEW)] == [BUGS]
 
 
 async def test_a_dismissal_is_refused_while_reviews_are_off() -> None:
@@ -1080,7 +1054,7 @@ async def test_a_review_saved_mid_way_fans_in_with_its_findings_once_its_last_le
 
     assert shown(board(events))[3:] == [(REVIEWER, "merge", None, "completed")]
     assert board(events)[3].task.prompt == TWO_FINDINGS
-    assert reviews_of(store).groups == {}
+    assert read_reviews(store).groups == {}
 
 
 type MidReview = tuple[tuple[TaskState, ...], LaneSnapshot]
@@ -1140,9 +1114,9 @@ async def test_a_review_saved_with_its_lenses_over_and_no_merge_pass_books_one_o
         "F1 · bugs-reviewer · blocking: Crash on empty input\nDetails of crash on empty input."
     )
     assert snapshot.review == ReviewStatus(paused=False, open_batches=1)
-    group = reviews_of(store).groups["batch-1"]
+    group = read_reviews(store).groups["batch-1"]
     assert (group.stage, group.ended, group.merges) == ("merging", ended, ("4",))
-    assert reviews_of(store).batches["4"] == "batch-1"
+    assert read_reviews(store).batches["4"] == "batch-1"
     assert launcher.launches == []
 
 
@@ -1172,7 +1146,7 @@ async def test_a_review_saved_with_a_lens_still_to_run_stays_open_on_load(lens: 
 
     assert len(snapshot.tasks) == 3
     assert snapshot.review == ReviewStatus(paused=False, open_batches=1)
-    group = reviews_of(store).groups["batch-1"]
+    group = read_reviews(store).groups["batch-1"]
     assert (group.stage, group.ended, group.merges) == ("reviewing", ("2",), ())
     assert launcher.launches == []
 
@@ -1191,7 +1165,7 @@ async def test_a_booked_task_ending_after_a_merge_booked_on_load_raises_no_secon
         (TESTS, "tests", None, "completed"),
         (REVIEWER, "merge", None, "completed"),
     ]
-    assert reviews_of(store).groups == {}
+    assert read_reviews(store).groups == {}
 
 
 async def test_a_review_saved_after_its_batch_stopped_filling_is_left_as_saved_on_load() -> None:
@@ -1205,7 +1179,7 @@ async def test_a_review_saved_after_its_batch_stopped_filling_is_left_as_saved_o
     await session.close()
 
     assert len(last_of(Snapshot, events).tasks) == 3
-    assert reviews_of(store).groups["batch-1"] == lane.groups["batch-1"]
+    assert read_reviews(store).groups["batch-1"] == lane.groups["batch-1"]
     assert launcher.launches == []
 
 
@@ -1273,7 +1247,7 @@ async def test_a_filed_task_landing_or_giving_up_shows_fixed_or_given_up_after_i
     snapshot = await snapshot_of(session)
     await session.close()
 
-    assert reviews_of(store).groups == {}
+    assert read_reviews(store).groups == {}
     assert list_finding_states(snapshot.tasks) == {
         "2": [("F1", "fixed", "5")],
         "3": [("F2", "given_up", "6"), ("F3", "fixed", "5")],

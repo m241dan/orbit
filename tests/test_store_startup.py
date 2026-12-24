@@ -25,11 +25,6 @@ def root(tmp_path: Path) -> Path:
     return path
 
 
-@pytest.fixture
-def state(tmp_path: Path) -> Path:
-    return tmp_path / "state"
-
-
 async def park_in_repository(state: Path, root: Path, *seqs: int, session: str = "s1") -> Path:
     workspace_id = await workspace_id_of(state, root)
     return park(root / ".orbit" / "fallback" / f"{workspace_id}-{session}.jsonl", *seqs)

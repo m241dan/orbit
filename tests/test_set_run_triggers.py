@@ -37,6 +37,7 @@ from tests.agent_fakes import (
     counted_on,
     events_until,
     halt_of,
+    read_notices,
     resume_storage,
     run,
     send,
@@ -97,10 +98,6 @@ def started_checkers(events: list[Event]) -> list[AgentStarted]:
     return [e for e in events if isinstance(e, AgentStarted) and e.role == "checker"]
 
 
-def notices(events: list[Event]) -> list[str]:
-    return [event.message for event in events if isinstance(event, Notice)]
-
-
 async def test_a_commits_trigger_runs_its_set_in_a_snapshot_after_every_second_landing() -> None:
     steps = Steps(*[True] * 6)
     tree = FakeTree()
@@ -126,7 +123,7 @@ async def test_a_commits_trigger_runs_its_set_in_a_snapshot_after_every_second_l
         SNAPSHOT
     ]
     assert panels(events) == [("pending",), ("running",), ("passed",)]
-    assert notices(events) == []
+    assert read_notices(events) == []
 
 
 async def landed_with_slow(steps: Steps) -> tuple[list[Event], WorkspaceHost]:
@@ -143,7 +140,7 @@ async def test_a_failing_reporting_set_adds_its_notice_and_nothing_else() -> Non
     sets = sets_of(session)
     await session.close()
 
-    assert notices(events) == [
+    assert read_notices(events) == [
         "slow reported: Mutation tests failed. Its output ended:\n\n1 test failed"
     ]
     assert panels(events)[-1] == ("failed",)
@@ -156,7 +153,7 @@ async def test_a_passing_set_adds_no_notice() -> None:
     events, session = await landed_with_slow(Steps(True, True))
     await session.close()
     assert panels(events)[-1] == ("passed",)
-    assert notices(events) == []
+    assert read_notices(events) == []
 
 
 async def test_without_the_set_configured_no_set_runs() -> None:

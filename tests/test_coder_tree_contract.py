@@ -12,6 +12,9 @@ from orbit.agent.external.git_tree import GitCoderTree
 from tests.agent_fakes import FakeTree
 from tests.git_repo import commit_file, git
 
+pytestmark = pytest.mark.usefixtures("git_identity")
+
+
 OLD = "src/x/external/auth.py"
 NEW = "src/x/auth.py"
 TEXTS = {
@@ -44,13 +47,6 @@ def fake_subject() -> Subject:
         return "c1"
 
     return Subject(tree, move, add)
-
-
-@pytest.fixture(autouse=True)
-def git_identity(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in ("AUTHOR", "COMMITTER"):
-        monkeypatch.setenv(f"GIT_{name}_NAME", "Orbit")
-        monkeypatch.setenv(f"GIT_{name}_EMAIL", "orbit@example.com")
 
 
 def checkout_tree(repo: Path, state: Path) -> CheckoutCoderTree:

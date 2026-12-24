@@ -17,7 +17,6 @@ from orbit.protocol import (
     RemoveTask,
     RunTasks,
     SendMessage,
-    SessionStateChanged,
     TaskSpec,
     TurnEndReason,
 )
@@ -34,7 +33,7 @@ from tests.agent_fakes import (
     gives_up,
 )
 from tests.connection_helpers import joined, say, taken
-from tests.plane_fakes import agent_workspace, coders_running, idle, payloads
+from tests.plane_fakes import agent_workspace, coders_running, idle, take_session_states
 from tests.waiting import eventually
 
 WAITING_FIRST = Activity(kind="waiting_for_coder", position=1, busy=1)
@@ -108,14 +107,6 @@ def places_in_line(host: WorkspaceHost) -> list[int | None]:
     return places
 
 
-def states(connection: SessionConnection, session: str) -> list[SessionStateChanged]:
-    return [
-        event
-        for event in payloads(taken(connection))
-        if isinstance(event, SessionStateChanged) and event.session == session
-    ]
-
-
 async def test_workspaces_take_turns_at_a_single_coder() -> None:
     gates = Gates()
     a, _ = agent_workspace("a", gates.script("a1"), gates.script("a2"))
@@ -128,11 +119,11 @@ async def test_workspaces_take_turns_at_a_single_coder() -> None:
     await runs(in_b, task())
     await eventually(lambda: b.activity.waiting_for_coder == 1)
 
-    assert WAITING_FIRST in states(in_b, "b-1")[-1].activity
+    assert WAITING_FIRST in take_session_states(in_b, "b-1")[-1].activity
     gates.let("a1")
     await gates.until_started("a1", "b1")
     assert a.activity.waiting_for_coder == 1
-    assert WAITING_FIRST not in states(in_b, "b-1")[-1].activity
+    assert WAITING_FIRST not in take_session_states(in_b, "b-1")[-1].activity
     gates.let("b1")
     await gates.until_started("a1", "b1", "a2")
     gates.let("a2")

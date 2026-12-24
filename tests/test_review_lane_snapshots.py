@@ -44,6 +44,7 @@ from tests.agent_fakes import (
     close,
     events_until,
     of_type,
+    read_reviews,
     send,
     session_for,
     settle,
@@ -79,15 +80,9 @@ def from_disk(record: SessionRecord) -> SessionRecord:
     return SessionRecord.model_validate_json(record.model_dump_json())
 
 
-def reviews_of(store: FakeStore) -> LaneSnapshot:
-    reviews = store.last.reviews
-    assert reviews is not None
-    return reviews
-
-
 async def test_a_saved_sessions_reviews_remember_what_they_suggested() -> None:
     crashing, kept = await suggesting()
-    assert reviews_of(kept).planner.suggested == frozenset({"add tests"})
+    assert read_reviews(kept).planner.suggested == frozenset({"add tests"})
     record = from_disk(kept.last)
     assert record.reviews is not None
     assert record.reviews.planner.suggested == frozenset({"add tests"})
@@ -96,7 +91,7 @@ async def test_a_saved_sessions_reviews_remember_what_they_suggested() -> None:
 
 async def test_a_saved_sessions_running_review_keeps_what_its_prompt_renders_from() -> None:
     crashing, kept = await suggesting()
-    template = reviews_of(kept).templates["2"]
+    template = read_reviews(kept).templates["2"]
     assert (template.values["trigger"], template.values["commit"]) == ("review", "c1")
     record = from_disk(kept.last)
     assert record.reviews is not None
@@ -139,7 +134,7 @@ async def test_an_opened_session_refuses_what_an_earlier_review_suggested() -> N
 async def test_an_opened_session_has_the_reviews_it_was_saved_with() -> None:
     crashing, kept = await suggesting()
     record = from_disk(kept.last.model_copy(update={"id": "auth"}))
-    snapshot = reviews_of(kept)
+    snapshot = read_reviews(kept)
     assert snapshot.batches == {"2": "batch-1"}
     store = store_with(record)
     session, launcher = switching(store)
@@ -148,7 +143,7 @@ async def test_an_opened_session_has_the_reviews_it_was_saved_with() -> None:
     batch = snapshot.planner.batches["batch-1"].model_copy(update={"filling": False})
     planner = snapshot.planner.model_copy(update={"batches": {"batch-1": batch}})
     assert snapshot.templates.keys() == {"2"}
-    assert reviews_of(store) == snapshot.model_copy(update={"planner": planner, "templates": {}})
+    assert read_reviews(store) == snapshot.model_copy(update={"planner": planner, "templates": {}})
     assert last_of(Snapshot, events).review == ReviewStatus(paused=False, open_batches=1)
     assert launcher.launches == []
     await crashing.close()
@@ -204,7 +199,7 @@ def snapshot_statuses(events: list[Event]) -> list[TaskStatus]:
 
 async def test_an_interrupted_review_that_suggested_nothing_closes_its_batch() -> None:
     session, _, store, events = await reopened(crashed(), reviewing())
-    assert reviews_of(store).planner.batches == {}
+    assert read_reviews(store).planner.batches == {}
     assert last_of(Snapshot, events).review == ReviewStatus(paused=False, open_batches=0)
     assert snapshot_statuses(events) == ["completed", "cancelled"]
     await session.close()
@@ -221,7 +216,7 @@ async def test_an_interrupted_review_whose_batch_closed_is_not_run_again() -> No
 
 async def test_an_interrupted_reviews_batch_waits_for_its_work_without_running_it() -> None:
     session, launcher, store, events = await reopened(crashed("pending"), reviewing("3"))
-    assert reviews_of(store).planner.batches["batch-1"].filling is False
+    assert read_reviews(store).planner.batches["batch-1"].filling is False
     assert last_of(Snapshot, events).review == ReviewStatus(paused=False, open_batches=1)
     await quiet_within(0.05)
     assert launcher.launches == []
@@ -236,7 +231,7 @@ async def test_an_interrupted_reviews_finished_batch_is_queued_for_review_but_no
     assert launcher.launches == []
     added = last_of(Snapshot, events).tasks[-1]
     assert (added.id, added.task.role, added.status) == ("4", "reviewer", "pending")
-    assert reviews_of(store).batches == {"2": "batch-1", "4": "batch-2"}
+    assert read_reviews(store).batches == {"2": "batch-1", "4": "batch-2"}
     await session.close()
 
 
@@ -276,7 +271,7 @@ def finished_review(
 async def test_a_restored_batch_whose_review_an_upgrade_cancelled_is_closed() -> None:
     tasks = finished_review("cancelled", QUEUED_FOR_RETIRED_ROLE)
     session, _, store, events = await reopened(tasks, reviewing())
-    assert reviews_of(store).planner.batches == {}
+    assert read_reviews(store).planner.batches == {}
     assert last_of(Snapshot, events).review == ReviewStatus(paused=False, open_batches=0)
     assert snapshot_statuses(events) == ["completed", "cancelled"]
     await session.close()
@@ -285,7 +280,7 @@ async def test_a_restored_batch_whose_review_an_upgrade_cancelled_is_closed() ->
 async def test_a_restored_batch_whose_review_is_gone_from_the_board_is_closed() -> None:
     tasks = (task("1", "coder", "completed"),)
     session, _, store, events = await reopened(tasks, reviewing())
-    assert reviews_of(store).planner.batches == {}
+    assert read_reviews(store).planner.batches == {}
     assert last_of(Snapshot, events).review == ReviewStatus(paused=False, open_batches=0)
     await session.close()
 
@@ -298,14 +293,14 @@ async def test_a_restored_batch_whose_review_is_done_queues_its_follow_up_review
     assert launcher.launches == []
     added = last_of(Snapshot, events).tasks[-1]
     assert (added.id, added.task.role, added.status) == ("4", "reviewer", "pending")
-    assert reviews_of(store).batches == {"4": "batch-2"}
+    assert read_reviews(store).batches == {"4": "batch-2"}
     assert last_of(Snapshot, events).review == ReviewStatus(paused=False, open_batches=1)
     await session.close()
 
 
 async def test_a_restored_batch_whose_review_is_pending_stays_open_and_queued() -> None:
     session, launcher, store, events = await reopened(finished_review("pending", None), reviewing())
-    assert reviews_of(store).planner.batches["batch-1"].filling is True
+    assert read_reviews(store).planner.batches["batch-1"].filling is True
     assert last_of(Snapshot, events).review == ReviewStatus(paused=False, open_batches=1)
     assert snapshot_statuses(events) == ["completed", "pending"]
     assert launcher.launches == []
@@ -373,7 +368,7 @@ async def test_an_older_orbits_review_kept_with_its_diff_drops_it_and_gets_it_af
     briefs: list[str] = []
     launcher.reviewers.append(suggests(briefs=briefs))
     await opened(session, ActivateSession(session="auth"))
-    assert reviews_of(store).templates == {"2": ReviewTemplate(DIFF_TEMPLATE, KEPT)}
+    assert read_reviews(store).templates == {"2": ReviewTemplate(DIFF_TEMPLATE, KEPT)}
 
     await send(session, RunTasks())
     await asyncio.wait_for(settle(session, until=last_review_completed), 10)
@@ -442,12 +437,12 @@ async def test_a_reviews_template_is_saved_only_while_it_may_still_run() -> None
     await start(session, "one", "two")
     events: list[Event] = []
     collecting = asyncio.ensure_future(settle(session, events))
-    await eventually(lambda: reviews_of(store).templates.keys() == {"3", "4"})
+    await eventually(lambda: read_reviews(store).templates.keys() == {"3", "4"})
     await send(session, RemoveTask(task_id="4"))
-    await eventually(lambda: reviews_of(store).templates.keys() == {"3"})
+    await eventually(lambda: read_reviews(store).templates.keys() == {"3"})
     gate.set()
     await asyncio.wait_for(collecting, 10)
-    assert reviews_of(store).templates == {}
+    assert read_reviews(store).templates == {}
     await session.close()
 
 
@@ -456,7 +451,7 @@ async def test_interrupted_tasks_that_are_not_open_reviews_change_nothing() -> N
     tasks = (task("1", "coder", "running"), *crashed()[1:])
     session, _, store, events = await reopened(tasks, snapshot)
     assert snapshot_statuses(events) == ["cancelled", "cancelled"]
-    assert reviews_of(store) == snapshot
+    assert read_reviews(store) == snapshot
     await session.close()
 
 
@@ -465,7 +460,7 @@ async def test_opening_snapshots_the_saved_review_status_without_announcing_it()
     session, _, store, events = await reopened(crashed()[:1], paused)
     assert last_of(Snapshot, events).review == ReviewStatus(paused=True, open_batches=0)
     assert not [e for e in events if isinstance(e, ReviewStatus)]
-    assert reviews_of(store) == paused
+    assert read_reviews(store) == paused
     await session.close()
 
 

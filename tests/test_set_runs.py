@@ -45,7 +45,7 @@ from orbit.protocol import (
 )
 from orbit.protocol.habitats import NOT_A_REPOSITORY, word_work_refusal
 from orbit.tracing import SpanName
-from tests.agent_fakes import FakeTree, Steps, settled, trace_as
+from tests.agent_fakes import FakeTree, Steps, gate_steps, settled, trace_as
 from tests.habitat_fakes import FakeCheckouts
 from tests.habitat_path import LOCAL_MIRROR, prove_habitat
 from tests.local_runtime import LocalRuntime
@@ -138,14 +138,6 @@ def shown(*statuses: StepStatus, title: str = "slow", output: str = "") -> Verif
     names = (MUTATION.name, SOAK.name)
     steps = tuple(StepState(name=n, status=s) for n, s in zip(names, statuses, strict=True))
     return VerificationChanged(steps=steps, title=title, output=output)
-
-
-def gated(*results: bool) -> tuple[Steps, asyncio.Event]:
-    """Steps playing ``results`` that wait at their gate, and the gate, closed until it's set."""
-    steps = Steps(*results)
-    gate = asyncio.Event()
-    steps.gate = gate
-    return steps, gate
 
 
 async def test_a_run_shows_its_steps_under_its_name_in_a_set_up_checkout_of_the_base() -> None:
@@ -307,7 +299,7 @@ async def test_a_reporting_sets_runs_are_not_heard() -> None:
 
 
 async def test_a_holding_set_fired_again_while_it_runs_is_heard_from_the_last_trigger() -> None:
-    steps, gate = gated(True, True, True, True)
+    steps, gate = gate_steps(True, True, True, True)
     stress = CheckSet("stress", (MUTATION, SOAK), "holds_merges")
     runs = Runs(steps, stress)
     runs.runs.run("stress", "first")
@@ -354,7 +346,7 @@ async def test_a_holding_sets_failure_is_heard_and_raises_set_finished_too() -> 
 
 
 async def test_a_run_cancelled_or_one_git_cannot_start_raises_nothing() -> None:
-    steps, _ = gated(True)
+    steps, _ = gate_steps(True)
     runs = Runs(steps)
     runs.runs.run("slow", "slow")
     await eventually(lambda: steps.runs)
@@ -430,7 +422,7 @@ async def test_a_set_left_out_when_sets_are_given_anew_keeps_its_run() -> None:
 
 
 async def test_a_set_changed_while_it_runs_ends_as_it_started_and_runs_as_changed_next() -> None:
-    steps, gate = gated(True, True, False)
+    steps, gate = gate_steps(True, True, False)
     runs = Runs(steps)
     runs.runs.run("slow", "slow")
     await eventually(lambda: steps.runs)
@@ -452,7 +444,7 @@ async def test_a_set_changed_while_it_runs_ends_as_it_started_and_runs_as_change
 
 
 async def test_firings_while_a_set_runs_fold_into_one_more_run_on_the_latest_commit() -> None:
-    steps, gate = gated(True, True, True, True)
+    steps, gate = gate_steps(True, True, True, True)
     runs = Runs(steps)
     runs.runs.run("slow", "slow")
     await eventually(lambda: steps.runs)
@@ -494,7 +486,7 @@ async def test_a_firing_while_halted_runs_once_the_halt_lifts() -> None:
 
 
 async def test_stopping_cancels_the_run_going_and_the_run_due_after_it() -> None:
-    steps, _ = gated(True)
+    steps, _ = gate_steps(True)
     runs = Runs(steps)
     runs.runs.run("slow", "slow")
     await eventually(lambda: steps.runs)
@@ -526,7 +518,7 @@ class UnwindingRuns(Runs):
 
 
 async def test_a_cancelled_run_marks_its_step_cancelled_notes_it_then_exits_killed() -> None:
-    steps, _ = gated(True)
+    steps, _ = gate_steps(True)
     runs = UnwindingRuns(steps)
     runs.runs.run("slow", "slow")
     await eventually(lambda: steps.runs)
@@ -554,7 +546,7 @@ async def test_a_run_cancelled_after_a_failure_shows_no_output() -> None:
 
 
 async def test_cancelling_a_run_while_it_sets_up_leaves_its_steps_pending() -> None:
-    steps, _ = gated(True)
+    steps, _ = gate_steps(True)
     tree = FakeTree()
     tree.setup = Setup(command=("uv", "sync"))
     runs = Runs(steps, tree=tree)
@@ -579,7 +571,7 @@ async def test_stopped_runs_start_again_as_their_trigger_fires() -> None:
 
 
 async def test_cancelling_its_agent_stops_the_run_and_the_run_due_after_it() -> None:
-    steps, _ = gated(True)
+    steps, _ = gate_steps(True)
     runs = Runs(steps, SLOW, FAST)
     runs.runs.run("slow", "slow")
     await eventually(lambda: steps.runs)
@@ -602,7 +594,7 @@ async def test_closed_runs_start_no_more() -> None:
 
 
 async def test_the_panel_shows_the_set_whose_run_showed_its_progress_last_until_released() -> None:
-    steps, gate = gated(True, True, True)
+    steps, gate = gate_steps(True, True, True)
     runs = Runs(steps, SLOW, FAST)
     assert runs.runs.panel is None
     runs.runs.run("slow", "slow")
@@ -627,7 +619,7 @@ async def test_the_panel_shows_the_set_whose_run_showed_its_progress_last_until_
 
 
 async def test_a_released_run_publishes_no_more_progress_and_its_output_in_its_notice() -> None:
-    steps, gate = gated(False)
+    steps, gate = gate_steps(False)
     runs = Runs(steps)
     runs.runs.run("slow", "slow")
     await eventually(lambda: steps.runs)
@@ -708,7 +700,7 @@ async def test_a_run_is_a_root_span_naming_its_set_with_each_step_a_child() -> N
 
 async def test_a_run_cancelled_is_traced_as_cancelled() -> None:
     traced = Traced()
-    steps, _ = gated(True)
+    steps, _ = gate_steps(True)
     runs = Runs(steps, traced=traced)
     runs.runs.run("slow", "slow")
     await eventually(lambda: steps.runs)
@@ -767,7 +759,7 @@ async def test_a_run_waits_in_line_for_a_check_slot_running_nothing_until_then()
 
 
 async def test_a_run_cancelled_gives_its_check_slot_back() -> None:
-    steps, _ = gated(True)
+    steps, _ = gate_steps(True)
     slots = CheckSlots(1)
     runs = Runs(steps, slots=slots)
     runs.runs.run("slow", "slow")

@@ -1,7 +1,6 @@
 import asyncio
 import inspect
 from collections.abc import Coroutine
-from contextlib import suppress
 from contextvars import ContextVar
 from typing import Any
 
@@ -10,7 +9,7 @@ import pytest
 from orbit.execution.turns import SlotBusy, TurnSlot
 from tests.gated_work import GatedWork
 from tests.stopping import SlowToStop, cancelled_while_stopping
-from tests.waiting import eventually
+from tests.waiting import await_ended, eventually
 
 
 class Heard:
@@ -34,14 +33,6 @@ def slot() -> tuple[TurnSlot, Heard]:
     return turns, heard
 
 
-async def ended(turn: asyncio.Task[object] | None) -> None:
-    """Wait until ``turn`` is done and its done-callbacks have run."""
-    assert turn is not None
-    with suppress(BaseException):
-        await turn
-    await asyncio.sleep(0)
-
-
 async def test_begin_runs_the_work_as_the_turn_and_returns_its_task() -> None:
     turns, _ = slot()
     work = GatedWork()
@@ -62,7 +53,7 @@ async def test_a_turn_is_busy_until_it_ends_then_frees_the_slot() -> None:
     assert turns.running and heard.calls == ["busy"]
 
     work.gate.set()
-    await ended(turns.turn)
+    await await_ended(turns.turn)
 
     assert not turns.running and heard.calls == ["busy", "idle", "freed"]
 
@@ -75,7 +66,7 @@ async def test_on_busy_is_called_once_the_turn_runs_and_once_it_has_ended() -> N
 
     await turns.start(work("first"))
     work.gate.set()
-    await ended(turns.turn)
+    await await_ended(turns.turn)
 
     assert seen == [True, False, False]
 
@@ -99,7 +90,7 @@ async def test_the_turn_runs_in_the_context_start_task_starts_it_in() -> None:
     async def note_label() -> None:
         seen.append(LABEL.get())
 
-    await ended(await turns.start(note_label()))
+    await await_ended(await turns.start(note_label()))
 
     assert seen == ["labelled"] and LABEL.get() == "unlabelled"
 
@@ -145,7 +136,7 @@ async def test_a_crash_goes_once_to_on_crash_before_the_slot_frees() -> None:
         raise boom
 
     await turns.start(crash())
-    await ended(turns.turn)
+    await await_ended(turns.turn)
     await turns.close()
 
     assert heard.calls == ["busy", boom, "idle", "freed"]
@@ -161,7 +152,7 @@ async def test_a_stale_turns_end_stays_quiet_and_leaves_the_slot_busy() -> None:
     await eventually(first.done, poll=0)
 
     await turns.start(work("second"))
-    await ended(turns.turn)
+    await await_ended(turns.turn)
 
     assert heard.calls == ["busy", "busy", "idle", "freed"]
 
@@ -172,7 +163,7 @@ async def test_a_turn_cancelled_before_it_starts_still_frees_the_slot() -> None:
 
     turns.begin(work("first"))
     assert turns.cancel()
-    await ended(turns.turn)
+    await await_ended(turns.turn)
 
     assert work.runs == [] and not turns.running
     assert heard.calls == ["busy", "idle", "freed"]
@@ -186,7 +177,7 @@ async def test_cancel_stops_the_turn_and_says_whether_it_ran() -> None:
     await work.started.wait()
 
     assert turns.cancel()
-    await ended(turns.turn)
+    await await_ended(turns.turn)
 
     assert not turns.cancel() and heard.calls == ["busy", "idle", "freed"]
 

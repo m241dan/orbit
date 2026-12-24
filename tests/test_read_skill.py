@@ -1,9 +1,8 @@
 import asyncio
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from typing import Any
 
 import pytest
-from opentelemetry.sdk.trace import ReadableSpan
 
 from orbit.agent.application.ports import Reply
 from orbit.agent.domain.layers import PACKAGE
@@ -12,7 +11,7 @@ from orbit.agent.domain.skills import Skill, SkillFile, SkillLibrary, SkillMappi
 from orbit.protocol import CODER, PLANNER, Event, SendMessage, TurnEndReason, TurnFinished
 from orbit.tracing import SpanName
 from tests.agent_fakes import ROLES, Call, Script, events_until, run, send, session_for
-from tests.telemetry_helpers import Traced
+from tests.telemetry_helpers import Traced, read_attributes
 
 
 def skill(name: str, *paths: str) -> Skill:
@@ -158,11 +157,6 @@ async def test_the_planner_reads_the_skills_its_role_has_at_the_call() -> None:
     assert await planner_hears(planner, ("security", "SKILL.md")) == [Reply("security's SKILL.md")]
 
 
-def attributes(span: ReadableSpan) -> Mapping[str, Any]:
-    assert span.attributes is not None
-    return span.attributes
-
-
 async def test_each_read_skill_request_records_the_skill_and_file_asked_even_when_refused() -> None:
     traced = Traced()
     heard: list[Reply] = []
@@ -172,7 +166,7 @@ async def test_each_read_skill_request_records_the_skill_and_file_asked_even_whe
     await session.close()
 
     spans = sorted(traced.spans(SpanName.AGENT_REQUEST), key=lambda span: span.start_time or 0)
-    reading = [dict(attributes(span)) for span in spans[1:3]]
+    reading = [dict(read_attributes(span)) for span in spans[1:3]]
     assert reading == [
         {
             "orbit.agent.tool": "read_skill",
@@ -187,4 +181,4 @@ async def test_each_read_skill_request_records_the_skill_and_file_asked_even_whe
             "orbit.agent.request.error": True,
         },
     ]
-    assert "orbit.skill.name" not in attributes(spans[0])
+    assert "orbit.skill.name" not in read_attributes(spans[0])

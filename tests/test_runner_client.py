@@ -67,6 +67,7 @@ from orbit.agent.external.runner_wire import (
     parse_client_frame,
 )
 from orbit.execution.cancelling import stop
+from tests.podman_calls import read_builds, read_calls
 from tests.runner_sockets import WAIT, find_no_capacity, served
 from tests.waiting import eventually, never_awaited
 
@@ -102,21 +103,8 @@ def listing(*containers: Mapping[str, Any]) -> dict[str, Any]:
     return {"stdout": json.dumps(list(containers))}
 
 
-def calls(scenario_path: Path) -> list[list[str]]:
-    path = Path(f"{scenario_path}.calls")
-    if not path.exists():
-        return []
-    return [json.loads(line)["argv"] for line in path.read_text().splitlines()]
-
-
-def recorded_builds(scenario_path: Path) -> list[dict[str, Any]]:
-    path = Path(f"{scenario_path}.calls")
-    records = [json.loads(line) for line in path.read_text().splitlines()]
-    return [record for record in records if record["argv"][0] == "build"]
-
-
 def is_started(scenario_path: Path) -> bool:
-    return any(a[:2] == ["exec", "--interactive"] for a in calls(scenario_path))
+    return any(a[:2] == ["exec", "--interactive"] for a in read_calls(scenario_path))
 
 
 def is_kill(arguments: list[str]) -> bool:
@@ -140,7 +128,7 @@ async def test_start_on_a_run_network_carries_it(tmp_path: Path) -> None:
     async with served(socket_path, runner):
         await RunnerClient(socket_path).start(replace(SPEC, network=RunNetwork("w1")))
 
-    [run] = [argv for argv in calls(scenario) if argv[0] == "run"]
+    [run] = [argv for argv in read_calls(scenario) if argv[0] == "run"]
     assert "orbit-run-testrunner-w1" in run
 
 
@@ -156,7 +144,7 @@ async def test_gateway_returns_the_url_runs_reach_orbit_at(tmp_path: Path) -> No
         url = await RunnerClient(socket_path).ensure_gateway(GatewayTarget("orbit", 18779, "w1"))
 
     assert url == "http://orbit-gateway-testrunner:8080/mcp"
-    [run] = [argv for argv in calls(scenario) if argv[0] == "run"]
+    [run] = [argv for argv in read_calls(scenario) if argv[0] == "run"]
     assert run[run.index("--upstream") + 1] == "http://orbit:18779/mcp"
 
 
@@ -189,7 +177,7 @@ async def test_remove_network_removes_the_workspaces_run_network(tmp_path: Path)
     async with served(socket_path, runner):
         await RunnerClient(socket_path).remove_network("w1")
 
-    assert calls(scenario)[-1] == ["network", "rm", "orbit-run-testrunner-w1"]
+    assert read_calls(scenario)[-1] == ["network", "rm", "orbit-run-testrunner-w1"]
 
 
 async def test_find_capacity_answers_the_memory_the_runner_can_give(tmp_path: Path) -> None:
@@ -247,7 +235,7 @@ async def test_start_carries_every_field_of_the_spec(tmp_path: Path) -> None:
         await RunnerClient(socket_path).start(spec)
 
     start = ContainerStart(spec, {str(root): str(root.resolve())})
-    assert list(build_start_arguments(start, place)) in calls(scenario)
+    assert list(build_start_arguments(start, place)) in read_calls(scenario)
     written = json.loads(Path(f"{scenario}.stdin").read_text().splitlines()[-1])
     assert written["argv"] == list(build_home_file_arguments("abc123", ".claude/settings.json"))
     assert written["stdin"] == "{}"
@@ -261,7 +249,7 @@ async def test_start_leaves_out_the_limit_and_maps_a_spec_doesnt_ask_for(tmp_pat
         await RunnerClient(socket_path).start(SPEC)
 
     start = build_start_arguments(ContainerStart(SPEC, {}), StartPlace(RUNNER_ID, 1001))
-    assert list(start) in calls(scenario)
+    assert list(start) in read_calls(scenario)
 
 
 async def test_a_spec_binding_outside_the_roots_fails_with_the_runners_reason(
@@ -318,7 +306,7 @@ async def test_list_containers_returns_only_the_containers_carrying_the_labels(
         infos = await RunnerClient(socket_path).list_containers({"kind": "turn"})
 
     assert [info.id for info in infos] == ["turn"]
-    assert any(a[0] == "ps" and "label=kind=turn" in a for a in calls(scenario))
+    assert any(a[0] == "ps" and "label=kind=turn" in a for a in read_calls(scenario))
 
 
 async def test_prune_removes_the_containers_carrying_the_labels(tmp_path: Path) -> None:
@@ -329,8 +317,8 @@ async def test_prune_removes_the_containers_carrying_the_labels(tmp_path: Path) 
     async with served(socket_path, runner):
         await RunnerClient(socket_path).prune({"kind": "turn"})
 
-    assert any(a[0] == "ps" and "label=kind=turn" in a for a in calls(scenario))
-    assert [a for a in calls(scenario) if a[0] == "rm"][-1] == ["rm", "--force", "turn"]
+    assert any(a[0] == "ps" and "label=kind=turn" in a for a in read_calls(scenario))
+    assert [a for a in read_calls(scenario) if a[0] == "rm"][-1] == ["rm", "--force", "turn"]
 
 
 async def test_stop_removes_the_container(tmp_path: Path) -> None:
@@ -340,7 +328,7 @@ async def test_stop_removes_the_container(tmp_path: Path) -> None:
     async with served(socket_path, runner):
         await RunnerClient(socket_path).stop("own")
 
-    assert ["rm", "--force", "own"] in calls(scenario)
+    assert ["rm", "--force", "own"] in read_calls(scenario)
 
 
 async def test_stopping_another_runners_container_fails_as_refused(tmp_path: Path) -> None:
@@ -411,7 +399,7 @@ async def test_spawn_runs_the_command_in_its_cwd_with_its_env(tmp_path: Path) ->
     ):
         await asyncio.wait_for(process.communicate(), WAIT)
 
-    [run] = [a for a in calls(scenario) if a[:2] == ["exec", "--interactive"]]
+    [run] = [a for a in read_calls(scenario) if a[:2] == ["exec", "--interactive"]]
     assert run[run.index("--workdir") + 1] == "/work"
     assert "NAME=value" in run
 
@@ -457,7 +445,7 @@ async def test_leaving_the_block_while_the_command_runs_kills_it(tmp_path: Path)
     async with served(socket_path, runner):
         async with RunnerClient(socket_path).spawn("own", ["cat"], "/", {}) as process:
             await eventually(lambda: is_started(scenario), timeout=WAIT)
-        killed = any(map(is_kill, calls(scenario)))
+        killed = any(map(is_kill, read_calls(scenario)))
 
     assert killed
     assert process.returncode is None
@@ -469,7 +457,7 @@ async def test_a_signal_sent_reaches_the_command(tmp_path: Path) -> None:
     term = str(signal.SIGTERM.value)
 
     def is_delivered() -> bool:
-        return any(a[:2] == ["exec", "own"] and a[5:6] == [term] for a in calls(scenario))
+        return any(a[:2] == ["exec", "own"] and a[5:6] == [term] for a in read_calls(scenario))
 
     async with (
         served(socket_path, runner),
@@ -917,7 +905,7 @@ async def test_build_returns_the_image_id_handing_on_each_line_of_output(tmp_pat
     assert image_id == "abc123"
     assert [line for line in lines if line.startswith("STEP")] == ["STEP 1/2", "STEP 2/2"]
     assert "warn" in lines
-    [build] = [a for a in calls(scenario) if a[0] == "build"]
+    [build] = [a for a in read_calls(scenario) if a[0] == "build"]
     assert build[3:5] == ["--target", "toolchain"]
     assert "orbit.test=x" in build
 
@@ -942,7 +930,7 @@ async def test_a_build_runs_on_its_run_network_with_the_proxy_and_mirror_build_a
     async with served(socket_path, runner):
         await RunnerClient(socket_path).build(spec, print)
 
-    [build] = [a for a in calls(scenario) if a[0] == "build"]
+    [build] = [a for a in read_calls(scenario) if a[0] == "build"]
     assert build[build.index("--network") + 1] == f"orbit-run-{RUNNER_ID}-w1"
     assert [build[i + 1] for i, a in enumerate(build) if a == "--build-arg"] == [
         f"{name}={value}" for name, value in build_args.items()
@@ -982,9 +970,9 @@ async def test_add_slice_returns_the_slices_image_id(tmp_path: Path) -> None:
         )
 
     assert image_id == "slice1"
-    [inspect] = [a for a in calls(scenario) if a[:2] == ["image", "inspect"]]
+    [inspect] = [a for a in read_calls(scenario) if a[:2] == ["image", "inspect"]]
     assert inspect[-1] == "habitat1"
-    [build] = recorded_builds(scenario)
+    [build] = read_builds(scenario)
     assert build["dockerfile"] == build_slice_dockerfile("habitat1", "localhost/tools", "")
     assert "orbit.test=x" in build["argv"]
 
@@ -1080,11 +1068,11 @@ async def test_start_pod_returns_the_pod_and_carries_each_spec_into_it(tmp_path:
         build_start_arguments(
             PodStart({"orbit.pair": "p1"}, SPEC.identity), StartPlace(RUNNER_ID, 0)
         )
-    ) in calls(scenario)
+    ) in read_calls(scenario)
     assert list(
         build_start_arguments(PodMemberStart(spec, real_sources, "pod1"), StartPlace(RUNNER_ID, 0))
-    ) in calls(scenario)
-    assert list(build_home_file_arguments("c1", ".x")) in calls(scenario)
+    ) in read_calls(scenario)
+    assert list(build_home_file_arguments("c1", ".x")) in read_calls(scenario)
 
 
 @pytest.mark.parametrize(
@@ -1101,7 +1089,7 @@ async def test_a_spec_asking_for_the_test_podman_carries_its_kind_to_the_runner(
         with pytest.raises(RuntimeFailed, match=refusal):
             await RunnerClient(socket_path).start(spec)
 
-    assert [arguments for arguments in calls(scenario) if arguments[0] == "run"] == []
+    assert [arguments for arguments in read_calls(scenario) if arguments[0] == "run"] == []
 
 
 async def test_stop_pod_removes_the_pod(tmp_path: Path) -> None:
@@ -1111,4 +1099,4 @@ async def test_stop_pod_removes_the_pod(tmp_path: Path) -> None:
     async with served(socket_path, runner):
         await RunnerClient(socket_path).stop_pod("pod1")
 
-    assert calls(scenario)[-1] == ["pod", "rm", "--force", "pod1"]
+    assert read_calls(scenario)[-1] == ["pod", "rm", "--force", "pod1"]

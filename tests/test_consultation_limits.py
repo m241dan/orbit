@@ -1,6 +1,5 @@
 import asyncio
 from collections.abc import Callable
-from datetime import timedelta
 
 import pytest
 
@@ -58,6 +57,7 @@ from tests.agent_fakes import (
     until_idle,
 )
 from tests.session_builders import opened, saved, store_with
+from tests.sleep_clocks import Clock
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
 
@@ -187,20 +187,6 @@ async def test_the_first_decision_applies_and_a_later_one_is_refused() -> None:
     assert events[-1] == refused(UNKNOWN, "No consultation 2 is waiting for approval.")
     assert [e.decision for e in events if isinstance(e, ApprovalDecided)] == ["deny"]
     assert snapshot.approvals == ()
-
-
-class Clock:
-    """A clock that sleeping moves on, at once."""
-
-    def __init__(self) -> None:
-        self.now = 0.0
-
-    def __call__(self) -> float:
-        return self.now
-
-    async def sleep(self, duration: timedelta) -> None:
-        self.now += duration.total_seconds()
-        await asyncio.sleep(0)
 
 
 async def nothing() -> None:

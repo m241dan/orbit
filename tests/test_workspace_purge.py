@@ -24,7 +24,7 @@ from orbit.agent.external.workspace_purge import StorePurging, forget_workspace,
 from orbit.agent.external.workspace_registry import WorkspaceRegistry
 from tests.agent_fakes import notice
 from tests.git_repo import (
-    bare_repository,
+    clone_repository,
     commit_file,
     git,
     init_repo,
@@ -73,14 +73,6 @@ def leftovers(state: Path, path: Path, workspace_id: str) -> list[Path]:
     places = [state / "locks" / workspace_id]
     places += FallbackFiles(state, workspace_id, orbit_dir(str(path))).places("abc")
     return [place for place in places if place.exists()]
-
-
-def cloned(tmp_path: Path) -> Path:
-    clone = tmp_path / "clones" / "proj"
-    git(tmp_path, "clone", "-q", str(bare_repository(tmp_path)), str(clone))
-    git(clone, "config", "user.name", "Test")
-    git(clone, "config", "user.email", "test@example.com")
-    return clone
 
 
 async def test_purging_deletes_every_record_leaving_other_workspaces(
@@ -208,7 +200,7 @@ async def test_a_table_keyed_by_workspace_that_a_later_migration_adds_is_purged_
 async def test_purging_a_clean_managed_clone_deletes_its_directory(
     store: SqliteStore, state: Path, tmp_path: Path
 ) -> None:
-    clone = cloned(tmp_path)
+    clone = clone_repository(tmp_path)
     workspace_id = await used(store, clone, managed=True)
 
     purged = await purge_workspace(store, workspace_id)
@@ -236,7 +228,7 @@ async def test_a_managed_clone_whose_directory_is_gone_is_purged(
 async def test_a_clone_re_attached_to_a_checkout_is_purged_leaving_the_checkout(
     store: SqliteStore, state: Path, tmp_path: Path
 ) -> None:
-    clone = cloned(tmp_path)
+    clone = clone_repository(tmp_path)
     workspace_id = await used(store, clone, managed=True)
     shutil.rmtree(clone)
     checkout = tmp_path / "code" / "proj"
@@ -254,7 +246,7 @@ async def test_a_clone_re_attached_to_a_checkout_is_purged_leaving_the_checkout(
 async def test_a_managed_clone_with_work_not_pushed_is_refused_deleting_nothing(
     store: SqliteStore, state: Path, tmp_path: Path
 ) -> None:
-    clone = cloned(tmp_path)
+    clone = clone_repository(tmp_path)
     workspace_id = await used(store, clone, managed=True)
     commit_file(clone, "b.txt", "new\n", "more")
 
@@ -295,7 +287,7 @@ async def test_a_workspace_is_found_by_its_id_or_its_path(
 async def test_a_clone_that_cant_be_deleted_stays_registered_with_its_records_for_a_retry(
     store: SqliteStore, state: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    clone = cloned(tmp_path)
+    clone = clone_repository(tmp_path)
     workspace_id = await used(store, clone, managed=True)
 
     def refused(path: Path) -> None:
@@ -320,7 +312,7 @@ async def test_a_clone_that_cant_be_deleted_stays_registered_with_its_records_fo
 async def test_a_clone_whose_deletion_stops_partway_is_purged_by_purging_it_again(
     store: SqliteStore, state: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    clone = cloned(tmp_path)
+    clone = clone_repository(tmp_path)
     workspace_id = await used(store, clone, managed=True)
     with monkeypatch.context() as patched:
         patched.setattr(shutil, "rmtree", rmtree_stopping_partway)
@@ -338,7 +330,7 @@ async def test_a_clone_whose_deletion_stops_partway_is_purged_by_purging_it_agai
 async def test_what_a_purge_stopped_partway_left_goes_with_a_clone_made_in_its_place(
     store: SqliteStore, state: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    clone = cloned(tmp_path)
+    clone = clone_repository(tmp_path)
     workspace_id = await used(store, clone, managed=True)
     with monkeypatch.context() as patched:
         patched.setattr(shutil, "rmtree", rmtree_stopping_partway)

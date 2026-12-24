@@ -83,13 +83,6 @@ def home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     return path
 
 
-@pytest.fixture
-def project(tmp_path: Path) -> Path:
-    root = tmp_path / "project"
-    root.mkdir()
-    return root
-
-
 def project_file(root: Path, text: str) -> Path:
     path = root / ".orbit" / "config.toml"
     path.parent.mkdir()

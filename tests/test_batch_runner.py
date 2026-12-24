@@ -32,7 +32,6 @@ from orbit.protocol import (
     DeleteBatch,
     Event,
     NewSession,
-    OwnershipOffered,
     OwnershipTaken,
     PlannerDepthChanged,
     SendMessage,
@@ -56,7 +55,7 @@ from tests.batch_fakes import (
 from tests.batch_runner_fakes import AgentSource, EndedSpans, Running, batch_host
 from tests.connection_helpers import say, taken, until
 from tests.loop_quiet import quiet_within
-from tests.plane_fakes import FakeSource, payloads, welcomed
+from tests.plane_fakes import FakeSource, offered, payloads, welcomed
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually_awaited, pause_for
 
@@ -222,7 +221,7 @@ async def test_a_repository_waiting_for_another_orbit_runs_once_this_one_takes_o
     waiting = await running.until(lambda batch: batch.repos[0].state == "waiting")
 
     lock.free = True
-    await asyncio.wait_for(_offered(user), 5)
+    await asyncio.wait_for(offered(user), 5)
     await say(user, "take", TakeOwnership(take=True))
     started = await running.until(lambda batch: batch.repos[0].state == "running")
     await user.close()
@@ -235,12 +234,6 @@ async def test_a_repository_waiting_for_another_orbit_runs_once_this_one_takes_o
 async def _busy(host: WorkspaceHost) -> bool:
     entry = await host.entry()
     return any(session.active and session.state == "running" for session in entry.sessions)
-
-
-async def _offered(connection: Session) -> None:
-    async for envelope in connection.events():
-        if isinstance(envelope.payload, OwnershipOffered):
-            return
 
 
 async def test_a_workspace_another_orbit_owns_has_the_repository_wait() -> None:

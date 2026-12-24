@@ -1,5 +1,4 @@
 from collections.abc import Callable
-from typing import Any
 
 import pytest
 
@@ -19,7 +18,7 @@ from tests.agent_fakes import (
     SURVEYOR,
     SURVEYOR_ROLE,
     Call,
-    Script,
+    calls_tools,
     events_until,
     run,
     send,
@@ -31,15 +30,6 @@ from tests.task_clocks import NOW
 
 def finished(agent_id: str) -> Callable[[Event], bool]:
     return lambda event: isinstance(event, TurnFinished) and event.agent_id == agent_id
-
-
-def calls(heard: list[Reply], *made: tuple[str, dict[str, Any]]) -> Script:
-    async def turn(call: Call) -> TurnEndReason:
-        for tool, arguments in made:
-            heard.append(await call(tool, **arguments))
-        return "completed"
-
-    return turn
 
 
 def board_with_three() -> TaskBoard:
@@ -55,7 +45,7 @@ def board_with_three() -> TaskBoard:
 async def test_the_shipped_planner_lists_an_empty_board_as_no_tasks_yet() -> None:
     heard: list[Reply] = []
     session, _, launcher = session_for()
-    launcher.planner_turns = [calls(heard, ("list_tasks", {}))]
+    launcher.planner_turns = [calls_tools(heard, ("list_tasks", {}))]
     await send(session, SendMessage(agent=PLANNER, text="Plan."))
     await events_until(session, finished("agent-1"))
     await session.close()
@@ -67,7 +57,7 @@ async def test_the_shipped_planner_lists_and_reads_its_own_proposal() -> None:
     session, _, launcher = session_for()
     proposal = {"title": "Add a flag", "prompt": "Add --fast."}
     launcher.planner_turns = [
-        calls(
+        calls_tools(
             heard,
             ("propose_task", proposal),
             ("list_tasks", {"page": 1}),
@@ -85,7 +75,9 @@ async def test_a_role_without_the_task_list_tools_is_refused_them() -> None:
     heard: list[Reply] = []
     planner = with_orbit_tools(ROLES[PLANNER], ("propose_task", "report_progress"))
     session, _, launcher = session_for(roles={**ROLES, PLANNER: planner})
-    launcher.planner_turns = [calls(heard, ("list_tasks", {}), ("read_task", {"task_id": "1"}))]
+    launcher.planner_turns = [
+        calls_tools(heard, ("list_tasks", {}), ("read_task", {"task_id": "1"}))
+    ]
     await send(session, SendMessage(agent=PLANNER, text="Plan."))
     await events_until(session, finished("agent-1"))
     await session.close()

@@ -26,9 +26,9 @@ from orbit.agent.external.user_config import (
 from orbit.agent.external.user_reference import IGNORED_SETTINGS, render_user_reference
 from orbit.protocol import BUILT_IN_ROLE_NAMES
 from orbit.telemetry.settings import TelemetrySettings, load_telemetry
+from tests.config_files import uncomment_keys
 
 MODULE = "orbit.agent.external.user_reference"
-KEY_LINE = re.compile(r"# (\[|[a-z_]+ = )")
 NAMED_KEY = re.compile(r"# ([a-z_]+)(?: = |: )")
 REFERENCE = render_user_reference()
 TABLES: dict[str, type[BaseModel]] = {
@@ -59,12 +59,6 @@ def table(header: str) -> list[str]:
     )
 
 
-def uncommented(text: str) -> str:
-    return "\n".join(
-        line.removeprefix("# ") if KEY_LINE.match(line) else line for line in text.splitlines()
-    )
-
-
 def named(line: str) -> str | None:
     match = NAMED_KEY.match(line)
     return match[1] if match else None
@@ -82,7 +76,7 @@ def description(model: type[BaseModel], key: str) -> str:
 def config_dir(tmp_path: Path) -> Path:
     (tmp_path / "roles").mkdir()
     (tmp_path / "roles" / "helper.md").write_text(HELPER_INSTRUCTIONS, encoding="utf-8")
-    (tmp_path / USER_CONFIG_FILE).write_text(uncommented(REFERENCE), encoding="utf-8")
+    (tmp_path / USER_CONFIG_FILE).write_text(uncomment_keys(REFERENCE), encoding="utf-8")
     return tmp_path
 
 

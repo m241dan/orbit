@@ -1,17 +1,13 @@
 import errno
 import os
-import stat
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
 from orbit.agent.external.token_file import TokenError, TokenFile, TokenOutcome
+from tests.file_modes import read_mode
 from tests.os_errors import DENIED, deny
-
-
-def mode(path: Path) -> int:
-    return stat.S_IMODE(path.stat().st_mode)
 
 
 def test_the_token_is_made_owner_only_in_an_owner_only_directory(tmp_path: Path) -> None:
@@ -19,7 +15,7 @@ def test_the_token_is_made_owner_only_in_an_owner_only_directory(tmp_path: Path)
     token = TokenFile(config).token()
     assert len(token) >= 43
     assert (config / "token").read_text() == token + "\n"
-    assert (mode(config / "token"), mode(config)) == (0o600, 0o700)
+    assert (read_mode(config / "token"), read_mode(config)) == (0o600, 0o700)
 
 
 def test_the_token_is_reused_on_the_next_start(tmp_path: Path) -> None:
@@ -54,14 +50,14 @@ def test_rotating_replaces_the_token_owner_only(tmp_path: Path) -> None:
     new = tokens.token()
     assert new != old and len(new) >= 43
     assert (tmp_path / "token").read_text() == new + "\n"
-    assert mode(tmp_path / "token") == 0o600
+    assert read_mode(tmp_path / "token") == 0o600
 
 
 def test_rotating_makes_a_token_where_there_was_none(tmp_path: Path) -> None:
     config = tmp_path / "config"
     TokenFile(config).rotate()
     assert len(TokenFile(config).token()) >= 43
-    assert (mode(config / "token"), mode(config)) == (0o600, 0o700)
+    assert (read_mode(config / "token"), read_mode(config)) == (0o600, 0o700)
 
 
 def test_rotating_replaces_a_token_file_others_could_read(tmp_path: Path) -> None:
@@ -69,7 +65,7 @@ def test_rotating_replaces_a_token_file_others_could_read(tmp_path: Path) -> Non
     path.write_text("secret\n")
     path.chmod(0o644)
     TokenFile(tmp_path).rotate()
-    assert mode(path) == 0o600 and path.read_text() != "secret\n"
+    assert read_mode(path) == 0o600 and path.read_text() != "secret\n"
 
 
 def test_a_token_in_a_directory_others_can_write_is_refused_with_the_fix(tmp_path: Path) -> None:
@@ -136,7 +132,7 @@ def test_the_first_token_written_wins(tmp_path: Path, monkeypatch: pytest.Monkey
 
 def test_ensuring_makes_an_owner_only_token_when_there_is_none(tmp_path: Path) -> None:
     assert TokenFile(tmp_path).ensure() is TokenOutcome.MADE
-    assert mode(tmp_path / "token") == 0o600
+    assert read_mode(tmp_path / "token") == 0o600
 
 
 def test_ensuring_keeps_a_token_already_there_unchanged(tmp_path: Path) -> None:

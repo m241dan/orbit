@@ -25,12 +25,7 @@ from tests.agent_fakes import FakeTree, desk_for
 from tests.git_repo import git
 from tests.habitat_fakes import FakeCheckouts, uploads_at
 
-
-@pytest.fixture(autouse=True)
-def git_identity(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in ("AUTHOR", "COMMITTER"):
-        monkeypatch.setenv(f"GIT_{name}_NAME", "Orbit")
-        monkeypatch.setenv(f"GIT_{name}_EMAIL", "orbit@example.com")
+pytestmark = pytest.mark.usefixtures("git_identity")
 
 
 class Habitats:

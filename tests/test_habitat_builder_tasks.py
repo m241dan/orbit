@@ -44,7 +44,7 @@ from orbit.protocol import (
     TurnEndReason,
 )
 from orbit.tracing import SpanEventName, use_span
-from tests.agent_fakes import ROLES, Call, FakeStore, FakeTree, send
+from tests.agent_fakes import ROLES, Call, FakeStore, FakeTree, send, unheard
 from tests.habitat_fakes import CHECKOUTS, EventSpan, FakeBuildRuntime, FakeCheckouts, PlacedSteps
 from tests.habitat_hosts import MIRROR, SETUP, builder_tasks, built, opening, tree_tracking
 from tests.waiting import eventually
@@ -54,9 +54,6 @@ PROPOSAL = HabitatProposal("Containerfile", None, (), (), "Adds pytest.")
 COPY = "/state/checkouts/w1/copy-1"
 HOSTED = HabitatProposal("Containerfile", None, (), ("pypi.org",), "Adds pytest.")
 PROPOSAL_COMMIT = "proposal-commit"
-
-
-async def publish_nothing(event: Event) -> None: ...
 
 
 def post_nothing(event: Event) -> None: ...
@@ -118,9 +115,9 @@ def set_up(
             "w1", site, detection, None, lambda: task_checks, FakeStore(), post_nothing, clock
         )
     )
-    tasks = Tasks(TaskBoard(), publish_nothing)
+    tasks = Tasks(TaskBoard(), unheard)
     parts = ProposalParts(
-        "w1", detection, builder, tree, numbered, None, lambda: task_checks, clock, publish_nothing
+        "w1", detection, builder, tree, numbered, None, lambda: task_checks, clock, unheard
     )
     kicked: list[str] = []
     proposals = HabitatProposals(parts, BuilderQueue(tasks, lambda: roles, kicked.append))

@@ -1,7 +1,7 @@
 import asyncio
 import re
 import stat
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -166,15 +166,6 @@ def waiting_agent(started: asyncio.Event) -> Script:
         raise AssertionError("unreachable")
 
     return waits
-
-
-@pytest.fixture
-def unwritable(tmp_path: Path) -> Iterator[Path]:
-    state = tmp_path / "state"
-    state.mkdir()
-    state.chmod(0o500)
-    yield state
-    state.chmod(0o700)
 
 
 @dataclass(frozen=True)

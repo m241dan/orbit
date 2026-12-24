@@ -14,7 +14,7 @@ from orbit.agent.domain.check_reuse import Reuse
 from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.stray_processes import UNSCANNED
 from orbit.agent.domain.trees import NotTaken
-from orbit.protocol import Event, TaskSpec, TurnEndReason
+from orbit.protocol import TaskSpec, TurnEndReason
 from tests.agent_fakes import (
     RUN_PLACE,
     STEP,
@@ -22,6 +22,7 @@ from tests.agent_fakes import (
     Steps,
     build_desk,
     local_step_images,
+    unheard,
 )
 from tests.claim_fakes import (
     BUILD,
@@ -44,10 +45,6 @@ from tests.waiting import eventually
 LOCAL_ENVIRONMENT = "digest:local"
 
 
-async def ignore(event: Event) -> None:
-    return None
-
-
 def scanning(live: FakeLiveProcesses) -> ContainerScanner:
     return lambda container_id: partial(live, container_id)
 
@@ -59,7 +56,7 @@ async def reuses_of(
     host = FakeHost()
     launcher = FedLauncher(host, script, watch)
     desk, _ = build_desk(
-        ignore,
+        unheard,
         host=host,
         task_checks=(STEP,),
         launchers={CLAUDE: launcher},
@@ -67,8 +64,8 @@ async def reuses_of(
     )
     board = TaskBoard()
     task_id = board.add(TaskSpec(prompt="a"))
-    tasks = Tasks(board, ignore)
-    verifier = ClaimsVerifier(Verification(Steps(*results)), lambda: (STEP,), tasks, ignore, None)
+    tasks = Tasks(board, unheard)
+    verifier = ClaimsVerifier(Verification(Steps(*results)), lambda: (STEP,), tasks, unheard, None)
     verifier.images = local_step_images()
     run = watch.run = AgentRun(task_id, tasks, verifier, desk)
     await asyncio.wait_for(run.run(NotTaken(), ".", place=RUN_PLACE), 10)
@@ -293,7 +290,7 @@ async def test_a_run_cancelled_while_waiting_answers_the_claim_as_cancelled() ->
 
     host = FakeHost()
     desk, _ = build_desk(
-        ignore,
+        unheard,
         host=host,
         task_checks=(STEP,),
         launchers={CLAUDE: FedLauncher(host, claims, watch)},
@@ -301,8 +298,8 @@ async def test_a_run_cancelled_while_waiting_answers_the_claim_as_cancelled() ->
     )
     board = TaskBoard()
     task_id = board.add(TaskSpec(prompt="a"))
-    tasks = Tasks(board, ignore)
-    verifier = Verifier(Verification(Steps(True)), lambda: (STEP,), tasks, ignore, None)
+    tasks = Tasks(board, unheard)
+    verifier = Verifier(Verification(Steps(True)), lambda: (STEP,), tasks, unheard, None)
     verifier.images = local_step_images()
     run = watch.run = AgentRun(task_id, tasks, verifier, desk)
     running = asyncio.create_task(run.run(NotTaken(), ".", place=RUN_PLACE))

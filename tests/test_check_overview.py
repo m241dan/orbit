@@ -1,12 +1,12 @@
 import subprocess
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from pathlib import Path
-from typing import cast
 
 import pytest
 
 from orbit.agent.external.skill_files import SKILL_DIRECTORY, read_skill_library
+from tests.skill_scripts import load_main
 
 SCRIPT = Path(str(SKILL_DIRECTORY / "overview" / "scripts" / "check_overview.py"))
 
@@ -23,20 +23,8 @@ REQUIRED_IDS = (
 
 MAX_BYTES = 5_000_000
 
-type Main = Callable[[Sequence[str]], int]
 
-
-def load_main() -> Main:
-    """The page checker's ``main``, run from its file's source rather than imported, so no
-    bytecode cache lands in the skill's folder, which serves every file in it."""
-    namespace: dict[str, object] = {"__name__": "check_overview"}
-    exec(compile(SCRIPT.read_text(encoding="utf-8"), str(SCRIPT), "exec"), namespace)
-    main = namespace["main"]
-    assert callable(main)
-    return cast(Main, main)
-
-
-MAIN = load_main()
+MAIN = load_main(SCRIPT)
 
 
 def make_page(

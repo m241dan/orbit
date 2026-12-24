@@ -14,16 +14,14 @@ from orbit.protocol import (
     RemoveTask,
     RunTasks,
     TaskSpec,
-    TurnEndReason,
 )
 from tests.agent_fakes import (
     START,
-    Call,
     FakeHost,
-    Script,
     ScriptedLauncher,
     claims_done,
     events_until,
+    fails_with,
     idle,
     run,
     send,
@@ -58,15 +56,6 @@ class Waits:
     @property
     def pause(self) -> LimitPause:
         return LimitPause(now=lambda: START, sleep=self.sleep)
-
-
-def fails(launcher: ScriptedLauncher, message: str) -> Script:
-
-    async def script(call: Call) -> TurnEndReason:
-        launcher.turn_errors.append(message)
-        return "error"
-
-    return script
 
 
 def auditing(waits: Waits, **options: Any) -> tuple[WorkspaceHost, ScriptedLauncher]:
@@ -104,7 +93,7 @@ def outage_note(minutes: int, name: str = "Claude") -> str:
 async def test_the_work_lanes_outage_after_another_lanes_on_its_runtime_waits_longer() -> None:
     waits = Waits()
     session, claude = auditing(waits)
-    claude.scripts.extend([fails(claude, OVERLOADED), fails(claude, OVERLOADED)])
+    claude.scripts.extend([fails_with(claude, OVERLOADED), fails_with(claude, OVERLOADED)])
     await audited(session)
     await send(session, RemoveTask(task_id="1"))
     events = await ran(session, TaskSpec(prompt="Code it."))
@@ -117,7 +106,7 @@ async def test_the_work_lanes_outage_after_another_lanes_on_its_runtime_waits_lo
 async def test_another_lanes_outage_after_the_work_lanes_on_its_runtime_waits_longer() -> None:
     waits = Waits()
     session, claude = auditing(waits)
-    claude.scripts.extend([fails(claude, OVERLOADED), fails(claude, OVERLOADED)])
+    claude.scripts.extend([fails_with(claude, OVERLOADED), fails_with(claude, OVERLOADED)])
     await ran(session, TaskSpec(prompt="Code it."))
     await send(session, CancelTurn())
     events = await audited(session)
@@ -130,7 +119,9 @@ async def test_another_lanes_outage_after_the_work_lanes_on_its_runtime_waits_lo
 async def test_an_agent_finishing_in_another_lane_starts_the_work_lanes_backoff_over() -> None:
     waits = Waits()
     session, claude = auditing(waits)
-    claude.scripts.extend([fails(claude, OVERLOADED), claims_done, fails(claude, OVERLOADED)])
+    claude.scripts.extend(
+        [fails_with(claude, OVERLOADED), claims_done, fails_with(claude, OVERLOADED)]
+    )
     await ran(session, TaskSpec(prompt="Code it."))
     await send(session, CancelTurn())
     await audited(session)
@@ -144,7 +135,9 @@ async def test_an_agent_finishing_in_another_lane_starts_the_work_lanes_backoff_
 async def test_an_agent_finishing_in_the_work_lane_starts_another_lanes_backoff_over() -> None:
     waits = Waits()
     session, claude = auditing(waits)
-    claude.scripts.extend([fails(claude, OVERLOADED), claims_done, fails(claude, OVERLOADED)])
+    claude.scripts.extend(
+        [fails_with(claude, OVERLOADED), claims_done, fails_with(claude, OVERLOADED)]
+    )
     await audited(session)
     await send(session, RemoveTask(task_id="1"))
     await ran(session, TaskSpec(prompt="Code it."))
@@ -158,8 +151,8 @@ async def test_an_agent_finishing_in_the_work_lane_starts_another_lanes_backoff_
 async def test_another_lanes_usage_limit_starts_the_work_lanes_backoff_over() -> None:
     waits = Waits()
     session, claude = auditing(waits)
-    claude.scripts.extend([fails(claude, OVERLOADED), fails(claude, LIMIT)])
-    claude.scripts.append(fails(claude, OVERLOADED))
+    claude.scripts.extend([fails_with(claude, OVERLOADED), fails_with(claude, LIMIT)])
+    claude.scripts.append(fails_with(claude, OVERLOADED))
     await ran(session, TaskSpec(prompt="Code it."))
     await send(session, CancelTurn())
     await audited(session)
@@ -174,8 +167,8 @@ async def test_another_lanes_usage_limit_starts_the_work_lanes_backoff_over() ->
 async def test_the_work_lanes_usage_limit_starts_another_lanes_backoff_over() -> None:
     waits = Waits()
     session, claude = auditing(waits)
-    claude.scripts.extend([fails(claude, OVERLOADED), fails(claude, LIMIT)])
-    claude.scripts.append(fails(claude, OVERLOADED))
+    claude.scripts.extend([fails_with(claude, OVERLOADED), fails_with(claude, LIMIT)])
+    claude.scripts.append(fails_with(claude, OVERLOADED))
     await audited(session)
     await send(session, RemoveTask(task_id="1"))
     await ran(session, TaskSpec(prompt="Code it."))
@@ -190,10 +183,10 @@ async def test_the_work_lanes_usage_limit_starts_another_lanes_backoff_over() ->
 async def test_an_outage_on_another_runtime_leaves_claudes_backoff_going() -> None:
     waits = Waits()
     fake = ScriptedLauncher(FakeHost())
-    fake.scripts.append(fails(fake, OVERLOADED))
+    fake.scripts.append(fails_with(fake, OVERLOADED))
     roles = {**WITH_SECURITY, "drafter": DRAFTER}
     session, claude = auditing(waits, host=fake.host, launchers={FAKE: fake}, roles=roles)
-    claude.scripts.extend([fails(claude, OVERLOADED), fails(claude, OVERLOADED)])
+    claude.scripts.extend([fails_with(claude, OVERLOADED), fails_with(claude, OVERLOADED)])
     await ran(session, TaskSpec(prompt="Code it."))
     await send(session, RemoveTask(task_id="1"))
     drafted = await ran(session, TaskSpec(prompt="Draft it.", role="drafter"))
@@ -208,7 +201,7 @@ async def test_an_outage_on_another_runtime_leaves_claudes_backoff_going() -> No
 
 def scanning(waits: Waits) -> tuple[WorkspaceHost, ScriptedLauncher, ScriptedLauncher]:
     fake = ScriptedLauncher(FakeHost())
-    fake.scripts.append(fails(fake, OVERLOADED))
+    fake.scripts.append(fails_with(fake, OVERLOADED))
     roles = {**WITH_SECURITY, "scanner": SCANNER}
     session, claude = auditing(waits, host=fake.host, launchers={FAKE: fake}, roles=roles)
     return session, claude, fake
@@ -223,8 +216,8 @@ async def paused_by_a_scan(session: WorkspaceHost) -> None:
 async def test_a_lanes_usage_limit_during_another_pause_starts_its_runtimes_backoff_over() -> None:
     waits = Waits()
     session, claude, _ = scanning(waits)
-    claude.scripts.extend([fails(claude, OVERLOADED), fails(claude, LIMIT)])
-    claude.scripts.append(fails(claude, OVERLOADED))
+    claude.scripts.extend([fails_with(claude, OVERLOADED), fails_with(claude, LIMIT)])
+    claude.scripts.append(fails_with(claude, OVERLOADED))
     await paused_by_a_scan(session)
     await audited(session)
     await send(session, RemoveTask(task_id="2"))
@@ -239,8 +232,8 @@ async def test_a_lanes_usage_limit_during_another_pause_starts_its_runtimes_back
 async def test_a_lanes_outage_during_another_pause_pauses_nothing_and_counts_for_nothing() -> None:
     waits = Waits()
     session, claude, _ = scanning(waits)
-    claude.scripts.extend([fails(claude, OVERLOADED), fails(claude, OVERLOADED)])
-    claude.scripts.append(fails(claude, OVERLOADED))
+    claude.scripts.extend([fails_with(claude, OVERLOADED), fails_with(claude, OVERLOADED)])
+    claude.scripts.append(fails_with(claude, OVERLOADED))
     await paused_by_a_scan(session)
     audit_events = await audited(session)
     minutes = list(waits.minutes)

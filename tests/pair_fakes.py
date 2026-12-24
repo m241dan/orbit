@@ -15,7 +15,7 @@ from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
 from orbit.agent.domain.pairs import Contract, PeerMessage, TaskPair, TaskRef, VersionedPair
 from orbit.agent.domain.storage_halt import StorageErrorKind
-from orbit.agent.domain.tools import CHECK_PEER, SEND_TO_PEER
+from orbit.agent.domain.tools import CHECK_PEER, REVISE_CONTRACT, SEND_TO_PEER
 from orbit.execution.sleeping import Sleep, sleep_for
 from orbit.protocol import (
     PLANNER,
@@ -457,3 +457,13 @@ def answers(played: Played, talk: Talk) -> Script:
         return "completed"
 
     return script
+
+
+def revises_contract(replies: list[Reply], store: FakePairStore) -> Script:
+
+    async def turn(call: Call) -> TurnEndReason:
+        [pair] = store.pairs.values()
+        replies.append(await call(REVISE_CONTRACT, pair_id=pair.id, text="New."))
+        return "completed"
+
+    return turn

@@ -2,12 +2,12 @@ import asyncio
 import contextlib
 import os
 import sys
-from collections.abc import AsyncGenerator, AsyncIterator, Sequence
+from collections.abc import AsyncGenerator, AsyncIterator
 from pathlib import Path
 
 import pytest
 
-from orbit.agent.application.ports import ContainerPlace, RunningProcess, SpawnOptions
+from orbit.agent.application.ports import ContainerPlace, RunningProcess
 from orbit.agent.application.tasks import make_id
 from orbit.agent.external.cli_turns import (
     STDERR_TAIL,
@@ -21,7 +21,7 @@ from orbit.agent.external.cli_turns import (
 )
 from orbit.protocol import AssistantMessage, Event, TurnFinished
 from tests.process_checks import DETACHED, gone
-from tests.spawner_fakes import spawn_here
+from tests.spawner_fakes import HereSpawner
 
 HINT = "Is the CLI installed?"
 END = "end"
@@ -32,13 +32,6 @@ LEAVES_STDERR_OPEN = (
     "stdout=subprocess.DEVNULL); "
     f"print({END!r})"
 )
-
-
-class HereSpawner:
-    def spawn(
-        self, command: Sequence[str], place: ContainerPlace, options: SpawnOptions
-    ) -> contextlib.AbstractAsyncContextManager[RunningProcess]:
-        return spawn_here(command, options)
 
 
 def python(tmp_path: Path, code: str) -> CliCommand:

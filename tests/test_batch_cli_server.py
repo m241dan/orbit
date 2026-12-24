@@ -1,9 +1,6 @@
 import os
-import ssl
 from collections.abc import Sequence
-from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
 
 import pytest
 from typer.testing import CliRunner, Result
@@ -29,6 +26,7 @@ from orbit.protocol import (
 )
 from orbit.protocol.batches import BatchUpdate
 from tests.batch_fakes import progress, summary
+from tests.cli_fakes import Joined
 from tests.overview_fakes import FakeConnection, catalog, refusing
 from tests.server_fakes import URL
 
@@ -78,21 +76,6 @@ def greeting_without_the_batch(command_id: str) -> Sequence[Event]:
         Welcome(command_id=command_id, server_version="1.0"),
         catalog().model_copy(update={"batches": KEPT[1:]}),
     )
-
-
-@dataclass
-class Joined:
-    connection: FakeConnection
-    urls: list[str] = field(default_factory=list)
-
-    async def accepts(
-        self, url: str, token: str | None, ssl_context: ssl.SSLContext | None = None
-    ) -> bool:
-        return True
-
-    def open_session(self, url: str, joining: Any) -> FakeConnection:
-        self.urls.append(url)
-        return self.connection
 
 
 @pytest.fixture

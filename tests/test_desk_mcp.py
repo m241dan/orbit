@@ -11,7 +11,6 @@ import httpx2
 import pytest
 from mcp.client.client import Client
 from mcp.client.streamable_http import streamable_http_client
-from mcp.types import TextContent
 
 from orbit.agent.application.desk import UNKNOWN_AGENT, AgentDesk
 from orbit.agent.application.ports import AgentHost, McpConnector, Reply, ToolListing
@@ -35,7 +34,7 @@ from orbit.protocol import (
 )
 from orbit.tracing import NoSpan, SpanName
 from tests.agent_fakes import FakeHost, agents_for
-from tests.mcp_fakes import FakeConnector
+from tests.mcp_fakes import FakeConnector, read_text
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually, pause_for
 
@@ -95,12 +94,6 @@ async def connected(url: str, token: str) -> AsyncIterator[Client]:
         yield client
 
 
-def text(result: Any) -> str:
-    [content] = result.content
-    assert isinstance(content, TextContent)
-    return content.text
-
-
 async def test_each_agent_lists_and_calls_the_tools_its_role_allows(tmp_path: Path) -> None:
     desk = desk_with(McpHost(), StdioConnector(), tmp_path / "mcp")
     coder = desk.open(Answering(), "coder", "1")
@@ -120,9 +113,11 @@ async def test_each_agent_lists_and_calls_the_tools_its_role_allows(tmp_path: Pa
     assert coders[3:6] == ["github__get_issue", "github__whoami", "github__slow"]
     assert "github__oops" not in coders
     assert set(reviewers) == {"get_task", "report_finding", "read_skill"}
-    assert (text(issue), issue.is_error) == ("Issue 7: it's broken.", False)
-    assert hidden.is_error and text(hidden) == "roles.coder doesn't allow github__oops."
-    assert refused.is_error and text(refused) == "roles.reviewer doesn't allow github__get_issue."
+    assert (read_text(issue), issue.is_error) == ("Issue 7: it's broken.", False)
+    assert hidden.is_error and read_text(hidden) == "roles.coder doesn't allow github__oops."
+    assert (
+        refused.is_error and read_text(refused) == "roles.reviewer doesn't allow github__get_issue."
+    )
 
 
 async def test_a_call_held_for_approval_reaches_the_stand_in_only_once_allowed(
@@ -150,7 +145,7 @@ async def test_a_call_held_for_approval_reaches_the_stand_in_only_once_allowed(
         await desk.stop()
     assert approvals.waiting == () and not whoami.is_error
     assert [type(event) for event in posted] == [ToolCallHeld, ToolCallDecided]
-    assert (text(issue), issue.is_error) == ("Issue 7: it's broken.", False)
+    assert (read_text(issue), issue.is_error) == ("Issue 7: it's broken.", False)
 
 
 async def test_a_shared_server_runs_in_the_state_directory_and_an_unshared_one_in_the_agents(

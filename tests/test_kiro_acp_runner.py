@@ -1,12 +1,11 @@
 import asyncio
-import contextlib
 import gc
 import json
 import os
 import re
 import sys
 import time
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -18,8 +17,6 @@ from orbit.agent.application.ports import (
     AgentLaunch,
     ContainerPlace,
     ResumeFailed,
-    RunningProcess,
-    SpawnOptions,
 )
 from orbit.agent.application.tasks import make_id
 from orbit.agent.domain.agents import Agent
@@ -46,7 +43,6 @@ from orbit.protocol import (
     AssistantMessage,
     ErrorOccurred,
     Event,
-    Notice,
     Settings,
     ToolCallFinished,
     ToolCallStarted,
@@ -55,10 +51,11 @@ from orbit.protocol import (
     Usage,
 )
 from orbit.tracing import AttributeKey, Attributes, AttributeValue, use_span
+from tests.agent_fakes import read_notices
 from tests.fake_acp import read_calls
 from tests.process_checks import gone
 from tests.runtime_fakes import FakeHabitatRuntime
-from tests.spawner_fakes import RecordingSpawner, spawn_here
+from tests.spawner_fakes import HereSpawner, RecordingSpawner
 from tests.waiting import eventually
 
 FAKE_ACP = Path(__file__).parent / "fake_acp.py"
@@ -72,13 +69,6 @@ PLAIN_CREDITS = 0.01139611791044776
 PLAIN_DURATION_MS = 1140
 UNREACHABLE = f"orbit's MCP server at {re.escape(URL)}$"
 EFFORT_NOTE = "kiro's model auto ignores effort; coder runs without it."
-
-
-class HereSpawner:
-    def spawn(
-        self, command: Sequence[str], place: ContainerPlace, options: SpawnOptions
-    ) -> contextlib.AbstractAsyncContextManager[RunningProcess]:
-        return spawn_here(command, options)
 
 
 def make_runner(tmp_path: Path, **scenario: Any) -> tuple[KiroAcpRunner, Path]:
@@ -148,10 +138,6 @@ def session_new(scenario: Path) -> dict[str, Any]:
     [params] = [m["params"] for m in call["received"] if m.get("method") == "session/new"]
     found: dict[str, Any] = params
     return found
-
-
-def notes(events: list[Event]) -> list[str]:
-    return [event.message for event in events if isinstance(event, Notice)]
 
 
 def calls_started(events: list[Event]) -> list[ToolCallStarted]:
@@ -542,14 +528,14 @@ async def test_effort_kiros_model_ignores_is_noted_once_per_role_per_session(
 ) -> None:
     runner, _ = make_runner(tmp_path, transcript="plain.jsonl")
     settings = Settings(effort="high")
-    assert notes(await run_agent(runner, launch_of(CODER, settings))) == [EFFORT_NOTE]
+    assert read_notices(await run_agent(runner, launch_of(CODER, settings))) == [EFFORT_NOTE]
     second = Agent(id="agent-4", role="coder", task_id="8", token="0ther")
-    assert notes(await run_agent(runner, launch_of(second, settings))) == []
+    assert read_notices(await run_agent(runner, launch_of(second, settings))) == []
 
 
 async def test_no_effort_is_neither_sent_nor_noted(tmp_path: Path) -> None:
     runner, scenario = make_runner(tmp_path, transcript="plain.jsonl")
-    assert notes(await run_agent(runner, launch_of(CODER))) == []
+    assert read_notices(await run_agent(runner, launch_of(CODER))) == []
     assert "effortLevel" not in session_new(scenario)["_meta"]["kiro"]
 
 
@@ -611,7 +597,7 @@ async def test_a_resumed_conversation_notes_an_effort_its_new_configs_model_igno
     runner.set_conversation("agent-3", SESSION_ID)
     events = await converse(runner, launch_of(RESUMED, Settings(effort="high")))
 
-    assert notes(events) == [
+    assert read_notices(events) == [
         "kiro's model claude-sonnet-4.5 ignores effort; coder runs without it."
     ]
 
@@ -630,13 +616,15 @@ async def test_a_resumed_conversation_notes_an_effort_its_loaded_model_ignores(
     runner.set_conversation("agent-3", SESSION_ID)
     events = await converse(runner, launch_of(RESUMED, Settings(effort="high")))
 
-    assert notes(events) == ["kiro's model claude-haiku-4.5 ignores effort; coder runs without it."]
+    assert read_notices(events) == [
+        "kiro's model claude-haiku-4.5 ignores effort; coder runs without it."
+    ]
 
 
 async def test_a_resumed_conversation_without_an_effort_notes_none(tmp_path: Path) -> None:
     runner, _ = make_runner(tmp_path, transcript="resume-second.jsonl")
     runner.set_conversation("agent-3", SESSION_ID)
-    assert notes(await converse(runner, launch_of(RESUMED))) == []
+    assert read_notices(await converse(runner, launch_of(RESUMED))) == []
 
 
 async def test_a_session_kiro_doesnt_have_fails_the_resume_without_a_prompt(

@@ -31,8 +31,7 @@ from orbit.agent.external.git_mirror import GitMirror
 from orbit.agent.external.git_tree import GitCoderTree
 from orbit.agent.external.podman_runner import PodmanRunner
 from orbit.agent.external.runner_client import RunnerClient
-from orbit.protocol import Event
-from tests.agent_fakes import FakeStore
+from tests.agent_fakes import FakeStore, unheard
 from tests.git_repo import commit_file, init_repo
 from tests.real_podman import (
     IMAGE,
@@ -56,9 +55,6 @@ class Rig:
     client: RunnerClient
     store: FakeStore
     images: list[str]
-
-
-async def publish_nothing(event: Event) -> None: ...
 
 
 def write_repository(root: Path) -> Path:
@@ -106,7 +102,7 @@ async def build_in(
     checkouts = GitCheckouts(state, lambda _: mirror)
     main = GitCoderTree(str(repository), Setup(command=("sh", "-c", "echo ready > made.txt")))
     tree = CheckoutCoderTree(main, mirror, checkouts, "w1")
-    detection = HabitatDetection(DetectionParts("w1", None, tree, rig.store, publish_nothing))
+    detection = HabitatDetection(DetectionParts("w1", None, tree, rig.store, unheard))
     await detection.detect()
     run_step = build_step_runner(ContainerSpawner(rig.client))
     site = BuilderSite(

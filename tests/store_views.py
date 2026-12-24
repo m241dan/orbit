@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.domain.sessions import SessionRecord, record_json
+from orbit.agent.external.sqlite_schema import open_database
 from orbit.agent.external.sqlite_store import THREAD_PREFIX, SqliteStore, WorkspaceStore
 from orbit.agent.external.workspace_registry import WorkspaceRegistry
 from orbit.protocol import EventEnvelope, Notice, encode
@@ -148,3 +149,13 @@ async def statement_started(store: OwnView) -> threading.Event:
 
     await store.store._call(trace)
     return started
+
+
+@pytest.fixture
+def connection(tmp_path: Path) -> Iterator[sqlite3.Connection]:
+    with closing(open_database(tmp_path / "orbit.db")) as opened:
+        opened.execute(
+            "INSERT INTO workspaces (id, path, name) VALUES (?, ?, ?)",
+            ("w1", str(tmp_path), "project"),
+        )
+        yield opened

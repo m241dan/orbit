@@ -2,7 +2,6 @@ import asyncio
 from datetime import timedelta
 from typing import Any
 
-from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.reviews import DIFF_HELD
 from orbit.agent.domain.roles import Role
@@ -48,6 +47,7 @@ from tests.agent_fakes import (
     board,
     board_of,
     claims_done,
+    errs,
     events_until,
     idle,
     payloads,
@@ -62,6 +62,7 @@ from tests.agent_fakes import (
     turns_of,
 )
 from tests.connection_helpers import quiet, until
+from tests.sleep_clocks import Waits
 
 FAKE = "fake"
 
@@ -72,26 +73,6 @@ QUOTA = "Quota spent"
 OVERLOADED = 'API Error: 529 {"type":"error","error":{"type":"overloaded_error"}}'
 
 DRAFTER = Role(instructions="Draft it.", verify=False, runtime=FAKE)
-
-
-class Waits:
-    """The clock stands at :data:`START`, and each sleep, noted, lasts until released."""
-
-    def __init__(self) -> None:
-        self.slept: list[timedelta] = []
-        self.release = asyncio.Event()
-
-    async def sleep(self, duration: timedelta) -> None:
-        self.slept.append(duration)
-        await self.release.wait()
-
-    @property
-    def pause(self) -> LimitPause:
-        return LimitPause(now=lambda: START, sleep=self.sleep)
-
-
-async def errs(call: Call) -> TurnEndReason:
-    return "error"
 
 
 def limited(

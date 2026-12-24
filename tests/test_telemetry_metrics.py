@@ -20,7 +20,7 @@ from opentelemetry.util.types import Attributes, AttributeValue
 from orbit.telemetry.metrics import MetricsFromSpans
 from orbit.telemetry.otel import otel_telemetry
 from orbit.tracing import AttributeKey, CommandOutcomeValue, SpanName
-from tests.telemetry_helpers import Traced
+from tests.telemetry_helpers import Traced, find_metrics, read_span_ids
 
 START = 1_000_000_000_000
 
@@ -499,20 +499,8 @@ def test_telemetry_records_metrics_from_its_spans_describing_its_resource() -> N
 
 
 def _exemplar_ids(traced: Traced, name: str) -> list[tuple[int | None, int | None]]:
-    points = [point for metric in _metrics(traced, name) for point in metric.data.data_points]
+    points = [point for metric in find_metrics(traced, name) for point in metric.data.data_points]
     return [(exemplar.trace_id, exemplar.span_id) for p in points for exemplar in p.exemplars]
-
-
-def _metrics(traced: Traced, name: str) -> list[Metric]:
-    data = traced.metrics.get_metrics_data()
-    assert data is not None
-    scopes = [scope for resource in data.resource_metrics for scope in resource.scope_metrics]
-    return [metric for scope in scopes for metric in scope.metrics if metric.name == name]
-
-
-def _ids(span: ReadableSpan) -> tuple[int | None, int | None]:
-    assert span.context is not None
-    return span.context.trace_id, span.context.span_id
 
 
 def test_a_verify_step_duration_carries_an_exemplar_naming_its_step_span() -> None:
@@ -523,7 +511,7 @@ def test_a_verify_step_duration_carries_an_exemplar_naming_its_step_span() -> No
     exemplars = _exemplar_ids(traced, "orbit.verify.step.duration")
 
     [step] = traced.spans("orbit.verify.step")
-    assert exemplars == [_ids(step)]
+    assert exemplars == [read_span_ids(step)]
 
 
 def test_a_task_count_carries_an_exemplar_naming_its_task_span() -> None:
@@ -533,7 +521,7 @@ def test_a_task_count_carries_an_exemplar_naming_its_task_span() -> None:
 
     exemplars = _exemplar_ids(traced, "orbit.tasks")
 
-    assert exemplars == [_ids(traced.task())]
+    assert exemplars == [read_span_ids(traced.task())]
 
 
 def test_a_tool_call_count_carries_an_exemplar_naming_its_tool_call_span() -> None:
@@ -547,7 +535,7 @@ def test_a_tool_call_count_carries_an_exemplar_naming_its_tool_call_span() -> No
     exemplars = _exemplar_ids(traced, "orbit.tool.calls")
 
     [call] = traced.spans("orbit.tool.call")
-    assert exemplars == [_ids(call)]
+    assert exemplars == [read_span_ids(call)]
 
 
 def test_gauge_points_carry_no_exemplars_even_read_in_a_span() -> None:

@@ -1,5 +1,4 @@
 import os
-import stat
 from pathlib import Path
 
 import pytest
@@ -11,10 +10,7 @@ from orbit.agent.external.whole_files import (
     write_private,
     write_whole,
 )
-
-
-def mode(path: Path) -> int:
-    return stat.S_IMODE(path.stat().st_mode)
+from tests.file_modes import read_mode
 
 
 def test_a_whole_file_replaces_the_old_one(tmp_path: Path) -> None:
@@ -30,7 +26,7 @@ def test_a_whole_file_keeps_the_mode_of_the_one_it_replaces(tmp_path: Path) -> N
     path.write_text("old")
     path.chmod(0o751)
     write_whole(path, "new")
-    assert mode(path) == 0o751
+    assert read_mode(path) == 0o751
 
 
 def test_a_new_whole_file_gets_the_umasks_mode(tmp_path: Path) -> None:
@@ -39,7 +35,7 @@ def test_a_new_whole_file_gets_the_umasks_mode(tmp_path: Path) -> None:
         write_whole(tmp_path / "target", "text")
     finally:
         os.umask(umask)
-    assert mode(tmp_path / "target") == 0o640
+    assert read_mode(tmp_path / "target") == 0o640
 
 
 def test_a_whole_file_takes_the_mode_its_given(tmp_path: Path) -> None:
@@ -47,7 +43,7 @@ def test_a_whole_file_takes_the_mode_its_given(tmp_path: Path) -> None:
     path.write_text("old")
     path.chmod(0o644)
     write_whole(path, "new", 0o700)
-    assert mode(path) == 0o700
+    assert read_mode(path) == 0o700
 
 
 def test_a_whole_file_that_cant_replace_the_old_one_leaves_it_and_no_temporary_file(
@@ -85,7 +81,7 @@ def test_a_created_whole_file_gets_the_umasks_mode(tmp_path: Path) -> None:
     finally:
         os.umask(umask)
     assert (tmp_path / "target").read_text() == "text"
-    assert mode(tmp_path / "target") == 0o640
+    assert read_mode(tmp_path / "target") == 0o640
     assert [p.name for p in tmp_path.iterdir()] == ["target"]
 
 
@@ -119,13 +115,13 @@ def test_a_private_file_is_owner_only_even_over_an_open_one(tmp_path: Path) -> N
     path.write_text("old")
     path.chmod(0o644)
     write_private(path, "new")
-    assert (path.read_text(), mode(path)) == ("new", 0o600)
+    assert (path.read_text(), read_mode(path)) == ("new", 0o600)
 
 
 def test_a_private_files_directory_is_made_owner_only(tmp_path: Path) -> None:
     path = tmp_path / "private" / "target"
     write_private(path, "text")
-    assert (mode(path), mode(path.parent)) == (0o600, 0o700)
+    assert (read_mode(path), read_mode(path.parent)) == (0o600, 0o700)
 
 
 def test_a_private_file_that_cant_replace_its_target_leaves_no_temporary_file(
@@ -150,7 +146,7 @@ def test_a_private_file_is_created_owner_only_in_an_owner_only_directory(tmp_pat
     path = tmp_path / "private" / "target"
     create_private(path, "text")
     assert path.read_text() == "text"
-    assert (mode(path), mode(path.parent)) == (0o600, 0o700)
+    assert (read_mode(path), read_mode(path.parent)) == (0o600, 0o700)
     assert [p.name for p in path.parent.iterdir()] == ["target"]
 
 

@@ -2,7 +2,6 @@ import asyncio
 
 import pytest
 
-from orbit.agent.application.control_plane import ControlPlane
 from orbit.agent.application.conversation_seats import ConversationSeats
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.workspace_host import WorkspaceHost
@@ -22,7 +21,6 @@ from orbit.protocol import (
     BusyChanged,
     CancelAgent,
     CancelTurn,
-    Catalog,
     Command,
     CommandRefused,
     ConversationReset,
@@ -36,8 +34,6 @@ from orbit.protocol import (
     UpdateSettings,
 )
 from tests.agent_fakes import (
-    HELLO,
-    PLANE_PARTS,
     ROLES,
     FakeHost,
     FakeStore,
@@ -56,8 +52,7 @@ from tests.agent_fakes import (
     send,
     snapshot_of,
 )
-from tests.connection_helpers import say, taken
-from tests.plane_fakes import payloads
+from tests.plane_fakes import read_catalog
 from tests.session_builders import on_claude, opened, saved, store_with
 from tests.waiting import eventually
 
@@ -98,16 +93,6 @@ async def talk(session: WorkspaceHost, agent: str, lane: str) -> list[Event]:
 async def refusal_of(session: WorkspaceHost, command: Command) -> Event:
     await send(session, command)
     return (await events_until(session, of_type(CommandRefused)))[-1]
-
-
-async def catalog_of(host: WorkspaceHost) -> Catalog:
-    plane = ControlPlane([host], parts=PLANE_PARTS)
-    connection = plane.connect()
-    await say(connection, "hello", HELLO)
-    _, listed = payloads(taken(connection))
-    await plane.close()
-    assert isinstance(listed, Catalog)
-    return listed
 
 
 async def test_the_architect_answers_in_its_lane_while_the_planner_answers_in_its_own() -> None:
@@ -329,7 +314,7 @@ async def test_a_lane_a_disabled_planner_shares_with_an_enabled_role_stays_liste
     assert (await snapshot_of(session)).busy == busy
     lanes = ("work", "experimenter", "planner", "review", "habitat")
     assert session.lanes == lanes
-    assert (await catalog_of(session)).lanes == lanes
+    assert (await read_catalog(session)).lanes == lanes
 
 
 async def test_cancelling_a_lane_a_disabled_planner_shares_stops_the_roles_turn() -> None:
@@ -355,7 +340,7 @@ async def test_the_architects_lane_shows_in_the_snapshot_and_the_catalog() -> No
         "habitat": False,
     }
     assert (await snapshot_of(session)).busy == busy
-    listed = await catalog_of(session)
+    listed = await read_catalog(session)
     assert [(a.name, a.conversational) for a in listed.agents if a.conversational] == [
         (PLANNER, True),
         (EXPERIMENTER, True),

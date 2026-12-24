@@ -22,12 +22,14 @@ from orbit.protocol import (
     Event,
     EventEnvelope,
     OwnershipOffered,
+    SessionStateChanged,
     TurnEndReason,
     WorkspaceCloning,
 )
 from tests.agent_fakes import (
     HELLO,
     LOCK_RETRY,
+    PLANE_PARTS,
     Call,
     Script,
     ScriptedLauncher,
@@ -248,3 +250,21 @@ def ids(catalog: Event) -> list[str]:
 
 def refused(command_id: str, code: str, message: str) -> CommandRefused:
     return CommandRefused(command_id=command_id, code=code, message=message)
+
+
+async def read_catalog(host: WorkspaceHost) -> Catalog:
+    plane = ControlPlane([host], parts=PLANE_PARTS)
+    connection = plane.connect()
+    await say(connection, "hello", HELLO)
+    _, listed = payloads(taken(connection))
+    await plane.close()
+    assert isinstance(listed, Catalog)
+    return listed
+
+
+def take_session_states(connection: SessionConnection, session: str) -> list[SessionStateChanged]:
+    return [
+        event
+        for event in payloads(taken(connection))
+        if isinstance(event, SessionStateChanged) and event.session == session
+    ]

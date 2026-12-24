@@ -19,7 +19,7 @@ from orbit.agent.external.workspace_registry import WorkspaceRegistry
 from orbit.cli import app, backend, maintenance
 from tests.agent_fakes import notice
 from tests.git_repo import (
-    bare_repository,
+    clone_repository,
     commit_file,
     git,
     init_repo,
@@ -73,14 +73,6 @@ def registered(state: Path) -> list[str]:
         return [str(row[0]) for row in connection.execute("SELECT id FROM workspaces")]
 
 
-def cloned(tmp_path: Path) -> Path:
-    clone = tmp_path / "clones" / "proj"
-    git(tmp_path, "clone", "-q", str(bare_repository(tmp_path)), str(clone))
-    git(clone, "config", "user.name", "Test")
-    git(clone, "config", "user.email", "test@example.com")
-    return clone
-
-
 def test_a_workspace_only_local_chats_used_is_purged_keeping_its_directory(
     state: Path, tmp_path: Path
 ) -> None:
@@ -126,7 +118,7 @@ def test_a_workspace_is_forgotten_with_its_uploads(state: Path, tmp_path: Path) 
 
 
 def test_a_clean_clone_is_purged_with_its_directory(state: Path, tmp_path: Path) -> None:
-    clone = cloned(tmp_path)
+    clone = clone_repository(tmp_path)
     used(state, clone, 0, managed=True)
 
     result = runner.invoke(app, ["db", "forget", str(clone)])
@@ -137,7 +129,7 @@ def test_a_clean_clone_is_purged_with_its_directory(state: Path, tmp_path: Path)
 
 
 def test_a_clone_holding_work_is_refused_listing_it(state: Path, tmp_path: Path) -> None:
-    clone = cloned(tmp_path)
+    clone = clone_repository(tmp_path)
     used(state, clone, managed=True)
     commit_file(clone, "b.txt", "new\n", "more")
 
@@ -151,7 +143,7 @@ def test_a_clone_holding_work_is_refused_listing_it(state: Path, tmp_path: Path)
 
 
 def test_a_clone_whose_coder_tree_holds_work_is_refused(state: Path, tmp_path: Path) -> None:
-    clone = cloned(tmp_path)
+    clone = clone_repository(tmp_path)
     used(state, clone, managed=True)
     coder = clone / ".git" / "orbit" / "coder"
     git(clone, "worktree", "add", "-q", "--detach", str(coder))
@@ -183,7 +175,7 @@ def test_a_directory_in_a_registered_repository_purges_that_workspace(
 def test_a_clone_is_checked_for_work_it_would_lose_once(
     state: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    clone = cloned(tmp_path)
+    clone = clone_repository(tmp_path)
     used(state, clone, managed=True)
     checked: list[Path] = []
 
@@ -201,7 +193,7 @@ def test_a_clone_is_checked_for_work_it_would_lose_once(
 def test_a_clone_that_cant_be_deleted_is_forgotten_by_forgetting_it_again(
     state: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    clone = cloned(tmp_path)
+    clone = clone_repository(tmp_path)
     workspace_id = used(state, clone, managed=True)
 
     def refused(path: Path) -> None:
@@ -225,7 +217,7 @@ def test_a_clone_that_cant_be_deleted_is_forgotten_by_forgetting_it_again(
 def test_a_clone_whose_deletion_stops_partway_is_forgotten_by_forgetting_it_again(
     state: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    clone = cloned(tmp_path)
+    clone = clone_repository(tmp_path)
     workspace_id = used(state, clone, managed=True)
 
     with monkeypatch.context() as patched:
@@ -244,7 +236,7 @@ def test_a_clone_whose_deletion_stops_partway_is_forgotten_by_forgetting_it_agai
 def test_a_clone_a_server_removed_but_couldnt_purge_is_forgotten_while_it_runs(
     state: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    clone = cloned(tmp_path)
+    clone = clone_repository(tmp_path)
     workspace_id = used(state, clone, managed=True)
     with monkeypatch.context() as patched:
         patched.setattr(shutil, "rmtree", rmtree_stopping_partway)

@@ -1,23 +1,15 @@
-import stat
 import tarfile
 import tomllib
 from pathlib import Path
 
 import pytest
-from typer.testing import CliRunner, Result
+from typer.testing import CliRunner
 
 from orbit.agent.external.certificates import CertsDir
-from orbit.cli import app
+from tests.certs_helpers import run_certs
+from tests.file_modes import read_mode
 
 runner = CliRunner()
-
-
-def _certs(config_dir: Path, *args: str) -> Result:
-    return runner.invoke(app, ["certs", *args, "--config-dir", str(config_dir)])
-
-
-def _mode(path: Path) -> int:
-    return stat.S_IMODE(path.stat().st_mode)
 
 
 def _members(bundle: Path) -> dict[str, tuple[int, bytes]]:
@@ -36,13 +28,6 @@ def _remote(bundle: Path) -> dict[str, str]:
 
 
 @pytest.fixture
-def certs(config_dir: Path) -> CertsDir:
-    result = _certs(config_dir, "init", "box")
-    assert result.exit_code == 0, result.output
-    return CertsDir(config_dir)
-
-
-@pytest.fixture
 def bundle(tmp_path: Path) -> Path:
     return tmp_path / "laptop.tar"
 
@@ -50,10 +35,10 @@ def bundle(tmp_path: Path) -> Path:
 def test_the_bundle_holds_the_ca_and_the_pair_written_and_is_owner_only(
     certs: CertsDir, config_dir: Path, bundle: Path
 ) -> None:
-    result = _certs(config_dir, "client", "laptop", "--bundle", str(bundle))
+    result = run_certs(config_dir, "client", "laptop", "--bundle", str(bundle))
 
     assert result.exit_code == 0, result.output
-    assert _mode(bundle) == 0o600
+    assert read_mode(bundle) == 0o600
     members = _members(bundle)
     assert list(members) == ["ca.pem", "laptop.pem", "laptop-key.pem", "remote.toml"]
     assert members["ca.pem"] == (0o644, certs.ca.read_bytes())
@@ -65,7 +50,7 @@ def test_the_bundle_holds_the_ca_and_the_pair_written_and_is_owner_only(
 def test_the_bundles_remote_connects_to_the_server_certificates_first_name_on_7433(
     certs: CertsDir, config_dir: Path, bundle: Path
 ) -> None:
-    _certs(config_dir, "client", "laptop", "--bundle", str(bundle))
+    run_certs(config_dir, "client", "laptop", "--bundle", str(bundle))
 
     assert _remote(bundle) == {
         "url": "wss://box:7433",
@@ -78,8 +63,8 @@ def test_the_bundles_remote_connects_to_the_server_certificates_first_name_on_74
 def test_the_default_url_takes_the_first_name_of_the_server_certificate_there_is(
     certs: CertsDir, config_dir: Path, bundle: Path
 ) -> None:
-    _certs(config_dir, "server", "orbit.example.com", "10.0.0.5")
-    _certs(config_dir, "client", "laptop", "--bundle", str(bundle))
+    run_certs(config_dir, "server", "orbit.example.com", "10.0.0.5")
+    run_certs(config_dir, "client", "laptop", "--bundle", str(bundle))
 
     assert _remote(bundle)["url"] == "wss://orbit.example.com:7433"
 
@@ -88,8 +73,8 @@ def test_the_default_url_takes_the_whole_of_a_long_first_name(
     certs: CertsDir, config_dir: Path, bundle: Path
 ) -> None:
     name = f"{'x' * 60}.{'y' * 30}.example.com"
-    _certs(config_dir, "server", name)
-    _certs(config_dir, "client", "laptop", "--bundle", str(bundle))
+    run_certs(config_dir, "server", name)
+    run_certs(config_dir, "client", "laptop", "--bundle", str(bundle))
 
     assert _remote(bundle)["url"] == f"wss://{name}:7433"
 
@@ -98,14 +83,14 @@ def test_the_default_url_takes_the_port_in_server(
     certs: CertsDir, config_dir: Path, bundle: Path
 ) -> None:
     (config_dir / "config.toml").write_text("[server]\nport = 8443\n")
-    _certs(config_dir, "client", "laptop", "--bundle", str(bundle))
+    run_certs(config_dir, "client", "laptop", "--bundle", str(bundle))
 
     assert _remote(bundle)["url"] == "wss://box:8443"
 
 
 def test_url_sets_the_remotes_url(certs: CertsDir, config_dir: Path, bundle: Path) -> None:
     url = "wss://orbit.example.com:9000"
-    result = _certs(config_dir, "client", "laptop", "--bundle", str(bundle), "--url", url)
+    result = run_certs(config_dir, "client", "laptop", "--bundle", str(bundle), "--url", url)
 
     assert result.exit_code == 0, result.output
     assert _remote(bundle)["url"] == url
@@ -114,7 +99,7 @@ def test_url_sets_the_remotes_url(certs: CertsDir, config_dir: Path, bundle: Pat
 def test_url_needs_no_server_certificate(certs: CertsDir, config_dir: Path, bundle: Path) -> None:
     certs.server.unlink()
     url = "wss://orbit.example.com:9000"
-    result = _certs(config_dir, "client", "laptop", "--bundle", str(bundle), "--url", url)
+    result = run_certs(config_dir, "client", "laptop", "--bundle", str(bundle), "--url", url)
 
     assert result.exit_code == 0, result.output
     assert _remote(bundle)["url"] == url
@@ -123,7 +108,7 @@ def test_url_needs_no_server_certificate(certs: CertsDir, config_dir: Path, bund
 def test_client_says_where_the_bundle_is_and_how_to_use_it_on_the_client(
     certs: CertsDir, config_dir: Path, bundle: Path
 ) -> None:
-    result = _certs(config_dir, "client", "laptop", "--bundle", str(bundle))
+    result = run_certs(config_dir, "client", "laptop", "--bundle", str(bundle))
 
     assert result.stdout.endswith(
         f"  {certs.client('laptop')}\n  {certs.client_key('laptop')}\n\n"
@@ -141,7 +126,7 @@ def test_an_existing_bundle_is_refused_issuing_nothing(
     certs: CertsDir, config_dir: Path, bundle: Path
 ) -> None:
     bundle.write_text("mine")
-    result = _certs(config_dir, "client", "laptop", "--bundle", str(bundle))
+    result = run_certs(config_dir, "client", "laptop", "--bundle", str(bundle))
 
     assert result.exit_code == 2
     assert result.stderr == (
@@ -154,21 +139,21 @@ def test_an_existing_bundle_is_refused_issuing_nothing(
 def test_force_replaces_the_bundle_with_the_new_pair(
     certs: CertsDir, config_dir: Path, bundle: Path
 ) -> None:
-    _certs(config_dir, "client", "laptop", "--bundle", str(bundle))
+    run_certs(config_dir, "client", "laptop", "--bundle", str(bundle))
     first = _members(bundle)["laptop.pem"]
-    result = _certs(config_dir, "client", "laptop", "--bundle", str(bundle), "--force")
+    result = run_certs(config_dir, "client", "laptop", "--bundle", str(bundle), "--force")
 
     assert result.exit_code == 0, result.output
     members = _members(bundle)
     assert members["laptop.pem"] != first
     assert members["laptop.pem"] == (0o644, certs.client("laptop").read_bytes())
     assert members["laptop-key.pem"] == (0o600, certs.client_key("laptop").read_bytes())
-    assert _mode(bundle) == 0o600
+    assert read_mode(bundle) == 0o600
     assert "to [server] revoked to stop the old certificate working.\n" in result.stdout
 
 
 def test_url_without_bundle_is_refused_issuing_nothing(certs: CertsDir, config_dir: Path) -> None:
-    result = _certs(config_dir, "client", "laptop", "--url", "wss://orbit.example.com:9000")
+    result = run_certs(config_dir, "client", "laptop", "--url", "wss://orbit.example.com:9000")
 
     assert result.exit_code == 2
     assert result.stderr == (
@@ -183,7 +168,7 @@ def test_url_without_bundle_is_refused_issuing_nothing(certs: CertsDir, config_d
 def test_a_url_that_isnt_wss_is_refused_issuing_nothing(
     certs: CertsDir, config_dir: Path, bundle: Path, url: str
 ) -> None:
-    result = _certs(config_dir, "client", "laptop", "--bundle", str(bundle), "--url", url)
+    result = run_certs(config_dir, "client", "laptop", "--bundle", str(bundle), "--url", url)
 
     assert result.exit_code == 2
     assert result.stderr == (
@@ -198,7 +183,7 @@ def test_the_default_url_without_a_server_certificate_is_refused_naming_url(
     certs: CertsDir, config_dir: Path, bundle: Path
 ) -> None:
     certs.server.unlink()
-    result = _certs(config_dir, "client", "laptop", "--bundle", str(bundle))
+    result = run_certs(config_dir, "client", "laptop", "--bundle", str(bundle))
 
     assert result.exit_code == 2
     assert result.stderr == (
@@ -214,7 +199,7 @@ def test_the_default_url_with_an_invalid_config_is_refused_issuing_nothing(
     certs: CertsDir, config_dir: Path, bundle: Path
 ) -> None:
     (config_dir / "config.toml").write_text('[server]\nport = "high"\n')
-    result = _certs(config_dir, "client", "laptop", "--bundle", str(bundle))
+    result = run_certs(config_dir, "client", "laptop", "--bundle", str(bundle))
 
     assert result.exit_code == 2
     assert result.stderr.startswith("Invalid orbit configuration: ")
@@ -226,7 +211,7 @@ def test_a_bundle_that_cant_be_written_is_refused_naming_it(
     certs: CertsDir, config_dir: Path, tmp_path: Path
 ) -> None:
     bundle = tmp_path / "missing" / "laptop.tar"
-    result = _certs(config_dir, "client", "laptop", "--bundle", str(bundle))
+    result = run_certs(config_dir, "client", "laptop", "--bundle", str(bundle))
 
     assert result.exit_code == 2
     assert result.stderr == (

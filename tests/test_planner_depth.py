@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 
-from orbit.agent.application.ports import AgentLaunch, Reply, ResumeFailed
+from orbit.agent.application.ports import AgentLaunch, Reply
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.depth_notes import DepthNotes
 from orbit.agent.domain.roles import Role, word_depth_note
@@ -29,7 +29,6 @@ from orbit.protocol import (
     SetPlannerDepth,
     Settings,
     Snapshot,
-    TurnEndReason,
     TurnStarted,
     UpdateSettings,
 )
@@ -37,7 +36,6 @@ from tests.agent_fakes import (
     OWNER,
     ROLES,
     WORKSPACE,
-    Call,
     FakeStore,
     ScriptedLauncher,
     build_desk,
@@ -45,12 +43,14 @@ from tests.agent_fakes import (
     claims_done,
     events_until,
     gated_planner,
+    loses_resume,
     of_type,
     plan,
     run,
     send,
     session_for,
     snapshot_of,
+    unheard,
     until_idle,
 )
 from tests.attach_fakes import outcome, snapshot_in, stored, viewing, workspace
@@ -69,9 +69,6 @@ DEPTHS: Mapping[PlannerDepth, str] = {
 class Unanswered:
     async def handle(self, tool: str, arguments: dict[str, Any]) -> Reply:
         raise AssertionError(f"{tool} wasn't expected")
-
-
-async def ignore(event: Event) -> None: ...
 
 
 def planner_at(depth: PlannerDepth | None, **fields: object) -> dict[str, Role]:
@@ -142,7 +139,7 @@ async def test_a_coder_is_told_no_depth() -> None:
 
 
 async def test_a_reviewer_is_told_no_depth() -> None:
-    desk, _ = build_desk(ignore, planner_depths=DEPTHS)
+    desk, _ = build_desk(unheard, planner_depths=DEPTHS)
     reviewer = desk.open(Unanswered(), REVIEWER, "1")
     launch = await desk.launch(reviewer, "Review.", Settings(), ".")
     await desk.stop()
@@ -592,10 +589,6 @@ async def test_a_conversation_from_another_runtime_saves_its_depth_note_as_it_wa
     assert store.last.planner_notes == record.planner_notes
 
 
-async def resume_lost(call: Call) -> TurnEndReason:
-    raise ResumeFailed("No conversation found with session ID: saved-1")
-
-
 @pytest.mark.parametrize(
     ("depth", "heard"),
     [
@@ -609,7 +602,7 @@ async def test_a_conversation_started_as_the_saved_one_cannot_resume_hears_no_de
 ) -> None:
     record = await noted_record(on_claude("saved-1"))
     session, launcher = picking_session(ROLES, store=store_with(record), new_id=lambda: "new")
-    launcher.planner_turns = [resume_lost, chats, chats]
+    launcher.planner_turns = [loses_resume, chats, chats]
     await opened(session, ActivateSession(session=record.id))
     await plan(session, "Go on.")
     await pick(session, depth)
@@ -624,7 +617,7 @@ async def test_a_conversation_that_cannot_resume_drops_the_depth_note_however_wo
     record = await noted_record(on_claude("saved-1"))
     reword_depth_notes(monkeypatch)
     session, launcher = picking_session(ROLES, store=store_with(record), new_id=lambda: "new")
-    launcher.planner_turns = [resume_lost, chats]
+    launcher.planner_turns = [loses_resume, chats]
     await opened(session, ActivateSession(session=record.id))
     await plan(session, "Go on.")
     await session.close()

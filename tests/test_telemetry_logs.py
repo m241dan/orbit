@@ -1,14 +1,11 @@
 import json
 import logging
-from collections.abc import Sequence
 
 import pytest
 from opentelemetry._logs import SeverityNumber
 from opentelemetry.sdk._logs import ReadableLogRecord
 from opentelemetry.sdk._logs.export import (
     InMemoryLogRecordExporter,
-    LogRecordExporter,
-    LogRecordExportResult,
 )
 from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 from opentelemetry.sdk.resources import Resource
@@ -16,7 +13,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 
 from orbit.telemetry.otel import ExportCounts, LogPipeline, _CountedLogs, otel_telemetry
 from orbit.tracing import NoSpan, NoTelemetry, Severity, use_span
-from tests.telemetry_helpers import Traced
+from tests.telemetry_helpers import FailingLogs, Traced
 
 KB = 1024
 
@@ -216,16 +213,6 @@ def test_a_record_of_exactly_a_megabyte_is_sent_whole() -> None:
     traced.telemetry.record("orbit.event", body)
 
     assert _body(_record(traced)) == body
-
-
-class FailingLogs(LogRecordExporter):
-    def export(self, batch: Sequence[ReadableLogRecord]) -> LogRecordExportResult:
-        return LogRecordExportResult.FAILURE
-
-    def shutdown(self) -> None: ...
-
-    def force_flush(self, timeout_millis: int = 30000) -> bool:
-        return True
 
 
 def _resource() -> Resource:

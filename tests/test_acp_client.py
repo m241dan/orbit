@@ -4,14 +4,14 @@ import json
 import os
 import sys
 import time
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from orbit.agent.application.ports import ContainerPlace, RunningProcess, SpawnOptions
+from orbit.agent.application.ports import ContainerPlace, RunningProcess
 from orbit.agent.application.tasks import make_id
 from orbit.agent.external.acp_client import (
     AcpClosed,
@@ -22,7 +22,7 @@ from orbit.agent.external.acp_client import (
 from orbit.agent.external.cli_turns import CliCommand, started
 from orbit.execution.cancelling import waited_out
 from tests.fake_acp import read_calls
-from tests.spawner_fakes import spawn_here
+from tests.spawner_fakes import HereSpawner
 from tests.waiting import eventually
 
 FAKE_ACP = Path(__file__).parent / "fake_acp.py"
@@ -69,13 +69,6 @@ async def connected(
 ) -> AsyncIterator[AcpConnection]:
     async with running(tmp_path, prefix, **scenario) as (_, connection):
         yield connection
-
-
-class HereSpawner:
-    def spawn(
-        self, command: Sequence[str], place: ContainerPlace, options: SpawnOptions
-    ) -> contextlib.AbstractAsyncContextManager[RunningProcess]:
-        return spawn_here(command, options)
 
 
 @contextlib.asynccontextmanager

@@ -17,7 +17,7 @@ from orbit.agent.domain.step_images import DigestSteps
 from orbit.agent.domain.turn_specs import ROLE_LABEL, TASK_LABEL
 from orbit.protocol import TurnEndReason
 from orbit.tracing import AttributeKey, SpanName
-from tests.agent_fakes import Call, FakeHost, board_of, checking, run, session_for
+from tests.agent_fakes import Call, FakeHost, board_of, checking, find_no_uploads, run, session_for
 from tests.habitat_fakes import FakeBuildRuntime, FakeCheckouts, FakeIdentityStates, PlacedSteps
 from tests.habitat_hosts import LINT, MIRROR, ON, TRACKED, built, tree_tracking
 from tests.telemetry_helpers import Traced
@@ -26,10 +26,6 @@ from tests.waiting import eventually
 WORKSPACE = "w1"
 ORBIT_ID = "serve-1"
 LIMITED = HabitatSettings(tools_image=ON.tools_image, memory_mb=2048)
-
-
-async def no_uploads() -> str | None:
-    return None
 
 
 async def checks_and_claims_done(call: Call) -> TurnEndReason:
@@ -53,7 +49,7 @@ def hosting(
         orbit_id=ORBIT_ID,
         verification=checking((LINT,), steps),
         host=FakeHost(),
-        mounts=RunMounts(WORKSPACE, FakeCheckouts(), MIRROR, no_uploads),
+        mounts=RunMounts(WORKSPACE, FakeCheckouts(), MIRROR, find_no_uploads),
         gateway=GatewayLink(runtime, "orbit", WORKSPACE),
         containers=TurnContainers(FakeIdentityStates(), slices, "localhost/orbit-bootstrap:l"),
         **options,

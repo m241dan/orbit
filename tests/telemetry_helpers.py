@@ -1,7 +1,12 @@
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from typing import Any
 
 from opentelemetry.sdk._logs import ReadableLogRecord
-from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter
+from opentelemetry.sdk._logs.export import (
+    InMemoryLogRecordExporter,
+    LogRecordExporter,
+    LogRecordExportResult,
+)
 from opentelemetry.sdk.metrics.export import (
     Gauge,
     Histogram,
@@ -136,3 +141,43 @@ def traceparent_of(span: ReadableSpan) -> str:
     context = span.context
     assert context is not None
     return f"00-{context.trace_id:032x}-{context.span_id:016x}-{context.trace_flags:02x}"
+
+
+def read_attributes(span: ReadableSpan) -> Mapping[str, Any]:
+    assert span.attributes is not None
+    return span.attributes
+
+
+def is_child_of(child: ReadableSpan, parent: ReadableSpan) -> bool:
+    assert child.parent is not None and parent.context is not None
+    return bool(child.parent.span_id == parent.context.span_id)
+
+
+def read_span_ids(span: ReadableSpan) -> tuple[int, int]:
+    assert span.context is not None
+    return span.context.trace_id, span.context.span_id
+
+
+def read_record_attributes(record: ReadableLogRecord) -> Mapping[str, Any]:
+    return record.log_record.attributes or {}
+
+
+def read_record_ids(record: ReadableLogRecord) -> tuple[int | None, int | None]:
+    return record.log_record.trace_id, record.log_record.span_id
+
+
+def find_metrics(traced: Traced, name: str) -> list[Metric]:
+    data = traced.metrics.get_metrics_data()
+    assert data is not None
+    scopes = [scope for resource in data.resource_metrics for scope in resource.scope_metrics]
+    return [metric for scope in scopes for metric in scope.metrics if metric.name == name]
+
+
+class FailingLogs(LogRecordExporter):
+    def export(self, batch: Sequence[ReadableLogRecord]) -> LogRecordExportResult:
+        return LogRecordExportResult.FAILURE
+
+    def shutdown(self) -> None: ...
+
+    def force_flush(self, timeout_millis: int = 30000) -> bool:
+        return True

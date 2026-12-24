@@ -10,7 +10,6 @@ from orbit.protocol import (
     AutoEnded,
     ConsultationAnswered,
     Event,
-    Notice,
     PlannerDepth,
     SendMessage,
     SetPlannerDepth,
@@ -27,6 +26,7 @@ from tests.agent_fakes import (
     events_until,
     idle,
     proposes_two,
+    read_notices,
     send,
     session_for,
 )
@@ -72,10 +72,6 @@ def planner_finished(count: int) -> Callable[[Event], bool]:
     return done
 
 
-def notes(events: list[Event]) -> list[str]:
-    return [event.message for event in events if isinstance(event, Notice)]
-
-
 async def test_at_auto_drafts_proposed_hearing_a_reply_are_accepted_and_run() -> None:
     session, _, launcher = session_for(claims_done, claims_done, roles=CONSULTING)
     launcher.planner_turns = [consults, chats, proposes_two]
@@ -84,7 +80,7 @@ async def test_at_auto_drafts_proposed_hearing_a_reply_are_accepted_and_run() ->
     events = await events_until(session, idle())
     await session.close()
 
-    assert "Accepted 2 tasks and started the run." in notes(events)
+    assert "Accepted 2 tasks and started the run." in read_notices(events)
     assert {state.status for state in board_of(session).tasks} == {"completed"}
 
 
@@ -97,7 +93,7 @@ async def test_at_another_depth_drafts_proposed_hearing_a_reply_stay_drafts() ->
     events = await events_until(session, planner_finished(2))
     await session.close()
 
-    assert not [note for note in notes(events) if note.startswith("Accepted")]
+    assert not [note for note in read_notices(events) if note.startswith("Accepted")]
     assert {state.status for state in board_of(session).tasks} == {"draft"}
 
 

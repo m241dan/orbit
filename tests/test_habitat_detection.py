@@ -31,6 +31,7 @@ from tests.agent_fakes import (
     start_owned_of,
     until_marked,
 )
+from tests.keeper_fakes import Published
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
 
@@ -246,14 +247,6 @@ async def test_an_owning_workspace_detects_its_habitat_once() -> None:
 
     assert tree.listings == 1
     await session.close()
-
-
-class Published:
-    def __init__(self) -> None:
-        self.events: list[Event] = []
-
-    async def __call__(self, event: Event) -> None:
-        self.events.append(event)
 
 
 def detecting(store: FakeStore, tree: FakeTree, traced: Traced) -> HabitatDetection:

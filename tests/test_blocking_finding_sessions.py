@@ -13,13 +13,11 @@ from orbit.agent.domain.merge_holds import (
 )
 from orbit.agent.domain.merge_pass import NOT_BLOCKING
 from orbit.agent.domain.reviews import ReviewLimits, pause_notice
-from orbit.agent.domain.roles import Role, RoleTools
 from orbit.agent.domain.tools import (
     COMPLETE_TASK,
     DISMISS_FINDING,
     GET_TASK,
     GIVE_UP,
-    REPORT_FINDING,
     REPORT_PROGRESS,
     SUGGEST_TASK,
 )
@@ -32,6 +30,7 @@ from tests.agent_fakes import (
     Call,
     Script,
     board_of,
+    build_lens,
     checking,
     gives_up,
     holds_of,
@@ -45,25 +44,13 @@ from tests.merge_hold_helpers import LandingTree, Seen, SetSteps
 from tests.waiting import eventually
 
 TESTS = "tests-reviewer"
-LENS_TOOLS = (GET_TASK, COMPLETE_TASK, REPORT_PROGRESS, GIVE_UP, REPORT_FINDING)
 MERGE_TOOLS = (GET_TASK, COMPLETE_TASK, REPORT_PROGRESS, GIVE_UP, SUGGEST_TASK, DISMISS_FINDING)
-
-
-def lens(blocking: bool) -> Role:
-    return Role(
-        instructions="Report what you find.",
-        verify=False,
-        lane="review",
-        workspace="snapshot",
-        tools=RoleTools(orbit=LENS_TOOLS),
-        blocking_findings=blocking,
-    )
 
 
 ROLES_WITH_LENSES = {
     **ROLES,
-    BUGS_REVIEWER: lens(blocking=True),
-    TESTS: lens(blocking=False),
+    BUGS_REVIEWER: build_lens(blocking=True),
+    TESTS: build_lens(blocking=False),
     REVIEWER: with_orbit_tools(ROLES[REVIEWER], MERGE_TOOLS),
 }
 

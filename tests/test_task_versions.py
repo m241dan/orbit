@@ -1,30 +1,17 @@
 import json
 import random
 import sqlite3
-from collections.abc import Callable, Iterator
-from contextlib import closing
-from pathlib import Path
+from collections.abc import Callable
 
 import pytest
 
 from orbit.agent.external import sqlite_log
-from orbit.agent.external.sqlite_schema import open_database
 from orbit.agent.external.task_versions import join_list, split_list
 from orbit.protocol import EventEnvelope, TasksChanged, TaskSpec, TaskState, Usage, encode
 from tests.agent_fakes import notice
 
 WORKSPACE = "w1"
 KEY = (WORKSPACE, "a")
-
-
-@pytest.fixture
-def connection(tmp_path: Path) -> Iterator[sqlite3.Connection]:
-    with closing(open_database(tmp_path / "orbit.db")) as opened:
-        opened.execute(
-            "INSERT INTO workspaces (id, path, name) VALUES (?, ?, ?)",
-            (WORKSPACE, str(tmp_path), "project"),
-        )
-        yield opened
 
 
 def task(task_id: str, prompt: str = "Add a flag") -> TaskState:

@@ -28,7 +28,6 @@ from orbit.protocol import (
     GIT_FAILED,
     INVALID,
     ErrorOccurred,
-    Event,
     Notice,
     StepState,
     TaskSpec,
@@ -50,6 +49,7 @@ from tests.agent_fakes import (
     local_step_images,
     trace_as,
 )
+from tests.keeper_fakes import Published
 from tests.merge_hold_helpers import NO_REVIEW, STRESS, LandingTree
 from tests.reload_fakes import ScriptedChecks, config_tree, configured
 from tests.telemetry_helpers import Traced
@@ -59,19 +59,11 @@ TESTS = VerificationStep("Tests", ("pytest",))
 CRASH = BlockingTask(BUGS_REVIEWER, "1a2b3c4d", "Fix the crash", None)
 
 
-class Recording:
-    def __init__(self) -> None:
-        self.events: list[Event] = []
-
-    async def __call__(self, event: Event) -> None:
-        self.events.append(event)
-
-
 @dataclass
 class Reloading:
     lane: WorkLane
     verifier: Verifier
-    seen: Recording
+    seen: Published
     first: str
     second: str
     holds: MergeHolds
@@ -101,7 +93,7 @@ def reloading(
     merges: Merges = "unholdable",
     traced: Traced | None = None,
 ) -> Reloading:
-    seen = Recording()
+    seen = Published()
     tasks = Tasks(TaskBoard(), seen)
     first = tasks.board.add(TaskSpec(prompt="Set up the checks."))
     second = tasks.board.add(TaskSpec(prompt="Add a flag."))
@@ -119,7 +111,7 @@ def reloading(
     )
     verifier.images = local_step_images()
     parts = HoldParts(
-        tasks, lambda: ROLES, tree, Recording(), FakeStore(), FakeHalt(), lambda role: None, unrun
+        tasks, lambda: ROLES, tree, Published(), FakeStore(), FakeHalt(), lambda role: None, unrun
     )
     holds = MergeHolds((), 3, parts)
     lane = WorkLane(
@@ -399,7 +391,7 @@ async def test_held_work_leaving_the_config_unreadable_keeps_the_checks_and_says
 async def test_checks_reloaded_mid_verification_leave_it_with_the_old_the_next_with_the_new() -> (
     None
 ):
-    seen = Recording()
+    seen = Published()
     tasks = Tasks(TaskBoard(), seen)
     first = tasks.board.add(TaskSpec(prompt="Set up the checks."))
     second = tasks.board.add(TaskSpec(prompt="Add a flag."))

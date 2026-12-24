@@ -91,6 +91,7 @@ from tests.agent_fakes import (
     run,
     send,
     session_for,
+    unheard,
     verified,
 )
 from tests.task_clocks import NOW
@@ -686,13 +687,9 @@ CANCELLED = Reply("The task was cancelled.", is_error=True)
 Publish = Callable[[Event], Awaitable[None]]
 
 
-async def ignore(event: Event) -> None:
-    return None
-
-
 async def started(
     role: str,
-    publish: Publish = ignore,
+    publish: Publish = unheard,
     timeout_minutes: float | None = None,
     verification: Checking | None = None,
 ) -> tuple[AgentRun, asyncio.Task[Outcome]]:
@@ -953,7 +950,7 @@ async def test_a_cancelled_call_is_answered_with_an_error_reply() -> None:
 
 
 async def test_a_running_agent_shows_under_the_tab_it_was_opened_with() -> None:
-    desk = desk_for(ignore)
+    desk = desk_for(unheard)
     agent = desk.open(HangingTarget(), "bugs-reviewer", "1", (), "review")
     await desk.publish(AgentStarted(agent_id=agent.id, role="bugs-reviewer", task_id="1"))
     assert [running.tab for running in desk.running] == ["review"]
@@ -961,7 +958,7 @@ async def test_a_running_agent_shows_under_the_tab_it_was_opened_with() -> None:
 
 async def test_concurrent_callers_start_the_host_once_and_share_its_url() -> None:
     host = GatedHost()
-    desk = desk_for(ignore, host=host)
+    desk = desk_for(unheard, host=host)
     urls = asyncio.gather(desk.url(), desk.url())
     await asyncio.wait_for(host.entered.wait(), 5)
     host.gate.set()
@@ -989,7 +986,7 @@ class SpanSeeingHost(FakeHost):
 
 async def test_the_host_started_inside_a_span_runs_with_no_span_current() -> None:
     host = SpanSeeingHost()
-    desk = desk_for(ignore, host=host)
+    desk = desk_for(unheard, host=host)
     none = current_span()
     with use_span(NoSpan("task")):
         assert await desk.url() == URL
@@ -998,7 +995,7 @@ async def test_the_host_started_inside_a_span_runs_with_no_span_current() -> Non
 
 async def test_a_host_that_failed_to_start_is_started_again_next_time() -> None:
     host = FailingHost()
-    desk = desk_for(ignore, host=host)
+    desk = desk_for(unheard, host=host)
     with pytest.raises(HostFailed, match="failed to start"):
         await desk.url()
     await asyncio.sleep(0)
@@ -1008,7 +1005,7 @@ async def test_a_host_that_failed_to_start_is_started_again_next_time() -> None:
 
 async def test_stopping_after_a_failed_start_stops_nothing() -> None:
     host = FailingHost()
-    desk = desk_for(ignore, host=host)
+    desk = desk_for(unheard, host=host)
     with pytest.raises(HostFailed):
         await desk.url()
     await desk.stop()
@@ -1034,7 +1031,7 @@ class StoppedAsItFailsHost(FailingHost):
 
 async def test_stopping_as_a_start_fails_stops_nothing() -> None:
     host = StoppedAsItFailsHost()
-    desk = host.desk = desk_for(ignore, host=host)
+    desk = host.desk = desk_for(unheard, host=host)
     with pytest.raises(HostFailed, match="failed to start"):
         await desk.url()
     [stopping] = host.stopping
@@ -1044,7 +1041,7 @@ async def test_stopping_as_a_start_fails_stops_nothing() -> None:
 
 async def test_stopping_while_the_host_starts_cancels_the_start_and_stops_the_host() -> None:
     host = GatedHost()
-    desk = desk_for(ignore, host=host)
+    desk = desk_for(unheard, host=host)
     url = asyncio.ensure_future(desk.url())
     await asyncio.wait_for(host.entered.wait(), 5)
     await asyncio.wait_for(desk.stop(), 5)
@@ -1257,7 +1254,7 @@ async def test_a_timeout_that_is_not_the_runs_own_ends_it_in_error(minutes: floa
 
 
 async def test_the_running_agents_report_what_their_finished_turns_cost() -> None:
-    desk = desk_for(ignore)
+    desk = desk_for(unheard)
     coder = desk.open(HangingTarget(), "coder", "1")
     other = desk.open(HangingTarget(), "coder", "2")
     for agent in (coder, other):
@@ -1298,7 +1295,7 @@ UNIT_TESTS_PENDING = (
 
 
 async def run_streaming(
-    *stream: Event, orbit_tools: OrbitToolNames | None = None, publish: Publish = ignore
+    *stream: Event, orbit_tools: OrbitToolNames | None = None, publish: Publish = unheard
 ) -> AgentRun:
     desk, launcher = build_desk(publish, claims_done)
     launcher.streams = [stream]
@@ -1306,7 +1303,7 @@ async def run_streaming(
         launcher.orbit_tools = orbit_tools
     tasks = TaskBoard()
     task_id = tasks.add(TaskSpec(prompt="a"))
-    agent_run = AgentRun(task_id, Tasks(tasks, ignore), None, desk)
+    agent_run = AgentRun(task_id, Tasks(tasks, unheard), None, desk)
     await asyncio.wait_for(agent_run.run(NotTaken(), ".", place=RUN_PLACE), 5)
     return agent_run
 
@@ -1396,9 +1393,9 @@ async def test_a_claude_named_check_call_is_foreign_to_a_launcher_with_other_nam
 
 
 async def test_a_second_run_of_the_same_task_starts_with_an_empty_window() -> None:
-    desk, launcher = build_desk(ignore, claims_done)
+    desk, launcher = build_desk(unheard, claims_done)
     launcher.streams = [(CHECK_STARTED,)]
-    tasks = Tasks(TaskBoard(), ignore)
+    tasks = Tasks(TaskBoard(), unheard)
     task_id = tasks.board.add(TaskSpec(prompt="a"))
     first = AgentRun(task_id, tasks, None, desk)
     await asyncio.wait_for(first.run(NotTaken(), ".", place=RUN_PLACE), 5)

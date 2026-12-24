@@ -20,6 +20,7 @@ from orbit.agent.domain.runner_rules import (
     list_test_sources,
 )
 from orbit.agent.external.podman_runner import ContainerRefused, PodmanRunner, RunnerSettings
+from tests.podman_calls import read_calls
 
 FAKE_PODMAN = Path(__file__).parent / "fake_podman.py"
 
@@ -148,13 +149,6 @@ def make_runner(
     ), scenario_path
 
 
-def calls(scenario_path: Path) -> list[list[str]]:
-    path = Path(f"{scenario_path}.calls")
-    if not path.exists():
-        return []
-    return [json.loads(line)["argv"] for line in path.read_text().splitlines()]
-
-
 UNBOUND_CHECK = replace(CHECK, binds=())
 """Binding nothing of its own, as a runner with no roots accepts."""
 
@@ -166,10 +160,10 @@ async def test_the_runner_starts_a_check_with_the_test_podman_mounted(tmp_path: 
 
     granted = grant_test_access(UNBOUND_CHECK, TEST_PODMAN)
     sources = list_test_sources(TEST_PODMAN)
-    assert calls(scenario) == [
+    assert read_calls(scenario) == [
         list(build_start_arguments(ContainerStart(granted, sources), StartPlace(RUNNER_ID, 0)))
     ]
-    assert "ORBIT_PODMAN_TESTS=1" in calls(scenario)[0]
+    assert "ORBIT_PODMAN_TESTS=1" in read_calls(scenario)[0]
 
 
 async def test_the_runner_refuses_a_turn_asking_for_the_test_podman_calling_no_podman(
@@ -180,7 +174,7 @@ async def test_the_runner_refuses_a_turn_asking_for_the_test_podman_calling_no_p
     with pytest.raises(ContainerRefused, match="only a check's container"):
         await runner.start(replace(UNBOUND_CHECK, kind="turn"))
 
-    assert calls(scenario) == []
+    assert read_calls(scenario) == []
 
 
 async def test_a_runner_without_a_test_podman_refuses_to_start_a_check_asking_for_it(
@@ -191,7 +185,7 @@ async def test_a_runner_without_a_test_podman_refuses_to_start_a_check_asking_fo
     with pytest.raises(ContainerRefused, match="no test Podman"):
         await runner.start(UNBOUND_CHECK)
 
-    assert calls(scenario) == []
+    assert read_calls(scenario) == []
 
 
 async def test_the_runner_starts_a_pods_check_with_the_test_podman_mounted(tmp_path: Path) -> None:
@@ -202,7 +196,7 @@ async def test_the_runner_starts_a_pods_check_with_the_test_podman_mounted(tmp_p
 
     granted = grant_test_access(UNBOUND_CHECK, TEST_PODMAN)
     sources = list_test_sources(TEST_PODMAN)
-    assert calls(scenario)[1] == list(
+    assert read_calls(scenario)[1] == list(
         build_start_arguments(PodMemberStart(granted, sources, "pod1"), StartPlace(RUNNER_ID, 0))
     )
 
@@ -216,4 +210,4 @@ async def test_the_runner_refuses_a_pod_whose_turn_asks_for_the_test_podman(
     with pytest.raises(ContainerRefused, match="only a check's container"):
         await runner.start_pod([turn], {})
 
-    assert calls(scenario) == []
+    assert read_calls(scenario) == []

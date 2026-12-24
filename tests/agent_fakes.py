@@ -58,6 +58,7 @@ from orbit.agent.application.ports import (
     Replay,
     Reply,
     Restore,
+    ResumeFailed,
     SessionStore,
     SetAside,
     SetupRunners,
@@ -115,8 +116,8 @@ from orbit.agent.domain.replay import (
     shown,
 )
 from orbit.agent.domain.reports import NewReport
-from orbit.agent.domain.reviews import ReviewLimits, SuperReviewCount
-from orbit.agent.domain.roles import Role, built_in_roles
+from orbit.agent.domain.reviews import LaneSnapshot, ReviewLimits, SuperReviewCount
+from orbit.agent.domain.roles import Role, RoleTools, built_in_roles
 from orbit.agent.domain.runtimes import (
     CLAUDE,
     KIRO,
@@ -131,7 +132,14 @@ from orbit.agent.domain.storage import StorageSettings
 from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.domain.task_rows import TaskRows
-from orbit.agent.domain.tools import name_orbit_tools
+from orbit.agent.domain.tools import (
+    COMPLETE_TASK,
+    GET_TASK,
+    GIVE_UP,
+    REPORT_FINDING,
+    REPORT_PROGRESS,
+    name_orbit_tools,
+)
 from orbit.agent.domain.trees import WrittenTree
 from orbit.agent.domain.triggers import SetOutcome, Trigger
 from orbit.agent.domain.usage import UsageFetch, UsageUnavailable
@@ -2513,3 +2521,72 @@ def local_step_images(workspace_id: str = WORKSPACE) -> StepImages:
         FakeCheckouts(),
     )
     return StepImages(site)
+
+
+async def errs(call: Call) -> TurnEndReason:
+    return "error"
+
+
+def read_notices(events: list[Event]) -> list[str]:
+    return [event.message for event in events if isinstance(event, Notice)]
+
+
+async def fails_to_start(call: Call) -> TurnEndReason:
+    raise RuntimeError("Could not start 'claude'.")
+
+
+async def loses_resume(call: Call) -> TurnEndReason:
+    raise ResumeFailed("No conversation found with session ID: saved-1")
+
+
+def fails_with(launcher: ScriptedLauncher, message: str) -> Script:
+    async def script(call: Call) -> TurnEndReason:
+        launcher.turn_errors.append(message)
+        return "error"
+
+    return script
+
+
+async def claims_twice(call: Call) -> TurnEndReason:
+    await call("get_task")
+    await call("complete_task", summary="done")
+    await call("complete_task", summary="fixed")
+    return "completed"
+
+
+def gate_steps(*results: bool) -> tuple[Steps, asyncio.Event]:
+    """Steps playing ``results`` that wait at their gate, and the gate, closed until it's set."""
+    steps = Steps(*results)
+    gate = asyncio.Event()
+    steps.gate = gate
+    return steps, gate
+
+
+def calls_tools(heard: list[Reply], *made: tuple[str, dict[str, Any]]) -> Script:
+
+    async def turn(call: Call) -> TurnEndReason:
+        for tool, arguments in made:
+            heard.append(await call(tool, **arguments))
+        return "completed"
+
+    return turn
+
+
+def read_reviews(store: FakeStore) -> LaneSnapshot:
+    reviews = store.last.reviews
+    assert reviews is not None
+    return reviews
+
+
+LENS_TOOLS = (GET_TASK, COMPLETE_TASK, REPORT_PROGRESS, GIVE_UP, REPORT_FINDING)
+
+
+def build_lens(blocking: bool) -> Role:
+    return Role(
+        instructions="Report what you find.",
+        verify=False,
+        lane="review",
+        workspace="snapshot",
+        tools=RoleTools(orbit=LENS_TOOLS),
+        blocking_findings=blocking,
+    )

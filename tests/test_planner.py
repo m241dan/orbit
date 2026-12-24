@@ -58,8 +58,11 @@ from tests.agent_fakes import (
     board,
     build_desk,
     chats,
+    errs,
     events_until,
+    fails_to_start,
     hangs,
+    loses_resume,
     payloads,
     plan,
     proposes_two,
@@ -393,14 +396,6 @@ async def turn(chat: PlannerChat, launcher: ScriptedLauncher, text: str) -> str:
     return launcher.launches[-1].prompt
 
 
-async def fails(call: Call) -> TurnEndReason:
-    raise RuntimeError("Could not start 'claude'.")
-
-
-async def errs(call: Call) -> TurnEndReason:
-    return "error"
-
-
 async def test_the_planner_hears_the_steps_on_its_first_turn_and_when_they_change() -> None:
     chat, launcher, steps = steps_chat(chats, chats, chats)
     first = await turn(chat, launcher, "Plan a flag.")
@@ -432,7 +427,7 @@ async def test_the_planner_hears_no_machine_line_when_neither_cpus_nor_memory_is
 
 
 async def test_the_planner_hears_the_steps_again_after_a_turn_that_raised() -> None:
-    chat, launcher, _ = steps_chat(fails, chats)
+    chat, launcher, _ = steps_chat(fails_to_start, chats)
     with pytest.raises(RuntimeError):
         await turn(chat, launcher, "Plan a flag.")
     again = await turn(chat, launcher, "Again.")
@@ -534,7 +529,7 @@ async def test_answering_a_cancelled_turn_publishes_it_cancelled_and_returns_can
 
 async def test_answering_a_failed_turn_publishes_the_error_and_returns_error() -> None:
     published: list[Event] = []
-    chat, _, _ = steps_chat(fails, published=published)
+    chat, _, _ = steps_chat(fails_to_start, published=published)
     assert await chat.answer("Plan.", Settings()) == "error"
     turn_id = turn_id_of(published)
     message = "Could not start 'claude'."
@@ -604,10 +599,6 @@ async def test_a_turn_failing_after_it_finished_reports_the_error_but_no_second_
     ]
 
 
-async def resume_lost(call: Call) -> TurnEndReason:
-    raise ResumeFailed("No conversation found with session ID: saved-1")
-
-
 async def test_the_conversation_id_is_known_once_a_turn_starts_it() -> None:
     chat, launcher, _ = steps_chat(chats)
     assert chat.conversation_id is None
@@ -628,7 +619,7 @@ async def test_a_restored_conversation_is_carried_on_from_the_first_turn() -> No
 
 async def test_a_conversation_that_cannot_be_resumed_starts_fresh_on_the_same_prompt() -> None:
     published: list[Event] = []
-    chat, launcher, _ = steps_chat(resume_lost, chats, published=published)
+    chat, launcher, _ = steps_chat(loses_resume, chats, published=published)
     chat.restore("saved-1")
     assert await chat.answer("Carry on.", Settings()) == "completed"
     turn_id = turn_id_of(published)
@@ -645,7 +636,7 @@ async def test_a_conversation_that_cannot_be_resumed_starts_fresh_on_the_same_pr
 
 
 async def test_once_the_saved_conversation_resumed_failures_to_resume_are_not_retried() -> None:
-    chat, launcher, _ = steps_chat(chats, resume_lost, chats)
+    chat, launcher, _ = steps_chat(chats, loses_resume, chats)
     chat.restore("saved-1")
     await turn(chat, launcher, "Plan.")
     with pytest.raises(ResumeFailed):
@@ -655,7 +646,7 @@ async def test_once_the_saved_conversation_resumed_failures_to_resume_are_not_re
 
 async def test_starting_fresh_is_tried_once() -> None:
     published: list[Event] = []
-    chat, launcher, _ = steps_chat(resume_lost, fails, published=published)
+    chat, launcher, _ = steps_chat(loses_resume, fails_to_start, published=published)
     chat.restore("saved-1")
     assert await chat.answer("Carry on.", Settings()) == "error"
     assert len(launcher.launches) == 2
@@ -667,7 +658,7 @@ async def test_starting_fresh_is_tried_once() -> None:
 
 async def test_a_failure_to_resume_without_a_saved_conversation_is_not_retried() -> None:
     published: list[Event] = []
-    chat, launcher, _ = steps_chat(chats, resume_lost, published=published)
+    chat, launcher, _ = steps_chat(chats, loses_resume, published=published)
     await turn(chat, launcher, "Plan.")
     assert await chat.answer("More.", Settings()) == "error"
     assert len(launcher.launches) == 2
@@ -675,7 +666,7 @@ async def test_a_failure_to_resume_without_a_saved_conversation_is_not_retried()
 
 
 async def test_a_cancelled_first_turn_still_falls_back_if_the_saved_one_is_gone() -> None:
-    chat, launcher, _ = steps_chat(hangs, resume_lost, chats)
+    chat, launcher, _ = steps_chat(hangs, loses_resume, chats)
     chat.restore("saved-1")
     first = asyncio.create_task(turn(chat, launcher, "Plan."))
     await eventually(lambda: launcher.launches, poll=0)
@@ -894,7 +885,7 @@ def architects(minutes: float | None = None) -> dict[str, Role]:
 async def test_another_conversational_roles_chat_runs_its_agent_in_that_role() -> None:
     published: list[Event] = []
     chat, launcher, _ = steps_chat(
-        resume_lost, chats, published=published, roles=architects(), role=ARCHITECT
+        loses_resume, chats, published=published, roles=architects(), role=ARCHITECT
     )
     chat.restore("saved-1")
     assert chat.model(Settings()) == "haiku"

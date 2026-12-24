@@ -13,7 +13,6 @@ from orbit.agent.application.desk import STOPPED_HANDLING, UNKNOWN_AGENT
 from orbit.agent.application.ports import (
     CallHandler,
     Reply,
-    ResumeFailed,
     TokenCheck,
     ToolLister,
 )
@@ -50,10 +49,13 @@ from tests.agent_fakes import (
     chats,
     checking,
     claims_done,
+    claims_twice,
     close,
     events_until,
+    fails_to_start,
     hangs,
     idle,
+    loses_resume,
     plan,
     proposes_two,
     run,
@@ -63,7 +65,7 @@ from tests.agent_fakes import (
     suggests,
 )
 from tests.session_builders import on_claude, opened, saved, store_with, switching
-from tests.telemetry_helpers import Traced, traceparent_of
+from tests.telemetry_helpers import Traced, is_child_of, read_attributes, traceparent_of
 from tests.waiting import eventually
 
 LINT = VerificationStep(name="Lint", command=("ruff", "check"))
@@ -89,16 +91,6 @@ class ServerHost(FakeHost):
         )
 
 
-def attributes(span: ReadableSpan) -> Mapping[str, Any]:
-    assert span.attributes is not None
-    return span.attributes
-
-
-def child_of(child: ReadableSpan, parent: ReadableSpan) -> bool:
-    assert child.parent is not None and parent.context is not None
-    return bool(child.parent.span_id == parent.context.span_id)
-
-
 def in_order(spans: Sequence[ReadableSpan]) -> list[ReadableSpan]:
     return sorted(spans, key=lambda span: span.start_time or 0)
 
@@ -108,12 +100,12 @@ def requests(traced: Traced) -> list[ReadableSpan]:
 
 
 def tools(spans: Sequence[ReadableSpan]) -> list[str]:
-    return [attributes(span)["orbit.agent.tool"] for span in spans]
+    return [read_attributes(span)["orbit.agent.tool"] for span in spans]
 
 
 def steps_under(traced: Traced, request: ReadableSpan) -> list[Mapping[str, Any]]:
     steps = in_order(traced.spans(SpanName.VERIFY_STEP))
-    return [dict(attributes(step)) for step in steps if child_of(step, request)]
+    return [dict(read_attributes(step)) for step in steps if is_child_of(step, request)]
 
 
 def traced_session(traced: Traced, *scripts: Script, **options: Any) -> WorkspaceHost:
@@ -129,24 +121,9 @@ async def checks_twice(call: Call) -> TurnEndReason:
     return "completed"
 
 
-async def claims_twice(call: Call) -> TurnEndReason:
-    await call("get_task")
-    await call("complete_task", summary="done")
-    await call("complete_task", summary="fixed")
-    return "completed"
-
-
 async def ends_in_error(call: Call) -> TurnEndReason:
     await call("get_task")
     return "error"
-
-
-async def fails(call: Call) -> TurnEndReason:
-    raise RuntimeError("Could not start 'claude'.")
-
-
-async def resume_lost(call: Call) -> TurnEndReason:
-    raise ResumeFailed("No conversation found with session ID: saved-1")
 
 
 async def checks_until_stopped(call: Call) -> TurnEndReason:
@@ -190,8 +167,8 @@ async def test_a_tasks_agent_is_a_process_under_its_run_with_its_tools_tallied()
 
     [run_span] = traced.spans(SpanName.TASK_RUN)
     [process] = traced.spans(SpanName.AGENT_PROCESS)
-    assert child_of(process, run_span)
-    assert dict(attributes(process)) == {
+    assert is_child_of(process, run_span)
+    assert dict(read_attributes(process)) == {
         "orbit.agent.id": "agent-1",
         "orbit.role": CODER,
         "orbit.runtime": "claude",
@@ -216,7 +193,7 @@ async def test_an_agents_process_runs_on_its_roles_runtime() -> None:
     await asyncio.wait_for(run(session), 5)
 
     [process] = traced.spans(SpanName.AGENT_PROCESS)
-    assert attributes(process)["orbit.runtime"] == "fake"
+    assert read_attributes(process)["orbit.runtime"] == "fake"
 
 
 async def test_an_agents_calls_are_requests_under_its_process() -> None:
@@ -226,8 +203,8 @@ async def test_an_agents_calls_are_requests_under_its_process() -> None:
 
     [process] = traced.spans(SpanName.AGENT_PROCESS)
     get_task, complete_task = requests(traced)
-    assert child_of(get_task, process) and child_of(complete_task, process)
-    assert dict(attributes(get_task)) == {
+    assert is_child_of(get_task, process) and is_child_of(complete_task, process)
+    assert dict(read_attributes(get_task)) == {
         "orbit.agent.tool": "get_task",
         "orbit.agent.request.error": False,
     }
@@ -290,9 +267,9 @@ async def test_a_step_an_agent_runs_itself_is_a_span_under_its_request() -> None
     assert steps_under(traced, check) == [
         {"orbit.verify.step.name": "Unit tests", "orbit.verify.step.result": "passed"}
     ]
-    assert attributes(check)["orbit.agent.request.error"] is False
+    assert read_attributes(check)["orbit.agent.request.error"] is False
     assert steps_under(traced, unknown) == []
-    assert attributes(unknown)["orbit.agent.request.error"] is True
+    assert read_attributes(unknown)["orbit.agent.request.error"] is True
     assert len(steps_under(traced, complete_task)) == 1
 
 
@@ -302,18 +279,18 @@ async def test_an_agent_whose_turn_ends_in_error_crashed() -> None:
     await asyncio.wait_for(run(session), 5)
 
     [process] = traced.spans(SpanName.AGENT_PROCESS)
-    assert attributes(process)["orbit.agent.exit_reason"] == "crashed"
+    assert read_attributes(process)["orbit.agent.exit_reason"] == "crashed"
     assert process.status.status_code is StatusCode.UNSET
 
 
 async def test_an_agent_whose_process_fails_crashed_with_the_error_status() -> None:
     traced = Traced()
-    session = traced_session(traced, fails)
+    session = traced_session(traced, fails_to_start)
     await asyncio.wait_for(run(session), 5)
 
     [process] = traced.spans(SpanName.AGENT_PROCESS)
-    assert attributes(process)["orbit.agent.exit_reason"] == "crashed"
-    assert attributes(process)["orbit.agent.turns"] == 1
+    assert read_attributes(process)["orbit.agent.exit_reason"] == "crashed"
+    assert read_attributes(process)["orbit.agent.turns"] == 1
     assert process.status.status_code is StatusCode.ERROR
     assert process.status.description == "Could not start 'claude'."
     assert [event.name for event in process.events] == ["exception"]
@@ -337,7 +314,7 @@ async def test_an_agent_the_user_stops_was_killed() -> None:
     await events_until(session, idle())
 
     [process] = traced.spans(SpanName.AGENT_PROCESS)
-    assert attributes(process)["orbit.agent.exit_reason"] == "killed"
+    assert read_attributes(process)["orbit.agent.exit_reason"] == "killed"
     assert process.status.status_code is StatusCode.UNSET
 
 
@@ -355,7 +332,7 @@ async def test_a_record_naming_a_live_agents_token_arrives_redacted() -> None:
     assert record.log_record.body == '"sent [redacted:orbit-token]"'
 
 
-@pytest.mark.parametrize("script", [claims_done, ends_in_error, fails])
+@pytest.mark.parametrize("script", [claims_done, ends_in_error, fails_to_start])
 async def test_an_agents_token_is_forgotten_once_its_run_ends(script: Script) -> None:
     traced = Traced()
     hidden: list[Mapping[str, str]] = []
@@ -411,8 +388,8 @@ async def test_a_call_orbit_stops_handling_is_an_error_under_its_process() -> No
     assert (reply.text, reply.is_error) == (STOPPED_HANDLING.text, True)
     [process] = traced.spans(SpanName.AGENT_PROCESS)
     _, check = requests(traced)
-    assert child_of(check, process)
-    assert dict(attributes(check)) == {
+    assert is_child_of(check, process)
+    assert dict(read_attributes(check)) == {
         "orbit.agent.tool": "run_check",
         "orbit.agent.request.error": True,
     }
@@ -435,8 +412,8 @@ async def test_a_step_the_runs_end_cuts_short_is_a_span_with_no_result() -> None
     assert ended == Reply("The run ended before the check finished.", is_error=True)
     _, check = requests(traced)
     [step] = traced.spans(SpanName.VERIFY_STEP)
-    assert child_of(step, check)
-    assert dict(attributes(step)) == {"orbit.verify.step.name": "Unit tests"}
+    assert is_child_of(step, check)
+    assert dict(read_attributes(step)) == {"orbit.verify.step.name": "Unit tests"}
     assert step.status.status_code is StatusCode.UNSET
 
 
@@ -461,13 +438,13 @@ async def test_a_planner_turns_process_is_under_the_turn_with_its_calls_under_it
 
     [turn] = traced.spans(SpanName.PLANNER_TURN)
     [process] = traced.spans(SpanName.AGENT_PROCESS)
-    assert child_of(process, turn)
-    assert attributes(process)["orbit.role"] == PLANNER
-    assert attributes(process)["orbit.agent.exit_reason"] == "finished"
-    assert attributes(process)["orbit.agent.turns"] == 1
+    assert is_child_of(process, turn)
+    assert read_attributes(process)["orbit.role"] == PLANNER
+    assert read_attributes(process)["orbit.agent.exit_reason"] == "finished"
+    assert read_attributes(process)["orbit.agent.turns"] == 1
     calls = requests(traced)
     assert tools(calls) == ["propose_task", "propose_task"]
-    assert all(child_of(call, process) for call in calls)
+    assert all(is_child_of(call, process) for call in calls)
 
 
 async def test_a_coders_launch_carries_the_trace_context_of_its_process() -> None:
@@ -511,7 +488,7 @@ async def test_a_planner_process_ending_its_turn_in_error_crashed() -> None:
     await close(plane)
 
     [process] = traced.spans(SpanName.AGENT_PROCESS)
-    assert attributes(process)["orbit.agent.exit_reason"] == "crashed"
+    assert read_attributes(process)["orbit.agent.exit_reason"] == "crashed"
 
 
 async def test_a_planner_process_whose_turn_the_user_cancels_was_killed() -> None:
@@ -526,9 +503,9 @@ async def test_a_planner_process_whose_turn_the_user_cancels_was_killed() -> Non
 
     [turn] = traced.spans(SpanName.PLANNER_TURN)
     [process] = traced.spans(SpanName.AGENT_PROCESS)
-    assert child_of(process, turn)
-    assert attributes(process)["orbit.agent.exit_reason"] == "killed"
-    assert attributes(process)["orbit.agent.turns"] == 1
+    assert is_child_of(process, turn)
+    assert read_attributes(process)["orbit.agent.exit_reason"] == "killed"
+    assert read_attributes(process)["orbit.agent.turns"] == 1
     assert process.status.status_code is StatusCode.UNSET
 
 
@@ -537,19 +514,19 @@ async def test_a_planner_turn_that_cannot_resume_has_a_process_for_each_try_unde
     store = store_with(saved("auth", conversations={PLANNER: on_claude("saved-1")}))
     session, launcher = switching(store, reviews=False, telemetry=traced.telemetry)
     await opened(session, ActivateSession(session="auth"))
-    launcher.planner_turns = [resume_lost, chats]
+    launcher.planner_turns = [loses_resume, chats]
     await plan(session, "Plan.")
     await session.close()
 
     [turn] = traced.spans(SpanName.PLANNER_TURN)
     lost, fresh = in_order(traced.spans(SpanName.AGENT_PROCESS))
-    assert child_of(lost, turn) and child_of(fresh, turn)
-    assert attributes(lost)["orbit.agent.exit_reason"] == "crashed"
-    assert attributes(lost)["orbit.agent.turns"] == 1
+    assert is_child_of(lost, turn) and is_child_of(fresh, turn)
+    assert read_attributes(lost)["orbit.agent.exit_reason"] == "crashed"
+    assert read_attributes(lost)["orbit.agent.turns"] == 1
     assert lost.status.status_code is StatusCode.ERROR
     assert lost.status.description == "No conversation found with session ID: saved-1"
-    assert attributes(fresh)["orbit.agent.exit_reason"] == "finished"
-    assert attributes(fresh)["orbit.agent.turns"] == 1
+    assert read_attributes(fresh)["orbit.agent.exit_reason"] == "finished"
+    assert read_attributes(fresh)["orbit.agent.turns"] == 1
     assert fresh.status.status_code is StatusCode.UNSET
 
 
@@ -567,9 +544,9 @@ async def test_a_reviewers_process_is_under_its_review() -> None:
     [process] = [
         span
         for span in traced.spans(SpanName.AGENT_PROCESS)
-        if attributes(span)["orbit.role"] == REVIEWER
+        if read_attributes(span)["orbit.role"] == REVIEWER
     ]
-    assert child_of(process, review)
+    assert is_child_of(process, review)
 
 
 async def test_a_call_from_an_agent_whose_process_isnt_traced_is_under_the_span_current() -> None:
@@ -590,7 +567,7 @@ async def test_a_call_from_an_agent_whose_process_isnt_traced_is_under_the_span_
 
     [outer] = traced.spans("outer")
     [request] = traced.spans(SpanName.AGENT_REQUEST)
-    assert child_of(request, outer)
+    assert is_child_of(request, outer)
 
 
 async def test_a_call_with_a_token_orbit_doesnt_know_has_no_span() -> None:

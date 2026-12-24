@@ -19,6 +19,7 @@ from orbit.agent.external.egress_proxy import (
     open_listener,
     serve_egress,
 )
+from tests.process_checks import is_port_open
 from tests.waiting import eventually
 
 TOKEN = "Bearer tok-1"
@@ -102,19 +103,11 @@ async def relaying(upstream: Upstream) -> AsyncIterator[str]:
     port = sock.getsockname()[1]
     task = asyncio.create_task(serve_egress(sock, upstream))
     try:
-        await eventually(lambda: _accepts(port))
+        await eventually(lambda: is_port_open(port))
         yield f"http://127.0.0.1:{port}"
     finally:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
-
-
-def _accepts(port: int) -> bool:
-    try:
-        socket.create_connection(("127.0.0.1", port), timeout=1).close()
-    except OSError:
-        return False
-    return True
 
 
 @asynccontextmanager

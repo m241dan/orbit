@@ -20,6 +20,7 @@ from orbit.protocol import (
 from tests.agent_fakes import PLANE_PARTS, habitat_detecting_of, host_for
 from tests.connection_helpers import joined, say, taken
 from tests.plane_fakes import FakeSource, payloads, refused, welcomed, workspace
+from tests.stand_ins import plant_directories
 from tests.waiting import eventually
 
 
@@ -33,16 +34,8 @@ async def listed(plane: ControlPlane, path: str | None) -> list[Event]:
     return payloads(taken(connection))
 
 
-def tree(root: Path) -> None:
-    (root / "b" / ".git").mkdir(parents=True)
-    (root / "a").mkdir()
-    (root / ".hidden").mkdir()
-    (root / "notes.txt").write_text("")
-    (root / "l").symlink_to("a")
-
-
 async def test_a_directory_lists_its_directories_repositories_first(tmp_path: Path) -> None:
-    tree(tmp_path)
+    plant_directories(tmp_path)
     plane = ControlPlane(workspaces=FakeSource(), browsing=browsing(tmp_path), parts=PLANE_PARTS)
 
     outcome = await listed(plane, str(tmp_path))

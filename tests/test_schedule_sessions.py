@@ -1,5 +1,4 @@
 import asyncio
-from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -24,6 +23,7 @@ from tests.agent_fakes import (
     send,
     session_for,
 )
+from tests.gated_work import BlockedRecovery
 from tests.schedule_clock import FakeScheduleClock
 from tests.waiting import eventually
 
@@ -77,19 +77,6 @@ async def take_over(session: WorkspaceHost) -> None:
     """Have ``session`` take the repository over, and wait until that's accepted."""
     await send(session, TakeOwnership(take=True))
     await events_until(session, lambda event: event == ACCEPTED)
-
-
-class BlockedRecovery:
-    """Recovers nothing, but only once ``release`` is set; ``started`` is set once it's run."""
-
-    def __init__(self) -> None:
-        self.started = asyncio.Event()
-        self.release = asyncio.Event()
-
-    async def __call__(self) -> Sequence[str]:
-        self.started.set()
-        await self.release.wait()
-        return ()
 
 
 def kept(fired: dict[str, datetime]) -> FakeStore:

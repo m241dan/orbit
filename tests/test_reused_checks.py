@@ -29,6 +29,7 @@ from tests.agent_fakes import (
     Steps,
     build_desk,
     local_step_images,
+    unheard,
 )
 from tests.claim_fakes import (
     BUILD,
@@ -270,16 +271,12 @@ async def test_a_stray_process_at_the_claim_has_every_step_run() -> None:
     assert verified.verified(3) == [STEP.name, LINT.name, TYPES.name]
 
 
-async def ignore(event: Event) -> None:
-    return None
-
-
 async def test_a_check_without_reuse_runs_every_step() -> None:
     board = TaskBoard()
     task_id = board.add(TaskSpec(prompt="a"))
     steps = Steps(True, True, True)
     verification = Verification(steps, EditedTree())
-    verifier = Verifier(verification, lambda: CHECKS, Tasks(board, ignore), ignore)
+    verifier = Verifier(verification, lambda: CHECKS, Tasks(board, unheard), unheard)
     verifier.images = local_step_images()
 
     failure = await verifier.check(task_id, "base", ".")

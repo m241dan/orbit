@@ -20,8 +20,8 @@ from tests.agent_fakes import (
     START,
     Call,
     FakeStore,
-    Script,
     Ticks,
+    calls_tools,
     events_until,
     run,
     send,
@@ -43,20 +43,10 @@ READING_CODER = with_orbit_tools(
 REPORTING = {**ROLES, PLANNER: REPORTING_PLANNER, CODER: READING_CODER}
 
 
-def calls(heard: list[Reply], *made: tuple[str, dict[str, Any]]) -> Script:
-
-    async def turn(call: Call) -> TurnEndReason:
-        for tool, arguments in made:
-            heard.append(await call(tool, **arguments))
-        return "completed"
-
-    return turn
-
-
 async def planner_hears(store: FakeStore, *made: tuple[str, dict[str, Any]]) -> list[Reply]:
     heard: list[Reply] = []
     session, _, launcher = session_for(roles=REPORTING, store=store)
-    launcher.planner_turns = [calls(heard, *made)]
+    launcher.planner_turns = [calls_tools(heard, *made)]
     await send(session, SendMessage(agent=PLANNER, text="Plan."))
     await events_until(session, finished("agent-1"))
     await session.close()
@@ -98,7 +88,7 @@ async def test_a_role_without_the_report_tools_is_refused_them() -> None:
     heard: list[Reply] = []
     planner = with_orbit_tools(ROLES[PLANNER], ("propose_task", "report_progress"))
     session, _, launcher = session_for(store=FakeStore(), roles={**ROLES, PLANNER: planner})
-    launcher.planner_turns = [calls(heard, SAVE)]
+    launcher.planner_turns = [calls_tools(heard, SAVE)]
     await send(session, SendMessage(agent=PLANNER, text="Plan."))
     await events_until(session, finished("agent-1"))
     await session.close()
@@ -153,7 +143,7 @@ async def test_reading_without_an_id_is_refused() -> None:
 async def test_reading_an_id_too_large_for_the_store_is_refused(wanted: int | str) -> None:
     heard: list[Reply] = []
     session, _, launcher = session_for(roles=REPORTING, store=FakeStore())
-    launcher.planner_turns = [calls(heard, ("read_report", {"id": wanted}))]
+    launcher.planner_turns = [calls_tools(heard, ("read_report", {"id": wanted}))]
     await send(session, SendMessage(agent=PLANNER, text="Plan."))
     events = await events_until(session, finished("agent-1"))
     await session.close()

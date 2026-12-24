@@ -4,6 +4,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from mcp.types import TextContent
+
 from orbit.agent.application.ports import (
     CredentialsRefused,
     CredentialsUnreadable,
@@ -164,3 +166,9 @@ class FakeCredentials:
         if self.unreadable is not None:
             raise CredentialsUnreadable(self.unreadable)
         return self.values.get(name)
+
+
+def read_text(result: Any) -> str:
+    [content] = result.content
+    assert isinstance(content, TextContent)
+    return content.text

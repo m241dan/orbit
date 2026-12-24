@@ -1,4 +1,5 @@
 import asyncio
+from collections.abc import Sequence
 
 
 class GatedWork:
@@ -13,3 +14,16 @@ class GatedWork:
         self.runs.append(name)
         self.started.set()
         await self.gate.wait()
+
+
+class BlockedRecovery:
+    """Recovers nothing, but only once ``release`` is set; ``started`` is set once it's run."""
+
+    def __init__(self) -> None:
+        self.started = asyncio.Event()
+        self.release = asyncio.Event()
+
+    async def __call__(self) -> Sequence[str]:
+        self.started.set()
+        await self.release.wait()
+        return ()

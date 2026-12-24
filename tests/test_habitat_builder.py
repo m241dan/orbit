@@ -57,6 +57,7 @@ from tests.agent_fakes import (
     habitat_detecting_of,
     habitat_shown,
     served,
+    unheard,
     until_marked,
 )
 from tests.batch_runner_fakes import HeldSleeps
@@ -641,7 +642,7 @@ async def test_ten_lines_within_half_a_second_send_the_first_and_the_last() -> N
     clock = Clock()
     posted: list[Event] = []
     tree = tree_tracking(*TRACKED)
-    detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), publish_nothing))
+    detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), unheard))
     await detection.detect()
     site = BuilderSite(
         RunSite(ChattyRuntime(clock), addresses=RunAddresses()),
@@ -742,7 +743,7 @@ async def parts_of(
     sleep: Sleep,
 ) -> BuilderParts:
     tree = tree_tracking(*TRACKED)
-    detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), publish_nothing))
+    detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), unheard))
     await detection.detect()
     site = BuilderSite(
         RunSite(runtime, addresses=RunAddresses()),
@@ -941,7 +942,7 @@ async def test_a_build_that_crashes_posts_the_crash() -> None:
 
 async def test_a_builder_without_a_store_proves_the_habitat_storing_no_proof() -> None:
     tree = tree_tracking(*TRACKED)
-    detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), publish_nothing))
+    detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), unheard))
     await detection.detect()
     site = BuilderSite(
         RunSite(FakeBuildRuntime(), addresses=RunAddresses()),
@@ -1019,7 +1020,7 @@ async def test_the_proof_holds_its_check_slot_while_every_step_runs_and_releases
     for outcomes, ran in (({}, ["setup", "Lint"]), ({"setup": failed}, ["setup"])):
         seat = seat_recording()
         tree = tree_tracking(*TRACKED)
-        detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), publish_nothing))
+        detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), unheard))
         await detection.detect()
         steps = SeatWatchingSteps(seat, outcomes)
         site = BuilderSite(
@@ -1078,9 +1079,6 @@ async def test_the_proof_waits_for_its_containers_memory_before_running_a_step()
     assert [run.name for run in steps.runs] == ["setup", "Lint", "Tests"]
     assert kept(store).state == "proven"
     await session.close()
-
-
-async def publish_nothing(event: Event) -> None: ...
 
 
 async def test_orbit_stopping_mid_build_ends_its_follower_saying_the_connection_closed() -> None:

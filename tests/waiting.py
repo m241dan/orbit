@@ -1,6 +1,7 @@
 import asyncio
 import time
 from collections.abc import Awaitable, Callable
+from contextlib import suppress
 
 
 async def eventually(
@@ -65,4 +66,12 @@ def block_for(seconds: float, *, why: str) -> None:
 
 
 async def take_a_while() -> None:
+    await asyncio.sleep(0)
+
+
+async def await_ended(turn: asyncio.Task[object] | None) -> None:
+    """Wait until ``turn`` is done and its done-callbacks have run."""
+    assert turn is not None
+    with suppress(BaseException):
+        await turn
     await asyncio.sleep(0)

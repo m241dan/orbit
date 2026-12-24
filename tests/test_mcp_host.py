@@ -11,7 +11,7 @@ import httpx2
 import pytest
 from mcp.client.client import Client
 from mcp.client.streamable_http import streamable_http_client
-from mcp.types import CallToolRequest, CallToolRequestParams, CallToolResult, TextContent
+from mcp.types import CallToolRequest, CallToolRequestParams, CallToolResult
 
 from orbit.agent.application.ports import HostFailed, Reply, ToolListing
 from orbit.agent.domain.egress import parse_upstream
@@ -20,6 +20,7 @@ from orbit.agent.domain.mcp_proxy import ProxiedTool, UpstreamTool
 from orbit.agent.domain.tools import COMPLETE_TASK, GET_TASK, ORBIT_TOOLS
 from orbit.agent.external import mcp_host
 from orbit.agent.external.mcp_host import PROMPT_RECIPE, McpHost, build_server, list_every_tool
+from tests.mcp_fakes import read_text
 from tests.snapshots import check_snapshot
 from tests.waiting import eventually
 
@@ -88,12 +89,6 @@ async def connected(url: str, token: str | None = "tok-1") -> AsyncIterator[Clie
         Client(streamable_http_client(url, http_client=http)) as client,
     ):
         yield client
-
-
-def text(result: Any) -> str:
-    [content] = result.content
-    assert isinstance(content, TextContent)
-    return content.text
 
 
 async def test_every_tools_name_description_and_input_schema_match_their_snapshot() -> None:
@@ -191,7 +186,7 @@ async def test_passes_calls_with_the_token_to_the_handler_and_returns_its_text()
         result = await client.call_tool("complete_task", {"summary": "did it"})
     assert handler.calls == [("tok-1", "complete_task", {"summary": "did it"})]
     assert not result.is_error
-    assert text(result) == "Checks passed. End your turn now."
+    assert read_text(result) == "Checks passed. End your turn now."
     assert result.structured_content is None
 
 
@@ -405,7 +400,7 @@ async def test_error_replies_become_tool_errors() -> None:
     async with serving(handler) as url, connected(url) as client:
         result = await client.call_tool("give_up", {"reason": "nah"})
     assert result.is_error
-    assert "Call get_task first." in text(result)
+    assert "Call get_task first." in read_text(result)
 
 
 async def test_a_call_without_a_token_reaches_the_handler_with_an_empty_one() -> None:
@@ -507,7 +502,7 @@ async def test_a_call_to_a_proxied_name_goes_to_the_handler_with_the_token() -> 
         result = await client.call_tool("github__get_issue_", {"number": 7})
     assert handler.calls == [("tok-1", "github__get_issue_", {"number": 7})]
     assert not result.is_error
-    assert text(result) == "Issue 7: it's broken."
+    assert read_text(result) == "Issue 7: it's broken."
 
 
 async def test_a_proxied_call_the_handler_refuses_is_an_error() -> None:
@@ -516,7 +511,7 @@ async def test_a_proxied_call_the_handler_refuses_is_an_error() -> None:
         result = await client.call_tool("github__create_issue", None)
     assert handler.calls == [("tok-2", "github__create_issue", {})]
     assert result.is_error
-    assert text(result) == "roles.coder doesn't allow github__create_issue."
+    assert read_text(result) == "roles.coder doesn't allow github__create_issue."
 
 
 async def test_a_proxied_call_whose_arguments_arent_an_object_is_refused() -> None:
@@ -529,7 +524,7 @@ async def test_a_proxied_call_whose_arguments_arent_an_object_is_refused() -> No
             )
     assert handler.calls == []
     assert result.is_error
-    assert text(result) == "A tool's arguments are an object."
+    assert read_text(result) == "A tool's arguments are an object."
 
 
 async def test_a_call_to_an_orbit_tool_still_reaches_orbits_tool() -> None:
@@ -537,7 +532,7 @@ async def test_a_call_to_an_orbit_tool_still_reaches_orbits_tool() -> None:
     async with serving(handler, Lister(LISTINGS)) as url, connected(url) as client:
         result = await client.call_tool("complete_task", {"summary": "done"})
     assert handler.calls == [("tok-1", "complete_task", {"summary": "done"})]
-    assert text(result) == "ok"
+    assert read_text(result) == "ok"
 
 
 INITIALIZE = {

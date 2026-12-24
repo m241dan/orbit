@@ -10,7 +10,7 @@ from orbit.agent.domain.contract_changes import (
     word_escalation_notice,
 )
 from orbit.agent.domain.endings import gave_up
-from orbit.agent.domain.tools import NEEDS_HABITAT, PEER_TOOLS, REVISE_CONTRACT
+from orbit.agent.domain.tools import NEEDS_HABITAT, PEER_TOOLS
 from orbit.protocol import (
     CODER,
     PLANNER,
@@ -42,6 +42,7 @@ from tests.pair_fakes import (
     outcome_of,
     pairing,
     proposes,
+    revises_contract,
     side,
     wait_for,
 )
@@ -89,16 +90,6 @@ async def asks_habitat(call: Call) -> TurnEndReason:
     return "completed"
 
 
-def revises(replies: list[Reply], store: FakePairStore) -> Script:
-
-    async def turn(call: Call) -> TurnEndReason:
-        [pair] = store.pairs.values()
-        replies.append(await call(REVISE_CONTRACT, pair_id=pair.id, text="New."))
-        return "completed"
-
-    return turn
-
-
 def queue_fix(paired: Pairing) -> str:
     board = board_of(paired.client.host)
     task_id = paired.pair.consumer.task_id
@@ -118,7 +109,7 @@ async def test_an_escalation_gives_up_a_running_side_and_a_fix_waiting_in_the_ot
     one = Limits(contract_revisions=1)
     api = side("api", limits=one, store=api_store, exit_grace=BRIEF_GRACE)
     client = side("client", store=client_store)
-    api.launcher.planner_turns = [proposes([]), revises(replies, store)]
+    api.launcher.planner_turns = [proposes([]), revises_contract(replies, store)]
     api.launcher.scripts = [holds(started)]
     paired = await pairing(api=api, client=client, store=store)
     [theirs] = board_of(client.host).tasks
@@ -150,7 +141,7 @@ async def test_an_escalation_stops_a_coder_on_a_side_with_no_pairing_before_its_
     store, replies, started = FakePairStore(), list[Reply](), asyncio.Event()
     one = Limits(contract_revisions=1)
     api = side("api", limits=one, roles=WITHOUT_PEER_TOOLS, exit_grace=BRIEF_GRACE)
-    api.launcher.planner_turns = [proposes([]), revises(replies, store)]
+    api.launcher.planner_turns = [proposes([]), revises_contract(replies, store)]
     api.launcher.scripts = [gated(started)]
     paired = await pairing(api=api, store=store)
     [theirs] = board_of(paired.client.host).tasks
@@ -173,7 +164,7 @@ async def test_an_escalation_drops_the_habitat_wait_of_a_fix_it_gives_up() -> No
     one = Limits(contract_revisions=1)
     api = side("api", limits=one)
     client = side("client")
-    api.launcher.planner_turns = [proposes([]), revises(replies, store)]
+    api.launcher.planner_turns = [proposes([]), revises_contract(replies, store)]
     client.launcher.scripts = [asks_habitat, chats, claims_done]
     paired = await pairing(api=api, client=client, store=store)
     [theirs] = board_of(client.host).tasks

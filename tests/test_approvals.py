@@ -5,6 +5,7 @@ from orbit.agent.application.approvals import Approvals, Held, Timer
 from orbit.agent.application.consultations import consultation_of
 from orbit.agent.domain.approvals import EXPIRY
 from orbit.protocol import PLANNER, ApprovalRequested, Event
+from tests.sleep_clocks import Clock
 from tests.waiting import eventually
 
 
@@ -12,22 +13,6 @@ def request(number: int) -> ApprovalRequested:
     return ApprovalRequested(
         consultation=number, asker=PLANNER, consultant="experimenter", title="Check X", asked=6
     )
-
-
-class Clock:
-    """A clock that sleeping moves on, at once."""
-
-    def __init__(self) -> None:
-        self.now = 0.0
-        self.slept: list[timedelta] = []
-
-    def __call__(self) -> float:
-        return self.now
-
-    async def sleep(self, duration: timedelta) -> None:
-        self.slept.append(duration)
-        self.now += duration.total_seconds()
-        await asyncio.sleep(0)
 
 
 class Holding:

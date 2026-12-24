@@ -40,6 +40,7 @@ from tests.agent_fakes import (
     chats,
     checking,
     claims_done,
+    claims_twice,
     events_until,
     gives_up,
     greeted,
@@ -57,20 +58,10 @@ from tests.habitat_fakes import FakeBuildRuntime, PlacedSteps
 from tests.habitat_hosts import built, opening, proven_store
 from tests.loop_quiet import quiet_within
 from tests.task_clocks import NOW
-from tests.telemetry_helpers import Traced
+from tests.telemetry_helpers import Traced, is_child_of, read_attributes
 from tests.waiting import eventually
 
 LINT = VerificationStep(name="Lint", command=("ruff", "check"))
-
-
-def attributes(span: ReadableSpan) -> Mapping[str, Any]:
-    assert span.attributes is not None
-    return span.attributes
-
-
-def child_of(child: ReadableSpan, parent: ReadableSpan) -> bool:
-    assert child.parent is not None and parent.context is not None
-    return bool(child.parent.span_id == parent.context.span_id)
 
 
 def step_events(span: ReadableSpan) -> list[Mapping[str, Any]]:
@@ -83,13 +74,6 @@ def traced_session(traced: Traced, *scripts: Script, **options: Any) -> Workspac
 
 
 gives_up_contradicting = partial(gives_up, reason="The task contradicts the code.")
-
-
-async def claims_twice(call: Call) -> TurnEndReason:
-    await call("get_task")
-    await call("complete_task", summary="done")
-    await call("complete_task", summary="fixed")
-    return "completed"
 
 
 async def runs_checks(call: Call) -> TurnEndReason:
@@ -122,13 +106,13 @@ async def test_a_task_that_merges_is_one_root_span_with_its_run_as_child() -> No
     task = traced.task()
     [run_span] = traced.spans("orbit.task.run")
     assert task.parent is None
-    assert child_of(run_span, task)
+    assert is_child_of(run_span, task)
     assert traced.spans("orbit.task.wait") == []
     steps = step_events(task)
     assert [step["name"] for step in steps] == ["Unit tests", "Lint"]
     assert {step["result"] for step in steps} == {"passed"}
     assert all(step["duration_ms"] >= 0 for step in steps)
-    assert dict(attributes(task)) == {
+    assert dict(read_attributes(task)) == {
         "orbit.workspace.id": "unregistered",
         "orbit.session.id": "session-1",
         "orbit.task.id": "1",
@@ -162,7 +146,7 @@ async def test_a_task_that_spent_credits_records_them_on_its_span_and_as_a_metri
     spent = {"gen_ai.request.model": "opus", "orbit.role": CODER}
     assert traced.counter("orbit.credits") == [(spent, 0.75)]
     assert traced.counter("orbit.cost") == []
-    assert attributes(traced.task())["orbit.cost.credits"] == 0.75
+    assert read_attributes(traced.task())["orbit.cost.credits"] == 0.75
 
 
 async def test_a_task_that_waited_for_a_coder_has_its_wait_as_a_child() -> None:
@@ -181,11 +165,11 @@ async def test_a_task_that_waited_for_a_coder_has_its_wait_as_a_child() -> None:
 
     task = traced.task()
     [wait] = traced.spans("orbit.task.wait")
-    assert child_of(wait, task)
-    assert dict(attributes(wait)) == {"orbit.wait.position": 1, "orbit.wait.slots_busy": 1}
-    wait_ms = attributes(task)["orbit.task.wait_ms"]
+    assert is_child_of(wait, task)
+    assert dict(read_attributes(wait)) == {"orbit.wait.position": 1, "orbit.wait.slots_busy": 1}
+    wait_ms = read_attributes(task)["orbit.task.wait_ms"]
     assert isinstance(wait_ms, float) and wait_ms > 0
-    assert attributes(task)["orbit.task.status"] == "completed"
+    assert read_attributes(task)["orbit.task.status"] == "completed"
 
 
 async def test_a_step_that_passes_after_a_fix_counts_one_fix_attempt() -> None:
@@ -194,9 +178,9 @@ async def test_a_step_that_passes_after_a_fix_counts_one_fix_attempt() -> None:
     await asyncio.wait_for(run(session), 5)
 
     task = traced.task()
-    assert attributes(task)["orbit.task.fix_attempts"] == 1
-    assert attributes(task)["orbit.verify.result"] == "passed"
-    assert attributes(task)["orbit.verify.failed_step"] == STEP.name
+    assert read_attributes(task)["orbit.task.fix_attempts"] == 1
+    assert read_attributes(task)["orbit.verify.result"] == "passed"
+    assert read_attributes(task)["orbit.verify.failed_step"] == STEP.name
     assert [step["result"] for step in step_events(task)] == ["failed", "passed"]
 
 
@@ -206,8 +190,8 @@ async def test_a_task_that_gives_up_says_why_and_has_its_event() -> None:
     await asyncio.wait_for(run(session), 5)
 
     task = traced.task()
-    assert attributes(task)["orbit.task.status"] == "gave_up"
-    assert attributes(task)["orbit.task.reason"] == "Gave up: The task contradicts the code."
+    assert read_attributes(task)["orbit.task.status"] == "gave_up"
+    assert read_attributes(task)["orbit.task.reason"] == "Gave up: The task contradicts the code."
     assert [event.name for event in task.events] == ["orbit.task.gave_up"]
     assert task.status.status_code is StatusCode.UNSET
 
@@ -276,7 +260,7 @@ async def test_a_review_of_landed_work_records_nothing_on_the_tasks_span(
         await asyncio.wait_for(settle(session), 10)
 
     task = traced.task()
-    assert attributes(task)["orbit.task.status"] == "completed"
+    assert read_attributes(task)["orbit.task.status"] == "completed"
     assert [event.name for event in task.events] == []
     assert caplog.records == []
 
@@ -288,8 +272,8 @@ async def test_a_task_that_errors_has_error_status_and_an_exception_event() -> N
 
     task = traced.task()
     reason = "Error: agent-1 exited without calling get_task."
-    assert attributes(task)["orbit.task.status"] == "error"
-    assert attributes(task)["orbit.task.reason"] == reason
+    assert read_attributes(task)["orbit.task.status"] == "error"
+    assert read_attributes(task)["orbit.task.reason"] == reason
     assert task.status.status_code is StatusCode.ERROR
     assert task.status.description == reason
     [exception] = task.events
@@ -315,9 +299,9 @@ async def test_a_task_the_user_stops_ends_cancelled() -> None:
     await events_until(session, idle())
 
     task = traced.task()
-    assert attributes(task)["orbit.task.status"] == "cancelled"
+    assert read_attributes(task)["orbit.task.status"] == "cancelled"
     [run_span] = traced.spans("orbit.task.run")
-    assert child_of(run_span, task)
+    assert is_child_of(run_span, task)
 
 
 async def test_a_task_closed_as_it_runs_ends_cancelled() -> None:
@@ -336,7 +320,7 @@ async def test_a_task_closed_as_it_runs_ends_cancelled() -> None:
     await asyncio.wait_for(working.wait(), 5)
     await session.close()
 
-    assert attributes(traced.task())["orbit.task.status"] == "cancelled"
+    assert read_attributes(traced.task())["orbit.task.status"] == "cancelled"
 
 
 async def test_no_attribute_holds_the_tasks_prompt() -> None:
@@ -345,8 +329,8 @@ async def test_no_attribute_holds_the_tasks_prompt() -> None:
     prompt = "Add a flag.\n\nThe secret body of the prompt."
     await asyncio.wait_for(run(session, TaskSpec(prompt=prompt)), 5)
 
-    values = [str(value) for value in attributes(traced.task()).values()]
-    assert attributes(traced.task())["orbit.task.title"] == "Add a flag."
+    values = [str(value) for value in read_attributes(traced.task()).values()]
+    assert read_attributes(traced.task())["orbit.task.title"] == "Add a flag."
     assert not any("secret body" in value for value in values)
 
 
@@ -358,7 +342,7 @@ async def test_a_task_naming_no_model_is_traced_with_none_as_it_is_launched() ->
 
     [launch] = launcher.launches
     assert launch.settings.model is None
-    assert "gen_ai.request.model" not in attributes(traced.task())
+    assert "gen_ai.request.model" not in read_attributes(traced.task())
 
 
 async def test_a_task_naming_a_model_is_traced_with_it() -> None:
@@ -369,7 +353,7 @@ async def test_a_task_naming_a_model_is_traced_with_it() -> None:
 
     [launch] = launcher.launches
     assert launch.settings.model == "opus"
-    assert attributes(traced.task())["gen_ai.request.model"] == "opus"
+    assert read_attributes(traced.task())["gen_ai.request.model"] == "opus"
 
 
 async def test_a_task_orbit_queues_in_a_role_naming_a_model_is_traced_with_it() -> None:
@@ -382,7 +366,7 @@ async def test_a_task_orbit_queues_in_a_role_naming_a_model_is_traced_with_it() 
 
     [launch] = launcher.launches
     assert launch.settings.model == "sonnet"
-    assert attributes(traced.task())["gen_ai.request.model"] == "sonnet"
+    assert read_attributes(traced.task())["gen_ai.request.model"] == "sonnet"
 
 
 async def test_a_task_of_no_known_role_and_no_model_names_no_model() -> None:
@@ -391,8 +375,8 @@ async def test_a_task_of_no_known_role_and_no_model_names_no_model() -> None:
     await asyncio.wait_for(run(session, TaskSpec(prompt="a", role="nobody")), 5)
 
     task = traced.task()
-    assert "gen_ai.request.model" not in attributes(task)
-    assert attributes(task)["orbit.role"] == "nobody"
+    assert "gen_ai.request.model" not in read_attributes(task)
+    assert read_attributes(task)["orbit.role"] == "nobody"
 
 
 async def test_the_agents_check_runs_are_counted() -> None:
@@ -401,7 +385,7 @@ async def test_the_agents_check_runs_are_counted() -> None:
     await asyncio.wait_for(run(session), 5)
 
     task = traced.task()
-    assert attributes(task)["orbit.task.check_runs"] == 2
+    assert read_attributes(task)["orbit.task.check_runs"] == 2
     assert len(step_events(task)) == 1
 
 
@@ -412,7 +396,7 @@ async def test_a_merge_conflict_is_its_result_and_an_event() -> None:
     await asyncio.wait_for(run(session), 5)
 
     task = traced.task()
-    assert attributes(task)["orbit.merge.result"] == "conflict"
+    assert read_attributes(task)["orbit.merge.result"] == "conflict"
     assert [event.name for event in task.events] == ["orbit.merge.conflict"]
 
 
@@ -422,7 +406,7 @@ async def test_verification_of_a_task_that_changed_nothing_is_skipped() -> None:
     session = traced_session(traced, claims_done, verification=unchanged)
     await asyncio.wait_for(run(session), 5)
 
-    assert attributes(traced.task())["orbit.verify.result"] == "skipped"
+    assert read_attributes(traced.task())["orbit.verify.result"] == "skipped"
 
 
 async def test_a_task_whose_step_is_killed_every_time_is_traced_as_killed() -> None:
@@ -432,8 +416,8 @@ async def test_a_task_whose_step_is_killed_every_time_is_traced_as_killed() -> N
     await asyncio.wait_for(run(session), 5)
 
     task = traced.task()
-    assert attributes(task)["orbit.verify.result"] == "killed"
-    assert attributes(task)["orbit.verify.failed_step"] == STEP.name
+    assert read_attributes(task)["orbit.verify.result"] == "killed"
+    assert read_attributes(task)["orbit.verify.failed_step"] == STEP.name
     assert [(e["name"], e["result"]) for e in step_events(task)] == [(STEP.name, "killed")]
 
 
@@ -449,12 +433,12 @@ async def test_a_fix_task_is_its_own_trace_naming_the_task_it_fixes() -> None:
     await asyncio.wait_for(run(session), 5)
 
     first, fix = traced.spans("orbit.task")
-    assert attributes(first)["orbit.task.status"] == "unverified"
-    assert attributes(first)["orbit.verify.result"] == "failed"
-    assert attributes(first)["orbit.verify.failed_step"] == STEP.name
-    assert "orbit.task.fixes" not in attributes(first)
-    assert attributes(fix)["orbit.task.fixes"] == "1"
-    assert attributes(fix)["orbit.task.status"] == "completed"
+    assert read_attributes(first)["orbit.task.status"] == "unverified"
+    assert read_attributes(first)["orbit.verify.result"] == "failed"
+    assert read_attributes(first)["orbit.verify.failed_step"] == STEP.name
+    assert "orbit.task.fixes" not in read_attributes(first)
+    assert read_attributes(fix)["orbit.task.fixes"] == "1"
+    assert read_attributes(fix)["orbit.task.status"] == "completed"
     assert fix.parent is None and fix.context is not None and first.context is not None
     assert fix.context.trace_id != first.context.trace_id
 
@@ -468,7 +452,7 @@ async def test_a_tasks_span_runs_on_its_roles_runtime() -> None:
     )
     await asyncio.wait_for(run(session), 5)
 
-    assert attributes(traced.task())["orbit.runtime"] == "fake"
+    assert read_attributes(traced.task())["orbit.runtime"] == "fake"
 
 
 async def test_a_task_in_a_role_the_session_doesnt_have_runs_on_no_runtime() -> None:
@@ -476,8 +460,8 @@ async def test_a_task_in_a_role_the_session_doesnt_have_runs_on_no_runtime() -> 
     session = traced_session(traced)
     await asyncio.wait_for(run(session, TaskSpec(prompt="a", role="nobody")), 5)
 
-    assert "orbit.runtime" not in attributes(traced.task())
-    assert attributes(traced.task())["orbit.role"] == "nobody"
+    assert "orbit.runtime" not in read_attributes(traced.task())
+    assert read_attributes(traced.task())["orbit.role"] == "nobody"
 
 
 def test_a_bug_escaping_a_task_is_recorded_once() -> None:
@@ -494,7 +478,7 @@ def test_a_bug_escaping_a_task_is_recorded_once() -> None:
     assert task.status.status_code is StatusCode.ERROR
     [exception] = task.events
     assert (exception.attributes or {})["exception.message"] == "broken"
-    assert attributes(task)["orbit.task.status"] == "error"
+    assert read_attributes(task)["orbit.task.status"] == "error"
 
 
 def test_a_task_removed_as_it_ends_has_no_ending() -> None:
@@ -507,8 +491,8 @@ def test_a_task_removed_as_it_ends_has_no_ending() -> None:
         board.remove(task_id)
 
     task = traced.task()
-    assert "orbit.task.status" not in attributes(task)
-    assert attributes(task)["orbit.workspace.id"] == "workspace"
+    assert "orbit.task.status" not in read_attributes(task)
+    assert read_attributes(task)["orbit.workspace.id"] == "workspace"
 
 
 def started_task(runtime: str | None, model: str | None, *, fix: bool) -> Mapping[str, Any]:
@@ -522,7 +506,7 @@ def started_task(runtime: str | None, model: str | None, *, fix: bool) -> Mappin
     with tracing.task(board, task_id, model):
         board.remove(task_id)
 
-    return attributes(traced.task())
+    return read_attributes(traced.task())
 
 
 TASK_IDENTITY = {

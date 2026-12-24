@@ -7,7 +7,7 @@ from orbit.agent.application.bootstrap_slices import BootstrapSlices
 from orbit.agent.application.gateway_link import GatewayLink
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.planner import PlannerChat
-from orbit.agent.application.ports import Publish, ResumeFailed
+from orbit.agent.application.ports import Publish
 from orbit.agent.application.run_mounts import RunMounts
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.turn_containers import TurnContainers
@@ -51,14 +51,18 @@ from tests.agent_fakes import (
     checking,
     claims_done,
     events_until,
+    fails_to_start,
+    find_no_uploads,
     habitat_building,
     hangs,
     idle,
+    loses_resume,
     of_type,
     plan,
     send,
     session_for,
     sole,
+    unheard,
     until_idle,
 )
 from tests.habitat_fakes import (
@@ -137,17 +141,13 @@ async def test_a_role_working_in_none_leaves_no_workroom_when_cancelled() -> Non
     await session.close()
 
 
-async def no_uploads() -> str | None:
-    return None
-
-
 async def test_with_habitats_a_task_whose_workroom_cant_be_made_ends_in_error() -> None:
     checkouts, runtime = FakeCheckouts(make_failure="disk full"), FakeBuildRuntime()
     slices = BootstrapSlices(runtime, "localhost/orbit-tools:latest", {})
     session, _, launcher = session_for(
         roles=sketcher("none"),
         tree=tree_tracking(*TRACKED),
-        mounts=RunMounts("ws1", checkouts, "/state/mirrors/ws1.git", no_uploads),
+        mounts=RunMounts("ws1", checkouts, "/state/mirrors/ws1.git", find_no_uploads),
         containers=TurnContainers(FakeIdentityStates(), slices, "localhost/orbit-bootstrap:latest"),
         habitats=ON,
         habitat_runtime=runtime,
@@ -253,17 +253,6 @@ async def reset(session: WorkspaceHost) -> None:
     await events_until(session, of_type(ConversationReset))
 
 
-async def fails(call: Call) -> TurnEndReason:
-    raise RuntimeError("Could not start 'claude'.")
-
-
-async def resume_lost(call: Call) -> TurnEndReason:
-    raise ResumeFailed("No conversation found with session ID: saved-1")
-
-
-async def unheard(event: Event) -> None: ...
-
-
 def chat_in_none(
     made: HabitatCheckouts, *turns: Script, publish: Publish = unheard
 ) -> tuple[PlannerChat, ScriptedLauncher]:
@@ -350,7 +339,7 @@ async def test_a_cancelled_planner_turn_leaves_its_workroom_to_the_next_until_cl
 
 
 async def test_a_failed_planner_turn_leaves_its_workroom_to_the_next_until_closed() -> None:
-    session, launcher, checkouts = planning_in_none(fails, chats)
+    session, launcher, checkouts = planning_in_none(fails_to_start, chats)
     assert sole(await plan(session, "Plan it."), TurnFinished).reason == "error"
     assert checkouts.dropped == []
     await plan(session, "Again.")
@@ -377,7 +366,7 @@ async def test_a_planner_turn_whose_workroom_cant_be_made_ends_in_error() -> Non
 
 async def test_a_fresh_conversation_after_a_failed_resume_keeps_the_planners_workroom() -> None:
     checkouts, made = checking_out()
-    chat, launcher = chat_in_none(made, resume_lost, chats)
+    chat, launcher = chat_in_none(made, loses_resume, chats)
     chat.restore("saved-1")
     assert await chat.answer("Carry on.", Settings()) == "completed"
     assert cwds(launcher) == [placed("workroom-1")] * 2
@@ -441,7 +430,7 @@ def contained_with_habitats(runtime: FakeBuildRuntime) -> tuple[WorkspaceHost, S
         habitat_checkouts=HabitatCheckouts(FakeCheckouts(), MIRROR),
         verification=checking((LINT,), PlacedSteps()),
         host=FakeHost(),
-        mounts=RunMounts("w1", FakeCheckouts(), MIRROR, no_uploads),
+        mounts=RunMounts("w1", FakeCheckouts(), MIRROR, find_no_uploads),
         gateway=GatewayLink(runtime, "orbit", "w1"),
         containers=TurnContainers(FakeIdentityStates(), slices, "localhost/orbit-bootstrap:latest"),
     )

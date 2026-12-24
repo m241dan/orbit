@@ -26,6 +26,7 @@ from orbit.agent.external.podman_runner import (
     PodmanRunner,
     RunnerSettings,
 )
+from tests.podman_calls import read_calls
 from tests.waiting import eventually, never_awaited
 
 FAKE_PODMAN = Path(__file__).parent / "fake_podman.py"
@@ -77,13 +78,6 @@ def make_runner(
     return PodmanRunner(
         podman, RUNNER_ID, [], RunnerSettings(gateway=GatewaySettings(image, POOL))
     ), scenario_path
-
-
-def argvs(scenario_path: Path) -> list[list[str]]:
-    path = Path(f"{scenario_path}.calls")
-    if not path.exists():
-        return []
-    return [json.loads(line)["argv"] for line in path.read_text().splitlines()]
 
 
 def find_indexes(calls: list[list[str]], matches: Callable[[list[str]], bool]) -> list[int]:
@@ -144,7 +138,7 @@ async def test_a_first_gateway_creates_both_networks_and_starts_on_them(tmp_path
 
     assert await runner.ensure_gateway(TARGET) == URL
 
-    assert argvs(scenario) == [
+    assert read_calls(scenario) == [
         GATEWAY_PS,
         GATEWAY_PS,
         NETWORK_LS,
@@ -186,7 +180,7 @@ async def test_a_second_gateway_for_the_same_workspace_reuses_everything(tmp_pat
 
     assert await runner.ensure_gateway(TARGET) == URL
 
-    assert argvs(scenario) == [GATEWAY_PS, GATEWAY_PS, NETWORK_LS, WRITE_ALLOW]
+    assert read_calls(scenario) == [GATEWAY_PS, GATEWAY_PS, NETWORK_LS, WRITE_ALLOW]
 
 
 async def test_a_new_workspace_gets_a_further_subnet_and_the_gateway_connected(
@@ -199,7 +193,7 @@ async def test_a_new_workspace_gets_a_further_subnet_and_the_gateway_connected(
 
     assert await runner.ensure_gateway(TARGET) == URL
 
-    calls = argvs(scenario)
+    calls = read_calls(scenario)
     assert calls[:3] == [GATEWAY_PS, GATEWAY_PS, NETWORK_LS]
     assert calls[3][-3:] == ["--subnet", "10.213.2.0/24", "orbit-run-r1-w1"]
     assert calls[4:] == [
@@ -219,7 +213,7 @@ async def test_a_run_network_under_an_old_name_is_created_afresh_and_connected(
 
     assert await runner.ensure_gateway(TARGET) == URL
 
-    calls = argvs(scenario)
+    calls = read_calls(scenario)
     assert calls[:3] == [GATEWAY_PS, GATEWAY_PS, NETWORK_LS]
     assert calls[3][-3:] == ["--subnet", "10.213.2.0/24", "orbit-run-r1-w1"]
     assert calls[4:] == [
@@ -236,7 +230,7 @@ async def test_a_changed_upstream_restarts_the_gateway_on_its_run_networks(tmp_p
 
     await runner.ensure_gateway(TARGET)
 
-    assert argvs(scenario)[3:] == [
+    assert read_calls(scenario)[3:] == [
         ["rm", "--force", "gw"],
         run_gateway("orbit-egress-r1", "orbit-run-r1-w0", "orbit-run-r1-w1"),
         WRITE_ALLOW,
@@ -251,7 +245,7 @@ async def test_a_stopped_gateway_is_restarted(tmp_path: Path) -> None:
 
     await runner.ensure_gateway(TARGET)
 
-    assert argvs(scenario)[3:] == [
+    assert read_calls(scenario)[3:] == [
         ["rm", "--force", "gw"],
         run_gateway("orbit-egress-r1", "orbit-run-r1-w1"),
         WRITE_ALLOW,
@@ -266,7 +260,7 @@ async def test_without_a_gateway_image_a_gateway_is_refused_touching_nothing(
     with pytest.raises(ContainerRefused, match="without --gateway-image"):
         await runner.ensure_gateway(TARGET)
 
-    assert argvs(scenario) == []
+    assert read_calls(scenario) == []
 
 
 async def test_a_pool_with_no_subnet_left_is_refused(tmp_path: Path) -> None:
@@ -276,7 +270,7 @@ async def test_a_pool_with_no_subnet_left_is_refused(tmp_path: Path) -> None:
     with pytest.raises(ContainerRefused, match="no /24 left"):
         await runner.ensure_gateway(TARGET)
 
-    assert argvs(scenario) == [GATEWAY_PS, GATEWAY_PS, NETWORK_LS]
+    assert read_calls(scenario) == [GATEWAY_PS, GATEWAY_PS, NETWORK_LS]
 
 
 async def test_a_run_network_name_held_by_another_runners_network_is_refused(
@@ -290,7 +284,7 @@ async def test_a_run_network_name_held_by_another_runners_network_is_refused(
     with pytest.raises(ContainerRefused, match="orbit-run-r1-w1 is already there"):
         await runner.ensure_gateway(TARGET)
 
-    assert argvs(scenario) == [GATEWAY_PS, GATEWAY_PS, NETWORK_LS]
+    assert read_calls(scenario) == [GATEWAY_PS, GATEWAY_PS, NETWORK_LS]
 
 
 async def test_concurrent_gateways_are_set_up_one_after_the_other(tmp_path: Path) -> None:
@@ -302,7 +296,7 @@ async def test_concurrent_gateways_are_set_up_one_after_the_other(tmp_path: Path
         runner.ensure_gateway(TARGET), runner.ensure_gateway(GatewayTarget("orbit", 18779, "w2"))
     )
 
-    calls = argvs(scenario)
+    calls = read_calls(scenario)
     listings = find_indexes(calls, lambda call: call == NETWORK_LS)
     gateway_runs = find_indexes(calls, lambda call: call[0] == "run")
     run_creations = find_indexes(calls, lambda call: call[:2] == ["network", "create"])
@@ -323,7 +317,7 @@ async def test_a_gateway_ready_with_its_list_written_costs_one_listing(tmp_path:
 
     assert await runner.ensure_gateway(TARGET) == URL
 
-    assert argvs(scenario) == [GATEWAY_PS]
+    assert read_calls(scenario) == [GATEWAY_PS]
 
 
 async def test_requests_finding_the_gateway_ready_dont_wait_on_each_other(tmp_path: Path) -> None:
@@ -342,7 +336,7 @@ async def test_requests_finding_the_gateway_ready_dont_wait_on_each_other(tmp_pa
     gate.touch()
 
     assert await held == URL
-    assert argvs(scenario) == [GATEWAY_PS, GATEWAY_PS]
+    assert read_calls(scenario) == [GATEWAY_PS, GATEWAY_PS]
 
 
 async def test_a_request_that_waited_finds_the_gateway_readied_and_changes_nothing(
@@ -359,7 +353,7 @@ async def test_a_request_that_waited_finds_the_gateway_readied_and_changes_nothi
     gate.touch()
     await held
 
-    calls = argvs(scenario)
+    calls = read_calls(scenario)
     assert [call[:2] for call in calls if call[0] != "ps"] == [
         NETWORK_LS[:2],
         ["network", "create"],
@@ -407,7 +401,7 @@ async def test_a_start_on_a_run_network_joins_it_alone(tmp_path: Path) -> None:
 
     assert await runner.start(spec) == StartedContainer("c1")
 
-    [argv, _] = argvs(scenario)
+    [argv, _] = read_calls(scenario)
     assert argv[argv.index("--network") : argv.index("--network") + 2] == [
         "--network",
         "orbit-run-r1-w1",
@@ -426,7 +420,7 @@ async def test_a_start_on_a_run_network_answers_its_address_there(tmp_path: Path
     assert await runner.start(RUN_SPEC) == StartedContainer("c1", "10.213.1.5")
 
     template = '{{(index .NetworkSettings.Networks "orbit-run-r1-w1").IPAddress}}'
-    assert argvs(scenario_path)[1] == ["inspect", "--format", template, "c1"]
+    assert read_calls(scenario_path)[1] == ["inspect", "--format", template, "c1"]
 
 
 async def test_a_start_on_another_network_asks_no_address(tmp_path: Path) -> None:
@@ -434,7 +428,7 @@ async def test_a_start_on_another_network_asks_no_address(tmp_path: Path) -> Non
     spec = ContainerSpec("debian", "root", (), {}, "none", None, {})
 
     assert await runner.start(spec) == StartedContainer("c1")
-    assert [argv[0] for argv in argvs(scenario)] == ["run"]
+    assert [argv[0] for argv in read_calls(scenario)] == ["run"]
 
 
 async def test_a_start_whose_address_podman_cant_read_removes_the_container(
@@ -446,7 +440,7 @@ async def test_a_start_whose_address_podman_cant_read_removes_the_container(
     with pytest.raises(PodmanFailed, match="no such container"):
         await runner.start(RUN_SPEC)
 
-    assert argvs(scenario_path)[-1] == ["rm", "--force", "c1"]
+    assert read_calls(scenario_path)[-1] == ["rm", "--force", "c1"]
 
 
 def allow_files(scenario_path: Path) -> list[dict[str, Any]]:
@@ -502,7 +496,7 @@ async def test_a_changed_list_reaches_the_running_gateway_without_restarting_it(
         ["api.anthropic.com", "pypi.org"],
         "open",
     ]
-    assert not [argv for argv in argvs(scenario) if argv[0] in ("run", "rm")]
+    assert not [argv for argv in read_calls(scenario) if argv[0] in ("run", "rm")]
 
 
 async def test_an_allow_file_podman_failed_to_write_is_written_at_the_next_request(
@@ -562,7 +556,7 @@ async def test_a_start_naming_a_run_network_no_workspace_names_is_refused(tmp_pa
     with pytest.raises(ContainerRefused, match="run network's workspace id"):
         await runner.start(spec)
 
-    assert argvs(scenario) == []
+    assert read_calls(scenario) == []
 
 
 USERS_PS = ["ps", "--all", "--format", "json", "--filter", "network=orbit-run-r1-w1"]
@@ -582,7 +576,7 @@ async def test_removing_a_run_network_disconnects_the_gateway_first(tmp_path: Pa
 
     assert await runner.remove_network("w1") is Removal.REMOVED
 
-    assert argvs(scenario) == [
+    assert read_calls(scenario) == [
         USERS_PS,
         ["network", "disconnect", "orbit-run-r1-w1", "gw"],
         ["network", "rm", "orbit-run-r1-w1"],
@@ -595,7 +589,7 @@ async def test_a_run_network_already_gone_counts_as_removed(tmp_path: Path) -> N
 
     assert await runner.remove_network("w1") is Removal.REMOVED
 
-    assert argvs(scenario) == [USERS_PS, ["network", "rm", "orbit-run-r1-w1"]]
+    assert read_calls(scenario) == [USERS_PS, ["network", "rm", "orbit-run-r1-w1"]]
 
 
 async def test_a_run_network_a_run_container_uses_is_kept_with_the_gateway_on_it(
@@ -606,7 +600,7 @@ async def test_a_run_network_a_run_container_uses_is_kept_with_the_gateway_on_it
 
     assert await runner.remove_network("w1") is Removal.IN_USE
 
-    assert argvs(scenario) == [USERS_PS]
+    assert read_calls(scenario) == [USERS_PS]
 
 
 async def test_a_run_network_podman_says_is_in_use_is_kept(tmp_path: Path) -> None:
@@ -632,7 +626,7 @@ async def test_removing_a_run_network_no_workspace_names_is_refused_touching_not
     with pytest.raises(ContainerRefused, match="run network's workspace id"):
         await runner.remove_network("../host")
 
-    assert argvs(scenario) == []
+    assert read_calls(scenario) == []
 
 
 async def test_removing_a_run_network_waits_for_the_gateway_being_readied(tmp_path: Path) -> None:
@@ -646,13 +640,13 @@ async def test_removing_a_run_network_waits_for_the_gateway_being_readied(tmp_pa
     removing = asyncio.create_task(runner.remove_network("w0"))
 
     async def is_removing() -> bool:
-        return any(call[-1] == "network=orbit-run-r1-w0" for call in argvs(scenario))
+        return any(call[-1] == "network=orbit-run-r1-w0" for call in read_calls(scenario))
 
     await never_awaited(is_removing, window=0.3)
     gate.touch()
     await readying
     assert await removing is Removal.REMOVED
-    calls = argvs(scenario)
+    calls = read_calls(scenario)
     [users] = find_indexes(calls, lambda call: call[-1] == "network=orbit-run-r1-w0")
     assert users > find_indexes(calls, lambda call: call == WRITE_ALLOW)[0]
 
@@ -668,7 +662,7 @@ async def test_a_removed_run_networks_subnet_goes_to_a_later_workspace_the_gatew
     assert await runner.remove_network("w0") is Removal.REMOVED
     await runner.ensure_gateway(TARGET)
 
-    [creation] = [call for call in argvs(scenario) if call[:2] == ["network", "create"]]
+    [creation] = [call for call in read_calls(scenario) if call[:2] == ["network", "create"]]
     assert creation[-3:] == ["--subnet", "10.213.1.0/24", "orbit-run-r1-w1"]
     networks = json.loads(Path(f"{scenario}.networks").read_text())
     assert [network["name"] for network in networks] == ["orbit-egress-r1", "orbit-run-r1-w1"]

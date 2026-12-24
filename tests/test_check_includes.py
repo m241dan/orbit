@@ -2,13 +2,13 @@ import re
 import subprocess
 import sys
 import textwrap
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping
 from pathlib import Path
-from typing import cast
 
 import pytest
 
 from orbit.agent.external.skill_files import SKILL_DIRECTORY, read_skill_library
+from tests.skill_scripts import load_main
 
 SCRIPT = Path(str(SKILL_DIRECTORY / "cpp" / "scripts" / "check_includes.py"))
 
@@ -24,20 +24,8 @@ LIBRARY = {
     "tests/rules_test.cpp": "#include <catch2/catch_all.hpp>\n#include <myproj/domain/rules.hpp>\n",
 }
 
-type Main = Callable[[Sequence[str]], int]
 
-
-def load_main() -> Main:
-    """The include checker's ``main``, run from its file's source rather than imported, so no
-    bytecode cache lands in the skill's folder, which serves every file in it."""
-    namespace: dict[str, object] = {"__name__": "check_includes"}
-    exec(compile(SCRIPT.read_text(encoding="utf-8"), str(SCRIPT), "exec"), namespace)
-    main = namespace["main"]
-    assert callable(main)
-    return cast(Main, main)
-
-
-MAIN = load_main()
+MAIN = load_main(SCRIPT)
 
 
 def make_tree(root: Path, files: Mapping[str, str], rules: str | None = RULES) -> Path:

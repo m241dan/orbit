@@ -35,7 +35,7 @@ from orbit.agent.domain.habitats import (
     start_habitat,
 )
 from orbit.agent.domain.verification import VerificationStep
-from orbit.protocol import Event, HabitatChanged, TaskSpec, TurnEndReason
+from orbit.protocol import HabitatChanged, TaskSpec, TurnEndReason
 from orbit.tracing import AttributeKey, NoTelemetry, SpanName, Telemetry
 from tests.agent_fakes import (
     Call,
@@ -52,6 +52,7 @@ from tests.agent_fakes import (
 )
 from tests.habitat_fakes import SLICE_ID, FakeBuildRuntime, FakeCheckouts, PlacedSteps
 from tests.habitat_hosts import built, opening, states
+from tests.keeper_fakes import Published
 from tests.merge_hold_helpers import NO_REVIEW, LandingTree
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
@@ -172,14 +173,6 @@ class SavedRecords(FakeStore):
         await super().save_habitat(record)
 
 
-class Recording:
-    def __init__(self) -> None:
-        self.events: list[Event] = []
-
-    async def __call__(self, event: Event) -> None:
-        self.events.append(event)
-
-
 def proven_record() -> HabitatRecord:
     record = start_habitat("w1", HabitatOrigin("repository", "Dockerfile", None), ())
     inputs = {path: f"{path}@0" for path in ("Dockerfile", "uv.lock", ".python-version")}
@@ -198,7 +191,7 @@ class Rebuilding:
     rebuilds: HabitatRebuilds
     runtime: FakeBuildRuntime
     steps: PlacedSteps
-    seen: Recording
+    seen: Published
 
     async def run(self) -> None:
         assert await asyncio.wait_for(self.lane.run(), 5) == "finished"
@@ -219,7 +212,7 @@ class Rebuilding:
 async def rebuilding(
     tree: InputsTree, tasks: int = 1, telemetry: Telemetry | None = None, **parts: Any
 ) -> Rebuilding:
-    seen = Recording()
+    seen = Published()
     store = parts.get("store") or FakeStore()
     config = parts.get("config")
     detection = HabitatDetection(DetectionParts("w1", None, tree, store, seen))

@@ -28,6 +28,7 @@ from orbit.agent.external.runner_server import (
 )
 from orbit.agent.external.runner_wire import CHUNK, MAX_LINE
 from orbit.execution.cancelling import stop
+from tests.podman_calls import read_builds, read_calls
 from tests.runner_sockets import WAIT, ask, encode, find_no_capacity, read_frames, served
 from tests.waiting import eventually
 
@@ -47,19 +48,6 @@ def make_runner(
     scenario_path.write_text(json.dumps({"ps": listing(), **scenario}))
     podman = (sys.executable, "-I", "-S", str(FAKE_PODMAN), str(scenario_path))
     return PodmanRunner(podman, RUNNER_ID, [str(root) for root in roots]), scenario_path
-
-
-def calls(scenario_path: Path) -> list[list[str]]:
-    path = Path(f"{scenario_path}.calls")
-    if not path.exists():
-        return []
-    return [json.loads(line)["argv"] for line in path.read_text().splitlines()]
-
-
-def recorded_builds(scenario_path: Path) -> list[dict[str, Any]]:
-    path = Path(f"{scenario_path}.calls")
-    records = [json.loads(line) for line in path.read_text().splitlines()]
-    return [record for record in records if record["argv"][0] == "build"]
 
 
 def listing(*containers: Mapping[str, Any]) -> dict[str, Any]:
@@ -104,12 +92,12 @@ async def test_a_start_asking_for_more_than_the_wire_allows_is_refused_without_p
     socket_path = tmp_path / "r.sock"
 
     async with served(socket_path, runner):
-        before = calls(scenario)
+        before = read_calls(scenario)
         [frame] = await ask(socket_path, encode({**START, **extra}))
 
     assert frame["frame"] == "refused"
     assert named in frame["reason"]
-    assert calls(scenario) == before
+    assert read_calls(scenario) == before
 
 
 async def test_a_start_on_a_run_network_joins_that_network(tmp_path: Path) -> None:
@@ -121,7 +109,7 @@ async def test_a_start_on_a_run_network_joins_that_network(tmp_path: Path) -> No
         frames = await ask(socket_path, encode({**START, "network": {"workspace_id": "w1"}}))
 
     assert frames == [{"frame": "started", "container_id": "abc123", "address": "10.213.1.2"}]
-    [run] = [argv for argv in calls(scenario) if argv[0] == "run"]
+    [run] = [argv for argv in read_calls(scenario) if argv[0] == "run"]
     assert run[run.index("--network") : run.index("--network") + 2] == [
         "--network",
         "orbit-run-testrunner-w1",
@@ -150,7 +138,7 @@ async def test_a_gateway_is_answered_with_the_url_runs_reach_it_at(tmp_path: Pat
         frames = await ask(socket_path, encode(GATEWAY))
 
     assert frames == [{"frame": "gateway", "url": "http://orbit-gateway-testrunner:8080/mcp"}]
-    assert [argv[0] for argv in calls(scenario)][-2:] == ["run", "exec"]
+    assert [argv[0] for argv in read_calls(scenario)][-2:] == ["run", "exec"]
 
 
 async def test_a_gateway_allowing_what_isnt_a_host_name_is_refused(tmp_path: Path) -> None:
@@ -158,11 +146,11 @@ async def test_a_gateway_allowing_what_isnt_a_host_name_is_refused(tmp_path: Pat
     socket_path = tmp_path / "r.sock"
 
     async with served(socket_path, runner):
-        before = calls(scenario)
+        before = read_calls(scenario)
         [frame] = await ask(socket_path, encode({**GATEWAY, "allowed": ["https://evil/"]}))
 
     assert frame == {"frame": "refused", "reason": "allowed: 'https://evil/' isn't a host name"}
-    assert calls(scenario) == before
+    assert read_calls(scenario) == before
 
 
 @pytest.mark.parametrize("port", [0, 65536, "18779"])
@@ -187,13 +175,13 @@ async def test_a_bind_outside_the_roots_is_refused_without_podman(tmp_path: Path
     bind = {"source": str(tmp_path), "target": "/work", "mode": "writable"}
 
     async with served(socket_path, runner):
-        before = calls(scenario)
+        before = read_calls(scenario)
         [frame] = await ask(socket_path, encode({**START, "binds": [bind]}))
 
     assert frame["frame"] == "refused"
     assert "outside the runner's roots" in frame["reason"]
     assert str(tmp_path) in frame["reason"]
-    assert calls(scenario) == before
+    assert read_calls(scenario) == before
 
 
 @pytest.mark.parametrize(
@@ -310,11 +298,11 @@ async def test_prune_removes_the_containers_ps_lists(tmp_path: Path) -> None:
     socket_path = tmp_path / "r.sock"
 
     async with served(socket_path, runner):
-        before = len(calls(scenario))
+        before = len(read_calls(scenario))
         frames = await ask(socket_path, encode({"request": "prune", "labels": {}}))
 
     assert frames == [{"frame": "done"}]
-    assert calls(scenario)[before:][-1] == ["rm", "--force", "own"]
+    assert read_calls(scenario)[before:][-1] == ["rm", "--force", "own"]
 
 
 async def test_stop_removes_the_runners_container(tmp_path: Path) -> None:
@@ -325,7 +313,7 @@ async def test_stop_removes_the_runners_container(tmp_path: Path) -> None:
         frames = await ask(socket_path, encode({"request": "stop", "container_id": "own"}))
 
     assert frames == [{"frame": "done"}]
-    assert calls(scenario)[-1] == ["rm", "--force", "own"]
+    assert read_calls(scenario)[-1] == ["rm", "--force", "own"]
 
 
 EXEC = {"request": "exec", "container_id": "own", "command": ["cat"], "cwd": "/", "env": {}}
@@ -391,12 +379,12 @@ async def test_an_exec_the_rules_refuse_is_refused_without_running(tmp_path: Pat
     socket_path = tmp_path / "r.sock"
 
     async with served(socket_path, runner):
-        before = calls(scenario)
+        before = read_calls(scenario)
         [frame] = await ask(socket_path, encode({**EXEC, "cwd": "work"}))
 
     assert frame["frame"] == "refused"
     assert "'work'" in frame["reason"]
-    assert calls(scenario) == before
+    assert read_calls(scenario) == before
 
 
 def is_kill(arguments: list[str]) -> bool:
@@ -410,9 +398,11 @@ async def test_closing_the_connection_mid_exec_kills_the_command(tmp_path: Path)
     async with served(socket_path, runner):
         _, writer = await asyncio.open_unix_connection(str(socket_path))
         writer.write(encode(EXEC))
-        await eventually(lambda: any(a[:2] == ["exec", "--interactive"] for a in calls(scenario)))
+        await eventually(
+            lambda: any(a[:2] == ["exec", "--interactive"] for a in read_calls(scenario))
+        )
         writer.close()
-        await eventually(lambda: any(map(is_kill, calls(scenario))), timeout=WAIT)
+        await eventually(lambda: any(map(is_kill, read_calls(scenario))), timeout=WAIT)
 
 
 async def test_a_signal_frame_is_delivered_to_the_command(tmp_path: Path) -> None:
@@ -421,12 +411,14 @@ async def test_a_signal_frame_is_delivered_to_the_command(tmp_path: Path) -> Non
     term = str(signal.SIGTERM.value)
 
     def is_delivered() -> bool:
-        return any(a[:2] == ["exec", "own"] and a[5:6] == [term] for a in calls(scenario))
+        return any(a[:2] == ["exec", "own"] and a[5:6] == [term] for a in read_calls(scenario))
 
     async with served(socket_path, runner):
         _, writer = await asyncio.open_unix_connection(str(socket_path))
         writer.write(encode(EXEC))
-        await eventually(lambda: any(a[:2] == ["exec", "--interactive"] for a in calls(scenario)))
+        await eventually(
+            lambda: any(a[:2] == ["exec", "--interactive"] for a in read_calls(scenario))
+        )
         writer.write(encode({"frame": "signal", "number": signal.SIGTERM.value}))
         await eventually(is_delivered, timeout=WAIT)
         writer.close()
@@ -459,7 +451,7 @@ async def test_a_refused_frame_mid_exec_is_answered_and_kills_the_command(
     assert frames[-1]["frame"] == "refused"
     assert named in frames[-1]["reason"]
     assert all(frame["frame"] != "exited" for frame in frames)
-    assert any(map(is_kill, calls(scenario)))
+    assert any(map(is_kill, read_calls(scenario)))
 
 
 async def test_stopping_the_runner_mid_exec_answers_the_connection(tmp_path: Path) -> None:
@@ -469,7 +461,9 @@ async def test_stopping_the_runner_mid_exec_answers_the_connection(tmp_path: Pat
     async with served(socket_path, runner) as serving:
         reader, writer = await asyncio.open_unix_connection(str(socket_path))
         writer.write(encode(EXEC))
-        await eventually(lambda: any(a[:2] == ["exec", "--interactive"] for a in calls(scenario)))
+        await eventually(
+            lambda: any(a[:2] == ["exec", "--interactive"] for a in read_calls(scenario))
+        )
         await stop(serving)
         frames = await read_frames(reader)
         writer.close()
@@ -511,7 +505,7 @@ async def test_a_socket_another_runner_listens_on_makes_the_runner_refuse_to_sta
             await serve_runner(socket_path, second, lambda _: None)
 
         assert (await ask(socket_path, encode({"request": "list"})))[0]["frame"] == "containers"
-    assert calls(second_scenario) == []
+    assert read_calls(second_scenario) == []
 
 
 async def test_a_regular_file_at_the_path_makes_the_runner_refuse_to_start(
@@ -525,7 +519,7 @@ async def test_a_regular_file_at_the_path_makes_the_runner_refuse_to_start(
         await serve_runner(socket_path, runner, lambda _: None)
 
     assert socket_path.read_text() == "mine"
-    assert calls(scenario) == []
+    assert read_calls(scenario) == []
 
 
 async def test_a_socket_that_cant_be_bound_fails_to_start(tmp_path: Path) -> None:
@@ -540,7 +534,7 @@ async def test_leftovers_are_removed_before_the_first_request_is_served(tmp_path
     socket_path = tmp_path / "r.sock"
 
     async with served(socket_path, runner):
-        assert calls(scenario) == [
+        assert read_calls(scenario) == [
             ["pod", "ps", "--format", "json", "--filter", f"label={RUNNER_LABEL}={RUNNER_ID}"],
             ["ps", "--all", "--format", "json", "--filter", f"label={RUNNER_LABEL}={RUNNER_ID}"],
             ["rm", "--force", "own"],
@@ -574,7 +568,7 @@ async def test_a_build_streams_podmans_output_and_ends_with_the_image_id(tmp_pat
         b"STEP 1/2\nSTEP 2/2\n",
         {"frame": "built", "image_id": "abc123"},
     )
-    [build] = [argv for argv in calls(scenario) if argv[0] == "build"]
+    [build] = [argv for argv in read_calls(scenario) if argv[0] == "build"]
     assert build[-1] == str((root / "repo").resolve())
     assert "orbit.test=x" in build
 
@@ -600,12 +594,12 @@ async def test_a_build_the_runner_refuses_is_refused_without_podman(
     socket_path = tmp_path / "r.sock"
 
     async with served(socket_path, runner):
-        before = calls(scenario)
+        before = read_calls(scenario)
         [frame] = await ask(socket_path, encode(build_request(root, **fields)))
 
     assert frame["frame"] == "refused"
     assert named in frame["reason"]
-    assert calls(scenario) == before
+    assert read_calls(scenario) == before
 
 
 async def test_a_failing_build_is_answered_with_podmans_stderr_after_its_output(
@@ -643,10 +637,10 @@ async def test_add_slice_streams_the_slices_build_and_ends_with_its_image_id(
         {"frame": "stderr", "data": chunk(b"warn\n")},
         {"frame": "built", "image_id": "slice1"},
     ]
-    [*_, inspect, _] = calls(scenario)
+    [*_, inspect, _] = read_calls(scenario)
     assert inspect[:2] == ["image", "inspect"]
     assert inspect[-1] == "habitat1"
-    [build] = recorded_builds(scenario)
+    [build] = read_builds(scenario)
     assert build["dockerfile"] == build_slice_dockerfile("habitat1", "localhost/tools", "")
 
 
@@ -668,7 +662,7 @@ async def test_a_valid_start_pod_is_answered_with_the_pod_and_its_containers(
         frames = await ask(socket_path, encode(request))
 
     assert frames == [{"frame": "started_pod", "pod_id": "pod1", "container_ids": ["c1", "c1"]}]
-    assert [arguments[:4] for arguments in calls(scenario)[-3:]] == [
+    assert [arguments[:4] for arguments in read_calls(scenario)[-3:]] == [
         ["pod", "create", "--network", "none"],
         ["run", "--detach", "--init", "--label"],
         ["run", "--detach", "--init", "--label"],
@@ -693,12 +687,12 @@ async def test_a_start_pod_the_runner_refuses_is_refused_without_podman(
     socket_path = tmp_path / "r.sock"
 
     async with served(socket_path, runner):
-        before = calls(scenario)
+        before = read_calls(scenario)
         [frame] = await ask(socket_path, encode({"request": "start_pod", "specs": specs}))
 
     assert frame["frame"] == "refused"
     assert named in frame["reason"]
-    assert calls(scenario) == before
+    assert read_calls(scenario) == before
 
 
 async def test_stop_pod_removes_the_runners_pod(tmp_path: Path) -> None:
@@ -709,7 +703,7 @@ async def test_stop_pod_removes_the_runners_pod(tmp_path: Path) -> None:
         frames = await ask(socket_path, encode({"request": "stop_pod", "pod_id": "pod1"}))
 
     assert frames == [{"frame": "done"}]
-    assert calls(scenario)[-1] == ["pod", "rm", "--force", "pod1"]
+    assert read_calls(scenario)[-1] == ["pod", "rm", "--force", "pod1"]
 
 
 CONFIGURE = {
@@ -730,14 +724,14 @@ async def test_configure_registries_writes_the_drop_in_whole_and_answers_done(
     socket_path, drop_in = tmp_path / "r.sock", tmp_path / "conf.d" / "90-orbit.conf"
 
     async with served(socket_path, runner, find_no_capacity, LocalRegistries(drop_in)):
-        before = calls(scenario)
+        before = read_calls(scenario)
         frames = await ask(socket_path, encode(CONFIGURE))
 
     assert frames == [{"frame": "done"}]
     assert drop_in.read_text() == DROP_IN_TEXT
     assert stat.S_IMODE(drop_in.stat().st_mode) == DROP_IN_MODE
     assert [path.name for path in drop_in.parent.iterdir()] == [drop_in.name]
-    assert calls(scenario) == before
+    assert read_calls(scenario) == before
 
 
 async def test_configure_registries_replaces_the_drop_in_there(tmp_path: Path) -> None:

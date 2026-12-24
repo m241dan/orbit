@@ -31,6 +31,7 @@ from tests.agent_fakes import (
     board,
     claims_done,
     events_until,
+    fails_with,
     idle,
     keeps_claiming,
     payloads,
@@ -70,17 +71,8 @@ class Clock:
         return LimitPause(now=lambda: self.now, sleep=self.sleep)
 
 
-def fails(launcher: ScriptedLauncher, message: str) -> Script:
-
-    async def script(call: Call) -> TurnEndReason:
-        launcher.turn_errors.append(message)
-        return "error"
-
-    return script
-
-
 def hits_an_outage(launcher: ScriptedLauncher) -> Script:
-    return fails(launcher, OVERLOADED)
+    return fails_with(launcher, OVERLOADED)
 
 
 def notes(events: list[Event]) -> list[str]:
@@ -163,7 +155,9 @@ async def test_outages_the_launcher_tells_in_its_own_words_wait_longer_in_a_row_
     clock = Clock()
     session, _, launcher = session_for(pause=clock.pause)
     launcher.failures["Gateway down"] = Failure("api_unavailable")
-    launcher.scripts.extend([fails(launcher, "Gateway down"), fails(launcher, "Gateway down")])
+    launcher.scripts.extend(
+        [fails_with(launcher, "Gateway down"), fails_with(launcher, "Gateway down")]
+    )
     first = await asyncio.wait_for(run(session, TaskSpec(prompt="a")), 5)
     await resumed(session, clock)
     await settled()
@@ -180,7 +174,7 @@ async def test_an_agent_failing_another_way_starts_the_backoff_over_too() -> Non
     clock = Clock()
     session, _, launcher = session_for(pause=clock.pause)
     launcher.scripts.extend(
-        [hits_an_outage(launcher), fails(launcher, "boom"), hits_an_outage(launcher)]
+        [hits_an_outage(launcher), fails_with(launcher, "boom"), hits_an_outage(launcher)]
     )
     await asyncio.wait_for(run(session, TaskSpec(prompt="a"), TaskSpec(prompt="b")), 5)
     events = await resumed(session, clock)

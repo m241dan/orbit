@@ -3,7 +3,6 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 import pytest
-from opentelemetry.sdk.metrics.export import Metric
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.trace import StatusCode
 
@@ -52,7 +51,7 @@ from tests.agent_fakes import (
 )
 from tests.session_builders import saved, store_with, switching
 from tests.task_clocks import NOW
-from tests.telemetry_helpers import Traced, linked_to, trace_id
+from tests.telemetry_helpers import Traced, find_metrics, linked_to, read_attributes, trace_id
 from tests.waiting import eventually
 
 REVIEW_COST = Usage(
@@ -62,11 +61,6 @@ REVIEW_COST = Usage(
     cache_read_input_tokens=4,
     cost_usd=0.5,
 )
-
-
-def attributes(span: ReadableSpan) -> Mapping[str, Any]:
-    assert span.attributes is not None
-    return span.attributes
 
 
 def traced_plane(
@@ -101,7 +95,7 @@ def reviews(traced: Traced) -> list[ReadableSpan]:
 
 def task_span(traced: Traced, task_id: str) -> ReadableSpan:
     tasks = traced.spans(SpanName.TASK)
-    [span] = [span for span in tasks if attributes(span)["orbit.task.id"] == task_id]
+    [span] = [span for span in tasks if read_attributes(span)["orbit.task.id"] == task_id]
     return span
 
 
@@ -114,15 +108,8 @@ def unit_tracing(
     return ReviewTracing(traced.telemetry, "workspace", lambda: "session"), board, task_id
 
 
-def recorded(traced: Traced, name: str) -> list[Metric]:
-    data = traced.metrics.get_metrics_data()
-    assert data is not None
-    scopes = [scope for resource in data.resource_metrics for scope in resource.scope_metrics]
-    return [metric for scope in scopes for metric in scope.metrics if metric.name == name]
-
-
 def points(traced: Traced, name: str) -> list[dict[str, Any]]:
-    metrics = recorded(traced, name)
+    metrics = find_metrics(traced, name)
     return [dict(point.attributes or {}) for metric in metrics for point in metric.data.data_points]
 
 
@@ -144,7 +131,7 @@ async def test_a_review_after_landing_links_to_that_task_with_what_it_reviewed()
     review = reviews(traced)[0]
     assert review.parent is None
     assert linked_to(review, task_span(traced, "1"))
-    assert dict(attributes(review)) == {
+    assert dict(read_attributes(review)) == {
         "orbit.workspace.id": WORKSPACE,
         "orbit.session.id": "session-1",
         "orbit.role": REVIEWER,
@@ -174,8 +161,8 @@ async def test_a_batch_review_links_to_the_task_whose_landing_finished_the_batch
 
     batch_review = reviews(traced)[1]
     assert linked_to(batch_review, task_span(traced, "3"))
-    assert attributes(batch_review)["orbit.review.round"] == 1
-    assert attributes(batch_review)["orbit.review.batch"] == "batch-2"
+    assert read_attributes(batch_review)["orbit.review.round"] == 1
+    assert read_attributes(batch_review)["orbit.review.batch"] == "batch-2"
 
 
 async def test_a_batch_review_links_to_the_task_whose_ending_without_a_commit_finished_it() -> None:
@@ -192,7 +179,7 @@ async def test_a_batch_review_links_to_the_task_whose_ending_without_a_commit_fi
 
     batch_review = reviews(traced)[1]
     assert linked_to(batch_review, task_span(traced, "4"))
-    assert attributes(batch_review)["orbit.review.round"] == 1
+    assert read_attributes(batch_review)["orbit.review.round"] == 1
 
 
 async def test_a_batch_review_links_to_the_review_whose_end_finished_the_batch() -> None:
@@ -224,8 +211,8 @@ async def test_a_batch_review_links_to_the_review_whose_end_finished_the_batch()
     await close(plane)
 
     first, *rest = reviews(traced)
-    [batch_review] = [span for span in rest if attributes(span)["orbit.review.round"] == 1]
-    assert attributes(first)["orbit.review.batch"] == "batch-1"
+    [batch_review] = [span for span in rest if read_attributes(span)["orbit.review.round"] == 1]
+    assert read_attributes(first)["orbit.review.batch"] == "batch-1"
     assert linked_to(batch_review, first)
 
 
@@ -289,14 +276,14 @@ async def test_a_super_review_asked_for_links_to_its_fire_trigger_command() -> N
 
     lenses = traced.spans(SpanName.REVIEW)
     fire_trigger = traced.command("fire_trigger")
-    assert sorted(attributes(review)["orbit.role"] for review in lenses) == sorted(
+    assert sorted(read_attributes(review)["orbit.role"] for review in lenses) == sorted(
         SUPER_LENS_REVIEWERS
     )
     for review in lenses:
         assert linked_to(review, fire_trigger)
         assert trace_id(review) != trace_id(fire_trigger)
-        assert attributes(review)["orbit.trigger"] == SUPER_REVIEW
-        assert attributes(review)["orbit.review.cap"] == 10
+        assert read_attributes(review)["orbit.trigger"] == SUPER_REVIEW
+        assert read_attributes(review)["orbit.review.cap"] == 10
 
 
 async def test_a_super_review_due_on_count_links_to_the_landing_that_reached_it() -> None:
@@ -312,11 +299,11 @@ async def test_a_super_review_due_on_count_links_to_the_landing_that_reached_it(
     await close(plane)
 
     spans = traced.spans(SpanName.REVIEW)
-    lenses = [span for span in spans if attributes(span)["orbit.role"] in SUPER_LENS_REVIEWERS]
+    lenses = [span for span in spans if read_attributes(span)["orbit.role"] in SUPER_LENS_REVIEWERS]
     assert len(lenses) == len(SUPER_LENS_REVIEWERS)
     for whole in lenses:
         assert linked_to(whole, task_span(traced, "1"))
-        assert attributes(whole)["orbit.trigger"] == SUPER_REVIEW
+        assert read_attributes(whole)["orbit.trigger"] == SUPER_REVIEW
 
 
 async def test_a_review_the_user_queued_records_no_job_and_links_to_nothing() -> None:
@@ -327,9 +314,11 @@ async def test_a_review_the_user_queued_records_no_job_and_links_to_nothing() ->
 
     [review] = traced.spans(SpanName.REVIEW)
     assert review.links == ()
-    assert not [name for name in attributes(review) if name.endswith(("commits", "round", "cap"))]
-    assert "orbit.review.batch" not in attributes(review)
-    assert attributes(review)["orbit.review.refused"] == 1
+    assert not [
+        name for name in read_attributes(review) if name.endswith(("commits", "round", "cap"))
+    ]
+    assert "orbit.review.batch" not in read_attributes(review)
+    assert read_attributes(review)["orbit.review.refused"] == 1
 
 
 JOB_ONLY = LaneSnapshot(
@@ -374,7 +363,7 @@ async def test_a_restored_review_with_a_job_but_no_batch_runs_to_its_end_without
 
     [review] = traced.spans(SpanName.REVIEW)
     assert [e for e in events if isinstance(e, TasksChanged)][-1].tasks[-1].status == "completed"
-    assert not QUEUED_MARKS & attributes(review).keys()
+    assert not QUEUED_MARKS & read_attributes(review).keys()
     assert review.links == ()
 
 
@@ -414,8 +403,8 @@ def test_a_review_removed_as_it_ends_records_its_suggestions_but_no_usage() -> N
         board.remove(task_id)
 
     [review] = traced.spans(SpanName.REVIEW)
-    assert attributes(review)["orbit.review.suggestions"] == 1
-    assert "orbit.cost.usd" not in attributes(review)
+    assert read_attributes(review)["orbit.review.suggestions"] == 1
+    assert "orbit.cost.usd" not in read_attributes(review)
 
 
 def test_a_review_whose_task_names_a_model_records_it() -> None:
@@ -426,7 +415,7 @@ def test_a_review_whose_task_names_a_model_records_it() -> None:
         pass
 
     [review] = traced.spans(SpanName.REVIEW)
-    assert attributes(review)["gen_ai.request.model"] == "claude-opus-5-5"
+    assert read_attributes(review)["gen_ai.request.model"] == "claude-opus-5-5"
 
 
 def test_a_review_whose_task_names_no_model_records_none() -> None:
@@ -437,7 +426,7 @@ def test_a_review_whose_task_names_no_model_records_none() -> None:
         pass
 
     [review] = traced.spans(SpanName.REVIEW)
-    assert "gen_ai.request.model" not in attributes(review)
+    assert "gen_ai.request.model" not in read_attributes(review)
 
 
 def test_a_review_whose_task_names_a_model_records_its_tokens_and_cost_on_it() -> None:
@@ -464,7 +453,7 @@ def started_review(settings: Settings | None, queued: Queued | None) -> Mapping[
 
     [review] = traced.spans(SpanName.REVIEW)
     ended = ("orbit.review.suggestions", "orbit.review.refused", "orbit.review.findings")
-    return {name: value for name, value in attributes(review).items() if name not in ended}
+    return {name: value for name, value in read_attributes(review).items() if name not in ended}
 
 
 REVIEW_IDENTITY = {

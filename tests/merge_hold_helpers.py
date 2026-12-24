@@ -22,6 +22,7 @@ from tests.agent_fakes import (
     holds_of,
     sets_of,
     step_outcome,
+    work_lane_of,
 )
 
 STRESS = CheckSet(
@@ -115,3 +116,9 @@ def reviews(session: WorkspaceHost) -> list[TaskState]:
 
 def status(session: WorkspaceHost, task_id: str) -> Callable[[], str]:
     return lambda: board_of(session).get(task_id).status
+
+
+def list_waiting_to_merge(session: WorkspaceHost) -> tuple[str, ...]:
+    lane = work_lane_of(session)
+    assert lane is not None
+    return lane.waiting_to_merge

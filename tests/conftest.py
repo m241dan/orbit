@@ -27,6 +27,7 @@ def _ignore_what_the_machine_sets() -> None:
 _ignore_what_the_machine_sets()
 
 pytest_plugins = [
+    "tests.certs_helpers",
     "tests.cli_fakes",
     "tests.git_repo",
     "tests.real_podman",
@@ -176,3 +177,19 @@ def slow_ssh(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     monkeypatch.setenv("GIT_SSH_COMMAND", f"sh {script}")
     monkeypatch.setenv("ORBIT_TEST_PIDFILE", str(pidfile))
     return pidfile
+
+
+@pytest.fixture
+def unwritable(tmp_path: Path) -> Iterator[Path]:
+    state = tmp_path / "state"
+    state.mkdir()
+    state.chmod(0o500)
+    yield state
+    state.chmod(0o700)
+
+
+@pytest.fixture
+def project(tmp_path: Path) -> Path:
+    root = tmp_path / "project"
+    root.mkdir()
+    return root

@@ -17,7 +17,6 @@ from orbit.protocol import (
     FireTrigger,
     NewSession,
     RunTasks,
-    SessionStateChanged,
     TaskSpec,
     TurnEndReason,
 )
@@ -32,9 +31,10 @@ from tests.agent_fakes import (
     board_of,
     build_host,
     claims_done,
+    gate_steps,
 )
 from tests.connection_helpers import joined, say, taken
-from tests.plane_fakes import checks_running, idle, payloads
+from tests.plane_fakes import checks_running, idle, take_session_states
 from tests.waiting import eventually
 
 
@@ -57,14 +57,6 @@ def checked_workspace(name: str, steps: Steps, *scripts: Script, **options: Any)
     return host
 
 
-def gated(*results: bool) -> tuple[Steps, asyncio.Event]:
-    """Steps playing ``results`` that wait at their gate, and the gate, closed until it's set."""
-    steps = Steps(*results)
-    gate = asyncio.Event()
-    steps.gate = gate
-    return steps, gate
-
-
 def capped(limit: int, *hosts: WorkspaceHost) -> ControlPlane:
     plane = ControlPlane(hosts, parts=PLANE_PARTS)
     plane.cap_checks(limit)
@@ -74,14 +66,6 @@ def capped(limit: int, *hosts: WorkspaceHost) -> ControlPlane:
 async def runs(connection: SessionConnection) -> None:
     await say(connection, "add", AddTask(task=TaskSpec(prompt="Add a flag.")))
     await say(connection, "run", RunTasks())
-
-
-def states(connection: SessionConnection, session: str) -> list[SessionStateChanged]:
-    return [
-        event
-        for event in payloads(taken(connection))
-        if isinstance(event, SessionStateChanged) and event.session == session
-    ]
 
 
 async def checks_first(call: Call) -> TurnEndReason:
@@ -109,7 +93,7 @@ async def verifying_in_a(plane: ControlPlane, a: WorkspaceHost) -> SessionConnec
 
 
 async def test_one_workspaces_verification_waits_for_anothers_then_runs() -> None:
-    a_steps, gate = gated(True)
+    a_steps, gate = gate_steps(True)
     b_steps = Steps(True)
     a = checked_workspace("a", a_steps, claims_done)
     b = checked_workspace("b", b_steps, claims_done)
@@ -120,12 +104,12 @@ async def test_one_workspaces_verification_waits_for_anothers_then_runs() -> Non
     await runs(in_b)
     await eventually(lambda: waits_first(b))
 
-    assert waiting_first(b) in states(in_b, "b-1")[-1].activity
+    assert waiting_first(b) in take_session_states(in_b, "b-1")[-1].activity
     assert b_steps.runs == []
     gate.set()
     await asyncio.wait_for(idle(in_b), 5)
     assert b_steps.runs == [STEP.name]
-    assert waiting_first(b) not in states(in_b, "b-1")[-1].activity
+    assert waiting_first(b) not in take_session_states(in_b, "b-1")[-1].activity
     assert [state.status for state in board_of(b).tasks] == ["completed"]
     await asyncio.wait_for(idle(in_a), 5)
     assert checks_running(plane) == 0
@@ -133,7 +117,7 @@ async def test_one_workspaces_verification_waits_for_anothers_then_runs() -> Non
 
 
 async def test_an_agents_run_check_waits_behind_a_verification_then_runs() -> None:
-    a_steps, gate = gated(True)
+    a_steps, gate = gate_steps(True)
     b_steps = Steps(True, True)
     a = checked_workspace("a", a_steps, claims_done)
     b = checked_workspace("b", b_steps, checks_first)
@@ -155,7 +139,7 @@ async def test_an_agents_run_check_waits_behind_a_verification_then_runs() -> No
 async def test_cancelling_a_task_waiting_for_a_check_slot_frees_its_place_and_runs_no_step() -> (
     None
 ):
-    a_steps, gate = gated(True)
+    a_steps, gate = gate_steps(True)
     b_steps = Steps(True)
     a = checked_workspace("a", a_steps, claims_done)
     b = checked_workspace("b", b_steps, claims_done)
@@ -177,7 +161,7 @@ async def test_cancelling_a_task_waiting_for_a_check_slot_frees_its_place_and_ru
 
 
 async def test_no_cap_never_waits() -> None:
-    a_steps, gate = gated(True)
+    a_steps, gate = gate_steps(True)
     b_steps = Steps(True)
     a = checked_workspace("a", a_steps, claims_done)
     b = checked_workspace("b", b_steps, claims_done)
@@ -194,7 +178,7 @@ async def test_no_cap_never_waits() -> None:
 
 
 async def test_removing_a_workspace_drops_its_place_in_line() -> None:
-    a_steps, gate = gated(True)
+    a_steps, gate = gate_steps(True)
     b_steps = Steps(True)
     a = checked_workspace("a", a_steps, claims_done)
     b = checked_workspace("b", b_steps, claims_done)
@@ -219,7 +203,7 @@ RUN_SLOW = Trigger(on="manual", checks="slow", manual=True, label="Slow checks")
 
 
 async def test_a_sets_run_waits_behind_another_workspaces_verification_then_runs() -> None:
-    a_steps, gate = gated(True)
+    a_steps, gate = gate_steps(True)
     b_steps = Steps(True)
     a = checked_workspace("a", a_steps, claims_done)
     triggers = {**TRIGGERS, OVERVIEW: RUN_SLOW}
@@ -239,7 +223,7 @@ async def test_a_sets_run_waits_behind_another_workspaces_verification_then_runs
 
 
 async def test_switching_sessions_drops_the_place_in_line_of_the_session_left() -> None:
-    a_steps, gate = gated(True)
+    a_steps, gate = gate_steps(True)
     a = checked_workspace("a", a_steps, claims_done)
     b = checked_workspace("b", Steps())
     plane = capped(1, a, b)

@@ -26,11 +26,11 @@ from orbit.agent.external.built_in_roles import read_built_in_roles
 from orbit.agent.external.built_in_triggers import read_built_in_triggers
 from orbit.agent.external.reference_config import REFERENCE_WIDTH, render_reference
 from orbit.protocol import BUILT_IN_ROLE_NAMES, PLANNER
+from tests.config_files import uncomment_keys
 
 MODULE = "orbit.agent.external.reference_config"
 COMMITTED = files("orbit.agent.external") / "reference" / "config.toml"
 LATER = "# Coming in a later version of orbit; leave commented out until then."
-KEY_LINE = re.compile(r"# (\[|[a-z_]+ = )")
 NAMED_KEY = re.compile(r"# ([a-z_]+)(?: = |: )")
 EXAMPLE_HEADERS = {
     "# [[verification.steps]]",
@@ -71,14 +71,8 @@ def limits_roles_and_triggers() -> str:
     )
 
 
-def uncommented(text: str) -> str:
-    return "\n".join(
-        line.removeprefix("# ") if KEY_LINE.match(line) else line for line in text.splitlines()
-    )
-
-
 def loaded(text: str) -> dict[str, Any]:
-    return tomllib.loads(uncommented(text))
+    return tomllib.loads(uncomment_keys(text))
 
 
 def load(data: dict[str, Any]) -> OrbitConfig:

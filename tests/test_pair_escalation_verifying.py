@@ -8,14 +8,11 @@ from orbit.agent.domain.contract_changes import (
     word_escalation_notice,
     word_fix_withheld,
 )
-from orbit.agent.domain.tools import REVISE_CONTRACT
 from orbit.agent.domain.verification import StepOutcome, VerificationStep
-from orbit.protocol import CODER, PLANNER, AcceptTask, Notice, RunTasks, SendMessage, TurnEndReason
+from orbit.protocol import CODER, PLANNER, AcceptTask, Notice, RunTasks, SendMessage
 from tests.agent_fakes import (
     STEP,
-    Call,
     FakeStore,
-    Script,
     Steps,
     board_of,
     checking,
@@ -23,18 +20,16 @@ from tests.agent_fakes import (
     verified,
 )
 from tests.connection_helpers import say
-from tests.pair_fakes import WAIT, FakePairStore, outcome_of, pairing, proposes, side
+from tests.pair_fakes import (
+    WAIT,
+    FakePairStore,
+    outcome_of,
+    pairing,
+    proposes,
+    revises_contract,
+    side,
+)
 from tests.waiting import eventually
-
-
-def revises(replies: list[Reply], store: FakePairStore) -> Script:
-
-    async def turn(call: Call) -> TurnEndReason:
-        [pair] = store.pairs.values()
-        replies.append(await call(REVISE_CONTRACT, pair_id=pair.id, text="New."))
-        return "completed"
-
-    return turn
 
 
 async def test_a_side_verifying_as_its_pair_escalates_gets_no_fix_when_its_checks_fail() -> None:
@@ -47,7 +42,7 @@ async def test_a_side_verifying_as_its_pair_escalates_gets_no_fix_when_its_check
         store=api_store,
         verification=verified(steps),
     )
-    api.launcher.planner_turns = [proposes([]), revises(replies, store)]
+    api.launcher.planner_turns = [proposes([]), revises_contract(replies, store)]
     api.launcher.scripts = [claims_done, claims_done, claims_done]
     paired = await pairing(api=api, client=side("client"), store=store)
     [theirs] = board_of(paired.client.host).tasks
@@ -102,7 +97,7 @@ async def test_a_fix_of_a_side_verifying_as_its_pair_escalates_gets_no_fix_when_
         store=api_store,
         verification=checking((STEP,), runner),
     )
-    api.launcher.planner_turns = [proposes([]), revises(replies, store)]
+    api.launcher.planner_turns = [proposes([]), revises_contract(replies, store)]
     api.launcher.scripts = [claims_done, claims_done, claims_done]
     paired = await pairing(api=api, client=side("client"), store=store)
     [theirs] = board_of(paired.client.host).tasks

@@ -35,7 +35,7 @@ from orbit.agent.external.git_checkouts import GitCheckouts
 from orbit.agent.external.git_mirror import GitMirror
 from orbit.agent.external.git_tree import LANDED_REF, GitCoderTree
 from orbit.protocol import HABITAT_BUILDER, Event, TaskSpec, TurnEndReason
-from tests.agent_fakes import ROLES, Call, FakeStore, Script, build_desk, step_outcome
+from tests.agent_fakes import ROLES, Call, FakeStore, Script, build_desk, step_outcome, unheard
 from tests.git_repo import commit_file, git, init_repo
 from tests.habitat_fakes import HABITAT_ID, SLICE_ID, FakeBuildRuntime, PlacedSteps
 
@@ -44,9 +44,6 @@ NOTES = "A wolfi base with pytest.\nPinned to the lockfile."
 PROPOSAL: dict[str, Any] = {"dockerfile_path": "Containerfile", "notes": NOTES}
 LANDING = "Update the habitat: A wolfi base with pytest."
 WOLFI = "FROM cgr.dev/chainguard/wolfi-base\n"
-
-
-async def publish_nothing(event: Event) -> None: ...
 
 
 def post_nothing(event: Event) -> None: ...
@@ -89,7 +86,7 @@ async def open_rig(repo: Path, state: Path, store: FakeStore, config: HabitatCon
     mirror = GitMirror(state, "w1", str(repo))
     checkouts = GitCheckouts(state, lambda _: mirror)
     tree = CheckoutCoderTree(GitCoderTree(str(repo)), mirror, checkouts, "w1")
-    detection = HabitatDetection(DetectionParts("w1", config, tree, store, publish_nothing))
+    detection = HabitatDetection(DetectionParts("w1", config, tree, store, unheard))
     await detection.detect()
     runtime, steps = FakeBuildRuntime(), PlacedSteps()
     numbered = NumberedCheckouts(checkouts, "w1")
@@ -106,9 +103,9 @@ async def open_rig(repo: Path, state: Path, store: FakeStore, config: HabitatCon
     builder = HabitatBuilder(
         BuilderParts("w1", site, detection, config, lambda: (TESTS,), store, post_nothing, clock)
     )
-    tasks = Tasks(TaskBoard(), publish_nothing)
+    tasks = Tasks(TaskBoard(), unheard)
     parts = ProposalParts(
-        "w1", detection, builder, tree, numbered, config, lambda: (TESTS,), clock, publish_nothing
+        "w1", detection, builder, tree, numbered, config, lambda: (TESTS,), clock, unheard
     )
     proposals = HabitatProposals(parts, BuilderQueue(tasks, lambda: ROLES, lambda role: None))
     return Rig(repo, tree, checkouts, detection, builder, proposals, runtime, steps, tasks, store)
@@ -126,7 +123,7 @@ async def run_builder(rig: Rig, turns: Turn) -> Outcome:
 
     scripts: tuple[Script, ...] = (script,)
     desk, _ = build_desk(
-        publish_nothing, *scripts, tree=rig.tree, habitat_record=lambda: rig.detection.record
+        unheard, *scripts, tree=rig.tree, habitat_record=lambda: rig.detection.record
     )
     desk.take_proposal = rig.proposals.take
     place = RunPlace(str(copy), str(copy), ())

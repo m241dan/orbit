@@ -1,9 +1,7 @@
 import asyncio
-import contextlib
 import json
 import os
 import sys
-from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, get_args
@@ -14,8 +12,6 @@ from orbit.agent.application.ports import (
     AgentLaunch,
     ContainerPlace,
     ResumeFailed,
-    RunningProcess,
-    SpawnOptions,
 )
 from orbit.agent.application.tasks import make_id
 from orbit.agent.domain.agents import Agent
@@ -50,7 +46,7 @@ from orbit.protocol import (
 )
 from orbit.protocol.attachments import AttachmentKind
 from tests.process_checks import gone
-from tests.spawner_fakes import RecordingSpawner, spawn_here
+from tests.spawner_fakes import HereSpawner, RecordingSpawner
 from tests.waiting import eventually
 
 FAKE_CLAUDE = Path(__file__).parent / "fake_claude.py"
@@ -292,13 +288,6 @@ def test_translate_rejects_messages_missing_what_they_should_hold(
     with pytest.raises(RuntimeError, match=r"^Unexpected output from claude: \{") as raised:
         translate("t", message)
     assert json.dumps(message)[:40] in str(raised.value)
-
-
-class HereSpawner:
-    def spawn(
-        self, command: Sequence[str], place: ContainerPlace, options: SpawnOptions
-    ) -> contextlib.AbstractAsyncContextManager[RunningProcess]:
-        return spawn_here(command, options)
 
 
 def make_runner(

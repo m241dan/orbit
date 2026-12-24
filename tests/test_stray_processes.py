@@ -20,8 +20,8 @@ from orbit.agent.domain.stray_processes import (
 from orbit.agent.domain.trees import NotTaken
 from orbit.agent.external.claude_cli import ClaudeCliRunner
 from orbit.agent.external.processes import TAGS_VARIABLE
-from orbit.protocol import Event, Settings, TaskSpec, TurnEndReason
-from tests.agent_fakes import RUN_PLACE, Call, agents_for, build_desk, claims_done
+from orbit.protocol import Settings, TaskSpec, TurnEndReason
+from tests.agent_fakes import RUN_PLACE, Call, agents_for, build_desk, claims_done, unheard
 from tests.scanner_fakes import FakeContainerScanner
 from tests.spawner_fakes import RecordingSpawner, spawn_here
 
@@ -29,9 +29,6 @@ RUNTIME = frozenset({ProcessIdentity(pid=10, start_ticks=1)})
 """The runtime and its MCP servers, up by the agent's first ``get_task``."""
 
 BUILD = ProcessIdentity(pid=11, start_ticks=2)
-
-
-async def ignore(event: Event) -> None: ...
 
 
 class Unanswered:
@@ -47,10 +44,10 @@ async def asks_twice(call: Call) -> TurnEndReason:
 
 
 async def finished_run(**options: Any) -> AgentRun:
-    desk, _ = build_desk(ignore, asks_twice, **options)
+    desk, _ = build_desk(unheard, asks_twice, **options)
     tasks = TaskBoard()
     task_id = tasks.add(TaskSpec(prompt="a"))
-    agent_run = AgentRun(task_id, Tasks(tasks, ignore), None, desk)
+    agent_run = AgentRun(task_id, Tasks(tasks, unheard), None, desk)
     await asyncio.wait_for(agent_run.run(NotTaken(), ".", place=RUN_PLACE), 5)
     return agent_run
 
@@ -63,9 +60,9 @@ async def check_after_run(*scans: ProcessScan) -> ProcessCheck:
 async def test_each_launch_carries_the_tag_its_desk_makes() -> None:
     tags = iter(["tag-1", "tag-2"])
     desk, launcher = build_desk(
-        ignore, claims_done, claims_done, new_process_tag=lambda: next(tags)
+        unheard, claims_done, claims_done, new_process_tag=lambda: next(tags)
     )
-    tasks = Tasks(TaskBoard(), ignore)
+    tasks = Tasks(TaskBoard(), unheard)
     for prompt in ("a", "b"):
         task_id = tasks.board.add(TaskSpec(prompt=prompt))
         await asyncio.wait_for(
@@ -78,7 +75,7 @@ async def test_each_launch_carries_the_tag_its_desk_makes() -> None:
 async def test_the_tag_a_desk_draws_reaches_the_spawner_and_the_process_environment(
     tmp_path: Path,
 ) -> None:
-    desk, _ = build_desk(ignore, new_process_tag=lambda: "tag-7")
+    desk, _ = build_desk(unheard, new_process_tag=lambda: "tag-7")
     coder = desk.open(Unanswered(), "coder", "1")
     launched = await desk.launch(coder, "Go.", Settings(), str(tmp_path))
     launch = place_launch(launched, ContainerPlace("c1", str(tmp_path)))
@@ -135,10 +132,10 @@ async def never_asks(call: Call) -> TurnEndReason:
 
 
 async def test_without_a_get_task_the_processes_are_unknown() -> None:
-    desk, _ = build_desk(ignore, never_asks, container_scanner=FakeContainerScanner(RUNTIME))
+    desk, _ = build_desk(unheard, never_asks, container_scanner=FakeContainerScanner(RUNTIME))
     tasks = TaskBoard()
     task_id = tasks.add(TaskSpec(prompt="a"))
-    agent_run = AgentRun(task_id, Tasks(tasks, ignore), None, desk)
+    agent_run = AgentRun(task_id, Tasks(tasks, unheard), None, desk)
     await asyncio.wait_for(agent_run.run(NotTaken(), ".", place=RUN_PLACE), 5)
     assert await agent_run._run_window.check_processes() == "unknown"
 
@@ -151,10 +148,10 @@ async def reports_then_finishes(call: Call) -> TurnEndReason:
 
 
 async def contained_run(**options: Any) -> AgentRun:
-    desk, _ = build_desk(ignore, reports_then_finishes, new_process_tag=lambda: "tag-1", **options)
+    desk, _ = build_desk(unheard, reports_then_finishes, new_process_tag=lambda: "tag-1", **options)
     tasks = TaskBoard()
     task_id = tasks.add(TaskSpec(prompt="a"))
-    agent_run = AgentRun(task_id, Tasks(tasks, ignore), None, desk)
+    agent_run = AgentRun(task_id, Tasks(tasks, unheard), None, desk)
     await asyncio.wait_for(agent_run.run(NotTaken(), ".", place=RUN_PLACE), 5)
     return agent_run
 

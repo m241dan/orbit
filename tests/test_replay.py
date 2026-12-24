@@ -414,13 +414,6 @@ async def restarted(state: Path, workspace: Path) -> tuple[OwnView, WorkspaceHos
     return store, host, served(host)
 
 
-@pytest.fixture
-def workspace(tmp_path: Path) -> Path:
-    path = tmp_path / "project"
-    path.mkdir()
-    return path
-
-
 async def test_a_restarted_orbit_stamps_past_every_seq_handed_out_though_never_logged(
     tmp_path: Path, workspace: Path
 ) -> None:

@@ -19,6 +19,7 @@ from tests.agent_fakes import (
     board_of,
     checking,
     desk_of,
+    find_no_uploads,
     run,
     served,
     session_for,
@@ -29,10 +30,6 @@ from tests.waiting import eventually
 
 WORKSPACE = "w1"
 BOOTSTRAP_IMAGE = "localhost/orbit-bootstrap:latest"
-
-
-async def no_uploads() -> str | None:
-    return None
 
 
 class CheckingCoder:
@@ -60,7 +57,7 @@ def contained(runtime: FakeBuildRuntime, steps: PlacedSteps, coder: CheckingCode
         habitat_checkouts=HabitatCheckouts(FakeCheckouts(), MIRROR),
         verification=checking((LINT,), steps),
         host=FakeHost(),
-        mounts=RunMounts(WORKSPACE, FakeCheckouts(), MIRROR, no_uploads),
+        mounts=RunMounts(WORKSPACE, FakeCheckouts(), MIRROR, find_no_uploads),
         gateway=GatewayLink(runtime, "orbit", WORKSPACE),
         containers=TurnContainers(FakeIdentityStates(), slices, BOOTSTRAP_IMAGE),
     )

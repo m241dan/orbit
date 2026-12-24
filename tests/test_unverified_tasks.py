@@ -4,7 +4,6 @@ from orbit.protocol import (
     CODER,
     SUPER_LENS_REVIEWERS,
     SUPER_REVIEW,
-    Event,
     FireTrigger,
     Notice,
     TaskSpec,
@@ -18,6 +17,7 @@ from tests.agent_fakes import (
     claims_done,
     no_steps,
     payloads,
+    read_notices,
     run,
     send,
     session_for,
@@ -27,10 +27,6 @@ from tests.agent_fakes import (
 from tests.connection_helpers import quiet
 
 CODE = TaskSpec(prompt="Add a flag.")
-
-
-def notes(events: list[Event]) -> list[str]:
-    return [event.message for event in events if isinstance(event, Notice)]
 
 
 async def test_opening_without_steps_queues_nothing_and_says_how_to_set_them_up() -> None:
@@ -76,7 +72,7 @@ async def test_without_steps_a_triggered_super_review_runs_in_its_lane_with_no_w
     await session.close()
 
     assert statuses(events) == ["completed"] * len(SUPER_LENS_REVIEWERS)
-    assert not [note for note in notes(events) if "waits" in note]
+    assert not [note for note in read_notices(events) if "waits" in note]
 
 
 async def test_given_no_verification_opening_starts_nothing_and_runs_run() -> None:

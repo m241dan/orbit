@@ -1,29 +1,16 @@
 import sqlite3
-from collections.abc import Iterator
-from contextlib import closing
-from pathlib import Path
 
 import pytest
 
 from orbit.agent.domain.replay import LogBounds, LogPage
 from orbit.agent.external import sqlite_log
 from orbit.agent.external.sqlite_log import PageAsked
-from orbit.agent.external.sqlite_schema import open_database, transaction
+from orbit.agent.external.sqlite_schema import transaction
 from orbit.protocol import EventEnvelope, encode
 from tests.agent_fakes import notice
 from tests.role_events import CODER_AGENT, said, started
 
 WORKSPACE = "w1"
-
-
-@pytest.fixture
-def connection(tmp_path: Path) -> Iterator[sqlite3.Connection]:
-    with closing(open_database(tmp_path / "orbit.db")) as opened:
-        opened.execute(
-            "INSERT INTO workspaces (id, path, name) VALUES (?, ?, ?)",
-            (WORKSPACE, str(tmp_path), "project"),
-        )
-        yield opened
 
 
 def size_of(connection: sqlite3.Connection, session_id: str = "a") -> int | None:

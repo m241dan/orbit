@@ -1,7 +1,5 @@
-import asyncio
 from datetime import datetime, timedelta
 
-from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.runtimes import CLAUDE
 from orbit.protocol import (
@@ -17,32 +15,14 @@ from orbit.protocol import (
     SessionStateChanged,
     SessionSummary,
     TaskSpec,
-    TurnEndReason,
 )
-from tests.agent_fakes import START, Call, FakeStore, claims_done, send, session_for
+from tests.agent_fakes import START, FakeStore, claims_done, errs, send, session_for
 from tests.connection_helpers import joined, received, until
+from tests.sleep_clocks import Waits
 
 LIMIT = "You've hit your session limit · resets 6pm (UTC)"
 OVERLOADED = 'API Error: 529 {"type":"error","error":{"type":"overloaded_error"}}'
 TASK = TaskSpec(prompt="Add a flag.")
-
-
-async def errs(call: Call) -> TurnEndReason:
-    return "error"
-
-
-class Waits:
-    """The clock stands at :data:`START`, and each sleep lasts until released."""
-
-    def __init__(self) -> None:
-        self.release = asyncio.Event()
-
-    async def sleep(self, duration: timedelta) -> None:
-        await self.release.wait()
-
-    @property
-    def pause(self) -> LimitPause:
-        return LimitPause(now=lambda: START, sleep=self.sleep)
 
 
 def stopped_by(error: str, waits: Waits, store: FakeStore | None = None) -> WorkspaceHost:

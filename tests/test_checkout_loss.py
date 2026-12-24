@@ -8,12 +8,7 @@ from orbit.agent.external.git_checkouts import GitCheckouts
 from orbit.agent.external.git_mirror import GitMirror
 from tests.git_repo import commit_file, git
 
-
-@pytest.fixture(autouse=True)
-def git_identity(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in ("AUTHOR", "COMMITTER"):
-        monkeypatch.setenv(f"GIT_{name}_NAME", "Orbit")
-        monkeypatch.setenv(f"GIT_{name}_EMAIL", "orbit@example.com")
+pytestmark = pytest.mark.usefixtures("git_identity")
 
 
 async def coder_checkout(repo: Path, state: Path) -> Path:

@@ -38,6 +38,7 @@ from orbit.agent.external.egress_proxy import (
     serve_proxy,
 )
 from orbit.agent.external.gateway_wire import encode_allowances
+from tests.process_checks import is_port_open
 from tests.waiting import eventually, pause_for
 
 PUBLIC = "93.184.216.34"
@@ -53,17 +54,9 @@ def bind_loopback() -> socket.socket:
     return open_listener(Listen("127.0.0.1", 0))
 
 
-def accepts(port: int) -> bool:
-    try:
-        socket.create_connection(("127.0.0.1", port), timeout=1).close()
-    except OSError:
-        return False
-    return True
-
-
 async def started(task: asyncio.Task[None], sock: socket.socket) -> int:
     port: int = sock.getsockname()[1]
-    await eventually(lambda: task.done() or accepts(port))
+    await eventually(lambda: task.done() or is_port_open(port))
     return port
 
 

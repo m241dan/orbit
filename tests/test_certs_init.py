@@ -1,6 +1,5 @@
 import ipaddress
 import socket
-import stat
 import tomllib
 from datetime import timedelta
 from pathlib import Path
@@ -14,25 +13,14 @@ from typer.testing import CliRunner, Result
 
 from orbit.agent.external.certificates import CertsDir
 from orbit.cli import app
+from tests.certs_helpers import read_alternative_names, read_certificate
+from tests.file_modes import read_mode
 
 runner = CliRunner()
 
 
 def _init(config_dir: Path, *args: str) -> Result:
     return runner.invoke(app, ["certs", "init", *args, "--config-dir", str(config_dir)])
-
-
-def _certificate(path: Path) -> x509.Certificate:
-    return x509.load_pem_x509_certificate(path.read_bytes())
-
-
-def _alternative_names(path: Path) -> list[x509.GeneralName]:
-    extension = _certificate(path).extensions.get_extension_for_class(x509.SubjectAlternativeName)
-    return list(extension.value)
-
-
-def _mode(path: Path) -> int:
-    return stat.S_IMODE(path.stat().st_mode)
 
 
 def _files(certs: CertsDir) -> list[Path]:
@@ -45,8 +33,8 @@ def test_init_writes_the_ca_and_server_files_keys_owner_only(config_dir: Path) -
     assert result.exit_code == 0, result.output
     certs = CertsDir(config_dir)
     assert sorted(certs.path.iterdir()) == sorted(_files(certs))
-    assert _mode(certs.path) == 0o700
-    assert _mode(certs.ca_key) == _mode(certs.server_key) == 0o600
+    assert read_mode(certs.path) == 0o700
+    assert read_mode(certs.ca_key) == read_mode(certs.server_key) == 0o600
 
 
 def test_init_makes_a_server_certificate_for_the_names_and_this_machine(
@@ -56,13 +44,13 @@ def test_init_makes_a_server_certificate_for_the_names_and_this_machine(
 
     assert result.exit_code == 0, result.output
     certs = CertsDir(config_dir)
-    assert _alternative_names(certs.server) == [
+    assert read_alternative_names(certs.server) == [
         x509.DNSName("orbit.example.com"),
         x509.IPAddress(ipaddress.ip_address("10.0.0.5")),
         x509.DNSName("localhost"),
         x509.IPAddress(ipaddress.ip_address("127.0.0.1")),
     ]
-    _certificate(certs.server).verify_directly_issued_by(_certificate(certs.ca))
+    read_certificate(certs.server).verify_directly_issued_by(read_certificate(certs.ca))
 
 
 def test_init_without_names_makes_the_certificate_for_the_machines_hostname(
@@ -73,8 +61,8 @@ def test_init_without_names_makes_the_certificate_for_the_machines_hostname(
     assert result.exit_code == 0, result.output
     certs = CertsDir(config_dir)
     hostname = socket.gethostname()
-    assert x509.DNSName(hostname) in _alternative_names(certs.server)
-    [common_name] = _certificate(certs.ca).subject.get_attributes_for_oid(NameOID.COMMON_NAME)
+    assert x509.DNSName(hostname) in read_alternative_names(certs.server)
+    [common_name] = read_certificate(certs.ca).subject.get_attributes_for_oid(NameOID.COMMON_NAME)
     assert common_name.value == f"orbit CA ({hostname})"
 
 
@@ -85,8 +73,8 @@ def test_init_for_a_name_longer_than_a_common_name_holds_it_whole(config_dir: Pa
     assert result.exit_code == 0, result.output
     certs = CertsDir(config_dir)
     assert sorted(certs.path.iterdir()) == sorted(_files(certs))
-    assert _alternative_names(certs.server)[0] == x509.DNSName(name)
-    _certificate(certs.server).verify_directly_issued_by(_certificate(certs.ca))
+    assert read_alternative_names(certs.server)[0] == x509.DNSName(name)
+    read_certificate(certs.server).verify_directly_issued_by(read_certificate(certs.ca))
 
 
 def test_init_for_a_name_with_a_label_as_long_as_dns_holds_holds_it(config_dir: Path) -> None:
@@ -94,7 +82,7 @@ def test_init_for_a_name_with_a_label_as_long_as_dns_holds_holds_it(config_dir: 
     result = _init(config_dir, name)
 
     assert result.exit_code == 0, result.output
-    assert _alternative_names(CertsDir(config_dir).server)[0] == x509.DNSName(name)
+    assert read_alternative_names(CertsDir(config_dir).server)[0] == x509.DNSName(name)
 
 
 def test_init_on_a_machine_with_a_long_hostname_names_its_ca_for_as_much_as_fits(
@@ -106,7 +94,7 @@ def test_init_on_a_machine_with_a_long_hostname_names_its_ca_for_as_much_as_fits
 
     assert result.exit_code == 0, result.output
     certs = CertsDir(config_dir)
-    [common_name] = _certificate(certs.ca).subject.get_attributes_for_oid(NameOID.COMMON_NAME)
+    [common_name] = read_certificate(certs.ca).subject.get_attributes_for_oid(NameOID.COMMON_NAME)
     assert common_name.value == f"orbit CA ({hostname[:50]}…)"
 
 
@@ -130,7 +118,7 @@ def test_init_makes_p256_keys_when_asked(config_dir: Path) -> None:
 
 
 def _lifetime(path: Path) -> timedelta:
-    certificate = _certificate(path)
+    certificate = read_certificate(path)
     return certificate.not_valid_after_utc - certificate.not_valid_before_utc
 
 
@@ -138,9 +126,9 @@ def test_init_makes_a_ca_for_ten_years_and_a_server_certificate_for_one(config_d
     _init(config_dir, "box")
 
     certs = CertsDir(config_dir)
-    ca = _certificate(certs.ca)
+    ca = read_certificate(certs.ca)
     assert ca.extensions.get_extension_for_class(x509.BasicConstraints).value.ca
-    usage = _certificate(certs.server).extensions.get_extension_for_class(x509.ExtendedKeyUsage)
+    usage = read_certificate(certs.server).extensions.get_extension_for_class(x509.ExtendedKeyUsage)
     assert list(usage.value) == [ExtendedKeyUsageOID.SERVER_AUTH]
     assert _lifetime(certs.ca) == timedelta(days=3650)
     assert _lifetime(certs.server) == timedelta(days=365)

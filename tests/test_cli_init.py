@@ -46,13 +46,6 @@ def headers(names: tuple[str, ...]) -> str:
     return ", ".join(f"[roles.{name}]" for name in names)
 
 
-@pytest.fixture
-def project(tmp_path: Path) -> Path:
-    root = tmp_path / "project"
-    root.mkdir()
-    return root
-
-
 def init(project: Path, *args: str) -> Result:
     return runner.invoke(app, ["init", "-C", str(project), *args])
 

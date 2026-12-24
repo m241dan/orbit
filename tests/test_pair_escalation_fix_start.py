@@ -4,22 +4,20 @@ from orbit.agent.application.ports import Reply
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.contract_changes import ESCALATED_REASON, word_fix_withheld
 from orbit.agent.domain.endings import gave_up
-from orbit.agent.domain.tools import REVISE_CONTRACT
-from orbit.protocol import CODER, PLANNER, AcceptTask, Notice, RunTasks, SendMessage, TurnEndReason
-from tests.agent_fakes import Call, FakeStore, Script, Steps, board_of, claims_done, verified
+from orbit.protocol import CODER, PLANNER, AcceptTask, Notice, RunTasks, SendMessage
+from tests.agent_fakes import FakeStore, Steps, board_of, claims_done, verified
 from tests.connection_helpers import say
-from tests.pair_fakes import WAIT, Pairing, PausedPairStore, outcome_of, pairing, proposes, side
+from tests.pair_fakes import (
+    WAIT,
+    Pairing,
+    PausedPairStore,
+    outcome_of,
+    pairing,
+    proposes,
+    revises_contract,
+    side,
+)
 from tests.waiting import eventually
-
-
-def revises(replies: list[Reply], store: PausedPairStore) -> Script:
-
-    async def turn(call: Call) -> TurnEndReason:
-        [pair] = store.pairs.values()
-        replies.append(await call(REVISE_CONTRACT, pair_id=pair.id, text="New."))
-        return "completed"
-
-    return turn
 
 
 async def accept_and_run(paired: Pairing) -> None:
@@ -36,7 +34,7 @@ async def test_a_fix_queued_as_its_pair_escalates_gives_up_before_an_agent_start
     api = side(
         "api", limits=Limits(contract_revisions=1), store=api_store, verification=verified(steps)
     )
-    api.launcher.planner_turns = [proposes([]), revises(replies, store)]
+    api.launcher.planner_turns = [proposes([]), revises_contract(replies, store)]
     api.launcher.scripts = [claims_done, claims_done, claims_done]
     paired = await pairing(api=api, client=side("client"), store=store)
     await accept_and_run(paired)

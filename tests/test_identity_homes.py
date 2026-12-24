@@ -2,7 +2,6 @@ import asyncio
 import fcntl
 import os
 import sqlite3
-import stat
 from contextlib import closing
 from pathlib import Path
 
@@ -11,15 +10,12 @@ import pytest
 from orbit.agent.application.ports import IdentityStateFailed
 from orbit.agent.domain.mounts import choose_state_binds
 from orbit.agent.external.identity_homes import IdentityHomes
+from tests.file_modes import read_mode
 from tests.waiting import never_awaited
 
 KIRO_FILES = ("data.sqlite3", "data.sqlite3-wal", "data.sqlite3-shm")
 
 STATE_FILES = (".seeded", ".seeding")
-
-
-def mode(path: Path) -> int:
-    return stat.S_IMODE(path.stat().st_mode)
 
 
 def make_kiro_database(directory: Path, token: str) -> None:
@@ -42,7 +38,7 @@ def read_kiro_tokens(directory: Path) -> list[str]:
 def assert_bind_sources_exist(root: Path, runtime: str) -> None:
     for bind in choose_state_binds(str(root), runtime, "/home/orbit-agent"):
         source = Path(bind.source)
-        assert mode(source) == (0o700 if source.is_dir() else 0o600)
+        assert read_mode(source) == (0o700 if source.is_dir() else 0o600)
 
 
 @pytest.fixture
@@ -79,10 +75,10 @@ async def test_claudes_login_is_copied_owner_only_and_the_original_left(
     credentials = root / "claude" / ".credentials.json"
     assert root == state / "homes" / "orbit-agent"
     assert credentials.read_text() == '{"token": "claude"}'
-    assert mode(credentials) == 0o600
+    assert read_mode(credentials) == 0o600
     assert (own_home / ".claude" / ".credentials.json").read_text() == '{"token": "claude"}'
     for directory in (state / "homes", root, root / "claude", root / "claude" / "projects"):
-        assert mode(directory) == 0o700
+        assert read_mode(directory) == 0o700
 
 
 async def test_claudes_conversations_arent_copied(state: Path, own_home: Path) -> None:
@@ -100,14 +96,14 @@ async def test_kiros_database_is_copied_whole_with_its_log_folded_in_and_nothing
     assert sorted(path.name for path in database.iterdir()) == sorted(KIRO_FILES)
     assert read_kiro_tokens(database) == ["kiro"]
     for name in KIRO_FILES:
-        assert mode(database / name) == 0o600
+        assert read_mode(database / name) == 0o600
     assert (database / "data.sqlite3-wal").read_bytes() == b""
     assert read_kiro_tokens(own_home / ".local" / "share" / "kiro-cli") == ["kiro"]
     assert sorted(path.name for path in (root / "kiro").iterdir()) == sorted(
         ("kiro-cli-db", "session-index", "sessions", *STATE_FILES)
     )
-    assert mode(root / "kiro" / "sessions") == 0o700
-    assert mode(root / "kiro" / ".seeded") == 0o600
+    assert read_mode(root / "kiro" / "sessions") == 0o700
+    assert read_mode(root / "kiro" / ".seeded") == 0o600
 
 
 async def test_a_second_use_copies_nothing(state: Path, own_home: Path) -> None:

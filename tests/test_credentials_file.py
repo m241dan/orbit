@@ -4,13 +4,7 @@ import pytest
 
 from orbit.agent.application.ports import CredentialsUnreadable
 from orbit.agent.external.credentials_file import CredentialsFile
-
-
-def write_credentials(config_dir: Path, text: str, mode: int = 0o600) -> Path:
-    path = config_dir / "credentials.toml"
-    path.write_text(text)
-    path.chmod(mode)
-    return path
+from tests.config_files import write_credentials
 
 
 def test_a_variable_the_file_sets_has_its_value(tmp_path: Path) -> None:

@@ -72,6 +72,7 @@ from tests.agent_fakes import (
     agents_for,
     chats,
     claims_done,
+    find_no_uploads,
 )
 from tests.habitat_fakes import (
     CHECKOUTS,
@@ -111,10 +112,6 @@ class UnstoppableRuntime(FakeBuildRuntime):
 STOP_FAILURE = "podman stop timed out"
 
 
-async def no_uploads() -> str | None:
-    return None
-
-
 @dataclass
 class Contained:
     desk: AgentDesk
@@ -134,7 +131,7 @@ def make_contained(
     *scripts: Callable[[Call], Awaitable[TurnEndReason]],
     record: HabitatRecord | None = PROVEN,
     runtime: FakeBuildRuntime | None = None,
-    uploads: MakeUploads = no_uploads,
+    uploads: MakeUploads = find_no_uploads,
     roles: Mapping[str, Role] = ROLES,
 ) -> Contained:
     built = runtime or FakeBuildRuntime()

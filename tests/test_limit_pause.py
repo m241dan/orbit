@@ -44,6 +44,7 @@ from tests.agent_fakes import (
     Steps,
     board,
     claims_done,
+    errs,
     events_until,
     halt_of,
     idle,
@@ -61,28 +62,9 @@ from tests.agent_fakes import (
     work_lane_of,
 )
 from tests.connection_helpers import quiet
+from tests.sleep_clocks import Waits
 
 LIMIT = "You've hit your session limit · resets 6pm (UTC)"
-
-
-async def errs(call: Call) -> TurnEndReason:
-    return "error"
-
-
-class Waits:
-    """A pause whose clock stands at :data:`START` and whose sleeps last until released."""
-
-    def __init__(self) -> None:
-        self.slept: list[timedelta] = []
-        self.release = asyncio.Event()
-
-    async def sleep(self, duration: timedelta) -> None:
-        self.slept.append(duration)
-        await self.release.wait()
-
-    @property
-    def pause(self) -> LimitPause:
-        return LimitPause(now=lambda: START, sleep=self.sleep)
 
 
 def limited(

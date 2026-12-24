@@ -13,12 +13,13 @@ from orbit.agent.domain.mounts import UPLOADS_TARGET, Mount
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.uploads import AttachedPath
 from orbit.agent.external.file_uploads import make_uploads
-from orbit.protocol import PLANNER, Event, Settings
+from orbit.protocol import PLANNER, Settings
 from tests.agent_fakes import (
     ROLES,
     ScriptedLauncher,
     build_desk,
     chats,
+    unheard,
 )
 from tests.habitat_fakes import FakeCheckouts
 
@@ -47,9 +48,6 @@ class RecordingMounts(RunMounts):
         async with super().materialize(mounts, site, keep) as place:
             self.places.append(place)
             yield place
-
-
-async def unheard(event: Event) -> None: ...
 
 
 def chat_with_habitats(

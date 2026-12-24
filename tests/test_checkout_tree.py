@@ -20,12 +20,7 @@ from orbit.agent.external.git_mirror import GitMirror
 from orbit.agent.external.git_tree import IGNORE_HEADER, GitCoderTree
 from tests.git_repo import commit_file, git, init_repo
 
-
-@pytest.fixture(autouse=True)
-def git_identity(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in ("AUTHOR", "COMMITTER"):
-        monkeypatch.setenv(f"GIT_{name}_NAME", "Orbit")
-        monkeypatch.setenv(f"GIT_{name}_EMAIL", "orbit@example.com")
+pytestmark = pytest.mark.usefixtures("git_identity")
 
 
 def checkout_tree(repo: Path, state: Path, setup: Setup | None = None) -> CheckoutCoderTree:

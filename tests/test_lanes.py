@@ -1,5 +1,4 @@
 import asyncio
-from contextlib import suppress
 
 import pytest
 
@@ -10,6 +9,7 @@ from orbit.protocol import INTERNAL, BusyChanged, ErrorOccurred, Event
 from orbit.tracing import NoSpan, Span, current_span, use_span
 from tests.agent_fakes import logged_with_traceback
 from tests.gated_work import GatedWork
+from tests.waiting import await_ended
 
 
 def background() -> tuple[Background, asyncio.Queue[Event]]:
@@ -79,13 +79,6 @@ BUSY = BusyChanged(busy=True, lane="planner")
 IDLE = BusyChanged(busy=False, lane="planner")
 
 
-async def ended(turn: asyncio.Task[object] | None) -> None:
-    assert turn is not None
-    with suppress(BaseException):
-        await turn
-    await asyncio.sleep(0)
-
-
 async def test_a_turn_shows_the_lane_busy_until_it_ends() -> None:
     turns, posted = slot()
     work = GatedWork()
@@ -95,7 +88,7 @@ async def test_a_turn_shows_the_lane_busy_until_it_ends() -> None:
     assert posted == [BUSY]
 
     work.gate.set()
-    await ended(turns.turn)
+    await await_ended(turns.turn)
 
     assert posted == [BUSY, IDLE]
 
@@ -124,7 +117,7 @@ async def test_a_crash_is_reported_once_before_the_lane_frees(
         raise ValueError("boom")
 
     await turns.start(crash())
-    await ended(turns.turn)
+    await await_ended(turns.turn)
     await turns.close()
 
     message = "The planner lane stopped on an unexpected error: boom"

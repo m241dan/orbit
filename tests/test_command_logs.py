@@ -53,7 +53,7 @@ from tests.agent_fakes import (
 from tests.connection_helpers import say
 from tests.plane_fakes import FakeSource, welcomed
 from tests.task_clocks import NOW
-from tests.telemetry_helpers import Traced
+from tests.telemetry_helpers import Traced, read_record_attributes, read_record_ids, read_span_ids
 from tests.waiting import eventually
 
 TASK = TaskSpec(prompt="Add a flag.")
@@ -67,15 +67,11 @@ def _plane(traced: Traced) -> ControlPlane:
     return ControlPlane([host], parts=PlaneParts(telemetry=traced.telemetry, habitat=ROOMY_HABITAT))
 
 
-def _attributes(record: ReadableLogRecord) -> Mapping[str, Any]:
-    return record.log_record.attributes or {}
-
-
 def _record(traced: Traced, kind: str) -> ReadableLogRecord:
     [record] = [
         r
         for r in traced.records(RecordName.COMMAND)
-        if _attributes(r)["orbit.command.type"] == kind
+        if read_record_attributes(r)["orbit.command.type"] == kind
     ]
     return record
 
@@ -87,15 +83,6 @@ def _span(traced: Traced, kind: str) -> ReadableSpan:
         if (s.attributes or {})["orbit.command.type"] == kind
     ]
     return span
-
-
-def _ids(span: ReadableSpan) -> tuple[int, int]:
-    assert span.context is not None
-    return span.context.trace_id, span.context.span_id
-
-
-def _record_ids(record: ReadableLogRecord) -> tuple[int | None, int | None]:
-    return record.log_record.trace_id, record.log_record.span_id
 
 
 def test_an_accepted_commands_attributes_name_it_its_place_its_client_and_its_outcome() -> None:
@@ -142,7 +129,7 @@ def _trace_outcome(
         record_outcome(span, outcome)
         record_command(traced.telemetry, ACCEPT, scope, outcome, span)
     [record] = traced.records(RecordName.COMMAND)
-    return _span(traced, "accept_task"), _attributes(record)
+    return _span(traced, "accept_task"), read_record_attributes(record)
 
 
 def _exception_events(span: ReadableSpan) -> list[Mapping[str, Any]]:
@@ -228,7 +215,7 @@ async def test_an_accepted_command_is_a_record_of_its_whole_json_under_its_comma
     record = _record(traced, "accept_task")
     assert json.loads(str(record.log_record.body)) == {"type": "accept_task", "task_id": "1"}
     assert record.log_record.severity_text == "INFO"
-    assert dict(_attributes(record)) == {
+    assert dict(read_record_attributes(record)) == {
         "orbit.command.type": "accept_task",
         "orbit.command.id": COMMAND_ID,
         "orbit.workspace.id": WORKSPACE,
@@ -236,7 +223,7 @@ async def test_an_accepted_command_is_a_record_of_its_whole_json_under_its_comma
         "orbit.client": "orbit-tests",
         "orbit.command.outcome": "accepted",
     }
-    assert _record_ids(record) == _ids(_span(traced, "accept_task"))
+    assert read_record_ids(record) == read_span_ids(_span(traced, "accept_task"))
 
 
 async def test_removing_a_running_task_is_a_warning_with_its_refusals_code() -> None:
@@ -250,8 +237,8 @@ async def test_removing_a_running_task_is_a_warning_with_its_refusals_code() -> 
 
     record = _record(traced, "remove_task")
     assert record.log_record.severity_text == "WARN"
-    assert _attributes(record)["orbit.command.outcome"] == "refused"
-    assert _attributes(record)["orbit.command.code"] == BUSY
+    assert read_record_attributes(record)["orbit.command.outcome"] == "refused"
+    assert read_record_attributes(record)["orbit.command.code"] == BUSY
 
 
 async def test_a_command_whose_handling_fails_is_an_error_record(
@@ -268,7 +255,7 @@ async def test_a_command_whose_handling_fails_is_an_error_record(
 
     record = _record(traced, "hello")
     assert record.log_record.severity_text == "ERROR"
-    assert _attributes(record)["orbit.command.code"] == INTERNAL
+    assert read_record_attributes(record)["orbit.command.code"] == INTERNAL
 
 
 async def test_a_hello_and_an_attach_are_records_too() -> None:
@@ -280,10 +267,10 @@ async def test_a_hello_and_an_attach_are_records_too() -> None:
     hello = _record(traced, "hello")
     attach = _record(traced, "attach")
     assert json.loads(str(hello.log_record.body)) == HELLO.model_dump(mode="json")
-    assert _attributes(hello)["orbit.command.id"] == HELLO_ID
-    assert _attributes(attach)["orbit.command.id"] == ATTACH_ID
-    assert _attributes(attach)["orbit.command.outcome"] == "accepted"
-    assert _record_ids(attach) == _ids(_span(traced, "attach"))
+    assert read_record_attributes(hello)["orbit.command.id"] == HELLO_ID
+    assert read_record_attributes(attach)["orbit.command.id"] == ATTACH_ID
+    assert read_record_attributes(attach)["orbit.command.outcome"] == "accepted"
+    assert read_record_ids(attach) == read_span_ids(_span(traced, "attach"))
 
 
 async def test_an_accepted_clone_records_its_url_with_no_password() -> None:
@@ -298,7 +285,7 @@ async def test_an_accepted_clone_records_its_url_with_no_password() -> None:
     await plane.close()
 
     record = _record(traced, "add_workspace")
-    assert _attributes(record)["orbit.command.outcome"] == "accepted"
+    assert read_record_attributes(record)["orbit.command.outcome"] == "accepted"
     assert json.loads(str(record.log_record.body))["url"] == (
         "https://[redacted:url-credential]@git.example.com/repo.git"
     )
@@ -312,6 +299,6 @@ async def test_a_refused_clone_records_its_url_with_no_password() -> None:
     await close(plane)
 
     record = _record(traced, "add_workspace")
-    assert _attributes(record)["orbit.command.code"] == INVALID
+    assert read_record_attributes(record)["orbit.command.code"] == INVALID
     assert PASSWORD not in str(record.log_record.body)
     assert "[redacted:url-credential]" in str(record.log_record.body)

@@ -1,7 +1,8 @@
 import os
+import ssl
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +20,7 @@ from orbit.agent.external.runtimes import RUNNERS
 from orbit.protocol import PROTOCOL_VERSION, CommandEnvelope, Hello, Settings
 from orbit.telemetry import Off, TelemetryRun, TelemetrySettings
 from tests.agent_fakes import LIMITED, LIMITED_RUNTIME, PLANE_PARTS, host_for
+from tests.overview_fakes import FakeConnection
 from tests.server_fakes import serving_plane
 from tests.stand_ins import stand_in
 
@@ -145,3 +147,18 @@ def host_parts(monkeypatch: pytest.MonkeyPatch) -> list[HostParts]:
 
     monkeypatch.setattr("orbit.cli.backend.HostParts", make)
     return built
+
+
+@dataclass
+class Joined:
+    connection: FakeConnection
+    urls: list[str] = field(default_factory=list)
+
+    async def accepts(
+        self, url: str, token: str | None, ssl_context: ssl.SSLContext | None = None
+    ) -> bool:
+        return True
+
+    def open_session(self, url: str, joining: Any) -> FakeConnection:
+        self.urls.append(url)
+        return self.connection

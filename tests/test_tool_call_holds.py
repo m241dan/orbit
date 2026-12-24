@@ -16,6 +16,7 @@ from orbit.execution.sleeping import Sleep, sleep_for
 from orbit.protocol import DecideToolCall, Event, ToolCallDecided, ToolCallHeld
 from orbit.tracing import NoSpan, SpanName
 from tests.mcp_fakes import FakeConnector, FakeCredentials, FakeSession
+from tests.sleep_clocks import Clock
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
 
@@ -34,18 +35,6 @@ CODER = Role(
 )
 DECLINED = Reply("The user declined github__create_issue.", is_error=True)
 CREATED = Reply("Created issue 'Flaky test'.")
-
-
-class Clock:
-    def __init__(self) -> None:
-        self.now = 0.0
-
-    def __call__(self) -> float:
-        return self.now
-
-    async def sleep(self, duration: timedelta) -> None:
-        self.now += duration.total_seconds()
-        await asyncio.sleep(0)
 
 
 async def instantly(duration: timedelta) -> None:
