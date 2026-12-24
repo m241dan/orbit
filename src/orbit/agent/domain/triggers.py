@@ -31,7 +31,7 @@ from orbit.agent.domain.path_globs import (
 )
 from orbit.agent.domain.reviews import ReviewJob, ReviewKind, drop_diff, hold_diff
 from orbit.agent.domain.roles import check_plain
-from orbit.agent.domain.verification import VerificationStep, set_report
+from orbit.agent.domain.verification import VerificationStep, word_set_report
 from orbit.protocol import (
     KNOWLEDGE_REVIEW,
     KNOWLEDGE_SWEEP,
@@ -977,7 +977,7 @@ def set_finished_event(outcome: SetOutcome) -> TriggerEvent:
 
 def set_finished_values(outcome: SetOutcome) -> dict[str, str]:
     """``{trigger}`` is left to the caller."""
-    output = "" if outcome.failed is None else set_report(*outcome.failed)
+    output = "" if outcome.failed is None else word_set_report(*outcome.failed)
     return {
         "set": outcome.name,
         "status": outcome.status,

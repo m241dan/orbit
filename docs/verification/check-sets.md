@@ -89,7 +89,7 @@ set, queues none, so the notice is given.
 
 A cancelled run adds the notice `mutation cancelled.`, and a run git couldn't start reports the
 error `mutation couldn't run: ` followed by git's reason. `orbit.agent.domain.verification` words
-all three messages, with `set_failed_note`, `set_cancelled_note` and `set_unrunnable_note`.
+all three messages, with `word_set_failed`, `word_set_cancelled` and `word_set_unrunnable`.
 
 The [check sets and merge holds plan](../plans/00041-feature-check-sets-and-merge-holds.md) records
 the requirements.

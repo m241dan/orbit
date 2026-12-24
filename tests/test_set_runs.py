@@ -28,8 +28,8 @@ from orbit.agent.domain.verification import (
     StepOutcome,
     VerificationStep,
     describe_retry,
-    set_cancelled_note,
-    set_failed_note,
+    word_set_cancelled,
+    word_set_failed,
 )
 from orbit.protocol import (
     GIT_FAILED,
@@ -213,7 +213,7 @@ async def test_a_failing_run_shows_its_steps_trimmed_output_in_the_panel_before_
     failed = shown("failed", "pending", output="3 mutants survived")
     assert runs.events[-3:] == [
         failed,
-        Notice(message=set_failed_note("slow", MUTATION.name, "3 mutants survived")),
+        Notice(message=word_set_failed("slow", MUTATION.name, "3 mutants survived")),
         AgentExited(agent_id="set-slow", reason="finished"),
     ]
     assert runs.runs.panel == failed
@@ -226,7 +226,7 @@ async def test_a_step_killed_every_time_fails_the_run_saying_so() -> None:
     await runs.ended()
 
     reason = "Mutation tests was killed, likely out of memory"
-    assert Notice(message=set_failed_note("slow", MUTATION.name, reason)) in runs.events
+    assert Notice(message=word_set_failed("slow", MUTATION.name, reason)) in runs.events
     assert Notice(message=describe_retry(MUTATION, 2)) in runs.events
 
 
@@ -240,7 +240,7 @@ async def test_a_step_killed_every_time_raises_no_set_finished_for_a_listening_t
 
     reason = "Mutation tests was killed, likely out of memory"
     assert runs.finished == []
-    assert runs.notices()[-1] == set_failed_note("slow", MUTATION.name, reason)
+    assert runs.notices()[-1] == word_set_failed("slow", MUTATION.name, reason)
     assert runs.runs.failures == {"slow": (MUTATION, reason)}
     assert runs.runs.panel == shown("failed", "pending", output=reason)
     [span] = traced.spans(SpanName.CHECK_SET)
@@ -504,7 +504,7 @@ async def test_stopping_cancels_the_run_going_and_the_run_due_after_it() -> None
     await settled()
     assert runs.events[-3:] == [
         shown("cancelled", "pending"),
-        Notice(message=set_cancelled_note("slow")),
+        Notice(message=word_set_cancelled("slow")),
         AgentExited(agent_id="set-slow", reason="killed"),
     ]
     assert len(runs.starts()) == 1
@@ -534,7 +534,7 @@ async def test_a_cancelled_run_marks_its_step_cancelled_notes_it_then_exits_kill
     await runs.runs.stop()
     assert runs.unwinding[-3:] == [
         (shown("cancelled", "pending"), asyncio.CancelledError),
-        (Notice(message=set_cancelled_note("slow")), asyncio.CancelledError),
+        (Notice(message=word_set_cancelled("slow")), asyncio.CancelledError),
         (AgentExited(agent_id="set-slow", reason="killed"), asyncio.CancelledError),
     ]
 
@@ -565,7 +565,7 @@ async def test_cancelling_a_run_while_it_sets_up_leaves_its_steps_pending() -> N
     assert steps.runs == ["setup"]
     assert runs.events[-3:] == [
         shown("pending", "pending"),
-        Notice(message=set_cancelled_note("slow")),
+        Notice(message=word_set_cancelled("slow")),
         AgentExited(agent_id="set-slow", reason="killed"),
     ]
 
@@ -637,7 +637,7 @@ async def test_a_released_run_publishes_no_more_progress_and_its_output_in_its_n
     gate.set()
     await runs.ended()
     assert runs.events[published:] == [
-        Notice(message=set_failed_note("slow", MUTATION.name, "1 test failed")),
+        Notice(message=word_set_failed("slow", MUTATION.name, "1 test failed")),
         AgentExited(agent_id="set-slow", reason="finished"),
     ]
     assert runs.runs.panel is None

@@ -92,22 +92,22 @@ class CheckSet:
     effect: SetEffect = "reports"
 
 
-def set_cancelled_note(name: str) -> str:
+def word_set_cancelled(name: str) -> str:
     return f"{name} cancelled."
 
 
-def set_unrunnable_note(name: str, reason: str) -> str:
+def word_set_unrunnable(name: str, reason: str) -> str:
     return f"{name} couldn't run: {reason}"
 
 
-def set_failed_note(name: str, step: str, output: str) -> str:
+def word_set_failed(name: str, step: str, output: str) -> str:
     tail = "\n".join(output_tail(trim_output(output)))
     if not tail:
         return f"{name} reported: {step} failed, with no output"
     return f"{name} reported: {step} failed. Its output ended:\n\n{tail}"
 
 
-def set_report(step: str, output: str) -> str:
+def word_set_report(step: str, output: str) -> str:
     trimmed = trim_output(output)
     if not trimmed:
         return f"{step} failed, with no output."

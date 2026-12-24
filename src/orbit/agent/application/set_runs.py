@@ -26,11 +26,11 @@ from orbit.agent.domain.verification import (
     StepReport,
     VerificationStep,
     can_raise_triggers,
-    set_cancelled_note,
-    set_failed_note,
-    set_unrunnable_note,
     show_status,
     trim_output,
+    word_set_cancelled,
+    word_set_failed,
+    word_set_unrunnable,
 )
 from orbit.protocol import (
     GIT_FAILED,
@@ -201,10 +201,10 @@ class SetRun:
             commit, found = await self._verify_base(check_set)
         except asyncio.CancelledError:
             await self._cancel_running()
-            await publish(Notice(message=set_cancelled_note(check_set.name)))
+            await publish(Notice(message=word_set_cancelled(check_set.name)))
             raise
         except TreeFailed as exc:
-            message = set_unrunnable_note(check_set.name, str(exc))
+            message = word_set_unrunnable(check_set.name, str(exc))
             current_span().error(message, exc)
             await publish(ErrorOccurred(code=GIT_FAILED, message=message))
             return "crashed"
@@ -268,7 +268,7 @@ class SetRun:
         if failure is None:
             return
         step, output = failure
-        note = set_failed_note(self._set.name, step.name, output)
+        note = word_set_failed(self._set.name, step.name, output)
         await self._site.publish(Notice(message=note))
 
     async def _show(self) -> None:
