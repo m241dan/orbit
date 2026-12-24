@@ -16,8 +16,11 @@ from orbit.cli.joined import Closing, close_after, join_found
 from orbit.cli.options import ConfigDirOption, StateDirOption, WorkspaceOption
 from orbit.execution.threads import ThreadedSession
 from orbit.headless.bundle_progress import Bundling
+from orbit.headless.exchange import Greeting, Line
 from orbit.headless.overview_policy import choose_bundling, refuse_handing, refuse_options
 from orbit.headless.overview_progress import (
+    CLOSED,
+    HELLO_ID,
     OVERVIEW_SESSION,
     Outcome,
     RunStart,
@@ -27,6 +30,7 @@ from orbit.headless.overview_run import OverviewRun, write_overview
 from orbit.protocol import BUNDLE_INDEX, CommandEnvelope, EventEnvelope, Link, has_bundle
 
 CLIENT = f"orbit-overview {__version__}"
+GREETING = Greeting(CLIENT, HELLO_ID, CLOSED)
 
 NoBundleOption = Annotated[
     bool,
@@ -124,8 +128,8 @@ async def _write_through(
     interrupted = asyncio.Event()
     loop = asyncio.get_running_loop()
     loop.add_signal_handler(signal.SIGINT, interrupted.set)
-    run = OverviewRun(str(root), start, CLIENT, typer.echo, interrupted, link, bundling)
+    run = OverviewRun(str(root), start, typer.echo, interrupted, bundling)
     try:
-        return await close_after(connection, write_overview(connection, run))
+        return await close_after(connection, write_overview(Line(connection, link, GREETING), run))
     finally:
         loop.remove_signal_handler(signal.SIGINT)

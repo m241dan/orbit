@@ -17,7 +17,7 @@ from orbit.cli.errors import exit_on, fail, refuse
 from orbit.cli.finding import Targets, word_no_serve
 from orbit.cli.joined import Asking, Job, ask_joined, follow_joined
 from orbit.cli.options import ConfigDirOption, StateDirOption
-from orbit.headless.batch_progress import DETACHED, Finished, Started, word_accepted
+from orbit.headless.batch_progress import DETACHED, HELLO_ID, Finished, Started, word_accepted
 from orbit.headless.batch_run import (
     change_batch,
     read_and_follow,
@@ -34,6 +34,7 @@ from orbit.headless.batch_status import (
     word_stopped,
     word_unknown_batch,
 )
+from orbit.headless.exchange import Greeting
 from orbit.protocol import BatchStopMode, DeleteBatch, ResumeBatch, StopBatch
 from orbit.protocol.batches import (
     BatchFileError,
@@ -76,6 +77,7 @@ BATCH_EXISTS = "{path} exists; give another file, or edit that one."
 NO_SERVE = word_no_serve("orbit batch", Targets.LOCAL_ONLY)
 FOLLOW_NEEDS_NAME = "Name the batch to follow: orbit batch status NAME --follow."
 CLIENT = f"orbit-batch {__version__}"
+GREETING = Greeting(CLIENT, HELLO_ID)
 CHECK_FAILED_EXIT = 1
 UNREADABLE_EXIT = 2
 
@@ -163,7 +165,7 @@ def start(
     isn't TOML, and 130 when Ctrl+C stops following; the batch carries on.
     """
     spec = drop_repeats(*_read_checked_spec(file))
-    asking = Asking(state, config_dir, NO_SERVE, CLIENT)
+    asking = Asking(state, config_dir, NO_SERVE, GREETING)
     if follow:
         _follow(asking, start_and_follow, spec, typer.echo)
     outcome = cast(Started | BatchUpdate, ask_joined(asking, start_batch, spec))
@@ -189,7 +191,7 @@ def status(
     """
     if follow:
         _follow_status(name, state, config_dir)
-    batches = ask_joined(Asking(state, config_dir, NO_SERVE, CLIENT), read_batches)
+    batches = ask_joined(Asking(state, config_dir, NO_SERVE, GREETING), read_batches)
     if name is None:
         lines = word_batches(batches)
     else:
@@ -261,7 +263,7 @@ def _change(
     command: StopBatch | ResumeBatch | DeleteBatch,
 ) -> None:
     ask_joined(
-        Asking(state, config_dir, NO_SERVE, CLIENT),
+        Asking(state, config_dir, NO_SERVE, GREETING),
         change_batch,
         command,
     )
@@ -281,7 +283,7 @@ def _follow_status(name: str | None, state: Path | None, config_dir: Path | None
     if name is None:
         refuse(FOLLOW_NEEDS_NAME)
     _follow(
-        Asking(state, config_dir, NO_SERVE, CLIENT),
+        Asking(state, config_dir, NO_SERVE, GREETING),
         read_and_follow,
         name,
         typer.echo,

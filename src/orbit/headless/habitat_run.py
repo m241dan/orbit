@@ -1,13 +1,20 @@
 import asyncio
 from functools import partial
 
-from orbit.headless.exchange import Connection, Greeting, Say, exchange, send_command, wait_for
+from orbit.headless.exchange import (
+    Connection,
+    Line,
+    Say,
+    exchange,
+    say_lines,
+    send_command,
+    wait_for,
+)
 from orbit.headless.exchange_progress import Failed, Item
 from orbit.headless.habitat_progress import (
     ATTACH_ID,
     BUILD_ID,
     CONFIRM_ID,
-    HELLO_ID,
     BuildOutcome,
     Confirmed,
     WorkspaceHabitat,
@@ -19,27 +26,19 @@ from orbit.headless.habitat_progress import (
     pick_snapshot,
     word_confirming,
 )
-from orbit.protocol import (
-    Attach,
-    BuildHabitat,
-    Catalog,
-    Link,
-    WorkspaceEntry,
-)
+from orbit.protocol import Attach, BuildHabitat, Catalog, WorkspaceEntry
 
 
-async def read_habitats(
-    connection: Connection, link: Link | None, client: str, name: str | None
-) -> tuple[WorkspaceHabitat, ...] | Failed:
+async def read_habitats(line: Line, name: str | None) -> tuple[WorkspaceHabitat, ...] | Failed:
     async def ask(
         catalog: Catalog, items: asyncio.Queue[Item]
     ) -> tuple[WorkspaceHabitat, ...] | Failed:
         named = find_named_workspaces(catalog.workspaces, name)
         if isinstance(named, Failed):
             return named
-        return await _read_each(connection, items, named)
+        return await _read_each(line.connection, items, named)
 
-    return await exchange(connection, link, Greeting(client, HELLO_ID), ask)
+    return await exchange(line, ask)
 
 
 async def _read_each(
@@ -67,34 +66,31 @@ async def _read_one(
     return WorkspaceHabitat(entry, snapshot.habitat)
 
 
-async def build_habitat(
-    connection: Connection, link: Link | None, client: str, name: str, say: Say
-) -> BuildOutcome:
+async def build_habitat(line: Line, name: str, say: Say) -> BuildOutcome:
     async def ask(catalog: Catalog, items: asyncio.Queue[Item]) -> BuildOutcome:
-        viewed = await _read_named(connection, catalog, items, name)
+        viewed = await _read_named(line.connection, catalog, items, name)
         if isinstance(viewed, Failed):
             return viewed
         workspace_id = viewed.entry.id
-        await send_command(connection, BUILD_ID, BuildHabitat(workspace_id=workspace_id))
+        await send_command(line.connection, BUILD_ID, BuildHabitat(workspace_id=workspace_id))
         return await _follow(items, workspace_id, say)
 
-    return await exchange(connection, link, Greeting(client, HELLO_ID), ask)
+    return await exchange(line, ask)
 
 
-async def confirm_habitat(
-    connection: Connection, link: Link | None, client: str, name: str, say: Say
-) -> Confirmed | Failed:
+async def confirm_habitat(line: Line, name: str, say: Say) -> Confirmed | Failed:
     async def ask(catalog: Catalog, items: asyncio.Queue[Item]) -> Confirmed | Failed:
-        viewed = await _read_named(connection, catalog, items, name)
+        viewed = await _read_named(line.connection, catalog, items, name)
         if isinstance(viewed, Failed):
             return viewed
         awaiting = None if viewed.habitat is None else viewed.habitat.awaiting
-        for line in () if awaiting is None else word_confirming(awaiting):
-            say(line)
-        await send_command(connection, CONFIRM_ID, make_confirmation(viewed.entry.id, awaiting))
+        say_lines(say, () if awaiting is None else word_confirming(awaiting))
+        await send_command(
+            line.connection, CONFIRM_ID, make_confirmation(viewed.entry.id, awaiting)
+        )
         return await wait_for(items, pick_confirmation)
 
-    return await exchange(connection, link, Greeting(client, HELLO_ID), ask)
+    return await exchange(line, ask)
 
 
 async def _read_named(
@@ -111,7 +107,6 @@ async def _follow(items: asyncio.Queue[Item], workspace_id: str, say: Say) -> Bu
         followed = await wait_for(items, partial(follow_build, workspace_id=workspace_id))
         if isinstance(followed, Failed):
             return followed
-        for line in followed.lines:
-            say(line)
+        say_lines(say, followed.lines)
         if followed.outcome is not None:
             return followed.outcome

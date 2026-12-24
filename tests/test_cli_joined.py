@@ -9,14 +9,13 @@ from orbit.agent.external.run_file import RunFile
 from orbit.cli.finding import FoundControlPlane
 from orbit.cli.joined import Asking, ask_joined, follow_joined, join_found
 from orbit.cli.joining import ClientFiles
-from orbit.headless.exchange import Connection
+from orbit.headless.exchange import Greeting, Line
 from orbit.headless.exchange_progress import Failed
-from orbit.protocol import Link
 from tests.overview_fakes import FakeConnection
 from tests.server_fakes import URL
 
 NO_SERVE = "Start orbit serve."
-CLIENT = "orbit-test 1.0"
+GREETING = Greeting("orbit-test 1.0", "test-hello")
 DETACHED = "Detached."
 
 
@@ -42,32 +41,29 @@ def connection(monkeypatch: pytest.MonkeyPatch, state: Path, token_file: Path) -
 
 @pytest.fixture
 def asking(state: Path) -> Asking:
-    return Asking(state, None, NO_SERVE, CLIENT)
+    return Asking(state, None, NO_SERVE, GREETING)
 
 
-type Asked = tuple[object, object, str]
+async def answer(line: Line) -> Line | Failed:
+    return line
 
 
-async def answer(connection: Connection, link: Link, client: str) -> Asked | Failed:
-    return connection, link, client
-
-
-async def refuse(connection: Connection, link: Link, client: str) -> Asked | Failed:
+async def refuse(line: Line) -> Line | Failed:
     return Failed("Refused.")
 
 
-async def interrupt(connection: Connection, link: Link, client: str) -> Asked | Failed:
+async def interrupt(line: Line) -> Line | Failed:
     raise KeyboardInterrupt
 
 
-async def break_down(connection: Connection, link: Link, client: str) -> Asked | Failed:
+async def break_down(line: Line) -> Line | Failed:
     raise Broke
 
 
-def test_asking_gives_the_job_the_client_as_connection_and_link_and_closes_the_client(
+def test_asking_gives_the_job_a_line_of_the_client_and_greeting_and_closes_the_client(
     connection: FakeConnection, asking: Asking
 ) -> None:
-    assert ask_joined(asking, answer) == (connection, connection, CLIENT)
+    assert ask_joined(asking, answer) == Line(connection, connection, GREETING)
     assert connection.closed
 
 
@@ -98,10 +94,10 @@ def test_asking_without_a_running_orbit_serve_exits_1_saying_so(
     assert capsys.readouterr().err.strip() == NO_SERVE
 
 
-def test_following_gives_the_job_the_client_as_connection_and_link_and_closes_the_client(
+def test_following_gives_the_job_a_line_of_the_client_and_greeting_and_closes_the_client(
     connection: FakeConnection, asking: Asking
 ) -> None:
-    assert follow_joined(asking, DETACHED, answer) == (connection, connection, CLIENT)
+    assert follow_joined(asking, DETACHED, answer) == Line(connection, connection, GREETING)
     assert connection.closed
 
 

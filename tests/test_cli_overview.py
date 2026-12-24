@@ -11,14 +11,15 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
+from orbit import __version__
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.external.run_file import RunFile
 from orbit.cli import app
 from orbit.cli.backend import Backend, Directories, _InProcess, _MakeBackend, run_in_process
 from orbit.client import TokenRejected, messages
 from orbit.headless.bundle_progress import Bundling
-from orbit.headless.exchange import Connection
-from orbit.headless.overview_progress import Outcome, Written
+from orbit.headless.exchange import Greeting, Line
+from orbit.headless.overview_progress import CLOSED, HELLO_ID, Outcome, Written
 from orbit.headless.overview_run import OverviewRun
 from orbit.protocol import (
     OVERVIEW_WRITER,
@@ -148,7 +149,7 @@ class WriterBroke(Exception):
 def test_a_writer_that_raises_still_closes_the_connection_and_removes_the_handler(
     joined: Joined, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    async def break_writer(connection: Connection, run: OverviewRun) -> Outcome:
+    async def break_writer(line: Line, run: OverviewRun) -> Outcome:
         raise WriterBroke
 
     monkeypatch.setattr("orbit.cli.overview.write_overview", break_writer)
@@ -259,9 +260,11 @@ def test_convert_docs_with_no_bundle_is_a_usage_error() -> None:
 class Asked:
     outcome: Outcome = field(default_factory=lambda: Written())
     runs: list[OverviewRun] = field(default_factory=list)
+    greetings: list[Greeting] = field(default_factory=list)
 
-    async def write_overview(self, connection: Connection, run: OverviewRun) -> Outcome:
+    async def write_overview(self, line: Line, run: OverviewRun) -> Outcome:
         self.runs.append(run)
+        self.greetings.append(line.greeting)
         return self.outcome
 
 
@@ -290,6 +293,14 @@ def test_run_here_with_a_bundle_it_bootstraps_none(asked: Asked) -> None:
     assert result.exit_code == 0, result.output
     [run] = asked.runs
     assert run.bundling == "none"
+
+
+def test_run_here_greets_as_orbit_overview_saying_the_overview_wasnt_written_on_close(
+    asked: Asked,
+) -> None:
+    result = runner.invoke(app, ["overview"])
+    assert result.exit_code == 0, result.output
+    assert asked.greetings == [Greeting(f"orbit-overview {__version__}", HELLO_ID, CLOSED)]
 
 
 def test_run_here_outside_git_it_is_refused_with_status_2_and_nothing_left_there(

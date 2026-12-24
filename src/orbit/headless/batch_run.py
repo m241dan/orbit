@@ -3,7 +3,6 @@ from functools import partial
 
 from orbit.headless.batch_progress import (
     CHANGE_ID,
-    HELLO_ID,
     START_ID,
     Changed,
     Finished,
@@ -20,56 +19,40 @@ from orbit.headless.batch_status import (
     word_finished,
     word_unknown_batch,
 )
-from orbit.headless.exchange import Connection, Greeting, Say, exchange, send_command, wait_for
+from orbit.headless.exchange import Line, Say, exchange, say_lines, send_command, wait_for
 from orbit.headless.exchange_progress import Failed, Item
-from orbit.protocol import (
-    Catalog,
-    DeleteBatch,
-    Link,
-    ResumeBatch,
-    StartBatch,
-    StopBatch,
-)
+from orbit.protocol import Catalog, DeleteBatch, ResumeBatch, StartBatch, StopBatch
 from orbit.protocol.batches import BatchSpec, BatchSummary, BatchUpdate, find_batch
 
 
-async def start_batch(
-    connection: Connection, link: Link | None, client: str, spec: BatchSpec
-) -> Started | BatchUpdate | Failed:
+async def start_batch(line: Line, spec: BatchSpec) -> Started | BatchUpdate | Failed:
     async def ask(_: Catalog, items: asyncio.Queue[Item]) -> Started | BatchUpdate | Failed:
-        await send_command(connection, START_ID, StartBatch(spec=spec))
+        await send_command(line.connection, START_ID, StartBatch(spec=spec))
         return await wait_for(items, pick_start_answer)
 
-    return await exchange(connection, link, Greeting(client, HELLO_ID), ask)
+    return await exchange(line, ask)
 
 
 async def change_batch(
-    connection: Connection,
-    link: Link | None,
-    client: str,
-    command: StopBatch | ResumeBatch | DeleteBatch,
+    line: Line, command: StopBatch | ResumeBatch | DeleteBatch
 ) -> Changed | Failed:
     async def ask(_: Catalog, items: asyncio.Queue[Item]) -> Changed | Failed:
-        await send_command(connection, CHANGE_ID, command)
+        await send_command(line.connection, CHANGE_ID, command)
         return await wait_for(items, pick_change_answer)
 
-    return await exchange(connection, link, Greeting(client, HELLO_ID), ask)
+    return await exchange(line, ask)
 
 
-async def read_batches(
-    connection: Connection, link: Link | None, client: str
-) -> tuple[BatchSummary, ...] | Failed:
+async def read_batches(line: Line) -> tuple[BatchSummary, ...] | Failed:
     async def ask(catalog: Catalog, _: asyncio.Queue[Item]) -> tuple[BatchSummary, ...]:
         return catalog.batches
 
-    return await exchange(connection, link, Greeting(client, HELLO_ID), ask)
+    return await exchange(line, ask)
 
 
-async def start_and_follow(
-    connection: Connection, link: Link | None, client: str, spec: BatchSpec, say: Say
-) -> Finished | Failed:
+async def start_and_follow(line: Line, spec: BatchSpec, say: Say) -> Finished | Failed:
     async def ask(_: Catalog, items: asyncio.Queue[Item]) -> Finished | Failed:
-        await send_command(connection, START_ID, StartBatch(spec=spec))
+        await send_command(line.connection, START_ID, StartBatch(spec=spec))
         started = await _wait_for_start(items, spec.name)
         if isinstance(started, Failed):
             return started
@@ -77,7 +60,7 @@ async def start_and_follow(
         say(word_accepted(spec, outcome))
         return await follow(items, spec.name, last, say)
 
-    return await exchange(connection, link, Greeting(client, HELLO_ID), ask)
+    return await exchange(line, ask)
 
 
 async def _wait_for_start(
@@ -97,18 +80,15 @@ async def _wait_for_start(
                 last = picked
 
 
-async def read_and_follow(
-    connection: Connection, link: Link | None, client: str, name: str, say: Say
-) -> Finished | Failed:
+async def read_and_follow(line: Line, name: str, say: Say) -> Finished | Failed:
     async def ask(catalog: Catalog, items: asyncio.Queue[Item]) -> Finished | Failed:
         batch = find_batch(catalog.batches, name)
         if batch is None:
             return Failed(word_unknown_batch(name))
-        for line in word_batch_detail(batch):
-            say(line)
+        say_lines(say, word_batch_detail(batch))
         return await follow(items, name, batch, say)
 
-    return await exchange(connection, link, Greeting(client, HELLO_ID), ask)
+    return await exchange(line, ask)
 
 
 async def follow(
@@ -118,8 +98,7 @@ async def follow(
         batch = await wait_for(items, partial(pick_change, name=name))
         if isinstance(batch, Failed):
             return batch
-        for line in word_changes(last, batch):
-            say(line)
+        say_lines(say, word_changes(last, batch))
         last = batch
     say(word_finished(last))
     return Finished()

@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Iterable, Sequence
 from dataclasses import dataclass
 from functools import partial
 from typing import Protocol, overload
@@ -47,37 +47,47 @@ class Connection(Protocol):
     def events(self) -> AsyncIterator[EventEnvelope]: ...
 
 
+@dataclass(frozen=True)
+class Line:
+    """The way a headless job reaches a control plane: commands go through ``connection``,
+    ``link`` changes are watched when there is one, and the job opens with ``greeting``."""
+
+    connection: Connection
+    link: Link | None
+    greeting: Greeting
+
+
+def say_lines(say: Say, lines: Iterable[str]) -> None:
+    for line in lines:
+        say(line)
+
+
 @overload
 async def exchange[T](
-    connection: Connection,
-    link: Link | None,
-    greeting: Greeting,
+    line: Line,
     ask: Callable[[Catalog, asyncio.Queue[Item]], Awaitable[T | Failed]],
 ) -> T | Failed: ...
 
 
 @overload
 async def exchange[T, E](
-    connection: Connection,
-    link: Link | None,
-    greeting: Greeting,
+    line: Line,
     ask: Callable[[Catalog, asyncio.Queue[Item | E]], Awaitable[T | Failed]],
     sources: Sequence[Source[E]],
 ) -> T | E | Failed: ...
 
 
 async def exchange[T, E](
-    connection: Connection,
-    link: Link | None,
-    greeting: Greeting,
+    line: Line,
     ask: Callable[[Catalog, asyncio.Queue[Item | E]], Awaitable[T | Failed]],
     sources: Sequence[Source[E]] = (),
 ) -> T | E | Failed:
     """The answer ``ask`` makes of the catalog and the events, link changes and items ``sources``
-    put after it, once greeted with ``greeting``; the hello refused, the link failing or closing
-    before the catalog, or a command that can't be sent, as the link is down, fails it without
-    asking, the events ending failing it with the greeting's ``closed``, and an item a source
-    puts before the catalog ends it as that item."""
+    put after it, once ``line`` greets; the hello refused, the link failing or closing before the
+    catalog, or a command that can't be sent, as the link is down, fails it without asking, the
+    events ending failing it with the greeting's ``closed``, and an item a source puts before the
+    catalog ends it as that item."""
+    greeting = line.greeting
 
     async def answer(items: asyncio.Queue[Item | E]) -> T | E | Failed:
         catalog = await wait_for(
@@ -85,26 +95,25 @@ async def exchange[T, E](
         )
         return await ask(catalog, items) if isinstance(catalog, Catalog) else catalog
 
-    return await converse(connection, link, greeting, answer, sources)
+    return await converse(line, answer, sources)
 
 
 async def converse[T, E](
-    connection: Connection,
-    link: Link | None,
-    greeting: Greeting,
+    line: Line,
     answer: Callable[[asyncio.Queue[Item | E]], Awaitable[T | Failed]],
     sources: Sequence[Source[E]] = (),
 ) -> T | Failed:
     """The answer ``answer`` makes of every event, link change and item ``sources`` put once
-    greeted with ``greeting``, the greeting's own answers included; a command that can't be
-    sent, as the link is down, fails it."""
+    ``line`` greets, the greeting's own answers included; a command that can't be sent, as the
+    link is down, fails it."""
+    greeting = line.greeting
 
     async def greet_then_answer(items: asyncio.Queue[Item | E]) -> T | Failed:
         hello = Hello(client=greeting.client, protocol_version=PROTOCOL_VERSION)
-        await send_command(connection, greeting.hello_id, hello)
+        await send_command(line.connection, greeting.hello_id, hello)
         return await answer(items)
 
-    return await listen(connection, link, greet_then_answer, sources)
+    return await listen(line.connection, line.link, greet_then_answer, sources)
 
 
 async def listen[T, E](

@@ -4,10 +4,8 @@ from dataclasses import dataclass
 from functools import partial
 
 from orbit.headless.bundle_progress import Bundling
-from orbit.headless.exchange import Connection, Greeting, Say, exchange, send_command
+from orbit.headless.exchange import Connection, Line, Say, exchange, say_lines, send_command
 from orbit.headless.overview_progress import (
-    CLOSED,
-    HELLO_ID,
     Interrupt,
     Item,
     Next,
@@ -19,29 +17,24 @@ from orbit.headless.overview_progress import (
     take,
     word_outcome,
 )
-from orbit.protocol import Catalog, Link
+from orbit.protocol import Catalog
 
 
 @dataclass(frozen=True)
 class OverviewRun:
     repository: str
     start: RunStart
-    client: str
     say: Say
     interrupted: asyncio.Event
-    link: Link | None = None
     bundling: Bundling = "none"
 
 
-async def write_overview(connection: Connection, run: OverviewRun) -> Outcome:
-    """How writing the overview through ``connection`` ended; a command that can't be sent, as the
-    link is down, fails it."""
-    follow = partial(_follow_items, connection, run)
+async def write_overview(line: Line, run: OverviewRun) -> Outcome:
+    """How writing the overview through ``line`` ended; a command that can't be sent, as the link
+    is down, fails it."""
+    follow = partial(_follow_items, line.connection, run)
     pass_interrupt = partial(_pass_interrupt, run.interrupted)
-    greeting = Greeting(run.client, HELLO_ID, CLOSED)
-    ended: Outcome | Interrupt = await exchange(
-        connection, run.link, greeting, follow, (pass_interrupt,)
-    )
+    ended: Outcome | Interrupt = await exchange(line, follow, (pass_interrupt,))
     outcome = settle_outcome(ended)
     run.say(word_outcome(outcome))
     return outcome
@@ -59,8 +52,7 @@ async def _follow_items(
 
 
 async def _carry_out(connection: Connection, say: Say, step: Next) -> None:
-    for line in step.lines:
-        say(line)
+    say_lines(say, step.lines)
     for command in step.commands:
         await send_command(connection, name_command(command), command)
 

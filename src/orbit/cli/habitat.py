@@ -8,9 +8,11 @@ from orbit.cli.backend import resolve_workspace
 from orbit.cli.finding import Targets, word_no_serve
 from orbit.cli.joined import Asking, ask_joined, follow_joined
 from orbit.cli.options import ConfigDirOption, StateDirOption
+from orbit.headless.exchange import Greeting
 from orbit.headless.habitat_progress import (
     CONFIRMED,
     DETACHED,
+    HELLO_ID,
     Broken,
     Proven,
     exit_code,
@@ -20,6 +22,7 @@ from orbit.headless.habitat_run import build_habitat, confirm_habitat, read_habi
 
 NO_SERVE = word_no_serve("orbit habitat", Targets.LOCAL_ONLY)
 CLIENT = f"orbit-habitat {__version__}"
+GREETING = Greeting(CLIENT, HELLO_ID)
 
 StatusWorkspaceArgument = Annotated[
     str | None,
@@ -68,7 +71,7 @@ def show_status(
     """
     name = None if workspace is None else _name_workspace(workspace)
     habitats = ask_joined(
-        Asking(state, config_dir, NO_SERVE, CLIENT),
+        Asking(state, config_dir, NO_SERVE, GREETING),
         read_habitats,
         name,
     )
@@ -94,7 +97,7 @@ def build(
     outcome = cast(
         Proven | Broken,
         follow_joined(
-            Asking(state, config_dir, NO_SERVE, CLIENT),
+            Asking(state, config_dir, NO_SERVE, GREETING),
             DETACHED,
             build_habitat,
             name,
@@ -120,7 +123,7 @@ def confirm(
     """
     name = _name_workspace(workspace or ".")
     ask_joined(
-        Asking(state, config_dir, NO_SERVE, CLIENT),
+        Asking(state, config_dir, NO_SERVE, GREETING),
         confirm_habitat,
         name,
         typer.echo,

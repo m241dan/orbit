@@ -11,7 +11,7 @@ from orbit.agent.api import resolve_config_dir, resolve_state_dir
 from orbit.cli.errors import fail
 from orbit.cli.finding import FoundControlPlane, find_local_control_plane
 from orbit.cli.joining import open_session, resolve_client_files
-from orbit.headless.exchange import Connection
+from orbit.headless.exchange import Connection, Greeting, Line
 from orbit.headless.exchange_progress import INTERRUPTED_EXIT, Failed
 from orbit.protocol import Link
 
@@ -24,37 +24,42 @@ class Joined(Closing, Link, Protocol):
     pass
 
 
-type Job[T, *Ts] = Callable[[Connection, Link, str, *Ts], Awaitable[T | Failed]]
+type Job[T, *Ts] = Callable[[Line, *Ts], Awaitable[T | Failed]]
 
 
 @dataclass(frozen=True)
 class Asking:
-    """Where and as whom a command asks: the running orbit serve found from ``state`` and
-    ``config_dir``, saying ``no_serve`` when there's none, as the client ``client``."""
+    """Where and how a command asks: the running orbit serve found from ``state`` and
+    ``config_dir``, saying ``no_serve`` when there's none, opening with ``greeting``."""
 
     state: Path | None
     config_dir: Path | None
     no_serve: str
-    client: str
+    greeting: Greeting
 
 
 def ask_joined[T, *Ts](asking: Asking, job: Job[T, *Ts], *args: *Ts) -> T:
-    """The outcome of ``job`` run on the joined client, as connection and link, and ``args``; on
-    :class:`Failed` exits with status 1 saying why, the client closed either way."""
+    """The outcome of ``job`` run on a line of the joined client, as connection and link, and the
+    asking's greeting, and ``args``; on :class:`Failed` exits with status 1 saying why, the client
+    closed either way."""
     client = _join_for(asking)
-    return _settle(asyncio.run(close_after(client, job(client, client, asking.client, *args))))
+    return _settle(asyncio.run(close_after(client, job(_make_line(client, asking), *args))))
 
 
 def follow_joined[T, *Ts](asking: Asking, detached: str, job: Job[T, *Ts], *args: *Ts) -> T:
     """The outcome of ``job`` run as :func:`ask_joined` runs it; Ctrl+C prints ``detached`` and
     exits with status 130."""
     client = _join_for(asking)
-    following = job(client, client, asking.client, *args)
+    following = job(_make_line(client, asking), *args)
     return _settle(follow_detaching(client, following, detached))
 
 
 def _join_for(asking: Asking) -> Joined:
     return join(asking.state, asking.config_dir, asking.no_serve)
+
+
+def _make_line(client: Joined, asking: Asking) -> Line:
+    return Line(client, client, asking.greeting)
 
 
 def _settle[T](outcome: T | Failed) -> T:
