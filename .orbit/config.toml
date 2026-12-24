@@ -887,7 +887,7 @@ every = 30
 # on = "task_landed"
 # The role of the task it queues, or a list of roles, queuing one task each.
 # role = "fit-reviewer"
-# Instead of a role, the checks it runs: "task-checks", or a named set.
+# Instead of a role, the checks it runs: a named set.
 # checks: unset
 # The task's prompt: the text, or a Markdown file under .orbit/ it names.
 # prompt: orbit's own lens-review.md
@@ -919,7 +919,7 @@ every = 30
 # on = "task_landed"
 # The role of the task it queues, or a list of roles, queuing one task each.
 # role = "bugs-reviewer"
-# Instead of a role, the checks it runs: "task-checks", or a named set.
+# Instead of a role, the checks it runs: a named set.
 # checks: unset
 # The task's prompt: the text, or a Markdown file under .orbit/ it names.
 # prompt: orbit's own lens-review.md
@@ -951,7 +951,7 @@ every = 30
 # on = "task_landed"
 # The role of the task it queues, or a list of roles, queuing one task each.
 # role = "tests-reviewer"
-# Instead of a role, the checks it runs: "task-checks", or a named set.
+# Instead of a role, the checks it runs: a named set.
 # checks: unset
 # The task's prompt: the text, or a Markdown file under .orbit/ it names.
 # prompt: orbit's own lens-review.md
@@ -983,7 +983,7 @@ every = 30
 # on = "task_landed"
 # The role of the task it queues, or a list of roles, queuing one task each.
 # role = "logic-reviewer"
-# Instead of a role, the checks it runs: "task-checks", or a named set.
+# Instead of a role, the checks it runs: a named set.
 # checks: unset
 # The task's prompt: the text, or a Markdown file under .orbit/ it names.
 # prompt: orbit's own lens-review.md
@@ -1015,7 +1015,7 @@ every = 30
 # on = "task_landed"
 # The role of the task it queues, or a list of roles, queuing one task each.
 # role = "security-reviewer"
-# Instead of a role, the checks it runs: "task-checks", or a named set.
+# Instead of a role, the checks it runs: a named set.
 # checks: unset
 # The task's prompt: the text, or a Markdown file under .orbit/ it names.
 # prompt: orbit's own lens-review.md
@@ -1047,7 +1047,7 @@ every = 30
 # on = "task_landed"
 # The role of the task it queues, or a list of roles, queuing one task each.
 # role = "performance-reviewer"
-# Instead of a role, the checks it runs: "task-checks", or a named set.
+# Instead of a role, the checks it runs: a named set.
 # checks: unset
 # The task's prompt: the text, or a Markdown file under .orbit/ it names.
 # prompt: orbit's own lens-review.md
@@ -1079,7 +1079,7 @@ every = 30
 # on = "reviews_finished"
 # The role of the task it queues, or a list of roles, queuing one task each.
 # role = "reviewer"
-# Instead of a role, the checks it runs: "task-checks", or a named set.
+# Instead of a role, the checks it runs: a named set.
 # checks: unset
 # The task's prompt: the text, or a Markdown file under .orbit/ it names.
 # prompt: orbit's own merge-pass.md
@@ -1111,7 +1111,7 @@ every = 30
 # on = "reviews_finished"
 # The role of the task it queues, or a list of roles, queuing one task each.
 # role = "reviewer"
-# Instead of a role, the checks it runs: "task-checks", or a named set.
+# Instead of a role, the checks it runs: a named set.
 # checks: unset
 # The task's prompt: the text, or a Markdown file under .orbit/ it names.
 # prompt: orbit's own merge-pass.md
@@ -1143,7 +1143,7 @@ every = 30
 # on = "commits"
 # The role of the task it queues, or a list of roles, queuing one task each.
 # role = ["style-reviewer", "drift-reviewer", "scaling-reviewer"]
-# Instead of a role, the checks it runs: "task-checks", or a named set.
+# Instead of a role, the checks it runs: a named set.
 # checks: unset
 # The task's prompt: the text, or a Markdown file under .orbit/ it names.
 # prompt: orbit's own super-review.md
@@ -1175,7 +1175,7 @@ every = 30
 # on = "commits"
 # The role of the task it queues, or a list of roles, queuing one task each.
 # role = "knowledge-reviewer"
-# Instead of a role, the checks it runs: "task-checks", or a named set.
+# Instead of a role, the checks it runs: a named set.
 # checks: unset
 # The task's prompt: the text, or a Markdown file under .orbit/ it names.
 # prompt: orbit's own knowledge-review.md
@@ -1207,7 +1207,7 @@ every = 30
 # on = "commits"
 # The role of the task it queues, or a list of roles, queuing one task each.
 # role = "knowledge-reviewer"
-# Instead of a role, the checks it runs: "task-checks", or a named set.
+# Instead of a role, the checks it runs: a named set.
 # checks: unset
 # The task's prompt: the text, or a Markdown file under .orbit/ it names.
 # prompt: orbit's own knowledge-sweep.md
@@ -1239,7 +1239,7 @@ every = 30
 # on = "task_landed"
 # The role of the task it queues, or a list of roles, queuing one task each.
 # role = ["style-reviewer", "drift-reviewer", "scaling-reviewer"]
-# Instead of a role, the checks it runs: "task-checks", or a named set.
+# Instead of a role, the checks it runs: a named set.
 # checks: unset
 # The task's prompt: the text, or a Markdown file under .orbit/ it names.
 # prompt: orbit's own lens-review.md
@@ -1271,7 +1271,7 @@ every = 30
 # on = "manual"
 # The role of the task it queues, or a list of roles, queuing one task each.
 # role = "overview-writer"
-# Instead of a role, the checks it runs: "task-checks", or a named set.
+# Instead of a role, the checks it runs: a named set.
 # checks: unset
 # The task's prompt: the text, or a Markdown file under .orbit/ it names.
 # prompt: orbit's own overview.md

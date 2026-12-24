@@ -222,9 +222,11 @@ A fresh clone or worktree installs the packages with `npm --prefix web ci`.
 then that, then `npm --prefix web run e2e:browser`, whenever `uv.lock` or `web/package-lock.json`
 changes; in Orbit's habitat each worktree downloads its own Chromium, as its setup and its checks run
 in containers that share only the worktree. Orbit verifies the app with
-three task checks, run when a task changes `web/` or `schema/`: `Web quick checks` (Biome, tsc and
+four task checks: three run when a task changes `web/` or `schema/`, `Web quick checks` (Biome, tsc and
 the protocol types, side by side), `Web tests with 100% coverage` and
-`Web browser tests (Playwright)`; Biome and tsc cover
+`Web browser tests (Playwright)`, and `Web names and docs links` runs `tests/test_contracts.py` and
+`tests/test_docs_links.py`, the web app's function names and every doc's links, when a task changes
+`web/`, `docs/web/` or `docs/log.md`, which the unit tests' paths leave out; Biome and tsc cover
 `e2e/`, `e2e-stack/`, `e2e-screens/`, `bench/` and all three Playwright configs
 (`playwright.config.ts`, `playwright.stack.config.ts` and `playwright.screens.config.ts`) too, and the Lizard step also holds `web/src`,
 but `generated.ts`, `web/e2e` and `web/e2e-stack` to its limits (see
