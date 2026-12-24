@@ -1,6 +1,8 @@
+import pytest
+
 from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.workspace_host import WorkspaceHost
-from orbit.agent.domain.merge_holds import FindingHold
+from orbit.agent.domain.merge_holds import FindingHold, FixReview
 from orbit.agent.domain.reviews import (
     BatchSnapshot,
     LaneSnapshot,
@@ -169,3 +171,50 @@ async def test_a_removed_review_with_a_job_but_no_batch_is_forgotten_by_pruning(
     snapshot = lane.snapshot()
     await session.close()
     assert (snapshot.jobs, snapshot.batches, snapshot.templates) == ({}, {}, {})
+
+
+BATCH_ONLY_BESIDE_A_FIX_REVIEW = LaneSnapshot(
+    planner=BATCH_ONLY.planner,
+    jobs={"3": FIX_REVIEW},
+    batches={"2": "batch-1", "3": "batch-1"},
+)
+
+
+async def end_batch_only_review(
+    snapshot: LaneSnapshot, monkeypatch: pytest.MonkeyPatch
+) -> tuple[LaneSnapshot, list[FixReview]]:
+    verification = checking((LINT,), SetSteps())
+    session, _, _ = session_for(tree=FakeTree(), review=True, verification=verification)
+    holds = holds_of(session)
+    assert holds is not None
+    heard: list[FixReview] = []
+
+    async def hear_fix_review(review: FixReview) -> None:
+        heard.append(review)
+
+    monkeypatch.setattr(holds, "hear_fix_review", hear_fix_review)
+    await holds.restore()
+    board = board_of(session)
+    board.restore((task("2", "reviewer", "completed"), task("3", BUGS_REVIEWER, "completed")))
+    lane = lane_of(session)
+    lane.load(snapshot)
+    await lane.ended(board.get("2"))
+    ended = lane.snapshot()
+    await session.close()
+    return ended, heard
+
+
+async def test_a_review_with_a_batch_but_no_job_ending_closes_its_batch_hearing_no_fix_review(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    snapshot, heard = await end_batch_only_review(BATCH_ONLY, monkeypatch)
+    assert snapshot.planner.batches == {}
+    assert heard == []
+
+
+async def test_a_batch_closing_hears_the_fix_review_of_a_member_with_a_job_past_one_without(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    snapshot, heard = await end_batch_only_review(BATCH_ONLY_BESIDE_A_FIX_REVIEW, monkeypatch)
+    assert snapshot.planner.batches == {}
+    assert heard == [FixReview("batch-2", frozenset({"reviewer", BUGS_REVIEWER}))]
