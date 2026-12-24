@@ -59,7 +59,7 @@ async def test_a_batch_accepted_is_started_after_the_greeting() -> None:
     assert connection.commands[1] == StartBatch(spec=spec())
 
 
-async def test_a_batch_job_greets_with_its_lines_greeting_as_given() -> None:
+async def test_a_batch_job_greets_with_its_channels_greeting_as_given() -> None:
     connection = FakeConnection()
     greeting = Greeting("orbit-batch elsewhere", "elsewhere-hello")
 
