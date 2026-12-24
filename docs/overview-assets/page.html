@@ -468,8 +468,11 @@ orbit config show   # every setting in effect, and where it's from</code></pre>
     </div>
     <div class="step-card">
       <h3><span>3</span>Plan and run</h3>
-      <pre><code>orbit serve --add .   # serve the project you're in
-orbit web             # then open the URL it prints, and pick the project</code></pre>
+      <pre><code># in a clone of orbit, build the web app once:
+npm --prefix web ci &amp;&amp; npm --prefix web run build
+
+orbit serve --add .   # in one terminal: serve the project you're in
+orbit web             # in another terminal: open the URL it prints, and pick the project</code></pre>
       <dl class="keys">
         <dt><kbd>i</kbd></dt><dd>type to the planner; <kbd>enter</kbd> sends</dd>
         <dt><kbd>j</kbd> <kbd>k</kbd></dt><dd>move through the conversation, or a list once you click a row</dd>
@@ -478,7 +481,7 @@ orbit web             # then open the URL it prints, and pick the project</code>
         <dt><kbd>ctrl+s</kbd></dt><dd>stop the run</dd>
         <dt><kbd>ctrl+p</kbd></dt><dd>pick or start a session</dd>
       </dl>
-      <p class="caption">The terminal frontend, <code>orbit-tui chat</code> from the <code>orbit-tui</code> repository, works the same way from a terminal; every key is in <a href="web/keys.md">the web app's keys</a>.</p>
+      <p class="caption">The terminal frontend, <code>orbit-tui chat</code> from the <code>orbit-tui</code> repository, plans and runs from a terminal, with its own keys and docs in that repository; these are <a href="web/keys.md">the web app's keys</a>.</p>
     </div>
     <div class="step-card">
       <h3><span>4</span>Share a control plane</h3>
@@ -488,11 +491,11 @@ orbit status</code></pre>
       <p class="caption">TLS and mutual TLS with <code>orbit certs</code>; see <a href="serving/index.md">serving</a>. To host it in containers, run <code>deploy/setup.sh</code> then <code>podman-compose up -d</code> (see <a href="serving/container.md">hosting in a container</a>).</p>
     </div>
     <div class="step-card">
-      <h3><span>5</span>Open it in a browser</h3>
-      <pre><code>npm --prefix web ci &amp;&amp; npm --prefix web run build
-orbit web                 # relay to the orbit serve running here
+      <h3><span>5</span>Open a control plane elsewhere</h3>
+      <pre><code>orbit web --remote work                     # the one [remotes.work] names
+orbit web --connect wss://orbit.example.lan:7433/ --ca ca.pem
 # then open http://127.0.0.1:8433/</code></pre>
-      <p class="caption">Or <code>--connect</code> / <code>--remote</code> a control plane elsewhere; see <a href="serving/orbit-web.md">running orbit web</a>.</p>
+      <p class="caption">The browser reaches the relay at the URL it prints, and the relay the control plane; see <a href="serving/orbit-web.md">running orbit web</a> and <a href="serving/remotes.md">named remotes</a>.</p>
     </div>
     <div class="step-card">
       <h3><span>6</span>Run a batch</h3>
