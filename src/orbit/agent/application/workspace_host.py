@@ -840,6 +840,7 @@ class WorkspaceHost:
             self._switching,
             self._tool_calls,
             self._autopilot,
+            lambda session, spent: self._usage.fill(self._workspace_id, session, spent),
         )
         return SessionSwitcher(parts, self._settings, self._events, picking)
 

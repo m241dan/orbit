@@ -6,14 +6,16 @@ from pathlib import Path
 
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
-from orbit.agent.application.ports import LaunchPlan, ReadFailed, UsageLedger
+from orbit.agent.application.ports import LaunchPlan, ReadFailed, StoreFailed, UsageLedger
 from orbit.agent.application.usage_accounting import AccountParts, UsageAccounting
 from orbit.agent.application.usage_recorder import UsageRecorder
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.purging import Purged
 from orbit.agent.domain.role_spend import RoleSpend
+from orbit.agent.domain.sessions import SessionRecord
 from orbit.agent.domain.usage_totals import (
     NO_ROLE,
+    SpendFill,
     UsageRow,
     UsageTotalsData,
     totals_event,
@@ -724,3 +726,95 @@ async def test_a_read_after_many_rows_agrees_with_the_running_totals(
         input_tokens=780, output_tokens=1560, cost_usd=10.0, credits=20.0
     )
     await plane.close()
+
+
+class FailingLedger:
+    """``ledger``, but for recording while ``failure`` is set, which fails with it."""
+
+    def __init__(self, ledger: UsageLedger) -> None:
+        self._ledger = ledger
+        self.failure: str | None = None
+
+    async def record(self, row: UsageRow) -> None:
+        if self.failure is not None:
+            raise StoreFailed(self.failure)
+        await self._ledger.record(row)
+
+    async def fill_spend(self, fill: SpendFill) -> UsageRow | None:
+        return await self._ledger.fill_spend(fill)
+
+    async def read_usage_totals(self, today_start: datetime) -> UsageTotalsData:
+        return await self._ledger.read_usage_totals(today_start)
+
+
+async def charge_and_save(view: OwnView, ledger: UsageLedger, halt: FakeHalt) -> None:
+    recorder = UsageRecorder(ledger, halt, unpublished, lambda: NOW)
+    recorder.record(view.workspace_id, "abc", None, TURN)
+    await settled()
+    await view.save(record("abc").model_copy(update={"spent": TURN}))
+    await recorder.close()
+
+
+async def reopen_and_fill(opener: Opener, workspace: Path) -> tuple[OwnView, list[UsageRow]]:
+    view = await opener(workspace)
+    recorder = UsageRecorder(view.store, FakeHalt(), unpublished, lambda: NOW)
+    filled: list[UsageRow] = []
+    recorder.recorded = filled.append
+    saved = await view.load("abc")
+    assert isinstance(saved, SessionRecord)
+    recorder.fill(view.workspace_id, "abc", saved.spent)
+    await recorder.close()
+    return view, filled
+
+
+def lifetime_of(view: OwnView, usage: Usage) -> UsageTotals:
+    return totals_of(WorkspaceUsage(workspace=view.workspace_id, today=Usage(), lifetime=usage))
+
+
+async def test_a_turn_left_pending_on_a_halted_close_counts_once_the_session_opens_again(
+    open_store: Opener, workspace: Path
+) -> None:
+    view = await open_store(workspace)
+    failing, halt = FailingLedger(view.store), FakeHalt()
+    failing.failure = "disk full"
+    await charge_and_save(view, failing, halt)
+    assert halt.halted
+    await view.close()
+
+    reopened, filled = await reopen_and_fill(open_store, workspace)
+
+    totals = totals_event(await reopened.store.read_usage_totals(MIDNIGHT))
+    assert totals == lifetime_of(reopened, COUNTED)
+    assert [row.usage for row in filled] == [COUNTED]
+
+
+async def test_a_turn_pending_at_a_normal_close_counts_after_a_restart(
+    open_store: Opener, workspace: Path
+) -> None:
+    view = await open_store(workspace)
+    recorder = UsageRecorder(view.store, FakeHalt(), unpublished, lambda: NOW)
+    recorder.record(view.workspace_id, "abc", None, TURN)
+    await recorder.close()
+    await view.close()
+
+    reopened = await open_store(workspace)
+
+    today = totals_of(WorkspaceUsage(workspace=view.workspace_id, today=COUNTED, lifetime=COUNTED))
+    assert totals_event(await reopened.store.read_usage_totals(MIDNIGHT)) == today
+
+
+async def test_a_filled_turn_counts_once_when_its_row_lands_too(
+    open_store: Opener, workspace: Path
+) -> None:
+    view = await open_store(workspace)
+    await view.save(record("abc").model_copy(update={"spent": TURN}))
+    await view.ledger.record(UsageRow(view.workspace_id, "abc", "coder", None, COUNTED, NOW))
+    await view.close()
+
+    first, filled = await reopen_and_fill(open_store, workspace)
+    await first.close()
+    again, filled_again = await reopen_and_fill(open_store, workspace)
+
+    today = totals_of(WorkspaceUsage(workspace=again.workspace_id, today=COUNTED, lifetime=COUNTED))
+    assert totals_event(await again.store.read_usage_totals(MIDNIGHT)) == today
+    assert filled == filled_again == []

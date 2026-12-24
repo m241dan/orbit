@@ -4,7 +4,13 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.application.ports import ReadFailed, StorageFailed, UsageLedger
-from orbit.agent.domain.usage_totals import SpendTotals, UsageRow
+from orbit.agent.domain.usage_totals import (
+    EARLIER_AT,
+    NO_ROLE,
+    SpendFill,
+    SpendTotals,
+    UsageRow,
+)
 from orbit.agent.external.sqlite_store import SqliteStore
 from orbit.agent.external.workspace_registry import WorkspaceRegistry
 from orbit.protocol import Usage
@@ -84,6 +90,43 @@ async def test_a_sessions_spend_counts_only_through_its_rows(
     assert totals.workspaces == {view.workspace_id: SpendTotals(counted, counted)}
 
 
+async def test_filling_records_the_spend_beyond_the_sessions_rows_as_an_earlier_row(
+    open_store: Opener, workspace: Path
+) -> None:
+    view = await open_store(workspace)
+    await view.ledger.record(row(view, Usage(input_tokens=30, cost_usd=0.25), TODAY))
+    await view.ledger.record(row(view, Usage(input_tokens=500), TODAY, session="other"))
+    spent = Usage(input_tokens=100, cost_usd=1.0, turns=4)
+
+    filled = await view.ledger.fill_spend(SpendFill(view.workspace_id, "abc", spent))
+
+    unrecorded = Usage(input_tokens=70, cost_usd=0.75)
+    assert filled == UsageRow(view.workspace_id, "abc", NO_ROLE, None, unrecorded, EARLIER_AT)
+    totals = await view.ledger.read_usage_totals(TODAY)
+    lifetime = Usage(input_tokens=600, cost_usd=1.0)
+    assert totals.total == SpendTotals(Usage(input_tokens=530, cost_usd=0.25), lifetime)
+
+
+async def test_filling_a_spend_the_rows_hold_records_nothing(
+    open_store: Opener, state: Path, workspace: Path
+) -> None:
+    view = await open_store(workspace)
+    await view.ledger.record(row(view, Usage(input_tokens=30), TODAY))
+    fill = SpendFill(view.workspace_id, "abc", Usage(input_tokens=30))
+    assert await view.ledger.fill_spend(fill) is None
+    with database(state) as connection:
+        assert connection.execute("SELECT count(*) FROM usage").fetchone() == (1,)
+
+
+async def test_filling_a_session_with_no_rows_records_all_it_spent(
+    open_store: Opener, workspace: Path
+) -> None:
+    view = await open_store(workspace)
+    filled = await view.ledger.fill_spend(SpendFill(view.workspace_id, "abc", Usage(credits=0.5)))
+    assert filled is not None
+    assert filled.usage == Usage(credits=0.5)
+
+
 async def test_purging_a_workspace_deletes_its_usage(
     open_store: Opener, state: Path, workspace: Path
 ) -> None:
@@ -110,3 +153,12 @@ async def test_adding_up_once_the_store_is_closed_fails_as_a_read(
     await view.close()
     with pytest.raises(ReadFailed, match="Couldn't add up the usage in"):
         await view.ledger.read_usage_totals(TODAY)
+
+
+async def test_filling_once_the_store_is_closed_fails_as_storage(
+    open_store: Opener, workspace: Path
+) -> None:
+    view = await open_store(workspace)
+    await view.close()
+    with pytest.raises(StorageFailed, match="Couldn't record the earlier usage of the session"):
+        await view.ledger.fill_spend(SpendFill(view.workspace_id, "abc", Usage(input_tokens=1)))

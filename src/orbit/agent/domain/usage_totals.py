@@ -1,10 +1,12 @@
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 
 from orbit.protocol import Usage, UsageTotal, UsageTotals, WorkspaceUsage
 
 NO_ROLE = ""
+
+EARLIER_AT = datetime(1970, 1, 1, tzinfo=UTC)
 
 
 @dataclass(frozen=True)
@@ -46,6 +48,20 @@ def subtract_usage(spent: Usage, recorded: Usage) -> Usage:
         keep_counted_fields(recorded).model_dump(),
     )
     return Usage(**{name: max(mine[name] - theirs[name], 0) for name in mine})
+
+
+@dataclass(frozen=True)
+class SpendFill:
+    workspace_id: str
+    session_id: str
+    spent: Usage
+
+
+def find_unrecorded_spend(fill: SpendFill, recorded: Usage) -> UsageRow | None:
+    unrecorded = subtract_usage(fill.spent, recorded)
+    if unrecorded == Usage():
+        return None
+    return UsageRow(fill.workspace_id, fill.session_id, NO_ROLE, None, unrecorded, EARLIER_AT)
 
 
 def _summed(usages: Iterable[Usage]) -> Usage:

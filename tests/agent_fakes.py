@@ -144,7 +144,13 @@ from orbit.agent.domain.trees import WrittenTree
 from orbit.agent.domain.triggers import SetOutcome, Trigger
 from orbit.agent.domain.usage import UsageFetch, UsageUnavailable
 from orbit.agent.domain.usage_limits import Outages, RuntimeStop, claude_failure
-from orbit.agent.domain.usage_totals import UsageRow, UsageTotalsData, usage_totals
+from orbit.agent.domain.usage_totals import (
+    SpendFill,
+    UsageRow,
+    UsageTotalsData,
+    find_unrecorded_spend,
+    usage_totals,
+)
 from orbit.agent.domain.verification import (
     MAX_FALLBACK_FIXES,
     CheckSet,
@@ -627,7 +633,7 @@ class FakeHalt:
 
 class FakeLedger:
     """A usage ledger in memory: the ``rows`` recorded, oldest first; while ``failure`` is set,
-    recording fails with it."""
+    recording and filling fail with it."""
 
     def __init__(self) -> None:
         self.rows: list[UsageRow] = []
@@ -637,6 +643,16 @@ class FakeLedger:
         if self.failure is not None:
             raise StoreFailed(self.failure)
         self.rows.append(row)
+
+    async def fill_spend(self, fill: SpendFill) -> UsageRow | None:
+        if self.failure is not None:
+            raise StoreFailed(self.failure)
+        mine = (fill.workspace_id, fill.session_id)
+        recorded = [row.usage for row in self.rows if (row.workspace_id, row.session_id) == mine]
+        unrecorded = find_unrecorded_spend(fill, sum(recorded, Usage()))
+        if unrecorded is not None:
+            self.rows.append(unrecorded)
+        return unrecorded
 
     async def read_usage_totals(self, today_start: datetime) -> UsageTotalsData:
         return usage_totals({}, {})

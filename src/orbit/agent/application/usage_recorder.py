@@ -1,5 +1,7 @@
 import asyncio
 from collections.abc import Callable
+from contextlib import suppress
+from datetime import timedelta
 
 from orbit.agent.application.failures import outcome
 from orbit.agent.application.keeper import Clock
@@ -7,9 +9,13 @@ from orbit.agent.application.lanes import Background
 from orbit.agent.application.ports import LaunchPlan, Publish, StoreFailed, UsageLedger
 from orbit.agent.application.storage_halt import Halting, written
 from orbit.agent.domain.storage_halt import FailedWrite
-from orbit.agent.domain.usage_totals import NO_ROLE, UsageRow, keep_counted_fields
+from orbit.agent.domain.usage_totals import NO_ROLE, SpendFill, UsageRow, keep_counted_fields
 from orbit.execution import ignore_change
 from orbit.protocol import Usage
+
+CLOSE_WRITES_FOR = timedelta(seconds=5)
+
+Pending = UsageRow | SpendFill
 
 
 class UsageRecorder:
@@ -22,7 +28,7 @@ class UsageRecorder:
         self._ledger = ledger
         self._halt = halt
         self._clock = clock
-        self._pending: list[UsageRow] = []
+        self._pending: list[Pending] = []
         self._writer = Background("usage", publish)
         self._writing = asyncio.Lock()
         self.recorded: Callable[[UsageRow], None] = ignore_change
@@ -38,7 +44,15 @@ class UsageRecorder:
             keep_counted_fields(usage),
             self._clock(),
         )
-        self._pending.append(row)
+        self._add(row)
+
+    def fill(self, workspace_id: str, session_id: str, spent: Usage) -> None:
+        """Record, after the rows before it, what ``spent``, the spend of the session just opened,
+        holds beyond the rows of that session: the turns a recorder closed before writing."""
+        self._add(SpendFill(workspace_id, session_id, spent))
+
+    def _add(self, pending: Pending) -> None:
+        self._pending.append(pending)
         self._writer.start(self._write_pending(self._ledger))
 
     async def _write_pending(self, ledger: UsageLedger) -> None:
@@ -53,13 +67,26 @@ class UsageRecorder:
 
     async def _write(self, ledger: UsageLedger) -> StoreFailed | None:
         while self._pending:
-            error = await outcome(ledger.record(self._pending[0]))
-            if isinstance(error, StoreFailed):
-                return error
-            self.recorded(self._pending.pop(0))
+            row = await outcome(_write_one(ledger, self._pending[0]))
+            if isinstance(row, StoreFailed):
+                return row
+            self._pending.pop(0)
+            if row is not None:
+                self.recorded(row)
         return None
 
     async def close(self) -> None:
-        """Stop writing; the rows not yet written are left unwritten, their cost still counted
-        in the session's spend."""
+        """Write the rows not yet written, unless the session is halted, waiting at most
+        :data:`CLOSE_WRITES_FOR`, then stop writing. Those left unwritten are counted in the
+        session's saved spend, and :meth:`fill` records them when the session next opens."""
+        with suppress(TimeoutError):
+            async with asyncio.timeout(CLOSE_WRITES_FOR.total_seconds()):
+                await self._write_pending(self._ledger)
         await self._writer.close()
+
+
+async def _write_one(ledger: UsageLedger, pending: Pending) -> UsageRow | None:
+    if isinstance(pending, SpendFill):
+        return await ledger.fill_spend(pending)
+    await ledger.record(pending)
+    return pending

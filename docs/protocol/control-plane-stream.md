@@ -7,6 +7,7 @@ covers:
   - src/orbit/protocol/events.py
   - src/orbit/agent/domain/usage_totals.py
   - src/orbit/agent/external/sqlite_usage.py
+  - src/orbit/agent/application/usage_recorder.py
 ---
 
 # The control-plane stream
@@ -41,8 +42,14 @@ sends nothing more.
   before turns were recorded. Every turn charged to a session is recorded as a row in the usage
   ledger, one whose agent orbit didn't launch too, under no role and no model; what each session
   had spent beyond its rows when the ledger's backfill migration ran is one more row of its own,
-  dated 1970 so it counts in no today. The ledger's rows are the only source of the totals, so a
-  session saved with a turn's cost before that turn's row is written isn't counted twice. It's sent again after each turn finishes, once its usage is
+  dated 1970 so it counts in no today. A workspace closing writes the rows still waiting, for up
+  to five seconds and not while the session is halted; a turn whose row it leaves unwritten is
+  still in the spend saved with its session, and when that session next opens, whatever its saved
+  spend holds beyond its rows is recorded as one more such row, after any rows still waiting, so
+  no turn charged to a saved session goes missing from the lifetime and none counts twice. The
+  ledger's rows are the only source of the totals, so a session saved with a turn's cost before
+  that turn's row is written isn't counted twice. It's sent again after each turn finishes, once
+  its usage is
   recorded, and after a `RemoveWorkspace` with `purge`, which deletes the workspace's turns and
   sessions. When the totals can't be read, an `ErrorOccurred` coded `internal` saying why is
   sent in their place.

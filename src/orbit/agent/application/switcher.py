@@ -69,7 +69,8 @@ class AutoHolder(Protocol):
 @dataclass(frozen=True)
 class SwitchParts:
     """``switching`` is called once a switch is no longer refused, just before the session open is
-    another, with whether the session left stays saved."""
+    another, with whether the session left stays saved; ``opened`` once a saved session is loaded,
+    with its id and what it spent."""
 
     keeper: SessionKeeper
     tasks: Tasks
@@ -83,6 +84,7 @@ class SwitchParts:
     switching: Callable[[bool], None]
     tool_calls: ToolCallApprovals
     autopilot: AutoHolder
+    opened: Callable[[str, Usage], None]
 
 
 class SessionSwitcher:
@@ -260,6 +262,7 @@ class SessionSwitcher:
         self.spend = RoleSpend(record.role_spent, record.caused_spent)
         self._settings.resume(record.role_settings, record.planner_depth)
         self._hold_record(record)
+        self._parts.opened(record.id, record.spent)
 
     def _clear(self) -> None:
         self._may_switch()

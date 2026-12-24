@@ -1,11 +1,15 @@
 from datetime import UTC, datetime, timedelta
 
 from orbit.agent.domain.usage_totals import (
+    EARLIER_AT,
+    NO_ROLE,
     DayTotals,
+    SpendFill,
     SpendTotals,
     UsageRow,
     UsageTotalsData,
     add_usage_row,
+    find_unrecorded_spend,
     keep_counted_fields,
     roll_today_over,
     subtract_usage,
@@ -124,3 +128,14 @@ def test_rolling_over_to_a_new_day_empties_today_and_keeps_lifetime() -> None:
 def test_rolling_over_to_the_same_day_keeps_the_totals() -> None:
     known = known_totals()
     assert roll_today_over(known, MIDNIGHT) is known
+
+
+def test_spend_beyond_the_rows_is_one_earlier_row_of_no_role_and_no_model() -> None:
+    fill = SpendFill("w", "s", Usage(input_tokens=10, cost_usd=1.0, turns=2))
+    unrecorded = find_unrecorded_spend(fill, Usage(input_tokens=4, cost_usd=1.5))
+    assert unrecorded == UsageRow("w", "s", NO_ROLE, None, Usage(input_tokens=6), EARLIER_AT)
+
+
+def test_spend_the_rows_hold_leaves_nothing_to_fill() -> None:
+    fill = SpendFill("w", "s", Usage(input_tokens=10, turns=2))
+    assert find_unrecorded_spend(fill, Usage(input_tokens=12)) is None

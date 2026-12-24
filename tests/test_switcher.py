@@ -69,6 +69,7 @@ class Held:
         self.decided: list[Event] = []
         self.tool_calls = ToolCallApprovals(self.decided.append, nothing)
         self.autopilot = FakeAutoHolder()
+        self.opened: list[tuple[str, Usage]] = []
 
     @property
     def settings(self) -> Settings:
@@ -128,6 +129,7 @@ def switcher_for(
         held.switches.append,
         held.tool_calls,
         held.autopilot,
+        lambda session, spent: held.opened.append((session, spent)),
     )
     return SessionSwitcher(parts, held.owned, events, picking), events, tasks
 
@@ -244,6 +246,16 @@ async def test_an_opened_sessions_summary_has_what_it_spent() -> None:
     summary = switcher.summary(EARLIER)
     assert (summary.id, summary.last_active) == ("auth", EARLIER)
     assert summary.usage == Usage(cost_usd=1.5)
+
+
+async def test_opening_a_saved_session_tells_its_id_and_what_it_spent() -> None:
+    store = FakeStore()
+    store.saved = [saved(spent=Usage(cost_usd=1.5))]
+    held = Held(Settings())
+    switcher, _, _ = switcher_for(store, held)
+    await switcher.activate(ActivateSession(session="auth"))
+    await switcher.activate(NewSession())
+    assert held.opened == [("auth", Usage(cost_usd=1.5))]
 
 
 async def test_a_new_session_keeps_the_settings_and_has_spent_nothing() -> None:

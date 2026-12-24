@@ -38,7 +38,7 @@ from orbit.agent.domain.task_rows import TaskRows
 from orbit.agent.domain.tools import OrbitToolNames
 from orbit.agent.domain.trees import ListedPaths, WrittenTree
 from orbit.agent.domain.usage import UsageFetch
-from orbit.agent.domain.usage_totals import UsageRow, UsageTotalsData
+from orbit.agent.domain.usage_totals import SpendFill, UsageRow, UsageTotalsData
 from orbit.agent.domain.verification import StepOutcome, VerificationStep
 from orbit.agent.domain.workspaces import RegisteredWorkspace
 from orbit.protocol import (
@@ -1076,6 +1076,12 @@ class UsageLedger(Protocol):
     async def record(self, row: UsageRow) -> None:
         """Record ``row``; raises :class:`StoreFailed`, a :class:`StorageFailed` when the
         database failed, when it can't."""
+        ...
+
+    async def fill_spend(self, fill: SpendFill) -> UsageRow | None:
+        """Record what ``fill.spent`` holds beyond the rows of its session as one row of no role
+        and no model at :data:`EARLIER_AT`, and return it; none when the rows hold it all. Raises
+        :class:`StoreFailed`, a :class:`StorageFailed` when the database failed, when it can't."""
         ...
 
     async def read_usage_totals(self, today_start: datetime) -> UsageTotalsData:

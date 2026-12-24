@@ -23,7 +23,7 @@ from orbit.agent.domain.reports import NewReport
 from orbit.agent.domain.reviews import SuperReviewCount
 from orbit.agent.domain.sessions import SessionRecord, Unreadable, parse_record
 from orbit.agent.domain.task_rows import TaskRows
-from orbit.agent.domain.usage_totals import UsageRow, UsageTotalsData
+from orbit.agent.domain.usage_totals import SpendFill, UsageRow, UsageTotalsData
 from orbit.agent.external import (
     sqlite_batches,
     sqlite_habitats,
@@ -232,6 +232,11 @@ class SqliteStore:
     async def record(self, row: UsageRow) -> None:
         message = f"Couldn't record the usage of a turn in the session {row.session_id} in"
         await self.run_or_raise(message, self.on_connection(sqlite_usage.record), row, write=True)
+
+    async def fill_spend(self, fill: SpendFill) -> UsageRow | None:
+        message = f"Couldn't record the earlier usage of the session {fill.session_id} in"
+        function = self.on_connection(sqlite_usage.fill_spend)
+        return await self.run_or_raise(message, function, fill, write=True)
 
     async def read_usage_totals(self, today_start: datetime) -> UsageTotalsData:
         message = "Couldn't add up the usage in"
