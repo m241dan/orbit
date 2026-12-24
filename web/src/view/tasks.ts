@@ -15,7 +15,7 @@ import { countNoun, shortenCommit, wordByCount } from "./wording";
 
 export type TaskStatus = NonNullable<TaskState["status"]>;
 
-export type Following = "following" | "held";
+export type Following = "following" | "held" | "picked";
 
 export const TASK_LIST_TITLE = "Task list";
 export const NEW_TASK_LABEL = "New task";
@@ -358,7 +358,7 @@ export function titleTaskList(
 ): string {
   const notes = [
     ...(holds.length > 0 ? [wordMergesHeld(holds)] : []),
-    ...(following === "held" ? [HELD_NOTE] : []),
+    ...(following === "following" ? [] : [HELD_NOTE]),
     ...(lane === null ? [] : [lane]),
   ];
   return [TASK_LIST_TITLE, ...notes].join(" · ");
@@ -371,7 +371,7 @@ export function wordTaskListSub(
   lane: string | null,
 ): string {
   const notes = [
-    ...(following === "held" ? [HELD_NOTE] : []),
+    ...(following === "following" ? [] : [HELD_NOTE]),
     ...(following === "following" && follows !== null ? [`following #${follows}`] : []),
     ...(lane === null ? [] : [lane]),
   ];

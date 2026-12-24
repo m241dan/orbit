@@ -180,7 +180,7 @@ test("enter shows the hidden panel on the selected task's tab, holding the list 
 
   expect(state.sidebar).toBe("shown");
   expect(state.panelView).toBe("work");
-  expect(state.taskList).toMatchObject({ highlighted: "8", following: "held" });
+  expect(state.taskList).toMatchObject({ highlighted: "8", following: "picked" });
 });
 
 test("enter with nothing selected changes nothing", () => {

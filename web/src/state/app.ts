@@ -1015,10 +1015,10 @@ function isSidebarWindowShown(state: AppState, window: SidebarWindow): boolean {
   return !covered && listPanelWindows(state.panelView).includes(window);
 }
 
-/** The highlighted row of a held task list shown, whose keys then come before the conversation's. */
+/** The highlighted row of a task list picked by a click and shown, whose keys then come before the conversation's. */
 export function findHeldTaskRow(state: AppState): string | null {
   const { following, highlighted } = state.taskList;
-  return following === "held" && isSidebarWindowShown(state, "tasks") ? highlighted : null;
+  return following === "picked" && isSidebarWindowShown(state, "tasks") ? highlighted : null;
 }
 
 /** The agents pane's highlighted row, while the pane shows. */
@@ -1972,7 +1972,7 @@ function clickTaskRow(state: AppState, id: string): AppState {
 function pickTaskRow(state: AppState, id: string): AppState {
   const { following, highlighted } = state.taskList;
   const clicked = clickTaskRow(state, id);
-  const editing = following === "held" && highlighted === id;
+  const editing = following === "picked" && highlighted === id;
   return editing ? openEditor(clicked, id === NEW_TASK_ROW ? null : id) : clicked;
 }
 
@@ -2030,7 +2030,7 @@ export function findFlowItem(
 }
 
 export function findMarkedTaskRow(state: SelectionSource): string | null {
-  if (state.taskList.following === "held") {
+  if (state.taskList.following === "picked") {
     return state.taskList.highlighted;
   }
   return state.flow.view === "flow" && findFlowItem(state) !== LANDED_SPOKE
@@ -2100,7 +2100,7 @@ function enterFlow(state: AppState): AppState {
     return state;
   }
   const selected = selectFlowTask({ ...state, sidebar: "shown" }, id);
-  return { ...selected, taskList: holdTaskList(selected.taskList) };
+  return { ...selected, taskList: clickTask(selected.taskList, id) };
 }
 
 function openWhy(state: AppState): AppState {

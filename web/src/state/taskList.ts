@@ -55,11 +55,11 @@ function findKeptRow(list: TaskList, keys: readonly string[]): number {
 }
 
 export function releaseTaskList(list: TaskList): TaskList {
-  return list.following === "held" ? { ...list, following: "following" } : list;
+  return list.following === "following" ? list : { ...list, following: "following" };
 }
 
 export function holdTaskList(list: TaskList): TaskList {
-  return list.following === "held" ? list : { ...list, following: "held" };
+  return list.following === "following" ? { ...list, following: "held" } : list;
 }
 
 export function moveTaskHighlight(
@@ -75,7 +75,7 @@ export function moveTaskHighlight(
 }
 
 export function clickTask(list: TaskList, id: string): TaskList {
-  return { ...list, following: "held", highlighted: id };
+  return { ...list, following: "picked", highlighted: id };
 }
 
 export function noteTaskList(list: TaskList, note: string | null): TaskList {

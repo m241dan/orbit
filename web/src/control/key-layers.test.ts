@@ -1,9 +1,10 @@
 import type { LinkState } from "../link/state";
-import { type AppState, INITIAL_STATE, PICKER_OPENED } from "../state/app";
+import { type AppState, INITIAL_STATE, PICKER_OPENED, reduce } from "../state/app";
 import { NOWHERE } from "../state/place";
 import { openTaskEditor } from "../state/taskEditor";
 import type { Binding } from "./bindings";
 import { type KeyControllers, listKeyLayers } from "./key-layers";
+import { TaskListControl } from "./task-keys";
 
 const URL = "wss://cp/";
 
@@ -96,7 +97,7 @@ test.each<[string, AppState]>([
 test.each<[string, AppState]>([
   [
     "a held task list",
-    { ...VIEWING, taskList: { ...VIEWING.taskList, following: "held", highlighted: "7" } },
+    { ...VIEWING, taskList: { ...VIEWING.taskList, following: "picked", highlighted: "7" } },
   ],
   ["a highlighted agent", { ...VIEWING, agentsPane: { ...VIEWING.agentsPane, highlighted: "a1" } }],
   ["the detail pane open", { ...VIEWING, detail: { kind: "open", note: null } }],
@@ -312,4 +313,46 @@ test("the nav's toggle is bound on the page, but not under a picker or a modal",
   expect(bound(PICKING_SESSIONS)).toBe(false);
   expect(bound({ ...VIEWING, picker: PICKER_OPENED })).toBe(false);
   expect(bound({ ...VIEWING, shortcuts: { kind: "open", filter: "" } })).toBe(false);
+});
+
+const CONVERSATION_KEYS = ["enter", "j", "k", "esc"];
+
+function routeTaskKeys(state: AppState): { readonly ran: string[]; readonly sent: number } {
+  const ran: string[] = [];
+  const sent: unknown[] = [];
+  const tasks = new TaskListControl({
+    desk: { send: (command) => sent.push(command) > 0 },
+    dispatch: (event) => ran.push(`tasks ${event.kind}`),
+    clipboard: { writeText: async () => {} },
+  });
+  const browsing = {
+    keys: (): readonly Binding[] =>
+      CONVERSATION_KEYS.map((key) => ({ key, run: () => ran.push(`browsing ${key}`) })),
+  };
+  const layers = listKeyLayers(state, () => {}, { ...CONTROLLERS, tasks, browsing });
+  for (const key of [...CONVERSATION_KEYS, "x", "a"]) {
+    layers
+      .flat()
+      .find((binding) => binding.key === key)
+      ?.run();
+  }
+  return { ran, sent: sent.length };
+}
+
+test("a list held by a scroll leaves enter, j, k and esc to the conversation, and x and a to nothing", () => {
+  const running: AppState = {
+    ...VIEWING,
+    conversation: {
+      ...VIEWING.conversation,
+      tasks: [{ id: "7", status: "running", task: { prompt: "Run it" } }],
+    },
+    taskList: { ...VIEWING.taskList, highlighted: "7" },
+  };
+  const held = reduce(running, { kind: "taskListHeld" });
+
+  expect(held.taskList.following).toBe("held");
+  expect(routeTaskKeys(held)).toEqual({
+    ran: CONVERSATION_KEYS.map((key) => `browsing ${key}`),
+    sent: 0,
+  });
 });

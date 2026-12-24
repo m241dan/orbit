@@ -151,7 +151,7 @@ test("a click in one list lets the other go", () => {
   const back = after(task, { kind: "agentClicked", id: "agent-1" });
 
   expect(task.agentsPane.highlighted).toBeNull();
-  expect(task.taskList.following).toBe("held");
+  expect(task.taskList.following).toBe("picked");
   expect(back.taskList.following).toBe("following");
   expect(back.agentsPane.highlighted).toBe("agent-1");
 });

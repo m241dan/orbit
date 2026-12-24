@@ -75,7 +75,7 @@ export function findFollowedTask(state: TaskRowsState): string | null {
 }
 
 function findFollowed(following: Following, shown: readonly TaskState[]): string | null {
-  if (following === "held") {
+  if (following !== "following") {
     return null;
   }
   const index = findActiveTask(shown);

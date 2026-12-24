@@ -272,7 +272,11 @@ then move the highlight, before the conversation's keys. A held list doesn't scr
 however the tasks change: it scrolls only to bring the highlight into view as the highlight moves,
 so a list scrolled away from its highlight stays where it is. `esc` lets go: the list follows
 again, scrolling to the active task at once, and `j`/`k` move through the conversation again. Scrolling the list's body yourself holds it too, by the mouse wheel over its rows,
-its scrollbar, touch or the keyboard, so rows scrolled to stay put as the tasks change: the list
+its scrollbar, touch or the keyboard, so rows scrolled to stay put as the tasks change, its title
+reading held, but gives it neither its keys nor a highlight: `j`/`k`, `enter` and `esc` still go
+to the conversation, and only a click on a row picks one for the list's keys, the list's
+`following` reading `held` after a scroll and `picked` after a click, which a scroll then leaves
+picked (`findHeldTaskRow` in `web/src/state/app.ts`). The list
 holds on each scroll of its body that something the user did backs, a wheel over it, a press on
 its scrollbar, a touch on it or a key that scrolls it, within a second before (or while the press
 or touch lasts), or a quarter of a second after, as Chrome may fire a wheel's scroll before the
@@ -283,7 +287,7 @@ scrolls to keep a row in view don't hold it, as it notes where each left its bod
 scrolling the panel body or another card's own body, such as a long Verification or Agents
 card's. The list's body is a different element on Work and on Reviews, so switching tabs moves
 these listeners onto the body drawn, and scrolling it holds the list on either tab. A click on
-the row a held list highlights edits its task, or adds one on the `New task` row, so a double
+the highlighted row of a list a click holds edits its task, or adds one on the `New task` row, so a double
 click edits too (`pickTaskRow` in `web/src/state/app.ts`). A click on a row's `⋯` menu never
 edits: it holds the list and highlights the row (`clickTaskRow`, handling its `taskClicked`). A
 click on a task's row lets go of an agent's row clicked, and a click on a conversation entry lets
@@ -294,6 +298,8 @@ the highlight is also [Flow](flow.md#selection)'s selection (`keepTaskList` in
 `web/src/state/taskList.ts`).
 
 ## On the held list
+
+These keys are bound while a click on a row holds the list, not while a scroll alone holds it.
 
 - `f` on a task that failed, gave up or stopped opens a modal titled by its id, `Why task 40
   failed` (`stopped` for a cancelled task), with its reason, a blank line and its details in full.

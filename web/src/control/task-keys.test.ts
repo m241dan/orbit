@@ -61,12 +61,12 @@ function press(tasks: TaskListControl, state: AppState, ...keys: string[]): void
 test("the list binds nothing while following, or held on no row", () => {
   const { tasks } = control();
   expect(tasks.keys(buildViewed({ highlighted: "12" }))).toEqual([]);
-  expect(tasks.keys(buildViewed({ following: "held" }))).toEqual([]);
+  expect(tasks.keys(buildViewed({ following: "picked" }))).toEqual([]);
 });
 
 test("a held list the hidden sidebar, the Checks tab or the open detail pane hides binds nothing", () => {
   const { tasks } = control();
-  const state = buildViewed({ following: "held", highlighted: "12" });
+  const state = buildViewed({ following: "picked", highlighted: "12" });
   expect(tasks.keys({ ...state, sidebar: "hidden" })).toEqual([]);
   expect(tasks.keys({ ...state, panelView: "checks" })).toEqual([]);
   expect(tasks.keys({ ...state, detail: { kind: "open", note: null } })).toEqual([]);
@@ -74,7 +74,7 @@ test("a held list the hidden sidebar, the Checks tab or the open detail pane hid
 
 test("the list held on a row moves, explains, narrows and lets go", () => {
   const { tasks, events } = control();
-  const state = buildViewed({ following: "held", highlighted: "12" });
+  const state = buildViewed({ following: "picked", highlighted: "12" });
   expect(described(tasks, state).filter(([, description]) => description)).toEqual([
     ["enter", "Edit"],
     ["a", "Accept"],
@@ -147,7 +147,7 @@ function holding(list: Partial<TaskList>): AppState {
     { id: "12", status: "draft" as const, task: { prompt: "Draft it" } },
     { id: "7", status: "running" as const, task: { prompt: "Run it" } },
   ];
-  const state = buildViewed({ following: "held", ...list });
+  const state = buildViewed({ following: "picked", ...list });
   return { ...state, conversation: { ...state.conversation, tasks } };
 }
 
@@ -185,6 +185,6 @@ test("enter edits the highlighted task, or a new one on the + new task row", () 
 
 test("the key the Accept buttons name is the one the held list binds to accept", () => {
   const { tasks } = control();
-  const state = buildViewed({ following: "held", highlighted: "12" });
+  const state = buildViewed({ following: "picked", highlighted: "12" });
   expect(described(tasks, state)).toContainEqual([ACCEPT_TASK_KEY, "Accept"]);
 });

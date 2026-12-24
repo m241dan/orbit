@@ -451,10 +451,10 @@ Flow, the task list and the conversation share the selection (decision 67):
   [task list](task-list.md), switching the right panel to the tab holding it, Work or Reviews,
   and widening the list to every lane if the lane it's narrowed to leaves the task out; the list
   shows that highlight while Flow shows, keeping its row in view, without being held.
-  `findMarkedTaskRow` decides the row the list marks: its highlight while it's held, else
+  `findMarkedTaskRow` decides the row the list marks: its highlight while a click holds it, else
   Flow's selection while Flow shows, else none.
 - `enter` shows the right panel, if `ctrl+b` hid it, and holds the task list on the selected
-  task's row.
+  task's row, as a click on it does.
 - Going back to the conversation marks the selected task's header entry, its latest, in the tab
   shown, when the tab shows one, as a click on it would.
 

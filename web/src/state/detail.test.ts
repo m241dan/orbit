@@ -96,7 +96,7 @@ test("clicking an entry lets go of the held task list and the agent highlighted"
   const state = viewing(read, notice);
   const holding = {
     ...state,
-    taskList: { ...state.taskList, following: "held" as const, highlighted: "7" },
+    taskList: { ...state.taskList, following: "picked" as const, highlighted: "7" },
     agentsPane: { ...state.agentsPane, highlighted: "agent-1" },
   };
   const clicked = after(holding, { kind: "entryMarked", id: 2 });
@@ -117,7 +117,7 @@ test("esc closes the open pane, keeping the mark; again, clears the mark", () =>
 });
 
 test("the open pane covers the sidebar, so a held list holds no row the keys act on", () => {
-  const held = after(onCall(), { kind: "taskListHeld" }, { kind: "taskMoved", by: 1 });
+  const held = after(onCall(), { kind: "taskClicked", id: "7" }, { kind: "taskMoved", by: 1 });
   const opened = after(held, "conversationEntered");
 
   expect(opened.detail.kind).toBe("open");
