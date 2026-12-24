@@ -18,7 +18,7 @@ from orbit.agent.domain.usage_totals import UsageTotalsData, usage_totals
 from orbit.agent.external.run_file import RunFile
 from orbit.cli import app
 from orbit.cli.joined import close_after
-from orbit.cli.status import NOT_RUNNING, _read_report, _Unreachable
+from orbit.cli.status import _read_report, _Unreachable
 from orbit.client import HandshakeRefused, messages
 from orbit.headless.exchange_progress import CLOSED
 from orbit.headless.status_report import StatusReport
@@ -161,7 +161,10 @@ def test_with_no_orbit_serve_running_it_says_so_and_exits_1() -> None:
     result = runner.invoke(app, ["status"])
 
     assert result.exit_code == 1
-    assert result.stderr == f"{NOT_RUNNING}\n"
+    assert result.stderr == (
+        "orbit status found no orbit serve running here; start one with orbit serve, or pass"
+        " --connect or --remote.\n"
+    )
     assert result.stdout == ""
 
 
@@ -195,7 +198,7 @@ def test_a_handshake_the_orbit_serve_found_refuses_exits_2_saying_why(
     async def refuses(*args: object) -> bool:
         raise HandshakeRefused("The server rejected the client certificate.")
 
-    monkeypatch.setattr("orbit.cli.joining.accepts", refuses)
+    monkeypatch.setattr("orbit.cli.finding.accepts", refuses)
     RunFile(state).write(URL, os.getpid())
 
     result = runner.invoke(app, ["status"])

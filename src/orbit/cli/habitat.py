@@ -5,6 +5,7 @@ import typer
 
 from orbit import __version__
 from orbit.cli.backend import resolve_workspace
+from orbit.cli.finding import Targets, word_no_serve
 from orbit.cli.joined import Asking, ask_joined, follow_joined
 from orbit.cli.options import ConfigDirOption, StateDirOption
 from orbit.headless.habitat_progress import (
@@ -17,7 +18,7 @@ from orbit.headless.habitat_progress import (
 )
 from orbit.headless.habitat_run import build_habitat, confirm_habitat, read_habitats
 
-NEEDS_SERVE = "orbit habitat needs a running orbit serve; start one with orbit serve."
+NO_SERVE = word_no_serve("orbit habitat", Targets.LOCAL_ONLY)
 CLIENT = f"orbit-habitat {__version__}"
 
 StatusWorkspaceArgument = Annotated[
@@ -68,7 +69,7 @@ def show_status(
     """
     name = None if workspace is None else _name_workspace(workspace)
     habitats = ask_joined(
-        Asking(ctx, state, config_dir, NEEDS_SERVE, CLIENT),
+        Asking(ctx, state, config_dir, NO_SERVE, CLIENT),
         read_habitats,
         name,
     )
@@ -95,7 +96,7 @@ def build(
     outcome = cast(
         Proven | Broken,
         follow_joined(
-            Asking(ctx, state, config_dir, NEEDS_SERVE, CLIENT),
+            Asking(ctx, state, config_dir, NO_SERVE, CLIENT),
             DETACHED,
             build_habitat,
             name,
@@ -122,7 +123,7 @@ def confirm(
     """
     name = _name_workspace(workspace or ".")
     ask_joined(
-        Asking(ctx, state, config_dir, NEEDS_SERVE, CLIENT),
+        Asking(ctx, state, config_dir, NO_SERVE, CLIENT),
         confirm_habitat,
         name,
         typer.echo,

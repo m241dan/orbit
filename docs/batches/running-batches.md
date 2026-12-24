@@ -10,6 +10,7 @@ covers:
   - src/orbit/headless/batch_progress.py
   - src/orbit/headless/exchange.py
   - src/orbit/headless/exchange_progress.py
+  - src/orbit/cli/finding.py
   - src/orbit/cli/joined.py
   - src/orbit/agent/application/batches.py
   - src/orbit/agent/application/session_places.py
@@ -22,7 +23,7 @@ covers:
 A batch runs on an `orbit serve`, which keeps it in its store, so it outlasts the command that
 started it and the server's restarts. `orbit batch start`, `status`, `stop`, `resume` and
 `delete` find the `orbit serve` running for this account, as `orbit overview` does, and join it; with none running
-they print `orbit batch needs a running orbit serve; start one with orbit serve.` and exit with
+they print `orbit batch found no orbit serve running here; start one with orbit serve.` and exit with
 status 1. An orbit running its backend in-process refuses batches: `A local orbit works on one repository; run orbit
 serve to run batches.`
 

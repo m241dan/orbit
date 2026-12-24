@@ -3,6 +3,7 @@ type: concept
 title: Finding the server
 description: How a frontend started here finds the orbit serve running on its state directory, over TLS too, and what it does with none.
 covers:
+  - src/orbit/cli/finding.py
   - src/orbit/cli/joining.py
   - src/orbit/client/probe.py
   - src/orbit/agent/external/run_file.py

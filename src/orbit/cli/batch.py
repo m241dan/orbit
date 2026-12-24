@@ -14,6 +14,7 @@ from orbit.agent.api import (
     read_path_facts,
 )
 from orbit.cli.errors import exit_on, fail, refuse
+from orbit.cli.finding import Targets, word_no_serve
 from orbit.cli.joined import Asking, Job, ask_joined, follow_joined
 from orbit.cli.options import ConfigDirOption, StateDirOption
 from orbit.headless.batch_progress import DETACHED, Finished, Started, word_accepted
@@ -72,7 +73,7 @@ REPOS_TEMPLATE = """\
 # https://github.com/me/other-project.git
 """
 BATCH_EXISTS = "{path} exists; give another file, or edit that one."
-NEEDS_SERVE = "orbit batch needs a running orbit serve; start one with orbit serve."
+NO_SERVE = word_no_serve("orbit batch", Targets.LOCAL_ONLY)
 FOLLOW_NEEDS_NAME = "Name the batch to follow: orbit batch status NAME --follow."
 CLIENT = f"orbit-batch {__version__}"
 CHECK_FAILED_EXIT = 1
@@ -163,7 +164,7 @@ def start(
     isn't TOML, and 130 when Ctrl+C stops following; the batch carries on.
     """
     spec = drop_repeats(*_read_checked_spec(file))
-    asking = Asking(ctx, state, config_dir, NEEDS_SERVE, CLIENT)
+    asking = Asking(ctx, state, config_dir, NO_SERVE, CLIENT)
     if follow:
         _follow(asking, start_and_follow, spec, typer.echo)
     outcome = cast(Started | BatchUpdate, ask_joined(asking, start_batch, spec))
@@ -190,7 +191,7 @@ def status(
     """
     if follow:
         _follow_status(ctx, name, state, config_dir)
-    batches = ask_joined(Asking(ctx, state, config_dir, NEEDS_SERVE, CLIENT), read_batches)
+    batches = ask_joined(Asking(ctx, state, config_dir, NO_SERVE, CLIENT), read_batches)
     if name is None:
         lines = word_batches(batches)
     else:
@@ -266,7 +267,7 @@ def _change(
     command: StopBatch | ResumeBatch | DeleteBatch,
 ) -> None:
     ask_joined(
-        Asking(ctx, state, config_dir, NEEDS_SERVE, CLIENT),
+        Asking(ctx, state, config_dir, NO_SERVE, CLIENT),
         change_batch,
         command,
     )
@@ -288,7 +289,7 @@ def _follow_status(
     if name is None:
         refuse(FOLLOW_NEEDS_NAME)
     _follow(
-        Asking(ctx, state, config_dir, NEEDS_SERVE, CLIENT),
+        Asking(ctx, state, config_dir, NO_SERVE, CLIENT),
         read_and_follow,
         name,
         typer.echo,

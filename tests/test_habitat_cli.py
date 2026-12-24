@@ -11,7 +11,7 @@ from typer.testing import CliRunner, Result
 
 from orbit.agent.external.run_file import RunFile
 from orbit.cli import app
-from orbit.cli.habitat import NEEDS_SERVE
+from orbit.cli.habitat import NO_SERVE
 from orbit.headless.exchange_progress import CLOSED
 from orbit.headless.habitat_progress import CONFIRMED, DETACHED, Proven
 from orbit.protocol import (
@@ -89,7 +89,7 @@ class Joined:
 @pytest.fixture
 def joined(monkeypatch: pytest.MonkeyPatch, state: Path, token_file: Path) -> Joined:
     fake = Joined(FakeConnection({Attach: viewing_habitat(PROVEN)}))
-    monkeypatch.setattr("orbit.cli.joining.accepts", fake.accepts)
+    monkeypatch.setattr("orbit.cli.finding.accepts", fake.accepts)
     monkeypatch.setattr("orbit.cli.joined.joined_client", fake.joined_client)
     RunFile(state).write(URL, os.getpid(), None)
     return fake
@@ -126,7 +126,7 @@ def test_status_without_a_running_orbit_serve_exits_1_saying_so() -> None:
     result = _habitat("status")
 
     assert result.exit_code == 1
-    assert result.stderr.strip() == NEEDS_SERVE
+    assert result.stderr.strip() == NO_SERVE
 
 
 def test_build_refused_says_why_and_exits_1(joined: Joined) -> None:

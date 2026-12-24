@@ -9,7 +9,7 @@ import orbit.web
 from orbit import __version__
 from orbit.agent.api import resolve_config_dir
 from orbit.cli.errors import exit_on, refuse
-from orbit.cli.joined import Seeking, find_named_or_local
+from orbit.cli.finding import Seeking, Targets, find_control_plane, word_no_serve
 from orbit.cli.joining import ClientFiles, Joining, check_joining, joining_for
 from orbit.cli.options import (
     AllowHostOption,
@@ -30,7 +30,7 @@ from orbit.web.rules import parse_listen
 
 BUILT_ASSETS = Path(orbit.web.__file__).parent / "assets"
 
-NO_SERVE = "No orbit serve is running here; start one, or pass --connect or --remote."
+NO_SERVE = word_no_serve("orbit web", Targets.LOCAL_OR_NAMED)
 
 
 def start_web(
@@ -63,7 +63,7 @@ def start_web(
         ClientFiles(token_file, ca, cert, key),
         messages.LOCAL_TOKEN_REFUSED_JOIN_ONLY,
     )
-    found = find_named_or_local(ctx, state, user_config, seeking)
+    found = find_control_plane(ctx, state, user_config, seeking)
     if found is None:
         refuse(NO_SERVE)
     joining = joining_for(ctx, found.files, user_config, None)

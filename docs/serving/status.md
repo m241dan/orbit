@@ -4,6 +4,7 @@ title: Checking on a server
 description: What orbit status says a running control plane is doing, as text or JSON, and the control-plane stream it watches.
 covers:
   - src/orbit/cli/status.py
+  - src/orbit/cli/finding.py
   - src/orbit/headless/status_progress.py
   - src/orbit/headless/status_report.py
   - src/orbit/headless/status_run.py
@@ -47,7 +48,8 @@ and `sessions`, each with `id`, `name`, `active`, `state`, `waiting_for_coder`,
 `coder_position`, `paused_until`, `paused_for`, `paused_runtime` and `paused_needs`), `agents` (each with `workspace`,
 `workspace_label`, `session`, `agent_id`, `role` and `task_id`) and `usage` (`today` and
 `lifetime`, each with `tokens`, `cost_usd` and `credits`). It exits with status 0 once it has printed; 1
-when no `orbit serve` is running here, saying `No orbit serve is running for this account.`; and
+when no `orbit serve` is running here, saying `orbit status found no orbit serve running here; start one with orbit serve, or pass
+--connect or --remote.`; and
 2 when the control plane can't be asked, saying why: a connection, TLS or credential error, with
 its message from [TLS and connection errors](connection-errors.md) (a token refused says `The control plane
 refused the token.`), a server that can't be reached (`Can't reach orbit at <url>.`), is shutting

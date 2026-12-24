@@ -10,7 +10,7 @@ from typer.testing import CliRunner, Result
 
 from orbit.agent.external.run_file import RunFile
 from orbit.cli import app
-from orbit.cli.batch import FOLLOW_NEEDS_NAME, NEEDS_SERVE
+from orbit.cli.batch import FOLLOW_NEEDS_NAME, NO_SERVE
 from orbit.headless.batch_progress import DETACHED, Finished
 from orbit.headless.batch_status import word_batch
 from orbit.headless.exchange_progress import CLOSED
@@ -100,7 +100,7 @@ class Joined:
 @pytest.fixture
 def joined(monkeypatch: pytest.MonkeyPatch, state: Path, token_file: Path) -> Joined:
     fake = Joined(FakeConnection({Hello: greeting}))
-    monkeypatch.setattr("orbit.cli.joining.accepts", fake.accepts)
+    monkeypatch.setattr("orbit.cli.finding.accepts", fake.accepts)
     monkeypatch.setattr("orbit.cli.joined.joined_client", fake.joined_client)
     RunFile(state).write(URL, os.getpid(), None)
     return fake
@@ -109,13 +109,13 @@ def joined(monkeypatch: pytest.MonkeyPatch, state: Path, token_file: Path) -> Jo
 def test_start_without_a_running_orbit_serve_exits_1_saying_so(batch_file: Path) -> None:
     result = _batch("start", str(batch_file))
     assert result.exit_code == 1
-    assert result.stderr.strip() == NEEDS_SERVE
+    assert result.stderr.strip() == NO_SERVE
 
 
 def test_status_without_a_running_orbit_serve_exits_1_saying_so() -> None:
     result = _batch("status")
     assert result.exit_code == 1
-    assert result.stderr.strip() == NEEDS_SERVE
+    assert result.stderr.strip() == NO_SERVE
 
 
 def test_start_sends_the_checked_batch_and_exits_0_once_accepted(
@@ -348,4 +348,4 @@ def test_deleting_a_running_batch_says_to_stop_it_first_and_exits_1(joined: Join
 def test_stop_without_a_running_orbit_serve_exits_1_saying_so() -> None:
     result = _batch("stop", "bug-sweep")
     assert result.exit_code == 1
-    assert result.stderr.strip() == NEEDS_SERVE
+    assert result.stderr.strip() == NO_SERVE

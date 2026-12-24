@@ -8,18 +8,9 @@ from typing import Protocol
 import typer
 
 from orbit.agent.api import resolve_config_dir, resolve_state_dir
-from orbit.cli.errors import exit_on, fail, read_configured
-from orbit.cli.joining import (
-    LOCAL_ERRORS,
-    ClientFiles,
-    Discovered,
-    discover_control_plane,
-    joined_client,
-    joining_for,
-    named_target,
-    refuse_state_dir,
-)
-from orbit.client import HandshakeRefused, TokenRejected, messages
+from orbit.cli.errors import fail
+from orbit.cli.finding import FoundControlPlane, find_local_control_plane
+from orbit.cli.joining import joined_client, joining_for
 from orbit.headless.exchange import Connection
 from orbit.headless.exchange_progress import INTERRUPTED_EXIT, Failed
 from orbit.protocol import Link
@@ -39,12 +30,12 @@ type Job[T, *Ts] = Callable[[Connection, Link, str, *Ts], Awaitable[T | Failed]]
 @dataclass(frozen=True)
 class Asking:
     """Where and as whom a command asks: the running orbit serve found from ``ctx``, ``state``
-    and ``config_dir``, saying ``needs_serve`` when there's none, as the client ``client``."""
+    and ``config_dir``, saying ``no_serve`` when there's none, as the client ``client``."""
 
     ctx: typer.Context
     state: Path | None
     config_dir: Path | None
-    needs_serve: str
+    no_serve: str
     client: str
 
 
@@ -64,7 +55,7 @@ def follow_joined[T, *Ts](asking: Asking, detached: str, job: Job[T, *Ts], *args
 
 
 def _join_for(asking: Asking) -> Joined:
-    return join(asking.ctx, asking.state, asking.config_dir, asking.needs_serve)
+    return join(asking.ctx, asking.state, asking.config_dir, asking.no_serve)
 
 
 def _settle[T](outcome: T | Failed) -> T:
@@ -73,73 +64,18 @@ def _settle[T](outcome: T | Failed) -> T:
     return outcome
 
 
-def join(
-    ctx: typer.Context, state: Path | None, config_dir: Path | None, needs_serve: str
-) -> Joined:
+def join(ctx: typer.Context, state: Path | None, config_dir: Path | None, no_serve: str) -> Joined:
     user_config = resolve_config_dir(config_dir, os.environ)
-    found = find_local_orbit(resolve_state_dir(state, os.environ), user_config)
+    found = find_local_control_plane(resolve_state_dir(state, os.environ), user_config)
     if found is None:
-        fail(needs_serve)
+        fail(no_serve)
     return join_found(ctx, found, user_config)
 
 
-def join_found(ctx: typer.Context, found: Discovered, config_dir: Path) -> Joined:
+def join_found(ctx: typer.Context, found: FoundControlPlane, config_dir: Path) -> Joined:
     """The client joined to the ``found`` control plane; exits with status 2 as
     :func:`joined_client` does."""
     return joined_client(found.url, joining_for(ctx, found.files, config_dir, None))
-
-
-@dataclass(frozen=True)
-class Seeking:
-    """Which control plane a command seeks: the one ``connect`` or ``remote`` names, showing it
-    ``given``, or else the orbit serve running here, saying ``token_refused`` if it turns the
-    token away."""
-
-    connect: str | None
-    remote: str | None
-    given: ClientFiles
-    token_refused: str
-
-
-def find_named_or_local(
-    ctx: typer.Context, state: Path | None, config_dir: Path, seeking: Seeking
-) -> Discovered | None:
-    """The control plane ``seeking`` names, or else the orbit serve running on the ``state``
-    directory; none if it names none and none is running. Exits with status 2 as
-    :func:`named_target` and :func:`find_running_orbit` do, or if --state-dir was given beside
-    --connect or --remote."""
-    target = named_target(seeking.connect, seeking.remote, config_dir, seeking.given)
-    if target is None:
-        local_state = resolve_state_dir(state, os.environ)
-        return find_running_orbit(local_state, config_dir, seeking.given, seeking.token_refused)
-    refuse_state_dir(ctx, target.flag)
-    return Discovered(target.url, target.files)
-
-
-def find_local_orbit(state: Path, config_dir: Path) -> Discovered | None:
-    """The orbit serve running on the ``state`` directory, joined with the default client files;
-    none if there's none. Exits with status 2 as :func:`find_running_orbit` does."""
-    return find_running_orbit(
-        state, config_dir, ClientFiles(), messages.LOCAL_TOKEN_REFUSED_JOIN_ONLY
-    )
-
-
-def find_running_orbit(
-    state: Path,
-    config_dir: Path,
-    given: ClientFiles,
-    token_refused: str,
-) -> Discovered | None:
-    """The orbit serve running on the ``state`` directory, joined with the ``given`` files; none
-    if there's none. Exits with status 2 if the token, the user config, the CA or the client
-    certificate can't be used, the control plane turns the token away, saying
-    ``token_refused`` with the token's path, or refuses the handshake."""
-    refused = token_refused.format(path=given.token_path(config_dir))
-    with (
-        exit_on(TokenRejected, message=lambda _: refused),
-        exit_on(HandshakeRefused, *LOCAL_ERRORS),
-    ):
-        return read_configured(lambda: discover_control_plane(state, given, config_dir))
 
 
 def follow_detaching[T](client: Joined, following: Awaitable[T], detached: str) -> T:

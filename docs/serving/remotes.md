@@ -5,6 +5,7 @@ description: The [remotes.<name>] tables of your config.toml, and --remote, by w
 covers:
   - src/orbit/agent/domain/remotes.py
   - src/orbit/agent/external/user_config.py
+  - src/orbit/cli/finding.py
   - src/orbit/cli/joining.py
 ---
 

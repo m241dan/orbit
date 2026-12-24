@@ -7,7 +7,8 @@ import typer
 from orbit import __version__
 from orbit.agent.api import resolve_config_dir
 from orbit.cli.errors import exit_on, fail
-from orbit.cli.joined import Joined, Seeking, close_after, find_named_or_local, join_found
+from orbit.cli.finding import Seeking, Targets, find_control_plane, word_no_serve
+from orbit.cli.joined import Joined, close_after, join_found
 from orbit.cli.joining import ClientFiles
 from orbit.cli.options import (
     CaOption,
@@ -27,7 +28,7 @@ from orbit.headless.status_run import read_status
 
 STATUS_WAIT = timedelta(seconds=10)
 
-NOT_RUNNING = "No orbit serve is running for this account."
+NO_SERVE = word_no_serve("orbit status", Targets.LOCAL_OR_NAMED)
 
 CLIENT = f"orbit-status {__version__}"
 
@@ -58,9 +59,9 @@ def status(
     seeking = Seeking(
         connect, remote, ClientFiles(token_file, ca, cert, key), messages.TOKEN_REFUSED
     )
-    found = find_named_or_local(ctx, state, user_config, seeking)
+    found = find_control_plane(ctx, state, user_config, seeking)
     if found is None:
-        fail(NOT_RUNNING)
+        fail(NO_SERVE)
     client = join_found(ctx, found, user_config)
     with exit_on(_Unreachable):
         report = asyncio.run(close_after(client, _read_report(client, found.url, STATUS_WAIT)))

@@ -224,7 +224,7 @@ class Plane:
 @pytest.fixture
 def plane(monkeypatch: pytest.MonkeyPatch, state: Path) -> Plane:
     fake = Plane()
-    monkeypatch.setattr("orbit.cli.joining.accepts", fake.accepts)
+    monkeypatch.setattr("orbit.cli.finding.accepts", fake.accepts)
     RunFile(state).write(URL, os.getpid(), None)
     return fake
 
@@ -242,7 +242,10 @@ def test_web_relays_to_the_orbit_serve_running_here_with_its_files(
 def test_web_with_no_orbit_serve_running_exits(recording: Relay, assets: Path) -> None:
     result = runner.invoke(app, web(assets))
     assert result.exit_code == 2
-    assert result.stderr == f"{NO_SERVE}\n"
+    assert result.stderr == (
+        "orbit web found no orbit serve running here; start one with orbit serve, or pass"
+        " --connect or --remote.\n"
+    )
     assert recording.configs == []
 
 

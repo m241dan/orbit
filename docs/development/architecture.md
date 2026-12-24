@@ -144,12 +144,14 @@ a frontend  ──Command──▶  orbit.protocol.Session  ──▶  orbit.age
   `Failed` and stops the pump however it ends; `exchange_progress` is Domain, what those make of the catalog (`pick_catalog`, given the
   hello id), a command's answer (`pick_answer`, accepted with its id or `pick_refusal`), a refusal, the link failing or the events ending, with the one `Failed` that
   `overview_progress` uses too, and the interrupted exit code 130. On the CLI's side,
-  `orbit.cli.joined` finds the running serve (`find_running_orbit`, given the client files and
-  what a refused token says, and `find_local_orbit`, with the default files, which `orbit
-  overview` uses too), or the control plane `--connect` or `--remote` names, refusing
-  `--state-dir` beside them, else the running serve (`find_named_or_local`, as a `Seeking` says,
-  for `orbit status` and `orbit web`), joins what it found (`join_found`, which `join`, saying the
-  command's own `NEEDS_SERVE`, `orbit status` and `orbit overview` use), closes the client after
+  `orbit.cli.finding` finds a control plane: the serve running here
+  (`find_local_control_plane`, given the client files and what a refused token says, or the
+  default files, as `join` and `orbit overview` use), the one `--connect` or `--remote` names
+  (`find_named_control_plane`), or either (`find_control_plane`, as a `Seeking` says, refusing
+  `--state-dir` beside the named one, for `orbit status` and `orbit web`), and words finding none
+  once (`word_no_serve`, given the command and whether `--connect` and `--remote` apply).
+  `orbit.cli.joined` joins what was found (`join_found`, which `join`, saying the command's own
+  `NO_SERVE`, `orbit status` and `orbit overview` use), closes the client after
   (`close_after`), fails with status 1 (`fail`) and detaches on Ctrl+C with status 130
   (`follow_detaching`), for `orbit batch`, `orbit habitat`, `orbit status` and `orbit overview`
   alike. Each of
@@ -174,15 +176,15 @@ a frontend  ──Command──▶  orbit.protocol.Session  ──▶  orbit.age
   `maintenance` for `version`, `db` and `token`), with `backend` wiring the adapters for serve
   and an in-process backend alike, `config_text` how
   `orbit config show` prints the configuration and the skill map, `options` the options they share and `errors` how
-  they exit; `joining` how a frontend reaches a control plane, the one it was asked to join or
-  the one `discover_control_plane` finds running here, with the token or client certificate it
-  shows it; `served` the workspaces `orbit serve` serves, added with `--add` or cloned while
+  they exit; `finding` which control plane a frontend joins, the one it was asked to join or
+  the one `find_local_control_plane` finds running here; `joining` how it connects to it, with
+  the token or client certificate it shows it; `served` the workspaces `orbit serve` serves, added with `--add` or cloned while
   it's served; `telemetry` starting the telemetry the user config asks for and stopping it on
   exit; and `runtimes` the runtimes agents run on, by name, and the launchers a workspace's
   enabled roles need, once each executable is found on `PATH` and recent enough; its `__init__` registers the commands on the app. `orbit status` joins a control
   plane through an `orbit.client.WebSocketSession`, on an event
   loop of its own. `orbit overview` hands `orbit.headless`'s workflow the session of the `orbit
-  serve` that `discover_control_plane` finds, or else of the backend it builds in-process, on
+  serve` that `find_local_control_plane` finds, or else of the backend it builds in-process, on
   its own thread through `ThreadedSession`.
 
 These rules are enforced by `lint-imports` (see `[tool.importlinter]` in `pyproject.toml`, and

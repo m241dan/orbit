@@ -7,23 +7,16 @@ import typer
 from typer.core import TyperCommand
 
 from orbit.agent.external.run_file import RunFile
-from orbit.cli.joined import (
-    Asking,
-    Seeking,
-    ask_joined,
-    find_named_or_local,
-    follow_joined,
-    join_found,
-)
-from orbit.cli.joining import ClientFiles, Discovered, Joining
-from orbit.client import messages
+from orbit.cli.finding import FoundControlPlane
+from orbit.cli.joined import Asking, ask_joined, follow_joined, join_found
+from orbit.cli.joining import ClientFiles, Joining
 from orbit.headless.exchange import Connection
 from orbit.headless.exchange_progress import Failed
 from orbit.protocol import Link
 from tests.overview_fakes import FakeConnection
 from tests.server_fakes import URL
 
-NEEDS_SERVE = "Start orbit serve."
+NO_SERVE = "Start orbit serve."
 CLIENT = "orbit-test 1.0"
 DETACHED = "Detached."
 
@@ -42,7 +35,7 @@ def connection(monkeypatch: pytest.MonkeyPatch, state: Path, token_file: Path) -
     def joined_client(url: str, joining: Any) -> FakeConnection:
         return fake
 
-    monkeypatch.setattr("orbit.cli.joining.accepts", accepts)
+    monkeypatch.setattr("orbit.cli.finding.accepts", accepts)
     monkeypatch.setattr("orbit.cli.joined.joined_client", joined_client)
     RunFile(state).write(URL, os.getpid(), None)
     return fake
@@ -50,7 +43,7 @@ def connection(monkeypatch: pytest.MonkeyPatch, state: Path, token_file: Path) -
 
 @pytest.fixture
 def asking(state: Path) -> Asking:
-    return Asking(typer.Context(TyperCommand("test")), state, None, NEEDS_SERVE, CLIENT)
+    return Asking(typer.Context(TyperCommand("test")), state, None, NO_SERVE, CLIENT)
 
 
 type Asked = tuple[object, object, str]
@@ -103,7 +96,7 @@ def test_asking_without_a_running_orbit_serve_exits_1_saying_so(
     with pytest.raises(typer.Exit) as exited:
         ask_joined(asking, answer)
     assert exited.value.exit_code == 1
-    assert capsys.readouterr().err.strip() == NEEDS_SERVE
+    assert capsys.readouterr().err.strip() == NO_SERVE
 
 
 def test_following_gives_the_job_the_client_as_connection_and_link_and_closes_the_client(
@@ -141,62 +134,6 @@ def test_following_interrupted_detaches_exiting_130_and_closes_the_client(
     assert connection.closed
 
 
-def seek_named(given: ClientFiles) -> Seeking:
-    return Seeking(URL, None, given, messages.TOKEN_REFUSED)
-
-
-SEEKING_LOCAL = Seeking(None, None, ClientFiles(), messages.TOKEN_REFUSED)
-
-
-def test_a_named_target_is_found_without_discovering_the_local_serve(
-    monkeypatch: pytest.MonkeyPatch, config_dir: Path, tmp_path: Path
-) -> None:
-    def discover(*args: object) -> Discovered:
-        raise AssertionError("discovered the local serve")
-
-    monkeypatch.setattr("orbit.cli.joined.discover_control_plane", discover)
-    given = ClientFiles(token_file=tmp_path / "token")
-    ctx = typer.Context(TyperCommand("test"))
-
-    assert find_named_or_local(ctx, None, config_dir, seek_named(given)) == Discovered(URL, given)
-
-
-def test_a_named_target_beside_the_state_dir_exits_2_saying_so(
-    monkeypatch: pytest.MonkeyPatch,
-    config_dir: Path,
-    state: Path,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    def is_option_given(ctx: typer.Context, name: str) -> bool:
-        return name == "state"
-
-    monkeypatch.setattr("orbit.cli.joining.is_option_given", is_option_given)
-    ctx = typer.Context(TyperCommand("test"))
-
-    with pytest.raises(typer.Exit) as exited:
-        find_named_or_local(ctx, state, config_dir, seek_named(ClientFiles()))
-    assert exited.value.exit_code == 2
-    assert "can't go with --connect" in capsys.readouterr().err
-
-
-def test_without_a_named_target_the_local_serve_is_found(
-    connection: FakeConnection, config_dir: Path, state: Path
-) -> None:
-    ctx = typer.Context(TyperCommand("test"))
-
-    found = find_named_or_local(ctx, state, config_dir, SEEKING_LOCAL)
-
-    assert found is not None and found.url == URL
-
-
-def test_without_a_named_target_or_a_running_serve_none_is_found(
-    config_dir: Path, state: Path
-) -> None:
-    ctx = typer.Context(TyperCommand("test"))
-
-    assert find_named_or_local(ctx, state, config_dir, SEEKING_LOCAL) is None
-
-
 def test_joining_found_joins_its_url_showing_its_files(
     monkeypatch: pytest.MonkeyPatch, config_dir: Path, tmp_path: Path
 ) -> None:
@@ -212,7 +149,9 @@ def test_joining_found_joins_its_url_showing_its_files(
     ca = tmp_path / "ca.pem"
 
     client = join_found(
-        typer.Context(TyperCommand("test")), Discovered(URL, ClientFiles(token, ca)), config_dir
+        typer.Context(TyperCommand("test")),
+        FoundControlPlane(URL, ClientFiles(token, ca)),
+        config_dir,
     )
 
     assert client is fake

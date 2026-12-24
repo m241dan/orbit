@@ -8,6 +8,7 @@ covers:
   - src/orbit/headless/habitat_run.py
   - src/orbit/headless/exchange.py
   - src/orbit/headless/exchange_progress.py
+  - src/orbit/cli/finding.py
   - src/orbit/cli/joined.py
 ---
 
@@ -102,7 +103,7 @@ refusal, as when nothing awaits or the change was replaced meanwhile, prints its
 ## How it's built
 
 `orbit.cli.habitat` is the Entry: it finds the running orbit serve, joins it and prints, through
-`orbit.cli.joined`, which `orbit batch` shares.
+`orbit.cli.finding` and `orbit.cli.joined`, which `orbit batch` shares.
 `orbit.headless.habitat_run` holds the workflows over the `Connection` port, `read_habitats`,
 `build_habitat` and `confirm_habitat`, greeting as `orbit-habitat <version>` and sending its
 `Hello`, `Attach`es, `BuildHabitat` and `ConfirmHabitat` as `habitat-hello`, `habitat-attach`,

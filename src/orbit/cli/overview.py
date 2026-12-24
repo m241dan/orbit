@@ -11,8 +11,8 @@ from orbit import __version__
 from orbit.agent.api import list_tracked_files, resolve_config_dir, resolve_state_dir
 from orbit.cli.backend import Backend, Directories, open_backend, resolve_workspace, run_in_process
 from orbit.cli.errors import fail, refuse
-from orbit.cli.joined import Closing, find_local_orbit, join_found
-from orbit.cli.joining import Discovered
+from orbit.cli.finding import FoundControlPlane, find_local_control_plane
+from orbit.cli.joined import Closing, join_found
 from orbit.cli.options import ConfigDirOption, StateDirOption, WorkspaceOption
 from orbit.execution.threads import ThreadedSession
 from orbit.headless.bundle_progress import Bundling
@@ -77,7 +77,7 @@ def update(
     state_dir = resolve_state_dir(state, os.environ)
     root = resolve_workspace(workspace)
     bundling = choose_bundling(_is_bundled(root), no_bundle, convert_docs)
-    found = find_local_orbit(state_dir, user_config)
+    found = find_local_control_plane(state_dir, user_config)
     if found is None:
         outcome = _run_here(Directories(root, state_dir, user_config), bundling)
     else:
@@ -93,7 +93,7 @@ def _is_bundled(root: Path) -> bool:
 
 
 def _write_handed_off(
-    ctx: typer.Context, found: Discovered, config_dir: Path, root: Path, bundling: Bundling
+    ctx: typer.Context, found: FoundControlPlane, config_dir: Path, root: Path, bundling: Bundling
 ) -> Outcome:
     refusal = refuse_handing(bundling)
     if refusal is not None:
