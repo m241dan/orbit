@@ -27,6 +27,10 @@ queue for one landing or one batch, which may be any number of triggers, of any 
 filling until they have all ended. The shipped lens reviewers review by lens this way, as a
 project's own roles can (see [Findings](findings.md)).
 
+A saved session keeps each booking: the review's job, its batch and the template its prompt
+renders from. One saved with only a job or only a batch opens as it was saved, and is forgotten,
+as any booking is, once its batch has closed and its task can't run again.
+
 ## What a review names
 
 A task booked as a review names the tasks it reviews, by id, in its `reviewed`: the task that

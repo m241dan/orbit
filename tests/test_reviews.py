@@ -1115,6 +1115,11 @@ def test_a_booking_is_kept_while_its_batch_lives_a_hold_needs_it_or_its_task_cou
     assert bookings == (frozenset({"6"}) if kept else frozenset())
 
 
+def test_a_booking_without_a_job_is_kept_only_while_its_batch_lives_or_its_task_could_run() -> None:
+    bookings = kept_bookings({"6": "batch-2", "7": "batch-3"}, {}, ("7",), (), ("batch-3",))
+    assert bookings == frozenset({"7"})
+
+
 @pytest.mark.parametrize(
     ("filling", "groups", "finished", "picked"),
     [

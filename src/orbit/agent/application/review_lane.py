@@ -140,11 +140,44 @@ _ENDED_FINDINGS: Mapping[TaskEnding, str] = {
 }
 
 
-class _Booking:
+class _PendingBooking:
     def __init__(self, job: ReviewJob, cause: Span, batch: str | None = None) -> None:
         self.job = job
         self.cause = cause
         self.batch = batch
+
+
+@dataclass(frozen=True)
+class _Booking:
+    job: ReviewJob | None = None
+    batch: str | None = None
+    template: ReviewTemplate | None = None
+    cause: Span | None = None
+    tally: ReviewTally | None = None
+    shown_job: ReviewJob | None = None
+
+
+_NOT_BOOKED = _Booking()
+
+
+def _load_bookings(snapshot: LaneSnapshot) -> dict[str, _Booking]:
+    tasks = dict.fromkeys([*snapshot.batches, *snapshot.jobs, *snapshot.templates])
+    return {
+        task_id: _Booking(
+            job=snapshot.jobs.get(task_id),
+            batch=snapshot.batches.get(task_id),
+            template=_drop_diff_of(snapshot.templates.get(task_id)),
+        )
+        for task_id in tasks
+    }
+
+
+def _drop_diff_of(template: ReviewTemplate | None) -> ReviewTemplate | None:
+    return None if template is None else replace(template, values=drop_diff(template.values))
+
+
+def _clear_booking(booking: _Booking) -> _Booking:
+    return replace(booking, job=None, batch=None)
 
 
 @dataclass(frozen=True)
@@ -188,12 +221,7 @@ class ReviewLane:
         self.planner = planner
         self._hooks = hooks
         self._publish = desk.publish
-        self._job_by_review: dict[str, ReviewJob] = {}
-        self._batch_by_review: dict[str, str] = {}
-        self._template_by_review: dict[str, ReviewTemplate] = {}
-        self._cause_by_review: dict[str, Span] = {}
-        self._tally_by_review: dict[str, ReviewTally] = {}
-        self._shown_job_by_review: dict[str, ReviewJob | None] = {}
+        self._bookings: dict[str, _Booking] = {}
         self._group_by_batch: dict[str, ReviewGroup] = {}
         self._severity_by_task: dict[str, Severity] = {}
         self._batches_finishing: set[str] = set()
@@ -221,12 +249,28 @@ class ReviewLane:
     def snapshot(self) -> LaneSnapshot:
         return LaneSnapshot(
             planner=self.planner.snapshot(),
-            jobs=dict(self._job_by_review),
-            batches=dict(self._batch_by_review),
-            templates=dict(self._template_by_review),
+            jobs=self._list_jobs(),
+            batches=self._list_batches(),
+            templates={t: b.template for t, b in self._bookings.items() if b.template is not None},
             groups=dict(self._group_by_batch),
             severities=dict(self._severity_by_task),
         )
+
+    def _list_jobs(self) -> dict[str, ReviewJob]:
+        return {t: b.job for t, b in self._bookings.items() if b.job is not None}
+
+    def _list_batches(self) -> dict[str, str]:
+        return {t: b.batch for t, b in self._bookings.items() if b.batch is not None}
+
+    def _find_booking(self, task_id: str) -> _Booking:
+        return self._bookings.get(task_id, _NOT_BOOKED)
+
+    def _change(self, task_id: str, change: Callable[[_Booking], _Booking]) -> None:
+        booking = change(self._find_booking(task_id))
+        if booking == _NOT_BOOKED:
+            self._bookings.pop(task_id, None)
+        else:
+            self._bookings[task_id] = booking
 
     @property
     def running(self) -> bool:
@@ -243,7 +287,8 @@ class ReviewLane:
         review = self.runner.current
         if review is None or not self._is_review(review):
             return None
-        job = self._shown_job_by_review.get(review) or self._job_by_review.get(review)
+        booking = self._find_booking(review)
+        job = booking.shown_job or booking.job
         return job.reviewed if job else ()
 
     @property
@@ -259,14 +304,9 @@ class ReviewLane:
     def load(self, snapshot: LaneSnapshot) -> None:
         """Replace the lane's state with ``snapshot``'s; :meth:`end_interrupted` must follow."""
         self.planner.restore(snapshot.planner)
-        self._job_by_review, self._batch_by_review = dict(snapshot.jobs), dict(snapshot.batches)
-        self._template_by_review = {
-            task_id: replace(template, values=drop_diff(template.values))
-            for task_id, template in snapshot.templates.items()
-        }
+        self._bookings = _load_bookings(snapshot)
         self._group_by_batch = dict(snapshot.groups)
         self._severity_by_task = dict(snapshot.severities)
-        self._cause_by_review.clear()
         self._status = self.status
         self._paused_noted = False
 
@@ -275,8 +315,8 @@ class ReviewLane:
         each review restored still filling. The board and the review status aren't published: the
         switch's snapshot, which follows, shows them."""
         for task_id in interrupted:
-            self._template_by_review.pop(task_id, None)
-            batch = self._batch_by_review.get(task_id)
+            self._change(task_id, lambda booking: replace(booking, template=None))
+            batch = self._find_booking(task_id).batch
             if batch is not None and batch in self.planner.open_batches:
                 await self._end_quietly(task_id, batch)
                 await self._hooks.changed()
@@ -285,7 +325,7 @@ class ReviewLane:
 
     async def _settle_restored(self) -> None:
         finished = find_finished_bookings(
-            self._batch_by_review, self._group_by_batch, self.planner.filling, self._finished
+            self._list_batches(), self._group_by_batch, self.planner.filling, self._finished
         )
         for batch, task_id in finished.items():
             await self._end_quietly(task_id, batch)
@@ -475,9 +515,9 @@ class ReviewLane:
         held = self._held_batches()
         live = {*self.planner.open_batches, *self._group_by_batch, *held}
         runnable = runnable_tasks(self._board.tasks)
-        kept = kept_bookings(self._batch_by_review, self._job_by_review, runnable, live, held)
-        self._batch_by_review = {t: b for t, b in self._batch_by_review.items() if t in kept}
-        self._job_by_review = {t: job for t, job in self._job_by_review.items() if t in kept}
+        kept = kept_bookings(self._list_batches(), self._list_jobs(), runnable, live, held)
+        pruned = ((t, b if t in kept else _clear_booking(b)) for t, b in self._bookings.items())
+        self._bookings = {t: b for t, b in pruned if b != _NOT_BOOKED}
 
     def _held_batches(self) -> set[str]:
         holds = self.holds
@@ -493,14 +533,14 @@ class ReviewLane:
         """Task ``task_id``, which was ``state``, was taken off the board. A review's batch ends as
         if it suggested nothing, or, for a task of a review that keeps a group, the task counts as
         ended; any other task leaves its batch."""
-        self._shown_job_by_review.pop(task_id, None)
-        batch = self._batch_by_review.pop(task_id, None)
+        self._change(task_id, lambda booking: replace(booking, shown_job=None))
+        batch = self._find_booking(task_id).batch
         if batch is None:
             await self._queue(self.planner.removed(state))
             return
-        del self._job_by_review[task_id]
-        self._cause_by_review.pop(task_id, None)
-        self._template_by_review.pop(task_id, None)
+        self._change(
+            task_id, lambda booking: replace(_clear_booking(booking), cause=None, template=None)
+        )
         group = self._group_by_batch.get(batch)
         if group is not None and self.planner.filling(batch):
             await self._settle(batch, end_task_in(group, task_id), "published")
@@ -522,13 +562,13 @@ class ReviewLane:
     async def suggest(self, task_id: str, suggestion: ReviewSuggestion) -> Reply:
         """Queue review task ``task_id``'s ``suggestion`` unless it's refused, counting it on the
         review's span either way; a merge pass's suggestion files the findings it names."""
-        tally = self._tally_by_review.get(task_id, ReviewTally())
+        tally = self._find_booking(task_id).tally or ReviewTally()
         reply = await self._suggestion(task_id, suggestion)
         tally.count(refused=reply.is_error)
         return reply
 
     async def _suggestion(self, task_id: str, suggestion: ReviewSuggestion) -> Reply:
-        batch = self._batch_by_review.get(task_id)
+        batch = self._find_booking(task_id).batch
         if batch is None:
             return Reply("Only reviews orbit queued itself can suggest tasks.", is_error=True)
         roles = self._desk.agents.roles
@@ -633,7 +673,7 @@ class ReviewLane:
         return None if batch is None else refuse_undecided(self._group_by_batch[batch])
 
     def _merging_in(self, task_id: str) -> str | None:
-        batch = self._batch_by_review.get(task_id)
+        batch = self._find_booking(task_id).batch
         group = None if batch is None else self._group_by_batch.get(batch)
         merging = group is not None and task_id in group.merges and task_id not in group.ended
         return batch if merging else None
@@ -651,14 +691,14 @@ class ReviewLane:
             return Reply(refusal, is_error=True)
         self._group_by_batch[batch], finding = with_finding(group, reporter, report, task_id)
         await self._show_findings((self._group_by_batch[batch],))
-        tally = self._tally_by_review.get(task_id)
+        tally = self._find_booking(task_id).tally
         if tally is not None:
             tally.found()
         await self._hooks.changed()
         return Reply(f"Recorded as {finding.id}.")
 
     def _reviewing_in(self, task_id: str) -> str | None:
-        batch = self._batch_by_review.get(task_id)
+        batch = self._find_booking(task_id).batch
         group = None if batch is None else self._group_by_batch.get(batch)
         reviewing = group is not None and task_id not in group.ended
         return batch if reviewing and self._board.find(task_id) is not None else None
@@ -717,7 +757,7 @@ class ReviewLane:
     def _reviewed_by(self, batch: str | None, lens: str) -> bool:
         return any(
             job.batch == batch and self._role_of(task_id) == lens
-            for task_id, job in self._job_by_review.items()
+            for task_id, job in self._list_jobs().items()
         )
 
     def _role_of(self, task_id: str) -> str | None:
@@ -726,9 +766,9 @@ class ReviewLane:
 
     def _round(self, job: ReviewJob) -> ReviewRound:
         raised = raised_roles(job, self._group_by_batch.values(), self._board.tasks)
-        return ReviewRound(job, partial(self._book, _Booking(job, current_span())), raised)
+        return ReviewRound(job, partial(self._book, _PendingBooking(job, current_span())), raised)
 
-    def _book(self, booking: _Booking, task_id: str, template: ReviewTemplate) -> None:
+    def _book(self, booking: _PendingBooking, task_id: str, template: ReviewTemplate) -> None:
         if booking.batch is None:
             booking.batch = self.planner.open_batch(booking.job)
         batch = booking.batch
@@ -745,21 +785,26 @@ class ReviewLane:
         return ReviewGroup(job) if keeps else None
 
     def _record(
-        self, task_id: str, batch: str, booking: _Booking, template: ReviewTemplate
+        self, task_id: str, batch: str, booking: _PendingBooking, template: ReviewTemplate
     ) -> None:
-        self._job_by_review[task_id], self._batch_by_review[task_id] = booking.job, batch
-        self._cause_by_review[task_id] = booking.cause
-        if review_kind(booking.job) in ("commit", "batch"):
-            self._template_by_review[task_id] = template
+        kept = template if review_kind(booking.job) in ("commit", "batch") else None
+        self._change(
+            task_id,
+            lambda booked: replace(
+                booked,
+                job=booking.job,
+                batch=batch,
+                cause=booking.cause,
+                template=kept or booked.template,
+            ),
+        )
 
     def _is_lens(self, task_id: str) -> bool:
         role = self._desk.agents.roles.get(self._board.get(task_id).task.role)
         return role is not None and REPORT_FINDING in role.granted_tools
 
     def _members(self, batch: str) -> tuple[str, ...]:
-        return tuple(
-            task_id for task_id, booked in self._batch_by_review.items() if booked == batch
-        )
+        return tuple(task_id for task_id, booked in self._bookings.items() if booked.batch == batch)
 
     async def _landed(self, whole: _WholeReview) -> LandedSince:
         commit = whole.job.commits[0]
@@ -799,7 +844,7 @@ class ReviewLane:
         return await asyncio.to_thread(parse_bundle, texts)
 
     async def _tell_landed(self, task_id: str, job: ReviewJob) -> ReviewTemplate | None:
-        template = self._template_by_review.get(task_id)
+        template = self._find_booking(task_id).template
         if template is None:
             return None
         subjects = await self._landed_after(job.commits[-1])
@@ -864,7 +909,7 @@ class ReviewLane:
         return self._board.next_runnable(skip=tried, roles=self.runner.roles)
 
     def _spent(self) -> set[str]:
-        return {t for t, b in self._batch_by_review.items() if self._ended_in(t, b)}
+        return {t for t, b in self._list_batches().items() if self._ended_in(t, b)}
 
     def _ended_in(self, task_id: str, batch: str) -> bool:
         group = self._group_by_batch.get(batch)
@@ -884,15 +929,15 @@ class ReviewLane:
             with self._lens_traced(task_id):
                 await self._run_and_end(task_id, run)
             return
-        self._shown_job_by_review[task_id] = self._job_by_review.get(task_id)
+        self._change(task_id, lambda booking: replace(booking, shown_job=booking.job))
         try:
             with self._traced(task_id):
                 await self._run_and_end(task_id, partial(self._run_review, task_id))
         finally:
-            self._shown_job_by_review.pop(task_id, None)
+            self._change(task_id, lambda booking: replace(booking, shown_job=None))
 
     def _lens_traced(self, task_id: str) -> AbstractContextManager[None]:
-        lens = task_id in self._job_by_review and self._is_lens(task_id)
+        lens = self._find_booking(task_id).job is not None and self._is_lens(task_id)
         return self._traced(task_id) if lens else nullcontext()
 
     async def _run_and_end(self, task_id: str, run: Callable[[], Awaitable[bool]]) -> None:
@@ -913,31 +958,28 @@ class ReviewLane:
     def _traced(self, task_id: str) -> Iterator[None]:
         tracing = self._hooks.tracing
         with tracing.review(self._board, task_id, self._queued(task_id)) as tally:
-            self._tally_by_review[task_id] = tally
+            self._change(task_id, lambda booking: replace(booking, tally=tally))
             try:
                 yield
             finally:
-                del self._tally_by_review[task_id]
+                self._change(task_id, lambda booking: replace(booking, tally=None))
 
     def _queued(self, task_id: str) -> Queued | None:
-        job = self._job_by_review.get(task_id)
-        if job is None:
+        booking = self._find_booking(task_id)
+        job, batch = booking.job, booking.batch
+        if job is None or batch is None:
             return None
-        batch = self._batch_by_review[task_id]
         state = self._board.find(task_id)
         lens = state.task.role if state is not None and self._is_lens(task_id) else None
-        return Queued(
-            job, batch, self.planner.cap_of(batch), self._cause_by_review.get(task_id), lens
-        )
+        return Queued(job, batch, self.planner.cap_of(batch), booking.cause, lens)
 
     async def _ended(self, task_id: str) -> None:
         if not cancelling():
-            self._cause_by_review.pop(task_id, None)
-            self._template_by_review.pop(task_id, None)
-            await self._after(task_id, self._batch_by_review.get(task_id))
+            self._change(task_id, lambda booking: replace(booking, cause=None, template=None))
+            await self._after(task_id, self._find_booking(task_id).batch)
 
     async def _reviewed(self, task_id: str) -> Outcome:
-        job = self._job_by_review.get(task_id)
+        job = self._find_booking(task_id).job
         return await self.runner.alone(task_id, partial(self._run_reviewer, task_id, job))
 
     async def _run_reviewer(self, task_id: str, job: ReviewJob | None) -> Outcome:
@@ -960,7 +1002,7 @@ class ReviewLane:
         await self._settle(batch, ended, "published")
 
     def _count_outcomes(self, task_id: str, group: ReviewGroup) -> None:
-        tally = self._tally_by_review.get(task_id)
+        tally = self._find_booking(task_id).tally
         if tally is not None and task_id in group.merges:
             tally.outcomes = count_outcomes(group)
 
@@ -989,7 +1031,7 @@ class ReviewLane:
         job = group.job
         event = TriggerEvent(REVIEWS_FINISHED, finished_fields(job, group.findings))
         values = partial(self._finished_values, batch, group)
-        review = ReviewRound(job, partial(self._book, _Booking(job, current_span(), batch)))
+        review = ReviewRound(job, partial(self._book, _PendingBooking(job, current_span(), batch)))
         return await self._triggers.fan_in(event, values, review, publishing)
 
     async def _finished_values(self, batch: str, group: ReviewGroup) -> Mapping[str, str]:
@@ -1039,7 +1081,9 @@ class ReviewLane:
 
     def _job_of(self, batch: str) -> ReviewJob | None:
         group = self._group_by_batch.get(batch)
-        booked = (self._job_by_review[task_id] for task_id in self._members(batch))
+        booked = (
+            job for task_id in self._members(batch) if (job := self._find_booking(task_id).job)
+        )
         return group.job if group is not None else next(booked, None)
 
     def _fixes_waiting(self) -> bool:

@@ -314,7 +314,7 @@ def kept_bookings(
     return frozenset(
         task
         for task, batch in batches.items()
-        if batch in live or jobs[task].batch in held or task in runnable
+        if batch in live or (task in jobs and jobs[task].batch in held) or task in runnable
     )
 
 

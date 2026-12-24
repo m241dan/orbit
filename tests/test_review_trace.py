@@ -235,7 +235,8 @@ async def test_a_review_that_ran_leaves_the_lane_holding_nothing_of_what_queued_
     traced = Traced()
     plane, _ = traced_plane(traced, claims_done, reviewers=(suggests(),))
     await reviewed(plane, FLAG)
-    causes = dict(lane_of(host_of(plane))._cause_by_review)
+    bookings = lane_of(host_of(plane))._bookings
+    causes = {t: b.cause for t, b in bookings.items() if b.cause is not None}
     await close(plane)
 
     [review] = reviews(traced)

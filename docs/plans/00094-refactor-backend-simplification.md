@@ -1,7 +1,7 @@
 ---
 type: plan
 title: Backend simplification requirements
-status: in-progress
+status: done
 date: 2026-12-24
 ---
 

@@ -1,7 +1,7 @@
 from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.merge_holds import FindingHold
-from orbit.agent.domain.reviews import LaneSnapshot, PlannerSnapshot, ReviewJob
+from orbit.agent.domain.reviews import LaneSnapshot, PlannerSnapshot, ReviewJob, ReviewTemplate
 from orbit.protocol import BUGS_REVIEWER, CODER, TaskSpec, TaskState, TaskStatus
 from tests.agent_fakes import (
     LINT,
@@ -79,3 +79,33 @@ async def test_a_review_of_a_live_holds_fix_is_kept_and_an_unreviewed_fix_still_
     assert snapshot.jobs == {"3": COMMIT_REVIEW, "5": FIX_REVIEW}
     assert holds is not None and holds.checking == (CHECKED,)
     assert holds.holds == (CHECKED, UNCHECKED_LEFT)
+
+
+JOB_ONLY_REVIEW = ReviewJob(commits=("c3",), round=0, batch=None, reviewed=("4",))
+PARTLY_BOOKED = LaneSnapshot(
+    planner=PlannerSnapshot(next_batch=8),
+    jobs={"3": COMMIT_REVIEW, "5": JOB_ONLY_REVIEW},
+    batches={"2": "batch-1", "3": "batch-1"},
+    templates={"2": ReviewTemplate("Review {commit}.", {"commit": "c1"})},
+)
+
+
+async def test_a_lane_saves_bookings_with_only_a_job_or_only_a_batch_as_it_loaded_them() -> None:
+    session, _, _ = session_for(tree=FakeTree(), review=True)
+    lane = lane_of(session)
+    lane.load(PARTLY_BOOKED)
+    snapshot = lane.snapshot()
+    await session.close()
+    assert snapshot == PARTLY_BOOKED
+
+
+async def test_pruning_forgets_a_job_without_a_batch_and_a_closed_batch_without_a_job() -> None:
+    session, _, _ = session_for(tree=FakeTree(), review=True)
+    board_of(session).restore(BOARD)
+    lane = lane_of(session)
+    lane.load(PARTLY_BOOKED)
+    await lane.ended(board_of(session).get("7"))
+    snapshot = lane.snapshot()
+    await session.close()
+    assert (snapshot.jobs, snapshot.batches) == ({"3": COMMIT_REVIEW}, {"3": "batch-1"})
+    assert snapshot.templates == PARTLY_BOOKED.templates
