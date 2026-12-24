@@ -3,7 +3,7 @@ from dataclasses import dataclass, field, replace
 from textwrap import indent
 from typing import Any, Literal, get_args
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, NonNegativeInt, with_config
 
 from orbit.agent.domain.knowledge import Concept, sample_concepts
 from orbit.agent.domain.refusals import ArgumentsRefused
@@ -39,19 +39,20 @@ _CONCEPTS_HEADING = "Sampled concepts (read these too):"
 _EVERY_CONCEPT_HEADING = "Every concept (read each):"
 
 
+@with_config(ConfigDict(extra="forbid"))
 @dataclass(frozen=True)
 class KnowledgeCount:
     commits: Mapping[str, str] = field(default_factory=dict)
-    reviews: int = 0
-    sampled: Mapping[str, int] = field(default_factory=dict)
+    reviews: NonNegativeInt = 0
+    sampled: Mapping[str, NonNegativeInt] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
 class SuperReviewCount:
-    since_super: int = 0
+    since_super: NonNegativeInt = 0
     last_super_commit: str | None = None
-    super_reviews: int = 0
-    sampled: Mapping[str, int] = field(default_factory=dict)
+    super_reviews: NonNegativeInt = 0
+    sampled: Mapping[str, NonNegativeInt] = field(default_factory=dict)
     knowledge: KnowledgeCount = field(default_factory=KnowledgeCount)
 
 

@@ -1179,8 +1179,6 @@ nouns = [
     "orbit.agent.domain.reports:_digits",
     "orbit.agent.domain.reports:saved_note",
     "orbit.agent.domain.reports:unknown_report",
-    "orbit.agent.domain.repository_state:_kept_hold",
-    "orbit.agent.domain.repository_state:_saved_hold",
     "orbit.agent.domain.repository_state:fired_json",
     "orbit.agent.domain.repository_state:knowledge_json",
     "orbit.agent.domain.repository_state:sampled_json",

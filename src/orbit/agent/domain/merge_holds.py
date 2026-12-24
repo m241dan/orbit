@@ -3,6 +3,8 @@ from dataclasses import dataclass, replace
 from functools import partial, reduce
 from typing import Literal, assert_never
 
+from pydantic import NonNegativeInt
+
 from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.verification import CheckSet, VerificationStep
 from orbit.protocol import MergeHold, TaskState, extract_title
@@ -25,7 +27,7 @@ class Hold:
     commit: str
     step: str
     output: str
-    fixes: int = 0
+    fixes: NonNegativeInt = 0
 
     @property
     def key(self) -> str:
@@ -39,7 +41,7 @@ class FindingHold:
     title: str
     task: str
     batch: str | None
-    fixes: int = 1
+    fixes: NonNegativeInt = 1
 
     @property
     def key(self) -> str:
