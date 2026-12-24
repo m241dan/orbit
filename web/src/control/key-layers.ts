@@ -6,11 +6,9 @@ import {
   findHeld,
   isPicking,
   isWorkspaceShown,
-  type SessionsShown,
 } from "../state/app";
 import { bindAppKeys } from "./app-keys";
 import type { Binding, Layers } from "./bindings";
-import { findShownSessions } from "./sessions";
 import { bindTabKeys } from "./tab-keys";
 
 interface Keys {
@@ -23,7 +21,7 @@ interface OpenKeys {
 
 export interface KeyControllers {
   readonly workspaces: Keys;
-  readonly sessions: { keys(shown: SessionsShown): readonly Binding[] };
+  readonly sessions: Keys;
   readonly browsing: Keys;
   readonly detail: Keys;
   readonly prompt: Keys & { offerKeys(): readonly Binding[] };
@@ -53,9 +51,8 @@ export function listKeyLayers(
     return COVER_LAYERS[cover](controllers);
   }
   const app = bindAppKeys(state, dispatch);
-  const shown = findShownSessions(state);
-  if (shown !== null) {
-    return [controllers.sessions.keys(shown), app];
+  if (state.sessions.kind !== "closed") {
+    return [controllers.sessions.keys(), app];
   }
   if (isPicking(state)) {
     return [controllers.workspaces.keys(), app];

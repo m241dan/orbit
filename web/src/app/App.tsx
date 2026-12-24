@@ -944,12 +944,12 @@ function Sessions({
   const picker = shown.picker;
   const box = picker.box;
   const actions = {
-    onPick: (index: number) => sessions.click(shown, index),
+    onPick: (index: number) => sessions.click(index),
     onHighlight: (index: number) => sessions.highlight(index),
-    onRename: (index: number) => sessions.clickRename(shown, index),
-    onRemove: (index: number) => sessions.clickRemove(shown, index),
+    onRename: (index: number) => sessions.clickRename(index),
+    onRemove: (index: number) => sessions.clickRemove(index),
     onName: (text: string) => sessions.name(text),
-    onSubmit: (text: string) => sessions.submit(shown, text),
+    onSubmit: (text: string) => sessions.submit(text),
   };
   return (
     <SessionPicker

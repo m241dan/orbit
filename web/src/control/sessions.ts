@@ -72,8 +72,8 @@ export class SessionPicking {
     this.#deps = deps;
   }
 
-  pick(shown: SessionsShown, index: number): void {
-    this.#pick(shown, index, this.#refusePick(shown));
+  pick(index: number): void {
+    this.#actOnShown((shown) => this.#pick(shown, index, this.#refusePick(shown)));
   }
 
   open(): void {
@@ -90,7 +90,9 @@ export class SessionPicking {
       return;
     }
     this.open();
-    this.click(listed, listed.rows.length - 1);
+    const index = listed.rows.length - 1;
+    this.highlight(index);
+    this.#pick(listed, index, this.#refusePick(listed));
   }
 
   pickListed(session: string): void {
@@ -105,11 +107,11 @@ export class SessionPicking {
   }
 
   renameListed(session: string): void {
-    this.#changeListed(session, (listed, index) => this.clickRename(listed, index));
+    this.#changeListed(session, (listed, index) => this.#rename(listed, index));
   }
 
   removeListed(session: string): void {
-    this.#changeListed(session, (listed, index) => this.clickRemove(listed, index));
+    this.#changeListed(session, (listed, index) => this.#remove(listed, index));
   }
 
   #changeListed(session: string, change: (listed: SessionsShown, index: number) => void): void {
@@ -119,7 +121,15 @@ export class SessionPicking {
       return;
     }
     this.#deps.dispatch({ kind: "sessionsOpened", workspace: listed.picker.workspace });
+    this.highlight(index);
     change(listed, index);
+  }
+
+  #actOnShown(act: (shown: SessionsShown) => void): void {
+    const shown = findShownSessions(this.#deps.read());
+    if (shown !== null) {
+      act(shown);
+    }
   }
 
   #refusePick(shown: SessionsShown): (why: string) => void {
@@ -150,29 +160,112 @@ export class SessionPicking {
     this.#deps.dispatch({ kind: "sessionsHighlighted", index });
   }
 
-  click(shown: SessionsShown, index: number): void {
-    this.highlight(index);
-    this.pick(shown, index);
+  click(index: number): void {
+    this.#actOnShown((shown) => {
+      this.highlight(index);
+      this.#pick(shown, index, this.#refusePick(shown));
+    });
   }
 
   name(text: string): void {
     this.#deps.dispatch({ kind: "nameTyped", text });
   }
 
-  start(shown: SessionsShown, text: string): void {
+  start(text: string): void {
+    this.#actOnShown((shown) => this.#start(shown, text));
+  }
+
+  submit(text: string): void {
+    this.#actOnShown((shown) => this.#submit(shown, text));
+  }
+
+  rename(index: number): void {
+    this.#actOnShown((shown) => this.#rename(shown, index));
+  }
+
+  save(text: string): void {
+    this.#actOnShown((shown) => this.#save(shown, text));
+  }
+
+  remove(index: number): void {
+    this.#actOnShown((shown) => this.#remove(shown, index));
+  }
+
+  clickRename(index: number): void {
+    this.#actOnShown((shown) => {
+      this.highlight(index);
+      this.#rename(shown, index);
+    });
+  }
+
+  clickRemove(index: number): void {
+    this.#actOnShown((shown) => {
+      this.highlight(index);
+      this.#remove(shown, index);
+    });
+  }
+
+  keys(): Binding[] {
+    const shown = findShownSessions(this.#deps.read());
+    if (shown === null) {
+      return [];
+    }
+    switch (shown.picker.box.kind) {
+      case "naming":
+      case "renaming":
+        return this.#nameKeys();
+      case "list":
+        return this.#listKeys();
+    }
+  }
+
+  #nameKeys(): Binding[] {
+    return [
+      { key: "enter", run: () => this.#pressEnter(), whileTyping: true },
+      { key: "esc", run: () => this.#deps.dispatch({ kind: "sessionsBack" }), whileTyping: true },
+    ];
+  }
+
+  #listKeys(): Binding[] {
+    const dispatch = this.#deps.dispatch;
+    return [
+      ...bindMoves((by) => dispatch({ kind: "sessionsMoved", by })),
+      { key: "enter", run: () => this.#pressEnter() },
+      { key: "r", run: () => this.#actOnHighlighted((shown, index) => this.#rename(shown, index)) },
+      { key: "x", run: () => this.#actOnHighlighted((shown, index) => this.#remove(shown, index)) },
+      { key: "esc", run: () => dispatch({ kind: "sessionsBack" }) },
+    ];
+  }
+
+  #actOnHighlighted(act: (shown: SessionsShown, index: number) => void): void {
+    this.#actOnShown((shown) => act(shown, shown.picker.highlighted));
+  }
+
+  #pressEnter(): void {
+    this.#actOnShown((shown) => {
+      const box = shown.picker.box;
+      if (box.kind === "list") {
+        this.#pick(shown, shown.picker.highlighted, this.#refusePick(shown));
+        return;
+      }
+      this.#submit(shown, box.text);
+    });
+  }
+
+  #start(shown: SessionsShown, text: string): void {
     const name = text.trim();
     this.#send(shown, startingCommands(name || null, shown.viewing), this.#refusePick(shown));
   }
 
-  submit(shown: SessionsShown, text: string): void {
+  #submit(shown: SessionsShown, text: string): void {
     if (shown.picker.box.kind === "renaming") {
-      this.save(shown, text);
+      this.#save(shown, text);
       return;
     }
-    this.start(shown, text);
+    this.#start(shown, text);
   }
 
-  rename(shown: SessionsShown, index: number): void {
+  #rename(shown: SessionsShown, index: number): void {
     const row = this.#sessionRow(shown, index);
     if (row === null) {
       return;
@@ -186,7 +279,7 @@ export class SessionPicking {
     );
   }
 
-  save(shown: SessionsShown, text: string): void {
+  #save(shown: SessionsShown, text: string): void {
     const box = shown.picker.box;
     this.#deps.dispatch({ kind: "sessionsBack" });
     const name = text.trim();
@@ -195,7 +288,7 @@ export class SessionPicking {
     }
   }
 
-  remove(shown: SessionsShown, index: number): void {
+  #remove(shown: SessionsShown, index: number): void {
     const row = this.#sessionRow(shown, index);
     if (row === null) {
       return;
@@ -211,46 +304,6 @@ export class SessionPicking {
           }
         : { kind: "changeRefused", workspace: shown.picker.workspace, why },
     );
-  }
-
-  clickRename(shown: SessionsShown, index: number): void {
-    this.highlight(index);
-    this.rename(shown, index);
-  }
-
-  clickRemove(shown: SessionsShown, index: number): void {
-    this.highlight(index);
-    this.remove(shown, index);
-  }
-
-  keys(shown: SessionsShown): Binding[] {
-    const box = shown.picker.box;
-    switch (box.kind) {
-      case "naming":
-      case "renaming":
-        return this.#nameKeys(shown, box.text);
-      case "list":
-        return this.#listKeys(shown);
-    }
-  }
-
-  #nameKeys(shown: SessionsShown, text: string): Binding[] {
-    return [
-      { key: "enter", run: () => this.submit(shown, text), whileTyping: true },
-      { key: "esc", run: () => this.#deps.dispatch({ kind: "sessionsBack" }), whileTyping: true },
-    ];
-  }
-
-  #listKeys(shown: SessionsShown): Binding[] {
-    const dispatch = this.#deps.dispatch;
-    const highlighted = shown.picker.highlighted;
-    return [
-      ...bindMoves((by) => dispatch({ kind: "sessionsMoved", by })),
-      { key: "enter", run: () => this.pick(shown, highlighted) },
-      { key: "r", run: () => this.rename(shown, highlighted) },
-      { key: "x", run: () => this.remove(shown, highlighted) },
-      { key: "esc", run: () => dispatch({ kind: "sessionsBack" }) },
-    ];
   }
 
   #sessionRow(shown: SessionsShown, index: number): SessionRow | null {
