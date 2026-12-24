@@ -1,7 +1,7 @@
 ---
 type: plan
 title: Cut wasted checks and reviews requirements
-status: in-progress
+status: done
 date: 2026-12-24
 ---
 

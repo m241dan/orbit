@@ -878,6 +878,11 @@ The web app's full-stack test failed at {commit}: report what in the stack broke
 [triggers.knowledge-review]
 every = 30
 
+# The knowledge sweep every 300 landings, as the review every 30 already reads nearly every concept;
+# the rest as shipped.
+[triggers.knowledge-sweep]
+every = 300
+
 # [triggers.fit-review]
 # The event it fires on, such as "task_landed", "commits" or "manual".
 # on = "task_landed"
