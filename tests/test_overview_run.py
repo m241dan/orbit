@@ -11,6 +11,7 @@ from orbit.headless.overview_progress import (
     exit_code,
 )
 from orbit.protocol import (
+    INCOMPATIBLE,
     NOT_CONFIGURED,
     NOT_CONNECTED,
     OVERVIEW,
@@ -83,6 +84,7 @@ async def test_it_greets_attaches_to_the_open_session_fires_the_trigger_and_star
         RunTasks(),
     ]
     assert len({envelope.command_id for envelope in connection.sent}) == 4
+    assert all(envelope.command_id.startswith("overview-") for envelope in connection.sent)
 
 
 async def test_work_written_in_place_says_it_was_written_and_exits_0() -> None:
@@ -220,3 +222,40 @@ async def test_a_command_that_cant_be_sent_as_the_link_is_down_fails() -> None:
     ran = Ran(DownConnection())
     assert await ran.outcome() == Failed(NOT_CONNECTED)
     assert ran.lines == [NOT_CONNECTED]
+
+
+async def test_a_refused_hello_says_the_refusal_and_exits_1_sending_nothing_else() -> None:
+    message = "Speak protocol version 3."
+    connection = FakeConnection({Hello: refusing(INCOMPATIBLE, message)})
+    ran = Ran(connection)
+    outcome = await ran.outcome()
+    assert outcome == Failed(message)
+    assert exit_code(outcome) == ExitCode.FAILED
+    assert ran.lines == [message]
+    assert connection.commands == [Hello(client=CLIENT, protocol_version=PROTOCOL_VERSION)]
+
+
+def greet_silently(command_id: str) -> Sequence[Event]:
+    return ()
+
+
+async def test_an_interrupt_before_the_catalog_exits_130_attaching_to_nothing() -> None:
+    connection = FakeConnection({Hello: greet_silently})
+    ran = Ran(connection)
+    running = asyncio.create_task(ran.outcome())
+    await eventually(lambda: len(connection.sent) == 1)
+    ran.interrupted.set()
+    outcome = await running
+    assert outcome == Interrupted(None)
+    assert connection.commands == [Hello(client=CLIENT, protocol_version=PROTOCOL_VERSION)]
+    assert ran.lines == ["Interrupted before the overview writer started."]
+
+
+async def test_the_events_ending_before_the_catalog_say_the_overview_wasnt_written() -> None:
+    connection = FakeConnection({Hello: greet_silently})
+    ran = Ran(connection)
+    running = asyncio.create_task(ran.outcome())
+    await eventually(lambda: len(connection.sent) == 1)
+    connection.end()
+    assert await running == Failed(CLOSED)
+    assert ran.lines == [CLOSED]

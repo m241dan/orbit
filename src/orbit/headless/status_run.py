@@ -1,6 +1,6 @@
 import asyncio
 
-from orbit.headless.exchange import Connection, converse, send_command
+from orbit.headless.exchange import Connection, Greeting, converse, send_command
 from orbit.headless.exchange_progress import Failed, Item
 from orbit.headless.status_progress import HELLO_ID, WATCH_ID, StatusAnswers, StatusStep, take_item
 from orbit.headless.status_report import StatusReport
@@ -14,7 +14,7 @@ async def read_status(
         await send_command(connection, WATCH_ID, Watch(streams=(CONTROL_PLANE_STREAM,)))
         return await _wait_for_report(items, url)
 
-    return await converse(connection, link, client, HELLO_ID, answer)
+    return await converse(connection, link, Greeting(client, HELLO_ID), answer)
 
 
 async def _wait_for_report(items: asyncio.Queue[Item], url: str) -> StatusReport | Failed:

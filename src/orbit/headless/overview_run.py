@@ -4,8 +4,9 @@ from dataclasses import dataclass
 from functools import partial
 
 from orbit.headless.bundle_progress import Bundling
-from orbit.headless.exchange import Connection, listen
+from orbit.headless.exchange import Connection, Greeting, Say, exchange, send_command
 from orbit.headless.overview_progress import (
+    HELLO_ID,
     Interrupt,
     Item,
     Next,
@@ -13,10 +14,11 @@ from orbit.headless.overview_progress import (
     RunStart,
     begin,
     name_command,
+    settle_outcome,
     take,
     word_outcome,
 )
-from orbit.protocol import CommandEnvelope, Link
+from orbit.protocol import Catalog, Link
 
 
 @dataclass(frozen=True)
@@ -24,7 +26,7 @@ class OverviewRun:
     repository: str
     start: RunStart
     client: str
-    say: Callable[[str], None]
+    say: Say
     interrupted: asyncio.Event
     link: Link | None = None
     bundling: Bundling = "none"
@@ -35,15 +37,19 @@ async def write_overview(connection: Connection, run: OverviewRun) -> Outcome:
     link is down, fails it."""
     follow = partial(_follow_items, connection, run)
     pass_interrupt = partial(_pass_interrupt, run.interrupted)
-    outcome: Outcome = await listen(connection, run.link, follow, (pass_interrupt,))
+    greeting = Greeting(run.client, HELLO_ID)
+    ended: Outcome | Interrupt = await exchange(
+        connection, run.link, greeting, follow, (pass_interrupt,)
+    )
+    outcome = settle_outcome(ended)
     run.say(word_outcome(outcome))
     return outcome
 
 
 async def _follow_items(
-    connection: Connection, run: OverviewRun, items: asyncio.Queue[Item]
+    connection: Connection, run: OverviewRun, catalog: Catalog, items: asyncio.Queue[Item]
 ) -> Outcome:
-    step = begin(run.repository, run.start, run.client, run.bundling)
+    step = begin(run.repository, run.start, catalog, run.bundling)
     await _carry_out(connection, run.say, step)
     while step.outcome is None:
         step = take(step.state, await items.get())
@@ -51,11 +57,11 @@ async def _follow_items(
     return step.outcome
 
 
-async def _carry_out(connection: Connection, say: Callable[[str], None], step: Next) -> None:
+async def _carry_out(connection: Connection, say: Say, step: Next) -> None:
     for line in step.lines:
         say(line)
     for command in step.commands:
-        await connection.send(CommandEnvelope(command_id=name_command(command), payload=command))
+        await send_command(connection, name_command(command), command)
 
 
 async def _pass_interrupt(interrupted: asyncio.Event, put: Callable[[Interrupt], None]) -> None:

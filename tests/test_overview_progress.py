@@ -1,5 +1,6 @@
 import pytest
 
+from orbit.headless import exchange_progress
 from orbit.headless.exchange_progress import Failed, word_link_failure
 from orbit.headless.overview_progress import (
     CLOSED,
@@ -23,6 +24,7 @@ from orbit.headless.overview_progress import (
     begin,
     exit_code,
     name_command,
+    settle_outcome,
     take,
     word_outcome,
     word_pause,
@@ -34,7 +36,6 @@ from orbit.protocol import (
     PAUSED_FOR_API_UNAVAILABLE,
     PAUSED_FOR_HABITAT,
     PAUSED_FOR_USAGE_LIMIT,
-    PROTOCOL_VERSION,
     QUEUED_UNTIL_OWNED,
     AgentStarted,
     Attach,
@@ -49,7 +50,6 @@ from orbit.protocol import (
     HabitatChanged,
     HabitatProgress,
     HandshakeFailed,
-    Hello,
     LinkState,
     Notice,
     PairChanged,
@@ -105,29 +105,36 @@ def firing(*tasks: TaskState, start: RunStart = "start") -> Overview:
     return Overview(REPOSITORY, start, phase="firing", session=SESSION, tasks=listed)
 
 
-def test_orbit_overview_begins_by_saying_hello_as_its_client() -> None:
-    first = begin(REPOSITORY, "start", "orbit-overview 1.0")
-    assert first.commands == (
-        Hello(client="orbit-overview 1.0", protocol_version=PROTOCOL_VERSION),
-    )
-    assert first.state == Overview(REPOSITORY, "start")
-
-
 def test_the_catalog_attaches_to_the_active_session_of_the_workspace_at_the_repository() -> None:
     other = session_summary().model_copy(update={"id": "older", "active": False})
-    taken = take_all(Overview(REPOSITORY, "start"), catalog((other, session_summary())))
-    assert taken.commands == [Attach(workspace=WORKSPACE, session=SESSION)]
+    first = begin(REPOSITORY, "start", catalog((other, session_summary())))
+    assert first.commands == (Attach(workspace=WORKSPACE, session=SESSION),)
+    assert first.state == Overview(REPOSITORY, "start", phase="attaching")
 
 
 def test_a_catalog_without_the_repository_fails_saying_its_not_served() -> None:
-    taken = take_all(Overview(REPOSITORY, "leave"), catalog(path="/elsewhere"))
-    assert taken.outcome == Failed(NOT_SERVED.format(repository=REPOSITORY))
+    first = begin(REPOSITORY, "leave", catalog(path="/elsewhere"))
+    assert first.outcome == Failed(NOT_SERVED.format(repository=REPOSITORY))
+    assert first.commands == ()
 
 
 def test_a_workspace_with_no_active_session_fails_saying_so() -> None:
     idle = session_summary().model_copy(update={"active": False})
-    taken = take_all(Overview(REPOSITORY, "leave"), catalog((idle,)))
-    assert taken.outcome == Failed(NO_OPEN_SESSION.format(repository=REPOSITORY))
+    first = begin(REPOSITORY, "leave", catalog((idle,)))
+    assert first.outcome == Failed(NO_OPEN_SESSION.format(repository=REPOSITORY))
+
+
+def test_an_interrupt_before_the_catalog_settles_as_interrupted_before_the_writer_started() -> None:
+    assert settle_outcome(Interrupt()) == Interrupted(None)
+
+
+def test_the_events_ending_before_the_catalog_settle_as_closed_before_the_overview() -> None:
+    assert settle_outcome(Failed(exchange_progress.CLOSED)) == Failed(CLOSED)
+
+
+@pytest.mark.parametrize("outcome", [Failed("The hello was refused."), Written(), Interrupted("a")])
+def test_any_other_ending_settles_as_itself(outcome: Outcome) -> None:
+    assert settle_outcome(outcome) == outcome
 
 
 def test_a_catalog_after_the_greeting_changes_nothing() -> None:

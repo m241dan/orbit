@@ -1,7 +1,7 @@
 import asyncio
 from functools import partial
 
-from orbit.headless.exchange import Connection, Say, exchange, send_command, wait_for
+from orbit.headless.exchange import Connection, Greeting, Say, exchange, send_command, wait_for
 from orbit.headless.exchange_progress import Failed, Item
 from orbit.headless.habitat_progress import (
     ATTACH_ID,
@@ -39,7 +39,7 @@ async def read_habitats(
             return named
         return await _read_each(connection, items, named)
 
-    return await exchange(connection, link, client, HELLO_ID, ask)
+    return await exchange(connection, link, Greeting(client, HELLO_ID), ask)
 
 
 async def _read_each(
@@ -78,7 +78,7 @@ async def build_habitat(
         await send_command(connection, BUILD_ID, BuildHabitat(workspace_id=workspace_id))
         return await _follow(items, workspace_id, say)
 
-    return await exchange(connection, link, client, HELLO_ID, ask)
+    return await exchange(connection, link, Greeting(client, HELLO_ID), ask)
 
 
 async def confirm_habitat(
@@ -94,7 +94,7 @@ async def confirm_habitat(
         await send_command(connection, CONFIRM_ID, make_confirmation(viewed.entry.id, awaiting))
         return await wait_for(items, pick_confirmation)
 
-    return await exchange(connection, link, client, HELLO_ID, ask)
+    return await exchange(connection, link, Greeting(client, HELLO_ID), ask)
 
 
 async def _read_named(

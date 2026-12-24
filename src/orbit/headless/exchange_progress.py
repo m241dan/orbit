@@ -1,6 +1,6 @@
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Final, assert_never
+from typing import Final, TypeIs, assert_never
 
 from orbit.protocol import (
     Catalog,
@@ -28,6 +28,10 @@ type Item = EventEnvelope | LinkState | None
 @dataclass(frozen=True)
 class Failed:
     message: str
+
+
+def is_item(item: object) -> TypeIs[Item]:
+    return item is None or isinstance(item, EventEnvelope | LinkState)
 
 
 def pick_item[T](item: Item, pick: Callable[[Event], T | Failed | None]) -> T | Failed | None:

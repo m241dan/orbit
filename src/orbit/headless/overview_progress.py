@@ -39,7 +39,6 @@ from orbit.protocol import (
     PAUSED_FOR_USAGE_LIMIT,
     PLAN_TASK,
     PLANNER,
-    PROTOCOL_VERSION,
     QUEUED_UNTIL_OWNED,
     UNSETTLED_STATUSES,
     AcceptTask,
@@ -54,7 +53,6 @@ from orbit.protocol import (
     Event,
     EventEnvelope,
     FireTrigger,
-    Hello,
     LinkState,
     PauseReason,
     RemoveTask,
@@ -119,7 +117,7 @@ class Interrupt:
 
 type Item = exchange_progress.Item | Interrupt
 
-Phase = Literal["greeting", "attaching", "bootstrapping", "firing", "queued", "watching"]
+Phase = Literal["attaching", "bootstrapping", "firing", "queued", "watching"]
 
 _STEPS: Mapping[TaskStatus, Step] = {"running": Step.WRITING, "verifying": Step.VERIFYING}
 
@@ -161,7 +159,7 @@ NOT_SERVED = (
 class Overview:
     repository: str
     start: RunStart
-    phase: Phase = "greeting"
+    phase: Phase = "attaching"
     session: str | None = None
     tasks: Mapping[str, TaskState] = field(default_factory=dict)
     task: str | None = None
@@ -189,6 +187,8 @@ def name_command(command: Command) -> str:
     return f"overview-{command.type}"
 
 
+HELLO_ID = "overview-hello"
+
 _FIRE_ID = name_command(FireTrigger(trigger=OVERVIEW))
 _RUN_ID = name_command(RunTasks())
 
@@ -196,12 +196,27 @@ _RUN_ID = name_command(RunTasks())
 def begin(
     repository: str,
     start: RunStart,
-    client: str,
+    catalog: Catalog,
     bundling: Bundling = "none",
 ) -> Next:
-    hello = Hello(client=client, protocol_version=PROTOCOL_VERSION)
     overview = Overview(repository, start, bundling=bundling)
-    return Next(overview, (hello,))
+    entry = find_workspace(catalog.workspaces, repository)
+    if entry is None:
+        return _fail(overview, NOT_SERVED.format(repository=repository))
+    active = next((summary for summary in entry.sessions if summary.active), None)
+    if active is None:
+        return _fail(overview, NO_OPEN_SESSION.format(repository=repository))
+    return Next(overview, (Attach(workspace=entry.id, session=active.id),))
+
+
+def settle_outcome(ended: Outcome | Interrupt) -> Outcome:
+    match ended:
+        case Interrupt():
+            return Interrupted(None)
+        case Failed(message=exchange_progress.CLOSED):
+            return Failed(CLOSED)
+        case _:
+            return ended
 
 
 def exit_code(outcome: Outcome) -> ExitCode:
@@ -306,7 +321,7 @@ def _find_pending_writer(state: Overview) -> str | None:
 def _take_event(state: Overview, event: Event) -> Next:
     match event:
         case Catalog():
-            return _take_catalog(state, event.workspaces)
+            return Next(state)
         case Snapshot():
             return _take_snapshot(state, event)
         case CommandAccepted() | CommandRefused():
@@ -375,19 +390,6 @@ def _map_by_id(tasks: Iterable[TaskState]) -> dict[str, TaskState]:
 
 def find_workspace(workspaces: Sequence[WorkspaceEntry], repository: str) -> WorkspaceEntry | None:
     return next((entry for entry in workspaces if entry.path == repository), None)
-
-
-def _take_catalog(state: Overview, workspaces: Sequence[WorkspaceEntry]) -> Next:
-    if state.phase != "greeting":
-        return Next(state)
-    entry = find_workspace(workspaces, state.repository)
-    if entry is None:
-        return _fail(state, NOT_SERVED.format(repository=state.repository))
-    active = next((summary for summary in entry.sessions if summary.active), None)
-    if active is None:
-        return _fail(state, NO_OPEN_SESSION.format(repository=state.repository))
-    attach = Attach(workspace=entry.id, session=active.id)
-    return Next(replace(state, phase="attaching"), (attach,))
 
 
 def _take_snapshot(state: Overview, snapshot: Snapshot) -> Next:

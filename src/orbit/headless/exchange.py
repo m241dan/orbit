@@ -1,10 +1,11 @@
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Sequence
+from dataclasses import dataclass
 from functools import partial
-from typing import Protocol
+from typing import Protocol, overload
 
 from orbit.execution.cancelling import stop_all
-from orbit.headless.exchange_progress import Failed, Item, pick_catalog, pick_item
+from orbit.headless.exchange_progress import Failed, Item, is_item, pick_catalog, pick_item
 from orbit.protocol import (
     PROTOCOL_VERSION,
     Catalog,
@@ -23,6 +24,12 @@ type Say = Callable[[str], None]
 type Source[E] = Callable[[Callable[[E], None]], Coroutine[object, object, None]]
 
 
+@dataclass(frozen=True)
+class Greeting:
+    client: str
+    hello_id: str
+
+
 class Connection(Protocol):
     """The port a headless job talks to a control plane through: it takes commands, each in its
     envelope, and streams events; ``send`` raises :class:`NotConnected` while the link is down."""
@@ -32,41 +39,61 @@ class Connection(Protocol):
     def events(self) -> AsyncIterator[EventEnvelope]: ...
 
 
+@overload
 async def exchange[T](
     connection: Connection,
     link: Link | None,
-    client: str,
-    hello_id: str,
+    greeting: Greeting,
     ask: Callable[[Catalog, asyncio.Queue[Item]], Awaitable[T | Failed]],
-) -> T | Failed:
-    """The answer ``ask`` makes of the catalog and the events and link changes after it, once
-    greeted with ``hello_id``; the hello refused, the link failing or closing before the catalog,
-    or a command that can't be sent, as the link is down, fails it without asking."""
-
-    async def answer(items: asyncio.Queue[Item]) -> T | Failed:
-        catalog = await wait_for(items, partial(pick_catalog, hello_id=hello_id))
-        return catalog if isinstance(catalog, Failed) else await ask(catalog, items)
-
-    return await converse(connection, link, client, hello_id, answer)
+) -> T | Failed: ...
 
 
-async def converse[T](
+@overload
+async def exchange[T, E](
     connection: Connection,
     link: Link | None,
-    client: str,
-    hello_id: str,
-    answer: Callable[[asyncio.Queue[Item]], Awaitable[T | Failed]],
-) -> T | Failed:
-    """The answer ``answer`` makes of every event and link change once greeted with
-    ``hello_id``, the greeting's own answers included; a command that can't be sent, as the
-    link is down, fails it."""
+    greeting: Greeting,
+    ask: Callable[[Catalog, asyncio.Queue[Item | E]], Awaitable[T | Failed]],
+    sources: Sequence[Source[E]],
+) -> T | E | Failed: ...
 
-    async def greet_then_answer(items: asyncio.Queue[Item]) -> T | Failed:
-        hello = Hello(client=client, protocol_version=PROTOCOL_VERSION)
-        await send_command(connection, hello_id, hello)
+
+async def exchange[T, E](
+    connection: Connection,
+    link: Link | None,
+    greeting: Greeting,
+    ask: Callable[[Catalog, asyncio.Queue[Item | E]], Awaitable[T | Failed]],
+    sources: Sequence[Source[E]] = (),
+) -> T | E | Failed:
+    """The answer ``ask`` makes of the catalog and the events, link changes and items ``sources``
+    put after it, once greeted with ``greeting``; the hello refused, the link failing or closing
+    before the catalog, or a command that can't be sent, as the link is down, fails it without
+    asking, and an item a source puts before the catalog ends it as that item."""
+
+    async def answer(items: asyncio.Queue[Item | E]) -> T | E | Failed:
+        catalog = await _wait_for_catalog(items, greeting.hello_id)
+        return await ask(catalog, items) if isinstance(catalog, Catalog) else catalog
+
+    return await converse(connection, link, greeting, answer, sources)
+
+
+async def converse[T, E](
+    connection: Connection,
+    link: Link | None,
+    greeting: Greeting,
+    answer: Callable[[asyncio.Queue[Item | E]], Awaitable[T | Failed]],
+    sources: Sequence[Source[E]] = (),
+) -> T | Failed:
+    """The answer ``answer`` makes of every event, link change and item ``sources`` put once
+    greeted with ``greeting``, the greeting's own answers included; a command that can't be
+    sent, as the link is down, fails it."""
+
+    async def greet_then_answer(items: asyncio.Queue[Item | E]) -> T | Failed:
+        hello = Hello(client=greeting.client, protocol_version=PROTOCOL_VERSION)
+        await send_command(connection, greeting.hello_id, hello)
         return await answer(items)
 
-    return await listen(connection, link, greet_then_answer)
+    return await listen(connection, link, greet_then_answer, sources)
 
 
 async def listen[T, E](
@@ -102,6 +129,18 @@ async def wait_for[T](
 ) -> T | Failed:
     while True:
         picked = pick_item(await items.get(), pick)
+        if picked is not None:
+            return picked
+
+
+async def _wait_for_catalog[E](
+    items: asyncio.Queue[Item | E], hello_id: str
+) -> Catalog | E | Failed:
+    while True:
+        item = await items.get()
+        if not is_item(item):
+            return item
+        picked = pick_item(item, partial(pick_catalog, hello_id=hello_id))
         if picked is not None:
             return picked
 

@@ -20,7 +20,7 @@ from orbit.headless.batch_status import (
     word_finished,
     word_unknown_batch,
 )
-from orbit.headless.exchange import Connection, Say, exchange, send_command, wait_for
+from orbit.headless.exchange import Connection, Greeting, Say, exchange, send_command, wait_for
 from orbit.headless.exchange_progress import Failed, Item
 from orbit.protocol import (
     Catalog,
@@ -40,7 +40,7 @@ async def start_batch(
         await send_command(connection, START_ID, StartBatch(spec=spec))
         return await wait_for(items, pick_start_answer)
 
-    return await exchange(connection, link, client, HELLO_ID, ask)
+    return await exchange(connection, link, Greeting(client, HELLO_ID), ask)
 
 
 async def change_batch(
@@ -53,7 +53,7 @@ async def change_batch(
         await send_command(connection, CHANGE_ID, command)
         return await wait_for(items, pick_change_answer)
 
-    return await exchange(connection, link, client, HELLO_ID, ask)
+    return await exchange(connection, link, Greeting(client, HELLO_ID), ask)
 
 
 async def read_batches(
@@ -62,7 +62,7 @@ async def read_batches(
     async def ask(catalog: Catalog, _: asyncio.Queue[Item]) -> tuple[BatchSummary, ...]:
         return catalog.batches
 
-    return await exchange(connection, link, client, HELLO_ID, ask)
+    return await exchange(connection, link, Greeting(client, HELLO_ID), ask)
 
 
 async def start_and_follow(
@@ -77,7 +77,7 @@ async def start_and_follow(
         say(word_accepted(spec, outcome))
         return await follow(items, spec.name, last, say)
 
-    return await exchange(connection, link, client, HELLO_ID, ask)
+    return await exchange(connection, link, Greeting(client, HELLO_ID), ask)
 
 
 async def _wait_for_start(
@@ -108,7 +108,7 @@ async def read_and_follow(
             say(line)
         return await follow(items, name, batch, say)
 
-    return await exchange(connection, link, client, HELLO_ID, ask)
+    return await exchange(connection, link, Greeting(client, HELLO_ID), ask)
 
 
 async def follow(
