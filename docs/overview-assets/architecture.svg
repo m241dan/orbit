@@ -14,13 +14,13 @@
   <!-- Frontends -->
   <g class="d-node d-front" data-part="tui" tabindex="0">
     <rect x="24" y="130" width="230" height="74" rx="12"/>
-    <text x="139" y="160" class="d-title">orbit.tui</text>
-    <text x="139" y="182" class="d-sub">Textual app · view models</text>
+    <text x="139" y="160" class="d-title">orbit-tui</text>
+    <text x="139" y="182" class="d-sub">terminal frontend · own repository</text>
   </g>
   <g class="d-node d-front" data-part="headless" tabindex="0">
     <rect x="24" y="226" width="230" height="74" rx="12"/>
     <text x="139" y="256" class="d-title">orbit.headless</text>
-    <text x="139" y="278" class="d-sub">orbit overview, no UI</text>
+    <text x="139" y="278" class="d-sub">overview · batch · habitat, no UI</text>
   </g>
   <g class="d-node d-ext" data-part="client" tabindex="0">
     <rect x="24" y="322" width="230" height="64" rx="12"/>
@@ -92,7 +92,7 @@
     <text x="480" y="572" class="d-sub">orbit web's relay · serves the app</text>
   </g>
   <!-- Edges -->
-  <path class="d-edge" d="M380,72 C300,100 200,100 160,128" marker-end="url(#arch-arrow)"/>
+  <path class="d-edge" d="M380,72 C300,110 290,200 256,250" marker-end="url(#arch-arrow)"/>
   <path class="d-edge" d="M480,72 L480,128" marker-end="url(#arch-arrow)"/>
   <path class="d-edge" d="M580,72 C660,100 780,100 810,128" marker-end="url(#arch-arrow)"/>
   <path class="d-edge d-flow" d="M254,160 L328,214" marker-end="url(#arch-arrow)"/>
