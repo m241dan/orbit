@@ -46,11 +46,13 @@ test("a batch opens from the picker, stops, stops now, resumes, opens a reposito
   await expect(rowsOf(workspaces)).toHaveText([
     /^orbit/,
     /^notes/,
+    /^one/,
     "Batch bug-sweep · running · 0/2 done · 1 running",
     "Start a batch from a file…",
     "Add a path or URL…",
   ]);
 
+  await page.keyboard.press("j");
   await page.keyboard.press("j");
   await page.keyboard.press("j");
   await page.keyboard.press("Enter");
@@ -148,6 +150,7 @@ async function serveViewingLint(page: Page) {
 async function openBatchView(page: Page) {
   await page.keyboard.press("Alt+w");
   await expect(page.getByRole("dialog", { name: "Workspaces" })).toBeVisible();
+  await page.keyboard.press("j");
   await page.keyboard.press("j");
   await page.keyboard.press("j");
   await page.keyboard.press("Enter");

@@ -92,10 +92,15 @@ function findOpenButton(index: number): HTMLElement {
   return buttons[index] as HTMLElement;
 }
 
-function openBatch(row = 1): void {
+function highlightBatch(): void {
+  const row = listRows("Workspaces").findIndex((label) => label.startsWith("Batch "));
   for (const _ of Array(row)) {
     pressLetter("j");
   }
+}
+
+function openBatch(): void {
+  highlightBatch();
   press({ key: "Enter" });
 }
 
@@ -143,49 +148,34 @@ test("a running batch's row counts its repositories", () => {
   ]);
 });
 
-test("a batch hides its repositories' and its hub's workspaces until it's deleted", () => {
-  const socket = serveSweep();
+test.each(["running", "stopped", "finished"])(
+  "a %s batch's row follows every workspace, its repositories' and its hub's among them",
+  (state) => {
+    serveSweep(state);
 
-  expect(listRows("Workspaces")).toEqual([
-    "mine · /src/mine",
-    "Batch bug-sweep · running · 0/3 done · 1 running · 1 stuck",
-    "Start a batch from a file…",
-    "Add a path or URL…",
-  ]);
+    expect(listRows("Workspaces")).toEqual([
+      "mine · /src/mine",
+      expect.stringMatching(/^one · \/src\/one/),
+      "two · /src/two",
+      "hub · /src/hub",
+      `Batch bug-sweep · ${state} · 0/3 done · 1 running · 1 stuck`,
+      "Start a batch from a file…",
+      "Add a path or URL…",
+    ]);
+  },
+);
 
-  receive(socket, { type: "batch_deleted", name: "bug-sweep" });
-
-  expect(listRows("Workspaces")).toEqual([
-    "mine · /src/mine",
-    expect.stringMatching(/^one · \/src\/one/),
-    "two · /src/two",
-    "hub · /src/hub",
-    "Start a batch from a file…",
-    "Add a path or URL…",
-  ]);
-});
-
-test("the highlight stays on a batch's row as deleting the batch above brings back its workspaces", () => {
+test("the highlight stays on a batch's row as the batch above it is deleted", () => {
   const lint = { ...sweep("running", [STUCK_THREE]), name: "lint", spec: { name: "lint" } };
   const socket = serveApp(catalog([MINE, ONE, TWO, HUB], [sweep(), lint])).socket;
 
-  pressLetter("j");
-  pressLetter("j");
+  for (const _ of Array(5)) {
+    pressLetter("j");
+  }
   receive(socket, { type: "batch_deleted", name: "bug-sweep" });
   press({ key: "Enter" });
 
   expect(readHead()).toBe("lint · running");
-});
-
-test("the highlight stays on a batch's row as BatchChanged hides a workspace above it", () => {
-  const socket = serveApp(catalog([MINE, ONE, TWO, HUB], [sweep("running", [RUNNING_ONE])])).socket;
-
-  pressLetter("j");
-  pressLetter("j");
-  receive(socket, { type: "batch_changed", batch: sweep("running", [RUNNING_ONE, QUEUED_TWO]) });
-  press({ key: "Enter" });
-
-  expect(readHead()).toBe("bug-sweep · running");
 });
 
 test("enter on a batch's row opens its view, listing its repositories", () => {
@@ -350,7 +340,7 @@ test("j from a focused row onto one without a session hands focus to the page", 
 test("x on a batch's row asks nothing", () => {
   serveSweep();
 
-  pressLetter("j");
+  highlightBatch();
   pressLetter("x");
 
   expect(screen.queryByRole("alertdialog")).toBeNull();
@@ -398,7 +388,7 @@ test("r resumes a stopped batch, once BatchChanged says it's stopped", () => {
   expect(readHead()).toBe("bug-sweep · stopped");
 });
 
-test("x then y deletes the batch, and BatchDeleted closes the view, bringing its workspaces back", () => {
+test("x then y deletes the batch, and BatchDeleted closes the view, leaving its workspaces", () => {
   const socket = serveSweep("stopped");
 
   openBatch();
@@ -629,7 +619,8 @@ test("viewing another batch shows every repository again, All pressed and the bo
   fireEvent.change(findFilterBox(), { target: { value: "one" } });
 
   press({ key: "Escape" });
-  openBatch(1);
+  pressLetter("j");
+  press({ key: "Enter" });
 
   expect(readHead()).toBe("docs · running");
   expect(readChips()[0]).toBe("All 3 pressed");

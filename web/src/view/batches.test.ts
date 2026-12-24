@@ -5,7 +5,6 @@ import {
   dropBatch,
   filterRepos,
   findBatch,
-  findBatchedWorkspaces,
   findBatchSession,
   findRepoLook,
   listBatchCounts,
@@ -280,20 +279,6 @@ test("the first workspace of an id names a repository, as a search through them 
   const one = makeProgress("/src/one", "running", { workspace: "W1" });
 
   expect(nameRepo(one, [W1, { ...W1, label: "later" }])).toBe("one");
-});
-
-test("the workspaces a batch holds are its served repositories and its hub", () => {
-  const sweep = batch(
-    [makeProgress("/src/one", "running", { workspace: "W1" }), makeProgress("/x")],
-    {
-      hub: "/src/hub/",
-    },
-  );
-
-  expect(findBatchedWorkspaces([sweep], [W1, W2, HUB])).toEqual(new Set(["W1", "H"]));
-  expect(findBatchedWorkspaces([batch([], { hub: "/elsewhere" })], [W1])).toEqual(new Set());
-  const hubless = { ...batch([]), spec: { name: "bug-sweep" } };
-  expect(findBatchedWorkspaces([hubless], [W1, HUB])).toEqual(new Set());
 });
 
 test("a batch is found by its name, or none is", () => {

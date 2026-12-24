@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Batches in the web app
-description: The batches in the web app's workspace picker and the nav, and the workspaces they hide, starting one from a batch file and its repository list chosen in the browser, the batch view, a page filling the centre column and the right panel's width with one batch's counts, progress bar, state chips, repository filter and repository table, which stops, resumes and deletes it and opens a repository's batch session, and the toast every tab shows as a batch finishes.
+description: The batches in the web app's workspace picker and the nav, beside every workspace, starting one from a batch file and its repository list chosen in the browser, the batch view, a page filling the centre column and the right panel's width with one batch's counts, progress bar, state chips, repository filter and repository table, which stops, resumes and deletes it and opens a repository's batch session, and the toast every tab shows as a batch finishes.
 covers:
   - web/src/view/batches.ts
   - web/src/state/ids.ts
@@ -40,9 +40,8 @@ After its name come its state (`running`, `stopped` or `finished`), how many of 
 are `done`, then how many are running (`running` or `cloning`), `waiting`, `stuck` and `failed`,
 each left out while it's zero. Unlike the batch page's `Waiting` card, the line doesn't count
 `queued` repositories as waiting: its done count
-already says how many are left. While a batch exists, the workspaces it holds are left out of the
-list: each of its repositories' once served, and its hub's, the workspace at its `hub` path.
-Deleting the batch brings them back.
+already says how many are left. The workspaces of its repositories and its hub stay in the list
+as any other, whatever the batch's state, so their other sessions are always a pick away.
 
 `enter` or a click on a batch's row opens its batch view, a page filling the centre column in the
 picker's place. `x` on it does nothing,

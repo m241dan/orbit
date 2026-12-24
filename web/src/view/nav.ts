@@ -4,7 +4,6 @@ import {
   findListedSessions,
   isCovered,
   isPicking,
-  listUnbatched,
   type Workspace,
 } from "../state/app";
 import { findById } from "../state/ids";
@@ -154,7 +153,7 @@ export function describeNavLists(source: NavSource): NavLists {
   return {
     current: describeCurrent(source),
     sessions: describeSessions(source),
-    workspaces: listUnbatched(source).map((workspace) => describeWorkspace(workspace, source)),
+    workspaces: source.workspaces.map((workspace) => describeWorkspace(workspace, source)),
     batches: source.batches.map((batch) => describeBatch(batch, findViewedBatch(source))),
     covered: isPicking(source) || source.covered,
   };

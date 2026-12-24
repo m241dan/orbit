@@ -2,7 +2,6 @@ import type { Attach, BatchFinished, BatchSummary, RepoProgress, StageSpec } fro
 import { findById } from "../state/ids";
 import type { StatusLook, StatusShown } from "./status";
 import { countNoun } from "./wording";
-import { findAddedWorkspace } from "./workspaces";
 
 const SEPARATOR = " · ";
 const BATCH_PREFIX = "Batch ";
@@ -264,23 +263,6 @@ export function findBatchSession(
     return null;
   }
   return { type: "attach", workspace: workspace.id, session: session.id };
-}
-
-export function findBatchedWorkspaces(
-  batches: readonly BatchSummary[],
-  workspaces: readonly Served[],
-): Set<string> {
-  const repos = batches.flatMap((batch) => batch.repos.map((progress) => progress.workspace_id));
-  const hubs = batches.map((batch) => findHubWorkspace(batch, workspaces));
-  return new Set([...repos, ...hubs].filter((id): id is string => id !== null));
-}
-
-function findHubWorkspace(batch: BatchSummary, workspaces: readonly Served[]): string | null {
-  const hub = batch.spec.hub;
-  if (!hub) {
-    return null;
-  }
-  return findAddedWorkspace(workspaces, hub)?.id ?? null;
 }
 
 export function wordStopNow(batch: BatchSummary): string {

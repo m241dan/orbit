@@ -47,6 +47,26 @@ test("the nav lists no workspace open and no sessions before a workspace is open
   expect(lists.sessions).toBeNull();
 });
 
+test("the nav lists a workspace a finished batch worked in", () => {
+  const repo: RepoProgress = {
+    repo: "/src/mine",
+    workspace_id: "w1",
+    stage: 0,
+    state: "done",
+    reason: "",
+    phase: 1,
+  };
+  const batch: BatchSummary = {
+    name: "sweep",
+    state: "finished",
+    spec: { name: "sweep" },
+    repos: [repo],
+  };
+  const lists = describeNavLists(readNavSource({ ...makeState("s1"), batches: [batch] }));
+
+  expect(lists.workspaces.map((workspace) => workspace.label)).toEqual(["mine", "web"]);
+});
+
 test("the nav's switcher shows the workspace open, with its initials", () => {
   expect(describeNavLists(readNavSource(makeState("s1"))).current).toEqual({
     label: "mine",

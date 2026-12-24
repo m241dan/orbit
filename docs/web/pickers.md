@@ -64,8 +64,7 @@ The workspaces served, one row each: its label, its path, its active session's n
 session waits in line for a coder (`waiting: 2nd`, `waiting: next`), and `read-only` while
 another orbit owns its repository, such as `orbit · /src/orbit · today, running · 2 coders ·
 waiting: 2nd`; then a row for each clone under way (see [Adding workspaces](#adding-workspaces));
-then a row for each batch, whose workspaces it leaves out (see [Batches in the web
-app](batches.md)); then `Start a batch from a file…`, which opens the dialog [starting a
+then a row for each batch (see [Batches in the web app](batches.md)); then `Start a batch from a file…`, which opens the dialog [starting a
 batch](batches.md#starting-a-batch-from-files) from files chosen in the browser; then `Add a path
 or URL…`, last. The first row is highlighted. The app sends `Watch(["control_plane"])` while
 either picker is open, so `AgentsChanged` keeps the agents current, and `Watch([])` once both

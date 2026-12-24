@@ -71,7 +71,7 @@ does (see [the pickers](pickers.md#in-the-nav)):
   the session viewed. A click picks it; one the picker can't open is
   disabled. Each row's `⋯` menu holds Rename and Delete, enabled as the picker enables them. A pick
   refused says why under the heading.
-- **Workspaces**, the workspaces the workspace picker lists (those no batch holds), each with an
+- **Workspaces**, the workspaces the workspace picker lists, each with an
   avatar of its initials, its hue one of the six role colours, picked from its name, and a
   spinner, `Agents running`, while agents run there, its whole ring drawn, a track in the strong
   border colour under its turning accent arc, so it shows on the nav in both themes; a click opens its session picker, and its `⋯` menu's Remove

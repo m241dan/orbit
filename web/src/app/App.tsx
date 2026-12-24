@@ -75,7 +75,6 @@ import {
   isWorkspaceReadOnly,
   isWorkspaceShown,
   listTabs,
-  listUnbatched,
   listWorkspaceAgents,
   markedEntry,
   reduce,
@@ -570,7 +569,7 @@ function Workspaces({
     <>
       {batch !== null ? null : (
         <WorkspacePicker
-          workspaces={listUnbatched(state)}
+          workspaces={state.workspaces}
           cloning={state.cloning}
           batches={state.batches}
           agents={state.agents}

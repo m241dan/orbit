@@ -41,7 +41,6 @@ import {
   dropBatch,
   filterRepos,
   findBatch,
-  findBatchedWorkspaces,
   putBatch,
   type RepoChip,
   type Toast,
@@ -1548,7 +1547,7 @@ function relistPicker(before: AppState, after: AppState): AppState {
 
 function listPickerKeys(state: AppState): string[] {
   return listRowKeys(
-    listUnbatched(state).map((entry) => entry.id),
+    state.workspaces.map((entry) => entry.id),
     state.cloning,
     state.batches,
   );
@@ -1558,15 +1557,8 @@ function countPickerRows(state: AppState): number {
   return listPickerRows(state).length;
 }
 
-export function listUnbatched(
-  state: Pick<AppState, "workspaces" | "batches">,
-): readonly Workspace[] {
-  const held = findBatchedWorkspaces(state.batches, state.workspaces);
-  return state.workspaces.filter((entry) => !held.has(entry.id));
-}
-
 export function listPickerRows(state: AppState): WorkspaceRow<Workspace>[] {
-  return listWorkspaceRows(listUnbatched(state), state.cloning, state.batches);
+  return listWorkspaceRows(state.workspaces, state.cloning, state.batches);
 }
 
 function changePicker(state: AppState, change: (picker: OpenPicker) => Picker): AppState {
