@@ -1,9 +1,11 @@
 import asyncio
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
+from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -618,6 +620,43 @@ async def test_ps_printing_what_isnt_a_list_of_containers_fails(tmp_path: Path) 
 
     with pytest.raises(PodmanFailed, match="isn't its list of containers"):
         await runner.list_containers({})
+
+
+@pytest.mark.parametrize(
+    ("command", "message", "call"),
+    [
+        (
+            "ps",
+            "podman ps printed what isn't its list of containers: ",
+            lambda runner: runner.list_containers({}),
+        ),
+        (
+            "ps",
+            "podman ps printed what isn't its list of containers: ",
+            lambda runner: runner.stop("c1"),
+        ),
+        (
+            "pod ps",
+            "podman pod ps printed what isn't its list of pods: ",
+            lambda runner: runner.stop_pod("pod1"),
+        ),
+        (
+            "images",
+            "podman images printed what isn't its list of images: ",
+            lambda runner: runner.remove_images("w1", []),
+        ),
+    ],
+)
+async def test_a_malformed_listing_fails_naming_the_command_and_what_it_lists(
+    tmp_path: Path,
+    command: str,
+    message: str,
+    call: Callable[[PodmanRunner], Awaitable[object]],
+) -> None:
+    runner, _ = make_runner(tmp_path, {command: {"stdout": "[{"}})
+
+    with pytest.raises(PodmanFailed, match=f"^{re.escape(message)}"):
+        await call(runner)
 
 
 async def test_remove_leftovers_removes_exactly_the_containers_with_the_runners_label(

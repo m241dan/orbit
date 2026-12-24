@@ -21,7 +21,7 @@ from orbit.agent.domain.inherited_env import (
     InheritedVariables,
     inherit_variables,
 )
-from orbit.agent.domain.runner_checks import Removal, RunnerRefused, read_removal
+from orbit.agent.domain.runner_checks import Removal, RunnerRefused, read_removal, refuse_first
 from orbit.agent.domain.runner_networks import (
     GATEWAY_LABEL,
     NETWORK_NOT_FOUND_MESSAGE,
@@ -162,6 +162,13 @@ class PodmanFailed(Exception):
     pass
 
 
+@dataclass(frozen=True)
+class _Listing[Listed]:
+    adapter: TypeAdapter[list[Listed]]
+    command: str
+    items: str
+
+
 class _ListedContainer(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -173,7 +180,7 @@ class _ListedContainer(BaseModel):
     pod: str = Field(alias="Pod", default="")
 
 
-_LISTED = TypeAdapter(list[_ListedContainer])
+_CONTAINERS = _Listing(TypeAdapter(list[_ListedContainer]), "ps", "containers")
 
 
 class _ListedPod(BaseModel):
@@ -183,7 +190,7 @@ class _ListedPod(BaseModel):
     labels: dict[str, str] | None = Field(alias="Labels")
 
 
-_LISTED_PODS = TypeAdapter(list[_ListedPod])
+_PODS = _Listing(TypeAdapter(list[_ListedPod]), "pod ps", "pods")
 
 
 class _ListedImage(BaseModel):
@@ -195,7 +202,7 @@ class _ListedImage(BaseModel):
     parent: str | None = Field(alias="ParentId", default=None)
 
 
-_LISTED_IMAGES = TypeAdapter(list[_ListedImage])
+_IMAGES = _Listing(TypeAdapter(list[_ListedImage]), "images", "images")
 
 
 class _ListedGateway(BaseModel):
@@ -207,7 +214,7 @@ class _ListedGateway(BaseModel):
     networks: list[str] | None = Field(alias="Networks", default=None)
 
 
-_LISTED_GATEWAYS = TypeAdapter(list[_ListedGateway])
+_GATEWAYS = _Listing(TypeAdapter(list[_ListedGateway]), "ps", "containers")
 
 
 class _Subnet(BaseModel):
@@ -224,7 +231,11 @@ class _ListedNetwork(BaseModel):
     subnets: list[_Subnet] | None = None
 
 
-_LISTED_NETWORKS = TypeAdapter(list[_ListedNetwork])
+_NETWORKS = _Listing(TypeAdapter(list[_ListedNetwork]), "network ls", "networks")
+
+_Refusal = RunnerRefused | SubnetsExhausted | NetworkClash
+
+_REFUSALS = (RunnerRefused, SubnetsExhausted, NetworkClash)
 
 
 @dataclass(frozen=True)
@@ -258,9 +269,7 @@ class PodmanRunner:
         """Raises ``ContainerRefused`` when the runner's rules refuse ``spec``, and ``PodmanFailed``
         when Podman fails or a home file can't be written, having removed the container."""
         real_sources = {bind.source: os.path.realpath(bind.source) for bind in spec.binds}
-        check = check_spec(spec, self._roots, real_sources, self._runner_id)
-        if isinstance(check, RunnerRefused):
-            raise ContainerRefused(check.reason)
+        _accept(check_spec(spec, self._roots, real_sources, self._runner_id))
         granted = self._grant_test_access((spec,))[0]
         sources = {**real_sources, **list_test_sources(self._test_podman)}
         container_id = (
@@ -305,15 +314,11 @@ class PodmanRunner:
         real_sources = {
             bind.source: os.path.realpath(bind.source) for spec in specs for bind in spec.binds
         }
-        check = check_pod(specs, labels, self._roots, real_sources, self._runner_id)
-        if isinstance(check, RunnerRefused):
-            raise ContainerRefused(check.reason)
+        _accept(check_pod(specs, labels, self._roots, real_sources, self._runner_id))
         return real_sources
 
     def _grant_test_access(self, specs: Sequence[ContainerSpec]) -> tuple[ContainerSpec, ...]:
-        check = check_test_access(specs, self._test_podman)
-        if isinstance(check, RunnerRefused):
-            raise ContainerRefused(check.reason)
+        _accept(check_test_access(specs, self._test_podman))
         return tuple(grant_test_access(spec, self._test_podman) for spec in specs)
 
     async def _start_in_pod(
@@ -361,9 +366,7 @@ class PodmanRunner:
         or the container isn't one of the runner's, and ``PodmanFailed`` when Podman fails to list
         them.
         """
-        check = check_exec(command, cwd, env)
-        if isinstance(check, RunnerRefused):
-            raise ContainerRefused(check.reason)
+        _accept(check_exec(command, cwd, env))
         await self._check_own(container_id)
         pid_file = f"{PID_DIRECTORY}/orbit-exec-{uuid.uuid4().hex}.pid"
         arguments = build_exec_arguments(
@@ -409,9 +412,7 @@ class PodmanRunner:
         ]
 
     async def _list_own_containers(self, labels: Mapping[str, str]) -> list[_ListedContainer]:
-        listing = build_list_arguments(labels, self._runner_id)
-        if isinstance(listing, RunnerRefused):
-            raise ContainerRefused(listing.reason)
+        listing = _accept(build_list_arguments(labels, self._runner_id))
         containers = _parse_containers(await self._run(listing.arguments))
         return select_own(containers, _read_listed_labels, labels, self._runner_id)
 
@@ -460,9 +461,9 @@ class PodmanRunner:
         of what it printed, or gives no id."""
         real_context = os.path.realpath(spec.context)
         real_dockerfile = os.path.realpath(os.path.join(real_context, spec.dockerfile))
-        check = check_image_build(spec, self._roots, real_context, real_dockerfile, self._runner_id)
-        if isinstance(check, RunnerRefused):
-            raise ContainerRefused(check.reason)
+        _accept(
+            check_image_build(spec, self._roots, real_context, real_dockerfile, self._runner_id)
+        )
         return await self._build_image(spec, real_context, real_dockerfile, on_output)
 
     async def add_slice(
@@ -479,9 +480,7 @@ class PodmanRunner:
         ``PodmanFailed`` when Podman fails, gives no id, or gives the habitat image a default user
         the slice can't restore.
         """
-        check = check_slice(habitat_image, tools_image, labels)
-        if isinstance(check, RunnerRefused):
-            raise ContainerRefused(check.reason)
+        _accept(check_slice(habitat_image, tools_image, labels))
         user = (await self._run(build_user_arguments(habitat_image))).strip()
         user_check = check_image_user(habitat_image, user)
         if isinstance(user_check, RunnerRefused):
@@ -562,10 +561,8 @@ class PodmanRunner:
         Raises ``ContainerRefused`` when the runner's rules refuse the workspace, and
         ``PodmanFailed`` when Podman fails otherwise or prints what isn't its list of images.
         """
-        listing = build_image_list_arguments(workspace_id, self._runner_id)
-        if isinstance(listing, RunnerRefused):
-            raise ContainerRefused(listing.reason)
-        images = _parse_images(await self._run(listing.arguments))
+        listing = _accept(build_image_list_arguments(workspace_id, self._runner_id))
+        images = _parse_listed(await self._run(listing.arguments), _IMAGES, _describe_image)
         chosen = choose_removable_images(images, workspace_id, keep, self._runner_id)
         return tuple(
             [
@@ -597,9 +594,7 @@ class PodmanRunner:
         isn't its list.
         """
         image = self._gateway.image
-        check = check_gateway(request, image, self._runner_id)
-        if isinstance(check, RunnerRefused):
-            raise ContainerRefused(check.reason)
+        _accept(check_gateway(request, image, self._runner_id))
         assert image is not None
         if not await self._is_gateway_ready(request):
             async with self._gateway_change_lock:
@@ -639,19 +634,22 @@ class PodmanRunner:
         self._allowances_in_gateway = written
 
     async def _make_networks(self, workspace_id: str) -> IPv4Network | None:
-        networks = _parse_networks(await self._run(build_network_list_arguments()))
-        plan = choose_network_creations(
-            self._gateway.run_subnets, networks, self._runner_id, workspace_id
+        networks = _parse_listed(
+            await self._run(build_network_list_arguments()), _NETWORKS, _describe_network
         )
-        if isinstance(plan, SubnetsExhausted | NetworkClash):
-            raise ContainerRefused(plan.reason)
+        plan = _accept(
+            choose_network_creations(
+                self._gateway.run_subnets, networks, self._runner_id, workspace_id
+            )
+        )
         for creation in plan:
             await self._run(build_network_create_arguments(creation))
         return find_run_subnet(networks, plan, self._runner_id, workspace_id)
 
     async def _find_gateway_step(self, request: GatewayTarget) -> GatewayStep:
         listed = await self._run(build_gateway_list_arguments(self._runner_id))
-        return choose_gateway_step(_parse_gateways(listed), request, self._runner_id)
+        gateways = _parse_listed(listed, _GATEWAYS, _describe_gateway)
+        return choose_gateway_step(gateways, request, self._runner_id)
 
     async def _carry_out_gateway_step(
         self, step: GatewayStep, request: GatewayTarget, image: str
@@ -680,9 +678,7 @@ class PodmanRunner:
         Raises ``ContainerRefused`` when the runner's rules refuse the workspace's id, and
         ``PodmanFailed`` when Podman fails otherwise or prints what isn't its list.
         """
-        reasons = check_run_network(RunNetwork(workspace_id), self._runner_id)
-        if reasons:
-            raise ContainerRefused(reasons[0])
+        _accept(refuse_first(check_run_network(RunNetwork(workspace_id), self._runner_id)))
         network = name_run_network(self._runner_id, workspace_id)
         async with self._gateway_change_lock:
             listed = _parse_listing(await self._run(build_network_users_arguments(network)))
@@ -710,14 +706,14 @@ class PodmanRunner:
             raise ContainerRefused(word_not_own(container_id, self._runner_id))
 
     async def _list_pods(self, labels: Mapping[str, str]) -> list[str]:
-        listing = build_pod_list_arguments(labels, self._runner_id)
-        if isinstance(listing, RunnerRefused):
-            raise ContainerRefused(listing.reason)
-        pods = _parse_pods(await self._run(listing.arguments))
+        listing = _accept(build_pod_list_arguments(labels, self._runner_id))
+        pods = _parse_listed(await self._run(listing.arguments), _PODS, _keep)
         return [pod.id for pod in select_own(pods, _read_pod_labels, labels, self._runner_id)]
 
     async def _check_own_pod(self, pod_id: str) -> None:
-        listed = _parse_pods(await self._run(build_own_pod_arguments(pod_id, self._runner_id)))
+        listed = _parse_listed(
+            await self._run(build_own_pod_arguments(pod_id, self._runner_id)), _PODS, _keep
+        )
         own = select_own(listed, _read_pod_labels, {}, self._runner_id)
         if pod_id not in {pod.id for pod in own}:
             raise ContainerRefused(word_not_own_pod(pod_id, self._runner_id))
@@ -789,17 +785,34 @@ def _read_labels(info: ContainerInfo) -> Mapping[str, str]:
     return info.labels
 
 
+def _accept[Accepted](check: Accepted | _Refusal) -> Accepted:
+    if isinstance(check, _REFUSALS):
+        raise ContainerRefused(check.reason)
+    return check
+
+
+def _parse_listed[Listed, Parsed](
+    output: str, listing: _Listing[Listed], describe: Callable[[Listed], Parsed]
+) -> list[Parsed]:
+    try:
+        listed = listing.adapter.validate_json(output)
+    except ValidationError as error:
+        raise PodmanFailed(
+            f"podman {listing.command} printed what isn't its list of {listing.items}: {error}"
+        ) from None
+    return [describe(item) for item in listed]
+
+
+def _keep[Listed](item: Listed) -> Listed:
+    return item
+
+
 def _parse_listing(output: str) -> list[ContainerInfo]:
     return [_describe_container(container) for container in _parse_containers(output)]
 
 
 def _parse_containers(output: str) -> list[_ListedContainer]:
-    try:
-        containers = _LISTED.validate_json(output)
-    except ValidationError as error:
-        raise PodmanFailed(
-            f"podman ps printed what isn't its list of containers: {error}"
-        ) from None
+    containers = _parse_listed(output, _CONTAINERS, _keep)
     return [container for container in containers if not container.is_infra]
 
 
@@ -815,56 +828,22 @@ def _read_pod_labels(pod: _ListedPod) -> Mapping[str, str]:
     return pod.labels or {}
 
 
-def _parse_pods(output: str) -> list[_ListedPod]:
-    try:
-        return _LISTED_PODS.validate_json(output)
-    except ValidationError as error:
-        raise PodmanFailed(f"podman pod ps printed what isn't its list of pods: {error}") from None
+def _describe_network(network: _ListedNetwork) -> ListedNetwork:
+    return ListedNetwork(
+        network.name,
+        network.labels or {},
+        tuple(subnet.subnet for subnet in network.subnets or ()),
+    )
 
 
-def _parse_networks(output: str) -> list[ListedNetwork]:
-    try:
-        networks = _LISTED_NETWORKS.validate_json(output)
-    except ValidationError as error:
-        raise PodmanFailed(
-            f"podman network ls printed what isn't its list of networks: {error}"
-        ) from None
-    return [
-        ListedNetwork(
-            network.name,
-            network.labels or {},
-            tuple(subnet.subnet for subnet in network.subnets or ()),
-        )
-        for network in networks
-    ]
+def _describe_gateway(container: _ListedGateway) -> ListedGateway:
+    return ListedGateway(
+        container.id,
+        (container.labels or {}).get(GATEWAY_LABEL, ""),
+        container.state,
+        tuple(container.networks or ()),
+    )
 
 
-def _parse_gateways(output: str) -> list[ListedGateway]:
-    try:
-        containers = _LISTED_GATEWAYS.validate_json(output)
-    except ValidationError as error:
-        raise PodmanFailed(
-            f"podman ps printed what isn't its list of containers: {error}"
-        ) from None
-    return [
-        ListedGateway(
-            container.id,
-            (container.labels or {}).get(GATEWAY_LABEL, ""),
-            container.state,
-            tuple(container.networks or ()),
-        )
-        for container in containers
-    ]
-
-
-def _parse_images(output: str) -> list[ListedImage]:
-    try:
-        images = _LISTED_IMAGES.validate_json(output)
-    except ValidationError as error:
-        raise PodmanFailed(
-            f"podman images printed what isn't its list of images: {error}"
-        ) from None
-    return [
-        ListedImage(image.id, image.labels or {}, image.created, image.parent or "")
-        for image in images
-    ]
+def _describe_image(image: _ListedImage) -> ListedImage:
+    return ListedImage(image.id, image.labels or {}, image.created, image.parent or "")

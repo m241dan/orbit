@@ -1,5 +1,6 @@
 import asyncio
 import json
+import re
 import sys
 from collections.abc import Callable
 from ipaddress import IPv4Network
@@ -369,12 +370,20 @@ async def test_a_request_that_waited_finds_the_gateway_readied_and_changes_nothi
     assert len(calls) == 9
 
 
-@pytest.mark.parametrize("command", ["network ls", "ps"])
-async def test_a_listing_that_isnt_podmans_fails(tmp_path: Path, command: str) -> None:
+@pytest.mark.parametrize(
+    ("command", "message"),
+    [
+        ("network ls", "podman network ls printed what isn't its list of networks: "),
+        ("ps", "podman ps printed what isn't its list of containers: "),
+    ],
+)
+async def test_a_listing_that_isnt_podmans_fails(
+    tmp_path: Path, command: str, message: str
+) -> None:
     scenario = {"network ls": answer([EGRESS, RUN_W1]), "ps": answer([])}
     runner, _ = make_runner(tmp_path, {**scenario, command: {"stdout": "{"}})
 
-    with pytest.raises(PodmanFailed, match="printed what isn't its list"):
+    with pytest.raises(PodmanFailed, match=f"^{re.escape(message)}"):
         await runner.ensure_gateway(TARGET)
 
 
