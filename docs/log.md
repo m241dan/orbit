@@ -2,6 +2,7 @@
 
 ## 2026-12-24
 
+- The task editor's concept opens the editor on a new task from a held list's highlighted `New task` row, in place of the active list the lists no longer have ([The web app's task editor](web/task-editor.md); plan [Web feature removals](plans/00092-refactor-web-feature-removals.md), decisions 16 and 19).
 - Scrolling the web app's task list holds it without giving it its keys ([The web app's task list](web/task-list.md#following-and-holding)): `TaskList.following` is `following`, `held` or `picked`; a scroll moves a following list to `held`, which stops it following and reads held in its title, while a click on a row, `why?` or Flow's `enter` sets `picked`, which alone makes `findHeldTaskRow` and `findMarkedTaskRow` name the highlighted row, so `enter`, `j`/`k`, `esc`, `a` and `x` go to the conversation, or nowhere, until a row is clicked (plan [Web feature removals](plans/00092-refactor-web-feature-removals.md), decisions 19 and 21).
 
 - The working tree's `git write-tree` id has one name, the domain's tree, in place of a second vocabulary of fingerprints: `trees` holds `WrittenTree` and `ListedFiles`, the results of the `WriteTree` port (formerly `Workspace`, returning `Fingerprint`) and of `ChangedPaths` (formerly returning `Changes`); `Verification.workspace` becomes `write_tree` and `Verifier.fingerprint` becomes `write_tree`. "Fingerprint" now means only a workspace's identity or a certificate's SHA-256. Behaviour is unchanged.

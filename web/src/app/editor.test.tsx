@@ -149,7 +149,7 @@ function field(label: string): HTMLInputElement {
   return within(editor() as HTMLElement).getByLabelText(label) as HTMLInputElement;
 }
 
-/** `esc` first leaves an active list, as a click on the active list edits the row. */
+/** `esc` first lets a held list go, as a click on the row a held list highlights edits it. */
 function highlight(id: string): void {
   if (taskList().querySelector('[aria-current="true"]') !== null) {
     press("Escape");
