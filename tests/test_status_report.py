@@ -1,7 +1,11 @@
 import json
 from datetime import UTC, datetime
 
-from orbit.cli.status_report import status_json, status_report, status_text
+from orbit.headless.status_report import (
+    build_status_report,
+    format_status_json,
+    format_status_text,
+)
 from orbit.protocol import (
     PAUSED_FOR_HABITAT,
     PAUSED_FOR_USAGE_LIMIT,
@@ -83,19 +87,19 @@ Usage
 
 
 def test_the_text_gives_the_server_its_workspaces_sessions_agents_and_usage() -> None:
-    report = status_report(WELCOME, CATALOG, AGENTS, TOTALS, URL)
-    assert status_text(report, UTC) == TEXT
+    report = build_status_report(WELCOME, CATALOG, AGENTS, TOTALS, URL)
+    assert format_status_text(report, UTC) == TEXT
 
 
 def test_a_session_waiting_for_a_coder_is_reported_with_its_place_in_line() -> None:
-    (workspace, _) = status_report(WELCOME, CATALOG, AGENTS, TOTALS, URL).workspaces
+    (workspace, _) = build_status_report(WELCOME, CATALOG, AGENTS, TOTALS, URL).workspaces
     docs = workspace.sessions[1]
     assert (docs.state, docs.waiting_for_coder, docs.coder_position) == ("running", True, 2)
     assert (docs.paused_until, docs.paused_for, docs.paused_runtime) == (None, None, None)
 
 
 def test_a_paused_session_is_reported_with_when_why_and_on_which_runtime() -> None:
-    (workspace, _) = status_report(WELCOME, CATALOG, AGENTS, TOTALS, URL).workspaces
+    (workspace, _) = build_status_report(WELCOME, CATALOG, AGENTS, TOTALS, URL).workspaces
     old = workspace.sessions[2]
     assert (old.state, old.waiting_for_coder, old.coder_position) == ("idle", False, None)
     assert (old.paused_until, old.paused_for, old.paused_runtime) == (
@@ -111,11 +115,11 @@ def test_a_session_waiting_for_the_habitat_says_what_it_waits_for() -> None:
     )
     entry = WorkspaceEntry(id="w1", label="orbit", sessions=(waiting,))
     catalog = NOTHING.model_copy(update={"workspaces": (entry,)})
-    report = status_report(WELCOME, catalog, NO_AGENTS, NO_TOTALS, URL)
+    report = build_status_report(WELCOME, catalog, NO_AGENTS, NO_TOTALS, URL)
     assert report.workspaces[0].sessions[0].paused_needs == ("protoc", "postgres")
     assert (
         "    proto · idle · Run paused: waiting for the habitat to gain protoc and postgres\n"
-        in status_text(report)
+        in format_status_text(report)
     )
 
 
@@ -123,7 +127,7 @@ def test_a_wait_for_a_coder_with_no_place_in_line_says_just_that() -> None:
     waiting = WAITING.model_copy(update={"activity": (Activity(kind="waiting_for_coder"),)})
     entry = WorkspaceEntry(id="w1", label="orbit", sessions=(waiting,))
     catalog = NOTHING.model_copy(update={"workspaces": (entry,)})
-    text = status_text(status_report(WELCOME, catalog, NO_AGENTS, NO_TOTALS, URL))
+    text = format_status_text(build_status_report(WELCOME, catalog, NO_AGENTS, NO_TOTALS, URL))
     assert "    docs · waiting for a coder\n" in text
 
 
@@ -135,7 +139,7 @@ def test_agents_are_ordered_by_workspace_role_and_task() -> None:
             AgentRef(workspace="w1", session="s1", agent_id="agent-1", role="coder", task_id="t1"),
         )
     )
-    report = status_report(WELCOME, CATALOG, agents, TOTALS, URL)
+    report = build_status_report(WELCOME, CATALOG, agents, TOTALS, URL)
     assert [agent.agent_id for agent in report.agents] == ["agent-1", "agent-2", "agent-9"]
     assert [agent.workspace_label for agent in report.agents] == ["orbit", "orbit", "scratch"]
 
@@ -144,13 +148,13 @@ def test_an_agent_of_a_workspace_the_catalog_doesnt_list_goes_by_its_id() -> Non
     agents = AgentsChanged(
         agents=(AgentRef(workspace="w7", session="s", agent_id="a", role="coder", task_id="t"),)
     )
-    report = status_report(WELCOME, NOTHING, agents, NO_TOTALS, URL)
-    assert "  w7 · coder · task t\n" in status_text(report)
+    report = build_status_report(WELCOME, NOTHING, agents, NO_TOTALS, URL)
+    assert "  w7 · coder · task t\n" in format_status_text(report)
 
 
 def test_nothing_served_running_or_spent_says_so() -> None:
-    report = status_report(WELCOME, NOTHING, NO_AGENTS, NO_TOTALS, URL)
-    assert status_text(report) == (
+    report = build_status_report(WELCOME, NOTHING, NO_AGENTS, NO_TOTALS, URL)
+    assert format_status_text(report) == (
         "orbit serve 0.1.0 at ws://127.0.0.1:7433/\n\n"
         "Workspaces\n  none\n\n"
         "Agents\n  none\n\n"
@@ -159,8 +163,8 @@ def test_nothing_served_running_or_spent_says_so() -> None:
 
 
 def test_the_json_is_one_object_with_the_same_values() -> None:
-    report = status_report(WELCOME, CATALOG, AGENTS, TOTALS, URL)
-    parsed = json.loads(status_json(report))
+    report = build_status_report(WELCOME, CATALOG, AGENTS, TOTALS, URL)
+    parsed = json.loads(format_status_json(report))
     assert (parsed["url"], parsed["server_version"]) == (URL, "0.1.0")
     orbit, scratch = parsed["workspaces"]
     assert (orbit["id"], orbit["label"], orbit["path"]) == ("w1", "orbit", "/src/orbit")
@@ -198,11 +202,11 @@ def test_the_json_is_one_object_with_the_same_values() -> None:
 def test_credits_are_reported_beside_dollars() -> None:
     lifetime = LIFETIME + Usage(credits=0.62)
     totals = UsageTotals(workspaces=(), total=UsageTotal(today=Usage(credits=2), lifetime=lifetime))
-    report = status_report(WELCOME, NOTHING, NO_AGENTS, totals, URL)
-    assert status_text(report).endswith(
+    report = build_status_report(WELCOME, NOTHING, NO_AGENTS, totals, URL)
+    assert format_status_text(report).endswith(
         "Usage\n  today     2.00 credits\n  lifetime  6,000 tokens · $1.50 · 0.62 credits"
     )
-    assert json.loads(status_json(report))["usage"] == {
+    assert json.loads(format_status_json(report))["usage"] == {
         "today": {"tokens": 0, "cost_usd": 0.0, "credits": 2.0},
         "lifetime": {"tokens": 6000, "cost_usd": 1.5, "credits": 0.62},
     }

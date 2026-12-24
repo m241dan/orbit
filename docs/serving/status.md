@@ -4,7 +4,9 @@ title: Checking on a server
 description: What orbit status says a running control plane is doing, as text or JSON, and the control-plane stream it watches.
 covers:
   - src/orbit/cli/status.py
-  - src/orbit/cli/status_report.py
+  - src/orbit/headless/status_progress.py
+  - src/orbit/headless/status_report.py
+  - src/orbit/headless/status_run.py
   - src/orbit/agent/application/control_stream.py
 ---
 
@@ -48,9 +50,14 @@ and `sessions`, each with `id`, `name`, `active`, `state`, `waiting_for_coder`,
 when no `orbit serve` is running here, saying `No orbit serve is running for this account.`; and
 2 when the control plane can't be asked, saying why: a connection, TLS or credential error, with
 its message from [TLS and connection errors](connection-errors.md) (a token refused says `The control plane
-refused the token.`), a server that can't be reached, is shutting down, closes the connection or
-refuses its `Hello`, usage totals it can't read, saying `The control plane couldn't read its usage
-totals:` and the server's reason, or no answer within 10 seconds.
+refused the token.`), a server that can't be reached (`Can't reach orbit at <url>.`), is shutting
+down (`Orbit at <url> is shutting down.`), ends the connection (`The connection to orbit at <url>
+ended.`, with the reason when there is one) or closes it (`The connection to orbit closed.`), or
+refuses its `Hello` or `Watch`, saying why; usage totals it can't read, saying `The control plane
+couldn't read its usage totals:` and the server's reason; or no answer within 10 seconds. It gives
+up rather than waiting while the link reconnects, and passes over refusals of commands other than
+its own. It runs on the exchange `orbit batch` and `orbit habitat` share, with their wording for
+a link that ends or closes.
 
 ## Watching what runs
 

@@ -53,6 +53,16 @@ def word_link_failure(link: LinkState) -> str | None:
             assert_never(link)
 
 
+def word_link_loss(link: Reconnecting | Stopped) -> str:
+    match link:
+        case Stopped(url=url):
+            return f"Orbit at {url} is shutting down."
+        case Reconnecting(url=url):
+            return f"Can't reach orbit at {url}."
+        case _:
+            assert_never(link)
+
+
 def pick_catalog(event: Event, hello_id: str) -> Catalog | Failed | None:
     if isinstance(event, Catalog):
         return event

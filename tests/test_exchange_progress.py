@@ -8,6 +8,7 @@ from orbit.headless.exchange_progress import (
     pick_catalog,
     pick_item,
     pick_refusal,
+    word_link_loss,
 )
 from orbit.headless.habitat_progress import HELLO_ID as HABITAT_HELLO_ID
 from orbit.protocol import (
@@ -19,6 +20,7 @@ from orbit.protocol import (
     Event,
     EventEnvelope,
     Reconnecting,
+    Stopped,
     TokenRefused,
     Welcome,
 )
@@ -91,3 +93,10 @@ def test_an_event_is_what_the_pick_makes_of_it() -> None:
 def test_a_link_moving_is_what_its_failure_makes_of_it() -> None:
     assert pick_item(TokenRefused(message="Turned away."), pick_accepted) == Failed("Turned away.")
     assert pick_item(Reconnecting(url="wss://orbit", since=0.0), pick_accepted) is None
+
+
+def test_a_link_lost_for_now_is_worded_with_its_url() -> None:
+    assert word_link_loss(Reconnecting(url="wss://orbit", since=0.0)) == (
+        "Can't reach orbit at wss://orbit."
+    )
+    assert word_link_loss(Stopped(url="wss://orbit")) == "Orbit at wss://orbit is shutting down."

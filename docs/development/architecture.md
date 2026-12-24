@@ -128,16 +128,25 @@ a frontend  ──Command──▶  orbit.protocol.Session  ──▶  orbit.age
   build's events, and its confirmation rules (`make_confirmation`, `pick_confirmation`,
   `word_confirming`); and `habitat_run` is Application, reading the habitats, building one and
   confirming one (sending `ConfirmHabitat`) over the `Connection` port (see [The habitat commands](../habitats/commands.md)).
-  `orbit batch` and `orbit habitat` share one exchange with a running orbit serve: `exchange` is
+  `orbit status` too: `status_progress` is Domain, what it makes of each answer, refusal of its
+  own commands, error and link change, giving up on a reconnect; `status_report` is Domain, what
+  it reports and how it prints it; and `status_run` is Application, `read_status`, greeting,
+  watching the control-plane stream and folding the answers into the report (see [Checking on a
+  server](../serving/status.md)).
+  `orbit batch`, `orbit habitat` and `orbit status` share one exchange with a running orbit serve: `exchange` is
   Application, holding the `Connection` port and `pump_events`, which `overview_run` uses too,
   `send_command`, which sends a command in its envelope under its id, `Say`, and `exchange` and
-  `wait_for`: `exchange` greets with the command's own `Hello` id, waits for the catalog, failing
+  `wait_for`, and `converse`, which watches the link, pumps the events and greets, then hands
+  the workflow every event and link change after the hello, the greeting's own answers included,
+  as `orbit status` needs the `Welcome`; `exchange` is built on it, and greets with the command's own `Hello` id, waits for the catalog, failing
   without asking the workflow when the hello is refused or the link fails or closes first, then
   hands the workflow the catalog and the events and link changes after it, turns a lost link into
   `Failed` and stops the pump however it ends; `exchange_progress` is Domain, what those make of the catalog (`pick_catalog`, given the
   hello id), a refusal, the link failing or the events ending, with the one `Failed` that
   `overview_progress` uses too, and the interrupted exit code 130. On the CLI's side,
-  `orbit.cli.joined` joins the running serve (`join`, saying the command's own `NEEDS_SERVE`),
+  `orbit.cli.joined` finds the running serve (`find_running_orbit`, given the client files and
+  what a refused token says, and `find_local_orbit`, with the default files, which `orbit
+  overview` uses too), joins it (`join`, saying the command's own `NEEDS_SERVE`),
   closes the client after (`close_after`), fails with status 1 (`fail`) and detaches on Ctrl+C
   with status 130 (`follow_detaching`), for `orbit batch` and `orbit habitat` alike.
 - `orbit.cli`: the composition root, and the only place the two sides are wired together: it
@@ -156,7 +165,7 @@ a frontend  ──Command──▶  orbit.protocol.Session  ──▶  orbit.age
   batch` subcommands `init`, `check`, `start`, `status`, `stop`, `resume` and `delete`,
   `habitat` for the `orbit habitat` subcommands `status`, `build` and `confirm`, and
   `maintenance` for `version`, `db` and `token`), with `backend` wiring the adapters for serve
-  and an in-process backend alike, `status_report` what `orbit status` reports and how it prints it, `config_text` how
+  and an in-process backend alike, `config_text` how
   `orbit config show` prints the configuration and the skill map, `options` the options they share and `errors` how
   they exit; `joining` how a frontend reaches a control plane, the one it was asked to join or
   the one `discover_control_plane` finds running here, with the token or client certificate it

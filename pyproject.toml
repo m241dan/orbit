@@ -459,6 +459,8 @@ source_modules = [
     "orbit.headless.batch_progress",
     "orbit.headless.habitat_progress",
     "orbit.headless.exchange_progress",
+    "orbit.headless.status_progress",
+    "orbit.headless.status_report",
 ]
 forbidden_modules = [
     "orbit.execution",

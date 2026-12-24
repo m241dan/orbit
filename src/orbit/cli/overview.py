@@ -3,27 +3,18 @@ import logging
 import os
 import signal
 from pathlib import Path
-from typing import Annotated, Protocol
+from typing import Annotated
 
 import typer
 
 from orbit import __version__
 from orbit.agent.api import list_tracked_files, resolve_config_dir, resolve_state_dir
 from orbit.cli.backend import Backend, Directories, open_backend, resolve_workspace, run_in_process
-from orbit.cli.errors import exit_on, read_configured
-from orbit.cli.joining import (
-    LOCAL_ERRORS,
-    ClientFiles,
-    Discovered,
-    discover_control_plane,
-    joined_client,
-    joining_for,
-)
+from orbit.cli.joined import Closing, find_local_orbit
+from orbit.cli.joining import Discovered, joined_client, joining_for
 from orbit.cli.options import ConfigDirOption, StateDirOption, WorkspaceOption
-from orbit.client import HandshakeRefused, TokenRejected, messages
 from orbit.execution.threads import ThreadedSession
 from orbit.headless.bundle_progress import Bundling
-from orbit.headless.exchange import Connection
 from orbit.headless.overview_policy import choose_bundling, refuse_handing, refuse_options
 from orbit.headless.overview_progress import (
     OVERVIEW_SESSION,
@@ -87,7 +78,7 @@ def update(
     state_dir = resolve_state_dir(state, os.environ)
     root = resolve_workspace(workspace)
     bundling = choose_bundling(_is_bundled(root), no_bundle, convert_docs)
-    found = find_running_orbit(state_dir, user_config)
+    found = find_local_orbit(state_dir, user_config)
     if found is None:
         outcome = _run_here(Directories(root, state_dir, user_config), bundling)
     else:
@@ -113,19 +104,6 @@ def _write_handed_off(
     return asyncio.run(_write_through(client, client, root, "leave", bundling))
 
 
-def find_running_orbit(state: Path, config_dir: Path) -> Discovered | None:
-    """The orbit serve running on the ``state`` directory; none if there's none. Exits with status 2
-    if the token, the user config, the CA or the client certificate can't be used, the control plane
-    turns the token away, or refuses the handshake."""
-    given = ClientFiles()
-    refused = messages.LOCAL_TOKEN_REFUSED_JOIN_ONLY.format(path=given.token_path(config_dir))
-    with (
-        exit_on(TokenRejected, message=lambda _: refused),
-        exit_on(HandshakeRefused, *LOCAL_ERRORS),
-    ):
-        return read_configured(lambda: discover_control_plane(state, given, config_dir))
-
-
 def _run_here(directories: Directories, bundling: Bundling) -> Outcome:
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
     flags = Backend(
@@ -143,12 +121,8 @@ def _run_here(directories: Directories, bundling: Bundling) -> Outcome:
         return asyncio.run(written)
 
 
-class _Closing(Connection, Protocol):
-    async def close(self) -> None: ...
-
-
 async def _write_through(
-    connection: _Closing, link: Link | None, root: Path, start: RunStart, bundling: Bundling
+    connection: Closing, link: Link | None, root: Path, start: RunStart, bundling: Bundling
 ) -> Outcome:
     interrupted = asyncio.Event()
     loop = asyncio.get_running_loop()

@@ -17,8 +17,9 @@ from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.domain.usage_totals import UsageTotalsData, usage_totals
 from orbit.agent.external.run_file import RunFile
 from orbit.cli import app
-from orbit.cli.status import NOT_RUNNING, _reported, _Unreachable
+from orbit.cli.status import NOT_RUNNING, _read_report, _Unreachable
 from orbit.client import HandshakeRefused, messages
+from orbit.headless.exchange_progress import CLOSED
 from orbit.protocol import (
     CONTROL_PLANE_STREAM,
     AddTask,
@@ -210,7 +211,7 @@ def test_a_control_plane_that_cant_be_reached_exits_2() -> None:
     result = runner.invoke(app, ["status", "--connect", url])
 
     assert result.exit_code == 2
-    assert result.stderr == f"Can't reach the control plane at {url}.\n"
+    assert result.stderr == f"Can't reach orbit at {url}.\n"
 
 
 @pytest.mark.usefixtures("token_file")
@@ -318,7 +319,7 @@ async def test_the_report_says_hello_watches_the_control_plane_and_closes_once_a
         Connected(URL), WELCOME, CATALOG, CommandAccepted(command_id="watch"), AGENTS, TOTALS
     )
 
-    report = await _reported(session, URL, 5)
+    report = await _read_report(session, URL, 5)
 
     assert (report.url, report.server_version) == (URL, "9.9.9")
     assert [agent.agent_id for agent in report.agents] == ["agent-1"]
@@ -329,11 +330,11 @@ async def test_the_report_says_hello_watches_the_control_plane_and_closes_once_a
     assert session.closed
 
 
-async def test_the_latest_of_each_answer_is_reported() -> None:
+async def test_the_latest_of_each_answer_is_read_report() -> None:
     later = AgentsChanged(agents=())
     session = ScriptedSession(WELCOME, AGENTS, later, CATALOG, TOTALS)
 
-    report = await _reported(session, URL, 5)
+    report = await _read_report(session, URL, 5)
 
     assert report.agents == ()
 
@@ -348,16 +349,16 @@ async def test_the_latest_of_each_answer_is_reported() -> None:
         (HandshakeFailed(URL, "The server isn't speaking TLS."), "The server isn't speaking TLS."),
         (
             Ended(URL, "Incompatible"),
-            f"The connection to the control plane at {URL} ended: Incompatible.",
+            f"The connection to orbit at {URL} ended: Incompatible.",
         ),
-        (Ended(URL, ""), f"The connection to the control plane at {URL} ended."),
-        (Stopped(URL), f"The control plane at {URL} is shutting down."),
-        (Reconnecting(URL, 0.0), f"Can't reach the control plane at {URL}."),
+        (Ended(URL, ""), f"The connection to orbit at {URL} ended."),
+        (Stopped(URL), f"Orbit at {URL} is shutting down."),
+        (Reconnecting(URL, 0.0), f"Can't reach orbit at {URL}."),
         (
             CommandRefused(command_id="watch", code="unknown", message="No stream named that."),
             "No stream named that.",
         ),
-        (None, f"The connection to the control plane at {URL} closed before it answered."),
+        (None, CLOSED),
     ],
 )
 async def test_a_link_that_fails_before_every_answer_comes_is_unreachable(
@@ -366,7 +367,7 @@ async def test_a_link_that_fails_before_every_answer_comes_is_unreachable(
     session = ScriptedSession(WELCOME, CATALOG, step)
 
     with pytest.raises(_Unreachable) as raised:
-        await _reported(session, URL, 5)
+        await _read_report(session, URL, 5)
 
     assert str(raised.value) == message
     assert session.closed
@@ -376,7 +377,7 @@ async def test_an_error_in_place_of_the_usage_totals_is_unreachable_saying_why()
     session = ScriptedSession(WELCOME, CATALOG, AGENTS, DISK_ERROR)
 
     with pytest.raises(_Unreachable) as raised:
-        await _reported(session, URL, 5)
+        await _read_report(session, URL, 5)
 
     assert str(raised.value) == "The control plane couldn't read its usage totals: disk I/O error"
     assert session.closed
@@ -392,7 +393,7 @@ async def test_an_error_in_place_of_the_usage_totals_is_unreachable_saying_why()
 async def test_an_error_at_any_other_time_is_ignored(script: tuple[Step, ...]) -> None:
     session = ScriptedSession(*script)
 
-    report = await _reported(session, URL, 5)
+    report = await _read_report(session, URL, 5)
 
     assert report.usage.today.tokens == 1200
 
@@ -401,18 +402,16 @@ async def test_an_event_that_cant_be_read_ends_the_events_before_every_answer_co
     session = ScriptedSession(WELCOME, ProtocolError("Not JSON."), CATALOG)
 
     with pytest.raises(_Unreachable) as raised:
-        await _reported(session, URL, 5)
+        await _read_report(session, URL, 5)
 
-    assert str(raised.value) == (
-        f"The connection to the control plane at {URL} closed before it answered."
-    )
+    assert str(raised.value) == CLOSED
 
 
 async def test_a_control_plane_that_doesnt_answer_in_time_is_unreachable() -> None:
     session = ScriptedSession(WELCOME, CATALOG, AGENTS)
 
     with pytest.raises(_Unreachable) as raised:
-        await _reported(session, URL, 0.05)
+        await _read_report(session, URL, 0.05)
 
     assert str(raised.value) == f"The control plane at {URL} didn't answer within 0.05 seconds."
     assert session.closed
@@ -421,7 +420,7 @@ async def test_a_control_plane_that_doesnt_answer_in_time_is_unreachable() -> No
 async def test_asking_cancelled_while_the_events_stop_is_cancelled_and_closes_the_client() -> None:
     work = SlowToStop()
     session = SlowToStopSession(work)
-    asking = asyncio.create_task(_reported(session, URL, 5))
+    asking = asyncio.create_task(_read_report(session, URL, 5))
     await asyncio.wait_for(work.started.wait(), 5)
     session.moved(Stopped(URL))
     await asyncio.sleep(0)

@@ -40,6 +40,24 @@ async def exchange[T](
     """The answer ``ask`` makes of the catalog and the events and link changes after it, once
     greeted with ``hello_id``; the hello refused, the link failing or closing before the catalog,
     or a command that can't be sent, as the link is down, fails it without asking."""
+
+    async def answer(items: asyncio.Queue[Item]) -> T | Failed:
+        catalog = await wait_for(items, partial(pick_catalog, hello_id=hello_id))
+        return catalog if isinstance(catalog, Failed) else await ask(catalog, items)
+
+    return await converse(connection, link, client, hello_id, answer)
+
+
+async def converse[T](
+    connection: Connection,
+    link: Link | None,
+    client: str,
+    hello_id: str,
+    answer: Callable[[asyncio.Queue[Item]], Awaitable[T | Failed]],
+) -> T | Failed:
+    """The answer ``answer`` makes of every event and link change once greeted with
+    ``hello_id``, the greeting's own answers included; a command that can't be sent, as the
+    link is down, fails it."""
     items: asyncio.Queue[Item] = asyncio.Queue()
     if link is not None:
         link.watch(items.put_nowait)
@@ -47,8 +65,7 @@ async def exchange[T](
     hello = Hello(client=client, protocol_version=PROTOCOL_VERSION)
     try:
         await send_command(connection, hello_id, hello)
-        catalog = await wait_for(items, partial(pick_catalog, hello_id=hello_id))
-        return catalog if isinstance(catalog, Failed) else await ask(catalog, items)
+        return await answer(items)
     except NotConnected as exc:
         return Failed(str(exc))
     finally:

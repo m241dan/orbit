@@ -4,7 +4,7 @@ from collections.abc import AsyncIterator, Sequence
 import pytest
 
 from orbit.headless.batch_progress import HELLO_ID as BATCH_HELLO_ID
-from orbit.headless.exchange import exchange, send_command, wait_for
+from orbit.headless.exchange import converse, exchange, send_command, wait_for
 from orbit.headless.exchange_progress import CLOSED, Failed, Item
 from orbit.headless.habitat_progress import HELLO_ID as HABITAT_HELLO_ID
 from orbit.protocol import (
@@ -18,6 +18,7 @@ from orbit.protocol import (
     NotConnected,
     StopBatch,
     TokenRefused,
+    Welcome,
 )
 from tests.overview_fakes import FakeConnection, catalog, refusing
 
@@ -179,3 +180,16 @@ async def test_the_events_ending_fail_the_wait_with_closed() -> None:
     items.put_nowait(None)
 
     assert await wait_for(items, lambda event: None) == Failed(CLOSED)
+
+
+async def test_a_conversation_hands_the_answer_the_greetings_own_answers() -> None:
+    connection = PumpedConnection()
+
+    async def answer(items: asyncio.Queue[Item]) -> Event | Failed:
+        item = await items.get()
+        return item.payload if isinstance(item, EventEnvelope) else Failed("not an event")
+
+    outcome = await converse(connection, connection, CLIENT, BATCH_HELLO_ID, answer)
+
+    assert isinstance(outcome, Welcome)
+    assert connection.pumped_out
