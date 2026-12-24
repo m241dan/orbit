@@ -5,6 +5,8 @@ from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from pathlib import Path
 
+from orbit.wording import word_os_error
+
 BUSY_TIMEOUT = 5.0
 RETRY_DELAY = 0.01
 
@@ -258,7 +260,9 @@ def _create_files(database: Path) -> None:
         database.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         os.close(os.open(database, os.O_WRONLY | os.O_CREAT, 0o600))
     except OSError as error:
-        raise StoreError(f"Couldn't create the database {database}: {error}") from error
+        raise StoreError(
+            f"Couldn't create the database {database}: {word_os_error(error)}"
+        ) from error
 
 
 def _schema_version(connection: sqlite3.Connection) -> int:

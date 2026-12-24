@@ -24,6 +24,7 @@ from orbit.agent.external.moved_dirs import (
 )
 from orbit.agent.external.pinned_config import write_pinned_env
 from orbit.execution.cancelling import waited_out
+from orbit.wording import word_os_error
 
 CHECKOUTS_DIR = "checkouts"
 CHECKOUT_REFS = "refs/orbit/checkouts/"
@@ -134,7 +135,7 @@ class GitCheckouts:
         try:
             await asyncio.to_thread(target.mkdir, parents=True, exist_ok=True)
         except OSError as error:
-            raise TreeFailed(f"Couldn't make {target}: {error}") from error
+            raise TreeFailed(f"Couldn't make {target}: {word_os_error(error)}") from error
         return str(target)
 
     async def collect(self, path: str, message: str) -> str | None:
@@ -207,7 +208,9 @@ def _make_index(tree: Path) -> Iterator[Path]:
         with tempfile.TemporaryDirectory(prefix="orbit-index-") as directory:
             yield Path(directory) / "index"
     except OSError as error:
-        raise TreeFailed(f"Couldn't make an index to read {tree} with: {error}") from error
+        raise TreeFailed(
+            f"Couldn't make an index to read {tree} with: {word_os_error(error)}"
+        ) from error
 
 
 def _build_read_env(mirror: Path, tree: Path, index: Path) -> dict[str, str]:
@@ -261,18 +264,18 @@ async def _build(mirror: Path, target: Path, commit: str, branch: str | None) ->
     try:
         await build_in_place(target, lambda building: _clone(mirror, building, commit, branch))
     except BuildingDirFailed as error:
-        raise TreeFailed(f"Couldn't make {target.parent}: {error}") from error
+        raise TreeFailed(f"Couldn't make {target.parent}: {word_os_error(error.error)}") from error
     except OSError as error:
-        raise TreeFailed(f"Couldn't make the checkout {target}: {error}") from error
+        raise TreeFailed(f"Couldn't make the checkout {target}: {word_os_error(error)}") from error
 
 
 async def _build_empty(target: Path) -> None:
     try:
         await build_in_place(target, _leave_empty)
     except BuildingDirFailed as error:
-        raise TreeFailed(f"Couldn't make {target.parent}: {error}") from error
+        raise TreeFailed(f"Couldn't make {target.parent}: {word_os_error(error.error)}") from error
     except OSError as error:
-        raise TreeFailed(f"Couldn't make the workroom {target}: {error}") from error
+        raise TreeFailed(f"Couldn't make the workroom {target}: {word_os_error(error)}") from error
 
 
 async def _leave_empty(building: Path) -> None: ...
@@ -362,4 +365,4 @@ async def _remove_directory(directory: Path) -> None:
     try:
         await asyncio.to_thread(remove_moved_aside, directory)
     except OSError as error:
-        raise TreeFailed(f"Couldn't delete {directory}: {error}") from error
+        raise TreeFailed(f"Couldn't delete {directory}: {word_os_error(error)}") from error

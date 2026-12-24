@@ -64,7 +64,7 @@ from orbit.cli.telemetry import find_agent_collector, run_telemetry
 from orbit.profiling import profiled
 from orbit.protocol import looks_like_url
 from orbit.telemetry import TelemetryRun
-from orbit.wording import word_unlistenable
+from orbit.wording import word_os_error, word_unlistenable
 
 logger = logging.getLogger(__name__)
 CANT_OPEN = "Orbit couldn't open a workspace's latest session: "
@@ -147,7 +147,8 @@ def _default_user_config(config_dir: Path) -> None:
         path = create_user_config(config_dir)
     except OSError as exc:
         typer.echo(
-            f"Couldn't write a default user config to {config_dir / USER_CONFIG_FILE}: {exc}",
+            f"Couldn't write a default user config to {config_dir / USER_CONFIG_FILE}:"
+            f" {word_os_error(exc)}",
             err=True,
         )
         return
@@ -173,7 +174,9 @@ def _clone_dir(settings: ServerSettings, state: Path) -> Path:
 @contextmanager
 def _sole_serve(state: Path) -> Iterator[None]:
     lock = ServeLock(state)
-    with exit_on(OSError, message=lambda exc: f"Can't take the serve lock {lock.path}: {exc}"):
+    with exit_on(
+        OSError, message=lambda exc: f"Can't take the serve lock {lock.path}: {word_os_error(exc)}"
+    ):
         taken = lock.take()
     try:
         _refuse_second(state, taken)
@@ -356,12 +359,18 @@ async def _stop_serving(
 
 
 def _write_run_file(run_file: RunFile, url: str, local: LocalTls | None) -> None:
-    with exit_on(OSError, message=lambda exc: f"Can't write the run file {run_file.path}: {exc}"):
+    with exit_on(
+        OSError,
+        message=lambda exc: f"Can't write the run file {run_file.path}: {word_os_error(exc)}",
+    ):
         run_file.write(url, os.getpid(), local)
 
 
 def _announce(lock: WorkspaceLock, url: str) -> None:
-    with exit_on(OSError, message=lambda exc: f"Can't write the workspace lock {lock.path}: {exc}"):
+    with exit_on(
+        OSError,
+        message=lambda exc: f"Can't write the workspace lock {lock.path}: {word_os_error(exc)}",
+    ):
         lock.announce(url)
 
 

@@ -5,6 +5,7 @@ from orbit.agent.application.ports import TreeFailed
 from orbit.agent.domain.path_segments import is_path_segment
 from orbit.agent.external.git_tree import read_git
 from orbit.agent.external.moved_dirs import BuildingDirFailed, build_in_place
+from orbit.wording import word_os_error
 
 MIRRORS_DIR = "mirrors"
 FETCHED = ("+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*")
@@ -49,9 +50,13 @@ class GitMirror:
         try:
             await build_in_place(self.path, self._init)
         except BuildingDirFailed as error:
-            raise TreeFailed(f"Couldn't make a mirror in {self.path.parent}: {error}") from error
+            raise TreeFailed(
+                f"Couldn't make a mirror in {self.path.parent}: {word_os_error(error.error)}"
+            ) from error
         except OSError as error:
-            raise TreeFailed(f"Couldn't make the mirror {self.path}: {error}") from error
+            raise TreeFailed(
+                f"Couldn't make the mirror {self.path}: {word_os_error(error)}"
+            ) from error
 
     async def _init(self, building: Path) -> None:
         await read_git(building, "init", "--bare", "--quiet")

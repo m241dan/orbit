@@ -4,6 +4,7 @@ from pathlib import Path
 
 from orbit.agent.external.whole_files import create_private, write_private
 from orbit.protocol.privacy import can_others_write, is_too_open
+from orbit.wording import word_os_error
 
 TOKEN_FILE = "token"
 TOKEN_BYTES = 32
@@ -39,7 +40,7 @@ class TokenFile:
         except FileNotFoundError:
             return self._create()
         except OSError as exc:
-            raise TokenError(f"Can't read the token file {self.path}: {exc}") from None
+            raise TokenError(_word_unreadable(self.path, word_os_error(exc))) from None
         if is_too_open(mode):
             raise TokenError(
                 f"The token file {self.path} can be read by others; run chmod 600 {self.path}."
@@ -53,7 +54,7 @@ class TokenFile:
         except FileNotFoundError:
             return
         except OSError as exc:
-            raise TokenError(f"Can't read the token file {self.path}: {exc}") from None
+            raise TokenError(_word_unreadable(self.path, word_os_error(exc))) from None
         if can_others_write(mode):
             raise TokenError(
                 f"The token file's directory {directory} can be written by others;"
@@ -63,8 +64,10 @@ class TokenFile:
     def _read(self) -> str:
         try:
             token = self.path.read_text(encoding="utf-8").strip()
-        except (OSError, UnicodeDecodeError) as exc:
-            raise TokenError(f"Can't read the token file {self.path}: {exc}") from None
+        except OSError as exc:
+            raise TokenError(_word_unreadable(self.path, word_os_error(exc))) from None
+        except UnicodeDecodeError:
+            raise TokenError(_word_unreadable(self.path, "it isn't UTF-8")) from None
         if not token:
             raise TokenError(f"The token file {self.path} is empty; delete it to make a new one.")
         return token
@@ -80,7 +83,7 @@ class TokenFile:
         try:
             write_private(self.path, token + "\n")
         except OSError as exc:
-            raise TokenError(f"Can't write the token file {self.path}: {exc}") from None
+            raise TokenError(_word_unwritable(self.path, word_os_error(exc))) from None
 
     def _create(self) -> tuple[TokenOutcome, str]:
         try:
@@ -88,5 +91,13 @@ class TokenFile:
         except FileExistsError:
             return TokenOutcome.KEPT, self._read()
         except OSError as exc:
-            raise TokenError(f"Can't write the token file {self.path}: {exc}") from None
+            raise TokenError(_word_unwritable(self.path, word_os_error(exc))) from None
         return TokenOutcome.MADE, self._read()
+
+
+def _word_unreadable(path: Path, reason: str) -> str:
+    return f"Can't read the token file {path}: {reason}"
+
+
+def _word_unwritable(path: Path, reason: str) -> str:
+    return f"Can't write the token file {path}: {reason}"

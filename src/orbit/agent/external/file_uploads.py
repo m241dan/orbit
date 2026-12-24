@@ -11,6 +11,7 @@ from orbit.agent.domain.uploads import UPLOADS_DIR, UPLOADS_EXCLUDE, name_pdf_te
 from orbit.agent.external.git_excludes import ExcludeFailed, add_excludes
 from orbit.agent.external.repository import find_git_common_dir
 from orbit.agent.external.whole_files import create_whole_bytes
+from orbit.wording import word_os_error
 
 EXCLUDE_COMMENT = "# Files sent to orbit's planner:"
 
@@ -44,7 +45,7 @@ class FileUploads:
                 (directory / name).unlink(missing_ok=True)
         except OSError as error:
             raise UploadFailed(
-                f"Couldn't remove the attachments in {directory}: {error}"
+                f"Couldn't remove the attachments in {directory}: {word_os_error(error)}"
             ) from error
 
     def _store(
@@ -58,14 +59,14 @@ class FileUploads:
             directory.mkdir(parents=True, exist_ok=True)
             taken = set(os.listdir(directory))
         except (OSError, ExcludeFailed) as error:
-            raise UploadFailed(f"Couldn't store the attachments in {directory}: {error}") from error
+            raise UploadFailed(_word_unstorable(directory, error)) from error
         written: list[Path] = []
         try:
             return tuple(self._store_one(directory, each, day, taken, written) for each in uploads)
         except OSError as error:
             for path in written:
                 path.unlink(missing_ok=True)
-            raise UploadFailed(f"Couldn't store the attachments in {directory}: {error}") from error
+            raise UploadFailed(_word_unstorable(directory, error)) from error
 
     def _store_one(
         self, directory: Path, upload: Upload, day: date, taken: set[str], written: list[Path]
@@ -93,6 +94,11 @@ class FileUploads:
 def _name_files(name: str, upload: Upload) -> list[tuple[str, bytes]]:
     text = [] if upload.text is None else [(name_pdf_text(name), upload.text.encode())]
     return [(name, upload.data), *text]
+
+
+def _word_unstorable(directory: Path, error: OSError | ExcludeFailed) -> str:
+    reason = word_os_error(error) if isinstance(error, OSError) else str(error)
+    return f"Couldn't store the attachments in {directory}: {reason}"
 
 
 async def make_uploads(root: str) -> str | None:

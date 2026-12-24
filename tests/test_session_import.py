@@ -15,6 +15,7 @@ from orbit.agent.external import session_import, sqlite_schema
 from orbit.agent.external.session_import import ImportBlocked, Imported, import_session_files
 from orbit.agent.external.session_locks import SessionLocks
 from orbit.agent.external.sqlite_store import NewRows
+from tests.os_errors import DENIED
 from tests.session_builders import review_count_json
 from tests.store_views import OwnView, held, open_view, record
 
@@ -215,11 +216,11 @@ async def test_the_files_are_read_only_once_no_orbit_has_a_session_open(
 async def test_a_folder_that_cant_be_renamed_blocks_the_import(
     store: OwnView, legacy: Path
 ) -> None:
-    with (
-        read_only(legacy),
-        pytest.raises(ImportBlocked, match=r"Couldn't rename .*legacy/sessions to .*Permission"),
-    ):
+    with read_only(legacy), pytest.raises(ImportBlocked) as blocked:
         await import_session_files(store, legacy)
+    assert str(blocked.value) == (
+        f"Couldn't rename {legacy / 'sessions'} to {legacy / 'sessions.imported'}: {DENIED}"
+    )
     assert await ids(store) == []
     assert (legacy / "sessions").is_dir()
 

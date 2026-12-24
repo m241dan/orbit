@@ -17,6 +17,7 @@ from orbit.telemetry import (
     read_headers,
 )
 from orbit.telemetry.settings import Exporter, collect_otlp_secrets
+from tests.os_errors import DENIED
 
 
 def test_without_a_telemetry_table_telemetry_is_off() -> None:
@@ -259,6 +260,18 @@ def test_a_missing_headers_file_is_refused_naming_it(tmp_path: Path) -> None:
 
     with pytest.raises(HeadersFileError, match=f"Can't read the telemetry headers file {path}: "):
         read_headers(path)
+
+
+def test_a_headers_file_that_cant_be_read_is_refused_naming_it_once_with_the_bare_reason(
+    tmp_path: Path,
+) -> None:
+    path = _headers_file(tmp_path, "Authorization: Bearer abc\n", 0o000)
+    try:
+        with pytest.raises(HeadersFileError) as raised:
+            read_headers(path)
+    finally:
+        path.chmod(0o600)
+    assert str(raised.value) == f"Can't read the telemetry headers file {path}: {DENIED}"
 
 
 def test_a_headers_file_with_a_bad_line_is_refused_naming_the_line(tmp_path: Path) -> None:

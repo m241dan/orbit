@@ -10,6 +10,7 @@ from orbit.agent.application.ports import ParkedFile, ReadFailed, StoreFailed
 from orbit.agent.external.fallback_files import FallbackFiles
 from orbit.protocol import EventEnvelope, decode_event
 from tests.agent_fakes import notice
+from tests.os_errors import DENIED
 
 
 @pytest.fixture
@@ -357,7 +358,8 @@ async def test_a_parked_file_that_cant_be_deleted_says_why(
     directory = tmp_path / "state" / "fallback"
     directory.chmod(0o500)
     try:
-        with pytest.raises(StoreFailed, match="Permission denied"):
+        with pytest.raises(StoreFailed) as failed:
             await files.delete(file)
     finally:
         directory.chmod(0o700)
+    assert str(failed.value) == DENIED

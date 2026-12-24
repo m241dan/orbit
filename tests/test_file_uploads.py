@@ -15,6 +15,7 @@ from orbit.agent.external.file_uploads import (
 )
 from orbit.agent.external.whole_files import create_whole_bytes
 from tests.git_repo import init_repo
+from tests.os_errors import DENIED, deny
 
 DAY = date(2026, 12, 10)
 
@@ -162,6 +163,19 @@ async def test_a_failed_store_removes_only_the_files_it_created(tmp_path: Path) 
         await uploads.store([SPEC, Upload("b.md", b"b")], DAY)
     assert [path.name for path in uploads_dir(tmp_path).iterdir()] == ["2026-12-10-spec.md"]
     assert (uploads_dir(tmp_path) / "2026-12-10-spec.md").read_bytes() == b"other"
+
+
+async def test_a_file_that_cant_be_written_fails_naming_the_directory_once_with_the_bare_reason(
+    tmp_path: Path,
+) -> None:
+    def denied(path: Path, data: bytes) -> None:
+        raise deny(path)
+
+    with pytest.raises(UploadFailed) as failed:
+        await FileUploads(str(tmp_path), denied).store([SPEC], DAY)
+    assert str(failed.value) == (
+        f"Couldn't store the attachments in {uploads_dir(tmp_path)}: {DENIED}"
+    )
 
 
 async def test_an_uploads_directory_that_cant_be_made_fails(tmp_path: Path) -> None:

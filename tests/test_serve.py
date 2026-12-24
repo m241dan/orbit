@@ -74,6 +74,7 @@ from orbit.protocol import (
 from tests.agent_fakes import PLANE_PARTS, host_for, parts_for
 from tests.cli_fakes import AGENT_LAUNCH, StartedTelemetry
 from tests.git_repo import bare_repository, commit_file, init_repo
+from tests.os_errors import DENIED
 from tests.server_fakes import TASK
 from tests.store_views import database, workspace_id_of
 from tests.tls_certs import DAY, Ca, ServerFiles, make_ca, make_client, make_server, other_key
@@ -371,7 +372,7 @@ def test_serve_that_cant_replace_a_run_file_naming_its_process_leaves_that_alone
         run.chmod(0o700)
 
     assert result.exit_code == 2
-    assert f"Can't write the run file {stale.path}" in result.stderr
+    assert f"Can't write the run file {stale.path}: {DENIED}\n" in result.stderr
     assert "Traceback" not in result.output
     assert stale.read() is not None
 
@@ -614,7 +615,7 @@ def test_serve_that_cant_write_the_default_user_config_warns_and_serves(
     assert result.exit_code == 0, result.output
     assert [type(e) for e in frontend.events] == ATTACHED
     config = config_dir / USER_CONFIG_FILE
-    assert result.stderr.startswith(f"Couldn't write a default user config to {config}: ")
+    assert result.stderr.startswith(f"Couldn't write a default user config to {config}: {DENIED}\n")
     assert result.stdout.startswith("Serving at ")
     assert not config.exists()
 

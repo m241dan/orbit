@@ -13,6 +13,7 @@ from orbit.agent.domain.sessions import Unreadable, parse_record
 from orbit.agent.external.session_files import REVIEWS, SESSIONS
 from orbit.agent.external.session_locks import SessionLocks
 from orbit.agent.external.sqlite_store import NewRows, SessionRow, WorkspaceStore
+from orbit.wording import word_os_error
 
 IMPORTED = f"{SESSIONS}.imported"
 REVIEWS_IMPORTED = f"{REVIEWS}.imported"
@@ -68,7 +69,9 @@ def _checked(legacy_dir: Path) -> Iterator[NewRows]:
         except FileNotFoundError as error:
             raise _FolderGone from error
         except OSError as error:
-            raise ImportBlocked(f"Couldn't check the sessions in {sessions}: {error}") from error
+            raise ImportBlocked(
+                f"Couldn't check the sessions in {sessions}: {word_os_error(error)}"
+            ) from error
         if held:
             raise ImportBlocked(
                 f"Can't import the sessions in {sessions}: an orbit still has a session there "
@@ -83,7 +86,9 @@ def _read(legacy_dir: Path) -> NewRows:
         rows = tuple(_row(path) for path in sorted(sessions.glob("*.json")))
         return NewRows(rows, _review_count(legacy_dir / REVIEWS))
     except OSError as error:
-        raise ImportBlocked(f"Couldn't read the sessions in {sessions}: {error}") from error
+        raise ImportBlocked(
+            f"Couldn't read the sessions in {sessions}: {word_os_error(error)}"
+        ) from error
 
 
 def _row(path: Path) -> SessionRow:
@@ -145,12 +150,16 @@ def _moved(source: Path, target: Path) -> Iterator[None]:
     try:
         source.rename(target)
     except OSError as error:
-        raise ImportBlocked(f"Couldn't rename {source} to {target}: {error}") from error
+        raise ImportBlocked(
+            f"Couldn't rename {source} to {target}: {word_os_error(error)}"
+        ) from error
     try:
         yield
     except BaseException as error:
         try:
             target.rename(source)
         except OSError as undo:
-            raise ImportBlocked(f"Couldn't rename {target} back to {source}: {undo}") from error
+            raise ImportBlocked(
+                f"Couldn't rename {target} back to {source}: {word_os_error(undo)}"
+            ) from error
         raise

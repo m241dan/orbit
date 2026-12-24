@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.external.token_file import TokenError, TokenFile, TokenOutcome
+from tests.os_errors import DENIED, deny
 
 
 def mode(path: Path) -> int:
@@ -202,3 +203,38 @@ def test_ensuring_keeps_a_token_another_writer_made_first(
     monkeypatch.setattr("orbit.agent.external.token_file.create_private", raced)
     assert TokenFile(tmp_path).ensure() is TokenOutcome.KEPT
     assert path.read_text() == "theirs\n"
+
+
+def test_a_token_that_cant_be_written_is_refused_naming_the_file_once_with_the_bare_reason(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def denied(path: Path, text: str) -> None:
+        raise deny(path)
+
+    monkeypatch.setattr("orbit.agent.external.token_file.create_private", denied)
+    with pytest.raises(TokenError) as raised:
+        TokenFile(tmp_path).token()
+    assert str(raised.value) == f"Can't write the token file {tmp_path / 'token'}: {DENIED}"
+
+
+def test_a_token_file_that_cant_be_read_is_refused_naming_it_once_with_the_bare_reason(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "token"
+    path.write_text("secret\n")
+    path.chmod(0o000)
+    try:
+        with pytest.raises(TokenError) as raised:
+            TokenFile(tmp_path).token()
+    finally:
+        path.chmod(0o600)
+    assert str(raised.value) == f"Can't read the token file {path}: {DENIED}"
+
+
+def test_a_token_file_that_isnt_utf8_is_refused_saying_so(tmp_path: Path) -> None:
+    path = tmp_path / "token"
+    path.write_bytes(b"\xff\n")
+    path.chmod(0o600)
+    with pytest.raises(TokenError) as raised:
+        TokenFile(tmp_path).token()
+    assert str(raised.value) == f"Can't read the token file {path}: it isn't UTF-8"

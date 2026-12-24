@@ -23,6 +23,7 @@ from orbit.agent.external.git_mirror import GitMirror
 from orbit.agent.external.git_tree import read_git
 from tests.git_repo import commit_file, git
 from tests.loop_quiet import quiet_within
+from tests.os_errors import DENIED, deny
 from tests.waiting import eventually, pause_for
 
 
@@ -274,14 +275,15 @@ async def test_drop_raises_tree_failed_when_the_checkout_cant_be_deleted(
     checkouts = checkouts_of(repo, tmp_path / "state")
     path = await checkouts.make("ws1", "main", "run-1")
 
-    def refuse(directory: object, ignore_errors: bool = False) -> None:
+    def refuse(directory: Path, ignore_errors: bool = False) -> None:
         if not ignore_errors:
-            raise PermissionError("Permission denied")
+            raise deny(directory)
 
     monkeypatch.setattr(shutil, "rmtree", refuse)
 
-    with pytest.raises(TreeFailed, match="Couldn't delete"):
+    with pytest.raises(TreeFailed) as failed:
         await checkouts.drop(path)
+    assert str(failed.value) == f"Couldn't delete {path}: {DENIED}"
 
 
 async def test_find_returns_a_kept_checkout(repo: Path, tmp_path: Path) -> None:

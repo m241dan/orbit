@@ -6,6 +6,7 @@ from pathlib import Path
 
 from orbit.agent.application.ports import ParkedFile, ReadFailed, StoreFailed
 from orbit.protocol import EventEnvelope, ProtocolError, decode_event, encode
+from orbit.wording import word_os_error
 
 FALLBACK = "fallback"
 SUFFIX = ".jsonl"
@@ -43,7 +44,7 @@ def _read(path: Path) -> list[EventEnvelope]:
     try:
         *lines, last = path.read_bytes().split(b"\n")
     except OSError as error:
-        raise ReadFailed(str(error)) from error
+        raise ReadFailed(word_os_error(error)) from error
     return [envelope for envelope in _decode_lines(lines, last) if envelope is not None]
 
 
@@ -69,7 +70,7 @@ def _delete(path: Path) -> None:
     try:
         path.unlink(missing_ok=True)
     except OSError as error:
-        raise StoreFailed(str(error)) from error
+        raise StoreFailed(word_os_error(error)) from error
 
 
 def _repository_file(path: Path, prefix: str) -> ParkedFile | None:

@@ -15,6 +15,7 @@ from orbit.agent.external.sqlite_schema import MIGRATIONS, StoreError, transacti
 from orbit.agent.external.sqlite_store import SqliteStore
 from orbit.agent.external.workspace_registry import register
 from tests.batch_fakes import progress, summary
+from tests.os_errors import DENIED
 from tests.store_views import Opener, database, open_view, store_threads
 from tests.waiting import eventually
 
@@ -103,6 +104,19 @@ async def test_a_database_that_cant_be_created_is_refused(
     state.write_text("in the way")
     with pytest.raises(StoreError, match=r"Couldn't create the database .*orbit\.db: "):
         await open_store(workspace)
+
+
+async def test_a_database_in_a_directory_it_cant_write_names_it_once_with_the_bare_reason(
+    open_store: Opener, state: Path, workspace: Path
+) -> None:
+    state.mkdir()
+    state.chmod(0o500)
+    try:
+        with pytest.raises(StoreError) as refused:
+            await open_store(workspace)
+    finally:
+        state.chmod(0o700)
+    assert str(refused.value) == f"Couldn't create the database {state / 'orbit.db'}: {DENIED}"
 
 
 async def test_a_database_that_cant_be_connected_to_is_refused(

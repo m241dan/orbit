@@ -6,6 +6,7 @@ import pytest
 from orbit.agent.application.ports import TreeFailed
 from orbit.agent.external.git_mirror import GitMirror, find_mirror_path
 from tests.git_repo import commit_file, git
+from tests.os_errors import DENIED
 
 
 def refs(mirror: Path) -> set[str]:
@@ -72,6 +73,20 @@ async def test_a_mirror_with_nowhere_to_go_raises_tree_failed(repo: Path, tmp_pa
 
     with pytest.raises(TreeFailed, match="Couldn't make a mirror in"):
         await GitMirror(tmp_path / "state", "ws1", str(repo)).sync()
+
+
+async def test_a_mirror_in_a_directory_it_cant_write_names_it_once_with_the_bare_reason(
+    repo: Path, tmp_path: Path
+) -> None:
+    mirrors = tmp_path / "state" / "mirrors"
+    mirrors.mkdir(parents=True)
+    mirrors.chmod(0o500)
+    try:
+        with pytest.raises(TreeFailed) as failed:
+            await GitMirror(tmp_path / "state", "ws1", str(repo)).sync()
+    finally:
+        mirrors.chmod(0o700)
+    assert str(failed.value) == f"Couldn't make a mirror in {mirrors}: {DENIED}"
 
 
 async def test_a_failed_fetch_raises_tree_failed(tmp_path: Path) -> None:

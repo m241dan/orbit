@@ -1,6 +1,7 @@
 from pathlib import Path
 
 from orbit.protocol.privacy import is_too_open
+from orbit.wording import word_os_error
 
 
 class HeadersFileError(Exception):
@@ -31,5 +32,11 @@ def read_headers(path: Path) -> dict[str, str]:
                 f"The telemetry headers file {path} can be read by others; run chmod 600 {path}."
             )
         return parse_headers(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, ValueError) as exc:
-        raise HeadersFileError(f"Can't read the telemetry headers file {path}: {exc}") from None
+    except OSError as exc:
+        raise HeadersFileError(_word_unreadable(path, word_os_error(exc))) from None
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise HeadersFileError(_word_unreadable(path, str(exc))) from None
+
+
+def _word_unreadable(path: Path, reason: str) -> str:
+    return f"Can't read the telemetry headers file {path}: {reason}"

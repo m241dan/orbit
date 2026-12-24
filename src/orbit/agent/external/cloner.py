@@ -13,6 +13,7 @@ from orbit.agent.domain.prerequisites import GIT_MISSING_HINT
 from orbit.agent.external.git import GitUnavailable, git
 from orbit.agent.external.processes import spawned, start_failure
 from orbit.protocol import WorkspaceCloning, clone_failure_message, clone_name
+from orbit.wording import word_os_error
 
 _KEPT_FAILURE_LINES = 20
 _CHUNK = 4096
@@ -49,7 +50,7 @@ class Cloner:
                     continue
                 return directory
         except OSError as exc:
-            message = f"couldn't make a directory in {self.clone_dir}: {exc}"
+            message = f"couldn't make a directory in {self.clone_dir}: {word_os_error(exc)}"
             raise CloneFailed(clone_failure_message(url, message)) from None
 
 
