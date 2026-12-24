@@ -45,7 +45,7 @@ from orbit.protocol import (
 )
 from orbit.protocol.batches import BatchSpec, BatchSummary, RepoProgress
 from orbit.tracing import SpanName
-from tests.agent_fakes import HELLO, Call, FakeLock, attach_to, host_for
+from tests.agent_fakes import HELLO, Call, FakeLock, attach_to, host_for, of_type
 from tests.batch_fakes import (
     STAGES,
     FakeBatchStore,
@@ -55,7 +55,7 @@ from tests.batch_fakes import (
     summary,
 )
 from tests.batch_runner_fakes import AgentSource, EndedSpans, Running, batch_host
-from tests.connection_helpers import say, taken
+from tests.connection_helpers import say, taken, until
 from tests.loop_quiet import quiet_within
 from tests.plane_fakes import FakeSource, payloads, welcomed
 from tests.telemetry_helpers import Traced
@@ -893,6 +893,7 @@ async def test_a_stuck_repositorys_session_ending_before_the_runner_recovers_mov
     await say(user, "hello", HELLO)
     await say(user, "attach", attach_to(host, saved.id))
     await running.end_auto("one")
+    await until(user, of_type(AutoEnded))
     store.save_fails = None
     await running.sleeps.wake()
     batch = await running.until(lambda batch: batch.repos[1].stage == 1)
