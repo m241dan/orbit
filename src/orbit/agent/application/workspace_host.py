@@ -1,6 +1,6 @@
 from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from functools import partial
 
@@ -13,6 +13,7 @@ from orbit.agent.application.container_memory import UNLIMITED, ContainerWaits
 from orbit.agent.application.container_steps import ContainerSite, StepImages
 from orbit.agent.application.conversation_seats import ConversationSeats
 from orbit.agent.application.desk import AgentDesk, Agents
+from orbit.agent.application.egress_refusals import RunAddresses
 from orbit.agent.application.habitat_builder import (
     ASKED,
     BuilderParts,
@@ -202,7 +203,7 @@ from orbit.tracing import AttributeKey, SpanName, Telemetry, current_span
 
 def _make_run_site(parts: HostParts) -> RunSite:
     memory = find_memory_limit(parts.habitats)
-    return RunSite(parts.habitat_runtime, HeldImages(), memory, parts.orbit_id)
+    return RunSite(parts.habitat_runtime, HeldImages(), memory, parts.orbit_id, parts.run_addresses)
 
 
 def _choose_step_images(
@@ -289,6 +290,7 @@ class HostParts:
     habitat_config: HabitatConfig | None = None
     habitat_checkouts: HabitatCheckouts | None = None
     orbit_id: str = UNNAMED_ORBIT
+    run_addresses: RunAddresses = field(default_factory=RunAddresses)
 
 
 class WorkspaceHost:

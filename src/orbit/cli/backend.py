@@ -10,7 +10,6 @@ from typing import Protocol
 from orbit.agent.api import (
     CONTRACTS_DIR,
     UNNAMED_ORBIT,
-    AddressingRuntime,
     Agents,
     BootstrapSlices,
     CheckoutCoderTree,
@@ -291,12 +290,13 @@ def _host_maker(
     root: Path,
     config: OrbitConfig,
     user: UserConfig,
-    habitat_runtime: HabitatRuntime,
+    runtime: HabitatRuntime,
     depths: Mapping[PlannerDepth, str],
     *,
     pick_session: bool,
 ) -> Callable[[OpenedStore], WorkspaceHost]:
-    runtime, reports = _note_run_addresses(habitat_runtime, backend.telemetry)
+    addresses = RunAddresses()
+    reports = build_refusal_reports(secrets.token_urlsafe(32), backend.telemetry, addresses)
     spawner = ContainerSpawner(runtime)
     verification = _verification(config, spawner)
     make_agents = functools.partial(
@@ -341,6 +341,7 @@ def _host_maker(
                 habitat_runtime=runtime,
                 habitat_checkouts=habitat_checkouts,
                 orbit_id=backend.orbit_id,
+                run_addresses=addresses,
             )
         )
 
@@ -368,14 +369,6 @@ async def _ask_runner(runtime: HabitatRuntime) -> None:
 def choose_habitat_parts(runtime: HabitatRuntime, user: UserConfig, hold: LockHold) -> HabitatParts:
     plan = build_registry_plan(user.images, user.habitats.network)
     return build_habitat_parts(runtime, plan, hold)
-
-
-def _note_run_addresses(
-    runtime: HabitatRuntime, telemetry: Telemetry
-) -> tuple[HabitatRuntime, RefusalReports]:
-    addresses = RunAddresses()
-    token = secrets.token_urlsafe(32)
-    return AddressingRuntime(runtime, addresses), build_refusal_reports(token, telemetry, addresses)
 
 
 def build_usage_source(flags: Backend) -> UsageApi | None:

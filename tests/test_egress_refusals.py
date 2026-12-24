@@ -1,25 +1,25 @@
-from dataclasses import replace
+import asyncio
+from collections.abc import Mapping
 
 import pytest
 
+from orbit.agent.application.cleanups import enter_container
 from orbit.agent.application.egress_refusals import (
-    AddressingRuntime,
     RunAddresses,
     build_refusal_reports,
     record_refused_host,
 )
-from orbit.agent.application.ports import RuntimeFailed, StartedContainer, StartedPod
-from orbit.agent.domain.containers import WORKSPACE_LABEL, BuildSpec, ContainerSpec, RunNetwork
-from orbit.agent.domain.registries_conf import RegistryPlan
-from orbit.agent.domain.runner_networks import GatewayTarget
+from orbit.agent.application.ports import StartedContainer
+from orbit.agent.application.run_site import RunSite
+from orbit.agent.domain.containers import WORKSPACE_LABEL, ContainerSpec, RunNetwork
 from orbit.agent.domain.turn_specs import ROLE_LABEL, TASK_LABEL
 from orbit.tracing import AttributeKey, SpanEventName, SpanName
-from tests.habitat_fakes import Answer, FakeBuildRuntime
+from tests.habitat_fakes import FakeBuildRuntime
 from tests.telemetry_helpers import Traced
 
 TURN_LABELS = {WORKSPACE_LABEL: "w1", TASK_LABEL: "T7", ROLE_LABEL: "coder"}
 TURN_SPEC = ContainerSpec("slice", "root", (), {}, RunNetwork("w1"), None, TURN_LABELS)
-PLAN = RegistryPlan({"docker.io": ("m.example.com",)})
+WAIT = 5.0
 
 
 def test_a_noted_container_is_found_at_its_address_until_forgotten() -> None:
@@ -40,93 +40,75 @@ def test_a_container_without_an_address_isnt_noted() -> None:
     assert addresses.find("None") == {}
 
 
-def test_forgetting_by_labels_forgets_only_those_carrying_them() -> None:
+class AddressWatchingRuntime(FakeBuildRuntime):
+    def __init__(self, addresses: RunAddresses) -> None:
+        super().__init__()
+        self.addresses = addresses
+        self.seen_at_stop: list[Mapping[str, str]] = []
+
+    async def stop(self, container_id: str) -> None:
+        self.seen_at_stop.append(self.addresses.find("10.213.1.2"))
+        await super().stop(container_id)
+
+
+def watch_addresses() -> tuple[RunSite, AddressWatchingRuntime]:
     addresses = RunAddresses()
-    addresses.note(StartedContainer("c1", "10.213.1.2"), TURN_LABELS)
-    addresses.note(StartedContainer("c2", "10.213.1.3"), {WORKSPACE_LABEL: "w2"})
+    runtime = AddressWatchingRuntime(addresses)
+    return RunSite(runtime, addresses=addresses), runtime
 
-    addresses.forget_labelled({WORKSPACE_LABEL: "w1"})
 
-    assert (addresses.find("10.213.1.2"), addresses.find("10.213.1.3")) == (
-        {},
-        {WORKSPACE_LABEL: "w2"},
+async def test_a_run_containers_address_is_noted_while_it_runs_and_names_its_run() -> None:
+    traced = Traced()
+    site, _ = watch_addresses()
+
+    async with enter_container(site, TURN_SPEC):
+        record_refused_host(traced.telemetry, site.addresses, "10.213.1.2", "evil.example")
+
+    [span] = traced.spans(SpanName.EGRESS_REFUSAL)
+    assert span.attributes is not None
+    assert (span.attributes[AttributeKey.TASK_ID], span.attributes[AttributeKey.ROLE]) == (
+        "T7",
+        "coder",
     )
 
 
-async def test_the_runtime_notes_each_container_it_starts_and_forgets_each_it_stops() -> None:
-    addresses = RunAddresses()
-    runtime = AddressingRuntime(FakeBuildRuntime(), addresses)
+async def test_a_run_containers_address_is_forgotten_before_it_is_stopped() -> None:
+    site, runtime = watch_addresses()
 
-    started = await runtime.start(TURN_SPEC)
-    noted = addresses.find("10.213.1.2")
-    await runtime.stop(started.container_id)
+    async with enter_container(site, TURN_SPEC):
+        pass
 
-    assert started == StartedContainer("container-1", "10.213.1.2")
-    assert (noted, addresses.find("10.213.1.2")) == (TURN_LABELS, {})
+    assert runtime.seen_at_stop == [{}]
+    assert runtime.stopped == ["container-1"]
 
 
-async def test_the_runtime_forgets_the_containers_it_prunes() -> None:
-    addresses = RunAddresses()
-    fake = FakeBuildRuntime()
-    runtime = AddressingRuntime(fake, addresses)
-    await runtime.start(TURN_SPEC)
+async def test_a_cancelled_run_forgets_its_address_before_its_container_is_stopped() -> None:
+    site, runtime = watch_addresses()
+    running = asyncio.Event()
 
-    await runtime.prune({TASK_LABEL: "T7"})
+    async def run() -> None:
+        async with enter_container(site, TURN_SPEC):
+            running.set()
+            await asyncio.Event().wait()
 
-    assert addresses.find("10.213.1.2") == {}
-    assert fake.prunes == [{TASK_LABEL: "T7"}]
+    task = asyncio.create_task(run())
+    await asyncio.wait_for(running.wait(), WAIT)
+    task.cancel()
 
-
-async def test_the_runtime_starts_and_stops_pods_as_its_runtime_does() -> None:
-    fake = FakeBuildRuntime()
-    runtime = AddressingRuntime(fake, RunAddresses())
-    spec = replace(TURN_SPEC, network="none")
-
-    started = await runtime.start_pod([spec, spec], {})
-    await runtime.stop_pod(started.pod_id)
-
-    assert started == StartedPod("pod-1", ("container-1", "container-2"))
-    assert fake.stopped == ["container-1", "container-2"]
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert runtime.seen_at_stop == [{}]
+    assert runtime.stopped == ["container-1"]
 
 
-async def test_the_runtime_passes_everything_else_on() -> None:
-    fake = FakeBuildRuntime()
-    runtime = AddressingRuntime(fake, RunAddresses())
-    await runtime.start(TURN_SPEC)
-    lines: list[str] = []
+async def test_each_run_site_notes_only_its_own_containers() -> None:
+    runtime = FakeBuildRuntime()
+    first, second = RunSite(runtime), RunSite(runtime)
 
-    listed = await runtime.list_containers({})
-    built = await runtime.build(BuildSpec("/ctx", "Dockerfile", None, {}), lines.append)
-    sliced = await runtime.add_slice(built, "tools", {}, lines.append)
-    removed = await runtime.remove_images("w1", ())
-    await runtime.remove_network("w1")
-    capacity = await runtime.find_capacity()
-    url = await runtime.ensure_gateway(GatewayTarget("orbit", 1, "w1"))
-    await runtime.configure_registries(PLAN)
+    async with enter_container(first, TURN_SPEC):
+        found = (first.addresses.find("10.213.1.2"), second.addresses.find("10.213.1.2"))
 
-    assert [info.id for info in listed] == ["container-1"]
-    assert (built, sliced) == (fake.habitat_id, fake.slice_id)
-    assert removed == frozenset()
-    assert fake.removed_networks == ["w1"]
-    assert capacity == fake.memory_capacity
-    assert url == fake.gateway_url
-    assert fake.registries == [PLAN]
-    with pytest.raises(RuntimeFailed):
-        await runtime.list_processes("container-1")
-    with pytest.raises(RuntimeFailed):
-        async with runtime.spawn("container-1", ["true"], "/", {}):
-            pass
-
-
-async def test_the_runtime_spawns_with_the_line_limit_it_is_given() -> None:
-    fake = FakeBuildRuntime()
-    fake.answers = lambda spawned: Answer(0)
-    runtime = AddressingRuntime(fake, RunAddresses())
-
-    async with runtime.spawn("container-1", ["true"], "/", {}, 4096) as process:
-        await process.wait()
-
-    assert [spawned.limit for spawned in fake.spawned] == [4096]
+    assert found == (TURN_LABELS, {})
 
 
 def test_a_refusal_from_a_known_run_is_an_event_naming_its_task() -> None:

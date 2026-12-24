@@ -17,7 +17,6 @@ from typing import Any
 import pytest
 
 from orbit.agent.application.egress_refusals import (
-    AddressingRuntime,
     RunAddresses,
     build_refusal_reports,
 )
@@ -122,7 +121,8 @@ class Fetched:
 class Rig:
     run: PodmanRun
     runner_id: str
-    runtime: AddressingRuntime
+    runtime: RunnerClient
+    addresses: RunAddresses
     host_url: str
     traced: Traced
     reported: list[tuple[str, str]]
@@ -185,11 +185,11 @@ async def rigged(run: PodmanRun, scratch: Path) -> AsyncIterator[Rig]:
         reports.record(client_address, host)
 
     host = McpHost("0.0.0.0", RefusalReports(TOKEN, record))
-    runtime = AddressingRuntime(RunnerClient(socket_path), addresses)
+    runtime = RunnerClient(socket_path)
     async with AsyncExitStack() as cleanup:
         host_url = await host.start(answer_nothing)
         cleanup.push_async_callback(host.stop)
-        rig = Rig(run, runner_id, runtime, host_url, traced, reported, [gateway])
+        rig = Rig(run, runner_id, runtime, addresses, host_url, traced, reported, [gateway])
         cleanup.push_async_callback(clean_up, rig, podman_runner)
         await cleanup.enter_async_context(served(socket_path, podman_runner))
         yield rig
@@ -233,7 +233,9 @@ async def start_run(rig: Rig, image: str, workspace_id: str, route: GatewayRoute
         ROLE_LABEL: "coder",
     }
     spec = ContainerSpec(image, "root", (), route.env, RunNetwork(workspace_id), None, labels)
-    return (await rig.runtime.start(spec)).container_id
+    started = await rig.runtime.start(spec)
+    rig.addresses.note(started, labels)
+    return started.container_id
 
 
 async def read_all(process: RunningProcess) -> tuple[int, str]:

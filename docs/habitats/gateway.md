@@ -9,6 +9,7 @@ covers:
   - src/orbit/agent/domain/runner_networks.py
   - src/orbit/agent/application/gateway_link.py
   - src/orbit/agent/application/egress_refusals.py
+  - src/orbit/agent/application/cleanups.py
   - src/orbit/agent/external/gateway_wire.py
   - src/orbit/agent/domain/hosts.py
 ---
@@ -155,10 +156,12 @@ whose bearer token isn't that token 401 (`A refusal report needs the token orbit
 gateway.`), a body over 4 KB 413, and one that isn't a report 400; a report is recorded and
 answered 204. Every other path is answered as before, so the token opens no MCP session.
 
-To tell which run a refused address was, the backend's runtime (`AddressingRuntime`, around
-`RunnerClient`) notes the address of each container it starts, from the runner's `started`
-answer, with its labels, in `RunAddresses`, and forgets it as the container is removed or pruned:
-an agent turn's, a verification or check step's and a proof step's. Each report is recorded as
+To tell which run a refused address was, each workspace host keeps its own `RunAddresses`, in
+its `RunSite`. `enter_container` (in `cleanups.py`), which starts and stops every container a run
+uses, an agent turn's, a verification or check step's and a proof step's, notes the address of
+each it starts, from the runner's `started` answer, with its labels, and forgets it before the
+container is stopped, however the run ends, cancelled included, so an address the runner hands
+out again is never taken for the run that had it. Each report is recorded as
 its own `orbit.egress.refusal` span with an `orbit.egress.refused` event: the workspace, task id
 and role of the container at that address, as its labels name them (a step's and a proof's name
 no task), the host and the address; an address orbit didn't start is recorded with neither

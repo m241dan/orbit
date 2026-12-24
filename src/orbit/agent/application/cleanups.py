@@ -3,7 +3,13 @@ from collections.abc import AsyncIterator, Coroutine
 from contextlib import asynccontextmanager
 from typing import Any
 
-from orbit.agent.application.ports import HabitatRuntime, RuntimeFailed, TreeFailed
+from orbit.agent.application.ports import (
+    HabitatRuntime,
+    RuntimeFailed,
+    StartedContainer,
+    TreeFailed,
+)
+from orbit.agent.application.run_site import RunSite
 from orbit.agent.domain.containers import ContainerSpec
 from orbit.execution.cancelling import shielded, waited_out
 from orbit.tracing import SpanEventName, current_span
@@ -23,21 +29,24 @@ async def _note_failure(work: Coroutine[Any, Any, None]) -> None:
 
 
 @asynccontextmanager
-async def enter_container(runtime: HabitatRuntime, spec: ContainerSpec) -> AsyncIterator[str]:
-    """The id of the container ``runtime`` starts from ``spec``, stopped however the body ends,
+async def enter_container(site: RunSite, spec: ContainerSpec) -> AsyncIterator[str]:
+    """The id of the container ``site``'s runtime starts from ``spec``, its address noted in
+    ``site``'s addresses while it runs and forgotten before it's stopped, however the body ends,
     and none left behind if this is cancelled while it starts. Raises :class:`RuntimeFailed` as
     the start does."""
-    container_id = await _start(runtime, spec)
+    started = await _start(site.runtime, spec)
+    site.addresses.note(started, spec.labels)
     try:
-        yield container_id
+        yield started.container_id
     finally:
-        await clean_up(runtime.stop(container_id))
+        site.addresses.forget(started.container_id)
+        await clean_up(site.runtime.stop(started.container_id))
 
 
-async def _start(runtime: HabitatRuntime, spec: ContainerSpec) -> str:
+async def _start(runtime: HabitatRuntime, spec: ContainerSpec) -> StartedContainer:
     starting = asyncio.ensure_future(runtime.start(spec))
     try:
-        return (await shielded(starting)).container_id
+        return await shielded(starting)
     except asyncio.CancelledError:
         if not starting.cancelled() and starting.exception() is None:
             await clean_up(runtime.stop(starting.result().container_id))

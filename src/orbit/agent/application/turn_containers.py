@@ -81,7 +81,7 @@ async def enter_turn_container(
         spec = build_turn_spec(parts)
         async with (
             site.hold_memory(run.memory),
-            enter_container(run.runtime, spec) as container_id,
+            enter_container(run, spec) as container_id,
         ):
             place = ContainerPlace(container_id, turn.place.workdir)
             container = AgentContainer(container_id=container_id, digest=image)

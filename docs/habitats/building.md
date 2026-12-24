@@ -105,7 +105,8 @@ once, with its runtime, and gives its desk's contained turns, the
 holds. The same `RunSite` carries the runtime they start their containers through, the
 `[habitats] memory_mb` limit (`find_memory_limit`, read only there) and the orbit's id each
 container is labelled with, so a turn's, a check's, a named set's and a proof's containers
-agree on them. `StepImages.hold_image` holds a run's `DigestSteps`, and nothing for steps
+agree on them, and the workspace's `RunAddresses`, where `enter_container` notes each of those
+containers' addresses while it runs ([The gateway](gateway.md)). `StepImages.hold_image` holds a run's `DigestSteps`, and nothing for steps
 refused. A superseded image left because a run held it is removed by the next
 removal after the run releases it, at the next build's or proposal's end. A proposal's build that ends
 without landing has its images removed the same way, unless a build runs, whose end removes

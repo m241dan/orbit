@@ -436,7 +436,7 @@ class HabitatBuilder:
         self._lines.send("prove", f"Running {step.name}")
         site = self._site
         spec = build_proof_spec(run, image, mounts)
-        container = StepContainer(site.run.runtime, spec, mounts.checkout)
+        container = StepContainer(site.run, spec, mounts.checkout)
         outcome = await run_step_in_container(container, step, site.run_step)
         for line in outcome.output.splitlines():
             self._lines.send("prove", line)

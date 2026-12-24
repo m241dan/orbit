@@ -20,7 +20,6 @@ from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.credentials import LayeredCredentials
 from orbit.agent.application.desk import Agents
 from orbit.agent.application.egress_refusals import (
-    AddressingRuntime,
     RunAddresses,
     build_refusal_reports,
 )
@@ -218,7 +217,6 @@ __all__ = [
     "TASK_CELL",
     "UNNAMED_ORBIT",
     "USER_CONFIG_FILE",
-    "AddressingRuntime",
     "AgentLauncher",
     "Agents",
     "BootstrapSlices",

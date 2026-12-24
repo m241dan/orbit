@@ -9,7 +9,6 @@ from orbit.agent.application.fresh_checkouts import enter_fresh_checkout
 from orbit.agent.application.ports import (
     Checkouts,
     ContainerPlace,
-    HabitatRuntime,
     RunStep,
     RuntimeFailed,
     StepRunner,
@@ -36,7 +35,7 @@ NO_CHECKOUT = "/no-checkout"
 
 @dataclass(frozen=True)
 class StepContainer:
-    runtime: HabitatRuntime
+    site: RunSite
     spec: ContainerSpec
     checkout: str
 
@@ -46,7 +45,7 @@ async def run_step_in_container(
 ) -> StepOutcome:
     """How ``step`` came out, run by ``run_step`` in a fresh ``container`` stopped however it
     ends. Raises :class:`RuntimeFailed` when the container can't be started."""
-    async with enter_container(container.runtime, container.spec) as container_id:
+    async with enter_container(container.site, container.spec) as container_id:
         place = ContainerPlace(container_id, container.checkout)
         return await run_step(step, container.checkout, place)
 
@@ -183,7 +182,7 @@ def _run_from_digest(
                 site.workspace_id, run_site.orbit_id, run_site.memory, variables, site.test_access
             )
             spec = build_step_spec(step_run, image.digest, mounts, image.binds)
-            container = StepContainer(run_site.runtime, spec, root)
+            container = StepContainer(run_site, spec, root)
             return await run_step_in_container(container, step, run_step)
         except RuntimeFailed as error:
             return StepFailed(str(error))
