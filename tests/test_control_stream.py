@@ -576,6 +576,45 @@ async def test_purging_with_no_one_watching_reads_no_totals() -> None:
     assert source.purged == ["a"] and ledger.asked == []
 
 
+async def test_a_watcher_arriving_after_a_purge_no_one_watched_is_told_totals_read_afresh() -> None:
+    ledger = TotalingLedger()
+    ledger.rows = [row("a"), row("b")]
+    plane = ControlPlane(
+        [workspace("a"), workspace("b")],
+        workspaces=LedgerSource(ledger),
+        parts=PlaneParts(ledger=ledger, clock=lambda: NOW, habitat=ROOMY_HABITAT),
+    )
+    first, remover, later = await welcomed(plane), await welcomed(plane), await welcomed(plane)
+    await say(first, "watch", WATCH)
+    await say(first, "unwatch", Watch(streams=()))
+    await say(remover, "purge", RemoveWorkspace(workspace="a", purge=True))
+    await settled()
+
+    await say(later, "watch", WATCH)
+
+    assert told(later, UsageTotals) == [
+        totals_of(WorkspaceUsage(workspace="b", today=COUNTED, lifetime=COUNTED))
+    ]
+    assert len(ledger.asked) == 2
+    await plane.close()
+
+
+async def test_a_row_recorded_while_no_one_watches_counts_for_the_next_watcher() -> None:
+    ledger = TotalingLedger()
+    plane, a, watcher = await watching_totals(ledger)
+    await say(watcher, "unwatch", Watch(streams=()))
+    a.usage_recorded(row("a"))
+    later = await welcomed(plane)
+
+    await say(later, "watch", WATCH)
+
+    assert told(later, UsageTotals) == [
+        totals_of(WorkspaceUsage(workspace="a", today=COUNTED, lifetime=COUNTED))
+    ]
+    assert ledger.asked == [MIDNIGHT]
+    await plane.close()
+
+
 async def told_totals_and_fresh_read(
     store: SqliteStore, watcher: SessionConnection
 ) -> tuple[UsageTotals, UsageTotals]:
