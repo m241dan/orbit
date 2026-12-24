@@ -69,7 +69,7 @@ orbit web        # in another terminal, from a clone with the web app built; the
 Pick the project and a session, and orbit opens on it, with the planner. Press `i` to type in the prompt, tell the
 planner what you want built and press `enter`: it asks what it needs to know, then proposes small
 tasks as drafts in the task list (see [The planner](docs/planning/planner.md)). Read them, edit
-them or accept them (`h`/`j`/`k`/`l` select the task list, `enter` activates it and `a` accepts a draft),
+them or accept them (click a task's row to hold the task list, then `enter` edits the highlighted task and `a` accepts a draft),
 then press `ctrl+r` to let the tasks run: each is done by a coder agent in the project's habitat,
 checked by the project's verification steps, and landed on your branch once it passes (see
 [Tasks](docs/tasks/index.md)). `ctrl+s` stops the run; every key is in

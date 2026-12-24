@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's agents pane
-description: The card in the web app's sidebar listing the agents running now, each with its role's avatar, what it is doing and has cost, kept current by the Snapshot and the agent events, whether review is paused in its head, reached with h/j/k/l, and cancelling an agent's work with c or its row's cancel button.
+description: The card in the web app's sidebar listing the agents running now, each with its role's avatar, what it is doing and has cost, kept current by the Snapshot and the agent events, whether review is paused in its head, reached with a click, and cancelling an agent's work with c or its row's cancel button.
 covers:
   - web/src/view/agents.ts
   - web/src/state/agents.ts
