@@ -5,13 +5,19 @@ from dataclasses import dataclass
 
 from orbit.agent.domain.replay import ROLE_NAMING_FIELDS, LogBounds, LogPage, PagedRole
 from orbit.agent.external.sqlite_schema import transaction
-from orbit.protocol import HIDDEN_EVENT_TYPES, EventEnvelope, ProtocolError, decode_event, encode
+from orbit.protocol import (
+    UNREPLAYED_EVENT_TYPES,
+    EventEnvelope,
+    ProtocolError,
+    decode_event,
+    encode,
+)
 
 type EventRow = tuple[str, str, int, str, str, int]
 type JsonRow = tuple[int, str]
 
-_HIDDEN_TYPES = tuple(sorted(HIDDEN_EVENT_TYPES))
-_SHOWN = f"type NOT IN ({', '.join('?' * len(_HIDDEN_TYPES))})"
+_UNREPLAYED_TYPES = tuple(sorted(UNREPLAYED_EVENT_TYPES))
+_SHOWN = f"type NOT IN ({', '.join('?' * len(_UNREPLAYED_TYPES))})"
 
 
 _ROLE_AGENTS = """SELECT json_extract(json, '$.payload.agent_id') FROM events
@@ -148,7 +154,7 @@ def recent(
     but for those of types this orbit doesn't know."""
     rows = connection.execute(
         _RECENT,
-        (workspace, session_id, *_HIDDEN_TYPES, limit),
+        (workspace, session_id, *_UNREPLAYED_TYPES, limit),
     )
     return _decoded(_json_rows(rows))
 
@@ -170,7 +176,7 @@ def _read_shown_before(
 ) -> LogPage:
     rows = connection.execute(
         _SHOWN_BEFORE,
-        (workspace, session_id, page.before_seq, *_HIDDEN_TYPES, page.limit + 1),
+        (workspace, session_id, page.before_seq, *_UNREPLAYED_TYPES, page.limit + 1),
     )
     return _page(_json_rows(rows), page.limit, None)
 
@@ -192,7 +198,7 @@ def _read_role_before(
             *scanned,
             json.dumps(sorted(role.agent_ids)),
             *_OF_ROLE_TYPES,
-            *_HIDDEN_TYPES,
+            *_UNREPLAYED_TYPES,
             page.limit + 1,
         ),
     )

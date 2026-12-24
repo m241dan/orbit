@@ -474,7 +474,7 @@ async def test_a_sessions_last_shown_events_are_read_by_seq_on_the_primary_key(
     state: Path,
 ) -> None:
     await (await SqliteStore.open(state)).close()
-    parameters = ("w", "s", *sqlite_log._HIDDEN_TYPES, 5)
+    parameters = ("w", "s", *sqlite_log._UNREPLAYED_TYPES, 5)
     assert query_plan(state, sqlite_log._RECENT, parameters) == [
         "SEARCH events USING INDEX sqlite_autoindex_events_1 (workspace_id=? AND session_id=?)"
     ]
@@ -482,7 +482,7 @@ async def test_a_sessions_last_shown_events_are_read_by_seq_on_the_primary_key(
 
 async def test_a_page_of_shown_events_is_read_by_seq_on_the_primary_key(state: Path) -> None:
     await (await SqliteStore.open(state)).close()
-    parameters = ("w", "s", 10, *sqlite_log._HIDDEN_TYPES, 5)
+    parameters = ("w", "s", 10, *sqlite_log._UNREPLAYED_TYPES, 5)
     assert query_plan(state, sqlite_log._SHOWN_BEFORE, parameters) == [
         "SEARCH events USING INDEX sqlite_autoindex_events_1 "
         "(workspace_id=? AND session_id=? AND seq<?)"

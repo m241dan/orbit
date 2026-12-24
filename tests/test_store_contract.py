@@ -8,7 +8,15 @@ from orbit.agent.application.ports import ReadFailed, SessionStore
 from orbit.agent.domain.replay import LogPage, PagedRole
 from orbit.agent.domain.sessions import Unreadable
 from orbit.agent.external.sqlite_log import ROLE_SCAN_ROWS
-from orbit.protocol import EventEnvelope
+from orbit.protocol import (
+    BusyChanged,
+    EventEnvelope,
+    TaskChanged,
+    TasksChanged,
+    TaskSpec,
+    TaskState,
+    VerificationChanged,
+)
 from tests.agent_fakes import FakeStore, notice, reasoning
 from tests.role_events import (
     CODER_AGENT,
@@ -160,6 +168,28 @@ async def test_events_before_a_seq_with_only_hidden_ones_earlier_say_none_remain
     store = subject.store
     await store.append("a", [reasoning(1), reasoning(2), notice(3), reasoning(4)])
     assert await store.before("a", 5, 1) == LogPage((notice(3),))
+
+
+STATE_CHANGES = [
+    EventEnvelope(seq=2, session="a", payload=TasksChanged(tasks=())),
+    EventEnvelope(
+        seq=3,
+        session="a",
+        payload=TaskChanged(task=TaskState(id="1", task=TaskSpec(prompt="Go"), status="pending")),
+    ),
+    EventEnvelope(seq=4, session="a", payload=VerificationChanged(steps=())),
+    EventEnvelope(seq=5, session="a", payload=BusyChanged(busy=True)),
+]
+
+
+async def test_the_transcript_and_a_page_leave_out_the_changes_of_state_a_snapshot_holds(
+    subject: Subject,
+) -> None:
+    store = subject.store
+    await store.append("a", [notice(1), *STATE_CHANGES, notice(6)])
+    assert await store.recent("a", 2) == [notice(1), notice(6)]
+    assert await store.before("a", 7, 2) == LogPage((notice(1), notice(6)))
+    assert await store.after("a", 1) == [*STATE_CHANGES, notice(6)]
 
 
 async def test_hidden_events_stay_logged_for_reading_after_a_seq(subject: Subject) -> None:

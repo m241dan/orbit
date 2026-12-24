@@ -2,7 +2,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from orbit.protocol import (
-    HIDDEN_EVENT_TYPES,
+    UNREPLAYED_EVENT_TYPES,
     AgentStarted,
     ApprovalRequested,
     ConsultationAnswered,
@@ -92,7 +92,9 @@ def in_order(envelopes: Sequence[EventEnvelope]) -> list[EventEnvelope]:
 
 
 def shown(envelopes: Sequence[EventEnvelope]) -> list[EventEnvelope]:
-    return [envelope for envelope in envelopes if envelope.payload.type not in HIDDEN_EVENT_TYPES]
+    return [
+        envelope for envelope in envelopes if envelope.payload.type not in UNREPLAYED_EVENT_TYPES
+    ]
 
 
 def latest(envelopes: Sequence[EventEnvelope], limit: int) -> list[EventEnvelope]:

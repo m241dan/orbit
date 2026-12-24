@@ -90,6 +90,7 @@ from orbit.protocol.envelope import (
 from orbit.protocol.events import (
     HIDDEN_EVENT_TYPES,
     HIDDEN_EVENTS,
+    UNREPLAYED_EVENT_TYPES,
     AgentContainer,
     AgentEntry,
     AgentExited,
@@ -425,6 +426,7 @@ __all__ = [
     "UNAVAILABLE",
     "UNDECIDED_OUTCOME",
     "UNKNOWN",
+    "UNREPLAYED_EVENT_TYPES",
     "UNSETTLED_STATUSES",
     "WORK_LANE",
     "WRONG_SESSION",

@@ -1476,11 +1476,12 @@ async def test_a_session_opened_again_after_a_restart_shows_its_earlier_events(
     await store.close()
 
     [_, reopened] = [event for event in events if isinstance(event, Snapshot)]
-    assert reopened.transcript == tuple(kept(queued_envelopes(first)))
-    assert [type(envelope.payload) for envelope in reopened.transcript] == [
+    board, accepted = kept(queued_envelopes(first))
+    assert [type(envelope.payload) for envelope in (board, accepted)] == [
         TasksChanged,
         CommandAccepted,
     ]
+    assert reopened.transcript == (accepted,)
 
 
 async def opened_after_another_logged_it(tmp_path: Path) -> WorkspaceHost:

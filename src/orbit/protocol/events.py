@@ -1145,3 +1145,10 @@ HIDDEN_EVENTS: tuple[type[HiddenEvent], ...] = (ReasoningMessage,)
 HIDDEN_EVENT_TYPES: frozenset[str] = frozenset(
     kind.model_fields["type"].default for kind in HIDDEN_EVENTS
 )
+
+UNREPLAYED_EVENT_TYPES: frozenset[str] = HIDDEN_EVENT_TYPES | {
+    kind.model_fields["type"].default
+    for kind in (TasksChanged, TaskChanged, VerificationChanged, BusyChanged)
+}
+"""The types a transcript and a page of history leave out: the hidden ones, and the changes of
+state a Snapshot already holds the outcome of."""
