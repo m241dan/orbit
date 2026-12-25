@@ -7,7 +7,7 @@ import pytest
 from orbit.agent.domain.habitat_waits import (
     MAX_NEED_CHARACTERS,
     MAX_NEEDS,
-    REASON_LIMIT,
+    MAX_REASON_CHARACTERS,
     HabitatNeed,
     HabitatWait,
     ask_habitat,
@@ -54,7 +54,7 @@ def test_a_need_without_a_reason_has_none() -> None:
 
 
 def test_a_needs_long_reason_is_cut() -> None:
-    need = read_habitat_need({"needs": ["protoc"], "reason": "x" * (REASON_LIMIT + 10)})
+    need = read_habitat_need({"needs": ["protoc"], "reason": "x" * (MAX_REASON_CHARACTERS + 10)})
     assert isinstance(need, HabitatNeed) and need.reason.endswith("[… cut]")
 
 

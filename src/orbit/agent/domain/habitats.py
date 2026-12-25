@@ -25,7 +25,7 @@ from orbit.protocol.habitats import (
     word_confirm_refusal,
     word_habitat_refusal,
 )
-from orbit.wording import keep_tail
+from orbit.wording import TAIL_CUT_MARK, keep_tail
 
 
 @dataclass(frozen=True)
@@ -150,9 +150,7 @@ class ProvenBuild:
     verify: tuple[VerificationStep, ...]
 
 
-LAST_FAILURE_LIMIT = 4_000
-
-_CUT_MARKER = "… "
+MAX_LAST_FAILURE_CHARACTERS = 4_000
 
 
 def start_building(record: HabitatRecord) -> HabitatRecord:
@@ -182,7 +180,7 @@ def break_habitat(record: HabitatRecord, failure: str) -> HabitatRecord:
 
 
 def cut_failure(failure: str) -> str:
-    return keep_tail(failure, LAST_FAILURE_LIMIT, _CUT_MARKER)
+    return keep_tail(failure, MAX_LAST_FAILURE_CHARACTERS, TAIL_CUT_MARK)
 
 
 def word_failure(name: str, output: str) -> str:

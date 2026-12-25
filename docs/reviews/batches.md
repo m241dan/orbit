@@ -46,7 +46,7 @@ paused); it resumes with the next commit from one of your tasks.
 
 A review may suggest at most `review_suggestions` tasks (default 5), and a suggestion is refused
 when any task on the board, whatever its status, or any of the session's last 500 accepted
-suggestions (`ACCEPTED_TITLES_LIMIT`) has the same title (compared on one line, ignoring case and
+suggestions (`MAX_ACCEPTED_TITLES`) has the same title (compared on one line, ignoring case and
 spacing; a reworded repeat gets through). The board is checked first; a title accepted again
 counts as the newest, and the oldest past the 500 is forgotten, so it may be suggested again. With
 the defaults, one of your commits can lead to at most 15 suggested tasks.

@@ -88,7 +88,7 @@ Each change of state is a pure function of the record and what happened:
   its inputs' blob ids, the confirmed `verify` steps it was proven with and `proven_at`, and
   no `last_failure`.
 - `break_habitat`: `broken`, with `last_failure`, cut to its last 4,000 characters
-  (`LAST_FAILURE_LIMIT`) behind a `… ` marker when longer.
+  (`MAX_LAST_FAILURE_CHARACTERS`) behind a `… ` marker when longer.
 - `mark_stale`: `stale`.
 
 All but `prove` keep the digests of the last proven build, so they stand until a rebuild is

@@ -10,7 +10,7 @@ from orbit.agent.domain.endings import QUEUED_BEFORE_LENSES
 from orbit.agent.domain.reviews import (
     BLOCKING_REFUSED,
     DIFF_HELD,
-    DIFF_LIMIT,
+    MAX_DIFF_CHARACTERS,
     BatchSnapshot,
     CommitReview,
     LaneSnapshot,
@@ -102,7 +102,7 @@ async def test_a_landing_queues_the_six_lens_tasks_and_nothing_else_when_they_fi
     assert all(t.queued_as == "review" for t in board(events)[1:])
 
 
-LONG_DIFF = "+ a changed line\n" * (DIFF_LIMIT // 10)
+LONG_DIFF = "+ a changed line\n" * (MAX_DIFF_CHARACTERS // 10)
 
 
 class LongDiffTree(FakeTree):
@@ -130,7 +130,7 @@ def find_diff_quotes(events: list[Event], store: FakeStore) -> list[str]:
 
 
 def quotes_trimmed_diff(brief: str) -> bool:
-    trimmed = f"{LONG_DIFF[:DIFF_LIMIT]}\n… (diff trimmed)\n\nWhen you have finished"
+    trimmed = f"{LONG_DIFF[:MAX_DIFF_CHARACTERS]}\n… (diff trimmed)\n\nWhen you have finished"
     return trimmed in brief and DIFF_HELD not in brief
 
 

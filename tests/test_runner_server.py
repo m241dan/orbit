@@ -25,7 +25,7 @@ from orbit.agent.external.runner_server import (
     SocketPathTaken,
     serve_runner,
 )
-from orbit.agent.external.runner_wire import CHUNK, MAX_LINE
+from orbit.agent.external.runner_wire import CHUNK, MAX_LINE_BYTES
 from orbit.execution import ignore_change
 from orbit.execution.cancelling import stop
 from tests.podman_calls import fake_podman_command, read_builds, read_calls, write_scenario
@@ -208,9 +208,12 @@ async def test_a_line_longer_than_the_limit_is_refused(tmp_path: Path) -> None:
     socket_path = tmp_path / "r.sock"
 
     async with served(socket_path, runner):
-        [frame] = await ask(socket_path, b"x" * (MAX_LINE + 1) + b"\n")
+        [frame] = await ask(socket_path, b"x" * (MAX_LINE_BYTES + 1) + b"\n")
 
-    assert frame == {"frame": "refused", "reason": f"the line is longer than {MAX_LINE} bytes"}
+    assert frame == {
+        "frame": "refused",
+        "reason": f"the line is longer than {MAX_LINE_BYTES} bytes",
+    }
 
 
 async def test_a_connection_closed_before_its_request_gets_nothing(tmp_path: Path) -> None:
@@ -374,8 +377,8 @@ async def test_exec_output_goes_out_in_frames_of_at_most_a_chunk(tmp_path: Path)
     assert b"".join(pieces) == bytes(size)
     assert len(pieces) > 1
     assert all(len(piece) <= CHUNK for piece in pieces)
-    assert all(len(line) <= MAX_LINE for line in lines)
-    assert len(encode({"frame": "stdout", "data": chunk(bytes(CHUNK))})) <= MAX_LINE
+    assert all(len(line) <= MAX_LINE_BYTES for line in lines)
+    assert len(encode({"frame": "stdout", "data": chunk(bytes(CHUNK))})) <= MAX_LINE_BYTES
     assert frames[-1] == {"frame": "exited", "status": 0}
 
 
@@ -436,7 +439,7 @@ async def test_a_signal_frame_is_delivered_to_the_command(tmp_path: Path) -> Non
         (encode({"frame": "signal", "number": 0}), "number"),
         (encode({"frame": "signal", "number": signal.SIGSTOP.value}), "isn't one the runner"),
         (encode({"frame": "signal", "number": signal.SIGALRM.value}), "isn't one the runner"),
-        (b"y" * (MAX_LINE + 1) + b"\n", "longer than"),
+        (b"y" * (MAX_LINE_BYTES + 1) + b"\n", "longer than"),
     ],
     ids=["bad base64", "bad signal", "stop signal", "unforwarded signal", "too long"],
 )

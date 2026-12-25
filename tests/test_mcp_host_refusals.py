@@ -9,7 +9,7 @@ from orbit.agent.application.ports import Reply, StartedContainer
 from orbit.agent.domain.containers import WORKSPACE_LABEL
 from orbit.agent.domain.turn_specs import ROLE_LABEL, TASK_LABEL
 from orbit.agent.external import mcp_host
-from orbit.agent.external.gateway_wire import MAX_REPORT
+from orbit.agent.external.gateway_wire import MAX_REPORT_BYTES
 from orbit.agent.external.mcp_host import McpHost
 from orbit.tracing import AttributeKey, SpanEventName, SpanName
 from tests.telemetry_helpers import Traced
@@ -78,7 +78,7 @@ async def test_a_report_that_isnt_one_is_a_bad_request() -> None:
 async def test_a_report_too_long_is_refused() -> None:
     traced = Traced()
     async with reporting(traced) as url:
-        answer = await post(url, TOKEN, {**REPORT, "host": "x" * MAX_REPORT})
+        answer = await post(url, TOKEN, {**REPORT, "host": "x" * MAX_REPORT_BYTES})
 
     assert answer.status_code == 413
 

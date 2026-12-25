@@ -2,7 +2,7 @@ import pytest
 
 from orbit.agent.domain.habitat_waits import (
     MAX_NEED_CHARACTERS,
-    REASON_LIMIT,
+    MAX_REASON_CHARACTERS,
     HabitatNeed,
     MissingTool,
     find_missing_program,
@@ -121,9 +121,9 @@ def test_a_missing_program_is_asked_for_naming_its_step_with_the_last_lines_as_r
 
 
 def test_a_missing_programs_long_output_is_cut_to_the_reason_limit() -> None:
-    need = make_tool_need(MissingTool(BUILD, "protoc", "x" * (REASON_LIMIT * 2)))
+    need = make_tool_need(MissingTool(BUILD, "protoc", "x" * (MAX_REASON_CHARACTERS * 2)))
 
-    assert len(need.reason) == REASON_LIMIT
+    assert len(need.reason) == MAX_REASON_CHARACTERS
 
 
 def test_a_coder_lacking_a_program_is_told_the_run_waits_for_the_habitat() -> None:

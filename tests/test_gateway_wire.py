@@ -10,7 +10,7 @@ from orbit.agent.domain.egress import (
     is_allowed,
 )
 from orbit.agent.external.gateway_wire import (
-    MAX_REPORT,
+    MAX_REPORT_BYTES,
     RefusalReport,
     decode_egress,
     encode_allowances,
@@ -95,7 +95,7 @@ def test_a_refusal_report_is_read_back() -> None:
 
 @pytest.mark.parametrize(
     "body",
-    [b"{}", b'{"client_address": "a", "host": "h", "body": "x"}', b" " * (MAX_REPORT + 1)],
+    [b"{}", b'{"client_address": "a", "host": "h", "body": "x"}', b" " * (MAX_REPORT_BYTES + 1)],
 )
 def test_a_refusal_report_that_isnt_one_is_refused(body: bytes) -> None:
     with pytest.raises(ValueError):

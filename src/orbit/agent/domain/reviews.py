@@ -24,15 +24,21 @@ from orbit.protocol import (
     TaskState,
     extract_title,
 )
-from orbit.wording import counted, keep_head, shorten_commit
+from orbit.wording import (
+    DIFF_CUT_MARK,
+    MESSAGES_CUT_MARK,
+    counted,
+    keep_head,
+    shorten_commit,
+)
 
-DIFF_LIMIT = 30000
-MESSAGES_LIMIT = 30000
+MAX_DIFF_CHARACTERS = 30000
+MAX_MESSAGES_CHARACTERS = 30000
 _ORBITS_ROLES = REVIEW_ROLES
-PENDING_LIMIT = 40
-LANDED_LIMIT = 40
-FILES_LIMIT = 100
-ACCEPTED_TITLES_LIMIT = 500
+MAX_PENDING = 40
+MAX_LANDED = 40
+MAX_FILES = 100
+MAX_ACCEPTED_TITLES = 500
 _PENDING_HEADING = "Tasks already queued (don't suggest these):"
 _LANDED_HEADING = "Landed since (check your findings against these):"
 _SAMPLED_HEADING = "Sampled files (read these too):"
@@ -447,7 +453,7 @@ def _quoted_messages(job: ReviewJob, messages: Sequence[str]) -> str:
         f"Reviewed commit {shorten_commit(commit)}:\n{indent(message, '    ')}"
         for commit, message in zip(job.commits, messages, strict=False)
     ]
-    return _cut(_paragraphs(quoted), MESSAGES_LIMIT, "messages")
+    return _cut(_paragraphs(quoted), MAX_MESSAGES_CHARACTERS, MESSAGES_CUT_MARK)
 
 
 def _merge_title(job: ReviewJob) -> str:
@@ -507,10 +513,10 @@ class LaneSnapshot(BaseModel):
 
 
 def remember_titles(kept: Sequence[str], titles: Iterable[str]) -> tuple[str, ...]:
-    """The ``ACCEPTED_TITLES_LIMIT`` newest of ``kept`` and then ``titles``, oldest first; a title
+    """The ``MAX_ACCEPTED_TITLES`` newest of ``kept`` and then ``titles``, oldest first; a title
     seen again counts from its latest place."""
     newest_first = dict.fromkeys(reversed((*kept, *titles)))
-    return tuple(reversed(tuple(newest_first)[:ACCEPTED_TITLES_LIMIT]))
+    return tuple(reversed(tuple(newest_first)[:MAX_ACCEPTED_TITLES]))
 
 
 def _always() -> bool:
@@ -825,7 +831,7 @@ def _missing(job: ReviewJob) -> list[str]:
 def _pending(pending: Sequence[str]) -> list[str]:
     if not pending:
         return []
-    return [_capped_list(_PENDING_HEADING, pending, PENDING_LIMIT)]
+    return [_capped_list(_PENDING_HEADING, pending, MAX_PENDING)]
 
 
 def tell_landed_since(values: Mapping[str, str], subjects: Sequence[str]) -> dict[str, str]:
@@ -863,7 +869,7 @@ def word_unshown_diff(error: str) -> str:
 def _landed(subjects: Sequence[str]) -> list[str]:
     if not subjects:
         return []
-    return [_capped_list(_LANDED_HEADING, subjects, LANDED_LIMIT)]
+    return [_capped_list(_LANDED_HEADING, subjects, MAX_LANDED)]
 
 
 def _since_commits(landed: LandedSince, kind: SuperReview | KnowledgeReview) -> list[str]:
@@ -886,7 +892,7 @@ def _word_whole_review(kind: SuperReview | KnowledgeReview) -> str:
 def _changed_files(landed: LandedSince) -> list[str]:
     if not landed.subjects or not landed.files:
         return []
-    return [_capped_list("Files they changed:", sorted(landed.files), FILES_LIMIT)]
+    return [_capped_list("Files they changed:", sorted(landed.files), MAX_FILES)]
 
 
 def _sampled(paths: Sequence[str]) -> list[str]:
@@ -900,12 +906,11 @@ def _listed(heading: str, items: Sequence[str]) -> list[str]:
 
 
 def _trimmed(diff: str) -> str:
-    return _cut(diff, DIFF_LIMIT, "diff")
+    return _cut(diff, MAX_DIFF_CHARACTERS, DIFF_CUT_MARK)
 
 
-def _cut(text: str, limit: int, noun: str) -> str:
-    note = f"\n… ({noun} trimmed)"
-    return keep_head(text, limit + len(note), note)
+def _cut(text: str, limit: int, mark: str) -> str:
+    return keep_head(text, limit + len(mark), mark)
 
 
 def _review_title(job: ReviewJob) -> str:

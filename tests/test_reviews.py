@@ -5,11 +5,11 @@ import pytest
 from orbit.agent.domain.knowledge import Concept
 from orbit.agent.domain.review_sample import Choose
 from orbit.agent.domain.reviews import (
-    ACCEPTED_TITLES_LIMIT,
-    DIFF_LIMIT,
-    FILES_LIMIT,
-    LANDED_LIMIT,
-    PENDING_LIMIT,
+    MAX_ACCEPTED_TITLES,
+    MAX_DIFF_CHARACTERS,
+    MAX_FILES,
+    MAX_LANDED,
+    MAX_PENDING,
     BatchReview,
     BatchSnapshot,
     CommitReview,
@@ -341,24 +341,24 @@ def test_a_batch_reviews_values_name_its_commits_and_what_did_not_land() -> None
 
 def test_a_reviews_values_name_only_so_many_queued_tasks_and_count_the_rest() -> None:
     job = ReviewJob(commits=("abc1234def",), round=0, kind=SuperReview())
-    pending = tuple(f"Task {n}" for n in range(PENDING_LIMIT + 3))
-    names = [f"- {line}" for line in pending[:PENDING_LIMIT]]
+    pending = tuple(f"Task {n}" for n in range(MAX_PENDING + 3))
+    names = [f"- {line}" for line in pending[:MAX_PENDING]]
     assert review_values(job, 10, pending)["queued"] == "\n".join([QUEUED, *names, "… and 3 more"])
 
 
 def test_a_reviews_values_list_exactly_the_limit_without_a_count() -> None:
     job = ReviewJob(commits=("a",), round=0, kind=CommitReview())
-    queued = review_values(job, 5, tuple(f"Task {n}" for n in range(PENDING_LIMIT)))["queued"]
-    assert queued.endswith(f"- Task {PENDING_LIMIT - 1}") and "more" not in queued
+    queued = review_values(job, 5, tuple(f"Task {n}" for n in range(MAX_PENDING)))["queued"]
+    assert queued.endswith(f"- Task {MAX_PENDING - 1}") and "more" not in queued
 
 
 def test_a_reviews_values_name_only_so_many_landed_commits_and_count_the_rest() -> None:
     job = ReviewJob(commits=("a" * 10, "b" * 10), round=1, kind=BatchReview("batch-1"))
-    landed = tuple(f"Commit {n}" for n in range(LANDED_LIMIT + 5))
-    names = [f"- {line}" for line in landed[:LANDED_LIMIT]]
+    landed = tuple(f"Commit {n}" for n in range(MAX_LANDED + 5))
+    names = [f"- {line}" for line in landed[:MAX_LANDED]]
     listed = review_values(job, 5, (), LandedSince(landed))["landed_since"]
     assert listed == "\n".join([LANDED, *names, "… and 5 more"])
-    assert LANDED_LIMIT == 40
+    assert MAX_LANDED == 40
 
 
 VALUES = {"commit": "abc1234", "diff": "+new", "landed_since": ""}
@@ -382,9 +382,9 @@ def test_a_reviews_values_told_again_that_nothing_landed_list_nothing() -> None:
 
 
 def test_a_reviews_values_told_that_too_many_landed_name_only_so_many() -> None:
-    subjects = tuple(f"Commit {n}" for n in range(LANDED_LIMIT + 5))
+    subjects = tuple(f"Commit {n}" for n in range(MAX_LANDED + 5))
     listed = tell_landed_since(VALUES, subjects)["landed_since"].split(f"{LANDED}\n", 1)[1]
-    names = [f"- {line}" for line in subjects[:LANDED_LIMIT]]
+    names = [f"- {line}" for line in subjects[:MAX_LANDED]]
     assert listed == "\n".join([*names, "… and 5 more"])
 
 
@@ -442,17 +442,17 @@ def test_a_sets_report_reviews_values_title_it_by_its_commit() -> None:
 
 
 def test_a_super_reviews_values_list_every_commit_since_the_last() -> None:
-    subjects = tuple(f"Commit {n}" for n in range(LANDED_LIMIT + 5))
+    subjects = tuple(f"Commit {n}" for n in range(MAX_LANDED + 5))
     listed = review_values(SUPER, 10, (), LandedSince(subjects))["since_commits"]
     assert listed == "\n".join([SINCE_SUPER, *(f"- {subject}" for subject in subjects)])
 
 
 def test_a_super_reviews_values_name_only_so_many_files_and_count_the_rest() -> None:
-    files = tuple(f"src/f{n:03}.py" for n in range(FILES_LIMIT + 20))
+    files = tuple(f"src/f{n:03}.py" for n in range(MAX_FILES + 20))
     values = review_values(SUPER, 10, (), LandedSince(("Add F",), files[::-1]))
-    names = [f"- {path}" for path in files[:FILES_LIMIT]]
+    names = [f"- {path}" for path in files[:MAX_FILES]]
     assert values["changed_files"] == "\n".join([FILES, *names, "… and 20 more"])
-    assert FILES_LIMIT == 100
+    assert MAX_FILES == 100
 
 
 def test_a_super_reviews_values_with_no_commits_since_the_last_list_neither() -> None:
@@ -529,18 +529,18 @@ def test_the_tasks_orbit_queued_for_itself_are_not_listed() -> None:
 
 
 def test_long_diffs_are_trimmed_from_the_end() -> None:
-    quoted = quote_diff({"commit": "a"}, "d" * (DIFF_LIMIT + 50))
-    assert quoted == {"commit": "a", "diff": "d" * DIFF_LIMIT + "\n… (diff trimmed)"}
+    quoted = quote_diff({"commit": "a"}, "d" * (MAX_DIFF_CHARACTERS + 50))
+    assert quoted == {"commit": "a", "diff": "d" * MAX_DIFF_CHARACTERS + "\n… (diff trimmed)"}
 
 
 def test_a_diff_that_fits_with_its_note_is_quoted_whole() -> None:
-    diff = "d" * (DIFF_LIMIT + len("\n… (diff trimmed)"))
+    diff = "d" * (MAX_DIFF_CHARACTERS + len("\n… (diff trimmed)"))
     assert quote_diff({}, diff) == {"diff": diff}
 
 
 def test_a_diff_one_past_fitting_with_its_note_is_trimmed() -> None:
-    diff = "d" * (DIFF_LIMIT + len("\n… (diff trimmed)") + 1)
-    assert quote_diff({}, diff) == {"diff": "d" * DIFF_LIMIT + "\n… (diff trimmed)"}
+    diff = "d" * (MAX_DIFF_CHARACTERS + len("\n… (diff trimmed)") + 1)
+    assert quote_diff({}, diff) == {"diff": "d" * MAX_DIFF_CHARACTERS + "\n… (diff trimmed)"}
 
 
 def test_a_super_review_is_of_the_whole_codebase_at_its_commit() -> None:
@@ -929,20 +929,20 @@ def accepting(count: int) -> ReviewPlanner:
 
 
 def test_past_the_limit_a_snapshot_holds_only_the_newest_accepted_titles() -> None:
-    reviews = accepting(ACCEPTED_TITLES_LIMIT + 3)
-    newest = tuple(f"title {n}" for n in range(3, ACCEPTED_TITLES_LIMIT + 3))
+    reviews = accepting(MAX_ACCEPTED_TITLES + 3)
+    newest = tuple(f"title {n}" for n in range(3, MAX_ACCEPTED_TITLES + 3))
     assert reviews.snapshot().suggested == newest
 
 
 def test_a_title_within_the_limit_is_still_refused_as_an_earlier_suggestion() -> None:
-    reviews = accepting(ACCEPTED_TITLES_LIMIT + 3)
+    reviews = accepting(MAX_ACCEPTED_TITLES + 3)
     batch = reviews.open_batch(ReviewJob(commits=("b",), round=0, kind=CommitReview()))
     refusal = reviews.refusal(batch, "Title 3", ())
     assert refusal == "An earlier review already suggested that."
 
 
 def test_the_oldest_title_dropped_past_the_limit_is_accepted_again() -> None:
-    reviews = accepting(ACCEPTED_TITLES_LIMIT + 3)
+    reviews = accepting(MAX_ACCEPTED_TITLES + 3)
     batch = reviews.open_batch(ReviewJob(commits=("b",), round=0, kind=CommitReview()))
     assert reviews.refusal(batch, "Title 0", ()) is None
 
@@ -954,12 +954,12 @@ def test_a_title_accepted_again_counts_as_the_newest() -> None:
 
 
 def test_a_bounded_snapshot_survives_json_and_restores_the_same_titles() -> None:
-    reviews = accepting(ACCEPTED_TITLES_LIMIT + 3)
+    reviews = accepting(MAX_ACCEPTED_TITLES + 3)
     assert restored(reviews.snapshot()).snapshot().suggested == reviews.snapshot().suggested
 
 
 def test_restoring_more_titles_than_the_limit_keeps_the_newest() -> None:
-    saved = tuple(f"title {n}" for n in range(ACCEPTED_TITLES_LIMIT + 1))
+    saved = tuple(f"title {n}" for n in range(MAX_ACCEPTED_TITLES + 1))
     again = restored(PlannerSnapshot(suggested=saved))
     assert again.snapshot().suggested == saved[1:]
 

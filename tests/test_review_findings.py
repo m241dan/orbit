@@ -6,7 +6,7 @@ import pytest
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.reviews import (
     BLOCKING_REFUSED,
-    MESSAGES_LIMIT,
+    MAX_MESSAGES_CHARACTERS,
     BatchReview,
     CommitReview,
     Finding,
@@ -318,14 +318,14 @@ def test_reviews_finished_quotes_each_of_a_batchs_messages_in_commit_order() -> 
 
 
 def test_reviews_finished_trims_the_messages_past_their_limit() -> None:
-    briefing = MergeBriefing(messages=("x" * MESSAGES_LIMIT,))
+    briefing = MergeBriefing(messages=("x" * MAX_MESSAGES_CHARACTERS,))
     messages = finished_values(COMMIT, (), 5, briefing)["messages"]
-    assert len(messages) == MESSAGES_LIMIT + len("\n… (messages trimmed)")
+    assert len(messages) == MAX_MESSAGES_CHARACTERS + len("\n… (messages trimmed)")
     assert messages.endswith("x\n… (messages trimmed)")
 
 
 _QUOTE_HEAD = "Reviewed commit 1a2b3c4:\n    "
-_MESSAGES_FIT = MESSAGES_LIMIT + len("\n… (messages trimmed)")
+_MESSAGES_FIT = MAX_MESSAGES_CHARACTERS + len("\n… (messages trimmed)")
 
 
 def test_reviews_finished_quotes_messages_that_fit_with_their_note_whole() -> None:
@@ -338,7 +338,7 @@ def test_reviews_finished_trims_messages_one_past_fitting_with_their_note() -> N
     briefing = MergeBriefing(messages=("x" * (_MESSAGES_FIT - len(_QUOTE_HEAD) + 1),))
     messages = finished_values(COMMIT, (), 5, briefing)["messages"]
     assert messages == (
-        _QUOTE_HEAD + "x" * (MESSAGES_LIMIT - len(_QUOTE_HEAD)) + "\n… (messages trimmed)"
+        _QUOTE_HEAD + "x" * (MAX_MESSAGES_CHARACTERS - len(_QUOTE_HEAD)) + "\n… (messages trimmed)"
     )
 
 

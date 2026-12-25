@@ -66,7 +66,7 @@ from orbit.agent.domain.tools import (
     SUGGEST_TASK,
 )
 from orbit.agent.external.embedded_server import EmbeddedServer
-from orbit.agent.external.gateway_wire import MAX_REPORT, parse_report
+from orbit.agent.external.gateway_wire import MAX_REPORT_BYTES, parse_report
 from orbit.protocol import bearer_token
 from orbit.wording import word_unlistenable
 
@@ -638,7 +638,7 @@ async def _read_report(request: Request) -> bytes | None:
     body = b""
     async for chunk in request.stream():
         body += chunk
-        if len(body) > MAX_REPORT:
+        if len(body) > MAX_REPORT_BYTES:
             return None
     return body
 

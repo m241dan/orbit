@@ -12,7 +12,7 @@ from orbit.agent.domain.egress import (
 )
 from orbit.agent.domain.hosts import is_host_name
 
-MAX_REPORT = 4096
+MAX_REPORT_BYTES = 4096
 
 WireEgress = Literal["open"] | tuple[str, ...]
 
@@ -98,9 +98,9 @@ def parse_allowances(text: bytes) -> GatewayAllowances:
 
 def parse_report(body: bytes) -> RefusalReport:
     """The refusal report ``body`` holds. Raises ``ValueError`` when it holds none, or is longer
-    than :data:`MAX_REPORT` bytes."""
-    if len(body) > MAX_REPORT:
-        raise ValueError(f"a refusal report is longer than {MAX_REPORT} bytes")
+    than :data:`MAX_REPORT_BYTES` bytes."""
+    if len(body) > MAX_REPORT_BYTES:
+        raise ValueError(f"a refusal report is longer than {MAX_REPORT_BYTES} bytes")
     try:
         return RefusalReport.model_validate_json(body)
     except ValidationError as error:

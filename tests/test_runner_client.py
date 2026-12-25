@@ -52,7 +52,7 @@ from orbit.agent.external.runner_client import END_WAIT, RunnerClient, RunnerPro
 from orbit.agent.external.runner_server import STOPPING, LocalRegistries
 from orbit.agent.external.runner_wire import (
     CHUNK,
-    MAX_LINE,
+    MAX_LINE_BYTES,
     BuiltFrame,
     ClientFrame,
     CloseStdinFrame,
@@ -560,7 +560,7 @@ async def answering(socket_path: Path, answer: bytes) -> AsyncIterator[None]:
         (b"", "without answering"),
         (b'{"frame": "done"}\n', "done"),
         (b'{"frame": "nonsense"}\n', "isn't one of its frames"),
-        (b"x" * (MAX_LINE + 1) + b"\n", "Lost the runner"),
+        (b"x" * (MAX_LINE_BYTES + 1) + b"\n", "Lost the runner"),
     ],
     ids=["nothing", "wrong frame", "not a frame", "too long"],
 )
@@ -612,7 +612,7 @@ async def recording(socket_path: Path) -> AsyncIterator[list[ClientFrame]]:
         await reader.read()
         writer.close()
 
-    server = await asyncio.start_unix_server(handle, str(socket_path), limit=MAX_LINE)
+    server = await asyncio.start_unix_server(handle, str(socket_path), limit=MAX_LINE_BYTES)
     try:
         yield frames
     finally:
@@ -872,7 +872,7 @@ class Dropping(asyncio.WriteTransport):
 
 class Counting(asyncio.StreamReader):
     def __init__(self) -> None:
-        super().__init__(MAX_LINE)
+        super().__init__(MAX_LINE_BYTES)
         self.taken = 0
 
     async def readline(self) -> bytes:

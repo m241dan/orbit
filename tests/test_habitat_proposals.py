@@ -5,7 +5,7 @@ import pytest
 
 from orbit.agent.domain.habitat_proposals import (
     CREATE_PROMPT,
-    NOTES_LIMIT,
+    MAX_NOTES_CHARACTERS,
     HabitatProposal,
     ProposalBases,
     ProposalFiles,
@@ -127,16 +127,16 @@ def test_an_unknown_argument_is_refused_naming_it() -> None:
 
 
 def test_long_notes_are_cut_to_the_limit() -> None:
-    proposal = read_habitat_proposal(VALID | {"notes": "x" * (NOTES_LIMIT + 10)})
+    proposal = read_habitat_proposal(VALID | {"notes": "x" * (MAX_NOTES_CHARACTERS + 10)})
     assert isinstance(proposal, HabitatProposal)
-    assert len(proposal.notes) == NOTES_LIMIT
+    assert len(proposal.notes) == MAX_NOTES_CHARACTERS
     assert proposal.notes.endswith("[… cut]")
 
 
 def test_notes_within_the_limit_stay_whole() -> None:
-    proposal = read_habitat_proposal(VALID | {"notes": "x" * NOTES_LIMIT})
+    proposal = read_habitat_proposal(VALID | {"notes": "x" * MAX_NOTES_CHARACTERS})
     assert isinstance(proposal, HabitatProposal)
-    assert proposal.notes == "x" * NOTES_LIMIT
+    assert proposal.notes == "x" * MAX_NOTES_CHARACTERS
 
 
 PROPOSED = HabitatProposal("Containerfile", None, (), (), "Adds uv.\nAnd ruff.")

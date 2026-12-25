@@ -31,7 +31,7 @@ from orbit.agent.external.podman_runner import (
 )
 from orbit.agent.external.runner_wire import (
     CHUNK,
-    MAX_LINE,
+    MAX_LINE_BYTES,
     AddSliceRequest,
     BuildRequest,
     BuiltFrame,
@@ -133,7 +133,7 @@ async def serve_runner(
         served = _Served(podman_runner, find_capacity, registries)
         await _serve_connection(reader, writer, served)
 
-    server = await asyncio.start_unix_server(handle, sock=_bind(socket_path), limit=MAX_LINE)
+    server = await asyncio.start_unix_server(handle, sock=_bind(socket_path), limit=MAX_LINE_BYTES)
     try:
         announce(str(socket_path))
         await asyncio.Future()

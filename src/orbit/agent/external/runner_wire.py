@@ -33,7 +33,7 @@ from orbit.agent.domain.runner_rules import (
 )
 from orbit.agent.external.gateway_wire import WireEgress
 
-MAX_LINE = 1024 * 1024
+MAX_LINE_BYTES = 1024 * 1024
 
 CHUNK = 64 * 1024
 
@@ -362,4 +362,4 @@ def encode_frame(frame: BaseModel) -> bytes:
 
 
 def word_too_long() -> str:
-    return f"the line is longer than {MAX_LINE} bytes"
+    return f"the line is longer than {MAX_LINE_BYTES} bytes"

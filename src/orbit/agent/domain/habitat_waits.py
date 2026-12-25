@@ -26,7 +26,7 @@ MAX_NEEDS = 20
 
 MAX_NEED_CHARACTERS = 200
 
-REASON_LIMIT = 2000
+MAX_REASON_CHARACTERS = 2000
 
 
 WaitState = Literal["paused", "rerunning"]
@@ -84,15 +84,15 @@ def read_habitat_need(arguments: Mapping[str, Any]) -> HabitatNeed | ArgumentsRe
         return ArgumentsRefused(
             f"needs_habitat refused: {dotted(problem['loc'])}: {problem['msg']}"
         )
-    reason = keep_head(need.reason.strip(), REASON_LIMIT, CUT_MARK)
+    reason = keep_head(need.reason.strip(), MAX_REASON_CHARACTERS, CUT_MARK)
     return HabitatNeed(tuple(dict.fromkeys(need.needs)), reason)
 
 
 MISSING_EXIT_STATUS = 127
 
-PROGRAM_LIMIT = 100
+MAX_PROGRAM_CHARACTERS = 100
 
-_PROGRAM = rf"(?P<program>[^\s:\x00-\x1f\x7f]{{1,{PROGRAM_LIMIT}}})"
+_PROGRAM = rf"(?P<program>[^\s:\x00-\x1f\x7f]{{1,{MAX_PROGRAM_CHARACTERS}}})"
 _SHELL = r"^(?:\S*/)?(?:ba|da|k|z)?sh: (?:line )?(?:\d+: )?"
 _SHELL_SAYS = re.compile(rf"{_SHELL}{_PROGRAM}: (?:command not found|not found)$")
 _SHELL_LACKS_FILE = re.compile(rf"{_SHELL}{_PROGRAM}: No such file or directory$")
@@ -161,7 +161,7 @@ def make_tool_need(missing: MissingTool) -> HabitatNeed:
     need = keep_head(
         f"the program {missing.program}, used by {missing.step.name}", MAX_NEED_CHARACTERS, ELLIPSIS
     )
-    reason = keep_head("\n".join(output_tail(missing.output)), REASON_LIMIT, CUT_MARK)
+    reason = keep_head("\n".join(output_tail(missing.output)), MAX_REASON_CHARACTERS, CUT_MARK)
     return HabitatNeed((need,), reason)
 
 

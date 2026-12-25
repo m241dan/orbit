@@ -23,7 +23,7 @@ NEEDS_FRONT_MATTER = "needs front matter between --- lines, with name and descri
 
 SKILL_NAME = re.compile(r"[a-z0-9-]{1,64}")
 
-MAX_DESCRIPTION = 1024
+MAX_DESCRIPTION_CHARACTERS = 1024
 
 NO_SKILLS = "You weren't given any skills."
 
@@ -174,7 +174,7 @@ def _front_matter_problem(front: FrontMatter, folder: str) -> str | None:
         return f"its name is {front.name} but its folder is {folder}."
     if not SKILL_NAME.fullmatch(front.name):
         return "a skill's name is at most 64 lowercase letters, digits and hyphens."
-    if not 1 <= len(front.description) <= MAX_DESCRIPTION:
+    if not 1 <= len(front.description) <= MAX_DESCRIPTION_CHARACTERS:
         return "a skill's description is 1 to 1,024 characters."
     return None
 

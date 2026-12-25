@@ -37,7 +37,7 @@ URL_SCHEMES = frozenset({"http", "https"})
 
 PLAIN_HTTP_RULE = "url must use https unless it's on this machine."
 
-SERVER_NAME_LIMIT = 64
+MAX_SERVER_NAME_CHARACTERS = 64
 
 
 def _server_name(name: str) -> str:
@@ -45,13 +45,13 @@ def _server_name(name: str) -> str:
         not PLAIN_NAME.fullmatch(name)
         or "__" in name
         or name.endswith("_")
-        or len(name) > SERVER_NAME_LIMIT
+        or len(name) > MAX_SERVER_NAME_CHARACTERS
     ):
         raise PydanticCustomError(
             "server_name",
             "a server's name is a plain name of at most {limit} characters: letters, digits,"
             " - and _, without __ and not ending in _",
-            {"limit": SERVER_NAME_LIMIT},
+            {"limit": MAX_SERVER_NAME_CHARACTERS},
         )
     if name in ORBIT_TOOLS:
         raise PydanticCustomError(

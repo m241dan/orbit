@@ -2,9 +2,12 @@ import pytest
 
 from orbit.wording import (
     CUT_MARK,
+    DIFF_CUT_MARK,
     ELLIPSIS,
     MAX_CLOSE_REASON_BYTES,
+    MESSAGES_CUT_MARK,
     NO_STEPS_NOTE,
+    TAIL_CUT_MARK,
     counted,
     cut_to_close_frame,
     join_ends,
@@ -326,6 +329,14 @@ def test_cut_mark_is_a_line_saying_the_text_was_cut() -> None:
 
 def test_ellipsis_is_the_one_character_cut_mark() -> None:
     assert ELLIPSIS == "…"
+
+
+def test_tail_cut_mark_is_the_ellipsis_and_a_space() -> None:
+    assert TAIL_CUT_MARK == "… "
+
+
+def test_trimmed_marks_are_a_line_naming_what_was_trimmed() -> None:
+    assert (DIFF_CUT_MARK, MESSAGES_CUT_MARK) == ("\n… (diff trimmed)", "\n… (messages trimmed)")
 
 
 @pytest.mark.parametrize(

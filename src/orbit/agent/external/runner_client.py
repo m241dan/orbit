@@ -24,7 +24,7 @@ from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.external.gateway_wire import encode_egress, encode_mirrors
 from orbit.agent.external.runner_wire import (
     CHUNK,
-    MAX_LINE,
+    MAX_LINE_BYTES,
     AddSliceRequest,
     BuildRequest,
     BuiltFrame,
@@ -225,7 +225,7 @@ class RunnerClient:
 
     async def _connect(self) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
         try:
-            return await asyncio.open_unix_connection(str(self._socket_path), limit=MAX_LINE)
+            return await asyncio.open_unix_connection(str(self._socket_path), limit=MAX_LINE_BYTES)
         except OSError as error:
             raise RuntimeFailed(
                 f"The runner isn't answering at {self._socket_path}: {word_os_error(error)}"

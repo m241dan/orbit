@@ -63,6 +63,12 @@ ELLIPSIS = "…"
 
 CUT_MARK = "\n[… cut]"
 
+TAIL_CUT_MARK = f"{ELLIPSIS} "
+
+DIFF_CUT_MARK = f"\n{ELLIPSIS} (diff trimmed)"
+
+MESSAGES_CUT_MARK = f"\n{ELLIPSIS} (messages trimmed)"
+
 OUTPUT_CUT_MARK = "\n\n[… output cut …]\n\n"
 
 

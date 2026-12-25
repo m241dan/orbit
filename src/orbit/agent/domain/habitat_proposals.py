@@ -22,7 +22,7 @@ from orbit.protocol import HabitatAwaiting, HabitatStep, extract_title
 from orbit.protocol.habitats import CONFIRMATION_DIFFERS, NOTHING_AWAITING, ConfirmRefusal
 from orbit.wording import CUT_MARK, keep_head
 
-NOTES_LIMIT = 4000
+MAX_NOTES_CHARACTERS = 4000
 
 
 @dataclass(frozen=True)
@@ -87,7 +87,7 @@ def read_habitat_proposal(arguments: Mapping[str, Any]) -> HabitatProposal | Pro
         target=proposal.target,
         verify=_make_steps(proposal.verify),
         allowed_hosts=proposal.allowed_hosts,
-        notes=keep_head(proposal.notes.strip(), NOTES_LIMIT, CUT_MARK),
+        notes=keep_head(proposal.notes.strip(), MAX_NOTES_CHARACTERS, CUT_MARK),
     )
 
 

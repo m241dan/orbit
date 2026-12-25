@@ -4,7 +4,7 @@ import pytest
 
 from orbit.agent.domain.mcp_proxy import (
     HASH_LENGTH,
-    NAME_LIMIT,
+    MAX_NAME_CHARACTERS,
     FilledServer,
     ProxiedTool,
     RefusedCredentials,
@@ -55,14 +55,14 @@ def test_a_proxied_name_joins_the_server_and_the_tool_with_unsafe_characters_rep
 
 def test_an_over_long_proxied_name_is_cut_to_the_limit_and_ends_in_a_hash() -> None:
     name = name_proxied_tool("github", "t" * 200)
-    assert len(name) == NAME_LIMIT
+    assert len(name) == MAX_NAME_CHARACTERS
     assert name.startswith("github__ttt")
     assert name != name_proxied_tool("github", "t" * 201)
     assert name == name_proxied_tool("github", "t" * 200)
 
 
 def test_a_name_at_the_limit_is_kept_whole() -> None:
-    tool = "t" * (NAME_LIMIT - len("github__"))
+    tool = "t" * (MAX_NAME_CHARACTERS - len("github__"))
     assert name_proxied_tool("github", tool) == f"github__{tool}"
 
 
@@ -142,13 +142,13 @@ def test_a_tool_keeps_its_hashed_name_when_the_role_doesnt_list_the_one_it_colli
 
 
 def test_an_over_long_colliding_name_is_cut_to_the_limit() -> None:
-    long = "t" * (NAME_LIMIT - len("github__") - 1) + "_"
+    long = "t" * (MAX_NAME_CHARACTERS - len("github__") - 1) + "_"
     odd = UpstreamTool(f"{long[:-1]} ", None, {})
     grant = find_grant(role("github"), "github")
     assert grant is not None
     tools = list_proxied_tools("github", grant, (UpstreamTool(long, None, {}), odd))
     assert tools[0].name == f"github__{long}"
-    assert len(tools[1].name) == NAME_LIMIT
+    assert len(tools[1].name) == MAX_NAME_CHARACTERS
     assert tools[1].name != tools[0].name
 
 

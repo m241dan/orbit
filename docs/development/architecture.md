@@ -83,7 +83,9 @@ a frontend  ──Command──▶  orbit.protocol.Session  ──▶  orbit.age
   `word_undone` say which sets haven't passed and which lenses' findings aren't fixed;
   `shorten_commit` gives a commit's short form; `strip_controls` drops control characters
   before text reaches a terminal; `keep_head` and `keep_tail` cut text to a number of
-  characters from its start or end, a marker counted inside them; `keep_head_and_tail` keeps a
+  characters from its start or end, a marker counted inside them, such as `CUT_MARK`, a
+  habitat's last failure's `TAIL_CUT_MARK` or a review's `DIFF_CUT_MARK` and
+  `MESSAGES_CUT_MARK`; `keep_head_and_tail` keeps a
   number of characters from each end around a marker, as a failed check's output is cut around
   `OUTPUT_CUT_MARK`; `keep_head_bytes` cuts text
   to a number of UTF-8 bytes from its start, never splitting a character, as a peer message,

@@ -10,7 +10,7 @@ from orbit.agent.domain.roles import Role, ServerGrant
 
 SEPARATOR = "__"
 
-NAME_LIMIT = 128
+MAX_NAME_CHARACTERS = 128
 
 HASH_LENGTH = 8
 
@@ -60,12 +60,12 @@ type FailureReason = str | RefusedCredentials
 def name_proxied_tool(server: str, tool: str) -> str:
     whole = f"{server}{SEPARATOR}{tool}"
     name = _UNSAFE.sub("_", whole)
-    return name if len(name) <= NAME_LIMIT else _hashed(name, whole)
+    return name if len(name) <= MAX_NAME_CHARACTERS else _hashed(name, whole)
 
 
 def _hashed(name: str, whole: str) -> str:
     digest = hashlib.sha256(whole.encode()).hexdigest()[:HASH_LENGTH]
-    return f"{name[: NAME_LIMIT - HASH_LENGTH - 1]}-{digest}"
+    return f"{name[: MAX_NAME_CHARACTERS - HASH_LENGTH - 1]}-{digest}"
 
 
 def name_unique_tools(server: str, offered: Sequence[UpstreamTool]) -> tuple[str, ...]:

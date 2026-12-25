@@ -29,7 +29,7 @@ from orbit.agent.domain.habitat_settings import HabitatConfig
 from orbit.agent.domain.habitats import (
     HABITAT_CONFIG_REFUSAL,
     HABITAT_DOCKERFILE_REFUSAL,
-    LAST_FAILURE_LIMIT,
+    MAX_LAST_FAILURE_CHARACTERS,
     BuildActivity,
     BuildBlocked,
     DetectionView,
@@ -467,8 +467,8 @@ def test_breaking_keeps_the_digests_and_the_end_of_a_long_failure() -> None:
 
     assert record.state == "broken"
     assert (record.habitat_digest, record.slice_digest) == ("sha256:habitat", "sha256:slice")
-    assert record.last_failure == "… " + failure[-(LAST_FAILURE_LIMIT - 2) :]
-    assert len(record.last_failure) == LAST_FAILURE_LIMIT
+    assert record.last_failure == "… " + failure[-(MAX_LAST_FAILURE_CHARACTERS - 2) :]
+    assert len(record.last_failure) == MAX_LAST_FAILURE_CHARACTERS
 
 
 def test_breaking_keeps_a_short_failure_whole() -> None:
@@ -476,17 +476,17 @@ def test_breaking_keeps_a_short_failure_whole() -> None:
 
 
 def test_breaking_keeps_a_failure_of_exactly_the_limit_whole() -> None:
-    failure = "x" * (LAST_FAILURE_LIMIT - 1) + "y"
+    failure = "x" * (MAX_LAST_FAILURE_CHARACTERS - 1) + "y"
     assert break_habitat(PROVEN, failure).last_failure == failure
 
 
 def test_breaking_cuts_a_failure_one_past_the_limit_to_the_limit() -> None:
-    failure = "a" + "x" * LAST_FAILURE_LIMIT
+    failure = "a" + "x" * MAX_LAST_FAILURE_CHARACTERS
     last_failure = break_habitat(PROVEN, failure).last_failure
     assert last_failure is not None
     assert last_failure.startswith("… ")
-    assert len(last_failure) == LAST_FAILURE_LIMIT
-    assert last_failure == "… " + failure[-(LAST_FAILURE_LIMIT - 2) :]
+    assert len(last_failure) == MAX_LAST_FAILURE_CHARACTERS
+    assert last_failure == "… " + failure[-(MAX_LAST_FAILURE_CHARACTERS - 2) :]
 
 
 def test_marking_stale_keeps_the_digests() -> None:
@@ -942,8 +942,8 @@ def test_a_proof_that_passed_has_no_output() -> None:
 
 
 def test_a_proof_that_failed_keeps_the_end_of_a_long_failure() -> None:
-    failure = "x" * LAST_FAILURE_LIMIT + "the end"
+    failure = "x" * MAX_LAST_FAILURE_CHARACTERS + "the end"
     proof = end_proof(START, FINISHED, failure)
     assert proof.outcome == "failed"
-    assert len(proof.output) == LAST_FAILURE_LIMIT
+    assert len(proof.output) == MAX_LAST_FAILURE_CHARACTERS
     assert proof.output.endswith("the end")

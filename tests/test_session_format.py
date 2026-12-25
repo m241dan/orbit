@@ -8,7 +8,7 @@ import pytest
 from orbit.agent.domain.depth_notes import DepthNotes, PlannerNotes
 from orbit.agent.domain.habitat_waits import HabitatWait
 from orbit.agent.domain.reviews import (
-    ACCEPTED_TITLES_LIMIT,
+    MAX_ACCEPTED_TITLES,
     BatchReview,
     BatchSnapshot,
     CommitReview,
@@ -359,8 +359,8 @@ def test_a_version_45_sessions_suggested_titles_restore_in_saved_order_not_sorte
 
 
 def test_a_version_45_session_with_too_many_suggested_titles_keeps_the_last_by_position() -> None:
-    titles = [f"title {number}" for number in reversed(range(ACCEPTED_TITLES_LIMIT + 100))]
-    assert read_suggested(SESSION_V45, titles) == tuple(titles[-ACCEPTED_TITLES_LIMIT:])
+    titles = [f"title {number}" for number in reversed(range(MAX_ACCEPTED_TITLES + 100))]
+    assert read_suggested(SESSION_V45, titles) == tuple(titles[-MAX_ACCEPTED_TITLES:])
 
 
 def test_a_version_44_session_file_reads_as_its_record_its_whole_review_a_super_review() -> None:
