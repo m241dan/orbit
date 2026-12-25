@@ -112,7 +112,7 @@ allowed-confusables = ["❯", "–"]
 
 [tool.mypy]
 strict = true
-files = ["src", "tests", "skills"]
+files = ["src", "tests", "skills", "tools"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -128,7 +128,7 @@ markers = [
 ]
 
 [tool.coverage.run]
-source = ["orbit"]
+source = ["orbit", "tools"]
 branch = true
 # Python's own monitoring, which costs nothing in code coverage doesn't measure; the classic
 # tracer slowed every call, and so the whole run by about half.

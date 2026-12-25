@@ -303,7 +303,7 @@ sees all it has to fix at once:
    - `uv run okflint validate`, which checks this docs bundle.
    - `uv run mypy`, strict types.
    - `uv run lint-imports`, the import contracts.
-   - `uv run lizard src tests web/src web/e2e web/e2e-stack -x '*/generated.ts' -w -C 6 -L 100`.
+   - `uv run lizard src tests tools web/src web/e2e web/e2e-stack -x '*/generated.ts' -w -C 6 -L 100`.
      Every function, tests and the web app's included, its browser journeys and full-stack test
      too, must have a cyclomatic complexity of at most 6 and at most 100 lines. The limit of 5
      parameters is held by a test rather than Lizard: `tests/test_parameter_limit.py`, which the

@@ -1237,7 +1237,7 @@ ORBITS_OWN_STEPS = [
             "uv run okflint validate",
             "uv run mypy",
             "uv run lint-imports",
-            "uv run lizard src tests web/src web/e2e web/e2e-stack"
+            "uv run lizard src tests tools web/src web/e2e web/e2e-stack"
             " -x '*/generated.ts' -w -C 6 -L 100",
             "uv run pytest -n 0 -q tests/test_contracts.py tests/test_parameter_limit.py"
             " tests/test_docs_links.py",

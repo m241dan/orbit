@@ -525,7 +525,7 @@ def test_web_noun_names_are_found_however_the_function_is_declared() -> None:
 
 
 ROOT = TESTS.parent
-PYTHON_SOURCES = ("src", "tests", "benchmarks", "scripts")
+PYTHON_SOURCES = ("src", "tests", "benchmarks", "scripts", "tools")
 PYTHON_DIRECTIVES = (
     "noqa",
     "type:",
