@@ -253,7 +253,9 @@ and `Loading earlier messages…` shows at the top of the conversation until the
 comes. Its events go above the entries as the timeline would have shown them when they happened,
 under ids not yet taken, their calls still open showing `no result`, since their results are
 shown already; every mark stays on its entry. The next page asks from the oldest event of that
-page, and once a page says no more remain, or holds none, `k` on the first entry asks no more. A
+page, and once a page says no more remain, or holds none, `k` on the first entry asks no more.
+The backend cuts a transcript or page at 4 MiB of events, so either may hold fewer events than
+asked, as few as one, while older ones remain; only a page saying no more remain ends the paging. A
 refused `History`, or one sent while the link is down, shows its reason at the top in place of
 `Loading earlier messages…`, and `k` asks again. Only one page is asked for at a time. When the
 last page says earlier events were trimmed from the log, past `session_log_mb`, `Older events were

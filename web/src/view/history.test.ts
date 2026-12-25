@@ -188,3 +188,29 @@ test("rebasing never moves where paging asks from to a later event", () => {
   expect(rebasePaging(more, 7)).toBe(more);
   expect(rebasePaging(refused, 9)).toBe(refused);
 });
+
+test("a transcript cut short by size still pages back from its oldest event", () => {
+  const paging = readPaging(snapshot(900, 901, 902));
+
+  expect(paging).toEqual({ kind: "more", session: "s1", oldest: 900 });
+  expect(requestEarlier(paging, "key", null)).toEqual({
+    type: "history",
+    session: "s1",
+    before_seq: 900,
+    limit: 200,
+  });
+});
+
+test("a page of one event saying more remain pages back from that event", () => {
+  const loading = askEarlier({ kind: "more", session: "s1", oldest: 900 });
+  const paging = receivePage(loading, page(true, [850])) as Paging;
+
+  expect(paging).toEqual({ kind: "more", session: "s1", oldest: 850 });
+  expect(requestEarlier(paging, "scroll", null)?.before_seq).toBe(850);
+});
+
+test("a short page saying no more remain ends the paging", () => {
+  const loading = askEarlier({ kind: "more", session: "s1", oldest: 900 });
+
+  expect(receivePage(loading, page(false, [850, 851]))).toEqual(NO_PAGING);
+});
