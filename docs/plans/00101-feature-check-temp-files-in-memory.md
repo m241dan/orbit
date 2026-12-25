@@ -1,7 +1,7 @@
 ---
 type: plan
 title: Check temp files in memory requirements
-status: in-progress
+status: done
 date: 2026-12-25
 ---
 
@@ -62,4 +62,4 @@ Let a project keep `/tmp` in memory while its checks run, so checks that write m
 
 ## Measured peak
 
-Written by the last task.
+A full unit test run, as the unit tests step runs it (`uv run pytest --cov --cov-fail-under=100`, `-n auto` giving 12 workers on the 6-CPU machine measured), peaked at 6.2 MB in pytest's base temp root, and 6.8 MB on a second run, with passing tests' folders deleted as they end. Without the deletion (the same run with `-o tmp_path_retention_policy=all`, every folder kept) it peaked at 513 MB, all of it still there when the run ended. Each figure is the largest `du -sk` of `/tmp/pytest-of-<user>`, emptied before the run and sampled every 0.5 s until pytest exited. Nothing a check container gets sets `TMPDIR` (the proof spec's env, `.orbit/Containerfile`, `.orbit/config.toml` and `tools/setup-worktree.sh`), so the tests' folders land under `/tmp` there.

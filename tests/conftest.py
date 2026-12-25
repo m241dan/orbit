@@ -3,7 +3,7 @@ import itertools
 import logging
 import os
 import re
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from contextlib import ExitStack
 from pathlib import Path
 
@@ -15,6 +15,7 @@ from orbit.agent.external.usage_api import UsageApi
 from tests.local_runtime import LocalRuntime
 from tests.stand_ins import stand_in
 from tests.telemetry_helpers import close_every_traced
+from tests.tmp_paths import PHASE_OUTCOMES, clear_tmp_path
 
 
 def _ignore_what_the_machine_sets() -> None:
@@ -99,12 +100,25 @@ def stand_in_claude(monkeypatch: pytest.MonkeyPatch, stand_in_bin: Path) -> None
 _TMP_PATHS = itertools.count()
 
 
+@pytest.hookimpl(wrapper=True, tryfirst=True)
+def pytest_runtest_makereport(
+    item: pytest.Item,
+) -> Generator[None, pytest.TestReport, pytest.TestReport]:
+    report = yield
+    item.stash.setdefault(PHASE_OUTCOMES, []).append(report.passed)
+    return report
+
+
 @pytest.fixture
-def tmp_path(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory) -> Path:
+def tmp_path(
+    request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
+) -> Iterator[Path]:
     name = re.sub(r"\W", "_", request.node.name)[:30]
     path = tmp_path_factory.getbasetemp() / f"{name}{next(_TMP_PATHS)}"
     path.mkdir()
-    return path
+    yield path
+    retention_policy = str(request.config.getini("tmp_path_retention_policy"))
+    clear_tmp_path(path, retention_policy, request.node.stash.get(PHASE_OUTCOMES, []))
 
 
 @pytest.fixture(autouse=True)

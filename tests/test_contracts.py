@@ -605,9 +605,11 @@ def test_web_scanned_sources_never_list_an_output_directory(
         listed.append(Path(path))
         return listdir(path)
 
-    monkeypatch.setattr(os, "scandir", record_scandir)
-    monkeypatch.setattr(os, "listdir", record_listdir)
-    assert _web_scanned_sources(tmp_path) == [tmp_path / "src" / "a.ts"]
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "scandir", record_scandir)
+        patch.setattr(os, "listdir", record_listdir)
+        scanned = _web_scanned_sources(tmp_path)
+    assert scanned == [tmp_path / "src" / "a.ts"]
     assert sorted(listed) == [tmp_path, tmp_path / "src"]
 
 

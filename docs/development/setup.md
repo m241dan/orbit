@@ -10,6 +10,7 @@ covers:
   - tests/test_parameter_limit.py
   - tests/real_podman.py
   - tests/snapshots.py
+  - tests/tmp_paths.py
   - tests/fixtures/snapshots/*
   - deploy/compose.habitat-dev.yaml
   - .github/workflows/ci.yml
@@ -40,6 +41,15 @@ uv run lizard src tests web/src web/e2e web/e2e-stack -x '*/generated.ts' -w -C 
 
 The limit of five parameters per function is held by `tests/test_parameter_limit.py`, which
 `pytest` runs, rather than by Lizard.
+
+Each test's `tmp_path` is a short-named folder directly under pytest's base temp (sockets need
+short paths), made by `tests/conftest.py`'s own fixture. `pyproject.toml` sets
+`tmp_path_retention_policy = "failed"`, and the fixture follows it
+(`tests/tmp_paths.py`): a test whose setup and call passed has its folder deleted as it ends,
+and a failing or erroring test's folder is kept. When the whole run passes, pytest deletes its
+base temp; otherwise it stays, under `<temp dir>/pytest-of-<user>/`, where pytest keeps the last
+three runs. A full run so holds about 6 MB there at its peak, rather than the 500 MB it held
+when every folder was kept.
 
 Ruff's `PLC2701` (import-private-name), a preview rule turned on alone through
 `explicit-preview-rules`, refuses `from module import _name`: a name another module imports is
