@@ -170,6 +170,75 @@ async def test_task_prints_its_whole_prompt() -> None:
     ]
 
 
+async def test_task_prints_its_reason_detail_a_line_at_a_time_without_control_sequences() -> None:
+    failed = writer("error", "Unit tests failed", task_id="7")
+    detailed = failed.model_copy(update={"reason_detail": "Tests failed.\n\x1b[31mtest_x"})
+    driven = Driven({ShowTask: answering(TaskShown(session=SESSION, task=detailed))})
+    assert await driven.run("task", WORKSPACE, "7") == DONE
+    assert driven.said[-2:] == ["Tests failed.", strip_controls("\x1b[31mtest_x")]
+
+
+MARK = "\x1b[31m"
+MARKED_SESSION = RUNNING.model_copy(update={"name": f"{MARK}over\nview"})
+MARKED_TASK = writer("error", f"{MARK}Tests\nfailed", task_id="7")
+MARKED_HELD = HELD.model_copy(update={"role": f"{MARK}co\nder"})
+SESSION_END = "view · open · running"
+TASK_END = "failed): Update the project overview."
+
+
+def mark_catalog() -> Catalog:
+    listed = catalog((MARKED_SESSION,), path=f"{MARK}/src/project")
+    [entry] = listed.workspaces
+    marked = entry.model_copy(update={"label": f"{MARK}project"})
+    return listed.model_copy(update={"workspaces": (marked,)})
+
+
+MARKED_RUNS: dict[str, tuple[tuple[str, ...], dict[type[Command], Answer], tuple[Event, ...]]] = {
+    "sessions": (("sessions",), {}, ()),
+    "idle": (("idle",), {}, ()),
+    "check": (("check",), {Attach: refusing(UNKNOWN, f"{MARK}It can't\nbe read.")}, ()),
+    "show": (("show", WORKSPACE), {Attach: answering(snapshot(MARKED_TASK))}, ()),
+    "task": (
+        ("task", WORKSPACE, "7"),
+        {ShowTask: answering(TaskShown(session=SESSION, task=MARKED_TASK))},
+        (),
+    ),
+    "watch until time is up": (
+        ("watch", WORKSPACE, "--minutes", "0.002"),
+        {},
+        (Notice(message=f"{MARK}Next\nphase."),),
+    ),
+    "watch what waits": (
+        ("watch", WORKSPACE),
+        {Attach: answering(snapshot().model_copy(update={"tool_calls": (MARKED_HELD,)}))},
+        (),
+    ),
+}
+
+MARKED_LINES: dict[str, tuple[int, tuple[str, ...]]] = {
+    "sessions": (DONE, (f"{strip_controls(MARK)}project · {WORKSPACE} · [31m/src/project",)),
+    "idle": (ATTENTION, (SESSION_END,)),
+    "check": (FAILED, ("view: [31mIt can't be read.",)),
+    "show": (DONE, (SESSION_END, TASK_END)),
+    "task": (DONE, (TASK_END,)),
+    "watch until time is up": (TIME_UP, ("phase.", SESSION_END)),
+    "watch what waits": (ATTENTION, ("der wants git's push with {}",)),
+}
+
+
+@pytest.mark.parametrize("name", MARKED_RUNS)
+async def test_every_line_from_orbit_is_said_a_line_at_a_time_without_control_sequences(
+    name: str,
+) -> None:
+    argv, answers, later = MARKED_RUNS[name]
+    exit_code, expected = MARKED_LINES[name]
+    driven = Driven({**serving(mark_catalog()), **answers})
+    driven.tell_later(*later)
+    assert await driven.run(*argv) == exit_code
+    assert [line for line in driven.said if "\x1b" in line or "\n" in line] == []
+    assert [line for line in expected if line not in driven.said] == []
+
+
 async def test_log_words_what_was_said_and_done_with_the_planner_in_full() -> None:
     events = log(
         MessageSent(

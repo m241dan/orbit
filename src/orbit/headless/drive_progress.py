@@ -137,13 +137,13 @@ def list_waiting(snapshot: Snapshot) -> tuple[str, ...]:
     return (*calls, *(word_held(asked) for asked in snapshot.approvals), *halts)
 
 
-def count_tasks(tasks: Iterable[TaskState]) -> str:
+def word_task_counts(tasks: Iterable[TaskState]) -> str:
     counts = Counter(task.status for task in tasks)
     return ", ".join(f"{count} {status}" for status, count in counts.items()) or "none"
 
 
 def list_state(snapshot: Snapshot) -> Iterator[str]:
-    yield f"tasks: {count_tasks(snapshot.tasks)}"
+    yield f"tasks: {word_task_counts(snapshot.tasks)}"
     unfinished = (t for t in snapshot.tasks if t.status not in ENDED_FOR_GOOD_STATUSES)
     yield from (f"  {word_task(t)}" for t in unfinished)
     yield from (f"running: {a.role} · task {a.task_id}" for a in snapshot.agents)

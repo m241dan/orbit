@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from orbit import __version__
 from orbit.agent.api import resolve_config_dir, resolve_state_dir
@@ -34,7 +34,13 @@ from orbit.headless.drive_progress import (
     word_task,
 )
 from orbit.headless.exchange import Channel, Greeting, Say, exchange, send_command, wait_for
-from orbit.headless.exchange_progress import INTERRUPTED_EXIT, Failed, Item, pick_answer
+from orbit.headless.exchange_progress import (
+    INTERRUPTED_EXIT,
+    Failed,
+    Item,
+    pick_answer,
+    pick_refusal,
+)
 from orbit.protocol import (
     PLANNER,
     STORAGE_FAILED,
@@ -116,10 +122,14 @@ def say_text(say: Say, text: str) -> None:
         say(strip_controls(line))
 
 
+def say_lines(say: Say, texts: Iterable[str]) -> None:
+    for text in texts:
+        say_text(say, text)
+
+
 def tell_all(say: Say, teller: Teller, events: Iterable[EventEnvelope]) -> None:
     for envelope in events:
-        for text in teller.tell(envelope.payload):
-            say_text(say, text)
+        say_lines(say, teller.tell(envelope.payload))
 
 
 async def attach(channel: Channel, items: asyncio.Queue[Item], place: Place) -> Snapshot | Failed:
@@ -129,8 +139,7 @@ async def attach(channel: Channel, items: asyncio.Queue[Item], place: Place) -> 
     def pick(event: Event) -> Snapshot | Failed | None:
         if isinstance(event, Snapshot) and event.session.id == place.session.id:
             return event
-        answer = pick_answer(event, "attach", lambda _: None)
-        return answer if isinstance(answer, Failed) else None
+        return pick_refusal(event, "attach")
 
     return await wait_for(items, pick)
 
@@ -143,8 +152,7 @@ async def ask_for[T: Event](
     def pick(event: Event) -> T | Failed | None:
         if isinstance(event, kind):
             return event
-        answer = pick_answer(event, "ask", lambda _: None)
-        return answer if isinstance(answer, Failed) else None
+        return pick_refusal(event, "ask")
 
     return await wait_for(items, pick)
 
@@ -152,16 +160,14 @@ async def ask_for[T: Event](
 async def list_sessions(run: Run, catalog: Catalog, _: asyncio.Queue[Item]) -> Exit:
     for entry in catalog.workspaces:
         say_text(run.say, f"{entry.label} · {entry.id} · {entry.path or 'no path'}")
-        for session in entry.sessions:
-            say_text(run.say, f"  {word_session(session)}")
+        say_lines(run.say, (f"  {word_session(session)}" for session in entry.sessions))
     return Exit.DONE
 
 
 async def check_idle(run: Run, catalog: Catalog, _: asyncio.Queue[Item]) -> Exit:
     sessions = (session for entry in catalog.workspaces for session in entry.sessions)
     working = tuple(filter(is_working, sessions))
-    for session in working:
-        say_text(run.say, f"working: {word_session(session)}")
+    say_lines(run.say, (f"working: {word_session(session)}" for session in working))
     run.say("Something still runs." if working else "Nothing runs.")
     return Exit.ATTENTION if working else Exit.DONE
 
@@ -170,8 +176,7 @@ async def check_sessions(run: Run, catalog: Catalog, items: asyncio.Queue[Item])
     places = [Place(entry, session) for entry in catalog.workspaces for session in entry.sessions]
     opened = tuple([await attach(run.channel, items, place) for place in places])
     failed = tuple((p, o) for p, o in zip(places, opened, strict=True) if isinstance(o, Failed))
-    for place, refusal in failed:
-        say_text(run.say, f"{place.session.id} · {place.session.name}: {refusal.message}")
+    say_lines(run.say, (f"{p.session.id} · {p.session.name}: {r.message}" for p, r in failed))
     failures = len(failed)
     run.say(f"{len(places) - failures} of {len(places)} sessions opened.")
     return Exit.FAILED if failures else Exit.DONE
@@ -181,9 +186,7 @@ async def show_session(run: Run, place: Place, items: asyncio.Queue[Item]) -> Ex
     snapshot = await attach(run.channel, items, place)
     if isinstance(snapshot, Failed):
         return snapshot
-    say_text(run.say, word_session(place.session))
-    for text in list_state(snapshot):
-        say_text(run.say, text)
+    say_lines(run.say, (word_session(place.session), *list_state(snapshot)))
     return Exit.DONE
 
 
@@ -239,8 +242,7 @@ class Watcher:
         self._teller.learn(snapshot)
         waiting = list_waiting(snapshot)
         self.waiting = self.waiting or bool(waiting)
-        for text in waiting:
-            say_text(self._say, text)
+        say_lines(self._say, waiting)
 
     def take(self, event: Event) -> bool | None:
         """``True`` once the session starts or stops working or something waits for the owner."""
@@ -261,8 +263,7 @@ class Watcher:
 
     def _tell(self, event: Event) -> None:
         self.waiting = self.waiting or is_for_owner(event)
-        for text in self._teller.tell(event):
-            say_text(self._say, text)
+        say_lines(self._say, self._teller.tell(event))
 
 
 def find_listed(catalog: Catalog, session: SessionSummary) -> SessionSummary:
@@ -293,15 +294,18 @@ async def watch_session(run: Run, place: Place, items: asyncio.Queue[Item]) -> E
             async with asyncio.timeout(wait):
                 moved = await wait_for(items, watcher.take)
         except TimeoutError:
-            return _say_end(run.say, watcher, clock() >= end)
+            return _say_end(run.say, watcher, "time up" if clock() >= end else "quiet")
         if isinstance(moved, Failed):
             return moved
     return Exit.ATTENTION
 
 
-def _say_end(say: Say, watcher: Watcher, late: bool) -> Exit:
+type Ending = Literal["time up", "quiet"]
+
+
+def _say_end(say: Say, watcher: Watcher, ending: Ending) -> Exit:
     say_text(say, word_session(watcher.session))
-    if late and watcher.working:
+    if ending == "time up" and watcher.working:
         say("Time is up and it still works; watch again.")
         return Exit.TIME_UP
     say("Idle.")

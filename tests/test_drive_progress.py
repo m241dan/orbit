@@ -5,13 +5,13 @@ import pytest
 from orbit.headless.drive_progress import (
     Exit,
     Teller,
-    count_tasks,
     is_working,
     list_state,
     list_waiting,
     word_event,
     word_session,
     word_task,
+    word_task_counts,
 )
 from orbit.protocol import (
     PAUSED_FOR_API_UNAVAILABLE,
@@ -143,12 +143,12 @@ def test_held_calls_consultations_and_a_halt_wait_for_the_owner_in_that_order() 
 
 
 def test_no_tasks_count_as_none() -> None:
-    assert count_tasks(()) == "none"
+    assert word_task_counts(()) == "none"
 
 
 def test_tasks_are_counted_by_status_in_the_order_first_seen() -> None:
     tasks = (writer("running"), writer("completed"), writer("running"))
-    assert count_tasks(tasks) == "2 running, 1 completed"
+    assert word_task_counts(tasks) == "2 running, 1 completed"
 
 
 def test_the_state_lists_every_task_but_those_ended_for_good() -> None:

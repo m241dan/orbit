@@ -42,7 +42,7 @@ command is typed: `drive send WS "Build this." --attach spec.md < spec.md`.
 Every line the driver prints from what orbit sends, such as a session's name, a workspace's label,
 an agent's message or a task's title, goes through one printer, `say_text`, which prints the text
 one line at a time with its control characters stripped, so none reaches your terminal as an
-escape sequence.
+escape sequence; `say_lines` hands it each of several texts.
 
 What the driver says of sessions, tasks and events, which sessions count as working, what waits
 for the owner and its exit codes are Domain rules in `orbit.headless.drive_progress`, inside the
