@@ -1147,11 +1147,11 @@ FORGED_TR_OUTPUTS = [
 ]
 
 
-def list_with_hostile_tr(
-    command: tuple[str, ...], forged: str, tmp_path: Path
+def list_with_hostile_program(
+    command: tuple[str, ...], program: str, forged: str, tmp_path: Path
 ) -> tuple[frozenset[ProcessIdentity] | StatsUnreadable, int]:
     shell = find_shell(command)
-    hostile = tmp_path / "tr"
+    hostile = tmp_path / program
     hostile.write_text(f"#!/bin/sh\nprintf '{forged}'\n")
     hostile.chmod(0o755)
     path = f"{tmp_path}{os.pathsep}{os.environ['PATH']}"
@@ -1164,17 +1164,18 @@ def list_with_hostile_tr(
 def test_a_hostile_tr_first_on_path_never_hides_a_process_from_the_listing(
     command: tuple[str, ...], forged: str, tmp_path: Path
 ) -> None:
-    processes, pid = list_with_hostile_tr(command, forged, tmp_path)
+    processes, pid = list_with_hostile_program(command, "tr", forged, tmp_path)
 
     assert isinstance(processes, frozenset)
     assert pid in {process.pid for process in processes}
 
 
 @pytest.mark.parametrize("command", [("sh",), ("busybox", "sh")], ids=["host sh", "busybox ash"])
-def test_a_hostile_tr_first_on_path_never_writes_a_command_line(
-    command: tuple[str, ...], tmp_path: Path
+@pytest.mark.parametrize("program", ["tr", "head"])
+def test_a_hostile_program_first_on_path_never_writes_a_command_line(
+    command: tuple[str, ...], program: str, tmp_path: Path
 ) -> None:
-    processes, pid = list_with_hostile_tr(command, "FORGED", tmp_path)
+    processes, pid = list_with_hostile_program(command, program, "FORGED", tmp_path)
 
     assert isinstance(processes, frozenset)
     assert next(process.command for process in processes if process.pid == pid) == "sleep 30"
