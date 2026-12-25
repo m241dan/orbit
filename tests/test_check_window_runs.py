@@ -230,9 +230,25 @@ class HoldsFirstTest:
         return StepPassed("all good")
 
 
+class HangsFirstTest:
+    """A step runner whose first ``test`` runs until it's stopped, setting ``began`` once it's
+    running, and whose other steps pass."""
+
+    def __init__(self) -> None:
+        self.began = asyncio.Event()
+
+    async def __call__(
+        self, step: VerificationStep, root: str, place: ContainerPlace
+    ) -> StepOutcome:
+        if step == TEST and not self.began.is_set():
+            self.began.set()
+            await asyncio.Event().wait()
+        return StepPassed("all good")
+
+
 def build_test_run(
     script: Script,
-    runner: Steps | HangsFirstBuild | HoldsFirstTest,
+    runner: Steps | HangsFirstBuild | HoldsFirstTest | HangsFirstTest,
     tree: WorkTree,
     stream: tuple[Event, ...] = BUILD_TEST_BUILD,
     publish: Publish = ignore_awaited,
@@ -418,6 +434,90 @@ async def test_a_build_check_run_before_its_start_arrives_lands_on_its_own_entry
         ("build-2", 2, True),
     ]
     assert window.held == {}
+
+
+PASS_STARTED = ToolCallStarted(
+    turn_id="agent-1",
+    agent_id="agent-1",
+    call_id="pass",
+    name="mcp__orbit__run_check",
+    arguments={},
+)
+
+
+async def test_a_pass_the_agent_cancels_retires_its_ticket_and_records_nothing() -> None:
+    tree = WorkTree()
+    runner = HangsFirstTest()
+
+    async def cancels_pass(call: Call) -> TurnEndReason:
+        await call("get_task")
+        passing = asyncio.ensure_future(call("run_check"))
+        await asyncio.wait_for(runner.began.wait(), 5)
+        passing.cancel()
+        await asyncio.gather(passing, return_exceptions=True)
+        await runs_tests_then_build(call)
+        return "completed"
+
+    stream = (PASS_STARTED, started_check("test", TEST), started_check("build", BUILD))
+    agent_run = build_test_run(cancels_pass, runner, tree, stream)
+    await asyncio.wait_for(agent_run.run(NotTaken(), ".", place=RUN_PLACE), 5)
+
+    window = agent_run._run_window.window
+    assert [(entry.call_id, entry.step) for entry in window.entries] == [
+        ("test", TEST.name),
+        ("build", BUILD.name),
+    ]
+    assert all(entry.run is not None for entry in window.entries)
+    assert CheckTicket("", 0) not in window.owed
+    assert CheckTicket("", 0) not in window.held
+
+
+async def test_a_pass_the_runs_end_interrupts_replies_so_and_records_nothing() -> None:
+    tree = WorkTree()
+    runner = HangsFirstTest()
+    checking: list[asyncio.Future[Reply]] = []
+
+    async def passes_aside(call: Call) -> TurnEndReason:
+        await call("get_task")
+        checking.append(asyncio.ensure_future(call("run_check")))
+        await asyncio.Event().wait()
+        raise AssertionError("unreachable")
+
+    stream = (PASS_STARTED, started_check("test", TEST))
+    agent_run = build_test_run(passes_aside, runner, tree, stream)
+    running = asyncio.create_task(agent_run.run(NotTaken(), ".", place=RUN_PLACE))
+    await asyncio.wait_for(runner.began.wait(), 5)
+    running.cancel()
+    await asyncio.gather(running, return_exceptions=True)
+    ended = await asyncio.wait_for(checking[0], 5)
+
+    window = agent_run._run_window.window
+    assert ended == Reply("The run ended before the check finished.", is_error=True)
+    assert [entry.call_id for entry in window.entries] == ["test"]
+    assert window.held == {}
+
+
+async def test_a_pass_whose_second_step_is_killed_records_a_pass_then_a_failure() -> None:
+    tree = WorkTree()
+
+    async def passes(call: Call) -> TurnEndReason:
+        await call("get_task")
+        await call("run_check")
+        await call("complete_task", summary="done")
+        return "completed"
+
+    runner = Steps(True, KILLED, KILLED, KILLED, True, True)
+    agent_run = build_test_run(passes, runner, tree, (PASS_STARTED,))
+    await asyncio.wait_for(agent_run.run(NotTaken(), ".", place=RUN_PLACE), 5)
+
+    window = agent_run._run_window.window
+    assert [
+        (entry.call_id, entry.part, entry.run and (entry.run.step, entry.run.result))
+        for entry in window.entries
+    ] == [
+        ("pass", 0, (BUILD.name, "passed")),
+        ("pass", 1, (TEST.name, "failed")),
+    ]
 
 
 NUMBERED = VerificationStep(name="1", command=("make",))
