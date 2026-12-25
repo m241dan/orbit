@@ -5,6 +5,7 @@ import pytest
 
 from orbit.agent.application.handover import Handover, HandoverParts
 from orbit.agent.application.recovery import RecoveryFailed
+from orbit.agent.application.takeover import Decision
 from orbit.agent.domain.ownership import OWNED_NOTE
 from orbit.agent.domain.refusals import STOPPING, Refused
 from orbit.protocol import (
@@ -33,10 +34,10 @@ class Effects:
         self.detect_failure: Exception | None = None
         self.refusal: Refused | None = None
 
-    def answer(self, take: bool) -> None:
+    def answer(self, decision: Decision) -> None:
         if not self.answerable:
             raise Refused(INVALID, "No offer.")
-        self.log.append(("answer", take))
+        self.log.append(("answer", decision))
 
     def taking(self) -> None:
         self.log.append("taking")
@@ -121,7 +122,7 @@ async def test_taking_the_repository_announces_recovers_recounts_detects_then_ru
     await handover_on(effects).answer(TakeOwnership(take=True), COMMAND_ID)
 
     assert effects.log == [
-        ("answer", True),
+        ("answer", Decision.TAKE),
         "taking",
         "owned",
         OwnershipTaken(),
@@ -145,7 +146,7 @@ async def test_declining_the_repository_publishes_only_that_it_was_declined() ->
 
     await handover_on(effects).answer(TakeOwnership(take=False), COMMAND_ID)
 
-    assert effects.log == [("answer", False), OwnershipDeclined()]
+    assert effects.log == [("answer", Decision.DECLINE), OwnershipDeclined()]
 
 
 async def test_answering_with_no_offer_open_is_refused_and_does_nothing() -> None:

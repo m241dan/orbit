@@ -4,6 +4,7 @@ from enum import Enum, auto
 
 from orbit.agent.application.lanes import Background
 from orbit.agent.application.ports import Publish, RepositoryLock
+from orbit.agent.domain.ownership import LockAttempt, step_hold_off
 from orbit.agent.domain.refusals import Refused
 from orbit.execution.sleeping import Sleep, sleep_for
 from orbit.protocol import INVALID, OwnershipOffered
@@ -24,6 +25,43 @@ class RetryTimes:
 DEFAULT_TIMES = RetryTimes()
 
 
+class Decision(Enum):
+    TAKE = auto()
+    DECLINE = auto()
+
+
+@dataclass(frozen=True)
+class Owning:
+    pass
+
+
+@dataclass(frozen=True)
+class Unwatched:
+    pass
+
+
+@dataclass(frozen=True)
+class Watching:
+    lock: RepositoryLock
+    hold_off: timedelta = timedelta()
+
+
+@dataclass(frozen=True)
+class Offered:
+    lock: RepositoryLock
+
+
+type Ownership = Owning | Unwatched | Watching | Offered
+
+
+def start_ownership(read_only: bool, lock: RepositoryLock | None) -> Ownership:
+    if not read_only:
+        return Owning()
+    if lock is None:
+        return Unwatched()
+    return Watching(lock)
+
+
 class Takeover:
     """After a declined offer, it offers the repository again only once another orbit has held the
     lock since, or after ``times.declined``. Without a ``lock``, or once owning, it never offers
@@ -37,69 +75,60 @@ class Takeover:
         times: RetryTimes = DEFAULT_TIMES,
         sleep: Sleep = sleep_for,
     ) -> None:
-        self._read_only = read_only
-        self._lock = lock if read_only else None
+        self._state = start_ownership(read_only, lock)
         self._publish = publish
         self._times = times
         self._sleep = sleep
         self._background = Background("ownership", publish)
-        self._offered = False
 
     @property
     def read_only(self) -> bool:
-        return self._read_only
+        return not isinstance(self._state, Owning)
 
     @property
     def offered(self) -> bool:
-        return self._offered
+        return isinstance(self._state, Offered)
 
     def start(self) -> None:
-        if self._lock is not None:
-            self._background.start(self._retry())
+        if isinstance(self._state, Watching):
+            self._background.start(self._watch())
 
-    def answer(self, take: bool) -> None:
-        """Settle the offer: keep the lock and own the repository if ``take``, else let it go.
+    def answer(self, decision: Decision) -> None:
+        """Settle the offer: keep the lock and own the repository on ``TAKE``, else let it go.
         Raises :class:`Refused` as ``invalid`` when no offer is open."""
-        if not self._offered:
+        if not isinstance(self._state, Offered):
             raise Refused(INVALID, NO_OFFER)
-        self._offered = False
-        if take:
-            self._read_only = False
+        lock = self._state.lock
+        if decision is Decision.TAKE:
+            self._state = Owning()
             return
-        assert self._lock is not None
-        self._lock.close()
-        self._background.start(self._retry(self._times.declined))
+        lock.close()
+        self._state = Watching(lock, self._times.declined)
+        self._background.start(self._watch())
 
     async def close(self) -> None:
         await self._background.close()
 
-    async def _retry(self, hold_off: timedelta = timedelta()) -> None:
-        assert self._lock is not None
-        interval = self._times.interval
-        left = hold_off
-        while True:
-            await self._sleep(interval)
-            left -= interval
-            attempt = _attempt(self._lock)
-            if attempt is _Attempt.HELD:
-                left = timedelta()
-            elif attempt is _Attempt.TAKEN:
-                if left <= timedelta():
-                    break
-                self._lock.close()
+    async def _watch(self) -> None:
+        while isinstance(watching := self._state, Watching):
+            await self._sleep(self._times.interval)
+            self._state = await self._try_lock(watching)
+
+    async def _try_lock(self, watching: Watching) -> Watching | Offered:
+        attempt = _attempt(watching.lock)
+        hold_off = step_hold_off(watching.hold_off, self._times.interval, attempt)
+        if attempt is not LockAttempt.TAKEN:
+            return Watching(watching.lock, hold_off)
+        if hold_off > timedelta():
+            watching.lock.close()
+            return Watching(watching.lock, hold_off)
         await self._publish(OwnershipOffered())
-        self._offered = True
+        return Offered(watching.lock)
 
 
-class _Attempt(Enum):
-    TAKEN = auto()
-    HELD = auto()
-    FAILED = auto()
-
-
-def _attempt(lock: RepositoryLock) -> _Attempt:
+def _attempt(lock: RepositoryLock) -> LockAttempt:
     try:
         owner = lock.take()
     except OSError:
-        return _Attempt.FAILED
-    return _Attempt.TAKEN if owner is None else _Attempt.HELD
+        return LockAttempt.FAILED
+    return LockAttempt.TAKEN if owner is None else LockAttempt.HELD

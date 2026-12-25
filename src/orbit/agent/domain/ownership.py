@@ -1,3 +1,6 @@
+from datetime import timedelta
+from enum import Enum, auto
+
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 OWNED_NOTE = "This orbit now owns the repository; queued work is running."
@@ -43,3 +46,17 @@ def queued_dropped_note(count: int) -> str:
         f"Switched sessions: {count} queued commands were dropped. Ask for them again in this"
         " session."
     )
+
+
+class LockAttempt(Enum):
+    TAKEN = auto()
+    HELD = auto()
+    FAILED = auto()
+
+
+def step_hold_off(left: timedelta, interval: timedelta, attempt: LockAttempt) -> timedelta:
+    """The hold-off left after an ``attempt`` made ``interval`` after the last: none once another
+    orbit held the lock, else ``left`` less ``interval``, never below none."""
+    if attempt is LockAttempt.HELD:
+        return timedelta()
+    return max(left - interval, timedelta())

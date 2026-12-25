@@ -1,11 +1,15 @@
+from datetime import timedelta
+
 import pytest
 
 from orbit.agent.domain.ownership import (
+    LockAttempt,
     WorkspaceOwner,
     owner_text,
     parse_owner,
     queued_dropped_note,
     read_only_note,
+    step_hold_off,
 )
 
 
@@ -53,3 +57,24 @@ def test_the_dropped_note_counts_several_queued_commands() -> None:
     assert queued_dropped_note(2) == (
         "Switched sessions: 2 queued commands were dropped. Ask for them again in this session."
     )
+
+
+SECONDS = timedelta(seconds=1)
+
+
+@pytest.mark.parametrize(
+    ("left", "attempt", "after"),
+    [
+        (10 * SECONDS, LockAttempt.TAKEN, 5 * SECONDS),
+        (10 * SECONDS, LockAttempt.FAILED, 5 * SECONDS),
+        (10 * SECONDS, LockAttempt.HELD, timedelta()),
+        (5 * SECONDS, LockAttempt.TAKEN, timedelta()),
+        (3 * SECONDS, LockAttempt.TAKEN, timedelta()),
+        (timedelta(), LockAttempt.FAILED, timedelta()),
+        (timedelta(), LockAttempt.HELD, timedelta()),
+    ],
+)
+def test_a_hold_off_counts_down_by_the_interval_and_ends_once_another_orbit_held_the_lock(
+    left: timedelta, attempt: LockAttempt, after: timedelta
+) -> None:
+    assert step_hold_off(left, 5 * SECONDS, attempt) == after

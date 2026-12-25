@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from orbit.agent.application.outbox import EventSink
+from orbit.agent.application.takeover import Decision
 from orbit.agent.domain.ownership import OWNED_NOTE
 from orbit.protocol import (
     INTERNAL,
@@ -15,7 +16,7 @@ from orbit.protocol import (
 
 
 class Offer(Protocol):
-    def answer(self, take: bool) -> None: ...
+    def answer(self, decision: Decision) -> None: ...
 
 
 class Queue(Protocol):
@@ -53,8 +54,9 @@ class Handover:
     async def answer(self, command: TakeOwnership, command_id: str) -> None:
         """Raises :class:`Refused` when no offer is open, and, once owning, when closing or halted
         by the time the habitat is detected."""
-        self._parts.offer.answer(command.take)
-        if not command.take:
+        decision = Decision.TAKE if command.take else Decision.DECLINE
+        self._parts.offer.answer(decision)
+        if decision is Decision.DECLINE:
             await self._parts.events.put(OwnershipDeclined())
             return
         self._parts.queue.taking()

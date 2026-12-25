@@ -2,12 +2,15 @@ import asyncio
 from collections.abc import Sequence
 from datetime import timedelta
 
+import pytest
+
 from orbit.agent.application.ports import StoreFailed
 from orbit.agent.application.recovery import RecoveryFailed
-from orbit.agent.application.takeover import NO_OFFER, Takeover
+from orbit.agent.application.takeover import NO_OFFER, Decision, Takeover
 from orbit.agent.application.work_turns import TASKS_RUNNING_MESSAGE
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.ownership import OWNED_NOTE, queued_dropped_note
+from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.reviews import SuperReviewCount
 from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.execution import ignore_awaited
@@ -417,7 +420,7 @@ async def test_a_declined_takeover_offers_again_after_five_minutes_of_the_lock_f
     takeover = await offered_takeover(events, FakeLock(free=True), naps)
     assert naps.slept == [timedelta(seconds=5)]
 
-    takeover.answer(False)
+    takeover.answer(Decision.DECLINE)
     await eventually(lambda: takeover.offered, poll=0)
     await takeover.close()
     assert naps.slept[1:] == [timedelta(seconds=5)] * 60
@@ -425,12 +428,51 @@ async def test_a_declined_takeover_offers_again_after_five_minutes_of_the_lock_f
     assert events == [OwnershipOffered(), OwnershipOffered()]
 
 
+async def test_a_declined_takeover_offers_again_sooner_once_another_orbit_held_the_lock() -> None:
+    naps, events, lock = Naps(), list[Event](), FakeLock(free=True)
+    takeover = await offered_takeover(events, lock, naps)
+    takeover.answer(Decision.DECLINE)
+    lock.free = False
+    await eventually(lambda: lock.tries >= 3, poll=0)
+
+    lock.free = True
+    await eventually(lambda: takeover.offered, poll=0)
+    await takeover.close()
+    assert len(naps.slept) < 60
+    assert lock.held and events == [OwnershipOffered(), OwnershipOffered()]
+
+
+def test_answering_a_takeover_with_no_offer_open_is_refused() -> None:
+    takeover = Takeover(True, FakeLock(free=True), ignore_awaited, sleep=Naps().sleep)
+    with pytest.raises(Refused) as refusal:
+        takeover.answer(Decision.TAKE)
+    assert (refusal.value.code, refusal.value.message) == (INVALID, NO_OFFER)
+    assert takeover.read_only
+
+
+async def test_answering_a_taken_offer_again_is_refused() -> None:
+    takeover = await offered_takeover([], FakeLock(free=True))
+    takeover.answer(Decision.TAKE)
+    with pytest.raises(Refused):
+        takeover.answer(Decision.DECLINE)
+    assert not takeover.read_only and not takeover.offered
+    await takeover.close()
+
+
+async def test_a_read_only_takeover_without_a_lock_never_offers() -> None:
+    takeover = Takeover(True, None, ignore_awaited, sleep=Naps().sleep)
+    takeover.start()
+    await quiet_within(0.05)
+    assert takeover.read_only and not takeover.offered
+    await takeover.close()
+
+
 async def test_a_takeover_with_an_owner_is_read_only_until_taken() -> None:
     events: list[Event] = []
     takeover = await offered_takeover(events, FakeLock(free=True))
     assert takeover.read_only and events == [OwnershipOffered()]
 
-    takeover.answer(True)
+    takeover.answer(Decision.TAKE)
     assert not takeover.read_only
     await takeover.close()
 
@@ -439,7 +481,7 @@ async def test_a_takeover_declined_stays_read_only() -> None:
     lock = FakeLock(free=True)
     takeover = await offered_takeover([], lock)
 
-    takeover.answer(False)
+    takeover.answer(Decision.DECLINE)
     assert takeover.read_only and not lock.held
     await takeover.close()
 
