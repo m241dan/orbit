@@ -91,8 +91,11 @@ from `.orbit/config.toml`, which is read at startup as before.
 
 ## Format versions
 
-Each record carries a format version, 45 as orbit writes it now (`FORMAT_VERSION` in
-`orbit.agent.domain.sessions`). The oldest it reads is 44 (`OLDEST_READABLE_VERSION`), whose
+Each record carries a format version, 46 as orbit writes it now (`FORMAT_VERSION` in
+`orbit.agent.domain.sessions`), which saves the review planner's accepted suggestion titles
+(`suggested`) as an ordered list, oldest first, at most 500 of them; versions 44 and 45 saved them
+as a set, whose list opens in the order it was saved, its last 500 kept. The oldest it reads is 44
+(`OLDEST_READABLE_VERSION`), whose
 review jobs said what they reviewed with `whole`, `batch` and `check_set` fields; opening such a
 record turns each into the kind version 45 saves, a whole review into a super review, as
 version 44 kept no way to tell a knowledge review from one. A record of an older version is

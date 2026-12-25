@@ -55,6 +55,7 @@ BUMP = (
 
 SESSION_V44 = FIXTURES / "session-v44.json"
 SESSION_V45 = FIXTURES / "session-v45.json"
+SESSION_V46 = FIXTURES / "session-v46.json"
 
 
 USAGE = Usage(
@@ -213,8 +214,10 @@ EVERY_KIND_OF_JOB = {
     "7": ReviewJob(commits=("c7",), round=0, kind=CommitReview(("2",))),
 }
 
+SUGGESTED = ("fix the parser", "add tests")
 
-def reviews(jobs: dict[str, ReviewJob]) -> LaneSnapshot:
+
+def reviews(jobs: dict[str, ReviewJob], suggested: tuple[str, ...]) -> LaneSnapshot:
     batch = BatchSnapshot(
         round=2,
         cap=4,
@@ -231,7 +234,7 @@ def reviews(jobs: dict[str, ReviewJob]) -> LaneSnapshot:
             paused=True,
             next_batch=3,
             batches={"b2": batch},
-            suggested=frozenset({"fix the parser"}),
+            suggested=suggested,
         ),
         jobs=jobs,
         batches={"3": "b2"},
@@ -280,11 +283,13 @@ def conversing() -> dict[str, Any]:
     }
 
 
-def golden(jobs: dict[str, ReviewJob] = EVERY_KIND_OF_JOB) -> SessionRecord:
+def golden(
+    jobs: dict[str, ReviewJob] = EVERY_KIND_OF_JOB, suggested: tuple[str, ...] = SUGGESTED
+) -> SessionRecord:
     experimenter = Usage(cost_usd=1.1, credits=0.5)
     wait = HabitatWait("2", ("protoc", "postgres"), 2, "sha256:slice-1", proven_at=ASKED_AT)
     return SessionRecord(
-        version=45,
+        version=46,
         id="s-golden",
         name="Golden session",
         created=datetime(2026, 10, 7, 9, 5, tzinfo=UTC),
@@ -299,14 +304,14 @@ def golden(jobs: dict[str, ReviewJob] = EVERY_KIND_OF_JOB) -> SessionRecord:
         ),
         parked=(parked(),),
         habitat_wait=wait,
-        reviews=reviews(jobs),
+        reviews=reviews(jobs, suggested),
         spent=SPENT,
         role_spent={"planner": Usage(cost_usd=0.4), "experimenter": experimenter},
         caused_spent={"planner": {"experimenter": experimenter}},
     )
 
 
-def golden_rows(fixture: Path = SESSION_V45) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+def golden_rows(fixture: Path = SESSION_V46) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     saved = json.loads(fixture.read_text(encoding="utf-8"))
     return saved["record"], saved["tasks"]
 
@@ -316,20 +321,28 @@ def read_golden(record: dict[str, Any]) -> SessionRecord | Unreadable:
     return parse_record(json.dumps(record), [json.dumps(row) for row in rows])
 
 
-def test_a_version_45_session_file_reads_as_its_record() -> None:
+def test_a_version_46_session_file_reads_as_its_record() -> None:
     assert read_golden(golden_rows()[0]) == golden()
 
 
-def test_a_session_record_is_written_in_the_version_45_format_its_tasks_in_rows() -> None:
+def test_a_session_record_is_written_in_the_version_46_format_its_tasks_in_rows() -> None:
     record = golden()
     written = json.loads(record_json(record)), [json.loads(task_json(t)) for t in record.tasks]
-    assert written == golden_rows(), BUMP.format(fixture=SESSION_V45.name)
+    assert written == golden_rows(), BUMP.format(fixture=SESSION_V46.name)
+
+
+def test_a_version_45_session_file_reads_as_its_record_its_suggested_titles_in_saved_order() -> (
+    None
+):
+    record, rows = golden_rows(SESSION_V45)
+    read = parse_record(json.dumps(record), [json.dumps(row) for row in rows])
+    assert read == golden(suggested=("fix the parser",))
 
 
 def test_a_version_44_session_file_reads_as_its_record_its_whole_review_a_super_review() -> None:
     record, rows = golden_rows(SESSION_V44)
     read = parse_record(json.dumps(record), [json.dumps(row) for row in rows])
-    assert read == golden({"3": SUPER_JOB})
+    assert read == golden({"3": SUPER_JOB}, ("fix the parser",))
 
 
 def old_job(**fields: Any) -> dict[str, Any]:

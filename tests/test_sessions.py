@@ -95,7 +95,7 @@ def test_the_default_name_drops_the_days_leading_zero_but_pads_the_time() -> Non
 
 
 def test_a_new_record_carries_the_current_format_version() -> None:
-    assert record().version == FORMAT_VERSION == 45
+    assert record().version == FORMAT_VERSION == 46
 
 
 def test_a_record_round_trips_through_json() -> None:
@@ -107,7 +107,7 @@ def test_a_record_round_trips_through_json() -> None:
                     round=1, cap=5, tasks=("3",), finished=frozenset({"3"}), landed=("3",)
                 )
             },
-            suggested=frozenset({"add the parser", "fix the parser"}),
+            suggested=("add the parser", "fix the parser"),
         ),
         jobs={
             "4": ReviewJob(

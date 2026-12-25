@@ -41,6 +41,7 @@ _ORBITS_ROLES = REVIEW_ROLES
 PENDING_LIMIT = 40
 LANDED_LIMIT = 40
 FILES_LIMIT = 100
+ACCEPTED_TITLES_LIMIT = 500
 _PENDING_HEADING = "Tasks already queued (don't suggest these):"
 _LANDED_HEADING = "Landed since (check your findings against these):"
 _SAMPLED_HEADING = "Sampled files (read these too):"
@@ -521,7 +522,7 @@ class PlannerSnapshot(BaseModel):
     paused: bool = False
     next_batch: int = 1
     batches: dict[str, BatchSnapshot] = {}
-    suggested: frozenset[str] = frozenset()
+    suggested: tuple[str, ...] = ()
 
 
 class LaneSnapshot(BaseModel):
@@ -533,6 +534,13 @@ class LaneSnapshot(BaseModel):
     templates: dict[str, ReviewTemplate] = {}
     groups: dict[str, ReviewGroup] = {}
     severities: dict[str, Severity] = {}
+
+
+def remember_titles(kept: Sequence[str], titles: Iterable[str]) -> tuple[str, ...]:
+    """The ``ACCEPTED_TITLES_LIMIT`` newest of ``kept`` and then ``titles``, oldest first; a title
+    seen again counts from its latest place."""
+    newest_first = dict.fromkeys(reversed((*kept, *titles)))
+    return tuple(reversed(tuple(newest_first)[:ACCEPTED_TITLES_LIMIT]))
 
 
 def _always() -> bool:
@@ -551,14 +559,14 @@ class ReviewPlanner:
         self.knowledge = KnowledgeCount()
         self._next_batch = 1
         self._open: dict[str, BatchSnapshot] = {}
-        self._accepted_titles: set[str] = set()
+        self._accepted_titles: tuple[str, ...] = ()
 
     def snapshot(self) -> PlannerSnapshot:
         return PlannerSnapshot(
             paused=self.paused,
             next_batch=self._next_batch,
             batches=dict(self._open),
-            suggested=frozenset(self._accepted_titles),
+            suggested=self._accepted_titles,
         )
 
     def restore(self, snapshot: PlannerSnapshot) -> None:
@@ -566,7 +574,7 @@ class ReviewPlanner:
         self.paused = snapshot.paused
         self._next_batch = snapshot.next_batch
         self._open = dict(snapshot.batches)
-        self._accepted_titles = set(snapshot.suggested)
+        self._accepted_titles = remember_titles((), snapshot.suggested)
 
     @property
     def super_count(self) -> SuperReviewCount:
@@ -619,7 +627,7 @@ class ReviewPlanner:
         tasks = self._open[batch].tasks
         self._open[batch] = self._open[batch].model_copy(update={"tasks": (*tasks, task_id)})
         if title is not None:
-            self._accepted_titles.add(_normalized(title))
+            self._accepted_titles = remember_titles(self._accepted_titles, (_normalized(title),))
 
     def review_ended(self, batch_id: str) -> ReviewJob | None:
         """A batch the review suggested nothing into is closed."""

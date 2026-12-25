@@ -84,10 +84,10 @@ def from_disk(record: SessionRecord) -> SessionRecord:
 
 async def test_a_saved_sessions_reviews_remember_what_they_suggested() -> None:
     crashing, kept = await suggesting()
-    assert read_reviews(kept).planner.suggested == frozenset({"add tests"})
+    assert read_reviews(kept).planner.suggested == ("add tests",)
     record = from_disk(kept.last)
     assert record.reviews is not None
-    assert record.reviews.planner.suggested == frozenset({"add tests"})
+    assert record.reviews.planner.suggested == ("add tests",)
     await crashing.close()
 
 
@@ -120,7 +120,7 @@ async def test_an_opened_session_keeps_what_its_review_reviewed_and_its_commit()
 
 
 async def test_an_opened_session_refuses_what_an_earlier_review_suggested() -> None:
-    remembered = PlannerSnapshot(next_batch=2, suggested=frozenset({"add tests"}))
+    remembered = PlannerSnapshot(next_batch=2, suggested=("add tests",))
     snapshot = LaneSnapshot(planner=remembered)
     store = store_with(saved("auth", task("1", "coder", "pending"), reviews=snapshot))
     session, launcher = switching(store, claims_done)

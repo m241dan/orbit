@@ -5,6 +5,7 @@ import pytest
 from orbit.agent.domain.knowledge import Concept
 from orbit.agent.domain.review_sample import Choose
 from orbit.agent.domain.reviews import (
+    ACCEPTED_TITLES_LIMIT,
     DIFF_LIMIT,
     FILES_LIMIT,
     LANDED_LIMIT,
@@ -240,7 +241,7 @@ def test_a_fix_joining_a_batch_is_not_remembered_as_a_suggestion() -> None:
     reviews = planner()
     batch = reviews.open_batch(ReviewJob(commits=("a",), round=0, kind=CommitReview()))
     reviews.added(batch, "3")
-    assert reviews.snapshot().suggested == frozenset()
+    assert reviews.snapshot().suggested == ()
 
 
 def test_a_closed_batch_and_the_cap_are_refused_before_a_repeat() -> None:
@@ -885,7 +886,7 @@ def test_a_snapshot_holds_the_planners_session_state() -> None:
 
 def test_a_snapshot_survives_json_and_restores_the_same_state() -> None:
     reviews = busy()
-    assert reviews.snapshot().suggested == frozenset({"tidy imports"})
+    assert reviews.snapshot().suggested == ("tidy imports",)
     assert restored(reviews.snapshot()).snapshot() == reviews.snapshot()
 
 
@@ -897,7 +898,59 @@ def test_a_restored_planner_remembers_the_suggestions_made_before() -> None:
 
 def test_a_snapshot_saved_before_suggestions_were_remembered_still_loads() -> None:
     saved = {"paused": False, "next_batch": 2, "batches": {}}
-    assert PlannerSnapshot.model_validate(saved).suggested == frozenset()
+    assert PlannerSnapshot.model_validate(saved).suggested == ()
+
+
+def accepting(count: int) -> ReviewPlanner:
+    reviews = planner(cap=count)
+    batch = reviews.open_batch(ReviewJob(commits=("a",), round=0, kind=CommitReview()))
+    for number in range(count):
+        reviews.added(batch, str(number), f"Title {number}")
+    return reviews
+
+
+def test_past_the_limit_a_snapshot_holds_only_the_newest_accepted_titles() -> None:
+    reviews = accepting(ACCEPTED_TITLES_LIMIT + 3)
+    newest = tuple(f"title {n}" for n in range(3, ACCEPTED_TITLES_LIMIT + 3))
+    assert reviews.snapshot().suggested == newest
+
+
+def test_a_title_within_the_limit_is_still_refused_as_an_earlier_suggestion() -> None:
+    reviews = accepting(ACCEPTED_TITLES_LIMIT + 3)
+    batch = reviews.open_batch(ReviewJob(commits=("b",), round=0, kind=CommitReview()))
+    refusal = reviews.refusal(batch, "Title 3", ())
+    assert refusal == "An earlier review already suggested that."
+
+
+def test_the_oldest_title_dropped_past_the_limit_is_accepted_again() -> None:
+    reviews = accepting(ACCEPTED_TITLES_LIMIT + 3)
+    batch = reviews.open_batch(ReviewJob(commits=("b",), round=0, kind=CommitReview()))
+    assert reviews.refusal(batch, "Title 0", ()) is None
+
+
+def test_a_title_accepted_again_counts_as_the_newest() -> None:
+    reviews = accepting(2)
+    reviews.added("batch-1", "9", "TITLE 0")
+    assert reviews.snapshot().suggested == ("title 1", "title 0")
+
+
+def test_a_bounded_snapshot_survives_json_and_restores_the_same_titles() -> None:
+    reviews = accepting(ACCEPTED_TITLES_LIMIT + 3)
+    assert restored(reviews.snapshot()).snapshot().suggested == reviews.snapshot().suggested
+
+
+def test_restoring_more_titles_than_the_limit_keeps_the_newest() -> None:
+    saved = tuple(f"title {n}" for n in range(ACCEPTED_TITLES_LIMIT + 1))
+    again = restored(PlannerSnapshot(suggested=saved))
+    assert again.snapshot().suggested == saved[1:]
+
+
+def test_a_snapshot_saved_as_an_unordered_set_of_titles_restores_them() -> None:
+    saved = {"paused": False, "next_batch": 2, "batches": {}, "suggested": ["add tests"]}
+    reviews = planner()
+    reviews.restore(PlannerSnapshot.model_validate(saved))
+    batch = reviews.open_batch(ReviewJob(commits=("b",), round=0, kind=CommitReview()))
+    assert reviews.refusal(batch, "Add tests", ()) == "An earlier review already suggested that."
 
 
 def test_a_batch_whose_last_task_lands_is_due_at_once() -> None:
