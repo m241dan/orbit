@@ -219,3 +219,54 @@ async def test_close_ends_while_an_ended_members_done_callbacks_have_yet_to_run(
     await crew.close()
 
     assert len(crew) == 0
+
+
+async def test_run_returns_its_works_result() -> None:
+    crew = Crew()
+
+    async def work() -> int:
+        return 42
+
+    assert await crew.run(work()) == 42
+    await settle()
+    assert len(crew) == 0
+
+
+async def test_run_raises_its_works_error_reporting_nothing() -> None:
+    failures = record_failures()
+    crew = Crew()
+    error = OSError("broken")
+    member = Member(error=error)
+    member.gate.set()
+
+    try:
+        await crew.run(member())
+    except OSError as raised:
+        assert raised is error
+    else:
+        raise AssertionError("run raised nothing")
+    await settle()
+    assert failures == []
+
+
+async def test_close_cancels_work_being_run() -> None:
+    crew = Crew()
+    member = Member()
+    running = asyncio.create_task(crew.run(member()))
+    await settle()
+
+    await crew.close()
+    await asyncio.wait({running})
+
+    assert member.ended and running.cancelled()
+
+
+async def test_run_after_close_is_cancelled_before_the_work_runs() -> None:
+    crew = Crew()
+    await crew.close()
+    member = Member()
+
+    running = asyncio.create_task(crew.run(member()))
+    await asyncio.wait({running})
+
+    assert running.cancelled() and not member.ran

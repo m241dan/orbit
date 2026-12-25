@@ -1,5 +1,4 @@
 import asyncio
-from collections.abc import Coroutine
 from contextlib import AbstractContextManager, nullcontext, suppress
 from dataclasses import dataclass
 from typing import Any, Literal, assert_never
@@ -116,7 +115,8 @@ from orbit.agent.domain.verification import (
     word_not_called_for,
     word_pass_reply,
 )
-from orbit.execution.cancelling import cancelling, stop, stop_all
+from orbit.execution.cancelling import cancelling, stop
+from orbit.execution.crew import Crew
 from orbit.protocol import (
     AGENT_FAILED,
     NOT_CONFIGURED,
@@ -224,7 +224,7 @@ class AgentRun:
         self._stream_task: asyncio.Task[None] | None = None
         self._inbox: asyncio.Queue[_Claim | _Proposed | _Exit | Wake] = asyncio.Queue()
         self._step_lock = asyncio.Lock()
-        self._checks_in_flight: set[asyncio.Task[Any]] = set()
+        self._checks_in_flight = Crew()
         self._failure: Failure | None = None
         self._always_killed: Killed | None = None
         self._tree_at_start: Tree = NotTaken()
@@ -419,7 +419,7 @@ class AgentRun:
                 await self._take_proposal(item)
 
     async def _end_checks(self) -> None:
-        await stop_all(self._checks_in_flight)
+        await self._checks_in_flight.close()
 
     def _drain(self) -> None:
         while not self._inbox.empty():
@@ -578,19 +578,12 @@ class AgentRun:
             return unknown_step(tuple(steps))
         return self._work.request_check()
 
-    async def _run_owned[T](self, check: Coroutine[Any, Any, T]) -> T:
-        """The result of ``check``, run in a task the run stops if it ends first."""
-        task = asyncio.create_task(check)
-        self._checks_in_flight.add(task)
-        task.add_done_callback(self._checks_in_flight.discard)
-        return await task
-
     async def _answer_pass(self, ticket: CheckTicket) -> Reply:
         """The result of running every step verification would pick now, in order, up to the
         first that doesn't pass; ``ticket`` takes every run made, or is retired if the pass is
         stopped."""
         try:
-            passed = await self._run_owned(self._run_pass(current_span()))
+            passed = await self._checks_in_flight.run(self._run_pass(current_span()))
         except asyncio.CancelledError:
             self._run_window.retire(ticket)
             if cancelling():
@@ -618,7 +611,7 @@ class AgentRun:
     async def _checked(self, step: VerificationStep, ticket: CheckTicket) -> Reply:
         """The result of running ``step``, in a task the run stops if it ends first."""
         try:
-            checked = await self._run_owned(self._run_one(step, current_span()))
+            checked = await self._checks_in_flight.run(self._run_one(step, current_span()))
         except asyncio.CancelledError:
             if cancelling():
                 self._run_window.retire(ticket)

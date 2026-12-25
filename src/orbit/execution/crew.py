@@ -28,6 +28,13 @@ class Crew:
         assert task is not None
         self._hold(task)
 
+    async def run[T](self, work: Coroutine[Any, Any, T]) -> T:
+        """The result of ``work``, run as a task of its own till it ends, its error left to the
+        caller; closing cancels it, and once closed it is cancelled at once."""
+        task = asyncio.create_task(work)
+        self._hold(task)
+        return await task
+
     async def close(self) -> None:
         """Stop every task and wait for them all to end, those joining meanwhile included."""
         self._closed = True

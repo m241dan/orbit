@@ -58,10 +58,12 @@ allowed with their reasons.
 - `crew`: `Crew` owns many tasks, each forgotten as it ends, a failure ending only itself:
   `start(work)` runs work as a task of its own, its error going to the event loop's exception
   handler, and `track()` owns the task running now, such as a server's handler for one client,
-  its error left to the server. `close` stops and awaits them all, one joining meanwhile
+  its error left to the server, and `run(work)` runs work as a task of its own and returns its
+  result, its error left to the caller. `close` stops and awaits them all, one joining meanwhile
   included, and any joining once closed is cancelled at once. The egress proxy's and the
   runner's servers and the web relay own their clients through one, and the proxy's
-  `RefusalReporter` its reports.
+  `RefusalReporter` its reports, and `AgentRun` runs its `run_check` calls through one, closed
+  as the run ends.
 - `racing`: `read_next_before(items, pending)`, the next item of an async iterator, or `None` once
   the items end or `pending` settles first, an item already queued by then still coming through;
   the read that loses is stopped, as the Kiro ACP runner reads notifications until a request's
