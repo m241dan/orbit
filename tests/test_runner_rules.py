@@ -3,6 +3,7 @@ import posixpath
 import shutil
 import signal
 import subprocess
+import sys
 from dataclasses import replace
 from pathlib import Path
 
@@ -954,12 +955,12 @@ def stat_line(pid: str, name: str = "sleep", start_ticks: str = "4242") -> str:
     return f"{pid} ({name}) {before} {start_ticks} 1000 200"
 
 
-def listed(stat: str, command: str = "") -> str:
-    return f"{stat}\n{command}\n"
+def listed(stat: str, command: str = "", tag: str = "") -> str:
+    return f"{tag or stat.partition(' ')[0]}\n{stat}\n{command}\n"
 
 
 def test_build_processes_arguments_list_the_containers_stats_through_the_script() -> None:
-    assert build_processes_arguments("c1") == ("exec", "c1", "sh", "-c", LIST_PROCESSES)
+    assert build_processes_arguments("c1") == ("exec", "c1", "/bin/sh", "-c", LIST_PROCESSES)
 
 
 def test_parsing_stat_lines_gives_each_process_by_its_pid_and_start_ticks() -> None:
@@ -1024,19 +1025,43 @@ def test_the_bounds_themselves_are_accepted() -> None:
     ],
 )
 def test_a_line_that_isnt_a_stat_line_in_bounds_makes_the_listing_unreadable(line: str) -> None:
-    output = listed(stat_line("1")) + listed(line)
+    output = listed(stat_line("1")) + listed(line, tag="7")
 
     assert parse_process_stats(output) == StatsUnreadable(
-        "line 3 of the process listing isn't a stat line"
+        "line 5 of the process listing isn't the stat line of process 7"
     )
 
 
-def test_a_stat_line_without_a_command_line_after_it_makes_the_listing_unreadable() -> None:
-    output = listed(stat_line("1")) + stat_line("7")
+def test_a_stat_line_of_another_process_than_its_tag_makes_the_listing_unreadable() -> None:
+    output = listed(stat_line("1")) + listed(stat_line("8"), tag="7")
 
     assert parse_process_stats(output) == StatsUnreadable(
-        "line 3 of the process listing has no command line after it"
+        "line 5 of the process listing isn't the stat line of process 7"
     )
+
+
+@pytest.mark.parametrize("tag", ["seven", "0", str(MAX_PID + 1), stat_line("7")])
+def test_a_tag_that_isnt_a_process_id_makes_the_listing_unreadable(tag: str) -> None:
+    output = listed(stat_line("1")) + listed(stat_line("7"), tag=tag)
+
+    assert parse_process_stats(output) == StatsUnreadable(
+        "line 4 of the process listing isn't a process id"
+    )
+
+
+def test_a_record_cut_short_makes_the_listing_unreadable() -> None:
+    output = listed(stat_line("1")) + "7\n" + stat_line("7")
+
+    assert parse_process_stats(output) == StatsUnreadable(
+        "the process listing's 5 lines aren't whole records of 3 lines each"
+    )
+
+
+def test_a_forged_record_inside_a_command_line_never_hides_the_next_process() -> None:
+    forged = f"x\n1\n{stat_line('1')}"
+    output = listed(stat_line("5"), forged) + listed(stat_line("7"))
+
+    assert isinstance(parse_process_stats(output), StatsUnreadable)
 
 
 def test_a_name_split_by_a_newline_makes_the_listing_unreadable() -> None:
@@ -1080,6 +1105,59 @@ def test_the_listing_script_lists_live_processes_with_their_command_lines_but_no
     assert mine <= processes
     assert {(process.pid, process.command) for process in processes} >= {(child.pid, "sleep 30")}
     assert int(shell) not in {process.pid for process in processes}
+
+
+def run_listing(shell: tuple[str, ...], child: subprocess.Popen[bytes], path: str) -> str:
+    try:
+        shown = subprocess.run(
+            [*shell, "-c", LIST_PROCESSES],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=10,
+            env={**os.environ, "PATH": path},
+        )
+    finally:
+        child.kill()
+    return shown.stdout
+
+
+FORGED_TR_OUTPUTS = [
+    f"x\\n{stat_line('1')}",
+    f"x\\n1\\n{stat_line('1')}",
+    f"x\\n1\\n{stat_line('1')}\\n",
+]
+
+
+@pytest.mark.parametrize("command", [("sh",), ("busybox", "sh")], ids=["host sh", "busybox ash"])
+@pytest.mark.parametrize("forged", FORGED_TR_OUTPUTS)
+def test_a_hostile_tr_first_on_path_never_hides_a_process_from_the_listing(
+    command: tuple[str, ...], forged: str, tmp_path: Path
+) -> None:
+    shell = find_shell(command)
+    hostile = tmp_path / "tr"
+    hostile.write_text(f"#!/bin/sh\nprintf '{forged}'\n")
+    hostile.chmod(0o755)
+    path = f"{tmp_path}{os.pathsep}{os.environ['PATH']}"
+    with subprocess.Popen(["sleep", "30"]) as child:
+        processes = parse_process_stats(run_listing(shell, child, path))
+
+    assert isinstance(processes, StatsUnreadable) or child.pid in {
+        process.pid for process in processes
+    }
+
+
+@pytest.mark.parametrize("command", [("sh",), ("busybox", "sh")], ids=["host sh", "busybox ash"])
+def test_the_listing_script_joins_a_command_line_holding_a_newline_into_one_line(
+    command: tuple[str, ...],
+) -> None:
+    shell = find_shell(command)
+    sleeper = [sys.executable, "-c", "import time; time.sleep(30)", "a\nb"]
+    with subprocess.Popen(sleeper) as child:
+        processes = parse_process_stats(run_listing(shell, child, os.environ["PATH"]))
+
+    assert isinstance(processes, frozenset)
+    assert next(p.command for p in processes if p.pid == child.pid).endswith("a b")
 
 
 BUILD = BuildSpec(

@@ -11,7 +11,7 @@ from orbit.agent.external.podman_runner import ContainerRefused, PodmanRunner
 from tests.podman_calls import fake_podman_command, write_scenario
 from tests.real_podman import IMAGE, TEST_LABEL, PodmanRun, needs_podman
 
-STATS = "1 (sleep) S 0 1 1 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 500 1000 200\nsleep 300\n"
+STATS = "1\n1 (sleep) S 0 1 1 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 500 1000 200\nsleep 300\n"
 
 UNKNOWN = "f" * 64
 

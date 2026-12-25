@@ -525,8 +525,10 @@ async def test_stop_removes_the_runners_container(tmp_path: Path) -> None:
 
 
 STATS = (
+    "1\n"
     "1 (catatonit) S 0 1 1 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 500 1000 200\n"
     "/catatonit -P\n"
+    "9\n"
     "9 (sleep) S 1 1 1 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 900 1000 200\n"
     "sleep 300\n"
 )
@@ -547,9 +549,9 @@ async def test_processes_of_the_runners_container_are_parsed_from_its_stats(
 
 
 async def test_processes_printing_what_isnt_a_listing_of_processes_fails(tmp_path: Path) -> None:
-    runner, _ = make_runner(tmp_path, {"ps": listing(OWN), "exec": {"stdout": "oops\n\n"}})
+    runner, _ = make_runner(tmp_path, {"ps": listing(OWN), "exec": {"stdout": "oops\n\n\n"}})
 
-    with pytest.raises(PodmanFailed, match="line 1 of the process listing isn't a stat line"):
+    with pytest.raises(PodmanFailed, match="line 1 of the process listing isn't a process id"):
         await runner.list_processes("own")
 
 

@@ -274,8 +274,10 @@ async def test_list_answers_the_runners_containers_from_ps(tmp_path: Path) -> No
 
 async def test_processes_answers_the_containers_processes_by_pid(tmp_path: Path) -> None:
     stats = (
+        "9\n"
         "9 (sleep) S 1 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 900 1000 200\n"
         "sleep 300\n"
+        "1\n"
         "1 (catatonit) S 0 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 500 1000 200\n"
         "\n"
     )

@@ -338,7 +338,7 @@ async def test_stopping_another_runners_container_fails_as_refused(tmp_path: Pat
 
 
 async def test_processes_returns_the_containers_processes(tmp_path: Path) -> None:
-    stats = "9 (sleep) S 1 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 900 1000 200\nsleep 300\n"
+    stats = "9\n9 (sleep) S 1 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 900 1000 200\nsleep 300\n"
     runner, _ = make_runner(tmp_path, {"exec": {"stdout": stats}})
     socket_path = tmp_path / "r.sock"
 

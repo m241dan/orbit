@@ -781,10 +781,15 @@ IMAGE_NOT_KNOWN_MESSAGE = "image not known"
 
 LIST_PROCESSES = (
     'for stat in /proc/[0-9]*/stat; do [ "$stat" = "/proc/$$/stat" ] ||'
-    ' { read -r line < "$stat" && printf "%s\\n" "$line"'
-    ' && { tr "\\000\\n" "  " < "${stat%stat}cmdline" || :; } && printf "\\n"; }'
+    ' { read -r line < "$stat" && pid="${stat#/proc/}"'
+    ' && printf "%s\\n%s\\n" "${pid%/stat}" "$line"'
+    ' && { command -p tr "\\000\\n" "  " < "${stat%stat}cmdline" || :; } && printf "\\n"; }'
     " 2>/dev/null; done; :"
 )
+
+LISTING_SHELL = "/bin/sh"
+
+RECORD_LINES = 3
 
 STAT_START_FIELD = 22 - 3
 
@@ -796,7 +801,7 @@ MAX_COMMAND_LENGTH = 1024
 
 
 def build_processes_arguments(container_id: str) -> tuple[str, ...]:
-    return ("exec", container_id, "sh", "-c", LIST_PROCESSES)
+    return ("exec", container_id, LISTING_SHELL, "-c", LIST_PROCESSES)
 
 
 @dataclass(frozen=True)
@@ -806,18 +811,41 @@ class StatsUnreadable:
 
 def parse_process_stats(output: str) -> frozenset[ProcessIdentity] | StatsUnreadable:
     lines = _split_listing(output)
-    if len(lines) % 2:
+    if len(lines) % RECORD_LINES:
         return StatsUnreadable(
-            f"line {len(lines)} of the process listing has no command line after it"
+            f"the process listing's {len(lines)} lines aren't whole records"
+            f" of {RECORD_LINES} lines each"
         )
-    identities = [
-        _parse_stat(stat, command_line)
-        for stat, command_line in zip(lines[::2], lines[1::2], strict=True)
-    ]
-    if None not in identities:
-        return frozenset(identity for identity in identities if identity is not None)
-    number = 2 * identities.index(None) + 1
-    return StatsUnreadable(f"line {number} of the process listing isn't a stat line")
+    return _collect_records(
+        [
+            _parse_record(lines[start : start + RECORD_LINES], start + 1)
+            for start in range(0, len(lines), RECORD_LINES)
+        ]
+    )
+
+
+def _collect_records(
+    records: Sequence[ProcessIdentity | StatsUnreadable],
+) -> frozenset[ProcessIdentity] | StatsUnreadable:
+    refusals = [record for record in records if isinstance(record, StatsUnreadable)]
+    return (
+        refusals[0]
+        if refusals
+        else frozenset(record for record in records if isinstance(record, ProcessIdentity))
+    )
+
+
+def _parse_record(record: Sequence[str], number: int) -> ProcessIdentity | StatsUnreadable:
+    tag, stat, command_line = record
+    pid = _parse_bounded(tag, 1, MAX_PID)
+    if pid is None:
+        return StatsUnreadable(f"line {number} of the process listing isn't a process id")
+    identity = _parse_stat(stat, command_line)
+    if identity is None or identity.pid != pid:
+        return StatsUnreadable(
+            f"line {number + 1} of the process listing isn't the stat line of process {pid}"
+        )
+    return identity
 
 
 def _split_listing(output: str) -> list[str]:
