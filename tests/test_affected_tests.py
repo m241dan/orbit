@@ -212,11 +212,15 @@ def test_no_spawner_is_picked_when_only_a_file_a_test_reads_changes() -> None:
 
 CONFTEST_TREE = build_tree(
     {
-        "tests.conftest": frozenset({"tests.tmp_paths"}),
+        "tests.conftest": frozenset({"tests.tmp_paths", "orbit.a"}),
         "tests.tmp_paths": frozenset(),
-        "tests.plugin": frozenset({"tests.plugin_helper"}),
+        "tests.plugin": frozenset({"tests.plugin_helper", "orbit.p"}),
         "tests.plugin_helper": frozenset(),
         "tests.test_a": frozenset({"tests.tmp_paths"}),
+        "tests.test_b": frozenset({"orbit.a", "tests.helper"}),
+        "tests.helper": frozenset(),
+        "orbit.a": frozenset(),
+        "orbit.p": frozenset(),
     },
     plugins=frozenset({"tests.plugin"}),
 )
@@ -229,6 +233,24 @@ def test_a_module_conftest_uses_changing_runs_everything(path: str) -> None:
     assert pick_tests(change(path), CONFTEST_TREE) == RunAll(
         f"{path} changed, which tests/conftest.py uses"
     )
+
+
+def test_an_orbit_module_conftest_imports_changing_picks_its_importers_rather_than_everything() -> (
+    None
+):
+    assert find_picked(pick_tests(change("src/orbit/a.py"), CONFTEST_TREE)) == {
+        "tests/test_b.py": ("imports orbit.a",)
+    }
+
+
+def test_an_orbit_module_a_plugin_imports_changing_picks_nothing_rather_than_everything() -> None:
+    assert pick_tests(change("src/orbit/p.py"), CONFTEST_TREE) == RunNone()
+
+
+def test_a_helper_conftest_doesn_t_reach_changing_picks_only_its_importers() -> None:
+    assert find_picked(pick_tests(change("tests/helper.py"), CONFTEST_TREE)) == {
+        "tests/test_b.py": ("imports tests.helper",)
+    }
 
 
 SCRIPT_READING_TREE = build_tree(
