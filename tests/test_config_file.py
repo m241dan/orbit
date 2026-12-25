@@ -1343,9 +1343,18 @@ CONTAINER_PATHS = (
     "tests/runner_sockets.py",
     "tests/telemetry_helpers.py",
     "tests/waiting.py",
+    "tests/conftest.py",
+    "tests/local_runtime.py",
+    "tests/stand_ins.py",
+    "tests/tmp_paths.py",
+    "src/orbit/agent/domain/usage.py",
+    "src/orbit/agent/external/directories.py",
+    "src/orbit/agent/external/usage_api.py",
 )
 
 PODMAN_GATE = "tests/real_podman.py"
+
+PODMAN_CONFTEST = "tests/conftest.py"
 
 
 def test_orbit_verifies_itself_with_its_six_steps_quick_ones_first(config_dir: Path) -> None:
@@ -1427,6 +1436,7 @@ def test_the_unit_tests_run_for_every_path_but_the_web_apps_own(path: str, runs:
         ("docs/log.md", False),
         ("web/src/view/sessions.ts", False),
         ("tests/test_config_file.py", False),
+        ("tests/conftest.py", True),
     ],
 )
 def test_the_container_tests_run_only_for_the_code_that_runs_containers(
@@ -1485,6 +1495,14 @@ def find_unrun_modules(modules: Iterable[str], step: VerificationStep) -> list[s
     ]
 
 
+def find_unpathed_modules(modules: Iterable[str], step: VerificationStep) -> list[str]:
+    return [
+        f'{module} holds podman tests but isn\'t in the paths of "{step.name}"'
+        for module in modules
+        if not any(matches_path(glob, module) for glob in step.paths)
+    ]
+
+
 def read_container_step(root: Path, config_dir: Path) -> VerificationStep:
     steps = read_config(str(root), config_dir).verification.steps
     return next(step for step in steps if step.name == CONTAINER_TESTS)
@@ -1494,7 +1512,7 @@ def test_the_container_tests_paths_name_every_module_the_podman_tests_import_dir
     config_dir: Path,
 ) -> None:
     root = Path(__file__).parent.parent
-    importers = (*find_podman_modules(root), PODMAN_GATE)
+    importers = (*find_podman_modules(root), PODMAN_GATE, PODMAN_CONFTEST)
     imports = {importer: read_direct_imports(root, importer) for importer in importers}
     assert find_unpathed_imports(root, imports, read_container_step(root, config_dir)) == []
 
@@ -1506,6 +1524,15 @@ def test_the_container_tests_command_names_every_module_holding_podman_tests(
     modules = find_podman_modules(root)
     assert "tests/test_podman_real.py" in modules
     assert find_unrun_modules(modules, read_container_step(root, config_dir)) == []
+
+
+def test_the_container_tests_paths_name_every_module_holding_podman_tests(
+    config_dir: Path,
+) -> None:
+    root = Path(__file__).parent.parent
+    modules = find_podman_modules(root)
+    assert "tests/test_podman_real.py" in modules
+    assert find_unpathed_modules(modules, read_container_step(root, config_dir)) == []
 
 
 def test_a_podman_test_importing_a_module_no_path_names_is_told_with_its_importer() -> None:
@@ -1529,6 +1556,16 @@ def test_a_podman_test_importing_a_module_no_path_names_is_told_with_its_importe
     ]
 
 
+def test_a_module_conftest_imports_that_no_path_names_is_told_with_conftest_as_importer() -> None:
+    root = Path(__file__).parent.parent
+    step = VerificationStep(name=CONTAINER_TESTS, command=("true",), paths=("tests/conftest.py",))
+    imports = {PODMAN_CONFTEST: ["tests.tmp_paths", "tests.tmp_paths.clear_tmp_path", "pytest"]}
+    assert find_unpathed_imports(root, imports, step) == [
+        "tests.tmp_paths, which tests/conftest.py imports, isn't in the paths of"
+        ' "Container tests (real Podman)"'
+    ]
+
+
 @pytest.mark.parametrize(
     ("source", "marked"),
     [
@@ -1548,6 +1585,17 @@ def test_a_module_holding_podman_tests_left_out_of_the_command_is_named() -> Non
     modules = ["tests/test_podman_real.py", "tests/test_made_up_real.py"]
     assert find_unrun_modules(modules, step) == [
         "tests/test_made_up_real.py holds podman tests but isn't in the command of"
+        ' "Container tests (real Podman)"'
+    ]
+
+
+def test_a_module_holding_podman_tests_left_out_of_the_paths_is_named() -> None:
+    step = VerificationStep(
+        name=CONTAINER_TESTS, command=("true",), paths=("tests/test_*_real.py",)
+    )
+    modules = ["tests/test_podman_real.py", "tests/test_run_mounts.py"]
+    assert find_unpathed_modules(modules, step) == [
+        "tests/test_run_mounts.py holds podman tests but isn't in the paths of"
         ' "Container tests (real Podman)"'
     ]
 

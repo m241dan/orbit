@@ -345,10 +345,11 @@ sees all it has to fix at once:
     workers. It doesn't narrow, and runs only for changes its `paths` name, wide on purpose: name
     patterns under `src/` for the container, runner, Podman, habitat, egress, gateway, runtime,
     mount and checkout code, `deploy/**`, `.orbit/**`, `pyproject.toml`, `uv.lock`, the script, the
-    `podman` test modules and their helpers, and single files for the other modules they import.
-    `tests/test_config_file.py` holds its `paths` to every `orbit` and `tests` module that a
-    `podman` test module or `tests/real_podman.py` imports directly, and its command to every test
-    module marking tests `podman`, so a new import or module fails until it is listed.
+    `podman` test modules and their helpers, `tests/conftest.py`, and single files for the other
+    modules they import. `tests/test_config_file.py` holds its `paths` to every test module marking
+    tests `podman` and every `orbit` and `tests` module that such a module, `tests/real_podman.py`
+    or `tests/conftest.py` imports directly, and its command to every test module marking tests
+    `podman`, so a new import or module fails until it is listed.
 5. Web tests with 100% coverage: `npm --prefix web run test`
 6. Web browser tests (Playwright): `npm --prefix web run e2e`, the web app's browser journeys in
     headless Chromium, which needs Chromium's system libraries on the checking machine (see

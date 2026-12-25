@@ -84,8 +84,9 @@ paths = [
 # gives check containers with [habitat] test_podman, on 4 workers and without coverage; the script
 # fails, naming what's missing, when the test Podman isn't there. It runs only for changes to the
 # code that runs containers, its paths named wide on purpose. tests/test_config_file.py holds the
-# paths to every orbit and tests module the podman tests import directly, and the command to every
-# test module holding podman tests.
+# paths to every test module holding podman tests and every orbit and tests module they, the
+# podman gate and tests/conftest.py import directly, and the command to every test module holding
+# podman tests.
 [[verification.steps]]
 name = "Container tests (real Podman)"
 command = [
@@ -123,6 +124,9 @@ paths = [
     "tests/test_*_real.py", "tests/test_container_ownership.py", "tests/real_podman.py",
     "tests/agent_fakes.py", "tests/gateway_images.py", "tests/git_repo.py", "tests/podman_calls.py",
     "tests/runner_sockets.py", "tests/telemetry_helpers.py", "tests/waiting.py",
+    "tests/conftest.py", "tests/local_runtime.py", "tests/stand_ins.py", "tests/tmp_paths.py",
+    "src/orbit/agent/domain/usage.py", "src/orbit/agent/external/directories.py",
+    "src/orbit/agent/external/usage_api.py",
 ]
 
 # The web app's Vitest tests, on at most 4 workers, with 100% coverage of web/src.
