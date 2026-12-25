@@ -54,6 +54,7 @@ from orbit.protocol import (
 from orbit.wording import strip_controls
 from tests.agent_fakes import PLANE_PARTS
 from tests.driving_script import LAUNCHER, SKILL, Driven, main
+from tests.loop_quiet import quiet_within
 from tests.overview_fakes import (
     REPOSITORY,
     SESSION,
@@ -387,8 +388,11 @@ async def test_watch_says_what_happens_and_ends_once_the_session_stays_idle() ->
 
 async def test_watch_goes_on_when_the_session_works_again_within_the_quiet_time() -> None:
     driven = Driven()
-    driven.tell_once_attached(paused(None), Notice(message="Next phase."), STOPPED)
-    assert await driven.run("watch", "project", "--quiet", "0.1") == DONE
+    watching = asyncio.ensure_future(driven.run("watch", "project", "--quiet", "30"))
+    assert await quiet_within(1)
+    for event in (paused(None), Notice(message="Next phase."), HELD):
+        driven.connection.tell(event)
+    assert await watching == ATTENTION
     assert "notice: Next phase." in driven.said
 
 
