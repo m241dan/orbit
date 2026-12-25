@@ -69,6 +69,14 @@ class SizedEvent:
     size: int
 
 
+@dataclass(frozen=True)
+class EncodedEvent:
+    """The ``text`` an envelope is logged as, and its ``size``, the UTF-8 length of ``text``."""
+
+    text: str
+    size: int
+
+
 type Found = SizedEvent | EventEnvelope
 
 
@@ -121,8 +129,13 @@ def in_order(envelopes: Sequence[EventEnvelope]) -> list[EventEnvelope]:
     return [by_seq[seq] for seq in sorted(by_seq)]
 
 
+def encode_event(envelope: EventEnvelope) -> EncodedEvent:
+    text = encode(envelope)
+    return EncodedEvent(text, len(text.encode()))
+
+
 def measure_event(envelope: EventEnvelope) -> int:
-    return len(encode(envelope).encode())
+    return encode_event(envelope).size
 
 
 def keep_newest(

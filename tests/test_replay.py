@@ -12,6 +12,7 @@ from orbit.agent.domain.replay import (
     PageLimit,
     SizedEvent,
     can_replay,
+    encode_event,
     find_paged_role,
     find_role_agent_ids,
     in_order,
@@ -35,6 +36,7 @@ from orbit.protocol import (
     SessionStateChanged,
     Snapshot,
     Welcome,
+    encode,
 )
 from orbit.wording import NO_STEPS_NOTE
 from tests.agent_fakes import (
@@ -155,6 +157,13 @@ def test_a_session_with_nothing_logged_gets_its_first_seq_from_its_pending() -> 
 
 def test_envelopes_in_order_are_by_seq_each_once() -> None:
     assert in_order([notice(3, OPEN), notice(1, OPEN), notice(3, OPEN)]) == notices(1, 4)[::2]
+
+
+def test_an_encoded_event_is_its_json_sized_in_utf8_bytes() -> None:
+    envelope = notice(1, OPEN)
+    encoded = encode_event(envelope)
+    assert encoded.text == encode(envelope)
+    assert encoded.size == len(encode(envelope).encode()) == measure_event(envelope)
 
 
 def test_the_newest_kept_are_the_last_up_to_the_count() -> None:

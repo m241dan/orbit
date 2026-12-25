@@ -2,7 +2,7 @@ import sqlite3
 
 import pytest
 
-from orbit.agent.domain.replay import LogBounds, LogPage, PageLimit, SizedEvent
+from orbit.agent.domain.replay import LogBounds, LogPage, PageLimit, SizedEvent, measure_event
 from orbit.agent.external import sqlite_log
 from orbit.agent.external.sqlite_log import PageAsked
 from orbit.agent.external.sqlite_schema import transaction
@@ -61,6 +61,12 @@ def test_before_and_after_read_around_a_seq(connection: sqlite3.Connection) -> N
         sqlite_log.read_events_before(connection, WORKSPACE, "a", PageAsked(3, by_count(2)))
     ) == LogPage((notice(1), notice(2)))
     assert sqlite_log.read_events_after(connection, WORKSPACE, "a", 3) == [notice(4), notice(5)]
+
+
+def test_an_events_logged_size_is_its_measure(connection: sqlite3.Connection) -> None:
+    sqlite_log.append(connection, WORKSPACE, "a", [notice(1)])
+    row = connection.execute("SELECT size FROM events WHERE seq = 1").fetchone()
+    assert row[0] == measure_event(notice(1))
 
 
 def test_events_read_come_with_the_size_logged_for_them(connection: sqlite3.Connection) -> None:

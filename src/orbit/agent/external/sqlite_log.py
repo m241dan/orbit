@@ -5,12 +5,14 @@ from dataclasses import dataclass
 
 from orbit.agent.domain.replay import (
     ROLE_NAMING_FIELDS,
+    EncodedEvent,
     LogBounds,
     LogPage,
     Newest,
     PagedRole,
     PageLimit,
     SizedEvent,
+    encode_event,
     take_newest,
 )
 from orbit.agent.external.sqlite_schema import transaction
@@ -28,7 +30,6 @@ from orbit.protocol import (
     ProtocolError,
     TasksChanged,
     decode_event,
-    encode,
 )
 
 type JsonRow = tuple[int, str]
@@ -166,17 +167,20 @@ def _insert_event(
     """The bytes it added, or None when the log holds the event's ``seq`` already."""
     payload = envelope.payload
     split = split_list(envelope, payload) if isinstance(payload, TasksChanged) else None
-    text = encode(envelope) if split is None else split.shell
-    size = len(text.encode())
+    encoded = encode_event(envelope) if split is None else _encode_shell(split.shell)
     row = (*key, envelope.seq)
     cursor = connection.execute(
         """INSERT INTO events (workspace_id, session_id, seq, type, json, size)
         VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING""",
-        (*row, payload.type, text, size),
+        (*row, payload.type, encoded.text, encoded.size),
     )
     if cursor.rowcount == 0:
         return None
-    return size if split is None else size + _list_versions(connection, row, split)
+    return encoded.size if split is None else encoded.size + _list_versions(connection, row, split)
+
+
+def _encode_shell(shell: str) -> EncodedEvent:
+    return EncodedEvent(shell, len(shell.encode()))
 
 
 def _list_versions(
