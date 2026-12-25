@@ -12,7 +12,7 @@ def write_whole(path: Path, text: str, mode: int | None = None) -> None:
     """Replace ``path`` only once ``text`` is whole and on disk, with ``mode``, or else the mode of
     the file it replaces. Raises ``OSError`` when it can't."""
     with replacing(path, mode) as temporary:
-        _write_synced(temporary, text)
+        _write_synced_bytes(temporary, text.encode("utf-8"))
 
 
 def write_private(path: Path, text: str) -> None:
@@ -32,12 +32,7 @@ def create_private(path: Path, text: str) -> None:
 def create_whole(path: Path, text: str, mode: int | None = None) -> None:
     """Write as :func:`write_whole` does, the first of several writers winning. Raises
     ``FileExistsError`` if there is a file already, and ``OSError`` when it can't."""
-    temporary = _create_beside(path, mode)
-    try:
-        _write_synced(temporary, text)
-        os.link(temporary, path)
-    finally:
-        temporary.unlink()
+    create_whole_bytes(path, text.encode("utf-8"), mode)
 
 
 def create_whole_bytes(path: Path, data: bytes, mode: int | None = None) -> None:
@@ -86,13 +81,6 @@ def _mode_of(path: Path) -> int | None:
         return stat.S_IMODE(path.stat().st_mode)
     except FileNotFoundError:
         return None
-
-
-def _write_synced(path: Path, text: str) -> None:
-    with path.open("w", encoding="utf-8") as file:
-        file.write(text)
-        file.flush()
-        os.fsync(file.fileno())
 
 
 def _write_synced_bytes(path: Path, data: bytes) -> None:

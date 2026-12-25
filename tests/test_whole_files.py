@@ -154,3 +154,23 @@ def test_a_private_file_that_cant_be_written_leaves_no_temporary_file(tmp_path: 
     with pytest.raises(UnicodeEncodeError):
         write_private(tmp_path / "target", "\ud800")
     assert list(tmp_path.iterdir()) == []
+
+
+def test_a_whole_file_is_written_as_utf_8(tmp_path: Path) -> None:
+    write_whole(tmp_path / "target", "café ✓")
+    assert (tmp_path / "target").read_bytes() == "café ✓".encode()
+
+
+def test_a_created_whole_file_is_written_as_utf_8(tmp_path: Path) -> None:
+    create_whole(tmp_path / "target", "café ✓")
+    assert (tmp_path / "target").read_bytes() == "café ✓".encode()
+
+
+def test_a_created_whole_file_takes_the_mode_its_given(tmp_path: Path) -> None:
+    create_whole(tmp_path / "target", "text", 0o640)
+    assert read_mode(tmp_path / "target") == 0o640
+
+
+def test_created_whole_bytes_take_the_mode_they_are_given(tmp_path: Path) -> None:
+    create_whole_bytes(tmp_path / "target", b"data", 0o604)
+    assert read_mode(tmp_path / "target") == 0o604
