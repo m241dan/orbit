@@ -36,7 +36,7 @@ from orbit.agent.domain.contract_changes import (
     write_change_request,
 )
 from orbit.agent.domain.pairs import (
-    PEER_MESSAGE_BYTES,
+    MAX_PEER_MESSAGE_BYTES,
     Contract,
     ContractRefused,
     ContractTerms,
@@ -101,7 +101,7 @@ def test_an_over_long_request_is_cut_like_mail() -> None:
 
     message = write_change_request(pairing, ChangeRequest("x" * 9000, "y"), "m1", SENT_AT)
 
-    assert len(message.text.encode()) == PEER_MESSAGE_BYTES
+    assert len(message.text.encode()) == MAX_PEER_MESSAGE_BYTES
     assert message.text.endswith("[… cut]")
 
 

@@ -21,7 +21,7 @@ REQUIRED_IDS = (
     "overview-present",
 )
 
-MAX_BYTES = 5_000_000
+MAX_OVERVIEW_BYTES = 5_000_000
 
 
 MAIN = load_main(SCRIPT)
@@ -78,7 +78,7 @@ def test_a_page_over_5_mb_fails_naming_its_size(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     text = make_page()
-    padded = make_page(body=f"<!-- {'x' * (MAX_BYTES - len(text) - 9)} -->\n")
+    padded = make_page(body=f"<!-- {'x' * (MAX_OVERVIEW_BYTES - len(text) - 9)} -->\n")
     page = write_page(tmp_path / "overview.html", padded)
     assert check(page, capsys) == (
         1,
@@ -90,7 +90,7 @@ def test_an_oversized_page_lists_its_size_before_its_html_problems(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     text = make_page(head="")
-    padded = make_page(head="", body=f"<!-- {'x' * (MAX_BYTES - len(text) - 9)} -->\n")
+    padded = make_page(head="", body=f"<!-- {'x' * (MAX_OVERVIEW_BYTES - len(text) - 9)} -->\n")
     page = write_page(tmp_path / "overview.html", padded)
     assert check(page, capsys) == (
         1,
@@ -105,7 +105,7 @@ def test_an_oversized_page_that_isnt_utf8_lists_its_size_and_its_encoding(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     text = make_page()
-    padded = make_page(body=f"<!-- {'x' * (MAX_BYTES - len(text) - 10)} -->\n")
+    padded = make_page(body=f"<!-- {'x' * (MAX_OVERVIEW_BYTES - len(text) - 10)} -->\n")
     page = tmp_path / "overview.html"
     page.write_bytes(padded.encode() + b"\xff")
     assert check(page, capsys) == (
@@ -119,9 +119,9 @@ def test_an_oversized_page_that_isnt_utf8_lists_its_size_and_its_encoding(
 
 def test_a_page_of_exactly_5_mb_passes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     text = make_page()
-    padded = make_page(body=f"<!-- {'x' * (MAX_BYTES - len(text) - 10)} -->\n")
+    padded = make_page(body=f"<!-- {'x' * (MAX_OVERVIEW_BYTES - len(text) - 10)} -->\n")
     page = write_page(tmp_path / "overview.html", padded)
-    assert page.stat().st_size == MAX_BYTES
+    assert page.stat().st_size == MAX_OVERVIEW_BYTES
     assert check(page, capsys) == (0, [])
 
 

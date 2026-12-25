@@ -8,7 +8,7 @@ from pathlib import Path
 
 DEFAULT_PATH = "docs/overview.html"
 
-MAX_BYTES = 5_000_000
+MAX_OVERVIEW_BYTES = 5_000_000
 
 REQUIRED_IDS = (
     "overview-what",
@@ -160,8 +160,8 @@ def check_page(path: Path) -> list[str]:
 
 def find_problems(data: bytes) -> list[str]:
     size = (
-        [f"is {len(data):,} bytes, over the {MAX_BYTES:,}-byte cap"]
-        if len(data) > MAX_BYTES
+        [f"is {len(data):,} bytes, over the {MAX_OVERVIEW_BYTES:,}-byte cap"]
+        if len(data) > MAX_OVERVIEW_BYTES
         else []
     )
     try:

@@ -70,8 +70,8 @@ NOT_A_CLIENT_NAME = (
 
 _DNS_LABEL = r"[A-Za-z0-9_](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?"
 _HOSTNAME = re.compile(rf"(?:\*\.)?{_DNS_LABEL}(?:\.{_DNS_LABEL})*\.?")
-_DNS_HOSTNAME_MAX_LENGTH = 253
-_X509_COMMON_NAME_MAX_BYTES = 64
+_MAX_DNS_HOSTNAME_CHARACTERS = 253
+_MAX_X509_COMMON_NAME_BYTES = 64
 _CLIENT_FILE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}(?<!-[Kk][Ee][Yy])")
 
 _CA_USAGE_STRICT_VERIFICATION_WANTS = x509.KeyUsage(
@@ -252,7 +252,7 @@ def _alternative(name: str) -> x509.GeneralName:
         return x509.IPAddress(ipaddress.ip_address(name))
     except ValueError:
         pass
-    if len(name.removesuffix(".")) > _DNS_HOSTNAME_MAX_LENGTH or not _HOSTNAME.fullmatch(name):
+    if len(name.removesuffix(".")) > _MAX_DNS_HOSTNAME_CHARACTERS or not _HOSTNAME.fullmatch(name):
         raise CertificateError(NOT_A_NAME.format(name=name))
     return x509.DNSName(name)
 
@@ -268,12 +268,12 @@ def _hash(key: PrivateKey) -> hashes.SHA256 | None:
 
 
 def _ca_name(hostname: str) -> str:
-    room = _X509_COMMON_NAME_MAX_BYTES - len("orbit CA ()")
+    room = _MAX_X509_COMMON_NAME_BYTES - len("orbit CA ()")
     return f"orbit CA ({_shortened(hostname, room)})"
 
 
 def _name(common_name: str) -> x509.Name:
-    shortened = _shortened(common_name, _X509_COMMON_NAME_MAX_BYTES)
+    shortened = _shortened(common_name, _MAX_X509_COMMON_NAME_BYTES)
     return x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, shortened)])
 
 

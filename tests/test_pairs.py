@@ -4,17 +4,17 @@ from typing import Any, get_args
 import pytest
 
 from orbit.agent.domain.pairs import (
-    ARGUMENT_BYTES,
-    COMMAND_ARGUMENTS,
-    CONTRACT_BYTES,
-    CONTRACT_SERVICES,
-    CONTRACT_STEPS,
-    CONTRACT_TEXT_BYTES,
-    PEER_MESSAGE_BYTES,
-    READY_URL_BYTES,
-    STEP_ENV_BYTES,
-    STEP_ENV_ENTRIES,
-    WORKSPACE_BYTES,
+    MAX_ARGUMENT_BYTES,
+    MAX_COMMAND_ARGUMENTS,
+    MAX_CONTRACT_BYTES,
+    MAX_CONTRACT_SERVICES,
+    MAX_CONTRACT_STEPS,
+    MAX_CONTRACT_TEXT_BYTES,
+    MAX_PEER_MESSAGE_BYTES,
+    MAX_READY_URL_BYTES,
+    MAX_STEP_ENV_BYTES,
+    MAX_STEP_ENV_ENTRIES,
+    MAX_WORKSPACE_BYTES,
     Contract,
     ContractRefused,
     ContractTerms,
@@ -101,52 +101,61 @@ def test_a_contract_of_text_alone_has_no_files_services_or_steps() -> None:
         (
             {"files": {"big": "x" * (300 * 1024)}},
             "files",
-            f"files: Value error, {len('big') + 300 * 1024} bytes are more than {CONTRACT_BYTES}",
+            f"files: Value error, {len('big') + 300 * 1024} bytes are"
+            f" more than {MAX_CONTRACT_BYTES}",
         ),
         (
-            {"files": {"p" * CONTRACT_BYTES + "q": ""}},
+            {"files": {"p" * MAX_CONTRACT_BYTES + "q": ""}},
             "files",
-            f"files: Value error, {CONTRACT_BYTES + 1} bytes are more than {CONTRACT_BYTES}",
+            f"files: Value error, {MAX_CONTRACT_BYTES + 1} bytes are"
+            f" more than {MAX_CONTRACT_BYTES}",
         ),
         (
-            {"files": {"/" + "p" * CONTRACT_BYTES: ""}},
+            {"files": {"/" + "p" * MAX_CONTRACT_BYTES: ""}},
             "files",
-            f"files: Value error, {CONTRACT_BYTES + 1} bytes are more than {CONTRACT_BYTES}",
+            f"files: Value error, {MAX_CONTRACT_BYTES + 1} bytes are"
+            f" more than {MAX_CONTRACT_BYTES}",
         ),
         (
-            {"files": {"a": "x" * (CONTRACT_BYTES - 1), "b": ""}},
+            {"files": {"a": "x" * (MAX_CONTRACT_BYTES - 1), "b": ""}},
             "files",
-            f"files: Value error, {CONTRACT_BYTES + 1} bytes are more than {CONTRACT_BYTES}",
+            f"files: Value error, {MAX_CONTRACT_BYTES + 1} bytes are"
+            f" more than {MAX_CONTRACT_BYTES}",
         ),
         (
-            {"services": [SERVICE | {"ready": READY + "x" * (READY_URL_BYTES - len(READY) + 1)}]},
+            {
+                "services": [
+                    SERVICE | {"ready": READY + "x" * (MAX_READY_URL_BYTES - len(READY) + 1)}
+                ]
+            },
             "services",
-            f"services.1.ready: Value error, {READY_URL_BYTES + 1} bytes are more than"
-            f" {READY_URL_BYTES}",
+            f"services.1.ready: Value error, {MAX_READY_URL_BYTES + 1} bytes are more than"
+            f" {MAX_READY_URL_BYTES}",
         ),
         (
-            {"services": [SERVICE, SERVICE | {"workspace": "w" * (WORKSPACE_BYTES + 1)}]},
+            {"services": [SERVICE, SERVICE | {"workspace": "w" * (MAX_WORKSPACE_BYTES + 1)}]},
             "services",
-            f"services.2.workspace: Value error, {WORKSPACE_BYTES + 1} bytes are more than"
-            f" {WORKSPACE_BYTES}",
+            f"services.2.workspace: Value error, {MAX_WORKSPACE_BYTES + 1} bytes are more than"
+            f" {MAX_WORKSPACE_BYTES}",
         ),
         (
-            {"steps": [STEP | {"workspace": "w" * (WORKSPACE_BYTES + 1)}]},
+            {"steps": [STEP | {"workspace": "w" * (MAX_WORKSPACE_BYTES + 1)}]},
             "steps",
-            f"steps.1.workspace: Value error, {WORKSPACE_BYTES + 1} bytes are more than"
-            f" {WORKSPACE_BYTES}",
+            f"steps.1.workspace: Value error, {MAX_WORKSPACE_BYTES + 1} bytes are more than"
+            f" {MAX_WORKSPACE_BYTES}",
         ),
         (
-            {"text": "é" * (CONTRACT_TEXT_BYTES // 2 + 1)},
+            {"text": "é" * (MAX_CONTRACT_TEXT_BYTES // 2 + 1)},
             "text",
-            f"text: Value error, {CONTRACT_TEXT_BYTES + 2} bytes are more than"
-            f" {CONTRACT_TEXT_BYTES}",
+            f"text: Value error, {MAX_CONTRACT_TEXT_BYTES + 2} bytes are more than"
+            f" {MAX_CONTRACT_TEXT_BYTES}",
         ),
         (
-            {"steps": [STEP | {"command": ["npm", "é" * (ARGUMENT_BYTES // 2 + 1)]}]},
+            {"steps": [STEP | {"command": ["npm", "é" * (MAX_ARGUMENT_BYTES // 2 + 1)]}]},
             "steps",
-            f"steps.1.command: Value error, argument 2 has {ARGUMENT_BYTES + 2} bytes, more than"
-            f" {ARGUMENT_BYTES}",
+            f"steps.1.command: Value error, argument 2 has {MAX_ARGUMENT_BYTES + 2}"
+            " bytes, more than"
+            f" {MAX_ARGUMENT_BYTES}",
         ),
         (
             {"files": {"../x": ""}},
@@ -198,44 +207,47 @@ def test_a_contract_of_text_alone_has_no_files_services_or_steps() -> None:
         ),
         ({"surprise": 1}, "surprise", "surprise: Extra inputs are not permitted"),
         (
-            {"text": "x" * (CONTRACT_TEXT_BYTES + 1)},
+            {"text": "x" * (MAX_CONTRACT_TEXT_BYTES + 1)},
             "text",
-            f"text: Value error, {CONTRACT_TEXT_BYTES + 1} bytes are more than"
-            f" {CONTRACT_TEXT_BYTES}",
+            f"text: Value error, {MAX_CONTRACT_TEXT_BYTES + 1} bytes are more than"
+            f" {MAX_CONTRACT_TEXT_BYTES}",
         ),
         (
-            {"services": [SERVICE] * (CONTRACT_SERVICES + 1)},
+            {"services": [SERVICE] * (MAX_CONTRACT_SERVICES + 1)},
             "services",
-            f"services: Value error, {CONTRACT_SERVICES + 1} services are more than"
-            f" {CONTRACT_SERVICES}",
+            f"services: Value error, {MAX_CONTRACT_SERVICES + 1} services are more than"
+            f" {MAX_CONTRACT_SERVICES}",
         ),
         (
-            {"steps": [STEP] * (CONTRACT_STEPS + 1)},
+            {"steps": [STEP] * (MAX_CONTRACT_STEPS + 1)},
             "steps",
-            f"steps: Value error, {CONTRACT_STEPS + 1} steps are more than {CONTRACT_STEPS}",
+            f"steps: Value error, {MAX_CONTRACT_STEPS + 1} steps are"
+            f" more than {MAX_CONTRACT_STEPS}",
         ),
         (
-            {"services": [SERVICE, SERVICE | {"command": ["x"] * (COMMAND_ARGUMENTS + 1)}]},
+            {"services": [SERVICE, SERVICE | {"command": ["x"] * (MAX_COMMAND_ARGUMENTS + 1)}]},
             "services",
-            f"services.2.command: Value error, {COMMAND_ARGUMENTS + 1} arguments are more than"
-            f" {COMMAND_ARGUMENTS}",
+            f"services.2.command: Value error, {MAX_COMMAND_ARGUMENTS + 1} arguments are more than"
+            f" {MAX_COMMAND_ARGUMENTS}",
         ),
         (
-            {"steps": [STEP | {"command": ["npm", "x" * (ARGUMENT_BYTES + 1)]}]},
+            {"steps": [STEP | {"command": ["npm", "x" * (MAX_ARGUMENT_BYTES + 1)]}]},
             "steps",
-            f"steps.1.command: Value error, argument 2 has {ARGUMENT_BYTES + 1} bytes, more than"
-            f" {ARGUMENT_BYTES}",
+            f"steps.1.command: Value error, argument 2 has {MAX_ARGUMENT_BYTES + 1}"
+            " bytes, more than"
+            f" {MAX_ARGUMENT_BYTES}",
         ),
         (
-            {"steps": [STEP | {"env": {f"K{n}": "" for n in range(STEP_ENV_ENTRIES + 1)}}]},
+            {"steps": [STEP | {"env": {f"K{n}": "" for n in range(MAX_STEP_ENV_ENTRIES + 1)}}]},
             "steps",
-            f"steps.1.env: Value error, {STEP_ENV_ENTRIES + 1} entries are more than"
-            f" {STEP_ENV_ENTRIES}",
+            f"steps.1.env: Value error, {MAX_STEP_ENV_ENTRIES + 1} entries are more than"
+            f" {MAX_STEP_ENV_ENTRIES}",
         ),
         (
-            {"steps": [STEP, STEP | {"env": {"K": "x" * STEP_ENV_BYTES}}]},
+            {"steps": [STEP, STEP | {"env": {"K": "x" * MAX_STEP_ENV_BYTES}}]},
             "steps",
-            f"steps.2.env: Value error, {STEP_ENV_BYTES + 1} bytes are more than {STEP_ENV_BYTES}",
+            f"steps.2.env: Value error, {MAX_STEP_ENV_BYTES + 1} bytes are"
+            f" more than {MAX_STEP_ENV_BYTES}",
         ),
     ],
 )
@@ -252,39 +264,39 @@ def test_a_contract_without_text_is_refused_naming_it() -> None:
 def test_a_contract_of_exactly_64_files_and_256_kb_of_paths_and_contents_is_read() -> None:
     small = {f"f{n}": "" for n in range(63)}
     paths_size = sum(len(path) for path in small) + len("big")
-    files = small | {"big": "x" * (CONTRACT_BYTES - paths_size)}
+    files = small | {"big": "x" * (MAX_CONTRACT_BYTES - paths_size)}
     terms = read_contract({"text": "", "files": files}, WORKSPACES)
     assert isinstance(terms, ContractTerms)
     assert len(terms.files) == 64
 
 
 def test_a_contract_at_every_other_limit_is_read() -> None:
-    command = ["x" * ARGUMENT_BYTES] * COMMAND_ARGUMENTS
-    services = [SERVICE | {"command": command}] * CONTRACT_SERVICES
-    many_entries = STEP | {"env": {f"K{n}": "" for n in range(STEP_ENV_ENTRIES)}}
-    large_entry = STEP | {"env": {"K": "x" * (STEP_ENV_BYTES - 1)}}
-    steps = [many_entries, large_entry] + [STEP] * (CONTRACT_STEPS - 2)
-    contract = {"text": "x" * CONTRACT_TEXT_BYTES, "services": services, "steps": steps}
+    command = ["x" * MAX_ARGUMENT_BYTES] * MAX_COMMAND_ARGUMENTS
+    services = [SERVICE | {"command": command}] * MAX_CONTRACT_SERVICES
+    many_entries = STEP | {"env": {f"K{n}": "" for n in range(MAX_STEP_ENV_ENTRIES)}}
+    large_entry = STEP | {"env": {"K": "x" * (MAX_STEP_ENV_BYTES - 1)}}
+    steps = [many_entries, large_entry] + [STEP] * (MAX_CONTRACT_STEPS - 2)
+    contract = {"text": "x" * MAX_CONTRACT_TEXT_BYTES, "services": services, "steps": steps}
     terms = read_contract(contract, WORKSPACES)
     assert isinstance(terms, ContractTerms)
-    assert (len(terms.services), len(terms.steps)) == (CONTRACT_SERVICES, CONTRACT_STEPS)
+    assert (len(terms.services), len(terms.steps)) == (MAX_CONTRACT_SERVICES, MAX_CONTRACT_STEPS)
 
 
 def test_a_contract_with_a_path_making_exactly_256_kb_is_read() -> None:
-    terms = read_contract({"text": "", "files": {"p" * CONTRACT_BYTES: ""}}, WORKSPACES)
+    terms = read_contract({"text": "", "files": {"p" * MAX_CONTRACT_BYTES: ""}}, WORKSPACES)
     assert isinstance(terms, ContractTerms)
 
 
 def test_a_ready_url_of_exactly_its_cap_is_read() -> None:
-    ready = READY + "é" * ((READY_URL_BYTES - len(READY)) // 2)
-    assert len(ready.encode()) == READY_URL_BYTES
+    ready = READY + "é" * ((MAX_READY_URL_BYTES - len(READY)) // 2)
+    assert len(ready.encode()) == MAX_READY_URL_BYTES
     terms = read_contract(VALID | {"services": [SERVICE | {"ready": ready}]}, WORKSPACES)
     assert isinstance(terms, ContractTerms)
     assert terms.services[0].ready == ready
 
 
 def test_a_workspace_of_exactly_its_cap_is_checked_against_the_pair() -> None:
-    workspace = "w" * WORKSPACE_BYTES
+    workspace = "w" * MAX_WORKSPACE_BYTES
     service = SERVICE | {"workspace": workspace}
     step = STEP | {"workspace": workspace}
     contract = VALID | {"services": [service], "steps": [step]}
@@ -365,28 +377,28 @@ def test_the_provider_lands_before_the_consumer() -> None:
 
 @pytest.mark.parametrize(
     "text",
-    ["", "hello", "x" * PEER_MESSAGE_BYTES, "é" * (PEER_MESSAGE_BYTES // 2)],
+    ["", "hello", "x" * MAX_PEER_MESSAGE_BYTES, "é" * (MAX_PEER_MESSAGE_BYTES // 2)],
 )
 def test_a_message_within_8_kb_is_kept_whole(text: str) -> None:
     assert cut_message(text) == text
 
 
-@pytest.mark.parametrize("text", ["x" * (PEER_MESSAGE_BYTES + 1), "é" * PEER_MESSAGE_BYTES])
+@pytest.mark.parametrize("text", ["x" * (MAX_PEER_MESSAGE_BYTES + 1), "é" * MAX_PEER_MESSAGE_BYTES])
 def test_a_longer_message_is_cut_to_8_kb_with_a_mark(text: str) -> None:
     cut = cut_message(text)
     assert cut.endswith("\n[… cut]")
     assert text.startswith(cut.removesuffix("\n[… cut]"))
-    assert PEER_MESSAGE_BYTES - 1 <= len(cut.encode()) <= PEER_MESSAGE_BYTES
+    assert MAX_PEER_MESSAGE_BYTES - 1 <= len(cut.encode()) <= MAX_PEER_MESSAGE_BYTES
 
 
 @pytest.mark.parametrize(
     ("text", "dropped"),
     [
-        ("x" + "é" * PEER_MESSAGE_BYTES, 1),
-        ("€" * PEER_MESSAGE_BYTES, 1),
-        ("xx" + "€" * PEER_MESSAGE_BYTES, 2),
-        ("😀" * PEER_MESSAGE_BYTES, 2),
-        ("xxx" + "😀" * PEER_MESSAGE_BYTES, 3),
+        ("x" + "é" * MAX_PEER_MESSAGE_BYTES, 1),
+        ("€" * MAX_PEER_MESSAGE_BYTES, 1),
+        ("xx" + "€" * MAX_PEER_MESSAGE_BYTES, 2),
+        ("😀" * MAX_PEER_MESSAGE_BYTES, 2),
+        ("xxx" + "😀" * MAX_PEER_MESSAGE_BYTES, 3),
     ],
     ids=["2-byte", "3-byte-1", "3-byte-2", "4-byte-2", "4-byte-3"],
 )
@@ -398,7 +410,7 @@ def test_a_cut_that_falls_mid_character_drops_the_partial_character(
     assert cut.endswith("\n[… cut]")
     assert text.startswith(kept)
     assert "\ufffd" not in cut
-    assert len(cut.encode()) == PEER_MESSAGE_BYTES - dropped
+    assert len(cut.encode()) == MAX_PEER_MESSAGE_BYTES - dropped
 
 
 @pytest.mark.parametrize(

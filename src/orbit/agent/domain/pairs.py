@@ -21,29 +21,29 @@ from orbit.agent.domain.config_errors import dotted
 from orbit.protocol import PairState, PeerMessageKind
 from orbit.wording import CUT_MARK, keep_head_bytes
 
-PEER_MESSAGE_BYTES = 8 * 1024
+MAX_PEER_MESSAGE_BYTES = 8 * 1024
 
-CONTRACT_FILES = 64
+MAX_CONTRACT_FILES = 64
 
-CONTRACT_BYTES = 256 * 1024
+MAX_CONTRACT_BYTES = 256 * 1024
 
-CONTRACT_TEXT_BYTES = 64 * 1024
+MAX_CONTRACT_TEXT_BYTES = 64 * 1024
 
-CONTRACT_SERVICES = 16
+MAX_CONTRACT_SERVICES = 16
 
-CONTRACT_STEPS = 32
+MAX_CONTRACT_STEPS = 32
 
-COMMAND_ARGUMENTS = 64
+MAX_COMMAND_ARGUMENTS = 64
 
-ARGUMENT_BYTES = 4 * 1024
+MAX_ARGUMENT_BYTES = 4 * 1024
 
-STEP_ENV_ENTRIES = 64
+MAX_STEP_ENV_ENTRIES = 64
 
-STEP_ENV_BYTES = 16 * 1024
+MAX_STEP_ENV_BYTES = 16 * 1024
 
-READY_URL_BYTES = 2 * 1024
+MAX_READY_URL_BYTES = 2 * 1024
 
-WORKSPACE_BYTES = 256
+MAX_WORKSPACE_BYTES = 256
 
 
 PairSideName = Literal["provider", "consumer"]
@@ -168,20 +168,20 @@ def choose_landing_order(pair: TaskPair) -> tuple[TaskRef, TaskRef]:
 
 
 def cut_message(text: str) -> str:
-    return keep_head_bytes(text, PEER_MESSAGE_BYTES, CUT_MARK)
+    return keep_head_bytes(text, MAX_PEER_MESSAGE_BYTES, CUT_MARK)
 
 
 def _check_command(command: tuple[str, ...]) -> tuple[str, ...]:
-    if len(command) > COMMAND_ARGUMENTS:
-        raise ValueError(f"{len(command)} arguments are more than {COMMAND_ARGUMENTS}")
+    if len(command) > MAX_COMMAND_ARGUMENTS:
+        raise ValueError(f"{len(command)} arguments are more than {MAX_COMMAND_ARGUMENTS}")
     sizes = (len(argument.encode()) for argument in command)
     too_long = next(
-        ((number, size) for number, size in enumerate(sizes, start=1) if size > ARGUMENT_BYTES),
+        ((number, size) for number, size in enumerate(sizes, start=1) if size > MAX_ARGUMENT_BYTES),
         None,
     )
     if too_long is not None:
         number, size = too_long
-        raise ValueError(f"argument {number} has {size} bytes, more than {ARGUMENT_BYTES}")
+        raise ValueError(f"argument {number} has {size} bytes, more than {MAX_ARGUMENT_BYTES}")
     return command
 
 
@@ -209,7 +209,7 @@ def _cap_count(noun: str, limit: int) -> AfterValidator:
     return AfterValidator(partial(_check_count, noun=noun, limit=limit))
 
 
-type _Workspace = Annotated[str, _cap_bytes(WORKSPACE_BYTES)]
+type _Workspace = Annotated[str, _cap_bytes(MAX_WORKSPACE_BYTES)]
 
 
 class _Service(BaseModel):
@@ -218,7 +218,7 @@ class _Service(BaseModel):
     workspace: _Workspace
     command: _Command
     port: int = Field(ge=1, le=65535)
-    ready: Annotated[str, _cap_bytes(READY_URL_BYTES)]
+    ready: Annotated[str, _cap_bytes(MAX_READY_URL_BYTES)]
 
     @model_validator(mode="after")
     def _check_ready(self) -> Self:
@@ -239,27 +239,27 @@ class _Step(BaseModel):
     @field_validator("env")
     @classmethod
     def _check_env(cls, env: dict[str, str]) -> dict[str, str]:
-        if len(env) > STEP_ENV_ENTRIES:
-            raise ValueError(f"{len(env)} entries are more than {STEP_ENV_ENTRIES}")
-        _check_bytes("".join(f"{name}{value}" for name, value in env.items()), STEP_ENV_BYTES)
+        if len(env) > MAX_STEP_ENV_ENTRIES:
+            raise ValueError(f"{len(env)} entries are more than {MAX_STEP_ENV_ENTRIES}")
+        _check_bytes("".join(f"{name}{value}" for name, value in env.items()), MAX_STEP_ENV_BYTES)
         return env
 
 
 class _Contract(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    text: Annotated[str, _cap_bytes(CONTRACT_TEXT_BYTES)]
+    text: Annotated[str, _cap_bytes(MAX_CONTRACT_TEXT_BYTES)]
     files: dict[str, str] = Field(default_factory=dict)
-    services: Annotated[tuple[_Service, ...], _cap_count("services", CONTRACT_SERVICES)] = ()
-    steps: Annotated[tuple[_Step, ...], _cap_count("steps", CONTRACT_STEPS)] = ()
+    services: Annotated[tuple[_Service, ...], _cap_count("services", MAX_CONTRACT_SERVICES)] = ()
+    steps: Annotated[tuple[_Step, ...], _cap_count("steps", MAX_CONTRACT_STEPS)] = ()
 
     @field_validator("files")
     @classmethod
     def _check_files(cls, files: dict[str, str]) -> dict[str, str]:
-        _check_bytes("".join(f"{path}{text}" for path, text in files.items()), CONTRACT_BYTES)
+        _check_bytes("".join(f"{path}{text}" for path, text in files.items()), MAX_CONTRACT_BYTES)
         check_relative_paths(tuple(files))
-        if len(files) > CONTRACT_FILES:
-            raise ValueError(f"{len(files)} files are more than {CONTRACT_FILES}")
+        if len(files) > MAX_CONTRACT_FILES:
+            raise ValueError(f"{len(files)} files are more than {MAX_CONTRACT_FILES}")
         return files
 
 

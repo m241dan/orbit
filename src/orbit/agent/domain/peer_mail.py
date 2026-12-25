@@ -5,7 +5,7 @@ from typing import Any
 
 from orbit.agent.domain.mounts import CONTRACT_TARGET
 from orbit.agent.domain.pairs import (
-    PEER_MESSAGE_BYTES,
+    MAX_PEER_MESSAGE_BYTES,
     Contract,
     PairSideName,
     PeerMessage,
@@ -98,7 +98,7 @@ def describe_message(message: PeerMessage) -> PeerMessageSent:
 
 def word_sent(message: PeerMessage, text: str) -> str:
     cut = (
-        f" It was over {PEER_MESSAGE_BYTES // 1024} KB, so only its start was kept."
+        f" It was over {MAX_PEER_MESSAGE_BYTES // 1024} KB, so only its start was kept."
         if message.text != text
         else ""
     )
