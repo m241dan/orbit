@@ -306,6 +306,7 @@ from orbit.protocol.names import (
     PauseReason,
     TaskOrigin,
     list_supported_versions,
+    word_unsupported_version,
 )
 from orbit.protocol.session import Session, SharedSession
 from orbit.protocol.skills import given_skills
@@ -641,4 +642,5 @@ __all__ = [
     "trace_carrier",
     "with_state",
     "with_trace_carrier",
+    "word_unsupported_version",
 ]

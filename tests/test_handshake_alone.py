@@ -29,6 +29,7 @@ from orbit.protocol import (
     UsageChanged,
     Welcome,
 )
+from orbit.protocol.names import word_unsupported_version
 from orbit.wording import NO_STEPS_NOTE
 
 CATALOG = Catalog(workspaces=(), agents=(), triggers=(), lanes=())
@@ -160,9 +161,7 @@ async def test_a_version_but_seven_is_refused_incompatible_and_ends_the_stream(
     parts = Parts()
     refused = await refuse(parts.handshake(), parts, version)
     assert refused.code == INCOMPATIBLE
-    assert str(refused) == (
-        f"Protocol version {version} isn't supported; this orbit speaks version 7."
-    )
+    assert str(refused) == word_unsupported_version(version, (7,))
 
 
 @pytest.mark.parametrize("version", [6, 9])
@@ -170,9 +169,7 @@ async def test_a_version_but_the_two_spoken_is_refused_naming_both(version: int)
     parts = Parts()
     refused = await refuse(parts.handshake(current_version=8), parts, version)
     assert refused.code == INCOMPATIBLE
-    assert str(refused) == (
-        f"Protocol version {version} isn't supported; this orbit speaks versions 7 and 8."
-    )
+    assert str(refused) == word_unsupported_version(version, (7, 8))
 
 
 async def test_a_hello_on_this_version_is_welcomed_and_remembered() -> None:

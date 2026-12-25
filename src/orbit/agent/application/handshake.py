@@ -18,8 +18,9 @@ from orbit.protocol import (
     UsageChanged,
     Welcome,
     list_supported_versions,
+    word_unsupported_version,
 )
-from orbit.wording import NO_STEPS_NOTE, join_in_words, noun
+from orbit.wording import NO_STEPS_NOTE
 
 HELLO_FIRST_MESSAGE = "Send Hello first."
 HELLO_AGAIN_MESSAGE = "Hello was already received."
@@ -131,7 +132,7 @@ class Handshake:
         supported = list_supported_versions(self._parts.current_version)
         if hello.protocol_version not in supported:
             self._incompatible = True
-            raise Refused(INCOMPATIBLE, _word_unsupported(hello.protocol_version, supported))
+            raise Refused(INCOMPATIBLE, word_unsupported_version(hello.protocol_version, supported))
         catalog = await self._parts.catalog()
         self._welcomed = True
         self._client_name = hello.client
@@ -217,14 +218,6 @@ class Handshake:
     async def _publish_leftovers(self, greeting: HostGreeting) -> None:
         for note in await greeting.leftovers():
             await self._greet(Notice(message=note))
-
-
-def _word_unsupported(version: int, supported: Sequence[int]) -> str:
-    speaks = join_in_words([str(each) for each in supported])
-    return (
-        f"Protocol version {version} isn't supported; "
-        f"this orbit speaks {noun(len(supported), 'version')} {speaks}."
-    )
 
 
 def _notes(greeting: HostGreeting) -> list[str]:

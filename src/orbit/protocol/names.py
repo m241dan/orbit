@@ -1,3 +1,7 @@
+from collections.abc import Sequence
+
+from orbit.wording import join_in_words, noun
+
 PROTOCOL_VERSION = 7
 
 OLDEST_PROTOCOL_VERSION = 7
@@ -6,6 +10,14 @@ OLDEST_PROTOCOL_VERSION = 7
 def list_supported_versions(current: int) -> tuple[int, ...]:
     return tuple(
         version for version in (current - 1, current) if version >= OLDEST_PROTOCOL_VERSION
+    )
+
+
+def word_unsupported_version(version: int, supported: Sequence[int]) -> str:
+    speaks = join_in_words([str(each) for each in supported])
+    return (
+        f"Protocol version {version} isn't supported; "
+        f"this orbit speaks {noun(len(supported), 'version')} {speaks}."
     )
 
 
