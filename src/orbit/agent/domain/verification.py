@@ -344,6 +344,8 @@ def word_not_called_for(step: VerificationStep) -> str:
     )
 
 
+CHECK_INTERRUPTED = "The run ended before the check finished."
+
 NO_CHECKS_NEEDED = (
     "No check is needed for the changes so far. Verification runs those your later changes call"
     " for."

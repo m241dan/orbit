@@ -2,6 +2,7 @@
 
 ## 2026-12-25
 
+- `CHECK_INTERRUPTED`, the `run_check` reply when the run ends before the check finishes, is defined in the domain's `verification` beside `NO_CHECKS_NEEDED`, rather than in `AgentRun`'s module; its text and when it's sent are unchanged ([The backend's code](development/backend.md)).
 - `Crew.run(work)` runs work as a task the crew owns and returns its result, its error left to the caller, cancelled by `close` and at once once closed; `AgentRun` runs its in-flight checks through a `Crew` in place of its own task set, so a check started as the run stops is cancelled too ([Execution](development/execution.md)).
 - A `run_check` with no step is run by `Verifier.run_pass`, which picks the steps and runs them up to the first that doesn't pass on `run_until_unpassed`, the one loop `find_unpassed` (and so `Verifier.check`) runs steps on too, returning each run step's outcome and trees as `CheckedStep`s in a `PassRun`; `AgentRun` only holds its step lock and words the reply. Behaviour is unchanged ([Verification steps](verification/steps.md#steps-for-some-paths)).
 - The telemetry concepts say what a `run_check` with no step records: `orbit.task.check_runs` counts it as one run however many steps it runs, and each step it runs, up to the first that doesn't pass, is its own `orbit.verify.step` under the call's one `orbit.agent.request` ([Task spans](telemetry/task-spans.md), [Agent spans](telemetry/agent-spans.md), [Spans](telemetry/spans.md)).

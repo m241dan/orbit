@@ -105,6 +105,7 @@ from orbit.agent.domain.tools import (
 from orbit.agent.domain.trees import GitFailed, NotTaken, Tree
 from orbit.agent.domain.triggers import trigger_tab
 from orbit.agent.domain.verification import (
+    CHECK_INTERRUPTED,
     FixTarget,
     Killed,
     StepKilled,
@@ -134,8 +135,6 @@ from orbit.protocol.habitats import HABITAT_NOT_READY, word_work_refusal
 from orbit.tracing import AttributeKey, Span, SpanEventName, current_span
 
 Wake = Literal["gave_up", "proposed", "habitat"]
-
-CHECK_INTERRUPTED = "The run ended before the check finished."
 
 
 @dataclass(frozen=True)
