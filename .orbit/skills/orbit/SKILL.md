@@ -39,6 +39,13 @@ These rules come with that job.
   format version with its fixture.
 - An open set that a newer peer may extend (`TaskOrigin`, `PauseReason`) is a `str` alias, with
   its known values as constants in `orbit.protocol`.
+- An Orbit server supports its own protocol version and the one before it, so every change keeps
+  the previous version's apps working. Prefer additions, which need no new version.
+- Raise `PROTOCOL_VERSION` only when the plan being built says so, never in a follow-up or fix
+  task. If a task can't be done without raising it, report that instead.
+- A change that raises it also keeps the previous version working, with its conversion of events
+  and its frozen files, in the same change.
+- A review finding that a change breaks the previous version is blocking.
 
 ## Telemetry
 

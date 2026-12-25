@@ -2,6 +2,7 @@
 
 ## 2026-12-25
 
+- The rule for keeping the previous protocol version working is written down, in the `orbit` skill's "Protocol and sessions" and in [Compatibility](protocol/compatibility.md)'s "Supported versions", with [The handshake](protocol/handshake.md) pointing to it: a server supports its own version and the one before it, so changes prefer additions; `PROTOCOL_VERSION` is raised only when the plan being built says so, never in a follow-up or fix task, and a change raising it keeps the previous version working, with its conversion and frozen files; a review finding that breaks the previous version is blocking.
 - A server welcomes a `Hello` on its own protocol version or the one before it, never older than version 7 (`list_supported_versions`, `SUPPORTED_PROTOCOL_VERSIONS`, `OLDEST_PROTOCOL_VERSION` in `orbit.protocol`), and the handshake remembers which (`Handshake.protocol_version`); a refused `Hello` names every version the server speaks. Today that's still only version 7 ([The handshake](protocol/handshake.md)).
 - Planned [support for the previous protocol version](plans/00098-feature-previous-protocol-version.md): a server accepts apps on its own protocol version and the one before it.
 - `tests/test_sqlite_log.py` pins that the SQLite log stops reading rows at the size budget: counting the rows built through the connection's `row_factory`, `read_recent_events` and `read_events_before` read no row past the first they don't keep, so a log that loaded the page and cut it would fail them ([Paging through history](protocol/history.md)).

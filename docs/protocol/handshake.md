@@ -44,6 +44,11 @@ own `PROTOCOL_VERSION` and the one before it, never older than version 7
 `list_supported_versions` in `orbit.protocol.names`. The handshake remembers the version a welcomed
 `Hello` named. An app newer than the server is refused.
 
+Because a server speaks the version before its own, every change keeps the previous version's
+apps working: it prefers additions, which need no new version, and raises `PROTOCOL_VERSION` only
+when the plan being built says so, keeping the previous version working in the same change (see
+[Compatibility](compatibility.md#supported-versions) for the reasons).
+
 ## Welcome and the Catalog
 
 Otherwise the backend answers `Hello` with `Welcome`, which carries the Hello's `command_id`

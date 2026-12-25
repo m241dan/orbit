@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Compatibility
-description: The additive rule that lets older and newer peers talk, what needs a new major PROTOCOL_VERSION, and the deprecated messages.
+description: The additive rule that lets older and newer peers talk, the supported versions (a server's own PROTOCOL_VERSION and the one before it), what needs a new version, and the deprecated messages.
 covers:
   - src/orbit/protocol/wire.py
   - src/orbit/protocol/models.py
@@ -19,7 +19,8 @@ A peer may be older or newer than the one it talks to, so changes to the protoco
 - Something is added only as a new field, with a default where older peers won't send it, or
   as a new message type.
 - A new value in an existing `Literal` field, removing a field or a message, or changing what
-  one means breaks older peers, and needs a new major `PROTOCOL_VERSION`.
+  one means breaks older peers, and needs a new `PROTOCOL_VERSION`, raised only as
+  [Supported versions](#supported-versions) says, with the previous version kept working.
 
 Codes are plain strings rather than `Literal`s, so a new code doesn't break decoding; a
 frontend should treat a code it doesn't know as a generic refusal or error (see
@@ -30,6 +31,21 @@ frontend should treat a code it doesn't know as a generic refusal or error (see
 `ReasoningMessage` was added this way, within the same `PROTOCOL_VERSION`: an older frontend
 skips it as an event type it doesn't know, which loses nothing it would show (see
 [Conversations](conversations.md)).
+
+## Supported versions
+
+An Orbit server supports its own `PROTOCOL_VERSION` and the one before it
+(`SUPPORTED_PROTOCOL_VERSIONS` in `orbit.protocol`, worked out from `PROTOCOL_VERSION`; see
+[The handshake](handshake.md)), so an app that hasn't been updated yet keeps working for one more
+version after Orbit is. Every change keeps the previous version's apps working:
+
+- Additions, as above, need no new version, so they're preferred.
+- The version is raised only when the plan being built says so, never in a follow-up or fix
+  task; a task that can't be done without raising it reports that instead. Version 7 came from a
+  follow-up task Orbit wrote itself.
+- A change that raises the version also keeps the previous version working, with its conversion
+  of events to the previous version's form and its frozen files, in the same change.
+- A review finding that a change breaks the previous version is blocking.
 
 ## Deprecated
 
