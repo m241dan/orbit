@@ -80,6 +80,51 @@ paths = [
     "web/package.json", "web/package-lock.json", "web/src/link/**",
 ]
 
+# The tests marked podman, the user-namespace ones included, against the test Podman the runner
+# gives check containers with [habitat] test_podman, on 4 workers and without coverage; the script
+# fails, naming what's missing, when the test Podman isn't there. It runs only for changes to the
+# code that runs containers, its paths named wide on purpose. tests/test_config_file.py holds the
+# paths to every orbit and tests module the podman tests import directly, and the command to every
+# test module holding podman tests.
+[[verification.steps]]
+name = "Container tests (real Podman)"
+command = [
+    "sh", "tools/container-tests.sh",
+    "tests/test_changed_since_real.py",
+    "tests/test_container_ownership.py",
+    "tests/test_egress_real.py",
+    "tests/test_gateway_real.py",
+    "tests/test_habitat_builder_real.py",
+    "tests/test_podman_real.py",
+    "tests/test_podman_userns_real.py",
+    "tests/test_runner_real.py",
+]
+paths = [
+    "src/**/*checkout*", "src/**/*container*", "src/**/*egress*", "src/**/*gateway*",
+    "src/**/*habitat*", "src/**/*mount*", "src/**/*podman*", "src/**/*runner*", "src/**/*runtime*",
+    "src/orbit/agent/application/check_slots.py",
+    "src/orbit/agent/application/cleanups.py",
+    "src/orbit/agent/application/ports.py",
+    "src/orbit/agent/application/run_site.py",
+    "src/orbit/agent/domain/checks.py",
+    "src/orbit/agent/domain/inherited_env.py",
+    "src/orbit/agent/domain/memory.py",
+    "src/orbit/agent/domain/step_images.py",
+    "src/orbit/agent/domain/turn_specs.py",
+    "src/orbit/agent/domain/verification.py",
+    "src/orbit/agent/external/checks.py",
+    "src/orbit/agent/external/claude_cli.py",
+    "src/orbit/agent/external/git_mirror.py",
+    "src/orbit/agent/external/git_tree.py",
+    "src/orbit/agent/external/kiro_agents.py",
+    "src/orbit/agent/external/mcp_host.py",
+    "src/orbit/agent/external/workspace.py",
+    "deploy/**", ".orbit/**", "pyproject.toml", "uv.lock", "tools/container-tests.sh",
+    "tests/test_*_real.py", "tests/test_container_ownership.py", "tests/real_podman.py",
+    "tests/agent_fakes.py", "tests/gateway_images.py", "tests/git_repo.py", "tests/podman_calls.py",
+    "tests/runner_sockets.py", "tests/telemetry_helpers.py", "tests/waiting.py",
+]
+
 # The web app's Vitest tests, on at most 4 workers, with 100% coverage of web/src.
 [[verification.steps]]
 name = "Web tests with 100% coverage"

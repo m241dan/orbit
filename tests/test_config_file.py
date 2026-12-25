@@ -1,8 +1,10 @@
+import ast
 import json
 import os
 import re
 import subprocess
 import sys
+from collections.abc import Iterable, Mapping
 from datetime import date
 from pathlib import Path
 
@@ -55,8 +57,17 @@ from orbit.protocol import (
     SUPER_LENS_REVIEWERS,
 )
 from tests.agent_fakes import CLAUDE_MODELS, KIRO_MODELS, LIMITED_RUNTIME
+from tools.affected_tests import list_imports
 
-READS = [".orbit/config.toml", ".orbit/skills/**", "docs/*", "docs/w*/**"]
+READS = [
+    ".orbit/config.toml",
+    ".orbit/skills/**",
+    "docs/*",
+    "docs/w*/**",
+    "tests/test_*_real.py",
+    "tests/test_container_ownership.py",
+    "tests/real_podman.py",
+]
 
 BUILT_IN_ROLES = read_built_in_roles()
 
@@ -1231,6 +1242,21 @@ ORBITS_OWN_STEPS = [
         ),
     ),
     ("Unit tests with 100% coverage", ("uv", "run", "python", "tools/affected_tests.py")),
+    (
+        "Container tests (real Podman)",
+        (
+            "sh",
+            "tools/container-tests.sh",
+            "tests/test_changed_since_real.py",
+            "tests/test_container_ownership.py",
+            "tests/test_egress_real.py",
+            "tests/test_gateway_real.py",
+            "tests/test_habitat_builder_real.py",
+            "tests/test_podman_real.py",
+            "tests/test_podman_userns_real.py",
+            "tests/test_runner_real.py",
+        ),
+    ),
     ("Web tests with 100% coverage", ("npm", "--prefix", "web", "run", "test")),
     ("Web browser tests (Playwright)", ("npm", "--prefix", "web", "run", "e2e")),
 ]
@@ -1273,8 +1299,56 @@ PYTHON_PATHS = (
 
 QUICK_READ_PATHS = ("web/**", "docs/web/**", "docs/log.md")
 
+CONTAINER_TESTS = "Container tests (real Podman)"
 
-def test_orbit_verifies_itself_with_its_five_steps_quick_ones_first(config_dir: Path) -> None:
+CONTAINER_PATHS = (
+    "src/**/*checkout*",
+    "src/**/*container*",
+    "src/**/*egress*",
+    "src/**/*gateway*",
+    "src/**/*habitat*",
+    "src/**/*mount*",
+    "src/**/*podman*",
+    "src/**/*runner*",
+    "src/**/*runtime*",
+    "src/orbit/agent/application/check_slots.py",
+    "src/orbit/agent/application/cleanups.py",
+    "src/orbit/agent/application/ports.py",
+    "src/orbit/agent/application/run_site.py",
+    "src/orbit/agent/domain/checks.py",
+    "src/orbit/agent/domain/inherited_env.py",
+    "src/orbit/agent/domain/memory.py",
+    "src/orbit/agent/domain/step_images.py",
+    "src/orbit/agent/domain/turn_specs.py",
+    "src/orbit/agent/domain/verification.py",
+    "src/orbit/agent/external/checks.py",
+    "src/orbit/agent/external/claude_cli.py",
+    "src/orbit/agent/external/git_mirror.py",
+    "src/orbit/agent/external/git_tree.py",
+    "src/orbit/agent/external/kiro_agents.py",
+    "src/orbit/agent/external/mcp_host.py",
+    "src/orbit/agent/external/workspace.py",
+    "deploy/**",
+    ".orbit/**",
+    "pyproject.toml",
+    "uv.lock",
+    "tools/container-tests.sh",
+    "tests/test_*_real.py",
+    "tests/test_container_ownership.py",
+    "tests/real_podman.py",
+    "tests/agent_fakes.py",
+    "tests/gateway_images.py",
+    "tests/git_repo.py",
+    "tests/podman_calls.py",
+    "tests/runner_sockets.py",
+    "tests/telemetry_helpers.py",
+    "tests/waiting.py",
+)
+
+PODMAN_GATE = "tests/real_podman.py"
+
+
+def test_orbit_verifies_itself_with_its_six_steps_quick_ones_first(config_dir: Path) -> None:
     root = Path(__file__).parent.parent
     steps = read_config(str(root), config_dir).verification.steps
     assert [(s.name, s.command) for s in steps if s.set is None] == ORBITS_OWN_STEPS
@@ -1287,6 +1361,7 @@ def test_orbit_runs_its_web_steps_only_for_the_web_app_or_schema(config_dir: Pat
     assert narrowed == {
         "Web quick checks": WEB_PATHS,
         "Unit tests with 100% coverage": PYTHON_PATHS,
+        CONTAINER_TESTS: CONTAINER_PATHS,
         "Web tests with 100% coverage": WEB_PATHS,
         "Web browser tests (Playwright)": WEB_PATHS,
     }
@@ -1329,6 +1404,152 @@ def test_every_tracked_file_is_checked_by_the_unit_tests_or_read_by_the_quick_ch
 )
 def test_the_unit_tests_run_for_every_path_but_the_web_apps_own(path: str, runs: bool) -> None:
     assert any(matches_path(glob, path) for glob in PYTHON_PATHS) is runs
+
+
+@pytest.mark.parametrize(
+    ("path", "runs"),
+    [
+        ("src/orbit/agent/external/podman_runner.py", True),
+        ("src/orbit/agent/domain/habitats.py", True),
+        ("src/orbit/agent/external/container_spawner.py", True),
+        ("src/orbit/agent/external/git_checkouts.py", True),
+        ("src/orbit/agent/domain/runtimes.py", True),
+        ("src/orbit/agent/domain/mounts.py", True),
+        ("src/orbit/agent/application/egress_refusals.py", True),
+        ("src/orbit/agent/application/gateway_link.py", True),
+        ("deploy/load-images.sh", True),
+        (".orbit/Containerfile", True),
+        ("tests/test_podman_real.py", True),
+        ("tests/test_container_ownership.py", True),
+        ("tools/container-tests.sh", True),
+        ("uv.lock", True),
+        ("src/orbit/web/rules.py", False),
+        ("docs/log.md", False),
+        ("web/src/view/sessions.ts", False),
+        ("tests/test_config_file.py", False),
+    ],
+)
+def test_the_container_tests_run_only_for_the_code_that_runs_containers(
+    path: str, runs: bool
+) -> None:
+    assert any(matches_path(glob, path) for glob in CONTAINER_PATHS) is runs
+
+
+def find_podman_modules(root: Path) -> tuple[str, ...]:
+    return tuple(
+        file.relative_to(root).as_posix()
+        for file in sorted((root / "tests").glob("test_*.py"))
+        if is_podman_marked(file.read_text(encoding="utf-8"))
+    )
+
+
+def is_podman_marked(source: str) -> bool:
+    return "podman" in source and any(
+        isinstance(node, ast.Attribute)
+        and node.attr == "podman"
+        and isinstance(node.value, ast.Attribute)
+        and node.value.attr == "mark"
+        for node in ast.walk(ast.parse(source))
+    )
+
+
+def find_module_file(root: Path, module: str) -> str | None:
+    parts = module.split(".")
+    bases = {"orbit": ("src", *parts), "tests": tuple(parts)}
+    file = Path(*bases[parts[0]]).with_suffix(".py") if parts[0] in bases else None
+    return file.as_posix() if file is not None and (root / file).is_file() else None
+
+
+def read_direct_imports(root: Path, importer: str) -> frozenset[str]:
+    tree = ast.parse((root / importer).read_text(encoding="utf-8"), filename=importer)
+    return list_imports(tree, "tests")
+
+
+def find_unpathed_imports(
+    root: Path, imports: Mapping[str, Iterable[str]], step: VerificationStep
+) -> list[str]:
+    return [
+        f'{module}, which {importer} imports, isn\'t in the paths of "{step.name}"'
+        for importer, modules in imports.items()
+        for module in sorted(modules)
+        if (file := find_module_file(root, module)) is not None
+        and not any(matches_path(glob, file) for glob in step.paths)
+    ]
+
+
+def find_unrun_modules(modules: Iterable[str], step: VerificationStep) -> list[str]:
+    return [
+        f'{module} holds podman tests but isn\'t in the command of "{step.name}"'
+        for module in modules
+        if module not in step.command
+    ]
+
+
+def read_container_step(root: Path, config_dir: Path) -> VerificationStep:
+    steps = read_config(str(root), config_dir).verification.steps
+    return next(step for step in steps if step.name == CONTAINER_TESTS)
+
+
+def test_the_container_tests_paths_name_every_module_the_podman_tests_import_directly(
+    config_dir: Path,
+) -> None:
+    root = Path(__file__).parent.parent
+    importers = (*find_podman_modules(root), PODMAN_GATE)
+    imports = {importer: read_direct_imports(root, importer) for importer in importers}
+    assert find_unpathed_imports(root, imports, read_container_step(root, config_dir)) == []
+
+
+def test_the_container_tests_command_names_every_module_holding_podman_tests(
+    config_dir: Path,
+) -> None:
+    root = Path(__file__).parent.parent
+    modules = find_podman_modules(root)
+    assert "tests/test_podman_real.py" in modules
+    assert find_unrun_modules(modules, read_container_step(root, config_dir)) == []
+
+
+def test_a_podman_test_importing_a_module_no_path_names_is_told_with_its_importer() -> None:
+    root = Path(__file__).parent.parent
+    step = VerificationStep(name=CONTAINER_TESTS, command=("true",), paths=("src/**/*podman*",))
+    imports = {
+        "tests/test_made_up_real.py": [
+            "orbit.agent.external.podman_runner",
+            "orbit.agent.external.podman_runner.PodmanRunner",
+            "orbit.web.rules",
+            "orbit.agent",
+            "pytest",
+        ],
+        PODMAN_GATE: ["tests.waiting"],
+    }
+    assert find_unpathed_imports(root, imports, step) == [
+        "orbit.web.rules, which tests/test_made_up_real.py imports, isn't in the paths of"
+        ' "Container tests (real Podman)"',
+        "tests.waiting, which tests/real_podman.py imports, isn't in the paths of"
+        ' "Container tests (real Podman)"',
+    ]
+
+
+@pytest.mark.parametrize(
+    ("source", "marked"),
+    [
+        ("pytestmark = [pytest.mark.podman, needs_podman]\n", True),
+        ('pytest.param("real", marks=[pytest.mark.podman])\n', True),
+        ("@pytest.mark.podman_userns\ndef test_it() -> None: ...\n", False),
+        ('NEEDLE = "mark.podman"\n', False),
+        ("import pytest\n", False),
+    ],
+)
+def test_a_module_holds_podman_tests_when_it_marks_them_podman(source: str, marked: bool) -> None:
+    assert is_podman_marked(source) is marked
+
+
+def test_a_module_holding_podman_tests_left_out_of_the_command_is_named() -> None:
+    step = VerificationStep(name=CONTAINER_TESTS, command=("sh", "tests/test_podman_real.py"))
+    modules = ["tests/test_podman_real.py", "tests/test_made_up_real.py"]
+    assert find_unrun_modules(modules, step) == [
+        "tests/test_made_up_real.py holds podman tests but isn't in the command of"
+        ' "Container tests (real Podman)"'
+    ]
 
 
 ORBITS_WEB_BENCHMARKS = ("Web benchmarks", ("npm", "--prefix", "web", "run", "bench"), "bench")

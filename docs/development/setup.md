@@ -215,8 +215,9 @@ runs sharing a test Podman never remove each other's live containers. For Orbit'
 --test-scratch /var/lib/orbit-test`; the `orbit` service gets neither. Orbit's own
 `.orbit/config.toml` sets `[habitat] test_podman = true`, so the runner mounts them into Orbit's
 check containers, with all four variables set, `ORBIT_PODMAN_USERNS_TESTS=1` among them, and the
-real-Podman tests run inside Orbit's own checks (see [The test
-Podman](../habitats/runner.md#the-test-podman)); agents' containers never get them. Run them
+real-Podman tests run in Orbit's own "Container tests (real Podman)" step, only for a task changing
+the code that runs containers (see [Orbit's own steps](../verification/steps.md#orbits-own-steps)
+and [The test Podman](../habitats/runner.md#the-test-podman)); agents' containers never get them. Run them
 yourself with:
 
 ```sh

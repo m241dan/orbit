@@ -290,8 +290,9 @@ whatever their `paths`.
 
 ## Orbit's own steps
 
-Orbit's own [`.orbit/config.toml`](../../.orbit/config.toml) lists eight. Five run as every task's
-checks, quick ones first so a failure shows up in seconds; the three `Web` steps that run the web
+Orbit's own [`.orbit/config.toml`](../../.orbit/config.toml) lists nine. Six run as every task's
+checks, quick ones first so a failure shows up in seconds; the container tests run only for a task
+changing the code that runs containers, and the three `Web` steps that run the web
 app's own tools carry `paths = ["web/**", "schema/**"]`, so only a task changing the web app or the
 schema runs them (see [The web app's code](../development/web-frontend.md)). The two quick steps
 run their commands at the same time in one container through `tools/side-by-side.sh`, which takes
@@ -331,8 +332,23 @@ sees all it has to fix at once:
     habitat; `tests/test_config_file.py` holds every tracked file to these paths or to the
     web app's and log files Quick checks' tests read (`web/**`, `docs/web/**`, `docs/log.md`),
     so a new top-level directory fails until it is listed.
-4. Web tests with 100% coverage: `npm --prefix web run test`
-5. Web browser tests (Playwright): `npm --prefix web run e2e`, the web app's browser journeys in
+4. Container tests (real Podman): `sh tools/container-tests.sh` followed by every test module
+    holding tests marked `podman`. The script fails, naming what's missing, unless
+    `ORBIT_PODMAN_TESTS=1`, `ORBIT_PODMAN_USERNS_TESTS=1` and non-empty
+    `ORBIT_TEST_CONTAINER_HOST` and `ORBIT_TEST_SCRATCH` are set, the variables the runner gives
+    check containers with `[habitat] test_podman` (see [The test
+    Podman](../habitats/runner.md#the-test-podman)), so a missing test Podman fails the step
+    rather than skipping every test. Then it runs `uv run pytest -m podman --no-cov -n 4 -q` over
+    the modules: every `podman` test, the user-namespace ones included, without coverage, on 4
+    workers. It doesn't narrow, and runs only for changes its `paths` name, wide on purpose: name
+    patterns under `src/` for the container, runner, Podman, habitat, egress, gateway, runtime,
+    mount and checkout code, `deploy/**`, `.orbit/**`, `pyproject.toml`, `uv.lock`, the script, the
+    `podman` test modules and their helpers, and single files for the other modules they import.
+    `tests/test_config_file.py` holds its `paths` to every `orbit` and `tests` module that a
+    `podman` test module or `tests/real_podman.py` imports directly, and its command to every test
+    module marking tests `podman`, so a new import or module fails until it is listed.
+5. Web tests with 100% coverage: `npm --prefix web run test`
+6. Web browser tests (Playwright): `npm --prefix web run e2e`, the web app's browser journeys in
     headless Chromium, which needs Chromium's system libraries on the checking machine (see
     [The web app's code](../development/web-frontend.md#browser-tests)).
 

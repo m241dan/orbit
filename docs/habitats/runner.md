@@ -98,8 +98,8 @@ and never on a turn's. The runner gives a spec asking for it, in a `start` or a 
 socket's directory and the scratch as writable binds at their own paths, after the spec's own,
 and the variables `ORBIT_TEST_CONTAINER_HOST=unix://<socket>`, `ORBIT_TEST_SCRATCH=<scratch>`,
 `ORBIT_PODMAN_TESTS=1` and `ORBIT_PODMAN_USERNS_TESTS=1`, over any of the spec's by those names,
-so the real-Podman tests run in the check (see [Real-Podman
-tests](../development/setup.md#real-podman-tests)). It refuses `test-podman` on a spec whose
+so the real-Podman tests run in the check that asks for them, Orbit's own "Container tests (real
+Podman)" step (see [Real-Podman tests](../development/setup.md#real-podman-tests)). It refuses `test-podman` on a spec whose
 `kind` isn't `check`, and from a runner given no `--test-socket`, so a coder's or reviewer's
 container never sees the socket. The binds are the runner's own: a client still can't send a
 bind outside the roots, and its `binds` are checked as before.
