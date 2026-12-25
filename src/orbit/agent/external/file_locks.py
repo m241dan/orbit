@@ -2,11 +2,11 @@ import fcntl
 import os
 from pathlib import Path
 
-from orbit.protocol.privacy import PRIVATE_FILE
+from orbit.protocol.privacy import PRIVATE_FILE, SHARED_DIRECTORY
 
 
 def take_flock(
-    path: Path, text: str, mode: int = PRIVATE_FILE, directory_mode: int = 0o777
+    path: Path, text: str, mode: int = PRIVATE_FILE, directory_mode: int = SHARED_DIRECTORY
 ) -> int | None:
     """A descriptor holding an exclusive lock on the file ``path`` until it's closed or its
     process ends; none when another open file holds the lock. Raises :class:`OSError` when the

@@ -1,10 +1,11 @@
 ---
 type: concept
 title: Secret files
-description: The one owner of the rule that a secret file and the directories above it keep other users out (orbit.protocol.privacy), the masks it uses, the owner-only file and directory modes, and which secrets go by it.
+description: The one owner of the rule that a secret file and the directories above it keep other users out (orbit.protocol.privacy), the masks it uses, the owner-only file and directory modes and their umask-default counterparts, and which secrets go by it.
 covers:
   - src/orbit/protocol/privacy.py
   - src/orbit/agent/external/real_paths.py
+  - src/orbit/agent/external/whole_files.py
 ---
 
 # Secret files
@@ -25,7 +26,11 @@ it as well as the backend:
 
 The same module names the modes orbit gives what it keeps for its user alone, once, for every
 adapter and telemetry: `PRIVATE_FILE` (`0o600`) for a file and `PRIVATE_DIRECTORY` (`0o700`) for
-a directory.
+a directory. Beside them are the modes that leave the rest to the umask: `SHARED_FILE`
+(`0o666`) and `SHARED_DIRECTORY` (`0o777`). `whole_files.choose_creation_mode` says which a
+temporary file is created with: owner-only when a mode will be `fchmod`-ed onto it, so no one else
+can open it before that mode is applied, and `SHARED_FILE` otherwise; `whole_files` and
+`confined_files` both create their temporaries through it.
 
 `check_private_path` walks a file's `PathEntry`s, each directory of its real path from `/` down
 and then the file, and words the first that fails, naming the secret by a `SecretFile`: the noun

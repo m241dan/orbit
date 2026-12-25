@@ -8,7 +8,7 @@ from collections.abc import Callable, Iterator, Sequence
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
-from orbit.protocol.privacy import PRIVATE_FILE
+from orbit.agent.external.whole_files import choose_creation_mode
 
 _ROOT = os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC
 _DIRECTORY = _ROOT | os.O_NOFOLLOW
@@ -60,7 +60,7 @@ def write_whole_at(directory: int, name: str, text: str) -> None:
     regular file; the temporary file is removed on any failure."""
     mode = _find_mode_at(directory, name)
     temporary = f".{name}.{secrets.token_hex(8)}"
-    descriptor = os.open(temporary, _NEW, 0o666 if mode is None else PRIVATE_FILE, dir_fd=directory)
+    descriptor = os.open(temporary, _NEW, choose_creation_mode(mode), dir_fd=directory)
     try:
         with os.fdopen(descriptor, "wb") as file:
             if mode is not None:

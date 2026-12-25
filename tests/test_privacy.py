@@ -3,6 +3,10 @@ import stat
 import pytest
 
 from orbit.protocol.privacy import (
+    PRIVATE_DIRECTORY,
+    PRIVATE_FILE,
+    SHARED_DIRECTORY,
+    SHARED_FILE,
     PathEntry,
     SecretFile,
     can_others_swap,
@@ -99,4 +103,13 @@ def test_a_file_its_group_can_execute_is_refused_by_mode() -> None:
     assert check_private_path(SECRET, entries, READER) == (
         "The key /k is /k, mode 0610, so its group or others have some permission on its signing"
         " key: chmod 600 it."
+    )
+
+
+def test_the_creation_modes_are_owner_only_or_left_to_the_umask() -> None:
+    assert (PRIVATE_FILE, PRIVATE_DIRECTORY, SHARED_FILE, SHARED_DIRECTORY) == (
+        0o600,
+        0o700,
+        0o666,
+        0o777,
     )

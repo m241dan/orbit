@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.external.whole_files import (
+    choose_creation_mode,
     create_private,
     create_whole,
     create_whole_bytes,
@@ -11,6 +12,15 @@ from orbit.agent.external.whole_files import (
     write_whole,
 )
 from tests.file_modes import read_mode
+
+
+@pytest.mark.parametrize(
+    ("mode", "creation_mode"), [(None, 0o666), (0o644, 0o600), (0o600, 0o600), (0o755, 0o600)]
+)
+def test_a_temporary_is_created_owner_only_only_when_a_mode_will_be_applied(
+    mode: int | None, creation_mode: int
+) -> None:
+    assert choose_creation_mode(mode) == creation_mode
 
 
 def test_a_whole_file_replaces_the_old_one(tmp_path: Path) -> None:

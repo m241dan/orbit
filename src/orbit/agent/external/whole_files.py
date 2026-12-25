@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-from orbit.protocol.privacy import PRIVATE_DIRECTORY, PRIVATE_FILE
+from orbit.protocol.privacy import PRIVATE_DIRECTORY, PRIVATE_FILE, SHARED_FILE
 
 
 def write_whole(path: Path, text: str, mode: int | None = None) -> None:
@@ -59,15 +59,18 @@ def replacing(path: Path, mode: int | None = None) -> Iterator[Path]:
         raise
 
 
+def choose_creation_mode(mode: int | None) -> int:
+    return SHARED_FILE if mode is None else PRIVATE_FILE
+
+
 def _create_beside(path: Path, mode: int | None) -> Path:
-    if mode is None:
-        mode = _mode_of(path)
+    applied_mode = _mode_of(path) if mode is None else mode
     temporary = path.with_name(f".{path.name}.{secrets.token_hex(8)}")
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
-    descriptor = os.open(temporary, flags, 0o666 if mode is None else PRIVATE_FILE)
+    descriptor = os.open(temporary, flags, choose_creation_mode(applied_mode))
     try:
-        if mode is not None:
-            os.fchmod(descriptor, mode)
+        if applied_mode is not None:
+            os.fchmod(descriptor, applied_mode)
     except BaseException:
         temporary.unlink()
         raise

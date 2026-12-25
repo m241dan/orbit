@@ -12,6 +12,10 @@ PRIVATE_FILE = 0o600
 
 PRIVATE_DIRECTORY = 0o700
 
+SHARED_FILE = 0o666
+
+SHARED_DIRECTORY = 0o777
+
 
 @dataclass(frozen=True)
 class PathEntry:
