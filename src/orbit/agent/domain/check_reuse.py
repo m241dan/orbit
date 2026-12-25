@@ -2,6 +2,13 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal, assert_never
 
+from orbit.agent.domain.stray_processes import (
+    ProcessIdentity,
+    ProcessScan,
+    Unscanned,
+    is_scanned,
+    word_strays,
+)
 from orbit.agent.domain.tool_arguments import read_string
 from orbit.agent.domain.tools import (
     COMPLETE_TASK,
@@ -139,6 +146,32 @@ class ReuseOutcome:
     reused: int
     picked: int
     stop: ReuseStop | None
+
+
+def find_baseline_stop(baseline: ProcessScan | None, opened_with: str | None) -> ReuseStop | None:
+    if baseline is not None and is_scanned(baseline):
+        return None
+    return ReuseStop("no_baseline", "" if opened_with is None else opened_with)
+
+
+def decide_reuse(
+    baseline: ProcessScan | None,
+    strays: frozenset[ProcessIdentity] | Unscanned,
+    opened_with: str | None,
+    reuse: Reuse,
+) -> Reuse | ReuseStop:
+    baseline_stop = find_baseline_stop(baseline, opened_with)
+    if baseline_stop is not None:
+        return baseline_stop
+    if not is_scanned(strays):
+        return ReuseStop("no_baseline", SCAN_FAILED)
+    if strays:
+        return ReuseStop("strays", word_strays(strays))
+    return reuse
+
+
+def stop_reuse(stop: ReuseStop, picked: Sequence[VerificationStep]) -> ReuseOutcome:
+    return ReuseOutcome(0, len(picked), stop)
 
 
 def classify_call(orbit_tool: str | None, tool: str, arguments: Mapping[str, object]) -> CallKind:
@@ -283,7 +316,7 @@ def count_reusable_steps(
         return ReuseOutcome(0, 0, None)
     stop = _find_window_stop(window)
     if stop is not None:
-        return ReuseOutcome(0, len(picked), stop)
+        return stop_reuse(stop, picked)
     return _count_leading(window.entries, picked, _Conditions(tree_now, environment), None)
 
 
@@ -305,7 +338,7 @@ def _count_leading(
         return ReuseOutcome(0, 0, None)
     position = _find_reusable(entries, picked[0], conditions, after)
     if position is None:
-        return ReuseOutcome(0, len(picked), _find_step_stop(entries, picked[0], conditions, after))
+        return stop_reuse(_find_step_stop(entries, picked[0], conditions, after), picked)
     rest = _count_leading(entries, picked[1:], conditions, position)
     return ReuseOutcome(rest.reused + 1, rest.picked + 1, rest.stop)
 

@@ -4,6 +4,7 @@ import pytest
 
 from orbit.agent.domain.check_reuse import (
     EMPTY_WINDOW,
+    SCAN_FAILED,
     CallKind,
     CheckCall,
     CheckEntry,
@@ -14,6 +15,7 @@ from orbit.agent.domain.check_reuse import (
     CompletionCall,
     CompletionTicket,
     ForeignCall,
+    Reuse,
     ReuseOutcome,
     ReuseStop,
     SafeCall,
@@ -21,11 +23,19 @@ from orbit.agent.domain.check_reuse import (
     admit_completion_call,
     classify_call,
     count_reusable_steps,
+    decide_reuse,
     is_completion_reported,
     record_call_finish,
     record_call_start,
     record_check_run,
     retire_check_call,
+    stop_reuse,
+)
+from orbit.agent.domain.stray_processes import (
+    UNSCANNED,
+    ProcessIdentity,
+    ProcessScan,
+    Unscanned,
 )
 from orbit.agent.domain.trees import GitFailed, NotTaken, Tree
 from orbit.agent.domain.verification import VerificationStep
@@ -811,3 +821,40 @@ def test_a_check_started_with_a_foreign_call_in_flight_notes_its_tool() -> None:
     window = record_call_start(foreign, "c1", CheckCall("Lint"))
 
     assert [entry.started_during for entry in window.entries] == ["Bash"]
+
+
+_RUNTIME = frozenset({ProcessIdentity(pid=10, start_ticks=1)})
+
+_SERVER = ProcessIdentity(pid=11, start_ticks=2, command="npm run dev")
+
+_REUSE = Reuse(EMPTY_WINDOW, LOCAL_ENVIRONMENT)
+
+
+@pytest.mark.parametrize(
+    ("baseline", "strays", "opened_with", "decision"),
+    [
+        (None, frozenset(), None, ReuseStop("no_baseline", "")),
+        (UNSCANNED, frozenset(), None, ReuseStop("no_baseline", "")),
+        (UNSCANNED, frozenset(), "Bash", ReuseStop("no_baseline", "Bash")),
+        (UNSCANNED, UNSCANNED, "Bash", ReuseStop("no_baseline", "Bash")),
+        (_RUNTIME, UNSCANNED, None, ReuseStop("no_baseline", SCAN_FAILED)),
+        (_RUNTIME, frozenset({_SERVER}), None, ReuseStop("strays", "npm run dev")),
+        (_RUNTIME, frozenset(), None, _REUSE),
+    ],
+)
+def test_reuse_is_stopped_by_a_missing_baseline_then_a_failed_scan_then_strays(
+    baseline: ProcessScan | None,
+    strays: frozenset[ProcessIdentity] | Unscanned,
+    opened_with: str | None,
+    decision: Reuse | ReuseStop,
+) -> None:
+    assert decide_reuse(baseline, strays, opened_with, _REUSE) == decision
+
+
+@pytest.mark.parametrize("picked", [(), (QUICK,), (QUICK, UNIT)])
+def test_a_stopped_reuse_reuses_none_of_the_picked_steps(
+    picked: tuple[VerificationStep, ...],
+) -> None:
+    stop = ReuseStop("completion_not_seen", "")
+
+    assert stop_reuse(stop, picked) == ReuseOutcome(0, len(picked), stop)

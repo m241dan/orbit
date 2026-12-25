@@ -6,7 +6,6 @@ from itertools import count
 from orbit.agent.application.ports import ContainerScan, ProcessScanFailed
 from orbit.agent.domain.check_reuse import (
     EMPTY_WINDOW,
-    SCAN_FAILED,
     CheckRun,
     CheckTicket,
     CheckWindow,
@@ -16,6 +15,8 @@ from orbit.agent.domain.check_reuse import (
     admit_check_call,
     admit_completion_call,
     classify_call,
+    decide_reuse,
+    find_baseline_stop,
     is_completion_reported,
     record_call_finish,
     record_call_start,
@@ -31,10 +32,9 @@ from orbit.agent.domain.stray_processes import (
     StartedCall,
     Unscanned,
     find_baseline_move,
+    find_opening_tool,
     find_start_move,
     find_strays,
-    is_scanned,
-    word_strays,
 )
 from orbit.protocol import Event, ToolCallFinished, ToolCallStarted
 
@@ -115,17 +115,22 @@ class RunWindow:
         call's start and that of the call that took the baseline; why not if it doesn't, the
         baseline isn't known, or the agent left a process running."""
         scan = self._scan
-        if not _has_scanned_baseline(scan):
-            return _stop_unscanned(scan)
+        stop = find_baseline_stop(scan.baseline, scan.opened_with)
+        if stop is not None:
+            return stop
         try:
             async with asyncio.timeout(COMPLETION_WAIT.total_seconds()):
                 await self._await_completion(ticket)
         except TimeoutError:
             return ReuseStop("completion_not_seen", "")
         waited = self._scan
-        if not _has_scanned_baseline(waited):
-            return _stop_unscanned(waited)
-        return _check_strays(await self.find_strays(), Reuse(self._window, environment))
+        waited_stop = find_baseline_stop(waited.baseline, waited.opened_with)
+        if waited_stop is not None:
+            return waited_stop
+        strays = await self.find_strays()
+        return decide_reuse(
+            waited.baseline, strays, waited.opened_with, Reuse(self._window, environment)
+        )
 
     async def _await_completion(self, ticket: CompletionTicket) -> None:
         while not (
@@ -158,26 +163,7 @@ def _see_start(scan: TurnScan, event: Event) -> TurnScan:
 
 
 def _refuse(scan: TurnScan, tool: str) -> TurnScan:
-    opened_with = tool if scan.opened_with is None else scan.opened_with
-    return replace(scan, baseline=UNSCANNED, opened_with=opened_with)
-
-
-def _has_scanned_baseline(scan: TurnScan) -> bool:
-    return scan.baseline is not None and is_scanned(scan.baseline)
-
-
-def _stop_unscanned(scan: TurnScan) -> ReuseStop:
-    return ReuseStop("no_baseline", "" if scan.opened_with is None else scan.opened_with)
-
-
-def _check_strays(
-    strays: frozenset[ProcessIdentity] | Unscanned, reuse: Reuse
-) -> Reuse | ReuseStop:
-    if not is_scanned(strays):
-        return ReuseStop("no_baseline", SCAN_FAILED)
-    if strays:
-        return ReuseStop("strays", word_strays(strays))
-    return reuse
+    return replace(scan, baseline=UNSCANNED, opened_with=find_opening_tool(scan.opened_with, tool))
 
 
 async def _list_processes(scan: TurnScan) -> ProcessScan:

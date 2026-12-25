@@ -16,7 +16,13 @@ from orbit.agent.application.ports import (
     WriteTree,
 )
 from orbit.agent.application.tasks import Tasks
-from orbit.agent.domain.check_reuse import Reuse, ReuseOutcome, ReuseStop, count_reusable_steps
+from orbit.agent.domain.check_reuse import (
+    Reuse,
+    ReuseOutcome,
+    ReuseStop,
+    count_reusable_steps,
+    stop_reuse,
+)
 from orbit.agent.domain.habitat_waits import MissingTool, find_missing_program
 from orbit.agent.domain.step_images import StepImage
 from orbit.agent.domain.trees import NotTaken, PathsChanged, Tree
@@ -315,7 +321,7 @@ class Verifier:
             case None:
                 return None
             case ReuseStop():
-                return ReuseOutcome(0, len(steps), reuse)
+                return stop_reuse(reuse, steps)
             case Reuse(window=window, environment=environment):
                 tree_now = after if isinstance(after, str) else await self.write_tree(root)
                 return count_reusable_steps(window, steps, tree_now, environment)

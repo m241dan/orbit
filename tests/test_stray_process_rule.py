@@ -11,6 +11,7 @@ from orbit.agent.domain.stray_processes import (
     StartMove,
     Unscanned,
     find_baseline_move,
+    find_opening_tool,
     find_start_move,
     find_strays,
     is_scanned,
@@ -154,3 +155,13 @@ def test_a_turns_baseline_is_trusted_only_once_its_own_start_comes_before_any_fo
     move: StartMove,
 ) -> None:
     assert find_start_move(call, own_start, baseline) == move
+
+
+@pytest.mark.parametrize(
+    ("opened_with", "tool", "opening"),
+    [(None, "Bash", "Bash"), ("Read", "Bash", "Read"), ("", "Bash", "")],
+)
+def test_a_refused_baseline_keeps_the_first_foreign_tool_of_the_turn(
+    opened_with: str | None, tool: str, opening: str
+) -> None:
+    assert find_opening_tool(opened_with, tool) == opening

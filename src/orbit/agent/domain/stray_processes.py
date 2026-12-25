@@ -77,3 +77,7 @@ def find_start_move(
     if baseline is None:
         return "refuse"
     return "refuse" if own_start == "awaited" else "keep"
+
+
+def find_opening_tool(opened_with: str | None, tool: str) -> str:
+    return tool if opened_with is None else opened_with
