@@ -1,16 +1,20 @@
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
+from dataclasses import dataclass
 from datetime import tzinfo
 from enum import IntEnum
-from typing import Any
+from typing import Any, Literal
 
+from orbit.headless.exchange_progress import Failed
 from orbit.protocol import (
     ENDED_FOR_GOOD_STATUSES,
     PLANNER,
+    STORAGE_FAILED,
     AgentStarted,
     ApprovalRequested,
     AssistantMessage,
     AutoEnded,
+    Catalog,
     ErrorOccurred,
     Event,
     MessageSent,
@@ -22,6 +26,7 @@ from orbit.protocol import (
     TaskMerged,
     TaskState,
     ToolCallHeld,
+    WorkspaceEntry,
     extract_title,
 )
 from orbit.protocol.status_words import word_session_pause
@@ -32,6 +37,46 @@ class Exit(IntEnum):
     FAILED = 1
     ATTENTION = 3
     TIME_UP = 4
+
+
+type Ending = Literal["time up", "quiet"]
+
+
+@dataclass(frozen=True)
+class Place:
+    workspace: WorkspaceEntry
+    session: SessionSummary
+
+
+@dataclass(frozen=True)
+class WatchEnd:
+    exit: Exit
+    line: str
+
+
+def find_place(catalog: Catalog, workspace: str, session: str | None) -> Place | Failed:
+    entries = [w for w in catalog.workspaces if workspace in (w.id, w.label, w.path)]
+    if len(entries) != 1:
+        served = ", ".join([f"{w.label} ({w.id})" for w in catalog.workspaces])
+        return Failed(f"{len(entries)} workspaces match {workspace}. Served: {served or 'none'}.")
+    return find_session(entries[0], session)
+
+
+def find_session(entry: WorkspaceEntry, session: str | None) -> Place | Failed:
+    found = [summary for summary in entry.sessions if _is_session(summary, session)]
+    if len(found) == 1:
+        return Place(entry, found[0])
+    wanted = "open" if session is None else session
+    return Failed(f"{len(found)} sessions match {wanted}; give its id, as sessions lists it.")
+
+
+def _is_session(summary: SessionSummary, wanted: str | None) -> bool:
+    return summary.active if wanted is None else wanted in (summary.id, summary.name)
+
+
+def find_listed(catalog: Catalog, session: SessionSummary) -> SessionSummary:
+    listed = {s.id: s for entry in catalog.workspaces for s in entry.sessions}
+    return listed.get(session.id, session)
 
 
 def is_paused(session: SessionSummary) -> bool:
@@ -58,9 +103,21 @@ def word_session(session: SessionSummary, zone: tzinfo | None = None) -> str:
     return " · ".join((session.id, session.name, *(mark for mark in marks if mark)))
 
 
+def decide_end(ending: Ending, session: SessionSummary) -> WatchEnd:
+    if ending == "time up" and is_working(session):
+        return WatchEnd(Exit.TIME_UP, "Time is up and it still works; watch again.")
+    return WatchEnd(Exit.DONE, "Idle.")
+
+
 def word_task(task: TaskState) -> str:
     reason = f" ({task.reason})" if task.reason else ""
     return f"task {task.id} {task.status}{reason}: {extract_title(task.task.prompt)}"
+
+
+def is_for_owner(event: Event) -> bool:
+    if isinstance(event, ErrorOccurred):
+        return event.code == STORAGE_FAILED
+    return isinstance(event, ToolCallHeld | ApprovalRequested)
 
 
 def word_held(event: ToolCallHeld | ApprovalRequested) -> str:

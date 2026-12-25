@@ -3,8 +3,16 @@ from datetime import UTC, datetime
 import pytest
 
 from orbit.headless.drive_progress import (
+    Ending,
     Exit,
+    Place,
     Teller,
+    WatchEnd,
+    decide_end,
+    find_listed,
+    find_place,
+    find_session,
+    is_for_owner,
     is_working,
     list_state,
     list_waiting,
@@ -13,17 +21,21 @@ from orbit.headless.drive_progress import (
     word_task,
     word_task_counts,
 )
+from orbit.headless.exchange_progress import Failed
 from orbit.protocol import (
     PAUSED_FOR_API_UNAVAILABLE,
     PAUSED_FOR_HABITAT,
     PAUSED_FOR_USAGE_LIMIT,
     PLANNER,
+    STORAGE_FAILED,
     AgentStarted,
     ApprovalRequested,
     AssistantMessage,
     AttachedFile,
     AutoEnded,
+    Catalog,
     ErrorOccurred,
+    Event,
     MessageSent,
     Notice,
     RunningAgent,
@@ -32,6 +44,7 @@ from orbit.protocol import (
     TaskStatus,
     ToolCallHeld,
     TurnFinished,
+    WorkspaceEntry,
 )
 from tests.overview_fakes import changed, merged, snapshot, writer
 
@@ -230,3 +243,118 @@ def test_the_teller_tells_a_task_only_as_its_status_changes() -> None:
 
 def test_the_teller_words_other_events_as_word_event_does() -> None:
     assert Teller().tell(Notice(message="Resumed.")) == ("notice: Resumed.",)
+
+
+OPEN = IDLE.model_copy(update={"active": True})
+OTHER = SessionSummary(id="session-2", name="later")
+PROJECT = WorkspaceEntry(id="w1", label="project", path="/src/project", sessions=(OPEN, OTHER))
+SPARE = WorkspaceEntry(id="w2", label="spare", path=None, sessions=())
+
+
+def serve(*workspaces: WorkspaceEntry) -> Catalog:
+    return Catalog(workspaces=workspaces, agents=(), triggers=(), lanes=())
+
+
+@pytest.mark.parametrize(
+    "event",
+    [
+        HELD,
+        ASKED,
+        ErrorOccurred(code=STORAGE_FAILED, message="Disk full."),
+    ],
+)
+def test_held_calls_consultations_and_storage_failures_wait_for_the_owner(event: Event) -> None:
+    assert is_for_owner(event)
+
+
+@pytest.mark.parametrize(
+    "event",
+    [
+        ErrorOccurred(code="bad_command", message="No."),
+        TurnFinished(turn_id="t", reason="completed"),
+    ],
+)
+def test_other_errors_and_ordinary_events_wait_for_no_one(event: Event) -> None:
+    assert not is_for_owner(event)
+
+
+def test_a_listed_session_is_taken_fresh_from_the_catalog() -> None:
+    running = OPEN.model_copy(update={"state": "running"})
+    listed = serve(PROJECT.model_copy(update={"sessions": (running,)}))
+    assert find_listed(listed, OPEN) == running
+
+
+def test_a_session_the_catalog_leaves_out_stays_as_it_was() -> None:
+    assert find_listed(serve(SPARE), OPEN) == OPEN
+
+
+@pytest.mark.parametrize(
+    ("ending", "session", "end"),
+    [
+        (
+            "time up",
+            IDLE.model_copy(update={"state": "running"}),
+            WatchEnd(Exit.TIME_UP, "Time is up and it still works; watch again."),
+        ),
+        ("time up", IDLE, WatchEnd(Exit.DONE, "Idle.")),
+        ("quiet", IDLE, WatchEnd(Exit.DONE, "Idle.")),
+    ],
+)
+def test_a_watch_ends_timed_out_only_while_the_session_still_works(
+    ending: Ending, session: SessionSummary, end: WatchEnd
+) -> None:
+    assert decide_end(ending, session) == end
+
+
+@pytest.mark.parametrize("workspace", ["w1", "project", "/src/project"])
+def test_a_workspace_is_found_by_its_id_label_or_path(workspace: str) -> None:
+    assert find_place(serve(PROJECT, SPARE), workspace, None) == Place(PROJECT, OPEN)
+
+
+def test_no_matching_workspace_fails_naming_those_served() -> None:
+    assert find_place(serve(PROJECT, SPARE), "elsewhere", None) == Failed(
+        "0 workspaces match elsewhere. Served: project (w1), spare (w2)."
+    )
+
+
+def test_a_name_several_workspaces_share_fails() -> None:
+    twin = SPARE.model_copy(update={"label": "project"})
+    assert find_place(serve(PROJECT, twin), "project", None) == Failed(
+        "2 workspaces match project. Served: project (w1), project (w2)."
+    )
+
+
+def test_no_workspaces_served_says_none() -> None:
+    assert find_place(serve(), "project", None) == Failed(
+        "0 workspaces match project. Served: none."
+    )
+
+
+@pytest.mark.parametrize("session", ["session-2", "later"])
+def test_a_session_is_found_by_its_id_or_name(session: str) -> None:
+    assert find_session(PROJECT, session) == Place(PROJECT, OTHER)
+
+
+def test_the_open_session_is_found_when_none_is_given() -> None:
+    assert find_session(PROJECT, None) == Place(PROJECT, OPEN)
+
+
+def test_no_matching_session_fails_asking_for_its_id() -> None:
+    assert find_session(PROJECT, "gone") == Failed(
+        "0 sessions match gone; give its id, as sessions lists it."
+    )
+
+
+def test_no_open_session_fails_saying_so() -> None:
+    assert find_session(SPARE, None) == Failed(
+        "0 sessions match open; give its id, as sessions lists it."
+    )
+
+
+def test_a_name_several_sessions_share_fails() -> None:
+    twins = PROJECT.model_copy(
+        update={"sessions": (OPEN, OTHER.model_copy(update={"name": "overview"}))}
+    )
+    assert find_session(twins, "overview") == Failed(
+        "2 sessions match overview; give its id, as sessions lists it."
+    )

@@ -45,8 +45,10 @@ one line at a time with its control characters stripped, so none reaches your te
 escape sequence; `say_lines` hands it each of several texts.
 
 What the driver says of sessions, tasks and events, which sessions count as working, what waits
-for the owner and its exit codes are Domain rules in `orbit.headless.drive_progress`, inside the
-package, where the import contracts and unit tests reach them; `drive.py` keeps the workflow. A
+for the owner, in a snapshot or as an event comes, how a command's workspace and session are
+found, how a watch ends and its exit codes are Domain rules in `orbit.headless.drive_progress`,
+inside the package, where the import contracts and unit tests reach them; `drive.py` keeps the
+workflow. A
 paused session is worded as `orbit status` words it, through the protocol's `word_pause`
 (`run paused: usage limit on claude; starts again at 14:00`, in local time) and
 `word_habitat_pause` (`Run paused: waiting for the habitat to gain podman`). `drive show` lists

@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from functools import partial
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 from orbit import __version__
 from orbit.agent.api import resolve_config_dir, resolve_state_dir
@@ -25,8 +25,14 @@ from orbit.cli.finding import (
 from orbit.cli.joined import close_after, join_found
 from orbit.cli.joining import ClientFiles
 from orbit.headless.drive_progress import (
+    Ending,
     Exit,
+    Place,
     Teller,
+    decide_end,
+    find_listed,
+    find_place,
+    is_for_owner,
     is_working,
     list_state,
     list_waiting,
@@ -43,10 +49,8 @@ from orbit.headless.exchange_progress import (
 )
 from orbit.protocol import (
     PLANNER,
-    STORAGE_FAILED,
     AcceptTask,
     ActivateSession,
-    ApprovalRequested,
     Attach,
     Attachment,
     CancelTurn,
@@ -54,7 +58,6 @@ from orbit.protocol import (
     Command,
     DecideApproval,
     DecideToolCall,
-    ErrorOccurred,
     Event,
     EventEnvelope,
     History,
@@ -68,8 +71,6 @@ from orbit.protocol import (
     ShowTask,
     Snapshot,
     TaskShown,
-    ToolCallHeld,
-    WorkspaceEntry,
     with_state,
 )
 from orbit.protocol.attachments import find_media_type
@@ -81,12 +82,6 @@ DEPTHS = ("technical", "behaviour", "product", "auto", "autonomous")
 
 
 @dataclass(frozen=True)
-class Place:
-    workspace: WorkspaceEntry
-    session: SessionSummary
-
-
-@dataclass(frozen=True)
 class Run:
     """One command's run: its ``args``, the text or file given on ``stdin``, the ``channel`` to
     orbit, and ``say``, which prints a line."""
@@ -95,26 +90,6 @@ class Run:
     stdin: bytes
     channel: Channel
     say: Say
-
-
-def find_place(catalog: Catalog, workspace: str, session: str | None) -> Place | Failed:
-    entries = [w for w in catalog.workspaces if workspace in (w.id, w.label, w.path)]
-    if len(entries) != 1:
-        served = ", ".join([f"{w.label} ({w.id})" for w in catalog.workspaces])
-        return Failed(f"{len(entries)} workspaces match {workspace}. Served: {served or 'none'}.")
-    return find_session(entries[0], session)
-
-
-def find_session(entry: WorkspaceEntry, session: str | None) -> Place | Failed:
-    found = [summary for summary in entry.sessions if _is_session(summary, session)]
-    if len(found) == 1:
-        return Place(entry, found[0])
-    wanted = "open" if session is None else session
-    return Failed(f"{len(found)} sessions match {wanted}; give its id, as sessions lists it.")
-
-
-def _is_session(summary: SessionSummary, wanted: str | None) -> bool:
-    return summary.active if wanted is None else wanted in (summary.id, summary.name)
 
 
 def say_text(say: Say, text: str) -> None:
@@ -266,17 +241,6 @@ class Watcher:
         say_lines(self._say, self._teller.tell(event))
 
 
-def find_listed(catalog: Catalog, session: SessionSummary) -> SessionSummary:
-    listed = {s.id: s for entry in catalog.workspaces for s in entry.sessions}
-    return listed.get(session.id, session)
-
-
-def is_for_owner(event: Event) -> bool:
-    if isinstance(event, ErrorOccurred):
-        return event.code == STORAGE_FAILED
-    return isinstance(event, ToolCallHeld | ApprovalRequested)
-
-
 async def watch_session(run: Run, place: Place, items: asyncio.Queue[Item]) -> Exit | Failed:
     """Follow the session until something waits for the owner, it has been idle for --quiet
     seconds, as auto pauses between phases, or --minutes pass."""
@@ -300,16 +264,11 @@ async def watch_session(run: Run, place: Place, items: asyncio.Queue[Item]) -> E
     return Exit.ATTENTION
 
 
-type Ending = Literal["time up", "quiet"]
-
-
 def _say_end(say: Say, watcher: Watcher, ending: Ending) -> Exit:
     say_text(say, word_session(watcher.session))
-    if ending == "time up" and watcher.working:
-        say("Time is up and it still works; watch again.")
-        return Exit.TIME_UP
-    say("Idle.")
-    return Exit.DONE
+    end = decide_end(ending, watcher.session)
+    say(end.line)
+    return end.exit
 
 
 def build_message(run: Run) -> SendMessage:
