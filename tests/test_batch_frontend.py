@@ -16,7 +16,7 @@ from orbit.protocol import (
     NewSession,
     RenameSession,
     TaskChanged,
-    TasksChanged,
+    TaskListChanged,
     TaskSpec,
     TaskState,
     WorkspaceCloning,
@@ -107,11 +107,14 @@ async def test_task_changes_read_are_noted_in_the_tasks() -> None:
     one = TaskState(id="1", task=TaskSpec(prompt="One."))
     two = TaskState(id="2", task=TaskSpec(prompt="Two."))
 
-    connection.tell(TasksChanged(tasks=(one, two)))
+    three = TaskState(id="3", task=TaskSpec(prompt="Three."))
+
+    connection.tell(TaskListChanged(changed=(one, two, three), order=("1", "2", "3")))
     connection.tell(TaskChanged(task=two.model_copy(update={"status": "completed"})))
+    connection.tell(TaskListChanged(removed=("3",), order=("2", "1")))
     await driver.ask(NewSession(name="batch: x"))
 
     assert [(task.id, task.status) for task in driver.tasks] == [
-        ("1", "pending"),
         ("2", "completed"),
+        ("1", "pending"),
     ]

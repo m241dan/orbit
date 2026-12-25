@@ -13,7 +13,7 @@ from orbit.protocol import (
     EventEnvelope,
     NewSession,
     Notice,
-    TasksChanged,
+    TaskListChanged,
     TaskState,
 )
 from tests.agent_fakes import (
@@ -104,7 +104,7 @@ def drafting_at_start(store: FakeStore, picking: bool = True) -> WorkspaceHost:
 def drafted() -> Stop:
     return Stop(
         "drafted",
-        lambda e: isinstance(e, TasksChanged) and any(t.status == "draft" for t in e.tasks),
+        lambda e: isinstance(e, TaskListChanged) and any(t.status == "draft" for t in e.changed),
     )
 
 

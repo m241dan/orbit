@@ -42,7 +42,6 @@ from orbit.protocol import (
     RunTasks,
     Snapshot,
     TaskChanged,
-    TasksChanged,
     TaskSpec,
     TaskState,
     TaskStatus,
@@ -61,6 +60,7 @@ from tests.agent_fakes import (
     Ticks,
     board,
     board_of,
+    boards,
     build_host,
     build_lens,
     checking,
@@ -193,10 +193,6 @@ def lensing(*scripts: Script, reviewers: tuple[Script, ...] = (), **options: Any
 
 def shown(tasks: tuple[TaskState, ...]) -> list[tuple[str, str, str | None, TaskStatus]]:
     return [(t.task.role, t.origin, t.batch, t.status) for t in tasks]
-
-
-def boards(events: list[Event]) -> list[tuple[TaskState, ...]]:
-    return [event.tasks for event in events if isinstance(event, TasksChanged)]
 
 
 TWO_FINDINGS = (

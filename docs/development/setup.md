@@ -97,6 +97,9 @@ uv run pytest benchmarks -n 0 --benchmark-only
 `benchmarks/task_save.py` isn't a pytest benchmark: `uv run python benchmarks/task_save.py` times
 saving a board of a few hundred tasks after each of a run of changes, of one task, a task added at
 the front and one taken off near it, and prints each kind's median and slowest save.
+`benchmarks/test_task_finish.py` times finishing one task on boards of 50, 500 and 1,500 tasks,
+through publishing its `TaskListChanged`, logging it in SQLite and sending it to two connections
+that ask for brief tasks, so a task list change that grew with the board would show.
 
 `.orbit/config.toml` runs them as the `bench` set every 10 landings, through `tools/benchmarks.sh`:
 its first run saves the baseline and passes, and each later run fails when a mean is more than 10%

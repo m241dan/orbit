@@ -48,8 +48,8 @@ from orbit.protocol import (
     Snapshot,
     StepState,
     TaskChanged,
+    TaskListChanged,
     TaskMerged,
-    TasksChanged,
     TaskSpec,
     TaskStarted,
     TaskState,
@@ -80,6 +80,7 @@ from tests.agent_fakes import (
     beside_for,
     board,
     board_of,
+    boards,
     build_desk,
     chats,
     checking,
@@ -178,7 +179,8 @@ async def test_running_again_runs_only_tasks_that_did_not_finish() -> None:
     assert statuses(events) == ["completed", "error"]
 
     await send(session, RunTasks())
-    assert statuses(await asyncio.wait_for(idle(session), 5)) == ["completed", "completed"]
+    again = await asyncio.wait_for(idle(session), 5)
+    assert statuses([*events, *again]) == ["completed", "completed"]
     assert [launch.agent.task_id for launch in launcher.launches] == ["1", "2", "2"]
 
 
@@ -300,7 +302,7 @@ async def test_verification_progress_is_reported_step_by_step() -> None:
         for e in run_events
         if isinstance(
             e,
-            TasksChanged
+            TaskListChanged
             | TaskChanged
             | VerificationChanged
             | TaskStarted
@@ -318,7 +320,7 @@ async def test_verification_progress_is_reported_step_by_step() -> None:
         steps("passed"),
         VerificationFinished(task_id="1", step=0, result="passed"),
         TaskChanged(task=landed("verifying")),
-        TasksChanged(tasks=(landed("completed"),)),
+        TaskListChanged(changed=(landed("completed"),), order=("1",)),
     ]
 
 
@@ -326,8 +328,8 @@ def untimed_event(event: Event) -> Event:
     match event:
         case TaskChanged(task=task):
             return TaskChanged(task=untimed(task))
-        case TasksChanged(tasks=tasks):
-            return TasksChanged(tasks=tuple(untimed(task) for task in tasks))
+        case TaskListChanged(changed=changed):
+            return event.model_copy(update={"changed": tuple(untimed(task) for task in changed)})
         case _:
             return event
 
@@ -341,7 +343,7 @@ async def test_a_task_run_to_completion_carries_when_it_and_its_verification_ran
     await session.close()
 
     running, verifying, _landed = timed_changes(events)[-3:]
-    completed = [e for e in events if isinstance(e, TasksChanged)][-1].tasks[-1]
+    completed = board(events)[-1]
     started, verify_started, ended = (
         running.started_at,
         verifying.verify_started_at,
@@ -396,8 +398,7 @@ async def test_a_fallback_fix_is_shown_before_the_failed_task_ends() -> None:
 
 
 def first_board(events: list[Event], shows: Callable[[tuple[TaskState, ...]], bool]) -> int:
-    boards = [e.tasks for e in events if isinstance(e, TasksChanged)]
-    return next(i for i, tasks in enumerate(boards) if shows(tasks))
+    return next(i for i, tasks in enumerate(boards(events)) if shows(tasks))
 
 
 async def test_a_fix_completes_after_the_task_it_fixed_is_removed() -> None:
@@ -538,7 +539,7 @@ async def test_the_fix_cap_survives_a_cancelled_and_restarted_run() -> None:
     second = await asyncio.wait_for(idle(session), 5)
 
     assert len(launcher.launches) == 3
-    assert statuses(second) == ["unverified", "unverified"]
+    assert statuses([*first, *second]) == ["unverified", "unverified"]
     errors = [e.message for e in second if isinstance(e, ErrorOccurred)]
     assert errors == ["Verification step 'Unit tests' still fails after 1 fix attempts."]
 
@@ -719,7 +720,7 @@ async def test_usage_arriving_after_the_task_was_removed_is_skipped() -> None:
     )
     assert outcome.status == "completed"
     assert AgentExited(agent_id="agent-1", reason="finished") in events
-    assert not [e for e in events if isinstance(e, ErrorOccurred | TasksChanged)]
+    assert not [e for e in events if isinstance(e, ErrorOccurred | TaskListChanged)]
 
 
 async def test_usage_arriving_after_the_task_was_removed_is_saved_in_what_the_session_spent() -> (
@@ -767,7 +768,7 @@ async def test_a_turns_usage_publishes_its_task_alone_and_saves_nothing() -> Non
     await asyncio.wait_for(run.run(NotTaken(), ".", place=RUN_PLACE), 5)
     assert tasks.get(task_id).usage == Usage(input_tokens=10)
     assert TaskChanged(task=tasks.get(task_id)) in events
-    assert not any(isinstance(event, TasksChanged) for event in events)
+    assert not any(isinstance(event, TaskListChanged) for event in events)
     assert saves == []
 
 

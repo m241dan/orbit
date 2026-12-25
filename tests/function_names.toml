@@ -2238,7 +2238,6 @@ web_nouns = [
     "src/view/transcript.ts:mergedEntry",
     "src/view/transcript.ts:outputEntry",
     "src/view/transcript.ts:startsCollapsed",
-    "src/view/transcript.ts:startupEntry",
     "src/view/transcript.ts:textLines",
     "src/view/transcript.ts:titleConsultation",
     "src/view/turns.test.ts:ended",

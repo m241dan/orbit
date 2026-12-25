@@ -423,7 +423,6 @@ test("errors, notes and resets show as entries of their own kinds", () => {
     { type: "task_gave_up", agent_id: "agent-3", task_id: "t1", reason: "stuck" },
     { type: "notice", message: "Heads up" },
     { type: "log_gap", first_seq: 4, last_seq: 9 },
-    { type: "startup_checked", passed: true },
     { type: "conversation_reset", agent: "planner" },
   );
 
@@ -434,30 +433,8 @@ test("errors, notes and resets show as entries of their own kinds", () => {
     "error: agent-3 gave up: stuck",
     "verify: Heads up",
     "error: Events 4–9 weren't saved",
-    "verify: Startup check passed",
     "rule: planner reset",
   ]);
-});
-
-test("a failed startup check quotes the end of its output and the draft task added", () => {
-  const output = Array.from({ length: 25 }, (_, index) => `line ${index + 1}`).join("\n");
-
-  const [entry] = live(NO_CONVERSATION, {
-    type: "startup_checked",
-    passed: false,
-    step: "Lint",
-    output,
-  }).entries;
-
-  expect(entry?.kind).toBe("error");
-  expect(entry?.text.split("\n").slice(0, 3)).toEqual(["Startup check failed: Lint", "", "line 6"]);
-  expect(entry?.text).toContain("line 25\n\n📝 Added a draft task: Fix failing check: Lint.");
-});
-
-test("a failed startup check without its step or output still says it failed", () => {
-  const [entry] = live(NO_CONVERSATION, { type: "startup_checked", passed: false }).entries;
-
-  expect(entry?.text.startsWith("Startup check failed: \n\n\n\n📝")).toBe(true);
 });
 
 const TASKS = [

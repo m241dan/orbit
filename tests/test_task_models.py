@@ -21,7 +21,7 @@ from orbit.protocol import (
     SendMessage,
     Settings,
     SettingsChanged,
-    TasksChanged,
+    TaskListChanged,
     TaskSpec,
     UpdateSettings,
 )
@@ -70,7 +70,7 @@ async def test_a_task_added_with_a_model_its_runtime_doesnt_take_is_refused_as_i
     events = await answer_to(session, AddTask(task=TaskSpec(prompt="a", settings=BOGUS)))
     await session.close()
     assert events[-1] == refused(INVALID, bogus(CODER))
-    assert not any(isinstance(event, TasksChanged) for event in events)
+    assert not any(isinstance(event, TaskListChanged) for event in events)
 
 
 @pytest.mark.parametrize("model", ["fast", "claude-sonnet-5-5", None])

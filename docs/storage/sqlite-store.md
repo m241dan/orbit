@@ -37,7 +37,9 @@ rest), which `WorkspaceStore` runs on the store's thread through `SqliteStore`'s
 `run_or_raise`, `read_or`, `on_connection`, its locks and its seq and log-size marks. A database that can't be opened, or whose schema is newer than this orbit,
 stops orbit before the app starts, with status 2 and a message naming the file and the versions.
 
-Each `TasksChanged` lists every task of its session, so the log keeps a task's text once per
+A `TaskListChanged` is logged as it is, its `json` holding the tasks that changed and the order,
+with no `version_ids`. Each `TasksChanged`, which orbits before protocol version 7 logged, lists
+every task of its session, so the log keeps a task's text once per
 version of it, in `task_versions`, and the list's row in `events` holds the ids of its versions
 in order, in `version_ids`, and an envelope with no task in its list. The log gives back each list
 as it was logged, letter for letter; those logged before versions were kept have no `version_ids`

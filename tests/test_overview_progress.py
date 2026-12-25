@@ -60,7 +60,7 @@ from orbit.protocol import (
     RunTasks,
     Snapshot,
     Stopped,
-    TasksChanged,
+    TaskListChanged,
     TaskState,
     TokenRefused,
 )
@@ -72,6 +72,7 @@ from tests.overview_fakes import (
     TASK,
     WORKSPACE,
     Taken,
+    as_item,
     catalog,
     changed,
     envelope,
@@ -86,6 +87,10 @@ from tests.overview_fakes import (
 
 FIRE_ID = name_command(FireTrigger(trigger=OVERVIEW))
 RUN_ID = name_command(RunTasks())
+
+
+def listed(*tasks: TaskState) -> TaskListChanged:
+    return TaskListChanged(changed=tasks, order=tuple(task.id for task in tasks))
 
 
 def watching(*tasks: TaskState, start: RunStart = "start") -> Overview:
@@ -190,7 +195,7 @@ READ_ONLY = snapshot().model_copy(update={"read_only": True})
 
 
 def attaching_queued(viewed: Snapshot = READ_ONLY) -> Taken:
-    added = TasksChanged(tasks=(writer("pending"),))
+    added = listed(writer("pending"))
     state = Overview(REPOSITORY, "leave", phase="attaching")
     return take_all(state, viewed, QUEUED_FIRE, added, changed("completed"))
 
@@ -216,7 +221,7 @@ def test_the_trigger_handled_with_no_writers_task_fails_though_the_snapshot_was_
 
 
 def test_the_trigger_queued_by_a_read_only_orbit_waits_past_other_task_changes() -> None:
-    other = TasksChanged(tasks=(writer("completed", task_id="old"),))
+    other = listed(writer("completed", task_id="old"))
     state = Overview(REPOSITORY, "start", phase="attaching")
     taken = take_all(state, READ_ONLY, QUEUED_FIRE, other, changed("pending"))
     assert taken.outcome is None
@@ -243,7 +248,7 @@ def test_the_trigger_accepted_by_an_owning_orbit_with_no_writers_task_fails() ->
 
 
 def test_the_tasks_added_as_the_trigger_fires_give_the_writers_task() -> None:
-    added = TasksChanged(tasks=(writer("pending"),))
+    added = listed(writer("pending"))
     taken = take_all(firing(), added, CommandAccepted(command_id=FIRE_ID))
     assert taken.commands == [RunTasks()]
 
@@ -390,8 +395,18 @@ def test_the_writers_task_ending_undone_fails_saying_why(
 
 
 def test_the_writers_task_taken_off_the_list_fails() -> None:
-    taken = take_all(watching(), TasksChanged(tasks=()))
+    taken = take_all(watching(), TaskListChanged(removed=(TASK,), order=()))
     assert taken.outcome == Failed(TASK_REMOVED)
+
+
+def test_a_list_change_keeps_the_tasks_it_leaves_unchanged_in_its_order() -> None:
+    other = writer("pending", task_id="old")
+    state = watching(other, writer("pending"))
+    change = TaskListChanged(changed=(writer("running"),), order=(TASK, "old"))
+
+    applied = take(state, as_item(change)).state
+
+    assert list(applied.tasks.items()) == [(TASK, writer("running")), ("old", other)]
 
 
 def test_a_pause_is_said_once_and_again_after_it_lifts() -> None:

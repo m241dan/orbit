@@ -1492,7 +1492,7 @@ def test_a_one_word_name_that_is_also_a_result_noun_is_a_verb() -> None:
     assert _misnamed(_chosen_function_names("def note() -> None: ...\n"), verbs, set()) == []
 
 
-WEB_NOUN_BASELINE_SIZE = 447
+WEB_NOUN_BASELINE_SIZE = 446
 """How many noun names the web baseline lists; lower it as entries are removed, never raise
 it."""
 WEB_QUESTION_WORDS = frozenset({"is", "has", "can"})

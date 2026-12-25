@@ -16,11 +16,13 @@ from orbit.protocol import (
     Hello,
     Snapshot,
     TaskChanged,
+    TaskListChanged,
     TaskMerged,
-    TasksChanged,
     TaskState,
     Welcome,
     WorkspaceCloning,
+    apply_list_change,
+    replace_task,
 )
 
 CLIENT = "orbit-batch-runner"
@@ -94,7 +96,7 @@ class Driver:
                 self.tasks = event.tasks
                 self.waiting = event.waiting_to_merge
                 self.merges = _list_merges(event)
-            elif isinstance(event, TasksChanged | TaskChanged):
+            elif isinstance(event, TaskListChanged | TaskChanged):
                 self.tasks = _change_tasks(self.tasks, event)
             picked = pick(event)
             if picked is not None:
@@ -141,8 +143,8 @@ def _list_merges(snapshot: Snapshot) -> tuple[TaskMerged, ...] | None:
 
 
 def _change_tasks(
-    tasks: tuple[TaskState, ...], event: TasksChanged | TaskChanged
+    tasks: tuple[TaskState, ...], event: TaskListChanged | TaskChanged
 ) -> tuple[TaskState, ...]:
-    if isinstance(event, TasksChanged):
-        return event.tasks
-    return tuple(event.task if task.id == event.task.id else task for task in tasks)
+    if isinstance(event, TaskListChanged):
+        return apply_list_change(tasks, event)
+    return replace_task(tasks, event.task)

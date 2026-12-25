@@ -30,7 +30,7 @@ from orbit.protocol import (
     RunTasks,
     SessionStateChanged,
     Snapshot,
-    TasksChanged,
+    TaskListChanged,
     TaskSpec,
     Welcome,
 )
@@ -147,7 +147,7 @@ async def test_a_command_before_hello_is_refused_as_invalid_and_changes_nothing(
     await send_as(session, "run", RunTasks())
     refusals = await published(session, 2)
     await send(session, AddTask(task=TaskSpec(prompt="Add another.")))
-    tasks = await events_until(session, of_type(TasksChanged))
+    tasks = await events_until(session, of_type(TaskListChanged))
     await session.close()
 
     assert refusals == [
@@ -183,7 +183,7 @@ async def test_a_misaddressed_command_is_refused_for_its_address() -> None:
     await send_as(session, "c1", AddTask(task=TaskSpec(prompt="Add a flag.")), workspace="other")
     await send_as(session, "c2", AddTask(task=TaskSpec(prompt="Add a flag.")), session="other")
     await send_as(session, "c3", AddTask(task=TaskSpec(prompt="Add a flag.")), workspace=WORKSPACE)
-    outcomes = [e for e in await published(session, 4) if not isinstance(e, TasksChanged)]
+    outcomes = [e for e in await published(session, 4) if not isinstance(e, TaskListChanged)]
     await session.close()
 
     assert outcomes == [

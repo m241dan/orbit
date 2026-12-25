@@ -47,8 +47,8 @@ from orbit.protocol import (
     Snapshot,
     Stopped,
     TaskChanged,
+    TaskListChanged,
     TaskMerged,
-    TasksChanged,
     TaskSpec,
     TaskState,
     TaskStatus,
@@ -239,7 +239,7 @@ PLANNER_STARTED = AgentStarted(agent_id=PLANNER_AGENT, role=PLANNER, task_id=PLA
 def planner_turn(*drafts: TaskState, last: str = PLANNED) -> tuple[Event, ...]:
     return (
         TurnStarted(turn_id="turn-1", agent_id=PLANNER_AGENT),
-        TasksChanged(tasks=drafts),
+        TaskListChanged(changed=drafts, order=tuple(draft.id for draft in drafts)),
         AssistantMessage(turn_id="turn-1", agent_id=PLANNER_AGENT, text=last),
         TurnFinished(turn_id="turn-1", agent_id=PLANNER_AGENT, reason="completed"),
     )

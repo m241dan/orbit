@@ -94,12 +94,6 @@ test.each([
     { words: "Heads up", status: null, tone: "plain" },
   ],
   [
-    { type: "startup_checked", passed: true },
-    "Startup check passed",
-    "verify",
-    { words: "Startup check passed", status: "passed", tone: "plain" },
-  ],
-  [
     { type: "log_gap", first_seq: 1, last_seq: 2 },
     "Events 1–2 weren't saved",
     "error",
@@ -111,14 +105,6 @@ test.each([
     kind,
     parts: { part: "notice", ...notice },
   });
-});
-
-test("a failed startup check is a failed error notice quoting its step, its text its words", () => {
-  const shown = activityEntry({ type: "startup_checked", passed: false, step: "Lint" });
-
-  expect(shown.text.startsWith("Startup check failed: Lint\n")).toBe(true);
-  expect(shown.parts).toMatchObject({ part: "notice", status: "failed", tone: "error" });
-  expect(shown.text).toBe(shown.parts?.part === "notice" ? shown.parts.words : "");
 });
 
 test("a consultation asked or answered is a plain notice", () => {

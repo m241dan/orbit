@@ -34,8 +34,8 @@ from orbit.protocol import (
     RunTasks,
     SessionStateChanged,
     TaskChanged,
+    TaskListChanged,
     TaskMerged,
-    TasksChanged,
     TaskSpec,
     TaskState,
     find_workspace,
@@ -68,7 +68,7 @@ class HubUnserved(Exception):
 class HubHeard:
     workspace_id: str
     session: str
-    event: TaskChanged | TasksChanged | TaskMerged | SessionStateChanged
+    event: TaskChanged | TaskListChanged | TaskMerged | SessionStateChanged
 
 
 class Hub:
@@ -104,7 +104,7 @@ class Hub:
             return None
         if not self._list_at(SessionPlace(workspace_id=workspace_id, session=session)):
             return None
-        if isinstance(event, TaskChanged | TasksChanged | TaskMerged) or _is_open(event):
+        if isinstance(event, TaskChanged | TaskListChanged | TaskMerged) or _is_open(event):
             return HubHeard(workspace_id, session, event)
         return None
 
@@ -117,7 +117,7 @@ class Hub:
         elif isinstance(event, SessionStateChanged):
             await self._release(place, frozenset(event.waiting_to_merge))
         else:
-            tasks = event.tasks if isinstance(event, TasksChanged) else (event.task,)
+            tasks = event.changed if isinstance(event, TaskListChanged) else (event.task,)
             for name in self._list_at(place):
                 await self._settle_batch(name, place, tasks)
 

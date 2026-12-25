@@ -383,7 +383,6 @@ ActivityKind = Literal[
     "waiting_for_memory",
     "review",
     "planner",
-    "startup_check",
 ]
 
 

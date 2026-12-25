@@ -17,11 +17,11 @@ covers:
 Every stream opens with a `Hello` command:
 
 ```json
-{"workspace":null,"traceparent":null,"tracestate":null,"command_id":"3f2a90","session":null,"payload":{"type":"hello","client":"orbit-tui 0.1.0","protocol_version":6,"since":null}}
+{"workspace":null,"traceparent":null,"tracestate":null,"command_id":"3f2a90","session":null,"payload":{"type":"hello","client":"orbit-tui 0.1.0","protocol_version":7,"since":null}}
 ```
 
 `client` names the frontend, `protocol_version` is the major version it speaks
-(`PROTOCOL_VERSION`, now `6`), and `since` is the last `seq` it saw, if it's reconnecting (see
+(`PROTOCOL_VERSION`, now `7`), and `since` is the last `seq` it saw, if it's reconnecting (see
 [Sequencing and reconnecting](sequencing.md)). Version 3 removed proposals of checks: the
 `ChecksProposed` and `ProposalDecided` events, the `DecideProposal` command and the Snapshot's
 `proposals`. A `checks_proposed` or `proposal_decided` event a session logged before is skipped,
@@ -30,7 +30,9 @@ Version 4 replaced `BatchesChanged`, which carried every batch kept whenever one
 `BatchChanged`, carrying the one batch changed, and `BatchDeleted` (see
 [Compatibility](compatibility.md) and [Batches on the wire](batches.md)). Version 5 added the
 step status `reused`, and version 6 gave `VerificationFinished` one `result` in place of
-`passed` and `run` (see [Verification events](verification-events.md)). `brief_tasks`, false by
+`passed` and `run` (see [Verification events](verification-events.md)). Version 7 replaced
+`TasksChanged`, the whole task list, with `TaskListChanged`, what changed in it, and removed
+`StartupChecked` (see [Tasks](tasks.md) and [Compatibility](compatibility.md)). `brief_tasks`, false by
 default, asks for finished tasks with their titles alone (see [Tasks](tasks.md)).
 
 The backend publishes nothing but refusals before `Hello`: a command other than `Hello` sent

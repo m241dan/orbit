@@ -49,7 +49,7 @@ from orbit.protocol import (
     ErrorOccurred,
     Event,
     Notice,
-    TasksChanged,
+    TaskListChanged,
     TaskSpec,
     TaskState,
     TaskStatus,
@@ -140,7 +140,7 @@ async def test_a_landing_queues_the_task_of_a_trigger_listening_from_its_templat
     queued = await engine.engine.landed(ended(), COMMIT)
     assert engine.shown() == [(REVIEWER, "look", "pending", "Look at c1abcde")]
     assert queued == (engine.board.tasks[0].id,)
-    assert isinstance(engine.events[-1], TasksChanged)
+    assert isinstance(engine.events[-1], TaskListChanged)
     runs_left_to_what_raised_the_event = engine.kicked
     assert runs_left_to_what_raised_the_event == []
 
@@ -359,8 +359,8 @@ async def test_each_lens_task_booked_into_a_commits_review_names_the_task_that_l
     queued = await engine.engine.landed(ended("7"), "8e41c2a", review)
     assert len(queued) == len(SUPER_LENS_REVIEWERS)
     assert {engine.board.get(task_id).reviewed for task_id in queued} == {("7",)}
-    assert isinstance(engine.events[-1], TasksChanged)
-    assert engine.events[-1].tasks[0].reviewed == ("7",)
+    assert isinstance(engine.events[-1], TaskListChanged)
+    assert engine.events[-1].changed[0].reviewed == ("7",)
 
 
 async def test_a_trigger_without_review_rounds_books_no_task_into_the_review_due() -> None:
@@ -593,7 +593,7 @@ async def test_a_published_merge_pass_returns_its_task_and_publishes_the_board()
     review = ReviewRound(BATCH, unbooked)
     [task_id] = await engine.engine.fan_in(MERGE_EVENT, _no_values, review, "published")
     assert engine.board.get(task_id).origin == "merge"
-    assert isinstance(engine.events[-1], TasksChanged)
+    assert isinstance(engine.events[-1], TaskListChanged)
 
 
 async def test_a_quiet_merge_pass_returns_nothing_and_publishes_nothing() -> None:
@@ -634,7 +634,7 @@ async def test_a_batchs_review_fires_only_the_triggers_review_rounds_guards() ->
         f"Tasks already queued (don't suggest these):\n- Add tests\n\n{DIFF_HELD}"
     )
     assert list(booked) == [task_id]
-    assert isinstance(engine.events[-1], TasksChanged)
+    assert isinstance(engine.events[-1], TaskListChanged)
 
 
 async def test_a_batchs_review_with_the_review_trigger_disabled_queues_nothing() -> None:
@@ -801,7 +801,7 @@ async def test_counted_triggers_queue_their_tasks_reviewing_the_codebase_and_boo
     assert list(booked) == list(queued)
     one_rendering, *booked_with_the_others = booked.values()
     assert booked_with_the_others == [one_rendering, one_rendering]
-    assert isinstance(engine.events[-1], TasksChanged)
+    assert isinstance(engine.events[-1], TaskListChanged)
     assert engine.kicked == []
 
 
@@ -878,7 +878,7 @@ async def test_opening_fires_the_triggers_taking_its_verification(
     queued = await engine.engine.started()
     assert engine.shown() == [(CODER, state, "pending", "Say hello")]
     assert queued == (engine.board.tasks[0].id,)
-    assert isinstance(engine.events[-1], TasksChanged)
+    assert isinstance(engine.events[-1], TaskListChanged)
     assert engine.kicked == []
 
 
@@ -1011,7 +1011,7 @@ async def test_a_task_queued_without_steps_is_published_with_no_waiting_notice()
     await engine.engine.started()
     await engine.engine.landed(ended(), COMMIT)
     assert [origin for _, origin, _, _ in engine.shown()] == ["look", "peek"]
-    assert isinstance(engine.events[-1], TasksChanged)
+    assert isinstance(engine.events[-1], TaskListChanged)
     assert engine.notices() == []
 
 
@@ -1036,7 +1036,7 @@ async def test_a_schedule_come_due_queues_its_roles_task_named_after_its_trigger
     [task_id] = await engine.engine.scheduled(("tidy", "off", "slow"))
     assert engine.shown() == [(CODER, "tidy", "pending", "Tidy up after tidy")]
     assert engine.board.get(task_id).queued_as == "task"
-    assert engine.events == [TasksChanged(tasks=engine.board.tasks)]
+    assert engine.events == [TaskListChanged(changed=engine.board.tasks, order=(task_id,))]
 
 
 async def test_a_guard_holds_back_a_schedules_task_while_its_last_still_waits() -> None:

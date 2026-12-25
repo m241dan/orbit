@@ -1,4 +1,5 @@
 import asyncio
+import copy
 from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import reduce
@@ -11,7 +12,7 @@ from orbit.protocol import (
     Hello,
     Snapshot,
     TaskChanged,
-    TasksChanged,
+    TaskListChanged,
     TaskSpec,
     TaskState,
     TurnFinished,
@@ -65,12 +66,12 @@ def logged_after_usage(store: FakeStore) -> list[Event]:
     return payloads[turn + 1 :]
 
 
-def board_events(payloads: Iterable[Event]) -> list[TasksChanged | TaskChanged]:
-    return [p for p in payloads if isinstance(p, TasksChanged | TaskChanged)]
+def board_events(payloads: Iterable[Event]) -> list[TaskListChanged | TaskChanged]:
+    return [p for p in payloads if isinstance(p, TaskListChanged | TaskChanged)]
 
 
-def running_with_usage(event: TasksChanged | TaskChanged) -> bool:
-    tasks = event.tasks if isinstance(event, TasksChanged) else (event.task,)
+def running_with_usage(event: TaskListChanged | TaskChanged) -> bool:
+    tasks = event.changed if isinstance(event, TaskListChanged) else (event.task,)
     return any(t.status == "running" and t.usage == USAGE for t in tasks)
 
 
@@ -81,7 +82,7 @@ async def test_a_turns_usage_is_logged_as_its_task_alone() -> None:
     published = board_events(logged_after_usage(store))
     assert isinstance(published[0], TaskChanged)
     assert running_with_usage(published[0])
-    assert not any(running_with_usage(e) for e in published if isinstance(e, TasksChanged))
+    assert not any(running_with_usage(e) for e in published if isinstance(e, TaskListChanged))
 
 
 async def test_a_turns_usage_is_saved_with_its_tasks_end_not_at_once() -> None:
@@ -104,10 +105,15 @@ async def caught_up(store: FakeStore, since: int) -> list[EventEnvelope]:
     return queued_envelopes(session)
 
 
+def board_at(store: FakeStore, seq: int) -> tuple[TaskState, ...]:
+    empty: tuple[TaskState, ...] = ()
+    seen = board_events(e.payload for e in store.logged if e.seq <= seq)
+    return reduce(next_board, seen, empty)
+
+
 def first_board(store: FakeStore) -> tuple[int, tuple[TaskState, ...]]:
-    first = next(e for e in store.logged if isinstance(e.payload, TasksChanged))
-    assert isinstance(first.payload, TasksChanged)
-    return first.seq, first.payload.tasks
+    first = next(e for e in store.logged if isinstance(e.payload, TaskListChanged))
+    return first.seq, board_at(store, first.seq)
 
 
 def replayed(sent: Iterable[EventEnvelope], since: int, last: int) -> list[Event]:
@@ -129,6 +135,18 @@ async def test_a_frontend_catching_up_from_the_log_ends_with_the_live_board() ->
     assert TaskChanged in {type(event) for event in missed}
     assert reduce(next_board, missed, seen) == held
     assert [t.usage for t in held] == [USAGE, USAGE]
+
+
+async def test_a_frontend_catching_up_from_any_point_rebuilds_the_list_in_order() -> None:
+    store = FakeStore()
+    held = (await ran(store, "one", "two", "three")).live
+    last = store.logged[-1].seq
+
+    for since in sorted({e.seq for e in store.logged}):
+        sent = await caught_up(copy.deepcopy(store), since)
+        assert Snapshot not in {type(envelope.payload) for envelope in sent}
+        missed = board_events(replayed(sent, since, last))
+        assert reduce(next_board, missed, board_at(store, since)) == held, since
 
 
 async def test_a_snapshot_carries_the_board_a_live_frontend_ends_with() -> None:

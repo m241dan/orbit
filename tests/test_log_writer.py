@@ -35,7 +35,7 @@ from orbit.protocol import (
     HistoryPage,
     Notice,
     Snapshot,
-    TasksChanged,
+    TaskListChanged,
     TaskSpec,
     UsageChanged,
     Welcome,
@@ -1283,7 +1283,7 @@ async def test_a_sessions_events_are_logged_but_for_those_answering_one_connecti
         assert payloads_of(kind, sent)
     assert stored == kept(sent)
     assert [type(envelope.payload) for envelope in kept(sent)] == [
-        TasksChanged,
+        TaskListChanged,
         CommandAccepted,
         Notice,
     ]
@@ -1491,7 +1491,7 @@ async def test_a_session_opened_again_after_a_restart_shows_its_earlier_events(
     [_, reopened] = [event for event in events if isinstance(event, Snapshot)]
     board, accepted = kept(queued_envelopes(first))
     assert [type(envelope.payload) for envelope in (board, accepted)] == [
-        TasksChanged,
+        TaskListChanged,
         CommandAccepted,
     ]
     assert reopened.transcript == (accepted,)

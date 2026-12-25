@@ -39,7 +39,7 @@ from orbit.protocol import (
     SessionStateChanged,
     Settings,
     Snapshot,
-    TasksChanged,
+    TaskListChanged,
     TaskSpec,
     UsageChanged,
     Welcome,
@@ -116,7 +116,7 @@ async def test_a_command_on_one_connection_reaches_every_welcomed_one_with_its_o
     await say(first, "add", AddTask(task=TASK))
 
     for events in (await received(first), await received(second)):
-        assert [type(e) for e in events] == [TasksChanged, CommandAccepted]
+        assert [type(e) for e in events] == [TaskListChanged, CommandAccepted]
         assert events[-1] == CommandAccepted(command_id="add")
     await session.close()
 
@@ -264,7 +264,7 @@ async def test_closing_one_connection_leaves_the_others_working() -> None:
     assert await everything(first) == []
     left, *answered = await received(second)
     assert isinstance(left, SessionStateChanged) and left.viewers == 1
-    assert [type(e) for e in answered] == [TasksChanged, CommandAccepted]
+    assert [type(e) for e in answered] == [TaskListChanged, CommandAccepted]
     await session.close()
 
 

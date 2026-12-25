@@ -16,6 +16,7 @@ from orbit.protocol import (
     ShowTask,
     Snapshot,
     TaskChanged,
+    TaskListChanged,
     TasksChanged,
     TaskShown,
     TaskSpec,
@@ -127,6 +128,8 @@ def test_a_task_that_ended_for_good_is_shortened_wherever_it_is_listed(status: T
     brief = BRIEF.model_copy(update={"status": status})
     assert shorten_tasks(TasksChanged(tasks=(whole,))) == TasksChanged(tasks=(brief,))
     assert shorten_tasks(TaskChanged(task=whole)) == TaskChanged(task=brief)
+    listed = TaskListChanged(changed=(whole,), removed=("t0",), order=("t1",))
+    assert shorten_tasks(listed) == listed.model_copy(update={"changed": (brief,)})
 
 
 @pytest.mark.parametrize(

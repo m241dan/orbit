@@ -5,7 +5,6 @@ description: The startup check is gone, replaced by the habitat's proof, which r
 covers:
   - src/orbit/agent/domain/config_errors.py
   - src/orbit/agent/domain/triggers.py
-  - src/orbit/protocol/deprecated.py
 ---
 
 # The startup check
@@ -39,8 +38,8 @@ the event and these two, with what its config is told. A trigger whose `checks` 
 
 ## What a session saved of it
 
-A session's log that holds a `StartupChecked` event still reads, and a frontend showing it still
-shows how that check went: the event is deprecated, not removed (see
+A session's log that holds a `StartupChecked` event still reads, without it: version 7 of the
+protocol removed the event, so the log skips it as one of a type this orbit doesn't know (see
 [Compatibility](../protocol/compatibility.md#deprecated)). A task the `startup-fix` trigger
 added, whose origin is `startup-fix`, stays on its session's list as it was saved, a draft still
 yours to accept or remove: it's a coder's task like any other, and its origin names a trigger

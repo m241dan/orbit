@@ -15,7 +15,7 @@ from orbit.protocol import (
     UNSETTLED_STATUSES,
     Event,
     EventEnvelope,
-    TasksChanged,
+    TaskListChanged,
     TaskSpec,
     TurnEndReason,
 )
@@ -60,11 +60,11 @@ class Halting:
 
     async def publish(self, event: Event) -> None:
         self.events.append(event)
-        if isinstance(event, TasksChanged) and self._first_ended(event):
+        if isinstance(event, TaskListChanged) and self._first_ended(event):
             self.halt.fail(FailedWrite.EVENT_LOG, StoreFailed("disk full"))
 
-    def _first_ended(self, event: TasksChanged) -> bool:
-        return any(t.id == self.first and t.status not in UNSETTLED_STATUSES for t in event.tasks)
+    def _first_ended(self, event: TaskListChanged) -> bool:
+        return any(t.id == self.first and t.status not in UNSETTLED_STATUSES for t in event.changed)
 
     def desk(
         self, tree: FakeTree, *scripts: Script, reviewers: Sequence[Script] = ()

@@ -34,7 +34,7 @@ from orbit.protocol import (
     SessionStateChanged,
     Settings,
     Snapshot,
-    TasksChanged,
+    TaskListChanged,
 )
 from tests.agent_fakes import (
     HELLO,
@@ -194,8 +194,8 @@ async def test_a_viewer_no_longer_gets_the_open_sessions_events_while_others_sti
     seen_by_viewer = await received(viewer)
     await session.close()
 
-    assert any(isinstance(e, TasksChanged) for e in seen_by_other)
-    assert not any(isinstance(e, TasksChanged | CommandAccepted) for e in seen_by_viewer)
+    assert any(isinstance(e, TaskListChanged) for e in seen_by_other)
+    assert not any(isinstance(e, TaskListChanged | CommandAccepted) for e in seen_by_viewer)
 
 
 async def test_the_open_sessions_snapshot_is_active_and_counts_its_viewers() -> None:
@@ -223,7 +223,7 @@ async def test_attaching_back_to_the_open_session_makes_it_live_again() -> None:
     snapshot = snapshot_in(back)
     assert (snapshot.session.id, snapshot.active, snapshot.viewers) == (OPEN, True, 1)
     assert states(back) == [(EARLIER, False, 0), (OPEN, True, 1)]
-    assert any(isinstance(e, TasksChanged) for e in added)
+    assert any(isinstance(e, TaskListChanged) for e in added)
     assert outcome(added) == CommandAccepted(command_id="add")
 
 

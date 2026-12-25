@@ -11,7 +11,7 @@ from orbit.protocol import (
     EditTask,
     Event,
     Settings,
-    TasksChanged,
+    TaskListChanged,
     TaskSpec,
     UpdateSettings,
 )
@@ -50,7 +50,7 @@ async def test_a_task_added_beyond_its_runtime_is_refused(settings: Settings, me
     events = await answer_to(session, AddTask(task=TaskSpec(prompt="a", settings=settings)))
     await session.close()
     assert events[-1] == refused(INVALID, message)
-    assert not any(isinstance(event, TasksChanged) for event in events)
+    assert not any(isinstance(event, TaskListChanged) for event in events)
 
 
 @pytest.mark.parametrize(("settings", "message"), BEYOND)

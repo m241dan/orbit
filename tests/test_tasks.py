@@ -6,7 +6,7 @@ import pytest
 from orbit.agent.application.tasks import Tasks, make_id
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.refusals import Refused
-from orbit.protocol import Event, TaskChanged, TaskMerged, TasksChanged, TaskSpec, Usage
+from orbit.protocol import Event, TaskChanged, TaskListChanged, TaskMerged, TaskSpec, Usage
 from tests.task_clocks import NOW
 
 
@@ -23,15 +23,66 @@ def tasks_on(published: list[Event], acted: list[str] | None = None) -> Tasks:
 
 USAGE = Usage(input_tokens=10)
 
+LARGE_BOARD = 1_500
 
-async def test_publish_publishes_the_board_whole() -> None:
+
+def listed_whole(board: TaskBoard) -> TaskListChanged:
+    return TaskListChanged(changed=board.tasks, order=tuple(state.id for state in board.tasks))
+
+
+def large_board_published(published: list[Event]) -> Tasks:
+    tasks = tasks_on(published)
+    for number in range(LARGE_BOARD):
+        tasks.board.add(TaskSpec(prompt=f"task {number}"))
+    tasks.board.take_list_change()
+    return tasks
+
+
+async def test_publish_publishes_every_task_changed_since_with_the_order() -> None:
     published: list[Event] = []
     tasks = tasks_on(published)
     tasks.board.add(TaskSpec(prompt="a"))
 
     await tasks.publish()
 
-    assert published == [TasksChanged(tasks=tasks.board.tasks)]
+    assert published == [listed_whole(tasks.board)]
+
+
+async def test_a_finish_on_a_large_board_publishes_the_finished_task_alone_with_the_order() -> None:
+    published: list[Event] = []
+    tasks = large_board_published(published)
+
+    await tasks.finish("700", "completed")
+
+    order = tuple(state.id for state in tasks.board.tasks)
+    assert published == [TaskListChanged(changed=(tasks.board.get("700"),), order=order)]
+
+
+async def test_a_removal_publishes_the_removed_id_and_the_order_without_it() -> None:
+    published: list[Event] = []
+    tasks = large_board_published(published)
+
+    await tasks.change(lambda board: board.remove("700"))
+
+    [change] = published
+    assert isinstance(change, TaskListChanged)
+    assert (change.changed, change.removed) == ((), ("700",))
+    assert change.order == tuple(state.id for state in tasks.board.tasks)
+    assert "700" not in change.order and len(change.order) == LARGE_BOARD - 1
+
+
+async def test_a_task_published_alone_is_published_again_with_the_next_list_change() -> None:
+    published: list[Event] = []
+    tasks = tasks_on(published)
+    first, second = tasks.board.add(TaskSpec(prompt="a")), tasks.board.add(TaskSpec(prompt="b"))
+    await tasks.publish()
+
+    await tasks.start(first)
+    await tasks.change(lambda board: board.remove(second))
+
+    assert published[-1] == TaskListChanged(
+        changed=(tasks.board.get(first),), removed=(second,), order=(first,)
+    )
 
 
 async def test_start_marks_the_task_running_and_publishes_that_task_alone() -> None:
@@ -55,7 +106,7 @@ async def test_finish_ends_the_task_and_publishes_it() -> None:
     await tasks.finish(task_id, "completed")
 
     assert tasks.board.get(task_id).status == "completed"
-    assert published[-1] == TasksChanged(tasks=tasks.board.tasks)
+    assert published[-1] == listed_whole(tasks.board)
     assert len(published) == 2
 
 
@@ -96,7 +147,7 @@ async def test_finish_records_why_the_task_ended() -> None:
         "Unit tests failed",
         "1 failed",
     )
-    assert published == [TasksChanged(tasks=tasks.board.tasks)]
+    assert published == [listed_whole(tasks.board)]
 
 
 async def test_change_publishes_once_and_returns_the_changes_result() -> None:
@@ -106,7 +157,7 @@ async def test_change_publishes_once_and_returns_the_changes_result() -> None:
     task_id = await tasks.change(lambda board: board.add(TaskSpec(prompt="a")))
 
     assert tasks.board.get(task_id).task.prompt == "a"
-    assert published == [TasksChanged(tasks=tasks.board.tasks)]
+    assert published == [listed_whole(tasks.board)]
 
 
 async def test_change_refused_by_the_board_publishes_nothing() -> None:

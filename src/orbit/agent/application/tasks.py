@@ -7,7 +7,7 @@ from functools import partial
 from orbit.agent.application.ports import Publish
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.refusals import Refused
-from orbit.protocol import Event, TaskChanged, TaskMerged, TasksChanged, TaskStatus, Usage
+from orbit.protocol import Event, TaskChanged, TaskMerged, TaskStatus, Usage
 
 Changed = Callable[[], Awaitable[None]]
 
@@ -102,7 +102,8 @@ class Tasks:
         return result
 
     async def publish(self) -> None:
-        await self._announce(TasksChanged(tasks=self._board.tasks), self._changed)
+        """Publish what changed in the list since it was last published, whoever changed it."""
+        await self._announce(self._board.take_list_change(), self._changed)
 
     async def _publish_task(self, task_id: str, then: Changed) -> None:
         await self._announce(TaskChanged(task=self._board.get(task_id)), then)
@@ -134,5 +135,5 @@ class Tasks:
     async def finish(
         self, task_id: str, status: TaskStatus, reason: str = "", detail: str = ""
     ) -> None:
-        """Publish the board whole, as a completed fix also completes what it fixed."""
+        """Publish the list's changes, as a completed fix also completes what it fixed."""
         await self.change(lambda board: board.finish(task_id, status, self.now(), reason, detail))

@@ -24,8 +24,8 @@ from orbit.protocol import (
     ReviewStatus,
     RunTasks,
     Snapshot,
+    TaskListChanged,
     TaskOrigin,
-    TasksChanged,
     TaskSpec,
     TaskState,
     TaskStatus,
@@ -40,6 +40,7 @@ from tests.agent_fakes import (
     FakeStore,
     FakeTree,
     ScriptedLauncher,
+    board,
     claims_done,
     close,
     events_until,
@@ -257,7 +258,7 @@ async def test_an_interrupted_reviews_queued_review_is_told_what_landed_since_as
 
     [brief] = briefs
     assert f"{LANDED}\n- Add B\n\n" in brief
-    assert f"{LANDED}\n- Add B\n\n" in last_of(TasksChanged, events).tasks[-1].task.prompt
+    assert f"{LANDED}\n- Add B\n\n" in board(events)[-1].task.prompt
     assert tree.asked_since == [("3", None)]
 
 
@@ -329,7 +330,7 @@ async def run_queued_review(snapshot: LaneSnapshot, tree: FakeTree) -> tuple[str
     events = await asyncio.wait_for(settle(session, until=last_review_completed), 10)
     await session.close()
     [brief] = briefs
-    prompt = last_of(TasksChanged, events).tasks[-1].task.prompt
+    prompt = board(events)[-1].task.prompt
     return prompt, brief.split("\n\nWhen you have finished", 1)[0]
 
 
@@ -388,14 +389,14 @@ async def test_an_interrupted_reviews_queued_review_is_published_only_in_the_sna
     snapshot = reviewing("3", finished=frozenset({"3"}))
     session, events = await switched(crashed("completed"), snapshot)
     before = events[: events.index(last_of(Snapshot, events))]
-    assert not [e for e in before if isinstance(e, TasksChanged | ReviewStatus)]
+    assert not [e for e in before if isinstance(e, TaskListChanged | ReviewStatus)]
     assert last_of(Snapshot, events).review == ReviewStatus(paused=False, open_batches=1)
     await session.close()
 
 
 def last_review_completed(events: list[Event]) -> bool:
-    changes = [e for e in events if isinstance(e, TasksChanged)]
-    return bool(changes) and changes[-1].tasks[-1].status == "completed"
+    listed = any(isinstance(e, TaskListChanged) for e in events)
+    return listed and board(events)[-1].status == "completed"
 
 
 async def test_an_interrupted_reviews_queued_review_links_to_the_command_opening_it() -> None:

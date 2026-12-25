@@ -1,6 +1,6 @@
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from orbit.agent.domain.endings import INTERRUPTED, gave_up
 from orbit.agent.domain.records import renumbered
@@ -24,6 +24,7 @@ from orbit.protocol import (
     FindingState,
     MergeResult,
     QueuedAs,
+    TaskListChanged,
     TaskOrigin,
     TaskSpec,
     TaskState,
@@ -40,6 +41,12 @@ LEFT_BY_RUN_STATUSES: frozenset[TaskStatus] = (
 WAITING_STATUSES: frozenset[TaskStatus] = STILL_TO_RUN_STATUSES - ACTIVE_STATUSES
 
 _CLEARED_REASON = {"reason": "", "reason_detail": ""}
+
+ChangeReader = Literal["saving", "publishing"]
+"""Who takes the board's changes, each with its own record of them, so neither takes the
+other's: the session's saving, and the publishing of the task list's changes."""
+
+CHANGE_READERS: tuple[ChangeReader, ...] = ("saving", "publishing")
 
 
 def interrupted(tasks: Sequence[TaskState], now: datetime) -> tuple[tuple[TaskState, ...], int]:
@@ -73,14 +80,38 @@ def _cut_short(state: TaskState) -> bool:
     return state.fixes is not None and state.status in CUT_SHORT_STATUSES
 
 
+class _Changes:
+    def __init__(self) -> None:
+        self.touched: set[str] = set()
+        self.moved: set[str] = set()
+        self.removed: set[str] = set()
+
+    def note_written(self, task_id: str) -> None:
+        self.removed.discard(task_id)
+        self.touched.add(task_id)
+
+    def note_moved(self, task_ids: Iterable[str]) -> None:
+        self.moved.update(task_ids)
+
+    def note_removed(self, task_id: str) -> None:
+        self.touched.discard(task_id)
+        self.moved.discard(task_id)
+        self.removed.add(task_id)
+
+    def note_replaced(self, gone: set[str], kept: set[str]) -> None:
+        self.removed = (self.removed | gone) - kept
+        self.touched, self.moved = set(kept), set()
+
+    def forget(self) -> None:
+        self.touched, self.moved, self.removed = set(), set(), set()
+
+
 class TaskBoard:
     def __init__(self) -> None:
         self._tasks: list[TaskState] = []
         self._position_by_id: dict[str, int] = {}
         self._last_id = 0
-        self._touched: set[str] = set()
-        self._moved: set[str] = set()
-        self._removed: set[str] = set()
+        self._changes = {reader: _Changes() for reader in CHANGE_READERS}
 
     @property
     def tasks(self) -> tuple[TaskState, ...]:
@@ -95,23 +126,37 @@ class TaskBoard:
     def pending(self) -> int:
         return sum(state.status == "pending" for state in self._tasks)
 
-    def take_changes(self) -> TaskRows:
-        """The tasks added or changed, those only moved and those taken off since the changes were
-        last taken, which starts them afresh."""
-        changes = TaskRows(
+    def take_changes(self, reader: ChangeReader = "saving") -> TaskRows:
+        """The tasks added or changed, those only moved and those taken off since ``reader`` last
+        took the changes, which starts its record afresh and leaves the other reader's as it
+        is."""
+        changes = self._changes[reader]
+        rows = TaskRows(
             written={
                 task_id: TaskRow(
                     self._position_by_id[task_id], self._tasks[self._position_by_id[task_id]]
                 )
-                for task_id in self._touched
+                for task_id in changes.touched
             },
             moved={
-                task_id: self._position_by_id[task_id] for task_id in self._moved - self._touched
+                task_id: self._position_by_id[task_id]
+                for task_id in changes.moved - changes.touched
             },
-            removed=frozenset(self._removed),
+            removed=frozenset(changes.removed),
         )
-        self._touched, self._moved, self._removed = set(), set(), set()
-        return changes
+        changes.forget()
+        return rows
+
+    def take_list_change(self) -> TaskListChanged:
+        """What changed in the list since this was last taken, the changed tasks in run order,
+        with every task's id in run order; taken as the ``publishing`` reader's changes."""
+        rows = self.take_changes("publishing")
+        written = sorted(rows.written.values(), key=lambda row: row.position)
+        return TaskListChanged(
+            changed=tuple(row.state for row in written),
+            removed=tuple(sorted(rows.removed)),
+            order=tuple(state.id for state in self._tasks),
+        )
 
     def list_unsettled(self) -> tuple[TaskState, ...]:
         return tuple(state for state in self._tasks if state.status in UNSETTLED_STATUSES)
@@ -390,8 +435,7 @@ class TaskBoard:
 
     def _insert(self, index: int, state: TaskState) -> None:
         self._tasks.insert(index, state)
-        self._removed.discard(state.id)
-        self._touched.add(state.id)
+        self._note_written(state.id)
         if index == len(self._tasks) - 1:
             self._position_by_id[state.id] = index
             return
@@ -400,28 +444,33 @@ class TaskBoard:
 
     def _put(self, index: int, state: TaskState) -> None:
         self._tasks[index] = state
-        self._touched.add(state.id)
+        self._note_written(state.id)
 
     def _delete(self, index: int) -> None:
         task_id = self._tasks.pop(index).id
         del self._position_by_id[task_id]
-        self._touched.discard(task_id)
-        self._moved.discard(task_id)
-        self._removed.add(task_id)
+        for changes in self._changes.values():
+            changes.note_removed(task_id)
         self._reindex(index)
 
     def _replace_all(self, tasks: list[TaskState]) -> None:
+        gone = set(self._position_by_id)
         kept = {state.id for state in tasks}
-        self._removed = (self._removed | self._position_by_id.keys()) - kept
         self._tasks = tasks
         self._position_by_id = {}
         self._reindex(0)
-        self._touched, self._moved = kept, set()
+        for changes in self._changes.values():
+            changes.note_replaced(gone, kept)
 
     def _reindex(self, start: int) -> None:
         shifted = [(state.id, index) for index, state in enumerate(self._tasks[start:], start)]
         self._position_by_id.update(shifted)
-        self._moved.update(task_id for task_id, _ in shifted)
+        for changes in self._changes.values():
+            changes.note_moved(task_id for task_id, _ in shifted)
+
+    def _note_written(self, task_id: str) -> None:
+        for changes in self._changes.values():
+            changes.note_written(task_id)
 
     def _update(self, task_id: str, update: Mapping[str, object]) -> None:
         index = self.position(task_id)

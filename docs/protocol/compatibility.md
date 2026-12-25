@@ -34,13 +34,18 @@ skips it as an event type it doesn't know, which loses nothing it would show (se
 ## Deprecated
 
 Deprecated messages are listed in `DEPRECATED_MESSAGES` in `orbit.protocol`, to be removed at
-the next major `PROTOCOL_VERSION`. Version 6 deprecated one, `StartupChecked`: nothing sends it
-since the habitat's proof replaced the startup check, and it stays in `Event` so a session's log
-holding one still reads, and a frontend showing that log still shows it (see
-[Verification events](verification-events.md)). The `startup_check` kind of a session's
-`activity` isn't sent any more either; the value stays in its `Literal` until the next major
-version too, as removing a message or a `Literal`'s value needs one (see
-[Session state](session-state.md)).
+the next major `PROTOCOL_VERSION`. Version 7 deprecated one, `TasksChanged`: nothing sends it
+since `TaskListChanged` carries only what changed in the task list, and it stays in `Event` so a
+session's log holding one still reads, and a frontend catching up on that log replaces its list
+with it (see [Tasks](tasks.md)).
+
+Version 7 removed `StartupChecked`, which version 6 deprecated as the habitat's proof replaced
+the startup check, and the `startup_check` kind of a session's `activity`. A `startup_checked`
+event a session logged before is skipped, silently, whenever the log is read, as any event of a
+type this orbit doesn't know is (see [Verification events](verification-events.md)). Version 7
+also replaced `TasksChanged`, which carried the whole task list after every change to which
+tasks it holds, their order or several of them, with `TaskListChanged`, carrying the tasks
+changed, the ids removed and the order (see [Tasks](tasks.md)).
 
 Version 2 removed `OpenSession`,
 `ListSessions` and `SessionsListed`, which version 1 deprecated, along with the `"default"`

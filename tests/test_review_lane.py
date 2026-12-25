@@ -39,7 +39,7 @@ from orbit.protocol import (
     RemoveTask,
     ReviewStatus,
     RunTasks,
-    TasksChanged,
+    TaskListChanged,
     TaskSpec,
     TaskState,
     TaskStatus,
@@ -60,6 +60,7 @@ from tests.agent_fakes import (
     Stop,
     board,
     board_of,
+    boards,
     claims_done,
     counted_on,
     events_until,
@@ -119,7 +120,7 @@ def _error_messages(events: list[Event]) -> list[str]:
 
 
 def _roles_seen(events: list[Event]) -> set[str]:
-    return {t.task.role for e in events if isinstance(e, TasksChanged) for t in e.tasks}
+    return {t.task.role for e in events if isinstance(e, TaskListChanged) for t in e.changed}
 
 
 def reviewers_of(launcher: ScriptedLauncher) -> list[str]:
@@ -134,14 +135,14 @@ def task_is(task_id: str, status: TaskStatus) -> Stop:
     return Stop(
         f"task_is({task_id!r}, {status!r})",
         lambda e: (
-            isinstance(e, TasksChanged)
-            and any(t.id == task_id and t.status == status for t in e.tasks)
+            isinstance(e, TaskListChanged)
+            and any(t.id == task_id and t.status == status for t in e.changed)
         ),
     )
 
 
 def latest_board(events: list[Event]) -> tuple[TaskState, ...]:
-    return board(events) if any(isinstance(e, TasksChanged) for e in events) else ()
+    return board(events) if any(isinstance(e, TaskListChanged) for e in events) else ()
 
 
 async def test_landed_work_is_reviewed_and_suggestions_run_and_are_reviewed_in_turn() -> None:
@@ -399,8 +400,7 @@ async def test_after_cancelling_suggestions_wait_to_be_run() -> None:
     gate.set()
 
     def reviewed(events: list[Event]) -> bool:
-        boards = [e.tasks for e in events if isinstance(e, TasksChanged)]
-        return bool(boards) and [t.status for t in boards[-1]] == [
+        return [t.status for t in latest_board(events)] == [
             "completed",
             "completed",
             "pending",
@@ -1049,11 +1049,11 @@ async def test_a_cancelled_reviewer_that_suggested_is_not_run_again() -> None:
     await asyncio.wait_for(suggested.wait(), 10)
     [reviewer] = reviewers_of(launcher)
     await send(session, CancelAgent(agent_id=reviewer))
-    await events_until(session, task_is("2", "cancelled"))
+    cancelled = await events_until(session, task_is("2", "cancelled"))
     await send(session, RunTasks())
     await quiet_within(0.05)
     release.set()
-    events = await asyncio.wait_for(settle(session), 10)
+    events = await asyncio.wait_for(settle(session, cancelled), 10)
     assert reviewers_of(launcher)[0] == reviewer
     assert [la.agent.task_id for la in launcher.launches].count("2") == 1
     assert [(t.task.role, t.status) for t in board(events)][:3] == [
@@ -1214,8 +1214,7 @@ def lands(subject: str) -> Script:
 
 
 def prompts_of(task_id: str, events: list[Event]) -> list[str]:
-    changes = [e for e in events if isinstance(e, TasksChanged)]
-    return [t.task.prompt for e in changes for t in e.tasks if t.id == task_id]
+    return [t.task.prompt for tasks in boards(events) for t in tasks if t.id == task_id]
 
 
 async def test_a_review_is_told_the_subjects_that_landed_before_it_started_oldest_first() -> None:

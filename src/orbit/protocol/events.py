@@ -164,11 +164,27 @@ class BusyChanged(_Message):
 
 
 class TasksChanged(_Message):
-    """The whole task list, sent after every change to which tasks it holds or their order, and
+    """Deprecated: nothing sends it now, as :class:`TaskListChanged` carries only what changed,
+    and it stays until the next major version so a log holding one still reads.
+
+    The whole task list, sent after every change to which tasks it holds or their order, and
     after a change to several of its tasks at once."""
 
     type: Literal["tasks_changed"] = "tasks_changed"
     tasks: tuple[TaskState, ...]
+
+
+class TaskListChanged(_Message):
+    """What changed in the task list, sent after every change to which tasks it holds or their
+    order, and after a change to several of its tasks at once: ``changed`` the tasks added or
+    changed, as they are now, ``removed`` the ids of those taken off, and ``order`` every task's
+    id in run order. The list it applies to becomes ``order``'s tasks, each the one in
+    ``changed`` with its id or else the one it held."""
+
+    type: Literal["task_list_changed"] = "task_list_changed"
+    changed: tuple[TaskState, ...] = ()
+    removed: tuple[str, ...] = ()
+    order: tuple[str, ...]
 
 
 class TaskChanged(_Message):
@@ -199,20 +215,6 @@ class VerificationChanged(_Message):
     type: Literal["verification_changed"] = "verification_changed"
     steps: tuple[StepState, ...]
     title: str = ""
-    output: str = ""
-
-
-class StartupChecked(_Message):
-    """Deprecated: nothing sends it now, as the habitat's proof replaced the startup check, and
-    it stays until the next major version so a log holding one still reads.
-
-    The verification steps ran once on the base commit at startup. Unless they all
-    ``passed``, ``step`` failed with ``output`` (its end), and a draft task to fix it was added.
-    """
-
-    type: Literal["startup_checked"] = "startup_checked"
-    passed: bool
-    step: str = ""
     output: str = ""
 
 
@@ -1089,10 +1091,10 @@ Event = Annotated[
     | TurnFinished
     | BusyChanged
     | TasksChanged
+    | TaskListChanged
     | TaskChanged
     | TaskStarted
     | VerificationChanged
-    | StartupChecked
     | VerificationStarted
     | VerificationSkipped
     | VerificationFinished
@@ -1160,7 +1162,7 @@ HIDDEN_EVENT_TYPES: frozenset[str] = frozenset(
 
 UNREPLAYED_EVENT_TYPES: frozenset[str] = HIDDEN_EVENT_TYPES | {
     kind.model_fields["type"].default
-    for kind in (TasksChanged, TaskChanged, VerificationChanged, BusyChanged)
+    for kind in (TasksChanged, TaskListChanged, TaskChanged, VerificationChanged, BusyChanged)
 }
 """The types a transcript and a page of history leave out: the hidden ones, and the changes of
 state a Snapshot already holds the outcome of."""

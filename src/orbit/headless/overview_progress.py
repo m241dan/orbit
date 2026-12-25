@@ -61,11 +61,12 @@ from orbit.protocol import (
     SessionStateChanged,
     Snapshot,
     TaskChanged,
+    TaskListChanged,
     TaskMerged,
-    TasksChanged,
     TaskState,
     TaskStatus,
     WorkspaceEntry,
+    apply_list_change,
 )
 from orbit.protocol.habitats import word_habitat_pause
 from orbit.wording import shorten_commit, strip_controls
@@ -332,8 +333,9 @@ def _take_event(state: Overview, event: Event) -> Next:
 
 def _take_task_event(state: Overview, event: Event) -> Next:
     match event:
-        case TasksChanged(tasks=tasks):
-            return _follow_tasks(replace(state, tasks=_map_by_id(tasks)))
+        case TaskListChanged():
+            listed = apply_list_change(tuple(state.tasks.values()), event)
+            return _follow_tasks(replace(state, tasks=_map_by_id(listed)))
         case TaskChanged(task=task):
             return _follow_tasks(replace(state, tasks={**state.tasks, task.id: task}))
         case AgentStarted(task_id=task_id, agent_id=agent_id):

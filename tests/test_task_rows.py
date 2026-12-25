@@ -5,7 +5,7 @@ import pytest
 
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.task_rows import NO_ROWS, TaskRow, TaskRows, merge_rows
-from orbit.protocol import TaskSpec, TaskState, Usage
+from orbit.protocol import TaskListChanged, TaskSpec, TaskState, Usage, apply_list_change
 from tests.task_clocks import NOW
 from tests.task_rows_helpers import rows_applied
 
@@ -65,6 +65,48 @@ def test_the_changes_taken_turn_the_rows_before_into_the_board_after(operation: 
     before = board.tasks
     operation(board)
     assert rows_applied(before, board.take_changes()) == board.tasks
+
+
+@pytest.mark.parametrize("operation", OPERATIONS.values(), ids=OPERATIONS.keys())
+def test_the_list_change_taken_turns_the_list_before_into_the_board_after(
+    operation: Operation,
+) -> None:
+    board = three_tasks()
+    board.take_list_change()
+    before = board.tasks
+    operation(board)
+    assert apply_list_change(before, board.take_list_change()) == board.tasks
+
+
+def test_a_list_change_carries_the_changed_tasks_in_run_order_and_the_removed_ids() -> None:
+    board = three_tasks()
+    board.take_list_change()
+    board.set_attempt("3", 1, 3)
+    board.add_first(ONE)
+    board.remove("2")
+    assert board.take_list_change() == TaskListChanged(
+        changed=(board.get("4"), board.get("3")), removed=("2",), order=("4", "1", "3")
+    )
+
+
+def test_a_list_change_once_taken_is_not_taken_again() -> None:
+    board = three_tasks()
+    board.take_list_change()
+    board.finish("2", "completed", NOW)
+    board.take_list_change()
+    assert board.take_list_change() == TaskListChanged(order=("1", "2", "3"))
+
+
+def test_taking_the_list_change_leaves_the_rows_to_save_and_taking_those_leaves_it() -> None:
+    board = three_tasks()
+    board.take_list_change()
+    board.finish("2", "completed", NOW)
+    listed = board.take_list_change()
+    board.set_attempt("3", 1, 3)
+    rows = board.take_changes()
+    assert listed.changed == (board.get("2"),)
+    assert set(rows.written) == {"2", "3"}
+    assert board.take_list_change().changed == (board.get("3"),)
 
 
 def test_a_change_to_one_task_writes_that_tasks_row_alone() -> None:
@@ -170,6 +212,26 @@ def test_changes_taken_now_and_then_keep_the_rows_in_step_through_random_changes
         if choose.randrange(3) == 0:
             saved = rows_applied(saved, board.take_changes())
             assert saved == board.tasks
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_saving_and_publishing_each_keep_in_step_whichever_takes_the_changes_first(
+    seed: int,
+) -> None:
+    choose = random.Random(seed)
+    board = TaskBoard()
+    saved: tuple[TaskState, ...] = ()
+    published: tuple[TaskState, ...] = ()
+    for _ in range(60):
+        change_at_random(board, choose)
+        if choose.randrange(3) == 0:
+            saved = rows_applied(saved, board.take_changes())
+            assert saved == board.tasks
+        if choose.randrange(3) == 0:
+            published = apply_list_change(published, board.take_list_change())
+            assert published == board.tasks
+    assert rows_applied(saved, board.take_changes()) == board.tasks
+    assert apply_list_change(published, board.take_list_change()) == board.tasks
 
 
 def test_changes_merged_are_the_changes_made_one_after_the_other() -> None:

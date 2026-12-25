@@ -436,8 +436,8 @@ test.each<[string, Activity]>([
 });
 
 test("each kind of work is named, tasks unnumbered, and none is work", () => {
-  expect(wordState([{ kind: "review" }, { kind: "startup_check" }])).toBe(
-    "running the review of a task and the startup check",
+  expect(wordState([{ kind: "review" }, { kind: "planner" }])).toBe(
+    "running the review of a task and the planner",
   );
   expect(wordState([])).toBe("running work");
 });

@@ -75,6 +75,36 @@ test("a session's tasks show as rows, kept current by TasksChanged and TaskChang
   expect(buildShownTaskList(listed).rows.map((row) => row.id)).toEqual(["1"]);
 });
 
+test("a task list change applies its changed tasks, removals and order to the list", () => {
+  const state = attachSession();
+  const change = {
+    type: "task_list_changed",
+    changed: [task("12", "completed"), task("41")],
+    removed: ["40"],
+    order: ["41", "7", "12", "13"],
+  };
+  const whole = [task("41"), TASKS[0], task("12", "completed"), TASKS[2]];
+
+  const changed = reduceAll(state, receive(change));
+  const listed = reduceAll(state, receive({ type: "tasks_changed", tasks: whole }));
+
+  expect(buildShownTaskList(changed).rows.map((row) => `${row.id} ${row.status}`)).toEqual([
+    "41 pending",
+    "7 completed",
+    "12 completed",
+    "13 pending",
+  ]);
+  expect(changed.conversation.tasks).toEqual(listed.conversation.tasks);
+});
+
+test("a task list change with only an order moves the tasks, skipping ids it doesn't know", () => {
+  const state = attachSession();
+
+  const moved = reduceAll(state, receive({ type: "task_list_changed", order: ["13", "99", "7"] }));
+
+  expect(buildShownTaskList(moved).rows.map((row) => row.id)).toEqual(["13", "7"]);
+});
+
 test("a row's details read the workspace's skills and the tasks waiting to merge", () => {
   const state = attachSession([task("7", "completed")], { waiting_to_merge: ["7"] });
   expect(buildShownTaskList(state).rows[0]?.details).toBe(

@@ -35,7 +35,7 @@ from orbit.protocol import (
     ReviewStatus,
     RunTasks,
     TakeOwnership,
-    TasksChanged,
+    TaskListChanged,
     TaskSpec,
     TaskState,
     TurnEndReason,
@@ -116,7 +116,8 @@ def statuses_by_role(events: list[Event]) -> list[tuple[str, str]]:
 
 def task_is(task_id: str, status: str) -> Callable[[Event], bool]:
     return lambda e: (
-        isinstance(e, TasksChanged) and any(t.id == task_id and t.status == status for t in e.tasks)
+        isinstance(e, TaskListChanged)
+        and any(t.id == task_id and t.status == status for t in e.changed)
     )
 
 
@@ -166,7 +167,7 @@ async def test_a_coder_task_waits_for_ctrl_r_while_a_lane_of_its_own_runs_by_its
     assert BusyChanged(busy=True, lane="security") in events
 
     await send(session, RunTasks())
-    events = await events_until(session, idle())
+    events += await events_until(session, idle())
     assert roles_of(launcher) == ["security", "coder"]
     assert [t.status for t in board(events)] == ["completed", "completed"]
     await session.close()

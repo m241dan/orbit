@@ -20,7 +20,7 @@ from orbit.protocol import (
     SendMessage,
     Settings,
     Snapshot,
-    TasksChanged,
+    TaskListChanged,
     TaskSpec,
     TurnEndReason,
     UpdateSettings,
@@ -219,7 +219,7 @@ async def test_without_reviews_the_saved_super_count_is_left_alone() -> None:
     store = FakeStore(count=3)
     session, _, _ = session_for(store=store)
     await send(session, AddTask(task=TASK))
-    await events_until(session, of_type(TasksChanged))
+    await events_until(session, of_type(TaskListChanged))
     await session.close()
     assert store.counts == [] and store.last.reviews is None
 

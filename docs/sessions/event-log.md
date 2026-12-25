@@ -27,10 +27,12 @@ Events no frontend shows, `HIDDEN_EVENT_TYPES` in `orbit.protocol`, the `type` n
 `ReasoningMessage`, stay in the event log, count towards its size and trimming, and are sent to
 telemetry, but the transcript on opening and each page of history leave them out: the 500 and
 the 200 count only events shown, and a page says no more remain when only hidden ones lie earlier.
-They leave out the changes of state too, `TasksChanged`, `TaskChanged`, `VerificationChanged` and
-`BusyChanged`, which with the hidden ones are `UNREPLAYED_EVENT_TYPES`: a frontend follows them
-live, and the Snapshot holds where they led. Each `TasksChanged` is the whole task list, so a
-session of 1,369 tasks once opened with 15 old copies of it, 190 MB in all.
+They leave out the changes of state too, `TaskListChanged`, `TasksChanged`, `TaskChanged`,
+`VerificationChanged` and `BusyChanged`, which with the hidden ones are `UNREPLAYED_EVENT_TYPES`:
+a frontend follows them live, and the Snapshot holds where they led. Each `TasksChanged`, which
+orbits before protocol version 7 logged, is the whole task list, so a session of 1,369 tasks once
+opened with 15 old copies of it, 190 MB in all; a `TaskListChanged` holds only the tasks that
+changed, with the order as ids.
 
 A page of one role's events, as the web app asks for a conversational role's tab (see [Paging
 through history](../protocol/history.md)), reads the log a stretch of at most 2,000 rows at a

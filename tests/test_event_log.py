@@ -1,17 +1,29 @@
 import logging
 import sqlite3
 from collections.abc import Awaitable, Callable
+from functools import reduce
 from pathlib import Path
 
 import pytest
 
 from orbit.agent.application.ports import EventLog, ReadFailed, StorageFailed
+from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.replay import LogBounds, LogPage, can_replay
 from orbit.agent.external import sqlite_log, sqlite_schema
 from orbit.agent.external.workspace_registry import register
-from orbit.protocol import EventEnvelope, TasksChanged, decode_event, encode
+from orbit.protocol import (
+    EventEnvelope,
+    TaskListChanged,
+    TasksChanged,
+    TaskSpec,
+    TaskState,
+    apply_list_change,
+    decode_event,
+    encode,
+)
 from tests.agent_fakes import notice
 from tests.store_views import Opener, OwnView, big, database, record
+from tests.task_clocks import NOW
 
 
 def logged(state: Path) -> list[tuple[str, int, str, str, int]]:
@@ -336,6 +348,69 @@ async def test_events_after_a_seq_are_the_sessions_later_ones_oldest_first(
     assert await store.read_events_after("abc", 1) == [notice(2), notice(4), notice(5)]
     assert await store.read_events_after("abc", 5) == []
     assert await store.read_events_after("ghi", 0) == []
+
+
+def listed_on(board: TaskBoard, seq: int) -> EventEnvelope:
+    return EventEnvelope(seq=seq, session="abc", payload=board.take_list_change())
+
+
+def board_changes() -> list[EventEnvelope]:
+    board = TaskBoard()
+    first = [board.add(TaskSpec(prompt=f"task {number}")) for number in range(4)]
+    envelopes = [listed_on(board, 1)]
+    board.finish(first[1], "completed", NOW)
+    envelopes.append(listed_on(board, 2))
+    board.remove(first[0])
+    envelopes.append(listed_on(board, 3))
+    board.add_first(TaskSpec(prompt="first"))
+    envelopes.append(listed_on(board, 4))
+    drafts = [board.add_draft(TaskSpec(prompt=f"draft {n}"), "planner") for n in range(2)]
+    board.move_draft(drafts[1], drafts[0], "planner")
+    envelopes.append(listed_on(board, 5))
+    return envelopes
+
+
+def applied(tasks: tuple[TaskState, ...], envelopes: list[EventEnvelope]) -> tuple[TaskState, ...]:
+    changes = [e.payload for e in envelopes if isinstance(e.payload, TaskListChanged)]
+    assert len(changes) == len(envelopes)
+    return reduce(apply_list_change, changes, tasks)
+
+
+def lists_after(envelopes: list[EventEnvelope], seq: int) -> tuple[TaskState, ...]:
+    return applied((), [e for e in envelopes if e.seq <= seq])
+
+
+async def test_a_list_change_is_logged_as_it_is_without_keeping_task_versions(
+    open_store: Opener, state: Path, workspace: Path
+) -> None:
+    store = await open_store(workspace)
+    [change, *_] = board_changes()
+    await store.append("abc", [change])
+
+    with database(state) as connection:
+        (version_ids,) = connection.execute("SELECT version_ids FROM events").fetchone()
+        (versions,) = connection.execute("SELECT count(*) FROM task_versions").fetchone()
+    [(_, _, kind, text, size)] = logged(state)
+    assert (kind, text, size, version_ids, versions) == (
+        "task_list_changed",
+        encode(change),
+        len(text.encode()),
+        None,
+        0,
+    )
+
+
+async def test_list_changes_read_after_any_seq_rebuild_the_list_from_that_point(
+    open_store: Opener, workspace: Path
+) -> None:
+    store = await open_store(workspace)
+    envelopes = board_changes()
+    await store.append("abc", envelopes)
+    final = lists_after(envelopes, len(envelopes))
+
+    for seq in range(len(envelopes) + 1):
+        replayed = await store.read_events_after("abc", seq)
+        assert applied(lists_after(envelopes, seq), replayed) == final, seq
 
 
 async def test_events_after_a_seq_of_types_this_orbit_doesnt_know_are_left_out(

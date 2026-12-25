@@ -26,7 +26,7 @@ from orbit.protocol import (
     Event,
     ReviewStatus,
     RunTasks,
-    TasksChanged,
+    TaskListChanged,
     TaskSpec,
     TaskState,
     TurnEndReason,
@@ -100,7 +100,7 @@ def any_refused(events: list[Event]) -> bool:
 
 
 def latest_board(events: list[Event]) -> tuple[TaskState, ...]:
-    return board(events) if any(isinstance(e, TasksChanged) for e in events) else ()
+    return board(events) if any(isinstance(e, TaskListChanged) for e in events) else ()
 
 
 def super_reviews(events: list[Event]) -> bool:

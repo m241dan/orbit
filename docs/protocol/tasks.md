@@ -13,18 +13,30 @@ covers:
 # Tasks
 
 The task list is the session's. A change to which tasks it holds, or their order, or to several of
-them at once publishes the whole list again in a `TasksChanged`; a change to one task alone, such
-as to its status, prompt, attempt or what a turn cost, publishes just that task in a
-`TaskChanged`, which takes the place of the task with its id, the rest of the list staying as it
-is (`replace_task` in `orbit.protocol`, which both sides follow). Either comes before the
-command's `CommandAccepted`. Both are logged, so a frontend catching up on what it missed applies
-them in order; the Snapshot carries the whole list. An older frontend skips `TaskChanged`, as an
-event it doesn't know, and shows a task as the last `TasksChanged` left it until the next. A
-command naming a task there's none of is refused with `unknown`: `No task with id 't9'.`
+them at once publishes what changed in a `TaskListChanged(changed, removed, order)`: `changed` the
+tasks added or changed since the last one, as they are now, in run order, `removed` the ids of
+those taken off, and `order` every task's id in run order. The list becomes `order`'s tasks, each
+the one in `changed` with its id or else the one the list held (`apply_list_change` in
+`orbit.protocol`, which the backend's batch hub, `orbit overview` and the web app follow). So a
+task's finish on a board of 1,500 tasks publishes that task and 1,500 ids, rather than every task
+whole. The board keeps what changed since it last published, apart from what changed since the
+session last saved (`TaskBoard.take_list_change` and `take_changes`), so neither takes the
+other's changes; a task published alone in a `TaskChanged` since comes again in the next
+`TaskListChanged`, and the first after a session opens lists every task.
+
+A change to one task alone, such as to its status, prompt, attempt or what a turn cost, publishes
+just that task in a `TaskChanged`, which takes the place of the task with its id, the rest of the
+list staying as it is (`replace_task` in `orbit.protocol`, which both sides follow). Either comes
+before the command's `CommandAccepted`. Both are logged, so a frontend catching up on what it
+missed applies them in order to the list it had; the Snapshot carries the whole list. Version 7
+of the protocol replaced `TasksChanged`, which carried the whole list after every such change; it's
+deprecated, and a frontend reading a log that holds one replaces its list with it. A command
+naming a task there's none of is refused with `unknown`: `No task with id 't9'.`
 
 A frontend may ask for brief tasks with `brief_tasks` in its `Hello`, as the web app does: each task
 that ended for good (`completed`, `unverified` or `gave_up`) then comes with its title for a
-prompt and `brief` true, wherever a `Snapshot`, `TasksChanged` or `TaskChanged` lists it
+prompt and `brief` true, wherever a `Snapshot`, `TaskListChanged`, `TasksChanged` or `TaskChanged`
+lists it
 (`shorten_tasks` in `orbit.agent.domain.task_briefs`). A task that may still run always comes
 whole, and so do the tasks a Snapshot's transcript starts, whose prompts its conversation shows.
 A frontend that doesn't ask, such as one older than this, gets every prompt whole. The store and

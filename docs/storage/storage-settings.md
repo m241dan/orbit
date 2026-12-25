@@ -33,8 +33,10 @@ what's kept for later.
 ## Trimming a session's log
 
 By default a session's log is never trimmed, so its whole history stays for you to page through and
-for agents to learn from. Each `TasksChanged` holds the whole task list and can pass 12 MB, so in a
-session with many tasks a limit is mostly spent on those, at the cost of older conversation.
+for agents to learn from. Each `TasksChanged` an orbit before protocol version 7 logged holds the
+whole task list and can pass 12 MB, so in a session with many tasks a limit is mostly spent on
+those, at the cost of older conversation; a `TaskListChanged` holds only the tasks that changed and
+every task's id, about 10 KB of ids on a board of 1,500 tasks.
 
 With `session_log_mb` set, the log is trimmed.
 After each batch of events it writes, orbit checks the size of each session it wrote to: a session

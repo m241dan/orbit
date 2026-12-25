@@ -42,7 +42,7 @@ from orbit.protocol import (
     SendMessage,
     SetPlannerDepth,
     Settings,
-    TasksChanged,
+    TaskListChanged,
     TaskSpec,
     ToolCallStarted,
     TurnEndReason,
@@ -145,7 +145,7 @@ async def test_a_proposal_without_a_title_is_refused_and_adds_no_draft() -> None
     launcher.planner_turns = [proposes_untitled]
     events = await plan(session, "Plan it.")
     assert replies == [Reply("A task needs a title.", is_error=True)]
-    assert not any(isinstance(e, TasksChanged) for e in events)
+    assert not any(isinstance(e, TaskListChanged) for e in events)
 
 
 async def test_the_planner_lists_and_reads_its_drafts() -> None:

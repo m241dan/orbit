@@ -27,7 +27,7 @@ from orbit.protocol import (
     SessionStateChanged,
     Snapshot,
     TakeOwnership,
-    TasksChanged,
+    TaskListChanged,
     Welcome,
     WorkspaceEntry,
 )
@@ -82,7 +82,7 @@ async def test_a_connection_gets_the_events_of_its_own_workspace_alone() -> None
     await plane.close()
 
     assert seen_in_a == []
-    assert TasksChanged in [type(event) for event in payloads(seen_in_b)]
+    assert TaskListChanged in [type(event) for event in payloads(seen_in_b)]
     assert {envelope.workspace for envelope in seen_in_b} == {"b"}
 
 
@@ -130,7 +130,7 @@ async def test_a_connection_moved_gets_its_new_workspaces_events_alone() -> None
     await plane.close()
 
     assert [e for e in payloads(seen_from_a) if not isinstance(e, Catalog)] == []
-    assert TasksChanged in [type(event) for event in payloads(seen_from_b)]
+    assert TaskListChanged in [type(event) for event in payloads(seen_from_b)]
     assert {envelope.workspace for envelope in seen_from_b if envelope.workspace} == {"b"}
 
 

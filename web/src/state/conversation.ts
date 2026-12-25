@@ -9,6 +9,7 @@ import type {
   EventEnvelope,
   RunningAgent,
   Snapshot,
+  TaskListChanged,
   TaskState,
   ToolCallFinished,
   ToolCallStarted,
@@ -468,7 +469,6 @@ const SHOWS: Shows = {
     append(conversation, activityEntry(event), event.agent_id),
   task_gave_up: (conversation, event) => append(conversation, activityEntry(event), event.agent_id),
   notice: (conversation, event) => append(conversation, activityEntry(event), null),
-  startup_checked: (conversation, event) => append(conversation, activityEntry(event), null),
   log_gap: (conversation, event) => append(conversation, activityEntry(event), null),
   task_started: noteProgress,
   verification_started: noteProgress,
@@ -503,6 +503,10 @@ function noteProgress(
 
 const FOLLOWS_LIVE_ONLY: Shows = {
   tasks_changed: (conversation, event) => ({ ...conversation, tasks: event.tasks }),
+  task_list_changed: (conversation, event) => ({
+    ...conversation,
+    tasks: applyListChange(conversation.tasks, event),
+  }),
   task_changed: (conversation, { task }) => showTasks(conversation, [task]),
   verification_changed: (conversation, event, now) => ({
     ...conversation,
@@ -513,6 +517,16 @@ const FOLLOWS_LIVE_ONLY: Shows = {
 
 function replaceTask(tasks: readonly TaskState[], task: TaskState): readonly TaskState[] {
   return tasks.map((each) => (each.id === task.id ? task : each));
+}
+
+/** `tasks` as `change` leaves them: its order's tasks, each its changed one or else the one
+ * `tasks` holds, leaving out any id neither holds. */
+export function applyListChange(
+  tasks: readonly TaskState[],
+  change: TaskListChanged,
+): readonly TaskState[] {
+  const known = new Map([...tasks, ...(change.changed ?? [])].map((task) => [task.id, task]));
+  return change.order.flatMap((id) => known.get(id) ?? []);
 }
 
 export function showTasks(conversation: Conversation, tasks: readonly TaskState[]): Conversation {

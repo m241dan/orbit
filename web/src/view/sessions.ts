@@ -78,7 +78,6 @@ const ACTIVITY_WORDS: Readonly<Record<Work["kind"], string>> = {
   task_run: "a task",
   review: "the review of a task",
   planner: "the planner",
-  startup_check: "the startup check",
 };
 
 const WAIT_KINDS: readonly string[] = [

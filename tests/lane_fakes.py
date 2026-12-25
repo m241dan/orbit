@@ -7,7 +7,7 @@ from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.reviews import ReviewLimits, ReviewPlanner
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.usage_limits import RuntimeStop
-from orbit.protocol import Event, TaskChanged, TasksChanged, TaskSpec, TaskState
+from orbit.protocol import Event, TaskChanged, TaskListChanged, TaskSpec, TaskState
 from orbit.tracing import Span
 from tests.agent_fakes import ROLES, review_hooks_for
 
@@ -21,8 +21,8 @@ def audit(prompt: str = "Audit it.") -> TaskSpec:
 
 def running(event: Event) -> bool:
     match event:
-        case TasksChanged(tasks=tasks):
-            return any(t.status == "running" for t in tasks)
+        case TaskListChanged(changed=changed):
+            return any(t.status == "running" for t in changed)
         case TaskChanged(task=task):
             return task.status == "running"
         case _:

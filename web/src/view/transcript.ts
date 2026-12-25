@@ -7,7 +7,6 @@ import type {
   LogGap,
   Notice,
   ProgressNoted,
-  StartupChecked,
   TaskGaveUp,
   TaskMerged,
   ToolCallFinished,
@@ -122,25 +121,6 @@ export function errorEntry(event: ErrorOccurred): Shown {
   return showNotice("error", labelAgent(event.message, event.agent_id ?? null));
 }
 
-const STARTUP_TAIL_LINES = 20;
-
-function startupEntry(event: StartupChecked): Shown {
-  if (event.passed) {
-    return showNotice("verify", "Startup check passed", { status: "passed" });
-  }
-  const step = event.step ?? "";
-  const tail = textLines(event.output ?? "")
-    .slice(-STARTUP_TAIL_LINES)
-    .join("\n");
-  return showNotice(
-    "error",
-    `Startup check failed: ${step}\n\n${tail}\n\n` +
-      `📝 Added a draft task: Fix failing check: ${step}. If the steps themselves are` +
-      " wrong, work with the planner to change them.",
-    { status: "failed" },
-  );
-}
-
 export function mergedEntry(event: TaskMerged): Shown {
   if (event.result === "merged") {
     return showNotice("verify", "Merged into the base branch.", {
@@ -152,14 +132,7 @@ export function mergedEntry(event: TaskMerged): Shown {
   });
 }
 
-export type AgentNote =
-  | AgentStarted
-  | TaskGaveUp
-  | AgentReply
-  | ProgressNoted
-  | Notice
-  | StartupChecked
-  | LogGap;
+export type AgentNote = AgentStarted | TaskGaveUp | AgentReply | ProgressNoted | Notice | LogGap;
 
 type Notes = {
   readonly [Type in AgentNote["type"]]: (event: Extract<AgentNote, { type: Type }>) => Shown;
@@ -178,7 +151,6 @@ const NOTES: Notes = {
     ),
   progress_noted: (event) => showNotice("agent", `${event.agent_id}: ${event.note}`),
   notice: (event) => showNotice("verify", event.message),
-  startup_checked: startupEntry,
   log_gap: (event) =>
     showNotice("error", `Events ${event.first_seq}–${event.last_seq} weren't saved`),
 };

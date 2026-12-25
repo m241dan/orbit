@@ -40,7 +40,7 @@ from orbit.protocol import (
     SendMessage,
     Settings,
     SettingsChanged,
-    TasksChanged,
+    TaskListChanged,
     TaskSpec,
     TurnEndReason,
     TurnFinished,
@@ -155,7 +155,7 @@ async def test_firing_the_super_review_with_its_lenses_disabled_is_refused_as_un
         " overview."
     )
     assert events[-1] == refused(UNKNOWN, message)
-    assert not any(isinstance(event, TasksChanged) for event in events)
+    assert not any(isinstance(event, TaskListChanged) for event in events)
 
 
 async def test_a_disabled_reviewer_queues_no_review_as_work_lands() -> None:
@@ -336,9 +336,9 @@ async def test_a_disabled_roles_task_is_left_on_the_board_by_a_run_it_does_not_b
 
 
 def super_reviewed(events: list[Event]) -> bool:
-    shown = [event.tasks for event in events if isinstance(event, TasksChanged)]
-    return bool(shown) and any(
-        t.task.role == REVIEWER and t.status in FINAL_STATUSES for t in shown[-1]
+    listed = any(isinstance(event, TaskListChanged) for event in events)
+    return listed and any(
+        t.task.role == REVIEWER and t.status in FINAL_STATUSES for t in board(events)
     )
 
 

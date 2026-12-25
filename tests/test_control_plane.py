@@ -51,7 +51,7 @@ from orbit.protocol import (
     RunTasks,
     SessionStateChanged,
     Snapshot,
-    TasksChanged,
+    TaskListChanged,
     TaskSpec,
     Welcome,
     decode_event,
@@ -107,10 +107,14 @@ async def hello(websocket: ClientConnection, client: str = "tests") -> list[Even
     greeting = await until(websocket, Catalog)
     catalog = greeting[-1]
     assert isinstance(catalog, Catalog)
+    await attach_active(websocket, catalog)
+    return greeting + await until(websocket, CommandAccepted)
+
+
+async def attach_active(websocket: ClientConnection, catalog: Catalog) -> None:
     [workspace, *_] = catalog.workspaces
     [active] = [summary for summary in workspace.sessions if summary.active]
     await say(websocket, "attach", Attach(workspace=workspace.id, session=active.id))
-    return greeting + await until(websocket, CommandAccepted)
 
 
 async def received(websocket: ClientConnection) -> Event:
@@ -192,7 +196,7 @@ async def test_every_frontend_sees_a_change_one_of_them_makes() -> None:
             events = await until(websocket, CommandAccepted)
             shown = (SessionStateChanged, HabitatChanged)
             changes = [type(e) for e in events if not isinstance(e, shown)]
-            assert changes == [TasksChanged, CommandAccepted]
+            assert changes == [TaskListChanged, CommandAccepted]
 
 
 async def test_a_command_of_an_unknown_type_is_refused_as_unknown() -> None:
@@ -247,10 +251,11 @@ async def test_an_event_over_the_limit_closes_the_websocket() -> None:
     big = TaskSpec(prompt="x" * (600 * 1024))
     limited = ServerSettings(port=0, max_message_mb=1)
     async with serving(settings=limited) as url, frontend(url) as websocket:
-        await hello(websocket)
-        await say(websocket, "one", AddTask(task=big))
-        await until(websocket, CommandAccepted)
-        await say(websocket, "two", AddTask(task=big))
+        [catalog] = [e for e in await hello(websocket) if isinstance(e, Catalog)]
+        for command_id in ("one", "two"):
+            await say(websocket, command_id, AddTask(task=big))
+            await until(websocket, CommandAccepted)
+        await attach_active(websocket, catalog)
         code, reason = await closed(websocket)
         assert code == MESSAGE_TOO_BIG
         assert reason is not None and reason.endswith("over the 1048576-byte limit")

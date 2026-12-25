@@ -7,13 +7,19 @@ from orbit.protocol import (
     Command,
     Event,
     EventEnvelope,
-    StartupChecked,
+    TasksChanged,
+    TaskSpec,
+    TaskState,
     decode_event,
-    encode,
 )
 from tests.protocol_docs import find_section, read_concept
 
-DEPRECATED_IN_VERSION = 6
+DEPRECATED_IN_VERSION = 7
+
+LOGGED_TASK_LIST = (
+    '{"workspace":"w1","traceparent":null,"tracestate":null,"seq":7,"session":"s1","payload":'
+    '{"type":"tasks_changed","tasks":[{"id":"1","task":{"prompt":"Go"}}]}}'
+)
 
 LOGGED_STARTUP_CHECK = (
     '{"workspace":"w1","traceparent":null,"tracestate":null,"seq":7,"session":"s1","payload":'
@@ -25,15 +31,20 @@ def members(union: Any) -> set[type]:
     return set(get_args(get_args(union)[0]))
 
 
-def test_version_6_deprecated_the_startup_checks_event() -> None:
-    assert (StartupChecked,) == DEPRECATED_MESSAGES
+def test_version_7_deprecated_the_whole_task_list_event() -> None:
+    assert (TasksChanged,) == DEPRECATED_MESSAGES
 
 
-def test_a_deprecated_event_a_log_holds_still_reads_and_is_written_as_it_was() -> None:
-    envelope = decode_event(LOGGED_STARTUP_CHECK)
+def test_a_deprecated_event_a_log_holds_still_reads() -> None:
+    envelope = decode_event(LOGGED_TASK_LIST)
     assert isinstance(envelope, EventEnvelope)
-    assert envelope.payload == StartupChecked(passed=False, step="Lint", output="E501")
-    assert encode(envelope) == LOGGED_STARTUP_CHECK
+    assert envelope.payload == TasksChanged(tasks=(TaskState(id="1", task=TaskSpec(prompt="Go")),))
+
+
+def test_version_7_removed_the_startup_checks_event_so_a_log_holding_one_skips_it() -> None:
+    present = {message.__name__ for message in members(Event)}
+    assert "StartupChecked" not in present and not hasattr(orbit.protocol, "StartupChecked")
+    assert decode_event(LOGGED_STARTUP_CHECK) is None
 
 
 def test_version_2_removed_the_old_session_commands_and_listing() -> None:

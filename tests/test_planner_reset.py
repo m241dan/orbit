@@ -21,7 +21,7 @@ from orbit.protocol import (
     Event,
     Notice,
     ResetConversation,
-    TasksChanged,
+    TaskListChanged,
     TaskSpec,
 )
 from orbit.wording import NO_STEPS_NOTE
@@ -100,10 +100,11 @@ async def test_a_reset_saves_the_cleared_conversation() -> None:
 async def test_draft_tasks_stay_after_a_reset() -> None:
     session, _, launcher = session_for()
     launcher.planner_turns = [proposes_two]
-    drafts = board(await plan(session, "Plan."))
+    planned = await plan(session, "Plan.")
+    drafts = board(planned)
     await reset(session)
     await send(session, AddTask(task=TaskSpec(prompt="One more.")))
-    after = board(await events_until(session, of_type(TasksChanged)))
+    after = board([*planned, *await events_until(session, of_type(TaskListChanged))])
     assert after[:-1] == drafts
     await session.close()
 

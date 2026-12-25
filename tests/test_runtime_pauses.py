@@ -540,12 +540,12 @@ async def test_an_orbit_queued_review_hitting_claudes_limit_suggests_into_its_ba
     claude.turn_errors = errors
     await send(session, AddTask(task=TaskSpec(prompt="Code it.")))
     await send(session, RunTasks())
-    await until(session, paused)
-    await events_until(session, idle("review"))
+    before = await until(session, paused)
+    before += await events_until(session, idle("review"))
     assert statuses_of(session) == ["completed", "pending"]
 
     waits.release.set()
-    events = await settle(session)
+    events = await settle(session, before)
     await session.close()
 
     shown = [(t.task.role, t.status, t.batch) for t in board(events)]

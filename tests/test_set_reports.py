@@ -9,7 +9,7 @@ from orbit.protocol import (
     REVIEWER,
     TESTS_REVIEWER,
     Event,
-    TasksChanged,
+    TaskListChanged,
     TaskState,
     TaskStatus,
     TurnEndReason,
@@ -97,7 +97,7 @@ async def run_until(session: WorkspaceHost, *statuses: TaskStatus) -> list[Event
 
 
 def _standing(events: list[Event], statuses: tuple[TaskStatus, ...]) -> bool:
-    if not any(isinstance(event, TasksChanged) for event in events):
+    if not any(isinstance(event, TaskListChanged) for event in events):
         return False
     return tuple(t.status for t in board(events)) == statuses
 

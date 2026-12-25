@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Verification events
-description: The events a frontend reads as orbit verifies a task, skips its verification or runs a check set, VerificationStarted, VerificationFinished, VerificationSkipped and the StartupChecked no longer sent, what each carries and the order they come in beside VerificationChanged.
+description: The events a frontend reads as orbit verifies a task, skips its verification or runs a check set, VerificationStarted, VerificationFinished and VerificationSkipped, the StartupChecked version 7 removed, what each carries and the order they come in beside VerificationChanged.
 covers:
   - src/orbit/protocol/events.py
   - src/orbit/agent/application/verifier.py
@@ -73,7 +73,6 @@ titled with what is being checked as its steps run, with no `VerificationStarted
 its `AgentExited`.
 
 `StartupChecked(passed, step, output)` told the end of the startup check, which is gone (see
-[The startup check](../verification/startup-check.md)): it's deprecated, listed in
-`DEPRECATED_MESSAGES` (see [Compatibility](compatibility.md#deprecated)), and stays in the
-protocol until its next major version, so a log holding one still reads and a frontend still
-shows it, but nothing sends it now.
+[The startup check](../verification/startup-check.md)): version 6 deprecated it and version 7
+removed it, so a log holding one skips it as an event of a type this orbit doesn't know (see
+[Compatibility](compatibility.md#deprecated)).

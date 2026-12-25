@@ -18,8 +18,8 @@ from orbit.protocol import (
     REVIEWER,
     Event,
     MergeResult,
+    TaskListChanged,
     TaskMerged,
-    TasksChanged,
     TaskSpec,
     TurnEndReason,
 )
@@ -44,7 +44,9 @@ OTHERS_SLOT = ("other", "s")
 
 
 def completed(event: Event) -> bool:
-    return isinstance(event, TasksChanged) and any(t.status == "completed" for t in event.tasks)
+    return isinstance(event, TaskListChanged) and any(
+        t.status == "completed" for t in event.changed
+    )
 
 
 def lane_for(

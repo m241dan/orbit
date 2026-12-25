@@ -5,7 +5,7 @@ from typing import Any
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.verification import CheckSet, VerificationStep
-from orbit.protocol import CODER, OwnershipOffered, TakeOwnership, TasksChanged
+from orbit.protocol import CODER, OwnershipOffered, TakeOwnership, TaskListChanged
 from tests.agent_fakes import (
     ACCEPTED,
     OWNER,
@@ -90,7 +90,7 @@ def shown(session: WorkspaceHost) -> list[tuple[str, str]]:
 
 
 def tasks_counted(count: int) -> Any:
-    return lambda event: isinstance(event, TasksChanged) and len(event.tasks) == count
+    return lambda event: isinstance(event, TaskListChanged) and len(event.order) == count
 
 
 async def test_opening_fires_a_schedule_missed_while_closed_once_after_session_started() -> None:

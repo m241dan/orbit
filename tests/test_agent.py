@@ -31,6 +31,7 @@ from orbit.protocol import (
     Snapshot,
     StepState,
     TaskChanged,
+    TaskListChanged,
     TaskSpec,
     TaskState,
     TurnEndReason,
@@ -181,8 +182,11 @@ async def test_adding_a_task_publishes_the_board_and_editing_it_publishes_the_ta
     assert await anext(stream) == Notice(message=NO_STEPS_NOTE)
 
     await send(session, AddTask(task=TaskSpec(prompt="one")))
-    [added] = (await anext(stream)).tasks  # type: ignore[union-attr]
+    listed = await anext(stream)
+    assert isinstance(listed, TaskListChanged)
+    [added] = listed.changed
     assert added == TaskState(id=added.id, task=TaskSpec(prompt="one"))
+    assert listed.order == (added.id,)
     assert await anext(stream) == ACCEPTED
 
     edited = TaskSpec(prompt="one!", settings=Settings(tool_access="off"))

@@ -19,7 +19,7 @@ from orbit.protocol import (
     RenameSession,
     SessionRef,
     Snapshot,
-    TasksChanged,
+    TaskListChanged,
 )
 from tests.agent_fakes import HELLO, WORKSPACE, FakeStore, Ticks, connect, host_for
 from tests.attach_fakes import (
@@ -60,7 +60,7 @@ async def test_activating_a_saved_session_answers_with_its_live_snapshot() -> No
     assert snapshot.tasks == (SAVED_TASK,)
     assert session.saved_session.id == EARLIER
     assert outcome(events) == CommandAccepted(command_id="activate")
-    assert any(isinstance(e, TasksChanged) for e in added)
+    assert any(isinstance(e, TaskListChanged) for e in added)
 
 
 async def test_another_connection_keeps_the_old_session_as_a_read_only_view() -> None:

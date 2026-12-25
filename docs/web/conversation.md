@@ -43,7 +43,7 @@ which keeps the entries by id, and the presentation rules in `web/src/view/`.
   (`🔍 Verifying: Lint…`, `✅ Verification passed: Lint`, `❌ Verification failed: Lint`,
   `🔁 Verification reused: Lint`, `⏩ Verification skipped: …`) and merges
   (`⇢ Merged into the base branch.`, `⚠ Not merged …`).
-  The tasks and steps they name are the Snapshot's, then the live `TasksChanged`, `TaskChanged`
+  The tasks and steps they name are the Snapshot's, then the live `TaskListChanged`, `TaskChanged`
   and `VerificationChanged`.
 - Agents starting (`▶ agent-3 (coder) started`) and giving up, their progress notes, orbit's
   replies to requests not shown, notices (`📌 …`), events lost when

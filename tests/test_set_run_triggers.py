@@ -19,7 +19,7 @@ from orbit.protocol import (
     Notice,
     RunningAgent,
     StepState,
-    TasksChanged,
+    TaskListChanged,
     VerificationChanged,
 )
 from tests.agent_fakes import (
@@ -32,6 +32,7 @@ from tests.agent_fakes import (
     FakeTree,
     Steps,
     agent_exited,
+    board,
     checking,
     claims_done,
     counted_on,
@@ -90,8 +91,8 @@ def checked(tasks: int) -> Callable[[list[Event]], bool]:
 
 
 def completed(events: list[Event], tasks: int) -> bool:
-    boards = [event.tasks for event in events if isinstance(event, TasksChanged)]
-    return bool(boards) and [state.status for state in boards[-1]] == ["completed"] * tasks
+    listed = any(isinstance(event, TaskListChanged) for event in events)
+    return listed and [state.status for state in board(events)] == ["completed"] * tasks
 
 
 def started_checkers(events: list[Event]) -> list[AgentStarted]:
@@ -144,8 +145,7 @@ async def test_a_failing_reporting_set_adds_its_notice_and_nothing_else() -> Non
         "slow reported: Mutation tests failed. Its output ended:\n\n1 test failed"
     ]
     assert panels(events)[-1] == ("failed",)
-    boards = [event.tasks for event in events if isinstance(event, TasksChanged)]
-    assert [state.origin for state in boards[-1]] == ["manual"]
+    assert [state.origin for state in board(events)] == ["manual"]
     assert sets is not None and set(sets.failures) == {"slow"}
 
 

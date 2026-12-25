@@ -57,9 +57,9 @@ from orbit.protocol import (
     Settings,
     SettingsChanged,
     Snapshot,
-    StartupChecked,
     StepState,
     TaskGaveUp,
+    TaskListChanged,
     TasksChanged,
     TaskSpec,
     TaskStarted,
@@ -304,6 +304,11 @@ def test_state_and_log_events_round_trip() -> None:
                 TaskState(id="3", task=TaskSpec(prompt="three"), status="verifying"),
             )
         ),
+        TaskListChanged(
+            changed=(TaskState(id="4", task=TaskSpec(prompt="four")),),
+            removed=("2",),
+            order=("1", "3", "4"),
+        ),
         VerificationStarted(task_id="3", step=0),
         VerificationSkipped(task_id="2", reason="no_changes"),
         VerificationChanged(steps=(StepState(name="Lint", status="skipped"),)),
@@ -486,13 +491,9 @@ def test_agent_cancelling_and_review_status_round_trip() -> None:
     assert event_adapter.validate_json(event.model_dump_json()) == event
 
 
-def test_startup_check_messages_round_trip() -> None:
-    for event in (
-        StartupChecked(passed=True),
-        StartupChecked(passed=False, step="Lint", output="E501"),
-        VerificationChanged(steps=(StepState(name="Lint"),), title="Startup check"),
-    ):
-        assert event_adapter.validate_json(event.model_dump_json()) == event
+def test_a_titled_verification_change_round_trips() -> None:
+    event = VerificationChanged(steps=(StepState(name="Lint"),), title="Startup check")
+    assert event_adapter.validate_json(event.model_dump_json()) == event
     assert VerificationChanged(steps=()).title == ""
 
 

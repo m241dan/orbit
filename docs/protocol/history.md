@@ -25,7 +25,7 @@ whose log can't be read, such as while the database stays locked, is refused wit
 naming the database and the error, so the frontend can ask again. Neither the transcript nor a page holds the events no frontend shows,
 `HIDDEN_EVENT_TYPES` such as `ReasoningMessage`, derived from `HiddenEvent` in `orbit.protocol`
 where both frontends and the backend read it, nor the changes of state a Snapshot holds the outcome
-of, `TasksChanged`, `TaskChanged`, `VerificationChanged` and `BusyChanged`; together they are
+of, `TaskListChanged`, `TasksChanged`, `TaskChanged`, `VerificationChanged` and `BusyChanged`; together they are
 `UNREPLAYED_EVENT_TYPES`. None counts against its limit, and `more` is false when only such events
 remain earlier. A frontend catching up after a lost link still gets every one it missed.
 

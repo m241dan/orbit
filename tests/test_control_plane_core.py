@@ -19,7 +19,7 @@ from orbit.protocol import (
     Event,
     Notice,
     Snapshot,
-    TasksChanged,
+    TaskListChanged,
     TaskSpec,
     UsageChanged,
     Welcome,
@@ -76,7 +76,7 @@ async def test_a_command_is_routed_to_the_host_and_answered() -> None:
 
     events = await until(connection, of_type(CommandAccepted))
     assert events[-1] == CommandAccepted(command_id="add")
-    assert any(isinstance(event, TasksChanged) for event in events)
+    assert any(isinstance(event, TaskListChanged) for event in events)
     await plane.close()
 
 

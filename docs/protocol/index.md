@@ -37,7 +37,7 @@
   tool-call events, `AgentRequest`, `AgentReply`, `ProgressNoted`, `TaskGaveUp`, `AgentExited`,
   and the Snapshot's `OpenRequest`s.
 - [Verification events](verification-events.md): `VerificationStarted`, `VerificationFinished`,
-  `VerificationSkipped` and `StartupChecked`, beside `VerificationChanged`.
+  and `VerificationSkipped`, beside `VerificationChanged`.
 - [Review status](review-status.md): `ReviewStatus`, whether review is paused and how many
   batches are open.
 - [Habitats on the wire](habitats.md): `HabitatChanged`, the Snapshot's `habitat`,

@@ -33,7 +33,7 @@ from orbit.protocol import (
     RunTasks,
     Snapshot,
     TakeOwnership,
-    TasksChanged,
+    TaskListChanged,
     TaskSpec,
     TurnEndReason,
     WorkspaceEntry,
@@ -790,7 +790,7 @@ async def switched_with_work_queued(switch: ActivateSession | NewSession) -> lis
     await send(session, RunTasks())
     await send(session, switch)
     await send(session, AddTask(task=TaskSpec(prompt="Add a flag.")))
-    events = await events_until(session, lambda event: isinstance(event, TasksChanged))
+    events = await events_until(session, lambda event: isinstance(event, TaskListChanged))
     lock.free = True
     events += await events_until(session, offered)
 

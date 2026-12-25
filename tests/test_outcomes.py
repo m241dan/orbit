@@ -38,7 +38,7 @@ from orbit.protocol import (
     ResetConversation,
     RunTasks,
     SendMessage,
-    TasksChanged,
+    TaskListChanged,
     TurnEndReason,
 )
 from tests.agent_fakes import (
@@ -93,7 +93,7 @@ async def test_an_accepted_command_is_answered_after_the_events_it_published() -
     events = await outcome(session)
     await session.close()
 
-    assert isinstance(events[-2], TasksChanged)
+    assert isinstance(events[-2], TaskListChanged)
     assert events[-1] == CommandAccepted(command_id="c1")
 
 
@@ -145,7 +145,7 @@ async def test_a_command_for_another_workspace_is_refused_unhandled() -> None:
 
     message = f"No workspace 'other'; the workspace served is {WORKSPACE}."
     assert events[-1] == CommandRefused(command_id="c6", code=UNKNOWN, message=message)
-    assert not any(isinstance(event, TasksChanged) for event in events)
+    assert not any(isinstance(event, TaskListChanged) for event in events)
 
 
 async def test_a_command_for_a_session_not_open_is_refused_unhandled() -> None:
@@ -156,7 +156,7 @@ async def test_a_command_for_a_session_not_open_is_refused_unhandled() -> None:
 
     message = "Session 'other' isn't open; the open session is session-1."
     assert events[-1] == CommandRefused(command_id="c7", code=WRONG_SESSION, message=message)
-    assert not any(isinstance(event, TasksChanged) for event in events)
+    assert not any(isinstance(event, TaskListChanged) for event in events)
 
 
 async def test_a_command_for_the_open_session_by_its_id_is_handled() -> None:
@@ -165,7 +165,7 @@ async def test_a_command_for_the_open_session_by_its_id_is_handled() -> None:
     events = await outcome(session)
     await session.close()
 
-    assert isinstance(events[-2], TasksChanged)
+    assert isinstance(events[-2], TaskListChanged)
     assert events[-1] == CommandAccepted(command_id="c8")
 
 

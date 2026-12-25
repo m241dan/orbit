@@ -16,7 +16,7 @@ from orbit.protocol import (
     Notice,
     SendMessage,
     Snapshot,
-    TasksChanged,
+    TaskListChanged,
     TaskSpec,
     UsageChanged,
     Welcome,
@@ -118,7 +118,7 @@ async def test_events_carry_the_open_session_and_its_workspace_unless_they_belon
     session = saved_session()
     snapshot = await envelopes_until(session, Snapshot)
     await send(session, AddTask(task=TaskSpec(prompt="Add a flag.")))
-    tasks = await envelopes_until(session, TasksChanged)
+    tasks = await envelopes_until(session, TaskListChanged)
     await send(session, NewSession(name="other"))
     listed = await envelopes_until(session, Catalog)
     await session.close()
@@ -153,6 +153,6 @@ async def test_an_event_keeps_the_session_it_was_published_in_when_read_after_a_
     after = await envelopes_until(session, Snapshot)
     await session.close()
 
-    tasks = [e for e in after if isinstance(e.payload, TasksChanged)]
+    tasks = [e for e in after if isinstance(e.payload, TaskListChanged)]
     assert tasks[0].session == "session-1"
     assert after[-1].session == "session-2"

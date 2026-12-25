@@ -22,7 +22,7 @@ from orbit.protocol import (
     FireTrigger,
     RunTasks,
     Settings,
-    TasksChanged,
+    TaskListChanged,
     TaskSpec,
     TaskState,
     TurnEndReason,
@@ -36,6 +36,7 @@ from tests.agent_fakes import (
     FakeTree,
     Script,
     ScriptedLauncher,
+    board,
     claims_done,
     close,
     events_until,
@@ -341,8 +342,8 @@ QUEUED_MARKS = {
 
 
 def review_ended(events: list[Event]) -> bool:
-    changes = [e for e in events if isinstance(e, TasksChanged)]
-    return bool(changes) and changes[-1].tasks[-1].status not in ("pending", "running")
+    listed = any(isinstance(e, TaskListChanged) for e in events)
+    return listed and board(events)[-1].status not in ("pending", "running")
 
 
 async def test_a_restored_review_with_a_job_but_no_batch_runs_to_its_end_without_queued_marks() -> (
@@ -362,7 +363,7 @@ async def test_a_restored_review_with_a_job_but_no_batch_runs_to_its_end_without
     await close(plane)
 
     [review] = traced.spans(SpanName.REVIEW)
-    assert [e for e in events if isinstance(e, TasksChanged)][-1].tasks[-1].status == "completed"
+    assert board(events)[-1].status == "completed"
     assert not QUEUED_MARKS & read_attributes(review).keys()
     assert review.links == ()
 

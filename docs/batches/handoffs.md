@@ -58,7 +58,7 @@ dropped and counted failed.
 ## Landing and failing
 
 The runner notes each task it added (`handoff_tasks`) and learns how it ends from the hub
-session's task events (`TaskChanged`, `TasksChanged` and `TaskMerged`), and from the tasks in the
+session's task events (`TaskChanged`, the changed tasks of `TaskListChanged`, and `TaskMerged`), and from the tasks in the
 session's snapshot each time it opens it, so a task that ended while the server was down is
 counted too (`settle_handoffs`, `settle_hub_task`). The hub sessions opened are indexed by
 workspace and session as well as by batch (`SessionPlaces`), so telling a hub session's event

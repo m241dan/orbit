@@ -29,7 +29,7 @@ from orbit.protocol import (
     Notice,
     ReviewStatus,
     Snapshot,
-    TasksChanged,
+    TaskListChanged,
     TaskSpec,
     TaskState,
     TaskStatus,
@@ -123,7 +123,7 @@ def record_brief(briefs: list[str]) -> Script:
 
 
 def find_diff_quotes(events: list[Event], store: FakeStore) -> list[str]:
-    boards = [e.model_dump_json() for e in events if isinstance(e, TasksChanged | Snapshot)]
+    boards = [e.model_dump_json() for e in events if isinstance(e, TaskListChanged | Snapshot)]
     records = [json.dumps(held_fields(record)) for record in store.saved]
     return [text for text in [*boards, *records] if "a changed line" in text]
 
@@ -143,7 +143,7 @@ async def test_a_lens_tasks_stored_prompt_holds_no_diff_but_its_agent_is_given_i
     await session.close()
 
     assert [t.task.prompt.endswith(DIFF_HELD) for t in board(events)[1:]] == [True] * 6
-    assert any(isinstance(e, TasksChanged) for e in events)
+    assert any(isinstance(e, TaskListChanged) for e in events)
     assert find_diff_quotes(events, store) == []
     assert [quotes_trimmed_diff(brief) for brief in briefs] == [True] * len(LENS_REVIEWERS)
 

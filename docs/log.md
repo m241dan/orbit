@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-25
+
+- A change to which tasks a session holds, their order or several of them at once publishes what changed, a `TaskListChanged` of the tasks changed, the ids removed and every task's id in run order, rather than the whole list in a `TasksChanged`: the board keeps what changed since it last published apart from what changed since the session last saved (`TaskBoard.take_list_change`, `take_changes`), the log keeps it as it is without task versions, a frontend asking for brief tasks gets its changed tasks shortened, and the batch hub, `orbit overview` and the web app apply it to their lists (`apply_list_change`, `applyListChange`). Finishing a task through publishing, the store and two connections, timed by `benchmarks/test_task_finish.py`, takes a median of 10.8 ms on a board of 1,500 tasks rather than 64.9 ms, about what it takes on one of 50. This is protocol version 7: it deprecates `TasksChanged`, which a log holding one still reads, and removes `StartupChecked` and the `startup_check` activity, which version 6 deprecated ([Tasks](protocol/tasks.md), [Compatibility](protocol/compatibility.md)).
+
 ## 2026-12-24
 
 - The usage tests share `FakeBooks` from `tests/agent_fakes.py`, a session's spending and launches that logs what it records and publishes, in place of `test_usage_accounting`'s `Books` and `test_control_stream`'s `Unlaunched`, and the async no-op publisher copies (`unpublished`, `ignore`, `publish_nothing`, `ignored`) give way to `tests/agent_fakes.py`'s `unheard`; every test keeps its scenario.

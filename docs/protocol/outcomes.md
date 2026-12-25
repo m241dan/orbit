@@ -12,7 +12,7 @@ covers:
 The backend answers every command with exactly one outcome, `CommandAccepted` or
 `CommandRefused`, carrying the command's `command_id` (`Hello` is answered with `Welcome` in
 place of `CommandAccepted`). The outcome comes after the events the command's handling
-published, such as a `TasksChanged`, so when a frontend sees it, it has seen what the command
+published, such as a `TaskListChanged`, so when a frontend sees it, it has seen what the command
 did. `Hello` is the exception: `Welcome` comes first, and the handshake's events follow it, so a
 frontend that has seen `Welcome` hasn't yet seen the `Snapshot` (see
 [The handshake](handshake.md)). If orbit fails to gather the catalog, `Hello` is refused as

@@ -6,6 +6,7 @@ from orbit.protocol import (
     EventEnvelope,
     Snapshot,
     TaskChanged,
+    TaskListChanged,
     TasksChanged,
     TaskStarted,
     TaskState,
@@ -21,10 +22,16 @@ def shorten_tasks(event: Event) -> Event:
             return _shorten_all(event, find_started(event.transcript))
         case TasksChanged():
             return _shorten_all(event, frozenset())
-        case TaskChanged():
-            return event.model_copy(update={"task": _shorten(event.task)})
+        case TaskListChanged() | TaskChanged():
+            return _shorten_changed(event)
         case _:
             return event
+
+
+def _shorten_changed(event: TaskListChanged | TaskChanged) -> Event:
+    if isinstance(event, TaskChanged):
+        return event.model_copy(update={"task": _shorten(event.task)})
+    return event.model_copy(update={"changed": tuple(_shorten(state) for state in event.changed)})
 
 
 def find_started(envelopes: Iterable[EventEnvelope]) -> frozenset[str]:

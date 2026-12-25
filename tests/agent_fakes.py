@@ -219,7 +219,7 @@ from orbit.protocol import (
     SettingsChanged,
     Snapshot,
     TaskChanged,
-    TasksChanged,
+    TaskListChanged,
     TaskSpec,
     TaskState,
     ToolCallStarted,
@@ -231,6 +231,7 @@ from orbit.protocol import (
     VerificationChanged,
     Welcome,
     WorkspaceLevel,
+    apply_list_change,
     encode,
     replace_task,
 )
@@ -1944,8 +1945,8 @@ def sole[E: Event](events: list[Event], kind: type[E]) -> E:
 
 def next_board(tasks: tuple[TaskState, ...], event: Event) -> tuple[TaskState, ...]:
     match event:
-        case TasksChanged(tasks=whole):
-            return whole
+        case TaskListChanged():
+            return apply_list_change(tasks, event)
         case TaskChanged(task=task):
             return replace_task(tasks, task)
         case _:
@@ -1953,7 +1954,7 @@ def next_board(tasks: tuple[TaskState, ...], event: Event) -> tuple[TaskState, .
 
 
 def boards(events: Iterable[Event]) -> list[tuple[TaskState, ...]]:
-    published = [e for e in events if isinstance(e, TasksChanged | TaskChanged)]
+    published = [e for e in events if isinstance(e, TaskListChanged | TaskChanged)]
     empty: tuple[TaskState, ...] = ()
     return list(itertools.accumulate(published, next_board, initial=empty))[1:]
 

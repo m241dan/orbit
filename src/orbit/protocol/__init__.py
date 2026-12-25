@@ -1,4 +1,4 @@
-from orbit.protocol.boards import replace_task
+from orbit.protocol.boards import apply_list_change, replace_task
 from orbit.protocol.bundle import (
     BUNDLE_FILES,
     BUNDLE_INDEX,
@@ -145,9 +145,9 @@ from orbit.protocol.events import (
     SettingsChanged,
     SkipReason,
     Snapshot,
-    StartupChecked,
     TaskChanged,
     TaskGaveUp,
+    TaskListChanged,
     TaskMerged,
     TasksChanged,
     TaskShown,
@@ -564,7 +564,6 @@ __all__ = [
     "SkipReason",
     "Snapshot",
     "StartBatch",
-    "StartupChecked",
     "StepState",
     "StepStatus",
     "StopBatch",
@@ -572,6 +571,7 @@ __all__ = [
     "TakeOwnership",
     "TaskChanged",
     "TaskGaveUp",
+    "TaskListChanged",
     "TaskMerged",
     "TaskOrigin",
     "TaskShown",
@@ -610,6 +610,7 @@ __all__ = [
     "WorkspaceEntry",
     "WorkspaceLevel",
     "WorkspaceUsage",
+    "apply_list_change",
     "bearer_header",
     "bearer_token",
     "clone_failure_message",

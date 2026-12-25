@@ -4,7 +4,7 @@
  */
 
 /** The protocol version these types describe. */
-export const PROTOCOL_VERSION = 6;
+export const PROTOCOL_VERSION = 7;
 
 export interface ProtocolMessages {
   AcceptTask?: AcceptTask;
@@ -111,12 +111,12 @@ export interface ProtocolMessages {
   Snapshot?: Snapshot;
   StageSpec?: StageSpec;
   StartBatch?: StartBatch;
-  StartupChecked?: StartupChecked;
   StepState?: StepState;
   StopBatch?: StopBatch;
   TakeOwnership?: TakeOwnership;
   TaskChanged?: TaskChanged;
   TaskGaveUp?: TaskGaveUp;
+  TaskListChanged?: TaskListChanged;
   TaskMerged?: TaskMerged;
   TaskShown?: TaskShown;
   TaskSpec?: TaskSpec;
@@ -183,8 +183,7 @@ export interface Activity {
     | "waiting_for_checks"
     | "waiting_for_memory"
     | "review"
-    | "planner"
-    | "startup_check";
+    | "planner";
   needed_bytes?: number | null;
   position?: number | null;
   task_id?: string | null;
@@ -1210,10 +1209,10 @@ export interface EventEnvelope {
     | TurnFinished
     | BusyChanged
     | TasksChanged
+    | TaskListChanged
     | TaskChanged
     | TaskStarted
     | VerificationChanged
-    | StartupChecked
     | VerificationStarted
     | VerificationSkipped
     | VerificationFinished
@@ -1350,6 +1349,9 @@ export interface TurnFinished {
   usage?: Usage | null;
 }
 /**
+ * Deprecated: nothing sends it now, as :class:`TaskListChanged` carries only what changed,
+ * and it stays until the next major version so a log holding one still reads.
+ *
  * The whole task list, sent after every change to which tasks it holds or their order, and
  * after a change to several of its tasks at once.
  */
@@ -1432,6 +1434,19 @@ export interface FindingState {
   title: string;
 }
 /**
+ * What changed in the task list, sent after every change to which tasks it holds or their
+ * order, and after a change to several of its tasks at once: ``changed`` the tasks added or
+ * changed, as they are now, ``removed`` the ids of those taken off, and ``order`` every task's
+ * id in run order. The list it applies to becomes ``order``'s tasks, each the one in
+ * ``changed`` with its id or else the one it held.
+ */
+export interface TaskListChanged {
+  changed?: TaskState[];
+  order: string[];
+  removed?: string[];
+  type: "task_list_changed";
+}
+/**
  * One ``task`` of the task list as it is now, sent after a change to it alone, such as to its
  * status, prompt, attempt or usage; it takes the place of the task with its id, and the rest of
  * the list stays as it is.
@@ -1467,19 +1482,6 @@ export interface VerificationChanged {
 export interface StepState {
   name: string;
   status?: "pending" | "running" | "passed" | "failed" | "cancelled" | "skipped" | "reused";
-}
-/**
- * Deprecated: nothing sends it now, as the habitat's proof replaced the startup check, and
- * it stays until the next major version so a log holding one still reads.
- *
- * The verification steps ran once on the base commit at startup. Unless they all
- * ``passed``, ``step`` failed with ``output`` (its end), and a draft task to fix it was added.
- */
-export interface StartupChecked {
-  output?: string;
-  passed: boolean;
-  step?: string;
-  type: "startup_checked";
 }
 /**
  * Step ``step`` (an index into the steps) begins checking task ``task_id``.

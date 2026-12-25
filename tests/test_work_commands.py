@@ -44,7 +44,7 @@ from orbit.protocol import (
     Settings,
     SettingsChanged,
     TaskChanged,
-    TasksChanged,
+    TaskListChanged,
     TaskSpec,
     ToolCallDecided,
     UpdateSettings,
@@ -87,7 +87,7 @@ class Recorded:
 
     async def put(self, event: Event) -> None:
         self.effects.append(event)
-        if isinstance(event, TasksChanged | TaskChanged) and self.meanwhile is not None:
+        if isinstance(event, TaskListChanged | TaskChanged) and self.meanwhile is not None:
             meanwhile, self.meanwhile = self.meanwhile, None
             meanwhile()
 
@@ -270,7 +270,8 @@ async def test_adding_a_task_publishes_the_board() -> None:
     commands, tasks = commands_for(recorded)
     await commands.handle(AddTask(task=TASK), COMMAND_ID)
     assert [task.task for task in tasks.board.tasks] == [TASK]
-    assert recorded.effects == [TasksChanged(tasks=tasks.board.tasks)]
+    order = tuple(state.id for state in tasks.board.tasks)
+    assert recorded.effects == [TaskListChanged(changed=tasks.board.tasks, order=order)]
 
 
 async def test_editing_then_removing_a_task_changes_the_board() -> None:

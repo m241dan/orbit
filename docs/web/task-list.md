@@ -256,8 +256,10 @@ While sets or blocking findings hold merges, the list's title, its region's name
 several sets joined with commas, then `blocking finding` or `blocking findings`, before `held`
 and the lane (`titleTaskList` and `wordMergesHeld` in `web/src/view/tasks.ts`).
 
-The rows follow the session's `Snapshot`, then `TasksChanged` and `TaskChanged` (see
-[Tasks](../protocol/tasks.md)); a `TaskChanged` redraws its task's row alone. The waits come from
+The rows follow the session's `Snapshot`, then `TaskListChanged` and `TaskChanged` (see
+[Tasks](../protocol/tasks.md)), and a `TasksChanged` a log replayed holds; a `TaskListChanged`
+applies its changed tasks and order to the list (`applyListChange` in
+`web/src/state/conversation.ts`), and a `TaskChanged` redraws its task's row alone. The waits come from
 the session's activity in the `Catalog` and `SessionStateChanged`, the tasks waiting to merge from
 the `Snapshot` and `SessionStateChanged`, and the roles' lanes and skills and the mapped skills
 from the `Catalog`. The rows update while the sidebar is hidden, and are built again only when

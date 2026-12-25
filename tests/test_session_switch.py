@@ -36,7 +36,7 @@ from orbit.protocol import (
     SessionSummary,
     Settings,
     Snapshot,
-    TasksChanged,
+    TaskListChanged,
     TaskSpec,
     TaskState,
     TaskStatus,
@@ -325,7 +325,7 @@ async def test_a_session_without_a_planner_keeps_the_notes_it_was_saved_with() -
     session, _, _ = session_for(store=store, roles=roles)
     await opened(session, ActivateSession(session="auth"))
     await send(session, AddTask(task=TASK))
-    await events_until(session, of_type(TasksChanged))
+    await events_until(session, of_type(TaskListChanged))
     await session.close()
     assert store.last.id == "auth"
     assert store.last.planner_notes == ("Record moved.",)
@@ -592,7 +592,7 @@ async def ran(session: WorkspaceHost, *tasks: TaskSpec) -> tuple[TaskState, ...]
     for task in tasks:
         await send(session, AddTask(task=task))
     await send(session, RunTasks())
-    return last_of(TasksChanged, await events_until(session, idle())).tasks
+    return board(await events_until(session, idle()))
 
 
 async def test_a_session_opened_keeps_no_fix_counts_from_the_one_before() -> None:
@@ -640,7 +640,7 @@ async def spent_on_a_removed_task(session: WorkspaceHost, launcher: ScriptedLaun
     await send(session, RunTasks())
     events += await events_until(session, idle())
     await send(session, RemoveTask(task_id="1"))
-    events += await events_until(session, of_type(TasksChanged))
+    events += await events_until(session, of_type(TaskListChanged))
     return spent_live(events)
 
 
@@ -667,7 +667,7 @@ async def test_an_agents_turn_counts_toward_its_tasks_usage_and_the_saved_spent(
     )
     await send(session, RunTasks())
     events = await events_until(session, idle())
-    assert last_of(TasksChanged, events).tasks[0].usage == usage
+    assert board(events)[0].usage == usage
     assert store.last.spent == usage
     await session.close()
 
@@ -767,7 +767,7 @@ async def test_a_switch_whose_old_lock_cant_be_released_still_opens_the_session(
     store = store_with(saved("auth"))
     session, _ = switching(store)
     await send(session, AddTask(task=TASK))
-    await events_until(session, of_type(TasksChanged))
+    await events_until(session, of_type(TaskListChanged))
     store.release_failure = "Couldn't unlock the session: read-only"
     events = await opened(session, ActivateSession(session="auth"))
     assert last_of(Snapshot, events).session.id == "auth"
@@ -794,6 +794,6 @@ async def test_a_session_without_a_planner_keeps_the_conversation_of_the_session
     assert store.last.id == "auth" and store.last.conversations == {PLANNER: on_claude("conv-1")}
     await opened(session, NewSession())
     await send(session, AddTask(task=TASK))
-    await events_until(session, of_type(TasksChanged))
+    await events_until(session, of_type(TaskListChanged))
     assert store.last.id != "auth" and store.last.conversations == {}
     await session.close()

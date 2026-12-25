@@ -115,7 +115,7 @@ async def test_an_outage_stops_the_run_at_its_task_and_says_when_it_starts_again
 async def test_the_run_starts_again_with_the_task_at_the_outage_once_the_wait_ends() -> None:
     clock = Clock()
     session, launcher = outage_at_the_second(clock)
-    await asyncio.wait_for(run(session, *three_tasks()), 5)
+    ran = await asyncio.wait_for(run(session, *three_tasks()), 5)
     events = await resumed(session, clock)
     await session.close()
 
@@ -123,7 +123,7 @@ async def test_the_run_starts_again_with_the_task_at_the_outage_once_the_wait_en
     assert outage_resuming_note("Claude") in notes(events)
     assert RESUMING_NOTE not in notes(events)
     assert task_ids(launcher) == ["1", "2", "2", "3"]
-    assert statuses(events) == ["completed", "completed", "completed"]
+    assert statuses([*ran, *events]) == ["completed", "completed", "completed"]
 
 
 async def test_outages_in_a_row_wait_longer_until_an_agent_finishes_its_run() -> None:

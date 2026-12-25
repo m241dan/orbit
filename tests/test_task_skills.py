@@ -8,7 +8,7 @@ from orbit.protocol import (
     CommandRefused,
     EditTask,
     Event,
-    TasksChanged,
+    TaskListChanged,
     TaskSpec,
 )
 from tests.agent_fakes import ACCEPTED, events_until, put_on_board, refused, send, session_for
@@ -38,7 +38,7 @@ async def test_a_task_added_naming_a_skill_that_isnt_one_is_refused_adding_nothi
     events = await answer_to(session, AddTask(task=task))
     await session.close()
     assert events[-1] == refused(UNKNOWN, PYTON)
-    assert not any(isinstance(event, TasksChanged) for event in events)
+    assert not any(isinstance(event, TaskListChanged) for event in events)
     assert session._board.tasks == ()
 
 
