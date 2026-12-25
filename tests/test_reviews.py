@@ -15,6 +15,7 @@ from orbit.agent.domain.reviews import (
     CommitReview,
     Finding,
     FindingOutcome,
+    JobKind,
     KnowledgeCount,
     KnowledgeReview,
     LandedSince,
@@ -24,6 +25,7 @@ from orbit.agent.domain.reviews import (
     ReviewJob,
     ReviewLimits,
     ReviewPlanner,
+    SetReview,
     SuperReview,
     SuperReviewCount,
     find_finished_bookings,
@@ -710,6 +712,23 @@ def test_a_super_or_knowledge_reviews_batch_has_its_own_cap(whole: str) -> None:
         reviews.added(batch, task_id)
     refusal = reviews.refusal(batch, "Task 4", tasks=())
     assert refusal is not None and "2 tasks" in refusal
+
+
+@pytest.mark.parametrize(
+    ("kind", "cap"),
+    [
+        (CommitReview(), 1),
+        (BatchReview("batch-1"), 1),
+        (SetReview("security"), 1),
+        (SuperReview(), 2),
+        (KnowledgeReview(), 2),
+    ],
+)
+def test_only_super_and_knowledge_reviews_take_the_super_suggestions_cap(
+    kind: JobKind, cap: int
+) -> None:
+    reviews = ReviewPlanner(ReviewLimits(suggestions=1, super_suggestions=2))
+    assert reviews.cap(ReviewJob(commits=("abc",), round=0, kind=kind)) == cap
 
 
 def test_a_batchs_cap_is_the_one_it_opened_with_even_once_restored_under_other_limits() -> None:

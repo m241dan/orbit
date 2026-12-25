@@ -408,7 +408,23 @@ class MergeBriefing:
 
 
 def quotes_messages(job: ReviewJob) -> bool:
-    return find_review_field(job) in ("commit", "batch")
+    match job.kind:
+        case CommitReview() | BatchReview():
+            return True
+        case SuperReview() | KnowledgeReview() | SetReview():
+            return False
+        case _:
+            assert_never(job.kind)
+
+
+def is_whole_review(job: ReviewJob) -> bool:
+    match job.kind:
+        case SuperReview() | KnowledgeReview():
+            return True
+        case CommitReview() | BatchReview() | SetReview():
+            return False
+        case _:
+            assert_never(job.kind)
 
 
 def finished_values(
@@ -556,8 +572,7 @@ class ReviewPlanner:
         return self._open[batch].round
 
     def cap(self, job: ReviewJob) -> int:
-        whole = find_review_field(job) == "super"
-        return self.limits.super_suggestions if whole else self.limits.suggestions
+        return self.limits.super_suggestions if is_whole_review(job) else self.limits.suggestions
 
     def cap_of(self, batch: str) -> int:
         """``batch`` must be open."""

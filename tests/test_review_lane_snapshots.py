@@ -6,16 +6,19 @@ from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.endings import QUEUED_FOR_RETIRED_ROLE
 from orbit.agent.domain.reviews import (
     DIFF_HELD,
+    BatchReview,
     BatchSnapshot,
     CommitReview,
     LaneSnapshot,
     PlannerSnapshot,
     ReviewJob,
     ReviewTemplate,
+    SuperReview,
     word_unshown_diff,
 )
 from orbit.agent.domain.sessions import SessionRecord
 from orbit.protocol import (
+    SUPER_LENS_REVIEWERS,
     ActivateSession,
     CommandAccepted,
     Event,
@@ -37,6 +40,7 @@ from orbit.wording import NO_STEPS_NOTE
 from tests.agent_fakes import (
     ONE_AT_A_TIME,
     ROOMY_HABITAT,
+    TRIGGERS,
     Call,
     FakeStore,
     FakeTree,
@@ -52,6 +56,7 @@ from tests.agent_fakes import (
     settle,
     start,
     suggests,
+    super_every,
 )
 from tests.loop_quiet import quiet_within
 from tests.session_builders import last_of, messages, opened, saved, store_with, switching
@@ -99,6 +104,48 @@ async def test_a_saved_sessions_running_review_keeps_what_its_prompt_renders_fro
     assert record.reviews is not None
     assert record.reviews.templates == {"2": template}
     await crashing.close()
+
+
+async def holding(call: Call) -> TurnEndReason:
+    await call("get_task")
+    await asyncio.Event().wait()
+    raise AssertionError("unreachable")
+
+
+async def test_a_saved_sessions_running_batch_review_keeps_what_its_prompt_renders_from() -> None:
+    store = FakeStore()
+    session, _, _ = session_for(
+        claims_done,
+        claims_done,
+        reviewers=(suggests("Add tests"), holding),
+        tree=FakeTree(),
+        review=True,
+        store=store,
+    )
+    await start(session)
+    await eventually(lambda: "4" in read_reviews(store).jobs)
+    job = read_reviews(store).jobs["4"]
+    assert isinstance(job.kind, BatchReview)
+    assert read_reviews(store).templates.keys() == {"4"}
+    await session.close()
+
+
+async def test_a_saved_sessions_running_super_review_keeps_no_template() -> None:
+    store = FakeStore()
+    unreviewed = TRIGGERS["review"].model_copy(update={"enabled": False})
+    session, _, _ = session_for(
+        claims_done,
+        *(holding,) * len(SUPER_LENS_REVIEWERS),
+        tree=FakeTree(),
+        review=True,
+        store=store,
+        triggers={**super_every(1), "review": unreviewed},
+    )
+    await start(session)
+    await eventually(lambda: len(read_reviews(store).jobs) == len(SUPER_LENS_REVIEWERS))
+    assert {type(job.kind) for job in read_reviews(store).jobs.values()} == {SuperReview}
+    assert read_reviews(store).templates == {}
+    await session.close()
 
 
 async def test_an_opened_session_keeps_what_its_review_reviewed_and_its_commit() -> None:
