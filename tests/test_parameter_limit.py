@@ -5,6 +5,7 @@ import tokenize
 from collections.abc import Iterator
 from pathlib import Path
 
+READS = ["src/**/*.py", "tests/**/*.py"]
 ROOT = Path(__file__).parent.parent
 
 LIMIT = 5

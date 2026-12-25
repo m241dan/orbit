@@ -80,6 +80,24 @@ module of `orbit.cli`. An exit that refuses nothing on stderr names its status w
 such as 130 when Ctrl+C detaches, or `orbit batch check`'s status 1 after its problems are
 reported on stdout.
 
+A test module, or a test helper, that reads a repository file outside `src/` and `tests/`
+declares it in a module-level `READS`: a list of string literals, each a glob relative to the
+repository root, matched with `PurePosixPath(path).full_match(glob)`, such as
+`READS = ["docs/protocol/*.md"]` in `tests/protocol_docs.py`. A coder's narrowed run of the unit
+tests picks the test modules a change affects by their imports and by these globs, so a read left
+out would let a change to that file skip the tests that read it. A contract in
+`tests/test_contracts.py` holds every `.py` under `tests/` to it: a module whose source builds a
+path above `tests/` from `Path(__file__)` (`.parent.parent`, or `.parents[1]` and beyond, with or
+without `.resolve()`) must assign `READS` a non-empty list of string literals, which the picking
+reads without running the module; each glob's first segment must be literal, with no `*`, `?` or
+`[`, so no glob names every path; and each glob must match a file `git ls-files` lists, so a stale
+or mistyped one fails, naming the module and the glob. A module that lists every tracked file,
+such as `tests/test_config_file.py`, names the top-level files and directories it reads.
+
+Nothing under `src/` imports dynamically, through `importlib.import_module` or `__import__`, so
+the import graph that picks a change's tests misses no edge; a contract in
+`tests/test_contracts.py` fails on such a call, naming the module.
+
 The program's output agents and users read is pinned byte for byte by snapshot files in
 `tests/fixtures/snapshots/`: `cli-help.txt` holds every command's `--help`, hidden commands
 included, rendered at 200 columns (`tests/test_cli_help.py`), and `mcp-tools.json` each MCP tool's

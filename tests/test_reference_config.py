@@ -456,6 +456,13 @@ def test_a_roles_runtime_is_among_its_fields_rather_than_a_later_versions() -> N
 
 
 OLD_TOOLS_LINE = re.compile(r"^(# )?(tool_access = |tools = \[)", re.MULTILINE)
+READS = [
+    ".orbit/config.toml",
+    "README.md",
+    "docs/reviews/own-review.md",
+    "docs/runtimes/role-tools.md",
+    "docs/runtimes/mcp-servers.md",
+]
 ROOT = Path(__file__).parent.parent
 STANDING_CONFIGS = (
     COMMITTED,

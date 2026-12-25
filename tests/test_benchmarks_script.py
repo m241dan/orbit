@@ -2,6 +2,7 @@ import os
 import subprocess
 from pathlib import Path
 
+READS = ["tools/benchmarks.sh"]
 SCRIPT = str(Path(__file__).parent.parent / "tools" / "benchmarks.sh")
 FAKE_UV = """#!/bin/sh
 echo "$*" >> "$CALLS"

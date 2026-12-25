@@ -4,14 +4,15 @@ import io
 import os
 import pkgutil
 import re
+import subprocess
 import tokenize
 import tomllib
 import unicodedata
-from collections.abc import Iterator, Sequence, Set
+from collections.abc import Iterable, Iterator, Sequence, Set
 from dataclasses import dataclass
 from functools import cache
 from itertools import accumulate
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Literal, TypeIs
 
 import pytest
@@ -94,6 +95,272 @@ def test_imports_from_test_modules_are_found_however_they_are_written() -> None:
 )
 def test_an_import_from_a_test_module_is_found_however_it_is_spaced(source: str) -> None:
     assert _test_module_imports(source)[-1].startswith("tests.test_cli")
+
+
+READS_MARK = re.compile(r"\b(?:__file__|READS)\b")
+WILDCARDS = frozenset("*?[")
+ABOVE_TESTS = 2
+
+
+def _strip_resolve(node: ast.expr) -> ast.expr:
+    if (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "resolve"
+    ):
+        return _strip_resolve(node.func.value)
+    return node
+
+
+def _is_this_file(node: ast.expr) -> bool:
+    return (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "Path"
+        and [ast.dump(argument) for argument in node.args] == [ast.dump(ast.Name("__file__"))]
+    )
+
+
+def _levels_up(node: ast.expr) -> int | None:
+    """The number of directories above this file that ``node`` names, or None when it names none."""
+    bare = _strip_resolve(node)
+    if _is_this_file(bare):
+        return 0
+    if isinstance(bare, ast.Attribute) and bare.attr == "parent":
+        return _parent_levels_up(bare.value)
+    if isinstance(bare, ast.Subscript) and isinstance(bare.value, ast.Attribute):
+        return _parents_levels_up(bare.value, bare.slice)
+    return None
+
+
+def _parent_levels_up(child: ast.expr) -> int | None:
+    below = _levels_up(child)
+    return None if below is None else below + 1
+
+
+def _parents_levels_up(parents: ast.Attribute, index: ast.expr) -> int | None:
+    below = _levels_up(parents.value) if parents.attr == "parents" else None
+    if below is None or not isinstance(index, ast.Constant) or not isinstance(index.value, int):
+        return None
+    return below + index.value + 1
+
+
+def _builds_above_tests(tree: ast.Module) -> bool:
+    levels = (_levels_up(node) for node in ast.walk(tree) if isinstance(node, ast.expr))
+    return any(level is not None and level >= ABOVE_TESTS for level in levels)
+
+
+def _assigns_reads(statement: ast.stmt) -> TypeIs[ast.Assign | ast.AnnAssign]:
+    targets = (
+        statement.targets
+        if isinstance(statement, ast.Assign)
+        else [statement.target]
+        if isinstance(statement, ast.AnnAssign)
+        else []
+    )
+    return any(isinstance(target, ast.Name) and target.id == "READS" for target in targets)
+
+
+def _reads_value(tree: ast.Module) -> ast.expr | None:
+    values = [statement.value for statement in tree.body if _assigns_reads(statement)]
+    return next((value for value in reversed(values) if value is not None), None)
+
+
+def _string_literal(element: ast.expr) -> str | None:
+    if isinstance(element, ast.Constant) and isinstance(element.value, str):
+        return element.value
+    return None
+
+
+def _literal_strings(value: ast.expr) -> list[str] | None:
+    elements = value.elts if isinstance(value, ast.List) else []
+    strings = [string for element in elements if (string := _string_literal(element)) is not None]
+    return strings if strings and len(strings) == len(elements) else None
+
+
+def _glob_problems(glob: str, tracked: Sequence[PurePosixPath]) -> list[str]:
+    first = glob.split("/", 1)[0]
+    wild = [f"READS glob {glob!r} starts with a wildcard"] if WILDCARDS & set(first) else []
+    is_matched = any(path.full_match(glob) for path in tracked)
+    stale = [] if is_matched else [f"READS glob {glob!r} matches no tracked file"]
+    return wild + stale
+
+
+def _reads_problems(source: str, tracked: Sequence[PurePosixPath]) -> list[str]:
+    tree = _parse_marked(source, READS_MARK)
+    value = _reads_value(tree)
+    if value is None:
+        return (
+            ["builds a path above tests/ from Path(__file__) but declares no READS"]
+            if _builds_above_tests(tree)
+            else []
+        )
+    globs = _literal_strings(value)
+    if globs is None:
+        return ["READS isn't a non-empty list of string literals"]
+    return [problem for glob in globs for problem in _glob_problems(glob, tracked)]
+
+
+def _tracked_files() -> tuple[PurePosixPath, ...]:
+    listed = subprocess.run(
+        ["git", "-C", str(TESTS.parent), "ls-files"], capture_output=True, text=True, check=True
+    )
+    return tuple(PurePosixPath(path) for path in listed.stdout.splitlines())
+
+
+def test_every_test_module_reading_above_tests_declares_what_it_reads() -> None:
+    tracked = _tracked_files()
+    problems = [
+        f"{path.relative_to(TESTS.parent)}: {problem}"
+        for path in sorted(TESTS.rglob("*.py"))
+        for problem in _reads_problems(path.read_text(), tracked)
+    ]
+    assert not problems, (
+        "Each module reading a repository file outside src/ and tests/ declares it in READS, "
+        "a list of globs from the repository root:\n" + "\n".join(problems)
+    )
+
+
+EXAMPLE_TRACKED = (PurePosixPath("docs/a.md"), PurePosixPath("README.md"))
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "ROOT = Path(__file__).parent.parent\n",
+        "ROOT = Path(__file__).resolve().parents[1]\n",
+        "ROOT = Path(__file__).parents[2]\n",
+        "ROOT = Path(__file__).resolve().parent.resolve().parent\n",
+        "def root():\n    return Path(__file__).parent.parent / 'docs'\n",
+    ],
+)
+def test_a_path_above_tests_without_reads_is_reported(source: str) -> None:
+    assert _reads_problems(source, EXAMPLE_TRACKED) == [
+        "builds a path above tests/ from Path(__file__) but declares no READS"
+    ]
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "FIXTURES = Path(__file__).parent / 'fixtures'\n",
+        "TESTS = Path(__file__).resolve().parents[0]\n",
+        "OTHER = Path(name).parent.parent\n",
+        "OTHER = Path(__file__).parents[index]\n",
+        "OTHER = Path(__file__).anchor.parent.parent\n",
+        "ROOT = Path(__file__).parent.parent\nREADS = ['docs/*.md']\n",
+        "ROOT = Path(__file__).parent.parent\nREADS: list[str] = ['README.md']\n",
+    ],
+)
+def test_a_path_within_tests_or_a_declared_read_is_not_reported(source: str) -> None:
+    assert _reads_problems(source, EXAMPLE_TRACKED) == []
+
+
+@pytest.mark.parametrize("glob", ["**", "*.md", "[Rr]EADME.md", "?ocs/a.md"])
+def test_a_reads_glob_starting_with_a_wildcard_is_reported(glob: str) -> None:
+    assert _reads_problems(f"READS = [{glob!r}]\n", EXAMPLE_TRACKED) == [
+        f"READS glob {glob!r} starts with a wildcard"
+    ]
+
+
+def test_a_reads_glob_matching_no_tracked_file_is_reported() -> None:
+    source = "READS = ['docs/a.md', 'docs/nope/*.md']\n"
+    assert _reads_problems(source, EXAMPLE_TRACKED) == [
+        "READS glob 'docs/nope/*.md' matches no tracked file"
+    ]
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["SOME_NAME", "[]", "[path for path in PATHS]", "['docs/a.md', NAME]", "('docs/a.md',)"],
+)
+def test_reads_that_isnt_a_list_of_string_literals_is_reported(value: str) -> None:
+    assert _reads_problems(f"READS = {value}\n", EXAMPLE_TRACKED) == [
+        "READS isn't a non-empty list of string literals"
+    ]
+
+
+DYNAMIC_IMPORT_MARK = re.compile(r"\b(?:import_module|__import__)\b")
+
+
+def _aliases(nodes: Iterable[ast.Import | ast.ImportFrom], name: str) -> set[str]:
+    return {
+        alias.asname or alias.name for node in nodes for alias in node.names if alias.name == name
+    }
+
+
+def _import_module_names(tree: ast.Module) -> set[str]:
+    nodes = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and node.module == "importlib"
+    ]
+    return _aliases(nodes, "import_module")
+
+
+def _importlib_names(tree: ast.Module) -> set[str]:
+    return _aliases([node for node in ast.walk(tree) if isinstance(node, ast.Import)], "importlib")
+
+
+def _is_dynamic_import(call: ast.Call, functions: Set[str], modules: Set[str]) -> bool:
+    function = call.func
+    if isinstance(function, ast.Name):
+        return function.id in functions
+    return (
+        isinstance(function, ast.Attribute)
+        and function.attr == "import_module"
+        and isinstance(function.value, ast.Name)
+        and function.value.id in modules
+    )
+
+
+def _dynamic_imports(source: str) -> list[int]:
+    tree = _parse_marked(source, DYNAMIC_IMPORT_MARK)
+    functions = {"__import__", *_import_module_names(tree)}
+    modules = _importlib_names(tree)
+    return [
+        node.lineno
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and _is_dynamic_import(node, functions, modules)
+    ]
+
+
+def test_no_source_module_imports_dynamically() -> None:
+    importing = [
+        f"{path.relative_to(TESTS.parent)}:{line}"
+        for path in sorted(Path(orbit.__file__).parent.rglob("*.py"))
+        for line in _dynamic_imports(path.read_text())
+    ]
+    assert not importing, (
+        f"{', '.join(importing)} import dynamically; import by name, so the import graph that "
+        "picks a change's tests sees every edge"
+    )
+
+
+def test_dynamic_imports_are_found_however_they_are_written() -> None:
+    source = (
+        "import importlib\n"
+        "import importlib as loader\n"
+        "from importlib import import_module\n"
+        "from importlib import import_module as load\n"
+        "importlib.import_module('x')\n"
+        "import_module('x')\n"
+        "__import__('x')\n"
+        "load('x')\n"
+        "loader.import_module('x')\n"
+    )
+    assert _dynamic_imports(source) == [5, 6, 7, 8, 9]
+
+
+def test_plain_imports_and_other_import_module_calls_are_not_dynamic_imports() -> None:
+    source = (
+        "import importlib.util\n"
+        "from orbit import wording\n"
+        "from plugins import import_module\n"
+        "other.import_module('x')\n"
+        "importlib.util.find_spec('x')\n"
+    )
+    assert _dynamic_imports(source) == []
 
 
 FIXED_WAITS = ("pause_for", "block_for")

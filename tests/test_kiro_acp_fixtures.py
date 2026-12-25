@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 
 ACP = Path(__file__).parent / "fixtures" / "kiro" / "acp"
+READS = ["scripts/capture_kiro_acp_fixtures.py"]
 CAPTURE_SCRIPT = Path(__file__).parent.parent / "scripts" / "capture_kiro_acp_fixtures.py"
 FIXTURES = sorted(ACP.glob("*.jsonl"))
 

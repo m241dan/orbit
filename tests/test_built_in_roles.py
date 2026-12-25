@@ -27,6 +27,7 @@ from orbit.protocol import (
 )
 
 FOLDER = files("orbit.agent.external") / "instructions"
+READS = ["docs/configuration/roles.md"]
 ROLES_DOC = Path(__file__).parent.parent / "docs" / "configuration" / "roles.md"
 INSTRUCTION_FILES = {
     **{name: f"{name}.md" for name in PINNED_ROLE_NAMES},

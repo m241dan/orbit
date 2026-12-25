@@ -21,6 +21,7 @@ from orbit.protocol.schema import protocol_schema
 from orbit.protocol.wire import decode_command, encode
 from tests.protocol_examples import EVENTS
 
+READS = ["schema/protocol-*.json"]
 SCHEMA_FOLDER = Path(__file__).parent.parent / "schema"
 PREVIOUS_PROTOCOL_VERSION = PROTOCOL_VERSION - 1
 

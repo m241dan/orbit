@@ -8,6 +8,7 @@ import pytest
 from orbit.agent.domain.knowledge import Concept, parse_bundle
 from orbit.agent.domain.path_globs import SortedPaths, is_any_matched, sort_paths
 
+READS = ["README.md", "docs/**/*.md"]
 ROOT = Path(__file__).parent.parent
 DOCUMENTS = (ROOT / "README.md", *sorted((ROOT / "docs").rglob("*.md")))
 FENCED_BLOCK = re.compile(r"^[ \t]*(`{3,}|~{3,}).*?^[ \t]*\1[`~]*[ \t]*$", re.MULTILINE | re.DOTALL)

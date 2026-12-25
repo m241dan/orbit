@@ -27,6 +27,15 @@ from orbit.protocol.batches import (
 )
 from tests.claude_login import CLAUDE_RUN
 
+READS = [
+    "deploy/**",
+    ".orbit/Containerfile",
+    ".containerignore",
+    "README.md",
+    "docs/serving/*.md",
+    "docs/development/web-frontend.md",
+    "web/package.json",
+]
 ROOT = Path(__file__).resolve().parent.parent
 CONTAINERFILE = (ROOT / "deploy" / "Containerfile").read_text()
 HABITAT_CONTAINERFILE = (ROOT / ".orbit" / "Containerfile").read_text()

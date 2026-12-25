@@ -33,6 +33,7 @@ from orbit.agent.external.built_in_triggers import (
 from orbit.protocol import BUILT_IN_ROLE_NAMES
 
 FOLDER = files("orbit.agent.external") / "triggers"
+READS = ["docs/triggers/built-in.md"]
 BUILT_IN_DOC = Path(__file__).parent.parent / "docs" / "triggers" / "built-in.md"
 SHIPPED = read_built_in_triggers()
 TEMPLATES = read_template_files()

@@ -6,6 +6,7 @@ import pytest
 from orbit.agent.external import tls_messages
 from orbit.client import messages
 
+READS = ["docs/serving/connection-errors.md"]
 ERRORS_DOC = Path(__file__).parent.parent / "docs" / "serving" / "connection-errors.md"
 
 

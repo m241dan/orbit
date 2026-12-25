@@ -14,6 +14,7 @@ from orbit.protocol.attachments import (
     word_size,
 )
 
+READS = ["web/src/link/attachments.ts", "web/src/link/attachments.cases.json"]
 LINK = Path(__file__).parent.parent / "web" / "src" / "link"
 ATTACHMENTS_TS = LINK / "attachments.ts"
 CASES: dict[str, list[dict[str, Any]]] = json.loads((LINK / "attachments.cases.json").read_text())

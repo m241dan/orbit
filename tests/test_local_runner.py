@@ -13,6 +13,8 @@ from tests.local_runner import LISTENING, serve_local_runner
 from tests.local_runtime import LOCAL_CAPACITY, LOCAL_HABITAT_ID, LOCAL_SLICE_ID
 from tests.waiting import eventually
 
+READS = ["tests/local_runner.py"]
+
 LABELS = {"orbit.workspace": "w1"}
 
 SPEC = ContainerSpec(

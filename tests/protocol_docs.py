@@ -1,6 +1,7 @@
 import re
 from pathlib import Path
 
+READS = ["docs/protocol/*.md"]
 PROTOCOL_DOCS = Path(__file__).parent.parent / "docs" / "protocol"
 HEADING = re.compile(r"^(#{1,6}) (.+)$", re.MULTILINE)
 

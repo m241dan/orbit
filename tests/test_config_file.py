@@ -56,6 +56,31 @@ from orbit.protocol import (
 )
 from tests.agent_fakes import CLAUDE_MODELS, KIRO_MODELS, LIMITED_RUNTIME
 
+READS = [
+    ".containerignore",
+    ".github/**",
+    ".gitignore",
+    ".orbit/**",
+    ".pre-commit-config.yaml",
+    ".python-version",
+    "CLAUDE.md",
+    "LICENSE.md",
+    "NOTICE",
+    "README.md",
+    "benchmarks/**",
+    "deploy/**",
+    "design/**",
+    "docs/**",
+    "okf-base.yaml",
+    "pyproject.toml",
+    "schema/**",
+    "scripts/**",
+    "skills/**",
+    "tools/**",
+    "uv.lock",
+    "web/**",
+]
+
 BUILT_IN_ROLES = read_built_in_roles()
 
 MODELS = {CLAUDE: CLAUDE_MODELS, KIRO: KIRO_MODELS}

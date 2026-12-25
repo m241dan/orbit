@@ -10,6 +10,7 @@ from orbit.protocol import PROTOCOL_VERSION, encode
 from orbit.protocol.schema import protocol_schema
 from tests.protocol_examples import EXAMPLES
 
+READS = ["schema/protocol.schema.json"]
 SCHEMA_FILE = Path(__file__).parent.parent / "schema" / "protocol.schema.json"
 
 

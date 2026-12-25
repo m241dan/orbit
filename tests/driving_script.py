@@ -11,6 +11,7 @@ from orbit.protocol import Command, Event
 from tests.overview_fakes import Answer, FakeConnection
 from tests.server_fakes import Lines
 
+READS = ["skills/driving-orbit/**"]
 SKILL = Path(__file__).parent.parent / "skills" / "driving-orbit"
 SCRIPT = SKILL / "scripts" / "drive.py"
 LAUNCHER = SKILL / "scripts" / "drive"

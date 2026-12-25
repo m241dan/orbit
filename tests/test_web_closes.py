@@ -3,6 +3,7 @@ from pathlib import Path
 
 from orbit.web import closes
 
+READS = ["web/src/link/closes.ts"]
 CLOSES_TS = Path(__file__).parent.parent / "web" / "src" / "link" / "closes.ts"
 
 _EXPORTED_CODE = re.compile(r"^export const (\w+) = (\d+);$", re.MULTILINE)

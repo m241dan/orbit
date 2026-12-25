@@ -1,5 +1,6 @@
 from pathlib import Path
 
+READS = ["tools/setup-worktree.sh"]
 SETUP = (Path(__file__).parent.parent / "tools" / "setup-worktree.sh").read_text()
 
 

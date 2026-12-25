@@ -4,6 +4,7 @@ from pathlib import Path
 from orbit.agent.domain.habitat_waits import find_missing_program
 from orbit.agent.domain.verification import StepFailed
 
+READS = ["tools/side-by-side.sh"]
 SCRIPT = str(Path(__file__).parent.parent / "tools" / "side-by-side.sh")
 
 

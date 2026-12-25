@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 
+READS = ["CLAUDE.md", ".orbit/skills/*/SKILL.md"]
 ROOT = Path(__file__).parent.parent
 CLAUDE_MD = ROOT / "CLAUDE.md"
 SKILL_FILES = (

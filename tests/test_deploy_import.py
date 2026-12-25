@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+READS = ["deploy/import-state.sh", "deploy/start-runner.sh"]
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "deploy" / "import-state.sh"
 HELPER = ROOT / "deploy" / "start-runner.sh"

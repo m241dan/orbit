@@ -25,6 +25,7 @@ from orbit.telemetry.settings import load_telemetry
 from orbit.tracing import AttributeKey
 from tests.claude_login import CLAUDE_RUN
 
+READS = ["deploy/**", "README.md", ".gitignore"]
 ROOT = Path(__file__).resolve().parent.parent
 DEPLOY = ROOT / "deploy"
 OBSERVABILITY = DEPLOY / "observability"
