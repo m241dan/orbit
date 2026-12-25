@@ -1,5 +1,6 @@
 # Plans
 
+- [Make check reuse happen requirements](00099-feature-make-check-reuse-happen.md): every claimed verification says why it reused what it did, and a coder's final `run_check` with no step is reused whole.
 - [Previous protocol version requirements](00098-feature-previous-protocol-version.md): an Orbit server accepts apps on its own protocol version and the one before it, so an app not yet updated keeps working for one more version.
 - [Page size limit requirements](00097-feature-page-size-limit.md): a Snapshot's transcript and each HistoryPage hold at most 4 MiB of events, as well as at most their count, unless a single event is larger.
 - [Cut wasted checks and reviews requirements](00096-feature-cut-wasted-checks-and-reviews.md): the naming, parameter-limit and docs-links tests run in Quick checks, coders are told where the verb list is, each Claude run's usage is counted once with its subagents', and orbit's own knowledge sweep runs every 300 landings.
