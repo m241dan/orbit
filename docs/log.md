@@ -2,6 +2,7 @@
 
 ## 2026-12-25
 
+- `tools/affected_tests.py` leaves the changed sources `pyproject.toml`'s `[tool.coverage.run] omit` matches out of the narrowed `coverage report --include`, and skips the report when none is left, so a change to `src/orbit/__main__.py` alone no longer fails with coverage's "No data to report."; an `omit` that can't be read runs the full suite ([Developing orbit](development/setup.md)).
 - [Developing orbit](development/setup.md)'s Lizard command includes `tools`, matching Quick checks.
 - `tools/affected_tests.py` picks every test that starts `sys.executable` when a `.py` under `tests/` that isn't a `tests/test_*.py` module changed, as it does for one under `src/`, so a change to a script tests run by path, such as `tests/fake_claude.py`, `tests/fake_acp.py` or `tests/fake_podman.py`, runs the tests that start it rather than none (plan [Affected Python tests](plans/00102-feature-affected-python-tests.md), decision 11; [Developing orbit](development/setup.md)).
 - `READS` is parsed once, by `tools/affected_tests.py`'s `read_reads` and `find_reads`, which `tests/test_contracts.py` imports in place of its own helpers; the picker now reads an annotated `READS: list[str] = [...]` and the last of several assignments as the contract does, and refuses a `READS` the contract refuses, running the full suite ([Developing orbit](development/setup.md)).

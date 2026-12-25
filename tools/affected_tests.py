@@ -2,9 +2,11 @@ import ast
 import os
 import subprocess
 import sys
+import tomllib
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
+from fnmatch import fnmatchcase
 from functools import partial
 from itertools import groupby
 from operator import itemgetter
@@ -26,6 +28,8 @@ CHANGED_SINCE = "ORBIT_CHANGED_SINCE"
 SPAWN_MARK = "sys.executable"
 READS = "READS"
 READS_REFUSAL = f"{READS} isn't a non-empty list of string literals"
+PROJECT_CONFIG = "pyproject.toml"
+OMIT = "omit"
 
 
 @dataclass(frozen=True)
@@ -122,6 +126,10 @@ def is_under(path: str, root: str) -> bool:
 
 def is_python_source(path: str) -> bool:
     return is_under(path, "src") and path.endswith(".py")
+
+
+def is_measured(path: str, omit: Iterable[str]) -> bool:
+    return is_python_source(path) and not any(fnmatchcase(path, pattern) for pattern in omit)
 
 
 def is_child_code(path: str) -> bool:
@@ -342,7 +350,7 @@ def pick_affected(tree: TestTree, reach: Reach) -> tuple[PickedTest, ...]:
     return tuple(sorted((test for test in tests if test.reasons), key=lambda test: test.path))
 
 
-def pick_tests(changes: Changes, tree: TestTree) -> Selection:
+def pick_tests(changes: Changes, tree: TestTree, omit: tuple[str, ...] = ()) -> Selection:
     dependencies = build_dependencies(tree)
     reason = find_full_run_reason(changes, tree, dependencies)
     if reason is not None:
@@ -355,7 +363,7 @@ def pick_tests(changes: Changes, tree: TestTree) -> Selection:
         picked=picked,
         changed_modules=reach.changed_modules,
         sources=tuple(
-            sorted(path for path in changes.paths - changes.deleted if is_python_source(path))
+            sorted(path for path in changes.paths - changes.deleted if is_measured(path, omit))
         ),
         total=len(tree.test_modules),
     )
@@ -419,7 +427,10 @@ def select_tests(since: str, root: Path) -> Selection:
     tree = read_tree_or_reason(root)
     if isinstance(tree, RunAll):
         return tree
-    return pick_tests(changes, tree)
+    omit = read_omit_or_reason(root)
+    if isinstance(omit, RunAll):
+        return omit
+    return pick_tests(changes, tree, omit)
 
 
 def list_changes(since: str, root: Path) -> Changes | RunAll:
@@ -445,6 +456,21 @@ def read_tree_or_reason(root: Path) -> TestTree | RunAll:
         return read_tree(root)
     except (GrimpException, SyntaxError, ValueError, OSError) as error:
         return RunAll(f"couldn't read the imports: {error}")
+
+
+def read_omit_or_reason(root: Path) -> tuple[str, ...] | RunAll:
+    try:
+        return read_omit(root / PROJECT_CONFIG)
+    except (ValueError, OSError) as error:
+        return RunAll(f"couldn't read coverage's {OMIT} patterns: {error}")
+
+
+def read_omit(config: Path) -> tuple[str, ...]:
+    if not config.exists():
+        return ()
+    settings = tomllib.loads(config.read_text(encoding="utf-8"))
+    run_settings = settings.get("tool", {}).get("coverage", {}).get("run", {})
+    return check_strings(run_settings.get(OMIT, []), OMIT)
 
 
 def read_tree(root: Path) -> TestTree:

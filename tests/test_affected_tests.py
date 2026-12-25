@@ -120,6 +120,15 @@ def test_a_test_still_importing_a_deleted_module_is_picked_and_the_module_is_no_
     assert selection.sources == ("src/orbit/kept.py",)
 
 
+def test_a_source_coverage_omits_is_no_source() -> None:
+    tree = build_tree({"tests.test_c": frozenset({"orbit.a", "orbit.__main__"})})
+    selection = pick_tests(
+        change("src/orbit/__main__.py", "src/orbit/a.py"), tree, omit=("*/orbit/__main__.py",)
+    )
+    assert isinstance(selection, RunPicked)
+    assert selection.sources == ("src/orbit/a.py",)
+
+
 DOCS_READING_TREE = build_tree(
     {"tests.test_d": frozenset({"tests.docs_helper"}), "tests.docs_helper": frozenset()},
     reads={"tests.docs_helper": ("docs/x/*.md",)},
@@ -580,6 +589,49 @@ def test_a_module_with_annotated_reads_is_picked_when_a_path_it_reads_changes(
     assert main({CHANGED_SINCE: tree_id}, project, run) == 0
     assert "tests/test_doc.py: reads docs/x.md" in capsys.readouterr().out.splitlines()
     assert run.commands[0][3] == "tests/test_doc.py"
+
+
+COVERAGE_OMIT = '[tool.coverage.run]\nomit = ["*/orbit/__main__.py"]\n'
+
+
+def test_a_change_to_only_a_source_coverage_omits_runs_its_tests_without_a_report(
+    project: Path,
+) -> None:
+    write_files(
+        project,
+        {
+            "pyproject.toml": COVERAGE_OMIT,
+            "src/orbit/__main__.py": "",
+            "tests/test_main.py": "import orbit.__main__\n",
+        },
+    )
+    tree_id = commit_project(project)
+    write_files(project, {"src/orbit/__main__.py": "VALUE = 1\n"})
+    run = FakeRun(0, 1)
+    assert main({CHANGED_SINCE: tree_id}, project, run) == 0
+    assert [command[3] for command in run.commands] == ["tests/test_main.py"]
+
+
+@pytest.mark.parametrize(
+    ("text", "error"),
+    [
+        ("[tool\n", "couldn't read coverage's omit patterns: "),
+        (
+            "[tool.coverage.run]\nomit = [1]\n",
+            "couldn't read coverage's omit patterns: omit isn't a list of strings",
+        ),
+    ],
+)
+def test_coverage_omit_patterns_that_can_t_be_read_run_the_full_suite(
+    project: Path, text: str, error: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write_files(project, {"pyproject.toml": text})
+    tree_id = commit_project(project)
+    write_files(project, {"src/orbit/kept.py": "VALUE = 1\n"})
+    run = FakeRun(0)
+    assert main({CHANGED_SINCE: tree_id}, project, run) == 0
+    assert capsys.readouterr().out.startswith(f"Full suite: {error}")
+    assert run.commands == [FULL_RUN]
 
 
 def commit_project(project: Path) -> str:
