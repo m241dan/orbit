@@ -88,7 +88,11 @@ class FromDigest(Verifier):
         claim: Claim = NO_CLAIM,
         fixing: FixTarget | None = None,
     ) -> Failure | Killed | MissingTool | None:
-        reuse = None if claim.reuse is None else Reuse(claim.reuse.window, f"digest:{self.digest}")
+        reuse = (
+            Reuse(claim.reuse.window, f"digest:{self.digest}")
+            if isinstance(claim.reuse, Reuse)
+            else claim.reuse
+        )
         moved = Claim(claim.request, reuse, DigestSteps(self.digest))
         return await super().check(task_id, before, root, moved, fixing)
 

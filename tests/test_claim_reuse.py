@@ -10,7 +10,7 @@ from orbit.agent.application.ports import ContainerScanner, Reply
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verification, Verifier
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.check_reuse import Reuse
+from orbit.agent.domain.check_reuse import SCAN_FAILED, Reuse, ReuseStop
 from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.stray_processes import UNSCANNED
 from orbit.agent.domain.trees import NotTaken
@@ -44,7 +44,7 @@ def scanning(live: FakeLiveProcesses) -> ContainerScanner:
 
 async def reuses_of(
     script: FedScript, *results: bool, live: FakeLiveProcesses | None = None
-) -> tuple[Reuse | None, ...]:
+) -> tuple[Reuse | ReuseStop | None, ...]:
     watch = Watch()
     host = FakeHost()
     launcher = FedLauncher(host, script, watch)
@@ -101,7 +101,7 @@ def short_wait(monkeypatch: pytest.MonkeyPatch) -> None:
 async def test_a_claim_reported_before_it_arrives_reuses_the_window_as_it_stood() -> None:
     [reuse] = await reuses_of(claims_after_its_start, True, True)
 
-    assert reuse is not None
+    assert isinstance(reuse, Reuse)
     assert reuse.environment == LOCAL_ENVIRONMENT
     assert reuse.window.completions == {"done": 1}
     assert [(entry.step, entry.run is not None) for entry in reuse.window.entries] == [
@@ -112,13 +112,15 @@ async def test_a_claim_reported_before_it_arrives_reuses_the_window_as_it_stood(
 async def test_a_claim_whose_start_arrives_within_the_wait_reuses_the_window() -> None:
     [reuse] = await reuses_of(claims_before_its_start, True)
 
-    assert reuse is not None
+    assert isinstance(reuse, Reuse)
     assert (reuse.window.completions, reuse.environment) == ({"done": 1}, LOCAL_ENVIRONMENT)
 
 
 @pytest.mark.usefixtures("short_wait")
 async def test_a_claim_whose_start_arrives_late_reuses_nothing() -> None:
-    assert await reuses_of(claims_without_its_start, True) == (None,)
+    assert await reuses_of(claims_without_its_start, True) == (
+        ReuseStop("completion_not_seen", ""),
+    )
 
 
 async def claims_twice(call: Call, feed: Feed, watch: Watch) -> TurnEndReason:
@@ -134,9 +136,9 @@ async def claims_twice(call: Call, feed: Feed, watch: Watch) -> TurnEndReason:
 async def test_a_second_claim_waits_for_its_own_start() -> None:
     first, second = await reuses_of(claims_twice, False, True)
 
-    assert first is not None
+    assert isinstance(first, Reuse)
     assert first.window.completions == {"done": 1}
-    assert second is None
+    assert second == ReuseStop("completion_not_seen", "")
 
 
 async def refuses_then_claims_without_its_start(
@@ -153,7 +155,9 @@ async def refuses_then_claims_without_its_start(
 
 @pytest.mark.usefixtures("short_wait")
 async def test_a_claim_after_a_refused_call_waits_for_its_own_start() -> None:
-    assert await reuses_of(refuses_then_claims_without_its_start, True) == (None,)
+    assert await reuses_of(refuses_then_claims_without_its_start, True) == (
+        ReuseStop("completion_not_seen", ""),
+    )
 
 
 async def refuses_then_claims_after_a_foreign_call(
@@ -176,7 +180,7 @@ async def refuses_then_claims_after_a_foreign_call(
 async def test_a_claim_after_a_refused_call_reuses_the_window_its_start_left() -> None:
     [reuse] = await reuses_of(refuses_then_claims_after_a_foreign_call, True, True)
 
-    assert reuse is not None
+    assert isinstance(reuse, Reuse)
     assert reuse.window.completions == {"done": 2}
     assert reuse.window.entries == ()
     assert reuse.window.in_flight == {FOREIGN.call_id}
@@ -200,8 +204,8 @@ async def claims_refused_while_verifying(call: Call, feed: Feed, watch: Watch) -
 async def test_a_call_refused_while_verifying_doesnt_let_the_next_claim_skip_its_start() -> None:
     first, second = await reuses_of(claims_refused_while_verifying, False, True)
 
-    assert first is not None
-    assert second is None
+    assert isinstance(first, Reuse)
+    assert second == ReuseStop("completion_not_seen", "")
 
 
 async def claims_after_a_rejected_call_without_its_start(
@@ -221,7 +225,9 @@ async def claims_after_a_rejected_call_without_its_start(
 
 @pytest.mark.usefixtures("short_wait")
 async def test_a_claim_after_a_rejected_call_waits_for_its_own_start() -> None:
-    assert await reuses_of(claims_after_a_rejected_call_without_its_start, True, True) == (None,)
+    assert await reuses_of(claims_after_a_rejected_call_without_its_start, True, True) == (
+        ReuseStop("completion_not_seen", ""),
+    )
 
 
 async def claims_after_a_rejected_call(call: Call, feed: Feed, watch: Watch) -> TurnEndReason:
@@ -242,26 +248,33 @@ async def claims_after_a_rejected_call(call: Call, feed: Feed, watch: Watch) -> 
 async def test_a_claim_after_a_rejected_call_reuses_the_window_its_start_left() -> None:
     [reuse] = await reuses_of(claims_after_a_rejected_call, True, True)
 
-    assert reuse is not None
+    assert isinstance(reuse, Reuse)
     assert reuse.window.completions == {None: 1, "done": 1}
     assert reuse.window.entries == ()
     assert reuse.window.in_flight == {FOREIGN.call_id, EDIT.call_id}
 
 
 @pytest.mark.parametrize(
-    "live",
-    [FakeLiveProcesses(RUNTIME, RUNTIME | {BUILD}), FakeLiveProcesses(RUNTIME, UNSCANNED)],
+    ("live", "stop"),
+    [
+        (FakeLiveProcesses(RUNTIME, RUNTIME | {BUILD}), ReuseStop("strays", BUILD.command)),
+        (FakeLiveProcesses(RUNTIME, UNSCANNED), ReuseStop("no_baseline", SCAN_FAILED)),
+    ],
     ids=["strays", "unknown"],
 )
-async def test_a_claim_with_processes_not_clear_reuses_nothing(live: FakeLiveProcesses) -> None:
-    assert await reuses_of(claims_after_its_start, True, True, live=live) == (None,)
+async def test_a_claim_with_processes_not_clear_reuses_nothing(
+    live: FakeLiveProcesses, stop: ReuseStop
+) -> None:
+    assert await reuses_of(claims_after_its_start, True, True, live=live) == (stop,)
 
 
 @pytest.mark.usefixtures("short_wait")
 async def test_a_claim_without_a_known_baseline_reuses_nothing() -> None:
     live = FakeLiveProcesses(UNSCANNED)
 
-    assert await reuses_of(claims_after_its_start, True, True, live=live) == (None,)
+    assert await reuses_of(claims_after_its_start, True, True, live=live) == (
+        ReuseStop("no_baseline", ""),
+    )
 
 
 async def exits(call: Call, feed: Feed, watch: Watch) -> TurnEndReason:

@@ -15,7 +15,7 @@ from orbit.agent.domain.verification import VerificationStep
 
 @dataclass(frozen=True)
 class ForeignCall:
-    pass
+    tool: str
 
 
 @dataclass(frozen=True)
@@ -76,11 +76,14 @@ class CheckEntry:
     position: int
     started: ForeignState
     run: CheckRun | None = None
+    started_during: str | None = None
 
 
 @dataclass(frozen=True)
 class CheckWindow:
-    """The ``owed`` tickets and ``held`` runs outlast foreign calls, as only the start of their
+    """The ``in_flight_tools`` name each foreign call in flight by its id, earliest first;
+    ``cleared_by`` is the latest foreign tool since one cleared check entries, until the next
+    entry. The ``owed`` tickets and ``held`` runs outlast foreign calls, as only the start of their
     own call, of its step and number, consumes them."""
 
     position: int
@@ -92,6 +95,8 @@ class CheckWindow:
     held: Mapping[CheckTicket, CheckRun] = field(default_factory=dict)
     completions: Mapping[str | None, int] = field(default_factory=dict)
     claims: Mapping[str | None, int] = field(default_factory=dict)
+    in_flight_tools: Mapping[str, str] = field(default_factory=dict)
+    cleared_by: str | None = None
 
 
 EMPTY_WINDOW = CheckWindow(position=0, in_flight=frozenset(), entries=())
@@ -103,14 +108,47 @@ class Reuse:
     environment: str
 
 
-def classify_call(orbit_tool: str | None, arguments: Mapping[str, object]) -> CallKind:
+ReuseReason = Literal[
+    "no_baseline",
+    "completion_not_seen",
+    "strays",
+    "foreign_in_flight",
+    "window_empty",
+    "no_run",
+    "run_failed",
+    "command_changed",
+    "environment_changed",
+    "tree_changed",
+    "out_of_order",
+]
+
+SCAN_FAILED = "the process scan failed"
+
+
+@dataclass(frozen=True)
+class ReuseStop:
+    reason: ReuseReason
+    detail: str
+
+
+@dataclass(frozen=True)
+class ReuseOutcome:
+    """The ``reused`` of the ``picked`` steps, with the ``stop`` saying why no more were, which is
+    ``None`` exactly when every picked step was reused."""
+
+    reused: int
+    picked: int
+    stop: ReuseStop | None
+
+
+def classify_call(orbit_tool: str | None, tool: str, arguments: Mapping[str, object]) -> CallKind:
     if orbit_tool == RUN_CHECK:
         return CheckCall(read_check_step(arguments))
     if orbit_tool in (GET_TASK, REPORT_PROGRESS):
         return SafeCall()
     if orbit_tool == COMPLETE_TASK:
         return CompletionCall(read_summary(arguments))
-    return ForeignCall()
+    return ForeignCall(tool)
 
 
 def read_check_step(arguments: Mapping[str, Any]) -> str:
@@ -124,8 +162,8 @@ def read_summary(arguments: Mapping[str, Any]) -> str | None:
 def record_call_start(window: CheckWindow, call_id: str, kind: CallKind) -> CheckWindow:
     advanced = replace(window, position=window.position + 1)
     match kind:
-        case ForeignCall():
-            return replace(advanced, in_flight=window.in_flight | {call_id}, entries=())
+        case ForeignCall(tool=tool):
+            return _start_foreign(window, advanced, call_id, tool)
         case CheckCall(step=step):
             return _start_check(window, advanced, call_id, step)
         case CompletionCall(summary=summary):
@@ -135,6 +173,23 @@ def record_call_start(window: CheckWindow, call_id: str, kind: CallKind) -> Chec
             return advanced
         case _:
             assert_never(kind)
+
+
+def _start_foreign(
+    window: CheckWindow, advanced: CheckWindow, call_id: str, tool: str
+) -> CheckWindow:
+    clears = bool(window.entries) or window.cleared_by is not None
+    return replace(
+        advanced,
+        in_flight=window.in_flight | {call_id},
+        in_flight_tools={**window.in_flight_tools, call_id: tool},
+        entries=(),
+        cleared_by=tool if clears else None,
+    )
+
+
+def _find_earliest_tool(window: CheckWindow) -> str | None:
+    return next(iter(window.in_flight_tools.values()), None)
 
 
 def _start_check(
@@ -151,9 +206,10 @@ def _start_check(
         position=window.position,
         started="foreign_in_flight" if window.in_flight else "clear",
         run=window.held.get(ticket),
+        started_during=_find_earliest_tool(window) if window.in_flight else None,
     )
     held = {key: run for key, run in window.held.items() if key != ticket}
-    return replace(counted, entries=(*window.entries, entry), held=held)
+    return replace(counted, entries=(*window.entries, entry), held=held, cleared_by=None)
 
 
 def admit_check_call(window: CheckWindow, step: str) -> tuple[CheckWindow, CheckTicket]:
@@ -183,7 +239,13 @@ def _is_entry_of(entry: CheckEntry, ticket: CheckTicket) -> bool:
 def record_call_finish(window: CheckWindow, call_id: str) -> CheckWindow:
     if call_id not in window.in_flight:
         return window
-    return replace(window, in_flight=window.in_flight - {call_id})
+    return replace(
+        window,
+        in_flight=window.in_flight - {call_id},
+        in_flight_tools={
+            key: tool for key, tool in window.in_flight_tools.items() if key != call_id
+        },
+    )
 
 
 def record_check_run(window: CheckWindow, ticket: CheckTicket, run: CheckRun) -> CheckWindow:
@@ -213,12 +275,24 @@ class _Conditions:
 
 def count_reusable_steps(
     window: CheckWindow, picked: Sequence[VerificationStep], tree_now: Tree, environment: str
-) -> int:
-    """The number of leading steps of ``picked``, which must be in the order verification runs
-    them, that may count as passed without running; none while a foreign call is in flight."""
-    if window.in_flight:
-        return 0
+) -> ReuseOutcome:
+    """How many leading steps of ``picked``, which must be in the order verification runs them,
+    may count as passed without running, and why no more may; none while a foreign call is in
+    flight."""
+    if not picked:
+        return ReuseOutcome(0, 0, None)
+    stop = _find_window_stop(window)
+    if stop is not None:
+        return ReuseOutcome(0, len(picked), stop)
     return _count_leading(window.entries, picked, _Conditions(tree_now, environment), None)
+
+
+def _find_window_stop(window: CheckWindow) -> ReuseStop | None:
+    if window.in_flight:
+        return ReuseStop("foreign_in_flight", _find_earliest_tool(window) or "")
+    if not window.entries and window.cleared_by is not None:
+        return ReuseStop("window_empty", window.cleared_by)
+    return None
 
 
 def _count_leading(
@@ -226,13 +300,14 @@ def _count_leading(
     picked: Sequence[VerificationStep],
     conditions: _Conditions,
     after: int | None,
-) -> int:
+) -> ReuseOutcome:
     if not picked:
-        return 0
+        return ReuseOutcome(0, 0, None)
     position = _find_reusable(entries, picked[0], conditions, after)
     if position is None:
-        return 0
-    return 1 + _count_leading(entries, picked[1:], conditions, position)
+        return ReuseOutcome(0, len(picked), _find_step_stop(entries, picked[0], conditions, after))
+    rest = _count_leading(entries, picked[1:], conditions, position)
+    return ReuseOutcome(rest.reused + 1, rest.picked + 1, rest.stop)
 
 
 def _find_reusable(
@@ -254,17 +329,48 @@ def _find_reusable(
     )
 
 
+def _find_step_stop(
+    entries: tuple[CheckEntry, ...],
+    step: VerificationStep,
+    conditions: _Conditions,
+    after: int | None,
+) -> ReuseStop:
+    runs = _find_runs(entries, step.name)
+    if not runs:
+        return ReuseStop("no_run", step.name)
+    if any(run.result == "failed" for _, run in runs):
+        return ReuseStop("run_failed", step.name)
+    entry, run = runs[-1]
+    unsound = _find_unsound(run, step, conditions)
+    if unsound is not None:
+        return ReuseStop(unsound, step.name)
+    return _find_order_stop(entry, step, after)
+
+
+def _find_order_stop(entry: CheckEntry, step: VerificationStep, after: int | None) -> ReuseStop:
+    if after is None:
+        return ReuseStop("foreign_in_flight", entry.started_during or "")
+    return ReuseStop("out_of_order", step.name)
+
+
 def _find_runs(entries: tuple[CheckEntry, ...], step: str) -> list[tuple[CheckEntry, CheckRun]]:
     return [(entry, entry.run) for entry in entries if entry.step == step and entry.run is not None]
 
 
 def _is_sound(run: CheckRun, step: VerificationStep, conditions: _Conditions) -> bool:
-    return (
-        run.result == "passed"
-        and run.command == step.command
-        and run.environment == conditions.environment
-        and _is_same_tree(run, conditions.tree_now)
-    )
+    return run.result == "passed" and _find_unsound(run, step, conditions) is None
+
+
+def _find_unsound(
+    run: CheckRun, step: VerificationStep, conditions: _Conditions
+) -> ReuseReason | None:
+    if run.command != step.command:
+        return "command_changed"
+    if run.environment != conditions.environment:
+        return "environment_changed"
+    if not _is_same_tree(run, conditions.tree_now):
+        return "tree_changed"
+    return None
 
 
 def _is_same_tree(run: CheckRun, tree_now: Tree) -> bool:

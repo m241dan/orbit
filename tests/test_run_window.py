@@ -8,10 +8,12 @@ from orbit.agent.application import run_window as run_window_module
 from orbit.agent.application.run_window import RunWindow
 from orbit.agent.domain.check_reuse import (
     EMPTY_WINDOW,
+    SCAN_FAILED,
     CheckRun,
     CheckTicket,
     CompletionTicket,
     Reuse,
+    ReuseStop,
 )
 from orbit.agent.domain.stray_processes import UNSCANNED, ProcessIdentity, ProcessScan
 from orbit.protocol import AssistantMessage, ToolCallFinished, ToolCallStarted
@@ -175,13 +177,13 @@ async def test_the_baseline_is_taken_once_in_the_turns_container() -> None:
 
     await run_window.take_baseline()
     await run_window.take_baseline()
-    assert await run_window.check_processes() == "clear"
+    assert await run_window.find_strays() == frozenset()
 
     assert live.tags == ["c1", "c1"]
 
 
 async def test_processes_beyond_the_baseline_are_strays() -> None:
-    assert await (await baselined(RUNTIME, RUNTIME | {BUILD})).check_processes() == "strays"
+    assert await (await baselined(RUNTIME, RUNTIME | {BUILD})).find_strays() == frozenset({BUILD})
 
 
 @pytest.mark.parametrize(
@@ -190,13 +192,13 @@ async def test_processes_beyond_the_baseline_are_strays() -> None:
 async def test_a_failed_scan_leaves_the_processes_unknown(
     scans: tuple[ProcessScan, ...],
 ) -> None:
-    assert await (await baselined(*scans)).check_processes() == "unknown"
+    assert await (await baselined(*scans)).find_strays() == UNSCANNED
 
 
 async def test_without_a_baseline_the_processes_are_unknown_and_unscanned() -> None:
     live = CountingLiveProcesses()
 
-    assert await in_turn(live).check_processes() == "unknown"
+    assert await in_turn(live).find_strays() == UNSCANNED
     assert live.tags == []
 
 
@@ -205,14 +207,14 @@ async def test_without_a_scanner_the_processes_are_unknown() -> None:
     run_window.start_turn(None)
     await run_window.take_baseline()
 
-    assert await run_window.check_processes() == "unknown"
+    assert await run_window.find_strays() == UNSCANNED
 
 
 async def test_before_a_turn_starts_its_processes_are_unknown() -> None:
     run_window = RunWindow()
     await run_window.take_baseline()
 
-    assert await run_window.check_processes() == "unknown"
+    assert await run_window.find_strays() == UNSCANNED
 
 
 async def test_a_claim_reported_with_clear_processes_reuses_the_window() -> None:
@@ -240,7 +242,7 @@ async def test_a_claim_waits_for_its_start_to_be_reported() -> None:
     await eventually(finding.done)
 
     reuse = finding.result()
-    assert reuse is not None
+    assert isinstance(reuse, Reuse)
     assert reuse.window.completions == {"done": 1}
 
 
@@ -248,9 +250,9 @@ async def test_a_claim_waits_for_its_start_to_be_reported() -> None:
 async def test_a_claim_whose_start_isnt_reported_in_time_reuses_nothing() -> None:
     run_window = await baselined(RUNTIME, RUNTIME)
 
-    assert (
-        await run_window.find_reuse(run_window.admit_completion("done"), LOCAL_ENVIRONMENT) is None
-    )
+    assert await run_window.find_reuse(
+        run_window.admit_completion("done"), LOCAL_ENVIRONMENT
+    ) == ReuseStop("completion_not_seen", "")
 
 
 async def test_a_claim_with_strays_reuses_nothing() -> None:
@@ -258,7 +260,9 @@ async def test_a_claim_with_strays_reuses_nothing() -> None:
     ticket = run_window.admit_completion("done")
     run_window.see(DONE)
 
-    assert await run_window.find_reuse(ticket, LOCAL_ENVIRONMENT) is None
+    assert await run_window.find_reuse(ticket, LOCAL_ENVIRONMENT) == ReuseStop(
+        "strays", BUILD.command
+    )
 
 
 @pytest.mark.parametrize("scans", [(), (UNSCANNED,)], ids=["no baseline", "baseline failed"])
@@ -271,4 +275,52 @@ async def test_a_claim_without_known_baseline_processes_reuses_nothing(
     ticket = run_window.admit_completion("done")
     run_window.see(DONE)
 
-    assert await run_window.find_reuse(ticket, LOCAL_ENVIRONMENT) is None
+    assert await run_window.find_reuse(ticket, LOCAL_ENVIRONMENT) == ReuseStop("no_baseline", "")
+
+
+async def claim(run_window: RunWindow) -> Reuse | ReuseStop:
+    ticket = run_window.admit_completion("done")
+    run_window.see(DONE)
+    return await run_window.find_reuse(ticket, LOCAL_ENVIRONMENT)
+
+
+async def test_a_claim_in_a_turn_without_a_scanner_has_no_baseline() -> None:
+    run_window = RunWindow()
+    run_window.start_turn(None)
+    await run_window.see_orbit_call()
+
+    assert await claim(run_window) == ReuseStop("no_baseline", "")
+
+
+async def test_a_claim_in_a_turn_opened_with_a_foreign_tool_names_it() -> None:
+    run_window = in_turn(FakeLiveProcesses(RUNTIME, RUNTIME))
+    run_window.see(started("bash", "Bash"))
+    run_window.see(started("edit", "Edit"))
+    await run_window.see_orbit_call()
+
+    assert await claim(run_window) == ReuseStop("no_baseline", "Bash")
+
+
+async def test_a_claim_whose_final_scan_fails_has_no_baseline() -> None:
+    run_window = await baselined(RUNTIME, UNSCANNED)
+
+    assert await claim(run_window) == ReuseStop("no_baseline", SCAN_FAILED)
+
+
+async def test_a_claim_with_a_stray_names_its_command() -> None:
+    sleep = ProcessIdentity(pid=12, start_ticks=3, command="sleep 100")
+    run_window = await baselined(RUNTIME, RUNTIME | {sleep})
+
+    assert await claim(run_window) == ReuseStop("strays", "sleep 100")
+
+
+async def test_a_claim_with_many_strays_lists_five_and_counts_the_rest() -> None:
+    strays = frozenset(
+        ProcessIdentity(pid=20 + number, start_ticks=3, command=f"sleep {number}")
+        for number in range(7)
+    )
+    run_window = await baselined(RUNTIME, RUNTIME | strays)
+
+    assert await claim(run_window) == ReuseStop(
+        "strays", "sleep 0, sleep 1, sleep 2, sleep 3, sleep 4, and 2 more"
+    )

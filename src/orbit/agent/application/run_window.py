@@ -6,11 +6,13 @@ from itertools import count
 from orbit.agent.application.ports import ContainerScan, ProcessScanFailed
 from orbit.agent.domain.check_reuse import (
     EMPTY_WINDOW,
+    SCAN_FAILED,
     CheckRun,
     CheckTicket,
     CheckWindow,
     CompletionTicket,
     Reuse,
+    ReuseStop,
     admit_check_call,
     admit_completion_call,
     classify_call,
@@ -24,13 +26,15 @@ from orbit.agent.domain.stray_processes import (
     UNSCANNED,
     BaselineCall,
     OwnStart,
-    ProcessCheck,
+    ProcessIdentity,
     ProcessScan,
     StartedCall,
-    check_processes,
+    Unscanned,
     find_baseline_move,
     find_start_move,
+    find_strays,
     is_scanned,
+    word_strays,
 )
 from orbit.protocol import Event, ToolCallFinished, ToolCallStarted
 
@@ -43,6 +47,7 @@ class TurnScan:
     turn: int
     baseline: ProcessScan | None = None
     own_start: OwnStart = "awaited"
+    opened_with: str | None = None
 
 
 class RunWindow:
@@ -96,30 +101,28 @@ class RunWindow:
     async def take_baseline(self) -> None:
         await self._take_baseline("get_task")
 
-    async def check_processes(self) -> ProcessCheck:
-        """Whether the agent has left processes running beyond its baseline; ``unknown`` when none
-        was taken or a scan failed."""
+    async def find_strays(self) -> frozenset[ProcessIdentity] | Unscanned:
+        """The processes the agent has left running beyond its baseline; unscanned when none was
+        taken or a scan failed."""
         scan = self._scan
         if scan.baseline is None:
-            return "unknown"
-        return check_processes(scan.baseline, await _list_processes(scan))
+            return UNSCANNED
+        return find_strays(scan.baseline, await _list_processes(scan))
 
-    async def find_reuse(self, ticket: CompletionTicket, environment: str) -> Reuse | None:
+    async def find_reuse(self, ticket: CompletionTicket, environment: str) -> Reuse | ReuseStop:
         """What the verification of the claim made by the ``complete_task`` call with ``ticket`` may
         count passes from, waiting up to :data:`COMPLETION_WAIT` for the stream to report that
-        call's start and that of the call that took the baseline; none if it doesn't, the baseline
-        isn't known, or the agent left a process running."""
-        baseline = self._scan.baseline
-        if baseline is None or not is_scanned(baseline):
-            return None
+        call's start and that of the call that took the baseline; why not if it doesn't, the
+        baseline isn't known, or the agent left a process running."""
+        scan = self._scan
+        if scan.baseline is None or not is_scanned(scan.baseline):
+            return _stop_unscanned(scan)
         try:
             async with asyncio.timeout(COMPLETION_WAIT.total_seconds()):
                 await self._await_completion(ticket)
         except TimeoutError:
-            return None
-        if await self.check_processes() != "clear":
-            return None
-        return Reuse(self._window, environment)
+            return ReuseStop("completion_not_seen", "")
+        return _check_strays(await self.find_strays(), Reuse(self._window, environment))
 
     async def _await_completion(self, ticket: CompletionTicket) -> None:
         while not (
@@ -146,9 +149,28 @@ def _see_start(scan: TurnScan, event: Event) -> TurnScan:
         case "report":
             return replace(scan, own_start="reported")
         case "refuse":
-            return replace(scan, baseline=UNSCANNED)
+            return _refuse(scan, event.name)
         case _:
             return scan
+
+
+def _refuse(scan: TurnScan, tool: str) -> TurnScan:
+    opened_with = tool if scan.opened_with is None else scan.opened_with
+    return replace(scan, baseline=UNSCANNED, opened_with=opened_with)
+
+
+def _stop_unscanned(scan: TurnScan) -> ReuseStop:
+    return ReuseStop("no_baseline", "" if scan.opened_with is None else scan.opened_with)
+
+
+def _check_strays(
+    strays: frozenset[ProcessIdentity] | Unscanned, reuse: Reuse
+) -> Reuse | ReuseStop:
+    if not is_scanned(strays):
+        return ReuseStop("no_baseline", SCAN_FAILED)
+    if strays:
+        return ReuseStop("strays", word_strays(strays))
+    return reuse
 
 
 async def _list_processes(scan: TurnScan) -> ProcessScan:
@@ -162,8 +184,10 @@ async def _list_processes(scan: TurnScan) -> ProcessScan:
 
 def _record_call(window: CheckWindow, event: Event) -> CheckWindow:
     match event:
-        case ToolCallStarted(call_id=call_id, orbit_tool=orbit_tool, arguments=arguments):
-            return record_call_start(window, call_id, classify_call(orbit_tool, arguments))
+        case ToolCallStarted(
+            call_id=call_id, orbit_tool=orbit_tool, name=name, arguments=arguments
+        ):
+            return record_call_start(window, call_id, classify_call(orbit_tool, name, arguments))
         case ToolCallFinished(call_id=call_id):
             return record_call_finish(window, call_id)
         case _:

@@ -1,5 +1,8 @@
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Literal, TypeIs
+
+from orbit.wording import keep_head
 
 
 @dataclass(frozen=True)
@@ -18,15 +21,29 @@ UNSCANNED = Unscanned()
 
 ProcessScan = frozenset[ProcessIdentity] | Unscanned
 
-ProcessCheck = Literal["clear", "strays", "unknown"]
+MAX_LISTED_STRAYS = 5
+
+MAX_STRAY_COMMAND = 80
+
+STRAY_COMMAND_CUT = "…"
 
 
-def check_processes(baseline: ProcessScan, now: ProcessScan) -> ProcessCheck:
+def find_strays(baseline: ProcessScan, now: ProcessScan) -> frozenset[ProcessIdentity] | Unscanned:
     match baseline, now:
         case frozenset(), frozenset():
-            return "clear" if now <= baseline else "strays"
+            return now - baseline
         case _:
-            return "unknown"
+            return UNSCANNED
+
+
+def word_strays(strays: Iterable[ProcessIdentity]) -> str:
+    commands = sorted(stray.command for stray in strays)
+    listed = ", ".join(
+        keep_head(command, MAX_STRAY_COMMAND, STRAY_COMMAND_CUT)
+        for command in commands[:MAX_LISTED_STRAYS]
+    )
+    unlisted = len(commands) - MAX_LISTED_STRAYS
+    return f"{listed}, and {unlisted} more" if unlisted > 0 else listed
 
 
 def is_scanned(scan: ProcessScan) -> TypeIs[frozenset[ProcessIdentity]]:

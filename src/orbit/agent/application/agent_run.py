@@ -37,6 +37,7 @@ from orbit.agent.domain.check_reuse import (
     CheckTicket,
     CompletionTicket,
     Reuse,
+    ReuseStop,
     read_check_step,
     read_summary,
 )
@@ -470,7 +471,7 @@ class AgentRun:
         _answer(answer, Reply(reply))
 
     async def _check(
-        self, before: Tree, request: Span | None, reuse: Reuse | None
+        self, before: Tree, request: Span | None, reuse: Reuse | ReuseStop | None
     ) -> Failure | Killed | MissingTool | None:
         if self._verifier is None or not self.role.verify:
             return None
@@ -483,7 +484,7 @@ class AgentRun:
                 self._fixing,
             )
 
-    async def _find_reuse(self, claim: _Claim | None) -> Reuse | None:
+    async def _find_reuse(self, claim: _Claim | None) -> Reuse | ReuseStop | None:
         checks = self._verifier is not None and self.role.verify
         if claim is None or not checks:
             return None

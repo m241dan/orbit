@@ -68,6 +68,19 @@ where a step that ran reads `✅ Verification passed` or `❌ Verification faile
 [named set](check-sets.md) and the recheck before landing reuse nothing, and a fix task or a fresh agent starts with no runs of its own to reuse. The rule and why
 each condition holds are in [Check reuse](../plans/00068-feature-check-reuse.md).
 
+For a claim, verification also works out why reuse stopped short of the picked steps, if it
+did, as one reason with a detail, checked in this order: `no_baseline` (no baseline was taken,
+its scan or the scan at `complete_task` failed, or the turn opened with another tool, named),
+`completion_not_seen` (the `complete_task` start wasn't reported within five seconds), `strays`
+(processes left running, listed by command line, at most five, each cut to 80 characters, then
+`and N more`), `foreign_in_flight` (another tool, named, was running), `window_empty` (another
+tool, named, came after the last check, which it cleared), then, for the first picked step not
+reused, named: `no_run`, `run_failed`, `command_changed`, `environment_changed`, `tree_changed`
+(its run changed the files, they changed since, or they couldn't be told) or `out_of_order` (it
+ran before the step before it). The first step whose only good run started while another tool
+was running gives `foreign_in_flight`, naming that tool. The reason only explains what the rule
+above decides; nothing records or shows it yet.
+
 A verification, like an agent's `run_check`, holds one of the server's check slots while it runs
 (`max_checks`, 2 unless set, across every workspace served). While every slot is taken, it waits
 in line first, and the task shows `⏳ waiting for checks: 2nd in line` (see

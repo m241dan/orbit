@@ -2,7 +2,7 @@ import time
 from collections.abc import Awaitable, Callable, Iterable
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
-from typing import TypeVar, overload
+from typing import TypeVar, assert_never, overload
 
 from orbit.agent.application.agent_trace import traced_steps
 from orbit.agent.application.check_slots import UNCAPPED, CheckSeat
@@ -16,7 +16,7 @@ from orbit.agent.application.ports import (
     WriteTree,
 )
 from orbit.agent.application.tasks import Tasks
-from orbit.agent.domain.check_reuse import Reuse, count_reusable_steps
+from orbit.agent.domain.check_reuse import Reuse, ReuseOutcome, ReuseStop, count_reusable_steps
 from orbit.agent.domain.habitat_waits import MissingTool, find_missing_program
 from orbit.agent.domain.step_images import StepImage
 from orbit.agent.domain.trees import NotTaken, PathsChanged, Tree
@@ -170,7 +170,7 @@ def retry_kills(run_step: RunStep, alone: Alone, publish: Publish) -> RunStep:
 @dataclass(frozen=True)
 class Claim:
     request: Span | None = None
-    reuse: Reuse | None = None
+    reuse: Reuse | ReuseStop | None = None
     image: StepImage | None = None
 
 
@@ -267,7 +267,8 @@ class Verifier:
         await self._tasks.change_task(
             task_id, lambda board: board.set_status(task_id, "verifying", self._tasks.now())
         )
-        reused = await self._count_reused(claim.reuse, picked.steps, root, after)
+        outcome = await self._count_reused(claim.reuse, picked.steps, root, after)
+        reused = 0 if outcome is None else outcome.reused
         image = self.images.choose_image() if claim.image is None else claim.image
         runner = self._runner(claim.request, image)
         with self.images.hold_image(image):
@@ -305,15 +306,21 @@ class Verifier:
 
     async def _count_reused(
         self,
-        reuse: Reuse | None,
+        reuse: Reuse | ReuseStop | None,
         steps: tuple[VerificationStep, ...],
         root: str,
         after: Tree,
-    ) -> int:
-        if reuse is None:
-            return 0
-        tree_now = after if isinstance(after, str) else await self.write_tree(root)
-        return count_reusable_steps(reuse.window, steps, tree_now, reuse.environment)
+    ) -> ReuseOutcome | None:
+        match reuse:
+            case None:
+                return None
+            case ReuseStop():
+                return ReuseOutcome(0, len(steps), reuse)
+            case Reuse(window=window, environment=environment):
+                tree_now = after if isinstance(after, str) else await self.write_tree(root)
+                return count_reusable_steps(window, steps, tree_now, environment)
+            case _:
+                assert_never(reuse)
 
     async def _list_changed(
         self, configured: tuple[VerificationStep, ...], root: str, trees: tuple[Tree, Tree]

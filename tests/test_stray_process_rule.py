@@ -5,32 +5,33 @@ from orbit.agent.domain.stray_processes import (
     BaselineCall,
     BaselineMove,
     OwnStart,
-    ProcessCheck,
     ProcessIdentity,
     ProcessScan,
     StartedCall,
     StartMove,
-    check_processes,
+    Unscanned,
     find_baseline_move,
     find_start_move,
+    find_strays,
     is_scanned,
+    word_strays,
 )
 
 _SLEEP = ProcessIdentity(pid=41, start_ticks=100)
 _BUILD = ProcessIdentity(pid=42, start_ticks=200)
 
 
-def test_the_baseline_processes_alone_are_clear() -> None:
-    assert check_processes(frozenset({_SLEEP}), frozenset({_SLEEP})) == "clear"
+def test_the_baseline_processes_alone_leave_no_strays() -> None:
+    assert find_strays(frozenset({_SLEEP}), frozenset({_SLEEP})) == frozenset()
 
 
 def test_a_process_beyond_the_baseline_is_a_stray() -> None:
-    assert check_processes(frozenset({_SLEEP}), frozenset({_SLEEP, _BUILD})) == "strays"
+    assert find_strays(frozenset({_SLEEP}), frozenset({_SLEEP, _BUILD})) == frozenset({_BUILD})
 
 
 def test_a_reused_pid_with_another_start_time_is_a_stray() -> None:
     reused = ProcessIdentity(pid=_SLEEP.pid, start_ticks=999)
-    assert check_processes(frozenset({_SLEEP}), frozenset({reused})) == "strays"
+    assert find_strays(frozenset({_SLEEP}), frozenset({reused})) == frozenset({reused})
 
 
 def test_processes_differing_in_their_command_alone_are_the_same_process() -> None:
@@ -41,32 +42,52 @@ def test_processes_differing_in_their_command_alone_are_the_same_process() -> No
 
 
 @pytest.mark.parametrize(
-    ("baseline", "now", "check"),
+    ("baseline", "now", "strays"),
     [
-        (UNSCANNED, frozenset({_SLEEP}), "unknown"),
-        (frozenset({_SLEEP}), UNSCANNED, "unknown"),
-        (UNSCANNED, UNSCANNED, "unknown"),
-        (frozenset({_SLEEP}), frozenset({_SLEEP}), "clear"),
-        (frozenset({_SLEEP, _BUILD}), frozenset({_SLEEP}), "clear"),
-        (frozenset(), frozenset(), "clear"),
-        (frozenset({_SLEEP}), frozenset({_SLEEP, _BUILD}), "strays"),
-        (frozenset(), frozenset({_BUILD}), "strays"),
+        (UNSCANNED, frozenset({_SLEEP}), UNSCANNED),
+        (frozenset({_SLEEP}), UNSCANNED, UNSCANNED),
+        (UNSCANNED, UNSCANNED, UNSCANNED),
+        (frozenset({_SLEEP}), frozenset({_SLEEP}), frozenset()),
+        (frozenset({_SLEEP, _BUILD}), frozenset({_SLEEP}), frozenset()),
+        (frozenset(), frozenset(), frozenset()),
+        (frozenset({_SLEEP}), frozenset({_SLEEP, _BUILD}), frozenset({_BUILD})),
+        (frozenset(), frozenset({_BUILD}), frozenset({_BUILD})),
     ],
     ids=[
         "unscanned baseline",
         "unscanned now",
         "both unscanned",
         "same",
-        "fewer now",
+        "subset now",
         "both empty",
-        "stray",
+        "superset now",
         "stray from none",
     ],
 )
-def test_the_processes_are_clear_only_when_now_lies_within_a_known_baseline(
-    baseline: ProcessScan, now: ProcessScan, check: ProcessCheck
+def test_the_strays_are_the_processes_now_beyond_a_known_baseline(
+    baseline: ProcessScan, now: ProcessScan, strays: frozenset[ProcessIdentity] | Unscanned
 ) -> None:
-    assert check_processes(baseline, now) == check
+    assert find_strays(baseline, now) == strays
+
+
+@pytest.mark.parametrize(
+    ("commands", "words"),
+    [
+        (["sleep 100"], "sleep 100"),
+        (["make", "cargo build"], "cargo build, make"),
+        ([f"job {number}" for number in range(5)], "job 0, job 1, job 2, job 3, job 4"),
+        ([f"job {number}" for number in range(6)], "job 0, job 1, job 2, job 3, job 4, and 1 more"),
+        (["x" * 100], "x" * 79 + "…"),
+        (["x" * 80], "x" * 80),
+    ],
+    ids=["one", "sorted", "five", "six", "long", "at the limit"],
+)
+def test_strays_are_worded_by_command_sorted_cut_and_capped(
+    commands: list[str], words: str
+) -> None:
+    strays = [ProcessIdentity(pid, 1, command) for pid, command in enumerate(commands)]
+
+    assert word_strays(strays) == words
 
 
 @pytest.mark.parametrize(

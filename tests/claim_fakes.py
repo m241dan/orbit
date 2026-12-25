@@ -5,7 +5,7 @@ from typing import Any
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.ports import AgentLaunch, ProcessScanFailed, Reply
 from orbit.agent.application.verifier import NO_CLAIM, Claim, Failure, Verifier
-from orbit.agent.domain.check_reuse import Reuse
+from orbit.agent.domain.check_reuse import Reuse, ReuseStop
 from orbit.agent.domain.habitat_waits import MissingTool
 from orbit.agent.domain.stray_processes import ProcessIdentity, ProcessScan, is_scanned
 from orbit.agent.domain.trees import Tree
@@ -116,7 +116,7 @@ class ClaimsVerifier(Verifier):
     """A verifier that records what each verification it makes may count passes from, its
     claim's ``reuse``, in ``reuses``."""
 
-    reuses: tuple[Reuse | None, ...] = ()
+    reuses: tuple[Reuse | ReuseStop | None, ...] = ()
 
     async def check(
         self,

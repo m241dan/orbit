@@ -251,7 +251,7 @@ def build_test_run(
 async def reusable(window: CheckWindow, tree: WorkTree) -> int:
     return count_reusable_steps(
         window, (BUILD, TEST), await tree.write_tree("."), LOCAL_ENVIRONMENT
-    )
+    ).reused
 
 
 def builds_before_tests(window: CheckWindow) -> list[CheckEntry]:

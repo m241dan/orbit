@@ -13,9 +13,9 @@ from orbit.agent.application.turn_containers import place_launch
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.stray_processes import (
     UNSCANNED,
-    ProcessCheck,
     ProcessIdentity,
     ProcessScan,
+    Unscanned,
 )
 from orbit.agent.domain.trees import NotTaken
 from orbit.agent.external.claude_cli import ClaudeCliRunner
@@ -53,9 +53,9 @@ async def finished_run(**options: Any) -> AgentRun:
     return agent_run
 
 
-async def check_after_run(*scans: ProcessScan) -> ProcessCheck:
+async def check_after_run(*scans: ProcessScan) -> frozenset[ProcessIdentity] | Unscanned:
     agent_run = await finished_run(container_scanner=FakeContainerScanner(*scans))
-    return await agent_run._run_window.check_processes()
+    return await agent_run._run_window.find_strays()
 
 
 async def test_each_launch_carries_the_tag_its_desk_makes() -> None:
@@ -108,24 +108,24 @@ async def test_the_baseline_is_taken_at_the_first_get_task_only() -> None:
 
 
 async def test_the_baseline_processes_alone_are_clear() -> None:
-    assert await check_after_run(RUNTIME, RUNTIME) == "clear"
+    assert await check_after_run(RUNTIME, RUNTIME) == frozenset()
 
 
 async def test_a_process_beyond_the_baseline_is_a_stray() -> None:
-    assert await check_after_run(RUNTIME, RUNTIME | {BUILD}) == "strays"
+    assert await check_after_run(RUNTIME, RUNTIME | {BUILD}) == frozenset({BUILD})
 
 
 async def test_a_baseline_scan_that_fails_leaves_the_processes_unknown() -> None:
-    assert await check_after_run(UNSCANNED, RUNTIME) == "unknown"
+    assert await check_after_run(UNSCANNED, RUNTIME) == UNSCANNED
 
 
 async def test_a_later_scan_that_fails_leaves_the_processes_unknown() -> None:
-    assert await check_after_run(RUNTIME, UNSCANNED) == "unknown"
+    assert await check_after_run(RUNTIME, UNSCANNED) == UNSCANNED
 
 
 async def test_without_a_scanner_the_processes_are_unknown() -> None:
     agent_run = await finished_run()
-    assert await agent_run._run_window.check_processes() == "unknown"
+    assert await agent_run._run_window.find_strays() == UNSCANNED
 
 
 async def never_asks(call: Call) -> TurnEndReason:
@@ -140,7 +140,7 @@ async def test_without_a_get_task_the_processes_are_unknown() -> None:
     task_id = tasks.add(TaskSpec(prompt="a"))
     agent_run = AgentRun(task_id, Tasks(tasks, ignore_awaited), None, desk)
     await asyncio.wait_for(agent_run.run(NotTaken(), ".", place=RUN_PLACE), 5)
-    assert await agent_run._run_window.check_processes() == "unknown"
+    assert await agent_run._run_window.find_strays() == UNSCANNED
 
 
 async def reports_then_finishes(call: Call) -> TurnEndReason:
@@ -167,10 +167,10 @@ async def test_a_turns_baseline_is_taken_in_its_container_at_its_first_orbit_cal
 
     assert scanner.containers == ["local-1"]
     assert scanner.scanned == ["local-1"]
-    assert await agent_run._run_window.check_processes() == "strays"
+    assert await agent_run._run_window.find_strays() == frozenset({BUILD})
 
 
 async def test_a_turn_without_the_desks_container_scanner_leaves_the_processes_unknown() -> None:
     agent_run = await contained_run()
 
-    assert await agent_run._run_window.check_processes() == "unknown"
+    assert await agent_run._run_window.find_strays() == UNSCANNED

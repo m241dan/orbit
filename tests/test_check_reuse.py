@@ -14,6 +14,8 @@ from orbit.agent.domain.check_reuse import (
     CompletionCall,
     CompletionTicket,
     ForeignCall,
+    ReuseOutcome,
+    ReuseStop,
     SafeCall,
     admit_check_call,
     admit_completion_call,
@@ -56,16 +58,16 @@ def _run(step: str, result: CheckResult = "passed") -> CheckRun:
         ("complete_task", {"summary": "Done"}, CompletionCall("Done")),
         ("complete_task", {}, CompletionCall(None)),
         ("complete_task", {"summary": 3}, CompletionCall(None)),
-        ("suggest_task", {}, ForeignCall()),
-        ("give_up", {"reason": "stuck"}, ForeignCall()),
-        (None, {"file_path": "a.py"}, ForeignCall()),
-        (None, {"step": "Unit tests"}, ForeignCall()),
+        ("suggest_task", {}, ForeignCall("mcp__orbit__x")),
+        ("give_up", {"reason": "stuck"}, ForeignCall("mcp__orbit__x")),
+        (None, {"file_path": "a.py"}, ForeignCall("mcp__orbit__x")),
+        (None, {"step": "Unit tests"}, ForeignCall("mcp__orbit__x")),
     ],
 )
 def test_classify_call_names_each_call_by_orbits_name_for_its_tool(
     orbit_tool: str | None, arguments: dict[str, object], kind: CallKind
 ) -> None:
-    assert classify_call(orbit_tool, arguments) == kind
+    assert classify_call(orbit_tool, "mcp__orbit__x", arguments) == kind
 
 
 def test_empty_window_has_no_position_calls_or_entries() -> None:
@@ -90,7 +92,7 @@ def test_a_foreign_start_after_a_check_run_clears_it() -> None:
         record_call_start(EMPTY_WINDOW, "c1", CheckCall("Lint")), LINT_0, _run("Lint")
     )
 
-    window = record_call_start(checked, "f1", ForeignCall())
+    window = record_call_start(checked, "f1", ForeignCall("Read"))
 
     assert window.entries == ()
     assert window.in_flight == frozenset({"f1"})
@@ -98,15 +100,15 @@ def test_a_foreign_start_after_a_check_run_clears_it() -> None:
 
 
 def test_a_foreign_start_keeps_calls_already_in_flight() -> None:
-    first = record_call_start(EMPTY_WINDOW, "f1", ForeignCall())
+    first = record_call_start(EMPTY_WINDOW, "f1", ForeignCall("Read"))
 
-    window = record_call_start(first, "f2", ForeignCall())
+    window = record_call_start(first, "f2", ForeignCall("Read"))
 
     assert window.in_flight == frozenset({"f1", "f2"})
 
 
 def test_a_check_started_with_a_foreign_call_in_flight_is_noted() -> None:
-    foreign = record_call_start(EMPTY_WINDOW, "f1", ForeignCall())
+    foreign = record_call_start(EMPTY_WINDOW, "f1", ForeignCall("Read"))
 
     window = record_call_start(foreign, "c1", CheckCall("Lint"))
 
@@ -114,7 +116,7 @@ def test_a_check_started_with_a_foreign_call_in_flight_is_noted() -> None:
 
 
 def test_a_check_started_after_the_foreign_call_finished_is_clear() -> None:
-    foreign = record_call_start(EMPTY_WINDOW, "f1", ForeignCall())
+    foreign = record_call_start(EMPTY_WINDOW, "f1", ForeignCall("Read"))
     early = record_call_start(foreign, "c1", CheckCall("Lint"))
     finished = record_call_finish(early, "f1")
 
@@ -148,12 +150,12 @@ def test_completion_starts_are_counted_by_summary() -> None:
 def test_a_foreign_start_after_a_completion_keeps_its_count() -> None:
     completed = record_call_start(EMPTY_WINDOW, "done", CompletionCall("Done"))
 
-    window = record_call_start(completed, "f1", ForeignCall())
+    window = record_call_start(completed, "f1", ForeignCall("Read"))
 
     assert window.completions == {"Done": 1}
 
 
-@pytest.mark.parametrize("kind", [SafeCall(), CheckCall("Lint"), ForeignCall()])
+@pytest.mark.parametrize("kind", [SafeCall(), CheckCall("Lint"), ForeignCall("Read")])
 def test_other_starts_count_no_completion(kind: CallKind) -> None:
     assert record_call_start(EMPTY_WINDOW, "c1", kind).completions == {}
 
@@ -189,7 +191,7 @@ def test_runs_of_a_step_fill_their_own_entries_in_any_order() -> None:
 
 def test_a_check_run_whose_entry_a_foreign_call_cleared_leaves_the_window() -> None:
     started = record_call_start(EMPTY_WINDOW, "c1", CheckCall("Lint"))
-    cleared = record_call_start(started, "read", ForeignCall())
+    cleared = record_call_start(started, "read", ForeignCall("Read"))
 
     assert record_check_run(cleared, LINT_0, _run("Lint")) == cleared
 
@@ -242,13 +244,13 @@ def test_a_held_run_lands_on_its_own_entry_not_an_earlier_late_start() -> None:
         ("test", 1, tested),
         ("build", 2, rebuilt),
     ]
-    assert count_reusable_steps(window, (build, test), "t1", LOCAL_ENVIRONMENT) == 0
+    assert count_reusable_steps(window, (build, test), "t1", LOCAL_ENVIRONMENT).reused == 0
 
 
 def test_a_held_run_outlasts_a_foreign_call_and_lands_on_the_new_entry() -> None:
     run = _run("Lint")
     holding = record_check_run(EMPTY_WINDOW, LINT_0, run)
-    cleared = record_call_start(holding, "read", ForeignCall())
+    cleared = record_call_start(holding, "read", ForeignCall("Read"))
 
     window = record_call_start(cleared, "c1", CheckCall("Lint"))
 
@@ -270,17 +272,23 @@ def test_a_held_run_of_another_ticket_stays_held_past_a_start() -> None:
 
 
 def test_finishing_an_unknown_call_leaves_the_window() -> None:
-    window = record_call_start(EMPTY_WINDOW, "f1", ForeignCall())
+    window = record_call_start(EMPTY_WINDOW, "f1", ForeignCall("Read"))
 
     assert record_call_finish(window, "f2") == window
 
 
 def test_windows_are_unchanged_by_every_function() -> None:
-    foreign = record_call_start(EMPTY_WINDOW, "f1", ForeignCall())
+    foreign = record_call_start(EMPTY_WINDOW, "f1", ForeignCall("Read"))
     started = record_call_start(foreign, "c1", CheckCall("Lint"))
-    snapshot = CheckWindow(started.position, started.in_flight, started.entries, {"Lint": 1})
+    snapshot = CheckWindow(
+        started.position,
+        started.in_flight,
+        started.entries,
+        {"Lint": 1},
+        in_flight_tools={"f1": "Read"},
+    )
 
-    record_call_start(started, "f2", ForeignCall())
+    record_call_start(started, "f2", ForeignCall("Read"))
     record_call_start(started, "c2", CheckCall("Lint"))
     record_call_start(started, "done", CompletionCall("Done"))
     record_call_finish(started, "f1")
@@ -335,7 +343,7 @@ def _ran(window: CheckWindow, *runs: CheckRun) -> CheckWindow:
 
 
 def _reusable(window: CheckWindow, tree_now: Tree = "t1") -> int:
-    return count_reusable_steps(window, STEPS, tree_now, LOCAL_ENVIRONMENT)
+    return count_reusable_steps(window, STEPS, tree_now, LOCAL_ENVIRONMENT).reused
 
 
 def test_every_step_run_in_order_and_passing_is_reused() -> None:
@@ -349,7 +357,7 @@ def test_nothing_is_reused_from_an_empty_window() -> None:
 def test_nothing_is_reused_when_no_steps_are_picked() -> None:
     window = _window(_step_run("A"))
 
-    assert count_reusable_steps(window, (), "t1", LOCAL_ENVIRONMENT) == 0
+    assert count_reusable_steps(window, (), "t1", LOCAL_ENVIRONMENT).reused == 0
 
 
 def test_steps_after_a_missing_first_step_are_not_reused() -> None:
@@ -416,7 +424,7 @@ def test_a_run_in_another_environment_is_not_reused() -> None:
 
 
 def test_a_first_run_started_with_a_foreign_call_in_flight_is_not_reused() -> None:
-    bash = record_call_start(EMPTY_WINDOW, "bash", ForeignCall())
+    bash = record_call_start(EMPTY_WINDOW, "bash", ForeignCall("Read"))
     first = _checked(bash, _step_run("A"))
     window = _ran(record_call_finish(first, "bash"), _step_run("B"), _step_run("C"))
 
@@ -426,7 +434,7 @@ def test_a_first_run_started_with_a_foreign_call_in_flight_is_not_reused() -> No
 
 def test_a_foreign_call_after_the_runs_clears_them() -> None:
     ran = _window(_step_run("A"), _step_run("B"), _step_run("C"))
-    window = record_call_finish(record_call_start(ran, "read", ForeignCall()), "read")
+    window = record_call_finish(record_call_start(ran, "read", ForeignCall("Read")), "read")
 
     assert _reusable(window) == 0
 
@@ -445,7 +453,7 @@ def test_runs_of_steps_not_picked_do_not_block_reuse() -> None:
 
 
 def _window_after_a_foreign_started_run() -> CheckWindow:
-    bash = record_call_start(EMPTY_WINDOW, "bash", ForeignCall())
+    bash = record_call_start(EMPTY_WINDOW, "bash", ForeignCall("Read"))
     first = _checked(bash, _step_run("A"))
     return _ran(record_call_finish(first, "bash"), _step_run("A"), _step_run("B"), _step_run("C"))
 
@@ -487,7 +495,7 @@ def test_a_retired_check_call_takes_no_later_run_of_its_step() -> None:
     window = _ran(retire_check_call(started, CheckTicket("A", 0)), _step_run("B"), _step_run("A"))
 
     assert [(entry.step, entry.position) for entry in window.entries] == [("B", 1), ("A", 2)]
-    assert count_reusable_steps(window, STEPS[:2], "t1", LOCAL_ENVIRONMENT) == 1
+    assert count_reusable_steps(window, STEPS[:2], "t1", LOCAL_ENVIRONMENT).reused == 1
 
 
 def test_admitting_check_calls_numbers_them_by_step() -> None:
@@ -551,7 +559,7 @@ def test_a_start_after_the_retired_one_adds_its_entry_and_takes_the_run() -> Non
 
 def test_an_owed_retirement_outlasts_a_foreign_call() -> None:
     owing = retire_check_call(EMPTY_WINDOW, CheckTicket("A", 0))
-    cleared = record_call_start(owing, "read", ForeignCall())
+    cleared = record_call_start(owing, "read", ForeignCall("Read"))
 
     window = record_call_start(cleared, "c1", CheckCall("A"))
 
@@ -561,7 +569,7 @@ def test_an_owed_retirement_outlasts_a_foreign_call() -> None:
 
 def test_retiring_a_call_whose_entry_a_foreign_call_cleared_owes_nothing() -> None:
     started = record_call_start(EMPTY_WINDOW, "c0", CheckCall("A"))
-    cleared = record_call_start(started, "read", ForeignCall())
+    cleared = record_call_start(started, "read", ForeignCall("Read"))
 
     window = record_call_start(
         retire_check_call(cleared, CheckTicket("A", 0)), "c2", CheckCall("A")
@@ -635,3 +643,171 @@ def test_a_retirement_is_owed_until_the_start_of_its_number_is_reported(
 
     assert window.owed == owed
     assert [entry.number for entry in window.entries] == left
+
+
+QUICK = VerificationStep(name="Quick", command=("make", "quick"))
+UNIT = VerificationStep(name="Unit", command=("make", "unit"))
+QUICK_AND_UNIT = (QUICK, UNIT)
+
+
+def _quick_or_unit_run(
+    step: VerificationStep,
+    result: CheckResult = "passed",
+    trees: tuple[Tree, Tree] = ("t1", "t1"),
+    command: tuple[str, ...] | None = None,
+    environment: str = LOCAL_ENVIRONMENT,
+) -> CheckRun:
+    return CheckRun(
+        step=step.name,
+        command=step.command if command is None else command,
+        result=result,
+        tree_before=trees[0],
+        tree_after=trees[1],
+        environment=environment,
+    )
+
+
+def _outcome(window: CheckWindow, tree_now: Tree = "t1") -> ReuseOutcome:
+    return count_reusable_steps(window, QUICK_AND_UNIT, tree_now, LOCAL_ENVIRONMENT)
+
+
+def test_every_picked_step_reused_stops_for_no_reason() -> None:
+    window = _window(_quick_or_unit_run(QUICK), _quick_or_unit_run(UNIT))
+
+    assert _outcome(window) == ReuseOutcome(2, 2, None)
+
+
+def test_no_picked_steps_stop_for_no_reason_even_with_a_foreign_call_in_flight() -> None:
+    window = record_call_start(EMPTY_WINDOW, "bash", ForeignCall("Bash"))
+
+    assert count_reusable_steps(window, (), "t1", LOCAL_ENVIRONMENT) == ReuseOutcome(0, 0, None)
+
+
+def test_a_foreign_call_in_flight_stops_reuse_naming_its_tool() -> None:
+    ran = _window(_quick_or_unit_run(QUICK), _quick_or_unit_run(UNIT))
+    window = record_call_start(ran, "bash", ForeignCall("Bash"))
+
+    assert _outcome(window) == ReuseOutcome(0, 2, ReuseStop("foreign_in_flight", "Bash"))
+
+
+def test_the_earliest_foreign_call_in_flight_is_named() -> None:
+    bash = record_call_start(EMPTY_WINDOW, "bash", ForeignCall("Bash"))
+    window = record_call_start(bash, "edit", ForeignCall("Edit"))
+
+    assert _outcome(window).stop == ReuseStop("foreign_in_flight", "Bash")
+
+
+def test_a_finished_foreign_call_is_no_longer_named_as_in_flight() -> None:
+    bash = record_call_start(EMPTY_WINDOW, "bash", ForeignCall("Bash"))
+    window = record_call_finish(record_call_start(bash, "edit", ForeignCall("Edit")), "bash")
+
+    assert _outcome(window).stop == ReuseStop("foreign_in_flight", "Edit")
+
+
+def test_a_foreign_call_in_flight_without_a_known_tool_is_named_blank() -> None:
+    window = CheckWindow(1, frozenset({"bash"}), ())
+
+    assert _outcome(window).stop == ReuseStop("foreign_in_flight", "")
+
+
+def test_a_foreign_call_that_cleared_the_checks_empties_the_window() -> None:
+    ran = _window(_quick_or_unit_run(QUICK))
+    window = record_call_finish(record_call_start(ran, "read", ForeignCall("Read")), "read")
+
+    assert _outcome(window) == ReuseOutcome(0, 2, ReuseStop("window_empty", "Read"))
+
+
+def test_the_latest_foreign_call_after_a_clear_is_named() -> None:
+    ran = _window(_quick_or_unit_run(QUICK))
+    read = record_call_finish(record_call_start(ran, "read", ForeignCall("Read")), "read")
+    window = record_call_finish(record_call_start(read, "bash", ForeignCall("Bash")), "bash")
+
+    assert _outcome(window).stop == ReuseStop("window_empty", "Bash")
+
+
+def test_a_window_that_never_held_a_check_names_the_first_step_not_run() -> None:
+    window = record_call_finish(
+        record_call_start(EMPTY_WINDOW, "read", ForeignCall("Read")), "read"
+    )
+
+    assert _outcome(window) == ReuseOutcome(0, 2, ReuseStop("no_run", "Quick"))
+
+
+def test_a_check_after_a_clear_judges_the_steps_again() -> None:
+    ran = _window(_quick_or_unit_run(QUICK))
+    read = record_call_finish(record_call_start(ran, "read", ForeignCall("Read")), "read")
+    window = _ran(read, _quick_or_unit_run(QUICK))
+
+    assert _outcome(window) == ReuseOutcome(1, 2, ReuseStop("no_run", "Unit"))
+
+
+def test_no_check_run_stops_at_the_first_picked_step() -> None:
+    assert _outcome(EMPTY_WINDOW) == ReuseOutcome(0, 2, ReuseStop("no_run", "Quick"))
+
+
+def test_a_failed_run_stops_at_its_step() -> None:
+    window = _window(_quick_or_unit_run(QUICK), _quick_or_unit_run(UNIT, "failed"))
+
+    assert _outcome(window) == ReuseOutcome(1, 2, ReuseStop("run_failed", "Unit"))
+
+
+def test_a_run_of_another_command_stops_at_its_step() -> None:
+    window = _window(_quick_or_unit_run(QUICK, command=("make", "old")))
+
+    assert _outcome(window).stop == ReuseStop("command_changed", "Quick")
+
+
+def test_a_run_in_another_environment_stops_at_its_step() -> None:
+    window = _window(_quick_or_unit_run(QUICK, environment="sha256:abc"))
+
+    assert _outcome(window).stop == ReuseStop("environment_changed", "Quick")
+
+
+def test_a_command_change_is_named_before_an_environment_change() -> None:
+    run = _quick_or_unit_run(QUICK, command=("make", "old"), environment="sha256:abc")
+
+    assert _outcome(_window(run)).stop == ReuseStop("command_changed", "Quick")
+
+
+@pytest.mark.parametrize(
+    ("trees", "tree_now"),
+    [(("t0", "t1"), "t1"), (("t1", "t1"), "t2"), (("t1", "t1"), GitFailed())],
+    ids=["changed during", "changed since", "unknown now"],
+)
+def test_a_tree_changed_during_or_since_the_run_stops_at_its_step(
+    trees: tuple[Tree, Tree], tree_now: Tree
+) -> None:
+    window = _window(_quick_or_unit_run(QUICK, trees=trees))
+
+    assert _outcome(window, tree_now).stop == ReuseStop("tree_changed", "Quick")
+
+
+def test_a_step_is_judged_on_its_latest_passed_run() -> None:
+    window = _window(
+        _quick_or_unit_run(QUICK, command=("make", "old")),
+        _quick_or_unit_run(QUICK, environment="sha256:abc"),
+    )
+
+    assert _outcome(window).stop == ReuseStop("environment_changed", "Quick")
+
+
+def test_a_step_run_before_the_step_before_it_is_out_of_order() -> None:
+    window = _window(_quick_or_unit_run(UNIT), _quick_or_unit_run(QUICK))
+
+    assert _outcome(window) == ReuseOutcome(1, 2, ReuseStop("out_of_order", "Unit"))
+
+
+def test_a_first_step_started_with_a_foreign_call_in_flight_names_that_call() -> None:
+    bash = record_call_start(EMPTY_WINDOW, "bash", ForeignCall("Bash"))
+    first = _checked(bash, _quick_or_unit_run(QUICK))
+    window = _ran(record_call_finish(first, "bash"), _quick_or_unit_run(UNIT))
+
+    assert _outcome(window) == ReuseOutcome(0, 2, ReuseStop("foreign_in_flight", "Bash"))
+
+
+def test_a_check_started_with_a_foreign_call_in_flight_notes_its_tool() -> None:
+    foreign = record_call_start(EMPTY_WINDOW, "f1", ForeignCall("Bash"))
+
+    window = record_call_start(foreign, "c1", CheckCall("Lint"))
+
+    assert [entry.started_during for entry in window.entries] == ["Bash"]

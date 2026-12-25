@@ -7,7 +7,7 @@ from orbit.agent.application import run_window as run_window_module
 from orbit.agent.application.container_processes import make_container_scanner
 from orbit.agent.application.ports import ProcessScanFailed
 from orbit.agent.application.run_window import RunWindow
-from orbit.agent.domain.check_reuse import CompletionTicket, Reuse
+from orbit.agent.domain.check_reuse import SCAN_FAILED, CompletionTicket, Reuse, ReuseStop
 from orbit.agent.domain.stray_processes import UNSCANNED, ProcessIdentity, ProcessScan
 from orbit.protocol import AssistantMessage, ToolCallStarted
 from tests.loop_quiet import quiet_within
@@ -43,13 +43,13 @@ def turn_window(runtime: FakeHabitatRuntime, *container_ids: str) -> RunWindow:
     return run_window
 
 
-async def claim_reuse(run_window: RunWindow) -> Reuse | None:
+async def claim_reuse(run_window: RunWindow) -> Reuse | ReuseStop:
     ticket = run_window.admit_completion("done")
     run_window.see(DONE)
     return await run_window.find_reuse(ticket, LOCAL_ENVIRONMENT)
 
 
-async def reuse_after(*scans: ProcessScan) -> Reuse | None:
+async def reuse_after(*scans: ProcessScan) -> Reuse | ReuseStop:
     run_window = turn_window(FakeHabitatRuntime(scans={"c1": scans}), "c1")
     await run_window.see_orbit_call()
     return await claim_reuse(run_window)
@@ -87,20 +87,20 @@ async def test_a_failing_runtime_or_a_missing_container_fails_the_scan(
 
 
 async def test_the_same_processes_at_complete_task_as_at_the_first_call_allow_reuse() -> None:
-    assert await reuse_after(AGENT, AGENT) is not None
+    assert isinstance(await reuse_after(AGENT, AGENT), Reuse)
 
 
 async def test_one_extra_process_at_complete_task_reuses_nothing() -> None:
-    assert await reuse_after(AGENT, AGENT | {STRAY}) is None
+    assert await reuse_after(AGENT, AGENT | {STRAY}) == ReuseStop("strays", STRAY.command)
 
 
 @pytest.mark.parametrize(
-    "scans",
-    [(UNSCANNED, AGENT), (AGENT, UNSCANNED), (AGENT,)],
+    ("scans", "detail"),
+    [((UNSCANNED, AGENT), ""), ((AGENT, UNSCANNED), SCAN_FAILED), ((AGENT,), SCAN_FAILED)],
     ids=["baseline failed", "later failed", "container gone"],
 )
-async def test_a_scan_failure_reuses_nothing(scans: tuple[ProcessScan, ...]) -> None:
-    assert await reuse_after(*scans) is None
+async def test_a_scan_failure_reuses_nothing(scans: tuple[ProcessScan, ...], detail: str) -> None:
+    assert await reuse_after(*scans) == ReuseStop("no_baseline", detail)
 
 
 async def test_the_baseline_is_taken_once_at_the_turns_first_orbit_call() -> None:
@@ -111,7 +111,7 @@ async def test_the_baseline_is_taken_once_at_the_turns_first_orbit_call() -> Non
     await run_window.take_baseline()
 
     assert runtime.scanned == ["c1"]
-    assert await run_window.check_processes() == "clear"
+    assert await run_window.find_strays() == frozenset()
 
 
 async def test_a_second_turns_baseline_is_taken_afresh_in_its_own_container() -> None:
@@ -123,7 +123,7 @@ async def test_a_second_turns_baseline_is_taken_afresh_in_its_own_container() ->
     await run_window.see_orbit_call()
 
     assert runtime.scanned == ["c1", "c2"]
-    assert await claim_reuse(run_window) is not None
+    assert isinstance(await claim_reuse(run_window), Reuse)
 
 
 async def test_a_turn_without_a_scanner_reuses_nothing() -> None:
@@ -131,7 +131,7 @@ async def test_a_turn_without_a_scanner_reuses_nothing() -> None:
     run_window.start_turn(None)
     await run_window.see_orbit_call()
 
-    assert await claim_reuse(run_window) is None
+    assert isinstance(await claim_reuse(run_window), ReuseStop)
 
 
 class GatedScan:
@@ -159,7 +159,7 @@ async def test_a_baseline_scan_a_new_turn_overtakes_is_dropped() -> None:
     gated.gate.set()
     await asyncio.wait_for(taking, 5)
 
-    assert await run_window.check_processes() == "unknown"
+    assert await run_window.find_strays() == UNSCANNED
 
 
 async def test_a_stray_started_by_a_turns_first_call_being_foreign_reuses_nothing() -> None:
@@ -171,7 +171,7 @@ async def test_a_stray_started_by_a_turns_first_call_being_foreign_reuses_nothin
         await run_window.see_orbit_call()
 
     assert runtime.scanned == []
-    assert await claim_reuse(run_window) is None
+    assert isinstance(await claim_reuse(run_window), ReuseStop)
 
 
 async def test_a_turn_whose_processes_stay_those_at_its_first_call_allows_reuse() -> None:
@@ -182,7 +182,7 @@ async def test_a_turn_whose_processes_stay_those_at_its_first_call_allows_reuse(
 
     run_window.see(BASH)
 
-    assert await claim_reuse(run_window) is not None
+    assert isinstance(await claim_reuse(run_window), Reuse)
 
 
 async def test_a_foreign_call_started_while_the_baseline_is_scanned_refuses_it() -> None:
@@ -196,7 +196,7 @@ async def test_a_foreign_call_started_while_the_baseline_is_scanned_refuses_it()
     gated.gate.set()
     await asyncio.wait_for(taking, 5)
 
-    assert await claim_reuse(run_window) is None
+    assert isinstance(await claim_reuse(run_window), ReuseStop)
 
 
 async def test_a_foreign_start_before_the_baseline_calls_own_start_refuses_a_landed_baseline() -> (
@@ -210,7 +210,7 @@ async def test_a_foreign_start_before_the_baseline_calls_own_start_refuses_a_lan
     run_window.see(BASH)
     run_window.see(GET_TASK)
 
-    assert await claim_reuse(run_window) is None
+    assert isinstance(await claim_reuse(run_window), ReuseStop)
 
 
 async def test_the_baseline_calls_own_start_before_any_foreign_one_allows_reuse() -> None:
@@ -221,7 +221,7 @@ async def test_the_baseline_calls_own_start_before_any_foreign_one_allows_reuse(
     run_window.see(GET_TASK)
     run_window.see(BASH)
 
-    assert await claim_reuse(run_window) is not None
+    assert isinstance(await claim_reuse(run_window), Reuse)
 
 
 async def test_the_own_start_and_a_message_seen_while_the_baseline_is_scanned_keep_it() -> None:
@@ -236,7 +236,7 @@ async def test_the_own_start_and_a_message_seen_while_the_baseline_is_scanned_ke
     gated.gate.set()
     await asyncio.wait_for(taking, 5)
 
-    assert await claim_reuse(run_window) is not None
+    assert isinstance(await claim_reuse(run_window), Reuse)
 
 
 async def test_a_claim_reported_before_the_turn_waits_for_the_baseline_calls_own_start() -> None:
@@ -247,11 +247,13 @@ async def test_a_claim_reported_before_the_turn_waits_for_the_baseline_calls_own
 
     run_window.see(GET_TASK)
 
-    assert await asyncio.wait_for(finding, 5) is not None
+    assert isinstance(await asyncio.wait_for(finding, 5), Reuse)
 
 
 @pytest.mark.usefixtures("short_wait")
 async def test_a_claim_whose_baseline_calls_own_start_never_comes_reuses_nothing() -> None:
     run_window, ticket = await held_on_own_start(FakeHabitatRuntime(scans={"c2": [AGENT, AGENT]}))
 
-    assert await run_window.find_reuse(ticket, LOCAL_ENVIRONMENT) is None
+    assert await run_window.find_reuse(ticket, LOCAL_ENVIRONMENT) == ReuseStop(
+        "completion_not_seen", ""
+    )
