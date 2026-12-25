@@ -356,12 +356,29 @@ def test_a_server_speaks_its_version_and_the_one_before_never_older_than_seven(
         (8, 8, False),
         (8, 9, False),
         (8, 10, True),
+        (6, 7, True),
+        (5, 7, True),
+        (7, 6, True),
     ],
 )
 def test_a_deprecated_message_is_due_for_removal_once_no_supported_version_has_it(
     deprecated_in: int, version: int, due: bool
 ) -> None:
     assert is_due_for_removal(deprecated_in, version) == due
+
+
+def test_a_message_is_due_for_removal_exactly_when_every_supported_version_is_newer() -> None:
+    versions = range(5, 12)
+
+    mismatched = [
+        (deprecated_in, version)
+        for deprecated_in in versions
+        for version in versions
+        if is_due_for_removal(deprecated_in, version)
+        != all(deprecated_in < supported for supported in list_supported_versions(version))
+    ]
+
+    assert mismatched == []
 
 
 def test_this_orbit_speaks_only_version_seven() -> None:
