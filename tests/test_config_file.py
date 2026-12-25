@@ -1214,6 +1214,7 @@ PYTHON_PATHS = (
     "design/**",
     "schema/**",
     "scripts/**",
+    "skills/**",
     "src/**",
     "tests/**",
     "tools/**",
@@ -1384,7 +1385,7 @@ def test_orbit_maps_its_skills_to_its_code_tests_and_web_app(config_dir: Path) -
     root = Path(__file__).parent.parent
     skills = read_config(str(root), config_dir).skills
     assert skills == (
-        SkillMapping(paths=("src", "tests"), use=ORBITS_OWN_SKILLS),
+        SkillMapping(paths=("src", "tests", "skills"), use=ORBITS_OWN_SKILLS),
         SkillMapping(paths=("web",), use=("application", "orbit")),
     )
 

@@ -16,7 +16,9 @@ orbit serve --add ~/code/other        # or several, each added once
 
 `orbit serve` runs orbit's backend, and you work with it through a frontend: the web app, which
 `orbit web` serves to a browser (see [Running orbit web](docs/serving/orbit-web.md)), or the
-terminal frontend, `orbit-tui chat`, from the `orbit-tui` repository. `--add` names a project's
+terminal frontend, `orbit-tui chat`, from the `orbit-tui` repository. A coding
+assistant can drive it for you through the `driving-orbit` skill (see
+[Driving orbit from an assistant](docs/serving/driving-skill.md)). `--add` names a project's
 directory. Inside a git repository,
 orbit works from its top level, so a subdirectory picks the whole repository. Each project brings its own verification steps, setup,
 roles and limits in its `.orbit/config.toml` (see [Verification steps](docs/verification/steps.md) and

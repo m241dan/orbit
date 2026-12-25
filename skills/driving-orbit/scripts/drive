@@ -1,0 +1,16 @@
+#!/bin/sh
+# Runs drive.py beside it with the Python that orbit is installed in, so nothing else is needed.
+# For an orbit in a container, ORBIT_EXEC is the command that runs a command there, such as
+# "podman exec -i <container>"; its words are split on spaces. Unset, orbit is the one on PATH.
+# ORBIT_PYTHON names that Python where the orbit command, a script, doesn't.
+script=$(cat "$(dirname "$0")/drive.py") || exit 1
+# shellcheck disable=SC2016,SC2086
+exec ${ORBIT_EXEC:-} sh -c '
+python=$1
+shift
+if [ -z "$python" ]; then
+    orbit=$(command -v orbit) || { echo "drive: no orbit command here; set ORBIT_EXEC." >&2; exit 1; }
+    python=$(grep -aom1 "/[^ \"]*/python[0-9.]*" "$orbit" | head -n 1)
+fi
+[ -n "$python" ] || { echo "drive: $orbit names no Python; set ORBIT_PYTHON." >&2; exit 1; }
+exec "$python" -I -c "$@"' sh "${ORBIT_PYTHON:-}" "$script" "$@"

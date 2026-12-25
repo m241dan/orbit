@@ -72,7 +72,7 @@ name = "Unit tests with 100% coverage"
 command = ["uv", "run", "pytest", "--cov", "--cov-fail-under=100"]
 paths = [
     "*", ".github/**", ".orbit/**", "benchmarks/**", "deploy/**", "design/**", "schema/**",
-    "scripts/**", "src/**", "tests/**", "tools/**",
+    "scripts/**", "skills/**", "src/**", "tests/**", "tools/**",
     "docs/index.md", "docs/overview.html", "docs/[!w]*/**/*", "docs/workspaces/**",
     "web/package.json", "web/package-lock.json", "web/src/link/**",
 ]
@@ -1301,7 +1301,7 @@ every = 300
 
 # Skills for the code under some paths, given to every agent along with its role's.
 [[skills]]
-paths = ["src", "tests"]
+paths = ["src", "tests", "skills"]
 use = ["application", "python", "layers", "orbit"]
 
 [[skills]]
