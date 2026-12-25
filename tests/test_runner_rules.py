@@ -1147,22 +1147,38 @@ FORGED_TR_OUTPUTS = [
 ]
 
 
-@pytest.mark.parametrize("command", [("sh",), ("busybox", "sh")], ids=["host sh", "busybox ash"])
-@pytest.mark.parametrize("forged", FORGED_TR_OUTPUTS)
-def test_a_hostile_tr_first_on_path_never_hides_a_process_from_the_listing(
+def list_with_hostile_tr(
     command: tuple[str, ...], forged: str, tmp_path: Path
-) -> None:
+) -> tuple[frozenset[ProcessIdentity] | StatsUnreadable, int]:
     shell = find_shell(command)
     hostile = tmp_path / "tr"
     hostile.write_text(f"#!/bin/sh\nprintf '{forged}'\n")
     hostile.chmod(0o755)
     path = f"{tmp_path}{os.pathsep}{os.environ['PATH']}"
     with subprocess.Popen(["sleep", "30"]) as child:
-        processes = parse_process_stats(run_listing(shell, child, path))
+        return parse_process_stats(run_listing(shell, child, path)), child.pid
 
-    assert isinstance(processes, StatsUnreadable) or child.pid in {
-        process.pid for process in processes
-    }
+
+@pytest.mark.parametrize("command", [("sh",), ("busybox", "sh")], ids=["host sh", "busybox ash"])
+@pytest.mark.parametrize("forged", FORGED_TR_OUTPUTS)
+def test_a_hostile_tr_first_on_path_never_hides_a_process_from_the_listing(
+    command: tuple[str, ...], forged: str, tmp_path: Path
+) -> None:
+    processes, pid = list_with_hostile_tr(command, forged, tmp_path)
+
+    assert isinstance(processes, frozenset)
+    assert pid in {process.pid for process in processes}
+
+
+@pytest.mark.parametrize("command", [("sh",), ("busybox", "sh")], ids=["host sh", "busybox ash"])
+def test_a_hostile_tr_first_on_path_never_writes_a_command_line(
+    command: tuple[str, ...], tmp_path: Path
+) -> None:
+    processes, pid = list_with_hostile_tr(command, "FORGED", tmp_path)
+
+    assert isinstance(processes, frozenset)
+    assert next(process.command for process in processes if process.pid == pid) == "sleep 30"
+    assert not any("FORGED" in process.command for process in processes)
 
 
 @pytest.mark.parametrize("command", [("sh",), ("busybox", "sh")], ids=["host sh", "busybox ash"])
