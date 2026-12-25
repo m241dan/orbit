@@ -638,8 +638,12 @@ class AgentRun:
                 step, self._task_id, self._root, trees, self._fixing
             ):
                 return _NotCalledFor()
+            changed_since = self._verifier.find_changed_since(
+                step, self._task_id, trees, self._fixing
+            )
+            context = StepContext(request, self._image)
             outcome = await self._verifier.run_one(
-                step, self._root, self._task_id, request, self._image
+                step, self._root, self._task_id, context, changed_since
             )
             after = await self._verifier.write_tree(self._root)
         return CheckedStep(outcome, before, after)

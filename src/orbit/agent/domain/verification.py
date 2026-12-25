@@ -285,6 +285,16 @@ def find_comparable_trees(before: Tree, after: Tree) -> tuple[str, str] | None:
             return None
 
 
+CHANGED_SINCE_VARIABLE = "ORBIT_CHANGED_SINCE"
+
+
+def choose_changed_since(step: VerificationStep, start: Tree, now: Tree) -> str | None:
+    comparable = find_comparable_trees(start, now)
+    if not step.narrows or comparable is None or start == now:
+        return None
+    return comparable[0]
+
+
 @dataclass(frozen=True)
 class FixTarget:
     """``start`` is the tree the first task in the fix's chain, the user's own, started from."""

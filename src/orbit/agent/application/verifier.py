@@ -44,6 +44,7 @@ from orbit.agent.domain.verification import (
     StepProgress,
     StepReport,
     VerificationStep,
+    choose_changed_since,
     describe_retry,
     find_comparable_trees,
     is_picking_by_changes,
@@ -231,6 +232,9 @@ class StepContext:
     image: StepImage | None = None
 
 
+NO_CONTEXT = StepContext()
+
+
 def _take_outcome(checked: CheckedStep) -> StepOutcome:
     return checked.outcome
 
@@ -371,7 +375,7 @@ class Verifier:
 
         async def run(step: VerificationStep, done: tuple[CheckedStep, ...]) -> CheckedStep:
             before = done[-1].tree_after if done else start
-            outcome = await self.run_one(step, root, task_id, context.request, context.image)
+            outcome = await self.run_one(step, root, task_id, context)
             return CheckedStep(outcome, before, await self.write_tree(root))
 
         checked = await run_until_unpassed(picked.steps, run, _take_outcome)
@@ -390,6 +394,17 @@ class Verifier:
             return True
         fixes = self._board.get(task_id).fixes
         return bool((await self._pick(fixes, (step,), root, trees, fixing)).steps)
+
+    def find_changed_since(
+        self,
+        step: VerificationStep,
+        task_id: str,
+        trees: tuple[Tree, Tree],
+        fixing: FixTarget | None = None,
+    ) -> str | None:
+        fixes = self._board.get(task_id).fixes
+        start, now = _choose_trees(fixes, fixing, trees)
+        return choose_changed_since(step, start, now)
 
     async def _pick(
         self,
@@ -440,15 +455,22 @@ class Verifier:
         step: VerificationStep,
         root: str,
         asker: str,
-        request: Span | None = None,
-        image: StepImage | None = None,
+        context: StepContext = NO_CONTEXT,
+        changed_since: str | None = None,
     ) -> StepOutcome:
+        """How ``step`` came out at ``root``; ``changed_since``, when given, reaches the
+        container of every run of it, a run again after the system killed it included."""
         async with self.seat.hold(asker):
-            return await self._tidily(self._runner(request, image)(step, root))
+            runner = self._runner(context.request, context.image, changed_since)
+            return await self._tidily(runner(step, root))
 
-    def _runner(self, request: Span | None, image: StepImage | None) -> RunStep:
+    def _runner(
+        self, request: Span | None, image: StepImage | None, changed_since: str | None = None
+    ) -> RunStep:
         chosen = self.images.choose_image() if image is None else image
-        run_step = self.images.make_runner(self.verification.run_step, chosen)
+        run_step = self.images.make_runner(
+            self.verification.run_step, chosen, changed_since=changed_since
+        )
         traced = run_step if request is None else traced_steps(self.telemetry, request, run_step)
         return retry_kills(traced, self.seat.alone, self._publish)
 

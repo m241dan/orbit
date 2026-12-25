@@ -27,7 +27,12 @@ from orbit.agent.domain.step_images import (
     build_step_spec,
     choose_step_image,
 )
-from orbit.agent.domain.verification import StepFailed, StepOutcome, VerificationStep
+from orbit.agent.domain.verification import (
+    CHANGED_SINCE_VARIABLE,
+    StepFailed,
+    StepOutcome,
+    VerificationStep,
+)
 from orbit.protocol.habitats import NOT_A_REPOSITORY, word_work_refusal
 
 NO_CHECKOUT = "/no-checkout"
@@ -129,8 +134,10 @@ class StepImages:
         image: StepImage,
         mode: MountMode = "overlay",
         env: RunEnv | None = None,
+        changed_since: str | None = None,
     ) -> RunStep:
-        """The runner of each step as ``image`` says; a container that can't start, or whose
+        """The runner of each step as ``image`` says, its containers given ``changed_since`` as
+        :data:`CHANGED_SINCE_VARIABLE` when it's given; a container that can't start, or whose
         variables can't be found, fails the step with the runtime's message."""
         match image:
             case StepsRefused(message=message):
@@ -138,7 +145,8 @@ class StepImages:
             case DigestSteps():
                 assert self._site is not None
                 run_env = self.make_run_env() if env is None else env
-                return _run_from_digest(self._site, image, mode, run_env, run_step)
+                digest_run = DigestRun(self._site, image, mode, run_env, changed_since)
+                return _run_from_digest(digest_run, run_step)
             case unexpected:
                 assert_never(unexpected)
 
@@ -170,14 +178,32 @@ def _refuse_steps(message: str) -> RunStep:
     return refuse
 
 
-def _run_from_digest(
-    site: ContainerSite, image: DigestSteps, mode: MountMode, env: RunEnv, run_step: StepRunner
-) -> RunStep:
+@dataclass(frozen=True)
+class DigestRun:
+    site: ContainerSite
+    image: DigestSteps
+    mode: MountMode
+    env: RunEnv
+    changed_since: str | None = None
+
+
+def _add_changed_since(
+    variables: Mapping[str, str], changed_since: str | None
+) -> Mapping[str, str]:
+    if changed_since is None:
+        return variables
+    return {**variables, CHANGED_SINCE_VARIABLE: changed_since}
+
+
+def _run_from_digest(digest_run: DigestRun, run_step: StepRunner) -> RunStep:
+    site, image = digest_run.site, digest_run.image
+
     async def run(step: VerificationStep, root: str) -> StepOutcome:
-        mounts = ProofMounts(root, site.mirror, mode)
+        mounts = ProofMounts(root, site.mirror, digest_run.mode)
         run_site = site.run
         try:
-            variables = await env.find()
+            found = await digest_run.env.find()
+            variables = _add_changed_since(found, digest_run.changed_since)
             step_run = StepRun(
                 site.workspace_id, run_site.orbit_id, run_site.memory, variables, site.test_access
             )

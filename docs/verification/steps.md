@@ -118,7 +118,8 @@ Every step runs in a container (see [In the habitat](#in-the-habitat)). Each ste
 starts through the `Spawner` port in the container place it's given (see
 [The backend's code](../development/backend.md)), in the directory the step runs in, with only
 `NO_COLOR=1` (`STEP_ENV`, in `orbit.agent.domain.inherited_env`) beside the image's own
-environment, never orbit's. `build_step_runner` (in `orbit.agent.external.checks`) builds the
+environment, never orbit's, and `ORBIT_CHANGED_SINCE` for a step that narrows, run by an agent's
+`run_check` that names it (see [The format](#the-format)). `build_step_runner` (in `orbit.agent.external.checks`) builds the
 step runner over the spawner the CLI gives every agent too; everything a step started is stopped when it ends, and
 `classify_step_exit` (in `orbit.agent.domain.verification`) says how it came out from its exit
 status and output: passed on 0, killed on SIGKILL, failed otherwise, with `No output; exit status
@@ -151,7 +152,11 @@ variables sending its traffic through the gateway's proxy (see
 variables are found once per run, as its first step starts (`RunEnv`), and given to all its
 steps, a check set's setup included, so a run of any length asks the gateway once and the next
 run asks afresh; when the runtime refuses or fails the gateway, every step of that run fails with
-the runtime's message.
+the runtime's message. A step run with `ORBIT_CHANGED_SINCE` (`CHANGED_SINCE_VARIABLE`) gets it
+beside those variables: `StepImages.make_runner` takes it as a parameter and every container of
+that runner carries it, a run again after the system killed the step included. The tree it names
+was written into the checkout's own repository, which the container sees through its overlay, so
+`git diff --name-only "$ORBIT_CHANGED_SINCE"` lists the files changed since inside it.
 Each container is stopped as its step ends, however it ends; one that won't stop is recorded on
 the span as `orbit.habitat.cleanup_failed` and leaves the step's outcome as it was. A step
 cancelled while its container starts waits for the start, stops the container started and is
@@ -216,12 +221,16 @@ no `set` anywhere has only task checks. The planner is told the task checks' nam
 backticks), and how to set them up is in [Setting up verification](setting-up.md).
 
 A step may set `narrows = true` (it's `false` by default) to say it can run only what a change
-affects. Then a coder's `run_check` naming the step gives it `ORBIT_CHANGED_SINCE`, the tree the
-task's changes start from, so it can test just those; the variable is passed only when that start
-tree is known and the files have changed since it. Verification, the habitat's proof, a named set's
-run, the recheck and a `run_check` with no step always run the step in full. A step in a named set
-may set it, to no effect. Only the configuration reads the field so far: no `run_check` passes
-the variable yet.
+affects. Then an agent's `run_check` naming the step gives it `ORBIT_CHANGED_SINCE`, the id of the
+git tree the task's changes start from, so it can test just those: the task's start tree, or for a
+fix its chain's start, the same start the step's `paths` are diffed against (see
+[Steps for some paths](#steps-for-some-paths)). The variable is passed only when that start is
+known and the files have changed since it (`choose_changed_since`, asked through
+`Verifier.find_changed_since`), so an agent's first look at the checks, or a fix whose target is
+unknown, runs the step in full; a step the system killed and run again keeps it. Verification, the
+habitat's proof, a named set's run, the recheck before landing and a `run_check` with no step
+always run the step in full, without the variable, and a step without `narrows` never gets it. A
+step in a named set may set it, to no effect.
 
 ## Steps for some paths
 

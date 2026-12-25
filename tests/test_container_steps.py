@@ -15,7 +15,12 @@ from orbit.agent.domain.step_images import (
     DigestSteps,
     StepsRefused,
 )
-from orbit.agent.domain.verification import StepFailed, StepPassed, VerificationStep
+from orbit.agent.domain.verification import (
+    CHANGED_SINCE_VARIABLE,
+    StepFailed,
+    StepPassed,
+    VerificationStep,
+)
 from orbit.protocol.habitats import HABITAT_NOT_READY, NOT_A_REPOSITORY, word_work_refusal
 from orbit.tracing import SpanEventName, use_span
 from tests.habitat_fakes import (
@@ -250,3 +255,28 @@ async def test_runners_sharing_a_run_env_find_its_variables_once() -> None:
 
 async def test_a_run_without_a_site_has_no_variables() -> None:
     assert await StepImages().make_run_env().find() == {}
+
+
+async def test_a_step_told_what_changed_since_gets_it_beside_the_sites_variables() -> None:
+    runtime = FakeBuildRuntime()
+    site = ContainerSite(
+        RunSite(runtime, addresses=RunAddresses()), "w1", MIRROR, lambda: PROVEN, FakeCheckouts()
+    )
+    run = StepImages(replace(site, find_env=find_proxied_env)).make_runner(
+        PlacedSteps(), DigestSteps("sha256:a"), changed_since="tree-1"
+    )
+
+    await run(LINT, CHECKOUT)
+
+    [(_, spec)] = runtime.started
+    assert dict(spec.env) == {**PROXIED, CHANGED_SINCE_VARIABLE: "tree-1"}
+
+
+async def test_a_step_told_nothing_changed_since_gets_no_such_variable() -> None:
+    runtime = FakeBuildRuntime()
+    run = images_of(runtime).make_runner(PlacedSteps(), DigestSteps("sha256:a"))
+
+    await run(LINT, CHECKOUT)
+
+    [(_, spec)] = runtime.started
+    assert CHANGED_SINCE_VARIABLE not in spec.env
