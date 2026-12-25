@@ -1,6 +1,5 @@
 import asyncio
 import json
-import os
 import re
 import signal
 import subprocess
@@ -60,6 +59,7 @@ from orbit.agent.external.podman_runner import (
 )
 from tests.fake_podman import is_group_live
 from tests.podman_calls import fake_podman_command, read_records, write_scenario
+from tests.process_checks import wait_until_gone
 from tests.waiting import eventually
 
 RUNNER_ID = "testrunner"
@@ -406,14 +406,6 @@ async def test_leaving_exec_after_killing_the_relay_kills_the_command_and_the_cl
     await eventually(lambda: not is_group_live(process.pid))
 
 
-def is_process_live(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    return True
-
-
 async def test_leaving_exec_before_the_pid_is_recorded_kills_the_command_once_the_relay_stopped(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -431,7 +423,7 @@ async def test_leaving_exec_before_the_pid_is_recorded_kills_the_command_once_th
     assert process.pid == exec_call["group"]
     assert process.pid not in kill_call["live_groups"]
     pid = int(Path(pid_file).read_text())
-    await eventually(lambda: not is_process_live(pid))
+    await wait_until_gone(pid)
 
 
 async def test_leaving_exec_after_the_command_finished_leaves_no_relay_group(

@@ -8,7 +8,7 @@ from orbit.agent.application.ports import RuntimeFailed
 from orbit.agent.domain.containers import BuildSpec, ContainerSpec
 from orbit.agent.domain.runner_networks import GatewayTarget
 from tests.local_runtime import LOCAL_HABITAT_ID, LOCAL_SLICE_ID, LocalRuntime
-from tests.waiting import eventually
+from tests.process_checks import wait_until_gone
 
 SPEC = ContainerSpec(
     image="localhost/w1:slice",
@@ -49,7 +49,8 @@ async def test_stopping_a_container_kills_what_its_commands_left_running(tmp_pat
         live = await runtime.list_processes(container_id)
         await runtime.stop(container_id)
     assert "sleep 60" in {each.command for each in live}
-    await eventually(lambda: not any(Path(f"/proc/{each.pid}").exists() for each in live))
+    for each in live:
+        await wait_until_gone(each.pid)
 
 
 async def test_a_command_still_running_is_killed_as_its_block_is_left(tmp_path: Path) -> None:
