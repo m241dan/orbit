@@ -254,6 +254,10 @@ def _find_workspace_kind(parts: HostParts) -> WorkspaceKind:
     return "directory" if parts.habitat_checkouts is None else "repository"
 
 
+def _find_no_usage() -> UsageChanged | None:
+    return None
+
+
 UNREGISTERED_WORKSPACE = "unregistered"
 
 
@@ -313,7 +317,7 @@ class WorkspaceHost:
     def __init__(self, parts: HostParts) -> None:
         self.telemetry = parts.telemetry
         self.owned: Callable[[], None] = ignore_change
-        self.latest_usage: Callable[[], UsageChanged | None] = lambda: None
+        self.latest_usage: Callable[[], UsageChanged | None] = _find_no_usage
         self.catalog_changed: Callable[[WorkspaceEntry], Awaitable[None]] = ignore_awaited
         self.usage_recorded: Callable[[UsageRow], None] = ignore_change
         self.coder_slots = CoderSlots()

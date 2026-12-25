@@ -24,6 +24,7 @@ from orbit.agent.domain.sessions import (
     SessionRecord,
     load_autopilot,
 )
+from orbit.execution import ignore_awaited, ignore_change
 from orbit.protocol import (
     PLANNER,
     ActivateSession,
@@ -67,7 +68,7 @@ class Held:
         self.snapshots: list[datetime | None] = []
         self.catalogs: list[tuple[SessionSummary, ...]] = []
         self.decided: list[Event] = []
-        self.tool_calls = ToolCallApprovals(self.decided.append, nothing)
+        self.tool_calls = ToolCallApprovals(self.decided.append, ignore_awaited)
         self.autopilot = FakeAutoHolder()
         self.opened: list[tuple[str, Usage]] = []
 
@@ -96,10 +97,6 @@ class Held:
 
 def in_catalog(entry: WorkspaceEntry) -> Catalog:
     return Catalog(workspaces=(entry,), agents=(), triggers=(), lanes=())
-
-
-async def nothing() -> None:
-    return None
 
 
 def switcher_for(
@@ -340,7 +337,7 @@ async def test_switching_declines_the_agents_calls_held() -> None:
     held = Held(Settings())
     switcher, _, _ = switcher_for(FakeStore(), held)
     call = ToolCall("agent-1", "coder", "github", "github__create_issue", {})
-    asked = asyncio.ensure_future(held.tool_calls.ask(call, lambda ruling: None))
+    asked = asyncio.ensure_future(held.tool_calls.ask(call, ignore_change))
     await eventually(lambda: held.tool_calls.waiting)
     await switcher.activate(NewSession(name="other"))
     assert await asked == "declined"

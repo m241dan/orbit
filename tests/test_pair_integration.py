@@ -27,7 +27,7 @@ from orbit.agent.application.ports import (
     TreeFailed,
 )
 from orbit.agent.application.run_site import RunSite
-from orbit.agent.application.task_pairs import PairSide, TaskPairs
+from orbit.agent.application.task_pairs import NoOpenSession, PairSide, TaskPairs
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verifier
 from orbit.agent.application.work_lane import WorkLane
@@ -115,6 +115,11 @@ from tests.pair_fakes import (
 from tests.pair_pods import GatedProbes, answering, is_probe, no_wait
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
+
+
+def find_no_side(workspace_id: str) -> PairSide | NoOpenSession | None:
+    return None
+
 
 API = TaskRef("api", "s1", "1")
 CLIENT = TaskRef("client", "s1", "7")
@@ -1109,7 +1114,7 @@ async def test_reopening_pairs_the_store_cant_read_records_the_failure_on_its_ow
     landed = await landings_of()
     landed.store.read_failure = ReadFailed("database is locked")
     parts = LandingParts(no_wait, traced.telemetry)
-    pairs = TaskPairs(landed.store, lambda workspace_id: None, parts=parts)
+    pairs = TaskPairs(landed.store, find_no_side, parts=parts)
 
     await pairs.reopen(["api", "client"])
 
@@ -1192,7 +1197,7 @@ def pairs_over(landed: Landings) -> TaskPairs:
     return TaskPairs(landed.store, find_side, parts=LandingParts(no_wait))
 
 
-IDLE = (lambda _: None, find_no_refusal)
+IDLE = (ignore_change, find_no_refusal)
 
 REVISION = {"pair_id": PAIR.id, "text": "GET /items, paged."}
 
@@ -1298,7 +1303,7 @@ def lane_of(tree: FakeTree) -> WorkLane:
 
 
 async def test_a_side_without_contained_steps_takes_no_place_in_a_pod() -> None:
-    parking = PairParking("api", lane_of(FakeTree()), None, lambda role: None)
+    parking = PairParking("api", lane_of(FakeTree()), None, ignore_change)
 
     with pytest.raises(IntegrationRefused) as refused:
         async with parking.enter_pod_side("1", CONTRACT):
@@ -1321,7 +1326,7 @@ async def test_a_side_whose_contract_files_cant_be_written_takes_no_place_in_a_p
         raise ContractFilesFailed("disk full")
 
     parts = PodParts(tree, StepImages(site), UNCAPPED, fail_writing, PlacedSteps())
-    parking = PairParking("api", lane_of(tree), parts, lambda role: None)
+    parking = PairParking("api", lane_of(tree), parts, ignore_change)
 
     with pytest.raises(IntegrationRefused) as refused:
         async with parking.enter_pod_side("1", CONTRACT):
@@ -1365,7 +1370,7 @@ def seated() -> Seated:
         lambda: slots, "api", lambda: BACKGROUND, containers=lambda: memory, limit=LIMIT
     )
     parts = PodParts(tree, images, seat, write, PlacedSteps())
-    parking = PairParking("api", lane_of(tree), parts, lambda role: None)
+    parking = PairParking("api", lane_of(tree), parts, ignore_change)
     return Seated(parking, seat, slots, memory, images)
 
 
@@ -1425,7 +1430,7 @@ def parked_side(
         return f"/state/contracts/k1/{workspace_id}"
 
     parts = PodParts(tree, StepImages(dress(site)), UNCAPPED, write, PlacedSteps())
-    return PairParking(workspace_id, lane_of(tree), parts, lambda role: None)
+    return PairParking(workspace_id, lane_of(tree), parts, ignore_change)
 
 
 async def start_pod_specs(dress: Callable[[ContainerSite], ContainerSite]) -> list[ContainerSpec]:

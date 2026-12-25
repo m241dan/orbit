@@ -20,6 +20,7 @@ from orbit.agent.domain.sessions import (
     runtime_changed_message,
 )
 from orbit.agent.domain.storage_halt import FailedWrite
+from orbit.execution import ignore_awaited
 from orbit.protocol import (
     BUSY,
     PLANNER,
@@ -286,11 +287,8 @@ async def test_consulting_a_disabled_planner_is_refused() -> None:
 
 
 async def test_a_chat_outside_a_seat_has_no_one_to_consult() -> None:
-    async def publish(event: Event) -> None:
-        pass
-
-    desk, _ = build_desk(publish, roles=CONSULTING)
-    chat = PlannerChat(desk, Tasks(TaskBoard(), publish), lambda: ())
+    desk, _ = build_desk(ignore_awaited, roles=CONSULTING)
+    chat = PlannerChat(desk, Tasks(TaskBoard(), ignore_awaited), lambda: ())
     answer = await chat.handle("consult", {"role": EXPERIMENTER, "message": "Check X"})
     assert answer == Reply("The planner has no one to consult.", is_error=True)
 

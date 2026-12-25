@@ -1155,10 +1155,7 @@ async def test_a_call_orbit_fails_to_handle_is_answered_and_reported(
 
 
 def started_task() -> tuple[Tasks, str]:
-    async def publish(event: Event) -> None:
-        pass
-
-    tasks = Tasks(TaskBoard(), publish)
+    tasks = Tasks(TaskBoard(), ignore_awaited)
     task_id = tasks.board.add(TaskSpec(prompt="a"))
     tasks.board.set_status(task_id, "running", NOW)
     return tasks, task_id

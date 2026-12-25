@@ -19,7 +19,7 @@ from orbit.agent.application.workspace_pairs import NO_WORKSPACE_PAIRS
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.reviews import ReviewLimits, ReviewPlanner
-from orbit.execution import ignore_awaited
+from orbit.execution import ignore_awaited, ignore_change
 from orbit.protocol import (
     HANDLED,
     INTERNAL,
@@ -99,10 +99,6 @@ class Recorded:
 
     async def save_reviews(self) -> None:
         self.effects.append("reviews saved")
-
-
-async def nothing() -> None:
-    return None
 
 
 class NoPlannerWait:
@@ -243,7 +239,7 @@ async def test_a_decision_on_an_agents_call_held_settles_it() -> None:
     recorded = Recorded()
     commands, _ = commands_for(recorded)
     call = ToolCall("agent-1", "coder", "github", "github__create_issue", {})
-    asked = asyncio.ensure_future(recorded.tool_calls.ask(call, lambda ruling: None))
+    asked = asyncio.ensure_future(recorded.tool_calls.ask(call, ignore_change))
     await eventually(lambda: recorded.tool_calls.waiting)
     await commands.handle(DecideToolCall(call=1, decision="allow"), COMMAND_ID)
     assert await asked == "allowed"

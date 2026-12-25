@@ -114,10 +114,7 @@ async def test_finish_ends_the_task_and_publishes_it() -> None:
 async def test_start_and_finish_time_the_task_by_the_clock_in_utc() -> None:
     times = iter((NOW.astimezone(timezone(timedelta(hours=2))), NOW + timedelta(minutes=5)))
 
-    async def publish(event: Event) -> None:
-        pass
-
-    tasks = Tasks(TaskBoard(), publish, clock=lambda: next(times))
+    tasks = Tasks(TaskBoard(), ignore_awaited, clock=lambda: next(times))
     task_id = tasks.board.add(TaskSpec(prompt="a"))
 
     await tasks.start(task_id)
@@ -129,10 +126,7 @@ async def test_start_and_finish_time_the_task_by_the_clock_in_utc() -> None:
 
 
 def test_tasks_tell_the_time_now_in_utc_unless_given_a_clock() -> None:
-    async def publish(event: Event) -> None:
-        pass
-
-    assert Tasks(TaskBoard(), publish).now().tzinfo == UTC
+    assert Tasks(TaskBoard(), ignore_awaited).now().tzinfo == UTC
 
 
 async def test_finish_records_why_the_task_ended() -> None:

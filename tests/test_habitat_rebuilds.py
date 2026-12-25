@@ -35,6 +35,7 @@ from orbit.agent.domain.habitats import (
     start_habitat,
 )
 from orbit.agent.domain.verification import VerificationStep
+from orbit.execution import ignore_change
 from orbit.protocol import HabitatChanged, TaskSpec, TurnEndReason
 from orbit.tracing import AttributeKey, NoTelemetry, SpanName, Telemetry
 from tests.agent_fakes import (
@@ -235,7 +236,7 @@ async def rebuilding(
             config,
             lambda: (LINT,),
             FakeStore(),
-            lambda event: None,
+            ignore_change,
             lambda: PROVEN_AT,
             telemetry if telemetry is not None else NoTelemetry(),
         )

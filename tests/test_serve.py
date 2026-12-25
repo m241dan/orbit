@@ -70,7 +70,7 @@ from orbit.protocol import (
     decode_event,
     encode,
 )
-from tests.agent_fakes import PLANE_PARTS, host_for, parts_for
+from tests.agent_fakes import PLANE_PARTS, find_no_refusal, host_for, parts_for
 from tests.cli_fakes import AGENT_LAUNCH, StartedTelemetry
 from tests.git_repo import bare_repository, commit_file, init_repo
 from tests.os_errors import DENIED
@@ -244,7 +244,7 @@ def closed(websocket: TlsOnOneThreadClient) -> tuple[int | None, str | None]:
 def accepting_work(monkeypatch: pytest.MonkeyPatch) -> None:
     """Have every host accept work before its repository has a proven habitat, so a test can add a
     task to have something saved."""
-    monkeypatch.setattr(WorkspaceHost, "_find_work_refusal", lambda self, role: None)
+    monkeypatch.setattr(WorkspaceHost, "_find_work_refusal", staticmethod(find_no_refusal))
 
 
 def adds_a_task(websocket: TlsOnOneThreadClient) -> list[Event]:

@@ -25,11 +25,15 @@ an awaited callback no one watches, such as the habitat builder's `on_broken`, t
 detection's `watch`, the habitat waits' `resume`, `WorkspaceHost.catalog_changed`, the planner
 seat's `answered`, `Tasks`' `changed`, an outcome's `cleanup`, the keeper's `catch_up` and a task
 pair's `write_contract`. Contracts in `tests/test_contracts.py`, over `src`, `tests` and
-`benchmarks`, fail on a `Callable[[], None]` defaulted to `lambda: None` or a `lambda: None`
-passed as any call's argument, and on a module-level function, sync or async, returning `None`
-whose body is only `...` or `pass`, a private copy of a no-op; `desk`'s `_find_no_refusal`, whose
-`None` answers "no refusal", and `tests/test_profiling.py`'s `backend_work`, which a profile is
-read for by name, are listed as allowed with their reasons.
+`benchmarks`, fail on any lambda, of any arity, whose body is `None`, wherever it's written: a
+call's argument, a default, an assignment or a dict or tuple value; and on any function outside a
+class, nested ones included, sync or async, returning `None` whose body is only `...`, `pass` or
+`return None`, a private copy of a no-op. A lookup whose `None` means "absent" is a named function
+typed with its optional answer, one per kind of lookup, such as `WorkspaceHost`'s
+`_find_no_usage` and the tests' `find_no_refusal`, `find_no_pause`, `find_no_runtime` and
+`find_no_usage`; `desk`'s `_find_no_refusal`, whose `None` answers "no refusal", and
+`tests/test_profiling.py`'s `backend_work`, which a profile is read for by name, are listed as
+allowed with their reasons.
 
 - `cancelling`: `cancelling()`, whether the task running now is being cancelled; `stop(task)`,
   which cancels a task and waits for it to end, a cancellation meant for the caller going on;

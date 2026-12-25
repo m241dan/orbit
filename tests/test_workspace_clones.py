@@ -9,6 +9,7 @@ from orbit.agent.application.control_plane import ControlPlane
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.clones import clone_served
 from orbit.agent.domain.workspaces import LOCAL_ONLY
+from orbit.execution import ignore_change
 from orbit.protocol import (
     BUSY,
     GIT_FAILED,
@@ -216,7 +217,7 @@ async def test_a_url_being_cloned_already_is_refused_as_busy() -> None:
 
 
 async def test_a_url_is_free_again_as_soon_as_its_clone_is_served() -> None:
-    clones = Clones(lambda _: None)
+    clones = Clones(ignore_change)
     served = asyncio.Event()
 
     async def serve(_: str) -> str:

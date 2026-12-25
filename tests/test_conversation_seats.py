@@ -420,10 +420,6 @@ async def test_a_session_opened_on_matching_runtimes_carries_each_conversation_o
     await session.close()
 
 
-async def nothing() -> None:
-    return None
-
-
 async def test_roles_sharing_a_lane_take_turns_in_it_each_keeping_its_own_turn_and_reset() -> None:
     events: asyncio.Queue[Event] = asyncio.Queue()
     desk, launcher = build_desk(events.put, roles=SHARING)

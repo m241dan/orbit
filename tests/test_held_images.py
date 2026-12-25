@@ -102,7 +102,7 @@ async def proven_builder(runtime: FakeBuildRuntime, held: HeldImages) -> Habitat
         None,
         lambda: (LINT,),
         FakeStore(),
-        lambda event: None,
+        ignore_change,
         lambda: datetime(2026, 12, 14, tzinfo=UTC),
     )
     builder = HabitatBuilder(parts)

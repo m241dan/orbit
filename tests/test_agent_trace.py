@@ -549,10 +549,7 @@ async def test_a_reviewers_process_is_under_its_review() -> None:
 async def test_a_call_from_an_agent_whose_process_isnt_traced_is_under_the_span_current() -> None:
     traced = Traced()
 
-    async def publish(event: Event) -> None:
-        pass
-
-    desk, _ = build_desk(publish, telemetry=traced.telemetry)
+    desk, _ = build_desk(ignore_awaited, telemetry=traced.telemetry)
 
     class Target:
         async def handle(self, tool: str, arguments: dict[str, Any]) -> Reply:

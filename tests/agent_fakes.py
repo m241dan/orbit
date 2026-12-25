@@ -230,6 +230,7 @@ from orbit.protocol import (
     TurnFinished,
     TurnStarted,
     Usage,
+    UsageChanged,
     UsageLimit,
     VerificationChanged,
     Welcome,
@@ -1384,6 +1385,18 @@ def find_no_refusal(role: str | None) -> WorkRefusal | None:
     return None
 
 
+def find_no_pause() -> str | None:
+    return None
+
+
+def find_no_runtime(role: str) -> str | None:
+    return None
+
+
+def find_no_usage() -> UsageChanged | None:
+    return None
+
+
 NO_STEP_RUNNER = "This test gave its host no way to run verification steps."
 
 
@@ -1426,7 +1439,7 @@ def review_hooks_for(desk: AgentDesk, tasks: Tasks, **given: Any) -> ReviewHooks
         "changed": ignore_awaited,
         "gate": OPEN_GATE,
         "tracing": trace_as(ReviewTracing),
-        "paused": lambda: None,
+        "paused": find_no_pause,
         "post": ignore_change,
         "pauses": Unpausable(),
         "triggers": triggers_for(desk, tasks),
@@ -1438,7 +1451,7 @@ def review_hooks_for(desk: AgentDesk, tasks: Tasks, **given: Any) -> ReviewHooks
 def trace_as[T](kind: type[T], telemetry: Telemetry | None = None) -> T:
     """The tracing of ``kind``, one of the lanes' and seats' tracing types, recording with
     ``telemetry``, nowhere unless given."""
-    parts = (telemetry or NoTelemetry(), "", lambda: "", lambda role: None)
+    parts = (telemetry or NoTelemetry(), "", lambda: "", find_no_runtime)
     made: Any = kind
     return cast(T, made(*parts[: len(fields(made))]))
 
@@ -1464,9 +1477,9 @@ def seat_hooks_for(save: Callable[[], Awaitable[None]] = ignore_awaited, **given
     turn and do nothing."""
     made: dict[str, Any] = {
         "save": save,
-        "use": lambda: None,
+        "use": ignore_change,
         "step_names": tuple,
-        "check": lambda: None,
+        "check": ignore_change,
         "tracing": trace_as(PlannerTracing),
         "settings": lambda role: Settings(),
         "halted": lambda: False,
@@ -1513,7 +1526,7 @@ def work_parts_for(work: WorkLane, tasks: Tasks, desk: AgentDesk, **given: Any) 
         "lanes": lanes_for(),
         "post": ignore_change,
         "gate": OPEN_GATE,
-        "usage": lambda: None,
+        "usage": find_no_usage,
         "paused_changed": ignore_change,
         "name": WORK_LANE,
         "outages": Outages(),

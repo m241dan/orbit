@@ -2126,43 +2126,11 @@ def test_an_inline_argument_read_is_allowed_only_in_its_own_module() -> None:
     assert not _is_allowed_argument_read("reports.py", '    t = arguments.get("title")')
 
 
-def _is_change_callback(annotation: ast.expr | None) -> bool:
-    match annotation:
-        case ast.Subscript(
-            value=ast.Name(id="Callable"),
-            slice=ast.Tuple(elts=[ast.List(elts=[]), ast.Constant(value=None)]),
-        ):
+def _is_lambda_none(node: ast.Lambda) -> bool:
+    match node.body:
+        case ast.Constant(value=None):
             return True
     return False
-
-
-def _is_lambda_none(value: ast.expr | None) -> bool:
-    match value:
-        case ast.Lambda(args=ast.arguments(args=[]), body=ast.Constant(value=None)):
-            return True
-    return False
-
-
-def _defaulted_annotations(tree: ast.AST) -> Iterator[tuple[ast.expr | None, ast.expr, int]]:
-    for node in ast.walk(tree):
-        match node:
-            case ast.AnnAssign(annotation=annotation, value=ast.expr() as value):
-                yield annotation, value, node.lineno
-            case ast.arguments():
-                positional = [*node.posonlyargs, *node.args]
-                pairs = [
-                    *zip(
-                        positional[len(positional) - len(node.defaults) :],
-                        node.defaults,
-                        strict=True,
-                    ),
-                    *zip(node.kwonlyargs, node.kw_defaults, strict=True),
-                ]
-                yield from (
-                    (arg.annotation, default, default.lineno)
-                    for arg, default in pairs
-                    if default is not None
-                )
 
 
 LAMBDA_MARK = re.compile(r"\blambda\b")
@@ -2173,48 +2141,25 @@ def _no_op_source_files() -> list[Path]:
     return [path for top in NO_OP_SOURCES for path in sorted((ROOT / top).rglob("*.py"))]
 
 
-def _argument_branches(value: ast.expr) -> Iterator[ast.expr]:
-    match value:
-        case ast.IfExp(body=body, orelse=orelse):
-            yield from _argument_branches(body)
-            yield from _argument_branches(orelse)
-        case ast.Starred(value=starred):
-            yield from _argument_branches(starred)
-        case _:
-            yield value
-
-
-def _call_arguments(tree: ast.AST) -> Iterator[ast.expr]:
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Call):
-            for argument in [*node.args, *(keyword.value for keyword in node.keywords)]:
-                yield from _argument_branches(argument)
-
-
-def _lambda_none_change_callbacks(source: str) -> list[int]:
+def _lambda_none_callbacks(source: str) -> list[int]:
     tree = _parse_marked(source, LAMBDA_MARK)
-    defaults = {
-        line
-        for annotation, value, line in _defaulted_annotations(tree)
-        if _is_change_callback(annotation) and _is_lambda_none(value)
-    }
-    arguments = {value.lineno for value in _call_arguments(tree) if _is_lambda_none(value)}
-    return sorted(defaults | arguments)
+    lambdas = [node for node in ast.walk(tree) if isinstance(node, ast.Lambda)]
+    return sorted({node.lineno for node in lambdas if _is_lambda_none(node)})
 
 
-def test_no_change_callback_is_a_lambda_returning_none() -> None:
+def test_no_callback_is_a_lambda_returning_none() -> None:
     found = [
         f"{path.relative_to(ROOT)}:{line}"
         for path in _no_op_source_files()
-        for line in _lambda_none_change_callbacks(path.read_text())
+        for line in _lambda_none_callbacks(path.read_text())
     ]
     assert not found, (
-        f"{', '.join(found)} pass or default a callback to lambda: None; "
-        "use orbit.execution.ignore_change"
+        f"{', '.join(found)} write a lambda returning None; use orbit.execution.ignore_change, "
+        "or a named function where None answers a lookup"
     )
 
 
-def test_lambda_none_change_callbacks_are_found_however_they_are_written() -> None:
+def test_lambda_none_callbacks_are_found_however_they_are_written() -> None:
     source = (
         "class Watcher:\n"
         "    moved: Callable[[], None] = lambda: None\n"
@@ -2223,7 +2168,7 @@ def test_lambda_none_change_callbacks_are_found_however_they_are_written() -> No
         "            lambda: None\n"
         "        ),\n"
         "    ) -> None:\n"
-        "        self.recorded: Callable[[], None] = lambda: None\n"
+        "        self.recorded: Callable[[str], None] = lambda client: None\n"
         "        self.usage: Callable[[], int | None] = lambda: None\n"
         "        self.kept: Callable[[], None] = ignore_change\n"
         "        self.told: Callable[[], None] = lambda: print()\n"
@@ -2233,8 +2178,12 @@ def test_lambda_none_change_callbacks_are_found_however_they_are_written() -> No
         "Connections(lambda: None, ignore_change)\n"
         "Pairs(1, then=lambda: None, other=lambda: 2)\n"
         "start(run if ready else lambda: None, lambda x: None)\n"
+        "build(spec, lambda _: None)\n"
+        "hooks = {'use': lambda: None, 'name': lambda: 'x'}\n"
+        "parts = (telemetry, lambda role, why: None)\n"
+        "kept = lambda *_: None\n"
     )
-    assert _lambda_none_change_callbacks(source) == [2, 4, 5, 8, 15, 16, 17]
+    assert _lambda_none_callbacks(source) == [2, 4, 5, 8, 9, 15, 16, 17, 18, 19, 20, 21]
 
 
 ALLOWED_NO_OP_COPIES = {
@@ -2251,7 +2200,11 @@ ALLOWED_NO_OP_COPIES = {
 
 def _is_empty_body(body: list[ast.stmt]) -> bool:
     match body:
-        case [ast.Pass()] | [ast.Expr(value=ast.Constant(value=builtins.Ellipsis))]:
+        case (
+            [ast.Pass()]
+            | [ast.Expr(value=ast.Constant(value=builtins.Ellipsis))]
+            | [ast.Return(value=None | ast.Constant(value=None))]
+        ):
             return True
     return False
 
@@ -2265,11 +2218,23 @@ def _is_no_op(node: ast.stmt) -> bool:
     return False
 
 
+def _functions(node: ast.AST) -> Iterator[ast.FunctionDef | ast.AsyncFunctionDef]:
+    for child in ast.iter_child_nodes(node):
+        if isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef):
+            yield child
+        if not isinstance(child, ast.ClassDef):
+            yield from _functions(child)
+
+
 def _no_op_copies(source: str) -> list[tuple[str, int]]:
+    return [(node.name, node.lineno) for node in _functions(ast.parse(source)) if _is_no_op(node)]
+
+
+def _unallowed_no_op_copies(relative: str, source: str) -> list[tuple[str, int]]:
     return [
-        (node.name, node.lineno)
-        for node in ast.parse(source).body
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and _is_no_op(node)
+        (name, line)
+        for name, line in _no_op_copies(source)
+        if (relative, name) not in ALLOWED_NO_OP_COPIES
     ]
 
 
@@ -2278,8 +2243,7 @@ def test_no_module_keeps_its_own_copy_of_the_no_op_callback() -> None:
         f"{relative}:{line} {name}"
         for path in _no_op_source_files()
         for relative in [path.relative_to(ROOT).as_posix()]
-        for name, line in _no_op_copies(path.read_text())
-        if (relative, name) not in ALLOWED_NO_OP_COPIES
+        for name, line in _unallowed_no_op_copies(relative, path.read_text())
     ]
     assert not copies, (
         f"{', '.join(copies)} define a function that does nothing; "
@@ -2287,7 +2251,7 @@ def test_no_module_keeps_its_own_copy_of_the_no_op_callback() -> None:
     )
 
 
-def test_no_op_copies_are_module_functions_with_empty_bodies_returning_none() -> None:
+def test_no_op_copies_are_functions_with_empty_bodies_returning_none() -> None:
     source = (
         "def _noop(x: int) -> None: ...\n"
         "def _skip() -> None:\n"
@@ -2303,8 +2267,35 @@ def test_no_op_copies_are_module_functions_with_empty_bodies_returning_none() ->
         "class Port(Protocol):\n"
         "    def step(self) -> None: ...\n"
         "    async def wait(self) -> None: ...\n"
+        "async def nothing() -> None:\n"
+        "    return None\n"
+        "def bare() -> None:\n"
+        "    return\n"
+        "def _none(x: int) -> int | None:\n"
+        "    return None\n"
+        "async def test_halts() -> None:\n"
+        "    async def nested() -> None:\n"
+        "        pass\n"
+        "    class Held:\n"
+        "        def step(self) -> None: ...\n"
+        "    await run(nested)\n"
     )
-    assert _no_op_copies(source) == [("_noop", 1), ("_skip", 2), ("_awaited", 4)]
+    assert _no_op_copies(source) == [
+        ("_noop", 1),
+        ("_skip", 2),
+        ("_awaited", 4),
+        ("nothing", 15),
+        ("bare", 17),
+        ("nested", 22),
+    ]
+
+
+def test_an_allowed_no_op_copy_is_reported_only_outside_its_own_module() -> None:
+    source = "def _find_no_refusal(task_id: str) -> None: ...\n"
+    assert _unallowed_no_op_copies("src/orbit/agent/application/desk.py", source) == []
+    assert _unallowed_no_op_copies("src/orbit/agent/application/lane.py", source) == [
+        ("_find_no_refusal", 1)
+    ]
 
 
 CLI = SOURCE / "cli"

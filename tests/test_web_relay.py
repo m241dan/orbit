@@ -12,6 +12,7 @@ from websockets.http11 import Request, Response
 from websockets.typing import Origin
 
 from orbit.client import HandshakeRefused, messages
+from orbit.execution import ignore_change
 from orbit.execution.cancelling import stop
 from orbit.protocol import UNAUTHORIZED
 from orbit.web.closes import (
@@ -312,7 +313,7 @@ async def test_a_port_in_use_raises_the_os_error() -> None:
             "127.0.0.1", taken.getsockname()[1], Path("."), "ws://x/", frozenset(), "1"
         )
         with pytest.raises(OSError):
-            await serve_web(config, unreachable, lambda url: None)
+            await serve_web(config, unreachable, ignore_change)
 
 
 async def test_frames_pass_unchanged_both_ways_however_large(tmp_path: Path) -> None:

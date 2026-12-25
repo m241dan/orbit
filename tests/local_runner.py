@@ -16,6 +16,7 @@ from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.external.podman_runner import OutputSink, PodmanRunner
 from orbit.agent.external.runner_server import RemoteRegistries, serve_runner
+from orbit.execution import ignore_change
 from tests.local_runtime import LOCAL_CAPACITY, LocalRuntime
 
 LISTENING = "Stand-in runner listening on"
@@ -61,7 +62,7 @@ class LocalPodmanRunner(PodmanRunner):
         await self._runtime.prune(labels)
 
     async def build(self, spec: BuildSpec, on_output: OutputSink) -> str:
-        return await self._runtime.build(spec, lambda _: None)
+        return await self._runtime.build(spec, ignore_change)
 
     async def add_slice(
         self,
@@ -70,7 +71,7 @@ class LocalPodmanRunner(PodmanRunner):
         labels: Mapping[str, str],
         on_output: OutputSink,
     ) -> str:
-        return await self._runtime.add_slice(habitat_image, tools_image, labels, lambda _: None)
+        return await self._runtime.add_slice(habitat_image, tools_image, labels, ignore_change)
 
     async def remove_images(self, workspace_id: str, keep: Sequence[str]) -> tuple[str, ...]:
         return tuple(sorted(await self._runtime.remove_images(workspace_id, keep)))

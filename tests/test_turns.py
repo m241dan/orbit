@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from orbit.execution import ignore_change
 from orbit.execution.turns import SlotBusy, TurnSlot
 from tests.gated_work import GatedWork
 from tests.stopping import SlowToStop, cancelled_while_stopping
@@ -60,7 +61,7 @@ async def test_a_turn_is_busy_until_it_ends_then_frees_the_slot() -> None:
 
 async def test_on_busy_is_called_once_the_turn_runs_and_once_it_has_ended() -> None:
     seen: list[bool] = []
-    turns = TurnSlot("Busy already.", lambda _: seen.append(turns.running), lambda _: None)
+    turns = TurnSlot("Busy already.", lambda _: seen.append(turns.running), ignore_change)
     turns.freed = lambda: seen.append(turns.running)
     work = GatedWork()
 

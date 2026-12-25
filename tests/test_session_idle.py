@@ -12,7 +12,7 @@ def states(
         lambda: "s1",
         lambda: activity[-1],
         Connections(ignore_change, lambda: "s1"),
-        lambda event: None,
+        ignore_change,
         ignore_change,
         RoleSpend,
         lambda: (),

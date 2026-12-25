@@ -26,6 +26,7 @@ from orbit.agent.external.runner_server import (
     serve_runner,
 )
 from orbit.agent.external.runner_wire import CHUNK, MAX_LINE
+from orbit.execution import ignore_change
 from orbit.execution.cancelling import stop
 from tests.podman_calls import fake_podman_command, read_builds, read_calls, write_scenario
 from tests.runner_sockets import WAIT, ask, encode, find_no_capacity, read_frames, served
@@ -499,7 +500,7 @@ async def test_a_socket_another_runner_listens_on_makes_the_runner_refuse_to_sta
 
     async with served(socket_path, first):
         with pytest.raises(SocketInUse, match="another runner is listening"):
-            await serve_runner(socket_path, second, lambda _: None)
+            await serve_runner(socket_path, second, ignore_change)
 
         assert (await ask(socket_path, encode({"request": "list"})))[0]["frame"] == "containers"
     assert read_calls(second_scenario) == []
@@ -513,7 +514,7 @@ async def test_a_regular_file_at_the_path_makes_the_runner_refuse_to_start(
     socket_path.write_text("mine")
 
     with pytest.raises(SocketPathTaken):
-        await serve_runner(socket_path, runner, lambda _: None)
+        await serve_runner(socket_path, runner, ignore_change)
 
     assert socket_path.read_text() == "mine"
     assert read_calls(scenario) == []
@@ -523,7 +524,7 @@ async def test_a_socket_that_cant_be_bound_fails_to_start(tmp_path: Path) -> Non
     runner, _ = make_runner(tmp_path, {})
 
     with pytest.raises(FileNotFoundError):
-        await serve_runner(tmp_path / "missing" / "r.sock", runner, lambda _: None)
+        await serve_runner(tmp_path / "missing" / "r.sock", runner, ignore_change)
 
 
 async def test_leftovers_are_removed_before_the_first_request_is_served(tmp_path: Path) -> None:

@@ -118,7 +118,7 @@ def reloading(
         Published(),
         FakeStore(),
         FakeHalt(),
-        lambda role: None,
+        ignore_change,
         ignore_change,
     )
     holds = MergeHolds((), 3, parts)

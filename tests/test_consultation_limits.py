@@ -189,10 +189,6 @@ async def test_the_first_decision_applies_and_a_later_one_is_refused() -> None:
     assert snapshot.approvals == ()
 
 
-async def nothing() -> None:
-    return None
-
-
 def drained(events: asyncio.Queue[Event]) -> list[Event]:
     taken: list[Event] = []
     while not events.empty():

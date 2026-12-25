@@ -260,6 +260,12 @@ async def test_a_session_without_a_usage_source_sends_no_usage() -> None:
     await session.close()
 
 
+async def test_a_host_no_control_plane_serves_knows_no_latest_usage() -> None:
+    session = host_for()
+    assert session.latest_usage() is None
+    await session.close()
+
+
 async def test_a_session_with_a_usage_source_publishes_its_usage() -> None:
     session = served(host_for(), Source(UsageReport(LIMITS)))
     assert await usage_events(payloads(session), 1) == [UsageChanged(limits=LIMITS)]

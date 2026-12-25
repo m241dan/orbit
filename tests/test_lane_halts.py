@@ -105,9 +105,6 @@ async def test_a_halt_as_a_review_ends_starts_no_other_review() -> None:
     session.first = session.add(REVIEWER)
     second = session.add(REVIEWER)
 
-    async def nothing() -> None:
-        pass
-
     desk, launcher = session.desk(FakeTree(), reviewers=[reviews, reviews])
     hooks = review_hooks_for(desk, session.tasks, gate=session.gate)
     lane = ReviewLane(desk, session.tasks, ReviewPlanner(ReviewLimits(slots=1)), hooks)

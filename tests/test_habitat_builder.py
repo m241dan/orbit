@@ -32,7 +32,7 @@ from orbit.agent.domain.verification import (
     StepPassed,
     VerificationStep,
 )
-from orbit.execution import ignore_awaited
+from orbit.execution import ignore_awaited, ignore_change
 from orbit.execution.sleeping import Sleep
 from orbit.headless.exchange import Channel, Greeting
 from orbit.headless.exchange_progress import CLOSED, Failed
@@ -954,7 +954,7 @@ async def test_a_builder_without_a_store_proves_the_habitat_storing_no_proof() -
         UNCAPPED,
     )
     parts = BuilderParts(
-        "w1", site, detection, None, lambda: (LINT,), FakeStore(), lambda event: None, Clock()
+        "w1", site, detection, None, lambda: (LINT,), FakeStore(), ignore_change, Clock()
     )
 
     await build_quietly(HabitatBuilder(parts))
@@ -1033,7 +1033,7 @@ async def test_the_proof_holds_its_check_slot_while_every_step_runs_and_releases
             seat,
         )
         parts = BuilderParts(
-            "w1", site, detection, None, lambda: (LINT,), FakeStore(), lambda event: None, Clock()
+            "w1", site, detection, None, lambda: (LINT,), FakeStore(), ignore_change, Clock()
         )
 
         await build_quietly(HabitatBuilder(parts))

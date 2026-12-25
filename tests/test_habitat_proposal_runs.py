@@ -39,12 +39,9 @@ async def run_task(role: str, *scripts: Script) -> tuple[AgentRun, Outcome]:
     tasks = TaskBoard()
     task_id = tasks.add(TaskSpec(prompt="Write the habitat.", role=role))
 
-    async def publish(event: Event) -> None:
-        pass
+    desk, _ = build_desk(ignore_awaited, *scripts)
 
-    desk, _ = build_desk(publish, *scripts)
-
-    run = AgentRun(task_id, Tasks(tasks, publish), None, desk)
+    run = AgentRun(task_id, Tasks(tasks, ignore_awaited), None, desk)
     return run, await asyncio.wait_for(run.run(NotTaken(), ".", place=RUN_PLACE), 5)
 
 
@@ -124,13 +121,10 @@ async def test_a_proposal_orbit_fails_to_take_ends_the_run_raising_why() -> None
     tasks = TaskBoard()
     task_id = tasks.add(TaskSpec(prompt="Write the habitat.", role=HABITAT_BUILDER))
 
-    async def publish(event: Event) -> None:
-        pass
-
-    desk, _ = build_desk(publish, proposes)
+    desk, _ = build_desk(ignore_awaited, proposes)
 
     desk.take_proposal = take
-    run = AgentRun(task_id, Tasks(tasks, publish), None, desk)
+    run = AgentRun(task_id, Tasks(tasks, ignore_awaited), None, desk)
 
     with pytest.raises(StoreFailed, match="disk full"):
         await asyncio.wait_for(run.run(NotTaken(), ".", place=RUN_PLACE), 5)

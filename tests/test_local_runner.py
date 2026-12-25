@@ -7,6 +7,7 @@ from pathlib import Path
 from orbit.agent.domain.containers import BuildSpec, ContainerSpec, RunNetwork
 from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.external.runner_client import RunnerClient
+from orbit.execution import ignore_change
 from orbit.execution.cancelling import stop
 from tests.local_runner import LISTENING, serve_local_runner
 from tests.local_runtime import LOCAL_CAPACITY, LOCAL_HABITAT_ID, LOCAL_SLICE_ID
@@ -79,8 +80,8 @@ async def test_pods_and_pruned_containers_are_stopped(tmp_path: Path) -> None:
 async def test_builds_and_slices_give_the_local_images(tmp_path: Path) -> None:
     spec = BuildSpec(str(tmp_path), "Dockerfile", None, LABELS, "none")
     async with client_of_runner(tmp_path) as client:
-        image = await client.build(spec, lambda _: None)
-        slice_id = await client.add_slice(image, "tools", LABELS, lambda _: None)
+        image = await client.build(spec, ignore_change)
+        slice_id = await client.add_slice(image, "tools", LABELS, ignore_change)
     assert (image, slice_id) == (LOCAL_HABITAT_ID, LOCAL_SLICE_ID)
 
 

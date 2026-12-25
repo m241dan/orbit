@@ -17,6 +17,7 @@ from orbit.agent.domain.pairs import TaskRef
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.roles import Role, disabled_note
 from orbit.agent.domain.run_images import refuse_work
+from orbit.execution import ignore_change
 from orbit.protocol import CODER, INTERNAL, PLANNER, ErrorOccurred, Event, PairChanged
 from orbit.protocol.habitats import HABITAT_NOT_READY, NOT_A_REPOSITORY, WorkRefusal
 from tests.agent_fakes import ROLES, build_desk
@@ -276,7 +277,7 @@ async def test_the_other_side_in_a_plain_directory_after_the_check_is_refused_sa
 
 
 async def test_nothing_changing_after_the_check_accepts_both_and_works_the_pair() -> None:
-    _, store, served, made = await accept_with_client_changed_meanwhile(lambda _: None)
+    _, store, served, made = await accept_with_client_changed_meanwhile(ignore_change)
 
     assert served.sides["client"].board.get(made.other_task).status == "pending"
     assert served.sides["client"].kicked == [CODER]

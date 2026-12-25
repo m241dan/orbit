@@ -31,6 +31,7 @@ from orbit.agent.external.client_certs import (
     reporting_handshakes,
 )
 from orbit.agent.external.embedded_server import EmbeddedServer
+from orbit.execution import ignore_change
 from orbit.execution.binding import strip_bind_address
 from orbit.protocol import (
     CERTIFICATE_CHALLENGE,
@@ -146,7 +147,7 @@ class _Conversation:
         self._farewell = farewell
         self._closed = False
         self.client: str | None = None
-        self.greeted: Callable[[str], None] = lambda client: None
+        self.greeted: Callable[[str], None] = ignore_change
 
     async def run(self) -> None:
         """Pass the frontend's commands to the session and the session's events back until either

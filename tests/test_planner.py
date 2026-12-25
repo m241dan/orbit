@@ -16,6 +16,7 @@ from orbit.agent.domain.runtimes import KIRO, Failure
 from orbit.agent.domain.tools import name_orbit_tools
 from orbit.agent.domain.usage_limits import outage_note
 from orbit.agent.domain.verification import steps_note
+from orbit.execution import ignore_awaited
 from orbit.protocol import (
     AGENT_FAILED,
     BUSY,
@@ -343,12 +344,9 @@ async def test_closing_ends_the_planners_access() -> None:
 async def planner_launch(role: dict[str, Any], picked: Settings) -> Settings:
     roles = {**ROLES, "planner": ROLES["planner"].model_copy(update=role)}
 
-    async def publish(event: Event) -> None:
-        pass
-
-    desk, launcher = build_desk(publish, roles=roles)
+    desk, launcher = build_desk(ignore_awaited, roles=roles)
     launcher.planner_turns = [chats]
-    chat = PlannerChat(desk, Tasks(TaskBoard(), publish), lambda: ())
+    chat = PlannerChat(desk, Tasks(TaskBoard(), ignore_awaited), lambda: ())
     async for _ in chat.run_turn("turn", "Plan.", picked):
         pass
     return launcher.launches[-1].settings

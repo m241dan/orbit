@@ -30,6 +30,7 @@ from orbit.agent.domain.storage_halt import (
 from orbit.agent.domain.task_rows import TaskRows
 from orbit.agent.domain.triggers import Trigger
 from orbit.agent.external.fallback_files import FallbackFiles
+from orbit.execution import ignore_awaited
 from orbit.protocol import (
     CODER,
     PLANNER,
@@ -980,10 +981,7 @@ async def halted_on_retry(
 
 
 async def test_a_resume_while_one_is_under_way_is_refused() -> None:
-    async def record(event: Event) -> None:
-        pass
-
-    halt, retry = await halted_on_retry(record)
+    halt, retry = await halted_on_retry(ignore_awaited)
     first = asyncio.create_task(halt.resume())
     await retry.started.wait()
     with pytest.raises(Refused) as refusal:

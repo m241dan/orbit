@@ -31,7 +31,7 @@ from orbit.agent.external.git_mirror import GitMirror
 from orbit.agent.external.git_tree import GitCoderTree
 from orbit.agent.external.podman_runner import PodmanRunner
 from orbit.agent.external.runner_client import RunnerClient
-from orbit.execution import ignore_awaited
+from orbit.execution import ignore_awaited, ignore_change
 from tests.agent_fakes import FakeStore
 from tests.git_repo import commit_file, init_repo
 from tests.real_podman import (
@@ -87,7 +87,7 @@ async def runner_for(run: PodmanRun, scratch: Path) -> AsyncIterator[Rig]:
     try:
         async with served(socket_path, podman_runner):
             spec = BuildSpec(str(tools), "Dockerfile", None, {TEST_LABEL: run.run_id})
-            rig.images.append(await rig.client.build(spec, lambda line: None))
+            rig.images.append(await rig.client.build(spec, ignore_change))
             yield rig
     finally:
         await podman_runner.remove_leftovers()
@@ -117,7 +117,7 @@ async def build_in(
     )
     clock: Callable[[], datetime] = lambda: datetime.now(UTC)  # noqa: E731
     parts = BuilderParts(
-        "w1", site, detection, None, lambda: checks, rig.store, lambda event: None, clock
+        "w1", site, detection, None, lambda: checks, rig.store, ignore_change, clock
     )
     builder = HabitatBuilder(parts)
     builder.start("test")

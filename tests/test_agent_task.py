@@ -21,6 +21,7 @@ from orbit.agent.domain.agent_task import (
 )
 from orbit.agent.domain.habitat_proposals import ProposalLanded, ProposalLandedUnsaved
 from orbit.agent.domain.verification import VerificationStep
+from orbit.execution import ignore_change
 from orbit.protocol import AgentExitReason, TaskSpec
 
 STEP = VerificationStep(name="Unit tests", command=("pytest",))
@@ -254,7 +255,7 @@ def test_exiting_while_verifying_or_after_needs_no_new_verification(finish: str)
 
 
 PHASE_STEPS: dict[Phase, Callable[[AgentTask], object]] = {
-    "assigned": lambda agent_task: None,
+    "assigned": ignore_change,
     "working": lambda agent_task: agent_task.get_task(),
     "verifying": lambda agent_task: (agent_task.get_task(), agent_task.claim_done("added it")),
     "done": lambda agent_task: (

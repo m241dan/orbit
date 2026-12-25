@@ -13,6 +13,7 @@ from pytest_benchmark.fixture import BenchmarkFixture
 from orbit.agent.application.log_writer import Overflow
 from orbit.agent.application.outbox import Outbox
 from orbit.agent.domain.storage import StorageSettings
+from orbit.execution import ignore_change
 from orbit.protocol import EventEnvelope, TaskListChanged, TaskSpec, TaskState
 from orbit.telemetry.otel import LogPipeline, OtelTelemetry, otel_telemetry
 
@@ -30,7 +31,7 @@ class _NoLog:
 
 def _outbox() -> Outbox:
     storage = StorageSettings(tool_output_kb=0, session_log_mb=0)
-    overflow = Overflow(cast(Any, None), lambda error: None)
+    overflow = Overflow(cast(Any, None), ignore_change)
     return Outbox(lambda: "a", cast(Any, _NoLog()), storage, overflow)
 
 

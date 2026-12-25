@@ -17,6 +17,7 @@ from orbit.agent.domain.mounts import (
     find_identity_root,
     find_state_layout,
 )
+from orbit.execution import ignore_change
 from orbit.wording import word_error
 
 PRIVATE_FILE = 0o600
@@ -104,7 +105,7 @@ def _copy_form(source: Path, target: Path, form: SeedForm) -> None:
 
 def _copy_database(source: Path, target: Path) -> None:
     for suffix in SQLITE_COMPANIONS:
-        _replace_private(target.with_name(target.name + suffix), lambda copy: None)
+        _replace_private(target.with_name(target.name + suffix), ignore_change)
     _replace_private(target, lambda copy: _write_backup(source, copy))
 
 

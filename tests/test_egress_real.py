@@ -37,7 +37,7 @@ from orbit.agent.domain.turn_specs import ROLE_LABEL, TASK_LABEL
 from orbit.agent.external.mcp_host import McpHost
 from orbit.agent.external.podman_runner import PodmanRunner, RunnerSettings
 from orbit.agent.external.runner_client import RunnerClient
-from orbit.execution import ignore_awaited
+from orbit.execution import ignore_awaited, ignore_change
 from orbit.tracing import AttributeKey, SpanName
 from tests.gateway_images import PYTHON, write_gateway_context
 from tests.real_podman import (
@@ -218,7 +218,7 @@ async def build_curl_image(rig: Rig, context: Path) -> str:
     (context / "Dockerfile").write_text(CURL_DOCKERFILE)
     spec = BuildSpec(str(context), "Dockerfile", None, {TEST_LABEL: rig.run.run_id})
     try:
-        image = await rig.runtime.build(spec, lambda line: None)
+        image = await rig.runtime.build(spec, ignore_change)
     except RuntimeFailed as error:
         pytest.skip(f"the test Podman couldn't build the curl image: {error}")
     rig.images.append(image)

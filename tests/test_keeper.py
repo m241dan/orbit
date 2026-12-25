@@ -667,7 +667,7 @@ async def test_an_open_whose_reread_fails_is_refused_and_lets_go_of_its_lock() -
     store.load_failure = "it can't be read from orbit.db: permission denied"
     keeper, published = keeper_for(store)
     with pytest.raises(Refused, match="permission denied"):
-        await keeper.open("other", lambda record: None)
+        await keeper.open("other", ignore_change)
     assert published.errors == []
     assert keeper.id == "session-1"
     assert store.released == ["other"] and store.locked == set()

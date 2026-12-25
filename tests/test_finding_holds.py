@@ -11,6 +11,7 @@ from orbit.agent.domain.merge_holds import (
     word_unchecked,
 )
 from orbit.agent.domain.verification import CheckSet, VerificationStep
+from orbit.execution import ignore_change
 from orbit.protocol import BUGS_REVIEWER, CODER, Event, MergeHold, Notice, TaskSpec
 from tests.agent_fakes import ROLES, FakeHalt, FakeStore, FakeTree
 
@@ -32,8 +33,8 @@ class Holds:
             self.publish,
             store or FakeStore(),
             FakeHalt(),
-            lambda role: None,
-            lambda name, trigger: None,
+            ignore_change,
+            ignore_change,
         )
         self.holds = MergeHolds((STRESS,), 3, parts)
         self.holds.released = self.release

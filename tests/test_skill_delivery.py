@@ -41,6 +41,10 @@ from tests.session_builders import on_claude, opened, saved, store_with
 from tests.telemetry_helpers import Traced, read_attributes
 
 
+def find_no_process(agent_id: str) -> AgentProcess | None:
+    return None
+
+
 def skill(name: str) -> Skill:
     files = {
         path: SkillFile(text=f"{name}'s {path}", layer=PACKAGE, location=f"/s/{name}/{path}")
@@ -414,7 +418,7 @@ def test_delivery_forgets_a_closed_agents_task_skills() -> None:
 
 def test_delivery_tells_a_role_that_proposes_tasks_the_skills_it_can_give_them() -> None:
     planner = ROLES[PLANNER].model_copy(update={"skills": ()})
-    skills = SkillDelivery(LIBRARY, (), lambda agent_id: None)
+    skills = SkillDelivery(LIBRARY, (), find_no_process)
     assert skills.instructions(planner, None) == f"You are orbit's planner.\n\n{CATALOGUE}"
 
 
@@ -441,7 +445,7 @@ ORBITS = (SkillMapping(paths=("src", "tests"), use=("application", "python", "la
 
 def orbits_delivery() -> SkillDelivery:
     library = SkillLibrary(skills={**LIBRARY.skills, "orbit": skill("orbit")})
-    skills = SkillDelivery(library, ORBITS, lambda agent_id: None)
+    skills = SkillDelivery(library, ORBITS, find_no_process)
     skills.open("agent-1", ("python",))
     return skills
 
@@ -459,7 +463,7 @@ async def test_a_task_naming_a_mapped_skill_reads_the_other_mapped_ones() -> Non
 
 async def test_read_skill_reads_the_skills_the_role_has_at_the_call() -> None:
     roles = [ROLES[CODER].model_copy(update={"skills": ("application",)})]
-    read_skill = SkillDelivery(LIBRARY, (), lambda agent_id: None).tool(lambda: roles[-1], None)
+    read_skill = SkillDelivery(LIBRARY, (), find_no_process).tool(lambda: roles[-1], None)
     roles.append(ROLES[CODER])
     assert await read_skill({"skill": "application", "file": "SKILL.md"}) == Reply(
         "You weren't given the skill application; your skills are code-style, security.",

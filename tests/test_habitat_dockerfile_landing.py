@@ -109,7 +109,7 @@ async def habitat_rebuilds(
         None,
         lambda: (LINT,),
         FakeStore(),
-        lambda event: None,
+        ignore_change,
         lambda: NOW,
         NoTelemetry(),
     )
@@ -148,7 +148,7 @@ async def landing(
         Published(),
         FakeStore(),
         FakeHalt(),
-        lambda role: None,
+        ignore_change,
         ignore_change,
     )
     holds = MergeHolds((), 3, hold_parts)

@@ -76,6 +76,10 @@ class Source:
             self.stopped = True
 
 
+def pick_nothing(event: Event) -> Failed | None:
+    return None
+
+
 async def take_sourced(items: asyncio.Queue[Item | str]) -> str | Failed:
     while True:
         item = await items.get()
@@ -210,7 +214,7 @@ async def test_the_link_moving_reaches_the_ask() -> None:
 
     async def ask(_: Catalog, items: asyncio.Queue[Item]) -> Catalog | Failed:
         connection.move_link(TokenRefused(message="Turned away."))
-        return await wait_for(items, lambda event: None)
+        return await wait_for(items, pick_nothing)
 
     outcome = await exchange(Channel(connection, connection, Greeting(CLIENT, HELLO_ID)), ask)
 
@@ -234,7 +238,7 @@ async def test_the_events_ending_fail_the_wait_with_its_closed_wording(
     items: asyncio.Queue[Item] = asyncio.Queue()
     items.put_nowait(None)
 
-    assert await wait_for(items, lambda event: None, *given) == Failed(closed)
+    assert await wait_for(items, pick_nothing, *given) == Failed(closed)
 
 
 async def test_a_source_item_put_before_the_picked_event_ends_the_wait_as_itself() -> None:

@@ -28,6 +28,7 @@ from orbit.agent.domain.runtimes import CLAUDE, Failure, not_running
 from orbit.agent.domain.sessions import SavedConversation, runtime_changed_message
 from orbit.agent.domain.uploads import AttachedPath
 from orbit.agent.domain.usage_limits import RuntimeStop
+from orbit.execution import ignore_awaited
 from orbit.protocol import (
     BUSY,
     EXPERIMENTER,
@@ -402,14 +403,8 @@ def sharing() -> Sharing:
     async def end(turn: EndedTurn) -> None:
         shared.ended.append(turn)
 
-    async def unsaved() -> None:
-        pass
-
-    def unused() -> None:
-        pass
-
     planner_hooks = seat_hooks_for(save, ended=end)
-    experimenter_hooks = seat_hooks_for(unsaved)
+    experimenter_hooks = seat_hooks_for(ignore_awaited)
     tasks = Tasks(TaskBoard(), events.put)
     planner = PlannerSeat(SeatParts(desk, tasks, events, planner_hooks, lanes))
     experimenter = PlannerSeat(

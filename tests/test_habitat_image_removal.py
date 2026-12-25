@@ -12,7 +12,7 @@ from orbit.agent.application.run_site import RunSite
 from orbit.agent.domain.containers import RUNNER_LABEL, WORKSPACE_LABEL
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.verification import StepFailed
-from orbit.execution import ignore_awaited
+from orbit.execution import ignore_awaited, ignore_change
 from orbit.tracing import NoTelemetry, SpanEventName, SpanName, Telemetry
 from tests.agent_fakes import FakeStore
 from tests.habitat_fakes import (
@@ -58,7 +58,7 @@ async def builder_of(
         None,
         lambda: (LINT,),
         FakeStore(),
-        lambda event: None,
+        ignore_change,
         lambda: datetime(2026, 12, 14, tzinfo=UTC),
         telemetry or NoTelemetry(),
         bootstrap_slices=lambda: bootstrap_slices,
