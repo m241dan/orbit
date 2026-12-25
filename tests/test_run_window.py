@@ -261,7 +261,7 @@ async def test_a_claim_with_strays_reuses_nothing() -> None:
     run_window.see(DONE)
 
     assert await run_window.find_reuse(ticket, LOCAL_ENVIRONMENT) == ReuseStop(
-        "strays", BUILD.command
+        "strays", f"pid {BUILD.pid}"
     )
 
 

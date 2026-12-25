@@ -90,6 +90,26 @@ def test_strays_are_worded_by_command_sorted_cut_and_capped(
     assert word_strays(strays) == words
 
 
+def test_strays_without_a_command_are_named_by_pid() -> None:
+    assert word_strays({ProcessIdentity(1, 1), ProcessIdentity(2, 2)}) == "pid 1, pid 2"
+
+
+def test_strays_with_and_without_a_command_are_each_named() -> None:
+    strays = {ProcessIdentity(3, 1, "make"), ProcessIdentity(7, 1), ProcessIdentity(5, 1)}
+
+    assert word_strays(strays) == "pid 5, pid 7, make"
+
+
+def test_strays_without_a_command_are_sorted_by_pid_as_a_number() -> None:
+    assert word_strays({ProcessIdentity(10, 1), ProcessIdentity(9, 1)}) == "pid 9, pid 10"
+
+
+def test_seven_strays_without_a_command_list_five_pids_and_the_rest_as_a_count() -> None:
+    strays = {ProcessIdentity(pid, 1) for pid in range(7)}
+
+    assert word_strays(strays) == "pid 0, pid 1, pid 2, pid 3, pid 4, and 2 more"
+
+
 @pytest.mark.parametrize(
     ("scan", "scanned"), [(UNSCANNED, False), (frozenset(), True), (frozenset({_SLEEP}), True)]
 )

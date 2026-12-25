@@ -36,13 +36,16 @@ def find_strays(baseline: ProcessScan, now: ProcessScan) -> frozenset[ProcessIde
             return UNSCANNED
 
 
+def word_stray(stray: ProcessIdentity) -> str:
+    if not stray.command:
+        return f"pid {stray.pid}"
+    return keep_head(stray.command, MAX_STRAY_COMMAND, STRAY_COMMAND_CUT)
+
+
 def word_strays(strays: Iterable[ProcessIdentity]) -> str:
-    commands = sorted(stray.command for stray in strays)
-    listed = ", ".join(
-        keep_head(command, MAX_STRAY_COMMAND, STRAY_COMMAND_CUT)
-        for command in commands[:MAX_LISTED_STRAYS]
-    )
-    unlisted = len(commands) - MAX_LISTED_STRAYS
+    ordered = sorted(strays, key=lambda stray: (stray.command, stray.pid, stray.start_ticks))
+    listed = ", ".join(word_stray(stray) for stray in ordered[:MAX_LISTED_STRAYS])
+    unlisted = len(ordered) - MAX_LISTED_STRAYS
     return f"{listed}, and {unlisted} more" if unlisted > 0 else listed
 
 

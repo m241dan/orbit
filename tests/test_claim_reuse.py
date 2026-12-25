@@ -257,7 +257,7 @@ async def test_a_claim_after_a_rejected_call_reuses_the_window_its_start_left() 
 @pytest.mark.parametrize(
     ("live", "stop"),
     [
-        (FakeLiveProcesses(RUNTIME, RUNTIME | {BUILD}), ReuseStop("strays", BUILD.command)),
+        (FakeLiveProcesses(RUNTIME, RUNTIME | {BUILD}), ReuseStop("strays", f"pid {BUILD.pid}")),
         (FakeLiveProcesses(RUNTIME, UNSCANNED), ReuseStop("no_baseline", SCAN_FAILED)),
     ],
     ids=["strays", "unknown"],
