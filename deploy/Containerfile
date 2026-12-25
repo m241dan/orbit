@@ -3,13 +3,11 @@
 #   podman build -f deploy/Containerfile -t orbit .
 # The image holds no credential: Claude's login, the token and the certificates live in volumes.
 #
-# Nine stages:
-# - node: Node.js alone (node:24-bookworm-slim), which toolchain copies Node and npm from and
-#   web-assets builds on.
-# - toolchain: the toolchains agents work with (Python 3.14, git, curl and Node.js LTS from node,
-#   with the system libraries Playwright's headless Chromium needs for the web app's browser
-#   tests, and a pinned, checked podman-remote for the tests that need a real Podman), the source
-#   of Orbit's own habitat.
+# The image Orbit's own agents work in isn't here: .orbit/Containerfile builds it, so a coder can
+# change this file, as only the habitat builder may change that one.
+#
+# Eight stages:
+# - node: Node.js alone (node:24-bookworm-slim), which web-assets builds on.
 # - orbit-tools: the tools orbit brings to any habitat, pinned and checked: the Claude Code and
 #   Kiro CLIs its roles run on, and uv.
 # - bootstrap: the image the planner runs in before its repository's habitat is proven, and the
@@ -37,66 +35,6 @@
 ARG CHAINGUARD_REGISTRY=cgr.dev/chainguard
 
 FROM node:24-bookworm-slim AS node
-
-FROM python:3.14-slim AS toolchain
-
-RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends git curl ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
-
-# Node.js LTS, npm and npx.
-COPY --from=node /usr/local/bin/node /usr/local/bin/node
-COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
-RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
-    && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
-
-# The system libraries Playwright's headless Chromium needs, for the web app's browser tests, from
-# the Playwright web/package.json pins. Only the libraries: the worktree setup fetches the browser
-# itself.
-RUN npm exec --yes -- playwright@1.65.2 install-deps chromium \
-    && rm -rf /var/lib/apt/lists/* /root/.npm
-# The browser goes in web/node_modules rather than a home: a habitat's setup and checks each run in
-# a container of their own, sharing only the checkout.
-ENV PLAYWRIGHT_BROWSERS_PATH=0
-# Five test workers rather than two per CPU: a check has 4 GB, of which five took 3.3 at their
-# peak and six 3.7.
-ENV PYTEST_XDIST_AUTO_NUM_WORKERS=5
-
-# The Python the checks run on: the build uv installs, which uv then makes each worktree's
-# environment on. It ran orbit's unit tests in 269 s where this image's own Python, built with a
-# shared library, took 446 s. It sits where the mapped user a check runs as reads it but can't
-# write, so its library is compiled here: without that every Python process a check starts
-# compiles what it imports of it again, a third of the time importing orbit takes.
-# uv itself is only borrowed for this step: the checks' uv comes with orbit's tools.
-ENV UV_PYTHON_INSTALL_DIR=/opt/python
-ENV UV_PYTHON_PREFERENCE=only-managed
-RUN --mount=type=bind,from=ghcr.io/astral-sh/uv:0.13.0,source=/uv,target=/usr/local/bin/uv \
-    uv python install 3.14 && rm -rf /root/.cache/uv \
-    && { "$(uv python find 3.14)" -m compileall -q /opt/python > /dev/null || true; } \
-    && test -n "$(find /opt/python -name os.cpython-314.pyc)"
-
-# podman-remote, the static build from Podman's releases, for the tests that need a real Podman:
-# pinned at the minor version of the Podman it talks to (the runner's quay.io/podman/stable), and
-# checked against the sha256 pinned here for this machine before it's installed; raise them
-# together with --build-arg.
-ARG PODMAN_REMOTE_VERSION=5.6.2
-ARG PODMAN_REMOTE_SHA256_AMD64=a602b2e0a671f130032bdb2120d02d931d97a400ced1777d3594e49d28d9d50a
-ARG PODMAN_REMOTE_SHA256_ARM64=0fd581e3eca585ca248be1ac254e56688b55387d92efe919bb6833b6db3e825b
-RUN set -eu; \
-    case "$(uname -m)" in \
-        x86_64) arch=amd64; checksum="${PODMAN_REMOTE_SHA256_AMD64}" ;; \
-        aarch64) arch=arm64; checksum="${PODMAN_REMOTE_SHA256_ARM64}" ;; \
-        *) echo "There's no podman-remote for $(uname -m)" >&2; exit 1 ;; \
-    esac; \
-    work="$(mktemp -d)"; \
-    package="podman-remote-static-linux_${arch}.tar.gz"; \
-    curl -fsSL "https://github.com/containers/podman/releases/download/v${PODMAN_REMOTE_VERSION}/${package}" \
-        -o "${work}/${package}"; \
-    echo "${checksum}  ${work}/${package}" | sha256sum -c -; \
-    tar -xzf "${work}/${package}" -C "${work}"; \
-    install -m 755 "${work}/bin/podman-remote-static-linux_${arch}" /usr/local/bin/podman-remote; \
-    rm -rf "${work}"
 
 FROM python:3.14-slim AS orbit-tools
 

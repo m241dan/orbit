@@ -41,6 +41,8 @@
   `request_contract_change` and it makes with `revise_contract`, `contract_revisions` and the
   escalation that meets the change reaching it, and how they're stored and deleted when either
   side's workspace is purged.
+- [Orbit's own habitat](orbits-own.md): `.orbit/Containerfile`, the image Orbit's own agents and
+  checks run in, built apart from the images orbit ships as, and what it holds.
 - [Habitat needs](needs.md): the coder's `needs_habitat`,
   which pauses the work lane until the habitat is proven anew, asks the builder, and reruns the
   task on the work it left.

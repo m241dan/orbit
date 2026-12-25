@@ -1368,7 +1368,7 @@ def test_orbits_habitat_is_its_toolchain_stage(config_dir: Path) -> None:
     root = Path(__file__).parent.parent
     habitat = read_config(str(root), config_dir).habitat
     assert habitat is not None
-    assert habitat.dockerfile == "deploy/Containerfile"
+    assert habitat.dockerfile == ".orbit/Containerfile"
     assert habitat.target == "toolchain"
     assert habitat.allowed_hosts == (
         "cdn.playwright.dev",

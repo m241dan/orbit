@@ -70,9 +70,9 @@ allowed_hosts = ["cdn.playwright.dev"]
 (`habitat.dockerfile: Value error, '../x' isn't a relative path inside the project`), each of
 `allowed_hosts` when it isn't a plain host name of letters, digits, `-` and `.`, with no scheme,
 port or path (`'x.com:443' isn't a host name, without a scheme, port or path`), and an unknown
-key such as `habitat.foo`. Orbit's own file sets `dockerfile = "deploy/Containerfile"`,
+key such as `habitat.foo`. Orbit's own file sets `dockerfile = ".orbit/Containerfile"`,
 `target = "toolchain"`, `allowed_hosts = ["cdn.playwright.dev", "release-assets.githubusercontent.com",
-"storage.googleapis.com"]`, the hosts its build and setup download from beyond the public registries
+"storage.googleapis.com"]` (see [Orbit's own habitat](../habitats/orbits-own.md)), the hosts its build and setup download from beyond the public registries
 (Playwright's CDN, which redirects to `storage.googleapis.com` for Chromium, and where GitHub keeps
 the release files `podman-remote` comes from), and `test_podman = true`.
 
