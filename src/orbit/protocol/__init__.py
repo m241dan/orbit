@@ -77,7 +77,7 @@ from orbit.protocol.commands import (
     Watch,
     command_adapter,
 )
-from orbit.protocol.deprecated import DEPRECATED_MESSAGES
+from orbit.protocol.deprecated import DEPRECATED_MESSAGES, REMOVED_MESSAGES, RemovedMessage
 from orbit.protocol.edits import EditRefusal, edit_refusal, is_orbit_review
 from orbit.protocol.envelope import (
     CONNECTION_EVENTS,
@@ -410,6 +410,7 @@ __all__ = [
     "QUEUED_STATUSES",
     "QUEUED_UNTIL_OWNED",
     "REFUSAL_CODES",
+    "REMOVED_MESSAGES",
     "REVIEWER",
     "REVIEW_ORIGIN",
     "REVIEW_ROLES",
@@ -546,6 +547,7 @@ __all__ = [
     "ReleaseHold",
     "RemoveTask",
     "RemoveWorkspace",
+    "RemovedMessage",
     "RenameSession",
     "ReportShown",
     "ReportSummary",

@@ -48,6 +48,6 @@ which apps skip. For the current version, every definition of its frozen schema 
 today's schema, with every field it had, and no field allows a value its frozen counterpart didn't
 (the values a field lists in `enum` or `const`; a field listing none is unconstrained). For the
 version before it, when supported, every message type of its frozen schema is still in today's
-schema. A message `DEPRECATED_MESSAGES` says was deprecated in a version earlier than the frozen
-one is exempt from these checks, with its examples, as it is due to be removed (see
+schema. A message `DEPRECATED_MESSAGES` or, once removed, `REMOVED_MESSAGES` says was deprecated
+in a version earlier than the frozen one is exempt from these checks, with its examples, as it is due to be removed (see
 [Compatibility](compatibility.md)).

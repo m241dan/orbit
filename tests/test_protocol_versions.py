@@ -1,12 +1,13 @@
 import json
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
 import pytest
-from jsonschema import Draft202012Validator
+from jsonschema import Draft202012Validator, ValidationError
 
-from orbit.protocol.deprecated import DEPRECATED_MESSAGES
+from orbit.protocol.deprecated import DEPRECATED_MESSAGES, REMOVED_MESSAGES, RemovedMessage
+from orbit.protocol.models import _Message
 from orbit.protocol.names import (
     PROTOCOL_VERSION,
     SUPPORTED_PROTOCOL_VERSIONS,
@@ -40,19 +41,37 @@ def load_frozen_commands(version: int) -> list[dict[str, Any]]:
     return commands
 
 
-def list_exempt_names(version: int) -> frozenset[str]:
+def list_exempt_names(
+    version: int,
+    deprecated: Mapping[type[_Message], int] = DEPRECATED_MESSAGES,
+    removed: Iterable[RemovedMessage] = REMOVED_MESSAGES,
+) -> frozenset[str]:
     return frozenset(
-        message.__name__
-        for message, deprecated_in in DEPRECATED_MESSAGES.items()
-        if deprecated_in < version
+        {
+            *(
+                message.__name__
+                for message, deprecated_in in deprecated.items()
+                if deprecated_in < version
+            ),
+            *(message.name for message in removed if message.deprecated_in < version),
+        }
     )
 
 
-def list_exempt_types(version: int) -> frozenset[str]:
+def list_exempt_types(
+    version: int,
+    deprecated: Mapping[type[_Message], int] = DEPRECATED_MESSAGES,
+    removed: Iterable[RemovedMessage] = REMOVED_MESSAGES,
+) -> frozenset[str]:
     return frozenset(
-        str(message.model_fields["type"].default)
-        for message, deprecated_in in DEPRECATED_MESSAGES.items()
-        if deprecated_in < version
+        {
+            *(
+                str(message.model_fields["type"].default)
+                for message, deprecated_in in deprecated.items()
+                if deprecated_in < version
+            ),
+            *(message.type for message in removed if message.deprecated_in < version),
+        }
     )
 
 
@@ -112,6 +131,17 @@ def list_event_examples(version: int) -> list[dict[str, Any]]:
         example
         for example in encoded
         if example["payload"]["type"] not in list_exempt_types(version)
+    ]
+
+
+def list_required_fields(schema: dict[str, Any], message_type: str) -> list[str]:
+    defs = schema["$defs"]
+    return [
+        field
+        for name in list_payload_names(schema, "EventEnvelope")
+        if defs[name]["properties"]["type"]["const"] == message_type
+        for field in defs[name].get("required", [])
+        if field != "type"
     ]
 
 
@@ -226,6 +256,84 @@ def test_a_message_deprecated_before_a_version_is_exempt_from_it() -> None:
     assert "TasksChanged" in list_exempt_names(8)
     assert "tasks_changed" in list_exempt_types(8)
     assert "TasksChanged" not in list_exempt_names(7)
+
+
+def test_a_removed_deprecated_message_stays_exempt_from_versions_after_it() -> None:
+    removed = (RemovedMessage(name="TasksChanged", type="tasks_changed", deprecated_in=7),)
+
+    assert "TasksChanged" in list_exempt_names(8, {}, removed)
+    assert "tasks_changed" in list_exempt_types(8, {}, removed)
+    assert "TasksChanged" not in list_exempt_names(7, {}, removed)
+    assert "tasks_changed" not in list_exempt_types(7, {}, removed)
+
+
+def build_envelope_schema(*names: str) -> dict[str, Any]:
+    def build_envelope(group: tuple[str, ...]) -> dict[str, Any]:
+        return {
+            "properties": {"payload": {"oneOf": [{"$ref": f"#/$defs/{name}"} for name in group]}}
+        }
+
+    return {
+        "$defs": {
+            "CommandEnvelope": build_envelope(names[:1]),
+            "EventEnvelope": build_envelope(names[1:]),
+        }
+    }
+
+
+@pytest.mark.parametrize(
+    ("version", "names"),
+    [(7, {"Attach", "TasksChanged", "TaskListChanged"}), (8, {"Attach", "TaskListChanged"})],
+)
+def test_the_message_names_of_a_version_leave_out_those_deprecated_before_it(
+    version: int, names: set[str]
+) -> None:
+    schema = build_envelope_schema("Attach", "TasksChanged", "TaskListChanged")
+
+    assert list_message_names(schema, version) == names
+
+
+@pytest.mark.parametrize(
+    ("frozen", "today", "changed"),
+    [
+        (
+            {"properties": {"f": {"type": "string"}, "g": {"type": "string"}}},
+            {"properties": {"g": {"type": "string"}}},
+            ["X.f (removed)"],
+        ),
+        ({"enum": ["a"]}, {"enum": ["a", "b"]}, ["X"]),
+        (
+            {"properties": {"f": {"enum": ["a"]}}},
+            {"properties": {"f": {"enum": ["a", "b"]}}},
+            ["X.f"],
+        ),
+        (
+            {"enum": ["a"], "properties": {"f": {"const": 1}}},
+            {"enum": ["a"], "properties": {"f": {"const": 1}, "g": {"type": "string"}}},
+            [],
+        ),
+    ],
+)
+def test_a_definition_reports_each_field_removed_or_widened_and_itself_when_widened(
+    frozen: dict[str, Any], today: dict[str, Any], changed: list[str]
+) -> None:
+    assert list(find_widened_fields("X", frozen, today)) == changed
+
+
+def test_an_event_example_breaking_its_frozen_schema_fails_validation() -> None:
+    schema = load_frozen_schema(PROTOCOL_VERSION)
+    example, field = next(
+        (example, field)
+        for example in list_event_examples(PROTOCOL_VERSION)
+        for field in list_required_fields(schema, example["payload"]["type"])
+    )
+    broken = {
+        **example,
+        "payload": {key: value for key, value in example["payload"].items() if key != field},
+    }
+
+    with pytest.raises(ValidationError):
+        check_event_example(schema, broken)
 
 
 @pytest.mark.parametrize(

@@ -54,7 +54,11 @@ version that deprecated it. A message deprecated in version N stays through vers
 a version N+1 server still has version N apps, and is removed in version N+2.
 `is_due_for_removal` in `orbit.protocol` derives this from `list_supported_versions`: a message
 is due once it was deprecated before every version the server speaks, so widening the supported
-versions keeps it longer. Version 7
+versions keeps it longer. Removing a message moves its entry from `DEPRECATED_MESSAGES` to
+`REMOVED_MESSAGES`, a `RemovedMessage` of its name, wire type and the version that deprecated it,
+which outlives the class, so the frozen files of a version still holding it stay exempt from the
+checks of [The schema](schema.md). Messages removed before version 7, which no frozen file holds,
+have no entry. Version 7
 deprecated one, `TasksChanged`, which goes in version 9: nothing sends it since `TaskListChanged`
 carries only what changed in the task list, and it stays in `Event` so a session's log holding
 one still reads, and a frontend catching up on that log, a version 7 app included, replaces its
