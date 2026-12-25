@@ -38,7 +38,15 @@ READS = ["skills/driving-orbit/scripts/drive.py"]
 
 READS_REFUSAL = "READS isn't a non-empty list of string literals"
 
-FULL_RUN = [sys.executable, "-m", "pytest", "--cov", "--cov-fail-under=100"]
+FULL_RUN = [
+    sys.executable,
+    "-m",
+    "pytest",
+    "-m",
+    "not podman",
+    "--cov",
+    "--cov-fail-under=100",
+]
 
 
 def build_tree(
@@ -519,6 +527,8 @@ PICKED_RUN = [
     sys.executable,
     "-m",
     "pytest",
+    "-m",
+    "not podman",
     "tests/test_a.py",
     "tests/test_b.py",
     "--cov",
@@ -527,20 +537,39 @@ PICKED_RUN = [
 ]
 
 
+PICKED_REPORT = [
+    sys.executable,
+    "-m",
+    "coverage",
+    "report",
+    "--include=src/orbit/a.py,src/orbit/b.py",
+    "--fail-under=100",
+]
+
+
 def test_picked_tests_run_then_coverage_of_exactly_the_changed_sources() -> None:
     run = FakeRun(0, 2)
     assert run_selection(PICKED, run) == 2
-    assert run.commands == [
-        PICKED_RUN,
-        [
-            sys.executable,
-            "-m",
-            "coverage",
-            "report",
-            "--include=src/orbit/a.py,src/orbit/b.py",
-            "--fail-under=100",
-        ],
-    ]
+    assert run.commands == [PICKED_RUN, PICKED_REPORT]
+
+
+@pytest.mark.parametrize("report_code", [0, 2])
+def test_picked_tests_all_deselected_go_on_to_the_coverage_report(report_code: int) -> None:
+    run = FakeRun(5, report_code)
+    assert run_selection(PICKED, run) == report_code
+    assert run.commands == [PICKED_RUN, PICKED_REPORT]
+
+
+def test_picked_tests_all_deselected_with_no_changed_source_pass() -> None:
+    run = FakeRun(5)
+    assert run_selection(RunPicked(PICKED.picked, (), (), 9), run) == 0
+    assert run.commands == [PICKED_RUN]
+
+
+def test_a_full_run_collecting_no_tests_fails_with_pytest_s_code() -> None:
+    run = FakeRun(5)
+    assert run_selection(RunAll("reason"), run) == 5
+    assert run.commands == [FULL_RUN]
 
 
 def test_failing_picked_tests_return_their_code_without_coverage() -> None:
@@ -794,7 +823,7 @@ def test_a_module_with_annotated_reads_is_picked_when_a_path_it_reads_changes(
     run = FakeRun(0)
     assert main({CHANGED_SINCE: tree_id}, project, run) == 0
     assert "tests/test_doc.py: reads docs/x.md" in capsys.readouterr().out.splitlines()
-    assert run.commands[0][3] == "tests/test_doc.py"
+    assert run.commands[0][5] == "tests/test_doc.py"
 
 
 @pytest.mark.parametrize("pattern", ["*/orbit/__main__.py", "__main__.py"])
@@ -813,7 +842,7 @@ def test_a_change_to_only_a_source_coverage_omits_runs_its_tests_without_a_repor
     write_files(project, {"src/orbit/__main__.py": "VALUE = 1\n"})
     run = FakeRun(0, 1)
     assert main({CHANGED_SINCE: tree_id}, project, run) == 0
-    assert [command[3] for command in run.commands] == ["tests/test_main.py"]
+    assert [command[5] for command in run.commands] == ["tests/test_main.py"]
 
 
 @pytest.mark.parametrize(
@@ -856,6 +885,8 @@ def test_a_change_since_a_tree_runs_the_tests_it_affects_and_its_coverage(
         "Affected tests only (1 of 1 modules); verification runs the full suite."
     )
     assert run.commands[0][3:] == [
+        "-m",
+        "not podman",
         "tests/test_rel.py",
         "--cov",
         "--cov-report=",

@@ -46,7 +46,9 @@ The limit of five parameters per function is held by `tests/test_parameter_limit
 `uv run python tools/affected_tests.py` runs the Python tests a change can affect; the unit test
 step runs it, narrowed only in a coder's `run_check`, which passes `ORBIT_CHANGED_SINCE`. Without
 `ORBIT_CHANGED_SINCE`, or with it empty, it prints `Full suite: ORBIT_CHANGED_SINCE isn't set.`
-and runs exactly `pytest --cov --cov-fail-under=100`, the full run verification makes. Given a
+and runs exactly `pytest -m "not podman" --cov --cov-fail-under=100`, the full run verification
+makes. Full or narrowed, it leaves out the tests marked `podman`, which the "Container tests (real
+Podman)" step runs (see [Real-Podman tests](#real-podman-tests)). Given a
 tree id, it takes the changes since that tree (`git diff --name-only` plus the untracked files
 git doesn't ignore), so this runs what your uncommitted changes affect:
 
@@ -72,7 +74,9 @@ can't list the changes, or the imports can't be read (such as a syntax error).
 
 A narrowed run measures coverage only on the changed source files that still exist, with
 `coverage report --include=<them> --fail-under=100` after the picked tests pass, so a changed
-file no picked test runs fails at 0%. A changed file `pyproject.toml`'s
+file no picked test runs fails at 0%. When every picked test is a `podman` one, as when only
+`tests/test_podman_real.py` changed, pytest collects none and exits 5, which a narrowed run counts
+as a pass and goes on to the report; the full run still fails on it. A changed file `pyproject.toml`'s
 `[tool.coverage.run] omit` matches (such as `src/orbit/__main__.py`) is left out, matched by
 coverage's own glob rules against the file's absolute path under the repository root, and when no
 changed source is left the report is skipped; an `omit` that can't be read runs the full suite.

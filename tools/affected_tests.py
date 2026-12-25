@@ -32,6 +32,8 @@ READS = "READS"
 READS_REFUSAL = f"{READS} isn't a non-empty list of string literals"
 PROJECT_CONFIG = "pyproject.toml"
 OMIT = "omit"
+LEAVE_OUT_PODMAN = ("-m", "not podman")
+NO_TESTS_COLLECTED = 5
 
 
 @dataclass(frozen=True)
@@ -695,7 +697,9 @@ def run_selection(selection: Selection, run: Run) -> int:
         case RunPicked():
             return run_picked(selection, run)
         case RunAll():
-            return run([sys.executable, "-m", "pytest", "--cov", "--cov-fail-under=100"])
+            return run(
+                [sys.executable, "-m", "pytest", *LEAVE_OUT_PODMAN, "--cov", "--cov-fail-under=100"]
+            )
         case RunNone():
             return 0
         case _:
@@ -708,14 +712,17 @@ def run_picked(selection: RunPicked, run: Run) -> int:
             sys.executable,
             "-m",
             "pytest",
+            *LEAVE_OUT_PODMAN,
             *(test.path for test in selection.picked),
             "--cov",
             "--cov-report=",
             "--cov-fail-under=0",
         ]
     )
-    if tests_code != 0 or not selection.sources:
+    if tests_code not in (0, NO_TESTS_COLLECTED):
         return tests_code
+    if not selection.sources:
+        return 0
     return run(
         [
             sys.executable,
