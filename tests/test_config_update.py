@@ -207,6 +207,15 @@ def test_an_array_of_tables_gains_the_keys_of_every_example_once_after_its_last_
     )
 
 
+def test_a_key_several_examples_describe_gets_the_first_examples_lines() -> None:
+    text = "[[verification.steps]]\nname = 'Lint'\n"
+    added = '# Its command.\n# command = ["mutmut"]\n# Its set.\n# set = "slow"\n'
+    expected = f"{text}{added}# Whether it narrows.\n# narrows = true\n"
+    assert updated(text, TWO_STEPS) == ConfigUpdate(
+        expected, Additions(keys={"[[verification.steps]]": ("command", "set", "narrows")})
+    )
+
+
 def test_an_array_of_tables_a_file_lacks_gets_every_example_listed_once() -> None:
     assert updated(LIMITS, TWO_STEPS) == ConfigUpdate(
         f"{LIMITS}\n{ADDED}\n\n{TWO_STEPS}", Additions(tables=("[[verification.steps]]",))
