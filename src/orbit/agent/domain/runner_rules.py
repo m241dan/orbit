@@ -29,6 +29,7 @@ from orbit.agent.domain.runner_checks import (
 )
 from orbit.agent.domain.runner_networks import find_run_network_reasons, name_run_network
 from orbit.agent.domain.stray_processes import ProcessIdentity
+from orbit.wording import keep_head
 
 _IMAGE_REFERENCE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/:@-]*")
 
@@ -779,13 +780,15 @@ def build_image_remove_arguments(image: RemovableImage) -> tuple[str, ...]:
 IMAGE_NOT_KNOWN_MESSAGE = "image not known"
 
 
-MAX_COMMAND_LENGTH = 1024
+MAX_COMMAND_LINE_BYTES = 1024
+
+MAX_COMMAND_CHARACTERS = MAX_COMMAND_LINE_BYTES
 
 LIST_PROCESSES = (
     'for stat in /proc/[0-9]*/stat; do [ "$stat" = "/proc/$$/stat" ] ||'
     ' { read -r line < "$stat" && pid="${stat#/proc/}"'
     ' && printf "%s\\n%s\\n" "${pid%/stat}" "$line"'
-    f' && {{ command -p head -c {MAX_COMMAND_LENGTH} < "${{stat%stat}}cmdline"'
+    f' && {{ command -p head -c {MAX_COMMAND_LINE_BYTES} < "${{stat%stat}}cmdline"'
     ' | command -p tr "\\000\\n" "  " || :; } && printf "\\n"; }'
     " 2>/dev/null; done; :"
 )
@@ -794,7 +797,17 @@ LISTING_SHELL = "/bin/sh"
 
 RECORD_LINES = 3
 
-STAT_START_FIELD = 22 - 3
+STAT_START_TIME_FIELD_NUMBER = 22
+
+FIRST_STAT_FIELD_NUMBER = 1
+
+STAT_FIELDS_THROUGH_NAME = 2
+
+STAT_START_INDEX = STAT_START_TIME_FIELD_NUMBER - FIRST_STAT_FIELD_NUMBER - STAT_FIELDS_THROUGH_NAME
+
+MAX_QUOTED_STAT_FIELD = 24
+
+STAT_FIELD_CUT = "…"
 
 MAX_PID = 2**22
 
@@ -828,10 +841,10 @@ def parse_process_stats(output: str) -> frozenset[ProcessIdentity] | StatsUnread
 def _collect_records(
     records: Sequence[ProcessIdentity | StatsUnreadable],
 ) -> frozenset[ProcessIdentity] | StatsUnreadable:
-    refusals = [record for record in records if isinstance(record, StatsUnreadable)]
+    unreadable = [record for record in records if isinstance(record, StatsUnreadable)]
     return (
-        refusals[0]
-        if refusals
+        unreadable[0]
+        if unreadable
         else _check_distinct_pids(
             [record for record in records if isinstance(record, ProcessIdentity)]
         )
@@ -860,29 +873,54 @@ def _parse_record(record: Sequence[str], number: int) -> ProcessIdentity | Stats
     if pid is None:
         return StatsUnreadable(f"line {number} of the process listing isn't a process id")
     identity = _parse_stat(stat, command_line)
-    if identity is None or identity.pid != pid:
-        return StatsUnreadable(
-            f"line {number + 1} of the process listing isn't the stat line of process {pid}"
-        )
+    if isinstance(identity, StatsUnreadable):
+        return _word_unreadable_stat(number + 1, pid, identity.reason)
+    if identity.pid != pid:
+        return _word_unreadable_stat(number + 1, pid, f"it names process {identity.pid}")
     return identity
+
+
+def _word_unreadable_stat(number: int, pid: int, reason: str) -> StatsUnreadable:
+    return StatsUnreadable(
+        f"line {number} of the process listing isn't the stat line of process {pid}: {reason}"
+    )
 
 
 def _split_listing(output: str) -> list[str]:
     return output.removesuffix("\n").split("\n") if output else []
 
 
-def _parse_stat(line: str, command_line: str) -> ProcessIdentity | None:
+def _parse_stat(line: str, command_line: str) -> ProcessIdentity | StatsUnreadable:
     head, closing, tail = line.rpartition(")")
+    if not closing:
+        return StatsUnreadable("it has no ')' closing its name")
     pid_text, _, name = head.partition(" (")
     fields = tail.split()
-    if not closing or len(fields) <= STAT_START_FIELD:
-        return None
-    pid = _parse_bounded(pid_text, 1, MAX_PID)
-    start_ticks = _parse_bounded(fields[STAT_START_FIELD], 0, MAX_START_TICKS)
-    if pid is None or start_ticks is None:
-        return None
+    if len(fields) <= STAT_START_INDEX:
+        return StatsUnreadable(
+            f"it has {len(fields)} fields after its name,"
+            f" too few to reach its start time, field {STAT_START_TIME_FIELD_NUMBER}"
+        )
+    pid = _parse_stat_number("process id", pid_text, 1, MAX_PID)
+    start_ticks = _parse_stat_number("start time", fields[STAT_START_INDEX], 0, MAX_START_TICKS)
+    if isinstance(pid, StatsUnreadable):
+        return pid
+    if isinstance(start_ticks, StatsUnreadable):
+        return start_ticks
     command = command_line.rstrip(" ") or name
-    return ProcessIdentity(pid, start_ticks, command[:MAX_COMMAND_LENGTH])
+    return ProcessIdentity(pid, start_ticks, command[:MAX_COMMAND_CHARACTERS])
+
+
+def _parse_stat_number(
+    field_name: str, text: str, lowest: int, highest: int
+) -> int | StatsUnreadable:
+    number = _parse_bounded(text, lowest, highest)
+    if number is None:
+        quoted = keep_head(text, MAX_QUOTED_STAT_FIELD, STAT_FIELD_CUT)
+        return StatsUnreadable(
+            f"its {field_name} {quoted!r} isn't a whole number from {lowest} to {highest}"
+        )
+    return number
 
 
 def _parse_bounded(text: str, lowest: int, highest: int) -> int | None:

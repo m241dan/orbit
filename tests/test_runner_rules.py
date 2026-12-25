@@ -40,7 +40,8 @@ from orbit.agent.domain.runner_rules import (
     LAST_MAPPED_ID,
     LIST_PROCESSES,
     MAPPED_ID,
-    MAX_COMMAND_LENGTH,
+    MAX_COMMAND_CHARACTERS,
+    MAX_COMMAND_LINE_BYTES,
     MAX_PID,
     MAX_POD_SPECS,
     MAX_START_TICKS,
@@ -995,10 +996,10 @@ def test_a_stat_name_with_spaces_and_parentheses_is_the_command_of_an_empty_comm
 
 
 def test_a_command_line_is_cut_to_the_longest_command() -> None:
-    processes = parse_process_stats(listed(stat_line("7"), "x" * (MAX_COMMAND_LENGTH + 5)))
+    processes = parse_process_stats(listed(stat_line("7"), "x" * (MAX_COMMAND_CHARACTERS + 5)))
 
     assert isinstance(processes, frozenset)
-    assert [process.command for process in processes] == ["x" * MAX_COMMAND_LENGTH]
+    assert [process.command for process in processes] == ["x" * MAX_COMMAND_CHARACTERS]
 
 
 def test_parsing_an_empty_listing_gives_no_processes() -> None:
@@ -1011,25 +1012,39 @@ def test_the_bounds_themselves_are_accepted() -> None:
     assert parse_process_stats(output) == frozenset({ProcessIdentity(MAX_PID, MAX_START_TICKS)})
 
 
+NOT_A_PID = f"isn't a whole number from 1 to {MAX_PID}"
+
+NOT_A_START_TIME = f"isn't a whole number from 0 to {MAX_START_TICKS}"
+
+
 @pytest.mark.parametrize(
-    "line",
+    ("line", "reason"),
     [
-        "7 (sleep S 0 0",
-        "7 (sleep) S 0 0",
-        stat_line("seven"),
-        stat_line("0"),
-        stat_line(str(MAX_PID + 1)),
-        stat_line("1" * 30),
-        stat_line("7", start_ticks="-1"),
-        stat_line("7", start_ticks=str(MAX_START_TICKS + 1)),
-        stat_line("\u0667"),
+        ("7 (sleep S 0 0", "it has no ')' closing its name"),
+        (
+            "7 (sleep) S 0 0",
+            "it has 3 fields after its name, too few to reach its start time, field 22",
+        ),
+        (stat_line("seven"), f"its process id 'seven' {NOT_A_PID}"),
+        (stat_line("0"), f"its process id '0' {NOT_A_PID}"),
+        (stat_line(str(MAX_PID + 1)), f"its process id '{MAX_PID + 1}' {NOT_A_PID}"),
+        (stat_line("1" * 30), f"its process id '{'1' * 23}…' {NOT_A_PID}"),
+        (stat_line("7", start_ticks="-1"), f"its start time '-1' {NOT_A_START_TIME}"),
+        (
+            stat_line("7", start_ticks=str(MAX_START_TICKS + 1)),
+            f"its start time '{MAX_START_TICKS + 1}' {NOT_A_START_TIME}",
+        ),
+        (stat_line("7", start_ticks="soon"), f"its start time 'soon' {NOT_A_START_TIME}"),
+        (stat_line("\u0667"), f"its process id '\u0667' {NOT_A_PID}"),
     ],
 )
-def test_a_line_that_isnt_a_stat_line_in_bounds_makes_the_listing_unreadable(line: str) -> None:
+def test_a_line_that_isnt_a_stat_line_in_bounds_makes_the_listing_unreadable_saying_why(
+    line: str, reason: str
+) -> None:
     output = listed(stat_line("1")) + listed(line, tag="7")
 
     assert parse_process_stats(output) == StatsUnreadable(
-        "line 5 of the process listing isn't the stat line of process 7"
+        f"line 5 of the process listing isn't the stat line of process 7: {reason}"
     )
 
 
@@ -1037,7 +1052,7 @@ def test_a_stat_line_of_another_process_than_its_tag_makes_the_listing_unreadabl
     output = listed(stat_line("1")) + listed(stat_line("8"), tag="7")
 
     assert parse_process_stats(output) == StatsUnreadable(
-        "line 5 of the process listing isn't the stat line of process 7"
+        "line 5 of the process listing isn't the stat line of process 7: it names process 8"
     )
 
 
@@ -1207,14 +1222,19 @@ def test_the_listing_script_cuts_a_long_command_line_inside_the_container(
     command: tuple[str, ...],
 ) -> None:
     shell = find_shell(command)
-    sleeper = [sys.executable, "-c", "import time; time.sleep(30)", "x" * MAX_COMMAND_LENGTH * 8]
+    sleeper = [
+        sys.executable,
+        "-c",
+        "import time; time.sleep(30)",
+        "x" * MAX_COMMAND_LINE_BYTES * 8,
+    ]
     with subprocess.Popen(sleeper) as child:
         listing = run_listing(shell, child, os.environ["PATH"])
     processes = parse_process_stats(listing)
 
     assert isinstance(processes, frozenset)
-    assert len(find_raw_command(listing, child.pid).encode()) <= MAX_COMMAND_LENGTH
-    assert len(next(p.command for p in processes if p.pid == child.pid)) <= MAX_COMMAND_LENGTH
+    assert len(find_raw_command(listing, child.pid).encode()) <= MAX_COMMAND_LINE_BYTES
+    assert len(next(p.command for p in processes if p.pid == child.pid)) <= MAX_COMMAND_CHARACTERS
 
 
 BUILD = BuildSpec(

@@ -295,14 +295,14 @@ def _start_check(
     window: CheckWindow, advanced: CheckWindow, call_id: str, step: str
 ) -> CheckWindow:
     ticket = CheckTicket(step, window.starts.get(step, 0))
-    counted = replace(advanced, starts={**window.starts, step: ticket.number + 1})
+    counted_starts = replace(advanced, starts={**window.starts, step: ticket.number + 1})
     if ticket in window.owed:
-        return replace(counted, owed=window.owed - {ticket})
+        return replace(counted_starts, owed=window.owed - {ticket})
     entry = _build_entry(window, call_id, ticket)
     runs = window.held.get(ticket)
     entries = (entry,) if runs is None else _split_entry(entry, runs)
     held = {key: held_runs for key, held_runs in window.held.items() if key != ticket}
-    return replace(counted, entries=(*window.entries, *entries), held=held, cleared_by=None)
+    return replace(counted_starts, entries=(*window.entries, *entries), held=held, cleared_by=None)
 
 
 def _build_entry(window: CheckWindow, call_id: str, ticket: CheckTicket) -> CheckEntry:
@@ -393,7 +393,7 @@ class _Conditions:
 def count_reusable_steps(
     window: CheckWindow, picked: Sequence[VerificationStep], tree_now: Tree, environment: str
 ) -> ReuseOutcome:
-    """How many leading steps of ``picked``, which must be in the order verification runs them,
+    """The number of leading steps of ``picked``, which must be in the order verification runs them,
     may count as passed without running, and why no more may; none while a foreign call is in
     flight."""
     if not picked:

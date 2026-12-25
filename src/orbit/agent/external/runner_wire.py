@@ -24,7 +24,7 @@ from orbit.agent.domain.containers import (
 )
 from orbit.agent.domain.hosts import HIGHEST_PORT
 from orbit.agent.domain.runner_rules import (
-    MAX_COMMAND_LENGTH,
+    MAX_COMMAND_CHARACTERS,
     MAX_PID,
     MAX_START_TICKS,
     check_signal,
@@ -225,7 +225,7 @@ class ContainersFrame(_Closed):
 class WireProcess(_Closed):
     pid: Annotated[int, Field(ge=1, le=MAX_PID)]
     start_ticks: Annotated[int, Field(ge=0, le=MAX_START_TICKS)]
-    command: Annotated[str, Field(max_length=MAX_COMMAND_LENGTH)] = ""
+    command: Annotated[str, Field(max_length=MAX_COMMAND_CHARACTERS)] = ""
 
 
 class ProcessesFrame(_Closed):

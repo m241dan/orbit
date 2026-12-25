@@ -23,7 +23,7 @@ ProcessScan = frozenset[ProcessIdentity] | Unscanned
 
 MAX_LISTED_STRAYS = 5
 
-MAX_STRAY_COMMAND = 80
+MAX_STRAY_COMMAND_LENGTH = 80
 
 STRAY_COMMAND_CUT = "…"
 
@@ -39,7 +39,7 @@ def find_strays(baseline: ProcessScan, now: ProcessScan) -> frozenset[ProcessIde
 def word_stray(stray: ProcessIdentity) -> str:
     if not stray.command:
         return f"pid {stray.pid}"
-    return keep_head(stray.command, MAX_STRAY_COMMAND, STRAY_COMMAND_CUT)
+    return keep_head(stray.command, MAX_STRAY_COMMAND_LENGTH, STRAY_COMMAND_CUT)
 
 
 def word_strays(strays: Iterable[ProcessIdentity]) -> str:

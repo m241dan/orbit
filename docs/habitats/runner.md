@@ -192,14 +192,14 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   `podman exec <id> /bin/sh -c <script>`, `runner_rules`' `LIST_PROCESSES`, which prints, for
   each process but its own shell, a record of three lines: its pid, taken from its `/proc` path
   with the shell's builtins, its `/proc/<pid>/stat` line, read with the builtins too, and its
-  `/proc/<pid>/cmdline`, cut to its first 1024 bytes (`MAX_COMMAND_LENGTH`) by `head -c` inside
+  `/proc/<pid>/cmdline`, cut to its first 1024 bytes (`MAX_COMMAND_LINE_BYTES`) by `head -c` inside
   the container, so an agent's processes with huge argument lists can't swell the listing, and
   the NUL-separated arguments turned into spaces by `tr` (newlines too, so the command line
   stays one line). `head` and `tr` are the only outside programs it runs, and it runs them as
   `command -p head` and `command -p tr`, from the system's default path rather than a `PATH` an
   agent may have put its own ahead on; `sh` is named by its full path for the same reason. The
   runner decodes the output replacing bytes that aren't UTF-8, as a cut through a character
-  leaves, and the parser cuts the command to 1024 characters again. A process gone
+  leaves, and the parser cuts the command to 1024 characters (`MAX_COMMAND_CHARACTERS`) again. A process gone
   mid-listing is left out, and one whose command line can't be read gets an empty one. The
   command is that command line, or, when it's empty, as for a kernel thread or a zombie, the
   stat line's command name. An answer without `command`, from an older runner, reads as an
@@ -210,7 +210,9 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   listing that isn't whole records of three lines, a record whose first line isn't a pid, or one
   whose stat line isn't a stat line of that pid, as a process whose name holds a newline would
   print, or two records of one pid, fails the request rather than leave a process out, as does
-  a container that has stopped. So a forged command line can garble only its own record's
+  a container that has stopped. A stat line that fails names its own reason: no `)` closing its
+  name, too few fields to reach its start time, field 22, a process id or start time that isn't
+  a whole number in bounds, or another process's pid. So a forged command line can garble only its own record's
   command, and never hide a process or change another process's command without failing the
   listing. It can still add a record of a pid no process has, which only makes check reuse find
   a stray and refuse.

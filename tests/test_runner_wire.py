@@ -5,7 +5,7 @@ from pydantic import ValidationError
 
 from orbit.agent.application.ports import ContainerInfo
 from orbit.agent.domain.containers import BindMount, RunNetwork
-from orbit.agent.domain.runner_rules import MAX_COMMAND_LENGTH
+from orbit.agent.domain.runner_rules import MAX_COMMAND_CHARACTERS
 from orbit.agent.external.runner_wire import (
     AddSliceRequest,
     BuildRequest,
@@ -331,7 +331,7 @@ def test_a_process_without_a_command_reads_as_having_an_empty_one() -> None:
 
 
 def test_a_command_of_the_longest_length_is_accepted() -> None:
-    process = WireProcess(pid=1, start_ticks=5, command="x" * MAX_COMMAND_LENGTH)
+    process = WireProcess(pid=1, start_ticks=5, command="x" * MAX_COMMAND_CHARACTERS)
 
     assert parse_runner_frame(encode_frame(ProcessesFrame(processes=(process,)))) == (
         ProcessesFrame(processes=(process,))
