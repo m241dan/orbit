@@ -93,7 +93,7 @@ class Reach:
     changed_modules: tuple[str, ...]
     importers: Mapping[str, frozenset[str]]
     readers: Mapping[str, frozenset[str]]
-    is_source_changed: bool
+    is_child_code_changed: bool
     spawners: frozenset[str]
 
 
@@ -122,6 +122,12 @@ def is_under(path: str, root: str) -> bool:
 
 def is_python_source(path: str) -> bool:
     return is_under(path, "src") and path.endswith(".py")
+
+
+def is_child_code(path: str) -> bool:
+    module = module_for_path(path)
+    is_test_helper = module is not None and is_under(path, "tests") and not is_test_module(module)
+    return is_python_source(path) or is_test_helper
 
 
 def is_read(path: str, globs: Iterable[str]) -> bool:
@@ -282,7 +288,7 @@ def build_reach(changes: Changes, tree: TestTree, dependencies: Edges) -> Reach:
             module: walk_edges(importers, frozenset({module})) for module in changed_modules
         },
         readers={path: find_readers(path, tree, importers) for path in sorted(changes.paths)},
-        is_source_changed=any(is_python_source(path) for path in changes.paths),
+        is_child_code_changed=any(is_child_code(path) for path in changes.paths),
         spawners=tree.spawners,
     )
 
@@ -314,7 +320,7 @@ def word_driver(test: str, reach: Reach) -> str | None:
 
 
 def word_spawner(test: str, reach: Reach) -> str | None:
-    is_spawning = test in reach.spawners and reach.is_source_changed
+    is_spawning = test in reach.spawners and reach.is_child_code_changed
     return "starts a Python subprocess" if is_spawning else None
 
 

@@ -167,7 +167,14 @@ def test_the_driving_skill_test_is_picked_when_drive_py_reaches_a_changed_module
 
 
 SPAWNING_TREE = build_tree(
-    {"tests.test_spawn": frozenset(), "tests.test_plain": frozenset(), "orbit.a": frozenset()},
+    {
+        "tests.test_spawn": frozenset(),
+        "tests.test_plain": frozenset({"tests.helper"}),
+        "tests.helper": frozenset(),
+        "tests.fake_script": frozenset(),
+        "orbit.a": frozenset(),
+    },
+    reads={"tests.test_plain": ("docs/read.md",)},
     spawners=frozenset({"tests.test_spawn"}),
 )
 
@@ -181,6 +188,25 @@ def test_every_spawner_is_picked_when_a_python_source_changes() -> None:
 def test_no_spawner_is_picked_when_only_a_test_changes() -> None:
     assert find_picked(pick_tests(change("tests/test_plain.py"), SPAWNING_TREE)) == {
         "tests/test_plain.py": ("changed",)
+    }
+
+
+def test_every_spawner_is_picked_when_a_script_under_tests_changes() -> None:
+    assert find_picked(pick_tests(change("tests/fake_script.py"), SPAWNING_TREE)) == {
+        "tests/test_spawn.py": ("starts a Python subprocess",)
+    }
+
+
+def test_a_changed_test_helper_picks_its_importers_and_every_spawner() -> None:
+    assert find_picked(pick_tests(change("tests/helper.py"), SPAWNING_TREE)) == {
+        "tests/test_plain.py": ("imports tests.helper",),
+        "tests/test_spawn.py": ("starts a Python subprocess",),
+    }
+
+
+def test_no_spawner_is_picked_when_only_a_file_a_test_reads_changes() -> None:
+    assert find_picked(pick_tests(change("docs/read.md"), SPAWNING_TREE)) == {
+        "tests/test_plain.py": ("reads docs/read.md",)
     }
 
 
@@ -422,6 +448,11 @@ def test_this_repository_s_tree_has_its_driver_conftest_spawner_and_reads() -> N
     assert "tests.test_acp_client" in tree.spawners
     assert "tests.test_affected_tests" in tree.test_modules
     assert tree.reads["tests.protocol_docs"] == ("docs/protocol/*.md",)
+
+
+def test_this_repository_s_tests_running_a_changed_fake_script_are_picked() -> None:
+    picked = find_picked(pick_tests(change("tests/fake_claude.py"), read_tree(ROOT)))
+    assert picked["tests/test_claude_cli.py"] == ("starts a Python subprocess",)
 
 
 def write_files(root: Path, files: Mapping[str, str]) -> Path:
