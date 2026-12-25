@@ -259,6 +259,19 @@ async def test_a_copy_that_fails_leaves_no_temporary_file(
     ]
 
 
+async def test_a_database_copy_that_fails_partway_leaves_no_temporary_file(
+    state: Path, own_home: Path
+) -> None:
+    wal = own_home / ".local" / "share" / "kiro-cli" / "data.sqlite3-wal"
+    wal.chmod(0)
+
+    with pytest.raises(IdentityStateFailed, match="orbit-agent's kiro state"):
+        await IdentityHomes(state, own_home).prepare("orbit-agent", "kiro")
+
+    database = state / "homes" / "orbit-agent" / "kiro" / "kiro-cli-db"
+    assert sorted(path.name for path in database.iterdir()) == sorted(KIRO_FILES[1:])
+
+
 async def test_a_failure_with_no_code_fails_with_its_message(
     state: Path, own_home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

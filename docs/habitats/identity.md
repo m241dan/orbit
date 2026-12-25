@@ -81,7 +81,8 @@ working:
   your Kiro is writing it. The state's own `-wal` and `-shm` are emptied before the copy
   replaces its database, so a stale log is never applied to it.
 
-Every file is copied to a temporary file and then replaced whole, so a copy that fails, or one
+Every file is copied to an owner-only temporary file beside it and then replaced whole, through
+`whole_files.replacing` (Kiro's database through `sqlite_backup.copy_to`), so a copy that fails, or one
 racing another, never leaves half a login. Once every seed is copied, `prepare` makes an empty
 `.seeded` file in the runtime's state, beside what's bound and never bound itself; from then on
 nothing is copied again, even if yours changes. A seeding that fails partway leaves no
