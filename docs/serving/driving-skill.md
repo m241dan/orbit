@@ -50,7 +50,8 @@ found, how a watch follows a session and ends, what `idle` and `check` conclude 
 exit code, where `log` says older events begin, which argument sets are wrong usage, and its exit
 codes are Domain rules in
 `orbit.headless.drive_progress`, inside the package, where the import contracts and unit tests
-reach them. A watch is a frozen `Watch` value, and `take_event` gives the next one for each event,
+reach them. A watch is a frozen `Watch` value, whose `waiting` is `unattended` until something waits for
+the owner and `waiting` from then on, and `step_watch` gives the next one for each event,
 with the lines it says and whether the session started or stopped working or something began to
 wait for the owner; `drive.py` keeps the workflow, replacing the watch, printing and timing. A
 paused session is worded as `orbit status` words it, through the protocol's `word_pause`

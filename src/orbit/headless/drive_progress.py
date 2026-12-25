@@ -254,15 +254,17 @@ def list_state(snapshot: Snapshot) -> Iterator[str]:
 
 
 type Move = Literal["moved", "still"]
+type Waiting = Literal["waiting", "unattended"]
 
 
 @dataclass(frozen=True)
 class Watch:
     """A session followed as events come: ``session`` as last heard, ``waiting`` whether
-    something in it has waited for the owner, and the ``teller`` that words its events."""
+    something in it has waited for the owner, which stays once it has, and the ``teller`` that
+    words its events."""
 
     session: SessionSummary
-    waiting: bool = False
+    waiting: Waiting = "unattended"
     teller: Teller = field(default_factory=Teller)
 
     @property
@@ -280,27 +282,27 @@ class WatchStep:
     move: Move
 
 
-def take_event(watch: Watch, event: Event) -> WatchStep:
-    after, lines = apply_event(watch, event)
+def step_watch(watch: Watch, event: Event) -> WatchStep:
+    after, lines = advance_watch(watch, event)
     moved = (after.working, after.waiting) != (watch.working, watch.waiting)
     return WatchStep(after, lines, "moved" if moved else "still")
 
 
-def apply_event(watch: Watch, event: Event) -> tuple[Watch, tuple[str, ...]]:
+def advance_watch(watch: Watch, event: Event) -> tuple[Watch, tuple[str, ...]]:
     match event:
         case Snapshot():
-            return open_watch(watch, event)
+            return learn_snapshot(watch, event)
         case Catalog():
             return replace(watch, session=find_listed(event, watch.session)), ()
         case SessionStateChanged():
             return replace(watch, session=with_state(watch.session, event)), ()
         case _:
             teller, lines = watch.teller.tell(event)
-            waiting = watch.waiting or is_for_owner(event)
+            waiting = "waiting" if is_for_owner(event) else watch.waiting
             return replace(watch, waiting=waiting, teller=teller), lines
 
 
-def open_watch(watch: Watch, snapshot: Snapshot) -> tuple[Watch, tuple[str, ...]]:
+def learn_snapshot(watch: Watch, snapshot: Snapshot) -> tuple[Watch, tuple[str, ...]]:
     lines = list_waiting(snapshot)
-    waiting = watch.waiting or bool(lines)
+    waiting = "waiting" if lines else watch.waiting
     return replace(watch, waiting=waiting, teller=watch.teller.learn(snapshot)), lines

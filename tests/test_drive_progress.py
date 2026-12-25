@@ -1,4 +1,3 @@
-from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
@@ -23,7 +22,7 @@ from orbit.headless.drive_progress import (
     list_state,
     list_waiting,
     list_working,
-    take_event,
+    step_watch,
     tell_all,
     word_event,
     word_older,
@@ -270,10 +269,10 @@ def test_telling_nothing_says_nothing() -> None:
     assert tell_all(Teller(), ()) == ()
 
 
-def test_opening_a_watch_says_what_already_waits_and_keeps_it_waiting() -> None:
-    step = take_event(Watch(IDLE), snapshot().model_copy(update={"tool_calls": (HELD,)}))
-    assert step == WatchStep(
-        replace(step.watch, waiting=True),
+def test_learning_a_snapshot_says_what_already_waits_and_keeps_it_waiting() -> None:
+    step = step_watch(Watch(IDLE), snapshot().model_copy(update={"tool_calls": (HELD,)}))
+    assert (step.watch.waiting, step.lines, step.move) == (
+        "waiting",
         ("WAITS FOR THE OWNER tool-call 3: coder wants git's push with {}",),
         "moved",
     )
@@ -282,36 +281,45 @@ def test_opening_a_watch_says_what_already_waits_and_keeps_it_waiting() -> None:
 def test_a_watch_takes_its_session_fresh_from_a_catalog_and_moves_once_it_works() -> None:
     running = IDLE.model_copy(update={"state": "running"})
     listed = serve(PROJECT.model_copy(update={"sessions": (running,)}))
-    assert take_event(Watch(IDLE), listed) == WatchStep(Watch(running), (), "moved")
+    assert step_watch(Watch(IDLE), listed) == WatchStep(Watch(running), (), "moved")
 
 
 def test_a_session_starting_to_work_moves_the_watch() -> None:
-    step = take_event(Watch(IDLE), paused(None))
-    assert (step.watch.working, step.lines, step.move) == (True, (), "moved")
+    step = step_watch(Watch(IDLE), paused(None))
+    assert (step.watch.working, step.watch.waiting, step.lines, step.move) == (
+        True,
+        "unattended",
+        (),
+        "moved",
+    )
 
 
 def test_a_session_state_that_leaves_it_working_moves_nothing() -> None:
     running = IDLE.model_copy(update={"state": "running"})
-    assert take_event(Watch(running), paused(None)).move == "still"
+    assert step_watch(Watch(running), paused(None)).move == "still"
 
 
 def test_an_event_for_the_owner_moves_the_watch_and_says_what_waits() -> None:
-    step = take_event(Watch(IDLE), HELD)
+    step = step_watch(Watch(IDLE), HELD)
     assert step == WatchStep(
-        Watch(IDLE, waiting=True),
+        Watch(IDLE, waiting="waiting"),
         ("WAITS FOR THE OWNER tool-call 3: coder wants git's push with {}",),
         "moved",
     )
 
 
 def test_a_watch_stays_waiting_after_later_events() -> None:
-    waiting = take_event(Watch(IDLE), ASKED).watch
-    step = take_event(waiting, Notice(message="Resumed."))
-    assert (step.watch.waiting, step.lines, step.move) == (True, ("notice: Resumed.",), "still")
+    waiting = step_watch(Watch(IDLE), ASKED).watch
+    step = step_watch(waiting, Notice(message="Resumed."))
+    assert (step.watch.waiting, step.lines, step.move) == (
+        "waiting",
+        ("notice: Resumed.",),
+        "still",
+    )
 
 
 def test_an_event_that_changes_nothing_says_its_line_without_moving() -> None:
-    step = take_event(Watch(IDLE), AgentStarted(agent_id="p", role=PLANNER, task_id="plan"))
+    step = step_watch(Watch(IDLE), AgentStarted(agent_id="p", role=PLANNER, task_id="plan"))
     assert step == WatchStep(Watch(IDLE, teller=Teller(roles={"p": PLANNER})), (), "still")
 
 

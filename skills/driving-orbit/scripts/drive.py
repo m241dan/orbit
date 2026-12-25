@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from functools import partial
 from pathlib import Path
+from typing import Literal
 
 from orbit import __version__
 from orbit.agent.api import resolve_config_dir, resolve_state_dir
@@ -36,7 +37,7 @@ from orbit.headless.drive_progress import (
     find_usage_problem,
     list_state,
     list_working,
-    take_event,
+    step_watch,
     tell_all,
     word_older,
     word_session,
@@ -199,12 +200,11 @@ class Watcher:
         self.watch = watch
         self._say = say
 
-    def take(self, event: Event) -> bool | None:
-        """``True`` once the session starts or stops working or something waits for the owner."""
-        step = take_event(self.watch, event)
+    def take(self, event: Event) -> Literal["moved"] | None:
+        step = step_watch(self.watch, event)
         self.watch = step.watch
         say_lines(self._say, step.lines)
-        return True if step.move == "moved" else None
+        return step.move if step.move == "moved" else None
 
 
 async def watch_session(run: Run, place: Place, items: asyncio.Queue[Item]) -> Exit | Failed:
@@ -217,7 +217,7 @@ async def watch_session(run: Run, place: Place, items: asyncio.Queue[Item]) -> E
     watcher.take(opened)
     clock = asyncio.get_running_loop().time
     end = clock() + run.args.minutes * 60
-    while not watcher.watch.waiting:
+    while watcher.watch.waiting == "unattended":
         left = end - clock()
         wait = left if watcher.watch.working else min(left, run.args.quiet)
         try:
