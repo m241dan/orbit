@@ -8,9 +8,9 @@ from orbit.agent.domain.tool_arguments import read_text
 from orbit.agent.domain.tools import COMPLETE_TASK, PROPOSE_HABITAT
 from orbit.agent.domain.verification import (
     VerificationStep,
-    describe_kill,
     fix_prompt,
     step_list,
+    word_kill,
 )
 from orbit.protocol import AgentExitReason, TaskSpec
 
@@ -57,7 +57,7 @@ def visible_steps(
     return tuple(steps) if verify else ()
 
 
-def unknown_step(names: Sequence[str]) -> str:
+def word_unknown_step(names: Sequence[str]) -> str:
     return f"No step by that name; the steps are: {step_list(names)}."
 
 
@@ -194,7 +194,7 @@ class AgentTask:
 
     def fail_killed(self, step: VerificationStep) -> str:
         self.phase = "fallback"
-        return f"{describe_kill(step)}; the task is marked failed and your work is kept. {STOP}"
+        return f"{word_kill(step)}; the task is marked failed and your work is kept. {STOP}"
 
     def exited(self, reason: AgentExitReason) -> ExitOutcome:
         self.alive = False

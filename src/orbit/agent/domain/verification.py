@@ -350,11 +350,17 @@ def failure_reason(step: VerificationStep, output: str, rebased: bool = False) -
     return reason, failure_report(step, output)
 
 
-def check_reply(step: VerificationStep, passed: bool, output: str) -> str:
-    if not passed:
-        return f"{step.name}: failed\n\n{trim_output(output)}"
-    last = output.strip().rsplit("\n", 1)[-1].strip()
-    return f"{step.name}: passed" + (f" ({last})" if last else "")
+def word_step_reply(step: VerificationStep, outcome: StepOutcome) -> str:
+    match outcome:
+        case StepKilled():
+            return word_kill(step)
+        case StepPassed(output=output):
+            last = output.strip().rsplit("\n", 1)[-1].strip()
+            return f"{step.name}: passed" + (f" ({last})" if last else "")
+        case StepFailed(output=output):
+            return f"{step.name}: failed\n\n{trim_output(output)}"
+        case _:
+            assert_never(outcome)
 
 
 def word_not_called_for(step: VerificationStep) -> str:
@@ -384,17 +390,9 @@ def word_pass_reply(steps: Sequence[VerificationStep], outcomes: Sequence[StepOu
 
 
 def _word_pass_step(step: VerificationStep, outcome: StepOutcome | None) -> str:
-    match outcome:
-        case None:
-            return f"{step.name}: not run"
-        case StepKilled():
-            return describe_kill(step)
-        case StepPassed(output=output):
-            return check_reply(step, True, output)
-        case StepFailed(output=output):
-            return check_reply(step, False, output)
-        case _:
-            assert_never(outcome)
+    if outcome is None:
+        return f"{step.name}: not run"
+    return word_step_reply(step, outcome)
 
 
 KILL_RETRIES = 2
@@ -408,20 +406,20 @@ class Killed:
 
     @property
     def reason(self) -> str:
-        return describe_kill(self.step)
+        return word_kill(self.step)
 
 
 def can_raise_triggers(found: tuple[VerificationStep, str] | Killed | None) -> bool:
     return not isinstance(found, Killed)
 
 
-def describe_kill(step: VerificationStep) -> str:
+def word_kill(step: VerificationStep) -> str:
     return f"{step.name} was killed, likely out of memory"
 
 
-def describe_retry(step: VerificationStep, retry: int) -> str:
+def word_retry(step: VerificationStep, retry: int) -> str:
     return (
-        f"{describe_kill(step)}; it runs again once no other check runs"
+        f"{word_kill(step)}; it runs again once no other check runs"
         f" (retry {retry} of {KILL_RETRIES})."
     )
 

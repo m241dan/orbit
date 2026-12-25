@@ -19,8 +19,9 @@ from orbit.agent.domain.verification import (
     StepOutcome,
     StepPassed,
     VerificationStep,
-    describe_kill,
+    word_kill,
     word_pass_reply,
+    word_step_reply,
 )
 from orbit.protocol import Event, TaskSpec, TurnEndReason
 from tests.agent_fakes import (
@@ -261,12 +262,25 @@ async def test_a_pass_without_steps_configured_is_refused_as_a_single_check_is()
         ((), "Quick: not run\n\nUnit: not run"),
         ((StepPassed("ok\n3 passed"),), "Quick: passed (3 passed)\n\nUnit: not run"),
         ((StepFailed("boom"),), "Quick: failed\n\nboom\n\nUnit: not run"),
-        ((StepKilled(""),), f"{describe_kill(QUICK)}\n\nUnit: not run"),
+        ((StepKilled(""),), f"{word_kill(QUICK)}\n\nUnit: not run"),
         ((StepPassed(""), StepPassed("done")), "Quick: passed\n\nUnit: passed (done)"),
     ],
 )
 def test_a_pass_reply_words_each_step_in_order(outcomes: Sequence[StepOutcome], reply: str) -> None:
     assert word_pass_reply((QUICK, UNIT), outcomes) == reply
+
+
+@pytest.mark.parametrize(
+    "outcome", [StepPassed("ok\n3 passed"), StepPassed(""), StepFailed("boom"), StepKilled("")]
+)
+async def test_a_single_step_check_and_a_pass_word_the_same_outcome_alike(
+    outcome: StepOutcome,
+) -> None:
+    answers = await run_passes(
+        Steps(*[outcome] * 9), ["src/a.py"], {"step": "Quick"}, {}, setup=Setup(checks=(QUICK,))
+    )
+    [(single, _), (whole, _)] = answers.replies
+    assert single == whole == word_step_reply(QUICK, outcome)
 
 
 def test_a_pass_reply_with_no_steps_says_none_is_needed() -> None:

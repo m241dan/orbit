@@ -16,8 +16,8 @@ from orbit.agent.domain.agent_task import (
     TaskEnd,
     choose_task_end,
     task_brief,
-    unknown_step,
     visible_steps,
+    word_unknown_step,
 )
 from orbit.agent.domain.habitat_proposals import ProposalLanded, ProposalLandedUnsaved
 from orbit.agent.domain.verification import VerificationStep
@@ -515,7 +515,7 @@ def test_the_refusals_for_what_orbit_isnt_offering() -> None:
 
 
 def test_an_unknown_step_is_refused_with_the_steps_there_are() -> None:
-    assert unknown_step(("Ruff lint", "Unit tests")) == (
+    assert word_unknown_step(("Ruff lint", "Unit tests")) == (
         "No step by that name; the steps are: `Ruff lint`, `Unit tests`."
     )
 

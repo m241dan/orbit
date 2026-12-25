@@ -15,8 +15,8 @@ from orbit.agent.domain.verification import (
     StepFailed,
     StepKilled,
     VerificationStep,
-    describe_kill,
-    describe_retry,
+    word_kill,
+    word_retry,
 )
 from orbit.protocol import Event, Notice
 from orbit.protocol.habitats import HABITAT_NOT_READY, word_work_refusal
@@ -89,14 +89,14 @@ async def test_a_setup_is_refused_while_the_habitat_was_never_proven() -> None:
 
 async def test_a_killed_setup_runs_again_for_the_tree_and_once_for_a_copy() -> None:
     trees = Trees(PlacedSteps({"setup": StepKilled("")}))
-    assert await trees.runners.tree(SETUP, TREE) == describe_kill(STEP)
+    assert await trees.runners.tree(SETUP, TREE) == word_kill(STEP)
     assert len(trees.steps.runs) == KILL_RETRIES + 1
     assert trees.events == [
-        Notice(message=describe_retry(STEP, retry)) for retry in range(1, KILL_RETRIES + 1)
+        Notice(message=word_retry(STEP, retry)) for retry in range(1, KILL_RETRIES + 1)
     ]
 
     trees.steps.runs.clear()
-    assert await trees.runners.copy(SETUP, TREE) == describe_kill(STEP)
+    assert await trees.runners.copy(SETUP, TREE) == word_kill(STEP)
     assert len(trees.steps.runs) == 1
 
 

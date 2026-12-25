@@ -34,8 +34,8 @@ from orbit.agent.domain.agent_task import (
     CallRefused,
     choose_task_end,
     read_give_up_reason,
-    unknown_step,
     visible_steps,
+    word_unknown_step,
 )
 from orbit.agent.domain.agents import Agent, bootstrap_prompt
 from orbit.agent.domain.board import TaskBoard
@@ -109,13 +109,11 @@ from orbit.agent.domain.verification import (
     CHECK_INTERRUPTED,
     FixTarget,
     Killed,
-    StepKilled,
     StepPassed,
     VerificationStep,
-    check_reply,
-    describe_kill,
     word_not_called_for,
     word_pass_reply,
+    word_step_reply,
 )
 from orbit.execution.cancelling import cancelling, stop
 from orbit.execution.crew import Crew
@@ -580,7 +578,7 @@ class AgentRun:
         if not steps:
             return NO_STEPS
         if step_name is not None and step_name not in steps:
-            return unknown_step(tuple(steps))
+            return word_unknown_step(tuple(steps))
         return self._work.request_check()
 
     async def _answer_pass(self, ticket: CheckTicket) -> Reply:
@@ -625,11 +623,8 @@ class AgentRun:
         if isinstance(checked, _NotCalledFor):
             self._run_window.retire(ticket)
             return Reply(word_not_called_for(step))
-        outcome = checked.outcome
         self._run_window.record(ticket, _check_run(step, checked, self._image))
-        if isinstance(outcome, StepKilled):
-            return Reply(describe_kill(step))
-        return Reply(check_reply(step, isinstance(outcome, StepPassed), outcome.output))
+        return Reply(word_step_reply(step, checked.outcome))
 
     def _refuse_check(self, ticket: CheckTicket, message: str) -> Reply:
         self._run_window.retire(ticket)

@@ -46,13 +46,13 @@ from orbit.agent.domain.verification import (
     StepReport,
     VerificationStep,
     choose_changed_since,
-    describe_retry,
     find_comparable_trees,
     is_picking_by_changes,
     may_change_files,
     pick_steps,
     show_status,
     skip_reason,
+    word_retry,
 )
 from orbit.execution import ignore_change
 from orbit.protocol import (
@@ -196,7 +196,7 @@ def retry_kills(run_step: RunStep, alone: Alone, publish: Publish) -> RunStep:
     ) -> StepOutcome:
         if not isinstance(outcome, StepKilled) or retry > KILL_RETRIES:
             return outcome
-        await publish(Notice(message=describe_retry(step, retry)))
+        await publish(Notice(message=word_retry(step, retry)))
         async with alone():
             again = await run_step(step, root)
         return await rerun(step, root, again, retry + 1)

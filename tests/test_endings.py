@@ -17,9 +17,9 @@ from orbit.agent.domain.endings import (
 from orbit.agent.domain.verification import (
     Killed,
     VerificationStep,
-    describe_kill,
     failure_reason,
     failure_report,
+    word_kill,
 )
 from orbit.protocol import AGENT_FAILED, TIMED_OUT
 
@@ -112,8 +112,8 @@ LINT = VerificationStep("Lint", ("ruff", "check"))
 @pytest.mark.parametrize(
     ("failure", "recheck", "expected"),
     [
-        (Killed(LINT), "first_run", UnverifiedEnding(describe_kill(LINT), "", None)),
-        (Killed(LINT), "after_rebase", UnverifiedEnding(describe_kill(LINT), "", None)),
+        (Killed(LINT), "first_run", UnverifiedEnding(word_kill(LINT), "", None)),
+        (Killed(LINT), "after_rebase", UnverifiedEnding(word_kill(LINT), "", None)),
         (
             (LINT, "E501"),
             "first_run",

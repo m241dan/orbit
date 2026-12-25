@@ -24,13 +24,13 @@ from orbit.agent.domain.verification import (
     FallbackFixes,
     FixTarget,
     Killed,
+    StepFailed,
     StepKilled,
     StepOutcome,
     StepPassed,
     StepProgress,
     StepReport,
     VerificationStep,
-    check_reply,
     failure_reason,
     failure_report,
     fix_prompt,
@@ -39,6 +39,7 @@ from orbit.agent.domain.verification import (
     step_list,
     steps_note,
     trim_output,
+    word_step_reply,
 )
 from orbit.execution import ignore_awaited
 from orbit.protocol import (
@@ -230,16 +231,21 @@ def test_a_failure_after_a_rebase_says_so() -> None:
     )
 
 
-def test_a_failed_check_replies_with_its_trimmed_output() -> None:
+@pytest.mark.parametrize(
+    ("outcome", "reply"),
+    [
+        (
+            StepPassed("collected 3 items\n\n" + "." * 50 + "\n\n3 passed in 0.1s\n"),
+            "Unit tests: passed (3 passed in 0.1s)",
+        ),
+        (StepPassed("\n"), "Unit tests: passed"),
+        (StepFailed(" 1 failed\n"), "Unit tests: failed\n\n1 failed"),
+        (StepKilled(""), "Unit tests was killed, likely out of memory"),
+    ],
+)
+def test_a_step_reply_words_its_outcome(outcome: StepOutcome, reply: str) -> None:
     step = VerificationStep(name="Unit tests", command=("pytest",))
-    assert check_reply(step, False, " 1 failed\n") == "Unit tests: failed\n\n1 failed"
-
-
-def test_a_passed_check_replies_with_only_its_last_line() -> None:
-    step = VerificationStep(name="Unit tests", command=("pytest",))
-    output = "collected 3 items\n\n" + "." * 50 + "\n\n3 passed in 0.1s\n"
-    assert check_reply(step, True, output) == "Unit tests: passed (3 passed in 0.1s)"
-    assert check_reply(step, True, "\n") == "Unit tests: passed"
+    assert word_step_reply(step, outcome) == reply
 
 
 async def test_first_failure_runs_steps_in_order_until_one_fails() -> None:

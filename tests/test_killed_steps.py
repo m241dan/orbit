@@ -16,9 +16,9 @@ from orbit.agent.domain.verification import (
     StepReport,
     VerificationStep,
     can_raise_triggers,
-    describe_kill,
-    describe_retry,
     show_status,
+    word_kill,
+    word_retry,
 )
 from orbit.protocol import (
     AddTask,
@@ -56,8 +56,8 @@ UNIT_TESTS_KILLED = "Unit tests was killed, likely out of memory"
 
 
 def test_the_lines_name_the_step_and_count_the_retries() -> None:
-    assert describe_kill(STEP) == UNIT_TESTS_KILLED
-    assert describe_retry(STEP, 1) == (
+    assert word_kill(STEP) == UNIT_TESTS_KILLED
+    assert word_retry(STEP, 1) == (
         f"{UNIT_TESTS_KILLED}; it runs again once no other check runs (retry 1 of 2)."
     )
     assert KILL_RETRIES == 2
@@ -116,8 +116,8 @@ async def test_a_step_killed_once_runs_again_alone_and_the_task_passes() -> None
 
     assert steps.runs == ["Lint", "Unit tests", "Unit tests"]
     assert [task.status for task in board(events)] == ["completed"]
-    assert read_notices(events).count(describe_retry(STEP, 1)) == 1
-    assert describe_retry(STEP, 2) not in read_notices(events)
+    assert read_notices(events).count(word_retry(STEP, 1)) == 1
+    assert word_retry(STEP, 2) not in read_notices(events)
 
 
 async def test_a_step_killed_every_time_fails_the_task_with_no_fix() -> None:
@@ -142,7 +142,7 @@ async def test_a_step_killed_every_time_fails_the_task_with_no_fix() -> None:
     )
     assert VerificationFinished(task_id=task.id, step=1, result="failed") in events
     assert len(launcher.launches) == 1
-    assert [describe_retry(STEP, 1), describe_retry(STEP, 2)] == [
+    assert [word_retry(STEP, 1), word_retry(STEP, 2)] == [
         note for note in read_notices(events) if "killed" in note
     ]
     assert replies[0].startswith(f"{UNIT_TESTS_KILLED}; the task is marked failed")
@@ -220,7 +220,7 @@ async def test_a_killed_step_runs_again_only_once_the_other_check_runs_give_thei
     await slots.acquire("other", "s")
 
     running = asyncio.create_task(verifier.run_one(STEP, ".", "1"))
-    await eventually(lambda: Notice(message=describe_retry(STEP, 1)) in events)
+    await eventually(lambda: Notice(message=word_retry(STEP, 1)) in events)
 
     assert steps.runs == ["Unit tests"]
     slots.release()
@@ -237,7 +237,7 @@ async def test_cancelled_while_it_waits_to_run_again_it_runs_nothing_more() -> N
     await slots.acquire("other", "s")
 
     running = asyncio.create_task(verifier.run_one(STEP, ".", "1"))
-    await eventually(lambda: Notice(message=describe_retry(STEP, 1)) in events)
+    await eventually(lambda: Notice(message=word_retry(STEP, 1)) in events)
     running.cancel()
 
     with pytest.raises(asyncio.CancelledError):

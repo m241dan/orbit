@@ -883,7 +883,6 @@ nouns = [
     "orbit.agent.domain.agent_task:AgentTask.failed",
     "orbit.agent.domain.agent_task:AgentTask.passed",
     "orbit.agent.domain.agent_task:task_brief",
-    "orbit.agent.domain.agent_task:unknown_step",
     "orbit.agent.domain.agent_task:visible_steps",
     "orbit.agent.domain.agents:AgentRegistry.by_token",
     "orbit.agent.domain.approvals:expires_at",

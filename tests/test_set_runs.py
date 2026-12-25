@@ -27,7 +27,7 @@ from orbit.agent.domain.verification import (
     StepKilled,
     StepOutcome,
     VerificationStep,
-    describe_retry,
+    word_retry,
     word_set_cancelled,
     word_set_failed,
 )
@@ -219,7 +219,7 @@ async def test_a_step_killed_every_time_fails_the_run_saying_so() -> None:
 
     reason = "Mutation tests was killed, likely out of memory"
     assert Notice(message=word_set_failed("slow", MUTATION.name, reason)) in runs.events
-    assert Notice(message=describe_retry(MUTATION, 2)) in runs.events
+    assert Notice(message=word_retry(MUTATION, 2)) in runs.events
 
 
 async def test_a_step_killed_every_time_raises_no_set_finished_for_a_listening_trigger() -> None:

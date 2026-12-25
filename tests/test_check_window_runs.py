@@ -8,7 +8,7 @@ from orbit.agent.application.ports import (
 )
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verification, Verifier
-from orbit.agent.domain.agent_task import unknown_step
+from orbit.agent.domain.agent_task import word_unknown_step
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.check_reuse import (
     CheckEntry,
@@ -542,7 +542,7 @@ async def test_a_check_naming_a_non_string_step_is_refused_and_its_ticket_retire
     await asyncio.wait_for(agent_run.run(NotTaken(), ".", place=RUN_PLACE), 5)
 
     window = agent_run._run_window.window
-    assert replies == [Reply(unknown_step((NUMBERED.name,)), is_error=True)]
+    assert replies == [Reply(word_unknown_step((NUMBERED.name,)), is_error=True)]
     assert (window.calls, window.owed) == ({"": 1}, frozenset({CheckTicket("", 0)}))
     assert (window.entries, window.held) == ((), {})
 
