@@ -96,7 +96,8 @@ When the control plane can't be joined, it closes the browser's WebSocket with a
   the reason is the message of [TLS and connection errors](connection-errors.md), cut to fit.
 
 A close frame's reason holds at most 123 bytes, and most of these messages are longer once their
-path or URL is filled in, so the relay cuts them to fit, ending in `…`. The browser gets the
+path or URL is filled in, so the relay cuts them to fit, ending in `…`, as orbit serve cuts its
+own (see [Transport](../protocol/transport.md)). The browser gets the
 message's opening sentence; the fix it goes on to give is often lost, while `orbit status` with
 the same flags prints it in full.
 - **4502**: the control plane couldn't be reached, or its WebSocket ended without a close frame;

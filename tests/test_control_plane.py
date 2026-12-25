@@ -22,10 +22,10 @@ from orbit.agent.external.control_plane import (
     ControlPlaneServer,
     ListenFailed,
     _Conversation,
-    close_reason,
     ws_url,
 )
 from orbit.client import accepts
+from orbit.execution import ignore_awaited
 from orbit.protocol import (
     GOING_AWAY,
     INVALID,
@@ -441,9 +441,15 @@ def test_a_secure_url_is_wss() -> None:
     assert ws_url("0.0.0.0", 443, secure=True) == "wss://0.0.0.0:443/"
 
 
-def test_a_close_reason_is_cut_to_fit_a_close_frame() -> None:
-    assert len(close_reason("é" * 100).encode()) == 122
-    assert close_reason("short") == "short"
+async def test_a_long_close_reason_is_sent_cut_to_fit_a_close_frame_ending_in_an_ellipsis() -> None:
+    session = ControlPlane([host_for()], parts=PLANE_PARTS)
+    accepting = Accepting(ignore_awaited)
+    conversation = _Conversation(cast(WebSocket, accepting), session.connect(), 1024, normally)
+
+    await conversation.close(POLICY_VIOLATION, "x" * 300)
+
+    assert accepting.closed == [(POLICY_VIOLATION, "x" * 120 + "…")]
+    await session.close()
 
 
 def normally() -> tuple[int, str]:
@@ -591,12 +597,12 @@ async def test_a_websocket_accepted_as_the_server_stops_is_closed_unconnected() 
 
     release.set()
     await stops[0]
-    assert accepting.closed == [(GOING_AWAY, close_reason(SHUTTING_DOWN))]
+    assert accepting.closed == [(GOING_AWAY, SHUTTING_DOWN)]
     assert counted.connections == 0
     await counted.session.close()
     [span] = traced.spans(SpanName.CONNECTION)
     assert not span.attributes
-    close = {"code": GOING_AWAY, "reason": close_reason(SHUTTING_DOWN)}
+    close = {"code": GOING_AWAY, "reason": SHUTTING_DOWN}
     assert [(event.name, dict(event.attributes or {})) for event in span.events] == [
         ("close", close)
     ]

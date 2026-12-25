@@ -8,7 +8,7 @@ from orbit.web.closes import (
     UNREACHABLE_CLOSE,
     UNREACHABLE_REASON,
 )
-from orbit.wording import ELLIPSIS, keep_head_bytes
+from orbit.wording import cut_to_close_frame
 
 LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
@@ -21,8 +21,6 @@ FRAME_OPTIONS = "DENY"
 CONTENT_SECURITY_POLICY = "frame-ancestors 'none'; img-src 'self' data:"
 
 CONTENT_TYPE_OPTIONS = "nosniff"
-
-CLOSE_REASON_LIMIT = 123
 
 _UNSENDABLE_CLOSES = frozenset({1005, 1006, 1015})
 
@@ -185,15 +183,11 @@ def pick_content_type(relative: str) -> str:
     return _CONTENT_TYPES.get(suffix.lower() if dot else "", _UNKNOWN_CONTENT_TYPE)
 
 
-def cut_reason(reason: str) -> str:
-    return keep_head_bytes(reason, CLOSE_REASON_LIMIT, ELLIPSIS)
-
-
 def choose_browser_close(received: tuple[int, str] | None) -> tuple[int, str]:
     if received is None or received[0] in _UNSENDABLE_CLOSES:
         return UNREACHABLE_CLOSE, UNREACHABLE_REASON
     code, reason = received
-    return code, cut_reason(reason)
+    return code, cut_to_close_frame(reason)
 
 
 @dataclass(frozen=True)
@@ -217,9 +211,9 @@ Refusal = TokenRefusal | HandshakeRefusal | Unreachable
 def choose_refusal_close(refusal: Refusal) -> tuple[int, str]:
     match refusal:
         case TokenRefusal(message):
-            return TOKEN_REFUSED_CLOSE, cut_reason(message)
+            return TOKEN_REFUSED_CLOSE, cut_to_close_frame(message)
         case HandshakeRefusal(message):
-            return HANDSHAKE_REFUSED_CLOSE, cut_reason(message)
+            return HANDSHAKE_REFUSED_CLOSE, cut_to_close_frame(message)
         case Unreachable():
             return UNREACHABLE_CLOSE, UNREACHABLE_REASON
         case _:

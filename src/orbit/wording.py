@@ -77,6 +77,13 @@ def keep_head_bytes(text: str, limit: int, marker: str) -> str:
     return _cut_bytes(text, room) + _cut_bytes(marker, limit)
 
 
+MAX_CLOSE_REASON_BYTES = 123
+
+
+def cut_to_close_frame(reason: str) -> str:
+    return keep_head_bytes(reason, MAX_CLOSE_REASON_BYTES, ELLIPSIS)
+
+
 def _cut_bytes(text: str, limit: int) -> str:
     return text.encode()[:limit].decode(errors="ignore")
 

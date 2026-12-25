@@ -53,6 +53,9 @@ the connections watching a stream.
   arrives as it stops is answered HTTP 503, with that reason as the body, and no WebSocket opens.
 - A stream that ends otherwise, as an incompatible `Hello`'s does, closes the WebSocket with code
   1000. A frontend doesn't reconnect after it, as the same `Hello` would be refused again.
+- **Close reasons** hold at most 123 bytes, the limit RFC 6455 sets on a close frame's reason. A
+  longer one, such as a long decoding error, is cut between characters to fit, ending in `…`, the
+  same cut [orbit web](../serving/orbit-web.md) makes of the reasons it sends the browser.
 - **Health checks**: `GET /healthz` and `GET /readyz` answer on the same port without the token,
   in `application/health+json`, the IETF health-check draft's minimal form; the status code is
   the contract. `/healthz` answers 200 `{"status": "pass"}` while the server runs. `/readyz`

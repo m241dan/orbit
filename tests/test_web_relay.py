@@ -22,7 +22,7 @@ from orbit.web.closes import (
     UNREACHABLE_REASON,
 )
 from orbit.web.relay import UpstreamOpener, WebConfig, open_upstream_for, serve_web
-from orbit.web.rules import CLOSE_REASON_LIMIT, cut_reason
+from orbit.wording import MAX_CLOSE_REASON_BYTES, cut_to_close_frame
 from tests.waiting import eventually
 
 TOKEN = "s3cret-token"
@@ -434,8 +434,8 @@ async def test_a_refused_tokens_reason_is_its_message_cut_to_a_close_frame(
     message = messages.TOKEN_REFUSED.format(path=token_file)
     assert code == TOKEN_REFUSED_CLOSE
     assert reason is not None
-    assert reason == cut_reason(message)
-    assert len(reason.encode()) <= CLOSE_REASON_LIMIT
+    assert reason == cut_to_close_frame(message)
+    assert len(reason.encode()) <= MAX_CLOSE_REASON_BYTES
     assert reason.startswith(message.split(". ")[0])
 
 

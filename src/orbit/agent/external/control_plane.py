@@ -54,7 +54,7 @@ from orbit.protocol import (
 )
 from orbit.protocol.transport import netloc
 from orbit.tracing import Span, Telemetry
-from orbit.wording import keep_head_bytes, word_os_error, word_unlistenable
+from orbit.wording import cut_to_close_frame, word_os_error, word_unlistenable
 
 UNAUTHORIZED_BODY = "Send the token in orbit's token file as Authorization: Bearer <token>."
 
@@ -66,7 +66,6 @@ HEALTH_PATHS = frozenset({"/healthz", "/readyz"})
 
 SHUTDOWN_GRACE = timedelta(seconds=5)
 
-_CLOSE_REASON_MAX_BYTES = 123
 _RFC6455_NO_STATUS_RECEIVED = 1005
 _RFC6455_CLOSED_WITHOUT_FRAME = 1006
 
@@ -96,10 +95,6 @@ class ListenFailed(Exception):
 
 class _TooBig(Exception):
     pass
-
-
-def close_reason(text: str) -> str:
-    return keep_head_bytes(text, _CLOSE_REASON_MAX_BYTES, "")
 
 
 def ws_url(host: str, port: int, secure: bool = False) -> str:
@@ -165,11 +160,11 @@ class _Conversation:
         if self._closed:
             return
         self._closed = True
-        reason = close_reason(reason)
-        closed(self._connection.trace, code, reason)
+        sent_reason = cut_to_close_frame(reason)
+        closed(self._connection.trace, code, sent_reason)
         await self._connection.close()
         with suppress(WebSocketDisconnect, WebSocketDisconnected):
-            await self._websocket.close(code, reason)
+            await self._websocket.close(code, sent_reason)
 
     async def _note_gone(self, code: int, reason: str) -> None:
         if not self._closed:
@@ -382,8 +377,8 @@ class ControlPlaneServer:
 
     async def _serve(self, websocket: WebSocket, span: Span) -> None:
         if self._stopping:
-            closed(span, GOING_AWAY, close_reason(SHUTTING_DOWN))
-            await websocket.close(GOING_AWAY, close_reason(SHUTTING_DOWN))
+            closed(span, GOING_AWAY, cut_to_close_frame(SHUTTING_DOWN))
+            await websocket.close(GOING_AWAY, cut_to_close_frame(SHUTTING_DOWN))
             return
         peer = _peer(websocket)
         connection = self._plane.connect()

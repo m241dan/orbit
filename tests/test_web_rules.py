@@ -9,7 +9,6 @@ from orbit.web.closes import (
     UNREACHABLE_REASON,
 )
 from orbit.web.rules import (
-    CLOSE_REASON_LIMIT,
     Asset,
     Config,
     Forbidden,
@@ -25,7 +24,6 @@ from orbit.web.rules import (
     Upgrade,
     choose_browser_close,
     choose_refusal_close,
-    cut_reason,
     decide_request,
     find_asset,
     is_host_accepted,
@@ -149,22 +147,6 @@ def test_a_file_is_sent_as_its_kind(relative: str, kind: str) -> None:
     assert pick_content_type(relative) == kind
 
 
-def test_a_short_reason_is_kept_whole() -> None:
-    assert cut_reason("control plane unreachable") == "control plane unreachable"
-
-
-def test_a_long_reason_is_cut_to_the_close_frames_limit_ending_in_an_ellipsis() -> None:
-    reason = cut_reason("x" * 300)
-    assert len(reason.encode()) == CLOSE_REASON_LIMIT
-    assert reason.endswith("…")
-
-
-def test_a_cut_reason_never_splits_a_character() -> None:
-    reason = cut_reason("é" * 100)
-    assert len(reason.encode()) <= CLOSE_REASON_LIMIT
-    assert reason == "é" * 60 + "…"
-
-
 @pytest.mark.parametrize(
     ("listen", "address"),
     [
@@ -249,7 +231,7 @@ _UNREACHABLE = (UNREACHABLE_CLOSE, UNREACHABLE_REASON)
         ((1006, ""), _UNREACHABLE),
         ((1015, "tls"), _UNREACHABLE),
         ((1000, "bye"), (1000, "bye")),
-        ((4001, "x" * 300), (4001, cut_reason("x" * 300))),
+        ((4001, "x" * 300), (4001, "x" * 120 + "…")),
     ],
 )
 def test_the_browser_closes_as_the_upstream_did_or_as_unreachable(
@@ -259,7 +241,7 @@ def test_the_browser_closes_as_the_upstream_did_or_as_unreachable(
 
 
 _LONG_REASON = "x" * 300
-_CUT_LONG_REASON = "x" * (CLOSE_REASON_LIMIT - len("…".encode())) + "…"
+_CUT_LONG_REASON = "x" * 120 + "…"
 
 
 @pytest.mark.parametrize(

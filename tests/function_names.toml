@@ -1492,7 +1492,6 @@ nouns = [
     "orbit.agent.external.control_plane:ControlPlaneServer.readiness",
     "orbit.agent.external.control_plane:_healthz",
     "orbit.agent.external.control_plane:_peer",
-    "orbit.agent.external.control_plane:close_reason",
     "orbit.agent.external.control_plane:ws_url",
     "orbit.agent.external.directory_lister:DirectoryLister.directories",
     "orbit.agent.external.directory_lister:DirectoryLister.resolved",
@@ -1802,7 +1801,6 @@ nouns = [
     "orbit.tracing.port:Span.event",
     "orbit.tracing.port:Telemetry.carried",
     "orbit.tracing.port:Telemetry.span",
-    "orbit.web.rules:cut_reason",
     "orbit.wording:counted",
     "orbit.wording:noun",
 ]

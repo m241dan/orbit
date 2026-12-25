@@ -3,8 +3,10 @@ import pytest
 from orbit.wording import (
     CUT_MARK,
     ELLIPSIS,
+    MAX_CLOSE_REASON_BYTES,
     NO_STEPS_NOTE,
     counted,
+    cut_to_close_frame,
     join_ends,
     join_in_words,
     keep_ends,
@@ -222,6 +224,23 @@ def test_keeping_the_head_bytes_cuts_text_past_the_limit_between_characters(
 ) -> None:
     assert keep_head_bytes(text, limit, marker) == kept
     assert len(kept.encode()) <= limit
+
+
+def test_a_close_reason_within_the_close_frames_limit_is_kept_whole() -> None:
+    reason = "x" * MAX_CLOSE_REASON_BYTES
+    assert cut_to_close_frame(reason) == reason
+
+
+def test_a_long_close_reason_is_cut_to_the_close_frames_limit_ending_in_an_ellipsis() -> None:
+    reason = cut_to_close_frame("x" * 300)
+    assert len(reason.encode()) == MAX_CLOSE_REASON_BYTES == 123
+    assert reason == "x" * 120 + ELLIPSIS
+
+
+def test_cutting_to_a_close_frame_never_splits_a_character() -> None:
+    reason = cut_to_close_frame("é" * 100)
+    assert len(reason.encode()) <= MAX_CLOSE_REASON_BYTES
+    assert reason == "é" * 60 + ELLIPSIS
 
 
 @pytest.mark.parametrize(

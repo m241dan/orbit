@@ -12,7 +12,7 @@ from orbit.agent.application.connection_trace import connection_span
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.application.workspace_source import WorkspaceSource
-from orbit.agent.external.control_plane import ControlPlaneServer, close_reason
+from orbit.agent.external.control_plane import ControlPlaneServer
 from orbit.execution import ignore_change
 from orbit.protocol import (
     GOING_AWAY,
@@ -248,7 +248,7 @@ async def test_a_connection_open_as_the_server_stops_records_it_going_away_once(
     assert events(span) == [
         ("hello", {}),
         ("attach", {"orbit.workspace.id": "w", "orbit.session.id": session}),
-        closing(GOING_AWAY, close_reason(SHUTTING_DOWN)),
+        closing(GOING_AWAY, SHUTTING_DOWN),
     ]
 
 
