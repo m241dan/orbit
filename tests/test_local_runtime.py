@@ -7,8 +7,10 @@ import pytest
 from orbit.agent.application.ports import RuntimeFailed
 from orbit.agent.domain.containers import BuildSpec, ContainerSpec
 from orbit.agent.domain.runner_networks import GatewayTarget
+from orbit.agent.domain.stray_processes import ProcessIdentity
 from tests.local_runtime import LOCAL_HABITAT_ID, LOCAL_SLICE_ID, LocalRuntime
 from tests.process_checks import wait_until_gone
+from tests.waiting import eventually_awaited
 
 SPEC = ContainerSpec(
     image="localhost/w1:slice",
@@ -46,7 +48,15 @@ async def test_stopping_a_container_kills_what_its_commands_left_running(tmp_pat
     command = ["sh", "-c", "sleep 60 >/dev/null 2>&1 &"]
     async with runtime.spawn(container_id, command, str(tmp_path), {}) as process:
         await process.wait()
-        live = await runtime.list_processes(container_id)
+        listings: list[frozenset[ProcessIdentity]] = []
+
+        async def is_sleep_listed() -> bool:
+            listing = await runtime.list_processes(container_id)
+            listings.append(listing)
+            return "sleep 60" in {each.command for each in listing}
+
+        await eventually_awaited(is_sleep_listed)
+        live = listings[-1]
         await runtime.stop(container_id)
     assert "sleep 60" in {each.command for each in live}
     for each in live:
