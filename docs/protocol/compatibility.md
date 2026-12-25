@@ -58,6 +58,42 @@ The conversion is the control plane's `ProtocolSupport` (`orbit.agent.domain.pre
 beside the version it speaks; today nothing is replaced, so its conversion, `keep_event`, sends
 every event as it is.
 
+## Raising the version
+
+The version is raised only when the plan being built says so (see
+[Supported versions](#supported-versions)). A change that raises `PROTOCOL_VERSION` does all of
+this, in one change; beside each step is the test that fails when it's skipped, as the tests
+stand:
+
+1. Replace the outgoing version's frozen files, `schema/protocol-<N>.schema.json` and
+   `schema/protocol-<N>.commands.json`, with its final schema and an example of every command,
+   so they hold what came within the version after they were first frozen (see
+   [The schema](schema.md)). No test fails when this is skipped, as `tests/test_protocol_versions.py`
+   checks the frozen files against themselves and today's models, not against the outgoing
+   version's last schema, so a review catches it.
+2. Raise `PROTOCOL_VERSION`, regenerate `schema/protocol.schema.json` and freeze the new
+   version's first files. `test_every_supported_version_has_its_frozen_files` fails without the
+   frozen files, `tests/test_schema.py`'s `test_committed_schema_matches_the_models` without the
+   regenerated schema, and `test_this_orbit_speaks_only_version_seven`, which pins today's
+   supported versions, until it names the new ones.
+3. Write the conversion from the new events to the old ones, the `convert` of `ProtocolSupport`
+   in `orbit.agent.domain.previous_version`, and drop the conversion for the version that is no
+   longer supported; `ProtocolSupport` holds one conversion, so the new one takes the old one's
+   place. `test_every_event_example_validates_under_the_frozen_schema` fails for the outgoing
+   version when an event it has is sent in a form its frozen schema refuses, though not when the
+   replacement is a new event type, which that schema skips;
+   `test_every_message_of_the_previous_version_is_still_in_the_schema` fails when the old event
+   the conversion makes is removed; and `tests/test_previous_version.py`'s
+   `test_a_server_speaks_this_protocol_version_and_converts_nothing_by_default`, which pins
+   `keep_event`, until it names the new conversion.
+4. Keep accepting the outgoing version's commands. `test_every_frozen_command_still_decodes`
+   fails for the outgoing version when one of its commands no longer decodes, and
+   `test_every_message_of_the_previous_version_is_still_in_the_schema` when one is removed.
+5. Remove the messages now two versions past their deprecation, moving each entry from
+   `DEPRECATED_MESSAGES` to `REMOVED_MESSAGES` (see [Deprecated](#deprecated)).
+   `tests/test_deprecated.py`'s `test_no_deprecated_message_is_due_for_removal_at_this_version`
+   fails while one is still in `Command` or `Event`.
+
 ## Deprecated
 
 Deprecated messages are listed in `DEPRECATED_MESSAGES` in `orbit.protocol`, each with the
