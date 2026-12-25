@@ -5,7 +5,7 @@ from enum import Enum, auto
 from orbit.agent.domain.memory import MemoryWait
 from orbit.protocol import PLANNER
 from orbit.protocol import Activity as Reported
-from orbit.wording import join_in_words
+from orbit.wording import join_in_words, noun
 
 
 class Running(Enum):
@@ -29,12 +29,14 @@ _TO_STOP = {
 
 
 def answering(roles: Sequence[str]) -> str:
-    verb = "is" if len(roles) == 1 else "are"
-    return f"{join_in_words([f'the {role}' for role in roles])} {verb} answering"
+    return (
+        f"{join_in_words([f'the {role}' for role in roles])} {noun(len(roles), 'is', 'are')}"
+        " answering"
+    )
 
 
 def _stopping(roles: Sequence[str]) -> str:
-    return f"Press ctrl+x to stop {'it' if len(roles) == 1 else 'them'}."
+    return f"Press ctrl+x to stop {noun(len(roles), 'it', 'them')}."
 
 
 def _refusal(work: str, to_stop: str) -> str:

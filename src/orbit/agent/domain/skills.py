@@ -13,6 +13,7 @@ from orbit.agent.domain.refusals import ArgumentsRefused, Refused
 from orbit.agent.domain.tool_arguments import read_text
 from orbit.protocol import UNKNOWN
 from orbit.protocol import given_skills as combined_skills
+from orbit.wording import noun
 
 SKILL_FILE = "SKILL.md"
 
@@ -280,8 +281,7 @@ def _where_mapped(mappings: Sequence[SkillMapping]) -> tuple[str, ...]:
 def _mapping_line(mapping: SkillMapping) -> str:
     skills = ", ".join(f"`{name}`" for name in mapping.use)
     paths = ", ".join(f"`{path}`" for path in mapping.paths)
-    verb = "applies" if len(mapping.use) == 1 else "apply"
-    return f"{skills} {verb} under {paths}."
+    return f"{skills} {noun(len(mapping.use), 'applies', 'apply')} under {paths}."
 
 
 def given_skill_file(

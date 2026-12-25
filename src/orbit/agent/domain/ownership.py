@@ -3,6 +3,8 @@ from enum import Enum, auto
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from orbit.wording import counted, noun
+
 OWNED_NOTE = "This orbit now owns the repository; queued work is running."
 
 
@@ -40,11 +42,9 @@ def read_only_note(owner: WorkspaceOwner) -> str:
 
 
 def queued_dropped_note(count: int) -> str:
-    if count == 1:
-        return "Switched sessions: 1 queued command was dropped. Ask for it again in this session."
     return (
-        f"Switched sessions: {count} queued commands were dropped. Ask for them again in this"
-        " session."
+        f"Switched sessions: {counted(count, 'queued command')} {noun(count, 'was', 'were')}"
+        f" dropped. Ask for {noun(count, 'it', 'them')} again in this session."
     )
 
 

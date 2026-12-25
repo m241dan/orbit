@@ -24,7 +24,7 @@ def join_in_words(words: Sequence[str], *, conjunction: Conjunction = "and") -> 
 
 
 def noun(count: int, singular: str, plural: str | None = None) -> str:
-    return singular if count == 1 else plural or f"{singular}s"
+    return singular if count == 1 else f"{singular}s" if plural is None else plural
 
 
 def counted(count: int, singular: str, plural: str | None = None) -> str:
@@ -32,8 +32,7 @@ def counted(count: int, singular: str, plural: str | None = None) -> str:
 
 
 def word_unpassed(sets: Sequence[str]) -> str:
-    verb = "hasn't" if len(sets) == 1 else "haven't"
-    return f"{join_in_words(sets)} {verb} passed"
+    return f"{join_in_words(sets)} {noun(len(sets), "hasn't", "haven't")} passed"
 
 
 def word_unfixed(lenses: Sequence[str]) -> str:

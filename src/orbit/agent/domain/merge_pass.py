@@ -14,6 +14,7 @@ from orbit.agent.domain.reviews import (
 )
 from orbit.agent.domain.suggestions import read_task_suggestion
 from orbit.agent.domain.tool_arguments import read_text
+from orbit.wording import noun
 
 NOT_A_MERGE_PASS = "Only a merge pass files findings; suggest the task without them."
 
@@ -160,10 +161,9 @@ def refuse_undecided(group: ReviewGroup) -> str | None:
     left = list_undecided(group)
     if not left:
         return None
-    have = "has" if len(left) == 1 else "have"
     return (
-        f"Decide every finding first: {', '.join(left)} {have} no outcome. File them with"
-        " suggest_task or dismiss them with dismiss_finding."
+        f"Decide every finding first: {', '.join(left)} {noun(len(left), 'has', 'have')} no"
+        " outcome. File them with suggest_task or dismiss them with dismiss_finding."
     )
 
 

@@ -23,7 +23,7 @@ from orbit.protocol import (
     TaskState,
     extract_title,
 )
-from orbit.wording import keep_head, shorten_commit
+from orbit.wording import counted, keep_head, shorten_commit
 
 DIFF_LIMIT = 30000
 MESSAGES_LIMIT = 30000
@@ -681,7 +681,7 @@ def review_skills(job: ReviewJob, find: Callable[[str], TaskState | None]) -> tu
 
 def pause_notice(rounds: int) -> str:
     return (
-        f"Review paused after {rounds} round(s) of review-suggested work;"
+        f"Review paused after {counted(rounds, 'round')} of review-suggested work;"
         " it resumes when one of your tasks lands."
     )
 

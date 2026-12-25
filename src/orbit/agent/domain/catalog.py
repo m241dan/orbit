@@ -34,7 +34,7 @@ from orbit.protocol import (
     WorkspaceEntry,
     with_state,
 )
-from orbit.wording import join_in_words
+from orbit.wording import join_in_words, noun
 
 ROLE_LABELS = {
     PLANNER: "Planner",
@@ -170,8 +170,10 @@ def _has_only_disabled_roles(trigger: Trigger, roles: Mapping[str, Role]) -> boo
 
 def word_disabled_roles(names: Sequence[str]) -> str:
     roles = join_in_words(names)
-    noun, verb = ("role", "is") if len(names) == 1 else ("roles", "are")
-    return f"The {roles} {noun} {verb} disabled in this project's config."
+    return (
+        f"The {roles} {noun(len(names), 'role')} {noun(len(names), 'is', 'are')} disabled in this"
+        " project's config."
+    )
 
 
 def trigger_entries(

@@ -1074,18 +1074,7 @@ def test_os_error_or_else_str_is_found_only_in_that_shape() -> None:
 HAND_WRITTEN_PLURAL = re.compile(r"""['"]\)? if [^=]*== 1 else f?(['"]|\()""")
 INFLECTING_PLURALS = frozenset(
     {
-        ("agent/domain/activity.py", 'verb = "is" if len(roles) == 1 else "are"'),
-        ("agent/domain/activity.py", "{'it' if len(roles) == 1 else 'them'}"),
-        ("agent/domain/autopilot.py", 'drafts = "draft wasn\'t" if count == 1'),
-        ("agent/domain/autopilot.py", 'they, s = ("it", "s") if count == 1'),
-        ("agent/domain/catalog.py", 'noun, verb = ("role", "is") if len(names) == 1'),
-        ("agent/domain/merge_pass.py", 'have = "has" if len(left) == 1 else "have"'),
-        ("agent/domain/sessions.py", 'frontends = "1 other frontend views" if viewers == 1'),
-        ("agent/domain/skills.py", 'verb = "applies" if len(mapping.use) == 1 else "apply"'),
-        ("agent/domain/streams.py", 'listing = "the stream is" if len(STREAMS) == 1'),
         ("agent/domain/triggers.py", 'return "every commit" if every == 1'),
-        ("agent/domain/workspaces.py", 'return "the workspace served is" if len(served) == 1'),
-        ("wording.py", 'verb = "hasn\'t" if len(sets) == 1 else "haven\'t"'),
     }
 )
 
@@ -1138,8 +1127,8 @@ def test_hand_written_plurals_are_found_however_they_are_quoted() -> None:
 
 
 def test_a_hand_written_plural_is_allowed_only_in_its_own_module() -> None:
-    line = '    verb = "is" if len(roles) == 1 else "are"'
-    assert _is_allowed_plural("agent/domain/activity.py", line)
+    line = '    return "every commit" if every == 1 else f"every {every} commits"'
+    assert _is_allowed_plural("agent/domain/triggers.py", line)
     assert not _is_allowed_plural("agent/domain/board.py", line)
 
 

@@ -995,9 +995,16 @@ def test_a_super_review_names_no_skills() -> None:
     assert review_skills(job, lookup(skilled("1", "python"))) == ()
 
 
-def test_the_pause_notice_names_the_rounds_limit() -> None:
-    assert pause_notice(3) == (
-        "Review paused after 3 round(s) of review-suggested work;"
+def test_the_pause_notice_names_one_round() -> None:
+    assert pause_notice(1) == (
+        "Review paused after 1 round of review-suggested work;"
+        " it resumes when one of your tasks lands."
+    )
+
+
+def test_the_pause_notice_names_several_rounds() -> None:
+    assert pause_notice(2) == (
+        "Review paused after 2 rounds of review-suggested work;"
         " it resumes when one of your tasks lands."
     )
 

@@ -2,6 +2,7 @@ from collections.abc import Sequence
 
 from orbit.agent.domain.refusals import unknown
 from orbit.protocol import STREAMS
+from orbit.wording import noun
 
 
 def check_streams(streams: Sequence[str]) -> None:
@@ -9,5 +10,5 @@ def check_streams(streams: Sequence[str]) -> None:
     ``streams`` is one."""
     for stream in streams:
         if stream not in STREAMS:
-            listing = "the stream is" if len(STREAMS) == 1 else "the streams are"
+            listing = f"the {noun(len(STREAMS), 'stream')} {noun(len(STREAMS), 'is', 'are')}"
             raise unknown(f"No stream {stream!r}", listing, STREAMS)

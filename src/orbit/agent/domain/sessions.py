@@ -32,6 +32,7 @@ from orbit.protocol import (
     TaskState,
     Usage,
 )
+from orbit.wording import counted, noun
 
 FORMAT_VERSION = 44
 
@@ -330,7 +331,7 @@ def deletion_refusal(
 
 
 def viewed_refusal(name: str, viewers: int) -> Refused:
-    frontends = "1 other frontend views" if viewers == 1 else f"{viewers} other frontends view"
+    frontends = f"{counted(viewers, 'other frontend')} {noun(viewers, 'views', 'view')}"
     return Refused(BUSY, f'Can\'t delete "{name}": {frontends} it.')
 
 
@@ -373,9 +374,10 @@ def resumed_notes(record: SessionRecord, interrupted: int) -> tuple[str, ...]:
     resumed = f'Resumed "{record.name}" (last active {short_time(record.last_active)})'
     if interrupted == 0:
         return (resumed,)
-    if interrupted == 1:
-        return resumed, "1 task was interrupted and is cancelled."
-    return resumed, f"{interrupted} tasks were interrupted and are cancelled."
+    return resumed, (
+        f"{counted(interrupted, 'task')} {noun(interrupted, 'was', 'were')} interrupted and"
+        f" {noun(interrupted, 'is', 'are')} cancelled."
+    )
 
 
 def drop_removed_tasks(record: SessionRecord) -> SessionRecord:

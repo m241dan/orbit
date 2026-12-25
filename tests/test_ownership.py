@@ -54,8 +54,8 @@ def test_the_dropped_note_counts_one_queued_command() -> None:
 
 
 def test_the_dropped_note_counts_several_queued_commands() -> None:
-    assert queued_dropped_note(2) == (
-        "Switched sessions: 2 queued commands were dropped. Ask for them again in this session."
+    assert queued_dropped_note(3) == (
+        "Switched sessions: 3 queued commands were dropped. Ask for them again in this session."
     )
 
 

@@ -15,7 +15,7 @@ from orbit.protocol import (
     TurnEndReason,
     extract_title,
 )
-from orbit.wording import counted
+from orbit.wording import counted, noun
 
 AutoStart = Literal["started", "joined", "paused", "queued"]
 LaneStart = Literal["joined", "paused", "to_start"]
@@ -99,7 +99,7 @@ def find_answering_runtime(turn: EndedTurn) -> str | None:
 
 
 def word_unaccepted(reason: TurnEndReason, count: int) -> str:
-    drafts = "draft wasn't" if count == 1 else f"{count} drafts weren't"
+    drafts = f"{noun(count, 'draft', f'{count} drafts')} {noun(count, "wasn't", "weren't")}"
     return f"The planner's turn ended ({reason}), so its {drafts} accepted."
 
 
@@ -115,7 +115,7 @@ def decide_started(disposition: Disposition) -> AutoStart:
 
 def word_accepted(count: int, start: AutoStart | StartRefused, refusal: str | None = None) -> str:
     tasks = counted(count, "task")
-    they, s = ("it", "s") if count == 1 else ("they", "")
+    they, s = noun(count, "it", "they"), noun(count, "s", "")
     said = (
         f"{tasks}, but the run didn't start: {start.message}"
         if isinstance(start, StartRefused)

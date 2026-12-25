@@ -37,7 +37,7 @@ def addressed_workspace(addressed: str | None, attached: str | None, served: Seq
 
 
 def _listing(served: Sequence[str]) -> str:
-    return "the workspace served is" if len(served) == 1 else "the workspaces served are"
+    return f"the {noun(len(served), 'workspace')} served {noun(len(served), 'is', 'are')}"
 
 
 LOCAL_ONLY = "A local orbit works on one repository; run orbit serve to work on several."
