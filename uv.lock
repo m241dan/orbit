@@ -1274,6 +1274,7 @@ telemetry-grpc = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "grimp" },
     { name = "hypothesis" },
     { name = "import-linter" },
     { name = "jsonschema" },
@@ -1319,6 +1320,7 @@ provides-extras = ["telemetry", "telemetry-grpc"]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "grimp", specifier = ">=3.17" },
     { name = "hypothesis", specifier = ">=6.170.17" },
     { name = "import-linter", specifier = ">=2.15" },
     { name = "jsonschema", specifier = ">=4.26.0" },

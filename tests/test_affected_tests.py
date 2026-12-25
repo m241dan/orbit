@@ -1,18 +1,33 @@
+import sys
 from collections.abc import Mapping
+from pathlib import Path
 
 import pytest
 
+from tests.command_fakes import FakeRun
+from tests.git_repo import commit_file, git, init_repo
 from tools.affected_tests import (
+    CHANGED_SINCE,
+    ROOT,
     Changes,
     PickedTest,
     RunAll,
     RunNone,
     RunPicked,
     TestTree,
+    list_changes,
+    main,
     module_for_path,
     pick_tests,
+    read_tree,
+    run_in,
+    run_selection,
     word_selection,
 )
+
+READS = ["skills/driving-orbit/scripts/drive.py"]
+
+FULL_RUN = [sys.executable, "-m", "pytest", "--cov", "--cov-fail-under=100"]
 
 
 def build_tree(
@@ -295,3 +310,201 @@ def test_no_affected_tests_are_worded_as_such() -> None:
     assert word_selection(RunNone()) == (
         "No tests affected: none of the changed files is one a Python test reads.",
     )
+
+
+@pytest.mark.parametrize("environ", [{}, {CHANGED_SINCE: ""}])
+def test_without_a_base_main_says_so_and_runs_the_full_suite(
+    environ: dict[str, str], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run = FakeRun(3)
+    assert main(environ, tmp_path, run) == 3
+    assert capsys.readouterr().out == "Full suite: ORBIT_CHANGED_SINCE isn't set.\n"
+    assert run.commands == [FULL_RUN]
+
+
+def test_the_changes_are_the_modified_deleted_and_untracked_unignored_files(repo: Path) -> None:
+    commit_file(repo, "b.txt", "two\n", "add b")
+    tree_id = git(repo, "rev-parse", "HEAD^{tree}")
+    (repo / "a.txt").write_text("changed\n")
+    (repo / "b.txt").unlink()
+    (repo / "c.txt").write_text("new\n")
+    (repo / ".git" / "info" / "exclude").write_text("ignored.log\n")
+    (repo / "ignored.log").write_text("noise\n")
+    assert list_changes(tree_id, repo) == Changes(
+        paths=frozenset({"a.txt", "b.txt", "c.txt"}), deleted=frozenset({"b.txt"})
+    )
+
+
+def test_an_unknown_tree_id_runs_the_full_suite_with_git_s_reason(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    unknown = "0" * 40
+    run = FakeRun(0)
+    assert main({CHANGED_SINCE: unknown}, repo, run) == 0
+    assert capsys.readouterr().out.startswith(
+        f"Full suite: git couldn't list the changes since {unknown}: "
+    )
+    assert run.commands == [FULL_RUN]
+
+
+PICKED = RunPicked(
+    picked=(PickedTest("tests/test_a.py", ("changed",)), PickedTest("tests/test_b.py", ("x",))),
+    changed_modules=("orbit.a",),
+    sources=("src/orbit/a.py", "src/orbit/b.py"),
+    total=9,
+)
+PICKED_RUN = [
+    sys.executable,
+    "-m",
+    "pytest",
+    "tests/test_a.py",
+    "tests/test_b.py",
+    "--cov",
+    "--cov-report=",
+    "--cov-fail-under=0",
+]
+
+
+def test_picked_tests_run_then_coverage_of_exactly_the_changed_sources() -> None:
+    run = FakeRun(0, 2)
+    assert run_selection(PICKED, run) == 2
+    assert run.commands == [
+        PICKED_RUN,
+        [
+            sys.executable,
+            "-m",
+            "coverage",
+            "report",
+            "--include=src/orbit/a.py,src/orbit/b.py",
+            "--fail-under=100",
+        ],
+    ]
+
+
+def test_failing_picked_tests_return_their_code_without_coverage() -> None:
+    run = FakeRun(1)
+    assert run_selection(PICKED, run) == 1
+    assert run.commands == [PICKED_RUN]
+
+
+def test_picked_tests_with_no_changed_source_return_pytest_s_code() -> None:
+    run = FakeRun(0)
+    assert run_selection(RunPicked(PICKED.picked, (), (), 9), run) == 0
+    assert run.commands == [PICKED_RUN]
+
+
+def test_no_affected_tests_run_nothing() -> None:
+    run = FakeRun()
+    assert run_selection(RunNone(), run) == 0
+    assert run.commands == []
+
+
+def test_a_command_runs_in_the_root_and_gives_its_exit_code(tmp_path: Path) -> None:
+    command = [
+        sys.executable,
+        "-c",
+        "import pathlib, sys; pathlib.Path('ran').touch(); sys.exit(4)",
+    ]
+    assert run_in(tmp_path, command) == 4
+    assert (tmp_path / "ran").exists()
+
+
+def test_this_repository_s_tree_has_its_driver_conftest_spawner_and_reads() -> None:
+    tree = read_tree(ROOT)
+    assert "orbit.headless.drive_progress" in tree.driver_imports
+    assert "tests.tmp_paths" in tree.imports["tests.conftest"]
+    assert "tests.git_repo" in tree.plugins
+    assert "pytester" not in tree.plugins
+    assert "tests.test_acp_client" in tree.spawners
+    assert "tests.test_affected_tests" in tree.test_modules
+    assert tree.reads["tests.protocol_docs"] == ("docs/protocol/*.md",)
+
+
+def write_files(root: Path, files: Mapping[str, str]) -> Path:
+    for name, text in files.items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(text)
+    return root
+
+
+PROJECT_FILES = {
+    "src/orbit/__init__.py": "",
+    "src/orbit/a.py": "import orbit.gone\nfrom orbit.sub import thing\nfrom orbit.kept import *\n",
+    "src/orbit/kept.py": "",
+    "src/orbit/scripts/loose.py": "import orbit.kept\n",
+    "tests/__init__.py": "",
+    "tests/conftest.py": 'pytest_plugins = ["pytester", "tests.helper"]\n',
+    "tests/helper.py": 'READS = ["docs/*.md"]\nimport orbit.a\n',
+    "tests/test_rel.py": "import sys\nfrom . import helper\nfrom .helper import READS\n",
+    "skills/driving-orbit/scripts/drive.py": "import os\nfrom orbit import kept\n",
+}
+
+
+@pytest.fixture
+def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    for package in ("orbit", "tests"):
+        monkeypatch.delitem(sys.modules, package)
+    return write_files(tmp_path / "project", PROJECT_FILES)
+
+
+def test_imports_of_modules_that_don_t_exist_join_the_graph_s_imports(project: Path) -> None:
+    tree = read_tree(project)
+    assert tree.imports["orbit.a"] >= {"orbit", "orbit.gone", "orbit.sub", "orbit.sub.thing"}
+    assert "orbit.kept.*" not in tree.imports["orbit.a"]
+    assert tree.imports["tests.test_rel"] == {"tests.helper", "tests.helper.READS"}
+    assert "orbit.kept" in tree.imports["orbit.scripts.loose"]
+
+
+def test_a_small_project_s_tree_has_its_tests_reads_spawners_driver_and_plugins(
+    project: Path,
+) -> None:
+    tree = read_tree(project)
+    assert tree.test_modules == {"tests.test_rel"}
+    assert tree.reads == {"tests.helper": ("docs/*.md",)}
+    assert tree.spawners == set()
+    assert tree.driver_imports == {"orbit", "orbit.kept"}
+    assert tree.plugins == {"tests.helper"}
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "error"),
+    [
+        ("src/orbit/kept.py", "def (:\n", "couldn't read the imports: invalid syntax"),
+        ("tests/helper.py", "READS = [1]\n", "couldn't read the imports: READS isn't a list"),
+    ],
+)
+def test_a_source_that_can_t_be_read_runs_the_full_suite(
+    project: Path, name: str, text: str, error: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tree_id = commit_project(project)
+    write_files(project, {name: text})
+    run = FakeRun(0)
+    assert main({CHANGED_SINCE: tree_id}, project, run) == 0
+    assert capsys.readouterr().out.startswith(f"Full suite: {error}")
+    assert run.commands == [FULL_RUN]
+
+
+def commit_project(project: Path) -> str:
+    init_repo(project)
+    git(project, "add", ".")
+    git(project, "commit", "-q", "-m", "start")
+    return git(project, "rev-parse", "HEAD^{tree}")
+
+
+def test_a_change_since_a_tree_runs_the_tests_it_affects_and_its_coverage(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tree_id = commit_project(project)
+    write_files(project, {"src/orbit/kept.py": "VALUE = 1\n"})
+    run = FakeRun(0, 0)
+    assert main({CHANGED_SINCE: tree_id}, project, run) == 0
+    assert capsys.readouterr().out.splitlines()[0] == (
+        "Affected tests only (1 of 1 modules); verification runs the full suite."
+    )
+    assert run.commands[0][3:] == [
+        "tests/test_rel.py",
+        "--cov",
+        "--cov-report=",
+        "--cov-fail-under=0",
+    ]
+    assert run.commands[1][-2] == "--include=src/orbit/kept.py"

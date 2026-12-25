@@ -12,6 +12,7 @@ covers:
   - tests/snapshots.py
   - tests/tmp_paths.py
   - tests/fixtures/snapshots/*
+  - tools/affected_tests.py
   - deploy/compose.habitat-dev.yaml
   - .github/workflows/ci.yml
   - benchmarks/**
@@ -41,6 +42,32 @@ uv run lizard src tests web/src web/e2e web/e2e-stack -x '*/generated.ts' -w -C 
 
 The limit of five parameters per function is held by `tests/test_parameter_limit.py`, which
 `pytest` runs, rather than by Lizard.
+
+`uv run python tools/affected_tests.py` runs the Python tests a change can affect. Without
+`ORBIT_CHANGED_SINCE`, or with it empty, it prints `Full suite: ORBIT_CHANGED_SINCE isn't set.`
+and runs exactly `pytest --cov --cov-fail-under=100`, the full run verification makes. Given a
+tree id, it takes the changes since that tree (`git diff --name-only` plus the untracked files
+git doesn't ignore), so this runs what your uncommitted changes affect:
+
+```sh
+ORBIT_CHANGED_SINCE=$(git rev-parse HEAD^{tree}) uv run python tools/affected_tests.py
+```
+
+It picks a `tests/test_*.py` that changed; that imports a changed module under `src/` or `tests/`,
+directly or not, by grimp's import graph of `orbit` and `tests` (a deleted module still counts
+for the modules whose source imports it); whose `READS`, or a helper's it imports, matches a
+changed path; `tests/test_driving_skill.py` when a module `drive.py` imports changed; and any
+test that starts `sys.executable` when a `.py` under `src/` changed. It prints which tests it
+picked and why, or that none is affected. It runs the full suite instead, saying why, when
+`tests/conftest.py` or a module it uses or names in `pytest_plugins` changed, `pyproject.toml`
+or `uv.lock` changed, a file under `src/` or `tests/` that isn't Python changed, a path outside
+`src/`, `tests/`, `docs/` and `web/` that no `READS` names changed (`tools/` included), git
+can't list the changes, or the imports can't be read (such as a syntax error).
+
+A narrowed run measures coverage only on the changed source files that still exist, with
+`coverage report --include=<them> --fail-under=100` after the picked tests pass, so a changed
+file no picked test runs fails at 0%. Its coverage says nothing of the rest of the code, so the
+full run stays the one that counts.
 
 Each test's `tmp_path` is a short-named folder directly under pytest's base temp (sockets need
 short paths), made by `tests/conftest.py`'s own fixture. `pyproject.toml` sets

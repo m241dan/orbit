@@ -42,6 +42,7 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "grimp>=3.17",
     "hypothesis>=6.170.17",
     "import-linter>=2.15",
     "jsonschema>=4.26.0",

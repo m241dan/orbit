@@ -1,9 +1,18 @@
-from collections.abc import Callable, Iterable, Mapping
+import ast
+import os
+import subprocess
+import sys
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
+from functools import partial
 from itertools import groupby
 from operator import itemgetter
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import assert_never
+
+import grimp
+from grimp.exceptions import GrimpException
 
 CONFTEST = "tests.conftest"
 CONFTEST_PATH = "tests/conftest.py"
@@ -11,6 +20,10 @@ DRIVING_TEST = "tests.test_driving_skill"
 DRIVER = "skills/driving-orbit/scripts/drive.py"
 PROJECT_FILES = frozenset({"pyproject.toml", "uv.lock"})
 MODULE_ROOTS = frozenset({"src", "tests", "docs", "web"})
+ROOT = Path(__file__).parent.parent
+PACKAGES = ("orbit", "tests")
+CHANGED_SINCE = "ORBIT_CHANGED_SINCE"
+SPAWN_MARK = "sys.executable"
 
 
 @dataclass(frozen=True)
@@ -314,3 +327,243 @@ def word_selection(selection: Selection) -> tuple[str, ...]:
             return ("No tests affected: none of the changed files is one a Python test reads.",)
         case _:
             assert_never(selection)
+
+
+type Run = Callable[[Sequence[str]], int]
+
+
+@dataclass(frozen=True)
+class Source:
+    text: str
+    imports: frozenset[str]
+    reads: tuple[str, ...]
+
+
+def run_in(root: Path, command: Sequence[str]) -> int:
+    return subprocess.run(command, cwd=root, check=False).returncode
+
+
+RUN_IN_ROOT: Run = partial(run_in, ROOT)
+
+
+def main(
+    environ: Mapping[str, str] = os.environ,
+    root: Path = ROOT,
+    run: Run = RUN_IN_ROOT,
+) -> int:
+    selection = select_tests(environ.get(CHANGED_SINCE, ""), root)
+    print("\n".join(word_selection(selection)), flush=True)
+    return run_selection(selection, run)
+
+
+def select_tests(since: str, root: Path) -> Selection:
+    if not since:
+        return RunAll(f"{CHANGED_SINCE} isn't set")
+    changes = list_changes(since, root)
+    if isinstance(changes, RunAll):
+        return changes
+    tree = read_tree_or_reason(root)
+    if isinstance(tree, RunAll):
+        return tree
+    return pick_tests(changes, tree)
+
+
+def list_changes(since: str, root: Path) -> Changes | RunAll:
+    try:
+        paths = list_git_paths(
+            root, "diff", "--name-only", "--no-renames", "-z", "--end-of-options", since, "--"
+        ) | list_git_paths(root, "ls-files", "--others", "--exclude-standard", "-z")
+    except subprocess.CalledProcessError as error:
+        first_line = next(iter(error.stderr.splitlines()), "")
+        return RunAll(f"git couldn't list the changes since {since}: {first_line}")
+    return Changes(
+        paths=paths, deleted=frozenset(path for path in paths if not (root / path).exists())
+    )
+
+
+def list_git_paths(root: Path, *args: str) -> frozenset[str]:
+    result = subprocess.run(["git", *args], cwd=root, check=True, capture_output=True, text=True)
+    return frozenset(path for path in result.stdout.split("\0") if path)
+
+
+def read_tree_or_reason(root: Path) -> TestTree | RunAll:
+    try:
+        return read_tree(root)
+    except (GrimpException, SyntaxError, ValueError, OSError) as error:
+        return RunAll(f"couldn't read the imports: {error}")
+
+
+def read_tree(root: Path) -> TestTree:
+    sources = read_sources(root)
+    with prepend_import_paths(root):
+        graph = grimp.build_graph(*PACKAGES, cache_dir=None)
+    return TestTree(
+        imports=fill_imports(graph, sources),
+        test_modules=frozenset(module for module in sources if is_test_module(module)),
+        reads={module: source.reads for module, source in sources.items() if source.reads},
+        spawners=list_spawners(sources),
+        driver_imports=read_driver_imports(root),
+        plugins=read_plugins(root),
+    )
+
+
+def list_spawners(sources: Mapping[str, Source]) -> frozenset[str]:
+    tests = (module for module in sources if is_test_module(module))
+    return frozenset(module for module in tests if SPAWN_MARK in sources[module].text)
+
+
+def read_driver_imports(root: Path) -> frozenset[str]:
+    imports = list_imports(parse_file(root / DRIVER), "")
+    return frozenset(module for module in imports if module.split(".")[0] == "orbit")
+
+
+def read_plugins(root: Path) -> frozenset[str]:
+    plugins = read_strings(parse_file(root / CONFTEST_PATH), "pytest_plugins")
+    return frozenset(module for module in plugins if is_project_module(module))
+
+
+@contextmanager
+def prepend_import_paths(root: Path) -> Iterator[None]:
+    saved = list(sys.path)
+    sys.path[:0] = [str(root), str(root / "src")]
+    try:
+        yield
+    finally:
+        sys.path[:] = saved
+
+
+def read_sources(root: Path) -> dict[str, Source]:
+    files = sorted((root / "src" / "orbit").rglob("*.py")) + sorted((root / "tests").rglob("*.py"))
+    return {
+        module: read_source(file, module)
+        for file in files
+        if (module := module_for_path(file.relative_to(root).as_posix())) is not None
+    }
+
+
+def read_source(file: Path, module: str) -> Source:
+    text = file.read_text(encoding="utf-8")
+    tree = ast.parse(text, filename=str(file))
+    package = module if file.stem == "__init__" else module.rpartition(".")[0]
+    return Source(
+        text=text,
+        imports=frozenset(name for name in list_imports(tree, package) if is_project_module(name)),
+        reads=read_strings(tree, "READS") if module.split(".")[0] == "tests" else (),
+    )
+
+
+def parse_file(file: Path) -> ast.Module:
+    return ast.parse(file.read_text(encoding="utf-8"), filename=str(file))
+
+
+def is_project_module(module: str) -> bool:
+    return module.split(".")[0] in PACKAGES
+
+
+def is_test_module(module: str) -> bool:
+    parts = module.split(".")
+    return len(parts) == 2 and parts[0] == "tests" and parts[1].startswith("test_")
+
+
+def list_imports(tree: ast.Module, package: str) -> frozenset[str]:
+    return frozenset(name for node in ast.walk(tree) for name in name_imports(node, package))
+
+
+def name_imports(node: ast.AST, package: str) -> tuple[str, ...]:
+    match node:
+        case ast.Import(names=names):
+            return tuple(alias.name for alias in names)
+        case ast.ImportFrom():
+            return name_from_imports(node, package)
+        case _:
+            return ()
+
+
+def name_from_imports(node: ast.ImportFrom, package: str) -> tuple[str, ...]:
+    base = resolve_import_base(package, node.module, node.level)
+    names = (alias.name for alias in node.names if alias.name != "*")
+    return (base, *(f"{base}.{name}" for name in names))
+
+
+def resolve_import_base(package: str, module: str | None, level: int) -> str:
+    parts = package.split(".")
+    kept = parts[: len(parts) - level + 1] if level else []
+    return ".".join([*kept, *([module] if module else [])])
+
+
+def read_strings(tree: ast.Module, name: str) -> tuple[str, ...]:
+    values = [value for node in tree.body if (value := find_assigned(node, name)) is not None]
+    return check_strings(ast.literal_eval(values[0]), name) if values else ()
+
+
+def find_assigned(node: ast.stmt, name: str) -> ast.expr | None:
+    if not isinstance(node, ast.Assign):
+        return None
+    is_named = any(isinstance(target, ast.Name) and target.id == name for target in node.targets)
+    return node.value if is_named else None
+
+
+def check_strings(value: object, name: str) -> tuple[str, ...]:
+    if not isinstance(value, list | tuple) or not all(isinstance(item, str) for item in value):
+        raise ValueError(f"{name} isn't a list of strings")
+    return tuple(value)
+
+
+def fill_imports(
+    graph: grimp.ImportGraph, sources: Mapping[str, Source]
+) -> dict[str, frozenset[str]]:
+    modules = frozenset(graph.modules)
+    return {
+        module: list_module_imports(graph, module, source.imports, modules)
+        for module, source in sources.items()
+    }
+
+
+def list_module_imports(
+    graph: grimp.ImportGraph, module: str, imports: frozenset[str], modules: frozenset[str]
+) -> frozenset[str]:
+    if module not in modules:
+        return imports
+    return frozenset(graph.find_modules_directly_imported_by(module)) | (imports - modules)
+
+
+def run_selection(selection: Selection, run: Run) -> int:
+    match selection:
+        case RunPicked():
+            return run_picked(selection, run)
+        case RunAll():
+            return run([sys.executable, "-m", "pytest", "--cov", "--cov-fail-under=100"])
+        case RunNone():
+            return 0
+        case _:
+            assert_never(selection)
+
+
+def run_picked(selection: RunPicked, run: Run) -> int:
+    tests_code = run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            *(test.path for test in selection.picked),
+            "--cov",
+            "--cov-report=",
+            "--cov-fail-under=0",
+        ]
+    )
+    if tests_code != 0 or not selection.sources:
+        return tests_code
+    return run(
+        [
+            sys.executable,
+            "-m",
+            "coverage",
+            "report",
+            f"--include={','.join(selection.sources)}",
+            "--fail-under=100",
+        ]
+    )
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
