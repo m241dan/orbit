@@ -35,11 +35,14 @@ call `give_up` with a reason when the task can't be done. Every list of step nam
 in `get_task`'s reply and in `run_check`'s refusal of a name that isn't a step (`No step by that
 name; the steps are: …`), quotes each name in backticks (`` `Ruff lint`, `Unit tests` ``), so a
 name with a comma in it still reads as one name. When the agent may run checks, the reply also
-asks it to run them in the listed order as the last thing before `complete_task`, with no other
-tool calls in between, telling it that orbit then counts those passes and doesn't run those checks
-again: only an unbroken, ordered run at the end shows the passes belong to the work being
-verified. Verification then reuses them, showing each such step reused (see
-[Reused steps](../verification/steps.md#reused-steps)).
+tells it to run single checks with `run_check`, naming one, while it works, and to make a
+`run_check` with no step its last call before `complete_task`, telling it that this runs every
+check verification would run, in order, as one run, and that orbit then counts those passes and
+doesn't run those checks again: only an unbroken, ordered run at the end shows the passes belong
+to the work being verified. Verification then reuses them, showing each such step reused (see
+[Reused steps](../verification/steps.md#reused-steps)). A fix reply to such an agent asks it to
+run the failed step with `run_check` once it's fixed it, then `run_check` with no step, then
+`complete_task` again.
 
 ## Edge cases
 

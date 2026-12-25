@@ -133,10 +133,10 @@ def task_brief(
         brief += f"\n\nOrbit verifies your work with these checks, in order: {step_list(steps)}."
         if max_checks:
             brief += (
-                " Before calling complete_task, run each of them with run_check, naming it; you"
-                f" have {max_checks} runs in all. Run them in the listed order as the last thing"
-                " before complete_task, with no other tool calls in between: orbit then counts"
-                " those passes and doesn't run those checks again."
+                " While you work, run single checks with run_check, naming one; you have"
+                f" {max_checks} runs in all. As the last call before complete_task, run run_check"
+                " with no step: it runs every check verification would run, in order, as one run,"
+                " and orbit then counts those passes and doesn't run those checks again."
             )
     if pairing is not None:
         brief += f"\n\n{word_pair_brief(pairing.contract, pairing.side)}"
@@ -182,7 +182,11 @@ class AgentTask:
             )
         self.phase = "working"
         self.attempt += 1
-        then = "Run that step with run_check once you've fixed it, then" if can_check else "Then"
+        then = (
+            "Run that step with run_check once you've fixed it, then run run_check with no step and"
+            if can_check
+            else "Then"
+        )
         return (
             f"{fix_prompt(step, output)}\n\n{then} call complete_task again."
             f" (Fix {self.attempt} of {self.limits.max_attempts}.)"

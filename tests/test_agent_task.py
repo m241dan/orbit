@@ -62,18 +62,25 @@ def test_the_brief_names_the_checks_and_how_many_the_agent_may_run() -> None:
         "Orbit verifies your work with these checks, in order:"
         " `Ruff lint`, `Unit tests, full coverage`." in brief
     )
-    assert "run each of them with run_check" in brief and "7 runs in all" in brief
+    assert "run single checks with run_check, naming one" in brief and "7 runs in all" in brief
 
 
 REUSE_SENTENCE = (
-    " Run them in the listed order as the last thing before complete_task, with no other tool"
-    " calls in between: orbit then counts those passes and doesn't run those checks again."
+    " As the last call before complete_task, run run_check with no step: it runs every check"
+    " verification would run, in order, as one run, and orbit then counts those passes and"
+    " doesn't run those checks again."
 )
 
 
-def test_the_brief_asks_for_the_checks_last_and_in_order_after_the_run_count() -> None:
+def test_the_brief_asks_for_a_no_step_run_check_last_after_the_run_count() -> None:
     brief = task_brief(TaskSpec(prompt="Add a flag."), ("Ruff lint",), max_checks=7)
     assert brief.endswith(f"you have 7 runs in all.{REUSE_SENTENCE}")
+    assert "Run them in the listed order" not in brief
+
+
+def test_the_brief_with_checks_but_no_budget_only_names_the_checks() -> None:
+    brief = task_brief(TaskSpec(prompt="Add a flag."), ("Ruff lint",), max_checks=0)
+    assert brief.endswith("Orbit verifies your work with these checks, in order: `Ruff lint`.")
 
 
 def test_the_brief_asks_for_no_ordered_checks_when_the_agent_may_not_run_them() -> None:
@@ -146,7 +153,10 @@ def test_failing_asks_for_a_fix_in_the_same_session() -> None:
 
 def test_an_agent_with_run_check_is_asked_to_run_the_failed_step_before_claiming() -> None:
     reply = verifying().failed(STEP, "1 failed", can_check=True)
-    assert "Run that step with run_check once you've fixed it, then call complete_task" in reply
+    assert (
+        "Run that step with run_check once you've fixed it, then run run_check with no step and"
+        " call complete_task again." in reply
+    )
 
 
 def test_failing_after_the_last_attempt_falls_back() -> None:

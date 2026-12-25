@@ -60,6 +60,10 @@ when Orbit can show its pass is the run verification would make now:
   start, within the same five seconds, as for its `complete_task` start. A scan that fails, or
   finds the container gone, reuses nothing.
 
+An agent that may run checks is asked, in `get_task`'s reply and in each fix reply, to make a
+`run_check` with no step its last call before `complete_task`, so that one call makes the whole
+ordered run reuse needs (see [How an agent runs a task](../tasks/agents.md)).
+
 A `run_check` with no step counts as one call per step it ran, in the order it ran them, the
 failing or killed one included, each with its own command, result, trees and environment, all
 taking that call's place among the agent's calls and started as that call was. A pass cancelled
