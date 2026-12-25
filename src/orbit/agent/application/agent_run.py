@@ -15,7 +15,14 @@ from orbit.agent.application.ports import (
 from orbit.agent.application.run_mounts import RunPlace
 from orbit.agent.application.run_window import RunWindow
 from orbit.agent.application.tasks import Tasks
-from orbit.agent.application.verifier import Claim, Failure, Verifier
+from orbit.agent.application.verifier import (
+    CheckedStep,
+    Claim,
+    Failure,
+    PassRun,
+    StepContext,
+    Verifier,
+)
 from orbit.agent.domain.agent_task import (
     FINISHED,
     NO_DISMISSALS,
@@ -102,7 +109,6 @@ from orbit.agent.domain.verification import (
     FixTarget,
     Killed,
     StepKilled,
-    StepOutcome,
     StepPassed,
     VerificationStep,
     check_reply,
@@ -146,28 +152,11 @@ class _Proposed:
 
 
 @dataclass(frozen=True)
-class _Checked:
-    outcome: StepOutcome
-    tree_before: Tree
-    tree_after: Tree
-
-
-@dataclass(frozen=True)
 class _NotCalledFor:
     pass
 
 
-@dataclass(frozen=True)
-class _Passed:
-    steps: tuple[VerificationStep, ...]
-    checked: tuple[_Checked, ...]
-
-    @property
-    def outcomes(self) -> tuple[StepOutcome, ...]:
-        return tuple(checked.outcome for checked in self.checked)
-
-
-def _check_run(step: VerificationStep, checked: _Checked, image: StepImage) -> CheckRun:
+def _check_run(step: VerificationStep, checked: CheckedStep, image: StepImage) -> CheckRun:
     return CheckRun(
         step=step.name,
         command=step.command,
@@ -614,32 +603,17 @@ class AgentRun:
         self._run_window.record_pass(ticket, runs)
         return Reply(word_pass_reply(passed.steps, passed.outcomes))
 
-    async def _run_pass(self, request: Span) -> _Passed:
+    async def _run_pass(self, request: Span) -> PassRun:
         assert self._verifier is not None
         async with self._step_lock:
             now = await self._verifier.write_tree(self._root)
-            trees = (self._tree_at_start, now)
-            picked = await self._verifier.choose_steps(
-                self._task_id, self._root, trees, self._fixing
+            return await self._verifier.run_pass(
+                self._task_id,
+                self._root,
+                (self._tree_at_start, now),
+                self._fixing,
+                StepContext(request, self._image),
             )
-            checked = await self._run_until_unpassed(picked.steps, request, now)
-        return _Passed(picked.steps, checked)
-
-    async def _run_until_unpassed(
-        self, steps: tuple[VerificationStep, ...], request: Span, before: Tree
-    ) -> tuple[_Checked, ...]:
-        if not steps:
-            return ()
-        assert self._verifier is not None
-        first, *rest = steps
-        outcome = await self._verifier.run_one(
-            first, self._root, self._task_id, request, self._image
-        )
-        after = await self._verifier.write_tree(self._root)
-        checked = _Checked(outcome, before, after)
-        if not isinstance(outcome, StepPassed):
-            return (checked,)
-        return (checked, *await self._run_until_unpassed(tuple(rest), request, after))
 
     async def _checked(self, step: VerificationStep, ticket: CheckTicket) -> Reply:
         """The result of running ``step``, in a task the run stops if it ends first."""
@@ -663,7 +637,7 @@ class AgentRun:
         self._run_window.retire(ticket)
         return Reply(message, is_error=True)
 
-    async def _run_one(self, step: VerificationStep, request: Span) -> _Checked | _NotCalledFor:
+    async def _run_one(self, step: VerificationStep, request: Span) -> CheckedStep | _NotCalledFor:
         assert self._verifier is not None
         async with self._step_lock:
             before = await self._verifier.write_tree(self._root)
@@ -676,7 +650,7 @@ class AgentRun:
                 step, self._root, self._task_id, request, self._image
             )
             after = await self._verifier.write_tree(self._root)
-        return _Checked(outcome, before, after)
+        return CheckedStep(outcome, before, after)
 
     async def _report_progress(self, arguments: dict[str, Any]) -> Reply:
         return await report_progress(self._publish, self.agent.id, self._task_id, arguments)

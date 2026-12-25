@@ -1,5 +1,5 @@
 import time
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Awaitable, Callable, Iterable, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from typing import TypeVar, assert_never, overload
@@ -100,15 +100,46 @@ async def find_unpassed(
     root: str,
     on_step: OnStep | None = None,
 ) -> Failure | Killed | MissingTool | None:
-    for number, step in enumerate(steps):
+    ordered = tuple(steps)
+
+    async def run(step: VerificationStep, done: tuple[StepOutcome, ...]) -> StepOutcome:
+        number = len(done)
         if on_step is not None:
             await on_step(number, "running")
         outcome = await run_step(step, root)
         if on_step is not None:
             await on_step(number, _report(outcome))
-        if not isinstance(outcome, StepPassed):
-            return _classify_unpassed(step, outcome)
-    return None
+        return outcome
+
+    outcomes = await run_until_unpassed(ordered, run, _keep_outcome)
+    return next(
+        (
+            _classify_unpassed(step, outcome)
+            for step, outcome in zip(ordered, outcomes, strict=False)
+            if not isinstance(outcome, StepPassed)
+        ),
+        None,
+    )
+
+
+async def run_until_unpassed[R](
+    steps: Sequence[VerificationStep],
+    run: Callable[[VerificationStep, tuple[R, ...]], Awaitable[R]],
+    outcome_of: Callable[[R], StepOutcome],
+    done: tuple[R, ...] = (),
+) -> tuple[R, ...]:
+    """The results of running ``steps`` in order, each given the results before it, up to and
+    including the first whose outcome isn't a pass."""
+    if len(done) == len(steps):
+        return done
+    ran = (*done, await run(steps[len(done)], done))
+    if not isinstance(outcome_of(ran[-1]), StepPassed):
+        return ran
+    return await run_until_unpassed(steps, run, outcome_of, ran)
+
+
+def _keep_outcome(outcome: StepOutcome) -> StepOutcome:
+    return outcome
 
 
 def _report(outcome: StepOutcome) -> StepReport:
@@ -172,6 +203,36 @@ def retry_kills(run_step: RunStep, alone: Alone, publish: Publish) -> RunStep:
         return await rerun(step, root, await run_step(step, root), 1)
 
     return run
+
+
+@dataclass(frozen=True)
+class CheckedStep:
+    outcome: StepOutcome
+    tree_before: Tree
+    tree_after: Tree
+
+
+@dataclass(frozen=True)
+class PassRun:
+    steps: tuple[VerificationStep, ...]
+    checked: tuple[CheckedStep, ...]
+
+    @property
+    def outcomes(self) -> tuple[StepOutcome, ...]:
+        return tuple(checked.outcome for checked in self.checked)
+
+
+@dataclass(frozen=True)
+class StepContext:
+    """The request a step's span records under, and the image it runs in, the current one
+    when ``None``."""
+
+    request: Span | None = None
+    image: StepImage | None = None
+
+
+def _take_outcome(checked: CheckedStep) -> StepOutcome:
+    return checked.outcome
 
 
 @dataclass(frozen=True)
@@ -293,6 +354,28 @@ class Verifier:
     ) -> PickedSteps:
         fixes = self._board.get(task_id).fixes
         return await self._pick(fixes, self._checks(), root, trees, fixing)
+
+    async def run_pass(
+        self,
+        task_id: str,
+        root: str,
+        trees: tuple[Tree, Tree],
+        fixing: FixTarget | None,
+        context: StepContext,
+    ) -> PassRun:
+        """The steps verification would pick between ``trees`` now, with what each run up to
+        the first that doesn't pass made of the tree, starting from the second of ``trees``;
+        each step holds a check slot of its own."""
+        picked = await self.choose_steps(task_id, root, trees, fixing)
+        start = trees[1]
+
+        async def run(step: VerificationStep, done: tuple[CheckedStep, ...]) -> CheckedStep:
+            before = done[-1].tree_after if done else start
+            outcome = await self.run_one(step, root, task_id, context.request, context.image)
+            return CheckedStep(outcome, before, await self.write_tree(root))
+
+        checked = await run_until_unpassed(picked.steps, run, _take_outcome)
+        return PassRun(picked.steps, checked)
 
     async def is_called_for(
         self,

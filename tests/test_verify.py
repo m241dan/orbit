@@ -5,6 +5,8 @@ from orbit.agent.application.ports import (
 )
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import (
+    CheckedStep,
+    StepContext,
     Verification,
     Verifier,
     convert_missing,
@@ -17,10 +19,12 @@ from orbit.agent.domain.trees import GitFailed, NotTaken, Tree
 from orbit.agent.domain.verification import (
     CUT,
     HEAD_LIMIT,
+    KILL_RETRIES,
     OUTPUT_LIMIT,
     FallbackFixes,
     FixTarget,
     Killed,
+    StepKilled,
     StepOutcome,
     StepPassed,
     StepProgress,
@@ -36,6 +40,7 @@ from orbit.agent.domain.verification import (
     steps_note,
     trim_output,
 )
+from orbit.execution import ignore_awaited
 from orbit.protocol import (
     Event,
     Settings,
@@ -45,7 +50,13 @@ from orbit.protocol import (
     VerificationChanged,
     WorkspaceLevel,
 )
-from tests.agent_fakes import python_step, step_outcome
+from tests.agent_fakes import (
+    FakeWriteTree,
+    Steps,
+    local_step_images,
+    python_step,
+    step_outcome,
+)
 
 
 def task(level: WorkspaceLevel = "read") -> TaskSpec:
@@ -254,6 +265,51 @@ async def test_first_failure_is_none_when_every_step_passes() -> None:
 
     assert await first_failure((python_step(""),), run_step, ".") is None
     assert await first_failure((), run_step, ".") is None
+
+
+PASS_STEPS = (python_step("", "Lint"), python_step("", "Unit"), python_step("", "Web"))
+
+
+async def run_a_pass(steps: Steps) -> tuple[tuple[VerificationStep, ...], tuple[CheckedStep, ...]]:
+    tasks = Tasks(TaskBoard(), ignore_awaited)
+    trees = FakeWriteTree("tree-1", "tree-2", "tree-3")
+    verifier = Verifier(Verification(steps, trees), lambda: PASS_STEPS, tasks, ignore_awaited)
+    verifier.images = local_step_images()
+    task_id = tasks.board.add(task("write"))
+    run = await verifier.run_pass(task_id, "/work", ("start", "now"), None, StepContext())
+    return run.steps, run.checked
+
+
+async def test_a_pass_runs_every_step_in_order_when_all_pass() -> None:
+    steps = Steps(True, True, True)
+    picked, checked = await run_a_pass(steps)
+    assert picked == PASS_STEPS
+    assert steps.runs == ["Lint", "Unit", "Web"]
+    assert [(step.tree_before, step.tree_after) for step in checked] == [
+        ("now", "tree-1"),
+        ("tree-1", "tree-2"),
+        ("tree-2", "tree-3"),
+    ]
+    assert all(isinstance(step.outcome, StepPassed) for step in checked)
+
+
+async def test_a_pass_stops_at_the_first_step_that_fails() -> None:
+    steps = Steps(True, False, True)
+    picked, checked = await run_a_pass(steps)
+    assert picked == PASS_STEPS
+    assert steps.runs == ["Lint", "Unit"]
+    assert [step.outcome for step in checked] == [
+        step_outcome(True, "all good"),
+        step_outcome(False, "1 test failed"),
+    ]
+
+
+async def test_a_pass_stops_at_the_first_step_that_is_killed() -> None:
+    killed = StepKilled("out of memory")
+    steps = Steps(*[killed] * (KILL_RETRIES + 1))
+    _, checked = await run_a_pass(steps)
+    assert steps.runs == ["Lint"] * (KILL_RETRIES + 1)
+    assert [step.outcome for step in checked] == [killed]
 
 
 def test_a_step_lacking_a_program_is_converted_to_its_failure_with_its_output() -> None:
