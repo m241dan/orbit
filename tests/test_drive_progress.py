@@ -8,20 +8,25 @@ from orbit.headless.drive_progress import (
     Exit,
     Place,
     Teller,
+    Verdict,
     Watch,
-    WatchEnd,
     WatchStep,
     decide_end,
+    decide_idle,
+    decide_opened,
     find_listed,
     find_place,
     find_session,
+    find_usage_problem,
     is_for_owner,
     is_working,
     list_state,
     list_waiting,
+    list_working,
     take_event,
     tell_all,
     word_event,
+    word_older,
     word_session,
     word_task,
     word_task_counts,
@@ -67,6 +72,10 @@ HELD = ToolCallHeld(call=3, agent_id="a", role="coder", server="git", tool="push
 ASKED = ApprovalRequested(
     consultation=2, asker="planner", consultant="security", title="Safe?", asked=9
 )
+
+
+def paused_session(reason: str) -> SessionSummary:
+    return IDLE.model_copy(update={"paused_for": reason})
 
 
 def test_exit_codes_are_those_the_driver_documents() -> None:
@@ -355,14 +364,16 @@ def test_a_session_the_catalog_leaves_out_stays_as_it_was() -> None:
         (
             "time up",
             IDLE.model_copy(update={"state": "running"}),
-            WatchEnd(Exit.TIME_UP, "Time is up and it still works; watch again."),
+            Verdict(Exit.TIME_UP, "Time is up and it still works; watch again."),
         ),
-        ("time up", IDLE, WatchEnd(Exit.DONE, "Idle.")),
-        ("quiet", IDLE, WatchEnd(Exit.DONE, "Idle.")),
+        ("time up", IDLE, Verdict(Exit.DONE, "Idle.")),
+        ("quiet", IDLE, Verdict(Exit.DONE, "Idle.")),
+        ("quiet", IDLE.model_copy(update={"state": "running"}), Verdict(Exit.DONE, "Idle.")),
+        ("quiet", paused_session(PAUSED_FOR_USAGE_LIMIT), Verdict(Exit.DONE, "Idle.")),
     ],
 )
 def test_a_watch_ends_timed_out_only_while_the_session_still_works(
-    ending: Ending, session: SessionSummary, end: WatchEnd
+    ending: Ending, session: SessionSummary, end: Verdict
 ) -> None:
     assert decide_end(ending, session) == end
 
@@ -419,3 +430,95 @@ def test_a_name_several_sessions_share_fails() -> None:
     assert find_session(twins, "overview") == Failed(
         "2 sessions match overview; give its id, as sessions lists it."
     )
+
+
+def test_only_running_or_paused_sessions_are_listed_as_working() -> None:
+    running = OTHER.model_copy(update={"state": "running"})
+    held = paused_session(PAUSED_FOR_HABITAT)
+    served = serve(PROJECT.model_copy(update={"sessions": (OPEN, running)}), SPARE)
+    assert list_working(served) + list_working(serve(SPARE)) == (running,)
+    assert list_working(serve(PROJECT.model_copy(update={"sessions": (held,)}))) == (held,)
+
+
+@pytest.mark.parametrize(
+    ("working", "verdict"),
+    [
+        ((), Verdict(Exit.DONE, "Nothing runs.")),
+        (
+            (IDLE.model_copy(update={"state": "running"}),),
+            Verdict(Exit.ATTENTION, "Something still runs."),
+        ),
+        (
+            (paused_session(PAUSED_FOR_USAGE_LIMIT), OTHER),
+            Verdict(Exit.ATTENTION, "Something still runs."),
+        ),
+    ],
+)
+def test_idle_needs_attention_while_anything_works(
+    working: tuple[SessionSummary, ...], verdict: Verdict
+) -> None:
+    assert decide_idle(working) == verdict
+
+
+@pytest.mark.parametrize(
+    ("total", "failures", "verdict"),
+    [
+        (0, 0, Verdict(Exit.DONE, "0 of 0 sessions opened.")),
+        (3, 0, Verdict(Exit.DONE, "3 of 3 sessions opened.")),
+        (3, 1, Verdict(Exit.FAILED, "2 of 3 sessions opened.")),
+        (2, 2, Verdict(Exit.FAILED, "0 of 2 sessions opened.")),
+    ],
+)
+def test_a_check_fails_when_any_session_fails_to_open(
+    total: int, failures: int, verdict: Verdict
+) -> None:
+    assert decide_opened(total, failures) == verdict
+
+
+@pytest.mark.parametrize(
+    ("seq", "line"),
+    [
+        (None, "This is the start."),
+        (0, "This is the start."),
+        (1, "This is the start."),
+        (2, "Older: log --before 2"),
+        (501, "Older: log --before 501"),
+    ],
+)
+def test_a_log_points_to_older_events_unless_it_reached_the_first(
+    seq: int | None, line: str
+) -> None:
+    assert word_older(seq) == line
+
+
+@pytest.mark.parametrize(
+    ("args", "problem"),
+    [
+        (
+            {"command": "send", "text": "-", "attach": "a.md"},
+            "--attach takes standard input, not -.",
+        ),
+        ({"command": "open", "session": None}, "open needs --session."),
+        (
+            {"command": "decide", "what": "tool-call", "decision": "allow_hour"},
+            "a tool-call is answered allow or deny.",
+        ),
+    ],
+)
+def test_each_wrong_argument_set_is_named(args: dict[str, object], problem: str) -> None:
+    assert find_usage_problem(args) == problem
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        {"command": "send", "text": "-", "attach": None},
+        {"command": "send", "text": "Read this.", "attach": "a.md"},
+        {"command": "open", "session": "session-2"},
+        {"command": "decide", "what": "consultation", "decision": "allow_hour"},
+        {"command": "decide", "what": "tool-call", "decision": "allow"},
+        {"command": "idle"},
+    ],
+)
+def test_a_valid_argument_set_has_no_problem(args: dict[str, object]) -> None:
+    assert find_usage_problem(args) is None

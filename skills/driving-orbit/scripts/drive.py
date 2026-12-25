@@ -13,7 +13,6 @@ from dataclasses import dataclass
 from datetime import timedelta
 from functools import partial
 from pathlib import Path
-from typing import Any
 
 from orbit import __version__
 from orbit.agent.api import resolve_config_dir, resolve_state_dir
@@ -31,11 +30,15 @@ from orbit.headless.drive_progress import (
     Teller,
     Watch,
     decide_end,
+    decide_idle,
+    decide_opened,
     find_place,
-    is_working,
+    find_usage_problem,
     list_state,
+    list_working,
     take_event,
     tell_all,
+    word_older,
     word_session,
     word_task,
 )
@@ -131,11 +134,11 @@ async def list_sessions(run: Run, catalog: Catalog, _: asyncio.Queue[Item]) -> E
 
 
 async def check_idle(run: Run, catalog: Catalog, _: asyncio.Queue[Item]) -> Exit:
-    sessions = (session for entry in catalog.workspaces for session in entry.sessions)
-    working = tuple(filter(is_working, sessions))
+    working = list_working(catalog)
     say_lines(run.say, (f"working: {word_session(session)}" for session in working))
-    run.say("Something still runs." if working else "Nothing runs.")
-    return Exit.ATTENTION if working else Exit.DONE
+    verdict = decide_idle(working)
+    run.say(verdict.line)
+    return verdict.exit
 
 
 async def check_sessions(run: Run, catalog: Catalog, items: asyncio.Queue[Item]) -> Exit:
@@ -143,9 +146,9 @@ async def check_sessions(run: Run, catalog: Catalog, items: asyncio.Queue[Item])
     opened = tuple([await attach(run.channel, items, place) for place in places])
     failed = tuple((p, o) for p, o in zip(places, opened, strict=True) if isinstance(o, Failed))
     say_lines(run.say, (f"{p.session.id} · {p.session.name}: {r.message}" for p, r in failed))
-    failures = len(failed)
-    run.say(f"{len(places) - failures} of {len(places)} sessions opened.")
-    return Exit.FAILED if failures else Exit.DONE
+    verdict = decide_opened(len(places), len(failed))
+    run.say(verdict.line)
+    return verdict.exit
 
 
 async def show_session(run: Run, place: Place, items: asyncio.Queue[Item]) -> Exit | Failed:
@@ -185,7 +188,7 @@ async def show_log(run: Run, place: Place, items: asyncio.Queue[Item]) -> Exit |
 
 
 def _say_older(say: Say, seq: int | None) -> Exit:
-    say("This is the start." if seq is None or seq <= 1 else f"Older: log --before {seq}")
+    say(word_older(seq))
     return Exit.DONE
 
 
@@ -346,19 +349,6 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-USAGE_PROBLEMS: tuple[tuple[dict[str, Any], str], ...] = (
-    ({"command": "send", "text": "-", "attached": True}, "--attach takes standard input, not -."),
-    ({"command": "open", "session": None}, "open needs --session."),
-    ({"what": "tool-call", "decision": "allow_hour"}, "a tool-call is answered allow or deny."),
-)
-
-
-def find_usage_problem(args: argparse.Namespace) -> str | None:
-    given = {**vars(args), "attached": getattr(args, "attach", None) is not None}
-    problems = (said for wrong, said in USAGE_PROBLEMS if wrong.items() <= given.items())
-    return next(problems, None)
-
-
 def read_stdin(args: argparse.Namespace) -> bytes:
     takes = args.command == "send" and (args.attach is not None or args.text == "-")
     return sys.stdin.buffer.read() if takes else b""
@@ -381,7 +371,7 @@ def print_line(line: str) -> None:
 def main(argv: Sequence[str]) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    problem = find_usage_problem(args)
+    problem = find_usage_problem(vars(args))
     if problem is not None:
         parser.error(problem)
     config_dir = resolve_config_dir(args.config_dir, os.environ)

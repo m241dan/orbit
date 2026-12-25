@@ -1,5 +1,5 @@
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import tzinfo
 from enum import IntEnum
@@ -52,7 +52,7 @@ class Place:
 
 
 @dataclass(frozen=True)
-class WatchEnd:
+class Verdict:
     exit: Exit
     line: str
 
@@ -106,10 +106,43 @@ def word_session(session: SessionSummary, zone: tzinfo | None = None) -> str:
     return " · ".join((session.id, session.name, *(mark for mark in marks if mark)))
 
 
-def decide_end(ending: Ending, session: SessionSummary) -> WatchEnd:
+def decide_end(ending: Ending, session: SessionSummary) -> Verdict:
     if ending == "time up" and is_working(session):
-        return WatchEnd(Exit.TIME_UP, "Time is up and it still works; watch again.")
-    return WatchEnd(Exit.DONE, "Idle.")
+        return Verdict(Exit.TIME_UP, "Time is up and it still works; watch again.")
+    return Verdict(Exit.DONE, "Idle.")
+
+
+def list_working(catalog: Catalog) -> tuple[SessionSummary, ...]:
+    sessions = (session for entry in catalog.workspaces for session in entry.sessions)
+    return tuple(filter(is_working, sessions))
+
+
+def decide_idle(working: Sequence[SessionSummary]) -> Verdict:
+    if working:
+        return Verdict(Exit.ATTENTION, "Something still runs.")
+    return Verdict(Exit.DONE, "Nothing runs.")
+
+
+def decide_opened(total: int, failures: int) -> Verdict:
+    line = f"{total - failures} of {total} sessions opened."
+    return Verdict(Exit.FAILED if failures else Exit.DONE, line)
+
+
+def word_older(seq: int | None) -> str:
+    return "This is the start." if seq is None or seq <= 1 else f"Older: log --before {seq}"
+
+
+USAGE_PROBLEMS: tuple[tuple[Mapping[str, object], str], ...] = (
+    ({"command": "send", "text": "-", "attached": True}, "--attach takes standard input, not -."),
+    ({"command": "open", "session": None}, "open needs --session."),
+    ({"what": "tool-call", "decision": "allow_hour"}, "a tool-call is answered allow or deny."),
+)
+
+
+def find_usage_problem(args: Mapping[str, object]) -> str | None:
+    given = {**args, "attached": args.get("attach") is not None}
+    problems = (said for wrong, said in USAGE_PROBLEMS if wrong.items() <= given.items())
+    return next(problems, None)
 
 
 def word_task(task: TaskState) -> str:

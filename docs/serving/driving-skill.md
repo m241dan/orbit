@@ -46,7 +46,9 @@ escape sequence; `say_lines` hands it each of several texts.
 
 What the driver says of sessions, tasks and events, which sessions count as working, what waits
 for the owner, in a snapshot or as an event comes, how a command's workspace and session are
-found, how a watch follows a session and ends, and its exit codes are Domain rules in
+found, how a watch follows a session and ends, what `idle` and `check` conclude and with which
+exit code, where `log` says older events begin, which argument sets are wrong usage, and its exit
+codes are Domain rules in
 `orbit.headless.drive_progress`, inside the package, where the import contracts and unit tests
 reach them. A watch is a frozen `Watch` value, and `take_event` gives the next one for each event,
 with the lines it says and whether the session started or stopped working or something began to
