@@ -11,6 +11,7 @@ from orbit.wording import (
     join_in_words,
     keep_ends,
     keep_head,
+    keep_head_and_tail,
     keep_head_bytes,
     keep_tail,
     noun,
@@ -258,6 +259,19 @@ def test_keeping_the_tail_cuts_text_past_the_limit_to_the_marker_and_its_end(
     text: str, limit: int, marker: str, kept: str
 ) -> None:
     assert keep_tail(text, limit, marker) == kept
+
+
+@pytest.mark.parametrize("text", ["", "abcde", "abcdef"])
+def test_keeping_the_head_and_tail_returns_text_within_both_whole(text: str) -> None:
+    assert keep_head_and_tail(text, 2, 4, "[cut]") == text
+
+
+def test_keeping_the_head_and_tail_cuts_longer_text_to_both_around_the_marker() -> None:
+    assert keep_head_and_tail("abcdefghij", 2, 4, "[cut]") == "ab[cut]ghij"
+
+
+def test_keeping_no_tail_keeps_only_the_head_and_the_marker() -> None:
+    assert keep_head_and_tail("abcdefg", 3, 0, "…") == "abc…"
 
 
 @pytest.mark.parametrize(

@@ -17,10 +17,9 @@ from orbit.agent.domain.checks import Setup, setup_step
 from orbit.agent.domain.habitat_waits import MissingTool
 from orbit.agent.domain.trees import GitFailed, NotTaken, Tree
 from orbit.agent.domain.verification import (
-    CUT,
-    HEAD_LIMIT,
+    HEAD_CHARACTERS,
     KILL_RETRIES,
-    OUTPUT_LIMIT,
+    MAX_OUTPUT_CHARACTERS,
     FallbackFixes,
     FixTarget,
     Killed,
@@ -51,6 +50,7 @@ from orbit.protocol import (
     VerificationChanged,
     WorkspaceLevel,
 )
+from orbit.wording import OUTPUT_CUT_MARK
 from tests.agent_fakes import (
     FakeWriteTree,
     Steps,
@@ -202,25 +202,31 @@ def test_fix_prompt_names_the_step_command_and_output() -> None:
 
 
 def test_fix_prompt_keeps_the_start_and_end_of_long_output() -> None:
-    output = "HEAD" + "x" * OUTPUT_LIMIT + "TAIL"
+    output = "HEAD" + "x" * MAX_OUTPUT_CHARACTERS + "TAIL"
     prompt = fix_prompt(python_step("", name="Unit tests"), output)
-    kept = "HEAD" + "x" * (HEAD_LIMIT - 4) + CUT + "x" * (OUTPUT_LIMIT - HEAD_LIMIT - 4) + "TAIL"
+    kept = (
+        "HEAD"
+        + "x" * (HEAD_CHARACTERS - 4)
+        + OUTPUT_CUT_MARK
+        + "x" * (MAX_OUTPUT_CHARACTERS - HEAD_CHARACTERS - 4)
+        + "TAIL"
+    )
     assert kept in prompt
-    assert "x" * (OUTPUT_LIMIT - 6) not in prompt
+    assert "x" * (MAX_OUTPUT_CHARACTERS - 6) not in prompt
 
 
 def test_short_output_is_quoted_whole_without_surrounding_whitespace() -> None:
     assert trim_output("  \nFAILED\n\n") == "FAILED"
-    assert trim_output("x" * OUTPUT_LIMIT) == "x" * OUTPUT_LIMIT
+    assert trim_output("x" * MAX_OUTPUT_CHARACTERS) == "x" * MAX_OUTPUT_CHARACTERS
 
 
 def test_a_failure_reason_names_the_step_and_reports_it_in_full() -> None:
     step = VerificationStep(name="Unit tests", command=("pytest",))
-    output = "FAILED " + "x" * OUTPUT_LIMIT
+    output = "FAILED " + "x" * MAX_OUTPUT_CHARACTERS
     reason, detail = failure_reason(step, output)
     assert reason == "Unit tests failed"
     assert detail == failure_report(step, output)
-    assert CUT in detail
+    assert OUTPUT_CUT_MARK in detail
 
 
 def test_a_failure_after_a_rebase_says_so() -> None:

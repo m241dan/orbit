@@ -11,6 +11,7 @@ from orbit.agent.domain.path_globs import SortedPaths, is_any_matched, sort_path
 from orbit.agent.domain.roles import check_plain
 from orbit.agent.domain.trees import GitFailed, NotTaken, PathsChanged, Tree
 from orbit.protocol import TASK_CHECKS, SkipReason, StepState, StepStatus, TaskSpec, output_tail
+from orbit.wording import OUTPUT_CUT_MARK, keep_head_and_tail
 
 
 def _refuse_task_checks(name: str) -> str:
@@ -160,9 +161,9 @@ class StepProgress:
 
 
 MAX_FALLBACK_FIXES = 3
-OUTPUT_LIMIT = 8000
-HEAD_LIMIT = 2000
-CUT = "\n\n[… output cut …]\n\n"
+MAX_OUTPUT_CHARACTERS = 8000
+HEAD_CHARACTERS = 2000
+TAIL_CHARACTERS = MAX_OUTPUT_CHARACTERS - HEAD_CHARACTERS
 
 
 def may_change_files(task: TaskSpec) -> bool:
@@ -330,10 +331,7 @@ class FallbackFixes:
 
 
 def trim_output(output: str) -> str:
-    output = output.strip()
-    if len(output) <= OUTPUT_LIMIT:
-        return output
-    return output[:HEAD_LIMIT] + CUT + output[-(OUTPUT_LIMIT - HEAD_LIMIT) :]
+    return keep_head_and_tail(output.strip(), HEAD_CHARACTERS, TAIL_CHARACTERS, OUTPUT_CUT_MARK)
 
 
 def failure_report(step: VerificationStep, output: str) -> str:

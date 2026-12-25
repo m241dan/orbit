@@ -63,6 +63,8 @@ ELLIPSIS = "…"
 
 CUT_MARK = "\n[… cut]"
 
+OUTPUT_CUT_MARK = "\n\n[… output cut …]\n\n"
+
 
 def keep_head(text: str, limit: int, marker: str) -> str:
     if len(text) <= limit:
@@ -92,6 +94,12 @@ def keep_tail(text: str, limit: int, marker: str) -> str:
     if len(text) <= limit:
         return text
     return marker[:limit] + text[len(text) - max(limit - len(marker), 0) :]
+
+
+def keep_head_and_tail(text: str, head: int, tail: int, marker: str) -> str:
+    if len(text) <= head + tail:
+        return text
+    return text[:head] + marker + text[len(text) - tail :]
 
 
 GIGABYTE = 10**9

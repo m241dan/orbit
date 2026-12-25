@@ -25,7 +25,7 @@ from orbit.agent.domain.triggers import (
     trigger_place,
     trigger_tab,
 )
-from orbit.agent.domain.verification import OUTPUT_LIMIT, trim_output
+from orbit.agent.domain.verification import MAX_OUTPUT_CHARACTERS, trim_output
 from orbit.protocol import (
     BUILT_IN_ROLE_NAMES,
     KNOWLEDGE_REVIEW,
@@ -161,7 +161,7 @@ def test_a_failing_runs_output_says_when_there_was_none() -> None:
 
 
 def test_a_failing_runs_output_is_trimmed_as_the_panel_trims_it() -> None:
-    long = "x" * (OUTPUT_LIMIT + 100)
+    long = "x" * (MAX_OUTPUT_CHARACTERS + 100)
     outcome = SetOutcome("mutation", "1a2b3c4", ("Mutation tests", long))
     output = set_finished_values(outcome)["output"]
     assert output == f"Mutation tests failed. Its output:\n\n{trim_output(long)}"
