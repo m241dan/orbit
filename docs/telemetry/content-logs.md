@@ -168,8 +168,9 @@ refuse the whole push. Loki takes lines up to 1 MB (see
 telemetry port's `keeps_records` is false for `NoTelemetry` and for `OtelTelemetry` without a log
 pipeline, and `record_event`, `record_command` and `record_launch` then return before dumping the
 event or command, composing the launch's body or looking up the agent, so stamping a
-`TasksChanged` costs the same whatever the board's size. `benchmarks/test_stamp_board.py` times
-stamping boards of 50 and 500 finished tasks with content logs on and off.
+`TaskListChanged`, whose `order` holds every task's id, costs about the same whatever the board's
+size. `benchmarks/test_stamp_board.py` times stamping a `TaskListChanged` of one finished task on
+boards of 50 and 500 tasks with content logs on and off.
 
 ## Finding them in Loki
 

@@ -13,7 +13,7 @@ from pytest_benchmark.fixture import BenchmarkFixture
 from orbit.agent.application.log_writer import Overflow
 from orbit.agent.application.outbox import Outbox
 from orbit.agent.domain.storage import StorageSettings
-from orbit.protocol import EventEnvelope, TasksChanged, TaskSpec, TaskState
+from orbit.protocol import EventEnvelope, TaskListChanged, TaskSpec, TaskState
 from orbit.telemetry.otel import LogPipeline, OtelTelemetry, otel_telemetry
 
 SMALL = 50
@@ -44,12 +44,10 @@ class _Dropped(LogRecordExporter):
         return True
 
 
-def _board(size: int) -> TasksChanged:
-    return TasksChanged(
-        tasks=tuple(
-            TaskState(id=str(n), task=TaskSpec(prompt=PROMPT), status="completed")
-            for n in range(size)
-        )
+def _list_change(size: int) -> TaskListChanged:
+    return TaskListChanged(
+        changed=(TaskState(id="0", task=TaskSpec(prompt=PROMPT), status="completed"),),
+        order=tuple(str(n) for n in range(size)),
     )
 
 
@@ -64,16 +62,16 @@ def telemetry(request: pytest.FixtureRequest) -> Iterator[OtelTelemetry]:
 
 
 @pytest.mark.parametrize("size", [SMALL, LARGE], ids=["50 tasks", "500 tasks"])
-def test_stamping_a_board_of_finished_tasks(
+def test_stamping_a_list_change_on_a_board_of_tasks(
     benchmark: BenchmarkFixture, telemetry: OtelTelemetry, size: int
 ) -> None:
     outbox = _outbox()
     outbox.workspace = "w1"
     outbox.telemetry = telemetry
-    board = _board(size)
+    change = _list_change(size)
 
     async def stamp() -> EventEnvelope:
-        stamped: EventEnvelope = benchmark(outbox.stamp, board)
+        stamped: EventEnvelope = benchmark(outbox.stamp, change)
         return stamped
 
-    assert asyncio.run(stamp()).payload is board
+    assert asyncio.run(stamp()).payload is change
