@@ -76,9 +76,10 @@ from orbit.agent.external.runner_wire import (
 from orbit.agent.external.whole_files import write_whole
 from orbit.execution.cancelling import stop_all
 from orbit.execution.crew import Crew
+from orbit.protocol.privacy import PRIVATE_FILE
 from orbit.wording import word_os_error
 
-SOCKET_MODE = 0o600
+SOCKET_MODE = PRIVATE_FILE
 
 STOPPING = "the runner is stopping"
 

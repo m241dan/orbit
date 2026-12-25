@@ -18,6 +18,7 @@ from opentelemetry.sdk.metrics.export import MetricExporter, MetricExportResult,
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
 
+from orbit.protocol.privacy import PRIVATE_DIRECTORY, PRIVATE_FILE
 from orbit.wording import word_os_error
 
 logger = logging.getLogger(__name__)
@@ -63,10 +64,10 @@ class JsonLines:
         return current
 
     def _started(self) -> Path:
-        self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self.directory.mkdir(mode=PRIVATE_DIRECTORY, parents=True, exist_ok=True)
         stamp = self._clock().strftime("%Y%m%dT%H%M%S%fZ")
         self._current = self.directory / f"{self._kind}-{stamp}-{os.getpid()}.jsonl"
-        self._current.touch(mode=0o600)
+        self._current.touch(mode=PRIVATE_FILE)
         for old in sorted(self.directory.glob(f"{self._kind}-*.jsonl"))[: -self._rotation.keep]:
             old.unlink(missing_ok=True)
         return self._current

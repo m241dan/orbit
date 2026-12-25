@@ -9,6 +9,7 @@ from orbit.agent.application.ports import ContractFilesFailed
 from orbit.agent.domain.pairs import Contract
 from orbit.agent.domain.path_segments import is_path_segment
 from orbit.agent.external.whole_files import create_whole
+from orbit.protocol.privacy import PRIVATE_DIRECTORY
 from orbit.wording import word_os_error
 
 CONTRACTS_DIR = "contracts"
@@ -46,7 +47,7 @@ class ContractFiles:
 
     def _make_parent(self, contract_id: str) -> Path:
         parent = self._root / contract_id
-        parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        parent.mkdir(mode=PRIVATE_DIRECTORY, parents=True, exist_ok=True)
         if parent.resolve() != self._root.resolve() / contract_id:
             raise OSError(errno.ELOOP, "it lies through a symlink")
         return parent
@@ -57,7 +58,7 @@ def _write_files(staging: Path, contract: Contract) -> None:
         target = Path(os.path.normpath(staging / path))
         if not target.is_relative_to(staging) or target == staging:
             raise OSError(errno.EXDEV, f"{path!r} would leave the contract's directory")
-        target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        target.parent.mkdir(mode=PRIVATE_DIRECTORY, parents=True, exist_ok=True)
         create_whole(target, text)
 
 

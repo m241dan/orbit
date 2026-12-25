@@ -6,6 +6,7 @@ from pathlib import Path
 
 from orbit.agent.application.ports import ParkedFile, ReadFailed, StoreFailed
 from orbit.protocol import EventEnvelope, ProtocolError, decode_event, encode
+from orbit.protocol.privacy import PRIVATE_DIRECTORY, PRIVATE_FILE
 from orbit.wording import word_os_error
 
 FALLBACK = "fallback"
@@ -14,10 +15,10 @@ SEPARATOR = "-"
 
 
 def _append(path: Path, lines: str) -> None:
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    descriptor = os.open(path, os.O_RDWR | os.O_CREAT | os.O_APPEND, 0o600)
+    path.parent.mkdir(mode=PRIVATE_DIRECTORY, parents=True, exist_ok=True)
+    descriptor = os.open(path, os.O_RDWR | os.O_CREAT | os.O_APPEND, PRIVATE_FILE)
     try:
-        os.fchmod(descriptor, 0o600)
+        os.fchmod(descriptor, PRIVATE_FILE)
         size = os.fstat(descriptor).st_size
         data = lines.encode("utf-8")
         if size and os.pread(descriptor, 1, size - 1) != b"\n":

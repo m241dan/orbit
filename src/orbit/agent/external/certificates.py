@@ -17,7 +17,8 @@ from orbit.agent.domain.certificate_list import CertificateKind, ListedCertifica
 from orbit.agent.domain.certificate_names import list_server_names
 from orbit.agent.domain.client_bundle import BundledFile, client_bundle
 from orbit.agent.domain.server import client_fingerprint
-from orbit.agent.external.whole_files import PRIVATE, replacing, write_whole
+from orbit.agent.external.whole_files import replacing, write_whole
+from orbit.protocol.privacy import PRIVATE_DIRECTORY, PRIVATE_FILE
 from orbit.wording import ELLIPSIS, keep_head_bytes, word_os_error
 
 type PrivateKey = ed25519.Ed25519PrivateKey | ec.EllipticCurvePrivateKey
@@ -170,7 +171,7 @@ def write_bundle(path: Path, files: Iterable[BundledFile]) -> None:
     Raises :class:`CertificateError` if it can't be written."""
     mtime = int(datetime.now(UTC).timestamp())
     try:
-        with replacing(path, PRIVATE) as temporary, temporary.open("wb") as tar:
+        with replacing(path, PRIVATE_FILE) as temporary, temporary.open("wb") as tar:
             with tarfile.open(fileobj=tar, mode="w") as archive:
                 for file in files:
                     _add(archive, file, mtime)
@@ -187,7 +188,7 @@ def _add(archive: tarfile.TarFile, file: BundledFile, mtime: int) -> None:
     data = file.text.encode("utf-8")
     member = tarfile.TarInfo(file.name)
     member.size = len(data)
-    member.mode = PRIVATE if file.private else READABLE_BY_ALL
+    member.mode = PRIVATE_FILE if file.private else READABLE_BY_ALL
     member.mtime = mtime
     archive.addfile(member, io.BytesIO(data))
 
@@ -420,12 +421,12 @@ class CertsDir:
     def write_key(self, path: Path, key: PrivateKey) -> None:
         """Write ``key`` to ``path``, unencrypted, whole or not at all, readable by its owner alone.
         Raises :class:`CertificateError` if it can't be written."""
-        self._write(path, key_pem(key), PRIVATE)
+        self._write(path, key_pem(key), PRIVATE_FILE)
 
     def _write(self, path: Path, pem: str, mode: int) -> None:
         try:
-            self.path.mkdir(mode=0o700, parents=True, exist_ok=True)
-            path.parent.mkdir(mode=0o700, exist_ok=True)
+            self.path.mkdir(mode=PRIVATE_DIRECTORY, parents=True, exist_ok=True)
+            path.parent.mkdir(mode=PRIVATE_DIRECTORY, exist_ok=True)
             write_whole(path, pem, mode)
         except OSError as exc:
             reason = word_os_error(exc)
@@ -451,7 +452,7 @@ class CertsDir:
         while True:
             old = self.path / (stamp if count == 1 else f"{stamp}-{count}")
             try:
-                old.mkdir(mode=0o700)
+                old.mkdir(mode=PRIVATE_DIRECTORY)
                 return old
             except FileExistsError:
                 count += 1

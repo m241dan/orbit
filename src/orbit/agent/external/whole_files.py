@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-PRIVATE = 0o600
+from orbit.protocol.privacy import PRIVATE_DIRECTORY, PRIVATE_FILE
 
 
 def write_whole(path: Path, text: str, mode: int | None = None) -> None:
@@ -18,15 +18,15 @@ def write_whole(path: Path, text: str, mode: int | None = None) -> None:
 def write_private(path: Path, text: str) -> None:
     """Write as :func:`write_whole` does, for the owner alone. Raises ``OSError`` when it
     can't."""
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    write_whole(path, text, PRIVATE)
+    path.parent.mkdir(mode=PRIVATE_DIRECTORY, parents=True, exist_ok=True)
+    write_whole(path, text, PRIVATE_FILE)
 
 
 def create_private(path: Path, text: str) -> None:
     """Write as :func:`write_private` does, the first of several writers winning. Raises
     ``FileExistsError`` if there is a file already, and ``OSError`` when it can't."""
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    create_whole(path, text, PRIVATE)
+    path.parent.mkdir(mode=PRIVATE_DIRECTORY, parents=True, exist_ok=True)
+    create_whole(path, text, PRIVATE_FILE)
 
 
 def create_whole(path: Path, text: str, mode: int | None = None) -> None:
@@ -64,7 +64,7 @@ def _create_beside(path: Path, mode: int | None) -> Path:
         mode = _mode_of(path)
     temporary = path.with_name(f".{path.name}.{secrets.token_hex(8)}")
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
-    descriptor = os.open(temporary, flags, 0o666 if mode is None else PRIVATE)
+    descriptor = os.open(temporary, flags, 0o666 if mode is None else PRIVATE_FILE)
     try:
         if mode is not None:
             os.fchmod(descriptor, mode)

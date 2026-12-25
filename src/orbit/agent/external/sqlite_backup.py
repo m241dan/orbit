@@ -3,7 +3,8 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-from orbit.agent.external.whole_files import PRIVATE, replacing
+from orbit.agent.external.whole_files import replacing
+from orbit.protocol.privacy import PRIVATE_FILE
 
 WAL_FILE_ENDINGS = ("-wal", "-shm")
 
@@ -22,5 +23,5 @@ def _same_file(target: Path, path: Path) -> bool:
 def copy_to(source: sqlite3.Connection, target: Path) -> None:
     """Back ``source`` up to ``target`` through a temporary file beside it, which replaces
     ``target`` only once the copy is whole and is removed if the copy fails."""
-    with replacing(target, PRIVATE) as temporary, closing(sqlite3.connect(temporary)) as copy:
+    with replacing(target, PRIVATE_FILE) as temporary, closing(sqlite3.connect(temporary)) as copy:
         source.backup(copy)

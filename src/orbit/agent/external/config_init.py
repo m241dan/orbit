@@ -26,6 +26,7 @@ from orbit.agent.external.skill_files import (
 )
 from orbit.agent.external.user_config import USER_CONFIG_FILE, USER_REFERENCE
 from orbit.agent.external.whole_files import create_whole, write_whole
+from orbit.protocol.privacy import PRIVATE_DIRECTORY
 
 
 class ConfigExists(Exception):
@@ -87,7 +88,7 @@ class _ConfigKind:
 
 _PROJECT = _ConfigKind(REFERENCE, 0o777, LATER_HEADING)
 
-_USER = _ConfigKind(USER_REFERENCE, 0o700, None)
+_USER = _ConfigKind(USER_REFERENCE, PRIVATE_DIRECTORY, None)
 
 
 def init_config(root: Path, existing: ExistingFile) -> InitResult:

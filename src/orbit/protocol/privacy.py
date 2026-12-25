@@ -8,6 +8,10 @@ GROUP_OR_OTHERS_WRITE = 0o022
 
 ROOT = 0
 
+PRIVATE_FILE = 0o600
+
+PRIVATE_DIRECTORY = 0o700
+
 
 @dataclass(frozen=True)
 class PathEntry:

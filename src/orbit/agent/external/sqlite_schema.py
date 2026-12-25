@@ -5,6 +5,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
+from orbit.protocol.privacy import PRIVATE_DIRECTORY, PRIVATE_FILE
 from orbit.wording import word_os_error
 
 BUSY_TIMEOUT = 5.0
@@ -309,8 +310,8 @@ def workspace_tables(connection: sqlite3.Connection) -> list[str]:
 
 def _create_files(database: Path) -> None:
     try:
-        database.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        os.close(os.open(database, os.O_WRONLY | os.O_CREAT, 0o600))
+        database.parent.mkdir(mode=PRIVATE_DIRECTORY, parents=True, exist_ok=True)
+        os.close(os.open(database, os.O_WRONLY | os.O_CREAT, PRIVATE_FILE))
     except OSError as error:
         raise StoreError(
             f"Couldn't create the database {database}: {word_os_error(error)}"

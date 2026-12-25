@@ -6,6 +6,7 @@ from orbit.agent.domain.server import LocalTls, RunningServer, parse_running
 from orbit.agent.external.file_locks import take_flock
 from orbit.agent.external.processes import process_alive
 from orbit.agent.external.whole_files import write_private
+from orbit.protocol.privacy import PRIVATE_DIRECTORY
 
 RUN = "run"
 SERVER_FILE = "server.json"
@@ -47,7 +48,7 @@ class ServeLock:
     def take(self) -> bool:
         """Whether this took the lock, which another serve may hold. Raises ``OSError`` when the
         lock file can't be made, opened or locked."""
-        fd = take_flock(self.path, "", directory_mode=0o700)
+        fd = take_flock(self.path, "", directory_mode=PRIVATE_DIRECTORY)
         if fd is None:
             return False
         self._fd = fd

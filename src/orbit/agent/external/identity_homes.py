@@ -17,10 +17,9 @@ from orbit.agent.domain.mounts import (
     find_state_layout,
 )
 from orbit.agent.external.sqlite_backup import WAL_FILE_ENDINGS, copy_to
-from orbit.agent.external.whole_files import PRIVATE, replacing
+from orbit.agent.external.whole_files import replacing
+from orbit.protocol.privacy import PRIVATE_DIRECTORY, PRIVATE_FILE
 from orbit.wording import word_error
-
-PRIVATE_DIRECTORY = 0o700
 
 SEEDED = ".seeded"
 
@@ -75,7 +74,7 @@ def _is_seeding_due(own_home: Path, state: Path, layout: StateLayout) -> bool:
 
 @contextmanager
 def _hold_lock(path: Path) -> Iterator[None]:
-    descriptor = os.open(path, os.O_RDWR | os.O_CREAT, PRIVATE)
+    descriptor = os.open(path, os.O_RDWR | os.O_CREAT, PRIVATE_FILE)
     try:
         fcntl.flock(descriptor, fcntl.LOCK_EX)
         yield
@@ -92,7 +91,7 @@ def _copy_seed(own_home: Path, state: Path, seed: StateSeed) -> None:
 def _copy_form(source: Path, target: Path, form: SeedForm) -> None:
     match form:
         case "file":
-            with replacing(target, PRIVATE) as copy:
+            with replacing(target, PRIVATE_FILE) as copy:
                 shutil.copyfile(source, copy)
         case "sqlite":
             _copy_database(source, target)
@@ -102,7 +101,7 @@ def _copy_form(source: Path, target: Path, form: SeedForm) -> None:
 
 def _copy_database(source: Path, target: Path) -> None:
     for ending in WAL_FILE_ENDINGS:
-        with replacing(target.with_name(target.name + ending), PRIVATE):
+        with replacing(target.with_name(target.name + ending), PRIVATE_FILE):
             pass
     with closing(sqlite3.connect(f"{source.as_uri()}?mode=ro", uri=True)) as reading:
         copy_to(reading, target)
@@ -117,8 +116,8 @@ def _make_bind_sources(state: Path, layout: StateLayout) -> None:
 
 def _make_empty_file(path: Path) -> None:
     try:
-        descriptor = os.open(path, os.O_CREAT | os.O_WRONLY | os.O_EXCL, PRIVATE)
+        descriptor = os.open(path, os.O_CREAT | os.O_WRONLY | os.O_EXCL, PRIVATE_FILE)
     except FileExistsError:
         return
     os.close(descriptor)
-    os.chmod(path, PRIVATE)
+    os.chmod(path, PRIVATE_FILE)

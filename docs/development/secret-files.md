@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Secret files
-description: The one owner of the rule that a secret file and the directories above it keep other users out (orbit.protocol.privacy), the masks it uses, and which secrets go by it.
+description: The one owner of the rule that a secret file and the directories above it keep other users out (orbit.protocol.privacy), the masks it uses, the owner-only file and directory modes, and which secrets go by it.
 covers:
   - src/orbit/protocol/privacy.py
   - src/orbit/agent/external/real_paths.py
@@ -22,6 +22,10 @@ it as well as the backend:
 - `can_others_swap`: such a directory without the sticky bit, so they could rename what's in it.
   Each directory up the auth file's real path is refused by it, so `/tmp` passes.
 - `is_foreign`: an owner but the reader or root.
+
+The same module names the modes orbit gives what it keeps for its user alone, once, for every
+adapter and telemetry: `PRIVATE_FILE` (`0o600`) for a file and `PRIVATE_DIRECTORY` (`0o700`) for
+a directory.
 
 `check_private_path` walks a file's `PathEntry`s, each directory of its real path from `/` down
 and then the file, and words the first that fails, naming the secret by a `SecretFile`: the noun
