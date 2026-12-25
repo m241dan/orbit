@@ -782,29 +782,39 @@ class HangingStep:
         raise AssertionError("unreachable")
 
 
+CHECK_CALLS = [{"step": STEP.name}, {}]
+"""A ``run_check`` of one step, and one of every step verification would pick."""
+
+
 async def checking_with(
-    step: HangingStep, timeout_minutes: float | None = None
+    step: HangingStep, arguments: dict[str, Any], timeout_minutes: float | None = None
 ) -> tuple[asyncio.Task[Outcome], asyncio.Future[Reply]]:
     verification = checking((STEP,), step)
     agent_run, running = await started(
         "coder", timeout_minutes=timeout_minutes, verification=verification
     )
-    call = asyncio.ensure_future(agent_run.handle("run_check", {"step": STEP.name}))
+    call = asyncio.ensure_future(agent_run.handle("run_check", arguments))
     await asyncio.wait_for(step.began.wait(), 5)
     return running, call
 
 
-async def test_a_check_still_running_when_the_run_times_out_is_stopped() -> None:
+@pytest.mark.parametrize("arguments", CHECK_CALLS)
+async def test_a_check_still_running_when_the_run_times_out_is_stopped(
+    arguments: dict[str, Any],
+) -> None:
     step = HangingStep()
-    running, call = await checking_with(step, timeout_minutes=0.002)
+    running, call = await checking_with(step, arguments, timeout_minutes=0.002)
     outcome = await asyncio.wait_for(running, 5)
     assert step.stopped and outcome.status == "error"
     assert await asyncio.wait_for(call, 5) == RUN_ENDED
 
 
-async def test_a_check_still_running_when_the_run_is_stopped_is_stopped() -> None:
+@pytest.mark.parametrize("arguments", CHECK_CALLS)
+async def test_a_check_still_running_when_the_run_is_stopped_is_stopped(
+    arguments: dict[str, Any],
+) -> None:
     step = HangingStep()
-    running, call = await checking_with(step)
+    running, call = await checking_with(step, arguments)
     running.cancel()
     with pytest.raises(asyncio.CancelledError):
         await asyncio.wait_for(running, 5)
@@ -812,9 +822,10 @@ async def test_a_check_still_running_when_the_run_is_stopped_is_stopped() -> Non
     assert await asyncio.wait_for(call, 5) == RUN_ENDED
 
 
-async def test_a_check_whose_call_is_cancelled_is_stopped() -> None:
+@pytest.mark.parametrize("arguments", CHECK_CALLS)
+async def test_a_check_whose_call_is_cancelled_is_stopped(arguments: dict[str, Any]) -> None:
     step = HangingStep()
-    running, call = await checking_with(step)
+    running, call = await checking_with(step, arguments)
     call.cancel()
     with pytest.raises(asyncio.CancelledError):
         await asyncio.wait_for(call, 5)

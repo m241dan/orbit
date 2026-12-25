@@ -344,6 +344,37 @@ def word_not_called_for(step: VerificationStep) -> str:
     )
 
 
+NO_CHECKS_NEEDED = (
+    "No check is needed for the changes so far. Verification runs those your later changes call"
+    " for."
+)
+
+
+def word_pass_reply(steps: Sequence[VerificationStep], outcomes: Sequence[StepOutcome]) -> str:
+    """The reply to a pass over ``steps`` in order, of which the first ``outcomes`` ran."""
+    if not steps:
+        return NO_CHECKS_NEEDED
+    unrun: tuple[StepOutcome | None, ...] = (None,) * (len(steps) - len(outcomes))
+    return "\n\n".join(
+        _word_pass_step(step, outcome)
+        for step, outcome in zip(steps, (*outcomes, *unrun), strict=True)
+    )
+
+
+def _word_pass_step(step: VerificationStep, outcome: StepOutcome | None) -> str:
+    match outcome:
+        case None:
+            return f"{step.name}: not run"
+        case StepKilled():
+            return describe_kill(step)
+        case StepPassed(output=output):
+            return check_reply(step, True, output)
+        case StepFailed(output=output):
+            return check_reply(step, False, output)
+        case _:
+            assert_never(outcome)
+
+
 KILL_RETRIES = 2
 
 StepReport = StepStatus | Literal["killed"]

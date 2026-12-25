@@ -232,6 +232,10 @@ def read_check_step(arguments: Mapping[str, Any]) -> str:
     return read_string(arguments, "step") or ""
 
 
+def is_pass_asked(arguments: Mapping[str, Any]) -> bool:
+    return arguments.get("step") in (None, "")
+
+
 def read_summary(arguments: Mapping[str, Any]) -> str | None:
     return read_string(arguments, "summary")
 

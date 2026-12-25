@@ -2061,6 +2061,7 @@ INLINE_ARGUMENT_READ = re.compile(r"\barguments\.get\(")
 INLINE_ARGUMENT_READS_ALLOWED = frozenset(
     {
         ("board.py", 'arguments.get("page", 1)'),
+        ("check_reuse.py", 'arguments.get("step")'),
         ("merge_pass.py", 'arguments.get("findings")'),
         ("merge_pass.py", 'arguments.get("severity")'),
         ("reports.py", 'arguments.get("id")'),

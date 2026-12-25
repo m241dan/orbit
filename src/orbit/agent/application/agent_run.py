@@ -1,4 +1,5 @@
 import asyncio
+from collections.abc import Coroutine
 from contextlib import AbstractContextManager, nullcontext, suppress
 from dataclasses import dataclass
 from typing import Any, Literal, assert_never
@@ -38,6 +39,7 @@ from orbit.agent.domain.check_reuse import (
     CompletionTicket,
     Reuse,
     ReuseStop,
+    is_pass_asked,
     read_check_step,
     read_summary,
 )
@@ -106,6 +108,7 @@ from orbit.agent.domain.verification import (
     check_reply,
     describe_kill,
     word_not_called_for,
+    word_pass_reply,
 )
 from orbit.execution.cancelling import cancelling, stop, stop_all
 from orbit.protocol import (
@@ -125,6 +128,8 @@ from orbit.protocol.habitats import HABITAT_NOT_READY, word_work_refusal
 from orbit.tracing import AttributeKey, Span, SpanEventName, current_span
 
 Wake = Literal["gave_up", "proposed", "habitat"]
+
+CHECK_INTERRUPTED = "The run ended before the check finished."
 
 
 @dataclass(frozen=True)
@@ -150,6 +155,12 @@ class _Checked:
 @dataclass(frozen=True)
 class _NotCalledFor:
     pass
+
+
+@dataclass(frozen=True)
+class _Passed:
+    steps: tuple[VerificationStep, ...]
+    outcomes: tuple[StepOutcome, ...]
 
 
 def _check_run(step: VerificationStep, checked: _Checked, image: StepImage) -> CheckRun:
@@ -220,7 +231,7 @@ class AgentRun:
         self._stream_task: asyncio.Task[None] | None = None
         self._inbox: asyncio.Queue[_Claim | _Proposed | _Exit | Wake] = asyncio.Queue()
         self._step_lock = asyncio.Lock()
-        self._checks_in_flight: set[asyncio.Task[_Checked | _NotCalledFor]] = set()
+        self._checks_in_flight: set[asyncio.Task[Any]] = set()
         self._failure: Failure | None = None
         self._always_killed: Killed | None = None
         self._tree_at_start: Tree = NotTaken()
@@ -555,30 +566,79 @@ class AgentRun:
         step_name = read_check_step(arguments)
         ticket = self._run_window.admit_check(step_name)
         steps = {step.name: step for step in self._visible_steps()}
-        if not steps:
-            return self._refuse_check(ticket, NO_STEPS)
-        step = steps.get(step_name)
-        if step is None:
-            return self._refuse_check(ticket, unknown_step(tuple(steps)))
-        refusal = self._work.request_check()
+        asks_pass = is_pass_asked(arguments)
+        refusal = self._find_check_refusal(None if asks_pass else step_name, steps)
         if refusal is not None:
             return self._refuse_check(ticket, refusal)
         self._check_runs += 1
         self._span.set_attributes({AttributeKey.CHECK_RUNS: self._check_runs})
-        return await self._checked(step, ticket)
+        if asks_pass:
+            return await self._answer_pass(ticket)
+        return await self._checked(steps[step_name], ticket)
+
+    def _find_check_refusal(
+        self, step_name: str | None, steps: dict[str, VerificationStep]
+    ) -> str | None:
+        if not steps:
+            return NO_STEPS
+        if step_name is not None and step_name not in steps:
+            return unknown_step(tuple(steps))
+        return self._work.request_check()
+
+    async def _run_owned[T](self, check: Coroutine[Any, Any, T]) -> T:
+        """The result of ``check``, run in a task the run stops if it ends first."""
+        task = asyncio.create_task(check)
+        self._checks_in_flight.add(task)
+        task.add_done_callback(self._checks_in_flight.discard)
+        return await task
+
+    async def _answer_pass(self, ticket: CheckTicket) -> Reply:
+        """The result of running every step verification would pick now, in order, up to the
+        first that doesn't pass; ``ticket`` is retired however it ends."""
+        try:
+            passed = await self._run_owned(self._run_pass(current_span()))
+        except asyncio.CancelledError:
+            if cancelling():
+                raise
+            return Reply(CHECK_INTERRUPTED, is_error=True)
+        finally:
+            self._run_window.retire(ticket)
+        return Reply(word_pass_reply(passed.steps, passed.outcomes))
+
+    async def _run_pass(self, request: Span) -> _Passed:
+        assert self._verifier is not None
+        async with self._step_lock:
+            now = await self._verifier.write_tree(self._root)
+            trees = (self._tree_at_start, now)
+            picked = await self._verifier.choose_steps(
+                self._task_id, self._root, trees, self._fixing
+            )
+            outcomes = await self._run_until_unpassed(picked.steps, request)
+        return _Passed(picked.steps, outcomes)
+
+    async def _run_until_unpassed(
+        self, steps: tuple[VerificationStep, ...], request: Span
+    ) -> tuple[StepOutcome, ...]:
+        if not steps:
+            return ()
+        assert self._verifier is not None
+        first, *rest = steps
+        outcome = await self._verifier.run_one(
+            first, self._root, self._task_id, request, self._image
+        )
+        if not isinstance(outcome, StepPassed):
+            return (outcome,)
+        return (outcome, *await self._run_until_unpassed(tuple(rest), request))
 
     async def _checked(self, step: VerificationStep, ticket: CheckTicket) -> Reply:
         """The result of running ``step``, in a task the run stops if it ends first."""
-        check = asyncio.create_task(self._run_one(step, current_span()))
-        self._checks_in_flight.add(check)
-        check.add_done_callback(self._checks_in_flight.discard)
         try:
-            checked = await check
+            checked = await self._run_owned(self._run_one(step, current_span()))
         except asyncio.CancelledError:
             if cancelling():
                 self._run_window.retire(ticket)
                 raise
-            return self._refuse_check(ticket, "The run ended before the check finished.")
+            return self._refuse_check(ticket, CHECK_INTERRUPTED)
         if isinstance(checked, _NotCalledFor):
             self._run_window.retire(ticket)
             return Reply(word_not_called_for(step))

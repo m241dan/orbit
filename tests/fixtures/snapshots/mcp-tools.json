@@ -814,17 +814,22 @@
     "name": "revise_contract"
   },
   {
-    "description": "Run one of orbit's verification steps by name and get its output.",
+    "description": "Run one of orbit's verification steps by name and get its output. With no step, run\nevery check verification would run now, in order, stopping at the first failure, as one\nrun.",
     "input_schema": {
       "properties": {
         "step": {
-          "title": "Step",
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Step"
         }
       },
-      "required": [
-        "step"
-      ],
       "title": "run_checkArguments",
       "type": "object"
     },

@@ -27,7 +27,10 @@ is (`agent-1`, `agent-2`, …) and to fetch its task:
 
 `get_task`'s reply names the steps that will verify the agent's work. An agent may also run a
 single step itself with `run_check` (up to 20 times per task), which replies with the step's output
-if it failed and just its last line if it passed; note what it's doing with `report_progress`; or
+if it failed and just its last line if it passed. Called with no step, or an empty one, `run_check`
+runs every check verification would run now, in config order, stopping at the first that doesn't
+pass, as one of those 20 runs, and replies with each step's result and `<step>: not run` for each
+after the stop (see [Verification steps](../verification/steps.md#steps-for-some-paths)); note what it's doing with `report_progress`; or
 call `give_up` with a reason when the task can't be done. Every list of step names an agent sees,
 in `get_task`'s reply and in `run_check`'s refusal of a name that isn't a step (`No step by that
 name; the steps are: …`), quotes each name in backticks (`` `Ruff lint`, `Unit tests` ``), so a

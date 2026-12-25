@@ -233,7 +233,13 @@ match, such as `src/` or `./src/**`, is refused at load, naming the step (`step 
 paths: "src/" can never match a git path, …`). An agent's
 `run_check` follows the same rule: once the tree differs from the one its task started with, a step
 verification wouldn't run for the changes so far isn't run, and the agent is told it's not needed.
-Before its first change it may run any step. A set's run and the habitat's proof run their steps
+Before its first change it may run any step. A `run_check` with no step runs, in config order,
+the steps verification would pick now, with the same `Verifier.choose_steps` it picks with: those
+the changes since the task's start call for, or since its fix chain's start, plus the step a fix
+fixes. It stops at the first step that doesn't pass, costs one run however many steps it runs, and
+replies with each picked step passed, failed with its output, killed, or `not run`; when no step is
+picked it says none is needed for the changes so far, and still costs its run. Its steps aren't yet
+reused by verification. A set's run and the habitat's proof run their steps
 whatever their `paths`.
 
 ## Orbit's own steps

@@ -393,6 +393,20 @@ async def test_the_agents_check_runs_are_counted() -> None:
     assert len(step_events(task)) == 1
 
 
+async def test_a_check_of_every_picked_step_counts_as_one_check_run() -> None:
+    async def runs_a_pass(call: Call) -> TurnEndReason:
+        await call("get_task")
+        await call("run_check")
+        await call("complete_task", summary="done")
+        return "completed"
+
+    traced = Traced()
+    session = traced_session(traced, runs_a_pass, verification=verified(Steps(True, True)))
+    await asyncio.wait_for(run(session), 5)
+
+    assert read_attributes(traced.task())["orbit.task.check_runs"] == 1
+
+
 async def test_a_merge_conflict_is_its_result_and_an_event() -> None:
     traced = Traced()
     tree = FakeTree(Merge("conflict", "The base branch conflicts."))

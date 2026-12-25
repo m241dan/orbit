@@ -248,9 +248,11 @@ def build_server(handler: CallHandler, lister: ToolLister = list_every_tool) -> 
         return await call(ctx, COMPLETE_TASK, {"summary": summary})
 
     @server.tool(structured_output=False)
-    async def run_check(step: str, ctx: Context) -> str:
-        """Run one of orbit's verification steps by name and get its output."""
-        return await call(ctx, RUN_CHECK, {"step": step})
+    async def run_check(ctx: Context, step: str | None = None) -> str:
+        """Run one of orbit's verification steps by name and get its output. With no step, run
+        every check verification would run now, in order, stopping at the first failure, as one
+        run."""
+        return await call(ctx, RUN_CHECK, {} if step is None else {"step": step})
 
     @server.tool(structured_output=False)
     async def report_progress(note: str, ctx: Context) -> str:

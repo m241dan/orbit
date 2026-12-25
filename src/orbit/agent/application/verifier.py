@@ -255,9 +255,8 @@ class Verifier:
         failure. Its steps run from the claim's image, else from one chosen as the habitat stands,
         held for the whole check so no removal of superseded images takes it between two steps."""
         state = self._board.get(task_id)
-        configured = self._checks()
         after = await self.write_tree(root) if isinstance(before, str) else NotTaken()
-        picked = await self._pick(state.fixes, configured, root, (before, after), fixing)
+        picked = await self.choose_steps(task_id, root, (before, after), fixing)
         reason = skip_reason(
             state.task,
             before,
@@ -284,6 +283,16 @@ class Verifier:
                 failure = await self._tidily(verifying)
         record_result(failure)
         return failure
+
+    async def choose_steps(
+        self,
+        task_id: str,
+        root: str,
+        trees: tuple[Tree, Tree],
+        fixing: FixTarget | None,
+    ) -> PickedSteps:
+        fixes = self._board.get(task_id).fixes
+        return await self._pick(fixes, self._checks(), root, trees, fixing)
 
     async def is_called_for(
         self,

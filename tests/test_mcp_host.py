@@ -120,7 +120,7 @@ async def test_offers_orbit_tools_with_their_arguments() -> None:
         tools = {tool.name: tool for tool in (await client.list_tools()).tools}
         assert set(tools) == set(ORBIT_TOOLS)
         assert tools["complete_task"].input_schema["required"] == ["summary"]
-        assert tools["run_check"].input_schema["required"] == ["step"]
+        assert "required" not in tools["run_check"].input_schema
         assert tools["suggest_task"].input_schema["required"] == ["title", "prompt"]
         assert tools["suggest_task"].input_schema["properties"]["severity"]["enum"] == [
             "blocking",
@@ -194,6 +194,7 @@ EVERY_TOOLS_CALL: tuple[tuple[str, dict[str, Any]], ...] = (
     ("get_task", {}),
     ("complete_task", {"summary": "done"}),
     ("run_check", {"step": "Unit tests"}),
+    ("run_check", {}),
     ("report_progress", {"note": "halfway"}),
     ("give_up", {"reason": "blocked"}),
     (
