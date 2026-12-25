@@ -1,22 +1,12 @@
 from collections.abc import Mapping, Sequence
 from datetime import datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated
 
-from pydantic import (
-    AwareDatetime,
-    Discriminator,
-    NonNegativeInt,
-    SerializerFunctionWrapHandler,
-    Tag,
-    TypeAdapter,
-    ValidationError,
-    WrapSerializer,
-)
+from pydantic import AwareDatetime, NonNegativeInt, TypeAdapter, ValidationError
 
 from orbit.agent.domain.merge_holds import AnyHold, FindingHold, Hold
 from orbit.agent.domain.reviews import KnowledgeCount
-
-type _HoldKind = Literal["set", "finding"]
+from orbit.agent.domain.tagged_unions import TaggedUnion
 
 _SAMPLED: TypeAdapter[dict[str, int]] = TypeAdapter(dict[str, NonNegativeInt])
 
@@ -26,33 +16,9 @@ _FIRED: TypeAdapter[dict[str, datetime]] = TypeAdapter(dict[str, AwareDatetime])
 _KNOWLEDGE: TypeAdapter[KnowledgeCount] = TypeAdapter(KnowledgeCount)
 
 
-def _find_hold_kind(saved: object) -> str:
-    match saved:
-        case {"kind": kind}:
-            return str(kind)
-        case FindingHold():
-            return "finding"
-        case _:
-            return "set"
+_HOLD_KIND = TaggedUnion("kind", {"set": Hold, "finding": FindingHold}, default="set")
 
-
-def _mark_kind(kind: _HoldKind) -> WrapSerializer:
-    def dump_with_kind(hold: AnyHold, dump: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        return {"kind": kind, **dump(hold)}
-
-    return WrapSerializer(dump_with_kind)
-
-
-_HOLDS: TypeAdapter[tuple[AnyHold, ...]] = TypeAdapter(
-    tuple[
-        Annotated[
-            Annotated[Hold, Tag("set"), _mark_kind("set")]
-            | Annotated[FindingHold, Tag("finding"), _mark_kind("finding")],
-            Discriminator(_find_hold_kind),
-        ],
-        ...,
-    ]
-)
+_HOLDS: TypeAdapter[tuple[AnyHold, ...]] = TypeAdapter(tuple[Annotated[AnyHold, _HOLD_KIND], ...])
 
 
 def knowledge_json(count: KnowledgeCount) -> str:

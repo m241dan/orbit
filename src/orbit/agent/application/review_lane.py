@@ -76,6 +76,7 @@ from orbit.agent.domain.reviews import (
     fan_in_due,
     fan_in_due_again,
     find_finished_bookings,
+    find_review_field,
     finding_refusal,
     finished_fields,
     finished_values,
@@ -88,7 +89,6 @@ from orbit.agent.domain.reviews import (
     quotes_diff,
     quotes_messages,
     raised_roles,
-    review_kind,
     review_over,
     review_values,
     runnable_tasks,
@@ -786,7 +786,7 @@ class ReviewLane:
     def _record(
         self, task_id: str, batch: str, booking: _PendingBooking, template: ReviewTemplate
     ) -> None:
-        kept = template if review_kind(booking.job) in ("commit", "batch") else None
+        kept = template if find_review_field(booking.job) in ("commit", "batch") else None
         self._change(
             task_id,
             lambda booked: replace(

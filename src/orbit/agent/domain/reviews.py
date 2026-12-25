@@ -3,22 +3,13 @@ from dataclasses import dataclass, field, replace
 from textwrap import indent
 from typing import Annotated, Any, Literal, assert_never, get_args
 
-from pydantic import (
-    BaseModel,
-    BeforeValidator,
-    ConfigDict,
-    Discriminator,
-    NonNegativeInt,
-    SerializerFunctionWrapHandler,
-    Tag,
-    WrapSerializer,
-    with_config,
-)
+from pydantic import BaseModel, ConfigDict, NonNegativeInt, with_config
 
 from orbit.agent.domain.knowledge import Concept, sample_concepts
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.review_sample import Choose, Draw, sample_files, with_sample
 from orbit.agent.domain.roles import Role
+from orbit.agent.domain.tagged_unions import TaggedUnion
 from orbit.agent.domain.tool_arguments import read_text, read_words
 from orbit.protocol import (
     ENDED_FOR_GOOD_STATUSES,
@@ -109,58 +100,23 @@ class SetReview:
 
 type JobKind = CommitReview | BatchReview | SuperReview | KnowledgeReview | SetReview
 
-type _JobTag = Literal["commit", "batch", "super", "knowledge", "set"]
-
-_JOB_TAGS: Mapping[type, _JobTag] = {
-    CommitReview: "commit",
-    BatchReview: "batch",
-    SuperReview: "super",
-    KnowledgeReview: "knowledge",
-    SetReview: "set",
-}
-
-
-def _find_job_tag(saved: object) -> str:
-    match saved:
-        case {"type": tag}:
-            return str(tag)
-        case _:
-            return _JOB_TAGS.get(type(saved), "")
-
-
-def _mark_job_tag(tag: _JobTag) -> WrapSerializer:
-    def dump_with_tag(kind: JobKind, dump: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        return {"type": tag, **dump(kind)}
-
-    return WrapSerializer(dump_with_tag)
-
-
-def _drop_job_tag(saved: object) -> object:
-    match saved:
-        case {"type": _, **fields}:
-            return fields
-        case _:
-            return saved
-
-
-_DROP_JOB_TAG = BeforeValidator(_drop_job_tag)
-
-
-_SavedJobKind = Annotated[
-    Annotated[CommitReview, _DROP_JOB_TAG, _mark_job_tag("commit"), Tag("commit")]
-    | Annotated[BatchReview, _DROP_JOB_TAG, _mark_job_tag("batch"), Tag("batch")]
-    | Annotated[SuperReview, _DROP_JOB_TAG, _mark_job_tag("super"), Tag("super")]
-    | Annotated[KnowledgeReview, _DROP_JOB_TAG, _mark_job_tag("knowledge"), Tag("knowledge")]
-    | Annotated[SetReview, _DROP_JOB_TAG, _mark_job_tag("set"), Tag("set")],
-    Discriminator(_find_job_tag),
-]
+JOB_KIND = TaggedUnion(
+    "type",
+    {
+        "commit": CommitReview,
+        "batch": BatchReview,
+        "super": SuperReview,
+        "knowledge": KnowledgeReview,
+        "set": SetReview,
+    },
+)
 
 
 @dataclass(frozen=True)
 class ReviewJob:
     commits: tuple[str, ...]
     round: int
-    kind: _SavedJobKind
+    kind: Annotated[JobKind, JOB_KIND]
 
     @property
     def origin(self) -> TaskOrigin:
@@ -222,9 +178,7 @@ FindingOutcome = Literal[
 
 ReviewStage = Literal["reviewing", "merging"]
 
-ReviewKind = Literal["commit", "batch", "super", "set"]
-
-type _WholeKind = Literal["super", "knowledge"]
+ReviewField = Literal["commit", "batch", "super", "set"]
 
 NOT_BOOKED_FOR_FINDINGS = "Only reviews orbit queued itself can report findings."
 
@@ -428,7 +382,7 @@ def kept_bookings(
     )
 
 
-def review_kind(job: ReviewJob) -> ReviewKind:
+def find_review_field(job: ReviewJob) -> ReviewField:
     match job.kind:
         case CommitReview():
             return "commit"
@@ -443,7 +397,7 @@ def review_kind(job: ReviewJob) -> ReviewKind:
 
 
 def finished_fields(job: ReviewJob, findings: Sequence[Finding]) -> dict[str, str]:
-    return {"findings": "some" if findings else "none", "review": review_kind(job)}
+    return {"findings": "some" if findings else "none", "review": find_review_field(job)}
 
 
 @dataclass(frozen=True)
@@ -454,7 +408,7 @@ class MergeBriefing:
 
 
 def quotes_messages(job: ReviewJob) -> bool:
-    return review_kind(job) in ("commit", "batch")
+    return find_review_field(job) in ("commit", "batch")
 
 
 def finished_values(
@@ -602,7 +556,7 @@ class ReviewPlanner:
         return self._open[batch].round
 
     def cap(self, job: ReviewJob) -> int:
-        whole = review_kind(job) == "super"
+        whole = find_review_field(job) == "super"
         return self.limits.super_suggestions if whole else self.limits.suggestions
 
     def cap_of(self, batch: str) -> int:
@@ -822,10 +776,8 @@ def review_values(
         "queued": _paragraphs(_pending(pending)),
     }
     match job.kind:
-        case SuperReview():
-            return shared | _list_whole_values(landed_since, "super")
-        case KnowledgeReview():
-            return shared | _list_whole_values(landed_since, "knowledge")
+        case SuperReview() | KnowledgeReview() as whole:
+            return shared | _list_whole_values(landed_since, whole)
         case _:
             return shared | {
                 "title": _review_title(job),
@@ -834,7 +786,9 @@ def review_values(
             }
 
 
-def _list_whole_values(landed_since: LandedSince, kind: _WholeKind) -> dict[str, str]:
+def _list_whole_values(
+    landed_since: LandedSince, kind: SuperReview | KnowledgeReview
+) -> dict[str, str]:
     return {
         "since_commits": _paragraphs(_since_commits(landed_since, kind)),
         "changed_files": _paragraphs(_changed_files(landed_since)),
@@ -897,10 +851,21 @@ def _landed(subjects: Sequence[str]) -> list[str]:
     return [_capped_list(_LANDED_HEADING, subjects, LANDED_LIMIT)]
 
 
-def _since_commits(landed: LandedSince, kind: _WholeKind) -> list[str]:
+def _since_commits(landed: LandedSince, kind: SuperReview | KnowledgeReview) -> list[str]:
     if not landed.subjects:
         return []
-    return ["\n".join([f"Commits since the last {kind} review:", *_items(landed.subjects)])]
+    heading = f"Commits since the last {_word_whole_review(kind)} review:"
+    return ["\n".join([heading, *_items(landed.subjects)])]
+
+
+def _word_whole_review(kind: SuperReview | KnowledgeReview) -> str:
+    match kind:
+        case SuperReview():
+            return "super"
+        case KnowledgeReview():
+            return "knowledge"
+        case _:
+            assert_never(kind)
 
 
 def _changed_files(landed: LandedSince) -> list[str]:

@@ -8,6 +8,7 @@ import pytest
 from orbit.agent.domain.depth_notes import DepthNotes, PlannerNotes
 from orbit.agent.domain.habitat_waits import HabitatWait
 from orbit.agent.domain.reviews import (
+    ACCEPTED_TITLES_LIMIT,
     BatchReview,
     BatchSnapshot,
     CommitReview,
@@ -17,6 +18,8 @@ from orbit.agent.domain.reviews import (
     PlannerSnapshot,
     ReviewGroup,
     ReviewJob,
+    ReviewLimits,
+    ReviewPlanner,
     ReviewTemplate,
     SetReview,
     SuperReview,
@@ -339,6 +342,27 @@ def test_a_version_45_session_file_reads_as_its_record_its_suggested_titles_in_s
     assert read == golden(suggested=("fix the parser",))
 
 
+def read_suggested(fixture: Path, titles: list[str]) -> tuple[str, ...]:
+    record, rows = golden_rows(fixture)
+    planner = record["reviews"]["planner"] | {"suggested": titles}
+    reviews = record["reviews"] | {"planner": planner}
+    read = parse_record(json.dumps(record | {"reviews": reviews}), [json.dumps(r) for r in rows])
+    assert isinstance(read, SessionRecord) and read.reviews is not None
+    restored = ReviewPlanner(ReviewLimits())
+    restored.restore(read.reviews.planner)
+    return restored.snapshot().suggested
+
+
+def test_a_version_45_sessions_suggested_titles_restore_in_saved_order_not_sorted() -> None:
+    titles = ["tidy the lexer", "add tests", "fix the parser", "bump the docs"]
+    assert read_suggested(SESSION_V45, titles) == tuple(titles)
+
+
+def test_a_version_45_session_with_too_many_suggested_titles_keeps_the_last_by_position() -> None:
+    titles = [f"title {number}" for number in reversed(range(ACCEPTED_TITLES_LIMIT + 100))]
+    assert read_suggested(SESSION_V45, titles) == tuple(titles[-ACCEPTED_TITLES_LIMIT:])
+
+
 def test_a_version_44_session_file_reads_as_its_record_its_whole_review_a_super_review() -> None:
     record, rows = golden_rows(SESSION_V44)
     read = parse_record(json.dumps(record), [json.dumps(row) for row in rows])
@@ -395,6 +419,28 @@ def test_a_version_44_record_whose_reviews_are_malformed_is_unreadable_naming_th
 ) -> None:
     record, _ = golden_rows(SESSION_V44)
     read = parse_record(json.dumps(record | {"reviews": reviews}))
+    assert isinstance(read, Unreadable) and read.reason.startswith(f"{key}:")
+
+
+def with_job_kind(record: dict[str, Any], where: str, kind: dict[str, Any] | None) -> object:
+    reviews = record["reviews"]
+    job = {"commits": ["c1"], "round": 0} | ({} if kind is None else {"kind": kind})
+    if where == "jobs":
+        return reviews | {"jobs": reviews["jobs"] | {"3": job}}
+    return reviews | {"groups": {"b2": reviews["groups"]["b2"] | {"job": job}}}
+
+
+@pytest.mark.parametrize(
+    "kind", [{"type": "bogus"}, {}, None], ids=["unknown", "untagged", "missing"]
+)
+@pytest.mark.parametrize(
+    ("where", "key"), [("jobs", "reviews.jobs.3.kind"), ("groups", "reviews.groups.b2.job.kind")]
+)
+def test_a_record_whose_job_kind_is_unknown_or_missing_is_unreadable_naming_its_path(
+    kind: dict[str, Any] | None, where: str, key: str
+) -> None:
+    record, _ = golden_rows()
+    read = read_golden(record | {"reviews": with_job_kind(record, where, kind)})
     assert isinstance(read, Unreadable) and read.reason.startswith(f"{key}:")
 
 

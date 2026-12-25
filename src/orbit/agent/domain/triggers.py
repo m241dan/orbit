@@ -29,7 +29,7 @@ from orbit.agent.domain.path_globs import (
     sort_paths,
     unmatchable_glob,
 )
-from orbit.agent.domain.reviews import ReviewJob, ReviewKind, drop_diff, hold_diff
+from orbit.agent.domain.reviews import ReviewField, ReviewJob, drop_diff, hold_diff
 from orbit.agent.domain.roles import check_plain
 from orbit.agent.domain.verification import VerificationStep, word_set_report
 from orbit.protocol import (
@@ -187,7 +187,7 @@ ROLE_FIELD = "role"
 WHEN_VALUES: Mapping[str, Mapping[str, tuple[str, ...]]] = {
     SESSION_STARTED: {"verification": VERIFICATION_STATES},
     TASK_LANDED: {REVIEW_FIELD: LANDING_REVIEWS},
-    REVIEWS_FINISHED: {"findings": ("some", "none"), REVIEW_FIELD: get_args(ReviewKind)},
+    REVIEWS_FINISHED: {"findings": ("some", "none"), REVIEW_FIELD: get_args(ReviewField)},
     SET_FINISHED: {"status": SET_STATUSES},
 }
 
