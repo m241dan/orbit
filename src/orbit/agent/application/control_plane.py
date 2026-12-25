@@ -59,6 +59,7 @@ from orbit.agent.domain.catalog import catalog
 from orbit.agent.domain.command_targets import find_named_task
 from orbit.agent.domain.containers import UNNAMED_ORBIT, label_run
 from orbit.agent.domain.listings import LOCAL_BROWSING
+from orbit.agent.domain.previous_version import ProtocolSupport
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.workspaces import LOCAL_ONLY, addressed_workspace, served_workspace
@@ -102,6 +103,7 @@ from orbit.tracing import Gauges, NoGauges, NoTelemetry, Span, SpanName, Telemet
 
 _NO_TELEMETRY = NoTelemetry()
 _NO_GAUGES = NoGauges()
+_THIS_PROTOCOL = ProtocolSupport()
 
 type _BatchBase = Literal["listed", "owed"]
 
@@ -219,6 +221,7 @@ class PlaneParts:
     orbit_id: str = UNNAMED_ORBIT
     telemetry: Telemetry = _NO_TELEMETRY
     gauges: Gauges = _NO_GAUGES
+    protocol: ProtocolSupport = _THIS_PROTOCOL
 
 
 async def _record_start_up(
@@ -268,6 +271,7 @@ class ControlPlane:
         self._pairs = self._make_pairs(parts)
         self._habitat = parts.habitat
         self._orbit_id = parts.orbit_id
+        self._protocol = parts.protocol
         self._stream = ControlStream(self._events, self._everywhere, parts.ledger, parts.clock)
         PlaneGauges(
             lambda: self.hosts, lambda: self._stream.agents, self._coders, self._lobby
@@ -377,8 +381,14 @@ class ControlPlane:
         return any(host.storage_halted for host in self._hosts.values())
 
     def connect(self) -> SessionConnection:
-        handshake = HandshakeParts(self._catalog, self._latest_usage, lambda: self._seqs.last)
-        return SessionConnection(ConnectionParts(handshake, self._place, self._answer))
+        handshake = HandshakeParts(
+            self._catalog,
+            self._latest_usage,
+            lambda: self._seqs.last,
+            self._protocol.current_version,
+        )
+        parts = ConnectionParts(handshake, self._place, self._answer, self._protocol.convert)
+        return SessionConnection(parts)
 
     @property
     def _served(self) -> tuple[str, ...]:

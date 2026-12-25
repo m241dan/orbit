@@ -7,6 +7,8 @@ covers:
   - src/orbit/protocol/models.py
   - src/orbit/protocol/deprecated.py
   - src/orbit/protocol/codes.py
+  - src/orbit/agent/domain/previous_version.py
+  - src/orbit/agent/application/connection.py
 ---
 
 # Compatibility
@@ -46,6 +48,15 @@ version after Orbit is. Every change keeps the previous version's apps working:
 - A change that raises the version also keeps the previous version working, with its conversion
   of events to the previous version's form and its frozen files, in the same change.
 - A review finding that a change breaks the previous version is blocking.
+
+An app whose `Hello` named the previous version gets a replaced event in its old form. The rest
+of the server knows only the new event: the connection turns it into the old one just before
+sending it to that app, keeping its `seq`, and turns each event of a Snapshot's transcript and
+of a `HistoryPage` the same way, so the app sees the old form live, replayed after `since`, in
+the transcript on `Attach` and in history pages. One new event always becomes one old event.
+The conversion is the control plane's `ProtocolSupport` (`orbit.agent.domain.previous_version`),
+beside the version it speaks; today nothing is replaced, so its conversion, `keep_event`, sends
+every event as it is.
 
 ## Deprecated
 

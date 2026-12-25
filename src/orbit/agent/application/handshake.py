@@ -87,6 +87,11 @@ class Handshake:
         return self._protocol_version
 
     @property
+    def is_on_previous_version(self) -> bool:
+        version = self._protocol_version
+        return version is not None and version < self._parts.current_version
+
+    @property
     def brief_tasks(self) -> bool:
         return self._brief_tasks
 

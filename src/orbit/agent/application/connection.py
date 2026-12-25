@@ -8,6 +8,11 @@ from typing import Protocol
 
 from orbit.agent.application.handshake import Handshake, HandshakeParts
 from orbit.agent.application.outbox import EventSink
+from orbit.agent.domain.previous_version import (
+    EventConversion,
+    convert_for_previous_version,
+    keep_event,
+)
 from orbit.agent.domain.task_briefs import shorten_tasks
 from orbit.protocol import (
     CONNECTION_EVENTS,
@@ -189,6 +194,7 @@ class ConnectionParts:
     handshake: HandshakeParts
     place: Place
     answer: Answer
+    convert: EventConversion = keep_event
 
 
 class SessionConnection:
@@ -198,6 +204,7 @@ class SessionConnection:
 
     def __init__(self, parts: ConnectionParts) -> None:
         self._answer = parts.answer
+        self._convert = parts.convert
         self._place = parts.place
         self._handshake = Handshake(parts.handshake, self._greet, self.receive)
         self._queue: asyncio.Queue[EventEnvelope] = asyncio.Queue(QUEUE_LIMIT)
@@ -304,6 +311,9 @@ class SessionConnection:
             return
         if self._handshake.brief_tasks:
             envelope = envelope.__replace__(payload=shorten_tasks(envelope.payload))
+        if self._handshake.is_on_previous_version:
+            payload = convert_for_previous_version(envelope.payload, self._convert)
+            envelope = envelope.__replace__(payload=payload)
         try:
             self._queue.put_nowait(envelope)
         except asyncio.QueueFull:

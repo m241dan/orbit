@@ -6,7 +6,9 @@ from typing import Any
 import pytest
 from jsonschema import Draft202012Validator, ValidationError
 
+from orbit.agent.domain.previous_version import ProtocolSupport, convert_for_previous_version
 from orbit.protocol.deprecated import DEPRECATED_MESSAGES, REMOVED_MESSAGES, RemovedMessage
+from orbit.protocol.envelope import EventEnvelope
 from orbit.protocol.models import _Message
 from orbit.protocol.names import (
     PROTOCOL_VERSION,
@@ -125,8 +127,17 @@ def list_current_definitions() -> dict[str, dict[str, Any]]:
     return {name: node for name, node in definitions.items() if name not in exempt}
 
 
+def send_example(example: EventEnvelope, version: int) -> EventEnvelope:
+    convert = ProtocolSupport().convert
+    payload = example.payload
+    sent = convert_for_previous_version(payload, convert) if version < PROTOCOL_VERSION else payload
+    return example.model_copy(update={"payload": sent})
+
+
 def list_event_examples(version: int) -> list[dict[str, Any]]:
-    encoded: list[dict[str, Any]] = [json.loads(encode(example)) for example in EVENTS]
+    encoded: list[dict[str, Any]] = [
+        json.loads(encode(send_example(example, version))) for example in EVENTS
+    ]
     return [
         example
         for example in encoded
