@@ -1,4 +1,3 @@
-import asyncio
 import contextlib
 import socket
 from collections.abc import Iterator, Mapping
@@ -7,9 +6,10 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.external.processes import process_alive
+from tests.waiting import eventually
 
 
-def _zombie(pid: int) -> bool:
+def _is_zombie(pid: int) -> bool:
     try:
         stat = Path(f"/proc/{pid}/stat").read_text()
     except OSError:
@@ -17,14 +17,16 @@ def _zombie(pid: int) -> bool:
     return stat.rpartition(")")[2].split()[0] == "Z"
 
 
-async def gone(pid: int) -> bool:
-    """Whether process ``pid`` has exited within a few seconds, a zombie counting as gone, as an
-    orphan is only reaped once its new parent gets to it."""
-    for _ in range(100):
-        if not process_alive(pid) or _zombie(pid):
-            return True
-        await asyncio.sleep(0.05)
-    return False
+def is_gone(pid: int) -> bool:
+    """Whether process ``pid`` has exited, a zombie counting as gone, as an orphan is only reaped
+    once its new parent gets to it."""
+    return not process_alive(pid) or _is_zombie(pid)
+
+
+async def wait_until_gone(pid: int) -> None:
+    """Return once process ``pid`` is gone; raises :class:`TimeoutError` if it isn't within a
+    few seconds."""
+    await eventually(lambda: is_gone(pid))
 
 
 DETACHED = (
@@ -50,7 +52,7 @@ OWN_SCORE = Path("/proc/self/oom_score_adj")
 
 
 @contextlib.contextmanager
-def ordinary_score() -> Iterator[None]:
+def hold_ordinary_score() -> Iterator[None]:
     """Give this process the ordinary OOM killer score adjustment, 0, for the block, as it may have
     inherited 1000 from an orbit that started it; skips the test where the score can't be
     lowered."""

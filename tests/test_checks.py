@@ -17,7 +17,7 @@ from orbit.agent.domain.verification import (
 from orbit.agent.external.checks import build_step_runner
 from orbit.agent.external.container_spawner import ContainerSpawner
 from tests.agent_fakes import python_step
-from tests.process_checks import DETACHED, gone
+from tests.process_checks import DETACHED, wait_until_gone
 from tests.runtime_fakes import FakeHabitatRuntime
 from tests.spawner_fakes import RecordingSpawner, spawn_here
 from tests.waiting import eventually
@@ -126,7 +126,7 @@ async def test_false_fails_and_true_passes() -> None:
 
 async def test_a_step_leaves_nothing_it_started_running() -> None:
     outcome = await run_step(python_step(DETACHED), ".")
-    assert await gone(int(outcome.output))
+    await wait_until_gone(int(outcome.output))
 
 
 async def test_a_step_in_a_container_gets_only_colour_turned_off_for_its_environment() -> None:

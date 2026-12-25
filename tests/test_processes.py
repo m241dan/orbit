@@ -28,7 +28,12 @@ from orbit.agent.external.processes import (
     start_failure,
     word_start_failure,
 )
-from tests.process_checks import DETACHED, drop_shell_variables, gone, ordinary_score
+from tests.process_checks import (
+    DETACHED,
+    drop_shell_variables,
+    hold_ordinary_score,
+    wait_until_gone,
+)
 from tests.waiting import eventually
 
 
@@ -101,7 +106,7 @@ async def cancelled_grandchild(tmp_path: Path, script: str) -> int:
 
 async def test_cancelling_stops_what_the_child_started(tmp_path: Path) -> None:
     grandchild = await cancelled_grandchild(tmp_path, 'sleep 30 & echo $! > "$PID_FILE"; wait')
-    assert await gone(grandchild)
+    await wait_until_gone(grandchild)
 
 
 async def test_cancelling_stops_what_the_child_started_after_the_child_exits(
@@ -112,11 +117,11 @@ async def test_cancelling_stops_what_the_child_started_after_the_child_exits(
     script = 'sleep 30 & echo $$ $! > "$PID_FILE"'
     task = asyncio.create_task(run_process(("sh", "-c", script), tmp_path, env=env))
     child, grandchild = map(int, (await recorded_line(pid_file)).split())
-    assert await gone(child)
+    await wait_until_gone(child)
     task.cancel()
     await asyncio.wait_for(asyncio.gather(task, return_exceptions=True), timeout=5)
     assert task.cancelled()
-    assert await gone(grandchild)
+    await wait_until_gone(grandchild)
 
 
 async def test_a_failing_block_stops_the_group(tmp_path: Path) -> None:
@@ -147,7 +152,7 @@ async def test_a_block_ending_after_the_program_exited_stops_its_group_when_aske
     tmp_path: Path,
 ) -> None:
     grandchild = await started_grandchild(tmp_path, GroupStop.ALWAYS)
-    assert await gone(grandchild)
+    await wait_until_gone(grandchild)
 
 
 async def test_a_block_ending_after_the_program_exited_leaves_its_group_by_default(
@@ -164,7 +169,7 @@ async def test_cancelling_lets_the_child_exit_cleanly_on_sigterm(tmp_path: Path)
     script = 'trap "echo stopped > stopped; exit 0" TERM; sleep 30 & echo $! > "$PID_FILE"; wait'
     grandchild = await cancelled_grandchild(tmp_path, script)
     assert (tmp_path / "stopped").read_text() == "stopped\n"
-    assert await gone(grandchild)
+    await wait_until_gone(grandchild)
 
 
 async def test_a_group_ignoring_sigterm_is_killed_after_the_grace(
@@ -173,7 +178,7 @@ async def test_a_group_ignoring_sigterm_is_killed_after_the_grace(
     monkeypatch.setattr(processes, "STOP_GRACE", timedelta(seconds=0.1))
     script = 'trap "" TERM; sleep 30 & echo $! > "$PID_FILE"; wait'
     grandchild = await cancelled_grandchild(tmp_path, script)
-    assert await gone(grandchild)
+    await wait_until_gone(grandchild)
 
 
 def gated_start(
@@ -211,7 +216,7 @@ async def test_cancelling_while_starting_stops_what_the_child_started(
     gate.set()
     await asyncio.wait_for(asyncio.gather(task, return_exceptions=True), timeout=5)
     assert task.cancelled()
-    assert await gone(grandchild)
+    await wait_until_gone(grandchild)
 
 
 async def test_cancelling_again_while_starting_still_stops_what_the_child_started(
@@ -230,7 +235,7 @@ async def test_cancelling_again_while_starting_still_stops_what_the_child_starte
     gate.set()
     await asyncio.wait_for(asyncio.gather(task, return_exceptions=True), timeout=5)
     assert task.cancelled()
-    assert await gone(grandchild)
+    await wait_until_gone(grandchild)
 
 
 async def test_cancelling_a_start_that_then_fails_stays_cancelled(
@@ -555,7 +560,7 @@ async def test_a_program_without_a_path_to_search_is_looked_for_where_the_system
 @LINUX_ONLY
 def test_running_blocking_marks_the_process_first_to_kill(tmp_path: Path) -> None:
     script = "cat /proc/self/oom_score_adj; true"
-    with ordinary_score():
+    with hold_ordinary_score():
         result = run_first_to_kill(("sh", "-c", script), cwd=tmp_path, stdout=subprocess.PIPE)
     assert (result.returncode, result.stdout.decode().strip()) == (0, "1000")
 
@@ -635,7 +640,7 @@ async def test_stopping_the_group_leaves_what_left_it(tmp_path: Path) -> None:
 async def test_stopping_everything_started_stops_what_left_the_group(tmp_path: Path) -> None:
     command = (sys.executable, "-c", DETACHED)
     _, output = await run_process(command, tmp_path, reach=Reach.EVERYTHING_STARTED)
-    assert await gone(int(output))
+    await wait_until_gone(int(output))
 
 
 async def test_cancelling_with_everything_started_stops_what_left_the_group(
@@ -653,7 +658,7 @@ async def test_cancelling_with_everything_started_stops_what_left_the_group(
     task.cancel()
     await asyncio.wait_for(asyncio.gather(task, return_exceptions=True), timeout=5)
     assert task.cancelled()
-    assert await gone(sleeper)
+    await wait_until_gone(sleeper)
 
 
 async def test_a_program_started_under_tags_keeps_them_beside_its_own(tmp_path: Path) -> None:
@@ -704,7 +709,7 @@ async def test_a_given_tag_is_carried_and_what_it_started_is_killed(tmp_path: Pa
         output, _ = await process.communicate()
     tag, sleeper = output.decode().split()
     assert tag == "t"
-    assert await gone(int(sleeper))
+    await wait_until_gone(int(sleeper))
 
 
 def write_environ(proc: Path, pid: int, environ: bytes | None) -> None:

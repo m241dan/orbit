@@ -9,7 +9,7 @@ from orbit.agent.domain.prerequisites import GIT_MISSING_HINT
 from orbit.agent.external.cloner import Cloner, ssh_command
 from orbit.protocol import WorkspaceCloning, clone_failure_message, clone_name
 from tests.git_repo import bare_repository, started
-from tests.process_checks import gone
+from tests.process_checks import wait_until_gone
 
 
 class Progress:
@@ -86,7 +86,7 @@ async def test_a_cancelled_clone_stops_git_and_leaves_no_directory(
     with pytest.raises(asyncio.CancelledError):
         await cloning
 
-    assert await gone(pid)
+    await wait_until_gone(pid)
     assert list(clones.iterdir()) == []
 
 

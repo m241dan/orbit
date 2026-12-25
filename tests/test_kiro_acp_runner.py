@@ -53,7 +53,7 @@ from orbit.protocol import (
 from orbit.tracing import AttributeKey, Attributes, AttributeValue, use_span
 from tests.agent_fakes import read_notices
 from tests.fake_acp import read_calls
-from tests.process_checks import gone
+from tests.process_checks import wait_until_gone
 from tests.runtime_fakes import FakeHabitatRuntime
 from tests.spawner_fakes import HereSpawner, RecordingSpawner
 from tests.waiting import eventually
@@ -495,7 +495,7 @@ async def test_unexpected_output_mid_prompt_fails_the_turn_and_stops_kiro(tmp_pa
         await run_agent(runner, launch_of(CODER))
 
     [call] = read_calls(scenario)
-    assert await gone(call["pid"])
+    await wait_until_gone(call["pid"])
 
 
 async def test_a_refused_permission_is_recorded_on_the_span_and_the_turn_goes_on(
@@ -667,7 +667,7 @@ async def test_a_turn_cancelled_mid_prompt_cancels_kiros_session_then_stops_it(
     [call] = read_calls(scenario)
     [cancel] = [m for m in call["received"] if m.get("method") == "session/cancel"]
     assert cancel["params"] == {"sessionId": SESSION_ID}
-    assert await gone(call["pid"])
+    await wait_until_gone(call["pid"])
     assert configs(tmp_path) == []
 
 
@@ -683,7 +683,7 @@ async def test_kiro_ignoring_a_cancel_is_stopped_once_the_grace_is_over(
     [call] = read_calls(scenario)
     assert has_received(scenario, "session/cancel")
     assert time.monotonic() - began < 4
-    assert await gone(call["pid"])
+    await wait_until_gone(call["pid"])
 
 
 async def test_kiro_ignoring_a_cancel_is_given_the_whole_grace_from_the_cancel(
@@ -730,7 +730,7 @@ async def test_cancelling_a_turn_again_during_the_grace_still_waits_it_out(
     [call] = read_calls(scenario)
     assert call["terminated_at"] - cancelled_again_at >= 0.5
     assert time.monotonic() - cancelled_again_at < 6
-    assert await gone(call["pid"])
+    await wait_until_gone(call["pid"])
 
 
 async def test_a_turn_cancelled_before_its_prompt_stops_kiro_without_a_cancel(
@@ -748,7 +748,7 @@ async def test_a_turn_cancelled_before_its_prompt_stops_kiro_without_a_cancel(
     [call] = read_calls(scenario)
     assert "session/cancel" not in received_methods(scenario)
     assert "session/prompt" not in received_methods(scenario)
-    assert await gone(call["pid"])
+    await wait_until_gone(call["pid"])
     assert configs(tmp_path) == []
 
 

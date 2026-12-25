@@ -48,7 +48,7 @@ from orbit.protocol import (
     WorkspaceLevel,
 )
 from orbit.protocol.attachments import AttachmentKind
-from tests.process_checks import gone
+from tests.process_checks import wait_until_gone
 from tests.spawner_fakes import HereSpawner, RecordingSpawner
 from tests.waiting import eventually
 
@@ -743,7 +743,7 @@ async def test_cancel_stops_what_the_cli_started(tmp_path: Path) -> None:
     with pytest.raises(asyncio.CancelledError):
         await turn
     [call] = calls(scenario)
-    assert await gone(call["child"])
+    await wait_until_gone(call["child"])
 
 
 async def test_cancel_stops_what_the_cli_left_holding_its_output(tmp_path: Path) -> None:
@@ -752,11 +752,11 @@ async def test_cancel_stops_what_the_cli_left_holding_its_output(tmp_path: Path)
     recorded = Path(f"{scenario}.calls")
     await eventually(lambda: recorded.exists() and recorded.read_text().endswith("\n"))
     [call] = calls(scenario)
-    assert await gone(call["pid"])
+    await wait_until_gone(call["pid"])
     turn.cancel()
     with pytest.raises(asyncio.CancelledError):
         await asyncio.wait_for(turn, timeout=5)
-    assert await gone(call["child"])
+    await wait_until_gone(call["child"])
 
 
 TOOLS = ("get_task", "complete_task")

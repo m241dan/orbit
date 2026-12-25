@@ -20,7 +20,7 @@ from orbit.agent.external.cli_turns import (
     started,
 )
 from orbit.protocol import AssistantMessage, Event, TurnFinished
-from tests.process_checks import DETACHED, gone
+from tests.process_checks import DETACHED, wait_until_gone
 from tests.spawner_fakes import HereSpawner
 
 HINT = "Is the CLI installed?"
@@ -262,7 +262,7 @@ async def test_a_cli_killed_mid_turn_leaves_nothing_it_started_running(tmp_path:
                 events.append(event)
     [sleeper] = events
     assert isinstance(sleeper, AssistantMessage)
-    assert await gone(int(sleeper.text))
+    await wait_until_gone(int(sleeper.text))
 
 
 def test_each_agent_resumes_the_session_its_own_turns_reported() -> None:

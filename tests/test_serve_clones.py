@@ -21,7 +21,7 @@ from orbit.protocol import (
 from tests.connection_helpers import say, taken
 from tests.git_repo import bare_repository, commit_file, git, init_repo, started
 from tests.plane_fakes import payloads, refused, welcomed
-from tests.process_checks import gone
+from tests.process_checks import wait_until_gone
 from tests.serving import serving, until
 from tests.waiting import eventually
 
@@ -206,5 +206,5 @@ async def test_closing_during_a_clone_leaves_no_git_and_no_directory(
     await asyncio.wait_for(plane.close(), 30)
     stack.close()
 
-    assert await gone(pid)
+    await wait_until_gone(pid)
     assert list(clones.iterdir()) == []

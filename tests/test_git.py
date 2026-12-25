@@ -5,7 +5,7 @@ import pytest
 from orbit.agent.application.ports import TreeFailed
 from orbit.agent.domain.prerequisites import GIT_MISSING_HINT
 from orbit.agent.external.git import GitResult, GitUnavailable, git, git_sync
-from tests.process_checks import ordinary_score
+from tests.process_checks import hold_ordinary_score
 
 
 def test_a_result_is_ok_only_when_git_exits_zero() -> None:
@@ -88,7 +88,7 @@ async def test_without_env_git_runs_with_orbits_own_environment(
 
 @pytest.mark.skipif(not Path("/proc/self/oom_score_adj").exists(), reason="Linux only")
 def test_git_sync_runs_git_first_to_kill(repo: Path) -> None:
-    with ordinary_score():
+    with hold_ordinary_score():
         score = git_sync(repo, "-c", "alias.score=!cat /proc/self/oom_score_adj; true", "score")
     assert score == GitResult(0, b"1000\n")
 
