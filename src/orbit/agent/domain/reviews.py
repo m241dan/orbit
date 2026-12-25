@@ -26,6 +26,7 @@ from orbit.protocol import (
 )
 from orbit.wording import (
     DIFF_CUT_MARK,
+    ELLIPSIS,
     MESSAGES_CUT_MARK,
     counted,
     keep_head,
@@ -453,7 +454,7 @@ def _quoted_messages(job: ReviewJob, messages: Sequence[str]) -> str:
         f"Reviewed commit {shorten_commit(commit)}:\n{indent(message, '    ')}"
         for commit, message in zip(job.commits, messages, strict=False)
     ]
-    return _cut(_paragraphs(quoted), MAX_MESSAGES_CHARACTERS, MESSAGES_CUT_MARK)
+    return keep_head(_paragraphs(quoted), MAX_MESSAGES_CHARACTERS, MESSAGES_CUT_MARK)
 
 
 def _merge_title(job: ReviewJob) -> str:
@@ -906,11 +907,7 @@ def _listed(heading: str, items: Sequence[str]) -> list[str]:
 
 
 def _trimmed(diff: str) -> str:
-    return _cut(diff, MAX_DIFF_CHARACTERS, DIFF_CUT_MARK)
-
-
-def _cut(text: str, limit: int, mark: str) -> str:
-    return keep_head(text, limit + len(mark), mark)
+    return keep_head(diff, MAX_DIFF_CHARACTERS, DIFF_CUT_MARK)
 
 
 def _review_title(job: ReviewJob) -> str:
@@ -922,10 +919,8 @@ def _review_title(job: ReviewJob) -> str:
 
 
 def _capped_list(heading: str, items: Sequence[str], limit: int) -> str:
-    lines = _items(items[:limit])
-    if len(items) > limit:
-        lines.append(f"… and {len(items) - limit} more")
-    return "\n".join([heading, *lines])
+    more = [f"{ELLIPSIS} and {len(items) - limit} more"] if len(items) > limit else []
+    return "\n".join([heading, *_items(items[:limit]), *more])
 
 
 def _items(items: Sequence[str]) -> list[str]:

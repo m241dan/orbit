@@ -130,7 +130,8 @@ def find_diff_quotes(events: list[Event], store: FakeStore) -> list[str]:
 
 
 def quotes_trimmed_diff(brief: str) -> bool:
-    trimmed = f"{LONG_DIFF[:MAX_DIFF_CHARACTERS]}\n… (diff trimmed)\n\nWhen you have finished"
+    mark = "\n… (diff trimmed)"
+    trimmed = f"{LONG_DIFF[: MAX_DIFF_CHARACTERS - len(mark)]}{mark}\n\nWhen you have finished"
     return trimmed in brief and DIFF_HELD not in brief
 
 

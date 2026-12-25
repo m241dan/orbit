@@ -528,19 +528,25 @@ def test_the_tasks_orbit_queued_for_itself_are_not_listed() -> None:
     assert pending_titles(tasks) == ("Add tests", "Rename x", "Tidy")
 
 
-def test_long_diffs_are_trimmed_from_the_end() -> None:
+_DIFF_MARK = "\n… (diff trimmed)"
+
+
+def test_long_diffs_are_trimmed_from_the_end_to_the_limit_mark_included() -> None:
     quoted = quote_diff({"commit": "a"}, "d" * (MAX_DIFF_CHARACTERS + 50))
-    assert quoted == {"commit": "a", "diff": "d" * MAX_DIFF_CHARACTERS + "\n… (diff trimmed)"}
+    trimmed = "d" * (MAX_DIFF_CHARACTERS - len(_DIFF_MARK)) + _DIFF_MARK
+    assert quoted == {"commit": "a", "diff": trimmed}
+    assert len(trimmed) == MAX_DIFF_CHARACTERS
 
 
-def test_a_diff_that_fits_with_its_note_is_quoted_whole() -> None:
-    diff = "d" * (MAX_DIFF_CHARACTERS + len("\n… (diff trimmed)"))
+def test_a_diff_that_fits_its_limit_is_quoted_whole() -> None:
+    diff = "d" * MAX_DIFF_CHARACTERS
     assert quote_diff({}, diff) == {"diff": diff}
 
 
-def test_a_diff_one_past_fitting_with_its_note_is_trimmed() -> None:
-    diff = "d" * (MAX_DIFF_CHARACTERS + len("\n… (diff trimmed)") + 1)
-    assert quote_diff({}, diff) == {"diff": "d" * MAX_DIFF_CHARACTERS + "\n… (diff trimmed)"}
+def test_a_diff_one_past_its_limit_is_trimmed_with_the_mark_inside() -> None:
+    diff = "d" * (MAX_DIFF_CHARACTERS + 1)
+    trimmed = "d" * (MAX_DIFF_CHARACTERS - len(_DIFF_MARK)) + _DIFF_MARK
+    assert quote_diff({}, diff) == {"diff": trimmed}
 
 
 def test_a_super_review_is_of_the_whole_codebase_at_its_commit() -> None:

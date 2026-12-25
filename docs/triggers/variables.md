@@ -23,7 +23,7 @@ yourself gives its event's variables, as the super review gives those of `commit
 landed (for a batch's review, the tasks it reviews), and `{task_skills}` the skills its list
 names, apart by commas; `{title}` the review task's first line (`Review commit 0123abc`, or
 `Review the 2 commits made for review batch-1`); `{diff}` the commits' messages and diffs,
-trimmed past 30000 characters.
+trimmed to 30000 characters, the `… (diff trimmed)` note included.
 
 A review role's task booked into a review gets them as it starts: git is asked for them then.
 Until then, the task list and the saved session show
@@ -65,8 +65,8 @@ the mutation report at 1a2b3c4`), `{commit}` the review's last commit, `{finding
 each finding in id order, `F1 · bugs-reviewer · blocking: <title>` then its body, `{cap}` the
 suggestions its batch takes (`review_suggestions`, or `super_review_suggestions` for a super
 review), `{queued}` and `{landed_since}` as a review's are, and `{messages}` the reviewed commits'
-messages in order, each under `Reviewed commit 1a2b3c4:` and indented, trimmed past 30000
-characters, empty for a super review or a set report, which review no task's commits.
+messages in order, each under `Reviewed commit 1a2b3c4:` and indented, trimmed to 30000
+characters, the `… (messages trimmed)` note included, empty for a super review or a set report, which review no task's commits.
 
 ## Checks'
 

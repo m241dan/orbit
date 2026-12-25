@@ -61,7 +61,7 @@ def strip_controls(text: str) -> str:
 
 ELLIPSIS = "…"
 
-CUT_MARK = "\n[… cut]"
+CUT_MARK = f"\n[{ELLIPSIS} cut]"
 
 TAIL_CUT_MARK = f"{ELLIPSIS} "
 
@@ -131,16 +131,16 @@ def _word_cut_size(count: int) -> str:
 
 def join_ends(head: bytes, cut_bytes: int, tail: bytes, setting: str) -> str:
     return (
-        f"{head.decode(errors='ignore')}\n… {_word_cut_size(cut_bytes)} cut by orbit's {setting} …"
-        f"\n{tail.decode(errors='ignore')}"
+        f"{head.decode(errors='ignore')}\n{ELLIPSIS} {_word_cut_size(cut_bytes)} cut by orbit's "
+        f"{setting} {ELLIPSIS}\n{tail.decode(errors='ignore')}"
     )
 
 
-def keep_ends(text: str, limit_bytes: int, setting: str) -> str:
+def keep_ends(text: str, limit: int, setting: str) -> str:
     encoded = text.encode()
-    if len(encoded) <= limit_bytes:
+    if len(encoded) <= limit:
         return text
-    half = limit_bytes // 2
+    half = limit // 2
     return join_ends(
         encoded[:half], len(encoded) - 2 * half, encoded[len(encoded) - half :], setting
     )

@@ -317,28 +317,30 @@ def test_reviews_finished_quotes_each_of_a_batchs_messages_in_commit_order() -> 
     )
 
 
-def test_reviews_finished_trims_the_messages_past_their_limit() -> None:
+def test_reviews_finished_trims_the_messages_past_their_limit_to_the_limit_mark_included() -> None:
     briefing = MergeBriefing(messages=("x" * MAX_MESSAGES_CHARACTERS,))
     messages = finished_values(COMMIT, (), 5, briefing)["messages"]
-    assert len(messages) == MAX_MESSAGES_CHARACTERS + len("\n… (messages trimmed)")
+    assert len(messages) == MAX_MESSAGES_CHARACTERS
     assert messages.endswith("x\n… (messages trimmed)")
 
 
 _QUOTE_HEAD = "Reviewed commit 1a2b3c4:\n    "
-_MESSAGES_FIT = MAX_MESSAGES_CHARACTERS + len("\n… (messages trimmed)")
+_MESSAGES_MARK = "\n… (messages trimmed)"
 
 
-def test_reviews_finished_quotes_messages_that_fit_with_their_note_whole() -> None:
-    briefing = MergeBriefing(messages=("x" * (_MESSAGES_FIT - len(_QUOTE_HEAD)),))
+def test_reviews_finished_quotes_messages_that_fit_their_limit_whole() -> None:
+    briefing = MergeBriefing(messages=("x" * (MAX_MESSAGES_CHARACTERS - len(_QUOTE_HEAD)),))
     messages = finished_values(COMMIT, (), 5, briefing)["messages"]
-    assert messages == _QUOTE_HEAD + "x" * (_MESSAGES_FIT - len(_QUOTE_HEAD))
+    assert messages == _QUOTE_HEAD + "x" * (MAX_MESSAGES_CHARACTERS - len(_QUOTE_HEAD))
 
 
-def test_reviews_finished_trims_messages_one_past_fitting_with_their_note() -> None:
-    briefing = MergeBriefing(messages=("x" * (_MESSAGES_FIT - len(_QUOTE_HEAD) + 1),))
+def test_reviews_finished_trims_messages_one_past_their_limit_with_the_mark_inside() -> None:
+    briefing = MergeBriefing(messages=("x" * (MAX_MESSAGES_CHARACTERS - len(_QUOTE_HEAD) + 1),))
     messages = finished_values(COMMIT, (), 5, briefing)["messages"]
     assert messages == (
-        _QUOTE_HEAD + "x" * (MAX_MESSAGES_CHARACTERS - len(_QUOTE_HEAD)) + "\n… (messages trimmed)"
+        _QUOTE_HEAD
+        + "x" * (MAX_MESSAGES_CHARACTERS - len(_QUOTE_HEAD) - len(_MESSAGES_MARK))
+        + _MESSAGES_MARK
     )
 
 

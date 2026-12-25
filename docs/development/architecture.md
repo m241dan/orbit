@@ -85,7 +85,7 @@ a frontend  ──Command──▶  orbit.protocol.Session  ──▶  orbit.age
   before text reaches a terminal; `keep_head` and `keep_tail` cut text to a number of
   characters from its start or end, a marker counted inside them, such as `CUT_MARK`, a
   habitat's last failure's `TAIL_CUT_MARK` or a review's `DIFF_CUT_MARK` and
-  `MESSAGES_CUT_MARK`; `keep_head_and_tail` keeps a
+  `MESSAGES_CUT_MARK`, every one built from `ELLIPSIS`; `keep_head_and_tail` keeps a
   number of characters from each end around a marker, as a failed check's output is cut around
   `OUTPUT_CUT_MARK`; `keep_head_bytes` cuts text
   to a number of UTF-8 bytes from its start, never splitting a character, as a peer message,

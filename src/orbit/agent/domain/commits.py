@@ -77,7 +77,7 @@ def task_title(task: TaskSpec) -> str:
 
 
 def _quote(prompt: str) -> str:
-    return keep_head(prompt, MAX_PROMPT_CHARACTERS + len(ELLIPSIS), ELLIPSIS)
+    return keep_head(prompt, MAX_PROMPT_CHARACTERS, ELLIPSIS)
 
 
 def _lead(prompt: str) -> str:

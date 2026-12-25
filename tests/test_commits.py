@@ -39,7 +39,7 @@ def test_long_subjects_and_prompts_are_trimmed() -> None:
     message = commit_message(TaskSpec(prompt="p" * 3000), ["s" * 100])
     subject, _, body = message.partition("\n\n")
     assert subject == "s" * 71 + "…"
-    assert body.endswith("p" * 2000 + "…")
+    assert body.endswith("p" * 1999 + "…")
 
 
 def test_a_subject_that_fits_its_limit_stays_whole() -> None:
@@ -57,15 +57,17 @@ def test_a_task_title_one_past_the_subject_limit_is_cut_with_its_marker_inside()
     assert message.partition("\n\n")[0] == "t" * (MAX_SUBJECT_CHARACTERS - 1) + "…"
 
 
-def test_a_prompt_that_fits_with_its_marker_stays_whole() -> None:
-    prompt = "p" * (MAX_PROMPT_CHARACTERS + 1)
+def test_a_prompt_that_fits_its_limit_stays_whole() -> None:
+    prompt = "p" * MAX_PROMPT_CHARACTERS
     message = commit_message(TaskSpec(prompt=prompt), ["Go"])
     assert message == f"Go\n\nOrbit task:\n\n{prompt}"
 
 
-def test_a_prompt_one_past_fitting_with_its_marker_is_cut() -> None:
-    message = commit_message(TaskSpec(prompt="p" * (MAX_PROMPT_CHARACTERS + 2)), ["Go"])
-    assert message == "Go\n\nOrbit task:\n\n" + "p" * MAX_PROMPT_CHARACTERS + "…"
+def test_a_prompt_one_past_its_limit_is_cut_to_the_limit_with_its_marker_inside() -> None:
+    message = commit_message(TaskSpec(prompt="p" * (MAX_PROMPT_CHARACTERS + 1)), ["Go"])
+    quoted = message.removeprefix("Go\n\nOrbit task:\n\n")
+    assert quoted == "p" * (MAX_PROMPT_CHARACTERS - 1) + "…"
+    assert len(quoted) == MAX_PROMPT_CHARACTERS
 
 
 def test_a_fix_tasks_body_is_the_step_and_command_without_the_output() -> None:
