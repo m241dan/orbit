@@ -3,11 +3,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from orbit.protocol import TaskSpec, extract_title
-from orbit.wording import keep_head
+from orbit.wording import ELLIPSIS, keep_head
 
-SUBJECT_LIMIT = 72
-PROMPT_LIMIT = 2000
-_MARKER = "…"
+MAX_SUBJECT_CHARACTERS = 72
+MAX_PROMPT_CHARACTERS = 2000
 _FIXES_HEADING = "Fixed after verification:"
 _TRAILER = re.compile(r"[A-Za-z0-9-]+:\s.*|\s+\S.*")
 
@@ -70,15 +69,15 @@ def _clean(text: str) -> str:
 
 def _subject(task: TaskSpec, summaries: Sequence[str]) -> str:
     first = extract_title(summaries[0]) if summaries else ""
-    return keep_head(first, SUBJECT_LIMIT, _MARKER) if first else task_title(task)
+    return keep_head(first, MAX_SUBJECT_CHARACTERS, ELLIPSIS) if first else task_title(task)
 
 
 def task_title(task: TaskSpec) -> str:
-    return keep_head(extract_title(task.prompt), SUBJECT_LIMIT, _MARKER)
+    return keep_head(extract_title(task.prompt), MAX_SUBJECT_CHARACTERS, ELLIPSIS)
 
 
 def _quote(prompt: str) -> str:
-    return keep_head(prompt, PROMPT_LIMIT + len(_MARKER), _MARKER)
+    return keep_head(prompt, MAX_PROMPT_CHARACTERS + len(ELLIPSIS), ELLIPSIS)
 
 
 def _lead(prompt: str) -> str:

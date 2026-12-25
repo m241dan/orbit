@@ -1,7 +1,7 @@
 import pytest
 
 from orbit.agent.domain.habitat_waits import (
-    NEED_LIMIT,
+    MAX_NEED_CHARACTERS,
     REASON_LIMIT,
     HabitatNeed,
     MissingTool,
@@ -94,11 +94,11 @@ def test_a_shell_line_naming_an_unfit_program_falls_back_to_the_command_at_127()
 
 
 def test_a_missing_programs_need_is_cut_to_the_need_limit() -> None:
-    step = VerificationStep(name="S" * NEED_LIMIT, command=("make",))
+    step = VerificationStep(name="S" * MAX_NEED_CHARACTERS, command=("make",))
 
-    need = make_tool_need(MissingTool(step, "p" * NEED_LIMIT, ""))
+    need = make_tool_need(MissingTool(step, "p" * MAX_NEED_CHARACTERS, ""))
 
-    assert [len(each) for each in need.needs] == [NEED_LIMIT]
+    assert [len(each) for each in need.needs] == [MAX_NEED_CHARACTERS]
 
 
 def test_a_step_without_a_command_exiting_127_names_no_program() -> None:

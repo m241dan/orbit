@@ -7,7 +7,12 @@ from typing import Any
 import pytest
 
 from orbit.agent.application.agent_run import AgentRun
-from orbit.agent.application.desk import NOTE_LIMIT, AgentDesk, progress_note, refuse_arguments
+from orbit.agent.application.desk import (
+    MAX_NOTE_CHARACTERS,
+    AgentDesk,
+    progress_note,
+    refuse_arguments,
+)
 from orbit.agent.application.outcomes import Outcome, see_to_end, tree_failed
 from orbit.agent.application.ports import (
     CallHandler,
@@ -673,8 +678,8 @@ async def test_closing_a_session_that_never_ran_a_task_starts_nothing() -> None:
 
 def test_a_progress_note_is_stripped_and_cut_short_at_the_limit() -> None:
     assert progress_note("  reading the CLI\n") == "reading the CLI"
-    assert progress_note("x" * NOTE_LIMIT) == "x" * NOTE_LIMIT
-    assert progress_note("x" * (NOTE_LIMIT + 1)) == "x" * (NOTE_LIMIT - 1) + "…"
+    assert progress_note("x" * MAX_NOTE_CHARACTERS) == "x" * MAX_NOTE_CHARACTERS
+    assert progress_note("x" * (MAX_NOTE_CHARACTERS + 1)) == "x" * (MAX_NOTE_CHARACTERS - 1) + "…"
 
 
 def test_a_call_refused_for_its_arguments_is_answered_with_an_error_saying_why() -> None:

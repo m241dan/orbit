@@ -112,7 +112,7 @@ from orbit.tracing import (
     no_span,
     use_span,
 )
-from orbit.wording import keep_head
+from orbit.wording import ELLIPSIS, keep_head
 
 UNKNOWN_AGENT = Reply("Unknown or expired agent token.", is_error=True)
 
@@ -132,11 +132,11 @@ def _find_no_record() -> HabitatRecord | None:
     return None
 
 
-NOTE_LIMIT = 200
+MAX_NOTE_CHARACTERS = 200
 
 
 def progress_note(text: str) -> str:
-    return keep_head(text.strip(), NOTE_LIMIT, "…")
+    return keep_head(text.strip(), MAX_NOTE_CHARACTERS, ELLIPSIS)
 
 
 async def dispatch(

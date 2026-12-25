@@ -811,6 +811,51 @@ def test_hand_written_joins_are_found_however_they_are_quoted() -> None:
     assert _hand_written_joins(source) == [3, 4, 8, 9, 10]
 
 
+ELLIPSIS_MARK = "…"
+
+
+def _formatted_parts(tree: ast.AST) -> set[int]:
+    return {
+        id(part)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.JoinedStr)
+        for part in node.values
+    }
+
+
+def _ellipsis_marks(source: str) -> list[int]:
+    tree = ast.parse(source)
+    formatted = _formatted_parts(tree)
+    marks = (node for node in ast.walk(tree) if isinstance(node, ast.Constant))
+    return sorted(
+        node.lineno for node in marks if node.value == ELLIPSIS_MARK and id(node) not in formatted
+    )
+
+
+def test_no_module_but_the_shared_wording_spells_the_ellipsis_mark() -> None:
+    spelling = [
+        f"{path.relative_to(SOURCE)}:{line}"
+        for path in sorted(SOURCE.rglob("*.py"))
+        if path != SOURCE / "wording.py"
+        for line in _ellipsis_marks(path.read_text())
+    ]
+    assert not spelling, f"{', '.join(spelling)} spell the cut mark; use orbit.wording.ELLIPSIS"
+
+
+def test_ellipsis_marks_are_found_but_not_prose_or_longer_markers_or_formatted_text() -> None:
+    source = (
+        'MARK = "…"\n'
+        "cut = keep_head(text, 10, '…')\n"
+        'title = f"Cloning {url}…"\n'
+        '_CUT_MARKER = "… "\n'
+        "advice = ' (git config --global user.name \"…\")'\n"
+        'more = f"… and {count} more"\n'
+        '"""A docstring ending …"""\n'
+        "cut = keep_head(text, 10, ELLIPSIS)\n"
+    )
+    assert _ellipsis_marks(source) == [1, 2]
+
+
 STRERROR_READ = re.compile(r"\.strerror\b(?!\s*\()")
 STRERROR_EMBEDDED = ("agent/external/podman_runner.py", "{error.strerror or error}")
 

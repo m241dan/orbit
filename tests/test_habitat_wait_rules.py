@@ -5,8 +5,8 @@ from typing import Any
 import pytest
 
 from orbit.agent.domain.habitat_waits import (
+    MAX_NEED_CHARACTERS,
     MAX_NEEDS,
-    NEED_LIMIT,
     REASON_LIMIT,
     HabitatNeed,
     HabitatWait,
@@ -63,7 +63,7 @@ def test_a_needs_long_reason_is_cut() -> None:
     [
         ({"needs": []}, "needs_habitat refused: needs:"),
         ({"needs": ["  "]}, "needs_habitat refused: needs.1:"),
-        ({"needs": ["x" * (NEED_LIMIT + 1)]}, "needs_habitat refused: needs.1:"),
+        ({"needs": ["x" * (MAX_NEED_CHARACTERS + 1)]}, "needs_habitat refused: needs.1:"),
         ({"needs": ["tool"] * (MAX_NEEDS + 1)}, "needs_habitat refused: needs:"),
         ({"reason": "why"}, "needs_habitat refused: needs:"),
         ({"needs": ["protoc"], "other": 1}, "needs_habitat refused: other:"),

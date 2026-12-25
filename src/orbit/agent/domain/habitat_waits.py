@@ -20,11 +20,11 @@ from orbit.agent.domain.usage_limits import Paused
 from orbit.agent.domain.verification import StepFailed, VerificationStep
 from orbit.protocol import output_tail
 from orbit.protocol.habitats import word_habitat_pause
-from orbit.wording import CUT_MARK, join_in_words, keep_head
+from orbit.wording import CUT_MARK, ELLIPSIS, join_in_words, keep_head
 
 MAX_NEEDS = 20
 
-NEED_LIMIT = 200
+MAX_NEED_CHARACTERS = 200
 
 REASON_LIMIT = 2000
 
@@ -64,7 +64,9 @@ class MissingTool:
 
 RunPause = Paused | HabitatPaused
 
-Need = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=NEED_LIMIT)]
+Need = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_NEED_CHARACTERS)
+]
 
 
 class _Need(BaseModel):
@@ -156,7 +158,9 @@ def _read_shell_says(line: str, program: str | None) -> _Unfound:
 
 
 def make_tool_need(missing: MissingTool) -> HabitatNeed:
-    need = keep_head(f"the program {missing.program}, used by {missing.step.name}", NEED_LIMIT, "…")
+    need = keep_head(
+        f"the program {missing.program}, used by {missing.step.name}", MAX_NEED_CHARACTERS, ELLIPSIS
+    )
     reason = keep_head("\n".join(output_tail(missing.output)), REASON_LIMIT, CUT_MARK)
     return HabitatNeed((need,), reason)
 
