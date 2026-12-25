@@ -45,6 +45,7 @@ from orbit.agent.domain.runner_rules import (
     MAX_POD_SPECS,
     MAX_START_TICKS,
     OWN_BIND_PARENTS,
+    RECORD_LINES,
     RECORD_PID,
     SLICE_USER_SCRIPT,
     WRITE_HOME_FILE,
@@ -1175,6 +1176,28 @@ def test_the_listing_script_joins_a_command_line_holding_a_newline_into_one_line
 
     assert isinstance(processes, frozenset)
     assert next(p.command for p in processes if p.pid == child.pid).endswith("a b")
+
+
+def find_raw_command(listing: str, pid: int) -> str:
+    lines = listing.removesuffix("\n").split("\n")
+    return next(
+        lines[start + 2] for start in range(0, len(lines), RECORD_LINES) if lines[start] == str(pid)
+    )
+
+
+@pytest.mark.parametrize("command", [("sh",), ("busybox", "sh")], ids=["host sh", "busybox ash"])
+def test_the_listing_script_cuts_a_long_command_line_inside_the_container(
+    command: tuple[str, ...],
+) -> None:
+    shell = find_shell(command)
+    sleeper = [sys.executable, "-c", "import time; time.sleep(30)", "x" * MAX_COMMAND_LENGTH * 8]
+    with subprocess.Popen(sleeper) as child:
+        listing = run_listing(shell, child, os.environ["PATH"])
+    processes = parse_process_stats(listing)
+
+    assert isinstance(processes, frozenset)
+    assert len(find_raw_command(listing, child.pid).encode()) <= MAX_COMMAND_LENGTH
+    assert len(next(p.command for p in processes if p.pid == child.pid)) <= MAX_COMMAND_LENGTH
 
 
 BUILD = BuildSpec(

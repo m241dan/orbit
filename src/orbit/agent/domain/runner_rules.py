@@ -779,11 +779,14 @@ def build_image_remove_arguments(image: RemovableImage) -> tuple[str, ...]:
 IMAGE_NOT_KNOWN_MESSAGE = "image not known"
 
 
+MAX_COMMAND_LENGTH = 1024
+
 LIST_PROCESSES = (
     'for stat in /proc/[0-9]*/stat; do [ "$stat" = "/proc/$$/stat" ] ||'
     ' { read -r line < "$stat" && pid="${stat#/proc/}"'
     ' && printf "%s\\n%s\\n" "${pid%/stat}" "$line"'
-    ' && { command -p tr "\\000\\n" "  " < "${stat%stat}cmdline" || :; } && printf "\\n"; }'
+    f' && {{ command -p head -c {MAX_COMMAND_LENGTH} < "${{stat%stat}}cmdline"'
+    ' | command -p tr "\\000\\n" "  " || :; } && printf "\\n"; }'
     " 2>/dev/null; done; :"
 )
 
@@ -796,8 +799,6 @@ STAT_START_FIELD = 22 - 3
 MAX_PID = 2**22
 
 MAX_START_TICKS = 2**63 - 1
-
-MAX_COMMAND_LENGTH = 1024
 
 
 def build_processes_arguments(container_id: str) -> tuple[str, ...]:
