@@ -332,7 +332,7 @@ differences, reboots and Ubuntu's `podman-compose down` error, and
 Orbit is source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE.md): you may use,
 change and share it for any noncommercial purpose the license permits, passing on the license and
 the line in [NOTICE](NOTICE). Commercial use needs a separate license from the owner,
-[m241dan](https://github.com/m241dan).
+[Daniel R Koris](https://github.com/m241dan).
 
 Third-party software keeps its own license, including the MIT-licensed Three.js in
 `design/web-redesign/three-bundle.js`.
