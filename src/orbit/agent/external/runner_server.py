@@ -76,7 +76,7 @@ from orbit.agent.external.runner_wire import (
 from orbit.agent.external.whole_files import write_whole
 from orbit.execution.cancelling import stop_all
 from orbit.execution.crew import Crew
-from orbit.protocol.privacy import PRIVATE_FILE
+from orbit.protocol.privacy import PRIVATE_FILE, READABLE_FILE
 from orbit.wording import word_os_error
 
 SOCKET_MODE = PRIVATE_FILE
@@ -86,8 +86,6 @@ STOPPING = "the runner is stopping"
 REGISTRIES_DROP_IN = Path("/etc/containers/registries.conf.d/90-orbit.conf")
 
 REMOTE_REGISTRIES = "This runner reaches a remote Podman and can't change its registries."
-
-DROP_IN_MODE = 0o644
 
 
 @dataclass(frozen=True)
@@ -308,7 +306,7 @@ async def _write_registries(text: str, registries: Registries) -> Outcome:
 
 def _write_drop_in(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    write_whole(path, text, DROP_IN_MODE)
+    write_whole(path, text, READABLE_FILE)
 
 
 async def _answer_found(

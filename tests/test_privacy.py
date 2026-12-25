@@ -5,6 +5,7 @@ import pytest
 from orbit.protocol.privacy import (
     PRIVATE_DIRECTORY,
     PRIVATE_FILE,
+    READABLE_FILE,
     SHARED_DIRECTORY,
     SHARED_FILE,
     PathEntry,
@@ -106,10 +107,11 @@ def test_a_file_its_group_can_execute_is_refused_by_mode() -> None:
     )
 
 
-def test_the_creation_modes_are_owner_only_or_left_to_the_umask() -> None:
-    assert (PRIVATE_FILE, PRIVATE_DIRECTORY, SHARED_FILE, SHARED_DIRECTORY) == (
+def test_the_creation_modes_are_owner_only_readable_or_left_to_the_umask() -> None:
+    assert (PRIVATE_FILE, PRIVATE_DIRECTORY, READABLE_FILE, SHARED_FILE, SHARED_DIRECTORY) == (
         0o600,
         0o700,
+        0o644,
         0o666,
         0o777,
     )

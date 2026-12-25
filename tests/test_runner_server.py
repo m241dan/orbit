@@ -17,7 +17,6 @@ from orbit.agent.domain.runner_networks import GatewaySettings
 from orbit.agent.domain.runner_rules import build_slice_dockerfile
 from orbit.agent.external.podman_runner import PodmanRunner, RunnerSettings
 from orbit.agent.external.runner_server import (
-    DROP_IN_MODE,
     REMOTE_REGISTRIES,
     STOPPING,
     LocalRegistries,
@@ -28,6 +27,7 @@ from orbit.agent.external.runner_server import (
 from orbit.agent.external.runner_wire import CHUNK, MAX_LINE_BYTES
 from orbit.execution import ignore_change
 from orbit.execution.cancelling import stop
+from orbit.protocol.privacy import READABLE_FILE
 from tests.podman_calls import fake_podman_command, read_builds, read_calls, write_scenario
 from tests.runner_sockets import WAIT, ask, encode, find_no_capacity, read_frames, served
 from tests.waiting import eventually
@@ -737,7 +737,7 @@ async def test_configure_registries_writes_the_drop_in_whole_and_answers_done(
 
     assert frames == [{"frame": "done"}]
     assert drop_in.read_text() == DROP_IN_TEXT
-    assert stat.S_IMODE(drop_in.stat().st_mode) == DROP_IN_MODE
+    assert stat.S_IMODE(drop_in.stat().st_mode) == READABLE_FILE
     assert [path.name for path in drop_in.parent.iterdir()] == [drop_in.name]
     assert read_calls(scenario) == before
 

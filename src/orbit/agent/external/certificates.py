@@ -18,7 +18,7 @@ from orbit.agent.domain.certificate_names import list_server_names
 from orbit.agent.domain.client_bundle import BundledFile, client_bundle
 from orbit.agent.domain.server import client_fingerprint
 from orbit.agent.external.whole_files import replacing, write_whole
-from orbit.protocol.privacy import PRIVATE_DIRECTORY, PRIVATE_FILE
+from orbit.protocol.privacy import PRIVATE_DIRECTORY, PRIVATE_FILE, READABLE_FILE
 from orbit.wording import ELLIPSIS, keep_head_bytes, word_os_error
 
 type PrivateKey = ed25519.Ed25519PrivateKey | ec.EllipticCurvePrivateKey
@@ -28,8 +28,6 @@ type IssuedPair = tuple[x509.Certificate, PrivateKey]
 CA_DAYS = 3650
 
 CERTIFICATE_DAYS = 365
-
-READABLE_BY_ALL = 0o644
 
 NOT_A_NAME = (
     "Can't make a certificate for \"{name}\": it's neither a hostname nor an IP address. Give"
@@ -188,7 +186,7 @@ def _add(archive: tarfile.TarFile, file: BundledFile, mtime: int) -> None:
     data = file.text.encode("utf-8")
     member = tarfile.TarInfo(file.name)
     member.size = len(data)
-    member.mode = PRIVATE_FILE if file.private else READABLE_BY_ALL
+    member.mode = PRIVATE_FILE if file.private else READABLE_FILE
     member.mtime = mtime
     archive.addfile(member, io.BytesIO(data))
 
@@ -416,7 +414,7 @@ class CertsDir:
     def write(self, path: Path, certificate: x509.Certificate) -> None:
         """Write ``certificate`` to ``path``, whole or not at all. Raises
         :class:`CertificateError` if it can't be written."""
-        self._write(path, certificate_pem(certificate), READABLE_BY_ALL)
+        self._write(path, certificate_pem(certificate), READABLE_FILE)
 
     def write_key(self, path: Path, key: PrivateKey) -> None:
         """Write ``key`` to ``path``, unencrypted, whole or not at all, readable by its owner alone.
