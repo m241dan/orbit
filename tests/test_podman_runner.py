@@ -548,6 +548,21 @@ async def test_processes_of_the_runners_container_are_parsed_from_its_stats(
     assert read_records(scenario)[-1]["argv"] == list(build_processes_arguments("own"))
 
 
+async def test_a_command_line_cut_through_a_multibyte_character_ends_in_a_replacement(
+    tmp_path: Path,
+) -> None:
+    cut = "9\n9 (sleep) S 1 1 1 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 900 1000 200\nsleep caf"
+    answer = {"stdout": STATS[: STATS.index("9\n")], "stdout_hex": (cut.encode() + b"\xc3\n").hex()}
+    runner, _ = make_runner(tmp_path, {"ps": listing(OWN), "exec": answer})
+
+    processes = await runner.list_processes("own")
+
+    assert {(process.pid, process.command) for process in processes} == {
+        (1, "/catatonit -P"),
+        (9, "sleep caf\ufffd"),
+    }
+
+
 async def test_processes_printing_what_isnt_a_listing_of_processes_fails(tmp_path: Path) -> None:
     runner, _ = make_runner(tmp_path, {"ps": listing(OWN), "exec": {"stdout": "oops\n\n\n"}})
 

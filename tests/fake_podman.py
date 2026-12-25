@@ -1,6 +1,7 @@
 """Stand-in for the ``podman`` CLI, run as ``python fake_podman.py SCENARIO.json SUBCOMMAND
 [args...]``, the scenario mapping a subcommand, such as ``run`` or ``network ls``, to its answer,
-``{"stdout", "stderr", "exit", "hang"}``, or to a list of answers taken in turn. A subcommand it
+``{"stdout", "stderr", "exit", "hang"}``, or to a list of answers taken in turn; an ``exec``
+answer's ``stdout_hex`` follows its stdout as raw bytes, which needn't be UTF-8. A subcommand it
 leaves out exits 0, or works on the images, networks or containers store beside the scenario when
 that exists, as Podman would; each run appends its argv, recorded environment and process groups to
 ``SCENARIO.json.calls``, and the scenario's ``gates`` hold the first run of a subcommand until its
@@ -96,6 +97,8 @@ def answer_exec(scenario_path: Path, answer: dict[str, object]) -> None:
         stdins.write(json.dumps(record) + "\n")
     if "--interactive" not in sys.argv:
         sys.stdout.write(str(answer.get("stdout", "")))
+        sys.stdout.flush()
+        sys.stdout.buffer.write(bytes.fromhex(str(answer.get("stdout_hex", ""))))
 
 
 def option_value(name: str) -> str | None:
