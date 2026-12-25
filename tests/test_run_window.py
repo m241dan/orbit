@@ -289,7 +289,7 @@ async def test_a_claim_with_strays_reuses_nothing() -> None:
     run_window.see(DONE)
 
     assert await run_window.find_reuse(ticket, LOCAL_ENVIRONMENT) == ReuseStop(
-        "strays", f"pid {BUILD.pid}"
+        "strays", f"pid {BUILD.pid}", 1
     )
 
 
@@ -353,7 +353,7 @@ async def test_a_claim_with_a_stray_names_its_command() -> None:
     sleep = ProcessIdentity(pid=12, start_ticks=3, command="sleep 100")
     run_window = await baselined(RUNTIME, RUNTIME | {sleep})
 
-    assert await claim(run_window) == ReuseStop("strays", "sleep 100")
+    assert await claim(run_window) == ReuseStop("strays", "sleep 100", 1)
 
 
 async def test_a_claim_with_many_strays_lists_five_and_counts_the_rest() -> None:
@@ -364,5 +364,5 @@ async def test_a_claim_with_many_strays_lists_five_and_counts_the_rest() -> None
     run_window = await baselined(RUNTIME, RUNTIME | strays)
 
     assert await claim(run_window) == ReuseStop(
-        "strays", "sleep 0, sleep 1, sleep 2, sleep 3, sleep 4, and 2 more"
+        "strays", "sleep 0, sleep 1, sleep 2, sleep 3, sleep 4, and 2 more", 7
     )

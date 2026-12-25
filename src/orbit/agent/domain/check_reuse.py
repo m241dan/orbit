@@ -140,6 +140,7 @@ COMPLETION_WAIT = timedelta(seconds=5)
 class ReuseStop:
     reason: ReuseReason
     detail: str
+    strays: int = 0
 
 
 @dataclass(frozen=True)
@@ -209,7 +210,7 @@ def decide_reuse(
     if not is_scanned(strays):
         return ReuseStop("no_baseline", SCAN_FAILED)
     if strays:
-        return ReuseStop("strays", word_strays(strays))
+        return ReuseStop("strays", word_strays(strays), len(strays))
     return reuse
 
 

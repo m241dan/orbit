@@ -86,7 +86,8 @@ Before any step runs, such a verification notes in the conversation how many che
 if not all, why no more, such as `Reused 3 of 3 checks.` or
 `Reused 1 of 2 checks: the files changed since Unit tests ran`, and records the count or the
 reason on the task's span as `orbit.verify.reuse`, with the detail as `orbit.verify.reuse_detail`
-(see [Task spans](../telemetry/task-spans.md)). The note is `word_reuse`'s, in `check_reuse`. A
+and the number of strays as `orbit.verify.reuse_strays`; the strays' commands appear only in the
+note, never on the span (see [Task spans](../telemetry/task-spans.md)). The note is `word_reuse`'s, in `check_reuse`. A
 verification with no claim, and one skipped, note and record nothing of reuse.
 
 A verification, like an agent's `run_check`, holds one of the server's check slots while it runs

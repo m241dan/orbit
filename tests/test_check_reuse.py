@@ -839,7 +839,7 @@ _REUSE = Reuse(EMPTY_WINDOW, LOCAL_ENVIRONMENT)
         (UNSCANNED, frozenset(), "Bash", ReuseStop("no_baseline", "Bash")),
         (UNSCANNED, UNSCANNED, "Bash", ReuseStop("no_baseline", "Bash")),
         (_RUNTIME, UNSCANNED, None, ReuseStop("no_baseline", SCAN_FAILED)),
-        (_RUNTIME, frozenset({_SERVER}), None, ReuseStop("strays", "npm run dev")),
+        (_RUNTIME, frozenset({_SERVER}), None, ReuseStop("strays", "npm run dev", 1)),
         (_RUNTIME, frozenset(), None, _REUSE),
     ],
 )

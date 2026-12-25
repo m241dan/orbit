@@ -127,6 +127,8 @@ async def test_a_task_that_merges_is_one_root_span_with_its_run_as_child() -> No
         "orbit.task.check_runs": 0,
         "orbit.verify.result": "passed",
         "orbit.verify.reuse": "no_baseline",
+        "orbit.verify.reuse_detail": "",
+        "orbit.verify.reuse_strays": 0,
         "orbit.merge.result": "merged",
         "orbit.checks.config_changed": False,
         "gen_ai.usage.input_tokens": 10,

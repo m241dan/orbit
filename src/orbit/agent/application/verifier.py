@@ -469,11 +469,19 @@ def _record_step(name: str, result: StepReport, duration_ms: float) -> None:
 
 def record_reuse(outcome: ReuseOutcome) -> None:
     stop = outcome.stop
-    if stop is None:
-        current_span().set_attributes({AttributeKey.VERIFY_REUSE: outcome.reused})
-        return
-    detail: Attributes = {AttributeKey.VERIFY_REUSE_DETAIL: stop.detail} if stop.detail else {}
-    current_span().set_attributes({AttributeKey.VERIFY_REUSE: stop.reason, **detail})
+    current_span().set_attributes(
+        {
+            AttributeKey.VERIFY_REUSE: outcome.reused if stop is None else stop.reason,
+            AttributeKey.VERIFY_REUSE_DETAIL: _find_recorded_detail(stop),
+            AttributeKey.VERIFY_REUSE_STRAYS: 0 if stop is None else stop.strays,
+        }
+    )
+
+
+def _find_recorded_detail(stop: ReuseStop | None) -> str:
+    if stop is None or stop.reason == "strays":
+        return ""
+    return stop.detail
 
 
 def record_result(failure: Failure | Killed | MissingTool | None) -> None:

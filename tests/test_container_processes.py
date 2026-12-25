@@ -91,7 +91,7 @@ async def test_the_same_processes_at_complete_task_as_at_the_first_call_allow_re
 
 
 async def test_one_extra_process_at_complete_task_reuses_nothing() -> None:
-    assert await reuse_after(AGENT, AGENT | {STRAY}) == ReuseStop("strays", f"pid {STRAY.pid}")
+    assert await reuse_after(AGENT, AGENT | {STRAY}) == ReuseStop("strays", f"pid {STRAY.pid}", 1)
 
 
 @pytest.mark.parametrize(
