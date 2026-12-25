@@ -14,8 +14,10 @@ from orbit.agent.domain.check_reuse import (
     CompletionTicket,
     Reuse,
     ReuseStop,
+    count_reusable_steps,
 )
 from orbit.agent.domain.stray_processes import UNSCANNED, ProcessIdentity, ProcessScan
+from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import AssistantMessage, ToolCallFinished, ToolCallStarted
 from tests.claim_fakes import BUILD, RUNTIME, FakeLiveProcesses
 from tests.waiting import eventually, pause_for
@@ -31,6 +33,8 @@ LINT = CheckRun(
     tree_after="tree",
     environment=LOCAL_ENVIRONMENT,
 )
+
+LINT_STEP = VerificationStep(name="Lint", command=("ruff", "check"))
 
 
 def started(call_id: str, tool: str, **arguments: object) -> ToolCallStarted:
@@ -118,6 +122,30 @@ def test_seeing_an_event_other_than_a_tool_call_leaves_the_window() -> None:
     run_window.see(AssistantMessage(turn_id="t", text="hi"))
 
     assert run_window.window == EMPTY_WINDOW
+
+
+def checked_then_bash_started() -> RunWindow:
+    run_window = RunWindow()
+    run_window.see(lint_started())
+    run_window.record(run_window.admit_check("Lint"), LINT)
+    run_window.see(started("bash", "Bash"))
+    return run_window
+
+
+def find_stop(run_window: RunWindow) -> ReuseStop | None:
+    return count_reusable_steps(run_window.window, [LINT_STEP], "tree", LOCAL_ENVIRONMENT).stop
+
+
+def test_a_foreign_call_in_flight_stops_reuse_naming_its_tool() -> None:
+    assert find_stop(checked_then_bash_started()) == ReuseStop("foreign_in_flight", "Bash")
+
+
+def test_a_finished_foreign_call_that_cleared_the_window_stops_reuse_naming_its_tool() -> None:
+    run_window = checked_then_bash_started()
+
+    run_window.see(ToolCallFinished(turn_id="t", call_id="bash", output=""))
+
+    assert find_stop(run_window) == ReuseStop("window_empty", "Bash")
 
 
 def test_admitting_check_calls_numbers_them_by_step() -> None:
