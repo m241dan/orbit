@@ -137,7 +137,7 @@ watch = ["uv.lock", "web/package-lock.json"]
 # Orbit's toolchain stage, reaching beyond the registries Playwright's CDN, which redirects to
 # storage.googleapis.com for headless Chromium, and GitHub's release files, for podman-remote.
 [habitat]
-dockerfile = "deploy/Containerfile"
+dockerfile = ".orbit/Containerfile"
 target = "toolchain"
 allowed_hosts = ["cdn.playwright.dev", "release-assets.githubusercontent.com", "storage.googleapis.com"]
 # More paths whose changes rebuild the habitat, beside lockfiles, its Dockerfile and tool versions.

@@ -29,6 +29,7 @@ from tests.claude_login import CLAUDE_RUN
 
 ROOT = Path(__file__).resolve().parent.parent
 CONTAINERFILE = (ROOT / "deploy" / "Containerfile").read_text()
+HABITAT_CONTAINERFILE = (ROOT / ".orbit" / "Containerfile").read_text()
 COMPOSE_SERVICES: dict[str, Any] = yaml.safe_load((ROOT / "deploy" / "compose.yaml").read_text())[
     "services"
 ]
@@ -509,9 +510,22 @@ def test_git_trusts_no_directory_as_orbits_user_owns_the_projects_it_works_in() 
     assert "git config --system" not in CONTAINERFILE
 
 
-def test_only_the_toolchain_tools_bootstrap_and_final_stages_run_a_package_manager() -> None:
+def test_only_the_tools_bootstrap_and_final_stages_run_a_package_manager() -> None:
     using = [stage.name for stage in stages(CONTAINERFILE) if runs_package_manager(stage.body)]
-    assert using == ["toolchain", "orbit-tools", "bootstrap", ""]
+    assert using == ["orbit-tools", "bootstrap", ""]
+
+
+def test_the_habitat_is_built_apart_from_the_images_orbit_ships_as() -> None:
+    assert "toolchain" not in stage_names(CONTAINERFILE)
+    assert stage_names(HABITAT_CONTAINERFILE) == ["node", "toolchain"]
+
+
+def test_the_habitat_and_the_web_apps_build_use_the_same_node() -> None:
+    habitat, shipped = (
+        named_stage(containerfile, "node").base
+        for containerfile in (HABITAT_CONTAINERFILE, CONTAINERFILE)
+    )
+    assert habitat == shipped
 
 
 APK_ADD = re.compile(r"^apk add --no-cache (?P<packages>[\w. -]+?) && install -d /usr/local/bin$")
@@ -634,7 +648,7 @@ def test_claudes_binary_is_checked_against_its_release_manifest_before_it_is_kep
 
 
 def test_the_toolchain_leaves_the_agent_clis_and_uv_to_the_tools_stage() -> None:
-    steps = instructions(named_stage(CONTAINERFILE, "toolchain").body)
+    steps = instructions(named_stage(HABITAT_CONTAINERFILE, "toolchain").body)
     used = " ".join(f"{step.keyword} {step.arguments}" for step in steps)
     assert "claude" not in used
     assert "kiro" not in used
@@ -654,35 +668,41 @@ def chromium_deps_versions(body: str) -> list[str]:
 
 
 def test_the_toolchain_installs_chromiums_libraries_from_the_playwright_the_web_app_pins() -> None:
-    body = named_stage(CONTAINERFILE, "toolchain").body
+    body = named_stage(HABITAT_CONTAINERFILE, "toolchain").body
     pinned = WEB_PACKAGE["devDependencies"]["@playwright/test"]
     assert chromium_deps_versions(body) == [pinned]
 
 
 def test_the_toolchain_cleans_apts_lists_and_npms_cache_with_chromiums_libraries() -> None:
-    steps = instructions(named_stage(CONTAINERFILE, "toolchain").body)
+    steps = instructions(named_stage(HABITAT_CONTAINERFILE, "toolchain").body)
     found = [step.arguments for step in steps if CHROMIUM_DEPS.search(step.arguments)]
     assert found
     assert "rm -rf /var/lib/apt/lists/* /root/.npm" in found[0]
 
 
-@pytest.mark.parametrize("stage", ["toolchain", "orbit-tools"])
-def test_a_habitats_stage_has_apt_fetch_over_https_before_its_first_update(stage: str) -> None:
-    runs = stage_runs(named_stage(CONTAINERFILE, stage).body)
+@pytest.mark.parametrize(
+    ("containerfile", "stage"),
+    [(HABITAT_CONTAINERFILE, "toolchain"), (CONTAINERFILE, "orbit-tools")],
+    ids=["toolchain", "orbit-tools"],
+)
+def test_a_habitats_stage_has_apt_fetch_over_https_before_its_first_update(
+    containerfile: str, stage: str
+) -> None:
+    runs = stage_runs(named_stage(containerfile, stage).body)
     updating = next(run for run in runs if "apt-get update" in run)
     before, _, _ = updating.partition("apt-get update")
     assert "s|http://deb.debian.org|https://deb.debian.org|g" in before
 
 
 def test_the_toolchain_keeps_playwrights_browser_in_the_worktree() -> None:
-    steps = instructions(named_stage(CONTAINERFILE, "toolchain").body)
+    steps = instructions(named_stage(HABITAT_CONTAINERFILE, "toolchain").body)
     assert "PLAYWRIGHT_BROWSERS_PATH=0" in [
         step.arguments.strip() for step in steps if step.keyword == "ENV"
     ]
 
 
 def test_the_toolchain_has_npx_and_as_many_test_workers_as_a_checks_memory_holds() -> None:
-    body = named_stage(CONTAINERFILE, "toolchain").body
+    body = named_stage(HABITAT_CONTAINERFILE, "toolchain").body
     assert any(run.endswith("npx-cli.js /usr/local/bin/npx") for run in stage_runs(body))
     assert "PYTEST_XDIST_AUTO_NUM_WORKERS=5" in [
         step.arguments.strip() for step in instructions(body) if step.keyword == "ENV"
@@ -690,7 +710,7 @@ def test_the_toolchain_has_npx_and_as_many_test_workers_as_a_checks_memory_holds
 
 
 def test_the_toolchain_runs_checks_on_the_python_uv_installs() -> None:
-    body = named_stage(CONTAINERFILE, "toolchain").body
+    body = named_stage(HABITAT_CONTAINERFILE, "toolchain").body
     settings = [step.arguments.strip() for step in instructions(body) if step.keyword == "ENV"]
     assert "UV_PYTHON_INSTALL_DIR=/opt/python" in settings
     assert "UV_PYTHON_PREFERENCE=only-managed" in settings
@@ -700,7 +720,7 @@ def test_the_toolchain_runs_checks_on_the_python_uv_installs() -> None:
 def test_the_toolchain_compiles_its_pythons_library_as_no_check_can_write_there() -> None:
     [install] = [
         run
-        for run in stage_runs(named_stage(CONTAINERFILE, "toolchain").body)
+        for run in stage_runs(named_stage(HABITAT_CONTAINERFILE, "toolchain").body)
         if "uv python install" in run
     ]
     assert "-m compileall -q /opt/python" in install
@@ -1340,7 +1360,7 @@ def checks_podman_remote_before_installing(install: str) -> bool:
 
 
 def test_the_toolchain_pins_podman_remote_at_the_runners_minor_version() -> None:
-    body = named_stage(CONTAINERFILE, "toolchain").body
+    body = named_stage(HABITAT_CONTAINERFILE, "toolchain").body
     version = re.search(r"^ARG PODMAN_REMOTE_VERSION=(\d+\.\d+)\.\d+$", body, re.M)
     assert version
     assert PODMAN_IMAGE.endswith(f":v{version[1]}")
@@ -1350,7 +1370,7 @@ def test_the_toolchain_pins_podman_remote_at_the_runners_minor_version() -> None
 def test_the_toolchain_checks_podman_remote_against_its_pinned_sha256_before_installing_it() -> (
     None
 ):
-    assert checks_podman_remote_before_installing(podman_remote_install(CONTAINERFILE))
+    assert checks_podman_remote_before_installing(podman_remote_install(HABITAT_CONTAINERFILE))
 
 
 AUTH_FILE = "/run/orbit-auth/auth.json"

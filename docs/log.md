@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-25
+
+- [Orbit's own habitat](habitats/orbits-own.md) has a file of its own, `.orbit/Containerfile`, holding the `toolchain` stage that was in `deploy/Containerfile`. Only the habitat builder may change a habitat's Dockerfile, so while the two shared one, no coder could change the images orbit ships as.
+
 ## 2026-12-24
 
 - The planner can read the files sent to it again: since turns run in containers, the uploads are outside its working directory, where Claude Code's `--restricted` refused to read them, as it did a pair's contract; orbit now names both with `--add-dir` ([Running agents on Claude Code](runtimes/claude.md)).

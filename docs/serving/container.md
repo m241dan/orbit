@@ -28,25 +28,13 @@ volumes, and `.containerignore` keeps `.env`, `grafana.env`, `orbit-config`, key
 of the build, and the web app's `node_modules`, test output and local build
 (`src/orbit/web/assets`) too.
 
-The Containerfile has nine stages:
+The image Orbit's own agents and checks run in isn't among them: `.orbit/Containerfile` builds it
+(see [Orbit's own habitat](../habitats/orbits-own.md)), so a coder can change
+`deploy/Containerfile`. The Containerfile has eight stages:
 
-- `node`, Node.js alone (`FROM node:24-bookworm-slim AS node`), which `toolchain` copies Node
-  and npm from and `web-assets` builds on.
-- `toolchain`, the toolchains the agents work with, the source of Orbit's own habitat: Python
-  3.14, git, curl and Node.js LTS with npm and npx, copied from `node`, and the system libraries
-  Playwright's headless Chromium needs, for the web app's browser tests (see [Browser tests](../development/web-frontend.md#browser-tests)). It installs them as
-  root with `npm exec --yes -- playwright@<version> install-deps chromium`, at the version
-  `web/package.json` pins (a test in `tests/test_deploy.py` holds the two equal). Only the
-  libraries go in: the worktree setup fetches the browser itself, into the worktree's
-  `web/node_modules`, as the stage sets `PLAYWRIGHT_BROWSERS_PATH=0`, so the checks find it though
-  each runs in a container of its own. It sets `PYTEST_XDIST_AUTO_NUM_WORKERS=5`, as a check
-  has 4 GB, of which the unit tests took 3.3 GB at their peak with five workers and 3.7 with six. It installs uv's own build of Python 3.14 in `/opt/python` and sets `UV_PYTHON_PREFERENCE=only-managed`, so `uv sync` makes each worktree's environment on it, and compiles that Python's library there, where no check can write, so no Python process a check starts compiles it again: the image's own Python, built with a shared library, ran orbit's unit tests about two thirds slower. `toolchain` and `orbit-tools` fetch Debian's packages over
-  `https`, the only scheme [the gateway's proxy](../habitats/network.md#through-the-proxy) passes. It also holds `podman-remote` at `/usr/local/bin/podman-remote`, for the
-  tests that need a real Podman: Podman's static release, pinned by `PODMAN_REMOTE_VERSION` at the
-  minor version of the runner's Podman, downloaded with curl and checked against the sha256 the
-  `PODMAN_REMOTE_SHA256_AMD64` or `PODMAN_REMOTE_SHA256_ARM64` build argument pins for this
-  machine before it's installed, so a mismatch fails the build.
-- `orbit-tools`, the tools orbit brings to any habitat, in `/opt/orbit-tools/bin`: Claude Code's
+- `node`, Node.js alone (`FROM node:24-bookworm-slim AS node`), which `web-assets` builds on.
+- `orbit-tools`, the tools orbit brings to any habitat, in `/opt/orbit-tools/bin`, its Debian
+  packages fetched over `https`, as the habitat's are: Claude Code's
   native build, pinned by the `CLAUDE_CODE_VERSION` build argument and checked against the sha256
   its release's manifest gives it, which needs no Node; the Kiro CLI (`kiro-cli`, with
   `kiro-cli-chat` and `kiro-cli-term`), pinned by `KIRO_CLI_VERSION` at the version orbit's Kiro
