@@ -16,6 +16,7 @@ from orbit.protocol.status_words import (
     word_cost,
     word_ordinal,
     word_pause,
+    word_pause_reason,
     word_session_pause,
 )
 
@@ -66,6 +67,25 @@ def test_a_pause_says_why_and_when_it_ends(
     reason: str | None, runtime: str | None, worded: str
 ) -> None:
     assert word_pause(UNTIL, reason, runtime, UTC) == worded
+
+
+@pytest.mark.parametrize(
+    ("reason", "runtime", "worded"),
+    [
+        (PAUSED_FOR_USAGE_LIMIT, "kiro", "usage limit on kiro"),
+        (PAUSED_FOR_USAGE_LIMIT, None, "usage limit on claude"),
+        (PAUSED_FOR_API_UNAVAILABLE, "kiro", "kiro's API isn't answering"),
+        (PAUSED_FOR_API_UNAVAILABLE, None, "claude's API isn't answering"),
+    ],
+)
+def test_a_known_pause_reason_is_worded_with_its_runtime(
+    reason: PauseReason, runtime: str | None, worded: str
+) -> None:
+    assert word_pause_reason(reason, runtime) == worded
+
+
+def test_an_unknown_pause_reason_has_no_words() -> None:
+    assert word_pause_reason("a newer reason", "kiro") is None
 
 
 @pytest.mark.parametrize(

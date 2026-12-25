@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import datetime, tzinfo
 
 from orbit.protocol import (
@@ -20,11 +20,13 @@ CODER_WAIT = "waiting for a coder"
 
 PAUSED_PREFIX = "run paused"
 
-PAUSED_REASONS = {
-    PAUSED_FOR_API_UNAVAILABLE: ": {runtime}'s API isn't answering; trying again at",
-    PAUSED_FOR_USAGE_LIMIT: ": usage limit on {runtime}; starts again at",
+PAUSED_REASONS: Mapping[PauseReason, str] = {
+    PAUSED_FOR_API_UNAVAILABLE: "{runtime}'s API isn't answering",
+    PAUSED_FOR_USAGE_LIMIT: "usage limit on {runtime}",
 }
-PAUSED_UNKNOWN = "; starts again at"
+
+PAUSE_RETRIES: Mapping[PauseReason, str] = {PAUSED_FOR_API_UNAVAILABLE: "trying again at"}
+PAUSE_END = "starts again at"
 
 
 def find_coder_wait(activity: Sequence[Activity]) -> Activity | None:
@@ -45,12 +47,18 @@ def word_coder_wait(position: int | None) -> str:
     return f"{CODER_WAIT}: {place} in line"
 
 
+def word_pause_reason(reason: PauseReason | None, runtime: str | None) -> str | None:
+    words = PAUSED_REASONS.get(reason or "")
+    return None if words is None else words.format(runtime=runtime or DEFAULT_RUNTIME)
+
+
 def word_pause(
     until: datetime, reason: PauseReason | None, runtime: str | None, zone: tzinfo | None = None
 ) -> str:
-    words = PAUSED_REASONS.get(reason or "", PAUSED_UNKNOWN)
-    named = words.format(runtime=runtime or DEFAULT_RUNTIME)
-    return f"{PAUSED_PREFIX}{named} {until.astimezone(zone):%H:%M}"
+    phrase = word_pause_reason(reason, runtime)
+    why = "" if phrase is None else f": {phrase}"
+    end = PAUSE_RETRIES.get(reason or "", PAUSE_END)
+    return f"{PAUSED_PREFIX}{why}; {end} {until.astimezone(zone):%H:%M}"
 
 
 def word_session_pause(

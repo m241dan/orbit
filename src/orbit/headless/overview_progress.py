@@ -30,13 +30,10 @@ from orbit.headless.task_landing import (
 )
 from orbit.protocol import (
     BUSY,
-    DEFAULT_RUNTIME,
     OVERVIEW,
     OVERVIEW_PAGE,
     OVERVIEW_WRITER,
-    PAUSED_FOR_API_UNAVAILABLE,
     PAUSED_FOR_HABITAT,
-    PAUSED_FOR_USAGE_LIMIT,
     PLAN_TASK,
     PLANNER,
     QUEUED_UNTIL_OWNED,
@@ -69,6 +66,7 @@ from orbit.protocol import (
     apply_list_change,
 )
 from orbit.protocol.habitats import word_habitat_pause
+from orbit.protocol.status_words import word_pause_reason
 from orbit.wording import shorten_commit, strip_controls
 
 OVERVIEW_SESSION = "overview"
@@ -130,11 +128,6 @@ _WRITER = Subject(
         "error": "The overview writer",
     },
 )
-
-_PAUSES: Mapping[PauseReason, str] = {
-    PAUSED_FOR_USAGE_LIMIT: "usage limit on {runtime}",
-    PAUSED_FOR_API_UNAVAILABLE: "{runtime}'s API isn't answering",
-}
 
 CLOSED = "The connection to orbit closed before the overview was written."
 
@@ -260,10 +253,8 @@ def _word_interruption(agent: str | None, leftover: Leftover) -> str:
     return "Interrupted before the overview writer started."
 
 
-def word_pause(reason: PauseReason, runtime: str | None) -> str:
-    words = _PAUSES.get(reason)
-    worded = reason if words is None else words.format(runtime=runtime or DEFAULT_RUNTIME)
-    return strip_controls(worded)
+def word_pause_cause(reason: PauseReason, runtime: str | None) -> str:
+    return strip_controls(word_pause_reason(reason, runtime) or reason)
 
 
 def take(state: Overview, item: Item) -> Next:
@@ -547,4 +538,4 @@ def _note_pause(
 def _word_pause_line(reason: PauseReason, runtime: str | None, needs: Sequence[str]) -> str:
     if reason == PAUSED_FOR_HABITAT:
         return f"{strip_controls(word_habitat_pause(needs))}."
-    return f"Paused: {word_pause(reason, runtime)}; waiting."
+    return f"Paused: {word_pause_cause(reason, runtime)}; waiting."

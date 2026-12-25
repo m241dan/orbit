@@ -27,7 +27,7 @@ from orbit.headless.overview_progress import (
     settle_outcome,
     take,
     word_outcome,
-    word_pause,
+    word_pause_cause,
 )
 from orbit.protocol import (
     BUSY,
@@ -437,7 +437,7 @@ def test_a_pause_of_another_session_is_ignored() -> None:
 
 
 def test_a_pause_for_a_reason_this_orbit_doesnt_know_names_the_reason() -> None:
-    assert word_pause("maintenance", None) == "maintenance"
+    assert word_pause_cause("maintenance", None) == "maintenance"
 
 
 def test_the_interrupt_stops_the_writers_agent() -> None:
@@ -624,4 +624,4 @@ def test_a_pause_for_an_unknown_reason_is_said_without_control_characters() -> N
 
 
 def test_a_pauses_runtime_is_said_without_control_characters() -> None:
-    assert word_pause(PAUSED_FOR_USAGE_LIMIT, "kiro\x1b[2J") == "usage limit on kiro[2J"
+    assert word_pause_cause(PAUSED_FOR_USAGE_LIMIT, "kiro\x1b[2J") == "usage limit on kiro[2J"
