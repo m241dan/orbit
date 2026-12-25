@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 import yaml
 
+from orbit.agent.domain.containers import RUNNER_LABEL
 from orbit.agent.domain.server import ServerSettings
 from orbit.headless.batch_status import word_batch_detail
 from orbit.protocol.batches import (
@@ -1630,7 +1631,7 @@ def removals(run: LoadRun) -> list[str]:
 PRUNE = "podman image prune --force --filter label=io.orbit.stack=true --filter until=24h"
 RUNNER_PRUNE = (
     "podman-compose exec -T runner podman image prune --force"
-    " --filter label=io.orbit.stack=true --filter label!=orbit.runner --filter until=24h"
+    f" --filter label=io.orbit.stack=true --filter label!={RUNNER_LABEL} --filter until=24h"
 )
 
 
