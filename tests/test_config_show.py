@@ -419,6 +419,7 @@ def test_the_projects_steps_and_setup_are_listed_from_its_file(project: Path) ->
         'verification.steps.1.name = "Lint"   project .orbit/config.toml\n'
         'verification.steps.1.command = ["ruff", "check"]   project .orbit/config.toml\n'
         "verification.steps.1.set = null   project .orbit/config.toml\n"
+        "verification.steps.1.narrows = false   project .orbit/config.toml\n"
         "verification.sets = {}   default\n"
     )
     assert show(project, "setup.watch").stdout == "setup.watch = []   default\n"
@@ -436,6 +437,7 @@ def test_the_projects_sets_are_listed_with_its_steps(project: Path) -> None:
         'verification.steps.1.name = "Stress"   project .orbit/config.toml\n'
         'verification.steps.1.command = ["stress"]   project .orbit/config.toml\n'
         'verification.steps.1.set = "stress"   project .orbit/config.toml\n'
+        "verification.steps.1.narrows = false   project .orbit/config.toml\n"
         "verification.sets.stress.holds_merges = true   project .orbit/config.toml\n"
     )
 

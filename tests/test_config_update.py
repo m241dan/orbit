@@ -176,6 +176,43 @@ def test_an_array_of_tables_gains_the_keys_it_lacks_after_its_last_table() -> No
     )
 
 
+SLOW_STEP = """\
+# A step in a set. For example:
+# [[verification.steps]]
+# Its name.
+# name = "Mutation"
+# Its command.
+# command = ["mutmut"]
+# Its set.
+# set = "slow"
+"""
+NARROWING_STEP = """\
+# A narrowing step. For example:
+# [[verification.steps]]
+# Its name.
+# name = "Tests"
+# Its command.
+# command = ["pytest"]
+# Whether it narrows.
+# narrows = true
+"""
+TWO_STEPS = f"{SLOW_STEP}\n{NARROWING_STEP}"
+
+
+def test_an_array_of_tables_gains_the_keys_of_every_example_once_after_its_last_table() -> None:
+    text = "[[verification.steps]]\nname = 'Lint'\ncommand = ['ruff']\n"
+    expected = f'{text}# Its set.\n# set = "slow"\n# Whether it narrows.\n# narrows = true\n'
+    assert updated(text, TWO_STEPS) == ConfigUpdate(
+        expected, Additions(keys={"[[verification.steps]]": ("set", "narrows")})
+    )
+
+
+def test_an_array_of_tables_a_file_lacks_gets_every_example_listed_once() -> None:
+    assert updated(LIMITS, TWO_STEPS) == ConfigUpdate(
+        f"{LIMITS}\n{ADDED}\n\n{TWO_STEPS}", Additions(tables=("[[verification.steps]]",))
+    )
+
+
 def test_a_file_without_a_final_newline_gets_one_before_what_follows() -> None:
     text = f"{LIMITS}\n{SETUP}\n[roles.coder]\nmodel = 'x'"
     assert updated(text).text == f"{text}\n{MERGE_LINES}"

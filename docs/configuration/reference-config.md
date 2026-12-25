@@ -44,7 +44,10 @@ table (`# merge = true`). A key missing from a table that's there is added, comm
 the line saying what it does, after the table's last line (the limits, being top-level keys,
 after the file's opening comments and top-level keys); a whole table missing is appended at the
 end, as the reference has it, all under one line
-`# Added by orbit init --update on <YYYY-MM-DD>: settings this file didn't mention.`. The settings
+`# Added by orbit init --update on <YYYY-MM-DD>: settings this file didn't mention.`. A table
+the reference shows in more than one example, as it does `[[verification.steps]]`, gains each key
+any of them describes once, under the first description, and is appended with all its examples
+but named once in what it printed. The settings
 of a later version of orbit that it appends go last, under the reference's own
 `# Coming in a later version of orbit; leave commented out until then.`. It prints what it added
 to which table, or `Nothing to add.`, and without a file it writes the reference as `orbit init`

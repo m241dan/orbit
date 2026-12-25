@@ -45,11 +45,21 @@ class VerificationStep:
         tuple[str, ...],
         Field(
             description=(
-                "Globs of the paths a task must change for its verification to run the step;"
+                "Globs of paths a task must change for its verification to run the step;"
                 " left out, it always runs."
             )
         ),
     ] = ()
+    narrows: Annotated[
+        bool,
+        Field(
+            strict=True,
+            description=(
+                "Whether run_check gives it ORBIT_CHANGED_SINCE to run only what changed;"
+                " verification runs it all."
+            ),
+        ),
+    ] = False
 
 
 @dataclass(frozen=True)

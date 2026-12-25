@@ -63,8 +63,10 @@ without servers, `mcp = {}   default`.
 
 ## Verification steps and skills
 
-The verification steps are numbered from 1, each with its `set`, `verification.steps.1.set`
-(`null` for a task check), and each set's table field by field as
+The verification steps are numbered from 1, each with its `name`, `command`, `set`
+(`verification.steps.1.set`, `null` for a task check) and `narrows`
+(`verification.steps.1.narrows`, `false` unless the step sets it), and each set's table field by
+field as
 `verification.sets.<name>.holds_merges`, or `verification.sets = {}   default` without any.
 
 The `[[skills]]` entries are numbered from 1, as the verification steps are, `skills.1.paths` and

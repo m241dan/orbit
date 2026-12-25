@@ -178,6 +178,7 @@ def _steps(steps: tuple[VerificationStep, ...], project: Written) -> ConfigRepor
         report[f"verification.steps.{number}.name"] = Setting(step.name, layer)
         report[f"verification.steps.{number}.command"] = Setting(step.command, layer)
         report[f"verification.steps.{number}.set"] = Setting(step.set, layer)
+        report[f"verification.steps.{number}.narrows"] = Setting(step.narrows, layer)
     return report
 
 

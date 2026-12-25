@@ -215,6 +215,14 @@ no `set` anywhere has only task checks. The planner is told the task checks' nam
 (`Orbit note: orbit verifies each task with these checks, in order: …`, each name quoted in
 backticks), and how to set them up is in [Setting up verification](setting-up.md).
 
+A step may set `narrows = true` (it's `false` by default) to say it can run only what a change
+affects. Then a coder's `run_check` naming the step gives it `ORBIT_CHANGED_SINCE`, the tree the
+task's changes start from, so it can test just those; the variable is passed only when that start
+tree is known and the files have changed since it. Verification, the habitat's proof, a named set's
+run, the recheck and a `run_check` with no step always run the step in full. A step in a named set
+may set it, to no effect. Only the configuration reads the field so far: no `run_check` passes
+the variable yet.
+
 ## Steps for some paths
 
 A task check may set `paths`, globs of the repository-relative paths it checks, matched as a

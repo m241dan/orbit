@@ -38,6 +38,12 @@ HEADER = (
 
 EXAMPLE_SET = "mutation"
 EXAMPLE_STEP = VerificationStep("Mutation tests", ("uv", "run", "mutmut", "run"), set=EXAMPLE_SET)
+EXAMPLE_NARROWING_STEP = VerificationStep(
+    "Unit tests", ("uv", "run", "pytest"), paths=("src/**", "tests/**"), narrows=True
+)
+EXAMPLE_NARROWING_DESCRIPTION = (
+    "A task check that runs only what the changes affect in a coder's run_check."
+)
 EXAMPLE_SET_FIELDS = VerificationSet(holds_merges=True)
 EXAMPLE_SETUP = Setup(command=("uv", "sync"), watch=("uv.lock",))
 EXAMPLE_HABITAT = HabitatConfig(
@@ -100,6 +106,9 @@ def render_reference() -> str:
         comment_out(HEADER),
         _render_limits(load_config({}, roles), config),
         render_example_table(verification["steps"], "[[verification.steps]]", EXAMPLE_STEP),
+        render_example_table(
+            EXAMPLE_NARROWING_DESCRIPTION, "[[verification.steps]]", EXAMPLE_NARROWING_STEP
+        ),
         render_example_table(
             verification["sets"], f"[verification.sets.{EXAMPLE_SET}]", EXAMPLE_SET_FIELDS
         ),

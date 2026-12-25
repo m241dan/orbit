@@ -102,6 +102,23 @@ def test_a_step_with_paths_loads_them() -> None:
     assert step.paths == ("src/**",)
 
 
+def test_a_step_without_narrows_does_not_narrow() -> None:
+    [step] = loaded_steps({"name": "A", "command": ["a"]})
+    assert step == VerificationStep("A", ("a",))
+    assert not step.narrows
+
+
+def test_a_step_with_narrows_true_narrows() -> None:
+    [step] = loaded_steps({"name": "A", "command": ["a"], "narrows": True})
+    assert step.narrows
+
+
+def test_a_narrows_that_is_not_a_bool_is_refused_naming_the_field() -> None:
+    with pytest.raises(ConfigError) as raised:
+        loaded_steps({"name": "A", "command": ["a"], "narrows": "yes"})
+    assert str(raised.value) == "verification.steps.1.narrows: Input should be a valid boolean"
+
+
 @pytest.mark.parametrize("glob", ["src/", "/src/**", "./src/**", "src//x", "src/../x"])
 def test_a_glob_no_git_path_can_match_is_refused_naming_the_step(glob: str) -> None:
     with pytest.raises(ConfigError) as raised:

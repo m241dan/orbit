@@ -198,7 +198,10 @@ def test_uncommented_examples_set_a_step_in_a_set_its_table_a_setup_and_a_habita
     config = load(loaded(current()))
 
     mutation = VerificationStep("Mutation tests", ("uv", "run", "mutmut", "run"), set="mutation")
-    assert config.verification.steps == (mutation,)
+    unit_tests = VerificationStep(
+        "Unit tests", ("uv", "run", "pytest"), paths=("src/**", "tests/**"), narrows=True
+    )
+    assert config.verification.steps == (mutation, unit_tests)
     assert config.verification.sets == {"mutation": VerificationSet(holds_merges=True)}
     assert config.setup == Setup(command=("uv", "sync"), watch=("uv.lock",))
     assert config.habitat == HabitatConfig(
@@ -242,6 +245,16 @@ def test_the_step_example_shows_its_set_under_its_description() -> None:
         "# The named set it's in; left out, it's one of the task checks every task runs.",
         '# set = "mutation"',
     ]
+
+
+def test_the_second_step_example_narrows_a_task_check_under_its_description() -> None:
+    example = [block for block in blocks(REFERENCE) if "# [[verification.steps]]" in block][1]
+
+    assert example.splitlines()[0] == (
+        "# A task check that runs only what the changes affect in a coder's run_check. For example:"
+    )
+    assert example.splitlines()[-1] == "# narrows = true"
+    assert "set" not in map(named, example.splitlines())
 
 
 def test_the_sets_example_shows_whether_it_holds_merges() -> None:

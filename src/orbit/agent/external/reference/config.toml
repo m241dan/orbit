@@ -37,6 +37,17 @@
 # The named set it's in; left out, it's one of the task checks every task runs.
 # set = "mutation"
 
+# A task check that runs only what the changes affect in a coder's run_check. For example:
+# [[verification.steps]]
+# What the step is called; no two steps share a name.
+# name = "Unit tests"
+# The command run in the working directory; it passes if it exits 0.
+# command = ["uv", "run", "pytest"]
+# Globs of paths a task must change for its verification to run the step; left out, it always runs.
+# paths = ["src/**", "tests/**"]
+# Whether run_check gives it ORBIT_CHANGED_SINCE to run only what changed; verification runs it all.
+# narrows = true
+
 # The named sets steps are in, by name; a trigger runs one with checks = "<name>". For example:
 # [verification.sets.mutation]
 # Whether its failure holds merges until a fix lands; otherwise it only reports.

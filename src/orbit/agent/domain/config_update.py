@@ -295,7 +295,7 @@ def _part(file: _File, lines: Sequence[_Line], regions: Sequence[_Region]) -> _P
     return _Part(
         _insertions(file, lines, regions),
         [_section(lines, region) for region in appended],
-        [region.header for region in appended],
+        list(dict.fromkeys(region.header for region in appended)),
     )
 
 
@@ -368,21 +368,43 @@ def _end(lines: Sequence[_Line], start: int, stop: int) -> int:
 def _insertions(
     file: _File, reference: Sequence[_Line], regions: Sequence[_Region]
 ) -> list[_Insertion]:
-    return [found for region in regions if (found := _insertion(file, reference, region))]
+    tables = dict.fromkeys(region.table for region in regions)
+    return [
+        found
+        for table in tables
+        if (found := _insertion(file, reference, _select_regions(regions, table)))
+    ]
 
 
-def _insertion(file: _File, reference: Sequence[_Line], region: _Region) -> _Insertion | None:
-    at = file.end(region.table)
+def _select_regions(regions: Sequence[_Region], table: str) -> list[_Region]:
+    return [region for region in regions if region.table == table]
+
+
+def _insertion(
+    file: _File, reference: Sequence[_Line], regions: Sequence[_Region]
+) -> _Insertion | None:
+    first, *_ = regions
+    at = file.end(first.table)
     if at is None:
         return None
-    mentioned = file.mentions(region.table)
+    mentioned = file.mentions(first.table)
     missing = {
-        key: lines for key, lines in _described(reference, region).items() if key not in mentioned
+        key: lines
+        for key, lines in _describe_once(reference, regions).items()
+        if key not in mentioned
     }
     if not missing:
         return None
     lines = tuple(chain.from_iterable(missing.values()))
-    return _Insertion(at, region.header, tuple(missing), lines)
+    return _Insertion(at, first.header, tuple(missing), lines)
+
+
+def _describe_once(
+    lines: Sequence[_Line], regions: Sequence[_Region]
+) -> dict[str, tuple[str, ...]]:
+    pairs = [item for region in regions for item in _described(lines, region).items()]
+    firsts = dict(reversed(pairs))
+    return {key: firsts[key] for key in dict.fromkeys(key for key, _ in pairs)}
 
 
 def _described(lines: Sequence[_Line], region: _Region) -> dict[str, tuple[str, ...]]:
