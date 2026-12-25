@@ -257,3 +257,44 @@ def test_the_recent_events_cut_by_size_are_the_newest_within_it(
         notice(4),
         notice(5),
     ]
+
+
+class RowCounter:
+    def __init__(self) -> None:
+        self.rows_read = 0
+
+    def build_row(self, cursor: sqlite3.Cursor, row: tuple[object, ...]) -> tuple[object, ...]:
+        self.rows_read += 1
+        return row
+
+
+def big_notice(seq: int) -> EventEnvelope:
+    return notice(seq, message="x" * 100_000)
+
+
+@pytest.fixture
+def counter(connection: sqlite3.Connection) -> RowCounter:
+    sqlite_log.append(connection, WORKSPACE, "a", [big_notice(seq) for seq in range(1, 11)])
+    counting = RowCounter()
+    connection.row_factory = counting.build_row
+    return counting
+
+
+def big_limit(kept: int) -> PageLimit:
+    return PageLimit(100, kept * length(big_notice(10)))
+
+
+def test_recent_events_read_no_row_past_the_first_over_the_size(
+    connection: sqlite3.Connection, counter: RowCounter
+) -> None:
+    events = sqlite_log.read_recent_events(connection, WORKSPACE, "a", big_limit(2))
+    assert strip_sizes(events) == [big_notice(9), big_notice(10)]
+    assert counter.rows_read == 3
+
+
+def test_a_page_before_a_seq_reads_no_row_past_the_first_over_the_size(
+    connection: sqlite3.Connection, counter: RowCounter
+) -> None:
+    page = sqlite_log.read_events_before(connection, WORKSPACE, "a", PageAsked(10, big_limit(1)))
+    assert strip_page_sizes(page) == LogPage((big_notice(9),), 9)
+    assert counter.rows_read == 2

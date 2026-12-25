@@ -2,6 +2,7 @@
 
 ## 2026-12-25
 
+- `tests/test_sqlite_log.py` pins that the SQLite log stops reading rows at the size budget: counting the rows built through the connection's `row_factory`, `read_recent_events` and `read_events_before` read no row past the first they don't keep, so a log that loaded the page and cut it would fail them ([Paging through history](protocol/history.md)).
 - The SQLite log sizes an event it stores with the same Domain rule the page budget measures unwritten events by, `encode_event` in `orbit.agent.domain.replay`, which gives the encoded text and its UTF-8 length at once, so a page mixing logged and unwritten events can't measure them two ways. The stored JSON and sizes are unchanged ([Paging through history](protocol/history.md)).
 - A Snapshot's transcript and a `HistoryPage` no longer encode every logged event again to fit 4 MiB: the `EventLog` port's `read_recent_events` and `read_events_before` return each event with its logged size (`SizedEvent`, a `LogPage[SizedEvent]`), and `LogWriter` counts logged events by it, encoding only the events still to be written. The budget rule is unchanged ([Paging through history](protocol/history.md)).
 - The web app's tests pin that a transcript or history page cut short at 4 MiB still pages back from its oldest event, and only a page saying no more remain ends the paging; [the 4 MiB limit plan](plans/00097-feature-page-size-limit.md) is done ([The web app's conversation](web/conversation.md)).
