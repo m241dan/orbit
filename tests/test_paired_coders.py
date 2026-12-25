@@ -21,7 +21,7 @@ from orbit.protocol import (
     TaskSpec,
     TurnEndReason,
 )
-from tests.agent_fakes import Call, FakeHost, FakeStore, Script, checking
+from tests.agent_fakes import Call, FakeHost, FakeStore, Script, checking, find_no_uploads
 from tests.habitat_fakes import (
     SLICE_ID,
     FakeBuildRuntime,
@@ -309,9 +309,6 @@ def contained(workspace_id: str, runtime: FakeBuildRuntime) -> Side:
         written.append(contract)
         return f"/state/contracts/{contract.id}/{contract.version}"
 
-    async def no_uploads() -> str | None:
-        return None
-
     slices = BootstrapSlices(runtime, ON.tools_image, {})
     return side(
         workspace_id,
@@ -319,7 +316,7 @@ def contained(workspace_id: str, runtime: FakeBuildRuntime) -> Side:
         host=FakeHost(),
         habitat_checkouts=HabitatCheckouts(FakeCheckouts(), mirror),
         verification=checking((LINT,), PlacedSteps()),
-        mounts=RunMounts(workspace_id, FakeCheckouts(), mirror, no_uploads, write_contract),
+        mounts=RunMounts(workspace_id, FakeCheckouts(), mirror, find_no_uploads, write_contract),
         gateway=GatewayLink(runtime, "orbit", workspace_id),
         containers=TurnContainers(FakeIdentityStates(), slices, ON.bootstrap_image),
         habitat_runtime=runtime,

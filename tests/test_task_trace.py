@@ -42,7 +42,7 @@ from tests.agent_fakes import (
     claims_done,
     claims_twice,
     events_until,
-    find_no_runtime,
+    find_no_role_answer,
     gives_up,
     greeted,
     idle,
@@ -469,7 +469,7 @@ def test_a_bug_escaping_a_task_is_recorded_once() -> None:
     traced = Traced()
     board = TaskBoard()
     task_id = board.add(TaskSpec(prompt="a"))
-    tracing = TaskTracing(traced.telemetry, "workspace", lambda: "session", find_no_runtime)
+    tracing = TaskTracing(traced.telemetry, "workspace", lambda: "session", find_no_role_answer)
 
     with pytest.raises(RuntimeError), tracing.task(board, task_id, None):
         board.finish(task_id, "error", NOW, "Orbit hit a bug.")
@@ -486,7 +486,7 @@ def test_a_task_removed_as_it_ends_has_no_ending() -> None:
     traced = Traced()
     board = TaskBoard()
     task_id = board.add(TaskSpec(prompt="a", settings=Settings(model="opus")))
-    tracing = TaskTracing(traced.telemetry, "workspace", lambda: "session", find_no_runtime)
+    tracing = TaskTracing(traced.telemetry, "workspace", lambda: "session", find_no_role_answer)
 
     with tracing.task(board, task_id, "opus"):
         board.remove(task_id)

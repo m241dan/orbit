@@ -30,8 +30,9 @@ call's argument, a default, an assignment or a dict or tuple value; and on any f
 class, nested ones included, sync or async, returning `None` whose body is only `...`, `pass` or
 `return None`, a private copy of a no-op. A lookup whose `None` means "absent" is a named function
 typed with its optional answer, one per kind of lookup, such as `WorkspaceHost`'s
-`_find_no_usage` and the tests' `find_no_refusal`, `find_no_pause`, `find_no_runtime` and
-`find_no_usage`; `desk`'s `_find_no_refusal`, whose `None` answers "no refusal", and
+`_find_no_usage` and the tests' `find_no_refusal`, `find_no_pause`, `find_no_role_answer`,
+`find_no_usage`, `find_no_uploads` and `find_no_side`, each written once in a fakes module;
+`desk`'s `_find_no_refusal`, whose `None` answers "no refusal", and
 `tests/test_profiling.py`'s `backend_work`, which a profile is read for by name, are listed as
 allowed with their reasons.
 

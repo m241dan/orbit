@@ -22,7 +22,15 @@ from orbit.agent.domain.pairs import Contract, TaskPair, TaskRef
 from orbit.agent.domain.peer_mail import Pairing, find_first_fixed
 from orbit.execution import ignore_change
 from orbit.protocol import TurnEndReason
-from tests.agent_fakes import Call, FakeHost, FakeStore, FakeTree, Script, checking
+from tests.agent_fakes import (
+    Call,
+    FakeHost,
+    FakeStore,
+    FakeTree,
+    Script,
+    checking,
+    find_no_uploads,
+)
 from tests.habitat_fakes import (
     Answer,
     Answers,
@@ -104,9 +112,6 @@ def pod_side_on(
     async def write_contract(contract: Contract) -> str:
         return f"/state/contracts/{contract.id}/{contract.version}"
 
-    async def no_uploads() -> str | None:
-        return None
-
     slices = BootstrapSlices(runtime, ON.tools_image, {})
     made = side(
         workspace_id,
@@ -115,7 +120,7 @@ def pod_side_on(
         host=FakeHost(),
         habitat_checkouts=HabitatCheckouts(FakeCheckouts(), mirror),
         verification=checking((LINT,), steps),
-        mounts=RunMounts(workspace_id, FakeCheckouts(), mirror, no_uploads, write_contract),
+        mounts=RunMounts(workspace_id, FakeCheckouts(), mirror, find_no_uploads, write_contract),
         gateway=GatewayLink(runtime, "orbit", workspace_id),
         containers=TurnContainers(FakeIdentityStates(), slices, ON.bootstrap_image),
         habitat_runtime=runtime,

@@ -1389,7 +1389,7 @@ def find_no_pause() -> str | None:
     return None
 
 
-def find_no_runtime(role: str) -> str | None:
+def find_no_role_answer(role: str) -> str | None:
     return None
 
 
@@ -1451,7 +1451,7 @@ def review_hooks_for(desk: AgentDesk, tasks: Tasks, **given: Any) -> ReviewHooks
 def trace_as[T](kind: type[T], telemetry: Telemetry | None = None) -> T:
     """The tracing of ``kind``, one of the lanes' and seats' tracing types, recording with
     ``telemetry``, nowhere unless given."""
-    parts = (telemetry or NoTelemetry(), "", lambda: "", find_no_runtime)
+    parts = (telemetry or NoTelemetry(), "", lambda: "", find_no_role_answer)
     made: Any = kind
     return cast(T, made(*parts[: len(fields(made))]))
 

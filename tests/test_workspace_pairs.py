@@ -2,7 +2,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from orbit.agent.application.outbox import PairsRead
-from orbit.agent.application.task_pairs import PairSide, TaskPairs
+from orbit.agent.application.task_pairs import TaskPairs
 from orbit.agent.application.workspace_pairs import NO_WORKSPACE_PAIRS, WorkspacePairs
 from orbit.agent.domain.contract_changes import REQUEST_GONE, ChangeRequest
 from orbit.agent.domain.pair_proposals import PAIRS_UNAVAILABLE, PairProposed
@@ -10,7 +10,7 @@ from orbit.agent.domain.pairs import Contract, TaskPair, TaskRef
 from orbit.agent.domain.peer_mail import NO_MAIL, PAIR_GONE, Pairing
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.protocol import INTERNAL, ErrorOccurred
-from tests.pair_fakes import FakePairStore
+from tests.pair_fakes import FakePairStore, find_no_side
 
 PROVIDER = TaskRef("api", "api-1", "3")
 CONSUMER = TaskRef("client", "client-1", "1")
@@ -22,16 +22,12 @@ REQUEST = ChangeRequest("Add a field.", "The client needs it.")
 DESCRIBED = PairsRead(error=ErrorOccurred(code=INTERNAL, message="Unreadable."))
 
 
-def no_side(workspace: str) -> PairSide | None:
-    return None
-
-
 class FakeTaskPairs(TaskPairs):
     """Pairs that answer each command with a canned answer, recording it in :attr:`calls` by
     name with what it was given."""
 
     def __init__(self) -> None:
-        super().__init__(FakePairStore(), no_side)
+        super().__init__(FakePairStore(), find_no_side)
         self.calls: list[tuple[str, object]] = []
 
     async def propose(
@@ -159,7 +155,7 @@ async def test_a_tasks_pairing_is_found_in_the_pairs_the_control_plane_keeps() -
     store = FakePairStore()
     await store.save_pair(PAIR)
     await store.save_contract(CONTRACT)
-    workspace = given(TaskPairs(store, no_side))
+    workspace = given(TaskPairs(store, find_no_side))
 
     assert await workspace.find_pairing("3") == PAIRING
     assert await workspace.find_pairing("4") is None

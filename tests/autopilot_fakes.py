@@ -5,7 +5,8 @@ from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.usage_limits import Outages
 from orbit.execution import ignore_awaited, ignore_change
-from orbit.protocol import Event, UsageChanged
+from orbit.protocol import Event
+from tests.agent_fakes import find_no_usage
 
 
 def drop_no_carry_ons() -> bool:
@@ -18,10 +19,6 @@ def carry_on_none() -> bool:
 
 def await_no_reply() -> bool:
     return False
-
-
-def fetch_no_usage() -> UsageChanged | None:
-    return None
 
 
 def autopilot_parts(
@@ -42,7 +39,7 @@ def autopilot_parts(
         carrying_on=carry_on_none,
         awaiting_reply=await_no_reply,
         pause=LimitPause(),
-        usage=fetch_no_usage,
+        usage=find_no_usage,
         outages=Outages(),
         announce=ignore_change,
         save=ignore_awaited,

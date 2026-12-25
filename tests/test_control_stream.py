@@ -53,16 +53,12 @@ from tests.agent_fakes import (
     FakeLedger,
     board_of,
     claims_done,
+    find_no_role_answer,
     settled,
 )
 from tests.connection_helpers import joined, say, taken
 from tests.plane_fakes import FakeSource, agent_workspace, idle, payloads, welcomed
 from tests.store_views import Opener, OwnView, record
-
-
-def find_no_asker(role: str) -> str | None:
-    return None
-
 
 NOW = datetime(2026, 10, 22, 15, 0, tzinfo=UTC)
 
@@ -661,7 +657,7 @@ def charging(view: OwnView, host: WorkspaceHost) -> tuple[UsageAccounting, Usage
     parts = AccountParts(
         books,
         books,
-        find_no_asker,
+        find_no_role_answer,
         recorder,
         view.workspace_id,
         lambda: "abc",

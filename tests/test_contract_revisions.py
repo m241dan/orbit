@@ -45,6 +45,7 @@ from tests.agent_fakes import (
     ScriptedLauncher,
     Steps,
     board_of,
+    find_no_uploads,
     verified,
 )
 from tests.connection_helpers import say
@@ -489,10 +490,7 @@ def writing_contracts(
         written.append(contract)
         return f"/state/contracts/{contract.id}/{contract.version}"
 
-    async def no_uploads() -> str | None:
-        return None
-
-    mounts = RunMounts("api", FakeCheckouts(), "/state/mirrors/api.git", no_uploads, write)
+    mounts = RunMounts("api", FakeCheckouts(), "/state/mirrors/api.git", find_no_uploads, write)
     return side("api", store=store, mounts=mounts), written
 
 

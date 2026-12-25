@@ -27,7 +27,7 @@ from orbit.agent.application.ports import (
     TreeFailed,
 )
 from orbit.agent.application.run_site import RunSite
-from orbit.agent.application.task_pairs import NoOpenSession, PairSide, TaskPairs
+from orbit.agent.application.task_pairs import PairSide, TaskPairs
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verifier
 from orbit.agent.application.work_lane import WorkLane
@@ -107,6 +107,7 @@ from tests.pair_fakes import (
     FakePairStore,
     GatedPairStore,
     failing_storage,
+    find_no_side,
     habitat_of,
     has_landed_sides,
     landings_in,
@@ -115,11 +116,6 @@ from tests.pair_fakes import (
 from tests.pair_pods import GatedProbes, answering, is_probe, no_wait
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
-
-
-def find_no_side(workspace_id: str) -> PairSide | NoOpenSession | None:
-    return None
-
 
 API = TaskRef("api", "s1", "1")
 CLIENT = TaskRef("client", "s1", "7")
