@@ -233,7 +233,7 @@ async def test_every_line_from_orbit_is_said_a_line_at_a_time_without_control_se
     argv, answers, later = MARKED_RUNS[name]
     exit_code, expected = MARKED_LINES[name]
     driven = Driven({**serving(mark_catalog()), **answers})
-    driven.tell_later(*later)
+    driven.tell_once_attached(*later)
     assert await driven.run(*argv) == exit_code
     assert [line for line in driven.said if "\x1b" in line or "\n" in line] == []
     assert [line for line in expected if line not in driven.said] == []
@@ -376,7 +376,7 @@ async def test_a_session_name_two_share_asks_for_its_id() -> None:
 
 async def test_watch_says_what_happens_and_ends_once_the_session_stays_idle() -> None:
     driven = Driven({**serving(catalog((RUNNING,))), Attach: viewing})
-    driven.tell_later(changed("completed"), STOPPED)
+    driven.tell_once_attached(changed("completed"), STOPPED)
     assert await driven.run("watch", "project", "--quiet", "0.05") == DONE
     assert driven.said == [
         "task task-1 completed: Update the project overview.",
@@ -387,14 +387,14 @@ async def test_watch_says_what_happens_and_ends_once_the_session_stays_idle() ->
 
 async def test_watch_goes_on_when_the_session_works_again_within_the_quiet_time() -> None:
     driven = Driven()
-    driven.tell_later(paused(None), Notice(message="Next phase."), STOPPED)
+    driven.tell_once_attached(paused(None), Notice(message="Next phase."), STOPPED)
     assert await driven.run("watch", "project", "--quiet", "0.1") == DONE
     assert "notice: Next phase." in driven.said
 
 
 async def test_watch_follows_the_catalog_and_snapshot_a_reconnection_brings() -> None:
     driven = Driven(serving(catalog((RUNNING,))))
-    driven.tell_later(catalog(), snapshot(), catalog((SAVED,)))
+    driven.tell_once_attached(catalog(), snapshot(), catalog((SAVED,)))
     assert await driven.run("watch", "project", "--quiet", "0.05") == DONE
 
 
@@ -403,7 +403,7 @@ async def test_watch_follows_the_catalog_and_snapshot_a_reconnection_brings() ->
 )
 async def test_watch_ends_at_once_when_something_waits_for_the_owner(event: Event) -> None:
     driven = Driven(serving(catalog((RUNNING,))))
-    driven.tell_later(event)
+    driven.tell_once_attached(event)
     assert await driven.run("watch", "project") == ATTENTION
     assert len(driven.said) == 1
 

@@ -7,7 +7,7 @@ from typing import Any, cast
 
 from orbit.headless.exchange import Channel, Greeting
 from orbit.headless.exchange_progress import Failed
-from orbit.protocol import Command, Event
+from orbit.protocol import Attach, Command, Event
 from tests.overview_fakes import Answer, FakeConnection
 from tests.server_fakes import Lines
 
@@ -40,9 +40,6 @@ class Driven:
         run = make_run(parse().parse_args(argv), stdin, channel, self._lines)
         return await asyncio.wait_for(drive(run), 5)
 
-    def tell_later(self, *events: Event) -> None:
-        def tell() -> None:
-            for event in events:
-                self.connection.tell(event)
-
-        asyncio.get_running_loop().call_later(0.02, tell)
+    def tell_once_attached(self, *events: Event) -> None:
+        view = self.connection.answers[Attach]
+        self.connection.answers[Attach] = lambda command_id: (*view(command_id), *events)
