@@ -831,8 +831,26 @@ def _collect_records(
     return (
         refusals[0]
         if refusals
-        else frozenset(record for record in records if isinstance(record, ProcessIdentity))
+        else _check_distinct_pids(
+            [record for record in records if isinstance(record, ProcessIdentity)]
+        )
     )
+
+
+def _check_distinct_pids(
+    identities: Sequence[ProcessIdentity],
+) -> frozenset[ProcessIdentity] | StatsUnreadable:
+    repeated = _find_repeated_pid(identities)
+    return (
+        frozenset(identities)
+        if repeated is None
+        else StatsUnreadable(f"the process listing names process {repeated} more than once")
+    )
+
+
+def _find_repeated_pid(identities: Sequence[ProcessIdentity]) -> int | None:
+    counts = Counter(identity.pid for identity in identities)
+    return next((pid for pid, count in counts.items() if count > 1), None)
 
 
 def _parse_record(record: Sequence[str], number: int) -> ProcessIdentity | StatsUnreadable:

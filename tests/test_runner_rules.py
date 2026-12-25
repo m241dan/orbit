@@ -1064,6 +1064,23 @@ def test_a_forged_record_inside_a_command_line_never_hides_the_next_process() ->
     assert isinstance(parse_process_stats(output), StatsUnreadable)
 
 
+def test_a_forged_record_inside_a_command_line_never_changes_the_next_process() -> None:
+    forged = f"x\n7\n{stat_line('7')}\nz"
+    output = listed(stat_line("5"), forged) + listed(stat_line("7"), "stray --serve")
+
+    assert parse_process_stats(output) == StatsUnreadable(
+        "the process listing names process 7 more than once"
+    )
+
+
+def test_distinct_pids_with_one_start_time_are_all_listed() -> None:
+    output = listed(stat_line("5"), "a") + listed(stat_line("7"), "b")
+
+    assert parse_process_stats(output) == frozenset(
+        {ProcessIdentity(5, 4242), ProcessIdentity(7, 4242)}
+    )
+
+
 def test_a_name_split_by_a_newline_makes_the_listing_unreadable() -> None:
     assert isinstance(parse_process_stats(listed(stat_line("7", "a\nb"))), StatsUnreadable)
 

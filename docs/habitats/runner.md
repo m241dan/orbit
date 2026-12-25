@@ -205,9 +205,11 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   busybox case only where `busybox` is on `PATH`, once with a hostile `tr` first on `PATH`. A
   listing that isn't whole records of three lines, a record whose first line isn't a pid, or one
   whose stat line isn't a stat line of that pid, as a process whose name holds a newline would
-  print, fails the request rather than leave a process out, as does a container that has
-  stopped. So a forged command line can garble only its own record's command, and never hide
-  or add another process without failing the listing.
+  print, or two records of one pid, fails the request rather than leave a process out, as does
+  a container that has stopped. So a forged command line can garble only its own record's
+  command, and never hide a process or change another process's command without failing the
+  listing. It can still add a record of a pid no process has, which only makes check reuse find
+  a stray and refuse.
 - `prune`: `labels`, removing every one of the runner's pods carrying them, with their
   containers, and then every one of its containers carrying them; pods go first, as a pod's
   infra container carries its labels and goes only with it. A pod's labels are its own, apart
