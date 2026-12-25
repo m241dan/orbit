@@ -1,7 +1,7 @@
 ---
 type: plan
 title: Affected Python tests requirements
-status: in-progress
+status: done
 date: 2026-12-25
 ---
 

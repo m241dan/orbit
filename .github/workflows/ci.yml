@@ -14,6 +14,11 @@ jobs:
       - run: uv sync --locked
       - run: uv run ruff check .
       - run: uv run ruff format --check .
+      - uses: actions/cache@v4
+        with:
+          path: .mypy_cache
+          key: mypy-${{ runner.os }}-${{ hashFiles('.python-version', 'uv.lock') }}
+          restore-keys: mypy-${{ runner.os }}-
       - run: uv run mypy
       - run: uv run lint-imports
       - run: uv run pytest --cov

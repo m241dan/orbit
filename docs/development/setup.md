@@ -221,7 +221,9 @@ yourself with:
 ORBIT_PODMAN_TESTS=1 uv run pytest -m podman -n 2
 ```
 
-CI runs them in a `podman` job of their own, against a rootless Podman service it starts.
+CI runs them in a `podman` job of their own, against a rootless Podman service it starts. Its `check` job runs the full suite, `uv run pytest --cov`, on every push, and caches
+mypy's `.mypy_cache` keyed on the Python version and `uv.lock`, so a cold mypy is paid only when
+either changes.
 
 Among them, `tests/test_egress_real.py` proves the network allow-list: a runner of its own on the
 test Podman, with a gateway image the test builds (`tests/gateway_images.py`, the relay and proxy
