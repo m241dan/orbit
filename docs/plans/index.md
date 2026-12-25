@@ -1,5 +1,6 @@
 # Plans
 
+- [Page size limit requirements](00097-feature-page-size-limit.md): a Snapshot's transcript and each HistoryPage hold at most 4 MiB of events, as well as at most their count, unless a single event is larger.
 - [Cut wasted checks and reviews requirements](00096-feature-cut-wasted-checks-and-reviews.md): the naming, parameter-limit and docs-links tests run in Quick checks, coders are told where the verb list is, each Claude run's usage is counted once with its subagents', and orbit's own knowledge sweep runs every 300 landings.
 - [External simplification requirements](00095-refactor-external-simplification.md): orbit.agent.external, orbit.telemetry and the shared test helpers are simplified, and the import of pre-SQLite session files and the unscoped fallback file names are removed.
 - [Backend simplification requirements](00094-refactor-backend-simplification.md): orbit.agent's application and domain lose an unarmed memory gate, a decorating runtime, duplicate types and twin functions, with behaviour, stored data and the protocol unchanged.
