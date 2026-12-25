@@ -56,7 +56,7 @@ from orbit.protocol import (
 )
 from tests.agent_fakes import CLAUDE_MODELS, KIRO_MODELS, LIMITED_RUNTIME
 
-READS = [".orbit/config.toml", ".orbit/skills/**"]
+READS = [".orbit/config.toml", ".orbit/skills/**", "docs/*", "docs/w*/**"]
 
 BUILT_IN_ROLES = read_built_in_roles()
 

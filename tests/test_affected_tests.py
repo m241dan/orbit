@@ -501,6 +501,19 @@ def test_this_repository_s_tests_running_a_changed_fake_script_are_picked() -> N
     assert picked["tests/test_claude_cli.py"] == ("starts a Python subprocess",)
 
 
+@pytest.mark.parametrize("path", ["docs/glossary.md", "docs/writing/x.md"])
+def test_this_repository_s_docs_paths_the_tracked_file_check_misses_pick_the_config_tests(
+    path: str,
+) -> None:
+    picked = find_picked(pick_tests(change(path), read_tree(ROOT)))
+    assert picked["tests/test_config_file.py"] == (f"reads {path}",)
+
+
+def test_this_repository_s_docs_paths_the_unit_tests_match_leave_the_config_tests_out() -> None:
+    picked = find_picked(pick_tests(change("docs/verification/steps.md"), read_tree(ROOT)))
+    assert "tests/test_config_file.py" not in picked
+
+
 def write_files(root: Path, files: Mapping[str, str]) -> Path:
     for name, text in files.items():
         (root / name).parent.mkdir(parents=True, exist_ok=True)

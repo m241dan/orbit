@@ -2,6 +2,7 @@
 
 ## 2026-12-25
 
+- `tests/test_config_file.py`'s `READS` also names `docs/*` and `docs/w*/**`, the `docs/` paths its tracked-file check leaves to no step's patterns, so a new top-level docs file such as `docs/glossary.md`, or a file in a new area starting with `w`, picks that module in a narrowed run rather than no tests ([Developing orbit](development/setup.md)).
 - `tools/affected_tests.py` leaves the changed sources `pyproject.toml`'s `[tool.coverage.run] omit` matches out of the narrowed `coverage report --include`, and skips the report when none is left, so a change to `src/orbit/__main__.py` alone no longer fails with coverage's "No data to report."; an `omit` that can't be read runs the full suite ([Developing orbit](development/setup.md)).
 - [Developing orbit](development/setup.md)'s Lizard command includes `tools`, matching Quick checks.
 - `tools/affected_tests.py` picks every test that starts `sys.executable` when a `.py` under `tests/` that isn't a `tests/test_*.py` module changed, as it does for one under `src/`, so a change to a script tests run by path, such as `tests/fake_claude.py`, `tests/fake_acp.py` or `tests/fake_podman.py`, runs the tests that start it rather than none (plan [Affected Python tests](plans/00102-feature-affected-python-tests.md), decision 11; [Developing orbit](development/setup.md)).

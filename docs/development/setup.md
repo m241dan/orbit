@@ -126,9 +126,11 @@ literals is refused, which makes a narrowed run fall back to the full suite. Eac
 `[`, so no glob names every path; and each glob must match a file `git ls-files` lists, so a stale
 or mistyped one fails, naming the module and the glob. `READS` names only files a module reads
 for their contents: `tests/test_config_file.py` lists every tracked file's name with `git
-ls-files`, yet names only `.orbit/config.toml` and `.orbit/skills/**`, because a new or renamed
-path outside `src/`, `tests/`, `docs/` and `web/` that no `READS` names already runs the full
-suite, and its checks match `docs/` and `web/` wholesale.
+ls-files`, yet names only `.orbit/config.toml`, `.orbit/skills/**`, `docs/*` and `docs/w*/**`,
+because a new or renamed path outside `src/`, `tests/`, `docs/` and `web/` that no `READS` names
+already runs the full suite, and its checks match `web/` wholesale and every `docs/` path but a
+top-level file other than `docs/index.md` and `docs/overview.html` and an area starting with
+`w` other than `docs/workspaces/`, which those two `docs/` globs cover.
 
 Nothing under `src/` imports dynamically, through `importlib.import_module` or `__import__`, so
 the import graph that picks a change's tests misses no edge; a contract in
