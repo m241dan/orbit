@@ -2,6 +2,7 @@
 
 ## 2026-12-25
 
+- [Developing orbit](development/setup.md)'s Lizard command includes `tools`, matching Quick checks.
 - `tools/affected_tests.py` picks every test that starts `sys.executable` when a `.py` under `tests/` that isn't a `tests/test_*.py` module changed, as it does for one under `src/`, so a change to a script tests run by path, such as `tests/fake_claude.py`, `tests/fake_acp.py` or `tests/fake_podman.py`, runs the tests that start it rather than none (plan [Affected Python tests](plans/00102-feature-affected-python-tests.md), decision 11; [Developing orbit](development/setup.md)).
 - `READS` is parsed once, by `tools/affected_tests.py`'s `read_reads` and `find_reads`, which `tests/test_contracts.py` imports in place of its own helpers; the picker now reads an annotated `READS: list[str] = [...]` and the last of several assignments as the contract does, and refuses a `READS` the contract refuses, running the full suite ([Developing orbit](development/setup.md)).
 - `tests/test_config_file.py`'s `READS` names only the files it reads for their contents, `.orbit/config.toml` and `.orbit/skills/**`, in place of every top-level file and directory, so a change to `tools/`, `scripts/`, `benchmarks/` or `.github/` runs the full suite again rather than that module alone ([Developing orbit](development/setup.md)).
