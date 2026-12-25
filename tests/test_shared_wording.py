@@ -7,6 +7,7 @@ from orbit.wording import (
     MAX_CLOSE_REASON_BYTES,
     MESSAGES_CUT_MARK,
     NO_STEPS_NOTE,
+    OUTPUT_CUT_MARK,
     TAIL_CUT_MARK,
     counted,
     cut_to_close_frame,
@@ -337,6 +338,10 @@ def test_tail_cut_mark_is_the_ellipsis_and_a_space() -> None:
 
 def test_trimmed_marks_are_a_line_naming_what_was_trimmed() -> None:
     assert (DIFF_CUT_MARK, MESSAGES_CUT_MARK) == ("\n… (diff trimmed)", "\n… (messages trimmed)")
+
+
+def test_output_cut_mark_is_a_paragraph_saying_the_output_was_cut() -> None:
+    assert OUTPUT_CUT_MARK == "\n\n[… output cut …]\n\n"
 
 
 @pytest.mark.parametrize(

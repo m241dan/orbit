@@ -69,7 +69,7 @@ DIFF_CUT_MARK = f"\n{ELLIPSIS} (diff trimmed)"
 
 MESSAGES_CUT_MARK = f"\n{ELLIPSIS} (messages trimmed)"
 
-OUTPUT_CUT_MARK = "\n\n[… output cut …]\n\n"
+OUTPUT_CUT_MARK = f"\n\n[{ELLIPSIS} output cut {ELLIPSIS}]\n\n"
 
 
 def keep_head(text: str, limit: int, marker: str) -> str:
