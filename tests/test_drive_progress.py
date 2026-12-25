@@ -1,0 +1,232 @@
+from datetime import UTC, datetime
+
+import pytest
+
+from orbit.headless.drive_progress import (
+    Exit,
+    Teller,
+    count_tasks,
+    is_working,
+    list_state,
+    list_waiting,
+    word_event,
+    word_session,
+    word_task,
+)
+from orbit.protocol import (
+    PAUSED_FOR_API_UNAVAILABLE,
+    PAUSED_FOR_HABITAT,
+    PAUSED_FOR_USAGE_LIMIT,
+    PLANNER,
+    AgentStarted,
+    ApprovalRequested,
+    AssistantMessage,
+    AttachedFile,
+    AutoEnded,
+    ErrorOccurred,
+    MessageSent,
+    Notice,
+    RunningAgent,
+    SessionSummary,
+    TaskListChanged,
+    TaskStatus,
+    ToolCallHeld,
+    TurnFinished,
+)
+from tests.overview_fakes import changed, merged, snapshot, writer
+
+SHOWN_AND_HIDDEN: tuple[TaskStatus, ...] = (
+    "completed",
+    "unverified",
+    "gave_up",
+    "cancelled",
+    "error",
+    "pending",
+)
+UNTIL = datetime(2026, 12, 25, 14, 30, tzinfo=UTC)
+IDLE = SessionSummary(id="session-1", name="overview")
+HELD = ToolCallHeld(call=3, agent_id="a", role="coder", server="git", tool="push", arguments={})
+ASKED = ApprovalRequested(
+    consultation=2, asker="planner", consultant="security", title="Safe?", asked=9
+)
+
+
+def test_exit_codes_are_those_the_driver_documents() -> None:
+    assert [int(code) for code in Exit] == [0, 1, 3, 4]
+
+
+def test_an_idle_session_is_worded_by_its_id_name_and_state() -> None:
+    assert word_session(IDLE) == "session-1 · overview · idle"
+
+
+def test_an_open_unreadable_session_says_so() -> None:
+    session = IDLE.model_copy(update={"active": True, "unreadable": "Bad JSON."})
+    assert word_session(session) == "session-1 · overview · open · idle · unreadable: Bad JSON."
+
+
+@pytest.mark.parametrize(
+    ("reason", "runtime", "words"),
+    [
+        (PAUSED_FOR_USAGE_LIMIT, None, "run paused: usage limit on claude; starts again at 14:30"),
+        (
+            PAUSED_FOR_API_UNAVAILABLE,
+            "kiro",
+            "run paused: kiro's API isn't answering; trying again at 14:30",
+        ),
+        (None, None, "run paused; starts again at 14:30"),
+    ],
+)
+def test_a_session_paused_until_a_time_is_worded_by_the_protocol(
+    reason: str | None, runtime: str | None, words: str
+) -> None:
+    paused = {"paused_until": UNTIL, "paused_for": reason, "paused_runtime": runtime}
+    session = IDLE.model_copy(update=paused)
+    assert word_session(session, UTC) == f"session-1 · overview · idle · {words}"
+
+
+def test_a_session_waiting_for_its_habitat_says_what_it_is_to_gain() -> None:
+    session = IDLE.model_copy(
+        update={"paused_for": PAUSED_FOR_HABITAT, "paused_needs": ("podman", "protoc")}
+    )
+    assert word_session(session) == (
+        "session-1 · overview · idle"
+        " · Run paused: waiting for the habitat to gain podman and protoc"
+    )
+
+
+def test_a_session_paused_for_a_reason_without_a_time_words_no_pause() -> None:
+    session = IDLE.model_copy(update={"paused_for": PAUSED_FOR_USAGE_LIMIT})
+    assert word_session(session) == "session-1 · overview · idle"
+
+
+@pytest.mark.parametrize(
+    ("update", "working"),
+    [
+        ({}, False),
+        ({"state": "running"}, True),
+        ({"paused_for": PAUSED_FOR_USAGE_LIMIT}, True),
+        ({"paused_until": UNTIL}, True),
+        ({"paused_for": PAUSED_FOR_HABITAT, "paused_needs": ("podman",)}, True),
+    ],
+)
+def test_a_session_works_while_it_runs_or_waits_to_start_again(
+    update: dict[str, object], working: bool
+) -> None:
+    assert is_working(IDLE.model_copy(update=update)) is working
+
+
+def test_a_task_is_worded_with_its_status_reason_and_title() -> None:
+    assert word_task(writer("error", "Unit tests failed", task_id="2")) == (
+        "task 2 error (Unit tests failed): Update the project overview."
+    )
+
+
+def test_a_task_without_a_reason_leaves_out_the_brackets() -> None:
+    assert word_task(writer("pending", task_id="7")) == (
+        "task 7 pending: Update the project overview."
+    )
+
+
+def test_nothing_waits_in_a_quiet_snapshot() -> None:
+    assert list_waiting(snapshot()) == ()
+
+
+def test_held_calls_consultations_and_a_halt_wait_for_the_owner_in_that_order() -> None:
+    state = snapshot().model_copy(
+        update={"tool_calls": (HELD,), "approvals": (ASKED,), "storage_halt": "Disk full."}
+    )
+    assert list_waiting(state) == (
+        "WAITS FOR THE OWNER tool-call 3: coder wants git's push with {}",
+        "WAITS FOR THE OWNER consultation 2: planner asks security: Safe?",
+        "HALTED: Disk full.",
+    )
+
+
+def test_no_tasks_count_as_none() -> None:
+    assert count_tasks(()) == "none"
+
+
+def test_tasks_are_counted_by_status_in_the_order_first_seen() -> None:
+    tasks = (writer("running"), writer("completed"), writer("running"))
+    assert count_tasks(tasks) == "2 running, 1 completed"
+
+
+def test_the_state_lists_every_task_but_those_ended_for_good() -> None:
+    tasks = tuple(
+        writer(status, task_id=str(number)) for number, status in enumerate(SHOWN_AND_HIDDEN, 1)
+    )
+    agents = (RunningAgent(agent_id="a", role="coder", task_id="6"),)
+    lines = tuple(list_state(snapshot(*tasks, agents=agents)))
+    assert lines == (
+        "tasks: 1 completed, 1 unverified, 1 gave_up, 1 cancelled, 1 error, 1 pending",
+        "  task 4 cancelled: Update the project overview.",
+        "  task 5 error: Update the project overview.",
+        "  task 6 pending: Update the project overview.",
+        "running: coder · task 6",
+        "planner depth: behaviour",
+    )
+
+
+def test_events_without_words_say_nothing() -> None:
+    assert word_event(TurnFinished(turn_id="t", reason="completed")) == ()
+
+
+def test_events_are_worded_one_line_each() -> None:
+    sent = MessageSent(
+        command_id="c",
+        agent=PLANNER,
+        text="Build this.",
+        attachments=(AttachedFile(name="spec.md", media_type="text/markdown", size=3),),
+    )
+    events = (
+        sent,
+        merged(),
+        Notice(message="Resumed."),
+        ErrorOccurred(code="agent_failed", message="It crashed."),
+        AutoEnded(outcome="done", phases=2, summary="All built."),
+        HELD,
+        ASKED,
+    )
+    assert [word_event(event) for event in events] == [
+        ("to planner: Build this. [spec.md]",),
+        ("task task-1 merged 0123456789abcdef0123456789abcdef01234567",),
+        ("notice: Resumed.",),
+        ("error agent_failed: It crashed.",),
+        ("auto ended, done: All built.",),
+        ("WAITS FOR THE OWNER tool-call 3: coder wants git's push with {}",),
+        ("WAITS FOR THE OWNER consultation 2: planner asks security: Safe?",),
+    ]
+
+
+def test_the_teller_names_a_started_agent_by_its_role_and_gives_the_planner_in_full() -> None:
+    teller = Teller()
+    assert teller.tell(AgentStarted(agent_id="p", role=PLANNER, task_id="plan")) == ()
+    message = AssistantMessage(turn_id="t", agent_id="p", text="Planned.\nTwo tasks.")
+    assert teller.tell(message) == ("planner: Planned.\nTwo tasks.",)
+
+
+def test_the_teller_gives_other_agents_only_their_title() -> None:
+    teller = Teller()
+    teller.learn(snapshot(agents=(RunningAgent(agent_id="c", role="coder", task_id="1"),)))
+    message = AssistantMessage(turn_id="t", agent_id="c", text="Coded.\nAt length.")
+    assert teller.tell(message) == ("coder: Coded.",)
+
+
+def test_the_teller_names_an_unknown_agent_by_its_id_or_as_agent() -> None:
+    teller = Teller()
+    assert teller.tell(AssistantMessage(turn_id="t", agent_id="x", text="Hi.")) == ("x: Hi.",)
+    assert teller.tell(AssistantMessage(turn_id="t", text="Hi.")) == ("agent: Hi.",)
+
+
+def test_the_teller_tells_a_task_only_as_its_status_changes() -> None:
+    teller = Teller()
+    teller.learn(snapshot(writer("pending")))
+    assert teller.tell(changed("pending")) == ()
+    assert teller.tell(changed("running")) == ("task task-1 running: Update the project overview.",)
+    assert teller.tell(changed("running")) == ()
+    listed = TaskListChanged(changed=(writer("completed"),), order=("task-1",))
+    assert teller.tell(listed) == ("task task-1 completed: Update the project overview.",)
+
+
+def test_the_teller_words_other_events_as_word_event_does() -> None:
+    assert Teller().tell(Notice(message="Resumed.")) == ("notice: Resumed.",)

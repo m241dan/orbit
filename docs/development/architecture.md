@@ -134,6 +134,10 @@ a frontend  ──Command──▶  orbit.protocol.Session  ──▶  orbit.age
   it reports and how it prints it; and `status_run` is Application, `read_status`, greeting,
   watching the control-plane stream and folding the answers into the report (see [Checking on a
   server](../serving/status.md)).
+  The driving-orbit skill's driver, outside the package, keeps its rules in one too:
+  `drive_progress` is Domain, how it words sessions, tasks and events, which sessions work and
+  what waits for the owner, and its exit codes (see [Driving orbit from an
+  assistant](../serving/driving-skill.md)).
   `orbit batch`, `orbit habitat`, `orbit status` and `orbit overview` share one exchange with a running orbit serve: `exchange` is
   Application, holding the `Connection` port, `pump_events`,
   `send_command`, which sends a command in its envelope under its id, `Say` with `say_lines`,

@@ -6,6 +6,7 @@ covers:
   - skills/driving-orbit/SKILL.md
   - skills/driving-orbit/redeploying.md
   - skills/driving-orbit/scripts/*
+  - src/orbit/headless/drive_progress.py
 ---
 
 # Driving orbit from an assistant
@@ -42,6 +43,15 @@ Every line the driver prints from what orbit sends, such as a session's name, a 
 an agent's message or a task's title, goes through one printer, `say_text`, which prints the text
 one line at a time with its control characters stripped, so none reaches your terminal as an
 escape sequence.
+
+What the driver says of sessions, tasks and events, which sessions count as working, what waits
+for the owner and its exit codes are Domain rules in `orbit.headless.drive_progress`, inside the
+package, where the import contracts and unit tests reach them; `drive.py` keeps the workflow. A
+paused session is worded as `orbit status` words it, through the protocol's `word_pause`
+(`run paused: usage limit on claude; starts again at 14:00`, in local time) and
+`word_habitat_pause` (`Run paused: waiting for the habitat to gain podman`). `drive show` lists
+every task but those ended for good (completed, unverified or gave up), the protocol's
+`ENDED_FOR_GOOD_STATUSES`.
 
 ## How watching ends
 

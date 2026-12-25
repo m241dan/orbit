@@ -468,6 +468,7 @@ source_modules = [
     "orbit.headless.exchange_progress",
     "orbit.headless.status_progress",
     "orbit.headless.status_report",
+    "orbit.headless.drive_progress",
 ]
 forbidden_modules = [
     "orbit.execution",

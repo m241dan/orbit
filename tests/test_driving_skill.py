@@ -4,6 +4,7 @@ import io
 import os
 import subprocess
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -111,10 +112,11 @@ async def test_idle_says_nothing_runs() -> None:
 
 
 async def test_idle_counts_a_session_paused_until_the_usage_limit_lifts_as_working() -> None:
-    waits = session_summary("usage_limit")
+    until = datetime(2026, 12, 25, 14, 30, tzinfo=UTC)
+    waits = session_summary("usage_limit").model_copy(update={"paused_until": until})
     driven = Driven(serving(catalog((waits,))))
     assert await driven.run("idle") == ATTENTION
-    assert driven.said[0].endswith("idle · paused for usage_limit")
+    assert "idle · run paused: usage limit on claude; starts again at" in driven.said[0]
 
 
 async def test_check_opens_every_session_and_names_the_one_that_fails() -> None:
