@@ -344,6 +344,39 @@ async def test_a_pass_that_failed_at_a_step_reuses_the_steps_before_it() -> None
     assert verified.finished() == [(0, "reused"), (1, "passed"), (2, "passed")]
 
 
+NARROWING = VerificationStep(name="Narrowing", command=("pytest",), narrows=True)
+WITH_NARROWING = (STEP, NARROWING, TYPES)
+
+
+async def runs_each_check_with_narrowing(call: Call, feed: Feed, workspace: EditedTree) -> None:
+    await runs_checks(call, feed, WITH_NARROWING)
+
+
+async def runs_each_check_then_a_pass(call: Call, feed: Feed, workspace: EditedTree) -> None:
+    await runs_checks(call, feed, WITH_NARROWING)
+    await runs_a_pass(call, feed, workspace)
+
+
+async def test_a_narrowed_check_has_its_step_and_every_later_one_run_again() -> None:
+    verified = await verify(runs_each_check_with_narrowing, *[True] * 5, checks=WITH_NARROWING)
+
+    assert verified.verified(3) == [NARROWING.name, TYPES.name]
+    assert verified.finished() == [(0, "reused"), (1, "passed"), (2, "passed")]
+    assert verified.notes() == ["Reused 1 of 3 checks: Narrowing ran only what the changes affect"]
+    assert find_reuse_attributes(verified.span) == {
+        "orbit.verify.reuse": "narrowed",
+        "orbit.verify.reuse_detail": NARROWING.name,
+        "orbit.verify.reuse_strays": 0,
+    }
+
+
+async def test_a_pass_after_a_narrowed_check_has_every_step_reused() -> None:
+    verified = await verify(runs_each_check_then_a_pass, *[True] * 6, checks=WITH_NARROWING)
+
+    assert verified.verified(6) == []
+    assert verified.finished() == [(0, "reused"), (1, "reused"), (2, "reused")]
+
+
 def find_reuse_attributes(span: EventSpan) -> dict[str, AttributeValue]:
     return {key: value for key, value in span.attributes.items() if "reuse" in key}
 

@@ -1,7 +1,7 @@
 ---
 type: plan
 title: Tell each step what changed requirements
-status: in-progress
+status: done
 date: 2026-12-25
 ---
 

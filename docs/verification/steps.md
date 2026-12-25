@@ -39,6 +39,9 @@ when Orbit can show its pass is the run verification would make now:
 
 - Orbit ran it for this agent, in this run, and it passed, with no failing run of it since the
   agent's last other tool call.
+- It ran in full: a pass of a step given `ORBIT_CHANGED_SINCE` (see the `narrows` field in
+  [The format](#the-format)) ran only what the changes affect, so it's never reused, though a
+  later full pass of the step, such as a `run_check` with no step makes, still is.
 - Nothing but Orbit's own `run_check`, `get_task` and `report_progress` calls, and the runtime's
   read-only tools, came between it and `complete_task`, and no other call was still running when
   it started. Each launcher names its read-only tools, the built-in ones that can't write files or
@@ -92,9 +95,10 @@ even when that tool's start is reported while the claim waits for its own),
 (processes left running, listed by command line, or as `pid N` when the runner reported none, at most five, each cut to 80 characters, then
 `and N more`), `foreign_in_flight` (another tool, named, was running), `window_empty` (another
 tool, named, came after the last check, which it cleared), then, for the first picked step not
-reused, named: `no_run`, `run_failed`, `command_changed`, `environment_changed`, `tree_changed`
-(its run changed the files, they changed since, or they couldn't be told) or `out_of_order` (it
-ran before the step before it). The first step whose only good run started while another tool
+reused, named: `no_run`, `run_failed` (any run of it failed, narrowed or not), `narrowed` (its
+only passes were given `ORBIT_CHANGED_SINCE`), then, judging its latest full pass,
+`command_changed`, `environment_changed`, `tree_changed` (its run changed the files, they changed
+since, or they couldn't be told) or `out_of_order` (it ran before the step before it). The first step whose only good run started while another tool
 was running gives `foreign_in_flight`, naming that tool. The reason only explains what the rule
 above decides.
 
@@ -230,7 +234,8 @@ known and the files have changed since it (`choose_changed_since`, asked through
 unknown, runs the step in full; a step the system killed and run again keeps it. Verification, the
 habitat's proof, a named set's run, the recheck before landing and a `run_check` with no step
 always run the step in full, without the variable, and a step without `narrows` never gets it. A
-step in a named set may set it, to no effect.
+step in a named set may set it, to no effect. A pass given the variable is never reused (see
+[Reused steps](#reused-steps)).
 
 ## Steps for some paths
 

@@ -20,6 +20,7 @@ from orbit.agent.domain.check_reuse import (
     Reuse,
     ReuseOutcome,
     ReuseStop,
+    RunScope,
     count_reusable_steps,
     stop_reuse,
     word_reuse,
@@ -211,6 +212,7 @@ class CheckedStep:
     outcome: StepOutcome
     tree_before: Tree
     tree_after: Tree
+    scope: RunScope = "full"
 
 
 @dataclass(frozen=True)

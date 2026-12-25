@@ -52,6 +52,7 @@ The hard rule: reuse never weakens verification. A reused pass counts only when 
 | A step killed for memory, then passed on retry inside one `run_check` | One passing run, as `retry_kills` returns it. A `run_check` that comes out killed is recorded as failed. |
 | Fingerprinting fails (`None` tree) | Nothing is reused; the step runs. |
 | Two coders share a worktree | Another agent's edit changes the tree, so the step runs. |
+| A step passed a `run_check` naming it, given `ORBIT_CHANGED_SINCE` | The pass ran only what the changes affect, so it's never reused: reuse stops there with `narrowed`, and that step and every one after it run. A later full pass of the step, from a `run_check` with no step, is reused as any other. |
 | A fix task | A new agent run with its own empty window; its own final checks can be reused for its own verification. |
 
 ## Decided for you

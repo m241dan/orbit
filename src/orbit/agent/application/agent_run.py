@@ -45,6 +45,7 @@ from orbit.agent.domain.check_reuse import (
     CompletionTicket,
     Reuse,
     ReuseStop,
+    RunScope,
     is_pass_asked,
     read_check_step,
     read_summary,
@@ -163,7 +164,12 @@ def _check_run(step: VerificationStep, checked: CheckedStep, image: StepImage) -
         tree_before=checked.tree_before,
         tree_after=checked.tree_after,
         environment=find_environment(image),
+        scope=checked.scope,
     )
+
+
+def _find_scope(changed_since: str | None) -> RunScope:
+    return "full" if changed_since is None else "narrowed"
 
 
 @dataclass(frozen=True)
@@ -646,7 +652,7 @@ class AgentRun:
                 step, self._root, self._task_id, context, changed_since
             )
             after = await self._verifier.write_tree(self._root)
-        return CheckedStep(outcome, before, after)
+        return CheckedStep(outcome, before, after, _find_scope(changed_since))
 
     async def _report_progress(self, arguments: dict[str, Any]) -> Reply:
         return await report_progress(self._publish, self.agent.id, self._task_id, arguments)

@@ -50,6 +50,8 @@ ForeignState = Literal["clear", "foreign_in_flight"]
 
 EntryOrder = tuple[int, int]
 
+RunScope = Literal["full", "narrowed"]
+
 
 @dataclass(frozen=True)
 class CheckRun:
@@ -59,6 +61,7 @@ class CheckRun:
     tree_before: Tree
     tree_after: Tree
     environment: str
+    scope: RunScope = "full"
 
 
 @dataclass(frozen=True)
@@ -135,6 +138,7 @@ ReuseReason = Literal[
     "environment_changed",
     "tree_changed",
     "out_of_order",
+    "narrowed",
 ]
 
 SCAN_FAILED = "the process scan failed"
@@ -195,6 +199,7 @@ _STOP_WORDS: Mapping[ReuseReason, str] = {
     "environment_changed": "{detail} ran in another environment",
     "tree_changed": "the files changed since {detail} ran",
     "out_of_order": "{detail} ran before the step before it",
+    "narrowed": "{detail} ran only what the changes affect",
 }
 
 
@@ -434,7 +439,7 @@ def _find_reusable(
     return next(
         (
             _order_entry(entry)
-            for entry, run in runs
+            for entry, run in _find_full(runs)
             if _is_sound(run, step, conditions) and _is_in_order(entry, after)
         ),
         None,
@@ -452,7 +457,10 @@ def _find_step_stop(
         return ReuseStop("no_run", step.name)
     if any(run.result == "failed" for _, run in runs):
         return ReuseStop("run_failed", step.name)
-    entry, run = runs[-1]
+    full = _find_full(runs)
+    if not full:
+        return ReuseStop("narrowed", step.name)
+    entry, run = full[-1]
     unsound = _find_unsound(run, step, conditions)
     if unsound is not None:
         return ReuseStop(unsound, step.name)
@@ -471,6 +479,12 @@ def _find_runs(entries: tuple[CheckEntry, ...], step: str) -> list[tuple[CheckEn
     return [
         (entry, entry.run) for entry in entries if entry.run is not None and entry.run.step == step
     ]
+
+
+def _find_full(
+    runs: list[tuple[CheckEntry, CheckRun]],
+) -> list[tuple[CheckEntry, CheckRun]]:
+    return [(entry, run) for entry, run in runs if run.scope == "full"]
 
 
 def _is_sound(run: CheckRun, step: VerificationStep, conditions: _Conditions) -> bool:

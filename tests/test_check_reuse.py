@@ -994,6 +994,7 @@ def test_a_stopped_reuse_reuses_none_of_the_picked_steps(
         (ReuseStop("environment_changed", "Lint"), "Lint ran in another environment"),
         (ReuseStop("tree_changed", "Lint"), "the files changed since Lint ran"),
         (ReuseStop("out_of_order", "Lint"), "Lint ran before the step before it"),
+        (ReuseStop("narrowed", "Lint"), "Lint ran only what the changes affect"),
     ],
 )
 def test_word_reuse_says_how_many_were_reused_and_why_no_more(stop: ReuseStop, line: str) -> None:
@@ -1012,3 +1013,55 @@ def test_word_reuse_words_a_stop_after_some_checks_were_reused() -> None:
     outcome = ReuseOutcome(1, 2, ReuseStop("tree_changed", "Unit tests"))
 
     assert word_reuse(outcome) == "Reused 1 of 2 checks: the files changed since Unit tests ran"
+
+
+def _narrowed(run: CheckRun) -> CheckRun:
+    return replace(run, scope="narrowed")
+
+
+def _steps_outcome(window: CheckWindow, tree_now: Tree = "t1") -> ReuseOutcome:
+    return count_reusable_steps(window, STEPS, tree_now, LOCAL_ENVIRONMENT)
+
+
+def test_a_narrowed_pass_stops_reuse_at_its_step() -> None:
+    window = _window(_step_run("A"), _narrowed(_step_run("B")), _step_run("C"))
+
+    outcome = _steps_outcome(window)
+
+    assert outcome == ReuseOutcome(1, 3, ReuseStop("narrowed", "B"))
+    assert word_reuse(outcome) == "Reused 1 of 3 checks: B ran only what the changes affect"
+
+
+def test_full_passes_of_every_step_in_order_are_all_reused() -> None:
+    window = _window(_step_run("A"), replace(_step_run("B"), scope="full"), _step_run("C"))
+
+    assert _steps_outcome(window) == ReuseOutcome(3, 3, None)
+
+
+def test_a_full_pass_after_a_narrowed_run_of_a_step_reuses_every_step() -> None:
+    narrowed = _window(_step_run("A"), _narrowed(_step_run("B")), _step_run("C"))
+    window = _passed(narrowed, _step_run("A"), _step_run("B"), _step_run("C"))
+
+    assert _steps_outcome(window) == ReuseOutcome(3, 3, None)
+
+
+def test_a_narrowed_failure_before_a_full_pass_stops_reuse_as_a_failed_run() -> None:
+    window = _window(
+        _step_run("A"),
+        _narrowed(_step_run("B", "failed")),
+        _step_run("B"),
+        _step_run("C"),
+    )
+
+    assert _steps_outcome(window) == ReuseOutcome(1, 3, ReuseStop("run_failed", "B"))
+
+
+def test_a_narrowed_pass_after_a_full_one_on_another_tree_judges_the_full_one() -> None:
+    window = _window(
+        _step_run("A"),
+        _step_run("B", trees=("t0", "t0")),
+        _narrowed(_step_run("B")),
+        _step_run("C"),
+    )
+
+    assert _steps_outcome(window) == ReuseOutcome(1, 3, ReuseStop("tree_changed", "B"))
