@@ -822,6 +822,36 @@ async def test_a_check_still_running_when_the_run_is_stopped_is_stopped(
     assert await asyncio.wait_for(call, 5) == RUN_ENDED
 
 
+async def ended_by_cancelling(step: HangingStep) -> AgentRun:
+    agent_run, running = await started("coder", verification=checking((STEP,), step))
+    running.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await asyncio.wait_for(running, 5)
+    return agent_run
+
+
+async def ended_by_timing_out(step: HangingStep) -> AgentRun:
+    verification = checking((STEP,), step)
+    agent_run, running = await started("coder", timeout_minutes=0.002, verification=verification)
+    outcome = await asyncio.wait_for(running, 5)
+    assert outcome.status == "error"
+    return agent_run
+
+
+@pytest.mark.parametrize("end", [ended_by_cancelling, ended_by_timing_out])
+@pytest.mark.parametrize("arguments", CHECK_CALLS)
+async def test_a_check_called_after_the_run_has_ended_never_runs_its_step(
+    arguments: dict[str, Any], end: Callable[[HangingStep], Awaitable[AgentRun]]
+) -> None:
+    step = HangingStep()
+    agent_run = await end(step)
+    reply = await asyncio.wait_for(agent_run.handle("run_check", arguments), 5)
+    assert reply == RUN_ENDED
+    assert not step.began.is_set()
+    assert agent_run._run_window.window.entries == ()
+    assert agent_run._run_window.window.in_flight == frozenset()
+
+
 @pytest.mark.parametrize("arguments", CHECK_CALLS)
 async def test_a_check_whose_call_is_cancelled_is_stopped(arguments: dict[str, Any]) -> None:
     step = HangingStep()
