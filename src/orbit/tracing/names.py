@@ -96,6 +96,8 @@ class AttributeKey:
 
     VERIFY_RESULT: Final = "orbit.verify.result"
     VERIFY_FAILED_STEP: Final = "orbit.verify.failed_step"
+    VERIFY_REUSE: Final = "orbit.verify.reuse"
+    VERIFY_REUSE_DETAIL: Final = "orbit.verify.reuse_detail"
     VERIFY_SET: Final = "orbit.verify.set"
     VERIFY_STEP_NAME: Final = "orbit.verify.step.name"
     VERIFY_STEP_RESULT: Final = "orbit.verify.step.result"

@@ -29,7 +29,6 @@ from orbit.protocol import (
     GIT_FAILED,
     INVALID,
     ErrorOccurred,
-    Notice,
     StepState,
     TaskSpec,
     VerificationSkipped,
@@ -48,6 +47,7 @@ from tests.agent_fakes import (
     claims_done,
     desk_for,
     local_step_images,
+    read_notices,
     trace_as,
 )
 from tests.keeper_fakes import Published
@@ -78,7 +78,7 @@ class Reloading:
         await eventually(lambda: not self.lane._releasing.running)
 
     def notices(self) -> list[str]:
-        return [event.message for event in self.seen.events if isinstance(event, Notice)]
+        return read_notices(self.seen.events)
 
     def errors(self) -> list[ErrorOccurred]:
         return [event for event in self.seen.events if isinstance(event, ErrorOccurred)]

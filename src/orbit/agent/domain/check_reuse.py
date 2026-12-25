@@ -1,5 +1,6 @@
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from datetime import timedelta
 from typing import Any, Literal, assert_never
 
 from orbit.agent.domain.stray_processes import (
@@ -18,6 +19,7 @@ from orbit.agent.domain.tools import (
 )
 from orbit.agent.domain.trees import GitFailed, NotTaken, Tree
 from orbit.agent.domain.verification import VerificationStep
+from orbit.wording import counted
 
 
 @dataclass(frozen=True)
@@ -131,6 +133,8 @@ ReuseReason = Literal[
 
 SCAN_FAILED = "the process scan failed"
 
+COMPLETION_WAIT = timedelta(seconds=5)
+
 
 @dataclass(frozen=True)
 class ReuseStop:
@@ -146,6 +150,45 @@ class ReuseOutcome:
     reused: int
     picked: int
     stop: ReuseStop | None
+
+
+def word_reuse(outcome: ReuseOutcome) -> str:
+    reused = f"Reused {outcome.reused} of {counted(outcome.picked, 'check')}"
+    if outcome.stop is None:
+        return f"{reused}."
+    return f"{reused}: {_word_stop(outcome.stop)}"
+
+
+def _word_stop(stop: ReuseStop) -> str:
+    match stop.reason:
+        case "no_baseline":
+            return _word_no_baseline(stop.detail)
+        case "completion_not_seen":
+            seconds = round(COMPLETION_WAIT.total_seconds())
+            return f"the complete_task call wasn't reported within {seconds} seconds"
+        case _:
+            return _STOP_WORDS[stop.reason].format(detail=stop.detail)
+
+
+def _word_no_baseline(detail: str) -> str:
+    if detail == SCAN_FAILED:
+        return SCAN_FAILED
+    if not detail:
+        return "orbit couldn't note the turn's processes"
+    return f"the turn opened with {detail}, before orbit noted its processes"
+
+
+_STOP_WORDS: Mapping[ReuseReason, str] = {
+    "strays": "processes were left running: {detail}",
+    "foreign_in_flight": "{detail} was still running",
+    "window_empty": "{detail} ran after the last check",
+    "no_run": "{detail} wasn't run with run_check",
+    "run_failed": "{detail} failed when last run",
+    "command_changed": "{detail} ran a command other than the configured one",
+    "environment_changed": "{detail} ran in another environment",
+    "tree_changed": "the files changed since {detail} ran",
+    "out_of_order": "{detail} ran before the step before it",
+}
 
 
 def find_baseline_stop(baseline: ProcessScan | None, opened_with: str | None) -> ReuseStop | None:

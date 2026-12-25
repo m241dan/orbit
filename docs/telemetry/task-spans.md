@@ -39,6 +39,8 @@ verification fails has its own.
 | `orbit.cost.credits` | double | What those turns cost in credits, for a runtime that charges in them, such as Kiro; absent when they cost none. |
 | `orbit.verify.result` | string | How the task's last verification came out: `passed`, `failed`, `killed` (the system killed a step every time it ran) or `skipped`; absent when it wasn't verified. |
 | `orbit.verify.failed_step` | string | The step that last failed or was killed in verification, if one did or was, even if a later verification passed. |
+| `orbit.verify.reuse` | int or string | For the last verification of an agent's claim that the task is done, not skipped: how many picked steps it reused when it reused every one, else the reason it stopped, such as `tree_changed` or `completion_not_seen` (see [Reused steps](../verification/steps.md#reused-steps)); absent for a verification with no claim. |
+| `orbit.verify.reuse_detail` | string | What that reason names, such as the step or the tool, or the strays' commands; absent when every picked step was reused or the reason names nothing. |
 | `orbit.merge.result` | string | What came of merging the task's work: `merged`, `rebased`, `conflict`, `blocked` or `detached`; absent when it wasn't merged. |
 | `orbit.task.status` | string | The task's final status, such as `completed`, `unverified`, `gave_up`, `error` or `cancelled`; `pending` if the run stopped before it started. |
 | `orbit.task.reason` | string | Why the task ended badly, in one line, such as `Gave up: …` or `Unit tests failed`; absent when it didn't. |

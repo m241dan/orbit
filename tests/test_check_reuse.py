@@ -30,6 +30,7 @@ from orbit.agent.domain.check_reuse import (
     record_check_run,
     retire_check_call,
     stop_reuse,
+    word_reuse,
 )
 from orbit.agent.domain.stray_processes import (
     UNSCANNED,
@@ -858,3 +859,45 @@ def test_a_stopped_reuse_reuses_none_of_the_picked_steps(
     stop = ReuseStop("completion_not_seen", "")
 
     assert stop_reuse(stop, picked) == ReuseOutcome(0, len(picked), stop)
+
+
+@pytest.mark.parametrize(
+    ("stop", "line"),
+    [
+        (
+            ReuseStop("no_baseline", "Bash"),
+            "the turn opened with Bash, before orbit noted its processes",
+        ),
+        (ReuseStop("no_baseline", ""), "orbit couldn't note the turn's processes"),
+        (ReuseStop("no_baseline", SCAN_FAILED), "the process scan failed"),
+        (
+            ReuseStop("completion_not_seen", ""),
+            "the complete_task call wasn't reported within 5 seconds",
+        ),
+        (ReuseStop("strays", "sleep 60, make"), "processes were left running: sleep 60, make"),
+        (ReuseStop("foreign_in_flight", "Bash"), "Bash was still running"),
+        (ReuseStop("window_empty", "Bash"), "Bash ran after the last check"),
+        (ReuseStop("no_run", "Lint"), "Lint wasn't run with run_check"),
+        (ReuseStop("run_failed", "Lint"), "Lint failed when last run"),
+        (ReuseStop("command_changed", "Lint"), "Lint ran a command other than the configured one"),
+        (ReuseStop("environment_changed", "Lint"), "Lint ran in another environment"),
+        (ReuseStop("tree_changed", "Lint"), "the files changed since Lint ran"),
+        (ReuseStop("out_of_order", "Lint"), "Lint ran before the step before it"),
+    ],
+)
+def test_word_reuse_says_how_many_were_reused_and_why_no_more(stop: ReuseStop, line: str) -> None:
+    assert word_reuse(ReuseOutcome(0, 3, stop)) == f"Reused 0 of 3 checks: {line}"
+
+
+def test_word_reuse_ends_with_a_full_stop_when_every_check_was_reused() -> None:
+    assert word_reuse(ReuseOutcome(3, 3, None)) == "Reused 3 of 3 checks."
+
+
+def test_word_reuse_counts_a_single_check_in_the_singular() -> None:
+    assert word_reuse(ReuseOutcome(1, 1, None)) == "Reused 1 of 1 check."
+
+
+def test_word_reuse_words_a_stop_after_some_checks_were_reused() -> None:
+    outcome = ReuseOutcome(1, 2, ReuseStop("tree_changed", "Unit tests"))
+
+    assert word_reuse(outcome) == "Reused 1 of 2 checks: the files changed since Unit tests ran"

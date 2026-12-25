@@ -2,6 +2,7 @@ import asyncio
 import functools
 import itertools
 import logging
+import re
 import sys
 from collections.abc import (
     AsyncIterator,
@@ -2577,8 +2578,21 @@ async def errs(call: Call) -> TurnEndReason:
     return "error"
 
 
+REUSE_NOTE = re.compile(r"Reused \d+ of \d+ checks?[.:]")
+
+
+def is_reuse_note(message: str) -> bool:
+    return REUSE_NOTE.match(message) is not None
+
+
 def read_notices(events: list[Event]) -> list[str]:
-    return [event.message for event in events if isinstance(event, Notice)]
+    """The messages of ``events``' notices, but for the note of how many checks a claim's
+    verification reused, which every claimed verification makes."""
+    return [
+        event.message
+        for event in events
+        if isinstance(event, Notice) and not is_reuse_note(event.message)
+    ]
 
 
 async def fails_to_start(call: Call) -> TurnEndReason:

@@ -80,7 +80,14 @@ reused, named: `no_run`, `run_failed`, `command_changed`, `environment_changed`,
 (its run changed the files, they changed since, or they couldn't be told) or `out_of_order` (it
 ran before the step before it). The first step whose only good run started while another tool
 was running gives `foreign_in_flight`, naming that tool. The reason only explains what the rule
-above decides; nothing records or shows it yet.
+above decides.
+
+Before any step runs, such a verification notes in the conversation how many checks it reused and,
+if not all, why no more, such as `Reused 3 of 3 checks.` or
+`Reused 1 of 2 checks: the files changed since Unit tests ran`, and records the count or the
+reason on the task's span as `orbit.verify.reuse`, with the detail as `orbit.verify.reuse_detail`
+(see [Task spans](../telemetry/task-spans.md)). The note is `word_reuse`'s, in `check_reuse`. A
+verification with no claim, and one skipped, note and record nothing of reuse.
 
 A verification, like an agent's `run_check`, holds one of the server's check slots while it runs
 (`max_checks`, 2 unless set, across every workspace served). While every slot is taken, it waits

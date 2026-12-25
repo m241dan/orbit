@@ -1,10 +1,10 @@
 import asyncio
 from dataclasses import dataclass, replace
-from datetime import timedelta
 from itertools import count
 
 from orbit.agent.application.ports import ContainerScan, ProcessScanFailed
 from orbit.agent.domain.check_reuse import (
+    COMPLETION_WAIT,
     EMPTY_WINDOW,
     CheckRun,
     CheckTicket,
@@ -37,8 +37,6 @@ from orbit.agent.domain.stray_processes import (
     find_strays,
 )
 from orbit.protocol import Event, ToolCallFinished, ToolCallStarted
-
-COMPLETION_WAIT = timedelta(seconds=5)
 
 
 @dataclass(frozen=True)

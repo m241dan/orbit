@@ -7,13 +7,25 @@ from typing import Any
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.ports import ChangedPaths, ContainerScan, Reply
 from orbit.agent.application.tasks import Tasks
-from orbit.agent.application.verifier import Verification, Verifier
+from orbit.agent.application.verifier import Claim, Verification, Verifier
 from orbit.agent.domain.board import TaskBoard
+from orbit.agent.domain.check_reuse import (
+    EMPTY_WINDOW,
+    CheckCall,
+    CheckRun,
+    CheckTicket,
+    CheckWindow,
+    Reuse,
+    ReuseStop,
+    record_call_start,
+    record_check_run,
+)
 from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.verification import VerificationStep
 from orbit.execution import ignore_awaited
 from orbit.protocol import (
     Event,
+    Notice,
     TaskSpec,
     ToolCallStarted,
     TurnEndReason,
@@ -99,6 +111,9 @@ class Verified:
 
     def started(self) -> list[int]:
         return [e.step for e in self.events if isinstance(e, VerificationStarted)]
+
+    def notes(self) -> list[str]:
+        return [e.message for e in self.events if isinstance(e, Notice)]
 
 
 async def run_check(call: Call, feed: Feed, step: VerificationStep, number: int) -> None:
@@ -283,3 +298,88 @@ async def test_a_check_without_reuse_runs_every_step() -> None:
 
     assert failure is None
     assert steps.runs == [STEP.name, LINT.name, TYPES.name]
+
+
+def find_reuse_attributes(span: EventSpan) -> dict[str, AttributeValue]:
+    return {key: value for key, value in span.attributes.items() if "reuse" in key}
+
+
+async def test_a_claim_reusing_every_step_notes_the_count_before_the_steps() -> None:
+    verified = await verify(runs_every_check, True, True, True)
+
+    assert find_reuse_attributes(verified.span) == {"orbit.verify.reuse": 3}
+    first = verified.events.index(Notice(message="Reused 3 of 3 checks."))
+    finished = [i for i, e in enumerate(verified.events) if isinstance(e, VerificationFinished)]
+    assert first < min(finished)
+
+
+SECOND_RUN_TREE = "edited again"
+
+RUNTIME_ENVIRONMENT = "digest:local"
+
+
+def _checked(window: CheckWindow, step: VerificationStep, trees: tuple[str, str]) -> CheckWindow:
+    started_window = record_call_start(window, step.name, CheckCall(step.name))
+    run = CheckRun(step.name, step.command, "passed", trees[0], trees[1], RUNTIME_ENVIRONMENT)
+    return record_check_run(started_window, CheckTicket(step.name, 0), run)
+
+
+async def check_claimed(
+    claim: Claim, checks: tuple[VerificationStep, ...], *results: bool, before: str = "base"
+) -> Verified:
+    board = TaskBoard()
+    task_id = board.add(TaskSpec(prompt="a"))
+    events: list[Event] = []
+
+    async def publish(event: Event) -> None:
+        events.append(event)
+
+    steps = Steps(*results)
+    verification = Verification(steps, EditedTree())
+    verifier = Verifier(verification, lambda: checks, Tasks(board, publish), publish)
+    verifier.images = local_step_images()
+    with use_span(EventSpan("task")) as span:
+        await verifier.check(task_id, before, ".", claim)
+    return Verified(steps.runs, events, span, [])
+
+
+async def test_a_claim_stopped_by_a_changed_tree_notes_the_reason_and_the_step() -> None:
+    lint = _checked(EMPTY_WINDOW, LINT, ("edited", "edited"))
+    window = _checked(lint, STEP, ("edited", SECOND_RUN_TREE))
+    claim = Claim(reuse=Reuse(window, RUNTIME_ENVIRONMENT))
+
+    verified = await check_claimed(claim, (LINT, STEP), True)
+
+    assert verified.runs == [STEP.name]
+    assert find_reuse_attributes(verified.span) == {
+        "orbit.verify.reuse": "tree_changed",
+        "orbit.verify.reuse_detail": STEP.name,
+    }
+    assert verified.notes() == ["Reused 1 of 2 checks: the files changed since Unit tests ran"]
+
+
+async def test_a_claim_whose_completion_wasnt_seen_notes_the_reason_without_detail() -> None:
+    claim = Claim(reuse=ReuseStop("completion_not_seen", ""))
+
+    verified = await check_claimed(claim, CHECKS, True, True, True)
+
+    assert find_reuse_attributes(verified.span) == {"orbit.verify.reuse": "completion_not_seen"}
+    assert verified.notes() == [
+        "Reused 0 of 3 checks: the complete_task call wasn't reported within 5 seconds"
+    ]
+
+
+async def test_a_verification_without_a_claim_notes_no_reuse() -> None:
+    verified = await check_claimed(Claim(), CHECKS, True, True, True)
+
+    assert find_reuse_attributes(verified.span) == {}
+    assert verified.notes() == []
+
+
+async def test_a_skipped_claimed_verification_notes_no_reuse() -> None:
+    claim = Claim(reuse=ReuseStop("completion_not_seen", ""))
+
+    verified = await check_claimed(claim, CHECKS, before="edited")
+
+    assert verified.span.attributes == {"orbit.verify.result": "skipped"}
+    assert verified.notes() == []

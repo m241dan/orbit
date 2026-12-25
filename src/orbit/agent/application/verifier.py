@@ -22,6 +22,7 @@ from orbit.agent.domain.check_reuse import (
     ReuseStop,
     count_reusable_steps,
     stop_reuse,
+    word_reuse,
 )
 from orbit.agent.domain.habitat_waits import MissingTool, find_missing_program
 from orbit.agent.domain.step_images import StepImage
@@ -274,7 +275,7 @@ class Verifier:
             task_id, lambda board: board.set_status(task_id, "verifying", self._tasks.now())
         )
         outcome = await self._count_reused(claim.reuse, picked.steps, root, after)
-        reused = 0 if outcome is None else outcome.reused
+        reused = 0 if outcome is None else await self._note_reuse(outcome)
         image = self.images.choose_image() if claim.image is None else claim.image
         runner = self._runner(claim.request, image)
         with self.images.hold_image(image):
@@ -327,6 +328,11 @@ class Verifier:
                 return count_reusable_steps(window, steps, tree_now, environment)
             case _:
                 assert_never(reuse)
+
+    async def _note_reuse(self, outcome: ReuseOutcome) -> int:
+        record_reuse(outcome)
+        await self._publish(Notice(message=word_reuse(outcome)))
+        return outcome.reused
 
     async def _list_changed(
         self, configured: tuple[VerificationStep, ...], root: str, trees: tuple[Tree, Tree]
@@ -459,6 +465,15 @@ def _measure(result: StepReport, started: float) -> float:
 def _record_step(name: str, result: StepReport, duration_ms: float) -> None:
     attributes: Attributes = {"name": name, "result": result, "duration_ms": duration_ms}
     current_span().event(SpanEventName.VERIFY_STEP, attributes)
+
+
+def record_reuse(outcome: ReuseOutcome) -> None:
+    stop = outcome.stop
+    if stop is None:
+        current_span().set_attributes({AttributeKey.VERIFY_REUSE: outcome.reused})
+        return
+    detail: Attributes = {AttributeKey.VERIFY_REUSE_DETAIL: stop.detail} if stop.detail else {}
+    current_span().set_attributes({AttributeKey.VERIFY_REUSE: stop.reason, **detail})
 
 
 def record_result(failure: Failure | Killed | MissingTool | None) -> None:

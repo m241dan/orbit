@@ -9,7 +9,7 @@ from orbit.agent.application.ports import (
 from orbit.agent.application.set_runs import SetRuns
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.verification import CheckSet, StepOutcome, VerificationStep
-from orbit.protocol import REVIEWER, Event, Notice, TaskMerged, TaskState, TurnEndReason
+from orbit.protocol import REVIEWER, Event, TaskMerged, TaskState, TurnEndReason
 from tests.agent_fakes import (
     TRIGGERS,
     Call,
@@ -20,6 +20,7 @@ from tests.agent_fakes import (
     greeted,
     greeting_only,
     holds_of,
+    read_notices,
     sets_of,
     step_outcome,
     work_lane_of,
@@ -94,7 +95,7 @@ class Seen:
                 self.events.append(envelope.payload)
 
     def notices(self) -> list[str]:
-        return [event.message for event in self.events if isinstance(event, Notice)]
+        return read_notices(self.events)
 
     def merged(self) -> list[tuple[str, str]]:
         merges = (event for event in self.events if isinstance(event, TaskMerged))

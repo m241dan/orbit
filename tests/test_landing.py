@@ -36,6 +36,7 @@ from tests.agent_fakes import (
     keeps_claiming,
     no_usage,
     payloads,
+    read_notices,
     run,
     session_for,
     statuses,
@@ -352,7 +353,7 @@ async def test_files_the_checks_create_are_ignored_with_a_notice() -> None:
     session, _, _ = session_for(adds_the_flag, verification=verified(Steps(True)), tree=tree)
     events = await asyncio.wait_for(run(session), 5)
     assert tree.ignored == [{"__pycache__/"}]
-    notices = [e.message for e in events if isinstance(e, Notice)]
+    notices = read_notices(events)
     assert len(notices) == 1 and "__pycache__/" in notices[0] and ".gitignore" in notices[0]
 
 
@@ -361,4 +362,4 @@ async def test_checks_that_create_nothing_need_no_notice() -> None:
     session, _, _ = session_for(adds_the_flag, verification=verified(Steps(True)), tree=tree)
     events = await asyncio.wait_for(run(session), 5)
     assert tree.ignored == []
-    assert not any(isinstance(e, Notice) for e in events)
+    assert read_notices(events) == []

@@ -453,6 +453,10 @@ def uploads_at(path: str | None) -> MakeUploads:
 @dataclass(frozen=True, eq=False)
 class EventSpan(NoSpan):
     events: list[tuple[str, dict[str, AttributeValue]]] = field(default_factory=list)
+    attributes: dict[str, AttributeValue] = field(default_factory=dict)
+
+    def set_attributes(self, attributes: Attributes) -> None:
+        self.attributes.update(attributes)
 
     def event(self, name: str, attributes: Attributes | None = None) -> None:
         self.events.append((name, dict(attributes or {})))
