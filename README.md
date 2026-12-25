@@ -326,3 +326,13 @@ differences, reboots and Ubuntu's `podman-compose down` error, and
 - [Development](docs/development/index.md): developing orbit itself, its code types and
   architecture, and profiling it.
 - [Plans](docs/plans/index.md): the requirements records, newest first.
+
+## License
+
+Orbit is source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE.md): you may use,
+change and share it for any noncommercial purpose the license permits, passing on the license and
+the line in [NOTICE](NOTICE). Commercial use needs a separate license from the owner,
+[Daniel R Koris](https://github.com/m241dan).
+
+Third-party software keeps its own license, including the MIT-licensed Three.js in
+`design/web-redesign/three-bundle.js`.

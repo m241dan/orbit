@@ -3,6 +3,8 @@ name = "orbit"
 version = "0.1.0"
 description = "Orbit command-line tool"
 readme = "README.md"
+license = "PolyForm-Noncommercial-1.0.0"
+license-files = ["LICENSE.md", "NOTICE"]
 authors = [
     { name = "Daniel R Koris", email = "korisd@gmail.com" }
 ]
