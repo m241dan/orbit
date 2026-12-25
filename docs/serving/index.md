@@ -25,6 +25,8 @@
 - [Running orbit web](orbit-web.md): the web app's relay to an `orbit serve`, its flags, its
   `Host` and `Origin` rules, its close codes, and the SSH tunnel to it.
 - [Checking on a server](status.md): `orbit status`, and the control-plane stream.
+- [Driving orbit from an assistant](driving-skill.md): the `driving-orbit` skill, and its `drive`
+  commands for sessions, messages, tasks and following work from a terminal.
 - [Two machines](two-machines.md): a server and a laptop, end to end.
 - [Hosting in a container](container.md): `deploy/Containerfile`, `deploy/compose.yaml` and
   `deploy/setup.sh`, behind nginx on loopback, your projects folder, importing your sessions,

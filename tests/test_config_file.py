@@ -1214,6 +1214,7 @@ PYTHON_PATHS = (
     "design/**",
     "schema/**",
     "scripts/**",
+    "skills/**",
     "src/**",
     "tests/**",
     "tools/**",

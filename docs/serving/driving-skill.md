@@ -1,0 +1,47 @@
+---
+type: concept
+title: Driving orbit from an assistant
+description: The driving-orbit skill in skills/driving-orbit/, with which a coding assistant outside orbit drives a running one from a terminal; installing it, how its drive command reaches orbit, and how watching ends.
+covers:
+  - skills/driving-orbit/SKILL.md
+  - skills/driving-orbit/redeploying.md
+  - skills/driving-orbit/scripts/*
+---
+
+# Driving orbit from an assistant
+
+The `driving-orbit` skill is a frontend for a coding assistant, such as Claude Code, that works
+outside orbit: it hands orbit work, follows it and reports to you, over the same protocol the web
+app speaks. It's apart from the [skills orbit ships](../skills/shipped.md), which orbit gives its
+own agents.
+
+## Installing it
+
+Link or copy the folder to where the assistant looks for skills:
+
+```sh
+ln -s /path/to/orbit/skills/driving-orbit ~/.claude/skills/driving-orbit
+```
+
+Tell the assistant, in its own notes, how to reach your orbit, such as
+`ORBIT_EXEC="podman exec -i deploy_orbit_1"` for the [compose stack](container.md).
+
+## How it reaches orbit
+
+`scripts/drive` hands `scripts/drive.py` to the Python orbit is installed in, which it reads from
+the `orbit` command, or takes from `ORBIT_PYTHON`. With `ORBIT_EXEC` it does so through that
+command, in a container, where nothing is copied. The driver uses orbit's own client, so it finds
+the `orbit serve` running there as every frontend does ([Finding the server](finding-the-server.md)),
+or joins the one `--connect` or `--remote` names ([Connecting](connecting.md)). Keep the skill at
+the release orbit runs, as the driver imports orbit's modules.
+
+A file goes to the planner through standard input, so its path needs to exist only where the
+command is typed: `drive send WS "Build this." --attach spec.md < spec.md`.
+
+## How watching ends
+
+`drive watch` prints messages, tasks changing status, merges, errors and notices as they come. It
+ends with status 3 as soon as a tool call or a consultation is held for the owner, or storage
+fails; with 0 once the session has been idle for `--quiet` seconds, 60 by default, as the planner's
+auto depth pauses between phases; and with 4 when `--minutes` pass while it still works. A session
+paused for a usage limit or its habitat counts as working, as it starts again by itself.
