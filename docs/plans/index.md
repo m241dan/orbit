@@ -1,5 +1,6 @@
 # Plans
 
+- [Affected Python tests requirements](00102-feature-affected-python-tests.md): a coder's run_check of the unit tests runs only the Python tests a change can affect, at 100% coverage of the changed source modules, while verification still runs the full suite; CI caches mypy.
 - [Check temp files in memory requirements](00101-feature-check-temp-files-in-memory.md): an opt-in [habitat] check_tmp_mb gives every check container a size-limited in-memory /tmp, and Orbit's own tests delete a passing test's folder as it ends.
 - [Tell each step what changed requirements](00100-feature-tell-each-step-what-changed.md): a step marked narrows = true learns the tree its changes start from in a coder's own run_check, such a narrowed pass is never reused, and the coder and overview writer instructions end with one run_check with no step.
 - [Make check reuse happen requirements](00099-feature-make-check-reuse-happen.md): every claimed verification says why it reused what it did, and a coder's final `run_check` with no step is reused whole.
