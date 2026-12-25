@@ -84,8 +84,9 @@ it drops the record (`choose_session`); the desk clears it in every runtime when
 ends (`AgentDesk.close`), so a closed planner or consultant chat leaves no record behind. Kiro's runner shares only the session bookkeeping
 (`Conversations`). A resumed turn whose earlier total orbit doesn't know, as the first after a restart,
 counts its result's own `usage` tokens and no cost, and the turns after it count from its total.
-Only a started result carrying a total replaces the baseline (`find_next_total`) and the total
-the turn reports for its session (`find_reported_total`): a result saying
+Only a started result carrying a total replaces the total the turn reports for its session
+(`find_reported_total`), and each result counts from that total, or from the turn's starting
+baseline until one is reported (`choose_turn_baseline`): a result saying
 the CLI never started the turn, as a failed resume's does, and a result with no tokens or cost
 keep it, so the next result counts from the total before them. These rules, and which total a turn
 starts from (`choose_baseline`) and what record follows a turn, are Domain functions in `orbit.agent.domain.claude_usage`; the

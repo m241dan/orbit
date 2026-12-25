@@ -1482,6 +1482,22 @@ async def test_a_result_without_a_total_keeps_the_last_total_for_the_next_result
     assert finished_usages(events)[-1] == Usage(input_tokens=60, cost_usd=0.5)
 
 
+async def test_a_resumed_turn_counts_each_result_since_the_last_started_one_with_a_total(
+    tmp_path: Path,
+) -> None:
+    untotalled = {"type": "result", "subtype": "success", "num_turns": 1}
+    second = lines(INIT, NEVER_STARTED, priced(2.5, 230), untotalled, priced(3.0, 260))
+    runs = [{"stdout": lines(INIT, priced(2.0, 200))}, {"stdout": second}]
+    runner, _ = make_runner(tmp_path, runs=runs)
+    await run(runner, "first")
+    events = await run(runner, "second")
+    assert finished_usages(events) == [
+        Usage(input_tokens=30, cost_usd=0.5),
+        Usage(turns=1),
+        Usage(input_tokens=30, cost_usd=0.5),
+    ]
+
+
 async def test_a_resumed_turn_with_no_known_total_counts_its_own_usage_then_differences(
     tmp_path: Path,
 ) -> None:

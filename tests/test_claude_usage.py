@@ -10,8 +10,8 @@ from orbit.agent.domain.claude_usage import (
     UnknownTotal,
     choose_baseline,
     choose_session,
+    choose_turn_baseline,
     find_next_session,
-    find_next_total,
     find_reported_total,
     find_usage_since,
     read_claude_total,
@@ -112,17 +112,21 @@ TOTALLED = {"type": "result", "total_cost_usd": 3.0, "usage": {"input_tokens": 3
 BASELINES = [FreshTotal(), KnownTotal(LAST), UnknownTotal()]
 
 
-@pytest.mark.parametrize("baseline", BASELINES)
-@pytest.mark.parametrize("message", [NOT_A_RESULT, UNSTARTED, UNTOTALLED])
-def test_a_message_without_a_started_results_total_keeps_the_baseline(
-    message: dict[str, Any], baseline: Baseline
+@pytest.mark.parametrize(
+    ("start", "reported", "baseline"),
+    [
+        (FreshTotal(), None, FreshTotal()),
+        (KnownTotal(LAST), None, KnownTotal(LAST)),
+        (UnknownTotal(), None, UnknownTotal()),
+        (FreshTotal(), NEXT, KnownTotal(NEXT)),
+        (KnownTotal(LAST), NEXT, KnownTotal(NEXT)),
+        (UnknownTotal(), NEXT, KnownTotal(NEXT)),
+    ],
+)
+def test_a_turn_counts_from_its_start_until_it_reports_a_total_and_from_that_total_after(
+    start: Baseline, reported: Usage | None, baseline: Baseline
 ) -> None:
-    assert find_next_total(message, baseline) == baseline
-
-
-@pytest.mark.parametrize("baseline", BASELINES)
-def test_a_started_result_carrying_a_total_makes_it_the_known_baseline(baseline: Baseline) -> None:
-    assert find_next_total(TOTALLED, baseline) == KnownTotal(NEXT)
+    assert choose_turn_baseline(start, reported) == baseline
 
 
 @pytest.mark.parametrize(

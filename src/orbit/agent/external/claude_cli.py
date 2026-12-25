@@ -24,8 +24,8 @@ from orbit.agent.domain.claude_usage import (
     ClaudeSession,
     choose_baseline,
     choose_session,
+    choose_turn_baseline,
     find_next_session,
-    find_next_total,
     find_reported_total,
     find_usage_since,
     is_unstarted_result,
@@ -427,8 +427,8 @@ class ClaudeCliRunner:
             raise
         finally:
             current = self._session_by_agent.get(agent_id)
-            reported = find_next_session(current, turn.session_id, turn.reported_total)
-            self._replace_session(agent_id, reported)
+            next_session = find_next_session(current, turn.session_id, turn.reported_total)
+            self._replace_session(agent_id, next_session)
 
     def failure(self, message: str) -> Failure | None:
         return claude_failure(message)
@@ -451,8 +451,7 @@ class ClaudeCliRunner:
             place=launch.place,
             process_tag=launch.process_tag,
         )
-        turn = _Turn(self._spawner, command, launch.prompt, launch.agent.id)
-        turn.baseline = baseline
+        turn = _Turn(self._spawner, command, launch.prompt, launch.agent.id, baseline)
         turn.reconnect_waits = self._reconnect_waits
         return turn
 
@@ -470,14 +469,21 @@ class ClaudeCliRunner:
 
 
 class _Turn:
-    def __init__(self, spawner: Spawner, command: CliCommand, prompt: str, agent_id: str):
+    def __init__(
+        self,
+        spawner: Spawner,
+        command: CliCommand,
+        prompt: str,
+        agent_id: str,
+        start_baseline: Baseline,
+    ):
         self._spawner = spawner
         self._command = command
         self._prompt = prompt
         self._agent_id = agent_id
         self.reconnect_waits: tuple[float, ...] = ()
         self.session_id: str | None = None
-        self.baseline: Baseline = FRESH_TOTAL
+        self._start_baseline = start_baseline
         self.reported_total: Usage | None = None
 
     async def run(self, turn_id: str) -> AsyncIterator[Event]:
@@ -524,8 +530,8 @@ class _Turn:
                     yield event
 
     def _translate(self, turn_id: str, message: dict[str, Any]) -> list[Event]:
-        events = translate(turn_id, message, self.baseline)
-        self.baseline = find_next_total(message, self.baseline)
+        baseline = choose_turn_baseline(self._start_baseline, self.reported_total)
+        events = translate(turn_id, message, baseline)
         self.reported_total = find_reported_total(message, self.reported_total)
         return events
 

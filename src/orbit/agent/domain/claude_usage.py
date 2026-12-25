@@ -84,14 +84,13 @@ def read_result_total(message: Mapping[str, Any]) -> Usage | None:
     return read_claude_total(message)
 
 
-def find_next_total(message: Mapping[str, Any], baseline: Baseline) -> Baseline:
-    total = read_result_total(message)
-    return baseline if total is None else KnownTotal(total)
-
-
 def find_reported_total(message: Mapping[str, Any], reported: Usage | None) -> Usage | None:
     total = read_result_total(message)
     return reported if total is None else total
+
+
+def choose_turn_baseline(start: Baseline, reported: Usage | None) -> Baseline:
+    return start if reported is None else KnownTotal(reported)
 
 
 def choose_baseline(session: ClaudeSession | None) -> Baseline:
