@@ -10,6 +10,7 @@ from orbit.protocol import (
     PROTOCOL_VERSION,
     AgentReply,
     CommandEnvelope,
+    CommandRefused,
     Event,
     EventEnvelope,
     Hello,
@@ -17,6 +18,9 @@ from orbit.protocol import (
     HistoryPage,
     Notice,
     Snapshot,
+    TaskSpec,
+    TaskState,
+    Welcome,
 )
 from tests.agent_fakes import (
     ATTACH_ID,
@@ -31,6 +35,7 @@ from tests.agent_fakes import (
     publish,
     served,
 )
+from tests.attach_fakes import EARLIER, stored, workspace
 from tests.connection_helpers import taken
 from tests.overview_fakes import snapshot
 from tests.session_builders import OPEN
@@ -204,3 +209,89 @@ async def test_an_app_on_this_version_gets_events_unchanged_from_a_default_serve
     await plane.close()
 
     assert [envelope.payload for envelope in live] == [reply("live")]
+
+
+def mark_greeting_and_answer(event: Event) -> Event:
+    match event:
+        case Welcome(command_id=command_id):
+            return Notice(message=f"old welcome {command_id}")
+        case CommandRefused(command_id=command_id):
+            return Notice(message=f"old refused {command_id}")
+        case _:
+            return event
+
+
+MARKING_SERVER = PlaneParts(
+    habitat=ROOMY_HABITAT,
+    protocol=ProtocolSupport(current_version=NEW_VERSION, convert=mark_greeting_and_answer),
+)
+
+
+async def greeted_and_answered(version: int) -> list[Event]:
+    host, plane = pretend_new_server(MARKING_SERVER)
+    connection = await attached(plane, host, hello_on(version))
+    await connection.send(CommandEnvelope(command_id="again", payload=hello_on(version)))
+    sent = taken(connection)
+    await plane.close()
+    return [envelope.payload for envelope in sent]
+
+
+def find_greeting_and_answer(sent: list[Event]) -> list[Event]:
+    return [
+        event
+        for event in sent
+        if isinstance(event, Welcome | CommandRefused)
+        or (isinstance(event, Notice) and event.message.startswith("old "))
+    ]
+
+
+async def test_an_app_on_the_previous_version_gets_the_old_welcome_and_command_answer() -> None:
+    sent = await greeted_and_answered(PROTOCOL_VERSION)
+
+    assert find_greeting_and_answer(sent) == [
+        Notice(message=f"old welcome {HELLO_ID}"),
+        Notice(message="old refused again"),
+    ]
+
+
+async def test_an_app_on_the_new_version_gets_the_welcome_and_command_answer_unchanged() -> None:
+    sent = await greeted_and_answered(NEW_VERSION)
+
+    [welcome, refused] = find_greeting_and_answer(sent)
+
+    assert isinstance(welcome, Welcome) and welcome.command_id == HELLO_ID
+    assert isinstance(refused, CommandRefused) and refused.command_id == "again"
+
+
+ENDED_TASK = TaskState(
+    id="t1", task=TaskSpec(prompt="Add a flag\n\nIt says how fast to go."), status="completed"
+)
+
+
+def list_prompts(event: Event) -> Event:
+    match event:
+        case Snapshot(tasks=tasks):
+            prompts = [(state.task.prompt, state.brief) for state in tasks]
+            return Notice(message=f"old snapshot {prompts}")
+        case _:
+            return event
+
+
+async def test_an_old_app_asking_for_brief_tasks_gets_the_old_form_of_the_brief_snapshot() -> None:
+    store = stored()
+    store.saved[0] = store.saved[0].model_copy(update={"tasks": (ENDED_TASK,)})
+    host = workspace(store)
+    parts = PlaneParts(
+        habitat=ROOMY_HABITAT,
+        protocol=ProtocolSupport(current_version=NEW_VERSION, convert=list_prompts),
+    )
+    plane = served(host, parts=parts)
+    connection = plane.connect()
+    hello = Hello(client="orbit-tests", protocol_version=PROTOCOL_VERSION, brief_tasks=True)
+    await connection.send(CommandEnvelope(command_id=HELLO_ID, payload=hello))
+    await connection.send(CommandEnvelope(command_id=ATTACH_ID, payload=attach_to(host, EARLIER)))
+    sent = [envelope.payload for envelope in taken(connection)]
+    await plane.close()
+
+    assert not any(isinstance(event, Snapshot) for event in sent)
+    assert Notice(message=f"old snapshot {[('Add a flag', True)]}") in sent
