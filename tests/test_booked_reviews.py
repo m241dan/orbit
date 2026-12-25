@@ -1,6 +1,5 @@
 import asyncio
 from collections.abc import Callable
-from datetime import timedelta
 
 import pytest
 
@@ -11,6 +10,7 @@ from orbit.agent.domain.reviews import BatchSnapshot, LaneSnapshot, PlannerSnaps
 from orbit.agent.domain.roles import Role, RoleTools
 from orbit.agent.domain.sessions import SessionRecord
 from orbit.agent.domain.triggers import Trigger
+from orbit.execution import ignore_awaited
 from orbit.protocol import (
     CODER,
     INTERNAL,
@@ -240,14 +240,11 @@ def auditing(
         review=True,
         roles=AUDITOR_IN[lane],
         triggers={AUDIT: AUDITOR_AUDITS, **triggers},
-        pause=LimitPause(sleep=no_wait),
+        pause=LimitPause(sleep=ignore_awaited),
     )
     if errors is not None:
         launcher.turn_errors = errors
     return session
-
-
-async def no_wait(duration: timedelta) -> None: ...
 
 
 def open_batches(events: list[Event]) -> list[int]:

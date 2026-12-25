@@ -63,6 +63,7 @@ from orbit.agent.domain.previous_version import ProtocolSupport
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.workspaces import LOCAL_ONLY, addressed_workspace, served_workspace
+from orbit.execution import ignore_awaited, ignore_change
 from orbit.execution.sleeping import Sleep, sleep_for
 from orbit.protocol import (
     HANDLED,
@@ -137,9 +138,6 @@ def _listed_roles(host: WorkspaceHost) -> list[tuple[str, Role, bool, bool]]:
     return [
         (name, role, name in personal, name not in unknown) for name, role in host.roles.items()
     ]
-
-
-async def _untold(entry: WorkspaceEntry) -> None: ...
 
 
 class _ControlEvents:
@@ -260,7 +258,7 @@ class ControlPlane:
         self._changing = asyncio.Lock()
         self._reservations = None if parts.mark is None else MarkReservations(parts.mark)
         self._seqs = Seqs(_last_seq(self._hosts.values(), parts.mark), self._reserve)
-        self._lobby = Connections(lambda: None, lambda: "")
+        self._lobby = Connections(ignore_change, lambda: "")
         self._events = _ControlEvents(self._seqs, self._everywhere, parts.telemetry)
         self._place = Place(self._events, self._events.stamp, self._lobby)
         self._usage = UsageMonitor(usage, self._events.put) if usage else None
@@ -601,7 +599,7 @@ class ControlPlane:
         self._start_background(host)
 
     async def _open_latest(self, host: WorkspaceHost) -> None:
-        host.catalog_changed = _untold
+        host.catalog_changed = ignore_awaited
         try:
             await host.open_latest()
         finally:

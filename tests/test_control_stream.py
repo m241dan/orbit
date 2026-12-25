@@ -21,6 +21,7 @@ from orbit.agent.domain.usage_totals import (
 )
 from orbit.agent.external.sqlite_store import SqliteStore
 from orbit.agent.external.workspace_registry import WorkspaceRegistry
+from orbit.execution import ignore_awaited, ignore_change
 from orbit.protocol import (
     CONTROL_PLANE_STREAM,
     INTERNAL,
@@ -53,7 +54,6 @@ from tests.agent_fakes import (
     board_of,
     claims_done,
     settled,
-    unheard,
 )
 from tests.connection_helpers import joined, say, taken
 from tests.plane_fakes import FakeSource, agent_workspace, idle, payloads, welcomed
@@ -650,7 +650,7 @@ def workspace_of(view: OwnView) -> WorkspaceHost:
 
 
 def charging(view: OwnView, host: WorkspaceHost) -> tuple[UsageAccounting, UsageRecorder]:
-    recorder = UsageRecorder(view.store, FakeHalt(), unheard, lambda: NOW)
+    recorder = UsageRecorder(view.store, FakeHalt(), ignore_awaited, lambda: NOW)
     recorder.recorded = host.usage_recorded
     books = FakeBooks()
     parts = AccountParts(
@@ -660,8 +660,8 @@ def charging(view: OwnView, host: WorkspaceHost) -> tuple[UsageAccounting, Usage
         recorder,
         view.workspace_id,
         lambda: "abc",
-        unheard,
-        lambda: None,
+        ignore_awaited,
+        ignore_change,
     )
     return UsageAccounting(parts), recorder
 
@@ -737,7 +737,7 @@ class FailingLedger:
 
 
 async def charge_and_save(view: OwnView, ledger: UsageLedger, halt: FakeHalt) -> None:
-    recorder = UsageRecorder(ledger, halt, unheard, lambda: NOW)
+    recorder = UsageRecorder(ledger, halt, ignore_awaited, lambda: NOW)
     recorder.record(view.workspace_id, "abc", None, TURN)
     await settled()
     await view.save(record("abc").model_copy(update={"spent": TURN}))
@@ -746,7 +746,7 @@ async def charge_and_save(view: OwnView, ledger: UsageLedger, halt: FakeHalt) ->
 
 async def reopen_and_fill(opener: Opener, workspace: Path) -> tuple[OwnView, list[UsageRow]]:
     view = await opener(workspace)
-    recorder = UsageRecorder(view.store, FakeHalt(), unheard, lambda: NOW)
+    recorder = UsageRecorder(view.store, FakeHalt(), ignore_awaited, lambda: NOW)
     filled: list[UsageRow] = []
     recorder.recorded = filled.append
     saved = await view.load("abc")
@@ -781,7 +781,7 @@ async def test_a_turn_pending_at_a_normal_close_counts_after_a_restart(
     open_store: Opener, workspace: Path
 ) -> None:
     view = await open_store(workspace)
-    recorder = UsageRecorder(view.store, FakeHalt(), unheard, lambda: NOW)
+    recorder = UsageRecorder(view.store, FakeHalt(), ignore_awaited, lambda: NOW)
     recorder.record(view.workspace_id, "abc", None, TURN)
     await recorder.close()
     await view.close()

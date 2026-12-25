@@ -62,6 +62,7 @@ from orbit.agent.domain.habitats import (
 )
 from orbit.agent.domain.run_images import choose_kept_images
 from orbit.agent.domain.verification import StepPassed, VerificationStep
+from orbit.execution import ignore_awaited
 from orbit.execution.cancelling import stop, waited_out
 from orbit.execution.sleeping import Sleep, sleep_for
 from orbit.protocol import Event, HabitatPhase, HabitatProgress
@@ -138,9 +139,6 @@ class BuildFailed:
     failure: str
 
 
-async def _ignore_break(record: HabitatRecord) -> None: ...
-
-
 class _PhaseFailed(Exception):
     def __init__(self, failure: str) -> None:
         super().__init__(failure)
@@ -194,7 +192,7 @@ class HabitatBuilder:
         self._queued_reason: str | None = None
         self._running = Background("habitat build", self._publish)
         self._turn = asyncio.Lock()
-        self.on_broken: Callable[[HabitatRecord], Awaitable[None]] = _ignore_break
+        self.on_broken: Callable[[HabitatRecord], Awaitable[None]] = ignore_awaited
 
     @property
     def activity(self) -> BuildActivity:

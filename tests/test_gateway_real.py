@@ -15,7 +15,8 @@ from orbit.agent.domain.runner_networks import (
     name_egress_network,
     name_run_network,
 )
-from orbit.agent.external.podman_runner import OutputStream, PodmanRunner, RunnerSettings
+from orbit.agent.external.podman_runner import PodmanRunner, RunnerSettings
+from orbit.execution import ignore_awaited
 from tests.gateway_images import PYTHON, write_gateway_context
 from tests.real_podman import TEST_LABEL, PodmanRun, build_env, needs_podman, remove_images
 
@@ -63,9 +64,6 @@ except OSError:
 """
 
 
-async def discard_output(stream: OutputStream, chunk: bytes) -> None: ...
-
-
 def podman(run: PodmanRun, *arguments: str) -> None:
     subprocess.run(
         [*run.podman, *arguments], env=build_env(run.home), capture_output=True, timeout=120
@@ -84,7 +82,7 @@ async def gateway_runner(
     builder = PodmanRunner(test_podman.podman, runner_id, [str(scratch_dir)])
     labels = {TEST_LABEL: test_podman.run_id}
     image = await builder.build(
-        BuildSpec(str(context), "Containerfile", None, labels), discard_output
+        BuildSpec(str(context), "Containerfile", None, labels), ignore_awaited
     )
     pool = IPv4Network(f"10.{random.randrange(214, 250)}.0.0/16")
     runner = PodmanRunner(

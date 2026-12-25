@@ -19,6 +19,7 @@ from orbit.agent.application.ports import (
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.verification import StepKilled, VerificationStep
 from orbit.agent.external.mcp_host import is_never_issued, list_every_tool
+from orbit.execution import ignore_awaited
 from orbit.protocol import (
     CODER,
     PLANNER,
@@ -63,7 +64,6 @@ from tests.agent_fakes import (
     session_for,
     settle,
     suggests,
-    unheard,
 )
 from tests.session_builders import on_claude, opened, saved, store_with, switching
 from tests.telemetry_helpers import Traced, is_child_of, read_attributes, traceparent_of
@@ -569,7 +569,7 @@ async def test_a_call_from_an_agent_whose_process_isnt_traced_is_under_the_span_
 
 async def test_a_call_with_a_token_orbit_doesnt_know_has_no_span() -> None:
     traced = Traced()
-    desk, _ = build_desk(unheard, telemetry=traced.telemetry)
+    desk, _ = build_desk(ignore_awaited, telemetry=traced.telemetry)
 
     class Target:
         async def handle(self, tool: str, arguments: dict[str, Any]) -> Reply:

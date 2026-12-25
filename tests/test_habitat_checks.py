@@ -34,9 +34,10 @@ from orbit.agent.domain.verification import (
     StepFailed,
     VerificationStep,
 )
+from orbit.execution import ignore_awaited
 from orbit.protocol import GIT_FAILED, AgentExited, ErrorOccurred, Event, TaskSpec, TurnEndReason
 from orbit.protocol.habitats import HABITAT_NOT_READY, word_work_refusal
-from tests.agent_fakes import FakeHost, FakeTree, build_desk, quiet_set_site, trace_as, unheard
+from tests.agent_fakes import FakeHost, FakeTree, build_desk, quiet_set_site, trace_as
 from tests.claim_fakes import Call, FakeLiveProcesses, FedLauncher, Feed, Watch, completion, started
 from tests.habitat_fakes import FakeBuildRuntime, FakeCheckouts, PlacedSteps, StepRun
 from tests.waiting import eventually
@@ -116,7 +117,7 @@ async def check(
     watch = Watch()
     host = FakeHost()
     desk, _ = build_desk(
-        unheard,
+        ignore_awaited,
         host=host,
         task_checks=CHECKS,
         launchers={CLAUDE: FedLauncher(host, plays, watch)},
@@ -124,9 +125,9 @@ async def check(
     )
     board = TaskBoard()
     task_id = board.add(TaskSpec(prompt="a"))
-    tasks = Tasks(board, unheard)
+    tasks = Tasks(board, ignore_awaited)
     verification = Verification(checked.steps, edits_nothing)
-    checker = verifier(verification, lambda: CHECKS, tasks, unheard, FakeTree())
+    checker = verifier(verification, lambda: CHECKS, tasks, ignore_awaited, FakeTree())
     site = ContainerSite(
         RunSite(checked.runtime, addresses=RunAddresses()),
         "w1",
@@ -138,9 +139,6 @@ async def check(
     run = watch.run = AgentRun(task_id, tasks, checker, desk)
     await asyncio.wait_for(run.run("base", CHECKOUT, place=RunPlace(CHECKOUT, CHECKOUT, ())), 10)
     return checked
-
-
-async def claims_at_once(call: Call, feed: Feed, habitat: Habitat) -> None: ...
 
 
 async def runs_lint(call: Call, feed: Feed, habitat: Habitat) -> None:
@@ -166,7 +164,7 @@ def described(spec: ContainerSpec) -> tuple[str, str, tuple[BindMount, ...]]:
 
 
 async def test_a_task_verified_with_two_steps_runs_each_in_a_fresh_container() -> None:
-    checked = await check(claims_at_once)
+    checked = await check(ignore_awaited)
 
     assert [described(spec) for spec in checked.specs()] == [overlay_from("sha256:a")] * 2
     assert checked.steps.runs == [
@@ -180,7 +178,9 @@ async def test_step_containers_have_4096_mb_unless_their_site_says_otherwise() -
     runtime, steps = FakeBuildRuntime(), PlacedSteps()
     board = TaskBoard()
     task_id = board.add(TaskSpec(prompt="a"))
-    verifier = Verifier(Verification(steps), lambda: CHECKS, Tasks(board, unheard), unheard)
+    verifier = Verifier(
+        Verification(steps), lambda: CHECKS, Tasks(board, ignore_awaited), ignore_awaited
+    )
     record = proven_on("sha256:a")
     for memory in (convert_megabytes(4096), None):
         run_site = RunSite(runtime, memory=memory, addresses=RunAddresses())
@@ -242,7 +242,9 @@ async def test_a_verification_no_run_asked_for_runs_from_the_habitats_digest_now
     habitat = Habitat(proven_on("sha256:a"))
     board = TaskBoard()
     task_id = board.add(TaskSpec(prompt="a"))
-    verifier = Verifier(Verification(steps), lambda: CHECKS, Tasks(board, unheard), unheard)
+    verifier = Verifier(
+        Verification(steps), lambda: CHECKS, Tasks(board, ignore_awaited), ignore_awaited
+    )
     verifier.images = StepImages(
         ContainerSite(
             RunSite(runtime, addresses=RunAddresses()),
@@ -414,7 +416,9 @@ async def test_a_verification_step_waits_for_its_containers_memory_and_runs_once
     memory = ContainerMemory(runtime.find_capacity)
     board = TaskBoard()
     task_id = board.add(TaskSpec(prompt="a"))
-    verifier = Verifier(Verification(steps), lambda: (LINT,), Tasks(board, unheard), unheard)
+    verifier = Verifier(
+        Verification(steps), lambda: (LINT,), Tasks(board, ignore_awaited), ignore_awaited
+    )
     record = proven_on("sha256:a")
     verifier.images = StepImages(
         ContainerSite(

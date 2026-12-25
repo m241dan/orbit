@@ -2,6 +2,7 @@ from orbit.agent.application.connection import Connections
 from orbit.agent.application.session_state import SessionStates, StateParts
 from orbit.agent.domain.activity import Activity
 from orbit.agent.domain.role_spend import RoleSpend
+from orbit.execution import ignore_change
 
 
 def states(
@@ -10,9 +11,9 @@ def states(
     parts = StateParts(
         lambda: "s1",
         lambda: activity[-1],
-        Connections(lambda: None, lambda: "s1"),
+        Connections(ignore_change, lambda: "s1"),
         lambda event: None,
-        lambda: None,
+        ignore_change,
         RoleSpend,
         lambda: (),
         lambda: waiting[-1],

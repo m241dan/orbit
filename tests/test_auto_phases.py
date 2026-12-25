@@ -1,5 +1,4 @@
 from dataclasses import dataclass, field, replace
-from datetime import timedelta
 
 from orbit.agent.application.autopilot import Autopilot
 from orbit.agent.application.limit_pause import LimitPause
@@ -15,6 +14,7 @@ from orbit.agent.domain.autopilot import (
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.runtimes import Failure
 from orbit.agent.domain.usage_limits import RuntimeStop
+from orbit.execution import ignore_awaited
 from orbit.protocol import (
     AUTO_DONE,
     AUTO_NOTHING_LANDED,
@@ -103,9 +103,6 @@ class Phases:
 
     def posted_ends(self) -> list[Event]:
         return [event for event in self.posted if isinstance(event, AutoEnded)]
-
-
-async def no_wait(duration: timedelta) -> None: ...
 
 
 def phases(
@@ -439,7 +436,7 @@ CARRIED_ON = carry_on_note(LIMITED)
 
 
 async def test_a_carry_on_with_no_drafts_holds_the_wake_up_until_its_turn_ends() -> None:
-    run = phases(pause=LimitPause(sleep=no_wait))
+    run = phases(pause=LimitPause(sleep=ignore_awaited))
     await run.end("1")
     await run.cut_off()
     assert await quiet_within(1.0)
@@ -453,7 +450,7 @@ async def test_a_carry_on_with_no_drafts_holds_the_wake_up_until_its_turn_ends()
 
 
 async def test_a_done_turn_carried_on_after_its_wait_ends_the_goal_once_its_drafts_end() -> None:
-    run = phases(pause=LimitPause(sleep=no_wait))
+    run = phases(pause=LimitPause(sleep=ignore_awaited))
     await run.end("1")
     await run.cut_off("2", done="Built.")
     assert await quiet_within(1.0)

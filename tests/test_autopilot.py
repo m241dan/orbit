@@ -17,6 +17,7 @@ from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.runtimes import CLAUDE, Failure
 from orbit.agent.domain.usage_limits import Outages, Paused, RuntimeStop, outage_delay
+from orbit.execution import ignore_change
 from orbit.protocol import (
     HANDLED,
     NOT_CONFIGURED,
@@ -119,7 +120,7 @@ class FakeCommands:
         if task_id in self.refused:
             raise self.refused[task_id]
         self.board.accept(task_id)
-        self.meanwhile.get(task_id, lambda: None)()
+        self.meanwhile.get(task_id, ignore_change)()
         return HANDLED
 
 

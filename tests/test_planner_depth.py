@@ -11,6 +11,7 @@ from orbit.agent.domain.roles import Role, word_depth_note
 from orbit.agent.domain.sessions import SavedConversation, SessionRecord
 from orbit.agent.domain.verification import steps_note
 from orbit.agent.external.built_in_roles import read_planner_depths
+from orbit.execution import ignore_awaited
 from orbit.protocol import (
     NOT_ACTIVE,
     PLANNER,
@@ -50,7 +51,6 @@ from tests.agent_fakes import (
     send,
     session_for,
     snapshot_of,
-    unheard,
     until_idle,
 )
 from tests.attach_fakes import outcome, snapshot_in, stored, viewing, workspace
@@ -139,7 +139,7 @@ async def test_a_coder_is_told_no_depth() -> None:
 
 
 async def test_a_reviewer_is_told_no_depth() -> None:
-    desk, _ = build_desk(unheard, planner_depths=DEPTHS)
+    desk, _ = build_desk(ignore_awaited, planner_depths=DEPTHS)
     reviewer = desk.open(Unanswered(), REVIEWER, "1")
     launch = await desk.launch(reviewer, "Review.", Settings(), ".")
     await desk.stop()

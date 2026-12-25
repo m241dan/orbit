@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 
 from orbit.agent.domain.server import ServerSettings
 from orbit.agent.external.control_plane import Connectable, ControlPlaneServer, Say
+from orbit.execution import ignore_change
 from orbit.protocol import TaskSpec
 
 TOKEN = "the-token"
@@ -34,17 +35,13 @@ def the_token() -> str:
     return TOKEN
 
 
-def quiet(line: str) -> None:
-    pass
-
-
 @asynccontextmanager
 async def serving_plane(
     plane: Connectable,
     close: Closer,
     settings: ServerSettings = LOOPBACK,
     token: Tokens = the_token,
-    say: Say = quiet,
+    say: Say = ignore_change,
 ) -> AsyncIterator[tuple[str, ControlPlaneServer]]:
     server = ControlPlaneServer(plane, token, settings, say)
     url = await server.start()

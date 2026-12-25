@@ -23,6 +23,7 @@ from orbit.agent.external.moved_dirs import (
     remove_moved_aside,
 )
 from orbit.agent.external.pinned_config import write_pinned_env
+from orbit.execution import ignore_awaited
 from orbit.execution.cancelling import waited_out
 from orbit.wording import word_error, word_os_error
 
@@ -271,14 +272,11 @@ async def _build(mirror: Path, target: Path, commit: str, branch: str | None) ->
 
 async def _build_empty(target: Path) -> None:
     try:
-        await build_in_place(target, _leave_empty)
+        await build_in_place(target, ignore_awaited)
     except BuildingDirFailed as error:
         raise TreeFailed(f"Couldn't make {target.parent}: {word_os_error(error.error)}") from error
     except OSError as error:
         raise TreeFailed(f"Couldn't make the workroom {target}: {word_os_error(error)}") from error
-
-
-async def _leave_empty(building: Path) -> None: ...
 
 
 async def _clone(mirror: Path, target: Path, commit: str, branch: str | None) -> None:

@@ -16,6 +16,7 @@ from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habi
 from orbit.agent.domain.pairs import Contract, PeerMessage, TaskPair, TaskRef, VersionedPair
 from orbit.agent.domain.storage_halt import StorageErrorKind
 from orbit.agent.domain.tools import CHECK_PEER, REVISE_CONTRACT, SEND_TO_PEER
+from orbit.execution import ignore_change
 from orbit.execution.sleeping import Sleep, sleep_for
 from orbit.protocol import (
     PLANNER,
@@ -303,7 +304,7 @@ PROPOSAL: dict[str, Any] = {
 
 
 def proposes(
-    replies: list[Reply], then: Callable[[], None] = lambda: None, **changes: Any
+    replies: list[Reply], then: Callable[[], None] = ignore_change, **changes: Any
 ) -> Script:
     async def turn(call: Call) -> Any:
         replies.append(await call("propose_paired_task", **{**PROPOSAL, **changes}))

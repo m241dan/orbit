@@ -10,6 +10,7 @@ from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.ownership import OWNED_NOTE, queued_dropped_note
 from orbit.agent.domain.reviews import SuperReviewCount
 from orbit.agent.domain.storage_halt import FailedWrite
+from orbit.execution import ignore_awaited
 from orbit.protocol import (
     BUSY,
     CODER,
@@ -70,7 +71,6 @@ from tests.agent_fakes import (
     switcher_of,
     tasks_of,
     turns_of,
-    unheard,
     verified,
 )
 from tests.attach_fakes import EARLIER, stored
@@ -405,7 +405,7 @@ async def offered_takeover(
 async def test_a_takeover_tries_the_lock_every_five_seconds() -> None:
     naps = Naps()
     lock = FakeLock()
-    takeover = Takeover(True, lock, unheard, sleep=naps.sleep)
+    takeover = Takeover(True, lock, ignore_awaited, sleep=naps.sleep)
     takeover.start()
     await eventually(lambda: lock.tries >= 3, poll=0)
     await takeover.close()
@@ -446,7 +446,7 @@ async def test_a_takeover_declined_stays_read_only() -> None:
 
 async def test_a_takeover_without_an_owner_is_not_read_only_and_never_tries_the_lock() -> None:
     lock = FakeLock(free=True)
-    takeover = Takeover(False, lock, unheard, sleep=Naps().sleep)
+    takeover = Takeover(False, lock, ignore_awaited, sleep=Naps().sleep)
     takeover.start()
     await quiet_within(0.05)
     assert not takeover.read_only and lock.tries == 0

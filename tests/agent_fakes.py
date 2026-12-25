@@ -80,11 +80,11 @@ from orbit.agent.application.review_trace import ReviewTracing
 from orbit.agent.application.run_mounts import RunMounts, RunPlace
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.schedules import ScheduleClock, Schedules
-from orbit.agent.application.set_runs import SetResult, SetRuns, SetSite
+from orbit.agent.application.set_runs import SetRuns, SetSite
 from orbit.agent.application.storage_halt import HaltHooks, Retry, StorageHalt
 from orbit.agent.application.switcher import SessionSwitcher
 from orbit.agent.application.task_trace import TaskTracing
-from orbit.agent.application.tasks import Tasks, unchanged
+from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.tool_proxy import McpProxying
 from orbit.agent.application.triggers import TriggerEngine, TriggerHooks
 from orbit.agent.application.turn_containers import TurnContainers
@@ -94,7 +94,7 @@ from orbit.agent.application.work_lane import Beside, WorkLane
 from orbit.agent.application.work_turns import WorkParts, WorkTurns
 from orbit.agent.application.workspace_host import UNREGISTERED_WORKSPACE, HostParts, WorkspaceHost
 from orbit.agent.domain.agent_task import Limits
-from orbit.agent.domain.autopilot import NO_AUTO, AutoState, EndedTurn
+from orbit.agent.domain.autopilot import NO_AUTO, AutoState
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.checks import ConfiguredChecks, Setup
 from orbit.agent.domain.commits import Commit
@@ -173,7 +173,7 @@ from orbit.agent.external.mcp_host import is_never_issued, list_every_tool
 from orbit.agent.external.pypdf_reader import PypdfReader
 from orbit.agent.external.runtimes import list_runtime_names
 from orbit.agent.external.sqlite_log import ROLE_SCAN_ROWS
-from orbit.execution import ignore_change
+from orbit.execution import ignore_awaited, ignore_change
 from orbit.protocol import (
     AGENT_FAILED,
     BUILT_IN_ROLE_NAMES,
@@ -719,10 +719,7 @@ class FakeFallback:
         self.files.pop(session_id, None)
 
 
-def ignore_failure(error: StoreFailed) -> None: ...
-
-
-def catch_overflow(fallback: Fallback | None = None, failed: Failed = ignore_failure) -> Overflow:
+def catch_overflow(fallback: Fallback | None = None, failed: Failed = ignore_change) -> Overflow:
     return Overflow(FakeFallback() if fallback is None else fallback, failed)
 
 
@@ -1398,12 +1395,8 @@ async def find_nothing_parked() -> Sequence[str]:
     return ()
 
 
-def kick_no_lane(role: str) -> None: ...
-def run_no_checks(checks: str, trigger: str) -> None: ...
-
-
 def triggers_for(desk: AgentDesk, tasks: Tasks) -> TriggerEngine:
-    return TriggerEngine(desk, tasks, TriggerHooks(kick_no_lane, run_no_checks))
+    return TriggerEngine(desk, tasks, TriggerHooks(ignore_change, ignore_change))
 
 
 def name_planners_lane() -> tuple[BusyLane, ...]:
@@ -1424,29 +1417,22 @@ class Unpausable:
     def heard_from(self, runtime: str) -> None: ...
 
 
-async def wake_nothing() -> None: ...
-
-
 def review_hooks_for(desk: AgentDesk, tasks: Tasks, **given: Any) -> ReviewHooks:
     """How a review lane a test builds itself reaches its session: the :class:`ReviewHooks` fields
     ``given``, and for the rest stand-ins that do nothing, pause nothing and find every role
     ready."""
     made: dict[str, Any] = {
-        "wake_work": wake_nothing,
-        "changed": wake_nothing,
+        "wake_work": ignore_awaited,
+        "changed": ignore_awaited,
         "gate": OPEN_GATE,
         "tracing": trace_as(ReviewTracing),
         "paused": lambda: None,
-        "post": ignore_event,
+        "post": ignore_change,
         "pauses": Unpausable(),
         "triggers": triggers_for(desk, tasks),
         "ready": lambda role: True,
     }
     return ReviewHooks(**{**made, **given})
-
-
-def ignore_event(event: Event) -> None: ...
-async def ask_no_builder(need: str) -> None: ...
 
 
 def trace_as[T](kind: type[T], telemetry: Telemetry | None = None) -> T:
@@ -1461,21 +1447,18 @@ async def divert_nothing() -> tuple[Sequence[EventEnvelope], str | None]:
     return (), None
 
 
-async def retry_nothing() -> None: ...
-
-
 def halt_for(publish: Callable[[Event], Awaitable[None]], **given: Any) -> StorageHalt:
     """A session's halt publishing with ``publish``, its :class:`HaltHooks` fields ``given`` and for
     the rest diverting nothing, stopping no work and retrying nothing."""
     made: dict[str, Any] = {
         "divert": divert_nothing,
-        "stop_work": wake_nothing,
-        "retry": retry_nothing,
+        "stop_work": ignore_awaited,
+        "retry": ignore_awaited,
     }
     return StorageHalt(publish, HaltHooks(**{**made, **given}))
 
 
-def seat_hooks_for(save: Callable[[], Awaitable[None]] = wake_nothing, **given: Any) -> SeatHooks:
+def seat_hooks_for(save: Callable[[], Awaitable[None]] = ignore_awaited, **given: Any) -> SeatHooks:
     """What a conversational role's seat asks of a session that saves with ``save``: the
     :class:`SeatHooks` fields ``given``, and for the rest stand-ins that are never halted, refuse no
     turn and do nothing."""
@@ -1487,17 +1470,13 @@ def seat_hooks_for(save: Callable[[], Awaitable[None]] = wake_nothing, **given: 
         "tracing": trace_as(PlannerTracing),
         "settings": lambda role: Settings(),
         "halted": lambda: False,
-        "ended": ignore_ended_turn,
+        "ended": ignore_awaited,
     }
     return SeatHooks(**{**made, **given})
 
 
-async def ignore_ended_turn(turn: EndedTurn) -> None: ...
-def ignore_note(note: str) -> None: ...
-
-
 def waits_for() -> HabitatWaits:
-    return HabitatWaits(WaitParts(lambda: None, ignore_event, unchanged, ask_no_builder))
+    return HabitatWaits(WaitParts(ignore_change, ignore_change, ignore_awaited, ignore_awaited))
 
 
 def beside_for(desk: AgentDesk, tasks: Tasks, **given: Any) -> Beside:
@@ -1510,7 +1489,7 @@ def beside_for(desk: AgentDesk, tasks: Tasks, **given: Any) -> Beside:
         "coders": CoderSeat(lambda: slots, WORKSPACE, lambda: "session-1"),
         "tracing": trace_as(TaskTracing),
         "records": RecordMoves(
-            tasks, FakeStore(), FakeHalt(), MoveHooks(list_no_files, desk.publish, ignore_note)
+            tasks, FakeStore(), FakeHalt(), MoveHooks(list_no_files, desk.publish, ignore_change)
         ),
         "elsewhere": frozenset(),
         "disabled": frozenset(),
@@ -1518,7 +1497,7 @@ def beside_for(desk: AgentDesk, tasks: Tasks, **given: Any) -> Beside:
         "triggers": triggers_for(desk, tasks),
         "sets": None,
         "holds": None,
-        "save": unchanged,
+        "save": ignore_awaited,
         "habitats": None,
         "waits": waits_for(),
         "ready": lambda role: True,
@@ -1532,7 +1511,7 @@ def work_parts_for(work: WorkLane, tasks: Tasks, desk: AgentDesk, **given: Any) 
     and leave the gate open."""
     made: dict[str, Any] = {
         "lanes": lanes_for(),
-        "post": ignore_event,
+        "post": ignore_change,
         "gate": OPEN_GATE,
         "usage": lambda: None,
         "paused_changed": ignore_change,
@@ -2264,11 +2243,8 @@ def no_steps() -> Checking:
     return checking((), Steps())
 
 
-async def unheard(event: Event) -> None: ...
-
-
 def stepless(tasks: Tasks) -> Verifier:
-    return verifier_of(no_steps(), tasks, unheard)
+    return verifier_of(no_steps(), tasks, ignore_awaited)
 
 
 def verifier_of(checking: Checking, tasks: Tasks, publish: Publish) -> Verifier:
@@ -2560,9 +2536,6 @@ def logged_with_traceback(
     )
 
 
-async def hear_no_result(result: SetResult) -> None: ...
-
-
 async def queue_no_task(outcome: SetOutcome) -> bool:
     return False
 
@@ -2571,7 +2544,7 @@ def quiet_set_site(
     tree: CoderTree, run_step: StepRunner, publish: Publish, images: StepImages
 ) -> SetSite:
     return SetSite(
-        tree, run_step, publish, lambda: False, hear_no_result, queue_no_task, UNCAPPED, images
+        tree, run_step, publish, lambda: False, ignore_awaited, queue_no_task, UNCAPPED, images
     )
 
 

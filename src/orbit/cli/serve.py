@@ -61,6 +61,7 @@ from orbit.cli.options import (
 from orbit.cli.runtimes import given_runtime
 from orbit.cli.served import Added, serve_workspaces
 from orbit.cli.telemetry import find_agent_collector, run_telemetry
+from orbit.execution import ignore_awaited
 from orbit.profiling import profiled
 from orbit.protocol import looks_like_url
 from orbit.telemetry import TelemetryRun
@@ -320,14 +321,11 @@ async def _served(parts: _ServeParts, profile: Path | None) -> None:
             url = await server.start()
         except BaseException:
             try:
-                await server.stop(_nothing)
+                await server.stop(ignore_awaited)
             finally:
                 await plane.close()
             raise
         await _until_stopped(plane, server, parts, url)
-
-
-async def _nothing() -> None: ...
 
 
 async def _until_stopped(

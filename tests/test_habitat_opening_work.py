@@ -12,6 +12,7 @@ from orbit.agent.domain.refusals import STOPPING
 from orbit.agent.domain.reviews import SuperReviewCount
 from orbit.agent.domain.run_images import DetectionPhase
 from orbit.agent.domain.storage_halt import FailedWrite
+from orbit.execution import ignore_awaited
 from orbit.protocol import (
     INVALID,
     QUEUED_UNTIL_OWNED,
@@ -43,7 +44,6 @@ from tests.agent_fakes import (
     send,
     session_for,
     track_dockerfile,
-    unheard,
 )
 from tests.local_runtime import LocalRuntime
 from tests.loop_quiet import quiet_within
@@ -250,7 +250,9 @@ async def test_taking_over_as_the_session_closes_waits_for_no_detection() -> Non
 
 
 async def test_the_wait_for_the_first_detection_ends_once_it_has_run() -> None:
-    detection = HabitatDetection(DetectionParts("w1", None, FakeTree(), FakeStore(), unheard))
+    detection = HabitatDetection(
+        DetectionParts("w1", None, FakeTree(), FakeStore(), ignore_awaited)
+    )
     waiting = asyncio.ensure_future(detection.wait_detected())
     await asyncio.sleep(0)
     pending = not waiting.done()
@@ -261,7 +263,9 @@ async def test_the_wait_for_the_first_detection_ends_once_it_has_run() -> None:
 
 
 async def test_the_wait_for_the_first_detection_ends_when_told_to_stop_waiting() -> None:
-    detection = HabitatDetection(DetectionParts("w1", None, FakeTree(), FakeStore(), unheard))
+    detection = HabitatDetection(
+        DetectionParts("w1", None, FakeTree(), FakeStore(), ignore_awaited)
+    )
     waiting = asyncio.ensure_future(detection.wait_detected())
     detection.stop_waiting()
     await asyncio.wait_for(waiting, 5)
@@ -270,13 +274,17 @@ async def test_the_wait_for_the_first_detection_ends_when_told_to_stop_waiting()
 
 
 def test_a_detection_not_started_is_in_no_phase_yet() -> None:
-    detection = HabitatDetection(DetectionParts("w1", None, FakeTree(), FakeStore(), unheard))
+    detection = HabitatDetection(
+        DetectionParts("w1", None, FakeTree(), FakeStore(), ignore_awaited)
+    )
 
     assert detection.phase is DetectionPhase.NOT_STARTED
 
 
 async def test_the_detection_moves_from_not_started_to_detecting_to_detected() -> None:
-    detection = HabitatDetection(DetectionParts("w1", None, FakeTree(), FakeStore(), unheard))
+    detection = HabitatDetection(
+        DetectionParts("w1", None, FakeTree(), FakeStore(), ignore_awaited)
+    )
     started = detection.start()
     during = detection.phase
     await detection.detect()
@@ -286,7 +294,9 @@ async def test_the_detection_moves_from_not_started_to_detecting_to_detected() -
 
 
 def test_a_detection_starts_only_once() -> None:
-    detection = HabitatDetection(DetectionParts("w1", None, FakeTree(), FakeStore(), unheard))
+    detection = HabitatDetection(
+        DetectionParts("w1", None, FakeTree(), FakeStore(), ignore_awaited)
+    )
     first = detection.start()
     again = detection.start()
 
@@ -294,7 +304,9 @@ def test_a_detection_starts_only_once() -> None:
 
 
 def test_a_detection_told_to_stop_waiting_is_detected() -> None:
-    detection = HabitatDetection(DetectionParts("w1", None, FakeTree(), FakeStore(), unheard))
+    detection = HabitatDetection(
+        DetectionParts("w1", None, FakeTree(), FakeStore(), ignore_awaited)
+    )
     detection.start()
     detection.stop_waiting()
 
@@ -303,7 +315,7 @@ def test_a_detection_told_to_stop_waiting_is_detected() -> None:
 
 async def test_a_detection_that_fails_is_detected_and_starts_no_more() -> None:
     detection = HabitatDetection(
-        DetectionParts("w1", None, unlistable_tree(), FakeStore(), unheard)
+        DetectionParts("w1", None, unlistable_tree(), FakeStore(), ignore_awaited)
     )
     detection.start()
     await detection.detect()
@@ -331,7 +343,7 @@ async def wait_through_detection(detection: HabitatDetection) -> None:
 
 async def test_the_wait_for_the_first_detection_ends_when_the_tree_fails() -> None:
     detection = HabitatDetection(
-        DetectionParts("w1", None, unlistable_tree(), FakeStore(), unheard)
+        DetectionParts("w1", None, unlistable_tree(), FakeStore(), ignore_awaited)
     )
 
     await wait_through_detection(detection)
@@ -340,7 +352,9 @@ async def test_the_wait_for_the_first_detection_ends_when_the_tree_fails() -> No
 
 
 async def test_the_wait_for_the_first_detection_ends_when_the_store_fails() -> None:
-    detection = HabitatDetection(DetectionParts("w1", None, FakeTree(), UnloadableStore(), unheard))
+    detection = HabitatDetection(
+        DetectionParts("w1", None, FakeTree(), UnloadableStore(), ignore_awaited)
+    )
 
     await wait_through_detection(detection)
 

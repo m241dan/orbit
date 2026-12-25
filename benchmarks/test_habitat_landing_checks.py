@@ -13,7 +13,7 @@ from orbit.agent.application.habitat_rebuilds import HabitatRebuilds, RebuildPar
 from orbit.agent.application.landing import Lander
 from orbit.agent.domain.habitats import HabitatOrigin, ProvenBuild, prove, start_habitat
 from orbit.agent.external.git_tree import GitCoderTree
-from orbit.protocol import Event
+from orbit.execution import ignore_awaited, ignore_change
 
 FILES = 20_000
 CHANGED = 5
@@ -53,28 +53,23 @@ class _LandedTree(GitCoderTree):
         return await self.base_commit()
 
 
-def _unused(*args: Any) -> None: ...
-
-
 class _NoStore:
     async def save_habitat(self, record: object) -> None: ...
 
 
 _STORE: Any = _NoStore()
-
-
-async def _ignored(event: Event) -> None: ...
+_UNUSED: Any = ignore_change
 
 
 async def _rebuilds(tree: GitCoderTree, built_at: str) -> tuple[HabitatRebuilds, HabitatDetection]:
-    detection = HabitatDetection(DetectionParts("w1", None, tree, _STORE, _ignored))
+    detection = HabitatDetection(DetectionParts("w1", None, tree, _STORE, ignore_awaited))
     record = start_habitat("w1", HabitatOrigin("repository", "Dockerfile", None), ())
     inputs = {path: "proven" for path in INPUTS}
     await detection.change(
         prove(record, ProvenBuild("habitat", "slice", built_at, inputs, ()), NOW)
     )
-    site = BuilderSite(_unused, "tools", _unused, "/mirror", tree, _unused, _unused)
-    parts = BuilderParts("w1", site, detection, None, tuple, _STORE, _unused, lambda: NOW)
+    site = BuilderSite(_UNUSED, "tools", _UNUSED, "/mirror", tree, _UNUSED, _UNUSED)
+    parts = BuilderParts("w1", site, detection, None, tuple, _STORE, ignore_change, lambda: NOW)
     return HabitatRebuilds(RebuildParts(detection, HabitatBuilder(parts), tree, None)), detection
 
 
@@ -89,7 +84,7 @@ def test_checking_a_landing_in_a_large_repository(
     before, _ = _repository(tmp_path)
     tree = _LandedTree(str(tmp_path))
     rebuilds, detection = asyncio.run(_rebuilds(tree, before))
-    lander = Lander(tree, None, _ignored, rebuilds.refuse_changes)
+    lander = Lander(tree, None, ignore_awaited, rebuilds.refuse_changes)
 
     benchmark(lambda: asyncio.run(_check_landing(lander, rebuilds, before)))
 

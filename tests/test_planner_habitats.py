@@ -13,14 +13,9 @@ from orbit.agent.domain.mounts import UPLOADS_TARGET, Mount
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.uploads import AttachedPath
 from orbit.agent.external.file_uploads import make_uploads
+from orbit.execution import ignore_awaited
 from orbit.protocol import PLANNER, Settings
-from tests.agent_fakes import (
-    ROLES,
-    ScriptedLauncher,
-    build_desk,
-    chats,
-    unheard,
-)
+from tests.agent_fakes import ROLES, ScriptedLauncher, build_desk, chats
 from tests.habitat_fakes import FakeCheckouts
 
 ARCHITECT = "architect"
@@ -55,10 +50,10 @@ def chat_with_habitats(
 ) -> tuple[PlannerChat, ScriptedLauncher, RecordingMounts]:
     mounts = RecordingMounts(lambda: make_uploads(str(root)))
     desk, launcher = build_desk(
-        unheard, roles=ROLES_WITH_ARCHITECT, root=str(root), mounts=mounts, **options
+        ignore_awaited, roles=ROLES_WITH_ARCHITECT, root=str(root), mounts=mounts, **options
     )
     launcher.planner_turns = [chats] * turns
-    chat = PlannerChat(desk, Tasks(TaskBoard(), unheard), lambda: (), role)
+    chat = PlannerChat(desk, Tasks(TaskBoard(), ignore_awaited), lambda: (), role)
     return chat, launcher, mounts
 
 

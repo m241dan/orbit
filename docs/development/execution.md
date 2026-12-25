@@ -19,11 +19,17 @@ default for a sync callback no one watches, whatever it's told, such as `Slots`'
 verifier, `UsageRecorder.recorded`, `WorkspaceHost`'s `owned` and `usage_recorded`, pair
 landings' `KeyedJobs`, a served workspace's clone progress, the outbox's `deliver` and
 `reserve`, the planner seat's `placed` and `freed`, `TaskPairs.ask_planner`, `NewSessions.forget`,
-the session state's `idle`, the lane runner's `check` and the bootstrap's build lines. Contracts in
-`tests/test_contracts.py` fail on a `Callable[[], None]` defaulted to `lambda: None` instead, and
-on a module-level sync function in `src` returning `None` whose body is only `...` or `pass`, a
-private copy of the no-op; `desk`'s `_find_no_refusal`, whose `None` answers "no refusal", is
-listed as allowed with that reason.
+the session state's `idle`, the lane runner's `check` and the bootstrap's build lines. Its async
+twin, `ignore_awaited`, takes any arguments too and returns `None` at once: the one stand-in for
+an awaited callback no one watches, such as the habitat builder's `on_broken`, the habitat
+detection's `watch`, the habitat waits' `resume`, `WorkspaceHost.catalog_changed`, the planner
+seat's `answered`, `Tasks`' `changed`, an outcome's `cleanup`, the keeper's `catch_up` and a task
+pair's `write_contract`. Contracts in `tests/test_contracts.py`, over `src`, `tests` and
+`benchmarks`, fail on a `Callable[[], None]` defaulted to `lambda: None` or a `lambda: None`
+passed as any call's argument, and on a module-level function, sync or async, returning `None`
+whose body is only `...` or `pass`, a private copy of a no-op; `desk`'s `_find_no_refusal`, whose
+`None` answers "no refusal", and `tests/test_profiling.py`'s `backend_work`, which a profile is
+read for by name, are listed as allowed with their reasons.
 
 - `cancelling`: `cancelling()`, whether the task running now is being cancelled; `stop(task)`,
   which cancels a task and waits for it to end, a cancellation meant for the caller going on;

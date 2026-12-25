@@ -15,6 +15,7 @@ from orbit.agent.domain.habitat_proposals import (
     ProposalVerdict,
 )
 from orbit.agent.domain.trees import NotTaken
+from orbit.execution import ignore_awaited
 from orbit.protocol import (
     CODER,
     HABITAT_BUILDER,
@@ -23,7 +24,7 @@ from orbit.protocol import (
     TaskSpec,
     TurnEndReason,
 )
-from tests.agent_fakes import ROLES, RUN_PLACE, Call, Script, build_desk, unheard
+from tests.agent_fakes import ROLES, RUN_PLACE, Call, Script, build_desk
 
 PROPOSAL: dict[str, Any] = {
     "dockerfile_path": "Containerfile",
@@ -184,7 +185,7 @@ async def started(
 
 async def test_a_proposal_left_queued_when_the_run_is_killed_is_answered_cancelled() -> None:
     take = GatedTake()
-    run, running = await started(take, unheard)
+    run, running = await started(take, ignore_awaited)
     call = asyncio.ensure_future(run.handle("propose_habitat", PROPOSAL))
     running.cancel()
 
@@ -229,9 +230,9 @@ async def test_a_proposal_whose_call_is_cancelled_is_still_taken_and_lands() -> 
 
     tasks = TaskBoard()
     task_id = tasks.add(TaskSpec(prompt="Write the habitat.", role=HABITAT_BUILDER))
-    desk, _ = build_desk(unheard, proposes_then_disconnects)
+    desk, _ = build_desk(ignore_awaited, proposes_then_disconnects)
     desk.take_proposal = take
-    run = AgentRun(task_id, Tasks(tasks, unheard), None, desk)
+    run = AgentRun(task_id, Tasks(tasks, ignore_awaited), None, desk)
     outcome = await asyncio.wait_for(run.run(NotTaken(), ".", place=RUN_PLACE), 5)
 
     assert [taken.proposal for taken in take.taken] == [run.proposal]
@@ -240,7 +241,7 @@ async def test_a_proposal_whose_call_is_cancelled_is_still_taken_and_lands() -> 
 
 async def test_a_second_proposal_while_the_first_is_held_is_refused_and_not_taken() -> None:
     take = GatedTake()
-    run, running = await started(take, unheard)
+    run, running = await started(take, ignore_awaited)
     first = asyncio.ensure_future(run.handle("propose_habitat", PROPOSAL))
     await asyncio.wait_for(take.entered.wait(), 5)
 

@@ -26,16 +26,9 @@ from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.step_images import DigestSteps
 from orbit.agent.domain.trees import NotTaken
 from orbit.agent.domain.verification import CheckSet, StepOutcome, VerificationStep
+from orbit.execution import ignore_awaited, ignore_change
 from orbit.protocol import TaskSpec, TurnEndReason
-from tests.agent_fakes import (
-    FakeHost,
-    FakeStore,
-    FakeTree,
-    build_desk,
-    quiet_set_site,
-    trace_as,
-    unheard,
-)
+from tests.agent_fakes import FakeHost, FakeStore, FakeTree, build_desk, quiet_set_site, trace_as
 from tests.claim_fakes import Call, FedLauncher, Feed, Watch, completion
 from tests.habitat_fakes import (
     SLICE_ID,
@@ -97,7 +90,7 @@ async def edits_nothing(root: str) -> str:
 
 async def proven_builder(runtime: FakeBuildRuntime, held: HeldImages) -> HabitatBuilder:
     tree = tree_tracking(*TRACKED)
-    detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), unheard))
+    detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), ignore_awaited))
     await detection.detect()
     checkouts = NumberedCheckouts(FakeCheckouts(), "w1")
     run_site = RunSite(runtime, held, addresses=RunAddresses())
@@ -147,15 +140,15 @@ def task_run(steps: PlacedSteps, site: ContainerSite) -> AgentRun:
     watch = Watch()
     host = FakeHost()
     desk, _ = build_desk(
-        unheard,
+        ignore_awaited,
         host=host,
         task_checks=CHECKS,
         launchers={CLAUDE: FedLauncher(host, plays, watch)},
     )
     board = TaskBoard()
     task_id = board.add(TaskSpec(prompt="a"))
-    tasks = Tasks(board, unheard)
-    verifier = Verifier(Verification(steps, edits_nothing), lambda: CHECKS, tasks, unheard)
+    tasks = Tasks(board, ignore_awaited)
+    verifier = Verifier(Verification(steps, edits_nothing), lambda: CHECKS, tasks, ignore_awaited)
     verifier.images = StepImages(site)
     run = watch.run = AgentRun(task_id, tasks, verifier, desk)
     return run
@@ -217,7 +210,10 @@ def unclaimed_check(steps: PlacedSteps, site: ContainerSite) -> asyncio.Future[o
     board = TaskBoard()
     task_id = board.add(TaskSpec(prompt="a"))
     verifier = Verifier(
-        Verification(steps, edits_nothing), lambda: CHECKS, Tasks(board, unheard), unheard
+        Verification(steps, edits_nothing),
+        lambda: CHECKS,
+        Tasks(board, ignore_awaited),
+        ignore_awaited,
     )
     verifier.images = StepImages(site)
     return asyncio.ensure_future(verifier.check(task_id, NotTaken(), CHECKOUT))
@@ -255,7 +251,7 @@ async def test_a_recheck_keeps_its_slice_as_a_rebuild_between_its_steps_supersed
 def set_runs_at(site: ContainerSite, steps: PlacedSteps) -> SetRuns:
     tree = FakeTree()
     tree.setup = Setup(command=("uv", "sync"))
-    set_site = quiet_set_site(tree, steps, unheard, StepImages(site))
+    set_site = quiet_set_site(tree, steps, ignore_awaited, StepImages(site))
     return SetRuns((CheckSet("slow", CHECKS),), set_site, trace_as(SetTracing))
 
 
@@ -290,7 +286,7 @@ def test_steps_run_from_a_digest_hold_it_at_their_site() -> None:
             RunSite(FakeBuildRuntime(), held, addresses=RunAddresses()),
             "w1",
             MIRROR,
-            lambda: None,
+            ignore_change,
             FakeCheckouts(),
         )
     )

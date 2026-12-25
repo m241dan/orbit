@@ -20,6 +20,7 @@ from orbit.agent.domain.role_spend import RoleSpend
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.skills import SkillMapping
 from orbit.agent.domain.verification import StepProgress
+from orbit.execution import ignore_change
 from orbit.protocol import (
     BUGS_REVIEWER,
     CODER,
@@ -199,7 +200,7 @@ class Held:
     settings: SessionSettings = field(default_factory=lambda: SessionSettings(Settings()))
     transcript: Transcript = field(default_factory=Transcript)
     read: list[str] = field(default_factory=list)
-    while_read: Callable[[], None] = lambda: None
+    while_read: Callable[[], None] = ignore_change
     workspace: str | None = None
     read_only: bool = False
     managed: bool = False

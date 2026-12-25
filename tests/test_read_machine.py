@@ -2,6 +2,7 @@ from collections.abc import Callable
 
 from orbit.agent.domain.machine import Bytes, Machine
 from orbit.agent.external.machine import read_machine
+from orbit.execution import ignore_change
 
 PAGES = {"SC_PHYS_PAGES": 2_000_000, "SC_PAGE_SIZE": 4096}
 
@@ -83,7 +84,7 @@ def test_with_an_empty_affinity_it_counts_the_cpus() -> None:
 
 
 def test_with_everything_failing_it_knows_nothing() -> None:
-    assert read_machine(failing, lambda: None, refusing) == Machine()
+    assert read_machine(failing, ignore_change, refusing) == Machine()
 
 
 def test_with_nothing_to_call_it_knows_nothing() -> None:

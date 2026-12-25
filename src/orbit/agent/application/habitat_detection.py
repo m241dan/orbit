@@ -7,6 +7,7 @@ from orbit.agent.domain.habitat_inputs import find_habitat_inputs
 from orbit.agent.domain.habitat_settings import HabitatConfig
 from orbit.agent.domain.habitats import HabitatRecord, detect_habitat, show_habitat
 from orbit.agent.domain.run_images import DetectionPhase
+from orbit.execution import ignore_awaited
 from orbit.protocol import HabitatAwaiting, HabitatChanged
 from orbit.tracing import AttributeKey, NoTelemetry, Span, SpanName, Telemetry, no_span
 
@@ -35,9 +36,6 @@ def _show_none(_: HabitatRecord) -> HabitatAwaiting | None:
     return None
 
 
-async def _watch_nothing(_: HabitatRecord) -> None: ...
-
-
 class HabitatDetection:
     """The owner of the workspace's habitat record, telling :attr:`watch` of each record it
     publishes."""
@@ -48,7 +46,7 @@ class HabitatDetection:
         self._phase = DetectionPhase.NOT_STARTED
         self._detected = asyncio.Event()
         self.awaiting: Callable[[HabitatRecord], HabitatAwaiting | None] = _show_none
-        self.watch: Callable[[HabitatRecord], Awaitable[None]] = _watch_nothing
+        self.watch: Callable[[HabitatRecord], Awaitable[None]] = ignore_awaited
 
     @property
     def record(self) -> HabitatRecord | None:

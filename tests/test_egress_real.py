@@ -35,8 +35,9 @@ from orbit.agent.domain.runner_networks import (
 )
 from orbit.agent.domain.turn_specs import ROLE_LABEL, TASK_LABEL
 from orbit.agent.external.mcp_host import McpHost
-from orbit.agent.external.podman_runner import OutputStream, PodmanRunner, RunnerSettings
+from orbit.agent.external.podman_runner import PodmanRunner, RunnerSettings
 from orbit.agent.external.runner_client import RunnerClient
+from orbit.execution import ignore_awaited
 from orbit.tracing import AttributeKey, SpanName
 from tests.gateway_images import PYTHON, write_gateway_context
 from tests.real_podman import (
@@ -132,9 +133,6 @@ class Rig:
     workspaces: list[str] = field(default_factory=list)
 
 
-async def discard_output(stream: OutputStream, chunk: bytes) -> None: ...
-
-
 async def answer_nothing(token: str, tool: str, arguments: dict[str, Any]) -> Reply:
     return Reply("")
 
@@ -167,7 +165,7 @@ async def rigged(run: PodmanRun, scratch: Path) -> AsyncIterator[Rig]:
     builder = PodmanRunner(run.podman, runner_id, [str(scratch)])
     labels = {TEST_LABEL: run.run_id}
     gateway = await builder.build(
-        BuildSpec(str(scratch / "gateway"), "Containerfile", None, labels), discard_output
+        BuildSpec(str(scratch / "gateway"), "Containerfile", None, labels), ignore_awaited
     )
     pool = IPv4Network(f"10.{random.randrange(214, 250)}.0.0/16")
     podman_runner = PodmanRunner(

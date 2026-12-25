@@ -31,6 +31,7 @@ from orbit.agent.domain.habitats import (
 )
 from orbit.agent.domain.merge_holds import BlockingTask
 from orbit.agent.domain.verification import VerificationStep
+from orbit.execution import ignore_change
 from orbit.protocol import BUGS_REVIEWER, TaskMerged, TaskSpec
 from orbit.tracing import NoTelemetry
 from tests.agent_fakes import (
@@ -141,16 +142,20 @@ async def landing(
     )
     verifier = Verifier(checking((), PlacedSteps()).verification, lambda: (), board, seen, tree)
     hold_parts = HoldParts(
-        board, lambda: ROLES, tree, Published(), FakeStore(), FakeHalt(), lambda role: None, unrun
+        board,
+        lambda: ROLES,
+        tree,
+        Published(),
+        FakeStore(),
+        FakeHalt(),
+        lambda role: None,
+        ignore_change,
     )
     holds = MergeHolds((), 3, hold_parts)
     rebuilds = await habitat_rebuilds(tree, seen, origin, config) if habitats else None
     lane = WorkLane(desk, board, verifier, beside_for(desk, board, habitats=rebuilds, holds=holds))
     holds.released = lane.release
     return Landing(lane, board, task_ids, tree, holds, seen)
-
-
-def unrun(name: str, trigger: str) -> None: ...
 
 
 async def test_a_landing_changing_the_habitat_dockerfile_is_refused_setting_it_aside() -> None:

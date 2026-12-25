@@ -100,7 +100,6 @@ from orbit.agent.application.task_pairs import (
     NoOpenSession,
     PairSide,
     TaskPairs,
-    mount_no_contract,
 )
 from orbit.agent.application.task_trace import TaskTracing
 from orbit.agent.application.tasks import IdMaker, Tasks, make_id
@@ -163,7 +162,7 @@ from orbit.agent.domain.triggers import (
 from orbit.agent.domain.usage_limits import Outages, RuntimeStop
 from orbit.agent.domain.usage_totals import UsageRow
 from orbit.agent.domain.verification import CheckSet
-from orbit.execution import ignore_change
+from orbit.execution import ignore_awaited, ignore_change
 from orbit.execution.sleeping import Sleep, sleep_for
 from orbit.protocol import (
     HANDLED,
@@ -258,9 +257,6 @@ def _find_workspace_kind(parts: HostParts) -> WorkspaceKind:
 UNREGISTERED_WORKSPACE = "unregistered"
 
 
-async def _unannounced(entry: WorkspaceEntry) -> None: ...
-
-
 @dataclass(frozen=True)
 class _LanePauses:
     turns: Callable[[], WorkTurns]
@@ -318,7 +314,7 @@ class WorkspaceHost:
         self.telemetry = parts.telemetry
         self.owned: Callable[[], None] = ignore_change
         self.latest_usage: Callable[[], UsageChanged | None] = lambda: None
-        self.catalog_changed: Callable[[WorkspaceEntry], Awaitable[None]] = _unannounced
+        self.catalog_changed: Callable[[WorkspaceEntry], Awaitable[None]] = ignore_awaited
         self.usage_recorded: Callable[[UsageRow], None] = ignore_change
         self.coder_slots = CoderSlots()
         self.check_slots = CheckSlots()
@@ -619,7 +615,7 @@ class WorkspaceHost:
     def _make_mount_contract(self) -> MountContract:
         mounts = self._desk.agents.mounts
         return (
-            mount_no_contract
+            ignore_awaited
             if mounts is None
             else partial(self._write_contract, mounts.write_contract)
         )
@@ -910,7 +906,7 @@ class WorkspaceHost:
             self._detect_owned,
             self._check_modes,
             self._kick_lanes,
-            self._start_schedules if opens_session else lambda: None,
+            self._start_schedules if opens_session else ignore_change,
             self._start_owned_background,
         )
         return Handover(parts)

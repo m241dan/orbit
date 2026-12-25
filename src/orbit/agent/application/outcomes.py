@@ -11,6 +11,7 @@ from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Failure
 from orbit.agent.domain.endings import CANCELLED, Ending, bug, error
 from orbit.agent.domain.habitat_waits import HabitatNeed
+from orbit.execution import ignore_awaited
 from orbit.execution.cancelling import cancelling
 from orbit.protocol import ACTIVE_STATUSES, AGENT_FAILED, GIT_FAILED, ErrorOccurred, TaskStatus
 
@@ -61,16 +62,13 @@ async def _failed(publish: Publish, code: str, exc: Exception) -> Outcome:
     return ended("error", error(str(exc)))
 
 
-async def _nothing() -> None: ...
-
-
 @dataclass(frozen=True)
 class UserStop:
     """``cleanup`` runs however the task is cancelled, before it ends as cancelled for
     ``reason``."""
 
     reason: str
-    cleanup: Callable[[], Awaitable[None]] = _nothing
+    cleanup: Callable[[], Awaitable[None]] = ignore_awaited
 
 
 async def run_task_to_end(

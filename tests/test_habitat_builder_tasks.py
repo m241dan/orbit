@@ -33,6 +33,7 @@ from orbit.agent.domain.habitat_proposals import (
 )
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.verification import StepFailed, VerificationStep
+from orbit.execution import ignore_awaited, ignore_change
 from orbit.protocol import (
     HABITAT_BUILDER,
     HABITAT_ORIGIN,
@@ -44,7 +45,7 @@ from orbit.protocol import (
     TurnEndReason,
 )
 from orbit.tracing import SpanEventName, use_span
-from tests.agent_fakes import ROLES, Call, FakeStore, FakeTree, send, unheard
+from tests.agent_fakes import ROLES, Call, FakeStore, FakeTree, send
 from tests.habitat_fakes import CHECKOUTS, EventSpan, FakeBuildRuntime, FakeCheckouts, PlacedSteps
 from tests.habitat_hosts import MIRROR, SETUP, builder_tasks, built, opening, tree_tracking
 from tests.waiting import eventually
@@ -54,9 +55,6 @@ PROPOSAL = HabitatProposal("Containerfile", None, (), (), "Adds pytest.")
 COPY = "/state/checkouts/w1/copy-1"
 HOSTED = HabitatProposal("Containerfile", None, (), ("pypi.org",), "Adds pytest.")
 PROPOSAL_COMMIT = "proposal-commit"
-
-
-def post_nothing(event: Event) -> None: ...
 
 
 class FailingWrites(FakeCheckouts):
@@ -112,12 +110,12 @@ def set_up(
 
     builder = HabitatBuilder(
         BuilderParts(
-            "w1", site, detection, None, lambda: task_checks, FakeStore(), post_nothing, clock
+            "w1", site, detection, None, lambda: task_checks, FakeStore(), ignore_change, clock
         )
     )
-    tasks = Tasks(TaskBoard(), unheard)
+    tasks = Tasks(TaskBoard(), ignore_awaited)
     parts = ProposalParts(
-        "w1", detection, builder, tree, numbered, None, lambda: task_checks, clock, unheard
+        "w1", detection, builder, tree, numbered, None, lambda: task_checks, clock, ignore_awaited
     )
     kicked: list[str] = []
     proposals = HabitatProposals(parts, BuilderQueue(tasks, lambda: roles, kicked.append))

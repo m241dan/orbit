@@ -30,6 +30,7 @@ from orbit.agent.domain.sessions import (
 from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.agent.domain.task_rows import TaskRow, TaskRows
 from orbit.agent.external.session_locks import SessionLocks
+from orbit.execution import ignore_change
 from orbit.protocol import (
     BUSY,
     INTERNAL,
@@ -89,13 +90,13 @@ async def test_a_new_session_given_a_blank_or_missing_name_is_named_for_when_it_
     name: str | None,
 ) -> None:
     keeper, _ = keeper_for(FakeStore())
-    await keeper.renew(name, no_commit)
+    await keeper.renew(name, ignore_change)
     assert (keeper.id, keeper.name) == ("session-1", "Oct 17 14:31")
 
 
 async def test_a_new_session_given_a_name_is_named_so_without_its_spaces() -> None:
     keeper, _ = keeper_for(FakeStore())
-    await keeper.renew(" auth rework ", no_commit)
+    await keeper.renew(" auth rework ", ignore_change)
     assert keeper.name == "auth rework"
 
 
@@ -744,10 +745,6 @@ def forgetting_keeper(store: FakeStore) -> tuple[SessionKeeper, list[str]]:
     return SessionKeeper(store, Published(), FakeHalt(), new_sessions), forgotten
 
 
-def no_commit() -> None:
-    pass
-
-
 async def test_an_unused_session_closed_has_its_logged_events_removed() -> None:
     keeper, forgotten = forgetting_keeper(FakeStore())
     await keeper.close()
@@ -763,7 +760,7 @@ async def test_a_saved_session_closed_keeps_its_logged_events() -> None:
 
 async def test_an_unused_session_left_has_its_logged_events_removed() -> None:
     keeper, forgotten = forgetting_keeper(FakeStore())
-    left = await keeper.renew(None, no_commit)
+    left = await keeper.renew(None, ignore_change)
     await keeper.leave(left, discard=False)
     assert left == Left(None) and forgotten == ["session-1"]
 
@@ -771,7 +768,7 @@ async def test_an_unused_session_left_has_its_logged_events_removed() -> None:
 async def test_a_saved_session_left_keeps_its_logged_events() -> None:
     keeper, forgotten = forgetting_keeper(FakeStore())
     await save(keeper, WITH_TASK)
-    await keeper.leave(await keeper.renew(None, no_commit), discard=False)
+    await keeper.leave(await keeper.renew(None, ignore_change), discard=False)
     assert forgotten == []
 
 
@@ -779,7 +776,7 @@ async def test_a_session_discarded_has_its_logged_events_removed_after_its_delet
     store = FakeStore()
     keeper, forgotten = forgetting_keeper(store)
     await save(keeper, WITH_TASK)
-    await keeper.leave(await keeper.renew(None, no_commit), discard=True)
+    await keeper.leave(await keeper.renew(None, ignore_change), discard=True)
     assert store.deleted == ["session-1"] and forgotten == ["session-1"]
 
 
@@ -823,10 +820,6 @@ async def test_a_session_whose_database_delete_fails_is_not_deleted() -> None:
     assert published.codes == [SAVE_FAILED] and store.released == ["other"]
 
 
-def loads(record: SessionRecord) -> None:
-    pass
-
-
 async def test_opening_a_saved_session_catches_up_on_its_log_once_locked_before_switching() -> None:
     store = FakeStore()
     store.saved = [SessionRecord(id="other", name="other", created=START, last_active=START)]
@@ -838,7 +831,7 @@ async def test_opening_a_saved_session_catches_up_on_its_log_once_locked_before_
     keeper = SessionKeeper(
         store, Published(), FakeHalt(), NewSessions(Ticks(), lambda: "one", catch_up=catch_up)
     )
-    await keeper.open("other", loads)
+    await keeper.open("other", ignore_change)
 
     assert caught_up == [("one", {"other"})] and keeper.id == "other"
 
@@ -855,7 +848,7 @@ async def test_an_open_cancelled_while_catching_up_lets_go_of_its_lock() -> None
     keeper = SessionKeeper(
         store, Published(), FakeHalt(), NewSessions(Ticks(), lambda: "one", catch_up=catch_up)
     )
-    opening = asyncio.create_task(keeper.open("other", loads))
+    opening = asyncio.create_task(keeper.open("other", ignore_change))
     await catching_up.wait()
     opening.cancel()
 
@@ -903,7 +896,9 @@ async def test_a_rename_racing_an_open_of_its_session_is_refused_and_keeps_its_l
     store = store_with_other()
     keeper, _ = keeper_for(store)
     with pytest.raises(Refused) as refused:
-        await raced(store, keeper.open("other", loads), keeper.rename_saved("other", "Renamed"))
+        await raced(
+            store, keeper.open("other", ignore_change), keeper.rename_saved("other", "Renamed")
+        )
     assert (refused.value.code, refused.value.message) == (INVALID, OPEN_UNRENAMABLE)
     assert keeper.id == "other" and keeper.name == "other"
     assert store.locked == {"other"} and store.released == []
@@ -914,7 +909,9 @@ async def test_a_rename_racing_an_open_saves_nothing_over_the_open_sessions_newe
     store = store_with_other()
     keeper, _ = keeper_for(store)
     with pytest.raises(Refused):
-        await raced(store, keeper.open("other", loads), keeper.rename_saved("other", "Renamed"))
+        await raced(
+            store, keeper.open("other", ignore_change), keeper.rename_saved("other", "Renamed")
+        )
     await save(keeper, WITH_TASK)
     assert store.last.tasks == (TASK,) and store.last.name == "other"
     assert store.locked == {"other"}
@@ -924,7 +921,7 @@ async def test_an_open_racing_a_rename_of_its_session_opens_it_renamed_and_locke
     store = store_with_other()
     keeper, _ = keeper_for(store)
     opened = await raced(
-        store, keeper.rename_saved("other", "Renamed"), keeper.open("other", loads)
+        store, keeper.rename_saved("other", "Renamed"), keeper.open("other", ignore_change)
     )
     assert not isinstance(opened, AlreadyOpen) and opened is not None
     assert opened.record.name == "Renamed" and keeper.name == "Renamed"
@@ -935,7 +932,7 @@ async def test_a_delete_racing_an_open_of_its_session_is_refused_and_keeps_it() 
     store = store_with_other()
     keeper, forgotten = forgetting_keeper(store)
     with pytest.raises(Refused) as refused:
-        await raced(store, keeper.open("other", loads), keeper.delete_saved("other"))
+        await raced(store, keeper.open("other", ignore_change), keeper.delete_saved("other"))
     assert (refused.value.code, refused.value.message) == (INVALID, OPEN_UNDELETABLE)
     assert keeper.id == "other" and store.locked == {"other"}
     assert store.deleted == [] and [r.id for r in store.saved] == ["other"]
@@ -950,7 +947,7 @@ async def test_a_pending_rename_of_a_session_opened_since_is_dropped_and_reporte
     await keeper.rename_saved("other", "Renamed")
     store.failure = None
     halt.failures.clear()
-    await keeper.open("other", loads)
+    await keeper.open("other", ignore_change)
 
     assert await keeper.retry(lambda: EMPTY) is None
     assert published.events[-1] == ErrorOccurred(code=INVALID, message=OPEN_UNRENAMABLE)
@@ -1050,7 +1047,7 @@ async def test_a_session_halted_as_an_open_catches_up_keeps_the_logged_events_it
 
     new_sessions = NewSessions(Ticks(), lambda: "one", forgotten.append, catch_up)
     keeper = SessionKeeper(store, Published(), halt, new_sessions)
-    opened = await keeper.open("other", loads)
+    opened = await keeper.open("other", ignore_change)
     assert isinstance(opened, Opened) and opened.left == Left(None)
     assert keeper.id == "other" and forgotten == []
 
@@ -1103,6 +1100,6 @@ async def test_a_new_session_writes_every_tasks_row_on_its_first_save() -> None:
     store = FakeStore()
     keeper, _ = keeper_for(store)
     await save(keeper, WITH_TASK)
-    await keeper.renew(None, no_commit)
+    await keeper.renew(None, ignore_change)
     await save(keeper, changing(SECOND))
     assert store.changes == [None, None]

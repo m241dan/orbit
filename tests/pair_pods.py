@@ -20,6 +20,7 @@ from orbit.agent.application.turn_containers import TurnContainers
 from orbit.agent.application.workspace_pairs import WorkspacePairs
 from orbit.agent.domain.pairs import Contract, TaskPair, TaskRef
 from orbit.agent.domain.peer_mail import Pairing, find_first_fixed
+from orbit.execution import ignore_change
 from orbit.protocol import TurnEndReason
 from tests.agent_fakes import Call, FakeHost, FakeStore, FakeTree, Script, checking
 from tests.habitat_fakes import (
@@ -200,7 +201,7 @@ class PairedMail(WorkspacePairs):
     working pair; each task whose work it's told is parked is noted in :attr:`parked`."""
 
     def __init__(self, paired: set[str], find_fixed: Callable[[str], str | None]) -> None:
-        super().__init__("w1", lambda: "s1", lambda: None, find_fixed)
+        super().__init__("w1", lambda: "s1", ignore_change, find_fixed)
         self.paired = paired
         self.fixed = find_fixed
         self.parked: list[str] = []

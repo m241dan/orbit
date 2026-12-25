@@ -19,6 +19,7 @@ from orbit.agent.application.workspace_pairs import NO_WORKSPACE_PAIRS
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.reviews import ReviewLimits, ReviewPlanner
+from orbit.execution import ignore_awaited
 from orbit.protocol import (
     HANDLED,
     INTERNAL,
@@ -62,7 +63,6 @@ from tests.agent_fakes import (
     seat_hooks_for,
     stepless,
     triggers_for,
-    unheard,
     work_parts_for,
 )
 from tests.waiting import eventually
@@ -120,7 +120,7 @@ class NoPlannerWait:
 
 
 def review_lane_for(tasks: Tasks) -> ReviewLane:
-    desk = desk_for(unheard, tree=FakeTree())
+    desk = desk_for(ignore_awaited, tree=FakeTree())
     hooks = review_hooks_for(desk, tasks, gate=SessionGate(read_only=lambda: True))
     return ReviewLane(desk, tasks, ReviewPlanner(ReviewLimits()), hooks)
 
@@ -158,7 +158,7 @@ def parts_for(
     events: EventSink = recorded
     tasks = Tasks(TaskBoard(), recorded.put)
     hooks = seat_hooks_for(recorded.save)
-    desk = desk or desk_for(unheard)
+    desk = desk or desk_for(ignore_awaited)
     seats = ConversationSeats(desk, tasks, events, hooks)
     lane = WorkLane(desk, tasks, stepless(tasks), beside_for(desk, tasks))
     work = work_parts_for(lane, tasks, desk, post=recorded.put_nowait)
@@ -233,7 +233,7 @@ async def test_only_the_planner_can_be_messaged() -> None:
 
 async def test_a_message_without_a_planner_is_refused_and_not_published_as_sent() -> None:
     recorded = Recorded()
-    commands, _ = commands_for(recorded, desk=desk_for(unheard, roles={}))
+    commands, _ = commands_for(recorded, desk=desk_for(ignore_awaited, roles={}))
     code, _ = await refusal(commands, SendMessage(text="hi", agent=PLANNER))
     assert code == NOT_CONFIGURED
     assert recorded.effects == [BusyChanged(busy=False, lane="planner")]
@@ -309,7 +309,7 @@ async def test_an_unknown_trigger_is_refused() -> None:
 
 
 async def test_without_triggers_none_is_offered() -> None:
-    commands, _ = commands_for(Recorded(), desk=desk_for(unheard, triggers={}))
+    commands, _ = commands_for(Recorded(), desk=desk_for(ignore_awaited, triggers={}))
     code, message = await refusal(commands, FireTrigger(trigger=SUPER_REVIEW))
     assert (code, message) == (UNKNOWN, "No trigger 'super-review'; there are none.")
 

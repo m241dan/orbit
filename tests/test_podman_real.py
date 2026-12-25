@@ -12,7 +12,8 @@ from orbit.agent.domain.mounts import choose_state_binds, find_state_layout
 from orbit.agent.domain.runtimes import CLAUDE, KIRO
 from orbit.agent.external.claude_cli import build_claude_home_files
 from orbit.agent.external.kiro_agents import build_kiro_home_files
-from orbit.agent.external.podman_runner import ContainerRefused, OutputStream, PodmanRunner
+from orbit.agent.external.podman_runner import ContainerRefused, PodmanRunner
+from orbit.execution import ignore_awaited
 from tests.real_podman import (
     IMAGE,
     TEST_LABEL,
@@ -242,9 +243,6 @@ async def test_home_files_are_written_into_the_started_container(
 AGENT_HOME = "/home/orbit-agent"
 
 
-async def discard_output(stream: OutputStream, chunk: bytes) -> None: ...
-
-
 @pytest.fixture
 async def agent_image(
     runner: PodmanRunner, test_podman: PodmanRun, scratch_dir: Path
@@ -256,7 +254,7 @@ async def agent_image(
         f"FROM {IMAGE}\nRUN useradd --create-home --uid 1000 orbit-agent\n"
     )
     spec = BuildSpec(str(context), "Dockerfile", None, {TEST_LABEL: test_podman.run_id})
-    image_id = await runner.build(spec, discard_output)
+    image_id = await runner.build(spec, ignore_awaited)
     try:
         yield image_id
     finally:

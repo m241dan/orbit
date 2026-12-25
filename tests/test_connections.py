@@ -17,6 +17,7 @@ from orbit.agent.application.connection import (
 from orbit.agent.application.handshake import HELLO_FIRST_MESSAGE, HandshakeParts
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.usage import UsageReport
+from orbit.execution import ignore_change
 from orbit.protocol import (
     INTERNAL,
     INVALID,
@@ -362,14 +363,11 @@ async def test_a_greetings_notices_are_not_logged() -> None:
 LIVE = Notice(message="live")
 
 
-def unchecked(connection: SessionConnection) -> None: ...
-
-
 async def rejoined(
     store: FakeStore,
     since: int,
     live: Sequence[Event],
-    check: Callable[[SessionConnection], None] = unchecked,
+    check: Callable[[SessionConnection], None] = ignore_change,
 ) -> SessionConnection:
     session = host_for(store=store, clock=Ticks(), new_id=lambda: OPEN)
     read = session.greeting.missed
@@ -440,7 +438,7 @@ async def never_fetched() -> Catalog:
 
 
 def answered_by(session: WorkspaceHost, answer: Answer) -> SessionConnection:
-    handshake = HandshakeParts(never_fetched, lambda: None, lambda: 0)
+    handshake = HandshakeParts(never_fetched, ignore_change, lambda: 0)
     return SessionConnection(ConnectionParts(handshake, session.place, answer))
 
 

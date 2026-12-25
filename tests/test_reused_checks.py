@@ -11,6 +11,7 @@ from orbit.agent.application.verifier import Verification, Verifier
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.verification import VerificationStep
+from orbit.execution import ignore_awaited
 from orbit.protocol import (
     Event,
     TaskSpec,
@@ -29,7 +30,6 @@ from tests.agent_fakes import (
     Steps,
     build_desk,
     local_step_images,
-    unheard,
 )
 from tests.claim_fakes import (
     BUILD,
@@ -276,7 +276,7 @@ async def test_a_check_without_reuse_runs_every_step() -> None:
     task_id = board.add(TaskSpec(prompt="a"))
     steps = Steps(True, True, True)
     verification = Verification(steps, EditedTree())
-    verifier = Verifier(verification, lambda: CHECKS, Tasks(board, unheard), unheard)
+    verifier = Verifier(verification, lambda: CHECKS, Tasks(board, ignore_awaited), ignore_awaited)
     verifier.images = local_step_images()
 
     failure = await verifier.check(task_id, "base", ".")

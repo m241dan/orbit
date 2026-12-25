@@ -72,6 +72,7 @@ from orbit.agent.domain.verification import (
     StepPassed,
     VerificationStep,
 )
+from orbit.execution import ignore_awaited, ignore_change
 from orbit.execution.sleeping import Sleep
 from orbit.protocol import Event, Notice, PairState
 from orbit.tracing import (
@@ -93,7 +94,6 @@ from tests.agent_fakes import (
     desk_for,
     find_no_refusal,
     session_for,
-    unheard,
 )
 from tests.habitat_fakes import (
     Answer,
@@ -363,7 +363,7 @@ class FakeLane:
         self.refusal: str | None = None
         self.landed: list[str] = []
         self.fixes: list[tuple[str, str]] = []
-        self.on_land: Callable[[], None] = lambda: None
+        self.on_land: Callable[[], None] = ignore_change
         self.failures: list[TreeFailed] = []
         self.pod_failures: list[TreeFailed] = []
         self.gate: asyncio.Event | None = None
@@ -1184,9 +1184,9 @@ async def test_closing_the_landings_mid_check_removes_the_checks_pod() -> None:
 
 def pairs_over(landed: Landings) -> TaskPairs:
     def find_side(workspace_id: str) -> PairSide:
-        tasks = Tasks(TaskBoard(), unheard)
+        tasks = Tasks(TaskBoard(), ignore_awaited)
         lane = landed.served.get(workspace_id)
-        side = PairSide(workspace_id, "s1", None, "proven", tasks, unheard, ROLES, *IDLE)
+        side = PairSide(workspace_id, "s1", None, "proven", tasks, ignore_awaited, ROLES, *IDLE)
         return replace(side, lane=lane)
 
     return TaskPairs(landed.store, find_side, parts=LandingParts(no_wait))
@@ -1289,9 +1289,11 @@ async def test_a_revision_racing_a_move_of_its_pair_keeps_its_count() -> None:
 
 
 def lane_of(tree: FakeTree) -> WorkLane:
-    tasks = Tasks(TaskBoard(), unheard)
-    desk = desk_for(unheard, tree=tree)
-    verifier = Verifier(checking((), PlacedSteps()).verification, lambda: (), tasks, unheard, tree)
+    tasks = Tasks(TaskBoard(), ignore_awaited)
+    desk = desk_for(ignore_awaited, tree=tree)
+    verifier = Verifier(
+        checking((), PlacedSteps()).verification, lambda: (), tasks, ignore_awaited, tree
+    )
     return WorkLane(desk, tasks, verifier, beside_for(desk, tasks))
 
 

@@ -3,6 +3,7 @@ from collections.abc import Callable
 
 from orbit.agent.application.ports import ReadFailed, StorageFailed
 from orbit.agent.domain.storage_halt import StorageErrorKind
+from orbit.execution import ignore_change
 from orbit.protocol.batches import BatchSpec, BatchSummary, RepoProgress, RepoState, StageSpec
 
 STAGES = (
@@ -89,7 +90,7 @@ class HeldFailureStore(FakeBatchStore):
         self.held: Callable[[BatchSummary], bool] | None = None
         self.gate = asyncio.Event()
         self.holding = asyncio.Event()
-        self.on_release: Callable[[], None] = lambda: None
+        self.on_release: Callable[[], None] = ignore_change
         self.saved: list[RepoState] = []
 
     async def save_batch(self, batch: BatchSummary) -> None:

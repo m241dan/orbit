@@ -4,10 +4,8 @@ from orbit.agent.application.autopilot import AutopilotParts, HandleCommand, Wor
 from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.usage_limits import Outages
+from orbit.execution import ignore_awaited, ignore_change
 from orbit.protocol import Event, UsageChanged
-
-
-def carry_on_nowhere(note: str) -> None: ...
 
 
 def drop_no_carry_ons() -> bool:
@@ -22,15 +20,8 @@ def await_no_reply() -> bool:
     return False
 
 
-def post_nowhere(event: Event) -> None: ...
-
-
 def fetch_no_usage() -> UsageChanged | None:
     return None
-
-
-async def save_nothing() -> None: ...
-def check_nothing() -> None: ...
 
 
 def autopilot_parts(
@@ -44,15 +35,15 @@ def autopilot_parts(
         handle=handle,
         lane=lane,
         depth=lambda: "auto",
-        check=check_nothing,
+        check=ignore_change,
         post=post,
-        carry_on=carry_on_nowhere,
+        carry_on=ignore_change,
         drop_carry_ons=drop_no_carry_ons,
         carrying_on=carry_on_none,
         awaiting_reply=await_no_reply,
         pause=LimitPause(),
         usage=fetch_no_usage,
         outages=Outages(),
-        announce=post_nowhere,
-        save=save_nothing,
+        announce=ignore_change,
+        save=ignore_awaited,
     )

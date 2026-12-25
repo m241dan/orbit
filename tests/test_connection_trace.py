@@ -13,6 +13,7 @@ from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.application.workspace_source import WorkspaceSource
 from orbit.agent.external.control_plane import ControlPlaneServer, close_reason
+from orbit.execution import ignore_change
 from orbit.protocol import (
     GOING_AWAY,
     NORMAL,
@@ -35,7 +36,7 @@ from orbit.protocol import (
 from orbit.tracing import SpanName
 from tests.agent_fakes import ROOMY_HABITAT, host_for
 from tests.plane_fakes import FakeSource
-from tests.server_fakes import LOOPBACK, TOKEN, quiet, serving_plane, the_token
+from tests.server_fakes import LOOPBACK, TOKEN, serving_plane, the_token
 from tests.telemetry_helpers import Traced, trace_id
 from tests.waiting import eventually
 
@@ -237,7 +238,7 @@ async def test_a_connection_open_as_the_server_stops_records_it_going_away_once(
         [host_for(workspace_id="w")],
         parts=PlaneParts(telemetry=traced.telemetry, habitat=ROOMY_HABITAT),
     )
-    server = ControlPlaneServer(plane, the_token, LOOPBACK, quiet)
+    server = ControlPlaneServer(plane, the_token, LOOPBACK, ignore_change)
     url = await server.start()
     async with frontend(url, server) as websocket:
         session = await attach(websocket, await hello(websocket, "orbit-tui"), "w")

@@ -6,6 +6,7 @@ import pytest
 from orbit.agent.application.tasks import Tasks, make_id
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.refusals import Refused
+from orbit.execution import ignore_awaited
 from orbit.protocol import Event, TaskChanged, TaskListChanged, TaskMerged, TaskSpec, Usage
 from tests.task_clocks import NOW
 
@@ -179,9 +180,6 @@ def adds(board: TaskBoard) -> None:
     board.add(TaskSpec(prompt="a"))
 
 
-async def ignored(error: Refused) -> None: ...
-
-
 async def test_change_refused_by_the_board_is_handed_to_refused_with_nothing_published() -> None:
     published: list[Event] = []
     tasks = tasks_on(published)
@@ -221,7 +219,7 @@ async def test_a_value_error_after_the_board_changed_escapes_refused() -> None:
     tasks = Tasks(TaskBoard(), publish)
 
     with pytest.raises(ValueError, match="publishing tripped"):
-        await tasks.change(adds, ignored)
+        await tasks.change(adds, ignore_awaited)
 
     assert len(tasks.board.tasks) == 1
 
@@ -300,7 +298,7 @@ async def test_a_turns_usage_publishes_its_task_alone_and_is_not_acted_on() -> N
     task_id = tasks.board.add(TaskSpec(prompt="a"))
     tasks.board.add(TaskSpec(prompt="b"))
 
-    await tasks.add_usage(task_id, USAGE, ignored)
+    await tasks.add_usage(task_id, USAGE, ignore_awaited)
 
     assert tasks.board.get(task_id).usage == USAGE
     assert published == [TaskChanged(task=tasks.board.get(task_id))]
@@ -311,7 +309,7 @@ async def test_a_change_of_status_after_a_turns_usage_is_acted_on() -> None:
     acted: list[str] = []
     tasks = tasks_on([], acted)
     task_id = tasks.board.add(TaskSpec(prompt="a"))
-    await tasks.add_usage(task_id, USAGE, ignored)
+    await tasks.add_usage(task_id, USAGE, ignore_awaited)
 
     await tasks.start(task_id)
 
@@ -348,7 +346,7 @@ async def test_a_wait_for_a_change_ends_once_a_task_of_the_board_is_published() 
     waits = asyncio.create_task(tasks.moved())
     await asyncio.sleep(0)
 
-    await tasks.add_usage(task_id, USAGE, ignored)
+    await tasks.add_usage(task_id, USAGE, ignore_awaited)
 
     await asyncio.wait_for(waits, 1)
 

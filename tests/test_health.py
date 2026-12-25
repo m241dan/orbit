@@ -11,9 +11,10 @@ from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.control_plane import ControlPlane
 from orbit.agent.domain.health import Readiness, readiness, ready_answer
 from orbit.agent.external.control_plane import ControlPlaneServer
+from orbit.execution import ignore_change
 from orbit.tracing import NoTelemetry
 from tests.agent_fakes import PLANE_PARTS, host_for
-from tests.server_fakes import LOOPBACK, TOKEN, quiet, serving_plane
+from tests.server_fakes import LOOPBACK, TOKEN, serving_plane
 
 HEALTH_JSON = "application/health+json"
 
@@ -115,7 +116,7 @@ async def test_readyz_fails_while_storage_is_halted() -> None:
 
 async def test_a_server_is_starting_until_it_accepts() -> None:
     standing = Standing()
-    server = ControlPlaneServer(standing, lambda: TOKEN, LOOPBACK, quiet)
+    server = ControlPlaneServer(standing, lambda: TOKEN, LOOPBACK, ignore_change)
     assert server.readiness() == "starting"
     await server.start()
     assert server.readiness() == "pass"
@@ -124,7 +125,7 @@ async def test_a_server_is_starting_until_it_accepts() -> None:
 
 async def test_readyz_fails_once_shutdown_begins() -> None:
     standing = Standing()
-    server = ControlPlaneServer(standing, lambda: TOKEN, LOOPBACK, quiet)
+    server = ControlPlaneServer(standing, lambda: TOKEN, LOOPBACK, ignore_change)
     url = await server.start()
     closing, release = asyncio.Event(), asyncio.Event()
 

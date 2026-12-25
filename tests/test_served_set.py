@@ -5,29 +5,13 @@ import pytest
 from orbit.agent.application.check_slots import CheckSlots
 from orbit.agent.application.clones import Clones
 from orbit.agent.application.coder_slots import CoderSlots
-from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.control_plane import ControlPlane
 from orbit.agent.application.served_set import ServedParts, ServedSet
-from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.refusals import STOPPING, Refused
-from orbit.protocol import INVALID, AddWorkspace, Event, RemoveWorkspace
+from orbit.execution import ignore_awaited, ignore_change
+from orbit.protocol import INVALID, AddWorkspace, RemoveWorkspace
 from tests.agent_fakes import PLANE_PARTS
 from tests.plane_fakes import FakeSource
-
-
-def _untold(event: Event) -> None: ...
-
-
-def _unserved(host: WorkspaceHost) -> None: ...
-
-
-async def _unbegun(host: WorkspaceHost) -> None: ...
-
-
-def _undetached(connection: SessionConnection) -> None: ...
-
-
-async def _unchanged(connection: SessionConnection | None) -> None: ...
 
 
 def _closing_parts(source: FakeSource, changing: asyncio.Lock) -> ServedParts:
@@ -38,13 +22,13 @@ def _closing_parts(source: FakeSource, changing: asyncio.Lock) -> ServedParts:
         closing=lambda: True,
         coders=CoderSlots(),
         checks=CheckSlots(),
-        clones=Clones(_untold),
+        clones=Clones(ignore_change),
         browsing=None,
-        serve=_unserved,
-        begin=_unbegun,
-        detach=_undetached,
-        changed=_unchanged,
-        reread_totals=lambda: None,
+        serve=ignore_change,
+        begin=ignore_awaited,
+        detach=ignore_change,
+        changed=ignore_awaited,
+        reread_totals=ignore_change,
     )
 
 

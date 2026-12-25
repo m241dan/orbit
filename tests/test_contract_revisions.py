@@ -24,6 +24,7 @@ from orbit.agent.domain.pair_proposals import PAIRS_UNAVAILABLE
 from orbit.agent.domain.pairs import Contract, TaskRef, diff_contracts
 from orbit.agent.domain.peer_mail import word_mail_waiting
 from orbit.agent.domain.tools import REQUEST_CONTRACT_CHANGE, REVISE_CONTRACT, SEND_TO_PEER
+from orbit.execution import ignore_change
 from orbit.protocol import (
     INTERNAL,
     PLANNER,
@@ -143,7 +144,7 @@ class Planner:
 
 
 def revises(
-    planner: Planner, *contracts: dict[str, Any], then: Callable[[], None] = lambda: None
+    planner: Planner, *contracts: dict[str, Any], then: Callable[[], None] = ignore_change
 ) -> Script:
     async def turn(call: Call) -> TurnEndReason:
         launches = planner.launcher.launches

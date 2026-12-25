@@ -5,6 +5,7 @@ import pytest
 
 from orbit.agent.application.batches import Batches, BatchRunner, RunnerParts
 from orbit.agent.domain.batches import DEPTH_CHANGED, word_outcome
+from orbit.execution import ignore_awaited
 from orbit.protocol import (
     AUTO_PHASE_CAP,
     AutoEnded,
@@ -106,10 +107,6 @@ class CountedHosts:
         pass
 
 
-async def told(event: Event) -> None:
-    pass
-
-
 def held(repo: str, workspace_id: str, state: RepoState, reason: str = "") -> RepoProgress:
     return progress(repo, state, reason).model_copy(update={"workspace_id": workspace_id})
 
@@ -129,7 +126,7 @@ def stopped_batches(state: RepoState, reason: str = "") -> FakeBatchStore:
 def built(
     store: FakeBatchStore, hosts: CountedHosts | None = None
 ) -> tuple[BatchRunner, ListedBatches]:
-    batches = ListedBatches(store, FakeSource(), None, told)
+    batches = ListedBatches(store, FakeSource(), None, ignore_awaited)
     runner = BatchRunner(
         batches,
         CatalogFrontend,

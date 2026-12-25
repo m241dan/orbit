@@ -7,6 +7,7 @@ from functools import partial
 from orbit.agent.application.ports import Publish
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.refusals import Refused
+from orbit.execution import ignore_awaited
 from orbit.protocol import Event, TaskChanged, TaskMerged, TaskStatus, Usage
 
 Changed = Callable[[], Awaitable[None]]
@@ -22,13 +23,6 @@ def make_id() -> str:
     return uuid.uuid4().hex
 
 
-async def unchanged() -> None: ...
-
-
-async def ignore_refusal(error: Refused) -> None:
-    pass
-
-
 class Tasks:
     """Each change made through it is published, then ``changed`` called, but for a turn's usage,
     which waits for the next change to be acted on."""
@@ -37,7 +31,7 @@ class Tasks:
         self,
         board: TaskBoard,
         publish: Publish,
-        changed: Changed = unchanged,
+        changed: Changed = ignore_awaited,
         clock: Callable[[], datetime] = read_utc_clock,
     ) -> None:
         self._board = board
@@ -84,7 +78,7 @@ class Tasks:
         def count(board: TaskBoard) -> None:
             board.add_usage(task_id, usage)
 
-        await self._apply(count, refused, partial(self._publish_task, task_id, unchanged))
+        await self._apply(count, refused, partial(self._publish_task, task_id, ignore_awaited))
 
     async def _apply[T](
         self,
@@ -129,7 +123,7 @@ class Tasks:
         """Note nothing, and publish nothing, for a task removed meanwhile."""
         task_id, commit = merge.task_id, merge.commit or None
         await self.change_task(
-            task_id, lambda board: board.note_merge(task_id, merge.result, commit), ignore_refusal
+            task_id, lambda board: board.note_merge(task_id, merge.result, commit), ignore_awaited
         )
 
     async def finish(

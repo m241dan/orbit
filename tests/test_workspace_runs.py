@@ -15,6 +15,7 @@ from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.containers import WORKSPACE_LABEL
 from orbit.agent.domain.roles import Role, Workspace
+from orbit.execution import ignore_awaited
 from orbit.protocol import (
     AGENT_FAILED,
     GIT_FAILED,
@@ -62,7 +63,6 @@ from tests.agent_fakes import (
     send,
     session_for,
     sole,
-    unheard,
     until_idle,
 )
 from tests.habitat_fakes import (
@@ -254,7 +254,7 @@ async def reset(session: WorkspaceHost) -> None:
 
 
 def chat_in_none(
-    made: HabitatCheckouts, *turns: Script, publish: Publish = unheard
+    made: HabitatCheckouts, *turns: Script, publish: Publish = ignore_awaited
 ) -> tuple[PlannerChat, ScriptedLauncher]:
     desk, launcher = build_desk(publish, roles=planning_in("none"), habitat_checkouts=made)
     launcher.planner_turns = list(turns)

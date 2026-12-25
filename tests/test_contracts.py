@@ -1278,7 +1278,7 @@ def test_only_telemetry_may_import_opentelemetry() -> None:
 
 
 FUNCTION_NAMES = TESTS / "function_names.toml"
-NOUN_BASELINE_SIZE = 1378
+NOUN_BASELINE_SIZE = 1370
 """How many noun names the baseline lists; lower it as entries are removed, never raise it."""
 QUESTION_PREFIXES = ("is_", "has_", "can_")
 HOOK_PREFIXES = ("on_", "watch_", "action_", "validate_", "compute_", "key_")
@@ -2166,24 +2166,50 @@ def _defaulted_annotations(tree: ast.AST) -> Iterator[tuple[ast.expr | None, ast
 
 
 LAMBDA_MARK = re.compile(r"\blambda\b")
+NO_OP_SOURCES = ("src", "tests", "benchmarks")
+
+
+def _no_op_source_files() -> list[Path]:
+    return [path for top in NO_OP_SOURCES for path in sorted((ROOT / top).rglob("*.py"))]
+
+
+def _argument_branches(value: ast.expr) -> Iterator[ast.expr]:
+    match value:
+        case ast.IfExp(body=body, orelse=orelse):
+            yield from _argument_branches(body)
+            yield from _argument_branches(orelse)
+        case ast.Starred(value=starred):
+            yield from _argument_branches(starred)
+        case _:
+            yield value
+
+
+def _call_arguments(tree: ast.AST) -> Iterator[ast.expr]:
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            for argument in [*node.args, *(keyword.value for keyword in node.keywords)]:
+                yield from _argument_branches(argument)
 
 
 def _lambda_none_change_callbacks(source: str) -> list[int]:
-    return sorted(
+    tree = _parse_marked(source, LAMBDA_MARK)
+    defaults = {
         line
-        for annotation, value, line in _defaulted_annotations(_parse_marked(source, LAMBDA_MARK))
+        for annotation, value, line in _defaulted_annotations(tree)
         if _is_change_callback(annotation) and _is_lambda_none(value)
-    )
+    }
+    arguments = {value.lineno for value in _call_arguments(tree) if _is_lambda_none(value)}
+    return sorted(defaults | arguments)
 
 
-def test_no_change_callback_defaults_to_a_lambda_returning_none() -> None:
-    defaults = [
-        f"{path.relative_to(SOURCE)}:{line}"
-        for path in sorted(SOURCE.rglob("*.py"))
+def test_no_change_callback_is_a_lambda_returning_none() -> None:
+    found = [
+        f"{path.relative_to(ROOT)}:{line}"
+        for path in _no_op_source_files()
         for line in _lambda_none_change_callbacks(path.read_text())
     ]
-    assert not defaults, (
-        f"{', '.join(defaults)} default a Callable[[], None] to lambda: None; "
+    assert not found, (
+        f"{', '.join(found)} pass or default a callback to lambda: None; "
         "use orbit.execution.ignore_change"
     )
 
@@ -2204,14 +2230,21 @@ def test_lambda_none_change_callbacks_are_found_however_they_are_written() -> No
         "        self.later: Callable[[], None]\n"
         "def plain(first: int, second: Callable[[], None] = ignore_change, *, k: int) -> None:\n"
         "    pass\n"
+        "Connections(lambda: None, ignore_change)\n"
+        "Pairs(1, then=lambda: None, other=lambda: 2)\n"
+        "start(run if ready else lambda: None, lambda x: None)\n"
     )
-    assert _lambda_none_change_callbacks(source) == [2, 4, 5, 8]
+    assert _lambda_none_change_callbacks(source) == [2, 4, 5, 8, 15, 16, 17]
 
 
 ALLOWED_NO_OP_COPIES = {
-    ("execution/__init__.py", "ignore_change"): "the shared no-op itself",
-    ("agent/application/desk.py", "_find_no_refusal"): (
+    ("src/orbit/execution/__init__.py", "ignore_change"): "the shared sync no-op itself",
+    ("src/orbit/execution/__init__.py", "ignore_awaited"): "the shared async no-op itself",
+    ("src/orbit/agent/application/desk.py", "_find_no_refusal"): (
         "a Callable[[str], str | None] whose None is the answer no refusal, not a no-op"
+    ),
+    ("tests/test_profiling.py", "backend_work"): (
+        "the work a profile is read for by its own function name, not a callback"
     ),
 }
 
@@ -2227,6 +2260,8 @@ def _is_no_op(node: ast.stmt) -> bool:
     match node:
         case ast.FunctionDef(decorator_list=[], returns=ast.Constant(value=None), body=body):
             return _is_empty_body(body)
+        case ast.AsyncFunctionDef(decorator_list=[], returns=ast.Constant(value=None), body=body):
+            return _is_empty_body(body)
     return False
 
 
@@ -2234,25 +2269,25 @@ def _no_op_copies(source: str) -> list[tuple[str, int]]:
     return [
         (node.name, node.lineno)
         for node in ast.parse(source).body
-        if isinstance(node, ast.FunctionDef) and _is_no_op(node)
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and _is_no_op(node)
     ]
 
 
 def test_no_module_keeps_its_own_copy_of_the_no_op_callback() -> None:
     copies = [
         f"{relative}:{line} {name}"
-        for path in sorted(SOURCE.rglob("*.py"))
-        for relative in [path.relative_to(SOURCE).as_posix()]
+        for path in _no_op_source_files()
+        for relative in [path.relative_to(ROOT).as_posix()]
         for name, line in _no_op_copies(path.read_text())
         if (relative, name) not in ALLOWED_NO_OP_COPIES
     ]
     assert not copies, (
         f"{', '.join(copies)} define a function that does nothing; "
-        "use orbit.execution.ignore_change"
+        "use orbit.execution.ignore_change or ignore_awaited"
     )
 
 
-def test_no_op_copies_are_sync_module_functions_with_empty_bodies_returning_none() -> None:
+def test_no_op_copies_are_module_functions_with_empty_bodies_returning_none() -> None:
     source = (
         "def _noop(x: int) -> None: ...\n"
         "def _skip() -> None:\n"
@@ -2261,12 +2296,15 @@ def test_no_op_copies_are_sync_module_functions_with_empty_bodies_returning_none
         "def _found(x: int) -> int | None: ...\n"
         "def _told(x: int) -> None:\n"
         "    print(x)\n"
+        "async def _heard(x: int) -> None:\n"
+        "    await x\n"
         "@overload\n"
         "def _shaped(x: int) -> None: ...\n"
         "class Port(Protocol):\n"
         "    def step(self) -> None: ...\n"
+        "    async def wait(self) -> None: ...\n"
     )
-    assert _no_op_copies(source) == [("_noop", 1), ("_skip", 2)]
+    assert _no_op_copies(source) == [("_noop", 1), ("_skip", 2), ("_awaited", 4)]
 
 
 CLI = SOURCE / "cli"

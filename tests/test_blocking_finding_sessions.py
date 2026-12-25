@@ -22,6 +22,7 @@ from orbit.agent.domain.tools import (
     SUGGEST_TASK,
 )
 from orbit.agent.domain.triggers import Trigger
+from orbit.execution import ignore_awaited
 from orbit.protocol import BUGS_REVIEWER, REVIEWER, MergeHold, TaskState, TurnEndReason
 from tests.agent_fakes import (
     LINT,
@@ -108,9 +109,6 @@ def finds(*findings: tuple[str, str], gate: asyncio.Event | None = None) -> Act:
     return act
 
 
-async def works(call: Call) -> None: ...
-
-
 def files(*filings: tuple[str, str, str], replies: list[Reply] | None = None) -> Script:
     async def merge(call: Call) -> TurnEndReason:
         await call("get_task")
@@ -180,11 +178,11 @@ async def test_a_blocking_task_holds_merges_runs_first_and_its_clean_review_lift
     reviewed = asyncio.Event()
     cast = Cast(
         {
-            "Add A": [works],
+            "Add A": [ignore_awaited],
             "as bugs-reviewer": [finds(CRASH), finds(gate=reviewed), finds()],
             "as tests-reviewer": [finds(NO_TEST), finds(), finds()],
-            "Please fix the crash": [works],
-            "Please add a test": [works],
+            "Please fix the crash": [ignore_awaited],
+            "Please add a test": [ignore_awaited],
         }
     )
     merge = files(("Fix the crash", "F1", "blocking"), ("Add a test", "F2", "normal"))
@@ -213,11 +211,11 @@ async def test_a_blocking_task_holds_merges_runs_first_and_its_clean_review_lift
 async def test_a_blocking_finding_its_fixs_merge_pass_gives_up_on_keeps_merges_held() -> None:
     cast = Cast(
         {
-            "Add A": [works],
+            "Add A": [ignore_awaited],
             "as bugs-reviewer": [finds(CRASH), finds(CRASH), finds()],
             "as tests-reviewer": [finds(NO_TEST), finds(), finds()],
-            "Please fix the crash": [works],
-            "Please add a test": [works],
+            "Please fix the crash": [ignore_awaited],
+            "Please add a test": [ignore_awaited],
         }
     )
     merge = files(("Fix the crash", "F1", "blocking"), ("Add a test", "F2", "normal"))
@@ -242,10 +240,10 @@ async def test_a_blocking_task_filed_again_is_the_next_fix_then_past_the_limit_a
 ):
     cast = Cast(
         {
-            "Add A": [works],
+            "Add A": [ignore_awaited],
             "as bugs-reviewer": [finds(CRASH), finds(CRASH), finds(CRASH)],
             "as tests-reviewer": [finds(), finds(), finds()],
-            "Fix the crash": [works, works, works],
+            "Fix the crash": [ignore_awaited, ignore_awaited, ignore_awaited],
         }
     )
     titles = ("Fix the crash", "Fix the crash again", "Fix the crash once more")
@@ -277,10 +275,10 @@ async def test_a_blocking_task_filed_again_is_the_next_fix_then_past_the_limit_a
 async def test_a_fix_whose_batch_is_at_the_last_round_cant_be_checked_and_stays_held() -> None:
     cast = Cast(
         {
-            "Add A": [works],
+            "Add A": [ignore_awaited],
             "as bugs-reviewer": [finds(CRASH)],
             "as tests-reviewer": [finds()],
-            "Please fix the crash": [works],
+            "Please fix the crash": [ignore_awaited],
         }
     )
     session = held_session(
@@ -302,10 +300,10 @@ async def test_a_fix_whose_batch_is_at_the_last_round_cant_be_checked_and_stays_
 async def test_a_fix_whose_lens_doesnt_review_batches_cant_be_checked_and_stays_held() -> None:
     cast = Cast(
         {
-            "Add A": [works],
+            "Add A": [ignore_awaited],
             "as bugs-reviewer": [finds(CRASH)],
             "as tests-reviewer": [finds(), finds()],
-            "Please fix the crash": [works],
+            "Please fix the crash": [ignore_awaited],
         }
     )
     commits_only = lens_trigger(BUGS_REVIEWER, when={"review": "commit"})
@@ -329,7 +327,7 @@ async def test_a_fix_that_gives_up_cant_be_checked_and_stays_held() -> None:
 
     cast = Cast(
         {
-            "Add A": [works],
+            "Add A": [ignore_awaited],
             "as bugs-reviewer": [finds(CRASH)],
             "as tests-reviewer": [finds()],
             "Please fix the crash": [gives_up],
@@ -348,7 +346,11 @@ async def test_a_fix_that_gives_up_cant_be_checked_and_stays_held() -> None:
 async def test_a_blocking_task_whose_findings_are_all_normal_is_refused() -> None:
     replies: list[Reply] = []
     cast = Cast(
-        {"Add A": [works], "as bugs-reviewer": [finds(NO_TEST)], "as tests-reviewer": [finds()]}
+        {
+            "Add A": [ignore_awaited],
+            "as bugs-reviewer": [finds(NO_TEST)],
+            "as tests-reviewer": [finds()],
+        }
     )
     session = held_session(cast, files(("Add a test", "F1", "blocking"), replies=replies))
     await start(session, "Add A.")

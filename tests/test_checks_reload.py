@@ -23,6 +23,7 @@ from orbit.agent.domain.checks import (
 from orbit.agent.domain.merge_holds import BlockingTask
 from orbit.agent.domain.trees import NotTaken
 from orbit.agent.domain.verification import StepProgress, VerificationStep
+from orbit.execution import ignore_change
 from orbit.protocol import (
     BUGS_REVIEWER,
     GIT_FAILED,
@@ -111,7 +112,14 @@ def reloading(
     )
     verifier.images = local_step_images()
     parts = HoldParts(
-        tasks, lambda: ROLES, tree, Published(), FakeStore(), FakeHalt(), lambda role: None, unrun
+        tasks,
+        lambda: ROLES,
+        tree,
+        Published(),
+        FakeStore(),
+        FakeHalt(),
+        lambda role: None,
+        ignore_change,
     )
     holds = MergeHolds((), 3, parts)
     lane = WorkLane(
@@ -127,9 +135,6 @@ def reloading(
     )
     holds.released = lane.release
     return Reloading(lane, verifier, seen, first, second, holds, desk)
-
-
-def unrun(name: str, trigger: str) -> None: ...
 
 
 async def test_task_checks_a_landing_adds_verify_the_next_task() -> None:

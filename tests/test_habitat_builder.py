@@ -32,6 +32,7 @@ from orbit.agent.domain.verification import (
     StepPassed,
     VerificationStep,
 )
+from orbit.execution import ignore_awaited
 from orbit.execution.sleeping import Sleep
 from orbit.headless.exchange import Channel, Greeting
 from orbit.headless.exchange_progress import CLOSED, Failed
@@ -57,7 +58,6 @@ from tests.agent_fakes import (
     habitat_detecting_of,
     habitat_shown,
     served,
-    unheard,
     until_marked,
 )
 from tests.batch_runner_fakes import HeldSleeps
@@ -642,7 +642,7 @@ async def test_ten_lines_within_half_a_second_send_the_first_and_the_last() -> N
     clock = Clock()
     posted: list[Event] = []
     tree = tree_tracking(*TRACKED)
-    detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), unheard))
+    detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), ignore_awaited))
     await detection.detect()
     site = BuilderSite(
         RunSite(ChattyRuntime(clock), addresses=RunAddresses()),
@@ -743,7 +743,7 @@ async def parts_of(
     sleep: Sleep,
 ) -> BuilderParts:
     tree = tree_tracking(*TRACKED)
-    detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), unheard))
+    detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), ignore_awaited))
     await detection.detect()
     site = BuilderSite(
         RunSite(runtime, addresses=RunAddresses()),
@@ -942,7 +942,7 @@ async def test_a_build_that_crashes_posts_the_crash() -> None:
 
 async def test_a_builder_without_a_store_proves_the_habitat_storing_no_proof() -> None:
     tree = tree_tracking(*TRACKED)
-    detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), unheard))
+    detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), ignore_awaited))
     await detection.detect()
     site = BuilderSite(
         RunSite(FakeBuildRuntime(), addresses=RunAddresses()),
@@ -1020,7 +1020,7 @@ async def test_the_proof_holds_its_check_slot_while_every_step_runs_and_releases
     for outcomes, ran in (({}, ["setup", "Lint"]), ({"setup": failed}, ["setup"])):
         seat = seat_recording()
         tree = tree_tracking(*TRACKED)
-        detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), unheard))
+        detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), ignore_awaited))
         await detection.detect()
         steps = SeatWatchingSteps(seat, outcomes)
         site = BuilderSite(

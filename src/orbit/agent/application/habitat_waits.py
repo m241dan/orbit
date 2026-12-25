@@ -13,10 +13,8 @@ from orbit.agent.domain.habitat_waits import (
     word_rerun_prompt,
 )
 from orbit.agent.domain.habitats import HabitatRecord
+from orbit.execution import ignore_awaited
 from orbit.protocol import Event, Notice
-
-
-async def _do_nothing() -> None: ...
 
 
 @dataclass(frozen=True)
@@ -35,7 +33,7 @@ class HabitatWaits:
         self._parts = parts
         self._wait: HabitatWait | None = None
         self._noted_failure: str | None = None
-        self.resume: Callable[[], Awaitable[None]] = _do_nothing
+        self.resume: Callable[[], Awaitable[None]] = ignore_awaited
 
     @property
     def wait(self) -> HabitatWait | None:

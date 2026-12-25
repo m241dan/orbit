@@ -8,6 +8,7 @@ from orbit.agent.domain.pair_proposals import PAIRS_UNAVAILABLE, PairProposed
 from orbit.agent.domain.pairs import TaskPair, TaskRef
 from orbit.agent.domain.peer_mail import PAIR_GONE, Pairing, find_first_fixed, word_mail
 from orbit.agent.domain.refusals import ArgumentsRefused
+from orbit.execution import ignore_change
 
 
 def _find_nothing_fixed(task_id: str) -> str | None:
@@ -113,4 +114,4 @@ class WorkspacePairs:
         return await pairs.request_change(pairing, request)
 
 
-NO_WORKSPACE_PAIRS = WorkspacePairs("", lambda: "", lambda: None)
+NO_WORKSPACE_PAIRS = WorkspacePairs("", lambda: "", ignore_change)

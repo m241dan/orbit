@@ -25,6 +25,7 @@ from orbit.agent.domain.pair_proposals import PAIRS_UNAVAILABLE
 from orbit.agent.domain.pairs import Contract, TaskPair, TaskRef
 from orbit.agent.domain.peer_mail import Pairing
 from orbit.agent.domain.refusals import ArgumentsRefused
+from orbit.execution import ignore_change
 from orbit.protocol import PLANNER, Notice, PairChanged
 from tests.agent_fakes import build_desk
 from tests.pair_fakes import FakePairStore, failing_storage
@@ -192,7 +193,7 @@ async def test_a_side_with_nothing_to_give_up_ends_idle() -> None:
 
 
 async def test_a_request_where_there_are_no_pairs_is_refused() -> None:
-    mail = WorkspacePairs("api", lambda: "s1", lambda: None)
+    mail = WorkspacePairs("api", lambda: "s1", ignore_change)
 
     asked = await mail.request_change(Pairing(PAIR, API, "provider", V1), REQUEST)
 
