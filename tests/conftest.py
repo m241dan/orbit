@@ -28,6 +28,7 @@ def _ignore_what_the_machine_sets() -> None:
 _ignore_what_the_machine_sets()
 
 pytest_plugins = [
+    "pytester",
     "tests.certs_helpers",
     "tests.cli_fakes",
     "tests.git_repo",

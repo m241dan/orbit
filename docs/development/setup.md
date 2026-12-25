@@ -46,7 +46,10 @@ Each test's `tmp_path` is a short-named folder directly under pytest's base temp
 short paths), made by `tests/conftest.py`'s own fixture. `pyproject.toml` sets
 `tmp_path_retention_policy = "failed"`, and the fixture follows it
 (`tests/tmp_paths.py`): a test whose setup and call passed has its folder deleted as it ends,
-and a failing or erroring test's folder is kept. When the whole run passes, pytest deletes its
+and a failing or erroring test's folder is kept, as is any folder whose test recorded no
+phase outcome, so a broken hook keeps folders rather than deleting them. A `pytester` test in
+`tests/test_tmp_paths.py` runs a passing, a failing and a setup-erroring test through the real
+hook and fixture. When the whole run passes, pytest deletes its
 base temp; otherwise it stays, under `<temp dir>/pytest-of-<user>/`, where pytest keeps the last
 three runs. A full run so holds about 6 MB there at its peak, rather than the 500 MB it held
 when every folder was kept.
