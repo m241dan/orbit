@@ -496,6 +496,16 @@ def test_this_repository_s_tree_has_its_driver_conftest_spawner_and_reads() -> N
     assert tree.reads["tests.protocol_docs"] == ("docs/protocol/*.md",)
 
 
+@pytest.mark.parametrize(
+    "path",
+    ["tools/affected_tests.py", "scripts/new_script.py", ".github/workflows/ci.yml"],
+)
+def test_this_repository_s_tools_scripts_and_ci_changing_run_everything(path: str) -> None:
+    assert pick_tests(change(path), read_tree(ROOT)) == RunAll(
+        f"{path} changed, which no READS names"
+    )
+
+
 def test_this_repository_s_tests_running_a_changed_fake_script_are_picked() -> None:
     picked = find_picked(pick_tests(change("tests/fake_claude.py"), read_tree(ROOT)))
     assert picked["tests/test_claude_cli.py"] == ("starts a Python subprocess",)
