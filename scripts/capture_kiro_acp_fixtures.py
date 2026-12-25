@@ -17,6 +17,7 @@ from typing import Any, Literal
 from orbit.agent.application.ports import CallHandler, Reply
 from orbit.agent.domain.roles import COMPLETE_TASK, GET_TASK, REPORT_PROGRESS
 from orbit.agent.external.mcp_host import McpHost
+from orbit.agent.external.mcp_stdio import MAX_MCP_LINE_BYTES
 
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = ROOT / "tests" / "fixtures" / "kiro" / "acp"
@@ -25,7 +26,6 @@ AGENT = "orbit-capture"
 SERVER = "orbit"
 RUN_SECONDS = 300
 STOP_SECONDS = 10
-LINE_LIMIT = 16 * 1024 * 1024
 
 HOME = "/home/user"
 TOKEN = "TOKEN"
@@ -294,7 +294,7 @@ async def start_kiro(env: Mapping[str, str]) -> asyncio.subprocess.Process:
         stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
         env={**os.environ, **env},
-        limit=LINE_LIMIT,
+        limit=MAX_MCP_LINE_BYTES,
     )
 
 

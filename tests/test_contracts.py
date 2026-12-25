@@ -1422,12 +1422,12 @@ UNIT_SUFFIXED = re.compile(r"[A-Z0-9_]+_(SECONDS|MS)")
 UNIT_SUFFIX_MARK = re.compile(r"_(?:SECONDS|MS)\b")
 
 
-def _assigned_names(statement: ast.stmt) -> list[str]:
+def _assigned_values(statement: ast.stmt) -> list[tuple[str, ast.expr | None]]:
     match statement:
-        case ast.Assign(targets=targets):
-            return [target.id for target in targets if isinstance(target, ast.Name)]
-        case ast.AnnAssign(target=ast.Name(id=name)):
-            return [name]
+        case ast.Assign(targets=targets, value=value):
+            return [(target.id, value) for target in targets if isinstance(target, ast.Name)]
+        case ast.AnnAssign(target=ast.Name(id=name), value=value):
+            return [(name, value)]
         case _:
             return []
 
@@ -1436,7 +1436,7 @@ def _unit_suffixed_constants(source: str) -> list[str]:
     return [
         name
         for statement in _parse_marked(source, UNIT_SUFFIX_MARK).body
-        for name in _assigned_names(statement)
+        for name, _ in _assigned_values(statement)
         if UNIT_SUFFIXED.fullmatch(name)
     ]
 
@@ -1460,6 +1460,10 @@ def test_unit_suffixed_constants_are_found_only_at_module_level() -> None:
         "    GRACE_SECONDS = 5\n"
     )
     assert _unit_suffixed_constants(source) == ["POLL_SECONDS", "WAIT_MS"]
+
+
+def test_unit_suffixed_constants_include_bare_annotations() -> None:
+    assert _unit_suffixed_constants("X_SECONDS: int\n") == ["X_SECONDS"]
 
 
 PRIVATE_IMPORTS_ALLOWED = frozenset(
@@ -2644,14 +2648,13 @@ def _is_integer_expression(node: ast.expr) -> bool:
             return False
 
 
-def _assigned_values(statement: ast.stmt) -> list[tuple[str, ast.expr]]:
-    match statement:
-        case ast.Assign(targets=targets, value=value):
-            return [(target.id, value) for target in targets if isinstance(target, ast.Name)]
-        case ast.AnnAssign(target=ast.Name(id=name), value=ast.expr() as value):
-            return [(name, value)]
-        case _:
-            return []
+def _is_old_style_cap(name: str, value: ast.expr | None) -> bool:
+    return (
+        CAP_SUFFIX.match(name) is not None
+        and name not in NON_CAP_NAMES
+        and value is not None
+        and _is_integer_expression(value)
+    )
 
 
 def _old_style_caps(source: str) -> list[str]:
@@ -2659,7 +2662,7 @@ def _old_style_caps(source: str) -> list[str]:
         name
         for statement in _parse_marked(source, CAP_SUFFIX_MARK).body
         for name, value in _assigned_values(statement)
-        if CAP_SUFFIX.match(name) and name not in NON_CAP_NAMES and _is_integer_expression(value)
+        if _is_old_style_cap(name, value)
     ]
 
 
@@ -2705,3 +2708,7 @@ def test_non_caps_named_like_caps_are_not_reported() -> None:
         "    LOCAL_LIMIT = 3\n"
     )
     assert _old_style_caps(source) == []
+
+
+def test_bare_cap_annotations_are_not_reported() -> None:
+    assert _old_style_caps("FOO_LIMIT: int\n") == []
