@@ -77,7 +77,8 @@ keeps each agent's session id and total as one record, a `ClaudeSession`, replac
 turn ends (`find_next_session`): the same session takes the turn's new total, a session a turn
 moved to has only the total that turn reported, and a turn reporting no session leaves the record
 as it was. `set_conversation` to another handle starts a record with no known total, and clearing
-it drops the record (`choose_session`). Kiro's runner shares only the session bookkeeping
+it drops the record (`choose_session`); the desk clears it in every runtime when an agent's run
+ends (`AgentDesk.close`), so a closed planner or consultant chat leaves no record behind. Kiro's runner shares only the session bookkeeping
 (`Conversations`). A resumed turn whose earlier total orbit doesn't know, as the first after a restart,
 counts its result's own `usage` tokens and no cost, and the turns after it count from its total.
 Only a started result carrying a total replaces the last one (`find_next_total`): a result saying

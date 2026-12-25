@@ -617,6 +617,31 @@ async def test_a_restored_conversation_is_carried_on_from_the_first_turn() -> No
     assert chat.conversation_id == "saved-1"
 
 
+async def test_a_closed_planners_runtime_forgets_its_conversation_but_the_chat_keeps_it() -> None:
+    chat, launcher, _ = steps_chat(chats)
+    await turn(chat, launcher, "Plan.")
+    await chat.close()
+    assert launcher.conversations == {}
+    assert chat.conversation_id == "conversation-agent-1"
+
+
+async def test_a_closed_consultants_runtime_forgets_its_conversation() -> None:
+    chat, launcher, _ = steps_chat(chats, roles=architects(), role=ARCHITECT)
+    await turn(chat, launcher, "Design.")
+    await chat.close()
+    assert launcher.conversations == {}
+    assert chat.conversation_id == "conversation-agent-1"
+
+
+async def test_a_closed_planner_reopened_resumes_its_saved_conversation() -> None:
+    chat, launcher, _ = steps_chat(chats, chats)
+    await turn(chat, launcher, "Plan.")
+    await chat.close()
+    await turn(chat, launcher, "Carry on.")
+    assert launcher.resumed == [None, "conversation-agent-1"]
+    assert launcher.conversations == {"agent-2": "conversation-agent-1"}
+
+
 async def test_a_conversation_that_cannot_be_resumed_starts_fresh_on_the_same_prompt() -> None:
     published: list[Event] = []
     chat, launcher, _ = steps_chat(loses_resume, chats, published=published)

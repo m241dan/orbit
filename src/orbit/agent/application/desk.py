@@ -552,6 +552,8 @@ class AgentDesk:
         self._announced.discard(agent.id)
         self._turn_costs.pop(agent.id, None)
         self._pairings.pop(agent.id, None)
+        for launcher in self.agents.launchers.values():
+            launcher.set_conversation(agent.id, None)
 
     @contextmanager
     def traced(self, agent: Agent, parent: Span) -> Iterator[AgentProcess]:

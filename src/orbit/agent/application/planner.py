@@ -428,12 +428,14 @@ class PlannerChat:
 
     async def close(self) -> None:
         """End the planner's conversation, removing the place it ran in, if one was made, even
-        if ending it fails."""
+        if ending it fails; its handle stays in :attr:`conversation_id`, to save."""
         workspace, self._place_cleanup, self._place = self._place_cleanup, AsyncExitStack(), None
         async with workspace:
             if self._agent is not None:
-                self._desk.close(self._agent)
-                await self._desk.publish(AgentExited(agent_id=self._agent.id, reason="finished"))
+                agent, self._saved_conversation = self._agent, self.conversation_id
+                self._agent = None
+                self._desk.close(agent)
+                await self._desk.publish(AgentExited(agent_id=agent.id, reason="finished"))
 
     async def _propose_task(self, arguments: dict[str, Any]) -> Reply:
         suggestion = read_task_suggestion(arguments)
