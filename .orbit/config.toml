@@ -144,7 +144,8 @@ allowed_hosts = ["cdn.playwright.dev", "release-assets.githubusercontent.com", "
 # Mount the runner's test Podman into check containers, for tests needing a real one; Orbit's only.
 test_podman = true
 # The size, in MB, of an in-memory /tmp in check containers; it counts towards [habitats] memory_mb.
-# check_tmp_mb = 1024
+# A full unit test run, and the web and browser tests, each peak below 10 MB there.
+check_tmp_mb = 512
 
 # The roles agents work in, by name: the built-in ones, and your own.
 
