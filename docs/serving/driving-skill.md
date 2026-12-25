@@ -38,6 +38,11 @@ the release orbit runs, as the driver imports orbit's modules.
 A file goes to the planner through standard input, so its path needs to exist only where the
 command is typed: `drive send WS "Build this." --attach spec.md < spec.md`.
 
+Every line the driver prints from what orbit sends, such as a session's name, a workspace's label,
+an agent's message or a task's title, goes through one printer, `say_text`, which prints the text
+one line at a time with its control characters stripped, so none reaches your terminal as an
+escape sequence.
+
 ## How watching ends
 
 `drive watch` prints messages, tasks changing status, merges, errors and notices as they come. It

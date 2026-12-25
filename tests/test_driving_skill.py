@@ -245,6 +245,16 @@ async def test_an_action_views_the_session_then_sends_its_command(
     assert driven.said == [f"{argv[0]}: handled, in project."]
 
 
+async def test_an_action_prints_the_workspace_label_without_its_control_sequences() -> None:
+    listed = catalog()
+    [entry] = listed.workspaces
+    marked = entry.model_copy(update={"label": "\x1b[31mproject"})
+    driven = Driven(serving(listed.model_copy(update={"workspaces": (marked,)})))
+    assert await driven.run("run", WORKSPACE) == DONE
+    assert driven.said == [f"run: handled, in {strip_controls(marked.label)}."]
+    assert "\x1b" not in driven.said[0]
+
+
 async def test_a_message_and_a_file_are_read_from_standard_input() -> None:
     driven = Driven()
     await driven.run("send", "project", "-", stdin=b"Long text.")

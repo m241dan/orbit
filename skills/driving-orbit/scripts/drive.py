@@ -259,9 +259,9 @@ async def ask_for[T: Event](
 
 async def list_sessions(run: Run, catalog: Catalog, _: asyncio.Queue[Item]) -> Exit:
     for entry in catalog.workspaces:
-        run.say(strip_controls(f"{entry.label} · {entry.id} · {entry.path or 'no path'}"))
+        say_text(run.say, f"{entry.label} · {entry.id} · {entry.path or 'no path'}")
         for session in entry.sessions:
-            run.say(strip_controls(f"  {word_session(session)}"))
+            say_text(run.say, f"  {word_session(session)}")
     return Exit.DONE
 
 
@@ -269,19 +269,18 @@ async def check_idle(run: Run, catalog: Catalog, _: asyncio.Queue[Item]) -> Exit
     sessions = (session for entry in catalog.workspaces for session in entry.sessions)
     working = tuple(filter(is_working, sessions))
     for session in working:
-        run.say(strip_controls(f"working: {word_session(session)}"))
+        say_text(run.say, f"working: {word_session(session)}")
     run.say("Something still runs." if working else "Nothing runs.")
     return Exit.ATTENTION if working else Exit.DONE
 
 
 async def check_sessions(run: Run, catalog: Catalog, items: asyncio.Queue[Item]) -> Exit:
     places = [Place(entry, session) for entry in catalog.workspaces for session in entry.sessions]
-    failures = 0
-    for place in places:
-        opened = await attach(run.channel, items, place)
-        if isinstance(opened, Failed):
-            failures += 1
-            run.say(strip_controls(f"{place.session.id} · {place.session.name}: {opened.message}"))
+    opened = tuple([await attach(run.channel, items, place) for place in places])
+    failed = tuple((p, o) for p, o in zip(places, opened, strict=True) if isinstance(o, Failed))
+    for place, refusal in failed:
+        say_text(run.say, f"{place.session.id} · {place.session.name}: {refusal.message}")
+    failures = len(failed)
     run.say(f"{len(places) - failures} of {len(places)} sessions opened.")
     return Exit.FAILED if failures else Exit.DONE
 
@@ -309,7 +308,7 @@ async def show_session(run: Run, place: Place, items: asyncio.Queue[Item]) -> Ex
     snapshot = await attach(run.channel, items, place)
     if isinstance(snapshot, Failed):
         return snapshot
-    run.say(strip_controls(word_session(place.session)))
+    say_text(run.say, word_session(place.session))
     for text in _list_state(snapshot):
         say_text(run.say, text)
     return Exit.DONE
@@ -428,7 +427,7 @@ async def watch_session(run: Run, place: Place, items: asyncio.Queue[Item]) -> E
 
 
 def _say_end(say: Say, watcher: Watcher, late: bool) -> Exit:
-    say(strip_controls(word_session(watcher.session)))
+    say_text(say, word_session(watcher.session))
     if late and watcher.working:
         say("Time is up and it still works; watch again.")
         return Exit.TIME_UP
@@ -475,7 +474,7 @@ async def act(run: Run, place: Place, items: asyncio.Queue[Item]) -> Exit | Fail
     accepted = await wait_for(items, partial(pick_answer, command_id="act", answer=lambda a: a))
     if isinstance(accepted, Failed):
         return accepted
-    run.say(f"{run.args.command}: {accepted.disposition}, in {place.workspace.label}.")
+    say_text(run.say, f"{run.args.command}: {accepted.disposition}, in {place.workspace.label}.")
     return Exit.DONE
 
 
