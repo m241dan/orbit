@@ -1,10 +1,230 @@
-import pytest
+import json
+from collections.abc import Callable, Iterator
+from pathlib import Path
+from typing import Any
 
+import pytest
+from jsonschema import Draft202012Validator
+
+from orbit.protocol.deprecated import DEPRECATED_MESSAGES
 from orbit.protocol.names import (
+    PROTOCOL_VERSION,
     SUPPORTED_PROTOCOL_VERSIONS,
     list_supported_versions,
     word_unsupported_version,
 )
+from orbit.protocol.schema import protocol_schema
+from orbit.protocol.wire import decode_command, encode
+from tests.protocol_examples import EVENTS
+
+SCHEMA_FOLDER = Path(__file__).parent.parent / "schema"
+PREVIOUS_PROTOCOL_VERSION = PROTOCOL_VERSION - 1
+
+
+def find_schema_file(version: int) -> Path:
+    return SCHEMA_FOLDER / f"protocol-{version}.schema.json"
+
+
+def find_commands_file(version: int) -> Path:
+    return SCHEMA_FOLDER / f"protocol-{version}.commands.json"
+
+
+def load_frozen_schema(version: int) -> dict[str, Any]:
+    schema: dict[str, Any] = json.loads(find_schema_file(version).read_text())
+    return schema
+
+
+def load_frozen_commands(version: int) -> list[dict[str, Any]]:
+    commands: list[dict[str, Any]] = json.loads(find_commands_file(version).read_text())
+    return commands
+
+
+def list_exempt_names(version: int) -> frozenset[str]:
+    return frozenset(
+        message.__name__
+        for message, deprecated_in in DEPRECATED_MESSAGES.items()
+        if deprecated_in < version
+    )
+
+
+def list_exempt_types(version: int) -> frozenset[str]:
+    return frozenset(
+        str(message.model_fields["type"].default)
+        for message, deprecated_in in DEPRECATED_MESSAGES.items()
+        if deprecated_in < version
+    )
+
+
+def list_payload_names(schema: dict[str, Any], envelope: str) -> list[str]:
+    payload = schema["$defs"][envelope]["properties"]["payload"]
+    return [option["$ref"].removeprefix("#/$defs/") for option in payload["oneOf"]]
+
+
+def list_payload_types(schema: dict[str, Any], envelope: str) -> set[str]:
+    defs = schema["$defs"]
+    return {
+        defs[name]["properties"]["type"]["const"] for name in list_payload_names(schema, envelope)
+    }
+
+
+def list_message_names(schema: dict[str, Any], version: int) -> set[str]:
+    names = {
+        *list_payload_names(schema, "CommandEnvelope"),
+        *list_payload_names(schema, "EventEnvelope"),
+    }
+    return names - list_exempt_names(version)
+
+
+def collect_allowed(node: dict[str, Any]) -> set[Any]:
+    values = {*node.get("enum", ()), *((node["const"],) if "const" in node else ())}
+    items = node.get("items")
+    nested = [*node.get("anyOf", ()), *node.get("oneOf", ()), *([items] if items else ())]
+    return values.union(*(collect_allowed(child) for child in nested))
+
+
+def is_widened(frozen: dict[str, Any], today: dict[str, Any]) -> bool:
+    allowed = collect_allowed(frozen)
+    today_allowed = collect_allowed(today)
+    return bool(allowed) and not (today_allowed and today_allowed <= allowed)
+
+
+def find_widened_fields(name: str, frozen: dict[str, Any], today: dict[str, Any]) -> Iterator[str]:
+    if is_widened(frozen, today):
+        yield name
+    today_fields = today.get("properties", {})
+    for field, frozen_field in frozen.get("properties", {}).items():
+        if field not in today_fields:
+            yield f"{name}.{field} (removed)"
+        elif is_widened(frozen_field, today_fields[field]):
+            yield f"{name}.{field}"
+
+
+def list_current_definitions() -> dict[str, dict[str, Any]]:
+    exempt = list_exempt_names(PROTOCOL_VERSION)
+    definitions: dict[str, dict[str, Any]] = load_frozen_schema(PROTOCOL_VERSION)["$defs"]
+    return {name: node for name, node in definitions.items() if name not in exempt}
+
+
+def list_event_examples(version: int) -> list[dict[str, Any]]:
+    encoded: list[dict[str, Any]] = [json.loads(encode(example)) for example in EVENTS]
+    return [
+        example
+        for example in encoded
+        if example["payload"]["type"] not in list_exempt_types(version)
+    ]
+
+
+def check_event_example(schema: dict[str, Any], example: dict[str, Any]) -> None:
+    if example["payload"]["type"] in list_payload_types(schema, "EventEnvelope"):
+        Draft202012Validator(schema).validate(example)
+
+
+@pytest.mark.parametrize("version", SUPPORTED_PROTOCOL_VERSIONS)
+@pytest.mark.parametrize("find_file", [find_schema_file, find_commands_file])
+def test_every_supported_version_has_its_frozen_files(
+    version: int, find_file: Callable[[int], Path]
+) -> None:
+    path = find_file(version)
+
+    assert path.is_file(), (
+        f"{path.relative_to(SCHEMA_FOLDER.parent)} is missing: a change raising PROTOCOL_VERSION "
+        "freezes the new version's schema and commands files"
+    )
+
+
+@pytest.mark.parametrize("version", SUPPORTED_PROTOCOL_VERSIONS)
+def test_every_frozen_command_still_decodes(version: int) -> None:
+    exempt = list_exempt_types(version)
+    commands = [
+        command
+        for command in load_frozen_commands(version)
+        if command["payload"]["type"] not in exempt
+    ]
+
+    decoded = [decode_command(json.dumps(command)) for command in commands]
+
+    assert [envelope.payload.type for envelope in decoded] == [
+        command["payload"]["type"] for command in commands
+    ]
+
+
+@pytest.mark.parametrize("version", SUPPORTED_PROTOCOL_VERSIONS)
+def test_frozen_commands_cover_every_command_of_their_version(version: int) -> None:
+    schema = load_frozen_schema(version)
+    exempt = list_exempt_types(version)
+
+    fixture_types = {command["payload"]["type"] for command in load_frozen_commands(version)}
+
+    assert fixture_types - exempt == list_payload_types(schema, "CommandEnvelope") - exempt
+
+
+@pytest.mark.parametrize("version", SUPPORTED_PROTOCOL_VERSIONS)
+def test_every_event_example_validates_under_the_frozen_schema(version: int) -> None:
+    schema = load_frozen_schema(version)
+
+    for example in list_event_examples(version):
+        check_event_example(schema, example)
+
+
+def test_frozen_schema_skips_an_event_type_it_does_not_have() -> None:
+    schema = load_frozen_schema(PROTOCOL_VERSION)
+    example: dict[str, Any] = json.loads(encode(EVENTS[0]))
+    example["payload"] = {"type": "from_a_newer_version", "anything": 1}
+
+    check_event_example(schema, example)
+
+
+def test_every_definition_of_the_current_version_is_still_in_the_schema() -> None:
+    today = protocol_schema()["$defs"]
+
+    assert sorted(set(list_current_definitions()) - set(today)) == []
+
+
+def test_no_field_of_the_current_version_is_removed_or_widened() -> None:
+    today = protocol_schema()["$defs"]
+    kept = {name: node for name, node in list_current_definitions().items() if name in today}
+
+    changed = [
+        field
+        for name, node in kept.items()
+        for field in find_widened_fields(name, node, today[name])
+    ]
+
+    assert changed == []
+
+
+def test_every_message_of_the_previous_version_is_still_in_the_schema() -> None:
+    if PREVIOUS_PROTOCOL_VERSION not in SUPPORTED_PROTOCOL_VERSIONS:
+        pytest.skip(f"version {PREVIOUS_PROTOCOL_VERSION} is older than any supported version")
+    frozen = load_frozen_schema(PREVIOUS_PROTOCOL_VERSION)
+    today = protocol_schema()["$defs"]
+
+    missing = list_message_names(frozen, PREVIOUS_PROTOCOL_VERSION) - set(today)
+
+    assert sorted(missing) == []
+
+
+@pytest.mark.parametrize(
+    ("frozen", "today", "widened"),
+    [
+        ({"enum": ["a", "b"]}, {"enum": ["a"]}, False),
+        ({"enum": ["a"]}, {"enum": ["a", "b"]}, True),
+        ({"anyOf": [{"const": "a"}, {"type": "null"}]}, {"const": "a"}, False),
+        ({"items": {"enum": ["a"]}}, {"items": {"enum": ["a", "c"]}}, True),
+        ({"oneOf": [{"const": 1}]}, {"type": "integer"}, True),
+        ({"type": "string"}, {"enum": ["a"]}, False),
+    ],
+)
+def test_a_field_is_widened_only_when_it_allows_a_value_it_did_not(
+    frozen: dict[str, Any], today: dict[str, Any], widened: bool
+) -> None:
+    assert is_widened(frozen, today) == widened
+
+
+def test_a_message_deprecated_before_a_version_is_exempt_from_it() -> None:
+    assert "TasksChanged" in list_exempt_names(8)
+    assert "tasks_changed" in list_exempt_types(8)
+    assert "TasksChanged" not in list_exempt_names(7)
 
 
 @pytest.mark.parametrize(
