@@ -1,14 +1,22 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
-from orbit.protocol import PAUSED_FOR_API_UNAVAILABLE, PAUSED_FOR_USAGE_LIMIT, Activity, Usage
+from orbit.protocol import (
+    PAUSED_FOR_API_UNAVAILABLE,
+    PAUSED_FOR_HABITAT,
+    PAUSED_FOR_USAGE_LIMIT,
+    Activity,
+    PauseReason,
+    Usage,
+)
 from orbit.protocol.status_words import (
     find_coder_wait,
     word_coder_wait,
     word_cost,
     word_ordinal,
     word_pause,
+    word_session_pause,
 )
 
 UNTIL = datetime(2026, 12, 21, 18, 2, tzinfo=UTC)
@@ -71,3 +79,37 @@ def test_a_pause_says_why_and_when_it_ends(
 )
 def test_a_cost_is_worded_in_what_it_has(usage: Usage, worded: str) -> None:
     assert word_cost(usage) == worded
+
+
+@pytest.mark.parametrize(
+    ("until", "reason", "needs", "worded"),
+    [
+        (
+            UNTIL,
+            PAUSED_FOR_HABITAT,
+            ("protoc",),
+            "Run paused: waiting for the habitat to gain protoc",
+        ),
+        (
+            None,
+            PAUSED_FOR_HABITAT,
+            ("a", "b"),
+            "Run paused: waiting for the habitat to gain a and b",
+        ),
+        (
+            UNTIL,
+            PAUSED_FOR_USAGE_LIMIT,
+            (),
+            "run paused: usage limit on claude; starts again at 19:02",
+        ),
+        (UNTIL, None, (), "run paused; starts again at 19:02"),
+        (None, PAUSED_FOR_USAGE_LIMIT, (), None),
+        (None, None, (), None),
+    ],
+)
+def test_a_session_pause_is_worded_by_its_kind_in_the_given_zone(
+    until: datetime | None, reason: PauseReason | None, needs: tuple[str, ...], worded: str | None
+) -> None:
+    zone = timezone(timedelta(hours=1))
+
+    assert word_session_pause(until, reason, None, needs, zone) == worded

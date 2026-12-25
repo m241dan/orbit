@@ -4,11 +4,13 @@ from datetime import datetime, tzinfo
 from orbit.protocol import (
     DEFAULT_RUNTIME,
     PAUSED_FOR_API_UNAVAILABLE,
+    PAUSED_FOR_HABITAT,
     PAUSED_FOR_USAGE_LIMIT,
     Activity,
     PauseReason,
     Usage,
 )
+from orbit.protocol.habitats import word_habitat_pause
 
 ACTIVE_NOTE = "active"
 
@@ -49,6 +51,20 @@ def word_pause(
     words = PAUSED_REASONS.get(reason or "", PAUSED_UNKNOWN)
     named = words.format(runtime=runtime or DEFAULT_RUNTIME)
     return f"{PAUSED_PREFIX}{named} {until.astimezone(zone):%H:%M}"
+
+
+def word_session_pause(
+    until: datetime | None,
+    reason: PauseReason | None,
+    runtime: str | None,
+    needs: Sequence[str],
+    zone: tzinfo | None = None,
+) -> str | None:
+    if reason == PAUSED_FOR_HABITAT:
+        return word_habitat_pause(needs)
+    if until is None:
+        return None
+    return word_pause(until, reason, runtime, zone)
 
 
 def word_cost(usage: Usage) -> str:

@@ -6,7 +6,6 @@ from typing import Any
 
 from orbit.protocol import (
     ENDED_FOR_GOOD_STATUSES,
-    PAUSED_FOR_HABITAT,
     PLANNER,
     AgentStarted,
     ApprovalRequested,
@@ -25,8 +24,7 @@ from orbit.protocol import (
     ToolCallHeld,
     extract_title,
 )
-from orbit.protocol.habitats import word_habitat_pause
-from orbit.protocol.status_words import word_pause
+from orbit.protocol.status_words import word_session_pause
 
 
 class Exit(IntEnum):
@@ -44,19 +42,17 @@ def is_working(session: SessionSummary) -> bool:
     return session.state == "running" or is_paused(session)
 
 
-def word_session_pause(session: SessionSummary, zone: tzinfo | None = None) -> str | None:
-    if session.paused_for == PAUSED_FOR_HABITAT:
-        return word_habitat_pause(session.paused_needs)
-    if session.paused_until is None:
-        return None
-    return word_pause(session.paused_until, session.paused_for, session.paused_runtime, zone)
-
-
 def word_session(session: SessionSummary, zone: tzinfo | None = None) -> str:
     marks = (
         session.active and "open",
         session.state,
-        word_session_pause(session, zone),
+        word_session_pause(
+            session.paused_until,
+            session.paused_for,
+            session.paused_runtime,
+            session.paused_needs,
+            zone,
+        ),
         session.unreadable and f"unreadable: {session.unreadable}",
     )
     return " · ".join((session.id, session.name, *(mark for mark in marks if mark)))

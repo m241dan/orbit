@@ -3,7 +3,6 @@ from datetime import tzinfo
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 
 from orbit.protocol import (
-    PAUSED_FOR_HABITAT,
     AgentRef,
     AgentsChanged,
     Catalog,
@@ -15,14 +14,13 @@ from orbit.protocol import (
     Welcome,
     WorkspaceEntry,
 )
-from orbit.protocol.habitats import word_habitat_pause
 from orbit.protocol.status_words import (
     ACTIVE_NOTE,
     NO_COST,
     find_coder_wait,
     word_coder_wait,
     word_cost,
-    word_pause,
+    word_session_pause,
 )
 
 
@@ -165,16 +163,14 @@ def _format_session_line(session: SessionStatus, zone: tzinfo | None) -> str:
     notes.append(
         word_coder_wait(session.coder_position) if session.waiting_for_coder else session.state
     )
-    paused = _pause_words(session, zone)
+    paused = word_session_pause(
+        session.paused_until,
+        session.paused_for,
+        session.paused_runtime,
+        session.paused_needs,
+        zone,
+    )
     return " · ".join([*notes, *([paused] if paused is not None else [])])
-
-
-def _pause_words(session: SessionStatus, zone: tzinfo | None) -> str | None:
-    if session.paused_for == PAUSED_FOR_HABITAT:
-        return word_habitat_pause(session.paused_needs)
-    if session.paused_until is None:
-        return None
-    return word_pause(session.paused_until, session.paused_for, session.paused_runtime, zone)
 
 
 def _format_agent_line(agent: AgentStatus) -> str:
