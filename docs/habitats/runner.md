@@ -123,7 +123,7 @@ it. The runner passes it to Podman as `--tmpfs /tmp:rw,exec,nosuid,nodev,mode=17
 beside `--memory`, which it leaves as it is. `exec` is spelled out because Podman's tmpfs default
 is `noexec`, and tests write and run scripts in `/tmp`. Files in it are memory, so they count
 towards the container's memory limit, which is why the size must be below it. Only a container
-whose `kind` is `check` may have one, in a `start` or a `start_pod`; a turn's never does. Nothing
+whose `kind` is `check` may have one, in a `start` or a `start_pod`; a turn's never does.
 A project sets it with `[habitat] check_tmp_mb` (see
 [The habitat](../configuration/project-config.md#the-habitat)); without it, every container
 starts without one.
