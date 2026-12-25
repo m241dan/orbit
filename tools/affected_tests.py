@@ -45,7 +45,7 @@ class TestTree:
     imports: Mapping[str, frozenset[str]]
     test_modules: frozenset[str]
     reads: Mapping[str, tuple[str, ...]]
-    spawners: frozenset[str]
+    spawn_marked: frozenset[str]
     driver_imports: frozenset[str]
     plugins: frozenset[str]
 
@@ -297,8 +297,12 @@ def build_reach(changes: Changes, tree: TestTree, dependencies: Edges) -> Reach:
         },
         readers={path: find_readers(path, tree, importers) for path in sorted(changes.paths)},
         is_child_code_changed=any(is_child_code(path) for path in changes.paths),
-        spawners=tree.spawners,
+        spawners=find_spawners(tree, importers),
     )
+
+
+def find_spawners(tree: TestTree, importers: Edges) -> frozenset[str]:
+    return walk_edges(importers, tree.spawn_marked) & tree.test_modules
 
 
 def word_changed(test: str, reach: Reach) -> str | None:
@@ -481,15 +485,14 @@ def read_tree(root: Path) -> TestTree:
         imports=fill_imports(graph, sources),
         test_modules=frozenset(module for module in sources if is_test_module(module)),
         reads={module: source.reads for module, source in sources.items() if source.reads},
-        spawners=list_spawners(sources),
+        spawn_marked=list_spawn_marked(sources),
         driver_imports=read_driver_imports(root),
         plugins=read_plugins(root),
     )
 
 
-def list_spawners(sources: Mapping[str, Source]) -> frozenset[str]:
-    tests = (module for module in sources if is_test_module(module))
-    return frozenset(module for module in tests if SPAWN_MARK in sources[module].text)
+def list_spawn_marked(sources: Mapping[str, Source]) -> frozenset[str]:
+    return frozenset(module for module, source in sources.items() if SPAWN_MARK in source.text)
 
 
 def read_driver_imports(root: Path) -> frozenset[str]:

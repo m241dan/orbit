@@ -38,7 +38,7 @@ FULL_RUN = [sys.executable, "-m", "pytest", "--cov", "--cov-fail-under=100"]
 def build_tree(
     imports: Mapping[str, frozenset[str]],
     reads: Mapping[str, tuple[str, ...]] | None = None,
-    spawners: frozenset[str] = frozenset(),
+    spawn_marked: frozenset[str] = frozenset(),
     driver_imports: frozenset[str] = frozenset(),
     plugins: frozenset[str] = frozenset(),
 ) -> TestTree:
@@ -46,7 +46,7 @@ def build_tree(
         imports=imports,
         test_modules=frozenset(module for module in imports if module.startswith("tests.test_")),
         reads=reads or {},
-        spawners=spawners,
+        spawn_marked=spawn_marked,
         driver_imports=driver_imports,
         plugins=plugins,
     )
@@ -185,7 +185,7 @@ SPAWNING_TREE = build_tree(
         "orbit.a": frozenset(),
     },
     reads={"tests.test_plain": ("docs/read.md",)},
-    spawners=frozenset({"tests.test_spawn"}),
+    spawn_marked=frozenset({"tests.test_spawn"}),
 )
 
 
@@ -218,6 +218,35 @@ def test_no_spawner_is_picked_when_only_a_file_a_test_reads_changes() -> None:
     assert find_picked(pick_tests(change("docs/read.md"), SPAWNING_TREE)) == {
         "tests/test_plain.py": ("reads docs/read.md",)
     }
+
+
+HELPER_SPAWNING_TREE = build_tree(
+    {
+        "tests.test_a": frozenset({"tests.helper"}),
+        "tests.test_b": frozenset({"tests.wrapper"}),
+        "tests.test_plain": frozenset({"tests.other"}),
+        "tests.wrapper": frozenset({"tests.helper"}),
+        "tests.helper": frozenset(),
+        "tests.other": frozenset(),
+        "tests.fake_x": frozenset(),
+    },
+    spawn_marked=frozenset({"tests.helper"}),
+)
+
+
+def test_a_test_importing_a_spawning_helper_is_picked_when_a_script_under_tests_changes() -> None:
+    picked = find_picked(pick_tests(change("tests/fake_x.py"), HELPER_SPAWNING_TREE))
+    assert picked["tests/test_a.py"] == ("starts a Python subprocess",)
+
+
+def test_a_test_reaching_a_spawning_helper_through_another_helper_is_picked() -> None:
+    picked = find_picked(pick_tests(change("tests/fake_x.py"), HELPER_SPAWNING_TREE))
+    assert picked["tests/test_b.py"] == ("starts a Python subprocess",)
+
+
+def test_a_test_reaching_no_spawning_code_is_not_picked_when_a_script_changes() -> None:
+    picked = find_picked(pick_tests(change("tests/fake_x.py"), HELPER_SPAWNING_TREE))
+    assert "tests/test_plain.py" not in picked
 
 
 CONFTEST_TREE = build_tree(
@@ -307,7 +336,7 @@ def test_a_test_reached_many_ways_gives_its_reasons_in_order_and_names_the_first
             "orbit.c": frozenset(),
         },
         reads={"tests.test_x": ("docs/*.md",)},
-        spawners=frozenset({"tests.test_x"}),
+        spawn_marked=frozenset({"tests.test_x"}),
     )
     selection = pick_tests(
         change(
@@ -491,7 +520,7 @@ def test_this_repository_s_tree_has_its_driver_conftest_spawner_and_reads() -> N
     assert "tests.tmp_paths" in tree.imports["tests.conftest"]
     assert "tests.git_repo" in tree.plugins
     assert "pytester" not in tree.plugins
-    assert "tests.test_acp_client" in tree.spawners
+    assert "tests.test_acp_client" in tree.spawn_marked
     assert "tests.test_affected_tests" in tree.test_modules
     assert tree.reads["tests.protocol_docs"] == ("docs/protocol/*.md",)
 
@@ -509,6 +538,14 @@ def test_this_repository_s_tools_scripts_and_ci_changing_run_everything(path: st
 def test_this_repository_s_tests_running_a_changed_fake_script_are_picked() -> None:
     picked = find_picked(pick_tests(change("tests/fake_claude.py"), read_tree(ROOT)))
     assert picked["tests/test_claude_cli.py"] == ("starts a Python subprocess",)
+
+
+@pytest.mark.parametrize("test", ["tests/test_runner_server.py", "tests/test_podman_gateway.py"])
+def test_this_repository_s_tests_running_fake_podman_through_a_helper_are_picked(
+    test: str,
+) -> None:
+    picked = find_picked(pick_tests(change("tests/fake_podman.py"), read_tree(ROOT)))
+    assert picked[test] == ("starts a Python subprocess",)
 
 
 @pytest.mark.parametrize("path", ["docs/glossary.md", "docs/writing/x.md"])
@@ -565,7 +602,7 @@ def test_a_small_project_s_tree_has_its_tests_reads_spawners_driver_and_plugins(
     tree = read_tree(project)
     assert tree.test_modules == {"tests.test_rel"}
     assert tree.reads == {"tests.helper": ("docs/*.md",)}
-    assert tree.spawners == set()
+    assert tree.spawn_marked == set()
     assert tree.driver_imports == {"orbit", "orbit.kept"}
     assert tree.plugins == {"tests.helper"}
 
