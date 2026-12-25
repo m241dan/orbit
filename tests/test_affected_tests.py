@@ -266,12 +266,20 @@ STARTING_TREE = replace(
         },
         spawners=frozenset({"tests.test_own"}),
     ),
-    starters={"tests.helper": frozenset({"tests/fake_x.py"})},
+    starters={"tests.helper": frozenset({"fake_x.py"})},
 )
 
 
 def test_tests_reaching_a_starter_of_a_changed_script_are_picked_naming_it() -> None:
     assert find_picked(pick_tests(change("tests/fake_x.py"), STARTING_TREE)) == {
+        "tests/test_a.py": ("starts tests/fake_x.py through tests/helper.py",),
+        "tests/test_b.py": ("starts tests/fake_x.py through tests/helper.py",),
+    }
+
+
+def test_tests_reaching_a_starter_of_a_deleted_script_are_picked_naming_it() -> None:
+    changes = change(deleted=frozenset({"tests/fake_x.py"}))
+    assert find_picked(pick_tests(changes, STARTING_TREE)) == {
         "tests/test_a.py": ("starts tests/fake_x.py through tests/helper.py",),
         "tests/test_b.py": ("starts tests/fake_x.py through tests/helper.py",),
     }
@@ -292,7 +300,7 @@ def test_a_test_reaching_two_starters_names_the_first() -> None:
     tree = replace(
         STARTING_TREE,
         imports={**STARTING_TREE.imports, "tests.test_a": frozenset({"tests.helper", "tests.a"})},
-        starters={**STARTING_TREE.starters, "tests.a": frozenset({"tests/fake_x.py"})},
+        starters={**STARTING_TREE.starters, "tests.a": frozenset({"fake_x.py"})},
     )
     picked = find_picked(pick_tests(change("tests/fake_x.py"), tree))
     assert picked["tests/test_a.py"] == ("starts tests/fake_x.py through tests/a.py",)
@@ -682,9 +690,52 @@ def test_a_small_project_s_tree_has_its_tests_reads_spawners_driver_and_plugins(
     assert tree.test_modules == {"tests.test_rel"}
     assert tree.reads == {"tests.helper": ("docs/*.md",)}
     assert tree.spawners == set()
-    assert tree.starters == {"tests.runs": {"tests/fake_s.py"}}
+    assert tree.starters == {"tests.runs": {"fake_s.py", "other.py"}}
     assert tree.driver_imports == {"orbit", "orbit.kept"}
     assert tree.plugins == {"tests.helper"}
+
+
+def test_a_small_project_s_starter_of_a_deleted_script_picks_its_importers(
+    project: Path,
+) -> None:
+    write_files(
+        project,
+        {
+            "tests/runs.py": 'import sys\nCOMMAND = (sys.executable, "fake_x.py")\n',
+            "tests/test_runs.py": "from tests import runs\n",
+        },
+    )
+    changes = change(deleted=frozenset({"tests/fake_x.py"}))
+    assert find_picked(pick_tests(changes, read_tree(project))) == {
+        "tests/test_runs.py": ("starts tests/fake_x.py through tests/runs.py",)
+    }
+
+
+STARTER_FILTER_FILES = {
+    "tests/names.py": 'COMMAND = ("fake_s.py",)\n',
+    "tests/test_names.py": "from tests import names\n",
+    "tests/test_spawns.py": 'import sys\nCOMMAND = (sys.executable, "fake_s.py")\n',
+    "src/orbit/starts.py": 'import sys\nCOMMAND = (sys.executable, "fake_s.py")\n',
+    "tests/test_src.py": "import orbit.starts\n",
+    "tests/quotes.py": "import sys\nCOMMAND = (sys.executable, 'fake_s.py')\n",
+    "tests/test_quotes.py": "from tests import quotes\n",
+    "tests/test_runs.py": "from tests import runs\n",
+}
+
+
+def test_only_helpers_under_tests_with_sys_executable_start_the_scripts_they_quote(
+    project: Path,
+) -> None:
+    tree = read_tree(write_files(project, STARTER_FILTER_FILES))
+    assert tree.starters == {
+        "tests.runs": {"fake_s.py", "other.py"},
+        "tests.quotes": {"fake_s.py"},
+    }
+    assert find_picked(pick_tests(change("tests/fake_s.py"), tree)) == {
+        "tests/test_quotes.py": ("starts tests/fake_s.py through tests/quotes.py",),
+        "tests/test_runs.py": ("starts tests/fake_s.py through tests/runs.py",),
+        "tests/test_spawns.py": ("starts a Python subprocess",),
+    }
 
 
 @pytest.mark.parametrize(

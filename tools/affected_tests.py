@@ -1,5 +1,6 @@
 import ast
 import os
+import re
 import subprocess
 import sys
 import tomllib
@@ -26,6 +27,7 @@ ROOT = Path(__file__).parent.parent
 PACKAGES = ("orbit", "tests")
 CHANGED_SINCE = "ORBIT_CHANGED_SINCE"
 SPAWN_MARK = "sys.executable"
+QUOTED_SCRIPT = re.compile(r"""(?=(["'])([^"'\s/\\]+\.py)\1)""")
 READS = "READS"
 READS_REFUSAL = f"{READS} isn't a non-empty list of string literals"
 PROJECT_CONFIG = "pyproject.toml"
@@ -336,8 +338,9 @@ def build_reach(changes: Changes, tree: TestTree, dependencies: Edges) -> Reach:
 
 
 def find_started(script: str, tree: TestTree, importers: Edges) -> dict[str, str]:
+    name = PurePosixPath(script).name
     starters = sorted(
-        (module for module, scripts in tree.starters.items() if script in scripts), reverse=True
+        (module for module, names in tree.starters.items() if name in names), reverse=True
     )
     return {
         test: name_path(starter)
@@ -552,20 +555,14 @@ def list_spawners(sources: Mapping[str, Source]) -> frozenset[str]:
 
 
 def list_starters(sources: Mapping[str, Source]) -> dict[str, frozenset[str]]:
-    scripts = frozenset(source.path for source in sources.values() if is_test_script(source.path))
-    named = {module: name_scripts(source, scripts) for module, source in sources.items()}
-    return {module: started for module, started in named.items() if started}
+    named = {module: name_scripts(source) for module, source in sources.items()}
+    return {module: names for module, names in named.items() if names}
 
 
-def name_scripts(source: Source, scripts: frozenset[str]) -> frozenset[str]:
+def name_scripts(source: Source) -> frozenset[str]:
     if not is_test_script(source.path) or SPAWN_MARK not in source.text:
         return frozenset()
-    return frozenset(script for script in scripts if is_named(script, source.text))
-
-
-def is_named(script: str, text: str) -> bool:
-    name = PurePosixPath(script).name
-    return f'"{name}"' in text or f"'{name}'" in text
+    return frozenset(match.group(2) for match in QUOTED_SCRIPT.finditer(source.text))
 
 
 def read_driver_imports(root: Path) -> frozenset[str]:

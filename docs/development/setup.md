@@ -61,8 +61,9 @@ changed path; `tests/test_driving_skill.py` when a module `drive.py` imports cha
 test whose own source holds `sys.executable` when a `.py` under `src/`, or one under `tests/`
 that isn't a `tests/test_*.py` (such as `tests/fake_claude.py`, which tests run as a script),
 changed; and, for such a changed script, any test that imports, directly or not, a helper under
-`tests/` that holds `sys.executable` and names the script's file name (such as
-`tests/podman_calls.py`, which starts `fake_podman.py`). It prints which tests it
+`tests/` that holds `sys.executable` and names the script's file name in quotes (such as
+`tests/podman_calls.py`, which starts `fake_podman.py`), even when the change deletes or renames
+the script. It prints which tests it
 picked and why, or that none is affected. It runs the full suite instead, saying why, when
 `tests/conftest.py` or a module it uses or names in `pytest_plugins` changed, `pyproject.toml`
 or `uv.lock` changed, a file under `src/` or `tests/` that isn't Python changed, a path outside
