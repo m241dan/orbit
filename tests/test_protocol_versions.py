@@ -10,6 +10,7 @@ from orbit.protocol.deprecated import DEPRECATED_MESSAGES
 from orbit.protocol.names import (
     PROTOCOL_VERSION,
     SUPPORTED_PROTOCOL_VERSIONS,
+    is_due_for_removal,
     list_supported_versions,
     word_unsupported_version,
 )
@@ -235,6 +236,24 @@ def test_a_server_speaks_its_version_and_the_one_before_never_older_than_seven(
     current: int, supported: tuple[int, ...]
 ) -> None:
     assert list_supported_versions(current) == supported
+
+
+@pytest.mark.parametrize(
+    ("deprecated_in", "version", "due"),
+    [
+        (7, 7, False),
+        (7, 8, False),
+        (7, 9, True),
+        (7, 10, True),
+        (8, 8, False),
+        (8, 9, False),
+        (8, 10, True),
+    ],
+)
+def test_a_deprecated_message_is_due_for_removal_once_no_supported_version_has_it(
+    deprecated_in: int, version: int, due: bool
+) -> None:
+    assert is_due_for_removal(deprecated_in, version) == due
 
 
 def test_this_orbit_speaks_only_version_seven() -> None:

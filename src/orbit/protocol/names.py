@@ -13,6 +13,10 @@ def list_supported_versions(current: int) -> tuple[int, ...]:
     )
 
 
+def is_due_for_removal(deprecated_in: int, version: int) -> bool:
+    return all(deprecated_in < supported for supported in list_supported_versions(version))
+
+
 def word_unsupported_version(version: int, supported: Sequence[int]) -> str:
     speaks = join_in_words([str(each) for each in supported])
     return (

@@ -305,6 +305,7 @@ from orbit.protocol.names import (
     FindingOutcome,
     PauseReason,
     TaskOrigin,
+    is_due_for_removal,
     list_supported_versions,
     word_unsupported_version,
 )
@@ -632,6 +633,7 @@ __all__ = [
     "find_workspace",
     "given_skills",
     "has_bundle",
+    "is_due_for_removal",
     "is_orbit_review",
     "levels_of_tool_access",
     "list_supported_versions",

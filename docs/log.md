@@ -2,6 +2,7 @@
 
 ## 2026-12-25
 
+- `is_due_for_removal` in `orbit.protocol` decides when a deprecated message is due for removal from `list_supported_versions`, once it was deprecated before every version the server speaks, and `tests/test_deprecated.py` asks it rather than restating the window as `deprecated_in + 2`; `TasksChanged` still goes in version 9 ([Compatibility](protocol/compatibility.md)).
 - Protocol version 7 is frozen in `schema/protocol-7.schema.json` and `schema/protocol-7.commands.json`, which regenerating the schema never touches, and `tests/test_protocol_versions.py` checks every supported version against its frozen files: its commands still decode, today's event examples validate under its schema, and the current version's messages and fields are neither removed nor given new allowed values ([The schema](protocol/schema.md)).
 - `DEPRECATED_MESSAGES` in `orbit.protocol` is a read-only mapping from each deprecated message to the version that deprecated it, and a message deprecated in version N stays through version N+1, whose server still has version N apps, and is removed in version N+2, rather than at the next version: `TasksChanged`, deprecated in 7, goes in version 9 ([Compatibility](protocol/compatibility.md)).
 - The message refusing a `Hello` on a version the server doesn't speak is worded by `word_unsupported_version` in `orbit.protocol`, beside `list_supported_versions`, rather than inside the handshake workflow, so it's tested on its own; the wording is unchanged ([The handshake](protocol/handshake.md)).

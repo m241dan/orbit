@@ -51,7 +51,10 @@ version after Orbit is. Every change keeps the previous version's apps working:
 
 Deprecated messages are listed in `DEPRECATED_MESSAGES` in `orbit.protocol`, each with the
 version that deprecated it. A message deprecated in version N stays through version N+1, because
-a version N+1 server still has version N apps, and is removed in version N+2. Version 7
+a version N+1 server still has version N apps, and is removed in version N+2.
+`is_due_for_removal` in `orbit.protocol` derives this from `list_supported_versions`: a message
+is due once it was deprecated before every version the server speaks, so widening the supported
+versions keeps it longer. Version 7
 deprecated one, `TasksChanged`, which goes in version 9: nothing sends it since `TaskListChanged`
 carries only what changed in the task list, and it stays in `Event` so a session's log holding
 one still reads, and a frontend catching up on that log, a version 7 app included, replaces its

@@ -14,6 +14,7 @@ from orbit.protocol import (
     TaskSpec,
     TaskState,
     decode_event,
+    is_due_for_removal,
 )
 from tests.protocol_docs import find_section, read_concept
 
@@ -37,7 +38,7 @@ def list_due_for_removal(deprecated: Mapping[type, int], version: int) -> list[s
     return [
         message.__name__
         for message, deprecated_in in deprecated.items()
-        if message in present and version >= deprecated_in + 2
+        if message in present and is_due_for_removal(deprecated_in, version)
     ]
 
 
