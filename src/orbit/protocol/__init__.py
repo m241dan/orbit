@@ -267,6 +267,7 @@ from orbit.protocol.names import (
     LOGIC_REVIEWER,
     MANUAL_ORIGIN,
     MERGED_OUTCOME,
+    OLDEST_PROTOCOL_VERSION,
     OVERVIEW,
     OVERVIEW_WRITER,
     PAIR_INTEGRATION,
@@ -292,6 +293,7 @@ from orbit.protocol.names import (
     STYLE_REVIEWER,
     SUPER_LENS_REVIEWERS,
     SUPER_REVIEW,
+    SUPPORTED_PROTOCOL_VERSIONS,
     TASK_CHECKS,
     TESTS_REVIEWER,
     UNANSWERED_OUTCOME,
@@ -303,6 +305,7 @@ from orbit.protocol.names import (
     FindingOutcome,
     PauseReason,
     TaskOrigin,
+    list_supported_versions,
 )
 from orbit.protocol.session import Session, SharedSession
 from orbit.protocol.skills import given_skills
@@ -383,6 +386,7 @@ __all__ = [
     "NOT_ACTIVE",
     "NOT_CONFIGURED",
     "NOT_CONNECTED",
+    "OLDEST_PROTOCOL_VERSION",
     "OPEN_STATUSES",
     "OUTPUT_TAIL_LINES",
     "OVERVIEW",
@@ -419,6 +423,7 @@ __all__ = [
     "STYLE_REVIEWER",
     "SUPER_LENS_REVIEWERS",
     "SUPER_REVIEW",
+    "SUPPORTED_PROTOCOL_VERSIONS",
     "TASK_CHECKS",
     "TESTS_REVIEWER",
     "TIMED_OUT",
@@ -628,6 +633,7 @@ __all__ = [
     "has_bundle",
     "is_orbit_review",
     "levels_of_tool_access",
+    "list_supported_versions",
     "looks_like_url",
     "output_tail",
     "replace_task",

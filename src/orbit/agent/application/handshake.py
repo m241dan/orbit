@@ -17,8 +17,9 @@ from orbit.protocol import (
     Notice,
     UsageChanged,
     Welcome,
+    list_supported_versions,
 )
-from orbit.wording import NO_STEPS_NOTE
+from orbit.wording import NO_STEPS_NOTE, join_in_words, noun
 
 HELLO_FIRST_MESSAGE = "Send Hello first."
 HELLO_AGAIN_MESSAGE = "Hello was already received."
@@ -33,6 +34,7 @@ class HandshakeParts:
     catalog: Callable[[], Awaitable[Catalog]]
     latest_usage: Callable[[], UsageChanged | None]
     last_seq: Callable[[], int]
+    current_version: int = PROTOCOL_VERSION
 
 
 @dataclass(frozen=True)
@@ -65,6 +67,7 @@ class Handshake:
         self._held: list[EventEnvelope] | None = None
         self._welcomed = False
         self._client_name: str | None = None
+        self._protocol_version: int | None = None
         self._brief_tasks = False
         self._since: int | None = None
         self._greeted = False
@@ -77,6 +80,10 @@ class Handshake:
     @property
     def client(self) -> str | None:
         return self._client_name
+
+    @property
+    def protocol_version(self) -> int | None:
+        return self._protocol_version
 
     @property
     def brief_tasks(self) -> bool:
@@ -117,20 +124,18 @@ class Handshake:
             raise Refused(INVALID, HELLO_FIRST_MESSAGE)
 
     async def hello(self, hello: Hello, command_id: str) -> None:
-        """Raises :class:`Refused` for a second Hello or another protocol version; a failure
-        fetching the catalog propagates with no Welcome sent."""
+        """Raises :class:`Refused` for a second Hello or a protocol version this orbit doesn't
+        speak; a failure fetching the catalog propagates with no Welcome sent."""
         if self._welcomed:
             raise Refused(INVALID, HELLO_AGAIN_MESSAGE)
-        if hello.protocol_version != PROTOCOL_VERSION:
+        supported = list_supported_versions(self._parts.current_version)
+        if hello.protocol_version not in supported:
             self._incompatible = True
-            message = (
-                f"Protocol version {hello.protocol_version} isn't supported; "
-                f"this orbit speaks version {PROTOCOL_VERSION}."
-            )
-            raise Refused(INCOMPATIBLE, message)
+            raise Refused(INCOMPATIBLE, _word_unsupported(hello.protocol_version, supported))
         catalog = await self._parts.catalog()
         self._welcomed = True
         self._client_name = hello.client
+        self._protocol_version = hello.protocol_version
         self._brief_tasks = hello.brief_tasks
         since = hello.since
         self._since = since if since is not None and since <= self._parts.last_seq() else None
@@ -212,6 +217,14 @@ class Handshake:
     async def _publish_leftovers(self, greeting: HostGreeting) -> None:
         for note in await greeting.leftovers():
             await self._greet(Notice(message=note))
+
+
+def _word_unsupported(version: int, supported: Sequence[int]) -> str:
+    speaks = join_in_words([str(each) for each in supported])
+    return (
+        f"Protocol version {version} isn't supported; "
+        f"this orbit speaks {noun(len(supported), 'version')} {speaks}."
+    )
 
 
 def _notes(greeting: HostGreeting) -> list[str]:

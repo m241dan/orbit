@@ -82,8 +82,10 @@ class Parts:
     def start(self) -> None:
         self.log.append("start")
 
-    def handshake(self) -> Handshake:
-        parts = HandshakeParts(self.catalog, lambda: self.latest, lambda: self.last_seq)
+    def handshake(self, current_version: int = PROTOCOL_VERSION) -> Handshake:
+        parts = HandshakeParts(
+            self.catalog, lambda: self.latest, lambda: self.last_seq, current_version
+        )
         return Handshake(parts, self.put, self.resend)
 
     def greeting(self, workspace: str | None = None) -> HostGreeting:
@@ -142,18 +144,51 @@ async def test_a_second_hello_is_refused_invalid_and_publishes_nothing() -> None
     assert parts.log == before
 
 
-@pytest.mark.parametrize("version", [PROTOCOL_VERSION - 1, PROTOCOL_VERSION + 1])
-async def test_another_version_is_refused_incompatible_and_ends_the_stream(version: int) -> None:
-    parts = Parts()
-    handshake = parts.handshake()
+async def refuse(handshake: Handshake, parts: Parts, version: int) -> Refused:
     with pytest.raises(Refused) as refused:
         await handshake.hello(hello(version), "hi")
-    assert refused.value.code == INCOMPATIBLE
-    assert str(refused.value) == (
-        f"Protocol version {version} isn't supported; this orbit speaks version {PROTOCOL_VERSION}."
-    )
     assert handshake.ended and not handshake.welcomed
+    assert handshake.protocol_version is None
     assert parts.log == []
+    return refused.value
+
+
+@pytest.mark.parametrize("version", [6, 8])
+async def test_a_version_but_seven_is_refused_incompatible_and_ends_the_stream(
+    version: int,
+) -> None:
+    parts = Parts()
+    refused = await refuse(parts.handshake(), parts, version)
+    assert refused.code == INCOMPATIBLE
+    assert str(refused) == (
+        f"Protocol version {version} isn't supported; this orbit speaks version 7."
+    )
+
+
+@pytest.mark.parametrize("version", [6, 9])
+async def test_a_version_but_the_two_spoken_is_refused_naming_both(version: int) -> None:
+    parts = Parts()
+    refused = await refuse(parts.handshake(current_version=8), parts, version)
+    assert refused.code == INCOMPATIBLE
+    assert str(refused) == (
+        f"Protocol version {version} isn't supported; this orbit speaks versions 7 and 8."
+    )
+
+
+async def test_a_hello_on_this_version_is_welcomed_and_remembered() -> None:
+    handshake = Parts().handshake()
+    assert handshake.protocol_version is None
+    await handshake.hello(hello(7), "hi")
+    assert handshake.welcomed and handshake.protocol_version == 7
+
+
+@pytest.mark.parametrize("version", [7, 8])
+async def test_a_hello_on_this_version_or_the_one_before_is_welcomed_and_remembered(
+    version: int,
+) -> None:
+    handshake = Parts().handshake(current_version=8)
+    await handshake.hello(hello(version), "hi")
+    assert handshake.welcomed and handshake.protocol_version == version
 
 
 async def test_hello_publishes_only_welcome_and_the_catalog_and_attaches_nothing() -> None:

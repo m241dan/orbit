@@ -36,9 +36,13 @@ step status `reused`, and version 6 gave `VerificationFinished` one `result` in 
 default, asks for finished tasks with their titles alone (see [Tasks](tasks.md)).
 
 The backend publishes nothing but refusals before `Hello`: a command other than `Hello` sent
-before it is refused with `invalid`, and so is a second `Hello`. A `Hello` naming another major
-version is refused with `incompatible`, its message naming both versions, and nothing more is
-sent on that stream.
+before it is refused with `invalid`, and so is a second `Hello`. A `Hello` naming a version the
+server doesn't speak is refused with `incompatible`, its message naming the version asked for and
+every version the server speaks, and nothing more is sent on that stream. The server speaks its
+own `PROTOCOL_VERSION` and the one before it, never older than version 7
+(`OLDEST_PROTOCOL_VERSION`), so today only 7: `SUPPORTED_PROTOCOL_VERSIONS`, worked out by
+`list_supported_versions` in `orbit.protocol.names`. The handshake remembers the version a welcomed
+`Hello` named. An app newer than the server is refused.
 
 ## Welcome and the Catalog
 

@@ -1,5 +1,16 @@
 PROTOCOL_VERSION = 7
 
+OLDEST_PROTOCOL_VERSION = 7
+
+
+def list_supported_versions(current: int) -> tuple[int, ...]:
+    return tuple(
+        version for version in (current - 1, current) if version >= OLDEST_PROTOCOL_VERSION
+    )
+
+
+SUPPORTED_PROTOCOL_VERSIONS = list_supported_versions(PROTOCOL_VERSION)
+
 
 DEFAULT_RUNTIME = "claude"
 
