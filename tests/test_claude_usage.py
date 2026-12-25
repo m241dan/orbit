@@ -3,12 +3,16 @@ from typing import Any
 import pytest
 
 from orbit.agent.domain.claude_usage import (
-    FRESH_TOTAL,
+    Baseline,
     ClaudeSession,
+    FreshTotal,
+    KnownTotal,
+    UnknownTotal,
+    choose_baseline,
     choose_session,
-    choose_start_total,
     find_next_session,
     find_next_total,
+    find_reported_total,
     find_usage_since,
     read_claude_total,
     read_own_usage,
@@ -72,94 +76,116 @@ OWN = Usage(input_tokens=7, output_tokens=8, cost_usd=0.75)
 
 
 @pytest.mark.parametrize(
-    ("total", "last", "since"),
+    ("baseline", "since"),
     [
-        (TOTAL, Usage(), TOTAL),
+        (FreshTotal(), TOTAL),
+        (KnownTotal(Usage()), TOTAL),
         (
-            TOTAL,
-            Usage(input_tokens=100, output_tokens=20, cost_usd=1.0),
+            KnownTotal(Usage(input_tokens=100, output_tokens=20, cost_usd=1.0)),
             Usage(input_tokens=200, output_tokens=30, cost_usd=0.5),
         ),
-        (TOTAL, Usage(input_tokens=400, output_tokens=60, cost_usd=2.0), Usage()),
-        (TOTAL, Usage(input_tokens=400, cost_usd=1.0), Usage(output_tokens=50, cost_usd=0.5)),
-        (TOTAL, None, Usage(input_tokens=7, output_tokens=8)),
+        (KnownTotal(Usage(input_tokens=400, output_tokens=60, cost_usd=2.0)), Usage()),
+        (
+            KnownTotal(Usage(input_tokens=400, cost_usd=1.0)),
+            Usage(output_tokens=50, cost_usd=0.5),
+        ),
+        (UnknownTotal(), Usage(input_tokens=7, output_tokens=8)),
     ],
 )
-def test_the_usage_since_the_last_total_never_goes_below_zero_and_unknown_last_counts_own(
-    total: Usage, last: Usage | None, since: Usage
+def test_the_usage_since_the_baseline_never_goes_below_zero_and_an_unknown_one_counts_own(
+    baseline: Baseline, since: Usage
 ) -> None:
-    assert find_usage_since(total, last, OWN) == since
+    assert find_usage_since(TOTAL, baseline, OWN) == since
 
 
 LAST = Usage(input_tokens=200, cost_usd=2.0)
+NEXT = Usage(input_tokens=300, cost_usd=3.0)
 UNSTARTED = {
     "type": "result",
     "is_error": True,
     "num_turns": 0,
     "usage": {"input_tokens": 0, "output_tokens": 0},
 }
+NOT_A_RESULT = {"type": "assistant", "total_cost_usd": 9.0}
+UNTOTALLED = {"type": "result", "num_turns": 2}
+TOTALLED = {"type": "result", "total_cost_usd": 3.0, "usage": {"input_tokens": 300}}
+BASELINES = [FreshTotal(), KnownTotal(LAST), UnknownTotal()]
+
+
+@pytest.mark.parametrize("baseline", BASELINES)
+@pytest.mark.parametrize("message", [NOT_A_RESULT, UNSTARTED, UNTOTALLED])
+def test_a_message_without_a_started_results_total_keeps_the_baseline(
+    message: dict[str, Any], baseline: Baseline
+) -> None:
+    assert find_next_total(message, baseline) == baseline
+
+
+@pytest.mark.parametrize("baseline", BASELINES)
+def test_a_started_result_carrying_a_total_makes_it_the_known_baseline(baseline: Baseline) -> None:
+    assert find_next_total(TOTALLED, baseline) == KnownTotal(NEXT)
 
 
 @pytest.mark.parametrize(
-    ("message", "last", "total"),
+    ("message", "reported", "following"),
     [
-        ({"type": "assistant", "total_cost_usd": 9.0}, LAST, LAST),
+        (NOT_A_RESULT, LAST, LAST),
         (UNSTARTED, LAST, LAST),
-        ({"type": "result", "num_turns": 2}, LAST, LAST),
-        ({"type": "result", "num_turns": 2}, None, None),
-        (
-            {"type": "result", "total_cost_usd": 3.0, "usage": {"input_tokens": 260}},
-            LAST,
-            Usage(input_tokens=260, cost_usd=3.0),
-        ),
+        (UNTOTALLED, LAST, LAST),
+        (UNTOTALLED, None, None),
+        (TOTALLED, None, NEXT),
+        (TOTALLED, LAST, NEXT),
     ],
 )
-def test_only_a_started_result_carrying_a_total_replaces_the_last_total(
-    message: dict[str, Any], last: Usage | None, total: Usage | None
+def test_only_a_started_result_carrying_a_total_replaces_the_reported_total(
+    message: dict[str, Any], reported: Usage | None, following: Usage | None
 ) -> None:
-    assert find_next_total(message, last) == total
+    assert find_reported_total(message, reported) == following
 
 
 @pytest.mark.parametrize(
-    ("session", "total"),
+    ("session", "baseline"),
     [
-        (None, FRESH_TOTAL),
-        (ClaudeSession("saved-7", LAST), LAST),
-        (ClaudeSession("saved-7", None), None),
+        (None, FreshTotal()),
+        (ClaudeSession("saved-7", FreshTotal()), FreshTotal()),
+        (ClaudeSession("saved-7", KnownTotal(LAST)), KnownTotal(LAST)),
+        (ClaudeSession("saved-7", UnknownTotal()), UnknownTotal()),
     ],
 )
-def test_a_fresh_conversation_starts_from_zero_and_a_resumed_one_from_the_kept_total(
-    session: ClaudeSession | None, total: Usage | None
+def test_a_fresh_conversation_starts_from_zero_and_a_resumed_one_from_the_kept_baseline(
+    session: ClaudeSession | None, baseline: Baseline
 ) -> None:
-    assert choose_start_total(session) == total
+    assert choose_baseline(session) == baseline
 
 
-NEXT = Usage(input_tokens=300, cost_usd=3.0)
-SESSION = ClaudeSession("session-1", LAST)
+@pytest.mark.parametrize("baseline", BASELINES)
+@pytest.mark.parametrize(
+    ("session_id", "total", "following"),
+    [
+        ("session-1", NEXT, ClaudeSession("session-1", KnownTotal(NEXT))),
+        ("session-2", NEXT, ClaudeSession("session-2", KnownTotal(NEXT))),
+        ("session-2", None, ClaudeSession("session-2", UnknownTotal())),
+    ],
+)
+def test_a_reported_total_or_a_new_session_replaces_any_baseline(
+    baseline: Baseline, session_id: str, total: Usage | None, following: ClaudeSession
+) -> None:
+    assert find_next_session(ClaudeSession("session-1", baseline), session_id, total) == following
+
+
+@pytest.mark.parametrize("baseline", BASELINES)
+@pytest.mark.parametrize(("session_id", "total"), [("session-1", None), (None, NEXT), (None, None)])
+def test_a_turn_reporting_no_total_for_its_session_or_no_session_keeps_the_session(
+    baseline: Baseline, session_id: str | None, total: Usage | None
+) -> None:
+    session = ClaudeSession("session-1", baseline)
+    assert find_next_session(session, session_id, total) == session
 
 
 @pytest.mark.parametrize(
     ("session_id", "total", "following"),
     [
-        ("session-1", NEXT, ClaudeSession("session-1", NEXT)),
-        ("session-1", None, SESSION),
-        ("session-2", NEXT, ClaudeSession("session-2", NEXT)),
-        ("session-2", None, ClaudeSession("session-2", None)),
-        (None, NEXT, SESSION),
-        (None, None, SESSION),
-    ],
-)
-def test_a_turn_keeps_its_sessions_total_and_a_new_session_only_the_total_it_reported(
-    session_id: str | None, total: Usage | None, following: ClaudeSession
-) -> None:
-    assert find_next_session(SESSION, session_id, total) == following
-
-
-@pytest.mark.parametrize(
-    ("session_id", "total", "following"),
-    [
-        ("session-1", NEXT, ClaudeSession("session-1", NEXT)),
-        ("session-1", None, ClaudeSession("session-1", FRESH_TOTAL)),
+        ("session-1", NEXT, ClaudeSession("session-1", KnownTotal(NEXT))),
+        ("session-1", None, ClaudeSession("session-1", FreshTotal())),
         (None, NEXT, None),
     ],
 )
@@ -169,17 +195,27 @@ def test_a_fresh_conversations_session_starts_from_zero_unless_it_reported_a_tot
     assert find_next_session(None, session_id, total) == following
 
 
+@pytest.mark.parametrize("baseline", BASELINES)
+def test_setting_the_same_conversation_keeps_its_baseline(baseline: Baseline) -> None:
+    session = ClaudeSession("session-1", baseline)
+    assert choose_session(session, "session-1") == session
+
+
+@pytest.mark.parametrize("baseline", BASELINES)
+def test_setting_another_conversation_makes_its_baseline_unknown(baseline: Baseline) -> None:
+    chosen = choose_session(ClaudeSession("session-1", baseline), "session-2")
+    assert chosen == ClaudeSession("session-2", UnknownTotal())
+
+
 @pytest.mark.parametrize(
     ("session", "handle", "chosen"),
     [
-        (SESSION, "session-1", SESSION),
-        (SESSION, "session-2", ClaudeSession("session-2", None)),
-        (None, "session-2", ClaudeSession("session-2", None)),
-        (SESSION, None, None),
+        (None, "session-2", ClaudeSession("session-2", UnknownTotal())),
+        (ClaudeSession("session-1", KnownTotal(LAST)), None, None),
         (None, None, None),
     ],
 )
-def test_setting_a_conversation_keeps_its_total_only_when_the_session_stays_the_same(
+def test_setting_a_conversation_without_a_session_or_clearing_it(
     session: ClaudeSession | None, handle: str | None, chosen: ClaudeSession | None
 ) -> None:
     assert choose_session(session, handle) == chosen

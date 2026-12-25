@@ -20,11 +20,13 @@ from orbit.agent.application.ports import (
 from orbit.agent.domain.agents import Agent, attribute_task
 from orbit.agent.domain.claude_usage import (
     FRESH_TOTAL,
+    Baseline,
     ClaudeSession,
+    choose_baseline,
     choose_session,
-    choose_start_total,
     find_next_session,
     find_next_total,
+    find_reported_total,
     find_usage_since,
     is_unstarted_result,
     read_claude_total,
@@ -249,27 +251,27 @@ def check_orbit_connected(message: dict[str, Any]) -> None:
 
 
 def translate(
-    turn_id: str, message: dict[str, Any], last: Usage | None = FRESH_TOTAL
+    turn_id: str, message: dict[str, Any], baseline: Baseline = FRESH_TOTAL
 ) -> list[Event]:
     """Map one stream-json message to protocol events, a result's usage counted since the
-    session's ``last`` total. Raises :class:`RuntimeError` when a known message lacks what it
+    session's ``baseline``. Raises :class:`RuntimeError` when a known message lacks what it
     should hold."""
     if is_unstarted_result(message):
         return []
     try:
-        return _events(turn_id, message, last)
+        return _events(turn_id, message, baseline)
     except KeyError, TypeError:
         raise RuntimeError(f"Unexpected output from claude: {json.dumps(message)[:200]}") from None
 
 
-def _events(turn_id: str, message: dict[str, Any], last: Usage | None) -> list[Event]:
+def _events(turn_id: str, message: dict[str, Any], baseline: Baseline) -> list[Event]:
     match message.get("type"):
         case "assistant":
             return _assistant_events(turn_id, message["message"]["content"])
         case "user":
             return _tool_result_events(turn_id, message["message"]["content"])
         case "result":
-            return _result_events(turn_id, message, last)
+            return _result_events(turn_id, message, baseline)
         case _:
             return []
 
@@ -321,8 +323,8 @@ def _tool_output(content: str | list[dict[str, Any]]) -> str:
     return "\n".join(part["text"] for part in content if part["type"] == "text")
 
 
-def _result_events(turn_id: str, message: dict[str, Any], last: Usage | None) -> list[Event]:
-    usage = _count_turn_usage(message, last)
+def _result_events(turn_id: str, message: dict[str, Any], baseline: Baseline) -> list[Event]:
+    usage = _count_turn_usage(message, baseline)
     if message.get("subtype") == "error_max_turns":
         return [TurnFinished(turn_id=turn_id, reason="max_steps", usage=usage)]
     if message.get("is_error"):
@@ -337,12 +339,12 @@ def _result_events(turn_id: str, message: dict[str, Any], last: Usage | None) ->
     return [TurnFinished(turn_id=turn_id, reason="completed", usage=usage)]
 
 
-def _count_turn_usage(message: dict[str, Any], last: Usage | None) -> Usage | None:
+def _count_turn_usage(message: dict[str, Any], baseline: Baseline) -> Usage | None:
     timing = _read_timing(message)
     total = read_claude_total(message)
     if total is None:
         return Usage(**timing) if timing else None
-    spent = find_usage_since(total, last, read_own_usage(message))
+    spent = find_usage_since(total, baseline, read_own_usage(message))
     return Usage(**(spent.model_dump() | timing))
 
 
@@ -414,8 +416,8 @@ class ClaudeCliRunner:
         :class:`ResumeFailed` when a resuming turn's CLI exits before reporting its session."""
         agent_id = launch.agent.id
         resume = self.conversation(agent_id)
-        start_total = choose_start_total(self._session_by_agent.get(agent_id))
-        turn = self._turn(launch, resume, start_total)
+        baseline = choose_baseline(self._session_by_agent.get(agent_id))
+        turn = self._turn(launch, resume, baseline)
         try:
             async for event in turn.run(turn_id):
                 yield event
@@ -431,7 +433,7 @@ class ClaudeCliRunner:
     def failure(self, message: str) -> Failure | None:
         return claude_failure(message)
 
-    def _turn(self, launch: AgentLaunch, resume: str | None, last: Usage | None) -> _Turn:
+    def _turn(self, launch: AgentLaunch, resume: str | None, baseline: Baseline) -> _Turn:
         args = [*self._command, *STREAM_ARGS]
         if launch.settings.model:
             args += ["--model", launch.settings.model]
@@ -450,7 +452,7 @@ class ClaudeCliRunner:
             process_tag=launch.process_tag,
         )
         turn = _Turn(self._spawner, command, launch.prompt, launch.agent.id)
-        turn.total = last
+        turn.baseline = baseline
         turn.reconnect_waits = self._reconnect_waits
         return turn
 
@@ -475,7 +477,7 @@ class _Turn:
         self._agent_id = agent_id
         self.reconnect_waits: tuple[float, ...] = ()
         self.session_id: str | None = None
-        self.total: Usage | None = FRESH_TOTAL
+        self.baseline: Baseline = FRESH_TOTAL
         self.reported_total: Usage | None = None
 
     async def run(self, turn_id: str) -> AsyncIterator[Event]:
@@ -522,9 +524,9 @@ class _Turn:
                     yield event
 
     def _translate(self, turn_id: str, message: dict[str, Any]) -> list[Event]:
-        events = translate(turn_id, message, self.total)
-        self.total = find_next_total(message, self.total)
-        self.reported_total = find_next_total(message, self.reported_total)
+        events = translate(turn_id, message, self.baseline)
+        self.baseline = find_next_total(message, self.baseline)
+        self.reported_total = find_reported_total(message, self.reported_total)
         return events
 
     def _parse(self, line: str) -> dict[str, Any]:

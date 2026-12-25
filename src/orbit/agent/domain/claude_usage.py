@@ -1,6 +1,6 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, assert_never
 
 from orbit.agent.domain.usage_totals import keep_counted_fields, subtract_usage
 from orbit.protocol import Usage
@@ -17,13 +17,32 @@ MODEL_TOKEN_KINDS = {
     "cacheCreationInputTokens": "cache_creation_input_tokens",
     "cacheReadInputTokens": "cache_read_input_tokens",
 }
-FRESH_TOTAL = Usage()
+
+
+@dataclass(frozen=True)
+class FreshTotal:
+    pass
+
+
+@dataclass(frozen=True)
+class KnownTotal:
+    usage: Usage
+
+
+@dataclass(frozen=True)
+class UnknownTotal:
+    pass
+
+
+type Baseline = FreshTotal | KnownTotal | UnknownTotal
+
+FRESH_TOTAL = FreshTotal()
 
 
 @dataclass(frozen=True)
 class ClaudeSession:
     session_id: str
-    total: Usage | None
+    baseline: Baseline
 
 
 def read_claude_total(message: Mapping[str, Any]) -> Usage | None:
@@ -38,10 +57,16 @@ def read_own_usage(message: Mapping[str, Any]) -> Usage:
     return Usage(**_read_own_tokens(message))
 
 
-def find_usage_since(total: Usage, last: Usage | None, own: Usage) -> Usage:
-    if last is None:
-        return keep_counted_fields(own).model_copy(update={"cost_usd": 0.0})
-    return subtract_usage(total, last)
+def find_usage_since(total: Usage, baseline: Baseline, own: Usage) -> Usage:
+    match baseline:
+        case FreshTotal():
+            return subtract_usage(total, Usage())
+        case KnownTotal(usage):
+            return subtract_usage(total, usage)
+        case UnknownTotal():
+            return keep_counted_fields(own).model_copy(update={"cost_usd": 0.0})
+        case unexpected:
+            assert_never(unexpected)
 
 
 def is_unstarted_result(message: Mapping[str, Any]) -> bool:
@@ -53,15 +78,24 @@ def is_unstarted_result(message: Mapping[str, Any]) -> bool:
     )
 
 
-def find_next_total(message: Mapping[str, Any], last: Usage | None) -> Usage | None:
+def read_result_total(message: Mapping[str, Any]) -> Usage | None:
     if message.get("type") != "result" or is_unstarted_result(message):
-        return last
-    total = read_claude_total(message)
-    return last if total is None else total
+        return None
+    return read_claude_total(message)
 
 
-def choose_start_total(session: ClaudeSession | None) -> Usage | None:
-    return FRESH_TOTAL if session is None else session.total
+def find_next_total(message: Mapping[str, Any], baseline: Baseline) -> Baseline:
+    total = read_result_total(message)
+    return baseline if total is None else KnownTotal(total)
+
+
+def find_reported_total(message: Mapping[str, Any], reported: Usage | None) -> Usage | None:
+    total = read_result_total(message)
+    return reported if total is None else total
+
+
+def choose_baseline(session: ClaudeSession | None) -> Baseline:
+    return FRESH_TOTAL if session is None else session.baseline
 
 
 def find_next_session(
@@ -69,11 +103,13 @@ def find_next_session(
 ) -> ClaudeSession | None:
     if session_id is None:
         return session
+    if total is not None:
+        return ClaudeSession(session_id, KnownTotal(total))
     if session is None:
-        return ClaudeSession(session_id, FRESH_TOTAL if total is None else total)
-    if session_id == session.session_id and total is None:
+        return ClaudeSession(session_id, FRESH_TOTAL)
+    if session_id == session.session_id:
         return session
-    return ClaudeSession(session_id, total)
+    return ClaudeSession(session_id, UnknownTotal())
 
 
 def choose_session(session: ClaudeSession | None, handle: str | None) -> ClaudeSession | None:
@@ -81,7 +117,7 @@ def choose_session(session: ClaudeSession | None, handle: str | None) -> ClaudeS
         return None
     if session is not None and session.session_id == handle:
         return session
-    return ClaudeSession(handle, None)
+    return ClaudeSession(handle, UnknownTotal())
 
 
 def _sum_model_tokens(models: Mapping[str, Mapping[str, Any]]) -> dict[str, int]:

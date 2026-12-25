@@ -16,6 +16,7 @@ from orbit.agent.application.ports import (
 )
 from orbit.agent.application.tasks import make_id
 from orbit.agent.domain.agents import Agent
+from orbit.agent.domain.claude_usage import KnownTotal
 from orbit.agent.domain.mounts import AGENT_HOME
 from orbit.agent.domain.runtimes import Failure
 from orbit.agent.domain.tools import FETCH_PAGE, ORBIT_TOOLS, name_orbit_tools
@@ -1428,8 +1429,8 @@ def test_a_results_tokens_sum_every_model_its_subagents_used_not_its_own_usage()
 
 
 def test_a_results_total_below_the_last_one_counts_nothing_below_zero() -> None:
-    last = Usage(input_tokens=500, cost_usd=2.0)
-    [finished] = translate("t", priced(1.5, 400), last)
+    baseline = KnownTotal(Usage(input_tokens=500, cost_usd=2.0))
+    [finished] = translate("t", priced(1.5, 400), baseline)
     assert finished == TurnFinished(turn_id="t", reason="completed", usage=Usage())
 
 
