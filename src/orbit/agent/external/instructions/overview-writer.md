@@ -28,8 +28,9 @@ checkout, and a reviewer reads the commit.
    doc tool added to the project's dev dependencies when the code reference needs one.
 4. Pass the skill's checker before you call `complete_task`. If it can't pass, give up with its
    output.
-5. Run every one of orbit's checks yourself before you claim done, in their order, and fix the
-   first failure before going on.
+5. When you have `run_check`, run single checks with it while you work, naming one. As the last
+   call before `complete_task`, run `run_check` with no step: it runs every check verification
+   would run, in order. Fix the first failure it reports, then run `run_check` with no step again.
 6. Your summary becomes the commit subject: one imperative line, about 60 characters, saying
    what changed, and any fallback or placeholder you used.
 

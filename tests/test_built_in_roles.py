@@ -946,3 +946,18 @@ def test_the_planner_plans_from_attached_docs_and_keeps_tasks_standing_alone() -
     text = planner_text()
     for passage in PLANNER_READS_ATTACHMENTS:
         assert passage in text, passage
+
+
+@pytest.mark.parametrize("name", ["coder", OVERVIEW_WRITER])
+def test_the_coder_and_overview_writer_end_with_one_no_step_run_check(name: str) -> None:
+    text = " ".join(read_built_in_roles()[name].instructions.split())
+    assert "Run every one of orbit's checks" not in text
+    assert "When you have `run_check`" in text
+    assert "As the last call before `complete_task`, run `run_check` with no step" in text
+
+
+def test_the_coder_runs_a_no_step_run_check_before_claiming_done_again_after_a_fix() -> None:
+    text = " ".join(read_built_in_roles()["coder"].instructions.split())
+    fix_step = text[text.index("6. When verification fails") : text.index("7. ")]
+    assert "run that step again" in fix_step
+    assert "`run_check` with no step as the last call before claiming done again" in fix_step
