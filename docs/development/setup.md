@@ -118,8 +118,11 @@ path above `tests/` from `Path(__file__)` (`.parent.parent`, or `.parents[1]` an
 without `.resolve()`) must assign `READS` a non-empty list of string literals, which the picking
 reads without running the module; each glob's first segment must be literal, with no `*`, `?` or
 `[`, so no glob names every path; and each glob must match a file `git ls-files` lists, so a stale
-or mistyped one fails, naming the module and the glob. A module that lists every tracked file,
-such as `tests/test_config_file.py`, names the top-level files and directories it reads.
+or mistyped one fails, naming the module and the glob. `READS` names only files a module reads
+for their contents: `tests/test_config_file.py` lists every tracked file's name with `git
+ls-files`, yet names only `.orbit/config.toml` and `.orbit/skills/**`, because a new or renamed
+path outside `src/`, `tests/`, `docs/` and `web/` that no `READS` names already runs the full
+suite, and its checks match `docs/` and `web/` wholesale.
 
 Nothing under `src/` imports dynamically, through `importlib.import_module` or `__import__`, so
 the import graph that picks a change's tests misses no edge; a contract in
