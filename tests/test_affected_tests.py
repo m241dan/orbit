@@ -1,3 +1,4 @@
+import subprocess
 import sys
 from collections.abc import Mapping
 from pathlib import Path
@@ -402,10 +403,24 @@ def test_an_unknown_tree_id_runs_the_full_suite_with_git_s_reason(
     unknown = "0" * 40
     run = FakeRun(0)
     assert main({CHANGED_SINCE: unknown}, repo, run) == 0
-    assert capsys.readouterr().out.startswith(
-        f"Full suite: git couldn't list the changes since {unknown}: "
-    )
+    first_line = capsys.readouterr().out.splitlines()[0]
+    prefix = f"Full suite: git couldn't list the changes since {unknown}: "
+    assert first_line.startswith(prefix)
+    assert first_line.removeprefix(prefix) == f"{read_git_diff_refusal(repo, unknown)}."
     assert run.commands == [FULL_RUN]
+
+
+def read_git_diff_refusal(repo: Path, since: str) -> str:
+    result = subprocess.run(
+        ["git", "diff", "--name-only", "--end-of-options", since, "--"],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode != 0
+    refusal = result.stderr.splitlines()[0]
+    assert refusal.startswith("fatal: ")
+    return refusal
 
 
 PICKED = RunPicked(
