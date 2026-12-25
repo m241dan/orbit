@@ -10,6 +10,7 @@ from orbit.agent.domain.replay import (
     Newest,
     PagedRole,
     PageLimit,
+    SizedEvent,
     take_newest,
 )
 from orbit.agent.external.sqlite_schema import transaction
@@ -113,9 +114,14 @@ def _take_rows(cursor: sqlite3.Cursor, limit: PageLimit) -> Newest[SizedRow]:
     return take_newest(_read_sized_rows(cursor), lambda row: row[2], limit)
 
 
-def _decoded(rows: Sequence[JsonRow | SizedRow]) -> list[EventEnvelope]:
-    decoded = [_decode(row[0], row[1]) for row in reversed(rows)]
+def _decoded(rows: Sequence[JsonRow]) -> list[EventEnvelope]:
+    decoded = [_decode(seq, text) for seq, text in reversed(rows)]
     return [envelope for envelope in decoded if envelope is not None]
+
+
+def _decode_sized(rows: Sequence[SizedRow]) -> list[SizedEvent]:
+    decoded = [(_decode(seq, text), size) for seq, text, size in reversed(rows)]
+    return [SizedEvent(envelope, size) for envelope, size in decoded if envelope is not None]
 
 
 def _decode(seq: int, text: str) -> EventEnvelope | None:
@@ -187,23 +193,23 @@ def _list_versions(
 
 def read_recent_events(
     connection: sqlite3.Connection, workspace: str, session_id: str, limit: PageLimit
-) -> list[EventEnvelope]:
-    """The session ``session_id``'s last events of the types frontends show within ``limit``,
-    oldest first, but for those of types this orbit doesn't know."""
+) -> list[SizedEvent]:
+    """The session ``session_id``'s last events of the types frontends show within ``limit``, each
+    with its logged size, oldest first, but for those of types this orbit doesn't know."""
     rows = connection.execute(
         _RECENT,
         (workspace, session_id, *_UNREPLAYED_TYPES, limit.count + 1),
     )
-    return _decoded(_take_rows(rows, limit).kept)
+    return _decode_sized(_take_rows(rows, limit).kept)
 
 
 def read_events_before(
     connection: sqlite3.Connection, workspace: str, session_id: str, page: PageAsked
-) -> LogPage:
+) -> LogPage[SizedEvent]:
     """The page of the session ``session_id``'s last events within ``page.limit`` before
-    ``page.before_seq`` of the types frontends show, oldest first, but for those of types this orbit
-    doesn't know; only ``page.role``'s when it names one, read from no more than
-    :data:`ROLE_SCAN_ROWS` rows."""
+    ``page.before_seq`` of the types frontends show, each with its logged size, oldest first, but
+    for those of types this orbit doesn't know; only ``page.role``'s when it names one, read from
+    no more than :data:`ROLE_SCAN_ROWS` rows."""
     if page.role is None:
         return _read_shown_before(connection, workspace, session_id, page)
     return _read_role_before(connection, workspace, session_id, page, page.role)
@@ -211,7 +217,7 @@ def read_events_before(
 
 def _read_shown_before(
     connection: sqlite3.Connection, workspace: str, session_id: str, page: PageAsked
-) -> LogPage:
+) -> LogPage[SizedEvent]:
     rows = connection.execute(
         _SHOWN_BEFORE,
         (workspace, session_id, page.before_seq, *_UNREPLAYED_TYPES, page.limit.count + 1),
@@ -225,7 +231,7 @@ def _read_role_before(
     session_id: str,
     page: PageAsked,
     role: PagedRole,
-) -> LogPage:
+) -> LogPage[SizedEvent]:
     if role.first_seq is None or role.first_seq >= page.before_seq:
         return LogPage(())
     scanned = (workspace, session_id, role.name, page.before_seq, ROLE_SCAN_ROWS)
@@ -251,9 +257,9 @@ def _read_role_before(
     return _page(newest, oldest if unread else None)
 
 
-def _page(newest: Newest[SizedRow], resume_seq: int | None) -> LogPage:
+def _page(newest: Newest[SizedRow], resume_seq: int | None) -> LogPage[SizedEvent]:
     resume = newest.kept[-1][0] if newest.more else resume_seq
-    return LogPage(tuple(_decoded(newest.kept)), resume)
+    return LogPage(tuple(_decode_sized(newest.kept)), resume)
 
 
 def read_role(

@@ -111,12 +111,13 @@ from orbit.agent.domain.replay import (
     LogPage,
     PagedRole,
     PageLimit,
+    SizedEvent,
     find_paged_role,
     in_order,
     join_page,
     keep_newest,
+    measure_event,
     select_role_events,
-    shown,
 )
 from orbit.agent.domain.reports import NewReport
 from orbit.agent.domain.reviews import LaneSnapshot, ReviewLimits, SuperReviewCount
@@ -738,8 +739,8 @@ class FakeStore:
     """Saved sessions, their events and the workspace's records kept in memory, each save, append,
     trim and lock noted in its public list, though no event is trimmed: tests of trimming use the
     real store. Each ``_failure`` attribute, while set, is the error its operation raises (as
-    :class:`ReadFailed` for reads), and each ``on_`` hook, if set, is awaited as its operation
-    happens."""
+    :class:`ReadFailed` for reads), each ``on_`` hook, if set, is awaited as its operation
+    happens, and ``measure`` gives the size each event is logged with."""
 
     def __init__(self, count: int = 0, workspace_id: str = "w1") -> None:
         self.workspace_id = workspace_id
@@ -770,6 +771,7 @@ class FakeStore:
         self.on_recent: Callable[[str], Awaitable[None]] | None = None
         self.seq = 0
         self.logged: list[EventEnvelope] = []
+        self.measure: Callable[[EventEnvelope], int] = measure_event
         self.appends: list[tuple[str, list[EventEnvelope]]] = []
         self.append_failure: str | None = None
         self.trims: list[tuple[str, int, int]] = []
@@ -885,19 +887,24 @@ class FakeStore:
         self.logged += added
         return len(added)
 
-    async def read_recent_events(self, session_id: str, limit: PageLimit) -> list[EventEnvelope]:
+    async def read_recent_events(self, session_id: str, limit: PageLimit) -> list[SizedEvent]:
         if self.on_recent is not None:
             await self.on_recent(session_id)
         logged = await self._read_logged()
-        mine = in_order([envelope for envelope in logged if envelope.session == session_id])
-        return keep_newest(shown(mine), limit)
+        mine = [envelope for envelope in logged if envelope.session == session_id]
+        return self._size(keep_newest(self._size(mine), [], limit))
 
     async def read_events_before(
         self, session_id: str, before_seq: int, limit: PageLimit, role: PagedRole | None = None
-    ) -> LogPage:
+    ) -> LogPage[SizedEvent]:
         logged = [e for e in await self._read_logged() if e.session == session_id]
         scanned, resume = self._scan(logged, before_seq, role)
-        return join_page(LogPage((), resume), self._of_role(scanned, role), before_seq, limit)
+        sized = LogPage(tuple(self._size(self._of_role(scanned, role))), resume)
+        page = join_page(sized, [], before_seq, limit)
+        return LogPage(tuple(self._size(page.events)), page.resume_seq)
+
+    def _size(self, envelopes: Sequence[EventEnvelope]) -> list[SizedEvent]:
+        return [SizedEvent(envelope, self.measure(envelope)) for envelope in envelopes]
 
     @staticmethod
     def _scan(
@@ -2647,3 +2654,11 @@ def build_lens(blocking: bool) -> Role:
         tools=RoleTools(orbit=LENS_TOOLS),
         blocking_findings=blocking,
     )
+
+
+def strip_sizes(events: Sequence[SizedEvent]) -> list[EventEnvelope]:
+    return [event.envelope for event in events]
+
+
+def strip_page_sizes(page: LogPage[SizedEvent]) -> LogPage:
+    return LogPage(tuple(strip_sizes(page.events)), page.resume_seq)

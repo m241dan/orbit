@@ -21,7 +21,7 @@ from orbit.protocol import (
     decode_event,
     encode,
 )
-from tests.agent_fakes import by_count, notice
+from tests.agent_fakes import by_count, notice, strip_page_sizes, strip_sizes
 from tests.store_views import Opener, OwnView, big, database, record
 from tests.task_clocks import NOW
 
@@ -211,11 +211,15 @@ async def test_recent_events_are_a_sessions_last_ones_oldest_first(
     await store.append("def", [notice(3, "def")])
     await other.append("abc", [notice(6)])
 
-    assert await store.read_recent_events("abc", by_count(3)) == [notice(2), notice(4), notice(5)]
-    assert await store.read_recent_events("abc", by_count(10)) == [
+    assert strip_sizes(await store.read_recent_events("abc", by_count(3))) == [
+        notice(2),
+        notice(4),
+        notice(5),
+    ]
+    assert strip_sizes(await store.read_recent_events("abc", by_count(10))) == [
         notice(seq) for seq in (1, 2, 4, 5)
     ]
-    assert await store.read_recent_events("ghi", by_count(10)) == []
+    assert strip_sizes(await store.read_recent_events("ghi", by_count(10))) == []
 
 
 async def test_recent_events_of_types_this_orbit_doesnt_know_are_left_out(
@@ -228,7 +232,7 @@ async def test_recent_events_of_types_this_orbit_doesnt_know_are_left_out(
             "UPDATE events SET json = replace(json, '\"notice\"', '\"later\"') WHERE seq = 1"
         )
 
-    assert await store.read_recent_events("abc", by_count(10)) == [notice(2)]
+    assert strip_sizes(await store.read_recent_events("abc", by_count(10))) == [notice(2)]
 
 
 type Read = Callable[[OwnView], Awaitable[object]]
@@ -270,7 +274,7 @@ async def test_recent_events_that_cant_be_read_raise_naming_the_database(
 
     match = r"Couldn't read the events of the session abc from .*orbit\.db: the store is closed"
     with pytest.raises(ReadFailed, match=match):
-        await store.read_recent_events("abc", by_count(10))
+        strip_sizes(await store.read_recent_events("abc", by_count(10)))
 
 
 async def test_recent_events_under_an_id_that_isnt_a_plain_file_name_are_refused(
@@ -278,7 +282,7 @@ async def test_recent_events_under_an_id_that_isnt_a_plain_file_name_are_refused
 ) -> None:
     store = await open_store(workspace)
     with pytest.raises(ValueError, match="Not a session id"):
-        await store.read_recent_events("../abc", by_count(10))
+        strip_sizes(await store.read_recent_events("../abc", by_count(10)))
 
 
 async def test_events_before_a_seq_are_the_latest_before_it_oldest_first_and_whether_more_remain(
@@ -288,20 +292,20 @@ async def test_events_before_a_seq_are_the_latest_before_it_oldest_first_and_whe
     await store.append("abc", [notice(seq) for seq in range(1, 1201)])
     await store.append("def", [notice(1201, "def")])
 
-    assert await store.read_events_before("abc", 1201, by_count(500)) == LogPage(
+    assert strip_page_sizes(await store.read_events_before("abc", 1201, by_count(500))) == LogPage(
         tuple(notice(s) for s in range(701, 1201)), 701
     )
-    assert await store.read_events_before("abc", 701, by_count(500)) == LogPage(
+    assert strip_page_sizes(await store.read_events_before("abc", 701, by_count(500))) == LogPage(
         tuple(notice(s) for s in range(201, 701)), 201
     )
-    assert await store.read_events_before("abc", 201, by_count(500)) == LogPage(
+    assert strip_page_sizes(await store.read_events_before("abc", 201, by_count(500))) == LogPage(
         tuple(notice(s) for s in range(1, 201))
     )
-    assert await store.read_events_before("abc", 201, by_count(200)) == LogPage(
+    assert strip_page_sizes(await store.read_events_before("abc", 201, by_count(200))) == LogPage(
         tuple(notice(s) for s in range(1, 201))
     )
-    assert await store.read_events_before("abc", 1, by_count(500)) == LogPage(())
-    assert await store.read_events_before("ghi", 10, by_count(500)) == LogPage(())
+    assert strip_page_sizes(await store.read_events_before("abc", 1, by_count(500))) == LogPage(())
+    assert strip_page_sizes(await store.read_events_before("ghi", 10, by_count(500))) == LogPage(())
 
 
 async def test_events_before_a_seq_of_types_this_orbit_doesnt_know_are_left_out(
@@ -314,7 +318,9 @@ async def test_events_before_a_seq_of_types_this_orbit_doesnt_know_are_left_out(
             "UPDATE events SET json = replace(json, '\"notice\"', '\"later\"') WHERE seq = 2"
         )
 
-    assert await store.read_events_before("abc", 4, by_count(2)) == LogPage((notice(3),), 2)
+    assert strip_page_sizes(await store.read_events_before("abc", 4, by_count(2))) == LogPage(
+        (notice(3),), 2
+    )
 
 
 async def test_events_before_a_seq_that_cant_be_read_raise_naming_the_database(
@@ -326,7 +332,7 @@ async def test_events_before_a_seq_that_cant_be_read_raise_naming_the_database(
 
     match = r"Couldn't read the events of the session abc from .*orbit\.db: "
     with pytest.raises(ReadFailed, match=match):
-        await store.read_events_before("abc", 10, by_count(10))
+        strip_page_sizes(await store.read_events_before("abc", 10, by_count(10)))
 
 
 async def test_events_before_a_seq_under_an_id_that_isnt_a_plain_file_name_are_refused(
@@ -334,7 +340,7 @@ async def test_events_before_a_seq_under_an_id_that_isnt_a_plain_file_name_are_r
 ) -> None:
     store = await open_store(workspace)
     with pytest.raises(ValueError, match="Not a session id"):
-        await store.read_events_before("../abc", 10, by_count(10))
+        strip_page_sizes(await store.read_events_before("../abc", 10, by_count(10)))
 
 
 async def test_events_after_a_seq_are_the_sessions_later_ones_oldest_first(
@@ -615,9 +621,11 @@ async def test_the_oldest_page_after_trimming_has_nothing_more(
     store = await open_store(workspace)
     await store.append("abc", [big(seq) for seq in range(1, 211)])
     await store.trim("abc", MB, MB * 9 // 10)
-    first = (await store.read_recent_events("abc", by_count(1000)))[0].seq
+    first = (strip_sizes(await store.read_recent_events("abc", by_count(1000))))[0].seq
 
-    assert await store.read_events_before("abc", first + 1, by_count(500)) == LogPage((big(first),))
+    assert strip_page_sizes(
+        await store.read_events_before("abc", first + 1, by_count(500))
+    ) == LogPage((big(first),))
     assert await store.read_log_bounds("abc", first) == LogBounds(
         first_seq=first, others_seq=0, own_seq=first
     )
@@ -633,10 +641,10 @@ async def test_a_log_whose_newest_event_alone_reaches_the_target_keeps_that_even
     await store.append("abc", [big(1), big(2)])
     await store.trim("abc", 1, 1)
 
-    assert await store.read_recent_events("abc", by_count(10)) == [big(2)]
+    assert strip_sizes(await store.read_recent_events("abc", by_count(10))) == [big(2)]
     assert await store.is_trimmed("abc")
     assert stored_sizes(state)["abc"] == (len(encode(big(2)).encode()), 1)
-    assert await store.read_events_before("abc", 2, by_count(10)) == LogPage(())
+    assert strip_page_sizes(await store.read_events_before("abc", 2, by_count(10))) == LogPage(())
     assert await store.read_log_bounds("abc", 2) == LogBounds(first_seq=2, others_seq=0, own_seq=2)
     assert await store.read_log_bounds("abc", 1) == LogBounds(first_seq=2, others_seq=0, own_seq=1)
 
@@ -648,7 +656,7 @@ async def test_a_log_of_one_event_over_the_limit_is_kept_untrimmed(
     await store.append("abc", [big(1)])
     await store.trim("abc", 1, 1)
 
-    assert await store.read_recent_events("abc", by_count(10)) == [big(1)]
+    assert strip_sizes(await store.read_recent_events("abc", by_count(10))) == [big(1)]
     assert not await store.is_trimmed("abc")
     assert stored_sizes(state)["abc"] == (len(encode(big(1)).encode()), 0)
 
@@ -762,7 +770,7 @@ async def test_a_forget_or_delete_whose_log_size_cant_be_read_again_still_drops_
     with caplog.at_level(logging.WARNING):
         await (store.forget("abc") if call == "forget" else store.delete("abc"))
 
-    assert await store.read_recent_events("abc", by_count(10)) == []
+    assert strip_sizes(await store.read_recent_events("abc", by_count(10))) == []
     assert store.log_size() == before
     assert "disk I/O error" in caplog.text
 

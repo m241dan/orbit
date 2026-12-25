@@ -2,12 +2,12 @@ import sqlite3
 
 import pytest
 
-from orbit.agent.domain.replay import LogBounds, LogPage, PageLimit
+from orbit.agent.domain.replay import LogBounds, LogPage, PageLimit, SizedEvent
 from orbit.agent.external import sqlite_log
 from orbit.agent.external.sqlite_log import PageAsked
 from orbit.agent.external.sqlite_schema import transaction
 from orbit.protocol import EventEnvelope, encode
-from tests.agent_fakes import by_count, notice
+from tests.agent_fakes import by_count, notice, strip_page_sizes, strip_sizes
 from tests.role_events import CODER_AGENT, PLANNER_AGENT, said, started
 
 WORKSPACE = "w1"
@@ -32,7 +32,7 @@ def test_append_skips_seqs_the_log_holds_and_counts_only_those_added_in_its_size
     again = [notice(2, message="again"), notice(3)]
     assert sqlite_log.append(connection, WORKSPACE, "a", again) == (1, 3)
     assert size_of(connection) == sum(map(length, [notice(1), notice(2), notice(3)]))
-    assert sqlite_log.read_recent_events(connection, WORKSPACE, "a", by_count(10)) == [
+    assert strip_sizes(sqlite_log.read_recent_events(connection, WORKSPACE, "a", by_count(10))) == [
         notice(1),
         notice(2),
         notice(3),
@@ -54,13 +54,22 @@ def test_max_seq_counts_seqs_reserved_and_appended(connection: sqlite3.Connectio
 
 def test_before_and_after_read_around_a_seq(connection: sqlite3.Connection) -> None:
     sqlite_log.append(connection, WORKSPACE, "a", [notice(seq) for seq in range(1, 6)])
-    assert sqlite_log.read_events_before(
-        connection, WORKSPACE, "a", PageAsked(4, by_count(2))
+    assert strip_page_sizes(
+        sqlite_log.read_events_before(connection, WORKSPACE, "a", PageAsked(4, by_count(2)))
     ) == LogPage((notice(2), notice(3)), 2)
-    assert sqlite_log.read_events_before(
-        connection, WORKSPACE, "a", PageAsked(3, by_count(2))
+    assert strip_page_sizes(
+        sqlite_log.read_events_before(connection, WORKSPACE, "a", PageAsked(3, by_count(2)))
     ) == LogPage((notice(1), notice(2)))
     assert sqlite_log.read_events_after(connection, WORKSPACE, "a", 3) == [notice(4), notice(5)]
+
+
+def test_events_read_come_with_the_size_logged_for_them(connection: sqlite3.Connection) -> None:
+    sqlite_log.append(connection, WORKSPACE, "a", [notice(1), notice(2)])
+    connection.execute("UPDATE events SET size = 7 WHERE seq = 1")
+    sized = [SizedEvent(notice(1), 7), SizedEvent(notice(2), length(notice(2)))]
+    assert sqlite_log.read_recent_events(connection, WORKSPACE, "a", by_count(10)) == sized
+    page = sqlite_log.read_events_before(connection, WORKSPACE, "a", PageAsked(3, by_count(10)))
+    assert page == LogPage(tuple(sized))
 
 
 INVALID_NOTICE = '{"seq": 2, "session": "a", "payload": {"type": "notice"}}'
@@ -73,9 +82,11 @@ def test_a_row_that_isnt_json_fails_each_read_naming_its_seq(
     connection.execute("UPDATE events SET json = '{oops' WHERE seq = 2")
     match = r"^event 2 isn't a valid envelope: Not JSON: "
     with pytest.raises(sqlite_log.UndecodableEvent, match=match):
-        sqlite_log.read_recent_events(connection, WORKSPACE, "a", by_count(10))
+        strip_sizes(sqlite_log.read_recent_events(connection, WORKSPACE, "a", by_count(10)))
     with pytest.raises(sqlite_log.UndecodableEvent, match=match):
-        sqlite_log.read_events_before(connection, WORKSPACE, "a", PageAsked(3, by_count(10)))
+        strip_page_sizes(
+            sqlite_log.read_events_before(connection, WORKSPACE, "a", PageAsked(3, by_count(10)))
+        )
     with pytest.raises(sqlite_log.UndecodableEvent, match=match):
         sqlite_log.read_events_after(connection, WORKSPACE, "a", 1)
 
@@ -87,13 +98,13 @@ def test_a_known_event_with_an_invalid_payload_fails_the_read_but_an_unknown_typ
     connection.execute(
         "UPDATE events SET json = replace(json, '\"notice\"', '\"later\"') WHERE seq = 1"
     )
-    assert sqlite_log.read_recent_events(connection, WORKSPACE, "a", by_count(10)) == [
+    assert strip_sizes(sqlite_log.read_recent_events(connection, WORKSPACE, "a", by_count(10))) == [
         notice(2),
         notice(3),
     ]
     connection.execute("UPDATE events SET json = ? WHERE seq = 2", (INVALID_NOTICE,))
     with pytest.raises(sqlite_log.UndecodableEvent, match=r"^event 2 isn't a valid envelope: "):
-        sqlite_log.read_recent_events(connection, WORKSPACE, "a", by_count(10))
+        strip_sizes(sqlite_log.read_recent_events(connection, WORKSPACE, "a", by_count(10)))
     assert sqlite_log.read_events_after(connection, WORKSPACE, "a", 2) == [notice(3)]
 
 
@@ -103,7 +114,9 @@ def test_trim_keeps_the_newest_event_alone_when_it_is_over_the_target(
     newest = notice(3, message="x" * 1_000)
     sqlite_log.append(connection, WORKSPACE, "a", [notice(1), notice(2), newest])
     sqlite_log.trim(connection, WORKSPACE, "a", 500, 100)
-    assert sqlite_log.read_recent_events(connection, WORKSPACE, "a", by_count(10)) == [newest]
+    assert strip_sizes(sqlite_log.read_recent_events(connection, WORKSPACE, "a", by_count(10))) == [
+        newest
+    ]
     assert size_of(connection) == length(newest)
     assert sqlite_log.is_trimmed(connection, WORKSPACE, "a")
 
@@ -111,7 +124,7 @@ def test_trim_keeps_the_newest_event_alone_when_it_is_over_the_target(
 def test_trim_leaves_a_log_within_its_limit(connection: sqlite3.Connection) -> None:
     sqlite_log.append(connection, WORKSPACE, "a", [notice(1), notice(2)])
     sqlite_log.trim(connection, WORKSPACE, "a", 10_000, 1)
-    assert sqlite_log.read_recent_events(connection, WORKSPACE, "a", by_count(10)) == [
+    assert strip_sizes(sqlite_log.read_recent_events(connection, WORKSPACE, "a", by_count(10))) == [
         notice(1),
         notice(2),
     ]
@@ -137,7 +150,9 @@ def test_forget_log_deletes_the_sessions_events_and_its_size(
     sqlite_log.append(connection, WORKSPACE, "a", [notice(1)])
     with transaction(connection):
         sqlite_log.forget_log(connection, WORKSPACE, "a")
-    assert sqlite_log.read_recent_events(connection, WORKSPACE, "a", by_count(10)) == []
+    assert (
+        strip_sizes(sqlite_log.read_recent_events(connection, WORKSPACE, "a", by_count(10))) == []
+    )
     assert size_of(connection) is None
     assert sqlite_log.read_log_bounds(connection, WORKSPACE, "a", 1).others_seq == 1
 
@@ -159,12 +174,12 @@ def test_logged_proposal_events_an_older_orbit_wrote_are_skipped_on_every_read(
     sqlite_log.append(connection, WORKSPACE, "a", [notice(seq) for seq in range(1, 5)])
     connection.execute("UPDATE events SET json = ? WHERE seq = 2", (CHECKS_PROPOSED,))
     connection.execute("UPDATE events SET json = ? WHERE seq = 3", (PROPOSAL_DECIDED,))
-    assert sqlite_log.read_recent_events(connection, WORKSPACE, "a", by_count(10)) == [
+    assert strip_sizes(sqlite_log.read_recent_events(connection, WORKSPACE, "a", by_count(10))) == [
         notice(1),
         notice(4),
     ]
-    assert sqlite_log.read_events_before(
-        connection, WORKSPACE, "a", PageAsked(4, by_count(10))
+    assert strip_page_sizes(
+        sqlite_log.read_events_before(connection, WORKSPACE, "a", PageAsked(4, by_count(10)))
     ) == LogPage((notice(1),))
     assert sqlite_log.read_events_after(connection, WORKSPACE, "a", 1) == [notice(4)]
 
@@ -182,8 +197,10 @@ def test_a_page_of_a_role_that_never_spoke_reads_no_events(
     sqlite_log.append(connection, WORKSPACE, "a", [started(1, CODER_AGENT, "coder"), *coders])
     statements = traced(connection)
     role = sqlite_log.read_role(connection, WORKSPACE, "a", "experimenter")
-    page = sqlite_log.read_events_before(
-        connection, WORKSPACE, "a", PageAsked(10_000, by_count(200), role)
+    page = strip_page_sizes(
+        sqlite_log.read_events_before(
+            connection, WORKSPACE, "a", PageAsked(10_000, by_count(200), role)
+        )
     )
     assert page == LogPage(())
     assert len(statements) == 2
@@ -193,14 +210,14 @@ def test_a_page_of_a_role_that_never_spoke_reads_no_events(
 def test_a_page_cut_by_size_resumes_where_it_ended(connection: sqlite3.Connection) -> None:
     sqlite_log.append(connection, WORKSPACE, "a", [notice(seq) for seq in range(1, 6)])
     limit = PageLimit(10, 2 * length(notice(5)))
-    assert sqlite_log.read_events_before(
-        connection, WORKSPACE, "a", PageAsked(6, limit)
+    assert strip_page_sizes(
+        sqlite_log.read_events_before(connection, WORKSPACE, "a", PageAsked(6, limit))
     ) == LogPage((notice(4), notice(5)), 4)
-    assert sqlite_log.read_events_before(
-        connection, WORKSPACE, "a", PageAsked(4, limit)
+    assert strip_page_sizes(
+        sqlite_log.read_events_before(connection, WORKSPACE, "a", PageAsked(4, limit))
     ) == LogPage((notice(2), notice(3)), 2)
-    assert sqlite_log.read_events_before(
-        connection, WORKSPACE, "a", PageAsked(2, limit)
+    assert strip_page_sizes(
+        sqlite_log.read_events_before(connection, WORKSPACE, "a", PageAsked(2, limit))
     ) == LogPage((notice(1),))
 
 
@@ -214,14 +231,14 @@ def test_a_roles_page_cut_by_size_resumes_from_its_oldest_event(
     sqlite_log.append(connection, WORKSPACE, "a", logged)
     role = sqlite_log.read_role(connection, WORKSPACE, "a", "planner")
     limit = PageLimit(10, 2 * length(planners[2]))
-    assert sqlite_log.read_events_before(
-        connection, WORKSPACE, "a", PageAsked(7, limit, role)
+    assert strip_page_sizes(
+        sqlite_log.read_events_before(connection, WORKSPACE, "a", PageAsked(7, limit, role))
     ) == LogPage((planners[1], planners[2]), 4)
-    assert sqlite_log.read_events_before(
-        connection, WORKSPACE, "a", PageAsked(4, limit, role)
+    assert strip_page_sizes(
+        sqlite_log.read_events_before(connection, WORKSPACE, "a", PageAsked(4, limit, role))
     ) == LogPage((planners[0],), 2)
-    assert sqlite_log.read_events_before(
-        connection, WORKSPACE, "a", PageAsked(2, limit, role)
+    assert strip_page_sizes(
+        sqlite_log.read_events_before(connection, WORKSPACE, "a", PageAsked(2, limit, role))
     ) == LogPage((started_planner,))
 
 
@@ -230,7 +247,7 @@ def test_the_recent_events_cut_by_size_are_the_newest_within_it(
 ) -> None:
     sqlite_log.append(connection, WORKSPACE, "a", [notice(seq) for seq in range(1, 6)])
     limit = PageLimit(10, 2 * length(notice(5)) + 1)
-    assert sqlite_log.read_recent_events(connection, WORKSPACE, "a", limit) == [
+    assert strip_sizes(sqlite_log.read_recent_events(connection, WORKSPACE, "a", limit)) == [
         notice(4),
         notice(5),
     ]

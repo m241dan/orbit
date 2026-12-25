@@ -23,7 +23,10 @@ that comes back alone on a page of its own. A page cut by size says `more`, to a
 its oldest event, as one cut by `limit` does; a role's page likewise. The rule is written once,
 as `take_newest` in `orbit.agent.domain.replay`, over the events' sizes newest first, and the
 SQLite log stops reading rows at the first it doesn't keep rather than loading the page and
-cutting it. The backend answers with a `HistoryPage` and then
+cutting it. The log hands each event it read back with its logged size, a `SizedEvent`, and
+joining them with the events still to be written (`keep_newest` and `join_page`) counts each
+logged one by that size, encoding only the unwritten ones it reaches; an event both logged and
+still queued counts once, by its logged size. The backend answers with a `HistoryPage` and then
 `CommandAccepted`. The page holds the `session`, its `events`, oldest first, in the envelopes
 they were sent in, and `more`, whether older events remain, to ask for with the oldest `seq` of
 this page; `trimmed`, on the page with no more before it, says whether older events were removed

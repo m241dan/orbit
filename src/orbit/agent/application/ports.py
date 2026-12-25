@@ -25,7 +25,7 @@ from orbit.agent.domain.page_fetching import FetchedPage
 from orbit.agent.domain.pairs import Contract, PeerMessage, TaskPair, TaskRef, VersionedPair
 from orbit.agent.domain.purging import Purged, PurgeLosses
 from orbit.agent.domain.registries_conf import RegistryPlan
-from orbit.agent.domain.replay import LogBounds, LogPage, PagedRole, PageLimit
+from orbit.agent.domain.replay import LogBounds, LogPage, PagedRole, PageLimit, SizedEvent
 from orbit.agent.domain.reports import NewReport
 from orbit.agent.domain.reviews import SuperReviewCount
 from orbit.agent.domain.roles import Role
@@ -907,20 +907,22 @@ class EventLog(SeqMark, Protocol):
         :class:`StorageFailed` when the database failed, when it can't."""
         ...
 
-    async def read_recent_events(self, session_id: str, limit: PageLimit) -> list[EventEnvelope]:
-        """The last events logged of the session of the types frontends show, as many as fit
-        ``limit``, the newest always, oldest first. Raises :class:`ReadFailed` when they can't
+    async def read_recent_events(self, session_id: str, limit: PageLimit) -> list[SizedEvent]:
+        """The last events logged of the session of the types frontends show, each with the size
+        it was logged with, as many as fit ``limit`` by those sizes, the newest always, oldest
+        first. Raises :class:`ReadFailed` when they can't
         be read."""
         ...
 
     async def read_events_before(
         self, session_id: str, before_seq: int, limit: PageLimit, role: PagedRole | None = None
-    ) -> LogPage:
-        """The page of the last shown events of the session before ``before_seq`` that fit
-        ``limit``, the newest always, with a ``resume_seq`` when it was cut; with
-        a ``role``, only its events, as :func:`~orbit.agent.domain.replay.select_role_events`
-        picks them, in a page that may stop short of them and reads none before the role's
-        ``first_seq``. Raises :class:`ReadFailed` when they can't be read."""
+    ) -> LogPage[SizedEvent]:
+        """The page of the last shown events of the session before ``before_seq``, each with the
+        size it was logged with, that fit ``limit`` by those sizes, the newest always, with a
+        ``resume_seq`` when it was cut; with a ``role``, only its events, as
+        :func:`~orbit.agent.domain.replay.select_role_events` picks them, in a page that may stop
+        short of them and reads none before the role's ``first_seq``. Raises :class:`ReadFailed`
+        when they can't be read."""
         ...
 
     async def read_role(self, session_id: str, role: str) -> PagedRole:

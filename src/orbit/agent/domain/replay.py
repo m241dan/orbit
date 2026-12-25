@@ -61,11 +61,23 @@ class PagedRole:
 
 
 @dataclass(frozen=True)
-class LogPage:
+class SizedEvent:
+    """An ``envelope`` read from the log, and the ``size`` it was logged with, which it counts for
+    against a :class:`PageLimit`."""
+
+    envelope: EventEnvelope
+    size: int
+
+
+type Found = SizedEvent | EventEnvelope
+
+
+@dataclass(frozen=True)
+class LogPage[T = EventEnvelope]:
     """A page of a role's events may hold fewer than asked, or none, and still have a
     ``resume_seq``, when the log's reading stopped short of them."""
 
-    events: tuple[EventEnvelope, ...]
+    events: tuple[T, ...]
     resume_seq: int | None = None
 
     @property
@@ -109,20 +121,42 @@ def in_order(envelopes: Sequence[EventEnvelope]) -> list[EventEnvelope]:
     return [by_seq[seq] for seq in sorted(by_seq)]
 
 
-def shown(envelopes: Sequence[EventEnvelope]) -> list[EventEnvelope]:
-    return [
-        envelope for envelope in envelopes if envelope.payload.type not in UNREPLAYED_EVENT_TYPES
-    ]
-
-
 def measure_event(envelope: EventEnvelope) -> int:
     return len(encode(envelope).encode())
 
 
-def keep_newest(envelopes: Sequence[EventEnvelope], limit: PageLimit) -> list[EventEnvelope]:
-    """The newest of ``envelopes``, which must be in order, within ``limit``, in order."""
-    newest = take_newest(reversed(envelopes), measure_event, limit)
-    return list(reversed(newest.kept))
+def keep_newest(
+    logged: Sequence[SizedEvent], unwritten: Sequence[EventEnvelope], limit: PageLimit
+) -> list[EventEnvelope]:
+    """The newest shown events of ``logged`` and ``unwritten`` within ``limit``, each once, oldest
+    first; a logged event counts for the size it was logged with, and only the unwritten ones
+    reached are measured."""
+    return _open_kept(_take_found(_merge(logged, unwritten), limit))
+
+
+def _merge(logged: Sequence[SizedEvent], unwritten: Sequence[EventEnvelope]) -> list[Found]:
+    by_seq: dict[int, Found] = {
+        **{envelope.seq: envelope for envelope in unwritten},
+        **{event.envelope.seq: event for event in logged},
+    }
+    found = [by_seq[seq] for seq in sorted(by_seq)]
+    return [item for item in found if _open(item).payload.type not in UNREPLAYED_EVENT_TYPES]
+
+
+def _open(item: Found) -> EventEnvelope:
+    return item.envelope if isinstance(item, SizedEvent) else item
+
+
+def _measure_found(item: Found) -> int:
+    return item.size if isinstance(item, SizedEvent) else measure_event(item)
+
+
+def _take_found(found: Sequence[Found], limit: PageLimit) -> Newest[Found]:
+    return take_newest(reversed(found), _measure_found, limit)
+
+
+def _open_kept(newest: Newest[Found]) -> list[EventEnvelope]:
+    return [_open(item) for item in reversed(newest.kept)]
 
 
 def take_newest[T](items: Iterable[T], measure: Callable[[T], int], limit: PageLimit) -> Newest[T]:
@@ -159,13 +193,19 @@ def select_paged_role_events(
 
 
 def join_page(
-    page: LogPage, unwritten: Sequence[EventEnvelope], before_seq: int, limit: PageLimit
+    page: LogPage[SizedEvent],
+    unwritten: Sequence[EventEnvelope],
+    before_seq: int,
+    limit: PageLimit,
 ) -> LogPage:
+    """The newest shown events of ``page`` and ``unwritten`` before ``before_seq`` and not before
+    the page's ``resume_seq`` within ``limit``, counted as :func:`keep_newest` counts them."""
     floor = 0 if page.resume_seq is None else page.resume_seq
-    found = in_order(shown([*page.events, *unwritten]))
-    earlier = [envelope for envelope in found if floor <= envelope.seq < before_seq]
-    kept = keep_newest(earlier, limit)
-    return LogPage(tuple(kept), kept[0].seq if len(kept) < len(earlier) else page.resume_seq)
+    found = _merge(page.events, unwritten)
+    earlier = [item for item in found if floor <= _open(item).seq < before_seq]
+    newest = _take_found(earlier, limit)
+    kept = _open_kept(newest)
+    return LogPage(tuple(kept), kept[0].seq if newest.more else page.resume_seq)
 
 
 def find_paged_role(envelopes: Sequence[EventEnvelope], role: str) -> PagedRole:

@@ -12,6 +12,7 @@ from orbit.agent.domain.replay import (
     LogPage,
     PagedRole,
     PageLimit,
+    SizedEvent,
     measure_event,
 )
 from orbit.agent.domain.storage import StorageSettings
@@ -67,6 +68,7 @@ from tests.agent_fakes import (
     refused,
     save_used,
     send,
+    strip_sizes,
 )
 from tests.habitat_path import prove_habitat
 from tests.keeper_fakes import Published
@@ -925,6 +927,24 @@ async def test_recent_and_earlier_events_fit_the_size_across_logged_and_queued_o
     await writer.close()
 
 
+async def test_logged_events_count_for_the_size_the_log_reports_and_queued_ones_their_own() -> None:
+    log = GatedLog()
+    log.logged = [notice(1), notice(2)]
+    log.measure = lambda envelope: 1
+    writer = LogWriter(log, Published(), overflow=catch_overflow())
+    writer.add("a", notice(3))
+    await log.waiting.wait()
+    writer.add("a", notice(4))
+    limit = PageLimit(10, 2 * measure_event(notice(3)) + 1)
+
+    assert await writer.read_recent_events("a", limit) == [notice(2), notice(3), notice(4)]
+    assert await writer.read_events_before("a", 5, limit) == LogPage(
+        (notice(2), notice(3), notice(4)), 2
+    )
+    log.gate.set()
+    await writer.close()
+
+
 async def test_events_before_a_seq_say_more_remain_when_the_log_holds_more() -> None:
     log = FakeStore()
     log.logged = [notice(1), notice(2), notice(3)]
@@ -1127,7 +1147,7 @@ class Unreadable(FakeStore):
 
     async def read_events_before(
         self, session_id: str, before_seq: int, limit: PageLimit, role: PagedRole | None = None
-    ) -> LogPage:
+    ) -> LogPage[SizedEvent]:
         raise ReadFailed("database is locked")
 
 
@@ -1137,7 +1157,7 @@ class UnreadableAgents(GatedLog):
 
 
 class UnreadableRecent(FakeStore):
-    async def read_recent_events(self, session_id: str, limit: PageLimit) -> list[EventEnvelope]:
+    async def read_recent_events(self, session_id: str, limit: PageLimit) -> list[SizedEvent]:
         raise ReadFailed("database is locked")
 
 
@@ -1790,10 +1810,10 @@ async def test_a_session_log_over_its_limit_is_trimmed_after_the_next_batch(
     await session.close()
 
     state = tmp_path / "state"
-    kept = await sqlite.read_recent_events("session-1", by_count(1000))
+    kept = strip_sizes(await sqlite.read_recent_events("session-1", by_count(1000)))
     assert log_size(state, "session-1") < 1024 * 1024 * 9 // 10
     assert payloads_of(Notice, kept)[-1] == Notice(message="hi") and kept[0].seq > 1
-    assert len(await sqlite.read_recent_events("other", by_count(1000))) == 210
+    assert len(strip_sizes(await sqlite.read_recent_events("other", by_count(1000)))) == 210
 
 
 async def test_with_no_limit_a_session_log_is_never_trimmed(
@@ -1805,7 +1825,7 @@ async def test_with_no_limit_a_session_log_is_never_trimmed(
     await publish(session, Notice(message="hi"))
     await session.close()
 
-    assert (await sqlite.read_recent_events("session-1", by_count(1000)))[0].seq == 1
+    assert (strip_sizes(await sqlite.read_recent_events("session-1", by_count(1000))))[0].seq == 1
     assert not await sqlite.is_trimmed("session-1")
 
 
@@ -1815,7 +1835,7 @@ async def test_after_trimming_the_oldest_page_is_marked_trimmed(sqlite: OwnView)
     await save_used(writing)
     await publish(writing, Notice(message="hi"))
     await writing.close()
-    first = (await sqlite.read_recent_events("session-1", by_count(1000)))[0].seq
+    first = (strip_sizes(await sqlite.read_recent_events("session-1", by_count(1000))))[0].seq
     session = trimming_session(sqlite, 1)
 
     answer = await history(session, History(session="session-1", before_seq=first + 1))
@@ -1840,7 +1860,7 @@ async def trimmed_log(store: OwnView) -> int:
     start = await store.latest_seq() + 1
     await store.append("session-1", [big(seq, "session-1") for seq in range(start, start + 210)])
     await store.trim("session-1", 1024 * 1024, 1024 * 1024 * 9 // 10)
-    return (await store.read_recent_events("session-1", by_count(1000)))[0].seq
+    return (strip_sizes(await store.read_recent_events("session-1", by_count(1000))))[0].seq
 
 
 async def test_a_frontend_that_saw_only_trimmed_events_gets_a_fresh_snapshot(

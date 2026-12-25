@@ -17,7 +17,6 @@ from orbit.agent.domain.replay import (
     keep_newest,
     pending_bounds,
     select_paged_role_events,
-    shown,
 )
 from orbit.agent.domain.storage import trim_target
 from orbit.agent.domain.storage_halt import SeqSpan, lost_spans
@@ -116,7 +115,7 @@ class LogWriter:
         logged, unwritten = await self._read_around(
             session_id, lambda: self._log.read_recent_events(session_id, limit)
         )
-        return keep_newest(in_order(shown([*logged, *unwritten])), limit)
+        return keep_newest(logged, unwritten, limit)
 
     async def read_role(self, session_id: str, role: str) -> PagedRole:
         """The role ``role`` of the session ``session_id``, counting what's still to be written.

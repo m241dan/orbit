@@ -17,7 +17,7 @@ from orbit.protocol import (
     TaskState,
     VerificationChanged,
 )
-from tests.agent_fakes import FakeStore, by_count, notice, reasoning
+from tests.agent_fakes import FakeStore, by_count, notice, reasoning, strip_page_sizes, strip_sizes
 from tests.role_events import (
     CODER_AGENT,
     PLANNER_AGENT,
@@ -97,7 +97,7 @@ async def test_deleting_a_session_removes_its_events_and_counts_them_as_anothers
     await store.append("b", [notice(1, "b")])
     await store.append("a", [notice(2), notice(3)])
     await store.delete("a")
-    assert await store.read_recent_events("a", by_count(10)) == []
+    assert strip_sizes(await store.read_recent_events("a", by_count(10))) == []
     assert await store.read_events_after("a", 0) == []
     bounds = await store.read_log_bounds("b", 1)
     assert bounds is not None and bounds.others_seq == 3
@@ -111,7 +111,7 @@ async def test_forgetting_a_session_removes_its_events_and_counts_them_as_anothe
     await store.append("b", [notice(1, "b")])
     await store.append("a", [notice(2), notice(3)])
     await store.forget("a")
-    assert await store.read_recent_events("a", by_count(10)) == []
+    assert strip_sizes(await store.read_recent_events("a", by_count(10))) == []
     bounds = await store.read_log_bounds("b", 1)
     assert bounds is not None and bounds.others_seq == 3
     assert store.max_seq() == 3
@@ -143,7 +143,11 @@ async def test_appending_skips_the_events_held_already(subject: Subject) -> None
     store = subject.store
     await store.append("a", [notice(1), notice(2)])
     assert await store.append("a", [notice(2), notice(3)]) == 1
-    assert await store.read_recent_events("a", by_count(10)) == [notice(1), notice(2), notice(3)]
+    assert strip_sizes(await store.read_recent_events("a", by_count(10))) == [
+        notice(1),
+        notice(2),
+        notice(3),
+    ]
 
 
 async def test_recent_events_leave_out_hidden_ones_and_count_only_those_shown(
@@ -151,7 +155,11 @@ async def test_recent_events_leave_out_hidden_ones_and_count_only_those_shown(
 ) -> None:
     store = subject.store
     await store.append("a", [_mixed(seq) for seq in range(1, 7)])
-    assert await store.read_recent_events("a", by_count(3)) == [notice(1), notice(3), notice(5)]
+    assert strip_sizes(await store.read_recent_events("a", by_count(3))) == [
+        notice(1),
+        notice(3),
+        notice(5),
+    ]
 
 
 async def test_events_before_a_seq_leave_out_hidden_ones_and_count_only_those_shown(
@@ -159,7 +167,9 @@ async def test_events_before_a_seq_leave_out_hidden_ones_and_count_only_those_sh
 ) -> None:
     store = subject.store
     await store.append("a", [_mixed(seq) for seq in range(1, 8)])
-    assert await store.read_events_before("a", 7, by_count(2)) == LogPage((notice(3), notice(5)), 3)
+    assert strip_page_sizes(await store.read_events_before("a", 7, by_count(2))) == LogPage(
+        (notice(3), notice(5)), 3
+    )
 
 
 async def test_events_before_a_seq_with_only_hidden_ones_earlier_say_none_remain(
@@ -167,7 +177,9 @@ async def test_events_before_a_seq_with_only_hidden_ones_earlier_say_none_remain
 ) -> None:
     store = subject.store
     await store.append("a", [reasoning(1), reasoning(2), notice(3), reasoning(4)])
-    assert await store.read_events_before("a", 5, by_count(1)) == LogPage((notice(3),))
+    assert strip_page_sizes(await store.read_events_before("a", 5, by_count(1))) == LogPage(
+        (notice(3),)
+    )
 
 
 STATE_CHANGES = [
@@ -187,8 +199,10 @@ async def test_the_transcript_and_a_page_leave_out_the_changes_of_state_a_snapsh
 ) -> None:
     store = subject.store
     await store.append("a", [notice(1), *STATE_CHANGES, notice(6)])
-    assert await store.read_recent_events("a", by_count(2)) == [notice(1), notice(6)]
-    assert await store.read_events_before("a", 7, by_count(2)) == LogPage((notice(1), notice(6)))
+    assert strip_sizes(await store.read_recent_events("a", by_count(2))) == [notice(1), notice(6)]
+    assert strip_page_sizes(await store.read_events_before("a", 7, by_count(2))) == LogPage(
+        (notice(1), notice(6))
+    )
     assert await store.read_events_after("a", 1) == [*STATE_CHANGES, notice(6)]
 
 
@@ -224,19 +238,23 @@ async def test_a_roles_page_holds_only_its_shown_events_in_the_session(
 ) -> None:
     store = subject.store
     last = await logged_with_a_busy_coder(store)
-    assert await store.read_events_before(
-        "a", last + 1, by_count(200), role=await read_role(store, "planner")
+    assert strip_page_sizes(
+        await store.read_events_before(
+            "a", last + 1, by_count(200), role=await read_role(store, "planner")
+        )
     ) == LogPage((PLANNERS[0], PLANNERS[1], sent_to(6, "planner"), said(608, PLANNER_AGENT)))
 
 
 async def test_a_roles_page_counts_only_its_events_against_its_limit(subject: Subject) -> None:
     store = subject.store
     last = await logged_with_a_busy_coder(store)
-    assert await store.read_events_before(
-        "a", last + 1, by_count(2), role=await read_role(store, "planner")
+    assert strip_page_sizes(
+        await store.read_events_before(
+            "a", last + 1, by_count(2), role=await read_role(store, "planner")
+        )
     ) == LogPage((sent_to(6, "planner"), said(608, PLANNER_AGENT)), 6)
-    assert await store.read_events_before(
-        "a", 6, by_count(2), role=await read_role(store, "planner")
+    assert strip_page_sizes(
+        await store.read_events_before("a", 6, by_count(2), role=await read_role(store, "planner"))
     ) == LogPage((PLANNERS[0], PLANNERS[1]))
 
 
@@ -255,8 +273,10 @@ async def test_a_roles_page_holds_the_events_naming_it_and_none_naming_another(
         approval_asked(8, "experimenter"),
     ]
     await store.append("a", named)
-    assert await store.read_events_before(
-        "a", len(named) + 1, by_count(200), role=await read_role(store, "planner")
+    assert strip_page_sizes(
+        await store.read_events_before(
+            "a", len(named) + 1, by_count(200), role=await read_role(store, "planner")
+        )
     ) == LogPage(tuple(named[::2]))
 
 
@@ -271,7 +291,9 @@ async def logged_far_behind_a_busy_coder(store: SessionStore) -> int:
 async def follow_pages(store: SessionStore, page: LogPage, role: PagedRole) -> list[LogPage]:
     if page.resume_seq is None:
         return []
-    following = await store.read_events_before("a", page.resume_seq, by_count(200), role)
+    following = strip_page_sizes(
+        await store.read_events_before("a", page.resume_seq, by_count(200), role)
+    )
     return [following, *await follow_pages(store, following, role)]
 
 
@@ -281,7 +303,7 @@ async def test_a_roles_page_stops_short_of_its_events_far_behind_and_resumes_tow
     store = subject.store
     last = await logged_far_behind_a_busy_coder(store)
     role = await read_role(store, "planner")
-    first = await store.read_events_before("a", last + 1, by_count(200), role)
+    first = strip_page_sizes(await store.read_events_before("a", last + 1, by_count(200), role))
     pages = await follow_pages(store, first, role)
     assert first == LogPage((), last + 1 - ROLE_SCAN_ROWS)
     assert [event for page in pages for event in page.events] == [PLANNERS[0], PLANNERS[1]]
@@ -294,7 +316,9 @@ async def test_a_role_never_in_the_log_has_one_empty_page_with_none_remaining(
     store = subject.store
     last = await logged_far_behind_a_busy_coder(store)
     role = await read_role(store, "experimenter")
-    assert await store.read_events_before("a", last + 1, by_count(200), role) == LogPage(())
+    assert strip_page_sizes(
+        await store.read_events_before("a", last + 1, by_count(200), role)
+    ) == LogPage(())
 
 
 async def logged_deep_behind_a_busy_coder(store: SessionStore) -> int:
@@ -311,7 +335,7 @@ async def test_a_roles_paging_stops_at_its_first_event_deep_in_the_log(subject: 
     store = subject.store
     last = await logged_deep_behind_a_busy_coder(store)
     role = await read_role(store, "planner")
-    first = await store.read_events_before("a", last + 1, by_count(200), role)
+    first = strip_page_sizes(await store.read_events_before("a", last + 1, by_count(200), role))
     assert first == LogPage((), last + 1 - ROLE_SCAN_ROWS)
     assert await follow_pages(store, first, role) == [
         LogPage((started(3001, PLANNER_AGENT, "planner"), said(3002, PLANNER_AGENT)))
@@ -322,7 +346,9 @@ async def test_a_role_has_no_events_before_its_first(subject: Subject) -> None:
     store = subject.store
     await logged_deep_behind_a_busy_coder(store)
     role = await read_role(store, "planner")
-    assert await store.read_events_before("a", 3001, by_count(200), role) == LogPage(())
+    assert strip_page_sizes(
+        await store.read_events_before("a", 3001, by_count(200), role)
+    ) == LogPage(())
 
 
 async def test_a_roles_agents_are_those_its_session_started_in_it(subject: Subject) -> None:
@@ -372,7 +398,7 @@ async def test_bounds_that_cant_be_read_raise(subject: Subject) -> None:
 async def page_back(
     store: SessionStore, before_seq: int, limit: PageLimit, role: PagedRole | None = None
 ) -> list[LogPage]:
-    page = await store.read_events_before("a", before_seq, limit, role)
+    page = strip_page_sizes(await store.read_events_before("a", before_seq, limit, role))
     if page.resume_seq is None:
         return [page]
     return [page, *await page_back(store, page.resume_seq, limit, role)]
@@ -385,7 +411,7 @@ def two_of(envelope: EventEnvelope) -> PageLimit:
 async def test_a_page_cut_by_size_has_more_from_its_oldest_event(subject: Subject) -> None:
     store = subject.store
     await store.append("a", [notice(seq) for seq in range(1, 10)])
-    assert await store.read_events_before("a", 10, two_of(notice(9))) == LogPage(
+    assert strip_page_sizes(await store.read_events_before("a", 10, two_of(notice(9)))) == LogPage(
         (notice(8), notice(9)), 8
     )
 
@@ -418,13 +444,18 @@ async def test_a_roles_pages_cut_by_size_hold_each_of_its_events_once(subject: S
 async def test_the_recent_events_cut_by_size_are_the_newest_within_it(subject: Subject) -> None:
     store = subject.store
     await store.append("a", [notice(seq) for seq in range(1, 10)])
-    assert await store.read_recent_events("a", two_of(notice(9))) == [notice(8), notice(9)]
+    assert strip_sizes(await store.read_recent_events("a", two_of(notice(9)))) == [
+        notice(8),
+        notice(9),
+    ]
 
 
 async def test_an_event_larger_than_the_size_comes_alone_on_its_page(subject: Subject) -> None:
     store = subject.store
     await store.append("a", [notice(1), notice(2), notice(3, message="x" * 500)])
-    assert await store.read_events_before("a", 4, PageLimit(10, 100)) == LogPage(
+    assert strip_page_sizes(await store.read_events_before("a", 4, PageLimit(10, 100))) == LogPage(
         (notice(3, message="x" * 500),), 3
     )
-    assert await store.read_recent_events("a", PageLimit(10, 100)) == [notice(3, message="x" * 500)]
+    assert strip_sizes(await store.read_recent_events("a", PageLimit(10, 100))) == [
+        notice(3, message="x" * 500)
+    ]

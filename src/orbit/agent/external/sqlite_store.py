@@ -18,7 +18,7 @@ from orbit.agent.domain.habitat_proofs import HabitatProof
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.merge_holds import AnyHold
 from orbit.agent.domain.pairs import Contract, PeerMessage, TaskPair, TaskRef, VersionedPair
-from orbit.agent.domain.replay import LogBounds, LogPage, PagedRole, PageLimit
+from orbit.agent.domain.replay import LogBounds, LogPage, PagedRole, PageLimit, SizedEvent
 from orbit.agent.domain.reports import NewReport
 from orbit.agent.domain.reviews import SuperReviewCount
 from orbit.agent.domain.sessions import SessionRecord, Unreadable, parse_record
@@ -438,14 +438,14 @@ class WorkspaceStore:
             session_id, message, self._append, session_id, envelopes, write=True
         )
 
-    async def read_recent_events(self, session_id: str, limit: PageLimit) -> list[EventEnvelope]:
+    async def read_recent_events(self, session_id: str, limit: PageLimit) -> list[SizedEvent]:
         message = f"Couldn't read the events of the session {session_id} from"
         function = self._bind(sqlite_log.read_recent_events)
         return await self._run_on_session(session_id, message, function, session_id, limit)
 
     async def read_events_before(
         self, session_id: str, before_seq: int, limit: PageLimit, role: PagedRole | None = None
-    ) -> LogPage:
+    ) -> LogPage[SizedEvent]:
         message = f"Couldn't read the events of the session {session_id} from"
         page = sqlite_log.PageAsked(before_seq, limit, role)
         function = self._bind(sqlite_log.read_events_before)

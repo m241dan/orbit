@@ -10,6 +10,7 @@ from orbit.agent.domain.replay import (
     LogPage,
     PagedRole,
     PageLimit,
+    SizedEvent,
     can_replay,
     find_paged_role,
     find_role_agent_ids,
@@ -158,26 +159,42 @@ def test_envelopes_in_order_are_by_seq_each_once() -> None:
 
 def test_the_newest_kept_are_the_last_up_to_the_count() -> None:
     roomy = 10 * measure_event(notice(1, OPEN))
-    assert keep_newest(notices(1, 6), PageLimit(2, roomy)) == notices(4, 6)
-    assert keep_newest(notices(1, 3), PageLimit(5, roomy)) == notices(1, 3)
+    assert keep_newest([], notices(1, 6), PageLimit(2, roomy)) == notices(4, 6)
+    assert keep_newest([], notices(1, 3), PageLimit(5, roomy)) == notices(1, 3)
 
 
 def test_the_newest_kept_stop_before_the_one_passing_the_size() -> None:
     size = measure_event(notice(1, OPEN))
-    assert keep_newest(notices(1, 4), PageLimit(10, size * 5 // 2)) == notices(2, 4)
+    assert keep_newest([], notices(1, 4), PageLimit(10, size * 5 // 2)) == notices(2, 4)
 
 
 def test_the_newest_kept_include_one_reaching_the_size_exactly() -> None:
     size = measure_event(notice(1, OPEN))
-    assert keep_newest(notices(1, 4), PageLimit(10, 2 * size)) == notices(2, 4)
+    assert keep_newest([], notices(1, 4), PageLimit(10, 2 * size)) == notices(2, 4)
 
 
 def test_the_newest_event_is_kept_alone_when_larger_than_the_size() -> None:
-    assert keep_newest(notices(1, 4), PageLimit(10, 1)) == notices(3, 4)
+    assert keep_newest([], notices(1, 4), PageLimit(10, 1)) == notices(3, 4)
 
 
 def test_nothing_is_kept_of_no_events() -> None:
-    assert keep_newest([], PageLimit(10, 100)) == []
+    assert keep_newest([], [], PageLimit(10, 100)) == []
+
+
+def test_the_newest_kept_count_logged_events_by_their_logged_size() -> None:
+    logged = [SizedEvent(notice(seq), 1) for seq in range(1, 4)]
+    limit = PageLimit(10, measure_event(notice(4)) + 2)
+    assert keep_newest(logged, [notice(4)], limit) == [notice(2), notice(3), notice(4)]
+
+
+def test_the_newest_kept_count_an_event_logged_and_unwritten_once_by_its_logged_size() -> None:
+    logged = [SizedEvent(notice(1), 1), SizedEvent(notice(2), 1)]
+    assert keep_newest(logged, [notice(2)], PageLimit(10, 2)) == [notice(1), notice(2)]
+
+
+def test_the_newest_kept_leave_out_events_frontends_dont_show() -> None:
+    logged = [sized(reasoning(1)), sized(notice(2))]
+    assert keep_newest(logged, [reasoning(3)], PageLimit(10, ROOMY)) == [notice(2)]
 
 
 def test_taking_the_newest_stops_before_the_size_that_passes_the_budget() -> None:
@@ -487,7 +504,7 @@ async def test_a_frontend_that_saw_unlogged_events_before_a_restart_gets_a_snaps
 
 
 def test_a_page_joins_the_unwritten_events_before_its_seq_and_from_where_it_resumes() -> None:
-    page = LogPage((notice(5), notice(6)), 5)
+    page = LogPage((sized(notice(5)), sized(notice(6))), 5)
     unwritten = [notice(3), reasoning(7), notice(8), notice(9)]
     assert join_page(page, unwritten, 9, PageLimit(10, ROOMY)) == LogPage(
         (notice(5), notice(6), notice(8)), 5
@@ -495,22 +512,32 @@ def test_a_page_joins_the_unwritten_events_before_its_seq_and_from_where_it_resu
 
 
 def test_a_joined_page_past_its_limit_resumes_from_its_oldest_event() -> None:
-    page = LogPage((notice(1), notice(2)))
+    page = LogPage((sized(notice(1)), sized(notice(2))))
     assert join_page(page, [notice(3)], 10, PageLimit(2, ROOMY)) == LogPage(
         (notice(2), notice(3)), 2
     )
 
 
 def test_a_joined_page_past_its_size_resumes_from_its_oldest_event() -> None:
-    page = LogPage((notice(1), notice(2)))
+    page = LogPage((sized(notice(1)), sized(notice(2))))
     size = 2 * measure_event(notice(3))
     assert join_page(page, [notice(3)], 10, PageLimit(10, size)) == LogPage(
         (notice(2), notice(3)), 2
     )
 
 
+def test_a_joined_page_counts_its_logged_events_by_their_logged_size() -> None:
+    page = LogPage((SizedEvent(notice(1), 1), SizedEvent(notice(2), 1)))
+    limit = PageLimit(10, measure_event(notice(3)) + 1)
+    assert join_page(page, [notice(3)], 10, limit) == LogPage((notice(2), notice(3)), 2)
+
+
 def test_a_joined_page_within_its_limit_keeps_the_logged_pages_resume() -> None:
-    page = LogPage((notice(5),), 5)
+    page = LogPage((sized(notice(5)),), 5)
     assert join_page(page, [notice(6)], 10, PageLimit(10, ROOMY)) == LogPage(
         (notice(5), notice(6)), 5
     )
+
+
+def sized(envelope: EventEnvelope) -> SizedEvent:
+    return SizedEvent(envelope, measure_event(envelope))

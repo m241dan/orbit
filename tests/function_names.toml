@@ -1149,7 +1149,6 @@ nouns = [
     "orbit.agent.domain.replay:_up_to",
     "orbit.agent.domain.replay:in_order",
     "orbit.agent.domain.replay:pending_bounds",
-    "orbit.agent.domain.replay:shown",
     "orbit.agent.domain.reports:_digits",
     "orbit.agent.domain.reports:saved_note",
     "orbit.agent.domain.reports:unknown_report",
