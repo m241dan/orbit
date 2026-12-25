@@ -77,7 +77,10 @@ container a run or check starts, by default 4096: every agent turn's, every veri
 `--memory <memory_mb>m` (see [The runner](runner.md#the-wire)), and the memory gate counts it:
 a turn or check run waits while the limits held leave less than it of what the runner can give
 (see [Taking turns](../tasks/taking-turns.md#containers-memory-limits)). `0` sets no limit, and
-nothing waits. Habitat builds aren't containers orbit sizes, so it doesn't apply to them.
+nothing waits. Habitat builds aren't containers orbit sizes, so it doesn't apply to them. A
+project's in-memory `/tmp`, its `[habitat] check_tmp_mb` (see
+[The habitat](../configuration/project-config.md#the-habitat)), is memory too: its files count
+towards `memory_mb`, which it must be below, else the project's config is refused as it's read.
 
 `network` says what runs may reach: `allow-list`, by default, the hosts their work needs; `open`,
 anything, which `open_network` gives the workspaces named there in `allow-list`; `mirrors-only`, the mirrors and the hosts orbit itself needs. `public_registries` are

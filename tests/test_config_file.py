@@ -19,6 +19,7 @@ from orbit.agent.domain.config_update import (
     ConfigUpdate,
     update_text,
 )
+from orbit.agent.domain.habitat_settings import DEFAULT_MEMORY_MB
 from orbit.agent.domain.layers import PACKAGE, Layer
 from orbit.agent.domain.mounts import KEPT_TARGET
 from orbit.agent.domain.path_globs import matches_path
@@ -376,6 +377,47 @@ def test_a_roles_model_may_be_an_alias_the_user_config_adds(
     config = read_config(str(tmp_path), config_dir)
     assert config.roles["reviewer"].model == "fast"
     assert config.models[CLAUDE].aliases["fast"] == "claude-haiku-5-5"
+
+
+def test_a_check_tmp_mb_below_the_users_memory_limit_is_read(
+    tmp_path: Path, config_dir: Path
+) -> None:
+    write_user_config(config_dir, "[habitats]\nmemory_mb = 4096\n")
+    write(tmp_path, "[habitat]\ncheck_tmp_mb = 1024\n")
+    habitat = read_config(str(tmp_path), config_dir).habitat
+    assert habitat is not None
+    assert habitat.check_tmp_mb == 1024
+
+
+@pytest.mark.parametrize(("tmp_mb", "memory_mb"), [(4096, 4096), (8192, 4096)])
+def test_a_check_tmp_mb_not_below_the_memory_limit_is_refused_naming_both_keys(
+    tmp_path: Path, config_dir: Path, tmp_mb: int, memory_mb: int
+) -> None:
+    write_user_config(config_dir, f"[habitats]\nmemory_mb = {memory_mb}\n")
+    path = write(tmp_path, f"[habitat]\ncheck_tmp_mb = {tmp_mb}\n")
+    with pytest.raises(ConfigError) as raised:
+        read_config(str(tmp_path), config_dir)
+    assert str(raised.value) == (
+        f"{path}: habitat.check_tmp_mb: {tmp_mb} MB isn't below habitats.memory_mb,"
+        f" {memory_mb} MB, the memory limit the checks run with; files in the in-memory /tmp"
+        " count towards it"
+    )
+
+
+def test_a_check_tmp_mb_not_below_the_default_memory_limit_is_refused(
+    tmp_path: Path, config_dir: Path
+) -> None:
+    write(tmp_path, f"[habitat]\ncheck_tmp_mb = {DEFAULT_MEMORY_MB}\n")
+    with pytest.raises(ConfigError, match=r"habitats\.memory_mb"):
+        read_config_sources(str(tmp_path), config_dir)
+
+
+def test_any_check_tmp_mb_is_read_without_a_memory_limit(tmp_path: Path, config_dir: Path) -> None:
+    write_user_config(config_dir, "[habitats]\nmemory_mb = 0\n")
+    write(tmp_path, "[habitat]\ncheck_tmp_mb = 65536\n")
+    habitat = read_config(str(tmp_path), config_dir).habitat
+    assert habitat is not None
+    assert habitat.check_tmp_mb == 65536
 
 
 def test_a_roles_model_its_runtime_doesnt_take_is_refused_naming_the_file(

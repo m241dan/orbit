@@ -244,6 +244,13 @@ class HabitatConfig(BaseModel):
         description="Mount the runner's test Podman into check containers, for tests needing a"
         " real one; Orbit's only.",
     )
+    check_tmp_mb: int | None = Field(
+        default=None,
+        strict=True,
+        gt=0,
+        description="The size, in MB, of an in-memory /tmp in check containers; it counts towards"
+        " [habitats] memory_mb.",
+    )
 
     @field_validator("dockerfile")
     @classmethod
@@ -259,6 +266,19 @@ class HabitatConfig(BaseModel):
     @classmethod
     def _check_hosts(cls, hosts: tuple[str, ...]) -> tuple[str, ...]:
         return check_host_names(hosts)
+
+
+def check_tmp_size(config: HabitatConfig | None, settings: HabitatSettings) -> None:
+    """Raises :class:`ConfigError` naming both keys when ``config``'s in-memory /tmp isn't below
+    ``settings``' memory limit."""
+    tmp_mb = None if config is None else config.check_tmp_mb
+    if tmp_mb is None or not settings.memory_mb or tmp_mb < settings.memory_mb:
+        return
+    raise ConfigError(
+        f"habitat.check_tmp_mb: {tmp_mb} MB isn't below habitats.memory_mb,"
+        f" {settings.memory_mb} MB, the memory limit the checks run with; files in the in-memory"
+        " /tmp count towards it"
+    )
 
 
 @dataclass(frozen=True)

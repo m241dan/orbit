@@ -176,6 +176,11 @@ def test_a_habitat_table_is_read() -> None:
     assert config.habitat == HabitatConfig(dockerfile="Dockerfile.dev", inputs=("tools/x.sh",))
 
 
+def test_a_habitat_tables_check_tmp_mb_is_read() -> None:
+    config = load_config({"habitat": {"check_tmp_mb": 1024}}, BUILT_IN_ROLES)
+    assert config.habitat == HabitatConfig(check_tmp_mb=1024)
+
+
 def test_without_skills_tables_no_paths_are_mapped_to_skills() -> None:
     assert load_config({}, BUILT_IN_ROLES).skills == ()
 
@@ -206,6 +211,10 @@ def test_a_file_maps_paths_to_skills_entry_by_entry() -> None:
         ({"contract_revisions": 0}, "contract_revisions"),
         ({"super_review_sample": -1}, "super_review_sample"),
         ({"surprise": 1}, "surprise"),
+        ({"habitat": {"check_tmp_mb": 0}}, "habitat.check_tmp_mb"),
+        ({"habitat": {"check_tmp_mb": -5}}, "habitat.check_tmp_mb"),
+        ({"habitat": {"check_tmp_mb": "512"}}, "habitat.check_tmp_mb"),
+        ({"habitat": {"check_tmp_mb": 512.0}}, "habitat.check_tmp_mb"),
         ({"roles": "everyone"}, "roles"),
         ({"roles": {"coder": {"tools": {"orbit": ["launch_rockets"]}}}}, "launch_rockets"),
         ({"roles": {"coder": {"tools": {"workspace": "all"}}}}, "roles.coder.tools.workspace"),

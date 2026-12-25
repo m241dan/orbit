@@ -34,6 +34,7 @@ from orbit.agent.domain.habitats import (
     prove,
     start_habitat,
 )
+from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.verification import VerificationStep
 from orbit.execution import ignore_change
 from orbit.protocol import HabitatChanged, TaskSpec, TurnEndReason
@@ -636,6 +637,24 @@ async def test_a_host_whose_habitat_sets_test_podman_has_its_proofs_and_checks_a
 
     asked = {spec.test_access for _, spec in runtime.started if spec.kind == "check"}
     assert asked == {"test-podman"}
+
+
+async def test_a_host_whose_habitat_sets_check_tmp_mb_gives_checks_alone_a_tmpfs() -> None:
+    runtime = FakeBuildRuntime()
+    config = HabitatConfig(check_tmp_mb=1024)
+
+    await landed_in_host({"c1": ("src/a.py",)}, runtime, habitat_config=config)
+
+    sizes = {(spec.kind, spec.tmp_size) for _, spec in runtime.started}
+    assert sizes == {("check", convert_megabytes(1024)), ("turn", None)}
+
+
+async def test_a_host_whose_habitat_doesnt_set_check_tmp_mb_gives_no_tmpfs() -> None:
+    runtime = FakeBuildRuntime()
+
+    await landed_in_host({"c1": ("src/a.py",)}, runtime, habitat_config=HabitatConfig())
+
+    assert {spec.tmp_size for _, spec in runtime.started} == {None}
 
 
 async def test_a_host_whose_habitat_doesnt_set_test_podman_has_no_check_ask_for_it() -> None:

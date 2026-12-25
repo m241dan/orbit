@@ -123,7 +123,7 @@ from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.catalog import trigger_entries
 from orbit.agent.domain.containers import UNNAMED_ORBIT
 from orbit.agent.domain.contract_changes import SideEnd, SideStop, find_side_end
-from orbit.agent.domain.habitat_proofs import choose_test_access
+from orbit.agent.domain.habitat_proofs import choose_test_access, choose_tmp_size
 from orbit.agent.domain.habitat_settings import (
     HabitatConfig,
     HabitatSettings,
@@ -236,6 +236,7 @@ def _choose_step_images(
         made.checkouts,
         find_env,
         choose_test_access(parts.habitat_config),
+        choose_tmp_size(parts.habitat_config),
     )
     return StepImages(site)
 

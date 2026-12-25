@@ -209,6 +209,7 @@ def test_uncommented_examples_set_a_step_in_a_set_its_table_a_setup_and_a_habita
         target="toolchain",
         inputs=("tools/setup-worktree.sh",),
         allowed_hosts=("cdn.playwright.dev",),
+        check_tmp_mb=1024,
     )
 
 

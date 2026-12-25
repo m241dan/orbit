@@ -15,7 +15,7 @@ from orbit.agent.domain.containers import (
 )
 from orbit.agent.domain.habitat_settings import HabitatConfig
 from orbit.agent.domain.habitats import cut_failure
-from orbit.agent.domain.memory import Memory
+from orbit.agent.domain.memory import Memory, convert_megabytes
 from orbit.agent.domain.verification import VerificationStep
 
 
@@ -73,6 +73,11 @@ class StepRun:
 
 def choose_test_access(config: HabitatConfig | None) -> TestAccess:
     return "test-podman" if config is not None and config.test_podman else "none"
+
+
+def choose_tmp_size(config: HabitatConfig | None) -> Memory | None:
+    tmp_mb = None if config is None else config.check_tmp_mb
+    return None if tmp_mb is None else convert_megabytes(tmp_mb)
 
 
 def build_proof_spec(run: StepRun, image: str, mounts: ProofMounts) -> ContainerSpec:

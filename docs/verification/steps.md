@@ -166,6 +166,11 @@ the span as `orbit.habitat.cleanup_failed` and leaves the step's outcome as it w
 cancelled while its container starts waits for the start, stops the container started and is
 still cancelled, as a turn's container is (`enter_container`, in `cleanups.py`, starts and stops
 both). A container that can't start fails its step with the runtime's message.
+When the project sets `[habitat] check_tmp_mb` (see
+[The habitat](../configuration/project-config.md#the-habitat)), each step's container, the
+habitat proof's included, has an in-memory `/tmp` of that size (`choose_tmp_size`, in
+`orbit.agent.domain.habitat_proofs`, read as the workspace opens); an agent's turn container never
+does.
 
 The environment check reuse records for each pass is that digest, `digest:<id>`, or `refused` for
 a step that couldn't run, so a pass from another digest is never reused. The recheck

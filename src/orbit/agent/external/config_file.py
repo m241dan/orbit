@@ -10,6 +10,7 @@ from orbit.agent.domain.checks import ConfiguredChecks
 from orbit.agent.domain.config import LayeredConfig, OrbitConfig, Package, load_layered
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.config_report import ConfigSources, Written
+from orbit.agent.domain.habitat_settings import HabitatSettings, check_tmp_size, load_habitats
 from orbit.agent.domain.layers import Layer, SharedRuntimeError, UserConfigError, with_runtime
 from orbit.agent.domain.mapped_paths import list_mapped_paths
 from orbit.agent.domain.skills import (
@@ -72,6 +73,7 @@ def _read_layered(root: str, config_dir: Path, runtime: str | None = None) -> La
     layered = replace(layered, config=layered.config.model_copy(update={"skill_library": skills}))
     _check_role_skills(root, layered)
     _check_skill_mappings(root, layered.config)
+    _check_tmp_size(root, config_dir, layered.config)
     return layered
 
 
@@ -90,6 +92,14 @@ def _check_skill_mappings(root: str, config: OrbitConfig) -> None:
     present, escaping = _present(root, paths), _escaping(root, paths)
     try:
         check_skill_mappings(config.skills, config.skill_library, present, escaping)
+    except ConfigError as exc:
+        raise ConfigError(f"{Path(root) / CONFIG_PATH}: {exc}") from None
+
+
+def _check_tmp_size(root: str, config_dir: Path, config: OrbitConfig) -> None:
+    habitats = read_user_config(config_dir, load_habitats, HabitatSettings())
+    try:
+        check_tmp_size(config.habitat, habitats)
     except ConfigError as exc:
         raise ConfigError(f"{Path(root) / CONFIG_PATH}: {exc}") from None
 

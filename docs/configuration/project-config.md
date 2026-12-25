@@ -65,6 +65,22 @@ allowed_hosts = ["cdn.playwright.dev"]
   that asks for a network, and its builds, reach the internet past the gateway and
   `allowed_hosts`. It's shared across tasks too, one socket and one scratch for every check of
   every task, so one task's check can see and change another's test containers and files.
+- `check_tmp_mb`, unset by default: the size, in MB, of an in-memory `/tmp` in each of the
+  repository's check containers (its verification steps, `run_check`s, the recheck, named sets,
+  tree setup, paired tasks' integration checks and habitat proofs, never its agents' turns),
+  mounted with `exec`, mode 1777 and `nosuid,nodev` (see
+  [An in-memory /tmp](../habitats/runner.md#an-in-memory-tmp)). A check that fills it fails with
+  its program's own "No space left on device". Its files are memory, so they count towards
+  `[habitats] memory_mb`, the checks' memory limit (see
+  [Habitat settings](../habitats/settings.md)), which stays as it is. The habitat builder can't
+  set it. Like `test_podman`, it's read as the workspace opens, so a landed change takes effect
+  the next time the workspace opens. A value that isn't a positive whole number is refused
+  (`habitat.check_tmp_mb: Input should be greater than 0`), and so is one that isn't below the
+  user config's `[habitats] memory_mb`, as the project's config is read, prefixed with the
+  file's path: `habitat.check_tmp_mb: 4096 MB isn't below habitats.memory_mb, 4096 MB, the
+  memory limit the checks run with; files in the in-memory /tmp count towards it`. With
+  `memory_mb = 0`, no limit, any positive size is accepted. So `orbit serve` adding the
+  workspace, an in-process backend starting and `orbit config show` all refuse it.
 
 `dockerfile` and `inputs` are refused, as `[setup] watch` is, when absolute or with a `..` part
 (`habitat.dockerfile: Value error, '../x' isn't a relative path inside the project`), each of

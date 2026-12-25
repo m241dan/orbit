@@ -22,6 +22,7 @@ from orbit.agent.domain.habitat_proofs import (
     choose_checkout_modes,
     choose_proof_steps,
     choose_test_access,
+    choose_tmp_size,
     end_proof,
 )
 from orbit.agent.domain.habitat_settings import HabitatConfig
@@ -55,7 +56,7 @@ from orbit.agent.domain.habitats import (
     word_rebuild_reason,
     word_record_save_failure,
 )
-from orbit.agent.domain.memory import convert_megabytes
+from orbit.agent.domain.memory import Memory, convert_megabytes
 from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import HabitatPhase, HabitatState
 from orbit.protocol.habitats import (
@@ -862,6 +863,20 @@ def test_checks_ask_for_the_test_podman_only_when_the_habitat_table_sets_it(
     config: HabitatConfig | None, access: TestAccess
 ) -> None:
     assert choose_test_access(config) == access
+
+
+@pytest.mark.parametrize(
+    ("config", "size"),
+    [
+        (None, None),
+        (HabitatConfig(), None),
+        (HabitatConfig(check_tmp_mb=1024), convert_megabytes(1024)),
+    ],
+)
+def test_checks_get_an_in_memory_tmp_only_when_the_habitat_table_sizes_it(
+    config: HabitatConfig | None, size: Memory | None
+) -> None:
+    assert choose_tmp_size(config) == size
 
 
 def test_a_failure_names_its_phase_or_step_and_holds_its_output() -> None:

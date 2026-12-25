@@ -172,6 +172,7 @@ def test_the_habitat_tables_dockerfile_target_and_inputs_may_change() -> None:
     ("after", "keys"),
     [
         (CONFIG.replace("[habitat]\n", "[habitat]\ntest_podman = true\n"), "habitat.test_podman"),
+        (CONFIG.replace("[habitat]\n", "[habitat]\ncheck_tmp_mb = 512\n"), "habitat.check_tmp_mb"),
         (CONFIG.replace('"pypi.org"', '"pypi.org", "x.org"'), "habitat.allowed_hosts"),
         (CONFIG.replace("uv sync", "pip install"), "checks.setup"),
         ("fix_attempts = 2\n", "checks.setup, fix_attempts, habitat.allowed_hosts"),

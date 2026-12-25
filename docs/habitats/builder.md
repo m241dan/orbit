@@ -137,8 +137,8 @@ mirror hosts can be allowed while the network is mirrors-only: pypi.org.` (see
    `check_proposal_files` (`orbit.agent.domain.habitat_proposals`). Only the Dockerfile
    `dockerfile_path` names, `.dockerignore` and `.orbit/config.toml` may change, and in the
    config, compared key by key after parsing the TOML at the base and as it lands, only
-   `[habitat]`'s `dockerfile`, `target` and `inputs`: `test_podman` and `allowed_hosts` are
-   refused like any other key. Every offending path, or every offending dotted key, is named:
+   `[habitat]`'s `dockerfile`, `target` and `inputs`: `test_podman`, `check_tmp_mb` and
+   `allowed_hosts` are refused like any other key. Every offending path, or every offending dotted key, is named:
    `Orbit refused your proposal: Only the habitat Dockerfile (Containerfile), .dockerignore and
    .orbit/config.toml may change; you changed src/a.py.` The Dockerfile must be among the files
    written or already tracked at the base. Orbit asks git only of the paths these checks look

@@ -44,6 +44,7 @@ from orbit.agent.domain.habitat_proofs import (
     choose_checkout_modes,
     choose_proof_steps,
     choose_test_access,
+    choose_tmp_size,
     end_proof,
 )
 from orbit.agent.domain.habitat_settings import HabitatConfig
@@ -419,9 +420,14 @@ class HabitatBuilder:
     ) -> None:
         site = self._site
         variables = await site.find_env()
-        access = choose_test_access(self._parts.config)
+        config = self._parts.config
         run = StepRun(
-            self._parts.workspace_id, site.run.orbit_id, site.run.memory, variables, access
+            self._parts.workspace_id,
+            site.run.orbit_id,
+            site.run.memory,
+            variables,
+            choose_test_access(config),
+            choose_tmp_size(config),
         )
         async with site.checkouts.enter(base, "proof") as checkout:
             for step, mode in zip(proof.steps, modes, strict=True):

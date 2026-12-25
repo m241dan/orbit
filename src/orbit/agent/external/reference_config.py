@@ -52,6 +52,7 @@ EXAMPLE_HABITAT = HabitatConfig(
     inputs=("tools/setup-worktree.sh",),
     allowed_hosts=("cdn.playwright.dev",),
     test_podman=False,
+    check_tmp_mb=1024,
 )
 EXAMPLE_ROLE = "license-reviewer"
 EXAMPLE_ROLE_FIELDS = Role(

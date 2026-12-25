@@ -335,7 +335,13 @@ def test_the_habitat_the_project_file_gives_is_listed_field_by_field() -> None:
         "habitat.inputs": Setting((), DEFAULT),
         "habitat.allowed_hosts": Setting((), DEFAULT),
         "habitat.test_podman": Setting(False, DEFAULT),
+        "habitat.check_tmp_mb": Setting(None, DEFAULT),
     }
+
+
+def test_the_habitats_check_tmp_mb_is_listed_with_the_project_layer_when_set() -> None:
+    settings = report({"habitat": {"check_tmp_mb": 1024}})
+    assert settings["habitat.check_tmp_mb"] == Setting(1024, PROJECT)
 
 
 def test_the_project_files_sections_come_in_order() -> None:
