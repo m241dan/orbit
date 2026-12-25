@@ -9,10 +9,13 @@ from orbit.agent.domain.reviews import (
     FILES_LIMIT,
     LANDED_LIMIT,
     PENDING_LIMIT,
+    BatchReview,
     BatchSnapshot,
+    CommitReview,
     Finding,
     FindingOutcome,
     KnowledgeCount,
+    KnowledgeReview,
     LandedSince,
     LaneSnapshot,
     PlannerSnapshot,
@@ -20,6 +23,7 @@ from orbit.agent.domain.reviews import (
     ReviewJob,
     ReviewLimits,
     ReviewPlanner,
+    SuperReview,
     SuperReviewCount,
     find_finished_bookings,
     kept_bookings,
@@ -31,6 +35,7 @@ from orbit.agent.domain.reviews import (
     review_skills,
     review_values,
     runnable_tasks,
+    set_review,
     tell_landed_since,
 )
 from orbit.protocol import (
@@ -68,7 +73,7 @@ def planner(rounds: int = 3, cap: int = 5) -> ReviewPlanner:
 def test_a_commit_from_the_users_task_is_reviewed_in_round_zero() -> None:
     reviews = planner()
     job = reviews.landed(state("1"), "abc123")
-    assert job == ReviewJob(commits=("abc123",), round=0, batch=None, reviewed=("1",))
+    assert job == ReviewJob(commits=("abc123",), round=0, kind=CommitReview(reviewed=("1",)))
 
 
 def test_a_review_opens_a_batch_its_suggestions_join_one_round_on() -> None:
@@ -80,7 +85,7 @@ def test_a_review_opens_a_batch_its_suggestions_join_one_round_on() -> None:
 
 
 def filled(reviews: ReviewPlanner, *tasks: str) -> str:
-    batch = reviews.open_batch(ReviewJob(commits=("a",), round=0, batch=None))
+    batch = reviews.open_batch(ReviewJob(commits=("a",), round=0, kind=CommitReview()))
     for task in tasks:
         reviews.added(batch, task)
     assert reviews.review_ended(batch) is None
@@ -92,7 +97,9 @@ def test_a_batch_is_reviewed_once_all_its_tasks_have_finished() -> None:
     batch = filled(reviews, "2", "3")
     assert reviews.landed(state("2", origin="review", batch=batch), "c2") is None
     job = reviews.landed(state("3", origin="review", batch=batch), "c3")
-    assert job == ReviewJob(commits=("c2", "c3"), round=1, batch=batch, reviewed=("2", "3"))
+    assert job == ReviewJob(
+        commits=("c2", "c3"), round=1, kind=BatchReview(batch, reviewed=("2", "3"))
+    )
 
 
 def test_batch_tasks_that_end_without_a_commit_still_finish_the_batch() -> None:
@@ -100,7 +107,9 @@ def test_batch_tasks_that_end_without_a_commit_still_finish_the_batch() -> None:
     batch = filled(reviews, "2", "3")
     assert reviews.ended(state("2", status="gave_up", origin="review", batch=batch)) is None
     job = reviews.landed(state("3", origin="review", batch=batch), "c3")
-    assert job == ReviewJob(commits=("c3",), round=1, batch=batch, missing=("2",), reviewed=("3",))
+    assert job == ReviewJob(
+        commits=("c3",), round=1, kind=BatchReview(batch, reviewed=("3",), missing=("2",))
+    )
 
 
 def test_a_batch_whose_tasks_all_failed_is_not_reviewed() -> None:
@@ -141,7 +150,7 @@ def test_a_commit_from_the_users_task_resumes_review() -> None:
 
 def test_suggestions_are_capped_per_review() -> None:
     reviews = planner(cap=2)
-    batch = reviews.open_batch(ReviewJob(commits=("a",), round=0, batch=None))
+    batch = reviews.open_batch(ReviewJob(commits=("a",), round=0, kind=CommitReview()))
     assert reviews.refusal(batch, "One", tasks=()) is None
     reviews.added(batch, "2")
     assert reviews.refusal(batch, "Two", tasks=()) is None
@@ -152,7 +161,7 @@ def test_suggestions_are_capped_per_review() -> None:
 
 def test_tasks_a_review_filed_into_batches_of_their_own_count_toward_its_cap() -> None:
     reviews = planner(cap=2)
-    batch = reviews.open_batch(ReviewJob(commits=("a",), round=0, batch=None))
+    batch = reviews.open_batch(ReviewJob(commits=("a",), round=0, kind=CommitReview()))
     assert reviews.refusal(batch, "One", tasks=(), elsewhere=1) is None
     reviews.added(batch, "2")
     refusal = reviews.refusal(batch, "Two", tasks=(), elsewhere=1)
@@ -165,13 +174,13 @@ def test_a_fix_batch_is_reviewed_once_its_task_lands_as_no_review_fills_it() -> 
     reviews.added(batch, "4", "Fix the crash")
     assert reviews.round_of(batch) == 2 and not reviews.filling(batch)
     job = reviews.landed(state("4", origin="review", batch=batch), "c4")
-    assert job == ReviewJob(commits=("c4",), round=2, batch=batch, reviewed=("4",))
+    assert job == ReviewJob(commits=("c4",), round=2, kind=BatchReview(batch, reviewed=("4",)))
     assert batch not in reviews.open_batches
 
 
 def test_suggestions_already_queued_are_refused() -> None:
     reviews = planner()
-    batch = reviews.open_batch(ReviewJob(commits=("a",), round=0, batch=None))
+    batch = reviews.open_batch(ReviewJob(commits=("a",), round=0, kind=CommitReview()))
     queued = (state("5", status="pending", prompt="Add tests for parse\nmore"),)
     refusal = reviews.refusal(batch, "  add TESTS for parse ", tasks=queued)
     assert refusal == "Task 5 already covers that."
@@ -179,14 +188,14 @@ def test_suggestions_already_queued_are_refused() -> None:
 
 def test_a_suggestion_a_finished_task_covers_is_refused_with_its_id() -> None:
     reviews = planner()
-    batch = reviews.open_batch(ReviewJob(commits=("a",), round=0, batch=None))
+    batch = reviews.open_batch(ReviewJob(commits=("a",), round=0, kind=CommitReview()))
     finished = (state("5", status="completed", prompt="Add tests for parse"),)
     assert reviews.refusal(batch, "Add tests for parse", finished) == "Task 5 already covers that."
 
 
 def test_a_suggestion_a_task_of_any_status_covers_is_refused() -> None:
     reviews = planner()
-    batch = reviews.open_batch(ReviewJob(commits=("a",), round=0, batch=None))
+    batch = reviews.open_batch(ReviewJob(commits=("a",), round=0, kind=CommitReview()))
     statuses: tuple[TaskStatus, ...] = (
         "draft",
         "running",
@@ -203,7 +212,7 @@ def test_a_suggestion_a_task_of_any_status_covers_is_refused() -> None:
 
 def test_a_reworded_suggestion_is_accepted() -> None:
     reviews = planner()
-    batch = reviews.open_batch(ReviewJob(commits=("a",), round=0, batch=None))
+    batch = reviews.open_batch(ReviewJob(commits=("a",), round=0, kind=CommitReview()))
     reviews.added(batch, "2", "Add tests for parse")
     covered = (state("5", status="completed", prompt="Add tests for parse"),)
     assert reviews.refusal(batch, "Add parse tests", covered) is None
@@ -211,17 +220,17 @@ def test_a_reworded_suggestion_is_accepted() -> None:
 
 def test_a_suggestion_an_earlier_review_made_is_refused_once_its_task_is_gone() -> None:
     reviews = planner()
-    first = reviews.open_batch(ReviewJob(commits=("a",), round=0, batch=None))
+    first = reviews.open_batch(ReviewJob(commits=("a",), round=0, kind=CommitReview()))
     reviews.added(first, "2", "Add tests for parse\nmore")
     assert reviews.removed(state("2", status="pending", origin="review", batch=first)) is None
-    second = reviews.open_batch(ReviewJob(commits=("b",), round=0, batch=None))
+    second = reviews.open_batch(ReviewJob(commits=("b",), round=0, kind=CommitReview()))
     refusal = reviews.refusal(second, "  add TESTS for parse ", ())
     assert refusal == "An earlier review already suggested that."
 
 
 def test_a_suggestion_still_on_the_board_is_refused_by_its_task() -> None:
     reviews = planner()
-    batch = reviews.open_batch(ReviewJob(commits=("a",), round=0, batch=None))
+    batch = reviews.open_batch(ReviewJob(commits=("a",), round=0, kind=CommitReview()))
     reviews.added(batch, "2", "Add tests")
     queued = (state("2", status="pending", origin="review", batch=batch, prompt="Add tests"),)
     assert reviews.refusal(batch, "Add tests", queued) == "Task 2 already covers that."
@@ -229,14 +238,14 @@ def test_a_suggestion_still_on_the_board_is_refused_by_its_task() -> None:
 
 def test_a_fix_joining_a_batch_is_not_remembered_as_a_suggestion() -> None:
     reviews = planner()
-    batch = reviews.open_batch(ReviewJob(commits=("a",), round=0, batch=None))
+    batch = reviews.open_batch(ReviewJob(commits=("a",), round=0, kind=CommitReview()))
     reviews.added(batch, "3")
     assert reviews.snapshot().suggested == frozenset()
 
 
 def test_a_closed_batch_and_the_cap_are_refused_before_a_repeat() -> None:
     reviews = planner(cap=1)
-    batch = reviews.open_batch(ReviewJob(commits=("a",), round=0, batch=None))
+    batch = reviews.open_batch(ReviewJob(commits=("a",), round=0, kind=CommitReview()))
     reviews.added(batch, "2", "Add tests")
     refusal = reviews.refusal(batch, "Add tests", ())
     assert refusal is not None and "1 tasks" in refusal
@@ -262,7 +271,7 @@ def test_a_task_whose_fix_carries_its_work_on_is_not_missing() -> None:
     batch = filled(reviews, "2", "3")
     assert reviews.ended(state("2", status="unverified", origin="review", batch=batch)) is None
     job = reviews.landed(state("3", origin="review", batch=batch), "c3")
-    assert job == ReviewJob(commits=("c3",), round=1, batch=batch, reviewed=("3",))
+    assert job == ReviewJob(commits=("c3",), round=1, kind=BatchReview(batch, reviewed=("3",)))
 
 
 def test_a_batch_review_names_the_tasks_that_landed_in_task_order() -> None:
@@ -278,10 +287,10 @@ def test_a_super_review_reviews_no_particular_task() -> None:
     assert planner().start_super_review("abc").reviewed == ()
 
 
-def test_a_lane_snapshot_saved_before_jobs_named_their_tasks_still_loads() -> None:
-    saved = {"planner": {}, "jobs": {"2": {"commits": ["c1"], "round": 0, "batch": None}}}
+def test_a_lane_snapshot_given_jobs_of_kinds_already_built_keeps_them() -> None:
+    saved = {"planner": {}, "jobs": {"2": {"commits": ["c1"], "round": 0, "kind": SuperReview()}}}
     snapshot = LaneSnapshot.model_validate(saved)
-    assert snapshot.jobs["2"] == ReviewJob(commits=("c1",), round=0, batch=None)
+    assert snapshot.jobs["2"] == ReviewJob(commits=("c1",), round=0, kind=SuperReview())
 
 
 def test_landing_after_its_batch_closed_is_not_reviewed_again() -> None:
@@ -297,7 +306,7 @@ SAMPLED = "Sampled files (read these too):"
 
 
 def test_a_commit_reviews_values_are_its_title_its_limit_and_what_it_is_told() -> None:
-    job = ReviewJob(commits=("abc1234def",), round=0, batch=None)
+    job = ReviewJob(commits=("abc1234def",), round=0, kind=CommitReview())
     landed = LandedSince(("Add B", "Add C"), ("b.py",), ("src/a.py",))
     assert review_values(job, 5, ("Add tests", "Rename x"), landed) == {
         "commit": "abc1234",
@@ -310,12 +319,14 @@ def test_a_commit_reviews_values_are_its_title_its_limit_and_what_it_is_told() -
 
 
 def test_a_commit_reviews_values_with_nothing_queued_or_landed_leave_them_empty() -> None:
-    values = review_values(ReviewJob(commits=("abc1234def",), round=0, batch=None), 5, ())
+    values = review_values(ReviewJob(commits=("abc1234def",), round=0, kind=CommitReview()), 5, ())
     assert (values["queued"], values["landed_since"]) == ("", "")
 
 
 def test_a_batch_reviews_values_name_its_commits_and_what_did_not_land() -> None:
-    job = ReviewJob(commits=("a" * 10, "b" * 10), round=1, batch="batch-1", missing=("7", "9"))
+    job = ReviewJob(
+        commits=("a" * 10, "b" * 10), round=1, kind=BatchReview("batch-1", missing=("7", "9"))
+    )
     values = review_values(job, 3, ())
     assert (values["commit"], values["cap"]) == ("bbbbbbb", "3")
     assert values["title"] == "Review the 2 commits made for review batch-1"
@@ -326,20 +337,20 @@ def test_a_batch_reviews_values_name_its_commits_and_what_did_not_land() -> None
 
 
 def test_a_reviews_values_name_only_so_many_queued_tasks_and_count_the_rest() -> None:
-    job = ReviewJob(commits=("abc1234def",), round=0, batch=None, whole=True)
+    job = ReviewJob(commits=("abc1234def",), round=0, kind=SuperReview())
     pending = tuple(f"Task {n}" for n in range(PENDING_LIMIT + 3))
     names = [f"- {line}" for line in pending[:PENDING_LIMIT]]
     assert review_values(job, 10, pending)["queued"] == "\n".join([QUEUED, *names, "… and 3 more"])
 
 
 def test_a_reviews_values_list_exactly_the_limit_without_a_count() -> None:
-    job = ReviewJob(commits=("a",), round=0, batch=None)
+    job = ReviewJob(commits=("a",), round=0, kind=CommitReview())
     queued = review_values(job, 5, tuple(f"Task {n}" for n in range(PENDING_LIMIT)))["queued"]
     assert queued.endswith(f"- Task {PENDING_LIMIT - 1}") and "more" not in queued
 
 
 def test_a_reviews_values_name_only_so_many_landed_commits_and_count_the_rest() -> None:
-    job = ReviewJob(commits=("a" * 10, "b" * 10), round=1, batch="batch-1")
+    job = ReviewJob(commits=("a" * 10, "b" * 10), round=1, kind=BatchReview("batch-1"))
     landed = tuple(f"Commit {n}" for n in range(LANDED_LIMIT + 5))
     names = [f"- {line}" for line in landed[:LANDED_LIMIT]]
     listed = review_values(job, 5, (), LandedSince(landed))["landed_since"]
@@ -376,7 +387,9 @@ def test_a_reviews_values_told_that_too_many_landed_name_only_so_many() -> None:
 
 SINCE_SUPER = "Commits since the last super review:"
 FILES = "Files they changed:"
-SUPER = ReviewJob(commits=("abc1234def",), round=0, batch=None, whole=True)
+SUPER = ReviewJob(commits=("abc1234def",), round=0, kind=SuperReview())
+
+KNOWLEDGE = ReviewJob(commits=("abc1234def",), round=0, kind=KnowledgeReview())
 
 
 def test_a_super_reviews_values_list_the_commits_since_the_last_and_their_files_sorted() -> None:
@@ -395,8 +408,34 @@ def test_a_super_reviews_values_list_the_commits_since_the_last_and_their_files_
 
 
 def test_a_knowledge_reviews_values_head_the_commits_since_the_last_of_its_kind() -> None:
-    values = review_values(SUPER, 10, (), LandedSince(("Add D",)), "knowledge")
+    values = review_values(KNOWLEDGE, 10, (), LandedSince(("Add D",)))
     assert values["since_commits"] == "Commits since the last knowledge review:\n- Add D"
+
+
+def test_a_knowledge_reviews_values_list_the_concepts_as_a_super_review_lists_files() -> None:
+    landed = LandedSince(("Add D",), ("src/d.py",), (), ("docs/a.md",), ("docs/b.md",), ("x",))
+    assert review_values(KNOWLEDGE, 10, (), landed) == {
+        "commit": "abc1234",
+        "cap": "10",
+        "queued": "",
+        "since_commits": "Commits since the last knowledge review:\n- Add D",
+        "changed_files": f"{FILES}\n- src/d.py",
+        "sample": "",
+        "touched_concepts": "Concepts the changes touched (read these):\n- docs/a.md",
+        "concept_sample": "Sampled concepts (read these too):\n- docs/b.md",
+        "all_concepts": "Every concept (read each):\n- x",
+    }
+
+
+def test_a_sets_report_reviews_values_title_it_by_its_commit() -> None:
+    assert review_values(set_review("mutation", "abc1234def"), 5, ()) == {
+        "commit": "abc1234",
+        "cap": "5",
+        "title": "Review commit abc1234",
+        "missing": "",
+        "queued": "",
+        "landed_since": "",
+    }
 
 
 def test_a_super_reviews_values_list_every_commit_since_the_last() -> None:
@@ -503,7 +542,7 @@ def test_a_diff_one_past_fitting_with_its_note_is_trimmed() -> None:
 
 def test_a_super_review_is_of_the_whole_codebase_at_its_commit() -> None:
     job = planner().start_super_review("abc")
-    assert job == ReviewJob(commits=("abc",), round=0, batch=None, whole=True)
+    assert job == ReviewJob(commits=("abc",), round=0, kind=SuperReview())
 
 
 def test_a_super_review_starts_from_the_commit_it_reviews_after_the_first() -> None:
@@ -546,9 +585,9 @@ def test_each_super_review_queued_counts_one_more_super_review() -> None:
     assert reviews.super_reviews == 2
 
 
-def test_a_knowledge_review_is_booked_as_a_super_review_of_its_commit() -> None:
+def test_a_knowledge_review_is_booked_as_a_knowledge_review_of_its_commit() -> None:
     job = planner().start_knowledge_review("knowledge-review", "abc")
-    assert job == ReviewJob(commits=("abc",), round=0, batch=None, whole=True)
+    assert job == ReviewJob(commits=("abc",), round=0, kind=KnowledgeReview())
 
 
 def test_a_knowledge_review_keeps_its_commit_by_trigger_and_leaves_the_super_reviews() -> None:
@@ -655,9 +694,15 @@ def test_the_sample_leaves_out_the_files_changed_and_those_outside_the_mapped_pa
     assert reviews.sample(tracked, ["src"], ["src/a.py"], first) == ("src/b.py",)
 
 
-def test_a_super_reviews_batch_has_its_own_cap() -> None:
+@pytest.mark.parametrize("whole", ["super", "knowledge"])
+def test_a_super_or_knowledge_reviews_batch_has_its_own_cap(whole: str) -> None:
     reviews = ReviewPlanner(ReviewLimits(rounds=3, suggestions=1, super_suggestions=2))
-    batch = reviews.open_batch(reviews.start_super_review("abc"))
+    started = (
+        reviews.start_super_review("abc")
+        if whole == "super"
+        else reviews.start_knowledge_review("docs", "abc")
+    )
+    batch = reviews.open_batch(started)
     assert reviews.round_of(batch) == 1
     for task_id in ("2", "3"):
         assert reviews.refusal(batch, f"Task {task_id}", tasks=()) is None
@@ -668,7 +713,7 @@ def test_a_super_reviews_batch_has_its_own_cap() -> None:
 
 def test_a_batchs_cap_is_the_one_it_opened_with_even_once_restored_under_other_limits() -> None:
     reviews = ReviewPlanner(ReviewLimits(suggestions=1, super_suggestions=2))
-    batch = reviews.open_batch(ReviewJob(commits=("abc",), round=0, batch=None))
+    batch = reviews.open_batch(ReviewJob(commits=("abc",), round=0, kind=CommitReview()))
     whole = reviews.open_batch(reviews.start_super_review("abc"))
     again = ReviewPlanner(ReviewLimits(suggestions=4, super_suggestions=8))
     again.restore(reviews.snapshot())
@@ -677,25 +722,27 @@ def test_a_batchs_cap_is_the_one_it_opened_with_even_once_restored_under_other_l
 
 def test_a_batch_is_not_reviewed_while_its_review_is_still_suggesting() -> None:
     reviews = planner()
-    batch = reviews.open_batch(ReviewJob(commits=("a",), round=0, batch=None))
+    batch = reviews.open_batch(ReviewJob(commits=("a",), round=0, kind=CommitReview()))
     reviews.added(batch, "2")
     assert reviews.landed(state("2", origin="review", batch=batch), "c2") is None
     assert reviews.refusal(batch, "More", tasks=()) is None
     reviews.added(batch, "3")
     assert reviews.landed(state("3", origin="review", batch=batch), "c3") is None
     job = reviews.review_ended(batch)
-    assert job == ReviewJob(commits=("c2", "c3"), round=1, batch=batch, reviewed=("2", "3"))
+    assert job == ReviewJob(
+        commits=("c2", "c3"), round=1, kind=BatchReview(batch, reviewed=("2", "3"))
+    )
     assert batch not in reviews.open_batches
 
 
 def test_a_batch_still_working_when_its_review_ends_is_reviewed_later() -> None:
     reviews = planner()
-    batch = reviews.open_batch(ReviewJob(commits=("a",), round=0, batch=None))
+    batch = reviews.open_batch(ReviewJob(commits=("a",), round=0, kind=CommitReview()))
     reviews.added(batch, "2")
     assert reviews.review_ended(batch) is None
     assert batch in reviews.open_batches
     job = reviews.landed(state("2", origin="review", batch=batch), "c2")
-    assert job == ReviewJob(commits=("c2",), round=1, batch=batch, reviewed=("2",))
+    assert job == ReviewJob(commits=("c2",), round=1, kind=BatchReview(batch, reviewed=("2",)))
 
 
 def test_suggesting_into_a_closed_batch_is_refused() -> None:
@@ -715,7 +762,7 @@ def test_suggesting_into_a_batch_whose_review_ended_is_refused() -> None:
 
 def test_a_batch_is_filling_only_while_its_review_runs() -> None:
     reviews = planner()
-    batch = reviews.open_batch(ReviewJob(commits=("a",), round=0, batch=None))
+    batch = reviews.open_batch(ReviewJob(commits=("a",), round=0, kind=CommitReview()))
     reviews.added(batch, "2")
     assert reviews.filling(batch)
     reviews.review_ended(batch)
@@ -728,7 +775,7 @@ def test_removing_a_batchs_last_unfinished_task_has_the_batch_reviewed_without_i
     batch = filled(reviews, "2", "3")
     assert reviews.landed(state("2", origin="review", batch=batch), "c2") is None
     job = reviews.removed(state("3", status="pending", origin="review", batch=batch))
-    assert job == ReviewJob(commits=("c2",), round=1, batch=batch, reviewed=("2",))
+    assert job == ReviewJob(commits=("c2",), round=1, kind=BatchReview(batch, reviewed=("2",)))
     assert reviews.open_batches == ()
 
 
@@ -737,7 +784,7 @@ def test_after_a_removal_the_batch_is_reviewed_once_the_rest_finish() -> None:
     batch = filled(reviews, "2", "3")
     assert reviews.removed(state("2", status="pending", origin="review", batch=batch)) is None
     job = reviews.landed(state("3", origin="review", batch=batch), "c3")
-    assert job == ReviewJob(commits=("c3",), round=1, batch=batch, reviewed=("3",))
+    assert job == ReviewJob(commits=("c3",), round=1, kind=BatchReview(batch, reviewed=("3",)))
 
 
 def test_a_removed_task_that_ended_without_a_commit_is_not_reported_missing() -> None:
@@ -746,7 +793,7 @@ def test_a_removed_task_that_ended_without_a_commit_is_not_reported_missing() ->
     assert reviews.ended(state("2", status="gave_up", origin="review", batch=batch)) is None
     assert reviews.removed(state("2", status="gave_up", origin="review", batch=batch)) is None
     job = reviews.landed(state("3", origin="review", batch=batch), "c3")
-    assert job == ReviewJob(commits=("c3",), round=1, batch=batch, reviewed=("3",))
+    assert job == ReviewJob(commits=("c3",), round=1, kind=BatchReview(batch, reviewed=("3",)))
 
 
 def test_removing_a_batchs_only_task_closes_it_with_nothing_to_review() -> None:
@@ -759,7 +806,7 @@ def test_removing_a_batchs_only_task_closes_it_with_nothing_to_review() -> None:
 
 def test_removing_a_task_of_a_batch_still_filling_leaves_it_open() -> None:
     reviews = planner()
-    batch = reviews.open_batch(ReviewJob(commits=("a",), round=0, batch=None))
+    batch = reviews.open_batch(ReviewJob(commits=("a",), round=0, kind=CommitReview()))
     reviews.added(batch, "2")
     assert reviews.removed(state("2", status="pending", origin="review", batch=batch)) is None
     assert reviews.open_batches == (batch,)
@@ -782,7 +829,9 @@ def test_a_reopened_task_holds_its_batch_open_until_it_finishes_again() -> None:
     reviews.reopened(state("2", status="pending", origin="review", batch=batch))
     assert reviews.landed(state("3", origin="review", batch=batch), "c3") is None
     job = reviews.landed(state("2", origin="review", batch=batch), "c2")
-    assert job == ReviewJob(commits=("c3", "c2"), round=1, batch=batch, reviewed=("2", "3"))
+    assert job == ReviewJob(
+        commits=("c3", "c2"), round=1, kind=BatchReview(batch, reviewed=("2", "3"))
+    )
 
 
 def test_a_reopened_task_that_had_landed_is_waited_for_again() -> None:
@@ -800,7 +849,7 @@ def test_reopening_a_task_outside_any_open_batch_changes_nothing() -> None:
     reviews.reopened(state("1", status="pending"))
     reviews.reopened(state("9", status="pending", origin="review", batch="batch-7"))
     job = reviews.landed(state("2", origin="review", batch=batch), "c2")
-    assert job == ReviewJob(commits=("c2",), round=1, batch=batch, reviewed=("2",))
+    assert job == ReviewJob(commits=("c2",), round=1, kind=BatchReview(batch, reviewed=("2",)))
 
 
 def busy() -> ReviewPlanner:
@@ -809,7 +858,7 @@ def busy() -> ReviewPlanner:
     reviews.landed(state("2", origin="review", batch=done), "c2")
     waiting = filled(reviews, "3", "4")
     reviews.ended(state("3", status="gave_up", origin="review", batch=waiting))
-    reviews.open_batch(ReviewJob(commits=("c5",), round=0, batch=None))
+    reviews.open_batch(ReviewJob(commits=("c5",), round=0, kind=CommitReview()))
     reviews.added("batch-3", "7", "Tidy imports")
     reviews.removed(state("7", status="pending", origin="review", batch="batch-3"))
     return reviews
@@ -826,7 +875,7 @@ def test_a_snapshot_holds_the_planners_session_state() -> None:
     batch = filled(reviews, "2", "3")
     reviews.ended(state("2", status="gave_up", origin="review", batch=batch))
     reviews.landed(state("3", origin="review", batch=batch), "c3")
-    reviews.open_batch(ReviewJob(commits=("c4",), round=0, batch=None))
+    reviews.open_batch(ReviewJob(commits=("c4",), round=0, kind=CommitReview()))
     assert reviews.snapshot() == PlannerSnapshot(
         paused=True,
         next_batch=3,
@@ -855,7 +904,7 @@ def test_a_batch_whose_last_task_lands_is_due_at_once() -> None:
     reviews = planner()
     batch = filled(reviews, "2")
     job = reviews.landed(state("2", origin="review", batch=batch), "c2")
-    assert job == ReviewJob(commits=("c2",), round=1, batch=batch, reviewed=("2",))
+    assert job == ReviewJob(commits=("c2",), round=1, kind=BatchReview(batch, reviewed=("2",)))
     assert batch not in reviews.snapshot().batches
 
 
@@ -864,7 +913,9 @@ def test_a_batch_whose_last_task_ends_unlanded_is_due_at_once() -> None:
     batch = filled(reviews, "2", "3")
     assert reviews.landed(state("3", origin="review", batch=batch), "c3") is None
     job = reviews.ended(state("2", status="gave_up", origin="review", batch=batch))
-    assert job == ReviewJob(commits=("c3",), round=1, batch=batch, missing=("2",), reviewed=("3",))
+    assert job == ReviewJob(
+        commits=("c3",), round=1, kind=BatchReview(batch, reviewed=("3",), missing=("2",))
+    )
 
 
 def test_a_batch_whose_last_unfinished_task_is_removed_is_due_at_once() -> None:
@@ -872,7 +923,7 @@ def test_a_batch_whose_last_unfinished_task_is_removed_is_due_at_once() -> None:
     batch = filled(reviews, "2", "3")
     assert reviews.landed(state("2", origin="review", batch=batch), "c2") is None
     job = reviews.removed(state("3", origin="review", batch=batch))
-    assert job == ReviewJob(commits=("c2",), round=1, batch=batch, reviewed=("2",))
+    assert job == ReviewJob(commits=("c2",), round=1, kind=BatchReview(batch, reviewed=("2",)))
 
 
 def test_a_landing_is_kept_in_the_batchs_snapshot() -> None:
@@ -893,7 +944,7 @@ def test_a_landing_is_kept_in_the_batchs_snapshot() -> None:
 def test_a_restored_planner_numbers_batches_on_from_where_it_was() -> None:
     reviews = busy()
     again = restored(reviews.snapshot())
-    job = ReviewJob(commits=("c6",), round=0, batch=None)
+    job = ReviewJob(commits=("c6",), round=0, kind=CommitReview())
     assert again.open_batch(job) == reviews.open_batch(job) == "batch-4"
 
 
@@ -919,7 +970,7 @@ def test_restoring_replaces_what_the_planner_had() -> None:
     reviews.restore(PlannerSnapshot())
     assert reviews.snapshot() == PlannerSnapshot()
     assert not reviews.open_batches
-    batch = reviews.open_batch(ReviewJob(commits=("a",), round=0, batch=None))
+    batch = reviews.open_batch(ReviewJob(commits=("a",), round=0, kind=CommitReview()))
     assert reviews.refusal(batch, "Tidy imports", ()) is None
 
 
@@ -933,12 +984,12 @@ def test_the_super_review_count_is_kept_apart_from_snapshots() -> None:
 
 
 def test_a_commit_review_is_from_review() -> None:
-    job = ReviewJob(commits=("abc",), round=0, batch=None)
+    job = ReviewJob(commits=("abc",), round=0, kind=CommitReview())
     assert job.origin == REVIEW_ORIGIN
 
 
 def test_a_super_review_is_from_super_review() -> None:
-    job = ReviewJob(commits=("abc",), round=0, batch=None, whole=True)
+    job = ReviewJob(commits=("abc",), round=0, kind=SuperReview())
     assert job.origin == SUPER_REVIEW
 
 
@@ -951,26 +1002,28 @@ def lookup(*tasks: TaskState) -> Callable[[str], TaskState | None]:
 
 
 def test_a_review_names_the_skills_of_the_task_it_reviews() -> None:
-    job = ReviewJob(commits=("c1",), round=0, batch=None, reviewed=("1",))
+    job = ReviewJob(commits=("c1",), round=0, kind=CommitReview(reviewed=("1",)))
     find = lookup(skilled("1", "python", "application"))
     assert review_skills(job, find) == ("python", "application")
 
 
 def test_a_batch_review_names_its_tasks_skills_in_task_order_each_once() -> None:
-    job = ReviewJob(commits=("c2", "c3"), round=1, batch="batch-1", reviewed=("2", "3"))
+    job = ReviewJob(commits=("c2", "c3"), round=1, kind=BatchReview("batch-1", reviewed=("2", "3")))
     find = lookup(skilled("1", "rust"), skilled("3", "cpp", "python"), skilled("2", "python"))
     assert review_skills(job, find) == ("python", "cpp")
 
 
 def test_a_task_reviewed_twice_names_its_skills_once() -> None:
-    job = ReviewJob(commits=("c2", "c3"), round=1, batch="batch-1", reviewed=("3", "2", "3"))
+    job = ReviewJob(
+        commits=("c2", "c3"), round=1, kind=BatchReview("batch-1", reviewed=("3", "2", "3"))
+    )
     find = lookup(skilled("2", "python"), skilled("3", "cpp"))
     assert review_skills(job, find) == ("cpp", "python")
 
 
 def test_review_skills_looks_up_only_the_tasks_reviewed() -> None:
     asked: list[str] = []
-    job = ReviewJob(commits=("c2", "c3"), round=1, batch="batch-1", reviewed=("2", "3"))
+    job = ReviewJob(commits=("c2", "c3"), round=1, kind=BatchReview("batch-1", reviewed=("2", "3")))
 
     def find(task_id: str) -> TaskState | None:
         asked.append(task_id)
@@ -981,17 +1034,17 @@ def test_review_skills_looks_up_only_the_tasks_reviewed() -> None:
 
 
 def test_a_reviewed_task_no_longer_on_the_board_adds_no_skills_to_its_review() -> None:
-    job = ReviewJob(commits=("c2", "c3"), round=1, batch="batch-1", reviewed=("2", "3"))
+    job = ReviewJob(commits=("c2", "c3"), round=1, kind=BatchReview("batch-1", reviewed=("2", "3")))
     assert review_skills(job, lookup(skilled("3", "cpp"))) == ("cpp",)
 
 
 def test_a_review_whose_reviewed_tasks_are_all_gone_names_no_skills() -> None:
-    job = ReviewJob(commits=("c1",), round=0, batch=None, reviewed=("1",))
+    job = ReviewJob(commits=("c1",), round=0, kind=CommitReview(reviewed=("1",)))
     assert review_skills(job, lookup(skilled("2", "python"))) == ()
 
 
 def test_a_super_review_names_no_skills() -> None:
-    job = ReviewJob(commits=("c1",), round=0, batch=None, whole=True)
+    job = ReviewJob(commits=("c1",), round=0, kind=SuperReview())
     assert review_skills(job, lookup(skilled("1", "python"))) == ()
 
 
@@ -1034,7 +1087,7 @@ def test_commits_are_reviewed_again_once_a_review_trigger_can_fire_again() -> No
     assert reviews.landed(state("5"), "def456") is not None
 
 
-COMMIT_JOB = ReviewJob(commits=("c1",), round=0, batch=None, reviewed=("1",))
+COMMIT_JOB = ReviewJob(commits=("c1",), round=0, kind=CommitReview(reviewed=("1",)))
 
 
 def finding(finding_id: str, role: str, task: str | None) -> Finding:
@@ -1054,7 +1107,9 @@ RAISED = ReviewGroup(
 
 
 def batch_job(reviewed: tuple[str, ...], missing: tuple[str, ...] = ()) -> ReviewJob:
-    return ReviewJob(("c2",), 1, "batch-1", missing, reviewed=reviewed)
+    return ReviewJob(
+        commits=("c2",), round=1, kind=BatchReview("batch-1", reviewed=reviewed, missing=missing)
+    )
 
 
 def fixing(task_id: str, fixes: str) -> TaskState:
@@ -1103,7 +1158,7 @@ def test_the_groups_kept_are_those_whose_batch_is_still_open() -> None:
     assert kept == {"batch-2": ReviewGroup(COMMIT_JOB)}
 
 
-FIX_JOB = ReviewJob(commits=("c2",), round=1, batch="batch-3", reviewed=("5",))
+FIX_JOB = ReviewJob(commits=("c2",), round=1, kind=BatchReview("batch-3", reviewed=("5",)))
 
 
 @pytest.mark.parametrize(

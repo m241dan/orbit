@@ -4,7 +4,9 @@ from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.merge_holds import FindingHold, FixReview
 from orbit.agent.domain.reviews import (
+    BatchReview,
     BatchSnapshot,
+    CommitReview,
     LaneSnapshot,
     PlannerSnapshot,
     ReviewJob,
@@ -27,8 +29,8 @@ TESTS = "tests-reviewer"
 CHECKED = FindingHold(BUGS_REVIEWER, "c1", "Fix the crash", "4", "batch-2")
 UNCHECKED = FindingHold(TESTS, "c1", "Add the test", "6", "batch-7")
 UNCHECKED_LEFT = FindingHold(TESTS, "c1", "Add the test", "6", None)
-FIX_REVIEW = ReviewJob(commits=("c2",), round=1, batch="batch-2", reviewed=("4",))
-COMMIT_REVIEW = ReviewJob(commits=("c1",), round=0, batch=None, reviewed=("1",))
+FIX_REVIEW = ReviewJob(commits=("c2",), round=1, kind=BatchReview("batch-2", reviewed=("4",)))
+COMMIT_REVIEW = ReviewJob(commits=("c1",), round=0, kind=CommitReview(reviewed=("1",)))
 
 
 def task(task_id: str, role: str, status: TaskStatus) -> TaskState:
@@ -89,7 +91,7 @@ async def test_a_review_of_a_live_holds_fix_is_kept_and_an_unreviewed_fix_still_
     assert holds.holds == (CHECKED, UNCHECKED_LEFT)
 
 
-JOB_ONLY_REVIEW = ReviewJob(commits=("c3",), round=0, batch=None, reviewed=("4",))
+JOB_ONLY_REVIEW = ReviewJob(commits=("c3",), round=0, kind=CommitReview(reviewed=("4",)))
 PARTLY_BOOKED = LaneSnapshot(
     planner=PlannerSnapshot(next_batch=8),
     jobs={"3": COMMIT_REVIEW, "5": JOB_ONLY_REVIEW},

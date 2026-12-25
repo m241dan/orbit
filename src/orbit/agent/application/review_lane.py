@@ -62,6 +62,7 @@ from orbit.agent.domain.merge_pass import (
 from orbit.agent.domain.reviews import (
     NOT_BOOKED_FOR_FINDINGS,
     FindingReport,
+    KnowledgeReview,
     LandedSince,
     LaneSnapshot,
     MergeBriefing,
@@ -70,7 +71,6 @@ from orbit.agent.domain.reviews import (
     ReviewPlanner,
     ReviewTemplate,
     Severity,
-    WholeKind,
     blocking_roles,
     drop_diff,
     fan_in_due,
@@ -185,7 +185,6 @@ class _WholeReview:
     fired: Sequence[tuple[str, Trigger]]
     job: ReviewJob
     since: str | None
-    kind: WholeKind = "super"
 
     @property
     def samples(self) -> bool:
@@ -435,7 +434,7 @@ class ReviewLane:
         name, _ = heard
         since = self.planner.knowledge.commits.get(name)
         job = self.planner.start_knowledge_review(name, commit)
-        return _WholeReview((heard,), job, since, "knowledge")
+        return _WholeReview((heard,), job, since)
 
     async def _queue_whole(self, whole: _WholeReview) -> None:
         await self.note_pause()
@@ -447,7 +446,7 @@ class ReviewLane:
         landed = await self._landed(whole)
         pending = pending_titles(self._board.list_unsettled())
         job = whole.job
-        return review_values(job, self.planner.cap(job), pending, landed, whole.kind)
+        return review_values(job, self.planner.cap(job), pending, landed)
 
     async def set_finished(self, outcome: SetOutcome) -> tuple[str, ...]:
         """Raise ``set_finished`` for a named set's run ending as ``outcome`` says, booking the
@@ -809,7 +808,7 @@ class ReviewLane:
     async def _landed(self, whole: _WholeReview) -> LandedSince:
         commit = whole.job.commits[0]
         landed = await self._since_super(whole.since, commit)
-        if whole.kind == "knowledge":
+        if isinstance(whole.job.kind, KnowledgeReview):
             return await self._with_concepts(landed, whole)
         return replace(landed, sampled=await self._sample(commit, landed.files))
 

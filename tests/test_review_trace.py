@@ -9,7 +9,13 @@ from opentelemetry.trace import StatusCode
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.review_trace import Queued, ReviewTracing
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.reviews import LaneSnapshot, PlannerSnapshot, ReviewJob
+from orbit.agent.domain.reviews import (
+    BatchReview,
+    CommitReview,
+    LaneSnapshot,
+    PlannerSnapshot,
+    ReviewJob,
+)
 from orbit.protocol import (
     CODER,
     REVIEWER,
@@ -324,7 +330,7 @@ async def test_a_review_the_user_queued_records_no_job_and_links_to_nothing() ->
 
 JOB_ONLY = LaneSnapshot(
     planner=PlannerSnapshot(next_batch=2),
-    jobs={"2": ReviewJob(commits=("c1",), round=0, batch=None, reviewed=("1",))},
+    jobs={"2": ReviewJob(commits=("c1",), round=0, kind=CommitReview(reviewed=("1",)))},
 )
 JOB_ONLY_TASKS = (
     TaskState(id="1", task=TaskSpec(prompt="Add a flag.", role=CODER), status="completed"),
@@ -463,7 +469,7 @@ REVIEW_IDENTITY = {
     "orbit.role": REVIEWER,
     "orbit.trigger": "review",
 }
-JOB = ReviewJob(commits=("c1", "c2"), round=1, batch="batch-1")
+JOB = ReviewJob(commits=("c1", "c2"), round=1, kind=BatchReview("batch-1"))
 QUEUED_JOB = {
     "orbit.review.commits": 2,
     "orbit.review.round": 1,

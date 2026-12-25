@@ -12,6 +12,7 @@ from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.merge_pass import COUNTED_OUTCOMES
 from orbit.agent.domain.reviews import (
     BatchSnapshot,
+    CommitReview,
     Finding,
     LaneSnapshot,
     PlannerSnapshot,
@@ -995,7 +996,7 @@ async def test_a_dismissal_is_refused_while_reviews_are_off() -> None:
     assert replies[0].text == "Orbit isn't taking dismissals."
 
 
-JOB = ReviewJob(commits=("c1",), round=0, batch=None, reviewed=("1",))
+JOB = ReviewJob(commits=("c1",), round=0, kind=CommitReview(reviewed=("1",)))
 FOUND = Finding(
     id="F1",
     role=BUGS,

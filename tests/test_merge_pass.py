@@ -26,10 +26,17 @@ from orbit.agent.domain.merge_pass import (
     refuse_undecided,
 )
 from orbit.agent.domain.refusals import ArgumentsRefused
-from orbit.agent.domain.reviews import Finding, ReviewGroup, ReviewJob, with_task
+from orbit.agent.domain.reviews import (
+    BatchReview,
+    CommitReview,
+    Finding,
+    ReviewGroup,
+    ReviewJob,
+    with_task,
+)
 from orbit.protocol import TaskSpec
 
-JOB = ReviewJob(commits=("c1",), round=0, batch=None, reviewed=("1",))
+JOB = ReviewJob(commits=("c1",), round=0, kind=CommitReview(reviewed=("1",)))
 
 
 def finding(number: int) -> Finding:
@@ -138,7 +145,9 @@ def test_filing_as_blocking_with_no_finding_named_is_refused() -> None:
 
 
 def test_a_blocking_task_names_the_lens_of_its_blocking_finding_named_first() -> None:
-    batch_group = replace(BLOCKING_GROUP, job=replace(JOB, commits=("c1", "c2"), batch="batch-3"))
+    batch_group = replace(
+        BLOCKING_GROUP, job=replace(JOB, commits=("c1", "c2"), kind=BatchReview("batch-3"))
+    )
     suggestion = ReviewSuggestion("Fix it", "", ("F2", "F1"), "blocking")
     assert build_blocking_task(batch_group, suggestion) == BlockingTask(
         "security-reviewer", "c2", "Fix it", "batch-3"

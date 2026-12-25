@@ -16,8 +16,10 @@ from orbit.agent.domain.checks import ConfiguredChecks, Setup, describe_configur
 from orbit.agent.domain.machine import Bytes, Machine
 from orbit.agent.domain.reviews import (
     DIFF_HELD,
+    BatchReview,
     ReviewJob,
     ReviewTemplate,
+    SuperReview,
     commit_review,
     review_values,
     set_review,
@@ -505,7 +507,7 @@ def three_tasks(engine: Engine) -> ReviewJob:
     )
     commits = ("c2", "c3", "c4")
     engine.tree.changed |= {f"{commit}^": ["docs/plan.md"] for commit in commits}
-    return ReviewJob(commits=commits, round=1, batch="batch-1", reviewed=reviewed)
+    return ReviewJob(commits=commits, round=1, kind=BatchReview("batch-1", reviewed=reviewed))
 
 
 async def test_a_batchs_review_changing_no_code_notes_its_first_task_and_how_many_more() -> None:
@@ -564,7 +566,7 @@ async def test_the_shipped_triggers_review_a_landing_changing_code_with_every_le
     assert engine.notices() == []
 
 
-BATCH = ReviewJob(commits=("c2", "c3"), round=1, batch="batch-1", reviewed=("2", "3"))
+BATCH = ReviewJob(commits=("c2", "c3"), round=1, kind=BatchReview("batch-1", reviewed=("2", "3")))
 
 
 async def test_a_batchs_review_task_names_the_tasks_that_landed_its_commits_in_order() -> None:
@@ -660,7 +662,7 @@ async def test_a_batchs_review_queued_quietly_with_none_listening_adds_nothing()
 
 
 SUPER = TRIGGERS[SUPER_REVIEW]
-WHOLE = ReviewJob(commits=(COMMIT,), round=0, batch=None, whole=True)
+WHOLE = ReviewJob(commits=(COMMIT,), round=0, kind=SuperReview())
 
 
 def super_every(every: int) -> dict[str, Trigger]:

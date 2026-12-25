@@ -6,7 +6,13 @@ import pytest
 from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.application.ports import Reply
 from orbit.agent.application.workspace_host import WorkspaceHost
-from orbit.agent.domain.reviews import BatchSnapshot, LaneSnapshot, PlannerSnapshot, ReviewJob
+from orbit.agent.domain.reviews import (
+    BatchSnapshot,
+    LaneSnapshot,
+    PlannerSnapshot,
+    ReviewJob,
+    SuperReview,
+)
 from orbit.agent.domain.roles import Role, RoleTools
 from orbit.agent.domain.sessions import SessionRecord
 from orbit.agent.domain.triggers import Trigger
@@ -419,7 +425,7 @@ AUDITED = (
 
 AUDITING = LaneSnapshot(
     planner=PlannerSnapshot(next_batch=2, batches={"batch-1": BatchSnapshot(round=1, cap=10)}),
-    jobs={"2": ReviewJob(commits=("c0",), round=1, batch=None, whole=True)},
+    jobs={"2": ReviewJob(commits=("c0",), round=1, kind=SuperReview())},
     batches={"2": "batch-1"},
 )
 

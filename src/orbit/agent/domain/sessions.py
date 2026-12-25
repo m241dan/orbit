@@ -1,5 +1,5 @@
 from collections import Counter
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -34,9 +34,13 @@ from orbit.protocol import (
 )
 from orbit.wording import counted, noun
 
-FORMAT_VERSION = 44
+FORMAT_VERSION = 45
 
 OLDEST_READABLE_VERSION = 44
+
+_JOB_KINDS_VERSION = 45
+
+_OLD_JOB_FIELDS = frozenset({"batch", "missing", "whole", "reviewed", "check_set"})
 
 REMOVED_ROLE = "configurator"
 
@@ -248,7 +252,52 @@ def _upgraded(data: dict[str, Any], rows: list[Any]) -> dict[str, Any] | Unreada
             f"{OLDEST_READABLE_VERSION}): an orbit from before 2026-12-21 upgrades it by "
             "opening it"
         )
-    return data | {"version": FORMAT_VERSION, "tasks": rows}
+    kinded = data if version >= _JOB_KINDS_VERSION else _convert_old_jobs(data)
+    return kinded | {"version": FORMAT_VERSION, "tasks": rows}
+
+
+def _convert_old_jobs(data: dict[str, Any]) -> dict[str, Any]:
+    reviews = data.get("reviews")
+    if not isinstance(reviews, dict):
+        return data
+    jobs = _map_values(reviews.get("jobs", {}), _convert_old_job)
+    groups = _map_values(reviews.get("groups", {}), _convert_old_group)
+    return data | {"reviews": reviews | {"jobs": jobs, "groups": groups}}
+
+
+def _map_values(saved: object, upgrade: Callable[[object], object]) -> object:
+    if not isinstance(saved, dict):
+        return saved
+    return {key: upgrade(value) for key, value in saved.items()}
+
+
+def _convert_old_group(group: object) -> object:
+    if not isinstance(group, dict) or "job" not in group:
+        return group
+    return group | {"job": _convert_old_job(group["job"])}
+
+
+def _convert_old_job(job: object) -> object:
+    if not isinstance(job, dict):
+        return job
+    kept = {key: value for key, value in job.items() if key not in _OLD_JOB_FIELDS}
+    return kept | {"kind": _find_old_job_kind(job)}
+
+
+def _find_old_job_kind(job: dict[str, Any]) -> dict[str, Any]:
+    reviewed = job.get("reviewed", [])
+    if job.get("whole"):
+        return {"type": "super"}
+    if job.get("check_set") is not None:
+        return {"type": "set", "name": job["check_set"]}
+    if job.get("batch") is None:
+        return {"type": "commit", "reviewed": reviewed}
+    return {
+        "type": "batch",
+        "batch": job["batch"],
+        "reviewed": reviewed,
+        "missing": job.get("missing", []),
+    }
 
 
 def _first_problem(error: ValidationError) -> str:

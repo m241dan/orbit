@@ -5,10 +5,13 @@ import pytest
 
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.reviews import (
+    BatchReview,
+    CommitReview,
     Finding,
     LandedSince,
     MergeBriefing,
     ReviewJob,
+    SuperReview,
     finished_values,
     quote_diff,
     review_values,
@@ -255,13 +258,13 @@ LANDED_HEADING = "Landed since (check your findings against these):"
 QUEUED = "Tasks already queued (don't suggest these):\n- Tidy the parser\n- Speed up the tests"
 REVIEWS = {
     "a commit": (
-        ReviewJob(commits=(COMMIT,), round=0, batch=None),
+        ReviewJob(commits=(COMMIT,), round=0, kind=CommitReview()),
         (),
         LandedSince(),
         ("Review commit 0123456",),
     ),
     "a commit with queued tasks and landings since": (
-        ReviewJob(commits=(COMMIT,), round=0, batch=None),
+        ReviewJob(commits=(COMMIT,), round=0, kind=CommitReview()),
         PENDING,
         LANDED,
         (
@@ -271,7 +274,9 @@ REVIEWS = {
         ),
     ),
     "a batch with missing tasks": (
-        ReviewJob(commits=("aaaaaaaaa", COMMIT), round=1, batch="batch-2", missing=("4", "7")),
+        ReviewJob(
+            commits=("aaaaaaaaa", COMMIT), round=1, kind=BatchReview("batch-2", missing=("4", "7"))
+        ),
         PENDING,
         LandedSince(),
         (
@@ -282,7 +287,7 @@ REVIEWS = {
         ),
     ),
     "a batch with a missing task and landings since": (
-        ReviewJob(commits=(COMMIT,), round=2, batch="batch-3", missing=("9",)),
+        ReviewJob(commits=(COMMIT,), round=2, kind=BatchReview("batch-3", missing=("9",))),
         (),
         LANDED,
         (
@@ -327,7 +332,7 @@ FINDINGS = (
 
 
 def test_the_merge_pass_template_renders_the_cap_lists_messages_and_findings() -> None:
-    job = ReviewJob(commits=(COMMIT,), round=0, batch=None)
+    job = ReviewJob(commits=(COMMIT,), round=0, kind=CommitReview())
     briefing = MergeBriefing(PENDING, LANDED.subjects, ("Add it\n\nPlan: docs/x.md",))
     values = finished_values(job, FINDINGS, 5, briefing) | {"trigger": "merge-pass"}
     assert render_template(template("merge-pass"), values) == "\n\n".join(
@@ -344,7 +349,7 @@ def test_the_merge_pass_template_renders_the_cap_lists_messages_and_findings() -
 
 
 def test_the_merge_pass_template_leaves_out_empty_lists() -> None:
-    job = ReviewJob(commits=(COMMIT,), round=1, batch="batch-2")
+    job = ReviewJob(commits=(COMMIT,), round=1, kind=BatchReview("batch-2"))
     values = finished_values(job, FINDINGS[1:], 3, MergeBriefing()) | {"trigger": "merge-pass"}
     assert render_template(template("merge-pass"), values) == "\n\n".join(
         [
@@ -355,7 +360,7 @@ def test_the_merge_pass_template_leaves_out_empty_lists() -> None:
     )
 
 
-SUPER = ReviewJob(commits=(COMMIT,), round=0, batch=None, whole=True)
+SUPER = ReviewJob(commits=(COMMIT,), round=0, kind=SuperReview())
 SUPER_REVIEWS = {
     "the first": ((), LandedSince(), ("Super review of the codebase at 0123456",)),
     "commits, changed files and a sample": (

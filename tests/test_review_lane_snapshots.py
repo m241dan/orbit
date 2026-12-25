@@ -7,6 +7,7 @@ from orbit.agent.domain.endings import QUEUED_FOR_RETIRED_ROLE
 from orbit.agent.domain.reviews import (
     DIFF_HELD,
     BatchSnapshot,
+    CommitReview,
     LaneSnapshot,
     PlannerSnapshot,
     ReviewJob,
@@ -172,7 +173,7 @@ def reviewing(*suggestions: str, finished: frozenset[str] = frozenset()) -> Lane
     )
     return LaneSnapshot(
         planner=PlannerSnapshot(next_batch=2, batches={"batch-1": batch}),
-        jobs={"2": ReviewJob(commits=("c1",), round=0, batch=None)},
+        jobs={"2": ReviewJob(commits=("c1",), round=0, kind=CommitReview())},
         batches={"2": "batch-1"},
     )
 
@@ -315,7 +316,7 @@ def queued_review(templates: dict[str, ReviewTemplate]) -> LaneSnapshot:
     batch = BatchSnapshot(round=1, cap=5)
     return LaneSnapshot(
         planner=PlannerSnapshot(next_batch=2, batches={"batch-1": batch}),
-        jobs={"2": ReviewJob(commits=("c1",), round=0, batch=None)},
+        jobs={"2": ReviewJob(commits=("c1",), round=0, kind=CommitReview())},
         batches={"2": "batch-1"},
         templates=templates,
     )

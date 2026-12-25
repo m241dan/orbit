@@ -8,6 +8,7 @@ from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.endings import QUEUED_BEFORE_LENSES, QUEUED_FOR_RETIRED_ROLE
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.reviews import (
+    BatchReview,
     BatchSnapshot,
     LaneSnapshot,
     PlannerSnapshot,
@@ -94,7 +95,7 @@ def test_the_default_name_drops_the_days_leading_zero_but_pads_the_time() -> Non
 
 
 def test_a_new_record_carries_the_current_format_version() -> None:
-    assert record().version == FORMAT_VERSION == 44
+    assert record().version == FORMAT_VERSION == 45
 
 
 def test_a_record_round_trips_through_json() -> None:
@@ -110,7 +111,9 @@ def test_a_record_round_trips_through_json() -> None:
         ),
         jobs={
             "4": ReviewJob(
-                commits=("c1", "c2"), round=1, batch="b1", missing=("2",), reviewed=("1",)
+                commits=("c1", "c2"),
+                round=1,
+                kind=BatchReview("b1", reviewed=("1",), missing=("2",)),
             )
         },
         batches={"4": "b1"},

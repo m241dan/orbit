@@ -29,8 +29,10 @@ A session is one JSON record (`SessionRecord`, in `orbit.agent.domain.sessions`)
   reported, the commit it landed as and when it and its verification started and ended, and the
   highest id handed out to a task, so that the id of a task removed, or dropped as the session
   opens, isn't handed out again;
-- the review lane's state: the review jobs it queued, their batches and rounds, the named set
-  whose report a job reviews, if it reviews one, and,
+- the review lane's state: the review jobs it queued, their rounds and what each reviews (a
+  commit and the tasks it landed for, a batch with the tasks that landed in it and those that
+  ended without landing, the whole codebase for a super or knowledge review, or a named set's
+  report), and,
   for each review with more than one task or a finding role's, while its batch is open, which of
   its tasks are lenses, which are merge passes and which have ended, the findings they reported
   with their outcomes and the task each was reported in, and whether `reviews_finished` was
@@ -89,9 +91,12 @@ from `.orbit/config.toml`, which is read at startup as before.
 
 ## Format versions
 
-Each record carries a format version, 44 as orbit writes it now (`FORMAT_VERSION` in
-`orbit.agent.domain.sessions`), which is also the oldest it reads (`OLDEST_READABLE_VERSION`).
-A record of an older version is unreadable, and its reason names its version and the oldest one
+Each record carries a format version, 45 as orbit writes it now (`FORMAT_VERSION` in
+`orbit.agent.domain.sessions`). The oldest it reads is 44 (`OLDEST_READABLE_VERSION`), whose
+review jobs said what they reviewed with `whole`, `batch` and `check_set` fields; opening such a
+record turns each into the kind version 45 saves, a whole review into a super review, as
+version 44 kept no way to tell a knowledge review from one. A record of an older version is
+unreadable, and its reason names its version and the oldest one
 read: an orbit from before 2026-12-21, which read every version from 1 to 44, upgrades it to
 version 44 by opening it, and this orbit reads it from then on. What each version before 44
 added is in git's log of `sessions.py` and in [the log](../log.md). A record of a newer version

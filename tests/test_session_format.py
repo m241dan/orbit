@@ -8,13 +8,18 @@ import pytest
 from orbit.agent.domain.depth_notes import DepthNotes, PlannerNotes
 from orbit.agent.domain.habitat_waits import HabitatWait
 from orbit.agent.domain.reviews import (
+    BatchReview,
     BatchSnapshot,
+    CommitReview,
     Finding,
+    KnowledgeReview,
     LaneSnapshot,
     PlannerSnapshot,
     ReviewGroup,
     ReviewJob,
     ReviewTemplate,
+    SetReview,
+    SuperReview,
 )
 from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.sessions import (
@@ -49,6 +54,7 @@ BUMP = (
 )
 
 SESSION_V44 = FIXTURES / "session-v44.json"
+SESSION_V45 = FIXTURES / "session-v45.json"
 
 
 USAGE = Usage(
@@ -188,7 +194,7 @@ def group() -> ReviewGroup:
         ),
     )
     return ReviewGroup(
-        job=ReviewJob(commits=("c3",), round=0, batch=None, reviewed=("5",)),
+        job=ReviewJob(commits=("c3",), round=0, kind=CommitReview(reviewed=("5",))),
         lenses=("3", "7"),
         ended=("3",),
         findings=findings,
@@ -197,7 +203,18 @@ def group() -> ReviewGroup:
     )
 
 
-def reviews() -> LaneSnapshot:
+SUPER_JOB = ReviewJob(commits=("c1", "c2"), round=1, kind=SuperReview())
+
+EVERY_KIND_OF_JOB = {
+    "3": SUPER_JOB,
+    "4": ReviewJob(commits=("c4",), round=0, kind=KnowledgeReview()),
+    "5": ReviewJob(commits=("c5",), round=2, kind=BatchReview("b1", ("1", "2"), ("6",))),
+    "6": ReviewJob(commits=("c6",), round=0, kind=SetReview("mutation")),
+    "7": ReviewJob(commits=("c7",), round=0, kind=CommitReview(("2",))),
+}
+
+
+def reviews(jobs: dict[str, ReviewJob]) -> LaneSnapshot:
     batch = BatchSnapshot(
         round=2,
         cap=4,
@@ -208,9 +225,6 @@ def reviews() -> LaneSnapshot:
         landed=("5",),
         filling=False,
     )
-    job = ReviewJob(
-        commits=("c1", "c2"), round=1, batch="b1", missing=("6",), whole=True, reviewed=("1", "2")
-    )
     values = {"trigger": "review", "commit": "c2", "landed_since": ""}
     return LaneSnapshot(
         planner=PlannerSnapshot(
@@ -219,7 +233,7 @@ def reviews() -> LaneSnapshot:
             batches={"b2": batch},
             suggested=frozenset({"fix the parser"}),
         ),
-        jobs={"3": job},
+        jobs=jobs,
         batches={"3": "b2"},
         templates={"3": ReviewTemplate("Review {commit}.\n\n{landed_since}", values)},
         groups={"b2": group()},
@@ -266,11 +280,11 @@ def conversing() -> dict[str, Any]:
     }
 
 
-def golden() -> SessionRecord:
+def golden(jobs: dict[str, ReviewJob] = EVERY_KIND_OF_JOB) -> SessionRecord:
     experimenter = Usage(cost_usd=1.1, credits=0.5)
     wait = HabitatWait("2", ("protoc", "postgres"), 2, "sha256:slice-1", proven_at=ASKED_AT)
     return SessionRecord(
-        version=44,
+        version=45,
         id="s-golden",
         name="Golden session",
         created=datetime(2026, 10, 7, 9, 5, tzinfo=UTC),
@@ -285,16 +299,16 @@ def golden() -> SessionRecord:
         ),
         parked=(parked(),),
         habitat_wait=wait,
-        reviews=reviews(),
+        reviews=reviews(jobs),
         spent=SPENT,
         role_spent={"planner": Usage(cost_usd=0.4), "experimenter": experimenter},
         caused_spent={"planner": {"experimenter": experimenter}},
     )
 
 
-def golden_rows() -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    fixture = json.loads(SESSION_V44.read_text(encoding="utf-8"))
-    return fixture["record"], fixture["tasks"]
+def golden_rows(fixture: Path = SESSION_V45) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    saved = json.loads(fixture.read_text(encoding="utf-8"))
+    return saved["record"], saved["tasks"]
 
 
 def read_golden(record: dict[str, Any]) -> SessionRecord | Unreadable:
@@ -302,14 +316,73 @@ def read_golden(record: dict[str, Any]) -> SessionRecord | Unreadable:
     return parse_record(json.dumps(record), [json.dumps(row) for row in rows])
 
 
-def test_a_version_44_session_file_reads_as_its_record() -> None:
+def test_a_version_45_session_file_reads_as_its_record() -> None:
     assert read_golden(golden_rows()[0]) == golden()
 
 
-def test_a_session_record_is_written_in_the_version_44_format_its_tasks_in_rows() -> None:
+def test_a_session_record_is_written_in_the_version_45_format_its_tasks_in_rows() -> None:
     record = golden()
     written = json.loads(record_json(record)), [json.loads(task_json(t)) for t in record.tasks]
-    assert written == golden_rows(), BUMP.format(fixture=SESSION_V44.name)
+    assert written == golden_rows(), BUMP.format(fixture=SESSION_V45.name)
+
+
+def test_a_version_44_session_file_reads_as_its_record_its_whole_review_a_super_review() -> None:
+    record, rows = golden_rows(SESSION_V44)
+    read = parse_record(json.dumps(record), [json.dumps(row) for row in rows])
+    assert read == golden({"3": SUPER_JOB})
+
+
+def old_job(**fields: Any) -> dict[str, Any]:
+    return {"commits": ["c1"], "round": 1, "batch": None, "missing": [], "whole": False} | fields
+
+
+def read_old_jobs(jobs: dict[str, Any]) -> LaneSnapshot | None:
+    record, rows = golden_rows(SESSION_V44)
+    lane = record["reviews"] | {"jobs": jobs, "groups": {"b2": {"job": jobs["5"]}}}
+    read = parse_record(json.dumps(record | {"reviews": lane}), [json.dumps(r) for r in rows])
+    assert isinstance(read, SessionRecord)
+    return read.reviews
+
+
+def test_a_version_44_sessions_review_jobs_restore_to_the_kinds_their_fields_meant() -> None:
+    lane = read_old_jobs(
+        {
+            "3": old_job(whole=True),
+            "4": old_job(whole=True, batch="b1", missing=["6"], reviewed=["1"]),
+            "5": old_job(batch="b1", missing=["6"], reviewed=["1", "2"]),
+            "6": old_job(check_set="mutation"),
+            "7": old_job(reviewed=["2"]),
+            "8": {"commits": ["c1"], "round": 1, "batch": None},
+        }
+    )
+    assert lane is not None
+    assert {task: job.kind for task, job in lane.jobs.items()} == {
+        "3": SuperReview(),
+        "4": SuperReview(),
+        "5": BatchReview("b1", ("1", "2"), ("6",)),
+        "6": SetReview("mutation"),
+        "7": CommitReview(("2",)),
+        "8": CommitReview(),
+    }
+    assert lane.groups["b2"].job == lane.jobs["5"]
+
+
+@pytest.mark.parametrize(
+    ("reviews", "key"),
+    [
+        ("none", "reviews"),
+        ({"planner": {}, "jobs": ["x"]}, "reviews.jobs"),
+        ({"planner": {}, "jobs": {"3": "x"}}, "reviews.jobs.3"),
+        ({"planner": {}, "groups": {"b2": "x"}}, "reviews.groups.b2"),
+        ({"planner": {}, "groups": {"b2": {"lenses": []}}}, "reviews.groups.b2.job"),
+    ],
+)
+def test_a_version_44_record_whose_reviews_are_malformed_is_unreadable_naming_the_key(
+    reviews: object, key: str
+) -> None:
+    record, _ = golden_rows(SESSION_V44)
+    read = parse_record(json.dumps(record | {"reviews": reviews}))
+    assert isinstance(read, Unreadable) and read.reason.startswith(f"{key}:")
 
 
 HOLDING_TASKS = {
@@ -331,7 +404,7 @@ BEFORE_PARKING = {
     "last_active": "2026-10-17T14:30:00+02:00",
     "habitat_wait": {"task_id": "1", "needs": ["protoc"], "asks": 1},
 }
-"""A record as an orbit at version 43 wrote it, the last before this one's, its tasks in rows."""
+"""A record as an orbit at version 43 wrote it, the last this one refuses, its tasks in rows."""
 
 
 @pytest.mark.parametrize("old", [HOLDING_TASKS, BEFORE_PARKING])
@@ -442,7 +515,7 @@ def test_a_review_of_a_sets_report_reads_back_as_it_was_written() -> None:
     record = golden()
     lane = record.reviews
     assert lane is not None
-    job = ReviewJob(commits=("c9",), round=0, batch=None, check_set="mutation")
+    job = ReviewJob(commits=("c9",), round=0, kind=SetReview("mutation"))
     reported = record.model_copy(update={"reviews": lane.model_copy(update={"jobs": {"8": job}})})
     assert reread(reported) == reported
 

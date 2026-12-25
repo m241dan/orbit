@@ -7,11 +7,16 @@ from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.reviews import (
     BLOCKING_REFUSED,
     MESSAGES_LIMIT,
+    BatchReview,
+    CommitReview,
     Finding,
     FindingReport,
+    KnowledgeReview,
     MergeBriefing,
     ReviewGroup,
     ReviewJob,
+    SetReview,
+    SuperReview,
     fan_in_due,
     fan_in_due_again,
     finding_refusal,
@@ -27,11 +32,12 @@ from orbit.agent.domain.reviews import (
     with_lens,
 )
 from orbit.agent.domain.roles import Role
-from orbit.protocol import FindingState
+from orbit.protocol import REVIEW_ORIGIN, SUPER_REVIEW, FindingState
 
-COMMIT = ReviewJob(commits=("1a2b3c4d",), round=0, batch=None, reviewed=("1",))
-BATCH = ReviewJob(commits=("c1", "c2", "9f8e7d6c"), round=1, batch="batch-2")
-SUPER = ReviewJob(commits=("5e6f7a8b9",), round=0, batch=None, whole=True)
+COMMIT = ReviewJob(commits=("1a2b3c4d",), round=0, kind=CommitReview(reviewed=("1",)))
+BATCH = ReviewJob(commits=("c1", "c2", "9f8e7d6c"), round=1, kind=BatchReview("batch-2"))
+SUPER = ReviewJob(commits=("5e6f7a8b9",), round=0, kind=SuperReview())
+KNOWLEDGE = ReviewJob(commits=("5e6f7a8b9",), round=0, kind=KnowledgeReview())
 SET = set_review("mutation", "1a2b3c4d")
 
 LENS = Role(instructions="Look.", verify=False)
@@ -230,14 +236,15 @@ def test_a_review_with_lenses_is_over_only_once_it_fanned_in_and_its_tasks_ended
 
 
 @pytest.mark.parametrize(
-    ("job", "review"), [(COMMIT, "commit"), (BATCH, "batch"), (SUPER, "super"), (SET, "set")]
+    ("job", "review"),
+    [(COMMIT, "commit"), (BATCH, "batch"), (SUPER, "super"), (KNOWLEDGE, "super"), (SET, "set")],
 )
 def test_reviews_finished_says_what_the_review_reviewed(job: ReviewJob, review: str) -> None:
     assert finished_fields(job, ())["review"] == review
 
 
 def test_a_sets_report_is_reviewed_at_round_0_of_its_one_commit_reviewing_no_task() -> None:
-    assert ReviewJob(commits=("1a2b3c4d",), round=0, batch=None, check_set="mutation") == SET
+    assert ReviewJob(commits=("1a2b3c4d",), round=0, kind=SetReview("mutation")) == SET
 
 
 def test_reviews_finished_says_whether_there_were_findings() -> None:
@@ -256,6 +263,7 @@ def test_reviews_finished_says_whether_there_were_findings() -> None:
             "9f8e7d6",
         ),
         (SUPER, "Merge the findings of the super review at 5e6f7a8", "5e6f7a8"),
+        (KNOWLEDGE, "Merge the findings of the super review at 5e6f7a8", "5e6f7a8"),
         (SET, "Merge the findings of the mutation report at 1a2b3c4", "1a2b3c4"),
     ],
 )
@@ -334,14 +342,47 @@ def test_reviews_finished_trims_messages_one_past_fitting_with_their_note() -> N
     )
 
 
-@pytest.mark.parametrize("job", [SUPER, SET])
+@pytest.mark.parametrize("job", [SUPER, KNOWLEDGE, SET])
 def test_reviews_finished_quotes_no_messages_for_a_review_of_no_task(job: ReviewJob) -> None:
     briefing = MergeBriefing(messages=("Add it",))
     assert finished_values(job, (), 5, briefing)["messages"] == ""
 
 
 @pytest.mark.parametrize(
-    ("job", "quoted"), [(COMMIT, True), (BATCH, True), (SUPER, False), (SET, False)]
+    ("job", "quoted"),
+    [(COMMIT, True), (BATCH, True), (SUPER, False), (KNOWLEDGE, False), (SET, False)],
 )
 def test_only_a_review_of_tasks_commits_quotes_their_messages(job: ReviewJob, quoted: bool) -> None:
     assert quotes_messages(job) is quoted
+
+
+@pytest.mark.parametrize(
+    ("job", "origin"),
+    [
+        (COMMIT, REVIEW_ORIGIN),
+        (BATCH, REVIEW_ORIGIN),
+        (SUPER, SUPER_REVIEW),
+        (KNOWLEDGE, SUPER_REVIEW),
+        (SET, REVIEW_ORIGIN),
+    ],
+)
+def test_a_reviews_tasks_come_from_a_super_review_only_for_a_whole_codebase_review(
+    job: ReviewJob, origin: str
+) -> None:
+    assert job.origin == origin
+
+
+@pytest.mark.parametrize(
+    ("job", "batch", "reviewed", "missing"),
+    [
+        (COMMIT, None, ("1",), ()),
+        (ReviewJob(("c1",), 1, BatchReview("batch-2", ("3",), ("4",))), "batch-2", ("3",), ("4",)),
+        (SUPER, None, (), ()),
+        (KNOWLEDGE, None, (), ()),
+        (SET, None, (), ()),
+    ],
+)
+def test_only_a_batch_review_has_a_batch_and_tasks_missing_and_a_super_review_no_tasks(
+    job: ReviewJob, batch: str | None, reviewed: tuple[str, ...], missing: tuple[str, ...]
+) -> None:
+    assert (job.batch, job.reviewed, job.missing) == (batch, reviewed, missing)

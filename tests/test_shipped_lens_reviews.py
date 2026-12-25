@@ -12,6 +12,7 @@ from orbit.agent.domain.reviews import (
     DIFF_HELD,
     DIFF_LIMIT,
     BatchSnapshot,
+    CommitReview,
     LaneSnapshot,
     PlannerSnapshot,
     ReviewJob,
@@ -361,7 +362,7 @@ async def test_a_batch_at_the_last_round_is_not_reviewed_but_pauses_review() -> 
 
 
 def job(commit: str) -> ReviewJob:
-    return ReviewJob(commits=(commit,), round=0, batch=None, reviewed=("1",))
+    return ReviewJob(commits=(commit,), round=0, kind=CommitReview(reviewed=("1",)))
 
 
 def review(task_id: str, status: TaskStatus) -> TaskState:

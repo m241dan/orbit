@@ -1,9 +1,19 @@
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from textwrap import indent
-from typing import Any, Literal, get_args
+from typing import Annotated, Any, Literal, assert_never, get_args
 
-from pydantic import BaseModel, ConfigDict, NonNegativeInt, with_config
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Discriminator,
+    NonNegativeInt,
+    SerializerFunctionWrapHandler,
+    Tag,
+    WrapSerializer,
+    with_config,
+)
 
 from orbit.agent.domain.knowledge import Concept, sample_concepts
 from orbit.agent.domain.refusals import ArgumentsRefused
@@ -70,21 +80,118 @@ _NOTHING_LANDED = LandedSince()
 
 
 @dataclass(frozen=True)
+class CommitReview:
+    reviewed: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class BatchReview:
+    batch: str
+    reviewed: tuple[str, ...] = ()
+    missing: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class SuperReview:
+    pass
+
+
+@dataclass(frozen=True)
+class KnowledgeReview:
+    pass
+
+
+@dataclass(frozen=True)
+class SetReview:
+    name: str
+
+
+type JobKind = CommitReview | BatchReview | SuperReview | KnowledgeReview | SetReview
+
+type _JobTag = Literal["commit", "batch", "super", "knowledge", "set"]
+
+_JOB_TAGS: Mapping[type, _JobTag] = {
+    CommitReview: "commit",
+    BatchReview: "batch",
+    SuperReview: "super",
+    KnowledgeReview: "knowledge",
+    SetReview: "set",
+}
+
+
+def _find_job_tag(saved: object) -> str:
+    match saved:
+        case {"type": tag}:
+            return str(tag)
+        case _:
+            return _JOB_TAGS.get(type(saved), "")
+
+
+def _mark_job_tag(tag: _JobTag) -> WrapSerializer:
+    def dump_with_tag(kind: JobKind, dump: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        return {"type": tag, **dump(kind)}
+
+    return WrapSerializer(dump_with_tag)
+
+
+def _drop_job_tag(saved: object) -> object:
+    match saved:
+        case {"type": _, **fields}:
+            return fields
+        case _:
+            return saved
+
+
+_DROP_JOB_TAG = BeforeValidator(_drop_job_tag)
+
+
+_SavedJobKind = Annotated[
+    Annotated[CommitReview, _DROP_JOB_TAG, _mark_job_tag("commit"), Tag("commit")]
+    | Annotated[BatchReview, _DROP_JOB_TAG, _mark_job_tag("batch"), Tag("batch")]
+    | Annotated[SuperReview, _DROP_JOB_TAG, _mark_job_tag("super"), Tag("super")]
+    | Annotated[KnowledgeReview, _DROP_JOB_TAG, _mark_job_tag("knowledge"), Tag("knowledge")]
+    | Annotated[SetReview, _DROP_JOB_TAG, _mark_job_tag("set"), Tag("set")],
+    Discriminator(_find_job_tag),
+]
+
+
+@dataclass(frozen=True)
 class ReviewJob:
     commits: tuple[str, ...]
     round: int
-    batch: str | None
-    missing: tuple[str, ...] = ()
-    whole: bool = False
-    reviewed: tuple[str, ...] = ()
-    check_set: str | None = None
+    kind: _SavedJobKind
 
     @property
     def origin(self) -> TaskOrigin:
-        return SUPER_REVIEW if self.whole else REVIEW_ORIGIN
+        match self.kind:
+            case SuperReview() | KnowledgeReview():
+                return SUPER_REVIEW
+            case _:
+                return REVIEW_ORIGIN
 
+    @property
+    def batch(self) -> str | None:
+        match self.kind:
+            case BatchReview(batch=batch):
+                return batch
+            case _:
+                return None
 
-WholeKind = Literal["super", "knowledge"]
+    @property
+    def reviewed(self) -> tuple[str, ...]:
+        match self.kind:
+            case CommitReview(reviewed=reviewed) | BatchReview(reviewed=reviewed):
+                return reviewed
+            case _:
+                return ()
+
+    @property
+    def missing(self) -> tuple[str, ...]:
+        match self.kind:
+            case BatchReview(missing=missing):
+                return missing
+            case _:
+                return ()
 
 
 @dataclass(frozen=True)
@@ -115,6 +222,8 @@ FindingOutcome = Literal[
 ReviewStage = Literal["reviewing", "merging"]
 
 ReviewKind = Literal["commit", "batch", "super", "set"]
+
+type _WholeKind = Literal["super", "knowledge"]
 
 NOT_BOOKED_FOR_FINDINGS = "Only reviews orbit queued itself can report findings."
 
@@ -319,11 +428,17 @@ def kept_bookings(
 
 
 def review_kind(job: ReviewJob) -> ReviewKind:
-    if job.whole:
-        return "super"
-    if job.check_set is not None:
-        return "set"
-    return "commit" if job.batch is None else "batch"
+    match job.kind:
+        case CommitReview():
+            return "commit"
+        case BatchReview():
+            return "batch"
+        case SuperReview() | KnowledgeReview():
+            return "super"
+        case SetReview():
+            return "set"
+        case _:
+            assert_never(job.kind)
 
 
 def finished_fields(job: ReviewJob, findings: Sequence[Finding]) -> dict[str, str]:
@@ -365,18 +480,21 @@ def _quoted_messages(job: ReviewJob, messages: Sequence[str]) -> str:
 
 
 def _merge_title(job: ReviewJob) -> str:
-    if job.whole:
-        return f"Merge the findings of the super review at {shorten_commit(job.commits[0])}"
-    if job.check_set is not None:
-        return (
-            f"Merge the findings of the {job.check_set} report at {shorten_commit(job.commits[0])}"
-        )
-    if job.batch is None:
-        return f"Merge the findings of the review of commit {shorten_commit(job.commits[0])}"
-    return (
-        f"Merge the findings of the review of the {len(job.commits)} commits made for review"
-        f" {job.batch}"
-    )
+    commit = shorten_commit(job.commits[0])
+    match job.kind:
+        case SuperReview() | KnowledgeReview():
+            return f"Merge the findings of the super review at {commit}"
+        case SetReview(name=name):
+            return f"Merge the findings of the {name} report at {commit}"
+        case CommitReview():
+            return f"Merge the findings of the review of commit {commit}"
+        case BatchReview(batch=batch):
+            return (
+                f"Merge the findings of the review of the {len(job.commits)} commits made for"
+                f" review {batch}"
+            )
+        case _:
+            assert_never(job.kind)
 
 
 def _finding_paragraph(finding: Finding) -> str:
@@ -476,7 +594,8 @@ class ReviewPlanner:
         return self._open[batch].round
 
     def cap(self, job: ReviewJob) -> int:
-        return self.limits.super_suggestions if job.whole else self.limits.suggestions
+        whole = review_kind(job) == "super"
+        return self.limits.super_suggestions if whole else self.limits.suggestions
 
     def cap_of(self, batch: str) -> int:
         """``batch`` must be open."""
@@ -542,12 +661,12 @@ class ReviewPlanner:
     def start_super_review(self, commit: str) -> ReviewJob:
         self.last_super_commit = commit
         self.super_reviews += 1
-        return ReviewJob(commits=(commit,), round=0, batch=None, whole=True)
+        return ReviewJob(commits=(commit,), round=0, kind=SuperReview())
 
     def start_knowledge_review(self, name: str, commit: str) -> ReviewJob:
         commits = {**self.knowledge.commits, name: commit}
         self.knowledge = replace(self.knowledge, commits=commits)
-        return ReviewJob(commits=(commit,), round=0, batch=None, whole=True)
+        return ReviewJob(commits=(commit,), round=0, kind=KnowledgeReview())
 
     def sample_concepts(
         self, concepts: Collection[Concept], touched: Collection[Concept], choose: Choose
@@ -618,21 +737,16 @@ class ReviewPlanner:
         if batch.round >= self.limits.rounds:
             self.paused = True
             return None
-        return ReviewJob(
-            batch.commits,
-            batch.round,
-            batch_id,
-            batch.missing,
-            reviewed=tuple(task for task in batch.tasks if task in batch.landed),
-        )
+        reviewed = tuple(task for task in batch.tasks if task in batch.landed)
+        return ReviewJob(batch.commits, batch.round, BatchReview(batch_id, reviewed, batch.missing))
 
 
 def commit_review(task_id: str, commit: str) -> ReviewJob:
-    return ReviewJob(commits=(commit,), round=0, batch=None, reviewed=(task_id,))
+    return ReviewJob(commits=(commit,), round=0, kind=CommitReview(reviewed=(task_id,)))
 
 
 def set_review(name: str, commit: str) -> ReviewJob:
-    return ReviewJob(commits=(commit,), round=0, batch=None, check_set=name)
+    return ReviewJob(commits=(commit,), round=0, kind=SetReview(name))
 
 
 def _land_in(batch: BatchSnapshot, task_id: str, commit: str) -> BatchSnapshot:
@@ -691,7 +805,6 @@ def review_values(
     cap: int,
     pending: Sequence[str],
     landed_since: LandedSince = _NOTHING_LANDED,
-    kind: WholeKind = "super",
 ) -> dict[str, str]:
     """``{trigger}`` is left to the caller, and ``{diff}`` to :func:`quote_diff` or
     :func:`hold_diff`."""
@@ -700,25 +813,27 @@ def review_values(
         "cap": str(cap),
         "queued": _paragraphs(_pending(pending)),
     }
-    if job.whole:
-        return shared | {
-            "since_commits": _paragraphs(_since_commits(landed_since, kind)),
-            "changed_files": _paragraphs(_changed_files(landed_since)),
-            "sample": _paragraphs(_sampled(landed_since.sampled)),
-            "touched_concepts": _paragraphs(
-                _listed(_TOUCHED_HEADING, landed_since.touched_concepts)
-            ),
-            "concept_sample": _paragraphs(
-                _listed(_CONCEPTS_HEADING, landed_since.sampled_concepts)
-            ),
-            "all_concepts": _paragraphs(
-                _listed(_EVERY_CONCEPT_HEADING, landed_since.every_concept)
-            ),
-        }
-    return shared | {
-        "title": _review_title(job),
-        "missing": _paragraphs(_missing(job)),
-        "landed_since": _paragraphs(_landed(landed_since.subjects)),
+    match job.kind:
+        case SuperReview():
+            return shared | _list_whole_values(landed_since, "super")
+        case KnowledgeReview():
+            return shared | _list_whole_values(landed_since, "knowledge")
+        case _:
+            return shared | {
+                "title": _review_title(job),
+                "missing": _paragraphs(_missing(job)),
+                "landed_since": _paragraphs(_landed(landed_since.subjects)),
+            }
+
+
+def _list_whole_values(landed_since: LandedSince, kind: _WholeKind) -> dict[str, str]:
+    return {
+        "since_commits": _paragraphs(_since_commits(landed_since, kind)),
+        "changed_files": _paragraphs(_changed_files(landed_since)),
+        "sample": _paragraphs(_sampled(landed_since.sampled)),
+        "touched_concepts": _paragraphs(_listed(_TOUCHED_HEADING, landed_since.touched_concepts)),
+        "concept_sample": _paragraphs(_listed(_CONCEPTS_HEADING, landed_since.sampled_concepts)),
+        "all_concepts": _paragraphs(_listed(_EVERY_CONCEPT_HEADING, landed_since.every_concept)),
     }
 
 
@@ -774,7 +889,7 @@ def _landed(subjects: Sequence[str]) -> list[str]:
     return [_capped_list(_LANDED_HEADING, subjects, LANDED_LIMIT)]
 
 
-def _since_commits(landed: LandedSince, kind: WholeKind) -> list[str]:
+def _since_commits(landed: LandedSince, kind: _WholeKind) -> list[str]:
     if not landed.subjects:
         return []
     return ["\n".join([f"Commits since the last {kind} review:", *_items(landed.subjects)])]
@@ -806,9 +921,11 @@ def _cut(text: str, limit: int, noun: str) -> str:
 
 
 def _review_title(job: ReviewJob) -> str:
-    if job.batch is None:
-        return f"Review commit {shorten_commit(job.commits[0])}"
-    return f"Review the {len(job.commits)} commits made for review {job.batch}"
+    match job.kind:
+        case BatchReview(batch=batch):
+            return f"Review the {len(job.commits)} commits made for review {batch}"
+        case _:
+            return f"Review commit {shorten_commit(job.commits[0])}"
 
 
 def _capped_list(heading: str, items: Sequence[str], limit: int) -> str:

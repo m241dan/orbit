@@ -2,7 +2,7 @@ from collections.abc import Mapping
 
 import pytest
 
-from orbit.agent.domain.reviews import ReviewJob
+from orbit.agent.domain.reviews import BatchReview, CommitReview, ReviewJob
 from orbit.agent.domain.triggers import (
     Trigger,
     TriggerEvent,
@@ -30,9 +30,11 @@ from orbit.protocol import TaskSpec, TaskState, TaskStatus
 
 ROLES = ("coder", "reviewer")
 LANDED = TriggerEvent("task_landed", {"role": "coder", "origin": "manual", "review": "commit"})
-REVIEW = ReviewJob(commits=("c1",), round=0, batch=None, reviewed=("1",))
+REVIEW = ReviewJob(commits=("c1",), round=0, kind=CommitReview(reviewed=("1",)))
 BATCH_LANDED = TriggerEvent("task_landed", {"role": "coder", "origin": "review", "review": "batch"})
-BATCH_REVIEW = ReviewJob(commits=("c2", "c3"), round=1, batch="batch-1", reviewed=("5", "6"))
+BATCH_REVIEW = ReviewJob(
+    commits=("c2", "c3"), round=1, kind=BatchReview("batch-1", reviewed=("5", "6"))
+)
 
 
 def trigger(**fields: object) -> Trigger:
