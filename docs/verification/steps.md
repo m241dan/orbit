@@ -70,7 +70,8 @@ each condition holds are in [Check reuse](../plans/00068-feature-check-reuse.md)
 
 For a claim, verification also works out why reuse stopped short of the picked steps, if it
 did, as one reason with a detail, checked in this order: `no_baseline` (no baseline was taken,
-its scan or the scan at `complete_task` failed, or the turn opened with another tool, named),
+its scan or the scan at `complete_task` failed, or the turn opened with another tool, named,
+even when that tool's start is reported while the claim waits for its own),
 `completion_not_seen` (the `complete_task` start wasn't reported within five seconds), `strays`
 (processes left running, listed by command line, at most five, each cut to 80 characters, then
 `and N more`), `foreign_in_flight` (another tool, named, was running), `window_empty` (another

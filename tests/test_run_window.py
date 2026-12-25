@@ -301,6 +301,20 @@ async def test_a_claim_in_a_turn_opened_with_a_foreign_tool_names_it() -> None:
     assert await claim(run_window) == ReuseStop("no_baseline", "Bash")
 
 
+async def test_a_claim_whose_baseline_is_refused_while_it_waits_names_the_foreign_tool() -> None:
+    run_window = in_turn(FakeLiveProcesses(RUNTIME, RUNTIME))
+    await run_window.see_orbit_call()
+    ticket = run_window.admit_completion("done")
+    finding = asyncio.create_task(run_window.find_reuse(ticket, LOCAL_ENVIRONMENT))
+    await pause_for(0, why="one turn of the loop, for the finding to start waiting")
+
+    run_window.see(started("bash", "Bash"))
+    run_window.see(DONE)
+    await eventually(finding.done)
+
+    assert finding.result() == ReuseStop("no_baseline", "Bash")
+
+
 async def test_a_claim_whose_final_scan_fails_has_no_baseline() -> None:
     run_window = await baselined(RUNTIME, UNSCANNED)
 

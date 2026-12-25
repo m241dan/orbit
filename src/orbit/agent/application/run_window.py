@@ -115,13 +115,16 @@ class RunWindow:
         call's start and that of the call that took the baseline; why not if it doesn't, the
         baseline isn't known, or the agent left a process running."""
         scan = self._scan
-        if scan.baseline is None or not is_scanned(scan.baseline):
+        if not _has_scanned_baseline(scan):
             return _stop_unscanned(scan)
         try:
             async with asyncio.timeout(COMPLETION_WAIT.total_seconds()):
                 await self._await_completion(ticket)
         except TimeoutError:
             return ReuseStop("completion_not_seen", "")
+        waited = self._scan
+        if not _has_scanned_baseline(waited):
+            return _stop_unscanned(waited)
         return _check_strays(await self.find_strays(), Reuse(self._window, environment))
 
     async def _await_completion(self, ticket: CompletionTicket) -> None:
@@ -157,6 +160,10 @@ def _see_start(scan: TurnScan, event: Event) -> TurnScan:
 def _refuse(scan: TurnScan, tool: str) -> TurnScan:
     opened_with = tool if scan.opened_with is None else scan.opened_with
     return replace(scan, baseline=UNSCANNED, opened_with=opened_with)
+
+
+def _has_scanned_baseline(scan: TurnScan) -> bool:
+    return scan.baseline is not None and is_scanned(scan.baseline)
 
 
 def _stop_unscanned(scan: TurnScan) -> ReuseStop:
