@@ -5,6 +5,7 @@ from pydantic import ValidationError
 
 from orbit.agent.application.ports import ContainerInfo
 from orbit.agent.domain.containers import BindMount, RunNetwork
+from orbit.agent.domain.runner_rules import MAX_COMMAND_LENGTH
 from orbit.agent.external.runner_wire import (
     AddSliceRequest,
     BuildRequest,
@@ -314,9 +315,27 @@ def test_a_processes_request_names_its_container() -> None:
 
 
 def test_a_processes_frame_survives_the_wire() -> None:
-    frame = ProcessesFrame(processes=(WireProcess(pid=1, start_ticks=500),))
+    frame = ProcessesFrame(
+        processes=(WireProcess(pid=1, start_ticks=500, command="python -m http.server 8000"),)
+    )
 
     assert parse_runner_frame(encode_frame(frame)) == frame
+
+
+def test_a_process_without_a_command_reads_as_having_an_empty_one() -> None:
+    frame = parse_runner_frame(
+        b'{"frame": "processes", "processes": [{"pid": 1, "start_ticks": 5}]}'
+    )
+
+    assert frame == ProcessesFrame(processes=(WireProcess(pid=1, start_ticks=5, command=""),))
+
+
+def test_a_command_of_the_longest_length_is_accepted() -> None:
+    process = WireProcess(pid=1, start_ticks=5, command="x" * MAX_COMMAND_LENGTH)
+
+    assert parse_runner_frame(encode_frame(ProcessesFrame(processes=(process,)))) == (
+        ProcessesFrame(processes=(process,))
+    )
 
 
 @pytest.mark.parametrize(
@@ -327,6 +346,7 @@ def test_a_processes_frame_survives_the_wire() -> None:
         b'{"pid": 1, "start_ticks": -1}',
         b'{"pid": 1, "start_ticks": 9223372036854775808}',
         b'{"pid": "1", "start_ticks": 1}',
+        b'{"pid": 1, "start_ticks": 1, "command": "' + b"x" * 1025 + b'"}',
     ],
 )
 def test_a_processes_frame_with_a_process_out_of_bounds_raises(process: bytes) -> None:

@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal, TypeIs
 
 
@@ -6,6 +6,7 @@ from typing import Literal, TypeIs
 class ProcessIdentity:
     pid: int
     start_ticks: int
+    command: str = field(default="", compare=False)
 
 
 @dataclass(frozen=True)

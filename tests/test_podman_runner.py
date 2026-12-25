@@ -50,7 +50,6 @@ from orbit.agent.domain.runner_rules import (
     check_exec,
     word_build_retry,
 )
-from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.external import podman_runner
 from orbit.agent.external.podman_runner import (
     ContainerRefused,
@@ -527,7 +526,9 @@ async def test_stop_removes_the_runners_container(tmp_path: Path) -> None:
 
 STATS = (
     "1 (catatonit) S 0 1 1 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 500 1000 200\n"
+    "/catatonit -P\n"
     "9 (sleep) S 1 1 1 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 900 1000 200\n"
+    "sleep 300\n"
 )
 
 
@@ -538,12 +539,15 @@ async def test_processes_of_the_runners_container_are_parsed_from_its_stats(
 
     processes = await runner.list_processes("own")
 
-    assert processes == frozenset({ProcessIdentity(1, 500), ProcessIdentity(9, 900)})
+    assert {(process.pid, process.start_ticks, process.command) for process in processes} == {
+        (1, 500, "/catatonit -P"),
+        (9, 900, "sleep 300"),
+    }
     assert read_records(scenario)[-1]["argv"] == list(build_processes_arguments("own"))
 
 
 async def test_processes_printing_what_isnt_a_listing_of_processes_fails(tmp_path: Path) -> None:
-    runner, _ = make_runner(tmp_path, {"ps": listing(OWN), "exec": {"stdout": "oops\n"}})
+    runner, _ = make_runner(tmp_path, {"ps": listing(OWN), "exec": {"stdout": "oops\n\n"}})
 
     with pytest.raises(PodmanFailed, match="line 1 of the process listing isn't a stat line"):
         await runner.list_processes("own")

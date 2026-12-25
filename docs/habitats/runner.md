@@ -185,17 +185,23 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   `image`, `labels` and `state`; a pod's infra container, which carries the pod's labels, is
   left out.
 - `processes`: `container_id`. Answered `{"frame": "processes", "processes": [...]}`, every
-  process in the container, each with `pid` and `start_ticks`, the clock ticks since boot it
-  started at, by pid; check reuse compares them to tell the processes an agent left running
+  process in the container, each with `pid`, `start_ticks`, the clock ticks since boot it
+  started at, and `command`, its command line of at most 1024 characters, by pid; check reuse
+  compares pids and start times alone to tell the processes an agent left running
   (see [Reused steps](../verification/steps.md#reused-steps)). The runner reads them with
-  `podman exec <id> sh -c <script>`, `runner_rules`' `LIST_PROCESSES`, which prints each
-  process's `/proc/<pid>/stat` line with the shell's builtins alone, leaving itself out, so the
-  listing starts no process of its own. Unlike `podman top`'s elapsed time, the stat line's
-  start time is the same from one listing to the next, and the script needs only the `sh` the
-  runner already runs commands under, Debian's `dash` and Wolfi's busybox `ash` alike; its test runs it under
-  both, the busybox case only where `busybox` is on `PATH`. A line
-  that isn't a stat line, as a process whose name holds a newline would print, fails the
-  request rather than leave a process out; so does a container that has stopped.
+  `podman exec <id> sh -c <script>`, `runner_rules`' `LIST_PROCESSES`, which prints, for each
+  process but its own shell, two lines: its `/proc/<pid>/stat` line, read with the shell's
+  builtins, and its `/proc/<pid>/cmdline`, the NUL-separated arguments turned into spaces by
+  `tr` (newlines too, so the command line stays one line). A process gone mid-listing is left
+  out, and one whose command line can't be read gets an empty one. The command is that command
+  line, or, when it's empty, as for a kernel thread or a zombie, the stat line's command name.
+  An answer without `command`, from an older runner, reads as an empty one. Unlike `podman
+  top`'s elapsed time, the stat line's start time is the same from one listing to the next, and
+  the script needs only the `sh` the runner already runs commands under, Debian's `dash` and
+  Wolfi's busybox `ash` alike; its test runs it under both, the busybox case only where
+  `busybox` is on `PATH`. A line that isn't a stat line, as a process whose name holds a newline
+  would print, or a stat line with no command line after it, fails the request rather than
+  leave a process out; so does a container that has stopped.
 - `prune`: `labels`, removing every one of the runner's pods carrying them, with their
   containers, and then every one of its containers carrying them; pods go first, as a pod's
   infra container carries its labels and goes only with it. A pod's labels are its own, apart

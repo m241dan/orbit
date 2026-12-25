@@ -39,6 +39,7 @@ from orbit.agent.domain.runner_rules import (
     LAST_MAPPED_ID,
     LIST_PROCESSES,
     MAPPED_ID,
+    MAX_COMMAND_LENGTH,
     MAX_PID,
     MAX_POD_SPECS,
     MAX_START_TICKS,
@@ -953,16 +954,49 @@ def stat_line(pid: str, name: str = "sleep", start_ticks: str = "4242") -> str:
     return f"{pid} ({name}) {before} {start_ticks} 1000 200"
 
 
+def listed(stat: str, command: str = "") -> str:
+    return f"{stat}\n{command}\n"
+
+
 def test_build_processes_arguments_list_the_containers_stats_through_the_script() -> None:
     assert build_processes_arguments("c1") == ("exec", "c1", "sh", "-c", LIST_PROCESSES)
 
 
 def test_parsing_stat_lines_gives_each_process_by_its_pid_and_start_ticks() -> None:
-    output = f"{stat_line('1', 'catatonit')}\n{stat_line('7', 'my (odd) name', '99')}\n"
+    output = listed(stat_line("1", "catatonit")) + listed(stat_line("7", "my (odd) name", "99"))
 
     assert parse_process_stats(output) == frozenset(
         {ProcessIdentity(1, 4242), ProcessIdentity(7, 99)}
     )
+
+
+def test_each_process_carries_its_command_line_or_else_its_stat_name() -> None:
+    output = listed(stat_line("7", "python"), "python -m http.server 8000") + listed(
+        stat_line("2", "kworker/0:1")
+    )
+    processes = parse_process_stats(output)
+
+    assert isinstance(processes, frozenset)
+    assert {(process.pid, process.command) for process in processes} == {
+        (7, "python -m http.server 8000"),
+        (2, "kworker/0:1"),
+    }
+
+
+def test_a_stat_name_with_spaces_and_parentheses_is_the_command_of_an_empty_command_line() -> None:
+    processes = parse_process_stats(listed(stat_line("7", "my ) odd) name", "99")))
+
+    assert isinstance(processes, frozenset)
+    assert [(process.pid, process.start_ticks, process.command) for process in processes] == [
+        (7, 99, "my ) odd) name")
+    ]
+
+
+def test_a_command_line_is_cut_to_the_longest_command() -> None:
+    processes = parse_process_stats(listed(stat_line("7"), "x" * (MAX_COMMAND_LENGTH + 5)))
+
+    assert isinstance(processes, frozenset)
+    assert [process.command for process in processes] == ["x" * MAX_COMMAND_LENGTH]
 
 
 def test_parsing_an_empty_listing_gives_no_processes() -> None:
@@ -970,9 +1004,9 @@ def test_parsing_an_empty_listing_gives_no_processes() -> None:
 
 
 def test_the_bounds_themselves_are_accepted() -> None:
-    line = stat_line(str(MAX_PID), start_ticks=str(MAX_START_TICKS))
+    output = listed(stat_line(str(MAX_PID), start_ticks=str(MAX_START_TICKS)))
 
-    assert parse_process_stats(line) == frozenset({ProcessIdentity(MAX_PID, MAX_START_TICKS)})
+    assert parse_process_stats(output) == frozenset({ProcessIdentity(MAX_PID, MAX_START_TICKS)})
 
 
 @pytest.mark.parametrize(
@@ -990,15 +1024,23 @@ def test_the_bounds_themselves_are_accepted() -> None:
     ],
 )
 def test_a_line_that_isnt_a_stat_line_in_bounds_makes_the_listing_unreadable(line: str) -> None:
-    output = f"{stat_line('1')}\n{line}\n"
+    output = listed(stat_line("1")) + listed(line)
 
     assert parse_process_stats(output) == StatsUnreadable(
-        "line 2 of the process listing isn't a stat line"
+        "line 3 of the process listing isn't a stat line"
+    )
+
+
+def test_a_stat_line_without_a_command_line_after_it_makes_the_listing_unreadable() -> None:
+    output = listed(stat_line("1")) + stat_line("7")
+
+    assert parse_process_stats(output) == StatsUnreadable(
+        "line 3 of the process listing has no command line after it"
     )
 
 
 def test_a_name_split_by_a_newline_makes_the_listing_unreadable() -> None:
-    assert isinstance(parse_process_stats(stat_line("7", "a\nb")), StatsUnreadable)
+    assert isinstance(parse_process_stats(listed(stat_line("7", "a\nb"))), StatsUnreadable)
 
 
 def find_shell(command: tuple[str, ...]) -> tuple[str, ...]:
@@ -1014,24 +1056,29 @@ def find_shell(command: tuple[str, ...]) -> tuple[str, ...]:
     [("sh",), ("busybox", "sh")],
     ids=["host sh", "busybox ash"],
 )
-def test_the_listing_script_lists_live_processes_with_their_start_ticks_but_not_itself(
+def test_the_listing_script_lists_live_processes_with_their_command_lines_but_not_itself(
     command: tuple[str, ...],
 ) -> None:
     own = Path("/proc/self/stat").read_text()
-    shown = subprocess.run(
-        [*find_shell(command), "-c", f"echo $$; {LIST_PROCESSES}"],
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=10,
-    )
+    with subprocess.Popen(["sleep", "30"]) as child:
+        try:
+            shown = subprocess.run(
+                [*find_shell(command), "-c", f"echo $$; {LIST_PROCESSES}"],
+                capture_output=True,
+                text=True,
+                check=True,
+                timeout=10,
+            )
+        finally:
+            child.kill()
     shell, _, listing = shown.stdout.partition("\n")
     processes = parse_process_stats(listing)
-    mine = parse_process_stats(own.strip())
+    mine = parse_process_stats(listed(own.strip()))
 
     assert isinstance(processes, frozenset)
     assert isinstance(mine, frozenset)
     assert mine <= processes
+    assert {(process.pid, process.command) for process in processes} >= {(child.pid, "sleep 30")}
     assert int(shell) not in {process.pid for process in processes}
 
 

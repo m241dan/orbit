@@ -2,6 +2,7 @@
 
 ## 2026-12-25
 
+- The runner's `processes` answer carries each process's command line, as `command` on `WireProcess` and `ProcessIdentity`, at most 1024 characters: `LIST_PROCESSES` prints each process's `cmdline` after its stat line, and a process with an empty one, such as a kernel thread, takes its stat name. A process is still told apart by pid and start time alone, so check reuse is unchanged ([The runner](habitats/runner.md)).
 - Planned [making check reuse happen](plans/00099-feature-make-check-reuse-happen.md): every claimed verification records and notes why it reused what it did, and a coder ends with one `run_check` with no step that verification reuses.
 - A coding assistant outside orbit can drive a running one with the `driving-orbit` skill, in `skills/driving-orbit/`: its `drive` command lists sessions, messages the planner, sends it a file, runs, follows and stops work, passes on the owner's answers, and says whether orbit is idle or every session opens, for an orbit installed locally, in a container or on another machine ([Driving orbit from an assistant](serving/driving-skill.md)).
 - The tests' "absent" lookups have one helper per type, in the fakes modules: `find_no_usage` and `find_no_uploads` in `tests/agent_fakes.py`, `find_no_role_answer` (formerly `find_no_runtime`, now also the usage accounting's asker) there too, and `find_no_side` in `tests/pair_fakes.py`; the copies `fetch_no_usage`, `find_no_asker`, `no_uploads` and `no_side` are gone ([Execution](development/execution.md)).

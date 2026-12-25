@@ -33,6 +33,13 @@ def test_a_reused_pid_with_another_start_time_is_a_stray() -> None:
     assert check_processes(frozenset({_SLEEP}), frozenset({reused})) == "strays"
 
 
+def test_processes_differing_in_their_command_alone_are_the_same_process() -> None:
+    first = ProcessIdentity(1, 5, "a")
+    second = ProcessIdentity(1, 5, "b")
+
+    assert (first == second, hash(first) == hash(second)) == (True, True)
+
+
 @pytest.mark.parametrize(
     ("baseline", "now", "check"),
     [

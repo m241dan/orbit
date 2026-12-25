@@ -781,7 +781,9 @@ IMAGE_NOT_KNOWN_MESSAGE = "image not known"
 
 LIST_PROCESSES = (
     'for stat in /proc/[0-9]*/stat; do [ "$stat" = "/proc/$$/stat" ] ||'
-    ' { read -r line < "$stat" && printf "%s\\n" "$line"; } 2>/dev/null; done; :'
+    ' { read -r line < "$stat" && printf "%s\\n" "$line"'
+    ' && { tr "\\000\\n" "  " < "${stat%stat}cmdline" || :; } && printf "\\n"; }'
+    " 2>/dev/null; done; :"
 )
 
 STAT_START_FIELD = 22 - 3
@@ -789,6 +791,8 @@ STAT_START_FIELD = 22 - 3
 MAX_PID = 2**22
 
 MAX_START_TICKS = 2**63 - 1
+
+MAX_COMMAND_LENGTH = 1024
 
 
 def build_processes_arguments(container_id: str) -> tuple[str, ...]:
@@ -801,16 +805,28 @@ class StatsUnreadable:
 
 
 def parse_process_stats(output: str) -> frozenset[ProcessIdentity] | StatsUnreadable:
-    identities = [_parse_stat(line) for line in output.splitlines()]
+    lines = _split_listing(output)
+    if len(lines) % 2:
+        return StatsUnreadable(
+            f"line {len(lines)} of the process listing has no command line after it"
+        )
+    identities = [
+        _parse_stat(stat, command_line)
+        for stat, command_line in zip(lines[::2], lines[1::2], strict=True)
+    ]
     if None not in identities:
         return frozenset(identity for identity in identities if identity is not None)
-    number = identities.index(None) + 1
+    number = 2 * identities.index(None) + 1
     return StatsUnreadable(f"line {number} of the process listing isn't a stat line")
 
 
-def _parse_stat(line: str) -> ProcessIdentity | None:
+def _split_listing(output: str) -> list[str]:
+    return output.removesuffix("\n").split("\n") if output else []
+
+
+def _parse_stat(line: str, command_line: str) -> ProcessIdentity | None:
     head, closing, tail = line.rpartition(")")
-    pid_text = head.partition(" (")[0]
+    pid_text, _, name = head.partition(" (")
     fields = tail.split()
     if not closing or len(fields) <= STAT_START_FIELD:
         return None
@@ -818,7 +834,8 @@ def _parse_stat(line: str) -> ProcessIdentity | None:
     start_ticks = _parse_bounded(fields[STAT_START_FIELD], 0, MAX_START_TICKS)
     if pid is None or start_ticks is None:
         return None
-    return ProcessIdentity(pid, start_ticks)
+    command = command_line.rstrip(" ") or name
+    return ProcessIdentity(pid, start_ticks, command[:MAX_COMMAND_LENGTH])
 
 
 def _parse_bounded(text: str, lowest: int, highest: int) -> int | None:

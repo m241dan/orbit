@@ -183,10 +183,14 @@ def _list_tagged(tag: str) -> frozenset[ProcessIdentity]:
 def _read_identity(process: Path) -> ProcessIdentity | None:
     try:
         stat = (process / "stat").read_text()
+        command_line = (process / "cmdline").read_bytes()
     except OSError:
         return None
     fields_after_name = stat.rpartition(")")[2].split()
+    command = command_line.replace(b"\0", b" ").decode(errors="replace").rstrip(" ")
     try:
-        return ProcessIdentity(int(process.name), int(fields_after_name[START_TICKS_FIELD]))
+        return ProcessIdentity(
+            int(process.name), int(fields_after_name[START_TICKS_FIELD]), command
+        )
     except IndexError, ValueError:
         return None

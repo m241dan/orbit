@@ -275,7 +275,9 @@ async def test_list_answers_the_runners_containers_from_ps(tmp_path: Path) -> No
 async def test_processes_answers_the_containers_processes_by_pid(tmp_path: Path) -> None:
     stats = (
         "9 (sleep) S 1 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 900 1000 200\n"
+        "sleep 300\n"
         "1 (catatonit) S 0 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 500 1000 200\n"
+        "\n"
     )
     runner, _ = make_runner(tmp_path, {"ps": listing(OWN), "exec": {"stdout": stats}})
     socket_path = tmp_path / "r.sock"
@@ -286,7 +288,10 @@ async def test_processes_answers_the_containers_processes_by_pid(tmp_path: Path)
     assert frames == [
         {
             "frame": "processes",
-            "processes": [{"pid": 1, "start_ticks": 500}, {"pid": 9, "start_ticks": 900}],
+            "processes": [
+                {"pid": 1, "start_ticks": 500, "command": "catatonit"},
+                {"pid": 9, "start_ticks": 900, "command": "sleep 300"},
+            ],
         }
     ]
 

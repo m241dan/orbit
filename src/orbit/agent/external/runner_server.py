@@ -432,7 +432,9 @@ async def _run_build(
 def _build_processes_frame(identities: frozenset[ProcessIdentity]) -> ProcessesFrame:
     return ProcessesFrame(
         processes=tuple(
-            WireProcess(pid=identity.pid, start_ticks=identity.start_ticks)
+            WireProcess(
+                pid=identity.pid, start_ticks=identity.start_ticks, command=identity.command
+            )
             for identity in sorted(identities, key=lambda identity: identity.pid)
         )
     )

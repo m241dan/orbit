@@ -134,7 +134,8 @@ class RunnerClient:
         request = ProcessesRequest(request="processes", container_id=container_id)
         answer = await self._ask(request, ProcessesFrame)
         return frozenset(
-            ProcessIdentity(process.pid, process.start_ticks) for process in answer.processes
+            ProcessIdentity(process.pid, process.start_ticks, process.command)
+            for process in answer.processes
         )
 
     async def build(self, spec: BuildSpec, on_line: Callable[[str], None]) -> str:

@@ -48,7 +48,7 @@ async def test_stopping_a_container_kills_what_its_commands_left_running(tmp_pat
         await process.wait()
         live = await runtime.list_processes(container_id)
         await runtime.stop(container_id)
-    assert live
+    assert "sleep 60" in {each.command for each in live}
     await eventually(lambda: not any(Path(f"/proc/{each.pid}").exists() for each in live))
 
 
