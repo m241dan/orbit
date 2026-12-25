@@ -6,7 +6,6 @@ import tomllib
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
-from fnmatch import fnmatchcase
 from functools import partial
 from itertools import groupby
 from operator import itemgetter
@@ -14,6 +13,7 @@ from pathlib import Path, PurePosixPath
 from typing import TypeIs, assert_never
 
 import grimp
+from coverage.files import GlobMatcher, abs_file
 from grimp.exceptions import GrimpException
 
 CONFTEST = "tests.conftest"
@@ -128,8 +128,32 @@ def is_python_source(path: str) -> bool:
     return is_under(path, "src") and path.endswith(".py")
 
 
-def is_measured(path: str, omit: Iterable[str]) -> bool:
-    return is_python_source(path) and not any(fnmatchcase(path, pattern) for pattern in omit)
+type IsOmitted = Callable[[str], bool]
+
+
+def is_never_omitted(path: str) -> bool:
+    return False
+
+
+def build_omit_matcher(root: Path, omit: Iterable[str]) -> IsOmitted:
+    matcher = GlobMatcher(prepare_omit(root, omit))
+    return lambda path: matcher.match(abs_file(str(root / path)))
+
+
+def prepare_omit(root: Path, omit: Iterable[str]) -> tuple[str, ...]:
+    return tuple(
+        prepared
+        for pattern in omit
+        for prepared in (
+            (pattern,)
+            if pattern.startswith(("*", "?"))
+            else (pattern, abs_file(str(root / pattern)))
+        )
+    )
+
+
+def is_measured(path: str, is_omitted: IsOmitted) -> bool:
+    return is_python_source(path) and not is_omitted(path)
 
 
 def is_child_code(path: str) -> bool:
@@ -354,7 +378,9 @@ def pick_affected(tree: TestTree, reach: Reach) -> tuple[PickedTest, ...]:
     return tuple(sorted((test for test in tests if test.reasons), key=lambda test: test.path))
 
 
-def pick_tests(changes: Changes, tree: TestTree, omit: tuple[str, ...] = ()) -> Selection:
+def pick_tests(
+    changes: Changes, tree: TestTree, is_omitted: IsOmitted = is_never_omitted
+) -> Selection:
     dependencies = build_dependencies(tree)
     reason = find_full_run_reason(changes, tree, dependencies)
     if reason is not None:
@@ -367,7 +393,9 @@ def pick_tests(changes: Changes, tree: TestTree, omit: tuple[str, ...] = ()) -> 
         picked=picked,
         changed_modules=reach.changed_modules,
         sources=tuple(
-            sorted(path for path in changes.paths - changes.deleted if is_measured(path, omit))
+            sorted(
+                path for path in changes.paths - changes.deleted if is_measured(path, is_omitted)
+            )
         ),
         total=len(tree.test_modules),
     )
@@ -434,7 +462,7 @@ def select_tests(since: str, root: Path) -> Selection:
     omit = read_omit_or_reason(root)
     if isinstance(omit, RunAll):
         return omit
-    return pick_tests(changes, tree, omit)
+    return pick_tests(changes, tree, build_omit_matcher(root, omit))
 
 
 def list_changes(since: str, root: Path) -> Changes | RunAll:

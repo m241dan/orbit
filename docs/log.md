@@ -2,6 +2,7 @@
 
 ## 2026-12-25
 
+- `tools/affected_tests.py` matches `[tool.coverage.run] omit` patterns with coverage's own `GlobMatcher`, against absolute paths under the repository root, rather than `fnmatch` on the relative path, so a no-slash pattern such as `__main__.py` and `**/` matching no directories omit what coverage omits, and a middle `*` no longer crosses `/` to drop a measured source from the narrowed report ([Developing orbit](development/setup.md)).
 - `tests/test_config_file.py`'s `READS` also names `docs/*` and `docs/w*/**`, the `docs/` paths its tracked-file check leaves to no step's patterns, so a new top-level docs file such as `docs/glossary.md`, or a file in a new area starting with `w`, picks that module in a narrowed run rather than no tests ([Developing orbit](development/setup.md)).
 - `tools/affected_tests.py` leaves the changed sources `pyproject.toml`'s `[tool.coverage.run] omit` matches out of the narrowed `coverage report --include`, and skips the report when none is left, so a change to `src/orbit/__main__.py` alone no longer fails with coverage's "No data to report."; an `omit` that can't be read runs the full suite ([Developing orbit](development/setup.md)).
 - [Developing orbit](development/setup.md)'s Lizard command includes `tools`, matching Quick checks.

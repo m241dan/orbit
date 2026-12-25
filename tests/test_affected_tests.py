@@ -17,6 +17,7 @@ from tools.affected_tests import (
     RunNone,
     RunPicked,
     TestTree,
+    build_omit_matcher,
     list_changes,
     main,
     module_for_path,
@@ -121,13 +122,37 @@ def test_a_test_still_importing_a_deleted_module_is_picked_and_the_module_is_no_
     assert selection.sources == ("src/orbit/kept.py",)
 
 
-def test_a_source_coverage_omits_is_no_source() -> None:
+def test_a_source_coverage_omits_is_no_source(tmp_path: Path) -> None:
     tree = build_tree({"tests.test_c": frozenset({"orbit.a", "orbit.__main__"})})
     selection = pick_tests(
-        change("src/orbit/__main__.py", "src/orbit/a.py"), tree, omit=("*/orbit/__main__.py",)
+        change("src/orbit/__main__.py", "src/orbit/a.py"),
+        tree,
+        build_omit_matcher(tmp_path, ("*/orbit/__main__.py",)),
     )
     assert isinstance(selection, RunPicked)
     assert selection.sources == ("src/orbit/a.py",)
+
+
+@pytest.mark.parametrize(
+    ("pattern", "path", "is_omitted"),
+    [
+        ("__main__.py", "src/orbit/__main__.py", True),
+        ("src/orbit/generated/*.py", "src/orbit/generated/x.py", True),
+        ("src/orbit/generated/*.py", "src/orbit/generated/sub/x.py", False),
+        ("src/**/gen.py", "src/gen.py", True),
+        ("src/**/gen.py", "src/a/gen.py", True),
+        ("*/orbit/__main__.py", "src/orbit/__main__.py", True),
+        ("*/orbit/__main__.py", "src/orbit/a.py", False),
+    ],
+)
+def test_omit_patterns_match_the_sources_coverage_omits(
+    tmp_path: Path, pattern: str, path: str, is_omitted: bool
+) -> None:
+    assert build_omit_matcher(tmp_path, (pattern,))(path) is is_omitted
+
+
+def test_no_omit_patterns_omit_no_source(tmp_path: Path) -> None:
+    assert not build_omit_matcher(tmp_path, ())("src/orbit/a.py")
 
 
 DOCS_READING_TREE = build_tree(
@@ -666,16 +691,14 @@ def test_a_module_with_annotated_reads_is_picked_when_a_path_it_reads_changes(
     assert run.commands[0][3] == "tests/test_doc.py"
 
 
-COVERAGE_OMIT = '[tool.coverage.run]\nomit = ["*/orbit/__main__.py"]\n'
-
-
+@pytest.mark.parametrize("pattern", ["*/orbit/__main__.py", "__main__.py"])
 def test_a_change_to_only_a_source_coverage_omits_runs_its_tests_without_a_report(
-    project: Path,
+    project: Path, pattern: str
 ) -> None:
     write_files(
         project,
         {
-            "pyproject.toml": COVERAGE_OMIT,
+            "pyproject.toml": f'[tool.coverage.run]\nomit = ["{pattern}"]\n',
             "src/orbit/__main__.py": "",
             "tests/test_main.py": "import orbit.__main__\n",
         },

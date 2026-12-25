@@ -70,7 +70,8 @@ can't list the changes, or the imports can't be read (such as a syntax error).
 A narrowed run measures coverage only on the changed source files that still exist, with
 `coverage report --include=<them> --fail-under=100` after the picked tests pass, so a changed
 file no picked test runs fails at 0%. A changed file `pyproject.toml`'s
-`[tool.coverage.run] omit` matches (such as `src/orbit/__main__.py`) is left out, and when no
+`[tool.coverage.run] omit` matches (such as `src/orbit/__main__.py`) is left out, matched by
+coverage's own glob rules against the file's absolute path under the repository root, and when no
 changed source is left the report is skipped; an `omit` that can't be read runs the full suite.
 Its coverage says nothing of the rest of the code, so the full run stays the one that counts.
 
