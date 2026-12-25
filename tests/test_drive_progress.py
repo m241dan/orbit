@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
@@ -7,7 +8,9 @@ from orbit.headless.drive_progress import (
     Exit,
     Place,
     Teller,
+    Watch,
     WatchEnd,
+    WatchStep,
     decide_end,
     find_listed,
     find_place,
@@ -16,6 +19,8 @@ from orbit.headless.drive_progress import (
     is_working,
     list_state,
     list_waiting,
+    take_event,
+    tell_all,
     word_event,
     word_session,
     word_task,
@@ -46,7 +51,7 @@ from orbit.protocol import (
     TurnFinished,
     WorkspaceEntry,
 )
-from tests.overview_fakes import changed, merged, snapshot, writer
+from tests.overview_fakes import changed, merged, paused, snapshot, writer
 
 SHOWN_AND_HIDDEN: tuple[TaskStatus, ...] = (
     "completed",
@@ -212,37 +217,93 @@ def test_events_are_worded_one_line_each() -> None:
 
 
 def test_the_teller_names_a_started_agent_by_its_role_and_gives_the_planner_in_full() -> None:
-    teller = Teller()
-    assert teller.tell(AgentStarted(agent_id="p", role=PLANNER, task_id="plan")) == ()
+    started, said = Teller().tell(AgentStarted(agent_id="p", role=PLANNER, task_id="plan"))
     message = AssistantMessage(turn_id="t", agent_id="p", text="Planned.\nTwo tasks.")
-    assert teller.tell(message) == ("planner: Planned.\nTwo tasks.",)
+    assert said == ()
+    assert started.tell(message)[1] == ("planner: Planned.\nTwo tasks.",)
 
 
 def test_the_teller_gives_other_agents_only_their_title() -> None:
-    teller = Teller()
-    teller.learn(snapshot(agents=(RunningAgent(agent_id="c", role="coder", task_id="1"),)))
+    teller = Teller().learn(
+        snapshot(agents=(RunningAgent(agent_id="c", role="coder", task_id="1"),))
+    )
     message = AssistantMessage(turn_id="t", agent_id="c", text="Coded.\nAt length.")
-    assert teller.tell(message) == ("coder: Coded.",)
+    assert teller.tell(message)[1] == ("coder: Coded.",)
 
 
 def test_the_teller_names_an_unknown_agent_by_its_id_or_as_agent() -> None:
     teller = Teller()
-    assert teller.tell(AssistantMessage(turn_id="t", agent_id="x", text="Hi.")) == ("x: Hi.",)
-    assert teller.tell(AssistantMessage(turn_id="t", text="Hi.")) == ("agent: Hi.",)
+    assert teller.tell(AssistantMessage(turn_id="t", agent_id="x", text="Hi."))[1] == ("x: Hi.",)
+    assert teller.tell(AssistantMessage(turn_id="t", text="Hi."))[1] == ("agent: Hi.",)
 
 
 def test_the_teller_tells_a_task_only_as_its_status_changes() -> None:
-    teller = Teller()
-    teller.learn(snapshot(writer("pending")))
-    assert teller.tell(changed("pending")) == ()
-    assert teller.tell(changed("running")) == ("task task-1 running: Update the project overview.",)
-    assert teller.tell(changed("running")) == ()
+    teller = Teller().learn(snapshot(writer("pending")))
     listed = TaskListChanged(changed=(writer("completed"),), order=("task-1",))
-    assert teller.tell(listed) == ("task task-1 completed: Update the project overview.",)
+    events = (changed("pending"), changed("running"), changed("running"), listed)
+    assert tell_all(teller, events) == (
+        "task task-1 running: Update the project overview.",
+        "task task-1 completed: Update the project overview.",
+    )
 
 
 def test_the_teller_words_other_events_as_word_event_does() -> None:
-    assert Teller().tell(Notice(message="Resumed.")) == ("notice: Resumed.",)
+    assert Teller().tell(Notice(message="Resumed.")) == (Teller(), ("notice: Resumed.",))
+
+
+def test_telling_leaves_the_teller_told_unchanged() -> None:
+    teller = Teller()
+    teller.tell(AgentStarted(agent_id="p", role=PLANNER, task_id="plan"))
+    assert teller == Teller()
+
+
+def test_telling_nothing_says_nothing() -> None:
+    assert tell_all(Teller(), ()) == ()
+
+
+def test_opening_a_watch_says_what_already_waits_and_keeps_it_waiting() -> None:
+    step = take_event(Watch(IDLE), snapshot().model_copy(update={"tool_calls": (HELD,)}))
+    assert step == WatchStep(
+        replace(step.watch, waiting=True),
+        ("WAITS FOR THE OWNER tool-call 3: coder wants git's push with {}",),
+        "moved",
+    )
+
+
+def test_a_watch_takes_its_session_fresh_from_a_catalog_and_moves_once_it_works() -> None:
+    running = IDLE.model_copy(update={"state": "running"})
+    listed = serve(PROJECT.model_copy(update={"sessions": (running,)}))
+    assert take_event(Watch(IDLE), listed) == WatchStep(Watch(running), (), "moved")
+
+
+def test_a_session_starting_to_work_moves_the_watch() -> None:
+    step = take_event(Watch(IDLE), paused(None))
+    assert (step.watch.working, step.lines, step.move) == (True, (), "moved")
+
+
+def test_a_session_state_that_leaves_it_working_moves_nothing() -> None:
+    running = IDLE.model_copy(update={"state": "running"})
+    assert take_event(Watch(running), paused(None)).move == "still"
+
+
+def test_an_event_for_the_owner_moves_the_watch_and_says_what_waits() -> None:
+    step = take_event(Watch(IDLE), HELD)
+    assert step == WatchStep(
+        Watch(IDLE, waiting=True),
+        ("WAITS FOR THE OWNER tool-call 3: coder wants git's push with {}",),
+        "moved",
+    )
+
+
+def test_a_watch_stays_waiting_after_later_events() -> None:
+    waiting = take_event(Watch(IDLE), ASKED).watch
+    step = take_event(waiting, Notice(message="Resumed."))
+    assert (step.watch.waiting, step.lines, step.move) == (True, ("notice: Resumed.",), "still")
+
+
+def test_an_event_that_changes_nothing_says_its_line_without_moving() -> None:
+    step = take_event(Watch(IDLE), AgentStarted(agent_id="p", role=PLANNER, task_id="plan"))
+    assert step == WatchStep(Watch(IDLE, teller=Teller(roles={"p": PLANNER})), (), "still")
 
 
 OPEN = IDLE.model_copy(update={"active": True})

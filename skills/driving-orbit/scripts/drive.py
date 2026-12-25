@@ -29,13 +29,13 @@ from orbit.headless.drive_progress import (
     Exit,
     Place,
     Teller,
+    Watch,
     decide_end,
-    find_listed,
     find_place,
-    is_for_owner,
     is_working,
     list_state,
-    list_waiting,
+    take_event,
+    tell_all,
     word_session,
     word_task,
 )
@@ -59,19 +59,15 @@ from orbit.protocol import (
     DecideApproval,
     DecideToolCall,
     Event,
-    EventEnvelope,
     History,
     HistoryPage,
     NewSession,
     RunTasks,
     SendMessage,
-    SessionStateChanged,
-    SessionSummary,
     SetPlannerDepth,
     ShowTask,
     Snapshot,
     TaskShown,
-    with_state,
 )
 from orbit.protocol.attachments import find_media_type
 from orbit.wording import strip_controls
@@ -100,11 +96,6 @@ def say_text(say: Say, text: str) -> None:
 def say_lines(say: Say, texts: Iterable[str]) -> None:
     for text in texts:
         say_text(say, text)
-
-
-def tell_all(say: Say, teller: Teller, events: Iterable[EventEnvelope]) -> None:
-    for envelope in events:
-        say_lines(say, teller.tell(envelope.payload))
 
 
 async def attach(channel: Channel, items: asyncio.Queue[Item], place: Place) -> Snapshot | Failed:
@@ -182,15 +173,14 @@ async def show_log(run: Run, place: Place, items: asyncio.Queue[Item]) -> Exit |
     snapshot = await attach(run.channel, items, place)
     if isinstance(snapshot, Failed):
         return snapshot
-    teller = Teller()
     if run.args.before is None:
-        tell_all(run.say, teller, snapshot.transcript)
+        say_lines(run.say, tell_all(Teller(), (e.payload for e in snapshot.transcript)))
         return _say_older(run.say, snapshot.oldest_seq)
     asked = History(session=place.session.id, before_seq=run.args.before, limit=500)
     page = await ask_for(run.channel, items, asked, HistoryPage)
     if isinstance(page, Failed):
         return page
-    tell_all(run.say, teller, page.events)
+    say_lines(run.say, tell_all(Teller(), (e.payload for e in page.events)))
     return _say_older(run.say, page.oldest_seq if page.more else None)
 
 
@@ -200,45 +190,18 @@ def _say_older(say: Say, seq: int | None) -> Exit:
 
 
 class Watcher:
-    """Follows ``session`` as events come, saying each; ``working`` says whether it still works,
-    and ``waiting`` whether something in it waits for the owner."""
+    """Holds the ``watch`` of a session, replacing it as each event comes and saying its lines."""
 
-    def __init__(self, session: SessionSummary, say: Say) -> None:
-        self.session = session
-        self.waiting = False
+    def __init__(self, watch: Watch, say: Say) -> None:
+        self.watch = watch
         self._say = say
-        self._teller = Teller()
-
-    @property
-    def working(self) -> bool:
-        return is_working(self.session)
-
-    def open(self, snapshot: Snapshot) -> None:
-        self._teller.learn(snapshot)
-        waiting = list_waiting(snapshot)
-        self.waiting = self.waiting or bool(waiting)
-        say_lines(self._say, waiting)
 
     def take(self, event: Event) -> bool | None:
         """``True`` once the session starts or stops working or something waits for the owner."""
-        before = (self.working, self.waiting)
-        self._apply(event)
-        return True if (self.working, self.waiting) != before else None
-
-    def _apply(self, event: Event) -> None:
-        match event:
-            case Snapshot():
-                self.open(event)
-            case Catalog():
-                self.session = find_listed(event, self.session)
-            case SessionStateChanged():
-                self.session = with_state(self.session, event)
-            case _:
-                self._tell(event)
-
-    def _tell(self, event: Event) -> None:
-        self.waiting = self.waiting or is_for_owner(event)
-        say_lines(self._say, self._teller.tell(event))
+        step = take_event(self.watch, event)
+        self.watch = step.watch
+        say_lines(self._say, step.lines)
+        return True if step.move == "moved" else None
 
 
 async def watch_session(run: Run, place: Place, items: asyncio.Queue[Item]) -> Exit | Failed:
@@ -247,26 +210,26 @@ async def watch_session(run: Run, place: Place, items: asyncio.Queue[Item]) -> E
     opened = await attach(run.channel, items, place)
     if isinstance(opened, Failed):
         return opened
-    watcher = Watcher(place.session, run.say)
-    watcher.open(opened)
+    watcher = Watcher(Watch(place.session), run.say)
+    watcher.take(opened)
     clock = asyncio.get_running_loop().time
     end = clock() + run.args.minutes * 60
-    while not watcher.waiting:
+    while not watcher.watch.waiting:
         left = end - clock()
-        wait = left if watcher.working else min(left, run.args.quiet)
+        wait = left if watcher.watch.working else min(left, run.args.quiet)
         try:
             async with asyncio.timeout(wait):
                 moved = await wait_for(items, watcher.take)
         except TimeoutError:
-            return _say_end(run.say, watcher, "time up" if clock() >= end else "quiet")
+            return _say_end(run.say, watcher.watch, "time up" if clock() >= end else "quiet")
         if isinstance(moved, Failed):
             return moved
     return Exit.ATTENTION
 
 
-def _say_end(say: Say, watcher: Watcher, ending: Ending) -> Exit:
-    say_text(say, word_session(watcher.session))
-    end = decide_end(ending, watcher.session)
+def _say_end(say: Say, watch: Watch, ending: Ending) -> Exit:
+    say_text(say, word_session(watch.session))
+    end = decide_end(ending, watch.session)
     say(end.line)
     return end.exit
 

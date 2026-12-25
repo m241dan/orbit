@@ -1,8 +1,9 @@
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from dataclasses import dataclass, field, replace
 from datetime import tzinfo
 from enum import IntEnum
+from itertools import accumulate
 from typing import Any, Literal
 
 from orbit.headless.exchange_progress import Failed
@@ -19,6 +20,7 @@ from orbit.protocol import (
     Event,
     MessageSent,
     Notice,
+    SessionStateChanged,
     SessionSummary,
     Snapshot,
     TaskChanged,
@@ -28,6 +30,7 @@ from orbit.protocol import (
     ToolCallHeld,
     WorkspaceEntry,
     extract_title,
+    with_state,
 )
 from orbit.protocol.status_words import word_session_pause
 
@@ -152,40 +155,49 @@ def word_event(event: Event) -> tuple[str, ...]:
     return () if word is None else (word(event),)
 
 
+@dataclass(frozen=True)
 class Teller:
-    """Words events as lines, remembering each agent's role and each task's status, so a task is
-    told only as its status changes."""
+    """Words events as lines, remembering each agent's role in ``roles`` and each task's status
+    in ``statuses``, so a task is told only as its status changes."""
 
-    def __init__(self) -> None:
-        self._roles: dict[str, str] = {}
-        self._statuses: dict[str, str] = {}
+    roles: Mapping[str, str] = field(default_factory=dict)
+    statuses: Mapping[str, str] = field(default_factory=dict)
 
-    def learn(self, snapshot: Snapshot) -> None:
-        self._roles.update({agent.agent_id: agent.role for agent in snapshot.agents})
-        self._statuses.update({task.id: task.status for task in snapshot.tasks})
+    def learn(self, snapshot: Snapshot) -> Teller:
+        roles = {**self.roles, **{agent.agent_id: agent.role for agent in snapshot.agents}}
+        statuses = {**self.statuses, **{task.id: task.status for task in snapshot.tasks}}
+        return Teller(roles, statuses)
 
-    def tell(self, event: Event) -> tuple[str, ...]:
+    def tell(self, event: Event) -> Told:
         match event:
             case AgentStarted(agent_id=agent_id, role=role):
-                self._roles[agent_id] = role
-                return ()
+                return replace(self, roles={**self.roles, agent_id: role}), ()
             case TaskChanged(task=task):
                 return self._tell_tasks((task,))
             case TaskListChanged(changed=changed):
                 return self._tell_tasks(changed)
             case AssistantMessage(agent_id=agent_id, text=text):
-                return (self._word_message(agent_id, text),)
+                return self, (self._word_message(agent_id, text),)
             case _:
-                return word_event(event)
+                return self, word_event(event)
 
-    def _tell_tasks(self, tasks: Iterable[TaskState]) -> tuple[str, ...]:
-        told = tuple(task for task in tasks if self._statuses.get(task.id) != task.status)
-        self._statuses.update({task.id: task.status for task in told})
-        return tuple(word_task(task) for task in told)
+    def _tell_tasks(self, tasks: Iterable[TaskState]) -> Told:
+        told = tuple(task for task in tasks if self.statuses.get(task.id) != task.status)
+        statuses = {**self.statuses, **{task.id: task.status for task in told}}
+        return replace(self, statuses=statuses), tuple(word_task(task) for task in told)
 
     def _word_message(self, agent_id: str | None, text: str) -> str:
-        role = self._roles.get(agent_id or "", agent_id or "agent")
+        role = self.roles.get(agent_id or "", agent_id or "agent")
         return f"{role}: {text if role == PLANNER else extract_title(text)}"
+
+
+type Told = tuple[Teller, tuple[str, ...]]
+
+
+def tell_all(teller: Teller, events: Iterable[Event]) -> tuple[str, ...]:
+    start: Told = (teller, ())
+    steps = accumulate(events, lambda told, event: told[0].tell(event), initial=start)
+    return tuple(line for _, lines in steps for line in lines)
 
 
 def list_waiting(snapshot: Snapshot) -> tuple[str, ...]:
@@ -206,3 +218,56 @@ def list_state(snapshot: Snapshot) -> Iterator[str]:
     yield from (f"running: {a.role} · task {a.task_id}" for a in snapshot.agents)
     yield f"planner depth: {snapshot.planner_depth_in_effect}"
     yield from list_waiting(snapshot)
+
+
+type Move = Literal["moved", "still"]
+
+
+@dataclass(frozen=True)
+class Watch:
+    """A session followed as events come: ``session`` as last heard, ``waiting`` whether
+    something in it has waited for the owner, and the ``teller`` that words its events."""
+
+    session: SessionSummary
+    waiting: bool = False
+    teller: Teller = field(default_factory=Teller)
+
+    @property
+    def working(self) -> bool:
+        return is_working(self.session)
+
+
+@dataclass(frozen=True)
+class WatchStep:
+    """The ``watch`` an event leaves, the ``lines`` it says, and whether it ``move``d: the
+    session started or stopped working, or something began to wait for the owner."""
+
+    watch: Watch
+    lines: tuple[str, ...]
+    move: Move
+
+
+def take_event(watch: Watch, event: Event) -> WatchStep:
+    after, lines = apply_event(watch, event)
+    moved = (after.working, after.waiting) != (watch.working, watch.waiting)
+    return WatchStep(after, lines, "moved" if moved else "still")
+
+
+def apply_event(watch: Watch, event: Event) -> tuple[Watch, tuple[str, ...]]:
+    match event:
+        case Snapshot():
+            return open_watch(watch, event)
+        case Catalog():
+            return replace(watch, session=find_listed(event, watch.session)), ()
+        case SessionStateChanged():
+            return replace(watch, session=with_state(watch.session, event)), ()
+        case _:
+            teller, lines = watch.teller.tell(event)
+            waiting = watch.waiting or is_for_owner(event)
+            return replace(watch, waiting=waiting, teller=teller), lines
+
+
+def open_watch(watch: Watch, snapshot: Snapshot) -> tuple[Watch, tuple[str, ...]]:
+    lines = list_waiting(snapshot)
+    waiting = watch.waiting or bool(lines)
+    return replace(watch, waiting=waiting, teller=watch.teller.learn(snapshot)), lines
