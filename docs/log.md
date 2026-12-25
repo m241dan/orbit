@@ -2,6 +2,7 @@
 
 ## 2026-12-25
 
+- A Snapshot's transcript and each `HistoryPage` hold at most 4 MiB of events (`PAGE_BYTES`), measured as each event's logged JSON, beside their count: reading newest first, they stop before the event that would pass it, always keeping the newest, so one event larger than that comes alone. A page cut by size says `more` from its oldest event, as one cut by count, a role's page too; the `EventLog` port reads with a `PageLimit(count, size)`, and the SQLite log stops reading rows at the budget. No protocol, schema or stored change ([Paging through history](protocol/history.md)).
 - Planned [a 4 MiB limit on transcripts and history pages](plans/00097-feature-page-size-limit.md), the last task of the small snapshots and board updates design.
 - [Orbit's own habitat](habitats/orbits-own.md) has a file of its own, `.orbit/Containerfile`, holding the `toolchain` stage that was in `deploy/Containerfile`. Only the habitat builder may change a habitat's Dockerfile, so while the two shared one, no coder could change the images orbit ships as.
 - The stamp benchmark, `benchmarks/test_stamp_board.py`, times stamping a `TaskListChanged` of one finished task with every task's id in its `order`, on boards of 50 and 500 tasks with content logs on and off, rather than a whole-board `TasksChanged`, which nothing publishes any more, so it guards that `record_event` skips dumping the board-wide change orbit now publishes when content logs are off ([Content logs](telemetry/content-logs.md)).

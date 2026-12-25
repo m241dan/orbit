@@ -1,5 +1,6 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from itertools import accumulate
 
 from orbit.protocol import (
     UNREPLAYED_EVENT_TYPES,
@@ -11,6 +12,7 @@ from orbit.protocol import (
     Event,
     EventEnvelope,
     MessageSent,
+    encode,
 )
 
 ROLE_NAMING_FIELDS: Mapping[str, str] = {
@@ -24,6 +26,22 @@ ROLE_NAMING_FIELDS: Mapping[str, str] = {
         (ApprovalRequested, "asker"),
     )
 }
+
+
+@dataclass(frozen=True)
+class PageLimit:
+    """At most ``count`` events, together at most ``size`` bytes of logged JSON, but always one."""
+
+    count: int
+    size: int
+
+
+@dataclass(frozen=True)
+class Newest[T]:
+    """The ``kept`` items, newest first, and whether an item beyond them was read."""
+
+    kept: tuple[T, ...]
+    more: bool
 
 
 @dataclass(frozen=True)
@@ -97,9 +115,40 @@ def shown(envelopes: Sequence[EventEnvelope]) -> list[EventEnvelope]:
     ]
 
 
-def latest(envelopes: Sequence[EventEnvelope], limit: int) -> list[EventEnvelope]:
-    """The last ``limit`` of ``envelopes``, which must be in order."""
-    return list(envelopes[max(0, len(envelopes) - limit) :])
+def measure_event(envelope: EventEnvelope) -> int:
+    return len(encode(envelope).encode())
+
+
+def keep_newest(envelopes: Sequence[EventEnvelope], limit: PageLimit) -> list[EventEnvelope]:
+    """The newest of ``envelopes``, which must be in order, within ``limit``, in order."""
+    newest = take_newest(reversed(envelopes), measure_event, limit)
+    return list(reversed(newest.kept))
+
+
+def take_newest[T](items: Iterable[T], measure: Callable[[T], int], limit: PageLimit) -> Newest[T]:
+    """The first of ``items``, given newest first, that fit ``limit`` with each item's size from
+    ``measure``, reading no further than the first item it doesn't keep."""
+    read = list(_read_until_refused(_mark_fits(items, measure, limit)))
+    kept = tuple(item for item, fits in read if fits)
+    return Newest(kept, len(read) > len(kept))
+
+
+def _mark_fits[T](
+    items: Iterable[T], measure: Callable[[T], int], limit: PageLimit
+) -> Iterator[tuple[T, bool]]:
+    measured = ((item, measure(item)) for item in items)
+    totals = accumulate(measured, lambda before, pair: (pair[0], before[1] + pair[1]))
+    return (
+        (item, place < limit.count and (place == 0 or total <= limit.size))
+        for place, (item, total) in enumerate(totals)
+    )
+
+
+def _read_until_refused[T](judged: Iterator[tuple[T, bool]]) -> Iterator[tuple[T, bool]]:
+    for item, fits in judged:
+        yield item, fits
+        if not fits:
+            return
 
 
 def select_paged_role_events(
@@ -110,13 +159,13 @@ def select_paged_role_events(
 
 
 def join_page(
-    page: LogPage, unwritten: Sequence[EventEnvelope], before_seq: int, limit: int
+    page: LogPage, unwritten: Sequence[EventEnvelope], before_seq: int, limit: PageLimit
 ) -> LogPage:
     floor = 0 if page.resume_seq is None else page.resume_seq
     found = in_order(shown([*page.events, *unwritten]))
     earlier = [envelope for envelope in found if floor <= envelope.seq < before_seq]
-    kept = latest(earlier, limit)
-    return LogPage(tuple(kept), kept[0].seq if len(earlier) > limit else page.resume_seq)
+    kept = keep_newest(earlier, limit)
+    return LogPage(tuple(kept), kept[0].seq if len(kept) < len(earlier) else page.resume_seq)
 
 
 def find_paged_role(envelopes: Sequence[EventEnvelope], role: str) -> PagedRole:

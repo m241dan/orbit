@@ -25,7 +25,7 @@ from orbit.agent.external import sqlite_schema, sqlite_store
 from orbit.agent.external.sqlite_schema import StoreError
 from orbit.agent.external.sqlite_store import SqliteStore
 from orbit.protocol import EventEnvelope, Notice, ReportShown, TaskSpec, TaskState
-from tests.agent_fakes import notice, settled
+from tests.agent_fakes import by_count, notice, settled
 from tests.git_repo import git
 from tests.os_errors import DENIED
 from tests.store_views import (
@@ -387,8 +387,10 @@ async def test_two_views_of_one_store_see_only_their_own_events_but_share_one_se
     await register_ids(shared, "mine", "theirs")
     await mine.append("abc", [EventEnvelope(seq=1, session="abc", payload=Notice(message="a"))])
     await theirs.append("abc", [EventEnvelope(seq=2, session="abc", payload=Notice(message="b"))])
-    assert [envelope.seq for envelope in await mine.read_recent_events("abc", 10)] == [1]
-    assert [envelope.seq for envelope in await theirs.read_recent_events("abc", 10)] == [2]
+    assert [envelope.seq for envelope in await mine.read_recent_events("abc", by_count(10))] == [1]
+    assert [envelope.seq for envelope in await theirs.read_recent_events("abc", by_count(10))] == [
+        2
+    ]
     assert (mine.max_seq(), theirs.max_seq(), shared.max_seq()) == (2, 2, 2)
     assert await mine.latest_seq() == 2
 
@@ -572,8 +574,8 @@ type Outcome = type[StoreFailed] | Callable[[Path], object]
         (lambda store: store.delete("abc"), StorageFailed),
         (lambda store: store.latest_seq(), ReadFailed),
         (lambda store: store.append("abc", [big_notice()]), StorageFailed),
-        (lambda store: store.read_recent_events("abc", 10), ReadFailed),
-        (lambda store: store.read_events_before("abc", 10, 10), ReadFailed),
+        (lambda store: store.read_recent_events("abc", by_count(10)), ReadFailed),
+        (lambda store: store.read_events_before("abc", 10, by_count(10)), ReadFailed),
         (lambda store: store.read_role("abc", "planner"), ReadFailed),
         (lambda store: store.read_events_after("abc", 0), ReadFailed),
         (lambda store: store.read_log_bounds("abc", 0), ReadFailed),

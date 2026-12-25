@@ -34,7 +34,7 @@ from orbit.agent.application.lane_runner import LaneRunner, Lanes
 from orbit.agent.application.lanes import OPEN_GATE, Background
 from orbit.agent.application.log_writer import Failed, Overflow
 from orbit.agent.application.merge_holds import MergeHolds
-from orbit.agent.application.outbox import Outbox
+from orbit.agent.application.outbox import PAGE_BYTES, Outbox
 from orbit.agent.application.page_fetching import PageFetching
 from orbit.agent.application.planner import PlannerChat
 from orbit.agent.application.planner_seat import SeatHooks
@@ -110,9 +110,11 @@ from orbit.agent.domain.replay import (
     LogBounds,
     LogPage,
     PagedRole,
+    PageLimit,
     find_paged_role,
     in_order,
     join_page,
+    keep_newest,
     select_role_events,
     shown,
 )
@@ -883,14 +885,15 @@ class FakeStore:
         self.logged += added
         return len(added)
 
-    async def read_recent_events(self, session_id: str, limit: int) -> list[EventEnvelope]:
+    async def read_recent_events(self, session_id: str, limit: PageLimit) -> list[EventEnvelope]:
         if self.on_recent is not None:
             await self.on_recent(session_id)
         logged = await self._read_logged()
-        return shown([envelope for envelope in logged if envelope.session == session_id])[-limit:]
+        mine = in_order([envelope for envelope in logged if envelope.session == session_id])
+        return keep_newest(shown(mine), limit)
 
     async def read_events_before(
-        self, session_id: str, before_seq: int, limit: int, role: PagedRole | None = None
+        self, session_id: str, before_seq: int, limit: PageLimit, role: PagedRole | None = None
     ) -> LogPage:
         logged = [e for e in await self._read_logged() if e.session == session_id]
         scanned, resume = self._scan(logged, before_seq, role)
@@ -2209,6 +2212,10 @@ async def fetch_usage_unseen(session: Backend) -> None:
     monitor.start()
     await eventually(lambda: monitor.latest is not None, poll=0)
     queued(session)
+
+
+def by_count(count: int) -> PageLimit:
+    return PageLimit(count, PAGE_BYTES)
 
 
 def notice(seq: int, session: str | None = "a", message: str | None = None) -> EventEnvelope:

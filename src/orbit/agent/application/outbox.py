@@ -5,7 +5,7 @@ from typing import Literal, Protocol
 from orbit.agent.application.content_trace import FindAgent, find_no_agent, record_event
 from orbit.agent.application.log_writer import LogWriter, Overflow
 from orbit.agent.application.ports import EventLog, ReadFailed, StoreFailed
-from orbit.agent.domain.replay import LogPage, PagedRole, can_replay
+from orbit.agent.domain.replay import LogPage, PagedRole, PageLimit, can_replay
 from orbit.agent.domain.storage import StorageSettings, cut_fields
 from orbit.agent.domain.storage_halt import SeqSpan
 from orbit.execution import ignore_change
@@ -23,6 +23,7 @@ from orbit.protocol import (
 from orbit.tracing import NoTelemetry, Telemetry
 
 TRANSCRIPT_LENGTH = 500
+PAGE_BYTES = 4 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -168,12 +169,12 @@ class Outbox:
         self.seqs.catch_up(await self._event_log.latest_seq())
 
     async def transcript(self, session_id: str) -> Transcript:
-        """The session's last :data:`TRANSCRIPT_LENGTH` shown events, logged or still to be; none,
-        with the error saying why, when the log can't be read."""
+        """The session's last :data:`TRANSCRIPT_LENGTH` shown events, logged or still to be, or
+        fewer when they pass :data:`PAGE_BYTES`, the newest always; none, with the error saying
+        why, when the log can't be read."""
+        limit = PageLimit(TRANSCRIPT_LENGTH, PAGE_BYTES)
         try:
-            return Transcript(
-                tuple(await self._writer.read_recent_events(session_id, TRANSCRIPT_LENGTH))
-            )
+            return Transcript(tuple(await self._writer.read_recent_events(session_id, limit)))
         except ReadFailed as error:
             return _unread(error)
 
@@ -182,7 +183,8 @@ class Outbox:
     ) -> HistoryRead:
         """Raises :class:`ReadFailed` when the log can't be read."""
         paged = None if role is None else await self._writer.read_role(session_id, role)
-        page = await self._read_page(self._writer, session_id, before_seq, limit, paged)
+        page_limit = PageLimit(limit, PAGE_BYTES)
+        page = await self._read_page(self._writer, session_id, before_seq, page_limit, paged)
         if page.more:
             return HistoryRead(page.events, "more")
         trimmed = await self._writer.is_trimmed(session_id)
@@ -190,7 +192,11 @@ class Outbox:
 
     @staticmethod
     async def _read_page(
-        writer: LogWriter, session_id: str, before_seq: int, limit: int, role: PagedRole | None
+        writer: LogWriter,
+        session_id: str,
+        before_seq: int,
+        limit: PageLimit,
+        role: PagedRole | None,
     ) -> LogPage:
         page = await writer.read_events_before(session_id, before_seq, limit, role)
         while not page.events and page.resume_seq is not None:

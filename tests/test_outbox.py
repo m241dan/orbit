@@ -1,6 +1,6 @@
 import pytest
 
-from orbit.agent.application.outbox import SEQ_BLOCK, HistoryRead, Outbox, Seqs
+from orbit.agent.application.outbox import PAGE_BYTES, SEQ_BLOCK, HistoryRead, Outbox, Seqs
 from orbit.agent.application.ports import ReadFailed
 from orbit.agent.domain.storage import StorageSettings
 from orbit.protocol import EventEnvelope, Notice, ToolCallFinished, UsageChanged, Welcome
@@ -362,3 +362,32 @@ async def test_a_history_read_reaching_a_trimmed_logs_start_ends_trimmed() -> No
     await outbox.close()
 
     assert read == HistoryRead(logged(5, 6), "trimmed")
+
+
+HUGE = EventEnvelope(
+    seq=4, session="a", payload=Notice(message="x" * (PAGE_BYTES + PAGE_BYTES // 4))
+)
+
+
+async def test_a_history_read_holds_an_event_past_the_page_size_alone_with_more() -> None:
+    log = FakeStore()
+    log.logged = [*logged(1, 2, 3), HUGE]
+    outbox = outbox_for(Open(), log)
+
+    read = await outbox.history("a", before_seq=5, limit=200)
+    following = await outbox.history("a", before_seq=4, limit=200)
+    await outbox.close()
+
+    assert read == HistoryRead((HUGE,), "more")
+    assert following == HistoryRead(logged(1, 2, 3), "start")
+
+
+async def test_a_transcript_holds_an_event_past_the_page_size_alone() -> None:
+    log = FakeStore()
+    log.logged = [*logged(1, 2, 3), HUGE]
+    outbox = outbox_for(Open(), log)
+
+    transcript = await outbox.transcript("a")
+    await outbox.close()
+
+    assert transcript.events == (HUGE,)

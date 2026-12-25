@@ -9,11 +9,12 @@ from orbit.agent.domain.replay import (
     LogBounds,
     LogPage,
     PagedRole,
+    PageLimit,
     find_paged_role,
     in_order,
     join_page,
     join_paged_roles,
-    latest,
+    keep_newest,
     pending_bounds,
     select_paged_role_events,
     shown,
@@ -108,14 +109,14 @@ class LogWriter:
         if self._task is None:
             self._task = asyncio.create_task(self._run())
 
-    async def read_recent_events(self, session_id: str, limit: int) -> list[EventEnvelope]:
-        """The last ``limit`` events of the session ``session_id`` that frontends show, oldest
-        first, logged or still to be written, each once. Raises :class:`ReadFailed` when the log
-        can't be read."""
+    async def read_recent_events(self, session_id: str, limit: PageLimit) -> list[EventEnvelope]:
+        """The last events of the session ``session_id`` that frontends show, as many as fit
+        ``limit``, oldest first, logged or still to be written, each once. Raises
+        :class:`ReadFailed` when the log can't be read."""
         logged, unwritten = await self._read_around(
             session_id, lambda: self._log.read_recent_events(session_id, limit)
         )
-        return latest(in_order(shown([*logged, *unwritten])), limit)
+        return keep_newest(in_order(shown([*logged, *unwritten])), limit)
 
     async def read_role(self, session_id: str, role: str) -> PagedRole:
         """The role ``role`` of the session ``session_id``, counting what's still to be written.
@@ -126,9 +127,9 @@ class LogWriter:
         return join_paged_roles(logged, find_paged_role(unwritten, role))
 
     async def read_events_before(
-        self, session_id: str, before_seq: int, limit: int, role: PagedRole | None = None
+        self, session_id: str, before_seq: int, limit: PageLimit, role: PagedRole | None = None
     ) -> LogPage:
-        """The page of the last ``limit`` shown events of the session ``session_id`` before
+        """The page of the last shown events within ``limit`` of the session ``session_id`` before
         ``before_seq``, only the ``role``'s when one is given, logged or still to be written, each
         once. Raises :class:`ReadFailed` when the log can't be read."""
         logged, unwritten = await self._read_around(

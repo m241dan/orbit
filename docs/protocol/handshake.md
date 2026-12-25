@@ -102,7 +102,8 @@ control plane's own, `AddWorkspace`, `RemoveWorkspace`, `ListDirectory`, `StartB
    carried; see [Trigger tabs](trigger-tabs.md)), the consultations held for approval
    (`approvals`; see [Consultations](consultations.md)), the agents' calls to MCP tools held for
    approval (`tool_calls`; see [Held tool calls](held-tool-calls.md)) and its `transcript`: the
-   session's last 500 logged events but those of `UNREPLAYED_EVENT_TYPES` (see
+   session's last 500 logged events but those of `UNREPLAYED_EVENT_TYPES`, or fewer when they
+   pass 4 MiB of logged JSON, the newest always kept (see
    [Paging through history](history.md)), oldest first, in the envelopes they were sent in, their
    `seq`s included, and, while the session is halted because a write to
    the store failed, its `storage_halt`: the explanation the halting `ErrorOccurred` carried (see

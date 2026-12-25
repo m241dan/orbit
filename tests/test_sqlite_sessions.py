@@ -4,7 +4,7 @@ from orbit.agent.domain.sessions import SessionRecord, Unreadable
 from orbit.agent.domain.task_rows import TaskRow, TaskRows
 from orbit.agent.external import sqlite_log, sqlite_sessions
 from orbit.protocol import TaskSpec, TaskState, TaskStatus
-from tests.agent_fakes import notice
+from tests.agent_fakes import by_count, notice
 from tests.store_views import record
 
 WORKSPACE = "w1"
@@ -65,4 +65,4 @@ def test_delete_removes_the_session_its_tasks_and_its_log(connection: sqlite3.Co
     sqlite_sessions.delete(connection, WORKSPACE, "abc")
     assert sqlite_sessions.load(connection, WORKSPACE, "abc") == Unreadable("it isn't saved")
     assert connection.execute("SELECT count(*) FROM session_tasks").fetchone() == (0,)
-    assert sqlite_log.read_recent_events(connection, WORKSPACE, "abc", 10) == []
+    assert sqlite_log.read_recent_events(connection, WORKSPACE, "abc", by_count(10)) == []

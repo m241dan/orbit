@@ -12,7 +12,7 @@ from orbit.agent.external.sqlite_schema import open_database
 from orbit.agent.external.sqlite_store import THREAD_PREFIX, SqliteStore, WorkspaceStore
 from orbit.agent.external.workspace_registry import WorkspaceRegistry
 from orbit.protocol import EventEnvelope, Notice, encode
-from tests.agent_fakes import notice
+from tests.agent_fakes import by_count, notice
 
 
 class OwnView(WorkspaceStore):
@@ -48,7 +48,7 @@ async def workspace_id_of(state: Path, workspace: Path | str) -> str:
 async def logged(state: Path, workspace: Path | str) -> list[EventEnvelope]:
     store = await open_view(state, workspace)
     try:
-        return await store.read_recent_events("s1", 100)
+        return await store.read_recent_events("s1", by_count(100))
     finally:
         await store.close()
 

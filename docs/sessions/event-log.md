@@ -12,13 +12,16 @@ covers:
 # The conversation a session keeps
 
 Every event of a session's conversation is kept in the store too, as its event log. The
-conversation shows where the session left off: at startup, its last 500 events, your prompts, the
+conversation shows where the session left off: at startup, its last 500 events, or fewer when
+they pass 4 MiB, the newest always kept, your prompts, the
 planner's turns and the agents' runs under their tabs as they were shown live, and the
 conversation carries on from there. Switching to another session shows that session's
-conversation in place of the one you left, its last 500 events likewise.
+conversation in place of the one you left, its last 500 events, or as many as fit in 4 MiB,
+likewise.
 
 Moving up past its first entry, with the conversation activated, pages back through earlier
-events, up to 200 at a time, to the session's start, or, once its log was trimmed (see
+events, up to 200 at a time and 4 MiB a page (see
+[Paging through history](../protocol/history.md)), to the session's start, or, once its log was trimmed (see
 `session_log_mb` under [How much the store keeps](../storage/storage-settings.md)), to
 the line "Older events were removed (session_log_mb)".
 

@@ -1,9 +1,17 @@
 import json
 import sqlite3
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 
-from orbit.agent.domain.replay import ROLE_NAMING_FIELDS, LogBounds, LogPage, PagedRole
+from orbit.agent.domain.replay import (
+    ROLE_NAMING_FIELDS,
+    LogBounds,
+    LogPage,
+    Newest,
+    PagedRole,
+    PageLimit,
+    take_newest,
+)
 from orbit.agent.external.sqlite_schema import transaction
 from orbit.agent.external.task_versions import (
     LogKey,
@@ -23,6 +31,7 @@ from orbit.protocol import (
 )
 
 type JsonRow = tuple[int, str]
+type SizedRow = tuple[int, str, int]
 
 _UNREPLAYED_TYPES = tuple(sorted(UNREPLAYED_EVENT_TYPES))
 _SHOWN = f"type NOT IN ({', '.join('?' * len(_UNREPLAYED_TYPES))})"
@@ -68,17 +77,17 @@ ROLE_SCAN_ROWS = 2_000
 _SCANNED = """FROM events WHERE workspace_id = ?1 AND session_id = ?2 AND seq < ?4
     ORDER BY seq DESC LIMIT ?5"""
 
-_RECENT = f"""SELECT seq, json FROM events WHERE workspace_id = ? AND session_id = ? AND {_SHOWN}
-    ORDER BY seq DESC LIMIT ?"""
+_RECENT = f"""SELECT seq, json, size FROM events WHERE workspace_id = ? AND session_id = ?
+    AND {_SHOWN} ORDER BY seq DESC LIMIT ?"""
 
-_SHOWN_BEFORE = f"""SELECT seq, json FROM events WHERE workspace_id = ? AND session_id = ?
+_SHOWN_BEFORE = f"""SELECT seq, json, size FROM events WHERE workspace_id = ? AND session_id = ?
     AND seq < ? AND {_SHOWN} ORDER BY seq DESC LIMIT ?"""
 
 
 @dataclass(frozen=True)
 class PageAsked:
     before_seq: int
-    limit: int
+    limit: PageLimit
     role: PagedRole | None = None
 
 
@@ -96,12 +105,16 @@ def max_seq(connection: sqlite3.Connection) -> int:
     return int(seq)
 
 
-def _json_rows(cursor: sqlite3.Cursor) -> list[JsonRow]:
-    return [(int(seq), str(text)) for seq, text in cursor]
+def _read_sized_rows(cursor: sqlite3.Cursor) -> Iterator[SizedRow]:
+    return ((int(seq), str(text), int(size)) for seq, text, size in cursor)
 
 
-def _decoded(rows: Sequence[JsonRow]) -> list[EventEnvelope]:
-    decoded = [_decode(seq, text) for seq, text in reversed(rows)]
+def _take_rows(cursor: sqlite3.Cursor, limit: PageLimit) -> Newest[SizedRow]:
+    return take_newest(_read_sized_rows(cursor), lambda row: row[2], limit)
+
+
+def _decoded(rows: Sequence[JsonRow | SizedRow]) -> list[EventEnvelope]:
+    decoded = [_decode(row[0], row[1]) for row in reversed(rows)]
     return [envelope for envelope in decoded if envelope is not None]
 
 
@@ -173,21 +186,21 @@ def _list_versions(
 
 
 def read_recent_events(
-    connection: sqlite3.Connection, workspace: str, session_id: str, limit: int
+    connection: sqlite3.Connection, workspace: str, session_id: str, limit: PageLimit
 ) -> list[EventEnvelope]:
-    """The session ``session_id``'s last ``limit`` events of the types frontends show, oldest first,
-    but for those of types this orbit doesn't know."""
+    """The session ``session_id``'s last events of the types frontends show within ``limit``,
+    oldest first, but for those of types this orbit doesn't know."""
     rows = connection.execute(
         _RECENT,
-        (workspace, session_id, *_UNREPLAYED_TYPES, limit),
+        (workspace, session_id, *_UNREPLAYED_TYPES, limit.count + 1),
     )
-    return _decoded(_json_rows(rows))
+    return _decoded(_take_rows(rows, limit).kept)
 
 
 def read_events_before(
     connection: sqlite3.Connection, workspace: str, session_id: str, page: PageAsked
 ) -> LogPage:
-    """The page of the session ``session_id``'s last ``page.limit`` events before
+    """The page of the session ``session_id``'s last events within ``page.limit`` before
     ``page.before_seq`` of the types frontends show, oldest first, but for those of types this orbit
     doesn't know; only ``page.role``'s when it names one, read from no more than
     :data:`ROLE_SCAN_ROWS` rows."""
@@ -201,9 +214,9 @@ def _read_shown_before(
 ) -> LogPage:
     rows = connection.execute(
         _SHOWN_BEFORE,
-        (workspace, session_id, page.before_seq, *_UNREPLAYED_TYPES, page.limit + 1),
+        (workspace, session_id, page.before_seq, *_UNREPLAYED_TYPES, page.limit.count + 1),
     )
-    return _page(_json_rows(rows), page.limit, None)
+    return _page(_take_rows(rows, page.limit), None)
 
 
 def _read_role_before(
@@ -217,30 +230,30 @@ def _read_role_before(
         return LogPage(())
     scanned = (workspace, session_id, role.name, page.before_seq, ROLE_SCAN_ROWS)
     rows = connection.execute(
-        f"""WITH scanned AS (SELECT seq, type, json {_SCANNED}) SELECT seq, json FROM scanned
-        WHERE {_OF_ROLE} AND {_SHOWN} ORDER BY seq DESC LIMIT ?""",
+        f"""WITH scanned AS (SELECT seq, type, json, size {_SCANNED})
+        SELECT seq, json, size FROM scanned WHERE {_OF_ROLE} AND {_SHOWN}
+        ORDER BY seq DESC LIMIT ?""",
         (
             *scanned,
             json.dumps(sorted(role.agent_ids)),
             *_OF_ROLE_TYPES,
             *_UNREPLAYED_TYPES,
-            page.limit + 1,
+            page.limit.count + 1,
         ),
     )
-    json_rows = _json_rows(rows)
-    if len(json_rows) > page.limit:
-        return _page(json_rows, page.limit, None)
+    newest = _take_rows(rows, page.limit)
+    if newest.more:
+        return _page(newest, None)
     (count, oldest) = connection.execute(
         f"SELECT count(*), min(seq) FROM (SELECT seq {_SCANNED})", scanned
     ).fetchone()
     unread = count == ROLE_SCAN_ROWS and oldest > role.first_seq
-    return _page(json_rows, page.limit, oldest if unread else None)
+    return _page(newest, oldest if unread else None)
 
 
-def _page(rows: Sequence[JsonRow], limit: int, resume_seq: int | None) -> LogPage:
-    kept = rows[:limit]
-    resume = kept[-1][0] if len(rows) > limit else resume_seq
-    return LogPage(tuple(_decoded(kept)), resume)
+def _page(newest: Newest[SizedRow], resume_seq: int | None) -> LogPage:
+    resume = newest.kept[-1][0] if newest.more else resume_seq
+    return LogPage(tuple(_decoded(newest.kept)), resume)
 
 
 def read_role(

@@ -10,10 +10,20 @@ covers:
 
 # Paging through history
 
-The Snapshot's transcript holds a session's last 500 events (see [The handshake](handshake.md));
-`History` reads further back. `History(session, before_seq, limit)` asks for the session's logged
-events before `before_seq`, such as the oldest `seq` the frontend shows: the latest `limit` of
-them, 200 unless given, and from 1 to 500. The backend answers with a `HistoryPage` and then
+The Snapshot's transcript holds a session's last 500 events, or fewer when they pass 4 MiB (see
+[The handshake](handshake.md)); `History` reads further back. `History(session, before_seq,
+limit)` asks for the session's logged events before `before_seq`, such as the oldest `seq` the
+frontend shows: the latest `limit` of them, 200 unless given, and from 1 to 500, or as many of
+them as fit in 4 MiB of logged JSON, whichever is fewer, but always at least one. An event's size
+is its logged JSON, the `events.size` column, or for one not yet written the UTF-8 length of its
+encoded envelope, which is what that column will hold. Reading newest first, a page stops before
+the event that would take it past `PAGE_BYTES` (4 × 1024 × 1024 bytes, in
+`orbit.agent.application.outbox`), keeping one that reaches it exactly, so an event larger than
+that comes back alone on a page of its own. A page cut by size says `more`, to ask again before
+its oldest event, as one cut by `limit` does; a role's page likewise. The rule is written once,
+as `take_newest` in `orbit.agent.domain.replay`, over the events' sizes newest first, and the
+SQLite log stops reading rows at the first it doesn't keep rather than loading the page and
+cutting it. The backend answers with a `HistoryPage` and then
 `CommandAccepted`. The page holds the `session`, its `events`, oldest first, in the envelopes
 they were sent in, and `more`, whether older events remain, to ask for with the oldest `seq` of
 this page; `trimmed`, on the page with no more before it, says whether older events were removed
@@ -26,7 +36,7 @@ naming the database and the error, so the frontend can ask again. Neither the tr
 `HIDDEN_EVENT_TYPES` such as `ReasoningMessage`, derived from `HiddenEvent` in `orbit.protocol`
 where both frontends and the backend read it, nor the changes of state a Snapshot holds the outcome
 of, `TaskListChanged`, `TasksChanged`, `TaskChanged`, `VerificationChanged` and `BusyChanged`; together they are
-`UNREPLAYED_EVENT_TYPES`. None counts against its limit, and `more` is false when only such events
+`UNREPLAYED_EVENT_TYPES`. None counts against its limit or its size, and `more` is false when only such events
 remain earlier. A frontend catching up after a lost link still gets every one it missed.
 
 The page's `tasks` are those its `TaskStarted` events start, whole, as the session's list has them
