@@ -244,10 +244,18 @@ it asks the runner for the id each of the three tags names
 (`podman image inspect --format '{{.Id}}'`, none on a first load), and once all three have loaded
 it removes, with `podman-compose exec -T runner podman rmi`, each old id the tag no longer names,
 so the runner's storage doesn't grow with each rebuild. An old image a container still uses fails
-its `rmi` and stays, and the script carries on; a load that fails stops it before any removal. It
-never runs `podman image prune`: the habitat images and slice bases the runner builds are
-untagged, so a prune would remove every one no container is running, and the next task on that
-habitat would fail until it was rebuilt. Last, it removes from the host the images earlier
+its `rmi` and stays, and the script carries on; a load that fails stops it before any removal.
+Then it prunes the runner of the older images earlier runs left behind, with
+`podman-compose exec -T runner podman image prune --force --filter label=io.orbit.stack=true --filter label!=orbit.runner --filter until=24h`:
+Podman ANDs the filters, so it removes only untagged images (there's no `--all`) that carry
+orbit's label, lack `orbit.runner`, are over a day old and that no container uses. It can never
+remove an image the runner built, a habitat, a slice or a base: the habitat images and slice
+bases are untagged too, but every build the runner runs labels its image
+`orbit.runner=<runner id>`, so each one carries `orbit.runner`, even when a project's Dockerfile
+builds `FROM localhost/orbit:latest` and so inherits `io.orbit.stack`, and the next task on that
+habitat finds it. A runner prune that fails says
+`Couldn't remove orbit's older images from the runner; carrying on.` and the script goes on.
+Last, it removes from the host the images earlier
 rebuilds left untagged: with `podman image prune`, only those the Containerfile labels
 `io.orbit.stack=true`, over a day old and that no container uses, so another project's images
 stay and the next build finds the layers of the last. A prune that fails is said and changes

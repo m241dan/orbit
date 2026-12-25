@@ -1480,6 +1480,16 @@ def test_build_build_arguments_never_gives_a_privileged_argument_for_an_accepted
     assert _FORBIDDEN_BUILD_ARGUMENTS.isdisjoint(arguments)
 
 
+@_PROPERTY_SETTINGS
+@given(spec=_BUILDS, runner_id=_WORDS)
+def test_build_build_arguments_labels_every_build_with_its_runner(
+    spec: BuildSpec, runner_id: str
+) -> None:
+    arguments = build_build_arguments(spec, runner_id, spec.context, spec.dockerfile, "/tmp/id")
+
+    assert arguments[arguments.index("--label") + 1] == f"{RUNNER_LABEL}={runner_id}"
+
+
 @pytest.mark.parametrize(
     ("habitat", "tools"),
     [

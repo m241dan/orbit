@@ -1628,12 +1628,24 @@ def removals(run: LoadRun) -> list[str]:
 
 
 PRUNE = "podman image prune --force --filter label=io.orbit.stack=true --filter until=24h"
+RUNNER_PRUNE = (
+    "podman-compose exec -T runner podman image prune --force"
+    " --filter label=io.orbit.stack=true --filter label!=orbit.runner --filter until=24h"
+)
 
 
 def test_load_images_carries_on_when_the_prune_fails(tmp_path: Path) -> None:
-    run = run_load_images(tmp_path, failing="image prune")
+    run = run_load_images(tmp_path, failing=PRUNE.removeprefix("podman "))
     assert run.status == 0, run.output
-    assert "Couldn't remove orbit's older images" in run.output
+    assert "Couldn't remove orbit's older images;" in run.output
+    assert select_commands(run, "prune") == [RUNNER_PRUNE, PRUNE]
+
+
+def test_load_images_carries_on_when_the_runners_prune_fails(tmp_path: Path) -> None:
+    run = run_load_images(tmp_path, failing="runner podman image prune")
+    assert run.status == 0, run.output
+    assert "Couldn't remove orbit's older images from the runner; carrying on." in run.output
+    assert run.commands[-1] == PRUNE
 
 
 def test_the_images_each_rebuild_replaces_are_labelled_for_the_prune() -> None:
@@ -1642,7 +1654,7 @@ def test_the_images_each_rebuild_replaces_are_labelled_for_the_prune() -> None:
     assert labelled == ["orbit-bundle", "orbit-runner", "web-assets", "web", ""]
 
 
-def test_load_images_removes_what_the_loads_replaced_pruning_only_the_hosts_old_orbit_images(
+def test_load_images_removes_what_the_loads_replaced_then_prunes_orbits_old_images_runner_and_host(
     tmp_path: Path,
 ) -> None:
     run = run_load_images(tmp_path, before=OLD_IDS, after=NEW_IDS)
@@ -1652,7 +1664,8 @@ def test_load_images_removes_what_the_loads_replaced_pruning_only_the_hosts_old_
     ]
     last_load = len(run.commands) - run.commands[::-1].index(LOAD)
     assert run.commands.index(removals(run)[0]) >= last_load
-    assert select_commands(run, "prune") == [PRUNE]
+    assert select_commands(run, "prune") == [RUNNER_PRUNE, PRUNE]
+    assert run.commands.index(RUNNER_PRUNE) > run.commands.index(removals(run)[-1])
     assert run.commands[-1] == PRUNE
     assert select_commands(run, "image inspect") == [
         f"podman-compose exec -T runner podman image inspect --format {{{{.Id}}}} {image}"
