@@ -9,7 +9,7 @@ from functools import partial
 from itertools import groupby
 from operator import itemgetter
 from pathlib import Path, PurePosixPath
-from typing import assert_never
+from typing import TypeIs, assert_never
 
 import grimp
 from grimp.exceptions import GrimpException
@@ -24,6 +24,8 @@ ROOT = Path(__file__).parent.parent
 PACKAGES = ("orbit", "tests")
 CHANGED_SINCE = "ORBIT_CHANGED_SINCE"
 SPAWN_MARK = "sys.executable"
+READS = "READS"
+READS_REFUSAL = f"{READS} isn't a non-empty list of string literals"
 
 
 @dataclass(frozen=True)
@@ -42,6 +44,14 @@ class TestTree:
     spawners: frozenset[str]
     driver_imports: frozenset[str]
     plugins: frozenset[str]
+
+
+@dataclass(frozen=True)
+class InvalidReads:
+    reason: str
+
+
+type Reads = tuple[str, ...] | InvalidReads
 
 
 @dataclass(frozen=True)
@@ -115,7 +125,45 @@ def is_python_source(path: str) -> bool:
 
 
 def is_read(path: str, globs: Iterable[str]) -> bool:
-    return any(PurePosixPath(path).full_match(glob) for glob in globs)
+    return any(is_matched(path, glob) for glob in globs)
+
+
+def is_matched(path: str, glob: str) -> bool:
+    return PurePosixPath(path).full_match(glob)
+
+
+def read_reads(source: str) -> Reads | None:
+    return find_reads(ast.parse(source))
+
+
+def find_reads(tree: ast.Module) -> Reads | None:
+    values = [statement.value for statement in tree.body if is_reads_assignment(statement)]
+    value = next((value for value in reversed(values) if value is not None), None)
+    return None if value is None else check_reads(value)
+
+
+def is_reads_assignment(statement: ast.stmt) -> TypeIs[ast.Assign | ast.AnnAssign]:
+    match statement:
+        case ast.Assign(targets=targets):
+            return any(isinstance(target, ast.Name) and target.id == READS for target in targets)
+        case ast.AnnAssign(target=ast.Name(id=name)):
+            return name == READS
+        case _:
+            return False
+
+
+def check_reads(value: ast.expr) -> Reads:
+    elements = value.elts if isinstance(value, ast.List) else []
+    globs = tuple(glob for element in elements if (glob := find_string(element)) is not None)
+    return globs if globs and len(globs) == len(elements) else InvalidReads(READS_REFUSAL)
+
+
+def find_string(element: ast.expr) -> str | None:
+    match element:
+        case ast.Constant(value=str(value)):
+            return value
+        case _:
+            return None
 
 
 def list_ancestors(module: str) -> tuple[str, ...]:
@@ -448,8 +496,15 @@ def read_source(file: Path, module: str) -> Source:
     return Source(
         text=text,
         imports=frozenset(name for name in list_imports(tree, package) if is_project_module(name)),
-        reads=read_strings(tree, "READS") if module.split(".")[0] == "tests" else (),
+        reads=read_test_reads(tree) if module.split(".")[0] == "tests" else (),
     )
+
+
+def read_test_reads(tree: ast.Module) -> tuple[str, ...]:
+    reads = find_reads(tree)
+    if isinstance(reads, InvalidReads):
+        raise ValueError(reads.reason)
+    return reads or ()
 
 
 def parse_file(file: Path) -> ast.Module:

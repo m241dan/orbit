@@ -116,7 +116,10 @@ out would let a change to that file skip the tests that read it. A contract in
 `tests/test_contracts.py` holds every `.py` under `tests/` to it: a module whose source builds a
 path above `tests/` from `Path(__file__)` (`.parent.parent`, or `.parents[1]` and beyond, with or
 without `.resolve()`) must assign `READS` a non-empty list of string literals, which the picking
-reads without running the module; each glob's first segment must be literal, with no `*`, `?` or
+reads without running the module. The contract and the picker read it with one function,
+`tools/affected_tests.py`'s `read_reads` (or `find_reads` on a parsed module): the last
+module-level assignment, plain or annotated, wins, and anything but a non-empty list of string
+literals is refused, which makes a narrowed run fall back to the full suite. Each glob's first segment must be literal, with no `*`, `?` or
 `[`, so no glob names every path; and each glob must match a file `git ls-files` lists, so a stale
 or mistyped one fails, naming the module and the glob. `READS` names only files a module reads
 for their contents: `tests/test_config_file.py` lists every tracked file's name with `git

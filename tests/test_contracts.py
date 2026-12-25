@@ -18,6 +18,7 @@ from typing import Any, Literal, TypeIs
 import pytest
 
 import orbit
+from tools.affected_tests import InvalidReads, find_reads, is_matched
 
 TESTS = Path(__file__).parent
 PYPROJECT = TESTS.parent / "pyproject.toml"
@@ -150,55 +151,26 @@ def _builds_above_tests(tree: ast.Module) -> bool:
     return any(level is not None and level >= ABOVE_TESTS for level in levels)
 
 
-def _assigns_reads(statement: ast.stmt) -> TypeIs[ast.Assign | ast.AnnAssign]:
-    targets = (
-        statement.targets
-        if isinstance(statement, ast.Assign)
-        else [statement.target]
-        if isinstance(statement, ast.AnnAssign)
-        else []
-    )
-    return any(isinstance(target, ast.Name) and target.id == "READS" for target in targets)
-
-
-def _reads_value(tree: ast.Module) -> ast.expr | None:
-    values = [statement.value for statement in tree.body if _assigns_reads(statement)]
-    return next((value for value in reversed(values) if value is not None), None)
-
-
-def _string_literal(element: ast.expr) -> str | None:
-    if isinstance(element, ast.Constant) and isinstance(element.value, str):
-        return element.value
-    return None
-
-
-def _literal_strings(value: ast.expr) -> list[str] | None:
-    elements = value.elts if isinstance(value, ast.List) else []
-    strings = [string for element in elements if (string := _string_literal(element)) is not None]
-    return strings if strings and len(strings) == len(elements) else None
-
-
 def _glob_problems(glob: str, tracked: Sequence[PurePosixPath]) -> list[str]:
     first = glob.split("/", 1)[0]
     wild = [f"READS glob {glob!r} starts with a wildcard"] if WILDCARDS & set(first) else []
-    is_matched = any(path.full_match(glob) for path in tracked)
-    stale = [] if is_matched else [f"READS glob {glob!r} matches no tracked file"]
+    is_found = any(is_matched(path.as_posix(), glob) for path in tracked)
+    stale = [] if is_found else [f"READS glob {glob!r} matches no tracked file"]
     return wild + stale
 
 
 def _reads_problems(source: str, tracked: Sequence[PurePosixPath]) -> list[str]:
     tree = _parse_marked(source, READS_MARK)
-    value = _reads_value(tree)
-    if value is None:
+    reads = find_reads(tree)
+    if reads is None:
         return (
             ["builds a path above tests/ from Path(__file__) but declares no READS"]
             if _builds_above_tests(tree)
             else []
         )
-    globs = _literal_strings(value)
-    if globs is None:
-        return ["READS isn't a non-empty list of string literals"]
-    return [problem for glob in globs for problem in _glob_problems(glob, tracked)]
+    if isinstance(reads, InvalidReads):
+        return [reads.reason]
+    return [problem for glob in reads for problem in _glob_problems(glob, tracked)]
 
 
 def _tracked_files() -> tuple[PurePosixPath, ...]:

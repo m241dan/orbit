@@ -10,6 +10,7 @@ from tools.affected_tests import (
     CHANGED_SINCE,
     ROOT,
     Changes,
+    InvalidReads,
     PickedTest,
     RunAll,
     RunNone,
@@ -19,6 +20,7 @@ from tools.affected_tests import (
     main,
     module_for_path,
     pick_tests,
+    read_reads,
     read_tree,
     run_in,
     run_selection,
@@ -26,6 +28,8 @@ from tools.affected_tests import (
 )
 
 READS = ["skills/driving-orbit/scripts/drive.py"]
+
+READS_REFUSAL = "READS isn't a non-empty list of string literals"
 
 FULL_RUN = [sys.executable, "-m", "pytest", "--cov", "--cov-fail-under=100"]
 
@@ -470,7 +474,12 @@ def test_a_small_project_s_tree_has_its_tests_reads_spawners_driver_and_plugins(
     ("name", "text", "error"),
     [
         ("src/orbit/kept.py", "def (:\n", "couldn't read the imports: invalid syntax"),
-        ("tests/helper.py", "READS = [1]\n", "couldn't read the imports: READS isn't a list"),
+        ("tests/helper.py", "READS = [1]\n", f"couldn't read the imports: {READS_REFUSAL}"),
+        (
+            "tests/conftest.py",
+            "pytest_plugins = [1]\n",
+            "couldn't read the imports: pytest_plugins isn't a list of strings",
+        ),
     ],
 )
 def test_a_source_that_can_t_be_read_runs_the_full_suite(
@@ -482,6 +491,42 @@ def test_a_source_that_can_t_be_read_runs_the_full_suite(
     assert main({CHANGED_SINCE: tree_id}, project, run) == 0
     assert capsys.readouterr().out.startswith(f"Full suite: {error}")
     assert run.commands == [FULL_RUN]
+
+
+@pytest.mark.parametrize(
+    ("source", "reads"),
+    [
+        ("READS = ['docs/a.md', 'docs/*.md']\n", ("docs/a.md", "docs/*.md")),
+        ("READS: list[str] = ['docs/a.md']\n", ("docs/a.md",)),
+        ("READS = ['docs/a.md']\nREADS = ['docs/b.md']\n", ("docs/b.md",)),
+        ("READS = ['docs/a.md']\nREADS: list[str]\n", ("docs/a.md",)),
+        ("def f():\n    READS = ['docs/a.md']\n", None),
+        ("OTHER = ['docs/a.md']\n", None),
+        ("READS = ['docs/a.md', NAME]\n", InvalidReads(READS_REFUSAL)),
+        ("READS = []\n", InvalidReads(READS_REFUSAL)),
+        ("READS = ('docs/a.md',)\n", InvalidReads(READS_REFUSAL)),
+        ("READS = [1]\n", InvalidReads(READS_REFUSAL)),
+    ],
+)
+def test_reads_is_the_last_module_level_list_of_string_literals(
+    source: str, reads: tuple[str, ...] | InvalidReads | None
+) -> None:
+    assert read_reads(source) == reads
+
+
+def test_a_module_with_annotated_reads_is_picked_when_a_path_it_reads_changes(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write_files(
+        project,
+        {"tests/test_doc.py": 'READS: list[str] = ["docs/x.md"]\n', "docs/x.md": "old\n"},
+    )
+    tree_id = commit_project(project)
+    write_files(project, {"docs/x.md": "new\n"})
+    run = FakeRun(0)
+    assert main({CHANGED_SINCE: tree_id}, project, run) == 0
+    assert "tests/test_doc.py: reads docs/x.md" in capsys.readouterr().out.splitlines()
+    assert run.commands[0][3] == "tests/test_doc.py"
 
 
 def commit_project(project: Path) -> str:
