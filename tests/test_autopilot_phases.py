@@ -4,8 +4,8 @@ import pytest
 
 from orbit.agent.domain.autopilot import (
     FINISH_GOAL_REFUSAL,
+    MAX_PHASES,
     NO_CARRIED,
-    PHASE_CAP,
     AcceptDrafts,
     AutoDecision,
     AutoState,
@@ -306,16 +306,16 @@ def test_the_finish_goal_refusal_says_who_it_works_for() -> None:
 
 
 def test_the_phase_caps_idle_in_a_row_stops_auto_instead_of_waking() -> None:
-    goal = Goal(finished=12, in_a_row=PHASE_CAP - 1, armed=("1",))
+    goal = Goal(finished=12, in_a_row=MAX_PHASES - 1, armed=("1",))
     decision = decide_idle(goal, [task("1", "completed")])
     assert decision == StopAuto("phase_cap", 13, Goal(finished=13))
 
 
 def test_a_phase_short_of_the_cap_wakes_the_planner() -> None:
-    goal = Goal(finished=12, in_a_row=PHASE_CAP - 2, armed=("1",))
+    goal = Goal(finished=12, in_a_row=MAX_PHASES - 2, armed=("1",))
     decision = decide_idle(goal, [task("1", "completed")])
     assert isinstance(decision, Wake)
-    assert decision.goal == Goal(finished=13, in_a_row=PHASE_CAP - 1, turn="wake_up")
+    assert decision.goal == Goal(finished=13, in_a_row=MAX_PHASES - 1, turn="wake_up")
 
 
 @pytest.mark.parametrize("status", ["gave_up", "unverified", "error", "cancelled"])
@@ -335,7 +335,7 @@ def test_a_phase_whose_tasks_were_all_removed_wakes_the_planner() -> None:
 
 
 def test_a_goal_marked_done_ends_even_if_its_phase_landed_nothing() -> None:
-    goal = Goal(in_a_row=PHASE_CAP - 1, armed=("1",), summary="Built.")
+    goal = Goal(in_a_row=MAX_PHASES - 1, armed=("1",), summary="Built.")
     assert decide_idle(goal, [task("1", "gave_up")]) == EndGoal(1, "Built.")
 
 
@@ -426,4 +426,4 @@ def test_each_stop_notice_names_why(outcome: StopOutcome, phases: int, said: str
 
 
 def test_the_phase_cap_is_ten() -> None:
-    assert PHASE_CAP == 10
+    assert MAX_PHASES == 10

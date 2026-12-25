@@ -21,7 +21,7 @@ from orbit.agent.domain.mcp_proxy import UpstreamTool
 from orbit.agent.domain.refusals import reason
 from orbit.execution.cancelling import stop_all
 
-PAGE_LIMIT = 100
+MAX_TOOL_PAGES = 100
 
 CLOSED = "the connection to it was closed"
 
@@ -53,11 +53,11 @@ class ClientConnection(ABC):
             raise self._explain_stopped()
 
     async def list_tools(self) -> tuple[UpstreamTool, ...]:
-        """The tools the server offers, up to :data:`PAGE_LIMIT` pages of them. Raises
+        """The tools the server offers, up to :data:`MAX_TOOL_PAGES` pages of them. Raises
         :class:`UpstreamFailed` if the server fails, answers with an error, or answers with a
         list that can't be read."""
         try:
-            tools = await self._list_pages(None, PAGE_LIMIT)
+            tools = await self._list_pages(None, MAX_TOOL_PAGES)
         except MCPError as exc:
             raise await self._explain_error(exc, self._await_stopped) from None
         except ValidationError:

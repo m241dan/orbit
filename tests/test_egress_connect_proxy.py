@@ -27,7 +27,7 @@ from orbit.agent.domain.egress import (
     Upstream,
 )
 from orbit.agent.external.egress_proxy import (
-    MAX_HEAD,
+    MAX_REQUEST_HEAD_BYTES,
     AllowFile,
     ProxyNet,
     Streams,
@@ -409,7 +409,7 @@ async def test_a_client_slow_to_finish_its_head_is_refused(tmp_path: Path) -> No
 
 
 async def test_a_head_longer_than_the_limit_is_refused(tmp_path: Path) -> None:
-    header = b"X-Padding: " + b"a" * MAX_HEAD + b"\r\n"
+    header = b"X-Padding: " + b"a" * MAX_REQUEST_HEAD_BYTES + b"\r\n"
     request = f"CONNECT {ALLOWED}:443 HTTP/1.1\r\n".encode() + header + b"\r\n"
     async with proxying(tmp_path, {ALLOWED: [PUBLIC]}) as proxy:
         status, streams = await ask(proxy.port, request)

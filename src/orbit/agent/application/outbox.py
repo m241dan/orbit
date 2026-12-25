@@ -22,8 +22,8 @@ from orbit.protocol import (
 )
 from orbit.tracing import NoTelemetry, Telemetry
 
-TRANSCRIPT_LENGTH = 500
-PAGE_BYTES = 4 * 1024 * 1024
+MAX_TRANSCRIPT_EVENTS = 500
+MAX_HISTORY_PAGE_BYTES = 4 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -169,10 +169,10 @@ class Outbox:
         self.seqs.catch_up(await self._event_log.latest_seq())
 
     async def transcript(self, session_id: str) -> Transcript:
-        """The session's last :data:`TRANSCRIPT_LENGTH` shown events, logged or still to be, or
-        fewer when they pass :data:`PAGE_BYTES`, the newest always; none, with the error saying
-        why, when the log can't be read."""
-        limit = PageLimit(TRANSCRIPT_LENGTH, PAGE_BYTES)
+        """The session's last :data:`MAX_TRANSCRIPT_EVENTS` shown events, logged or still to be,
+        or fewer when they pass :data:`MAX_HISTORY_PAGE_BYTES`, the newest always; none, with the
+        error saying why, when the log can't be read."""
+        limit = PageLimit(MAX_TRANSCRIPT_EVENTS, MAX_HISTORY_PAGE_BYTES)
         try:
             return Transcript(tuple(await self._writer.read_recent_events(session_id, limit)))
         except ReadFailed as error:
@@ -183,7 +183,7 @@ class Outbox:
     ) -> HistoryRead:
         """Raises :class:`ReadFailed` when the log can't be read."""
         paged = None if role is None else await self._writer.read_role(session_id, role)
-        page_limit = PageLimit(limit, PAGE_BYTES)
+        page_limit = PageLimit(limit, MAX_HISTORY_PAGE_BYTES)
         page = await self._read_page(self._writer, session_id, before_seq, page_limit, paged)
         if page.more:
             return HistoryRead(page.events, "more")

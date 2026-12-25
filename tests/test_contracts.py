@@ -2623,3 +2623,85 @@ def test_hand_written_refusals_are_found_however_they_are_written() -> None:
         "    print('raise typer.Exit(2)')\n"
     )
     assert _hand_written_refusals(source) == [2, 3, 4]
+
+
+CAP_SUFFIX = re.compile(r"^_?[A-Z][A-Z0-9_]*_(?:LIMIT|LENGTH|CAP)$")
+CAP_SUFFIX_MARK = re.compile(r"_(?:LIMIT|LENGTH|CAP)\b")
+NON_CAP_NAMES = frozenset(
+    {"SHORT_COMMIT_LENGTH", "DIGEST_LENGTH", "HASH_LENGTH", "NETWORK_PREFIX_LENGTH"}
+)
+
+
+def _is_integer_expression(node: ast.expr) -> bool:
+    match node:
+        case ast.Constant(value=value):
+            return type(value) is int
+        case ast.BinOp(left=left, right=right):
+            return _is_integer_expression(left) and _is_integer_expression(right)
+        case ast.UnaryOp(operand=operand):
+            return _is_integer_expression(operand)
+        case _:
+            return False
+
+
+def _assigned_values(statement: ast.stmt) -> list[tuple[str, ast.expr]]:
+    match statement:
+        case ast.Assign(targets=targets, value=value):
+            return [(target.id, value) for target in targets if isinstance(target, ast.Name)]
+        case ast.AnnAssign(target=ast.Name(id=name), value=ast.expr() as value):
+            return [(name, value)]
+        case _:
+            return []
+
+
+def _old_style_caps(source: str) -> list[str]:
+    return [
+        name
+        for statement in _parse_marked(source, CAP_SUFFIX_MARK).body
+        for name, value in _assigned_values(statement)
+        if CAP_SUFFIX.match(name) and name not in NON_CAP_NAMES and _is_integer_expression(value)
+    ]
+
+
+def test_no_source_module_names_a_cap_by_limit_length_or_cap() -> None:
+    caps = [
+        f"{path.relative_to(ROOT)}:{name}"
+        for path in sorted(SOURCE.rglob("*.py"))
+        for name in _old_style_caps(path.read_text())
+    ]
+    assert not caps, (
+        f"{', '.join(caps)} name a cap by its kind; call it MAX_<thing>_<unit>, such as "
+        "MAX_REPORT_BODY_BYTES, or MAX_<things> for a count"
+    )
+
+
+def test_old_style_caps_are_found_however_they_are_written() -> None:
+    source = (
+        "FOO_LIMIT = 10\n"
+        "BAR_LENGTH: int = 4 * 1024\n"
+        "BAZ_CAP = -1\n"
+        "A_LIMIT = B_LIMIT = 2\n"
+        "_PRIVATE_LIMIT = 5\n"
+    )
+    assert _old_style_caps(source) == [
+        "FOO_LIMIT",
+        "BAR_LENGTH",
+        "BAZ_CAP",
+        "A_LIMIT",
+        "B_LIMIT",
+        "_PRIVATE_LIMIT",
+    ]
+
+
+def test_non_caps_named_like_caps_are_not_reported() -> None:
+    source = (
+        "SHORT_COMMIT_LENGTH = 7\n"
+        "PAUSED_FOR_USAGE_LIMIT = 'usage_limit'\n"
+        "FLAG_CAP = True\n"
+        "_LIMIT = re.compile('x')\n"
+        "SIZE_LIMIT = compute()\n"
+        "MAX_THING_BYTES = 10\n"
+        "def f():\n"
+        "    LOCAL_LIMIT = 3\n"
+    )
+    assert _old_style_caps(source) == []

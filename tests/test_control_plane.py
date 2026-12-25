@@ -264,7 +264,7 @@ async def test_an_event_over_the_limit_closes_the_websocket() -> None:
 async def test_a_frontend_too_far_behind_is_closed_saying_so(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(connection_module, "QUEUE_LIMIT", 1)
+    monkeypatch.setattr(connection_module, "MAX_QUEUED_EVENTS", 1)
     async with serving() as url, frontend(url) as websocket:
         await say(websocket, "hello", Hello(client="tests", protocol_version=PROTOCOL_VERSION))
         assert await closed(websocket) == (POLICY_VIOLATION, "too far behind")

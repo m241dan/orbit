@@ -270,7 +270,7 @@ class AgentHost(Protocol):
     async def stop(self) -> None: ...
 
 
-ASYNCIO_STREAM_LIMIT = 64 * 1024
+MAX_STREAM_BUFFER_BYTES = 64 * 1024
 
 
 @dataclass(frozen=True)
@@ -284,7 +284,7 @@ class SpawnOptions:
     stdin: int | None = None
     stdout: int | None = None
     stderr: int | None = None
-    limit: int = ASYNCIO_STREAM_LIMIT
+    limit: int = MAX_STREAM_BUFFER_BYTES
 
 
 class ProcessInput(Protocol):
@@ -386,7 +386,7 @@ class HabitatRuntime(Protocol):
         command: Sequence[str],
         cwd: str,
         env: Mapping[str, str],
-        limit: int = ASYNCIO_STREAM_LIMIT,
+        limit: int = MAX_STREAM_BUFFER_BYTES,
     ) -> AbstractAsyncContextManager[RunningProcess]:
         """``command`` running in the container, its stdin, stdout and stderr piped; leaving the
         block kills it if it still runs. Raises :class:`RuntimeFailed` when the runtime doesn't

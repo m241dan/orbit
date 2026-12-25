@@ -9,7 +9,7 @@ from orbit.agent.external.processes import start_failure
 from orbit.execution.cancelling import stop
 from orbit.protocol import Event, TurnFinished
 
-LINE_LIMIT = 64 * 1024 * 1024
+MAX_TURN_LINE_BYTES = 64 * 1024 * 1024
 STDERR_TAIL = 64 * 1024
 SECRET_OTLP_HEADER_VARIABLES = (
     "OTEL_EXPORTER_OTLP_HEADERS",
@@ -91,7 +91,7 @@ async def started(
                     stdin=stdin,
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.PIPE,
-                    limit=LINE_LIMIT,
+                    limit=MAX_TURN_LINE_BYTES,
                 ),
             )
         )

@@ -313,7 +313,7 @@ async def test_lines_that_arent_messages_are_passed_over(tmp_path: Path) -> None
 async def test_only_so_many_pages_of_tools_are_read(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(mcp_client, "PAGE_LIMIT", 2)
+    monkeypatch.setattr(mcp_client, "MAX_TOOL_PAGES", 2)
     session = await open_stand_in(stand_in(), tmp_path)
     try:
         assert await session.list_tools() == STAND_IN_TOOLS[:4]

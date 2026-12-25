@@ -27,7 +27,7 @@ from orbit.protocol import (
 )
 from orbit.tracing import NoSpan, Span
 
-QUEUE_LIMIT = 10_000
+MAX_QUEUED_EVENTS = 10_000
 
 TOO_FAR_BEHIND = "too far behind"
 
@@ -199,15 +199,15 @@ class ConnectionParts:
 
 class SessionConnection:
     """A frontend's connection to the control plane, from ``parts``. Its stream holds at most
-    :data:`QUEUE_LIMIT` events unread; one more closes the connection as :data:`TOO_FAR_BEHIND`,
-    and the session and its other connections carry on."""
+    :data:`MAX_QUEUED_EVENTS` events unread; one more closes the connection as
+    :data:`TOO_FAR_BEHIND`, and the session and its other connections carry on."""
 
     def __init__(self, parts: ConnectionParts) -> None:
         self._answer = parts.answer
         self._convert = parts.convert
         self._place = parts.place
         self._handshake = Handshake(parts.handshake, self._greet, self.receive)
-        self._queue: asyncio.Queue[EventEnvelope] = asyncio.Queue(QUEUE_LIMIT)
+        self._queue: asyncio.Queue[EventEnvelope] = asyncio.Queue(MAX_QUEUED_EVENTS)
         self._dropped: ConnectionDropped | None = None
         self._ended = False
         self.attached: SessionRef | None = None
@@ -295,7 +295,7 @@ class SessionConnection:
     def deliver(self, envelope: EventEnvelope) -> None:
         """Queue ``envelope``, a live event of the session, for a listening connection's stream,
         or have the handshake hold it while the frontend is being caught up."""
-        if self._queue.qsize() + self._handshake.held >= QUEUE_LIMIT:
+        if self._queue.qsize() + self._handshake.held >= MAX_QUEUED_EVENTS:
             self._drop()
             return
         self._handshake.deliver(envelope)

@@ -187,7 +187,7 @@ async def test_a_command_before_hello_is_refused_on_that_connection_alone() -> N
 async def test_a_connection_that_falls_too_far_behind_is_closed_and_the_others_carry_on(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(connection_module, "QUEUE_LIMIT", SMALL_LIMIT)
+    monkeypatch.setattr(connection_module, "MAX_QUEUED_EVENTS", SMALL_LIMIT)
     session = host_for()
     stalled = await joined(session, "stalled")
     reading = await joined(session, "reading")
@@ -418,7 +418,7 @@ async def test_events_published_while_finding_a_snapshot_is_needed_follow_welcom
 async def test_a_connection_whose_held_events_overflow_is_closed_as_too_far_behind(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(connection_module, "QUEUE_LIMIT", SMALL_LIMIT)
+    monkeypatch.setattr(connection_module, "MAX_QUEUED_EVENTS", SMALL_LIMIT)
     store = store_logging(*(notice(seq, OPEN) for seq in range(10, 21)))
     live = [Notice(message=str(n)) for n in range(SMALL_LIMIT + 1)]
     while_held: list[tuple[bool, int]] = []

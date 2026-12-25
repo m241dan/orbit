@@ -199,7 +199,7 @@ A goal marked done ends as done even if its last phase landed nothing. Each stop
 far and an empty summary, and nothing is armed, so orbit doesn't wake the planner again by
 itself. Your next message carries on: its turn's drafts are accepted and run and arm the wake-up
 again, the phase count going on from where it was and the count toward the cap starting afresh.
-The cap, `PHASE_CAP`, is in `orbit.agent.domain.autopilot`.
+The cap, `MAX_PHASES`, is in `orbit.agent.domain.autopilot`.
 
 ### Telling you
 

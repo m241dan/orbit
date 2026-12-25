@@ -7,7 +7,7 @@ from typing import Literal
 from pydantic import BaseModel, ValidationError
 
 from orbit.agent.application.ports import (
-    ASYNCIO_STREAM_LIMIT,
+    MAX_STREAM_BUFFER_BYTES,
     ContainerInfo,
     RuntimeFailed,
     StartedContainer,
@@ -70,7 +70,7 @@ END_WAIT = 10
 
 
 class RunnerClient:
-    def __init__(self, socket_path: Path, limit: int = ASYNCIO_STREAM_LIMIT) -> None:
+    def __init__(self, socket_path: Path, limit: int = MAX_STREAM_BUFFER_BYTES) -> None:
         self._socket_path = socket_path
         self._limit = limit
 
@@ -100,7 +100,7 @@ class RunnerClient:
         command: Sequence[str],
         cwd: str,
         env: Mapping[str, str],
-        limit: int = ASYNCIO_STREAM_LIMIT,
+        limit: int = MAX_STREAM_BUFFER_BYTES,
     ) -> AsyncIterator[RunnerProcess]:
         reader, writer = await self._connect()
         try:
@@ -292,7 +292,7 @@ class RunnerProcess:
         reader: asyncio.StreamReader,
         writer: asyncio.StreamWriter,
         socket_path: Path,
-        limit: int = ASYNCIO_STREAM_LIMIT,
+        limit: int = MAX_STREAM_BUFFER_BYTES,
     ) -> None:
         self.stdin = _FrameInput(writer)
         self.stdout, self._stdout_flow = _make_stream(limit)

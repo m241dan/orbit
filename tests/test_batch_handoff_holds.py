@@ -1,7 +1,7 @@
 import itertools
 from datetime import UTC, datetime
 
-from orbit.agent.application.outbox import TRANSCRIPT_LENGTH
+from orbit.agent.application.outbox import MAX_TRANSCRIPT_EVENTS
 from orbit.agent.application.ports import Merge, ReadFailed
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.merge_holds import Hold
@@ -243,7 +243,7 @@ async def test_a_hub_task_whose_landing_failed_while_the_runner_was_down_counts_
 
 async def test_a_hub_task_whose_failed_landing_is_older_than_the_transcript_counts_failed() -> None:
     conflicted = DONE.model_copy(update={"merge": "conflict"})
-    later = [Notice(message=f"Note {each}.") for each in range(TRANSCRIPT_LENGTH)]
+    later = [Notice(message=f"Note {each}.") for each in range(MAX_TRANSCRIPT_EVENTS)]
     running = handing_off(saved_hub(conflicted, UNLANDED, *later))
 
     await running.begin()
@@ -255,7 +255,7 @@ async def test_a_hub_task_whose_failed_landing_is_older_than_the_transcript_coun
 
 async def test_a_hub_task_whose_work_was_left_rebased_off_the_base_counts_failed() -> None:
     rebased = DONE.model_copy(update={"merge": "rebased"})
-    later = [Notice(message=f"Note {each}.") for each in range(TRANSCRIPT_LENGTH)]
+    later = [Notice(message=f"Note {each}.") for each in range(MAX_TRANSCRIPT_EVENTS)]
     running = handing_off(saved_hub(rebased, REBASED, *later))
 
     await running.begin()

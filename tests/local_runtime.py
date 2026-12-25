@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from orbit.agent.application.ports import (
-    ASYNCIO_STREAM_LIMIT,
+    MAX_STREAM_BUFFER_BYTES,
     ContainerInfo,
     RunningProcess,
     RuntimeFailed,
@@ -93,7 +93,7 @@ class LocalRuntime:
         command: Sequence[str],
         cwd: str,
         env: Mapping[str, str],
-        limit: int = ASYNCIO_STREAM_LIMIT,
+        limit: int = MAX_STREAM_BUFFER_BYTES,
     ) -> AsyncIterator[RunningProcess]:
         """``command`` running here as the container ``container_id``'s; raises
         :class:`RuntimeFailed` for a container it doesn't hold, and for a command that can't

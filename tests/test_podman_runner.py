@@ -24,7 +24,7 @@ from orbit.agent.domain.runner_rules import (
     BUILD_ATTEMPTS,
     FAILURE_LINES,
     FORWARDED_SIGNALS,
-    HOME_FILES_LIMIT,
+    MAX_HOME_FILES_BYTES,
     RECORD_PID,
     ContainerStart,
     ListAccepted,
@@ -203,7 +203,7 @@ async def test_home_files_over_the_limit_are_refused_without_calling_podman(
     tmp_path: Path,
 ) -> None:
     runner, scenario = make_runner(tmp_path, {"run": {"stdout": "abc123\n"}})
-    spec = replace(make_spec(), home_files={"big": "x" * (HOME_FILES_LIMIT + 1)})
+    spec = replace(make_spec(), home_files={"big": "x" * (MAX_HOME_FILES_BYTES + 1)})
 
     with pytest.raises(ContainerRefused, match="more than"):
         await runner.start(spec)

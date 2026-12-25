@@ -102,6 +102,16 @@ a module-level constant under `src/orbit` named `*_SECONDS` or `*_MS`, asking fo
 duration another program reads as a plain number is converted where it crosses, as
 `SILENT_CALL_TIMEOUT` is, which the Claude CLI reads in milliseconds.
 
+## Cap constants
+
+A module-level cap is named `MAX_<thing>_<unit>`, such as `MAX_REPORT_BODY_BYTES` or
+`MAX_MCP_LINE_BYTES`, or `MAX_<things>` for a count, such as `MAX_QUEUED_EVENTS` or
+`MAX_PHASES`. A contract in `tests/test_contracts.py` fails on a module-level constant under
+`src/orbit` named `*_LIMIT`, `*_LENGTH` or `*_CAP` that is assigned an integer expression,
+naming each; its allow-list, `NON_CAP_NAMES`, holds the few that are fixed lengths rather than
+caps, such as `SHORT_COMMIT_LENGTH` and `NETWORK_PREFIX_LENGTH`. String constants such as the
+protocol's `PAUSED_FOR_USAGE_LIMIT` are not caps and pass.
+
 ## No comments
 
 Code explains itself, as the `code-style` skill says, so two contracts in

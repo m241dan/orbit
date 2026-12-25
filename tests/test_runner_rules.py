@@ -34,7 +34,6 @@ from orbit.agent.domain.runner_rules import (
     DELIVER_SIGNAL,
     FAILURE_LINES,
     FORWARDED_SIGNALS,
-    HOME_FILES_LIMIT,
     IMAGE_ID_PREFIX,
     IMAGE_NOT_KNOWN_MESSAGE,
     LAST_MAPPED_ID,
@@ -42,6 +41,7 @@ from orbit.agent.domain.runner_rules import (
     MAPPED_ID,
     MAX_COMMAND_CHARACTERS,
     MAX_COMMAND_LINE_BYTES,
+    MAX_HOME_FILES_BYTES,
     MAX_PID,
     MAX_POD_SPECS,
     MAX_START_TICKS,
@@ -1672,17 +1672,17 @@ def test_check_spec_refuses_a_home_file_that_could_leave_the_home_naming_it(path
 
 
 def test_check_spec_refuses_home_files_over_the_limit_together() -> None:
-    half = "x" * (HOME_FILES_LIMIT // 2 + 1)
+    half = "x" * (MAX_HOME_FILES_BYTES // 2 + 1)
 
     refusal = check_spec(replace(SPEC, home_files={"a": half, "b": half}), ROOTS, {}, "local")
 
     assert refusal == RunnerRefused(
-        f"the home files hold {len(half) * 2} bytes, more than {HOME_FILES_LIMIT}"
+        f"the home files hold {len(half) * 2} bytes, more than {MAX_HOME_FILES_BYTES}"
     )
 
 
 def test_check_spec_counts_the_home_files_in_utf8_bytes() -> None:
-    text = "é" * (HOME_FILES_LIMIT // 2)
+    text = "é" * (MAX_HOME_FILES_BYTES // 2)
 
     assert check_spec(replace(SPEC, home_files={"a": text}), ROOTS, {}, "local") == RunnerAccepted()
     assert isinstance(

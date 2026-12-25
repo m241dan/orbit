@@ -18,7 +18,7 @@ them as fit in 4 MiB of logged JSON, whichever is fewer, but always at least one
 is its logged JSON, the `events.size` column, or for one not yet written the UTF-8 length of its
 encoded envelope, which is what that column will hold: the SQLite log stores, and the page budget
 measures, the text and size `encode_event` in `orbit.agent.domain.replay` gives. Reading newest first, a page stops before
-the event that would take it past `PAGE_BYTES` (4 × 1024 × 1024 bytes, in
+the event that would take it past `MAX_HISTORY_PAGE_BYTES` (4 × 1024 × 1024 bytes, in
 `orbit.agent.application.outbox`), keeping one that reaches it exactly, so an event larger than
 that comes back alone on a page of its own. A page cut by size says `more`, to ask again before
 its oldest event, as one cut by `limit` does; a role's page likewise. The rule is written once,

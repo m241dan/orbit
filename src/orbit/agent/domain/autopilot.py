@@ -150,7 +150,7 @@ def read_goal_summary(arguments: Mapping[str, Any]) -> str:
     return read_text(arguments, "summary")
 
 
-PHASE_CAP = 10
+MAX_PHASES = 10
 
 StopOutcome = Literal["phase_cap", "nothing_landed", "planned_nothing"]
 
@@ -328,7 +328,7 @@ def _decide_phase(goal: Goal, phases: int, phase: Sequence[TaskState]) -> Wake |
     in_a_row = goal.in_a_row + 1
     if _is_landing_nothing(phase):
         return stop_auto("nothing_landed", phases)
-    if in_a_row >= PHASE_CAP:
+    if in_a_row >= MAX_PHASES:
         return stop_auto("phase_cap", phases)
     return Wake(word_phase(phases, phase), Goal(phases, in_a_row, turn="wake_up"))
 
@@ -355,7 +355,7 @@ _STOPPED: Mapping[StopOutcome, str] = {
 
 
 def word_stopped(outcome: StopOutcome, phases: int) -> str:
-    return _STOPPED[outcome].format(cap=PHASE_CAP, phases=phases)
+    return _STOPPED[outcome].format(cap=MAX_PHASES, phases=phases)
 
 
 def word_phase(number: int, tasks: Sequence[TaskState]) -> str:

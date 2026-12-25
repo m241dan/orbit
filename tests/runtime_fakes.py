@@ -3,7 +3,7 @@ from asyncio import StreamReader
 from collections.abc import AsyncIterator, Mapping, Sequence
 
 from orbit.agent.application.ports import (
-    ASYNCIO_STREAM_LIMIT,
+    MAX_STREAM_BUFFER_BYTES,
     ProcessInput,
     RunningProcess,
     RuntimeFailed,
@@ -76,7 +76,7 @@ class FakeHabitatRuntime(FakeBuildRuntime):
         command: Sequence[str],
         cwd: str,
         env: Mapping[str, str],
-        limit: int = ASYNCIO_STREAM_LIMIT,
+        limit: int = MAX_STREAM_BUFFER_BYTES,
     ) -> AsyncIterator[RunningProcess]:
         self.spawned.append(Spawned(container_id, tuple(command), cwd, dict(env), limit))
         if self.failure is not None:

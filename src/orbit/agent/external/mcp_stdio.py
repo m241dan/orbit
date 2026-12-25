@@ -20,7 +20,7 @@ MCP_DIR = "mcp"
 
 INHERITED = ("PATH", "HOME")
 
-LINE_LIMIT = 16 * 1024 * 1024
+MAX_MCP_LINE_BYTES = 16 * 1024 * 1024
 
 
 def find_mcp_folder(state_dir: Path, workspace_id: str) -> Path:
@@ -66,7 +66,7 @@ class StdioSession(ClientConnection):
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.DEVNULL,
-                limit=LINE_LIMIT,
+                limit=MAX_MCP_LINE_BYTES,
             ) as process:
                 return await self._speak_with(process)
         except OSError as exc:

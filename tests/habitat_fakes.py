@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 
 from orbit.agent.application.container_memory import ContainerMemory
 from orbit.agent.application.ports import (
-    ASYNCIO_STREAM_LIMIT,
+    MAX_STREAM_BUFFER_BYTES,
     ContainerInfo,
     ContainerPlace,
     CopyChanges,
@@ -202,7 +202,7 @@ class FakeBuildRuntime:
         command: Sequence[str],
         cwd: str,
         env: Mapping[str, str],
-        limit: int = ASYNCIO_STREAM_LIMIT,
+        limit: int = MAX_STREAM_BUFFER_BYTES,
     ) -> AsyncIterator[RunningProcess]:
         if self.answers is None:
             raise RuntimeFailed("the fake runtime runs no commands")

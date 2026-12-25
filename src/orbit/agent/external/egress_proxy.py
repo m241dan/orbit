@@ -126,7 +126,7 @@ async def serve_gateway(
             group.create_task(serve_proxy(proxy, upstream, allow_file))
 
 
-MAX_HEAD = 8192
+MAX_REQUEST_HEAD_BYTES = 8192
 
 PIPED_CHUNK = 64 * 1024
 
@@ -246,7 +246,7 @@ async def serve_proxy(
             clients.track()
             await _serve_client(reader, writer, proxy)
 
-        server = await asyncio.start_server(handle, sock=sock, limit=MAX_HEAD)
+        server = await asyncio.start_server(handle, sock=sock, limit=MAX_REQUEST_HEAD_BYTES)
         try:
             await asyncio.Future()
         finally:

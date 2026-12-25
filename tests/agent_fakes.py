@@ -35,7 +35,7 @@ from orbit.agent.application.lane_runner import LaneRunner, Lanes
 from orbit.agent.application.lanes import OPEN_GATE, Background
 from orbit.agent.application.log_writer import Failed, Overflow
 from orbit.agent.application.merge_holds import MergeHolds
-from orbit.agent.application.outbox import PAGE_BYTES, Outbox
+from orbit.agent.application.outbox import MAX_HISTORY_PAGE_BYTES, Outbox
 from orbit.agent.application.page_fetching import PageFetching
 from orbit.agent.application.planner import PlannerChat
 from orbit.agent.application.planner_seat import SeatHooks
@@ -2216,7 +2216,7 @@ async def fetch_usage_unseen(session: Backend) -> None:
 
 
 def by_count(count: int) -> PageLimit:
-    return PageLimit(count, PAGE_BYTES)
+    return PageLimit(count, MAX_HISTORY_PAGE_BYTES)
 
 
 def notice(seq: int, session: str | None = "a", message: str | None = None) -> EventEnvelope:

@@ -5,10 +5,10 @@ import pytest
 
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.reports import (
+    MAX_REPORT_BODY_BYTES,
     NO_ID,
     NO_REPORTS,
     NO_TITLE,
-    REPORT_LIMIT,
     TOO_LARGE,
     read_new_report,
     read_report_id,
@@ -26,11 +26,17 @@ REFUSED_ID = ArgumentsRefused(NO_ID)
 @pytest.mark.parametrize(
     ("arguments", "expected"),
     [
-        ({"title": " Timings ", "body": "x" * REPORT_LIMIT}, ("Timings", "x" * REPORT_LIMIT)),
+        (
+            {"title": " Timings ", "body": "x" * MAX_REPORT_BODY_BYTES},
+            ("Timings", "x" * MAX_REPORT_BODY_BYTES),
+        ),
         ({"title": "Timings"}, ("Timings", "")),
         ({"title": 7, "body": 8}, ("7", "8")),
         ({"title": "Timings", "body": "x" * (300 * 1024)}, ArgumentsRefused(TOO_LARGE)),
-        ({"title": "Timings", "body": "é" * (REPORT_LIMIT // 2 + 1)}, ArgumentsRefused(TOO_LARGE)),
+        (
+            {"title": "Timings", "body": "é" * (MAX_REPORT_BODY_BYTES // 2 + 1)},
+            ArgumentsRefused(TOO_LARGE),
+        ),
         ({"title": "", "body": "body"}, ArgumentsRefused(NO_TITLE)),
         ({"title": "   ", "body": "body"}, ArgumentsRefused(NO_TITLE)),
         ({"body": "body"}, ArgumentsRefused(NO_TITLE)),

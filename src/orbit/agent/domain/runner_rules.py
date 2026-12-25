@@ -55,7 +55,7 @@ FORWARDED_SIGNALS = (
     signal.SIGUSR2,
 )
 
-HOME_FILES_LIMIT = 512 * 1024
+MAX_HOME_FILES_BYTES = 512 * 1024
 
 WRITE_HOME_FILE = 'umask 077 && cd && case "$0" in */*) mkdir -p -- "${0%/*}";; esac && cat > "$0"'
 
@@ -280,8 +280,8 @@ def _find_home_file_reasons(home_files: Mapping[str, str]) -> Iterator[str]:
         if not _is_home_file_path(path):
             yield f"the home file {path!r} isn't a relative path to a file without '..'"
     size = sum(len(text.encode()) for text in home_files.values())
-    if size > HOME_FILES_LIMIT:
-        yield f"the home files hold {size} bytes, more than {HOME_FILES_LIMIT}"
+    if size > MAX_HOME_FILES_BYTES:
+        yield f"the home files hold {size} bytes, more than {MAX_HOME_FILES_BYTES}"
 
 
 def _is_home_file_path(path: str) -> bool:

@@ -7,7 +7,7 @@ from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.tool_arguments import read_text
 from orbit.protocol import LARGEST_REPORT_ID, ReportShown, ReportSummary
 
-REPORT_LIMIT = 200 * 1024
+MAX_REPORT_BODY_BYTES = 200 * 1024
 
 TOO_LARGE = "That report is over 200 KB; summarise it and keep only the essential output."
 NO_TITLE = "A report needs a title."
@@ -28,7 +28,7 @@ def read_new_report(arguments: Mapping[str, Any]) -> tuple[str, str] | Arguments
     title, body = read_text(arguments, "title").strip(), read_text(arguments, "body")
     if not title:
         return ArgumentsRefused(NO_TITLE)
-    if len(body.encode()) > REPORT_LIMIT:
+    if len(body.encode()) > MAX_REPORT_BODY_BYTES:
         return ArgumentsRefused(TOO_LARGE)
     return title, body
 

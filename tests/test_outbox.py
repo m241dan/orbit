@@ -1,6 +1,12 @@
 import pytest
 
-from orbit.agent.application.outbox import PAGE_BYTES, SEQ_BLOCK, HistoryRead, Outbox, Seqs
+from orbit.agent.application.outbox import (
+    MAX_HISTORY_PAGE_BYTES,
+    SEQ_BLOCK,
+    HistoryRead,
+    Outbox,
+    Seqs,
+)
 from orbit.agent.application.ports import ReadFailed
 from orbit.agent.domain.storage import StorageSettings
 from orbit.protocol import EventEnvelope, Notice, ToolCallFinished, UsageChanged, Welcome
@@ -365,7 +371,9 @@ async def test_a_history_read_reaching_a_trimmed_logs_start_ends_trimmed() -> No
 
 
 HUGE = EventEnvelope(
-    seq=4, session="a", payload=Notice(message="x" * (PAGE_BYTES + PAGE_BYTES // 4))
+    seq=4,
+    session="a",
+    payload=Notice(message="x" * (MAX_HISTORY_PAGE_BYTES + MAX_HISTORY_PAGE_BYTES // 4)),
 )
 
 
