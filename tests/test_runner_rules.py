@@ -49,6 +49,7 @@ from orbit.agent.domain.runner_rules import (
     RECORD_LINES,
     RECORD_PID,
     SLICE_USER_SCRIPT,
+    STAT_START_INDEX,
     WRITE_HOME_FILE,
     ContainerStart,
     IdMap,
@@ -1012,6 +1013,16 @@ def test_the_bounds_themselves_are_accepted() -> None:
     assert parse_process_stats(output) == frozenset({ProcessIdentity(MAX_PID, MAX_START_TICKS)})
 
 
+def stat_fields(count: int) -> str:
+    return " ".join(["S", *(["0"] * (count - 2)), "4242"])
+
+
+def test_a_stat_line_with_one_field_past_the_start_index_parses() -> None:
+    output = listed(f"7 (sleep) {stat_fields(STAT_START_INDEX + 1)}")
+
+    assert parse_process_stats(output) == frozenset({ProcessIdentity(7, 4242)})
+
+
 NOT_A_PID = f"isn't a whole number from 1 to {MAX_PID}"
 
 NOT_A_START_TIME = f"isn't a whole number from 0 to {MAX_START_TICKS}"
@@ -1024,6 +1035,11 @@ NOT_A_START_TIME = f"isn't a whole number from 0 to {MAX_START_TICKS}"
         (
             "7 (sleep) S 0 0",
             "it has 3 fields after its name, too few to reach its start time, field 22",
+        ),
+        (
+            f"7 (sleep) {stat_fields(STAT_START_INDEX)}",
+            f"it has {STAT_START_INDEX} fields after its name, too few to reach its start time,"
+            " field 22",
         ),
         (stat_line("seven"), f"its process id 'seven' {NOT_A_PID}"),
         (stat_line("0"), f"its process id '0' {NOT_A_PID}"),

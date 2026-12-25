@@ -59,6 +59,8 @@ def strip_controls(text: str) -> str:
     return text.translate(_CLEANING)
 
 
+ELLIPSIS = "…"
+
 CUT_MARK = "\n[… cut]"
 
 

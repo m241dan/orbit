@@ -2,6 +2,7 @@ import pytest
 
 from orbit.wording import (
     CUT_MARK,
+    ELLIPSIS,
     NO_STEPS_NOTE,
     counted,
     join_ends,
@@ -288,6 +289,10 @@ def test_joining_the_ends_drops_a_character_split_at_either_end() -> None:
 
 def test_cut_mark_is_a_line_saying_the_text_was_cut() -> None:
     assert CUT_MARK == "\n[… cut]"
+
+
+def test_ellipsis_is_the_one_character_cut_mark() -> None:
+    assert ELLIPSIS == "…"
 
 
 @pytest.mark.parametrize(

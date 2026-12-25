@@ -8,7 +8,7 @@ from orbit.web.closes import (
     UNREACHABLE_CLOSE,
     UNREACHABLE_REASON,
 )
-from orbit.wording import keep_head_bytes
+from orbit.wording import ELLIPSIS, keep_head_bytes
 
 LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
@@ -23,8 +23,6 @@ CONTENT_SECURITY_POLICY = "frame-ancestors 'none'; img-src 'self' data:"
 CONTENT_TYPE_OPTIONS = "nosniff"
 
 CLOSE_REASON_LIMIT = 123
-
-_CUT_MARK = "…"
 
 _UNSENDABLE_CLOSES = frozenset({1005, 1006, 1015})
 
@@ -188,7 +186,7 @@ def pick_content_type(relative: str) -> str:
 
 
 def cut_reason(reason: str) -> str:
-    return keep_head_bytes(reason, CLOSE_REASON_LIMIT, _CUT_MARK)
+    return keep_head_bytes(reason, CLOSE_REASON_LIMIT, ELLIPSIS)
 
 
 def choose_browser_close(received: tuple[int, str] | None) -> tuple[int, str]:

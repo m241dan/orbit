@@ -54,6 +54,13 @@ def test_the_notices_name_the_lens_the_short_commit_the_title_and_the_fixes_trie
     )
 
 
+def test_the_step_in_notice_after_one_fix_names_it_singular() -> None:
+    assert word_finding_step_in(BUGS_REVIEWER, 1) == (
+        "The finding from bugs-reviewer still holds after 1 fix; merges stay held. Release with"
+        " ctrl+f or fix it yourself."
+    )
+
+
 def test_a_release_by_hand_names_the_sets_not_passed_and_the_findings_not_fixed() -> None:
     assert word_released((), ("security-reviewer", BUGS_REVIEWER)) == (
         "Merges resumed by hand; the findings from security-reviewer and bugs-reviewer aren't"

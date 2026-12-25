@@ -29,7 +29,7 @@ from orbit.agent.domain.runner_checks import (
 )
 from orbit.agent.domain.runner_networks import find_run_network_reasons, name_run_network
 from orbit.agent.domain.stray_processes import ProcessIdentity
-from orbit.wording import keep_head
+from orbit.wording import ELLIPSIS, keep_head
 
 _IMAGE_REFERENCE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/:@-]*")
 
@@ -805,9 +805,7 @@ STAT_FIELDS_THROUGH_NAME = 2
 
 STAT_START_INDEX = STAT_START_TIME_FIELD_NUMBER - FIRST_STAT_FIELD_NUMBER - STAT_FIELDS_THROUGH_NAME
 
-MAX_QUOTED_STAT_FIELD = 24
-
-STAT_FIELD_CUT = "…"
+MAX_QUOTED_STAT_FIELD_CHARACTERS = 24
 
 MAX_PID = 2**22
 
@@ -916,7 +914,7 @@ def _parse_stat_number(
 ) -> int | StatsUnreadable:
     number = _parse_bounded(text, lowest, highest)
     if number is None:
-        quoted = keep_head(text, MAX_QUOTED_STAT_FIELD, STAT_FIELD_CUT)
+        quoted = keep_head(text, MAX_QUOTED_STAT_FIELD_CHARACTERS, ELLIPSIS)
         return StatsUnreadable(
             f"its {field_name} {quoted!r} isn't a whole number from {lowest} to {highest}"
         )
