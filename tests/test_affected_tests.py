@@ -1,3 +1,4 @@
+import ast
 import subprocess
 import sys
 from collections.abc import Mapping
@@ -20,6 +21,7 @@ from tools.affected_tests import (
     TestTree,
     build_dependencies,
     build_omit_matcher,
+    find_plugins,
     list_changes,
     main,
     module_for_path,
@@ -567,8 +569,8 @@ def test_picked_tests_all_deselected_with_no_changed_source_pass() -> None:
 
 
 def test_a_full_run_collecting_no_tests_fails_with_pytest_s_code() -> None:
-    run = FakeRun(5)
-    assert run_selection(RunAll("reason"), run) == 5
+    run = FakeRun(pytest.ExitCode.NO_TESTS_COLLECTED)
+    assert run_selection(RunAll("reason"), run) == pytest.ExitCode.NO_TESTS_COLLECTED
     assert run.commands == [FULL_RUN]
 
 
@@ -777,6 +779,11 @@ def test_only_helpers_under_tests_with_sys_executable_start_the_scripts_they_quo
             "pytest_plugins = [1]\n",
             "couldn't read the imports: pytest_plugins isn't a list of strings",
         ),
+        (
+            "tests/conftest.py",
+            "pytest_plugins = ('tests.helper',)\n",
+            "couldn't read the imports: pytest_plugins isn't a list of strings",
+        ),
     ],
 )
 def test_a_source_that_can_t_be_read_runs_the_full_suite(
@@ -803,12 +810,45 @@ def test_a_source_that_can_t_be_read_runs_the_full_suite(
         ("READS = []\n", InvalidReads(READS_REFUSAL)),
         ("READS = ('docs/a.md',)\n", InvalidReads(READS_REFUSAL)),
         ("READS = [1]\n", InvalidReads(READS_REFUSAL)),
+        ("READS = ['docs/a.md']\nREADS = [1]\n", InvalidReads(READS_REFUSAL)),
     ],
 )
 def test_reads_is_the_last_module_level_list_of_string_literals(
     source: str, reads: tuple[str, ...] | InvalidReads | None
 ) -> None:
     assert read_reads(source) == reads
+
+
+@pytest.mark.parametrize(
+    ("source", "plugins"),
+    [
+        ("pytest_plugins = ['a', 'b']\n", ("a", "b")),
+        ("pytest_plugins: list[str] = ['a']\n", ("a",)),
+        ("pytest_plugins = ['a']\npytest_plugins = ['b']\n", ("b",)),
+        ("pytest_plugins = ['a']\npytest_plugins: list[str]\n", ("a",)),
+        ("pytest_plugins = []\n", ()),
+        ("def f():\n    pytest_plugins = ['a']\n", ()),
+        ("OTHER = ['a']\n", ()),
+    ],
+)
+def test_pytest_plugins_is_the_last_module_level_list_of_string_literals(
+    source: str, plugins: tuple[str, ...]
+) -> None:
+    assert find_plugins(ast.parse(source)) == plugins
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "pytest_plugins = ('a',)\n",
+        "pytest_plugins = ['a', NAME]\n",
+        "pytest_plugins = [1]\n",
+        "pytest_plugins = ['a']\npytest_plugins = 'b'\n",
+    ],
+)
+def test_pytest_plugins_that_isn_t_a_list_of_string_literals_is_refused(source: str) -> None:
+    with pytest.raises(ValueError, match="pytest_plugins isn't a list of strings"):
+        find_plugins(ast.parse(source))
 
 
 def test_a_module_with_annotated_reads_is_picked_when_a_path_it_reads_changes(

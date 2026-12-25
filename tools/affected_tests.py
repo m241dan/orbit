@@ -11,9 +11,10 @@ from functools import partial
 from itertools import groupby
 from operator import itemgetter
 from pathlib import Path, PurePosixPath
-from typing import TypeIs, assert_never
+from typing import assert_never
 
 import grimp
+import pytest
 from coverage.files import GlobMatcher, abs_file
 from grimp.exceptions import GrimpException
 
@@ -30,10 +31,12 @@ SPAWN_MARK = "sys.executable"
 QUOTED_SCRIPT = re.compile(r"""(?=(["'])([^"'\s/\\]+\.py)\1)""")
 READS = "READS"
 READS_REFUSAL = f"{READS} isn't a non-empty list of string literals"
+PLUGINS = "pytest_plugins"
+PLUGINS_REFUSAL = f"{PLUGINS} isn't a list of strings"
 PROJECT_CONFIG = "pyproject.toml"
 OMIT = "omit"
 LEAVE_OUT_PODMAN = ("-m", "not podman")
-NO_TESTS_COLLECTED = 5
+PASSING_EXIT_CODES = (pytest.ExitCode.OK, pytest.ExitCode.NO_TESTS_COLLECTED)
 
 
 @dataclass(frozen=True)
@@ -61,6 +64,14 @@ class InvalidReads:
 
 
 type Reads = tuple[str, ...] | InvalidReads
+
+
+@dataclass(frozen=True)
+class NotStrings:
+    pass
+
+
+type Strings = tuple[str, ...] | NotStrings
 
 
 @dataclass(frozen=True)
@@ -184,25 +195,51 @@ def read_reads(source: str) -> Reads | None:
 
 
 def find_reads(tree: ast.Module) -> Reads | None:
-    values = [statement.value for statement in tree.body if is_reads_assignment(statement)]
-    value = next((value for value in reversed(values) if value is not None), None)
-    return None if value is None else check_reads(value)
-
-
-def is_reads_assignment(statement: ast.stmt) -> TypeIs[ast.Assign | ast.AnnAssign]:
-    match statement:
-        case ast.Assign(targets=targets):
-            return any(isinstance(target, ast.Name) and target.id == READS for target in targets)
-        case ast.AnnAssign(target=ast.Name(id=name)):
-            return name == READS
+    strings = find_strings(tree, READS)
+    match strings:
+        case None:
+            return None
+        case tuple() if strings:
+            return strings
         case _:
-            return False
+            return InvalidReads(READS_REFUSAL)
 
 
-def check_reads(value: ast.expr) -> Reads:
-    elements = value.elts if isinstance(value, ast.List) else []
-    globs = tuple(glob for element in elements if (glob := find_string(element)) is not None)
-    return globs if globs and len(globs) == len(elements) else InvalidReads(READS_REFUSAL)
+def find_plugins(tree: ast.Module) -> tuple[str, ...]:
+    strings = find_strings(tree, PLUGINS)
+    if isinstance(strings, NotStrings):
+        raise ValueError(PLUGINS_REFUSAL)
+    return () if strings is None else strings
+
+
+def find_strings(tree: ast.Module, name: str) -> Strings | None:
+    values = [
+        value for statement in tree.body if (value := find_assigned(statement, name)) is not None
+    ]
+    return check_string_list(values[-1]) if values else None
+
+
+def find_assigned(statement: ast.stmt, name: str) -> ast.expr | None:
+    match statement:
+        case ast.Assign(targets=targets, value=value):
+            return value if is_named(targets, name) else None
+        case ast.AnnAssign(target=target, value=value):
+            return value if is_named([target], name) else None
+        case _:
+            return None
+
+
+def is_named(targets: Sequence[ast.expr], name: str) -> bool:
+    return any(isinstance(target, ast.Name) and target.id == name for target in targets)
+
+
+def check_string_list(value: ast.expr) -> Strings:
+    if not isinstance(value, ast.List):
+        return NotStrings()
+    strings = tuple(
+        string for element in value.elts if (string := find_string(element)) is not None
+    )
+    return strings if len(strings) == len(value.elts) else NotStrings()
 
 
 def find_string(element: ast.expr) -> str | None:
@@ -533,7 +570,7 @@ def read_omit(config: Path) -> tuple[str, ...]:
         return ()
     settings = tomllib.loads(config.read_text(encoding="utf-8"))
     run_settings = settings.get("tool", {}).get("coverage", {}).get("run", {})
-    return check_strings(run_settings.get(OMIT, []), OMIT)
+    return check_omit(run_settings.get(OMIT, []))
 
 
 def read_tree(root: Path) -> TestTree:
@@ -573,7 +610,7 @@ def read_driver_imports(root: Path) -> frozenset[str]:
 
 
 def read_plugins(root: Path) -> frozenset[str]:
-    plugins = read_strings(parse_file(root / CONFTEST_PATH), "pytest_plugins")
+    plugins = find_plugins(parse_file(root / CONFTEST_PATH))
     return frozenset(module for module in plugins if is_project_module(module))
 
 
@@ -656,21 +693,9 @@ def resolve_import_base(package: str, module: str | None, level: int) -> str:
     return ".".join([*kept, *([module] if module else [])])
 
 
-def read_strings(tree: ast.Module, name: str) -> tuple[str, ...]:
-    values = [value for node in tree.body if (value := find_assigned(node, name)) is not None]
-    return check_strings(ast.literal_eval(values[0]), name) if values else ()
-
-
-def find_assigned(node: ast.stmt, name: str) -> ast.expr | None:
-    if not isinstance(node, ast.Assign):
-        return None
-    is_named = any(isinstance(target, ast.Name) and target.id == name for target in node.targets)
-    return node.value if is_named else None
-
-
-def check_strings(value: object, name: str) -> tuple[str, ...]:
-    if not isinstance(value, list | tuple) or not all(isinstance(item, str) for item in value):
-        raise ValueError(f"{name} isn't a list of strings")
+def check_omit(value: object) -> tuple[str, ...]:
+    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+        raise ValueError(f"{OMIT} isn't a list of strings")
     return tuple(value)
 
 
@@ -719,7 +744,7 @@ def run_picked(selection: RunPicked, run: Run) -> int:
             "--cov-fail-under=0",
         ]
     )
-    if tests_code not in (0, NO_TESTS_COLLECTED):
+    if tests_code not in PASSING_EXIT_CODES:
         return tests_code
     if not selection.sources:
         return 0
