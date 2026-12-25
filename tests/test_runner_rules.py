@@ -310,6 +310,73 @@ def test_check_spec_refuses_a_bad_name_or_limit_naming_it(spec: ContainerSpec, n
     assert named in refusal.reason
 
 
+_TMP_SPEC = replace(SPEC, kind="check", memory=convert_megabytes(4096))
+
+_TMPFS_OF_512 = ("--tmpfs", "/tmp:rw,exec,nosuid,nodev,mode=1777,size=512m")
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [
+        replace(_TMP_SPEC, tmp_size=convert_megabytes(512)),
+        replace(_TMP_SPEC, tmp_size=convert_megabytes(4095)),
+        replace(_TMP_SPEC, memory=None, tmp_size=convert_megabytes(1 << 20)),
+    ],
+)
+def test_check_spec_accepts_a_positive_in_memory_tmp_below_the_memory_limit_of_a_check(
+    spec: ContainerSpec,
+) -> None:
+    assert check_own_sources(spec) == RunnerAccepted()
+
+
+@pytest.mark.parametrize(
+    ("spec", "reason"),
+    [
+        (
+            replace(_TMP_SPEC, kind="turn", tmp_size=convert_megabytes(512)),
+            "only a check's container may have an in-memory /tmp, not a turn's",
+        ),
+        (
+            replace(_TMP_SPEC, tmp_size=convert_megabytes(0)),
+            "the in-memory /tmp of 0 MB isn't positive",
+        ),
+        (
+            replace(_TMP_SPEC, tmp_size=convert_megabytes(4096)),
+            "the in-memory /tmp of 4096 MB isn't below the memory limit of 4096 MB",
+        ),
+    ],
+)
+def test_check_spec_refuses_an_in_memory_tmp_off_a_check_not_positive_or_not_below_the_limit(
+    spec: ContainerSpec, reason: str
+) -> None:
+    assert check_own_sources(spec) == RunnerRefused(reason)
+
+
+def test_check_pod_refuses_a_member_with_an_in_memory_tmp_off_a_check() -> None:
+    refusal = check_own_pod((replace(SPEC, tmp_size=convert_megabytes(16)),))
+
+    assert refusal == RunnerRefused(
+        "only a check's container may have an in-memory /tmp, not a other's"
+    )
+
+
+def test_build_start_arguments_gives_an_in_memory_tmp_beside_the_memory_limit() -> None:
+    spec = replace(_TMP_SPEC, tmp_size=convert_megabytes(512))
+    without = build_start_arguments(ContainerStart(_TMP_SPEC, {}), StartPlace("local", 0))
+    memory_end = without.index("--memory") + 2
+
+    built = build_start_arguments(ContainerStart(spec, {}), StartPlace("local", 0))
+
+    assert built == (*without[:memory_end], *_TMPFS_OF_512, *without[memory_end:])
+    assert built[memory_end - 2 : memory_end] == ("--memory", "4096m")
+
+
+def test_build_start_arguments_gives_no_tmpfs_without_an_in_memory_tmp() -> None:
+    built = build_start_arguments(ContainerStart(_TMP_SPEC, {}), StartPlace("local", 0))
+
+    assert "--tmpfs" not in built
+
+
 def test_build_start_arguments_gives_every_part_of_the_spec() -> None:
     spec = ContainerSpec(
         image="debian:bookworm-slim",
@@ -1849,6 +1916,17 @@ def test_build_start_arguments_runs_a_pod_member_as_a_container_without_a_networ
     )
 
     assert built == (*without_network[:5], "--pod", "pod1", *without_network[5:])
+
+
+def test_build_start_arguments_gives_a_pod_member_its_in_memory_tmp_beside_the_memory_limit() -> (
+    None
+):
+    spec = replace(_TMP_SPEC, tmp_size=convert_megabytes(512))
+
+    built = build_start_arguments(PodMemberStart(spec, {}, "pod1"), StartPlace("local", 0))
+    memory_at = built.index("--memory")
+
+    assert built[memory_at : memory_at + 4] == ("--memory", "4096m", *_TMPFS_OF_512)
 
 
 def test_build_start_arguments_runs_a_mapped_pod_member_as_1000_with_no_maps_of_its_own() -> None:

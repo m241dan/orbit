@@ -839,6 +839,17 @@ def test_a_proof_container_asks_for_the_test_podman_as_its_run_does() -> None:
     assert build_proof_spec(run, "sha256:slice", mounts).test_access == "test-podman"
 
 
+def test_a_proof_container_has_the_in_memory_tmp_its_run_has() -> None:
+    mounts = ProofMounts("/state/checkouts/w1/proof-1", "/state/mirrors/w1.git", "overlay")
+    run = StepRun("w1", "serve-1", None, tmp_size=convert_megabytes(512))
+    assert build_proof_spec(run, "sha256:slice", mounts).tmp_size == convert_megabytes(512)
+
+
+def test_a_proof_container_has_no_in_memory_tmp_by_default() -> None:
+    mounts = ProofMounts("/state/checkouts/w1/proof-1", "/state/mirrors/w1.git", "overlay")
+    assert build_proof_spec(StepRun("w1", "serve-1", None), "sha256:slice", mounts).tmp_size is None
+
+
 @pytest.mark.parametrize(
     ("config", "access"),
     [

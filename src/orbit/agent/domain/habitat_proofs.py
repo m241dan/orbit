@@ -68,6 +68,7 @@ class StepRun:
     memory: Memory | None
     env: Mapping[str, str] = field(default_factory=dict)
     test_access: TestAccess = "none"
+    tmp_size: Memory | None = None
 
 
 def choose_test_access(config: HabitatConfig | None) -> TestAccess:
@@ -89,6 +90,7 @@ def build_proof_spec(run: StepRun, image: str, mounts: ProofMounts) -> Container
         identity="mapped",
         kind="check",
         test_access=run.test_access,
+        tmp_size=run.tmp_size,
     )
 
 

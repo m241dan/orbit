@@ -70,6 +70,15 @@ def test_a_step_container_runs_mapped_from_the_digest_with_the_checkout_and_mirr
     assert spec.memory == convert_megabytes(4096)
 
 
+def test_a_step_container_keeps_the_in_memory_tmp_of_its_run() -> None:
+    mounts = ProofMounts("/c/coder", "/m/w1.git", "overlay")
+    run = StepRun("w1", "chat-0123456789abcdef", None, tmp_size=convert_megabytes(512))
+
+    spec = build_step_spec(run, "sha256:a", mounts, (CONTRACT_BIND,))
+
+    assert spec.tmp_size == convert_megabytes(512)
+
+
 CONTRACT_BIND = BindMount("/state/contracts/c1/2", "/work/.orbit-contract", "read-only")
 
 

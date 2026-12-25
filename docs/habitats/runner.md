@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The runner
-description: orbit runner, the one process holding Podman, packaged as the orbit-runner image, serving a narrow set of requests on a private Unix socket; its options, the wire, pods, run networks and the gateway, image builds, removing a workspace's images, the memory it can give containers (capacity, --memory-mb) and the agent slice's Dockerfile, the test Podman it gives checks alone (--test-socket, --test-scratch), the registries drop-in it writes (configure_registries) and the registry logins its Podman reads (--auth-file), every refusal, the socket's permissions, the orbit.runner label, the leftovers it removes as it starts, RunnerClient, the HabitatRuntime orbit serve reaches it through, and ContainerSpawner, which starts every command in a container through it.
+description: orbit runner, the one process holding Podman, packaged as the orbit-runner image, serving a narrow set of requests on a private Unix socket; its options, the wire, pods, run networks and the gateway, image builds, removing a workspace's images, the memory it can give containers (capacity, --memory-mb) and the agent slice's Dockerfile, the test Podman it gives checks alone (--test-socket, --test-scratch), the in-memory /tmp a check may ask for (tmp_mb), the registries drop-in it writes (configure_registries) and the registry logins its Podman reads (--auth-file), every refusal, the socket's permissions, the orbit.runner label, the leftovers it removes as it starts, RunnerClient, the HabitatRuntime orbit serve reaches it through, and ContainerSpawner, which starts every command in a container through it.
 covers:
   - src/orbit/cli/runner.py
   - src/orbit/agent/external/runner_wire.py
@@ -115,6 +115,17 @@ one socket and the one scratch, so one task's check can see and change another's
 and files. So `test_podman` is for Orbit's own repository alone, whose real-Podman tests ask for
 the networks they need by name.
 
+## An in-memory /tmp
+
+A check container's spec may carry `tmp_mb`, the size of an in-memory `/tmp`; the key is left out
+of a spec without one, so a runner that doesn't know it still accepts every spec that doesn't use
+it. The runner passes it to Podman as `--tmpfs /tmp:rw,exec,nosuid,nodev,mode=1777,size=<N>m`,
+beside `--memory`, which it leaves as it is. `exec` is spelled out because Podman's tmpfs default
+is `noexec`, and tests write and run scripts in `/tmp`. Files in it are memory, so they count
+towards the container's memory limit, which is why the size must be below it. Only a container
+whose `kind` is `check` may have one, in a `start` or a `start_pod`; a turn's never does. Nothing
+in orbit sets it yet, so every container starts without one.
+
 ## Packaging
 
 `deploy/Containerfile`'s `orbit-runner` target packages the runner (see
@@ -161,8 +172,9 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   see [The gateway](gateway.md#networks); never Podman's default network, which only a `build`
   may name), `memory_mb`, `labels` and
   `identity` (`image`, the default, or `mapped`; see [Mapped containers](#mapped-containers)),
-  `home_files` (see [Home files](#home-files)), and `kind` and `test_access` (see [The test
-  Podman](#the-test-podman)). Answered `{"frame": "started",
+  `home_files` (see [Home files](#home-files)), `kind` and `test_access` (see [The test
+  Podman](#the-test-podman)), and `tmp_mb` (see [An in-memory /tmp](#an-in-memory-tmp)).
+  Answered `{"frame": "started",
   "container_id": …, "address": …}` once the home files are written, `address` the container's
   address on its workspace's run network, read with `podman inspect --format '{{(index
   .NetworkSettings.Networks "orbit-run-<runner id>-<workspace id>").IPAddress}}'`, or `null` on
@@ -452,6 +464,10 @@ Each refusal's reason names the field or value at fault:
   container may reach the test Podman, not a turn's`), or when the runner was given no test
   Podman (`the runner has no test Podman (--test-socket and --test-scratch)`), in a `start` or a
   `start_pod`;
+- a spec with a `tmp_mb` whose `kind` isn't `check` (`only a check's container may have an
+  in-memory /tmp, not a turn's`), that isn't positive (`the in-memory /tmp of 0 MB isn't
+  positive`), or, when the spec has a memory limit, that isn't below it (`the in-memory /tmp of
+  4096 MB isn't below the memory limit of 4096 MB`), in a `start` or a `start_pod`;
 - a `start_pod` with no specs or more than four, a spec whose `network` isn't `none`, the pod's
   being none, specs some mapped and some not, as they share the pod's user namespace, or a spec
   `start` would refuse, for the same reason; nothing reaches Podman then;

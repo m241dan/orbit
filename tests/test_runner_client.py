@@ -238,6 +238,37 @@ async def test_start_carries_every_field_of_the_spec(tmp_path: Path) -> None:
     assert written["stdin"] == "{}"
 
 
+TMP_SPEC = replace(
+    SPEC, kind="check", memory=convert_megabytes(4096), tmp_size=convert_megabytes(512)
+)
+
+
+async def test_start_carries_a_checks_in_memory_tmp_to_podman(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, {"run": {"stdout": "abc123\n"}})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        await RunnerClient(socket_path).start(TMP_SPEC)
+
+    start = build_start_arguments(ContainerStart(TMP_SPEC, {}), StartPlace(RUNNER_ID, 0))
+    assert "--tmpfs" in start
+    assert list(start) in read_calls(scenario)
+
+
+async def test_start_pod_carries_a_members_in_memory_tmp_to_podman(tmp_path: Path) -> None:
+    runner, scenario = make_runner(
+        tmp_path, {"pod create": {"stdout": "pod1\n"}, "run": {"stdout": "c1\n"}}
+    )
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        await RunnerClient(socket_path).start_pod([TMP_SPEC], {"orbit.pair": "p1"})
+
+    member = build_start_arguments(PodMemberStart(TMP_SPEC, {}, "pod1"), StartPlace(RUNNER_ID, 0))
+    assert "--tmpfs" in member
+    assert list(member) in read_calls(scenario)
+
+
 async def test_start_leaves_out_the_limit_and_maps_a_spec_doesnt_ask_for(tmp_path: Path) -> None:
     runner, scenario = make_runner(tmp_path, {"run": {"stdout": "abc123\n"}}, owner_id=1001)
     socket_path = tmp_path / "r.sock"

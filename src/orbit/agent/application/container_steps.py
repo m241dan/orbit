@@ -68,6 +68,7 @@ class ContainerSite:
     checkouts: Checkouts
     find_env: Callable[[], Awaitable[Mapping[str, str]]] = find_no_env
     test_access: TestAccess = "none"
+    tmp_size: Memory | None = None
 
 
 class RunEnv:
@@ -205,7 +206,12 @@ def _run_from_digest(digest_run: DigestRun, run_step: StepRunner) -> RunStep:
             found = await digest_run.env.find()
             variables = _add_changed_since(found, digest_run.changed_since)
             step_run = StepRun(
-                site.workspace_id, run_site.orbit_id, run_site.memory, variables, site.test_access
+                site.workspace_id,
+                run_site.orbit_id,
+                run_site.memory,
+                variables,
+                site.test_access,
+                site.tmp_size,
             )
             spec = build_step_spec(step_run, image.digest, mounts, image.binds)
             container = StepContainer(run_site, spec, root)

@@ -76,7 +76,11 @@ class PairParking:
     ) -> PodSide:
         checkout, directory = made
         run = StepRun(
-            self._workspace_id, site.run.orbit_id, site.run.memory, test_access=site.test_access
+            self._workspace_id,
+            site.run.orbit_id,
+            site.run.memory,
+            test_access=site.test_access,
+            tmp_size=site.tmp_size,
         )
         mounts = ProofMounts(checkout, site.mirror, "overlay")
         spec = build_pod_spec(run, image.digest, mounts, directory, image.binds)

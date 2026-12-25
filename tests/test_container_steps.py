@@ -139,6 +139,34 @@ async def test_a_steps_container_asks_for_no_test_podman_by_default() -> None:
     assert (spec.kind, spec.test_access) == ("check", "none")
 
 
+async def test_a_steps_container_has_the_in_memory_tmp_its_site_gives() -> None:
+    runtime = FakeBuildRuntime()
+    site = ContainerSite(
+        RunSite(runtime, addresses=RunAddresses()),
+        "w1",
+        MIRROR,
+        lambda: PROVEN,
+        FakeCheckouts(),
+        tmp_size=convert_megabytes(512),
+    )
+    run = StepImages(site).make_runner(PlacedSteps(), DigestSteps("sha256:a"))
+
+    await run(LINT, CHECKOUT)
+    await run(LINT, CHECKOUT)
+
+    assert [spec.tmp_size for _, spec in runtime.started] == [convert_megabytes(512)] * 2
+
+
+async def test_a_steps_container_has_no_in_memory_tmp_by_default() -> None:
+    runtime = FakeBuildRuntime()
+    run = images_of(runtime).make_runner(PlacedSteps(), DigestSteps("sha256:a"))
+
+    await run(LINT, CHECKOUT)
+
+    [(_, spec)] = runtime.started
+    assert spec.tmp_size is None
+
+
 async def test_a_set_up_step_mounts_its_checkout_writable() -> None:
     runtime = FakeBuildRuntime()
     run = images_of(runtime).make_runner(PlacedSteps(), DigestSteps("sha256:a"), "writable")

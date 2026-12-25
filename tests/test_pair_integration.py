@@ -1456,6 +1456,18 @@ async def test_a_checks_pod_containers_get_no_test_podman_by_default() -> None:
     assert all((spec.kind, spec.test_access) == ("check", "none") for spec in specs)
 
 
+async def test_a_checks_pod_containers_get_the_in_memory_tmp_their_sites_give() -> None:
+    specs = await start_pod_specs(lambda site: replace(site, tmp_size=convert_megabytes(512)))
+
+    assert [spec.tmp_size for spec in specs] == [convert_megabytes(512)] * 2
+
+
+async def test_a_checks_pod_containers_get_no_in_memory_tmp_by_default() -> None:
+    specs = await start_pod_specs(lambda site: site)
+
+    assert [spec.tmp_size for spec in specs] == [None, None]
+
+
 def test_a_plain_directorys_workspace_has_no_lane_for_its_pairs() -> None:
     host, _, _ = session_for(tree=NO_TREE)
 

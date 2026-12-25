@@ -25,10 +25,12 @@ from orbit.agent.external.runner_wire import (
     RemoveImagesRequest,
     RemoveNetworkRequest,
     SignalFrame,
+    StartPodRequest,
     StartRequest,
     StdinFrame,
     StdoutFrame,
     WireProcess,
+    WireSpec,
     encode_frame,
     parse_client_frame,
     parse_request,
@@ -74,6 +76,39 @@ START_LINE = (
     b'"network":{"workspace_id":"w1"},"memory_mb":null,"labels":{},"identity":"image",'
     b'"home_files":{},"kind":"other","test_access":"none","request":"start"}\n'
 )
+
+
+def test_a_start_request_without_an_in_memory_tmp_encodes_no_tmp_key() -> None:
+    request = StartRequest(
+        request="start",
+        image="d",
+        user="r",
+        binds=(BindMount("/s", "/t", "writable"),),
+        network=RunNetwork("w1"),
+        tmp_mb=None,
+    )
+
+    assert encode_frame(request) == START_LINE
+
+
+def test_a_start_pod_request_encodes_no_tmp_key_for_a_member_without_one() -> None:
+    request = StartPodRequest(
+        request="start_pod", specs=(WireSpec(image="d", user="r", network="none"),)
+    )
+
+    assert b"tmp_mb" not in encode_frame(request)
+
+
+def test_a_start_request_with_an_in_memory_tmp_encodes_it_and_reads_it_back() -> None:
+    request = StartRequest(
+        request="start", image="d", user="r", network="none", kind="check", tmp_mb=512
+    )
+
+    line = encode_frame(request)
+
+    assert b'"tmp_mb":512' in line
+    assert parse_request(line) == request
+
 
 CONTAINERS_LINE = (
     b'{"frame":"containers","containers":'

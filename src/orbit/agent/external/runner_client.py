@@ -432,4 +432,5 @@ def _build_wire_spec(spec: ContainerSpec) -> WireSpec:
         home_files=dict(spec.home_files),
         kind=spec.kind,
         test_access=spec.test_access,
+        tmp_mb=None if spec.tmp_size is None else spec.tmp_size.megabytes,
     )

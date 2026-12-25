@@ -79,6 +79,7 @@ class ContainerSpec:
     home_files: Mapping[str, str] = field(default_factory=dict)
     kind: ContainerKind = "other"
     test_access: TestAccess = "none"
+    tmp_size: Memory | None = None
 
 
 @dataclass(frozen=True)

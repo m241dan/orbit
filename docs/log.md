@@ -2,6 +2,7 @@
 
 ## 2026-12-25
 
+- A step container's site can carry an in-memory `/tmp` size, `ContainerSite.tmp_size`, through `StepRun` and `ContainerSpec` to the runner's wire as `tmp_mb` (left out when unset) and on to Podman as `--tmpfs /tmp:rw,exec,nosuid,nodev,mode=1777,size=<N>m`; the runner refuses it off a check's container, when it isn't positive, or when it isn't below the memory limit. Nothing sets it yet, so every container starts as before ([The runner](habitats/runner.md#an-in-memory-tmp)).
 - [Check temp files in memory](plans/00101-feature-check-temp-files-in-memory.md) planned: an opt-in [habitat] check_tmp_mb, an in-memory /tmp for check containers only, and passing tests' folders deleted as they end.
 - A commit's subject and quoted prompt, an agent's progress note and a missing tool's need cut with `orbit.wording`'s `ELLIPSIS` in place of their own `…`, and their caps are named by unit, `MAX_SUBJECT_CHARACTERS`, `MAX_PROMPT_CHARACTERS`, `MAX_NOTE_CHARACTERS` and `MAX_NEED_CHARACTERS`; a contract fails on a plain `"…"` string in any module but `orbit/wording.py`. Every limit and cut text is unchanged.
 - The one-character cut mark `…` is defined once, as `orbit.wording`'s `ELLIPSIS`, which the stray command, the quoted stat field, the web relay's close reason and a cut certificate common name all end with; the stray and stat caps are named by their unit, `MAX_STRAY_COMMAND_CHARACTERS` and `MAX_QUOTED_STAT_FIELD_CHARACTERS`. Every limit and cut text is unchanged.

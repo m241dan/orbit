@@ -1,6 +1,6 @@
 import base64
 import binascii
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import (
     AfterValidator,
@@ -9,8 +9,10 @@ from pydantic import (
     Field,
     PlainSerializer,
     PlainValidator,
+    SerializerFunctionWrapHandler,
     TypeAdapter,
     ValidationError,
+    model_serializer,
 )
 
 from orbit.agent.application.ports import ContainerInfo
@@ -75,6 +77,16 @@ class WireSpec(_Closed):
     home_files: dict[str, str] = Field(default_factory=dict)
     kind: ContainerKind = "other"
     test_access: TestAccess = "none"
+    tmp_mb: int | None = None
+
+    @model_serializer(mode="wrap")
+    def _drop_unset_tmp(self, dump: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        dumped: dict[str, Any] = dump(self)
+        return (
+            dumped
+            if self.tmp_mb is not None
+            else {name: value for name, value in dumped.items() if name != "tmp_mb"}
+        )
 
 
 class StartRequest(WireSpec):

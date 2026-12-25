@@ -37,6 +37,8 @@ _IMAGE_USER = re.compile(r"[A-Za-z0-9._-]+(:[A-Za-z0-9._-]+)?")
 
 _SYSTEM_DIRECTORIES = frozenset({"proc", "sys", "dev"})
 
+_TMP_MOUNT_OPTIONS = "/tmp:rw,exec,nosuid,nodev,mode=1777"
+
 RECORD_PID = 'echo $$ > "$0" && exec "$@"'
 
 DELIVER_SIGNAL = (
@@ -79,6 +81,7 @@ def _find_spec_reasons(
     yield from _find_name_reasons(spec)
     yield from _find_network_reasons(spec.network, runner_id)
     yield from _find_memory_reasons(spec)
+    yield from _find_tmp_reasons(spec)
     for bind in spec.binds:
         yield from _find_bind_reasons(bind, roots, real_sources)
     yield from _find_home_file_reasons(spec.home_files)
@@ -258,6 +261,20 @@ def _find_memory_reasons(spec: ContainerSpec) -> Iterator[str]:
         yield f"the memory limit {spec.memory.megabytes} MB isn't positive"
 
 
+def _find_tmp_reasons(spec: ContainerSpec) -> Iterator[str]:
+    if spec.tmp_size is None:
+        return
+    if spec.kind != "check":
+        yield f"only a check's container may have an in-memory /tmp, not a {spec.kind}'s"
+    if spec.tmp_size <= NO_MEMORY:
+        yield f"the in-memory /tmp of {spec.tmp_size.megabytes} MB isn't positive"
+    if spec.memory is not None and spec.tmp_size >= spec.memory:
+        yield (
+            f"the in-memory /tmp of {spec.tmp_size.megabytes} MB isn't below"
+            f" the memory limit of {spec.memory.megabytes} MB"
+        )
+
+
 def _find_home_file_reasons(home_files: Mapping[str, str]) -> Iterator[str]:
     for path in home_files:
         if not _is_home_file_path(path):
@@ -420,6 +437,7 @@ def _build_run(
         ),
         *network,
         *_build_memory_arguments(spec),
+        *_build_tmp_arguments(spec),
         "--entrypoint",
         "sleep",
         spec.image,
@@ -508,6 +526,14 @@ def _build_map_arguments(owner_id: int) -> tuple[str, ...]:
 
 def _build_memory_arguments(spec: ContainerSpec) -> tuple[str, ...]:
     return ("--memory", f"{spec.memory.megabytes}m") if spec.memory is not None else ()
+
+
+def _build_tmp_arguments(spec: ContainerSpec) -> tuple[str, ...]:
+    return (
+        ("--tmpfs", f"{_TMP_MOUNT_OPTIONS},size={spec.tmp_size.megabytes}m")
+        if spec.tmp_size is not None
+        else ()
+    )
 
 
 def _build_network_arguments(network: Network, runner_id: str) -> tuple[str, ...]:

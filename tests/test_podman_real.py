@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.domain.containers import BindMount, BuildSpec, ContainerSpec, MountMode
+from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.mounts import choose_state_binds, find_state_layout
 from orbit.agent.domain.runtimes import CLAUDE, KIRO
 from orbit.agent.external.claude_cli import build_claude_home_files
@@ -238,6 +239,31 @@ async def test_home_files_are_written_into_the_started_container(
     container_id = (await runner.start(spec)).container_id
 
     assert await run_in(runner, container_id, ["cat", "/root/.claude/settings.json"]) == (b"{}", 0)
+
+
+FIND_TMP_MOUNT = "grep ' /tmp ' /proc/mounts"
+
+RUN_FROM_TMP = "printf '#!/bin/sh\\necho ran\\n' > /tmp/s && chmod +x /tmp/s && /tmp/s"
+
+FILL_TMP = "dd if=/dev/zero of=/tmp/fill bs=1M count=32"
+
+
+async def test_a_checks_in_memory_tmp_is_a_tmpfs_of_its_size_that_runs_scripts(
+    runner: PodmanRunner, test_podman: PodmanRun
+) -> None:
+    spec = replace(make_spec(test_podman), kind="check", tmp_size=convert_megabytes(16))
+    container_id = (await runner.start(spec)).container_id
+
+    mount, status = await run_in(runner, container_id, ["sh", "-c", FIND_TMP_MOUNT])
+    _, target, kind, options, *_ = mount.decode().split()
+    assert (status, target, kind) == (0, "/tmp", "tmpfs")
+    assert {"rw", "nosuid", "nodev", "size=16384k"} <= set(options.split(","))
+    assert "noexec" not in options.split(",")
+    assert await run_in(runner, container_id, ["stat", "-c", "%a", "/tmp"]) == (b"1777\n", 0)
+    assert await run_in(runner, container_id, ["sh", "-c", RUN_FROM_TMP]) == (b"ran\n", 0)
+    filled, fill_status = await run_in(runner, container_id, ["sh", "-c", f"{FILL_TMP} 2>&1"])
+    assert fill_status != 0
+    assert b"No space left on device" in filled
 
 
 AGENT_HOME = "/home/orbit-agent"

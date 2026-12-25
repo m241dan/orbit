@@ -453,6 +453,7 @@ def _build_spec(request: WireSpec) -> ContainerSpec:
         home_files=request.home_files,
         kind=request.kind,
         test_access=request.test_access,
+        tmp_size=None if request.tmp_mb is None else convert_megabytes(request.tmp_mb),
     )
 
 
