@@ -30,7 +30,7 @@ verification fails has its own.
 | `orbit.task.fixes` | string | For a fix task, the id of the task it fixes; absent otherwise. |
 | `orbit.task.fix_attempts` | int | How many times the agent was told its work failed verification and asked to fix it. |
 | `orbit.task.wait_ms` | double | How long the task waited in line for a coder's slot, in milliseconds; 0 when it didn't. |
-| `orbit.task.check_runs` | int | How many verification steps the agent ran itself (`run_check`). |
+| `orbit.task.check_runs` | int | How many times the agent ran `run_check` and was let run it, a pass with no step counting as one however many steps it runs. |
 | `gen_ai.usage.input_tokens` | int | Input tokens over every turn run for the task. |
 | `gen_ai.usage.output_tokens` | int | Output tokens over those turns. |
 | `gen_ai.usage.cache_creation.input_tokens` | int | Input tokens written to the cache over those turns. |

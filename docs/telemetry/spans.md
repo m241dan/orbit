@@ -82,7 +82,8 @@ span: it goes to log records tied to spans by trace and span id (see
   span, `orbit.agent.request`,
   with the tool and whether the reply was an error (a `read_skill` call's with the skill and file
   asked for, `orbit.skill.name` and `orbit.skill.file`, refused or not), and each verification
-  step a call runs, verifying a `complete_task` claim or for `run_check`, is a child of that call,
+  step a call runs, verifying a `complete_task` claim or for `run_check` (a step it names, or each step a
+  `run_check` with no step runs), is a child of that call,
   `orbit.verify.step`, with its name and result; a call to a proxied MCP tool is a child
   `orbit.mcp.call`, linked to the agent's process, with the server, the tool and how it came out,
   never its arguments or result (see [Agent spans](agent-spans.md)).

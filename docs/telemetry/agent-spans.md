@@ -147,8 +147,9 @@ the tool.
 ## `orbit.verify.step`
 
 One span for each verification step run for an agent's call, a child of that call's
-`orbit.agent.request` span: each step verifying a `complete_task` claim, and the step a
-`run_check` runs. Its duration is the step's own. The steps verifying a task are still events of
+`orbit.agent.request` span: each step verifying a `complete_task` claim, the step a
+`run_check` naming one runs, and for a `run_check` with no step one span per step its pass runs,
+in order, up to and including the first that doesn't pass. Its duration is the step's own. The steps verifying a task are still events of
 its `orbit.task` span too, and a named set's of its run's `orbit.check_set` span (see
 [Check spans](check-spans.md)); other steps run with no call to answer, as for an agent that
 exited without claiming its task done, have no span, nor does a step reused from the agent's own
