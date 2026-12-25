@@ -275,7 +275,9 @@ Before its first change it may run any step. A `run_check` with no step runs, in
 the steps verification would pick now, with the same `Verifier.choose_steps` it picks with: those
 the changes since the task's start call for, or since its fix chain's start, plus the step a fix
 fixes. `Verifier.run_pass` picks and runs them, on the same loop as `Verifier.check`'s steps
-(`run_until_unpassed`). It stops at the first step that doesn't pass, costs one run however many steps it runs, and
+(`run_until_unpassed`), each step through `Verifier.run_from`, the one method a single-step
+`run_check` runs its step through too, which runs it under its own check slot and writes the tree
+after it. It stops at the first step that doesn't pass, costs one run however many steps it runs, and
 replies with each picked step passed, failed with its output, killed, or `not run`; when no step is
 picked it says none is needed for the changes so far, and still costs its run. Verification
 reuses its steps as it would separate checks (see [Reused steps](#reused-steps)). A set's run and the habitat's proof run their steps

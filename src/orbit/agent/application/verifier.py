@@ -237,15 +237,27 @@ class StepContext:
 NO_CONTEXT = StepContext()
 
 
+@dataclass(frozen=True)
+class StepStart:
+    """The tree a step runs from, and the tree its container narrows to changes since, when
+    given."""
+
+    tree_before: Tree
+    changed_since: str | None = None
+
+
+def _find_scope(changed_since: str | None) -> RunScope:
+    return "full" if changed_since is None else "narrowed"
+
+
 def _take_outcome(checked: CheckedStep) -> StepOutcome:
     return checked.outcome
 
 
 @dataclass(frozen=True)
 class Claim:
-    request: Span | None = None
+    context: StepContext = NO_CONTEXT
     reuse: Reuse | ReuseStop | None = None
-    image: StepImage | None = None
 
 
 NO_CLAIM = Claim()
@@ -342,8 +354,8 @@ class Verifier:
         )
         outcome = await self._count_reused(claim.reuse, picked.steps, root, after)
         reused = 0 if outcome is None else await self._note_reuse(outcome)
-        image = self.images.choose_image() if claim.image is None else claim.image
-        runner = self._runner(claim.request, image)
+        image = self.images.choose_image() if claim.context.image is None else claim.context.image
+        runner = self._runner(StepContext(claim.context.request, image))
         with self.images.hold_image(image):
             async with self.seat.hold(task_id):
                 verifying = self._verify(task_id, picked.steps, root, runner, reused)
@@ -377,8 +389,7 @@ class Verifier:
 
         async def run(step: VerificationStep, done: tuple[CheckedStep, ...]) -> CheckedStep:
             before = done[-1].tree_after if done else start
-            outcome = await self.run_one(step, root, task_id, context)
-            return CheckedStep(outcome, before, await self.write_tree(root))
+            return await self.run_from(step, root, task_id, StepStart(before), context)
 
         checked = await run_until_unpassed(picked.steps, run, _take_outcome)
         return PassRun(picked.steps, checked)
@@ -463,16 +474,29 @@ class Verifier:
         """How ``step`` came out at ``root``; ``changed_since``, when given, reaches the
         container of every run of it, a run again after the system killed it included."""
         async with self.seat.hold(asker):
-            runner = self._runner(context.request, context.image, changed_since)
+            runner = self._runner(context, changed_since)
             return await self._tidily(runner(step, root))
 
-    def _runner(
-        self, request: Span | None, image: StepImage | None, changed_since: str | None = None
-    ) -> RunStep:
-        chosen = self.images.choose_image() if image is None else image
+    async def run_from(
+        self,
+        step: VerificationStep,
+        root: str,
+        asker: str,
+        start: StepStart,
+        context: StepContext = NO_CONTEXT,
+    ) -> CheckedStep:
+        """How ``step`` came out run from ``start``, with the tree it left at ``root``; the run
+        holds a check slot of its own, as :meth:`run_one` does."""
+        outcome = await self.run_one(step, root, asker, context, start.changed_since)
+        after = await self.write_tree(root)
+        return CheckedStep(outcome, start.tree_before, after, _find_scope(start.changed_since))
+
+    def _runner(self, context: StepContext, changed_since: str | None = None) -> RunStep:
+        chosen = self.images.choose_image() if context.image is None else context.image
         run_step = self.images.make_runner(
             self.verification.run_step, chosen, changed_since=changed_since
         )
+        request = context.request
         traced = run_step if request is None else traced_steps(self.telemetry, request, run_step)
         return retry_kills(traced, self.seat.alone, self._publish)
 

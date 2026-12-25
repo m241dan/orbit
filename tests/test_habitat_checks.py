@@ -15,7 +15,14 @@ from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.set_runs import SetRuns
 from orbit.agent.application.set_trace import SetTracing
 from orbit.agent.application.tasks import Tasks
-from orbit.agent.application.verifier import NO_CLAIM, Claim, Failure, Verification, Verifier
+from orbit.agent.application.verifier import (
+    NO_CLAIM,
+    Claim,
+    Failure,
+    StepContext,
+    Verification,
+    Verifier,
+)
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.check_reuse import Reuse
 from orbit.agent.domain.checks import Setup
@@ -93,7 +100,7 @@ class FromDigest(Verifier):
             if isinstance(claim.reuse, Reuse)
             else claim.reuse
         )
-        moved = Claim(claim.request, reuse, DigestSteps(self.digest))
+        moved = Claim(StepContext(claim.context.request, DigestSteps(self.digest)), reuse)
         return await super().check(task_id, before, root, moved, fixing)
 
 

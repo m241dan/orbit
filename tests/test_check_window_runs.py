@@ -5,6 +5,7 @@ from orbit.agent.application.ports import (
     ContainerPlace,
     Publish,
     Reply,
+    StepRunner,
 )
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verification, Verifier
@@ -17,7 +18,7 @@ from orbit.agent.domain.check_reuse import (
     CheckWindow,
     count_reusable_steps,
 )
-from orbit.agent.domain.trees import NotTaken
+from orbit.agent.domain.trees import NotTaken, Tree
 from orbit.agent.domain.verification import StepKilled, StepOutcome, StepPassed, VerificationStep
 from orbit.execution import ignore_awaited
 from orbit.protocol import AssistantMessage, Event, TaskSpec, ToolCallStarted, TurnEndReason
@@ -248,7 +249,7 @@ class HangsFirstTest:
 
 def build_test_run(
     script: Script,
-    runner: Steps | HangsFirstBuild | HoldsFirstTest | HangsFirstTest,
+    runner: StepRunner,
     tree: WorkTree,
     stream: tuple[Event, ...] = BUILD_TEST_BUILD,
     publish: Publish = ignore_awaited,
@@ -313,8 +314,11 @@ async def test_a_build_check_the_agent_cancels_takes_no_later_build_run() -> Non
     agent_run = build_test_run(cancels_first, runner, tree)
     await asyncio.wait_for(agent_run.run(NotTaken(), ".", place=RUN_PLACE), 5)
 
-    assert builds_before_tests(agent_run._run_window.window) == []
-    assert await reusable(agent_run._run_window.window, tree) <= 1
+    window = agent_run._run_window.window
+    assert builds_before_tests(window) == []
+    assert await reusable(window, tree) <= 1
+    assert CheckTicket(BUILD.name, 0) not in window.owed
+    assert CheckTicket(BUILD.name, 0) not in window.held
 
 
 async def test_a_build_check_the_runs_end_interrupts_leaves_no_pending_build() -> None:
@@ -335,8 +339,11 @@ async def test_a_build_check_the_runs_end_interrupts_leaves_no_pending_build() -
     await asyncio.gather(running, return_exceptions=True)
     ended = await asyncio.wait_for(checking[0], 5)
 
+    window = agent_run._run_window.window
     assert ended == Reply("The run ended before the check finished.", is_error=True)
-    assert [entry.call_id for entry in agent_run._run_window.window.entries] == ["test", "build-2"]
+    assert [entry.call_id for entry in window.entries] == ["test", "build-2"]
+    assert window.held == {}
+    assert CheckTicket(BUILD.name, 0) not in window.owed
 
 
 async def test_a_build_check_refused_before_its_start_arrives_takes_no_later_build_run() -> None:
@@ -518,6 +525,51 @@ async def test_a_pass_whose_second_step_is_killed_records_a_pass_then_a_failure(
         ("pass", 0, (BUILD.name, "passed")),
         ("pass", 1, (TEST.name, "failed")),
     ]
+
+
+class FormatsBuild:
+    """A step runner whose ``build`` reformats the tree, and whose other steps pass."""
+
+    def __init__(self, tree: WorkTree) -> None:
+        self.tree = tree
+
+    async def __call__(
+        self, step: VerificationStep, root: str, place: ContainerPlace
+    ) -> StepOutcome:
+        if step == BUILD:
+            self.tree.content = "formatted"
+        return StepPassed("all good")
+
+
+async def build_trees_after(script: Script, stream: tuple[Event, ...]) -> tuple[Tree, Tree]:
+    tree = WorkTree()
+    agent_run = build_test_run(script, FormatsBuild(tree), tree, stream)
+    await asyncio.wait_for(agent_run.run(NotTaken(), ".", place=RUN_PLACE), 5)
+    [run] = [
+        entry.run
+        for entry in agent_run._run_window.window.entries
+        if entry.run is not None and entry.run.step == BUILD.name
+    ]
+    return run.tree_before, run.tree_after
+
+
+async def test_a_single_step_check_and_a_pass_record_the_same_trees_for_a_step() -> None:
+    async def builds(call: Call) -> TurnEndReason:
+        await call("get_task")
+        await call("run_check", step=BUILD.name)
+        await call("complete_task", summary="done")
+        return "completed"
+
+    async def passes(call: Call) -> TurnEndReason:
+        await call("get_task")
+        await call("run_check")
+        await call("complete_task", summary="done")
+        return "completed"
+
+    single = await build_trees_after(builds, (started_check("build", BUILD),))
+    passed = await build_trees_after(passes, (PASS_STARTED,))
+
+    assert single == passed == ("original", "formatted")
 
 
 NUMBERED = VerificationStep(name="1", command=("make",))

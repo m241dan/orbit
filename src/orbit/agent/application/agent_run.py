@@ -20,6 +20,7 @@ from orbit.agent.application.verifier import (
     Failure,
     PassRun,
     StepContext,
+    StepStart,
     Verifier,
 )
 from orbit.agent.domain.agent_task import (
@@ -45,7 +46,6 @@ from orbit.agent.domain.check_reuse import (
     CompletionTicket,
     Reuse,
     ReuseStop,
-    RunScope,
     is_pass_asked,
     read_check_step,
     read_summary,
@@ -164,10 +164,6 @@ def _check_run(step: VerificationStep, checked: CheckedStep, image: StepImage) -
         environment=find_environment(image),
         scope=checked.scope,
     )
-
-
-def _find_scope(changed_since: str | None) -> RunScope:
-    return "full" if changed_since is None else "narrowed"
 
 
 @dataclass(frozen=True)
@@ -487,7 +483,7 @@ class AgentRun:
                 self._task_id,
                 before,
                 self._root,
-                Claim(request, reuse, self._image),
+                Claim(StepContext(request, self._image), reuse),
                 self._fixing,
             )
 
@@ -587,11 +583,8 @@ class AgentRun:
         stopped."""
         try:
             passed = await self._checks_in_flight.run(self._run_pass(current_span()))
-        except asyncio.CancelledError:
-            self._run_window.retire(ticket)
-            if cancelling():
-                raise
-            return Reply(CHECK_INTERRUPTED, is_error=True)
+        except asyncio.CancelledError as cancelled:
+            return self._answer_interrupted(ticket, cancelled)
         runs = tuple(
             _check_run(step, checked, self._image)
             for step, checked in zip(passed.steps, passed.checked, strict=False)
@@ -615,16 +608,21 @@ class AgentRun:
         """The result of running ``step``, in a task the run stops if it ends first."""
         try:
             checked = await self._checks_in_flight.run(self._run_one(step, current_span()))
-        except asyncio.CancelledError:
-            if cancelling():
-                self._run_window.retire(ticket)
-                raise
-            return self._refuse_check(ticket, CHECK_INTERRUPTED)
+        except asyncio.CancelledError as cancelled:
+            return self._answer_interrupted(ticket, cancelled)
         if isinstance(checked, _NotCalledFor):
             self._run_window.retire(ticket)
             return Reply(word_not_called_for(step))
         self._run_window.record(ticket, _check_run(step, checked, self._image))
         return Reply(word_step_reply(step, checked.outcome))
+
+    def _answer_interrupted(self, ticket: CheckTicket, cancelled: asyncio.CancelledError) -> Reply:
+        """Retire ``ticket`` of a check ``cancelled`` stopped, re-raising it when orbit caused
+        it, else answering that the run ended first."""
+        if cancelling():
+            self._run_window.retire(ticket)
+            raise cancelled
+        return self._refuse_check(ticket, CHECK_INTERRUPTED)
 
     def _refuse_check(self, ticket: CheckTicket, message: str) -> Reply:
         self._run_window.retire(ticket)
@@ -642,12 +640,13 @@ class AgentRun:
             changed_since = self._verifier.find_changed_since(
                 step, self._task_id, trees, self._fixing
             )
-            context = StepContext(request, self._image)
-            outcome = await self._verifier.run_one(
-                step, self._root, self._task_id, context, changed_since
+            return await self._verifier.run_from(
+                step,
+                self._root,
+                self._task_id,
+                StepStart(before, changed_since),
+                StepContext(request, self._image),
             )
-            after = await self._verifier.write_tree(self._root)
-        return CheckedStep(outcome, before, after, _find_scope(changed_since))
 
     async def _report_progress(self, arguments: dict[str, Any]) -> Reply:
         return await report_progress(self._publish, self.agent.id, self._task_id, arguments)
