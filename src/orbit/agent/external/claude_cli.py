@@ -83,6 +83,8 @@ WEB_FETCH = "WebFetch"
 WEB_TOOLS = ("WebSearch", WEB_FETCH)
 WRITE_TOOLS = ("Edit", "Write", "NotebookEdit")
 RUN_TOOLS = ("Bash", "PowerShell", "Monitor")
+TODO_TOOLS = ("TodoWrite", "TaskCreate", "TaskGet", "TaskUpdate", "TaskList")
+READ_ONLY_TOOLS = (*READ_TOOLS, *TODO_TOOLS)
 LEVEL_TOOLS: dict[WorkspaceLevel, ToolRules] = {
     "none": ToolRules((), ()),
     "read": ToolRules(READ_TOOLS, WRITE_TOOLS),
@@ -369,6 +371,7 @@ async def _send(stdin: ProcessInput, prompt: str) -> None:
 class ClaudeCliRunner:
     capabilities = CAPABILITIES
     orbit_tools = name_orbit_tools(orbit_tool_name)
+    read_only_tools = READ_ONLY_TOOLS
     full_model_ids = starting_with(MODEL_ID_PREFIX)
     description = DESCRIPTION
 

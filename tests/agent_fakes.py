@@ -461,6 +461,7 @@ class ScriptedLauncher:
         self.host = host
         self.capabilities = EVERYTHING
         self.orbit_tools = name_orbit_tools(orbit_tool_name)
+        self.read_only_tools: tuple[str, ...] = ()
         self.failures: dict[str, Failure] = {}
         self.scripts = list(scripts)
         self.reviewers = list(reviewers)

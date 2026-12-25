@@ -39,6 +39,12 @@ its own metrics, logs and beta traces to orbit's collector, with `CLAUDE_CODE_EN
 spans nest under the agent's `orbit.agent.process`, but never the content opt-ins (see
 [Agents' own telemetry](../telemetry/agent-telemetry.md)).
 
+The launcher's `read_only_tools`, Claude Code's built-in tools that can't write files or start
+processes, are `Read`, `Grep`, `Glob` and the todo tools `TodoWrite`, `TaskCreate`, `TaskGet`,
+`TaskUpdate` and `TaskList`: a call to one between an agent's last `run_check` and its
+`complete_task` leaves those checks to be reused (see
+[Reused steps](../verification/steps.md#reused-steps)).
+
 Each turn's CLI runs in a container of its own (see
 [How a turn runs in a container](../habitats/runs.md)) through the `ContainerSpawner`: its MCP URL
 is the gateway's; at the workspace levels `read` and `write` (`RESTRICTED_LEVELS`) it passes

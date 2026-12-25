@@ -39,8 +39,14 @@ when Orbit can show its pass is the run verification would make now:
 
 - Orbit ran it for this agent, in this run, and it passed, with no failing run of it since the
   agent's last other tool call.
-- Nothing but Orbit's own `run_check`, `get_task` and `report_progress` calls came between it and
-  `complete_task`, and no other call was still running when it started.
+- Nothing but Orbit's own `run_check`, `get_task` and `report_progress` calls, and the runtime's
+  read-only tools, came between it and `complete_task`, and no other call was still running when
+  it started. Each launcher names its read-only tools, the built-in ones that can't write files or
+  start processes, by the names its stream reports, as `read_only_tools`: Claude Code's `Read`,
+  `Grep`, `Glob`, `TodoWrite`, `TaskCreate`, `TaskGet`, `TaskUpdate` and `TaskList`, and Kiro's
+  `read`, `fs_read`, `glob`, `grep`, `read_file`, `list_directory`, `file_search` and
+  `grep_search` (its 2.x and 3.x names). Any other tool, Bash, Edit, Write, a subagent and a tool
+  Orbit doesn't know included, still clears the checks before it.
 - The files git sees are the same as when it ran, before and after it, and it ran the step's
   command as configured, in the environment verification runs in, from the same slice digest
   (see [In the habitat](#in-the-habitat)).
@@ -51,7 +57,8 @@ when Orbit can show its pass is the run verification would make now:
   container, listed through the runner's [`processes`](../habitats/runner.md#the-wire) request; the
   baseline is retaken at each turn's first tool call of any kind, as each turn is a new
   container, so whatever the agent starts in the turn is a stray. A first call to one of Orbit's
-  tools scans it before it's answered; a first call to any other tool, such as Bash, may have
+  tools scans it before it's answered; a first call to any other tool, such as Bash, or even a
+  read-only one such as Read, may have
   started processes before a scan could land, so the turn reuses nothing, nor does one in which
   such a call starts while its baseline is being scanned. Orbit's tool calls and the stream
   arrive by separate channels, so the baseline is trusted only once the stream reports the start

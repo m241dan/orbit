@@ -79,7 +79,24 @@ def _run(step: str, result: CheckResult = "passed") -> CheckRun:
 def test_classify_call_names_each_call_by_orbits_name_for_its_tool(
     orbit_tool: str | None, arguments: dict[str, object], kind: CallKind
 ) -> None:
-    assert classify_call(orbit_tool, "mcp__orbit__x", arguments) == kind
+    assert classify_call(orbit_tool, "mcp__orbit__x", arguments, ()) == kind
+
+
+READ_ONLY = ("Read", "Grep")
+
+
+@pytest.mark.parametrize("tool", READ_ONLY)
+def test_classify_call_makes_a_read_only_runtime_tool_safe(tool: str) -> None:
+    assert classify_call(None, tool, {"file_path": "a.py"}, READ_ONLY) == SafeCall()
+
+
+@pytest.mark.parametrize("tool", ["Bash", "Edit", "Write", "Task", "Agent", "Frobnicate"])
+def test_classify_call_keeps_a_tool_outside_the_read_only_ones_foreign(tool: str) -> None:
+    assert classify_call(None, tool, {}, READ_ONLY) == ForeignCall(tool)
+
+
+def test_classify_call_judges_orbits_tools_by_orbits_name_not_the_read_only_list() -> None:
+    assert classify_call("give_up", "Read", {}, READ_ONLY) == ForeignCall("Read")
 
 
 def test_empty_window_has_no_position_calls_or_entries() -> None:
@@ -104,7 +121,7 @@ def test_a_foreign_start_after_a_check_run_clears_it() -> None:
         record_call_start(EMPTY_WINDOW, "c1", CheckCall("Lint")), LINT_0, _run("Lint")
     )
 
-    window = record_call_start(checked, "f1", ForeignCall("Read"))
+    window = record_call_start(checked, "f1", ForeignCall("Bash"))
 
     assert window.entries == ()
     assert window.in_flight == frozenset({"f1"})
@@ -112,15 +129,15 @@ def test_a_foreign_start_after_a_check_run_clears_it() -> None:
 
 
 def test_a_foreign_start_keeps_calls_already_in_flight() -> None:
-    first = record_call_start(EMPTY_WINDOW, "f1", ForeignCall("Read"))
+    first = record_call_start(EMPTY_WINDOW, "f1", ForeignCall("Bash"))
 
-    window = record_call_start(first, "f2", ForeignCall("Read"))
+    window = record_call_start(first, "f2", ForeignCall("Bash"))
 
     assert window.in_flight == frozenset({"f1", "f2"})
 
 
 def test_a_check_started_with_a_foreign_call_in_flight_is_noted() -> None:
-    foreign = record_call_start(EMPTY_WINDOW, "f1", ForeignCall("Read"))
+    foreign = record_call_start(EMPTY_WINDOW, "f1", ForeignCall("Bash"))
 
     window = record_call_start(foreign, "c1", CheckCall("Lint"))
 
@@ -128,7 +145,7 @@ def test_a_check_started_with_a_foreign_call_in_flight_is_noted() -> None:
 
 
 def test_a_check_started_after_the_foreign_call_finished_is_clear() -> None:
-    foreign = record_call_start(EMPTY_WINDOW, "f1", ForeignCall("Read"))
+    foreign = record_call_start(EMPTY_WINDOW, "f1", ForeignCall("Bash"))
     early = record_call_start(foreign, "c1", CheckCall("Lint"))
     finished = record_call_finish(early, "f1")
 
@@ -162,12 +179,12 @@ def test_completion_starts_are_counted_by_summary() -> None:
 def test_a_foreign_start_after_a_completion_keeps_its_count() -> None:
     completed = record_call_start(EMPTY_WINDOW, "done", CompletionCall("Done"))
 
-    window = record_call_start(completed, "f1", ForeignCall("Read"))
+    window = record_call_start(completed, "f1", ForeignCall("Bash"))
 
     assert window.completions == {"Done": 1}
 
 
-@pytest.mark.parametrize("kind", [SafeCall(), CheckCall("Lint"), ForeignCall("Read")])
+@pytest.mark.parametrize("kind", [SafeCall(), CheckCall("Lint"), ForeignCall("Bash")])
 def test_other_starts_count_no_completion(kind: CallKind) -> None:
     assert record_call_start(EMPTY_WINDOW, "c1", kind).completions == {}
 
@@ -203,7 +220,7 @@ def test_runs_of_a_step_fill_their_own_entries_in_any_order() -> None:
 
 def test_a_check_run_whose_entry_a_foreign_call_cleared_leaves_the_window() -> None:
     started = record_call_start(EMPTY_WINDOW, "c1", CheckCall("Lint"))
-    cleared = record_call_start(started, "read", ForeignCall("Read"))
+    cleared = record_call_start(started, "read", ForeignCall("Bash"))
 
     assert record_check_run(cleared, LINT_0, _run("Lint")) == cleared
 
@@ -262,7 +279,7 @@ def test_a_held_run_lands_on_its_own_entry_not_an_earlier_late_start() -> None:
 def test_a_held_run_outlasts_a_foreign_call_and_lands_on_the_new_entry() -> None:
     run = _run("Lint")
     holding = record_check_run(EMPTY_WINDOW, LINT_0, run)
-    cleared = record_call_start(holding, "read", ForeignCall("Read"))
+    cleared = record_call_start(holding, "read", ForeignCall("Bash"))
 
     window = record_call_start(cleared, "c1", CheckCall("Lint"))
 
@@ -284,23 +301,23 @@ def test_a_held_run_of_another_ticket_stays_held_past_a_start() -> None:
 
 
 def test_finishing_an_unknown_call_leaves_the_window() -> None:
-    window = record_call_start(EMPTY_WINDOW, "f1", ForeignCall("Read"))
+    window = record_call_start(EMPTY_WINDOW, "f1", ForeignCall("Bash"))
 
     assert record_call_finish(window, "f2") == window
 
 
 def test_windows_are_unchanged_by_every_function() -> None:
-    foreign = record_call_start(EMPTY_WINDOW, "f1", ForeignCall("Read"))
+    foreign = record_call_start(EMPTY_WINDOW, "f1", ForeignCall("Bash"))
     started = record_call_start(foreign, "c1", CheckCall("Lint"))
     snapshot = CheckWindow(
         started.position,
         started.in_flight,
         started.entries,
         {"Lint": 1},
-        in_flight_tools={"f1": "Read"},
+        in_flight_tools={"f1": "Bash"},
     )
 
-    record_call_start(started, "f2", ForeignCall("Read"))
+    record_call_start(started, "f2", ForeignCall("Bash"))
     record_call_start(started, "c2", CheckCall("Lint"))
     record_call_start(started, "done", CompletionCall("Done"))
     record_call_finish(started, "f1")
@@ -437,7 +454,7 @@ def test_a_run_in_another_environment_is_not_reused() -> None:
 
 
 def test_a_first_run_started_with_a_foreign_call_in_flight_is_not_reused() -> None:
-    bash = record_call_start(EMPTY_WINDOW, "bash", ForeignCall("Read"))
+    bash = record_call_start(EMPTY_WINDOW, "bash", ForeignCall("Bash"))
     first = _checked(bash, _step_run("A"))
     window = _ran(record_call_finish(first, "bash"), _step_run("B"), _step_run("C"))
 
@@ -447,7 +464,7 @@ def test_a_first_run_started_with_a_foreign_call_in_flight_is_not_reused() -> No
 
 def test_a_foreign_call_after_the_runs_clears_them() -> None:
     ran = _window(_step_run("A"), _step_run("B"), _step_run("C"))
-    window = record_call_finish(record_call_start(ran, "read", ForeignCall("Read")), "read")
+    window = record_call_finish(record_call_start(ran, "read", ForeignCall("Bash")), "read")
 
     assert _reusable(window) == 0
 
@@ -466,7 +483,7 @@ def test_runs_of_steps_not_picked_do_not_block_reuse() -> None:
 
 
 def _window_after_a_foreign_started_run() -> CheckWindow:
-    bash = record_call_start(EMPTY_WINDOW, "bash", ForeignCall("Read"))
+    bash = record_call_start(EMPTY_WINDOW, "bash", ForeignCall("Bash"))
     first = _checked(bash, _step_run("A"))
     return _ran(record_call_finish(first, "bash"), _step_run("A"), _step_run("B"), _step_run("C"))
 
@@ -572,7 +589,7 @@ def test_a_start_after_the_retired_one_adds_its_entry_and_takes_the_run() -> Non
 
 def test_an_owed_retirement_outlasts_a_foreign_call() -> None:
     owing = retire_check_call(EMPTY_WINDOW, CheckTicket("A", 0))
-    cleared = record_call_start(owing, "read", ForeignCall("Read"))
+    cleared = record_call_start(owing, "read", ForeignCall("Bash"))
 
     window = record_call_start(cleared, "c1", CheckCall("A"))
 
@@ -582,7 +599,7 @@ def test_an_owed_retirement_outlasts_a_foreign_call() -> None:
 
 def test_retiring_a_call_whose_entry_a_foreign_call_cleared_owes_nothing() -> None:
     started = record_call_start(EMPTY_WINDOW, "c0", CheckCall("A"))
-    cleared = record_call_start(started, "read", ForeignCall("Read"))
+    cleared = record_call_start(started, "read", ForeignCall("Bash"))
 
     window = record_call_start(
         retire_check_call(cleared, CheckTicket("A", 0)), "c2", CheckCall("A")
@@ -725,14 +742,14 @@ def test_a_foreign_call_in_flight_without_a_known_tool_is_named_blank() -> None:
 
 def test_a_foreign_call_that_cleared_the_checks_empties_the_window() -> None:
     ran = _window(_quick_or_unit_run(QUICK))
-    window = record_call_finish(record_call_start(ran, "read", ForeignCall("Read")), "read")
+    window = record_call_finish(record_call_start(ran, "read", ForeignCall("Bash")), "read")
 
-    assert _outcome(window) == ReuseOutcome(0, 2, ReuseStop("window_empty", "Read"))
+    assert _outcome(window) == ReuseOutcome(0, 2, ReuseStop("window_empty", "Bash"))
 
 
 def test_the_latest_foreign_call_after_a_clear_is_named() -> None:
     ran = _window(_quick_or_unit_run(QUICK))
-    read = record_call_finish(record_call_start(ran, "read", ForeignCall("Read")), "read")
+    read = record_call_finish(record_call_start(ran, "read", ForeignCall("Bash")), "read")
     window = record_call_finish(record_call_start(read, "bash", ForeignCall("Bash")), "bash")
 
     assert _outcome(window).stop == ReuseStop("window_empty", "Bash")
@@ -740,7 +757,7 @@ def test_the_latest_foreign_call_after_a_clear_is_named() -> None:
 
 def test_a_window_that_never_held_a_check_names_the_first_step_not_run() -> None:
     window = record_call_finish(
-        record_call_start(EMPTY_WINDOW, "read", ForeignCall("Read")), "read"
+        record_call_start(EMPTY_WINDOW, "read", ForeignCall("Bash")), "read"
     )
 
     assert _outcome(window) == ReuseOutcome(0, 2, ReuseStop("no_run", "Quick"))
@@ -748,7 +765,7 @@ def test_a_window_that_never_held_a_check_names_the_first_step_not_run() -> None
 
 def test_a_check_after_a_clear_judges_the_steps_again() -> None:
     ran = _window(_quick_or_unit_run(QUICK))
-    read = record_call_finish(record_call_start(ran, "read", ForeignCall("Read")), "read")
+    read = record_call_finish(record_call_start(ran, "read", ForeignCall("Bash")), "read")
     window = _ran(read, _quick_or_unit_run(QUICK))
 
     assert _outcome(window) == ReuseOutcome(1, 2, ReuseStop("no_run", "Unit"))

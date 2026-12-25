@@ -1,4 +1,4 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from typing import Any, Literal, assert_never
@@ -224,7 +224,14 @@ def stop_reuse(stop: ReuseStop, picked: Sequence[VerificationStep]) -> ReuseOutc
     return ReuseOutcome(0, len(picked), stop)
 
 
-def classify_call(orbit_tool: str | None, tool: str, arguments: Mapping[str, object]) -> CallKind:
+def classify_call(
+    orbit_tool: str | None,
+    tool: str,
+    arguments: Mapping[str, object],
+    read_only_tools: Collection[str],
+) -> CallKind:
+    if orbit_tool is None and tool in read_only_tools:
+        return SafeCall()
     if orbit_tool == RUN_CHECK:
         return CheckCall(read_check_step(arguments))
     if orbit_tool in (GET_TASK, REPORT_PROGRESS):

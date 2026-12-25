@@ -511,6 +511,12 @@ class AgentLauncher(Protocol):
         by."""
         ...
 
+    @property
+    def read_only_tools(self) -> tuple[str, ...]:
+        """The runtime's built-in tools that can't write files or start processes, by the names
+        its stream reports them by."""
+        ...
+
     def run_agent(self, launch: AgentLaunch) -> AsyncIterator[Event]:
         """Start the agent and yield what it does until its process exits: ``TurnStarted`` first,
         ``TurnFinished`` last. Raising signals a crash; cancelled, the launcher must stop the

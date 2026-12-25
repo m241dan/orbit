@@ -1,4 +1,5 @@
 import asyncio
+from collections.abc import Collection
 from dataclasses import dataclass, replace
 from itertools import count
 
@@ -64,8 +65,10 @@ class RunWindow:
     def window(self) -> CheckWindow:
         return self._window
 
-    def see(self, event: Event) -> None:
-        self._window = _record_call(self._window, event)
+    def see(self, event: Event, read_only_tools: Collection[str] = ()) -> None:
+        """Move the window by ``event``, a call to one of the runtime's ``read_only_tools``
+        leaving it as a call to ``get_task`` does."""
+        self._window = _record_call(self._window, event, read_only_tools)
         self._scan = _see_start(self._scan, event)
         self._window_moved.set()
 
@@ -179,12 +182,15 @@ async def _list_processes(scan: TurnScan) -> ProcessScan:
         return UNSCANNED
 
 
-def _record_call(window: CheckWindow, event: Event) -> CheckWindow:
+def _record_call(
+    window: CheckWindow, event: Event, read_only_tools: Collection[str]
+) -> CheckWindow:
     match event:
         case ToolCallStarted(
             call_id=call_id, orbit_tool=orbit_tool, name=name, arguments=arguments
         ):
-            return record_call_start(window, call_id, classify_call(orbit_tool, name, arguments))
+            kind = classify_call(orbit_tool, name, arguments, read_only_tools)
+            return record_call_start(window, call_id, kind)
         case ToolCallFinished(call_id=call_id):
             return record_call_finish(window, call_id)
         case _:

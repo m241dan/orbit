@@ -88,10 +88,10 @@ def test_a_new_run_window_is_empty() -> None:
 def test_seeing_a_tool_calls_start_and_finish_moves_the_window() -> None:
     run_window = RunWindow()
 
-    run_window.see(started("read", "Read"))
-    assert run_window.window.in_flight == frozenset({"read"})
+    run_window.see(started("bash", "Bash"))
+    assert run_window.window.in_flight == frozenset({"bash"})
 
-    run_window.see(ToolCallFinished(turn_id="t", call_id="read", output=""))
+    run_window.see(ToolCallFinished(turn_id="t", call_id="bash", output=""))
     assert run_window.window.in_flight == frozenset()
     assert run_window.window.position == 1
 
@@ -262,7 +262,7 @@ async def test_a_claim_waits_for_its_start_to_be_reported() -> None:
     run_window.see(orbit_started("get", "get_task"))
     ticket = run_window.admit_completion("done")
     finding = asyncio.create_task(run_window.find_reuse(ticket, LOCAL_ENVIRONMENT))
-    run_window.see(started("read", "Read"))
+    run_window.see(started("bash", "Bash"))
     await pause_for(0, why="one turn of the loop, for the finding to start waiting")
     assert not finding.done()
 

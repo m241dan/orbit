@@ -71,6 +71,12 @@ Kiro's stop reason: `end_turn` is completed, `cancelled` cancelled, `max_tokens`
 `max_turn_requests` out of steps, and any other completed. A prompt Kiro answers with an error ends
 the turn in error with Kiro's message (see [Kiro's limits and errors](kiro-errors.md)).
 
+The launcher's `read_only_tools`, Kiro's built-in tools that can't write files or start processes,
+are its read and search tools by both their 2.x and 3.x names: `read`, `fs_read`, `glob`, `grep`,
+`read_file`, `list_directory`, `file_search` and `grep_search`. A call to one between an agent's
+last `run_check` and its `complete_task` leaves those checks to be reused (see
+[Reused steps](../verification/steps.md#reused-steps)).
+
 ## Credits
 
 Kiro charges in credits, not tokens or dollars: a Kiro turn's cost is the credits it reports,

@@ -59,6 +59,16 @@ CANCEL_GRACE = timedelta(seconds=5)
 SETTLED_MCP_STATES: tuple[McpState, ...] = ("connected", "failed")
 PERMISSION_METHOD = "session/request_permission"
 DEFAULT_MODEL = "auto"
+READ_ONLY_TOOLS = (
+    "read",
+    "fs_read",
+    "glob",
+    "grep",
+    "read_file",
+    "list_directory",
+    "file_search",
+    "grep_search",
+)
 DESCRIPTION = RuntimeDescription("Kiro", "kiro-cli")
 MISSING_HINT = describe_missing_executable(DESCRIPTION)
 
@@ -109,6 +119,7 @@ class _Kiro:
 class KiroAcpRunner(Conversations):
     capabilities = CAPABILITIES
     orbit_tools = name_orbit_tools(kiro_tool_name)
+    read_only_tools = READ_ONLY_TOOLS
     full_model_ids = FULL_MODEL_IDS
     description = DESCRIPTION
 

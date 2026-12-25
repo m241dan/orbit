@@ -89,7 +89,7 @@ reaches orbit."""
 
 
 FOREIGN = ToolCallStarted(
-    turn_id="agent-1", agent_id="agent-1", call_id="read", name="Read", arguments={}
+    turn_id="agent-1", agent_id="agent-1", call_id="bash", name="Bash", arguments={}
 )
 
 EDIT = ToolCallStarted(
