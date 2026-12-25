@@ -160,7 +160,11 @@ class _NotCalledFor:
 @dataclass(frozen=True)
 class _Passed:
     steps: tuple[VerificationStep, ...]
-    outcomes: tuple[StepOutcome, ...]
+    checked: tuple[_Checked, ...]
+
+    @property
+    def outcomes(self) -> tuple[StepOutcome, ...]:
+        return tuple(checked.outcome for checked in self.checked)
 
 
 def _check_run(step: VerificationStep, checked: _Checked, image: StepImage) -> CheckRun:
@@ -594,15 +598,20 @@ class AgentRun:
 
     async def _answer_pass(self, ticket: CheckTicket) -> Reply:
         """The result of running every step verification would pick now, in order, up to the
-        first that doesn't pass; ``ticket`` is retired however it ends."""
+        first that doesn't pass; ``ticket`` takes every run made, or is retired if the pass is
+        stopped."""
         try:
             passed = await self._run_owned(self._run_pass(current_span()))
         except asyncio.CancelledError:
+            self._run_window.retire(ticket)
             if cancelling():
                 raise
             return Reply(CHECK_INTERRUPTED, is_error=True)
-        finally:
-            self._run_window.retire(ticket)
+        runs = tuple(
+            _check_run(step, checked, self._image)
+            for step, checked in zip(passed.steps, passed.checked, strict=False)
+        )
+        self._run_window.record_pass(ticket, runs)
         return Reply(word_pass_reply(passed.steps, passed.outcomes))
 
     async def _run_pass(self, request: Span) -> _Passed:
@@ -613,12 +622,12 @@ class AgentRun:
             picked = await self._verifier.choose_steps(
                 self._task_id, self._root, trees, self._fixing
             )
-            outcomes = await self._run_until_unpassed(picked.steps, request)
-        return _Passed(picked.steps, outcomes)
+            checked = await self._run_until_unpassed(picked.steps, request, now)
+        return _Passed(picked.steps, checked)
 
     async def _run_until_unpassed(
-        self, steps: tuple[VerificationStep, ...], request: Span
-    ) -> tuple[StepOutcome, ...]:
+        self, steps: tuple[VerificationStep, ...], request: Span, before: Tree
+    ) -> tuple[_Checked, ...]:
         if not steps:
             return ()
         assert self._verifier is not None
@@ -626,9 +635,11 @@ class AgentRun:
         outcome = await self._verifier.run_one(
             first, self._root, self._task_id, request, self._image
         )
+        after = await self._verifier.write_tree(self._root)
+        checked = _Checked(outcome, before, after)
         if not isinstance(outcome, StepPassed):
-            return (outcome,)
-        return (outcome, *await self._run_until_unpassed(tuple(rest), request))
+            return (checked,)
+        return (checked, *await self._run_until_unpassed(tuple(rest), request, after))
 
     async def _checked(self, step: VerificationStep, ticket: CheckTicket) -> Reply:
         """The result of running ``step``, in a task the run stops if it ends first."""

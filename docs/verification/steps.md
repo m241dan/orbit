@@ -60,6 +60,11 @@ when Orbit can show its pass is the run verification would make now:
   start, within the same five seconds, as for its `complete_task` start. A scan that fails, or
   finds the container gone, reuses nothing.
 
+A `run_check` with no step counts as one call per step it ran, in the order it ran them, the
+failing or killed one included, each with its own command, result, trees and environment, all
+taking that call's place among the agent's calls and started as that call was. A pass cancelled
+or ended before it finished counts for nothing.
+
 Reuse stops at the first step that misses any of these; verification runs that step and the rest
 as before, in order, stopping at the first failure. A reused step shows 🔁, counts as passed
 everywhere a pass counts, and never looks like a fresh pass: the conversation doesn't note it
@@ -238,8 +243,8 @@ the steps verification would pick now, with the same `Verifier.choose_steps` it 
 the changes since the task's start call for, or since its fix chain's start, plus the step a fix
 fixes. It stops at the first step that doesn't pass, costs one run however many steps it runs, and
 replies with each picked step passed, failed with its output, killed, or `not run`; when no step is
-picked it says none is needed for the changes so far, and still costs its run. Its steps aren't yet
-reused by verification. A set's run and the habitat's proof run their steps
+picked it says none is needed for the changes so far, and still costs its run. Verification
+reuses its steps as it would separate checks (see [Reused steps](#reused-steps)). A set's run and the habitat's proof run their steps
 whatever their `paths`.
 
 ## Orbit's own steps

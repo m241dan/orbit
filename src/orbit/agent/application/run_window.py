@@ -21,6 +21,7 @@ from orbit.agent.domain.check_reuse import (
     record_call_finish,
     record_call_start,
     record_check_run,
+    record_check_runs,
     retire_check_call,
 )
 from orbit.agent.domain.stray_processes import (
@@ -76,6 +77,11 @@ class RunWindow:
         """Attach ``run`` to the start of the ``run_check`` call with ``ticket``, or hold it until
         the stream reports that start."""
         self._window = record_check_run(self._window, ticket, run)
+
+    def record_pass(self, ticket: CheckTicket, runs: tuple[CheckRun, ...]) -> None:
+        """Attach ``runs``, a pass's runs in the order they ran, to the start of the ``run_check``
+        call with ``ticket``, or hold them until the stream reports that start."""
+        self._window = record_check_runs(self._window, ticket, runs)
 
     def retire(self, ticket: CheckTicket) -> None:
         """Drop the start of the ``run_check`` call with ``ticket``, which won't run its step, so no

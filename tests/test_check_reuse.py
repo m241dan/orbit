@@ -28,6 +28,7 @@ from orbit.agent.domain.check_reuse import (
     record_call_finish,
     record_call_start,
     record_check_run,
+    record_check_runs,
     retire_check_call,
     stop_reuse,
     word_reuse,
@@ -213,7 +214,7 @@ def test_a_check_run_before_its_start_is_held_until_the_start_adds_its_entry() -
 
     window = record_call_start(holding, "c1", CheckCall("Lint"))
 
-    assert holding.held == {LINT_0: run}
+    assert holding.held == {LINT_0: (run,)}
     assert holding.entries == ()
     assert window.held == {}
     assert [(entry.call_id, entry.position, entry.run) for entry in window.entries] == [
@@ -278,7 +279,7 @@ def test_a_held_run_of_another_ticket_stays_held_past_a_start() -> None:
 
     window = record_call_start(holding, "c1", CheckCall("Lint"))
 
-    assert window.held == {later: run}
+    assert window.held == {later: (run,)}
     assert [entry.run for entry in window.entries] == [None]
 
 
@@ -305,6 +306,7 @@ def test_windows_are_unchanged_by_every_function() -> None:
     record_call_finish(started, "f1")
     record_check_run(started, LINT_0, _run("Lint"))
     record_check_run(started, CheckTicket("Lint", 1), _run("Lint"))
+    record_check_runs(started, LINT_0, (_run("Lint"), _run("Lint")))
     admit_check_call(started, "Lint")
     admit_completion_call(started, "Done")
     retire_check_call(started, CheckTicket("Lint", 0))
@@ -822,6 +824,98 @@ def test_a_check_started_with_a_foreign_call_in_flight_notes_its_tool() -> None:
     window = record_call_start(foreign, "c1", CheckCall("Lint"))
 
     assert [entry.started_during for entry in window.entries] == ["Bash"]
+
+
+PASS_0 = CheckTicket("", 0)
+
+
+def _passed(window: CheckWindow, *runs: CheckRun) -> CheckWindow:
+    ticket = CheckTicket("", window.starts.get("", 0))
+    started = record_call_start(window, f"c{window.position}", CheckCall(""))
+    return record_check_runs(started, ticket, runs)
+
+
+def _edited(window: CheckWindow) -> CheckWindow:
+    return record_call_finish(record_call_start(window, "edit", ForeignCall("Edit")), "edit")
+
+
+def test_a_pass_of_every_picked_step_reuses_each() -> None:
+    window = _passed(EMPTY_WINDOW, _quick_or_unit_run(QUICK), _quick_or_unit_run(UNIT))
+
+    assert _outcome(window) == ReuseOutcome(2, 2, None)
+
+
+def test_a_pass_after_a_failed_check_and_an_edit_reuses_each_step() -> None:
+    failed = _window(_quick_or_unit_run(UNIT, "failed"))
+    window = _passed(_edited(failed), _quick_or_unit_run(QUICK), _quick_or_unit_run(UNIT))
+
+    assert _outcome(window) == ReuseOutcome(2, 2, None)
+
+
+def test_a_pass_started_with_a_foreign_call_in_flight_reuses_none() -> None:
+    bash = record_call_start(EMPTY_WINDOW, "bash", ForeignCall("Bash"))
+    ran = _passed(bash, _quick_or_unit_run(QUICK), _quick_or_unit_run(UNIT))
+    window = record_call_finish(ran, "bash")
+
+    assert _outcome(window) == ReuseOutcome(0, 2, ReuseStop("foreign_in_flight", "Bash"))
+
+
+def test_a_pass_recorded_before_its_start_is_held_then_reused_alike() -> None:
+    runs = (_quick_or_unit_run(QUICK), _quick_or_unit_run(UNIT))
+    held = record_check_runs(EMPTY_WINDOW, PASS_0, runs)
+    window = record_call_start(held, "c0", CheckCall(""))
+
+    assert window.held == {}
+    assert window.entries == _passed(EMPTY_WINDOW, *runs).entries
+    assert _outcome(window) == ReuseOutcome(2, 2, None)
+
+
+def test_a_pass_stopped_at_a_failing_step_reuses_the_steps_before_it() -> None:
+    window = _passed(EMPTY_WINDOW, _quick_or_unit_run(QUICK), _quick_or_unit_run(UNIT, "failed"))
+
+    assert _outcome(window) == ReuseOutcome(1, 2, ReuseStop("run_failed", "Unit"))
+
+
+def test_a_foreign_call_after_a_pass_empties_the_window() -> None:
+    window = _edited(_passed(EMPTY_WINDOW, _quick_or_unit_run(QUICK), _quick_or_unit_run(UNIT)))
+
+    assert _outcome(window) == ReuseOutcome(0, 2, ReuseStop("window_empty", "Edit"))
+
+
+def test_a_pass_recorded_after_a_foreign_call_cleared_its_start_leaves_nothing() -> None:
+    started = _edited(record_call_start(EMPTY_WINDOW, "c0", CheckCall("")))
+
+    window = record_check_runs(started, PASS_0, (_quick_or_unit_run(QUICK),))
+
+    assert (window.entries, window.held) == ((), {})
+
+
+def test_a_pass_takes_its_calls_place_with_its_runs_in_order() -> None:
+    started = record_call_start(EMPTY_WINDOW, "pass", CheckCall(""))
+    later = _ran(started, _quick_or_unit_run(UNIT))
+
+    window = record_check_runs(
+        later, PASS_0, (_quick_or_unit_run(QUICK), _quick_or_unit_run(UNIT, "failed"))
+    )
+
+    assert [(entry.call_id, entry.position, entry.part) for entry in window.entries] == [
+        ("pass", 0, 0),
+        ("pass", 0, 1),
+        ("c1", 1, 0),
+    ]
+
+
+def test_a_pass_step_counts_in_order_after_the_step_before_it_in_the_pass() -> None:
+    quick = _window(_quick_or_unit_run(QUICK))
+    window = _passed(quick, _quick_or_unit_run(UNIT), _quick_or_unit_run(QUICK))
+
+    assert _outcome(window) == ReuseOutcome(2, 2, None)
+
+
+def test_a_pass_step_run_before_the_step_before_it_is_out_of_order() -> None:
+    window = _passed(EMPTY_WINDOW, _quick_or_unit_run(UNIT), _quick_or_unit_run(QUICK))
+
+    assert _outcome(window) == ReuseOutcome(1, 2, ReuseStop("out_of_order", "Unit"))
 
 
 _RUNTIME = frozenset({ProcessIdentity(pid=10, start_ticks=1)})

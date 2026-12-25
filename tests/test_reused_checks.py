@@ -29,6 +29,7 @@ from orbit.protocol import (
     Event,
     Notice,
     TaskSpec,
+    ToolCallFinished,
     ToolCallStarted,
     TurnEndReason,
     VerificationFinished,
@@ -47,6 +48,7 @@ from tests.agent_fakes import (
 )
 from tests.claim_fakes import (
     BUILD,
+    EDIT,
     RUNTIME,
     Call,
     FakeLiveProcesses,
@@ -300,6 +302,46 @@ async def test_a_check_without_reuse_runs_every_step() -> None:
 
     assert failure is None
     assert steps.runs == [STEP.name, LINT.name, TYPES.name]
+
+
+async def runs_a_pass(call: Call, feed: Feed, workspace: EditedTree) -> None:
+    feed(started("pass", "run_check"))
+    await call("run_check")
+
+
+async def test_steps_a_pass_ran_are_reused_as_separate_checks_would_be() -> None:
+    verified = await verify(runs_a_pass, True, True, True)
+
+    assert verified.verified(3) == []
+    assert verified.finished() == [(0, "reused"), (1, "reused"), (2, "reused")]
+    assert [reply.text.startswith(PASSED) for reply in verified.replies] == [True]
+
+
+EDIT_FINISHED = ToolCallFinished(turn_id="agent-1", agent_id="agent-1", call_id="edit", output="")
+
+
+async def fixes_a_failed_check_then_runs_a_pass(
+    call: Call, feed: Feed, workspace: EditedTree
+) -> None:
+    await run_check(call, feed, STEP, 0)
+    feed(EDIT)
+    workspace.state = "fixed"
+    feed(EDIT_FINISHED)
+    await runs_a_pass(call, feed, workspace)
+
+
+async def test_a_pass_after_a_failed_check_and_its_fix_has_every_step_reused() -> None:
+    verified = await verify(fixes_a_failed_check_then_runs_a_pass, False, True, True, True)
+
+    assert verified.verified(4) == []
+    assert verified.finished() == [(0, "reused"), (1, "reused"), (2, "reused")]
+
+
+async def test_a_pass_that_failed_at_a_step_reuses_the_steps_before_it() -> None:
+    verified = await verify(runs_a_pass, True, False, True, True)
+
+    assert verified.verified(2) == [LINT.name, TYPES.name]
+    assert verified.finished() == [(0, "reused"), (1, "passed"), (2, "passed")]
 
 
 def find_reuse_attributes(span: EventSpan) -> dict[str, AttributeValue]:

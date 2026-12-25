@@ -48,6 +48,8 @@ CheckResult = Literal["passed", "failed"]
 
 ForeignState = Literal["clear", "foreign_in_flight"]
 
+EntryOrder = tuple[int, int]
+
 
 @dataclass(frozen=True)
 class CheckRun:
@@ -79,6 +81,9 @@ class CompletionTicket:
 
 @dataclass(frozen=True)
 class CheckEntry:
+    """The start of a ``run_check`` call at ``position``; a call that ran a pass of several steps
+    has one entry per step it ran, numbered by ``part`` in the order they ran."""
+
     call_id: str
     step: str
     number: int
@@ -86,14 +91,15 @@ class CheckEntry:
     started: ForeignState
     run: CheckRun | None = None
     started_during: str | None = None
+    part: int = 0
 
 
 @dataclass(frozen=True)
 class CheckWindow:
     """The ``in_flight_tools`` name each foreign call in flight by its id, earliest first;
     ``cleared_by`` is the latest foreign tool since one cleared check entries, until the next
-    entry. The ``owed`` tickets and ``held`` runs outlast foreign calls, as only the start of their
-    own call, of its step and number, consumes them."""
+    entry. The ``owed`` tickets and the runs ``held`` for each ticket outlast foreign calls, as
+    only the start of their own call, of its step and number, consumes them."""
 
     position: int
     in_flight: frozenset[str]
@@ -101,7 +107,7 @@ class CheckWindow:
     starts: Mapping[str, int] = field(default_factory=dict)
     calls: Mapping[str, int] = field(default_factory=dict)
     owed: frozenset[CheckTicket] = frozenset()
-    held: Mapping[CheckTicket, CheckRun] = field(default_factory=dict)
+    held: Mapping[CheckTicket, tuple[CheckRun, ...]] = field(default_factory=dict)
     completions: Mapping[str | None, int] = field(default_factory=dict)
     claims: Mapping[str | None, int] = field(default_factory=dict)
     in_flight_tools: Mapping[str, str] = field(default_factory=dict)
@@ -280,17 +286,26 @@ def _start_check(
     counted = replace(advanced, starts={**window.starts, step: ticket.number + 1})
     if ticket in window.owed:
         return replace(counted, owed=window.owed - {ticket})
-    entry = CheckEntry(
+    entry = _build_entry(window, call_id, ticket)
+    runs = window.held.get(ticket)
+    entries = (entry,) if runs is None else _split_entry(entry, runs)
+    held = {key: held_runs for key, held_runs in window.held.items() if key != ticket}
+    return replace(counted, entries=(*window.entries, *entries), held=held, cleared_by=None)
+
+
+def _build_entry(window: CheckWindow, call_id: str, ticket: CheckTicket) -> CheckEntry:
+    return CheckEntry(
         call_id=call_id,
-        step=step,
+        step=ticket.step,
         number=ticket.number,
         position=window.position,
         started="foreign_in_flight" if window.in_flight else "clear",
-        run=window.held.get(ticket),
         started_during=_find_earliest_tool(window) if window.in_flight else None,
     )
-    held = {key: run for key, run in window.held.items() if key != ticket}
-    return replace(counted, entries=(*window.entries, entry), held=held, cleared_by=None)
+
+
+def _split_entry(entry: CheckEntry, runs: tuple[CheckRun, ...]) -> tuple[CheckEntry, ...]:
+    return tuple(replace(entry, run=run, part=part) for part, run in enumerate(runs))
 
 
 def admit_check_call(window: CheckWindow, step: str) -> tuple[CheckWindow, CheckTicket]:
@@ -330,11 +345,20 @@ def record_call_finish(window: CheckWindow, call_id: str) -> CheckWindow:
 
 
 def record_check_run(window: CheckWindow, ticket: CheckTicket, run: CheckRun) -> CheckWindow:
+    return record_check_runs(window, ticket, (run,))
+
+
+def record_check_runs(
+    window: CheckWindow, ticket: CheckTicket, runs: tuple[CheckRun, ...]
+) -> CheckWindow:
+    """Fill the start of the ``run_check`` call with ``ticket`` with ``runs``, one entry per run
+    in the order given, or hold them until the stream reports that start."""
     if not _is_check_reported(window, ticket):
-        return replace(window, held={**window.held, ticket: run})
+        return replace(window, held={**window.held, ticket: runs})
     entries = tuple(
-        replace(entry, run=run) if _is_entry_of(entry, ticket) else entry
+        part
         for entry in window.entries
+        for part in (_split_entry(entry, runs) if _is_entry_of(entry, ticket) else (entry,))
     )
     return replace(window, entries=entries)
 
@@ -380,14 +404,14 @@ def _count_leading(
     entries: tuple[CheckEntry, ...],
     picked: Sequence[VerificationStep],
     conditions: _Conditions,
-    after: int | None,
+    after: EntryOrder | None,
 ) -> ReuseOutcome:
     if not picked:
         return ReuseOutcome(0, 0, None)
-    position = _find_reusable(entries, picked[0], conditions, after)
-    if position is None:
+    order = _find_reusable(entries, picked[0], conditions, after)
+    if order is None:
         return stop_reuse(_find_step_stop(entries, picked[0], conditions, after), picked)
-    rest = _count_leading(entries, picked[1:], conditions, position)
+    rest = _count_leading(entries, picked[1:], conditions, order)
     return ReuseOutcome(rest.reused + 1, rest.picked + 1, rest.stop)
 
 
@@ -395,14 +419,14 @@ def _find_reusable(
     entries: tuple[CheckEntry, ...],
     step: VerificationStep,
     conditions: _Conditions,
-    after: int | None,
-) -> int | None:
+    after: EntryOrder | None,
+) -> EntryOrder | None:
     runs = _find_runs(entries, step.name)
     if any(run.result == "failed" for _, run in runs):
         return None
     return next(
         (
-            entry.position
+            _order_entry(entry)
             for entry, run in runs
             if _is_sound(run, step, conditions) and _is_in_order(entry, after)
         ),
@@ -414,7 +438,7 @@ def _find_step_stop(
     entries: tuple[CheckEntry, ...],
     step: VerificationStep,
     conditions: _Conditions,
-    after: int | None,
+    after: EntryOrder | None,
 ) -> ReuseStop:
     runs = _find_runs(entries, step.name)
     if not runs:
@@ -428,14 +452,18 @@ def _find_step_stop(
     return _find_order_stop(entry, step, after)
 
 
-def _find_order_stop(entry: CheckEntry, step: VerificationStep, after: int | None) -> ReuseStop:
+def _find_order_stop(
+    entry: CheckEntry, step: VerificationStep, after: EntryOrder | None
+) -> ReuseStop:
     if after is None:
         return ReuseStop("foreign_in_flight", entry.started_during or "")
     return ReuseStop("out_of_order", step.name)
 
 
 def _find_runs(entries: tuple[CheckEntry, ...], step: str) -> list[tuple[CheckEntry, CheckRun]]:
-    return [(entry, entry.run) for entry in entries if entry.step == step and entry.run is not None]
+    return [
+        (entry, entry.run) for entry in entries if entry.run is not None and entry.run.step == step
+    ]
 
 
 def _is_sound(run: CheckRun, step: VerificationStep, conditions: _Conditions) -> bool:
@@ -464,5 +492,9 @@ def _is_same_tree(run: CheckRun, tree_now: Tree) -> bool:
             assert_never(tree_now)
 
 
-def _is_in_order(entry: CheckEntry, after: int | None) -> bool:
-    return entry.started == "clear" if after is None else entry.position > after
+def _order_entry(entry: CheckEntry) -> EntryOrder:
+    return (entry.position, entry.part)
+
+
+def _is_in_order(entry: CheckEntry, after: EntryOrder | None) -> bool:
+    return entry.started == "clear" if after is None else _order_entry(entry) > after
