@@ -45,7 +45,8 @@ class TestTree:
     imports: Mapping[str, frozenset[str]]
     test_modules: frozenset[str]
     reads: Mapping[str, tuple[str, ...]]
-    spawn_marked: frozenset[str]
+    spawners: frozenset[str]
+    starters: Mapping[str, frozenset[str]]
     driver_imports: frozenset[str]
     plugins: frozenset[str]
 
@@ -99,6 +100,7 @@ class Reach:
     readers: Mapping[str, frozenset[str]]
     is_child_code_changed: bool
     spawners: frozenset[str]
+    started: Mapping[str, Mapping[str, str]]
 
 
 def module_for_path(path: str) -> str | None:
@@ -157,9 +159,12 @@ def is_measured(path: str, is_omitted: IsOmitted) -> bool:
 
 
 def is_child_code(path: str) -> bool:
+    return is_python_source(path) or is_test_script(path)
+
+
+def is_test_script(path: str) -> bool:
     module = module_for_path(path)
-    is_test_helper = module is not None and is_under(path, "tests") and not is_test_module(module)
-    return is_python_source(path) or is_test_helper
+    return module is not None and is_under(path, "tests") and not is_test_module(module)
 
 
 def is_read(path: str, globs: Iterable[str]) -> bool:
@@ -321,12 +326,24 @@ def build_reach(changes: Changes, tree: TestTree, dependencies: Edges) -> Reach:
         },
         readers={path: find_readers(path, tree, importers) for path in sorted(changes.paths)},
         is_child_code_changed=any(is_child_code(path) for path in changes.paths),
-        spawners=find_spawners(tree, importers),
+        spawners=tree.spawners,
+        started={
+            path: find_started(path, tree, importers)
+            for path in sorted(changes.paths)
+            if is_test_script(path)
+        },
     )
 
 
-def find_spawners(tree: TestTree, importers: Edges) -> frozenset[str]:
-    return walk_edges(importers, tree.spawn_marked) & tree.test_modules
+def find_started(script: str, tree: TestTree, importers: Edges) -> dict[str, str]:
+    starters = sorted(
+        (module for module, scripts in tree.starters.items() if script in scripts), reverse=True
+    )
+    return {
+        test: name_path(starter)
+        for starter in starters
+        for test in walk_edges(importers, frozenset({starter})) & tree.test_modules
+    }
 
 
 def word_changed(test: str, reach: Reach) -> str | None:
@@ -360,12 +377,20 @@ def word_spawner(test: str, reach: Reach) -> str | None:
     return "starts a Python subprocess" if is_spawning else None
 
 
+def word_starter(test: str, reach: Reach) -> str | None:
+    starts = [
+        (script, started[test]) for script, started in reach.started.items() if test in started
+    ]
+    return f"starts {starts[0][0]} through {starts[0][1]}" if starts else None
+
+
 REASONS: tuple[Callable[[str, Reach], str | None], ...] = (
     word_changed,
     word_imports,
     word_reads,
     word_driver,
     word_spawner,
+    word_starter,
 )
 
 
@@ -428,6 +453,7 @@ type Run = Callable[[Sequence[str]], int]
 
 @dataclass(frozen=True)
 class Source:
+    path: str
     text: str
     imports: frozenset[str]
     reads: tuple[str, ...]
@@ -513,14 +539,33 @@ def read_tree(root: Path) -> TestTree:
         imports=fill_imports(graph, sources),
         test_modules=frozenset(module for module in sources if is_test_module(module)),
         reads={module: source.reads for module, source in sources.items() if source.reads},
-        spawn_marked=list_spawn_marked(sources),
+        spawners=list_spawners(sources),
+        starters=list_starters(sources),
         driver_imports=read_driver_imports(root),
         plugins=read_plugins(root),
     )
 
 
-def list_spawn_marked(sources: Mapping[str, Source]) -> frozenset[str]:
-    return frozenset(module for module, source in sources.items() if SPAWN_MARK in source.text)
+def list_spawners(sources: Mapping[str, Source]) -> frozenset[str]:
+    tests = (module for module in sources if is_test_module(module))
+    return frozenset(module for module in tests if SPAWN_MARK in sources[module].text)
+
+
+def list_starters(sources: Mapping[str, Source]) -> dict[str, frozenset[str]]:
+    scripts = frozenset(source.path for source in sources.values() if is_test_script(source.path))
+    named = {module: name_scripts(source, scripts) for module, source in sources.items()}
+    return {module: started for module, started in named.items() if started}
+
+
+def name_scripts(source: Source, scripts: frozenset[str]) -> frozenset[str]:
+    if not is_test_script(source.path) or SPAWN_MARK not in source.text:
+        return frozenset()
+    return frozenset(script for script in scripts if is_named(script, source.text))
+
+
+def is_named(script: str, text: str) -> bool:
+    name = PurePosixPath(script).name
+    return f'"{name}"' in text or f"'{name}'" in text
 
 
 def read_driver_imports(root: Path) -> frozenset[str]:
@@ -545,18 +590,21 @@ def prepend_import_paths(root: Path) -> Iterator[None]:
 
 def read_sources(root: Path) -> dict[str, Source]:
     files = sorted((root / "src" / "orbit").rglob("*.py")) + sorted((root / "tests").rglob("*.py"))
+    paths = (file.relative_to(root).as_posix() for file in files)
     return {
-        module: read_source(file, module)
-        for file in files
-        if (module := module_for_path(file.relative_to(root).as_posix())) is not None
+        module: read_source(root, path, module)
+        for path in paths
+        if (module := module_for_path(path)) is not None
     }
 
 
-def read_source(file: Path, module: str) -> Source:
+def read_source(root: Path, path: str, module: str) -> Source:
+    file = root / path
     text = file.read_text(encoding="utf-8")
     tree = ast.parse(text, filename=str(file))
     package = module if file.stem == "__init__" else module.rpartition(".")[0]
     return Source(
+        path=path,
         text=text,
         imports=frozenset(name for name in list_imports(tree, package) if is_project_module(name)),
         reads=read_test_reads(tree) if module.split(".")[0] == "tests" else (),

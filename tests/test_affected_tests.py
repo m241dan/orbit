@@ -1,6 +1,7 @@
 import subprocess
 import sys
 from collections.abc import Mapping
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -17,15 +18,19 @@ from tools.affected_tests import (
     RunNone,
     RunPicked,
     TestTree,
+    build_dependencies,
     build_omit_matcher,
     list_changes,
     main,
     module_for_path,
+    name_path,
     pick_tests,
     read_reads,
     read_tree,
     run_in,
     run_selection,
+    turn_edges,
+    walk_edges,
     word_selection,
 )
 
@@ -39,7 +44,7 @@ FULL_RUN = [sys.executable, "-m", "pytest", "--cov", "--cov-fail-under=100"]
 def build_tree(
     imports: Mapping[str, frozenset[str]],
     reads: Mapping[str, tuple[str, ...]] | None = None,
-    spawn_marked: frozenset[str] = frozenset(),
+    spawners: frozenset[str] = frozenset(),
     driver_imports: frozenset[str] = frozenset(),
     plugins: frozenset[str] = frozenset(),
 ) -> TestTree:
@@ -47,7 +52,8 @@ def build_tree(
         imports=imports,
         test_modules=frozenset(module for module in imports if module.startswith("tests.test_")),
         reads=reads or {},
-        spawn_marked=spawn_marked,
+        spawners=spawners,
+        starters={},
         driver_imports=driver_imports,
         plugins=plugins,
     )
@@ -210,7 +216,7 @@ SPAWNING_TREE = build_tree(
         "orbit.a": frozenset(),
     },
     reads={"tests.test_plain": ("docs/read.md",)},
-    spawn_marked=frozenset({"tests.test_spawn"}),
+    spawners=frozenset({"tests.test_spawn"}),
 )
 
 
@@ -245,33 +251,51 @@ def test_no_spawner_is_picked_when_only_a_file_a_test_reads_changes() -> None:
     }
 
 
-HELPER_SPAWNING_TREE = build_tree(
-    {
-        "tests.test_a": frozenset({"tests.helper"}),
-        "tests.test_b": frozenset({"tests.wrapper"}),
-        "tests.test_plain": frozenset({"tests.other"}),
-        "tests.wrapper": frozenset({"tests.helper"}),
-        "tests.helper": frozenset(),
-        "tests.other": frozenset(),
-        "tests.fake_x": frozenset(),
-    },
-    spawn_marked=frozenset({"tests.helper"}),
+STARTING_TREE = replace(
+    build_tree(
+        {
+            "tests.test_a": frozenset({"tests.helper"}),
+            "tests.test_b": frozenset({"tests.mid"}),
+            "tests.test_plain": frozenset({"tests.other"}),
+            "tests.mid": frozenset({"tests.helper"}),
+            "tests.helper": frozenset(),
+            "tests.other": frozenset(),
+            "tests.fake_x": frozenset(),
+            "tests.fake_y": frozenset(),
+            "orbit.x": frozenset(),
+        },
+        spawners=frozenset({"tests.test_own"}),
+    ),
+    starters={"tests.helper": frozenset({"tests/fake_x.py"})},
 )
 
 
-def test_a_test_importing_a_spawning_helper_is_picked_when_a_script_under_tests_changes() -> None:
-    picked = find_picked(pick_tests(change("tests/fake_x.py"), HELPER_SPAWNING_TREE))
-    assert picked["tests/test_a.py"] == ("starts a Python subprocess",)
+def test_tests_reaching_a_starter_of_a_changed_script_are_picked_naming_it() -> None:
+    assert find_picked(pick_tests(change("tests/fake_x.py"), STARTING_TREE)) == {
+        "tests/test_a.py": ("starts tests/fake_x.py through tests/helper.py",),
+        "tests/test_b.py": ("starts tests/fake_x.py through tests/helper.py",),
+    }
 
 
-def test_a_test_reaching_a_spawning_helper_through_another_helper_is_picked() -> None:
-    picked = find_picked(pick_tests(change("tests/fake_x.py"), HELPER_SPAWNING_TREE))
-    assert picked["tests/test_b.py"] == ("starts a Python subprocess",)
+def test_a_starter_of_another_script_picks_nothing_when_a_script_changes() -> None:
+    assert pick_tests(change("tests/fake_y.py"), STARTING_TREE) == RunNone()
 
 
-def test_a_test_reaching_no_spawning_code_is_not_picked_when_a_script_changes() -> None:
-    picked = find_picked(pick_tests(change("tests/fake_x.py"), HELPER_SPAWNING_TREE))
-    assert "tests/test_plain.py" not in picked
+def test_a_starter_s_importers_are_not_picked_when_a_python_source_changes() -> None:
+    tree = replace(STARTING_TREE, test_modules=STARTING_TREE.test_modules | {"tests.test_own"})
+    assert find_picked(pick_tests(change("src/orbit/x.py"), tree)) == {
+        "tests/test_own.py": ("starts a Python subprocess",)
+    }
+
+
+def test_a_test_reaching_two_starters_names_the_first() -> None:
+    tree = replace(
+        STARTING_TREE,
+        imports={**STARTING_TREE.imports, "tests.test_a": frozenset({"tests.helper", "tests.a"})},
+        starters={**STARTING_TREE.starters, "tests.a": frozenset({"tests/fake_x.py"})},
+    )
+    picked = find_picked(pick_tests(change("tests/fake_x.py"), tree))
+    assert picked["tests/test_a.py"] == ("starts tests/fake_x.py through tests/a.py",)
 
 
 CONFTEST_TREE = build_tree(
@@ -361,7 +385,7 @@ def test_a_test_reached_many_ways_gives_its_reasons_in_order_and_names_the_first
             "orbit.c": frozenset(),
         },
         reads={"tests.test_x": ("docs/*.md",)},
-        spawn_marked=frozenset({"tests.test_x"}),
+        spawners=frozenset({"tests.test_x"}),
     )
     selection = pick_tests(
         change(
@@ -545,7 +569,7 @@ def test_this_repository_s_tree_has_its_driver_conftest_spawner_and_reads() -> N
     assert "tests.tmp_paths" in tree.imports["tests.conftest"]
     assert "tests.git_repo" in tree.plugins
     assert "pytester" not in tree.plugins
-    assert "tests.test_acp_client" in tree.spawn_marked
+    assert "tests.test_acp_client" in tree.spawners
     assert "tests.test_affected_tests" in tree.test_modules
     assert tree.reads["tests.protocol_docs"] == ("docs/protocol/*.md",)
 
@@ -570,7 +594,35 @@ def test_this_repository_s_tests_running_fake_podman_through_a_helper_are_picked
     test: str,
 ) -> None:
     picked = find_picked(pick_tests(change("tests/fake_podman.py"), read_tree(ROOT)))
-    assert picked[test] == ("starts a Python subprocess",)
+    assert "starts tests/fake_podman.py through tests/podman_calls.py" in picked[test]
+
+
+def list_unimported_sources(tree: TestTree) -> frozenset[str]:
+    imported = {target for targets in tree.imports.values() for target in targets}
+    return frozenset(module for module in tree.imports if module.startswith("orbit.")) - imported
+
+
+def find_unimported_source(tree: TestTree) -> str:
+    paths = (f"src/{name_path(module)}" for module in list_unimported_sources(tree))
+    return min(path for path in paths if (ROOT / path).exists())
+
+
+def test_this_repository_s_fake_importers_without_a_spawn_of_their_own_skip_a_source_change() -> (
+    None
+):
+    tree = read_tree(ROOT)
+    path = find_unimported_source(tree)
+    module = module_for_path(path)
+    assert module is not None
+    reaching = walk_edges(turn_edges(build_dependencies(tree)), frozenset({module}))
+    fake_importers = {
+        test for test in tree.test_modules if "tests.agent_fakes" in tree.imports[test]
+    }
+    picked = find_picked(pick_tests(change(path), tree))
+    skipped = sorted(name_path(test) for test in fake_importers - tree.spawners - reaching)
+    assert skipped
+    assert skipped[0] not in picked
+    assert len(picked) < len(fake_importers) // 2
 
 
 @pytest.mark.parametrize("path", ["docs/glossary.md", "docs/writing/x.md"])
@@ -602,6 +654,8 @@ PROJECT_FILES = {
     "tests/conftest.py": 'pytest_plugins = ["pytester", "tests.helper"]\n',
     "tests/helper.py": 'READS = ["docs/*.md"]\nimport orbit.a\n',
     "tests/test_rel.py": "import sys\nfrom . import helper\nfrom .helper import READS\n",
+    "tests/runs.py": 'import sys\nCOMMAND = (sys.executable, "fake_s.py", "other.py")\n',
+    "tests/fake_s.py": "",
     "skills/driving-orbit/scripts/drive.py": "import os\nfrom orbit import kept\n",
 }
 
@@ -627,7 +681,8 @@ def test_a_small_project_s_tree_has_its_tests_reads_spawners_driver_and_plugins(
     tree = read_tree(project)
     assert tree.test_modules == {"tests.test_rel"}
     assert tree.reads == {"tests.helper": ("docs/*.md",)}
-    assert tree.spawn_marked == set()
+    assert tree.spawners == set()
+    assert tree.starters == {"tests.runs": {"tests/fake_s.py"}}
     assert tree.driver_imports == {"orbit", "orbit.kept"}
     assert tree.plugins == {"tests.helper"}
 
