@@ -67,12 +67,12 @@ paths = ["web/**", "schema/**"]
 # files Quick checks' tests read. A check to run less often would join a named set, which a
 # trigger runs:
 # set = "<name>"
-# Verification runs it in full; a coder's run_check of it could run only the tests the changes
-# affect, given ORBIT_CHANGED_SINCE, with:
-# narrows = true
+# Verification runs the whole suite; a coder's run_check of it, given ORBIT_CHANGED_SINCE, runs
+# only the tests the changes affect, through tools/affected_tests.py.
 [[verification.steps]]
 name = "Unit tests with 100% coverage"
-command = ["uv", "run", "pytest", "--cov", "--cov-fail-under=100"]
+command = ["uv", "run", "python", "tools/affected_tests.py"]
+narrows = true
 paths = [
     "*", ".github/**", ".orbit/**", "benchmarks/**", "deploy/**", "design/**", "schema/**",
     "scripts/**", "skills/**", "src/**", "tests/**", "tools/**",

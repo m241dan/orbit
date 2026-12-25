@@ -957,6 +957,17 @@ def test_the_coder_and_overview_writer_end_with_one_no_step_run_check(name: str)
     assert "As the last call before `complete_task`, run `run_check` with no step" in text
 
 
+@pytest.mark.parametrize("name", ["coder", OVERVIEW_WRITER])
+def test_the_coder_and_overview_writer_learn_a_named_check_may_run_only_what_changes_affect(
+    name: str,
+) -> None:
+    text = " ".join(read_built_in_roles()[name].instructions.split())
+    check_step = text[text.index("5. When you have `run_check`") : text.index("6. ")]
+    assert "may run only what your changes affect, and its output says so" in check_step
+    assert "`run_check` with no step and verification run every check in full" in check_step
+    assert "Unit tests" not in check_step
+
+
 def test_the_coder_runs_a_no_step_run_check_before_claiming_done_again_after_a_fix() -> None:
     text = " ".join(read_built_in_roles()["coder"].instructions.split())
     fix_step = text[text.index("6. When verification fails") : text.index("7. ")]

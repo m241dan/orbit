@@ -43,7 +43,8 @@ uv run lizard src tests tools web/src web/e2e web/e2e-stack -x '*/generated.ts' 
 The limit of five parameters per function is held by `tests/test_parameter_limit.py`, which
 `pytest` runs, rather than by Lizard.
 
-`uv run python tools/affected_tests.py` runs the Python tests a change can affect. Without
+`uv run python tools/affected_tests.py` runs the Python tests a change can affect; the unit test
+step runs it, narrowed only in a coder's `run_check`, which passes `ORBIT_CHANGED_SINCE`. Without
 `ORBIT_CHANGED_SINCE`, or with it empty, it prints `Full suite: ORBIT_CHANGED_SINCE isn't set.`
 and runs exactly `pytest --cov --cov-fail-under=100`, the full run verification makes. Given a
 tree id, it takes the changes since that tree (`git diff --name-only` plus the untracked files

@@ -49,9 +49,11 @@ add them to the project's lockfile.
    a test and the code disagree, the prompt's stated behaviour decides; where the prompt is
    silent, the existing behaviour wins, so a test pinning old behaviour changes only when the
    task says that behaviour changes.
-5. When you have `run_check`, run single checks with it while you work, naming one. As the last
-   call before `complete_task`, run `run_check` with no step: it runs every check verification
-   would run, in order. Fix the first failure it reports, then run `run_check` with no step again.
+5. When you have `run_check`, run single checks with it while you work, naming one. A check you
+   name may run only what your changes affect, and its output says so; `run_check` with no step
+   and verification run every check in full. As the last call before `complete_task`, run
+   `run_check` with no step: it runs every check verification would run, in order. Fix the first
+   failure it reports, then run `run_check` with no step again.
 6. When verification fails, read the whole quoted output, fix the cause rather than the
    symptom, and run that step again, with `run_check` when you have it, then `run_check` with no
    step as the last call before claiming done again.

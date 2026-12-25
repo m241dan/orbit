@@ -317,9 +317,15 @@ sees all it has to fix at once:
 2. Web quick checks: `npm --prefix web run lint`, Biome's lint and format; `npm --prefix web run
    typecheck`; and `npm --prefix web run protocol:check`, failing when
    `web/src/protocol/generated.ts` differs from what the schema generates.
-3. Unit tests with 100% coverage: `uv run pytest --cov --cov-fail-under=100`, for every path
-    but the web app's own: its `paths` list each top-level directory but `web/`, the root's
-    files, the docs but `docs/web/` and `docs/log.md`, and what Python's tests read of the web
+3. Unit tests with 100% coverage: `uv run python tools/affected_tests.py`, with
+    `narrows = true`. Without `ORBIT_CHANGED_SINCE` the script runs exactly
+    `pytest --cov --cov-fail-under=100`; given it, in a coder's `run_check`, it runs only the
+    test modules the changes affect, its output starting `Affected tests only (N of M modules);
+    verification runs the full suite.`, and fails unless each changed source module is 100%
+    covered. Orbit never passes `ORBIT_CHANGED_SINCE` to verification, so verification still runs
+    the full suite at 100% ([Developing orbit](../development/setup.md) has the picking rules).
+    It runs for every path but the web app's own: its `paths` list each top-level directory but
+    `web/`, the root's files, the docs but `docs/web/` and `docs/log.md`, and what Python's tests read of the web
     app, `web/package.json`, `web/package-lock.json` and `web/src/link/`. A task that changes
     only the web app, its docs and the log skips it, the longest check in the
     habitat; `tests/test_config_file.py` holds every tracked file to these paths or to the

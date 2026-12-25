@@ -1230,7 +1230,7 @@ ORBITS_OWN_STEPS = [
             "npm --prefix web run protocol:check",
         ),
     ),
-    ("Unit tests with 100% coverage", ("uv", "run", "pytest", "--cov", "--cov-fail-under=100")),
+    ("Unit tests with 100% coverage", ("uv", "run", "python", "tools/affected_tests.py")),
     ("Web tests with 100% coverage", ("npm", "--prefix", "web", "run", "test")),
     ("Web browser tests (Playwright)", ("npm", "--prefix", "web", "run", "e2e")),
 ]
@@ -1290,6 +1290,12 @@ def test_orbit_runs_its_web_steps_only_for_the_web_app_or_schema(config_dir: Pat
         "Web tests with 100% coverage": WEB_PATHS,
         "Web browser tests (Playwright)": WEB_PATHS,
     }
+
+
+def test_only_orbits_unit_test_step_narrows_to_the_affected_tests(config_dir: Path) -> None:
+    root = Path(__file__).parent.parent
+    steps = read_config(str(root), config_dir).verification.steps
+    assert [s.name for s in steps if s.narrows] == ["Unit tests with 100% coverage"]
 
 
 def test_every_tracked_file_is_checked_by_the_unit_tests_or_read_by_the_quick_checks() -> None:
