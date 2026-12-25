@@ -49,11 +49,13 @@ version after Orbit is. Every change keeps the previous version's apps working:
 
 ## Deprecated
 
-Deprecated messages are listed in `DEPRECATED_MESSAGES` in `orbit.protocol`, to be removed at
-the next major `PROTOCOL_VERSION`. Version 7 deprecated one, `TasksChanged`: nothing sends it
-since `TaskListChanged` carries only what changed in the task list, and it stays in `Event` so a
-session's log holding one still reads, and a frontend catching up on that log replaces its list
-with it (see [Tasks](tasks.md)).
+Deprecated messages are listed in `DEPRECATED_MESSAGES` in `orbit.protocol`, each with the
+version that deprecated it. A message deprecated in version N stays through version N+1, because
+a version N+1 server still has version N apps, and is removed in version N+2. Version 7
+deprecated one, `TasksChanged`, which goes in version 9: nothing sends it since `TaskListChanged`
+carries only what changed in the task list, and it stays in `Event` so a session's log holding
+one still reads, and a frontend catching up on that log, a version 7 app included, replaces its
+list with it (see [Tasks](tasks.md)).
 
 Version 7 removed `StartupChecked`, which version 6 deprecated as the habitat's proof replaced
 the startup check, and the `startup_check` kind of a session's `activity`. A `startup_checked`

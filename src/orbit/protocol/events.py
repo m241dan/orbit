@@ -164,8 +164,9 @@ class BusyChanged(_Message):
 
 
 class TasksChanged(_Message):
-    """Deprecated: nothing sends it now, as :class:`TaskListChanged` carries only what changed,
-    and it stays until the next major version so a log holding one still reads.
+    """Deprecated in version 7: nothing sends it now, as :class:`TaskListChanged` carries only
+    what changed, and it stays through version 8 and goes in version 9, so a log holding one still
+    reads and a version 7 app can still be sent one.
 
     The whole task list, sent after every change to which tasks it holds or their order, and
     after a change to several of its tasks at once."""
