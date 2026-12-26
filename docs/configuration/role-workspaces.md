@@ -28,9 +28,9 @@ workspace's mirror, or none, bound into the run's container as
   never your checkout, and it never merges.
 
 The planner's container also mounts the uploads at `/work/.orbit-uploads`, and the planner is told
-of the files a message carries there. A `worktree` or `copy` run, but the `prover`'s and the
-`experimenter`'s, also mounts Orbit's copy of the spec folder read-only over the folder in its
-checkout, when there's one to mount (see [A run's mounts](../habitats/mounts.md#choosing-the-mounts)).
+of the files a message carries there. A `worktree` or `copy` run, a conversational role's
+included, but the `prover`'s and the `experimenter`'s, also mounts Orbit's copy of the spec folder
+read-only over the folder in its checkout, when there's one to mount (see [A run's mounts](../habitats/mounts.md#choosing-the-mounts)).
 
 Only work done in the coder's checkout can land: a task in another workspace commits nothing, even
 in the work lane. A workroom or checkout that can't be made ends the task in error before an agent

@@ -1,28 +1,49 @@
+import posixpath
 from dataclasses import replace
 from datetime import UTC, datetime
+
+import pytest
 
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.ports import ContainerPlace, Merge
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.containers import BindMount, ContainerSpec
 from orbit.agent.domain.merge_holds import Hold
-from orbit.agent.domain.mounts import SpecMount
+from orbit.agent.domain.mounts import THROWAWAY_COPY_ROLES, SpecMount, find_spec_binds
 from orbit.agent.domain.proofs import Proof
+from orbit.agent.domain.roles import Role, Workspace
 from orbit.agent.domain.spec_folder import TrackedFile
 from orbit.agent.domain.turn_specs import ROLE_LABEL
 from orbit.agent.domain.verification import StepFailed, StepOutcome, VerificationStep
-from orbit.protocol import CODER, ActivateSession, RunTasks, TaskSpec, TaskState, TurnEndReason
+from orbit.protocol import (
+    AGENT_FAILED,
+    CODER,
+    PLANNER,
+    ActivateSession,
+    ErrorOccurred,
+    Event,
+    RunTasks,
+    SendMessage,
+    TaskSpec,
+    TaskState,
+    TurnEndReason,
+    TurnFinished,
+)
 from tests.agent_fakes import (
+    ROLES,
     Call,
     FakeStore,
     FakeTree,
     board_of,
+    chats,
     checking,
     claims_done,
     greeted,
     send,
     session_for,
+    sole,
     start,
+    until_idle,
 )
 from tests.habitat_fakes import FakeBuildRuntime, FakeCheckouts, FakeSpecCopies, PlacedSteps
 from tests.habitat_hosts import LINT
@@ -231,3 +252,89 @@ async def test_held_back_work_carrying_a_proof_rechecks_against_a_copy_of_the_ne
     )
     assert [spec for spec in step_specs(fix.runtime) if RECHECK_BIND in spec.binds]
     assert RECHECK_COPY in fix.checkouts.dropped
+
+
+def conversing_in(workspace: Workspace, role: str = "architect") -> dict[str, Role]:
+    conversational = ROLES[PLANNER].model_copy(update={"workspace": workspace, "lane": "design"})
+    return {**ROLES, role: conversational}
+
+
+class Conversing:
+    """A session whose conversational ``role`` works in ``workspace`` on a base tracking a spec
+    folder, its containers started in :attr:`runtime`."""
+
+    def __init__(self, workspace: Workspace, role: str = "architect") -> None:
+        self.role, self.runtime, tree = role, FakeBuildRuntime(), FakeTree()
+        tree.tracked[tree.base] = [MARKER]
+        tree.files[tree.base, MARKER] = "[bug-regression]\n"
+        self.session, _, self.launcher = session_for(
+            roles=conversing_in(workspace, role),
+            tree=tree,
+            habitat_runtime=self.runtime,
+            habitat_checkouts=HabitatCheckouts(FakeCheckouts(), LOCAL_MIRROR),
+        )
+
+    async def say(self) -> list[Event]:
+        self.launcher.planner_turns.append(chats)
+        await send(self.session, SendMessage(agent=self.role, text="Design."))
+        return await until_idle(self.session, None)
+
+    def specs(self) -> list[ContainerSpec]:
+        return [
+            spec for _, spec in self.runtime.started if spec.labels.get(ROLE_LABEL) == self.role
+        ]
+
+
+async def converse_on_a_spec_base(workspace: Workspace, role: str = "architect") -> ContainerSpec:
+    conversing = Conversing(workspace, role)
+    await conversing.say()
+    await conversing.session.close()
+    [spec] = conversing.specs()
+    return spec
+
+
+@pytest.mark.parametrize("workspace", ["worktree", "copy"])
+async def test_a_conversational_role_with_a_writable_checkout_mounts_orbits_copy_over_its_spec(
+    workspace: Workspace,
+) -> None:
+    spec = await converse_on_a_spec_base(workspace)
+
+    [copy] = find_spec_binds(spec.binds)
+    checkout, folder = posixpath.split(copy.target)
+    assert BindMount(checkout, checkout, "writable") in spec.binds
+    assert (folder, copy.mode) == ("spec", "read-only")
+
+
+@pytest.mark.parametrize("role", sorted(THROWAWAY_COPY_ROLES))
+async def test_a_conversational_role_named_for_a_throwaway_copy_mounts_no_copy(role: str) -> None:
+    spec = await converse_on_a_spec_base("copy", role)
+
+    assert find_spec_binds(spec.binds) == ()
+
+
+@pytest.mark.parametrize("workspace", ["snapshot", "checkout", "none"])
+async def test_a_conversational_role_without_a_writable_checkout_mounts_no_copy(
+    workspace: Workspace,
+) -> None:
+    spec = await converse_on_a_spec_base(workspace)
+
+    assert find_spec_binds(spec.binds) == ()
+
+
+async def test_a_conversational_turn_whose_copy_cant_be_written_fails_and_the_next_retries() -> (
+    None
+):
+    conversing = Conversing("copy")
+    copies = Fix(PlacedSteps()).copies(conversing.session)
+    copies.failure = "disk full"
+    events = await conversing.say()
+    copies.failure = None
+    await conversing.say()
+    await conversing.session.close()
+
+    assert [(e.code, e.message) for e in events if isinstance(e, ErrorOccurred)] == [
+        (AGENT_FAILED, "disk full")
+    ]
+    assert sole(events, TurnFinished).reason == "error"
+    [spec] = conversing.specs()
+    assert len(find_spec_binds(spec.binds)) == 1

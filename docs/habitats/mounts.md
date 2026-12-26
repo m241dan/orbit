@@ -48,7 +48,10 @@ of the same paths (`collect_carried_files`, `find_base_files`, in
 `orbit.agent.domain.spec_folder`). The folder is found from a listing of the candidate folders
 alone, `spec` and `orbit-spec`, or the configured one (`find_spec_candidates`,
 `list_tracked_under`), never of the whole tree. The place reads them only for such a run, as `place_for` and `enter_review_place` are told the
-run's task (`RunTask`: its role, its pair's contract and the proofs it carries). A project with
+run's task (`RunTask`: its role, its pair's contract and the proofs it carries); a
+conversational role's place, opened once for its conversation, is told `RunTask(<its name>)`, so
+the planner, or a role of your own, on a `worktree` or `copy` workspace gets the base's copy too,
+unless it's named `prover` or `experimenter`. A project with
 no spec folder, and a task with no proofs, mount nothing more; a read-only checkout never mounts
 the copy. Each turn's
 container, once its runtime is known, also binds that runtime's login for the agent's identity,

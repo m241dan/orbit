@@ -7,7 +7,7 @@ from orbit.agent.application.agent_trace import AgentProcess
 from orbit.agent.application.desk import AgentDesk, dispatch, refuse_arguments, report_progress
 from orbit.agent.application.planner_trace import turn_ended
 from orbit.agent.application.ports import Reply, ResumeFailed, Tool
-from orbit.agent.application.role_workspace import place_for
+from orbit.agent.application.role_workspace import RunTask, place_for
 from orbit.agent.application.run_mounts import RunPlace
 from orbit.agent.application.tasks import IdMaker, Tasks, make_id
 from orbit.agent.domain.agents import Agent
@@ -401,7 +401,9 @@ class PlannerChat:
             mounts_for: MountsFor = (
                 "conversational-planner" if self._role == PLANNER else "other-run"
             )
-            where = place_for(role.workspace, self._desk, mounts_for=mounts_for)
+            where = place_for(
+                role.workspace, self._desk, mounts_for=mounts_for, task=RunTask(self._role)
+            )
             self._place = await self._place_cleanup.enter_async_context(where)
         return self._place
 
