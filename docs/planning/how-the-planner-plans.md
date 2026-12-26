@@ -44,6 +44,13 @@ each with the option it rejected) and the outline, for one confirm; a change bri
 whole. It checks that no task's Keep forbids what its Done requires, and splits a task that would
 change most of a layer's files at once into steps that each leave the checks passing.
 
+Each task's prompt lists every user of a rule the task changes, each reader, caller and concept
+found by searching the code, for the coder to confirm and change; names the layer that owns each
+new rule, from the project's map of code types; and gives its Done a row for each failure path
+that applies (refusal, failure partway, cancel, restart, a second call at once) and for each
+setting or part the task wires in ("setting X, given a non-default value, reaches Y"). The
+[learning from reviews plan](../plans/00104-feature-learning-from-reviews.md) records why.
+
 ## What orbit tells it
 
 Its first prompt, and the first after the verification steps change, tells it the steps each task

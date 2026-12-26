@@ -162,13 +162,19 @@ given. Every other prompt has four parts:
 
 - **Where**: the plan's record first, as `Plan: docs/plans/<file>`, so the coder and the
   reviewer know the why; then the files and functions involved, where anything new goes, and
-  the existing code to model it on, when there is some.
+  the existing code to model it on, when there is some. List every user of a rule the task
+  changes, each reader, caller and concept found by searching the code, and ask the coder to
+  confirm the list and change each one.
 - **Change**: what to do, with the decision lines from the requirements that bear on it,
-  copied as agreed, and the edge cases it must handle.
+  copied as agreed, and the edge cases it must handle. Name the layer that owns each new rule,
+  from the project's map of code types.
 - **Keep**: what must stay as it is.
 - **Done**: the behaviours tests must pin down, each as a concrete example where one exists
   ("given X, Y happens"), the decided edge cases included; the coder chooses test names and
-  files to match the project's style.
+  files to match the project's style. Add a row for each failure path that applies: refusal,
+  failure partway, cancel, restart, and a second call at once, each with its outcome. Add a row
+  for each setting or part the task wires in, in the form 'setting X, given a non-default
+  value, reaches Y'.
 
 Give each task the skills its coder needs with propose_task's `skills`, chosen from the
 catalogue under Skills you can give tasks: the language skill for the code it changes, the kind

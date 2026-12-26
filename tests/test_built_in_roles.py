@@ -519,6 +519,35 @@ def test_the_planner_keeps_its_own_choices_out_of_prompts_while_proposing() -> N
     assert text.index("## 3. Propose") < carries < text.index("Proposals are drafts")
 
 
+def find_prompt_part(text: str, part: str) -> str:
+    propose = text[text.index("## 3. Propose") :]
+    bullet = re.search(rf"- \*\*{part}\*\*: .*?(?= - \*\*| Give each task)", propose)
+    assert bullet is not None, part
+    return bullet.group()
+
+
+PLANNER_PROMPT_PARTS = {
+    "Where": (
+        "List every user of a rule the task changes, each reader, caller and concept found by"
+        " searching the code, and ask the coder to confirm the list and change each one.",
+    ),
+    "Change": ("Name the layer that owns each new rule, from the project's map of code types.",),
+    "Done": (
+        "Add a row for each failure path that applies: refusal, failure partway, cancel, restart,"
+        " and a second call at once, each with its outcome.",
+        "Add a row for each setting or part the task wires in, in the form 'setting X, given a"
+        " non-default value, reaches Y'.",
+    ),
+}
+
+
+@pytest.mark.parametrize("part", PLANNER_PROMPT_PARTS)
+def test_the_planners_prompts_name_users_layers_failure_paths_and_wiring(part: str) -> None:
+    bullet = find_prompt_part(planner_text(), part)
+    for passage in PLANNER_PROMPT_PARTS[part]:
+        assert passage in bullet, passage
+
+
 PLANNER_GIVES_SKILLS = (
     "Give each task the skills its coder needs with propose_task's `skills`, chosen from the"
     " catalogue under Skills you can give tasks: the language skill for the code it changes, the"
