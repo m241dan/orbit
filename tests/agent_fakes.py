@@ -738,8 +738,14 @@ def outbox_for(
     return Outbox(open_session, log, storage, catch_overflow())
 
 
+def _cut_to_millisecond(when: datetime) -> datetime:
+    return when.replace(microsecond=when.microsecond // 1000 * 1000)
+
+
 def _is_active_after(record: SessionRecord, active_after: datetime | None) -> bool:
-    return active_after is None or record.last_active > active_after
+    return active_after is None or _cut_to_millisecond(record.last_active) >= _cut_to_millisecond(
+        active_after
+    )
 
 
 class FakeStore:

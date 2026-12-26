@@ -179,6 +179,20 @@ async def test_task_states_after_a_cutoff_are_only_those_of_sessions_active_afte
     assert [s.id for s in await store.list_task_states("open", None)] == ["old", "recent"]
 
 
+async def test_task_states_after_a_cutoff_include_sessions_active_in_its_millisecond(
+    subject: Subject,
+) -> None:
+    store = subject.store
+    at_cutoff = active_at(WHEN, "at", "1")
+    within = active_at(WHEN + timedelta(microseconds=500), "within", "2")
+    for each in [at_cutoff, within, active_at(WHEN - timedelta(milliseconds=1), "before", "3")]:
+        await store.save(each)
+    assert await store.list_task_states("open", WHEN) == [
+        SavedTasks("at", at_cutoff.tasks),
+        SavedTasks("within", within.tasks),
+    ]
+
+
 def landed(session_id: str, commit: str, ended_at: datetime | None) -> SessionRecord:
     state = TaskState(id="1", task=TaskSpec(prompt="Add it."), commit=commit, ended_at=ended_at)
     return record(session_id).model_copy(update={"tasks": (state,)})

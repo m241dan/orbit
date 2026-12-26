@@ -63,8 +63,9 @@ session. With `since`, it first resolves the cutoff with the store's `list_landi
 returns only the commit and end time of the saved tasks that landed as a commit starting with
 `since` (SQLite reads them from the task rows' JSON, leaving out rows that aren't JSON or lack
 either), then the open session's landings, then git; and it then asks `list_task_states` for the
-task rows of only the sessions last active after the cutoff (SQLite compares `last_active` by
-`julianday`, so it may also return one last active in the cutoff's millisecond). A session last
+task rows of only the sessions last active after the cutoff, along with any last active in the
+cutoff's millisecond, such as the one whose landing set it (SQLite compares `last_active` by
+`julianday`, and the tests' in-memory store cuts both times to the millisecond). A session last
 active before the cutoff can hold no task that started or ended after it, so the reply is the
 same as reading every session. When those can't be listed, or one session's tasks among those
 read can't be read, it answers from the open session alone, its cutoff found from the open
