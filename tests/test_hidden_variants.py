@@ -1,4 +1,5 @@
 import json
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Literal
@@ -6,9 +7,17 @@ from typing import Literal
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.ports import ContainerPlace, Merge
 from orbit.agent.domain.containers import ContainerSpec
+from orbit.agent.domain.mounts import SpecMount
 from orbit.agent.domain.proofs import HiddenVariant, Proof
+from orbit.agent.domain.spec_folder import TrackedFile
 from orbit.agent.domain.turn_specs import ROLE_LABEL
-from orbit.agent.domain.verification import StepFailed, StepOutcome, VerificationStep
+from orbit.agent.domain.verification import (
+    MAX_FALLBACK_FIXES,
+    StepFailed,
+    StepOutcome,
+    VerificationStep,
+)
+from orbit.execution import ignore_change
 from orbit.protocol import CODER, ActivateSession, RunTasks, TaskSpec, TaskState, TurnEndReason
 from tests.agent_fakes import (
     Call,
@@ -76,6 +85,9 @@ class VariantSteps(PlacedSteps):
             return StepFailed(VARIANT_OUTPUT, 1)
         return outcome
 
+    def break_variant(self) -> None:
+        self.broken = True
+
 
 Base = Literal["unproven", "proven"]
 
@@ -84,11 +96,15 @@ class Fix:
     """A fix task ``5`` carrying ``proof``, its coder claiming done twice, the variant failing
     until its first claim; at the ``base`` the fix starts from, the proof fails or passes."""
 
-    def __init__(self, proof: Proof = PROOF, base: Base = "unproven") -> None:
+    def __init__(
+        self, proof: Proof = PROOF, base: Base = "unproven", tree: FakeTree | None = None
+    ) -> None:
         self.proof = proof
         self.base = base
         self.runtime = FakeBuildRuntime()
-        self.tree = FakeTree(Merge("merged"))
+        self.tree = tree or FakeTree(Merge("merged"))
+        self.fallback_fixes = MAX_FALLBACK_FIXES
+        self.ending = "completed"
         self.checkouts = FakeCheckouts()
         self.spec_copies = FakeSpecCopies()
         self.steps = VariantSteps()
@@ -101,6 +117,8 @@ class Fix:
         self.seen: Seen | None = None
         self.mounted: list[str] = []
         self.puts: list[dict[str, str]] = []
+        self.task: TaskState | None = None
+        self.written: list[tuple[str, SpecMount]] = []
 
     async def code(self, call: Call) -> TurnEndReason:
         self.briefs.append((await call("get_task")).text)
@@ -117,18 +135,20 @@ class Fix:
             tree=self.tree,
             habitat_runtime=self.runtime,
             habitat_checkouts=HabitatCheckouts(self.checkouts, LOCAL_MIRROR, self.spec_copies),
-            verification=checking((LINT,), steps),
+            verification=checking((LINT,), steps, fallback_fixes=self.fallback_fixes),
             store=self.store,
             telemetry=self.traced.telemetry,
         )
         self.seen = Seen(session)
         await opened(session, ActivateSession(session=SESSION))
         await send(session, RunTasks())
-        await eventually(lambda: board_of(session).get("5").status == "completed")
+        await eventually(lambda: board_of(session).get("5").status == self.ending)
+        self.task = board_of(session).get("5")
         mounts = session.agents.mounts
         assert mounts is not None
         copies = mounts._spec_copies
         assert isinstance(copies, FakeSpecCopies)
+        self.written = list(copies.written)
         self.mounted = [json.dumps(dict(spec.files)) for _, spec in copies.written]
         self.puts = [files for _, _, files in copies.puts]
         self.seen.close()
@@ -263,3 +283,73 @@ async def test_a_proof_without_a_variant_runs_as_before() -> None:
     assert VARIANT_STEP not in [run.name for run in fix.steps.runs]
     assert fix.spec_copies.variants == []
     assert all(FAILS not in reply for reply in fix.replies)
+
+
+MOVED = "moved"
+MARKER = "spec/orbit.toml"
+
+
+class RebasingTree(FakeTree):
+    """A tree whose first landing is rebased onto :data:`MOVED`, a base whose spec folder holds
+    :data:`MARKER`, calling ``rebased`` once it's done."""
+
+    def __init__(self, rebased: Callable[[], None] = ignore_change) -> None:
+        super().__init__(Merge("rebased"), Merge("merged"))
+        self.rebased = rebased
+        self.rebased_bases = [MOVED]
+        self.tracked[MOVED] = [*self.tracked.get(self.base, []), MARKER]
+        self.files[MOVED, MARKER] = "[bug-regression]\n"
+
+    async def integrate(self) -> Merge:
+        merge = await super().integrate()
+        if merge.result == "rebased":
+            self.rebased()
+        return merge
+
+
+def find_recheck_copy(fix: Fix) -> str:
+    moved = (TrackedFile(MARKER, "file", b"[bug-regression]\n"),)
+    [copy] = [
+        directory
+        for directory, mount in fix.written
+        if mount == SpecMount("spec", PROOF.files, "tracked", moved)
+    ]
+    return copy
+
+
+def list_recheck_runs(fix: Fix) -> list[str]:
+    names = [run.name for run in fix.steps.runs]
+    return names[len(names) - 1 - names[::-1].index(PROOF_STEP) :]
+
+
+async def test_a_recheck_after_a_rebase_runs_the_variant_sealed_over_the_new_bases_copy() -> None:
+    fix = Fix(tree=RebasingTree())
+
+    await fix.run()
+
+    assert list_recheck_runs(fix) == [PROOF_STEP, VARIANT_STEP, LINT.name]
+    recheck_copy = find_recheck_copy(fix)
+    *_, (directory, source, variant) = fix.spec_copies.variants
+    assert source == recheck_copy
+    assert variant == HiddenVariant("F1", "spec", PROOF.hidden, (TEST_FILE,))
+    [sealed] = [
+        spec for spec in fix.specs() if any(bind.source == directory for bind in spec.binds)
+    ]
+    assert (sealed.network, sealed.test_access, dict(sealed.env)) == ("none", "none", {})
+    assert fix.tree.base == MOVED
+
+
+async def test_a_rebased_landing_whose_variant_fails_in_its_recheck_isnt_merged() -> None:
+    tree = RebasingTree()
+    fix = Fix(tree=tree)
+    tree.rebased = fix.steps.break_variant
+    fix.fallback_fixes, fix.ending = 0, "unverified"
+
+    await fix.run()
+
+    assert list_recheck_runs(fix) == [PROOF_STEP, VARIANT_STEP]
+    assert fix.task is not None
+    assert fix.task.merge is None
+    assert fix.task.reason == f"{VARIANT_STEP} failed after rebasing"
+    for text in gather_told(fix):
+        assert_untold(text)
