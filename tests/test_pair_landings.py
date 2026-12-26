@@ -1,5 +1,5 @@
 import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from orbit.agent.application.ports import ContainerPlace, Merge
 from orbit.agent.domain.containers import PAIR_LABEL, BindMount, ContainerSpec
@@ -388,6 +388,28 @@ async def test_a_consumer_landed_after_a_rebase_rechecks_against_a_copy_of_the_n
     copy = BindMount("/state/checkouts/client/spec-copy-1", f"{tree.path}/spec", "read-only")
     rechecks = [spec for _, spec in pods.runtime.started if copy in spec.binds]
     assert len(rechecks) == 1
+    assert pods.landings == ["api", "client"]
+    await paired.close()
+
+
+async def test_a_consumer_landed_after_a_rebase_rechecks_with_its_pairs_latest_contract() -> None:
+    pods, paired = await paired_pods([finishes("Served the items.")], [finishes("Listed them.")])
+    tree = pods.client_tree
+    tree.merges = [Merge("rebased")]
+    tree.rebased_bases = ["moved"]
+    tree.tracked["moved"] = [*tree.tracked[tree.base], "spec/orbit.toml"]
+    tree.files["moved", "spec/orbit.toml"] = "[bug-regression]\n"
+    [first] = paired.store.contracts.values()
+    latest = replace(first, version=2, text="GET /items?page=1.")
+    await paired.store.save_contract(latest)
+
+    await accept(paired)
+    await landed(paired)
+
+    contract = BindMount(f"/state/contracts/{latest.id}/2", CONTRACT_TARGET, "read-only")
+    copy = BindMount("/state/checkouts/client/spec-copy-1", f"{tree.path}/spec", "read-only")
+    [recheck] = [spec for _, spec in pods.runtime.started if copy in spec.binds]
+    assert contract in recheck.binds
     assert pods.landings == ["api", "client"]
     await paired.close()
 

@@ -225,5 +225,9 @@ class PairedMail(WorkspacePairs):
         task = TaskRef("w1", "s1", first)
         return Pairing(replace(PARKED_PAIR, provider=task), task, "provider", PARKED_CONTRACT)
 
+    async def find_contract(self, task_id: str) -> Contract | None:
+        pairing = await self.find_pairing(task_id)
+        return None if pairing is None else pairing.contract
+
     async def note_parked(self, pairing: Pairing) -> None:
         self.parked.append(pairing.task.task_id)

@@ -5,7 +5,7 @@ from orbit.agent.application.outbox import PairsRead
 from orbit.agent.application.task_pairs import TaskPairs
 from orbit.agent.domain.contract_changes import REQUEST_GONE, ChangeRequest
 from orbit.agent.domain.pair_proposals import PAIRS_UNAVAILABLE, PairProposed
-from orbit.agent.domain.pairs import TaskPair, TaskRef
+from orbit.agent.domain.pairs import Contract, TaskPair, TaskRef
 from orbit.agent.domain.peer_mail import PAIR_GONE, Pairing, find_first_fixed, word_mail
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.execution import ignore_change
@@ -78,6 +78,13 @@ class WorkspacePairs:
             return None
         first = find_first_fixed(task_id, self._find_fixed)
         return await pairs.find_pairing(self._make_task_ref(first))
+
+    async def find_contract(self, task_id: str) -> Contract | None:
+        pairs = self._pairs()
+        if pairs is None:
+            return None
+        first = find_first_fixed(task_id, self._find_fixed)
+        return await pairs.find_contract(self._make_task_ref(first))
 
     async def find_escalated(self, task_id: str) -> TaskPair | None:
         pairs = self._pairs()

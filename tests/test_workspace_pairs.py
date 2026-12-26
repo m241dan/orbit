@@ -1,4 +1,5 @@
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import Any
 
 from orbit.agent.application.outbox import PairsRead
@@ -58,6 +59,10 @@ class FakeTaskPairs(TaskPairs):
     async def find_pairing(self, task: TaskRef) -> Pairing | None:
         self.calls.append(("find_pairing", task))
         return PAIRING
+
+    async def find_contract(self, task: TaskRef) -> Contract | None:
+        self.calls.append(("find_contract", task))
+        return CONTRACT
 
     async def find_escalated(self, task: TaskRef) -> TaskPair | None:
         self.calls.append(("find_escalated", task))
@@ -129,8 +134,13 @@ async def test_a_fixs_pairing_and_escalation_are_those_of_the_task_its_fixes_sta
     workspace = given(pairs, {"5": "4", "4": "3"})
 
     assert await workspace.find_pairing("5") == PAIRING
+    assert await workspace.find_contract("5") == CONTRACT
     assert await workspace.find_escalated("5") == PAIR
-    assert pairs.calls == [("find_pairing", PROVIDER), ("find_escalated", PROVIDER)]
+    assert pairs.calls == [
+        ("find_pairing", PROVIDER),
+        ("find_contract", PROVIDER),
+        ("find_escalated", PROVIDER),
+    ]
 
 
 async def test_mail_is_sent_read_counted_parked_and_asked_of_through_the_pairs() -> None:
@@ -161,6 +171,28 @@ async def test_a_tasks_pairing_is_found_in_the_pairs_the_control_plane_keeps() -
     assert await workspace.find_pairing("4") is None
 
 
+async def test_a_landing_sides_contract_is_its_pairs_latest_though_no_pairing_is_found() -> None:
+    store = FakePairStore()
+    await store.save_pair(replace(PAIR, state="landing"))
+    await store.save_contract(CONTRACT)
+    latest = replace(CONTRACT, version=2, text="GET /items?page=1.")
+    await store.save_contract(latest)
+    workspace = given(TaskPairs(store, find_no_side))
+
+    assert await workspace.find_pairing("3") is None
+    assert await workspace.find_contract("3") == latest
+    assert await workspace.find_contract("4") is None
+
+
+async def test_a_side_of_a_pair_that_gave_up_or_landed_has_no_contract() -> None:
+    for state in ("draft", "landed", "escalated", "given_up"):
+        store = FakePairStore()
+        await store.save_pair(replace(PAIR, state=state))
+        await store.save_contract(CONTRACT)
+
+        assert await given(TaskPairs(store, find_no_side)).find_contract("3") is None
+
+
 async def test_with_no_pairs_proposals_and_revisions_are_refused_and_none_described() -> None:
     for workspace in (NO_WORKSPACE_PAIRS, given(None)):
         assert await workspace.propose("planner", {}) == ArgumentsRefused(PAIRS_UNAVAILABLE)
@@ -184,6 +216,7 @@ async def test_with_no_pairs_drafts_change_nothing_and_no_pairing_is_found() -> 
         await workspace.note_removed("3")
         await workspace.note_parked(PAIRING)
         assert await workspace.find_pairing("3") is None
+        assert await workspace.find_contract("3") is None
         assert await workspace.find_escalated("3") is None
 
 

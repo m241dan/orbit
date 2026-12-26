@@ -209,7 +209,10 @@ planner with `request_contract_change` rather than settle them with the other si
 container, and each of its steps' containers, bind the contract's files read-only at
 `/work/.orbit-contract`, written once per version to `<state>/contracts/<contract-id>/<version>/`
 (see [A run's mounts](mounts.md)); neither side can change them, and neither container binds
-the other side's checkout or mirror.
+the other side's checkout or mirror. The contract a run and its recheck after a rebase bind is
+found apart from the pairing (`find_contract`), for a pair from `working` until it has landed
+(`is_bound`), so a side landing while its pair is `landing` rechecks with the same latest version
+its run's checks had.
 
 A coder whose task is in no working pair has none of this: its brief, tools and replies are as
 they were.

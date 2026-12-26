@@ -470,8 +470,7 @@ class WorkLane:
 
     async def _collect_run_task(self, states: Sequence[TaskState]) -> RunTask:
         last = states[-1]
-        pairing = await self._desk.pairs.find_pairing(last.id)
-        contract = None if pairing is None else pairing.contract
+        contract = await self._desk.pairs.find_contract(last.id)
         proofs = [proof for state in states for proof in await self._desk.carried_proofs(state.id)]
         return RunTask(last.task.role, contract, tuple(proofs))
 

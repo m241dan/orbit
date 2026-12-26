@@ -48,6 +48,8 @@ MAX_WORKSPACE_BYTES = 256
 
 PairSideName = Literal["provider", "consumer"]
 
+BOUND_STATES: frozenset[PairState] = frozenset({"working", "integrating", "ready", "landing"})
+
 
 @dataclass(frozen=True)
 class TaskRef:
@@ -153,6 +155,10 @@ def find_owner_side(pair: TaskPair) -> TaskRef:
 
 def is_working(pair: TaskPair | None) -> TypeIs[TaskPair]:
     return pair is not None and pair.state == "working"
+
+
+def is_bound(pair: TaskPair | None) -> TypeIs[TaskPair]:
+    return pair is not None and pair.state in BOUND_STATES
 
 
 def is_escalated(pair: TaskPair | None) -> TypeIs[TaskPair]:

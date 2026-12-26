@@ -28,6 +28,7 @@ from orbit.agent.domain.pairs import (
     diff_contracts,
     find_other_side,
     find_owner_side,
+    is_bound,
     is_escalated,
     is_spent,
     is_working,
@@ -352,6 +353,23 @@ def test_no_pair_isnt_working() -> None:
 )
 def test_a_pair_is_escalated_only_in_the_escalated_state(state: PairState, escalated: bool) -> None:
     assert is_escalated(replace(make_pair(0), state=state)) is escalated
+
+
+@pytest.mark.parametrize(
+    ("state", "bound"),
+    [
+        (state, state in {"working", "integrating", "ready", "landing"})
+        for state in get_args(PairState)
+    ],
+)
+def test_a_pairs_sides_are_bound_to_its_contract_from_working_until_landed(
+    state: PairState, bound: bool
+) -> None:
+    assert is_bound(replace(make_pair(0), state=state)) is bound
+
+
+def test_no_pair_binds() -> None:
+    assert not is_bound(None)
 
 
 def test_no_pair_isnt_escalated() -> None:

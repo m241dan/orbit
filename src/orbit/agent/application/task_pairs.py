@@ -65,6 +65,7 @@ from orbit.agent.domain.pairs import (
     TaskRef,
     diff_contracts,
     find_other_side,
+    is_bound,
     is_escalated,
     read_contract,
 )
@@ -342,6 +343,14 @@ class TaskPairs:
         contract = await self._store.load_latest_contract(pair.contract_id)
         assert contract is not None
         return find_pairing(pair, task, contract)
+
+    async def find_contract(self, task: TaskRef) -> Contract | None:
+        """The latest version of the contract of the pair ``task`` is a side of, while its sides
+        are bound to it, landing included; none otherwise."""
+        pair = await self._store.find_pair_of_task(task)
+        if not is_bound(pair):
+            return None
+        return await self._store.load_latest_contract(pair.contract_id)
 
     async def find_escalated(self, task: TaskRef) -> TaskPair | None:
         pair = await self._store.find_pair_of_task(task)

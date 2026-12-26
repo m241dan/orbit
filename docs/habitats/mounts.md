@@ -137,8 +137,9 @@ folder for the workspace, role and runtime, the paths `choose_conversation_binds
   `enter_recheck_binds` (in `role_workspace`) builds a copy afresh from the base as it is after the
   rebase, with the proofs every task in the landing carries (each held-back task's, for work
   landed together or stacked beneath a task landing alone, as a hold's fix does, with that
-  task's own) and the contract of a pair the task works in (a paired side lands once its pair has left
-  `working`, so it gets none), and `RunMounts.enter_check_binds` writes and seats
+  task's own) and the latest contract of a pair the task is a side of, as the run's checks had it (found with
+  `find_contract`, which, unlike `find_pairing`, answers from `working` until the pair has
+  landed, so a paired side, landing once its pair has left `working`, gets it too), and `RunMounts.enter_check_binds` writes and seats
   it as a run's copy is, `spec-copy-<n>` from the same count, returns the binds `find_check_binds`
   finds for the coder's checkout, and unseats and drops the copy as the recheck ends, passing, failing or
   cancelled. Every landing builds it so, a task landing alone, held-back work landing as its hold
