@@ -111,7 +111,8 @@ working:
   your Kiro is writing it. The state's own `-wal` and `-shm` are emptied before the copy
   replaces its database, so a stale log is never applied to it. The copy leaves out your history:
   before it replaces the database, every row of the tables `history`, `conversations` and
-  `conversations_v2` (`HISTORY_TABLES`) that it has is deleted, and the copy is vacuumed, and
+  `conversations_v2` (the `left_out_tables` of Kiro's seed in `STATE_LAYOUTS`; no other seed
+  leaves any out) that it has is deleted, and the copy is vacuumed, and
   checkpointed if it's in WAL mode, so no deleted row can be recovered from it or a log beside
   it. An agent then sees none of your commands or conversations; `auth_kv`, `state` and every
   other table keep their rows, and a database missing any of the three still seeds. Your own

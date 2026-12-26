@@ -11,7 +11,6 @@ from typing import assert_never
 from orbit.agent.application.ports import IdentityStateFailed
 from orbit.agent.domain.mounts import (
     AGENT_IDENTITY,
-    SeedForm,
     StateLayout,
     StateSeed,
     find_conversation_root,
@@ -28,8 +27,6 @@ from orbit.wording import word_error
 SEEDED = ".seeded"
 
 SEEDING = ".seeding"
-
-HISTORY_TABLES = ("history", "conversations", "conversations_v2")
 
 
 class IdentityHomes:
@@ -129,21 +126,21 @@ def _hold_lock(path: Path) -> Iterator[None]:
 def _copy_seed(own_home: Path, state: Path, seed: StateSeed) -> None:
     target = state / seed.target
     _make_private_directories(state, target.parent)
-    _copy_form(own_home / seed.source, target, seed.form)
+    _copy_form(own_home / seed.source, target, seed)
 
 
-def _copy_form(source: Path, target: Path, form: SeedForm) -> None:
-    match form:
+def _copy_form(source: Path, target: Path, seed: StateSeed) -> None:
+    match seed.form:
         case "file":
             with replacing(target, PRIVATE_FILE) as copy:
                 shutil.copyfile(source, copy)
         case "sqlite":
-            _copy_database(source, target)
+            _copy_database(source, target, seed.left_out_tables)
         case _:
-            assert_never(form)
+            assert_never(seed.form)
 
 
-def _copy_database(source: Path, target: Path) -> None:
+def _copy_database(source: Path, target: Path, left_out_tables: tuple[str, ...]) -> None:
     for ending in WAL_FILE_ENDINGS:
         with replacing(target.with_name(target.name + ending), PRIVATE_FILE):
             pass
@@ -153,14 +150,14 @@ def _copy_database(source: Path, target: Path) -> None:
         closing(sqlite3.connect(temporary)) as copy,
     ):
         reading.backup(copy)
-        _delete_history(copy)
+        _delete_rows(copy, left_out_tables)
 
 
-def _delete_history(database: sqlite3.Connection) -> None:
+def _delete_rows(database: sqlite3.Connection, tables: tuple[str, ...]) -> None:
     present = {
         name for (name,) in database.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
     }
-    for table in (table for table in HISTORY_TABLES if table in present):
+    for table in (table for table in tables if table in present):
         database.execute(f'DELETE FROM "{table}"')
     database.commit()
     database.execute("VACUUM")

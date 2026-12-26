@@ -185,14 +185,15 @@ class StateSeed:
     source: str
     target: str
     form: SeedForm
+    left_out_tables: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
 class StateLayout:
     """The ``logins`` are bound from the runtime's state for every turn, the ``conversations``
     from a conversational role's own folder; ``directories`` are made in the runtime's state. The
-    ``seeds`` are copied in order, ``login`` last; while orbit's user lacks its source, nothing is
-    copied."""
+    ``seeds`` are copied in order, ``login`` last, each ``"sqlite"`` seed without the rows of its
+    ``left_out_tables``; while orbit's user lacks its source, nothing is copied."""
 
     directories: tuple[str, ...]
     placeholders: tuple[str, ...]
@@ -227,6 +228,7 @@ STATE_LAYOUTS: Mapping[str, StateLayout] = {
                 f"{KIRO_DATABASE_DIRECTORY}/{KIRO_DATABASE_FILES[0]}",
                 f"{KIRO_DATABASE}/{KIRO_DATABASE_FILES[0]}",
                 "sqlite",
+                left_out_tables=("history", "conversations", "conversations_v2"),
             ),
         ),
         login=f"{KIRO_DATABASE}/{KIRO_DATABASE_FILES[0]}",

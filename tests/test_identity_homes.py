@@ -9,10 +9,13 @@ import pytest
 
 from orbit.agent.application.ports import IdentityStateFailed
 from orbit.agent.domain.mounts import (
+    StateLayout,
+    StateSeed,
     choose_conversation_binds,
     choose_state_binds,
     find_state_layout,
 )
+from orbit.agent.external import identity_homes
 from orbit.agent.external.identity_homes import IdentityHomes
 from tests.file_modes import read_mode
 from tests.waiting import never_awaited
@@ -291,7 +294,7 @@ async def test_a_failure_with_no_code_fails_with_its_message(
 
 MARKER = "rm -rf owner-secret-7f3a"
 
-HISTORY_TABLES = ("history", "conversations", "conversations_v2")
+HISTORY_TABLES = find_state_layout("kiro").seeds[0].left_out_tables
 
 KEPT_TABLES = ("auth_kv", "state")
 
@@ -399,6 +402,23 @@ async def test_a_kiro_login_missing_history_tables_still_seeds_keeping_its_rows(
     for table in KEPT_TABLES:
         assert read_rows(target, table) == [(table, f"{table} kept")]
     assert MARKER.encode() not in target.read_bytes()
+
+
+async def test_a_sqlite_seed_naming_no_tables_keeps_every_tables_rows(
+    state: Path, empty_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = make_kiro_login(empty_home / "db", HISTORY_TABLES + KEPT_TABLES, "WAL")
+    layout = StateLayout(
+        (), (), (), (), (StateSeed("db/data.sqlite3", "data.sqlite3", "sqlite"),), ""
+    )
+    monkeypatch.setattr(identity_homes, "find_state_layout", lambda runtime: layout)
+
+    root = Path(await IdentityHomes(state, empty_home).prepare("orbit-agent", "other"))
+
+    target = root / "other" / "data.sqlite3"
+    for table in HISTORY_TABLES + KEPT_TABLES:
+        assert read_rows(target, table) == read_rows(source, table)
+    assert count_rows(target, "history") == 2
 
 
 async def test_a_login_already_seeded_keeps_its_history_untouched(

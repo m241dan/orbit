@@ -233,6 +233,20 @@ def test_every_bind_source_is_made_and_the_login_is_the_last_seed(runtime: str) 
 
 
 @pytest.mark.parametrize(
+    ("runtime", "left_out"),
+    [
+        ("claude", [()]),
+        ("kiro", [("history", "conversations", "conversations_v2")]),
+        ("unknown", []),
+    ],
+)
+def test_only_kiros_seed_leaves_out_the_owners_history_tables(
+    runtime: str, left_out: list[tuple[str, ...]]
+) -> None:
+    assert [seed.left_out_tables for seed in find_state_layout(runtime).seeds] == left_out
+
+
+@pytest.mark.parametrize(
     ("runtime", "binds"),
     [
         ("claude", (BindMount("/r/projects", f"{HOME}/.claude/projects", "writable"),)),
