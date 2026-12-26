@@ -50,14 +50,17 @@ names either is a knowledge review, counted apart from the super review: its `{s
 review:`, and its `{sample}` is empty; a super review's `{touched_concepts}` and
 `{concept_sample}` are empty.
 
-`{last_commit}` is the full commit this `commits` trigger last ran at, empty on its first run. A
-`commits` trigger whose template names it is a review of its own, as the
+`{last_commit}` is the full commit this `commits` trigger last ran at, empty on its first run.
+`{last_run}` words it for the agent: with a last commit `c`, `Your last run was at commit c; call
+list_findings with since set to c.`, and on a first run `This is your first run; call list_findings
+without since, and read only the window your instructions give.` (`word_last_run`). A `commits`
+trigger whose template names either is a review of its own, as the
 [lessons writer](../reviews/lessons.md)'s is: it keeps its last commit by its name beside the
 knowledge reviews', its `{since_commits}` and `{changed_files}` are since its own last run, its list
 headed `Commits since the last <trigger> run:` (`Commits since the last lessons run:`), and its
 `{sample}`, `{touched_concepts}`, `{concept_sample}` and `{all_concepts}` are empty. A template
-naming both `{last_commit}` and a concept variable is a knowledge review, its `{last_commit}` that
-trigger's last commit. Only a `commits` trigger gives it; a template on another event naming it is
+naming `{last_commit}` or `{last_run}` and a concept variable is a knowledge review, its
+`{last_commit}` that trigger's last commit. Only a `commits` trigger gives them; a template on another event naming one is
 refused as the configuration loads.
 
 `{all_concepts}` is a [knowledge sweep](../reviews/knowledge-sweeps.md)'s list: every concept and

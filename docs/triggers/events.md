@@ -18,7 +18,7 @@ name in braces (see [Template variables](variables.md)):
 | `session_started` | orbit opens a workspace with its session | `verification`: `configured` or `missing` | `{checks}` |
 | `task_landed` | a task's work lands, or a batch is done and due its review | `role`, `origin`; `review`: `commit` or `batch` | `{commit}`, `{task}`, `{title}`, `{diff}`, `{missing}`, `{cap}`, `{queued}`, `{landed_since}`, `{task_skills}` |
 | `task_finished` | a task finishes | `role`, `origin`, `status` | none |
-| `commits` | every `every` landings matching its `when` on `role` and `origin` | `role`, `origin` | `{commit}`, `{cap}`, `{queued}`, `{since_commits}`, `{changed_files}`, `{last_commit}`, `{sample}`, `{touched_concepts}`, `{concept_sample}`, `{all_concepts}` |
+| `commits` | every `every` landings matching its `when` on `role` and `origin` | `role`, `origin` | `{commit}`, `{cap}`, `{queued}`, `{since_commits}`, `{changed_files}`, `{last_commit}`, `{last_run}`, `{sample}`, `{touched_concepts}`, `{concept_sample}`, `{all_concepts}` |
 | `manual` | you fire it by hand, with `FireTrigger`, raised for it alone | none | `{checks}` |
 | `reviews_finished` | every finding role's task of a review has ended, and every prover queued for its findings (see [Findings](../reviews/findings.md)) | `findings`: `some` or `none`; `review`: `commit`, `batch`, `super` or `set` | `{title}`, `{commit}`, `{findings}`, `{cap}`, `{queued}`, `{landed_since}`, `{messages}` |
 | `findings_reported` | a commit's or a batch's lenses have all ended, raised once for each finding chosen for a prover (see [Provers](../reviews/provers.md)) | `review`: `commit`, `batch`, `super` or `set` | `{finding}`, `{title}`, `{body}`, `{lens}`, `{severity}`, `{kind}`, `{commit}`, `{spec}` |

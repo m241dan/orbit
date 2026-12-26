@@ -863,6 +863,7 @@ def review_values(
 def _list_whole_values(landed_since: LandedSince, kind: WholeKind) -> dict[str, str]:
     return {
         "last_commit": landed_since.since or "",
+        "last_run": word_last_run(landed_since.since),
         "since_commits": _paragraphs(_since_commits(landed_since, kind)),
         "changed_files": _paragraphs(_changed_files(landed_since)),
         "sample": _paragraphs(_sampled(landed_since.sampled)),
@@ -870,6 +871,15 @@ def _list_whole_values(landed_since: LandedSince, kind: WholeKind) -> dict[str, 
         "concept_sample": _paragraphs(_listed(_CONCEPTS_HEADING, landed_since.sampled_concepts)),
         "all_concepts": _paragraphs(_listed(_EVERY_CONCEPT_HEADING, landed_since.every_concept)),
     }
+
+
+def word_last_run(since: str | None) -> str:
+    if not since:
+        return (
+            "This is your first run; call list_findings without since, and read only the window"
+            " your instructions give."
+        )
+    return f"Your last run was at commit {since}; call list_findings with since set to {since}."
 
 
 def _paragraphs(parts: Sequence[str]) -> str:

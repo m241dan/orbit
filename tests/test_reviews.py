@@ -393,6 +393,10 @@ def test_a_reviews_values_told_that_too_many_landed_name_only_so_many() -> None:
 
 SINCE_SUPER = "Commits since the last super review:"
 FILES = "Files they changed:"
+FIRST_RUN = (
+    "This is your first run; call list_findings without since, and read only the window your"
+    " instructions give."
+)
 SUPER = ReviewJob(commits=("abc1234def",), round=0, kind=SuperReview())
 
 KNOWLEDGE = ReviewJob(commits=("abc1234def",), round=0, kind=KnowledgeReview())
@@ -407,6 +411,7 @@ def test_a_super_reviews_values_list_the_commits_since_the_last_and_their_files_
         "since_commits": f"{SINCE_SUPER}\n- Add D\n- Add E",
         "changed_files": f"{FILES}\n- README.md\n- src/d.py\n- src/e.py",
         "last_commit": "",
+        "last_run": FIRST_RUN,
         "sample": f"{SAMPLED}\n- src/a.py",
         "touched_concepts": "",
         "concept_sample": "",
@@ -432,6 +437,18 @@ def test_a_whole_reviews_last_commit_is_the_full_commit_it_lists_since() -> None
     assert review_values(LESSONS, 10, (), landed)["last_commit"] == "0123456789abcdef"
 
 
+def test_a_whole_reviews_last_run_on_a_first_run_says_so_and_names_no_commit() -> None:
+    assert review_values(LESSONS, 10, (), LandedSince(("Add D",)))["last_run"] == FIRST_RUN
+
+
+def test_a_whole_reviews_last_run_names_its_last_commit_for_list_findings() -> None:
+    landed = LandedSince(("Add D",), since="0123456789abcdef")
+    assert review_values(LESSONS, 10, (), landed)["last_run"] == (
+        "Your last run was at commit 0123456789abcdef; call list_findings with since set to"
+        " 0123456789abcdef."
+    )
+
+
 def test_a_knowledge_reviews_values_list_the_concepts_as_a_super_review_lists_files() -> None:
     landed = LandedSince(("Add D",), ("src/d.py",), (), ("docs/a.md",), ("docs/b.md",), ("x",))
     assert review_values(KNOWLEDGE, 10, (), landed) == {
@@ -441,6 +458,7 @@ def test_a_knowledge_reviews_values_list_the_concepts_as_a_super_review_lists_fi
         "since_commits": "Commits since the last knowledge review:\n- Add D",
         "changed_files": f"{FILES}\n- src/d.py",
         "last_commit": "",
+        "last_run": FIRST_RUN,
         "sample": "",
         "touched_concepts": "Concepts the changes touched (read these):\n- docs/a.md",
         "concept_sample": "Sampled concepts (read these too):\n- docs/b.md",

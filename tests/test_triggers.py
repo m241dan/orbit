@@ -118,6 +118,7 @@ def test_every_event_gives_its_trigger_and_its_own_variables() -> None:
             "since_commits",
             "changed_files",
             "last_commit",
+            "last_run",
             "sample",
             "touched_concepts",
             "concept_sample",
@@ -557,7 +558,7 @@ def test_the_overview_on_commits_using_checks_is_refused_as_commits_doesnt_give_
     assert built_in_problems(OVERVIEW, **fields) == [
         "triggers.overview.prompt: {checks} isn't a variable of commits; its variables are"
         " {trigger}, {commit}, {cap}, {queued}, {since_commits}, {changed_files}, {last_commit},"
-        " {sample}, {touched_concepts}, {concept_sample}, {all_concepts}."
+        " {last_run}, {sample}, {touched_concepts}, {concept_sample}, {all_concepts}."
     ]
 
 

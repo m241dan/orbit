@@ -80,12 +80,14 @@ queued, is still to run or running; held back, it stays due and fires on the fir
 counts after. The lessons writer's own drafts don't hold it back, as a draft isn't queued (see
 [Guards](../triggers/guards.md)). Its agents share the `lessons` tab.
 
-Its template names `{last_commit}`, so it is a review of its own (see
+Its template names `{last_run}`, so it is a review of its own (see
 [Commit-count triggers](../triggers/commits.md)): its task is booked as a whole-codebase review,
 whose suggestions form a batch at round 1 under `super_review_suggestions`. It keeps the full
 commit it last ran at by its name, beside the knowledge reviews' commits in the repository's
 `reviews` record, so the record carries on across sessions and restarts. Its prompt names that
-commit, for `list_findings(since=…)`, empty on its first run, and lists the commits since it under
+commit, telling the agent to call `list_findings` with `since` set to it, or says it is the first
+run, to call `list_findings` without `since` and read only the window its instructions give; and it
+lists the commits since it under
 `Commits since the last lessons run:`. It samples nothing, moves no rotation, and leaves the super
 review's commit, count and sample, and the knowledge reviews' commits, as they were.
 

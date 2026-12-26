@@ -26,6 +26,7 @@ from orbit.agent.domain.triggers import (
     GuardName,
     Trigger,
     TriggerEvent,
+    classify_whole_review,
     listening,
     render_template,
     template_variables,
@@ -473,15 +474,20 @@ LESSONS_OPENING = (
     " findings since your last run with list_findings, read the current lessons, and suggest only"
     " what the findings show repeating."
 )
-LAST_RUN = (
-    "Your last run was at the commit after the colon; call list_findings with since set to it, or"
-    " without since when nothing follows the colon, on your first run: "
+FIRST_RUN = (
+    "This is your first run; call list_findings without since, and read only the window your"
+    " instructions give."
 )
+
+
+def test_the_shipped_lessons_trigger_is_a_review_of_its_own() -> None:
+    variables = template_variables(template("lessons"))
+    assert classify_whole_review("lessons", variables) == OwnReview("lessons")
 
 
 def test_the_lessons_template_on_a_first_run_names_no_last_commit_and_lists_nothing() -> None:
     values = review_values(LESSONS, 10, (), LandedSince()) | {"trigger": "lessons"}
-    assert render_template(template("lessons"), values) == "\n\n".join([LESSONS_OPENING, LAST_RUN])
+    assert render_template(template("lessons"), values) == "\n\n".join([LESSONS_OPENING, FIRST_RUN])
 
 
 def test_the_lessons_template_names_its_last_commit_and_the_commits_since_in_full() -> None:
@@ -490,7 +496,8 @@ def test_the_lessons_template_names_its_last_commit_and_the_commits_since_in_ful
     assert render_template(template("lessons"), values) == "\n\n".join(
         [
             LESSONS_OPENING,
-            f"{LAST_RUN}fedcba9876",
+            "Your last run was at commit fedcba9876; call list_findings with since set to"
+            " fedcba9876.",
             "Commits since the last lessons run:\n- Fix the lexer",
             QUEUED,
         ]

@@ -83,7 +83,7 @@ files as they were, so the next super review still lists every commit since the 
 A `commits` trigger is a knowledge review if its template names `{touched_concepts}`,
 `{concept_sample}` or `{all_concepts}` (see [Template variables](../triggers/variables.md)), whether
 or not it names `{last_commit}` too, which then gives this trigger's last commit. One that names
-`{last_commit}` and none of those is a review of its own, as the
+`{last_commit}` or `{last_run}` and none of those is a review of its own, as the
 [lessons writer](lessons.md)'s is, keeping its own commit beside these; any other `commits`
 trigger that fires on the same landing joins the super review. The
 [knowledge sweep](knowledge-sweeps.md) is one too, keeping its own commit and sampling nothing,

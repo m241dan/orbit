@@ -27,13 +27,13 @@ review's record moves on to that commit and its sample (see
 `{concept_sample}` or `{all_concepts}` is a knowledge review instead: a review of its own, booked as a super review,
 whose record of its last commit and of the concepts it sampled moves on in place of the super
 review's (see [Knowledge reviews](../reviews/knowledge-reviews.md)). One whose template names
-`{last_commit}` and none of those is a review of its own too, booked as a super review: it keeps
+`{last_commit}` or `{last_run}` and none of those is a review of its own too, booked as a super review: it keeps
 its last commit by its name beside the knowledge reviews', in the same per-repository record, its
 `{since_commits}` and `{changed_files}` are since its own last run, under `Commits since the last
 <trigger> run:`, its `{sample}` and concept lists are empty, and it moves no rotation and leaves the
 super review's commit, count and sample and every knowledge review's commit as they were (see
-[Template variables](variables.md)); the shipped `lessons` trigger is one. One naming both
-`{last_commit}` and a concept variable is a knowledge review. Any suggestions take its name as their origin, as
+[Template variables](variables.md)); the shipped `lessons` trigger is one. One naming
+`{last_commit}` or `{last_run}` and a concept variable is a knowledge review. Any suggestions take its name as their origin, as
 its task does: those of a project's `[triggers.audit]` say `audit`, and, as a trigger never fires
 on its own tasks, their landings don't count toward it.
 

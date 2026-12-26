@@ -57,10 +57,11 @@ OPENING = (
     " findings since your last run with list_findings, read the current lessons, and suggest only"
     " what the findings show repeating."
 )
-LAST_RUN = (
-    "Your last run was at the commit after the colon; call list_findings with since set to it, or"
-    " without since when nothing follows the colon, on your first run: "
+FIRST_RUN = (
+    "This is your first run; call list_findings without since, and read only the window your"
+    " instructions give."
 )
+LAST_RUN = "Your last run was at commit {0}; call list_findings with since set to {0}."
 SINCE = "Commits since the last lessons run:"
 SUPER_COUNT = SuperReviewCount(
     3, "s0", 2, {"src/a.py": 1}, KnowledgeCount({KNOWLEDGE_REVIEW: "k0"})
@@ -108,7 +109,7 @@ async def test_ten_planned_landings_queue_one_lessons_run_in_its_tab_naming_no_l
     [run] = lessons_runs(events)
     assert (run.origin, run.queued_as) == (LESSONS, "review")
     assert trigger_tab(SHIPPED_TRIGGERS, run.origin, run.task.role) == "lessons"
-    assert run.task.prompt == "\n\n".join([OPENING.format("c10"), LAST_RUN])
+    assert run.task.prompt == "\n\n".join([OPENING.format("c10"), FIRST_RUN])
     assert lane_of(host).planner.counts[LESSONS] == 0
 
 
@@ -124,7 +125,7 @@ async def test_the_next_run_names_the_last_and_lists_the_commits_since_leaving_t
     await host.close()
     [_, second] = lessons_runs(events)
     assert second.task.prompt == "\n\n".join(
-        [OPENING.format("c2"), f"{LAST_RUN}c1", f"{SINCE}\n- Add A\n- Add B"]
+        [OPENING.format("c2"), LAST_RUN.format("c1"), f"{SINCE}\n- Add A\n- Add B"]
     )
     count = planner.super_count
     assert (count.since_super, count.last_super_commit, count.super_reviews, count.sampled) == (
@@ -153,7 +154,7 @@ async def test_a_super_review_due_on_the_same_landing_lists_every_commit_since_i
     assert "Commits since the last super review:\n- Add A\n- Add B" in lens_prompt
     [run] = lessons_runs(events)
     assert run.task.prompt == "\n\n".join(
-        [OPENING.format("c1"), f"{LAST_RUN}l0", f"{SINCE}\n- Add B"]
+        [OPENING.format("c1"), LAST_RUN.format("l0"), f"{SINCE}\n- Add B"]
     )
     planner = lane_of(host).planner
     assert (planner.last_super_commit, planner.super_reviews) == ("c1", 2)
@@ -175,7 +176,7 @@ async def test_a_lessons_runs_commit_is_saved_and_the_next_session_lists_since_i
     events = await land(second, [], "two")
     await second.close()
     [run] = lessons_runs(events)
-    assert run.task.prompt.split("\n\n")[1:] == [f"{LAST_RUN}c1", f"{SINCE}\n- Add A"]
+    assert run.task.prompt.split("\n\n")[1:] == [LAST_RUN.format("c1"), f"{SINCE}\n- Add A"]
 
 
 def drafted(events: list[Event]) -> bool:
@@ -220,7 +221,7 @@ async def test_lessons_fired_by_hand_runs_at_the_base_restarting_only_its_count(
     [run] = lessons_runs(events)
     assert (run.origin, run.task.prompt) == (
         LESSONS,
-        "\n\n".join([OPENING.format("base"), LAST_RUN]),
+        "\n\n".join([OPENING.format("base"), FIRST_RUN]),
     )
     planner = lane_of(host).planner
     assert planner.counts[LESSONS] == 0
@@ -232,7 +233,7 @@ async def test_lessons_fired_by_hand_runs_at_the_base_restarting_only_its_count(
 def reads_findings_since_last_run(replies: list[Reply]) -> Script:
     async def writes(call: Call) -> TurnEndReason:
         brief = (await call("get_task")).text
-        last_commit = brief.split(LAST_RUN)[1].split("\n")[0]
+        last_commit = brief.split(LAST_RUN.split("{0}")[0])[1].split(";")[0]
         replies.append(await call("list_findings", since=last_commit))
         await call("complete_task", summary="Drafted")
         return "completed"
@@ -278,7 +279,7 @@ async def test_the_run_after_a_hand_fire_on_a_commit_made_outside_orbit_lists_fi
     events = await land(host, events, "one")
     await host.close()
     [_, second] = lessons_runs(events)
-    assert f"{LAST_RUN}{outside}" in second.task.prompt
+    assert LAST_RUN.format(outside) in second.task.prompt
     [reply] = replies
     assert not reply.is_error
     assert "weak_test: 1 " in reply.text

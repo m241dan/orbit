@@ -286,6 +286,7 @@ def test_a_trigger_samples_concepts_when_its_template_names_the_concept_sample(
         (("concept_sample",), KnowledgeReview()),
         (("all_concepts",), KnowledgeReview()),
         (("commit", "last_commit", "since_commits"), OwnReview("lessons")),
+        (("commit", "last_run", "since_commits"), OwnReview("lessons")),
         (("commit", "sample", "since_commits"), SuperReview()),
         ((), SuperReview()),
         (("last_commit", "touched_concepts"), KnowledgeReview()),

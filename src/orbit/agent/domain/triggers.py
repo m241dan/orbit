@@ -130,6 +130,8 @@ CONCEPT_SAMPLE = "concept_sample"
 ALL_CONCEPTS = "all_concepts"
 CONCEPT_VARIABLES: Final = frozenset({TOUCHED_CONCEPTS, CONCEPT_SAMPLE, ALL_CONCEPTS})
 LAST_COMMIT = "last_commit"
+LAST_RUN = "last_run"
+OWN_VARIABLES: Final = frozenset({LAST_COMMIT, LAST_RUN})
 
 REVIEW_FIELD = "review"
 
@@ -178,6 +180,7 @@ EVENTS: Mapping[str, Event] = {
             "since_commits",
             "changed_files",
             LAST_COMMIT,
+            LAST_RUN,
             "sample",
             TOUCHED_CONCEPTS,
             CONCEPT_SAMPLE,
@@ -839,10 +842,10 @@ def keep_due(counts: Mapping[str, int], held: Iterable[tuple[str, Trigger]]) -> 
 def classify_whole_review(name: str, variables: Collection[str]) -> WholeKind:
     """The kind of whole-codebase review the ``commits`` trigger ``name`` makes, whose template
     names ``variables``: a knowledge review if it names a concept variable, else a review of its
-    own if it names ``{last_commit}``, else a part of the super review."""
+    own if it names ``{last_commit}`` or ``{last_run}``, else a part of the super review."""
     if CONCEPT_VARIABLES & set(variables):
         return KnowledgeReview()
-    return OwnReview(name) if LAST_COMMIT in variables else SuperReview()
+    return OwnReview(name) if OWN_VARIABLES & set(variables) else SuperReview()
 
 
 @dataclass(frozen=True)
