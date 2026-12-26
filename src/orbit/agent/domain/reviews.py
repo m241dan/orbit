@@ -13,12 +13,14 @@ from orbit.agent.domain.tagged_unions import TaggedUnion
 from orbit.agent.domain.tool_arguments import read_text, read_words
 from orbit.protocol import (
     ENDED_FOR_GOOD_STATUSES,
+    FINDING_KINDS,
     MANUAL_ORIGIN,
     PLANNER_ORIGIN,
     REVIEW_ORIGIN,
     REVIEW_ROLES,
     SUPER_REVIEW,
     UNSETTLED_STATUSES,
+    FindingKind,
     FindingState,
     TaskOrigin,
     TaskState,
@@ -29,6 +31,7 @@ from orbit.wording import (
     ELLIPSIS,
     MESSAGES_CUT_MARK,
     counted,
+    join_in_words,
     keep_head,
     shorten_commit,
 )
@@ -189,6 +192,8 @@ ReviewField = Literal["commit", "batch", "super", "set"]
 
 NOT_BOOKED_FOR_FINDINGS = "Only reviews orbit queued itself can report findings."
 
+FINDING_KINDS_IN_WORDS = join_in_words(FINDING_KINDS, conjunction="or")
+
 BLOCKING_REFUSED = (
     "Only a role with blocking_findings = true may report a blocking finding; report it as normal."
 )
@@ -205,6 +210,7 @@ class Finding:
     task: str | None = None
     reason: str | None = None
     reported_in: str | None = None
+    kind: FindingKind | None = None
 
 
 @dataclass(frozen=True)
@@ -212,6 +218,7 @@ class FindingReport:
     title: str
     body: str
     severity: Severity
+    kind: FindingKind
 
 
 @dataclass(frozen=True)
@@ -229,9 +236,16 @@ def read_finding_report(arguments: Mapping[str, Any]) -> FindingReport | Argumen
     if not title:
         return ArgumentsRefused("A finding needs a title.")
     severity = arguments.get("severity")
-    if severity in SEVERITIES:
-        return FindingReport(title, read_text(arguments, "body").strip(), severity)
-    return ArgumentsRefused(f'A finding\'s severity is "blocking" or "normal", not {severity!r}.')
+    if severity not in SEVERITIES:
+        return ArgumentsRefused(
+            f'A finding\'s severity is "blocking" or "normal", not {severity!r}.'
+        )
+    kind = arguments.get("kind")
+    if kind not in FINDING_KINDS:
+        return ArgumentsRefused(
+            f"A finding's kind is one of {FINDING_KINDS_IN_WORDS}, not {kind!r}."
+        )
+    return FindingReport(title, read_text(arguments, "body").strip(), severity, kind)
 
 
 def with_lens(group: ReviewGroup, task_id: str) -> ReviewGroup:
@@ -272,6 +286,7 @@ def with_finding(
         body=report.body,
         severity=report.severity,
         reported_in=task_id,
+        kind=report.kind,
     )
     return replace(group, findings=(*group.findings, finding)), finding
 
@@ -293,6 +308,7 @@ def show_finding(finding: Finding) -> FindingState:
         outcome=finding.outcome,
         task=finding.task,
         reason=finding.reason,
+        kind=finding.kind,
     )
 
 

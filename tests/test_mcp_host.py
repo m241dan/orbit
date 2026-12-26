@@ -126,7 +126,12 @@ async def test_offers_orbit_tools_with_their_arguments() -> None:
             "blocking",
             "normal",
         ]
-        assert tools["report_finding"].input_schema["required"] == ["title", "body", "severity"]
+        assert tools["report_finding"].input_schema["required"] == [
+            "title",
+            "body",
+            "severity",
+            "kind",
+        ]
         assert tools["dismiss_finding"].input_schema["required"] == ["finding", "reason"]
         severity = tools["report_finding"].input_schema["properties"]["severity"]
         assert severity["enum"] == ["blocking", "normal"]
@@ -206,7 +211,10 @@ EVERY_TOOLS_CALL: tuple[tuple[str, dict[str, Any]], ...] = (
             "severity": "blocking",
         },
     ),
-    ("report_finding", {"title": "Off by one", "body": "In parse().", "severity": "normal"}),
+    (
+        "report_finding",
+        {"title": "Off by one", "body": "In parse().", "severity": "normal", "kind": "weak_test"},
+    ),
     ("dismiss_finding", {"finding": "F2", "reason": "Already covered."}),
     (
         "propose_task",

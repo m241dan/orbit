@@ -114,6 +114,31 @@ FIXED_OUTCOME = "fixed"
 GIVEN_UP_OUTCOME = "given_up"
 
 
+FindingKind = str
+
+UNHANDLED_FAILURE_KIND = "unhandled_failure"
+UNTESTED_WIRING_KIND = "untested_wiring"
+MISPLACED_RULE_KIND = "misplaced_rule"
+MISSED_USER_KIND = "missed_user"
+STALE_DOCS_KIND = "stale_docs"
+WEAK_TEST_KIND = "weak_test"
+DUPLICATE_RULE_KIND = "duplicate_rule"
+UNCHECKED_INPUT_KIND = "unchecked_input"
+OTHER_KIND = "other"
+
+FINDING_KINDS: tuple[str, ...] = (
+    UNHANDLED_FAILURE_KIND,
+    UNTESTED_WIRING_KIND,
+    MISPLACED_RULE_KIND,
+    MISSED_USER_KIND,
+    STALE_DOCS_KIND,
+    WEAK_TEST_KIND,
+    DUPLICATE_RULE_KIND,
+    UNCHECKED_INPUT_KIND,
+    OTHER_KIND,
+)
+
+
 PauseReason = str
 
 PAUSED_FOR_USAGE_LIMIT = "usage_limit"

@@ -32,6 +32,8 @@ from orbit.agent.domain.tools import (
 from orbit.agent.domain.triggers import Trigger
 from orbit.protocol import (
     CODER,
+    MISSED_USER_KIND,
+    OTHER_KIND,
     REVIEWER,
     ActivateSession,
     AddTask,
@@ -134,13 +136,18 @@ def lens_triggers(**more: Trigger) -> dict[str, Trigger]:
     } | more
 
 
-def reports(*findings: tuple[str, str], replies: list[Reply] | None = None) -> Script:
+def reports(*findings: tuple[str, ...], replies: list[Reply] | None = None) -> Script:
+    """A lens reporting ``findings``, each a title, a severity and, if given, a kind, ``other``
+    otherwise."""
 
     async def look(call: Call) -> TurnEndReason:
         await call("get_task")
-        for title, severity in findings:
+        for title, severity, *kinds in findings:
             body = f"Details of {title.lower()}."
-            reply = await call("report_finding", title=title, body=body, severity=severity)
+            kind = kinds[0] if kinds else OTHER_KIND
+            reply = await call(
+                "report_finding", title=title, body=body, severity=severity, kind=kind
+            )
             if replies is not None:
                 replies.append(reply)
         await call("complete_task", summary="Looked")
@@ -347,7 +354,7 @@ async def test_a_lens_taken_off_the_board_counts_as_ended() -> None:
 
     async def held(call: Call) -> TurnEndReason:
         await call("get_task")
-        await call("report_finding", title="Off by one", body="", severity="normal")
+        await call("report_finding", title="Off by one", body="", severity="normal", kind="other")
         await gate.wait()
         await call("complete_task", summary="Looked")
         return "completed"
@@ -398,7 +405,13 @@ class HeldLenses:
         return "completed"
 
     async def _look(self, call: Call, look: str) -> None:
-        await call("report_finding", title=look, body=f"Details of {look}.", severity="normal")
+        await call(
+            "report_finding",
+            title=look,
+            body=f"Details of {look}.",
+            severity="normal",
+            kind="other",
+        )
         self.running.add(look)
         await self.gate(look).wait()
         self.running.discard(look)
@@ -545,6 +558,46 @@ async def test_a_finding_of_an_unknown_severity_is_refused() -> None:
     assert [reply.text for reply in replies] == [
         'A finding\'s severity is "blocking" or "normal", not \'urgent\'.'
     ]
+
+
+async def test_a_finding_of_a_kind_is_recorded_with_it_and_shown_on_its_task() -> None:
+    lens = reports(("Bucket refills backwards", "normal", MISSED_USER_KIND))
+    session = lensing(claims_done, lens, reports())
+    await start(session)
+    events = await asyncio.wait_for(settle(session), 10)
+    await session.close()
+
+    assert board(events)[1].findings == (
+        FindingState(id="F1", title="Bucket refills backwards", lens=BUGS, kind="missed_user"),
+    )
+
+
+async def test_a_finding_of_an_unknown_kind_or_none_is_refused_and_nothing_is_recorded() -> None:
+    replies: list[Reply] = []
+
+    async def look(call: Call) -> TurnEndReason:
+        await call("get_task")
+        replies.append(
+            await call("report_finding", title="Off by one", body="", severity="normal", kind="bug")
+        )
+        replies.append(await call("report_finding", title="Off by one", body="", severity="normal"))
+        await call("complete_task", summary="Looked")
+        return "completed"
+
+    session = lensing(claims_done, look, reports())
+    await start(session)
+    events = await asyncio.wait_for(settle(session), 10)
+    await session.close()
+
+    kinds = (
+        "unhandled_failure, untested_wiring, misplaced_rule, missed_user, stale_docs, weak_test,"
+        " duplicate_rule, unchecked_input or other"
+    )
+    assert [(reply.text, reply.is_error) for reply in replies] == [
+        (f"A finding's kind is one of {kinds}, not 'bug'.", True),
+        (f"A finding's kind is one of {kinds}, not None.", True),
+    ]
+    assert board(events)[1].findings == ()
 
 
 THREE_FINDINGS = (
@@ -1201,7 +1254,9 @@ async def test_a_lens_reporting_a_finding_shows_it_undecided_on_its_task() -> No
     events = await asyncio.wait_for(settle(session), 10)
     await session.close()
 
-    reported = FindingState(id="F1", title="Bucket refills backwards", lens=BUGS, blocking=True)
+    reported = FindingState(
+        id="F1", title="Bucket refills backwards", lens=BUGS, blocking=True, kind=OTHER_KIND
+    )
     assert (reported,) in list_findings_shown(events, "2")
     assert board(events)[1].findings == (reported,)
     assert board(events)[2].findings == ()

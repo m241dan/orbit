@@ -2356,7 +2356,7 @@
       "type": "object"
     },
     "FindingState": {
-      "description": "A finding a lens review task reported: its ``id``, its ``title``, the ``lens``, the role\nthat reported it, whether it's ``blocking``, its ``outcome`` (see :data:`FindingOutcome`),\nthe ``task`` filed for it, if any, and the ``reason`` it was dismissed, if it was.",
+      "description": "A finding a lens review task reported: its ``id``, its ``title``, the ``lens``, the role\nthat reported it, whether it's ``blocking``, its ``outcome`` (see :data:`FindingOutcome`),\nthe ``task`` filed for it, if any, the ``reason`` it was dismissed, if it was, and its\n``kind``, the kind of mistake behind it (see :data:`FindingKind`): none for a finding reported\nbefore kinds were kept.",
       "properties": {
         "blocking": {
           "default": false,
@@ -2366,6 +2366,18 @@
         "id": {
           "title": "Id",
           "type": "string"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Kind"
         },
         "lens": {
           "title": "Lens",

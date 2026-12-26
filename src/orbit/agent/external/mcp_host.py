@@ -32,6 +32,7 @@ from orbit.agent.domain.egress import (
     is_mcp_loopback,
 )
 from orbit.agent.domain.mcp_proxy import ProxiedTool, is_proxied
+from orbit.agent.domain.reviews import FINDING_KINDS_IN_WORDS
 from orbit.agent.domain.tools import (
     CHECK_PEER,
     COMPLETE_TASK,
@@ -87,7 +88,9 @@ SUGGEST_TASK_DESCRIPTION = (
 )
 REPORT_FINDING_DESCRIPTION = (
     "Report a finding of your review: a short title, a body saying where it is and why it"
-    ' matters, and its severity, "blocking" or "normal". Orbit replies with its id.'
+    ' matters, its severity, "blocking" or "normal", and its kind. Its kind is the kind of'
+    " mistake behind the finding, its cause rather than its symptom, one of"
+    f" {FINDING_KINDS_IN_WORDS}. Orbit replies with its id."
 )
 DISMISS_FINDING_DESCRIPTION = (
     "Dismiss one of your review's undecided findings, by id, such as F2, saying why it needs no"
@@ -412,9 +415,9 @@ def _add_review_tools(server: MCPServer, call: ToolCall) -> None:
 
     @server.tool(structured_output=False, description=REPORT_FINDING_DESCRIPTION)
     async def report_finding(
-        title: str, body: str, severity: Literal["blocking", "normal"], ctx: Context
+        title: str, body: str, severity: Literal["blocking", "normal"], kind: str, ctx: Context
     ) -> str:
-        arguments = {"title": title, "body": body, "severity": severity}
+        arguments = {"title": title, "body": body, "severity": severity, "kind": kind}
         return await call(ctx, REPORT_FINDING, arguments)
 
     @server.tool(structured_output=False, description=DISMISS_FINDING_DESCRIPTION)

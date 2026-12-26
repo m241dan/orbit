@@ -104,7 +104,7 @@ def finds(*findings: tuple[str, str], gate: asyncio.Event | None = None) -> Act:
         if gate is not None:
             await gate.wait()
         for title, severity in findings:
-            await call("report_finding", title=title, body="Why.", severity=severity)
+            await call("report_finding", title=title, body="Why.", severity=severity, kind="other")
 
     return act
 

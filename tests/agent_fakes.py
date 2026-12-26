@@ -2371,7 +2371,9 @@ def reports(*findings: tuple[str, str], replies: list[Reply] | None = None) -> S
     async def look(call: Call) -> TurnEndReason:
         await call("get_task")
         for title, severity in findings:
-            reply = await call("report_finding", title=title, body="Why.", severity=severity)
+            reply = await call(
+                "report_finding", title=title, body="Why.", severity=severity, kind="other"
+            )
             if replies is not None:
                 replies.append(reply)
         await call("complete_task", summary=f"{len(findings)} findings")

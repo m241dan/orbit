@@ -1423,11 +1423,14 @@ export interface TaskState {
 /**
  * A finding a lens review task reported: its ``id``, its ``title``, the ``lens``, the role
  * that reported it, whether it's ``blocking``, its ``outcome`` (see :data:`FindingOutcome`),
- * the ``task`` filed for it, if any, and the ``reason`` it was dismissed, if it was.
+ * the ``task`` filed for it, if any, the ``reason`` it was dismissed, if it was, and its
+ * ``kind``, the kind of mistake behind it (see :data:`FindingKind`): none for a finding reported
+ * before kinds were kept.
  */
 export interface FindingState {
   blocking?: boolean;
   id: string;
+  kind?: string | null;
   lens: string;
   outcome?: string;
   reason?: string | null;

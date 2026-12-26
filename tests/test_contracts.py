@@ -2344,6 +2344,7 @@ INLINE_ARGUMENT_READS_ALLOWED = frozenset(
         ("merge_pass.py", 'arguments.get("findings")'),
         ("merge_pass.py", 'arguments.get("severity")'),
         ("reports.py", 'arguments.get("id")'),
+        ("reviews.py", 'arguments.get("kind")'),
         ("reviews.py", 'arguments.get("severity")'),
         ("shell_commands.py", "arguments.get(_SHELL_COMMAND_ARGUMENT)"),
         ("skills.py", 'arguments.get("skills")'),

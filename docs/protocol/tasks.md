@@ -105,7 +105,10 @@ prompt such as `"\n  Fix the parser\nbody"` is titled `Fix the parser` everywher
   its review's. Its
   `findings` are those a lens review task reported, each a `FindingState`: its `id`, `title`,
   `lens` (the role that reported it), whether it's `blocking`, its `outcome`, the `task` filed
-  for it and, for a dismissed one, the `reason`. An `outcome` is an open set whose known values
+  for it, for a dismissed one, the `reason`, and its `kind`, the kind of mistake behind it (see
+  [Findings](../reviews/findings.md)), left out for a finding reported before kinds were kept, so
+  a version-7 app sees it as before. A `kind` is an open set whose known values are
+  `FINDING_KINDS` in `orbit.protocol`. An `outcome` is an open set whose known values
   are constants in `orbit.protocol`: `undecided` (none yet), `filed` as a task, `merged` into
   another finding's task, `dismissed`, `unanswered` (left undecided by a merge pass that ended),
   `fixed` by its task landing and `given_up` by its task; a newer peer may send others, which

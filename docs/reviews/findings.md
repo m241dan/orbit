@@ -13,12 +13,23 @@ covers:
 
 A role granted `report_finding` is a finding role, whose agents report findings rather than filing
 tasks, as the shipped lens reviewers do (see [Lens reviews](lens-reviews.md)).
-`report_finding(title, body, severity)`, with `severity` `blocking` or `normal`, is taken only from
+`report_finding(title, body, severity, kind)`, with `severity` `blocking` or `normal`, is taken only from
 a task orbit booked into a review (`Only reviews orbit queued itself can report findings.`; see
 [Reviews orbit queued](booked-reviews.md)), and records the finding against that review under an id
 numbered within it, `F1`, `F2` and so on, with the reporting task's role, its title (kept to one
-line), body and severity, and the review task it was reported in; the reply names it (`Recorded as
-F3.`).
+line), body, severity and kind, and the review task it was reported in; the reply names it
+(`Recorded as F3.`).
+
+A finding's `kind` is the kind of mistake behind it, its cause rather than its symptom, one of
+`FINDING_KINDS` in `orbit.protocol`: `unhandled_failure` (stuck, leaking or racing after a
+failure, restart or cancel), `untested_wiring` (no test that a setting or part is wired in),
+`misplaced_rule` (a rule decided outside Domain), `missed_user` (a rule changed and its other users
+missed), `stale_docs` (docs left untrue), `weak_test` (a test that can't fail), `duplicate_rule`
+(the same rule written twice), `unchecked_input` (an untrusted path, name, git config or tool
+argument used unchecked) and `other`. A missing, empty or unknown kind is refused, and nothing is
+recorded: `A finding's kind is one of unhandled_failure, untested_wiring, misplaced_rule,
+missed_user, stale_docs, weak_test, duplicate_rule, unchecked_input or other, not 'bug'.` A finding
+saved before kinds were kept (session format 46 and older) has none.
 
 Only a role with `blocking_findings = true` may report a blocking finding (`Only a role with
 blocking_findings = true may report a blocking finding; report it as normal.`), and one lens may
@@ -62,7 +73,7 @@ counted on spans (see [Task spans](../telemetry/task-spans.md) and
 
 Findings reach frontends on the review task that reported them, as its `TaskState`'s `findings`
 (see [Tasks](../protocol/tasks.md)): each with its id, title, lens, whether it blocks, its outcome,
-the task filed for it and a dismissal's reason, but not its body. Whenever a finding is reported or
+the task filed for it, a dismissal's reason and its kind, but not its body. Whenever a finding is reported or
 its outcome changes, orbit sets that task's findings through the board, so its `TaskChanged` goes
 out, the next `Snapshot` carries them, and they're saved with the task. They stay there once the
 review forgets its findings, so frontends keep the history. A finding saved before orbit kept the

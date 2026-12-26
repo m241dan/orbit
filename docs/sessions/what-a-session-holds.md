@@ -91,9 +91,11 @@ from `.orbit/config.toml`, which is read at startup as before.
 
 ## Format versions
 
-Each record carries a format version, 46 as orbit writes it now (`FORMAT_VERSION` in
-`orbit.agent.domain.sessions`), which saves the review planner's accepted suggestion titles
-(`suggested`) as an ordered list, oldest first, at most 500 of them; versions 44 and 45 saved them
+Each record carries a format version, 47 as orbit writes it now (`FORMAT_VERSION` in
+`orbit.agent.domain.sessions`), which saves each review finding's `kind`; versions 44 to 46 kept
+none, and their findings open with none. Since version 46 it saves the review planner's accepted
+suggestion titles (`suggested`) as an ordered list, oldest first, at most 500 of them; versions 44
+and 45 saved them
 as a set, whose list opens in the order it was saved, its last 500 kept. The oldest it reads is 44
 (`OLDEST_READABLE_VERSION`), whose
 review jobs said what they reviewed with `whole`, `batch` and `check_set` fields; opening such a

@@ -69,6 +69,17 @@ Report each with `report_finding`:
   applies, the path of a concept the code disagrees with, the evidence that shows the problem, why it matters, and what must stay as it is,
   including the behaviour a refactor would preserve.
 - **severity**: `normal`.
+- **kind**: the kind of mistake behind the problem; pick its cause rather than its symptom, or
+  `other` when none fits:
+  - `unhandled_failure`: stuck, leaking or racing after a failure, restart or cancel.
+  - `untested_wiring`: no test that a setting or part is wired in.
+  - `misplaced_rule`: a rule decided outside Domain.
+  - `missed_user`: a rule changed and its other users missed.
+  - `stale_docs`: docs left untrue.
+  - `weak_test`: a test that can't fail.
+  - `duplicate_rule`: the same rule written twice.
+  - `unchecked_input`: an untrusted path, name, git config or tool argument used unchecked.
+  - `other`: none of these fits.
 
 A codebase in good shape needs few findings, and a lens that finds nothing reports nothing:
 saying so is a good review. Then call `complete_task` with one line giving the verdict and how

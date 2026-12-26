@@ -614,11 +614,15 @@
     "name": "remove_draft"
   },
   {
-    "description": "Report a finding of your review: a short title, a body saying where it is and why it matters, and its severity, \"blocking\" or \"normal\". Orbit replies with its id.",
+    "description": "Report a finding of your review: a short title, a body saying where it is and why it matters, its severity, \"blocking\" or \"normal\", and its kind. Its kind is the kind of mistake behind the finding, its cause rather than its symptom, one of unhandled_failure, untested_wiring, misplaced_rule, missed_user, stale_docs, weak_test, duplicate_rule, unchecked_input or other. Orbit replies with its id.",
     "input_schema": {
       "properties": {
         "body": {
           "title": "Body",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
           "type": "string"
         },
         "severity": {
@@ -637,7 +641,8 @@
       "required": [
         "title",
         "body",
-        "severity"
+        "severity",
+        "kind"
       ],
       "title": "report_findingArguments",
       "type": "object"

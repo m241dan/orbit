@@ -54,8 +54,10 @@ meant to do, found with the same grep (see
 
 ## Findings, not tasks
 
-It files no tasks: it reports each problem worth fixing with `report_finding`, a title and a body
-saying where it is, the scenario that shows it and why it matters, and a lens that finds nothing
+It files no tasks: it reports each problem worth fixing with `report_finding`, a title, a body
+saying where it is, the scenario that shows it and why it matters, and the kind of mistake behind
+it, its cause rather than its symptom, labelled from the kinds its instructions list (see
+[Findings](findings.md)), and a lens that finds nothing
 reports nothing (see [Findings](findings.md)). Only the `bugs-reviewer` and the
 `security-reviewer` may report a finding as `blocking`, as their lens skills define it
 (`blocking_findings = true`); the others report every finding as `normal`. Once all its lenses

@@ -32,7 +32,15 @@ from orbit.agent.domain.reviews import (
     with_lens,
 )
 from orbit.agent.domain.roles import Role
-from orbit.protocol import REVIEW_ORIGIN, SUPER_REVIEW, FindingState
+from orbit.protocol import (
+    FINDING_KINDS,
+    MISSED_USER_KIND,
+    REVIEW_ORIGIN,
+    SUPER_REVIEW,
+    UNHANDLED_FAILURE_KIND,
+    WEAK_TEST_KIND,
+    FindingState,
+)
 
 COMMIT = ReviewJob(commits=("1a2b3c4d",), round=0, kind=CommitReview(reviewed=("1",)))
 BATCH = ReviewJob(commits=("c1", "c2", "9f8e7d6c"), round=1, kind=BatchReview("batch-2"))
@@ -43,9 +51,18 @@ SET = set_review("mutation", "1a2b3c4d")
 LENS = Role(instructions="Look.", verify=False)
 BLOCKER = LENS.model_copy(update={"blocking_findings": True})
 
-NORMAL = FindingReport("Off by one", "parse() stops early.", "normal")
-BLOCKING = FindingReport("Crash on empty input", "parse('') raises.", "blocking")
-BUCKET = FindingReport("Bucket refills backwards", "refill() subtracts.", "blocking")
+NORMAL = FindingReport("Off by one", "parse() stops early.", "normal", WEAK_TEST_KIND)
+BLOCKING = FindingReport(
+    "Crash on empty input", "parse('') raises.", "blocking", UNHANDLED_FAILURE_KIND
+)
+BUCKET = FindingReport(
+    "Bucket refills backwards", "refill() subtracts.", "blocking", MISSED_USER_KIND
+)
+
+KINDS_REFUSAL = (
+    "A finding's kind is one of unhandled_failure, untested_wiring, misplaced_rule, missed_user,"
+    " stale_docs, weak_test, duplicate_rule, unchecked_input or other, not {kind!r}."
+)
 
 
 def reported(group: ReviewGroup, reporter: str, *reports: FindingReport) -> ReviewGroup:
@@ -59,15 +76,35 @@ def test_a_reported_finding_has_its_title_on_one_line_and_its_body_stripped() ->
         "title": "  Off\n by   one ",
         "body": "\nparse() stops early.\n",
         "severity": "normal",
+        "kind": "weak_test",
     }
     assert read_finding_report(arguments) == FindingReport(
-        "Off by one", "parse() stops early.", "normal"
+        "Off by one", "parse() stops early.", "normal", WEAK_TEST_KIND
     )
 
 
 def test_a_reported_finding_without_a_body_has_an_empty_one() -> None:
-    report = read_finding_report({"title": "Off by one", "severity": "blocking"})
-    assert report == FindingReport("Off by one", "", "blocking")
+    report = read_finding_report({"title": "Off by one", "severity": "blocking", "kind": "other"})
+    assert report == FindingReport("Off by one", "", "blocking", "other")
+
+
+@pytest.mark.parametrize("kind", FINDING_KINDS)
+def test_a_reported_finding_of_each_known_kind_is_read_with_that_kind(kind: str) -> None:
+    report = read_finding_report({"title": "Off by one", "severity": "normal", "kind": kind})
+    assert report == FindingReport("Off by one", "", "normal", kind)
+
+
+@pytest.mark.parametrize("kind", ["bug", "", None, 3, "Missed_User"], ids=repr)
+def test_a_reported_finding_of_an_unknown_or_missing_kind_is_refused_listing_the_kinds(
+    kind: object,
+) -> None:
+    arguments = {"title": "Off by one", "severity": "normal", "kind": kind}
+    assert read_finding_report(arguments) == ArgumentsRefused(KINDS_REFUSAL.format(kind=kind))
+
+
+def test_a_reported_finding_without_a_kind_is_refused_naming_none() -> None:
+    report = read_finding_report({"title": "Off by one", "severity": "normal"})
+    assert report == ArgumentsRefused(KINDS_REFUSAL.format(kind=None))
 
 
 @pytest.mark.parametrize(
@@ -130,6 +167,7 @@ def test_findings_are_numbered_within_their_review_in_the_order_reported() -> No
         "parse('') raises.",
         "blocking",
         reported_in="2",
+        kind=UNHANDLED_FAILURE_KIND,
     )
     assert (second.id, second.role, second.outcome, second.task, second.reason) == (
         "F2",
@@ -148,11 +186,15 @@ def test_findings_are_listed_on_the_review_task_that_reported_each_without_their
     assert list_findings_by_task(group) == {
         "2": (
             FindingState(
-                id="F1", title="Bucket refills backwards", lens="security-reviewer", blocking=True
+                id="F1",
+                title="Bucket refills backwards",
+                lens="security-reviewer",
+                blocking=True,
+                kind=MISSED_USER_KIND,
             ),
-            FindingState(id="F3", title="Off by one", lens="security-reviewer"),
+            FindingState(id="F3", title="Off by one", lens="security-reviewer", kind="weak_test"),
         ),
-        "3": (FindingState(id="F2", title="Off by one", lens="tests-reviewer"),),
+        "3": (FindingState(id="F2", title="Off by one", lens="tests-reviewer", kind="weak_test"),),
     }
 
 
@@ -164,6 +206,12 @@ def test_a_listed_finding_carries_its_outcome_the_task_filed_for_it_and_its_reas
         ("filed", "14", None),
         ("dismissed", None, "Not worth it."),
     ]
+
+
+def test_a_finding_saved_before_kinds_were_kept_shows_no_kind() -> None:
+    old = Finding("F1", "bugs-reviewer", "Crash", "", "normal", reported_in="2")
+    states = list_findings_by_task(replace(ReviewGroup(COMMIT), findings=(old,)))
+    assert states["2"][0].kind is None
 
 
 def test_findings_reported_before_orbit_kept_their_task_are_listed_on_none() -> None:
@@ -276,7 +324,9 @@ def test_reviews_finished_titles_the_merge_by_what_was_reviewed(
 
 def test_reviews_finished_lists_each_finding_as_a_paragraph_in_id_order() -> None:
     group = reported(ReviewGroup(COMMIT), "bugs-reviewer", BLOCKING)
-    group = reported(group, "tests-reviewer", FindingReport("No test for it", "", "normal"))
+    group = reported(
+        group, "tests-reviewer", FindingReport("No test for it", "", "normal", WEAK_TEST_KIND)
+    )
     assert finished_values(COMMIT, group.findings, 5, MergeBriefing())["findings"] == (
         "F1 · bugs-reviewer · blocking: Crash on empty input\nparse('') raises.\n\n"
         "F2 · tests-reviewer · normal: No test for it"

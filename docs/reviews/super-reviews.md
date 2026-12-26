@@ -29,7 +29,8 @@ concepts covering them, found by grepping the concepts' `title:` and `descriptio
 any index (see [Finding concepts](../planning/plan-records.md#finding-concepts)), through its
 one lens skill, `review-style`, `review-drift` or `review-scaling`, each asking what has built up
 across commits (see [Orbit's skills](../skills/shipped.md)), and reports findings with `report_finding`,
-as a per-commit lens does (see [Lens reviews](lens-reviews.md)), rather than filing tasks. Where
+each labelled with the kind of mistake behind it, as a per-commit lens does (see
+[Lens reviews](lens-reviews.md)), rather than filing tasks. Where
 code and a concept disagree, the concept is the suspect, unless the code contradicts a decision a
 plan in `docs/plans/` records (`done` or `in-progress`), when the code is.
 

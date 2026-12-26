@@ -59,6 +59,17 @@ Report each problem worth fixing with `report_finding`:
 - **severity**: `blocking` only when your lens skill says such a finding blocks merges, saying
   in the body why it blocks; `normal` for every other. A lens whose skill never blocks merges
   reports every finding as `normal`.
+- **kind**: the kind of mistake behind the problem; pick its cause rather than its symptom, or
+  `other` when none fits:
+  - `unhandled_failure`: stuck, leaking or racing after a failure, restart or cancel.
+  - `untested_wiring`: no test that a setting or part is wired in.
+  - `misplaced_rule`: a rule decided outside Domain.
+  - `missed_user`: a rule changed and its other users missed.
+  - `stale_docs`: docs left untrue.
+  - `weak_test`: a test that can't fail.
+  - `duplicate_rule`: the same rule written twice.
+  - `unchecked_input`: an untrusted path, name, git config or tool argument used unchecked.
+  - `other`: none of these fits.
 
 Most changes hold up under most lenses, and a lens that finds nothing reports nothing: saying
 so is a good review. Then call `complete_task` with one line giving how many findings you

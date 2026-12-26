@@ -9,6 +9,7 @@ from orbit.protocol import (
     DEFAULT_RUNTIME,
     INTERNAL,
     MANUAL_ORIGIN,
+    MISSED_USER_KIND,
     PAUSED_FOR_API_UNAVAILABLE,
     PLANNER,
     PLANNER_LANE,
@@ -39,6 +40,7 @@ from orbit.protocol import (
     Effort,
     ErrorOccurred,
     EventEnvelope,
+    FindingState,
     FireTrigger,
     History,
     MessageSent,
@@ -148,6 +150,16 @@ def test_message_sent_carries_no_attachments_unless_given() -> None:
 def test_messages_without_attachments_leave_the_field_out_of_their_dump() -> None:
     assert "attachments" not in SendMessage(agent=PLANNER, text="hi").model_dump()
     assert "attachments" not in MessageSent(command_id="c1", agent=PLANNER, text="hi").model_dump()
+
+
+def test_a_finding_of_no_kind_leaves_the_field_out_of_its_dump() -> None:
+    assert "kind" not in FindingState(id="F1", title="Off by one", lens="bugs").model_dump_json()
+
+
+def test_a_finding_of_a_kind_dumps_it_and_reads_back_as_it_was() -> None:
+    finding = FindingState(id="F1", title="Off by one", lens="bugs", kind=MISSED_USER_KIND)
+    assert finding.model_dump()["kind"] == "missed_user"
+    assert FindingState.model_validate_json(finding.model_dump_json()) == finding
 
 
 def test_message_sent_dumps_its_attached_files() -> None:

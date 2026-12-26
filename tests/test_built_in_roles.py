@@ -17,6 +17,7 @@ from orbit.agent.external.built_in_roles import (
 from orbit.agent.external.skill_files import SKILL_DIRECTORY, skill_names
 from orbit.protocol import (
     BUILT_IN_ROLE_NAMES,
+    FINDING_KINDS,
     HABITAT_BUILDER,
     KNOWLEDGE_REVIEWERS,
     LENS_REVIEWERS,
@@ -364,6 +365,12 @@ def test_a_missing_depth_file_raises_config_error_naming_it(tmp_path: Path) -> N
     missing = re.escape(str(tmp_path / "planner-behaviour.md"))
     with pytest.raises(ConfigError, match=f"^{missing}: "):
         read_planner_depths(tmp_path)
+
+
+@pytest.mark.parametrize("file", [LENS_FILE, SUPER_LENS_FILE])
+@pytest.mark.parametrize("kind", FINDING_KINDS)
+def test_each_lens_reviewers_instructions_list_each_kind_of_finding(file: str, kind: str) -> None:
+    assert f"- `{kind}`: " in (FOLDER / file).read_text(encoding="utf-8")
 
 
 def test_the_coder_leaves_committing_to_orbit() -> None:
