@@ -17,16 +17,19 @@ works in, made from the workspace's [mirror](mirrors.md) (see
 
 ## Choosing the mounts
 
-`choose_mounts` (in `orbit.agent.domain.mounts`) maps the role's workspace kind, the base commit
-and the workspace's id to logical mounts:
+`choose_mounts` (in `orbit.agent.domain.mounts`) maps the role's workspace kind, a commit (the base
+commit, or for a booked review the commit it reviews) and the workspace's id to logical mounts:
 
 | Kind | Mount | Mode |
 |---|---|---|
 | `worktree` | the coder's checkout, kept between tasks | writable |
 | `snapshot` | a checkout at the commit under review, the base commit | read-only |
-| `copy` | a checkout at the base commit, thrown away after the run | writable |
+| `copy` | a checkout at the base commit, or a booked review's commit, thrown away after the run | writable |
 | `checkout` | a checkout at the base commit | read-only |
 | `none` | no checkout: the run works in an empty workroom among the checkouts, bound at `/work` | writable |
+
+A booked review's kind is `choose_review_checkout`'s: `copy` for a role whose workspace is `copy`,
+and `snapshot`, read-only, for every other.
 
 The planner's conversation also mounts the repository's uploads folder, `.orbit/uploads/`,
 read-only at `/work/.orbit-uploads`, whatever its kind; no other conversational role's does. A

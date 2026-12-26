@@ -2,7 +2,7 @@ import pytest
 
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import TreeFailed
-from orbit.agent.application.role_workspace import enter_snapshot_place, place_for
+from orbit.agent.application.role_workspace import enter_review_place, place_for
 from orbit.agent.domain.roles import Workspace
 from orbit.execution import ignore_awaited
 from orbit.protocol.habitats import NOT_A_REPOSITORY, word_work_refusal
@@ -26,7 +26,10 @@ async def test_in_a_plain_directory_no_place_is_made_for_a_run_whatever_its_work
             pytest.fail("A place was made.")
 
 
-async def test_in_a_plain_directory_no_place_is_made_for_a_review_of_a_commit() -> None:
+@pytest.mark.parametrize("where", ["snapshot", "copy"])
+async def test_in_a_plain_directory_no_place_is_made_for_a_review_of_a_commit(
+    where: Workspace,
+) -> None:
     with pytest.raises(TreeFailed, match=REFUSAL):
-        async with enter_snapshot_place(desk_in_directory(), "c1"):
+        async with enter_review_place(desk_in_directory(), where, "c1"):
             pytest.fail("A place was made.")

@@ -1745,3 +1745,103 @@ async def test_closing_the_session_mid_suggestion_leaves_its_batch_as_it_was() -
     assert lane.planner.snapshot() == before
     roles = [t.task.role for t in board_of(session).tasks]
     assert roles == ["coder", "reviewer", "coder"]
+
+
+COPYING_ROLES = load_config({"roles": {"reviewer": {"workspace": "copy"}}}, ROLES).roles
+COPY = "/state/checkouts/unregistered/copy-1"
+
+
+async def test_a_booked_review_of_a_copy_role_works_in_a_writable_copy_of_its_commit() -> None:
+    checkouts = FakeCheckouts()
+    session, _, launcher = session_for(
+        claims_done,
+        reviewers=(suggests(),),
+        review=True,
+        roles=COPYING_ROLES,
+        habitat_checkouts=made_from(checkouts),
+    )
+    await start(session)
+    events = await asyncio.wait_for(settle(session), 10)
+    assert [t.status for t in board(events)] == ["completed", "completed"]
+    assert (checkouts.made, checkouts.dropped) == ([(COPY, "c1")], [COPY])
+    assert [la.cwd for la in launcher.launches if la.agent.role == "reviewer"] == [COPY]
+
+
+async def test_a_crashing_reviewer_still_has_its_copy_dropped() -> None:
+    async def crashes(call: Call) -> TurnEndReason:
+        raise RuntimeError("reviewer fell over")
+
+    checkouts = FakeCheckouts()
+    session, _, _ = session_for(
+        claims_done,
+        reviewers=(crashes,),
+        review=True,
+        roles=COPYING_ROLES,
+        habitat_checkouts=made_from(checkouts),
+    )
+    await start(session)
+    events = await asyncio.wait_for(settle(session), 10)
+    assert [t.status for t in board(events)] == ["completed", "error"]
+    assert (checkouts.made, checkouts.dropped) == ([(COPY, "c1")], [COPY])
+
+
+async def test_closing_drops_a_running_reviews_copy() -> None:
+    reviewing = asyncio.Event()
+
+    async def endless(call: Call) -> TurnEndReason:
+        await call("get_task")
+        reviewing.set()
+        await asyncio.Event().wait()
+        raise AssertionError("unreachable")
+
+    checkouts = FakeCheckouts()
+    session, _, _ = session_for(
+        claims_done,
+        reviewers=(endless,),
+        review=True,
+        roles=COPYING_ROLES,
+        habitat_checkouts=made_from(checkouts),
+    )
+    await start(session)
+    collecting = asyncio.ensure_future(settle(session, []))
+    await asyncio.wait_for(reviewing.wait(), 10)
+    await asyncio.wait_for(session.close(), 5)
+    collecting.cancel()
+    assert checkouts.dropped == [COPY]
+
+
+async def test_a_copy_that_cannot_be_dropped_leaves_the_review_completed() -> None:
+    checkouts = FakeCheckouts(drop_failure="git worktree remove failed")
+    session, _, _ = session_for(
+        claims_done,
+        reviewers=(suggests(),),
+        review=True,
+        roles=COPYING_ROLES,
+        habitat_checkouts=made_from(checkouts),
+    )
+    await start(session)
+    events = await asyncio.wait_for(settle(session), 10)
+    assert [t.status for t in board(events)] == ["completed", "completed"]
+    message = (
+        f"The checkout at {COPY} couldn't be dropped and is left over: git worktree remove failed"
+    )
+    assert ErrorOccurred(code=GIT_FAILED, message=message) in events
+
+
+async def test_a_copy_that_fails_errors_the_review_as_a_snapshot_failure_does() -> None:
+    checkouts = FailingOnce(TreeFailed("git worktree add failed: no space left"))
+    session, _, _ = session_for(
+        claims_done,
+        reviewers=(suggests(),),
+        review=True,
+        roles=COPYING_ROLES,
+        habitat_checkouts=made_from(checkouts),
+    )
+    await start(session)
+    events = await asyncio.wait_for(settle(session), 10)
+    assert statuses_of(events, "reviewer") == ["error"]
+    message = "git worktree add failed: no space left"
+    assert ErrorOccurred(code=GIT_FAILED, message=message) in events
+    errored = next(t for t in board(events) if t.status == "error")
+    assert (errored.reason, errored.reason_detail) == (f"Error: {message}", message)
+    assert checkouts.made == []

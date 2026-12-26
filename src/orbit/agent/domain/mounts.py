@@ -76,6 +76,10 @@ def choose_mounts(
     return (*checkouts, *uploads, *contracts)
 
 
+def choose_review_checkout(workspace: Workspace) -> Workspace:
+    return "copy" if workspace == "copy" else "snapshot"
+
+
 def _choose_checkouts(kind: Workspace, commit: str, workspace_id: str) -> tuple[Mount, ...]:
     mode = _CHECKOUT_MODES.get(kind)
     if mode is None:

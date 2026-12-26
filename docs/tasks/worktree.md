@@ -89,7 +89,7 @@ anything is written there (see
 
 Behind that, a host built without a tree, as only tests build one, still refuses every agent
 and check with `Orbit runs agents only in git repositories; run git init here.` The refusal is
-made where a run's place is made (`place_for` and `enter_snapshot_place` in
+made where a run's place is made (`place_for` and `enter_review_place` in
 `orbit.agent.application.role_workspace`), so it holds for every turn, a task's, a review's and
 the planner's own, those orbit starts itself included: one that carries on the planner's work,
 delivers a consultation's answer or takes a pair's text ends the same way, in an error with

@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.application.ports import ContractFilesFailed, TreeFailed
-from orbit.agent.application.role_workspace import place_for
+from orbit.agent.application.role_workspace import enter_review_place, place_for
 from orbit.agent.application.run_mounts import RunMounts, RunPlace
 from orbit.agent.domain.containers import BindMount
 from orbit.agent.domain.mounts import CONTRACT_TARGET, NO_CHECKOUT_WORKDIR, UPLOADS_TARGET
@@ -22,7 +22,7 @@ from orbit.agent.external.git_mirror import GitMirror
 from orbit.agent.external.git_tree import GitCoderTree
 from orbit.protocol import GIT_FAILED, ErrorOccurred, Event
 from tests.agent_fakes import FakeTree, desk_for
-from tests.git_repo import git
+from tests.git_repo import commit_file, git
 from tests.habitat_fakes import FakeCheckouts, uploads_at
 
 pytestmark = pytest.mark.usefixtures("git_identity")
@@ -119,6 +119,71 @@ async def test_a_copy_run_writes_in_its_own_checkout_dropped_after(habitats: Hab
         assert place.binds[0] == BindMount(path, path, "writable")
         (Path(path) / "b.txt").write_text("two\n")
     assert not Path(path).exists()
+
+
+async def test_a_copy_review_reads_and_writes_the_reviewed_commit_not_the_base(
+    habitats: Habitats, repo: Path
+) -> None:
+    reviewed = git(repo, "rev-parse", "HEAD")
+    commit_file(repo, "a.txt", "changed\n", "Change a")
+    async with enter_review_place(habitats.desk, "copy", reviewed) as place:
+        path = str(habitats.checkouts_dir / "copy-1")
+        assert (place.root, place.binds[0]) == (path, BindMount(path, path, "writable"))
+        assert git(Path(path), "rev-parse", "HEAD") == reviewed
+        assert (Path(path) / "a.txt").read_text() == "one\n"
+        (Path(path) / "b.txt").write_text("two\n")
+    assert not Path(path).exists()
+    assert not (repo / "b.txt").exists()
+    async with enter_review_place(habitats.desk, "copy", reviewed) as again:
+        assert not (Path(again.root) / "b.txt").exists()
+
+
+@pytest.mark.parametrize("where", ["snapshot", "worktree", "checkout", "none"])
+async def test_any_other_review_reads_the_reviewed_commit_read_only(
+    habitats: Habitats, repo: Path, where: Workspace
+) -> None:
+    reviewed = git(repo, "rev-parse", "HEAD")
+    commit_file(repo, "a.txt", "changed\n", "Change a")
+    async with enter_review_place(habitats.desk, where, reviewed) as place:
+        path = str(habitats.checkouts_dir / "snapshot-1")
+        assert (place.root, place.binds[0]) == (path, BindMount(path, path, "read-only"))
+        assert (Path(path) / "a.txt").read_text() == "one\n"
+    assert not Path(path).exists()
+
+
+@pytest.mark.parametrize("where", ["copy", "snapshot"])
+async def test_a_reviews_checkout_is_dropped_when_the_review_fails(
+    habitats: Habitats, repo: Path, where: Workspace
+) -> None:
+    reviewed = git(repo, "rev-parse", "HEAD")
+    with pytest.raises(RuntimeError, match="broke"):
+        async with enter_review_place(habitats.desk, where, reviewed) as place:
+            assert Path(place.root).is_dir()
+            raise RuntimeError("broke")
+    assert not Path(place.root).exists()
+
+
+@pytest.mark.parametrize("where", ["copy", "snapshot"])
+async def test_a_reviews_checkout_is_dropped_when_the_review_is_cancelled(
+    habitats: Habitats, repo: Path, where: Workspace
+) -> None:
+    reviewed = git(repo, "rev-parse", "HEAD")
+    inside = asyncio.Event()
+    entered_at: list[str] = []
+
+    async def review() -> None:
+        async with enter_review_place(habitats.desk, where, reviewed) as place:
+            entered_at.append(place.root)
+            inside.set()
+            await asyncio.Event().wait()
+
+    task = asyncio.create_task(review())
+    await asyncio.wait_for(inside.wait(), 5)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert entered_at == [str(habitats.checkouts_dir / f"{where}-1")]
+    assert not Path(entered_at[0]).exists()
 
 
 async def test_a_checkout_run_reads_its_own_checkout_of_the_base(habitats: Habitats) -> None:

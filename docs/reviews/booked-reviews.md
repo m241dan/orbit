@@ -76,6 +76,13 @@ fails or is stopped, the suggestions it made run, and the batch is reviewed once
 finished, or closed if it suggested nothing. One its runtime's usage limit or an outage stopped is
 left to run again, its batch still open for it.
 
+A booked review runs at the commit it reviews, the last of its commits, not at the base's latest:
+in a fresh read-only checkout of that commit, unless its role's `workspace` is `copy`, when it gets
+a fresh writable copy at that commit instead, whose changes stay in it (`enter_review_place`). Either
+is dropped when the run ends, however it ends; one that can't be made ends the task in error, and
+one that can't be dropped is reported while the run's result stands. Every built-in review role's
+workspace is `snapshot`. A role that's gone by then gets the read-only checkout.
+
 Reviews need a git repository, and the review roles in a lane of their own; `--no-review` turns them
 off, and a `reviewer` task you add then runs in its lane as any other role's task does, in its
 role's `workspace`.

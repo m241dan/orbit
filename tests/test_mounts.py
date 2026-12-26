@@ -15,6 +15,7 @@ from orbit.agent.domain.mounts import (
     UploadsMount,
     choose_conversation_binds,
     choose_mounts,
+    choose_review_checkout,
     choose_state_binds,
     choose_turn_binds,
     find_contract_binds,
@@ -55,6 +56,22 @@ def test_each_workspace_kind_chooses_its_checkout_and_mode(
     kind: Workspace, mounts: tuple[Mount, ...]
 ) -> None:
     assert choose_mounts(kind, "abc", "ws1", "other-run") == mounts
+
+
+@pytest.mark.parametrize(
+    ("workspace", "kind"),
+    [
+        ("copy", "copy"),
+        ("snapshot", "snapshot"),
+        ("worktree", "snapshot"),
+        ("checkout", "snapshot"),
+        ("none", "snapshot"),
+    ],
+)
+def test_a_review_of_a_commit_gets_a_copy_only_when_its_roles_workspace_is_a_copy(
+    workspace: Workspace, kind: Workspace
+) -> None:
+    assert choose_review_checkout(workspace) == kind
 
 
 def test_the_planner_in_a_checkout_reads_it_and_its_uploads() -> None:

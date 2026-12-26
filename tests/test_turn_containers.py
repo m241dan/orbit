@@ -19,7 +19,7 @@ from orbit.agent.application.ports import (
     ContainerPlace,
     MakeUploads,
 )
-from orbit.agent.application.role_workspace import enter_snapshot_place, place_for
+from orbit.agent.application.role_workspace import enter_review_place, place_for
 from orbit.agent.application.run_mounts import RunMounts
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.tasks import Tasks
@@ -434,7 +434,7 @@ async def test_a_reviewers_checkout_is_bound_read_only() -> None:
 
 async def test_a_reviewer_of_commits_reviews_a_read_only_checkout_of_the_last() -> None:
     contained = make_contained()
-    async with enter_snapshot_place(contained.desk, "c3") as place:
+    async with enter_review_place(contained.desk, "snapshot", "c3") as place:
         snapshot = f"{CHECKOUTS}/{WORKSPACE}/snapshot-1"
         assert (place.root, place.binds[0]) == (
             snapshot,

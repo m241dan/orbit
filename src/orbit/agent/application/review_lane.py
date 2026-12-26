@@ -20,7 +20,7 @@ from orbit.agent.application.merge_holds import MergeHolds
 from orbit.agent.application.outcomes import Outcome, UserStop, run_task_to_end
 from orbit.agent.application.ports import CoderTree, Reply, TreeFailed
 from orbit.agent.application.review_trace import Queued, ReviewTally, ReviewTracing
-from orbit.agent.application.role_workspace import enter_snapshot_place
+from orbit.agent.application.role_workspace import enter_review_place
 from orbit.agent.application.tasks import Changed, Tasks
 from orbit.agent.application.triggers import (
     Publishing,
@@ -106,6 +106,7 @@ from orbit.agent.domain.reviews import (
     with_task,
 )
 from orbit.agent.domain.role_lanes import review_lane, task_lanes
+from orbit.agent.domain.roles import Workspace
 from orbit.agent.domain.suggestions import (
     SuggestionPlacement,
     choose_suggestion_placement,
@@ -994,7 +995,9 @@ class ReviewLane:
             return await run_in_role_workspace(task_id, self._tasks, self._desk)
         agent_run = AgentRun(task_id, self._tasks, None, self._desk)
         agent_run.replace_prompt(await self._brief_reviewer(task_id, job))
-        async with enter_snapshot_place(self._desk, job.commits[-1]) as place:
+        role = self._desk.agents.roles.get(self._board.get(task_id).task.role)
+        workspace: Workspace = "snapshot" if role is None else role.workspace
+        async with enter_review_place(self._desk, workspace, job.commits[-1]) as place:
             return await agent_run.run(NotTaken(), place.root, place=place)
 
     async def _after(self, task_id: str, batch: str | None) -> None:

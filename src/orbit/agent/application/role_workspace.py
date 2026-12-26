@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import TreeFailed
 from orbit.agent.application.run_mounts import MountSite, RunMounts, RunPlace
-from orbit.agent.domain.mounts import MountsFor, choose_mounts
+from orbit.agent.domain.mounts import MountsFor, choose_mounts, choose_review_checkout
 from orbit.agent.domain.pairs import Contract
 from orbit.agent.domain.roles import Workspace
 from orbit.protocol.habitats import NOT_A_REPOSITORY, word_work_refusal
@@ -28,11 +28,14 @@ async def place_for(
 
 
 @asynccontextmanager
-async def enter_snapshot_place(desk: AgentDesk, commit: str) -> AsyncIterator[RunPlace]:
+async def enter_review_place(
+    desk: AgentDesk, workspace: Workspace, commit: str
+) -> AsyncIterator[RunPlace]:
     """The checkout is dropped on the way out. Raises :class:`TreeFailed` when making it fails,
     or the workspace isn't a git repository."""
     mounts, site = _find_run_home(desk)
-    chosen = choose_mounts("snapshot", commit, mounts.workspace_id, "other-run")
+    kind = choose_review_checkout(workspace)
+    chosen = choose_mounts(kind, commit, mounts.workspace_id, "other-run")
     async with mounts.materialize(chosen, site, False) as place:
         yield place
 

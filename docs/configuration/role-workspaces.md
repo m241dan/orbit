@@ -32,9 +32,10 @@ of the files a message carries there.
 
 Only work done in the coder's checkout can land: a task in another workspace commits nothing, even
 in the work lane. A workroom or checkout that can't be made ends the task in error before an agent
-starts. Orbit's own reviews of the commits that land still run in a read-only checkout of the last
-commit they review, whatever the reviewers' `workspace`; a `reviewer` task you add works in its
-role's. Outside a git repository, where there's no mirror, orbit serves no workspace (see
+starts. A booked review runs at the last commit it reviews, not the base: in a read-only checkout
+of it, unless its role's `workspace` is `copy`, when it gets a writable copy at that commit,
+dropped after the run as any copy is (see [Booked reviews](../reviews/booked-reviews.md#the-review-lane));
+a `reviewer` task you add works in its role's workspace at the base. Outside a git repository, where there's no mirror, orbit serves no workspace (see
 [Where tasks run](../tasks/worktree.md#outside-a-git-repository)). Tasks in a role with
 `workspace = "worktree"` count toward `max_coders` (see [Taking turns](../tasks/taking-turns.md)).
 
