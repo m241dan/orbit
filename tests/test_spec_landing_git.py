@@ -2,10 +2,21 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.application.landing import Lander, LandingRefusals, Refusal
+from orbit.agent.application.landing import (
+    HabitatGuard,
+    Lander,
+    LandingRefusals,
+    Refusal,
+    RefuseChanges,
+)
+from orbit.agent.domain.checks import CONFIG_PATH
 from orbit.agent.domain.habitats import LandingChange
 from orbit.agent.domain.proofs import SPEC_MARKER
-from orbit.agent.domain.spec_folder import refuse_spec_change, word_spec_refusal
+from orbit.agent.domain.spec_folder import (
+    SPEC_SETTING_REFUSAL,
+    refuse_spec_change,
+    word_spec_refusal,
+)
 from orbit.agent.external.checkout_tree import CheckoutCoderTree
 from orbit.agent.external.git_checkouts import GitCheckouts
 from orbit.agent.external.git_mirror import GitMirror
@@ -69,3 +80,58 @@ async def test_stacked_work_adding_a_name_with_a_line_break_under_spec_is_refuse
     assert await tree.head() == start
     assert git(repo, "rev-parse", "main") == start
     assert len(list_set_aside(repo)) == 1
+
+
+SPEC_CONFIG = '[spec]\nfolder = "spec"\n'
+
+
+async def prepare_config_tree(repo: Path, state: Path) -> tuple[CheckoutCoderTree, Path]:
+    (repo / ".orbit").mkdir()
+    commit_file(repo, CONFIG_PATH, SPEC_CONFIG, "Configure the spec folder")
+    return await prepare_spec_tree(repo, state)
+
+
+def config_lander(tree: CheckoutCoderTree, habitat: HabitatGuard, refuse: RefuseChanges) -> Lander:
+    return Lander(tree, None, Published(), LandingRefusals(refuse, None, habitat), RecheckBinds())
+
+
+@pytest.mark.parametrize("habitat", ["unguarded", "guarded"])
+async def test_a_landing_replacing_the_config_with_a_submodule_is_refused_and_set_aside(
+    repo: Path, state: Path, habitat: HabitatGuard
+) -> None:
+    tree, path = await prepare_config_tree(repo, state)
+    start = await tree.head()
+    (path / CONFIG_PATH).unlink()
+    (path / CONFIG_PATH).mkdir()
+    git(path, "update-index", "--add", "--cacheinfo", f"160000,{start},{CONFIG_PATH}")
+
+    lander = config_lander(tree, habitat, refuse_spec_changes)
+    landed = await lander.land("1", "Swap the config", str(path), start)
+
+    assert landed.failure == Refusal(SPEC_SETTING_REFUSAL)
+    assert await tree.head() == start
+    assert git(repo, "rev-parse", "main") == start
+    assert len(list_set_aside(repo)) == 1
+
+
+@pytest.mark.parametrize("habitat", ["unguarded", "guarded"])
+async def test_a_landing_changing_the_config_reaches_the_refusal_with_both_texts(
+    repo: Path, state: Path, habitat: HabitatGuard
+) -> None:
+    tree, path = await prepare_config_tree(repo, state)
+    start = await tree.head()
+    (path / CONFIG_PATH).write_text('[spec]\nfolder = "mine"\n')
+    seen: list[LandingChange] = []
+
+    async def refuse_seen(change: LandingChange) -> str | None:
+        seen.append(change)
+        return await refuse_spec_changes(change)
+
+    landed = await config_lander(tree, habitat, refuse_seen).land(
+        "1", "Move the spec folder", str(path), start
+    )
+
+    assert landed.failure == Refusal(SPEC_SETTING_REFUSAL)
+    assert {(c.config_before, c.config_after) for c in seen} == {
+        (SPEC_CONFIG.strip(), '[spec]\nfolder = "mine"')
+    }

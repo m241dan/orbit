@@ -258,9 +258,7 @@ class Lander:
         return replace(change, spec_listed=tuple(listed), spec_files=files, spec_base=base)
 
     async def _read_config(self, commit: str) -> str | None:
-        if not await self._tree.find_tracked(commit, [CONFIG_PATH]):
-            return None
-        return (await self._tree.read_files(commit, [CONFIG_PATH]))[CONFIG_PATH]
+        return (await self._tree.read_blobs(commit, [CONFIG_PATH])).get(CONFIG_PATH)
 
     async def _stack(self, start: str, beneath: Sequence[Stacked]) -> _Stack | None:
         if not beneath:

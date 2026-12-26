@@ -249,7 +249,10 @@ the start and at the head into `LandingChange`'s `spec_listed`, `spec_base` and 
 the coder tree's `read_blobs`, which, as the claim's `read_tracked_under` does, reads only what git
 holds as a file, by its blob, so a changed path that isn't one, such as a submodule, counts as
 absent and is refused as a name git can't be read by, and a name holding a line break is read like
-any other, rather than either failing the landing with `TreeFailed`. Then
+any other, rather than either failing the landing with `TreeFailed`. The landing reads
+`.orbit/config.toml` at the start and the head with `read_blobs` too, so a config the work
+replaced with something that isn't a file, such as a submodule, counts as deleted and is judged
+as a deleted config is, rather than failing the landing. Then
 `refuse_spec_change` (in `orbit.agent.domain.spec_folder`) judges the folder as the claim does,
 guarded by `choose_guarded_folder` from that listing and the proofs carried by every task the
 landing brings in, each changed path holding the start's text or Orbit's copy's
