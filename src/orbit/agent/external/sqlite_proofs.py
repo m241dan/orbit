@@ -1,6 +1,5 @@
 import json
 import sqlite3
-from datetime import datetime
 from typing import Any
 
 from pydantic import TypeAdapter, ValidationError
@@ -21,6 +20,7 @@ _COLUMNS = (
     "note",
     "output",
     "state",
+    "at",
 )
 _PROOF = TypeAdapter(Proof)
 
@@ -30,7 +30,7 @@ class UndecodableProof(Exception):
         super().__init__(f"the finding proof {proof_id} isn't a valid proof: {error}")
 
 
-def save(connection: sqlite3.Connection, workspace: str, proof: Proof, at: datetime) -> int:
+def save(connection: sqlite3.Connection, workspace: str, proof: Proof) -> int:
     """Add ``proof`` to the workspace ``workspace``'s proofs, numbered after the highest it
     holds; returns its id."""
     with transaction(connection):
@@ -40,9 +40,9 @@ def save(connection: sqlite3.Connection, workspace: str, proof: Proof, at: datet
         ).fetchone()
         proof_id = int(last) + 1
         connection.execute(
-            f"INSERT INTO finding_proofs (workspace_id, id, {', '.join(_COLUMNS)}, at)"
-            f" VALUES (?, ?, {', '.join('?' for _ in _COLUMNS)}, ?)",
-            (workspace, proof_id, *_encode(proof), stored_time(at)),
+            f"INSERT INTO finding_proofs (workspace_id, id, {', '.join(_COLUMNS)})"
+            f" VALUES (?, ?, {', '.join('?' for _ in _COLUMNS)})",
+            (workspace, proof_id, *_encode(proof)),
         )
     return proof_id
 
@@ -94,6 +94,7 @@ def _encode(proof: Proof) -> tuple[str | None, ...]:
         proof.note,
         proof.output,
         proof.state,
+        stored_time(proof.at),
     )
 
 

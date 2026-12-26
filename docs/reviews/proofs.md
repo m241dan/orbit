@@ -24,6 +24,7 @@ A `Proof` (`orbit.agent.domain.proofs`) names the session, the review (its batch
 - `place`: for a rule, the path it must flag; none for a test.
 - `note`: the prover's note.
 - `output`: the end of the failing output.
+- `at`: when it was confirmed, by the workflow's clock; the store keeps it as given, in UTC.
 - `state`: `confirmed` when saved, then `landed` once its fix lands, or `retired`.
 
 ## Where proofs are kept

@@ -3,7 +3,7 @@ import logging
 import sqlite3
 from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 from typing import Self
 
@@ -571,7 +571,7 @@ class WorkspaceStore:
     async def save_proof(self, proof: Proof) -> int:
         message = "Couldn't save a finding proof to"
         function = self._bind(sqlite_proofs.save)
-        return await self._run(message, function, proof, datetime.now(UTC), write=True)
+        return await self._run(message, function, proof, write=True)
 
     async def load_proof(self, proof_id: int) -> StoredProof | None:
         message = f"Couldn't read the finding proof {proof_id} from"

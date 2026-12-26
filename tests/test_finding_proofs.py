@@ -1,4 +1,5 @@
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -21,6 +22,7 @@ PROOF = Proof(
     place="src/app.py",
     note="eval of user input",
     output="src/app.py:3: no-eval",
+    at=datetime(2026, 3, 14, 9, 26, 53, 589793, tzinfo=UTC),
 )
 
 TEST_PROOF = replace(
@@ -64,6 +66,18 @@ async def test_a_saved_proof_is_loaded_and_listed_as_saved(stores: Stores) -> No
 
     assert await stores.store.load_proof(proof_id) == StoredProof(id=proof_id, proof=PROOF)
     assert await stores.store.list_proofs("s1") == [StoredProof(id=proof_id, proof=PROOF)]
+
+
+async def test_a_proof_loads_and_lists_with_the_time_it_was_saved_with(stores: Stores) -> None:
+    at = datetime(2025, 11, 2, 7, 30, 5, 120, tzinfo=timezone(timedelta(hours=2)))
+    proof_id = await stores.store.save_proof(replace(PROOF, at=at))
+
+    loaded = await stores.store.load_proof(proof_id)
+    listed = await stores.store.list_proofs("s1")
+
+    assert loaded is not None
+    assert loaded.proof.at == at
+    assert [stored.proof.at for stored in listed] == [at]
 
 
 async def test_another_workspace_neither_loads_lists_nor_changes_a_proof(stores: Stores) -> None:
@@ -143,6 +157,7 @@ async def test_purging_a_workspace_deletes_its_proofs_and_leaves_anothers(
         ("command", '"pytest"'),
         ("kind", "hunch"),
         ("state", "gone"),
+        ("at", "yesterday"),
     ],
 )
 async def test_a_proof_row_that_isnt_a_valid_proof_fails_to_read_naming_it(

@@ -1,5 +1,6 @@
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Literal
 
 ProofKind = Literal["test", "rule"]
@@ -18,6 +19,7 @@ class Proof:
     place: str | None
     note: str
     output: str
+    at: datetime
     state: ProofRecordState = "confirmed"
 
 
