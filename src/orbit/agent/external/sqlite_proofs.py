@@ -5,7 +5,13 @@ from typing import Any
 
 from pydantic import TypeAdapter, ValidationError
 
-from orbit.agent.domain.proofs import CARRIED_STATES, Proof, ProofRecordState, StoredProof
+from orbit.agent.domain.proofs import (
+    CARRIED_STATES,
+    Proof,
+    ProofFiling,
+    ProofRecordState,
+    StoredProof,
+)
 from orbit.agent.external.sqlite_schema import transaction
 from orbit.agent.external.sqlite_usage import stored_time
 
@@ -83,13 +89,18 @@ def set_state(
     return cursor.rowcount > 0
 
 
-def set_task(connection: sqlite3.Connection, workspace: str, proof_id: int, task_id: str) -> bool:
+def give_task(connection: sqlite3.Connection, workspace: str, filing: ProofFiling) -> int:
+    """Give the workspace ``workspace``'s confirmed proofs of ``filing``'s findings their task;
+    returns how many it gave it."""
+    named = sorted(filing.findings)
     with transaction(connection):
         cursor = connection.execute(
-            "UPDATE finding_proofs SET task = ? WHERE workspace_id = ? AND id = ?",
-            (task_id, workspace, proof_id),
+            "UPDATE finding_proofs SET task = ?"
+            " WHERE workspace_id = ? AND session_id = ? AND review = ?"
+            f" AND finding IN ({', '.join('?' for _ in named)}) AND state = 'confirmed'",
+            (filing.task, workspace, filing.session_id, filing.review, *named),
         )
-    return cursor.rowcount > 0
+    return cursor.rowcount
 
 
 def list_task_proofs(

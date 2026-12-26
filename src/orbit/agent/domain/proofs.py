@@ -27,6 +27,17 @@ class Proof:
 
 
 @dataclass(frozen=True)
+class ProofFiling:
+    """The session ``session_id``'s ``findings`` of batch ``review``, filed to the task
+    ``task``."""
+
+    session_id: str
+    review: str
+    findings: tuple[str, ...]
+    task: str
+
+
+@dataclass(frozen=True)
 class StoredProof:
     id: int
     proof: Proof
@@ -57,15 +68,12 @@ def find_kind_folder(spec_folder: str, kind: ProofKind) -> str:
     return f"{spec_folder}/{BUG_REGRESSION_FOLDER if kind == 'test' else LINT_FOLDER}"
 
 
-def find_filed_proofs(
-    stored: Sequence[StoredProof], review: str, findings: Collection[str]
-) -> tuple[StoredProof, ...]:
-    return tuple(
-        each
-        for each in stored
-        if each.proof.review == review
-        and each.proof.finding in findings
-        and each.proof.state == "confirmed"
+def is_filed_proof(proof: Proof, filing: ProofFiling) -> bool:
+    return (
+        proof.session_id == filing.session_id
+        and proof.review == filing.review
+        and proof.finding in filing.findings
+        and proof.state == "confirmed"
     )
 
 

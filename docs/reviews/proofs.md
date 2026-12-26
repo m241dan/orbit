@@ -8,6 +8,7 @@ covers:
   - src/orbit/agent/application/carried_proofs.py
   - src/orbit/agent/domain/spec_folder.py
   - src/orbit/agent/external/sqlite_proofs.py
+  - src/orbit/execution/pending.py
 ---
 
 # Finding proofs
@@ -41,22 +42,34 @@ Proofs live in the `finding_proofs` table of the [SQLite store](../storage/sqlit
 in the session record, since they outlive the review that made them. Each row belongs to one
 workspace, which numbers its proofs from 1, after the highest it holds, apart from every other
 workspace's. The session store's `save_proof`, `load_proof`, `list_proofs` (a session's proofs,
-oldest first), `set_proof_state`, `set_proof_task` and `list_task_proofs` (a session's proofs
-whose task is one of those given and whose state is `confirmed` or `landed`, oldest first) read
-and write only their own workspace's rows: another workspace's proof isn't loaded, listed or
-changed, and `set_proof_task` of one returns false. A row whose JSON or values aren't a valid
+oldest first), `set_proof_state`, `give_proofs_task` (in one write, a session's `confirmed`
+proofs of the findings a `ProofFiling` names in one review given its task, returning how many) and
+`list_task_proofs` (a session's proofs whose task is one of those given and whose state is
+`confirmed` or `landed`, oldest first) read and write only their own workspace's rows: another
+workspace's proof isn't loaded, listed or changed. A row whose JSON or values aren't a valid
 proof fails to read, naming the proof. [Purging](../serving/purging.md) or
 [forgetting](../storage/forgetting.md) a workspace deletes its proofs with its other records.
 
 ## Carried by the fix task
 
-When a [merge pass](merge-pass.md#deciding-every-finding) files a task naming findings, each named
-finding that is `proven` has its stored proof, the session's `confirmed` proof of that review and
-finding (`find_filed_proofs`), given the new task's id with `set_proof_task`
-(`ProofRuns.give_task`). An unproven finding's task gets nothing, and nothing is written while the
-session is halted. A store failure, reading or writing, halts the session as a failed proof save
-does (`FailedWrite.PROOFS`, see [Storage failures](../storage/storage-failures.md)); the task stays
-filed.
+When a [merge pass](merge-pass.md#deciding-every-finding) files a task naming findings, the
+session's `confirmed` proofs of that review's named findings that are `proven` are given the new
+task's id in one keyed store write (`ProofRuns.give_task`, through `give_proofs_task`); proofs of
+other reviews or findings, and retired or landed ones, are left alone. An unproven finding's task
+gets nothing, and nothing is written while the session is halted. A store failure halts the
+session as a failed proof save does (`FailedWrite.PROOFS`, see
+[Storage failures](../storage/storage-failures.md)); the task stays filed, carrying no proof.
+
+The write follows the task onto the board, so a task could otherwise be read before it: the
+merge pass opens a carry (`ProofRuns.open_carry`, over `orbit.execution`'s `PendingWrites`) before
+adding the task, names the task as it's added, and closes the carry once the write has ended,
+however it ended. Reading a task's carried proofs (`collect_carried_proofs`, for `get_task` and
+the run's spec copy) first waits for the open carries naming any task up its chain, so its brief
+never misses them. And as Orbit may stop between saving the session with the task filed and the
+write, a restored review lane, before any interrupted review settles or work starts, gives every
+`proven` finding's proofs that the session records as `filed` or `merged` to a task that task
+(`find_proven_filings`, `ProofRuns.give_filed`), through the same write; the finding's record
+owns which task fixes it, and its proofs follow.
 
 A task carries its own proofs and those of every task it fixes, up its `fixes` chain
 (`find_carrying_tasks`, which stops at a task it has seen or can't find), so a fallback fix task

@@ -25,7 +25,7 @@ from orbit.agent.domain.mounts import SpecMount
 from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.page_fetching import FetchedPage
 from orbit.agent.domain.pairs import Contract, PeerMessage, TaskPair, TaskRef, VersionedPair
-from orbit.agent.domain.proofs import Proof, ProofRecordState, StoredProof
+from orbit.agent.domain.proofs import Proof, ProofFiling, ProofRecordState, StoredProof
 from orbit.agent.domain.proving import ProofAttachment
 from orbit.agent.domain.purging import Purged, PurgeLosses
 from orbit.agent.domain.registries_conf import RegistryPlan
@@ -1202,10 +1202,11 @@ class SessionStore(EventLog, Protocol):
         it can't."""
         ...
 
-    async def set_proof_task(self, proof_id: int, task_id: str) -> bool:
-        """Give the workspace's proof ``proof_id`` the task ``task_id``, filed to fix its finding;
-        returns whether the workspace had it. Raises :class:`StoreFailed`, a
-        :class:`StorageFailed` when the database failed, when it can't."""
+    async def give_proofs_task(self, filing: ProofFiling) -> int:
+        """Give the workspace's ``confirmed`` proofs of ``filing``'s findings, in its session's
+        batch, the task they were filed to, in one write; returns how many it gave it. Raises
+        :class:`StoreFailed`, a :class:`StorageFailed` when the database failed, when it
+        can't."""
         ...
 
     async def list_task_proofs(

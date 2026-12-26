@@ -1,3 +1,4 @@
+import asyncio
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
@@ -16,6 +17,7 @@ from orbit.agent.domain.reviews import (
     ReviewJob,
 )
 from orbit.agent.domain.triggers import Trigger
+from orbit.execution.pending import PendingWrites
 from orbit.protocol import (
     CODER,
     OTHER_KIND,
@@ -42,10 +44,10 @@ from tests.agent_fakes import (
     send,
 )
 from tests.habitat_fakes import EventSpan, FakeCheckouts
-from tests.habitat_path import LOCAL_MIRROR
+from tests.habitat_path import LOCAL_HABITATS, LOCAL_MIRROR
 from tests.merge_hold_helpers import LandingTree
 from tests.session_builders import opened, saved, store_with
-from tests.waiting import eventually
+from tests.waiting import eventually, pause_for
 
 BUGS = "bugs-reviewer"
 SESSION = "auth"
@@ -201,6 +203,80 @@ async def test_a_store_failing_to_give_the_proof_its_task_halts_the_session_and_
     assert board_of(session).get("5").task.prompt == "Fix the crash\n\nFix it."
 
 
+async def test_a_task_filed_while_its_proofs_write_is_held_is_briefed_with_them() -> None:
+    store, briefs = FakeStore(), dict[str, str]()
+    await store.save_proof(PROOF)
+    gate = store.proof_task_gate = asyncio.Event()
+    session = merging_session(store, briefs)
+    await opened(session, ActivateSession(session=SESSION))
+    await send(session, RunTasks())
+    await eventually(lambda: store.proof_task_writes == 1 and board_of(session).find("5"))
+    await send(session, RunTasks())
+    await pause_for(0.05, why="let the filed task reach get_task if it could")
+    held = dict(briefs)
+    gate.set()
+    await eventually(lambda: "Fix the crash" in briefs)
+    await session.close()
+
+    assert "Fix the crash" not in held
+    assert briefs["Fix the crash"].startswith(f"Fix the crash\n\nFix it.\n\n{CARRIED}\n\n")
+
+
+def filed_lane() -> LaneSnapshot:
+    group = MERGING_LANE.groups["batch-1"]
+    findings = (
+        replace(PROVEN, outcome="filed", task="5"),
+        replace(UNPROVEN, outcome="dismissed", reason="Not worth it."),
+    )
+    return MERGING_LANE.model_copy(
+        update={"groups": {"batch-1": replace(group, findings=findings)}}
+    )
+
+
+def restored_session(store: FakeStore, briefs: dict[str, str], **proving: Any) -> WorkspaceHost:
+    session, _ = build_host(
+        noting(briefs),
+        tree=LandingTree(),
+        review=True,
+        roles=ROLES_PROVING,
+        triggers=TRIGGERS_MERGING,
+        parts={"store": store, "clock": Ticks(), "new_id": lambda: "session-1"},
+        **proving,
+    )
+    return session
+
+
+async def save_filed(store: FakeStore) -> None:
+    fix = TaskState(id="5", task=TaskSpec(prompt="Fix the crash\n\nFix it."))
+    store.saved = [saved(SESSION, *merging_tasks(), fix, reviews=filed_lane())]
+    await store.save_proof(PROOF)
+    await store.save_proof(replace(PROOF, finding="F2"))
+
+
+async def test_proofs_of_a_task_filed_before_a_restart_are_given_it_and_carried() -> None:
+    store, briefs = FakeStore(), dict[str, str]()
+    await save_filed(store)
+    checkouts = HabitatCheckouts(FakeCheckouts(), LOCAL_MIRROR)
+    session = restored_session(store, briefs, habitat_checkouts=checkouts)
+    await opened(session, ActivateSession(session=SESSION))
+    await send(session, RunTasks())
+    await eventually(lambda: "Fix the crash" in briefs)
+    await session.close()
+
+    assert tasks_of(store) == [("F1", "5"), ("F2", None)]
+    assert briefs["Fix the crash"].startswith(f"Fix the crash\n\nFix it.\n\n{CARRIED}\n\n")
+
+
+async def test_a_restart_without_proof_runs_gives_no_proof_a_task() -> None:
+    store = FakeStore()
+    await save_filed(store)
+    session = restored_session(store, {}, habitats=LOCAL_HABITATS)
+    await opened(session, ActivateSession(session=SESSION))
+    await session.close()
+
+    assert tasks_of(store) == [("F1", None), ("F2", None)]
+
+
 def chained_tasks() -> tuple[TaskState, ...]:
     return (
         TaskState(id="5", task=TaskSpec(prompt="Fix the crash."), status="error"),
@@ -234,7 +310,7 @@ async def test_proofs_that_cant_be_read_are_none_and_recorded_on_the_span() -> N
     tasks = {state.id: state for state in chained_tasks()}
 
     with use_span(EventSpan("request")) as span:
-        carried = await collect_carried_proofs(store, SESSION, tasks.get, "6")
+        carried = await collect_carried_proofs(store, PendingWrites[str](), SESSION, tasks.get, "6")
 
     assert carried == ()
     assert span.events == [(SpanEventName.PROOFS_UNREAD, {"error": "database is locked"})]
@@ -246,6 +322,6 @@ async def test_the_proofs_carried_are_those_of_the_task_and_the_tasks_it_fixes()
     await store.save_proof(replace(PROOF, task="7"))
     tasks = {state.id: state for state in chained_tasks()}
 
-    carried = await collect_carried_proofs(store, SESSION, tasks.get, "6")
+    carried = await collect_carried_proofs(store, PendingWrites[str](), SESSION, tasks.get, "6")
 
     assert carried == (StoredProof(id=1, proof=replace(PROOF, task="5")),)

@@ -107,7 +107,14 @@ from orbit.agent.domain.merge_holds import AnyHold
 from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.page_fetching import FetchedPage
 from orbit.agent.domain.pairs import Contract
-from orbit.agent.domain.proofs import CARRIED_STATES, Proof, ProofRecordState, StoredProof
+from orbit.agent.domain.proofs import (
+    CARRIED_STATES,
+    Proof,
+    ProofFiling,
+    ProofRecordState,
+    StoredProof,
+    is_filed_proof,
+)
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.registries_conf import RegistryPlan
 from orbit.agent.domain.replay import (
@@ -806,6 +813,8 @@ class FakeStore:
         self.holds_load_failure: str | None = None
         self.finding_proof_failure: str | None = None
         self.proof_task_failure: str | None = None
+        self.proof_task_gate: asyncio.Event | None = None
+        self.proof_task_writes = 0
         self.proof_task_read_failure: str | None = None
         self.proofs_read_failure: str | None = None
         self.reports_kept: dict[int, NewReport] = {}
@@ -1157,15 +1166,20 @@ class FakeStore:
         self.finding_proofs[proof_id] = replace(kept, state=state)
         return True
 
-    async def set_proof_task(self, proof_id: int, task_id: str) -> bool:
+    async def give_proofs_task(self, filing: ProofFiling) -> int:
+        self.proof_task_writes += 1
         await take_a_while()
+        if self.proof_task_gate is not None:
+            await self.proof_task_gate.wait()
         if self.proof_task_failure is not None:
             raise StoreFailed(self.proof_task_failure)
-        kept = self.finding_proofs.get(proof_id)
-        if kept is None:
-            return False
-        self.finding_proofs[proof_id] = replace(kept, task=task_id)
-        return True
+        given = {
+            proof_id: replace(kept, task=filing.task)
+            for proof_id, kept in self.finding_proofs.items()
+            if is_filed_proof(kept, filing)
+        }
+        self.finding_proofs.update(given)
+        return len(given)
 
     async def list_task_proofs(
         self, session_id: str, task_ids: Collection[str]

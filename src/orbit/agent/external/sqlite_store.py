@@ -20,7 +20,7 @@ from orbit.agent.domain.habitat_proofs import HabitatProof
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.merge_holds import AnyHold
 from orbit.agent.domain.pairs import Contract, PeerMessage, TaskPair, TaskRef, VersionedPair
-from orbit.agent.domain.proofs import Proof, ProofRecordState, StoredProof
+from orbit.agent.domain.proofs import Proof, ProofFiling, ProofRecordState, StoredProof
 from orbit.agent.domain.replay import LogBounds, LogPage, PagedRole, PageLimit, SizedEvent
 from orbit.agent.domain.reports import NewReport
 from orbit.agent.domain.reviews import SuperReviewCount
@@ -602,10 +602,10 @@ class WorkspaceStore:
         function = self._bind(sqlite_proofs.set_state)
         return await self._run(message, function, proof_id, state, write=True)
 
-    async def set_proof_task(self, proof_id: int, task_id: str) -> bool:
-        message = f"Couldn't give the finding proof {proof_id} its task in"
-        function = self._bind(sqlite_proofs.set_task)
-        return await self._run(message, function, proof_id, task_id, write=True)
+    async def give_proofs_task(self, filing: ProofFiling) -> int:
+        message = f"Couldn't give the finding proofs of the review {filing.review} their task in"
+        function = self._bind(sqlite_proofs.give_task)
+        return await self._run(message, function, filing, write=True)
 
     async def list_task_proofs(
         self, session_id: str, task_ids: Collection[str]

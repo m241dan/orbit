@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
@@ -20,6 +21,7 @@ from orbit.agent.domain.proving import (
     ProofRefused,
     word_proof_size,
 )
+from orbit.agent.domain.reviews import CommitReview, Finding, ReviewGroup, ReviewJob
 from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.agent.domain.verification import (
     StepFailed,
@@ -28,7 +30,8 @@ from orbit.agent.domain.verification import (
     StepPassed,
     VerificationStep,
 )
-from orbit.protocol import Event, Notice
+from orbit.execution.pending import PendingWrites
+from orbit.protocol import OTHER_KIND, Event, Notice
 from orbit.protocol.habitats import NOT_A_REPOSITORY, word_work_refusal
 from tests.agent_fakes import FakeHalt, FakeStore, FakeTree
 from tests.habitat_fakes import CHECKOUTS, FakeCheckouts
@@ -93,6 +96,7 @@ class Proving:
         self.halt = FakeHalt()
         self.slots = CheckSlots(1)
         self.events: list[Event] = []
+        self.carries = PendingWrites[str]()
         self.checkouts.copy_changes[COPY] = {
             TEST_FILE: "def test_parse():\n    assert parse('') == 3\n",
             "src/app.py": "def parse(text): return 3\n",
@@ -110,6 +114,7 @@ class Proving:
             lambda: AT,
             lambda: "session-1",
             spec_folder,
+            self.carries,
         )
         self.runs = ProofRuns(site)
 
@@ -405,27 +410,45 @@ async def test_nothing_is_saved_while_the_session_is_halted() -> None:
     assert proving.store.finding_proofs == {}
 
 
-async def test_giving_a_task_marks_only_the_confirmed_proofs_of_the_findings_in_that_review() -> (
-    None
-):
+async def test_giving_a_task_marks_only_the_confirmed_proofs_of_the_findings_in_one_write() -> None:
     proving = Proving(ScriptedSteps())
     for review, finding in (("batch-3", "F2"), ("batch-3", "F4"), ("batch-2", "F2")):
         await proving.runs.keep(review, finding, confirmed_test())
+    await proving.runs.keep("batch-3", "F3", confirmed_test())
+    proving.store.finding_proofs[4] = replace(proving.store.finding_proofs[4], state="retired")
+    await proving.store.save_proof(replace(proving.store.finding_proofs[1], session_id="other"))
 
-    await proving.runs.give_task("batch-3", ("F2",), "9")
+    await proving.runs.give_task("batch-3", ("F2", "F3"), "9")
 
     filed = [(p.review, p.finding, p.task) for p in proving.store.finding_proofs.values()]
-    assert filed == [("batch-3", "F2", "9"), ("batch-3", "F4", None), ("batch-2", "F2", None)]
+    assert filed == [
+        ("batch-3", "F2", "9"),
+        ("batch-3", "F4", None),
+        ("batch-2", "F2", None),
+        ("batch-3", "F3", None),
+        ("batch-3", "F2", None),
+    ]
+    assert proving.store.proof_task_writes == 1
 
 
-async def test_proofs_that_cant_be_listed_for_their_task_halt_the_session() -> None:
+async def test_giving_a_task_no_findings_writes_nothing() -> None:
     proving = Proving(ScriptedSteps())
     await proving.runs.keep("batch-3", "F2", confirmed_test())
-    proving.store.proofs_read_failure = "database is locked"
+
+    await proving.runs.give_task("batch-3", (), "9")
+
+    assert proving.store.proof_task_writes == 0
+
+
+async def test_proofs_that_cant_be_given_their_task_halt_the_session() -> None:
+    proving = Proving(ScriptedSteps())
+    await proving.runs.keep("batch-3", "F2", confirmed_test())
+    proving.store.proof_task_failure = "disk full"
 
     await proving.runs.give_task("batch-3", ("F2",), "9")
 
-    assert proving.halt.failures == [(FailedWrite.PROOFS, "database is locked")]
+    assert proving.halt.failures == [(FailedWrite.PROOFS, "disk full")]
+    assert [proof.task for proof in proving.store.finding_proofs.values()] == [None]
 
 
 async def test_no_proof_is_given_a_task_while_the_session_is_halted() -> None:
@@ -436,3 +459,65 @@ async def test_no_proof_is_given_a_task_while_the_session_is_halted() -> None:
     await proving.runs.give_task("batch-3", ("F2",), "9")
 
     assert [proof.task for proof in proving.store.finding_proofs.values()] == [None]
+
+
+def filed_group(*findings: Finding) -> ReviewGroup:
+    job = ReviewJob(commits=(COMMIT,), round=0, kind=CommitReview(reviewed=("1",)))
+    return ReviewGroup(job, lenses=("2",), ended=("2",), findings=findings, stage="merging")
+
+
+FILED = Finding(
+    id="F2",
+    role="bugs-reviewer",
+    title="Crash on empty input",
+    body="Why.",
+    severity="normal",
+    kind=OTHER_KIND,
+    reported_in="2",
+    proof="proven",
+    outcome="filed",
+    task="9",
+)
+
+
+async def test_proofs_of_proven_findings_filed_before_a_restart_are_given_their_tasks() -> None:
+    proving = Proving(ScriptedSteps())
+    for review, finding in (("batch-3", "F2"), ("batch-3", "F3"), ("batch-3", "F4")):
+        await proving.runs.keep(review, finding, confirmed_test())
+    await proving.runs.keep("batch-4", "F2", confirmed_test())
+    groups = {
+        "batch-3": filed_group(
+            FILED,
+            replace(FILED, id="F3", outcome="merged"),
+            replace(FILED, id="F4", proof="unproven"),
+        ),
+        "batch-4": filed_group(replace(FILED, outcome="undecided", task=None)),
+    }
+
+    await proving.runs.give_filed(groups)
+
+    filed = [(p.review, p.finding, p.task) for p in proving.store.finding_proofs.values()]
+    assert filed == [
+        ("batch-3", "F2", "9"),
+        ("batch-3", "F3", "9"),
+        ("batch-3", "F4", None),
+        ("batch-4", "F2", None),
+    ]
+    assert proving.store.proof_task_writes == 1
+
+
+async def test_a_task_being_given_its_proofs_after_a_restart_is_read_once_they_are() -> None:
+    proving = Proving(ScriptedSteps())
+    await proving.runs.keep("batch-3", "F2", confirmed_test())
+    proving.store.proof_task_gate = asyncio.Event()
+    giving = asyncio.create_task(proving.runs.give_filed({"batch-3": filed_group(FILED)}))
+    await eventually(lambda: proving.store.proof_task_writes == 1)
+
+    reading = asyncio.create_task(proving.carries.wait_for(("9",)))
+    await asyncio.sleep(0)
+    assert not reading.done()
+    proving.store.proof_task_gate.set()
+
+    async with asyncio.timeout(5):
+        await giving
+        await reading

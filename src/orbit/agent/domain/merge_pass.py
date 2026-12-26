@@ -35,6 +35,7 @@ NO_REASON = "A dismissal needs a reason."
 
 TaskEnding = Literal["fixed", "given_up"]
 
+FILED_OUTCOMES: tuple[FindingOutcome, ...] = ("filed", "merged")
 COUNTED_OUTCOMES: tuple[FindingOutcome, ...] = ("filed", "merged", "dismissed", "unanswered")
 
 
@@ -156,6 +157,26 @@ def list_proven(group: ReviewGroup, finding_ids: Sequence[str]) -> tuple[str, ..
     )
 
 
+def find_proven_filings(group: ReviewGroup) -> dict[str, tuple[str, ...]]:
+    filed = _list_proven_filed(group)
+    return {
+        task: tuple(finding_id for filed_to, finding_id in filed if filed_to == task)
+        for task, _ in filed
+    }
+
+
+def _list_proven_filed(group: ReviewGroup) -> tuple[tuple[str, str], ...]:
+    return tuple(
+        (finding.task, finding.id)
+        for finding in group.findings
+        if finding.task is not None and is_proven_filing(finding)
+    )
+
+
+def is_proven_filing(finding: Finding) -> bool:
+    return finding.proof == "proven" and finding.outcome in FILED_OUTCOMES
+
+
 def _filing(finding_id: str, finding_ids: Sequence[str]) -> FindingOutcome:
     return "filed" if finding_id == finding_ids[0] else "merged"
 
@@ -202,7 +223,7 @@ def find_filed_in(group: ReviewGroup, tasks: Collection[str]) -> tuple[Finding, 
     return tuple(
         finding
         for finding in group.findings
-        if finding.task in tasks and finding.outcome in ("filed", "merged")
+        if finding.task in tasks and finding.outcome in FILED_OUTCOMES
     )
 
 

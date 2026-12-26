@@ -1,4 +1,5 @@
 from collections.abc import Callable, Collection, Mapping
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import assert_never
 
@@ -19,7 +20,8 @@ from orbit.agent.application.storage_halt import Halting
 from orbit.agent.application.verifier import convert_to_failure, first_failure, retry_kills
 from orbit.agent.domain.checks import setup_step
 from orbit.agent.domain.containers import MountMode
-from orbit.agent.domain.proofs import Proof, find_filed_proofs, find_spec_folder
+from orbit.agent.domain.merge_pass import find_proven_filings
+from orbit.agent.domain.proofs import Proof, ProofFiling, find_spec_folder
 from orbit.agent.domain.proving import (
     MAX_PROOF_BYTES,
     TEST_RUNS,
@@ -38,9 +40,11 @@ from orbit.agent.domain.proving import (
     word_proof_size,
     word_setup_failure,
 )
+from orbit.agent.domain.reviews import ReviewGroup
 from orbit.agent.domain.step_images import StepImage, StepsRefused
 from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.agent.domain.verification import StepOutcome, VerificationStep, trim_output
+from orbit.execution.pending import PendingWrites
 
 PROOF_PREFIX = "proof-"
 
@@ -67,7 +71,8 @@ class ProofSite:
     """Each proof's runs hold one slot at ``seat`` from the project's setup to the last run,
     running a step the system killed again; a confirmed proof is saved to ``store`` with
     ``session_id``'s session and ``clock``'s time, a failed save halting the session at
-    ``halt``; proofs sit in ``spec_folder``, as configured."""
+    ``halt``; proofs sit in ``spec_folder``, as configured; the tasks whose proofs are being given
+    them are named in ``carries``."""
 
     tree: CoderTree
     checkouts: Checkouts
@@ -80,6 +85,7 @@ class ProofSite:
     clock: Clock
     session_id: Callable[[], str]
     spec_folder: str | None
+    carries: PendingWrites[str]
 
 
 @dataclass(frozen=True)
@@ -239,16 +245,34 @@ class ProofRuns:
             return False
         return True
 
+    def open_carry(self) -> AbstractContextManager[Callable[[str], None]]:
+        """Open a carry of proofs, naming each task it gives proofs as it learns it, so a reader
+        of that task's proofs waits until the carry closes."""
+        return self._site.carries.open()
+
     async def give_task(self, review: str, findings: Collection[str], task_id: str) -> None:
-        """Give the stored proofs of ``findings``, proven in batch ``review``, the task
-        ``task_id`` filed to fix them, halting the session when the store fails; nothing is
-        written while it's halted."""
+        """Give the confirmed proofs of ``findings``, proven in batch ``review``, the task
+        ``task_id`` filed to fix them, in one write, halting the session when the store fails;
+        nothing is written while it's halted."""
         site = self._site
         if not findings or site.halt.halted:
             return
         try:
-            stored = await site.store.list_proofs(site.session_id())
-            for filed in find_filed_proofs(stored, review, findings):
-                await site.store.set_proof_task(filed.id, task_id)
+            filing = ProofFiling(site.session_id(), review, tuple(findings), task_id)
+            await site.store.give_proofs_task(filing)
         except StoreFailed as error:
             site.halt.fail(FailedWrite.PROOFS, error)
+
+    async def give_filed(self, groups: Mapping[str, ReviewGroup]) -> None:
+        """Give the proofs of each proven finding filed in ``groups``, by batch, the task it was
+        filed to, as a restart may have come between filing it and giving its proofs the task."""
+        filings = tuple(
+            (batch, task_id, findings)
+            for batch, group in groups.items()
+            for task_id, findings in find_proven_filings(group).items()
+        )
+        with self.open_carry() as carry:
+            for _, task_id, _ in filings:
+                carry(task_id)
+            for batch, task_id, findings in filings:
+                await self.give_task(batch, findings, task_id)

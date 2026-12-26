@@ -15,6 +15,7 @@ from orbit.agent.domain.merge_pass import (
     build_blocking_task,
     count_outcomes,
     end_task_in,
+    find_proven_filings,
     list_undecided,
     mark_dismissed,
     mark_filed,
@@ -296,3 +297,21 @@ def test_a_task_lists_itself_and_the_tasks_it_fixes_on_the_board() -> None:
     again = board.add(TaskSpec(prompt="Fix it."), fixes=fix)
     assert board.list_fixed(board.get(again)) == (again, fix, first)
     assert board.list_fixed(board.get(first)) == (first,)
+
+
+def test_proven_filings_are_the_proven_filed_and_merged_findings_by_their_task() -> None:
+    proven = replace(finding(1), proof="proven")
+    group = replace(
+        GROUP,
+        findings=(
+            replace(proven, outcome="filed", task="5"),
+            replace(proven, id="F2", outcome="merged", task="5"),
+            replace(proven, id="F3", outcome="filed", task="6"),
+            replace(proven, id="F4", proof="unproven", outcome="filed", task="6"),
+            replace(proven, id="F5", outcome="fixed", task="7"),
+            replace(proven, id="F6"),
+            replace(proven, id="F7", outcome="filed"),
+        ),
+    )
+
+    assert find_proven_filings(group) == {"5": ("F1", "F2"), "6": ("F3",)}

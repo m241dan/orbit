@@ -163,6 +163,7 @@ from orbit.agent.domain.triggers import (
     trigger_place,
 )
 from orbit.agent.domain.usage_limits import RuntimeStop
+from orbit.execution import ignore_change
 from orbit.execution.cancelling import cancelling
 from orbit.protocol import (
     CODER,
@@ -357,7 +358,10 @@ class ReviewLane:
     async def end_interrupted(self, interrupted: Collection[str]) -> None:
         """End the reviews in ``interrupted``, stopped by a crash, never to run again, and settle
         each review restored still filling. The board and the review status aren't published: the
-        switch's snapshot, which follows, shows them."""
+        switch's snapshot, which follows, shows them. The proofs of findings filed before the
+        crash are given their tasks first."""
+        if self._hooks.proofs is not None:
+            await self._hooks.proofs.give_filed(self._group_by_batch)
         for task_id in interrupted:
             self._change(task_id, lambda booking: replace(booking, template=None))
             batch = self._find_booking(task_id).batch
@@ -645,20 +649,27 @@ class ReviewLane:
         place = trigger_place(self._desk.agents.triggers, review.origin)
         placement = choose_suggestion_placement(mode, filing, place)
 
-        def add(board: TaskBoard) -> tuple[str, str, SuggestionPlacement]:
-            round = self.planner.round_of(batch)
-            fix_first = placement.position == "first"
-            placed = self.planner.open_fix_batch(round) if fix_first else batch
-            new_id = board.add_suggestion(task, placed, round, placement, review.origin)
-            self.planner.added(placed, new_id, title)
-            self._file(batch, suggestion.findings, new_id, severity)
-            return new_id, placed, placement
+        with self._open_carry() as carry:
 
-        added = await self._tasks.change(add)
+            def add(board: TaskBoard) -> tuple[str, str, SuggestionPlacement]:
+                round = self.planner.round_of(batch)
+                fix_first = placement.position == "first"
+                placed = self.planner.open_fix_batch(round) if fix_first else batch
+                new_id = board.add_suggestion(task, placed, round, placement, review.origin)
+                carry(new_id)
+                self.planner.added(placed, new_id, title)
+                self._file(batch, suggestion.findings, new_id, severity)
+                return new_id, placed, placement
+
+            added = await self._tasks.change(add)
+            await self._carry_proofs(batch, suggestion.findings, added[0])
         group = self._group_by_batch.get(batch)
         await self._show_findings(() if group is None else (group,))
-        await self._carry_proofs(batch, suggestion.findings, added[0])
         return added
+
+    def _open_carry(self) -> AbstractContextManager[Callable[[str], None]]:
+        proofs = self._hooks.proofs
+        return nullcontext(ignore_change) if proofs is None else proofs.open_carry()
 
     async def _carry_proofs(self, batch: str, findings: Sequence[str], task_id: str) -> None:
         proofs = self._hooks.proofs

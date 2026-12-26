@@ -19,7 +19,8 @@ default for a sync callback no one watches, whatever it's told, such as `Slots`'
 verifier, `UsageRecorder.recorded`, `WorkspaceHost`'s `owned` and `usage_recorded`, pair
 landings' `KeyedJobs`, a served workspace's clone progress, the outbox's `deliver` and
 `reserve`, the planner seat's `placed` and `freed`, `TaskPairs.ask_planner`, `NewSessions.forget`,
-the session state's `idle`, the lane runner's `check` and the bootstrap's build lines. Its async
+the session state's `idle`, the lane runner's `check`, the review lane's carry of proofs without
+`ProofRuns` and the bootstrap's build lines. Its async
 twin, `ignore_awaited`, takes any arguments too and returns `None` at once: the one stand-in for
 an awaited callback no one watches, such as the habitat builder's `on_broken`, the habitat
 detection's `watch`, the habitat waits' `resume`, `WorkspaceHost.catalog_changed`, the planner
@@ -55,6 +56,12 @@ allowed with their reasons.
   callback, its error going to the event loop's exception handler, since the job should guard
   its own failures. `BatchRunner` starts its repositories and `Hub` drives its hubs through it,
   keeping what a result means, logging and retrying in Application.
+- `pending`: `PendingWrites` keeps the keys whose writes are under way: `open()` opens a write,
+  handing it a callback that names each key it writes as it learns it, and `wait_for(keys)`
+  returns once every open write naming one of them has closed, however it ended, cancellation
+  included; keys no open write names don't wait. A merge pass's carry of proofs names the task it
+  files, so the task's carried proofs are read only once they're written (see
+  [Finding proofs](../reviews/proofs.md#carried-by-the-fix-task)).
 - `crew`: `Crew` owns many tasks, each forgotten as it ends, a failure ending only itself:
   `start(work)` runs work as a task of its own, its error going to the event loop's exception
   handler, and `track()` owns the task running now, such as a server's handler for one client,

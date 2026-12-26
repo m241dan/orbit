@@ -6,10 +6,7 @@ import pytest
 from orbit.agent.domain.proofs import (
     Proof,
     ProofKind,
-    ProofRecordState,
-    StoredProof,
     find_carrying_tasks,
-    find_filed_proofs,
     find_kind_folder,
     find_spec_folder,
     word_carried_proofs,
@@ -88,22 +85,6 @@ def test_a_task_carries_the_proofs_of_every_task_up_its_fixes_chain(
     tasks: dict[str, TaskState], carrying: tuple[str, ...]
 ) -> None:
     assert find_carrying_tasks("7", tasks.get) == carrying
-
-
-def stored(proof_id: int, proof: Proof, state: ProofRecordState = "confirmed") -> StoredProof:
-    return StoredProof(id=proof_id, proof=replace(proof, state=state))
-
-
-def test_the_filed_proofs_are_the_confirmed_ones_of_the_review_and_findings_named() -> None:
-    kept = [
-        stored(1, TEST_PROOF),
-        stored(2, RULE_PROOF),
-        stored(3, replace(TEST_PROOF, review="batch-2")),
-        stored(4, TEST_PROOF, "retired"),
-        stored(5, replace(TEST_PROOF, finding="F3")),
-    ]
-
-    assert find_filed_proofs(kept, "batch-1", ("F1", "F3")) == (kept[0], kept[4])
 
 
 def test_carried_proofs_are_worded_with_their_files_and_command_and_a_rules_place() -> None:

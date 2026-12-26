@@ -172,6 +172,7 @@ from orbit.agent.domain.usage_limits import Outages, RuntimeStop
 from orbit.agent.domain.usage_totals import UsageRow
 from orbit.agent.domain.verification import CheckSet
 from orbit.execution import ignore_awaited, ignore_change
+from orbit.execution.pending import PendingWrites
 from orbit.execution.sleeping import Sleep, sleep_for
 from orbit.protocol import (
     HANDLED,
@@ -345,6 +346,7 @@ class WorkspaceHost:
         self._connections = Connections(self._connections_changed, lambda: self._keeper.id)
         self._workspace_id = parts.workspace_id
         self._store = parts.store
+        self._carries = PendingWrites[str]()
         self._events = Outbox(lambda: self._keeper.id, parts.store, parts.storage, overflow)
         self._events.workspace = parts.workspace_id
         self._events.telemetry = parts.telemetry
@@ -614,7 +616,9 @@ class WorkspaceHost:
 
     async def _read_carried_proofs(self, task_id: str) -> tuple[StoredProof, ...]:
         find = self._board.find
-        return await collect_carried_proofs(self._store, self._keeper.id, find, task_id)
+        return await collect_carried_proofs(
+            self._store, self._carries, self._keeper.id, find, task_id
+        )
 
     def _make_workspace_pairs(self, workspace_id: str) -> WorkspacePairs:
         return WorkspacePairs(
@@ -1422,6 +1426,7 @@ class WorkspaceHost:
             parts.clock,
             lambda: self._keeper.id,
             self._desk.agents.spec_folder,
+            self._carries,
         )
         return ProofRuns(site)
 
