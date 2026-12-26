@@ -13,7 +13,7 @@ from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.catalog import agent_entries, mapped_skills, workspace_entry
 from orbit.agent.domain.memory import MemoryWait
 from orbit.agent.domain.role_spend import RoleSpend
-from orbit.agent.domain.roles import Role, enabled_roles
+from orbit.agent.domain.roles import Role
 from orbit.agent.domain.skills import SkillMapping
 from orbit.agent.domain.verification import StepProgress
 from orbit.protocol import (
@@ -319,5 +319,5 @@ class CatalogEntries:
         return entry.model_copy(update={"agents": self._agents(agents), "mapped_skills": mapped})
 
     def _agents(self, agents: Roster) -> tuple[AgentEntry, ...]:
-        roles = enabled_roles(agents.roles)
-        return agent_entries(roles, self._parts.seats.names, agents.personal, agents.usage_unknown)
+        seats = self._parts.seats.names
+        return agent_entries(agents.roles, seats, agents.personal, agents.usage_unknown)

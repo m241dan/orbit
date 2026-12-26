@@ -121,7 +121,7 @@ from orbit.agent.application.work_turns import WorkParts, WorkTurns
 from orbit.agent.application.workspace_pairs import WorkspacePairs
 from orbit.agent.domain.activity import Activity
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.catalog import trigger_entries
+from orbit.agent.domain.catalog import ListedRole, list_roles, trigger_entries
 from orbit.agent.domain.containers import UNNAMED_ORBIT
 from orbit.agent.domain.contract_changes import SideEnd, SideStop, find_side_end
 from orbit.agent.domain.habitat_proofs import choose_test_access, choose_tmp_size
@@ -1190,6 +1190,10 @@ class WorkspaceHost:
     @property
     def roles(self) -> dict[str, Role]:
         return enabled_roles(self._roles())
+
+    @property
+    def listed_roles(self) -> tuple[ListedRole, ...]:
+        return list_roles(self._roles(), self.personal, self.usage_unknown)
 
     @property
     def personal(self) -> frozenset[str]:

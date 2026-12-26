@@ -1,4 +1,5 @@
 import asyncio
+from collections.abc import Iterable
 
 from orbit.agent.application.ports import Reply
 from orbit.agent.application.workspace_host import WorkspaceHost
@@ -28,6 +29,7 @@ from orbit.protocol import (
     UNKNOWN,
     AcceptTask,
     AddTask,
+    AgentEntry,
     BusyChanged,
     CancelTurn,
     Catalog,
@@ -154,6 +156,33 @@ async def test_disabled_reviewers_and_planner_take_their_lanes_out_of_the_catalo
         HABITAT_BUILDER,
     ]
     assert listed.lanes == ("work", "experimenter", "habitat")
+
+
+def lanes_of(agents: Iterable[AgentEntry]) -> dict[str, str]:
+    return {agent.name: agent.lane for agent in agents}
+
+
+async def test_the_catalog_lists_the_prover_in_the_lane_the_reviewers_moved_to() -> None:
+    moved = {
+        name: ROLES[name].model_copy(update={"lane": "lenses"})
+        for name in (REVIEWER, *LENS_REVIEWERS, *SUPER_LENS_REVIEWERS, *KNOWLEDGE_REVIEWERS)
+    }
+    session, _, _ = session_for(tree=FakeTree(), review=True, roles={**ROLES, **moved})
+    listed = await read_catalog(session)
+    [entry] = listed.workspaces
+    assert lanes_of(listed.agents)[PROVER] == "lenses"
+    assert lanes_of(entry.agents)[PROVER] == "lenses"
+    assert lanes_of(listed.agents)[LESSONS_WRITER] == "review"
+
+
+async def test_the_catalog_lists_a_prover_without_lane_reviewers_in_its_own_lane() -> None:
+    roles = {
+        **disabling(REVIEWER, *LENS_REVIEWERS, *SUPER_LENS_REVIEWERS, *KNOWLEDGE_REVIEWERS),
+        PROVER: ROLES[PROVER].model_copy(update={"lane": "proofs"}),
+    }
+    session, _, _ = session_for(tree=FakeTree(), review=True, roles=roles)
+    listed = await read_catalog(session)
+    assert lanes_of(listed.agents)[PROVER] == "proofs"
 
 
 async def test_firing_the_super_review_with_its_lenses_disabled_is_refused_as_unknown() -> None:

@@ -54,6 +54,10 @@ there's no review lane, do they run in its own lane. The rule that no role that 
 conversational role's lane judges the prover by the lane its tasks run in, so a conversational
 role may sit in the prover's own `lane` while the review lane is elsewhere, and clashes with the
 prover in the review lane.
+The Catalog lists the prover in the lane its tasks run in, the review lane, in its workspace's
+`agents` and the merged list alike, so a frontend tags and narrows its tasks by the lane they run
+in rather than by its own `lane` (`find_listed_lane`, which leaves a conversational role in its
+own lane).
 
 ## Lanes and other roles
 

@@ -1,6 +1,8 @@
 from collections.abc import Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass
 
 from orbit.agent.domain.refusals import Refused
+from orbit.agent.domain.role_lanes import find_listed_lane
 from orbit.agent.domain.roles import Role, disabled_roles, enabled_roles
 from orbit.agent.domain.skills import SkillMapping
 from orbit.agent.domain.triggers import Trigger, fires_by_hand, is_review_trigger
@@ -77,21 +79,42 @@ BUILT_IN_LABELS = {trigger.name: trigger.label for trigger in TRIGGERS}
 NO_WORKSPACE_LABEL = "default"
 
 
-def agent_entry(
-    name: str, role: Role, conversational: bool, personal: bool, usage_known: bool = True
-) -> AgentEntry:
+@dataclass(frozen=True)
+class ListedRole:
+    """An enabled role as the catalog lists it, with ``lane`` the lane its work runs in."""
+
+    name: str
+    role: Role
+    lane: str
+    personal: bool
+    usage_known: bool
+
+
+def list_roles(
+    roles: Mapping[str, Role], personal: Iterable[str], usage_unknown: Iterable[str] = ()
+) -> tuple[ListedRole, ...]:
+    """The enabled ones of a workspace's ``roles``, each in the lane it runs in among them all."""
+    own, unknown = frozenset(personal), frozenset(usage_unknown)
+    return tuple(
+        ListedRole(name, role, find_listed_lane(roles, name), name in own, name not in unknown)
+        for name, role in enabled_roles(roles).items()
+    )
+
+
+def agent_entry(listed: ListedRole, conversational: frozenset[str]) -> AgentEntry:
+    role = listed.role
     return AgentEntry(
-        name=name,
-        label=ROLE_LABELS.get(name, name),
-        conversational=conversational,
-        lane=role.lane,
+        name=listed.name,
+        label=ROLE_LABELS.get(listed.name, listed.name),
+        conversational=listed.name in conversational,
+        lane=listed.lane,
         model=role.model,
         workspace_level=role.workspace_level,
         web=role.web,
         effort=role.effort,
-        personal=personal,
+        personal=listed.personal,
         runtime=role.runtime,
-        usage_known=usage_known,
+        usage_known=listed.usage_known,
         skills=tuple(role.skills),
     )
 
@@ -102,10 +125,9 @@ def agent_entries(
     personal: Iterable[str],
     usage_unknown: Iterable[str] = (),
 ) -> tuple[AgentEntry, ...]:
-    talking, own, unknown = frozenset(conversational), frozenset(personal), frozenset(usage_unknown)
+    talking = frozenset(conversational)
     return tuple(
-        agent_entry(name, role, name in talking, name in own, name not in unknown)
-        for name, role in roles.items()
+        agent_entry(listed, talking) for listed in list_roles(roles, personal, usage_unknown)
     )
 
 
@@ -223,7 +245,7 @@ def _trigger_entry(name: str, trigger: Trigger, manual: bool) -> TriggerEntry:
 
 def catalog(
     workspaces: Sequence[WorkspaceEntry],
-    roles: Iterable[tuple[str, Role, bool, bool]],
+    roles: Iterable[ListedRole],
     triggers: Iterable[TriggerEntry],
     lanes: Iterable[str],
     conversational: Iterable[str],
@@ -234,15 +256,12 @@ def catalog(
     for trigger in triggers:
         named.setdefault(trigger.name, trigger)
     talking = frozenset(conversational)
-    first: dict[str, tuple[Role, bool, bool]] = {}
-    for name, role, personal, usage_known in roles:
-        first.setdefault(name, (role, personal, usage_known))
+    first: dict[str, ListedRole] = {}
+    for listed in roles:
+        first.setdefault(listed.name, listed)
     return Catalog(
         workspaces=tuple(workspaces),
-        agents=tuple(
-            agent_entry(name, role, name in talking, personal, usage_known)
-            for name, (role, personal, usage_known) in first.items()
-        ),
+        agents=tuple(agent_entry(listed, talking) for listed in first.values()),
         triggers=tuple(named.values()),
         lanes=tuple(dict.fromkeys(lanes)),
     )

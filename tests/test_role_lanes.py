@@ -7,6 +7,7 @@ from orbit.agent.domain.role_lanes import (
     consult_clashes,
     conversational_roles,
     find_lane_reviewers,
+    find_listed_lane,
     lane_clashes,
     merging_lane,
     review_lane,
@@ -327,3 +328,29 @@ def test_a_disabled_role_is_dropped_from_the_consults_and_the_others_kept() -> N
 
 def test_roles_consulting_only_enabled_roles_keep_their_consults() -> None:
     assert with_enabled_consults(BUILT_IN_ROLES) == BUILT_IN_ROLES
+
+
+def test_a_prover_is_listed_in_the_lane_the_reviewers_moved_to() -> None:
+    moved = {name: {"lane": "lenses"} for name in ["reviewer", *LENSES, *SUPERS]}
+    assert find_listed_lane(with_roles(moved), PROVER) == "lenses"
+
+
+def test_a_prover_in_a_lane_of_its_own_is_listed_in_the_review_lane() -> None:
+    assert find_listed_lane(with_roles({PROVER: {"lane": "proofs"}}), PROVER) == "review"
+
+
+def test_a_prover_with_no_lane_reviewers_is_listed_in_its_own_lane() -> None:
+    disabled = {name: {"enabled": False} for name in ["reviewer", *LENSES, *SUPERS]}
+    roles = with_roles({**disabled, PROVER: {"lane": "proofs"}})
+    assert find_listed_lane(roles, PROVER) == "proofs"
+
+
+def test_a_conversational_role_is_listed_in_its_own_lane() -> None:
+    roles = with_roles({PROVER: {"lane": "proofs", "conversation": True}})
+    assert find_listed_lane(roles, PROVER) == "proofs"
+
+
+def test_a_role_other_than_the_prover_is_listed_in_its_configured_lane() -> None:
+    moved = {name: {"lane": "lenses"} for name in ["reviewer", *LENSES, *SUPERS]}
+    roles = with_roles({**moved, LESSONS_WRITER: {"lane": "notes"}})
+    assert find_listed_lane(roles, LESSONS_WRITER) == "notes"

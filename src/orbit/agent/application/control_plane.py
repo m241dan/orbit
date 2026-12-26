@@ -61,7 +61,6 @@ from orbit.agent.domain.containers import UNNAMED_ORBIT, label_run
 from orbit.agent.domain.listings import LOCAL_BROWSING
 from orbit.agent.domain.previous_version import ProtocolSupport
 from orbit.agent.domain.refusals import Refused
-from orbit.agent.domain.roles import Role
 from orbit.agent.domain.workspaces import LOCAL_ONLY, addressed_workspace, served_workspace
 from orbit.execution import ignore_awaited, ignore_change
 from orbit.execution.sleeping import Sleep, sleep_for
@@ -131,13 +130,6 @@ def _across[T](
     hosts: Iterable[WorkspaceHost], items: Callable[[WorkspaceHost], Iterable[T]]
 ) -> list[T]:
     return [item for host in hosts for item in items(host)]
-
-
-def _listed_roles(host: WorkspaceHost) -> list[tuple[str, Role, bool, bool]]:
-    personal, unknown = host.personal, host.usage_unknown
-    return [
-        (name, role, name in personal, name not in unknown) for name, role in host.roles.items()
-    ]
 
 
 class _ControlEvents:
@@ -398,7 +390,7 @@ class ControlPlane:
     async def _catalog(self, changed: WorkspaceEntry | None = None) -> Catalog:
         hosts = tuple(self._hosts.values())
         entries = [await self._entry(host, changed) for host in hosts]
-        roles = _across(hosts, _listed_roles)
+        roles = _across(hosts, lambda host: host.listed_roles)
         triggers = _across(hosts, lambda host: host.triggers)
         lanes = _across(hosts, lambda host: host.lanes)
         conversational = _across(hosts, lambda host: host.conversational)

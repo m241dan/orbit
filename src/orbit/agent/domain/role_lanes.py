@@ -145,6 +145,11 @@ def find_task_lane(roles: Mapping[str, Role], name: str) -> str:
     return roles[name].lane
 
 
+def find_listed_lane(roles: Mapping[str, Role], name: str) -> str:
+    role = roles[name]
+    return role.lane if role.conversation else find_task_lane(roles, name)
+
+
 def conversational_roles(roles: Mapping[str, Role]) -> tuple[str, ...]:
     return tuple(name for name, role in roles.items() if role.enabled and role.conversation)
 

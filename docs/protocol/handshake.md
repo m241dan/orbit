@@ -63,7 +63,9 @@ role that's disabled (`enabled = false`) is left out, as are the triggers that q
 disabled roles' tasks (`super-review` once its three lens reviewers are) and its lane, unless an
 enabled role shares it. An agent role is `conversational` when the user can message it: the
 planner, and any other enabled role with `conversation = true`, whose lane is listed too. Each
-agent role also carries its `lane` and the defaults of a task in it, its `model`,
+agent role also carries its `lane`, the one its tasks run in: its own, but for an enabled
+`prover`, which carries the review lane while another review role is enabled there (see
+[Lanes](../configuration/lanes.md#the-review-lane)), and the defaults of a task in it, its `model`,
 `workspace_level`, `web`, `tool_access` and `effort`, as a `Settings` holds them, from the first
 workspace served that has a role of that name; these were added to version 2, defaulting to the
 `work` lane, the backend's model, `restricted` and no effort, and `workspace_level` and `web`

@@ -423,9 +423,9 @@ def test_the_entry_lists_the_agents_enabled_roles_those_with_a_seat_conversation
     )
     seats = FakeSeats(names=(PLANNER, EXPERIMENTER))
     entry = Held(roster=roster, seats=seats).entry()
-    enabled = {name: role for name, role in ROLES.items() if name != "reviewer"}
-    expected = agent_entries(enabled, (PLANNER, EXPERIMENTER), {CODER}, {EXPERIMENTER})
+    expected = agent_entries(roster.roles, (PLANNER, EXPERIMENTER), {CODER}, {EXPERIMENTER})
     assert entry == entry_of(agents=expected)
+    assert "reviewer" not in [agent.name for agent in entry.agents]
 
 
 def test_each_agent_entry_carries_its_roles_skills() -> None:
