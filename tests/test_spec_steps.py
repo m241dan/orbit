@@ -1,5 +1,4 @@
 import asyncio
-from collections.abc import Collection
 from datetime import UTC, datetime
 
 import pytest
@@ -20,6 +19,7 @@ from orbit.agent.domain.spec_folder import (
 from orbit.agent.domain.verification import VerificationStep, choose_changed_since
 from orbit.protocol import Event
 from tests.agent_fakes import FakeTree, read_notices
+from tests.gated_tree_helpers import GatedTree
 
 MARKER = "spec/orbit.toml"
 PYTEST = ("uv", "run", "pytest", "spec/bug-regression")
@@ -225,20 +225,6 @@ async def test_asked_twice_at_once_the_malformed_marker_is_read_and_noticed_once
 
     assert len(tree.asked_under) == 1
     assert len(read_notices(published.events)) == 1
-
-
-class GatedTree(FakeTree):
-    """A tree whose blob reads wait for :attr:`gate`, noting in :attr:`reading` that one began."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.gate = asyncio.Event()
-        self.reading = asyncio.Event()
-
-    async def read_blobs(self, commit: str, paths: Collection[str]) -> dict[str, str]:
-        self.reading.set()
-        await self.gate.wait()
-        return await super().read_blobs(commit, paths)
 
 
 async def test_a_base_moved_while_its_marker_is_read_is_read_again_next_time() -> None:

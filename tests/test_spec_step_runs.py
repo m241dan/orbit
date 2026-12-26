@@ -34,6 +34,7 @@ from tests.agent_fakes import (
     settle,
     start,
 )
+from tests.gated_tree_helpers import GatedTree
 from tests.merge_hold_helpers import LandingTree
 
 LINT = VerificationStep("Lint", ("ruff", "check"))
@@ -105,6 +106,23 @@ async def run_task(
     proofs: tuple[StoredProof, ...] = (),
     stream: tuple[Event, ...] = (),
 ) -> Ran:
+    replies = Replies()
+    return await run_script(tree, steps, Played(calls(replies, *made), replies), proofs, stream)
+
+
+@dataclass(frozen=True)
+class Played:
+    script: Script
+    replies: Replies
+
+
+async def run_script(
+    tree: FakeTree,
+    steps: Steps,
+    played: Played,
+    proofs: tuple[StoredProof, ...] = (),
+    stream: tuple[Event, ...] = (),
+) -> Ran:
     published: list[Event] = []
 
     async def publish(event: Event) -> None:
@@ -113,19 +131,18 @@ async def run_task(
     async def carry(task_id: str) -> tuple[StoredProof, ...]:
         return proofs
 
-    replies = Replies()
     tasks = Tasks(TaskBoard(), publish)
     verification = Verification(steps, FakeWriteTree(*["tree"] * 20))
     verifier = Verifier(verification, lambda: (LINT,), tasks, publish)
     verifier.images = local_step_images()
     verifier.spec_steps = SpecSteps(tree, None, publish)
-    desk, launcher = build_desk(publish, calls(replies, *made), task_checks=(LINT,))
+    desk, launcher = build_desk(publish, played.script, task_checks=(LINT,))
     launcher.streams = [stream]
     desk.carried_proofs = carry
     task_id = tasks.board.add(TaskSpec(prompt="Do it."))
     agent_run = AgentRun(task_id, tasks, verifier, desk)
     await asyncio.wait_for(agent_run.run("before", ROOT, place=RUN_PLACE), 5)
-    return Ran(steps, replies, published, agent_run._run_window.window)
+    return Ran(steps, played.replies, published, agent_run._run_window.window)
 
 
 type ToolCall = tuple[str, dict[str, str]]
@@ -244,6 +261,52 @@ async def test_a_run_check_whose_steps_cant_be_listed_leaves_no_open_call_for_it
 
     assert ran.replies.texts[1].endswith("git can't read the marker")
     assert ran.replies.texts[2].startswith("Lint: passed")
+    [entry] = ran.window.entries
+    assert (entry.call_id, entry.number) == ("check-2", 1)
+    assert entry.run is not None
+
+
+def build_gated_marked_tree() -> GatedTree:
+    tree = GatedTree()
+    tree.tracked = {"base": [MARKER], "moved": [MARKER]}
+    tree.files = {("base", MARKER): TESTS_ONLY, ("moved", MARKER): TESTS_ONLY}
+    tree.gate.set()
+    return tree
+
+
+def hold_next_marker_read(tree: GatedTree) -> None:
+    tree.gate.clear()
+    tree.reading.clear()
+    tree.base = "moved"
+
+
+def cancel_listing_then_check(tree: GatedTree) -> Played:
+    replies = Replies()
+
+    async def script(call: Call) -> TurnEndReason:
+        await call("get_task")
+        hold_next_marker_read(tree)
+        listing = asyncio.ensure_future(call("run_check", step=LINT.name))
+        await asyncio.wait_for(tree.reading.wait(), 5)
+        listing.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await listing
+        tree.gate.set()
+        replies.texts.append((await call("run_check", step=LINT.name)).text)
+        return "completed"
+
+    return Played(script, replies)
+
+
+async def test_a_run_check_cancelled_while_listing_steps_leaves_no_open_call_for_its_retry() -> (
+    None
+):
+    tree = build_gated_marked_tree()
+    stream = (build_lint_start("check-1"), build_lint_start("check-2"))
+
+    ran = await run_script(tree, Steps(*[True] * 9), cancel_listing_then_check(tree), stream=stream)
+
+    assert ran.replies.texts[0].startswith("Lint: passed")
     [entry] = ran.window.entries
     assert (entry.call_id, entry.number) == ("check-2", 1)
     assert entry.run is not None
