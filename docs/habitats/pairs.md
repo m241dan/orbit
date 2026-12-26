@@ -401,7 +401,8 @@ stay held until both have parked again, when the check runs again.
 
 A passing check makes the pair `ready`, then `landing` (`PairChanged` each time): the provider's
 work is brought back onto its tree and lands as work waiting for merges does, rechecked after a
-rebase; once it has, the consumer's lands the same way. If the consumer's base moved since its
+rebase with a copy of Orbit's spec folder built from the new base bound (see
+[A run's mounts](mounts.md#making-them)); once it has, the consumer's lands the same way. If the consumer's base moved since its
 work parked, as when an unpaired task landed in its workspace meanwhile, its work is first moved
 onto the base and parked again there (`WorkLane.rebase_parked`), and the pair goes back to
 `integrating` for the check to run again before it lands. When both have landed, the pair is

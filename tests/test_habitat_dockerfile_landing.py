@@ -40,6 +40,7 @@ from tests.agent_fakes import (
     FakeHalt,
     FakeStore,
     FakeTree,
+    RecheckBinds,
     Steps,
     beside_for,
     checking,
@@ -435,7 +436,7 @@ async def land_alone_over_refused_work(steps: Steps) -> tuple[Published, Landed]
     tree.changed = {FakeTree.base: [HABITAT_DOCKERFILE, "src/a.py"], "c0": ["src/a.py"]}
     verifier = verifier_of(verified(steps), tasks, seen)
     verifier.images = local_step_images()
-    lander = Lander(tree, verifier, seen, refuse_the_dockerfile)
+    lander = Lander(tree, verifier, seen, refuse_the_dockerfile, RecheckBinds())
     return seen, await lander.land(fix, "Fix the crash", ROOT, "c0", [("waiting", ())])
 
 

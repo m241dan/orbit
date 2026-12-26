@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import CoderTree, TreeFailed
 from orbit.agent.application.run_mounts import MountSite, RunMounts, RunPlace
+from orbit.agent.domain.containers import BindMount
 from orbit.agent.domain.mounts import (
     NO_HANDED,
     Handed,
@@ -19,6 +20,8 @@ from orbit.agent.domain.proofs import StoredProof, find_spec_folder
 from orbit.agent.domain.roles import Workspace
 from orbit.agent.domain.spec_folder import build_spec_copy, is_spec_path
 from orbit.protocol.habitats import NOT_A_REPOSITORY, word_work_refusal
+
+LANDED_WORKSPACE: Workspace = "worktree"
 
 
 @dataclass(frozen=True)
@@ -61,6 +64,21 @@ async def enter_review_place(
     chosen = choose_mounts(kind, commit, mounts.workspace_id, "other-run", handed)
     async with mounts.materialize(chosen, site, False) as place:
         yield place
+
+
+@asynccontextmanager
+async def enter_recheck_binds(
+    desk: AgentDesk, task: RunTask, checkout: str
+) -> AsyncIterator[tuple[BindMount, ...]]:
+    """The binds a recheck of ``task``'s work in the coder's checkout at ``checkout`` gives its
+    steps: the contract's, and those of Orbit's copy of the spec folder, built from the base as it
+    is now and dropped on the way out. Raises :class:`TreeFailed` as :func:`place_for` does."""
+    mounts, site = _find_run_home(desk)
+    commit = await site.tree.base_commit()
+    handed = await _read_handed(site, desk.agents.spec_folder, LANDED_WORKSPACE, commit, task)
+    chosen = choose_mounts(LANDED_WORKSPACE, commit, mounts.workspace_id, "other-run", handed)
+    async with mounts.enter_check_binds(chosen, checkout, site.publish) as binds:
+        yield binds
 
 
 async def _read_handed(

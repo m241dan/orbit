@@ -13,6 +13,7 @@ from collections.abc import (
     Mapping,
     Sequence,
 )
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, fields, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast, get_args
@@ -100,6 +101,7 @@ from orbit.agent.domain.autopilot import NO_AUTO, AutoState
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.checks import ConfiguredChecks, Setup
 from orbit.agent.domain.commits import Commit
+from orbit.agent.domain.containers import BindMount
 from orbit.agent.domain.finding_list import Landing, collect_landings
 from orbit.agent.domain.habitat_proofs import PROOFS_KEPT, HabitatProof
 from orbit.agent.domain.habitats import ROOT_DOCKERFILES, HabitatRecord
@@ -577,6 +579,24 @@ class ScriptedLauncher:
 
 def step_outcome(passed: bool, output: str) -> StepOutcome:
     return StepPassed(output) if passed else StepFailed(output)
+
+
+class RecheckBinds:
+    """Binds for a landing's rechecks that are only noted: the checkout each recheck is for in
+    :attr:`entered`, and again in :attr:`left` once it ends."""
+
+    def __init__(self, binds: tuple[BindMount, ...] = ()) -> None:
+        self.binds = binds
+        self.entered: list[str] = []
+        self.left: list[str] = []
+
+    @asynccontextmanager
+    async def __call__(self, checkout: str) -> AsyncIterator[tuple[BindMount, ...]]:
+        self.entered.append(checkout)
+        try:
+            yield self.binds
+        finally:
+            self.left.append(checkout)
 
 
 class Steps:
@@ -1218,7 +1238,8 @@ def _commit_number(commit: str) -> int:
 class FakeTree:
     """A coder tree that records what it's asked to do in its lists and merges as scripted;
     ``failures`` maps a method's name to what its next call raises. For a commit they don't name,
-    ``changed`` gives ``changes`` and ``tracked`` the base's files."""
+    ``changed`` gives ``changes`` and ``tracked`` the base's files. Each rebase moves the base to
+    the next of :attr:`rebased_bases`, while there are any."""
 
     path = "/work/coder"
     branch = "orbit/coder"
@@ -1237,6 +1258,7 @@ class FakeTree:
         self.untracked_sets: list[frozenset[str]] = []
         self.ignored: list[set[str]] = []
         self.merges = list(merges)
+        self.rebased_bases: list[str] = []
         self.notes = list(leftovers)
         self.broken = broken
         self.prepared: list[bool] = []
@@ -1281,7 +1303,10 @@ class FakeTree:
         return True
 
     async def integrate(self) -> Merge:
-        return self.merges.pop(0) if self.merges else Merge("merged")
+        merge = self.merges.pop(0) if self.merges else Merge("merged")
+        if merge.result == "rebased" and self.rebased_bases:
+            self.base = self.rebased_bases.pop(0)
+        return merge
 
     async def land(self, path: str, commit: str) -> Merge:
         self.landed.append((path, commit))

@@ -25,6 +25,7 @@ from orbit.agent.domain.mounts import (
     MountPaths,
     SpecMount,
     UploadsMount,
+    find_check_binds,
     place_mounts,
 )
 from orbit.agent.domain.pairs import Contract
@@ -118,7 +119,9 @@ class RunMounts:
                 else await stack.enter_async_context(self._enter_workroom(site.publish))
             )
             contract = await self._write_contract_for(mounts)
-            spec = await stack.enter_async_context(self._enter_spec(mounts, checkouts, site))
+            spec = await stack.enter_async_context(
+                self._enter_spec(mounts, checkouts, site.publish)
+            )
             paths = MountPaths(checkouts, self._mirror, uploads, workroom, contract, spec)
             place = place_mounts(mounts, paths)
             root = checkouts[0] if workroom is None else workroom
@@ -149,8 +152,20 @@ class RunMounts:
         return None if contract is None else await self._write_contract(contract.contract)
 
     @asynccontextmanager
+    async def enter_check_binds(
+        self, mounts: Sequence[Mount], checkout: str, publish: Publish
+    ) -> AsyncIterator[tuple[BindMount, ...]]:
+        """The binds the checks over the checkout at ``checkout`` take of ``mounts``: the contract's
+        and Orbit's copy of the spec folder's, the copy made afresh and dropped on the way out.
+        Raises as :meth:`materialize` does; a failure to drop the copy is published."""
+        contract = await self._write_contract_for(mounts)
+        async with self._enter_spec(mounts, (checkout,), publish) as spec:
+            paths = MountPaths((checkout,), self._mirror, None, None, contract, spec)
+            yield find_check_binds(place_mounts(mounts, paths).binds)
+
+    @asynccontextmanager
     async def _enter_spec(
-        self, mounts: Sequence[Mount], checkouts: tuple[str, ...], site: MountSite
+        self, mounts: Sequence[Mount], checkouts: tuple[str, ...], publish: Publish
     ) -> AsyncIterator[str | None]:
         spec = next((mount for mount in mounts if isinstance(mount, SpecMount)), None)
         if spec is None:
@@ -163,7 +178,7 @@ class RunMounts:
             await self._spec_copies.seat(checkouts[0], spec.folder)
             yield path
         finally:
-            await waited_out(self._drop(path, site.publish))
+            await waited_out(self._drop(path, publish))
 
     @asynccontextmanager
     async def _enter(self, mount: CheckoutMount, site: MountSite, keep: bool) -> AsyncIterator[str]:

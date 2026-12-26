@@ -104,7 +104,8 @@ Every run with a writable checkout, but for the `prover`'s and the `experimenter
 copies, gets Orbit's copy of the spec folder mounted read-only over the folder in its checkout,
 when the commit it starts from has the folder or its task carries proofs: the base's files under
 the folder (`is_spec_path`), with each carried proof's files over them (`build_spec_copy`). Its
-check containers bind it too, so verification, `run_check` and the recheck after a rebase run
-the proofs and the folder's files as Orbit keeps them, whatever the agent left in its checkout.
+check containers bind it too, so verification and `run_check` run the proofs and the folder's
+files as Orbit keeps them, whatever the agent left in its checkout; the recheck after a rebase
+binds a copy built the same way from the base the work was rebased onto.
 A checkout without the folder gets an empty one, which git there ignores, for the copy to sit on
 (see [A run's mounts](../habitats/mounts.md#making-them)).

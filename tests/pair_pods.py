@@ -37,6 +37,7 @@ from tests.habitat_fakes import (
     FakeBuildRuntime,
     FakeCheckouts,
     FakeIdentityStates,
+    FakeSpecCopies,
     PlacedSteps,
     Spawned,
 )
@@ -121,7 +122,11 @@ def pod_side_on(
         habitat_checkouts=HabitatCheckouts(FakeCheckouts(), mirror),
         verification=checking((LINT,), steps),
         mounts=RunMounts(
-            workspace_id, FakeCheckouts(), mirror, find_no_uploads, HandedFiles(write_contract)
+            workspace_id,
+            FakeCheckouts(),
+            mirror,
+            find_no_uploads,
+            HandedFiles(write_contract, FakeSpecCopies()),
         ),
         gateway=GatewayLink(runtime, "orbit", workspace_id),
         containers=TurnContainers(FakeIdentityStates(), slices, ON.bootstrap_image),

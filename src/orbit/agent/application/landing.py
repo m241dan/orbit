@@ -1,4 +1,5 @@
 from collections.abc import Awaitable, Callable, Sequence
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 
 from orbit.agent.application.ports import CoderTree, Merge, SetAside
@@ -33,6 +34,10 @@ PublishMerge = Callable[[TaskMerged], Awaitable[None]]
 
 RefuseChanges = Callable[[LandingChange], str | None]
 """Why a landing that made the change given is refused; none if it may merge."""
+
+EnterCheckBinds = Callable[[str], AbstractAsyncContextManager[tuple[BindMount, ...]]]
+"""The binds a recheck of the work in the checkout given adds to its steps, held while it runs.
+Raises :class:`TreeFailed` when they can't be made."""
 
 
 @dataclass(frozen=True)
@@ -72,21 +77,21 @@ class Lander:
     """:attr:`merged` is set even when the landing is cancelled after the merge, and each piece of
     work that merges is published as merged, those stacked first, in order. Work whose changes
     ``refuse`` refuses doesn't merge, and is set aside. A recheck after a rebase runs its steps
-    with ``binds`` added to the image the habitat stands at."""
+    with the binds ``enter_binds`` makes for it added to the image the habitat stands at."""
 
     def __init__(
         self,
         tree: CoderTree,
         verifier: Verifier | None,
         publish: PublishMerge,
-        refuse: RefuseChanges | None = None,
-        binds: tuple[BindMount, ...] = (),
+        refuse: RefuseChanges | None,
+        enter_binds: EnterCheckBinds,
     ) -> None:
         self._tree = tree
         self._verifier = verifier
         self._publish = publish
         self._refuse = refuse
-        self._binds = binds
+        self._enter_binds = enter_binds
         self.merged: str | None = None
         self.stacked: tuple[str | None, ...] = ()
 
@@ -256,12 +261,13 @@ class Lander:
         verifier = self._verifier
         if verifier is None:
             return None
-        claim = (
-            Claim(StepContext(image=add_step_binds(verifier.images.choose_image(), self._binds)))
-            if self._binds
-            else NO_CLAIM
-        )
-        return convert_missing(await verifier.check(task_id, NotTaken(), root, claim))
+        async with self._enter_binds(root) as binds:
+            claim = (
+                Claim(StepContext(image=add_step_binds(verifier.images.choose_image(), binds)))
+                if binds
+                else NO_CLAIM
+            )
+            return convert_missing(await verifier.check(task_id, NotTaken(), root, claim))
 
 
 def _record_merge(merge: Merge) -> None:

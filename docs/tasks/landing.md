@@ -16,8 +16,10 @@ checkout `<state>/checkouts/<workspace-id>/coder` (see [Where tasks run](worktre
 agent's summary as the subject and the task as the body, and fast-forwards the base to it, so the
 commit appears on your branch and in your checkout (`⇢ Merged into the base branch.`). If you committed to the base in the meantime, the work is
 rebased onto your commits and, if its role is verified, verified again before merging, its step
-containers binding Orbit's copy of the spec folder as the run's did (see
-[A run's mounts](../habitats/mounts.md#making-them)); if that fails, a fresh agent fixes it. Telling whether there's anything to commit runs no external diff
+containers binding a copy of Orbit's spec folder built afresh from the base it was rebased onto,
+with the proofs the task carries, and dropped once the recheck ends (see
+[A run's mounts](../habitats/mounts.md#making-them)); work held back under a merge hold and a
+paired side are rechecked the same way. If that fails, a fresh agent fixes it. Telling whether there's anything to commit runs no external diff
 (`git diff --cached --quiet --no-ext-diff`), so a `diff.external` in your config can neither fail
 the commit nor claim a change.
 

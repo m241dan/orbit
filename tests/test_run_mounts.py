@@ -12,7 +12,12 @@ from orbit.agent.application.ports import (
     SpecCopyFailed,
     TreeFailed,
 )
-from orbit.agent.application.role_workspace import RunTask, enter_review_place, place_for
+from orbit.agent.application.role_workspace import (
+    RunTask,
+    enter_recheck_binds,
+    enter_review_place,
+    place_for,
+)
 from orbit.agent.application.run_mounts import (
     NO_SPEC_COPY_FILES,
     HandedFiles,
@@ -597,3 +602,60 @@ async def test_a_copy_is_written_then_its_folder_seated_in_the_checkout() -> Non
 async def test_without_spec_copies_no_folder_is_seated_either() -> None:
     with pytest.raises(SpecCopyFailed, match="can't write Orbit's copy of the spec folder"):
         await NO_SPEC_COPY_FILES.seat(FakeTree.path, "spec")
+
+
+async def test_a_recheck_binds_a_copy_of_the_base_as_it_is_now_with_the_carried_proofs(
+    habitats: Habitats, repo: Path
+) -> None:
+    async with place_for("worktree", habitats.desk, task=CARRYING) as place:
+        (repo / "spec").mkdir()
+        commit_file(repo, "spec/orbit.toml", "[lint]\n", "Add the spec folder")
+        async with enter_recheck_binds(habitats.desk, CARRYING, place.root) as binds:
+            copy = habitats.checkouts_dir / "spec-copy-2"
+            assert binds == (BindMount(str(copy), f"{place.root}/spec", "read-only"),)
+            assert (copy / "orbit.toml").read_text() == "[lint]\n"
+            assert (copy / "bug-regression" / "test_parse.py").read_text() == SPEC_TEXT
+        assert not copy.exists()
+        assert (habitats.checkouts_dir / "spec-copy-1").exists()
+
+
+async def test_a_rechecks_copy_is_dropped_when_the_recheck_fails(habitats: Habitats) -> None:
+    async with place_for("worktree", habitats.desk, task=CARRYING) as place:
+        with pytest.raises(RuntimeError, match="broke"):
+            async with enter_recheck_binds(habitats.desk, CARRYING, place.root):
+                raise RuntimeError("broke")
+        assert not (habitats.checkouts_dir / "spec-copy-2").exists()
+
+
+async def test_a_recheck_of_a_paired_task_binds_its_contract_beside_the_copy(
+    habitats: Habitats,
+) -> None:
+    task = replace(CARRYING, contract=CONTRACT)
+    async with (
+        place_for("worktree", habitats.desk, task=task) as place,
+        enter_recheck_binds(habitats.desk, task, place.root) as binds,
+    ):
+        directory = habitats.contracts / "c1" / "2"
+        copy = habitats.checkouts_dir / "spec-copy-2"
+        assert binds == (
+            BindMount(str(directory), CONTRACT_TARGET, "read-only"),
+            BindMount(str(copy), f"{place.root}/spec", "read-only"),
+        )
+
+
+async def test_a_recheck_with_no_copy_to_mount_makes_and_binds_nothing() -> None:
+    checkouts = FakeCheckouts()
+    faked = Faked(checkouts)
+    task = RunTask(CODER_ROLE)
+    async with enter_recheck_binds(faked.desk, task, FakeTree.path) as binds:
+        assert binds == ()
+    assert checkouts.workrooms == []
+
+
+async def test_a_prover_is_never_given_a_copy_to_recheck_against() -> None:
+    checkouts = FakeCheckouts()
+    faked = Faked(checkouts, spec_copies=FakeSpecCopies())
+    task = RunTask(PROVER, proofs=CARRYING.proofs)
+    async with enter_recheck_binds(faked.desk, task, FakeTree.path) as binds:
+        assert binds == ()
+    assert checkouts.workrooms == []

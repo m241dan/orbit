@@ -1,6 +1,6 @@
 import asyncio
-from collections.abc import Awaitable, Callable, Collection, Sequence
-from contextlib import AbstractAsyncContextManager, nullcontext
+from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Sequence
+from contextlib import AbstractAsyncContextManager, asynccontextmanager, nullcontext
 from dataclasses import dataclass
 from functools import partial
 from typing import Literal
@@ -18,7 +18,7 @@ from orbit.agent.application.outcomes import Outcome, UserStop, ended, run_task_
 from orbit.agent.application.ports import ChecksUnreadable, CoderTree, TreeFailed
 from orbit.agent.application.record_moves import RecordMoves
 from orbit.agent.application.review_lane import ReviewLane
-from orbit.agent.application.role_workspace import RunTask, place_for
+from orbit.agent.application.role_workspace import RunTask, enter_recheck_binds, place_for
 from orbit.agent.application.run_mounts import RunPlace
 from orbit.agent.application.set_runs import SetRuns
 from orbit.agent.application.task_trace import TaskTracing
@@ -34,6 +34,7 @@ from orbit.agent.domain.checks import (
     word_unreadable,
 )
 from orbit.agent.domain.commits import commit_message, has_commit_of_any
+from orbit.agent.domain.containers import BindMount
 from orbit.agent.domain.contract_changes import ESCALATED_REASON, word_fix_withheld
 from orbit.agent.domain.endings import (
     STOPPED_BY_YOU,
@@ -43,7 +44,6 @@ from orbit.agent.domain.endings import (
 )
 from orbit.agent.domain.habitat_waits import HabitatWait
 from orbit.agent.domain.merge_holds import holding_sets
-from orbit.agent.domain.mounts import find_check_binds
 from orbit.agent.domain.pair_integration import (
     LANDING_CONFLICT,
     LANDING_GONE,
@@ -459,10 +459,14 @@ class WorkLane:
             self._head_at_start.pop(task_id, None)
 
     async def _find_run_task(self, task_id: str) -> RunTask:
-        pairing = await self._desk.pairs.find_pairing(task_id)
+        return await self._collect_run_task((self._board.get(task_id),))
+
+    async def _collect_run_task(self, states: Sequence[TaskState]) -> RunTask:
+        last = states[-1]
+        pairing = await self._desk.pairs.find_pairing(last.id)
         contract = None if pairing is None else pairing.contract
-        proofs = await self._desk.carried_proofs(task_id)
-        return RunTask(self._board.get(task_id).task.role, contract, proofs)
+        proofs = [proof for state in states for proof in await self._desk.carried_proofs(state.id)]
+        return RunTask(last.task.role, contract, tuple(proofs))
 
     def _has_wait(self, task_id: str) -> bool:
         return self._waits.has_wait(task_id)
@@ -534,7 +538,7 @@ class WorkLane:
             self._recheck(state),
             self._publish_noting,
             self._refuse_changes(),
-            find_check_binds(place.binds),
+            partial(self._enter_recheck_binds, (state,)),
         )
         landing = await self._land_reloading_checks(
             tree, lambda: self._merge(task_id, lander, message, place.root)
@@ -543,6 +547,14 @@ class WorkLane:
             return _fail_rebased(landing.failure)
         self._landed_fix(state, landing)
         return outcome
+
+    @asynccontextmanager
+    async def _enter_recheck_binds(
+        self, states: Sequence[TaskState], checkout: str
+    ) -> AsyncIterator[tuple[BindMount, ...]]:
+        task = await self._collect_run_task(states)
+        async with enter_recheck_binds(self._desk, task, checkout) as binds:
+            yield binds
 
     def _refuse_changes(self) -> RefuseChanges | None:
         return None if self._habitats is None else self._habitats.refuse_changes
@@ -689,7 +701,13 @@ class WorkLane:
 
     async def _merge_stacked(self, tree: CoderTree, waiting: Sequence[_Landable]) -> Landing:
         last = waiting[-1].state
-        lander = Lander(tree, self._recheck(last), self._publish_noting, self._refuse_changes())
+        lander = Lander(
+            tree,
+            self._recheck(last),
+            self._publish_noting,
+            self._refuse_changes(),
+            partial(self._enter_recheck_binds, tuple(each.state for each in waiting)),
+        )
         stacked = [_describe_stacked(each) for each in waiting]
         try:
             return await lander.land_stacked(await tree.prepare(True), stacked)
