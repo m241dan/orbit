@@ -13,7 +13,8 @@ covers:
 
 When a write to the store fails, whether the event log, the session record (taking its lock on
 the first save included), the super review count, the turns' usage, the record moves, the merge
-holds, the schedules' last-fired times or a confirmed finding proof, orbit halts the session instead of carrying on with work it can't record: the running
+holds, the schedules' last-fired times, a confirmed finding proof or the task filed to fix its
+finding, orbit halts the session instead of carrying on with work it can't record: the running
 agents, the planner's turn, the reviews and the sets' runs are cancelled, and
 every command the halted workspace handles but `ResumeStorage`, a frontend's "Try again", is
 refused with `storage_failed` and the same explanation. A connection's first `Attach` to that
@@ -24,7 +25,9 @@ plane handles itself, `AddWorkspace`, `RemoveWorkspace`, `Watch`, `ListDirectory
 the halt. Nothing more is written to `orbit.db` until storage is resumed (see
 [Recovering unsaved events](recovering.md)). A finding proof that failed to save isn't retried:
 its prover is told so, its finding stays `pending`, and the prover may attach the proof again (see
-[Provers](../reviews/provers.md#attaching-a-proof)).
+[Provers](../reviews/provers.md#attaching-a-proof)). A proof that couldn't be given the task
+filed to fix its finding isn't either: the task stays filed, carrying no proof (see
+[Finding proofs](../reviews/proofs.md#carried-by-the-fix-task)).
 
 ## The explanation
 

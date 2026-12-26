@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from functools import partial
 
 from orbit.agent.application.autopilot import Autopilot, AutopilotParts
+from orbit.agent.application.carried_proofs import collect_carried_proofs
 from orbit.agent.application.check_slots import BACKGROUND, CheckSeat, CheckSlots
 from orbit.agent.application.closing import close_all
 from orbit.agent.application.coder_slots import CoderSeat, CoderSlots
@@ -12,7 +13,7 @@ from orbit.agent.application.connection import Connections, Place, SessionConnec
 from orbit.agent.application.container_memory import UNLIMITED, ContainerWaits
 from orbit.agent.application.container_steps import ContainerSite, StepImages
 from orbit.agent.application.conversation_seats import ConversationSeats
-from orbit.agent.application.desk import AgentDesk, Agents
+from orbit.agent.application.desk import AgentDesk, Agents, DeskWorkspace
 from orbit.agent.application.egress_refusals import RunAddresses
 from orbit.agent.application.finding_list import build_finding_list_tools
 from orbit.agent.application.habitat_builder import (
@@ -146,6 +147,7 @@ from orbit.agent.domain.pair_proposals import (
     find_side_habitat,
 )
 from orbit.agent.domain.pairs import Contract
+from orbit.agent.domain.proofs import StoredProof
 from orbit.agent.domain.refusals import STOPPING, Refused
 from orbit.agent.domain.reviews import ReviewPlanner
 from orbit.agent.domain.role_lanes import (
@@ -595,8 +597,8 @@ class WorkspaceHost:
             parts.agents,
             self._publish_agents,
             parts.telemetry,
-            parts.workspace_id,
             self._tool_calls,
+            workspace=DeskWorkspace(parts.workspace_id, self._read_carried_proofs),
         )
         desk.run_site = self._run_site
         desk.session = lambda: self._keeper.id
@@ -609,6 +611,10 @@ class WorkspaceHost:
         desk.pairs = self._pairs
         self._events.find_agent = desk.describe
         return desk
+
+    async def _read_carried_proofs(self, task_id: str) -> tuple[StoredProof, ...]:
+        find = self._board.find
+        return await collect_carried_proofs(self._store, self._keeper.id, find, task_id)
 
     def _make_workspace_pairs(self, workspace_id: str) -> WorkspacePairs:
         return WorkspacePairs(

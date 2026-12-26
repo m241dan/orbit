@@ -1,4 +1,4 @@
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from typing import assert_never
 
@@ -19,7 +19,7 @@ from orbit.agent.application.storage_halt import Halting
 from orbit.agent.application.verifier import convert_to_failure, first_failure, retry_kills
 from orbit.agent.domain.checks import setup_step
 from orbit.agent.domain.containers import MountMode
-from orbit.agent.domain.proofs import Proof, find_spec_folder
+from orbit.agent.domain.proofs import Proof, find_filed_proofs, find_spec_folder
 from orbit.agent.domain.proving import (
     MAX_PROOF_BYTES,
     TEST_RUNS,
@@ -235,3 +235,17 @@ class ProofRuns:
             site.halt.fail(FailedWrite.PROOFS, error)
             return False
         return True
+
+    async def give_task(self, review: str, findings: Collection[str], task_id: str) -> None:
+        """Give the stored proofs of ``findings``, proven in batch ``review``, the task
+        ``task_id`` filed to fix them, halting the session when the store fails; nothing is
+        written while it's halted."""
+        site = self._site
+        if not findings or site.halt.halted:
+            return
+        try:
+            stored = await site.store.list_proofs(site.session_id())
+            for filed in find_filed_proofs(stored, review, findings):
+                await site.store.set_proof_task(filed.id, task_id)
+        except StoreFailed as error:
+            site.halt.fail(FailedWrite.PROOFS, error)

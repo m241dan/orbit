@@ -17,7 +17,9 @@ With no task checks configured, it runs them all the same, and their work lands 
 [Verification steps](../verification/steps.md#without-task-checks)). The agent is told only who it
 is (`agent-1`, `agent-2`, …) and to fetch its task:
 
-1. It calls orbit's `get_task` tool and gets the task's prompt.
+1. It calls orbit's `get_task` tool and gets the task's prompt, followed, for a task filed to fix
+   a proven finding or a fallback fix of one, by the proofs it carries (see
+   [Finding proofs](../reviews/proofs.md#carried-by-the-fix-task)).
 2. When it thinks it's done, it calls `complete_task` with a one-line summary. Orbit runs the
    verification steps while that call waits, and replies with the result.
 3. If a step failed, the reply quotes the start and end of its output and asks the same agent to

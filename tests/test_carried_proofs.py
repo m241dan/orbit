@@ -1,0 +1,251 @@
+from dataclasses import replace
+from datetime import UTC, datetime
+from typing import Any
+
+from orbit.agent.application.carried_proofs import collect_carried_proofs
+from orbit.agent.application.habitat_builder import HabitatCheckouts
+from orbit.agent.application.workspace_host import WorkspaceHost
+from orbit.agent.domain.proofs import Proof, StoredProof
+from orbit.agent.domain.reviews import (
+    BatchSnapshot,
+    CommitReview,
+    Finding,
+    LaneSnapshot,
+    PlannerSnapshot,
+    ReviewGroup,
+    ReviewJob,
+)
+from orbit.agent.domain.triggers import Trigger
+from orbit.protocol import (
+    CODER,
+    OTHER_KIND,
+    PROVER,
+    REVIEWER,
+    ActivateSession,
+    RunTasks,
+    TaskSpec,
+    TaskState,
+    TurnEndReason,
+)
+from orbit.tracing import SpanEventName, use_span
+from tests.agent_fakes import (
+    ROLES,
+    TRIGGERS,
+    Call,
+    FakeStore,
+    Ticks,
+    board_of,
+    build_host,
+    build_lens,
+    claims_done,
+    halt_of,
+    send,
+)
+from tests.habitat_fakes import EventSpan, FakeCheckouts
+from tests.habitat_path import LOCAL_MIRROR
+from tests.merge_hold_helpers import LandingTree
+from tests.session_builders import opened, saved, store_with
+from tests.waiting import eventually
+
+BUGS = "bugs-reviewer"
+SESSION = "auth"
+ROLES_PROVING = {**ROLES, BUGS: build_lens(blocking=True).model_copy(update={"provable": True})}
+MERGE = Trigger(
+    on="reviews_finished", role=REVIEWER, prompt="{title}\n\n{findings}", when={"findings": "some"}
+)
+TRIGGERS_MERGING = {
+    **TRIGGERS,
+    **{
+        name: TRIGGERS[name].model_copy(update={"enabled": False})
+        for name in ("review", "merge-pass")
+    },
+    "merge": MERGE,
+}
+
+TEST_FILE = "spec/bug-regression/test_parse.py"
+PROOF = Proof(
+    session_id=SESSION,
+    review="batch-1",
+    finding="F1",
+    commit="c1",
+    kind="test",
+    files={TEST_FILE: "def test_parse():\n    assert parse('') == 3\n"},
+    command=("uv", "run", "pytest", TEST_FILE),
+    place=None,
+    note="the hidden note",
+    output="the hidden output",
+    at=datetime(2026, 3, 14, tzinfo=UTC),
+)
+CARRIED = (
+    "This task carries proofs that must pass before it lands; Orbit runs them and they're"
+    f" read-only:\n- F1 (test): {TEST_FILE}, run with uv run pytest {TEST_FILE}"
+)
+
+JOB = ReviewJob(commits=("c1",), round=0, kind=CommitReview(reviewed=("1",)))
+PROVEN = Finding(
+    id="F1",
+    role=BUGS,
+    title="Crash on empty input",
+    body="Why.",
+    severity="normal",
+    kind=OTHER_KIND,
+    reported_in="2",
+    proof="proven",
+    prover="3",
+)
+UNPROVEN = replace(PROVEN, id="F2", title="Slow on big input", proof="unproven", prover=None)
+
+
+def merging_tasks() -> tuple[TaskState, ...]:
+    done = TaskState(id="1", task=TaskSpec(prompt="Make it faster."), status="completed")
+    lens = TaskState(
+        id="2",
+        task=TaskSpec(prompt=f"Look at c1 as {BUGS}.", role=BUGS),
+        status="completed",
+        origin="bugs",
+        queued_as="review",
+    )
+    proving = TaskState(
+        id="3",
+        task=TaskSpec(prompt="Prove finding F1 of the review of commit c1", role=PROVER),
+        status="completed",
+        origin="prove",
+        queued_as="review",
+    )
+    return done, lens, proving
+
+
+MERGING_LANE = LaneSnapshot(
+    planner=PlannerSnapshot(next_batch=2, batches={"batch-1": BatchSnapshot(round=1, cap=5)}),
+    jobs={"2": JOB, "3": JOB},
+    batches={"2": "batch-1", "3": "batch-1"},
+    groups={
+        "batch-1": ReviewGroup(
+            JOB,
+            lenses=("2",),
+            ended=("2",),
+            findings=(PROVEN, UNPROVEN),
+            stage="merging",
+            provers=("3",),
+        )
+    },
+)
+
+
+def noting(briefs: dict[str, str]) -> Any:
+    """An agent noting its brief under its prompt's first line, then giving up."""
+
+    async def note(call: Call) -> TurnEndReason:
+        brief = (await call("get_task")).text
+        briefs[brief.split("\n")[0]] = brief
+        await call("give_up", reason="Only looking.")
+        return "completed"
+
+    return note
+
+
+async def files_both(call: Call) -> TurnEndReason:
+    await call("get_task")
+    await call("suggest_task", title="Fix the crash", prompt="Fix it.", findings=["F1", "F2"])
+    await call("complete_task", summary="1 task from 2 findings")
+    return "completed"
+
+
+def merging_session(store: FakeStore, briefs: dict[str, str]) -> WorkspaceHost:
+    store.saved = [saved(SESSION, *merging_tasks(), reviews=MERGING_LANE)]
+    session, _ = build_host(
+        noting(briefs),
+        reviewers=[files_both, claims_done],
+        tree=LandingTree(),
+        review=True,
+        roles=ROLES_PROVING,
+        triggers=TRIGGERS_MERGING,
+        habitat_checkouts=HabitatCheckouts(FakeCheckouts(), LOCAL_MIRROR),
+        parts={"store": store, "clock": Ticks(), "new_id": lambda: "session-1"},
+    )
+    return session
+
+
+def tasks_of(store: FakeStore) -> list[tuple[str, str | None]]:
+    return [(proof.finding, proof.task) for proof in store.finding_proofs.values()]
+
+
+async def test_a_merge_pass_filing_proven_and_unproven_findings_gives_the_proof_its_task() -> None:
+    store, briefs = FakeStore(), dict[str, str]()
+    await store.save_proof(PROOF)
+    await store.save_proof(replace(PROOF, finding="F2", state="retired"))
+    await store.save_proof(replace(PROOF, review="batch-0"))
+    session = merging_session(store, briefs)
+    await opened(session, ActivateSession(session=SESSION))
+    await send(session, RunTasks())
+    await eventually(lambda: "Fix the crash" in briefs)
+    await session.close()
+
+    assert tasks_of(store) == [("F1", "5"), ("F2", None), ("F1", None)]
+    assert board_of(session).get("5").task.role == CODER
+    assert briefs["Fix the crash"].startswith(f"Fix the crash\n\nFix it.\n\n{CARRIED}\n\n")
+    assert "hidden" not in briefs["Fix the crash"]
+
+
+async def test_a_store_failing_to_give_the_proof_its_task_halts_the_session_and_files_it() -> None:
+    store, briefs = FakeStore(), dict[str, str]()
+    await store.save_proof(PROOF)
+    store.proof_task_failure = "disk full"
+    session = merging_session(store, briefs)
+    await opened(session, ActivateSession(session=SESSION))
+    await send(session, RunTasks())
+    await eventually(lambda: halt_of(session).halted)
+    await session.close()
+
+    assert tasks_of(store) == [("F1", None)]
+    assert board_of(session).get("5").task.prompt == "Fix the crash\n\nFix it."
+
+
+def chained_tasks() -> tuple[TaskState, ...]:
+    return (
+        TaskState(id="5", task=TaskSpec(prompt="Fix the crash."), status="error"),
+        TaskState(id="6", task=TaskSpec(prompt="Fix the crash again."), fixes="5"),
+        TaskState(id="7", task=TaskSpec(prompt="Add a flag.")),
+    )
+
+
+async def test_a_fallback_fix_carries_the_proofs_of_the_task_it_fixes_and_others_none() -> None:
+    store, briefs = store_with(saved(SESSION, *chained_tasks())), dict[str, str]()
+    await store.save_proof(replace(PROOF, task="5"))
+    session, _ = build_host(
+        *[noting(briefs)] * 3,
+        tree=LandingTree(),
+        parts={"store": store, "clock": Ticks(), "new_id": lambda: "session-1"},
+    )
+    await opened(session, ActivateSession(session=SESSION))
+    await send(session, RunTasks())
+    await eventually(lambda: len(briefs) == 3)
+    await session.close()
+
+    assert briefs["Fix the crash."].startswith(f"Fix the crash.\n\n{CARRIED}\n\n")
+    assert briefs["Fix the crash again."].startswith(f"Fix the crash again.\n\n{CARRIED}\n\n")
+    assert "carries proofs" not in briefs["Add a flag."]
+
+
+async def test_proofs_that_cant_be_read_are_none_and_recorded_on_the_span() -> None:
+    store = FakeStore()
+    await store.save_proof(replace(PROOF, task="5"))
+    store.proof_task_read_failure = "database is locked"
+    tasks = {state.id: state for state in chained_tasks()}
+
+    with use_span(EventSpan("request")) as span:
+        carried = await collect_carried_proofs(store, SESSION, tasks.get, "6")
+
+    assert carried == ()
+    assert span.events == [(SpanEventName.PROOFS_UNREAD, {"error": "database is locked"})]
+
+
+async def test_the_proofs_carried_are_those_of_the_task_and_the_tasks_it_fixes() -> None:
+    store = FakeStore()
+    await store.save_proof(replace(PROOF, task="5"))
+    await store.save_proof(replace(PROOF, task="7"))
+    tasks = {state.id: state for state in chained_tasks()}
+
+    carried = await collect_carried_proofs(store, SESSION, tasks.get, "6")
+
+    assert carried == (StoredProof(id=1, proof=replace(PROOF, task="5")),)

@@ -602,6 +602,18 @@ class WorkspaceStore:
         function = self._bind(sqlite_proofs.set_state)
         return await self._run(message, function, proof_id, state, write=True)
 
+    async def set_proof_task(self, proof_id: int, task_id: str) -> bool:
+        message = f"Couldn't give the finding proof {proof_id} its task in"
+        function = self._bind(sqlite_proofs.set_task)
+        return await self._run(message, function, proof_id, task_id, write=True)
+
+    async def list_task_proofs(
+        self, session_id: str, task_ids: Collection[str]
+    ) -> list[StoredProof]:
+        message = f"Couldn't list the finding proofs of the session {session_id}'s tasks in"
+        function = self._bind(sqlite_proofs.list_task_proofs)
+        return await self._run(message, function, session_id, task_ids)
+
     def _bind[*A, T](
         self, function: Callable[[sqlite3.Connection, str, *A], T]
     ) -> Callable[[*A], T]:

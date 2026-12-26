@@ -38,7 +38,9 @@ After `fix_attempts` in-session fixes (default 5, set in `.orbit/config.toml`), 
 exited, the task **falls back**: it is marked ❗ and a fix task is inserted right after it, indented
 under it with its own id (task 131 under task 128), with the same model, workspace level and web access, for a
 fresh agent. An agent that stops after being asked for a fix without changing anything isn't
-verified again; its task falls back straight away.
+verified again; its task falls back straight away. A fix task carries the proofs of every task up
+its chain, as the task it fixes did (see
+[Finding proofs](../reviews/proofs.md#carried-by-the-fix-task)).
 
 A task's chain of fallbacks gets up to `fallback_fixes` per step (default 3, also set in
 `.orbit/config.toml`); once a step has used them, orbit reports the failure and moves on to the

@@ -563,7 +563,8 @@ class AgentRun:
         await self._run_window.take_baseline()
         steps = [step.name for step in self._visible_steps()]
         pairing = self._desk.find_pairing(self.agent.id)
-        return Reply(self._work.get_task(steps, self.role.runs_checks, pairing))
+        carried = tuple(stored.proof for stored in await self._desk.carried_proofs(self._task_id))
+        return Reply(self._work.get_task(steps, self.role.runs_checks, pairing, carried))
 
     async def _complete_task(self, arguments: dict[str, Any]) -> Reply:
         """The answer to a ``complete_task`` call; the claim is verified even if the agent

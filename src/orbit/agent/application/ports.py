@@ -1173,6 +1173,20 @@ class SessionStore(EventLog, Protocol):
         it can't."""
         ...
 
+    async def set_proof_task(self, proof_id: int, task_id: str) -> bool:
+        """Give the workspace's proof ``proof_id`` the task ``task_id``, filed to fix its finding;
+        returns whether the workspace had it. Raises :class:`StoreFailed`, a
+        :class:`StorageFailed` when the database failed, when it can't."""
+        ...
+
+    async def list_task_proofs(
+        self, session_id: str, task_ids: Collection[str]
+    ) -> list[StoredProof]:
+        """The workspace's proofs of the session ``session_id`` whose task is one of
+        ``task_ids``, confirmed or landed, oldest first. Raises :class:`ReadFailed` when they
+        can't be read or one isn't a valid proof."""
+        ...
+
 
 class UsageLedger(Protocol):
     async def record(self, row: UsageRow) -> None:

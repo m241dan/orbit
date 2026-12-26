@@ -11,7 +11,7 @@ from orbit.agent.domain.tools import FETCH_PAGE
 from orbit.execution import ignore_awaited
 from orbit.protocol import CODER, Settings
 from orbit.tracing import AttributeKey, SpanEventName, use_span
-from tests.agent_fakes import agents_for
+from tests.agent_fakes import agents_for, serve_workspace
 from tests.telemetry_helpers import Traced
 
 PAGE = FetchedPage("https://example.com/", "# Hello", 7, cut=False)
@@ -98,7 +98,7 @@ async def test_a_call_without_a_task_is_recorded_without_one() -> None:
 
 def desk_fetching(tmp_path: Path, pages: PageFetching) -> AgentDesk:
     agents, _ = agents_for(root=str(tmp_path), pages=pages)
-    return AgentDesk(agents, ignore_awaited)
+    return AgentDesk(agents, ignore_awaited, workspace=serve_workspace())
 
 
 async def test_the_desk_answers_fetch_page_recording_the_agents_task(tmp_path: Path) -> None:

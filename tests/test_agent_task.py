@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from datetime import UTC, datetime
 
 import pytest
 
@@ -23,6 +24,7 @@ from orbit.agent.domain.agent_task import (
     word_unknown_step,
 )
 from orbit.agent.domain.habitat_proposals import ProposalLanded, ProposalLandedUnsaved
+from orbit.agent.domain.proofs import Proof
 from orbit.agent.domain.verification import VerificationStep
 from orbit.execution import ignore_change
 from orbit.protocol import AgentExitReason, TaskSpec
@@ -679,3 +681,35 @@ def test_orbit_leaves_work_it_verifies_as_it_is() -> None:
 def test_contract_revisions_must_be_at_least_one() -> None:
     with pytest.raises(ValueError, match="at least 1"):
         Limits(contract_revisions=0)
+
+
+CARRIED = Proof(
+    session_id="s1",
+    review="batch-1",
+    finding="F1",
+    commit="c1",
+    kind="test",
+    files={"spec/bug-regression/test_parse.py": "def test_parse(): ...\n"},
+    command=("pytest", "spec/bug-regression/test_parse.py"),
+    place=None,
+    note="secret note",
+    output="secret output",
+    at=datetime(2026, 3, 14, tzinfo=UTC),
+)
+
+
+def test_a_task_carrying_proofs_lists_them_after_its_prompt_without_note_or_output() -> None:
+    brief = AgentTask(TaskSpec(prompt="Add a flag."), Limits()).get_task(carried=(CARRIED,))
+
+    assert brief.startswith(
+        "Add a flag.\n\nThis task carries proofs that must pass before it lands; Orbit runs them"
+        " and they're read-only:\n- F1 (test): spec/bug-regression/test_parse.py, run with pytest"
+        " spec/bug-regression/test_parse.py\n\n"
+    )
+    assert "secret" not in brief
+
+
+def test_a_task_carrying_no_proofs_gets_the_brief_of_its_prompt() -> None:
+    task = TaskSpec(prompt="Add a flag.")
+
+    assert AgentTask(task, Limits()).get_task(("Lint",), carried=()) == task_brief(task, ("Lint",))

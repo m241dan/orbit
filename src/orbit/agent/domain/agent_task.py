@@ -4,6 +4,7 @@ from typing import Any, Literal, assert_never
 
 from orbit.agent.domain.habitat_proposals import ProposalLanded, ProposalLandedUnsaved
 from orbit.agent.domain.peer_mail import Pairing, word_pair_brief
+from orbit.agent.domain.proofs import Proof, word_carried_proofs
 from orbit.agent.domain.tool_arguments import read_text
 from orbit.agent.domain.tools import (
     ATTACH_PROOF,
@@ -181,6 +182,12 @@ def task_brief(
     return brief
 
 
+def add_carried_proofs(task: TaskSpec, carried: Sequence[Proof]) -> TaskSpec:
+    if not carried:
+        return task
+    return task.model_copy(update={"prompt": f"{task.prompt}\n\n{word_carried_proofs(carried)}"})
+
+
 class AgentTask:
     def __init__(
         self,
@@ -199,12 +206,17 @@ class AgentTask:
         self.summaries: list[str] = []
 
     def get_task(
-        self, steps: Sequence[str] = (), can_check: bool = False, pairing: Pairing | None = None
+        self,
+        steps: Sequence[str] = (),
+        can_check: bool = False,
+        pairing: Pairing | None = None,
+        carried: Sequence[Proof] = (),
     ) -> str:
         if self.phase == "assigned":
             self.phase = "working"
         max_checks = self.limits.max_checks if can_check else 0
-        return task_brief(self.task, steps, max_checks, pairing, self.finish)
+        task = add_carried_proofs(self.task, carried)
+        return task_brief(task, steps, max_checks, pairing, self.finish)
 
     def claim_done(self, summary: str) -> Claim:
         if self.phase != "working":

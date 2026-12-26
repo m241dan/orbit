@@ -127,6 +127,9 @@ span: it goes to log records tied to spans by trace and span id (see
   reach the gate on containers' limits while the runner's capacity can't be found adds an
   `orbit.habitat.capacity_unread` event to the span current, its `error` the runtime's; it then
   starts without waiting (see [Taking turns](../tasks/taking-turns.md#containers-memory-limits)).
+- A `get_task` whose task's carried proofs can't be read adds an `orbit.proofs.unread` event to
+  the span current, its `error` the store's; the task's brief then lists no proofs (see
+  [Finding proofs](../reviews/proofs.md#carried-by-the-fix-task)).
 - Each host the gateway's proxy refuses a run, as the gateway reports it,
   is one span, `orbit.egress.refusal`, starting its own trace, with an `orbit.egress.refused`
   event: the workspace (`orbit.workspace.id`), task (`orbit.task.id`) and role (`orbit.role`) of

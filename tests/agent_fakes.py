@@ -24,7 +24,7 @@ from orbit.agent.application.coder_slots import CoderSeat, CoderSlots
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.container_steps import ContainerSite, StepImages
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
-from orbit.agent.application.desk import AgentDesk, Agents
+from orbit.agent.application.desk import AgentDesk, Agents, DeskWorkspace
 from orbit.agent.application.egress_refusals import RunAddresses
 from orbit.agent.application.gateway_link import GatewayLink
 from orbit.agent.application.habitat_builder import HabitatCheckouts
@@ -107,7 +107,7 @@ from orbit.agent.domain.merge_holds import AnyHold
 from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.page_fetching import FetchedPage
 from orbit.agent.domain.pairs import Contract
-from orbit.agent.domain.proofs import Proof, ProofRecordState, StoredProof
+from orbit.agent.domain.proofs import CARRIED_STATES, Proof, ProofRecordState, StoredProof
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.registries_conf import RegistryPlan
 from orbit.agent.domain.replay import (
@@ -805,6 +805,9 @@ class FakeStore:
         self.holds_failure: str | None = None
         self.holds_load_failure: str | None = None
         self.finding_proof_failure: str | None = None
+        self.proof_task_failure: str | None = None
+        self.proof_task_read_failure: str | None = None
+        self.proofs_read_failure: str | None = None
         self.reports_kept: dict[int, NewReport] = {}
         self.last_report_id = 0
         self.habitat_kept: HabitatRecord | None = None
@@ -1139,7 +1142,7 @@ class FakeStore:
         return None if kept is None else StoredProof(id=proof_id, proof=kept)
 
     async def list_proofs(self, session_id: str) -> list[StoredProof]:
-        await self._read(None)
+        await self._read(self.proofs_read_failure)
         return [
             StoredProof(id=proof_id, proof=kept)
             for proof_id, kept in sorted(self.finding_proofs.items())
@@ -1153,6 +1156,28 @@ class FakeStore:
             return False
         self.finding_proofs[proof_id] = replace(kept, state=state)
         return True
+
+    async def set_proof_task(self, proof_id: int, task_id: str) -> bool:
+        await take_a_while()
+        if self.proof_task_failure is not None:
+            raise StoreFailed(self.proof_task_failure)
+        kept = self.finding_proofs.get(proof_id)
+        if kept is None:
+            return False
+        self.finding_proofs[proof_id] = replace(kept, task=task_id)
+        return True
+
+    async def list_task_proofs(
+        self, session_id: str, task_ids: Collection[str]
+    ) -> list[StoredProof]:
+        await self._read(self.proof_task_read_failure)
+        return [
+            StoredProof(id=proof_id, proof=kept)
+            for proof_id, kept in sorted(self.finding_proofs.items())
+            if kept.session_id == session_id
+            and kept.task in task_ids
+            and kept.state in CARRIED_STATES
+        ]
 
 
 STEP = VerificationStep(name="Unit tests", command=("pytest",))
@@ -1618,6 +1643,15 @@ def work_parts_for(work: WorkLane, tasks: Tasks, desk: AgentDesk, **given: Any) 
     return WorkParts(work, tasks=tasks, desk=desk, **{**made, **given})
 
 
+async def carry_no_proofs(task_id: str) -> tuple[StoredProof, ...]:
+    return ()
+
+
+def serve_workspace(workspace_id: str = "") -> DeskWorkspace:
+    """The workspace ``workspace_id`` for a desk, whose tasks carry no proofs."""
+    return DeskWorkspace(workspace_id, carry_no_proofs)
+
+
 DESK_PARTS = ("telemetry", "tool_calls")
 """The options :func:`build_desk` gives its desk as it's made."""
 
@@ -1637,7 +1671,9 @@ def build_desk(
     in_tree = {**options, **plant_tree(options)}
     given = {**in_tree, **house_agents(WORKSPACE, runtime, checkouts, in_tree)}
     agents, launcher = agents_for(*scripts, **leave_out(given, DESK_OPTIONS))
-    desk = AgentDesk(agents, publish, workspace_id=WORKSPACE, **pick(given, DESK_PARTS))
+    desk = AgentDesk(
+        agents, publish, workspace=serve_workspace(WORKSPACE), **pick(given, DESK_PARTS)
+    )
     desk.habitat_record = given.get("habitat_record") or keep_record(given["tree"])
     desk.run_site = RunSite(runtime, addresses=RunAddresses())
     return desk, launcher

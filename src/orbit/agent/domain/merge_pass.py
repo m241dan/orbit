@@ -148,6 +148,14 @@ def mark_filed(group: ReviewGroup, finding_ids: Sequence[str], task_id: str) -> 
     return replace(group, findings=findings)
 
 
+def list_proven(group: ReviewGroup, finding_ids: Sequence[str]) -> tuple[str, ...]:
+    return tuple(
+        finding.id
+        for finding in group.findings
+        if finding.id in finding_ids and finding.proof == "proven"
+    )
+
+
 def _filing(finding_id: str, finding_ids: Sequence[str]) -> FindingOutcome:
     return "filed" if finding_id == finding_ids[0] else "merged"
 

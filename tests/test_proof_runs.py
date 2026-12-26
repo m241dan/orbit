@@ -392,3 +392,36 @@ async def test_nothing_is_saved_while_the_session_is_halted() -> None:
     proving.halt.failures.append((FailedWrite.EVENT_LOG, "disk full"))
     assert not await proving.runs.keep("batch-3", "F2", confirmed_test())
     assert proving.store.finding_proofs == {}
+
+
+async def test_giving_a_task_marks_only_the_confirmed_proofs_of_the_findings_in_that_review() -> (
+    None
+):
+    proving = Proving(ScriptedSteps())
+    for review, finding in (("batch-3", "F2"), ("batch-3", "F4"), ("batch-2", "F2")):
+        await proving.runs.keep(review, finding, confirmed_test())
+
+    await proving.runs.give_task("batch-3", ("F2",), "9")
+
+    filed = [(p.review, p.finding, p.task) for p in proving.store.finding_proofs.values()]
+    assert filed == [("batch-3", "F2", "9"), ("batch-3", "F4", None), ("batch-2", "F2", None)]
+
+
+async def test_proofs_that_cant_be_listed_for_their_task_halt_the_session() -> None:
+    proving = Proving(ScriptedSteps())
+    await proving.runs.keep("batch-3", "F2", confirmed_test())
+    proving.store.proofs_read_failure = "database is locked"
+
+    await proving.runs.give_task("batch-3", ("F2",), "9")
+
+    assert proving.halt.failures == [(FailedWrite.PROOFS, "database is locked")]
+
+
+async def test_no_proof_is_given_a_task_while_the_session_is_halted() -> None:
+    proving = Proving(ScriptedSteps())
+    await proving.runs.keep("batch-3", "F2", confirmed_test())
+    proving.halt.failures.append((FailedWrite.EVENT_LOG, "disk full"))
+
+    await proving.runs.give_task("batch-3", ("F2",), "9")
+
+    assert [proof.task for proof in proving.store.finding_proofs.values()] == [None]

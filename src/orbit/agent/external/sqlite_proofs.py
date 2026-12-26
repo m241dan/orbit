@@ -1,10 +1,11 @@
 import json
 import sqlite3
+from collections.abc import Collection
 from typing import Any
 
 from pydantic import TypeAdapter, ValidationError
 
-from orbit.agent.domain.proofs import Proof, ProofRecordState, StoredProof
+from orbit.agent.domain.proofs import CARRIED_STATES, Proof, ProofRecordState, StoredProof
 from orbit.agent.external.sqlite_schema import transaction
 from orbit.agent.external.sqlite_usage import stored_time
 
@@ -21,6 +22,7 @@ _COLUMNS = (
     "output",
     "state",
     "at",
+    "task",
 )
 _PROOF = TypeAdapter(Proof)
 
@@ -81,6 +83,32 @@ def set_state(
     return cursor.rowcount > 0
 
 
+def set_task(connection: sqlite3.Connection, workspace: str, proof_id: int, task_id: str) -> bool:
+    with transaction(connection):
+        cursor = connection.execute(
+            "UPDATE finding_proofs SET task = ? WHERE workspace_id = ? AND id = ?",
+            (task_id, workspace, proof_id),
+        )
+    return cursor.rowcount > 0
+
+
+def list_task_proofs(
+    connection: sqlite3.Connection, workspace: str, session_id: str, task_ids: Collection[str]
+) -> list[StoredProof]:
+    """The session ``session_id``'s proofs in the workspace ``workspace`` carried by one of
+    ``task_ids``, oldest first. Raises :class:`UndecodableProof` if a row isn't a valid proof."""
+    tasks = sorted(task_ids)
+    states = sorted(CARRIED_STATES)
+    rows = connection.execute(
+        f"SELECT id, {', '.join(_COLUMNS)} FROM finding_proofs"
+        " WHERE workspace_id = ? AND session_id = ?"
+        f" AND task IN ({', '.join('?' for _ in tasks)})"
+        f" AND state IN ({', '.join('?' for _ in states)}) ORDER BY id",
+        (workspace, session_id, *tasks, *states),
+    ).fetchall()
+    return [_decode(row) for row in rows]
+
+
 def _encode(proof: Proof) -> tuple[str | None, ...]:
     return (
         proof.session_id,
@@ -95,6 +123,7 @@ def _encode(proof: Proof) -> tuple[str | None, ...]:
         proof.output,
         proof.state,
         stored_time(proof.at),
+        proof.task,
     )
 
 

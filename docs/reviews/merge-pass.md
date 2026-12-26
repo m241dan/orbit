@@ -52,7 +52,10 @@ A task a trigger queues on `reviews_finished` is the review's merge pass, and it
 finding its review's lenses reported (see [Findings](findings.md)).
 `suggest_task(title, prompt, findings, severity)` files the findings it names by id, at least one,
 as one task: the first is recorded `filed` and the rest `merged` into it, each with the new task's
-id, and the task's `severity`, `blocking` or `normal` (the default), is kept with it.
+id, and the task's `severity`, `blocking` or `normal` (the default), is kept with it. Each named
+finding that is `proven` gives its stored proof the new task's id, so the task, and any fallback
+fix of it, carries the proof in its brief (see
+[Finding proofs](proofs.md#carried-by-the-fix-task)).
 `dismiss_finding(finding, reason)` dismisses one, with a reason, which is required (`Dismissed
 F2.`).
 

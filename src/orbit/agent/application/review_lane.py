@@ -61,6 +61,7 @@ from orbit.agent.domain.merge_pass import (
     count_outcomes,
     end_task_in,
     find_filed_in,
+    list_proven,
     mark_dismissed,
     mark_filed,
     mark_task_ended,
@@ -656,7 +657,15 @@ class ReviewLane:
         added = await self._tasks.change(add)
         group = self._group_by_batch.get(batch)
         await self._show_findings(() if group is None else (group,))
+        await self._carry_proofs(batch, suggestion.findings, added[0])
         return added
+
+    async def _carry_proofs(self, batch: str, findings: Sequence[str], task_id: str) -> None:
+        proofs = self._hooks.proofs
+        group = self._group_by_batch.get(batch)
+        if proofs is None or group is None:
+            return
+        await proofs.give_task(batch, list_proven(group, findings), task_id)
 
     def _filing(self, filed: BlockingTask | None) -> FindingFiling | None:
         holds = self.holds

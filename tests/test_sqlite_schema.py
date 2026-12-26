@@ -266,6 +266,13 @@ UPGRADES = (
         (0, 0, 0),
     ),
     Upgrade(29, "SELECT count(*) FROM finding_proofs", (0,)),
+    Upgrade(
+        30,
+        "SELECT finding, task FROM finding_proofs",
+        ("F1", None),
+        insert="INSERT INTO finding_proofs VALUES"
+        " (?, 1, 's', 'b', 'F1', 'c', 'test', '{}', '[]', NULL, '', '', 'confirmed', 'then')",
+    ),
 )
 
 

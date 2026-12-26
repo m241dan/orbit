@@ -126,6 +126,53 @@ async def test_setting_the_state_of_a_proof_never_saved_returns_false(stores: St
     assert await stores.store.load_proof(1) is None
 
 
+async def test_a_proof_given_a_task_loads_and_lists_with_it(stores: Stores) -> None:
+    first = await stores.store.save_proof(PROOF)
+    second = await stores.store.save_proof(TEST_PROOF)
+
+    assert await stores.store.set_proof_task(first, "5") is True
+
+    assert await stores.store.list_proofs("s1") == [
+        StoredProof(id=first, proof=replace(PROOF, task="5")),
+        StoredProof(id=second, proof=TEST_PROOF),
+    ]
+
+
+async def test_another_workspace_neither_gives_a_proof_a_task_nor_lists_it(
+    stores: Stores,
+) -> None:
+    proof_id = await stores.store.save_proof(PROOF)
+    await stores.store.set_proof_task(proof_id, "5")
+
+    assert await stores.other.set_proof_task(proof_id, "6") is False
+    assert await stores.other.list_task_proofs("s1", ("5", "6")) == []
+    assert await stores.store.load_proof(proof_id) == StoredProof(
+        id=proof_id, proof=replace(PROOF, task="5")
+    )
+
+
+async def test_giving_a_task_to_a_proof_never_saved_returns_false(stores: Stores) -> None:
+    assert await stores.store.set_proof_task(1, "5") is False
+
+
+async def test_a_tasks_proofs_are_its_sessions_confirmed_and_landed_ones_of_those_tasks(
+    stores: Stores,
+) -> None:
+    store = stores.store
+    confirmed = await store.save_proof(replace(PROOF, task="5"))
+    await store.save_proof(replace(PROOF, task="6"))
+    await store.save_proof(replace(PROOF, task="5", session_id="s2"))
+    await store.save_proof(replace(TEST_PROOF, task="5", state="retired"))
+    await store.save_proof(TEST_PROOF)
+    landed = await store.save_proof(replace(TEST_PROOF, task="7", state="landed"))
+
+    assert await store.list_task_proofs("s1", ("5", "7")) == [
+        StoredProof(id=confirmed, proof=replace(PROOF, task="5")),
+        StoredProof(id=landed, proof=replace(TEST_PROOF, task="7", state="landed")),
+    ]
+    assert await store.list_task_proofs("s1", ()) == []
+
+
 async def test_purging_a_workspace_deletes_its_proofs_and_leaves_anothers(
     open_store: Opener, state: Path, workspace: Path, tmp_path: Path
 ) -> None:
@@ -183,6 +230,8 @@ async def test_a_proof_saved_once_the_store_is_closed_fails_as_storage(
         await view.save_proof(PROOF)
     with pytest.raises(StorageFailed, match="Couldn't set the state of the finding proof 1 in"):
         await view.set_proof_state(1, "landed")
+    with pytest.raises(StorageFailed, match="Couldn't give the finding proof 1 its task in"):
+        await view.set_proof_task(1, "5")
 
 
 async def test_proofs_read_once_the_store_is_closed_fail_as_reads(store: SqliteStore) -> None:
@@ -192,3 +241,7 @@ async def test_proofs_read_once_the_store_is_closed_fail_as_reads(store: SqliteS
         await view.load_proof(1)
     with pytest.raises(ReadFailed, match="Couldn't list the finding proofs of the session s1 in"):
         await view.list_proofs("s1")
+    with pytest.raises(
+        ReadFailed, match="Couldn't list the finding proofs of the session s1's tasks in"
+    ):
+        await view.list_task_proofs("s1", ("5",))

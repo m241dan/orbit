@@ -33,7 +33,7 @@ from orbit.protocol import (
     ToolCallHeld,
 )
 from orbit.tracing import NoSpan, SpanName
-from tests.agent_fakes import FakeHost, agents_for
+from tests.agent_fakes import FakeHost, agents_for, serve_workspace
 from tests.mcp_fakes import FakeConnector, read_text
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually, pause_for
@@ -81,7 +81,7 @@ def desk_with(host: AgentHost, connector: McpConnector, folder: Path, **options:
     }
     proxying = McpProxying(servers, connector, EnvironmentCredentials({}), str(folder))
     made, _ = agents_for(root="/work/root", roles=ROLES, mcp=proxying)
-    return AgentDesk(replace(made, host=host), Recorded(), **options)
+    return AgentDesk(replace(made, host=host), Recorded(), workspace=serve_workspace(), **options)
 
 
 @asynccontextmanager
@@ -131,7 +131,12 @@ async def test_a_call_held_for_approval_reaches_the_stand_in_only_once_allowed(
     assert mcp is not None
     github = mcp.servers["github"].model_copy(update={"approve": ("get_issue",)})
     proxying = replace(mcp, servers={**mcp.servers, "github": github})
-    desk = AgentDesk(replace(plain.agents, mcp=proxying), Recorded(), tool_calls=approvals)
+    desk = AgentDesk(
+        replace(plain.agents, mcp=proxying),
+        Recorded(),
+        tool_calls=approvals,
+        workspace=serve_workspace(),
+    )
     coder = desk.open(Answering(), "coder", "1")
     url = await desk.url()
     try:
@@ -209,7 +214,9 @@ async def test_a_bug_listing_proxied_tools_is_reported_and_orbits_tools_still_li
     connector = FakeConnector()
     connector.crash = RuntimeError("bug")
     recorded = Recorded()
-    desk = AgentDesk(desk_with(FakeHost(), connector, tmp_path).agents, recorded)
+    desk = AgentDesk(
+        desk_with(FakeHost(), connector, tmp_path).agents, recorded, workspace=serve_workspace()
+    )
     coder = desk.open(Answering(), "coder", "1")
     assert await desk.list_tools(coder.token) == ToolListing(ROLES["coder"].granted_tools)
     [error] = [event for event in recorded.events if isinstance(event, ErrorOccurred)]
@@ -223,7 +230,7 @@ async def test_without_servers_an_agent_lists_none_and_its_calls_to_them_are_ref
 ) -> None:
     host = FakeHost()
     unproxied, _ = agents_for(root="/work/root", roles=ROLES)
-    desk = AgentDesk(replace(unproxied, host=host), Recorded())
+    desk = AgentDesk(replace(unproxied, host=host), Recorded(), workspace=serve_workspace())
     coder = desk.open(Answering(), "coder", "1")
     await desk.url()
     listing = await host.list_tools(coder.token)

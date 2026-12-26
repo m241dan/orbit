@@ -75,6 +75,7 @@ from tests.agent_fakes import (
     chats,
     claims_done,
     find_no_uploads,
+    serve_workspace,
 )
 from tests.habitat_fakes import (
     CHECKOUTS,
@@ -158,7 +159,7 @@ def make_contained(
     async def publish(event: Event) -> None:
         events.append(event)
 
-    desk = AgentDesk(agents, publish, workspace_id=WORKSPACE)
+    desk = AgentDesk(agents, publish, workspace=serve_workspace(WORKSPACE))
     desk.habitat_record = lambda: record
     desk.run_site = RunSite(built, addresses=RunAddresses())
     return Contained(desk, built, launcher, checkouts, states, tree, events)
@@ -278,7 +279,7 @@ async def test_a_coder_turn_has_check_reuse_scan_its_container() -> None:
     scanner = FakeContainerScanner(*[frozenset()] * 4)
     contained = make_contained(claims_done)
     agents = replace(contained.desk.agents, container_scanner=scanner)
-    desk = AgentDesk(agents, contained.desk.publish, workspace_id=WORKSPACE)
+    desk = AgentDesk(agents, contained.desk.publish, workspace=serve_workspace(WORKSPACE))
     desk.habitat_record = lambda: PROVEN
     desk.run_site = contained.desk.run_site
     tasks = Tasks(TaskBoard(), desk.publish)
@@ -580,7 +581,11 @@ async def test_a_planner_turn_told_the_uploads_target_runs_in_its_container(tmp_
 
 async def test_a_desk_given_no_habitat_record_refuses_a_coder_as_before_detection() -> None:
     contained = make_contained(claims_done)
-    desk = AgentDesk(contained.desk.agents, contained.desk.publish, workspace_id=WORKSPACE)
+    desk = AgentDesk(
+        contained.desk.agents,
+        contained.desk.publish,
+        workspace=serve_workspace(WORKSPACE),
+    )
     desk.run_site = contained.desk.run_site
     tasks = Tasks(TaskBoard(), desk.publish)
     task_id = tasks.board.add(TaskSpec(prompt="Add a flag."))
