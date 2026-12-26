@@ -587,6 +587,7 @@ class WorkspaceHost:
         verifier.telemetry = parts.telemetry
         verifier.images = self._images
         verifier.spec_steps = SpecSteps(desk.agents.tree, desk.agents.spec_folder, self._events.put)
+        verifier.session_proofs = desk.session_proofs
         return verifier
 
     def _place_setups(self) -> None:

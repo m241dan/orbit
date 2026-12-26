@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.application.agent_run import AgentRun
-from orbit.agent.application.ports import TreeFailed
+from orbit.agent.application.ports import ReadFailed, TreeFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Claim, Failure, Verification, Verifier
 from orbit.agent.domain.board import TaskBoard
@@ -28,6 +28,7 @@ from orbit.agent.domain.spec_folder import (
     SPEC_FOLDER_STEP,
     SPEC_SETTING_REFUSAL,
     build_spec_copy,
+    word_claim_proofs_unread,
     word_spec_refusal,
 )
 from orbit.agent.domain.trees import GitFailed, NotTaken, Tree
@@ -51,7 +52,10 @@ from tests.agent_fakes import (
     Script,
     Steps,
     build_desk,
+    desk_of,
+    host_verifier_of,
     local_step_images,
+    session_for,
 )
 from tests.git_repo import git, repo
 
@@ -263,6 +267,71 @@ async def test_orbits_marker_in_the_work_beside_its_proof_goes_on(repo: Path) ->
     git(repo, "add", "-f", "spec")
 
     assert await run.check(before, Claim(proofs=(StoredProof(1, proof),))) is None
+
+
+FOLDER_COMMAND = ("uv", "run", "pytest", "spec/bug-regression")
+COMMAND_GIVER = StoredProof(1, replace(PROOF, finding="F0", folder_command=FOLDER_COMMAND))
+COMMANDLESS = StoredProof(2, PROOF)
+
+
+async def list_session() -> tuple[StoredProof, ...]:
+    return (COMMAND_GIVER, COMMANDLESS)
+
+
+async def fail_session_read() -> tuple[StoredProof, ...]:
+    raise ReadFailed("database is locked")
+
+
+async def check_fix_carrying_commandless_proof(run: Run) -> Failure | Killed | MissingTool | None:
+    start = await write_workspace_tree(run.root)
+    (run.root / "spec" / "bug-regression").mkdir(parents=True)
+    copy = build_spec_copy("spec", None, (COMMANDLESS,), (COMMAND_GIVER, COMMANDLESS))
+    for path, text in copy.items():
+        (run.root / path).write_text(text)
+    git(run.root, "add", "-f", "spec")
+    fix_id = run.tasks.board.add(TaskSpec(prompt="Fix the spec.", role="coder"), fixes=run.task_id)
+    before = await write_workspace_tree(run.root)
+    (run.root / "src.py").write_text("x = 3\n")
+    claim = Claim(proofs=(COMMANDLESS,))
+    fixing = FixTarget(SPEC_FOLDER_STEP.name, start)
+    return await run.verifier.check(fix_id, before, str(run.root), claim, fixing)
+
+
+async def test_a_fix_keeping_orbits_marker_from_a_session_proofs_command_goes_on(
+    repo: Path,
+) -> None:
+    run = Run(repo, Steps(True, True))
+    run.verifier.session_proofs = list_session
+
+    assert await check_fix_carrying_commandless_proof(run) is None
+
+
+async def test_a_fix_whose_sessions_proofs_cant_be_read_is_refused_saying_so(repo: Path) -> None:
+    run = Run(repo, Steps(True, True))
+    run.verifier.session_proofs = fail_session_read
+
+    found = await check_fix_carrying_commandless_proof(run)
+
+    assert found == (SPEC_FOLDER_STEP, word_claim_proofs_unread("database is locked"))
+    assert run.steps.runs == []
+
+
+async def test_a_workspaces_claims_read_its_sessions_proofs() -> None:
+    session, _, _ = session_for()
+    desk = desk_of(session)
+    assert desk is not None
+
+    assert host_verifier_of(session).session_proofs == desk.session_proofs
+    await session.close()
+
+
+async def test_a_claim_leaving_the_spec_folder_alone_reads_no_session_proofs(repo: Path) -> None:
+    run = Run(repo, Steps(True, True))
+    run.verifier.session_proofs = fail_session_read
+    before = await write_workspace_tree(repo)
+    (repo / "src.py").write_text("x = 2\n")
+
+    assert await run.check(before, Claim(proofs=(COMMANDLESS,))) is None
 
 
 async def test_a_new_spec_file_in_a_project_without_the_folder_is_refused_with_proofs(

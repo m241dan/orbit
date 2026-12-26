@@ -2364,6 +2364,10 @@ def work_lane_of(session: WorkspaceHost) -> WorkLane | None:
     return session._work
 
 
+def host_verifier_of(session: WorkspaceHost) -> Verifier:
+    return session._verifier
+
+
 def holds_of(session: WorkspaceHost) -> MergeHolds | None:
     return session._holds
 

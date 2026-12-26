@@ -45,8 +45,11 @@ carries proofs: the base's files under the folder as git tracks them, read with
 `read_tracked_under` as bytes with their kind (`TrackedFile`: a file, an executable or a
 symlink; a submodule under the folder is left out), with each carried proof's files over those
 of the same paths, and Orbit's marker `orbit.toml` with a table added for each subfolder a
-carried proof brings a folder command for that the base's marker lacks (`build_spec_copy`,
-`find_tracked_marker`, `find_base_files`, in `orbit.agent.domain.spec_folder`). The folder is found from a listing of the candidate folders
+carried proof brings that the base's marker lacks, holding the folder command a carried proof or
+one of the session's confirmed or landed proofs gives for it, as the landing writes it
+(`build_spec_copy`, `find_tracked_marker`, `find_base_files`, in
+`orbit.agent.domain.spec_folder`; the session's proofs read through the desk's `session_proofs`,
+the carried ones' commands alone when that read fails). The folder is found from a listing of the candidate folders
 alone, `spec` and `orbit-spec`, or the configured one (`find_spec_candidates`,
 `list_tracked_under`), never of the whole tree. The place reads them only for such a run, as `place_for` and `enter_review_place` are told the
 run's task (`RunTask`: its role, its pair's contract and the proofs it carries); a

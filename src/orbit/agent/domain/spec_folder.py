@@ -598,6 +598,20 @@ def word_session_proofs_unread(error: str) -> str:
     )
 
 
+def word_claim_proofs_unread(error: str) -> str:
+    return (
+        "Orbit couldn't read the session's proofs to check the spec folder against the marker it"
+        f" writes, so it couldn't judge the work; claim again: {error}"
+    )
+
+
+def word_spec_copy_proofs_unread(error: str) -> str:
+    return (
+        "Orbit couldn't read the session's proofs, so its copy of the spec folder shows the"
+        f" marker's commands from the task's own proofs alone: {error}"
+    )
+
+
 def word_spec_unwritten(error: str) -> str:
     return (
         f"Orbit couldn't write the task's proofs into the spec folder, so it didn't land: {error}"

@@ -6,6 +6,7 @@ from functools import partial
 from typing import Literal, assert_never
 
 from orbit.agent.application.agent_run import AgentRun
+from orbit.agent.application.carried_proofs import ProofsUnread, read_session_proofs
 from orbit.agent.application.coder_slots import CoderSeat
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.habitat_rebuilds import HabitatRebuilds
@@ -26,7 +27,6 @@ from orbit.agent.application.outcomes import Outcome, UserStop, ended, run_task_
 from orbit.agent.application.ports import (
     ChecksUnreadable,
     CoderTree,
-    ReadFailed,
     SpecCopyFailed,
     TreeFailed,
 )
@@ -151,11 +151,6 @@ class Beside:
 
 
 type _Landable = SavedWaiting | SavedParked
-
-
-@dataclass(frozen=True)
-class _ProofsUnread:
-    reason: str
 
 
 class WorkLane:
@@ -674,7 +669,7 @@ class WorkLane:
         if not proofs:
             return None
         session = await self._list_session_proofs()
-        if isinstance(session, _ProofsUnread):
+        if isinstance(session, ProofsUnread):
             return Outcome("unverified", reason=session.reason, detail=session.reason)
         return await self._write_spec_copy(home, root, proofs, session)
 
@@ -702,13 +697,8 @@ class WorkLane:
             return Outcome("unverified", reason=reason, detail=reason)
         return None
 
-    async def _list_session_proofs(self) -> Sequence[StoredProof] | _ProofsUnread:
-        try:
-            return await self._desk.session_proofs()
-        except ReadFailed as exc:
-            reason = word_session_proofs_unread(str(exc))
-            current_span().error(reason, exc)
-            return _ProofsUnread(reason)
+    async def _list_session_proofs(self) -> Sequence[StoredProof] | ProofsUnread:
+        return await read_session_proofs(self._desk.session_proofs, word_session_proofs_unread)
 
     async def _land_proofs(self, states: Sequence[TaskState]) -> None:
         proofs = await self._collect_proofs(states) if states else ()
@@ -739,7 +729,7 @@ class WorkLane:
             return habitat
         proofs = await self._collect_proofs(states) if change.spec_files else ()
         session = await self._list_session_proofs() if proofs else ()
-        if isinstance(session, _ProofsUnread):
+        if isinstance(session, ProofsUnread):
             return session.reason
         return refuse_spec_change(change, self._desk.agents.spec_folder, proofs, session)
 

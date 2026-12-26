@@ -6,6 +6,11 @@ from dataclasses import dataclass
 from typing import TypeVar, assert_never, overload
 
 from orbit.agent.application.agent_trace import traced_steps
+from orbit.agent.application.carried_proofs import (
+    ProofsUnread,
+    SessionProofs,
+    read_session_proofs,
+)
 from orbit.agent.application.check_slots import UNCAPPED, CheckSeat
 from orbit.agent.application.container_steps import StepImages
 from orbit.agent.application.ports import (
@@ -60,6 +65,7 @@ from orbit.agent.domain.spec_folder import (
     find_spec_refusal,
     find_spec_setting_refusal,
     is_spec_path,
+    word_claim_proofs_unread,
 )
 from orbit.agent.domain.step_images import StepImage
 from orbit.agent.domain.trees import GitFailed, NotTaken, PathsChanged, Tree
@@ -347,6 +353,7 @@ class Verifier:
         self.images = StepImages()
         self.steps_changed: Callable[[], None] = ignore_change
         self.spec_steps = SpecSteps(None, None, publish)
+        self.session_proofs: SessionProofs = _list_no_session_proofs
 
     @property
     def task_checks(self) -> tuple[VerificationStep, ...]:
@@ -395,7 +402,9 @@ class Verifier:
         sits on, the one its checkout caught up to, but only where its work also differs from the
         start of the task it fixes, so a rebase's changes aren't its own; from that start alone
         without a coder tree, and from that base commit alone when that start is lost, as after a
-        restart. Raises :class:`TreeFailed` when git can't read the spec folder or its marker, or
+        restart. Orbit's copy it's compared with has the marker built from the session's proofs
+        as well as the claim's, and a failed read of the session's refuses the claim. Raises
+        :class:`TreeFailed` when git can't read the spec folder or its marker, or
         when a fix in a project with a guarded spec folder knows neither."""
         state = self._board.get(task_id)
         after = await self.write_tree(root) if isinstance(before, str) else NotTaken()
@@ -453,8 +462,28 @@ class Verifier:
         if folder is None:
             return None
         since, changed = await self._find_spec_changes(root, chosen)
-        reason = await _find_spec_reason(tree, since, folder, changed, claim.proofs)
+        reason = await self._find_claim_reason(tree, (since, changed), folder, claim.proofs)
         return None if reason is None else (SPEC_FOLDER_STEP, reason)
+
+    async def _find_claim_reason(
+        self,
+        tree: TreeFiles,
+        changes: tuple[tuple[str, str], list[str]],
+        folder: str,
+        proofs: Sequence[StoredProof],
+    ) -> str | None:
+        since, changed = changes
+        session = await self._list_session_proofs(proofs, folder, changed)
+        if isinstance(session, ProofsUnread):
+            return session.reason
+        return await _find_spec_reason(tree, since, folder, changed, (proofs, session))
+
+    async def _list_session_proofs(
+        self, proofs: Sequence[StoredProof], folder: str, changed: Sequence[str]
+    ) -> Sequence[StoredProof] | ProofsUnread:
+        if not proofs or not any(is_spec_path(path, folder) for path in changed):
+            return ()
+        return await read_session_proofs(self.session_proofs, word_claim_proofs_unread)
 
     async def _find_work_base(self) -> str | None:
         return None if self._tree is None else await self._tree.find_work_base()
@@ -733,7 +762,7 @@ async def _find_spec_reason(
     trees: tuple[str, str],
     folder: str,
     changed: Sequence[str],
-    proofs: Sequence[StoredProof],
+    proofs: tuple[Sequence[StoredProof], Sequence[StoredProof]],
 ) -> str | None:
     return await _find_folder_refusal(
         tree, trees, folder, changed, proofs
@@ -745,14 +774,15 @@ async def _find_folder_refusal(
     trees: tuple[str, str],
     folder: str,
     changed: Sequence[str],
-    proofs: Sequence[StoredProof],
+    proofs: tuple[Sequence[StoredProof], Sequence[StoredProof]],
 ) -> str | None:
     before, after = trees
+    carried, session = proofs
     under = [path for path in changed if is_spec_path(path, folder)]
     work = await tree.read_blobs(after, under)
     at_base = await tree.find_tracked(before, under)
     base = await tree.read_blobs(before, under)
-    allowed = build_spec_copy(folder, base.get(find_marker_path(folder)), proofs, ())
+    allowed = build_spec_copy(folder, base.get(find_marker_path(folder)), carried, session)
     texts = {path: work.get(path) for path in under}
     return find_spec_refusal(folder, texts, base, allowed, at_base)
 
@@ -770,6 +800,10 @@ async def _find_setting_refusal(
 
 async def _read_config(tree: TreeFiles, at: str) -> str | None:
     return (await tree.read_blobs(at, [CONFIG_PATH])).get(CONFIG_PATH)
+
+
+async def _list_no_session_proofs() -> Sequence[StoredProof]:
+    return ()
 
 
 def _describe_finish(task_id: str, step: int, status: StepReport) -> VerificationFinished:

@@ -5,9 +5,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from opentelemetry.trace import StatusCode
 
 from orbit.agent.application.ports import (
     ContractFilesFailed,
+    ReadFailed,
     SpecCopies,
     SpecCopyFailed,
     TreeFailed,
@@ -42,6 +44,7 @@ from orbit.agent.domain.spec_folder import (
     SpecExclusion,
     TrackedFile,
     read_spec_commands,
+    word_spec_copy_proofs_unread,
 )
 from orbit.agent.domain.turn_specs import TurnFacts, TurnSpecParts, build_turn_spec
 from orbit.agent.external.checkout_tree import CheckoutCoderTree
@@ -56,6 +59,7 @@ from orbit.protocol import GIT_FAILED, PROVER, ErrorOccurred, Event
 from tests.agent_fakes import FakeTree, desk_for
 from tests.git_repo import commit_file, git
 from tests.habitat_fakes import FakeCheckouts, FakeSpecCopies, uploads_at
+from tests.telemetry_helpers import Traced
 
 pytestmark = pytest.mark.usefixtures("git_identity")
 
@@ -512,6 +516,46 @@ async def test_a_proof_bringing_its_folder_command_shows_orbits_marker_in_the_co
     async with place_for("worktree", habitats.desk, task=task):
         marker = habitats.checkouts_dir / "spec-copy-1" / "orbit.toml"
         assert read_spec_commands(marker.read_text()) == SpecCommands({"bug-regression": command})
+
+
+FOLDER_COMMAND = ("uv", "run", "pytest", "spec/bug-regression")
+COMMAND_GIVER = StoredProof(1, replace(PROOF, finding="F0", folder_command=FOLDER_COMMAND))
+COMMANDLESS = RunTask(CODER_ROLE, proofs=(StoredProof(2, PROOF),))
+
+
+async def list_session() -> tuple[StoredProof, ...]:
+    return (COMMAND_GIVER, *COMMANDLESS.proofs)
+
+
+async def fail_session_read() -> tuple[StoredProof, ...]:
+    raise ReadFailed("database is locked")
+
+
+def read_copied_marker(habitats: Habitats) -> Path:
+    return habitats.checkouts_dir / "spec-copy-1" / "orbit.toml"
+
+
+async def test_the_copy_shows_orbits_marker_with_a_session_proofs_folder_command(
+    habitats: Habitats,
+) -> None:
+    habitats.desk.session_proofs = list_session
+    async with place_for("worktree", habitats.desk, task=COMMANDLESS):
+        marker = read_copied_marker(habitats).read_text()
+        assert read_spec_commands(marker) == SpecCommands({"bug-regression": FOLDER_COMMAND})
+
+
+async def test_a_copy_whose_sessions_proofs_cant_be_read_shows_the_carried_ones_alone(
+    habitats: Habitats,
+) -> None:
+    traced = Traced()
+    habitats.desk.session_proofs = fail_session_read
+    with traced.telemetry.span("outer"):
+        async with place_for("worktree", habitats.desk, task=COMMANDLESS):
+            assert not read_copied_marker(habitats).exists()
+
+    [span] = traced.spans("outer")
+    assert span.status.status_code is StatusCode.ERROR
+    assert span.status.description == word_spec_copy_proofs_unread("database is locked")
 
 
 async def test_a_checkout_without_the_folder_gets_an_empty_one_git_ignores(

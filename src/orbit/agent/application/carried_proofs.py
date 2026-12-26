@@ -1,4 +1,5 @@
 from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import dataclass
 
 from orbit.agent.application.ports import Publish, ReadFailed, SessionStore, StoreFailed
 from orbit.agent.domain.proofs import StoredProof, find_carrying_tasks, word_proofs_unlanded
@@ -14,6 +15,24 @@ SessionProofs = Callable[[], Awaitable[Sequence[StoredProof]]]
 
 LandProofs = Callable[[Sequence[StoredProof]], Awaitable[None]]
 """Record the proofs given as landed, telling of a failure rather than raising it."""
+
+
+@dataclass(frozen=True)
+class ProofsUnread:
+    reason: str
+
+
+async def read_session_proofs(
+    read: SessionProofs, word: Callable[[str], str]
+) -> Sequence[StoredProof] | ProofsUnread:
+    """The session's proofs, through ``read``; or why they can't be read, worded by ``word`` from
+    the store's error and recorded on the span current."""
+    try:
+        return await read()
+    except ReadFailed as error:
+        reason = word(str(error))
+        current_span().error(reason, error)
+        return ProofsUnread(reason)
 
 
 async def collect_carried_proofs(

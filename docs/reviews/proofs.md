@@ -138,9 +138,13 @@ copies, gets Orbit's copy of the spec folder mounted read-only over the folder i
 when the commit it starts from has the folder or its task carries proofs: the base's files under
 the folder (`is_spec_path`), copied as git tracks them, bytes, executables and symlinks alike,
 with each carried proof's files over them, and Orbit's marker when a carried proof brings a
-subfolder the base's marker lacks: the base's marker with a table added for each from that
-proof's folder command, or a new marker when the base has none (`build_spec_copy`,
-`find_base_files`); a base marker that doesn't read is kept as it is. Its
+subfolder the base's marker lacks: the base's marker with a table added for each, holding the
+command `find_spec_commands` knows for it from the session's proofs and the carried ones, as the
+landing writes it (below, [Landing with the fix](#landing-with-the-fix)), or a new marker when the
+base has none (`build_spec_copy`, `find_base_files`); a base marker that doesn't read is kept as
+it is. The session's proofs are read through the desk's `session_proofs` only for a task carrying
+proofs; when they can't be read, the copy's marker has the carried proofs' commands alone, and the
+run's span records `word_spec_copy_proofs_unread`. Its
 check containers bind it too, so verification and `run_check` run the proofs and the folder's
 files as Orbit keeps them, whatever the agent left in its checkout; the recheck after a rebase
 binds a copy built the same way from the base the work was rebased onto.
@@ -163,6 +167,8 @@ brought that work back onto, the tree's head as the fix started, before the park
 replayed on it, so what the base gained since the work parked isn't the fix's, and for a fix of
 either the same; whether the folder is guarded is decided at that
 tree too, so a fix can't keep its fixed task's deletion of every spec file either) must hold the base's text or Orbit's copy's,
+built as the landing writes it, its marker's commands known from the session's proofs too, so a
+fix keeping the marker its fixed task's landing committed goes on,
 and a file either has may not be deleted (`find_spec_refusal`, in
 `orbit.agent.domain.spec_folder`, comparing texts without the whitespace at their ends). A path
 git lists as changed but that neither the work's tree nor the base's has, such as a name that
@@ -178,7 +184,11 @@ A change to the `[spec]` table of `.orbit/config.toml` is refused with `The [spe
 adding one to a base whose file doesn't parse; other changes to the file go on. A file the work
 leaves unparsable is refused naming its TOML error, such as `.orbit/config.toml isn't valid TOML:
 Illegal character '\n' (at line 4, column 22). Fix its syntax.` (`word_config_syntax_refusal`),
-whether or not the base has a `[spec]` table. The refusal comes before any check runs, as the failed step
+whether or not the base has a `[spec]` table. The session's proofs are read, through the
+verifier's `session_proofs` (the desk's), only for a claim carrying proofs whose work changed a
+path under the folder; when they can't be read, the claim is refused with `Orbit couldn't read the
+session's proofs to check the spec folder against the marker it writes, so it couldn't judge the
+work; claim again: <error>` (`word_claim_proofs_unread`). The refusal comes before any check runs, as the failed step
 `Spec folder`, and goes back to the same agent as a failed check does, counting as a fix
 attempt (see [Fixing failed checks](../verification/fixes.md)). Verification reads the trees
 through the `OpenTreeFiles` port, which the CLI wires to `open_workspace_files` (in
