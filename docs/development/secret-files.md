@@ -32,7 +32,8 @@ rest to the umask: `SHARED_FILE`
 (`0o666`) and `SHARED_DIRECTORY` (`0o777`). `whole_files.choose_creation_mode` says which a
 temporary file is created with: owner-only when a mode will be `fchmod`-ed onto it, so no one else
 can open it before that mode is applied, and `SHARED_FILE` otherwise; `whole_files` and
-`confined_files` both create their temporaries through it.
+`confined_files` both create their temporaries through it. A new mode orbit applies is named there too, beside these, rather than in an adapter; the
+runner's socket umask, for one, is `SHARED_DIRECTORY` less its `PRIVATE_FILE` mode.
 
 `check_private_path` walks a file's `PathEntry`s, each directory of its real path from `/` down
 and then the file, and words the first that fails, naming the secret by a `SecretFile`: the noun

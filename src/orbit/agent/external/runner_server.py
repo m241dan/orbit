@@ -76,7 +76,7 @@ from orbit.agent.external.runner_wire import (
 from orbit.agent.external.whole_files import write_whole
 from orbit.execution.cancelling import stop_all
 from orbit.execution.crew import Crew
-from orbit.protocol.privacy import PRIVATE_FILE, READABLE_FILE
+from orbit.protocol.privacy import PRIVATE_FILE, READABLE_FILE, SHARED_DIRECTORY
 from orbit.wording import word_os_error
 
 SOCKET_MODE = PRIVATE_FILE
@@ -167,7 +167,7 @@ async def _is_listened_on(socket_path: Path) -> bool:
 def _bind(socket_path: Path) -> socket.socket:
     bound = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     try:
-        previous = os.umask(0o777 & ~SOCKET_MODE)
+        previous = os.umask(SHARED_DIRECTORY & ~SOCKET_MODE)
         try:
             bound.bind(str(socket_path))
         finally:
