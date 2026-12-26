@@ -23,6 +23,14 @@ def test_the_review_count_round_trips(connection: sqlite3.Connection) -> None:
     assert sqlite_reviews.read_review_count(connection, WORKSPACE) == count
 
 
+def test_the_commits_of_the_knowledge_reviews_and_the_reviews_of_their_own_round_trip(
+    connection: sqlite3.Connection,
+) -> None:
+    count = SuperReviewCount(knowledge=KnowledgeCount({"knowledge-review": "a1", "lessons": "b2"}))
+    sqlite_reviews.save_review_count(connection, WORKSPACE, count)
+    assert sqlite_reviews.read_review_count(connection, WORKSPACE) == count
+
+
 def test_merge_holds_round_trip(connection: sqlite3.Connection) -> None:
     sqlite_reviews.save_merge_holds(connection, WORKSPACE, (HOLD,))
     assert sqlite_reviews.read_merge_holds(connection, WORKSPACE) == (HOLD,)

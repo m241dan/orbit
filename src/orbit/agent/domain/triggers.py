@@ -29,12 +29,23 @@ from orbit.agent.domain.path_globs import (
     sort_paths,
     unmatchable_glob,
 )
-from orbit.agent.domain.reviews import ReviewField, ReviewJob, drop_diff, hold_diff
+from orbit.agent.domain.reviews import (
+    KnowledgeReview,
+    NamedWholeKind,
+    OwnReview,
+    ReviewField,
+    ReviewJob,
+    SuperReview,
+    WholeKind,
+    drop_diff,
+    hold_diff,
+)
 from orbit.agent.domain.roles import check_plain
 from orbit.agent.domain.verification import VerificationStep, word_set_report
 from orbit.protocol import (
     KNOWLEDGE_REVIEW,
     KNOWLEDGE_SWEEP,
+    LESSONS,
     OVERVIEW,
     SUPER_REVIEW,
     TASK_CHECKS,
@@ -111,6 +122,8 @@ BUNDLE_PRESENT = "bundle-present"
 TOUCHED_CONCEPTS = "touched_concepts"
 CONCEPT_SAMPLE = "concept_sample"
 ALL_CONCEPTS = "all_concepts"
+CONCEPT_VARIABLES: Final = frozenset({TOUCHED_CONCEPTS, CONCEPT_SAMPLE, ALL_CONCEPTS})
+LAST_COMMIT = "last_commit"
 
 REVIEW_FIELD = "review"
 
@@ -158,6 +171,7 @@ EVENTS: Mapping[str, Event] = {
             "queued",
             "since_commits",
             "changed_files",
+            LAST_COMMIT,
             "sample",
             TOUCHED_CONCEPTS,
             CONCEPT_SAMPLE,
@@ -800,17 +814,26 @@ def keep_due(counts: Mapping[str, int], held: Iterable[tuple[str, Trigger]]) -> 
     return {**counts, **{name: trigger.every or 1 for name, trigger in held}}
 
 
-def reads_concepts(trigger: Trigger) -> bool:
-    return bool({TOUCHED_CONCEPTS, CONCEPT_SAMPLE, ALL_CONCEPTS} & set(_variables(trigger)))
+def classify_whole_review(name: str, variables: Collection[str]) -> WholeKind:
+    """The kind of whole-codebase review the ``commits`` trigger ``name`` makes, whose template
+    names ``variables``: a knowledge review if it names a concept variable, else a review of its
+    own if it names ``{last_commit}``, else a part of the super review."""
+    if CONCEPT_VARIABLES & set(variables):
+        return KnowledgeReview()
+    return OwnReview(name) if LAST_COMMIT in variables else SuperReview()
 
 
-def part_knowledge(
-    found: Iterable[tuple[str, Trigger]],
-) -> tuple[list[tuple[str, Trigger]], list[tuple[str, Trigger]]]:
-    listed = list(found)
-    return (
-        [heard for heard in listed if not reads_concepts(heard[1])],
-        [heard for heard in listed if reads_concepts(heard[1])],
+@dataclass(frozen=True)
+class SplitWholes:
+    supers: list[tuple[str, Trigger]]
+    named: list[tuple[tuple[str, Trigger], NamedWholeKind]]
+
+
+def split_wholes(found: Iterable[tuple[str, Trigger]]) -> SplitWholes:
+    kinds = [(heard, classify_whole_review(heard[0], _variables(heard[1]))) for heard in found]
+    return SplitWholes(
+        supers=[heard for heard, kind in kinds if isinstance(kind, SuperReview)],
+        named=[(heard, kind) for heard, kind in kinds if not isinstance(kind, SuperReview)],
     )
 
 
@@ -937,7 +960,7 @@ def fires_by_hand(trigger: Trigger, roles: Collection[str]) -> bool:
     return trigger.enabled and _acts(trigger, roles)
 
 
-REVIEW_TRIGGERS: Final = frozenset({SUPER_REVIEW, KNOWLEDGE_REVIEW, KNOWLEDGE_SWEEP})
+REVIEW_TRIGGERS: Final = frozenset({SUPER_REVIEW, KNOWLEDGE_REVIEW, KNOWLEDGE_SWEEP, LESSONS})
 
 
 def is_review_trigger(name: str) -> bool:

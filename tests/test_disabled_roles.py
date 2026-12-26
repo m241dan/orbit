@@ -15,6 +15,7 @@ from orbit.protocol import (
     KNOWLEDGE_REVIEWERS,
     KNOWLEDGE_SWEEP,
     LENS_REVIEWERS,
+    LESSONS,
     LESSONS_WRITER,
     NOT_CONFIGURED,
     OVERVIEW,
@@ -117,10 +118,11 @@ async def test_with_every_role_enabled_the_catalog_lists_them_their_triggers_and
         (SUPER_REVIEW, "super-review"),
         ("knowledge-review", "knowledge-review"),
         ("knowledge-sweep", "knowledge-review"),
+        ("lessons", "lessons"),
         ("super-fix-review", "review"),
         (OVERVIEW, "overview"),
     ]
-    assert fireable(listed) == [SUPER_REVIEW, KNOWLEDGE_REVIEW, KNOWLEDGE_SWEEP, OVERVIEW]
+    assert fireable(listed) == [SUPER_REVIEW, KNOWLEDGE_REVIEW, KNOWLEDGE_SWEEP, LESSONS, OVERVIEW]
     assert listed.lanes == ("work", "planner", "experimenter", "review", "habitat")
 
 
@@ -157,8 +159,8 @@ async def test_firing_the_super_review_with_its_lenses_disabled_is_refused_as_un
     events = await refusal_of(session, FireTrigger(trigger=SUPER_REVIEW))
     await session.close()
     message = (
-        "No trigger 'super-review'; the triggers are knowledge-review, knowledge-sweep and"
-        " overview."
+        "No trigger 'super-review'; the triggers are knowledge-review, knowledge-sweep, lessons"
+        " and overview."
     )
     assert events[-1] == refused(UNKNOWN, message)
     assert not any(isinstance(event, TaskListChanged) for event in events)

@@ -11,6 +11,7 @@ from orbit.agent.domain.reviews import (
     CommitReview,
     JobKind,
     KnowledgeReview,
+    OwnReview,
     ReviewJob,
     SetReview,
     SuperReview,
@@ -76,6 +77,7 @@ def test_a_tagged_union_reads_a_tagless_record_as_its_default() -> None:
         ),
         (SuperReview(), '{"type":"super"}'),
         (KnowledgeReview(), '{"type":"knowledge"}'),
+        (OwnReview("lessons"), '{"type":"own","trigger":"lessons"}'),
         (SetReview("mutation"), '{"type":"set","name":"mutation"}'),
     ],
 )

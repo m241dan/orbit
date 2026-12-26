@@ -128,8 +128,8 @@ async def test_firing_the_overview_with_its_trigger_disabled_is_refused_as_unkno
     events = await fire(session)
     await session.close()
     message = (
-        "No trigger 'overview'; the triggers are super-review, knowledge-review and"
-        " knowledge-sweep."
+        "No trigger 'overview'; the triggers are super-review, knowledge-review,"
+        " knowledge-sweep and lessons."
     )
     assert events[-1] == refused(UNKNOWN, message)
     assert board_of(session).tasks == ()

@@ -61,6 +61,7 @@ def test_without_a_projects_triggers_they_are_the_packages_from_the_package() ->
         "super-review",
         "knowledge-review",
         "knowledge-sweep",
+        "lessons",
         "super-fix-review",
         "overview",
     ]
@@ -322,7 +323,7 @@ def test_a_place_on_a_trigger_whose_role_cant_suggest_loads() -> None:
     assert config.triggers["nightly"].place == "next"
 
 
-def test_the_reviews_share_the_review_tab_and_the_super_and_knowledge_reviews_their_own() -> None:
+def test_the_reviews_share_the_review_tab_and_the_whole_reviews_their_own() -> None:
     tabs = {name: trigger.tab for name, trigger in SHIPPED.items() if trigger.tab is not None}
     assert tabs == {
         **dict.fromkeys(LENS_TRIGGERS, "review"),
@@ -331,6 +332,7 @@ def test_the_reviews_share_the_review_tab_and_the_super_and_knowledge_reviews_th
         "super-review": "super-review",
         "knowledge-review": "knowledge-review",
         "knowledge-sweep": "knowledge-review",
+        "lessons": "lessons",
         "super-fix-review": "review",
         "overview": "overview",
     }

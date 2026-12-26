@@ -1,12 +1,23 @@
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 import pytest
 
-from orbit.agent.domain.reviews import BatchReview, CommitReview, ReviewJob
+from orbit.agent.domain.reviews import (
+    BatchReview,
+    CommitReview,
+    KnowledgeReview,
+    OwnReview,
+    ReviewJob,
+    SuperReview,
+    WholeKind,
+)
 from orbit.agent.domain.triggers import (
+    Counted,
+    SplitWholes,
     Trigger,
     TriggerEvent,
     can_queue_reviews,
+    classify_whole_review,
     count_landing,
     fires_by_hand,
     held_back,
@@ -15,18 +26,18 @@ from orbit.agent.domain.triggers import (
     needs_bundle,
     needs_paths,
     note_skipped_reviews,
-    part_knowledge,
-    reads_concepts,
     restart_counts,
     samples_concepts,
     sift_bundle,
     sift_changes,
+    split_wholes,
     takes,
     verification_state,
     within_paths,
 )
 from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import TaskSpec, TaskState, TaskStatus
+from tests.agent_fakes import SHIPPED_TRIGGERS
 
 ROLES = ("coder", "reviewer")
 LANDED = TriggerEvent("task_landed", {"role": "coder", "origin": "manual", "review": "commit"})
@@ -251,31 +262,54 @@ def test_a_trigger_held_back_stays_due() -> None:
 
 
 @pytest.mark.parametrize(
-    ("prompt", "reads", "samples"),
+    ("prompt", "samples"),
     [
-        ("Review {commit}\n\n{sample}", False, False),
-        ("Review {commit}\n\n{touched_concepts}", True, False),
-        ("Review {commit}\n\n{concept_sample}", True, True),
-        ("Review {commit}\n\n{all_concepts}", True, False),
+        ("Review {commit}\n\n{sample}", False),
+        ("Review {commit}\n\n{touched_concepts}", False),
+        ("Review {commit}\n\n{concept_sample}", True),
+        ("Review {commit}\n\n{all_concepts}", False),
     ],
 )
-def test_a_trigger_reads_concepts_when_its_template_names_them(
-    prompt: str, reads: bool, samples: bool
+def test_a_trigger_samples_concepts_when_its_template_names_the_concept_sample(
+    prompt: str, samples: bool
 ) -> None:
     review = Trigger(on="commits", role="reviewer", prompt=prompt)
-    assert (reads_concepts(review), samples_concepts(review)) == (reads, samples)
+    assert samples_concepts(review) is samples
 
 
-def test_the_knowledge_reviews_are_parted_from_the_super_review_in_order() -> None:
+@pytest.mark.parametrize(
+    ("variables", "kind"),
+    [
+        (("commit", "touched_concepts"), KnowledgeReview()),
+        (("concept_sample",), KnowledgeReview()),
+        (("all_concepts",), KnowledgeReview()),
+        (("commit", "last_commit", "since_commits"), OwnReview("lessons")),
+        (("commit", "sample", "since_commits"), SuperReview()),
+        ((), SuperReview()),
+        (("last_commit", "touched_concepts"), KnowledgeReview()),
+    ],
+)
+def test_a_templates_variables_decide_the_kind_of_whole_review_it_makes(
+    variables: tuple[str, ...], kind: WholeKind
+) -> None:
+    assert classify_whole_review("lessons", variables) == kind
+
+
+def test_the_reviews_of_their_own_are_parted_from_the_super_review_in_order() -> None:
     concepts = Trigger(on="commits", role="reviewer", prompt="{touched_concepts}")
+    own = Trigger(on="commits", role="reviewer", prompt="{last_commit}")
     plain = Trigger(on="commits", role="reviewer", prompt="{sample}")
-    found = [("a", plain), ("k", concepts), ("b", plain)]
-    assert part_knowledge(found) == ([("a", plain), ("b", plain)], [("k", concepts)])
+    found = [("a", plain), ("k", concepts), ("b", plain), ("o", own)]
+    assert split_wholes(found) == SplitWholes(
+        supers=[("a", plain), ("b", plain)],
+        named=[(("k", concepts), KnowledgeReview()), (("o", own), OwnReview("o"))],
+    )
 
 
-def test_a_trigger_running_checks_reads_no_concepts() -> None:
+def test_a_trigger_running_checks_joins_the_super_review_and_samples_no_concepts() -> None:
     checks = Trigger(on="commits", checks="mutation")
-    assert (reads_concepts(checks), samples_concepts(checks)) == (False, False)
+    assert split_wholes([("mutation", checks)]).supers == [("mutation", checks)]
+    assert not samples_concepts(checks)
 
 
 LENSES = ("bugs-reviewer", "tests-reviewer", "logic-reviewer", "style-reviewer", "license-check")
@@ -554,3 +588,28 @@ def test_verification_is_configured_with_a_step_and_missing_with_none(
     steps: tuple[VerificationStep, ...], state: str
 ) -> None:
     assert verification_state(steps) == state
+
+
+LESSONS_TRIGGER = SHIPPED_TRIGGERS["lessons"]
+
+
+def count_lessons(tasks: Sequence[TaskState], count: int) -> Counted:
+    roles = ("coder", "lessons-writer")
+    return count_landing(
+        {"lessons": LESSONS_TRIGGER}, landing("planner"), roles, {"lessons": count}, tasks
+    )
+
+
+def test_an_unsettled_suggestion_holds_the_lessons_trigger_back_until_a_landing_after() -> None:
+    held = count_lessons((suggested(),), 9)
+    assert (held.fires, held.counts) == ([], {"lessons": 10})
+    fired = count_lessons((suggested("completed"),), 10)
+    assert (names(fired.fires), fired.counts) == (["lessons"], {"lessons": 0})
+
+
+def test_an_unsettled_booked_review_holds_the_lessons_trigger_back() -> None:
+    assert count_lessons((booked(status="running"),), 9).fires == []
+
+
+def test_an_unaccepted_draft_suggestion_leaves_the_lessons_trigger_to_fire() -> None:
+    assert names(count_lessons((suggested("draft", "lessons"),), 9).fires) == ["lessons"]

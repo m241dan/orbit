@@ -28,6 +28,7 @@ it. A project changes the fields it sets of any of them (see
 | `super-review` | `commits` | `origin = ["manual", "planner"]` | a `style-reviewer`, `drift-reviewer` and `scaling-reviewer` task, from `super-review.md` | `every = 10`, guard `suggestions-pending`, manual as `Super review`, `tab = "super-review"` |
 | `knowledge-review` | `commits` | `origin = ["manual", "planner"]` | a `knowledge-reviewer` task, from `knowledge-review.md` | `every = 10`, guards `suggestions-pending` and `bundle-present`, `manual = true` and `label = "Knowledge review"` (`ctrl+d`), `tab = "knowledge-review"` |
 | `knowledge-sweep` | `commits` | `origin = ["manual", "planner"]` | a `knowledge-reviewer` task, from `knowledge-sweep.md` | `every = 50`, guards `suggestions-pending` and `bundle-present`, `manual = true` and `label = "Knowledge sweep"` (`ctrl+u`), `tab = "knowledge-review"` |
+| `lessons` | `commits` | `origin = ["manual", "planner"]` | a `lessons-writer` task, from `lessons.md`, a review of its own | `every = 10`, guard `suggestions-pending`, `manual = true` and `label = "Lessons"`, `tab = "lessons"` |
 | `super-fix-review` | `task_landed` | `review = "batch"` | a `style-reviewer`, `drift-reviewer` and `scaling-reviewer` task, from `lens-review.md` | guards `review-rounds` and `raised-finding`, `tab = "review"` |
 | `overview` | `manual` | fired by hand | an `overview-writer` task, from `overview.md` | guard `not-queued`, `manual = true` and `label = "Update overview"` (`ctrl+a`), `tab = "overview"` |
 
@@ -36,8 +37,8 @@ No shipped trigger sets `paths`, runs checks, adds a draft, is scheduled, or lis
 triggers of earlier versions are removed, and a config that still sets either is told so (see
 [The startup check](../verification/startup-check.md)).
 
-The four triggers fired by hand, `super-review`, `knowledge-review`, `knowledge-sweep` and
-`overview`, fire by hand the way their names say, whatever `on` a project gives them (see
+The five triggers fired by hand, `super-review`, `knowledge-review`, `knowledge-sweep`, `lessons`
+and `overview`, fire by hand the way their names say, whatever `on` a project gives them (see
 [Firing a trigger by hand](commits.md#firing-a-trigger-by-hand)): the reviews with the variables
 of `commits`, the overview with those of `manual`. A project that changes one's `on` still has it
 fire on that event, so its prompt may use only the variables both events give, and a config
@@ -46,6 +47,6 @@ use `{trigger}` alone, and `{changed_files}` is refused as `{changed_files} isn'
 manual, the event overview fires with by hand; the variables both commits and manual give are
 {trigger}.`; with `[triggers.super-review] on = "manual"`, its prompt may likewise use only
 `{trigger}`, so `{checks}` is refused as commits doesn't give it.
-What the lens reviews, the merge passes, the super review, the knowledge review and the knowledge sweep do is in
-[Reviews](../reviews/index.md), and the overview in
+What the lens reviews, the merge passes, the super review, the knowledge review, the knowledge
+sweep and the lessons writer do is in [Reviews](../reviews/index.md), and the overview in
 [The project overview](../tasks/project-overview.md).

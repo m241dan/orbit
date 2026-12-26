@@ -8,8 +8,10 @@
 # fixes of their own findings. The knowledge review checks every ten commits that the docs bundle
 # still says what the code does, in a project with one, and the knowledge sweep every fifty reads
 # every concept and plan; each is booked as a super review, so the super review's merge pass files
-# its fixes. The reviews' agents share the review tab, the super review's, its merge pass
-# included, its own, and the knowledge review and sweep theirs.
+# its fixes. The lessons writer drafts changes to the project's lessons every ten commits, from
+# the findings since its last run, booked as a review of its own. The reviews' agents share the
+# review tab, the super review's, its merge pass included, its own, the knowledge review and sweep
+# theirs, and the lessons writer the lessons tab.
 
 [triggers.fit-review]
 on = "task_landed"
@@ -101,6 +103,17 @@ every = 50
 manual = true
 label = "Knowledge sweep"
 tab = "knowledge-review"
+
+[triggers.lessons]
+on = "commits"
+role = "lessons-writer"
+prompt = "lessons.md"
+when = { origin = ["manual", "planner"] }
+guards = ["suggestions-pending"]
+every = 10
+manual = true
+label = "Lessons"
+tab = "lessons"
 
 [triggers.super-fix-review]
 on = "task_landed"

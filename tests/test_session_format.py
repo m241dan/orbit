@@ -15,6 +15,7 @@ from orbit.agent.domain.reviews import (
     Finding,
     KnowledgeReview,
     LaneSnapshot,
+    OwnReview,
     PlannerSnapshot,
     ReviewGroup,
     ReviewJob,
@@ -62,6 +63,7 @@ SESSION_V44 = FIXTURES / "session-v44.json"
 SESSION_V45 = FIXTURES / "session-v45.json"
 SESSION_V46 = FIXTURES / "session-v46.json"
 SESSION_V47 = FIXTURES / "session-v47.json"
+SESSION_V48 = FIXTURES / "session-v48.json"
 
 
 USAGE = Usage(
@@ -219,7 +221,10 @@ EVERY_KIND_OF_JOB = {
     "5": ReviewJob(commits=("c5",), round=2, kind=BatchReview("b1", ("1", "2"), ("6",))),
     "6": ReviewJob(commits=("c6",), round=0, kind=SetReview("mutation")),
     "7": ReviewJob(commits=("c7",), round=0, kind=CommitReview(("2",))),
+    "8": ReviewJob(commits=("c8",), round=0, kind=OwnReview("lessons")),
 }
+
+JOBS_BEFORE_OWN_REVIEWS = {task: job for task, job in EVERY_KIND_OF_JOB.items() if task != "8"}
 
 SUGGESTED = ("fix the parser", "add tests")
 
@@ -300,7 +305,7 @@ def golden(
     experimenter = Usage(cost_usd=1.1, credits=0.5)
     wait = HabitatWait("2", ("protoc", "postgres"), 2, "sha256:slice-1", proven_at=ASKED_AT)
     return SessionRecord(
-        version=47,
+        version=48,
         id="s-golden",
         name="Golden session",
         created=datetime(2026, 10, 7, 9, 5, tzinfo=UTC),
@@ -322,7 +327,7 @@ def golden(
     )
 
 
-def golden_rows(fixture: Path = SESSION_V47) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+def golden_rows(fixture: Path = SESSION_V48) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     saved = json.loads(fixture.read_text(encoding="utf-8"))
     return saved["record"], saved["tasks"]
 
@@ -332,20 +337,26 @@ def read_golden(record: dict[str, Any]) -> SessionRecord | Unreadable:
     return parse_record(json.dumps(record), [json.dumps(row) for row in rows])
 
 
-def test_a_version_47_session_file_reads_as_its_record() -> None:
+def test_a_version_48_session_file_reads_as_its_record() -> None:
     assert read_golden(golden_rows()[0]) == golden()
 
 
-def test_a_session_record_is_written_in_the_version_47_format_its_tasks_in_rows() -> None:
+def test_a_session_record_is_written_in_the_version_48_format_its_tasks_in_rows() -> None:
     record = golden()
     written = json.loads(record_json(record)), [json.loads(task_json(t)) for t in record.tasks]
-    assert written == golden_rows(), BUMP.format(fixture=SESSION_V47.name)
+    assert written == golden_rows(), BUMP.format(fixture=SESSION_V48.name)
+
+
+def test_a_version_47_session_file_reads_as_its_record_without_reviews_of_their_own() -> None:
+    record, rows = golden_rows(SESSION_V47)
+    read = parse_record(json.dumps(record), [json.dumps(row) for row in rows])
+    assert read == golden(JOBS_BEFORE_OWN_REVIEWS)
 
 
 def test_a_version_46_session_file_reads_as_its_record_its_findings_of_no_kind() -> None:
     record, rows = golden_rows(SESSION_V46)
     read = parse_record(json.dumps(record), [json.dumps(row) for row in rows])
-    assert read == golden(kind=None)
+    assert read == golden(JOBS_BEFORE_OWN_REVIEWS, kind=None)
 
 
 def test_a_version_45_session_file_reads_as_its_record_its_suggested_titles_in_saved_order() -> (
@@ -353,7 +364,7 @@ def test_a_version_45_session_file_reads_as_its_record_its_suggested_titles_in_s
 ):
     record, rows = golden_rows(SESSION_V45)
     read = parse_record(json.dumps(record), [json.dumps(row) for row in rows])
-    assert read == golden(suggested=("fix the parser",), kind=None)
+    assert read == golden(JOBS_BEFORE_OWN_REVIEWS, ("fix the parser",), None)
 
 
 def read_suggested(fixture: Path, titles: list[str]) -> tuple[str, ...]:

@@ -72,6 +72,8 @@ from orbit.agent.domain.reviews import (
     LandedSince,
     LaneSnapshot,
     MergeBriefing,
+    NamedWholeKind,
+    OwnReview,
     ReviewGroup,
     ReviewJob,
     ReviewPlanner,
@@ -122,11 +124,11 @@ from orbit.agent.domain.triggers import (
     Trigger,
     TriggerEvent,
     keep_due,
-    part_knowledge,
     render_held_prompt,
     render_template,
     restart_counts,
     samples_concepts,
+    split_wholes,
     trigger_place,
 )
 from orbit.agent.domain.usage_limits import RuntimeStop
@@ -136,7 +138,6 @@ from orbit.protocol import (
     FINAL_STATUSES,
     GIT_FAILED,
     REVIEW_ROLES,
-    SUPER_REVIEW,
     ErrorOccurred,
     Event,
     FindingState,
@@ -401,9 +402,10 @@ class ReviewLane:
     def _start_wholes(
         self, fired: Sequence[tuple[str, Trigger]], commit: str
     ) -> list[_WholeReview]:
-        supers, knowledge = part_knowledge(fired)
+        parted = split_wholes(fired)
+        supers = parted.supers
         started = [self._super_review(supers, commit)] if supers else []
-        return started + [self._knowledge_review(heard, commit) for heard in knowledge]
+        return started + [self._start_named_review(*named, commit) for named in parted.named]
 
     async def _land(self, state: TaskState, commit: str, job: ReviewJob | None) -> None:
         await self.note_pause()
@@ -413,21 +415,10 @@ class ReviewLane:
         batch = await self._queue_job(job if own is None else None)
         await self._queue_ended((*queued, *batch))
 
-    async def super_review(self) -> None:
-        """Fire the super-review trigger by hand at the base's latest commit, its count starting
-        again; nothing is queued if the trigger is disabled."""
-        await self._fire_by_hand(SUPER_REVIEW, self._super_review)
-
-    async def knowledge_review(self, name: str) -> None:
-        """Fire the knowledge trigger ``name`` by hand, as :meth:`super_review` does, leaving the
-        super review's commit, count and sample as they are."""
-        await self._fire_by_hand(
-            name, lambda fired, commit: self._knowledge_review(fired[0], commit)
-        )
-
-    async def _fire_by_hand(
-        self, name: str, start: Callable[[Sequence[tuple[str, Trigger]], str], _WholeReview]
-    ) -> None:
+    async def fire_review(self, name: str) -> None:
+        """Fire the review trigger ``name`` by hand at the base's latest commit, its count
+        starting again, as the kind of whole review its template makes; nothing is queued if the
+        trigger is disabled."""
         fired = self._triggers.by_hand(name)
         if not fired:
             return
@@ -438,16 +429,19 @@ class ReviewLane:
             await self._publish(ErrorOccurred(code=GIT_FAILED, message=f"{label} skipped: {exc}"))
             return
         self.planner.counts = restart_counts(self.planner.counts, (name,))
-        await self._queue_whole(start(fired, commit))
+        for whole in self._start_wholes(fired, commit):
+            await self._queue_whole(whole)
 
     def _super_review(self, fired: Sequence[tuple[str, Trigger]], commit: str) -> _WholeReview:
         since = self.planner.last_super_commit
         return _WholeReview(fired, self.planner.start_super_review(commit), since)
 
-    def _knowledge_review(self, heard: tuple[str, Trigger], commit: str) -> _WholeReview:
+    def _start_named_review(
+        self, heard: tuple[str, Trigger], kind: NamedWholeKind, commit: str
+    ) -> _WholeReview:
         name, _ = heard
         since = self.planner.knowledge.commits.get(name)
-        job = self.planner.start_knowledge_review(name, commit)
+        job = self.planner.start_named_review(name, commit, kind)
         return _WholeReview((heard,), job, since)
 
     async def _queue_whole(self, whole: _WholeReview) -> None:
@@ -817,10 +811,14 @@ class ReviewLane:
 
     async def _landed(self, whole: _WholeReview) -> LandedSince:
         commit = whole.job.commits[0]
-        landed = await self._since_super(whole.since, commit)
-        if isinstance(whole.job.kind, KnowledgeReview):
-            return await self._with_concepts(landed, whole)
-        return replace(landed, sampled=await self._sample(commit, landed.files))
+        landed = replace(await self._since_super(whole.since, commit), since=whole.since)
+        match whole.job.kind:
+            case KnowledgeReview():
+                return await self._with_concepts(landed, whole)
+            case OwnReview():
+                return landed
+            case _:
+                return replace(landed, sampled=await self._sample(commit, landed.files))
 
     async def _with_concepts(self, landed: LandedSince, whole: _WholeReview) -> LandedSince:
         bundle = await self._read_bundle(whole.job.commits[0], whole.fired)

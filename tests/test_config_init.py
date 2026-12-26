@@ -204,6 +204,7 @@ def test_update_says_what_it_added_where(tmp_path: Path) -> None:
                 "[triggers.super-review]",
                 "[triggers.knowledge-review]",
                 "[triggers.knowledge-sweep]",
+                "[triggers.lessons]",
                 "[triggers.super-fix-review]",
                 "[triggers.overview]",
                 "[[skills]]",

@@ -4,12 +4,14 @@ from typing import Any
 
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.config import SUPER_REVIEW_EVERY_MOVING, Package, load_layered
-from orbit.agent.domain.reviews import SuperReviewCount
+from orbit.agent.domain.reviews import KnowledgeCount, SuperReviewCount
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.triggers import Trigger
 from orbit.protocol import (
     CODER,
     DRIFT_REVIEWER,
+    LESSONS,
+    LESSONS_WRITER,
     REVIEWER,
     SUPER_LENS_REVIEWERS,
     SUPER_REVIEW,
@@ -111,12 +113,14 @@ async def test_ten_landings_of_the_users_and_the_planners_tasks_queue_todays_sup
     tasks = list(board(events))
     assert [state.origin for state in tasks[:10]] == ["planner"] * 5 + ["manual"] * 5
     lenses = supers(tasks)
-    assert tasks[10:] == lenses
+    assert tasks[10:13] == lenses
+    assert [(state.task.role, state.origin) for state in tasks[13:]] == [(LESSONS_WRITER, LESSONS)]
     prompt = lens_prompt("c10")
     assert described(lenses) == [
         (role, SUPER_REVIEW, "review", "opus", prompt) for role in SUPER_LENS_REVIEWERS
     ]
-    assert lane_of(session).planner.super_count == SuperReviewCount(0, "c10", 1)
+    lessons = KnowledgeCount({LESSONS: "c10"})
+    assert lane_of(session).planner.super_count == SuperReviewCount(0, "c10", 1, {}, lessons)
 
 
 async def test_review_suggested_work_landing_does_not_count_toward_the_super_review() -> None:
@@ -201,8 +205,8 @@ async def test_ctrl_g_with_the_super_review_trigger_disabled_is_refused_queuing_
     events = await events_until(session, lambda event: isinstance(event, CommandRefused))
     await settled()
     message = (
-        "No trigger 'super-review'; the triggers are knowledge-review, knowledge-sweep and"
-        " overview."
+        "No trigger 'super-review'; the triggers are knowledge-review, knowledge-sweep, lessons"
+        " and overview."
     )
     assert events[-1] == refused(UNKNOWN, message)
     await session.close()
@@ -215,7 +219,7 @@ async def test_a_super_review_asked_of_the_lane_with_its_trigger_disabled_queues
     session = reviewing(triggers={**TRIGGERS, SUPER_REVIEW: off})
     await counted_on(session)
     lane_of(session).planner.counts = {SUPER_REVIEW: 4}
-    await lane_of(session).super_review()
+    await lane_of(session).fire_review(SUPER_REVIEW)
     await settled()
     await session.close()
     assert session._board.tasks == ()
@@ -239,8 +243,8 @@ async def test_ctrl_g_with_the_super_review_given_a_disabled_role_is_refused() -
     await settled()
     await session.close()
     message = (
-        "No trigger 'super-review'; the triggers are knowledge-review, knowledge-sweep and"
-        " overview."
+        "No trigger 'super-review'; the triggers are knowledge-review, knowledge-sweep, lessons"
+        " and overview."
     )
     assert events[-1] == refused(UNKNOWN, message)
     assert session._board.tasks == ()

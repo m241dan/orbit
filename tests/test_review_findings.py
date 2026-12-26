@@ -13,6 +13,7 @@ from orbit.agent.domain.reviews import (
     FindingReport,
     KnowledgeReview,
     MergeBriefing,
+    OwnReview,
     ReviewGroup,
     ReviewJob,
     SetReview,
@@ -46,6 +47,7 @@ COMMIT = ReviewJob(commits=("1a2b3c4d",), round=0, kind=CommitReview(reviewed=("
 BATCH = ReviewJob(commits=("c1", "c2", "9f8e7d6c"), round=1, kind=BatchReview("batch-2"))
 SUPER = ReviewJob(commits=("5e6f7a8b9",), round=0, kind=SuperReview())
 KNOWLEDGE = ReviewJob(commits=("5e6f7a8b9",), round=0, kind=KnowledgeReview())
+LESSONS = ReviewJob(commits=("5e6f7a8b9",), round=0, kind=OwnReview("lessons"))
 SET = set_review("mutation", "1a2b3c4d")
 
 LENS = Role(instructions="Look.", verify=False)
@@ -285,7 +287,14 @@ def test_a_review_with_lenses_is_over_only_once_it_fanned_in_and_its_tasks_ended
 
 @pytest.mark.parametrize(
     ("job", "review"),
-    [(COMMIT, "commit"), (BATCH, "batch"), (SUPER, "super"), (KNOWLEDGE, "super"), (SET, "set")],
+    [
+        (COMMIT, "commit"),
+        (BATCH, "batch"),
+        (SUPER, "super"),
+        (KNOWLEDGE, "super"),
+        (LESSONS, "super"),
+        (SET, "set"),
+    ],
 )
 def test_reviews_finished_says_what_the_review_reviewed(job: ReviewJob, review: str) -> None:
     assert finished_fields(job, ())["review"] == review
@@ -312,6 +321,7 @@ def test_reviews_finished_says_whether_there_were_findings() -> None:
         ),
         (SUPER, "Merge the findings of the super review at 5e6f7a8", "5e6f7a8"),
         (KNOWLEDGE, "Merge the findings of the super review at 5e6f7a8", "5e6f7a8"),
+        (LESSONS, "Merge the findings of the super review at 5e6f7a8", "5e6f7a8"),
         (SET, "Merge the findings of the mutation report at 1a2b3c4", "1a2b3c4"),
     ],
 )
@@ -394,7 +404,7 @@ def test_reviews_finished_trims_messages_one_past_their_limit_with_the_mark_insi
     )
 
 
-@pytest.mark.parametrize("job", [SUPER, KNOWLEDGE, SET])
+@pytest.mark.parametrize("job", [SUPER, KNOWLEDGE, LESSONS, SET])
 def test_reviews_finished_quotes_no_messages_for_a_review_of_no_task(job: ReviewJob) -> None:
     briefing = MergeBriefing(messages=("Add it",))
     assert finished_values(job, (), 5, briefing)["messages"] == ""
@@ -402,7 +412,14 @@ def test_reviews_finished_quotes_no_messages_for_a_review_of_no_task(job: Review
 
 @pytest.mark.parametrize(
     ("job", "quoted"),
-    [(COMMIT, True), (BATCH, True), (SUPER, False), (KNOWLEDGE, False), (SET, False)],
+    [
+        (COMMIT, True),
+        (BATCH, True),
+        (SUPER, False),
+        (KNOWLEDGE, False),
+        (LESSONS, False),
+        (SET, False),
+    ],
 )
 def test_only_a_review_of_tasks_commits_quotes_their_messages(job: ReviewJob, quoted: bool) -> None:
     assert quotes_messages(job) is quoted

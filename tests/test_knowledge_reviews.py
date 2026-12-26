@@ -452,7 +452,7 @@ async def test_a_knowledge_review_asked_of_the_lane_with_its_trigger_disabled_qu
     host = session(tree=tree, triggers={KNOWLEDGE: off})
     await counted_on(host)
     lane_of(host).planner.counts = {KNOWLEDGE: 4}
-    await lane_of(host).knowledge_review(KNOWLEDGE)
+    await lane_of(host).fire_review(KNOWLEDGE)
     await settled()
     await host.close()
     assert host._board.tasks == ()

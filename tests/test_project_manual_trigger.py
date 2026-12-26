@@ -38,8 +38,8 @@ async def test_firing_a_projects_trigger_without_manual_is_refused_as_unknown() 
     events = await fire(session, "browser")
     await session.close()
     message = (
-        "No trigger 'browser'; the triggers are super-review, knowledge-review, knowledge-sweep"
-        " and overview."
+        "No trigger 'browser'; the triggers are super-review, knowledge-review, knowledge-sweep,"
+        " lessons and overview."
     )
     assert events[-1] == refused(UNKNOWN, message)
     assert board_of(session).tasks == ()
@@ -51,6 +51,6 @@ async def test_a_refusal_names_a_projects_manual_trigger_among_the_triggers() ->
     await session.close()
     message = (
         "No trigger 'tidy'; the triggers are super-review, knowledge-review, knowledge-sweep,"
-        " overview and browser."
+        " lessons, overview and browser."
     )
     assert events[-1] == refused(UNKNOWN, message)

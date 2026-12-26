@@ -20,6 +20,8 @@ from orbit.agent.domain.reviews import (
     KnowledgeReview,
     LandedSince,
     LaneSnapshot,
+    NamedWholeKind,
+    OwnReview,
     PlannerSnapshot,
     ReviewGroup,
     ReviewJob,
@@ -28,6 +30,7 @@ from orbit.agent.domain.reviews import (
     SetReview,
     SuperReview,
     SuperReviewCount,
+    WholeKind,
     find_finished_bookings,
     kept_bookings,
     kept_groups,
@@ -403,6 +406,7 @@ def test_a_super_reviews_values_list_the_commits_since_the_last_and_their_files_
         "queued": f"{QUEUED}\n- Add tests",
         "since_commits": f"{SINCE_SUPER}\n- Add D\n- Add E",
         "changed_files": f"{FILES}\n- README.md\n- src/d.py\n- src/e.py",
+        "last_commit": "",
         "sample": f"{SAMPLED}\n- src/a.py",
         "touched_concepts": "",
         "concept_sample": "",
@@ -415,6 +419,19 @@ def test_a_knowledge_reviews_values_head_the_commits_since_the_last_of_its_kind(
     assert values["since_commits"] == "Commits since the last knowledge review:\n- Add D"
 
 
+LESSONS = ReviewJob(commits=("abc1234def",), round=0, kind=OwnReview("lessons"))
+
+
+def test_a_review_of_its_owns_values_head_the_commits_since_its_own_last_run() -> None:
+    values = review_values(LESSONS, 10, (), LandedSince(("Add D",)))
+    assert values["since_commits"] == "Commits since the last lessons run:\n- Add D"
+
+
+def test_a_whole_reviews_last_commit_is_the_full_commit_it_lists_since() -> None:
+    landed = LandedSince(("Add D",), since="0123456789abcdef")
+    assert review_values(LESSONS, 10, (), landed)["last_commit"] == "0123456789abcdef"
+
+
 def test_a_knowledge_reviews_values_list_the_concepts_as_a_super_review_lists_files() -> None:
     landed = LandedSince(("Add D",), ("src/d.py",), (), ("docs/a.md",), ("docs/b.md",), ("x",))
     assert review_values(KNOWLEDGE, 10, (), landed) == {
@@ -423,6 +440,7 @@ def test_a_knowledge_reviews_values_list_the_concepts_as_a_super_review_lists_fi
         "queued": "",
         "since_commits": "Commits since the last knowledge review:\n- Add D",
         "changed_files": f"{FILES}\n- src/d.py",
+        "last_commit": "",
         "sample": "",
         "touched_concepts": "Concepts the changes touched (read these):\n- docs/a.md",
         "concept_sample": "Sampled concepts (read these too):\n- docs/b.md",
@@ -595,16 +613,27 @@ def test_each_super_review_queued_counts_one_more_super_review() -> None:
 
 
 def test_a_knowledge_review_is_booked_as_a_knowledge_review_of_its_commit() -> None:
-    job = planner().start_knowledge_review("knowledge-review", "abc")
+    job = planner().start_named_review("knowledge-review", "abc", KnowledgeReview())
     assert job == ReviewJob(commits=("abc",), round=0, kind=KnowledgeReview())
+
+
+def test_a_review_of_its_own_keeps_its_commit_beside_the_knowledge_reviews() -> None:
+    reviews = planner()
+    reviews.super_count = SuperReviewCount(4, "s1", 2, {"a.py": 2})
+    reviews.start_named_review("knowledge-review", "abc", KnowledgeReview())
+    job = reviews.start_named_review("lessons", "def", OwnReview("lessons"))
+    assert job == ReviewJob(commits=("def",), round=0, kind=OwnReview("lessons"))
+    assert reviews.super_count == SuperReviewCount(
+        4, "s1", 2, {"a.py": 2}, KnowledgeCount({"knowledge-review": "abc", "lessons": "def"})
+    )
 
 
 def test_a_knowledge_review_keeps_its_commit_by_trigger_and_leaves_the_super_reviews() -> None:
     reviews = planner()
     reviews.super_count = SuperReviewCount(4, "s1", 2, {"a.py": 2})
-    reviews.start_knowledge_review("knowledge-review", "abc")
-    reviews.start_knowledge_review("sweep", "def")
-    reviews.start_knowledge_review("knowledge-review", "ghi")
+    reviews.start_named_review("knowledge-review", "abc", KnowledgeReview())
+    reviews.start_named_review("sweep", "def", KnowledgeReview())
+    reviews.start_named_review("knowledge-review", "ghi", KnowledgeReview())
     assert reviews.super_count == SuperReviewCount(
         4, "s1", 2, {"a.py": 2}, KnowledgeCount({"knowledge-review": "ghi", "sweep": "def"})
     )
@@ -703,13 +732,13 @@ def test_the_sample_leaves_out_the_files_changed_and_those_outside_the_mapped_pa
     assert reviews.sample(tracked, ["src"], ["src/a.py"], first) == ("src/b.py",)
 
 
-@pytest.mark.parametrize("whole", ["super", "knowledge"])
-def test_a_super_or_knowledge_reviews_batch_has_its_own_cap(whole: str) -> None:
+@pytest.mark.parametrize("whole", [None, KnowledgeReview(), OwnReview("lessons")])
+def test_a_whole_reviews_batch_has_its_own_cap(whole: NamedWholeKind | None) -> None:
     reviews = ReviewPlanner(ReviewLimits(rounds=3, suggestions=1, super_suggestions=2))
     started = (
         reviews.start_super_review("abc")
-        if whole == "super"
-        else reviews.start_knowledge_review("docs", "abc")
+        if whole is None
+        else reviews.start_named_review("docs", "abc", whole)
     )
     batch = reviews.open_batch(started)
     assert reviews.round_of(batch) == 1
@@ -728,6 +757,7 @@ def test_a_super_or_knowledge_reviews_batch_has_its_own_cap(whole: str) -> None:
         (SetReview("security"), 1),
         (SuperReview(), 2),
         (KnowledgeReview(), 2),
+        (OwnReview("lessons"), 2),
     ],
 )
 def test_only_super_and_knowledge_reviews_take_the_super_suggestions_cap(
@@ -1066,8 +1096,9 @@ def test_a_commit_review_is_from_review() -> None:
     assert job.origin == REVIEW_ORIGIN
 
 
-def test_a_super_review_is_from_super_review() -> None:
-    job = ReviewJob(commits=("abc",), round=0, kind=SuperReview())
+@pytest.mark.parametrize("kind", [SuperReview(), KnowledgeReview(), OwnReview("lessons")])
+def test_a_whole_review_is_from_super_review(kind: WholeKind) -> None:
+    job = ReviewJob(commits=("abc",), round=0, kind=kind)
     assert job.origin == SUPER_REVIEW
 
 

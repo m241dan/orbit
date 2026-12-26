@@ -85,14 +85,16 @@ The store keeps the record's tasks apart from the rest of it, each in a row of i
 The conversation window's transcript isn't in the record: every event of a session is kept in the
 store's event log instead (see [The conversation a session keeps](event-log.md)). Nor does the
 record hold the count of commits towards the next super review, the commit the last one reviewed,
-or how many super reviews there have been and which one last sampled each file, nor the knowledge
-reviews' commits and concept rotation, which belong to the repository and are kept in the store's `reviews` table, one row per workspace, or anything
+or how many super reviews there have been and which one last sampled each file, nor the commit each knowledge
+review and each review of its own last ran at, or the concept rotation, which belong to the repository and are kept in the store's `reviews` table, one row per workspace, or anything
 from `.orbit/config.toml`, which is read at startup as before.
 
 ## Format versions
 
-Each record carries a format version, 47 as orbit writes it now (`FORMAT_VERSION` in
-`orbit.agent.domain.sessions`), which saves each review finding's `kind`; versions 44 to 46 kept
+Each record carries a format version, 48 as orbit writes it now (`FORMAT_VERSION` in
+`orbit.agent.domain.sessions`), which can save a review job of the `own` kind, the review of its own
+a `commits` trigger naming `{last_commit}` makes, with that trigger's name; versions 44 to 47 had no
+such kind. Since version 47 it saves each review finding's `kind`; versions 44 to 46 kept
 none, and their findings open with none. Since version 46 it saves the review planner's accepted
 suggestion titles (`suggested`) as an ordered list, oldest first, at most 500 of them; versions 44
 and 45 saved them

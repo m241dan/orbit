@@ -76,6 +76,7 @@ class LandedSince:
     touched_concepts: tuple[str, ...] = ()
     sampled_concepts: tuple[str, ...] = ()
     every_concept: tuple[str, ...] = ()
+    since: str | None = None
 
 
 _NOTHING_LANDED = LandedSince()
@@ -104,11 +105,20 @@ class KnowledgeReview:
 
 
 @dataclass(frozen=True)
+class OwnReview:
+    trigger: str
+
+
+@dataclass(frozen=True)
 class SetReview:
     name: str
 
 
-type JobKind = CommitReview | BatchReview | SuperReview | KnowledgeReview | SetReview
+type NamedWholeKind = KnowledgeReview | OwnReview
+
+type WholeKind = SuperReview | NamedWholeKind
+
+type JobKind = CommitReview | BatchReview | WholeKind | SetReview
 
 JOB_KIND = TaggedUnion(
     "type",
@@ -117,6 +127,7 @@ JOB_KIND = TaggedUnion(
         "batch": BatchReview,
         "super": SuperReview,
         "knowledge": KnowledgeReview,
+        "own": OwnReview,
         "set": SetReview,
     },
 )
@@ -131,7 +142,7 @@ class ReviewJob:
     @property
     def origin(self) -> TaskOrigin:
         match self.kind:
-            case SuperReview() | KnowledgeReview():
+            case SuperReview() | KnowledgeReview() | OwnReview():
                 return SUPER_REVIEW
             case _:
                 return REVIEW_ORIGIN
@@ -413,7 +424,7 @@ def find_review_field(job: ReviewJob) -> ReviewField:
             return "commit"
         case BatchReview():
             return "batch"
-        case SuperReview() | KnowledgeReview():
+        case SuperReview() | KnowledgeReview() | OwnReview():
             return "super"
         case SetReview():
             return "set"
@@ -436,7 +447,7 @@ def quotes_messages(job: ReviewJob) -> bool:
     match job.kind:
         case CommitReview() | BatchReview():
             return True
-        case SuperReview() | KnowledgeReview() | SetReview():
+        case SuperReview() | KnowledgeReview() | OwnReview() | SetReview():
             return False
         case _:
             assert_never(job.kind)
@@ -444,7 +455,7 @@ def quotes_messages(job: ReviewJob) -> bool:
 
 def is_whole_review(job: ReviewJob) -> bool:
     match job.kind:
-        case SuperReview() | KnowledgeReview():
+        case SuperReview() | KnowledgeReview() | OwnReview():
             return True
         case CommitReview() | BatchReview() | SetReview():
             return False
@@ -478,7 +489,7 @@ def _quoted_messages(job: ReviewJob, messages: Sequence[str]) -> str:
 def _merge_title(job: ReviewJob) -> str:
     commit = shorten_commit(job.commits[0])
     match job.kind:
-        case SuperReview() | KnowledgeReview():
+        case SuperReview() | KnowledgeReview() | OwnReview():
             return f"Merge the findings of the super review at {commit}"
         case SetReview(name=name):
             return f"Merge the findings of the {name} report at {commit}"
@@ -665,10 +676,10 @@ class ReviewPlanner:
         self.super_reviews += 1
         return ReviewJob(commits=(commit,), round=0, kind=SuperReview())
 
-    def start_knowledge_review(self, name: str, commit: str) -> ReviewJob:
+    def start_named_review(self, name: str, commit: str, kind: NamedWholeKind) -> ReviewJob:
         commits = {**self.knowledge.commits, name: commit}
         self.knowledge = replace(self.knowledge, commits=commits)
-        return ReviewJob(commits=(commit,), round=0, kind=KnowledgeReview())
+        return ReviewJob(commits=(commit,), round=0, kind=kind)
 
     def sample_concepts(
         self, concepts: Collection[Concept], touched: Collection[Concept], choose: Choose
@@ -816,7 +827,7 @@ def review_values(
         "queued": _paragraphs(_pending(pending)),
     }
     match job.kind:
-        case SuperReview() | KnowledgeReview() as whole:
+        case SuperReview() | KnowledgeReview() | OwnReview() as whole:
             return shared | _list_whole_values(landed_since, whole)
         case _:
             return shared | {
@@ -826,10 +837,9 @@ def review_values(
             }
 
 
-def _list_whole_values(
-    landed_since: LandedSince, kind: SuperReview | KnowledgeReview
-) -> dict[str, str]:
+def _list_whole_values(landed_since: LandedSince, kind: WholeKind) -> dict[str, str]:
     return {
+        "last_commit": landed_since.since or "",
         "since_commits": _paragraphs(_since_commits(landed_since, kind)),
         "changed_files": _paragraphs(_changed_files(landed_since)),
         "sample": _paragraphs(_sampled(landed_since.sampled)),
@@ -891,19 +901,20 @@ def _landed(subjects: Sequence[str]) -> list[str]:
     return [_capped_list(_LANDED_HEADING, subjects, MAX_LANDED)]
 
 
-def _since_commits(landed: LandedSince, kind: SuperReview | KnowledgeReview) -> list[str]:
+def _since_commits(landed: LandedSince, kind: WholeKind) -> list[str]:
     if not landed.subjects:
         return []
-    heading = f"Commits since the last {_word_whole_review(kind)} review:"
-    return ["\n".join([heading, *_items(landed.subjects)])]
+    return ["\n".join([_word_since_heading(kind), *_items(landed.subjects)])]
 
 
-def _word_whole_review(kind: SuperReview | KnowledgeReview) -> str:
+def _word_since_heading(kind: WholeKind) -> str:
     match kind:
         case SuperReview():
-            return "super"
+            return "Commits since the last super review:"
         case KnowledgeReview():
-            return "knowledge"
+            return "Commits since the last knowledge review:"
+        case OwnReview(trigger=trigger):
+            return f"Commits since the last {trigger} run:"
         case _:
             assert_never(kind)
 

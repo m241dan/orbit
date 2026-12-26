@@ -10,6 +10,7 @@ from orbit.agent.domain.reviews import (
     Finding,
     LandedSince,
     MergeBriefing,
+    OwnReview,
     ReviewJob,
     SuperReview,
     finished_values,
@@ -126,6 +127,16 @@ def test_the_shipped_triggers_are_the_records_in_order() -> None:
             label="Knowledge sweep",
             tab="knowledge-review",
         ),
+        "lessons": Trigger(
+            on="commits",
+            role="lessons-writer",
+            when={"origin": ("manual", "planner")},
+            guards=("suggestions-pending",),
+            every=10,
+            manual=True,
+            label="Lessons",
+            tab="lessons",
+        ),
         "super-fix-review": Trigger(
             on="task_landed",
             role=SUPER_LENSES,
@@ -152,6 +163,7 @@ def test_each_prompt_is_the_text_of_the_template_beside_triggers_toml_it_names()
         "super-review": "super-review.md",
         "knowledge-review": "knowledge-review.md",
         "knowledge-sweep": "knowledge-sweep.md",
+        "lessons": "lessons.md",
         "super-fix-review": "lens-review.md",
         "overview": "overview.md",
     } == TEMPLATES
@@ -404,3 +416,33 @@ def test_the_super_review_template_renders_a_super_review_without_a_cap(case: st
     pending, landed, paragraphs = SUPER_REVIEWS[case]
     values = review_values(SUPER, 10, pending, landed) | {"trigger": "super-review"}
     assert render_template(template("super-review"), values) == "\n\n".join(paragraphs)
+
+
+LESSONS = ReviewJob(commits=(COMMIT,), round=0, kind=OwnReview("lessons"))
+LESSONS_OPENING = (
+    "Draft changes to this project's lessons at commit 0123456, as your instructions say: read the"
+    " findings since your last run with list_findings, read the current lessons, and suggest only"
+    " what the findings show repeating."
+)
+LAST_RUN = (
+    "Your last run was at the commit after the colon; call list_findings with since set to it, or"
+    " without since when nothing follows the colon, on your first run: "
+)
+
+
+def test_the_lessons_template_on_a_first_run_names_no_last_commit_and_lists_nothing() -> None:
+    values = review_values(LESSONS, 10, (), LandedSince()) | {"trigger": "lessons"}
+    assert render_template(template("lessons"), values) == "\n\n".join([LESSONS_OPENING, LAST_RUN])
+
+
+def test_the_lessons_template_names_its_last_commit_and_the_commits_since_in_full() -> None:
+    landed = LandedSince(subjects=("Fix the lexer",), files=("src/a.py",), since="fedcba9876")
+    values = review_values(LESSONS, 10, PENDING, landed) | {"trigger": "lessons"}
+    assert render_template(template("lessons"), values) == "\n\n".join(
+        [
+            LESSONS_OPENING,
+            f"{LAST_RUN}fedcba9876",
+            "Commits since the last lessons run:\n- Fix the lexer",
+            QUEUED,
+        ]
+    )

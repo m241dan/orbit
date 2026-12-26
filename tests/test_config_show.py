@@ -49,6 +49,7 @@ TRIGGER_NAMES = (
     "super-review",
     "knowledge-review",
     "knowledge-sweep",
+    "lessons",
     "super-fix-review",
     "overview",
 )

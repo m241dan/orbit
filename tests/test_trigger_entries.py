@@ -15,6 +15,8 @@ from orbit.protocol import (
     KNOWLEDGE_REVIEW,
     KNOWLEDGE_REVIEWER,
     KNOWLEDGE_SWEEP,
+    LESSONS,
+    LESSONS_WRITER,
     NOT_CONFIGURED,
     OVERVIEW,
     OVERVIEW_WRITER,
@@ -81,7 +83,7 @@ def test_a_trigger_named_in_two_workspaces_is_listed_as_the_first_has_it() -> No
 
 def test_the_shipped_built_in_triggers_are_offered_with_their_roles_enabled() -> None:
     names = trigger_names(SHIPPED_TRIGGERS, ROLES)
-    assert names == (SUPER_REVIEW, KNOWLEDGE_REVIEW, KNOWLEDGE_SWEEP, OVERVIEW)
+    assert names == (SUPER_REVIEW, KNOWLEDGE_REVIEW, KNOWLEDGE_SWEEP, LESSONS, OVERVIEW)
 
 
 def test_the_shipped_knowledge_triggers_are_manual_with_their_labels_and_tab() -> None:
@@ -95,9 +97,20 @@ def test_the_shipped_knowledge_triggers_are_manual_with_their_labels_and_tab() -
     ]
 
 
+def test_the_shipped_lessons_trigger_is_manual_as_lessons_in_its_own_tab() -> None:
+    entries = {entry.name: entry for entry in trigger_entries(SHIPPED_TRIGGERS, ROLES)}
+    assert entries[LESSONS] == TriggerEntry(
+        name=LESSONS, label="Lessons", manual=True, tab="lessons", roles=(LESSONS_WRITER,)
+    )
+
+
+def test_the_lessons_trigger_is_not_offered_with_the_lessons_writer_disabled() -> None:
+    assert LESSONS not in trigger_names(SHIPPED_TRIGGERS, roles_with(LESSONS_WRITER))
+
+
 def test_the_knowledge_triggers_are_not_offered_with_the_knowledge_reviewer_disabled() -> None:
     names = trigger_names(SHIPPED_TRIGGERS, roles_with(KNOWLEDGE_REVIEWER))
-    assert names == (SUPER_REVIEW, OVERVIEW)
+    assert names == (SUPER_REVIEW, LESSONS, OVERVIEW)
 
 
 def test_the_super_review_is_offered_while_any_of_its_lenses_is_enabled() -> None:
@@ -107,7 +120,7 @@ def test_the_super_review_is_offered_while_any_of_its_lenses_is_enabled() -> Non
 
 def test_the_super_review_is_not_offered_with_all_its_lenses_disabled() -> None:
     names = trigger_names(SHIPPED_TRIGGERS, roles_with(*SUPER_LENS_REVIEWERS))
-    assert names == (KNOWLEDGE_REVIEW, KNOWLEDGE_SWEEP, OVERVIEW)
+    assert names == (KNOWLEDGE_REVIEW, KNOWLEDGE_SWEEP, LESSONS, OVERVIEW)
 
 
 def test_a_super_review_overridden_to_an_enabled_role_is_offered_without_its_lenses() -> None:
@@ -128,7 +141,7 @@ def test_a_super_review_overridden_to_a_disabled_role_is_not_offered_beside_its_
 def test_a_disabled_built_in_trigger_is_not_offered() -> None:
     off = SHIPPED_TRIGGERS[SUPER_REVIEW].model_copy(update={"enabled": False})
     names = trigger_names({**SHIPPED_TRIGGERS, SUPER_REVIEW: off}, ROLES)
-    assert names == (KNOWLEDGE_REVIEW, KNOWLEDGE_SWEEP, OVERVIEW)
+    assert names == (KNOWLEDGE_REVIEW, KNOWLEDGE_SWEEP, LESSONS, OVERVIEW)
 
 
 def test_the_shipped_overview_is_manual_as_update_overview_in_its_own_tab() -> None:

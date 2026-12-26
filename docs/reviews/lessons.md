@@ -1,10 +1,11 @@
 ---
 type: concept
 title: The lessons writer
-description: The lessons-writer role, which reads the findings reviewers made since its last run and drafts changes to the project's lessons skill, as suggestions you accept.
+description: The lessons-writer role, which reads the findings reviewers made since its last run and drafts changes to the project's lessons skill, as suggestions you accept, and the lessons trigger that runs it every ten commits.
 covers:
   - src/orbit/agent/external/instructions/lessons-writer.md
   - src/orbit/agent/external/instructions/roles.toml
+  - src/orbit/agent/external/triggers/lessons.md
 ---
 
 # The lessons writer
@@ -59,5 +60,26 @@ so each `suggest_task` suggestion is added as a draft task in its review's batch
 accept (see [Reviews orbit queued](booked-reviews.md#draft-suggestions)). A coder makes the
 change only once you accept it, so nothing the lessons writer drafts runs unseen.
 
-No shipped trigger queues it yet. A project's own `commits` trigger can name it, booking its
-task as a review whose suggestions go into that review's batch.
+## The lessons trigger
+
+The shipped `lessons` trigger queues it (see [The built-in triggers](../triggers/built-in.md)).
+It counts the landings of your tasks and the planner's (`when = { origin = ["manual",
+"planner"] }`) and fires every ten (`every = 10`), its prompt from `lessons.md`. Its
+`suggestions-pending` guard holds it back while a task a review suggested, or a review orbit
+queued, is still to run or running; held back, it stays due and fires on the first landing it
+counts after. The lessons writer's own drafts don't hold it back, as a draft isn't queued (see
+[Guards](../triggers/guards.md)). Its agents share the `lessons` tab.
+
+Its template names `{last_commit}`, so it is a review of its own (see
+[Commit-count triggers](../triggers/commits.md)): its task is booked as a whole-codebase review,
+whose suggestions form a batch at round 1 under `super_review_suggestions`. It keeps the full
+commit it last ran at by its name, beside the knowledge reviews' commits in the repository's
+`reviews` record, so the record carries on across sessions and restarts. Its prompt names that
+commit, for `list_findings(since=…)`, empty on its first run, and lists the commits since it under
+`Commits since the last lessons run:`. It samples nothing, moves no rotation, and leaves the super
+review's commit, count and sample, and the knowledge reviews' commits, as they were.
+
+`manual = true` and `label = "Lessons"` put it in the Catalog: `FireTrigger` with `lessons` fires
+it at once at the base branch's latest commit, whatever its `when` and guards, its count starting
+again, as the knowledge review is fired by hand. Like the other reviews it needs reviews turned on;
+without them firing it is refused with `Lessons need reviews turned on, inside a git repository.`

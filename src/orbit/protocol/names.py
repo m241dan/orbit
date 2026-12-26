@@ -44,6 +44,8 @@ KNOWLEDGE_REVIEW = "knowledge-review"
 
 KNOWLEDGE_SWEEP = "knowledge-sweep"
 
+LESSONS = "lessons"
+
 OVERVIEW = "overview"
 
 

@@ -21,7 +21,7 @@ from orbit.agent.application.work_turns import WorkTurns
 from orbit.agent.application.workspace_pairs import WorkspacePairs
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.catalog import BUILT_IN_LABELS, check_trigger_roles, trigger_names
+from orbit.agent.domain.catalog import check_trigger_roles, trigger_names, word_reviews_needed
 from orbit.agent.domain.merge_holds import NOT_HELD
 from orbit.agent.domain.refusals import Refused, unknown
 from orbit.agent.domain.role_runtimes import check_model, check_settings
@@ -39,7 +39,6 @@ from orbit.protocol import (
     NOT_CONFIGURED,
     PLANNER,
     QUEUED_UNTIL_OWNED,
-    SUPER_REVIEW,
     UNKNOWN,
     AcceptTask,
     AddTask,
@@ -430,10 +429,7 @@ class WorkCommands:
             return
         lane = self._parts.lane
         assert lane is not None
-        if command.trigger == SUPER_REVIEW:
-            await lane.super_review()
-        else:
-            await lane.knowledge_review(command.trigger)
+        await lane.fire_review(command.trigger)
 
     async def _raise_manual(self, name: str) -> None:
         engine = self._parts.triggers
@@ -476,6 +472,4 @@ class WorkCommands:
 
     def _check_reviews(self, trigger: str) -> None:
         if self._parts.lane is None:
-            reviews = f"{BUILT_IN_LABELS[trigger]}s"
-            message = f"{reviews} need reviews turned on, inside a git repository."
-            raise Refused(NOT_CONFIGURED, message)
+            raise Refused(NOT_CONFIGURED, word_reviews_needed(trigger))

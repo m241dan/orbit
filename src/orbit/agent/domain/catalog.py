@@ -14,6 +14,7 @@ from orbit.protocol import (
     KNOWLEDGE_REVIEW,
     KNOWLEDGE_REVIEWER,
     KNOWLEDGE_SWEEP,
+    LESSONS,
     LESSONS_WRITER,
     LOGIC_REVIEWER,
     NOT_CONFIGURED,
@@ -61,6 +62,7 @@ TRIGGERS = (
     TriggerEntry(name=SUPER_REVIEW, label="Super review", manual=True),
     TriggerEntry(name=KNOWLEDGE_REVIEW, label="Knowledge review", manual=True),
     TriggerEntry(name=KNOWLEDGE_SWEEP, label="Knowledge sweep", manual=True),
+    TriggerEntry(name=LESSONS, label="Lessons", manual=True),
     TriggerEntry(name=OVERVIEW, label="Update overview", manual=True),
 )
 
@@ -176,6 +178,12 @@ def word_disabled_roles(names: Sequence[str]) -> str:
         f"The {roles} {noun(len(names), 'role')} {noun(len(names), 'is', 'are')} disabled in this"
         " project's config."
     )
+
+
+def word_reviews_needed(name: str) -> str:
+    label = BUILT_IN_LABELS[name]
+    runs = label if label.endswith("s") else f"{label}s"
+    return f"{runs} need reviews turned on, inside a git repository."
 
 
 def trigger_entries(

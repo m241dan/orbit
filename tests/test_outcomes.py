@@ -103,8 +103,8 @@ async def test_an_unknown_trigger_is_refused_as_unknown_with_its_message() -> No
     await session.close()
 
     message = (
-        "No trigger 'nope'; the triggers are super-review, knowledge-review, knowledge-sweep"
-        " and overview."
+        "No trigger 'nope'; the triggers are super-review, knowledge-review, knowledge-sweep,"
+        " lessons and overview."
     )
     assert refused == CommandRefused(command_id="c2", code=UNKNOWN, message=message)
 

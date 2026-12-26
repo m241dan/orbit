@@ -30,6 +30,7 @@ from orbit.protocol import (
     BUILT_IN_ROLE_NAMES,
     KNOWLEDGE_REVIEW,
     KNOWLEDGE_SWEEP,
+    LESSONS,
     OVERVIEW,
     SUPER_REVIEW,
 )
@@ -113,6 +114,7 @@ def test_every_event_gives_its_trigger_and_its_own_variables() -> None:
             "queued",
             "since_commits",
             "changed_files",
+            "last_commit",
             "sample",
             "touched_concepts",
             "concept_sample",
@@ -242,13 +244,12 @@ def test_a_triggers_name_is_a_plain_name() -> None:
         (SUPER_REVIEW, True),
         (KNOWLEDGE_REVIEW, True),
         (KNOWLEDGE_SWEEP, True),
+        (LESSONS, True),
         (OVERVIEW, False),
         ("review", False),
     ],
 )
-def test_only_the_super_review_and_the_knowledge_triggers_are_review_triggers(
-    name: str, reviews: bool
-) -> None:
+def test_only_the_whole_review_triggers_are_review_triggers(name: str, reviews: bool) -> None:
     assert is_review_trigger(name) is reviews
 
 
@@ -539,8 +540,8 @@ def test_the_overview_on_commits_using_checks_is_refused_as_commits_doesnt_give_
     fields = {"on": "commits", "every": 20, "role": "coder", "prompt": "Update {checks}"}
     assert built_in_problems(OVERVIEW, **fields) == [
         "triggers.overview.prompt: {checks} isn't a variable of commits; its variables are"
-        " {trigger}, {commit}, {cap}, {queued}, {since_commits}, {changed_files}, {sample},"
-        " {touched_concepts}, {concept_sample}, {all_concepts}."
+        " {trigger}, {commit}, {cap}, {queued}, {since_commits}, {changed_files}, {last_commit},"
+        " {sample}, {touched_concepts}, {concept_sample}, {all_concepts}."
     ]
 
 
@@ -553,7 +554,7 @@ def test_the_super_review_on_manual_using_checks_is_refused_as_commits_doesnt_gi
     ]
 
 
-@pytest.mark.parametrize("name", [SUPER_REVIEW, KNOWLEDGE_REVIEW, KNOWLEDGE_SWEEP])
+@pytest.mark.parametrize("name", [SUPER_REVIEW, KNOWLEDGE_REVIEW, KNOWLEDGE_SWEEP, LESSONS])
 def test_a_review_trigger_on_manual_using_a_commits_variable_is_refused(name: str) -> None:
     fields = {"on": "manual", "label": "Review", "role": "coder", "prompt": "Go {commit}"}
     assert built_in_problems(name, **fields) == [
@@ -590,6 +591,31 @@ def test_a_manual_trigger_of_its_own_using_a_variable_manual_doesnt_give_is_refu
     ]
 
 
+def test_a_projects_commits_trigger_using_last_commit_loads() -> None:
+    since = Trigger(on="commits", every=5, role="coder", prompt="Read since {last_commit}")
+    check_triggers({"audit": since}, ROLES)
+
+
+def test_a_trigger_on_another_event_using_last_commit_is_refused() -> None:
+    fields = {"on": "task_landed", "role": "coder", "prompt": "Read since {last_commit}"}
+    [problem] = built_in_problems("audit", **fields)
+    assert problem.startswith(
+        "triggers.audit.prompt: {last_commit} isn't a variable of task_landed; its variables are"
+    )
+
+
+def test_the_lessons_trigger_fired_by_hand_may_use_the_commits_variables() -> None:
+    lessons = Trigger(
+        on="commits",
+        every=10,
+        manual=True,
+        label="Lessons",
+        role="coder",
+        prompt="{commit} {last_commit} {since_commits} {queued}",
+    )
+    check_triggers({LESSONS: lessons}, ROLES)
+
+
 def test_a_trigger_of_its_own_without_manual_may_use_its_events_variables() -> None:
     triggers = {"x": Trigger(on="commits", every=5, role="coder", prompt="Look at {commit}")}
     check_triggers(triggers, ROLES)
@@ -603,7 +629,7 @@ def test_a_manual_trigger_of_its_own_on_manual_may_use_manuals_variables() -> No
 
 
 def test_the_shipped_built_in_triggers_pass_under_their_default_events() -> None:
-    names = (SUPER_REVIEW, KNOWLEDGE_REVIEW, KNOWLEDGE_SWEEP, OVERVIEW)
+    names = (SUPER_REVIEW, KNOWLEDGE_REVIEW, KNOWLEDGE_SWEEP, LESSONS, OVERVIEW)
     check_triggers({name: SHIPPED_TRIGGERS[name] for name in names}, BUILT_IN_ROLE_NAMES)
 
 
