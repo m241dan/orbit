@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-26
+
+- Plan [Learning from reviews](plans/00104-feature-learning-from-reviews.md) records how findings carry the kind of mistake behind them, how coders and planners settle each kind before the work and check it after, and how a lessons-writer drafts lessons from past reviews.
+
 ## 2026-12-25
 
 - `tools/affected_tests.py` reads `READS` and `tests/conftest.py`'s `pytest_plugins` with one helper, `find_strings`: the last module-level assignment, plain or annotated, wins, and anything but a list of string literals is refused, so a `pytest_plugins` tuple, or one assigned twice, is now read as `READS` is, and a refused one still runs the full suite; a narrowed run's passing pytest codes are `pytest.ExitCode`'s `OK` and `NO_TESTS_COLLECTED` ([Developing orbit](development/setup.md)).

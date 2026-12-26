@@ -1,5 +1,6 @@
 # Plans
 
+- [Learning from reviews requirements](00104-feature-learning-from-reviews.md): every finding carries the kind of mistake behind it and list_findings reads them back; a project lessons skill, coder and planner steps settle each kind before the tests and check the diff after; a lessons-writer drafts lesson changes every 10 commits; coders call check_my_work before the final check run.
 - [Container tests step requirements](00103-feature-container-tests-step.md): the tests marked podman leave the unit test step for a step of their own, "Container tests (real Podman)", which runs only for changes to the container code; plus two small fixes, a timing-dependent watch test and old images left in the runner.
 - [Affected Python tests requirements](00102-feature-affected-python-tests.md): a coder's run_check of the unit tests runs only the Python tests a change can affect, at 100% coverage of the changed source modules, while verification still runs the full suite; CI caches mypy.
 - [Check temp files in memory requirements](00101-feature-check-temp-files-in-memory.md): an opt-in [habitat] check_tmp_mb gives every check container a size-limited in-memory /tmp, and Orbit's own tests delete a passing test's folder as it ends.
