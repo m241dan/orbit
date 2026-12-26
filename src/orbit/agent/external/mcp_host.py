@@ -85,8 +85,9 @@ PROMPT_RECIPE = (
     " behaviours tests must pin down)."
 )
 SUGGEST_TASK_DESCRIPTION = (
-    "Suggest a follow-up task for a coder, queued after the current work: a short title, and a"
-    " prompt. A merge pass names in findings the ids of the findings the task covers, at least"
+    "Suggest a follow-up task for a coder: a short title, and a prompt. Orbit's reply says"
+    " whether it was queued or added as a draft for the user to accept. A merge pass names in"
+    " findings the ids of the findings the task covers, at least"
     ' one, the first filed and the rest merged into it, and gives its severity, "blocking" or'
     f' "normal" (the default); any other review leaves both out. {PROMPT_RECIPE}'
 )

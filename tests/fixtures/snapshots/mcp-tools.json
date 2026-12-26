@@ -928,7 +928,7 @@
     "name": "send_to_peer"
   },
   {
-    "description": "Suggest a follow-up task for a coder, queued after the current work: a short title, and a prompt. A merge pass names in findings the ids of the findings the task covers, at least one, the first filed and the rest merged into it, and gives its severity, \"blocking\" or \"normal\" (the default); any other review leaves both out. The coder starts fresh with only the prompt, so write it in four parts: Where (the files and functions), Change (what to do), Keep (what must stay as it is) and Done (the behaviours tests must pin down).",
+    "description": "Suggest a follow-up task for a coder: a short title, and a prompt. Orbit's reply says whether it was queued or added as a draft for the user to accept. A merge pass names in findings the ids of the findings the task covers, at least one, the first filed and the rest merged into it, and gives its severity, \"blocking\" or \"normal\" (the default); any other review leaves both out. The coder starts fresh with only the prompt, so write it in four parts: Where (the files and functions), Change (what to do), Keep (what must stay as it is) and Done (the behaviours tests must pin down).",
     "input_schema": {
       "properties": {
         "findings": {
