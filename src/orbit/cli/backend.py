@@ -392,11 +392,11 @@ def open_store(state: Path) -> SqliteStore:
 
 def _verification(config: OrbitConfig, spawner: Spawner) -> Verification:
     return Verification(
-        build_step_runner(spawner),
-        write_workspace_tree,
-        config.fallback_fixes,
-        list_changed_paths,
-        read_tree_bundle,
+        run_step=build_step_runner(spawner),
+        write_tree=write_workspace_tree,
+        fallback_fixes=config.fallback_fixes,
+        changed_paths=list_changed_paths,
+        read_bundle=read_tree_bundle,
     )
 
 

@@ -110,6 +110,8 @@ allowed-confusables = ["❯", "–"]
 "tests/test_reviews.py" = ["PLC2701"]
 # the proposal's [habitat] reading, which check_proposal_files guards with its TOML check first.
 "tests/test_habitat_proposals.py" = ["PLC2701"]
+# the CLI's Verification wiring, built without starting a backend.
+"tests/test_cli_verification.py" = ["PLC2701"]
 
 [tool.mypy]
 strict = true
