@@ -476,3 +476,53 @@ async def test_a_landing_that_adds_a_malformed_marker_notices_it_once_and_adds_n
     unread = [notice for notice in lane.notices() if notice.startswith(SPEC_MARKER_PATH)]
     assert len(unread) == 1
     assert "can't be read" in unread[0]
+
+
+async def test_a_marker_landed_where_git_cannot_diff_still_reaches_the_next_task() -> None:
+    steps = Steps(True, True, True)
+    tree = DiffFailingOnceMerged()
+    tree.changed = {"base": [SPEC_MARKER_PATH]}
+    tree.tracked = {"base": [], "c1": [SPEC_MARKER_PATH]}
+    tree.files["c1", SPEC_MARKER_PATH] = SPEC_TESTS_MARKER
+    lane = reloading(ScriptedChecks(), checking((LINT,), steps), tree)
+    lane.verifier.spec_steps = SpecSteps(tree, None, lane.seen)
+
+    await lane.run()
+
+    assert steps.runs == ["Lint", "Spec tests", "Lint"]
+
+
+def malformed_landing_tree(after: str) -> LandingTree:
+    proof = "spec/bug-regression/test_crash.py"
+    before = "[bug-regression"
+    tree = LandingTree()
+    tree.changed = {"base": [proof] if after == before else [proof, SPEC_MARKER_PATH]}
+    tree.tracked = {commit: [SPEC_MARKER_PATH, proof] for commit in ("base", "c1")}
+    tree.files["base", SPEC_MARKER_PATH] = before
+    tree.files["c1", SPEC_MARKER_PATH] = after
+    tree.files["base", proof] = tree.files["c1", proof] = "def test_crash() -> None: ..."
+    return tree
+
+
+def unread_notices(lane: Reloading) -> list[str]:
+    return [notice for notice in lane.notices() if notice.startswith(SPEC_MARKER_PATH)]
+
+
+async def test_a_landing_beside_an_unchanged_malformed_marker_notices_nothing_new() -> None:
+    tree = malformed_landing_tree("[bug-regression")
+    lane = reloading(ScriptedChecks(), checking((LINT,), Steps(True, True)), tree)
+    lane.verifier.spec_steps = SpecSteps(tree, None, lane.seen)
+
+    await lane.run()
+
+    assert len(unread_notices(lane)) == 1
+
+
+async def test_a_landing_changing_a_malformed_marker_to_another_notices_it_again() -> None:
+    tree = malformed_landing_tree("[lint")
+    lane = reloading(ScriptedChecks(), checking((LINT,), Steps(True, True, True)), tree)
+    lane.verifier.spec_steps = SpecSteps(tree, None, lane.seen)
+
+    await lane.run()
+
+    assert len(unread_notices(lane)) == 2

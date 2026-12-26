@@ -263,11 +263,12 @@ test step is unchanged.
 The `Verifier` asks `SpecSteps` (in `orbit.agent.application.spec_steps`) for a task's spec steps
 as each verification and pass starts, and as `get_task` and `run_check` list the steps.
 `SpecSteps` reads the base's marker, through the coder tree, from the spec folder as
-`find_spec_folder` names it with the `[spec]` setting, when first asked, and keeps it until a
-landing changes the spec folder, after which the next task reads it again (see
-[Checks reloaded on landing](../verification/reloading-checks.md)); two asks at once read it once.
-A marker that doesn't read gives no spec steps, even for a task carrying proofs, and each read of
-it publishes one notice, so one per change of the marker:
+`find_spec_folder` names it with the `[spec]` setting, once per base commit: it keeps the read
+with the commit, and an ask whose base differs, whether a landing or a commit outside Orbit moved
+it, reads it again (see [Checks reloaded on landing](../verification/reloading-checks.md)); two
+asks at once read it once. A marker that doesn't read gives no spec steps, even for a task
+carrying proofs, and publishes one notice when its text differs from the last one noticed, so one
+per change of the marker, however often the base moves beside it:
 
 ```text
 spec/orbit.toml can't be read, so tasks run neither Spec lint nor Spec tests until it changes: orbit.toml isn't valid TOML: Expected ']' at the end of a table declaration (at end of document).

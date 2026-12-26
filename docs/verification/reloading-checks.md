@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Checks reloaded on landing
-description: How a landed change to .orbit/config.toml changes the steps, sets, setup and triggers from the next task on, a landed change to the spec folder the Spec lint and Spec tests steps, and what's said when they do.
+description: How a landed change to .orbit/config.toml changes the steps, sets, setup and triggers from the next task on, a moved base's spec marker the Spec lint and Spec tests steps, and what's said when they do.
 covers:
   - src/orbit/agent/domain/checks.py
   - src/orbit/agent/application/desk.py
@@ -29,11 +29,12 @@ using the checks from before.`); the next landing that reads cleanly applies.
 
 The spec steps, `Spec lint` and `Spec tests` (see
 [Spec lint and Spec tests](../reviews/proofs.md#spec-lint-and-spec-tests)), follow the spec
-folder's marker the same way: when a landing changes a path under the spec folder, the verifier's
-`SpecSteps` forgets the marker it read, and the next verification or listing of a task's steps
-reads it from the new base, so a landing that adds the marker makes the next task run its steps.
-A marker that doesn't read gives no spec steps and one notice saying why, until a landing changes
-it again.
+folder's marker at the base itself, whatever moved it: the verifier's `SpecSteps` keeps the marker
+it read with the base commit it read it at, and the next verification or listing of a task's steps
+whose base differs reads it again, so a landing that adds the marker makes the next task run its
+steps, even when git can't tell what the landing changed, and a commit you make to the base
+branch counts from the next task on. A marker that doesn't read gives no spec steps and one notice
+saying why, until its text changes.
 
 Edits you make to `.orbit/config.toml` yourself, rather than a task landing them, count once
 orbit opens the workspace again.

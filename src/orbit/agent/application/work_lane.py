@@ -95,7 +95,6 @@ from orbit.agent.domain.spec_folder import (
     build_spec_copy,
     find_added_commands,
     find_marker_paths,
-    find_spec_changes,
     refuse_spec_change,
     word_added_commands,
     word_session_proofs_unread,
@@ -741,7 +740,6 @@ class WorkLane:
         landing = await land()
         moved = await self._find_base_move(tree, before)
         await self._reload_checks(tree, moved)
-        self._reload_spec_steps(moved)
         await self._note_spec_commands_added(tree, moved)
         await self._check_habitat(habitat_base)
         return landing
@@ -779,13 +777,6 @@ class WorkLane:
             current_span().error(message, exc)
             await self._publish(ErrorOccurred(code=GIT_FAILED, message=message))
             return None
-
-    def _reload_spec_steps(self, moved: BaseMove | None) -> None:
-        changed = moved is not None and bool(
-            find_spec_changes(moved.changed, self._desk.agents.spec_folder)
-        )
-        if changed:
-            self._verifier.spec_steps.forget()
 
     async def _note_spec_commands_added(self, tree: CoderTree, moved: BaseMove | None) -> None:
         if moved is None:
