@@ -41,17 +41,30 @@ review has already reported 10 findings, the most allowed.`).
 Each finding has a proof state, one of `not_applicable`, `pending`, `proven` or `unproven`
 (`PROOF_STATES` in `orbit.protocol`), with the note its prover left and the id of the prover task
 proving it, and each review keeps its prover tasks; a review's stages are `reviewing`, `proving`
-and `merging`. Nothing proves findings yet: every finding's proof state is none, meaning proving
-didn't run for it, and a review goes from `reviewing` straight to `merging`. A role's `provable`
-field marks the lenses whose findings a prover is to reproduce (see
-[A role's fields](../configuration/role-fields.md)). A finding saved before proof states were
+and `merging`. A role's `provable` field marks the lenses whose findings a prover reproduces (see
+[A role's fields](../configuration/role-fields.md)).
+
+A proof state of none means proving didn't run for the finding, and the review goes from
+`reviewing` straight to `merging`, as a review did before provers: so it is for every finding of a
+review that queued no prover (see [Provers](provers.md#when-provers-are-queued)), because no
+finding was provable, the `prove` trigger or the `prover` role is disabled, the project configures
+no task checks, or `proofs_per_review` is 0, and of every super, knowledge, own or set review.
+When at least one prover is queued, the review is `proving`, and each of its findings is given a
+state at once: `pending` for one a prover is proving, with that prover's task id; `unproven`, with
+the note `Past proofs_per_review (10): not proved.`, for a provable finding past the cap; and
+`not_applicable` for every other one, a finding of a lens that isn't provable, or of a kind that
+skips the prover. A `pending` finding becomes `unproven` when its prover can't prove it or ends
+any other way, its note saying why (see [Provers](provers.md#what-ends-a-prover)). Nothing makes a
+finding `proven` yet. A finding saved before proof states were
 kept (session format 48 and older) has none.
 
 ## When a review finishes
 
 Once every finding role's task of a review has ended, however it ended (finished, gave up, failed,
-stopped or removed), the review raises `reviews_finished`, once (see
-[Events](../triggers/events.md)): `findings = "some"` if they reported any, else `"none"`, and
+stopped or removed), the review chooses the findings to prove and raises `findings_reported` for
+each (see [Provers](provers.md)). If no prover was queued, it raises `reviews_finished` at once;
+otherwise once every prover has ended too, however it ended, so the merge pass follows the
+provers. It raises `reviews_finished` once (see [Events](../triggers/events.md)): `findings = "some"` if they reported any, else `"none"`, and
 `review` saying what it reviewed. A trigger on it, such as a [merge pass](merge-pass.md), queues its
 task into the review, so its `suggest_task` files into the review's batch under the same cap, and
 the batch keeps filling until those tasks have ended too, or closes at once if none was queued, as a
@@ -59,7 +72,10 @@ review that suggested nothing does. A review with no finding role's task raises 
 disabled lens role's trigger queues nothing, so the review waits only for the tasks queued.
 
 The findings are saved with the session, so a review a restart interrupted fans in once its
-remaining tasks end, or as the session opens if they were all interrupted.
+remaining tasks end, or as the session opens if they were all interrupted. A review restored while
+`proving` finishes proving and raises `reviews_finished` as the session opens if its provers have
+all ended or were interrupted, and otherwise waits for those still to run; a review fanned in again
+after a restart doesn't queue provers a second time.
 
 ## Set reports
 

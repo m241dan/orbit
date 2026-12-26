@@ -110,7 +110,7 @@ prompt such as `"\n  Fix the parser\nbody"` is titled `Fix the parser` everywher
   a version-7 app sees it as before. A `kind` is an open set whose known values are
   `FINDING_KINDS` in `orbit.protocol`. Its `proof` is the state of the proof of it (see
   [Findings](../reviews/findings.md#proof)), left out when proving didn't run for it, as for every
-  finding today, so a version-7 app sees it as before; it's an open set whose known values are
+  finding of a review that queued no prover, so a version-7 app sees it as before; it's an open set whose known values are
   `PROOF_STATES` in `orbit.protocol`: `not_applicable`, `pending`, `proven` and `unproven`, and a
   newer peer may send others. An `outcome` is an open set whose known values
   are constants in `orbit.protocol`: `undecided` (none yet), `filed` as a task, `merged` into

@@ -126,6 +126,11 @@ class _FileConfig(_Config):
         gt=0,
         description="Findings one lens may report in one review.",
     )
+    proofs_per_review: int = Field(
+        default=_REVIEW_LIMITS.proofs,
+        ge=0,
+        description="Findings of one review a prover reproduces before the merge pass; 0, none.",
+    )
     super_review_suggestions: int = Field(
         default=_REVIEW_LIMITS.super_suggestions,
         ge=1,
@@ -202,6 +207,7 @@ class _FileConfig(_Config):
             rounds=self.review_rounds,
             suggestions=self.review_suggestions,
             lens_findings=self.lens_findings,
+            proofs=self.proofs_per_review,
             super_suggestions=self.super_review_suggestions,
             super_sample=self.super_review_sample,
             knowledge_sample=self.knowledge_review_sample,

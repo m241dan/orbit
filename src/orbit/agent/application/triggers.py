@@ -42,6 +42,7 @@ from orbit.agent.domain.triggers import (
     Trigger,
     TriggerEvent,
     count_landing,
+    drop_held_for_checks,
     fires_by_hand,
     firing_roles,
     held_back,
@@ -84,6 +85,12 @@ class ReviewRound:
     job: ReviewJob
     book: Callable[[str, ReviewTemplate], None]
     raised: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True)
+class FindingRound:
+    values: Mapping[str, str]
+    review: ReviewRound
 
 
 @dataclass(frozen=True)
@@ -187,6 +194,32 @@ class TriggerEngine:
             return self._add_quietly(firing)
         return () if firing is None else await self._queue(firing)
 
+    async def fan_out(
+        self, event: TriggerEvent, findings: Sequence[FindingRound], publishing: Publishing
+    ) -> tuple[str, ...]:
+        """Raise ``event`` once for each of ``findings``, with its own values, each task queued
+        booked into its review; returns their ids, for :meth:`run`. Quietly, the tasks are queued
+        without publishing the board or running them, and none is returned."""
+        firings = [
+            await self._fan_in_firing(event, partial(_given, finding.values), finding.review)
+            for finding in findings
+        ]
+        queued = self._add_each(firings)
+        if publishing == "quiet":
+            return ()
+        if queued:
+            await self._tasks.publish()
+        return queued
+
+    def _add_each(self, firings: Sequence[_Firing | None]) -> tuple[str, ...]:
+        board = self._tasks.board
+        return tuple(
+            task_id
+            for firing in firings
+            if firing is not None
+            for task_id in self._add(board, firing)
+        )
+
     def _add_quietly(self, firing: _Firing | None) -> tuple[str, ...]:
         if firing is not None:
             self._add(self._tasks.board, firing)
@@ -195,7 +228,7 @@ class TriggerEngine:
     async def _fan_in_firing(
         self, event: TriggerEvent, values: Values, review: ReviewRound
     ) -> _Firing | None:
-        firing = await self._firing(self._desk.agents.triggers, event, values, review)
+        firing = await self._firing(self._list_firing_triggers(), event, values, review)
         return None if firing is None else replace(firing, books="every")
 
     async def set_finished(
@@ -206,7 +239,7 @@ class TriggerEngine:
         :meth:`run`."""
         event = set_finished_event(outcome)
         values = partial(_given, set_finished_values(outcome))
-        firing = await self._firing(self._desk.agents.triggers, event, values, review)
+        firing = await self._firing(self._list_firing_triggers(), event, values, review)
         return () if firing is None else await self._queue(replace(firing, books="lenses"))
 
     async def scheduled(self, names: Collection[str]) -> tuple[str, ...]:
@@ -227,7 +260,7 @@ class TriggerEngine:
         self, names: Collection[str], event: TriggerEvent, values: Values
     ) -> tuple[str, ...]:
         triggers = {
-            name: trigger for name, trigger in self._desk.agents.triggers.items() if name in names
+            name: trigger for name, trigger in self._list_firing_triggers().items() if name in names
         }
         firing = await self._firing(triggers, event, values, None)
         return () if firing is None else await self._queue(firing)
@@ -237,7 +270,7 @@ class TriggerEngine:
     ) -> tuple[str, ...]:
         """Fire the triggers listening for ``event``, with ``review`` the review due on it, if any,
         publishing the board if any task was queued; returns their ids, for :meth:`run`."""
-        fired = await self._sift(self._desk.agents.triggers, event, values, review)
+        fired = await self._sift(self._list_firing_triggers(), event, values, review)
         queued = () if fired.firing is None else await self._queue(fired.firing)
         prompts = () if event.cause is None else (event.cause.task.prompt,)
         await self._note_skipped(fired, prompts)
@@ -251,7 +284,7 @@ class TriggerEngine:
         event = TriggerEvent(COMMITS, fields, state)
         roles = enabled_roles(self._desk.agents.roles)
         unsettled = self._tasks.board.list_unsettled()
-        return count_landing(self._desk.agents.triggers, event, roles, counts, unsettled)
+        return count_landing(self._list_firing_triggers(), event, roles, counts, unsettled)
 
     async def sift_bundle(self, fired: Sequence[tuple[str, Trigger]], commit: str) -> Sifted:
         """The triggers ``fired`` on a landing of ``commit``, sifted by the files it tracks; if git
@@ -277,7 +310,7 @@ class TriggerEngine:
 
     def by_hand(self, name: str) -> list[tuple[str, Trigger]]:
         """The trigger ``name``, by name, if it fires when fired by hand; empty otherwise."""
-        trigger = self._desk.agents.triggers.get(name)
+        trigger = self._list_firing_triggers().get(name)
         roles = enabled_roles(self._desk.agents.roles)
         return [] if trigger is None or not fires_by_hand(trigger, roles) else [(name, trigger)]
 
@@ -301,13 +334,17 @@ class TriggerEngine:
         job = review.job
         triggers = {
             name: trigger
-            for name, trigger in self._desk.agents.triggers.items()
+            for name, trigger in self._list_firing_triggers().items()
             if REVIEW_ROUNDS in trigger.guards
         }
         fields = {"role": CODER, "origin": job.origin, REVIEW_FIELD: "batch"}
         event = TriggerEvent(TASK_LANDED, fields, commits=job.commits)
         skills = review_skills(job, self._tasks.board.find)
         return await self._sift(triggers, event, partial(self._values, job, skills), review)
+
+    def _list_firing_triggers(self) -> dict[str, Trigger]:
+        verification = verification_state(self._desk.agents.checks.task_checks)
+        return drop_held_for_checks(self._desk.agents.triggers, verification)
 
     async def _firing(
         self,

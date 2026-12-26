@@ -11,8 +11,9 @@ covers:
 
 # The merge pass
 
-Once all its lenses have ended (see [Lens reviews](lens-reviews.md)), the `merge-pass` trigger
-queues the **merge pass**, a `reviewer` task handed every finding of the review and the reviewed
+Once all its lenses have ended (see [Lens reviews](lens-reviews.md)), and every
+[prover](provers.md) queued for their findings has ended too, the `merge-pass` trigger queues the
+**merge pass**, a `reviewer` task handed every finding of the review and the reviewed
 commits' messages, whose bodies are the prompts their coders were given (`merge-pass.md`), but only
 if they reported at least one (`when = { findings = "some", review = ["commit", "batch", "set"]
 }`): a review whose lenses all came back clean queues no merge pass and files nothing.

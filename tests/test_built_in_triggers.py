@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.domain.config_errors import ConfigError
+from orbit.agent.domain.proving import build_finding_values
 from orbit.agent.domain.reviews import (
     BatchReview,
     CommitReview,
@@ -19,12 +20,15 @@ from orbit.agent.domain.reviews import (
     tell_landed_since,
 )
 from orbit.agent.domain.triggers import (
+    EVENTS,
+    FINDINGS_REPORTED,
     REVIEWS_FINISHED,
     GuardName,
     Trigger,
     TriggerEvent,
     listening,
     render_template,
+    template_variables,
 )
 from orbit.agent.external.built_in_triggers import (
     TRIGGER_DIRECTORY,
@@ -83,6 +87,13 @@ def test_the_shipped_triggers_are_the_records_in_order() -> None:
             )
             for lens in LENSES
         },
+        "prove": Trigger(
+            on="findings_reported",
+            role="prover",
+            when={"review": ("commit", "batch")},
+            guards=("checks-configured",),
+            tab="review",
+        ),
         "merge-pass": Trigger(
             on="reviews_finished",
             role="reviewer",
@@ -158,6 +169,7 @@ def test_the_shipped_triggers_are_the_records_in_order() -> None:
 def test_each_prompt_is_the_text_of_the_template_beside_triggers_toml_it_names() -> None:
     assert {
         **{f"{lens}-review": "lens-review.md" for lens in LENSES},
+        "prove": "prove-finding.md",
         "merge-pass": "merge-pass.md",
         "super-merge-pass": "merge-pass.md",
         "super-review": "super-review.md",
@@ -357,6 +369,39 @@ def test_the_merge_pass_template_renders_the_cap_lists_messages_and_findings() -
             "Reviewed commit 0123456:\n    Add it\n\n    Plan: docs/x.md",
             "F1 · bugs-reviewer · blocking: Off by one\nIn parse(), the last line is lost.",
             "F2 · tests-reviewer · normal: No test of the last line",
+        ]
+    )
+
+
+def test_the_prove_template_uses_only_the_variables_findings_reported_gives() -> None:
+    assert SHIPPED["prove"].on == FINDINGS_REPORTED
+    assert set(template_variables(template("prove"))) <= set(EVENTS[FINDINGS_REPORTED].variables)
+
+
+def test_the_prove_template_names_the_finding_the_commit_the_spec_folders_and_cannot_prove() -> (
+    None
+):
+    finding = Finding(
+        id="F2",
+        role="bugs-reviewer",
+        title="Crash on empty input",
+        body="parse('') raises.",
+        severity="blocking",
+        kind="unhandled_failure",
+    )
+    values = build_finding_values(finding, COMMIT, "spec") | {"trigger": "prove"}
+    assert render_template(template("prove"), values) == "\n\n".join(
+        [
+            "Prove finding F2 of the review of commit 0123456",
+            "The bugs-reviewer reported this blocking finding about commit 0123456, which your"
+            " copy of the\nrepository is at:",
+            "F2 · bugs-reviewer · blocking · unhandled_failure: Crash on empty input",
+            "parse('') raises.",
+            "Reproduce it at that commit. A rule goes first: if a linter the project already has"
+            " can catch\nthe bug, put the rule's files in spec/lint/, with one example it must"
+            " flag and one it must\naccept. Otherwise, write a test that fails on an assertion, in"
+            " spec/bug-regression/.",
+            "If you can't reproduce it, call cannot_prove with F2 and the reason.",
         ]
     )
 

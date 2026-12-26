@@ -47,7 +47,8 @@ The `reviewer` is the merge pass of each review, and the six per-commit lens rev
 (see [Lens reviews](../reviews/lens-reviews.md)); they share one instructions file,
 `lens-reviewer.md`, each looking through its own lens skill, and only the `bugs-reviewer` and the
 `security-reviewer` have `blocking_findings = true`, while the `bugs-reviewer`, `logic-reviewer`,
-`security-reviewer` and `tests-reviewer` have `provable = true`, which nothing reads yet. The `style-reviewer`, `drift-reviewer` and
+`security-reviewer` and `tests-reviewer` have `provable = true`, so a [prover](../reviews/provers.md)
+reproduces their findings before the merge pass. The `style-reviewer`, `drift-reviewer` and
 `scaling-reviewer` are the super review's lenses, sharing `super-lens-reviewer.md`: each reviews
 the whole codebase through its one lens, and later the fixes of the findings it raised, reporting
 findings for the merge pass. They replace the `super-reviewer` of earlier versions: a project file

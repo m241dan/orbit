@@ -56,7 +56,7 @@ has no batch to keep it, so its job is forgotten at the first prune, whatever it
 
 A task booked as a review names the tasks it reviews, by id, in its `reviewed`: the task that
 landed the commit, for a single commit's review, or the batch's tasks that landed commits, in task
-order, for a batch's. A merge pass names its review's. A super review, a knowledge review and the
+order, for a batch's. A merge pass names its review's, and so does a [prover](provers.md). A super review, a knowledge review and the
 review of a set's report review no particular task, so they name none, nor does a trigger's task
 orbit didn't book. A task booked before orbit kept this names none (see
 [Tasks](../protocol/tasks.md)).

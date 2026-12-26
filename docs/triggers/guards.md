@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Guards
-description: The named rules that may hold a trigger back, review-rounds, raised-finding, not-queued, dedupe, suggestions-pending, code-changed and bundle-present.
+description: The named rules that may hold a trigger back, review-rounds, raised-finding, not-queued, dedupe, suggestions-pending, code-changed, bundle-present and checks-configured.
 covers:
   - src/orbit/agent/domain/triggers.py
   - src/orbit/agent/domain/code_changes.py
@@ -67,6 +67,13 @@ A trigger's `guards` name the rules that may hold it back:
   Held back, it stays due, and fires on the first landing it counts whose commit has one. Git is
   asked what the commit tracks only while a trigger it guards is due, and if it can't say, the
   trigger fires.
+
+- `checks-configured`: holds the trigger back, on any event, while the project configures no task
+  checks (the steps in no set; see [Verification](../verification/index.md)), so the shipped
+  `prove` trigger queues no prover in a project with nothing to run a proof's test against. Held
+  back on `commits`, the trigger isn't counted. It's decided from the trigger and whether task
+  checks are configured (`is_held_for_checks` in `orbit.agent.domain.triggers`), wherever an event
+  decides what fires, by hand included.
 
 A `commits` trigger's guards are judged before its task's prompt is rendered, so `dedupe` holds
 none back. Where each guard may go, and what's refused, is in

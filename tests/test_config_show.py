@@ -44,6 +44,7 @@ TRIGGER_NAMES = (
     "logic-review",
     "security-review",
     "performance-review",
+    "prove",
     "merge-pass",
     "super-merge-pass",
     "super-review",

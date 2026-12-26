@@ -56,6 +56,7 @@ def test_without_a_projects_triggers_they_are_the_packages_from_the_package() ->
     assert result.config.triggers == SHIPPED
     assert list(result.config.triggers) == [
         *LENS_TRIGGERS,
+        "prove",
         "merge-pass",
         "super-merge-pass",
         "super-review",
@@ -128,8 +129,8 @@ def test_a_trigger_for_a_projects_own_role_is_valid() -> None:
         (
             NIGHTLY | {"on": "someday"},
             "triggers.nightly.on: someday isn't an event; the events are session_started,"
-            " task_landed, task_finished, commits, manual, reviews_finished, set_finished,"
-            " schedule.",
+            " task_landed, task_finished, commits, manual, reviews_finished, findings_reported,"
+            " set_finished, schedule.",
         ),
         (
             NIGHTLY | {"role": "tidier"},
@@ -152,7 +153,7 @@ def test_a_trigger_for_a_projects_own_role_is_valid() -> None:
             NIGHTLY | {"guards": ["weekly"]},
             "triggers.nightly.guards: weekly isn't a guard; the guards are review-rounds,"
             " raised-finding, suggestions-pending, not-queued, dedupe, code-changed,"
-            " bundle-present.",
+            " bundle-present, checks-configured.",
         ),
         (
             NIGHTLY | {"when": {"branch": "main"}},
@@ -327,6 +328,7 @@ def test_the_reviews_share_the_review_tab_and_the_whole_reviews_their_own() -> N
     tabs = {name: trigger.tab for name, trigger in SHIPPED.items() if trigger.tab is not None}
     assert tabs == {
         **dict.fromkeys(LENS_TRIGGERS, "review"),
+        "prove": "review",
         "merge-pass": "review",
         "super-merge-pass": "super-review",
         "super-review": "super-review",

@@ -66,6 +66,17 @@ plan the commit tracks under `docs/`, sorted by path, unreadable ones worded wit
 `commits` trigger whose template names it is a knowledge review too, and a super review's is
 empty.
 
+## A reported finding's
+
+On `findings_reported`, raised once for each finding chosen for a prover (see
+[Provers](../reviews/provers.md)), `{finding}` is the finding's id, such as `F2`; `{title}` and
+`{body}` its title and body; `{lens}` the role that reported it; `{severity}` `blocking` or
+`normal`; `{kind}` its kind, such as `unhandled_failure`, empty for a finding saved without one;
+`{commit}` the reviewed commit, the review's last, its first 7 characters; and `{spec}` the spec
+folder at that commit: `spec`, or `orbit-spec` when the commit already tracks a `spec` folder
+without Orbit's marker `spec/orbit.toml` (`find_spec_folder` in `orbit.agent.domain.proofs`), and
+`spec` when git can't list the commit's files.
+
 ## A finished review's
 
 On `reviews_finished`, `{title}` is the merge's first line (`Merge the findings of the review of

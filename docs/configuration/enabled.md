@@ -19,7 +19,8 @@ shares it.
 A disabled lens reviewer's trigger queues nothing, so the review waits only for the lenses queued;
 reviews of the work that lands are queued only while some enabled trigger guarded by
 `review-rounds` can fire, so with every lens reviewer disabled (and no trigger of your own) none
-is. A disabled `reviewer` queues no merge pass, and a disabled super-review lens is left out of
+is. A disabled `reviewer` queues no merge pass, a disabled `prover` no prover, so findings go to the
+merge pass with no proof state, and a disabled super-review lens is left out of
 each super review, which queues the others; with all three disabled there are no super reviews,
 however many commits land, and the `super-review` trigger leaves the Catalog, hiding `ctrl+g`, and
 firing it is then refused as an unknown trigger. With every review role but the `prover` disabled,

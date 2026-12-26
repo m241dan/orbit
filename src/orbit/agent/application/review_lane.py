@@ -23,6 +23,7 @@ from orbit.agent.application.review_trace import Queued, ReviewTally, ReviewTrac
 from orbit.agent.application.role_workspace import enter_review_place
 from orbit.agent.application.tasks import Changed, Tasks
 from orbit.agent.application.triggers import (
+    FindingRound,
     Publishing,
     ReviewRound,
     TriggerEngine,
@@ -65,8 +66,22 @@ from orbit.agent.domain.merge_pass import (
     refuse_severity,
     refuse_undecided,
 )
+from orbit.agent.domain.proofs import find_spec_folder
+from orbit.agent.domain.proving import (
+    NOT_THE_PROVER,
+    CannotProve,
+    add_prover,
+    build_finding_values,
+    can_say_unproven,
+    choose_findings_to_prove,
+    finish_proving,
+    is_proving_done,
+    mark_unproven,
+    start_proving,
+)
 from orbit.agent.domain.reviews import (
     NOT_BOOKED_FOR_FINDINGS,
+    Finding,
     FindingReport,
     KnowledgeReview,
     LandedSince,
@@ -84,6 +99,7 @@ from orbit.agent.domain.reviews import (
     fan_in_due,
     fan_in_due_again,
     find_finished_bookings,
+    find_review_field,
     finding_refusal,
     finished_fields,
     finished_values,
@@ -120,6 +136,7 @@ from orbit.agent.domain.suggestions import (
 from orbit.agent.domain.tools import REPORT_FINDING
 from orbit.agent.domain.trees import NotTaken
 from orbit.agent.domain.triggers import (
+    FINDINGS_REPORTED,
     REVIEWS_FINISHED,
     SetOutcome,
     Trigger,
@@ -353,7 +370,7 @@ class ReviewLane:
         again = fan_in_due_again(group)
         restored = replace(group, stage="reviewing") if again else group
         self._group_by_batch[batch] = restored
-        if not (fan_in_due(restored) or review_over(restored, self._members(batch))):
+        if not (_is_due(restored) or review_over(restored, self._members(batch))):
             await self._show_findings((restored,), "quiet")
             return
         await self._settle(batch, restored, "quiet")
@@ -701,6 +718,18 @@ class ReviewLane:
         await self._hooks.changed()
         return Reply(f"Recorded as {finding.id}.")
 
+    async def cannot_prove(self, task_id: str, unproven: CannotProve) -> Reply:
+        """Record that prover task ``task_id`` can't prove its finding, refused unless it's the
+        prover booked for that finding and the finding still waits for it."""
+        batch = self._find_booking(task_id).batch
+        group = None if batch is None else self._group_by_batch.get(batch)
+        if batch is None or group is None or not can_say_unproven(group, task_id, unproven.finding):
+            return Reply(NOT_THE_PROVER, is_error=True)
+        self._group_by_batch[batch] = mark_unproven(group, unproven.finding, unproven.reason)
+        await self._show_findings((self._group_by_batch[batch],))
+        await self._hooks.changed()
+        return Reply(f"Recorded: {unproven.finding} is unproven.")
+
     def _reviewing_in(self, task_id: str) -> str | None:
         batch = self._find_booking(task_id).batch
         group = None if batch is None else self._group_by_batch.get(batch)
@@ -1018,7 +1047,7 @@ class ReviewLane:
 
     async def _settle(self, batch: str, group: ReviewGroup, publishing: Publishing) -> None:
         self._group_by_batch[batch] = group
-        if fan_in_due(group) and batch not in self._batches_finishing:
+        if _is_due(group) and batch not in self._batches_finishing:
             await self._fan_in(batch, group, publishing)
         settled = self._group_by_batch[batch]
         if batch not in self._batches_finishing and review_over(settled, self._members(batch)):
@@ -1026,14 +1055,77 @@ class ReviewLane:
         await self._show_findings((self._group_by_batch.get(batch, group),), publishing)
 
     async def _fan_in(self, batch: str, group: ReviewGroup, publishing: Publishing) -> None:
-        self._group_by_batch[batch] = replace(group, stage="merging")
         self._batches_finishing.add(batch)
         try:
-            queued = await self._raise_finished(batch, group, publishing)
+            queued = await self._prove_or_merge(batch, group, publishing)
         finally:
             self._batches_finishing.discard(batch)
         if publishing == "published":
             await self._queue_ended(queued)
+
+    async def _prove_or_merge(
+        self, batch: str, group: ReviewGroup, publishing: Publishing
+    ) -> tuple[str, ...]:
+        if is_proving_done(group):
+            provers = {task_id: self._board.find(task_id) for task_id in group.provers}
+            return await self._merge(batch, finish_proving(group, provers), publishing)
+        proving = await self._prove(batch, group, publishing)
+        return proving if proving is not None else await self._merge(batch, group, publishing)
+
+    async def _prove(
+        self, batch: str, group: ReviewGroup, publishing: Publishing
+    ) -> tuple[str, ...] | None:
+        limit = self.planner.limits.proofs
+        choice = choose_findings_to_prove(group, self._desk.agents.roles, limit)
+        if not choice.prove or group.provers:
+            return None
+        queued = await self._queue_provers(batch, group, choice.prove, publishing)
+        booked = self._group_by_batch[batch]
+        if not booked.provers:
+            return None
+        self._group_by_batch[batch] = start_proving(booked, choice, limit)
+        return queued
+
+    async def _queue_provers(
+        self, batch: str, group: ReviewGroup, finding_ids: Sequence[str], publishing: Publishing
+    ) -> tuple[str, ...]:
+        spec = await self._find_spec_folder(group.job)
+        by_id = {finding.id: finding for finding in group.findings}
+        rounds = [
+            self._build_prover_round(batch, group.job, by_id[finding_id], spec)
+            for finding_id in finding_ids
+        ]
+        event = TriggerEvent(FINDINGS_REPORTED, {"review": find_review_field(group.job)})
+        return await self._triggers.fan_out(event, rounds, publishing)
+
+    async def _find_spec_folder(self, job: ReviewJob) -> str:
+        try:
+            tracked = await self._tree.tracked_files(job.commits[-1])
+        except TreeFailed:
+            return find_spec_folder(())
+        return find_spec_folder(tracked)
+
+    def _build_prover_round(
+        self, batch: str, job: ReviewJob, finding: Finding, spec: str
+    ) -> FindingRound:
+        values = build_finding_values(finding, job.commits[-1], spec)
+        booking = _PendingBooking(job, current_span(), batch)
+        review = ReviewRound(job, partial(self._book_prover, booking, finding.id))
+        return FindingRound(values, review)
+
+    def _book_prover(
+        self, booking: _PendingBooking, finding_id: str, task_id: str, template: ReviewTemplate
+    ) -> None:
+        batch = booking.batch
+        assert batch is not None
+        self._record(task_id, batch, booking, template)
+        self._group_by_batch[batch] = add_prover(self._group_by_batch[batch], finding_id, task_id)
+
+    async def _merge(
+        self, batch: str, group: ReviewGroup, publishing: Publishing
+    ) -> tuple[str, ...]:
+        self._group_by_batch[batch] = replace(group, stage="merging")
+        return await self._raise_finished(batch, group, publishing)
 
     async def _raise_finished(
         self, batch: str, group: ReviewGroup, publishing: Publishing
@@ -1100,6 +1192,10 @@ class ReviewLane:
         holds = self.holds
         open_batches = self.planner.open_batches
         return holds is not None and any(hold.batch in open_batches for hold in holds.checking)
+
+
+def _is_due(group: ReviewGroup) -> bool:
+    return fan_in_due(group) or is_proving_done(group)
 
 
 def _choose_adding(

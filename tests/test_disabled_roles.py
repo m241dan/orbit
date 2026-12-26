@@ -114,6 +114,7 @@ async def test_with_every_role_enabled_the_catalog_lists_them_their_triggers_and
     assert tuple(agent.name for agent in listed.agents) == BUILT_IN_ROLE_NAMES
     assert [(trigger.name, trigger.tab) for trigger in listed.triggers] == [
         ("review", None),
+        ("prove", "review"),
         ("merge-pass", "review"),
         ("super-merge-pass", "super-review"),
         (SUPER_REVIEW, "super-review"),

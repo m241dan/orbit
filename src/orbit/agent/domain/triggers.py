@@ -64,6 +64,7 @@ EventName = Literal[
     "commits",
     "manual",
     "reviews_finished",
+    "findings_reported",
     "set_finished",
     "schedule",
 ]
@@ -76,6 +77,7 @@ GuardName = Literal[
     "dedupe",
     "code-changed",
     "bundle-present",
+    "checks-configured",
 ]
 
 EVENT_NAMES: tuple[str, ...] = get_args(EventName)
@@ -88,6 +90,8 @@ TASK_LANDED = "task_landed"
 TASK_FINISHED = "task_finished"
 
 REVIEWS_FINISHED = "reviews_finished"
+
+FINDINGS_REPORTED: Final = "findings_reported"
 
 SET_FINISHED: Final = "set_finished"
 
@@ -118,6 +122,8 @@ RAISED_FINDING = "raised-finding"
 CODE_CHANGED = "code-changed"
 
 BUNDLE_PRESENT = "bundle-present"
+
+CHECKS_CONFIGURED: Final = "checks-configured"
 
 TOUCHED_CONCEPTS = "touched_concepts"
 CONCEPT_SAMPLE = "concept_sample"
@@ -192,6 +198,20 @@ EVENTS: Mapping[str, Event] = {
             "messages",
         ),
     ),
+    FINDINGS_REPORTED: Event(
+        (REVIEW_FIELD,),
+        (
+            TRIGGER_VARIABLE,
+            "finding",
+            "title",
+            "body",
+            "lens",
+            "severity",
+            "kind",
+            "commit",
+            "spec",
+        ),
+    ),
     SET_FINISHED: Event(("set", "status"), (TRIGGER_VARIABLE, "set", "status", "commit", "output")),
     SCHEDULE: Event((), (TRIGGER_VARIABLE,)),
 }
@@ -202,6 +222,7 @@ WHEN_VALUES: Mapping[str, Mapping[str, tuple[str, ...]]] = {
     SESSION_STARTED: {"verification": VERIFICATION_STATES},
     TASK_LANDED: {REVIEW_FIELD: LANDING_REVIEWS},
     REVIEWS_FINISHED: {"findings": ("some", "none"), REVIEW_FIELD: get_args(ReviewField)},
+    FINDINGS_REPORTED: {REVIEW_FIELD: get_args(ReviewField)},
     SET_FINISHED: {"status": SET_STATUSES},
 }
 
@@ -652,6 +673,7 @@ FIRING_PHRASES: Mapping[str, str] = {
     TASK_FINISHED: "when a task finishes",
     MANUAL: "by hand",
     REVIEWS_FINISHED: "when a review's lenses have finished",
+    FINDINGS_REPORTED: "for each finding a review's lenses reported",
     SET_FINISHED: "when a set finishes",
     SCHEDULE: "on schedule",
 }
@@ -890,6 +912,21 @@ def _queues_for(trigger: Trigger, roles: Collection[str]) -> bool:
 
 def _values(wanted: str | tuple[str, ...]) -> tuple[str, ...]:
     return (wanted,) if isinstance(wanted, str) else wanted
+
+
+def is_held_for_checks(trigger: Trigger, verification: VerificationState) -> bool:
+    return CHECKS_CONFIGURED in trigger.guards and verification == "missing"
+
+
+def drop_held_for_checks(
+    triggers: Mapping[str, Trigger], verification: VerificationState
+) -> dict[str, Trigger]:
+    """The ``triggers`` that ``checks-configured`` doesn't hold back, by name, in their order."""
+    return {
+        name: trigger
+        for name, trigger in triggers.items()
+        if not is_held_for_checks(trigger, verification)
+    }
 
 
 def held_back(trigger: Trigger, prompt: str | None, tasks: Sequence[TaskState]) -> bool:

@@ -19,8 +19,10 @@ from orbit.agent.domain.triggers import (
     can_queue_reviews,
     classify_whole_review,
     count_landing,
+    drop_held_for_checks,
     fires_by_hand,
     held_back,
+    is_held_for_checks,
     keep_due,
     listening,
     needs_bundle,
@@ -588,6 +590,25 @@ def test_verification_is_configured_with_a_step_and_missing_with_none(
     steps: tuple[VerificationStep, ...], state: str
 ) -> None:
     assert verification_state(steps) == state
+
+
+def test_checks_configured_holds_a_trigger_back_with_no_task_checks_and_lets_it_fire_with_one() -> (
+    None
+):
+    guarded = trigger(guards=("checks-configured",))
+    assert is_held_for_checks(guarded, "missing")
+    assert not is_held_for_checks(guarded, "configured")
+    assert not is_held_for_checks(trigger(), "missing")
+
+
+def test_the_triggers_checks_configured_holds_back_are_dropped_the_rest_kept_in_order() -> None:
+    triggers = {
+        "first": trigger(),
+        "prove": SHIPPED_TRIGGERS["prove"],
+        "last": trigger(guards=("dedupe",)),
+    }
+    assert list(drop_held_for_checks(triggers, "missing")) == ["first", "last"]
+    assert drop_held_for_checks(triggers, "configured") == triggers
 
 
 LESSONS_TRIGGER = SHIPPED_TRIGGERS["lessons"]

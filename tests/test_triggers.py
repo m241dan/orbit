@@ -64,6 +64,7 @@ def test_the_events_are_the_records_with_their_when_fields() -> None:
         "commits",
         "manual",
         "reviews_finished",
+        "findings_reported",
         "set_finished",
         "schedule",
     )
@@ -74,6 +75,7 @@ def test_the_events_are_the_records_with_their_when_fields() -> None:
         "commits": ("role", "origin"),
         "manual": (),
         "reviews_finished": ("findings", "review"),
+        "findings_reported": ("review",),
         "set_finished": ("set", "status"),
         "schedule": (),
     }
@@ -87,6 +89,7 @@ def test_verification_findings_and_review_have_values_fixed_by_orbit_on_each_eve
             "findings": ("some", "none"),
             "review": ("commit", "batch", "super", "set"),
         },
+        "findings_reported": {"review": ("commit", "batch", "super", "set")},
         "set_finished": {"status": ("passed", "failed")},
     }
 
@@ -130,6 +133,17 @@ def test_every_event_gives_its_trigger_and_its_own_variables() -> None:
             "queued",
             "landed_since",
             "messages",
+        ),
+        "findings_reported": (
+            "trigger",
+            "finding",
+            "title",
+            "body",
+            "lens",
+            "severity",
+            "kind",
+            "commit",
+            "spec",
         ),
         "set_finished": ("trigger", "set", "status", "commit", "output"),
         "schedule": ("trigger",),
@@ -178,6 +192,7 @@ def test_the_guards_are_the_records() -> None:
         "dedupe",
         "code-changed",
         "bundle-present",
+        "checks-configured",
     )
 
 
@@ -209,13 +224,14 @@ def test_every_field_has_a_description() -> None:
         (
             {"on": "landed"},
             "triggers.x.on: landed isn't an event; the events are session_started, task_landed,"
-            " task_finished, commits, manual, reviews_finished, set_finished, schedule.",
+            " task_finished, commits, manual, reviews_finished, findings_reported, set_finished,"
+            " schedule.",
         ),
         (
             {"on": "commits", "guards": ["review-rounds", "nightly"]},
             "triggers.x.guards: nightly isn't a guard; the guards are review-rounds,"
             " raised-finding, suggestions-pending, not-queued, dedupe, code-changed,"
-            " bundle-present.",
+            " bundle-present, checks-configured.",
         ),
         ({"on": "commits", "every": 0}, "triggers.x.every: Input should be greater than 0"),
         ({"on": "commits", "colour": "red"}, "triggers.x.colour: Extra inputs are not permitted"),

@@ -39,7 +39,8 @@ suggestions:
   `normal` ones.
 - `provable`: whether a prover reproduces its agents' findings before the merge pass; left out,
   false. The shipped `bugs-reviewer`, `logic-reviewer`, `security-reviewer` and `tests-reviewer`
-  set it. Nothing reads it yet: each finding's proof state stays none (see
+  set it. In a project with task checks, the findings of a commit's or a batch's review it
+  reported go to a prover (see [Provers](../reviews/provers.md#when-provers-are-queued) and
   [Findings](../reviews/findings.md#proof)).
 - `effort`: how hard its agents think (see [Effort](effort.md)).
 - `depth`: how deep the planner's questions go: `technical`, `behaviour`, `product`,

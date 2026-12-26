@@ -21,6 +21,8 @@
 # review_suggestions = 5
 # Findings one lens may report in one review.
 # lens_findings = 10
+# Findings of one review a prover reproduces before the merge pass; 0, none.
+# proofs_per_review = 10
 # Tasks one super review may suggest.
 # super_review_suggestions = 10
 # Code files a super review reads besides those changed since the last one; 0, none.
@@ -1288,6 +1290,38 @@ every = 300
 # when = {}
 # The guards that may hold it back, such as "review-rounds"; docs/triggers/guards.md lists them.
 # guards = ["review-rounds", "raised-finding", "code-changed"]
+# With on = "commits", how many matching landings it fires after.
+# every: unset
+# Whether you can fire it yourself.
+# manual = false
+# What it's called where you fire it; a manual trigger needs one.
+# label: unset
+# Whether its task is added as a draft, for you to accept.
+# draft = false
+# Whether it fires at all.
+# enabled = true
+# The tab its agents share, a plain name; without one, their role's or their own.
+# tab = "review"
+# Where the tasks its merge pass files go: "next", after the running task, or "end".
+# place = "end"
+# With on = "task_landed", globs of the paths a commit must change to fire.
+# paths: unset
+# With on = "schedule", when it fires: five cron fields, in local time.
+# cron: unset
+
+# [triggers.prove]
+# The event it fires on, such as "task_landed", "commits" or "manual".
+# on = "findings_reported"
+# The role of the task it queues, or a list of roles, queuing one task each.
+# role = "prover"
+# Instead of a role, the checks it runs: a named set.
+# checks: unset
+# The task's prompt: the text, or a Markdown file under .orbit/ it names.
+# prompt: orbit's own prove-finding.md
+# The events it takes, by their fields, each a value or a list of values.
+# when = {review = ["commit", "batch"]}
+# The guards that may hold it back, such as "review-rounds"; docs/triggers/guards.md lists them.
+# guards = ["checks-configured"]
 # With on = "commits", how many matching landings it fires after.
 # every: unset
 # Whether you can fire it yourself.

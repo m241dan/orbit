@@ -16,6 +16,7 @@ from orbit.protocol import (
 )
 from tests.agent_fakes import (
     LINT,
+    ROLES,
     TRIGGERS,
     Call,
     FakeTree,
@@ -133,6 +134,23 @@ async def test_a_failing_mutation_run_goes_to_the_tests_lens_and_one_merge_pass(
         f"F1 · {TESTS_REVIEWER} · normal: Mutants survive in the parser\nWhy.\n\nAt most 5."
     )
     assert read_notices(events) == []
+
+
+async def test_a_set_report_of_a_provable_lens_queues_no_prover_and_keeps_no_proof_states() -> None:
+    session = reporting(
+        Steps(True, False, True),
+        claims_done,
+        reports(("Mutants survive in the parser", "normal")),
+        claims_done,
+        reviewers=(files("Kill the parser's mutants", ["F1"], []),),
+        triggers=mutation_triggers(**{"mutation-report": MUTATION_REPORT, "merge": SET_MERGE}),
+    )
+    events = await run_until(session, "completed", "completed", "completed", "completed")
+
+    tasks = board(events)
+    assert ROLES[TESTS_REVIEWER].provable
+    assert [t.task.role for t in tasks] == [CODER, TESTS_REVIEWER, REVIEWER, CODER]
+    assert [finding.proof for finding in tasks[1].findings] == [None]
 
 
 async def test_a_failing_reporting_set_no_trigger_listens_for_gives_its_notice() -> None:

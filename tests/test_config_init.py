@@ -199,6 +199,7 @@ def test_update_says_what_it_added_where(tmp_path: Path) -> None:
                 *OTHER_ROLE_TABLES,
                 "[roles.license-reviewer]",
                 *(f"[triggers.{lens}-review]" for lens in LENSES),
+                "[triggers.prove]",
                 "[triggers.merge-pass]",
                 "[triggers.super-merge-pass]",
                 "[triggers.super-review]",

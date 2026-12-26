@@ -1,9 +1,48 @@
+from dataclasses import replace
 from typing import Any
 
 import pytest
 
-from orbit.agent.domain.proving import CannotProve, read_cannot_prove
+from orbit.agent.domain.proving import (
+    PROOF_SKIPPED_KINDS,
+    CannotProve,
+    ProofChoice,
+    add_prover,
+    build_finding_values,
+    can_say_unproven,
+    choose_findings_to_prove,
+    finish_proving,
+    is_proving_done,
+    mark_unproven,
+    read_cannot_prove,
+    start_proving,
+)
 from orbit.agent.domain.refusals import ArgumentsRefused
+from orbit.agent.domain.reviews import (
+    BatchReview,
+    CommitReview,
+    Finding,
+    KnowledgeReview,
+    OwnReview,
+    ProofState,
+    ReviewGroup,
+    ReviewJob,
+    Severity,
+    SuperReview,
+    set_review,
+)
+from orbit.agent.domain.roles import Role
+from orbit.protocol import (
+    DUPLICATE_RULE_KIND,
+    MISPLACED_RULE_KIND,
+    STALE_DOCS_KIND,
+    UNHANDLED_FAILURE_KIND,
+    WEAK_TEST_KIND,
+    FindingKind,
+    TaskSpec,
+    TaskState,
+    TaskStatus,
+)
 
 
 def test_cannot_prove_reads_the_finding_and_the_reason_stripped() -> None:
@@ -25,3 +64,205 @@ def test_cannot_prove_refuses_an_empty_finding_or_reason(
     arguments: dict[str, Any], refusal: str
 ) -> None:
     assert read_cannot_prove(arguments) == ArgumentsRefused(refusal)
+
+
+BUGS = "bugs-reviewer"
+FIT = "fit-reviewer"
+COMMIT = ReviewJob(commits=("1a2b3c4d5e",), round=0, kind=CommitReview(reviewed=("1",)))
+BATCH = ReviewJob(commits=("c1", "9f8e7d6c5b"), round=1, kind=BatchReview("batch-2"))
+PROVABLE = Role(instructions="Look.", verify=False, provable=True)
+ROLES = {BUGS: PROVABLE, FIT: Role(instructions="Look.", verify=False)}
+
+
+def found(
+    number: int,
+    role: str = BUGS,
+    severity: Severity = "normal",
+    kind: FindingKind | None = UNHANDLED_FAILURE_KIND,
+) -> Finding:
+    return Finding(
+        id=f"F{number}", role=role, title=f"Bug {number}", body="Why.", severity=severity, kind=kind
+    )
+
+
+def reviewed(*findings: Finding, job: ReviewJob = COMMIT) -> ReviewGroup:
+    return ReviewGroup(job, lenses=("2",), ended=("2",), findings=findings)
+
+
+def proofs(group: ReviewGroup) -> list[tuple[str, ProofState | None, str | None, str | None]]:
+    return [(f.id, f.proof, f.proof_note, f.prover) for f in group.findings]
+
+
+@pytest.mark.parametrize("job", [COMMIT, BATCH])
+def test_a_provable_lenses_findings_are_proved_blocking_first_then_as_reported(
+    job: ReviewJob,
+) -> None:
+    group = reviewed(found(1), found(2), found(3, severity="blocking"), job=job)
+    assert choose_findings_to_prove(group, ROLES, 10) == ProofChoice(prove=("F3", "F1", "F2"))
+
+
+@pytest.mark.parametrize(
+    "job",
+    [
+        ReviewJob(commits=("c1",), round=0, kind=SuperReview()),
+        ReviewJob(commits=("c1",), round=0, kind=KnowledgeReview()),
+        ReviewJob(commits=("c1",), round=0, kind=OwnReview("lessons")),
+        set_review("mutation", "c1"),
+    ],
+)
+def test_a_review_not_of_a_commit_or_a_batch_proves_nothing_at_all(job: ReviewJob) -> None:
+    group = reviewed(found(1), found(2, role=FIT), job=job)
+    assert choose_findings_to_prove(group, ROLES, 10) == ProofChoice()
+
+
+@pytest.mark.parametrize("kind", sorted(PROOF_SKIPPED_KINDS))
+def test_a_finding_of_a_skipped_kind_is_proved_only_when_blocking(kind: str) -> None:
+    group = reviewed(found(1, kind=kind), found(2, severity="blocking", kind=kind))
+    assert choose_findings_to_prove(group, ROLES, 10) == ProofChoice(
+        prove=("F2",), not_applicable=("F1",)
+    )
+
+
+def test_the_skipped_kinds_are_the_four_whose_code_still_behaves() -> None:
+    assert {
+        MISPLACED_RULE_KIND,
+        DUPLICATE_RULE_KIND,
+        STALE_DOCS_KIND,
+        WEAK_TEST_KIND,
+    } == PROOF_SKIPPED_KINDS
+
+
+def test_a_finding_with_no_kind_is_provable() -> None:
+    group = reviewed(found(1, kind=None))
+    assert choose_findings_to_prove(group, ROLES, 10).prove == ("F1",)
+
+
+def test_a_finding_of_a_lens_not_provable_or_of_a_role_gone_is_not_applicable() -> None:
+    group = reviewed(found(1, role=FIT), found(2, role="gone-reviewer"), found(3))
+    assert choose_findings_to_prove(group, ROLES, 10) == ProofChoice(
+        prove=("F3",), not_applicable=("F1", "F2")
+    )
+
+
+def test_provable_findings_past_the_limit_are_over_the_cap() -> None:
+    group = reviewed(found(1), found(2), found(3, severity="blocking"))
+    assert choose_findings_to_prove(group, ROLES, 2) == ProofChoice(
+        prove=("F3", "F1"), over_cap=("F2",)
+    )
+
+
+def test_a_limit_of_0_proves_none_and_puts_every_provable_finding_over_the_cap() -> None:
+    group = reviewed(found(1), found(2, role=FIT))
+    assert choose_findings_to_prove(group, ROLES, 0) == ProofChoice(
+        over_cap=("F1",), not_applicable=("F2",)
+    )
+
+
+def test_a_findings_values_name_it_its_lens_the_commit_shortened_and_the_spec_folder() -> None:
+    finding = found(2, severity="blocking")
+    assert build_finding_values(finding, "1a2b3c4d5e", "orbit-spec") == {
+        "finding": "F2",
+        "title": "Bug 2",
+        "body": "Why.",
+        "lens": BUGS,
+        "severity": "blocking",
+        "kind": UNHANDLED_FAILURE_KIND,
+        "commit": "1a2b3c4",
+        "spec": "orbit-spec",
+    }
+
+
+def test_a_finding_with_no_kind_gives_an_empty_kind() -> None:
+    assert build_finding_values(found(1, kind=None), "c1", "spec")["kind"] == ""
+
+
+def test_adding_a_prover_books_it_for_its_finding_once() -> None:
+    group = add_prover(add_prover(reviewed(found(1), found(2)), "F2", "7"), "F2", "7")
+    assert group.provers == ("7",)
+    assert [f.prover for f in group.findings] == [None, "7"]
+
+
+def test_starting_to_prove_marks_each_finding_by_the_choice_and_its_prover() -> None:
+    group = add_prover(reviewed(found(1), found(2), found(3), found(4, role=FIT)), "F1", "7")
+    choice = ProofChoice(prove=("F1", "F2"), over_cap=("F3",), not_applicable=("F4",))
+    started = start_proving(group, choice, 2)
+    assert started.stage == "proving"
+    assert proofs(started) == [
+        ("F1", "pending", None, "7"),
+        ("F2", "unproven", "No prover was queued for it.", None),
+        ("F3", "unproven", "Past proofs_per_review (2): not proved.", None),
+        ("F4", "not_applicable", None, None),
+    ]
+
+
+def proving(*findings: Finding, provers: tuple[str, ...] = ("7",)) -> ReviewGroup:
+    return replace(reviewed(*findings), stage="proving", provers=provers)
+
+
+PENDING = replace(found(1), proof="pending", prover="7")
+
+
+def test_only_the_prover_of_a_pending_finding_in_a_proving_review_can_say_it_is_unproven() -> None:
+    group = proving(PENDING, replace(found(2), proof="pending", prover="8"), provers=("7", "8"))
+    assert can_say_unproven(group, "7", "F1")
+    assert not can_say_unproven(group, "7", "F2")
+    assert not can_say_unproven(group, "2", "F1")
+    assert not can_say_unproven(group, "7", "F9")
+    assert not can_say_unproven(None, "7", "F1")
+    assert not can_say_unproven(replace(group, stage="merging"), "7", "F1")
+    assert not can_say_unproven(mark_unproven(group, "F1", "No."), "7", "F1")
+
+
+def test_marking_a_finding_unproven_keeps_the_note_and_leaves_the_others() -> None:
+    group = mark_unproven(proving(PENDING, found(2)), "F1", "The case can't happen.")
+    assert proofs(group) == [
+        ("F1", "unproven", "The case can't happen.", "7"),
+        ("F2", None, None, None),
+    ]
+
+
+def test_proving_is_done_once_every_prover_of_a_proving_review_has_ended() -> None:
+    group = proving(PENDING, provers=("7", "8"))
+    assert not is_proving_done(group)
+    assert not is_proving_done(replace(group, ended=("2", "7")))
+    assert is_proving_done(replace(group, ended=("2", "7", "8")))
+    assert not is_proving_done(replace(group, ended=("2", "7", "8"), stage="merging"))
+
+
+def prover(status: TaskStatus, reason: str = "", detail: str = "") -> TaskState:
+    task = TaskSpec(prompt="Prove F1.", role="prover")
+    return TaskState(id="7", task=task, status=status, reason=reason, reason_detail=detail)
+
+
+@pytest.mark.parametrize(
+    ("state", "note"),
+    [
+        (
+            prover("error", "Error: agent-4 ran out of time", "agent-4 ran out of time.\nMore."),
+            "The prover's task ended in error: agent-4 ran out of time.",
+        ),
+        (prover("error"), "The prover's task ended in error."),
+        (prover("gave_up", "Gave up: No way in", "No way in"), "The prover gave up: No way in."),
+        (
+            prover("cancelled", "Review stopped by you"),
+            "The prover's task was stopped: Review stopped by you.",
+        ),
+        (prover("completed"), "The prover's task ended without proving it."),
+        (None, "The prover's task was removed."),
+    ],
+)
+def test_finishing_proving_makes_a_pending_finding_unproven_saying_how_its_prover_ended(
+    state: TaskState | None, note: str
+) -> None:
+    group = proving(PENDING, replace(found(2), proof="not_applicable"))
+    finished = finish_proving(group, {"7": state})
+    assert proofs(finished) == [
+        ("F1", "unproven", note, "7"),
+        ("F2", "not_applicable", None, None),
+    ]
+
+
+def test_finishing_proving_leaves_a_finding_already_unproven_with_its_own_note() -> None:
+    group = mark_unproven(proving(PENDING), "F1", "The case can't happen.")
+    finished = finish_proving(group, {"7": prover("completed")})
+    assert proofs(finished) == [("F1", "unproven", "The case can't happen.", "7")]

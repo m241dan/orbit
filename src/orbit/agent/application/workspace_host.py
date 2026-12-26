@@ -1385,6 +1385,7 @@ class WorkspaceHost:
         lane = ReviewLane(desk, self._tasks, planner, hooks)
         desk.suggest = lane.suggest
         desk.report_finding = lane.report
+        desk.cannot_prove = lane.cannot_prove
         desk.dismiss_finding = lane.dismiss
         desk.completion_refusal = lane.completion_refusal
         return lane

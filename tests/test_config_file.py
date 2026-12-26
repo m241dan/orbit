@@ -1105,6 +1105,7 @@ def test_without_a_file_the_triggers_are_those_orbit_ships(tmp_path: Path) -> No
         "logic-review",
         "security-review",
         "performance-review",
+        "prove",
         "merge-pass",
         "super-merge-pass",
         "super-review",

@@ -101,6 +101,12 @@ def test_a_file_overrides_settings_and_role_fields() -> None:
     assert config.roles["reviewer"] == BUILT_IN_ROLES["reviewer"]
 
 
+def test_a_file_sets_the_proofs_per_review_which_may_be_zero_and_default_to_ten() -> None:
+    assert load_config({"proofs_per_review": 2}, BUILT_IN_ROLES).review_limits.proofs == 2
+    assert load_config({"proofs_per_review": 0}, BUILT_IN_ROLES).review_limits.proofs == 0
+    assert load_config({}, BUILT_IN_ROLES).review_limits.proofs == 10
+
+
 def test_a_file_sets_the_super_review_sample_which_may_be_zero() -> None:
     assert load_config({"super_review_sample": 3}, BUILT_IN_ROLES).review_limits.super_sample == 3
     assert load_config({"super_review_sample": 0}, BUILT_IN_ROLES).review_limits.super_sample == 0
@@ -212,6 +218,7 @@ def test_a_file_maps_paths_to_skills_entry_by_entry() -> None:
         ({"habitat_attempts": 0}, "habitat_attempts"),
         ({"contract_revisions": 0}, "contract_revisions"),
         ({"super_review_sample": -1}, "super_review_sample"),
+        ({"proofs_per_review": -1}, "proofs_per_review"),
         ({"surprise": 1}, "surprise"),
         ({"habitat": {"check_tmp_mb": 0}}, "habitat.check_tmp_mb"),
         ({"habitat": {"check_tmp_mb": -5}}, "habitat.check_tmp_mb"),

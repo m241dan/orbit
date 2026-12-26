@@ -187,6 +187,7 @@ class ReviewLimits:
     knowledge_sample: int = 5
     lens_findings: int = 10
     slots: int = 3
+    proofs: int = 10
 
 
 Severity = Literal["blocking", "normal"]
