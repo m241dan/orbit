@@ -29,14 +29,28 @@ from orbit.agent.domain.spec_folder import (
     word_spec_refusal,
 )
 from orbit.agent.domain.trees import GitFailed, NotTaken, Tree
-from orbit.agent.domain.verification import FixTarget, Killed, StepFailed, VerificationStep
+from orbit.agent.domain.verification import (
+    FallbackFixes,
+    FixTarget,
+    Killed,
+    StepFailed,
+    VerificationStep,
+)
 from orbit.agent.external.workspace import (
     list_changed_paths,
     open_workspace_files,
     write_workspace_tree,
 )
 from orbit.protocol import Event, Notice, TaskSpec, TurnEndReason
-from tests.agent_fakes import RUN_PLACE, Call, Script, Steps, build_desk, local_step_images
+from tests.agent_fakes import (
+    RUN_PLACE,
+    Call,
+    FakeTree,
+    Script,
+    Steps,
+    build_desk,
+    local_step_images,
+)
 from tests.git_repo import git, repo
 
 __all__ = ["repo"]
@@ -81,7 +95,7 @@ def specced(repo: Path) -> Path:
 
 
 class Run:
-    def __init__(self, root: Path, steps: Steps) -> None:
+    def __init__(self, root: Path, steps: Steps, tree: FakeTree | None = None) -> None:
         self.root = root
         self.steps = steps
         self.published: list[Event] = []
@@ -93,7 +107,7 @@ class Run:
             changed_paths=list_changed_paths,
             open_tree_files=open_workspace_files,
         )
-        self.verifier = Verifier(verification, lambda: (LINT,), self.tasks, self.publish)
+        self.verifier = Verifier(verification, lambda: (LINT,), self.tasks, self.publish, tree)
         self.verifier.images = local_step_images()
 
     async def publish(self, event: Event) -> None:
@@ -354,6 +368,118 @@ async def test_a_fix_whose_fixed_tasks_start_is_unknown_goes_on_without_a_spec_f
     commit_all(repo, "src")
 
     assert await check_fallback_fix(run, None) is None
+    assert run.steps.runs == [LINT.name]
+
+
+async def check_fix_changing(
+    run: Run, fixing: FixTarget | None, change: Callable[[], object]
+) -> Failure | Killed | MissingTool | None:
+    fix_id = run.tasks.board.add(TaskSpec(prompt="Fix the pair.", role="coder"), fixes=run.task_id)
+    before = await write_workspace_tree(run.root)
+    change()
+    return await run.verifier.check(fix_id, before, str(run.root), Claim(), fixing)
+
+
+def park_work(root: Path) -> str:
+    start = git(root, "rev-parse", "HEAD")
+    (root / "src.py").write_text("x = 2\n")
+    commit_all(root, "paired work")
+    return start
+
+
+def change_spec(root: Path) -> Callable[[], object]:
+    return lambda: (root / SPEC_TEST).write_text("def test_x():\n    pass\n")
+
+
+def change_src(root: Path) -> Callable[[], object]:
+    return lambda: (root / "src.py").write_text("x = 3\n")
+
+
+async def test_a_pair_fix_leaving_the_spec_folder_alone_goes_on_to_its_checks(
+    specced: Path,
+) -> None:
+    run = Run(specced, Steps(True))
+    fixing = FixTarget(None, park_work(specced))
+
+    assert await check_fix_changing(run, fixing, change_src(specced)) is None
+    assert run.steps.runs == [LINT.name]
+
+
+async def test_a_pair_fix_changing_the_spec_folder_itself_is_refused(specced: Path) -> None:
+    run = Run(specced, Steps(True))
+    fixing = FixTarget(None, park_work(specced))
+
+    found = await check_fix_changing(run, fixing, change_spec(specced))
+
+    assert found == (SPEC_FOLDER_STEP, word_spec_refusal(SPEC_TEST))
+    assert run.steps.runs == []
+
+
+def fix_pair_fix(start: str) -> FixTarget:
+    fallbacks = FallbackFixes()
+    fallbacks.record_pair_fix("2", start)
+    fallbacks.record("3", "2", SPEC_FOLDER_STEP.name, "t2", "1")
+    target = fallbacks.find_target("3")
+    assert target is not None
+    return target
+
+
+async def test_a_fallback_fix_of_a_pair_fix_keeping_its_spec_change_is_refused(
+    specced: Path,
+) -> None:
+    run = Run(specced, Steps(True))
+    fixing = fix_pair_fix(park_work(specced))
+    change_spec(specced)()
+
+    found = await check_fix_changing(run, fixing, change_src(specced))
+
+    assert found == (SPEC_FOLDER_STEP, word_spec_refusal(SPEC_TEST))
+
+
+async def test_a_fallback_fix_of_a_pair_fix_undoing_its_spec_change_goes_on(
+    specced: Path,
+) -> None:
+    run = Run(specced, Steps(True))
+    fixing = fix_pair_fix(park_work(specced))
+    change_spec(specced)()
+
+    def undo() -> None:
+        (specced / SPEC_TEST).write_text(SPEC_TEXT)
+
+    assert await check_fix_changing(run, fixing, undo) is None
+    assert run.steps.runs == [LINT.name]
+
+
+def lose_start(root: Path) -> Run:
+    tree = FakeTree()
+    tree.base = git(root, "rev-parse", "HEAD")
+    return Run(root, Steps(True), tree)
+
+
+LOST_STARTS = [None, FixTarget(SPEC_FOLDER_STEP.name, NotTaken())]
+
+
+@pytest.mark.parametrize("fixing", LOST_STARTS)
+async def test_a_fix_whose_start_was_lost_keeping_a_spec_change_is_refused_from_the_base(
+    specced: Path, fixing: FixTarget | None
+) -> None:
+    run = lose_start(specced)
+    change_spec(specced)()
+
+    found = await check_fix_changing(run, fixing, change_src(specced))
+
+    assert found == (SPEC_FOLDER_STEP, word_spec_refusal(SPEC_TEST))
+    assert run.steps.runs == []
+
+
+@pytest.mark.parametrize("fixing", LOST_STARTS)
+async def test_a_fix_whose_start_was_lost_leaving_the_spec_folder_alone_goes_on(
+    specced: Path, fixing: FixTarget | None
+) -> None:
+    run = lose_start(specced)
+    (specced / "src.py").write_text("x = 2\n")
+
+    assert await check_fix_changing(run, fixing, change_src(specced)) is None
     assert run.steps.runs == [LINT.name]
 
 

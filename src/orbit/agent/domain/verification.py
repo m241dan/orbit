@@ -307,9 +307,10 @@ def choose_changed_since(step: VerificationStep, start: Tree, now: Tree) -> str 
 
 @dataclass(frozen=True)
 class FixTarget:
-    """``start`` is the tree the first task in the fix's chain, the user's own, started from."""
+    """``start`` is the tree the first task in the fix's chain, the user's own, started from;
+    ``step`` is the step the fix is for, none for a fix not of a step, such as a pair's."""
 
-    step: str
+    step: str | None
     start: Tree
 
 
@@ -334,6 +335,9 @@ class FallbackFixes:
         if fixed is not None:
             return fixed.start
         return before if fixes is None else NotTaken()
+
+    def record_pair_fix(self, fix_id: str, start: str) -> None:
+        self._targets[fix_id] = FixTarget(None, start)
 
     def find_target(self, task_id: str) -> FixTarget | None:
         return self._targets.get(task_id)

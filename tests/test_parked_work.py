@@ -7,10 +7,11 @@ from orbit.agent.application.lanes import SessionGate
 from orbit.agent.application.merge_holds import HoldParts, MergeHolds
 from orbit.agent.application.ports import Merge, TreeFailed
 from orbit.agent.application.tasks import Tasks
-from orbit.agent.application.verifier import Verifier
+from orbit.agent.application.verifier import NO_CLAIM, Claim, Failure, Verifier
 from orbit.agent.application.work_lane import WorkLane
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.endings import gave_up
+from orbit.agent.domain.habitat_waits import MissingTool
 from orbit.agent.domain.pair_integration import (
     LANDING_CONFLICT,
     LANDING_GONE,
@@ -18,6 +19,8 @@ from orbit.agent.domain.pair_integration import (
     LANDING_HELD,
     word_parked_work_kept,
 )
+from orbit.agent.domain.trees import Tree
+from orbit.agent.domain.verification import FixTarget, Killed
 from orbit.protocol import PAIR_INTEGRATION, Event, MergeHold, TaskMerged, TaskSpec
 from tests.agent_fakes import (
     ROLES,
@@ -54,6 +57,25 @@ class Unchanging(HistoryTree):
         return False
 
 
+class FixRecordingVerifier(Verifier):
+    """Verifies nothing, keeping what each task was told it fixes under :attr:`fixings`."""
+
+    def __init__(self, tasks: Tasks, seen: Recording, tree: HistoryTree) -> None:
+        super().__init__(checking((), PlacedSteps()).verification, lambda: (), tasks, seen, tree)
+        self.fixings: dict[str, FixTarget | None] = {}
+
+    async def check(
+        self,
+        task_id: str,
+        before: Tree,
+        root: str,
+        claim: Claim = NO_CLAIM,
+        fixing: FixTarget | None = None,
+    ) -> Failure | Killed | MissingTool | None:
+        self.fixings[task_id] = fixing
+        return await super().check(task_id, before, root, claim, fixing)
+
+
 @dataclass
 class Parking:
     """The lane is halted while ``halted`` is set."""
@@ -65,6 +87,7 @@ class Parking:
     mail: PairedMail
     seen: Recording
     halted: list[bool]
+    verifier: FixRecordingVerifier
 
     @property
     def paired(self) -> str:
@@ -88,14 +111,14 @@ def parking(
     desk = desk_for(seen, *([claims_done] * (len(changes) + 1)), tree=history, triggers=NO_REVIEW)
     mail = PairedMail({task_ids[0]}, lambda task_id: tasks.board.get(task_id).fixes)
     desk.pairs = mail
-    verifier = Verifier(checking((), PlacedSteps()).verification, lambda: (), tasks, seen, history)
+    verifier = FixRecordingVerifier(tasks, seen, history)
     parts = HoldParts(
         tasks, lambda: ROLES, history, seen, FakeStore(), FakeHalt(), kick_none, rerun
     )
     holds = MergeHolds((STRESS,) if held else (), 3, parts)
     gate = SessionGate(halted=lambda: halted[0])
     lane = WorkLane(desk, tasks, verifier, beside_for(desk, tasks, gate=gate, holds=holds))
-    return Parking(lane, tasks, task_ids, history, mail, seen, halted)
+    return Parking(lane, tasks, task_ids, history, mail, seen, halted, verifier)
 
 
 def kick_none(role: str) -> None:
@@ -236,6 +259,26 @@ async def test_a_fix_of_parked_work_brings_it_back_to_fix_and_parks_both_again()
     assert tip is not None
     assert len(parked.tree.ancestry(tip)) == 2
     assert parked.merged() == []
+
+
+async def test_a_fix_of_parked_work_compares_from_the_start_of_the_parked_work() -> None:
+    parked = parking(("src/api.py",))
+    await parked.run()
+    await parked.lane.queue_pair_fix(parked.paired, "Fix the integration.")
+    parked.tree.base = "moved"
+
+    await parked.run()
+
+    [fix] = [state for state in parked.tasks.board.tasks if state.fixes == parked.paired]
+    assert parked.verifier.fixings[fix.id] == FixTarget(None, ROOT)
+
+
+async def test_a_task_that_isnt_a_fix_is_told_of_no_fix() -> None:
+    parked = parking(("src/api.py",))
+
+    await parked.run()
+
+    assert parked.verifier.fixings == {parked.paired: None}
 
 
 async def test_a_fix_whose_parked_work_conflicts_on_the_tree_works_on_it_and_parks_again() -> None:

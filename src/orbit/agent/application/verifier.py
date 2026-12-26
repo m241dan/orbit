@@ -377,9 +377,10 @@ class Verifier:
         failure, Orbit's refusal of a change to the spec folder first of all. The claim's proofs
         run before the task checks, all from the claim's image, else from one chosen as the
         habitat stands, held for the whole check so no removal of superseded images takes it
-        between two steps. A fix's spec folder is compared from the start of the task it fixes.
-        Raises :class:`TreeFailed` when git can't read the spec folder, or when a fix in a project
-        with a guarded spec folder doesn't know that start."""
+        between two steps. A fix's spec folder is compared from the start of the task it fixes,
+        or from the base commit when that start is lost, as after a restart. Raises
+        :class:`TreeFailed` when git can't read the spec folder, or when a fix in a project with a
+        guarded spec folder knows neither."""
         state = self._board.get(task_id)
         after = await self.write_tree(root) if isinstance(before, str) else NotTaken()
         start, _ = _choose_trees(state.fixes, fixing, (before, after))
@@ -429,10 +430,15 @@ class Verifier:
         folder = await _find_guarded_folder(tree, _choose_spec_base(start, comparable), claim)
         if folder is None:
             return None
-        since = _choose_spec_trees(start, comparable)
+        since = _choose_spec_trees(await self._fill_spec_start(start), comparable)
         changed = await self._list_spec_changes(root, since)
         reason = await _find_spec_reason(tree, since, folder, changed, claim.proofs)
         return None if reason is None else (SPEC_FOLDER_STEP, reason)
+
+    async def _fill_spec_start(self, start: Tree) -> Tree:
+        if isinstance(start, str) or self._tree is None:
+            return start
+        return await self._tree.base_commit()
 
     async def _list_spec_changes(self, root: str, trees: tuple[str, str]) -> list[str]:
         changed_paths = self.verification.changed_paths
@@ -757,7 +763,9 @@ def _choose_trees(
 def _find_fix_state(fixes: str | None, fixing: FixTarget | None) -> FixState:
     if fixes is None:
         return NotAFix()
-    return FixOfUnknownStep() if fixing is None else FixOfStep(fixing.step)
+    if fixing is None or fixing.step is None:
+        return FixOfUnknownStep()
+    return FixOfStep(fixing.step)
 
 
 def _pending(steps: Iterable[VerificationStep]) -> StepProgress:

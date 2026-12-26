@@ -275,7 +275,9 @@ steps are picked by what changed since the user's task at the start of its chain
 not just by the fix's own edits, since passing the fix lands that task's work too: a step the
 task's changes called for but that never ran, because an earlier one failed, runs for the fix. A
 fix of a fix diffs from the same start. A fix also runs the step it fixes, whatever its `paths`.
-Orbit records both, the step and the start, as it queues the fix; when it doesn't know them, as
+Orbit records both, the step and the start, as it queues the fix; a pair's fix of parked work
+(see [Paired tasks](../habitats/pairs.md)) fixes no one step, so every step runs for it, and its
+start is the commit the parked work started from, which a fix of it keeps. When it doesn't know them, as
 after a restart or without a way to tell the tree's state, every step runs. A fix of a fix whose
 chain orbit didn't record, as after a reset, doesn't take its own start for its chain's, which
 would skip steps the user's changes called for: its start counts as unknown. A glob no git path can

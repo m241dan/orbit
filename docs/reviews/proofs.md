@@ -127,9 +127,10 @@ names the folder so guarded, or none), first reads the work's files under the fo
 as they stand in the tree Orbit writes of the work (see
 [When verification is skipped](../verification/steps.md#when-verification-is-skipped)), committed
 or not, so a change made through git counts as one made to the files. Each path under the folder
-that differs from the tree the task started from (for a fallback fix, the tree the task it fixes
-started from, as step picking has it, so a fix can't pass by keeping the spec change it was queued
-to undo) must hold the base's text or Orbit's copy's,
+that differs from the tree the task started from (for a fix, the tree its chain started from, as
+step picking has it, so a fix can't pass by keeping the spec change it was queued to undo: for a
+fallback fix the start of the task it fixes, for a pair's fix of parked work the commit that work
+started from, and for a fix of either the same) must hold the base's text or Orbit's copy's,
 and a file either has may not be deleted (`find_spec_refusal`, in
 `orbit.agent.domain.spec_folder`, comparing texts without the whitespace at their ends). A path
 git lists as changed but that neither the work's tree nor the base's has, such as a name that
@@ -150,8 +151,12 @@ whether or not the base has a `[spec]` table. The refusal comes before any check
 attempt (see [Fixing failed checks](../verification/fixes.md)). Verification reads the trees
 through the `OpenTreeFiles` port, which the CLI wires to `open_workspace_files` (in
 `orbit.agent.external.workspace`); when git can't list the paths the work changed, the check
-fails with `TreeFailed` rather than letting the change through, as it does for a fallback fix
-whose fixed task's start Orbit doesn't know, such as after a restart.
+fails with `TreeFailed` rather than letting the change through. A fix whose chain's start Orbit
+no longer knows, as after a restart, which forgets the starts it recorded, is compared from the
+base commit its work lands on (`CoderTree.base_commit`) instead: a change to the folder that the
+base hasn't is refused as any other, as the landing would refuse it, at the cost of also refusing
+a fix whose work is missing a spec file the base gained since. Only without a coder tree to ask,
+the check fails with `TreeFailed` for such a fix.
 
 Then each carried proof runs once, as a step named `Proof <finding> of <review>` with the
 proof's command (`build_proof_steps`, in `orbit.agent.domain.proofs`), in the work's checkout

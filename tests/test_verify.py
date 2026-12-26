@@ -229,6 +229,22 @@ def test_a_fix_of_a_recorded_fix_keeps_the_start_of_its_chain(before: Tree) -> N
     assert fallbacks.find_target("3") == FixTarget("types", "t0")
 
 
+def test_a_pair_fix_is_of_no_step_and_starts_where_the_parked_work_did() -> None:
+    fallbacks = FallbackFixes()
+    fallbacks.record_pair_fix("2", "c0")
+
+    assert fallbacks.find_target("2") == FixTarget(None, "c0")
+    assert not fallbacks.exhausted("2", "lint", 1)
+
+
+def test_a_fix_of_a_pair_fix_keeps_the_start_of_the_parked_work() -> None:
+    fallbacks = FallbackFixes()
+    fallbacks.record_pair_fix("2", "c0")
+    fallbacks.record("3", "2", "lint", "t1", "1")
+
+    assert fallbacks.find_target("3") == FixTarget("lint", "c0")
+
+
 def test_no_fixes_are_allowed_with_a_limit_of_zero() -> None:
     assert FallbackFixes().exhausted("1", "lint", 0)
 

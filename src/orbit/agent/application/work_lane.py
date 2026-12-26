@@ -913,9 +913,15 @@ class WorkLane:
         return None if merged else _unmerged(landing)[1]
 
     async def queue_pair_fix(self, task_id: str, prompt: str) -> None:
-        failed = self._parked_by_side[task_id].state
+        parked = self._parked_by_side[task_id]
+        failed = parked.state
         fix = TaskSpec(prompt=prompt, settings=failed.task.settings, skills=failed.task.skills)
-        await self._tasks.change(lambda board: self._add_fix(board, fix, failed.id))
+
+        def add(board: TaskBoard) -> None:
+            fix_id = self._add_fix(board, fix, failed.id)
+            self._fallbacks.record_pair_fix(fix_id, parked.start)
+
+        await self._tasks.change(add)
 
     def _add_fix(self, board: TaskBoard, fix: TaskSpec, fixes: str) -> str:
         fix_id = board.add(fix, fixes=fixes)
