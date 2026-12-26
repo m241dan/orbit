@@ -521,3 +521,90 @@ async def test_a_task_being_given_its_proofs_after_a_restart_is_read_once_they_a
     async with asyncio.timeout(5):
         await giving
         await reading
+
+
+async def test_retrying_gives_filed_proofs_their_tasks_while_the_session_is_halted() -> None:
+    proving = Proving(ScriptedSteps())
+    await proving.runs.keep("batch-3", "F2", confirmed_test())
+    proving.halt.failures.append((FailedWrite.PROOFS, "disk full"))
+    retry = proving.runs.make_retry(lambda: {"batch-3": filed_group(FILED)})
+
+    assert retry.write == FailedWrite.PROOFS
+    assert await retry.retry() is None
+    assert [proof.task for proof in proving.store.finding_proofs.values()] == ["9"]
+    assert proving.store.proof_task_writes == 1
+
+
+async def test_a_retry_whose_write_still_fails_returns_the_error_without_halting_again() -> None:
+    proving = Proving(ScriptedSteps())
+    await proving.runs.keep("batch-3", "F2", confirmed_test())
+    proving.store.proof_task_failure = "still full"
+    retry = proving.runs.make_retry(
+        lambda: {"batch-3": filed_group(FILED), "batch-4": filed_group(replace(FILED, task="10"))}
+    )
+
+    error = await retry.retry()
+
+    assert str(error) == "still full"
+    assert proving.halt.failures == []
+    assert proving.store.proof_task_writes == 1
+
+
+async def test_retrying_reads_the_groups_as_it_retries() -> None:
+    proving = Proving(ScriptedSteps())
+    await proving.runs.keep("batch-3", "F2", confirmed_test())
+    groups: dict[str, ReviewGroup] = {}
+    retry = proving.runs.make_retry(lambda: groups)
+    groups["batch-3"] = filed_group(FILED)
+
+    await retry.retry()
+
+    assert [proof.task for proof in proving.store.finding_proofs.values()] == ["9"]
+
+
+async def test_retrying_without_proven_filings_writes_nothing() -> None:
+    proving = Proving(ScriptedSteps())
+    retry = proving.runs.make_retry(
+        lambda: {"batch-3": filed_group(replace(FILED, proof="unproven"))}
+    )
+
+    assert await retry.retry() is None
+    assert proving.store.proof_task_writes == 0
+
+
+async def test_a_task_being_given_its_proofs_on_a_retry_is_read_once_they_are() -> None:
+    proving = Proving(ScriptedSteps())
+    await proving.runs.keep("batch-3", "F2", confirmed_test())
+    proving.store.proof_task_gate = asyncio.Event()
+    retry = proving.runs.make_retry(lambda: {"batch-3": filed_group(FILED)})
+    retrying = asyncio.create_task(retry.retry())
+    await eventually(lambda: proving.store.proof_task_writes == 1)
+
+    reading = asyncio.create_task(proving.carries.wait_for(("9",)))
+    await asyncio.sleep(0)
+    assert not reading.done()
+    proving.store.proof_task_gate.set()
+
+    async with asyncio.timeout(5):
+        assert await retrying is None
+        await reading
+
+
+async def test_proofs_filed_before_a_restart_are_not_given_while_the_session_is_halted() -> None:
+    proving = Proving(ScriptedSteps())
+    await proving.runs.keep("batch-3", "F2", confirmed_test())
+    proving.halt.failures.append((FailedWrite.EVENT_LOG, "disk full"))
+
+    await proving.runs.give_filed({"batch-3": filed_group(FILED)})
+
+    assert proving.store.proof_task_writes == 0
+
+
+async def test_proofs_filed_before_a_restart_that_cant_be_given_halt_the_session() -> None:
+    proving = Proving(ScriptedSteps())
+    await proving.runs.keep("batch-3", "F2", confirmed_test())
+    proving.store.proof_task_failure = "disk full"
+
+    await proving.runs.give_filed({"batch-3": filed_group(FILED)})
+
+    assert proving.halt.failures == [(FailedWrite.PROOFS, "disk full")]

@@ -5,6 +5,7 @@ from typing import assert_never
 
 from orbit.agent.application.check_slots import CheckSeat
 from orbit.agent.application.container_steps import RunEnv, StepImages
+from orbit.agent.application.failures import outcome
 from orbit.agent.application.keeper import Clock
 from orbit.agent.application.ports import (
     Checkouts,
@@ -16,7 +17,7 @@ from orbit.agent.application.ports import (
     StepRunner,
     StoreFailed,
 )
-from orbit.agent.application.storage_halt import Halting
+from orbit.agent.application.storage_halt import Halting, written
 from orbit.agent.application.verifier import convert_to_failure, first_failure, retry_kills
 from orbit.agent.domain.checks import setup_step
 from orbit.agent.domain.containers import MountMode
@@ -254,18 +255,21 @@ class ProofRuns:
         """Give the confirmed proofs of ``findings``, proven in batch ``review``, the task
         ``task_id`` filed to fix them, in one write, halting the session when the store fails;
         nothing is written while it's halted."""
-        site = self._site
-        if not findings or site.halt.halted:
+        if not findings:
             return
-        try:
-            filing = ProofFiling(site.session_id(), review, tuple(findings), task_id)
-            await site.store.give_proofs_task(filing)
-        except StoreFailed as error:
-            site.halt.fail(FailedWrite.PROOFS, error)
+        await written(
+            self._site.halt, FailedWrite.PROOFS, lambda: self._give(review, findings, task_id)
+        )
 
     async def give_filed(self, groups: Mapping[str, ReviewGroup]) -> None:
         """Give the proofs of each proven finding filed in ``groups``, by batch, the task it was
-        filed to, as a restart may have come between filing it and giving its proofs the task."""
+        filed to, as a restart may have come between filing it and giving its proofs the task;
+        a failing write halts the session, and nothing is written while it's halted."""
+        await written(self._site.halt, FailedWrite.PROOFS, lambda: self.give_proven_filings(groups))
+
+    async def give_proven_filings(self, groups: Mapping[str, ReviewGroup]) -> StoreFailed | None:
+        """Give the proofs of each proven finding filed in ``groups`` its task even though the
+        session is halted, stopping at the first write that fails; returns its error."""
         filings = tuple(
             (batch, task_id, findings)
             for batch, group in groups.items()
@@ -275,4 +279,34 @@ class ProofRuns:
             for _, task_id, _ in filings:
                 carry(task_id)
             for batch, task_id, findings in filings:
-                await self.give_task(batch, findings, task_id)
+                error = await self._give(batch, findings, task_id)
+                if error is not None:
+                    return error
+        return None
+
+    async def _give(
+        self, review: str, findings: Collection[str], task_id: str
+    ) -> StoreFailed | None:
+        site = self._site
+        filing = ProofFiling(site.session_id(), review, tuple(findings), task_id)
+        given = await outcome(site.store.give_proofs_task(filing))
+        return given if isinstance(given, StoreFailed) else None
+
+    def make_retry(self, groups: Callable[[], Mapping[str, ReviewGroup]]) -> ProofRetry:
+        return ProofRetry(self, groups)
+
+
+@dataclass(frozen=True)
+class ProofRetry:
+    """Resuming a halted session gives the proofs of the findings filed in ``groups``, read as it
+    retries, their tasks."""
+
+    runs: ProofRuns
+    groups: Callable[[], Mapping[str, ReviewGroup]]
+
+    @property
+    def write(self) -> FailedWrite:
+        return FailedWrite.PROOFS
+
+    async def retry(self) -> StoreFailed | None:
+        return await self.runs.give_proven_filings(self.groups())

@@ -26,8 +26,8 @@ the halt. Nothing more is written to `orbit.db` until storage is resumed (see
 [Recovering unsaved events](recovering.md)). A finding proof that failed to save isn't retried:
 its prover is told so, its finding stays `pending`, and the prover may attach the proof again (see
 [Provers](../reviews/provers.md#attaching-a-proof)). A proof that couldn't be given the task
-filed to fix its finding isn't either: the task stays filed, carrying no proof (see
-[Finding proofs](../reviews/proofs.md#carried-by-the-fix-task)).
+filed to fix its finding is: the task stays filed, and resuming gives the proof its task before
+work starts again (see [Finding proofs](../reviews/proofs.md#carried-by-the-fix-task)).
 
 ## The explanation
 

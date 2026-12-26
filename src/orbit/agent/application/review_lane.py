@@ -20,7 +20,7 @@ from orbit.agent.application.lanes import SessionGate
 from orbit.agent.application.merge_holds import MergeHolds
 from orbit.agent.application.outcomes import Outcome, UserStop, run_task_to_end
 from orbit.agent.application.ports import CoderTree, Reply, TreeFailed
-from orbit.agent.application.proof_runs import ConfirmedProof, ProofRuns
+from orbit.agent.application.proof_runs import ConfirmedProof, ProofRetry, ProofRuns
 from orbit.agent.application.review_trace import Queued, ReviewTally, ReviewTracing
 from orbit.agent.application.role_workspace import RunTask, enter_review_place
 from orbit.agent.application.tasks import Changed, Tasks
@@ -370,6 +370,12 @@ class ReviewLane:
                 await self._hooks.changed()
         await self._settle_restored()
         self._status = self.status
+
+    def make_proof_retry(self) -> ProofRetry | None:
+        """The retry giving the proofs of the findings filed in the lane's groups their tasks when
+        a halted session resumes; none without proof runs."""
+        proofs = self._hooks.proofs
+        return None if proofs is None else proofs.make_retry(lambda: self._group_by_batch)
 
     async def _settle_restored(self) -> None:
         finished = find_finished_bookings(

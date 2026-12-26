@@ -5,6 +5,7 @@ from typing import Any
 
 from orbit.agent.application.carried_proofs import collect_carried_proofs
 from orbit.agent.application.habitat_builder import HabitatCheckouts
+from orbit.agent.application.ports import StoreFailed
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.proofs import Proof, StoredProof
 from orbit.agent.domain.reviews import (
@@ -16,6 +17,7 @@ from orbit.agent.domain.reviews import (
     ReviewGroup,
     ReviewJob,
 )
+from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.agent.domain.triggers import Trigger
 from orbit.execution.pending import PendingWrites
 from orbit.protocol import (
@@ -23,7 +25,12 @@ from orbit.protocol import (
     OTHER_KIND,
     PROVER,
     REVIEWER,
+    STORAGE_FAILED,
     ActivateSession,
+    CommandRefused,
+    ErrorOccurred,
+    Event,
+    ResumeStorage,
     RunTasks,
     TaskSpec,
     TaskState,
@@ -31,6 +38,7 @@ from orbit.protocol import (
 )
 from orbit.tracing import SpanEventName, use_span
 from tests.agent_fakes import (
+    ACCEPTED,
     ROLES,
     TRIGGERS,
     Call,
@@ -40,7 +48,9 @@ from tests.agent_fakes import (
     build_host,
     build_lens,
     claims_done,
+    events_until,
     halt_of,
+    outcome_of,
     send,
 )
 from tests.habitat_fakes import EventSpan, FakeCheckouts
@@ -220,6 +230,68 @@ async def test_a_task_filed_while_its_proofs_write_is_held_is_briefed_with_them(
 
     assert "Fix the crash" not in held
     assert briefs["Fix the crash"].startswith(f"Fix the crash\n\nFix it.\n\n{CARRIED}\n\n")
+
+
+def is_storage_failure(event: Event) -> bool:
+    return isinstance(event, ErrorOccurred) and event.code == STORAGE_FAILED
+
+
+async def halted_filing(store: FakeStore, briefs: dict[str, str]) -> WorkspaceHost:
+    await store.save_proof(PROOF)
+    store.proof_task_failure = "disk full"
+    session = merging_session(store, briefs)
+    await opened(session, ActivateSession(session=SESSION))
+    await send(session, RunTasks())
+    await events_until(session, is_storage_failure)
+    await eventually(lambda: board_of(session).find("5") is not None)
+    await eventually(lambda: not halt_of(session)._halting)
+    return session
+
+
+async def test_resuming_a_halt_gives_a_filed_proof_its_task_before_the_task_runs() -> None:
+    store, briefs = FakeStore(), dict[str, str]()
+    session = await halted_filing(store, briefs)
+    store.proof_task_failure = None
+
+    assert (await outcome_of(session, ResumeStorage()))[-1].payload == ACCEPTED
+    assert "Fix the crash" not in briefs
+    assert [stored.proof.finding for stored in await store.list_task_proofs(SESSION, ("5",))] == [
+        "F1"
+    ]
+    await send(session, RunTasks())
+    await eventually(lambda: "Fix the crash" in briefs)
+    await session.close()
+
+    assert briefs["Fix the crash"].startswith(f"Fix the crash\n\nFix it.\n\n{CARRIED}\n\n")
+
+
+async def test_resuming_while_the_proofs_still_cant_be_given_their_task_names_them() -> None:
+    store, briefs = FakeStore(), dict[str, str]()
+    session = await halted_filing(store, briefs)
+    store.proof_task_failure = "still full"
+
+    refusal = (await outcome_of(session, ResumeStorage()))[-1].payload
+    await session.close()
+
+    assert isinstance(refusal, CommandRefused) and refusal.code == STORAGE_FAILED
+    assert "saving the finding proofs" in refusal.message and "still full" in refusal.message
+    assert halt_of(session).halted
+    assert tasks_of(store) == [("F1", None)]
+
+
+async def test_resuming_a_halt_without_proven_filings_gives_no_proof_a_task() -> None:
+    store, briefs = FakeStore(), dict[str, str]()
+    await store.save_proof(PROOF)
+    session = merging_session(store, briefs)
+    await opened(session, ActivateSession(session=SESSION))
+    halt_of(session).fail(FailedWrite.EVENT_LOG, StoreFailed("disk full"))
+    await events_until(session, is_storage_failure)
+    await eventually(lambda: not halt_of(session)._halting)
+
+    assert (await outcome_of(session, ResumeStorage()))[-1].payload == ACCEPTED
+    await session.close()
+
+    assert store.proof_task_writes == 0
 
 
 def filed_lane() -> LaneSnapshot:

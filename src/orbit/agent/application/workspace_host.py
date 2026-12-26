@@ -72,7 +72,7 @@ from orbit.agent.application.ports import (
     UsageLedger,
     WriteContract,
 )
-from orbit.agent.application.proof_runs import ProofRuns, ProofSite
+from orbit.agent.application.proof_runs import ProofRetry, ProofRuns, ProofSite
 from orbit.agent.application.record_moves import MoveHooks, RecordMoves
 from orbit.agent.application.reports import ReportCommand, Reports
 from orbit.agent.application.review_count import ReviewCount
@@ -740,6 +740,7 @@ class WorkspaceHost:
                 self._record_moves,
                 self._schedules.times.kept,
                 *self._kept_holds(),
+                *self._make_proof_retries(),
             ),
             self._events,
             self._turns,
@@ -765,6 +766,10 @@ class WorkspaceHost:
     def _find_hold_views(self) -> tuple[MergeHold, ...]:
         holds = () if self._holds is None else self._holds.views
         return (*holds, *self._work.parked_holds)
+
+    def _make_proof_retries(self) -> tuple[ProofRetry, ...]:
+        retry = None if self._lane is None else self._lane.make_proof_retry()
+        return () if retry is None else (retry,)
 
     def _kept_holds(self) -> tuple[MergeHolds, ...]:
         return () if self._holds is None else (self._holds,)
