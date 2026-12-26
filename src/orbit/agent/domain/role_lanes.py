@@ -19,7 +19,7 @@ _REVIEW_LANE_FOLLOWERS = frozenset({PROVER})
 def lane_clashes(roles: Mapping[str, Role]) -> list[str]:
     clashes = []
     for name, role in roles.items():
-        shared = _task_roles_in(roles, role.lane) if role.conversation else []
+        shared = _task_roles_in(roles, role.lane) if role.enabled and role.conversation else []
         if shared:
             clashes.append(
                 f"the conversational role {name!r} can't share its lane {role.lane!r} with the"
@@ -32,7 +32,7 @@ def _task_roles_in(roles: Mapping[str, Role], lane: str) -> list[str]:
     return [
         name
         for name, role in roles.items()
-        if not role.conversation and find_task_lane(roles, name) == lane
+        if role.enabled and not role.conversation and find_task_lane(roles, name) == lane
     ]
 
 

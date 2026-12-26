@@ -37,8 +37,8 @@ pick its settings. The protocol's `SendMessage`, `ResetConversation`, `CancelTur
 ## What it needs
 
 `conversation = true` needs `get_task` left out of its `tools.orbit`, `merge = false`,
-`verify = false` and a workspace other than `worktree`, and no role that isn't conversational may
-share its lane (see [Rules across a role's fields](role-rules.md)). A conversational role may
+`verify = false` and a workspace other than `worktree`, and while it's enabled no enabled role
+that isn't conversational may share its lane (see [Rules across a role's fields](role-rules.md)). A conversational role may
 consult others its `consults` names (see [Consultants](../planning/consultants.md)), and one that
 works in a `copy` keeps it across turns (see [Where a role works](role-workspaces.md)).
 

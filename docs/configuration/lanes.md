@@ -50,10 +50,10 @@ The `prover` is a review role too, but it follows the review lane rather than le
 isn't counted by the one-lane rule, so a config moving the other review roles to another lane and
 leaving the prover on `review` is valid, and it doesn't choose the review lane. Its tasks run in
 the review lane, whatever its own `lane` says; only while no other review role is enabled, when
-there's no review lane, do they run in its own lane. The rule that no role that isn't conversational may share a
-conversational role's lane judges the prover by the lane its tasks run in, so a conversational
+there's no review lane, do they run in its own lane. The rule that no enabled role that isn't
+conversational may share an enabled conversational role's lane judges the prover by the lane its tasks run in, so a conversational
 role may sit in the prover's own `lane` while the review lane is elsewhere, and clashes with the
-prover in the review lane.
+prover in the review lane while the prover is enabled.
 The Catalog lists the prover in the lane its tasks run in, the review lane, in its workspace's
 `agents` and the merged list alike, so a frontend tags and narrows its tasks by the lane they run
 in rather than by its own `lane` (`find_listed_lane`, which leaves a conversational role in its
@@ -62,7 +62,7 @@ own lane).
 ## Lanes and other roles
 
 There's one worktree, so every enabled role with `workspace = "worktree"` must share one lane, and
-no role that isn't conversational may share a conversational role's lane (see
+no enabled role that isn't conversational may share an enabled conversational role's lane (see
 [Rules across a role's fields](role-rules.md)). The built-in `coder` and `overview-writer` both
 work in the worktree, in `work`, so a project moving the coder to another lane moves the overview
 writer with it, or disables it. Conversational roles that share a lane take turns
