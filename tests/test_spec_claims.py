@@ -357,7 +357,7 @@ async def test_a_fix_whose_fixed_tasks_start_is_unknown_goes_on_without_a_spec_f
     assert run.steps.runs == [LINT.name]
 
 
-def fails_its_proof_then_passes(root: Path, replies: list[str]) -> Script:
+def fails_then_passes(root: Path, replies: list[str]) -> Script:
     async def script(call: Call) -> TurnEndReason:
         await call("get_task")
         (root / "src.py").write_text("x = 2\n")
@@ -375,15 +375,31 @@ async def test_a_failing_proof_goes_back_to_the_coder_and_then_the_checks_run_fr
     run = Run(specced, Steps(StepFailed("E   assert 2 == 3", 1), True, True))
     replies: list[str] = []
 
-    await run_coder(run, fails_its_proof_then_passes(specced, replies), (StoredProof(1, PROOF),))
+    await run_coder(run, fails_then_passes(specced, replies), (StoredProof(1, PROOF),))
 
     failed, passed = replies
     assert f"Fix the failed verification step: {PROOF_STEP}" in failed
     assert "uv run pytest spec/bug-regression/test_parse.py" in failed
     assert "E   assert 2 == 3" in failed
+    assert "run_check" not in failed
     assert passed.startswith("All verification steps passed.")
     assert run.steps.runs == [PROOF_STEP, PROOF_STEP, LINT.name]
     assert run.notices == [PROOFS_FRESH, PROOFS_FRESH]
+
+
+async def test_a_failing_task_check_offers_run_check_in_its_fix_in_a_specced_project(
+    specced: Path,
+) -> None:
+    run = Run(specced, Steps(StepFailed("E501 line too long", 1), True))
+    replies: list[str] = []
+
+    await run_coder(run, fails_then_passes(specced, replies))
+
+    failed, passed = replies
+    assert f"Fix the failed verification step: {LINT.name}" in failed
+    assert "run_check" in failed
+    assert passed.startswith("All verification steps passed.")
+    assert run.steps.runs == [LINT.name, LINT.name]
 
 
 def passed_lint_at(tree: str) -> CheckWindow:
