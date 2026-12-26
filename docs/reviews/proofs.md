@@ -123,7 +123,8 @@ is given once, by the prover of the first proof of its kind: `attach_proof`'s `f
 is required while neither the base's marker nor a confirmed or landed proof of the session gives a
 command for the proof's subfolder (`find_spec_commands`), and refused while one does (see
 [Provers](provers.md#attaching-a-proof)). The project's CI runs these commands; Orbit edits no CI
-file of the project.
+file of the project, and tells you of each command a landing adds (see
+[Landing with the fix](#landing-with-the-fix)).
 
 ## Orbit's copy
 
@@ -311,10 +312,16 @@ a store that can't record that publishes a `storage_failed` error and leaves the
 landing that is refused, conflicts or fails its recheck leaves them `confirmed` and the base
 without them. A task with no proofs lands as it always did.
 
-The first landing that creates the folder's marker, found by comparing the base before and after
-it (`find_created_marker`), publishes one `Notice`: `Orbit created spec/ with the first proof of
-a review finding. Add its commands to your CI: <each command>.`, the commands joined with
-semicolons (`word_spec_created`). A later landing that leaves the marker as it was sends none.
+A landing that adds a command to the folder's marker, found by comparing the marker's commands
+in the base before and after it, a marker absent or unreadable before holding none
+(`find_added_commands`), publishes one `Notice` (`word_added_commands`). The first, which creates
+the marker, says `Orbit created spec/ with the first proof of a review finding. Add its commands
+to your CI: <each command>.`, the commands joined with semicolons (`word_spec_created`). A later
+one that adds a subfolder's command, or changes one, names only those: `Orbit added lint to
+spec/. Add its command to your CI: <command>.` (`word_spec_added`), so the project's CI learns
+to run each new subfolder. A landing that leaves the marker's commands as they were, or whose
+marker doesn't read after it, sends none, and blobs git can't read are recorded on the span with
+no notice.
 
 A habitat builder's proposal may change only its Dockerfile, `.dockerignore` and `[habitat]`'s
 keys, so it touches the folder only with a Dockerfile inside it: `HabitatProposals` refuses that

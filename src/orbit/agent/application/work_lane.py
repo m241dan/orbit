@@ -91,13 +91,13 @@ from orbit.agent.domain.proofs import (
 from orbit.agent.domain.roles import Workspace
 from orbit.agent.domain.sessions import SavedParked, SavedWaiting
 from orbit.agent.domain.spec_folder import (
-    SpecCommands,
+    AddedSpecCommands,
     build_spec_copy,
-    find_created_marker,
+    find_added_commands,
     find_marker_paths,
     refuse_spec_change,
+    word_added_commands,
     word_session_proofs_unread,
-    word_spec_created,
     word_spec_unwritten,
 )
 from orbit.agent.domain.trees import Tree
@@ -750,7 +750,7 @@ class WorkLane:
         landing = await land()
         moved = await self._find_base_move(tree, before)
         await self._reload_checks(tree, moved)
-        await self._note_spec_created(tree, moved)
+        await self._note_spec_commands_added(tree, moved)
         await self._check_habitat(habitat_base)
         return landing
 
@@ -788,25 +788,25 @@ class WorkLane:
             await self._publish(ErrorOccurred(code=GIT_FAILED, message=message))
             return None
 
-    async def _note_spec_created(self, tree: CoderTree, moved: BaseMove | None) -> None:
+    async def _note_spec_commands_added(self, tree: CoderTree, moved: BaseMove | None) -> None:
         if moved is None:
             return
         markers = find_marker_paths(self._desk.agents.spec_folder)
         changed = [path for path in markers if path in moved.changed]
-        created = await self._read_created_marker(tree, moved, changed) if changed else None
-        if created is not None:
-            await self._publish(Notice(message=word_spec_created(*created)))
+        added = await self._read_added_commands(tree, moved, changed) if changed else None
+        if added is not None:
+            await self._publish(Notice(message=word_added_commands(added)))
 
-    async def _read_created_marker(
+    async def _read_added_commands(
         self, tree: CoderTree, moved: BaseMove, changed: Sequence[str]
-    ) -> tuple[str, SpecCommands] | None:
+    ) -> AddedSpecCommands | None:
         try:
             before = await tree.read_blobs(moved.before, changed)
             after = await tree.read_blobs(moved.after, changed)
         except TreeFailed as exc:
             current_span().error(str(exc), exc)
             return None
-        return find_created_marker(changed, before.keys(), after)
+        return find_added_commands(changed, before, after)
 
     async def _take_checks(self, checks: ConfiguredChecks, tree: CoderTree, span: Span) -> None:
         in_use = self._desk.agents.checks

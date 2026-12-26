@@ -29,9 +29,11 @@ from orbit.agent.domain.spec_folder import (
     SpecCommands,
     read_spec_commands,
     word_session_proofs_unread,
+    word_spec_added,
     word_spec_created,
     word_spec_refusal,
     word_spec_unwritten,
+    write_spec_marker,
 )
 from orbit.agent.domain.trees import Tree
 from orbit.agent.domain.verification import FixTarget, Killed
@@ -605,3 +607,32 @@ async def test_a_created_marker_git_cant_read_after_the_merge_sends_no_notice() 
     assert landing.tasks.board.get(landing.task_ids[0]).status == "completed"
     assert landing.tree.base == "c1"
     assert landing.notices() == []
+
+
+RUFF = ("ruff", "check", "--config", "spec/lint/ruff.toml")
+RULE_FILE = "spec/lint/ruff.toml"
+LINTING = StoredProof(
+    3,
+    replace(
+        PROOF,
+        finding="F3",
+        kind="rule",
+        files={RULE_FILE: "[lint]\nselect = ['S307']\n"},
+        command=RUFF,
+        place="src/a.py",
+        folder_command=RUFF,
+    ),
+)
+
+
+async def test_a_landing_adding_the_lint_command_to_the_marker_sends_a_notice_naming_it() -> None:
+    landing = await spec_landing(("src/a.py",), carried={0: (LINTING,)})
+    tests_only = write_spec_marker(SpecCommands({"bug-regression": FOLDER}))
+    landing.tree.lasting = {MARKER: tests_only, CONFIG_PATH: CONFIG}
+    landing.tree.files = {(ROOT, MARKER): tests_only}
+    landing.write_puts()
+
+    await landing.run()
+
+    assert landing.tree.touched["c1"] == ("src/a.py", RULE_FILE, MARKER)
+    assert landing.notices() == [word_spec_added(MARKER, SpecCommands({"lint": RUFF}))]

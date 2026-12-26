@@ -19,6 +19,7 @@ from orbit.agent.domain.proofs import (
 )
 from orbit.agent.domain.trees import Tree
 from orbit.agent.domain.verification import FixTarget, VerificationStep, choose_compared_trees
+from orbit.wording import join_in_words, noun
 
 TrackedKind = Literal["file", "executable", "symlink"]
 
@@ -484,29 +485,69 @@ def find_marker_paths(configured: str | None) -> tuple[str, ...]:
     return tuple(find_marker_path(folder) for folder in find_spec_candidates(configured))
 
 
-def find_created_marker(
-    candidates: Sequence[str], before: Collection[str], after: Mapping[str, str]
-) -> tuple[str, SpecCommands] | None:
-    """The marker among ``candidates`` a landing created, absent ``before`` and read ``after``,
-    with the commands it holds; none when it created none, or none that reads."""
-    created = (
-        (path, read_spec_commands(after[path]))
+type MarkerGrowth = Literal["created", "added"]
+
+
+@dataclass(frozen=True)
+class AddedSpecCommands:
+    """The commands a landing added to the marker at ``marker``, ``commands``, and whether it
+    created the marker or added them to one it had, ``growth``."""
+
+    marker: str
+    growth: MarkerGrowth
+    commands: SpecCommands
+
+
+def find_added_commands(
+    candidates: Sequence[str], before: Mapping[str, str], after: Mapping[str, str]
+) -> AddedSpecCommands | None:
+    """The commands a landing added to the first marker among ``candidates`` that reads
+    ``after`` it and holds a command it didn't ``before``, a marker absent or unreadable before
+    holding none; none when no marker gained one."""
+    found = (
+        _find_marker_growth(path, before.get(path), after[path])
         for path in candidates
-        if path not in before and path in after
+        if path in after
     )
-    return next(
-        ((path, commands) for path, commands in created if isinstance(commands, SpecCommands)),
-        None,
-    )
+    return next((added for added in found if added is not None), None)
+
+
+def _find_marker_growth(marker: str, before: str | None, after: str) -> AddedSpecCommands | None:
+    commands = read_spec_commands(after)
+    if isinstance(commands, str):
+        return None
+    known = _read_base_commands(before).commands
+    added = {
+        name: command for name, command in commands.commands.items() if known.get(name) != command
+    }
+    if not added:
+        return None
+    growth: MarkerGrowth = "created" if before is None else "added"
+    return AddedSpecCommands(marker, growth, SpecCommands(added))
+
+
+def word_added_commands(added: AddedSpecCommands) -> str:
+    word = word_spec_created if added.growth == "created" else word_spec_added
+    return word(added.marker, added.commands)
 
 
 def word_spec_created(marker: str, commands: SpecCommands) -> str:
     folder = marker.removesuffix(SPEC_MARKER)
-    joined = "; ".join(shlex.join(command) for command in commands.commands.values())
     return (
         f"Orbit created {folder} with the first proof of a review finding. Add its commands to"
-        f" your CI: {joined}."
+        f" your CI: {_join_commands(commands)}."
     )
+
+
+def word_spec_added(marker: str, commands: SpecCommands) -> str:
+    folder = marker.removesuffix(SPEC_MARKER)
+    names = join_in_words(list(commands.commands))
+    owner = noun(len(commands.commands), "its command", "their commands")
+    return f"Orbit added {names} to {folder}. Add {owner} to your CI: {_join_commands(commands)}."
+
+
+def _join_commands(commands: SpecCommands) -> str:
+    return "; ".join(shlex.join(command) for command in commands.commands.values())
 
 
 def word_session_proofs_unread(error: str) -> str:

@@ -9,16 +9,17 @@ from orbit.agent.domain.habitats import LandingChange
 from orbit.agent.domain.proofs import Proof, ProofKind, ProofRecordState, StoredProof
 from orbit.agent.domain.spec_folder import (
     SPEC_MARKER_HEADER,
+    AddedSpecCommands,
     SpecCommands,
     TrackedFile,
     build_spec_copy,
-    find_created_marker,
+    find_added_commands,
     find_marker_paths,
     find_spec_commands,
     find_tracked_marker,
     read_spec_commands,
     refuse_spec_change,
-    word_spec_created,
+    word_added_commands,
     word_spec_refusal,
     write_spec_marker,
 )
@@ -201,22 +202,53 @@ def test_an_unreadable_base_marker_gives_no_command() -> None:
     assert find_spec_commands("[lint\n", (stored(),)) == {"bug-regression": PYTEST}
 
 
-def test_the_marker_a_landing_created_is_found_with_its_commands() -> None:
-    after = {MARKER: TESTS_ONLY}
-    assert find_created_marker(find_marker_paths(None), set(), after) == (
-        MARKER,
-        SpecCommands({"bug-regression": PYTEST}),
-    )
+TESTS_AND_LINT = (
+    f"{TESTS_ONLY}\n[lint]\n"
+    'command = ["ruff", "check", "--ignore-noqa", "--config", "spec/lint/ruff.toml"]\n'
+)
 
 
 @pytest.mark.parametrize(
-    ("before", "after"),
-    [({MARKER}, {MARKER: TESTS_ONLY}), (set(), {}), (set(), {MARKER: "[lint\n"})],
+    ("before", "after", "added"),
+    [
+        (
+            {},
+            {MARKER: TESTS_AND_LINT},
+            AddedSpecCommands(
+                MARKER, "created", SpecCommands({"bug-regression": PYTEST, "lint": RUFF})
+            ),
+        ),
+        (
+            {MARKER: TESTS_ONLY},
+            {MARKER: TESTS_AND_LINT},
+            AddedSpecCommands(MARKER, "added", SpecCommands({"lint": RUFF})),
+        ),
+        (
+            {MARKER: "[lint\n"},
+            {MARKER: TESTS_ONLY},
+            AddedSpecCommands(MARKER, "added", SpecCommands({"bug-regression": PYTEST})),
+        ),
+        ({MARKER: TESTS_ONLY}, {MARKER: TESTS_ONLY}, None),
+        ({MARKER: TESTS_AND_LINT}, {MARKER: TESTS_ONLY}, None),
+        ({}, {}, None),
+        ({MARKER: TESTS_ONLY}, {MARKER: "[lint\n"}, None),
+    ],
 )
-def test_a_marker_there_before_missing_after_or_unreadable_isnt_created(
-    before: set[str], after: dict[str, str]
+def test_the_commands_a_landing_added_to_the_marker_are_found(
+    before: dict[str, str], after: dict[str, str], added: AddedSpecCommands | None
 ) -> None:
-    assert find_created_marker((MARKER,), before, after) is None
+    assert find_added_commands(find_marker_paths(None), before, after) == added
+
+
+def test_a_command_changed_in_the_marker_counts_as_added() -> None:
+    changed = TESTS_ONLY.replace("pytest", "pytest -x")
+    assert find_added_commands((MARKER,), {MARKER: TESTS_ONLY}, {MARKER: changed}) == (
+        AddedSpecCommands(
+            MARKER,
+            "added",
+            SpecCommands({"bug-regression": ("uv", "run", "pytest -x", "spec/bug-regression")}),
+        )
+    )
 
 
 def test_the_marker_paths_follow_the_configured_folder() -> None:
@@ -226,9 +258,27 @@ def test_the_marker_paths_follow_the_configured_folder() -> None:
 
 def test_the_created_notice_names_the_folder_and_each_command() -> None:
     commands = SpecCommands({"bug-regression": PYTEST, "lint": ("ruff", "check", "a b")})
-    assert word_spec_created(MARKER, commands) == (
+    assert word_added_commands(AddedSpecCommands(MARKER, "created", commands)) == (
         "Orbit created spec/ with the first proof of a review finding. Add its commands to your"
         " CI: uv run pytest spec/bug-regression; ruff check 'a b'."
+    )
+
+
+def test_the_added_notice_names_only_the_added_subfolder_and_its_command() -> None:
+    added = AddedSpecCommands(MARKER, "added", SpecCommands({"lint": RUFF}))
+    assert word_added_commands(added) == (
+        "Orbit added lint to spec/. Add its command to your CI: ruff check --ignore-noqa --config"
+        " spec/lint/ruff.toml."
+    )
+
+
+def test_the_added_notice_names_each_of_several_added_subfolders() -> None:
+    added = AddedSpecCommands(
+        MARKER, "added", SpecCommands({"bug-regression": PYTEST, "lint": ("ruff",)})
+    )
+    assert word_added_commands(added) == (
+        "Orbit added bug-regression and lint to spec/. Add their commands to your CI: uv run"
+        " pytest spec/bug-regression; ruff."
     )
 
 
