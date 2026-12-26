@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from orbit.agent.application.landing import Lander, LandingRefusals
+from orbit.agent.application.landing import HabitatGuard, Lander, LandingRefusals
 from orbit.agent.application.merge_holds import HoldParts, MergeHolds
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import NO_CLAIM, Claim, Failure, Verifier
@@ -13,7 +13,12 @@ from orbit.agent.application.work_lane import WorkLane
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.checks import CONFIG_PATH
 from orbit.agent.domain.habitat_waits import MissingTool
-from orbit.agent.domain.habitats import LandingChange
+from orbit.agent.domain.habitats import (
+    HABITAT_DOCKERFILE_REFUSAL,
+    DetectionView,
+    HabitatOrigin,
+    LandingChange,
+)
 from orbit.agent.domain.merge_holds import BlockingTask, FindingFix
 from orbit.agent.domain.proofs import SPEC_MARKER, Proof, StoredProof
 from orbit.agent.domain.spec_folder import SPEC_SETTING_REFUSAL, word_spec_refusal
@@ -33,12 +38,15 @@ from tests.agent_fakes import (
     desk_for,
 )
 from tests.habitat_fakes import PlacedSteps
+from tests.habitat_rebuild_helpers import habitat_rebuilds
 from tests.history_tree import ROOT, HistoryTree
 from tests.keeper_fakes import Published
 from tests.merge_hold_helpers import NO_REVIEW
 from tests.waiting import eventually
 
 MARKER = f"spec/{SPEC_MARKER}"
+DOCKERFILE = "Dockerfile"
+ROOTED = HabitatOrigin("repository", DOCKERFILE, None)
 SPEC_TEST = "spec/bug-regression/test_x.py"
 SPEC_TEXT = "def test_x():\n    assert x() == 1\n"
 CONFIG = "[verification]\nsteps = []\n"
@@ -91,7 +99,7 @@ class SpecLanding:
 
 def spec_tree(changes: tuple[tuple[str, ...], ...], texts: Mapping[str, str]) -> HistoryTree:
     tree = HistoryTree(*changes)
-    tree.lasting = {MARKER: "[bug-regression]\n", CONFIG_PATH: CONFIG}
+    tree.lasting = {MARKER: "[bug-regression]\n", CONFIG_PATH: CONFIG, DOCKERFILE: "FROM python\n"}
     tree.tracked = {ROOT: [CONFIG_PATH, MARKER]}
     tree.texts = dict(texts)
     tree.files = {(ROOT, MARKER): "[bug-regression]\n"}
@@ -104,11 +112,12 @@ async def carry(
     return proofs.get(task_id, ())
 
 
-def spec_landing(
+async def spec_landing(
     *changes: tuple[str, ...],
     texts: Mapping[str, str] | None = None,
     carried: Mapping[int, tuple[StoredProof, ...]] | None = None,
     spec_folder: str | None = None,
+    habitat: HabitatOrigin | None = None,
 ) -> SpecLanding:
     seen = Published()
     tree = spec_tree(changes, texts or {})
@@ -137,13 +146,14 @@ def spec_landing(
         ignore_change,
     )
     holds = MergeHolds((), 3, hold_parts)
-    lane = WorkLane(desk, tasks, verifier, beside_for(desk, tasks, holds=holds))
+    rebuilds = None if habitat is None else await habitat_rebuilds(tree, seen, habitat, None)
+    lane = WorkLane(desk, tasks, verifier, beside_for(desk, tasks, habitats=rebuilds, holds=holds))
     holds.released = lane.release
     return SpecLanding(lane, tasks, task_ids, tree, holds, seen)
 
 
 async def test_a_coder_adding_a_spec_file_through_git_is_refused_and_set_aside() -> None:
-    landing = spec_landing(("src/a.py", SPEC_TEST), texts={SPEC_TEST: SPEC_TEXT})
+    landing = await spec_landing(("src/a.py", SPEC_TEST), texts={SPEC_TEST: SPEC_TEXT})
 
     await landing.run()
 
@@ -155,8 +165,37 @@ async def test_a_coder_adding_a_spec_file_through_git_is_refused_and_set_aside()
     assert landing.told() == []
 
 
+async def test_a_guarded_coder_adding_a_spec_file_is_refused_and_set_aside() -> None:
+    landing = await spec_landing(
+        ("src/a.py", SPEC_TEST), texts={SPEC_TEST: SPEC_TEXT}, habitat=ROOTED
+    )
+
+    await landing.run()
+
+    state = landing.tasks.board.get(landing.task_ids[0])
+    assert (state.status, state.reason) == ("unverified", word_spec_refusal(SPEC_TEST))
+    assert landing.tree.base == ROOT
+    assert landing.tree.set_asides == [(ROOT, "c1")]
+    assert landing.told() == []
+
+
+async def test_a_landing_changing_the_dockerfile_and_a_spec_file_gives_the_habitats_reason() -> (
+    None
+):
+    landing = await spec_landing(
+        (DOCKERFILE, SPEC_TEST), texts={SPEC_TEST: SPEC_TEXT}, habitat=ROOTED
+    )
+
+    await landing.run()
+
+    state = landing.tasks.board.get(landing.task_ids[0])
+    assert (state.status, state.reason) == ("unverified", HABITAT_DOCKERFILE_REFUSAL)
+    assert landing.tree.base == ROOT
+    assert landing.tree.set_asides == [(ROOT, "c1")]
+
+
 async def test_a_coder_adding_a_carried_proofs_file_lands() -> None:
-    landing = spec_landing(
+    landing = await spec_landing(
         ("src/a.py", SPEC_TEST),
         texts={SPEC_TEST: SPEC_TEXT + "\n"},
         carried={0: (StoredProof(1, PROOF),)},
@@ -170,7 +209,7 @@ async def test_a_coder_adding_a_carried_proofs_file_lands() -> None:
 
 
 async def test_a_coder_changing_a_proofs_file_from_its_text_is_refused() -> None:
-    landing = spec_landing(
+    landing = await spec_landing(
         (SPEC_TEST,),
         texts={SPEC_TEST: "def test_x():\n    pass\n"},
         carried={0: (StoredProof(1, PROOF),)},
@@ -184,7 +223,7 @@ async def test_a_coder_changing_a_proofs_file_from_its_text_is_refused() -> None
 
 
 async def test_a_spec_file_added_to_a_project_without_the_folder_or_proofs_lands() -> None:
-    landing = spec_landing((SPEC_TEST,), texts={SPEC_TEST: SPEC_TEXT})
+    landing = await spec_landing((SPEC_TEST,), texts={SPEC_TEST: SPEC_TEXT})
     landing.tree.lasting = {CONFIG_PATH: CONFIG}
     landing.tree.tracked = {ROOT: [CONFIG_PATH]}
 
@@ -196,7 +235,7 @@ async def test_a_spec_file_added_to_a_project_without_the_folder_or_proofs_lands
 
 async def test_a_change_under_the_configured_spec_folder_is_refused() -> None:
     owned = "checks/bug-regression/test_x.py"
-    landing = spec_landing((owned,), texts={owned: SPEC_TEXT}, spec_folder="checks")
+    landing = await spec_landing((owned,), texts={owned: SPEC_TEXT}, spec_folder="checks")
     landing.tree.lasting = {CONFIG_PATH: CONFIG, "checks/orbit.toml": "[bug-regression]\n"}
     landing.tree.tracked = {ROOT: [CONFIG_PATH, "checks/orbit.toml"]}
     landing.tree.files = {(ROOT, "checks/orbit.toml"): "[bug-regression]\n"}
@@ -208,7 +247,7 @@ async def test_a_change_under_the_configured_spec_folder_is_refused() -> None:
 
 
 async def test_a_change_under_spec_lands_when_another_folder_is_configured() -> None:
-    landing = spec_landing((SPEC_TEST,), texts={SPEC_TEST: SPEC_TEXT}, spec_folder="checks")
+    landing = await spec_landing((SPEC_TEST,), texts={SPEC_TEST: SPEC_TEXT}, spec_folder="checks")
 
     await landing.run()
 
@@ -216,7 +255,7 @@ async def test_a_change_under_spec_lands_when_another_folder_is_configured() -> 
 
 
 async def test_a_landing_changing_the_spec_folder_setting_is_refused() -> None:
-    landing = spec_landing(
+    landing = await spec_landing(
         (CONFIG_PATH,), texts={CONFIG_PATH: CONFIG + '\n[spec]\nfolder = "mine"\n'}
     )
 
@@ -228,14 +267,16 @@ async def test_a_landing_changing_the_spec_folder_setting_is_refused() -> None:
 
 
 async def test_a_landing_changing_other_config_keeps_landing() -> None:
-    landing = spec_landing((CONFIG_PATH,), texts={CONFIG_PATH: CONFIG + "fix_attempts = 2\n"})
+    landing = await spec_landing((CONFIG_PATH,), texts={CONFIG_PATH: CONFIG + "fix_attempts = 2\n"})
 
     await landing.run()
 
     assert landing.tasks.board.get(landing.task_ids[0]).status == "completed"
 
 
-async def land_seeing(tree: FakeTree, changed: list[str]) -> list[LandingChange]:
+async def land_seeing(
+    tree: FakeTree, changed: list[str], habitat: HabitatGuard = "unguarded"
+) -> list[LandingChange]:
     seen: list[LandingChange] = []
 
     async def refuse_none(change: LandingChange) -> str | None:
@@ -244,7 +285,7 @@ async def land_seeing(tree: FakeTree, changed: list[str]) -> list[LandingChange]
 
     await tree.prepare(False)
     tree.changed = {FakeTree.base: changed}
-    refusals = LandingRefusals(refuse_none, None, "unguarded")
+    refusals = LandingRefusals(refuse_none, None, habitat)
     lander = Lander(tree, None, Published(), refusals, RecheckBinds())
     landed = await lander.land("1", "Add a flag", ROOT, FakeTree.base)
     assert landed.result == "merged"
@@ -273,8 +314,25 @@ async def test_a_landing_changing_a_spec_path_reads_its_text_at_the_start_and_he
     assert tree.asked_under == [(FakeTree.base, frozenset({"spec", "orbit-spec"}))]
 
 
+async def test_a_guarded_landing_changing_a_spec_path_reads_its_files_and_dockerfiles() -> None:
+    tree = FakeTree()
+    tree.tracked = {
+        FakeTree.base: [MARKER, SPEC_TEST, "Dockerfile"],
+        "c1": [MARKER, SPEC_TEST, "Containerfile"],
+    }
+    tree.files = {(FakeTree.base, SPEC_TEST): "old", ("c1", SPEC_TEST): "new"}
+
+    [change] = await land_seeing(tree, [SPEC_TEST, "Dockerfile", "Containerfile"], "guarded")
+
+    assert change.spec_listed == (MARKER, SPEC_TEST)
+    assert change.spec_files == {SPEC_TEST: "new"}
+    assert change.spec_base == {SPEC_TEST: "old"}
+    assert change.start == DetectionView(frozenset({"Dockerfile", SPEC_TEST}))
+    assert change.head == DetectionView(frozenset({"Containerfile", SPEC_TEST}))
+
+
 async def test_stacked_work_where_a_waiting_task_changed_a_spec_file_is_refused() -> None:
-    landing = spec_landing((SPEC_TEST,), ("src/b.py",), texts={SPEC_TEST: SPEC_TEXT})
+    landing = await spec_landing((SPEC_TEST,), ("src/b.py",), texts={SPEC_TEST: SPEC_TEXT})
     await landing.holds.hold_finding(CRASH, FindingFix("9", "batch-1", "queued"))
     await landing.run()
 
@@ -291,7 +349,7 @@ async def test_stacked_work_where_a_waiting_task_changed_a_spec_file_is_refused(
 
 
 async def test_waiting_work_adding_a_spec_path_that_isnt_a_file_is_refused() -> None:
-    landing = spec_landing(("spec/sub",), ("src/b.py",))
+    landing = await spec_landing(("spec/sub",), ("src/b.py",))
     landing.tree.unreadable = frozenset({"spec/sub"})
     await landing.holds.hold_finding(CRASH, FindingFix("9", "batch-1", "queued"))
     await landing.run()
@@ -307,7 +365,7 @@ async def test_waiting_work_adding_a_spec_path_that_isnt_a_file_is_refused() -> 
 
 @pytest.mark.parametrize("carrier", [0, 1])
 async def test_stacked_work_matching_a_proof_one_stacked_task_carries_lands(carrier: int) -> None:
-    landing = spec_landing(
+    landing = await spec_landing(
         (SPEC_TEST,),
         ("src/b.py",),
         texts={SPEC_TEST: SPEC_TEXT},

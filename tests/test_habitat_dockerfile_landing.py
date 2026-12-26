@@ -1,20 +1,12 @@
 import asyncio
-from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from dataclasses import dataclass
 
 import pytest
 
-from orbit.agent.application.check_slots import UNCAPPED
-from orbit.agent.application.egress_refusals import RunAddresses
-from orbit.agent.application.habitat_builder import BuilderParts, BuilderSite, HabitatBuilder
-from orbit.agent.application.habitat_checkouts import NumberedCheckouts
-from orbit.agent.application.habitat_detection import DetectionParts, HabitatDetection
-from orbit.agent.application.habitat_rebuilds import HabitatRebuilds, RebuildParts
 from orbit.agent.application.landing import Lander, LandingRefusals
 from orbit.agent.application.landing import Landing as Landed
 from orbit.agent.application.merge_holds import HoldParts, MergeHolds
 from orbit.agent.application.ports import Merge
-from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verifier
 from orbit.agent.application.work_lane import WorkLane
@@ -26,15 +18,11 @@ from orbit.agent.domain.habitats import (
     HABITAT_CONFIG_REFUSAL,
     HABITAT_DOCKERFILE_REFUSAL,
     HabitatOrigin,
-    HabitatRecord,
     LandingChange,
-    start_habitat,
 )
 from orbit.agent.domain.merge_holds import BlockingTask, FindingFix
-from orbit.agent.domain.verification import VerificationStep
 from orbit.execution import ignore_change
 from orbit.protocol import BUGS_REVIEWER, TaskMerged, TaskSpec
-from orbit.tracing import NoTelemetry
 from tests.agent_fakes import (
     ROLES,
     STEP,
@@ -51,10 +39,10 @@ from tests.agent_fakes import (
     verified,
     verifier_of,
 )
-from tests.habitat_fakes import FakeBuildRuntime, FakeCheckouts, PlacedSteps
+from tests.habitat_fakes import PlacedSteps
+from tests.habitat_rebuild_helpers import habitat_rebuilds, prove_origin
 from tests.history_tree import ROOT, HistoryTree
 from tests.keeper_fakes import Published
-from tests.local_runtime import LOCAL_SLICE_ID
 from tests.merge_hold_helpers import NO_REVIEW
 from tests.waiting import eventually
 
@@ -66,8 +54,6 @@ DEPLOYED_FILES = {
 }
 ROOTED = HabitatOrigin("repository", "Dockerfile", None)
 MISSING = HabitatOrigin("configured", None, None)
-LINT = VerificationStep(name="Lint", command=("ruff", "check"))
-NOW = datetime(2026, 12, 1, tzinfo=UTC)
 CRASH = BlockingTask(BUGS_REVIEWER, "1a2b3c4d", "Fix the crash", None)
 
 
@@ -88,38 +74,6 @@ class Landing:
 
     def told(self) -> list[tuple[str, str, str]]:
         return [(merge.task_id, merge.result, merge.detail) for merge in self.merges()]
-
-
-async def habitat_rebuilds(
-    tree: HistoryTree, seen: Published, origin: HabitatOrigin, config: HabitatConfig | None
-) -> HabitatRebuilds:
-    detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), seen))
-    await detection.change(start_habitat("w1", origin, ()))
-    site = BuilderSite(
-        RunSite(FakeBuildRuntime(), addresses=RunAddresses()),
-        "tools",
-        NumberedCheckouts(FakeCheckouts(), "w1"),
-        "/mirror",
-        tree,
-        PlacedSteps(),
-        UNCAPPED,
-    )
-    parts = BuilderParts(
-        "w1",
-        site,
-        detection,
-        None,
-        lambda: (LINT,),
-        FakeStore(),
-        ignore_change,
-        lambda: NOW,
-        NoTelemetry(),
-    )
-    return HabitatRebuilds(RebuildParts(detection, HabitatBuilder(parts), tree, config))
-
-
-def prove_origin(origin: HabitatOrigin) -> HabitatRecord:
-    return replace(start_habitat("w1", origin, ()), state="proven", slice_digest=LOCAL_SLICE_ID)
 
 
 async def landing(
