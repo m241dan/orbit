@@ -33,6 +33,7 @@ async def erase(
     if clone is not None:
         await deletion.remove_clone(clone)
     await deletion.remove_checkouts(workspace.id)
+    await deletion.remove_conversations(workspace.id)
     await deletion.remove_mirror(workspace.id)
     sessions = await deletion.remove_records(workspace.id)
     if runtime is not None:

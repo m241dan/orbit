@@ -10,12 +10,14 @@ from typing import assert_never
 
 from orbit.agent.application.ports import IdentityStateFailed
 from orbit.agent.domain.mounts import (
+    AGENT_IDENTITY,
     SeedForm,
     StateLayout,
     StateSeed,
     find_conversation_root,
     find_identity_root,
     find_state_layout,
+    find_workspace_conversations,
 )
 from orbit.agent.domain.path_segments import is_path_segment
 from orbit.agent.external.sqlite_backup import WAL_FILE_ENDINGS, copy_to
@@ -83,6 +85,13 @@ class IdentityHomes:
                 f" {word_error(error)}"
             ) from None
         return str(root)
+
+
+def find_conversations_dir(state_dir: Path | str, workspace_id: str) -> Path | None:
+    if not is_path_segment(workspace_id):
+        return None
+    identity_root = find_identity_root(str(state_dir), AGENT_IDENTITY)
+    return Path(find_workspace_conversations(identity_root, workspace_id))
 
 
 def _make_private_directories(base: Path, path: Path) -> Path:

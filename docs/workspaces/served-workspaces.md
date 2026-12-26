@@ -63,7 +63,7 @@ Removing one is refused as `busy` while its active session runs work or another 
 one of its sessions; otherwise it lets its lock go, keeps its sessions for when it's added again,
 and leaves the frontend that removed it on no workspace, to pick another, as the web app does in
 [its workspace picker](../web/pickers.md#the-workspace-picker), keeping
-its [uploads](../planning/uploads.md) too. With `purge`, its records and uploads go too, and a
+its [uploads](../planning/uploads.md) too. With `purge`, its records, uploads and its conversational roles' conversations go too, and a
 managed clone's directory with its mirror and checkouts; a directory orbit didn't clone into is
 never deleted. A purge is refused whole, having deleted nothing, when the clone holds work its
 remote doesn't have or the coder's checkout holds work that hasn't landed. `orbit db forget` purges a workspace no server serves with the

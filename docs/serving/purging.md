@@ -18,7 +18,11 @@ review count, record moves, reports, session locks, fallback files, uploads (its
 and nothing else of its `.orbit/`, whose config and skills stay; a symlinked `.orbit` or
 `.orbit/uploads` isn't followed, so nothing outside the workspace goes and 0 uploads are counted) and registry entry go, so adding
 it again starts afresh, and so does a managed clone's directory, and its
-[mirror and checkouts](../habitats/mirrors.md) in the state directory, and,
+[mirror and checkouts](../habitats/mirrors.md) in the state directory, and the conversations its
+conversational roles kept, `<state>/homes/orbit-agent/conversations/<workspace-id>/` (see [An
+identity's runtime state](../habitats/identity.md#conversation-folders)), though never the login
+nor the old shared `claude/projects`, `kiro/sessions` and `kiro/session-index`, which hold every
+workspace's old conversations and are kept for analysis, and,
 last, its images and its run network in the runner, as [Forgetting a workspace](../storage/forgetting.md) says. A
 directory orbit didn't
 clone into is never deleted. A clone holding work that exists nowhere else, uncommitted changes, stashes or commits on

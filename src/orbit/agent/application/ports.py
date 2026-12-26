@@ -177,6 +177,11 @@ class WorkspaceDeletion(Protocol):
         """Delete the checkouts orbit made for the workspace, if they're there."""
         ...
 
+    async def remove_conversations(self, workspace_id: str) -> None:
+        """Delete the conversations orbit kept for the workspace's conversational roles, if
+        they're there."""
+        ...
+
     async def remove_mirror(self, workspace_id: str) -> None:
         """Delete the workspace's mirror, if it's there."""
         ...

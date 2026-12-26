@@ -32,8 +32,8 @@ class StepRuntime(FakeBuildRuntime):
 
 
 class FakePurging:
-    """Each scripted failure (``holder``, ``lost``, ``clone_fails``, ``uploads_fail``) is met as it
-    says, and each step is noted in ``steps``, in order."""
+    """Each scripted failure (``holder``, ``lost``, ``clone_fails``, ``uploads_fail``,
+    ``conversations_fail``) is met as it says, and each step is noted in ``steps``, in order."""
 
     def __init__(self, workspace: RegisteredWorkspace | None = PROJECT) -> None:
         self.workspace = workspace
@@ -42,6 +42,7 @@ class FakePurging:
         self.lost = PurgeLosses()
         self.clone_fails: str | None = None
         self.uploads_fail: str | None = None
+        self.conversations_fail: str | None = None
         self.steps: list[str] = []
 
     async def find(self, key: str) -> RegisteredWorkspace | None:
@@ -88,6 +89,11 @@ class FakePurging:
     async def remove_checkouts(self, workspace_id: str) -> None:
         self.steps.append(f"checkouts {workspace_id}")
 
+    async def remove_conversations(self, workspace_id: str) -> None:
+        self.steps.append(f"conversations {workspace_id}")
+        if self.conversations_fail is not None:
+            raise OSError(self.conversations_fail)
+
     async def remove_mirror(self, workspace_id: str) -> None:
         self.steps.append(f"mirror {workspace_id}")
 
@@ -111,6 +117,7 @@ async def test_a_workspace_is_stopped_then_its_files_then_its_records_deleted_wh
         "session locks",
         "uploads /src/proj",
         "checkouts w",
+        "conversations w",
         "mirror w",
         "records",
         "let go",
@@ -123,15 +130,16 @@ async def test_a_managed_clone_has_its_directory_deleted_before_its_records() ->
     purged = await purge(purging, "w")
 
     assert purged.clone == "/clones/proj"
-    assert purging.steps[4:10] == [
+    assert purging.steps[4:11] == [
         "fallback files",
         "session locks",
         "uploads /clones/proj",
         "clone /clones/proj",
         "checkouts w",
+        "conversations w",
         "mirror w",
     ]
-    assert purging.steps[10:] == ["records", "let go"]
+    assert purging.steps[11:] == ["records", "let go"]
 
 
 async def test_the_loss_check_runs_once_per_purge() -> None:
@@ -204,6 +212,19 @@ async def test_uploads_that_cant_be_deleted_keep_its_records_so_purging_again_wo
     purging.uploads_fail = None
     purged = await purge(purging, "w")
     assert purged.uploads == 4 and purging.steps[-2:] == ["records", "let go"]
+
+
+async def test_conversations_that_cant_be_deleted_keep_its_records_so_purging_again_works() -> None:
+    purging = FakePurging()
+    purging.conversations_fail = "Permission denied"
+
+    with pytest.raises(OSError, match="Permission denied"):
+        await purge(purging, "w")
+    assert "records" not in purging.steps
+
+    purging.conversations_fail = None
+    await purge(purging, "w")
+    assert purging.steps[-2:] == ["records", "let go"]
 
 
 async def test_a_purge_with_habitats_on_removes_its_images_and_network_after_its_records() -> None:

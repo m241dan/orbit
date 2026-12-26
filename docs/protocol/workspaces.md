@@ -97,7 +97,8 @@ served again by a later `orbit serve`: `Can't remove /home/me/src/orbit, which i
 the same way, under the same refusals, then deletes everything orbit keeps of it: its sessions,
 their events and logs, its review count, its record moves, its turns' usage, its session locks,
 its fallback files, its uploads (its `.orbit/uploads/`, and nothing else of its `.orbit/`) and
-its entry in the registry, so adding it again starts afresh, and, for a clone orbit made (see
+its entry in the registry, so adding it again starts afresh, the conversations its
+conversational roles kept (see [Purging](../serving/purging.md)), and, for a clone orbit made (see
 [Adding a clone](#adding-a-clone)), the clone's directory. A directory orbit didn't clone into
 is never deleted. Before anything is removed, a clone is checked for work that exists nowhere
 else: uncommitted changes, stashes and commits on any branch that none of its remotes has. If

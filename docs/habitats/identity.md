@@ -146,6 +146,10 @@ call made first are kept, so two turns of one workspace's planner both get the f
 whose `ContainedTurn.conversation` is `"kept"`, which `AgentDesk.enter_container` gives from the
 role; an `IdentityStateFailed` from either fails the turn before any container starts.
 
+Purging a workspace deletes its folder, `conversations/<workspace-id>/`, with every role's and
+runtime's conversations in it, and nothing else here (`find_conversations_dir`, `None` for an id
+that isn't one path segment; see [Purging](../serving/purging.md)).
+
 ## Home files
 
 Everything else a runtime reads from the home, Claude Code's settings, hooks and user

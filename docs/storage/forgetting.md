@@ -24,8 +24,12 @@ workspace's `.orbit/uploads/`, and nothing else of its `.orbit/`; a symlinked `.
 starts afresh there next time; for a clone `orbit serve` made, it deletes the clone's directory
 too, and never a directory orbit didn't clone into. It also deletes the workspace's
 [mirror and checkouts](../habitats/mirrors.md) in the state directory,
-`mirrors/<workspace-id>.git` and `checkouts/<workspace-id>/`, the checkouts first; a workspace
-with neither is forgotten as before, and your own repository is never touched.
+`mirrors/<workspace-id>.git` and `checkouts/<workspace-id>/`, the checkouts first, and, between
+them, the conversations its conversational roles kept,
+`homes/orbit-agent/conversations/<workspace-id>/` (`remove_conversations`, from
+`find_conversations_dir`, which names none for an id that isn't one path segment); the login and
+the old shared `claude/projects`, `kiro/sessions` and `kiro/session-index` stay. A workspace with
+none of them is forgotten as before, and your own repository is never touched.
 
 Once the records are gone, it asks the runner (from the [habitat settings](../habitats/settings.md)
 in your config, read from `--config-dir` as `serve` reads it) to remove every image labelled
@@ -44,7 +48,7 @@ batches do, leaves its images and its run network, since adding it again rebuild
 record.
 
 Files go before the records, so a file it can't delete leaves the workspace registered, and
-running it again finishes the job. A clone's directory, the checkouts and the mirror are each
+running it again finishes the job. A clone's directory, the checkouts, the conversations and the mirror are each
 first moved aside, to `.<name>.purging` beside them, and deleted there, so one only partly
 deleted is finished off too. It says what it
 deleted, such as `Forgot /home/me/code/old: deleted 3 sessions and 0 fallback files.`, naming

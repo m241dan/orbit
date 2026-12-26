@@ -20,6 +20,7 @@ from orbit.agent.external.fallback_files import remove_fallback_files
 from orbit.agent.external.file_uploads import remove_uploads
 from orbit.agent.external.git_checkouts import find_checkout_path, find_checkouts_dir
 from orbit.agent.external.git_mirror import find_mirror_path
+from orbit.agent.external.identity_homes import find_conversations_dir
 from orbit.agent.external.moved_dirs import remove_moved_aside
 from orbit.agent.external.repository import orbit_dir
 from orbit.agent.external.run_file import running_server
@@ -86,6 +87,11 @@ class StorePurging:
         checkouts = find_checkouts_dir(self._store.state_dir, workspace_id)
         if checkouts is not None:
             await asyncio.to_thread(remove_moved_aside, checkouts)
+
+    async def remove_conversations(self, workspace_id: str) -> None:
+        conversations = find_conversations_dir(self._store.state_dir, workspace_id)
+        if conversations is not None:
+            await asyncio.to_thread(remove_moved_aside, conversations)
 
     async def remove_mirror(self, workspace_id: str) -> None:
         mirror = find_mirror_path(self._store.state_dir, workspace_id)
