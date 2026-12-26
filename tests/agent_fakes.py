@@ -1735,9 +1735,13 @@ async def carry_no_proofs(task_id: str) -> tuple[StoredProof, ...]:
     return ()
 
 
+async def list_no_proofs() -> tuple[StoredProof, ...]:
+    return ()
+
+
 def serve_workspace(workspace_id: str = "") -> DeskWorkspace:
-    """The workspace ``workspace_id`` for a desk, whose tasks carry no proofs."""
-    return DeskWorkspace(workspace_id, carry_no_proofs, ignore_awaited)
+    """The workspace ``workspace_id`` for a desk, whose session holds no proofs."""
+    return DeskWorkspace(workspace_id, carry_no_proofs, ignore_awaited, list_no_proofs)
 
 
 DESK_PARTS = ("telemetry", "tool_calls")

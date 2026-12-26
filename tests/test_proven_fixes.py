@@ -22,6 +22,7 @@ from orbit.agent.domain.reviews import (
     ReviewGroup,
     ReviewJob,
 )
+from orbit.agent.domain.spec_folder import word_session_proofs_unread
 from orbit.agent.domain.turn_specs import ROLE_LABEL
 from orbit.agent.domain.verification import StepFailed, StepOutcome, VerificationStep
 from orbit.protocol import (
@@ -348,6 +349,24 @@ async def test_a_fix_whose_coder_lands_it_records_its_proofs_landed() -> None:
 
     assert board_of(session).get("5").status == "completed"
     assert [proof.state for proof in fix.store.finding_proofs.values()] == ["landed"]
+
+
+async def test_a_fix_whose_sessions_proofs_the_store_cant_read_doesnt_land() -> None:
+    fix = Fix(PROOF, steps=FailingOnce(PROOF_STEP))
+    await fix.store.save_proof(PROOF)
+    session = fix.open()
+    await opened(session, ActivateSession(session=SESSION))
+    fix.store.proofs_read_failure = "database is locked"
+    await send(session, RunTasks())
+    await eventually(lambda: board_of(session).get("5").status == "unverified")
+    await session.close()
+
+    task = board_of(session).get("5")
+    assert (task.status, task.reason) == (
+        "unverified",
+        word_session_proofs_unread("database is locked"),
+    )
+    assert [proof.state for proof in fix.store.finding_proofs.values()] == ["confirmed"]
 
 
 async def test_a_proof_that_cant_start_leaves_the_coder_to_run_and_is_on_the_span() -> None:

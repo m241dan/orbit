@@ -209,22 +209,31 @@ def find_spec_changes(changed: Sequence[str], configured: str | None) -> tuple[s
 
 
 def refuse_spec_change(
-    change: LandingChange, configured: str | None, proofs: Sequence[StoredProof]
+    change: LandingChange,
+    configured: str | None,
+    proofs: Sequence[StoredProof],
+    session: Sequence[StoredProof],
 ) -> str | None:
     """Why a landing that made ``change`` is refused: for changing the spec folder, guarded as a
     claim's is with the folder ``configured`` and the ``proofs`` the landed work carries, other
-    than to the start's text or Orbit's copy's, or for changing the ``[spec]`` setting."""
-    return _refuse_folder_change(change, configured, proofs) or _refuse_setting_change(change)
+    than to the start's text or Orbit's copy's, its marker's commands known from the ``session``'s
+    proofs too, or for changing the ``[spec]`` setting."""
+    return _refuse_folder_change(change, configured, proofs, session) or _refuse_setting_change(
+        change
+    )
 
 
 def _refuse_folder_change(
-    change: LandingChange, configured: str | None, proofs: Sequence[StoredProof]
+    change: LandingChange,
+    configured: str | None,
+    proofs: Sequence[StoredProof],
+    session: Sequence[StoredProof],
 ) -> str | None:
     folder = choose_guarded_folder(change.spec_listed, configured, len(proofs))
     if folder is None:
         return None
     base = change.spec_base
-    allowed = build_spec_copy(folder, base.get(find_marker_path(folder)), proofs)
+    allowed = build_spec_copy(folder, base.get(find_marker_path(folder)), proofs, session)
     return find_spec_refusal(folder, change.spec_files, base, allowed, base.keys())
 
 
@@ -412,27 +421,50 @@ def _find_first_command(
 
 
 def build_spec_copy(
-    folder: str, base_marker: str | None, proofs: Sequence[StoredProof]
+    folder: str,
+    base_marker: str | None,
+    proofs: Sequence[StoredProof],
+    session: Sequence[StoredProof],
 ) -> dict[str, str]:
     """Orbit's copy's files of the spec ``folder`` that lie over the base's, by their paths from
     the project's top level: the carried ``proofs``' files, and Orbit's marker when a proof brings
     a subfolder the base's marker, ``base_marker``, lacks, the base's text with a table added for
-    each from that proof's folder command. A base marker that doesn't read is kept as it is."""
+    each holding the command :func:`find_spec_commands` knows for it from the ``session``'s proofs
+    and the carried ones. A base marker that doesn't read is kept as it is."""
     files = find_carried_files(folder, collect_carried_files(proofs))
-    marker = _build_marker(base_marker, proofs)
+    marker = _build_marker(base_marker, proofs, session)
     return files if marker is None else {**files, find_marker_path(folder): marker}
 
 
-def _build_marker(base_marker: str | None, proofs: Sequence[StoredProof]) -> str | None:
+def _build_marker(
+    base_marker: str | None, proofs: Sequence[StoredProof], session: Sequence[StoredProof]
+) -> str | None:
     known = NO_SPEC_COMMANDS if base_marker is None else read_spec_commands(base_marker)
     if isinstance(known, str):
         return None
-    added = _find_offered_commands(known, proofs)
+    commands = find_spec_commands(base_marker, _join_proofs(session, proofs))
+    added = _find_brought_commands(known, commands, proofs)
     if not added:
         return None
     if base_marker is None:
         return write_spec_marker(SpecCommands(added))
     return f"{base_marker.rstrip()}\n\n{_write_tables(added)}\n"
+
+
+def _join_proofs(
+    session: Sequence[StoredProof], proofs: Sequence[StoredProof]
+) -> list[StoredProof]:
+    by_id = {stored.id: stored for stored in (*session, *proofs)}
+    return sorted(by_id.values(), key=lambda stored: stored.id)
+
+
+def _find_brought_commands(
+    known: SpecCommands, commands: Mapping[str, tuple[str, ...]], proofs: Sequence[StoredProof]
+) -> dict[str, tuple[str, ...]]:
+    brought = dict.fromkeys(find_kind_subfolder(stored.proof.kind) for stored in proofs)
+    return {
+        name: commands[name] for name in brought if name in commands and name not in known.commands
+    }
 
 
 def find_tracked_marker(folder: str, base: Sequence[TrackedFile]) -> str | None:
@@ -474,6 +506,13 @@ def word_spec_created(marker: str, commands: SpecCommands) -> str:
     return (
         f"Orbit created {folder} with the first proof of a review finding. Add its commands to"
         f" your CI: {joined}."
+    )
+
+
+def word_session_proofs_unread(error: str) -> str:
+    return (
+        "Orbit couldn't read the session's proofs to write the spec folder's marker, so the task"
+        f" didn't land: {error}"
     )
 
 

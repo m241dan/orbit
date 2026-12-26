@@ -103,7 +103,7 @@ async def _read_spec_copy(
     folder = find_spec_folder(listed, configured)
     exclusion = choose_spec_exclusion(listed, folder)
     base = await tree.read_tracked_under(commit, folder) if exclusion == "tracked" else ()
-    files = build_spec_copy(folder, find_tracked_marker(folder, base), task.proofs)
+    files = build_spec_copy(folder, find_tracked_marker(folder, base), task.proofs, ())
     return SpecCopy(task.role, folder, files, exclusion, tuple(base))
 
 

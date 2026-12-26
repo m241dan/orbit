@@ -14,7 +14,7 @@ from functools import partial
 from typing import Any, Protocol, runtime_checkable
 
 from orbit.agent.application.agent_trace import AgentProcess, AgentTracing
-from orbit.agent.application.carried_proofs import CarriedProofs, LandProofs
+from orbit.agent.application.carried_proofs import CarriedProofs, LandProofs, SessionProofs
 from orbit.agent.application.container_memory import UNLIMITED, ContainerMemory
 from orbit.agent.application.content_trace import AgentFacts, record_launch
 from orbit.agent.application.failures import unexpected
@@ -247,11 +247,13 @@ class Agents:
 @dataclass(frozen=True)
 class DeskWorkspace:
     """The workspace a desk serves: its ``id``, which its agents' launches carry, how to read the
-    ``carried_proofs`` of its tasks, and how to record those proofs landed, ``land_proofs``."""
+    ``carried_proofs`` of its tasks, how to record those proofs landed, ``land_proofs``, and how to
+    read its session's proofs, ``session_proofs``."""
 
     id: str
     carried_proofs: CarriedProofs
     land_proofs: LandProofs
+    session_proofs: SessionProofs
 
 
 class CallTarget(Protocol):
@@ -280,6 +282,7 @@ class AgentDesk:
         self.agents = agents
         self.carried_proofs = workspace.carried_proofs
         self.land_proofs = workspace.land_proofs
+        self.session_proofs = workspace.session_proofs
         self._workspace_id = workspace.id
         self.session: Callable[[], str] = lambda: ""
         self.planner_depth_in_effect: Callable[[], PlannerDepth] = lambda: DEFAULT_PLANNER_DEPTH

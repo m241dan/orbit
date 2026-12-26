@@ -26,6 +26,7 @@ from orbit.agent.application.outcomes import Outcome, UserStop, ended, run_task_
 from orbit.agent.application.ports import (
     ChecksUnreadable,
     CoderTree,
+    ReadFailed,
     SpecCopyFailed,
     TreeFailed,
 )
@@ -95,6 +96,7 @@ from orbit.agent.domain.spec_folder import (
     find_created_marker,
     find_marker_paths,
     refuse_spec_change,
+    word_session_proofs_unread,
     word_spec_created,
     word_spec_unwritten,
 )
@@ -148,6 +150,11 @@ class Beside:
 
 
 type _Landable = SavedWaiting | SavedParked
+
+
+@dataclass(frozen=True)
+class _ProofsUnread:
+    reason: str
 
 
 class WorkLane:
@@ -662,10 +669,22 @@ class WorkLane:
     async def _put_spec_copy(
         self, home: tuple[CoderTree, RunMounts], state: TaskState, root: str
     ) -> Outcome | None:
-        tree, mounts = home
         proofs = await self._collect_proofs((state,))
         if not proofs:
             return None
+        session = await self._list_session_proofs()
+        if isinstance(session, _ProofsUnread):
+            return Outcome("unverified", reason=session.reason, detail=session.reason)
+        return await self._write_spec_copy(home, root, proofs, session)
+
+    async def _write_spec_copy(
+        self,
+        home: tuple[CoderTree, RunMounts],
+        root: str,
+        proofs: Sequence[StoredProof],
+        session: Sequence[StoredProof],
+    ) -> Outcome | None:
+        tree, mounts = home
         configured = self._desk.agents.spec_folder
         head = await tree.head()
         folder = find_spec_folder(
@@ -673,7 +692,7 @@ class WorkLane:
         )
         marker = find_marker_path(folder)
         base = await tree.read_blobs(head, [marker])
-        files = build_spec_copy(folder, base.get(marker), proofs)
+        files = build_spec_copy(folder, base.get(marker), proofs, session)
         try:
             await mounts.put_spec_files(root, folder, files)
         except SpecCopyFailed as exc:
@@ -681,6 +700,14 @@ class WorkLane:
             current_span().error(reason, exc)
             return Outcome("unverified", reason=reason, detail=reason)
         return None
+
+    async def _list_session_proofs(self) -> Sequence[StoredProof] | _ProofsUnread:
+        try:
+            return await self._desk.session_proofs()
+        except ReadFailed as exc:
+            reason = word_session_proofs_unread(str(exc))
+            current_span().error(reason, exc)
+            return _ProofsUnread(reason)
 
     async def _land_proofs(self, states: Sequence[TaskState]) -> None:
         proofs = await self._collect_proofs(states) if states else ()
@@ -710,7 +737,10 @@ class WorkLane:
         if habitat is not None:
             return habitat
         proofs = await self._collect_proofs(states) if change.spec_files else ()
-        return refuse_spec_change(change, self._desk.agents.spec_folder, proofs)
+        session = await self._list_session_proofs() if proofs else ()
+        if isinstance(session, _ProofsUnread):
+            return session.reason
+        return refuse_spec_change(change, self._desk.agents.spec_folder, proofs, session)
 
     async def _land_reloading_checks(
         self, tree: CoderTree, land: Callable[[], Awaitable[Landing]]

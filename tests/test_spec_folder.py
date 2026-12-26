@@ -404,37 +404,37 @@ def spec_change(
 def test_a_landing_adding_a_spec_file_is_refused() -> None:
     change = spec_change({NEW_FILE: "x\n"}, {})
 
-    assert refuse_spec_change(change, None, ()) == word_spec_refusal(NEW_FILE)
+    assert refuse_spec_change(change, None, (), ()) == word_spec_refusal(NEW_FILE)
 
 
 def test_a_landing_adding_a_file_a_carried_proof_holds_passes() -> None:
     change = spec_change({TEST_FILE: "a\n"}, {})
 
-    assert refuse_spec_change(change, None, (stored({TEST_FILE: "a"}),)) is None
+    assert refuse_spec_change(change, None, (stored({TEST_FILE: "a"}),), ()) is None
 
 
 def test_a_landing_deleting_a_spec_file_the_start_has_is_refused() -> None:
     change = spec_change({TEST_FILE: None}, {TEST_FILE: "a\n"})
 
-    assert refuse_spec_change(change, None, ()) == word_spec_refusal(TEST_FILE)
+    assert refuse_spec_change(change, None, (), ()) == word_spec_refusal(TEST_FILE)
 
 
 def test_a_landing_keeping_a_spec_files_text_at_the_start_passes() -> None:
     change = spec_change({TEST_FILE: "a\n"}, {TEST_FILE: "a"})
 
-    assert refuse_spec_change(change, None, ()) is None
+    assert refuse_spec_change(change, None, (), ()) is None
 
 
 def test_a_landing_adding_spec_files_to_an_unguarded_folder_passes() -> None:
     change = spec_change({NEW_FILE: "x\n"}, {}, listed=())
 
-    assert refuse_spec_change(change, None, ()) is None
+    assert refuse_spec_change(change, None, (), ()) is None
 
 
 def test_a_landing_into_a_folder_guarded_only_by_its_proofs_is_refused() -> None:
     change = spec_change({NEW_FILE: "x\n"}, {}, listed=())
 
-    assert refuse_spec_change(change, None, (stored({TEST_FILE: "a"}),)) == word_spec_refusal(
+    assert refuse_spec_change(change, None, (stored({TEST_FILE: "a"}),), ()) == word_spec_refusal(
         NEW_FILE
     )
 
@@ -442,16 +442,16 @@ def test_a_landing_into_a_folder_guarded_only_by_its_proofs_is_refused() -> None
 def test_a_landing_into_a_foreign_spec_folder_passes() -> None:
     change = spec_change({NEW_FILE: "x\n"}, {}, listed=("spec/other_spec.rb",))
 
-    assert refuse_spec_change(change, None, ()) is None
+    assert refuse_spec_change(change, None, (), ()) is None
 
 
 def test_a_landing_changing_the_spec_setting_is_refused_without_a_spec_folder() -> None:
     change = LandingChange((CONFIG_PATH,), "", '[spec]\nfolder = "mine"\n')
 
-    assert refuse_spec_change(change, None, ()) == SPEC_SETTING_REFUSAL
+    assert refuse_spec_change(change, None, (), ()) == SPEC_SETTING_REFUSAL
 
 
 def test_a_landing_leaving_the_config_unchanged_is_not_judged_by_it() -> None:
     change = LandingChange(("src/a.py",), "[spec]\n", "not toml = = =")
 
-    assert refuse_spec_change(change, None, ()) is None
+    assert refuse_spec_change(change, None, (), ()) is None

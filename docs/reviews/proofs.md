@@ -279,8 +279,10 @@ as a deleted config is, rather than failing the landing. Then
 `refuse_spec_change` (in `orbit.agent.domain.spec_folder`) judges the folder as the claim does,
 guarded by `choose_guarded_folder` from that listing and the proofs carried by every task the
 landing brings in, each changed path holding the start's text or Orbit's copy's
-(`find_spec_refusal`, with Orbit's copy as `build_spec_copy` builds it from the start's marker,
-so the proofs' files and the marker Orbit writes are allowed and nothing else), and refuses any
+(`find_spec_refusal`, with Orbit's copy as `build_spec_copy` builds it from the start's marker
+and the session's proofs, as the landing writes it, so the proofs' files and the marker Orbit
+writes are allowed and nothing else; session proofs that can't be read refuse the landing with
+`word_session_proofs_unread`), and refuses any
 change to `[spec]`, or a config left unparsable, with
 `find_spec_setting_refusal`, whether or not the folder is guarded. The proofs are read only for a
 landing that changed a spec path. Refused, the work is set aside with the reason, as a refused
@@ -294,8 +296,16 @@ hold or is parked for its pair, the work lane writes Orbit's copy's files that l
 (`build_spec_copy` with the head's marker: the proofs' files, and the marker when it gains a
 table) into the worktree's spec folder with `RunMounts.put_spec_files`, which first drops the
 folder's line from git's ignores, so the commit holds them beside the fix, and the landing's
-refusal allows exactly them. A copy that can't be written ends the task `unverified`, naming
-why, with nothing committed. Once the work has merged, every confirmed proof it carried, its own
+refusal allows exactly them. The marker gains a table for each subfolder the carried proofs bring
+that the head's marker lacks, holding the command `find_spec_commands` knows for it: the
+oldest folder command among the session's `confirmed` and `landed` proofs, read through the
+store's `list_proofs` (the desk's `session_proofs`), with the carried ones among them, so a
+proof whose folder command was refused at attach time, because another proof of the session gave
+one first, still lands with that proof's command even when no task carries that proof; a
+subfolder no proof gives a command for gets no table. Proofs that can't be read end the task
+`unverified` with `Orbit couldn't read the session's proofs to write the spec folder's marker,
+so the task didn't land: <error>` (`word_session_proofs_unread`), and a copy that can't be
+written ends it `unverified` naming why, each with nothing committed. Once the work has merged, every confirmed proof it carried, its own
 and the stacked work's that merged with it, is set `landed` through the desk's `land_proofs`;
 a store that can't record that publishes a `storage_failed` error and leaves them `confirmed`. A
 landing that is refused, conflicts or fails its recheck leaves them `confirmed` and the base

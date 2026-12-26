@@ -8,7 +8,7 @@ import pytest
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.landing import HabitatGuard, Lander, LandingRefusals
 from orbit.agent.application.merge_holds import HoldParts, MergeHolds
-from orbit.agent.application.ports import Merge, TreeFailed
+from orbit.agent.application.ports import Merge, ReadFailed, TreeFailed
 from orbit.agent.application.run_mounts import HandedFiles, RunMounts
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import NO_CLAIM, Claim, Failure, Verifier
@@ -28,6 +28,7 @@ from orbit.agent.domain.spec_folder import (
     SPEC_SETTING_REFUSAL,
     SpecCommands,
     read_spec_commands,
+    word_session_proofs_unread,
     word_spec_created,
     word_spec_refusal,
     word_spec_unwritten,
@@ -101,6 +102,8 @@ class SpecLanding:
     copies: FakeSpecCopies
     landed: list[tuple[StoredProof, ...]]
     desk: AgentDesk
+    session: list[StoredProof]
+    unread: list[str]
 
     async def run(self) -> None:
         assert await asyncio.wait_for(self.lane.run(), 5) == "finished"
@@ -171,6 +174,15 @@ async def spec_landing(
         landed.append(tuple(given))
 
     desk.land_proofs = land
+    session: list[StoredProof] = []
+    unread: list[str] = []
+
+    async def list_session() -> tuple[StoredProof, ...]:
+        if unread:
+            raise ReadFailed(unread[0])
+        return tuple(session)
+
+    desk.session_proofs = list_session
     verifier = PassingVerifier(
         checking((), PlacedSteps()).verification, lambda: (), tasks, seen, tree
     )
@@ -188,7 +200,9 @@ async def spec_landing(
     rebuilds = None if habitat is None else await habitat_rebuilds(tree, seen, habitat, None)
     lane = WorkLane(desk, tasks, verifier, beside_for(desk, tasks, habitats=rebuilds, holds=holds))
     holds.released = lane.release
-    return SpecLanding(lane, tasks, task_ids, tree, holds, seen, copies, landed, desk)
+    return SpecLanding(
+        lane, tasks, task_ids, tree, holds, seen, copies, landed, desk, session, unread
+    )
 
 
 async def test_a_coder_adding_a_spec_file_through_git_is_refused_and_set_aside() -> None:
@@ -518,6 +532,49 @@ async def test_proofs_that_cant_be_put_into_the_folder_keep_the_task_from_landin
     state = landing.tasks.board.get(landing.task_ids[0])
     assert (state.status, state.reason) == ("unverified", word_spec_unwritten("disk full"))
     assert landing.tree.commits == []
+    assert landing.landed == []
+
+
+async def test_a_fix_lands_its_marker_from_a_confirmed_proof_no_task_carries() -> None:
+    landing = await folderless_landing(("src/a.py",), carried={0: (SECOND,)})
+    landing.session.extend([GIVING, SECOND])
+
+    await landing.run()
+
+    assert landing.tasks.board.get(landing.task_ids[0]).status == "completed"
+    assert landing.tree.touched["c1"] == ("src/a.py", OTHER_TEST, MARKER)
+    assert read_spec_commands(landing.tree.texts[MARKER]) == SpecCommands(
+        {"bug-regression": FOLDER}
+    )
+    assert landing.notices() == [CREATED]
+
+
+async def test_a_fix_whose_sessions_proofs_cant_be_read_doesnt_land() -> None:
+    landing = await folderless_landing(("src/a.py",), carried={0: (GIVING,)})
+    landing.unread.append("database is locked")
+
+    await landing.run()
+
+    state = landing.tasks.board.get(landing.task_ids[0])
+    reason = word_session_proofs_unread("database is locked")
+    assert (state.status, state.reason) == ("unverified", reason)
+    assert landing.copies.puts == []
+    assert landing.tree.commits == []
+    assert landing.landed == []
+
+
+async def test_held_back_work_whose_sessions_proofs_cant_be_read_at_release_is_set_aside() -> None:
+    landing = await folderless_landing(("src/a.py",), ("src/b.py",), carried={0: (GIVING,)})
+    await landing.holds.hold_finding(CRASH, FindingFix("9", "batch-1", "queued"))
+    await landing.run()
+    landing.unread.append("database is locked")
+
+    await landing.holds.release()
+    await eventually(lambda: not landing.lane.waiting_to_merge)
+
+    reason = word_session_proofs_unread("database is locked")
+    assert landing.tree.base == ROOT
+    assert [detail for _, _, detail in landing.told()] == [reason, reason]
     assert landing.landed == []
 
 

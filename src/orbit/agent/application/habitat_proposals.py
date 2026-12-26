@@ -278,7 +278,7 @@ class HabitatProposals:
             spec_files={path: files.files[path] for path in under},
             spec_base={path: text for path, text in at_base.items() if text is not None},
         )
-        reason = refuse_spec_change(change, spec_folder, ())
+        reason = refuse_spec_change(change, spec_folder, (), ())
         return files if reason is None else ProposalRefused("files", reason)
 
     async def _find_dockerfiles(

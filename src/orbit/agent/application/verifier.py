@@ -744,7 +744,7 @@ async def _find_folder_refusal(
     work = await tree.read_blobs(after, under)
     at_base = await tree.find_tracked(before, under)
     base = await tree.read_blobs(before, under)
-    allowed = build_spec_copy(folder, base.get(find_marker_path(folder)), proofs)
+    allowed = build_spec_copy(folder, base.get(find_marker_path(folder)), proofs, ())
     texts = {path: work.get(path) for path in under}
     return find_spec_refusal(folder, texts, base, allowed, at_base)
 

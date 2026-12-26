@@ -602,7 +602,10 @@ class WorkspaceHost:
             parts.telemetry,
             self._tool_calls,
             workspace=DeskWorkspace(
-                parts.workspace_id, self._read_carried_proofs, self._land_proofs
+                parts.workspace_id,
+                self._read_carried_proofs,
+                self._land_proofs,
+                self._list_session_proofs,
             ),
         )
         desk.run_site = self._run_site
@@ -619,6 +622,9 @@ class WorkspaceHost:
 
     async def _land_proofs(self, proofs: Sequence[StoredProof]) -> None:
         await land_proofs(self._store, self._events.put, proofs)
+
+    async def _list_session_proofs(self) -> list[StoredProof]:
+        return await self._store.list_proofs(self._keeper.id)
 
     async def _read_carried_proofs(self, task_id: str) -> tuple[StoredProof, ...]:
         find = self._board.find

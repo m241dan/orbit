@@ -258,7 +258,7 @@ async def test_orbits_marker_in_the_work_beside_its_proof_goes_on(repo: Path) ->
     proof = replace(PROOF, folder_command=("uv", "run", "pytest", "spec/bug-regression"))
     before = await write_workspace_tree(repo)
     (repo / "spec" / "bug-regression").mkdir(parents=True)
-    for path, text in build_spec_copy("spec", None, (StoredProof(1, proof),)).items():
+    for path, text in build_spec_copy("spec", None, (StoredProof(1, proof),), ()).items():
         (repo / path).write_text(text)
     git(repo, "add", "-f", "spec")
 

@@ -9,6 +9,9 @@ from orbit.tracing import SpanEventName, current_span
 CarriedProofs = Callable[[str], Awaitable[tuple[StoredProof, ...]]]
 """The proofs a task carries, given its id."""
 
+SessionProofs = Callable[[], Awaitable[Sequence[StoredProof]]]
+"""The session's proofs, oldest first. Raises :class:`ReadFailed` when they can't be read."""
+
 LandProofs = Callable[[Sequence[StoredProof]], Awaitable[None]]
 """Record the proofs given as landed, telling of a failure rather than raising it."""
 
