@@ -1,4 +1,5 @@
 import posixpath
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime
 
@@ -16,6 +17,7 @@ from orbit.agent.domain.roles import Role, Workspace
 from orbit.agent.domain.spec_folder import TrackedFile
 from orbit.agent.domain.turn_specs import ROLE_LABEL
 from orbit.agent.domain.verification import StepFailed, StepOutcome, VerificationStep
+from orbit.execution import ignore_change
 from orbit.protocol import (
     AGENT_FAILED,
     CODER,
@@ -26,6 +28,7 @@ from orbit.protocol import (
     Event,
     RunTasks,
     SendMessage,
+    TaskMerged,
     TaskSpec,
     TaskState,
     TurnEndReason,
@@ -57,6 +60,7 @@ from tests.merge_hold_helpers import (
     NO_REVIEW,
     STRESS,
     LandingTree,
+    Seen,
     SetSteps,
     list_waiting_to_merge,
     parts_of,
@@ -131,15 +135,38 @@ def find_moved_base(tree: FakeTree) -> tuple[TrackedFile, ...]:
     )
 
 
+class BreakingTree(FakeTree):
+    """A tree each rebase of which calls :attr:`breaking` once it's done."""
+
+    def __init__(self, *merges: Merge) -> None:
+        super().__init__(*merges)
+        self.breaking: Callable[[], None] = ignore_change
+
+    async def integrate(self) -> Merge:
+        merge = await super().integrate()
+        if merge.result == "rebased":
+            self.breaking()
+        return merge
+
+
+Breaking = Callable[[WorkspaceHost, FakeStore], None]
+
+
 class Fix:
-    def __init__(self, steps: PlacedSteps, fallback_fixes: int = 3) -> None:
+    def __init__(
+        self, steps: PlacedSteps, fallback_fixes: int = 3, breaking: Breaking = ignore_change
+    ) -> None:
         self.fallback_fixes = fallback_fixes
-        self.runtime, self.tree = FakeBuildRuntime(), FakeTree(Merge("rebased"), Merge("merged"))
+        self.runtime = FakeBuildRuntime()
+        self.tree = BreakingTree(Merge("rebased"), Merge("merged"))
+        self.breaking = breaking
         self.checkouts = FakeCheckouts()
         self.steps = steps
         self.written: list[tuple[str, SpecMount]] = []
+        self.tasks: list[TaskState] = []
 
-    def copies(self, session: WorkspaceHost) -> FakeSpecCopies:
+    @staticmethod
+    def copies(session: WorkspaceHost) -> FakeSpecCopies:
         mounts = session.agents.mounts
         assert mounts is not None
         copies = mounts._spec_copies
@@ -160,10 +187,12 @@ async def run_fix(carried: bool, fix: Fix | None = None, ending: str = "complete
         verification=checking((LINT,), fix.steps, fallback_fixes=fix.fallback_fixes),
         store=store,
     )
+    fix.tree.breaking = lambda: fix.breaking(session, store)
     await opened(session, ActivateSession(session=SESSION))
     await send(session, RunTasks())
     await eventually(lambda: board_of(session).get("5").status == ending)
     fix.written = list(fix.copies(session).written)
+    fix.tasks = list(board_of(session).tasks)
     await session.close()
     return fix
 
@@ -222,6 +251,41 @@ async def test_a_rechecks_copy_is_dropped_once_the_recheck_fails() -> None:
     assert RECHECK_BIND in recheck.binds
     assert fix.checkouts.workrooms == [SPEC_BIND.source, RECHECK_COPY]
     assert RECHECK_COPY in fix.checkouts.dropped
+
+
+def fail_copies(session: WorkspaceHost, store: FakeStore) -> None:
+    Fix.copies(session).failure = "disk full"
+
+
+def fail_proofs(session: WorkspaceHost, store: FakeStore) -> None:
+    store.proof_task_store_failure = "disk full"
+
+
+def assert_unmade_recheck(reason: str) -> None:
+    assert reason.startswith("Orbit couldn't make its copy of the spec folder for the recheck")
+    assert "disk full" in reason
+    assert FakeTree.branch in reason
+
+
+async def test_a_task_whose_recheck_copy_cant_be_written_ends_unverified_with_its_work_kept() -> (
+    None
+):
+    fix = await run_fix(True, Fix(PlacedSteps(), breaking=fail_copies), ending="unverified")
+
+    [task] = fix.tasks
+    assert_unmade_recheck(task.reason)
+    assert [run.name for run in fix.steps.runs] == [PROOF_STEP, LINT.name]
+    assert fix.tree.commits
+    assert RECHECK_COPY in fix.checkouts.dropped
+
+
+async def test_a_task_whose_proofs_cant_be_read_for_its_recheck_ends_unverified() -> None:
+    fix = await run_fix(True, Fix(PlacedSteps(), breaking=fail_proofs), ending="unverified")
+
+    [task] = fix.tasks
+    assert_unmade_recheck(task.reason)
+    assert [run.name for run in fix.steps.runs] == [PROOF_STEP, LINT.name]
+    assert fix.tree.commits
 
 
 async def test_a_coder_without_proofs_or_a_spec_folder_mounts_no_copy() -> None:
@@ -313,6 +377,29 @@ async def test_a_fix_landing_over_held_back_work_rechecks_with_both_tasks_proofs
     mount = await held.land(set_fix_prompt(HOLD, None, FAILED))
 
     assert mount.files == {**carried_by("1", TEST_FILE).files, **carried_by("2", OTHER_TEST).files}
+
+
+@pytest.mark.parametrize("breaking", [fail_copies, fail_proofs], ids=["copy", "proofs"])
+async def test_held_back_work_whose_recheck_cant_be_made_is_reported_and_no_longer_waits(
+    breaking: Breaking,
+) -> None:
+    held = HeldBack(1, carried_by("1", TEST_FILE))
+    await held.hold("Add A.")
+    breaking(held.session, held.store)
+    seen = Seen(held.session)
+    parts_of(held.session)[0].run("stress", "nightly")
+
+    await eventually(lambda: [event for event in seen.events if isinstance(event, TaskMerged)])
+    [merge] = [event for event in seen.events if isinstance(event, TaskMerged)]
+    seen.close()
+    assert list_waiting_to_merge(held.session) == ()
+    assert board_of(held.session).get("1").merge == "rebased"
+    await held.session.close()
+
+    assert merge.task_id == "1"
+    assert merge.result == "rebased"
+    assert_unmade_recheck(merge.detail)
+    assert held.tree.commits
 
 
 def conversing_in(workspace: Workspace, role: str = "architect") -> dict[str, Role]:

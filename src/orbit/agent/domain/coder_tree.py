@@ -73,3 +73,10 @@ def stale_snapshots_note(count: int) -> str | None:
         f"{count} snapshot {noun(count, 'worktree')} left in .git/orbit by earlier runs; "
         "remove them with git worktree remove."
     )
+
+
+def word_recheck_unmade(error: str, branch: str) -> str:
+    return (
+        "Orbit couldn't make its copy of the spec folder for the recheck after rebasing, "
+        f"so the work didn't land; it is on {branch}: {error}"
+    )

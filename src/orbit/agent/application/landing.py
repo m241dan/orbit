@@ -1,8 +1,8 @@
 from collections.abc import Awaitable, Callable, Sequence
-from contextlib import AbstractAsyncContextManager
+from contextlib import AbstractAsyncContextManager, AsyncExitStack
 from dataclasses import dataclass
 
-from orbit.agent.application.ports import CoderTree, Merge, SetAside
+from orbit.agent.application.ports import CoderTree, Merge, SetAside, StoreFailed, TreeFailed
 from orbit.agent.application.verifier import (
     NO_CONTEXT,
     Claim,
@@ -12,7 +12,7 @@ from orbit.agent.application.verifier import (
     convert_missing,
 )
 from orbit.agent.domain.checks import CONFIG_PATH
-from orbit.agent.domain.coder_tree import word_conflict_set_aside
+from orbit.agent.domain.coder_tree import word_conflict_set_aside, word_recheck_unmade
 from orbit.agent.domain.containers import BindMount
 from orbit.agent.domain.habitats import (
     DetectionView,
@@ -47,11 +47,20 @@ class RecheckHold:
 
 EnterCheckBinds = Callable[[str], AbstractAsyncContextManager[RecheckHold]]
 """What a recheck of the work in the checkout given holds while it runs. Raises
-:class:`TreeFailed` when its binds can't be made."""
+:class:`TreeFailed` when its binds can't be made, and :class:`StoreFailed` when its proofs can't
+be read."""
 
 
 @dataclass(frozen=True)
 class Refusal:
+    reason: str
+
+
+@dataclass(frozen=True)
+class RecheckUnmade:
+    """What the recheck after a rebase would hold couldn't be made, so it didn't run; the work
+    stays on the tree's branch."""
+
     reason: str
 
 
@@ -63,7 +72,7 @@ class Landing:
 
     commit: str | None = None
     result: MergeResult | None = None
-    failure: Failure | Killed | Refusal | None = None
+    failure: Failure | Killed | Refusal | RecheckUnmade | None = None
     stacked: tuple[str | None, ...] = ()
     detail: str = ""
 
@@ -253,7 +262,7 @@ class Lander:
             return ()
         return stacked_commits(await self._tree.list_commits(stack.base, head), stack.pieces)
 
-    async def _integrate(self, task_id: str, root: str) -> Merge | Failure | Killed:
+    async def _integrate(self, task_id: str, root: str) -> Merge | Failure | Killed | RecheckUnmade:
         merge = await self._tree.integrate()
         for _ in range(MAX_REBASES):
             if merge.result != "rebased":
@@ -268,11 +277,17 @@ class Lander:
             )
         return merge
 
-    async def _recheck(self, task_id: str, root: str) -> Failure | Killed | None:
+    async def _recheck(self, task_id: str, root: str) -> Failure | Killed | RecheckUnmade | None:
         verifier = self._verifier
         if verifier is None:
             return None
-        async with self._enter_binds(root) as hold:
+        async with AsyncExitStack() as held:
+            try:
+                hold = await held.enter_async_context(self._enter_binds(root))
+            except (TreeFailed, StoreFailed) as exc:
+                reason = word_recheck_unmade(str(exc), self._tree.branch)
+                current_span().error(reason, exc)
+                return RecheckUnmade(reason)
             context = (
                 StepContext(image=add_step_binds(verifier.images.choose_image(), hold.binds))
                 if hold.binds

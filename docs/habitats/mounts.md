@@ -145,6 +145,10 @@ folder for the workspace, role and runtime, the paths `choose_conversation_binds
   lifts and a paired side alike; a landing that isn't rebased, or whose role isn't verified,
   rechecks nothing and builds nothing, and the `prover` and `experimenter` get no copy here
   either.
+  When the copy can't be made (a `TreeFailed`, `SpecCopyFailed` among them, or a `StoreFailed`
+  reading the proofs), `Lander` runs no recheck and the landing fails as `RecheckUnmade`, worded
+  by `word_recheck_unmade`, with the work left on the coder's branch; whatever was made of the
+  copy is still dropped.
 
 `RunMounts` only makes and drops the checkouts, the workroom and the spec copies, seats and unseats the copies' folders, finds the
 uploads folder and writes the contract's files. Which binds those give and where the run works are Domain rules:

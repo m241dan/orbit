@@ -14,6 +14,7 @@ from orbit.agent.application.landing import (
     Lander,
     Landing,
     RecheckHold,
+    RecheckUnmade,
     Refusal,
     RefuseChanges,
     Stacked,
@@ -963,8 +964,8 @@ def _unmerged(landing: Landing) -> tuple[MergeResult, str]:
     return "rebased", _fail_rebased(landing.failure).reason
 
 
-def _fail_rebased(failure: Failure | Killed | Refusal) -> Outcome:
-    if isinstance(failure, Refusal):
+def _fail_rebased(failure: Failure | Killed | Refusal | RecheckUnmade) -> Outcome:
+    if isinstance(failure, Refusal | RecheckUnmade):
         return Outcome("unverified", reason=failure.reason, detail=failure.reason)
     ending = end_unverified(failure, "after_rebase")
     return Outcome("unverified", ending.carries, reason=ending.reason, detail=ending.detail)

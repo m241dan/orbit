@@ -39,7 +39,8 @@ left the waiting work lands, in order, a conflict handled as any merge's (see
 piece is told of with a `TaskMerged` before the session's state stops listing it in
 `waiting_to_merge`; if the work, rebased onto your commits, fails its recheck, each piece's
 `TaskMerged` is `rebased`, its detail naming the step that failed (`⚠ Not merged (rebased): Lint
-failed after rebasing`). Waiting work that changed the habitat's Dockerfile
+failed after rebasing`), or, when Orbit's copy of the spec folder for the recheck can't be made,
+naming the copy and the error. Waiting work that changed the habitat's Dockerfile
 is refused instead: each piece's `TaskMerged` is `blocked`, `Only the habitat builder changes the
 habitat Dockerfile; ask for what you need with needs_habitat.`, and the work is set aside, off
 `orbit/coder`, so it never lands with later work. A fix landing on such waiting work isn't refused

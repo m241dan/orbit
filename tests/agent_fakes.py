@@ -585,18 +585,25 @@ def step_outcome(passed: bool, output: str) -> StepOutcome:
 
 class RecheckBinds:
     """Binds and proofs for a landing's rechecks that are only noted: the checkout each recheck is
-    for in :attr:`entered`, and again in :attr:`left` once it ends."""
+    for in :attr:`entered`, and again in :attr:`left` once it ends; a ``failure`` is raised on
+    entering instead."""
 
     def __init__(
-        self, binds: tuple[BindMount, ...] = (), proofs: tuple[StoredProof, ...] = ()
+        self,
+        binds: tuple[BindMount, ...] = (),
+        proofs: tuple[StoredProof, ...] = (),
+        failure: Exception | None = None,
     ) -> None:
         self.binds = binds
         self.proofs = proofs
+        self.failure = failure
         self.entered: list[str] = []
         self.left: list[str] = []
 
     @asynccontextmanager
     async def __call__(self, checkout: str) -> AsyncIterator[RecheckHold]:
+        if self.failure is not None:
+            raise self.failure
         self.entered.append(checkout)
         try:
             yield RecheckHold(self.binds, self.proofs)
@@ -785,7 +792,8 @@ class FakeStore:
     trim and lock noted in its public list, though no event is trimmed: tests of trimming use the
     real store. Each ``_failure`` attribute, while set, is the error its operation raises (as
     :class:`ReadFailed` for reads), each ``on_`` hook, if set, is awaited as its operation
-    happens, and ``measure`` gives the size each event is logged with. A session in ``broken``
+    happens, and ``measure`` gives the size each event is logged with; ``proof_task_store_failure``
+    is raised by listing a task's proofs as a :class:`StoreFailed`. A session in ``broken``
     has both its record and its tasks unreadable."""
 
     def __init__(self, count: int = 0, workspace_id: str = "w1") -> None:
@@ -842,6 +850,7 @@ class FakeStore:
         self.proof_task_writes = 0
         self.proof_task_read_failure: str | None = None
         self.proofs_read_failure: str | None = None
+        self.proof_task_store_failure: str | None = None
         self.reports_kept: dict[int, NewReport] = {}
         self.last_report_id = 0
         self.habitat_kept: HabitatRecord | None = None
@@ -1210,6 +1219,8 @@ class FakeStore:
         self, session_id: str, task_ids: Collection[str]
     ) -> list[StoredProof]:
         await self._read(self.proof_task_read_failure)
+        if self.proof_task_store_failure is not None:
+            raise StoreFailed(self.proof_task_store_failure)
         return [
             StoredProof(id=proof_id, proof=kept)
             for proof_id, kept in sorted(self.finding_proofs.items())

@@ -20,7 +20,13 @@ containers binding a copy of Orbit's spec folder built afresh from the base it w
 with the proofs the task carries, and dropped once the recheck ends, and running those proofs
 again before the task checks (see [A run's mounts](../habitats/mounts.md#making-them) and
 [Finding proofs](../reviews/proofs.md#verifying-a-claim)); work held back under a merge hold and a
-paired side are rechecked the same way. If that fails, a fresh agent fixes it. Telling whether there's anything to commit runs no external diff
+paired side are rechecked the same way. If that fails, a fresh agent fixes it. If the copy can't
+be made, its write or seat or git failing or the carried proofs unreadable, the recheck doesn't
+run and the work doesn't land: it stays on `orbit/coder`, the task ends unverified with no fix
+queued (`Orbit couldn't make its copy of the spec folder for the recheck after rebasing, so the
+work didn't land; it is on orbit/coder: <error>`), held-back work is reported `rebased` with
+that detail and no longer waits, and a paired side is parked again with a fix as for a failed
+recheck. Telling whether there's anything to commit runs no external diff
 (`git diff --cached --quiet --no-ext-diff`), so a `diff.external` in your config can neither fail
 the commit nor claim a change.
 

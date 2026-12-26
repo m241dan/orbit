@@ -1,7 +1,9 @@
 from datetime import UTC, datetime
 
-from orbit.agent.application.landing import Lander, Landing
-from orbit.agent.application.ports import Merge
+import pytest
+
+from orbit.agent.application.landing import Lander, Landing, RecheckUnmade
+from orbit.agent.application.ports import Merge, SpecCopyFailed, StoreFailed, TreeFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.proofs import Proof, StoredProof
@@ -90,3 +92,24 @@ async def test_a_rebased_landing_whose_proof_fails_again_isnt_merged() -> None:
     assert landed.merged is None
     assert landed.failure is not None
     assert steps.runs == ["Proof F1 of batch-1"]
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [SpecCopyFailed("disk full"), TreeFailed("disk full"), StoreFailed("disk full")],
+    ids=["copy", "tree", "store"],
+)
+async def test_a_rebased_landing_whose_recheck_copy_cant_be_made_fails_keeping_its_work(
+    failure: Exception,
+) -> None:
+    tree, steps = FakeTree(Merge("rebased")), Steps(True)
+
+    landed = await land(tree, steps, RecheckBinds(failure=failure))
+
+    assert landed.merged is None
+    assert isinstance(landed.failure, RecheckUnmade)
+    assert "copy of the spec folder" in landed.failure.reason
+    assert "disk full" in landed.failure.reason
+    assert tree.branch in landed.failure.reason
+    assert tree.commits == ["Add a flag"]
+    assert steps.runs == []
