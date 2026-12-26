@@ -118,6 +118,22 @@ def test_batch_tasks_that_end_without_a_commit_still_finish_the_batch() -> None:
     )
 
 
+def test_a_batch_task_closed_by_its_proofs_finishes_without_being_missing() -> None:
+    reviews = planner()
+    batch = filled(reviews, "2", "3", "4")
+    assert reviews.hear_proven(state("2", origin="review", batch=batch)) is None
+    assert reviews.ended(state("3", status="gave_up", origin="review", batch=batch)) is None
+    job = reviews.landed(state("4", origin="review", batch=batch), "c4")
+    assert job == ReviewJob(
+        commits=("c4",), round=1, kind=BatchReview(batch, reviewed=("4",), missing=("3",))
+    )
+
+
+def test_a_proven_task_outside_any_open_batch_queues_nothing() -> None:
+    reviews = planner()
+    assert reviews.hear_proven(state("2", origin="review", batch="batch-9")) is None
+
+
 def test_a_batch_whose_tasks_all_failed_is_not_reviewed() -> None:
     reviews = planner()
     batch = filled(reviews, "2")

@@ -519,10 +519,10 @@ class ReviewLane:
     async def hear_proven(self, state: TaskState) -> None:
         """The task that ended as ``state`` landed nothing, as the proofs it carries already pass
         at the base: the findings filed in it are fixed, with :data:`ALREADY_FIXED` as their
-        reason, and its batch counts it finished. The task isn't looked up, as it may have been
-        removed."""
+        reason, and its batch counts it finished without listing it as missing. The task isn't
+        looked up, as it may have been removed."""
         await self._end_filed(state, "fixed", current_span(), ALREADY_FIXED)
-        await self._queue(self.planner.ended(state))
+        await self._queue(self.planner.hear_proven(state))
         await self._ended(state.id)
 
     async def _end_filed(

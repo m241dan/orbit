@@ -223,7 +223,8 @@ or `Nothing landed since 1a2b3c4, the commit its proofs were made at.`; when git
 the detail says so and the task still closes. The findings filed in it become `fixed`, with that
 reason, as a landing's fixed findings do (see [Findings](findings.md#outcomes)), a
 [blocking finding](blocking-findings.md#a-fix-whose-proofs-already-pass)'s hold lifts, and its
-batch counts it finished.
+batch counts it finished (`ReviewPlanner.hear_proven`) without listing it in the batch review's
+`{missing}`, so no lens is told it ended without landing.
 
 If any proof fails, or one can't run, as when there's no habitat to run it in or its container
 won't start (a failed step that never started), the coder runs as it would have; a proof that

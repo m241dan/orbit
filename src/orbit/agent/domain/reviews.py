@@ -760,10 +760,18 @@ class ReviewPlanner:
         return self._due(state.batch)
 
     def ended(self, state: TaskState) -> ReviewJob | None:
+        return self._finish(state, _end_in)
+
+    def hear_proven(self, state: TaskState) -> ReviewJob | None:
+        return self._finish(state, _prove_in)
+
+    def _finish(
+        self, state: TaskState, finish: Callable[[BatchSnapshot, TaskState], BatchSnapshot]
+    ) -> ReviewJob | None:
         batch_id = state.batch
         if batch_id is None or batch_id not in self._open:
             return None
-        self._open[batch_id] = _end_in(self._open[batch_id], state)
+        self._open[batch_id] = finish(self._open[batch_id], state)
         return self._due(batch_id)
 
     def removed(self, state: TaskState) -> ReviewJob | None:
@@ -817,6 +825,10 @@ def _land_in(batch: BatchSnapshot, task_id: str, commit: str) -> BatchSnapshot:
 def _end_in(batch: BatchSnapshot, state: TaskState) -> BatchSnapshot:
     missing = batch.missing if state.status == "unverified" else (*batch.missing, state.id)
     return batch.model_copy(update={"finished": batch.finished | {state.id}, "missing": missing})
+
+
+def _prove_in(batch: BatchSnapshot, state: TaskState) -> BatchSnapshot:
+    return batch.model_copy(update={"finished": batch.finished | {state.id}})
 
 
 def _remove_from(batch: BatchSnapshot, task_id: str) -> BatchSnapshot:

@@ -34,7 +34,9 @@ gets the diff as it's queued; git is asked for it then only if such a task quote
 show it, the task goes ahead, quoting `(Git couldn't show the diff of the reviewed commits: <why>)`
 in its place, and the triggers on the landing still fire and queue their tasks.
 
-`{missing}` is a line for each task of the reviewed batch that ended without landing a commit;
+`{missing}` is a line for each task of the reviewed batch that ended without landing a commit,
+leaving out a fix closed because its proofs already pass at the base
+([Already fixed](../reviews/proofs.md#already-fixed));
 `{cap}` the suggestions the review may make; `{queued}` the tasks still queued or running,
 `{landed_since}` the commits landed since the reviewed one, as they stand when the review starts
 (its task is rendered again from its template then, the other variables as they were when it was

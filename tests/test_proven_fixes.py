@@ -13,6 +13,7 @@ from orbit.agent.domain.habitat_waits import HabitatWait
 from orbit.agent.domain.merge_holds import FindingHold, word_finding_resumed
 from orbit.agent.domain.proofs import ALREADY_FIXED, Proof
 from orbit.agent.domain.reviews import (
+    BatchReview,
     BatchSnapshot,
     CommitReview,
     Finding,
@@ -168,7 +169,7 @@ class Fix:
         self.runtime = runtime or FakeBuildRuntime()
         self.tree = FakeTree()
         self.tree.since["c1"] = LANDED
-        self.store = store_with(saved(SESSION, *TASKS, reviews=LANE, **record))
+        self.store = store_with(saved(SESSION, *TASKS, **({"reviews": LANE} | record)))
         self.store.holds = (HOLD,)
         self.traced = Traced()
 
@@ -263,6 +264,30 @@ async def test_a_fix_closed_by_its_proofs_counts_as_finished_in_its_batch() -> N
 
     assert not is_open(session, "batch-2")
     assert lane_of(session).snapshot().groups == {}
+
+
+async def test_a_batch_review_after_a_fix_closed_by_its_proofs_leaves_it_out_of_missing() -> None:
+    batch = BatchSnapshot(
+        round=1,
+        cap=5,
+        tasks=("5", "6"),
+        finished=frozenset({"6"}),
+        commits=("c6",),
+        landed=("6",),
+        filling=False,
+    )
+    lane = LANE.model_copy(
+        update={"planner": LANE.planner.model_copy(update={"batches": {"batch-2": batch}})}
+    )
+    landed = TaskState(
+        id="6", task=TaskSpec(prompt="Fix the rest."), status="completed", batch="batch-2"
+    )
+    fix = Fix(PROOF, reviews=lane, tasks=(*TASKS, landed))
+
+    session, _ = await run_fix(fix, lambda session, _: not is_open(session, "batch-2"))
+
+    kinds = [job.kind for job in lane_of(session).snapshot().jobs.values()]
+    assert BatchReview("batch-2", reviewed=("6",)) in kinds
 
 
 async def test_the_landed_commits_are_counted_from_the_earliest_proofs_reviewed_commit() -> None:
