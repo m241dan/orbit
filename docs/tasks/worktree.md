@@ -27,7 +27,9 @@ roles' agents work where their `workspace` says, in checkouts of the mirror too 
 The checkout is kept between tasks: it catches up with the base, puts leftover changes aside in
 its own stash, runs the setup command (recording it in its `.git/coder.synced`) and adds files
 the checks create, sorted, to its own `.git/info/exclude` under the comment
-`# Created by orbit's verification checks:`, each once; nothing in it names your repository.
+`# Created by orbit's verification checks:`, each once, with the spec folder's line while Orbit's
+copy of it is mounted (see [A run's mounts](../habitats/mounts.md#making-them)); nothing in it
+names your repository.
 Reading the repository's history and copies stays on your repository, through the
 `GitCoderTree` the checkout delegates to, which adds, removes and lists the repository's
 worktrees under `.git/orbit` one command at a time, as git fails on one while another is

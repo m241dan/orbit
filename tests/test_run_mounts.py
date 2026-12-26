@@ -509,6 +509,58 @@ async def test_a_checkout_without_the_folder_gets_an_empty_one_git_ignores(
         assert "/spec/" in (root / ".git" / "info" / "exclude").read_text().splitlines()
 
 
+def read_exclude(checkout: Path) -> str:
+    return (checkout / ".git" / "info" / "exclude").read_text()
+
+
+async def test_the_folders_ignore_is_dropped_with_the_copy_when_the_run_ends(
+    habitats: Habitats,
+) -> None:
+    async with place_for("worktree", habitats.desk, task=RunTask(CODER_ROLE)) as place:
+        before = read_exclude(Path(place.root))
+    async with place_for("worktree", habitats.desk, task=CARRYING) as place:
+        assert "/spec/" in read_exclude(Path(place.root)).splitlines()
+    assert read_exclude(Path(place.root)) == before
+
+
+async def test_the_folders_ignore_is_dropped_with_the_copy_when_the_run_fails(
+    habitats: Habitats,
+) -> None:
+    async with place_for("worktree", habitats.desk, task=RunTask(CODER_ROLE)) as place:
+        before = read_exclude(Path(place.root))
+    with pytest.raises(RuntimeError, match="broke"):
+        async with place_for("worktree", habitats.desk, task=CARRYING) as place:
+            raise RuntimeError("broke")
+    assert read_exclude(Path(place.root)) == before
+
+
+async def test_a_later_run_without_proofs_commits_what_its_agent_writes_under_spec(
+    habitats: Habitats, repo: Path
+) -> None:
+    async with place_for("worktree", habitats.desk, task=CARRYING):
+        pass
+    async with place_for("worktree", habitats.desk, task=RunTask(CODER_ROLE)) as place:
+        (Path(place.root) / "spec" / "bug-regression").mkdir(parents=True, exist_ok=True)
+        (Path(place.root) / "spec" / "bug-regression" / "test_y.py").write_text("x = 1\n")
+        tree = habitats.desk.agents.tree
+        assert tree is not None
+        assert await tree.commit("Add a regression test")
+        assert (await tree.integrate()).result == "merged"
+    assert git(repo, "show", "HEAD:spec/bug-regression/test_y.py") == "x = 1"
+
+
+async def test_the_folders_ignore_is_dropped_when_a_recheck_fails(
+    habitats: Habitats,
+) -> None:
+    async with place_for("worktree", habitats.desk, task=RunTask(CODER_ROLE)) as place:
+        before = read_exclude(Path(place.root))
+        with pytest.raises(RuntimeError, match="broke"):
+            async with enter_recheck_binds(habitats.desk, CARRYING, place.root):
+                assert "/spec/" in read_exclude(Path(place.root)).splitlines()
+                raise RuntimeError("broke")
+        assert read_exclude(Path(place.root)) == before
+
+
 async def test_the_bases_spec_folder_is_copied_whole_under_the_proofs_files(
     habitats: Habitats, repo: Path
 ) -> None:
@@ -679,11 +731,34 @@ async def test_a_copy_is_written_then_its_folder_seated_in_the_checkout() -> Non
         ("/state/checkouts/ws1/spec-copy-1", SpecMount("spec", PROOF.files, "excluded"))
     ]
     assert copies.seated == [(FakeTree.path, "spec", "excluded")]
+    assert copies.unseated == [(FakeTree.path, "spec", "excluded")]
 
 
-async def test_without_spec_copies_no_folder_is_seated_either() -> None:
+async def test_a_copy_that_cant_be_written_leaves_its_folder_unseated() -> None:
+    copies = FakeSpecCopies(failure="disk full")
+    faked = Faked(FakeCheckouts(), spec_copies=copies)
+    with pytest.raises(SpecCopyFailed, match="disk full"):
+        async with place_for("worktree", faked.desk, task=CARRYING):
+            pass
+    assert copies.unseated == []
+
+
+async def test_a_folder_that_cant_be_unseated_is_published_and_the_copy_still_dropped() -> None:
+    checkouts = FakeCheckouts()
+    copies = FakeSpecCopies()
+    copies.unseat_failure = "exclude is busy"
+    faked = Faked(checkouts, spec_copies=copies)
+    async with place_for("worktree", faked.desk, task=CARRYING):
+        pass
+    message = f"Git in {FakeTree.path} may still ignore spec: exclude is busy"
+    assert faked.events == [ErrorOccurred(code=GIT_FAILED, message=message)]
+    assert checkouts.dropped == ["/state/checkouts/ws1/spec-copy-1"]
+
+
+@pytest.mark.parametrize("step", ["seat", "unseat"])
+async def test_without_spec_copies_no_folder_is_seated_either(step: str) -> None:
     with pytest.raises(SpecCopyFailed, match="can't write Orbit's copy of the spec folder"):
-        await NO_SPEC_COPY_FILES.seat(FakeTree.path, "spec", "excluded")
+        await getattr(NO_SPEC_COPY_FILES, step)(FakeTree.path, "spec", "excluded")
 
 
 async def test_a_recheck_binds_a_copy_of_the_base_as_it_is_now_with_the_carried_proofs(

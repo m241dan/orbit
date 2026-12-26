@@ -51,6 +51,9 @@ class _NoSpecCopies:
     async def seat(self, checkout: str, folder: str, exclusion: SpecExclusion) -> None:
         raise SpecCopyFailed(NO_SPEC_COPIES)
 
+    async def unseat(self, checkout: str, folder: str, exclusion: SpecExclusion) -> None:
+        raise SpecCopyFailed(NO_SPEC_COPIES)
+
 
 NO_SPEC_COPY_FILES: SpecCopies = _NoSpecCopies()
 
@@ -108,8 +111,8 @@ class RunMounts:
         Raises :class:`TreeFailed` when a checkout or a workroom can't be made,
         :class:`ContractFilesFailed` when a contract's files can't be written, and
         :class:`SpecCopyFailed` when Orbit's copy of the spec folder can't be written or seated. A
-        failure to drop a run's checkout, workroom or copy is published rather than raised, so the
-        run's result, or its exception, stands.
+        failure to drop a run's checkout, workroom or copy, or to unseat the copy's folder, is
+        published rather than raised, so the run's result, or its exception, stands.
         """
         async with AsyncExitStack() as stack:
             checkouts = await self._enter_checkouts(stack, mounts, site, keep)
@@ -157,8 +160,9 @@ class RunMounts:
         self, mounts: Sequence[Mount], checkout: str, publish: Publish
     ) -> AsyncIterator[tuple[BindMount, ...]]:
         """The binds the checks over the checkout at ``checkout`` take of ``mounts``: the contract's
-        and Orbit's copy of the spec folder's, the copy made afresh and dropped on the way out.
-        Raises as :meth:`materialize` does; a failure to drop the copy is published."""
+        and Orbit's copy of the spec folder's, the copy made afresh, then unseated and dropped on
+        the way out. Raises as :meth:`materialize` does; failing to unseat or drop the copy is
+        published."""
         contract = await self._write_contract_for(mounts)
         async with self._enter_spec(mounts, (checkout,), publish) as spec:
             paths = MountPaths((checkout,), self._mirror, None, None, contract, spec)
@@ -177,9 +181,19 @@ class RunMounts:
         try:
             await self._spec_copies.write(path, spec)
             await self._spec_copies.seat(checkouts[0], spec.folder, spec.exclusion)
-            yield path
+            try:
+                yield path
+            finally:
+                await waited_out(self._unseat(checkouts[0], spec, publish))
         finally:
             await waited_out(self._drop(path, publish))
+
+    async def _unseat(self, checkout: str, spec: SpecMount, publish: Publish) -> None:
+        try:
+            await self._spec_copies.unseat(checkout, spec.folder, spec.exclusion)
+        except SpecCopyFailed as exc:
+            message = f"Git in {checkout} may still ignore {spec.folder}: {exc}"
+            await publish(ErrorOccurred(code=GIT_FAILED, message=message))
 
     @asynccontextmanager
     async def _enter(self, mount: CheckoutMount, site: MountSite, keep: bool) -> AsyncIterator[str]:

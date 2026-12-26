@@ -13,7 +13,7 @@ from orbit.agent.domain.spec_folder import (
     find_inner_path,
     find_spec_exclude,
 )
-from orbit.agent.external.checkout_tree import ignore_in
+from orbit.agent.external.checkout_tree import drop_ignores_in, ignore_in
 from orbit.agent.external.whole_files import create_whole, create_whole_bytes
 from orbit.protocol.privacy import EXECUTABLE_FILE, PRIVATE_DIRECTORY, READABLE_FILE
 from orbit.wording import word_os_error
@@ -28,6 +28,9 @@ class SpecCopyFiles:
 
     async def seat(self, checkout: str, folder: str, exclusion: SpecExclusion) -> None:
         await asyncio.to_thread(_seat, Path(checkout), folder, exclusion)
+
+    async def unseat(self, checkout: str, folder: str, exclusion: SpecExclusion) -> None:
+        await asyncio.to_thread(_unseat, Path(checkout), folder, exclusion)
 
 
 def _write(directory: Path, spec: SpecMount) -> None:
@@ -83,5 +86,17 @@ def _seat(checkout: Path, folder: str, exclusion: SpecExclusion) -> None:
 def _ignore(checkout: Path, folder: str) -> None:
     try:
         ignore_in(checkout, [find_spec_exclude(folder)])
+    except TreeFailed as error:
+        raise SpecCopyFailed(str(error)) from error
+
+
+def _unseat(checkout: Path, folder: str, exclusion: SpecExclusion) -> None:
+    if exclusion == "excluded":
+        _drop_ignore(checkout, folder)
+
+
+def _drop_ignore(checkout: Path, folder: str) -> None:
+    try:
+        drop_ignores_in(checkout, [find_spec_exclude(folder)])
     except TreeFailed as error:
         raise SpecCopyFailed(str(error)) from error

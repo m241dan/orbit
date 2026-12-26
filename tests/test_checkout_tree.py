@@ -12,6 +12,7 @@ from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.coder_tree import word_not_own_file
 from orbit.agent.external.checkout_tree import (
     CheckoutCoderTree,
+    drop_ignores_in,
     ignore_in,
     read_stamp,
     write_stamp,
@@ -1146,12 +1147,23 @@ def test_an_exclude_file_that_cant_be_decoded_raises_a_tree_failure(tmp_path: Pa
         ignore_in(tmp_path, ["build/"])
 
 
+def test_unignoring_removes_orbits_line_and_keeps_the_rest(tmp_path: Path) -> None:
+    exclude = tmp_path / ".git" / "info" / "exclude"
+    exclude.parent.mkdir(parents=True)
+    exclude.write_text(f"*.log\n{IGNORE_HEADER}\nbuild/\ndist/\n")
+
+    drop_ignores_in(tmp_path, ["build/"])
+
+    assert exclude.read_text() == f"*.log\n{IGNORE_HEADER}\ndist/\n"
+
+
 @pytest.mark.parametrize(
     ("relative", "touch"),
     [
         (".git/coder.synced", lambda tree: read_stamp(tree)),
         (".git/coder.synced", lambda tree: write_stamp(tree, "digest")),
         (".git/info/exclude", lambda tree: ignore_in(tree, ["build/"])),
+        (".git/info/exclude", lambda tree: drop_ignores_in(tree, ["build/"])),
     ],
 )
 def test_a_git_directory_symlinked_outside_is_refused_naming_the_checkout_and_its_file(
@@ -1181,6 +1193,11 @@ def test_a_git_directory_symlinked_outside_is_refused_naming_the_checkout_and_it
             lambda tree: write_stamp(tree, "digest"),
         ),
         (".git/info/exclude", "Couldn't ignore files in", lambda tree: ignore_in(tree, ["b/"])),
+        (
+            ".git/info/exclude",
+            "Couldn't stop ignoring files in",
+            lambda tree: drop_ignores_in(tree, ["b/"]),
+        ),
     ],
 )
 def test_a_checkout_that_cant_be_opened_fails_naming_the_file_and_the_cause(

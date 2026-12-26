@@ -680,6 +680,12 @@ class SpecCopies(Protocol):
         it holds. A folder that is a symlink or not a directory fails."""
         ...
 
+    async def unseat(self, checkout: str, folder: str, exclusion: SpecExclusion) -> None:
+        """Undo what seating ``folder`` in the checkout at ``checkout`` added to git's ignores when
+        ``exclusion`` is ``excluded``, leaving ignores the checkout had of its own; the folder
+        itself stays."""
+        ...
+
 
 MakeUploads = Callable[[], Awaitable[str | None]]
 """The workspace's uploads folder, made if it's missing, if it's a real directory inside the

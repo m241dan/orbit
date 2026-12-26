@@ -448,13 +448,15 @@ class FakeCheckouts:
 
 class FakeSpecCopies:
     """Orbit's copies of a spec folder that are only noted: each written in :attr:`written` and
-    each folder seated in :attr:`seated`; a ``failure`` has writing raise
-    :class:`SpecCopyFailed`."""
+    each folder seated in :attr:`seated` and unseated in :attr:`unseated`; a ``failure`` has writing
+    raise :class:`SpecCopyFailed`, and an :attr:`unseat_failure` unseating."""
 
     def __init__(self, failure: str | None = None) -> None:
         self.failure = failure
         self.written: list[tuple[str, SpecMount]] = []
         self.seated: list[tuple[str, str, SpecExclusion]] = []
+        self.unseated: list[tuple[str, str, SpecExclusion]] = []
+        self.unseat_failure: str | None = None
 
     async def write(self, directory: str, spec: SpecMount) -> None:
         if self.failure is not None:
@@ -463,6 +465,11 @@ class FakeSpecCopies:
 
     async def seat(self, checkout: str, folder: str, exclusion: SpecExclusion) -> None:
         self.seated.append((checkout, folder, exclusion))
+
+    async def unseat(self, checkout: str, folder: str, exclusion: SpecExclusion) -> None:
+        self.unseated.append((checkout, folder, exclusion))
+        if self.unseat_failure is not None:
+            raise SpecCopyFailed(self.unseat_failure)
 
 
 @dataclass(frozen=True)

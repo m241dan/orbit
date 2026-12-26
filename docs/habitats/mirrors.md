@@ -192,7 +192,8 @@ unchanged; each file's size is found before it's opened, and nothing is read pas
 cap in all: past it, it returns the size (`FilesTooLarge`) instead of the files.
 
 The coder's checkout also distrusts the files orbit reads and writes under its `.git`:
-`ignore`, with `.git/info/exclude`, and `prepare`, with the setup record `.git/coder.synced`,
+`ignore` and the spec folder's seating and unseating (`ignore_in`, `drop_ignores_in`), with
+`.git/info/exclude`, and `prepare`, with the setup record `.git/coder.synced`,
 refuse with `TreeFailed` unless the file is a regular file or missing and every directory
 above it up to `.git` is a real directory or missing, none a symlink, so a symlink can't have
 orbit copy a host file's lines into the checkout or write into a directory outside it. The

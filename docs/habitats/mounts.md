@@ -119,7 +119,14 @@ folder for the workspace, role and runtime, the paths `choose_conversation_binds
   `orbit.agent.domain.spec_folder`) decides it from the base's listing, `SpecCopy` and
   `SpecMount` carry its answer, `excluded` or `tracked`, and `RunMounts` hands it to
   `SpecCopies.seat`, which only makes the folder and writes the line when told to. A folder
-  that is a symlink or a file fails the run with `SpecCopyFailed`. The copy is bound read-only at
+  that is a symlink or a file fails the run with `SpecCopyFailed`. The line lasts as long as the
+  copy: as the run ends, passing, failing or cancelled, `RunMounts` hands the same answer to
+  `SpecCopies.unseat` before dropping the copy, which removes `/<folder>/` from under orbit's
+  comment (`drop_ignores_in`, over Domain's `remove_exclude_text`), and the comment once nothing is
+  left under it, so the coder's checkout, kept for the next task, doesn't hide what a later run
+  without a copy writes in the folder from its commit. A line of your own for the folder, written
+  above orbit's comment, stays, and seating then adds none; a failure to unseat is published, as
+  a failed drop is, and the run's result stands. The copy is bound read-only at
   `<checkout>/<folder>`, after the checkout's own bind, and the run's step containers bind it
   there too, as they do the contract (`find_spec_binds`, `find_check_binds`), so verification
   and `run_check` run against Orbit's copy. The bind lies inside the working directory, so it
@@ -133,13 +140,13 @@ folder for the workspace, role and runtime, the paths `choose_conversation_binds
   task's own) and the contract of a pair the task works in (a paired side lands once its pair has left
   `working`, so it gets none), and `RunMounts.enter_check_binds` writes and seats
   it as a run's copy is, `spec-copy-<n>` from the same count, returns the binds `find_check_binds`
-  finds for the coder's checkout, and drops the copy as the recheck ends, passing, failing or
+  finds for the coder's checkout, and unseats and drops the copy as the recheck ends, passing, failing or
   cancelled. Every landing builds it so, a task landing alone, held-back work landing as its hold
   lifts and a paired side alike; a landing that isn't rebased, or whose role isn't verified,
   rechecks nothing and builds nothing, and the `prover` and `experimenter` get no copy here
   either.
 
-`RunMounts` only makes and drops the checkouts, the workroom and the spec copies, finds the
+`RunMounts` only makes and drops the checkouts, the workroom and the spec copies, seats and unseats the copies' folders, finds the
 uploads folder and writes the contract's files. Which binds those give and where the run works are Domain rules:
 `place_mounts` (in `orbit.agent.domain.mounts`) takes the logical mounts and the host paths
 they were made at (`MountPaths`: the checkouts', the mirror's, the uploads folder's, for a

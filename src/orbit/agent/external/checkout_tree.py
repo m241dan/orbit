@@ -19,7 +19,7 @@ from orbit.agent.domain.coder_tree import (
     word_unmerged_in_checkout,
 )
 from orbit.agent.domain.commits import Commit
-from orbit.agent.domain.exclude_lines import add_exclude_text
+from orbit.agent.domain.exclude_lines import add_exclude_text, remove_exclude_text
 from orbit.agent.domain.spec_folder import TrackedFile
 from orbit.agent.external.confined_files import read_confined, update_confined, write_confined
 from orbit.agent.external.git_checkouts import GitCheckouts, confine_checkout_errors, pin_config
@@ -304,3 +304,15 @@ def ignore_in(tree: Path, paths: Collection[str]) -> None:
         tree, EXCLUDE, lambda reason: f"Couldn't ignore files in {tree / EXCLUDE}: {reason}"
     ):
         update_confined(tree, EXCLUDE, partial(add_exclude_text, header=IGNORE_HEADER, paths=paths))
+
+
+def drop_ignores_in(tree: Path, paths: Collection[str]) -> None:
+    """Remove ``paths`` from under orbit's header in the exclude file of the checkout at ``tree``,
+    leaving the same paths above it, and the header once nothing is left under it. Raises
+    :class:`TreeFailed` as :func:`ignore_in` does."""
+    with confine_checkout_errors(
+        tree, EXCLUDE, lambda reason: f"Couldn't stop ignoring files in {tree / EXCLUDE}: {reason}"
+    ):
+        update_confined(
+            tree, EXCLUDE, partial(remove_exclude_text, header=IGNORE_HEADER, paths=paths)
+        )

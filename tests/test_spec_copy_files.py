@@ -143,3 +143,47 @@ async def test_a_checkout_whose_exclude_cant_be_written_fails_the_seating(repo: 
     (info / "exclude").mkdir()
     with pytest.raises(SpecCopyFailed, match="exclude"):
         await SpecCopyFiles().seat(str(repo), "spec", "excluded")
+
+
+async def test_unseating_an_excluded_folder_gives_back_the_exclude_file_held_before(
+    repo: Path,
+) -> None:
+    exclude = repo / ".git" / "info" / "exclude"
+    exclude.parent.mkdir(exist_ok=True)
+    exclude.write_text("*.log\n# mine\nbuild/\n")
+
+    await SpecCopyFiles().seat(str(repo), "spec", "excluded")
+    await SpecCopyFiles().unseat(str(repo), "spec", "excluded")
+
+    assert exclude.read_text() == "*.log\n# mine\nbuild/\n"
+    assert (repo / "spec").is_dir()
+
+
+async def test_unseating_keeps_the_users_own_line_for_the_folder(repo: Path) -> None:
+    exclude = repo / ".git" / "info" / "exclude"
+    exclude.parent.mkdir(exist_ok=True)
+    exclude.write_text(f"{find_spec_exclude('spec')}\n")
+
+    await SpecCopyFiles().seat(str(repo), "spec", "excluded")
+    await SpecCopyFiles().unseat(str(repo), "spec", "excluded")
+
+    assert exclude.read_text() == f"{find_spec_exclude('spec')}\n"
+
+
+async def test_unseating_a_tracked_folder_leaves_gits_exclude_alone(repo: Path) -> None:
+    exclude = repo / ".git" / "info" / "exclude"
+    await SpecCopyFiles().seat(str(repo), "spec", "excluded")
+    seated = exclude.read_text()
+
+    await SpecCopyFiles().unseat(str(repo), "spec", "tracked")
+
+    assert exclude.read_text() == seated
+
+
+async def test_a_checkout_whose_exclude_cant_be_written_fails_the_unseating(repo: Path) -> None:
+    info = repo / ".git" / "info"
+    info.mkdir(exist_ok=True)
+    (info / "exclude").unlink(missing_ok=True)
+    (info / "exclude").mkdir()
+    with pytest.raises(SpecCopyFailed, match="exclude"):
+        await SpecCopyFiles().unseat(str(repo), "spec", "excluded")
