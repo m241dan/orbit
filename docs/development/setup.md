@@ -13,6 +13,7 @@ covers:
   - tests/tmp_paths.py
   - tests/fixtures/snapshots/*
   - tools/affected_tests.py
+  - tools/spec_checks.py
   - deploy/compose.habitat-dev.yaml
   - .github/workflows/ci.yml
   - benchmarks/**
@@ -70,7 +71,10 @@ picked and why, or that none is affected. It runs the full suite instead, saying
 `tests/conftest.py` or a module it uses or names in `pytest_plugins` changed, `pyproject.toml`
 or `uv.lock` changed, a file under `src/` or `tests/` that isn't Python changed, a path outside
 `src/`, `tests/`, `docs/` and `web/` that no `READS` names changed (`tools/` included), git
-can't list the changes, or the imports can't be read (such as a syntax error).
+can't list the changes, or the imports can't be read (such as a syntax error). It leaves out the
+changes under `spec/`, which only Orbit writes and its "Spec lint" and "Spec tests" checks run:
+a change only there picks nothing, and one mixing `spec/` with other paths picks as those alone
+would.
 
 A narrowed run measures coverage only on the changed source files that still exist, with
 `coverage report --include=<them> --fail-under=100` after the picked tests pass, so a changed
@@ -233,7 +237,14 @@ ORBIT_PODMAN_TESTS=1 uv run pytest -m podman -n 2
 
 CI runs them in a `podman` job of their own, against a rootless Podman service it starts. Its `check` job runs the full suite, `uv run pytest --cov`, on every push, and caches
 mypy's `.mypy_cache` keyed on the Python version and `uv.lock`, so a cold mypy is paid only when
-either changes.
+either changes. After the unit tests it runs the spec folder's checks with `uv run python
+tools/spec_checks.py`: it reads `spec/orbit.toml`, the marker Orbit writes with the first proof
+of a review finding that lands, and runs its `lint` command, then its `bug-regression` command,
+from the repository's root, stopping at the first that fails with its exit status. Without the
+marker it prints `No spec folder; nothing to run.` and passes; a marker that can't be read fails
+with status 1, saying why. `tests/test_config_file.py`, which holds every tracked file to the unit
+test step's `paths` or to the files the quick checks read, accepts those under `spec/` too, as
+the spec checks cover them.
 
 Among them, `tests/test_egress_real.py` proves the network allow-list: a runner of its own on the
 test Podman, with a gateway image the test builds (`tests/gateway_images.py`, the relay and proxy

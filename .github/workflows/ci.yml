@@ -22,6 +22,7 @@ jobs:
       - run: uv run mypy
       - run: uv run lint-imports
       - run: uv run pytest --cov
+      - run: uv run python tools/spec_checks.py
 
   # The real-Podman tests, against a rootless Podman service on a socket of the job's own.
   podman:

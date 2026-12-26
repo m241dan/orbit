@@ -623,6 +623,31 @@ def test_this_repository_s_tools_scripts_and_ci_changing_run_everything(path: st
     )
 
 
+@pytest.mark.parametrize(
+    "paths",
+    [("spec/lint/flag.py",), ("spec/orbit.toml", "spec/bug-regression/test_x.py")],
+)
+def test_a_change_only_under_spec_picks_nothing(paths: tuple[str, ...]) -> None:
+    assert pick_tests(change(*paths), read_tree(ROOT)) == RunNone()
+
+
+def test_a_deleted_spec_file_picks_nothing() -> None:
+    gone = frozenset({"spec/lint/flag.py"})
+    assert pick_tests(change(deleted=gone), read_tree(ROOT)) == RunNone()
+
+
+def test_a_change_under_spec_and_elsewhere_picks_as_the_other_paths_alone() -> None:
+    tree = read_tree(ROOT)
+    alone = pick_tests(change("src/orbit/wording.py"), tree)
+    assert isinstance(alone, RunPicked)
+    assert pick_tests(change("spec/x", "src/orbit/wording.py"), tree) == alone
+
+
+def test_a_change_under_spec_and_a_tool_runs_everything_for_the_tool() -> None:
+    selection = pick_tests(change("spec/x", "tools/spec_checks.py"), read_tree(ROOT))
+    assert selection == RunAll("tools/spec_checks.py changed, which no READS names")
+
+
 def test_this_repository_s_tests_running_a_changed_fake_script_are_picked() -> None:
     picked = find_picked(pick_tests(change("tests/fake_claude.py"), read_tree(ROOT)))
     assert picked["tests/test_claude_cli.py"] == ("starts a Python subprocess",)

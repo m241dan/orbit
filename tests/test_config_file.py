@@ -1303,6 +1303,10 @@ PYTHON_PATHS = (
 
 QUICK_READ_PATHS = ("web/**", "docs/web/**", "docs/log.md")
 
+SPEC_CHECKED_PATHS = ("spec/**",)
+
+CHECKED_PATHS = PYTHON_PATHS + QUICK_READ_PATHS + SPEC_CHECKED_PATHS
+
 CONTAINER_TESTS = "Container tests (real Podman)"
 
 CONTAINER_PATHS = (
@@ -1387,6 +1391,10 @@ def test_only_orbits_unit_test_step_narrows_to_the_affected_tests(config_dir: Pa
     assert [s.name for s in steps if s.narrows] == ["Unit tests with 100% coverage"]
 
 
+def find_unchecked_files(tracked: Iterable[str]) -> list[str]:
+    return [path for path in tracked if not any(matches_path(glob, path) for glob in CHECKED_PATHS)]
+
+
 def test_every_tracked_file_is_checked_by_the_unit_tests_or_read_by_the_quick_checks() -> None:
     root = Path(__file__).parent.parent
     listed = subprocess.run(
@@ -1394,12 +1402,25 @@ def test_every_tracked_file_is_checked_by_the_unit_tests_or_read_by_the_quick_ch
     )
     tracked = listed.stdout.splitlines()
     assert tracked
-    missed = [
-        path
-        for path in tracked
-        if not any(matches_path(glob, path) for glob in PYTHON_PATHS + QUICK_READ_PATHS)
+    assert find_unchecked_files(tracked) == []
+
+
+@pytest.mark.parametrize(
+    "tracked",
+    [
+        ("src/orbit/wording.py", "web/package.json"),
+        ("src/orbit/wording.py", "spec/orbit.toml", "spec/bug-regression/test_x.py"),
+    ],
+)
+def test_tracked_files_under_spec_need_no_unit_test_path(tracked: tuple[str, ...]) -> None:
+    assert find_unchecked_files(tracked) == []
+
+
+def test_a_tracked_file_neither_the_unit_tests_nor_the_spec_checks_cover_is_missed() -> None:
+    assert find_unchecked_files(("docs/glossary.md", "spec-notes/x.py")) == [
+        "docs/glossary.md",
+        "spec-notes/x.py",
     ]
-    assert missed == []
 
 
 @pytest.mark.parametrize(

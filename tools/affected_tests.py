@@ -18,6 +18,9 @@ import pytest
 from coverage.files import GlobMatcher, abs_file
 from grimp.exceptions import GrimpException
 
+from orbit.agent.domain.proofs import SPEC_FOLDER
+from orbit.agent.domain.spec_folder import is_spec_path
+
 CONFTEST = "tests.conftest"
 CONFTEST_PATH = "tests/conftest.py"
 DRIVING_TEST = "tests.test_driving_skill"
@@ -445,14 +448,20 @@ def pick_affected(tree: TestTree, reach: Reach) -> tuple[PickedTest, ...]:
     return tuple(sorted((test for test in tests if test.reasons), key=lambda test: test.path))
 
 
+def drop_spec_changes(changes: Changes) -> Changes:
+    paths = frozenset(path for path in changes.paths if not is_spec_path(path, SPEC_FOLDER))
+    return Changes(paths=paths, deleted=changes.deleted & paths)
+
+
 def pick_tests(
     changes: Changes, tree: TestTree, is_omitted: IsOmitted = is_never_omitted
 ) -> Selection:
     dependencies = build_dependencies(tree)
-    reason = find_full_run_reason(changes, tree, dependencies)
+    tested = drop_spec_changes(changes)
+    reason = find_full_run_reason(tested, tree, dependencies)
     if reason is not None:
         return RunAll(reason)
-    reach = build_reach(changes, tree, dependencies)
+    reach = build_reach(tested, tree, dependencies)
     picked = pick_affected(tree, reach)
     if not picked:
         return RunNone()
@@ -460,9 +469,7 @@ def pick_tests(
         picked=picked,
         changed_modules=reach.changed_modules,
         sources=tuple(
-            sorted(
-                path for path in changes.paths - changes.deleted if is_measured(path, is_omitted)
-            )
+            sorted(path for path in tested.paths - tested.deleted if is_measured(path, is_omitted))
         ),
         total=len(tree.test_modules),
     )
