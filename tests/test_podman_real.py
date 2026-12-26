@@ -526,8 +526,8 @@ async def run_turn(site: RoleSite, turn: RoleTurn, script: str) -> tuple[bytes, 
         await site.runner.stop(container_id)
 
 
-def find_conversation_folder(runtime: str) -> str:
-    return f"{AGENT_HOME}/{find_state_layout(runtime).conversations[0].target}"
+def find_conversation_folders(runtime: str) -> tuple[str, ...]:
+    return tuple(f"{AGENT_HOME}/{path.target}" for path in find_state_layout(runtime).conversations)
 
 
 WORKSPACE_A = "ws-a"
@@ -541,19 +541,25 @@ SEARCH = f"find / \\( -path /proc -o -path /sys \\) -prune -o -name {PLANNED} -p
 KEPT_RUNTIMES = pytest.mark.parametrize("runtime", [CLAUDE, KIRO])
 
 
-def list_folder(runtime: str) -> str:
-    return f"ls -A {find_conversation_folder(runtime)} 2>/dev/null"
+def list_folders(runtime: str) -> str:
+    return "; ".join(f"ls -A {folder} 2>/dev/null" for folder in find_conversation_folders(runtime))
 
 
-async def write_planners_turn(site: RoleSite, runtime: str) -> str:
-    planned = f"{find_conversation_folder(runtime)}/{PLANNED}"
+async def write_planners_turn(site: RoleSite, runtime: str) -> tuple[str, ...]:
+    planned = tuple(f"{folder}/{PLANNED}" for folder in find_conversation_folders(runtime))
     turn = RoleTurn("planner", runtime, WORKSPACE_A)
-    assert await run_turn(site, turn, f"echo planned > {planned}") == (b"", 0)
+    script = " && ".join(f"echo planned > {path}" for path in planned)
+    assert await run_turn(site, turn, script) == (b"", 0)
     return planned
 
 
+def split_reads(output: str, count: int) -> tuple[list[str], list[str]]:
+    lines = output.splitlines()
+    return lines[:count], lines[count:]
+
+
 async def search_turn(site: RoleSite, turn: RoleTurn) -> bytes:
-    output, _ = await run_turn(site, turn, f"{SEARCH}; {list_folder(turn.runtime)}")
+    output, _ = await run_turn(site, turn, f"{SEARCH}; {list_folders(turn.runtime)}")
     return output
 
 
@@ -566,7 +572,8 @@ async def test_a_planners_kept_conversation_is_found_only_by_its_next_container_
     planned = await write_planners_turn(role_site, runtime)
 
     next_turn = RoleTurn("planner", runtime, WORKSPACE_A)
-    found, _ = await run_turn(role_site, next_turn, f"cat {planned}; {SEARCH}")
+    found, _ = await run_turn(role_site, next_turn, f"cat {' '.join(planned)}; {SEARCH}")
+    read, searched = split_reads(found.decode(), len(planned))
     others = [
         RoleTurn("coder", runtime, WORKSPACE_A),
         RoleTurn("experimenter", runtime, WORKSPACE_A),
@@ -574,7 +581,8 @@ async def test_a_planners_kept_conversation_is_found_only_by_its_next_container_
     ]
     missed = [await search_turn(role_site, turn) for turn in others]
 
-    assert found == f"planned\n{planned}\n".encode()
+    assert read == ["planned"] * len(planned)
+    assert sorted(searched) == sorted(planned)
     assert missed == [b"", b"", b""]
 
 
@@ -584,11 +592,14 @@ async def test_a_planners_kept_conversation_is_found_only_by_its_next_container_
 async def test_a_task_roles_container_makes_its_conversation_folder_and_the_next_has_none_of_it(
     role_site: RoleSite, runtime: str
 ) -> None:
-    folder = find_conversation_folder(runtime)
+    folders = find_conversation_folders(runtime)
     turn = RoleTurn("coder", runtime, WORKSPACE_A)
+    script = " && ".join(
+        [f"mkdir -p {' '.join(folders)}", *(f"echo dropped > {folder}/turn" for folder in folders)]
+    )
 
-    written = await run_turn(role_site, turn, f"mkdir -p {folder} && echo dropped > {folder}/turn")
-    left, _ = await run_turn(role_site, turn, list_folder(runtime))
+    written = await run_turn(role_site, turn, script)
+    left, _ = await run_turn(role_site, turn, list_folders(runtime))
 
     assert written == (b"", 0)
     assert left == b""
