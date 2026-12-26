@@ -19,7 +19,7 @@ runtime (see [An identity's runtime state](identity.md)).
 | --- | --- | --- |
 | Orbit's database, tokens and certificates | Every agent | Never mounted ([How a turn runs in a container](runs.md)) |
 | Your real checkout and your own files, except uploads, which the planner reads | Every agent | Never mounted ([A run's mounts](mounts.md)) |
-| The commit under review | Reviewers, from writes | Read-only mount ([A run's mounts](mounts.md)) |
+| The commit under review | Reviewers, from writes | Read-only mount, or, for a reviewer whose role's `workspace` is `copy`, a throwaway writable copy at that commit, dropped after the run, so the mirror and the commit are never changed ([A run's mounts](mounts.md)) |
 | A role's saved conversations | Every other role and workspace | Mounted only for that role in that workspace, from `<state>/homes/orbit-agent/conversations/<workspace-id>/<role>/<runtime>/`; task roles get none, so theirs go with the container ([Conversation folders](identity.md#conversation-folders)) |
 | Your Kiro shell history and conversations | Every agent on Kiro | Left out of the login copy as it's seeded ([Seeding](identity.md#seeding)) |
 

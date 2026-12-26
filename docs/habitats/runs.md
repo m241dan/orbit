@@ -29,7 +29,9 @@ one turn, from its agent's launch until its process exits; a conversation has on
 2. **Mounts and state.** The turn's place, made from its role's workspace as
    [A run's mounts](mounts.md) says, gives its checkout's bind, the mirror read-only beside it,
    and, for the planner, the uploads read-only at `/work/.orbit-uploads`. A reviewer of commits
-   works in a read-only checkout of the mirror at the last commit it reviews. Then
+   works in a read-only checkout of the mirror at the last commit it reviews, unless its role's
+   `workspace` is `copy`, when it gets a writable copy at that commit, dropped after the run (see
+   [Booked reviews](../reviews/booked-reviews.md#the-review-lane)). Then
    `IdentityStates.prepare` readies `orbit-agent`'s login for the role's runtime, and
    `choose_state_binds` binds it under the container's home, `/home/orbit-agent`
    (`AGENT_HOME`). For a conversational role, `IdentityStates.prepare_conversations` readies its
