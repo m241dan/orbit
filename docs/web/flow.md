@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's Flow view
-description: The Flow view in the conversation's place, shown by alt+v or the top bar's Conversation · Flow switch, its tool row of the Orbital, Metro and Trace tabs, the All, Work, Review and Needs attention filter chips, the Live · Session switch, what each filter keeps, Live's window and each task's age in it, Orbital's rings, spokes, agent dots and fix arcs with its landed spoke, its spokes by start time in Live, fading, and the Landed card any tab's summary of earlier work opens, Metro's map of stations, lines, branches and capacity chips, its lines by last activity in Live, fading, over a landed earlier stub, Trace's gates by landing, the sentence on why merges are held and its span waterfall, its keys 1/2/3, j/k and enter, the selection it shares with the task list and the conversation, the state kept across Snapshots, the empty state, the drawing dimmed while the link is down, and working the same read-only.
+description: The Flow view in the conversation's place, shown by alt+v or the top bar's Conversation · Flow switch, its tool row of the Orbital, Metro and Trace tabs, the All, Work, Review and Needs attention filter chips, the Live · Session switch, what each filter keeps, Live's window and each task's age in it, Orbital's rings, Prove among them, spokes, agent dots and fix arcs with its landed spoke, its spokes by start time in Live, fading, and the Landed card any tab's summary of earlier work opens, Metro's map of stations, Prove among them, lines, branches and capacity chips, its lines by last activity in Live, fading, over a landed earlier stub, Trace's gates by landing, the sentence on why merges are held and its span waterfall, its keys 1/2/3, j/k and enter, the selection it shares with the task list and the conversation, the state kept across Snapshots, the empty state, the drawing dimmed while the link is down, and working the same read-only.
 covers:
   - web/src/view/flow/filters.ts
   - web/src/view/flow/words.ts
@@ -152,15 +152,17 @@ the `items` `j`/`k` step through, the spokes' ids clockwise from the top. `drawF
 
 - **The core** reads `Plan` and the count of Work tasks the filter keeps, `3 tasks` (`count`):
   the spokes before any fold, so under All the review tasks kept are not counted.
-- **Rings**: Code, Verify, Lenses and Merge pass, at fixed radii outward. Hidden scenarios and
-  Prove, in the mockup, wait for the features they draw.
+- **Rings**: Code, Verify, Lenses, Prove and Merge pass, at fixed, evenly spaced radii outward
+  (0.3 to 0.9 of the unit), Prove always drawn, empty for a review with no provers. Hidden
+  scenarios, in the mockup, wait for the feature they draw.
 - **Spokes**: one per Work task the filter keeps (fixes included, review tasks drawing none),
   in Session evenly around in task order (`placeAround`), labelled `#7 token bucket`, a fix (`fixes` set, or filed from a
   finding) noted `fix` under its label. A spoke reaches the ring of the stage its task reached,
   by the rule Metro places its lines by (`placeTask` in `web/src/view/flow/stages.ts`, which both
   share): a queued task reaches no ring yet, ending at the core; running, Code; verifying, or
-  waiting to merge, Verify; landed with lenses running or waiting, Lenses; at or past its merge
-  pass, or landed, Merge pass. A spoke is marked failed at whichever ring its task failed, by
+  waiting to merge, Verify; landed with lenses running or waiting, Lenses; landed with a prover
+  running or waiting and no merge pass started, Prove; at or past its merge pass, or landed,
+  Merge pass. A spoke is marked failed at whichever ring its task failed, by
   the same rule (Metro's [table](#metro)): Code or Verify for a failed, given-up, unverified or
   cancelled task, Lenses for a landed task with a lens failed and no findings, Merge pass for one
   whose merge pass failed; a landed one is marked landed.
@@ -183,8 +185,9 @@ the `items` `j`/`k` step through, the spokes' ids clockwise from the top. `drawF
   its node rather than out on the empty guide; a full-length spoke's sit on their rings. A
   spoke's group is drawn at its fade's opacity.
 - **Agents**: a dot per running agent, labelled with its id, on the spoke of the task it works on
-  at the ring that task reached, or, for a lens or merge pass agent, on the spoke of the task it
-  reviews at Lenses or Merge pass.
+  at the ring that task reached, or, for a lens, prover or merge pass agent, on the spoke of the
+  task it reviews at Lenses, Prove or Merge pass; a prover (origin `prove`) is never drawn at
+  Lenses.
 - **Arcs**: a fix filed from a reviewed task's finding (`findIndexedFiledFrom`) draws an arc from
   that task's spoke at Merge pass to its own at Code, carrying the fix's task id (`fix`). A fix
   whose reviewed task the filter drops has no arc.
@@ -220,7 +223,7 @@ are drawn comes from the same module, `placeSpokeLabel(spoke, scale)`: the label
 its guide, its text's baseline 4px under it and its note's 18px, and its anchor, so the drawing and
 the boxes the fit estimates can't drift apart. The
 rings are dashed circles in their role colours (`--role-2` Code, `--role-3` Verify, `--role-4`
-Lenses, `--role-1` Merge pass), drawn strongly enough to read at a glance. Every ring's label sits
+Lenses, `--role-5` Prove, `--role-1` Merge pass), drawn strongly enough to read at a glance. Every ring's label sits
 along its ring, centred at the same angle, the model's `ringLabelAngle`: the middle of the widest
 angular gap clear of every spoke, by 8° (`SPOKE_MARGIN`) either side, and of every fix arc, the
 shorter way between its ends (`findClearAngle` in `web/src/view/flow/orbital.ts`, 0° at the top,
@@ -262,8 +265,8 @@ if there is one. It places every mark by its station's column, the notes and chi
 drawing repeats no column of its own. `drawFlow` in `web/src/state/flow-view.ts` builds it for the drawing area, and `orderFlow`
 reads that map's `items` for `j`/`k`.
 
-- **Stations**: Draft, Code, Checks, Land, Lenses, Merge pass and Done, a column each. Hidden
-  scenarios and Prove, in the mockup, wait for the features they draw.
+- **Stations**: Draft, Code, Checks, Land, Lenses, Prove, Merge pass and Done, a column each,
+  Prove always drawn. Hidden scenarios, in the mockup, wait for the feature they draw.
 - **Lines**: one per Work task the filter keeps (fixes included, review tasks drawing none). In
   Session, in task order, as the task list orders them, so a fix comes after the task it fixes;
   at most the latest 30 (`MAX_METRO_LINES`), as Trace keeps its latest 30. In Live, the tasks that landed before the window (`listHistory`) leave their
@@ -291,6 +294,7 @@ reads that map's `items` for `j`/`k`.
   | failed, gave up, unverified or cancelled | failed, a red `!` at Code if it ended before `verify_started_at`, else at Checks, its `reason` under it |
   | completed and waiting to merge | held at Land |
   | landed with lenses running or waiting | at Lenses, here now |
+  | landed with its lenses ended, a prover running or waiting and its merge pass not started (none, or queued) | at Prove, here now |
   | landed with a lens failed, none running or waiting, no findings and no merge pass | failed at Lenses, the failed lens task's `reason` under it, else `lens failed` |
   | landed with its merge pass failed | failed at Merge pass, the merge pass task's `reason` under it, else `merge pass failed` |
   | landed with findings and its merge pass not done, queued or not, even with a lens failed | at Merge pass, here now |
@@ -354,8 +358,10 @@ same order from the Trace last drawn, as its `items` read no clock.
   first (by `ended_at`, a later task first without one), with its id and its commit's first seven
   characters, then a cell per gate: Checks, passed, failed, running or pending by the task's
   status; F, B, T, L, S and P, each lens's square of its [lens strip](task-list.md), clean, finding,
-  blocking, running, waiting or failed, or none when that lens didn't review it; and Merge, the
-  merge pass's, passed once done. The mockup's Scen. and Prove columns wait for their features.
+  blocking, running, waiting or failed, or none when that lens didn't review it; Prove, the
+  provers' square, passed once done, or `Provers: none` when no prover reviewed it; and Merge, the
+  merge pass's, passed once done, or `Merge pass: none`. The mockup's Scen. column waits for its
+  feature.
   While Live, the card lists only the landings inside the window (`windowGates`: those whose work
   isn't history), with a `Show all` button under the list switching to every landing, and `Show
   window` back; the choice resets when the window switch changes. Session lists every landing.
@@ -368,7 +374,8 @@ same order from the Trace last drawn, as its `items` read no clock.
   span, from `started_at` to `ended_at`, or to now while it runs, with its `verify` span under it
   when `verify_started_at` is set; then, when its review tasks started, a `review of #7` group,
   from their earliest start to their latest end, or to now while one runs, noted `6 lenses · 2
-  findings`, each lens task under it labelled by its role and the merge pass as `merge pass`, each
+  findings`, counting neither the provers nor the merge pass as lenses, each lens task and prover
+  under it labelled by its role (`prover`) and the merge pass as `merge pass`, each
   noted with its findings, `F1 blocking`; a review group always comes right after its task's. A fix, being a Work task, is a group of its own, noted
   `fix of #7`. Each span carries its task's total tokens, a review's the sum of its tasks'. Each group first shows as its task's age says (`showByAge`): open while in
   flight, collapsed once it landed, recent or history; a click on its caret records the user's
@@ -396,7 +403,7 @@ same order from the Trace last drawn, as its `items` read no clock.
   `landed`, first in the `items`, and selecting it opens the Landed card listing those tasks, as
   Orbital's landed spoke does; a failed task keeps its own group however long ago it ended.
   Session keeps every task's groups.
-  The prover and hidden-scenario spans and the ETA chips wait for their features.
+  The hidden-scenario spans and the ETA chips wait for their features.
 
 `TraceDrawing` in `web/src/ui/flow/TraceDrawing.tsx` draws the Gates card, a grid of coloured
 cells with its legend, each cell's tooltip naming its gate and look (`Security: blocking`), the

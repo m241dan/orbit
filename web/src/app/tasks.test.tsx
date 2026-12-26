@@ -791,6 +791,63 @@ test("a review with no findings and no merge pass shows no count, no fixes and n
   expect(strip.textContent).toBe("F");
 });
 
+const PROVING = [
+  REVIEWED[0] as TaskState,
+  makeLensOf7("r3", "bugs-reviewer", "completed", [
+    {
+      id: "F1",
+      title: "Off by one",
+      lens: "bugs-reviewer",
+      outcome: "filed",
+      task: "14",
+      proof: "proven",
+    },
+    {
+      id: "F2",
+      title: "Refill edge",
+      lens: "bugs-reviewer",
+      outcome: "filed",
+      task: "15",
+      proof: "unproven",
+    },
+    {
+      id: "F3",
+      title: "Naming",
+      lens: "bugs-reviewer",
+      outcome: "filed",
+      task: "16",
+      proof: "pending",
+    },
+  ]),
+  task("p1", "Prove the findings", "running", {
+    origin: "prove",
+    queued_as: "review",
+    reviewed: ["7"],
+    task: { prompt: "Prove the findings", role: "prover" },
+  }),
+];
+
+test("a review with a running prover shows its proof counts and a running P square before M", () => {
+  viewing(PROVING);
+
+  expect(listSquares("7")).toEqual(["Bugs: findings, 1 proven, 1 unproven", "Provers: running"]);
+  expect(row("7").querySelector(".review-strip .lens.run")?.textContent).toBe("P");
+  expect(row("7").querySelectorAll(".review-strip .lens-arrow")).toHaveLength(1);
+});
+
+test("the Reviews tab shows each finding's proof beside its outcome, and the prover among its tasks", () => {
+  viewing(PROVING);
+
+  fireEvent.click(findPanelTab("Reviews 1"));
+  const card = within(taskList() as HTMLElement).getByRole("group");
+  expect([...card.querySelectorAll(".finding .fmeta")].map((each) => each.textContent)).toEqual([
+    "bugs · filed as #14 · proven",
+    "bugs · filed as #15 · unproven",
+    "bugs · filed as #16 · proving",
+  ]);
+  expect(card.querySelector(".card-head .sub")?.textContent).toBe("provers running");
+});
+
 test("a reviewed row is drawn again when its strip changes, and not when another task does", () => {
   const socket = viewing(REVIEWED);
   const completedIcons = () =>

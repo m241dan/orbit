@@ -50,6 +50,7 @@ test("the station heads read Draft to Done", () => {
     "Checks",
     "Land",
     "Lenses",
+    "Prove",
     "Merge pass",
     "Done",
   ]);

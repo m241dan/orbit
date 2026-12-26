@@ -34,6 +34,7 @@ const RING_COLOURS: Readonly<Record<OrbitalRing, string>> = {
   code: "var(--role-2)",
   verify: "var(--role-3)",
   lenses: "var(--role-4)",
+  prove: "var(--role-5)",
   merge: "var(--role-1)",
 };
 

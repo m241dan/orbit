@@ -60,7 +60,7 @@ test("the gates show a row per landed task with its short commit and coloured ce
   );
   expect(
     [...container.querySelectorAll(".trace-gates thead th")].map((th) => th.textContent),
-  ).toEqual(["", "", "Checks", "F", "B", "T", "L", "S", "P", "Merge"]);
+  ).toEqual(["", "", "Checks", "F", "B", "T", "L", "S", "P", "Prove", "Merge"]);
 });
 
 test("the Why card shows only while merges are held", () => {

@@ -1,5 +1,5 @@
 import type { TaskState } from "../../protocol";
-import { NOTHING_HELD, review } from "../../testing/flow";
+import { makeProver, NOTHING_HELD, review } from "../../testing/flow";
 import { buildReviewIndex } from "../lensStrip";
 import type { TaskStatus } from "../tasks";
 import { type FlowContext, type FlowFilter, selectFlowTasks } from "./filters";
@@ -36,6 +36,18 @@ function buildLensFailedWithFindings(...rest: TaskState[]): TaskState[] {
         { id: "F2", lens: "fit", title: "Stray helper" },
       ],
     }),
+    ...rest,
+  ];
+}
+
+function buildProving(status: TaskStatus, ...rest: TaskState[]): TaskState[] {
+  return [
+    task("1", "completed"),
+    review("2", "1", "bugs-reviewer", "completed", {
+      findings: [{ id: "F1", lens: "bugs", title: "Off by one", proof: "pending" }],
+    }),
+    makeProver("3", "1", "completed"),
+    makeProver("4", "1", status),
     ...rest,
   ];
 }
@@ -112,7 +124,7 @@ test.each<[string, TaskState[], FlowContext, object]>([
     "a landed task with no review reaches Done",
     [task("1", "completed")],
     NOTHING_HELD,
-    { station: "done", reach: "passed", reason: null, column: 6 },
+    { station: "done", reach: "passed", reason: null, column: 7 },
   ],
   [
     "a landed task with running lenses is at Lenses",
@@ -130,7 +142,7 @@ test.each<[string, TaskState[], FlowContext, object]>([
     "a landed task whose clean review ended reaches Done",
     [task("1", "completed"), review("2", "1", "bugs-reviewer", "completed")],
     NOTHING_HELD,
-    { station: "done", reach: "passed", reason: null, column: 6 },
+    { station: "done", reach: "passed", reason: null, column: 7 },
   ],
   [
     "a landed task whose findings wait for a merge pass is at Merge pass",
@@ -141,7 +153,7 @@ test.each<[string, TaskState[], FlowContext, object]>([
       }),
     ],
     NOTHING_HELD,
-    { station: "merge", reach: "here", reason: null, column: 5 },
+    { station: "merge", reach: "here", reason: null, column: 6 },
   ],
   [
     "a landed task whose merge pass runs is at Merge pass",
@@ -151,7 +163,7 @@ test.each<[string, TaskState[], FlowContext, object]>([
       review("3", "1", "merger", "running", { origin: "merge-pass" }),
     ],
     NOTHING_HELD,
-    { station: "merge", reach: "here", reason: null, column: 5 },
+    { station: "merge", reach: "here", reason: null, column: 6 },
   ],
   [
     "a landed task whose merge pass is done reaches Done",
@@ -161,7 +173,7 @@ test.each<[string, TaskState[], FlowContext, object]>([
       review("3", "1", "merger", "completed", { origin: "merge-pass" }),
     ],
     NOTHING_HELD,
-    { station: "done", reach: "passed", reason: null, column: 6 },
+    { station: "done", reach: "passed", reason: null, column: 7 },
   ],
   [
     "a landed task whose merge pass erred fails at Merge pass with its reason",
@@ -171,7 +183,7 @@ test.each<[string, TaskState[], FlowContext, object]>([
       review("3", "1", "merger", "error", { origin: "merge-pass", reason: "rebase failed" }),
     ],
     NOTHING_HELD,
-    { station: "merge", reach: "failed", reason: "rebase failed", column: 5 },
+    { station: "merge", reach: "failed", reason: "rebase failed", column: 6 },
   ],
   [
     "a landed task whose merge pass was cancelled fails at Merge pass, saying so",
@@ -181,7 +193,7 @@ test.each<[string, TaskState[], FlowContext, object]>([
       review("3", "1", "merger", "cancelled", { origin: "merge-pass" }),
     ],
     NOTHING_HELD,
-    { station: "merge", reach: "failed", reason: "merge pass failed", column: 5 },
+    { station: "merge", reach: "failed", reason: "merge pass failed", column: 6 },
   ],
   [
     "a landed task with a failed lens and the rest clean fails at Lenses with its reason",
@@ -214,19 +226,19 @@ test.each<[string, TaskState[], FlowContext, object]>([
     "a landed task with a failed lens and findings waiting for a merge pass is at Merge pass",
     buildLensFailedWithFindings(),
     NOTHING_HELD,
-    { station: "merge", reach: "here", reason: null, column: 5 },
+    { station: "merge", reach: "here", reason: null, column: 6 },
   ],
   [
     "a landed task with a failed lens whose merge pass runs is at Merge pass",
     buildLensFailedWithFindings(review("4", "1", "merger", "running", { origin: "merge-pass" })),
     NOTHING_HELD,
-    { station: "merge", reach: "here", reason: null, column: 5 },
+    { station: "merge", reach: "here", reason: null, column: 6 },
   ],
   [
     "a landed task with a failed lens whose merge pass is done reaches Done",
     buildLensFailedWithFindings(review("4", "1", "merger", "completed", { origin: "merge-pass" })),
     NOTHING_HELD,
-    { station: "done", reach: "passed", reason: null, column: 6 },
+    { station: "done", reach: "passed", reason: null, column: 7 },
   ],
   [
     "a landed task with a failed lens whose merge pass erred fails at Merge pass",
@@ -234,7 +246,43 @@ test.each<[string, TaskState[], FlowContext, object]>([
       review("4", "1", "merger", "error", { origin: "merge-pass", reason: "rebase failed" }),
     ),
     NOTHING_HELD,
-    { station: "merge", reach: "failed", reason: "rebase failed", column: 5 },
+    { station: "merge", reach: "failed", reason: "rebase failed", column: 6 },
+  ],
+  [
+    "a landed task whose prover runs is at Prove",
+    buildProving("running"),
+    NOTHING_HELD,
+    { station: "prove", reach: "here", reason: null, column: 5 },
+  ],
+  [
+    "a landed task whose prover waits is at Prove",
+    buildProving("pending"),
+    NOTHING_HELD,
+    { station: "prove", reach: "here", reason: null, column: 5 },
+  ],
+  [
+    "a landed task whose prover runs with its merge pass still waiting is at Prove",
+    buildProving("running", review("5", "1", "merger", "pending", { origin: "merge-pass" })),
+    NOTHING_HELD,
+    { station: "prove", reach: "here", reason: null, column: 5 },
+  ],
+  [
+    "a landed task whose provers are done and merge pass runs is at Merge pass",
+    buildProving("completed", review("5", "1", "merger", "running", { origin: "merge-pass" })),
+    NOTHING_HELD,
+    { station: "merge", reach: "here", reason: null, column: 6 },
+  ],
+  [
+    "a landed task whose prover runs after its merge pass started is at Merge pass",
+    buildProving("running", review("5", "1", "merger", "running", { origin: "merge-pass" })),
+    NOTHING_HELD,
+    { station: "merge", reach: "here", reason: null, column: 6 },
+  ],
+  [
+    "a landed task whose provers are done and merge pass is done reaches Done",
+    buildProving("completed", review("5", "1", "merger", "completed", { origin: "merge-pass" })),
+    NOTHING_HELD,
+    { station: "done", reach: "passed", reason: null, column: 7 },
   ],
 ])("%s", (_name, tasks, context, expected) => {
   expect(findPlace(tasks, "1", context)).toEqual(expected);
@@ -323,7 +371,7 @@ test("a fix filed from task 7's finding branches from 7's Merge pass, labelled w
   expect(findLine(REVIEWED, "14").branch).toEqual({
     from: "7",
     row: 0,
-    column: 5,
+    column: 6,
     label: "fix F1",
     lane: 1,
   });
@@ -612,7 +660,7 @@ test("items list the lines' ids top to bottom, each line's row its place", () =>
 
   expect(metro.items).toEqual(["7", "8", "14", "15"]);
   expect(metro.lines.map((line) => line.row)).toEqual([0, 1, 2, 3]);
-  expect(metro).toMatchObject({ columns: 7, rows: 4 });
+  expect(metro).toMatchObject({ columns: 8, rows: 4 });
 });
 
 test("with no more lines than the limit nothing is left out", () => {

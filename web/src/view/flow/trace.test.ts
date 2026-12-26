@@ -1,5 +1,5 @@
 import type { TaskState } from "../../protocol";
-import { NOTHING_HELD, review } from "../../testing/flow";
+import { makeProver, NOTHING_HELD, review } from "../../testing/flow";
 import { buildReviewIndex } from "../lensStrip";
 import type { TaskStatus } from "../tasks";
 import { type FlowContext, type FlowFilter, selectFlowTasks } from "./filters";
@@ -102,16 +102,22 @@ test("a security lens with a blocking filed finding makes S blocking, the merge 
     "clean",
     "blocking",
     "clean",
+    "none",
     "running",
   ]);
 });
 
-test("an unreviewed landed task's lenses and merge show none", () => {
+test("an unreviewed landed task's lenses, provers and merge show none", () => {
   const cells = trace([makeLanded("1", 0, 1)]).gates[0]?.cells ?? [];
 
-  expect(cells.slice(1).map((cell) => cell.look)).toEqual(Array(7).fill("none"));
-  expect(cells[5]?.label).toBe("Security: none");
-  expect(cells[7]?.label).toBe("Merge pass: none");
+  const labels = cells.map((cell) => cell.label);
+
+  expect(cells.slice(1).map((cell) => cell.look)).toEqual(Array(8).fill("none"));
+  expect([labels[5], labels[7], labels[8]]).toEqual([
+    "Security: none",
+    "Provers: none",
+    "Merge pass: none",
+  ]);
 });
 
 test("a merge pass done reads passed", () => {
@@ -120,7 +126,32 @@ test("a merge pass done reads passed", () => {
     review("8", "7", "merge", "completed", { origin: "merge-pass" }),
   ];
 
-  expect(trace(tasks).gates[0]?.cells[7]).toEqual({ look: "passed", label: "Merge pass: done" });
+  expect(trace(tasks).gates[0]?.cells[8]).toEqual({ look: "passed", label: "Merge pass: done" });
+});
+
+test.each<[string, TaskStatus, string, string]>([
+  ["a running prover reads running", "running", "running", "Provers: running"],
+  ["provers done read passed", "completed", "passed", "Provers: done"],
+])("%s at the prove gate", (_name, status, look, label) => {
+  const tasks = [
+    makeLanded("7", 0, 1),
+    makeProver("8", "7", "completed"),
+    makeProver("9", "7", status),
+  ];
+
+  expect(trace(tasks).gates[0]?.cells[7]).toEqual({ look, label });
+});
+
+test("a review with six lenses and two provers counts six lenses", () => {
+  const tasks = [
+    ...REVIEWED,
+    makeProver("40", "7", "completed", { started_at: writeTime(31), ended_at: writeTime(33) }),
+    makeProver("41", "7", "running", { started_at: writeTime(32) }),
+  ];
+  const group = findGroup(tasks, "review-7");
+
+  expect(group.head.note).toBe("6 lenses · 1 finding");
+  expect(group.children.slice(-2).map((child) => child.label)).toEqual(["prover", "prover"]);
 });
 
 test("no hold gives no sentence", () => {

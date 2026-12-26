@@ -2,6 +2,7 @@ import type { TaskState } from "../../protocol";
 import {
   buildIndexedStrip,
   findIndexedFiledFrom,
+  isProver,
   MERGE_PASS_ORIGIN,
   type ReviewIndex,
 } from "../lensStrip";
@@ -23,7 +24,7 @@ import {
 } from "./window";
 import { wordFlowItem, wordLandedEarlier } from "./words";
 
-export type OrbitalRing = "code" | "verify" | "lenses" | "merge";
+export type OrbitalRing = "code" | "verify" | "lenses" | "prove" | "merge";
 
 export const ORBITAL_RINGS: readonly {
   readonly ring: OrbitalRing;
@@ -31,8 +32,9 @@ export const ORBITAL_RINGS: readonly {
   readonly radius: number;
 }[] = [
   { ring: "code", label: "Code", radius: 0.3 },
-  { ring: "verify", label: "Verify", radius: 0.5 },
-  { ring: "lenses", label: "Lenses", radius: 0.7 },
+  { ring: "verify", label: "Verify", radius: 0.45 },
+  { ring: "lenses", label: "Lenses", radius: 0.6 },
+  { ring: "prove", label: "Prove", radius: 0.75 },
   { ring: "merge", label: "Merge pass", radius: 0.9 },
 ];
 
@@ -238,6 +240,7 @@ const STATION_RINGS: Readonly<Record<FlowStation, OrbitalRing | null>> = {
   checks: "verify",
   land: "verify",
   lenses: "lenses",
+  prove: "prove",
   merge: "merge",
   done: "merge",
 };
@@ -439,6 +442,13 @@ export function listPasses(spoke: OrbitalSpoke): OrbitalPass[] {
   }));
 }
 
+function findReviewRing(task: TaskState): OrbitalRing {
+  if (task.origin === MERGE_PASS_ORIGIN) {
+    return "merge";
+  }
+  return isProver(task) ? "prove" : "lenses";
+}
+
 function placeAgent(
   task: TaskState,
   spokeOf: SpokeOf,
@@ -451,7 +461,7 @@ function placeAgent(
   if (reviewed === undefined) {
     return null;
   }
-  return { spoke: reviewed, ring: task.origin === MERGE_PASS_ORIGIN ? "merge" : "lenses" };
+  return { spoke: reviewed, ring: findReviewRing(task) };
 }
 
 function buildAgents(

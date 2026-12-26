@@ -1,8 +1,16 @@
 import type { TaskState } from "../../protocol";
-import { FAIL_LOOK_STATUSES, type LensLook, type LensStrip } from "../lensStrip";
+import { FAIL_LOOK_STATUSES, type LensLook, type LensSquare, type LensStrip } from "../lensStrip";
 import { findStatus, isWaitingToMerge } from "../tasks";
 
-export type FlowStation = "draft" | "code" | "checks" | "land" | "lenses" | "merge" | "done";
+export type FlowStation =
+  | "draft"
+  | "code"
+  | "checks"
+  | "land"
+  | "lenses"
+  | "prove"
+  | "merge"
+  | "done";
 
 export type FlowReach = "passed" | "here" | "failed" | "held";
 
@@ -40,9 +48,20 @@ function placeUnmerged(strip: LensStrip): FlowPlace {
     : DONE;
 }
 
+function isUnderway(square: LensSquare | null): boolean {
+  return square?.look === "run" || square?.look === "wait";
+}
+
+function isProving(strip: LensStrip): boolean {
+  return isUnderway(strip.provers) && (strip.merge === null || strip.merge.look === "wait");
+}
+
 function placeReviewed(strip: LensStrip): FlowPlace {
-  if (strip.squares.some((square) => square.look === "run" || square.look === "wait")) {
+  if (strip.squares.some(isUnderway)) {
     return { station: "lenses", reach: "here" };
+  }
+  if (isProving(strip)) {
+    return { station: "prove", reach: "here" };
   }
   return strip.merge === null ? placeUnmerged(strip) : MERGE_PLACES[strip.merge.look];
 }

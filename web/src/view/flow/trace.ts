@@ -3,8 +3,10 @@ import { clockTime, findOffset, findUtc, localTime } from "../clock";
 import {
   buildIndexedStrip,
   FAIL_LOOK_STATUSES,
+  isProver,
   LENSES,
   type LensLook,
+  type LensSquare,
   type LensStrip,
   listIds,
   MERGE_PASS_ORIGIN,
@@ -61,6 +63,7 @@ export interface GateRow {
 export const GATE_COLUMNS: readonly string[] = [
   "Checks",
   ...LENSES.map(({ letter }) => letter),
+  "Prove",
   "Merge",
 ];
 
@@ -187,11 +190,10 @@ function buildLensCells(strip: LensStrip | null): GateCell[] {
   });
 }
 
-function buildMergeCell(strip: LensStrip | null): GateCell {
-  const merge = strip?.merge ?? null;
-  return merge === null
-    ? { look: "none", label: "Merge pass: none" }
-    : { look: MERGE_GATES[merge.look], label: merge.label };
+function buildStepCell(square: LensSquare | null, none: string): GateCell {
+  return square === null
+    ? { look: "none", label: none }
+    : { look: MERGE_GATES[square.look], label: square.label };
 }
 
 function buildGateRow(task: TaskState, commit: string, index: ReviewIndex): GateRow {
@@ -203,7 +205,8 @@ function buildGateRow(task: TaskState, commit: string, index: ReviewIndex): Gate
     cells: [
       { look: checks, label: `Checks: ${checks}` },
       ...buildLensCells(strip),
-      buildMergeCell(strip),
+      buildStepCell(strip?.provers ?? null, "Provers: none"),
+      buildStepCell(strip?.merge ?? null, "Merge pass: none"),
     ],
   };
 }
@@ -280,7 +283,9 @@ function buildReviewChild(review: TaskState, context: SpanContext): TraceSpan {
 }
 
 function wordReviewNote(reviews: readonly TaskState[]): string {
-  const lenses = reviews.filter((review) => review.origin !== MERGE_PASS_ORIGIN).length;
+  const lenses = reviews.filter(
+    (review) => review.origin !== MERGE_PASS_ORIGIN && !isProver(review),
+  ).length;
   const findings = reviews.flatMap((review) => review.findings ?? []).length;
   const counted = countNoun(lenses, "lens", "lenses");
   return findings === 0 ? counted : `${counted} · ${countNoun(findings, "finding")}`;

@@ -3,6 +3,7 @@ import {
   buildLensStrip,
   FAIL_LOOK_STATUSES,
   groupByKey,
+  isProver,
   LENSES,
   type LensStrip,
   listIds,
@@ -59,6 +60,8 @@ export function countReviewGroups(tasks: readonly TaskState[]): number {
 
 const MERGE_PASS_TITLE = "Merge pass";
 
+const PROVER_TITLE = "prover";
+
 const LENS_NAMES: ReadonlyMap<string, string> = new Map(
   LENSES.map(({ role, name }) => [role, name] as const),
 );
@@ -66,6 +69,9 @@ const LENS_NAMES: ReadonlyMap<string, string> = new Map(
 function retitleReviewRow({ task, row, lane }: ListedRow): TaskRow {
   if (isMergePass(task)) {
     return { ...row, title: MERGE_PASS_TITLE };
+  }
+  if (isProver(task)) {
+    return { ...row, title: PROVER_TITLE, tag: tagLane(lane) };
   }
   const lens = LENS_NAMES.get(findRole(task));
   return lens === undefined ? row : { ...row, title: lens, tag: tagLane(lane) };
@@ -199,6 +205,8 @@ function isMergePass(task: TaskState): boolean {
   return task.origin === MERGE_PASS_ORIGIN;
 }
 
+const PROVERS_RUNNING = "provers running";
+
 function isClean(task: TaskState): boolean {
   return findStatus(task) === "completed" && (task.findings ?? []).length === 0;
 }
@@ -211,11 +219,18 @@ function wordMergePass(task: TaskState | undefined): string | null {
   return status === "completed" ? "merge pass done" : null;
 }
 
+function isActive(task: TaskState): boolean {
+  return ACTIVE_STATUSES.has(findStatus(task));
+}
+
 function wordReviewedState(group: ReviewGroup): string {
-  const lenses = group.tasks.filter((task) => !isMergePass(task));
-  const running = lenses.filter((task) => ACTIVE_STATUSES.has(findStatus(task))).length;
+  const lenses = group.tasks.filter((task) => !isMergePass(task) && !isProver(task));
+  const running = lenses.filter(isActive).length;
   if (running > 0) {
     return `${running} of ${lenses.length} running`;
+  }
+  if (group.tasks.some((task) => isProver(task) && isActive(task))) {
+    return PROVERS_RUNNING;
   }
   const merge = group.tasks.findLast(isMergePass);
   const mergeWords = wordMergePass(merge);
@@ -253,6 +268,7 @@ export interface GroupFinding {
   readonly blocking: boolean;
   readonly lens: string;
   readonly outcome: string;
+  readonly proof: string;
 }
 
 const OUTCOME_WORDS: ReadonlyMap<string, (finding: FindingState) => string> = new Map([
@@ -270,6 +286,18 @@ function wordOutcome(finding: FindingState): string {
   return OUTCOME_WORDS.get(outcome)?.(finding) ?? outcome;
 }
 
+const PROOF_WORDS: ReadonlyMap<string, string> = new Map([
+  ["proven", "proven"],
+  ["unproven", "unproven"],
+  ["pending", "proving"],
+  ["not_applicable", "not proved"],
+]);
+
+function wordProof(finding: FindingState): string {
+  const proof = finding.proof ?? "";
+  return PROOF_WORDS.get(proof) ?? proof;
+}
+
 function showFinding(finding: FindingState): GroupFinding {
   return {
     id: finding.id,
@@ -277,6 +305,7 @@ function showFinding(finding: FindingState): GroupFinding {
     blocking: finding.blocking === true,
     lens: finding.lens.replace(/-reviewer$/, ""),
     outcome: wordOutcome(finding),
+    proof: wordProof(finding),
   };
 }
 
@@ -285,4 +314,9 @@ export function listGroupFindings(group: ReviewGroup): GroupFinding[] {
     .flatMap((task) => task.findings ?? [])
     .toSorted((first, second) => first.id.localeCompare(second.id, "en", { numeric: true }))
     .map(showFinding);
+}
+
+export function wordFindingMeta(finding: GroupFinding): string {
+  const words = [finding.lens, finding.outcome, ...(finding.proof === "" ? [] : [finding.proof])];
+  return words.join(" · ");
 }

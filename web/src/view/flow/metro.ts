@@ -34,6 +34,7 @@ export const METRO_STATIONS: readonly { readonly station: MetroStation; readonly
     { station: "checks", label: "Checks" },
     { station: "land", label: "Land" },
     { station: "lenses", label: "Lenses" },
+    { station: "prove", label: "Prove" },
     { station: "merge", label: "Merge pass" },
     { station: "done", label: "Done" },
   ];

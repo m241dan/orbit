@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's task list
-description: The sidebar's task list in the web app, on the Work and Reviews tabs, Reviews grouped by the tasks reviewed with their findings and outcomes, else by origin, each group flat with a divider between, its rows folded under a disclosure until the highlight enters it, lens tasks titled by their lens, the tab counting reviews, the pipeline row counting Work's tasks by stage, a card of rows by task id with status icons, role tags and fix tasks on a tree line, an Accept button on drafts, the details line, a reviewed task's lens strip, a landed task's commit, a filed fix's review, the New task row, the session's spend in the panel header, the merge holds in its title, following the running task, holding and letting go, accepting, removing and editing tasks by key, a click on a row or its menu, narrowing to a lane, the "why it ended" modal, and hiding the sidebar with ctrl+b.
+description: The sidebar's task list in the web app, on the Work and Reviews tabs, Reviews grouped by the tasks reviewed with their findings and outcomes, else by origin, each group flat with a divider between, its rows folded under a disclosure until the highlight enters it, lens tasks titled by their lens, each finding's proof state, the tab counting reviews, the pipeline row counting Work's tasks by stage, a card of rows by task id with status icons, role tags and fix tasks on a tree line, an Accept button on drafts, the details line, a reviewed task's lens strip with its provers square, a landed task's commit, a filed fix's review, the New task row, the session's spend in the panel header, the merge holds in its title, following the running task, holding and letting go, accepting, removing and editing tasks by key, a click on a row or its menu, narrowing to a lane, the "why it ended" modal, and hiding the sidebar with ctrl+b.
 covers:
   - web/src/view/tasks.ts
   - web/src/view/taskTabs.ts
@@ -85,7 +85,8 @@ muted beside it (`wordReviewGroup`):
 - A reviewed group's title is `Review of #7`, with the reviewed task's short commit faint beside
   it when it reviewed one task that landed (`8e41c2a`, from the session's tasks), or
   `Review of #6, #7` for several. Its state reads `2 of 6 running` while any of its lenses runs
-  or verifies, counting its lens tasks; else `merge pass running` while its merge pass runs;
+  or verifies, counting its lens tasks, never its provers; else `provers running` while any of
+  its provers runs or verifies; else `merge pass running` while its merge pass runs;
   `merge pass done` once that completed; `clean · no merge pass` when every lens completed with
   no finding and there's no merge pass; and otherwise as a group by origin reads, `failed` when a
   lens or its merge pass failed and nothing runs.
@@ -100,7 +101,10 @@ built from the group's own tasks for its first reviewed task, with no border or 
 its own there, then its findings
 (`listGroupFindings`): every finding its review tasks reported, by id (`F2` before `F10`), each
 with its id, its title, a `blocking` tag in red (`.sev-block`) when it's blocking, and a muted
-line of its lens in words and its outcome, `security · filed as #14`. The outcomes read
+line of its lens in words, its outcome and its proof state when it has one, `security · filed as
+#14 · proven` (`wordFindingMeta`). The proof states read `proven`, `unproven`, `proving` (pending)
+and `not proved` (not applicable), nothing for a finding with none, and a state orbit adds later as
+itself. The outcomes read
 `filed as #14`, `merged into #15`, `dismissed: <reason>` (`dismissed` with none), `undecided`
 (also when a finding names none), `unanswered`, `fixed` and `given up`, and an outcome orbit adds
 later as itself. The findings are no list items, so the group's rows stay its only ones. Then
@@ -121,7 +125,8 @@ fix indents under the task it fixes only when that task is in its group.
 A lens task's row is titled by its lens, by its role (`bugs-reviewer` as `Bugs`, from `LENSES` in
 `web/src/view/lensStrip.ts`), rather than its prompt's `Review 3c19f0e` on every lens, and its tag
 drops the role the title names, keeping its lane (`review`), or showing no tag for none; a merge
-pass's row is titled `Merge pass`; every other row, a fix among them, keeps its prompt's title
+pass's row is titled `Merge pass`, and a prover's (origin `prove`) `prover`, keeping its lane in
+its tag as a lens's does; every other row, a fix among them, keeps its prompt's title
 and its tag.
 
 The groups sit inside the task list card's region, so its name and keys stay as they are: the
@@ -215,11 +220,17 @@ drawn by `LensStrip` in `web/src/ui/LensStrip.tsx`):
   finding not dismissed, an undecided blocking one included, and is clean (`.lens.ok`) with none
   or only dismissed ones; a lens task that errored, gave up, was cancelled or went unverified has
   failed (`.lens.fail`, outlined in the error colour).
+- Then, when prover tasks (origin `prove`, `PROVE_ORIGIN`) reviewed it, an arrow and a P square
+  over all of them: running while any runs or verifies, waiting while any waits and none runs,
+  and once all have ended failed when the last to end failed, else done (`.lens.ok`). A review
+  with no provers has no P square, and a prover is never a lens.
 - Then, when a merge pass (origin `merge-pass`) reviewed it, an arrow and an M square, by its
   status alone: waiting, running, done (`.lens.ok`) or failed.
 - Each square shows its letter and is named, and titled, by its lens and how it looks
-  (`role="img"`, `Security: blocking`, `Bugs: running`, `Merge pass: done`), so the strip never
-  relies on colour alone.
+  (`role="img"`, `Security: blocking`, `Bugs: running`, `Provers: running`, `Merge pass: done`),
+  so the strip never relies on colour alone. A lens square whose findings have proven or unproven
+  ones names their counts after its look, `Bugs: blocking, 1 proven, 1 unproven`, and either count
+  alone when the other is none.
 - Then the count of findings its review reported, dismissed ones included, in amber
   (`3 findings`, `1 finding`, nothing for none), and the tasks filed for them, each once in the
   findings' order (`→ fixes #14, #15`), the task a finding was merged into among them.

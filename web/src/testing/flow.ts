@@ -25,3 +25,12 @@ export function review(
     ...extra,
   };
 }
+
+export function makeProver(
+  id: string,
+  reviewed: string,
+  status: TaskStatus,
+  extra: Partial<TaskState> = {},
+): TaskState {
+  return review(id, reviewed, "prover", status, { origin: "prove", ...extra });
+}

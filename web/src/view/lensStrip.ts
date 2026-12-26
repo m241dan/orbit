@@ -11,6 +11,7 @@ export interface LensSquare {
 
 export interface LensStrip {
   readonly squares: readonly LensSquare[];
+  readonly provers: LensSquare | null;
   readonly merge: LensSquare | null;
   readonly count: number;
   readonly fixes: readonly string[];
@@ -36,6 +37,11 @@ export const LENSES: readonly {
 ];
 
 export const MERGE_PASS_ORIGIN = "merge-pass";
+
+export const PROVE_ORIGIN = "prove";
+
+const PROVEN = "proven";
+const UNPROVEN = "unproven";
 
 const UNDECIDED = "undecided";
 const DISMISSED = "dismissed";
@@ -100,6 +106,24 @@ function lookMerge(task: TaskState): LensLook {
   return look === "done" ? "ok" : look;
 }
 
+export function isProver(task: TaskState): boolean {
+  return task.origin === PROVE_ORIGIN;
+}
+
+function countProofs(findings: readonly FindingState[], proof: string): string[] {
+  const count = findings.filter((finding) => finding.proof === proof).length;
+  return count === 0 ? [] : [`${count} ${proof}`];
+}
+
+function wordLens(name: string, look: LensLook, findings: readonly FindingState[]): string {
+  const words = [
+    LENS_WORDS[look],
+    ...countProofs(findings, PROVEN),
+    ...countProofs(findings, UNPROVEN),
+  ];
+  return `${name}: ${words.join(", ")}`;
+}
+
 function buildSquares(reviews: readonly TaskState[]): LensSquare[] {
   return LENSES.flatMap(({ role, letter, name }) => {
     const task = reviews.findLast((each) => each.task.role === role);
@@ -107,8 +131,34 @@ function buildSquares(reviews: readonly TaskState[]): LensSquare[] {
       return [];
     }
     const look = lookLens(task);
-    return [{ letter, look, label: `${name}: ${LENS_WORDS[look]}` }];
+    return [{ letter, look, label: wordLens(name, look, listFindings(task)) }];
   });
+}
+
+function findEndedLast(tasks: readonly TaskState[]): TaskState {
+  return tasks.reduce((last, task) =>
+    (task.ended_at ?? "") >= (last.ended_at ?? "") ? task : last,
+  );
+}
+
+function lookProvers(provers: readonly TaskState[]): LensLook {
+  const looks = provers.map(lookMerge);
+  if (looks.includes("run")) {
+    return "run";
+  }
+  if (looks.includes("wait")) {
+    return "wait";
+  }
+  return lookMerge(findEndedLast(provers));
+}
+
+function buildProvers(reviews: readonly TaskState[]): LensSquare | null {
+  const provers = reviews.filter(isProver);
+  if (provers.length === 0) {
+    return null;
+  }
+  const look = lookProvers(provers);
+  return { letter: "P", look, label: `Provers: ${MERGE_WORDS[look]}` };
 }
 
 function buildMerge(reviews: readonly TaskState[]): LensSquare | null {
@@ -168,6 +218,7 @@ export function buildIndexedStrip(taskId: string, index: ReviewIndex): LensStrip
   const squares = buildSquares(reviews);
   return {
     squares,
+    provers: buildProvers(reviews),
     merge: buildMerge(reviews),
     count: findings.length,
     fixes: listOnce(findings.flatMap((finding) => (finding.task ? [finding.task] : []))),
@@ -216,13 +267,17 @@ function isSameSquares(first: readonly LensSquare[], second: readonly LensSquare
   );
 }
 
+function isSameSteps(first: LensStrip, second: LensStrip): boolean {
+  return isSameSquare(first.provers, second.provers) && isSameSquare(first.merge, second.merge);
+}
+
 export function isSameStrip(first: LensStrip | null, second: LensStrip | null): boolean {
   if (first === null || second === null) {
     return first === second;
   }
   return (
     isSameSquares(first.squares, second.squares) &&
-    isSameSquare(first.merge, second.merge) &&
+    isSameSteps(first, second) &&
     first.count === second.count &&
     first.fixes.join(",") === second.fixes.join(",")
   );

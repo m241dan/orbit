@@ -10,18 +10,26 @@ export function LensStrip({ strip }: { readonly strip: Strip }) {
         {strip.squares.map((square) => (
           <Square key={square.letter} square={square} />
         ))}
-        {strip.merge === null ? null : (
-          <>
-            <span className="lens-arrow" aria-hidden="true">
-              →
-            </span>
-            <Square square={strip.merge} />
-          </>
-        )}
+        <Step square={strip.provers} />
+        <Step square={strip.merge} />
       </span>
       {count === "" ? null : <span className="find-count">{count}</span>}
       {fixes === "" ? null : <span>{fixes}</span>}
     </div>
+  );
+}
+
+function Step({ square }: { readonly square: LensSquare | null }) {
+  if (square === null) {
+    return null;
+  }
+  return (
+    <>
+      <span className="lens-arrow" aria-hidden="true">
+        →
+      </span>
+      <Square square={square} />
+    </>
   );
 }
 

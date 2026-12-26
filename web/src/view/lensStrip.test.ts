@@ -57,6 +57,18 @@ function mergePass(id: string, status: TaskStatus, reviewed: readonly string[] =
   };
 }
 
+function makeProver(id: string, status: TaskStatus, endedAt: string | null = null): TaskState {
+  return {
+    id,
+    status,
+    origin: "prove",
+    queued_as: "review",
+    reviewed: ["7"],
+    ...(endedAt === null ? {} : { ended_at: endedAt }),
+    task: { prompt: "Prove the findings", role: "prover" },
+  };
+}
+
 function makeFinding(
   id: string,
   blocking: boolean,
@@ -264,6 +276,7 @@ test("the indexed strip is the strip of only the review tasks whose reviewed hol
   }
   expect(buildIndexedStrip("7", index)).toEqual({
     squares: [{ letter: "B", look: "block", label: "Bugs: blocking" }],
+    provers: null,
     merge: { letter: "M", look: "ok", label: "Merge pass: done" },
     count: 1,
     fixes: ["14"],
@@ -404,4 +417,101 @@ test("strips differing in the fixes alone differ", () => {
   expect(listLooks(undecided)).toBe(listLooks(filed));
   expect(undecided.count).toBe(filed.count);
   expect(isSameStrip(undecided, filed)).toBe(false);
+});
+
+function makeProved(id: string, proof: string | null): FindingState {
+  return { ...makeFinding(id, false, "filed", "14"), ...(proof === null ? {} : { proof }) };
+}
+
+test("a bugs lens with a proven and an unproven finding names both counts", () => {
+  const strip = stripOf7([
+    lens("r1", "bugs-reviewer", "completed", [
+      makeProved("F1", "proven"),
+      makeProved("F2", "unproven"),
+      makeProved("F3", "pending"),
+    ]),
+  ]);
+
+  expect(strip.squares[0]?.label).toBe("Bugs: findings, 1 proven, 1 unproven");
+});
+
+test("a lens whose findings are proven alone names only the proven count", () => {
+  const strip = stripOf7([
+    lens("r1", "bugs-reviewer", "completed", [
+      makeProved("F1", "proven"),
+      makeProved("F2", "proven"),
+    ]),
+  ]);
+
+  expect(strip.squares[0]?.label).toBe("Bugs: findings, 2 proven");
+});
+
+test("a lens whose findings have no proof states is labelled as before, with no provers square", () => {
+  const strip = stripOf7([
+    lens("r1", "bugs-reviewer", "completed", [
+      makeProved("F1", null),
+      makeProved("F2", "not_applicable"),
+    ]),
+  ]);
+
+  expect(strip.squares[0]?.label).toBe("Bugs: findings");
+  expect(strip.provers).toBeNull();
+});
+
+test.each<[string, readonly TaskState[], LensLook, string]>([
+  [
+    "one runs and one waits",
+    [makeProver("p1", "pending"), makeProver("p2", "running")],
+    "run",
+    "Provers: running",
+  ],
+  [
+    "one waits and the other is done",
+    [makeProver("p1", "completed", "2026-12-26T10:00:00Z"), makeProver("p2", "pending")],
+    "wait",
+    "Provers: waiting",
+  ],
+  [
+    "every one is done",
+    [makeProver("p1", "completed", "2026-12-26T10:00:00Z"), makeProver("p2", "completed")],
+    "ok",
+    "Provers: done",
+  ],
+  [
+    "the last to end failed",
+    [
+      makeProver("p1", "error", "2026-12-26T10:05:00Z"),
+      makeProver("p2", "completed", "2026-12-26T10:00:00Z"),
+    ],
+    "fail",
+    "Provers: failed",
+  ],
+  [
+    "an earlier one failed and the last to end is done",
+    [
+      makeProver("p1", "completed", "2026-12-26T10:05:00Z"),
+      makeProver("p2", "error", "2026-12-26T10:00:00Z"),
+    ],
+    "ok",
+    "Provers: done",
+  ],
+])("the provers square when %s", (_name, provers, look, label) => {
+  const strip = stripOf7([lens("r1", "bugs-reviewer"), ...provers]);
+
+  expect(strip.provers).toEqual({ letter: "P", look, label });
+});
+
+test("prover tasks are never lens squares", () => {
+  const strip = stripOf7([lens("r1", "bugs-reviewer"), makeProver("p1", "running")]);
+
+  expect(listLooks(strip)).toBe("B:ok");
+});
+
+test("strips differing in their provers alone differ", () => {
+  const tasks = [lens("r1", "bugs-reviewer"), makeProver("p1", "running")];
+
+  expect(isSameStrip(stripOf7(tasks), stripOf7([tasks[0] as TaskState]))).toBe(false);
+  expect(
+    isSameStrip(stripOf7(tasks), stripOf7([tasks[0] as TaskState, makeProver("p1", "completed")])),
+  ).toBe(false);
 });

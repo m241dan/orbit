@@ -1,5 +1,5 @@
 import type { TaskState } from "../../protocol";
-import { NOTHING_HELD, review } from "../../testing/flow";
+import { makeProver, NOTHING_HELD, review } from "../../testing/flow";
 import { buildReviewIndex } from "../lensStrip";
 import type { TaskStatus } from "../tasks";
 import { cutText } from "../wording";
@@ -79,6 +79,18 @@ test.each<[string, TaskState[], string, object]>([
     { ring: "merge", outcome: "open" },
   ],
   [
+    "a landed task whose prover runs reaches Prove",
+    [
+      task("1", "completed"),
+      review("2", "1", "bugs-reviewer", "completed", {
+        findings: [{ id: "F1", lens: "bugs", title: "Off by one", proof: "pending" }],
+      }),
+      makeProver("3", "1", "running"),
+    ],
+    "1",
+    { ring: "prove", radius: 0.75, outcome: "open" },
+  ],
+  [
     "a landed task with no review reaches Merge pass, landed",
     [task("1", "completed")],
     "1",
@@ -112,7 +124,7 @@ test("a task waiting to merge reaches Verify, held there", () => {
 test("a spoke reaching no ring ends at the core, and one reaching a ring at its radius", () => {
   const orbital = draw([task("1", "pending"), task("2", "verifying")]);
 
-  expect(orbital.spokes.map((spoke) => spoke.radius)).toEqual([CORE_RADIUS, 0.5]);
+  expect(orbital.spokes.map((spoke) => spoke.radius)).toEqual([CORE_RADIUS, 0.45]);
 });
 
 test("a spoke is labelled with its task's id and title, a fix noted `fix`", () => {
@@ -136,7 +148,7 @@ test("an agent running on task 8's checks is a dot on 8's spoke at Verify", () =
   const orbital = draw([task("7", "running"), task("8", "verifying")], context);
 
   expect(orbital.agents).toEqual([
-    { agent: "agent-3", spoke: "8", ring: "verify", at: { angle: 180, radius: 0.5 } },
+    { agent: "agent-3", spoke: "8", ring: "verify", at: { angle: 180, radius: 0.45 } },
   ]);
 });
 
@@ -149,12 +161,14 @@ test("an agent on a queued task is a dot at Code", () => {
 test.each<[string, Partial<TaskState>, string]>([
   ["a lens's agent sits on the reviewed task's spoke at Lenses", {}, "lenses"],
   ["a merge pass's agent sits at Merge pass", { origin: "merge-pass" }, "merge"],
+  ["a prover's agent sits at Prove, not Lenses", { origin: "prove" }, "prove"],
 ])("%s", (_, extra, ring) => {
   const context = { ...NOTHING_HELD, agentTasks: new Map([["bugs-rev", "2"]]) };
   const tasks = [task("1", "completed"), review("2", "1", "bugs-reviewer", "running", extra)];
+  const radii: Readonly<Record<string, number>> = { lenses: 0.6, prove: 0.75, merge: 0.9 };
 
   expect(draw(tasks, context).agents).toEqual([
-    { agent: "bugs-rev", spoke: "1", ring, at: { angle: 0, radius: ring === "merge" ? 0.9 : 0.7 } },
+    { agent: "bugs-rev", spoke: "1", ring, at: { angle: 0, radius: radii[ring] } },
   ]);
 });
 
@@ -555,7 +569,7 @@ test("in Live, a recently landed spoke's passes lie along its reach in ring orde
   const passes = listPasses(landed);
   const radii = passes.map((pass) => pass.at.radius);
 
-  expect(passes.map((pass) => pass.ring)).toEqual(["code", "verify", "lenses", "merge"]);
+  expect(passes.map((pass) => pass.ring)).toEqual(["code", "verify", "lenses", "prove", "merge"]);
   expect(radii).toEqual(radii.toSorted((one, other) => one - other));
   expect(Math.max(...radii)).toBe(landed.radius);
   expect(radii.at(-1)).toBe(landed.radius);
@@ -569,7 +583,7 @@ test("in Session, arcs, agents and passes sit at the rings' radii", () => {
   expect(orbital.arcs[0]).toMatchObject({ start: { radius: 0.9 }, end: { radius: 0.3 } });
   expect(orbital.agents[0]?.at.radius).toBe(0.9);
   expect(orbital.spokes.map((spoke) => listPasses(spoke).map((pass) => pass.at.radius))).toEqual([
-    [0.3, 0.5, 0.7, 0.9],
+    [0.3, 0.45, 0.6, 0.75, 0.9],
     [0.3],
   ]);
 });
@@ -579,7 +593,7 @@ test("in Live, full-length spokes' passes sit at the rings' radii, none before C
 
   expect(orbital.spokes.map((spoke) => listPasses(spoke).map((pass) => pass.at.radius))).toEqual([
     [0.3],
-    [0.3, 0.5, 0.7, 0.9],
+    [0.3, 0.45, 0.6, 0.75, 0.9],
     [],
   ]);
 });
@@ -758,12 +772,13 @@ function listSpokes(count: number): number[] {
 }
 
 test.each<[number, string[]]>([
-  [23.4, []],
-  [23.5, ["lenses"]],
-  [28.1, ["lenses", "merge"]],
-  [31.3, ["verify", "lenses", "merge"]],
-  [35.75, ["verify", "lenses", "merge"]],
-  [35.76, ["code", "verify", "lenses", "merge"]],
+  [19.1, []],
+  [19.2, ["prove"]],
+  [26.9, ["lenses", "prove"]],
+  [28.1, ["lenses", "prove", "merge"]],
+  [34.05, ["verify", "lenses", "prove", "merge"]],
+  [35.75, ["verify", "lenses", "prove", "merge"]],
+  [35.76, ["code", "verify", "lenses", "prove", "merge"]],
 ])(
   "at a 100px unit a ring label %s° from a spoke fits only where its half-width clears it: %j",
   (angle, rings) => {
@@ -772,17 +787,17 @@ test.each<[number, string[]]>([
 );
 
 test("a ring label reaches more degrees either side on a narrower ring", () => {
-  expect(fitRingLabels(35.76, [0], [], 50)).toEqual([]);
+  expect(fitRingLabels(35.76, [0], [], 40)).toEqual([]);
 });
 
-test("with fifteen spokes at a 200px unit, no ring label fits their narrow gaps", () => {
-  expect(fitRingLabels(12, listSpokes(15), [], 200)).toEqual([]);
+test("with fifteen spokes at a 150px unit, no ring label fits their narrow gaps", () => {
+  expect(fitRingLabels(12, listSpokes(15), [], 150)).toEqual([]);
 });
 
-test("with fifteen spokes at a 300px unit, only the Code ring's label is too wide for its gap", () => {
+test("with fifteen spokes at a 300px unit, only the Code and Verify rings' labels are too wide for their gap", () => {
   const spokes = listSpokes(15);
 
-  expect(fitRingLabels(12, spokes, [], 300)).toEqual(["verify", "lenses", "merge"]);
+  expect(fitRingLabels(12, spokes, [], 300)).toEqual(["lenses", "prove", "merge"]);
 });
 
 test("with spokes so dense no gap fits a label, no ring's label is drawn", () => {
@@ -1204,5 +1219,5 @@ test("the legend's box runs from its head's top to the inset, beside the left ed
     right: LEGEND_INSET + 290,
     bottom: 500 - LEGEND_INSET,
   });
-  expect(placeLegend(500)).toBe(500 - 24 - 6 * 18);
+  expect(placeLegend(500)).toBe(500 - 24 - 7 * 18);
 });

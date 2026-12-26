@@ -9,6 +9,7 @@ import {
   listReviewGroups,
   type ReviewGroup,
   toggleGroupDisclosure,
+  wordFindingMeta,
   wordGroupDisclosure,
   wordReviewGroup,
 } from "./reviews";
@@ -190,6 +191,14 @@ function makeMergePass(id: string, status: TaskStatus, reviewed: string[]): Task
   return { ...review(id, "merge-pass", status), reviewed };
 }
 
+function makeProver(id: string, status: TaskStatus, reviewed: string[]): TaskState {
+  return {
+    ...review(id, "prove", status),
+    task: { prompt: `Prove ${id}`, role: "prover" },
+    reviewed,
+  };
+}
+
 const ROLES = [
   "fit-reviewer",
   "bugs-reviewer",
@@ -291,6 +300,33 @@ test.each<[string, TaskState[], string]>([
     "a lens with findings and no merge pass yet",
     [makeLens("10", "fit-reviewer", "completed", ["7"], [makeFinding({ id: "F1" })])],
     "done",
+  ],
+  [
+    "two of six lenses running beside two provers, counting the lenses alone",
+    [
+      ...makeSixLenses(10, ["7"], ["running", "running"]),
+      makeProver("16", "running", ["7"]),
+      makeProver("17", "pending", ["7"]),
+    ],
+    "2 of 6 running",
+  ],
+  [
+    "the lenses done and a prover running",
+    [
+      makeLens("10", "fit-reviewer", "completed", ["7"], [makeFinding({ id: "F1" })]),
+      makeProver("11", "completed", ["7"]),
+      makeProver("12", "running", ["7"]),
+    ],
+    "provers running",
+  ],
+  [
+    "the provers done and the merge pass running",
+    [
+      makeLens("10", "fit-reviewer", "completed", ["7"], [makeFinding({ id: "F1" })]),
+      makeProver("11", "completed", ["7"]),
+      makeMergePass("12", "running", ["7"]),
+    ],
+    "merge pass running",
   ],
 ])("wordReviewGroup words a reviewed group with %s", (_name, tasks, state) => {
   const [group] = groupTasks(...tasks);
@@ -400,10 +436,63 @@ test("listGroupFindings lists every review task's findings by id, with lens and 
       blocking: true,
       lens: "security",
       outcome: "undecided",
+      proof: "",
     },
-    { id: "F2", title: "No boundary test", blocking: false, lens: "bugs", outcome: "undecided" },
-    { id: "F10", title: "Off by one", blocking: false, lens: "bugs", outcome: "undecided" },
+    {
+      id: "F2",
+      title: "No boundary test",
+      blocking: false,
+      lens: "bugs",
+      outcome: "undecided",
+      proof: "",
+    },
+    {
+      id: "F10",
+      title: "Off by one",
+      blocking: false,
+      lens: "bugs",
+      outcome: "undecided",
+      proof: "",
+    },
   ]);
+});
+
+test.each<[string, string | null | undefined, string]>([
+  ["proven", "proven", "proven"],
+  ["unproven", "unproven", "unproven"],
+  ["pending", "pending", "proving"],
+  ["not applicable", "not_applicable", "not proved"],
+  ["naming none", undefined, ""],
+  ["null", null, ""],
+  ["unknown to it", "disproved", "disproved"],
+])("listGroupFindings words a finding's proof %s", (_name, proof, words) => {
+  const [group] = groupTasks(
+    makeLens(
+      "10",
+      "bugs-reviewer",
+      "completed",
+      ["7"],
+      [makeFinding(proof === undefined ? {} : { proof })],
+    ),
+  );
+
+  expect(listGroupFindings(group as ReviewGroup)[0]?.proof).toBe(words);
+});
+
+test.each<[string, string, string]>([
+  ["with a proof", "proven", "bugs · filed as #14 · proven"],
+  ["with none", "", "bugs · filed as #14"],
+])("a finding's meta reads its lens, outcome and proof %s", (_name, proof, words) => {
+  const finding = {
+    id: "F1",
+    title: "Off by one",
+    blocking: false,
+    lens: "bugs",
+    outcome: "filed as #14",
+    proof,
+  };
+
+  expect(wordFindingMeta(finding)).toBe(words);
 });
 
 test("listGroupFindings gives none for a group whose tasks name no findings", () => {
@@ -533,6 +622,18 @@ test("lens rows are titled by their lens and a merge pass as one, and a fix keep
     { id: "10", title: "Bugs", tag: "" },
     { id: "11", title: "Tests", tag: "" },
     { id: "12", title: "Merge pass", tag: "coder" },
+  ]);
+});
+
+test("a prover row is titled as a prover", () => {
+  const groups = groupTasks(
+    makeLens("10", "bugs-reviewer", "completed", ["7"]),
+    makeProver("11", "running", ["7"]),
+  );
+
+  expect(describeTitles(groups)).toEqual([
+    { id: "10", title: "Bugs", tag: "" },
+    { id: "11", title: "prover", tag: "" },
   ]);
 });
 

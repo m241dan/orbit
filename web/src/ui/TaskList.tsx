@@ -20,6 +20,7 @@ import {
   listGroupFindings,
   type ReviewGroup,
   toggleGroupDisclosure,
+  wordFindingMeta,
   wordGroupDisclosure,
   wordReviewGroup,
 } from "../view/reviews";
@@ -225,7 +226,7 @@ function GroupFindings({ findings }: { readonly findings: readonly GroupFinding[
           <span className="fid">{finding.id}</span>
           <span>{finding.title}</span>
           {finding.blocking ? <span className="sev-block">{BLOCKING_NOTE}</span> : <span />}
-          <span className="fmeta">{`${finding.lens} · ${finding.outcome}`}</span>
+          <span className="fmeta">{wordFindingMeta(finding)}</span>
         </div>
       ))}
     </div>

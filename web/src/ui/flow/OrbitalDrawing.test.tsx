@@ -69,7 +69,7 @@ test("the rings read Code to Merge pass, and the core Plan with the count of tas
 
   expect(
     [...container.querySelectorAll(".orbital-ring-label")].map((ring) => ring.textContent),
-  ).toEqual(["Code", "Verify", "Lenses", "Merge pass"]);
+  ).toEqual(["Code", "Verify", "Lenses", "Prove", "Merge pass"]);
   expect(container.querySelector(".orbital-core-label")?.textContent).toBe("Plan");
   expect(container.querySelector(".orbital-core-count")?.textContent).toBe("4 tasks");
 });
@@ -85,14 +85,14 @@ test("each ring's label sits on its ring at the drawing's clear angle", () => {
     return (((turn * 180) / Math.PI + 360) % 360).toFixed(3);
   });
 
-  expect(angles).toEqual(Array(4).fill(orbital.ringLabelAngle.toFixed(3)));
+  expect(angles).toEqual(Array(5).fill(orbital.ringLabelAngle.toFixed(3)));
 });
 
 test("a ring label that would cross a spoke isn't drawn, though its ring is", () => {
   const orbital = { ...buildFor(FIX_FILED), ringLabelAngle: 0 };
   const container = draw(orbital);
 
-  expect(container.querySelectorAll(".orbital-ring")).toHaveLength(4);
+  expect(container.querySelectorAll(".orbital-ring")).toHaveLength(5);
   expect(container.querySelectorAll(".orbital-ring-label")).toHaveLength(0);
 });
 
@@ -103,9 +103,9 @@ test("a ring label inside a fix arc's sector isn't drawn, though it would clear 
   const container = draw(orbital);
   const unarced = draw({ ...orbital, arcs: [] });
 
-  expect(container.querySelectorAll(".orbital-ring")).toHaveLength(4);
+  expect(container.querySelectorAll(".orbital-ring")).toHaveLength(5);
   expect(container.querySelectorAll(".orbital-ring-label")).toHaveLength(0);
-  expect(unarced.querySelectorAll(".orbital-ring-label")).toHaveLength(4);
+  expect(unarced.querySelectorAll(".orbital-ring-label")).toHaveLength(5);
 });
 
 test("a ring label in the lower half is turned to read upright", () => {
@@ -255,7 +255,7 @@ test("the drawing redraws to the area's size, its outer ring the fitted one and 
   vi.stubGlobal("ResizeObserver", FakeResizeObserver);
   const container = draw(buildFor(FIX_FILED));
   const svg = () => container.querySelector("svg") as SVGSVGElement;
-  const outer = () => container.querySelectorAll(".orbital-ring")[3]?.getAttribute("r");
+  const outer = () => container.querySelectorAll(".orbital-ring")[4]?.getAttribute("r");
   const observer = FakeResizeObserver.last as FakeResizeObserver;
   const fitted = layOrbitalArea(
     { width: 1384, height: 844 },
