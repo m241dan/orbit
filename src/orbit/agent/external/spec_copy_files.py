@@ -1,12 +1,14 @@
 import asyncio
 import errno
 import os
+import shutil
 import stat
 from collections.abc import Collection, Mapping
 from pathlib import Path
 
 from orbit.agent.application.ports import SpecCopyFailed, TreeFailed
 from orbit.agent.domain.mounts import SpecMount
+from orbit.agent.domain.proofs import HiddenVariant
 from orbit.agent.domain.spec_folder import (
     SpecExclusion,
     TrackedFile,
@@ -38,6 +40,32 @@ class SpecCopyFiles:
 
     async def put(self, checkout: str, folder: str, files: Mapping[str, str]) -> None:
         await asyncio.to_thread(_put, Path(checkout), folder, files)
+
+    async def write_variant(self, directory: str, source: str, variant: HiddenVariant) -> None:
+        await asyncio.to_thread(_write_variant, Path(directory), Path(source), variant)
+
+
+def _write_variant(directory: Path, source: Path, variant: HiddenVariant) -> None:
+    try:
+        if _is_real_directory(source):
+            shutil.copytree(source, directory, symlinks=True, dirs_exist_ok=True)
+        for path in variant.replaced:
+            _make_parent(directory, find_inner_path(variant.folder, path)).unlink(missing_ok=True)
+        for path, text in find_folder_files(variant.folder, variant.files).items():
+            write_whole(_make_parent(directory, path), text, READABLE_FILE)
+    except OSError as error:
+        message = (
+            f"Couldn't write the copy of {variant.folder} for {variant.finding}'s hidden variant:"
+            f" {word_os_error(error)}"
+        )
+        raise SpecCopyFailed(message) from error
+
+
+def _is_real_directory(path: Path) -> bool:
+    try:
+        return stat.S_ISDIR(path.lstat().st_mode)
+    except FileNotFoundError:
+        return False
 
 
 def _write(directory: Path, spec: SpecMount) -> None:

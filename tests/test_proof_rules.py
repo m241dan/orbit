@@ -28,13 +28,16 @@ from orbit.agent.domain.proving import (
     check_rule_command,
     check_rule_runs,
     check_test_runs,
+    find_hidden_files,
     find_proof_place,
     find_rule_examples,
     find_test_runner,
     is_repository_path,
+    list_attached_files,
     mark_proven,
     read_proof_attachment,
     read_proof_files,
+    word_hidden_refusal,
     word_proof_confirmed,
     word_proof_note,
     word_setup_failure,
@@ -756,3 +759,114 @@ def test_a_folder_commands_run_must_fail_as_its_proof_does(
     attachment: ProofAttachment, outcome: StepOutcome, refusal: str | None
 ) -> None:
     assert check_folder_run(attachment, ROOT, outcome, "c0ffee1234") == refusal
+
+
+VARIANT = "spec/bug-regression/test_a_edge.py"
+HIDDEN_TEST = replace(TEST, hidden=(VARIANT,))
+
+
+def test_a_test_attachment_reads_its_hidden_variant_once_each() -> None:
+    attachment = read_proof_attachment({**TEST_ARGUMENTS, "hidden": [VARIANT, VARIANT]})
+    assert isinstance(attachment, ProofByTest)
+    assert attachment.hidden == (VARIANT,)
+
+
+def test_an_attachment_without_hidden_has_no_variant() -> None:
+    attachment = read_proof_attachment(TEST_ARGUMENTS)
+    assert isinstance(attachment, ProofAttachment)
+    assert find_hidden_files(attachment) == ()
+
+
+@pytest.mark.parametrize(
+    ("arguments", "refusal"),
+    [
+        (
+            {**RULE_ARGUMENTS, "hidden": [VARIANT]},
+            "A rule has no hidden variant; leave hidden out.",
+        ),
+        ({**RULE_ARGUMENTS, "hidden": []}, "A rule has no hidden variant; leave hidden out."),
+        (
+            {**TEST_ARGUMENTS, "hidden": []},
+            "Give hidden as a non-empty list of the variant's file paths, or leave it out.",
+        ),
+        (
+            {**TEST_ARGUMENTS, "hidden": "spec/bug-regression/b.py"},
+            "Give hidden as a non-empty list of the variant's file paths, or leave it out.",
+        ),
+        ({**TEST_ARGUMENTS, "hidden": ["../b.py"]}, outside("../b.py")),
+        (
+            {
+                **TEST_ARGUMENTS,
+                "files": [f"spec/bug-regression/t{n}.py" for n in range(19)],
+                "hidden": ["spec/bug-regression/v1.py", "spec/bug-regression/v2.py"],
+            },
+            "A proof adds at most 20 files.",
+        ),
+    ],
+)
+def test_a_hidden_variant_is_refused_with_why(arguments: dict[str, Any], refusal: str) -> None:
+    assert read_proof_attachment(arguments) == ArgumentsRefused(refusal)
+
+
+@pytest.mark.parametrize(
+    ("hidden", "refusal"),
+    [
+        ((VARIANT,), None),
+        (
+            ("tests/test_edge.py",),
+            "tests/test_edge.py isn't in spec/bug-regression/, where a test's files go.",
+        ),
+        (
+            ("spec/bug-regression/test_old.py",),
+            "spec/bug-regression/test_old.py is already in the repository at the reviewed commit;"
+            " a proof adds new files.",
+        ),
+        (
+            TEST.files,
+            "spec/bug-regression/test_a.py is one of your proof's own files; a hidden variant's"
+            " files are its own.",
+        ),
+    ],
+)
+def test_a_hidden_variants_paths_are_new_files_of_the_bug_regression_folder(
+    hidden: tuple[str, ...], refusal: str | None
+) -> None:
+    tracked = (*TRACKED, "spec/bug-regression/test_old.py")
+    assert check_proof_paths(replace(TEST, hidden=hidden), "spec", tracked) == refusal
+
+
+def test_a_hidden_variants_files_must_be_in_the_copy() -> None:
+    assert check_proof(HIDDEN_TEST, changed(*TEST.files)) == (
+        f"{VARIANT} isn't among your copy's new files."
+    )
+    assert check_proof(HIDDEN_TEST, changed(*TEST.files, VARIANT)) is None
+
+
+def test_a_hidden_variants_files_count_in_the_proofs_size() -> None:
+    copy = {**changed(*TEST.files, text="x" * 200_000), VARIANT: "x" * 100_000}
+    assert check_proof(HIDDEN_TEST, copy) == (
+        "Your proof's files hold 300 KB, over the 262 KB a proof may hold."
+    )
+
+
+def test_every_attached_file_is_the_proofs_then_its_variants() -> None:
+    assert list_attached_files(HIDDEN_TEST) == (*TEST.files, VARIANT)
+    assert list_attached_files(RULE) == RULE.files
+
+
+def test_a_hidden_variant_on_another_proofs_path_is_refused() -> None:
+    refusal = check_proof_reuse(list_attached_files(HIDDEN_TEST), (kept(VARIANT, "confirmed"),))
+    assert refusal == f"{VARIANT} is another proof's; pick another name."
+
+
+def test_a_hidden_variants_refusal_says_its_the_variants() -> None:
+    assert word_hidden_refusal("The test passed at c0ffee1, so it doesn't show the bug.") == (
+        "Your hidden variant doesn't fail as your proof must: The test passed at c0ffee1, so it"
+        " doesn't show the bug."
+    )
+
+
+def test_a_proof_note_names_nothing_of_its_hidden_variant() -> None:
+    note = word_proof_note(replace(HIDDEN_TEST, note="edge"), "1 failed")
+    assert VARIANT not in note
+    assert "test_a_edge" not in note

@@ -30,6 +30,7 @@ from orbit.agent.domain.mounts import (
     place_mounts,
 )
 from orbit.agent.domain.pairs import Contract
+from orbit.agent.domain.proofs import HiddenVariant
 from orbit.agent.domain.spec_folder import SpecExclusion
 from orbit.execution.cancelling import waited_out
 from orbit.protocol import GIT_FAILED, ErrorOccurred
@@ -59,6 +60,9 @@ class _NoSpecCopies:
         return None
 
     async def put(self, checkout: str, folder: str, files: Mapping[str, str]) -> None:
+        raise SpecCopyFailed(NO_SPEC_COPIES)
+
+    async def write_variant(self, directory: str, source: str, variant: HiddenVariant) -> None:
         raise SpecCopyFailed(NO_SPEC_COPIES)
 
 

@@ -78,7 +78,7 @@ from tests.agent_fakes import (
     settle,
     start,
 )
-from tests.habitat_fakes import CHECKOUTS, FakeCheckouts
+from tests.habitat_fakes import CHECKOUTS, FakeCheckouts, FakeSpecCopies
 from tests.habitat_path import LOCAL_HABITATS, LOCAL_MIRROR
 from tests.loop_quiet import quiet_within
 from tests.merge_hold_helpers import LandingTree, SetSteps
@@ -722,7 +722,7 @@ class ProofSteps(SetSteps):
     async def __call__(
         self, step: VerificationStep, root: str, place: ContainerPlace
     ) -> StepOutcome:
-        if not step.name.startswith("Proof run"):
+        if not step.name.startswith(("Proof run", "Hidden variant run")):
             return await super().__call__(step, root, place)
         self.proof_runs.append((step.command, root))
         if self.gate is not None:
@@ -736,6 +736,7 @@ class ProverCopy:
 
     def __init__(self) -> None:
         self.checkouts = FakeCheckouts()
+        self.spec_copies = FakeSpecCopies()
         self.changes: dict[str, str | None] = {TEST_FILE: TEST_TEXT, "src/app.py": "changed\n"}
         self.root = ""
 
@@ -789,10 +790,55 @@ def proof_session(
         merges_seeing(store, seen),
         store=store,
         verification=checking((LINT,), steps),
-        habitat_checkouts=HabitatCheckouts(copy.checkouts, LOCAL_MIRROR),
+        habitat_checkouts=HabitatCheckouts(copy.checkouts, LOCAL_MIRROR, copy.spec_copies),
         **options,
     )
     return session, seen
+
+
+VARIANT_FILE = "spec/bug-regression/test_parse_boundary.py"
+VARIANT_TEXT = "def test_parse_boundary():\n    assert parse('\\n') == 3\n"
+
+
+def merges_briefed(store: FakeStore, seen: list[tuple[Finding, ...]], briefs: list[str]) -> Play:
+    """A merge pass noting its brief and its review's findings, then claiming done."""
+
+    async def merge(call: Call) -> TurnEndReason:
+        briefs.append((await call("get_task")).text)
+        groups = read_reviews(store).groups.values()
+        seen.extend(group.findings for group in groups if group.merges)
+        await call("complete_task", summary="Merged")
+        return "completed"
+
+    return merge
+
+
+async def test_a_test_proof_with_a_hidden_variant_failing_three_times_stores_both() -> None:
+    replies: list[Reply] = []
+    steps, copy, store = ProofSteps(), ProverCopy(), FakeStore()
+    copy.changes[VARIANT_FILE] = VARIANT_TEXT
+    attached = {**attach_test(), "hidden": [VARIANT_FILE]}
+    seen: list[tuple[Finding, ...]] = []
+    briefs: list[str] = []
+    session, _ = proving_session(
+        finding_one(attaches(copy, replies, attached)),
+        merges_briefed(store, seen, briefs),
+        store=store,
+        verification=checking((LINT,), steps),
+        habitat_checkouts=HabitatCheckouts(copy.checkouts, LOCAL_MIRROR, copy.spec_copies),
+    )
+    await run_through(session)
+
+    assert replies == [Reply("Orbit confirmed your proof: F1 is proven. End your turn now.")]
+    [proof] = store.finding_proofs.values()
+    assert proof.files == {TEST_FILE: TEST_TEXT}
+    assert proof.hidden == {VARIANT_FILE: VARIANT_TEXT}
+    assert len(steps.proof_runs) == 7
+    [(_, state, note, _)] = notes(seen[0])
+    assert state == "proven"
+    for text in (note or "", *briefs):
+        assert "test_parse_boundary" not in text
+        assert VARIANT_TEXT not in text
 
 
 async def test_a_confirmed_test_proof_is_stored_the_finding_proven_and_the_prover_done() -> None:

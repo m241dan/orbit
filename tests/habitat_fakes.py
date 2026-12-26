@@ -29,6 +29,7 @@ from orbit.agent.domain.containers import (
 )
 from orbit.agent.domain.memory import Memory, convert_megabytes
 from orbit.agent.domain.mounts import SpecMount, find_conversation_root
+from orbit.agent.domain.proofs import HiddenVariant
 from orbit.agent.domain.registries_conf import RegistryPlan
 from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.spec_folder import SpecExclusion
@@ -450,9 +451,10 @@ class FakeCheckouts:
 class FakeSpecCopies:
     """Orbit's copies of a spec folder that are only noted: each written in :attr:`written` and
     each folder seated in :attr:`seated` and unseated in :attr:`unseated`, each clearing in
-    :attr:`cleared` and each put in :attr:`puts`; a ``failure`` has writing raise
-    :class:`SpecCopyFailed`, an :attr:`unseat_failure` unseating, a :attr:`clear_failure`
-    clearing and a :attr:`put_failure` putting; :attr:`on_put`, if set, hears each put."""
+    :attr:`cleared`, each put in :attr:`puts` and each hidden variant's copy in :attr:`variants`;
+    a ``failure`` has writing raise :class:`SpecCopyFailed`, an :attr:`unseat_failure`
+    unseating, a :attr:`clear_failure` clearing, a :attr:`put_failure` putting and a
+    :attr:`variant_failure` writing a variant's copy; :attr:`on_put`, if set, hears each put."""
 
     def __init__(self, failure: str | None = None) -> None:
         self.failure = failure
@@ -465,6 +467,8 @@ class FakeSpecCopies:
         self.puts: list[tuple[str, str, dict[str, str]]] = []
         self.put_failure: str | None = None
         self.on_put: Callable[[Mapping[str, str]], None] | None = None
+        self.variants: list[tuple[str, str, HiddenVariant]] = []
+        self.variant_failure: str | None = None
 
     async def write(self, directory: str, spec: SpecMount) -> None:
         if self.failure is not None:
@@ -490,6 +494,11 @@ class FakeSpecCopies:
         self.puts.append((checkout, folder, dict(files)))
         if self.on_put is not None:
             self.on_put(files)
+
+    async def write_variant(self, directory: str, source: str, variant: HiddenVariant) -> None:
+        if self.variant_failure is not None:
+            raise SpecCopyFailed(self.variant_failure)
+        self.variants.append((directory, source, variant))
 
 
 @dataclass(frozen=True)

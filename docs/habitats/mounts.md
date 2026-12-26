@@ -148,6 +148,11 @@ folder for the workspace, role and runtime, the paths `choose_conversation_binds
   drops the folder's line from git's ignores and writes them into the checkout's folder, over
   any there, none leaving it nor passing through a symlink, so the commit holds them (see
   [Finding proofs](../reviews/proofs.md#landing-with-the-fix)).
+  A proof's hidden variant is never written into the copy: the step running it gets a copy of
+  its own, written by `SpecCopies.write_variant` from the folder that step's other binds would
+  show, the proof's files left out and the variant's put in, and bound read-only over the folder
+  in that step's container alone, in place of the run's copy (see
+  [Finding proofs](../reviews/proofs.md#hidden-variants)).
 - The recheck after a rebase, when a landing's work was rebased onto a moved base, doesn't use
   the run's copy, which is built from the base the run started at and is dropped with the run.
   `enter_recheck_binds` (in `role_workspace`) builds a copy afresh from the base as it is after the

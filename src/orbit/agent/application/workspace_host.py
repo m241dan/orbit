@@ -248,6 +248,7 @@ def _choose_step_images(
         find_env,
         choose_test_access(parts.habitat_config),
         choose_tmp_size(parts.habitat_config),
+        made.spec_copies,
     )
     return StepImages(site)
 

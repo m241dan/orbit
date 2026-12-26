@@ -111,18 +111,24 @@ due: its lenses have all ended, or its provers have.
 
 ## Attaching a proof
 
-`attach_proof(finding, kind, files, command, place, note, folder_command)` hands orbit a proof of the finding
+`attach_proof(finding, kind, files, command, place, note, folder_command, hidden)` hands orbit a proof of the finding
 named by its id: its `kind`, `test` or `rule`; the new `files` it adds, by their paths from the
 repository's root; its `command`, a list of arguments run from the root; for a rule, the `place`,
 the path it must flag; an optional `note` for the merge pass; and, only when orbit asks for it,
 `folder_command`, the command that runs every proof in the kind's subfolder of the spec folder
-(see [Finding proofs](proofs.md#the-marker)). `read_proof_attachment` in
+(see [Finding proofs](proofs.md#the-marker)); and, for a test only and optional, `hidden`, the
+files of a hidden variant of the same case, a boundary or a paraphrase, which orbit runs with the
+proof's command in place of the proof's files and keeps from every agent (see
+[Finding proofs](proofs.md#hidden-variants)). `read_proof_attachment` in
 `orbit.agent.domain.proving` refuses, saying why, an empty finding, another kind, no files or
 files that aren't a list of strings, a file that isn't a relative path inside the repository
 (absolute, with `..`, `.`, an empty part or a backslash), more than 20 files (`MAX_PROOF_FILES`),
 an empty command or one with an argument that isn't a string, a rule without a place, or one
-outside the repository, and a test with one, and a `folder_command` that is given but isn't a
-non-empty list of strings; a file named twice counts once.
+outside the repository, and a test with one, a `folder_command` that is given but isn't a
+non-empty list of strings, a rule given `hidden` (`A rule has no hidden variant; leave hidden
+out.`), a `hidden` that isn't a non-empty list of strings, and a variant's file that isn't a
+relative path inside the repository or would take the proof's and its variant's files past 20; a
+file named twice counts once.
 
 The call is handed to the desk's `attach_proof` hook with the task's id and the root of the
 prover's copy, which the review lane answers (`ReviewLane.attach_proof`); in a workspace with no
@@ -141,9 +147,12 @@ kind's folder of the spec folder (see [Finding proofs](proofs.md#the-spec-folder
 `<spec>/orbit.toml` nor a directory such as `node_modules`; a file the reviewed commit already
 tracks; a rule's files without exactly one example named `flag.<ext>` and one named
 `accept.<ext>`; and a rule whose place is one of its own files, or isn't a file the reviewed
-commit tracks, each saying why and that `place names the project file your rule must flag.`
+commit tracks, each saying why and that `place names the project file your rule must flag.` A
+hidden variant's files are held to the same folder and to being new, and none may be one of the
+proof's own (`<path> is one of your proof's own files; a hidden variant's files are its own.`).
 Against the session's other proofs, read from the store, and the marker at the base:
-`check_proof_reuse` refuses a file another confirmed or landed proof already has, with `<path> is
+`check_proof_reuse` refuses a file, a variant's included, another confirmed or landed proof
+already has, with `<path> is
 another proof's; pick another name.`, and `check_folder_command` refuses a proof without
 `folder_command` while nothing runs its subfolder (`No command runs <spec>/bug-regression/ yet,
 so give folder_command: …`) and one with it while the base's marker or another proof gives a
@@ -155,7 +164,7 @@ proof's own, compared through the mirror (`Checkouts.read_files`): git lists onl
 taken literally and leaving out any that is a directory in the copy, such as
 `<spec>/bug-regression/node_modules`, which is then refused as not among the copy's new files
 without git listing what's under it; each file's size is checked on disk before it's read and none is read past
-256 KB in all, so other files in the copy, however large, binary or odd, are neither listed nor
+256 KB in all, the variant's counted with the proof's, so other files in the copy, however large, binary or odd, are neither listed nor
 read, and files past the cap are refused with the size wording below without being read whole.
 Git failing to read either, or one of the proof's files that isn't a regular file of the copy's
 own or UTF-8 text, refuses with `Git failed reading your proof:` and its message. `check_proof`
@@ -214,14 +223,26 @@ judges one run, for a rule failing and naming the place, and refuses otherwise w
 folder_command doesn't fail as your proof does:` and the reason, so a command that passes on the
 proof, or runs no test, is refused.
 
+A hidden variant runs only once the proof and its folder command pass: three times, in a fresh
+checkout of its own at the reviewed commit named `hidden-<task id>`, after the project's setup,
+holding one check slot, with none of the proof's files and the variant's files never written into
+it; each run is a container sealed as verification seals the variant's (see
+[Finding proofs](proofs.md#hidden-variants)), with no network, no test Podman and none of the
+run's variables, its copy of the spec folder bound read-only over the folder there alone
+(`ProofRuns.run_variant`). `check_test_runs` judges the three runs as the proof's, and a refusal
+says it's the variant's: `Your hidden variant doesn't fail as your proof must:` and the reason, so
+a variant that passes at the reviewed commit is refused with `… The test passed at <commit>, so it
+doesn't show the bug.` A variant whose copy of the folder can't be written is refused with why.
+
 A refused proof is answered with its reason, the finding stays `pending`, and the prover may fix
 it and attach again until its time limit. A confirmed one is saved to the store (see
 [Finding proofs](proofs.md)), with the session, the review's batch, the finding, the reviewed
-commit, its kind, files with their text, command, place, note, folder command and failing
-output; then, if the
+commit, its kind, files with their text, command, place, note, folder command, failing output
+and its hidden variant's files, if any; then, if the
 finding still waits for that prover, it becomes `proven` with the note `word_proof_note` writes,
 `Proved by a test: <command>.` or `Proved by a lint rule flagging <place>: <command>.`, the end of
-the failing output and `The prover's note: <note>` when it left one, and its lens task's findings
+the failing output and `The prover's note: <note>` when it left one, nothing of a hidden variant,
+and its lens task's findings
 are published. The reply, `Orbit confirmed your proof: F2 is proven. End your turn now.`, ends the
 task completed. A finding that stopped waiting for the prover while its proof ran is refused as
 above and nothing is saved. A store that fails to save the proof halts the session as any failed

@@ -248,6 +248,20 @@ EVERY_TOOLS_CALL: tuple[tuple[str, dict[str, Any]], ...] = (
             "place": "src/app.py",
             "note": "Ruff's B006.",
             "folder_command": ["ruff", "check", "--ignore-noqa", "spec/lint"],
+            "hidden": None,
+        },
+    ),
+    (
+        "attach_proof",
+        {
+            "finding": "F3",
+            "kind": "test",
+            "files": ["spec/bug-regression/test_parse.py"],
+            "command": ["pytest", "spec/bug-regression"],
+            "place": None,
+            "note": "",
+            "folder_command": None,
+            "hidden": ["spec/bug-regression/test_parse_edge.py"],
         },
     ),
     (

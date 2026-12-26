@@ -6,6 +6,7 @@ import pytest
 from orbit.agent.domain.proofs import (
     MAX_LANDED_SUBJECTS,
     CoderFirst,
+    HiddenVariant,
     Proof,
     ProofFailed,
     ProofKind,
@@ -22,11 +23,16 @@ from orbit.agent.domain.proofs import (
     classify_prerun,
     find_carrying_tasks,
     find_earliest_commit,
+    find_hidden_variant,
     find_kind_folder,
     find_spec_candidates,
     find_spec_folder,
+    hide_variant_outcome,
+    list_hidden_variants,
+    name_hidden_step,
     name_proof_step,
     word_carried_proofs,
+    word_hidden_unprepared,
     word_landed_since,
     word_landed_unlisted,
     word_proofs_unread,
@@ -253,3 +259,67 @@ def test_the_sessions_other_proofs_failing_to_read_are_said_with_the_error() -> 
     assert word_proofs_unread("disk gone") == (
         "Orbit couldn't read the session's other proofs: disk gone"
     )
+
+
+VARIANT_PATH = "spec/bug-regression/test_parse_edge.py"
+HIDDEN_PROOF = replace(TEST_PROOF, hidden={VARIANT_PATH: "def test_edge(): ...\n"})
+
+
+def test_a_proof_with_a_hidden_variant_is_followed_by_its_variants_step() -> None:
+    steps = build_proof_steps((StoredProof(1, HIDDEN_PROOF), StoredProof(2, RULE_PROOF)))
+
+    assert steps == (
+        VerificationStep("Proof F1 of batch-1", TEST_PROOF.command),
+        VerificationStep("Hidden variant of F1", TEST_PROOF.command),
+        VerificationStep("Proof F2 of batch-1", RULE_PROOF.command),
+    )
+
+
+def test_each_hidden_variant_is_found_by_its_steps_name() -> None:
+    variants = list_hidden_variants((StoredProof(1, HIDDEN_PROOF), StoredProof(2, RULE_PROOF)))
+
+    assert variants == {
+        name_hidden_step("F1"): HiddenVariant(
+            "F1", "spec", HIDDEN_PROOF.hidden, ("spec/bug-regression/test_parse.py",)
+        )
+    }
+
+
+def test_a_variant_lies_in_the_spec_folder_its_files_are_in() -> None:
+    proof = replace(HIDDEN_PROOF, hidden={"orbit-spec/bug-regression/test_edge.py": ""})
+
+    assert find_hidden_variant(proof).folder == "orbit-spec"
+
+
+FAILS = "A hidden variant of F1's proof fails: your fix may only handle the proof's own case."
+
+
+@pytest.mark.parametrize(
+    ("outcome", "hidden"),
+    [
+        (StepPassed(f"1 passed in {VARIANT_PATH}"), StepPassed("")),
+        (StepFailed(f"FAILED {VARIANT_PATH}::test_edge", 1), StepFailed(FAILS, 1)),
+        (StepKilled(f"killed in {VARIANT_PATH}"), StepKilled("")),
+        (
+            StepFailed("pytest isn't installed", None, "pytest"),
+            StepFailed("pytest isn't installed", None, "pytest"),
+        ),
+    ],
+)
+def test_a_variants_outcome_keeps_nothing_of_its_output(
+    outcome: StepOutcome, hidden: StepOutcome
+) -> None:
+    assert hide_variant_outcome(outcome, "F1") == hidden
+
+
+def test_an_unprepared_variant_is_worded_with_its_finding() -> None:
+    assert word_hidden_unprepared("F1") == (
+        "Orbit couldn't prepare the hidden variant of F1's proof to run."
+    )
+
+
+def test_carried_proofs_name_none_of_a_hidden_variants_files() -> None:
+    words = word_carried_proofs([HIDDEN_PROOF])
+
+    assert VARIANT_PATH not in words
+    assert "test_parse_edge" not in words

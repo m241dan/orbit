@@ -300,6 +300,7 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
     ),
     ("ALTER TABLE finding_proofs ADD COLUMN task TEXT",),
     ("ALTER TABLE finding_proofs ADD COLUMN folder_command TEXT",),
+    ("ALTER TABLE finding_proofs ADD COLUMN hidden TEXT",),
 )
 
 

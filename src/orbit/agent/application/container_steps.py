@@ -1,31 +1,44 @@
 import asyncio
-from collections.abc import Awaitable, Callable, Mapping, Sequence
-from contextlib import AbstractAsyncContextManager, AbstractContextManager, nullcontext
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
+from contextlib import (
+    AbstractAsyncContextManager,
+    AbstractContextManager,
+    asynccontextmanager,
+    nullcontext,
+)
 from dataclasses import dataclass
 from typing import assert_never
 
-from orbit.agent.application.cleanups import enter_container
+from orbit.agent.application.cleanups import clean_up, enter_container
 from orbit.agent.application.fresh_checkouts import enter_fresh_checkout
+from orbit.agent.application.habitat_checkouts import NumberedCheckouts
 from orbit.agent.application.ports import (
     Checkouts,
     ContainerPlace,
     RunStep,
     RuntimeFailed,
+    SpecCopies,
+    SpecCopyFailed,
     StepRunner,
+    TreeFailed,
 )
+from orbit.agent.application.run_mounts import NO_SPEC_COPY_FILES
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.domain.containers import BindMount, ContainerSpec, MountMode, TestAccess
 from orbit.agent.domain.habitat_proofs import ProofMounts, StepRun
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.memory import Memory
 from orbit.agent.domain.mounts import KEPT_TARGET, find_check_binds
+from orbit.agent.domain.proofs import HiddenVariant, hide_variant_outcome, word_hidden_unprepared
 from orbit.agent.domain.step_images import (
     DigestSteps,
     StepImage,
     StepsRefused,
     add_step_binds,
-    build_step_spec,
+    build_image_spec,
+    build_variant_image,
     choose_step_image,
+    find_variant_source,
 )
 from orbit.agent.domain.verification import (
     CHANGED_SINCE_VARIABLE,
@@ -36,6 +49,10 @@ from orbit.agent.domain.verification import (
 from orbit.protocol.habitats import NOT_A_REPOSITORY, word_work_refusal
 
 NO_CHECKOUT = "/no-checkout"
+
+HIDDEN_VARIANT = "hidden-variant"
+
+VariantSteps = Mapping[str, HiddenVariant]
 
 
 @dataclass(frozen=True)
@@ -69,6 +86,7 @@ class ContainerSite:
     find_env: Callable[[], Awaitable[Mapping[str, str]]] = find_no_env
     test_access: TestAccess = "none"
     tmp_size: Memory | None = None
+    spec_copies: SpecCopies = NO_SPEC_COPY_FILES
 
 
 class RunEnv:
@@ -100,6 +118,7 @@ async def _try_finding(
 class StepImages:
     def __init__(self, site: ContainerSite | None = None) -> None:
         self._site = site
+        self._names = None if site is None else NumberedCheckouts(site.checkouts, site.workspace_id)
 
     def choose_image(self) -> StepImage:
         if self._site is None:
@@ -156,6 +175,60 @@ class StepImages:
             case unexpected:
                 assert_never(unexpected)
 
+    def add_variants(
+        self, shared: RunStep, run_step: StepRunner, image: StepImage, variants: VariantSteps
+    ) -> RunStep:
+        """``shared``, but for the steps ``variants`` names, each run by ``run_step`` from
+        ``image`` sealed with its hidden variant, as :meth:`make_variant_runner` runs it, and
+        coming out with nothing of the variant's output, as :func:`hide_variant_outcome` says;
+        a variant Orbit couldn't lay out fails its step unstarted."""
+
+        async def run(step: VerificationStep, root: str) -> StepOutcome:
+            variant = variants.get(step.name)
+            if variant is None:
+                return await shared(step, root)
+            try:
+                outcome = await self.make_variant_runner(run_step, image, variant)(step, root)
+            except SpecCopyFailed, TreeFailed:
+                return StepFailed(word_hidden_unprepared(variant.finding))
+            return hide_variant_outcome(outcome, variant.finding)
+
+        return run
+
+    def make_variant_runner(
+        self, run_step: StepRunner, image: StepImage, variant: HiddenVariant
+    ) -> RunStep:
+        """The runner of each step in a container of its own from ``image``, sealed, with a copy
+        of the spec folder the checkout's containers see, the proof's files the variant replaces
+        left out and the variant's files in, bound read-only over the folder in that container
+        alone; the copy is dropped however the run ends. Its runs raise :class:`TreeFailed` or
+        :class:`SpecCopyFailed` when the copy can't be made."""
+
+        async def run(step: VerificationStep, root: str) -> StepOutcome:
+            async with self._enter_variant(image, root, variant) as sealed:
+                return await self.make_runner(run_step, sealed)(step, root)
+
+        return run
+
+    @asynccontextmanager
+    async def _enter_variant(
+        self, image: StepImage, root: str, variant: HiddenVariant
+    ) -> AsyncIterator[StepImage]:
+        if not isinstance(image, DigestSteps):
+            yield image
+            return
+        assert self._site is not None and self._names is not None
+        site = self._site
+        source = find_variant_source(image, root, variant.folder)
+        copy = await site.checkouts.make_workroom(
+            site.workspace_id, self._names.number(HIDDEN_VARIANT)
+        )
+        try:
+            await site.spec_copies.write_variant(copy, source, variant)
+            yield build_variant_image(image, root, variant.folder, copy)
+        finally:
+            await clean_up(site.checkouts.drop(copy))
+
     async def add_kept_directory(self, image: StepImage, name: str) -> StepImage:
         """``image`` with the workspace's directory ``name``, whose files outlast the run, bound
         writable at ``KEPT_TARGET``; as it is for steps refused."""
@@ -201,6 +274,12 @@ def _add_changed_since(
     return {**variables, CHANGED_SINCE_VARIABLE: changed_since}
 
 
+async def _find_variables(digest_run: DigestRun) -> Mapping[str, str]:
+    if digest_run.image.isolation == "sealed":
+        return {}
+    return await digest_run.env.find()
+
+
 def _run_from_digest(digest_run: DigestRun, run_step: StepRunner) -> RunStep:
     site, image = digest_run.site, digest_run.image
 
@@ -208,7 +287,7 @@ def _run_from_digest(digest_run: DigestRun, run_step: StepRunner) -> RunStep:
         mounts = ProofMounts(root, site.mirror, digest_run.mode)
         run_site = site.run
         try:
-            found = await digest_run.env.find()
+            found = await _find_variables(digest_run)
             variables = _add_changed_since(found, digest_run.changed_since)
             step_run = StepRun(
                 site.workspace_id,
@@ -218,7 +297,7 @@ def _run_from_digest(digest_run: DigestRun, run_step: StepRunner) -> RunStep:
                 site.test_access,
                 site.tmp_size,
             )
-            spec = build_step_spec(step_run, image.digest, mounts, image.binds)
+            spec = build_image_spec(step_run, image, mounts)
             container = StepContainer(run_site, spec, root)
             return await run_step_in_container(container, step, run_step)
         except RuntimeFailed as error:

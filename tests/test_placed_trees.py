@@ -55,3 +55,6 @@ async def test_the_configured_spec_folder_reaches_the_agents(
     assert host.agents is not None and host.agents.mounts is not None
     assert host.agents.spec_folder == "checks"
     assert isinstance(host.agents.mounts._spec_copies, SpecCopyFiles)
+    site = host._images.site
+    assert site is not None
+    assert site.spec_copies is host.agents.mounts._spec_copies

@@ -43,6 +43,14 @@ a proof shows the code as it is at the reviewed commit.
    that runs every proof in that subfolder, not only yours, such as `pytest spec/bug-regression`.
    Orbit runs it once after your proof's own runs, it must fail as your proof does, and it goes
    in the folder's `orbit.toml` when the fix lands. Give each file a name no other proof uses.
+
+   For a test, add a hidden variant with `hidden` when one helps: when a fix could make your
+   test pass by handling only its exact input, give the files of another test of the same case,
+   a boundary or a paraphrase, in `bug-regression/` too, that your command also runs, such as
+   `pytest spec/bug-regression`. Orbit runs it three times too, in place of your proof's files,
+   and it must fail as your proof does; it keeps it from every agent, so the coder never sees
+   it. Leave it out for a rule, and for a case that needs a network: the variant's runs have
+   none.
 5. If you can't reproduce the finding, because the code behaves correctly, the case can't
    happen, or no rule or test can show it, call `cannot_prove` with the finding's id, such as
    `F2`, and the reason. That ends your task, and the finding goes on unproven.

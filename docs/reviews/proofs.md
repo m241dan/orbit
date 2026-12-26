@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Finding proofs
-description: What a stored proof of a review finding holds, how the store keeps proofs per workspace, how a proof follows its finding into the fix task and its fallbacks, how a fix whose proofs already pass closes with no coder, how the spec folder proofs go in is named, its orbit.toml marker and folder commands, the Spec lint and Spec tests steps that run them, the check that a fix's new tests fail before it, Orbit's copy of it mounted read-only, and how a fix's proofs land with it in the folder.
+description: What a stored proof of a review finding holds, how the store keeps proofs per workspace, how a proof follows its finding into the fix task and its fallbacks, how a fix whose proofs already pass closes with no coder, how the spec folder proofs go in is named, its orbit.toml marker and folder commands, the Spec lint and Spec tests steps that run them, hidden variants and their sealed runs, the check that a fix's new tests fail before it, Orbit's copy of it mounted read-only, and how a fix's proofs land with it in the folder.
 covers:
   - src/orbit/agent/domain/proofs.py
   - src/orbit/agent/application/proof_runs.py
@@ -11,6 +11,8 @@ covers:
   - src/orbit/agent/domain/spec_folder.py
   - src/orbit/agent/application/spec_steps.py
   - src/orbit/agent/external/sqlite_proofs.py
+  - src/orbit/agent/external/spec_copy_files.py
+  - src/orbit/agent/application/container_steps.py
   - src/orbit/execution/pending.py
 ---
 
@@ -50,6 +52,8 @@ A `Proof` (`orbit.agent.domain.proofs`) names the session, the review (its batch
 - `task`: the id of the task filed to fix its finding; none until the merge pass files one.
 - `folder_command`: the command the prover gave to run every proof in its kind's subfolder, when
   Orbit asked for one (see [The marker](#the-marker)); none otherwise.
+- `hidden`: for a test, the files of its hidden variant, each path from the repository root to
+  its text; empty for a proof without one (see [Hidden variants](#hidden-variants)).
 
 ## Where proofs are kept
 
@@ -62,7 +66,8 @@ proofs of the findings a `ProofFiling` names in one review given its task, retur
 `list_task_proofs` (a session's proofs whose task is one of those given and whose state is
 `confirmed` or `landed`, oldest first) read and write only their own workspace's rows: another
 workspace's proof isn't loaded, listed or changed. A row whose JSON or values aren't a valid
-proof fails to read, naming the proof. [Purging](../serving/purging.md) or
+proof fails to read, naming the proof. A hidden variant's files are kept in the row's nullable
+`hidden` column, as JSON, empty for a proof without one. [Purging](../serving/purging.md) or
 [forgetting](../storage/forgetting.md) a workspace deletes its proofs with its other records.
 
 ## Carried by the fix task
@@ -240,6 +245,30 @@ files or no task check is picked for its changes, and reuses none of its earlier
 [Reused steps](../verification/steps.md#reused-steps)). The recheck after a rebase runs the
 proofs the landed tasks carry again, before the spec steps and the task checks, with the copy
 built from the new base, but reads no spec folder of its own. `run_check` doesn't run proofs.
+A proof with a hidden variant is followed by the variant's own step (below,
+[Hidden variants](#hidden-variants)), here, in the recheck and as the fix task starts.
+
+### Hidden variants
+
+A prover may give a test proof a hidden variant: a test of the same case, a boundary or a
+paraphrase, so a fix can't pass by handling only the proof's own input (see
+[Provers](provers.md#attaching-a-proof)). Orbit keeps its files in the store and nowhere an agent
+reads: never in a checkout, Orbit's copy of the spec folder, a commit, a prompt, a brief, the
+proof's note, a report, a notice, a finding, `list_findings`, an event or a span. Wherever the
+proof runs, the variant runs right after it, as a step named `Hidden variant of <finding>` with
+the proof's command (`build_proof_steps`; `list_hidden_variants` finds each variant by its step's
+name), in a container of its own (`StepImages.add_variants`): the work's checkout, as the other
+steps mount it, and a copy of the spec folder those steps see, Orbit's copy or the checkout's own,
+with the proof's files left out and the variant's put in, bound read-only over the folder in that
+container alone (`SpecCopies.write_variant`, `build_variant_image`). The container is sealed: no
+network, no [test Podman](../habitats/runner.md#the-test-podman) and none of the run's variables,
+so a case that needs a network can't have a variant. The copy is dropped however the run ends.
+
+Nothing of the variant's run reaches the agent: a pass passes, a failure says only `A hidden
+variant of <finding>'s proof fails: your fix may only handle the proof's own case.`, with no
+output, and a kill is a kill (`hide_variant_outcome`); a copy Orbit couldn't write fails the step
+unstarted, saying only that it couldn't prepare the variant. A variant never lands: the landing
+writes only the proof's own files into the folder.
 
 ### New tests fail before the fix
 
@@ -354,7 +383,9 @@ reason, as a landing's fixed findings do (see [Findings](findings.md#outcomes)),
 batch counts it finished (`ReviewPlanner.hear_proven`) without listing it in the batch review's
 `{missing}`, so no lens is told it ended without landing.
 
-If any proof fails, or one can't run, as when there's no habitat to run it in or its container
+A proof's hidden variant runs right after it, as it does in verification (see
+[Hidden variants](#hidden-variants)), so a fix whose proof passes but whose variant fails still
+runs its coder. If any proof fails, or one can't run, as when there's no habitat to run it in or its container
 won't start (a failed step that never started), the coder runs as it would have; a proof that
 can't run adds an `orbit.proofs.unrun` event to the task's span, with the proof's step name and
 the runtime's message (see [Spans](../telemetry/spans.md)).

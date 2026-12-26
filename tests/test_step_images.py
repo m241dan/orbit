@@ -14,9 +14,12 @@ from orbit.agent.domain.step_images import (
     DigestSteps,
     StepsRefused,
     add_step_binds,
+    build_image_spec,
     build_step_spec,
+    build_variant_image,
     choose_step_image,
     find_environment,
+    find_variant_source,
 )
 from orbit.protocol.habitats import HABITAT_NOT_READY, word_work_refusal
 
@@ -106,4 +109,54 @@ def test_a_step_container_mounts_its_extra_binds_after_the_checkout_and_mirror()
         BindMount("/c/coder", "/c/coder", "overlay"),
         BindMount("/m/w1.git", "/m/w1.git", "read-only"),
         CONTRACT_BIND,
+    )
+
+
+SPEC_BIND = BindMount("/state/spec-copy-1", "/c/coder/spec", "read-only")
+PROXIED = {"HTTPS_PROXY": "http://orbit-gateway-r1:3128"}
+
+
+def test_a_shared_image_runs_on_the_run_network_with_its_variables_and_test_podman() -> None:
+    mounts = ProofMounts("/c/coder", "/m/w1.git", "overlay")
+    run = StepRun("w1", "chat-0123456789abcdef", None, PROXIED, "test-podman")
+
+    spec = build_image_spec(run, DigestSteps("sha256:a", (SPEC_BIND,)), mounts)
+
+    assert (spec.network, spec.test_access, dict(spec.env)) == (
+        RunNetwork("w1"),
+        "test-podman",
+        PROXIED,
+    )
+    assert spec.binds[-1] == SPEC_BIND
+
+
+def test_a_sealed_image_runs_with_no_network_no_test_podman_and_no_variables() -> None:
+    mounts = ProofMounts("/c/coder", "/m/w1.git", "overlay")
+    run = StepRun("w1", "chat-0123456789abcdef", None, PROXIED, "test-podman")
+    image = build_variant_image(DigestSteps("sha256:a"), "/c/coder", "spec", "/state/hidden-1")
+
+    spec = build_image_spec(run, image, mounts)
+
+    assert (spec.network, spec.test_access, dict(spec.env)) == ("none", "none", {})
+    assert spec.binds[-1] == BindMount("/state/hidden-1", "/c/coder/spec", "read-only")
+
+
+def test_a_variants_copy_takes_the_place_of_the_spec_copys_bind_keeping_the_others() -> None:
+    image = DigestSteps("sha256:a", (CONTRACT_BIND, SPEC_BIND))
+
+    sealed = build_variant_image(image, "/c/coder", "spec", "/state/hidden-1")
+
+    assert sealed == DigestSteps(
+        "sha256:a",
+        (CONTRACT_BIND, BindMount("/state/hidden-1", "/c/coder/spec", "read-only")),
+        "sealed",
+    )
+
+
+def test_a_variants_source_is_the_folder_bound_over_the_checkouts_else_the_checkouts() -> None:
+    assert find_variant_source(DigestSteps("sha256:a", (SPEC_BIND,)), "/c/coder", "spec") == (
+        "/state/spec-copy-1"
+    )
+    assert find_variant_source(DigestSteps("sha256:a", (CONTRACT_BIND,)), "/c/coder", "spec") == (
+        "/c/coder/spec"
     )

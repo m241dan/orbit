@@ -13,7 +13,7 @@ from orbit.agent.application.carried_proofs import (
     read_session_proofs,
 )
 from orbit.agent.application.check_slots import UNCAPPED, CheckSeat
-from orbit.agent.application.container_steps import StepImages
+from orbit.agent.application.container_steps import StepImages, VariantSteps
 from orbit.agent.application.ports import (
     ChangedPaths,
     CoderTree,
@@ -45,6 +45,7 @@ from orbit.agent.domain.proofs import (
     build_proof_steps,
     find_marker_path,
     find_spec_candidates,
+    list_hidden_variants,
 )
 from orbit.agent.domain.self_check import (
     NO_LISTING,
@@ -444,7 +445,8 @@ class Verifier:
         outcome = await self._count_reused(reuse, steps, root, after)
         reused = 0 if outcome is None else await self._note_reuse(outcome)
         image = self.images.choose_image() if claim.context.image is None else claim.context.image
-        runner = self._runner(StepContext(claim.context.request, image))
+        variants = list_hidden_variants(claim.proofs)
+        runner = self._runner(StepContext(claim.context.request, image), variants)
         between = _CheckBetween(len(proofs), self._find_fails_before(task_id, root, after, claim))
         with self.images.hold_image(image):
             async with self.seat.hold(task_id):
@@ -658,7 +660,7 @@ class Verifier:
         verification runs it, up to the first that doesn't pass, holding one check slot and the
         image throughout; nothing is published of the runs."""
         steps = build_proof_steps(proofs)
-        runner = self._runner(StepContext(image=image))
+        runner = self._runner(StepContext(image=image), list_hidden_variants(proofs))
 
         async def run(step: VerificationStep, done: tuple[StepOutcome, ...]) -> StepOutcome:
             return await runner(step, root)
@@ -679,7 +681,7 @@ class Verifier:
         """How ``step`` came out at ``root``; ``changed_since``, when given, reaches the
         container of every run of it, a run again after the system killed it included."""
         async with self.seat.hold(asker):
-            runner = self._runner(context, changed_since)
+            runner = self._runner(context, {}, changed_since)
             return await self._tidily(runner(step, root))
 
     async def run_from(
@@ -696,11 +698,13 @@ class Verifier:
         after = await self.write_tree(root)
         return CheckedStep(outcome, start.tree_before, after, _find_scope(start.changed_since))
 
-    def _runner(self, context: StepContext, changed_since: str | None = None) -> RunStep:
+    def _runner(
+        self, context: StepContext, variants: VariantSteps, changed_since: str | None = None
+    ) -> RunStep:
         chosen = self.images.choose_image() if context.image is None else context.image
-        run_step = self.images.make_runner(
-            self.verification.run_step, chosen, changed_since=changed_since
-        )
+        step_runner = self.verification.run_step
+        shared = self.images.make_runner(step_runner, chosen, changed_since=changed_since)
+        run_step = self.images.add_variants(shared, step_runner, chosen, variants)
         request = context.request
         traced = run_step if request is None else traced_steps(self.telemetry, request, run_step)
         return retry_kills(traced, self.seat.alone, self._publish)

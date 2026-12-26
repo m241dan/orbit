@@ -5,6 +5,7 @@ description: What is kept from whom among agents, by what each container mounts 
 covers:
   - src/orbit/agent/domain/mounts.py
   - src/orbit/agent/application/turn_containers.py
+  - src/orbit/agent/domain/step_images.py
 ---
 
 # Keeping agent roles apart
@@ -23,6 +24,7 @@ runtime (see [An identity's runtime state](identity.md)).
 | A role's saved conversations | Every other role and workspace | Mounted only for that role in that workspace, from `<state>/homes/orbit-agent/conversations/<workspace-id>/<role>/<runtime>/`; task roles get none, so theirs go with the container ([Conversation folders](identity.md#conversation-folders)) |
 | Your Kiro shell history and conversations | Every agent on Kiro | Left out of the login copy as it's seeded ([Seeding](identity.md#seeding)) |
 | The spec folder, which every agent with a writable checkout and every check reads | Every agent, from changes | Orbit's copy, the base's folder with the proofs the task carries, mounted read-only over the folder in the agent's container and its check containers, and built afresh from the rebased base for a landing's recheck; the `prover`'s and `experimenter`'s throwaway copies stay writable. Changes reaching it through git are refused at the claim and at the landing, the habitat builder's proposals included ([A run's mounts](mounts.md), [Finding proofs](../reviews/proofs.md#at-the-landing)) |
+| A proof's hidden variant, a test of the same case its fix mustn't see | Every agent | Kept in Orbit's store, never written into a checkout, Orbit's copy of the spec folder, a commit, a prompt, a note, a finding or an event; only the container running it gets its files, in a copy of the spec folder bound read-only over the folder there, with no network, no test Podman and none of the run's variables, and a failure tells the coder only that a hidden variant fails ([Finding proofs](../reviews/proofs.md#hidden-variants)) |
 
 ## Accepted
 

@@ -273,6 +273,13 @@ UPGRADES = (
         insert="INSERT INTO finding_proofs VALUES"
         " (?, 1, 's', 'b', 'F1', 'c', 'test', '{}', '[]', NULL, '', '', 'confirmed', 'then')",
     ),
+    Upgrade(
+        32,
+        "SELECT finding, hidden FROM finding_proofs",
+        ("F1", None),
+        insert="INSERT INTO finding_proofs VALUES (?, 1, 's', 'b', 'F1', 'c', 'test', '{}', '[]',"
+        " NULL, '', '', 'confirmed', 'then', NULL, NULL)",
+    ),
 )
 
 

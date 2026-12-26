@@ -1,6 +1,6 @@
 from collections.abc import Callable, Collection, Mapping
 from contextlib import AbstractAsyncContextManager, AbstractContextManager, nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import assert_never
 
 from orbit.agent.application.check_slots import CheckSeat
@@ -15,6 +15,7 @@ from orbit.agent.application.ports import (
     ReadFailed,
     RunStep,
     SessionStore,
+    SpecCopyFailed,
     StepRunner,
     StoreFailed,
 )
@@ -24,6 +25,7 @@ from orbit.agent.domain.checks import setup_step
 from orbit.agent.domain.containers import MountMode
 from orbit.agent.domain.merge_pass import find_proven_filings
 from orbit.agent.domain.proofs import (
+    HiddenVariant,
     Proof,
     ProofFiling,
     find_marker_path,
@@ -46,9 +48,12 @@ from orbit.agent.domain.proving import (
     check_proof_reuse,
     check_rule_runs,
     check_test_runs,
+    find_hidden_files,
     find_proof_place,
     find_rule_examples,
+    list_attached_files,
     read_proof_files,
+    word_hidden_refusal,
     word_proof_size,
     word_setup_failure,
 )
@@ -60,8 +65,18 @@ from orbit.agent.domain.verification import StepOutcome, VerificationStep, trim_
 from orbit.execution.pending import PendingWrites
 
 PROOF_PREFIX = "proof-"
+HIDDEN_PREFIX = "hidden-"
 
 Hold = Callable[[], AbstractAsyncContextManager[None]]
+
+
+@dataclass(frozen=True)
+class _Holding:
+    """Steps run holding ``hold`` throughout, each in a container sealed with ``variant`` when
+    it's given."""
+
+    hold: Hold
+    variant: HiddenVariant | None = None
 
 
 @dataclass(frozen=True)
@@ -113,10 +128,15 @@ class ConfirmedProof:
     commit: str
     files: Mapping[str, str]
     output: str
+    hidden: Mapping[str, str] = field(default_factory=dict)
 
 
 def name_proof_checkout(task_id: str) -> str:
     return f"{PROOF_PREFIX}{task_id}"
+
+
+def name_hidden_checkout(task_id: str) -> str:
+    return f"{HIDDEN_PREFIX}{task_id}"
 
 
 class ProofRuns:
@@ -133,8 +153,27 @@ class ProofRuns:
         """Check ``attachment``'s paths against the files tracked at ``commit``, and its files and
         folder command against the session's other proofs and the base's marker, then, only if
         they pass, its files read from the copy at ``copy_root`` and no others, run it there, with
-        its folder command after it, and judge its runs. Raises :class:`TreeFailed` when git fails
-        reading the copy, the commit or the base."""
+        its folder command after it, and judge its runs; a hidden variant then runs, as
+        :meth:`run_variant` runs it, and must fail as the proof must. Raises :class:`TreeFailed`
+        when git fails reading the copy, the commit or the base."""
+        read = await self._read_checked(commit, attachment, copy_root)
+        if isinstance(read, ProofRefused):
+            return read
+        spec_folder, changed = read
+        files = read_proof_files(attachment.files, changed)
+        verdict = await self._run(name_proof_checkout(task_id), commit, files, attachment)
+        if isinstance(verdict, ProofRefused):
+            return verdict
+        hidden = read_proof_files(find_hidden_files(attachment), changed)
+        variant = HiddenVariant(attachment.finding, spec_folder, hidden)
+        unfailed = await self._check_variant(task_id, commit, attachment.command, variant)
+        if unfailed is not None:
+            return unfailed
+        return ConfirmedProof(attachment, commit, files, verdict.output, hidden)
+
+    async def _read_checked(
+        self, commit: str, attachment: ProofAttachment, copy_root: str
+    ) -> tuple[str, Mapping[str, str | None]] | ProofRefused:
         site = self._site
         tracked = await site.tree.tracked_files(commit)
         spec_folder = find_spec_folder(tracked, site.spec_folder)
@@ -143,17 +182,42 @@ class ProofRuns:
         ) or await self._check_against_others(attachment, spec_folder)
         if misplaced is not None:
             return ProofRefused(misplaced)
-        copy = await site.checkouts.read_files(copy_root, commit, attachment.files, MAX_PROOF_BYTES)
+        names = list_attached_files(attachment)
+        copy = await site.checkouts.read_files(copy_root, commit, names, MAX_PROOF_BYTES)
         if isinstance(copy, FilesTooLarge):
             return ProofRefused(word_proof_size(copy.size))
         refusal = check_proof(attachment, copy.files)
-        if refusal is not None:
-            return ProofRefused(refusal)
-        files = read_proof_files(attachment.files, copy.files)
-        verdict = await self._run(name_proof_checkout(task_id), commit, files, attachment)
+        return (spec_folder, copy.files) if refusal is None else ProofRefused(refusal)
+
+    async def _check_variant(
+        self, task_id: str, commit: str, command: tuple[str, ...], variant: HiddenVariant
+    ) -> ProofRefused | None:
+        if not variant.files:
+            return None
+        try:
+            ran = await self.run_variant(name_hidden_checkout(task_id), commit, command, variant)
+        except SpecCopyFailed as error:
+            return ProofRefused(str(error))
+        if isinstance(ran, ProofRefused):
+            return ProofRefused(word_hidden_refusal(ran.reason))
+        verdict = check_test_runs(command, ran.outcomes, commit)
         if isinstance(verdict, ProofRefused):
-            return verdict
-        return ConfirmedProof(attachment, commit, files, verdict.output)
+            return ProofRefused(word_hidden_refusal(verdict.reason))
+        return None
+
+    async def run_variant(
+        self, name: str, commit: str, command: tuple[str, ...], variant: HiddenVariant
+    ) -> CheckoutRuns | ProofRefused:
+        """Run ``command`` :data:`TEST_RUNS` times in a fresh checkout ``name`` at ``commit``,
+        after the project's setup, each run in a container sealed with ``variant``'s files, which
+        are never written into the checkout. Raises :class:`SpecCopyFailed` when the variant's
+        copy of the spec folder can't be written."""
+        steps = tuple(
+            VerificationStep(f"Hidden variant run {number} of {TEST_RUNS}", command)
+            for number in range(1, TEST_RUNS + 1)
+        )
+        holding = _Holding(self._site.seat.hold, variant)
+        return await self._run_in_checkout(name, commit, {}, steps, holding)
 
     async def _check_against_others(
         self, attachment: ProofAttachment, spec_folder: str
@@ -166,7 +230,7 @@ class ProofRuns:
         marker = find_marker_path(spec_folder)
         base = await site.tree.read_blobs(await site.tree.base_commit(), [marker])
         known = find_spec_commands(base.get(marker), proofs)
-        return check_proof_reuse(attachment.files, proofs) or check_folder_command(
+        return check_proof_reuse(list_attached_files(attachment), proofs) or check_folder_command(
             attachment, spec_folder, known
         )
 
@@ -222,7 +286,7 @@ class ProofRuns:
             commit,
             files,
             (*steps, *_build_folder_steps(folder_command)),
-            self._site.seat.hold,
+            _Holding(self._site.seat.hold),
         )
 
     async def run_held(
@@ -234,7 +298,7 @@ class ProofRuns:
     ) -> CheckoutRuns | ProofRefused:
         """Run ``steps`` once each, after the project's setup, in a fresh checkout ``name`` at
         ``commit`` holding ``files``, taking no check slot: the caller holds one throughout."""
-        return await self._run_in_checkout(name, commit, files, steps, _hold_nothing)
+        return await self._run_in_checkout(name, commit, files, steps, _Holding(_hold_nothing))
 
     async def run_rule(
         self,
@@ -255,7 +319,9 @@ class ProofRuns:
             VerificationStep("Rule on its accept example", (*command, accept)),
             *_build_folder_steps(folder_command),
         )
-        ran = await self._run_in_checkout(name, commit, files, steps, self._site.seat.hold)
+        ran = await self._run_in_checkout(
+            name, commit, files, steps, _Holding(self._site.seat.hold)
+        )
         if isinstance(ran, ProofRefused):
             return ran
         project, flagged, accepted, *folder = ran.outcomes
@@ -267,7 +333,7 @@ class ProofRuns:
         commit: str,
         files: Mapping[str, str],
         steps: tuple[VerificationStep, ...],
-        hold: Hold,
+        holding: _Holding,
     ) -> CheckoutRuns | ProofRefused:
         images = self._site.images
         image = images.choose_image()
@@ -276,15 +342,15 @@ class ProofRuns:
         with images.hold_image(image):
             async with images.make_checkout(image, commit, name) as root:
                 await self._site.checkouts.write_files(root, files)
-                ran = await self._run_steps(image, root, steps, hold)
+                ran = await self._run_steps(image, root, steps, holding)
                 return ran if isinstance(ran, ProofRefused) else CheckoutRuns(root, ran)
 
     async def _run_steps(
-        self, image: StepImage, root: str, steps: tuple[VerificationStep, ...], hold: Hold
+        self, image: StepImage, root: str, steps: tuple[VerificationStep, ...], holding: _Holding
     ) -> tuple[StepOutcome, ...] | ProofRefused:
         env = self._site.images.make_run_env()
-        runner = self._make_runner(image, "overlay", env)
-        async with hold():
+        runner = self._choose_runner(image, env, holding.variant)
+        async with holding.hold():
             setup = self._site.tree.setup
             if setup is not None:
                 set_up = self._make_runner(image, "writable", env)
@@ -292,6 +358,15 @@ class ProofRuns:
                 if failure is not None:
                     return ProofRefused(word_setup_failure(convert_to_failure(failure)[1]))
             return tuple([await runner(step, root) for step in steps])
+
+    def _choose_runner(
+        self, image: StepImage, env: RunEnv, variant: HiddenVariant | None
+    ) -> RunStep:
+        if variant is None:
+            return self._make_runner(image, "overlay", env)
+        site = self._site
+        runner = site.images.make_variant_runner(site.run_step, image, variant)
+        return retry_kills(runner, site.seat.alone, site.publish)
 
     def _make_runner(self, image: StepImage, mode: MountMode, env: RunEnv) -> RunStep:
         site = self._site
@@ -316,6 +391,7 @@ class ProofRuns:
             output=trim_output(confirmed.output),
             at=site.clock(),
             folder_command=attachment.folder_command,
+            hidden=confirmed.hidden,
         )
         if site.halt.halted:
             return False

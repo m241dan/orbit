@@ -20,10 +20,12 @@ from orbit.agent.application.ports import (
     CoderTree,
     RuntimeFailed,
     SessionStore,
+    SpecCopies,
     StepRunner,
     StoreFailed,
     TreeFailed,
 )
+from orbit.agent.application.run_mounts import NO_SPEC_COPY_FILES
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.domain.build_progress import (
     ProgressThrottle,
@@ -91,8 +93,12 @@ _PHASE_OUTCOMES: dict[HabitatPhase, str] = {
 
 @dataclass(frozen=True)
 class HabitatCheckouts:
+    """The workspace's shared ``checkouts`` made from its ``mirror``, and the ``spec_copies``
+    that write the spec folders its hidden variants run over."""
+
     checkouts: Checkouts
     mirror: str
+    spec_copies: SpecCopies = NO_SPEC_COPY_FILES
 
 
 @dataclass(frozen=True)

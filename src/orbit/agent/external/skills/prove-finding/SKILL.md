@@ -1,6 +1,6 @@
 ---
 name: prove-finding
-description: Proving one review finding — a lint rule from a linter the project already has when one can catch the bug, else a test that fails on an assertion at the reviewed commit, the files of each in the spec folder, a command orbit runs at that commit, the folder command orbit asks for when nothing runs the subfolder yet, and what orbit checks before it confirms the proof with attach_proof. Use when reproducing a finding as a prover.
+description: Proving one review finding — a lint rule from a linter the project already has when one can catch the bug, else a test that fails on an assertion at the reviewed commit, the files of each in the spec folder, a command orbit runs at that commit, the folder command orbit asks for when nothing runs the subfolder yet, a test's hidden variant, and what orbit checks before it confirms the proof with attach_proof. Use when reproducing a finding as a prover.
 ---
 
 # Proving a finding
@@ -66,12 +66,33 @@ linter run with the subfolder's settings and its suppression flag. Orbit runs it
 proof's own runs in the same checkout, and it must fail as your proof does: for a test as one of
 its runs must, for a rule failing and naming the `place`. It lands in `orbit.toml` with the fix.
 
+### A hidden variant
+
+A test may carry a hidden variant, given as `hidden`: the files of another test of the same case,
+which orbit keeps from every agent and runs wherever it runs your proof, so a fix that handles
+only your test's exact input fails. Add one when a fix could pass your test by special-casing
+it:
+
+- a boundary of the same case, such as the empty input beside a one-line one, or the last
+  element beside the first;
+- a paraphrase, the same case reached another way, such as another caller or another spelling
+  of the same input.
+
+Put its files in `bug-regression/` too, with names no other file has, and make sure your
+`command` runs them in place of your proof's files: a command naming the folder, such as
+`uv run pytest spec/bug-regression`, rather than your test's file. Orbit runs the variant three
+times in a fresh checkout of the reviewed commit holding only its files, with no network, and it
+must fail as your proof must. Leave it out for a rule, and for a case that needs a network.
+
 Orbit refuses a proof, saying why, and you may fix it and attach it again, when:
 
 - a file isn't new, isn't in your copy, isn't in the kind's folder, or has the name of another
   proof's file, or the files are more than 20 or 256 KB in all;
 - `folder_command` is missing while nothing runs your subfolder, given while something does, or
   doesn't fail as your proof does;
+- a rule has `hidden`, or a hidden variant's file isn't new, isn't in your copy, isn't in
+  `bug-regression/` or is one of your proof's own, counted in the same 20 files and 256 KB, or the
+  variant doesn't fail on an assertion on all three of its runs;
 - a test passes on any of its three runs, is killed, fails before any test body ran (an import,
   collection or syntax error, or no tests found), or exits with a status other than its runner's
   for failing tests, such as 1 for pytest, vitest, jest, npm and go, or 101 for cargo;

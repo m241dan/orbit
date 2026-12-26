@@ -1,5 +1,6 @@
+import posixpath
 from dataclasses import dataclass, replace
-from typing import assert_never
+from typing import Literal, assert_never
 
 from orbit.agent.domain.containers import BindMount, ContainerSpec
 from orbit.agent.domain.habitat_proofs import ProofMounts, StepRun, build_proof_spec
@@ -8,11 +9,17 @@ from orbit.protocol import habitats
 
 REFUSED_ENVIRONMENT = "refused"
 
+StepIsolation = Literal["shared", "sealed"]
+
 
 @dataclass(frozen=True)
 class DigestSteps:
+    """Steps run from the image ``digest`` with ``binds`` beside the checkout; ``sealed`` ones get
+    no network, no test Podman and none of the run's variables."""
+
     digest: str
     binds: tuple[BindMount, ...] = ()
+    isolation: StepIsolation = "shared"
 
 
 @dataclass(frozen=True)
@@ -51,3 +58,26 @@ def build_step_spec(
 ) -> ContainerSpec:
     spec = build_proof_spec(run, digest, mounts)
     return replace(spec, binds=(*spec.binds, *binds))
+
+
+def build_image_spec(run: StepRun, image: DigestSteps, mounts: ProofMounts) -> ContainerSpec:
+    """The spec of a step's container from ``image``, with its binds, and sealed as it says."""
+    spec = build_step_spec(run, image.digest, mounts, image.binds)
+    if image.isolation == "shared":
+        return spec
+    return replace(spec, network="none", test_access="none", env={})
+
+
+def build_variant_image(image: DigestSteps, checkout: str, folder: str, copy: str) -> DigestSteps:
+    """``image`` sealed, with the directory ``copy`` bound read-only over the spec ``folder`` of
+    the checkout at ``checkout`` in place of any bind already there."""
+    target = posixpath.join(checkout, folder)
+    kept = tuple(bind for bind in image.binds if bind.target != target)
+    return DigestSteps(image.digest, (*kept, BindMount(copy, target, "read-only")), "sealed")
+
+
+def find_variant_source(image: DigestSteps, checkout: str, folder: str) -> str:
+    """The directory whose files the spec ``folder`` of the checkout at ``checkout`` holds in a
+    container of ``image``: the one bound over it, else the checkout's own."""
+    target = posixpath.join(checkout, folder)
+    return next((bind.source for bind in image.binds if bind.target == target), target)

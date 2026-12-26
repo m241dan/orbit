@@ -67,6 +67,8 @@ NO_PLACE = "Name the path your rule must flag, as place."
 NO_FOLDER_COMMAND = "Give folder_command as a non-empty list of its arguments, or leave it out."
 PLACE_NAMES_PROJECT_FILE = "place names the project file your rule must flag."
 TEST_PLACE = "A test has no place; leave it out."
+RULE_HIDDEN = "A rule has no hidden variant; leave hidden out."
+NO_HIDDEN = "Give hidden as a non-empty list of the variant's file paths, or leave it out."
 BAD_EXAMPLES = (
     "A rule's files need exactly one example it must flag, named flag.<ext>, and one it must"
     " accept, named accept.<ext>."
@@ -274,6 +276,7 @@ class ProofByTest:
     command: tuple[str, ...]
     note: str = ""
     folder_command: tuple[str, ...] | None = None
+    hidden: tuple[str, ...] = ()
 
     @property
     def kind(self) -> ProofKind:
@@ -314,19 +317,50 @@ def _read_proof(
     command = read_strings(arguments, "command")
     place = _read_place(arguments)
     folder_command = read_optional_strings(arguments, "folder_command")
+    hidden = read_optional_strings(arguments, "hidden")
     refusal = (
         _refuse_files(files)
         or _refuse_command(command)
-        or _refuse_place(kind, place)
-        or _refuse_folder_command(folder_command)
+        or _refuse_extras(kind, place, folder_command, hidden, files)
     )
     if refusal is not None:
         return ArgumentsRefused(refusal)
     note = read_text(arguments, "note").strip()
     unique = tuple(dict.fromkeys(files))
     if place is None:
-        return ProofByTest(finding, unique, command, note, folder_command)
+        variant = _list_once(hidden)
+        return ProofByTest(finding, unique, command, note, folder_command, variant)
     return ProofByRule(finding, unique, command, place, note, folder_command)
+
+
+def _refuse_extras(
+    kind: ProofKind,
+    place: str | None,
+    folder_command: tuple[str, ...] | None,
+    hidden: tuple[str, ...] | None,
+    files: tuple[str, ...],
+) -> str | None:
+    return (
+        _refuse_place(kind, place)
+        or _refuse_folder_command(folder_command)
+        or _refuse_hidden(kind, hidden, files)
+    )
+
+
+def _list_once(paths: tuple[str, ...] | None) -> tuple[str, ...]:
+    return () if paths is None else tuple(dict.fromkeys(paths))
+
+
+def _refuse_hidden(
+    kind: ProofKind, hidden: tuple[str, ...] | None, files: tuple[str, ...]
+) -> str | None:
+    if hidden is None:
+        return None
+    if kind == "rule":
+        return RULE_HIDDEN
+    if not hidden:
+        return NO_HIDDEN
+    return _refuse_files((*files, *hidden))
 
 
 def _refuse_folder_command(folder_command: tuple[str, ...] | None) -> str | None:
@@ -379,6 +413,21 @@ def _word_outside_repository(path: str) -> str:
     return f"{path!r} isn't a relative path inside the repository."
 
 
+def find_hidden_files(attachment: ProofAttachment) -> tuple[str, ...]:
+    match attachment:
+        case ProofByTest(hidden=hidden):
+            return hidden
+        case ProofByRule():
+            return ()
+        case unexpected:
+            assert_never(unexpected)
+
+
+def list_attached_files(attachment: ProofAttachment) -> tuple[str, ...]:
+    """Every file ``attachment`` names, its own and then its hidden variant's."""
+    return (*attachment.files, *find_hidden_files(attachment))
+
+
 def find_proof_place(attachment: ProofAttachment) -> str | None:
     match attachment:
         case ProofByTest():
@@ -395,22 +444,35 @@ def check_proof_paths(
     """Why ``attachment``'s paths can't be its proof, or none, before the copy is read: each file
     must sit in its kind's folder of ``spec_folder`` and be new, not among the ``tracked`` files
     of the reviewed commit; a rule's files must hold its two examples, and its place must be among
-    ``tracked`` and not among its files."""
-    files = attachment.files
+    ``tracked`` and not among its files; a test's hidden variant's files, as new, sit in its
+    folder too, apart from the proof's own."""
+    files = list_attached_files(attachment)
     folder = find_kind_folder(spec_folder, attachment.kind)
     return (
         _refuse_outside(files, folder, attachment.kind)
         or _refuse_tracked(files, tracked)
+        or _refuse_shared(attachment)
         or _refuse_rule_files(attachment, tracked)
+    )
+
+
+def _refuse_shared(attachment: ProofAttachment) -> str | None:
+    shared = next(
+        (path for path in find_hidden_files(attachment) if path in attachment.files), None
+    )
+    return (
+        None
+        if shared is None
+        else f"{shared} is one of your proof's own files; a hidden variant's files are its own."
     )
 
 
 def check_proof(attachment: ProofAttachment, changed: Mapping[str, str | None]) -> str | None:
     """Why ``attachment``, whose paths :func:`check_proof_paths` passed, can't be a proof before
-    it runs, or none: its files must be among the copy's ``changed`` files with their text, at
-    most :data:`MAX_PROOF_BYTES` in all, and then a rule's command as :func:`check_rule_command`
-    says."""
-    files = attachment.files
+    it runs, or none: its files, its hidden variant's included, must be among the copy's
+    ``changed`` files with their text, at most :data:`MAX_PROOF_BYTES` in all, and then a rule's
+    command as :func:`check_rule_command` says."""
+    files = list_attached_files(attachment)
     refusal = _refuse_missing(files, changed) or _refuse_size(files, changed)
     match attachment:
         case ProofByTest():
@@ -757,6 +819,10 @@ def _word_unrun(where: str, outcome: StepOutcome) -> str:
 
 def word_setup_failure(output: str) -> str:
     return f"The project's setup failed, so your proof couldn't run:\n\n{trim_output(output)}"
+
+
+def word_hidden_refusal(reason: str) -> str:
+    return f"Your hidden variant doesn't fail as your proof must: {reason}"
 
 
 def word_proof_note(attachment: ProofAttachment, output: str) -> str:

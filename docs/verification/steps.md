@@ -31,7 +31,8 @@ elapsed time, ✅ passed, ❌ failed, 🛑 cancelled, ⏩ skipped, 🔁 reused).
 that must exit successfully. A failure goes back to the agent to fix (see
 [Fixing failed checks](fixes.md)). In a project with a spec folder, or for a task that carries
 proofs, verification first refuses a change to the spec folder or the `[spec]` setting, then runs
-the task's proofs, then the fix's own new tests at the commit before it (see
+the task's proofs, each followed by its hidden variant, if it has one (see
+[Hidden variants](../reviews/proofs.md#hidden-variants)), then the fix's own new tests at the commit before it (see
 [Test files](#test-files)), before the task checks (see
 [Finding proofs](../reviews/proofs.md#verifying-a-claim)). In a project whose spec folder has
 Orbit's marker, or for a task whose proofs bring a folder command, `Spec lint` and `Spec tests` run
@@ -172,6 +173,9 @@ beside those variables: `StepImages.make_runner` takes it as a parameter and eve
 that runner carries it, a run again after the system killed the step included. The tree it names
 was written into the checkout's own repository, which the container sees through its overlay, so
 `git diff --name-only "$ORBIT_CHANGED_SINCE"` lists the files changed since inside it.
+A proof's hidden variant is the one step that runs otherwise: its container is sealed
+(`DigestSteps.isolation`), with no network, no test Podman and none of those variables (see
+[Hidden variants](../reviews/proofs.md#hidden-variants)).
 Each container is stopped as its step ends, however it ends; one that won't stop is recorded on
 the span as `orbit.habitat.cleanup_failed` and leaves the step's outcome as it was. A step
 cancelled while its container starts waits for the start, stops the container started and is

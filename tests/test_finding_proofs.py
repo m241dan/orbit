@@ -75,6 +75,25 @@ async def test_a_proofs_folder_command_is_saved_and_loaded_with_it(stores: Store
     assert await stores.store.load_proof(proof_id) == StoredProof(id=proof_id, proof=given)
 
 
+async def test_a_proofs_hidden_variant_is_saved_and_loaded_with_it(stores: Stores) -> None:
+    given = replace(
+        TEST_PROOF, hidden={"spec/bug-regression/test_edge.py": "def test_edge(): ...\n"}
+    )
+    proof_id = await stores.store.save_proof(given)
+
+    assert await stores.store.load_proof(proof_id) == StoredProof(id=proof_id, proof=given)
+    assert await stores.store.list_proofs("s1") == [StoredProof(id=proof_id, proof=given)]
+
+
+async def test_a_proof_without_a_hidden_variant_loads_with_none(stores: Stores) -> None:
+    proof_id = await stores.store.save_proof(TEST_PROOF)
+
+    loaded = await stores.store.load_proof(proof_id)
+
+    assert loaded is not None
+    assert loaded.proof.hidden == {}
+
+
 async def test_a_proof_loads_and_lists_with_the_time_it_was_saved_with(stores: Stores) -> None:
     at = datetime(2025, 11, 2, 7, 30, 5, 120, tzinfo=timezone(timedelta(hours=2)))
     proof_id = await stores.store.save_proof(replace(PROOF, at=at))

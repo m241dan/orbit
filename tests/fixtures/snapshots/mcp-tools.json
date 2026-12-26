@@ -1,6 +1,6 @@
 [
   {
-    "description": "Attach your proof of a finding, by its id: kind, test or rule; files, the new files it adds, by their paths from the repository's root, a test's in the spec folder's bug-regression folder and a rule's in its lint folder, with the rule's flag. and accept. examples; command, its arguments, run from the repository's root; place, for a rule, the path it must flag; and a note for the merge pass; folder_command, only when Orbit asks for it because nothing runs your kind's subfolder of the spec folder yet, the command that runs every proof in that subfolder, which Orbit runs once after your proof and which must fail as it does, and which goes in the folder's orbit.toml when the fix lands. Orbit runs it at the reviewed commit and replies; your task is done once it's confirmed.",
+    "description": "Attach your proof of a finding, by its id: kind, test or rule; files, the new files it adds, by their paths from the repository's root, a test's in the spec folder's bug-regression folder and a rule's in its lint folder, with the rule's flag. and accept. examples; command, its arguments, run from the repository's root; place, for a rule, the path it must flag; and a note for the merge pass; folder_command, only when Orbit asks for it because nothing runs your kind's subfolder of the spec folder yet, the command that runs every proof in that subfolder, which Orbit runs once after your proof and which must fail as it does, and which goes in the folder's orbit.toml when the fix lands; hidden, for a test only and optional, the files of a variant of the same case, a boundary or a paraphrase, new files in the bug-regression folder too, which Orbit runs with your command in place of the proof's files and keeps from every agent, so a fix can't handle only the proof's own case; leave it out for a case that needs a network, as the variant's runs have none. Orbit runs it at the reviewed commit, and the variant three times, which must fail as the proof does, and replies; your task is done once it's confirmed.",
     "input_schema": {
       "properties": {
         "command": {
@@ -35,6 +35,21 @@
           ],
           "default": null,
           "title": "Folder Command"
+        },
+        "hidden": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hidden"
         },
         "kind": {
           "enum": [

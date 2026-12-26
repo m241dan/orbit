@@ -466,12 +466,13 @@ def _place_tree(
     main = GitCoderTree(root, agents.checks.setup)
     tree = CheckoutCoderTree(main, mirror, checkouts, store.workspace_id)
     contracts = ContractFiles(store.ledger.state_dir / CONTRACTS_DIR)
+    spec_copies = SpecCopyFiles()
     mounts = RunMounts(
         store.workspace_id,
         checkouts,
         str(mirror.path),
         lambda: make_uploads(root),
-        HandedFiles(contracts.write, SpecCopyFiles()),
+        HandedFiles(contracts.write, spec_copies),
     )
     remote_host = find_remote_host(read_origin_url(root) or "")
     policy = GatewayPolicy(habitats, remote_host, reports.token)
@@ -488,7 +489,7 @@ def _place_tree(
         gateway=gateway,
         containers=containers,
     )
-    return housed, HabitatCheckouts(checkouts, str(mirror.path))
+    return housed, HabitatCheckouts(checkouts, str(mirror.path), spec_copies)
 
 
 def _offer_mcp(opened: OpenedStore, config: OrbitConfig, config_dir: Path) -> McpProxying:

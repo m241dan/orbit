@@ -6,13 +6,15 @@ import pytest
 
 from orbit.agent.application.container_steps import ContainerSite, StepImages
 from orbit.agent.application.egress_refusals import RunAddresses
-from orbit.agent.application.ports import ContainerPlace, RuntimeFailed
+from orbit.agent.application.ports import ContainerPlace, RunStep, RuntimeFailed
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.domain.containers import STARTED_BY_LABEL, BindMount, RunNetwork
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
 from orbit.agent.domain.memory import convert_megabytes
+from orbit.agent.domain.proofs import HiddenVariant, word_hidden_failure, word_hidden_unprepared
 from orbit.agent.domain.step_images import (
     DigestSteps,
+    StepImage,
     StepsRefused,
 )
 from orbit.agent.domain.verification import (
@@ -27,6 +29,7 @@ from tests.habitat_fakes import (
     EventSpan,
     FakeBuildRuntime,
     FakeCheckouts,
+    FakeSpecCopies,
     GatedStartRuntime,
     PlacedSteps,
     StepRun,
@@ -308,3 +311,108 @@ async def test_a_step_told_nothing_changed_since_gets_no_such_variable() -> None
 
     [(_, spec)] = runtime.started
     assert CHANGED_SINCE_VARIABLE not in spec.env
+
+
+VARIANT = HiddenVariant(
+    "F1",
+    "spec",
+    {"spec/bug-regression/test_edge.py": "assert False\n"},
+    ("spec/bug-regression/test_a.py",),
+)
+VARIANT_STEP = VerificationStep(name="Hidden variant of F1", command=("pytest", "spec"))
+
+
+class VariantSite:
+    """Step images over a proven habitat whose variants' copies :attr:`spec_copies` writes in
+    :attr:`checkouts`' workrooms, their containers started by :attr:`runtime`."""
+
+    def __init__(self) -> None:
+        self.runtime = FakeBuildRuntime()
+        self.checkouts = FakeCheckouts()
+        self.spec_copies = FakeSpecCopies()
+        site = ContainerSite(
+            RunSite(self.runtime, addresses=RunAddresses()),
+            "w1",
+            MIRROR,
+            lambda: PROVEN,
+            self.checkouts,
+            test_access="test-podman",
+            spec_copies=self.spec_copies,
+        )
+        self.images = StepImages(site)
+
+    def run(self, steps: PlacedSteps, image: StepImage) -> RunStep:
+        shared = self.images.make_runner(steps, image)
+        return self.images.add_variants(shared, steps, image, {VARIANT_STEP.name: VARIANT})
+
+
+async def test_steps_the_variants_dont_name_run_shared() -> None:
+    site, steps = VariantSite(), PlacedSteps()
+
+    outcome = await site.run(steps, DigestSteps("sha256:a"))(LINT, CHECKOUT)
+
+    assert outcome == StepPassed("ok")
+    [(_, spec)] = site.runtime.started
+    assert (spec.network, spec.test_access) == (RunNetwork("w1"), "test-podman")
+    assert site.spec_copies.variants == []
+
+
+async def test_a_variants_step_runs_sealed_over_its_copy_and_drops_it() -> None:
+    site = VariantSite()
+    steps = PlacedSteps(
+        {VARIANT_STEP.name: StepFailed("FAILED spec/bug-regression/test_edge.py", 1)}
+    )
+
+    outcome = await site.run(steps, DigestSteps("sha256:a"))(VARIANT_STEP, CHECKOUT)
+
+    assert outcome == StepFailed(word_hidden_failure("F1"), 1)
+    [copy] = site.checkouts.workrooms
+    assert site.spec_copies.variants == [(copy, f"{CHECKOUT}/spec", VARIANT)]
+    [(_, spec)] = site.runtime.started
+    assert (spec.network, spec.test_access, dict(spec.env)) == ("none", "none", {})
+    assert BindMount(copy, f"{CHECKOUT}/spec", "read-only") in spec.binds
+    assert site.checkouts.dropped == [copy]
+
+
+async def test_a_variant_whose_copy_cant_be_written_fails_its_step_unstarted() -> None:
+    site = VariantSite()
+    site.spec_copies.variant_failure = "No space left on spec/bug-regression/test_edge.py"
+
+    outcome = await site.run(PlacedSteps(), DigestSteps("sha256:a"))(VARIANT_STEP, CHECKOUT)
+
+    assert outcome == StepFailed(word_hidden_unprepared("F1"))
+    assert site.runtime.started == []
+    assert site.checkouts.dropped == site.checkouts.workrooms
+
+
+async def test_a_variant_whose_copy_cant_be_made_fails_its_step_unstarted() -> None:
+    site = VariantSite()
+    site.checkouts.make_failure = "git broke"
+
+    outcome = await site.run(PlacedSteps(), DigestSteps("sha256:a"))(VARIANT_STEP, CHECKOUT)
+
+    assert outcome == StepFailed(word_hidden_unprepared("F1"))
+
+
+async def test_a_variants_step_from_refused_steps_is_refused_making_no_copy() -> None:
+    site = VariantSite()
+    refused = StepsRefused(word_work_refusal(HABITAT_NOT_READY))
+
+    outcome = await site.run(PlacedSteps(), refused)(VARIANT_STEP, CHECKOUT)
+
+    assert outcome == StepFailed(word_work_refusal(HABITAT_NOT_READY))
+    assert site.checkouts.workrooms == []
+
+
+async def test_a_site_given_no_spec_copies_fails_a_variants_step_unstarted() -> None:
+    runtime, checkouts = FakeBuildRuntime(), FakeCheckouts()
+    site = ContainerSite(
+        RunSite(runtime, addresses=RunAddresses()), "w1", MIRROR, lambda: PROVEN, checkouts
+    )
+    images, steps = StepImages(site), PlacedSteps()
+    shared = images.make_runner(steps, DigestSteps("sha256:a"))
+    run = images.add_variants(shared, steps, DigestSteps("sha256:a"), {VARIANT_STEP.name: VARIANT})
+
+    assert await run(VARIANT_STEP, CHECKOUT) == StepFailed(word_hidden_unprepared("F1"))
+    assert runtime.started == []
+    assert checkouts.dropped == checkouts.workrooms

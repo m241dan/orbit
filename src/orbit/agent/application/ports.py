@@ -25,7 +25,13 @@ from orbit.agent.domain.mounts import SpecMount
 from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.page_fetching import FetchedPage
 from orbit.agent.domain.pairs import Contract, PeerMessage, TaskPair, TaskRef, VersionedPair
-from orbit.agent.domain.proofs import Proof, ProofFiling, ProofRecordState, StoredProof
+from orbit.agent.domain.proofs import (
+    HiddenVariant,
+    Proof,
+    ProofFiling,
+    ProofRecordState,
+    StoredProof,
+)
 from orbit.agent.domain.proving import ProofAttachment
 from orbit.agent.domain.purging import Purged, PurgeLosses
 from orbit.agent.domain.registries_conf import RegistryPlan
@@ -703,6 +709,14 @@ class SpecCopies(Protocol):
         checkout at ``checkout`` for its next commit to hold them, over any there, none leaving the
         folder nor passing through a symlink, once git there no longer ignores the folder for a
         seat; a failure partway leaves the files written before it."""
+        ...
+
+    async def write_variant(self, directory: str, source: str, variant: HiddenVariant) -> None:
+        """Write into the empty ``directory`` the spec folder a hidden ``variant`` runs over: the
+        files of the folder at ``source``, if it's a directory and not a symlink, symlinks inside
+        it kept as symlinks, less the proof's files the variant replaces, then the variant's
+        files, each by its path inside the folder, none leaving it nor passing through a
+        symlink."""
         ...
 
 

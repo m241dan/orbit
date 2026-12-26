@@ -6,6 +6,7 @@ import pytest
 
 from orbit.agent.application.ports import SpecCopyFailed
 from orbit.agent.domain.mounts import SpecMount
+from orbit.agent.domain.proofs import HiddenVariant
 from orbit.agent.domain.spec_folder import TrackedFile, find_spec_exclude
 from orbit.agent.external.git_tree import IGNORE_HEADER
 from orbit.agent.external.spec_copy_files import SpecCopyFiles
@@ -264,3 +265,73 @@ async def test_putting_a_file_that_would_leave_the_folder_fails(repo: Path) -> N
     with pytest.raises(SpecCopyFailed, match="would leave the copy's directory"):
         await SpecCopyFiles().put(str(repo), "spec", {"spec/../escape.py": "x\n"})
     assert not (repo / "escape.py").exists()
+
+
+def make_variant_source(tmp_path: Path) -> Path:
+    source = tmp_path / "spec-copy"
+    (source / "bug-regression").mkdir(parents=True)
+    (source / "bug-regression" / "test_parse.py").write_text("proof\n")
+    (source / "fixtures").mkdir()
+    (source / "fixtures" / "image.png").write_bytes(BINARY)
+    (source / "linked.png").symlink_to("fixtures/image.png")
+    return source
+
+
+VARIANT = HiddenVariant(
+    "F1",
+    "spec",
+    {"spec/bug-regression/test_parse_edge.py": "variant\n"},
+    ("spec/bug-regression/test_parse.py",),
+)
+
+
+async def test_a_variants_copy_holds_the_folder_less_the_proofs_files_and_the_variants(
+    tmp_path: Path,
+) -> None:
+    source, copy = make_variant_source(tmp_path), tmp_path / "hidden"
+    copy.mkdir()
+
+    await SpecCopyFiles().write_variant(str(copy), str(source), VARIANT)
+
+    assert (copy / "bug-regression" / "test_parse_edge.py").read_text() == "variant\n"
+    assert not (copy / "bug-regression" / "test_parse.py").exists()
+    assert (copy / "fixtures" / "image.png").read_bytes() == BINARY
+    assert os.readlink(copy / "linked.png") == "fixtures/image.png"
+    assert (source / "bug-regression" / "test_parse.py").read_text() == "proof\n"
+    assert not (source / "bug-regression" / "test_parse_edge.py").exists()
+
+
+async def test_a_variants_copy_over_a_missing_folder_holds_only_the_variant(
+    tmp_path: Path,
+) -> None:
+    copy = tmp_path / "hidden"
+    copy.mkdir()
+
+    await SpecCopyFiles().write_variant(str(copy), str(tmp_path / "absent"), VARIANT)
+
+    assert [str(path.relative_to(copy)) for path in copy.rglob("*")] == [
+        "bug-regression",
+        "bug-regression/test_parse_edge.py",
+    ]
+
+
+async def test_a_variants_copy_never_follows_a_symlinked_folder(tmp_path: Path) -> None:
+    outside, copy = tmp_path / "outside", tmp_path / "hidden"
+    outside.mkdir()
+    (outside / "secret").write_text("key\n")
+    copy.mkdir()
+    (tmp_path / "linked").symlink_to(outside)
+
+    await SpecCopyFiles().write_variant(str(copy), str(tmp_path / "linked"), VARIANT)
+
+    assert not (copy / "secret").exists()
+
+
+async def test_a_variant_file_that_would_leave_the_copy_fails_it(tmp_path: Path) -> None:
+    copy = tmp_path / "hidden"
+    copy.mkdir()
+    variant = HiddenVariant("F1", "spec", {"spec/../../escape.py": "x\n"})
+
+    with pytest.raises(SpecCopyFailed, match="Couldn't write the copy of spec for F1's hidden"):
+        await SpecCopyFiles().write_variant(str(copy), str(tmp_path / "absent"), variant)
+    assert not (tmp_path / "escape.py").exists()

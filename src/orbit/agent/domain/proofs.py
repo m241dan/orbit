@@ -1,9 +1,15 @@
 from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Literal
+from typing import Literal, assert_never
 
-from orbit.agent.domain.verification import StepFailed, StepOutcome, StepPassed, VerificationStep
+from orbit.agent.domain.verification import (
+    StepFailed,
+    StepKilled,
+    StepOutcome,
+    StepPassed,
+    VerificationStep,
+)
 from orbit.protocol import TaskState
 from orbit.wording import shorten_commit
 
@@ -27,6 +33,7 @@ class Proof:
     state: ProofRecordState = "confirmed"
     task: str | None = None
     folder_command: tuple[str, ...] | None = None
+    hidden: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -123,15 +130,80 @@ def _word_carried_proof(proof: Proof) -> str:
 
 def build_proof_steps(proofs: Sequence[StoredProof]) -> tuple[VerificationStep, ...]:
     """A step per proof of ``proofs``, once each, running its command as stored: a rule's runs
-    over the whole project."""
+    over the whole project; a proof with a hidden variant is followed by its variant's step,
+    running the same command."""
     unique = {stored.id: stored.proof for stored in proofs}
-    return tuple(
-        VerificationStep(name_proof_step(proof), proof.command) for proof in unique.values()
-    )
+    return tuple(step for proof in unique.values() for step in _build_steps_of(proof))
+
+
+def _build_steps_of(proof: Proof) -> tuple[VerificationStep, ...]:
+    own = VerificationStep(name_proof_step(proof), proof.command)
+    if not proof.hidden:
+        return (own,)
+    return own, VerificationStep(name_hidden_step(proof.finding), proof.command)
 
 
 def name_proof_step(proof: Proof) -> str:
     return f"Proof {proof.finding} of {proof.review}"
+
+
+def name_hidden_step(finding: str) -> str:
+    return f"Hidden variant of {finding}"
+
+
+@dataclass(frozen=True)
+class HiddenVariant:
+    """The hidden variant of ``finding``'s proof: its ``files``, each by its path from the
+    project's top level, which lie in the spec ``folder`` in place of the proof's own,
+    ``replaced``."""
+
+    finding: str
+    folder: str
+    files: Mapping[str, str]
+    replaced: tuple[str, ...] = ()
+
+
+def list_hidden_variants(proofs: Sequence[StoredProof]) -> dict[str, HiddenVariant]:
+    """The hidden variant of each of ``proofs`` that has one, by the name of the step running
+    it."""
+    return {
+        name_hidden_step(stored.proof.finding): find_hidden_variant(stored.proof)
+        for stored in proofs
+        if stored.proof.hidden
+    }
+
+
+def find_hidden_variant(proof: Proof) -> HiddenVariant:
+    folder = next(iter(proof.hidden)).split("/", 1)[0]
+    return HiddenVariant(proof.finding, folder, proof.hidden, tuple(proof.files))
+
+
+def word_hidden_failure(finding: str) -> str:
+    return (
+        f"A hidden variant of {finding}'s proof fails: your fix may only handle the proof's own"
+        " case."
+    )
+
+
+def word_hidden_unprepared(finding: str) -> str:
+    return f"Orbit couldn't prepare the hidden variant of {finding}'s proof to run."
+
+
+def hide_variant_outcome(outcome: StepOutcome, finding: str) -> StepOutcome:
+    """``outcome``, of the run of ``finding``'s hidden variant, with nothing of the variant's
+    output: a pass passes, a run that failed says only that the variant fails, a kill is a kill,
+    and a run that couldn't start keeps the runtime's reason, which names no file of it."""
+    match outcome:
+        case StepPassed():
+            return StepPassed("")
+        case StepKilled():
+            return StepKilled("")
+        case StepFailed(exit_status=None):
+            return outcome
+        case StepFailed(exit_status=status):
+            return StepFailed(word_hidden_failure(finding), status)
+        case unexpected:
+            assert_never(unexpected)
 
 
 @dataclass(frozen=True)

@@ -30,6 +30,7 @@ _COLUMNS = (
     "at",
     "task",
     "folder_command",
+    "hidden",
 )
 _PROOF = TypeAdapter(Proof)
 
@@ -137,6 +138,7 @@ def _encode(proof: Proof) -> tuple[str | None, ...]:
         stored_time(proof.at),
         proof.task,
         None if proof.folder_command is None else json.dumps(list(proof.folder_command)),
+        json.dumps(dict(proof.hidden)) if proof.hidden else None,
     )
 
 
@@ -151,6 +153,7 @@ def _decode(row: tuple[Any, ...]) -> StoredProof:
                 "files": json.loads(fields["files"]),
                 "command": json.loads(fields["command"]),
                 "folder_command": _decode_command(fields["folder_command"]),
+                "hidden": _decode_hidden(fields["hidden"]),
             }
         )
     except (json.JSONDecodeError, ValidationError) as error:
@@ -160,3 +163,7 @@ def _decode(row: tuple[Any, ...]) -> StoredProof:
 
 def _decode_command(value: str | None) -> object:
     return None if value is None else json.loads(value)
+
+
+def _decode_hidden(value: str | None) -> object:
+    return {} if value is None else json.loads(value)

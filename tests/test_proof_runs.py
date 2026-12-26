@@ -12,7 +12,8 @@ from orbit.agent.application.ports import ContainerPlace, TreeFailed
 from orbit.agent.application.proof_runs import ConfirmedProof, ProofRuns, ProofSite
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.domain.checks import Setup
-from orbit.agent.domain.proofs import Proof
+from orbit.agent.domain.containers import ContainerSpec, RunNetwork
+from orbit.agent.domain.proofs import HiddenVariant, Proof
 from orbit.agent.domain.proving import (
     MAX_PROOF_BYTES,
     ProofAttachment,
@@ -34,7 +35,7 @@ from orbit.execution.pending import PendingWrites
 from orbit.protocol import OTHER_KIND, Event, Notice
 from orbit.protocol.habitats import NOT_A_REPOSITORY, word_work_refusal
 from tests.agent_fakes import FakeHalt, FakeStore, FakeTree
-from tests.habitat_fakes import CHECKOUTS, FakeCheckouts
+from tests.habitat_fakes import CHECKOUTS, FakeCheckouts, FakeSpecCopies
 from tests.habitat_path import LOCAL_MIRROR, prove_habitat
 from tests.local_runtime import LocalRuntime
 from tests.waiting import eventually
@@ -761,3 +762,169 @@ async def test_keeping_a_proof_saves_its_folder_command() -> None:
     assert await proving.runs.keep("batch-3", "F2", confirmed)
     [proof] = proving.store.finding_proofs.values()
     assert proof.folder_command == FOLDER_PYTEST
+
+
+VARIANT_FILE = "spec/bug-regression/test_parse_edge.py"
+VARIANT_TEXT = "def test_parse_edge():\n    assert parse('\\n') == 3\n"
+HIDDEN = replace(TEST, hidden=(VARIANT_FILE,))
+HIDDEN_CHECKOUT = f"{CHECKOUTS}/ws/hidden-7"
+PROXIED = {"HTTPS_PROXY": "http://orbit-gateway-r1:3128"}
+
+
+async def find_proxied() -> Mapping[str, str]:
+    return PROXIED
+
+
+class VariantProving:
+    """:class:`Proving` whose copy also holds a hidden variant, its step containers started by
+    :attr:`runtime` with test Podman and the gateway's variables, its variants' copies written
+    by :attr:`spec_copies`."""
+
+    def __init__(self, steps: ScriptedSteps) -> None:
+        self.runtime = LocalRuntime()
+        self.checkouts = FakeCheckouts()
+        self.spec_copies = FakeSpecCopies()
+        record = prove_habitat("ws", None, ("Dockerfile",))
+        site = ContainerSite(
+            RunSite(self.runtime, addresses=RunAddresses()),
+            "ws",
+            LOCAL_MIRROR,
+            lambda: record,
+            self.checkouts,
+            find_proxied,
+            "test-podman",
+            spec_copies=self.spec_copies,
+        )
+        self.proving = Proving(steps, StepImages(site))
+        self.proving.checkouts.copy_changes[COPY][VARIANT_FILE] = VARIANT_TEXT
+        self.steps = steps
+
+    async def confirm(self) -> ConfirmedProof | ProofRefused:
+        return await self.proving.confirm(HIDDEN)
+
+    def specs_binding(self, source: str) -> list[ContainerSpec]:
+        return [
+            spec
+            for _, spec in self.runtime.started
+            if any(bind.source == source for bind in spec.binds)
+        ]
+
+
+async def test_a_hidden_variant_failing_three_times_is_confirmed_with_the_proof() -> None:
+    variant = VariantProving(ScriptedSteps())
+
+    confirmed = await variant.confirm()
+
+    assert isinstance(confirmed, ConfirmedProof)
+    assert confirmed.hidden == {VARIANT_FILE: VARIANT_TEXT}
+    assert confirmed.files == {TEST_FILE: "def test_parse():\n    assert parse('') == 3\n"}
+    assert variant.steps.commands == [PYTEST] * 6
+    assert [root for _, root in variant.steps.runs] == [FRESH] * 3 + [HIDDEN_CHECKOUT] * 3
+
+
+async def test_a_hidden_variant_runs_in_its_own_checkout_holding_none_of_its_files() -> None:
+    variant = VariantProving(ScriptedSteps())
+
+    await variant.confirm()
+
+    assert variant.checkouts.made == [(FRESH, COMMIT), (HIDDEN_CHECKOUT, COMMIT)]
+    written = variant.proving.checkouts.written
+    assert [path for path, _ in written] == [FRESH, HIDDEN_CHECKOUT]
+    assert all(VARIANT_FILE not in files for _, files in written)
+    assert [path for path, _, _ in variant.spec_copies.variants] == variant.checkouts.workrooms
+    assert [(source, found) for _, source, found in variant.spec_copies.variants] == [
+        (f"{HIDDEN_CHECKOUT}/spec", HiddenVariant("F2", "spec", {VARIANT_FILE: VARIANT_TEXT}))
+    ] * 3
+    assert set(variant.checkouts.dropped) == {
+        FRESH,
+        HIDDEN_CHECKOUT,
+        *variant.checkouts.workrooms,
+    }
+
+
+def describe_isolation(specs: list[ContainerSpec]) -> set[tuple[object, ...]]:
+    return {(spec.network, spec.test_access, tuple(spec.env.items())) for spec in specs}
+
+
+def list_bound(specs: list[ContainerSpec], sources: list[str]) -> list[tuple[str, str]]:
+    binds = (bind for spec in specs for bind in spec.binds)
+    return [(bind.target, bind.mode) for bind in binds if bind.source in sources]
+
+
+async def test_a_hidden_variants_runs_are_sealed_with_its_copy_bound_there_alone() -> None:
+    variant = VariantProving(ScriptedSteps())
+
+    await variant.confirm()
+
+    copies = variant.checkouts.workrooms
+    sealed = [spec for copy in copies for spec in variant.specs_binding(copy)]
+    assert len(sealed) == 3
+    assert describe_isolation(sealed) == {("none", "none", ())}
+    assert list_bound(sealed, copies) == [(f"{HIDDEN_CHECKOUT}/spec", "read-only")] * 3
+    shared = [spec for _, spec in variant.runtime.started if spec not in sealed]
+    assert describe_isolation(shared) == {(RunNetwork("ws"), "test-podman", tuple(PROXIED.items()))}
+    assert list_bound(shared, copies) == []
+
+
+async def test_a_hidden_variant_that_passes_at_the_reviewed_commit_is_refused_saying_so() -> None:
+    variant = VariantProving(ScriptedSteps(ASSERTED, ASSERTED, ASSERTED, StepPassed("1 passed")))
+
+    refused = await variant.confirm()
+
+    assert refused == ProofRefused(
+        "Your hidden variant doesn't fail as your proof must: The test passed on run 1 of 3: it's"
+        " flaky."
+    )
+    assert HIDDEN_CHECKOUT in variant.checkouts.dropped
+
+
+async def test_a_hidden_variant_passing_every_run_is_refused_as_not_showing_the_bug() -> None:
+    passed = StepPassed("1 passed")
+    variant = VariantProving(ScriptedSteps(ASSERTED, ASSERTED, ASSERTED, passed, passed, passed))
+
+    assert await variant.confirm() == ProofRefused(
+        "Your hidden variant doesn't fail as your proof must: The test passed at c0ffee1, so it"
+        " doesn't show the bug."
+    )
+
+
+async def test_a_proof_that_passes_never_runs_its_hidden_variant() -> None:
+    variant = VariantProving(ScriptedSteps(StepPassed("1 passed")))
+
+    assert isinstance(await variant.confirm(), ProofRefused)
+    assert variant.checkouts.made == [(FRESH, COMMIT)]
+
+
+async def test_a_hidden_variant_whose_setup_fails_is_refused_as_the_variants() -> None:
+    variant = VariantProving(ScriptedSteps(StepPassed("installed")))
+    variant.proving.tree.setup = Setup(command=("npm", "ci"))
+    variant.steps.outcomes = [StepPassed("installed"), ASSERTED, ASSERTED, ASSERTED]
+    variant.steps.outcomes.append(StepFailed("npm ERR! gone", 1))
+
+    refused = await variant.confirm()
+
+    assert refused == ProofRefused(
+        "Your hidden variant doesn't fail as your proof must: The project's setup failed, so"
+        " your proof couldn't run:\n\nnpm ERR! gone"
+    )
+
+
+async def test_a_hidden_variant_whose_copy_cant_be_written_is_refused_with_why() -> None:
+    variant = VariantProving(ScriptedSteps())
+    variant.spec_copies.variant_failure = "disk full"
+
+    assert await variant.confirm() == ProofRefused("disk full")
+    assert HIDDEN_CHECKOUT in variant.checkouts.dropped
+    assert variant.checkouts.workrooms[0] in variant.checkouts.dropped
+
+
+async def test_a_hidden_variant_is_kept_with_its_proof() -> None:
+    variant = VariantProving(ScriptedSteps())
+    confirmed = await variant.confirm()
+    assert isinstance(confirmed, ConfirmedProof)
+
+    assert await variant.proving.runs.keep("batch-1", "F2", confirmed)
+
+    [kept] = variant.proving.store.finding_proofs.values()
+    assert kept.hidden == {VARIANT_FILE: VARIANT_TEXT}
+    assert dict(kept.files) == confirmed.files

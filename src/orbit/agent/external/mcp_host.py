@@ -115,8 +115,13 @@ ATTACH_PROOF_DESCRIPTION = (
     " a note for the merge pass; folder_command, only when Orbit asks for it because nothing runs"
     " your kind's subfolder of the spec folder yet, the command that runs every proof in that"
     " subfolder, which Orbit runs once after your proof and which must fail as it does, and"
-    " which goes in the folder's orbit.toml when the fix lands. Orbit runs it at the reviewed"
-    " commit and replies; your task is done once it's confirmed."
+    " which goes in the folder's orbit.toml when the fix lands; hidden, for a test only and"
+    " optional, the files of a variant of the same case, a boundary or a paraphrase, new files in"
+    " the bug-regression folder too, which Orbit runs with your command in place of the proof's"
+    " files and keeps from every agent, so a fix can't handle only the proof's own case; leave"
+    " it out for a case that needs a network, as the variant's runs have none. Orbit runs it at"
+    " the reviewed commit, and the variant three times, which must fail as the proof does, and"
+    " replies; your task is done once it's confirmed."
 )
 PROPOSE_TASK_DESCRIPTION = (
     "Propose a task for the plan: a short title, and a prompt. It's added as a draft the user"
@@ -468,6 +473,7 @@ def _add_review_tools(server: MCPServer, call: ToolCall) -> None:
         place: str | None = None,
         note: str = "",
         folder_command: list[str] | None = None,
+        hidden: list[str] | None = None,
     ) -> str:
         arguments = {
             "finding": finding,
@@ -477,6 +483,7 @@ def _add_review_tools(server: MCPServer, call: ToolCall) -> None:
             "place": place,
             "note": note,
             "folder_command": folder_command,
+            "hidden": hidden,
         }
         return await call(ctx, ATTACH_PROOF, arguments)
 
