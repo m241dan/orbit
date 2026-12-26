@@ -558,6 +558,19 @@ async def test_a_copy_whose_sessions_proofs_cant_be_read_shows_the_carried_ones_
     assert span.status.description == word_spec_copy_proofs_unread("database is locked")
 
 
+async def test_a_copy_for_a_task_without_proofs_reads_no_session_proofs(
+    habitats: Habitats,
+) -> None:
+    traced = Traced()
+    habitats.desk.session_proofs = fail_session_read
+    with traced.telemetry.span("outer"):
+        async with place_for("worktree", habitats.desk, task=RunTask(CODER_ROLE)):
+            assert not read_copied_marker(habitats).exists()
+
+    [span] = traced.spans("outer")
+    assert span.status.status_code is not StatusCode.ERROR
+
+
 async def test_a_checkout_without_the_folder_gets_an_empty_one_git_ignores(
     habitats: Habitats,
 ) -> None:

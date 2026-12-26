@@ -336,6 +336,17 @@ async def test_a_claim_leaving_the_spec_folder_alone_goes_on_without_session_pro
     assert await run.check(before, Claim(proofs=(COMMANDLESS,))) is None
 
 
+async def test_a_claim_without_proofs_changing_a_spec_file_reads_no_session_proofs(
+    specced: Path,
+) -> None:
+    run = Run(specced, Steps(True))
+    run.verifier.session_proofs = fail_session_read
+    before = await write_workspace_tree(specced)
+    (specced / SPEC_TEST).write_text("x = 2\n")
+
+    assert await run.check(before, Claim()) == (SPEC_FOLDER_STEP, word_spec_refusal(SPEC_TEST))
+
+
 async def test_a_new_spec_file_in_a_project_without_the_folder_is_refused_with_proofs(
     repo: Path,
 ) -> None:
