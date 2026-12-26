@@ -102,10 +102,8 @@ class SpecTrees:
 
 @dataclass(frozen=True)
 class SpecFixTrees:
-    """A fix whose chain's start is known, sitting on a known base commit: its spec folder is
-    listed at that start, ``base``, and its changes compared between ``since``, from the base
-    commit its work sits on, judging only the paths also changed between ``chain``, from that
-    start, so what a rebase brought in isn't taken for the chain's change."""
+    """A fix's trees: its changes are compared between ``since`` only for the paths also changed
+    between ``chain``, so what a rebase brought in isn't taken for the fix's own."""
 
     base: str
     since: tuple[str, str]
@@ -129,8 +127,8 @@ def choose_spec_trees(
     comparable: tuple[str, str],
     work_base: str | None,
 ) -> SpecTreesChosen:
-    """The trees a claim's spec folder is decided at and compared between, ``work_base`` naming
-    the base commit the work sits on, ``None`` when there's no coder tree to ask."""
+    """The trees a claim's spec folder is decided at and compared between; ``work_base`` is
+    ``None`` when there's no coder tree to ask."""
     own_start, now = comparable
     if fixes is None:
         return SpecTrees(own_start, comparable)
@@ -181,11 +179,8 @@ def find_spec_refusal(
     allowed: Mapping[str, str],
     at_base: Collection[str],
 ) -> str | None:
-    """Why the ``work``'s changes under ``folder`` are refused, each path's text or ``None`` if
-    the work hasn't it, when one matches neither the ``base``'s text nor Orbit's copy's,
-    ``allowed``, deletes a file either has, or is missing at the base too, ``at_base`` naming the
-    paths the base's tree has, so a name git can't be read by is refused; texts are compared
-    without the whitespace at their ends."""
+    """Why the ``work``'s changes under ``folder`` are refused, ``None`` in ``work`` marking a
+    deleted path and ``at_base`` naming the paths the base's tree has."""
     return next(
         (
             word_spec_refusal(path)
@@ -229,10 +224,8 @@ def refuse_spec_change(
     proofs: Sequence[StoredProof],
     session: Sequence[StoredProof],
 ) -> str | None:
-    """Why work that made ``change`` is refused: for changing the spec folder, guarded with the
-    folder ``configured`` and the ``proofs`` the work carries, other than to the base's text or
-    Orbit's copy's, its marker's commands known from the ``session``'s proofs too, or else, whether
-    or not the folder is guarded, for changing the ``[spec]`` setting."""
+    """Why work that made ``change`` is refused, for changing the spec folder or else, whether or
+    not that folder is guarded, the ``[spec]`` setting."""
     return _refuse_folder_change(change, configured, proofs, session) or _refuse_setting_change(
         change
     )

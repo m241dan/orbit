@@ -262,8 +262,7 @@ class DetectionView:
 
 @dataclass(frozen=True)
 class LandingChange:
-    """The paths a landing ``changed``, with the config before and after it when it changed, and
-    the Dockerfiles found at its ``start`` and ``head``."""
+    """The paths a landing ``changed``; the configs are ``None`` unless it changed the config."""
 
     changed: tuple[str, ...]
     config_before: str | None = None

@@ -404,20 +404,11 @@ class Verifier:
         claim: Claim = NO_CLAIM,
         fixing: FixTarget | None = None,
     ) -> Failure | Killed | MissingTool | None:
-        """Verify task ``task_id`` at ``root``, unless there's nothing to verify; returns the first
-        failure, Orbit's refusal of a change to the spec folder first of all. The claim's proofs
-        run before its spec steps and the task checks, all from the claim's image, else from one
-        chosen as the habitat stands, held for the whole check so no removal of superseded images
-        takes it between two steps. A fix's spec folder is compared from the base commit its work
-        sits on, the one its checkout caught up to, but only where its work also differs from the
-        start of the task it fixes, so a rebase's changes aren't its own; from that start alone
-        without a coder tree, and from that base commit alone when that start is lost, as after a
-        restart. Orbit's copy it's compared with has the marker built from the session's proofs
-        as well as the claim's, and a failed read of the session's refuses the claim. A change to
-        the ``[spec]`` setting is refused whether or not the folder is guarded. Raises
-        :class:`TreeFailed` when git can't list the work's changes or read the spec folder, its
-        marker or the config, or when a fix in a project with a guarded spec folder knows
-        neither."""
+        """Verify task ``task_id`` at ``root``, returning the first failure, Orbit's refusal of a
+        change to the spec folder or the ``[spec]`` setting first of all. Raises
+        :class:`TreeFailed` when git can't read the work's changes, the spec folder, its marker or
+        the config, or when a fix in a project with a guarded spec folder knows neither tree to
+        compare from."""
         state = self._board.get(task_id)
         after = await self.write_tree(root) if isinstance(before, str) else NotTaken()
         refusal = await self._find_spec_refusal(root, (state.fixes, fixing), (before, after), claim)

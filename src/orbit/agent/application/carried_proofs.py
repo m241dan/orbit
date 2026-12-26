@@ -150,14 +150,13 @@ class ProofStore:
         )
 
     async def give_filed(self, groups: Mapping[str, ReviewGroup]) -> None:
-        """Give the proofs of each proven finding filed in ``groups``, by batch, the task it was
-        filed to, as a restart may have come between filing it and giving its proofs the task;
-        a failing write halts the session, and nothing is written while it's halted."""
+        """Give the proofs of each proven finding filed in ``groups`` the task it was filed to. A
+        failing write halts the session, and nothing is written while it's halted."""
         await written(self._site.halt, FailedWrite.PROOFS, lambda: self.give_proven_filings(groups))
 
     async def give_proven_filings(self, groups: Mapping[str, ReviewGroup]) -> StoreFailed | None:
-        """Give the proofs of each proven finding filed in ``groups`` its task even though the
-        session is halted, stopping at the first write that fails; returns its error."""
+        """Give the proofs of each proven finding filed in ``groups`` its task even while the
+        session is halted, returning the first write's error and writing nothing after it."""
         filings = tuple(
             (batch, task_id, findings)
             for batch, group in groups.items()

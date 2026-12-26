@@ -94,9 +94,8 @@ class RuleRuns:
 
 @dataclass(frozen=True)
 class ProofSite:
-    """Each proof's runs hold one slot at ``seat`` from the project's setup to the last run,
-    running a step the system killed again; a proof is checked against the session's other
-    proofs, read through ``session_proofs``; proofs sit in ``spec_folder``, as configured."""
+    """Each proof's runs hold one slot at ``seat`` from the project's setup to the last run;
+    ``spec_folder`` is the configured one."""
 
     tree: CoderTree
     checkouts: Checkouts
