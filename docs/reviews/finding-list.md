@@ -12,8 +12,8 @@ covers:
 `list_findings(kind, since, page)` reads this workspace's past [findings](findings.md), from the
 open session's task list and every saved session's, as they are at each call, and changes
 nothing. It's granted through a role's `tools` like any other orbit tool (see
-[What a role's agents may use](../runtimes/role-tools.md)); none of the built-in roles has it
-yet, and a role without it is refused (`Your role (coder) can't use list_findings.`).
+[What a role's agents may use](../runtimes/role-tools.md)); the built-in `lessons-writer` has it (see
+[The lessons writer](lessons.md)), and a role without it is refused (`Your role (coder) can't use list_findings.`).
 
 The findings are those kept on each review task's `TaskState.findings`, which keep no body. Each
 is one entry:

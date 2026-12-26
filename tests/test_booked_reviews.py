@@ -21,6 +21,7 @@ from orbit.protocol import (
     CODER,
     INTERNAL,
     INVALID,
+    LESSONS_WRITER,
     REVIEWER,
     SUPER_LENS_REVIEWERS,
     SUPER_REVIEW,
@@ -509,3 +510,40 @@ async def test_a_saved_reviewer_task_booking_no_review_can_still_be_edited(task_
 
     assert refusals(events) == []
     assert board(events)[int(task_id) - 1].task == CLOSER
+
+
+LESSONS = "lessons"
+
+DRAFTS_LESSONS = Trigger(
+    on="commits",
+    role=LESSONS_WRITER,
+    prompt="Draft lessons at {commit}.",
+    every=1,
+    when={"origin": "manual"},
+)
+
+
+def lesson_drafted(events: list[Event]) -> bool:
+    return [t.status for t in latest_board(events)] == ["completed", "completed", "draft"]
+
+
+async def test_a_booked_lessons_writers_suggestion_is_added_as_a_draft_in_its_batch() -> None:
+    replies: list[Reply] = []
+    session, _, _ = session_for(
+        claims_done,
+        suggests("Add a lesson", replies=replies),
+        tree=FakeTree(),
+        review=True,
+        triggers={LESSONS: DRAFTS_LESSONS},
+    )
+    await start(session)
+    events = await asyncio.wait_for(settle(session, until=lesson_drafted), 10)
+    await session.close()
+
+    assert [reply.text for reply in replies] == ["Added as draft task 3 for the user to accept."]
+    assert titled(board(events)) == [
+        (CODER, "manual", None, "Make it faster."),
+        (LESSONS_WRITER, LESSONS, None, "Draft lessons at c1."),
+        (CODER, LESSONS, "batch-1", "Add a lesson"),
+    ]
+    assert open_batches(events)[-1] == 1

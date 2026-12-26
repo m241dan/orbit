@@ -15,6 +15,7 @@ from orbit.protocol import (
     BUSY,
     KNOWLEDGE_REVIEWERS,
     LENS_REVIEWERS,
+    LESSONS_WRITER,
     REVIEWER,
     SUPER_LENS_REVIEWERS,
     SUPER_REVIEW,
@@ -373,7 +374,10 @@ def with_review_roles(
             name: ROLES[name].model_copy(update=super_lenses)
             for name in (*SUPER_LENS_REVIEWERS, *KNOWLEDGE_REVIEWERS)
         },
-        **{name: ROLES[name].model_copy(update={"enabled": False}) for name in LENS_REVIEWERS},
+        **{
+            name: ROLES[name].model_copy(update={"enabled": False})
+            for name in (*LENS_REVIEWERS, LESSONS_WRITER)
+        },
     }
 
 
@@ -423,7 +427,14 @@ async def test_the_review_lane_runs_the_other_roles_in_its_lane() -> None:
         claims_done, roles=WITH_AUDITOR, tree=FakeTree(), review=True
     )
     assert lane_of(session).roles == frozenset(
-        {"reviewer", *LENS_REVIEWERS, *SUPER_LENS_REVIEWERS, *KNOWLEDGE_REVIEWERS, "auditor"}
+        {
+            "reviewer",
+            *LENS_REVIEWERS,
+            *SUPER_LENS_REVIEWERS,
+            *KNOWLEDGE_REVIEWERS,
+            LESSONS_WRITER,
+            "auditor",
+        }
     )
     await send(session, AddTask(task=AUDIT))
     await events_until(session, idle("review"))

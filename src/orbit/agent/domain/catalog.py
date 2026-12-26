@@ -14,6 +14,7 @@ from orbit.protocol import (
     KNOWLEDGE_REVIEW,
     KNOWLEDGE_REVIEWER,
     KNOWLEDGE_SWEEP,
+    LESSONS_WRITER,
     LOGIC_REVIEWER,
     NOT_CONFIGURED,
     OVERVIEW,
@@ -51,6 +52,7 @@ ROLE_LABELS = {
     DRIFT_REVIEWER: "Drift reviewer",
     SCALING_REVIEWER: "Scaling reviewer",
     KNOWLEDGE_REVIEWER: "Knowledge reviewer",
+    LESSONS_WRITER: "Lessons writer",
     OVERVIEW_WRITER: "Overview writer",
     HABITAT_BUILDER: "Habitat builder",
 }

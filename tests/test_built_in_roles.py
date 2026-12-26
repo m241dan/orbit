@@ -21,6 +21,7 @@ from orbit.protocol import (
     HABITAT_BUILDER,
     KNOWLEDGE_REVIEWERS,
     LENS_REVIEWERS,
+    LESSONS_WRITER,
     OVERVIEW_WRITER,
     PINNED_ROLE_NAMES,
     SUPER_LENS_REVIEWERS,
@@ -35,6 +36,7 @@ INSTRUCTION_FILES = {
     **dict.fromkeys(LENS_REVIEWERS, "lens-reviewer.md"),
     **dict.fromkeys(SUPER_LENS_REVIEWERS, "super-lens-reviewer.md"),
     **dict.fromkeys(KNOWLEDGE_REVIEWERS, "super-lens-reviewer.md"),
+    LESSONS_WRITER: "lessons-writer.md",
     OVERVIEW_WRITER: "overview-writer.md",
     HABITAT_BUILDER: "habitat-builder.md",
 }
@@ -212,6 +214,24 @@ BUILT_IN_FIELDS |= {
     for name, skills in SUPER_LENS_SKILLS.items()
 }
 
+BUILT_IN_FIELDS["lessons-writer"] = BUILT_IN_FIELDS["reviewer"] | {
+    "tools": {
+        "orbit": (
+            "get_task",
+            "complete_task",
+            "report_progress",
+            "give_up",
+            "list_findings",
+            "suggest_task",
+        ),
+        "workspace": "shell",
+        "web": False,
+        "mcp": (),
+    },
+    "suggestions": "draft",
+    "skills": ("code-style",),
+}
+
 BUILT_IN_FIELDS["overview-writer"] = BUILT_IN_FIELDS["coder"] | {
     "skills": ("code-style", "overview"),
     "tools": BUILT_IN_FIELDS["coder"]["tools"]
@@ -253,7 +273,10 @@ def test_there_is_one_markdown_file_per_role_but_the_lenses_and_one_each_kind_of
     None
 ):
     names = {entry.name for entry in FOLDER.iterdir() if entry.name.endswith(".md")}
-    roles = {f"{name}.md" for name in (*PINNED_ROLE_NAMES, OVERVIEW_WRITER, HABITAT_BUILDER)}
+    roles = {
+        f"{name}.md"
+        for name in (*PINNED_ROLE_NAMES, LESSONS_WRITER, OVERVIEW_WRITER, HABITAT_BUILDER)
+    }
     assert names == roles | {LENS_FILE, SUPER_LENS_FILE} | set(DEPTH_FILES.values())
 
 
@@ -392,6 +415,23 @@ def test_the_overview_writer_reads_the_skill_first_and_passes_its_checker_before
     assert "any fallback or placeholder you used" in text
 
 
+LESSONS_WRITER_RULES = (
+    "`list_findings(since=<that commit>)`",
+    "findings of three or more different tasks",
+    "within the 20 commits after the lesson landed",
+    "no findings for 30 commits",
+    "`tests/test_parameter_limit.py`",
+    "The skill holds at most eight lessons.",
+    "Suggest nothing when nothing repeats",
+)
+
+
+@pytest.mark.parametrize("rule", LESSONS_WRITER_RULES)
+def test_the_lessons_writer_is_told_each_of_its_rules(rule: str) -> None:
+    text = " ".join(read_built_in_roles()[LESSONS_WRITER].instructions.split())
+    assert rule in text
+
+
 def test_the_review_roles_and_planner_read_but_leave_changes_to_the_coder() -> None:
     roles = read_built_in_roles()
     for name in ("reviewer", "style-reviewer", "planner"):
@@ -406,7 +446,7 @@ def test_the_roles_doc_lists_each_built_in_roles_tools() -> None:
 def test_the_roles_doc_lists_each_built_in_roles_workspace_level() -> None:
     for name, role in read_built_in_roles().items():
         assert roles_doc_column(name, 4)[-1] == role.workspace_level, name
-        assert role.web, name
+        assert role.web == (name != LESSONS_WRITER), name
 
 
 def test_the_roles_doc_lists_each_built_in_roles_skills() -> None:

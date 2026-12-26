@@ -176,6 +176,7 @@ def test_built_in_roles_cover_coding_reviewing_and_planning() -> None:
         "drift-reviewer",
         "scaling-reviewer",
         "knowledge-reviewer",
+        "lessons-writer",
         "overview-writer",
         "habitat-builder",
     }
@@ -278,10 +279,13 @@ SHIPPED_LEVELS: dict[str, WorkspaceLevel] = {
     **dict.fromkeys((*LENS_REVIEWERS, *SUPER_LENS_REVIEWERS, *KNOWLEDGE_REVIEWERS), "read"),
     "coder": "shell",
     "experimenter": "shell",
+    "lessons-writer": "shell",
     "overview-writer": "shell",
     "habitat-builder": "shell",
 }
-"""As each shipped role's tool access gave it before; every one has web."""
+"""As each shipped role's tool access gave it before, or as a newer role is given it."""
+
+OFF_THE_WEB = frozenset({"lessons-writer"})
 
 
 def test_the_shipped_levels_cover_every_built_in_role() -> None:
@@ -293,7 +297,7 @@ def test_each_built_in_roles_settings_keep_the_level_and_web_it_had(
     name: str, level: WorkspaceLevel
 ) -> None:
     settings = BUILT_IN_ROLES[name].settings
-    assert (settings.workspace_level, settings.web) == (level, True)
+    assert (settings.workspace_level, settings.web) == (level, name not in OFF_THE_WEB)
 
 
 def test_a_roles_keys_split_its_tools_table_into_its_fields() -> None:

@@ -278,6 +278,26 @@ orbit = ["get_task", "complete_task", "report_progress", "give_up", "report_find
 workspace = "read"
 web = true
 
+# The lessons writer: every few commits reads what the reviewers found since its last run, and
+# drafts changes to the project's lessons skill as suggestions for the user to accept.
+
+[roles.lessons-writer]
+instructions = "lessons-writer.md"
+skills = ["code-style"]
+suggestions = "draft"
+verify = false
+lane = "review"
+workspace = "snapshot"
+conversation = false
+merge = false
+enabled = true
+runtime = "claude"
+
+[roles.lessons-writer.tools]
+orbit = ["get_task", "complete_task", "report_progress", "give_up", "list_findings", "suggest_task"]
+workspace = "shell"
+web = false
+
 # The overview writer: writes and updates the project's interactive HTML overview, by hand, in
 # the worktree like a coder, so its commit is verified and lands.
 

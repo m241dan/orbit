@@ -20,6 +20,7 @@ from orbit.protocol import (
     BUILT_IN_ROLE_NAMES,
     KNOWLEDGE_REVIEWERS,
     LENS_REVIEWERS,
+    LESSONS_WRITER,
     SUPER_LENS_REVIEWERS,
     WORK_LANE,
 )
@@ -30,6 +31,7 @@ BUILT_IN_ROLES = built_in_roles(read_built_in_roles(), INSTRUCTIONS)
 LENSES = list(LENS_REVIEWERS)
 SUPERS = [*SUPER_LENS_REVIEWERS, *KNOWLEDGE_REVIEWERS]
 BUT_DRIFT = ["reviewer", *LENSES, "style-reviewer", "scaling-reviewer", *KNOWLEDGE_REVIEWERS]
+REVIEW_LANE = ["reviewer", *LENSES, *SUPERS, LESSONS_WRITER]
 
 
 HELPER = Role(instructions="Help.", verify=False, lane=WORK_LANE, workspace="worktree")
@@ -53,7 +55,7 @@ def test_the_built_in_roles_break_no_rule_across_roles() -> None:
 def test_a_conversational_role_sharing_a_task_roles_lane_is_a_clash_naming_them() -> None:
     assert lane_clashes(with_roles({"planner": {"lane": "review"}})) == [
         "the conversational role 'planner' can't share its lane 'review' with the task roles"
-        f" {['reviewer', *LENSES, *SUPERS]}"
+        f" {REVIEW_LANE}"
     ]
 
 
@@ -113,7 +115,7 @@ def test_the_clashes_across_roles_come_lane_worktree_review_then_consult() -> No
     roles = {**changed, "helper": HELPER.model_copy(update={"lane": "setup"})}
     assert role_clashes(roles) == [
         "the conversational role 'planner' can't share its lane 'review' with the task roles"
-        f" {BUT_DRIFT}",
+        f" {[*BUT_DRIFT, LESSONS_WRITER]}",
         'the enabled roles with workspace = "worktree" must share one lane, but'
         " lane 'work' has coder and overview-writer and lane 'setup' has helper",
         "the enabled review roles must share one lane, but"
@@ -125,7 +127,7 @@ def test_the_clashes_across_roles_come_lane_worktree_review_then_consult() -> No
 def test_the_built_in_task_roles_run_in_the_work_review_and_habitat_lanes() -> None:
     assert task_lanes(BUILT_IN_ROLES) == {
         "work": frozenset({"coder", "overview-writer"}),
-        "review": frozenset({"reviewer", *LENSES, *SUPERS}),
+        "review": frozenset(REVIEW_LANE),
         "habitat": frozenset({"habitat-builder"}),
     }
 

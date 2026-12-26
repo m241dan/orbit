@@ -66,7 +66,7 @@ suggestions:
   your user config, the role and the name, and listing the skills (`roles.coder.skills names pyton,
   which isn't a skill; the skills are application, code-style, …`).
 - `suggestions`: what becomes of its agents' `suggest_task` suggestions: `"queued"`, the default
-  and every built-in role's, runs each in turn, replying `Queued as task 12.`; `"draft"` adds each
+  and every built-in role's but the `lessons-writer`'s, runs each in turn, replying `Queued as task 12.`; `"draft"` adds each
   as a draft task for you to accept, replying `Added as draft task 12 for the user to accept.`,
   and nothing runs until you do (see [Reviews orbit queued](../reviews/booked-reviews.md)). Any
   other value is refused, naming the key and the two values

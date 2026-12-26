@@ -20,7 +20,7 @@ for tasks orbit queues in that role; a task you queue keeps its own settings. A 
 which lane runs it, where it works, whether you talk to it, whether its work merges, whether it's
 enabled, how hard its agents think, what they run on and whether its agents' suggestions are queued
 or drafted for you to accept (see [A role's fields](role-fields.md)).
-Built in, every one with web access:
+Built in, every one but the `lessons-writer` with web access:
 
 | Role | Tools | Verified | Default model / workspace | Skills |
 |---|---|---|---|---|
@@ -38,6 +38,7 @@ Built in, every one with web access:
 | `drift-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | `opus` / `read` | `code-style`, `review-drift` |
 | `scaling-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | `opus` / `read` | `code-style`, `review-scaling` |
 | `knowledge-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | `opus` / `read` | `code-style`, `review-knowledge` |
+| `lessons-writer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `list_findings`, `suggest_task` | no | default / `shell` | `code-style` |
 | `overview-writer` | `get_task`, `complete_task`, `run_check`, `report_progress`, `give_up` | yes | default / `shell` | `code-style`, `overview` |
 | `habitat-builder` | `get_task`, `propose_habitat`, `report_progress`, `give_up` | no | default / `shell` | `code-style`, `security` |
 
@@ -52,6 +53,12 @@ that sets anything under `[roles.super-reviewer]` is refused at load (`super-rev
 style-reviewer, drift-reviewer and scaling-reviewer.`). The `knowledge-reviewer` shares
 `super-lens-reviewer.md` too, looking through `review-knowledge` at whether the docs bundle says
 what the code does (see [Knowledge reviews](../reviews/knowledge-reviews.md)).
+
+The `lessons-writer` reads what the reviewers found since its last run, with `list_findings`,
+and drafts changes to the project's `lessons` skill as `suggest_task` suggestions. It works in the
+`review` lane on a `snapshot`, with `shell` so it can read `git log` there, and without the web;
+its `suggestions = "draft"` makes every suggestion a draft for you to accept (see
+[The lessons writer](../reviews/lessons.md)).
 
 The `overview-writer` writes and updates the project's interactive HTML overview,
 `docs/overview.html`, following the `overview` skill and passing its checker before it completes.

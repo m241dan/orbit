@@ -247,6 +247,14 @@ def test_a_roles_suggestions_show_queued_by_default(project: Path) -> None:
     assert 'roles.coder.suggestions = "queued"   default' in result.stdout.splitlines()
 
 
+def test_the_lessons_writer_shows_its_drafting_suggestions_from_the_package(project: Path) -> None:
+    result = show(project, "roles.lessons-writer")
+    assert result.exit_code == 0, result.output
+    lines = result.stdout.splitlines()
+    assert 'roles.lessons-writer.suggestions = "draft"   package' in lines
+    assert 'roles.lessons-writer.tools.workspace = "shell"   package' in lines
+
+
 def test_a_roles_skills_show_in_the_package_layer(project: Path) -> None:
     result = show(project, "roles.reviewer.skills")
     assert result.exit_code == 0, result.output
@@ -678,6 +686,7 @@ def test_skills_maps_each_skill_to_where_each_role_gets_it(project: Path) -> Non
         *["mapped"] * lenses,
         "mapped",
         "mapped",
+        "mapped",
     ]
     assert (rows["python"]["coder"], rows["python"]["bugs-reviewer"]) == ("mapped", "mapped")
     assert (rows["cpp"]["bugs-reviewer"], rows["cpp"]["planner"]) == ("reviewed task", "—")
@@ -688,6 +697,7 @@ def test_skills_maps_each_skill_to_where_each_role_gets_it(project: Path) -> Non
         "task",
         "reviewed task",
         *["reviewed task"] * lenses,
+        "task",
         "task",
         "task",
     ]
@@ -729,6 +739,7 @@ def test_skills_with_json_gives_each_skills_cells_by_role(project: Path) -> None
         **dict.fromkeys(LENS_REVIEWERS, "reviewed task"),
         **dict.fromkeys(SUPER_LENS_REVIEWERS, "reviewed task"),
         **dict.fromkeys(KNOWLEDGE_REVIEWERS, "reviewed task"),
+        "lessons-writer": "task",
         "overview-writer": "task",
         "habitat-builder": "task",
     }

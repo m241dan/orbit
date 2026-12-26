@@ -32,7 +32,7 @@ project's own roles can (see [Findings](findings.md)).
 
 A review whose role sets `suggestions = "draft"` (see
 [A role's fields](../configuration/role-fields.md)) has each `suggest_task` suggestion added as a
-draft task, replying `Added as draft task 12 for the user to accept.`, rather than queued (`Queued as task 12.`, every built-in role's way). The draft
+draft task, replying `Added as draft task 12 for the user to accept.`, rather than queued (`Queued as task 12.`, every built-in role's way but the [lessons writer](lessons.md)'s). The draft
 joins the review's batch at its round all the same, counts against the review's cap and is checked
 for repeats as a queued suggestion is, and the findings a merge pass names are filed into it.
 Nothing runs until you accept it. It keeps the batch open, as any of the batch's tasks does, until

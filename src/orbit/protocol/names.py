@@ -63,6 +63,7 @@ SCALING_REVIEWER = "scaling-reviewer"
 KNOWLEDGE_REVIEWER = "knowledge-reviewer"
 OVERVIEW_WRITER = "overview-writer"
 HABITAT_BUILDER = "habitat-builder"
+LESSONS_WRITER = "lessons-writer"
 
 LENS_REVIEWERS = (
     FIT_REVIEWER,
@@ -84,6 +85,7 @@ BUILT_IN_ROLE_NAMES = (
     *LENS_REVIEWERS,
     *SUPER_LENS_REVIEWERS,
     *KNOWLEDGE_REVIEWERS,
+    LESSONS_WRITER,
     OVERVIEW_WRITER,
     HABITAT_BUILDER,
 )

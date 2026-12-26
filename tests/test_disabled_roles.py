@@ -15,6 +15,7 @@ from orbit.protocol import (
     KNOWLEDGE_REVIEWERS,
     KNOWLEDGE_SWEEP,
     LENS_REVIEWERS,
+    LESSONS_WRITER,
     NOT_CONFIGURED,
     OVERVIEW,
     OVERVIEW_WRITER,
@@ -132,7 +133,12 @@ async def test_one_disabled_super_lens_leaves_the_super_review_in_the_catalog() 
 
 async def test_disabled_reviewers_and_planner_take_their_lanes_out_of_the_catalog() -> None:
     roles = disabling(
-        PLANNER, REVIEWER, *LENS_REVIEWERS, *SUPER_LENS_REVIEWERS, *KNOWLEDGE_REVIEWERS
+        PLANNER,
+        REVIEWER,
+        *LENS_REVIEWERS,
+        *SUPER_LENS_REVIEWERS,
+        *KNOWLEDGE_REVIEWERS,
+        LESSONS_WRITER,
     )
     session, _, _ = session_for(tree=FakeTree(), review=True, roles=roles)
     listed = await read_catalog(session)

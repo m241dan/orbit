@@ -40,6 +40,7 @@ from orbit.protocol import (
     BUILT_IN_ROLE_NAMES,
     KNOWLEDGE_REVIEWERS,
     LENS_REVIEWERS,
+    LESSONS_WRITER,
     PLANNER,
     SUPER_LENS_REVIEWERS,
     Settings,
@@ -480,9 +481,16 @@ def test_a_role_with_a_plain_name_loads(name: str) -> None:
 def test_a_conversational_role_sharing_its_lane_with_task_roles_is_refused_naming_them() -> None:
     with pytest.raises(ConfigError) as raised:
         load_config(talker(lane="review"), BUILT_IN_ROLES)
+    task_roles = [
+        "reviewer",
+        *LENS_REVIEWERS,
+        *SUPER_LENS_REVIEWERS,
+        *KNOWLEDGE_REVIEWERS,
+        LESSONS_WRITER,
+    ]
     assert str(raised.value) == (
         "roles: the conversational role 'x' can't share its lane 'review' with the task roles"
-        f" {['reviewer', *LENS_REVIEWERS, *SUPER_LENS_REVIEWERS, *KNOWLEDGE_REVIEWERS]}"
+        f" {task_roles}"
     )
 
 

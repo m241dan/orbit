@@ -22,5 +22,7 @@
   commits, the concepts the changes touched and a rotating sample.
 - [Knowledge sweeps](knowledge-sweeps.md): every concept and plan read every fifty commits, and
   plans left `in-progress` though built.
+- [The lessons writer](lessons.md): the `lessons-writer` role, which reads past findings and drafts
+  changes to the project's `lessons` skill for you to accept.
 - [Reviews orbit queued](booked-reviews.md): which tasks are booked as reviews, and the review lane.
 - [Reviewing your own way](own-review.md): replacing the lenses with a single reviewer of your own.
