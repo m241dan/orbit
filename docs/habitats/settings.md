@@ -106,6 +106,18 @@ defaults, `mcp_listen` unset and `public_registries` by how many it holds, too l
 The registries the runner's Podman pulls images through, their mirrors and its registry logins
 are the `[images]` table's, beside this one (see [Image registries](images.md)).
 
+## Limits that depend on the machine
+
+How much memory, CPU and disk orbit may use, and how many agents, checks or containers run at
+once, depends on the machine it runs on, so no such number is written into orbit's logic. Each is
+either a setting with a stated default, as `memory_mb` is, its default of 4096 held in one place,
+the settings model, or worked out from what the machine reports, as the runner's capacity is,
+which the memory gate reads (see
+[Taking turns](../tasks/taking-turns.md#containers-memory-limits)). A number that depends on
+another is worked out from that setting, as the memory gate's waiting is from `memory_mb`, and
+its tests give the setting a value other than the default. A review finding that a change writes
+such a number into the logic is worth fixing before anything builds on it.
+
 ## Invalid settings
 
 An unknown key in `[habitats]`, `enabled`, as above, a

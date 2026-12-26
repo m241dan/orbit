@@ -30,6 +30,18 @@ These rules come with that job.
 - Keep each mode, such as whether this orbit is read-only, in one place, and derive the rest from
   it.
 
+## Machine limits
+
+- How much memory, CPU and disk Orbit may use, and how many agents, checks or containers run at
+  once, depends on the machine. Never write such a number into the logic.
+- Make it a setting with a stated default, as `[habitats] memory_mb` is, or work it out from what
+  the machine reports, as the runner's capacity is. A default sits in one place, in the settings
+  model.
+- Work out a number that depends on another from that setting, and test it with a value other
+  than the default.
+- A review finding that a change writes such a number into the logic is worth fixing before
+  anything builds on it.
+
 ## Protocol and sessions
 
 - Give every command exactly one outcome, accepted or refused. Send each event to exactly the
