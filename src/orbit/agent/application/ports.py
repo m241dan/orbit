@@ -23,6 +23,7 @@ from orbit.agent.domain.merge_holds import AnyHold
 from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.page_fetching import FetchedPage
 from orbit.agent.domain.pairs import Contract, PeerMessage, TaskPair, TaskRef, VersionedPair
+from orbit.agent.domain.proofs import Proof, ProofRecordState, StoredProof
 from orbit.agent.domain.purging import Purged, PurgeLosses
 from orbit.agent.domain.registries_conf import RegistryPlan
 from orbit.agent.domain.replay import LogBounds, LogPage, PagedRole, PageLimit, SizedEvent
@@ -1116,6 +1117,28 @@ class SessionStore(EventLog, Protocol):
         """Store ``proof``, numbered after the highest ever given, keeping only the newest
         :data:`PROOFS_KEPT`; returns its number. Raises :class:`StoreFailed`, a
         :class:`StorageFailed` when the database failed, when it can't be stored."""
+        ...
+
+    async def save_proof(self, proof: Proof) -> int:
+        """Store ``proof``, numbered after the highest id the workspace holds; returns its id.
+        Raises :class:`StoreFailed`, a :class:`StorageFailed` when the database failed, when it
+        can't be stored."""
+        ...
+
+    async def load_proof(self, proof_id: int) -> StoredProof | None:
+        """The workspace's proof ``proof_id``, if it has one. Raises :class:`ReadFailed` when it
+        can't be read or isn't a valid proof."""
+        ...
+
+    async def list_proofs(self, session_id: str) -> list[StoredProof]:
+        """The workspace's proofs of the session ``session_id``, oldest first. Raises
+        :class:`ReadFailed` when they can't be read or one isn't a valid proof."""
+        ...
+
+    async def set_proof_state(self, proof_id: int, state: ProofRecordState) -> bool:
+        """Set the state of the workspace's proof ``proof_id``; returns whether the workspace had
+        it. Raises :class:`StoreFailed`, a :class:`StorageFailed` when the database failed, when
+        it can't."""
         ...
 
 

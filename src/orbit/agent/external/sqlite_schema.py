@@ -278,6 +278,26 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         WHERE input_tokens + output_tokens + cache_creation_input_tokens
             + cache_read_input_tokens + cost_usd + credits > 0""",
     ),
+    (
+        """CREATE TABLE finding_proofs (
+            workspace_id TEXT NOT NULL REFERENCES workspaces (id),
+            id INTEGER NOT NULL,
+            session_id TEXT NOT NULL,
+            review TEXT NOT NULL,
+            finding TEXT NOT NULL,
+            commit_id TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            files TEXT NOT NULL,
+            command TEXT NOT NULL,
+            place TEXT,
+            note TEXT NOT NULL,
+            output TEXT NOT NULL,
+            state TEXT NOT NULL,
+            at TEXT NOT NULL,
+            PRIMARY KEY (workspace_id, id)
+        )""",
+        "CREATE INDEX finding_proofs_session ON finding_proofs (workspace_id, session_id)",
+    ),
 )
 
 

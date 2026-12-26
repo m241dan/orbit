@@ -24,5 +24,7 @@
   plans left `in-progress` though built.
 - [The lessons writer](lessons.md): the `lessons-writer` role, which reads past findings and drafts
   changes to the project's `lessons` skill for you to accept.
+- [Finding proofs](proofs.md): what a stored proof of a finding holds, kept per workspace, and the
+  name of the spec folder proofs go in.
 - [Reviews orbit queued](booked-reviews.md): which tasks are booked as reviews, and the review lane.
 - [Reviewing your own way](own-review.md): replacing the lenses with a single reviewer of your own.

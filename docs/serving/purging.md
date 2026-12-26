@@ -14,7 +14,7 @@ covers:
 
 A frontend removing a workspace can have its records deleted too, with
 `RemoveWorkspace`'s `purge`: under the same refusals as removing, its sessions, their events, its
-review count, record moves, reports, session locks, fallback files, uploads (its `.orbit/uploads/`,
+review count, record moves, reports, [finding proofs](../reviews/proofs.md), session locks, fallback files, uploads (its `.orbit/uploads/`,
 and nothing else of its `.orbit/`, whose config and skills stay; a symlinked `.orbit` or
 `.orbit/uploads` isn't followed, so nothing outside the workspace goes and 0 uploads are counted) and registry entry go, so adding
 it again starts afresh, and so does a managed clone's directory, and its

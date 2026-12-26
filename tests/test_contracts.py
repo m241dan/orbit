@@ -2121,6 +2121,7 @@ def test_a_widget_source_cut_short_is_still_scanned_to_its_end() -> None:
 
 TELEMETRY_VOCABULARY = "tracing/names.py"
 SQLITE_DATABASE_FILE = ("agent/external/sqlite_store.py", "orbit.db")
+SPEC_FOLDER_MARKER = ("agent/domain/proofs.py", "orbit.toml")
 RUNNER_ID_LABEL = ("agent/domain/containers.py", "orbit.runner")
 WORKSPACE_ID_LABEL = ("agent/domain/containers.py", "orbit.workspace")
 PAIR_POD_LABEL = ("agent/domain/containers.py", "orbit.pair")
@@ -2134,6 +2135,7 @@ TURN_CONTAINER_LABELS = (
 NOT_TELEMETRY_NAMES = frozenset(
     {
         SQLITE_DATABASE_FILE,
+        SPEC_FOLDER_MARKER,
         RUNNER_ID_LABEL,
         WORKSPACE_ID_LABEL,
         PAIR_POD_LABEL,

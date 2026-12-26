@@ -265,6 +265,7 @@ UPGRADES = (
         " count(*) FROM peer_messages",
         (0, 0, 0),
     ),
+    Upgrade(29, "SELECT count(*) FROM finding_proofs", (0,)),
 )
 
 
@@ -324,6 +325,8 @@ EARLIER_RECORDS = (
     ("broken", "not json"),
 )
 
+BEFORE_SPENT_BACKFILL = 28
+
 YESTERDAY = "2026-10-21T12:00:00.000000+00:00"
 
 EARLIER_ROWS = (
@@ -351,7 +354,7 @@ def make_spent_before_rows(state: Path) -> str:
 async def test_upgrading_backfills_what_each_session_spent_beyond_its_rows_as_one_old_row(
     make_old: MakeOld, state: Path
 ) -> None:
-    make_old(len(MIGRATIONS) - 1, None)
+    make_old(BEFORE_SPENT_BACKFILL, None)
     workspace_id = make_spent_before_rows(state)
     store = await SqliteStore.open(state)
     totals = await store.read_usage_totals(datetime(2026, 10, 22, tzinfo=UTC))

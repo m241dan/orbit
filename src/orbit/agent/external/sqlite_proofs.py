@@ -1,0 +1,114 @@
+import json
+import sqlite3
+from datetime import datetime
+from typing import Any
+
+from pydantic import TypeAdapter, ValidationError
+
+from orbit.agent.domain.proofs import Proof, ProofRecordState, StoredProof
+from orbit.agent.external.sqlite_schema import transaction
+from orbit.agent.external.sqlite_usage import stored_time
+
+_COLUMNS = (
+    "session_id",
+    "review",
+    "finding",
+    "commit_id",
+    "kind",
+    "files",
+    "command",
+    "place",
+    "note",
+    "output",
+    "state",
+)
+_PROOF = TypeAdapter(Proof)
+
+
+class UndecodableProof(Exception):
+    def __init__(self, proof_id: int, error: ValueError) -> None:
+        super().__init__(f"the finding proof {proof_id} isn't a valid proof: {error}")
+
+
+def save(connection: sqlite3.Connection, workspace: str, proof: Proof, at: datetime) -> int:
+    """Add ``proof`` to the workspace ``workspace``'s proofs, numbered after the highest it
+    holds; returns its id."""
+    with transaction(connection):
+        (last,) = connection.execute(
+            "SELECT coalesce(max(id), 0) FROM finding_proofs WHERE workspace_id = ?",
+            (workspace,),
+        ).fetchone()
+        proof_id = int(last) + 1
+        connection.execute(
+            f"INSERT INTO finding_proofs (workspace_id, id, {', '.join(_COLUMNS)}, at)"
+            f" VALUES (?, ?, {', '.join('?' for _ in _COLUMNS)}, ?)",
+            (workspace, proof_id, *_encode(proof), stored_time(at)),
+        )
+    return proof_id
+
+
+def load_proof(connection: sqlite3.Connection, workspace: str, proof_id: int) -> StoredProof | None:
+    """The workspace ``workspace``'s proof ``proof_id``, if it has one. Raises
+    :class:`UndecodableProof` if its row isn't a valid proof."""
+    row = connection.execute(
+        f"SELECT id, {', '.join(_COLUMNS)} FROM finding_proofs WHERE workspace_id = ? AND id = ?",
+        (workspace, proof_id),
+    ).fetchone()
+    return None if row is None else _decode(row)
+
+
+def list_proofs(
+    connection: sqlite3.Connection, workspace: str, session_id: str
+) -> list[StoredProof]:
+    """The session ``session_id``'s proofs in the workspace ``workspace``, oldest first. Raises
+    :class:`UndecodableProof` if a row isn't a valid proof."""
+    rows = connection.execute(
+        f"SELECT id, {', '.join(_COLUMNS)} FROM finding_proofs"
+        " WHERE workspace_id = ? AND session_id = ? ORDER BY id",
+        (workspace, session_id),
+    ).fetchall()
+    return [_decode(row) for row in rows]
+
+
+def set_state(
+    connection: sqlite3.Connection, workspace: str, proof_id: int, state: ProofRecordState
+) -> bool:
+    with transaction(connection):
+        cursor = connection.execute(
+            "UPDATE finding_proofs SET state = ? WHERE workspace_id = ? AND id = ?",
+            (state, workspace, proof_id),
+        )
+    return cursor.rowcount > 0
+
+
+def _encode(proof: Proof) -> tuple[str | None, ...]:
+    return (
+        proof.session_id,
+        proof.review,
+        proof.finding,
+        proof.commit,
+        proof.kind,
+        json.dumps(dict(proof.files)),
+        json.dumps(list(proof.command)),
+        proof.place,
+        proof.note,
+        proof.output,
+        proof.state,
+    )
+
+
+def _decode(row: tuple[Any, ...]) -> StoredProof:
+    proof_id, *values = row
+    fields = dict(zip(_COLUMNS, values, strict=True))
+    try:
+        proof = _PROOF.validate_python(
+            {
+                **{column: value for column, value in fields.items() if column != "commit_id"},
+                "commit": fields["commit_id"],
+                "files": json.loads(fields["files"]),
+                "command": json.loads(fields["command"]),
+            }
+        )
+    except (json.JSONDecodeError, ValidationError) as error:
+        raise UndecodableProof(proof_id, error) from error
+    return StoredProof(id=int(proof_id), proof=proof)

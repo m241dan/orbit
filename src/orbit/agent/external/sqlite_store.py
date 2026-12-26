@@ -3,7 +3,7 @@ import logging
 import sqlite3
 from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Self
 
@@ -19,6 +19,7 @@ from orbit.agent.domain.habitat_proofs import HabitatProof
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.merge_holds import AnyHold
 from orbit.agent.domain.pairs import Contract, PeerMessage, TaskPair, TaskRef, VersionedPair
+from orbit.agent.domain.proofs import Proof, ProofRecordState, StoredProof
 from orbit.agent.domain.replay import LogBounds, LogPage, PagedRole, PageLimit, SizedEvent
 from orbit.agent.domain.reports import NewReport
 from orbit.agent.domain.reviews import SuperReviewCount
@@ -30,6 +31,7 @@ from orbit.agent.external import (
     sqlite_habitats,
     sqlite_log,
     sqlite_pairs,
+    sqlite_proofs,
     sqlite_reports,
     sqlite_reviews,
     sqlite_sessions,
@@ -286,6 +288,7 @@ class SqliteStore:
             sqlite_log.UndecodableEvent,
             sqlite_habitats.UndecodableHabitat,
             sqlite_pairs.UndecodablePair,
+            sqlite_proofs.UndecodableProof,
         ) as error:
             raise ReadFailed(self._message(message, error)) from error
 
@@ -564,6 +567,24 @@ class WorkspaceStore:
         message = "Couldn't save a habitat proof to"
         function = self._bind(sqlite_habitats.save_proof)
         return await self._run(message, function, proof, write=True)
+
+    async def save_proof(self, proof: Proof) -> int:
+        message = "Couldn't save a finding proof to"
+        function = self._bind(sqlite_proofs.save)
+        return await self._run(message, function, proof, datetime.now(UTC), write=True)
+
+    async def load_proof(self, proof_id: int) -> StoredProof | None:
+        message = f"Couldn't read the finding proof {proof_id} from"
+        return await self._run(message, self._bind(sqlite_proofs.load_proof), proof_id)
+
+    async def list_proofs(self, session_id: str) -> list[StoredProof]:
+        message = f"Couldn't list the finding proofs of the session {session_id} in"
+        return await self._run(message, self._bind(sqlite_proofs.list_proofs), session_id)
+
+    async def set_proof_state(self, proof_id: int, state: ProofRecordState) -> bool:
+        message = f"Couldn't set the state of the finding proof {proof_id} in"
+        function = self._bind(sqlite_proofs.set_state)
+        return await self._run(message, function, proof_id, state, write=True)
 
     def _bind[*A, T](
         self, function: Callable[[sqlite3.Connection, str, *A], T]

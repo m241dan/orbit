@@ -13,7 +13,7 @@ from collections.abc import (
     Mapping,
     Sequence,
 )
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field, fields, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast, get_args
 from weakref import WeakKeyDictionary
@@ -106,6 +106,7 @@ from orbit.agent.domain.merge_holds import AnyHold
 from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.page_fetching import FetchedPage
 from orbit.agent.domain.pairs import Contract
+from orbit.agent.domain.proofs import Proof, ProofRecordState, StoredProof
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.registries_conf import RegistryPlan
 from orbit.agent.domain.replay import (
@@ -798,6 +799,7 @@ class FakeStore:
         self.habitat_failure: str | None = None
         self.proofs_kept: list[HabitatProof] = []
         self.last_proof_id = 0
+        self.finding_proofs: dict[int, Proof] = {}
         self.fired: dict[str, datetime] = {}
         self.fired_saved: list[dict[str, datetime]] = []
         self.fired_failure: str | None = None
@@ -1091,6 +1093,33 @@ class FakeStore:
         self.last_proof_id += 1
         self.proofs_kept = [*self.proofs_kept, proof][-PROOFS_KEPT:]
         return self.last_proof_id
+
+    async def save_proof(self, proof: Proof) -> int:
+        await take_a_while()
+        proof_id = max(self.finding_proofs, default=0) + 1
+        self.finding_proofs[proof_id] = proof
+        return proof_id
+
+    async def load_proof(self, proof_id: int) -> StoredProof | None:
+        await self._read(None)
+        kept = self.finding_proofs.get(proof_id)
+        return None if kept is None else StoredProof(id=proof_id, proof=kept)
+
+    async def list_proofs(self, session_id: str) -> list[StoredProof]:
+        await self._read(None)
+        return [
+            StoredProof(id=proof_id, proof=kept)
+            for proof_id, kept in sorted(self.finding_proofs.items())
+            if kept.session_id == session_id
+        ]
+
+    async def set_proof_state(self, proof_id: int, state: ProofRecordState) -> bool:
+        await take_a_while()
+        kept = self.finding_proofs.get(proof_id)
+        if kept is None:
+            return False
+        self.finding_proofs[proof_id] = replace(kept, state=state)
+        return True
 
 
 STEP = VerificationStep(name="Unit tests", command=("pytest",))

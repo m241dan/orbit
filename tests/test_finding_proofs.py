@@ -1,0 +1,179 @@
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+import pytest
+
+from orbit.agent.application.ports import ReadFailed, SessionStore, StorageFailed
+from orbit.agent.domain.proofs import Proof, StoredProof
+from orbit.agent.external.sqlite_store import SqliteStore
+from orbit.agent.external.workspace_registry import WorkspaceRegistry
+from tests.agent_fakes import FakeStore
+from tests.store_views import Opener, database
+
+PROOF = Proof(
+    session_id="s1",
+    review="b3",
+    finding="F2",
+    commit="0123abcd",
+    kind="rule",
+    files={"spec/lint/no_eval.yml": "rule: no-eval\n", "spec/lint/bad.py": "eval(x)\n"},
+    command=("semgrep", "--config", "spec/lint/no_eval.yml"),
+    place="src/app.py",
+    note="eval of user input",
+    output="src/app.py:3: no-eval",
+)
+
+TEST_PROOF = replace(
+    PROOF,
+    finding="F3",
+    kind="test",
+    files={"spec/bug-regression/test_parse.py": "def test_parse(): ...\n"},
+    command=("pytest", "spec/bug-regression/test_parse.py"),
+    place=None,
+    note="parse drops the last line",
+)
+
+
+@dataclass(frozen=True)
+class Stores:
+    """The store of workspace A and the store of workspace B, kept in the same place."""
+
+    store: SessionStore
+    other: SessionStore
+
+
+async def sqlite_stores(open_store: Opener, workspace: Path, tmp_path: Path) -> Stores:
+    store = await open_store(workspace)
+    other_dir = tmp_path / "other"
+    other_dir.mkdir()
+    other_id = (await WorkspaceRegistry(store.store).find_or_register(str(other_dir))).workspace_id
+    return Stores(store, store.store.workspace_view(other_id))
+
+
+@pytest.fixture(params=["fake", "sqlite"])
+async def stores(
+    request: pytest.FixtureRequest, open_store: Opener, workspace: Path, tmp_path: Path
+) -> Stores:
+    if request.param == "fake":
+        return Stores(FakeStore(), FakeStore(workspace_id="w2"))
+    return await sqlite_stores(open_store, workspace, tmp_path)
+
+
+async def test_a_saved_proof_is_loaded_and_listed_as_saved(stores: Stores) -> None:
+    proof_id = await stores.store.save_proof(PROOF)
+
+    assert await stores.store.load_proof(proof_id) == StoredProof(id=proof_id, proof=PROOF)
+    assert await stores.store.list_proofs("s1") == [StoredProof(id=proof_id, proof=PROOF)]
+
+
+async def test_another_workspace_neither_loads_lists_nor_changes_a_proof(stores: Stores) -> None:
+    proof_id = await stores.store.save_proof(PROOF)
+
+    assert await stores.other.load_proof(proof_id) is None
+    assert await stores.other.list_proofs("s1") == []
+    assert await stores.other.set_proof_state(proof_id, "retired") is False
+    assert await stores.store.load_proof(proof_id) == StoredProof(id=proof_id, proof=PROOF)
+
+
+async def test_proofs_are_numbered_in_each_workspace(stores: Stores) -> None:
+    assert await stores.store.save_proof(PROOF) == 1
+    assert await stores.store.save_proof(TEST_PROOF) == 2
+    assert await stores.other.save_proof(PROOF) == 1
+    assert await stores.store.save_proof(PROOF) == 3
+
+
+async def test_a_sessions_proofs_are_listed_oldest_first_without_another_sessions(
+    stores: Stores,
+) -> None:
+    first = await stores.store.save_proof(PROOF)
+    await stores.store.save_proof(replace(PROOF, session_id="s2"))
+    second = await stores.store.save_proof(TEST_PROOF)
+
+    assert await stores.store.list_proofs("s1") == [
+        StoredProof(id=first, proof=PROOF),
+        StoredProof(id=second, proof=TEST_PROOF),
+    ]
+
+
+async def test_setting_a_proofs_state_changes_only_that_proof(stores: Stores) -> None:
+    first = await stores.store.save_proof(PROOF)
+    second = await stores.store.save_proof(TEST_PROOF)
+
+    assert await stores.store.set_proof_state(first, "landed") is True
+
+    assert await stores.store.list_proofs("s1") == [
+        StoredProof(id=first, proof=replace(PROOF, state="landed")),
+        StoredProof(id=second, proof=TEST_PROOF),
+    ]
+
+
+async def test_setting_the_state_of_a_proof_never_saved_returns_false(stores: Stores) -> None:
+    assert await stores.store.set_proof_state(1, "landed") is False
+    assert await stores.store.load_proof(1) is None
+
+
+async def test_purging_a_workspace_deletes_its_proofs_and_leaves_anothers(
+    open_store: Opener, state: Path, workspace: Path, tmp_path: Path
+) -> None:
+    store = await open_store(workspace)
+    other_dir = tmp_path / "other"
+    other_dir.mkdir()
+    registry = WorkspaceRegistry(store.store)
+    other = store.store.workspace_view(
+        (await registry.find_or_register(str(other_dir))).workspace_id
+    )
+    await store.save_proof(PROOF)
+    other_id = await other.save_proof(TEST_PROOF)
+
+    await registry.purge(store.workspace_id)
+
+    assert await other.load_proof(other_id) == StoredProof(id=other_id, proof=TEST_PROOF)
+    with database(state) as connection:
+        assert connection.execute(
+            "SELECT count(*) FROM finding_proofs WHERE workspace_id = ?", (store.workspace_id,)
+        ).fetchone() == (0,)
+
+
+@pytest.mark.parametrize(
+    ("column", "value"),
+    [
+        ("files", '["spec/lint/no_eval.yml"]'),
+        ("files", "{oops"),
+        ("files", '{"spec/a.py": 1}'),
+        ("command", '"pytest"'),
+        ("kind", "hunch"),
+        ("state", "gone"),
+    ],
+)
+async def test_a_proof_row_that_isnt_a_valid_proof_fails_to_read_naming_it(
+    open_store: Opener, state: Path, workspace: Path, column: str, value: str
+) -> None:
+    store = await open_store(workspace)
+    proof_id = await store.save_proof(PROOF)
+    with database(state) as connection:
+        connection.execute(f"UPDATE finding_proofs SET {column} = ?", (value,))
+
+    with pytest.raises(ReadFailed, match=f"the finding proof {proof_id} isn't a valid proof"):
+        await store.load_proof(proof_id)
+    with pytest.raises(ReadFailed, match=f"the finding proof {proof_id} isn't a valid proof"):
+        await store.list_proofs("s1")
+
+
+async def test_a_proof_saved_once_the_store_is_closed_fails_as_storage(
+    store: SqliteStore,
+) -> None:
+    await store.close()
+    view = store.workspace_view("w1")
+    with pytest.raises(StorageFailed, match="Couldn't save a finding proof to"):
+        await view.save_proof(PROOF)
+    with pytest.raises(StorageFailed, match="Couldn't set the state of the finding proof 1 in"):
+        await view.set_proof_state(1, "landed")
+
+
+async def test_proofs_read_once_the_store_is_closed_fail_as_reads(store: SqliteStore) -> None:
+    await store.close()
+    view = store.workspace_view("w1")
+    with pytest.raises(ReadFailed, match="Couldn't read the finding proof 1 from"):
+        await view.load_proof(1)
+    with pytest.raises(ReadFailed, match="Couldn't list the finding proofs of the session s1 in"):
+        await view.list_proofs("s1")
