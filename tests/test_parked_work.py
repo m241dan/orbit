@@ -1,4 +1,5 @@
 import asyncio
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 
 import pytest
@@ -7,7 +8,14 @@ from orbit.agent.application.lanes import SessionGate
 from orbit.agent.application.merge_holds import HoldParts, MergeHolds
 from orbit.agent.application.ports import Merge, TreeFailed
 from orbit.agent.application.tasks import Tasks
-from orbit.agent.application.verifier import NO_CLAIM, Claim, Failure, Verifier
+from orbit.agent.application.verifier import (
+    NO_CLAIM,
+    Claim,
+    Failure,
+    TaskChecks,
+    Verification,
+    Verifier,
+)
 from orbit.agent.application.work_lane import WorkLane
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.endings import gave_up
@@ -19,17 +27,32 @@ from orbit.agent.domain.pair_integration import (
     LANDING_HELD,
     word_parked_work_kept,
 )
+from orbit.agent.domain.proofs import SPEC_FOLDER, SPEC_MARKER
+from orbit.agent.domain.spec_folder import SPEC_FOLDER_STEP, word_spec_refusal
 from orbit.agent.domain.trees import Tree
 from orbit.agent.domain.verification import FixTarget, Killed
-from orbit.protocol import PAIR_INTEGRATION, Event, MergeHold, TaskMerged, TaskSpec
+from orbit.protocol import (
+    PAIR_INTEGRATION,
+    Event,
+    MergeHold,
+    TaskMerged,
+    TaskSpec,
+    TaskState,
+    TurnEndReason,
+)
 from tests.agent_fakes import (
     ROLES,
+    STEP,
+    Call,
     FakeHalt,
     FakeStore,
+    Script,
+    Steps,
     beside_for,
     checking,
     claims_done,
     desk_for,
+    local_step_images,
 )
 from tests.habitat_fakes import PlacedSteps
 from tests.history_tree import ROOT, HistoryTree
@@ -57,11 +80,65 @@ class Unchanging(HistoryTree):
         return False
 
 
-class FixRecordingVerifier(Verifier):
-    """Verifies nothing, keeping what each task was told it fixes under :attr:`fixings`."""
+@dataclass
+class SpecHistory:
+    """The trees verification writes and reads of ``history``, where the agent's uncommitted work
+    changes ``work`` on its tip and a file's text names the commit that last changed it; its task
+    check runs as ``steps`` say, and a chain gets one fallback fix."""
 
-    def __init__(self, tasks: Tasks, seen: Recording, tree: HistoryTree) -> None:
-        super().__init__(checking((), PlacedSteps()).verification, lambda: (), tasks, seen, tree)
+    history: HistoryTree
+    steps: Steps
+    work: tuple[str, ...] = ()
+
+    @property
+    def verification(self) -> Verification:
+        return Verification(
+            self.steps,
+            self.write_tree,
+            1,
+            changed_paths=self.changed_paths,
+            open_tree_files=lambda root: self,
+        )
+
+    async def write_tree(self, root: str) -> str:
+        return self.history.write_work(self.work)
+
+    async def changed_paths(self, root: str, before: str, after: str) -> list[str]:
+        return await self.history.changed_files(before, after)
+
+    async def find_tracked(self, commit: str, paths: Collection[str]) -> frozenset[str]:
+        return frozenset(paths) & self.history.contents(commit)
+
+    async def read_files(self, commit: str, paths: Sequence[str]) -> dict[str, str]:
+        return {path: self.history.find_toucher(commit, path) for path in paths}
+
+    async def list_tracked_under(self, commit: str, folders: Collection[str]) -> list[str]:
+        files = self.history.contents(commit)
+        return sorted(path for path in files if "/" in path and path.split("/")[0] in folders)
+
+    def writes(self, *paths: str) -> Script:
+        async def script(call: Call) -> TurnEndReason:
+            self.work = paths
+            return await claims_done(call)
+
+        return script
+
+
+class FixRecordingVerifier(Verifier):
+    """Verifies as ``verification`` and ``checks`` say, nothing by default, keeping what each task
+    was told it fixes under :attr:`fixings`."""
+
+    def __init__(
+        self,
+        tasks: Tasks,
+        seen: Recording,
+        tree: HistoryTree,
+        verification: Verification | None = None,
+        checks: TaskChecks = lambda: (),
+    ) -> None:
+        verifying = verification or checking((), PlacedSteps()).verification
+        super().__init__(verifying, checks, tasks, seen, tree)
+        self.images = local_step_images()
         self.fixings: dict[str, FixTarget | None] = {}
 
     async def check(
@@ -102,16 +179,25 @@ class Parking:
 
 
 def parking(
-    *changes: tuple[str, ...], tree: HistoryTree | None = None, held: bool = False
+    *changes: tuple[str, ...],
+    tree: HistoryTree | None = None,
+    held: bool = False,
+    spec: SpecHistory | None = None,
+    fixes: Sequence[Script] = (claims_done,),
 ) -> Parking:
     seen, halted = Recording(), [False]
     history = tree or HistoryTree(*changes)
     tasks = Tasks(TaskBoard(), seen)
     task_ids = [tasks.board.add(TaskSpec(prompt=f"Task {n}.")) for n in range(len(changes))]
-    desk = desk_for(seen, *([claims_done] * (len(changes) + 1)), tree=history, triggers=NO_REVIEW)
+    scripts = (*([claims_done] * len(changes)), *fixes)
+    desk = desk_for(seen, *scripts, tree=history, triggers=NO_REVIEW)
     mail = PairedMail({task_ids[0]}, lambda task_id: tasks.board.get(task_id).fixes)
     desk.pairs = mail
-    verifier = FixRecordingVerifier(tasks, seen, history)
+    verifier = (
+        FixRecordingVerifier(tasks, seen, history)
+        if spec is None
+        else FixRecordingVerifier(tasks, seen, history, spec.verification, lambda: (STEP,))
+    )
     parts = HoldParts(
         tasks, lambda: ROLES, history, seen, FakeStore(), FakeHalt(), kick_none, rerun
     )
@@ -261,16 +347,76 @@ async def test_a_fix_of_parked_work_brings_it_back_to_fix_and_parks_both_again()
     assert parked.merged() == []
 
 
-async def test_a_fix_of_parked_work_compares_from_the_start_of_the_parked_work() -> None:
-    parked = parking(("src/api.py",))
+async def test_a_fix_of_parked_work_compares_from_the_commit_the_work_is_brought_back_onto() -> (
+    None
+):
+    parked = parking(("src/api.py",), ("README.md",))
     await parked.run()
+    landed = parked.tree.base
     await parked.lane.queue_pair_fix(parked.paired, "Fix the integration.")
     parked.tree.base = "moved"
 
     await parked.run()
 
     [fix] = [state for state in parked.tasks.board.tasks if state.fixes == parked.paired]
-    assert parked.verifier.fixings[fix.id] == FixTarget(None, ROOT)
+    assert landed != ROOT
+    assert parked.tree.restored_aside == [(ROOT, "c1")]
+    assert parked.verifier.fixings[fix.id] == FixTarget(None, landed)
+
+
+SPEC_TEST = "spec/bug-regression/test_x.py"
+
+SPEC_FILES = (f"{SPEC_FOLDER}/{SPEC_MARKER}", SPEC_TEST)
+
+
+async def fix_parked_work_after_a_spec_landed(steps: Steps, *works: tuple[str, ...]) -> Parking:
+    history = HistoryTree(("src/api.py",), SPEC_FILES)
+    spec = SpecHistory(history, steps)
+    fixes = [spec.writes(*work) for work in works]
+    parked = parking(("src/api.py",), SPEC_FILES, tree=history, spec=spec, fixes=fixes)
+    await parked.run()
+    await parked.lane.queue_pair_fix(parked.paired, "Fix the integration.")
+    await parked.run()
+    return parked
+
+
+def find_fix_of(parked: Parking, task_id: str) -> TaskState:
+    [fix] = [state for state in parked.tasks.board.tasks if state.fixes == task_id]
+    return fix
+
+
+async def test_a_fix_of_parked_work_keeping_a_spec_file_the_base_gained_reaches_its_checks() -> (
+    None
+):
+    steps = Steps(True)
+    parked = await fix_parked_work_after_a_spec_landed(steps, ("src/fix.py",))
+
+    fix = find_fix_of(parked, parked.paired)
+    assert parked.tree.contents(parked.tree.base) == set(SPEC_FILES)
+    assert fix.status == "completed"
+    assert steps.runs == [STEP.name]
+
+
+async def test_a_fix_of_parked_work_editing_a_spec_file_is_refused() -> None:
+    steps = Steps()
+    parked = await fix_parked_work_after_a_spec_landed(steps, (SPEC_TEST,), (SPEC_TEST,))
+
+    fix = find_fix_of(parked, parked.paired)
+    assert fix.status == "unverified"
+    assert fix.reason == f"{SPEC_FOLDER_STEP.name} failed"
+    assert word_spec_refusal(SPEC_TEST) in fix.reason_detail
+    assert steps.runs == []
+
+
+async def test_a_fallback_fix_of_a_fix_of_parked_work_keeps_its_start_past_the_bases_spec() -> None:
+    steps = Steps(False, False, True)
+    parked = await fix_parked_work_after_a_spec_landed(steps, ("src/fix.py",), ("src/fix.py",))
+
+    fix = find_fix_of(parked, parked.paired)
+    fallback = find_fix_of(parked, fix.id)
+    assert fallback.status == "completed"
+    assert steps.runs == [STEP.name, STEP.name, STEP.name]
+    assert parked.verifier.fixings[fallback.id] == FixTarget(STEP.name, parked.tree.base)
 
 
 async def test_a_task_that_isnt_a_fix_is_told_of_no_fix() -> None:

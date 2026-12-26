@@ -11,7 +11,8 @@ class HistoryTree(FakeTree):
     """A coder tree whose commits change, in turn, the files each of ``changes`` names, its base
     moving to its head as its work merges. Setting commits aside keeps the tip under :attr:`kept`
     and replays those after them as :attr:`replay` says, and commits brought back are made again on
-    its tip unless they're scripted otherwise."""
+    its tip unless they're scripted otherwise. Work written but not committed makes a tree of its
+    own on the tip, leaving the tip where it is."""
 
     def __init__(self, *changes: tuple[str, ...]) -> None:
         super().__init__()
@@ -37,6 +38,12 @@ class HistoryTree(FakeTree):
         self.touched[commit] = changes
         self.messages_of[commit] = message
         return commit
+
+    def write_work(self, changes: tuple[str, ...]) -> str:
+        return self._make(self.tip, changes, "Uncommitted work.") if changes else self.tip
+
+    def find_toucher(self, commit: str, path: str) -> str:
+        return [each for each in self.ancestry(commit) if path in self.touched[each]][-1]
 
     async def head(self) -> str:
         return self.tip

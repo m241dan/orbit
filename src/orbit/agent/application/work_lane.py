@@ -821,6 +821,9 @@ class WorkLane:
         parked = self._parked_by_side.get(paired)
         if parked is None:
             return None
+        tree = self._desk.agents.tree
+        assert tree is not None
+        self._fallbacks.record_pair_fix(task_id, await tree.head())
         if not await self._restore_commits(parked):
             return parked.ref
         del self._parked_by_side[paired]
@@ -916,12 +919,7 @@ class WorkLane:
         parked = self._parked_by_side[task_id]
         failed = parked.state
         fix = TaskSpec(prompt=prompt, settings=failed.task.settings, skills=failed.task.skills)
-
-        def add(board: TaskBoard) -> None:
-            fix_id = self._add_fix(board, fix, failed.id)
-            self._fallbacks.record_pair_fix(fix_id, parked.start)
-
-        await self._tasks.change(add)
+        await self._tasks.change(lambda board: self._add_fix(board, fix, failed.id))
 
     def _add_fix(self, board: TaskBoard, fix: TaskSpec, fixes: str) -> str:
         fix_id = board.add(fix, fixes=fixes)

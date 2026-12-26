@@ -129,8 +129,10 @@ as they stand in the tree Orbit writes of the work (see
 or not, so a change made through git counts as one made to the files. Each path under the folder
 that differs from the tree the task started from (for a fix, the tree its chain started from, as
 step picking has it, so a fix can't pass by keeping the spec change it was queued to undo: for a
-fallback fix the start of the task it fixes, for a pair's fix of parked work the commit that work
-started from, and for a fix of either the same; whether the folder is guarded is decided at that
+fallback fix the start of the task it fixes, for a pair's fix of parked work the commit its lane
+brought that work back onto, the tree's head as the fix started, before the parked commits were
+replayed on it, so what the base gained since the work parked isn't the fix's, and for a fix of
+either the same; whether the folder is guarded is decided at that
 tree too, so a fix can't keep its fixed task's deletion of every spec file either) must hold the base's text or Orbit's copy's,
 and a file either has may not be deleted (`find_spec_refusal`, in
 `orbit.agent.domain.spec_folder`, comparing texts without the whitespace at their ends). A path

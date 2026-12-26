@@ -391,10 +391,12 @@ A failing check sends the pair back to `working` and gives each side still parke
 parked task, queued as a fix is and its lane kicked if it starts by itself, with the failing
 step's or service's output, worded for the side (`word_integration_fix`): `The integration
 check failed at step 1 (npm test), run in client (your side): <output>`, or `(the other side)`,
-then asking it to fix its own part. Orbit records the commit the parked work started from as the
-fix's start, which its verification diffs from, for the spec folder (see
-[Finding proofs](../reviews/proofs.md#verifying-a-claim)) as for `ORBIT_CHANGED_SINCE`, and which
-a fallback fix of it keeps. As the fix starts, its lane brings the parked work back onto
+then asking it to fix its own part. As the fix starts, Orbit records the tree's head, the base
+the fix's tree was prepared at, as the fix's start, which its verification diffs from, for the
+spec folder (see [Finding proofs](../reviews/proofs.md#verifying-a-claim)) as for
+`ORBIT_CHANGED_SINCE`, and which a fallback fix of it keeps; a spec file the base gained since the
+work parked, or a rebase of the parked work before the fix started, is so no change of the fix's.
+Then its lane brings the parked work back onto
 the tree (`CoderTree.restore_aside`) for it to fix: its commits replayed as they were, or, where
 they conflict, as when the base moved since it parked, their changes applied by a three-way
 merge, not committed, the conflicts marked in the files for the fix to resolve. The work stays
