@@ -15,6 +15,7 @@ from orbit.agent.application.ports import (
     StoredSession,
     StoreFailed,
 )
+from orbit.agent.domain.finding_list import Landing
 from orbit.agent.domain.habitat_proofs import HabitatProof
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.merge_holds import AnyHold
@@ -412,10 +413,25 @@ class WorkspaceStore:
         locks = self._store.find_locks(self._id)
         return await asyncio.to_thread(self._listed, locks, rows)
 
-    async def list_task_states(self, excluding: str) -> list[SavedTasks]:
+    async def list_task_states(
+        self, excluding: str, active_after: datetime | None
+    ) -> list[SavedTasks]:
         function = self._bind(sqlite_sessions.list_task_texts)
-        texts = await self._store.run_or_raise("Couldn't list the tasks in", function, excluding)
+        texts = await self._store.run_or_raise(
+            "Couldn't list the tasks in", function, excluding, active_after
+        )
         return await asyncio.to_thread(_parse_saved_tasks, texts)
+
+    async def list_landings(self, excluding: str, prefix: str) -> list[Landing]:
+        function = self._bind(sqlite_sessions.list_landed_texts)
+        texts = await self._store.run_or_raise(
+            "Couldn't list the landed tasks in", function, excluding, prefix
+        )
+        return [
+            Landing(commit, ended_at)
+            for commit, text in texts
+            if (ended_at := _parse_aware_time(text)) is not None
+        ]
 
     async def delete(self, session_id: str) -> None:
         message = f"Couldn't delete the session {session_id} from"
@@ -639,6 +655,14 @@ class WorkspaceStore:
         except OSError as error:
             message = f"Couldn't list the sessions in {self._store.database}: their locks can't be"
             raise ReadFailed(f"{message} checked: {word_os_error(error)}") from error
+
+
+def _parse_aware_time(text: str) -> datetime | None:
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    return None if parsed.tzinfo is None else parsed
 
 
 def _parse_saved_tasks(texts: Mapping[str, Sequence[str]]) -> list[SavedTasks]:

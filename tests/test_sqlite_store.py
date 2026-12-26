@@ -163,6 +163,20 @@ async def test_last_fired_times_that_cant_be_parsed_are_read_as_none(
     assert await store.load_fired_times() == {}
 
 
+@pytest.mark.parametrize("ended_at", ["yesterday", "2026-10-17T14:30:00", 1792247400])
+async def test_a_landing_whose_end_time_cant_be_parsed_as_aware_is_left_out(
+    open_store: Opener, state: Path, workspace: Path, ended_at: object
+) -> None:
+    store = await open_store(workspace)
+    landed = TaskState(id="1", task=TaskSpec(prompt="Add it."), commit="abc1234", ended_at=WHEN)
+    await store.save(record("a").model_copy(update={"tasks": (landed,)}))
+    with database(state) as connection:
+        connection.execute(
+            "UPDATE session_tasks SET task = json_set(task, '$.ended_at', ?)", (ended_at,)
+        )
+    assert await store.list_landings("open", "abc") == []
+
+
 async def test_a_failed_save_of_last_fired_times_says_what_the_database_reported(
     open_store: Opener, state: Path, workspace: Path
 ) -> None:
@@ -574,7 +588,8 @@ type Outcome = type[StoreFailed] | Callable[[Path], object]
             lambda database: Unreadable(f"it can't be read from {database}: the store is closed"),
         ),
         (lambda store: store.list_sessions(), ReadFailed),
-        (lambda store: store.list_task_states("abc"), ReadFailed),
+        (lambda store: store.list_task_states("abc", None), ReadFailed),
+        (lambda store: store.list_landings("abc", "123"), ReadFailed),
         (lambda store: store.delete("abc"), StorageFailed),
         (lambda store: store.latest_seq(), ReadFailed),
         (lambda store: store.append("abc", [big_notice()]), StorageFailed),

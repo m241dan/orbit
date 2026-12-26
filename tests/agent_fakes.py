@@ -100,6 +100,7 @@ from orbit.agent.domain.autopilot import NO_AUTO, AutoState
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.checks import ConfiguredChecks, Setup
 from orbit.agent.domain.commits import Commit
+from orbit.agent.domain.finding_list import Landing, list_landings
 from orbit.agent.domain.habitat_proofs import PROOFS_KEPT, HabitatProof
 from orbit.agent.domain.habitats import ROOT_DOCKERFILES, HabitatRecord
 from orbit.agent.domain.merge_holds import AnyHold
@@ -737,6 +738,10 @@ def outbox_for(
     return Outbox(open_session, log, storage, catch_overflow())
 
 
+def _is_active_after(record: SessionRecord, active_after: datetime | None) -> bool:
+    return active_after is None or record.last_active > active_after
+
+
 class FakeStore:
     """Saved sessions, their events and the workspace's records kept in memory, each save, append,
     trim and lock noted in its public list, though no event is trimmed: tests of trimming use the
@@ -805,6 +810,7 @@ class FakeStore:
         self.fired_saved: list[dict[str, datetime]] = []
         self.fired_failure: str | None = None
         self.fired_load_failure: str | None = None
+        self.task_states_listed: list[str] = []
 
     @property
     def last(self) -> SessionRecord:
@@ -833,13 +839,31 @@ class FakeStore:
             await self.on_list()
         return [each for each in listed if only in (None, each.id)]
 
-    async def list_task_states(self, excluding: str) -> list[SavedTasks]:
+    async def list_task_states(
+        self, excluding: str, active_after: datetime | None
+    ) -> list[SavedTasks]:
         if self.list_failure is not None:
             raise self.list_failure
-        return [saved for saved in self._list_tasks() if saved.tasks and saved.id != excluding]
+        listed = [
+            saved
+            for saved in self._list_tasks(active_after)
+            if saved.tasks and saved.id != excluding
+        ]
+        self.task_states_listed.extend(saved.id for saved in listed)
+        return listed
 
-    def _list_tasks(self) -> list[SavedTasks]:
-        latest: dict[str, tuple[TaskState, ...] | Unreadable] = {r.id: r.tasks for r in self.saved}
+    async def list_landings(self, excluding: str, prefix: str) -> list[Landing]:
+        if self.list_failure is not None:
+            raise self.list_failure
+        latest = {r.id: r.tasks for r in self.saved if r.id not in (excluding, *self.broken)}
+        landings = list_landings(sorted(latest.items()))
+        return [landing for landing in landings if landing.commit.startswith(prefix)]
+
+    def _list_tasks(self, active_after: datetime | None) -> list[SavedTasks]:
+        records = {r.id: r for r in self.saved}
+        latest: dict[str, tuple[TaskState, ...] | Unreadable] = {
+            i: r.tasks for i, r in records.items() if _is_active_after(r, active_after)
+        }
         latest |= {i: Unreadable(reason) for i, reason in self.broken.items()}
         return [SavedTasks(i, tasks) for i, tasks in sorted(latest.items())]
 

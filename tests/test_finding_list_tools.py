@@ -228,3 +228,79 @@ async def test_a_role_without_list_findings_is_refused_it() -> None:
     await run(session, TaskSpec(prompt="Add a flag."))
     await session.close()
     assert heard == [Reply("Your role (coder) can't use list_findings.", is_error=True)]
+
+
+RECENT = "recent"
+RECENT_LANDING = "abcdef0123"
+
+
+def store_with_recent_landing() -> FakeStore:
+    store = store_with_saved()
+    landed_at = WHEN + timedelta(hours=1)
+    landing = TaskState(
+        id="1",
+        task=TaskSpec(prompt="Add it"),
+        status="completed",
+        commit=RECENT_LANDING,
+        ended_at=landed_at,
+    )
+    store.saved.append(
+        SessionRecord(
+            id=RECENT,
+            name="new",
+            created=landed_at,
+            last_active=landed_at + timedelta(minutes=30),
+            tasks=(landing,),
+        )
+    )
+    return store
+
+
+async def test_a_since_in_a_recent_session_reads_only_the_sessions_active_after_it() -> None:
+    store = store_with_recent_landing()
+    board, keeper, _ = tools_over(store)
+    reply = await list_findings(board, keeper, since=RECENT_LANDING[:7])
+    assert reply.text.startswith("Planned commits: 1\n")
+    assert reply.text.endswith(f"\n\n{OPEN_ENTRY}\n\nFindings: page 1 of 1.")
+    assert OPEN_ONLY not in reply.text
+    assert store.task_states_listed == [RECENT]
+
+
+async def test_a_since_git_knows_reads_only_the_sessions_active_after_its_commit() -> None:
+    store = store_with_recent_landing()
+    board, keeper, _ = tools_over(store)
+    tree = FakeTree()
+    tree.commit_times["fedcba9"] = WHEN - timedelta(hours=1)
+    reply = await list_findings(board, keeper, tree, since="fedcba9")
+    assert reply.text.endswith(f"\n\n{OPEN_ENTRY}\n{SAVED_ENTRY}\n\nFindings: page 1 of 1.")
+    assert store.task_states_listed == [SAVED, RECENT]
+
+
+async def test_without_since_every_saved_session_is_read() -> None:
+    store = store_with_recent_landing()
+    board, keeper, _ = tools_over(store)
+    await list_findings(board, keeper)
+    assert store.task_states_listed == [SAVED, RECENT]
+
+
+async def test_when_landings_cant_be_listed_a_since_counts_from_the_open_session_alone() -> None:
+    store = store_with_saved()
+    store.list_failure = StoreFailed("The store is gone.")
+    board, keeper, published = tools_over(store)
+    reply = await list_findings(board, keeper, since="1234567")
+    assert reply.text.startswith("Planned commits: 0\n")
+    assert reply.text.endswith(f"\n{OPEN_ONLY}\n\nNo findings yet.")
+    assert published.codes == [INTERNAL]
+
+
+async def test_with_an_unreadable_session_in_the_window_a_since_the_open_one_lacks_is_refused() -> (
+    None
+):
+    store = store_with_recent_landing()
+    store.broken["broken"] = "Not JSON."
+    board, keeper, _ = tools_over(store)
+    reply = await list_findings(board, keeper, since=RECENT_LANDING[:7])
+    assert reply == Reply(
+        "No task in this workspace landed as abcdef0, and git knows no commit abcdef0.",
+        is_error=True,
+    )

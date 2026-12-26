@@ -179,6 +179,9 @@ the front and one taken off near it, and prints each kind's median and slowest s
 `benchmarks/test_task_finish.py` times finishing one task on boards of 50, 500 and 1,500 tasks,
 through publishing its `TaskListChanged`, logging it in SQLite and sending it to two connections
 that ask for brief tasks, so a task list change that grew with the board would show.
+`benchmarks/test_finding_list_page.py` times a `list_findings` page since a recent landing in a
+SQLite store of 300 saved sessions, so a page that read every saved session's tasks again would
+show.
 
 `.orbit/config.toml` runs them as the `bench` set every 10 landings, through `tools/benchmarks.sh`:
 its first run saves the baseline and passes, and each later run fails when a mean is more than 10%

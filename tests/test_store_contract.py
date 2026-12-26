@@ -1,10 +1,12 @@
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
 
 from orbit.agent.application.ports import ReadFailed, SavedTasks, SessionStore
+from orbit.agent.domain.finding_list import Landing
 from orbit.agent.domain.replay import LogPage, PagedRole, PageLimit, measure_event
 from orbit.agent.domain.sessions import SessionRecord, Unreadable
 from orbit.agent.external.sqlite_log import ROLE_SCAN_ROWS
@@ -156,8 +158,60 @@ async def test_task_states_are_each_other_sessions_tasks_in_order_by_id(subject:
     saved = [with_tasks("c", "2", "1"), with_tasks("a", "3"), with_tasks("open", "4")]
     for each in [*saved, record("empty")]:
         await store.save(each)
-    listed = await store.list_task_states("open")
+    listed = await store.list_task_states("open", None)
     assert listed == [SavedTasks("a", saved[1].tasks), SavedTasks("c", saved[0].tasks)]
+
+
+def active_at(when: datetime, session_id: str, *task_ids: str) -> SessionRecord:
+    return with_tasks(session_id, *task_ids).model_copy(update={"last_active": when})
+
+
+async def test_task_states_after_a_cutoff_are_only_those_of_sessions_active_after_it(
+    subject: Subject,
+) -> None:
+    store = subject.store
+    local = timezone(timedelta(hours=-5))
+    old = active_at(WHEN - timedelta(hours=2), "old", "1")
+    recent = active_at((WHEN + timedelta(minutes=1)).astimezone(local), "recent", "2")
+    for each in [old, recent, active_at(WHEN + timedelta(hours=1), "open", "3")]:
+        await store.save(each)
+    assert await store.list_task_states("open", WHEN) == [SavedTasks("recent", recent.tasks)]
+    assert [s.id for s in await store.list_task_states("open", None)] == ["old", "recent"]
+
+
+def landed(session_id: str, commit: str, ended_at: datetime | None) -> SessionRecord:
+    state = TaskState(id="1", task=TaskSpec(prompt="Add it."), commit=commit, ended_at=ended_at)
+    return record(session_id).model_copy(update={"tasks": (state,)})
+
+
+async def test_landings_are_other_sessions_tasks_landed_as_the_prefix_with_an_end_time(
+    subject: Subject,
+) -> None:
+    store = subject.store
+    local = timezone(timedelta(hours=2))
+    for each in [
+        landed("a", "abc1234", WHEN.astimezone(local)),
+        landed("b", "abd5678", WHEN),
+        landed("c", "abc9999", None),
+        landed("open", "abc0000", WHEN),
+    ]:
+        await store.save(each)
+    assert await store.list_landings("open", "abc") == [Landing("abc1234", WHEN)]
+
+
+async def test_landings_match_a_prefix_with_characters_json_escapes(subject: Subject) -> None:
+    store = subject.store
+    commit = 'a"b\\c\té1'
+    await store.save(landed("a", commit, WHEN))
+    assert await store.list_landings("open", commit[:6]) == [Landing(commit, WHEN)]
+
+
+async def test_landings_leave_out_a_session_whose_task_rows_cant_be_read(subject: Subject) -> None:
+    store = subject.store
+    await store.save(landed("a", "abc1234", WHEN))
+    await store.save(landed("b", "abc1234", WHEN))
+    subject.spoil_tasks("b")
+    assert await store.list_landings("open", "abc1") == [Landing("abc1234", WHEN)]
 
 
 async def test_a_session_with_an_unreadable_task_row_has_unreadable_task_states(
@@ -167,7 +221,7 @@ async def test_a_session_with_an_unreadable_task_row_has_unreadable_task_states(
     await store.save(with_tasks("a", "1"))
     await store.save(with_tasks("b", "2"))
     subject.spoil_tasks("b")
-    [first, second] = await store.list_task_states("open")
+    [first, second] = await store.list_task_states("open", None)
     assert first == SavedTasks("a", with_tasks("a", "1").tasks)
     assert second.id == "b" and isinstance(second.tasks, Unreadable)
 

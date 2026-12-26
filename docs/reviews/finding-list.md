@@ -6,6 +6,7 @@ covers:
   - src/orbit/agent/domain/finding_list.py
   - src/orbit/agent/domain/paging.py
   - src/orbit/agent/application/finding_list.py
+  - benchmarks/test_finding_list_page.py
 ---
 
 # Reading past findings
@@ -57,15 +58,27 @@ kind).
 
 It reads only the other saved sessions' tasks, through the session store's `list_task_states`,
 which selects their task rows alone: neither the sessions' records nor the open session's saved
-copy, whose tasks come from the open session's board. When those can't be listed, or one
-session's tasks can't be read, it answers from the open
-session alone, with a line under the counts: `Saved sessions couldn't be read, so this covers the
-open session only.` A listing failure is reported as any other is.
+copy, whose tasks come from the open session's board. Without `since` it reads every saved
+session. With `since`, it first resolves the cutoff with the store's `list_landings`, which
+returns only the commit and end time of the saved tasks that landed as a commit starting with
+`since` (SQLite reads them from the task rows' JSON, leaving out rows that aren't JSON or lack
+either), then the open session's landings, then git; and it then asks `list_task_states` for the
+task rows of only the sessions last active after the cutoff (SQLite compares `last_active` by
+`julianday`, so it may also return one last active in the cutoff's millisecond). A session last
+active before the cutoff can hold no task that started or ended after it, so the reply is the
+same as reading every session. When those can't be listed, or one session's tasks among those
+read can't be read, it answers from the open session alone, its cutoff found from the open
+session's landings or git, with a line under the counts: `Saved sessions couldn't be read, so
+this covers the open session only.` A listing failure is reported as any other is; a session
+outside the window is never read, so one that can't be read there doesn't bring the note.
 
 The picking, ordering, counting and wording are pure functions in
-`orbit.agent.domain.finding_list`, over the sessions' tasks as `(session id, tasks)` pairs;
-`orbit.agent.application.finding_list` gathers them, with `SessionKeeper.read_saved_tasks`, and
-looks a `since` no task landed as up in git, after the landing lookup, which needs no git.
+`orbit.agent.domain.finding_list`, over the sessions' tasks as `(session id, tasks)` pairs and
+their landings as `Landing`s (`find_landed_since`); `orbit.agent.application.finding_list`
+gathers them, with `SessionKeeper.read_saved_landings` and `read_saved_tasks`, and looks a
+`since` no task landed as up in git, after the landing lookup, which needs no git. The benchmark
+`benchmarks/test_finding_list_page.py` times a page since a recent landing over 300 saved
+sessions.
 The paging rules and their wording are `orbit.agent.domain.paging`'s, shared with `list_tasks`,
 and the tool's description gives its page size from `FINDINGS_PER_PAGE`.
 The [Learning from reviews plan](../plans/00104-feature-learning-from-reviews.md) records the

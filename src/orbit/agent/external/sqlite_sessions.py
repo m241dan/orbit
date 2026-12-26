@@ -1,7 +1,9 @@
 import sqlite3
 from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import datetime
 from itertools import groupby
+from json import dumps
 
 from orbit.agent.domain.sessions import (
     SessionRecord,
@@ -93,16 +95,54 @@ def list_sessions(
 
 
 def list_task_texts(
-    connection: sqlite3.Connection, workspace: str, excluding: str
+    connection: sqlite3.Connection,
+    workspace: str,
+    excluding: str,
+    active_after: datetime | None,
 ) -> dict[str, tuple[str, ...]]:
     """The text of the tasks of the workspace ``workspace``'s sessions but ``excluding``, by
-    session id, each in order; sessions without tasks are left out."""
-    tasks = connection.execute(
-        """SELECT session_id, task FROM session_tasks
-        WHERE workspace_id = ? AND session_id != ? ORDER BY session_id, position""",
-        (workspace, excluding),
-    )
+    session id, each in order, only of those last active from the millisecond ``active_after``
+    falls in when given; sessions without tasks are left out."""
+    if active_after is None:
+        tasks = connection.execute(
+            """SELECT session_id, task FROM session_tasks
+            WHERE workspace_id = ? AND session_id != ? ORDER BY session_id, position""",
+            (workspace, excluding),
+        )
+    else:
+        tasks = connection.execute(
+            """SELECT session_tasks.session_id, session_tasks.task
+            FROM sessions JOIN session_tasks
+                ON session_tasks.workspace_id = sessions.workspace_id
+                AND session_tasks.session_id = sessions.id
+            WHERE sessions.workspace_id = ? AND sessions.id != ?
+                AND julianday(sessions.last_active) >= julianday(?)
+            ORDER BY session_tasks.session_id, session_tasks.position""",
+            (workspace, excluding, active_after.isoformat()),
+        )
     return _group_by_session((str(session_id), str(text)) for session_id, text in tasks)
+
+
+def list_landed_texts(
+    connection: sqlite3.Connection, workspace: str, excluding: str, prefix: str
+) -> list[tuple[str, str]]:
+    """The commit and end time, as saved, of each task of the workspace ``workspace``'s sessions
+    but ``excluding`` that landed as a commit starting with ``prefix``; rows that aren't JSON,
+    or lack either, are left out."""
+    rows = connection.execute(
+        """WITH landed AS (
+            SELECT
+                CASE WHEN json_valid(task) THEN task ->> '$.commit' END AS commit_name,
+                CASE WHEN json_valid(task) THEN task ->> '$.ended_at' END AS ended_at
+            FROM session_tasks
+            WHERE workspace_id = ? AND session_id != ? AND instr(task, ?) > 0
+        )
+        SELECT commit_name, ended_at FROM landed
+        WHERE typeof(commit_name) = 'text' AND typeof(ended_at) = 'text'
+            AND substr(commit_name, 1, ?) = ?""",
+        (workspace, excluding, dumps(prefix, ensure_ascii=False)[1:-1], len(prefix), prefix),
+    )
+    return [(str(commit), str(ended_at)) for commit, ended_at in rows]
 
 
 def delete(connection: sqlite3.Connection, workspace: str, session_id: str) -> None:

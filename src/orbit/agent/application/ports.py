@@ -12,6 +12,7 @@ from orbit.agent.domain.checks import ConfiguredChecks, Setup
 from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.containers import BuildSpec, ContainerSpec
+from orbit.agent.domain.finding_list import Landing
 from orbit.agent.domain.habitat_proofs import HabitatProof
 from orbit.agent.domain.habitat_proposals import HabitatProposal, ProposalVerdict
 from orbit.agent.domain.habitats import HabitatRecord
@@ -1038,10 +1039,20 @@ class SessionStore(EventLog, Protocol):
         sessions can't be listed."""
         ...
 
-    async def list_task_states(self, excluding: str) -> list[SavedTasks]:
+    async def list_task_states(
+        self, excluding: str, active_after: datetime | None
+    ) -> list[SavedTasks]:
         """Each saved session with tasks but ``excluding``, by id, with its tasks in run order or
         why they can't be read, reading neither the sessions' records nor ``excluding``'s tasks.
-        Raises :class:`ReadFailed` when they can't be listed."""
+        Given ``active_after``, only sessions last active after it are listed, along with any
+        last active in the millisecond it falls in. Raises :class:`ReadFailed` when they can't
+        be listed."""
+        ...
+
+    async def list_landings(self, excluding: str, prefix: str) -> list[Landing]:
+        """Each task of the saved sessions but ``excluding`` that landed as a commit starting
+        with ``prefix`` and has an end time, leaving out rows that can't be read. Raises
+        :class:`ReadFailed` when they can't be listed."""
         ...
 
     async def delete(self, session_id: str) -> None:

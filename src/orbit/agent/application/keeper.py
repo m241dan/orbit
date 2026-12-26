@@ -15,7 +15,7 @@ from orbit.agent.application.storage_halt import Halting, written
 from orbit.agent.application.tasks import IdMaker, make_id
 from orbit.agent.domain.autopilot import NO_AUTO, AutoState
 from orbit.agent.domain.depth_notes import NOTHING_HEARD, DepthNotes
-from orbit.agent.domain.finding_list import SessionTasks
+from orbit.agent.domain.finding_list import Landing, SessionTasks
 from orbit.agent.domain.habitat_waits import HabitatWait
 from orbit.agent.domain.refusals import STOPPING, Refused, reason
 from orbit.agent.domain.reviews import LaneSnapshot
@@ -346,14 +346,23 @@ class SessionKeeper:
             stored_summary(s.id, s.record, s.id == self.id, s.locked) for s in stored
         )
 
-    async def read_saved_tasks(self) -> tuple[SessionTasks, ...] | None:
-        """Every other saved session's id with its tasks; none when they can't be listed, the
-        first such failure since a listing worked reported, or when one's tasks can't be read."""
-        saved = await self._listings.value(self._store.list_task_states(self.id))
+    async def read_saved_tasks(
+        self, active_after: datetime | None
+    ) -> tuple[SessionTasks, ...] | None:
+        """Every other saved session's id with its tasks, only those active after
+        ``active_after`` when given; none when they can't be listed, the first such failure
+        since a listing worked reported, or when one's tasks can't be read."""
+        saved = await self._listings.value(self._store.list_task_states(self.id, active_after))
         if saved is None:
             return None
         tasks = tuple((s.id, s.tasks) for s in saved if not isinstance(s.tasks, Unreadable))
         return tasks if len(tasks) == len(saved) else None
+
+    async def read_saved_landings(self, prefix: str) -> tuple[Landing, ...] | None:
+        """The other saved sessions' tasks that landed as a commit starting with ``prefix``; none
+        when they can't be listed, the first such failure since a listing worked reported."""
+        landings = await self._listings.value(self._store.list_landings(self.id, prefix))
+        return None if landings is None else tuple(landings)
 
     def summary(
         self, tasks: tuple[TaskState, ...], spent: Usage, last_active: datetime | None

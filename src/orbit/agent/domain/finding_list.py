@@ -52,6 +52,14 @@ class NotLanded:
 
 
 @dataclass(frozen=True)
+class Landing:
+    """A task that landed as ``commit``, ending at ``ended_at``."""
+
+    commit: str
+    ended_at: datetime
+
+
+@dataclass(frozen=True)
 class FindingEntry:
     session: str
     review: TaskState
@@ -82,15 +90,27 @@ def find_since(
     sessions: Sequence[SessionTasks], since: str | None
 ) -> datetime | NotLanded | ArgumentsRefused | None:
     """When the task that landed as ``since`` ended; none when no ``since`` is given."""
+    return find_landed_since(list_landings(sessions), since)
+
+
+def find_landed_since(
+    landings: Iterable[Landing], since: str | None
+) -> datetime | NotLanded | ArgumentsRefused | None:
+    """When the latest of ``landings`` whose commit starts with ``since`` ended; none when no
+    ``since`` is given."""
     if since is None:
         return None
-    matching = _list_landed_as(sessions, since)
-    commits = {commit for commit, _ in matching}
+    matching = _list_landed_as(landings, since)
+    commits = {landing.commit for landing in matching}
     if not commits:
         return NotLanded(since)
     if len(commits) > 1:
         return ArgumentsRefused(f"{since} matches more than one commit; give more of it.")
-    return max(ended_at for _, ended_at in matching)
+    return max(landing.ended_at for landing in matching)
+
+
+def _list_landed_as(landings: Iterable[Landing], since: str) -> tuple[Landing, ...]:
+    return tuple(landing for landing in landings if landing.commit.startswith(since))
 
 
 def is_commit_name(since: str) -> bool:
@@ -103,15 +123,9 @@ def refuse_unknown_commit(since: str) -> ArgumentsRefused:
     )
 
 
-def _list_landed_as(
-    sessions: Sequence[SessionTasks], since: str
-) -> tuple[tuple[str, datetime], ...]:
-    return tuple(landed for landed in _list_landed(sessions) if landed[0].startswith(since))
-
-
-def _list_landed(sessions: Sequence[SessionTasks]) -> tuple[tuple[str, datetime], ...]:
+def list_landings(sessions: Sequence[SessionTasks]) -> tuple[Landing, ...]:
     return tuple(
-        (state.commit, state.ended_at)
+        Landing(state.commit, state.ended_at)
         for _, tasks in sessions
         for state in tasks
         if state.commit is not None and state.ended_at is not None
