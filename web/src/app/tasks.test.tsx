@@ -828,11 +828,22 @@ const PROVING = [
 ];
 
 test("a review with a running prover shows its proof counts and a running P square before M", () => {
-  viewing(PROVING);
+  viewing([
+    ...PROVING,
+    task("m1", "Merge the findings", "pending", {
+      origin: "merge-pass",
+      queued_as: "review",
+      reviewed: ["7"],
+    }),
+  ]);
 
-  expect(listSquares("7")).toEqual(["Bugs: findings, 1 proven, 1 unproven", "Provers: running"]);
+  expect(listSquares("7")).toEqual([
+    "Bugs: findings, 1 proven, 1 unproven",
+    "Provers: running",
+    "Merge pass: waiting",
+  ]);
   expect(row("7").querySelector(".review-strip .lens.run")?.textContent).toBe("P");
-  expect(row("7").querySelectorAll(".review-strip .lens-arrow")).toHaveLength(1);
+  expect(row("7").querySelectorAll(".review-strip .lens-arrow")).toHaveLength(2);
 });
 
 test("the Reviews tab shows each finding's proof beside its outcome, and the prover among its tasks", () => {
