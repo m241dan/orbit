@@ -1,6 +1,5 @@
 import asyncio
 from collections.abc import Sequence
-from dataclasses import dataclass
 
 from orbit.agent.application.ports import CoderTree, Publish
 from orbit.agent.domain.proofs import (
@@ -10,38 +9,16 @@ from orbit.agent.domain.proofs import (
     find_spec_folder,
 )
 from orbit.agent.domain.spec_folder import (
+    NO_MARKER_STATE,
+    BaseMarker,
+    MarkerState,
     SpecCommands,
+    find_cached_commands,
     list_task_spec_steps,
-    read_base_marker,
-    word_marker_unread,
+    take_marker_read,
 )
 from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import Notice
-
-
-@dataclass(frozen=True)
-class MarkerUnread:
-    pass
-
-
-@dataclass(frozen=True)
-class MarkerRead:
-    """The ``commands`` of the marker at the ``base`` commit, or why it can't be read."""
-
-    base: str
-    commands: SpecCommands | str
-
-
-type MarkerState = MarkerUnread | MarkerRead
-
-
-@dataclass(frozen=True)
-class BaseMarker:
-    path: str
-    text: str | None
-
-
-MARKER_UNREAD = MarkerUnread()
 
 
 class SpecSteps:
@@ -54,8 +31,7 @@ class SpecSteps:
         self._tree = tree
         self._configured = configured
         self._publish = publish
-        self._marker: MarkerState = MARKER_UNREAD
-        self._noticed: BaseMarker | None = None
+        self._marker: MarkerState = NO_MARKER_STATE
         self._reading = asyncio.Lock()
 
     async def list_steps(
@@ -71,22 +47,14 @@ class SpecSteps:
     async def _find_base(self, tree: CoderTree) -> SpecCommands | str:
         async with self._reading:
             base = await tree.base_commit()
-            if isinstance(self._marker, MarkerRead) and self._marker.base == base:
-                return self._marker.commands
-            marker = await self._read_marker(tree, base)
-            commands = read_base_marker(marker.text)
-            self._marker = MarkerRead(base, commands)
-            await self._publish_unread(marker, commands)
-            return commands
-
-    async def _publish_unread(self, marker: BaseMarker, commands: SpecCommands | str) -> None:
-        if not isinstance(commands, str):
-            self._noticed = None
-            return
-        if marker == self._noticed:
-            return
-        self._noticed = marker
-        await self._publish(Notice(message=word_marker_unread(marker.path, commands)))
+            cached = find_cached_commands(self._marker, base)
+            if cached is not None:
+                return cached
+            reading = take_marker_read(self._marker, base, await self._read_marker(tree, base))
+            self._marker = reading.state
+            if reading.notice is not None:
+                await self._publish(Notice(message=reading.notice))
+            return reading.commands
 
     async def _read_marker(self, tree: CoderTree, base: str) -> BaseMarker:
         listed = await tree.list_tracked_under(base, find_spec_candidates(self._configured))

@@ -519,6 +519,75 @@ def word_marker_unread(marker: str, error: str) -> str:
     )
 
 
+@dataclass(frozen=True)
+class BaseMarker:
+    """The marker at ``path`` of a base commit, with its ``text``, none when it's absent."""
+
+    path: str
+    text: str | None
+
+
+@dataclass(frozen=True)
+class MarkerUnread:
+    pass
+
+
+@dataclass(frozen=True)
+class MarkerRead:
+    """The ``commands`` of the marker at the ``base`` commit, or why it can't be read."""
+
+    base: str
+    commands: SpecCommands | str
+
+
+type MarkerCache = MarkerUnread | MarkerRead
+
+MARKER_UNREAD = MarkerUnread()
+
+
+@dataclass(frozen=True)
+class MarkerState:
+    """The last ``read`` of the base's marker, and the unreadable marker last ``noticed``, none
+    since one read."""
+
+    read: MarkerCache
+    noticed: BaseMarker | None
+
+
+NO_MARKER_STATE = MarkerState(MARKER_UNREAD, None)
+
+
+@dataclass(frozen=True)
+class MarkerReading:
+    """The ``state`` after a read of the marker, the ``commands`` it holds or why it can't be read,
+    and the ``notice`` to publish of it, if any."""
+
+    state: MarkerState
+    commands: SpecCommands | str
+    notice: str | None
+
+
+def find_cached_commands(state: MarkerState, base: str) -> SpecCommands | str | None:
+    """The commands, or why they can't be read, of the marker ``state`` last read, when it read
+    it at the ``base`` commit."""
+    match state.read:
+        case MarkerRead(base=read_base, commands=commands) if read_base == base:
+            return commands
+        case _:
+            return None
+
+
+def take_marker_read(state: MarkerState, base: str, marker: BaseMarker) -> MarkerReading:
+    """The state after reading ``marker`` at the ``base`` commit: a marker that doesn't read is
+    noticed when its text differs from the last one noticed, again after one read since."""
+    commands = read_base_marker(marker.text)
+    read = MarkerRead(base, commands)
+    if not isinstance(commands, str):
+        return MarkerReading(MarkerState(read, None), commands, None)
+    notice = None if marker == state.noticed else word_marker_unread(marker.path, commands)
+    return MarkerReading(MarkerState(read, marker), commands, notice)
+
+
 def find_tracked_marker(folder: str, base: Sequence[TrackedFile]) -> str | None:
     """The text of the marker among ``base``'s files of ``folder``, when it's a file whose bytes
     are UTF-8."""

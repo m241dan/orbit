@@ -278,7 +278,11 @@ per change of the marker, however often the base moves beside it:
 spec/orbit.toml can't be read, so tasks run neither Spec lint nor Spec tests until it changes: orbit.toml isn't valid TOML: Expected ']' at the end of a table declaration (at end of document).
 ```
 
-(`word_marker_unread`). When git can't read the marker, the verification or listing fails with
+(`word_marker_unread`). Domain decides both: `SpecSteps` holds one `MarkerState`, the last read
+with its base commit and the unreadable marker last noticed, and replaces it whole with what
+`take_marker_read` returns for each new read, publishing the notice it gives, if any;
+`find_cached_commands` says whether the last read holds for a base (both in
+`orbit.agent.domain.spec_folder`). When git can't read the marker, the verification or listing fails with
 `TreeFailed`, and the next ask reads it again.
 
 ## Already fixed

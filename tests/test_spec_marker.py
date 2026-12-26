@@ -8,12 +8,16 @@ from hypothesis import strategies as st
 from orbit.agent.domain.habitats import LandingChange
 from orbit.agent.domain.proofs import Proof, ProofKind, ProofRecordState, StoredProof
 from orbit.agent.domain.spec_folder import (
+    NO_MARKER_STATE,
     SPEC_MARKER_HEADER,
     AddedSpecCommands,
+    BaseMarker,
+    MarkerState,
     SpecCommands,
     TrackedFile,
     build_spec_copy,
     find_added_commands,
+    find_cached_commands,
     find_marker_paths,
     find_spec_commands,
     find_tracked_marker,
@@ -22,7 +26,9 @@ from orbit.agent.domain.spec_folder import (
     read_base_marker,
     read_spec_commands,
     refuse_spec_change,
+    take_marker_read,
     word_added_commands,
+    word_marker_unread,
     word_spec_refusal,
     write_spec_marker,
 )
@@ -376,3 +382,70 @@ def test_a_landing_adding_a_table_to_the_bases_marker_is_allowed() -> None:
         tuple(files), spec_listed=(MARKER,), spec_files=files, spec_base={MARKER: TESTS_ONLY}
     )
     assert refuse_spec_change(change, None, (stored(kind="rule", folder_command=RUFF),), ()) is None
+
+
+BROKEN = "[lint"
+BROKEN_AGAIN = "[bug-regression"
+READABLE = '[bug-regression]\ncommand = ["pytest"]\n'
+
+
+def take_marker_reads(reads: list[tuple[str, str]]) -> list[bool]:
+    def take(state: MarkerState, remaining: list[tuple[str, str]]) -> list[bool]:
+        if not remaining:
+            return []
+        (base, text), *rest = remaining
+        reading = take_marker_read(state, base, BaseMarker(MARKER, text))
+        return [reading.notice is not None, *take(reading.state, rest)]
+
+    return take(NO_MARKER_STATE, reads)
+
+
+@pytest.mark.parametrize(
+    ("reads", "noticed"),
+    [
+        ([("b1", BROKEN)], [True]),
+        ([("b1", BROKEN), ("b2", BROKEN)], [True, False]),
+        ([("b1", BROKEN), ("b2", BROKEN_AGAIN)], [True, True]),
+        ([("b1", BROKEN), ("b2", READABLE), ("b3", BROKEN)], [True, False, True]),
+        ([("b1", READABLE), ("b2", READABLE)], [False, False]),
+    ],
+)
+def test_an_unreadable_marker_is_noticed_once_per_change_of_its_text(
+    reads: list[tuple[str, str]], noticed: list[bool]
+) -> None:
+    assert take_marker_reads(reads) == noticed
+
+
+def test_the_notice_of_an_unreadable_marker_says_why() -> None:
+    reading = take_marker_read(NO_MARKER_STATE, "b1", BaseMarker(MARKER, BROKEN))
+
+    assert isinstance(reading.commands, str)
+    assert reading.notice == word_marker_unread(MARKER, reading.commands)
+
+
+def test_a_read_marker_gives_its_commands() -> None:
+    reading = take_marker_read(NO_MARKER_STATE, "b1", BaseMarker(MARKER, READABLE))
+
+    assert reading.commands == read_base_marker(READABLE)
+
+
+def test_an_absent_marker_reads_as_no_commands_without_a_notice() -> None:
+    reading = take_marker_read(NO_MARKER_STATE, "b1", BaseMarker(MARKER, None))
+
+    assert (reading.commands, reading.notice) == (SpecCommands({}), None)
+
+
+@pytest.mark.parametrize(
+    ("read_at", "asked_at", "reused"),
+    [("b1", "b1", True), ("b1", "b2", False), (None, "b1", False)],
+)
+def test_the_cached_marker_holds_only_for_the_base_it_was_read_at(
+    read_at: str | None, asked_at: str, reused: bool
+) -> None:
+    state = (
+        NO_MARKER_STATE
+        if read_at is None
+        else take_marker_read(NO_MARKER_STATE, read_at, BaseMarker(MARKER, READABLE)).state
+    )
+
+    assert (find_cached_commands(state, asked_at) is not None) is reused
