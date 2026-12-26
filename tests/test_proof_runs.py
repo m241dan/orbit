@@ -12,7 +12,12 @@ from orbit.agent.application.proof_runs import ConfirmedProof, ProofRuns, ProofS
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.proofs import Proof
-from orbit.agent.domain.proving import ProofAttachment, ProofRefused
+from orbit.agent.domain.proving import (
+    MAX_PROOF_BYTES,
+    ProofAttachment,
+    ProofRefused,
+    word_proof_size,
+)
 from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.agent.domain.verification import (
     StepFailed,
@@ -274,6 +279,20 @@ async def test_git_failing_to_read_the_copy_raises() -> None:
     proving.checkouts.read_failure = "fatal: bad object"
     with pytest.raises(TreeFailed, match="bad object"):
         await proving.confirm()
+
+
+async def test_confirming_asks_the_copy_only_for_the_proofs_own_files() -> None:
+    proving = Proving(ScriptedSteps())
+    await proving.confirm(RULE)
+    assert proving.checkouts.asked == [(COPY, RULE_FILES)]
+
+
+async def test_files_past_the_cap_are_refused_with_their_size_and_run_nothing() -> None:
+    proving = Proving(ScriptedSteps())
+    proving.checkouts.copy_changes[COPY][TEST_FILE] = "x" * (MAX_PROOF_BYTES + 1)
+    assert await proving.confirm() == ProofRefused(word_proof_size(MAX_PROOF_BYTES + 1))
+    assert proving.checkouts.made == []
+    assert proving.steps.runs == []
 
 
 def confirmed_test(files: Mapping[str, str] | None = None) -> ConfirmedProof:

@@ -7,6 +7,7 @@ from orbit.agent.application.keeper import Clock
 from orbit.agent.application.ports import (
     Checkouts,
     CoderTree,
+    FilesTooLarge,
     Publish,
     RunStep,
     SessionStore,
@@ -19,6 +20,7 @@ from orbit.agent.domain.checks import setup_step
 from orbit.agent.domain.containers import MountMode
 from orbit.agent.domain.proofs import Proof, find_spec_folder
 from orbit.agent.domain.proving import (
+    MAX_PROOF_BYTES,
     TEST_RUNS,
     ProofAttachment,
     ProofRefused,
@@ -29,6 +31,7 @@ from orbit.agent.domain.proving import (
     check_test_runs,
     find_rule_examples,
     read_proof_files,
+    word_proof_size,
     word_setup_failure,
 )
 from orbit.agent.domain.step_images import StepImage, StepsRefused
@@ -82,11 +85,14 @@ class ProofRuns:
     async def confirm(
         self, task_id: str, commit: str, attachment: ProofAttachment, copy_root: str
     ) -> ConfirmedProof | ProofRefused:
-        """Check ``attachment``'s files, read from the copy at ``copy_root``, against the files
+        """Check ``attachment``'s files, read from the copy at ``copy_root`` and no others,
+        against the files
         tracked at ``commit``, run it there and judge its runs. Raises :class:`TreeFailed` when
         git fails reading the copy or the commit."""
         site = self._site
-        copy = await site.checkouts.read_changes(copy_root, commit)
+        copy = await site.checkouts.read_files(copy_root, commit, attachment.files, MAX_PROOF_BYTES)
+        if isinstance(copy, FilesTooLarge):
+            return ProofRefused(word_proof_size(copy.size))
         tracked = await site.tree.tracked_files(commit)
         spec = find_spec_folder(tracked)
         refusal = check_proof_files(attachment, spec, tracked, copy.files) or (

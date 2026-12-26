@@ -368,8 +368,10 @@ def _refuse_missing(files: Sequence[str], changed: Mapping[str, str | None]) -> 
 
 def _refuse_size(files: Sequence[str], changed: Mapping[str, str | None]) -> str | None:
     size = sum(len((changed.get(path) or "").encode()) for path in files)
-    if size <= MAX_PROOF_BYTES:
-        return None
+    return None if size <= MAX_PROOF_BYTES else word_proof_size(size)
+
+
+def word_proof_size(size: int) -> str:
     return (
         f"Your proof's files hold {word_size(size)}, over the {word_size(MAX_PROOF_BYTES)} a"
         " proof may hold."

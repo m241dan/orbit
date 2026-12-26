@@ -3,16 +3,18 @@ import contextlib
 import os
 import tempfile
 import weakref
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 
-from orbit.agent.application.ports import CopyChanges, TreeFailed
+from orbit.agent.application.ports import CopyChanges, FilesTooLarge, TreeFailed
 from orbit.agent.domain.coder_tree import word_not_own_file
 from orbit.agent.domain.path_segments import is_path_segment
 from orbit.agent.external.confined_files import (
     NotOwnFile,
+    measure_confined,
     open_dir,
     read_confined,
+    read_confined_head,
     write_confined,
 )
 from orbit.agent.external.git_mirror import GitMirror
@@ -163,7 +165,32 @@ class GitCheckouts:
         head = await read_git(tree, "rev-parse", "--verify", "HEAD", env=await pin_config(tree))
         mirror = Path(await self._mirrors(workspace_id).sync())
         with _make_index(tree) as index:
-            return await _read_changes(tree, head, base, _build_read_env(mirror, tree, index))
+            env, start = await _start_reading(
+                tree, head, base, _build_read_env(mirror, tree, index)
+            )
+            names = await _list_changes(tree, start, env, ())
+        files = {name: await asyncio.to_thread(_read_changed, tree, name) for name in names}
+        return CopyChanges(start, files)
+
+    async def read_files(
+        self, path: str, base: str, names: Collection[str], max_bytes: int
+    ) -> CopyChanges | FilesTooLarge:
+        """The files among ``names`` the checkout at ``path`` changed, as :meth:`read_changes`
+        tells them, git listing only those paths, each one's size checked before it's read and
+        none read past ``max_bytes`` in all, so the work grows with ``names``, not the
+        checkout."""
+        workspace_id, name = self._split_path(path)
+        tree = self._build_path(workspace_id, name)
+        head = await read_git(tree, "rev-parse", "--verify", "HEAD", env=await pin_config(tree))
+        mirror = Path(await self._mirrors(workspace_id).sync())
+        asked = tuple(sorted(set(names)))
+        with _make_index(tree) as index:
+            env, start = await _start_reading(
+                tree, head, base, _build_read_env(mirror, tree, index)
+            )
+            changed = await _list_changes(tree, start, env, asked) if asked else []
+        wanted = [found for found in changed if found in asked]
+        return await asyncio.to_thread(_read_bounded, tree, start, wanted, max_bytes)
 
     async def write_files(self, path: str, files: Mapping[str, str | None]) -> None:
         workspace_id, name = self._split_path(path)
@@ -223,24 +250,80 @@ def _build_read_env(mirror: Path, tree: Path, index: Path) -> dict[str, str]:
     }
 
 
-async def _read_changes(
+async def _start_reading(
     tree: Path, head: str, base: str, located: Mapping[str, str]
-) -> CopyChanges:
+) -> tuple[dict[str, str], str]:
     drivers = await list_filter_drivers(tree, {**located, **write_pinned_env()})
-    env = {**located, **write_pinned_env(drivers)}
+    env = {**located, **write_pinned_env(drivers), "GIT_LITERAL_PATHSPECS": "1"}
     start = await read_git(tree, "merge-base", head, base, env=env)
     await read_git(tree, "read-tree", start, env=env)
+    return env, start
+
+
+async def _list_changes(
+    tree: Path, start: str, env: Mapping[str, str], paths: Sequence[str]
+) -> list[str]:
     diff = ("diff", "--name-only", "-z", "--no-renames", "--ignore-submodules=dirty", start)
-    changed = await read_git(tree, *diff, env=env)
-    untracked = await read_git(tree, "ls-files", "--others", "--exclude-standard", "-z", env=env)
-    names = sorted({name for name in f"{changed}\0{untracked}".split("\0") if name})
-    files = {name: await asyncio.to_thread(_read_changed, tree, name) for name in names}
-    return CopyChanges(start, files)
+    changed = await read_git(tree, *diff, "--", *paths, env=env)
+    others = ("ls-files", "--others", "--exclude-standard", "-z", "--", *paths)
+    untracked = await read_git(tree, *others, env=env)
+    return sorted({name for name in f"{changed}\0{untracked}".split("\0") if name})
+
+
+def _read_bounded(
+    tree: Path, start: str, names: Sequence[str], max_bytes: int
+) -> CopyChanges | FilesTooLarge:
+    size = sum(_measure_changed(tree, name) or 0 for name in names)
+    return FilesTooLarge(size) if size > max_bytes else _read_within(tree, start, names, max_bytes)
+
+
+def _read_within(
+    tree: Path, start: str, names: Sequence[str], max_bytes: int
+) -> CopyChanges | FilesTooLarge:
+    heads = _read_heads(tree, names, max_bytes)
+    size = _count_bytes(heads)
+    if size > max_bytes:
+        return FilesTooLarge(size)
+    return CopyChanges(
+        start, {name: _decode_changed(tree, name, head) for name, head in heads.items()}
+    )
+
+
+def _read_heads(tree: Path, names: Sequence[str], max_bytes: int) -> dict[str, bytes | None]:
+    heads: dict[str, bytes | None] = {}
+    for name in names:
+        heads[name] = _read_changed_head(tree, name, max_bytes - _count_bytes(heads) + 1)
+    return heads
+
+
+def _count_bytes(heads: Mapping[str, bytes | None]) -> int:
+    return sum(len(head) for head in heads.values() if head is not None)
+
+
+def _measure_changed(tree: Path, name: str) -> int | None:
+    with _confine_read_errors(tree, name):
+        return measure_confined(tree, Path(name))
+
+
+def _read_changed_head(tree: Path, name: str, max_bytes: int) -> bytes | None:
+    with _confine_read_errors(tree, name):
+        return read_confined_head(tree, Path(name), max_bytes)
+
+
+def _decode_changed(tree: Path, name: str, head: bytes | None) -> str | None:
+    with _confine_read_errors(tree, name):
+        return None if head is None else head.decode("utf-8")
 
 
 def _read_changed(tree: Path, name: str) -> str | None:
-    try:
+    with _confine_read_errors(tree, name):
         return read_confined(tree, Path(name))
+
+
+@contextlib.contextmanager
+def _confine_read_errors(tree: Path, name: str) -> Iterator[None]:
+    try:
+        yield
     except NotOwnFile as error:
         raise TreeFailed(f"{name} in {tree} isn't a regular file of the tree's own.") from error
     except (OSError, UnicodeDecodeError) as error:

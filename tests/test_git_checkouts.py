@@ -9,9 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.application.ports import Checkouts, CopyChanges, TreeFailed
+from orbit.agent.application.ports import Checkouts, CopyChanges, FilesTooLarge, TreeFailed
 from orbit.agent.domain.coder_tree import word_not_own_file
-from orbit.agent.external import git_checkouts, git_tree
+from orbit.agent.external import confined_files, git_checkouts, git_tree
 from orbit.agent.external.git import GitResult
 from orbit.agent.external.git import git as real_git
 from orbit.agent.external.git_checkouts import (
@@ -1218,3 +1218,119 @@ def test_confine_checkout_errors_lets_an_unrelated_error_pass_through(tmp_path: 
         confine_checkout_errors(tmp_path, Path("file"), lambda reason: f"Couldn't read: {reason}"),
     ):
         raise ValueError("unrelated")
+
+
+PROOF_FILE = "spec/bug-regression/test_parse.py"
+
+
+def spy_on_reads(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    read: list[str] = []
+    head = confined_files.read_confined_head
+
+    def read_head(root: Path, relative: Path, max_bytes: int) -> bytes | None:
+        read.append(str(relative))
+        return head(root, relative, max_bytes)
+
+    monkeypatch.setattr(git_checkouts, "read_confined_head", read_head)
+    return read
+
+
+async def test_reading_files_reads_the_proof_beside_huge_binary_and_odd_untracked_files(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = Path(await checkouts.make("ws1", "main", "copy-1"))
+    (path / "spec" / "bug-regression").mkdir(parents=True)
+    (path / PROOF_FILE).write_text("assert False\n")
+    with (path / "huge.bin").open("wb") as huge:
+        huge.truncate(4 * 1024**3)
+    (path / "binary.dat").write_bytes(b"\xff\xfe\x00")
+    os.mkfifo(path / "pipe")
+    read = spy_on_reads(monkeypatch)
+
+    files = await checkouts.read_files(str(path), "main", [PROOF_FILE], 256 * 1024)
+
+    assert files == CopyChanges(git(repo, "rev-parse", "HEAD"), {PROOF_FILE: "assert False\n"})
+    assert read == [PROOF_FILE]
+
+
+async def test_a_named_file_past_the_cap_gives_its_size_without_being_read(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = Path(await checkouts.make("ws1", "main", "copy-1"))
+    with (path / "big.py").open("wb") as big:
+        big.truncate(1024**3)
+    read = spy_on_reads(monkeypatch)
+
+    files = await checkouts.read_files(str(path), "main", ["big.py"], 256 * 1024)
+
+    assert files == FilesTooLarge(1024**3)
+    assert read == []
+
+
+async def test_a_named_file_that_grew_after_its_size_was_found_is_read_no_further_than_the_cap(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = Path(await checkouts.make("ws1", "main", "copy-1"))
+    (path / "a.py").write_text("a" * 60)
+    (path / "b.py").write_text("b" * 60)
+    monkeypatch.setattr(git_checkouts, "measure_confined", lambda root, relative: 1)
+
+    files = await checkouts.read_files(str(path), "main", ["a.py", "b.py"], 100)
+
+    assert files == FilesTooLarge(101)
+
+
+def spy_on_listings(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    listed: list[str] = []
+
+    async def read_listing(cwd: Path, *args: str, env: Mapping[str, str] | None = None) -> str:
+        text = await read_git(cwd, *args, env=env)
+        if args[0] in ("diff", "ls-files"):
+            listed.extend(name for name in text.split("\0") if name)
+        return text
+
+    monkeypatch.setattr(git_checkouts, "read_git", read_listing)
+    return listed
+
+
+async def test_reading_files_has_git_list_only_the_names_taken_literally_reading_them_alone(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    commit_file(repo, "old.py", "old\n", "old")
+    commit_file(repo, "kept.py", "kept\n", "kept")
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = Path(await checkouts.make("ws1", "main", "copy-1"))
+    (path / "old.py").unlink()
+    (path / "a.py").write_text("a\n")
+    (path / "b.py").write_text("b\n")
+    (path / "kept.py").write_text("changed\n")
+    (path / "spec").mkdir()
+    (path / "spec" / "x.py").write_text("x\n")
+    listed = spy_on_listings(monkeypatch)
+    names = ["old.py", "*.py", ":(glob)a.py", "spec"]
+
+    files = await checkouts.read_files(str(path), "main", names, 100)
+
+    assert files == CopyChanges(git(repo, "rev-parse", "HEAD"), {"old.py": None})
+    assert listed == ["old.py", "spec/x.py"]
+
+
+@pytest.mark.parametrize(
+    ("make", "message"),
+    [
+        (lambda path: (path / "x").symlink_to("/etc/hostname"), "isn't a regular file"),
+        (lambda path: (path / "x").write_bytes(b"\xff\xfe"), "Couldn't read"),
+    ],
+)
+async def test_a_named_file_that_isnt_its_own_text_fails_to_read(
+    repo: Path, tmp_path: Path, make: Callable[[Path], object], message: str
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = Path(await checkouts.make("ws1", "main", "copy-1"))
+    make(path)
+
+    with pytest.raises(TreeFailed, match=message):
+        await checkouts.read_files(str(path), "main", ["x"], 100)

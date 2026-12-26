@@ -577,6 +577,13 @@ class CopyChanges:
 
 
 @dataclass(frozen=True)
+class FilesTooLarge:
+    """The files asked of a copy hold ``size`` bytes, past the cap, as far as they were read."""
+
+    size: int
+
+
+@dataclass(frozen=True)
 class Merge:
     result: MergeResult
     detail: str = ""
@@ -710,6 +717,15 @@ class Checkouts(Protocol):
         ...
 
     async def read_changes(self, path: str, base: str) -> CopyChanges: ...
+
+    async def read_files(
+        self, path: str, base: str, names: Collection[str], max_bytes: int
+    ) -> CopyChanges | FilesTooLarge:
+        """The files among ``names`` the checkout at ``path`` changed since the commit its
+        ``HEAD`` shares with ``base``, as :meth:`read_changes` tells them, listing and reading no
+        other file; or, when they hold more than ``max_bytes`` in all, their size, found before
+        any is read whole."""
+        ...
 
     async def write_files(self, path: str, files: Mapping[str, str | None]) -> None:
         """Write ``files`` into the checkout by their paths from its root, deleting those mapped

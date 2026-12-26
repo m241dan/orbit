@@ -9,6 +9,7 @@ from orbit.agent.application.ports import (
     ContainerInfo,
     ContainerPlace,
     CopyChanges,
+    FilesTooLarge,
     IdentityStateFailed,
     MakeUploads,
     RunningProcess,
@@ -377,7 +378,8 @@ class FakeCheckouts:
     """Checkouts that are only paths, ``/state/checkouts/<workspace>/<name>``, noting each made,
     dropped and written in its lists; those in :attr:`left` are found as left from earlier. A
     ``make_failure``, ``drop_failure`` or ``read_failure`` has making, dropping (once it's noted) or
-    reading changes raise :class:`TreeFailed`."""
+    reading changes raise :class:`TreeFailed`; :attr:`asked` notes the names each read of files
+    asked for."""
 
     def __init__(self, drop_failure: str | None = None, make_failure: str | None = None) -> None:
         self.drop_failure = drop_failure
@@ -390,6 +392,7 @@ class FakeCheckouts:
         self.workrooms: list[str] = []
         self.copy_changes: dict[str, dict[str, str | None]] = {}
         self.read_failure: str | None = None
+        self.asked: list[tuple[str, tuple[str, ...]]] = []
 
     async def make(self, workspace_id: str, commit: str, name: str) -> str:
         if self.make_failure is not None:
@@ -417,6 +420,15 @@ class FakeCheckouts:
         if self.read_failure is not None:
             raise TreeFailed(self.read_failure)
         return CopyChanges(base, dict(self.copy_changes.get(path, {})))
+
+    async def read_files(
+        self, path: str, base: str, names: Collection[str], max_bytes: int
+    ) -> CopyChanges | FilesTooLarge:
+        self.asked.append((path, tuple(names)))
+        changes = await self.read_changes(path, base)
+        files = {name: text for name, text in changes.files.items() if name in names}
+        size = sum(len(text.encode()) for text in files.values() if text is not None)
+        return FilesTooLarge(size) if size > max_bytes else CopyChanges(base, files)
 
     async def write_files(self, path: str, files: Mapping[str, str | None]) -> None:
         self.written.append((path, dict(files)))

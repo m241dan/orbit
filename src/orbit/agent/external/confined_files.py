@@ -43,13 +43,9 @@ def read_text_at(directory: int, name: str) -> str | None:
     """The UTF-8 text of the regular file ``name`` in the directory open as ``directory``, if
     it's there. Raises :class:`NotOwnFile` when it's a symlink or not a regular file, and
     :class:`UnicodeDecodeError` when it isn't UTF-8."""
-    try:
-        descriptor = _open_own(directory, name, _FILE_REFUSING_FIFO)
-    except FileNotFoundError:
+    descriptor = _open_regular(directory, name)
+    if descriptor is None:
         return None
-    if not stat.S_ISREG(os.fstat(descriptor).st_mode):
-        os.close(descriptor)
-        raise NotOwnFile(name)
     with os.fdopen(descriptor, "rb") as file:
         return file.read().decode("utf-8")
 
@@ -80,6 +76,30 @@ def read_confined(root: Path, relative: Path) -> str | None:
         return read_text_at(directory, relative.name)
 
 
+def measure_confined(root: Path, relative: Path) -> int | None:
+    """The size in bytes of the regular file ``relative`` under ``root``, if it's there, found
+    without opening it. Raises :class:`NotOwnFile` as :func:`read_confined` does."""
+    with open_dir(root, relative.parent.parts) as directory:
+        try:
+            status = os.stat(relative.name, dir_fd=directory, follow_symlinks=False)
+        except FileNotFoundError:
+            return None
+        if not stat.S_ISREG(status.st_mode):
+            raise NotOwnFile(relative.name)
+        return status.st_size
+
+
+def read_confined_head(root: Path, relative: Path, max_bytes: int) -> bytes | None:
+    """At most ``max_bytes`` from the start of the regular file ``relative`` under ``root``, if
+    it's there. Raises :class:`NotOwnFile` as :func:`read_confined` does."""
+    with open_dir(root, relative.parent.parts) as directory:
+        descriptor = _open_regular(directory, relative.name)
+        if descriptor is None:
+            return None
+        with os.fdopen(descriptor, "rb") as file:
+            return file.read(max_bytes)
+
+
 def write_confined(root: Path, relative: Path, text: str) -> None:
     with open_dir(root, relative.parent.parts) as directory:
         write_whole_at(directory, relative.name, text)
@@ -98,6 +118,17 @@ def _open_child_dir(parent: int, name: str) -> int:
     with contextlib.suppress(FileExistsError):
         os.mkdir(name, dir_fd=parent)
     return _open_own(parent, name, _DIRECTORY)
+
+
+def _open_regular(directory: int, name: str) -> int | None:
+    try:
+        descriptor = _open_own(directory, name, _FILE_REFUSING_FIFO)
+    except FileNotFoundError:
+        return None
+    if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+        os.close(descriptor)
+        raise NotOwnFile(name)
+    return descriptor
 
 
 def _open_own(directory: int, name: str, flags: int) -> int:

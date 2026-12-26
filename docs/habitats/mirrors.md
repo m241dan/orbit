@@ -183,7 +183,10 @@ borrowed for the commits its agent made. A filter driver or `core.fsmonitor` set
 checkout after the check is never read, its `.git/info/exclude` hides no file, and
 `--ignore-submodules=dirty` keeps git from running `git status` in a submodule, whose own `.git`
 is the agent's too. A changed file that isn't a regular file of the checkout's own, or isn't
-UTF-8 text, fails with `TreeFailed`.
+UTF-8 text, fails with `TreeFailed`. `read_files`, which reads a prover's proof, reads the same
+way, but git lists only the paths it's asked for, with `GIT_LITERAL_PATHSPECS` so a name is
+never a pattern, each file's size is found before it's opened, and nothing is read past its byte
+cap in all: past it, it returns the size (`FilesTooLarge`) instead of the files.
 
 The coder's checkout also distrusts the files orbit reads and writes under its `.git`:
 `ignore`, with `.git/info/exclude`, and `prepare`, with the setup record `.git/coder.synced`,
