@@ -23,7 +23,7 @@ from orbit.agent.domain.habitats import (
     LandingChange,
 )
 from orbit.agent.domain.merge_holds import BlockingTask, FindingFix
-from orbit.agent.domain.proofs import SPEC_MARKER, Proof, StoredProof
+from orbit.agent.domain.proofs import SPEC_MARKER, Proof, StoredProof, find_carrying_tasks
 from orbit.agent.domain.spec_folder import (
     SPEC_SETTING_REFUSAL,
     SpecCommands,
@@ -49,12 +49,14 @@ from tests.agent_fakes import (
     checking,
     claims_done,
     desk_for,
+    place_contract,
 )
 from tests.habitat_fakes import FakeCheckouts, FakeSpecCopies, PlacedSteps, uploads_at
 from tests.habitat_rebuild_helpers import habitat_rebuilds
 from tests.history_tree import ROOT, HistoryTree
 from tests.keeper_fakes import Published
 from tests.merge_hold_helpers import NO_REVIEW
+from tests.pair_pods import PairedMail
 from tests.waiting import eventually
 
 MARKER = f"spec/{SPEC_MARKER}"
@@ -142,9 +144,12 @@ def spec_tree(changes: tuple[tuple[str, ...], ...], texts: Mapping[str, str]) ->
 
 
 async def carry(
-    proofs: Mapping[str, tuple[StoredProof, ...]], task_id: str
+    proofs: Mapping[str, tuple[StoredProof, ...]], board: TaskBoard, task_id: str
 ) -> tuple[StoredProof, ...]:
-    return proofs.get(task_id, ())
+    """The proofs ``task_id`` carries, its own and those of every task it fixes, as the session's
+    store gives them."""
+    carrying = find_carrying_tasks(task_id, board.find)
+    return tuple(stored for each in carrying for stored in proofs.get(each, ()))
 
 
 async def spec_landing(
@@ -159,7 +164,7 @@ async def spec_landing(
     tasks = Tasks(TaskBoard(), seen)
     task_ids = [tasks.board.add(TaskSpec(prompt=f"Task {n}.")) for n in range(len(changes))]
     copies = FakeSpecCopies()
-    handed = HandedFiles(spec_copies=copies)
+    handed = HandedFiles(place_contract, copies)
     desk = desk_for(
         seen,
         *([claims_done] * len(changes)),
@@ -169,7 +174,7 @@ async def spec_landing(
         mounts=RunMounts("ws", FakeCheckouts(), "/state/mirrors/ws.git", uploads_at(None), handed),
     )
     proofs = {task_ids[number]: each for number, each in (carried or {}).items()}
-    desk.carried_proofs = lambda task_id: carry(proofs, task_id)
+    desk.carried_proofs = lambda task_id: carry(proofs, tasks.board, task_id)
     landed: list[tuple[StoredProof, ...]] = []
 
     async def land(given: Sequence[StoredProof]) -> None:
@@ -636,3 +641,68 @@ async def test_a_landing_adding_the_lint_command_to_the_marker_sends_a_notice_na
 
     assert landing.tree.touched["c1"] == ("src/a.py", RULE_FILE, MARKER)
     assert landing.notices() == [word_spec_added(MARKER, SpecCommands({"lint": RUFF}))]
+
+
+LINT_ONLY = write_spec_marker(SpecCommands({"lint": RUFF}))
+
+
+async def hold_paired_task_parked() -> tuple[SpecLanding, PairedMail]:
+    """A paired task carrying ``GIVING`` whose work parks, with one script left for its fix, in a
+    project whose spec folder refuses files no proof carries."""
+    landing = await spec_landing(("src/api.py",), ("src/fix.py",), carried={0: (GIVING,)})
+    landing.tree.lasting[MARKER] = LINT_ONLY
+    landing.tree.files = {(ROOT, MARKER): LINT_ONLY}
+    landing.write_puts()
+    board = landing.tasks.board
+    board.remove(landing.task_ids[1])
+    mail = PairedMail({landing.task_ids[0]}, lambda task_id: board.get(task_id).fixes)
+    landing.desk.pairs = mail
+    await landing.run()
+    return landing, mail
+
+
+async def fix_parked_pair(landing: SpecLanding) -> str:
+    paired = landing.task_ids[0]
+    await landing.lane.queue_pair_fix(paired, "Fix the integration.")
+    await landing.run()
+    [fix] = [state for state in landing.tasks.board.tasks if state.fixes == paired]
+    return fix.id
+
+
+async def test_a_parked_pair_tasks_commit_holds_its_proofs_copy() -> None:
+    landing, mail = await hold_paired_task_parked()
+
+    paired = landing.task_ids[0]
+    assert landing.lane.is_parked(paired)
+    assert mail.parked == [paired]
+    assert [files for _, _, files in landing.copies.puts] == [
+        {SPEC_TEST: SPEC_TEXT, MARKER: landing.tree.texts[MARKER]}
+    ]
+    assert landing.tree.touched["c1"] == ("src/api.py", SPEC_TEST, MARKER)
+    assert landing.tree.base == ROOT
+    assert landing.landed == []
+
+
+async def test_a_pair_fix_lands_the_parked_tasks_spec_files_and_sets_its_proofs_landed() -> None:
+    landing, _ = await hold_paired_task_parked()
+    fix_id = await fix_parked_pair(landing)
+    paired = landing.task_ids[0]
+
+    assert await landing.lane.land_parked(paired) is None
+
+    assert landing.tasks.board.get(fix_id).status == "completed"
+    assert landing.told() == [(fix_id, "merged", "")]
+    assert {SPEC_TEST, MARKER} <= landing.tree.contents(landing.tree.base)
+    assert landing.landed == [(GIVING,)]
+    assert landing.notices() == [word_spec_added(MARKER, SpecCommands({"bug-regression": FOLDER}))]
+
+
+async def test_a_pair_fix_that_fails_to_merge_leaves_the_parked_tasks_proofs_confirmed() -> None:
+    landing, _ = await hold_paired_task_parked()
+    await fix_parked_pair(landing)
+    landing.tree.merges = [Merge("conflict", "src/api.py conflicts.")]
+
+    assert await landing.lane.land_parked(landing.task_ids[0]) == "src/api.py conflicts."
+
+    assert landing.tree.base == ROOT
+    assert landing.landed == []

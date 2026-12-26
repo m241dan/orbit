@@ -310,7 +310,12 @@ written ends it `unverified` naming why, each with nothing committed. Once the w
 and the stacked work's that merged with it, is set `landed` through the desk's `land_proofs`;
 a store that can't record that publishes a `storage_failed` error and leaves them `confirmed`. A
 landing that is refused, conflicts or fails its recheck leaves them `confirmed` and the base
-without them. A task with no proofs lands as it always did.
+without them. Work parked for its pair holds its proofs' files in its parked commit, and its
+proofs stay `confirmed` while it waits. A pair's fix, which brings the parked commits back,
+carries them through its chain (`collect_carried_proofs` follows each task's `fixes`), so when
+the pair lands the parked work with the fix, the landing allows the parked task's spec files and
+sets its proofs `landed` once it merges; a merge that fails leaves them `confirmed`. A task with
+no proofs lands as it always did.
 
 A landing that adds a command to the folder's marker, found by comparing the marker's commands
 in the base before and after it, a marker absent or unreadable before holding none
