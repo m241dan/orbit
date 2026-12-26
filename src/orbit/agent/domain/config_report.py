@@ -84,7 +84,7 @@ def config_report(sources: ConfigSources, tables: Mapping[str, BaseModel]) -> Co
     report = _limits(config, project) | _roles(sources) | _triggers(sources)
     report |= _steps(config.verification.steps, project)
     report |= _verification_sets(config.verification.sets, project) | _setup(config, project)
-    report |= _report_habitat(config, project)
+    report |= _report_habitat(config, project) | _table("spec", config.spec, project)
     report |= _skills(config.skills, project) | _servers(sources)
     report |= _skill_files(config.skill_library)
     for name, table in tables.items():

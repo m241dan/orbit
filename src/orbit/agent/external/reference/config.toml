@@ -77,6 +77,12 @@
 # The size, in MB, of an in-memory /tmp in check containers; it counts towards [habitats] memory_mb.
 # check_tmp_mb = 1024
 
+# Where the project keeps the proofs Orbit runs. For example:
+# [spec]
+# The folder at the project's top level that holds Orbit's proofs; unset, spec, or orbit-spec when
+# the project has a spec folder of its own.
+# folder = "orbit-spec"
+
 # The roles agents work in, by name: the built-in ones, and your own.
 
 # [roles.planner]

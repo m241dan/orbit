@@ -4,7 +4,7 @@ from orbit.agent.application.bootstrap_slices import BootstrapSlices
 from orbit.agent.application.gateway_link import GatewayLink
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.ports import ReadFailed, Reply
-from orbit.agent.application.run_mounts import RunMounts
+from orbit.agent.application.run_mounts import HandedFiles, RunMounts
 from orbit.agent.application.task_pairs import PairSide
 from orbit.agent.application.turn_containers import TurnContainers
 from orbit.agent.domain.containers import BindMount, ContainerSpec
@@ -316,7 +316,9 @@ def contained(workspace_id: str, runtime: FakeBuildRuntime) -> Side:
         host=FakeHost(),
         habitat_checkouts=HabitatCheckouts(FakeCheckouts(), mirror),
         verification=checking((LINT,), PlacedSteps()),
-        mounts=RunMounts(workspace_id, FakeCheckouts(), mirror, find_no_uploads, write_contract),
+        mounts=RunMounts(
+            workspace_id, FakeCheckouts(), mirror, find_no_uploads, HandedFiles(write_contract)
+        ),
         gateway=GatewayLink(runtime, "orbit", workspace_id),
         containers=TurnContainers(FakeIdentityStates(), slices, ON.bootstrap_image),
         habitat_runtime=runtime,

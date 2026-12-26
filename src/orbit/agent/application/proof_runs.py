@@ -67,7 +67,7 @@ class ProofSite:
     """Each proof's runs hold one slot at ``seat`` from the project's setup to the last run,
     running a step the system killed again; a confirmed proof is saved to ``store`` with
     ``session_id``'s session and ``clock``'s time, a failed save halting the session at
-    ``halt``."""
+    ``halt``; proofs sit in ``spec_folder``, as configured."""
 
     tree: CoderTree
     checkouts: Checkouts
@@ -79,6 +79,7 @@ class ProofSite:
     halt: Halting
     clock: Clock
     session_id: Callable[[], str]
+    spec_folder: str | None
 
 
 @dataclass(frozen=True)
@@ -110,7 +111,9 @@ class ProofRuns:
         commit."""
         site = self._site
         tracked = await site.tree.tracked_files(commit)
-        misplaced = check_proof_paths(attachment, find_spec_folder(tracked), tracked)
+        misplaced = check_proof_paths(
+            attachment, find_spec_folder(tracked, site.spec_folder), tracked
+        )
         if misplaced is not None:
             return ProofRefused(misplaced)
         copy = await site.checkouts.read_files(copy_root, commit, attachment.files, MAX_PROOF_BYTES)

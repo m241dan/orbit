@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from orbit.agent.application.ports import ContractFilesFailed, ReadFailed, Reply
-from orbit.agent.application.run_mounts import RunMounts
+from orbit.agent.application.run_mounts import HandedFiles, RunMounts
 from orbit.agent.application.task_pairs import PairSide
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.contract_changes import (
@@ -490,7 +490,9 @@ def writing_contracts(
         written.append(contract)
         return f"/state/contracts/{contract.id}/{contract.version}"
 
-    mounts = RunMounts("api", FakeCheckouts(), "/state/mirrors/api.git", find_no_uploads, write)
+    mounts = RunMounts(
+        "api", FakeCheckouts(), "/state/mirrors/api.git", find_no_uploads, HandedFiles(write)
+    )
     return side("api", store=store, mounts=mounts), written
 
 

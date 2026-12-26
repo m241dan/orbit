@@ -51,6 +51,7 @@ from orbit.agent.domain.runtimes import (
     RuntimeRules,
 )
 from orbit.agent.domain.skills import SkillLibrary, SkillMapping
+from orbit.agent.domain.spec_folder import check_spec_folder
 from orbit.agent.domain.triggers import (
     Trigger,
     TriggerName,
@@ -70,6 +71,21 @@ class _Config(BaseModel):
 _LIMITS = Limits()
 _REVIEW_LIMITS = ReviewLimits()
 _SUPER_REVIEW_EVERY = 10
+
+
+class SpecConfig(_Config):
+    folder: str | None = Field(
+        default=None,
+        description=(
+            "The folder at the project's top level that holds Orbit's proofs; unset, spec, or"
+            " orbit-spec when the project has a spec folder of its own."
+        ),
+    )
+
+    @field_validator("folder")
+    @classmethod
+    def _check_folder(cls, folder: str | None) -> str | None:
+        return None if folder is None else check_spec_folder(folder)
 
 
 class _FileConfig(_Config):
@@ -183,6 +199,9 @@ class _FileConfig(_Config):
             "The MCP servers roles may use, by name, which orbit proxies through its own."
         ),
     )
+    spec: SpecConfig = Field(
+        default=SpecConfig(), description="Where the project keeps the proofs Orbit runs."
+    )
 
     @field_validator("roles")
     @classmethod
@@ -225,7 +244,7 @@ LATER_VERSION = (
 LIMIT_KEYS = tuple(
     key
     for key in _FileConfig.model_fields
-    if key not in {"roles", "triggers", "verification", "setup", "habitat", "skills", "mcp"}
+    if key not in {"roles", "triggers", "verification", "setup", "habitat", "skills", "mcp", "spec"}
 )
 
 SUPER_REVIEW_EVERY_MOVING = (

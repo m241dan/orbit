@@ -83,7 +83,7 @@ from orbit.agent.domain.habitat_waits import (
     word_waiting_reason,
 )
 from orbit.agent.domain.merge_pass import read_dismissal, read_review_suggestion
-from orbit.agent.domain.mounts import find_contract_binds
+from orbit.agent.domain.mounts import find_check_binds
 from orbit.agent.domain.proving import (
     ProofAttachment,
     read_cannot_prove,
@@ -308,7 +308,7 @@ class AgentRun:
             return ended("error", error(message))
         self._root = root
         if self._verifier is not None:
-            binds = find_contract_binds(place.binds)
+            binds = find_check_binds(place.binds)
             self._image = add_step_binds(self._verifier.images.choose_image(), binds)
         with self._hold_image():
             self._agent = self._desk.open(self, task.role, self._task_id, task.skills, self._tab)

@@ -14,6 +14,7 @@ from orbit.agent.application.ports import (
     MakeUploads,
     RunningProcess,
     RuntimeFailed,
+    SpecCopyFailed,
     StartedContainer,
     StartedPod,
     TreeFailed,
@@ -26,7 +27,7 @@ from orbit.agent.domain.containers import (
     RunNetwork,
 )
 from orbit.agent.domain.memory import Memory, convert_megabytes
-from orbit.agent.domain.mounts import find_conversation_root
+from orbit.agent.domain.mounts import SpecMount, find_conversation_root
 from orbit.agent.domain.registries_conf import RegistryPlan
 from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.stray_processes import ProcessIdentity
@@ -442,6 +443,25 @@ class FakeCheckouts:
 
     async def find(self, workspace_id: str, name: str) -> str | None:
         return self.left.get(name)
+
+
+class FakeSpecCopies:
+    """Orbit's copies of a spec folder that are only noted: each written in :attr:`written` and
+    each folder seated in :attr:`seated`; a ``failure`` has writing raise
+    :class:`SpecCopyFailed`."""
+
+    def __init__(self, failure: str | None = None) -> None:
+        self.failure = failure
+        self.written: list[tuple[str, SpecMount]] = []
+        self.seated: list[tuple[str, str]] = []
+
+    async def write(self, directory: str, spec: SpecMount) -> None:
+        if self.failure is not None:
+            raise SpecCopyFailed(self.failure)
+        self.written.append((directory, spec))
+
+    async def seat(self, checkout: str, folder: str) -> None:
+        self.seated.append((checkout, folder))
 
 
 @dataclass(frozen=True)

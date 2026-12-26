@@ -1,7 +1,7 @@
 ---
 type: concept
 title: .orbit/config.toml
-description: The project's own configuration file, what it can change, its [habitat] table, when orbit reads it and how it refuses an invalid one.
+description: The project's own configuration file, what it can change, its [habitat] and [spec] tables, when orbit reads it and how it refuses an invalid one.
 covers:
   - src/orbit/agent/domain/config.py
   - src/orbit/agent/domain/config_errors.py
@@ -91,6 +91,20 @@ key such as `habitat.foo`. Orbit's own file sets `dockerfile = ".orbit/Container
 "storage.googleapis.com"]` (see [Orbit's own habitat](../habitats/orbits-own.md)), the hosts its build and setup download from beyond the public registries
 (Playwright's CDN, which redirects to `storage.googleapis.com` for Chromium, and where GitHub keeps
 the release files `podman-remote` comes from), and `test_podman = true`.
+
+## The spec folder
+
+The optional `[spec]` table's `folder` names the folder at the project's top level that holds
+Orbit's proofs (see [The spec folder](../reviews/proofs.md#the-spec-folder)); unset, it's `spec`,
+or `orbit-spec` when the project has a spec folder of its own. It must be one folder name: a
+slash, an empty name, `.`, `..` or `.git` is refused, naming the key (`spec.folder: Value error,
+'a/b' isn't one folder name, without a slash, other than .git`). Orbit reads it at startup, as
+it opens the workspace. Orbit's own file leaves it commented out.
+
+```toml
+[spec]
+folder = "checks"
+```
 
 Beside `fix_attempts` at the top of the file, `habitat_attempts` (default 3, at least 1; `0` is
 refused, `habitat_attempts: Input should be greater than or equal to 1`) is how many proposals

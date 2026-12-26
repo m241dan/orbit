@@ -12,10 +12,15 @@ from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.mounts import (
     AGENT_HOME,
     AGENT_IDENTITY,
+    Handed,
+    MountPaths,
+    SpecCopy,
+    choose_mounts,
     choose_turn_binds,
     find_conversation_keeping,
     find_conversation_root,
     find_state_layout,
+    place_mounts,
 )
 from orbit.agent.domain.runtimes import CLAUDE, KIRO
 from orbit.agent.external.claude_cli import build_claude_home_files
@@ -23,6 +28,7 @@ from orbit.agent.external.identity_homes import IdentityHomes
 from orbit.agent.external.kiro_agents import build_kiro_home_files
 from orbit.agent.external.podman_runner import ContainerRefused, PodmanRunner
 from orbit.execution import ignore_awaited
+from orbit.protocol import CODER
 from tests.agent_fakes import ROLES
 from tests.real_podman import (
     IMAGE,
@@ -367,6 +373,62 @@ async def test_a_mapped_user_writes_kiros_agent_config_beside_its_state_binds(
         home_files[".kiro/agents/orbit-test.json"].encode(),
         0,
     )
+
+
+SPEC_SCRIPT = "spec/bug-regression/test_parse.sh"
+
+
+def place_coder_with_spec(scratch: Path) -> tuple[tuple[BindMount, ...], Path, Path]:
+    """The binds Orbit chooses for a coder carrying a proof, its checkout and its spec copy made
+    under ``scratch`` as Orbit makes them, the checkout's folder empty."""
+    checkout, copy, mirror = scratch / "coder", scratch / "spec-copy-1", scratch / "mirror.git"
+    for directory in (checkout / "spec", copy / "bug-regression", mirror):
+        directory.mkdir(parents=True)
+    (copy / "bug-regression" / "test_parse.sh").write_text("echo ran\n")
+    spec = SpecCopy(CODER, "spec", {SPEC_SCRIPT: "echo ran\n"})
+    mounts = choose_mounts("worktree", "abc", "ws1", "other-run", Handed(spec=spec))
+    paths = MountPaths((str(checkout),), str(mirror), None, None, None, str(copy))
+    return place_mounts(mounts, paths).binds, checkout, copy
+
+
+def list_files(root: Path) -> dict[str, str]:
+    return {
+        str(path.relative_to(root)): path.read_text() for path in root.rglob("*") if path.is_file()
+    }
+
+
+@pytest.mark.podman_userns
+@needs_podman_userns
+async def test_a_mapped_coder_reads_and_runs_orbits_spec_copy_and_cant_change_it(
+    runner: PodmanRunner, test_podman: PodmanRun, scratch_dir: Path, agent_image: str
+) -> None:
+    binds, checkout, copy = place_coder_with_spec(scratch_dir)
+    spec = make_mapped_spec(test_podman, agent_image, binds, {})
+    container_id = (await runner.start(spec)).container_id
+    folder = f"{checkout}/spec"
+    script = f"{checkout}/{SPEC_SCRIPT}"
+
+    read = await run_in(runner, container_id, ["cat", script])
+    ran = await run_in(runner, container_id, ["sh", script])
+    changes = [
+        await run_in(runner, container_id, ["sh", "-c", command])
+        for command in (
+            f"echo changed > {folder}/new.txt",
+            f"echo changed > {script}",
+            f"rm -f {script}",
+            f"mv {folder} {checkout}/moved",
+            f"rm -rf {folder}",
+        )
+    ]
+    beside = await run_in(runner, container_id, ["sh", "-c", f"echo kept > {checkout}/a.txt"])
+
+    assert read == (b"echo ran\n", 0)
+    assert ran == (b"ran\n", 0)
+    assert all(status not in (0, None) for _, status in changes)
+    assert beside[1] == 0
+    assert list_files(copy) == {"bug-regression/test_parse.sh": "echo ran\n"}
+    assert (checkout / "spec").is_dir()
+    assert not (checkout / "moved").exists()
 
 
 SERVE = (

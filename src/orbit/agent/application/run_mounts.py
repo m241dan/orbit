@@ -10,6 +10,8 @@ from orbit.agent.application.ports import (
     ContractFilesFailed,
     MakeUploads,
     Publish,
+    SpecCopies,
+    SpecCopyFailed,
     TreeFailed,
     WriteContract,
 )
@@ -21,6 +23,7 @@ from orbit.agent.domain.mounts import (
     ContractMount,
     Mount,
     MountPaths,
+    SpecMount,
     UploadsMount,
     place_mounts,
 )
@@ -30,9 +33,24 @@ from orbit.protocol import GIT_FAILED, ErrorOccurred
 
 NO_CONTRACTS = "This workspace can't write a pair's contract for its run."
 
+NO_SPEC_COPIES = "This workspace can't write Orbit's copy of the spec folder for its run."
+
+SPEC_COPY = "spec-copy"
+
 
 async def _write_no_contract(contract: Contract) -> str:
     raise ContractFilesFailed(NO_CONTRACTS)
+
+
+class _NoSpecCopies:
+    async def write(self, directory: str, spec: SpecMount) -> None:
+        raise SpecCopyFailed(NO_SPEC_COPIES)
+
+    async def seat(self, checkout: str, folder: str) -> None:
+        raise SpecCopyFailed(NO_SPEC_COPIES)
+
+
+NO_SPEC_COPY_FILES: SpecCopies = _NoSpecCopies()
 
 
 @dataclass(frozen=True)
@@ -49,22 +67,33 @@ class MountSite:
     publish: Publish
 
 
-class RunMounts:
-    """Without ``contracts``, a run mounting a contract fails."""
+@dataclass(frozen=True)
+class HandedFiles:
+    """How the files handed to runs are written: a pair's ``contracts`` and Orbit's
+    ``spec_copies``; without one, a run mounting what it writes fails."""
 
+    contracts: WriteContract = _write_no_contract
+    spec_copies: SpecCopies = NO_SPEC_COPY_FILES
+
+
+NO_HANDED_FILES = HandedFiles()
+
+
+class RunMounts:
     def __init__(
         self,
         workspace_id: str,
         checkouts: Checkouts,
         mirror: str,
         uploads: MakeUploads,
-        contracts: WriteContract = _write_no_contract,
+        handed: HandedFiles = NO_HANDED_FILES,
     ) -> None:
         self.workspace_id = workspace_id
         self._checkouts = checkouts
         self._mirror = mirror
         self._make_uploads = uploads
-        self._write_contract = contracts
+        self._write_contract = handed.contracts
+        self._spec_copies = handed.spec_copies
         self._names = NumberedCheckouts(checkouts, workspace_id)
 
     @asynccontextmanager
@@ -74,10 +103,11 @@ class RunMounts:
         """The place a run with ``mounts`` works, made with ``site``; a run's own checkout or
         workroom is dropped on the way out.
 
-        Raises :class:`TreeFailed` when a checkout or a workroom can't be made, and
-        :class:`ContractFilesFailed` when a contract's files can't be written. A failure to drop a
-        run's checkout or workroom is published rather than raised, so the run's result, or its
-        exception, stands.
+        Raises :class:`TreeFailed` when a checkout or a workroom can't be made,
+        :class:`ContractFilesFailed` when a contract's files can't be written, and
+        :class:`SpecCopyFailed` when Orbit's copy of the spec folder can't be written or seated. A
+        failure to drop a run's checkout, workroom or copy is published rather than raised, so the
+        run's result, or its exception, stands.
         """
         async with AsyncExitStack() as stack:
             checkouts = await self._enter_checkouts(stack, mounts, site, keep)
@@ -88,7 +118,8 @@ class RunMounts:
                 else await stack.enter_async_context(self._enter_workroom(site.publish))
             )
             contract = await self._write_contract_for(mounts)
-            paths = MountPaths(checkouts, self._mirror, uploads, workroom, contract)
+            spec = await stack.enter_async_context(self._enter_spec(mounts, checkouts, site))
+            paths = MountPaths(checkouts, self._mirror, uploads, workroom, contract, spec)
             place = place_mounts(mounts, paths)
             root = checkouts[0] if workroom is None else workroom
             yield RunPlace(root, place.workdir, place.binds, uploads)
@@ -116,6 +147,23 @@ class RunMounts:
     async def _write_contract_for(self, mounts: Sequence[Mount]) -> str | None:
         contract = next((mount for mount in mounts if isinstance(mount, ContractMount)), None)
         return None if contract is None else await self._write_contract(contract.contract)
+
+    @asynccontextmanager
+    async def _enter_spec(
+        self, mounts: Sequence[Mount], checkouts: tuple[str, ...], site: MountSite
+    ) -> AsyncIterator[str | None]:
+        spec = next((mount for mount in mounts if isinstance(mount, SpecMount)), None)
+        if spec is None:
+            yield None
+            return
+        name = self._names.number(SPEC_COPY)
+        path = await self._checkouts.make_workroom(self.workspace_id, name)
+        try:
+            await self._spec_copies.write(path, spec)
+            await self._spec_copies.seat(checkouts[0], spec.folder)
+            yield path
+        finally:
+            await waited_out(self._drop(path, site.publish))
 
     @asynccontextmanager
     async def _enter(self, mount: CheckoutMount, site: MountSite, keep: bool) -> AsyncIterator[str]:

@@ -22,7 +22,7 @@ from orbit.agent.application.outcomes import Outcome, UserStop, run_task_to_end
 from orbit.agent.application.ports import CoderTree, Reply, TreeFailed
 from orbit.agent.application.proof_runs import ConfirmedProof, ProofRuns
 from orbit.agent.application.review_trace import Queued, ReviewTally, ReviewTracing
-from orbit.agent.application.role_workspace import enter_review_place
+from orbit.agent.application.role_workspace import RunTask, enter_review_place
 from orbit.agent.application.tasks import Changed, Tasks
 from orbit.agent.application.triggers import (
     FindingRound,
@@ -1094,9 +1094,11 @@ class ReviewLane:
             return await run_in_role_workspace(task_id, self._tasks, self._desk)
         agent_run = AgentRun(task_id, self._tasks, None, self._desk)
         agent_run.replace_prompt(await self._brief_reviewer(task_id, job))
-        role = self._desk.agents.roles.get(self._board.get(task_id).task.role)
+        role_name = self._board.get(task_id).task.role
+        role = self._desk.agents.roles.get(role_name)
         workspace: Workspace = "snapshot" if role is None else role.workspace
-        async with enter_review_place(self._desk, workspace, job.commits[-1]) as place:
+        task = RunTask(role_name)
+        async with enter_review_place(self._desk, workspace, job.commits[-1], task) as place:
             return await agent_run.run(NotTaken(), place.root, place=place)
 
     async def _after(self, task_id: str, batch: str | None) -> None:
@@ -1174,11 +1176,12 @@ class ReviewLane:
         return await self._triggers.fan_out(event, rounds, publishing)
 
     async def _find_spec_folder(self, job: ReviewJob) -> str:
+        configured = self._desk.agents.spec_folder
         try:
             tracked = await self._tree.tracked_files(job.commits[-1])
         except TreeFailed:
-            return find_spec_folder(())
-        return find_spec_folder(tracked)
+            return find_spec_folder((), configured)
+        return find_spec_folder(tracked, configured)
 
     def _build_prover_round(
         self, batch: str, job: ReviewJob, finding: Finding, spec: str

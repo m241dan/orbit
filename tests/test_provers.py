@@ -632,6 +632,16 @@ async def test_a_provers_prompt_names_the_spec_folder_at_the_reviewed_commit(
     assert f" {folder}/lint/" in prompt
 
 
+async def test_a_provers_prompt_names_the_configured_spec_folder() -> None:
+    cast = finding_one(exits)
+    session, _ = proving_session(cast, claims_done, spec_folder="checks")
+    events = await run_through(session)
+
+    prompt = board(events)[3].task.prompt
+    assert " checks/bug-regression/" in prompt
+    assert " spec/bug-regression/" not in prompt
+
+
 async def test_a_review_restored_with_its_lenses_over_queues_its_provers_quietly() -> None:
     tasks, lane = saved_proving("pending")
     reviewing = replace(lane.groups["batch-1"], stage="reviewing", provers=(), findings=(FOUND,))
@@ -735,7 +745,8 @@ class ProverCopy:
 
 
 class TrackingTree(LandingTree):
-    """A landing tree tracking ``listed`` and a Dockerfile at every commit."""
+    """A landing tree tracking ``listed`` and a Dockerfile at every commit, each holding its own
+    path."""
 
     def __init__(self, listed: Sequence[str]) -> None:
         super().__init__()
@@ -743,6 +754,9 @@ class TrackingTree(LandingTree):
 
     async def tracked_files(self, commit: str) -> list[str]:
         return self.listed
+
+    async def read_whole_files(self, commit: str, paths: Sequence[str]) -> dict[str, str]:
+        return {path: f"{path}\n" for path in paths}
 
 
 def attach_test(files: Sequence[str] = (TEST_FILE,), finding: str = "F1") -> dict[str, Any]:

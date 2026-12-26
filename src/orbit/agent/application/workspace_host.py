@@ -1421,6 +1421,7 @@ class WorkspaceHost:
             self._halt,
             parts.clock,
             lambda: self._keeper.id,
+            self._desk.agents.spec_folder,
         )
         return ProofRuns(site)
 

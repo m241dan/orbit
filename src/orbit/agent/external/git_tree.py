@@ -511,6 +511,10 @@ class GitCoderTree:
         return {path: info.split()[2] for info, path in entries}
 
     async def read_files(self, commit: str, paths: Sequence[str]) -> dict[str, str]:
+        whole = await self.read_whole_files(commit, paths)
+        return {path: text.strip() for path, text in whole.items()}
+
+    async def read_whole_files(self, commit: str, paths: Sequence[str]) -> dict[str, str]:
         _refuse_line_breaks(paths)
         names = [f"{commit}:{path}" for path in paths]
         feed = "".join(f"{name}\n" for name in names).encode()
@@ -666,5 +670,5 @@ def _read_blob(printed: BinaryIO, name: str) -> str:
         case [_, "blob", size] if size.isdigit():
             content = printed.read(int(size))
             printed.read(1)
-            return content.decode(errors="replace").strip()
+            return content.decode(errors="replace")
     raise TreeFailed(f"git cat-file failed to read {name}: {header or 'nothing printed'}")

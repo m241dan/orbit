@@ -1,11 +1,12 @@
 ---
 type: concept
 title: Finding proofs
-description: What a stored proof of a review finding holds, how the store keeps proofs per workspace, how a proof follows its finding into the fix task and its fallbacks, and how the spec folder proofs go in is named.
+description: What a stored proof of a review finding holds, how the store keeps proofs per workspace, how a proof follows its finding into the fix task and its fallbacks, how the spec folder proofs go in is named, and Orbit's copy of it mounted read-only.
 covers:
   - src/orbit/agent/domain/proofs.py
   - src/orbit/agent/application/proof_runs.py
   - src/orbit/agent/application/carried_proofs.py
+  - src/orbit/agent/domain/spec_folder.py
   - src/orbit/agent/external/sqlite_proofs.py
 ---
 
@@ -14,8 +15,9 @@ covers:
 A proof shows a review [finding](findings.md) is real: a failing test, or a lint rule that flags
 the code the finding names. Orbit saves one when it confirms a prover's proof (see
 [Provers](provers.md#attaching-a-proof)), and the task filed to fix its finding carries it (below,
-[Carried by the fix task](#carried-by-the-fix-task)); nothing runs carried proofs yet, nor guards
-the spec folder, which later steps of the plan
+[Carried by the fix task](#carried-by-the-fix-task)), and its agent reads it in Orbit's copy of
+the spec folder, mounted read-only (below, [Orbit's copy](#orbits-copy)); nothing runs carried
+proofs yet, nor refuses changes to the spec folder through git, which later steps of the plan
 [Proven findings](../plans/00106-feature-proven-findings.md) add.
 
 ## What a proof holds
@@ -78,4 +80,18 @@ always did.
 
 A project's spec folder, at its top level, for its proofs, is named by `find_spec_folder`:
 `spec`, unless the project tracks files under `spec/` without Orbit's marker `spec/orbit.toml`,
-when it's `orbit-spec`; a configured folder name wins over both. Within it, `find_kind_folder` puts tests in `bug-regression/` and rules in `lint/`.
+when it's `orbit-spec`; the folder `[spec] folder` names in `.orbit/config.toml` wins over both
+(see [`.orbit/config.toml`](../configuration/project-config.md#the-spec-folder)), for the
+prover's `{spec}`, `ProofRuns.confirm` and the runs' copies alike. Within it, `find_kind_folder`
+puts tests in `bug-regression/` and rules in `lint/`.
+
+## Orbit's copy
+
+Every run with a writable checkout, but for the `prover`'s and the `experimenter`'s throwaway
+copies, gets Orbit's copy of the spec folder mounted read-only over the folder in its checkout,
+when the commit it starts from has the folder or its task carries proofs: the base's files under
+the folder (`is_spec_path`), with each carried proof's files over them (`build_spec_copy`). Its
+check containers bind it too, so verification, `run_check` and the recheck after a rebase run
+the proofs and the folder's files as Orbit keeps them, whatever the agent left in its checkout.
+A checkout without the folder gets an empty one, which git there ignores, for the copy to sit on
+(see [A run's mounts](../habitats/mounts.md#making-them)).

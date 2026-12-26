@@ -18,7 +18,7 @@ from orbit.agent.application.outcomes import Outcome, UserStop, ended, run_task_
 from orbit.agent.application.ports import ChecksUnreadable, CoderTree, TreeFailed
 from orbit.agent.application.record_moves import RecordMoves
 from orbit.agent.application.review_lane import ReviewLane
-from orbit.agent.application.role_workspace import place_for
+from orbit.agent.application.role_workspace import RunTask, place_for
 from orbit.agent.application.run_mounts import RunPlace
 from orbit.agent.application.set_runs import SetRuns
 from orbit.agent.application.task_trace import TaskTracing
@@ -43,6 +43,7 @@ from orbit.agent.domain.endings import (
 )
 from orbit.agent.domain.habitat_waits import HabitatWait
 from orbit.agent.domain.merge_holds import holding_sets
+from orbit.agent.domain.mounts import find_check_binds
 from orbit.agent.domain.pair_integration import (
     LANDING_CONFLICT,
     LANDING_GONE,
@@ -52,7 +53,6 @@ from orbit.agent.domain.pair_integration import (
     describe_parked_hold,
     word_parked_work_kept,
 )
-from orbit.agent.domain.pairs import Contract
 from orbit.agent.domain.peer_mail import Pairing
 from orbit.agent.domain.roles import Workspace
 from orbit.agent.domain.sessions import SavedParked, SavedWaiting
@@ -451,16 +451,18 @@ class WorkLane:
             self._tree_lock if where == "worktree" else nullcontext()
         )
         try:
-            contract = await self._find_contract(task_id)
-            async with guard, place_for(where, self._desk, keep, contract=contract) as place:
+            task = await self._find_run_task(task_id)
+            async with guard, place_for(where, self._desk, keep, task=task) as place:
                 await self._note_start(task_id)
                 return await self._run_prepared(task_id, place)
         finally:
             self._head_at_start.pop(task_id, None)
 
-    async def _find_contract(self, task_id: str) -> Contract | None:
+    async def _find_run_task(self, task_id: str) -> RunTask:
         pairing = await self._desk.pairs.find_pairing(task_id)
-        return None if pairing is None else pairing.contract
+        contract = None if pairing is None else pairing.contract
+        proofs = await self._desk.carried_proofs(task_id)
+        return RunTask(self._board.get(task_id).task.role, contract, proofs)
 
     def _has_wait(self, task_id: str) -> bool:
         return self._waits.has_wait(task_id)
@@ -482,7 +484,7 @@ class WorkLane:
                 agent.replace_prompt(rerun)
             outcome = await self._agent.run_alone(agent.run(before, root, run, place=place))
             self._heard_from(task.role, outcome)
-            return await self._settle(task_id, outcome, root, before)
+            return await self._settle(task_id, outcome, place, before)
 
     def _heard_from(self, role: str, outcome: Outcome) -> None:
         runtime = self._desk.agents.runtime(role)
@@ -492,10 +494,12 @@ class WorkLane:
     def _failure(self, role: str, outcome: Outcome) -> RuntimeStop | None:
         return runtime_stop(self._desk.agents, role, outcome)
 
-    async def _settle(self, task_id: str, outcome: Outcome, root: str, before: Tree) -> Outcome:
+    async def _settle(
+        self, task_id: str, outcome: Outcome, place: RunPlace, before: Tree
+    ) -> Outcome:
         verifier = self._verifier
         if outcome.status == "completed":
-            outcome = await self._land(task_id, outcome, root)
+            outcome = await self._land(task_id, outcome, place)
         if outcome.failure is not None and outcome.status == "unverified":
             await self._queue_fix(verifier, task_id, outcome.failure, before)
         return outcome
@@ -512,7 +516,7 @@ class WorkLane:
         if self._holds is not None:
             await self._holds.use_sets(holding_sets(sets))
 
-    async def _land(self, task_id: str, outcome: Outcome, root: str) -> Outcome:
+    async def _land(self, task_id: str, outcome: Outcome, place: RunPlace) -> Outcome:
         tree = self._desk.agents.tree
         if tree is None or self._workspace(task_id) != "worktree":
             return outcome
@@ -525,9 +529,15 @@ class WorkLane:
         if self._held_back(state):
             await self._commit_waiting(state, message)
             return outcome
-        lander = Lander(tree, self._recheck(state), self._publish_noting, self._refuse_changes())
+        lander = Lander(
+            tree,
+            self._recheck(state),
+            self._publish_noting,
+            self._refuse_changes(),
+            find_check_binds(place.binds),
+        )
         landing = await self._land_reloading_checks(
-            tree, lambda: self._merge(task_id, lander, message, root)
+            tree, lambda: self._merge(task_id, lander, message, place.root)
         )
         if landing.failure is not None:
             return _fail_rebased(landing.failure)

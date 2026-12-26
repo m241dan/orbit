@@ -6,7 +6,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from orbit.agent.domain.checks import Setup, VerificationConfig, VerificationSet
-from orbit.agent.domain.config import LIMIT_KEYS, OrbitConfig, load_config
+from orbit.agent.domain.config import LIMIT_KEYS, OrbitConfig, SpecConfig, load_config
 from orbit.agent.domain.habitat_settings import HabitatConfig
 from orbit.agent.domain.mcp_servers import McpServer
 from orbit.agent.domain.roles import ROLE_TABLES, Role, RoleTools, ServerGrant
@@ -54,6 +54,7 @@ EXAMPLE_HABITAT = HabitatConfig(
     test_podman=False,
     check_tmp_mb=1024,
 )
+EXAMPLE_SPEC = SpecConfig(folder="orbit-spec")
 EXAMPLE_ROLE = "license-reviewer"
 EXAMPLE_ROLE_FIELDS = Role(
     instructions="roles/license-reviewer.md",
@@ -115,6 +116,7 @@ def render_reference() -> str:
         ),
         render_example_table(config["setup"], "[setup]", EXAMPLE_SETUP),
         render_example_table(config["habitat"], "[habitat]", EXAMPLE_HABITAT),
+        render_example_table(config["spec"], "[spec]", EXAMPLE_SPEC),
         comment_out([config["roles"]]),
         *(
             section

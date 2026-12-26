@@ -1,15 +1,34 @@
 import asyncio
 import os
+from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 
-from orbit.agent.application.ports import ContractFilesFailed, TreeFailed
-from orbit.agent.application.role_workspace import enter_review_place, place_for
-from orbit.agent.application.run_mounts import RunMounts, RunPlace
+from orbit.agent.application.ports import (
+    ContractFilesFailed,
+    SpecCopies,
+    SpecCopyFailed,
+    TreeFailed,
+)
+from orbit.agent.application.role_workspace import RunTask, enter_review_place, place_for
+from orbit.agent.application.run_mounts import (
+    NO_SPEC_COPY_FILES,
+    HandedFiles,
+    RunMounts,
+    RunPlace,
+)
 from orbit.agent.domain.containers import BindMount
-from orbit.agent.domain.mounts import CONTRACT_TARGET, NO_CHECKOUT_WORKDIR, UPLOADS_TARGET
+from orbit.agent.domain.mounts import (
+    CODER,
+    CONTRACT_TARGET,
+    NO_CHECKOUT_WORKDIR,
+    UPLOADS_TARGET,
+    SpecMount,
+)
 from orbit.agent.domain.pairs import Contract
+from orbit.agent.domain.proofs import Proof, StoredProof
 from orbit.agent.domain.roles import Workspace
 from orbit.agent.domain.runner_checks import RunnerAccepted
 from orbit.agent.domain.runner_rules import check_spec
@@ -20,16 +39,18 @@ from orbit.agent.external.file_uploads import make_uploads
 from orbit.agent.external.git_checkouts import GitCheckouts
 from orbit.agent.external.git_mirror import GitMirror
 from orbit.agent.external.git_tree import GitCoderTree
-from orbit.protocol import GIT_FAILED, ErrorOccurred, Event
+from orbit.agent.external.spec_copy_files import SpecCopyFiles
+from orbit.protocol import CODER as CODER_ROLE
+from orbit.protocol import GIT_FAILED, PROVER, ErrorOccurred, Event
 from tests.agent_fakes import FakeTree, desk_for
 from tests.git_repo import commit_file, git
-from tests.habitat_fakes import FakeCheckouts, uploads_at
+from tests.habitat_fakes import FakeCheckouts, FakeSpecCopies, uploads_at
 
 pytestmark = pytest.mark.usefixtures("git_identity")
 
 
 class Habitats:
-    def __init__(self, repo: Path, state: Path) -> None:
+    def __init__(self, repo: Path, state: Path, spec_folder: str | None = None) -> None:
         mirror = GitMirror(state, "ws1", str(repo))
         checkouts = GitCheckouts(state, lambda _: mirror)
         tree = CheckoutCoderTree(GitCoderTree(str(repo)), mirror, checkouts, "ws1")
@@ -43,9 +64,11 @@ class Habitats:
             checkouts,
             self.mirror,
             lambda: make_uploads(str(repo)),
-            ContractFiles(self.contracts).write,
+            HandedFiles(ContractFiles(self.contracts).write, SpecCopyFiles()),
         )
-        self.desk = desk_for(self.publish, tree=tree, root=str(repo), mounts=mounts)
+        self.desk = desk_for(
+            self.publish, tree=tree, root=str(repo), mounts=mounts, spec_folder=spec_folder
+        )
 
     async def publish(self, event: Event) -> None:
         self.events.append(event)
@@ -297,7 +320,7 @@ CONTRACT = Contract("c1", "p1", 2, "GET /items.", {"api/openapi.yaml": "openapi:
 async def test_a_paired_runs_contract_files_are_written_and_bound_read_only(
     habitats: Habitats,
 ) -> None:
-    async with place_for("worktree", habitats.desk, contract=CONTRACT) as place:
+    async with place_for("worktree", habitats.desk, task=RunTask(CODER, CONTRACT)) as place:
         directory = habitats.contracts / "c1" / "2"
         assert place.binds[-1] == BindMount(str(directory), CONTRACT_TARGET, "read-only")
         assert (directory / "api" / "openapi.yaml").read_text() == "openapi: 3.1.0\n"
@@ -348,12 +371,16 @@ class GatedDrops(FakeCheckouts):
 
 class Faked:
     def __init__(
-        self, checkouts: FakeCheckouts, uploads: str | None = "/src/app/.orbit/uploads"
+        self,
+        checkouts: FakeCheckouts,
+        uploads: str | None = "/src/app/.orbit/uploads",
+        spec_copies: SpecCopies = NO_SPEC_COPY_FILES,
     ) -> None:
         self.events: list[Event] = []
         self.tree = FakeTree()
         mirror = "/state/mirrors/ws1.git"
-        mounts = RunMounts("ws1", checkouts, mirror, uploads_at(uploads))
+        handed = HandedFiles(spec_copies=spec_copies)
+        mounts = RunMounts("ws1", checkouts, mirror, uploads_at(uploads), handed)
         self.desk = desk_for(self.publish, tree=self.tree, root="/src/app", mounts=mounts)
 
     async def publish(self, event: Event) -> None:
@@ -422,7 +449,7 @@ async def test_a_workroom_that_cant_be_made_fails_with_nothing_to_drop() -> None
 async def test_a_paired_run_where_no_contracts_are_written_fails() -> None:
     faked = Faked(FakeCheckouts())
     with pytest.raises(ContractFilesFailed, match="can't write a pair's contract"):
-        async with place_for("snapshot", faked.desk, contract=CONTRACT):
+        async with place_for("snapshot", faked.desk, task=RunTask(CODER, CONTRACT)):
             pass
 
 
@@ -431,3 +458,142 @@ async def test_a_run_with_no_checkout_binds_no_uploads_it_cant_find() -> None:
     async with place_for("none", desk, mounts_for="conversational-planner") as place:
         assert place.binds == (BindMount(place.root, NO_CHECKOUT_WORKDIR, "writable"),)
         assert place.uploads is None
+
+
+SPEC_FILE = "spec/bug-regression/test_parse.py"
+SPEC_TEXT = "def test_parse():\n    assert parse('') == 3\n"
+PROOF = Proof(
+    session_id="auth",
+    review="batch-1",
+    finding="F1",
+    commit="c1",
+    kind="test",
+    files={SPEC_FILE: SPEC_TEXT},
+    command=("uv", "run", "pytest", SPEC_FILE),
+    place=None,
+    note="",
+    output="",
+    at=datetime(2026, 3, 14, tzinfo=UTC),
+)
+CARRYING = RunTask(CODER_ROLE, proofs=(StoredProof(1, PROOF),))
+
+
+async def test_a_coder_carrying_a_proof_gets_orbits_copy_bound_read_only_over_spec(
+    habitats: Habitats,
+) -> None:
+    async with place_for("worktree", habitats.desk, task=CARRYING) as place:
+        copy = habitats.checkouts_dir / "spec-copy-1"
+        assert place.binds[-1] == BindMount(str(copy), f"{place.root}/spec", "read-only")
+        assert (copy / "bug-regression" / "test_parse.py").read_text() == SPEC_TEXT
+    assert not copy.exists()
+
+
+async def test_a_checkout_without_the_folder_gets_an_empty_one_git_ignores(
+    habitats: Habitats,
+) -> None:
+    async with place_for("worktree", habitats.desk, task=CARRYING) as place:
+        root = Path(place.root)
+        assert list((root / "spec").iterdir()) == []
+        (root / "spec" / "made.txt").write_text("as the mount shows it\n")
+        assert git(root, "status", "--porcelain", "--untracked-files=all") == ""
+        assert "/spec/" in (root / ".git" / "info" / "exclude").read_text().splitlines()
+
+
+async def test_the_bases_spec_folder_is_copied_whole_under_the_proofs_files(
+    habitats: Habitats, repo: Path
+) -> None:
+    (repo / "spec" / "bug-regression").mkdir(parents=True)
+    (repo / "spec" / "orbit.toml").write_text("[bug-regression]\n\n")
+    (repo / SPEC_FILE).write_text("old\n")
+    git(repo, "add", "spec")
+    git(repo, "commit", "-q", "-m", "Add the spec folder")
+    async with place_for("worktree", habitats.desk, task=CARRYING) as place:
+        copy = habitats.checkouts_dir / "spec-copy-1"
+        assert (copy / "orbit.toml").read_text() == "[bug-regression]\n\n"
+        assert (copy / "bug-regression" / "test_parse.py").read_text() == SPEC_TEXT
+        exclude = (Path(place.root) / ".git" / "info" / "exclude").read_text()
+        assert "/spec/" not in exclude.splitlines()
+
+
+async def test_a_coder_in_a_project_with_a_spec_folder_gets_its_copy_without_proofs(
+    habitats: Habitats, repo: Path
+) -> None:
+    (repo / "spec").mkdir()
+    commit_file(repo, "spec/orbit.toml", "[lint]\n", "Add the spec folder")
+    async with place_for("worktree", habitats.desk, task=RunTask(CODER_ROLE)) as place:
+        copy = habitats.checkouts_dir / "spec-copy-1"
+        assert place.binds[-1] == BindMount(str(copy), f"{place.root}/spec", "read-only")
+        assert (copy / "orbit.toml").read_text() == "[lint]\n"
+
+
+async def test_a_configured_spec_folder_is_where_orbits_copy_is_bound(
+    repo: Path, state: Path
+) -> None:
+    habitats = Habitats(repo, state, spec_folder="checks")
+    proof = replace(PROOF, files={"checks/bug-regression/test_parse.py": SPEC_TEXT})
+    task = RunTask(CODER_ROLE, proofs=(StoredProof(1, proof),))
+    async with place_for("worktree", habitats.desk, task=task) as place:
+        copy = habitats.checkouts_dir / "spec-copy-1"
+        assert place.binds[-1] == BindMount(str(copy), f"{place.root}/checks", "read-only")
+        assert (Path(place.root) / "checks").is_dir()
+
+
+@pytest.mark.parametrize(
+    ("where", "task"),
+    [
+        ("worktree", RunTask(CODER_ROLE)),
+        ("copy", RunTask(PROVER, proofs=CARRYING.proofs)),
+        ("snapshot", CARRYING),
+    ],
+    ids=["no spec folder or proofs", "prover", "snapshot"],
+)
+async def test_a_run_without_a_copy_to_mount_binds_none_and_leaves_the_checkout(
+    habitats: Habitats, where: Workspace, task: RunTask
+) -> None:
+    async with place_for(where, habitats.desk, task=task) as place:
+        assert not [bind for bind in place.binds if bind.target.endswith("/spec")]
+        assert not (Path(place.root) / "spec").exists()
+    assert not (habitats.checkouts_dir / "spec-copy-1").exists()
+
+
+async def test_a_review_place_for_a_copy_role_gets_the_reviewed_commits_spec_folder(
+    habitats: Habitats, repo: Path
+) -> None:
+    (repo / "spec").mkdir()
+    commit_file(repo, "spec/orbit.toml", "[lint]\n", "Add the spec folder")
+    reviewed = git(repo, "rev-parse", "HEAD")
+    commit_file(repo, "spec/orbit.toml", "[bug-regression]\n", "Change the spec folder")
+    async with enter_review_place(habitats.desk, "copy", reviewed, RunTask(CODER_ROLE)) as place:
+        copy = habitats.checkouts_dir / "spec-copy-2"
+        assert place.binds[-1] == BindMount(str(copy), f"{place.root}/spec", "read-only")
+        assert (copy / "orbit.toml").read_text() == "[lint]\n"
+
+
+async def test_a_run_mounting_a_copy_where_none_can_be_written_fails() -> None:
+    faked = Faked(FakeCheckouts())
+    with pytest.raises(SpecCopyFailed, match="can't write Orbit's copy of the spec folder"):
+        async with place_for("worktree", faked.desk, task=CARRYING):
+            pass
+
+
+async def test_a_copy_that_cant_be_written_is_dropped_and_fails_the_run() -> None:
+    checkouts = FakeCheckouts()
+    faked = Faked(checkouts, spec_copies=FakeSpecCopies(failure="disk full"))
+    with pytest.raises(SpecCopyFailed, match="disk full"):
+        async with place_for("worktree", faked.desk, task=CARRYING):
+            pass
+    assert checkouts.dropped == ["/state/checkouts/ws1/spec-copy-1"]
+
+
+async def test_a_copy_is_written_then_its_folder_seated_in_the_checkout() -> None:
+    copies = FakeSpecCopies()
+    faked = Faked(FakeCheckouts(), spec_copies=copies)
+    async with place_for("worktree", faked.desk, task=CARRYING):
+        pass
+    assert copies.written == [("/state/checkouts/ws1/spec-copy-1", SpecMount("spec", PROOF.files))]
+    assert copies.seated == [(FakeTree.path, "spec")]
+
+
+async def test_without_spec_copies_no_folder_is_seated_either() -> None:
+    with pytest.raises(SpecCopyFailed, match="can't write Orbit's copy of the spec folder"):
+        await NO_SPEC_COPY_FILES.seat(FakeTree.path, "spec")

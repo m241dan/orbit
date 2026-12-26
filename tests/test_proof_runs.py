@@ -82,7 +82,9 @@ class Proving:
     """Proof runs of a workspace ``ws`` whose prover's copy at :data:`COPY` changed the files
     :attr:`copy` holds, at a reviewed commit tracking :data:`COMMIT`'s ``src/app.py``."""
 
-    def __init__(self, steps: ScriptedSteps, images: StepImages | None = None) -> None:
+    def __init__(
+        self, steps: ScriptedSteps, images: StepImages | None = None, spec_folder: str | None = None
+    ) -> None:
         self.steps = steps
         self.checkouts = FakeCheckouts()
         self.tree = FakeTree()
@@ -107,6 +109,7 @@ class Proving:
             self.halt,
             lambda: AT,
             lambda: "session-1",
+            spec_folder,
         )
         self.runs = ProofRuns(site)
 
@@ -307,6 +310,14 @@ async def test_paths_outside_the_kinds_folder_are_refused_without_reading_the_co
 ) -> None:
     proving = Proving(ScriptedSteps())
     assert await proving.confirm(attachment) == ProofRefused(refusal)
+    assert proving.checkouts.asked == []
+
+
+async def test_a_configured_spec_folder_is_where_a_proofs_files_must_go() -> None:
+    proving = Proving(ScriptedSteps(), spec_folder="checks")
+    assert await proving.confirm() == ProofRefused(
+        f"{TEST_FILE} isn't in checks/bug-regression/, where a test's files go."
+    )
     assert proving.checkouts.asked == []
 
 

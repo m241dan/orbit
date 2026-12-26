@@ -8,6 +8,7 @@ from orbit.agent.domain.memory import Memory, convert_megabytes
 from orbit.agent.domain.storage import StorageSettings
 from orbit.agent.external.cloner import Cloner
 from orbit.agent.external.served_workspaces import Configuring, ServedWorkspaces
+from orbit.agent.external.spec_copy_files import SpecCopyFiles
 from orbit.agent.external.sqlite_store import SqliteStore
 from orbit.cli.backend import Backend, UserConfig, build_habitat_runtime, build_maker
 
@@ -34,3 +35,23 @@ async def test_run_containers_have_the_habitats_memory_limit(
     assert host.agents is not None and host.agents.containers is not None
     assert host._run_site is not None
     assert host._run_site.memory == limit
+
+
+async def test_the_configured_spec_folder_reaches_the_agents(
+    store: SqliteStore, repo: Path, tmp_path: Path
+) -> None:
+    (repo / ".orbit").mkdir(exist_ok=True)
+    (repo / ".orbit" / "config.toml").write_text('[spec]\nfolder = "checks"\n')
+    habitats = HabitatSettings(runner=f"unix://{tmp_path}/runner.sock")
+    user = UserConfig(tmp_path / "config", StorageSettings(), habitats)
+    make = build_maker(FLAGS, user, build_habitat_runtime(habitats), pick_session=False)
+    configuring = Configuring(user.directory, worktree=True)
+    source = ServedWorkspaces(store, make, Cloner(tmp_path / "clones"), configuring=configuring)
+    with ExitStack() as stack:
+        stack.callback(source.let_go)
+        host = await source.open(str(repo))
+        await host.close()
+
+    assert host.agents is not None and host.agents.mounts is not None
+    assert host.agents.spec_folder == "checks"
+    assert isinstance(host.agents.mounts._spec_copies, SpecCopyFiles)

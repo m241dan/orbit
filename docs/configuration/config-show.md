@@ -15,7 +15,7 @@ covers:
 directory's, or the one `-C PATH` names) from this machine's
 files, each value with the layer it came from: the limits, each role field by field, each trigger
 field by field, the verification steps and their sets' tables, the setup, the habitat, the
-`[[skills]]` entries, each MCP server field by field, every skill file, and your `config.toml`'s `[storage]`,
+spec folder (`spec.folder`), the `[[skills]]` entries, each MCP server field by field, every skill file, and your `config.toml`'s `[storage]`,
 `[server]`, `[telemetry]`, `[habitats]` and `[images]` (the config directory is `--config-dir`). It
 needs no running `orbit serve`, and writes nothing. Each value is a line,
 `<key> = <value>   <layer>`, the value as JSON, with the limits, each role, each trigger, each

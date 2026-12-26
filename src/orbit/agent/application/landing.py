@@ -2,9 +2,17 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 
 from orbit.agent.application.ports import CoderTree, Merge, SetAside
-from orbit.agent.application.verifier import Failure, Verifier, convert_missing
+from orbit.agent.application.verifier import (
+    NO_CLAIM,
+    Claim,
+    Failure,
+    StepContext,
+    Verifier,
+    convert_missing,
+)
 from orbit.agent.domain.checks import CONFIG_PATH
 from orbit.agent.domain.coder_tree import word_conflict_set_aside
+from orbit.agent.domain.containers import BindMount
 from orbit.agent.domain.habitats import (
     DetectionView,
     LandingChange,
@@ -12,6 +20,7 @@ from orbit.agent.domain.habitats import (
     read_configured_dockerfile,
 )
 from orbit.agent.domain.merge_holds import stacked_commits
+from orbit.agent.domain.step_images import add_step_binds
 from orbit.agent.domain.trees import NotTaken
 from orbit.agent.domain.verification import Killed
 from orbit.execution.cancelling import waited_out
@@ -62,7 +71,8 @@ class _Stack:
 class Lander:
     """:attr:`merged` is set even when the landing is cancelled after the merge, and each piece of
     work that merges is published as merged, those stacked first, in order. Work whose changes
-    ``refuse`` refuses doesn't merge, and is set aside."""
+    ``refuse`` refuses doesn't merge, and is set aside. A recheck after a rebase runs its steps
+    with ``binds`` added to the image the habitat stands at."""
 
     def __init__(
         self,
@@ -70,11 +80,13 @@ class Lander:
         verifier: Verifier | None,
         publish: PublishMerge,
         refuse: RefuseChanges | None = None,
+        binds: tuple[BindMount, ...] = (),
     ) -> None:
         self._tree = tree
         self._verifier = verifier
         self._publish = publish
         self._refuse = refuse
+        self._binds = binds
         self.merged: str | None = None
         self.stacked: tuple[str | None, ...] = ()
 
@@ -241,9 +253,15 @@ class Lander:
         return merge
 
     async def _recheck(self, task_id: str, root: str) -> Failure | Killed | None:
-        if self._verifier is None:
+        verifier = self._verifier
+        if verifier is None:
             return None
-        return convert_missing(await self._verifier.check(task_id, NotTaken(), root))
+        claim = (
+            Claim(StepContext(image=add_step_binds(verifier.images.choose_image(), self._binds)))
+            if self._binds
+            else NO_CLAIM
+        )
+        return convert_missing(await verifier.check(task_id, NotTaken(), root, claim))
 
 
 def _record_merge(merge: Merge) -> None:

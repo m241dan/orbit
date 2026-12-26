@@ -1,13 +1,34 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 
 from orbit.agent.application.desk import AgentDesk
-from orbit.agent.application.ports import TreeFailed
+from orbit.agent.application.ports import CoderTree, TreeFailed
 from orbit.agent.application.run_mounts import MountSite, RunMounts, RunPlace
-from orbit.agent.domain.mounts import MountsFor, choose_mounts, choose_review_checkout
+from orbit.agent.domain.mounts import (
+    NO_HANDED,
+    Handed,
+    MountsFor,
+    SpecCopy,
+    choose_mounts,
+    choose_review_checkout,
+    is_spec_mounted,
+)
 from orbit.agent.domain.pairs import Contract
+from orbit.agent.domain.proofs import StoredProof, find_spec_folder
 from orbit.agent.domain.roles import Workspace
+from orbit.agent.domain.spec_folder import build_spec_copy, is_spec_path
 from orbit.protocol.habitats import NOT_A_REPOSITORY, word_work_refusal
+
+
+@dataclass(frozen=True)
+class RunTask:
+    """The task a run is for: its ``role``, the pair's ``contract`` it's handed, if any, and the
+    ``proofs`` it carries."""
+
+    role: str
+    contract: Contract | None = None
+    proofs: tuple[StoredProof, ...] = ()
 
 
 @asynccontextmanager
@@ -16,28 +37,51 @@ async def place_for(
     desk: AgentDesk,
     keep: bool = False,
     mounts_for: MountsFor = "other-run",
-    contract: Contract | None = None,
+    task: RunTask | None = None,
 ) -> AsyncIterator[RunPlace]:
     """Raises :class:`TreeFailed` when readying the tree or making a checkout fails, or the
     workspace isn't a git repository."""
     mounts, site = _find_run_home(desk)
     commit = await site.tree.base_commit()
-    chosen = choose_mounts(where, commit, mounts.workspace_id, mounts_for, contract)
+    handed = await _read_handed(site, desk.agents.spec_folder, where, commit, task)
+    chosen = choose_mounts(where, commit, mounts.workspace_id, mounts_for, handed)
     async with mounts.materialize(chosen, site, keep) as place:
         yield place
 
 
 @asynccontextmanager
 async def enter_review_place(
-    desk: AgentDesk, workspace: Workspace, commit: str
+    desk: AgentDesk, workspace: Workspace, commit: str, task: RunTask | None = None
 ) -> AsyncIterator[RunPlace]:
     """The checkout is dropped on the way out. Raises :class:`TreeFailed` when making it fails,
     or the workspace isn't a git repository."""
     mounts, site = _find_run_home(desk)
     kind = choose_review_checkout(workspace)
-    chosen = choose_mounts(kind, commit, mounts.workspace_id, "other-run")
+    handed = await _read_handed(site, desk.agents.spec_folder, kind, commit, task)
+    chosen = choose_mounts(kind, commit, mounts.workspace_id, "other-run", handed)
     async with mounts.materialize(chosen, site, False) as place:
         yield place
+
+
+async def _read_handed(
+    site: MountSite, configured: str | None, kind: Workspace, commit: str, task: RunTask | None
+) -> Handed:
+    if task is None:
+        return NO_HANDED
+    if not is_spec_mounted(kind, task.role):
+        return Handed(task.contract)
+    spec = await _read_spec_copy(site.tree, configured, commit, task)
+    return Handed(task.contract, spec)
+
+
+async def _read_spec_copy(
+    tree: CoderTree, configured: str | None, commit: str, task: RunTask
+) -> SpecCopy:
+    tracked = await tree.tracked_files(commit)
+    folder = find_spec_folder(tracked, configured)
+    paths = [path for path in tracked if is_spec_path(path, folder)]
+    base = await tree.read_whole_files(commit, paths) if paths else {}
+    return SpecCopy(task.role, folder, build_spec_copy(base, task.proofs))
 
 
 def _find_run_home(desk: AgentDesk) -> tuple[RunMounts, MountSite]:

@@ -9,27 +9,33 @@ from orbit.agent.domain.mounts import (
     UPLOADS_TARGET,
     CheckoutMount,
     ContractMount,
+    Handed,
     Mount,
     MountPaths,
     MountPlace,
+    SpecCopy,
+    SpecMount,
     UploadsMount,
     choose_conversation_binds,
     choose_mounts,
     choose_review_checkout,
     choose_state_binds,
     choose_turn_binds,
+    find_check_binds,
     find_contract_binds,
     find_conversation_keeping,
     find_conversation_root,
     find_handed_folders,
     find_identity_root,
+    find_spec_binds,
     find_state_layout,
     name_checkout,
     place_mounts,
 )
 from orbit.agent.domain.pairs import Contract
 from orbit.agent.domain.roles import Workspace
-from orbit.protocol import PLANNER
+from orbit.protocol import CODER as CODER_ROLE
+from orbit.protocol import EXPERIMENTER, PLANNER, PROVER
 from tests.agent_fakes import ROLES
 
 UPLOADS = UploadsMount("ws1", UPLOADS_TARGET)
@@ -152,14 +158,14 @@ CONTRACT_BIND = BindMount(CONTRACT_DIRECTORY, CONTRACT_TARGET, "read-only")
 
 
 def test_a_paired_coder_mounts_its_contract_after_its_checkout() -> None:
-    assert choose_mounts("worktree", "abc", "ws1", "other-run", CONTRACT) == (
+    assert choose_mounts("worktree", "abc", "ws1", "other-run", Handed(CONTRACT)) == (
         CheckoutMount("ws1", "abc", CODER, "writable"),
         ContractMount(CONTRACT, CONTRACT_TARGET),
     )
 
 
 def test_a_contracts_directory_is_bound_read_only_at_the_contract_target() -> None:
-    mounts = choose_mounts("worktree", "abc", "ws1", "other-run", CONTRACT)
+    mounts = choose_mounts("worktree", "abc", "ws1", "other-run", Handed(CONTRACT))
     paths = MountPaths((CODERS,), MIRROR, None, None, CONTRACT_DIRECTORY)
 
     place = place_mounts(mounts, paths)
@@ -169,7 +175,7 @@ def test_a_contracts_directory_is_bound_read_only_at_the_contract_target() -> No
 
 
 def test_the_folders_handed_to_a_run_are_its_uploads_and_its_contract() -> None:
-    mounts = (*choose_mounts("snapshot", "abc", "ws1", "conversational-planner", CONTRACT),)
+    mounts = (*choose_mounts("snapshot", "abc", "ws1", "conversational-planner", Handed(CONTRACT)),)
     paths = MountPaths((CODERS,), MIRROR, FOLDER, None, CONTRACT_DIRECTORY)
 
     place = place_mounts(mounts, paths)
@@ -185,6 +191,91 @@ def test_a_contract_mount_binds_nothing_while_its_directory_isnt_made() -> None:
 
     assert place.binds == (WORKROOM_BIND,)
     assert find_contract_binds(place.binds) == ()
+
+
+SPEC_FILE = "spec/bug-regression/test_parse.py"
+SPEC_COPY = SpecCopy(CODER_ROLE, "spec", {SPEC_FILE: "def test_parse(): ...\n"})
+SPEC_DIRECTORY = "/state/checkouts/ws1/spec-copy-2"
+SPEC_BIND = BindMount(SPEC_DIRECTORY, f"{CODERS}/spec", "read-only")
+
+
+def test_a_coder_carrying_a_proof_mounts_orbits_copy_of_the_spec_folder() -> None:
+    assert choose_mounts("worktree", "abc", "ws1", "other-run", Handed(spec=SPEC_COPY)) == (
+        CheckoutMount("ws1", "abc", CODER, "writable"),
+        SpecMount("spec", SPEC_COPY.files),
+    )
+
+
+def test_orbits_copy_is_bound_read_only_over_the_folder_after_the_checkout() -> None:
+    mounts = choose_mounts("worktree", "abc", "ws1", "other-run", Handed(CONTRACT, SPEC_COPY))
+    paths = MountPaths((CODERS,), MIRROR, None, None, CONTRACT_DIRECTORY, SPEC_DIRECTORY)
+
+    place = place_mounts(mounts, paths)
+
+    checkout = BindMount(CODERS, CODERS, "writable")
+    assert place.binds == (checkout, MIRROR_BIND, CONTRACT_BIND, SPEC_BIND)
+    assert find_spec_binds(place.binds) == (SPEC_BIND,)
+    assert find_check_binds(place.binds) == (CONTRACT_BIND, SPEC_BIND)
+    assert find_handed_folders(place.binds) == (CONTRACT_TARGET,)
+
+
+def test_a_configured_folders_copy_is_bound_over_that_folder() -> None:
+    spec = SpecCopy(CODER_ROLE, "checks", {"checks/lint/flag.py": "x = []\n", SPEC_FILE: "x\n"})
+    mounts = choose_mounts("copy", "abc", "ws1", "other-run", Handed(spec=spec))
+
+    place = place_mounts(mounts, MountPaths((CODERS,), MIRROR, None, None, None, SPEC_DIRECTORY))
+
+    assert mounts[-1] == SpecMount("checks", {"checks/lint/flag.py": "x = []\n"})
+    assert place.binds[-1] == BindMount(SPEC_DIRECTORY, f"{CODERS}/checks", "read-only")
+
+
+@pytest.mark.parametrize(
+    ("kind", "spec"),
+    [
+        ("worktree", SpecCopy(CODER_ROLE, "spec", {})),
+        ("worktree", SpecCopy(CODER_ROLE, "spec", {"src/app.py": "x\n"})),
+        ("copy", SpecCopy(PROVER, "spec", SPEC_COPY.files)),
+        ("copy", SpecCopy(EXPERIMENTER, "spec", SPEC_COPY.files)),
+        ("snapshot", SPEC_COPY),
+        ("checkout", SPEC_COPY),
+        ("none", SPEC_COPY),
+    ],
+    ids=[
+        "no files",
+        "none in the folder",
+        "prover",
+        "experimenter",
+        "snapshot",
+        "checkout",
+        "none",
+    ],
+)
+def test_a_run_mounts_no_copy_without_files_a_writable_checkout_or_a_lasting_one(
+    kind: Workspace, spec: SpecCopy
+) -> None:
+    mounts = choose_mounts(kind, "abc", "ws1", "other-run", Handed(spec=spec))
+    assert not [mount for mount in mounts if isinstance(mount, SpecMount)]
+
+
+def test_a_spec_mount_binds_nothing_while_its_copy_isnt_written() -> None:
+    mounts = choose_mounts("worktree", "abc", "ws1", "other-run", Handed(spec=SPEC_COPY))
+
+    place = place_mounts(mounts, MountPaths((CODERS,), MIRROR, None, None))
+
+    assert find_spec_binds(place.binds) == ()
+
+
+def test_a_spec_mount_binds_nothing_without_a_checkout_to_lie_in() -> None:
+    mounts = (SpecMount("spec", SPEC_COPY.files),)
+
+    place = place_mounts(mounts, MountPaths((), MIRROR, None, WORKROOM, None, SPEC_DIRECTORY))
+
+    assert place.binds == (WORKROOM_BIND,)
+
+
+def test_binds_of_a_run_without_a_copy_hold_no_spec_bind() -> None:
+    binds = (WORKROOM_BIND, MIRROR_BIND, BindMount(FOLDER, UPLOADS_TARGET, "read-only"))
+    assert find_spec_binds(binds) == ()
 
 
 def test_a_runs_checkout_is_named_for_its_target_and_numbered() -> None:

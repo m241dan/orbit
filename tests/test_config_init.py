@@ -196,6 +196,7 @@ def test_update_says_what_it_added_where(tmp_path: Path) -> None:
                 "[verification.sets.mutation]",
                 "[setup]",
                 "[habitat]",
+                "[spec]",
                 *OTHER_ROLE_TABLES,
                 "[roles.license-reviewer]",
                 *(f"[triggers.{lens}-review]" for lens in LENSES),

@@ -7,6 +7,8 @@ from orbit.agent.domain.containers import BindMount, MountMode
 from orbit.agent.domain.pairs import Contract
 from orbit.agent.domain.roles import Role, Workspace
 from orbit.agent.domain.runtimes import CLAUDE, KIRO
+from orbit.agent.domain.spec_folder import is_spec_path
+from orbit.protocol import EXPERIMENTER, PROVER
 
 UPLOADS_TARGET = "/work/.orbit-uploads"
 
@@ -21,6 +23,8 @@ NO_CHECKOUT_WORKDIR = "/work"
 CODER = "coder"
 
 MountsFor = Literal["conversational-planner", "other-run"]
+
+THROWAWAY_COPY_ROLES = frozenset({PROVER, EXPERIMENTER})
 
 _CHECKOUT_MODES: Mapping[Workspace, MountMode] = {
     "worktree": "writable",
@@ -56,7 +60,38 @@ class ContractMount:
     target: str
 
 
-Mount = CheckoutMount | RuntimeStateMount | UploadsMount | ContractMount
+@dataclass(frozen=True)
+class SpecMount:
+    """Orbit's copy of the project's spec ``folder``, its ``files`` by their paths from the
+    project's top level, mounted read-only over the folder in the run's checkout."""
+
+    folder: str
+    files: Mapping[str, str]
+
+
+Mount = CheckoutMount | RuntimeStateMount | UploadsMount | ContractMount | SpecMount
+
+
+@dataclass(frozen=True)
+class SpecCopy:
+    """Orbit's copy of the spec ``folder``, its ``files`` by their paths from the project's top
+    level, for a run in ``role``."""
+
+    role: str
+    folder: str
+    files: Mapping[str, str]
+
+
+@dataclass(frozen=True)
+class Handed:
+    """What a run is handed beside its checkouts: a pair's ``contract`` and Orbit's copy of the
+    ``spec`` folder."""
+
+    contract: Contract | None = None
+    spec: SpecCopy | None = None
+
+
+NO_HANDED = Handed()
 
 
 def choose_mounts(
@@ -64,7 +99,7 @@ def choose_mounts(
     commit: str,
     workspace_id: str,
     conversational_planner: MountsFor,
-    contract: Contract | None = None,
+    handed: Handed = NO_HANDED,
 ) -> tuple[Mount, ...]:
     checkouts = _choose_checkouts(kind, commit, workspace_id)
     uploads = (
@@ -72,8 +107,20 @@ def choose_mounts(
         if conversational_planner == "conversational-planner"
         else ()
     )
+    contract = handed.contract
     contracts = () if contract is None else (ContractMount(contract, CONTRACT_TARGET),)
-    return (*checkouts, *uploads, *contracts)
+    return (*checkouts, *uploads, *contracts, *_choose_spec(kind, handed.spec))
+
+
+def is_spec_mounted(kind: Workspace, role: str) -> bool:
+    return _CHECKOUT_MODES.get(kind) == "writable" and role not in THROWAWAY_COPY_ROLES
+
+
+def _choose_spec(kind: Workspace, spec: SpecCopy | None) -> tuple[SpecMount, ...]:
+    if spec is None or not is_spec_mounted(kind, spec.role):
+        return ()
+    files = {path: text for path, text in spec.files.items() if is_spec_path(path, spec.folder)}
+    return (SpecMount(spec.folder, files),) if files else ()
 
 
 def choose_review_checkout(workspace: Workspace) -> Workspace:
@@ -98,6 +145,7 @@ class MountPaths:
     uploads: str | None
     workroom: str | None
     contract: str | None = None
+    spec: str | None = None
 
 
 @dataclass(frozen=True)
@@ -116,8 +164,9 @@ def place_mounts(mounts: Sequence[Mount], paths: MountPaths) -> MountPlace:
     mirror = (BindMount(paths.mirror, paths.mirror, "read-only"),) if checkouts else ()
     uploads = _bind_uploads(mounts, paths.uploads)
     contracts = bind_contract(mounts, paths.contract)
+    specs = _bind_spec(mounts, paths)
     workdir = paths.checkouts[0] if paths.checkouts else NO_CHECKOUT_WORKDIR
-    return MountPlace(workdir, (*workroom, *checkouts, *mirror, *uploads, *contracts))
+    return MountPlace(workdir, (*workroom, *checkouts, *mirror, *uploads, *contracts, *specs))
 
 
 def _bind_checkouts(mounts: Sequence[Mount], paths: Sequence[str]) -> tuple[BindMount, ...]:
@@ -147,8 +196,34 @@ def bind_contract(mounts: Sequence[Mount], directory: str | None) -> tuple[BindM
     )
 
 
+def _bind_spec(mounts: Sequence[Mount], paths: MountPaths) -> tuple[BindMount, ...]:
+    if paths.spec is None or not paths.checkouts:
+        return ()
+    checkout = paths.checkouts[0]
+    return tuple(
+        BindMount(paths.spec, posixpath.join(checkout, mount.folder), "read-only")
+        for mount in mounts
+        if isinstance(mount, SpecMount)
+    )
+
+
 def find_contract_binds(binds: Sequence[BindMount]) -> tuple[BindMount, ...]:
     return tuple(bind for bind in binds if bind.target == CONTRACT_TARGET)
+
+
+def find_spec_binds(binds: Sequence[BindMount]) -> tuple[BindMount, ...]:
+    """The binds of Orbit's copy of the spec folder: each lies over a folder at the top of a
+    checkout, a bind whose source is its target."""
+    checkouts = frozenset(bind.target for bind in binds if bind.source == bind.target)
+    return tuple(
+        bind
+        for bind in binds
+        if bind.source != bind.target and posixpath.dirname(bind.target) in checkouts
+    )
+
+
+def find_check_binds(binds: Sequence[BindMount]) -> tuple[BindMount, ...]:
+    return (*find_contract_binds(binds), *find_spec_binds(binds))
 
 
 def find_handed_folders(binds: Sequence[BindMount]) -> tuple[str, ...]:

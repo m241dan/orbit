@@ -190,6 +190,7 @@ class Agents:
     read_checks: ReadChecks = field(kw_only=True)
     container_scanner: ContainerScanner = field(kw_only=True)
     pages: PageFetching = field(kw_only=True)
+    spec_folder: str | None = field(kw_only=True)
     pause: LimitPause = field(default_factory=LimitPause)
     personal: frozenset[str] = field(default=frozenset(), kw_only=True)
     models: Mapping[str, ModelAliases] = field(default_factory=dict, kw_only=True)

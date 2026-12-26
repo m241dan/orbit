@@ -1,0 +1,62 @@
+import asyncio
+import errno
+import os
+import stat
+from pathlib import Path
+
+from orbit.agent.application.ports import SpecCopyFailed, TreeFailed
+from orbit.agent.domain.mounts import SpecMount
+from orbit.agent.domain.spec_folder import find_folder_files, find_spec_exclude
+from orbit.agent.external.checkout_tree import ignore_in
+from orbit.agent.external.whole_files import create_whole
+from orbit.protocol.privacy import PRIVATE_DIRECTORY
+from orbit.wording import word_os_error
+
+
+class SpecCopyFiles:
+    """Writes Orbit's copies of a spec folder, and seats the folders in checkouts they're mounted
+    over."""
+
+    async def write(self, directory: str, spec: SpecMount) -> None:
+        await asyncio.to_thread(_write, Path(directory), spec)
+
+    async def seat(self, checkout: str, folder: str) -> None:
+        await asyncio.to_thread(_seat, Path(checkout), folder)
+
+
+def _write(directory: Path, spec: SpecMount) -> None:
+    try:
+        for path, text in find_folder_files(spec.folder, spec.files).items():
+            _write_file(directory, path, text)
+    except OSError as error:
+        message = f"Couldn't write the copy of {spec.folder} in {directory}: {word_os_error(error)}"
+        raise SpecCopyFailed(message) from error
+
+
+def _write_file(directory: Path, path: str, text: str) -> None:
+    target = Path(os.path.normpath(directory / path))
+    if not target.is_relative_to(directory) or target == directory:
+        raise OSError(errno.EXDEV, f"{path!r} would leave the copy's directory")
+    target.parent.mkdir(mode=PRIVATE_DIRECTORY, parents=True, exist_ok=True)
+    create_whole(target, text)
+
+
+def _seat(checkout: Path, folder: str) -> None:
+    target = checkout / folder
+    try:
+        target.mkdir(exist_ok=True)
+        if not stat.S_ISDIR(target.lstat().st_mode):
+            raise OSError(errno.ENOTDIR, "it isn't a directory")
+        is_empty = next(target.iterdir(), None) is None
+    except OSError as error:
+        message = f"Couldn't make {target} for the spec folder: {word_os_error(error)}"
+        raise SpecCopyFailed(message) from error
+    if is_empty:
+        _ignore(checkout, folder)
+
+
+def _ignore(checkout: Path, folder: str) -> None:
+    try:
+        ignore_in(checkout, [find_spec_exclude(folder)])
+    except TreeFailed as error:
+        raise SpecCopyFailed(str(error)) from error

@@ -353,6 +353,7 @@ def test_the_project_files_sections_come_in_order() -> None:
         "verification",
         "setup",
         "habitat",
+        "spec",
         "skills",
         "mcp",
         "skill_files",

@@ -320,6 +320,7 @@ def test_without_a_key_every_section_is_listed_in_groups_in_order(project: Path)
         "verification.steps",
         "setup",
         "habitat",
+        "spec.folder",
         "skills",
         "mcp",
         *(f"skill_files.{name}.SKILL.md" for name in SKILL_NAMES),

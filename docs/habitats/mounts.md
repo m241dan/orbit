@@ -1,11 +1,13 @@
 ---
 type: concept
 title: A run's mounts
-description: What each role workspace kind becomes, the mounts choose_mounts picks and their modes, the checkouts made from the mirror at their own paths, the mirror bound read-only, the workdir and binds place_mounts derives, the planner's uploads, a paired task's contract written once and bound read-only, and throwaway checkouts dropped after each run.
+description: What each role workspace kind becomes, the mounts choose_mounts picks and their modes, the checkouts made from the mirror at their own paths, the mirror bound read-only, the workdir and binds place_mounts derives, the planner's uploads, a paired task's contract written once and bound read-only, Orbit's copy of the spec folder bound read-only over it, and throwaway checkouts dropped after each run.
 covers:
   - src/orbit/agent/domain/mounts.py
   - src/orbit/agent/application/run_mounts.py
+  - src/orbit/agent/application/role_workspace.py
   - src/orbit/agent/external/contract_files.py
+  - src/orbit/agent/external/spec_copy_files.py
 ---
 
 # A run's mounts
@@ -34,7 +36,17 @@ and `snapshot`, read-only, for every other.
 The planner's conversation also mounts the repository's uploads folder, `.orbit/uploads/`,
 read-only at `/work/.orbit-uploads`, whatever its kind; no other conversational role's does. A
 coder's run on a side of a working [paired task](pairs.md), or a fix of one, also mounts its
-pair's contract (`ContractMount`), read-only at `/work/.orbit-contract` (`CONTRACT_TARGET`). Each turn's
+pair's contract (`ContractMount`), read-only at `/work/.orbit-contract` (`CONTRACT_TARGET`). A run
+with a writable checkout (`worktree` or `copy`, `is_spec_mounted`), but for the `prover`'s and
+the `experimenter`'s, whose throwaway copies stay writable, also mounts Orbit's copy of the
+project's [spec folder](../reviews/proofs.md#the-spec-folder) (`SpecMount`), read-only over
+`<checkout>/<folder>`, when the commit its checkout is made at has the folder or its task
+carries proofs: the base's files under the folder, read whole with `read_whole_files`, with each
+carried proof's files over them (`build_spec_copy`, in `orbit.agent.domain.spec_folder`). The
+place reads them only for such a run, as `place_for` and `enter_review_place` are told the
+run's task (`RunTask`: its role, its pair's contract and the proofs it carries). A project with
+no spec folder, and a task with no proofs, mount nothing more; a read-only checkout never mounts
+the copy. Each turn's
 container, once its runtime is known, also binds that runtime's login for the agent's identity,
 the paths `choose_state_binds` gives, and, for a conversational role only, its own conversation
 folder for the workspace, role and runtime, the paths `choose_conversation_binds` gives (see
@@ -87,12 +99,26 @@ folder for the workspace, role and runtime, the paths `choose_conversation_binds
   at `/work/.orbit-contract` in the turn's container, and the run's step containers bind it there
   too (`find_contract_binds`, `add_step_binds`), so its checks read the contract where its agent
   does. A `RunMounts` given nothing to write contracts with fails such a run.
+- Orbit's copy of the spec folder is written to a fresh directory of its own among the
+  workspace's checkouts, made with `Checkouts.make_workroom` and named and numbered as a run's
+  checkout is, `spec-copy-3`, by `SpecCopyFiles` (in `orbit.agent.external.spec_copy_files`), each
+  file at its path inside the folder; a path that would leave the directory fails the run with
+  `SpecCopyFailed`. It's dropped with the run, as a workroom is. Then the checkout gets the
+  folder for the copy to sit on: when it has none, an empty one is made and `/<folder>/` is added
+  to that checkout's `.git/info/exclude`, so git there ignores what the copy shows; a folder that
+  is a symlink or a file fails the run with `SpecCopyFailed`. The copy is bound read-only at
+  `<checkout>/<folder>`, after the checkout's own bind, and the run's step containers bind it
+  there too, as they do the contract (`find_spec_binds`, `find_check_binds`), so verification,
+  `run_check` and the recheck after a rebase run against Orbit's copy. The bind lies inside the
+  working directory, so it needs no `HANDED_TARGETS` entry. A `RunMounts` given nothing to write
+  copies with fails such a run; `HandedFiles` gives it the writers of contracts and copies.
 
-`RunMounts` only makes and drops the checkouts and the workroom, finds the
+`RunMounts` only makes and drops the checkouts, the workroom and the spec copy, finds the
 uploads folder and writes the contract's files. Which binds those give and where the run works are Domain rules:
 `place_mounts` (in `orbit.agent.domain.mounts`) takes the logical mounts and the host paths
 they were made at (`MountPaths`: the checkouts', the mirror's, the uploads folder's, for a
-run without a checkout its workroom's, and for a paired run its contract's) and returns the container's workdir and
+run without a checkout its workroom's, for a paired run its contract's, and Orbit's copy of the
+spec folder's) and returns the container's workdir and
 binds (`MountPlace`), and `name_checkout` names a run's own checkout, `<kind>-<n>`, and its workroom,
 `workroom-<n>` (`WORKROOM`). The numbers come from one count, kept by the `NumberedCheckouts`
 `RunMounts` holds (`NumberedCheckouts.number`), so no two of a workspace's runs share a name for

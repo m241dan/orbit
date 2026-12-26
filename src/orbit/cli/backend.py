@@ -30,6 +30,7 @@ from orbit.agent.api import (
     HabitatParts,
     HabitatRuntime,
     HabitatSettings,
+    HandedFiles,
     HostMaker,
     HostParts,
     HttpConnector,
@@ -57,6 +58,7 @@ from orbit.agent.api import (
     ScheduleClock,
     ServedWorkspace,
     Spawner,
+    SpecCopyFiles,
     SqliteStore,
     StdioConnector,
     StorageSettings,
@@ -444,6 +446,7 @@ def _agents(
         read_checks=lambda checked: read_checks(checked, config_dir, runtime),
         runtime_names=list_runtime_names(),
         pages=PageFetching(HttpxPageFetcher().fetch, habitats),
+        spec_folder=config.spec.folder,
     )
 
 
@@ -466,7 +469,7 @@ def _place_tree(
         checkouts,
         str(mirror.path),
         lambda: make_uploads(root),
-        contracts.write,
+        HandedFiles(contracts.write, SpecCopyFiles()),
     )
     remote_host = find_remote_host(read_origin_url(root) or "")
     policy = GatewayPolicy(habitats, remote_host, reports.token)

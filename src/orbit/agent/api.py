@@ -38,7 +38,7 @@ from orbit.agent.application.ports import (
     Spawner,
     StoreFailed,
 )
-from orbit.agent.application.run_mounts import RunMounts
+from orbit.agent.application.run_mounts import HandedFiles, RunMounts
 from orbit.agent.application.schedules import ScheduleClock
 from orbit.agent.application.tool_proxy import McpProxying
 from orbit.agent.application.turn_containers import TurnContainers
@@ -183,6 +183,7 @@ from orbit.agent.external.served_workspaces import (
     open_workspace,
     top_level,
 )
+from orbit.agent.external.spec_copy_files import SpecCopyFiles
 from orbit.agent.external.sqlite_schema import StoreError
 from orbit.agent.external.sqlite_store import SqliteStore
 from orbit.agent.external.store_startup import OpenedStore
@@ -262,6 +263,7 @@ __all__ = [
     "HabitatParts",
     "HabitatRuntime",
     "HabitatSettings",
+    "HandedFiles",
     "HostMaker",
     "HostParts",
     "HttpConnector",
@@ -327,6 +329,7 @@ __all__ = [
     "SkillFileText",
     "SkillMap",
     "Spawner",
+    "SpecCopyFiles",
     "SqliteStore",
     "StdioConnector",
     "StorageSettings",

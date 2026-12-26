@@ -79,7 +79,7 @@ from orbit.agent.application.record_moves import MoveHooks, RecordMoves
 from orbit.agent.application.review_count import ReviewCount
 from orbit.agent.application.review_lane import ReviewHooks, ReviewLane
 from orbit.agent.application.review_trace import ReviewTracing
-from orbit.agent.application.run_mounts import RunMounts, RunPlace
+from orbit.agent.application.run_mounts import HandedFiles, RunMounts, RunPlace
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.schedules import ScheduleClock, Schedules
 from orbit.agent.application.set_runs import SetRuns, SetSite
@@ -246,7 +246,7 @@ from orbit.protocol import (
 from orbit.protocol.attachments import AttachmentKind
 from orbit.protocol.habitats import WorkRefusal
 from orbit.tracing import NoTelemetry, Telemetry
-from tests.habitat_fakes import FakeCheckouts, FakeIdentityStates
+from tests.habitat_fakes import FakeCheckouts, FakeIdentityStates, FakeSpecCopies
 from tests.habitat_path import LOCAL_HABITATS, LOCAL_MIRROR, LOCAL_UPSTREAM, prove_habitat
 from tests.local_runtime import LocalRuntime
 from tests.loop_quiet import quiet_within
@@ -1352,12 +1352,19 @@ class FakeTree:
         return {path: f"blob:{commit}:{path}" for path in tracked}
 
     async def read_files(self, commit: str, paths: Sequence[str]) -> dict[str, str]:
+        whole = self._read(commit, paths, "read_files")
+        return {path: text.strip() for path, text in whole.items()}
+
+    async def read_whole_files(self, commit: str, paths: Sequence[str]) -> dict[str, str]:
+        return self._read(commit, paths, "read_whole_files")
+
+    def _read(self, commit: str, paths: Sequence[str], method: str) -> dict[str, str]:
         self.asked_read.append((commit, tuple(paths)))
-        self._fail("read_files")
+        self._fail(method)
         missing = [path for path in paths if (commit, path) not in self.files]
         if missing:
             raise TreeFailed(f"git cat-file failed to read {commit}:{missing[0]}: missing")
-        return {path: self.files[commit, path].strip() for path in paths}
+        return {path: self.files[commit, path] for path in paths}
 
     async def copy(self, commit: str) -> str:
         self.copied.append(commit)
@@ -1456,6 +1463,7 @@ def agents_for(
         "container_scanner": scan_nothing,
         "mcp": McpProxying({}, FakeConnector(), FakeCredentials({}), "."),
         "pages": PageFetching(refuse_pages, LOCAL_HABITATS),
+        "spec_folder": None,
     }
     options = {**defaults, "pdfs": PypdfReader(), **options}
     options.setdefault("uploads", FileUploads(options["root"]))
@@ -1863,7 +1871,11 @@ def house_agents(
     housed = {
         "host": FakeHost(),
         "mounts": RunMounts(
-            workspace_id, checkouts.checkouts, checkouts.mirror, find_no_uploads, place_contract
+            workspace_id,
+            checkouts.checkouts,
+            checkouts.mirror,
+            find_no_uploads,
+            HandedFiles(place_contract, FakeSpecCopies()),
         ),
         "gateway": GatewayLink(runtime, LOCAL_UPSTREAM, workspace_id),
         "containers": TurnContainers(

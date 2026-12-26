@@ -186,6 +186,9 @@ class CheckoutCoderTree:
     async def read_files(self, commit: str, paths: Sequence[str]) -> Mapping[str, str]:
         return await self._main.read_files(commit, paths)
 
+    async def read_whole_files(self, commit: str, paths: Sequence[str]) -> Mapping[str, str]:
+        return await self._main.read_whole_files(commit, paths)
+
     async def copy(self, commit: str) -> str:
         return await self._main.copy(commit)
 

@@ -15,7 +15,7 @@ from orbit.agent.application.ports import (
     Restore,
     RunningProcess,
 )
-from orbit.agent.application.run_mounts import RunMounts
+from orbit.agent.application.run_mounts import HandedFiles, RunMounts
 from orbit.agent.application.turn_containers import TurnContainers
 from orbit.agent.application.workspace_pairs import WorkspacePairs
 from orbit.agent.domain.pairs import Contract, TaskPair, TaskRef
@@ -120,7 +120,9 @@ def pod_side_on(
         host=FakeHost(),
         habitat_checkouts=HabitatCheckouts(FakeCheckouts(), mirror),
         verification=checking((LINT,), steps),
-        mounts=RunMounts(workspace_id, FakeCheckouts(), mirror, find_no_uploads, write_contract),
+        mounts=RunMounts(
+            workspace_id, FakeCheckouts(), mirror, find_no_uploads, HandedFiles(write_contract)
+        ),
         gateway=GatewayLink(runtime, "orbit", workspace_id),
         containers=TurnContainers(FakeIdentityStates(), slices, ON.bootstrap_image),
         habitat_runtime=runtime,

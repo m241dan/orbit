@@ -7,7 +7,7 @@ from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.desk import AgentDesk, Agents
 from orbit.agent.application.lanes import Background, SessionGate, StoppableRun
 from orbit.agent.application.outcomes import Outcome, UserStop, run_task_to_end
-from orbit.agent.application.role_workspace import place_for
+from orbit.agent.application.role_workspace import RunTask, place_for
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.endings import STOPPED_BY_YOU
 from orbit.agent.domain.roles import Workspace
@@ -40,10 +40,12 @@ def runtime_stop(agents: Agents, role: str, outcome: Outcome) -> RuntimeStop | N
 async def run_in_role_workspace(task_id: str, tasks: Tasks, desk: AgentDesk) -> Outcome:
     """How task ``task_id``'s run through a new agent ended, in its role's workspace; anything
     unexpected escapes."""
-    role = desk.agents.roles.get(tasks.board.get(task_id).task.role)
+    role_name = tasks.board.get(task_id).task.role
+    role = desk.agents.roles.get(role_name)
     where: Workspace = "checkout" if role is None else role.workspace
     run = AgentRun(task_id, tasks, None, desk).run
-    async with place_for(where, desk) as place:
+    task = RunTask(role_name, proofs=await desk.carried_proofs(task_id))
+    async with place_for(where, desk, task=task) as place:
         return await run(NotTaken(), place.root, place=place)
 
 

@@ -38,6 +38,7 @@ EXAMPLE_HEADERS = {
     "# [verification.sets.mutation]",
     "# [setup]",
     "# [habitat]",
+    "# [spec]",
     "# [[skills]]",
     "# [mcp.github]",
     "# [mcp.semgrep]",

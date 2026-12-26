@@ -21,6 +21,7 @@ from orbit.agent.domain.mcp_proxy import ProxiedTool, UpstreamTool
 from orbit.agent.domain.mcp_servers import McpServer
 from orbit.agent.domain.memory import Memory
 from orbit.agent.domain.merge_holds import AnyHold
+from orbit.agent.domain.mounts import SpecMount
 from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.page_fetching import FetchedPage
 from orbit.agent.domain.pairs import Contract, PeerMessage, TaskPair, TaskRef, VersionedPair
@@ -132,6 +133,12 @@ class TreeFailed(Exception):
 class ContractFilesFailed(TreeFailed):
     """Raised when a pair's contract files can't be written for its task's run, which then fails
     as it would for want of its checkout."""
+
+
+class SpecCopyFailed(TreeFailed):
+    """Raised when Orbit's copy of the spec folder can't be written for a run, or its checkout
+    can't hold the folder it's mounted over, which then fails as it would for want of its
+    checkout."""
 
 
 class HostFailed(Exception):
@@ -633,6 +640,23 @@ MountContract = Callable[[Contract], Awaitable[None]]
 """Write a contract version's files as :data:`WriteContract` does, telling of a failure rather
 than raising it, as the next run that mounts them tries again."""
 
+
+class SpecCopies(Protocol):
+    """Orbit's copies of a project's spec folder, and the folders they're mounted over. Its methods
+    raise :class:`SpecCopyFailed`."""
+
+    async def write(self, directory: str, spec: SpecMount) -> None:
+        """Write ``spec``'s files into the empty ``directory``, each by its path inside the
+        folder, none leaving it."""
+        ...
+
+    async def seat(self, checkout: str, folder: str) -> None:
+        """Make ``folder`` at the top of the checkout at ``checkout`` for the copy to be mounted
+        over, if it's missing; while it's empty, git there ignores it. A folder that is a symlink
+        or not a directory fails."""
+        ...
+
+
 MakeUploads = Callable[[], Awaitable[str | None]]
 """The workspace's uploads folder, made if it's missing, if it's a real directory inside the
 workspace; none when it can't be made there, is or lies through a symlink, or can't be looked at."""
@@ -844,6 +868,11 @@ class CoderTree(Protocol):
         """The text of each file at ``paths`` as ``commit`` has it, its ends stripped, read in
         one go. Raises :class:`TreeFailed` when one of them isn't a file at ``commit``, or git
         can't read them."""
+        ...
+
+    async def read_whole_files(self, commit: str, paths: Sequence[str]) -> Mapping[str, str]:
+        """The text of each file at ``paths`` as ``commit`` has it, whole, read as
+        :meth:`read_files` reads them."""
         ...
 
     async def copy(self, commit: str) -> str:

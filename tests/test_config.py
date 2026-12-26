@@ -173,6 +173,15 @@ def test_setup_lists_the_files_it_watches() -> None:
     assert config.setup == Setup(command=("uv", "sync"), watch=("uv.lock", "a/b.txt"))
 
 
+def test_without_a_spec_table_the_spec_folder_is_unset() -> None:
+    assert load_config({}, BUILT_IN_ROLES).spec.folder is None
+
+
+def test_a_spec_table_names_the_spec_folder() -> None:
+    config = load_config({"spec": {"folder": "checks"}}, BUILT_IN_ROLES)
+    assert config.spec.folder == "checks"
+
+
 def test_without_a_habitat_table_there_is_no_habitat() -> None:
     assert load_config({}, BUILT_IN_ROLES).habitat is None
 
@@ -266,6 +275,12 @@ def test_a_file_maps_paths_to_skills_entry_by_entry() -> None:
         ({"habitat": {"allowed_hosts": ["x.com/a"]}}, "habitat.allowed_hosts"),
         ({"habitat": {"target": ""}}, "habitat.target"),
         ({"habitat": {"foo": 1}}, "habitat.foo"),
+        ({"spec": {"folder": "a/b"}}, "spec.folder"),
+        ({"spec": {"folder": ""}}, "spec.folder"),
+        ({"spec": {"folder": ".."}}, "spec.folder"),
+        ({"spec": {"folder": "."}}, "spec.folder"),
+        ({"spec": {"folder": ".git"}}, "spec.folder"),
+        ({"spec": {"surprise": 1}}, "spec.surprise"),
         ({"skills": [{"paths": [], "use": ["python"]}]}, "skills.1.paths"),
         ({"skills": [{"paths": ["src"], "use": []}]}, "skills.1.use"),
         ({"skills": [{"paths": ["src"], "use": ["python"], "path": "src"}]}, "skills.1.path"),
