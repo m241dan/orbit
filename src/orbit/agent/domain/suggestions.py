@@ -1,4 +1,5 @@
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any, Literal, assert_never
 
 from orbit.agent.domain.merge_holds import FindingFiling
@@ -29,7 +30,14 @@ def find_suggestion_mode(roles: Mapping[str, Role], role: str) -> SuggestionMode
     return "queued" if found is None else found.suggestions
 
 
-type SuggestionPlacement = Literal["draft_first", "draft", "first", "next", "last"]
+type SuggestionPosition = Literal["first", "next", "last"]
+
+
+@dataclass(frozen=True)
+class SuggestionPlacement:
+    mode: SuggestionMode
+    position: SuggestionPosition
+
 
 FIX_FIRST_FILINGS: frozenset[FindingFiling | None] = frozenset({"held", "fixed_again"})
 
@@ -37,26 +45,15 @@ FIX_FIRST_FILINGS: frozenset[FindingFiling | None] = frozenset({"held", "fixed_a
 def choose_suggestion_placement(
     mode: SuggestionMode, filing: FindingFiling | None, place: Place
 ) -> SuggestionPlacement:
-    first = filing in FIX_FIRST_FILINGS
-    match mode:
-        case "draft":
-            return "draft_first" if first else "draft"
-        case "queued":
-            return "first" if first else _choose_trigger_placement(place)
-        case _:
-            assert_never(mode)
+    return SuggestionPlacement(mode, _choose_suggestion_position(mode, filing, place))
 
 
-def _choose_trigger_placement(place: Place) -> SuggestionPlacement:
-    return "next" if place == "next" else "last"
-
-
-def is_fix_first(placement: SuggestionPlacement) -> bool:
-    return placement in ("draft_first", "first")
-
-
-def find_placement_mode(placement: SuggestionPlacement) -> SuggestionMode:
-    return "draft" if placement in ("draft_first", "draft") else "queued"
+def _choose_suggestion_position(
+    mode: SuggestionMode, filing: FindingFiling | None, place: Place
+) -> SuggestionPosition:
+    if filing in FIX_FIRST_FILINGS:
+        return "first"
+    return "next" if mode == "queued" and place == "next" else "last"
 
 
 def word_suggestion_added(mode: SuggestionMode, task_id: str) -> str:

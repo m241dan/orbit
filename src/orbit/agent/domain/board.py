@@ -1,6 +1,6 @@
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any, Literal, assert_never
 
 from orbit.agent.domain.endings import INTERRUPTED, gave_up
 from orbit.agent.domain.paging import (
@@ -12,6 +12,7 @@ from orbit.agent.domain.paging import (
 )
 from orbit.agent.domain.records import renumbered
 from orbit.agent.domain.refusals import Refused
+from orbit.agent.domain.suggestions import SuggestionPlacement, SuggestionPosition
 from orbit.agent.domain.task_rows import TaskRow, TaskRows
 from orbit.agent.domain.task_times import requeue_times, retime
 from orbit.agent.domain.tool_arguments import read_optional_text, read_text
@@ -194,41 +195,31 @@ class TaskBoard:
         return state.id
 
     def add_suggestion(
-        self, task: TaskSpec, batch: str, round: int, origin: TaskOrigin = REVIEW_ORIGIN
+        self,
+        task: TaskSpec,
+        batch: str,
+        round: int,
+        placement: SuggestionPlacement,
+        origin: TaskOrigin = REVIEW_ORIGIN,
     ) -> str:
-        state = self._new(task, origin=origin, batch=batch, round=round)
-        self._insert(len(self._tasks), state)
+        """Add ``task`` in ``batch`` and ``round``, a draft or pending by the placement's mode, at
+        its position: first, ahead of the first queued task that isn't a review suggestion
+        (``next``, or at the end), or last; returns its id."""
+        status: TaskStatus = "draft" if placement.mode == "draft" else "pending"
+        state = self._new(task, status=status, origin=origin, batch=batch, round=round)
+        self._insert(self._find_suggestion_index(placement.position), state)
         return state.id
 
-    def add_suggestion_first(
-        self, task: TaskSpec, batch: str, round: int, origin: TaskOrigin = REVIEW_ORIGIN
-    ) -> str:
-        state = self._new(task, origin=origin, batch=batch, round=round)
-        self._insert(0, state)
-        return state.id
-
-    def add_suggestion_draft(
-        self, task: TaskSpec, batch: str, round: int, origin: TaskOrigin = REVIEW_ORIGIN
-    ) -> str:
-        state = self._new(task, status="draft", origin=origin, batch=batch, round=round)
-        self._insert(len(self._tasks), state)
-        return state.id
-
-    def add_suggestion_draft_first(
-        self, task: TaskSpec, batch: str, round: int, origin: TaskOrigin = REVIEW_ORIGIN
-    ) -> str:
-        state = self._new(task, status="draft", origin=origin, batch=batch, round=round)
-        self._insert(0, state)
-        return state.id
-
-    def add_suggestion_next(
-        self, task: TaskSpec, batch: str, round: int, origin: TaskOrigin = REVIEW_ORIGIN
-    ) -> str:
-        """Add ``task`` ahead of the first queued task that isn't a review suggestion, or at the
-        end; returns its id."""
-        state = self._new(task, origin=origin, batch=batch, round=round)
-        self._insert(self._past_queued_suggestions(), state)
-        return state.id
+    def _find_suggestion_index(self, position: SuggestionPosition) -> int:
+        match position:
+            case "first":
+                return 0
+            case "next":
+                return self._past_queued_suggestions()
+            case "last":
+                return len(self._tasks)
+            case _:
+                assert_never(position)
 
     def _past_queued_suggestions(self) -> int:
         return next(

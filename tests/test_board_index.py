@@ -5,9 +5,12 @@ import pytest
 
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.refusals import Refused
+from orbit.agent.domain.suggestions import SuggestionPlacement
 from orbit.protocol import TaskSpec, TaskState
 
 ONE = TaskSpec(prompt="one")
+LAST = SuggestionPlacement("queued", "last")
+FIRST = SuggestionPlacement("queued", "first")
 
 Operation = Callable[[TaskBoard], object]
 
@@ -44,8 +47,8 @@ OPERATIONS: dict[str, Operation] = {
     "add": lambda board: board.add(ONE),
     "add a fix of the first": lambda board: board.add(ONE, fixes=first_id(board)),
     "add first": lambda board: board.add_first(ONE),
-    "add a suggestion": lambda board: board.add_suggestion(ONE, "batch-1", 1),
-    "add a suggestion first": lambda board: board.add_suggestion_first(ONE, "batch-1", 1),
+    "add a suggestion": lambda board: board.add_suggestion(ONE, "batch-1", 1, LAST),
+    "add a suggestion first": lambda board: board.add_suggestion(ONE, "batch-1", 1, FIRST),
     "add a draft": lambda board: board.add_draft(ONE, "planner"),
     "add a triggered task": lambda board: board.add_triggered(ONE, "nightly"),
     "append": lambda board: board.append(board.tasks[1]),

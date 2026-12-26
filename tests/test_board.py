@@ -12,6 +12,7 @@ from orbit.agent.domain.board import (
 )
 from orbit.agent.domain.endings import INTERRUPTED, gave_up
 from orbit.agent.domain.refusals import Refused
+from orbit.agent.domain.suggestions import SuggestionPlacement
 from orbit.protocol import (
     ACTIVE_STATUSES,
     BUSY,
@@ -34,6 +35,10 @@ from tests.task_clocks import NOW
 ONE = TaskSpec(prompt="one")
 TWO = TaskSpec(prompt="two", settings=Settings(model="opus"))
 FIX = TaskSpec(prompt="fix it")
+
+
+LAST = SuggestionPlacement("queued", "last")
+NEXT = SuggestionPlacement("queued", "next")
 
 
 def prompts(board: TaskBoard) -> list[str]:
@@ -488,7 +493,9 @@ def test_tasks_given_up_on_are_not_run_again() -> None:
 
 def test_fixes_inherit_the_origin_batch_and_round_of_what_they_fix() -> None:
     board = TaskBoard()
-    suggestion = board.add_suggestion(TaskSpec(prompt="tidy"), batch="batch-1", round=2)
+    suggestion = board.add_suggestion(
+        TaskSpec(prompt="tidy"), batch="batch-1", round=2, placement=LAST
+    )
     assert board.get(suggestion).origin == REVIEW_ORIGIN
     fix = board.add(FIX, fixes=suggestion)
     state = board.get(fix)
@@ -498,7 +505,7 @@ def test_fixes_inherit_the_origin_batch_and_round_of_what_they_fix() -> None:
 def test_suggestions_take_the_origin_they_are_given() -> None:
     board = TaskBoard()
     suggestion = board.add_suggestion(
-        TaskSpec(prompt="tidy"), batch="batch-1", round=0, origin=SUPER_REVIEW
+        TaskSpec(prompt="tidy"), batch="batch-1", round=0, placement=LAST, origin=SUPER_REVIEW
     )
     assert board.get(suggestion).origin == SUPER_REVIEW
 
@@ -506,35 +513,43 @@ def test_suggestions_take_the_origin_they_are_given() -> None:
 def test_suggestions_join_the_end_of_the_queue() -> None:
     board = TaskBoard()
     first = board.add(ONE)
-    suggestion = board.add_suggestion(TaskSpec(prompt="tidy"), batch="batch-1", round=1)
+    suggestion = board.add_suggestion(
+        TaskSpec(prompt="tidy"), batch="batch-1", round=1, placement=LAST
+    )
     assert [t.id for t in board.tasks] == [first, suggestion]
 
 
-def test_a_suggestion_added_first_runs_next_in_its_batch_from_its_origin() -> None:
+@pytest.mark.parametrize(
+    ("placement", "status", "prompts_after"),
+    [
+        (SuggestionPlacement("draft", "first"), "draft", ["new", "one", "two", "F0"]),
+        (SuggestionPlacement("draft", "last"), "draft", ["one", "two", "F0", "new"]),
+        (SuggestionPlacement("queued", "first"), "pending", ["new", "one", "two", "F0"]),
+        (SuggestionPlacement("queued", "next"), "pending", ["one", "new", "two", "F0"]),
+        (SuggestionPlacement("queued", "last"), "pending", ["one", "two", "F0", "new"]),
+    ],
+)
+def test_a_suggestion_lands_where_its_placement_says_in_its_batch_from_its_origin(
+    placement: SuggestionPlacement, status: TaskStatus, prompts_after: list[str]
+) -> None:
     board = TaskBoard()
-    first = board.add(ONE)
-    fix = board.add_suggestion_first(TaskSpec(prompt="fix"), "batch-2", 1, "merge-pass")
-    assert [t.id for t in board.tasks] == [fix, first]
-    state = board.get(fix)
-    assert (state.origin, state.batch, state.round) == ("merge-pass", "batch-2", 1)
-
-
-def test_a_suggestion_added_as_a_draft_waits_at_the_end_in_its_batch_from_its_origin() -> None:
-    board = TaskBoard()
-    first = board.add(ONE)
-    draft = board.add_suggestion_draft(TaskSpec(prompt="tidy"), "batch-2", 1, "fit-review")
-    assert [t.id for t in board.tasks] == [first, draft]
-    state = board.get(draft)
+    running = board.add(ONE)
+    board.set_status(running, "running", NOW)
+    board.add(TWO)
+    board.add_suggestion(TaskSpec(prompt="F0"), "batch-1", 1, LAST)
+    added = board.add_suggestion(TaskSpec(prompt="new"), "batch-2", 3, placement, "fit-review")
+    assert prompts(board) == prompts_after
+    state = board.get(added)
     assert (state.status, state.origin, state.batch, state.round) == (
-        "draft",
+        status,
         "fit-review",
         "batch-2",
-        1,
+        3,
     )
 
 
 def suggest_next(board: TaskBoard, prompt: str) -> str:
-    return board.add_suggestion_next(TaskSpec(prompt=prompt), "batch-1", 1, "merge-pass")
+    return board.add_suggestion(TaskSpec(prompt=prompt), "batch-1", 1, NEXT, "merge-pass")
 
 
 def test_suggestions_added_next_go_right_after_the_running_task_in_the_order_filed() -> None:
@@ -605,7 +620,7 @@ def test_a_suggestion_added_next_goes_ahead_of_the_first_task_with_a_fix_behind_
     board.set_status(running, "running", NOW)
     board.add(TaskSpec(prompt="plan two"))
     board.add(TaskSpec(prompt="plan three"))
-    board.add_suggestion(TaskSpec(prompt="F1"), "batch-1", 1, "merge-pass")
+    board.add_suggestion(TaskSpec(prompt="F1"), "batch-1", 1, LAST, "merge-pass")
     suggest_next(board, "F2")
     assert prompts(board) == ["one", "F2", "plan two", "plan three", "F1"]
 
@@ -620,7 +635,9 @@ def test_a_suggestion_added_next_with_no_pending_task_goes_at_the_end() -> None:
 
 def test_editing_a_suggestion_keeps_where_it_came_from() -> None:
     board = TaskBoard()
-    suggestion = board.add_suggestion(TaskSpec(prompt="tidy"), batch="batch-1", round=1)
+    suggestion = board.add_suggestion(
+        TaskSpec(prompt="tidy"), batch="batch-1", round=1, placement=LAST
+    )
     board.set_status(suggestion, "error", NOW)
     board.set_attempt(suggestion, 2, 5)
     board.edit(suggestion, TaskSpec(prompt="tidy more"))
@@ -662,7 +679,9 @@ def test_tasks_can_be_removed_unless_they_run() -> None:
 
 def test_removing_a_task_makes_its_fixes_top_level_where_they_were() -> None:
     board = TaskBoard()
-    suggestion = board.add_suggestion(TaskSpec(prompt="tidy"), batch="batch-1", round=2)
+    suggestion = board.add_suggestion(
+        TaskSpec(prompt="tidy"), batch="batch-1", round=2, placement=LAST
+    )
     fix = board.add(FIX, fixes=suggestion)
     board.remove(suggestion)
     state = board.get(fix)
@@ -883,7 +902,7 @@ def test_tasks_added_otherwise_record_no_proposer() -> None:
     board = TaskBoard()
     added = board.add(ONE)
     board.add_first(TWO)
-    board.add_suggestion(FIX, "b1", 1)
+    board.add_suggestion(FIX, "b1", 1, LAST)
     board.add(FIX, fixes=added)
     assert [t.proposed_by for t in board.tasks] == [None] * 4
 

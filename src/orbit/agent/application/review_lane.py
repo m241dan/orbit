@@ -140,9 +140,7 @@ from orbit.agent.domain.roles import Workspace
 from orbit.agent.domain.suggestions import (
     SuggestionPlacement,
     choose_suggestion_placement,
-    find_placement_mode,
     find_suggestion_mode,
-    is_fix_first,
     suggested_task,
     suggestion_refusal,
     word_suggestion_added,
@@ -175,8 +173,6 @@ from orbit.protocol import (
     FindingState,
     Notice,
     ReviewStatus,
-    TaskOrigin,
-    TaskSpec,
     TaskState,
 )
 from orbit.tracing import AttributeKey, Span, SpanEventName, current_span
@@ -623,7 +619,7 @@ class ReviewLane:
             return Reply(refusal, is_error=True)
         filed = self._blocking(batch, suggestion)
         new_id, placed, placement = await self._add(task_id, batch, suggestion, filed)
-        mode = find_placement_mode(placement)
+        mode = placement.mode
         await self._hold(filed, FindingFix(new_id, placed, mode))
         return Reply(word_suggestion_added(mode, new_id))
 
@@ -650,8 +646,9 @@ class ReviewLane:
 
         def add(board: TaskBoard) -> tuple[str, str, SuggestionPlacement]:
             round = self.planner.round_of(batch)
-            placed = self.planner.open_fix_batch(round) if is_fix_first(placement) else batch
-            new_id = _choose_adding(board, placement)(task, placed, round, review.origin)
+            fix_first = placement.position == "first"
+            placed = self.planner.open_fix_batch(round) if fix_first else batch
+            new_id = board.add_suggestion(task, placed, round, placement, review.origin)
             self.planner.added(placed, new_id, title)
             self._file(batch, suggestion.findings, new_id, severity)
             return new_id, placed, placement
@@ -1261,18 +1258,3 @@ class ReviewLane:
         holds = self.holds
         open_batches = self.planner.open_batches
         return holds is not None and any(hold.batch in open_batches for hold in holds.checking)
-
-
-def _choose_adding(
-    board: TaskBoard, placement: SuggestionPlacement
-) -> Callable[[TaskSpec, str, int, TaskOrigin], str]:
-    adding_by_placement: dict[
-        SuggestionPlacement, Callable[[TaskSpec, str, int, TaskOrigin], str]
-    ] = {
-        "draft_first": board.add_suggestion_draft_first,
-        "draft": board.add_suggestion_draft,
-        "first": board.add_suggestion_first,
-        "next": board.add_suggestion_next,
-        "last": board.add_suggestion,
-    }
-    return adding_by_placement[placement]
