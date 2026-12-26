@@ -64,6 +64,18 @@ async def test_reading_files_gives_only_the_named_files_the_copy_changed(copy: C
     assert read == CopyChanges(copy.base, {PROOF: "assert False\n"})
 
 
+async def test_reading_a_directory_of_new_files_gives_none_of_them(copy: Copy) -> None:
+    copy.write(PROOF, "assert False\n")
+    copy.write("spec/bug-regression/deps/a.js", "a\n")
+    copy.write("spec/bug-regression/deps/b/c.js", "c\n")
+
+    read = await copy.checkouts.read_files(
+        copy.path, copy.base, [PROOF, "spec/bug-regression/deps"], 100
+    )
+
+    assert read == CopyChanges(copy.base, {PROOF: "assert False\n"})
+
+
 async def test_reading_no_files_gives_none(copy: Copy) -> None:
     copy.write(OTHER, "other\n")
 

@@ -185,7 +185,10 @@ checkout after the check is never read, its `.git/info/exclude` hides no file, a
 is the agent's too. A changed file that isn't a regular file of the checkout's own, or isn't
 UTF-8 text, fails with `TreeFailed`. `read_files`, which reads a prover's proof, reads the same
 way, but git lists only the paths it's asked for, with `GIT_LITERAL_PATHSPECS` so a name is
-never a pattern, each file's size is found before it's opened, and nothing is read past its byte
+never a pattern, and leaves out of that list any name that is a directory in the checkout (found
+off the event loop without following a symlink or making anything, so a symlink stays a file)
+or isn't a path inside the repository, so git can't walk what's under it and the name comes back
+unchanged; each file's size is found before it's opened, and nothing is read past its byte
 cap in all: past it, it returns the size (`FilesTooLarge`) instead of the files.
 
 The coder's checkout also distrusts the files orbit reads and writes under its `.git`:

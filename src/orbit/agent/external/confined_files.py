@@ -26,6 +26,25 @@ def open_dir(root: Path, parts: Sequence[str]) -> Iterator[int]:
     """A descriptor of the directory ``parts`` names under ``root``, each part made if it's missing
     and opened without following a symlink, all closed once the block ends. Raises
     :class:`NotOwnFile` when a part is a symlink or not a directory."""
+    with _open_dirs(root, parts, _open_child_dir) as directory:
+        yield directory
+
+
+def is_confined_dir(root: Path, relative: Path) -> bool:
+    """Whether ``relative`` under ``root`` is a directory, found without following a symlink or
+    making anything: a symlink, or a missing name or one under a symlink or a file, isn't one."""
+    try:
+        with _open_dirs(root, relative.parent.parts, _open_existing_dir) as directory:
+            status = os.stat(relative.name, dir_fd=directory, follow_symlinks=False)
+    except FileNotFoundError, NotOwnFile:
+        return False
+    return stat.S_ISDIR(status.st_mode)
+
+
+@contextmanager
+def _open_dirs(
+    root: Path, parts: Sequence[str], open_child: Callable[[int, str], int]
+) -> Iterator[int]:
     with ExitStack() as stack:
 
         def enter(descriptor: int) -> int:
@@ -33,7 +52,7 @@ def open_dir(root: Path, parts: Sequence[str]) -> Iterator[int]:
             return descriptor
 
         yield functools.reduce(
-            lambda parent, part: enter(_open_child_dir(parent, part)),
+            lambda parent, part: enter(open_child(parent, part)),
             parts,
             enter(os.open(root, _ROOT)),
         )
@@ -117,6 +136,10 @@ def update_confined(root: Path, relative: Path, update: Callable[[str | None], s
 def _open_child_dir(parent: int, name: str) -> int:
     with contextlib.suppress(FileExistsError):
         os.mkdir(name, dir_fd=parent)
+    return _open_own(parent, name, _DIRECTORY)
+
+
+def _open_existing_dir(parent: int, name: str) -> int:
     return _open_own(parent, name, _DIRECTORY)
 
 

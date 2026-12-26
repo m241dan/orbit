@@ -142,7 +142,9 @@ commit tracks, each saying why and that `place names the project file your rule 
 an attachment whose paths pass is read from the copy, so naming a directory full of untracked
 files is refused before git lists any of them. Of the copy's changed and untracked files, orbit then reads only the
 proof's own, compared through the mirror (`Checkouts.read_files`): git lists only those paths,
-taken literally, each file's size is checked on disk before it's read and none is read past
+taken literally and leaving out any that is a directory in the copy, such as
+`<spec>/bug-regression/node_modules`, which is then refused as not among the copy's new files
+without git listing what's under it; each file's size is checked on disk before it's read and none is read past
 256 KB in all, so other files in the copy, however large, binary or odd, are neither listed nor
 read, and files past the cap are refused with the size wording below without being read whole.
 Git failing to read either, or one of the proof's files that isn't a regular file of the copy's

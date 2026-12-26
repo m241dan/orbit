@@ -5,6 +5,7 @@ import pytest
 
 from orbit.agent.external.confined_files import (
     NotOwnFile,
+    is_confined_dir,
     open_dir,
     read_confined,
     read_text_at,
@@ -152,3 +153,27 @@ def test_an_update_that_makes_nothing_writes_nothing(tmp_path: Path) -> None:
 
     assert seen == [None]
     assert not (tmp_path / FILE).exists()
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("a/deps", True),
+        ("a/file.txt", False),
+        ("a/link", False),
+        ("a/missing", False),
+        ("a/missing/deeper", False),
+        ("a/file.txt/deps", False),
+        ("linked/deps", False),
+    ],
+)
+def test_only_a_real_directory_on_a_path_of_real_directories_is_one(
+    tmp_path: Path, name: str, expected: bool
+) -> None:
+    (tmp_path / "a" / "deps").mkdir(parents=True)
+    (tmp_path / "a" / "file.txt").write_text("x")
+    (tmp_path / "a" / "link").symlink_to(tmp_path / "a" / "deps")
+    (tmp_path / "linked").symlink_to(tmp_path / "a")
+
+    assert is_confined_dir(tmp_path, Path(name)) is expected
+    assert not (tmp_path / "a" / "missing").exists()

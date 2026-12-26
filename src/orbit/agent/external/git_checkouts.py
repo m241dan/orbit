@@ -9,8 +9,10 @@ from pathlib import Path
 from orbit.agent.application.ports import CopyChanges, FilesTooLarge, TreeFailed
 from orbit.agent.domain.coder_tree import word_not_own_file
 from orbit.agent.domain.path_segments import is_path_segment
+from orbit.agent.domain.proving import is_repository_path
 from orbit.agent.external.confined_files import (
     NotOwnFile,
+    is_confined_dir,
     measure_confined,
     open_dir,
     read_confined,
@@ -178,12 +180,13 @@ class GitCheckouts:
         """The files among ``names`` the checkout at ``path`` changed, as :meth:`read_changes`
         tells them, git listing only those paths, each one's size checked before it's read and
         none read past ``max_bytes`` in all, so the work grows with ``names``, not the
-        checkout."""
+        checkout. A name that is a directory, or isn't a path inside the repository, is left out of
+        the listing, so it can match only itself and comes back unchanged."""
         workspace_id, name = self._split_path(path)
         tree = self._build_path(workspace_id, name)
         head = await read_git(tree, "rev-parse", "--verify", "HEAD", env=await pin_config(tree))
         mirror = Path(await self._mirrors(workspace_id).sync())
-        asked = tuple(sorted(set(names)))
+        asked = await asyncio.to_thread(_keep_file_names, tree, sorted(set(names)))
         with _make_index(tree) as index:
             env, start = await _start_reading(
                 tree, head, base, _build_read_env(mirror, tree, index)
@@ -268,6 +271,17 @@ async def _list_changes(
     others = ("ls-files", "--others", "--exclude-standard", "-z", "--", *paths)
     untracked = await read_git(tree, *others, env=env)
     return sorted({name for name in f"{changed}\0{untracked}".split("\0") if name})
+
+
+def _keep_file_names(tree: Path, names: Iterable[str]) -> tuple[str, ...]:
+    return tuple(
+        name for name in names if is_repository_path(name) and not _is_changed_dir(tree, name)
+    )
+
+
+def _is_changed_dir(tree: Path, name: str) -> bool:
+    with _confine_read_errors(tree, name):
+        return is_confined_dir(tree, Path(name))
 
 
 def _read_bounded(

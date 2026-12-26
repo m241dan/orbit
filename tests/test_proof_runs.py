@@ -319,6 +319,16 @@ async def test_a_file_tracked_at_the_reviewed_commit_is_refused_without_reading_
     assert proving.checkouts.asked == []
 
 
+async def test_a_directory_in_the_kinds_folder_is_refused_as_missing_and_runs_nothing() -> None:
+    proving = Proving(ScriptedSteps())
+    deps = "spec/bug-regression/node_modules"
+    proving.checkouts.copy_changes[COPY][f"{deps}/left-pad/index.js"] = "module.exports = 1\n"
+    refused = await proving.confirm(ProofByTest("F2", (TEST_FILE, deps), PYTEST))
+    assert refused == ProofRefused(f"{deps} isn't among your copy's new files.")
+    assert proving.checkouts.made == []
+    assert proving.steps.runs == []
+
+
 async def test_a_workspace_whose_steps_are_refused_refuses_the_proof() -> None:
     proving = Proving(ScriptedSteps(), StepImages())
     assert await proving.confirm() == ProofRefused(word_work_refusal(NOT_A_REPOSITORY))

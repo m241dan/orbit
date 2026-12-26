@@ -1315,13 +1315,114 @@ async def test_reading_files_has_git_list_only_the_names_taken_literally_reading
     files = await checkouts.read_files(str(path), "main", names, 100)
 
     assert files == CopyChanges(git(repo, "rev-parse", "HEAD"), {"old.py": None})
-    assert listed == ["old.py", "spec/x.py"]
+    assert listed == ["old.py"]
+
+
+def write_deps(path: Path, count: int) -> Path:
+    deps = path / "spec" / "bug-regression" / "deps"
+    for index in range(count):
+        (deps / f"pkg{index % 10}").mkdir(parents=True, exist_ok=True)
+        (deps / f"pkg{index % 10}" / f"m{index}.js").write_text(f"{index}\n")
+    return deps
+
+
+async def test_reading_files_leaves_out_a_named_directory_reading_the_file_beside_it(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = Path(await checkouts.make("ws1", "main", "copy-1"))
+    write_deps(path, 5)
+    (path / PROOF_FILE).write_text("assert False\n")
+    listed = spy_on_listings(monkeypatch)
+    names = [PROOF_FILE, "spec/bug-regression/deps"]
+
+    files = await checkouts.read_files(str(path), "main", names, 100)
+
+    assert files == CopyChanges(git(repo, "rev-parse", "HEAD"), {PROOF_FILE: "assert False\n"})
+    assert listed == [PROOF_FILE]
+
+
+async def test_reading_only_a_directory_lists_nothing_as_for_a_name_that_isnt_there(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = Path(await checkouts.make("ws1", "main", "copy-1"))
+    write_deps(path, 500)
+    listings = spy_on_listing_calls(monkeypatch)
+
+    directory = await checkouts.read_files(str(path), "main", ["spec/bug-regression/deps"], 100)
+    absent = await checkouts.read_files(str(path), "main", ["spec/bug-regression/gone"], 100)
+
+    assert directory == absent == CopyChanges(git(repo, "rev-parse", "HEAD"), {})
+    assert listings == [
+        ("diff", "spec/bug-regression/gone"),
+        ("ls-files", "spec/bug-regression/gone"),
+    ]
+    assert not (path / "spec" / "bug-regression" / "gone").exists()
+
+
+@pytest.mark.parametrize(
+    "name", ["spec/bug-regression/deps/", "spec/../spec/bug-regression/deps", "/spec", "./spec"]
+)
+async def test_reading_files_leaves_out_a_name_that_isnt_a_repository_path(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = Path(await checkouts.make("ws1", "main", "copy-1"))
+    write_deps(path, 3)
+    listings = spy_on_listing_calls(monkeypatch)
+
+    files = await checkouts.read_files(str(path), "main", [name], 100)
+
+    assert files == CopyChanges(git(repo, "rev-parse", "HEAD"), {})
+    assert listings == []
+
+
+async def test_reading_a_name_under_a_file_asks_git_for_it_and_finds_nothing(
+    repo: Path, tmp_path: Path
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = Path(await checkouts.make("ws1", "main", "copy-1"))
+    (path / "a.py").write_text("a\n")
+
+    files = await checkouts.read_files(str(path), "main", ["a.py/deps"], 100)
+
+    assert files == CopyChanges(git(repo, "rev-parse", "HEAD"), {})
+
+
+async def test_a_named_file_that_cant_be_looked_at_fails_naming_it_with_the_bare_reason(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = await checkouts.make("ws1", "main", "copy-1")
+
+    def refuse(tree: Path, relative: Path) -> bool:
+        raise deny(tree / relative)
+
+    monkeypatch.setattr(git_checkouts, "is_confined_dir", refuse)
+
+    with pytest.raises(TreeFailed) as failed:
+        await checkouts.read_files(path, "main", ["spec/x.py"], 100)
+    assert str(failed.value) == f"Couldn't read spec/x.py in {path}: {DENIED}"
+
+
+def spy_on_listing_calls(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, ...]]:
+    calls: list[tuple[str, ...]] = []
+
+    async def read_listing(cwd: Path, *args: str, env: Mapping[str, str] | None = None) -> str:
+        if args[0] in ("diff", "ls-files"):
+            calls.append((args[0], *args[args.index("--") + 1 :]))
+        return await read_git(cwd, *args, env=env)
+
+    monkeypatch.setattr(git_checkouts, "read_git", read_listing)
+    return calls
 
 
 @pytest.mark.parametrize(
     ("make", "message"),
     [
         (lambda path: (path / "x").symlink_to("/etc/hostname"), "isn't a regular file"),
+        (lambda path: (path / "x").symlink_to(path / ".git"), "isn't a regular file"),
         (lambda path: (path / "x").write_bytes(b"\xff\xfe"), "Couldn't read"),
     ],
 )
