@@ -24,7 +24,7 @@ Built in, every one but the `lessons-writer` with web access:
 
 | Role | Tools | Verified | Default model / workspace | Skills |
 |---|---|---|---|---|
-| `coder` | `get_task`, `complete_task`, `run_check`, `report_progress`, `give_up`, `needs_habitat`, `send_to_peer`, `check_peer`, `request_contract_change` | yes | default / `shell` | `code-style`, `security` |
+| `coder` | `get_task`, `complete_task`, `run_check`, `check_my_work`, `report_progress`, `give_up`, `needs_habitat`, `send_to_peer`, `check_peer`, `request_contract_change` | yes | default / `shell` | `code-style`, `security` |
 | `reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `suggest_task`, `dismiss_finding` | no | default / `read` | `code-style`, `security`, `review-fit`, `review-bugs`, `review-tests`, `review-logic`, `review-security`, `review-performance`, `review-style`, `review-drift`, `review-scaling` |
 | `planner` | `propose_task`, `propose_paired_task`, `revise_contract`, `report_progress`, `save_report`, `list_reports`, `read_report`, `list_tasks`, `read_task` | no | default / `read` | `code-style` |
 | `experimenter` | `report_progress`, `save_report`, `list_reports`, `read_report` | no | `sonnet` / `shell` | none |

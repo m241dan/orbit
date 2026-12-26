@@ -6,6 +6,7 @@ from orbit.protocol import AgentContainer, Event, ToolCallStarted, TurnStarted
 GET_TASK = "get_task"
 COMPLETE_TASK = "complete_task"
 RUN_CHECK = "run_check"
+CHECK_MY_WORK = "check_my_work"
 REPORT_PROGRESS = "report_progress"
 GIVE_UP = "give_up"
 SUGGEST_TASK = "suggest_task"
@@ -41,6 +42,7 @@ ORBIT_TOOLS = (
     GET_TASK,
     COMPLETE_TASK,
     RUN_CHECK,
+    CHECK_MY_WORK,
     REPORT_PROGRESS,
     GIVE_UP,
     SUGGEST_TASK,

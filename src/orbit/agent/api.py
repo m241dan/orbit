@@ -198,7 +198,11 @@ from orbit.agent.external.user_config import (
     read_storage,
     read_user_config,
 )
-from orbit.agent.external.workspace import list_changed_paths, write_workspace_tree
+from orbit.agent.external.workspace import (
+    list_changed_paths,
+    read_tree_bundle,
+    write_workspace_tree,
+)
 from orbit.agent.external.workspace_lock import WorkspaceLock
 from orbit.agent.external.workspace_purge import forget_workspace
 
@@ -406,6 +410,7 @@ __all__ = [
     "read_remotes",
     "read_server",
     "read_storage",
+    "read_tree_bundle",
     "read_user_config",
     "renew_server",
     "resolve_config_dir",

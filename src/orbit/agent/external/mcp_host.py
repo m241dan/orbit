@@ -34,6 +34,7 @@ from orbit.agent.domain.egress import (
 from orbit.agent.domain.mcp_proxy import ProxiedTool, is_proxied
 from orbit.agent.domain.reviews import FINDING_KINDS_IN_WORDS
 from orbit.agent.domain.tools import (
+    CHECK_MY_WORK,
     CHECK_PEER,
     COMPLETE_TASK,
     CONSULT,
@@ -257,6 +258,13 @@ def build_server(handler: CallHandler, lister: ToolLister = list_every_tool) -> 
         every check verification would run now, in order, stopping at the first failure, as one
         run."""
         return await call(ctx, RUN_CHECK, {} if step is None else {"step": step})
+
+    @server.tool(structured_output=False)
+    async def check_my_work(ctx: Context) -> str:
+        """Get what to check your work against before the final run_check: the project's
+        lessons, and the docs concepts covering files you changed that your change left as they
+        were. It changes nothing."""
+        return await call(ctx, CHECK_MY_WORK, {})
 
     @server.tool(structured_output=False)
     async def report_progress(note: str, ctx: Context) -> str:

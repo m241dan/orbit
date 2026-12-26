@@ -186,6 +186,7 @@ def test_built_in_roles_cover_coding_reviewing_and_planning() -> None:
         "get_task",
         "complete_task",
         "run_check",
+        "check_my_work",
         "report_progress",
         "give_up",
         "needs_habitat",

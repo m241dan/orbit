@@ -13,7 +13,8 @@ covers:
 The built-in `lessons-writer` role turns what reviewers keep finding into the project's
 **lessons**: the short list of questions in its `lessons` skill, `.orbit/skills/lessons/SKILL.md`,
 which every agent on the project's code is given, and which planners and coders settle before
-writing tests and check their diffs against. Its instructions are orbit's own
+writing tests and check their diffs against. Coders also read them in `check_my_work`'s reply,
+before their final check run (see [Checking its own work](../tasks/agents.md#checking-its-own-work)). Its instructions are orbit's own
 `instructions/lessons-writer.md`.
 
 It works in the `review` lane on a read-only `snapshot`, with `shell` so it can run `git log`

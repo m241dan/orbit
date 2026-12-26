@@ -61,6 +61,7 @@ orbit = [
   "get_task",
   "complete_task",
   "run_check",
+  "check_my_work",
   "report_progress",
   "give_up",
   "needs_habitat",

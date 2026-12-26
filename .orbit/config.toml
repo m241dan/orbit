@@ -330,7 +330,7 @@ check_tmp_mb = 512
 # What its agents may use: orbit's tools, their workspace, the web and MCP servers.
 # [roles.coder.tools]
 # The orbit tools its agents may call.
-# orbit: 9 of orbit's own; orbit config show roles.coder.tools.orbit lists them
+# orbit: 10 of orbit's own; orbit config show roles.coder.tools.orbit lists them
 # What its agents may do in their workspace: "none", "read", "write" or "shell".
 # workspace = "shell"
 # Whether its agents may search and fetch the web.

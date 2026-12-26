@@ -104,6 +104,11 @@ ChangedPaths = Callable[[str, str, str], Awaitable[ListedPaths]]
 """The repository-relative paths that differ between two trees :data:`WriteTree` wrote of the
 working tree in a directory, given the directory, then the tree before and after."""
 
+ReadBundle = Callable[[str, str], Awaitable[Mapping[str, str]]]
+"""The texts of the docs bundle's files in a tree :data:`WriteTree` wrote of the working tree in a
+directory, by repository-relative path, given the directory, then the tree. Raises
+:class:`TreeFailed` when git can't list or read them."""
+
 
 @dataclass(frozen=True)
 class ProposalTaken:

@@ -75,6 +75,7 @@ BUILT_IN_FIELDS: dict[str, dict[str, Any]] = {
                 "get_task",
                 "complete_task",
                 "run_check",
+                "check_my_work",
                 "report_progress",
                 "give_up",
                 "needs_habitat",
@@ -907,7 +908,7 @@ CODER_STEPS_IN_ORDER = (
     " things, decide what happens on refusal, on failure partway, on cancel, on restart, and on a"
     " second call at once.",
     "Write the tests first",
-    "Go through the project's `lessons` skill question by question",
+    "Call `check_my_work`, and go through the lessons and the concepts it returns",
     "When you have `run_check`, run single checks with it while you work",
 )
 
@@ -942,6 +943,7 @@ def test_the_coder_searches_for_users_decides_the_layer_and_turns_answers_into_t
 
 CODER_CHECKS_ITS_OWN_WORK = (
     "Reread the whole diff.",
+    "Call `check_my_work`, and go through the lessons and the concepts it returns.",
     "Break each behaviour the task's Done names, in the code, watch a test fail, then put the"
     " code back.",
     "orbit reuses those passes only when no other tool call comes between them and"

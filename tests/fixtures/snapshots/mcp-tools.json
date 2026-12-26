@@ -1,5 +1,14 @@
 [
   {
+    "description": "Get what to check your work against before the final run_check: the project's\nlessons, and the docs concepts covering files you changed that your change left as they\nwere. It changes nothing.",
+    "input_schema": {
+      "properties": {},
+      "title": "check_my_workArguments",
+      "type": "object"
+    },
+    "name": "check_my_work"
+  },
+  {
     "description": "Read the messages the other side of your pair sent your task, oldest first, each with when it was sent; each is read once. It returns at once, with none if none wait.",
     "input_schema": {
       "properties": {},

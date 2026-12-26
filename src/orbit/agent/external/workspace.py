@@ -1,10 +1,13 @@
 import asyncio
 import shutil
 import tempfile
+from collections.abc import Mapping
 from pathlib import Path
 
+from orbit.agent.domain.knowledge import is_bundle_file
 from orbit.agent.domain.trees import GitFailed, ListedPaths, WrittenTree
 from orbit.agent.external.git import GitUnavailable, git
+from orbit.agent.external.git_tree import GitCoderTree
 
 
 async def write_workspace_tree(root: Path | str) -> WrittenTree:
@@ -49,6 +52,12 @@ async def list_changed_paths(root: Path | str, before: str, after: str) -> Liste
     if not listed.ok:
         return GitFailed()
     return [path for path in listed.output.decode(errors="replace").split("\0") if path]
+
+
+async def read_tree_bundle(root: Path | str, tree: str) -> Mapping[str, str]:
+    files = GitCoderTree(str(root))
+    tracked = await files.tracked_files(tree)
+    return await files.read_files(tree, [path for path in tracked if is_bundle_file(path)])
 
 
 def _copy_index_and_its_mtime(source: Path, target: Path) -> bool:

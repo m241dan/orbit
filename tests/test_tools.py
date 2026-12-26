@@ -19,6 +19,7 @@ def test_orbit_tools_are_the_twenty_eight_in_order() -> None:
         "get_task",
         "complete_task",
         "run_check",
+        "check_my_work",
         "report_progress",
         "give_up",
         "suggest_task",
@@ -66,6 +67,7 @@ def test_an_orbit_tool_grant_gives_the_roles_tools_and_withholds_orbits_others()
     assert grant.granted == ("complete_task", "get_task")
     assert grant.withheld == (
         "run_check",
+        "check_my_work",
         "report_progress",
         "give_up",
         "suggest_task",

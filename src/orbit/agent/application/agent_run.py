@@ -33,6 +33,7 @@ from orbit.agent.domain.agent_task import (
     AgentTask,
     CallAccepted,
     CallRefused,
+    choose_self_check,
     choose_task_end,
     read_give_up_reason,
     visible_steps,
@@ -83,6 +84,13 @@ from orbit.agent.domain.mounts import find_contract_binds
 from orbit.agent.domain.refusals import ArgumentsRefused, Refused
 from orbit.agent.domain.reviews import read_finding_report
 from orbit.agent.domain.roles import Role
+from orbit.agent.domain.self_check import (
+    NO_LISTING,
+    TaskWork,
+    WorkUnlisted,
+    find_lessons,
+    word_self_check,
+)
 from orbit.agent.domain.step_images import (
     StepImage,
     StepsRefused,
@@ -90,6 +98,7 @@ from orbit.agent.domain.step_images import (
     find_environment,
 )
 from orbit.agent.domain.tools import (
+    CHECK_MY_WORK,
     COMPLETE_TASK,
     DISMISS_FINDING,
     GET_TASK,
@@ -218,7 +227,9 @@ class AgentRun:
         state = self._board.get(task_id)
         self._role: Role | None = desk.agents.roles.get(state.task.role)
         granted = () if self._role is None else self._role.granted_tools
-        self._work = AgentTask(state.task, desk.agents.limits, choose_task_end(granted))
+        self._work = AgentTask(
+            state.task, desk.agents.limits, choose_task_end(granted), choose_self_check(granted)
+        )
         self._tab = trigger_tab(desk.agents.triggers, state.origin, state.task.role)
         self._stream_task: asyncio.Task[None] | None = None
         self._inbox: asyncio.Queue[_Claim | _Proposed | _Exit | Wake] = asyncio.Queue()
@@ -236,6 +247,7 @@ class AgentRun:
             GET_TASK: self._get_task,
             COMPLETE_TASK: self._complete_task,
             RUN_CHECK: self._run_check,
+            CHECK_MY_WORK: self._check_my_work,
             REPORT_PROGRESS: self._report_progress,
             GIVE_UP: self._give_up,
             SUGGEST_TASK: self._suggest_task,
@@ -261,7 +273,8 @@ class AgentRun:
 
     def replace_prompt(self, prompt: str) -> None:
         task = self._work.task.model_copy(update={"prompt": prompt})
-        self._work = AgentTask(task, self._work.limits, self._work.end)
+        finish = self._work.finish
+        self._work = AgentTask(task, self._work.limits, finish.end, finish.self_check)
 
     async def run(
         self,
@@ -567,6 +580,15 @@ class AgentRun:
         if asks_pass:
             return await self._answer_pass(ticket)
         return await self._checked(steps[step_name], ticket)
+
+    async def _check_my_work(self, arguments: dict[str, Any]) -> Reply:
+        lessons = find_lessons(self._desk.agents.skill_library)
+        return Reply(word_self_check(lessons, await self._list_work()))
+
+    async def _list_work(self) -> TaskWork:
+        if self._verifier is None:
+            return WorkUnlisted(NO_LISTING)
+        return await self._verifier.list_work(self._root, self._tree_at_start)
 
     def _find_check_refusal(
         self, step_name: str | None, steps: dict[str, VerificationStep]

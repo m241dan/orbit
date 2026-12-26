@@ -885,6 +885,7 @@ ORBIT_ALLOWED = ("mcp__orbit__get_task", "mcp__orbit__complete_task")
 
 ORBIT_DENIED = (
     "mcp__orbit__run_check",
+    "mcp__orbit__check_my_work",
     "mcp__orbit__report_progress",
     "mcp__orbit__give_up",
     "mcp__orbit__suggest_task",

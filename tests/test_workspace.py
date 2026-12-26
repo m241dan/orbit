@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from orbit.agent.application.ports import TreeFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verification, Verifier
 from orbit.agent.domain.board import TaskBoard
@@ -13,7 +14,11 @@ from orbit.agent.domain.trees import GitFailed
 from orbit.agent.external import workspace
 from orbit.agent.external.git import GitResult
 from orbit.agent.external.git import git as run_git
-from orbit.agent.external.workspace import list_changed_paths, write_workspace_tree
+from orbit.agent.external.workspace import (
+    list_changed_paths,
+    read_tree_bundle,
+    write_workspace_tree,
+)
 from orbit.protocol import Event, TaskSpec, VerificationSkipped
 from tests.agent_fakes import STEP, Steps
 from tests.git_repo import commit_file, git, init_repo
@@ -269,3 +274,23 @@ async def test_without_git_the_changed_paths_say_git_failed(
     assert isinstance(tree, str)
     monkeypatch.setenv("PATH", "")
     assert await list_changed_paths(staged, tree, tree) == GitFailed()
+
+
+async def test_the_bundle_is_read_from_the_written_tree_including_unstaged_files(
+    staged: Path,
+) -> None:
+    (staged / "docs" / "area").mkdir(parents=True)
+    (staged / "docs" / "index.md").write_text("# Docs\n")
+    (staged / "docs" / "area" / "x.md").write_text("# X\n")
+    (staged / "docs" / "notes.txt").write_text("not the bundle\n")
+    tree = await write_workspace_tree(staged)
+    assert isinstance(tree, str)
+    assert await read_tree_bundle(staged, tree) == {
+        "docs/area/x.md": "# X",
+        "docs/index.md": "# Docs",
+    }
+
+
+async def test_reading_the_bundle_of_a_tree_git_lacks_fails(staged: Path) -> None:
+    with pytest.raises(TreeFailed, match="git ls-tree failed"):
+        await read_tree_bundle(staged, "0" * 40)

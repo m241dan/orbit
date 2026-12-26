@@ -1,3 +1,4 @@
+import asyncio
 import time
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 from contextlib import AbstractAsyncContextManager
@@ -11,8 +12,10 @@ from orbit.agent.application.ports import (
     ChangedPaths,
     CoderTree,
     Publish,
+    ReadBundle,
     RunStep,
     StepRunner,
+    TreeFailed,
     WriteTree,
 )
 from orbit.agent.application.tasks import Tasks
@@ -26,6 +29,13 @@ from orbit.agent.domain.check_reuse import (
     word_reuse,
 )
 from orbit.agent.domain.habitat_waits import MissingTool, find_missing_program
+from orbit.agent.domain.self_check import (
+    NO_LISTING,
+    TaskWork,
+    WorkUnlisted,
+    compare_trees,
+    list_task_work,
+)
 from orbit.agent.domain.step_images import StepImage
 from orbit.agent.domain.trees import NotTaken, PathsChanged, Tree
 from orbit.agent.domain.verification import (
@@ -63,6 +73,7 @@ from orbit.protocol import (
     VerificationResult,
     VerificationSkipped,
     VerificationStarted,
+    has_bundle,
 )
 from orbit.tracing import (
     AttributeKey,
@@ -269,6 +280,7 @@ class Verification:
     write_tree: WriteTree | None = None
     fallback_fixes: int = MAX_FALLBACK_FIXES
     changed_paths: ChangedPaths | None = None
+    read_bundle: ReadBundle | None = None
 
 
 class Verifier:
@@ -462,6 +474,25 @@ class Verifier:
         if changed_paths is None or comparable is None or not is_picking_by_changes(configured):
             return NotTaken()
         return await changed_paths(root, *comparable)
+
+    async def list_work(self, root: str, start: Tree) -> TaskWork:
+        """The docs bundle in the working tree at ``root`` and the paths changed in it since the
+        tree ``start``, or why git couldn't give them."""
+        compared = compare_trees(start, await self.write_tree(root))
+        if isinstance(compared, WorkUnlisted):
+            return compared
+        return await self._list_compared(root, *compared)
+
+    async def _list_compared(self, root: str, start: str, now: str) -> TaskWork:
+        read_bundle, changed_paths = self.verification.read_bundle, self.verification.changed_paths
+        if read_bundle is None or changed_paths is None:
+            return WorkUnlisted(NO_LISTING)
+        try:
+            texts = await read_bundle(root, now)
+        except TreeFailed as exc:
+            return WorkUnlisted(str(exc))
+        changed = await changed_paths(root, start, now) if has_bundle(texts) else ()
+        return await asyncio.to_thread(list_task_work, texts, changed)
 
     async def run_one(
         self,

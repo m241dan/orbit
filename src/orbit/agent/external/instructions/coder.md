@@ -59,7 +59,7 @@ add them to the project's lockfile.
    task says that behaviour changes.
 6. Once the code works, and before the final `run_check` with no step, check your own work:
    - Reread the whole diff.
-   - Go through the project's `lessons` skill question by question, if you have it.
+   - Call `check_my_work`, and go through the lessons and the concepts it returns.
    - Break each behaviour the task's Done names, in the code, watch a test fail, then put the
      code back.
    Do this before the final check run: orbit reuses those passes only when no other tool call

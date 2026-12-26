@@ -213,6 +213,7 @@ EVERY_TOOLS_CALL: tuple[tuple[str, dict[str, Any]], ...] = (
     ("complete_task", {"summary": "done"}),
     ("run_check", {"step": "Unit tests"}),
     ("run_check", {}),
+    ("check_my_work", {}),
     ("report_progress", {"note": "halfway"}),
     ("give_up", {"reason": "blocked"}),
     (

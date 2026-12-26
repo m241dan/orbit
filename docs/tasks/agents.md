@@ -5,6 +5,7 @@ description: The fresh agent each task gets, the calls it makes to orbit from ge
 covers:
   - src/orbit/agent/domain/agent_task.py
   - src/orbit/agent/application/agent_run.py
+  - src/orbit/agent/domain/self_check.py
 ---
 
 # How an agent runs a task
@@ -43,6 +44,32 @@ to the work being verified. Verification then reuses them, showing each such ste
 [Reused steps](../verification/steps.md#reused-steps)). A fix reply to such an agent asks it to
 run the failed step with `run_check` once it's fixed it, then `run_check` with no step, then
 `complete_task` again.
+
+## Checking its own work
+
+An agent granted `check_my_work` (the coder is) can call it, with no arguments, for what to check
+its diff against before its final check run. It changes nothing, and isn't one of `run_check`'s
+runs. Its reply has up to two parts, in this order:
+
+1. `The project's lessons; go through each against your diff:`, then the body of the project's
+   `lessons` skill without its front matter (see [The lessons writer](../reviews/lessons.md)).
+   It's left out when the project has no `lessons` skill.
+2. `Concepts covering files you changed that your change leaves as they were; check each is still
+   true, and update it if not:`, then one `- docs/x.md (Title)` line per concept, by path: the
+   concepts whose `covers` match a path the task's work changed since its run started, less those
+   the work changed itself. Orbit compares the tree it writes of the work now with the one it took
+   at the start, as `run_check` does to pick steps, and reads the bundle's front matter from git at
+   that tree, as [knowledge reviews](../reviews/knowledge-reviews.md) do at their commit; an
+   unreadable concept is left out. With none, the part reads `No concept covers a file you changed
+   without being changed too.` It's left out when the task's tree has no `docs/index.md`. When git
+   can't give the changed files or the bundle, it reads `Orbit couldn't list your changes: <why>`,
+   and the lessons are still given.
+
+With neither part, it replies `This project has no lessons skill and no docs bundle; reread your
+whole diff against the task's Done.` A role without the tool is refused (`Your role (reviewer)
+can't use check_my_work.`). When such an agent may run checks, `get_task`'s reply ends the
+`run_check` sentences with `Before that last run_check, call check_my_work and go through what it
+returns.`; every other agent's brief is as above.
 
 ## Edge cases
 

@@ -5,7 +5,7 @@ from typing import Any, Literal, assert_never
 from orbit.agent.domain.habitat_proposals import ProposalLanded, ProposalLandedUnsaved
 from orbit.agent.domain.peer_mail import Pairing, word_pair_brief
 from orbit.agent.domain.tool_arguments import read_text
-from orbit.agent.domain.tools import COMPLETE_TASK, PROPOSE_HABITAT
+from orbit.agent.domain.tools import CHECK_MY_WORK, COMPLETE_TASK, PROPOSE_HABITAT
 from orbit.agent.domain.verification import (
     VerificationStep,
     fix_prompt,
@@ -27,6 +27,8 @@ Phase = Literal[
 ]
 
 TaskEnd = Literal["claim", "proposal"]
+
+SelfCheck = Literal["offered", "withheld"]
 
 ExitOutcome = Literal["verify", "crashed", "unfetched", "settled", "unproposed"]
 
@@ -113,9 +115,27 @@ _FINISHING: dict[TaskEnd, str] = {
 }
 
 
+SELF_CHECK_SENTENCE = (
+    " Before that last run_check, call check_my_work and go through what it returns."
+)
+
+
+@dataclass(frozen=True)
+class TaskFinish:
+    end: TaskEnd = "claim"
+    self_check: SelfCheck = "withheld"
+
+
+CLAIM_WITHOUT_SELF_CHECK = TaskFinish()
+
+
 def choose_task_end(tools: Collection[str]) -> TaskEnd:
     proposes = PROPOSE_HABITAT in tools and COMPLETE_TASK not in tools
     return "proposal" if proposes else "claim"
+
+
+def choose_self_check(tools: Collection[str]) -> SelfCheck:
+    return "offered" if CHECK_MY_WORK in tools else "withheld"
 
 
 def task_brief(
@@ -123,11 +143,11 @@ def task_brief(
     steps: Sequence[str] = (),
     max_checks: int = 0,
     pairing: Pairing | None = None,
-    end: TaskEnd = "claim",
+    finish: TaskFinish = CLAIM_WITHOUT_SELF_CHECK,
 ) -> str:
     brief = (
-        f"{task.prompt}\n\n{_FINISHING[end]} If you can't do the task, call give_up with the"
-        " reason."
+        f"{task.prompt}\n\n{_FINISHING[finish.end]} If you can't do the task, call give_up with"
+        " the reason."
     )
     if steps:
         brief += f"\n\nOrbit verifies your work with these checks, in order: {step_list(steps)}."
@@ -138,14 +158,23 @@ def task_brief(
                 " with no step: it runs every check verification would run, in order, as one run,"
                 " and orbit then counts those passes and doesn't run those checks again."
             )
+            if finish.self_check == "offered":
+                brief += SELF_CHECK_SENTENCE
     if pairing is not None:
         brief += f"\n\n{word_pair_brief(pairing.contract, pairing.side)}"
     return brief
 
 
 class AgentTask:
-    def __init__(self, task: TaskSpec, limits: Limits, end: TaskEnd = "claim") -> None:
+    def __init__(
+        self,
+        task: TaskSpec,
+        limits: Limits,
+        end: TaskEnd = "claim",
+        self_check: SelfCheck = "withheld",
+    ) -> None:
         self.task = task
+        self.finish = TaskFinish(end, self_check)
         self.end = end
         self.limits = limits
         self.phase: Phase = "assigned"
@@ -161,7 +190,7 @@ class AgentTask:
         if self.phase == "assigned":
             self.phase = "working"
         max_checks = self.limits.max_checks if can_check else 0
-        return task_brief(self.task, steps, max_checks, pairing, self.end)
+        return task_brief(self.task, steps, max_checks, pairing, self.finish)
 
     def claim_done(self, summary: str) -> Claim:
         if self.phase != "working":

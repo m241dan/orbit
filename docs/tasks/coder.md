@@ -28,8 +28,9 @@ instructions, `coder.md`, hold a numbered "How to work" list; the calls it makes
 5. **Writes the tests first** and watches them fail for the right reason, then makes them pass.
    Where a test and the code disagree, the prompt decides; where the prompt is silent, the
    existing behaviour wins.
-6. **Checks its own work** once the code works: rereads the whole diff, goes through the
-   project's `lessons` skill question by question when it has one, and breaks each behaviour the
+6. **Checks its own work** once the code works: rereads the whole diff, calls `check_my_work`
+   and goes through the lessons and the concepts it returns (see
+   [Checking its own work](agents.md#checking-its-own-work)), and breaks each behaviour the
    task's Done names to watch a test fail before putting the code back. This comes before the
    final check run, never after it, because orbit reuses that run's passes only when no other
    tool call comes between them and `complete_task`.

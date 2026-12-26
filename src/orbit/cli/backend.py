@@ -92,6 +92,7 @@ from orbit.agent.api import (
     read_origin_url,
     read_planner_depths,
     read_storage,
+    read_tree_bundle,
     top_level,
     word_no_runner,
     write_workspace_tree,
@@ -395,6 +396,7 @@ def _verification(config: OrbitConfig, spawner: Spawner) -> Verification:
         write_workspace_tree,
         config.fallback_fixes,
         list_changed_paths,
+        read_tree_bundle,
     )
 
 

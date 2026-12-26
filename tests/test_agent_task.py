@@ -13,7 +13,10 @@ from orbit.agent.domain.agent_task import (
     ExitOutcome,
     Limits,
     Phase,
+    SelfCheck,
     TaskEnd,
+    TaskFinish,
+    choose_self_check,
     choose_task_end,
     task_brief,
     visible_steps,
@@ -91,6 +94,44 @@ def test_the_brief_asks_for_no_ordered_checks_when_the_agent_may_not_run_them() 
 def test_the_brief_asks_for_no_ordered_checks_without_steps() -> None:
     brief = task_brief(TaskSpec(prompt="Add a flag."), (), max_checks=7)
     assert REUSE_SENTENCE not in brief
+
+
+SELF_CHECK_SENTENCE = (
+    " Before that last run_check, call check_my_work and go through what it returns."
+)
+
+OFFERED = TaskFinish(self_check="offered")
+
+
+def test_the_brief_of_an_agent_with_check_my_work_asks_for_it_before_the_last_run() -> None:
+    brief = task_brief(TaskSpec(prompt="Add a flag."), ("Ruff lint",), 7, None, OFFERED)
+    assert brief.endswith(f"you have 7 runs in all.{REUSE_SENTENCE}{SELF_CHECK_SENTENCE}")
+
+
+@pytest.mark.parametrize(("steps", "max_checks"), [(("Ruff lint",), 0), ((), 7)])
+def test_the_brief_asks_for_check_my_work_only_with_checks_to_run(
+    steps: tuple[str, ...], max_checks: int
+) -> None:
+    brief = task_brief(TaskSpec(prompt="Add a flag."), steps, max_checks, None, OFFERED)
+    assert "check_my_work" not in brief
+
+
+def test_an_agent_task_offered_the_self_check_asks_for_it_in_its_brief() -> None:
+    agent_task = AgentTask(TaskSpec(prompt="Add a flag."), Limits(max_checks=7), "claim", "offered")
+    assert agent_task.get_task(("Ruff lint",), can_check=True).endswith(SELF_CHECK_SENTENCE)
+
+
+@pytest.mark.parametrize(
+    ("tools", "self_check"),
+    [
+        (("get_task", "run_check", "check_my_work"), "offered"),
+        (("get_task", "run_check"), "withheld"),
+    ],
+)
+def test_only_an_agent_granted_check_my_work_is_offered_the_self_check(
+    tools: tuple[str, ...], self_check: SelfCheck
+) -> None:
+    assert choose_self_check(tools) == self_check
 
 
 def test_an_agent_without_run_check_is_told_the_checks_but_not_to_run_them() -> None:
