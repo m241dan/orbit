@@ -275,6 +275,21 @@ def choose_conversation_binds(
     return _bind_paths(conversation_root, find_state_layout(runtime).conversations, container_home)
 
 
+def choose_turn_binds(
+    place_binds: Sequence[BindMount],
+    identity_root: str,
+    runtime: str,
+    conversation_root: str | None,
+) -> tuple[BindMount, ...]:
+    logins = choose_state_binds(identity_root, runtime, AGENT_HOME)
+    conversations = (
+        ()
+        if conversation_root is None
+        else choose_conversation_binds(conversation_root, runtime, AGENT_HOME)
+    )
+    return (*place_binds, *logins, *conversations)
+
+
 def _bind_paths(
     root: str, paths: Sequence[StatePath], container_home: str
 ) -> tuple[BindMount, ...]:

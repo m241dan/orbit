@@ -89,6 +89,11 @@ workspace's, role's and runtime's folder, writable:
 
 A runtime orbit doesn't know gets neither.
 
+`choose_turn_binds(place_binds, identity_root, runtime, conversation_root)` combines them for a
+turn, in this order: the place's binds, then the login binds, then, unless `conversation_root` is
+`None` for a role that drops its conversations, the conversation binds. Both the turn's container
+and the real-Podman separation tests build their binds through it.
+
 Kiro's `~/.local/share/kiro-cli` is never bound whole: besides its database it holds a `node`
 executable and packages Kiro runs, which a turn could change for the next to run ([Spike
 S4](../plans/00071-spike-s4-state-ownership-disk.md)). Kiro reads its database only from that

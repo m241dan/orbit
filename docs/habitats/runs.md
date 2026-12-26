@@ -34,7 +34,8 @@ one turn, from its agent's launch until its process exits; a conversation has on
    `choose_state_binds` binds it under the container's home, `/home/orbit-agent`
    (`AGENT_HOME`). For a conversational role, `IdentityStates.prepare_conversations` readies its
    folder for the workspace, role and runtime, and `choose_conversation_binds` binds it there
-   too; a task role's conversation stays in its container. Both are as
+   too; a task role's conversation stays in its container. `choose_turn_binds` puts the place's
+   binds, the login's and the conversations' together in that order. All are as
    [An identity's runtime state](identity.md) says.
 3. **The gateway.** The desk asks the runtime for the workspace's gateway URL before every
    contained run, so a gateway that went away is started or reconnected, while a ready one,

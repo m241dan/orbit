@@ -12,8 +12,7 @@ from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.mounts import (
     AGENT_HOME,
     AGENT_IDENTITY,
-    choose_conversation_binds,
-    choose_state_binds,
+    choose_turn_binds,
     find_conversation_keeping,
     find_conversation_root,
     find_state_layout,
@@ -276,18 +275,25 @@ async def test_a_checks_in_memory_tmp_is_a_tmpfs_of_its_size_that_runs_scripts(
     assert b"No space left on device" in filled
 
 
+UNSHARED_BUILD_LABEL = "orbit.test.scratch"
+
+
+def write_agent_dockerfile(scratch_dir: Path) -> Path:
+    context = scratch_dir / "agent-image"
+    context.mkdir()
+    (context / "Dockerfile").write_text(
+        f"FROM {IMAGE}\nLABEL {UNSHARED_BUILD_LABEL}={scratch_dir.name}\n"
+        "RUN useradd --create-home --uid 1000 orbit-agent\n"
+    )
+    return context
+
+
 @pytest.fixture
 async def agent_image(
     runner: PodmanRunner, test_podman: PodmanRun, scratch_dir: Path
 ) -> AsyncIterator[str]:
-    """The image, labelled with the test's own scratch folder so that no other test's build shares
-    it, is removed when the test ends."""
-    context = scratch_dir / "agent-image"
-    context.mkdir()
-    (context / "Dockerfile").write_text(
-        f"FROM {IMAGE}\nLABEL orbit.test.scratch={scratch_dir.name}\n"
-        "RUN useradd --create-home --uid 1000 orbit-agent\n"
-    )
+    """The image is removed when the test ends."""
+    context = write_agent_dockerfile(scratch_dir)
     spec = BuildSpec(str(context), "Dockerfile", None, {TEST_LABEL: test_podman.run_id})
     image_id = await runner.build(spec, ignore_awaited)
     try:
@@ -316,10 +322,7 @@ def make_state_binds(root: Path, runtime: str) -> tuple[BindMount, ...]:
     conversations = find_conversations(root, runtime)
     for path in layout.conversations:
         (conversations / path.source).mkdir(parents=True)
-    return (
-        *choose_state_binds(str(root), runtime, AGENT_HOME),
-        *choose_conversation_binds(str(conversations), runtime, AGENT_HOME),
-    )
+    return choose_turn_binds((), str(root), runtime, str(conversations))
 
 
 def make_mapped_spec(
@@ -497,17 +500,18 @@ class RoleTurn:
 
 
 async def prepare_role_binds(scratch: Path, turn: RoleTurn) -> tuple[BindMount, ...]:
-    """The binds ``turn`` gets, as ``enter_turn_container`` combines them: the login binds, then
-    the conversation binds when the role keeps its conversations."""
     homes = IdentityHomes(scratch / "state", scratch / "own-home")
     root = await homes.prepare(AGENT_IDENTITY, turn.runtime)
-    logins = choose_state_binds(root, turn.runtime, AGENT_HOME)
+    folder = await prepare_kept_conversations(homes, turn)
+    return choose_turn_binds((), root, turn.runtime, folder)
+
+
+async def prepare_kept_conversations(homes: IdentityHomes, turn: RoleTurn) -> str | None:
     if find_conversation_keeping(ROLES[turn.role]) == "dropped":
-        return logins
-    folder = await homes.prepare_conversations(
+        return None
+    return await homes.prepare_conversations(
         AGENT_IDENTITY, turn.runtime, turn.workspace_id, turn.role
     )
-    return (*logins, *choose_conversation_binds(folder, turn.runtime, AGENT_HOME))
 
 
 def build_home_files(runtime: str) -> Mapping[str, str]:

@@ -15,14 +15,11 @@ from orbit.agent.application.ports import (
 )
 from orbit.agent.application.run_mounts import RunPlace
 from orbit.agent.application.run_site import RunSite
-from orbit.agent.domain.containers import BindMount
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.mounts import (
-    AGENT_HOME,
     AGENT_IDENTITY,
     ConversationKeeping,
-    choose_conversation_binds,
-    choose_state_binds,
+    choose_turn_binds,
     find_handed_folders,
 )
 from orbit.agent.domain.run_images import BootstrapRun, RefusedRun, choose_run_start
@@ -78,11 +75,10 @@ async def enter_turn_container(
     image = await _choose_image(turn, containers)
     with run.held.hold(image):
         root = await containers.identities.prepare(AGENT_IDENTITY, turn.runtime)
-        conversations = await _bind_conversations(turn, containers.identities)
+        conversations = await _prepare_conversations(turn, containers.identities)
         route = await site.find_gateway()
         launch = replace(turn.launch, url=route.url)
-        logins = choose_state_binds(root, turn.runtime, AGENT_HOME)
-        binds = (*turn.place.binds, *logins, *conversations)
+        binds = choose_turn_binds(turn.place.binds, root, turn.runtime, conversations)
         agent = launch.agent
         facts = TurnFacts(
             launch.workspace_id, agent.task_id, agent.role, turn.turn_id, run.orbit_id
@@ -106,15 +102,12 @@ def place_launch(plan: LaunchPlan, place: ContainerPlace) -> AgentLaunch:
     return AgentLaunch(**planned, place=place)
 
 
-async def _bind_conversations(
-    turn: ContainedTurn, identities: IdentityStates
-) -> tuple[BindMount, ...]:
+async def _prepare_conversations(turn: ContainedTurn, identities: IdentityStates) -> str | None:
     if turn.conversation == "dropped":
-        return ()
-    folder = await identities.prepare_conversations(
+        return None
+    return await identities.prepare_conversations(
         AGENT_IDENTITY, turn.runtime, turn.launch.workspace_id, turn.launch.agent.role
     )
-    return choose_conversation_binds(folder, turn.runtime, AGENT_HOME)
 
 
 async def _choose_image(turn: ContainedTurn, containers: TurnContainers) -> str:

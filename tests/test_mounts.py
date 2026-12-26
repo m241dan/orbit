@@ -16,6 +16,7 @@ from orbit.agent.domain.mounts import (
     choose_conversation_binds,
     choose_mounts,
     choose_state_binds,
+    choose_turn_binds,
     find_contract_binds,
     find_conversation_keeping,
     find_conversation_root,
@@ -309,3 +310,37 @@ def test_a_roles_suggestions_dont_change_what_becomes_of_its_conversation(
     role = ROLES[name].model_copy(update={"suggestions": suggestions})
 
     assert find_conversation_keeping(role) == keeping
+
+
+PLACE_BINDS = (WORKROOM_BIND, MIRROR_BIND)
+
+CLAUDE_LOGINS = (
+    BindMount("/i/claude/.credentials.json", f"{HOME}/.claude/.credentials.json", "writable"),
+)
+
+KIRO_LOGINS = tuple(
+    BindMount(f"/i/kiro/kiro-cli-db/{name}", f"{HOME}/.local/share/kiro-cli/{name}", "writable")
+    for name in ("data.sqlite3", "data.sqlite3-wal", "data.sqlite3-shm")
+)
+
+CLAUDE_CONVERSATIONS = (BindMount("/c/projects", f"{HOME}/.claude/projects", "writable"),)
+
+KIRO_CONVERSATIONS = (
+    BindMount("/c/sessions", f"{HOME}/.kiro/sessions", "writable"),
+    BindMount("/c/session-index", f"{HOME}/.kiro/session-index", "writable"),
+)
+
+
+@pytest.mark.parametrize(
+    ("runtime", "conversation_root", "binds"),
+    [
+        ("claude", None, (*PLACE_BINDS, *CLAUDE_LOGINS)),
+        ("kiro", None, (*PLACE_BINDS, *KIRO_LOGINS)),
+        ("claude", "/c", (*PLACE_BINDS, *CLAUDE_LOGINS, *CLAUDE_CONVERSATIONS)),
+        ("kiro", "/c", (*PLACE_BINDS, *KIRO_LOGINS, *KIRO_CONVERSATIONS)),
+    ],
+)
+def test_a_turn_binds_its_place_then_its_logins_then_only_kept_conversations(
+    runtime: str, conversation_root: str | None, binds: tuple[BindMount, ...]
+) -> None:
+    assert choose_turn_binds(PLACE_BINDS, "/i", runtime, conversation_root) == binds
