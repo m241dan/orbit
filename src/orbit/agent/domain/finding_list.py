@@ -86,13 +86,6 @@ def read_finding_query(arguments: Mapping[str, Any]) -> FindingQuery | Arguments
     return FindingQuery(kind, since or None, page)
 
 
-def find_since(
-    sessions: Sequence[SessionTasks], since: str | None
-) -> datetime | NotLanded | ArgumentsRefused | None:
-    """When the task that landed as ``since`` ended; none when no ``since`` is given."""
-    return find_landed_since(list_landings(sessions), since)
-
-
 def find_landed_since(
     landings: Iterable[Landing], since: str | None
 ) -> datetime | NotLanded | ArgumentsRefused | None:
@@ -123,7 +116,7 @@ def refuse_unknown_commit(since: str) -> ArgumentsRefused:
     )
 
 
-def list_landings(sessions: Sequence[SessionTasks]) -> tuple[Landing, ...]:
+def collect_landings(sessions: Sequence[SessionTasks]) -> tuple[Landing, ...]:
     return tuple(
         Landing(state.commit, state.ended_at)
         for _, tasks in sessions

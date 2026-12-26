@@ -13,9 +13,9 @@ from orbit.agent.domain.finding_list import (
     NotLanded,
     SessionReach,
     SessionTasks,
+    collect_landings,
     find_landed_since,
     is_commit_name,
-    list_landings,
     read_finding_query,
     refuse_unknown_commit,
     word_finding_page,
@@ -63,7 +63,7 @@ async def _read_window(
     saved_landings = () if since is None else await keeper.read_saved_landings(since)
     if saved_landings is None:
         return await _read_open_window(open_session, tree, since)
-    landings = (*list_landings((open_session,)), *saved_landings)
+    landings = (*collect_landings((open_session,)), *saved_landings)
     cutoff = await _find_cutoff(landings, tree, since)
     if isinstance(cutoff, ArgumentsRefused):
         return cutoff
@@ -76,7 +76,7 @@ async def _read_window(
 async def _read_open_window(
     open_session: SessionTasks, tree: CoderTree | None, since: str | None
 ) -> _Window | ArgumentsRefused:
-    cutoff = await _find_cutoff(list_landings((open_session,)), tree, since)
+    cutoff = await _find_cutoff(collect_landings((open_session,)), tree, since)
     if isinstance(cutoff, ArgumentsRefused):
         return cutoff
     return _Window((open_session,), "open_session_only", cutoff)

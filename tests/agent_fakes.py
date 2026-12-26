@@ -100,7 +100,7 @@ from orbit.agent.domain.autopilot import NO_AUTO, AutoState
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.checks import ConfiguredChecks, Setup
 from orbit.agent.domain.commits import Commit
-from orbit.agent.domain.finding_list import Landing, list_landings
+from orbit.agent.domain.finding_list import Landing, collect_landings
 from orbit.agent.domain.habitat_proofs import PROOFS_KEPT, HabitatProof
 from orbit.agent.domain.habitats import ROOT_DOCKERFILES, HabitatRecord
 from orbit.agent.domain.merge_holds import AnyHold
@@ -862,7 +862,7 @@ class FakeStore:
         if self.list_failure is not None:
             raise self.list_failure
         latest = {r.id: r.tasks for r in self.saved if r.id not in (excluding, *self.broken)}
-        landings = list_landings(sorted(latest.items()))
+        landings = collect_landings(sorted(latest.items()))
         return [landing for landing in landings if landing.commit.startswith(prefix)]
 
     def _list_tasks(self, active_after: datetime | None) -> list[SavedTasks]:

@@ -9,7 +9,8 @@ from orbit.agent.domain.finding_list import (
     NotLanded,
     SessionReach,
     SessionTasks,
-    find_since,
+    collect_landings,
+    find_landed_since,
     is_commit_name,
     read_finding_query,
     refuse_unknown_commit,
@@ -110,14 +111,18 @@ def page_of(
 ) -> str:
     query = read_finding_query(arguments)
     assert isinstance(query, FindingQuery)
-    cutoff = find_since(sessions, query.since)
+    cutoff = find_landed_since(collect_landings(sessions), query.since)
     assert cutoff is None or isinstance(cutoff, datetime)
     return word_finding_page(sessions, query, reach, cutoff)
 
 
 def refusal_of(sessions: Sequence[SessionTasks], **arguments: Any) -> str:
     query = read_finding_query(arguments)
-    refused = query if isinstance(query, ArgumentsRefused) else find_since(sessions, query.since)
+    refused = (
+        query
+        if isinstance(query, ArgumentsRefused)
+        else find_landed_since(collect_landings(sessions), query.since)
+    )
     assert isinstance(refused, ArgumentsRefused)
     return refused.text
 
@@ -246,7 +251,7 @@ def test_since_refuses_a_prefix_of_more_than_one_landing_commit() -> None:
 
 
 def test_since_no_task_landed_as_is_left_for_git_to_look_up() -> None:
-    assert find_since(TWO_SESSIONS, "abc1234") == NotLanded("abc1234")
+    assert find_landed_since(collect_landings(TWO_SESSIONS), "abc1234") == NotLanded("abc1234")
 
 
 def test_an_unknown_commit_is_refused_naming_it() -> None:
