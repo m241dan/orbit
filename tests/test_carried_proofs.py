@@ -175,7 +175,7 @@ def tasks_of(store: FakeStore) -> list[tuple[str, str | None]]:
 async def test_a_merge_pass_filing_proven_and_unproven_findings_gives_the_proof_its_task() -> None:
     store, briefs = FakeStore(), dict[str, str]()
     await store.save_proof(PROOF)
-    await store.save_proof(replace(PROOF, finding="F2", state="retired"))
+    await store.save_proof(replace(PROOF, finding="F2", state="confirmed"))
     await store.save_proof(replace(PROOF, review="batch-0"))
     session = merging_session(store, briefs)
     await opened(session, ActivateSession(session=SESSION))

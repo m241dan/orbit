@@ -16,6 +16,7 @@ from orbit.agent.domain.merge_pass import (
     count_outcomes,
     end_task_in,
     find_proven_filings,
+    list_proven,
     list_undecided,
     mark_dismissed,
     mark_filed,
@@ -315,3 +316,31 @@ def test_proven_filings_are_the_proven_filed_and_merged_findings_by_their_task()
     )
 
     assert find_proven_filings(group) == {"5": ("F1", "F2"), "6": ("F3",)}
+
+
+PROVING_GROUP = replace(
+    GROUP,
+    findings=(
+        replace(finding(1), proof="proven"),
+        replace(finding(2), proof="unproven"),
+        replace(finding(3), proof="pending"),
+        replace(finding(4), proof="proven"),
+        finding(5),
+    ),
+)
+
+
+@pytest.mark.parametrize(
+    ("named", "expected"),
+    [
+        (("F1", "F2", "F3", "F4", "F5"), ("F1", "F4")),
+        (("F4", "F1"), ("F1", "F4")),
+        (("F2", "F3", "F5"), ()),
+        (("F4", "F9"), ("F4",)),
+        ((), ()),
+    ],
+)
+def test_the_proven_findings_listed_are_those_named_and_proven_in_group_order(
+    named: tuple[str, ...], expected: tuple[str, ...]
+) -> None:
+    assert list_proven(PROVING_GROUP, named) == expected
