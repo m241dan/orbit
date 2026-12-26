@@ -130,8 +130,10 @@ that differs from the tree the task started from (for a fallback fix, the tree t
 started from, as step picking has it, so a fix can't pass by keeping the spec change it was queued
 to undo) must hold the base's text or Orbit's copy's,
 and a file either has may not be deleted (`find_spec_refusal`, in
-`orbit.agent.domain.spec_folder`, comparing texts without the whitespace at their ends); the first
-that doesn't, in path order, is refused with:
+`orbit.agent.domain.spec_folder`, comparing texts without the whitespace at their ends). A path
+git lists as changed but that neither the work's tree nor the base's has, such as a name that
+isn't UTF-8 and so is listed with a replaced character, is refused too, rather than taken for a
+deletion. The first that doesn't hold, in path order, is refused with:
 
 ```text
 spec/bug-regression/test_x.py is in the spec folder, which only Orbit changes; undo your change to it. If a spec test stands in your way, appeal it with appeal_spec.

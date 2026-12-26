@@ -132,8 +132,10 @@ BASE_TEXT = "def test_parse():\n    assert parse('') == 0\n"
 ORBIT_TEXT = "def test_parse():\n    assert parse('') == 3\n"
 
 
-def refuse(work: dict[str, str | None]) -> str | None:
-    return find_spec_refusal("spec", work, {TEST_FILE: BASE_TEXT}, {TEST_FILE: ORBIT_TEXT})
+def refuse(work: dict[str, str | None], at_base: frozenset[str] = frozenset()) -> str | None:
+    return find_spec_refusal(
+        "spec", work, {TEST_FILE: BASE_TEXT}, {TEST_FILE: ORBIT_TEXT}, {TEST_FILE, *at_base}
+    )
 
 
 def test_a_change_equal_to_orbits_copy_passes() -> None:
@@ -164,7 +166,9 @@ def test_a_new_file_orbits_copy_hasnt_is_refused() -> None:
 def test_a_deleted_file_both_have_is_refused() -> None:
     both = {TEST_FILE: BASE_TEXT}
 
-    assert find_spec_refusal("spec", {TEST_FILE: None}, both, both) == word_spec_refusal(TEST_FILE)
+    refusal = find_spec_refusal("spec", {TEST_FILE: None}, both, both, {TEST_FILE})
+
+    assert refusal == word_spec_refusal(TEST_FILE)
 
 
 def test_a_deleted_file_orbits_copy_still_has_is_refused() -> None:
@@ -174,13 +178,28 @@ def test_a_deleted_file_orbits_copy_still_has_is_refused() -> None:
 def test_a_deleted_file_only_the_base_has_is_refused() -> None:
     work: dict[str, str | None] = {TEST_FILE: None}
 
-    assert find_spec_refusal("spec", work, {TEST_FILE: BASE_TEXT}, {}) == word_spec_refusal(
-        TEST_FILE
-    )
+    refusal = find_spec_refusal("spec", work, {TEST_FILE: BASE_TEXT}, {}, {TEST_FILE})
+
+    assert refusal == word_spec_refusal(TEST_FILE)
 
 
-def test_a_file_neither_side_has_may_stay_deleted() -> None:
-    assert refuse({NEW_FILE: None}) is None
+def test_a_file_at_the_base_neither_side_has_text_for_may_stay_deleted() -> None:
+    assert refuse({NEW_FILE: None}, at_base=frozenset({NEW_FILE})) is None
+
+
+@pytest.mark.parametrize(
+    ("work", "at_base"),
+    [
+        ({NEW_FILE: None}, frozenset()),
+        ({NEW_FILE: None, TEST_FILE: ORBIT_TEXT}, frozenset()),
+        ({NEW_FILE: None, "spec/a.py": None}, frozenset({"spec/a.py"})),
+    ],
+    ids=["alone", "beside-a-kept-change", "beside-a-real-deletion"],
+)
+def test_a_changed_path_found_at_neither_tree_is_refused(
+    work: dict[str, str | None], at_base: frozenset[str]
+) -> None:
+    assert refuse(work, at_base) == word_spec_refusal(NEW_FILE)
 
 
 def test_the_first_refused_path_in_order_is_named() -> None:

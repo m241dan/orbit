@@ -93,18 +93,29 @@ def find_spec_refusal(
     work: Mapping[str, str | None],
     base: Mapping[str, str],
     allowed: Mapping[str, str],
+    at_base: Collection[str],
 ) -> str | None:
-    """Why the ``work``'s changes under ``folder`` are refused, each path's text or ``None`` if it
-    was deleted, when one matches neither the ``base``'s text nor Orbit's copy's, ``allowed``, or
-    deletes a file either has; texts are compared without the whitespace at their ends."""
+    """Why the ``work``'s changes under ``folder`` are refused, each path's text or ``None`` if
+    the work hasn't it, when one matches neither the ``base``'s text nor Orbit's copy's,
+    ``allowed``, deletes a file either has, or is missing at the base too, ``at_base`` naming the
+    paths the base's tree has, so a name git can't be read by is refused; texts are compared
+    without the whitespace at their ends."""
     return next(
         (
             word_spec_refusal(path)
             for path, text in sorted(work.items())
-            if is_spec_path(path, folder) and not _is_kept(text, base.get(path), allowed.get(path))
+            if is_spec_path(path, folder)
+            and (
+                _is_missing(path, text, at_base)
+                or not _is_kept(text, base.get(path), allowed.get(path))
+            )
         ),
         None,
     )
+
+
+def _is_missing(path: str, text: str | None, at_base: Collection[str]) -> bool:
+    return text is None and path not in at_base
 
 
 def _is_kept(text: str | None, base: str | None, allowed: str | None) -> bool:

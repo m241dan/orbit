@@ -1,6 +1,6 @@
 import asyncio
 import time
-from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from typing import TypeVar, assert_never, overload
@@ -707,14 +707,19 @@ async def _find_folder_refusal(
     before, after = trees
     under = [path for path in changed if is_spec_path(path, folder)]
     work = await _read_present(tree, after, under)
-    base = await _read_present(tree, before, under)
+    at_base = await tree.find_tracked(before, under)
+    base = await _read_found(tree, before, at_base)
     allowed = find_carried_files(folder, collect_carried_files(proofs))
-    return find_spec_refusal(folder, {path: work.get(path) for path in under}, base, allowed)
+    texts = {path: work.get(path) for path in under}
+    return find_spec_refusal(folder, texts, base, allowed, at_base)
 
 
 async def _read_present(tree: TreeFiles, at: str, paths: Sequence[str]) -> Mapping[str, str]:
-    present = await tree.find_tracked(at, paths)
-    return await tree.read_files(at, sorted(present)) if present else {}
+    return await _read_found(tree, at, await tree.find_tracked(at, paths))
+
+
+async def _read_found(tree: TreeFiles, at: str, found: Collection[str]) -> Mapping[str, str]:
+    return await tree.read_files(at, sorted(found)) if found else {}
 
 
 async def _find_setting_refusal(

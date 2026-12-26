@@ -1,4 +1,5 @@
 import asyncio
+import os
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -211,6 +212,17 @@ async def test_a_spec_file_deleted_from_the_work_is_refused(specced: Path) -> No
     (specced / SPEC_TEST).unlink()
 
     assert await run.check(before, Claim()) == (SPEC_FOLDER_STEP, word_spec_refusal(SPEC_TEST))
+    assert run.steps.runs == []
+
+
+async def test_a_spec_file_whose_name_isnt_utf8_is_refused(specced: Path) -> None:
+    run = Run(specced, Steps(True))
+    before = await write_workspace_tree(specced)
+    (specced / "spec" / "bug-regression" / os.fsdecode(b"test_\xff.py")).write_text("x = 1\n")
+
+    found = await run.check(before, Claim())
+
+    assert found == (SPEC_FOLDER_STEP, word_spec_refusal("spec/bug-regression/test_\ufffd.py"))
     assert run.steps.runs == []
 
 
