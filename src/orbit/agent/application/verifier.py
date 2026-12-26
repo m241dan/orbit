@@ -131,6 +131,11 @@ Alone = Callable[[], AbstractAsyncContextManager[None]]
 
 TaskChecks = Callable[[], tuple[VerificationStep, ...]]
 
+CheckFailsBefore = Callable[[str, str, str, Sequence[StoredProof]], Awaitable[Failure | None]]
+"""Why a task, by id, carrying the proofs given, whose work in a directory Orbit wrote as a tree,
+given the directory and then the tree, goes back for its new tests not failing before its fix;
+none when they do, or the check is skipped. The caller holds a check slot throughout."""
+
 SPEC_UNLISTED = "git couldn't list the paths the work changed, to check its spec folder"
 SPEC_UNSTARTED = (
     "orbit doesn't know the tree the task this fixes started from, to check its spec folder"
@@ -355,6 +360,7 @@ class Verifier:
         self.steps_changed: Callable[[], None] = ignore_change
         self.spec_steps = SpecSteps(None, None, publish)
         self.session_proofs: SessionProofs = _list_no_session_proofs
+        self.fails_before: CheckFailsBefore = _skip_fails_before
 
     @property
     def task_checks(self) -> tuple[VerificationStep, ...]:
@@ -439,12 +445,23 @@ class Verifier:
         reused = 0 if outcome is None else await self._note_reuse(outcome)
         image = self.images.choose_image() if claim.context.image is None else claim.context.image
         runner = self._runner(StepContext(claim.context.request, image))
+        between = _CheckBetween(len(proofs), self._find_fails_before(task_id, root, after, claim))
         with self.images.hold_image(image):
             async with self.seat.hold(task_id):
-                verifying = self._verify(task_id, steps, root, runner, reused)
+                verifying = self._verify(task_id, steps, root, runner, (reused, between))
                 failure = await self._tidily(verifying)
         record_result(failure)
         return failure
+
+    def _find_fails_before(
+        self, task_id: str, root: str, after: Tree, claim: Claim
+    ) -> Callable[[], Awaitable[Failure | None]]:
+        async def check() -> Failure | None:
+            if not isinstance(after, str):
+                return None
+            return await self.fails_before(task_id, root, after, claim.proofs)
+
+        return check
 
     async def _find_spec_refusal(
         self,
@@ -729,9 +746,9 @@ class Verifier:
         steps: tuple[VerificationStep, ...],
         root: str,
         run_step: RunStep,
-        reused: int,
+        start: tuple[int, _CheckBetween],
     ) -> Failure | Killed | MissingTool | None:
-
+        reused, between = start
         started = time.monotonic()
         progress = _pending(steps)
 
@@ -747,12 +764,19 @@ class Verifier:
             _record_step(steps[number].name, status, _measure(status, started))
             await self._publish(_describe_finish(task_id, number, status))
 
-        async def on_run(number: int, status: StepReport) -> None:
-            await on_step(reused + number, status)
+        async def run_from(first: int, end: int) -> Failure | Killed | MissingTool | None:
+            async def on_run(number: int, status: StepReport) -> None:
+                await on_step(first + number, status)
+
+            return await find_unpassed(steps[first:end], run_step, root, on_run)
 
         for number in range(reused):
             await on_step(number, "reused")
-        return await find_unpassed(steps[reused:], run_step, root, on_run)
+        split = max(reused, between.after)
+        failure = await run_from(reused, split)
+        if failure is None and between.after:
+            failure = await between.check()
+        return failure if failure is not None else await run_from(split, len(steps))
 
 
 async def _find_guarded_folder(tree: TreeFiles, base: str, claim: Claim) -> str | None:
@@ -807,6 +831,21 @@ async def _read_config(tree: TreeFiles, at: str) -> str | None:
 
 async def _list_no_session_proofs() -> Sequence[StoredProof]:
     return ()
+
+
+async def _skip_fails_before(
+    task_id: str, root: str, after: str, proofs: Sequence[StoredProof]
+) -> Failure | None:
+    return None
+
+
+@dataclass(frozen=True)
+class _CheckBetween:
+    """The ``check`` run once the first ``after`` steps pass, before the rest; none runs when
+    ``after`` is 0."""
+
+    after: int
+    check: Callable[[], Awaitable[Failure | None]]
 
 
 def _describe_finish(task_id: str, step: int, status: StepReport) -> VerificationFinished:

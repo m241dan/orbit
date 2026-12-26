@@ -5,7 +5,7 @@ from typing import cast
 import pytest
 
 from orbit.agent.domain.agent_task import Limits
-from orbit.agent.domain.checks import Setup
+from orbit.agent.domain.checks import Setup, TestPathEntry
 from orbit.agent.domain.config import (
     LayeredConfig,
     OrbitConfig,
@@ -218,6 +218,25 @@ def test_a_file_maps_paths_to_skills_entry_by_entry() -> None:
     )
 
 
+def test_test_paths_reach_the_checks_in_the_order_given() -> None:
+    data = {
+        "verification": {
+            "test_paths": [
+                {"paths": ["tests/**/test_*.py"], "command": ["uv", "run", "pytest", "-q"]},
+                {"paths": ["web/**/*.test.ts"], "command": ["npx", "vitest", "run"]},
+            ]
+        }
+    }
+    assert load_config(data, BUILT_IN_ROLES).checks.test_paths == (
+        TestPathEntry(paths=("tests/**/test_*.py",), command=("uv", "run", "pytest", "-q")),
+        TestPathEntry(paths=("web/**/*.test.ts",), command=("npx", "vitest", "run")),
+    )
+
+
+def test_no_test_paths_are_set_by_default() -> None:
+    assert load_config({}, BUILT_IN_ROLES).checks.test_paths == ()
+
+
 @pytest.mark.parametrize(
     ("data", "message"),
     [
@@ -247,6 +266,22 @@ def test_a_file_maps_paths_to_skills_entry_by_entry() -> None:
             "step 1 has no program",
         ),
         ({"verification": {"steps": [{"name": "a"}]}}, "verification.steps.1.command"),
+        (
+            {"verification": {"test_paths": [{"paths": [], "command": ["pytest"]}]}},
+            "verification.test_paths.1.paths",
+        ),
+        (
+            {"verification": {"test_paths": [{"paths": ["tests/**"], "command": []}]}},
+            "verification.test_paths.1.command",
+        ),
+        (
+            {"verification": {"test_paths": [{"paths": ["tests/**"], "command": [" "]}]}},
+            "verification.test_paths.1.command",
+        ),
+        (
+            {"verification": {"test_paths": [{"paths": ["./tests/**"], "command": ["pytest"]}]}},
+            "verification.test_paths.1.paths",
+        ),
         (
             {
                 "verification": {

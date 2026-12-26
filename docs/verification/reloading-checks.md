@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Checks reloaded on landing
-description: How a landed change to .orbit/config.toml changes the steps, sets, setup and triggers from the next task on, a moved base's spec marker the Spec lint and Spec tests steps, and what's said when they do.
+description: How a landed change to .orbit/config.toml changes the steps, sets, test paths, setup and triggers from the next task on, a moved base's spec marker the Spec lint and Spec tests steps, and what's said when they do.
 covers:
   - src/orbit/agent/domain/checks.py
   - src/orbit/agent/application/desk.py
@@ -14,8 +14,8 @@ covers:
 # Checks reloaded on landing
 
 When a task's work lands and changes `.orbit/config.toml`, orbit reads the file's
-`[[verification.steps]]`, `[verification.sets]`, `[setup]` and `[triggers]` again and uses them from
-the next task on; roles and every other setting stay as the workspace opened with them. The
+`[[verification.steps]]`, `[verification.sets]`, `[[verification.test_paths]]`, `[setup]` and
+`[triggers]` again and uses them from the next task on; roles and every other setting stay as the workspace opened with them. The
 checks have one owner, the desk's agents, which the verifier asks for the task checks as each
 verification starts. A verification or a set's run already going finishes with the checks it
 started with, and the hold of a set that's gone is released (see [Merge holds](merge-holds.md)).

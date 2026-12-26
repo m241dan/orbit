@@ -1,6 +1,7 @@
 import shlex
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
+from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -37,6 +38,35 @@ class VerificationSet(_Config):
     )
 
 
+class TestPathEntry(_Config):
+    __test__: ClassVar[bool] = False
+
+    paths: tuple[str, ...] = Field(description="Globs of the project's test files.")
+    command: tuple[str, ...] = Field(
+        description=(
+            "The command its new test files are run with, their paths appended, from the"
+            " repository's root."
+        )
+    )
+
+    @field_validator("paths")
+    @classmethod
+    def _check_paths(cls, paths: tuple[str, ...]) -> tuple[str, ...]:
+        if not paths:
+            raise ValueError("give at least one glob of the project's test files")
+        unmatchable = [glob for glob in paths if not matchable(glob)]
+        if unmatchable:
+            raise ValueError(unmatchable_glob(unmatchable[0]))
+        return paths
+
+    @field_validator("command")
+    @classmethod
+    def _check_command(cls, command: tuple[str, ...]) -> tuple[str, ...]:
+        if not command or not command[0].strip():
+            raise ValueError("give the program that runs the tests and its arguments")
+        return command
+
+
 class VerificationConfig(_Config):
     steps: tuple[VerificationStep, ...] = Field(
         default=(),
@@ -48,6 +78,13 @@ class VerificationConfig(_Config):
         default_factory=dict,
         description=(
             'The named sets steps are in, by name; a trigger runs one with checks = "<name>".'
+        ),
+    )
+    test_paths: tuple[TestPathEntry, ...] = Field(
+        default=(),
+        description=(
+            "The project's test files and the command that runs some of them, for checking that"
+            " a fix's new tests fail before it."
         ),
     )
 
@@ -154,6 +191,7 @@ class ConfiguredChecks:
     sets: tuple[CheckSet, ...] = ()
     setup: Setup | None = None
     triggers: Mapping[str, Trigger] = field(default_factory=dict)
+    test_paths: tuple[TestPathEntry, ...] = ()
 
 
 STEPS_REMOVED_NOTE = "Verification steps removed: tasks land unverified."

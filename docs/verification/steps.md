@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Verification steps
-description: The task checks orbit runs when an agent claims its task is done, their format in .orbit/config.toml, the paths that narrow which run, the verification panel, and when verification is skipped.
+description: The task checks orbit runs when an agent claims its task is done, their format in .orbit/config.toml, the test files a fix's new tests are found by, the paths that narrow which run, the verification panel, and when verification is skipped.
 covers:
   - src/orbit/agent/domain/verification.py
   - src/orbit/agent/domain/check_reuse.py
@@ -31,7 +31,8 @@ elapsed time, ✅ passed, ❌ failed, 🛑 cancelled, ⏩ skipped, 🔁 reused).
 that must exit successfully. A failure goes back to the agent to fix (see
 [Fixing failed checks](fixes.md)). In a project with a spec folder, or for a task that carries
 proofs, verification first refuses a change to the spec folder or the `[spec]` setting, then runs
-the task's proofs, before the task checks (see
+the task's proofs, then the fix's own new tests at the commit before it (see
+[Test files](#test-files)), before the task checks (see
 [Finding proofs](../reviews/proofs.md#verifying-a-claim)). In a project whose spec folder has
 Orbit's marker, or for a task whose proofs bring a folder command, `Spec lint` and `Spec tests` run
 the folder's commands before the task checks, and `run_check` offers them first (see
@@ -302,6 +303,33 @@ replies with each picked step passed, failed with its output, killed, or `not ru
 picked it says none is needed for the changes so far, and still costs its run. Verification
 reuses its steps as it would separate checks (see [Reused steps](#reused-steps)). A set's run and the habitat's proof run their steps
 whatever their `paths`.
+
+## Test files
+
+`[[verification.test_paths]]` names the project's test files and the command that runs some of
+them, for checking that a fix's new tests fail before it (see
+[Finding proofs](../reviews/proofs.md#new-tests-fail-before-the-fix)). Each entry has `paths`,
+globs of test files matched as a step's `paths` are, and `command`, the program and its
+arguments that run the new files of those, their paths appended, from the repository's root:
+
+```toml
+[[verification.test_paths]]
+paths = ["tests/**/test_*.py"]
+command = ["uv", "run", "pytest", "-q"]
+
+[[verification.test_paths]]
+paths = ["web/**/*.test.ts"]
+command = ["npx", "vitest", "run"]
+```
+
+A file is run by the first entry it matches. There are none by default, and then the check is
+skipped. An entry with no paths, a glob no git path can match, or an empty command is refused at
+load, naming the key (`verification.test_paths.1.paths: Value error, give at least one glob of
+the project's test files`, `verification.test_paths.1.command: Value error, give the program that
+runs the tests and its arguments`). The entries reach the verifier with the rest of the checks
+(`ConfiguredChecks.test_paths`), so a landed change to them applies from the next claim on.
+Orbit's own `.orbit/config.toml` doesn't set them yet: an Orbit older than the one that reads
+them refuses the key, so its owner adds them after updating.
 
 ## Orbit's own steps
 

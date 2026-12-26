@@ -15,6 +15,7 @@ from orbit.agent.application.container_steps import ContainerSite, StepImages
 from orbit.agent.application.conversation_seats import ConversationSeats
 from orbit.agent.application.desk import AgentDesk, Agents, DeskWorkspace
 from orbit.agent.application.egress_refusals import RunAddresses
+from orbit.agent.application.fails_before import FailsBefore, FailsBeforeSite
 from orbit.agent.application.finding_list import build_finding_list_tools
 from orbit.agent.application.habitat_builder import (
     ASKED,
@@ -112,7 +113,7 @@ from orbit.agent.application.tree_setup import SetupSite, make_setup_runners
 from orbit.agent.application.triggers import TriggerEngine, TriggerHooks
 from orbit.agent.application.usage_accounting import AccountParts, UsageAccounting
 from orbit.agent.application.usage_recorder import UsageRecorder
-from orbit.agent.application.verifier import Verification, Verifier
+from orbit.agent.application.verifier import CheckFailsBefore, Verification, Verifier
 from orbit.agent.application.views import SessionViews, ViewParts
 from orbit.agent.application.work_commands import (
     CommandParts,
@@ -392,6 +393,7 @@ class WorkspaceHost:
         self._container_waits = self._make_container_waits()
         self._checks = self._make_session_seat()
         self._verifier.seat = self._checks
+        self._verifier.fails_before = self._make_fails_before(parts)
         self._place_setups()
         self._record_moves = self._moves_kept_in(parts.store)
         self._habitat_checkouts = _make_habitat_checkouts(parts)
@@ -1449,6 +1451,25 @@ class WorkspaceHost:
             self._carries,
         )
         return ProofRuns(site)
+
+    def _make_fails_before(self, parts: HostParts) -> CheckFailsBefore:
+        desk = self._desk
+        tree = desk.agents.tree
+        verification = self._verifier.verification
+        changed_paths, open_tree_files = verification.changed_paths, verification.open_tree_files
+        runs = None if tree is None else self._make_proof_runs(parts, tree)
+        if tree is None or runs is None or changed_paths is None or open_tree_files is None:
+            return self._verifier.fails_before
+        site = FailsBeforeSite(
+            tree,
+            runs,
+            changed_paths,
+            open_tree_files,
+            lambda: desk.agents.checks.test_paths,
+            desk.agents.spec_folder,
+            self._events.put,
+        )
+        return FailsBefore(site).check
 
     def _lane_runners(self) -> tuple[LaneRunner, ...]:
         desk = self._desk

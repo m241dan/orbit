@@ -1,5 +1,5 @@
 from collections.abc import Callable, Collection, Mapping
-from contextlib import AbstractContextManager
+from contextlib import AbstractAsyncContextManager, AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from typing import assert_never
 
@@ -60,6 +60,8 @@ from orbit.agent.domain.verification import StepOutcome, VerificationStep, trim_
 from orbit.execution.pending import PendingWrites
 
 PROOF_PREFIX = "proof-"
+
+Hold = Callable[[], AbstractAsyncContextManager[None]]
 
 
 @dataclass(frozen=True)
@@ -216,8 +218,23 @@ class ProofRuns:
             for number in range(1, TEST_RUNS + 1)
         )
         return await self._run_in_checkout(
-            name, commit, files, (*steps, *_build_folder_steps(folder_command))
+            name,
+            commit,
+            files,
+            (*steps, *_build_folder_steps(folder_command)),
+            self._site.seat.hold,
         )
+
+    async def run_held(
+        self,
+        name: str,
+        commit: str,
+        files: Mapping[str, str],
+        steps: tuple[VerificationStep, ...],
+    ) -> CheckoutRuns | ProofRefused:
+        """Run ``steps`` once each, after the project's setup, in a fresh checkout ``name`` at
+        ``commit`` holding ``files``, taking no check slot: the caller holds one throughout."""
+        return await self._run_in_checkout(name, commit, files, steps, _hold_nothing)
 
     async def run_rule(
         self,
@@ -238,7 +255,7 @@ class ProofRuns:
             VerificationStep("Rule on its accept example", (*command, accept)),
             *_build_folder_steps(folder_command),
         )
-        ran = await self._run_in_checkout(name, commit, files, steps)
+        ran = await self._run_in_checkout(name, commit, files, steps, self._site.seat.hold)
         if isinstance(ran, ProofRefused):
             return ran
         project, flagged, accepted, *folder = ran.outcomes
@@ -250,6 +267,7 @@ class ProofRuns:
         commit: str,
         files: Mapping[str, str],
         steps: tuple[VerificationStep, ...],
+        hold: Hold,
     ) -> CheckoutRuns | ProofRefused:
         images = self._site.images
         image = images.choose_image()
@@ -258,15 +276,15 @@ class ProofRuns:
         with images.hold_image(image):
             async with images.make_checkout(image, commit, name) as root:
                 await self._site.checkouts.write_files(root, files)
-                ran = await self._run_steps(image, root, steps)
+                ran = await self._run_steps(image, root, steps, hold)
                 return ran if isinstance(ran, ProofRefused) else CheckoutRuns(root, ran)
 
     async def _run_steps(
-        self, image: StepImage, root: str, steps: tuple[VerificationStep, ...]
+        self, image: StepImage, root: str, steps: tuple[VerificationStep, ...], hold: Hold
     ) -> tuple[StepOutcome, ...] | ProofRefused:
         env = self._site.images.make_run_env()
         runner = self._make_runner(image, "overlay", env)
-        async with self._site.seat.hold():
+        async with hold():
             setup = self._site.tree.setup
             if setup is not None:
                 set_up = self._make_runner(image, "writable", env)
@@ -372,6 +390,10 @@ class ProofRetry:
 
     async def retry(self) -> StoreFailed | None:
         return await self.runs.give_proven_filings(self.groups())
+
+
+def _hold_nothing() -> AbstractAsyncContextManager[None]:
+    return nullcontext()
 
 
 def _build_folder_steps(folder_command: tuple[str, ...] | None) -> tuple[VerificationStep, ...]:

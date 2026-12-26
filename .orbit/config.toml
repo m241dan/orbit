@@ -177,6 +177,13 @@ set = "stack"
 [verification.sets.stack]
 holds_merges = false
 
+# Test files and the command running new ones, to check they fail before a fix. For example:
+# [[verification.test_paths]]
+# Globs of the project's test files.
+# paths = ["tests/**/test_*.py"]
+# The command its new test files are run with, their paths appended, from the repository's root.
+# command = ["uv", "run", "pytest", "-q"]
+
 # How the coder's worktree is set up; with none, nothing is.
 # Bring the worktree's environments, Python's and the web app's, in line with their lock files
 # whenever one changes.

@@ -36,6 +36,7 @@ NAMED_KEY = re.compile(r"# ([a-z_]+)(?: = |: )")
 EXAMPLE_HEADERS = {
     "# [[verification.steps]]",
     "# [verification.sets.mutation]",
+    "# [[verification.test_paths]]",
     "# [setup]",
     "# [habitat]",
     "# [spec]",

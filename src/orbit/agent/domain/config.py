@@ -262,7 +262,11 @@ class OrbitConfig(_FileConfig):
     def checks(self) -> ConfiguredChecks:
         verification = self.verification
         return ConfiguredChecks(
-            verification.task_checks, verification.check_sets, self.setup, self.triggers
+            verification.task_checks,
+            verification.check_sets,
+            self.setup,
+            self.triggers,
+            verification.test_paths,
         )
 
 

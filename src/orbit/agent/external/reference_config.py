@@ -5,7 +5,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from orbit.agent.domain.checks import Setup, VerificationConfig, VerificationSet
+from orbit.agent.domain.checks import Setup, TestPathEntry, VerificationConfig, VerificationSet
 from orbit.agent.domain.config import LIMIT_KEYS, OrbitConfig, SpecConfig, load_config
 from orbit.agent.domain.habitat_settings import HabitatConfig
 from orbit.agent.domain.mcp_servers import McpServer
@@ -45,6 +45,12 @@ EXAMPLE_NARROWING_DESCRIPTION = (
     "A task check that runs only what the changes affect in a coder's run_check."
 )
 EXAMPLE_SET_FIELDS = VerificationSet(holds_merges=True)
+EXAMPLE_TEST_PATHS_DESCRIPTION = (
+    "Test files and the command running new ones, to check they fail before a fix."
+)
+EXAMPLE_TEST_PATHS = TestPathEntry(
+    paths=("tests/**/test_*.py",), command=("uv", "run", "pytest", "-q")
+)
 EXAMPLE_SETUP = Setup(command=("uv", "sync"), watch=("uv.lock",))
 EXAMPLE_HABITAT = HabitatConfig(
     dockerfile="deploy/Containerfile",
@@ -113,6 +119,9 @@ def render_reference() -> str:
         ),
         render_example_table(
             verification["sets"], f"[verification.sets.{EXAMPLE_SET}]", EXAMPLE_SET_FIELDS
+        ),
+        render_example_table(
+            EXAMPLE_TEST_PATHS_DESCRIPTION, "[[verification.test_paths]]", EXAMPLE_TEST_PATHS
         ),
         render_example_table(config["setup"], "[setup]", EXAMPLE_SETUP),
         render_example_table(config["habitat"], "[habitat]", EXAMPLE_HABITAT),

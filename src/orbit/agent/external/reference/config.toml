@@ -55,6 +55,13 @@
 # Whether its failure holds merges until a fix lands; otherwise it only reports.
 # holds_merges = true
 
+# Test files and the command running new ones, to check they fail before a fix. For example:
+# [[verification.test_paths]]
+# Globs of the project's test files.
+# paths = ["tests/**/test_*.py"]
+# The command its new test files are run with, their paths appended, from the repository's root.
+# command = ["uv", "run", "pytest", "-q"]
+
 # How the coder's worktree is set up; with none, nothing is. For example:
 # [setup]
 # The command run in a fresh worktree, and again when a watched file changes.

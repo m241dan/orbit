@@ -1,10 +1,12 @@
 ---
 type: concept
 title: Finding proofs
-description: What a stored proof of a review finding holds, how the store keeps proofs per workspace, how a proof follows its finding into the fix task and its fallbacks, how a fix whose proofs already pass closes with no coder, how the spec folder proofs go in is named, its orbit.toml marker and folder commands, the Spec lint and Spec tests steps that run them, Orbit's copy of it mounted read-only, and how a fix's proofs land with it in the folder.
+description: What a stored proof of a review finding holds, how the store keeps proofs per workspace, how a proof follows its finding into the fix task and its fallbacks, how a fix whose proofs already pass closes with no coder, how the spec folder proofs go in is named, its orbit.toml marker and folder commands, the Spec lint and Spec tests steps that run them, the check that a fix's new tests fail before it, Orbit's copy of it mounted read-only, and how a fix's proofs land with it in the folder.
 covers:
   - src/orbit/agent/domain/proofs.py
   - src/orbit/agent/application/proof_runs.py
+  - src/orbit/agent/application/fails_before.py
+  - src/orbit/agent/domain/fails_before.py
   - src/orbit/agent/application/carried_proofs.py
   - src/orbit/agent/domain/spec_folder.py
   - src/orbit/agent/application/spec_steps.py
@@ -22,7 +24,9 @@ the spec folder, mounted read-only (below, [Orbit's copy](#orbits-copy)). Before
 starts, Orbit runs the proofs at the base, and a fix whose proofs all pass there closes with no
 coder (below, [Already fixed](#already-fixed)). Verification refuses a
 claim that changes the folder, through its files or through git, and runs the carried proofs
-before the task checks (below, [Verifying a claim](#verifying-a-claim)), and every task's
+before the task checks (below, [Verifying a claim](#verifying-a-claim)), then checks that the
+fix's own new tests fail before it (below,
+[New tests fail before the fix](#new-tests-fail-before-the-fix)), and every task's
 verification runs the marker's folder commands as `Spec lint` and `Spec tests`, first (below,
 [Spec lint and Spec tests](#spec-lint-and-spec-tests)), and the landing refuses
 such a change again before it reaches the base (below, [At the landing](#at-the-landing)), and
@@ -236,6 +240,39 @@ files or no task check is picked for its changes, and reuses none of its earlier
 [Reused steps](../verification/steps.md#reused-steps)). The recheck after a rebase runs the
 proofs the landed tasks carry again, before the spec steps and the task checks, with the copy
 built from the new base, but reads no spec folder of its own. `run_check` doesn't run proofs.
+
+### New tests fail before the fix
+
+Once its proofs pass, and before the spec steps and the task checks, a task that carries proofs
+has its own new tests run on the code before its change (`FailsBefore`, in
+`orbit.agent.application.fails_before`, which the verifier calls as `fails_before`). The files
+its work added since the commit it sits on (`CoderTree.find_work_base`), not those it changed,
+that match an entry of [`[[verification.test_paths]]`](../verification/steps.md#test-files) and
+lie outside the spec folder, are grouped by the first entry they match (`list_new_tests`, in
+`orbit.agent.domain.fails_before`). They alone are written over that commit in a fresh checkout
+(`fails-before-<task>`, dropped however the runs end), and after the project's setup each entry's
+command runs once with its files appended, as a step named
+`New tests before the fix: <command>` (`ProofRuns.run_held`), within the check slot the
+verification holds. Each run must fail on an assertion, as a proof's test run must
+(`check_fails_before`, by `check_test_runs`' rule: a pass, a run that couldn't start, a status
+other than its runner's for failing tests or a sign that no test body ran, such as
+`ModuleNotFoundError`, is refused). The first refused run goes back to the same agent, as the
+failed step `New tests fail before the fix`, counting as a fix attempt:
+
+```text
+Your new tests pass on the code before your change, so they don't show the bug: tests/test_bug.py. Make them fail there.
+
+They passed:
+
+1 passed
+```
+
+A task carrying a test proof whose work added no file `test_paths` matches goes back with
+`Write a test of your own that shows the bug, in a file test_paths matches.`; one carrying only
+rule proofs skips the check. Without `test_paths` the check is skipped, and one notice per task
+says `Skipped checking that the fix's new tests fail before it: set [[verification.test_paths]].`
+A task with no proofs, and the recheck after a rebase, which knows no tree of the work, never
+run it. When git can't list the files the work added, the check fails with `TreeFailed`.
 
 ## Spec lint and Spec tests
 

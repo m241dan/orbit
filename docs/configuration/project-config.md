@@ -125,7 +125,7 @@ counted from 1 as in `orbit config show` (for example `roles.coder.tools.workspa
 'none', 'read', 'write' or 'shell'`, or `verification.steps.1.command: Field required` for a first
 step without a command). An invalid one stops an orbit running its backend in-process with status 2, and makes a workspace
 `orbit serve` can't open. Resetting the planner reads its role again (see
-[Resetting the planner](../planning/resetting.md)), and a landed change to the steps, sets, setup
+[Resetting the planner](../planning/resetting.md)), and a landed change to the steps, sets, test paths, setup
 and triggers applies from the next task on (see
 [Checks reloaded on landing](../verification/reloading-checks.md)).
 

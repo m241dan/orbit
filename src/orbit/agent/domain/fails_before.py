@@ -1,0 +1,101 @@
+import shlex
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass
+from typing import ClassVar
+
+from orbit.agent.domain.checks import TestPathEntry
+from orbit.agent.domain.path_globs import matches_path
+from orbit.agent.domain.proofs import ProofKind
+from orbit.agent.domain.proving import ProofRefused, ProofVerdict, check_test_runs
+from orbit.agent.domain.spec_folder import is_spec_path
+from orbit.agent.domain.verification import StepOutcome, StepPassed, VerificationStep, trim_output
+
+FAILS_BEFORE_STEP = VerificationStep("New tests fail before the fix", ())
+
+NO_TEST_PATHS = (
+    "Skipped checking that the fix's new tests fail before it: set [[verification.test_paths]]."
+)
+NO_NEW_TEST = "Write a test of your own that shows the bug, in a file test_paths matches."
+
+
+@dataclass(frozen=True)
+class TestRun:
+    """The new test ``files`` one entry of ``test_paths`` matched first, run with its
+    ``command``."""
+
+    __test__: ClassVar[bool] = False
+
+    files: tuple[str, ...]
+    command: tuple[str, ...]
+
+
+def list_new_tests(
+    added: Collection[str], entries: Sequence[TestPathEntry], spec_folder: str
+) -> tuple[TestRun, ...]:
+    """The runs of the files the work ``added`` that match an entry's paths, outside
+    ``spec_folder``, each file with the first entry it matches, in the entries' order."""
+    candidates = sorted(path for path in added if not is_spec_path(path, spec_folder))
+    matched = {path: _find_entry(path, entries) for path in candidates}
+    return tuple(
+        TestRun(_list_matched(matched, number), entry.command)
+        for number, entry in enumerate(entries)
+        if number in matched.values()
+    )
+
+
+def _list_matched(matched: Mapping[str, int | None], number: int) -> tuple[str, ...]:
+    return tuple(path for path, found in matched.items() if found == number)
+
+
+def _find_entry(path: str, entries: Sequence[TestPathEntry]) -> int | None:
+    numbers = (number for number, entry in enumerate(entries) if _is_matched(entry, path))
+    return next(numbers, None)
+
+
+def _is_matched(entry: TestPathEntry, path: str) -> bool:
+    return any(matches_path(glob, path) for glob in entry.paths)
+
+
+def build_test_step(run: TestRun) -> VerificationStep:
+    return VerificationStep(
+        f"New tests before the fix: {shlex.join(run.command)}", (*run.command, *run.files)
+    )
+
+
+def check_fails_before(outcome: StepOutcome, command: Sequence[str]) -> ProofVerdict:
+    """Confirmed only when ``outcome``, the new tests' one run before the fix with ``command``,
+    failed on an assertion, as :func:`check_test_runs` judges a run."""
+    if isinstance(outcome, StepPassed):
+        return ProofRefused(f"They passed:\n\n{trim_output(outcome.output)}")
+    return check_test_runs(command, (outcome,), "")
+
+
+def find_fails_before_refusal(
+    runs: Sequence[TestRun], outcomes: Sequence[StepOutcome]
+) -> str | None:
+    """What the first of ``runs`` whose outcome, of ``outcomes`` in the same order,
+    :func:`check_fails_before` refuses sends back, or none when every run shows the bug."""
+    verdicts = (
+        (run, check_fails_before(outcome, run.command))
+        for run, outcome in zip(runs, outcomes, strict=True)
+    )
+    refusals = (
+        word_fails_before_refusal(run, verdict.reason)
+        for run, verdict in verdicts
+        if isinstance(verdict, ProofRefused)
+    )
+    return next(refusals, None)
+
+
+def word_fails_before_refusal(run: TestRun, reason: str) -> str:
+    files = ", ".join(run.files)
+    return (
+        "Your new tests pass on the code before your change, so they don't show the bug:"
+        f" {files}. Make them fail there.\n\n{reason}"
+    )
+
+
+def choose_missing_test(kinds: Collection[ProofKind]) -> str | None:
+    """Why a task carrying proofs of ``kinds`` that added no test ``test_paths`` matches goes
+    back: only a test proof asks for one."""
+    return NO_NEW_TEST if "test" in kinds else None
