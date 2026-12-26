@@ -332,7 +332,7 @@ def find_repo(batch: BatchSummary, entry: str) -> RepoProgress | None:
 
 def put_repo(batch: BatchSummary, progress: RepoProgress) -> BatchSummary:
     repos = tuple(progress if repo.repo == progress.repo else repo for repo in batch.repos)
-    state = _settle(batch.state, settled=all(repo.state in SETTLED_REPO_STATES for repo in repos))
+    state = _settle_repos(batch.state, repos)
     return batch.model_copy(update={"repos": repos, "state": state})
 
 
@@ -552,7 +552,7 @@ def resume_batch(batch: BatchSummary, starting: Collection[str]) -> BatchSummary
     repos = tuple(
         progress if progress.repo in starting else resume_repo(progress) for progress in batch.repos
     )
-    state = _settle("running", settled=all(repo.state in SETTLED_REPO_STATES for repo in repos))
+    state = _settle_repos("running", repos)
     return batch.model_copy(update={"repos": repos, "state": state})
 
 

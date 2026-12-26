@@ -9,11 +9,9 @@ from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.roles import SuggestionMode
 from orbit.agent.domain.verification import CheckSet, VerificationStep
 from orbit.protocol import MergeHold, TaskState, extract_title
-from orbit.wording import counted, word_undone
+from orbit.wording import counted, shorten_commit, word_undone
 
 FIX_TITLE = "Fix the failing set: "
-
-SHORT_COMMIT = 7
 
 _FIX_INSTRUCTIONS = (
     "Find and fix the cause so the set passes again, leaving its checks as strong as they were:"
@@ -86,7 +84,7 @@ BLOCKING_REASON = "blocking finding"
 
 
 def word_held(name: str, commit: str) -> str:
-    return f"Merges held: {name} failed on {commit[:SHORT_COMMIT]}. A fix is queued first."
+    return f"Merges held: {name} failed on {shorten_commit(commit)}. A fix is queued first."
 
 
 def word_resumed(name: str) -> str:
@@ -102,7 +100,7 @@ def word_released(names: Sequence[str], lenses: Sequence[str] = ()) -> str:
 
 def word_finding_held(hold: FindingHold, placed: SuggestionMode) -> str:
     return (
-        f"Merges held: a blocking finding from {hold.lens} in {hold.commit[:SHORT_COMMIT]}:"
+        f"Merges held: a blocking finding from {hold.lens} in {shorten_commit(hold.commit)}:"
         f" {hold.title}. {_word_fix_placed(placed)}"
     )
 
@@ -334,7 +332,7 @@ def set_fix_prompt(hold: Hold, subjects: Sequence[str] | None, report: str) -> s
         since = "No commit landed since it last passed."
     return (
         f"{title_fix(hold.name)}\n\n"
-        f"The set {hold.name} failed on {hold.commit[:SHORT_COMMIT]} at its step {hold.step}."
+        f"The set {hold.name} failed on {shorten_commit(hold.commit)} at its step {hold.step}."
         f" {since}\n\n{report}\n\n{_FIX_INSTRUCTIONS}"
     )
 

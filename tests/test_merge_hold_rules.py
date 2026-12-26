@@ -3,6 +3,7 @@ import pytest
 from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.merge_holds import (
     NONE_LIFTED,
+    FindingHold,
     Hold,
     HoldDecision,
     add_lift,
@@ -21,15 +22,26 @@ from orbit.agent.domain.merge_holds import (
     stacked_commits,
     title_fix,
     view_hold,
+    word_finding_held,
     word_held,
     word_resumed,
     word_step_in,
 )
 from orbit.agent.domain.verification import CheckSet, VerificationStep
 from orbit.protocol import MergeHold, TaskSpec, TaskState
+from orbit.wording import shorten_commit
 
 STRESS = Hold("stress", "1a2b3c4d5e", "Stress tests", "2 failed")
 SOAK = Hold("soak", "9f8e7d6c", "Soak", "timed out")
+FULL_COMMIT = "0123456789abcdef0123456789abcdef01234567"
+
+
+def test_the_hold_wordings_show_the_commit_as_shorten_commit_shows_it() -> None:
+    short = shorten_commit(FULL_COMMIT)
+    finding = FindingHold("security", FULL_COMMIT, "Leak", "t1", None)
+    assert f" on {short}. " in word_held("stress", FULL_COMMIT)
+    assert f" in {short}: " in word_finding_held(finding, "queued")
+    assert f" on {short} at " in set_fix_prompt(Hold("stress", FULL_COMMIT, "S", "R"), [], "R")
 
 
 def test_the_notices_name_the_set_its_short_commit_and_the_fixes_tried() -> None:
