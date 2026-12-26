@@ -861,6 +861,7 @@ class FakeStore:
         self.proofs_kept: list[HabitatProof] = []
         self.last_proof_id = 0
         self.finding_proofs: dict[int, Proof] = {}
+        self.last_finding_proof_id = 0
         self.fired: dict[str, datetime] = {}
         self.fired_saved: list[dict[str, datetime]] = []
         self.fired_failure: str | None = None
@@ -934,10 +935,18 @@ class FakeStore:
             raise StoreFailed(self.delete_failure)
         self.deleted.append(session_id)
         self.saved = [r for r in self.saved if r.id != session_id]
+        self._forget_proofs(session_id)
         self._forget_log(session_id)
         if self.lock_left is not None:
             raise LockLeft(self.lock_left)
         self.locked.discard(session_id)
+
+    def _forget_proofs(self, session_id: str) -> None:
+        self.finding_proofs = {
+            proof_id: proof
+            for proof_id, proof in self.finding_proofs.items()
+            if proof.session_id != session_id
+        }
 
     async def acquire(self, session_id: str) -> bool:
         if self.on_acquire is not None:
@@ -1178,7 +1187,8 @@ class FakeStore:
         await take_a_while()
         if self.finding_proof_failure is not None:
             raise StoreFailed(self.finding_proof_failure)
-        proof_id = max(self.finding_proofs, default=0) + 1
+        proof_id = self.last_finding_proof_id + 1
+        self.last_finding_proof_id = proof_id
         self.finding_proofs[proof_id] = proof
         return proof_id
 

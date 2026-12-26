@@ -217,6 +217,42 @@ async def test_a_tasks_proofs_are_its_sessions_confirmed_and_landed_ones_of_thos
     assert await store.list_task_proofs("s1", ()) == []
 
 
+async def test_deleting_a_session_deletes_its_proofs_leaving_another_sessions_and_workspaces(
+    stores: Stores,
+) -> None:
+    store = stores.store
+    await store.save_proof(replace(PROOF, task="5"))
+    await store.save_proof(replace(TEST_PROOF, task="5", state="landed"))
+    kept = await store.save_proof(replace(PROOF, session_id="s2", task="5"))
+    other_id = await stores.other.save_proof(replace(PROOF, task="5"))
+
+    await store.delete("s1")
+
+    assert await store.list_proofs("s1") == []
+    assert await store.list_task_proofs("s1", ("5",)) == []
+    assert await store.load_proof(1) is None
+    assert await store.list_proofs("s2") == [
+        StoredProof(id=kept, proof=replace(PROOF, session_id="s2", task="5"))
+    ]
+    assert await store.list_task_proofs("s2", ("5",)) == await store.list_proofs("s2")
+    assert await stores.other.list_proofs("s1") == [
+        StoredProof(id=other_id, proof=replace(PROOF, task="5"))
+    ]
+    assert await stores.other.list_task_proofs("s1", ("5",)) == await stores.other.list_proofs("s1")
+
+
+async def test_a_proof_saved_after_its_sessions_newest_proofs_are_deleted_takes_a_new_id(
+    stores: Stores,
+) -> None:
+    await stores.store.save_proof(replace(PROOF, session_id="s2"))
+    await stores.store.save_proof(PROOF)
+    await stores.store.save_proof(TEST_PROOF)
+
+    await stores.store.delete("s1")
+
+    assert await stores.store.save_proof(PROOF) == 4
+
+
 async def test_purging_a_workspace_deletes_its_proofs_and_leaves_anothers(
     open_store: Opener, state: Path, workspace: Path, tmp_path: Path
 ) -> None:

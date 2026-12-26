@@ -17,8 +17,8 @@ covers:
 Orbit keeps its saved sessions, their event logs, the super review count (the knowledge reviews'
 among it), the record moves, the reports, the schedules' last-fired times and each workspace's
 [habitat record](../habitats/records.md) with its proofs (the `habitats` and `habitat_proofs`
-tables), each workspace's [finding proofs](../reviews/proofs.md) (the `finding_proofs` table),
-and the [pairs of tasks](../habitats/pairs.md) with their contracts and messages (the
+tables), each workspace's [finding proofs](../reviews/proofs.md) (the `finding_proofs` and
+`proof_counters` tables), and the [pairs of tasks](../habitats/pairs.md) with their contracts and messages (the
 `task_pairs`, `contracts` and `peer_messages` tables, which belong to no single workspace) in
 `orbit.db` in the state directory (see [Where orbit keeps things](where.md)): one SQLite database per user, the
 account running the backend, which a local `orbit-tui chat` and an `orbit serve` of the same account

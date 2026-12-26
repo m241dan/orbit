@@ -52,7 +52,7 @@ read-only. Opening a session never starts work (see [Opening a session](opening.
 ## Renaming and deleting
 
 `RenameSession` renames a session, the open one included; names needn't be unique.
-`DeleteSession` deletes one: it leaves the store, with any stale lock, while Claude's own
+`DeleteSession` deletes one: it leaves the store, with its finding proofs and any stale lock, while Claude's own
 conversation files stay.
 
 The open session can't be deleted (`Can't delete the open session.`), nor can a session another

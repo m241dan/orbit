@@ -60,15 +60,18 @@ A `Proof` (`orbit.agent.domain.proofs`) names the session, the review (its batch
 
 Proofs live in the `finding_proofs` table of the [SQLite store](../storage/sqlite-store.md), not
 in the session record, since they outlive the review that made them. Each row belongs to one
-workspace, which numbers its proofs from 1, after the highest it holds, apart from every other
-workspace's. The session store's `save_proof`, `load_proof`, `list_proofs` (a session's proofs,
+workspace, which numbers its proofs from 1, after the highest it ever gave (kept in the
+`proof_counters` table), apart from every other workspace's, so a deleted proof's id is never
+given again. The session store's `save_proof`, `load_proof`, `list_proofs` (a session's proofs,
 oldest first), `set_proof_state`, `give_proofs_task` (in one write, a session's `confirmed`
 proofs of the findings a `ProofFiling` names in one review given its task, returning how many) and
 `list_task_proofs` (a session's proofs whose task is one of those given and whose state is
 `confirmed` or `landed`, oldest first) read and write only their own workspace's rows: another
 workspace's proof isn't loaded, listed or changed. A row whose JSON or values aren't a valid
 proof fails to read, naming the proof. A hidden variant's files are kept in the row's nullable
-`hidden` column, as JSON, empty for a proof without one. [Purging](../serving/purging.md) or
+`hidden` column, as JSON, empty for a proof without one. Deleting a session deletes its proofs
+in the same transaction as its record, tasks and event log, leaving other sessions' proofs alone.
+[Purging](../serving/purging.md) or
 [forgetting](../storage/forgetting.md) a workspace deletes its proofs with its other records.
 
 ## Carried by the fix task

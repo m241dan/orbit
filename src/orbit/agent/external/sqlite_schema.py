@@ -301,6 +301,14 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
     ("ALTER TABLE finding_proofs ADD COLUMN task TEXT",),
     ("ALTER TABLE finding_proofs ADD COLUMN folder_command TEXT",),
     ("ALTER TABLE finding_proofs ADD COLUMN hidden TEXT",),
+    (
+        """CREATE TABLE proof_counters (
+            workspace_id TEXT PRIMARY KEY REFERENCES workspaces (id),
+            last_id INTEGER NOT NULL
+        )""",
+        """INSERT INTO proof_counters (workspace_id, last_id)
+        SELECT workspace_id, max(id) FROM finding_proofs GROUP BY workspace_id""",
+    ),
 )
 
 

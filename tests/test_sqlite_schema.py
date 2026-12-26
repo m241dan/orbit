@@ -280,6 +280,13 @@ UPGRADES = (
         insert="INSERT INTO finding_proofs VALUES (?, 1, 's', 'b', 'F1', 'c', 'test', '{}', '[]',"
         " NULL, '', '', 'confirmed', 'then', NULL, NULL)",
     ),
+    Upgrade(
+        33,
+        "SELECT last_id FROM proof_counters",
+        (4,),
+        insert="INSERT INTO finding_proofs VALUES (?, 4, 's', 'b', 'F1', 'c', 'test', '{}', '[]',"
+        " NULL, '', '', 'confirmed', 'then', NULL, NULL, NULL)",
+    ),
 )
 
 

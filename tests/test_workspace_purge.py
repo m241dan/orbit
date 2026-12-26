@@ -111,6 +111,8 @@ KEYED = {
     "record_moves",
     "reports",
     "report_counters",
+    "finding_proofs",
+    "proof_counters",
     "usage",
 }
 

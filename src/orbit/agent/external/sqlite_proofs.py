@@ -41,14 +41,18 @@ class UndecodableProof(Exception):
 
 
 def save(connection: sqlite3.Connection, workspace: str, proof: Proof) -> int:
-    """Add ``proof`` to the workspace ``workspace``'s proofs, numbered after the highest it
-    holds; returns its id."""
+    """Add ``proof`` to the workspace ``workspace``'s proofs, numbered after the highest it ever
+    gave, so a deleted session's proof's id isn't given again; returns its id."""
     with transaction(connection):
-        (last,) = connection.execute(
-            "SELECT coalesce(max(id), 0) FROM finding_proofs WHERE workspace_id = ?",
+        connection.execute(
+            """INSERT INTO proof_counters (workspace_id, last_id) VALUES (?, 1)
+            ON CONFLICT (workspace_id) DO UPDATE SET last_id = last_id + 1""",
             (workspace,),
+        )
+        (last,) = connection.execute(
+            "SELECT last_id FROM proof_counters WHERE workspace_id = ?", (workspace,)
         ).fetchone()
-        proof_id = int(last) + 1
+        proof_id = int(last)
         connection.execute(
             f"INSERT INTO finding_proofs (workspace_id, id, {', '.join(_COLUMNS)})"
             f" VALUES (?, ?, {', '.join('?' for _ in _COLUMNS)})",
