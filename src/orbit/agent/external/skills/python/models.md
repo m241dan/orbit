@@ -22,9 +22,13 @@
   constants. Anything that might be a bool is one of these, with its values named.
 - **Collections**: accept the abstract read-only type (`Sequence`, `Mapping`, `Iterable`), return
   the concrete one, and hold tuples in frozen values.
+- **Required wiring**: an internal parameter that carries a setting, or a port Entry must supply,
+  has no default, so a caller that forgets it fails the type check rather than running with a
+  default. Null-object defaults stay for parts that are truly optional, and real defaults for
+  effects such as `now` and `new_id`.
 - **Constructors**: past five parameters, bundle collaborators into a frozen `XParts` dataclass and
-  callbacks into a frozen `XHooks` dataclass with no-op defaults. Give each optional collaborator
-  a null-object default (`NoTelemetry()`), or `None` meaning "not configured". Store
-  collaborators in private attributes and expose read-only properties.
+  callbacks into a frozen `XHooks` dataclass with no-op defaults. Give a collaborator that is truly
+  optional a null-object default (`NoTelemetry()`), or `None` meaning "not configured"; a required
+  one has no default. Store collaborators in private attributes and expose read-only properties.
 - **Effects** come in as callables with real defaults: `now: Callable[[], datetime] = read_utc_clock`,
   `new_id: IdMaker = make_id`.
