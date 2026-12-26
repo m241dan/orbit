@@ -2,7 +2,7 @@ import asyncio
 import os
 import shutil
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -495,6 +495,115 @@ async def test_a_fix_whose_start_was_lost_leaving_the_spec_folder_alone_goes_on(
 
     assert await check_fix_changing(run, fixing, change_src(specced)) is None
     assert run.steps.runs == [LINT.name]
+
+
+MAIN_SPEC_TEST = "spec/bug-regression/test_main.py"
+MAIN_SPEC_SETTING = f'{CONFIG}\n[spec]\nfolder = "spec"\n'
+
+
+def add_main_spec_file(root: Path) -> None:
+    (root / MAIN_SPEC_TEST).write_text("def test_main():\n    assert x() == 1\n")
+
+
+def edit_main_spec_file(root: Path) -> None:
+    (root / SPEC_TEST).write_text("def test_x():\n    assert x() == 2\n")
+
+
+def set_main_spec_setting(root: Path) -> None:
+    (root / CONFIG_PATH).write_text(MAIN_SPEC_SETTING)
+
+
+def change_chain_spec(root: Path) -> None:
+    change_spec(root)()
+
+
+def leave_spec_alone(root: Path) -> None:
+    (root / "src.py").write_text("x = 2\n")
+
+
+@dataclass(frozen=True)
+class Rebased:
+    run: Run
+    fixing: FixTarget
+    tree: FakeTree
+
+
+async def rebase_onto_main(
+    root: Path, change_main: Callable[[Path], None], work: Callable[[Path], None]
+) -> Rebased:
+    start = await write_workspace_tree(root)
+    change_main(root)
+    commit_all(root, "main's change")
+    tree = FakeTree()
+    tree.base = git(root, "rev-parse", "HEAD")
+    leave_spec_alone(root)
+    work(root)
+    commit_all(root, "the fixed task's work, rebased")
+    return Rebased(Run(root, Steps(True), tree), FixTarget(LINT.name, start), tree)
+
+
+MAIN_CHANGES = [add_main_spec_file, edit_main_spec_file, set_main_spec_setting]
+
+
+@pytest.mark.parametrize("change_main", MAIN_CHANGES, ids=["added", "edited", "setting"])
+async def test_a_fallback_fix_after_a_rebase_keeping_mains_spec_change_goes_on(
+    specced: Path, change_main: Callable[[Path], None]
+) -> None:
+    rebased = await rebase_onto_main(specced, change_main, leave_spec_alone)
+
+    assert await check_fix_changing(rebased.run, rebased.fixing, change_src(specced)) is None
+    assert rebased.run.steps.runs == [LINT.name]
+
+
+@pytest.mark.parametrize("change_main", MAIN_CHANGES, ids=["added", "edited", "setting"])
+async def test_a_fallback_fix_after_a_rebase_keeping_its_chains_spec_change_is_refused(
+    specced: Path, change_main: Callable[[Path], None]
+) -> None:
+    rebased = await rebase_onto_main(specced, change_main, change_chain_spec)
+
+    found = await check_fix_changing(rebased.run, rebased.fixing, change_src(specced))
+
+    assert found == (SPEC_FOLDER_STEP, word_spec_refusal(SPEC_TEST))
+    assert rebased.run.steps.runs == []
+
+
+async def test_a_fallback_fix_after_a_rebase_keeping_its_chains_spec_setting_change_is_refused(
+    specced: Path,
+) -> None:
+    def change_setting(root: Path) -> None:
+        (root / CONFIG_PATH).write_text(f'{CONFIG}\n[spec]\nfolder = "checks"\n')
+
+    rebased = await rebase_onto_main(specced, set_main_spec_setting, change_setting)
+
+    found = await check_fix_changing(rebased.run, rebased.fixing, change_src(specced))
+
+    assert found == (SPEC_FOLDER_STEP, SPEC_SETTING_REFUSAL)
+
+
+async def test_a_fallback_fix_after_a_rebase_undoing_its_chains_spec_change_goes_on(
+    specced: Path,
+) -> None:
+    rebased = await rebase_onto_main(specced, add_main_spec_file, change_chain_spec)
+
+    def undo() -> None:
+        (specced / SPEC_TEST).write_text(SPEC_TEXT)
+
+    assert await check_fix_changing(rebased.run, rebased.fixing, undo) is None
+    assert rebased.run.steps.runs == [LINT.name]
+
+
+async def test_a_fallback_fix_goes_on_when_main_gains_a_spec_file_after_its_work_caught_up(
+    specced: Path,
+) -> None:
+    rebased = await rebase_onto_main(specced, add_main_spec_file, leave_spec_alone)
+    git(specced, "checkout", "-q", "-b", "main-moved")
+    (specced / "spec" / "bug-regression" / "test_later.py").write_text("def test_later():\n")
+    commit_all(specced, "main moved on")
+    moved = git(specced, "rev-parse", "HEAD")
+    git(specced, "checkout", "-q", "-")
+    rebased.tree.base = moved
+
+    assert await check_fix_changing(rebased.run, rebased.fixing, change_src(specced)) is None
 
 
 def fails_then_passes(root: Path, replies: list[str]) -> Script:

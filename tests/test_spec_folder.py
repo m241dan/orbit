@@ -7,6 +7,7 @@ from orbit.agent.domain.proofs import Proof, StoredProof
 from orbit.agent.domain.spec_folder import (
     SPEC_SETTING_REFUSAL,
     SpecExclusion,
+    SpecFixTrees,
     SpecStartLost,
     SpecTrees,
     SpecTreesChosen,
@@ -18,6 +19,7 @@ from orbit.agent.domain.spec_folder import (
     collect_carried_files,
     find_base_files,
     find_carried_files,
+    find_chain_changes,
     find_folder_files,
     find_inner_path,
     find_spec_exclude,
@@ -312,8 +314,8 @@ def test_the_syntax_refusal_names_the_config_and_the_toml_error() -> None:
     [
         (None, None, SpecTrees("own", ("own", "now"))),
         (None, FixTarget("Lint", "fixed"), SpecTrees("own", ("own", "now"))),
-        ("t1", FixTarget("Lint", "fixed"), SpecTrees("fixed", ("fixed", "now"))),
-        ("t1", FixTarget(None, "fixed"), SpecTrees("fixed", ("fixed", "now"))),
+        ("t1", FixTarget("Lint", "fixed"), SpecFixTrees("fixed", "now")),
+        ("t1", FixTarget(None, "fixed"), SpecFixTrees("fixed", "now")),
         ("t1", None, SpecStartLost("own", "now")),
         ("t1", FixTarget("Lint", NotTaken()), SpecStartLost("own", "now")),
         ("t1", FixTarget("Lint", GitFailed()), SpecStartLost("own", "now")),
@@ -332,3 +334,19 @@ def test_a_claims_spec_trees_come_from_the_start_of_the_task_it_fixes(
     fixes: str | None, fixing: FixTarget | None, chosen: SpecTreesChosen
 ) -> None:
     assert choose_spec_trees(fixes, fixing, ("own", "now")) == chosen
+
+
+@pytest.mark.parametrize(
+    ("since_start", "since_base", "chain"),
+    [
+        ({TEST_FILE, "src.py"}, ["src.py", TEST_FILE], ["src.py", TEST_FILE]),
+        ({TEST_FILE, "src.py"}, ["src.py"], ["src.py"]),
+        ({"src.py"}, ["src.py", NEW_FILE], ["src.py"]),
+        (set(), [NEW_FILE], []),
+    ],
+    ids=["changed-by-the-chain", "brought-in-by-a-rebase", "added-to-the-base-since", "none"],
+)
+def test_a_fixs_chain_changes_are_those_since_both_its_start_and_its_base(
+    since_start: set[str], since_base: list[str], chain: list[str]
+) -> None:
+    assert find_chain_changes(frozenset(since_start), since_base) == chain

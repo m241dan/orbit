@@ -98,17 +98,34 @@ class SpecStartLost:
     now: str
 
 
-type SpecTreesChosen = SpecTrees | SpecStartLost
+@dataclass(frozen=True)
+class SpecFixTrees:
+    """A fix whose chain's start is known: its spec folder is listed at that start, ``base``, and
+    only the paths its work changed both since then and since the base commit it now sits on,
+    found elsewhere, are compared, from that commit to ``now``, so what a rebase brought in isn't
+    taken for the chain's change."""
+
+    base: str
+    now: str
+
+
+type SpecTreesChosen = SpecTrees | SpecFixTrees | SpecStartLost
 
 
 def choose_spec_trees(
     fixes: str | None, fixing: FixTarget | None, comparable: tuple[str, str]
 ) -> SpecTreesChosen:
     own_start, now = comparable
+    if fixes is None:
+        return SpecTrees(own_start, comparable)
     start, _ = choose_compared_trees(fixes, fixing, comparable)
     if isinstance(start, str):
-        return SpecTrees(start, (start, now))
+        return SpecFixTrees(start, now)
     return SpecStartLost(own_start, now)
+
+
+def find_chain_changes(since_start: Collection[str], since_base: Sequence[str]) -> list[str]:
+    return [path for path in since_base if path in since_start]
 
 
 def find_spec_exclude(folder: str) -> str:

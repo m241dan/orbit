@@ -47,6 +47,7 @@ from orbit.agent.domain.self_check import (
 )
 from orbit.agent.domain.spec_folder import (
     SPEC_FOLDER_STEP,
+    SpecFixTrees,
     SpecStartLost,
     SpecTrees,
     SpecTreesChosen,
@@ -54,6 +55,7 @@ from orbit.agent.domain.spec_folder import (
     choose_spec_trees,
     collect_carried_files,
     find_carried_files,
+    find_chain_changes,
     find_spec_refusal,
     find_spec_setting_refusal,
     is_spec_path,
@@ -382,8 +384,10 @@ class Verifier:
         failure, Orbit's refusal of a change to the spec folder first of all. The claim's proofs
         run before the task checks, all from the claim's image, else from one chosen as the
         habitat stands, held for the whole check so no removal of superseded images takes it
-        between two steps. A fix's spec folder is compared from the start of the task it fixes,
-        or from the base commit when that start is lost, as after a restart. Raises
+        between two steps. A fix's spec folder is compared from the base commit its work sits on,
+        but only where its work also differs from the start of the task it fixes, so a rebase's
+        changes aren't its own; from that start alone without a coder tree, and from the base
+        commit alone when that start is lost, as after a restart. Raises
         :class:`TreeFailed` when git can't read the spec folder, or when a fix in a project with a
         guarded spec folder knows neither."""
         state = self._board.get(task_id)
@@ -439,21 +443,35 @@ class Verifier:
         folder = await _find_guarded_folder(tree, chosen.base, claim)
         if folder is None:
             return None
-        since = await self._find_spec_since(chosen)
-        changed = await self._list_spec_changes(root, since)
+        since, changed = await self._find_spec_changes(root, chosen)
         reason = await _find_spec_reason(tree, since, folder, changed, claim.proofs)
         return None if reason is None else (SPEC_FOLDER_STEP, reason)
 
-    async def _find_spec_since(self, chosen: SpecTreesChosen) -> tuple[str, str]:
+    async def _find_spec_changes(
+        self, root: str, chosen: SpecTreesChosen
+    ) -> tuple[tuple[str, str], list[str]]:
         match chosen:
             case SpecTrees(since=since):
-                return since
+                return since, await self._list_spec_changes(root, since)
+            case SpecFixTrees(base=start, now=now):
+                return await self._find_chain_changes(root, start, now)
             case SpecStartLost(now=now):
                 if self._tree is None:
                     raise TreeFailed(SPEC_UNSTARTED)
-                return await self._tree.base_commit(), now
+                since = (await self._tree.base_commit(), now)
+                return since, await self._list_spec_changes(root, since)
             case _:
                 assert_never(chosen)
+
+    async def _find_chain_changes(
+        self, root: str, start: str, now: str
+    ) -> tuple[tuple[str, str], list[str]]:
+        since_start = await self._list_spec_changes(root, (start, now))
+        if self._tree is None:
+            return (start, now), since_start
+        since = (await self._tree.base_commit(), now)
+        since_base = await self._list_spec_changes(root, since)
+        return since, find_chain_changes(frozenset(since_start), since_base)
 
     async def _list_spec_changes(self, root: str, trees: tuple[str, str]) -> list[str]:
         changed_paths = self.verification.changed_paths

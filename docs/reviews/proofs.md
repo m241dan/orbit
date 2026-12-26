@@ -158,9 +158,23 @@ base commit its work lands on (`CoderTree.base_commit`) instead, and whether its
 from its own start: a change to the folder that the
 base hasn't is refused as any other, as the landing would refuse it, at the cost of also refusing
 a fix whose work is missing a spec file the base gained since. Only without a coder tree to ask,
-the check fails with `TreeFailed` for such a fix. Domain's `choose_spec_trees` (in
-`orbit.agent.domain.spec_folder`) makes these choices: the tree to decide the guard at and the
-pair of trees to compare, as `SpecTrees`, or `SpecStartLost` for a fix whose start is lost.
+the check fails with `TreeFailed` for such a fix.
+
+A fix whose chain's start Orbit knows runs in the coder's kept checkout, which holds the chain's
+commits caught up with the base, rebased onto it after a landing's recheck failed or when the fix
+starts; what the base gained since the start, such as a spec file another task's proof landed or
+a change to `[spec]`, is in its work but isn't the chain's. So such a fix is compared from the
+base commit (`CoderTree.base_commit`), and only on the paths its work changed since its chain's
+start too (`find_chain_changes`): the base's spec changes it keeps go on, the chain's own are
+refused, one it undoes back to the base goes on, and a spec file the base gained after the
+checkout caught up isn't taken for a deletion. A path the work puts back to the text the chain's
+start had is no change since that start, so it goes on even where the base changed it. Without a
+coder tree, there's no rebase, and such a fix is compared from its chain's start alone.
+
+Domain's `choose_spec_trees` (in `orbit.agent.domain.spec_folder`) makes these choices: the tree
+to decide the guard at and the pair of trees to compare, as `SpecTrees` for a task that fixes
+nothing, `SpecFixTrees` for a fix whose chain's start is known, or `SpecStartLost` for a fix whose
+start is lost.
 
 Then each carried proof runs once, as a step named `Proof <finding> of <review>` with the
 proof's command (`build_proof_steps`, in `orbit.agent.domain.proofs`), in the work's checkout
