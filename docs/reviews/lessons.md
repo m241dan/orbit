@@ -28,9 +28,13 @@ there, and without the web. Its orbit tools are `get_task`, `complete_task`, `re
   each finding's lens, kind, outcome, reviewed commit and the prompt of the task filed for it.
 - On a first run, or when its task names no commit, only the findings on the latest 50 commits,
   longer than the 30 commits the removal rule and the 20 the check rule look back: it lists them
-  with `git log -50 --format=%h`, calls `list_findings()`, and reads on page by page, newest first,
-  stopping at the first entry that names a reviewed commit not among them. So a project with a long
-  history isn't read whole.
+  by their full hashes with `git log -50 --format=%H`, calls `list_findings()`, and reads on page by
+  page. An entry is in the window when its 7-character commit is a prefix of one of those hashes,
+  since git's own short hashes grow past 7 characters as a repository grows. It skips the entries
+  outside the window, whole-codebase reviews (`—`) among them, and, as pages are ordered by when
+  each review started rather than by commit, a review of an older commit can sit between entries in
+  it: it stops once a whole page falls outside the window. So a project with a long history isn't
+  read whole.
 - The current lessons, if the project has the skill.
 - When each lesson landed, from `git log -S '<kind>' -- .orbit/skills/lessons/SKILL.md`.
 

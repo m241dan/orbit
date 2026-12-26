@@ -418,7 +418,10 @@ def test_the_overview_writer_reads_the_skill_first_and_passes_its_checker_before
 LESSONS_WRITER_RULES = (
     "`list_findings(since=<that commit>)`",
     "read only the findings on the latest 50 commits",
-    "`git log -50 --format=%h`",
+    "`git log -50 --format=%H`",
+    "An entry is in the window when its 7-character commit is a prefix of one of them",
+    "skip the entries outside it",
+    "stop once a whole page falls outside the window",
     "findings of three or more different tasks",
     "within the 20 commits after the lesson landed",
     "no findings for 30 commits",
