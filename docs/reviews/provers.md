@@ -86,7 +86,14 @@ pause ends, and its finding stays `pending`, the merge pass unqueued, until it d
 restart that interrupted a prover leaves it stopped (`The prover's task was stopped: Interrupted:
 orbit stopped while it ran.`); a review restored `proving` whose provers have
 all ended or were interrupted finishes proving as the session opens, and one with provers still to
-run waits for them.
+run waits for them. A review restored `merging` with its merge pass unqueued, because orbit stopped
+after proving finished, fans in again and queues the merge pass, never a second round of provers:
+its findings keep their proof states and notes.
+
+`choose_review_step` in `orbit.agent.domain.proving` decides what a due review does next, from its
+proof choice and provers: queue provers when findings were chosen and it has none yet, finish
+proving once its provers have all ended, and otherwise merge. `is_review_due` says when a review is
+due: its lenses have all ended, or its provers have.
 
 ## Saying a finding can't be proven
 

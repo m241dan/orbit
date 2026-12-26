@@ -8,6 +8,7 @@ from orbit.agent.domain.reviews import (
     CommitReview,
     Finding,
     ReviewGroup,
+    fan_in_due,
 )
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.tool_arguments import read_text
@@ -147,6 +148,38 @@ def _mark_finding_unproven(finding: Finding, note: str) -> Finding:
 
 def is_proving_done(group: ReviewGroup) -> bool:
     return group.stage == "proving" and all(task in group.ended for task in group.provers)
+
+
+def is_review_due(group: ReviewGroup) -> bool:
+    return fan_in_due(group) or is_proving_done(group)
+
+
+@dataclass(frozen=True)
+class QueueProvers:
+    choice: ProofChoice
+
+
+@dataclass(frozen=True)
+class FinishProving:
+    pass
+
+
+@dataclass(frozen=True)
+class MergeReview:
+    pass
+
+
+type ReviewStep = QueueProvers | FinishProving | MergeReview
+
+
+def choose_review_step(group: ReviewGroup, choice: ProofChoice) -> ReviewStep:
+    """What a due ``group`` does next. One that already has provers merges rather than queueing
+    them again, as a review fanned in again after a restart does."""
+    if is_proving_done(group):
+        return FinishProving()
+    if not choice.prove or group.provers:
+        return MergeReview()
+    return QueueProvers(choice)
 
 
 def finish_proving(group: ReviewGroup, provers: Mapping[str, TaskState | None]) -> ReviewGroup:

@@ -4,6 +4,7 @@ from collections.abc import Awaitable, Callable, Collection, Iterable, Iterator,
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass, replace
 from functools import partial, reduce
+from typing import assert_never
 
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.desk import AgentDesk
@@ -70,12 +71,17 @@ from orbit.agent.domain.proofs import find_spec_folder
 from orbit.agent.domain.proving import (
     NOT_THE_PROVER,
     CannotProve,
+    FinishProving,
+    MergeReview,
+    ProofChoice,
+    QueueProvers,
     add_prover,
     build_finding_values,
     can_say_unproven,
     choose_findings_to_prove,
+    choose_review_step,
     finish_proving,
-    is_proving_done,
+    is_review_due,
     mark_unproven,
     start_proving,
 )
@@ -96,7 +102,6 @@ from orbit.agent.domain.reviews import (
     Severity,
     blocking_roles,
     drop_diff,
-    fan_in_due,
     fan_in_due_again,
     find_finished_bookings,
     find_review_field,
@@ -370,7 +375,7 @@ class ReviewLane:
         again = fan_in_due_again(group)
         restored = replace(group, stage="reviewing") if again else group
         self._group_by_batch[batch] = restored
-        if not (_is_due(restored) or review_over(restored, self._members(batch))):
+        if not (is_review_due(restored) or review_over(restored, self._members(batch))):
             await self._show_findings((restored,), "quiet")
             return
         await self._settle(batch, restored, "quiet")
@@ -1047,7 +1052,7 @@ class ReviewLane:
 
     async def _settle(self, batch: str, group: ReviewGroup, publishing: Publishing) -> None:
         self._group_by_batch[batch] = group
-        if _is_due(group) and batch not in self._batches_finishing:
+        if is_review_due(group) and batch not in self._batches_finishing:
             await self._fan_in(batch, group, publishing)
         settled = self._group_by_batch[batch]
         if batch not in self._batches_finishing and review_over(settled, self._members(batch)):
@@ -1066,24 +1071,29 @@ class ReviewLane:
     async def _prove_or_merge(
         self, batch: str, group: ReviewGroup, publishing: Publishing
     ) -> tuple[str, ...]:
-        if is_proving_done(group):
-            provers = {task_id: self._board.find(task_id) for task_id in group.provers}
-            return await self._merge(batch, finish_proving(group, provers), publishing)
-        proving = await self._prove(batch, group, publishing)
-        return proving if proving is not None else await self._merge(batch, group, publishing)
+        choice = choose_findings_to_prove(
+            group, self._desk.agents.roles, self.planner.limits.proofs
+        )
+        step = choose_review_step(group, choice)
+        match step:
+            case FinishProving():
+                provers = {task_id: self._board.find(task_id) for task_id in group.provers}
+                return await self._merge(batch, finish_proving(group, provers), publishing)
+            case MergeReview():
+                return await self._merge(batch, group, publishing)
+            case QueueProvers(choice=chosen):
+                return await self._prove(batch, group, chosen, publishing)
+            case _:
+                assert_never(step)
 
     async def _prove(
-        self, batch: str, group: ReviewGroup, publishing: Publishing
-    ) -> tuple[str, ...] | None:
-        limit = self.planner.limits.proofs
-        choice = choose_findings_to_prove(group, self._desk.agents.roles, limit)
-        if not choice.prove or group.provers:
-            return None
+        self, batch: str, group: ReviewGroup, choice: ProofChoice, publishing: Publishing
+    ) -> tuple[str, ...]:
         queued = await self._queue_provers(batch, group, choice.prove, publishing)
         booked = self._group_by_batch[batch]
         if not booked.provers:
-            return None
-        self._group_by_batch[batch] = start_proving(booked, choice, limit)
+            return await self._merge(batch, group, publishing)
+        self._group_by_batch[batch] = start_proving(booked, choice, self.planner.limits.proofs)
         return queued
 
     async def _queue_provers(
@@ -1192,10 +1202,6 @@ class ReviewLane:
         holds = self.holds
         open_batches = self.planner.open_batches
         return holds is not None and any(hold.batch in open_batches for hold in holds.checking)
-
-
-def _is_due(group: ReviewGroup) -> bool:
-    return fan_in_due(group) or is_proving_done(group)
 
 
 def _choose_adding(

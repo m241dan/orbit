@@ -6,13 +6,19 @@ import pytest
 from orbit.agent.domain.proving import (
     PROOF_SKIPPED_KINDS,
     CannotProve,
+    FinishProving,
+    MergeReview,
     ProofChoice,
+    QueueProvers,
+    ReviewStep,
     add_prover,
     build_finding_values,
     can_say_unproven,
     choose_findings_to_prove,
+    choose_review_step,
     finish_proving,
     is_proving_done,
+    is_review_due,
     mark_unproven,
     read_cannot_prove,
     start_proving,
@@ -227,6 +233,59 @@ def test_proving_is_done_once_every_prover_of_a_proving_review_has_ended() -> No
     assert not is_proving_done(replace(group, ended=("2", "7")))
     assert is_proving_done(replace(group, ended=("2", "7", "8")))
     assert not is_proving_done(replace(group, ended=("2", "7", "8"), stage="merging"))
+
+
+CHOSEN = ProofChoice(prove=("F1",))
+
+
+@pytest.mark.parametrize(
+    ("group", "choice", "step"),
+    [
+        (reviewed(found(1)), ProofChoice(), MergeReview()),
+        (reviewed(found(1)), ProofChoice(not_applicable=("F1",)), MergeReview()),
+        (reviewed(found(1)), CHOSEN, QueueProvers(CHOSEN)),
+        (replace(reviewed(found(1)), provers=("7",)), CHOSEN, MergeReview()),
+        (replace(proving(PENDING), ended=("2", "7")), CHOSEN, FinishProving()),
+        (replace(proving(PENDING), ended=("2", "7")), ProofChoice(), FinishProving()),
+    ],
+    ids=[
+        "no findings chosen",
+        "every finding not applicable",
+        "findings chosen and no provers yet",
+        "provers already set, as when restored and fanned in again",
+        "proving done",
+        "proving done with nothing chosen",
+    ],
+)
+def test_a_due_reviews_next_step_follows_its_proof_choice_and_provers(
+    group: ReviewGroup, choice: ProofChoice, step: ReviewStep
+) -> None:
+    assert choose_review_step(group, choice) == step
+
+
+@pytest.mark.parametrize(
+    ("group", "due"),
+    [
+        (reviewed(found(1)), True),
+        (replace(reviewed(found(1)), ended=()), False),
+        (replace(reviewed(found(1)), lenses=(), ended=()), False),
+        (proving(PENDING), False),
+        (replace(proving(PENDING), ended=("2", "7")), True),
+        (replace(reviewed(found(1)), stage="merging"), False),
+    ],
+    ids=[
+        "lenses over",
+        "a lens still running",
+        "no lenses",
+        "a prover still running",
+        "every prover over",
+        "already merging",
+    ],
+)
+def test_a_review_is_due_once_its_lenses_or_its_provers_have_all_ended(
+    group: ReviewGroup, due: bool
+) -> None:
+    assert is_review_due(group) == due
 
 
 def prover(status: TaskStatus, reason: str = "", detail: str = "") -> TaskState:

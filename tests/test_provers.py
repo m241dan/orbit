@@ -639,3 +639,36 @@ async def test_a_review_restored_with_its_lenses_over_queues_its_provers_quietly
     assert (group.stage, group.provers) == ("proving", ("3",))
     assert notes(group.findings) == [("F1", "pending", None, "3")]
     assert launcher.launches == []
+
+
+async def test_a_review_restored_merging_after_its_provers_queues_the_merge_pass_not_provers() -> (
+    None
+):
+    tasks, lane = saved_proving("completed")
+    unproven = replace(PENDING, proof="unproven", proof_note="The case can't happen.")
+    merging = replace(lane.groups["batch-1"], stage="merging", findings=(unproven,), merges=())
+    store = store_with(
+        saved("auth", *tasks, reviews=lane.model_copy(update={"groups": {"batch-1": merging}}))
+    )
+    parts = {"store": store, "clock": Ticks(), "new_id": lambda: "session-1"}
+    session, launcher = build_host(
+        tree=FakeTree(),
+        review=True,
+        roles=PROVING_ROLES,
+        triggers=PROVING_TRIGGERS,
+        task_checks=(LINT,),
+        parts=parts,
+    )
+    events = await opened(session, ActivateSession(session="auth"))
+    await quiet_within(0.05)
+    await session.close()
+
+    snapshot = last_of(Snapshot, events)
+    assert shown(snapshot.tasks)[2:] == [
+        (PROVER, "prove", "completed"),
+        (REVIEWER, "merge", "pending"),
+    ]
+    group = read_reviews(store).groups["batch-1"]
+    assert notes(group.findings) == [("F1", "unproven", "The case can't happen.", "3")]
+    assert (group.stage, group.merges) == ("merging", ("4",))
+    assert launcher.launches == []
