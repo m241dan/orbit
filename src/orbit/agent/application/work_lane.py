@@ -23,11 +23,16 @@ from orbit.agent.application.lane_runner import runtime_stop
 from orbit.agent.application.lanes import Background, SessionGate, StoppableRun
 from orbit.agent.application.merge_holds import MergeHolds
 from orbit.agent.application.outcomes import Outcome, UserStop, ended, run_task_to_end
-from orbit.agent.application.ports import ChecksUnreadable, CoderTree, TreeFailed
+from orbit.agent.application.ports import (
+    ChecksUnreadable,
+    CoderTree,
+    SpecCopyFailed,
+    TreeFailed,
+)
 from orbit.agent.application.record_moves import RecordMoves
 from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.role_workspace import RunTask, enter_recheck_binds, place_for
-from orbit.agent.application.run_mounts import RunPlace
+from orbit.agent.application.run_mounts import RunMounts, RunPlace
 from orbit.agent.application.set_runs import SetRuns
 from orbit.agent.application.task_trace import TaskTracing
 from orbit.agent.application.tasks import Changed, Tasks
@@ -76,12 +81,23 @@ from orbit.agent.domain.proofs import (
     choose_run_start,
     classify_prerun,
     find_earliest_commit,
+    find_marker_path,
+    find_spec_candidates,
+    find_spec_folder,
     word_landed_since,
     word_landed_unlisted,
 )
 from orbit.agent.domain.roles import Workspace
 from orbit.agent.domain.sessions import SavedParked, SavedWaiting
-from orbit.agent.domain.spec_folder import refuse_spec_change
+from orbit.agent.domain.spec_folder import (
+    SpecCommands,
+    build_spec_copy,
+    find_created_marker,
+    find_marker_paths,
+    refuse_spec_change,
+    word_spec_created,
+    word_spec_unwritten,
+)
 from orbit.agent.domain.trees import Tree
 from orbit.agent.domain.usage_limits import FIX_ERROR_NOTE, Outages, RuntimeStop, clears_outage
 from orbit.agent.domain.verification import (
@@ -609,12 +625,26 @@ class WorkLane:
             await self._holds.use_sets(holding_sets(sets))
 
     async def _land(self, task_id: str, outcome: Outcome, place: RunPlace) -> Outcome:
-        tree = self._desk.agents.tree
-        if tree is None or self._workspace(task_id) != "worktree":
+        home = self._find_landing_home(task_id)
+        if home is None:
             return outcome
         state = self._board.get(task_id)
+        unput = await self._put_spec_copy(home, state, place.root)
+        if unput is not None:
+            return unput
+        return await self._commit_landing(home[0], state, outcome, place)
+
+    def _find_landing_home(self, task_id: str) -> tuple[CoderTree, RunMounts] | None:
+        tree, mounts = self._desk.agents.tree, self._desk.agents.mounts
+        if tree is None or mounts is None or self._workspace(task_id) != "worktree":
+            return None
+        return tree, mounts
+
+    async def _commit_landing(
+        self, tree: CoderTree, state: TaskState, outcome: Outcome, place: RunPlace
+    ) -> Outcome:
         message = _message(state, outcome)
-        pairing = await self._desk.pairs.find_pairing(task_id)
+        pairing = await self._desk.pairs.find_pairing(state.id)
         if pairing is not None:
             await self._hold_for_pair(state, message, pairing)
             return outcome
@@ -628,6 +658,35 @@ class WorkLane:
             return _fail_rebased(landing.failure)
         self._landed_fix(state, landing)
         return outcome
+
+    async def _put_spec_copy(
+        self, home: tuple[CoderTree, RunMounts], state: TaskState, root: str
+    ) -> Outcome | None:
+        tree, mounts = home
+        proofs = await self._collect_proofs((state,))
+        if not proofs:
+            return None
+        configured = self._desk.agents.spec_folder
+        head = await tree.head()
+        folder = find_spec_folder(
+            await tree.list_tracked_under(head, find_spec_candidates(configured)), configured
+        )
+        marker = find_marker_path(folder)
+        base = await tree.read_blobs(head, [marker])
+        files = build_spec_copy(folder, base.get(marker), proofs)
+        try:
+            await mounts.put_spec_files(root, folder, files)
+        except SpecCopyFailed as exc:
+            reason = word_spec_unwritten(str(exc))
+            current_span().error(reason, exc)
+            return Outcome("unverified", reason=reason, detail=reason)
+        return None
+
+    async def _land_proofs(self, states: Sequence[TaskState]) -> None:
+        proofs = await self._collect_proofs(states) if states else ()
+        confirmed = tuple(stored for stored in proofs if stored.proof.state == "confirmed")
+        if confirmed:
+            await self._desk.land_proofs(confirmed)
 
     @asynccontextmanager
     async def _enter_recheck_binds(
@@ -659,7 +718,9 @@ class WorkLane:
         before = await tree.base_commit()
         habitat_base = await self._read_habitat_base()
         landing = await land()
-        await self._reload_checks(tree, before)
+        moved = await self._find_base_move(tree, before)
+        await self._reload_checks(tree, moved)
+        await self._note_spec_created(tree, moved)
         await self._check_habitat(habitat_base)
         return landing
 
@@ -670,8 +731,8 @@ class WorkLane:
         if self._habitats is not None:
             await self._habitats.check(before)
 
-    async def _reload_checks(self, tree: CoderTree, before: str) -> None:
-        changed = await self._config_changed(tree, before)
+    async def _reload_checks(self, tree: CoderTree, moved: BaseMove | None) -> None:
+        changed = moved is not None and CONFIG_PATH in moved.changed
         span = current_span()
         span.set_attributes({AttributeKey.CHECKS_CONFIG_CHANGED: changed})
         if not changed:
@@ -685,15 +746,37 @@ class WorkLane:
             return
         await waited_out(self._take_checks(checks, tree, span))
 
-    async def _config_changed(self, tree: CoderTree, before: str) -> bool:
+    async def _find_base_move(self, tree: CoderTree, before: str) -> BaseMove | None:
         try:
             after = await tree.base_commit()
-            return after != before and CONFIG_PATH in await tree.changed_files(before, after)
+            if after == before:
+                return None
+            return BaseMove(before, after, tuple(await tree.changed_files(before, after)))
         except TreeFailed as exc:
             message = word_unchecked(str(exc))
             current_span().error(message, exc)
             await self._publish(ErrorOccurred(code=GIT_FAILED, message=message))
-            return False
+            return None
+
+    async def _note_spec_created(self, tree: CoderTree, moved: BaseMove | None) -> None:
+        if moved is None:
+            return
+        markers = find_marker_paths(self._desk.agents.spec_folder)
+        changed = [path for path in markers if path in moved.changed]
+        created = await self._read_created_marker(tree, moved, changed) if changed else None
+        if created is not None:
+            await self._publish(Notice(message=word_spec_created(*created)))
+
+    async def _read_created_marker(
+        self, tree: CoderTree, moved: BaseMove, changed: Sequence[str]
+    ) -> tuple[str, SpecCommands] | None:
+        try:
+            before = await tree.read_blobs(moved.before, changed)
+            after = await tree.read_blobs(moved.after, changed)
+        except TreeFailed as exc:
+            current_span().error(str(exc), exc)
+            return None
+        return find_created_marker(changed, before.keys(), after)
 
     async def _take_checks(self, checks: ConfiguredChecks, tree: CoderTree, span: Span) -> None:
         in_use = self._desk.agents.checks
@@ -762,6 +845,8 @@ class WorkLane:
             if lander.merged is not None:
                 self._merged_commit_by_task[task_id] = lander.merged
             self._take_stacked(beneath, lander.stacked)
+            merged = (state,) if lander.merged is not None else ()
+            await waited_out(self._land_proofs((*_find_merged(beneath, lander.stacked), *merged)))
 
     def _take_stacked(self, beneath: Sequence[_Landable], stacked: Sequence[str | None]) -> None:
         if not stacked:
@@ -820,6 +905,7 @@ class WorkLane:
             return await lander.land_stacked(await tree.prepare(True), stacked)
         finally:
             self._take_stacked(waiting, lander.stacked)
+            await waited_out(self._land_proofs(_find_merged(waiting, lander.stacked)))
 
     async def _report_unmerged(self, waiting: Sequence[SavedWaiting], landing: Landing) -> None:
         if landing.result == "merged":
@@ -1051,6 +1137,24 @@ class WorkLane:
             self._fallbacks.record(fix_id, task_id, step.name, before, failed.fixes)
 
         await self._tasks.change(add)
+
+
+@dataclass(frozen=True)
+class BaseMove:
+    """The base moving from ``before`` to ``after`` as work landed, changing the paths
+    ``changed``."""
+
+    before: str
+    after: str
+    changed: tuple[str, ...]
+
+
+def _find_merged(
+    pieces: Sequence[_Landable], stacked: Sequence[str | None]
+) -> tuple[TaskState, ...]:
+    return tuple(
+        piece.state for piece, commit in zip(pieces, stacked, strict=False) if commit is not None
+    )
 
 
 def _describe_stacked(work: _Landable) -> Stacked:

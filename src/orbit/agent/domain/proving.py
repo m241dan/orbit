@@ -4,7 +4,13 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Final, assert_never
 
-from orbit.agent.domain.proofs import ProofKind, find_kind_folder
+from orbit.agent.domain.proofs import (
+    CARRIED_STATES,
+    ProofKind,
+    StoredProof,
+    find_kind_folder,
+    find_kind_subfolder,
+)
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.reviews import (
     BatchReview,
@@ -25,6 +31,7 @@ from orbit.agent.domain.template_variables import (
     TITLE,
 )
 from orbit.agent.domain.tool_arguments import (
+    read_optional_strings,
     read_optional_text,
     read_string,
     read_strings,
@@ -57,6 +64,7 @@ NO_KIND = "Say which kind of proof it is: test or rule."
 NO_FILES = "Name the new files your proof adds, as a list of their paths."
 NO_COMMAND = "Give the command that runs your proof, as a list of its arguments."
 NO_PLACE = "Name the path your rule must flag, as place."
+NO_FOLDER_COMMAND = "Give folder_command as a non-empty list of its arguments, or leave it out."
 PLACE_NAMES_PROJECT_FILE = "place names the project file your rule must flag."
 TEST_PLACE = "A test has no place; leave it out."
 BAD_EXAMPLES = (
@@ -265,6 +273,7 @@ class ProofByTest:
     files: tuple[str, ...]
     command: tuple[str, ...]
     note: str = ""
+    folder_command: tuple[str, ...] | None = None
 
     @property
     def kind(self) -> ProofKind:
@@ -278,6 +287,7 @@ class ProofByRule:
     command: tuple[str, ...]
     place: str
     note: str = ""
+    folder_command: tuple[str, ...] | None = None
 
     @property
     def kind(self) -> ProofKind:
@@ -303,14 +313,24 @@ def _read_proof(
     files = read_strings(arguments, "files")
     command = read_strings(arguments, "command")
     place = _read_place(arguments)
-    refusal = _refuse_files(files) or _refuse_command(command) or _refuse_place(kind, place)
+    folder_command = read_optional_strings(arguments, "folder_command")
+    refusal = (
+        _refuse_files(files)
+        or _refuse_command(command)
+        or _refuse_place(kind, place)
+        or _refuse_folder_command(folder_command)
+    )
     if refusal is not None:
         return ArgumentsRefused(refusal)
     note = read_text(arguments, "note").strip()
     unique = tuple(dict.fromkeys(files))
     if place is None:
-        return ProofByTest(finding, unique, command, note)
-    return ProofByRule(finding, unique, command, place, note)
+        return ProofByTest(finding, unique, command, note, folder_command)
+    return ProofByRule(finding, unique, command, place, note, folder_command)
+
+
+def _refuse_folder_command(folder_command: tuple[str, ...] | None) -> str | None:
+    return NO_FOLDER_COMMAND if folder_command == () else None
 
 
 def _read_place(arguments: Mapping[str, Any]) -> str | None:
@@ -395,10 +415,52 @@ def check_proof(attachment: ProofAttachment, changed: Mapping[str, str | None]) 
     match attachment:
         case ProofByTest():
             return refusal
-        case ProofByRule(command=command):
-            return refusal or check_rule_command(command)
+        case ProofByRule(command=command, folder_command=folder_command):
+            return refusal or _check_rule_commands(command, folder_command)
         case unexpected:
             assert_never(unexpected)
+
+
+def _check_rule_commands(
+    command: Sequence[str], folder_command: Sequence[str] | None
+) -> str | None:
+    return check_rule_command(command) or check_rule_command(folder_command or ())
+
+
+def check_proof_reuse(files: Sequence[str], proofs: Sequence[StoredProof]) -> str | None:
+    """Why a proof adding ``files`` is refused for a path one of the session's ``proofs``,
+    confirmed or landed, already uses; none when no other proof's file has its name."""
+    used = _list_kept_paths(proofs)
+    taken = next((path for path in files if path in used), None)
+    return None if taken is None else f"{taken} is another proof's; pick another name."
+
+
+def _list_kept_paths(proofs: Sequence[StoredProof]) -> set[str]:
+    kept = (stored.proof for stored in proofs if stored.proof.state in CARRIED_STATES)
+    return {path for proof in kept for path in proof.files}
+
+
+def check_folder_command(
+    attachment: ProofAttachment, spec_folder: str, known: Mapping[str, tuple[str, ...]]
+) -> str | None:
+    """Why ``attachment``'s folder command is refused: it's required when ``known``, the command
+    running each subfolder of ``spec_folder``, has none for its kind's subfolder, and refused
+    when it has one."""
+    subfolder = find_kind_subfolder(attachment.kind)
+    running = known.get(subfolder)
+    given = attachment.folder_command
+    if running is not None and given is not None:
+        return (
+            f"The spec folder already runs {subfolder} with {shlex.join(running)}; leave"
+            " folder_command out."
+        )
+    if running is None and given is None:
+        return (
+            f"No command runs {find_kind_folder(spec_folder, attachment.kind)}/ yet, so give"
+            " folder_command: the command that runs every proof in it, which Orbit runs once"
+            " after your proof's own runs and which must fail as your proof does."
+        )
+    return None
 
 
 def _refuse_outside(files: Sequence[str], folder: str, kind: ProofKind) -> str | None:
@@ -625,6 +687,34 @@ def _refuse_project_run(place: str, root: str, outcome: StepOutcome) -> str | No
             return f"The rule failed over the project without naming {place}."
         case _:
             return _word_unrun("over the project", outcome)
+
+
+FOLDER_RUN: Final = "Proof run of the folder command"
+
+
+def check_folder_run(
+    attachment: ProofAttachment, root: str, outcome: StepOutcome, commit: str
+) -> str | None:
+    """Why the run of ``attachment``'s folder command, in the checkout at ``root`` holding the
+    proof at ``commit``, is refused: it must fail as the proof does, for a test as
+    :func:`check_test_runs` judges one run, for a rule naming its place."""
+    reason = _find_folder_refusal(attachment, root, outcome, commit)
+    return (
+        None if reason is None else f"Your folder_command doesn't fail as your proof does: {reason}"
+    )
+
+
+def _find_folder_refusal(
+    attachment: ProofAttachment, root: str, outcome: StepOutcome, commit: str
+) -> str | None:
+    match attachment:
+        case ProofByTest(folder_command=command):
+            verdict = check_test_runs(command or (), (outcome,), commit)
+            return verdict.reason if isinstance(verdict, ProofRefused) else None
+        case ProofByRule(place=place):
+            return _refuse_project_run(place, root, outcome)
+        case unexpected:
+            assert_never(unexpected)
 
 
 _PATH_CHARACTERS: Final = r"\w./\-"

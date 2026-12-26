@@ -1,13 +1,14 @@
 import asyncio
+from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
-from orbit.agent.application.carried_proofs import collect_carried_proofs
+from orbit.agent.application.carried_proofs import collect_carried_proofs, land_proofs
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.ports import StoreFailed
 from orbit.agent.application.workspace_host import WorkspaceHost
-from orbit.agent.domain.proofs import Proof, StoredProof
+from orbit.agent.domain.proofs import Proof, StoredProof, word_proofs_unlanded
 from orbit.agent.domain.reviews import (
     BatchSnapshot,
     CommitReview,
@@ -397,3 +398,34 @@ async def test_the_proofs_carried_are_those_of_the_task_and_the_tasks_it_fixes()
     carried = await collect_carried_proofs(store, PendingWrites[str](), SESSION, tasks.get, "6")
 
     assert carried == (StoredProof(id=1, proof=replace(PROOF, task="5")),)
+
+
+async def test_landing_proofs_sets_each_of_them_landed() -> None:
+    store, events = FakeStore(), list[Event]()
+    first = await store.save_proof(PROOF)
+    second = await store.save_proof(replace(PROOF, finding="F2"))
+    kept = [StoredProof(first, PROOF), StoredProof(second, PROOF)]
+
+    await land_proofs(store, collect(events), kept)
+
+    assert [proof.state for proof in store.finding_proofs.values()] == ["landed", "landed"]
+    assert events == []
+
+
+async def test_proofs_that_cant_be_set_landed_stay_confirmed_and_the_failure_is_told() -> None:
+    store, events = FakeStore(), list[Event]()
+    proof_id = await store.save_proof(PROOF)
+    store.proof_state_failure = "disk full"
+
+    await land_proofs(store, collect(events), [StoredProof(proof_id, PROOF)])
+
+    message = word_proofs_unlanded("disk full")
+    assert events == [ErrorOccurred(code=STORAGE_FAILED, message=message)]
+    assert store.finding_proofs[proof_id].state == "confirmed"
+
+
+def collect(events: list[Event]) -> Callable[[Event], Awaitable[None]]:
+    async def publish(event: Event) -> None:
+        events.append(event)
+
+    return publish

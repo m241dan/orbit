@@ -47,6 +47,14 @@ PYTEST = ("uv", "run", "pytest", TEST_FILE)
 ASSERTED = StepFailed("E   assert 2 == 3\n1 failed", 1)
 AT = datetime(2026, 12, 26, 9, tzinfo=UTC)
 
+MARKER = "spec/orbit.toml"
+FOLDER_PYTEST = ("uv", "run", "pytest", "spec/bug-regression")
+FOLDER_RUFF = ("ruff", "check", "--ignore-noqa", "--config", "spec/lint/ruff.toml")
+MARKED = (
+    '[bug-regression]\ncommand = ["uv", "run", "pytest", "spec/bug-regression"]\n\n'
+    '[lint]\ncommand = ["ruff", "check", "--ignore-noqa", "--config", "spec/lint/ruff.toml"]\n'
+)
+
 TEST = ProofByTest("F2", (TEST_FILE,), PYTEST, "The empty line.")
 RULE_FILES = ("spec/lint/ruff.toml", "spec/lint/flag.py", "spec/lint/accept.py")
 RULE_COMMAND = ("ruff", "check", "--ignore-noqa")
@@ -92,6 +100,8 @@ class Proving:
         self.checkouts = FakeCheckouts()
         self.tree = FakeTree()
         self.tree.tracked[COMMIT] = ["src/app.py"]
+        self.tree.tracked[FakeTree.base] = [MARKER]
+        self.tree.files[(FakeTree.base, MARKER)] = MARKED
         self.store = FakeStore(workspace_id="ws")
         self.halt = FakeHalt()
         self.slots = CheckSlots(1)
@@ -608,3 +618,147 @@ async def test_proofs_filed_before_a_restart_that_cant_be_given_halt_the_session
     await proving.runs.give_filed({"batch-3": filed_group(FILED)})
 
     assert proving.halt.failures == [(FailedWrite.PROOFS, "disk full")]
+
+
+def unmarked(steps: ScriptedSteps) -> Proving:
+    proving = Proving(steps)
+    proving.tree.tracked[FakeTree.base] = []
+    return proving
+
+
+FOLDER_TEST = replace(TEST, folder_command=FOLDER_PYTEST)
+FOLDER_RULE = replace(RULE, folder_command=FOLDER_RUFF)
+
+
+async def test_a_proof_without_a_folder_command_none_is_known_for_is_refused_running_nothing() -> (
+    None
+):
+    proving = unmarked(ScriptedSteps())
+    refusal = await proving.confirm()
+    assert isinstance(refusal, ProofRefused)
+    assert refusal.reason.startswith("No command runs spec/bug-regression/ yet, so give")
+    assert proving.checkouts.made == []
+
+
+async def test_a_folder_command_the_bases_marker_already_has_is_refused_running_nothing() -> None:
+    proving = Proving(ScriptedSteps())
+    assert await proving.confirm(FOLDER_TEST) == ProofRefused(
+        "The spec folder already runs bug-regression with uv run pytest spec/bug-regression;"
+        " leave folder_command out."
+    )
+    assert proving.checkouts.made == []
+
+
+async def test_the_marker_is_read_at_the_base_not_the_reviewed_commit() -> None:
+    proving = Proving(ScriptedSteps())
+    await proving.confirm()
+    assert (FakeTree.base, ("spec/orbit.toml",)) in proving.tree.asked_read
+
+
+async def test_a_folder_command_another_confirmed_proof_gave_is_known() -> None:
+    proving = unmarked(ScriptedSteps())
+    await proving.store.save_proof(proof_giving(FOLDER_PYTEST))
+    assert isinstance(await proving.confirm(), ConfirmedProof)
+    assert isinstance(await unmarked_with_proof().confirm(FOLDER_TEST), ProofRefused)
+
+
+def proof_giving(folder_command: tuple[str, ...], path: str = "spec/bug-regression/t.py") -> Proof:
+    return replace(
+        confirmed_proof(),
+        files={path: "assert False\n"},
+        folder_command=folder_command,
+    )
+
+
+def confirmed_proof() -> Proof:
+    return Proof(
+        session_id="session-1",
+        review="batch-1",
+        finding="F1",
+        commit=COMMIT,
+        kind="test",
+        files={TEST_FILE: "assert False\n"},
+        command=PYTEST,
+        place=None,
+        note="",
+        output="1 failed",
+        at=AT,
+    )
+
+
+def unmarked_with_proof() -> Proving:
+    proving = unmarked(ScriptedSteps())
+    proving.store.finding_proofs[1] = proof_giving(FOLDER_PYTEST)
+    return proving
+
+
+async def test_a_retired_proofs_folder_command_isnt_known() -> None:
+    proving = unmarked(ScriptedSteps())
+    proving.store.finding_proofs[1] = replace(proof_giving(FOLDER_PYTEST), state="retired")
+    assert isinstance(await proving.confirm(), ProofRefused)
+
+
+async def test_a_given_folder_command_runs_once_after_the_tests_runs_in_the_same_checkout() -> None:
+    proving = unmarked(ScriptedSteps())
+    confirmed = await proving.confirm(FOLDER_TEST)
+    assert isinstance(confirmed, ConfirmedProof)
+    assert proving.steps.commands == [*[PYTEST] * 3, FOLDER_PYTEST]
+    assert {root for _, root in proving.steps.runs} == {FRESH}
+    assert proving.checkouts.made == [(FRESH, COMMIT)]
+
+
+async def test_a_folder_command_that_passes_on_the_proof_is_refused() -> None:
+    proving = unmarked(ScriptedSteps(ASSERTED, ASSERTED, ASSERTED, StepPassed("3 passed")))
+    assert await proving.confirm(FOLDER_TEST) == ProofRefused(
+        "Your folder_command doesn't fail as your proof does: The test passed at c0ffee1, so it"
+        " doesn't show the bug."
+    )
+    assert proving.checkouts.dropped == [FRESH]
+
+
+async def test_a_proof_refused_on_its_own_runs_is_refused_for_them_not_its_folder_command() -> None:
+    proving = unmarked(ScriptedSteps(StepPassed("1 passed"), *[StepPassed("1 passed")] * 3))
+    assert await proving.confirm(FOLDER_TEST) == ProofRefused(
+        "The test passed at c0ffee1, so it doesn't show the bug."
+    )
+
+
+async def test_a_rules_folder_command_runs_after_its_examples_and_must_name_the_place() -> None:
+    flagged = StepFailed("src/app.py:1:1: B006", 1)
+    example = StepFailed("spec/lint/flag.py:1:1: B006", 1)
+    passing = unmarked(ScriptedSteps(flagged, example, StepPassed("ok"), flagged))
+    assert isinstance(await passing.confirm(FOLDER_RULE), ConfirmedProof)
+    assert passing.steps.commands[3] == FOLDER_RUFF
+    missing = unmarked(ScriptedSteps(flagged, example, StepPassed("ok"), example))
+    assert await missing.confirm(FOLDER_RULE) == ProofRefused(
+        "Your folder_command doesn't fail as your proof does: The rule failed over the project"
+        " without naming src/app.py."
+    )
+
+
+async def test_a_path_another_confirmed_proof_of_the_session_uses_is_refused_running_nothing() -> (
+    None
+):
+    proving = Proving(ScriptedSteps())
+    proving.store.finding_proofs[1] = confirmed_proof()
+    assert await proving.confirm() == ProofRefused(
+        f"{TEST_FILE} is another proof's; pick another name."
+    )
+    assert proving.checkouts.made == []
+
+
+async def test_the_sessions_proofs_that_cant_be_read_refuse_the_proof() -> None:
+    proving = Proving(ScriptedSteps())
+    proving.store.proofs_read_failure = "disk gone"
+    refusal = await proving.confirm()
+    assert isinstance(refusal, ProofRefused)
+    assert refusal.reason.startswith("Orbit couldn't read the session's other proofs: ")
+    assert "disk gone" in refusal.reason
+
+
+async def test_keeping_a_proof_saves_its_folder_command() -> None:
+    proving = Proving(ScriptedSteps())
+    confirmed = replace(confirmed_test(), attachment=FOLDER_TEST)
+    assert await proving.runs.keep("batch-3", "F2", confirmed)
+    [proof] = proving.store.finding_proofs.values()
+    assert proof.folder_command == FOLDER_PYTEST

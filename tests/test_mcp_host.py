@@ -247,6 +247,7 @@ EVERY_TOOLS_CALL: tuple[tuple[str, dict[str, Any]], ...] = (
             "command": ["ruff", "check", "--ignore-noqa"],
             "place": "src/app.py",
             "note": "Ruff's B006.",
+            "folder_command": ["ruff", "check", "--ignore-noqa", "spec/lint"],
         },
     ),
     (

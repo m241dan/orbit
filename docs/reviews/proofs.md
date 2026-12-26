@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Finding proofs
-description: What a stored proof of a review finding holds, how the store keeps proofs per workspace, how a proof follows its finding into the fix task and its fallbacks, how a fix whose proofs already pass closes with no coder, how the spec folder proofs go in is named, and Orbit's copy of it mounted read-only.
+description: What a stored proof of a review finding holds, how the store keeps proofs per workspace, how a proof follows its finding into the fix task and its fallbacks, how a fix whose proofs already pass closes with no coder, how the spec folder proofs go in is named, its orbit.toml marker and folder commands, Orbit's copy of it mounted read-only, and how a fix's proofs land with it in the folder.
 covers:
   - src/orbit/agent/domain/proofs.py
   - src/orbit/agent/application/proof_runs.py
@@ -22,9 +22,10 @@ starts, Orbit runs the proofs at the base, and a fix whose proofs all pass there
 coder (below, [Already fixed](#already-fixed)). Verification refuses a
 claim that changes the folder, through its files or through git, and runs the carried proofs
 before the task checks (below, [Verifying a claim](#verifying-a-claim)), and the landing refuses
-such a change again before it reaches the base (below, [At the landing](#at-the-landing)); the
-rest of fixing follows in later steps of the plan
-[Proven findings](../plans/00106-feature-proven-findings.md).
+such a change again before it reaches the base (below, [At the landing](#at-the-landing)), and
+Orbit writes the proofs into the folder so they're committed with the fix (below,
+[Landing with the fix](#landing-with-the-fix)); the rest of fixing follows in later steps of the
+plan [Proven findings](../plans/00106-feature-proven-findings.md).
 
 ## What a proof holds
 
@@ -40,6 +41,8 @@ A `Proof` (`orbit.agent.domain.proofs`) names the session, the review (its batch
 - `at`: when it was confirmed, by the workflow's clock; the store keeps it as given, in UTC.
 - `state`: `confirmed` when saved, then `landed` once its fix lands, or `retired`.
 - `task`: the id of the task filed to fix its finding; none until the merge pass files one.
+- `folder_command`: the command the prover gave to run every proof in its kind's subfolder, when
+  Orbit asked for one (see [The marker](#the-marker)); none otherwise.
 
 ## Where proofs are kept
 
@@ -108,13 +111,30 @@ when it's `orbit-spec`; the folder `[spec] folder` names in `.orbit/config.toml`
 prover's `{spec}`, `ProofRuns.confirm` and the runs' copies alike. Within it, `find_kind_folder`
 puts tests in `bug-regression/` and rules in `lint/`.
 
+## The marker
+
+`orbit.toml` at the top of the spec folder is Orbit's marker: TOML with a table per subfolder
+holding the command that runs every proof in it, such as `[bug-regression] command = ["uv",
+"run", "pytest", "spec/bug-regression"]` and `[lint] command = [...]`, under a comment line
+saying the folder is Orbit's. `read_spec_commands` (in `orbit.agent.domain.spec_folder`) reads it
+into `SpecCommands`, or says why it can't: TOML that doesn't parse, or a table holding anything but
+`command`, a non-empty list of strings; `write_spec_marker` writes one. Each subfolder's command
+is given once, by the prover of the first proof of its kind: `attach_proof`'s `folder_command`
+is required while neither the base's marker nor a confirmed or landed proof of the session gives a
+command for the proof's subfolder (`find_spec_commands`), and refused while one does (see
+[Provers](provers.md#attaching-a-proof)). The project's CI runs these commands; Orbit edits no CI
+file of the project.
+
 ## Orbit's copy
 
 Every run with a writable checkout, but for the `prover`'s and the `experimenter`'s throwaway
 copies, gets Orbit's copy of the spec folder mounted read-only over the folder in its checkout,
 when the commit it starts from has the folder or its task carries proofs: the base's files under
 the folder (`is_spec_path`), copied as git tracks them, bytes, executables and symlinks alike,
-with each carried proof's files over them (`collect_carried_files`, `find_base_files`). Its
+with each carried proof's files over them, and Orbit's marker when a carried proof brings a
+subfolder the base's marker lacks: the base's marker with a table added for each from that
+proof's folder command, or a new marker when the base has none (`build_spec_copy`,
+`find_base_files`); a base marker that doesn't read is kept as it is. Its
 check containers bind it too, so verification and `run_check` run the proofs and the folder's
 files as Orbit keeps them, whatever the agent left in its checkout; the recheck after a rebase
 binds a copy built the same way from the base the work was rebased onto.
@@ -256,11 +276,32 @@ as a deleted config is, rather than failing the landing. Then
 `refuse_spec_change` (in `orbit.agent.domain.spec_folder`) judges the folder as the claim does,
 guarded by `choose_guarded_folder` from that listing and the proofs carried by every task the
 landing brings in, each changed path holding the start's text or Orbit's copy's
-(`find_spec_refusal`), and refuses any change to `[spec]`, or a config left unparsable, with
+(`find_spec_refusal`, with Orbit's copy as `build_spec_copy` builds it from the start's marker,
+so the proofs' files and the marker Orbit writes are allowed and nothing else), and refuses any
+change to `[spec]`, or a config left unparsable, with
 `find_spec_setting_refusal`, whether or not the folder is guarded. The proofs are read only for a
 landing that changed a spec path. Refused, the work is set aside with the reason, as a refused
 habitat change is. Your own commits to the base change the folder freely: the landing judges
 only what the agent's work adds on top of the base.
+
+## Landing with the fix
+
+Just before a task that carries proofs is committed, whether it lands at once, waits under a merge
+hold or is parked for its pair, the work lane writes Orbit's copy's files that lie over the head's
+(`build_spec_copy` with the head's marker: the proofs' files, and the marker when it gains a
+table) into the worktree's spec folder with `RunMounts.put_spec_files`, which first drops the
+folder's line from git's ignores, so the commit holds them beside the fix, and the landing's
+refusal allows exactly them. A copy that can't be written ends the task `unverified`, naming
+why, with nothing committed. Once the work has merged, every confirmed proof it carried, its own
+and the stacked work's that merged with it, is set `landed` through the desk's `land_proofs`;
+a store that can't record that publishes a `storage_failed` error and leaves them `confirmed`. A
+landing that is refused, conflicts or fails its recheck leaves them `confirmed` and the base
+without them. A task with no proofs lands as it always did.
+
+The first landing that creates the folder's marker, found by comparing the base before and after
+it (`find_created_marker`), publishes one `Notice`: `Orbit created spec/ with the first proof of
+a review finding. Add its commands to your CI: <each command>.`, the commands joined with
+semicolons (`word_spec_created`). A later landing that leaves the marker as it was sends none.
 
 A habitat builder's proposal may change only its Dockerfile, `.dockerignore` and `[habitat]`'s
 keys, so it touches the folder only with a Dockerfile inside it: `HabitatProposals` refuses that

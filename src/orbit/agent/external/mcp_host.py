@@ -112,8 +112,11 @@ ATTACH_PROOF_DESCRIPTION = (
     " by their paths from the repository's root, a test's in the spec folder's bug-regression"
     " folder and a rule's in its lint folder, with the rule's flag. and accept. examples; command,"
     " its arguments, run from the repository's root; place, for a rule, the path it must flag; and"
-    " a note for the merge pass. Orbit runs it at the reviewed commit and replies; your task is"
-    " done once it's confirmed."
+    " a note for the merge pass; folder_command, only when Orbit asks for it because nothing runs"
+    " your kind's subfolder of the spec folder yet, the command that runs every proof in that"
+    " subfolder, which Orbit runs once after your proof and which must fail as it does, and"
+    " which goes in the folder's orbit.toml when the fix lands. Orbit runs it at the reviewed"
+    " commit and replies; your task is done once it's confirmed."
 )
 PROPOSE_TASK_DESCRIPTION = (
     "Propose a task for the plan: a short title, and a prompt. It's added as a draft the user"
@@ -464,6 +467,7 @@ def _add_review_tools(server: MCPServer, call: ToolCall) -> None:
         ctx: Context,
         place: str | None = None,
         note: str = "",
+        folder_command: list[str] | None = None,
     ) -> str:
         arguments = {
             "finding": finding,
@@ -472,6 +476,7 @@ def _add_review_tools(server: MCPServer, call: ToolCall) -> None:
             "command": command,
             "place": place,
             "note": note,
+            "folder_command": folder_command,
         }
         return await call(ctx, ATTACH_PROOF, arguments)
 

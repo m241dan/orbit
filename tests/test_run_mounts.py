@@ -37,7 +37,12 @@ from orbit.agent.domain.proofs import Proof, StoredProof, find_spec_candidates
 from orbit.agent.domain.roles import Workspace
 from orbit.agent.domain.runner_checks import RunnerAccepted
 from orbit.agent.domain.runner_rules import check_spec
-from orbit.agent.domain.spec_folder import SpecExclusion, TrackedFile
+from orbit.agent.domain.spec_folder import (
+    SpecCommands,
+    SpecExclusion,
+    TrackedFile,
+    read_spec_commands,
+)
 from orbit.agent.domain.turn_specs import TurnFacts, TurnSpecParts, build_turn_spec
 from orbit.agent.external.checkout_tree import CheckoutCoderTree
 from orbit.agent.external.contract_files import ContractFiles
@@ -498,6 +503,17 @@ async def test_a_coder_carrying_a_proof_gets_orbits_copy_bound_read_only_over_sp
     assert not copy.exists()
 
 
+async def test_a_proof_bringing_its_folder_command_shows_orbits_marker_in_the_copy(
+    habitats: Habitats,
+) -> None:
+    command = ("uv", "run", "pytest", "spec/bug-regression")
+    proof = replace(PROOF, folder_command=command)
+    task = RunTask(CODER_ROLE, proofs=(StoredProof(1, proof),))
+    async with place_for("worktree", habitats.desk, task=task):
+        marker = habitats.checkouts_dir / "spec-copy-1" / "orbit.toml"
+        assert read_spec_commands(marker.read_text()) == SpecCommands({"bug-regression": command})
+
+
 async def test_a_checkout_without_the_folder_gets_an_empty_one_git_ignores(
     habitats: Habitats,
 ) -> None:
@@ -819,6 +835,20 @@ async def test_a_folder_that_cant_be_unseated_is_published_and_the_copy_still_dr
 async def test_without_spec_copies_no_folder_is_seated_either(step: str) -> None:
     with pytest.raises(SpecCopyFailed, match="can't write Orbit's copy of the spec folder"):
         await getattr(NO_SPEC_COPY_FILES, step)(FakeTree.path, "spec", "excluded")
+
+
+async def test_without_spec_copies_no_proof_is_put_into_a_checkout() -> None:
+    mounts = RunMounts("ws1", FakeCheckouts(), "/state/mirrors/ws1.git", uploads_at(None))
+    with pytest.raises(SpecCopyFailed, match="can't write Orbit's copy of the spec folder"):
+        await mounts.put_spec_files(FakeTree.path, "spec", {"spec/orbit.toml": "[lint]\n"})
+
+
+async def test_putting_spec_files_hands_them_to_the_spec_copies() -> None:
+    copies = FakeSpecCopies()
+    handed = HandedFiles(spec_copies=copies)
+    mounts = RunMounts("ws1", FakeCheckouts(), "/state/mirrors/ws1.git", uploads_at(None), handed)
+    await mounts.put_spec_files(FakeTree.path, "spec", {"spec/orbit.toml": "[lint]\n"})
+    assert copies.puts == [(FakeTree.path, "spec", {"spec/orbit.toml": "[lint]\n"})]
 
 
 async def test_a_recheck_binds_a_copy_of_the_base_as_it_is_now_with_the_carried_proofs(

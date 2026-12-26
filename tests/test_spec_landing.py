@@ -1,12 +1,15 @@
 import asyncio
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 
 import pytest
 
+from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.landing import HabitatGuard, Lander, LandingRefusals
 from orbit.agent.application.merge_holds import HoldParts, MergeHolds
+from orbit.agent.application.ports import Merge, TreeFailed
+from orbit.agent.application.run_mounts import HandedFiles, RunMounts
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import NO_CLAIM, Claim, Failure, Verifier
 from orbit.agent.application.work_lane import WorkLane
@@ -21,11 +24,18 @@ from orbit.agent.domain.habitats import (
 )
 from orbit.agent.domain.merge_holds import BlockingTask, FindingFix
 from orbit.agent.domain.proofs import SPEC_MARKER, Proof, StoredProof
-from orbit.agent.domain.spec_folder import SPEC_SETTING_REFUSAL, word_spec_refusal
+from orbit.agent.domain.spec_folder import (
+    SPEC_SETTING_REFUSAL,
+    SpecCommands,
+    read_spec_commands,
+    word_spec_created,
+    word_spec_refusal,
+    word_spec_unwritten,
+)
 from orbit.agent.domain.trees import Tree
 from orbit.agent.domain.verification import FixTarget, Killed
 from orbit.execution import ignore_change
-from orbit.protocol import BUGS_REVIEWER, TaskMerged, TaskSpec
+from orbit.protocol import BUGS_REVIEWER, Notice, TaskMerged, TaskSpec
 from tests.agent_fakes import (
     ROLES,
     FakeHalt,
@@ -37,7 +47,7 @@ from tests.agent_fakes import (
     claims_done,
     desk_for,
 )
-from tests.habitat_fakes import PlacedSteps
+from tests.habitat_fakes import FakeCheckouts, FakeSpecCopies, PlacedSteps, uploads_at
 from tests.habitat_rebuild_helpers import habitat_rebuilds
 from tests.history_tree import ROOT, HistoryTree
 from tests.keeper_fakes import Published
@@ -88,6 +98,9 @@ class SpecLanding:
     tree: HistoryTree
     holds: MergeHolds
     seen: Published
+    copies: FakeSpecCopies
+    landed: list[tuple[StoredProof, ...]]
+    desk: AgentDesk
 
     async def run(self) -> None:
         assert await asyncio.wait_for(self.lane.run(), 5) == "finished"
@@ -95,6 +108,23 @@ class SpecLanding:
     def told(self) -> list[tuple[str, str, str]]:
         merges = (event for event in self.seen.events if isinstance(event, TaskMerged))
         return [(merge.task_id, merge.result, merge.detail) for merge in merges]
+
+    def notices(self) -> list[str]:
+        return [event.message for event in self.seen.events if isinstance(event, Notice)]
+
+    def write_puts(self) -> None:
+        """Have each put of Orbit's copy write its files into the next commit the tree makes."""
+
+        def write(files: Mapping[str, str]) -> None:
+            self.tree.texts.update(files)
+            self.tree.scripted[0] = (*self.tree.scripted[0], *files)
+
+        self.copies.on_put = write
+
+    def drop_folder(self) -> None:
+        self.tree.lasting = {CONFIG_PATH: CONFIG}
+        self.tree.tracked = {ROOT: [CONFIG_PATH]}
+        self.tree.files = {}
 
 
 def spec_tree(changes: tuple[tuple[str, ...], ...], texts: Mapping[str, str]) -> HistoryTree:
@@ -123,15 +153,24 @@ async def spec_landing(
     tree = spec_tree(changes, texts or {})
     tasks = Tasks(TaskBoard(), seen)
     task_ids = [tasks.board.add(TaskSpec(prompt=f"Task {n}.")) for n in range(len(changes))]
+    copies = FakeSpecCopies()
+    handed = HandedFiles(spec_copies=copies)
     desk = desk_for(
         seen,
         *([claims_done] * len(changes)),
         tree=tree,
         triggers=NO_REVIEW,
         spec_folder=spec_folder,
+        mounts=RunMounts("ws", FakeCheckouts(), "/state/mirrors/ws.git", uploads_at(None), handed),
     )
     proofs = {task_ids[number]: each for number, each in (carried or {}).items()}
     desk.carried_proofs = lambda task_id: carry(proofs, task_id)
+    landed: list[tuple[StoredProof, ...]] = []
+
+    async def land(given: Sequence[StoredProof]) -> None:
+        landed.append(tuple(given))
+
+    desk.land_proofs = land
     verifier = PassingVerifier(
         checking((), PlacedSteps()).verification, lambda: (), tasks, seen, tree
     )
@@ -149,7 +188,7 @@ async def spec_landing(
     rebuilds = None if habitat is None else await habitat_rebuilds(tree, seen, habitat, None)
     lane = WorkLane(desk, tasks, verifier, beside_for(desk, tasks, habitats=rebuilds, holds=holds))
     holds.released = lane.release
-    return SpecLanding(lane, tasks, task_ids, tree, holds, seen)
+    return SpecLanding(lane, tasks, task_ids, tree, holds, seen, copies, landed, desk)
 
 
 async def test_a_coder_adding_a_spec_file_through_git_is_refused_and_set_aside() -> None:
@@ -379,3 +418,133 @@ async def test_stacked_work_matching_a_proof_one_stacked_task_carries_lands(carr
 
     assert landing.tree.base == "c2"
     assert [result for _, result, _ in landing.told()] == ["merged", "merged"]
+
+
+FOLDER = ("uv", "run", "pytest", "spec/bug-regression")
+GIVING = StoredProof(1, replace(PROOF, folder_command=FOLDER))
+OTHER_TEST = "spec/bug-regression/test_y.py"
+SECOND = StoredProof(
+    2, replace(PROOF, finding="F2", files={OTHER_TEST: "def test_y():\n    assert y()\n"})
+)
+CREATED = word_spec_created(MARKER, SpecCommands({"bug-regression": FOLDER}))
+
+
+async def folderless_landing(
+    *changes: tuple[str, ...], carried: Mapping[int, tuple[StoredProof, ...]]
+) -> SpecLanding:
+    landing = await spec_landing(*changes, carried=carried)
+    landing.drop_folder()
+    landing.write_puts()
+    return landing
+
+
+async def test_a_fix_carrying_a_test_proof_lands_it_and_a_new_marker_in_its_one_commit() -> None:
+    landing = await folderless_landing(("src/a.py",), carried={0: (GIVING,)})
+
+    await landing.run()
+
+    assert landing.tasks.board.get(landing.task_ids[0]).status == "completed"
+    assert landing.tree.base == "c1"
+    assert landing.tree.ancestry("c1") == ["c1"]
+    assert landing.tree.touched["c1"] == ("src/a.py", SPEC_TEST, MARKER)
+    assert landing.tree.texts[SPEC_TEST] == SPEC_TEXT
+    assert read_spec_commands(landing.tree.texts[MARKER]) == SpecCommands(
+        {"bug-regression": FOLDER}
+    )
+    assert [(checkout, folder) for checkout, folder, _ in landing.copies.puts] == [
+        (FakeTree.path, "spec")
+    ]
+    assert landing.landed == [(GIVING,)]
+    assert landing.notices() == [CREATED]
+
+
+async def test_a_second_fix_lands_its_proof_leaving_the_marker_with_no_second_notice() -> None:
+    landing = await folderless_landing(
+        ("src/a.py",), ("src/b.py",), carried={0: (GIVING,), 1: (SECOND,)}
+    )
+
+    await landing.run()
+
+    assert landing.tree.base == "c2"
+    assert landing.tree.touched["c2"] == ("src/b.py", OTHER_TEST)
+    assert landing.landed == [(GIVING,), (SECOND,)]
+    assert landing.notices() == [CREATED]
+
+
+async def test_a_task_without_proofs_puts_nothing_into_the_spec_folder() -> None:
+    landing = await spec_landing(("src/a.py",))
+
+    await landing.run()
+
+    assert landing.tree.base == "c1"
+    assert landing.copies.puts == []
+    assert landing.landed == []
+    assert landing.notices() == []
+
+
+async def test_a_refused_landing_leaves_its_proofs_confirmed_and_the_base_without_the_folder() -> (
+    None
+):
+    stray = "spec/bug-regression/test_z.py"
+    landing = await folderless_landing(("src/a.py", stray), carried={0: (GIVING,)})
+    landing.tree.texts[stray] = "def test_z():\n    pass\n"
+
+    await landing.run()
+
+    state = landing.tasks.board.get(landing.task_ids[0])
+    assert (state.status, state.reason) == ("unverified", word_spec_refusal(stray))
+    assert landing.tree.base == ROOT
+    assert landing.landed == []
+    assert landing.notices() == []
+
+
+async def test_a_landing_that_fails_to_merge_leaves_its_proofs_confirmed() -> None:
+    landing = await folderless_landing(("src/a.py",), carried={0: (GIVING,)})
+    landing.tree.merges = [Merge("conflict", "src/a.py conflicts.")]
+
+    await landing.run()
+
+    assert landing.tree.base == ROOT
+    assert landing.landed == []
+    assert landing.notices() == []
+
+
+async def test_proofs_that_cant_be_put_into_the_folder_keep_the_task_from_landing() -> None:
+    landing = await folderless_landing(("src/a.py",), carried={0: (GIVING,)})
+    landing.copies.put_failure = "disk full"
+
+    await landing.run()
+
+    state = landing.tasks.board.get(landing.task_ids[0])
+    assert (state.status, state.reason) == ("unverified", word_spec_unwritten("disk full"))
+    assert landing.tree.commits == []
+    assert landing.landed == []
+
+
+async def test_proofs_of_held_back_work_land_once_it_merges() -> None:
+    landing = await folderless_landing(("src/a.py",), ("src/b.py",), carried={0: (GIVING,)})
+    await landing.holds.hold_finding(CRASH, FindingFix("9", "batch-1", "queued"))
+    await landing.run()
+    assert landing.landed == []
+
+    await landing.holds.release()
+    await eventually(lambda: not landing.lane.waiting_to_merge)
+
+    assert landing.tree.base == "c2"
+    assert landing.landed == [(GIVING,)]
+    assert landing.notices() == [CREATED]
+
+
+async def test_a_created_marker_git_cant_read_after_the_merge_sends_no_notice() -> None:
+    landing = await folderless_landing(("src/a.py",), carried={0: (GIVING,)})
+
+    async def break_reads(given: Sequence[StoredProof]) -> None:
+        landing.tree.failures["find_tracked"] = TreeFailed("git ls-tree failed")
+
+    landing.desk.land_proofs = break_reads
+
+    await landing.run()
+
+    assert landing.tasks.board.get(landing.task_ids[0]).status == "completed"
+    assert landing.tree.base == "c1"
+    assert landing.notices() == []

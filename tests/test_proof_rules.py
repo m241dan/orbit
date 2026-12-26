@@ -1,10 +1,16 @@
 from collections.abc import Mapping
 from dataclasses import replace
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
 
-from orbit.agent.domain.proofs import find_spec_folder
+from orbit.agent.domain.proofs import (
+    Proof,
+    ProofRecordState,
+    StoredProof,
+    find_spec_folder,
+)
 from orbit.agent.domain.proving import (
     MAX_PROOF_BYTES,
     MAX_PROOF_FILES,
@@ -14,8 +20,11 @@ from orbit.agent.domain.proving import (
     ProofByTest,
     ProofConfirmed,
     ProofRefused,
+    check_folder_command,
+    check_folder_run,
     check_proof,
     check_proof_paths,
+    check_proof_reuse,
     check_rule_command,
     check_rule_runs,
     check_test_runs,
@@ -620,3 +629,130 @@ def test_marking_a_finding_proven_keeps_the_note_and_leaves_the_others() -> None
 def test_a_finding_no_longer_waiting_for_the_prover_isnt_marked_proven() -> None:
     group = ReviewGroup(JOB, stage="proving", provers=("7",), findings=(pending(1, "8"),))
     assert mark_proven(group, "7", "F1", "Proved.") == group
+
+
+FOLDER_PYTEST = ("uv", "run", "pytest", "spec/bug-regression")
+
+
+@pytest.mark.parametrize(
+    ("given", "read"),
+    [(None, None), (list(FOLDER_PYTEST), FOLDER_PYTEST)],
+)
+def test_an_attachments_folder_command_is_read_when_given(
+    given: list[str] | None, read: tuple[str, ...] | None
+) -> None:
+    attachment = read_proof_attachment({**TEST_ARGUMENTS, "folder_command": given})
+    assert isinstance(attachment, ProofByTest)
+    assert attachment.folder_command == read
+
+
+@pytest.mark.parametrize("given", [[], "pytest", ["pytest", 1]])
+def test_a_folder_command_that_isnt_a_list_of_strings_is_refused(given: object) -> None:
+    assert read_proof_attachment({**RULE_ARGUMENTS, "folder_command": given}) == (
+        ArgumentsRefused(
+            "Give folder_command as a non-empty list of its arguments, or leave it out."
+        )
+    )
+
+
+def test_a_rules_folder_command_must_ignore_suppression_comments_too() -> None:
+    attachment = replace(RULE, folder_command=("ruff", "check", "spec/lint"))
+    assert check_proof(attachment, changed(*RULE.files)) == RUFF_UNSUPPRESSED
+
+
+ASKED = (
+    "No command runs spec/bug-regression/ yet, so give folder_command: the command that runs"
+    " every proof in it, which Orbit runs once after your proof's own runs and which must fail as"
+    " your proof does."
+)
+KNOWN = (
+    "The spec folder already runs bug-regression with uv run pytest spec/bug-regression; leave"
+    " folder_command out."
+)
+
+
+@pytest.mark.parametrize(
+    ("folder_command", "known", "refusal"),
+    [
+        (None, {}, ASKED),
+        (None, {"lint": ("ruff",)}, ASKED),
+        (FOLDER_PYTEST, {"bug-regression": FOLDER_PYTEST}, KNOWN),
+        (FOLDER_PYTEST, {}, None),
+        (None, {"bug-regression": FOLDER_PYTEST}, None),
+    ],
+)
+def test_a_folder_command_is_required_only_while_none_runs_the_kinds_subfolder(
+    folder_command: tuple[str, ...] | None,
+    known: dict[str, tuple[str, ...]],
+    refusal: str | None,
+) -> None:
+    attachment = replace(TEST, folder_command=folder_command)
+    assert check_folder_command(attachment, "spec", known) == refusal
+
+
+def test_a_rule_without_a_folder_command_names_the_lint_subfolder() -> None:
+    refusal = check_folder_command(RULE, "orbit-spec", {})
+    assert refusal is not None
+    assert refusal.startswith("No command runs orbit-spec/lint/ yet")
+
+
+def kept(path: str, state: ProofRecordState) -> StoredProof:
+    proof = Proof(
+        session_id="auth",
+        review="batch-1",
+        finding="F1",
+        commit="c1",
+        kind="test",
+        files={path: "assert False\n"},
+        command=("pytest",),
+        place=None,
+        note="",
+        output="",
+        at=datetime(2026, 3, 14, tzinfo=UTC),
+        state=state,
+    )
+    return StoredProof(1, proof)
+
+
+@pytest.mark.parametrize(
+    ("state", "taken"), [("confirmed", True), ("landed", True), ("retired", False)]
+)
+def test_a_path_another_kept_proof_uses_is_refused(state: ProofRecordState, taken: bool) -> None:
+    path = TEST.files[0]
+    refusal = check_proof_reuse(
+        TEST.files, (kept("spec/bug-regression/other.py", "confirmed"), kept(path, state))
+    )
+    assert refusal == (f"{path} is another proof's; pick another name." if taken else None)
+
+
+FOLDER_TEST = replace(TEST, folder_command=FOLDER_PYTEST)
+FOLDER_RULE = replace(RULE, folder_command=("ruff", "check", "--ignore-noqa", "spec/lint"))
+UNMATCHED = "Your folder_command doesn't fail as your proof does: "
+
+
+@pytest.mark.parametrize(
+    ("attachment", "outcome", "refusal"),
+    [
+        (FOLDER_TEST, ASSERTED, None),
+        (
+            FOLDER_TEST,
+            StepPassed("1 passed"),
+            f"{UNMATCHED}The test passed at c0ffee1, so it doesn't show the bug.",
+        ),
+        (
+            FOLDER_TEST,
+            StepFailed("collected 0 items", 5),
+            f"{UNMATCHED}The test failed before any test body ran: collected 0 items.",
+        ),
+        (FOLDER_RULE, StepFailed("src/a.py:1:1 B006", 1), None),
+        (
+            FOLDER_RULE,
+            StepFailed("src/b.py:1:1 B006", 1),
+            f"{UNMATCHED}The rule failed over the project without naming src/a.py.",
+        ),
+    ],
+)
+def test_a_folder_commands_run_must_fail_as_its_proof_does(
+    attachment: ProofAttachment, outcome: StepOutcome, refusal: str | None
+) -> None:
+    assert check_folder_run(attachment, ROOT, outcome, "c0ffee1234") == refusal

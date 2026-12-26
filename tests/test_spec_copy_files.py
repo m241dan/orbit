@@ -219,3 +219,48 @@ async def test_a_checkout_whose_exclude_cant_be_written_fails_the_clearing(repo:
     (info / "exclude").mkdir()
     with pytest.raises(SpecCopyFailed, match="exclude"):
         await SpecCopyFiles().clear(str(repo), ["/spec/"])
+
+
+PUT = {
+    "spec/bug-regression/test_parse.py": "def test_parse():\n    assert False\n",
+    "spec/orbit.toml": '[bug-regression]\ncommand = ["pytest", "spec/bug-regression"]\n',
+}
+
+
+async def test_putting_into_a_seated_folder_lets_git_commit_the_files(repo: Path) -> None:
+    copies = SpecCopyFiles()
+    await copies.seat(str(repo), "spec", "excluded")
+
+    await copies.put(str(repo), "spec", PUT)
+
+    assert (repo / "spec" / "orbit.toml").read_text() == PUT["spec/orbit.toml"]
+    status = git(repo, "status", "--porcelain", "--untracked-files=all").splitlines()
+    assert sorted(status) == ["?? spec/bug-regression/test_parse.py", "?? spec/orbit.toml"]
+    assert stat.S_IMODE((repo / "spec" / "orbit.toml").stat().st_mode) == READABLE_FILE
+
+
+async def test_putting_replaces_a_file_the_folder_has(repo: Path) -> None:
+    (repo / "spec").mkdir()
+    (repo / "spec" / "orbit.toml").write_text("[lint]\n")
+
+    await SpecCopyFiles().put(str(repo), "spec", PUT)
+
+    assert (repo / "spec" / "orbit.toml").read_text() == PUT["spec/orbit.toml"]
+
+
+async def test_putting_through_a_symlinked_folder_fails_writing_nothing(
+    repo: Path, tmp_path: Path
+) -> None:
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (repo / "spec").symlink_to(elsewhere)
+
+    with pytest.raises(SpecCopyFailed, match="'spec' is a symlink"):
+        await SpecCopyFiles().put(str(repo), "spec", PUT)
+    assert list(elsewhere.iterdir()) == []
+
+
+async def test_putting_a_file_that_would_leave_the_folder_fails(repo: Path) -> None:
+    with pytest.raises(SpecCopyFailed, match="would leave the copy's directory"):
+        await SpecCopyFiles().put(str(repo), "spec", {"spec/../escape.py": "x\n"})
+    assert not (repo / "escape.py").exists()

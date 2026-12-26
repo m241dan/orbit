@@ -2,7 +2,7 @@ import asyncio
 import errno
 import os
 import stat
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from pathlib import Path
 
 from orbit.agent.application.ports import SpecCopyFailed, TreeFailed
@@ -15,7 +15,7 @@ from orbit.agent.domain.spec_folder import (
     find_spec_exclude,
 )
 from orbit.agent.external.checkout_tree import drop_ignores_in, ignore_in
-from orbit.agent.external.whole_files import create_whole, create_whole_bytes
+from orbit.agent.external.whole_files import create_whole, create_whole_bytes, write_whole
 from orbit.protocol.privacy import EXECUTABLE_FILE, PRIVATE_DIRECTORY, READABLE_FILE
 from orbit.wording import word_os_error
 
@@ -36,6 +36,9 @@ class SpecCopyFiles:
     async def clear(self, checkout: str, excludes: Collection[str]) -> None:
         await asyncio.to_thread(_drop_ignores, Path(checkout), excludes)
 
+    async def put(self, checkout: str, folder: str, files: Mapping[str, str]) -> None:
+        await asyncio.to_thread(_put, Path(checkout), folder, files)
+
 
 def _write(directory: Path, spec: SpecMount) -> None:
     try:
@@ -45,6 +48,19 @@ def _write(directory: Path, spec: SpecMount) -> None:
             create_whole(_make_parent(directory, path), text)
     except OSError as error:
         message = f"Couldn't write the copy of {spec.folder} in {directory}: {word_os_error(error)}"
+        raise SpecCopyFailed(message) from error
+
+
+def _put(checkout: Path, folder: str, files: Mapping[str, str]) -> None:
+    _drop_ignore(checkout, folder)
+    directory = checkout / folder
+    try:
+        if directory.is_symlink():
+            raise OSError(errno.ELOOP, f"{folder!r} is a symlink")
+        for path, text in find_folder_files(folder, files).items():
+            write_whole(_make_parent(directory, path), text, READABLE_FILE)
+    except OSError as error:
+        message = f"Couldn't write Orbit's copy into {directory}: {word_os_error(error)}"
         raise SpecCopyFailed(message) from error
 
 

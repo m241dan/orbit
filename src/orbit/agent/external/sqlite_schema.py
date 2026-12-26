@@ -299,6 +299,7 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         "CREATE INDEX finding_proofs_session ON finding_proofs (workspace_id, session_id)",
     ),
     ("ALTER TABLE finding_proofs ADD COLUMN task TEXT",),
+    ("ALTER TABLE finding_proofs ADD COLUMN folder_command TEXT",),
 )
 
 

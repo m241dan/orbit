@@ -68,6 +68,13 @@ async def test_a_saved_proof_is_loaded_and_listed_as_saved(stores: Stores) -> No
     assert await stores.store.list_proofs("s1") == [StoredProof(id=proof_id, proof=PROOF)]
 
 
+async def test_a_proofs_folder_command_is_saved_and_loaded_with_it(stores: Stores) -> None:
+    given = replace(TEST_PROOF, folder_command=("pytest", "spec/bug-regression"))
+    proof_id = await stores.store.save_proof(given)
+
+    assert await stores.store.load_proof(proof_id) == StoredProof(id=proof_id, proof=given)
+
+
 async def test_a_proof_loads_and_lists_with_the_time_it_was_saved_with(stores: Stores) -> None:
     at = datetime(2025, 11, 2, 7, 30, 5, 120, tzinfo=timezone(timedelta(hours=2)))
     proof_id = await stores.store.save_proof(replace(PROOF, at=at))

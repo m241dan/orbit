@@ -341,6 +341,15 @@ async def test_a_fix_with_one_proof_passing_and_one_failing_runs_its_coder() -> 
     assert board_of(session).get("2").findings[0].reason is None
 
 
+async def test_a_fix_whose_coder_lands_it_records_its_proofs_landed() -> None:
+    fix = Fix(PROOF, steps=FailingOnce(PROOF_STEP))
+
+    session, _ = await run_fix(fix)
+
+    assert board_of(session).get("5").status == "completed"
+    assert [proof.state for proof in fix.store.finding_proofs.values()] == ["landed"]
+
+
 async def test_a_proof_that_cant_start_leaves_the_coder_to_run_and_is_on_the_span() -> None:
     fix = Fix(PROOF, runtime=FirstStartFails())
 

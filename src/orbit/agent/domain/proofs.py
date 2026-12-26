@@ -26,6 +26,7 @@ class Proof:
     at: datetime
     state: ProofRecordState = "confirmed"
     task: str | None = None
+    folder_command: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -67,13 +68,21 @@ def find_spec_folder(tracked: Collection[str], configured: str | None = None) ->
     if configured is not None:
         return configured
     is_foreign = any(path.startswith(f"{SPEC_FOLDER}/") for path in tracked) and (
-        f"{SPEC_FOLDER}/{SPEC_MARKER}" not in tracked
+        find_marker_path(SPEC_FOLDER) not in tracked
     )
     return FALLBACK_SPEC_FOLDER if is_foreign else SPEC_FOLDER
 
 
+def find_kind_subfolder(kind: ProofKind) -> str:
+    return BUG_REGRESSION_FOLDER if kind == "test" else LINT_FOLDER
+
+
 def find_kind_folder(spec_folder: str, kind: ProofKind) -> str:
-    return f"{spec_folder}/{BUG_REGRESSION_FOLDER if kind == 'test' else LINT_FOLDER}"
+    return f"{spec_folder}/{find_kind_subfolder(kind)}"
+
+
+def find_marker_path(spec_folder: str) -> str:
+    return f"{spec_folder}/{SPEC_MARKER}"
 
 
 def is_filed_proof(proof: Proof, filing: ProofFiling) -> bool:
@@ -203,3 +212,7 @@ def word_landed_unlisted(commit: str, error: str) -> str:
         f"Orbit couldn't list the commits landed since {shorten_commit(commit)}, the commit its"
         f" proofs were made at: {error}"
     )
+
+
+def word_proofs_unlanded(error: str) -> str:
+    return f"Orbit couldn't record that its proofs landed, so they stay confirmed: {error}"

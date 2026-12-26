@@ -704,6 +704,7 @@ async def test_a_review_restored_merging_after_its_provers_queues_the_merge_pass
 TEST_FILE = "spec/bug-regression/test_parse.py"
 TEST_TEXT = "def test_parse():\n    assert parse('') == 3\n"
 PYTEST = ("uv", "run", "pytest", TEST_FILE)
+FOLDER_PYTEST = ("uv", "run", "pytest", "spec/bug-regression")
 ASSERTED = StepFailed("E   assert 2 == 3\n1 failed", 1)
 
 
@@ -757,7 +758,13 @@ class TrackingTree(LandingTree):
 
 
 def attach_test(files: Sequence[str] = (TEST_FILE,), finding: str = "F1") -> dict[str, Any]:
-    return {"finding": finding, "kind": "test", "files": list(files), "command": list(PYTEST)}
+    return {
+        "finding": finding,
+        "kind": "test",
+        "files": list(files),
+        "command": list(PYTEST),
+        "folder_command": list(FOLDER_PYTEST),
+    }
 
 
 def attaches(copy: ProverCopy, replies: list[Reply], *calls: dict[str, Any]) -> Play:
@@ -961,7 +968,7 @@ def tries_the_lane(copy: ProverCopy, hosts: list[WorkspaceHost], replies: list[R
     async def prove(call: Call) -> TurnEndReason:
         lane = lane_of(hosts[0])
         root = copy.fill()
-        attachment = ProofByTest("F1", (TEST_FILE,), PYTEST)
+        attachment = ProofByTest("F1", (TEST_FILE,), PYTEST, folder_command=FOLDER_PYTEST)
         for task_id in ("2", "9"):
             replies.append(await lane.attach_proof(task_id, attachment, root))
         replies.append(await call(ATTACH_PROOF, **attach_test(finding="F9")))
@@ -994,7 +1001,7 @@ def ends_unproven_while_confirming(
 
     async def prove(call: Call) -> TurnEndReason:
         lane = lane_of(hosts[0])
-        attachment = ProofByTest("F1", (TEST_FILE,), PYTEST)
+        attachment = ProofByTest("F1", (TEST_FILE,), PYTEST, folder_command=FOLDER_PYTEST)
         steps.gate = asyncio.Event()
         confirming = asyncio.ensure_future(lane.attach_proof("4", attachment, copy.fill()))
         await eventually(lambda: bool(steps.proof_runs))
@@ -1033,7 +1040,7 @@ def cancels_a_confirmation(
 
     async def prove(call: Call) -> TurnEndReason:
         lane = lane_of(hosts[0])
-        attachment = ProofByTest("F1", (TEST_FILE,), PYTEST)
+        attachment = ProofByTest("F1", (TEST_FILE,), PYTEST, folder_command=FOLDER_PYTEST)
         steps.gate = asyncio.Event()
         confirming = asyncio.ensure_future(lane.attach_proof("4", attachment, copy.fill()))
         await eventually(lambda: bool(steps.proof_runs))
@@ -1112,7 +1119,7 @@ async def test_a_proof_the_store_fails_to_save_halts_the_session_and_its_finding
 
 async def test_a_workspace_with_no_checkouts_isnt_taking_proofs() -> None:
     session, _ = proving_session(Cast({}), habitats=LOCAL_HABITATS)
-    attachment = ProofByTest("F1", (TEST_FILE,), PYTEST)
+    attachment = ProofByTest("F1", (TEST_FILE,), PYTEST, folder_command=FOLDER_PYTEST)
     reply = await lane_of(session).attach_proof("9", attachment, "/copy")
     await session.close()
 

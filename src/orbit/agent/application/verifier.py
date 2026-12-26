@@ -36,6 +36,7 @@ from orbit.agent.domain.habitat_waits import MissingTool, find_missing_program
 from orbit.agent.domain.proofs import (
     StoredProof,
     build_proof_steps,
+    find_marker_path,
     find_spec_candidates,
 )
 from orbit.agent.domain.self_check import (
@@ -51,10 +52,9 @@ from orbit.agent.domain.spec_folder import (
     SpecTrees,
     SpecTreesChosen,
     SpecUnstarted,
+    build_spec_copy,
     choose_guarded_folder,
     choose_spec_trees,
-    collect_carried_files,
-    find_carried_files,
     find_chain_changes,
     find_spec_refusal,
     find_spec_setting_refusal,
@@ -744,7 +744,7 @@ async def _find_folder_refusal(
     work = await _read_present(tree, after, under)
     at_base = await tree.find_tracked(before, under)
     base = await _read_found(tree, before, at_base)
-    allowed = find_carried_files(folder, collect_carried_files(proofs))
+    allowed = build_spec_copy(folder, base.get(find_marker_path(folder)), proofs)
     texts = {path: work.get(path) for path in under}
     return find_spec_refusal(folder, texts, base, allowed, at_base)
 

@@ -807,7 +807,6 @@ nouns = [
     "orbit.agent.application.work_commands:WorkCommands.own",
     "orbit.agent.application.work_commands:WorkCommands.taken",
     "orbit.agent.application.work_commands:WorkCommands.taking",
-    "orbit.agent.application.work_lane:WorkLane._config_changed",
     "orbit.agent.application.work_lane:WorkLane._failure",
     "orbit.agent.application.work_lane:WorkLane._heard_from",
     "orbit.agent.application.work_lane:WorkLane._held_back",

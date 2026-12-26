@@ -1,13 +1,16 @@
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 
-from orbit.agent.application.ports import ReadFailed, SessionStore
-from orbit.agent.domain.proofs import StoredProof, find_carrying_tasks
+from orbit.agent.application.ports import Publish, ReadFailed, SessionStore, StoreFailed
+from orbit.agent.domain.proofs import StoredProof, find_carrying_tasks, word_proofs_unlanded
 from orbit.execution.pending import PendingWrites
-from orbit.protocol import TaskState
+from orbit.protocol import STORAGE_FAILED, ErrorOccurred, TaskState
 from orbit.tracing import SpanEventName, current_span
 
 CarriedProofs = Callable[[str], Awaitable[tuple[StoredProof, ...]]]
 """The proofs a task carries, given its id."""
+
+LandProofs = Callable[[Sequence[StoredProof]], Awaitable[None]]
+"""Record the proofs given as landed, telling of a failure rather than raising it."""
 
 
 async def collect_carried_proofs(
@@ -27,3 +30,16 @@ async def collect_carried_proofs(
     except ReadFailed as error:
         current_span().event(SpanEventName.PROOFS_UNREAD, {"error": str(error)})
         return ()
+
+
+async def land_proofs(store: SessionStore, publish: Publish, proofs: Sequence[StoredProof]) -> None:
+    """Set each of ``proofs`` landed in ``store``, stopping at the first write that fails, which is
+    published and recorded on the span current; the proofs not written stay confirmed."""
+    for stored in proofs:
+        try:
+            await store.set_proof_state(stored.id, "landed")
+        except StoreFailed as error:
+            message = word_proofs_unlanded(str(error))
+            current_span().error(message, error)
+            await publish(ErrorOccurred(code=STORAGE_FAILED, message=message))
+            return

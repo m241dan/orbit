@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator, Collection, Sequence
+from collections.abc import AsyncIterator, Collection, Mapping, Sequence
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 
@@ -57,6 +57,9 @@ class _NoSpecCopies:
 
     async def clear(self, checkout: str, excludes: Collection[str]) -> None:
         return None
+
+    async def put(self, checkout: str, folder: str, files: Mapping[str, str]) -> None:
+        raise SpecCopyFailed(NO_SPEC_COPIES)
 
 
 NO_SPEC_COPY_FILES: SpecCopies = _NoSpecCopies()
@@ -152,6 +155,12 @@ class RunMounts:
     async def _make_uploads_for(self, mounts: Sequence[Mount]) -> str | None:
         wanted = any(isinstance(mount, UploadsMount) for mount in mounts)
         return await self._make_uploads() if wanted else None
+
+    async def put_spec_files(self, checkout: str, folder: str, files: Mapping[str, str]) -> None:
+        """Write Orbit's copy's ``files`` into ``folder`` of the checkout at ``checkout`` for its
+        next commit, as :meth:`SpecCopies.put` does. Raises :class:`SpecCopyFailed` when they can't
+        be written."""
+        await self._spec_copies.put(checkout, folder, files)
 
     async def write_contract(self, contract: Contract) -> str:
         """Write ``contract``'s files for the runs that mount it, unless an earlier write did;

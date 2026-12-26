@@ -27,6 +27,7 @@ from orbit.agent.domain.proofs import Proof, StoredProof
 from orbit.agent.domain.spec_folder import (
     SPEC_FOLDER_STEP,
     SPEC_SETTING_REFUSAL,
+    build_spec_copy,
     word_spec_refusal,
 )
 from orbit.agent.domain.trees import GitFailed, NotTaken, Tree
@@ -250,6 +251,18 @@ async def test_a_carried_proofs_own_text_in_the_work_goes_on(repo: Path) -> None
 
     assert await run.check(before, Claim(proofs=(StoredProof(1, PROOF),))) is None
     assert run.steps.runs == [PROOF_STEP, LINT.name]
+
+
+async def test_orbits_marker_in_the_work_beside_its_proof_goes_on(repo: Path) -> None:
+    run = Run(repo, Steps(True, True))
+    proof = replace(PROOF, folder_command=("uv", "run", "pytest", "spec/bug-regression"))
+    before = await write_workspace_tree(repo)
+    (repo / "spec" / "bug-regression").mkdir(parents=True)
+    for path, text in build_spec_copy("spec", None, (StoredProof(1, proof),)).items():
+        (repo / path).write_text(text)
+    git(repo, "add", "-f", "spec")
+
+    assert await run.check(before, Claim(proofs=(StoredProof(1, proof),))) is None
 
 
 async def test_a_new_spec_file_in_a_project_without_the_folder_is_refused_with_proofs(

@@ -692,6 +692,13 @@ class SpecCopies(Protocol):
         ignores the checkout had of its own."""
         ...
 
+    async def put(self, checkout: str, folder: str, files: Mapping[str, str]) -> None:
+        """Write ``files``, each by its path from the project's top level, into ``folder`` of the
+        checkout at ``checkout`` for its next commit to hold them, over any there, none leaving the
+        folder nor passing through a symlink, once git there no longer ignores the folder for a
+        seat; a failure partway leaves the files written before it."""
+        ...
+
 
 MakeUploads = Callable[[], Awaitable[str | None]]
 """The workspace's uploads folder, made if it's missing, if it's a real directory inside the

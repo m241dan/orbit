@@ -18,7 +18,11 @@ from orbit.agent.domain.mounts import (
 from orbit.agent.domain.pairs import Contract
 from orbit.agent.domain.proofs import StoredProof, find_spec_candidates, find_spec_folder
 from orbit.agent.domain.roles import Workspace
-from orbit.agent.domain.spec_folder import choose_spec_exclusion, collect_carried_files
+from orbit.agent.domain.spec_folder import (
+    build_spec_copy,
+    choose_spec_exclusion,
+    find_tracked_marker,
+)
 from orbit.protocol.habitats import NOT_A_REPOSITORY, word_work_refusal
 
 LANDED_WORKSPACE: Workspace = "worktree"
@@ -99,7 +103,8 @@ async def _read_spec_copy(
     folder = find_spec_folder(listed, configured)
     exclusion = choose_spec_exclusion(listed, folder)
     base = await tree.read_tracked_under(commit, folder) if exclusion == "tracked" else ()
-    return SpecCopy(task.role, folder, collect_carried_files(task.proofs), exclusion, tuple(base))
+    files = build_spec_copy(folder, find_tracked_marker(folder, base), task.proofs)
+    return SpecCopy(task.role, folder, files, exclusion, tuple(base))
 
 
 def _find_run_home(desk: AgentDesk) -> tuple[RunMounts, MountSite]:

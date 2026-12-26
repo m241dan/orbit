@@ -61,7 +61,10 @@ as the claim refuses it (see [Finding proofs](../reviews/proofs.md#at-the-landin
 is in the spec folder, which only Orbit changes; undo your change to it. If a spec test stands
 in your way, appeal it with appeal_spec.` Orbit checks what would reach the base,
 every commit from the base to the tree's head, so a change can't slip through with a later
-landing. The commits that made the change are set aside: taken off `orbit/coder` and kept under
+landing. A task carrying proofs has Orbit's copy of them, and the folder's marker when it gains a
+command, written into the folder just before it's committed, so they land in the same commit as
+the fix; the first landing that creates the marker publishes a notice naming its commands for
+your CI (see [Finding proofs](../reviews/proofs.md#landing-with-the-fix)). The commits that made the change are set aside: taken off `orbit/coder` and kept under
 `refs/orbit/set-aside/<commit>`, the tip they were taken from, in your repository and in the
 checkout, so the work is never lost and the next task starts without it.
 

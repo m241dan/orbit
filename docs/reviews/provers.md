@@ -111,15 +111,18 @@ due: its lenses have all ended, or its provers have.
 
 ## Attaching a proof
 
-`attach_proof(finding, kind, files, command, place, note)` hands orbit a proof of the finding
+`attach_proof(finding, kind, files, command, place, note, folder_command)` hands orbit a proof of the finding
 named by its id: its `kind`, `test` or `rule`; the new `files` it adds, by their paths from the
 repository's root; its `command`, a list of arguments run from the root; for a rule, the `place`,
-the path it must flag; and an optional `note` for the merge pass. `read_proof_attachment` in
+the path it must flag; an optional `note` for the merge pass; and, only when orbit asks for it,
+`folder_command`, the command that runs every proof in the kind's subfolder of the spec folder
+(see [Finding proofs](proofs.md#the-marker)). `read_proof_attachment` in
 `orbit.agent.domain.proving` refuses, saying why, an empty finding, another kind, no files or
 files that aren't a list of strings, a file that isn't a relative path inside the repository
 (absolute, with `..`, `.`, an empty part or a backslash), more than 20 files (`MAX_PROOF_FILES`),
 an empty command or one with an argument that isn't a string, a rule without a place, or one
-outside the repository, and a test with one; a file named twice counts once.
+outside the repository, and a test with one, and a `folder_command` that is given but isn't a
+non-empty list of strings; a file named twice counts once.
 
 The call is handed to the desk's `attach_proof` hook with the task's id and the root of the
 prover's copy, which the review lane answers (`ReviewLane.attach_proof`); in a workspace with no
@@ -138,7 +141,14 @@ kind's folder of the spec folder (see [Finding proofs](proofs.md#the-spec-folder
 `<spec>/orbit.toml` nor a directory such as `node_modules`; a file the reviewed commit already
 tracks; a rule's files without exactly one example named `flag.<ext>` and one named
 `accept.<ext>`; and a rule whose place is one of its own files, or isn't a file the reviewed
-commit tracks, each saying why and that `place names the project file your rule must flag.` Only
+commit tracks, each saying why and that `place names the project file your rule must flag.`
+Against the session's other proofs, read from the store, and the marker at the base:
+`check_proof_reuse` refuses a file another confirmed or landed proof already has, with `<path> is
+another proof's; pick another name.`, and `check_folder_command` refuses a proof without
+`folder_command` while nothing runs its subfolder (`No command runs <spec>/bug-regression/ yet,
+so give folder_command: …`) and one with it while the base's marker or another proof gives a
+command for it (`The spec folder already runs bug-regression with <command>; leave folder_command
+out.`); a session whose proofs can't be read refuses the proof saying so. Only
 an attachment whose paths pass is read from the copy, so naming a directory full of untracked
 files is refused before git lists any of them. Of the copy's changed and untracked files, orbit then reads only the
 proof's own, compared through the mirror (`Checkouts.read_files`): git lists only those paths,
@@ -153,7 +163,7 @@ then refuses a file that isn't among the copy's changes and files of more than 2
 (`MAX_PROOF_BYTES`), and goes on, for a rule, to its command:
 `check_rule_command` refuses a rule's command that runs Ruff without
 `--ignore-noqa`, or ESLint without `--no-inline-config`, so a suppression comment can't hide the
-bug.
+bug, and a rule's folder command the same way.
 
 The proof's command never runs in the prover's copy: orbit makes a fresh checkout of the reviewed
 commit named `proof-<task id>`, writes only the proof's files into it, holds one check slot from
@@ -197,10 +207,18 @@ rule failed over the project without naming <place>.`, `The rule passed its flag
 it must flag.`, `The rule flagged its accept example, which it must pass.`, or that a run was
 killed or couldn't run.
 
+A given folder command runs once more in the same checkout, after the proof's own runs, as the
+step `Proof run of the folder command`, and only a proof that passed its own runs is judged by
+it: `check_folder_run` requires it to fail as the proof does, for a test as `check_test_runs`
+judges one run, for a rule failing and naming the place, and refuses otherwise with `Your
+folder_command doesn't fail as your proof does:` and the reason, so a command that passes on the
+proof, or runs no test, is refused.
+
 A refused proof is answered with its reason, the finding stays `pending`, and the prover may fix
 it and attach again until its time limit. A confirmed one is saved to the store (see
 [Finding proofs](proofs.md)), with the session, the review's batch, the finding, the reviewed
-commit, its kind, files with their text, command, place, note and failing output; then, if the
+commit, its kind, files with their text, command, place, note, folder command and failing
+output; then, if the
 finding still waits for that prover, it becomes `proven` with the note `word_proof_note` writes,
 `Proved by a test: <command>.` or `Proved by a lint rule flagging <place>: <command>.`, the end of
 the failing output and `The prover's note: <note>` when it left one, and its lens task's findings

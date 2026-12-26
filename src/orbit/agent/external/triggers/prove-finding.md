@@ -14,6 +14,8 @@ in {spec}/bug-regression/.
 
 When your proof is ready, call attach_proof with {finding}, its kind, its files, its command and,
 for a rule, the place it must flag. Orbit runs it at {commit} in a fresh checkout holding only its
-files, and replies; your task is done once it confirms the proof.
+files, and replies; your task is done once it confirms the proof. If Orbit says nothing runs your
+proof's subfolder yet, attach it again with folder_command, the command that runs every proof
+in that subfolder, which must fail as your proof does.
 
 If you can't reproduce it, call cannot_prove with {finding} and the reason.

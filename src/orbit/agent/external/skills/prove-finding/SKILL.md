@@ -1,6 +1,6 @@
 ---
 name: prove-finding
-description: Proving one review finding — a lint rule from a linter the project already has when one can catch the bug, else a test that fails on an assertion at the reviewed commit, the files of each in the spec folder, a command orbit runs at that commit, and what orbit checks before it confirms the proof with attach_proof. Use when reproducing a finding as a prover.
+description: Proving one review finding — a lint rule from a linter the project already has when one can catch the bug, else a test that fails on an assertion at the reviewed commit, the files of each in the spec folder, a command orbit runs at that commit, the folder command orbit asks for when nothing runs the subfolder yet, and what orbit checks before it confirms the proof with attach_proof. Use when reproducing a finding as a prover.
 ---
 
 # Proving a finding
@@ -55,10 +55,23 @@ the command in a fresh checkout of the reviewed commit holding only those files,
 project's setup, never in your copy: a change you made to a file the commit already has isn't
 there.
 
+### The folder command
+
+The spec folder's `orbit.toml` holds, for each subfolder, the command that runs every proof in
+it, which the project's CI runs. Leave `folder_command` out unless Orbit asks for it: it does when
+neither that file at the base nor another proof of the session gives a command for your proof's
+subfolder, and it refuses one when either does. Then give the command that runs the whole
+subfolder, not only your files, such as `uv run pytest spec/bug-regression`, or for a rule the
+linter run with the subfolder's settings and its suppression flag. Orbit runs it once, after your
+proof's own runs in the same checkout, and it must fail as your proof does: for a test as one of
+its runs must, for a rule failing and naming the `place`. It lands in `orbit.toml` with the fix.
+
 Orbit refuses a proof, saying why, and you may fix it and attach it again, when:
 
-- a file isn't new, isn't in your copy, or isn't in the kind's folder, or the files are more
-  than 20 or 256 KB in all;
+- a file isn't new, isn't in your copy, isn't in the kind's folder, or has the name of another
+  proof's file, or the files are more than 20 or 256 KB in all;
+- `folder_command` is missing while nothing runs your subfolder, given while something does, or
+  doesn't fail as your proof does;
 - a test passes on any of its three runs, is killed, fails before any test body ran (an import,
   collection or syntax error, or no tests found), or exits with a status other than its runner's
   for failing tests, such as 1 for pytest, vitest, jest, npm and go, or 101 for cargo;

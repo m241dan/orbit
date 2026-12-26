@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from functools import partial
 
 from orbit.agent.application.autopilot import Autopilot, AutopilotParts
-from orbit.agent.application.carried_proofs import collect_carried_proofs
+from orbit.agent.application.carried_proofs import collect_carried_proofs, land_proofs
 from orbit.agent.application.check_slots import BACKGROUND, CheckSeat, CheckSlots
 from orbit.agent.application.closing import close_all
 from orbit.agent.application.coder_slots import CoderSeat, CoderSlots
@@ -601,7 +601,9 @@ class WorkspaceHost:
             self._publish_agents,
             parts.telemetry,
             self._tool_calls,
-            workspace=DeskWorkspace(parts.workspace_id, self._read_carried_proofs),
+            workspace=DeskWorkspace(
+                parts.workspace_id, self._read_carried_proofs, self._land_proofs
+            ),
         )
         desk.run_site = self._run_site
         desk.session = lambda: self._keeper.id
@@ -614,6 +616,9 @@ class WorkspaceHost:
         desk.pairs = self._pairs
         self._events.find_agent = desk.describe
         return desk
+
+    async def _land_proofs(self, proofs: Sequence[StoredProof]) -> None:
+        await land_proofs(self._store, self._events.put, proofs)
 
     async def _read_carried_proofs(self, task_id: str) -> tuple[StoredProof, ...]:
         find = self._board.find

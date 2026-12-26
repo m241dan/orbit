@@ -1,6 +1,6 @@
 [
   {
-    "description": "Attach your proof of a finding, by its id: kind, test or rule; files, the new files it adds, by their paths from the repository's root, a test's in the spec folder's bug-regression folder and a rule's in its lint folder, with the rule's flag. and accept. examples; command, its arguments, run from the repository's root; place, for a rule, the path it must flag; and a note for the merge pass. Orbit runs it at the reviewed commit and replies; your task is done once it's confirmed.",
+    "description": "Attach your proof of a finding, by its id: kind, test or rule; files, the new files it adds, by their paths from the repository's root, a test's in the spec folder's bug-regression folder and a rule's in its lint folder, with the rule's flag. and accept. examples; command, its arguments, run from the repository's root; place, for a rule, the path it must flag; and a note for the merge pass; folder_command, only when Orbit asks for it because nothing runs your kind's subfolder of the spec folder yet, the command that runs every proof in that subfolder, which Orbit runs once after your proof and which must fail as it does, and which goes in the folder's orbit.toml when the fix lands. Orbit runs it at the reviewed commit and replies; your task is done once it's confirmed.",
     "input_schema": {
       "properties": {
         "command": {
@@ -20,6 +20,21 @@
         "finding": {
           "title": "Finding",
           "type": "string"
+        },
+        "folder_command": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Folder Command"
         },
         "kind": {
           "enum": [

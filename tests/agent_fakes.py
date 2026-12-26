@@ -848,6 +848,7 @@ class FakeStore:
         self.holds_load_failure: str | None = None
         self.finding_proof_failure: str | None = None
         self.proof_task_failure: str | None = None
+        self.proof_state_failure: str | None = None
         self.proof_task_gate: asyncio.Event | None = None
         self.proof_task_writes = 0
         self.proof_task_read_failure: str | None = None
@@ -1196,6 +1197,8 @@ class FakeStore:
 
     async def set_proof_state(self, proof_id: int, state: ProofRecordState) -> bool:
         await take_a_while()
+        if self.proof_state_failure is not None:
+            raise StoreFailed(self.proof_state_failure)
         kept = self.finding_proofs.get(proof_id)
         if kept is None:
             return False
@@ -1734,7 +1737,7 @@ async def carry_no_proofs(task_id: str) -> tuple[StoredProof, ...]:
 
 def serve_workspace(workspace_id: str = "") -> DeskWorkspace:
     """The workspace ``workspace_id`` for a desk, whose tasks carry no proofs."""
-    return DeskWorkspace(workspace_id, carry_no_proofs)
+    return DeskWorkspace(workspace_id, carry_no_proofs, ignore_awaited)
 
 
 DESK_PARTS = ("telemetry", "tool_calls")

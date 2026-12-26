@@ -12,6 +12,7 @@ from orbit.agent.application.ports import (
     CoderTree,
     FilesTooLarge,
     Publish,
+    ReadFailed,
     RunStep,
     SessionStore,
     StepRunner,
@@ -22,8 +23,9 @@ from orbit.agent.application.verifier import convert_to_failure, first_failure, 
 from orbit.agent.domain.checks import setup_step
 from orbit.agent.domain.containers import MountMode
 from orbit.agent.domain.merge_pass import find_proven_filings
-from orbit.agent.domain.proofs import Proof, ProofFiling, find_spec_folder
+from orbit.agent.domain.proofs import Proof, ProofFiling, find_marker_path, find_spec_folder
 from orbit.agent.domain.proving import (
+    FOLDER_RUN,
     MAX_PROOF_BYTES,
     TEST_RUNS,
     ProofAttachment,
@@ -31,8 +33,11 @@ from orbit.agent.domain.proving import (
     ProofByTest,
     ProofRefused,
     ProofVerdict,
+    check_folder_command,
+    check_folder_run,
     check_proof,
     check_proof_paths,
+    check_proof_reuse,
     check_rule_runs,
     check_test_runs,
     find_proof_place,
@@ -42,6 +47,7 @@ from orbit.agent.domain.proving import (
     word_setup_failure,
 )
 from orbit.agent.domain.reviews import ReviewGroup
+from orbit.agent.domain.spec_folder import find_spec_commands
 from orbit.agent.domain.step_images import StepImage, StepsRefused
 from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.agent.domain.verification import StepOutcome, VerificationStep, trim_output
@@ -61,10 +67,14 @@ class CheckoutRuns:
 
 @dataclass(frozen=True)
 class RuleRuns:
+    """The rule's runs in the checkout at ``root``, and its folder command's run, ``folder``, if
+    it gave one."""
+
     root: str
     project: StepOutcome
     flag: StepOutcome
     accept: StepOutcome
+    folder: StepOutcome | None = None
 
 
 @dataclass(frozen=True)
@@ -112,15 +122,17 @@ class ProofRuns:
     async def confirm(
         self, task_id: str, commit: str, attachment: ProofAttachment, copy_root: str
     ) -> ConfirmedProof | ProofRefused:
-        """Check ``attachment``'s paths against the files tracked at ``commit``, then, only if
-        they pass, its files read from the copy at ``copy_root`` and no others, run it there and
-        judge its runs. Raises :class:`TreeFailed` when git fails reading the copy or the
-        commit."""
+        """Check ``attachment``'s paths against the files tracked at ``commit``, and its files and
+        folder command against the session's other proofs and the base's marker, then, only if
+        they pass, its files read from the copy at ``copy_root`` and no others, run it there, with
+        its folder command after it, and judge its runs. Raises :class:`TreeFailed` when git fails
+        reading the copy, the commit or the base."""
         site = self._site
         tracked = await site.tree.tracked_files(commit)
+        spec_folder = find_spec_folder(tracked, site.spec_folder)
         misplaced = check_proof_paths(
-            attachment, find_spec_folder(tracked, site.spec_folder), tracked
-        )
+            attachment, spec_folder, tracked
+        ) or await self._check_against_others(attachment, spec_folder)
         if misplaced is not None:
             return ProofRefused(misplaced)
         copy = await site.checkouts.read_files(copy_root, commit, attachment.files, MAX_PROOF_BYTES)
@@ -135,53 +147,96 @@ class ProofRuns:
             return verdict
         return ConfirmedProof(attachment, commit, files, verdict.output)
 
+    async def _check_against_others(
+        self, attachment: ProofAttachment, spec_folder: str
+    ) -> str | None:
+        site = self._site
+        try:
+            proofs = await site.store.list_proofs(site.session_id())
+        except ReadFailed as error:
+            return f"Orbit couldn't read the session's other proofs: {error}"
+        marker = find_marker_path(spec_folder)
+        base = await site.tree.read_blobs(await site.tree.base_commit(), [marker])
+        known = find_spec_commands(base.get(marker), proofs)
+        return check_proof_reuse(attachment.files, proofs) or check_folder_command(
+            attachment, spec_folder, known
+        )
+
     async def _run(
         self, name: str, commit: str, files: Mapping[str, str], attachment: ProofAttachment
     ) -> ProofVerdict:
         match attachment:
-            case ProofByTest(command=command):
-                ran = await self.run_test(name, commit, files, command)
-                return (
-                    ran if isinstance(ran, ProofRefused) else check_test_runs(command, ran, commit)
-                )
-            case ProofByRule(files=rule_files, command=command, place=place):
-                examples = find_rule_examples(rule_files)
-                rule = await self.run_rule(name, commit, files, command, examples)
-                if isinstance(rule, ProofRefused):
-                    return rule
-                return check_rule_runs(place, rule.root, rule.project, rule.flag, rule.accept)
+            case ProofByTest():
+                return await self._run_test_proof(name, commit, files, attachment)
+            case ProofByRule():
+                return await self._run_rule_proof(name, commit, files, attachment)
             case unexpected:
                 assert_never(unexpected)
 
+    async def _run_test_proof(
+        self, name: str, commit: str, files: Mapping[str, str], attachment: ProofByTest
+    ) -> ProofVerdict:
+        command = attachment.command
+        ran = await self.run_test(name, commit, files, command, attachment.folder_command)
+        if isinstance(ran, ProofRefused):
+            return ran
+        verdict = check_test_runs(command, ran.outcomes[:TEST_RUNS], commit)
+        return _check_folder_runs(verdict, attachment, ran.root, ran.outcomes[TEST_RUNS:], commit)
+
+    async def _run_rule_proof(
+        self, name: str, commit: str, files: Mapping[str, str], attachment: ProofByRule
+    ) -> ProofVerdict:
+        examples = find_rule_examples(attachment.files)
+        commands = (attachment.command, attachment.folder_command)
+        rule = await self.run_rule(name, commit, files, commands, examples)
+        if isinstance(rule, ProofRefused):
+            return rule
+        verdict = check_rule_runs(attachment.place, rule.root, rule.project, rule.flag, rule.accept)
+        folder_runs = () if rule.folder is None else (rule.folder,)
+        return _check_folder_runs(verdict, attachment, rule.root, folder_runs, commit)
+
     async def run_test(
-        self, name: str, commit: str, files: Mapping[str, str], command: tuple[str, ...]
-    ) -> tuple[StepOutcome, ...] | ProofRefused:
+        self,
+        name: str,
+        commit: str,
+        files: Mapping[str, str],
+        command: tuple[str, ...],
+        folder_command: tuple[str, ...] | None = None,
+    ) -> CheckoutRuns | ProofRefused:
+        """Run the test's ``command`` :data:`TEST_RUNS` times, then its ``folder_command`` once,
+        if given, in a fresh checkout at ``commit`` holding ``files``."""
         steps = tuple(
             VerificationStep(f"Proof run {number} of {TEST_RUNS}", command)
             for number in range(1, TEST_RUNS + 1)
         )
-        ran = await self._run_in_checkout(name, commit, files, steps)
-        return ran if isinstance(ran, ProofRefused) else ran.outcomes
+        return await self._run_in_checkout(
+            name, commit, files, (*steps, *_build_folder_steps(folder_command))
+        )
 
     async def run_rule(
         self,
         name: str,
         commit: str,
         files: Mapping[str, str],
-        command: tuple[str, ...],
+        commands: tuple[tuple[str, ...], tuple[str, ...] | None],
         examples: tuple[str, str],
     ) -> RuleRuns | ProofRefused:
+        """Run the rule's command of ``commands`` over the project and on each of its
+        ``examples``, then its folder command once, if given, in a fresh checkout at ``commit``
+        holding ``files``."""
+        command, folder_command = commands
         flag, accept = examples
         steps = (
             VerificationStep("Rule over the project", command),
             VerificationStep("Rule on its flag example", (*command, flag)),
             VerificationStep("Rule on its accept example", (*command, accept)),
+            *_build_folder_steps(folder_command),
         )
         ran = await self._run_in_checkout(name, commit, files, steps)
         if isinstance(ran, ProofRefused):
             return ran
-        project, flagged, accepted = ran.outcomes
-        return RuleRuns(ran.root, project, flagged, accepted)
+        project, flagged, accepted, *folder = ran.outcomes
+        return RuleRuns(ran.root, project, flagged, accepted, next(iter(folder), None))
 
     async def _run_in_checkout(
         self,
@@ -236,6 +291,7 @@ class ProofRuns:
             note=attachment.note,
             output=trim_output(confirmed.output),
             at=site.clock(),
+            folder_command=attachment.folder_command,
         )
         if site.halt.halted:
             return False
@@ -310,3 +366,20 @@ class ProofRetry:
 
     async def retry(self) -> StoreFailed | None:
         return await self.runs.give_proven_filings(self.groups())
+
+
+def _build_folder_steps(folder_command: tuple[str, ...] | None) -> tuple[VerificationStep, ...]:
+    return () if folder_command is None else (VerificationStep(FOLDER_RUN, folder_command),)
+
+
+def _check_folder_runs(
+    verdict: ProofVerdict,
+    attachment: ProofAttachment,
+    root: str,
+    folder_runs: tuple[StepOutcome, ...],
+    commit: str,
+) -> ProofVerdict:
+    if isinstance(verdict, ProofRefused) or not folder_runs:
+        return verdict
+    refusal = check_folder_run(attachment, root, folder_runs[0], commit)
+    return verdict if refusal is None else ProofRefused(refusal)

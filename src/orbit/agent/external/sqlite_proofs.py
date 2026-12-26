@@ -29,6 +29,7 @@ _COLUMNS = (
     "state",
     "at",
     "task",
+    "folder_command",
 )
 _PROOF = TypeAdapter(Proof)
 
@@ -135,6 +136,7 @@ def _encode(proof: Proof) -> tuple[str | None, ...]:
         proof.state,
         stored_time(proof.at),
         proof.task,
+        None if proof.folder_command is None else json.dumps(list(proof.folder_command)),
     )
 
 
@@ -148,8 +150,13 @@ def _decode(row: tuple[Any, ...]) -> StoredProof:
                 "commit": fields["commit_id"],
                 "files": json.loads(fields["files"]),
                 "command": json.loads(fields["command"]),
+                "folder_command": _decode_command(fields["folder_command"]),
             }
         )
     except (json.JSONDecodeError, ValidationError) as error:
         raise UndecodableProof(proof_id, error) from error
     return StoredProof(id=int(proof_id), proof=proof)
+
+
+def _decode_command(value: str | None) -> object:
+    return None if value is None else json.loads(value)

@@ -44,8 +44,9 @@ project's [spec folder](../reviews/proofs.md#the-spec-folder) (`SpecMount`), rea
 carries proofs: the base's files under the folder as git tracks them, read with
 `read_tracked_under` as bytes with their kind (`TrackedFile`: a file, an executable or a
 symlink; a submodule under the folder is left out), with each carried proof's files over those
-of the same paths (`collect_carried_files`, `find_base_files`, in
-`orbit.agent.domain.spec_folder`). The folder is found from a listing of the candidate folders
+of the same paths, and Orbit's marker `orbit.toml` with a table added for each subfolder a
+carried proof brings a folder command for that the base's marker lacks (`build_spec_copy`,
+`find_tracked_marker`, `find_base_files`, in `orbit.agent.domain.spec_folder`). The folder is found from a listing of the candidate folders
 alone, `spec` and `orbit-spec`, or the configured one (`find_spec_candidates`,
 `list_tracked_under`), never of the whole tree. The place reads them only for such a run, as `place_for` and `enter_review_place` are told the
 run's task (`RunTask`: its role, its pair's contract and the proofs it carries); a
@@ -139,7 +140,11 @@ folder for the workspace, role and runtime, the paths `choose_conversation_binds
   there too, as they do the contract (`find_spec_binds`, `find_check_binds`), so verification
   and `run_check` run against Orbit's copy. The bind lies inside the working directory, so it
   needs no `HANDED_TARGETS` entry. A `RunMounts` given nothing to write copies with fails such a
-  run; `HandedFiles` gives it the writers of contracts and copies.
+  run; `HandedFiles` gives it the writers of contracts and copies. As a task carrying proofs is
+  committed, `RunMounts.put_spec_files` hands Orbit's copy's files to `SpecCopies.put`, which
+  drops the folder's line from git's ignores and writes them into the checkout's folder, over
+  any there, none leaving it nor passing through a symlink, so the commit holds them (see
+  [Finding proofs](../reviews/proofs.md#landing-with-the-fix)).
 - The recheck after a rebase, when a landing's work was rebased onto a moved base, doesn't use
   the run's copy, which is built from the base the run started at and is dropped with the run.
   `enter_recheck_binds` (in `role_workspace`) builds a copy afresh from the base as it is after the

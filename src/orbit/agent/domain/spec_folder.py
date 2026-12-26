@@ -1,3 +1,5 @@
+import re
+import shlex
 import tomllib
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
@@ -6,7 +8,15 @@ from typing import Literal
 from orbit.agent.domain.checks import CONFIG_PATH
 from orbit.agent.domain.habitat_settings import ConfigNotToml
 from orbit.agent.domain.habitats import LandingChange
-from orbit.agent.domain.proofs import StoredProof, find_spec_candidates, find_spec_folder
+from orbit.agent.domain.proofs import (
+    CARRIED_STATES,
+    SPEC_MARKER,
+    StoredProof,
+    find_kind_subfolder,
+    find_marker_path,
+    find_spec_candidates,
+    find_spec_folder,
+)
 from orbit.agent.domain.trees import Tree
 from orbit.agent.domain.verification import FixTarget, VerificationStep, choose_compared_trees
 
@@ -213,8 +223,8 @@ def _refuse_folder_change(
     folder = choose_guarded_folder(change.spec_listed, configured, len(proofs))
     if folder is None:
         return None
-    allowed = find_carried_files(folder, collect_carried_files(proofs))
     base = change.spec_base
+    allowed = build_spec_copy(folder, base.get(find_marker_path(folder)), proofs)
     return find_spec_refusal(folder, change.spec_files, base, allowed, base.keys())
 
 
@@ -275,3 +285,199 @@ def _read_spec_table(config: str | None) -> SpecTableRead:
     except tomllib.TOMLDecodeError as exc:
         return ConfigNotToml(str(exc))
     return SpecTable(document.get("spec"))
+
+
+SPEC_MARKER_HEADER = (
+    "# This folder is Orbit's: it holds the proofs of review findings, and only Orbit changes it."
+)
+
+_BARE_KEY = re.compile(r"[A-Za-z0-9_-]+")
+
+
+@dataclass(frozen=True)
+class SpecCommands:
+    """The command that runs every proof in each subfolder of the spec folder, by the subfolder's
+    name, as Orbit's marker holds them."""
+
+    commands: Mapping[str, tuple[str, ...]]
+
+
+NO_SPEC_COMMANDS = SpecCommands({})
+
+
+def read_spec_commands(text: str) -> SpecCommands | str:
+    """The commands Orbit's marker ``text`` holds, a table per subfolder whose ``command`` is a
+    non-empty list of strings, and nothing else; or why it can't be read."""
+    try:
+        document = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:
+        return f"{SPEC_MARKER} isn't valid TOML: {exc}."
+    return _read_tables(document)
+
+
+def _read_tables(document: Mapping[str, object]) -> SpecCommands | str:
+    commands = {name: _read_table_command(table) for name, table in document.items()}
+    unread = next((name for name, command in commands.items() if command is None), None)
+    if unread is not None:
+        return f"[{unread}] in {SPEC_MARKER} must hold only command, a non-empty list of strings."
+    return SpecCommands(_drop_unread(commands))
+
+
+def _drop_unread(
+    commands: Mapping[str, tuple[str, ...] | None],
+) -> dict[str, tuple[str, ...]]:
+    return {name: command for name, command in commands.items() if command is not None}
+
+
+def _read_table_command(table: object) -> tuple[str, ...] | None:
+    if not isinstance(table, dict) or table.keys() != {"command"}:
+        return None
+    return _read_words(table["command"])
+
+
+def _read_words(command: object) -> tuple[str, ...] | None:
+    if not isinstance(command, list) or not command:
+        return None
+    words = tuple(word for word in command if isinstance(word, str))
+    return words if len(words) == len(command) else None
+
+
+def write_spec_marker(commands: SpecCommands) -> str:
+    return "\n\n".join([SPEC_MARKER_HEADER, _write_tables(commands.commands)]) + "\n"
+
+
+def _write_tables(commands: Mapping[str, tuple[str, ...]]) -> str:
+    return "\n\n".join(_write_table(name, command) for name, command in commands.items())
+
+
+def _write_table(name: str, command: Sequence[str]) -> str:
+    words = ", ".join(_write_string(word) for word in command)
+    return f"[{_write_key(name)}]\ncommand = [{words}]"
+
+
+def _write_key(name: str) -> str:
+    return name if _BARE_KEY.fullmatch(name) else _write_string(name)
+
+
+def _write_string(text: str) -> str:
+    return '"' + "".join(_escape(character) for character in text) + '"'
+
+
+def _escape(character: str) -> str:
+    if character in ('"', "\\"):
+        return f"\\{character}"
+    code = ord(character)
+    if character == "\t" or (code >= 0x20 and code != 0x7F):
+        return character
+    return f"\\u{code:04X}"
+
+
+def find_spec_commands(
+    base_marker: str | None, proofs: Sequence[StoredProof]
+) -> dict[str, tuple[str, ...]]:
+    """The command known to run each subfolder: the base's marker's, ``base_marker``, when it
+    reads, and else the folder command of the oldest of ``proofs``, confirmed or landed, that
+    gives one for it."""
+    base = _read_base_commands(base_marker)
+    offered = _find_offered_commands(base, proofs)
+    return {**base.commands, **offered}
+
+
+def _read_base_commands(base_marker: str | None) -> SpecCommands:
+    read = NO_SPEC_COMMANDS if base_marker is None else read_spec_commands(base_marker)
+    return NO_SPEC_COMMANDS if isinstance(read, str) else read
+
+
+def _find_offered_commands(
+    known: SpecCommands, proofs: Sequence[StoredProof]
+) -> dict[str, tuple[str, ...]]:
+    offered = _list_offered_commands(proofs)
+    names = dict.fromkeys(name for name, _ in offered if name not in known.commands)
+    return {name: _find_first_command(offered, name) for name in names}
+
+
+def _list_offered_commands(proofs: Sequence[StoredProof]) -> list[tuple[str, tuple[str, ...]]]:
+    kept = (stored.proof for stored in proofs if stored.proof.state in CARRIED_STATES)
+    return [
+        (find_kind_subfolder(proof.kind), proof.folder_command)
+        for proof in kept
+        if proof.folder_command is not None
+    ]
+
+
+def _find_first_command(
+    offered: Sequence[tuple[str, tuple[str, ...]]], name: str
+) -> tuple[str, ...]:
+    return next(command for each, command in offered if each == name)
+
+
+def build_spec_copy(
+    folder: str, base_marker: str | None, proofs: Sequence[StoredProof]
+) -> dict[str, str]:
+    """Orbit's copy's files of the spec ``folder`` that lie over the base's, by their paths from
+    the project's top level: the carried ``proofs``' files, and Orbit's marker when a proof brings
+    a subfolder the base's marker, ``base_marker``, lacks, the base's text with a table added for
+    each from that proof's folder command. A base marker that doesn't read is kept as it is."""
+    files = find_carried_files(folder, collect_carried_files(proofs))
+    marker = _build_marker(base_marker, proofs)
+    return files if marker is None else {**files, find_marker_path(folder): marker}
+
+
+def _build_marker(base_marker: str | None, proofs: Sequence[StoredProof]) -> str | None:
+    known = NO_SPEC_COMMANDS if base_marker is None else read_spec_commands(base_marker)
+    if isinstance(known, str):
+        return None
+    added = _find_offered_commands(known, proofs)
+    if not added:
+        return None
+    if base_marker is None:
+        return write_spec_marker(SpecCommands(added))
+    return f"{base_marker.rstrip()}\n\n{_write_tables(added)}\n"
+
+
+def find_tracked_marker(folder: str, base: Sequence[TrackedFile]) -> str | None:
+    """The text of the marker among ``base``'s files of ``folder``, when it's a file whose bytes
+    are UTF-8."""
+    marker = find_marker_path(folder)
+    found = next((tracked for tracked in base if tracked.path == marker), None)
+    if found is None or found.kind == "symlink":
+        return None
+    try:
+        return found.data.decode()
+    except UnicodeDecodeError:
+        return None
+
+
+def find_marker_paths(configured: str | None) -> tuple[str, ...]:
+    return tuple(find_marker_path(folder) for folder in find_spec_candidates(configured))
+
+
+def find_created_marker(
+    candidates: Sequence[str], before: Collection[str], after: Mapping[str, str]
+) -> tuple[str, SpecCommands] | None:
+    """The marker among ``candidates`` a landing created, absent ``before`` and read ``after``,
+    with the commands it holds; none when it created none, or none that reads."""
+    created = (
+        (path, read_spec_commands(after[path]))
+        for path in candidates
+        if path not in before and path in after
+    )
+    return next(
+        ((path, commands) for path, commands in created if isinstance(commands, SpecCommands)),
+        None,
+    )
+
+
+def word_spec_created(marker: str, commands: SpecCommands) -> str:
+    folder = marker.removesuffix(SPEC_MARKER)
+    joined = "; ".join(shlex.join(command) for command in commands.commands.values())
+    return (
+        f"Orbit created {folder} with the first proof of a review finding. Add its commands to"
+        f" your CI: {joined}."
+    )
+
+
+def word_spec_unwritten(error: str) -> str:
+    return (
+        f"Orbit couldn't write the task's proofs into the spec folder, so it didn't land: {error}"
+    )

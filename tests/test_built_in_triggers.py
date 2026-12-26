@@ -408,7 +408,9 @@ def test_the_prove_template_names_the_finding_the_spec_folders_attach_proof_and_
             "When your proof is ready, call attach_proof with F2, its kind, its files, its command"
             " and,\nfor a rule, the place it must flag. Orbit runs it at 0123456 in a fresh"
             " checkout holding only its\nfiles, and replies; your task is done once it confirms"
-            " the proof.",
+            " the proof. If Orbit says nothing runs your\nproof's subfolder yet, attach it again"
+            " with folder_command, the command that runs every proof\nin that subfolder, which"
+            " must fail as your proof does.",
             "If you can't reproduce it, call cannot_prove with F2 and the reason.",
         ]
     )

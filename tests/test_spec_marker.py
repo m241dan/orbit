@@ -1,0 +1,234 @@
+from dataclasses import replace
+from datetime import UTC, datetime
+
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+
+from orbit.agent.domain.habitats import LandingChange
+from orbit.agent.domain.proofs import Proof, ProofKind, ProofRecordState, StoredProof
+from orbit.agent.domain.spec_folder import (
+    SPEC_MARKER_HEADER,
+    SpecCommands,
+    TrackedFile,
+    build_spec_copy,
+    find_created_marker,
+    find_marker_paths,
+    find_spec_commands,
+    find_tracked_marker,
+    read_spec_commands,
+    refuse_spec_change,
+    word_spec_created,
+    word_spec_refusal,
+    write_spec_marker,
+)
+
+MARKER = "spec/orbit.toml"
+TEST_FILE = "spec/bug-regression/test_parse.py"
+RULE_FILE = "spec/lint/ruff.toml"
+PYTEST = ("uv", "run", "pytest", "spec/bug-regression")
+RUFF = ("ruff", "check", "--ignore-noqa", "--config", "spec/lint/ruff.toml")
+TESTS_ONLY = '[bug-regression]\ncommand = ["uv", "run", "pytest", "spec/bug-regression"]\n'
+
+
+def stored(
+    number: int = 1,
+    kind: ProofKind = "test",
+    folder_command: tuple[str, ...] | None = PYTEST,
+    state: ProofRecordState = "confirmed",
+) -> StoredProof:
+    path = TEST_FILE if kind == "test" else RULE_FILE
+    proof = Proof(
+        session_id="auth",
+        review="batch-1",
+        finding=f"F{number}",
+        commit="c1",
+        kind=kind,
+        files={path: f"proof {number}\n"},
+        command=("uv", "run", "pytest", path),
+        place=None if kind == "test" else "src/app.py",
+        note="",
+        output="",
+        at=datetime(2026, 3, 14, tzinfo=UTC),
+        state=state,
+        folder_command=folder_command,
+    )
+    return StoredProof(number, proof)
+
+
+def test_a_marker_with_a_command_per_subfolder_reads() -> None:
+    text = f'{TESTS_ONLY}\n[lint]\ncommand = ["ruff", "check", "--ignore-noqa"]\n'
+    assert read_spec_commands(text) == SpecCommands(
+        {"bug-regression": PYTEST, "lint": ("ruff", "check", "--ignore-noqa")}
+    )
+
+
+def test_malformed_toml_says_why_it_cant_be_read() -> None:
+    reason = read_spec_commands("[bug-regression\n")
+    assert isinstance(reason, str)
+    assert reason.startswith("orbit.toml isn't valid TOML: ")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "[bug-regression]\ncommand = 'uv run pytest'\n",
+        "[bug-regression]\ncommand = ['uv', 1]\n",
+        "[bug-regression]\ncommand = []\n",
+        "[bug-regression]\n",
+        "[bug-regression]\ncommand = ['pytest']\nextra = 1\n",
+        "bug-regression = ['pytest']\n",
+    ],
+)
+def test_a_table_whose_command_isnt_a_list_of_strings_says_why(text: str) -> None:
+    assert read_spec_commands(text) == (
+        "[bug-regression] in orbit.toml must hold only command, a non-empty list of strings."
+    )
+
+
+def test_a_written_marker_opens_with_orbits_comment_and_holds_a_table_per_subfolder() -> None:
+    text = write_spec_marker(SpecCommands({"bug-regression": PYTEST, "lint": RUFF}))
+    assert text == (
+        f"{SPEC_MARKER_HEADER}\n\n{TESTS_ONLY}\n[lint]\n"
+        'command = ["ruff", "check", "--ignore-noqa", "--config", "spec/lint/ruff.toml"]\n'
+    )
+
+
+@given(
+    st.dictionaries(
+        st.text(min_size=1, max_size=12),
+        st.lists(st.text(max_size=12), min_size=1, max_size=4).map(tuple),
+        max_size=3,
+    )
+)
+def test_a_written_marker_reads_back_as_the_commands_it_was_written_with(
+    commands: dict[str, tuple[str, ...]],
+) -> None:
+    written = SpecCommands(commands)
+    assert read_spec_commands(write_spec_marker(written)) == written
+
+
+def test_the_copy_of_a_folder_without_a_marker_gains_one_from_the_proofs_folder_command() -> None:
+    copy = build_spec_copy("spec", None, (stored(),))
+    assert copy == {
+        TEST_FILE: "proof 1\n",
+        MARKER: write_spec_marker(SpecCommands({"bug-regression": PYTEST})),
+    }
+
+
+def test_the_copy_leaves_out_a_marker_that_already_runs_the_proofs_subfolder() -> None:
+    assert build_spec_copy("spec", TESTS_ONLY, (stored(folder_command=None),)) == {
+        TEST_FILE: "proof 1\n"
+    }
+
+
+def test_the_copy_adds_a_table_to_the_bases_marker_for_a_subfolder_it_lacks() -> None:
+    copy = build_spec_copy("spec", TESTS_ONLY, (stored(kind="rule", folder_command=RUFF),))
+    assert copy[MARKER] == (
+        f"{TESTS_ONLY}\n[lint]\n"
+        'command = ["ruff", "check", "--ignore-noqa", "--config", "spec/lint/ruff.toml"]\n'
+    )
+    assert read_spec_commands(copy[MARKER]) == SpecCommands(
+        {"bug-regression": PYTEST, "lint": RUFF}
+    )
+
+
+def test_the_oldest_proof_giving_a_subfolders_command_writes_its_table() -> None:
+    later = replace(stored(2).proof, folder_command=("pytest",))
+    copy = build_spec_copy("spec", None, (stored(), StoredProof(2, later)))
+    assert read_spec_commands(copy[MARKER]) == SpecCommands({"bug-regression": PYTEST})
+
+
+def test_a_base_marker_that_doesnt_read_is_kept_as_it_is() -> None:
+    assert build_spec_copy("spec", "[bug-regression]\n", (stored(),)) == {TEST_FILE: "proof 1\n"}
+
+
+def test_a_copy_without_proofs_is_empty() -> None:
+    assert build_spec_copy("spec", None, ()) == {}
+
+
+def test_known_commands_come_from_the_base_then_the_confirmed_and_landed_proofs() -> None:
+    proofs = (
+        stored(1, folder_command=("pytest",)),
+        stored(2, kind="rule", folder_command=RUFF, state="landed"),
+    )
+    assert find_spec_commands(TESTS_ONLY, proofs) == {"bug-regression": PYTEST, "lint": RUFF}
+
+
+def test_a_retired_proofs_folder_command_isnt_known() -> None:
+    assert find_spec_commands(None, (stored(state="retired"),)) == {}
+
+
+def test_an_unreadable_base_marker_gives_no_command() -> None:
+    assert find_spec_commands("[lint\n", (stored(),)) == {"bug-regression": PYTEST}
+
+
+def test_the_marker_a_landing_created_is_found_with_its_commands() -> None:
+    after = {MARKER: TESTS_ONLY}
+    assert find_created_marker(find_marker_paths(None), set(), after) == (
+        MARKER,
+        SpecCommands({"bug-regression": PYTEST}),
+    )
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [({MARKER}, {MARKER: TESTS_ONLY}), (set(), {}), (set(), {MARKER: "[lint\n"})],
+)
+def test_a_marker_there_before_missing_after_or_unreadable_isnt_created(
+    before: set[str], after: dict[str, str]
+) -> None:
+    assert find_created_marker((MARKER,), before, after) is None
+
+
+def test_the_marker_paths_follow_the_configured_folder() -> None:
+    assert find_marker_paths(None) == ("spec/orbit.toml", "orbit-spec/orbit.toml")
+    assert find_marker_paths("checks") == ("checks/orbit.toml",)
+
+
+def test_the_created_notice_names_the_folder_and_each_command() -> None:
+    commands = SpecCommands({"bug-regression": PYTEST, "lint": ("ruff", "check", "a b")})
+    assert word_spec_created(MARKER, commands) == (
+        "Orbit created spec/ with the first proof of a review finding. Add its commands to your"
+        " CI: uv run pytest spec/bug-regression; ruff check 'a b'."
+    )
+
+
+@pytest.mark.parametrize(
+    ("base", "found"),
+    [
+        ((TrackedFile(MARKER, "file", TESTS_ONLY.encode()),), TESTS_ONLY),
+        ((TrackedFile(MARKER, "symlink", b"elsewhere"),), None),
+        ((TrackedFile(MARKER, "file", b"\xff"),), None),
+        ((TrackedFile(TEST_FILE, "file", b"x"),), None),
+    ],
+)
+def test_the_tracked_marker_is_a_utf8_file_of_the_base(
+    base: tuple[TrackedFile, ...], found: str | None
+) -> None:
+    assert find_tracked_marker("spec", base) == found
+
+
+def marker_change(text: str) -> LandingChange:
+    files: dict[str, str | None] = {TEST_FILE: "proof 1\n", MARKER: text}
+    return LandingChange(tuple(files), spec_listed=(), spec_files=files, spec_base={})
+
+
+def test_a_landing_writing_orbits_marker_beside_its_proof_is_allowed() -> None:
+    marker = write_spec_marker(SpecCommands({"bug-regression": PYTEST}))
+    assert refuse_spec_change(marker_change(marker), None, (stored(),)) is None
+
+
+def test_a_landing_writing_another_marker_is_refused() -> None:
+    assert refuse_spec_change(marker_change(TESTS_ONLY + "# mine\n"), None, (stored(),)) == (
+        word_spec_refusal(MARKER)
+    )
+
+
+def test_a_landing_adding_a_table_to_the_bases_marker_is_allowed() -> None:
+    marker = build_spec_copy("spec", TESTS_ONLY, (stored(kind="rule", folder_command=RUFF),))
+    files: dict[str, str | None] = {RULE_FILE: "proof 1\n", MARKER: marker[MARKER]}
+    change = LandingChange(
+        tuple(files), spec_listed=(MARKER,), spec_files=files, spec_base={MARKER: TESTS_ONLY}
+    )
+    assert refuse_spec_change(change, None, (stored(kind="rule", folder_command=RUFF),)) is None

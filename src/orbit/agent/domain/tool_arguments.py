@@ -29,6 +29,12 @@ def read_strings(arguments: Mapping[str, Any], name: str) -> tuple[str, ...]:
     return words if len(words) == len(value) else ()
 
 
+def read_optional_strings(arguments: Mapping[str, Any], name: str) -> tuple[str, ...] | None:
+    """The strings of argument ``name`` as :func:`read_strings` reads them, or ``None`` when it's
+    left out."""
+    return None if arguments.get(name) is None else read_strings(arguments, name)
+
+
 def read_object(arguments: Mapping[str, Any], name: str) -> Mapping[str, Any] | None:
     value = arguments.get(name)
     return value if isinstance(value, Mapping) else None

@@ -37,6 +37,12 @@ a proof shows the code as it is at the reviewed commit.
    over the project, failing and naming `place`, then on its flag example, failing, and on its
    accept example, passing. Orbit replies with why it refused a proof, and you may fix it and
    attach it again; your task is done once it confirms one.
+
+   Leave `folder_command` out unless Orbit asks for it. It asks when nothing runs your kind's
+   subfolder of the spec folder yet, as when yours is its first proof: then give the command
+   that runs every proof in that subfolder, not only yours, such as `pytest spec/bug-regression`.
+   Orbit runs it once after your proof's own runs, it must fail as your proof does, and it goes
+   in the folder's `orbit.toml` when the fix lands. Give each file a name no other proof uses.
 5. If you can't reproduce the finding, because the code behaves correctly, the case can't
    happen, or no rule or test can show it, call `cannot_prove` with the finding's id, such as
    `F2`, and the reason. That ends your task, and the finding goes on unproven.
