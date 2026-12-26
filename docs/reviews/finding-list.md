@@ -40,11 +40,16 @@ kind).
 
 - `kind` lists only that kind's findings. An unknown kind is refused as `report_finding` refuses
   it, listing the kinds.
-- `since` is a commit, in full or as a prefix, that some task in this workspace's sessions landed
-  as. Only findings from review tasks started after that task ended count, and only planned
-  commits that ended after it; a task without the time needed is left out. A commit no task landed
-  as is refused (`No task in this workspace landed as abc1234.`), and so is a prefix of more than
-  one commit (`abc1 matches more than one commit; give more of it.`).
+- `since` is a commit, in full or as a prefix. When some task in this workspace's sessions landed
+  as it, only findings from review tasks started after that task ended count, and only planned
+  commits that ended after it; a task without the time needed is left out. A prefix of more than
+  one landing commit is refused (`abc1 matches more than one commit; give more of it.`). When no
+  task landed as it, as for the base's head a hand-fired lessons run records after a commit made
+  outside orbit, the cutoff is instead when git committed it: the handler asks the coder tree's
+  `find_commit_time`, but only for 4 to 64 hexadecimal characters. A commit neither a task nor git
+  knows, or one git can't single out, is refused naming it (`No task in this workspace landed as
+  abc1234, and git knows no commit abc1234.`), as it is in a workspace without a git tree, and a
+  git failure is refused with git's message (`Couldn't look abc1234 up in git: …`).
 - `page` pages 20 entries at a time, newest first by the review task's start (none last), then by
   finding id. A footer names the page as [`list_tasks`](../planning/task-list-tools.md)' does
   (`Findings: page 1 of 2; list_findings(kind="weak_test", page=2) shows the next 20.`), and a bad
@@ -59,7 +64,8 @@ open session only.` A listing failure is reported as any other is.
 
 The picking, ordering, counting and wording are pure functions in
 `orbit.agent.domain.finding_list`, over the sessions' tasks as `(session id, tasks)` pairs;
-`orbit.agent.application.finding_list` gathers them, with `SessionKeeper.read_saved_tasks`.
+`orbit.agent.application.finding_list` gathers them, with `SessionKeeper.read_saved_tasks`, and
+looks a `since` no task landed as up in git, after the landing lookup, which needs no git.
 The paging rules and their wording are `orbit.agent.domain.paging`'s, shared with `list_tasks`,
 and the tool's description gives its page size from `FINDINGS_PER_PAGE`.
 The [Learning from reviews plan](../plans/00104-feature-learning-from-reviews.md) records the

@@ -662,7 +662,8 @@ LIST_FINDINGS_DESCRIPTION = (
     "This workspace's past review findings, from every session,"
     f" {FINDINGS_PER_PAGE} a page, newest first, after the counts by kind and per planned"
     f" commit. kind (one of {FINDING_KINDS_IN_WORDS}) lists only that kind; since=<commit>"
-    " keeps only reviews started after the task that landed as it; page=N for older findings."
+    " keeps only reviews started after the task that landed as it ended or, when no task landed"
+    " as it, after git committed it; page=N for older findings."
 )
 LIST_TASKS_DESCRIPTION = (
     f"The session's task list: unfinished tasks, then the {FINISHED_PER_PAGE} most recently"

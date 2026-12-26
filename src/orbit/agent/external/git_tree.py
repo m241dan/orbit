@@ -460,6 +460,13 @@ class GitCoderTree:
         listed = await read_git(self._root, "log", "--format=%s", "--reverse", f"{commit}..{end}")
         return listed.splitlines()
 
+    async def find_commit_time(self, commit: str) -> datetime.datetime | None:
+        found = await find_commit(self._root, commit)
+        if found is None:
+            return None
+        seconds = await read_git(self._root, "show", "--no-patch", "--format=%ct", found)
+        return datetime.datetime.fromtimestamp(int(seconds), datetime.UTC)
+
     async def changed_files(self, start: str, end: str) -> list[str]:
         listed = await read_git(
             self._root,

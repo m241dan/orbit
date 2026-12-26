@@ -1153,6 +1153,7 @@ class FakeTree:
         self.changed: dict[str, list[str]] = {}
         self.changes = list(changes)
         self.asked_changed: list[tuple[str, str]] = []
+        self.commit_times: dict[str, datetime] = {}
         self.asked_shown: list[tuple[str, ...]] = []
         self.tracked: dict[str, list[str]] = {}
         self.asked_found: list[tuple[str, frozenset[str]]] = []
@@ -1216,6 +1217,10 @@ class FakeTree:
         self.asked_since.append((commit, until))
         self._fail("landed_since")
         return self.since.get(commit, [])
+
+    async def find_commit_time(self, commit: str) -> datetime | None:
+        self._fail("find_commit_time")
+        return self.commit_times.get(commit)
 
     async def changed_files(self, start: str, end: str) -> list[str]:
         self.asked_changed.append((start, end))

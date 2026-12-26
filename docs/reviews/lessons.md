@@ -25,8 +25,11 @@ there, and without the web. Its orbit tools are `get_task`, `complete_task`, `re
 ## What it reads
 
 - The findings since its last run, with `list_findings(since=<commit>)`, every page (see
-  [Reading past findings](finding-list.md)): each page's counts by kind per planned commit, and
-  each finding's lens, kind, outcome, reviewed commit and the prompt of the task filed for it.
+  [Reading past findings](finding-list.md)). `since` takes any commit its task names: a task's
+  landing commit after a commit-count fire, or the base's head after a hand fire, which no task
+  may have landed as, when the findings count from when git committed it. It reads each page's
+  counts by kind per planned commit, and each finding's lens, kind, outcome, reviewed commit and
+  the prompt of the task filed for it.
 - On a first run, or when its task names no commit, only the findings on the latest 50 commits,
   longer than the 30 commits the removal rule and the 20 the check rule look back: it lists them
   by their full hashes with `git log -50 --format=%H`, calls `list_findings()`, and reads on page by

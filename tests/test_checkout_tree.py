@@ -2,6 +2,7 @@ import errno
 import os
 import subprocess
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -56,6 +57,13 @@ async def test_integrate_fast_forwards_the_checked_out_base(repo: Path, state: P
     assert log(repo)[0] == "Add b"
     assert (repo / "b.txt").read_text() == "two\n"
     assert git(repo, "status", "--porcelain") == ""
+
+
+async def test_a_commits_time_is_read_from_the_repository(repo: Path, state: Path) -> None:
+    tree = checkout_tree(repo, state)
+    commit = git(repo, "rev-parse", "HEAD")
+    seconds = int(git(repo, "show", "--no-patch", "--format=%ct", commit))
+    assert await tree.find_commit_time(commit) == datetime.fromtimestamp(seconds, UTC)
 
 
 async def test_integrate_with_nothing_new_is_merged(repo: Path, state: Path) -> None:

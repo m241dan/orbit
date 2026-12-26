@@ -4,6 +4,7 @@ import sys
 import tempfile
 import threading
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -539,6 +540,20 @@ async def test_base_commit_follows_the_base_branch(repo: Path) -> None:
     commit_file(repo, "c.txt", "three\n", "user's commit")
     assert await tree.base_commit() == git(repo, "rev-parse", "main")
     assert await tree.base_commit() != git(path, "rev-parse", "HEAD")
+
+
+async def test_a_commits_time_is_when_git_says_it_was_committed(repo: Path) -> None:
+    tree = GitCoderTree(str(repo))
+    commit = git(repo, "rev-parse", "HEAD")
+    seconds = int(git(repo, "show", "--no-patch", "--format=%ct", commit))
+    committed_at = datetime.fromtimestamp(seconds, UTC)
+    assert await tree.find_commit_time(commit) == committed_at
+    assert await tree.find_commit_time(commit[:7]) == committed_at
+
+
+async def test_a_commit_git_doesnt_know_has_no_time(repo: Path) -> None:
+    tree = GitCoderTree(str(repo))
+    assert await tree.find_commit_time("fedcba9876543210") is None
 
 
 async def test_base_commit_on_a_detached_checkout_is_its_head(repo: Path) -> None:

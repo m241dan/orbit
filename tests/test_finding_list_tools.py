@@ -1,8 +1,8 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from orbit.agent.application.finding_list import build_finding_list_tools
 from orbit.agent.application.keeper import NewSessions, SessionKeeper
-from orbit.agent.application.ports import Reply, StoreFailed
+from orbit.agent.application.ports import Reply, StoreFailed, TreeFailed
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.sessions import SessionRecord
 from orbit.protocol import (
@@ -21,6 +21,7 @@ from tests.agent_fakes import (
     Call,
     FakeHalt,
     FakeStore,
+    FakeTree,
     Ticks,
     run,
     session_for,
@@ -68,6 +69,7 @@ OPEN_ENTRY = (
     f"{OPEN} · task 2 · F1 · No test · tests · missed_user · undecided · commit 1234567\n"
     "Filed as task 3:\n    Change the callers"
 )
+UNKNOWN_COMMIT = "No task in this workspace landed as fedcba9, and git knows no commit fedcba9."
 OPEN_ONLY = "Saved sessions couldn't be read, so this covers the open session only."
 
 
@@ -87,8 +89,11 @@ def tools_over(store: FakeStore) -> tuple[TaskBoard, SessionKeeper, Published]:
     return board, keeper, published
 
 
-async def list_findings(board: TaskBoard, keeper: SessionKeeper) -> Reply:
-    return await build_finding_list_tools(board, keeper)["list_findings"]({})
+async def list_findings(
+    board: TaskBoard, keeper: SessionKeeper, tree: FakeTree | None = None, **arguments: str
+) -> Reply:
+    tools = build_finding_list_tools(board, keeper, FakeTree() if tree is None else tree)
+    return await tools["list_findings"](arguments)
 
 
 async def test_findings_are_read_from_the_open_session_and_every_saved_one() -> None:
@@ -143,11 +148,53 @@ async def test_calling_it_twice_gives_the_same_answer_and_changes_no_task() -> N
 
 async def test_an_unknown_kind_and_an_unknown_commit_are_refused() -> None:
     board, keeper, _ = tools_over(store_with_saved())
-    tool = build_finding_list_tools(board, keeper)["list_findings"]
-    kind = await tool({"kind": "typo"})
-    since = await tool({"since": "fedcba9"})
+    kind = await list_findings(board, keeper, kind="typo")
+    since = await list_findings(board, keeper, since="fedcba9")
     assert kind.is_error and kind.text.endswith("not 'typo'.")
-    assert since == Reply("No task in this workspace landed as fedcba9.", is_error=True)
+    assert since == Reply(UNKNOWN_COMMIT, is_error=True)
+
+
+async def test_a_commit_no_task_landed_as_counts_from_when_git_says_it_was_committed() -> None:
+    board, keeper, _ = tools_over(store_with_saved())
+    tree = FakeTree()
+    tree.commit_times["fedcba9"] = WHEN + timedelta(hours=1)
+    reply = await list_findings(board, keeper, tree, since="fedcba9")
+    assert reply.text.startswith("Planned commits: 1\n")
+    assert reply.text.endswith(f"\n\n{OPEN_ENTRY}\n\nFindings: page 1 of 1.")
+
+
+async def test_a_landing_commit_is_found_without_asking_git() -> None:
+    board, keeper, _ = tools_over(store_with_saved())
+    tree = FakeTree()
+    tree.failures["find_commit_time"] = TreeFailed("git is gone")
+    reply = await list_findings(board, keeper, tree, since="1234567")
+    assert not reply.is_error
+    assert "find_commit_time" in tree.failures
+
+
+async def test_a_name_that_isnt_a_commit_is_refused_without_asking_git() -> None:
+    board, keeper, _ = tools_over(store_with_saved())
+    tree = FakeTree()
+    tree.failures["find_commit_time"] = TreeFailed("git is gone")
+    reply = await list_findings(board, keeper, tree, since="HEAD~1")
+    assert reply == Reply(
+        "No task in this workspace landed as HEAD~1, and git knows no commit HEAD~1.",
+        is_error=True,
+    )
+
+
+async def test_without_a_git_tree_a_commit_no_task_landed_as_is_refused() -> None:
+    board, keeper, _ = tools_over(store_with_saved())
+    tool = build_finding_list_tools(board, keeper, None)["list_findings"]
+    assert await tool({"since": "fedcba9"}) == Reply(UNKNOWN_COMMIT, is_error=True)
+
+
+async def test_when_git_cant_look_the_commit_up_the_call_is_refused_with_why() -> None:
+    board, keeper, _ = tools_over(store_with_saved())
+    tree = FakeTree()
+    tree.failures["find_commit_time"] = TreeFailed("git show failed: broken")
+    reply = await list_findings(board, keeper, tree, since="fedcba9")
+    assert reply == Reply("Couldn't look fedcba9 up in git: git show failed: broken", is_error=True)
 
 
 async def test_a_project_role_granted_list_findings_reads_the_saved_sessions_findings() -> None:

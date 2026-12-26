@@ -597,7 +597,7 @@ class WorkspaceHost:
         desk.session = lambda: self._keeper.id
         desk.task_list_tools = {
             **build_task_list_tools(self._board),
-            **build_finding_list_tools(self._board, self._keeper),
+            **build_finding_list_tools(self._board, self._keeper, parts.agents.tree),
         }
         desk.planner_depth_in_effect = lambda: self._settings.depth_in_effect
         desk.container_memory = lambda: self.container_memory

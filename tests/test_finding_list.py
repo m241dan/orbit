@@ -6,9 +6,13 @@ import pytest
 
 from orbit.agent.domain.finding_list import (
     FindingQuery,
+    NotLanded,
     SessionReach,
     SessionTasks,
+    find_since,
+    is_commit_name,
     read_finding_query,
+    refuse_unknown_commit,
     word_finding_page,
 )
 from orbit.agent.domain.paging import NO_PAGE
@@ -106,18 +110,14 @@ def page_of(
 ) -> str:
     query = read_finding_query(arguments)
     assert isinstance(query, FindingQuery)
-    page = word_finding_page(sessions, query, reach)
-    assert isinstance(page, str)
-    return page
+    cutoff = find_since(sessions, query.since)
+    assert cutoff is None or isinstance(cutoff, datetime)
+    return word_finding_page(sessions, query, reach, cutoff)
 
 
 def refusal_of(sessions: Sequence[SessionTasks], **arguments: Any) -> str:
     query = read_finding_query(arguments)
-    refused = (
-        query
-        if isinstance(query, ArgumentsRefused)
-        else word_finding_page(sessions, query, "every_session")
-    )
+    refused = query if isinstance(query, ArgumentsRefused) else find_since(sessions, query.since)
     assert isinstance(refused, ArgumentsRefused)
     return refused.text
 
@@ -240,16 +240,43 @@ def test_since_leaves_out_tasks_without_the_times_it_needs() -> None:
     assert page == f"{counts_with(0)}\n\nNo findings yet."
 
 
+def test_since_refuses_a_prefix_of_more_than_one_landing_commit() -> None:
+    sessions = (*TWO_SESSIONS, ("s-third", (landed("1", "abbbbbb", ended=50),)))
+    assert refusal_of(sessions, since="a") == "a matches more than one commit; give more of it."
+
+
+def test_since_no_task_landed_as_is_left_for_git_to_look_up() -> None:
+    assert find_since(TWO_SESSIONS, "abc1234") == NotLanded("abc1234")
+
+
+def test_an_unknown_commit_is_refused_naming_it() -> None:
+    assert refuse_unknown_commit("abc1234") == ArgumentsRefused(
+        "No task in this workspace landed as abc1234, and git knows no commit abc1234."
+    )
+
+
 @pytest.mark.parametrize(
-    ("since", "refusal"),
+    ("since", "named"),
     [
-        ("abc1234", "No task in this workspace landed as abc1234."),
-        ("a", "a matches more than one commit; give more of it."),
+        ("abcd", True),
+        ("ABCDEF0123456789", True),
+        ("a" * 64, True),
+        ("abc", False),
+        ("a" * 65, False),
+        ("HEAD", False),
+        ("-abcd", False),
+        ("abcd~1", False),
     ],
 )
-def test_since_refuses_an_unknown_commit_and_an_ambiguous_prefix(since: str, refusal: str) -> None:
-    sessions = (*TWO_SESSIONS, ("s-third", (landed("1", "abbbbbb", ended=50),)))
-    assert refusal_of(sessions, since=since) == refusal
+def test_only_hexadecimal_commit_names_are_for_git_to_look_up(since: str, named: bool) -> None:
+    assert is_commit_name(since) is named
+
+
+def test_a_cutoff_from_git_keeps_reviews_started_after_it() -> None:
+    query = read_finding_query({"since": "fedcba9"})
+    assert isinstance(query, FindingQuery)
+    page = word_finding_page(TWO_SESSIONS, query, "every_session", at(35))
+    assert page.startswith(f"{counts_with(0, weak_test=1)}\n\ns-new · task 2 · F1 ·")
 
 
 def test_a_commit_two_tasks_landed_as_counts_from_the_later_one() -> None:

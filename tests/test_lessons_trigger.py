@@ -1,10 +1,12 @@
 import asyncio
 from collections.abc import Mapping
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from orbit.agent.application.ports import TreeFailed
+from orbit.agent.application.ports import Reply, TreeFailed
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.reviews import KnowledgeCount, SuperReviewCount
+from orbit.agent.domain.sessions import SessionRecord
 from orbit.agent.domain.triggers import Trigger, trigger_tab
 from orbit.protocol import (
     CODER,
@@ -13,22 +15,27 @@ from orbit.protocol import (
     LESSONS,
     LESSONS_WRITER,
     NOT_CONFIGURED,
+    REVIEW_ORIGIN,
     SUPER_LENS_REVIEWERS,
     SUPER_REVIEW,
     AcceptTask,
     CommandRefused,
     ErrorOccurred,
     Event,
+    FindingState,
     FireTrigger,
     RunTasks,
     TaskSpec,
     TaskState,
+    TurnEndReason,
 )
 from tests.agent_fakes import (
     SHIPPED_TRIGGERS,
     WORKSPACE,
+    Call,
     FakeStore,
     FakeTree,
+    Script,
     board,
     boards,
     claims_done,
@@ -220,6 +227,63 @@ async def test_lessons_fired_by_hand_runs_at_the_base_restarting_only_its_count(
     assert planner.counts[SUPER_REVIEW] == 3
     assert planner.knowledge.commits == {KNOWLEDGE_REVIEW: "k0", LESSONS: "base"}
     assert (planner.last_super_commit, planner.super_reviews) == ("s0", 2)
+
+
+def reads_findings_since_last_run(replies: list[Reply]) -> Script:
+    async def writes(call: Call) -> TurnEndReason:
+        brief = (await call("get_task")).text
+        last_commit = brief.split(LAST_RUN)[1].split("\n")[0]
+        replies.append(await call("list_findings", since=last_commit))
+        await call("complete_task", summary="Drafted")
+        return "completed"
+
+    return writes
+
+
+def earlier_reviews(hand_fired_at: datetime) -> SessionRecord:
+    before = hand_fired_at - timedelta(hours=1)
+    after = hand_fired_at + timedelta(hours=1)
+    reviews = tuple(
+        TaskState(
+            id=task_id,
+            task=TaskSpec(prompt="Review it", role="tests-reviewer"),
+            status="completed",
+            origin=REVIEW_ORIGIN,
+            started_at=started_at,
+            findings=(FindingState(id="F1", title=title, lens="tests", kind="weak_test"),),
+        )
+        for task_id, started_at, title in (("1", before, "Before"), ("2", after, "After"))
+    )
+    return SessionRecord(id="earlier", name="old", created=before, last_active=after, tasks=reviews)
+
+
+async def test_the_run_after_a_hand_fire_on_a_commit_made_outside_orbit_lists_findings_since() -> (
+    None
+):
+    outside = "abcdef0123456789"
+    hand_fired_at = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
+    tree = FakeTree()
+    tree.base = outside
+    tree.commit_times[outside] = hand_fired_at
+    store = stored(SuperReviewCount())
+    store.saved.append(earlier_reviews(hand_fired_at))
+    replies: list[Reply] = []
+    host = session(
+        claims_done, claims_done, reads_findings_since_last_run(replies), tree=tree, store=store
+    )
+    await due_on(host, 4)
+    await send(host, FireTrigger(trigger=LESSONS))
+    events = await asyncio.wait_for(settle(host), 10)
+    await due_on(host)
+    events = await land(host, events, "one")
+    await host.close()
+    [_, second] = lessons_runs(events)
+    assert f"{LAST_RUN}{outside}" in second.task.prompt
+    [reply] = replies
+    assert not reply.is_error
+    assert "weak_test: 1 " in reply.text
+    assert "earlier · task 2 · F1 · After" in reply.text
+    assert "Before" not in reply.text
 
 
 async def test_lessons_by_hand_is_skipped_when_the_base_commit_cannot_be_read() -> None:

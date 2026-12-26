@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import Collection, Mapping, Sequence
+from datetime import datetime
 from functools import partial
 from pathlib import Path
 
@@ -141,6 +142,9 @@ class CheckoutCoderTree:
 
     async def landed_since(self, commit: str, until: str | None = None) -> list[str]:
         return await self._main.landed_since(commit, until)
+
+    async def find_commit_time(self, commit: str) -> datetime | None:
+        return await self._main.find_commit_time(commit)
 
     async def changed_files(self, start: str, end: str) -> list[str]:
         return await self._main.changed_files(start, end)

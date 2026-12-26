@@ -1,3 +1,4 @@
+import re
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -28,6 +29,7 @@ NO_COMMIT = "—"
 NO_RATE = "—"
 NO_KIND = "no kind"
 OPEN_SESSION_ONLY_NOTE = "Saved sessions couldn't be read, so this covers the open session only."
+COMMIT_NAME = re.compile(r"[0-9a-fA-F]{4,64}")
 
 SessionTasks = tuple[str, Sequence[TaskState]]
 """A session's id and its task list."""
@@ -40,6 +42,13 @@ class FindingQuery:
     kind: FindingKind | None
     since: str | None
     page: int
+
+
+@dataclass(frozen=True)
+class NotLanded:
+    """No task in the workspace landed as ``since``, which git may still know."""
+
+    since: str
 
 
 @dataclass(frozen=True)
@@ -71,17 +80,27 @@ def read_finding_query(arguments: Mapping[str, Any]) -> FindingQuery | Arguments
 
 def find_since(
     sessions: Sequence[SessionTasks], since: str | None
-) -> datetime | ArgumentsRefused | None:
+) -> datetime | NotLanded | ArgumentsRefused | None:
     """When the task that landed as ``since`` ended; none when no ``since`` is given."""
     if since is None:
         return None
     matching = _list_landed_as(sessions, since)
     commits = {commit for commit, _ in matching}
     if not commits:
-        return ArgumentsRefused(f"No task in this workspace landed as {since}.")
+        return NotLanded(since)
     if len(commits) > 1:
         return ArgumentsRefused(f"{since} matches more than one commit; give more of it.")
     return max(ended_at for _, ended_at in matching)
+
+
+def is_commit_name(since: str) -> bool:
+    return COMMIT_NAME.fullmatch(since) is not None
+
+
+def refuse_unknown_commit(since: str) -> ArgumentsRefused:
+    return ArgumentsRefused(
+        f"No task in this workspace landed as {since}, and git knows no commit {since}."
+    )
 
 
 def _list_landed_as(
@@ -200,13 +219,13 @@ def word_finding_entry(entry: FindingEntry) -> str:
 
 
 def word_finding_page(
-    sessions: Sequence[SessionTasks], query: FindingQuery, reach: SessionReach
-) -> str | ArgumentsRefused:
+    sessions: Sequence[SessionTasks],
+    query: FindingQuery,
+    reach: SessionReach,
+    cutoff: datetime | None,
+) -> str:
     """Page ``query.page`` of the findings in ``sessions``, opening with the counts over every
-    finding since ``query.since``, whatever its kind."""
-    cutoff = find_since(sessions, query.since)
-    if isinstance(cutoff, ArgumentsRefused):
-        return cutoff
+    finding of a review started after ``cutoff``, whatever its kind."""
     window = pick_findings(sessions, cutoff)
     entries = tuple(entry for entry in window if _is_of_kind(entry, query.kind))
     pages = count_pages(len(entries), FINDINGS_PER_PAGE)

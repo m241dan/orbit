@@ -761,6 +761,11 @@ class CoderTree(Protocol):
         base, oldest first."""
         ...
 
+    async def find_commit_time(self, commit: str) -> datetime | None:
+        """When the one commit ``commit`` names was committed; none when git knows no such
+        commit, or more than one."""
+        ...
+
     async def changed_files(self, start: str, end: str) -> list[str]:
         """The paths the commits after ``start`` up to ``end`` changed; a moved file changed both
         its old path and its new one."""
