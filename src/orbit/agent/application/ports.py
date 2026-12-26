@@ -128,6 +128,12 @@ class TreeFiles(Protocol):
         """The text of each file at ``paths`` as ``commit`` has it, its ends stripped."""
         ...
 
+    async def read_blobs(self, commit: str, paths: Collection[str]) -> Mapping[str, str]:
+        """The text of each of ``paths``, taken literally, that ``commit`` tracks as a file, its
+        ends stripped; a path it hasn't, or holds as anything else, such as a submodule, is left
+        out."""
+        ...
+
     async def list_tracked_under(self, commit: str, folders: Collection[str]) -> list[str]:
         """The paths of everything git tracks under ``folders``, each a folder at the top of the
         tree taken literally, at ``commit``."""

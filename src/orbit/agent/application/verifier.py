@@ -1,6 +1,6 @@
 import asyncio
 import time
-from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from typing import TypeVar, assert_never, overload
@@ -741,20 +741,12 @@ async def _find_folder_refusal(
 ) -> str | None:
     before, after = trees
     under = [path for path in changed if is_spec_path(path, folder)]
-    work = await _read_present(tree, after, under)
+    work = await tree.read_blobs(after, under)
     at_base = await tree.find_tracked(before, under)
-    base = await _read_found(tree, before, at_base)
+    base = await tree.read_blobs(before, under)
     allowed = build_spec_copy(folder, base.get(find_marker_path(folder)), proofs)
     texts = {path: work.get(path) for path in under}
     return find_spec_refusal(folder, texts, base, allowed, at_base)
-
-
-async def _read_present(tree: TreeFiles, at: str, paths: Sequence[str]) -> Mapping[str, str]:
-    return await _read_found(tree, at, await tree.find_tracked(at, paths))
-
-
-async def _read_found(tree: TreeFiles, at: str, found: Collection[str]) -> Mapping[str, str]:
-    return await tree.read_files(at, sorted(found)) if found else {}
 
 
 async def _find_setting_refusal(
@@ -769,7 +761,7 @@ async def _find_setting_refusal(
 
 
 async def _read_config(tree: TreeFiles, at: str) -> str | None:
-    return (await _read_present(tree, at, (CONFIG_PATH,))).get(CONFIG_PATH)
+    return (await tree.read_blobs(at, [CONFIG_PATH])).get(CONFIG_PATH)
 
 
 def _describe_finish(task_id: str, step: int, status: StepReport) -> VerificationFinished:

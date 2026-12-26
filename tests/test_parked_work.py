@@ -112,6 +112,9 @@ class SpecHistory:
     async def read_files(self, commit: str, paths: Sequence[str]) -> dict[str, str]:
         return {path: self.history.find_toucher(commit, path) for path in paths}
 
+    async def read_blobs(self, commit: str, paths: Collection[str]) -> dict[str, str]:
+        return await self.read_files(commit, sorted(await self.find_tracked(commit, paths)))
+
     async def list_tracked_under(self, commit: str, folders: Collection[str]) -> list[str]:
         files = self.history.contents(commit)
         return sorted(path for path in files if "/" in path and path.split("/")[0] in folders)

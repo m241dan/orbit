@@ -315,6 +315,32 @@ async def test_a_spec_folder_git_cant_diff_fails_the_check(specced: Path) -> Non
         await run.check(before, Claim())
 
 
+async def test_work_replacing_the_config_with_a_submodule_is_refused(specced: Path) -> None:
+    (specced / CONFIG_PATH).write_text(f'{CONFIG}\n[spec]\nfolder = "spec"\n')
+    commit_all(specced, "Configure the spec folder")
+    run = Run(specced, Steps(True))
+    before = await write_workspace_tree(specced)
+    start = git(specced, "rev-parse", "HEAD")
+    (specced / CONFIG_PATH).unlink()
+    (specced / CONFIG_PATH).mkdir()
+    git(specced, "update-index", "--add", "--cacheinfo", f"160000,{start},{CONFIG_PATH}")
+
+    assert await run.check(before, Claim()) == (SPEC_FOLDER_STEP, SPEC_SETTING_REFUSAL)
+    assert run.steps.runs == []
+
+
+async def test_work_replacing_a_spec_file_with_a_submodule_is_refused(specced: Path) -> None:
+    run = Run(specced, Steps(True))
+    before = await write_workspace_tree(specced)
+    start = git(specced, "rev-parse", "HEAD")
+    (specced / SPEC_TEST).unlink()
+    (specced / SPEC_TEST).mkdir()
+    git(specced, "update-index", "--add", "--cacheinfo", f"160000,{start},{SPEC_TEST}")
+
+    assert await run.check(before, Claim()) == (SPEC_FOLDER_STEP, word_spec_refusal(SPEC_TEST))
+    assert run.steps.runs == []
+
+
 async def check_fallback_fix(
     run: Run, fixing: FixTarget | None
 ) -> Failure | Killed | MissingTool | None:

@@ -176,7 +176,10 @@ whether or not the base has a `[spec]` table. The refusal comes before any check
 `Spec folder`, and goes back to the same agent as a failed check does, counting as a fix
 attempt (see [Fixing failed checks](../verification/fixes.md)). Verification reads the trees
 through the `OpenTreeFiles` port, which the CLI wires to `open_workspace_files` (in
-`orbit.agent.external.workspace`); when git can't list the paths the work changed, the check
+`orbit.agent.external.workspace`), and reads the work's and the base's spec files and
+`.orbit/config.toml` with its `read_blobs`, as the landing does, so a path the work replaced with
+something that isn't a file, such as a submodule, counts as deleted and is refused as a deletion,
+or as a config without a `[spec]` table; when git can't list the paths the work changed, the check
 fails with `TreeFailed` rather than letting the change through. A fix whose chain's start Orbit
 no longer knows, as after a restart, which forgets the starts it recorded, is compared from the
 base commit its work sits on (`CoderTree.find_work_base`) instead, and whether its folder is guarded
