@@ -686,6 +686,12 @@ class SpecCopies(Protocol):
         itself stays."""
         ...
 
+    async def clear(self, checkout: str, excludes: Collection[str]) -> None:
+        """Remove ``excludes`` from under Orbit's header in git's ignores of the checkout at
+        ``checkout``, as an earlier process killed before unseating may have left them, leaving
+        ignores the checkout had of its own."""
+        ...
+
 
 MakeUploads = Callable[[], Awaitable[str | None]]
 """The workspace's uploads folder, made if it's missing, if it's a real directory inside the

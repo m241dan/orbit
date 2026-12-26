@@ -2,6 +2,7 @@ import asyncio
 import errno
 import os
 import stat
+from collections.abc import Collection
 from pathlib import Path
 
 from orbit.agent.application.ports import SpecCopyFailed, TreeFailed
@@ -31,6 +32,9 @@ class SpecCopyFiles:
 
     async def unseat(self, checkout: str, folder: str, exclusion: SpecExclusion) -> None:
         await asyncio.to_thread(_unseat, Path(checkout), folder, exclusion)
+
+    async def clear(self, checkout: str, excludes: Collection[str]) -> None:
+        await asyncio.to_thread(_drop_ignores, Path(checkout), excludes)
 
 
 def _write(directory: Path, spec: SpecMount) -> None:
@@ -96,7 +100,11 @@ def _unseat(checkout: Path, folder: str, exclusion: SpecExclusion) -> None:
 
 
 def _drop_ignore(checkout: Path, folder: str) -> None:
+    _drop_ignores(checkout, [find_spec_exclude(folder)])
+
+
+def _drop_ignores(checkout: Path, excludes: Collection[str]) -> None:
     try:
-        drop_ignores_in(checkout, [find_spec_exclude(folder)])
+        drop_ignores_in(checkout, excludes)
     except TreeFailed as error:
         raise SpecCopyFailed(str(error)) from error

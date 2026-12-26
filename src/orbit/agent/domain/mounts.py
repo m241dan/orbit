@@ -12,6 +12,7 @@ from orbit.agent.domain.spec_folder import (
     TrackedFile,
     find_base_files,
     find_carried_files,
+    find_spec_excludes,
 )
 from orbit.protocol import EXPERIMENTER, PROVER
 
@@ -136,6 +137,14 @@ def _choose_spec(kind: Workspace, spec: SpecCopy | None) -> tuple[SpecMount, ...
     base = find_base_files(spec.folder, spec.base, files)
     mount = SpecMount(spec.folder, files, spec.exclusion, base)
     return (mount,) if files or base else ()
+
+
+def find_leftover_excludes(mounts: Sequence[Mount], configured: str | None) -> tuple[str, ...]:
+    """The lines an earlier run's copy of the spec folder, ``configured`` or found, may have left
+    under Orbit's header in the exclude file of the coder's checkout, kept between tasks, when
+    ``mounts`` mount it; none for a run's own checkout, made afresh."""
+    is_kept = any(isinstance(mount, CheckoutMount) and mount.target == CODER for mount in mounts)
+    return find_spec_excludes(configured) if is_kept else ()
 
 
 def choose_review_checkout(workspace: Workspace) -> Workspace:

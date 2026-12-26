@@ -17,6 +17,7 @@ from orbit.agent.domain.spec_folder import (
     find_folder_files,
     find_inner_path,
     find_spec_exclude,
+    find_spec_excludes,
     find_spec_refusal,
     find_spec_setting_refusal,
     is_spec_path,
@@ -103,6 +104,14 @@ def test_the_folders_files_are_named_from_inside_it_and_others_left_out() -> Non
 
 def test_git_ignores_the_folder_at_the_top_only() -> None:
     assert find_spec_exclude("orbit-spec") == "/orbit-spec/"
+
+
+def test_the_excludes_a_copy_may_have_left_are_each_candidate_folders() -> None:
+    assert find_spec_excludes(None) == ("/spec/", "/orbit-spec/")
+
+
+def test_the_excludes_a_copy_of_a_configured_folder_may_have_left_are_its_own() -> None:
+    assert find_spec_excludes("checks") == ("/checks/",)
 
 
 @pytest.mark.parametrize("folder", ["a/b", "", ".", "..", ".git", "/spec"])

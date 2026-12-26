@@ -7,6 +7,7 @@ import pytest
 from orbit.agent.application.ports import SpecCopyFailed
 from orbit.agent.domain.mounts import SpecMount
 from orbit.agent.domain.spec_folder import TrackedFile, find_spec_exclude
+from orbit.agent.external.git_tree import IGNORE_HEADER
 from orbit.agent.external.spec_copy_files import SpecCopyFiles
 from orbit.protocol.privacy import EXECUTABLE_FILE, READABLE_FILE
 from tests.git_repo import git
@@ -187,3 +188,34 @@ async def test_a_checkout_whose_exclude_cant_be_written_fails_the_unseating(repo
     (info / "exclude").mkdir()
     with pytest.raises(SpecCopyFailed, match="exclude"):
         await SpecCopyFiles().unseat(str(repo), "spec", "excluded")
+
+
+async def test_clearing_drops_the_lines_under_orbits_header_and_keeps_the_users(
+    repo: Path,
+) -> None:
+    exclude = repo / ".git" / "info" / "exclude"
+    exclude.parent.mkdir(exist_ok=True)
+    exclude.write_text(f"/spec/\n*.log\n{IGNORE_HEADER}\n/orbit-spec/\n/spec/\n")
+
+    await SpecCopyFiles().clear(str(repo), ["/spec/", "/orbit-spec/"])
+
+    assert exclude.read_text() == "/spec/\n*.log\n"
+
+
+async def test_clearing_a_checkout_with_nothing_left_leaves_its_exclude_alone(repo: Path) -> None:
+    exclude = repo / ".git" / "info" / "exclude"
+    exclude.parent.mkdir(exist_ok=True)
+    exclude.write_text("*.log\n")
+
+    await SpecCopyFiles().clear(str(repo), ["/spec/"])
+
+    assert exclude.read_text() == "*.log\n"
+
+
+async def test_a_checkout_whose_exclude_cant_be_written_fails_the_clearing(repo: Path) -> None:
+    info = repo / ".git" / "info"
+    info.mkdir(exist_ok=True)
+    (info / "exclude").unlink(missing_ok=True)
+    (info / "exclude").mkdir()
+    with pytest.raises(SpecCopyFailed, match="exclude"):
+        await SpecCopyFiles().clear(str(repo), ["/spec/"])

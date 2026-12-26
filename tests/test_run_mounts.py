@@ -44,7 +44,7 @@ from orbit.agent.external.contract_files import ContractFiles
 from orbit.agent.external.file_uploads import make_uploads
 from orbit.agent.external.git_checkouts import GitCheckouts
 from orbit.agent.external.git_mirror import GitMirror
-from orbit.agent.external.git_tree import GitCoderTree
+from orbit.agent.external.git_tree import IGNORE_HEADER, GitCoderTree
 from orbit.agent.external.spec_copy_files import SpecCopyFiles
 from orbit.protocol import CODER as CODER_ROLE
 from orbit.protocol import GIT_FAILED, PROVER, ErrorOccurred, Event
@@ -549,6 +549,65 @@ async def test_a_later_run_without_proofs_commits_what_its_agent_writes_under_sp
     assert git(repo, "show", "HEAD:spec/bug-regression/test_y.py") == "x = 1"
 
 
+def leave_spec_exclude(checkout: Path) -> None:
+    exclude = checkout / ".git" / "info" / "exclude"
+    exclude.write_text(f"{exclude.read_text()}{IGNORE_HEADER}\n/spec/\n")
+
+
+async def kept_checkout(habitats: Habitats) -> Path:
+    async with place_for("worktree", habitats.desk, task=RunTask(CODER_ROLE)) as place:
+        return Path(place.root)
+
+
+async def test_a_run_without_proofs_after_a_killed_orbit_commits_what_its_agent_writes_under_spec(
+    habitats: Habitats, repo: Path
+) -> None:
+    checkout = await kept_checkout(habitats)
+    before = read_exclude(checkout)
+    leave_spec_exclude(checkout)
+    async with place_for("worktree", habitats.desk, task=RunTask(CODER_ROLE)) as place:
+        assert read_exclude(checkout) == before
+        (Path(place.root) / "spec" / "bug-regression").mkdir(parents=True)
+        (Path(place.root) / "spec" / "bug-regression" / "test_y.py").write_text("x = 1\n")
+        tree = habitats.desk.agents.tree
+        assert tree is not None
+        assert await tree.commit("Add a regression test")
+        assert (await tree.integrate()).result == "merged"
+    assert git(repo, "show", "HEAD:spec/bug-regression/test_y.py") == "x = 1"
+
+
+async def test_a_users_own_spec_line_outside_orbits_header_survives_a_run_without_proofs(
+    habitats: Habitats,
+) -> None:
+    checkout = await kept_checkout(habitats)
+    exclude = checkout / ".git" / "info" / "exclude"
+    exclude.write_text(f"/spec/\n{IGNORE_HEADER}\n/spec/\n")
+    async with place_for("worktree", habitats.desk, task=RunTask(CODER_ROLE)):
+        assert read_exclude(checkout) == "/spec/\n"
+
+
+async def test_a_run_carrying_proofs_after_a_killed_orbit_seats_one_line_and_unseats_it(
+    habitats: Habitats,
+) -> None:
+    checkout = await kept_checkout(habitats)
+    before = read_exclude(checkout)
+    leave_spec_exclude(checkout)
+    async with place_for("worktree", habitats.desk, task=CARRYING):
+        assert read_exclude(checkout).splitlines().count("/spec/") == 1
+    assert read_exclude(checkout) == before
+
+
+async def test_a_recheck_after_a_killed_orbit_clears_the_left_line_and_unseats_its_own(
+    habitats: Habitats,
+) -> None:
+    checkout = await kept_checkout(habitats)
+    before = read_exclude(checkout)
+    leave_spec_exclude(checkout)
+    async with enter_recheck_binds(habitats.desk, CARRYING, str(checkout)):
+        assert read_exclude(checkout).splitlines().count("/spec/") == 1
+    assert read_exclude(checkout) == before
+
+
 async def test_the_folders_ignore_is_dropped_when_a_recheck_fails(
     habitats: Habitats,
 ) -> None:
@@ -730,6 +789,7 @@ async def test_a_copy_is_written_then_its_folder_seated_in_the_checkout() -> Non
     assert copies.written == [
         ("/state/checkouts/ws1/spec-copy-1", SpecMount("spec", PROOF.files, "excluded"))
     ]
+    assert copies.cleared == [(FakeTree.path, ("/spec/", "/orbit-spec/"))]
     assert copies.seated == [(FakeTree.path, "spec", "excluded")]
     assert copies.unseated == [(FakeTree.path, "spec", "excluded")]
 
@@ -845,3 +905,36 @@ async def test_the_folder_is_seated_as_the_base_tracks_it(
     async with place_for("worktree", faked.desk, task=CARRYING):
         pass
     assert copies.seated == [(FakeTree.path, "spec", exclusion)]
+
+
+async def test_a_run_whose_leftovers_cant_be_cleared_fails_before_any_copy_is_made() -> None:
+    checkouts = FakeCheckouts()
+    copies = FakeSpecCopies()
+    copies.clear_failure = "exclude is busy"
+    faked = Faked(checkouts, spec_copies=copies)
+    with pytest.raises(SpecCopyFailed, match="exclude is busy"):
+        async with place_for("worktree", faked.desk, task=RunTask(CODER_ROLE)):
+            pass
+    assert checkouts.workrooms == []
+
+
+async def test_a_recheck_clears_the_leftovers_of_the_configured_folder() -> None:
+    copies = FakeSpecCopies()
+    faked = Faked(FakeCheckouts(), spec_copies=copies, spec_folder="checks")
+    async with enter_recheck_binds(faked.desk, RunTask(CODER_ROLE), FakeTree.path):
+        pass
+    assert copies.cleared == [(FakeTree.path, ("/checks/",))]
+
+
+async def test_a_run_in_a_checkout_of_its_own_clears_nothing() -> None:
+    copies = FakeSpecCopies()
+    faked = Faked(FakeCheckouts(), spec_copies=copies)
+    async with place_for("snapshot", faked.desk, task=RunTask(CODER_ROLE)):
+        pass
+    assert copies.cleared == []
+
+
+async def test_without_spec_copies_there_are_no_leftovers_to_clear() -> None:
+    faked = Faked(FakeCheckouts())
+    async with place_for("worktree", faked.desk, task=RunTask(CODER_ROLE)) as place:
+        assert place.root == FakeTree.path

@@ -124,7 +124,15 @@ folder for the workspace, role and runtime, the paths `choose_conversation_binds
   `SpecCopies.unseat` before dropping the copy, which removes `/<folder>/` from under orbit's
   comment (`drop_ignores_in`, over Domain's `remove_exclude_text`), and the comment once nothing is
   left under it, so the coder's checkout, kept for the next task, doesn't hide what a later run
-  without a copy writes in the folder from its commit. A line of your own for the folder, written
+  without a copy writes in the folder from its commit. An orbit killed before it unseats, as by
+  `SIGKILL`, running out of memory or a reboot, leaves the line behind, so every run or recheck
+  in the coder's checkout, with a copy or without, first clears what the checkout's state holds:
+  Domain's `find_leftover_excludes` (in `orbit.agent.domain.mounts`) names `/<folder>/` for each
+  folder the copy could have sat on, `spec` and `orbit-spec` or the configured one
+  (`find_spec_excludes`), when the run mounts the coder's checkout, and none for a checkout of
+  its own, and `RunMounts` hands them to `SpecCopies.clear`, which removes them from under orbit's
+  comment as unseating does, before any copy is written or seated; a clearing that fails fails
+  the run with `SpecCopyFailed`, rather than let a later commit leave files out. A line of your own for the folder, written
   above orbit's comment, stays, and seating then adds none; a failure to unseat is published, as
   a failed drop is, and the run's result stands. The copy is bound read-only at
   `<checkout>/<folder>`, after the checkout's own bind, and the run's step containers bind it

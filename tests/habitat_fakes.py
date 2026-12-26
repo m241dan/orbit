@@ -448,8 +448,9 @@ class FakeCheckouts:
 
 class FakeSpecCopies:
     """Orbit's copies of a spec folder that are only noted: each written in :attr:`written` and
-    each folder seated in :attr:`seated` and unseated in :attr:`unseated`; a ``failure`` has writing
-    raise :class:`SpecCopyFailed`, and an :attr:`unseat_failure` unseating."""
+    each folder seated in :attr:`seated` and unseated in :attr:`unseated`, and each clearing in
+    :attr:`cleared`; a ``failure`` has writing raise :class:`SpecCopyFailed`, an
+    :attr:`unseat_failure` unseating, and a :attr:`clear_failure` clearing."""
 
     def __init__(self, failure: str | None = None) -> None:
         self.failure = failure
@@ -457,6 +458,8 @@ class FakeSpecCopies:
         self.seated: list[tuple[str, str, SpecExclusion]] = []
         self.unseated: list[tuple[str, str, SpecExclusion]] = []
         self.unseat_failure: str | None = None
+        self.cleared: list[tuple[str, tuple[str, ...]]] = []
+        self.clear_failure: str | None = None
 
     async def write(self, directory: str, spec: SpecMount) -> None:
         if self.failure is not None:
@@ -470,6 +473,11 @@ class FakeSpecCopies:
         self.unseated.append((checkout, folder, exclusion))
         if self.unseat_failure is not None:
             raise SpecCopyFailed(self.unseat_failure)
+
+    async def clear(self, checkout: str, excludes: Collection[str]) -> None:
+        if self.clear_failure is not None:
+            raise SpecCopyFailed(self.clear_failure)
+        self.cleared.append((checkout, tuple(excludes)))
 
 
 @dataclass(frozen=True)

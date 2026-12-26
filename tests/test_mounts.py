@@ -27,6 +27,7 @@ from orbit.agent.domain.mounts import (
     find_conversation_root,
     find_handed_folders,
     find_identity_root,
+    find_leftover_excludes,
     find_spec_binds,
     find_state_layout,
     name_checkout,
@@ -454,3 +455,19 @@ def test_a_turn_binds_its_place_then_its_logins_then_only_kept_conversations(
     runtime: str, conversation_root: str | None, binds: tuple[BindMount, ...]
 ) -> None:
     assert choose_turn_binds(PLACE_BINDS, "/i", runtime, conversation_root) == binds
+
+
+def test_a_run_in_the_coders_kept_checkout_clears_what_an_earlier_copy_may_have_left() -> None:
+    mounts = choose_mounts("worktree", "abc", "ws1", "other-run")
+    assert find_leftover_excludes(mounts, None) == ("/spec/", "/orbit-spec/")
+
+
+def test_the_leftovers_cleared_are_the_configured_folders() -> None:
+    mounts = choose_mounts("worktree", "abc", "ws1", "other-run")
+    assert find_leftover_excludes(mounts, "checks") == ("/checks/",)
+
+
+@pytest.mark.parametrize("kind", ["copy", "snapshot", "checkout", "none"])
+def test_a_run_without_the_coders_checkout_clears_nothing(kind: Workspace) -> None:
+    mounts = choose_mounts(kind, "abc", "ws1", "other-run")
+    assert find_leftover_excludes(mounts, None) == ()

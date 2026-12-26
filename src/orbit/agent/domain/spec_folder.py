@@ -5,7 +5,7 @@ from typing import Literal
 
 from orbit.agent.domain.checks import CONFIG_PATH
 from orbit.agent.domain.habitat_settings import ConfigNotToml
-from orbit.agent.domain.proofs import StoredProof, find_spec_folder
+from orbit.agent.domain.proofs import StoredProof, find_spec_candidates, find_spec_folder
 from orbit.agent.domain.verification import VerificationStep
 
 TrackedKind = Literal["file", "executable", "symlink"]
@@ -82,6 +82,10 @@ def choose_guarded_folder(
 
 def find_spec_exclude(folder: str) -> str:
     return f"/{folder}/"
+
+
+def find_spec_excludes(configured: str | None) -> tuple[str, ...]:
+    return tuple(find_spec_exclude(folder) for folder in find_spec_candidates(configured))
 
 
 SPEC_FOLDER_STEP = VerificationStep("Spec folder", ())

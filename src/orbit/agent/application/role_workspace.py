@@ -77,7 +77,7 @@ async def enter_recheck_binds(
     commit = await site.tree.base_commit()
     handed = await _read_handed(site, desk.agents.spec_folder, LANDED_WORKSPACE, commit, task)
     chosen = choose_mounts(LANDED_WORKSPACE, commit, mounts.workspace_id, "other-run", handed)
-    async with mounts.enter_check_binds(chosen, checkout, site.publish) as binds:
+    async with mounts.enter_check_binds(chosen, checkout, site) as binds:
         yield binds
 
 
@@ -106,4 +106,4 @@ def _find_run_home(desk: AgentDesk) -> tuple[RunMounts, MountSite]:
     agents = desk.agents
     if agents.mounts is None or agents.tree is None:
         raise TreeFailed(word_work_refusal(NOT_A_REPOSITORY))
-    return agents.mounts, MountSite(agents.tree, desk.publish)
+    return agents.mounts, MountSite(agents.tree, desk.publish, agents.spec_folder)

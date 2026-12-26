@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Collection, Sequence
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 
@@ -26,6 +26,7 @@ from orbit.agent.domain.mounts import (
     SpecMount,
     UploadsMount,
     find_check_binds,
+    find_leftover_excludes,
     place_mounts,
 )
 from orbit.agent.domain.pairs import Contract
@@ -54,6 +55,9 @@ class _NoSpecCopies:
     async def unseat(self, checkout: str, folder: str, exclusion: SpecExclusion) -> None:
         raise SpecCopyFailed(NO_SPEC_COPIES)
 
+    async def clear(self, checkout: str, excludes: Collection[str]) -> None:
+        return None
+
 
 NO_SPEC_COPY_FILES: SpecCopies = _NoSpecCopies()
 
@@ -68,8 +72,12 @@ class RunPlace:
 
 @dataclass(frozen=True)
 class MountSite:
+    """Where a run's mounts are made: the coder's ``tree``, the ``publish`` of what goes wrong on
+    the way out, and the configured ``spec_folder``, if any."""
+
     tree: CoderTree
     publish: Publish
+    spec_folder: str | None
 
 
 @dataclass(frozen=True)
@@ -110,7 +118,8 @@ class RunMounts:
 
         Raises :class:`TreeFailed` when a checkout or a workroom can't be made,
         :class:`ContractFilesFailed` when a contract's files can't be written, and
-        :class:`SpecCopyFailed` when Orbit's copy of the spec folder can't be written or seated. A
+        :class:`SpecCopyFailed` when Orbit's copy of the spec folder can't be written or seated, or
+        the lines an earlier copy left in the coder's checkout can't be cleared. A
         failure to drop a run's checkout, workroom or copy, or to unseat the copy's folder, is
         published rather than raised, so the run's result, or its exception, stands.
         """
@@ -123,9 +132,7 @@ class RunMounts:
                 else await stack.enter_async_context(self._enter_workroom(site.publish))
             )
             contract = await self._write_contract_for(mounts)
-            spec = await stack.enter_async_context(
-                self._enter_spec(mounts, checkouts, site.publish)
-            )
+            spec = await stack.enter_async_context(self._enter_spec(mounts, checkouts, site))
             paths = MountPaths(checkouts, self._mirror, uploads, workroom, contract, spec)
             place = place_mounts(mounts, paths)
             root = checkouts[0] if workroom is None else workroom
@@ -157,21 +164,22 @@ class RunMounts:
 
     @asynccontextmanager
     async def enter_check_binds(
-        self, mounts: Sequence[Mount], checkout: str, publish: Publish
+        self, mounts: Sequence[Mount], checkout: str, site: MountSite
     ) -> AsyncIterator[tuple[BindMount, ...]]:
         """The binds the checks over the checkout at ``checkout`` take of ``mounts``: the contract's
         and Orbit's copy of the spec folder's, the copy made afresh, then unseated and dropped on
         the way out. Raises as :meth:`materialize` does; failing to unseat or drop the copy is
         published."""
         contract = await self._write_contract_for(mounts)
-        async with self._enter_spec(mounts, (checkout,), publish) as spec:
+        async with self._enter_spec(mounts, (checkout,), site) as spec:
             paths = MountPaths((checkout,), self._mirror, None, None, contract, spec)
             yield find_check_binds(place_mounts(mounts, paths).binds)
 
     @asynccontextmanager
     async def _enter_spec(
-        self, mounts: Sequence[Mount], checkouts: tuple[str, ...], publish: Publish
+        self, mounts: Sequence[Mount], checkouts: tuple[str, ...], site: MountSite
     ) -> AsyncIterator[str | None]:
+        await self._clear_leftovers(mounts, checkouts, site.spec_folder)
         spec = next((mount for mount in mounts if isinstance(mount, SpecMount)), None)
         if spec is None:
             yield None
@@ -184,9 +192,16 @@ class RunMounts:
             try:
                 yield path
             finally:
-                await waited_out(self._unseat(checkouts[0], spec, publish))
+                await waited_out(self._unseat(checkouts[0], spec, site.publish))
         finally:
-            await waited_out(self._drop(path, publish))
+            await waited_out(self._drop(path, site.publish))
+
+    async def _clear_leftovers(
+        self, mounts: Sequence[Mount], checkouts: tuple[str, ...], configured: str | None
+    ) -> None:
+        leftovers = find_leftover_excludes(mounts, configured)
+        if leftovers:
+            await self._spec_copies.clear(checkouts[0], leftovers)
 
     async def _unseat(self, checkout: str, spec: SpecMount, publish: Publish) -> None:
         try:
