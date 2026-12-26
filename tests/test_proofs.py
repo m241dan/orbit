@@ -5,14 +5,20 @@ import pytest
 
 from orbit.agent.domain.proofs import (
     MAX_LANDED_SUBJECTS,
+    CoderFirst,
     Proof,
     ProofFailed,
     ProofKind,
     ProofPrerun,
+    ProofsFirst,
     ProofsPassed,
     ProofUnrun,
+    RoleVerification,
+    RunKind,
+    RunStart,
     StoredProof,
     build_proof_steps,
+    choose_run_start,
     classify_prerun,
     find_carrying_tasks,
     find_earliest_commit,
@@ -187,6 +193,31 @@ def test_proofs_run_before_a_fix_pass_only_when_every_one_passes(
 ) -> None:
     runs = tuple(zip((FIRST, SECOND), outcomes, strict=False))
     assert classify_prerun(runs) == verdict
+
+
+CARRIED = (StoredProof(1, TEST_PROOF),)
+
+
+@pytest.mark.parametrize(
+    ("kind", "verification", "proofs", "start"),
+    [
+        ("fresh", "verified", CARRIED, ProofsFirst(CARRIED)),
+        ("fresh", "verified", (), CoderFirst()),
+        ("fresh", "unverified", CARRIED, CoderFirst()),
+        ("fresh", "unverified", (), CoderFirst()),
+        ("keeping", "verified", CARRIED, CoderFirst()),
+        ("keeping", "verified", (), CoderFirst()),
+        ("keeping", "unverified", CARRIED, CoderFirst()),
+        ("keeping", "unverified", (), CoderFirst()),
+    ],
+)
+def test_only_a_fresh_run_of_a_verified_role_with_proofs_tries_them_before_its_coder(
+    kind: RunKind,
+    verification: RoleVerification,
+    proofs: tuple[StoredProof, ...],
+    start: RunStart,
+) -> None:
+    assert choose_run_start(kind, verification, proofs) == start
 
 
 def test_the_earliest_proof_is_the_one_confirmed_first() -> None:

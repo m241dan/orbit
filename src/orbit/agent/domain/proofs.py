@@ -157,6 +157,33 @@ def classify_prerun(runs: Sequence[tuple[VerificationStep, StepOutcome]]) -> Pro
     return ProofFailed(step.name)
 
 
+RunKind = Literal["fresh", "keeping"]
+RoleVerification = Literal["verified", "unverified"]
+
+
+@dataclass(frozen=True)
+class ProofsFirst:
+    proofs: tuple[StoredProof, ...]
+
+
+@dataclass(frozen=True)
+class CoderFirst:
+    pass
+
+
+RunStart = ProofsFirst | CoderFirst
+
+
+def choose_run_start(
+    kind: RunKind, verification: RoleVerification, proofs: tuple[StoredProof, ...]
+) -> RunStart:
+    """Whether a run tries its ``proofs`` before its coder: only a fresh run of a verified role
+    that carries proofs does, so a run keeping earlier work never closes without it."""
+    if kind == "fresh" and verification == "verified" and proofs:
+        return ProofsFirst(proofs)
+    return CoderFirst()
+
+
 def find_earliest_commit(proofs: Sequence[StoredProof]) -> str:
     return min(proofs, key=lambda stored: stored.proof.at).proof.commit
 

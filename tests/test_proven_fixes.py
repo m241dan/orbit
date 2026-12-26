@@ -27,6 +27,7 @@ from orbit.agent.domain.verification import StepFailed, StepOutcome, Verificatio
 from orbit.protocol import (
     BUGS_REVIEWER,
     CODER,
+    FINAL_STATUSES,
     OTHER_KIND,
     ActivateSession,
     CancelTurn,
@@ -38,6 +39,7 @@ from orbit.protocol import (
 from orbit.tracing import SpanEventName, SpanName
 from tests.agent_fakes import (
     LINT,
+    ROLES,
     Call,
     FakeTree,
     board_of,
@@ -172,6 +174,7 @@ class Fix:
         self.store = store_with(saved(SESSION, *TASKS, **({"reviews": LANE} | record)))
         self.store.holds = (HOLD,)
         self.traced = Traced()
+        self.roles = ROLES
 
     def open(self, review: bool = True) -> WorkspaceHost:
         session, _, _ = session_for(
@@ -183,6 +186,7 @@ class Fix:
             verification=checking((LINT,), self.steps),
             store=self.store,
             telemetry=self.traced.telemetry,
+            roles=self.roles,
         )
         return session
 
@@ -359,6 +363,36 @@ async def test_a_fix_resumed_after_a_habitat_wait_doesnt_run_its_proofs_first() 
     assert board_of(session).get("5").reason != ALREADY_FIXED
     [(_, first), *_] = fix.runtime.started
     assert first.labels.get(ROLE_LABEL) == CODER
+
+
+async def test_a_fallback_fix_keeping_the_work_it_fixes_doesnt_run_its_proofs_first() -> None:
+    fallback = TaskState(id="6", task=TaskSpec(prompt="Fix the crash again."), fixes="5")
+    failed = TASKS[2].model_copy(update={"status": "unverified"})
+    fix = Fix(PROOF, tasks=(*TASKS[:2], failed, fallback))
+    fix.tree.holding = True
+    await fix.store.save_proof(PROOF)
+    session = fix.open()
+    await opened(session, ActivateSession(session=SESSION))
+    await send(session, RunTasks())
+    await eventually(lambda: board_of(session).get("6").status in FINAL_STATUSES)
+    await session.close()
+
+    assert board_of(session).get("6").reason != ALREADY_FIXED
+    [(_, first), *_] = fix.runtime.started
+    assert first.labels.get(ROLE_LABEL) == CODER
+
+
+async def test_a_proof_carrying_task_of_an_unverified_role_starts_its_coder_first() -> None:
+    unverified = ROLES[CODER].model_copy(update={"verify": False})
+    fix = Fix(PROOF)
+    fix.roles = {**ROLES, CODER: unverified}
+
+    session, _ = await run_fix(fix)
+
+    assert board_of(session).get("5").reason != ALREADY_FIXED
+    [(_, first), *_] = fix.runtime.started
+    assert first.labels.get(ROLE_LABEL) == CODER
+    assert PROOF_STEP not in [run.name for run in fix.steps.runs]
 
 
 async def test_a_fix_stopped_while_its_proofs_run_first_ends_stopped_with_no_agent() -> None:

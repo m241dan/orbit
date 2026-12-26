@@ -52,7 +52,6 @@ from orbit.agent.domain.endings import (
 from orbit.agent.domain.habitat_waits import HabitatWait
 from orbit.agent.domain.habitats import LandingChange
 from orbit.agent.domain.merge_holds import Beneath, choose_rechecked, holding_sets
-from orbit.agent.domain.mounts import find_check_binds
 from orbit.agent.domain.pair_integration import (
     LANDING_CONFLICT,
     LANDING_GONE,
@@ -67,9 +66,14 @@ from orbit.agent.domain.proofs import (
     ALREADY_FIXED,
     ProofFailed,
     ProofPrerun,
+    ProofsFirst,
     ProofsPassed,
     ProofUnrun,
+    RoleVerification,
+    RunKind,
+    RunStart,
     StoredProof,
+    choose_run_start,
     classify_prerun,
     find_earliest_commit,
     word_landed_since,
@@ -78,7 +82,6 @@ from orbit.agent.domain.proofs import (
 from orbit.agent.domain.roles import Workspace
 from orbit.agent.domain.sessions import SavedParked, SavedWaiting
 from orbit.agent.domain.spec_folder import refuse_spec_change
-from orbit.agent.domain.step_images import add_step_binds
 from orbit.agent.domain.trees import Tree
 from orbit.agent.domain.usage_limits import FIX_ERROR_NOTE, Outages, RuntimeStop, clears_outage
 from orbit.agent.domain.verification import (
@@ -487,18 +490,27 @@ class WorkLane:
             self._triggers.run(await self._triggers.landed(state, commit))
 
     async def _run_agent(self, task_id: str) -> Outcome:
-        keep = self._board.get(task_id).fixes is not None or self._has_wait(task_id)
+        kind = self._find_run_kind(task_id)
         where = self._workspace(task_id)
         guard: AbstractAsyncContextManager[None] = (
             self._tree_lock if where == "worktree" else nullcontext()
         )
         try:
             task = await self._find_run_task(task_id)
+            keep = kind == "keeping"
+            start = choose_run_start(kind, self._find_verification(task_id), task.proofs)
             async with guard, place_for(where, self._desk, keep, task=task) as place:
                 await self._note_start(task_id)
-                return await self._run_prepared(task_id, place, () if keep else task.proofs)
+                return await self._run_prepared(task_id, place, start)
         finally:
             self._head_at_start.pop(task_id, None)
+
+    def _find_run_kind(self, task_id: str) -> RunKind:
+        fixing = self._board.get(task_id).fixes is not None
+        return "keeping" if fixing or self._has_wait(task_id) else "fresh"
+
+    def _find_verification(self, task_id: str) -> RoleVerification:
+        return "verified" if self._is_verified(task_id) else "unverified"
 
     async def _find_run_task(self, task_id: str) -> RunTask:
         return await self._collect_run_task((self._board.get(task_id),))
@@ -516,14 +528,12 @@ class WorkLane:
     def _has_wait(self, task_id: str) -> bool:
         return self._waits.has_wait(task_id)
 
-    async def _run_prepared(
-        self, task_id: str, place: RunPlace, proofs: tuple[StoredProof, ...]
-    ) -> Outcome:
+    async def _run_prepared(self, task_id: str, place: RunPlace, start: RunStart) -> Outcome:
         root = place.root
         unready = await self._end_unready_fix(task_id)
         if unready is not None:
             return unready
-        proven = await self._end_proven(task_id, place, proofs)
+        proven = await self._end_proven(task_id, place, start)
         if proven is not None:
             return proven
         await self._records.move(task_id, root)
@@ -540,22 +550,14 @@ class WorkLane:
             self._heard_from(task.role, outcome)
             return await self._settle(task_id, outcome, place, before)
 
-    async def _end_proven(
-        self, task_id: str, place: RunPlace, proofs: tuple[StoredProof, ...]
-    ) -> Outcome | None:
-        tree = self._find_prerun_tree(task_id, proofs)
-        if tree is None:
-            return None
-        image = add_step_binds(self._verifier.images.choose_image(), find_check_binds(place.binds))
-        trying = self._verifier.try_proofs(task_id, proofs, place.root, image)
-        prerun = classify_prerun(await self._agent.run_alone(trying))
-        return await self._take_prerun(task_id, tree, proofs, prerun)
-
-    def _find_prerun_tree(self, task_id: str, proofs: Sequence[StoredProof]) -> CoderTree | None:
+    async def _end_proven(self, task_id: str, place: RunPlace, start: RunStart) -> Outcome | None:
         tree = self._desk.agents.tree
-        if not proofs or self._holds is None or not self._is_verified(task_id):
+        if not isinstance(start, ProofsFirst) or tree is None or self._holds is None:
             return None
-        return tree
+        image = self._verifier.images.choose_check_image(place.binds)
+        trying = self._verifier.try_proofs(task_id, start.proofs, place.root, image)
+        prerun = classify_prerun(await self._agent.run_alone(trying))
+        return await self._take_prerun(task_id, tree, start.proofs, prerun)
 
     async def _take_prerun(
         self, task_id: str, tree: CoderTree, proofs: Sequence[StoredProof], prerun: ProofPrerun

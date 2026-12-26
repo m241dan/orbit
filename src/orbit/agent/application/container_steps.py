@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager, AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from typing import assert_never
@@ -18,7 +18,7 @@ from orbit.agent.domain.containers import BindMount, ContainerSpec, MountMode, T
 from orbit.agent.domain.habitat_proofs import ProofMounts, StepRun
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.memory import Memory
-from orbit.agent.domain.mounts import KEPT_TARGET
+from orbit.agent.domain.mounts import KEPT_TARGET, find_check_binds
 from orbit.agent.domain.step_images import (
     DigestSteps,
     StepImage,
@@ -105,6 +105,11 @@ class StepImages:
         if self._site is None:
             return StepsRefused(word_work_refusal(NOT_A_REPOSITORY))
         return choose_step_image(self._site.record())
+
+    def choose_check_image(self, binds: Sequence[BindMount]) -> StepImage:
+        """The image a run's checks use: the chosen one, with the contract and spec folders of
+        the run's ``binds`` bound in."""
+        return add_step_binds(self.choose_image(), find_check_binds(binds))
 
     @property
     def site(self) -> ContainerSite | None:

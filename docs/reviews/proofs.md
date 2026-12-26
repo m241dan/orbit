@@ -205,7 +205,10 @@ the task's fresh checkout at the base, with Orbit's copy of the spec folder moun
 (`Verifier.try_proofs`), up to the first that doesn't pass; nothing is published of these runs. A
 run resumed with its changes kept, after a [habitat wait](../habitats/needs.md) or as a fallback
 fix taking over another's work, never runs them first, nor does a role that isn't verified, and a
-task carrying none starts as it always did.
+task carrying none starts as it always did. Domain's `choose_run_start` (in
+`orbit.agent.domain.proofs`) holds that rule, from the run's kind (`fresh` or `keeping`), whether
+its role is verified and its proofs, and `WorkLane` asks it once per run. The proofs run in the
+same image verification's checks use (`StepImages.choose_check_image`), so the two can't drift.
 
 If every proof passes (Domain's `classify_prerun`, in `orbit.agent.domain.proofs`), no agent runs:
 the task ends `completed` without a commit, with the reason `Already fixed: its proofs pass at the
