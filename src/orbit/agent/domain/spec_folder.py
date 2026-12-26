@@ -1,6 +1,21 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Literal
 
 from orbit.agent.domain.proofs import StoredProof
+
+TrackedKind = Literal["file", "executable", "symlink"]
+
+
+@dataclass(frozen=True)
+class TrackedFile:
+    """A file git tracks, by its ``path`` from the project's top level, with its ``kind`` and its
+    bytes, ``data``: a symlink's are its target."""
+
+    path: str
+    kind: TrackedKind
+    data: bytes
+
 
 REFUSED_FOLDER_NAMES = frozenset({"", ".", "..", ".git"})
 
@@ -17,14 +32,31 @@ def is_spec_path(path: str, folder: str) -> bool:
     return path.startswith(f"{folder}/")
 
 
-def build_spec_copy(base: Mapping[str, str], proofs: Sequence[StoredProof]) -> dict[str, str]:
-    carried = {path: text for stored in proofs for path, text in stored.proof.files.items()}
-    return {**base, **carried}
+def collect_carried_files(proofs: Sequence[StoredProof]) -> dict[str, str]:
+    return {path: text for stored in proofs for path, text in stored.proof.files.items()}
+
+
+def find_carried_files(folder: str, files: Mapping[str, str]) -> dict[str, str]:
+    return {path: text for path, text in files.items() if is_spec_path(path, folder)}
+
+
+def find_base_files(
+    folder: str, base: Sequence[TrackedFile], carried: Collection[str]
+) -> tuple[TrackedFile, ...]:
+    return tuple(
+        tracked
+        for tracked in base
+        if is_spec_path(tracked.path, folder) and tracked.path not in carried
+    )
+
+
+def find_inner_path(folder: str, path: str) -> str:
+    return path.removeprefix(f"{folder}/")
 
 
 def find_folder_files(folder: str, files: Mapping[str, str]) -> dict[str, str]:
     return {
-        path.removeprefix(f"{folder}/"): text
+        find_inner_path(folder, path): text
         for path, text in files.items()
         if is_spec_path(path, folder)
     }

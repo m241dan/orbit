@@ -7,7 +7,11 @@ from orbit.agent.domain.containers import BindMount, MountMode
 from orbit.agent.domain.pairs import Contract
 from orbit.agent.domain.roles import Role, Workspace
 from orbit.agent.domain.runtimes import CLAUDE, KIRO
-from orbit.agent.domain.spec_folder import is_spec_path
+from orbit.agent.domain.spec_folder import (
+    TrackedFile,
+    find_base_files,
+    find_carried_files,
+)
 from orbit.protocol import EXPERIMENTER, PROVER
 
 UPLOADS_TARGET = "/work/.orbit-uploads"
@@ -62,11 +66,13 @@ class ContractMount:
 
 @dataclass(frozen=True)
 class SpecMount:
-    """Orbit's copy of the project's spec ``folder``, its ``files`` by their paths from the
-    project's top level, mounted read-only over the folder in the run's checkout."""
+    """Orbit's copy of the project's spec ``folder``, mounted read-only over the folder in the run's
+    checkout: the ``base``'s files under it, as git tracks them, with the carried proofs' text
+    ``files`` beside them, each by its path from the project's top level."""
 
     folder: str
     files: Mapping[str, str]
+    base: tuple[TrackedFile, ...] = ()
 
 
 Mount = CheckoutMount | RuntimeStateMount | UploadsMount | ContractMount | SpecMount
@@ -74,12 +80,14 @@ Mount = CheckoutMount | RuntimeStateMount | UploadsMount | ContractMount | SpecM
 
 @dataclass(frozen=True)
 class SpecCopy:
-    """Orbit's copy of the spec ``folder``, its ``files`` by their paths from the project's top
-    level, for a run in ``role``."""
+    """Orbit's copy of the spec ``folder`` for a run in ``role``: the carried proofs' text
+    ``files``, lying over the ``base``'s files of the same paths, each by its path from the
+    project's top level."""
 
     role: str
     folder: str
     files: Mapping[str, str]
+    base: tuple[TrackedFile, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -119,8 +127,9 @@ def is_spec_mounted(kind: Workspace, role: str) -> bool:
 def _choose_spec(kind: Workspace, spec: SpecCopy | None) -> tuple[SpecMount, ...]:
     if spec is None or not is_spec_mounted(kind, spec.role):
         return ()
-    files = {path: text for path, text in spec.files.items() if is_spec_path(path, spec.folder)}
-    return (SpecMount(spec.folder, files),) if files else ()
+    files = find_carried_files(spec.folder, spec.files)
+    base = find_base_files(spec.folder, spec.base, files)
+    return (SpecMount(spec.folder, files, base),) if files or base else ()
 
 
 def choose_review_checkout(workspace: Workspace) -> Workspace:

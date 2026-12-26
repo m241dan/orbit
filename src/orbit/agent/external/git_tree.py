@@ -29,6 +29,7 @@ from orbit.agent.domain.coder_tree import (
     unmerged_note,
 )
 from orbit.agent.domain.commits import Commit
+from orbit.agent.domain.spec_folder import TrackedFile, TrackedKind
 from orbit.agent.external.git import GitResult, git
 from orbit.agent.external.processes import run_process, start_failure
 from orbit.agent.external.repository import ORBIT_DIR, find_git_common_dir
@@ -505,23 +506,60 @@ class GitCoderTree:
         entries = (entry.split("\t", 1) for entry in listed.split("\0") if entry)
         return [path for info, path in entries if info.split()[1] != "tree"]
 
+    async def list_tracked_under(self, commit: str, folders: Collection[str]) -> list[str]:
+        asked = sorted({folder for folder in folders if _is_git_path(folder)})
+        if not asked:
+            return []
+        listed = await read_git(
+            self._root,
+            "ls-tree",
+            "-r",
+            "--full-tree",
+            "--name-only",
+            "-z",
+            commit,
+            "--",
+            *asked,
+            env=_LITERAL_PATHS,
+        )
+        return [path for path in listed.split("\0") if path]
+
+    async def read_tracked_under(self, commit: str, folder: str) -> list[TrackedFile]:
+        listed = await read_git(
+            self._root,
+            "ls-tree",
+            "-r",
+            "--full-tree",
+            "-z",
+            commit,
+            "--",
+            folder,
+            env=_LITERAL_PATHS,
+        )
+        blobs = _parse_blobs(listed)
+        feed = "".join(f"{blob.object_id}\n" for blob in blobs).encode()
+        args = ("cat-file", "--batch")
+        printed = io.BytesIO(_check_git(await try_git(self._root, args, None, feed), args).output)
+        return [
+            TrackedFile(blob.path, blob.kind, _read_blob_bytes(printed, f"{commit}:{blob.path}"))
+            for blob in blobs
+        ]
+
     async def read_blob_ids(self, commit: str) -> dict[str, str]:
         listed = await read_git(self._root, "ls-tree", "-r", "--full-tree", "-z", commit)
         entries = (entry.split("\t", 1) for entry in listed.split("\0") if entry)
         return {path: info.split()[2] for info, path in entries}
 
     async def read_files(self, commit: str, paths: Sequence[str]) -> dict[str, str]:
-        whole = await self.read_whole_files(commit, paths)
-        return {path: text.strip() for path, text in whole.items()}
-
-    async def read_whole_files(self, commit: str, paths: Sequence[str]) -> dict[str, str]:
         _refuse_line_breaks(paths)
         names = [f"{commit}:{path}" for path in paths]
         feed = "".join(f"{name}\n" for name in names).encode()
         args = ("cat-file", "--batch")
         result = _check_git(await try_git(self._root, args, None, feed), args)
         printed = io.BytesIO(result.output)
-        return {path: _read_blob(printed, name) for path, name in zip(paths, names, strict=True)}
+        return {
+            path: _read_blob(printed, name).strip() for path, name in zip(paths, names, strict=True)
+        }
 
     async def copy(self, commit: str) -> str:
         sha = await self._sha(commit)
@@ -665,10 +703,40 @@ def _refuse_line_breaks(paths: Sequence[str]) -> None:
 
 
 def _read_blob(printed: BinaryIO, name: str) -> str:
+    return _read_blob_bytes(printed, name).decode(errors="replace")
+
+
+def _read_blob_bytes(printed: BinaryIO, name: str) -> bytes:
     header = printed.readline().rstrip(b"\n").decode(errors="replace")
     match header.split(" "):
         case [_, "blob", size] if size.isdigit():
             content = printed.read(int(size))
             printed.read(1)
-            return content.decode(errors="replace")
+            return content
     raise TreeFailed(f"git cat-file failed to read {name}: {header or 'nothing printed'}")
+
+
+_TRACKED_KINDS: Mapping[str, TrackedKind] = {
+    "100644": "file",
+    "100755": "executable",
+    "120000": "symlink",
+}
+
+
+@dataclass(frozen=True)
+class _TreeEntry:
+    path: str
+    kind: TrackedKind
+    object_id: str
+
+
+def _parse_blobs(listed: str) -> list[_TreeEntry]:
+    entries = [_parse_entry(entry) for entry in listed.split("\0") if entry]
+    return [entry for entry in entries if entry is not None]
+
+
+def _parse_entry(entry: str) -> _TreeEntry | None:
+    info, path = entry.split("\t", 1)
+    mode, _, object_id = info.split()
+    kind = _TRACKED_KINDS.get(mode)
+    return None if kind is None else _TreeEntry(path, kind, object_id)

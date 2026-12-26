@@ -8,6 +8,7 @@ from orbit.agent.domain.proofs import (
     ProofKind,
     find_carrying_tasks,
     find_kind_folder,
+    find_spec_candidates,
     find_spec_folder,
     word_carried_proofs,
 )
@@ -51,6 +52,33 @@ def test_the_spec_folder_is_spec_unless_another_tool_owns_it_or_one_is_configure
     tracked: tuple[str, ...], configured: str | None, folder: str
 ) -> None:
     assert find_spec_folder(frozenset(tracked), configured) == folder
+
+
+@pytest.mark.parametrize(
+    ("configured", "candidates"), [(None, ("spec", "orbit-spec")), ("checks", ("checks",))]
+)
+def test_the_spec_folder_is_chosen_among_the_candidates(
+    configured: str | None, candidates: tuple[str, ...]
+) -> None:
+    assert find_spec_candidates(configured) == candidates
+
+
+@pytest.mark.parametrize(
+    "tracked",
+    [
+        ("src/app.py", "spec/foo_spec.rb"),
+        ("spec/orbit.toml", "orbit-spec/a.py", "src/app.py"),
+        ("specs/a.rb", "tests/spec/b.py"),
+    ],
+)
+@pytest.mark.parametrize("configured", [None, "checks"])
+def test_the_candidates_files_alone_choose_the_folder_the_whole_tree_does(
+    tracked: tuple[str, ...], configured: str | None
+) -> None:
+    candidates = find_spec_candidates(configured)
+    listed = frozenset(path for path in tracked if path.split("/")[0] in candidates)
+
+    assert find_spec_folder(listed, configured) == find_spec_folder(frozenset(tracked), configured)
 
 
 @pytest.mark.parametrize(

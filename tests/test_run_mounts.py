@@ -33,10 +33,11 @@ from orbit.agent.domain.mounts import (
     SpecMount,
 )
 from orbit.agent.domain.pairs import Contract
-from orbit.agent.domain.proofs import Proof, StoredProof
+from orbit.agent.domain.proofs import Proof, StoredProof, find_spec_candidates
 from orbit.agent.domain.roles import Workspace
 from orbit.agent.domain.runner_checks import RunnerAccepted
 from orbit.agent.domain.runner_rules import check_spec
+from orbit.agent.domain.spec_folder import TrackedFile
 from orbit.agent.domain.turn_specs import TurnFacts, TurnSpecParts, build_turn_spec
 from orbit.agent.external.checkout_tree import CheckoutCoderTree
 from orbit.agent.external.contract_files import ContractFiles
@@ -380,13 +381,16 @@ class Faked:
         checkouts: FakeCheckouts,
         uploads: str | None = "/src/app/.orbit/uploads",
         spec_copies: SpecCopies = NO_SPEC_COPY_FILES,
+        spec_folder: str | None = None,
     ) -> None:
         self.events: list[Event] = []
         self.tree = FakeTree()
         mirror = "/state/mirrors/ws1.git"
         handed = HandedFiles(spec_copies=spec_copies)
         mounts = RunMounts("ws1", checkouts, mirror, uploads_at(uploads), handed)
-        self.desk = desk_for(self.publish, tree=self.tree, root="/src/app", mounts=mounts)
+        self.desk = desk_for(
+            self.publish, tree=self.tree, root="/src/app", mounts=mounts, spec_folder=spec_folder
+        )
 
     async def publish(self, event: Event) -> None:
         self.events.append(event)
@@ -467,6 +471,7 @@ async def test_a_run_with_no_checkout_binds_no_uploads_it_cant_find() -> None:
 
 SPEC_FILE = "spec/bug-regression/test_parse.py"
 SPEC_TEXT = "def test_parse():\n    assert parse('') == 3\n"
+BINARY = b"\x89PNG\r\n\x1a\n\xff\xfe\x00"
 PROOF = Proof(
     session_id="auth",
     review="batch-1",
@@ -518,6 +523,79 @@ async def test_the_bases_spec_folder_is_copied_whole_under_the_proofs_files(
         assert (copy / "bug-regression" / "test_parse.py").read_text() == SPEC_TEXT
         exclude = (Path(place.root) / ".git" / "info" / "exclude").read_text()
         assert "/spec/" not in exclude.splitlines()
+
+
+async def test_the_bases_spec_folder_is_copied_byte_for_byte_with_executables_and_symlinks(
+    habitats: Habitats, repo: Path
+) -> None:
+    (repo / "spec" / "fixtures").mkdir(parents=True)
+    (repo / "spec" / "orbit.toml").write_text("[lint]\n")
+    (repo / "spec" / "fixtures" / "image.png").write_bytes(BINARY)
+    (repo / "spec" / "run.sh").write_text("echo ran\n")
+    (repo / "spec" / "run.sh").chmod(0o755)
+    (repo / "spec" / "linked.png").symlink_to("fixtures/image.png")
+    git(repo, "add", "spec")
+    git(repo, "commit", "-q", "-m", "Add the spec folder")
+    async with place_for("worktree", habitats.desk, task=RunTask(CODER_ROLE)):
+        copy = habitats.checkouts_dir / "spec-copy-1"
+        assert (copy / "fixtures" / "image.png").read_bytes() == BINARY
+        assert (copy / "run.sh").stat().st_mode & 0o111 == 0o111
+        assert os.readlink(copy / "linked.png") == "fixtures/image.png"
+        assert (copy / "linked.png").read_bytes() == BINARY
+
+
+async def test_a_submodule_under_the_spec_folder_is_left_out_of_the_copy(
+    habitats: Habitats, repo: Path
+) -> None:
+    (repo / "spec").mkdir()
+    commit_file(repo, "spec/orbit.toml", "[lint]\n", "Add the spec folder")
+    commit = git(repo, "rev-parse", "HEAD")
+    git(repo, "update-index", "--add", "--cacheinfo", f"160000,{commit},spec/vendored")
+    git(repo, "commit", "-q", "-m", "Add a submodule")
+    async with place_for("worktree", habitats.desk, task=CARRYING):
+        copy = habitats.checkouts_dir / "spec-copy-1"
+        assert sorted(path.name for path in copy.iterdir()) == ["bug-regression", "orbit.toml"]
+
+
+async def test_a_spec_folder_another_tool_owns_leaves_orbits_copy_in_orbit_spec(
+    habitats: Habitats, repo: Path
+) -> None:
+    (repo / "spec").mkdir()
+    (repo / "orbit-spec").mkdir()
+    commit_file(repo, "spec/foo_spec.rb", "describe\n", "Add RSpec")
+    commit_file(repo, "orbit-spec/orbit.toml", "[lint]\n", "Add Orbit's spec folder")
+    async with place_for("worktree", habitats.desk, task=RunTask(CODER_ROLE)) as place:
+        copy = habitats.checkouts_dir / "spec-copy-1"
+        assert place.binds[-1] == BindMount(str(copy), f"{place.root}/orbit-spec", "read-only")
+        assert sorted(path.name for path in copy.iterdir()) == ["orbit.toml"]
+
+
+@pytest.mark.parametrize(
+    ("configured", "tracked", "folder"),
+    [
+        (None, ["spec/orbit.toml", "src/app.py"], "spec"),
+        (None, ["spec/foo_spec.rb", "orbit-spec/orbit.toml", "src/app.py"], "orbit-spec"),
+        ("checks", ["checks/orbit.toml", "spec/orbit.toml", "src/app.py"], "checks"),
+    ],
+)
+async def test_the_spec_folder_is_found_without_listing_the_whole_tree(
+    configured: str | None, tracked: list[str], folder: str
+) -> None:
+    copies = FakeSpecCopies()
+    faked = Faked(FakeCheckouts(), spec_copies=copies, spec_folder=configured)
+    tree = faked.tree
+    tree.failures["tracked_files"] = TreeFailed("git ls-tree failed: the whole tree")
+    tree.tracked[tree.base] = tracked
+    tree.files.update({(tree.base, path): f"{path}\n" for path in tracked})
+    async with place_for("worktree", faked.desk, task=RunTask(CODER_ROLE)):
+        pass
+    marker = f"{folder}/orbit.toml"
+    [(_, written)] = copies.written
+    assert written == SpecMount(folder, {}, (TrackedFile(marker, "file", f"{marker}\n".encode()),))
+    assert [folders for _, folders in tree.asked_under] == [
+        frozenset(find_spec_candidates(configured)),
+        frozenset({folder}),
+    ]
 
 
 async def test_a_coder_in_a_project_with_a_spec_folder_gets_its_copy_without_proofs(

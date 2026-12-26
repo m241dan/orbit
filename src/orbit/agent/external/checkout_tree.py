@@ -20,6 +20,7 @@ from orbit.agent.domain.coder_tree import (
 )
 from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.exclude_lines import add_exclude_text
+from orbit.agent.domain.spec_folder import TrackedFile
 from orbit.agent.external.confined_files import read_confined, update_confined, write_confined
 from orbit.agent.external.git_checkouts import GitCheckouts, confine_checkout_errors, pin_config
 from orbit.agent.external.git_mirror import GitMirror
@@ -186,8 +187,11 @@ class CheckoutCoderTree:
     async def read_files(self, commit: str, paths: Sequence[str]) -> Mapping[str, str]:
         return await self._main.read_files(commit, paths)
 
-    async def read_whole_files(self, commit: str, paths: Sequence[str]) -> Mapping[str, str]:
-        return await self._main.read_whole_files(commit, paths)
+    async def list_tracked_under(self, commit: str, folders: Collection[str]) -> list[str]:
+        return await self._main.list_tracked_under(commit, folders)
+
+    async def read_tracked_under(self, commit: str, folder: str) -> list[TrackedFile]:
+        return await self._main.read_tracked_under(commit, folder)
 
     async def copy(self, commit: str) -> str:
         return await self._main.copy(commit)

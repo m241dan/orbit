@@ -4,9 +4,13 @@ import pytest
 
 from orbit.agent.domain.proofs import Proof, StoredProof
 from orbit.agent.domain.spec_folder import (
-    build_spec_copy,
+    TrackedFile,
     check_spec_folder,
+    collect_carried_files,
+    find_base_files,
+    find_carried_files,
     find_folder_files,
+    find_inner_path,
     find_spec_exclude,
     is_spec_path,
 )
@@ -31,22 +35,37 @@ def stored(files: dict[str, str], number: int = 1) -> StoredProof:
     return StoredProof(number, proof)
 
 
-def test_a_carried_proofs_file_lies_over_the_bases_and_the_bases_others_stay() -> None:
-    base = {TEST_FILE: "old\n", "spec/orbit.toml": "[bug-regression]\n"}
-
-    copy = build_spec_copy(base, (stored({TEST_FILE: "new\n"}),))
-
-    assert copy == {TEST_FILE: "new\n", "spec/orbit.toml": "[bug-regression]\n"}
-
-
 def test_a_later_proof_lies_over_an_earlier_one() -> None:
     proofs = (stored({TEST_FILE: "first\n"}, 1), stored({TEST_FILE: "second\n"}, 2))
 
-    assert build_spec_copy({}, proofs) == {TEST_FILE: "second\n"}
+    assert collect_carried_files(proofs) == {TEST_FILE: "second\n"}
 
 
-def test_without_proofs_the_copy_is_the_bases() -> None:
-    assert build_spec_copy({TEST_FILE: "old\n"}, ()) == {TEST_FILE: "old\n"}
+def test_each_proofs_files_are_carried() -> None:
+    proofs = (stored({TEST_FILE: "a\n"}, 1), stored({"spec/lint/flag.py": "b\n"}, 2))
+
+    assert collect_carried_files(proofs) == {TEST_FILE: "a\n", "spec/lint/flag.py": "b\n"}
+
+
+def test_the_base_keeps_its_files_in_the_folder_but_those_a_proof_carries() -> None:
+    kept = TrackedFile("spec/orbit.toml", "file", b"[bug-regression]\n")
+    base = (
+        TrackedFile(TEST_FILE, "symlink", b"elsewhere"),
+        kept,
+        TrackedFile("src/app.py", "file", b"x\n"),
+    )
+
+    assert find_base_files("spec", base, {TEST_FILE: "new\n"}) == (kept,)
+
+
+def test_only_the_carried_files_in_the_folder_are_kept() -> None:
+    files = {TEST_FILE: "a\n", "src/app.py": "b\n"}
+
+    assert find_carried_files("spec", files) == {TEST_FILE: "a\n"}
+
+
+def test_a_path_inside_the_folder_is_named_from_inside_it() -> None:
+    assert find_inner_path("spec", TEST_FILE) == "bug-regression/test_parse.py"
 
 
 @pytest.mark.parametrize(

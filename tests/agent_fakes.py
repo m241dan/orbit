@@ -146,6 +146,7 @@ from orbit.agent.domain.runtimes import (
     starting_with,
 )
 from orbit.agent.domain.sessions import SessionRecord, Unreadable
+from orbit.agent.domain.spec_folder import TrackedFile
 from orbit.agent.domain.storage import StorageSettings
 from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.agent.domain.stray_processes import ProcessIdentity
@@ -1280,6 +1281,7 @@ class FakeTree:
         self.asked_shown: list[tuple[str, ...]] = []
         self.tracked: dict[str, list[str]] = {}
         self.asked_found: list[tuple[str, frozenset[str]]] = []
+        self.asked_under: list[tuple[str, frozenset[str]]] = []
         self.files: dict[tuple[str, str], str] = {}
         self.asked_read: list[tuple[str, tuple[str, ...]]] = []
         self.landed: list[tuple[str, str]] = []
@@ -1394,8 +1396,16 @@ class FakeTree:
         whole = self._read(commit, paths, "read_files")
         return {path: text.strip() for path, text in whole.items()}
 
-    async def read_whole_files(self, commit: str, paths: Sequence[str]) -> dict[str, str]:
-        return self._read(commit, paths, "read_whole_files")
+    async def list_tracked_under(self, commit: str, folders: Collection[str]) -> list[str]:
+        self.asked_under.append((commit, frozenset(folders)))
+        self._fail("list_tracked_under")
+        tracked = self.tracked.get(commit, self.tracked.get(self.base, []))
+        return [path for path in tracked if path.split("/")[0] in folders and "/" in path]
+
+    async def read_tracked_under(self, commit: str, folder: str) -> list[TrackedFile]:
+        listed = await self.list_tracked_under(commit, (folder,))
+        whole = self._read(commit, listed, "read_tracked_under")
+        return [TrackedFile(path, "file", text.encode()) for path, text in whole.items()]
 
     def _read(self, commit: str, paths: Sequence[str], method: str) -> dict[str, str]:
         self.asked_read.append((commit, tuple(paths)))

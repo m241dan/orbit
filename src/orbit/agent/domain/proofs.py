@@ -55,6 +55,10 @@ CARRIED_PROOFS_HEADING = (
 )
 
 
+def find_spec_candidates(configured: str | None = None) -> tuple[str, ...]:
+    return (SPEC_FOLDER, FALLBACK_SPEC_FOLDER) if configured is None else (configured,)
+
+
 def find_spec_folder(tracked: Collection[str], configured: str | None = None) -> str:
     if configured is not None:
         return configured

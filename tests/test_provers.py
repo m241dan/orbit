@@ -755,9 +755,6 @@ class TrackingTree(LandingTree):
     async def tracked_files(self, commit: str) -> list[str]:
         return self.listed
 
-    async def read_whole_files(self, commit: str, paths: Sequence[str]) -> dict[str, str]:
-        return {path: f"{path}\n" for path in paths}
-
 
 def attach_test(files: Sequence[str] = (TEST_FILE,), finding: str = "F1") -> dict[str, Any]:
     return {"finding": finding, "kind": "test", "files": list(files), "command": list(PYTEST)}

@@ -12,6 +12,7 @@ import pytest
 from orbit.agent.application.ports import TreeFailed
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.commits import Commit, commit_message, has_commit_of_any
+from orbit.agent.domain.spec_folder import TrackedFile
 from orbit.agent.external import git_tree
 from orbit.agent.external.clone_loss import clone_loss
 from orbit.agent.external.git import GitResult, GitUnavailable
@@ -751,6 +752,66 @@ async def test_tracked_files_are_the_whole_trees_from_a_subdirectory(repo: Path)
     commit_file(repo, "src/c.py", "three\n", "Add C")
     tree = GitCoderTree(str(repo / "src"))
     assert sorted(await tree.tracked_files("HEAD")) == ["a.txt", "src/c.py"]
+
+
+async def test_listing_under_folders_lists_only_what_they_hold(repo: Path) -> None:
+    for folder in ("spec/lint", "orbit-spec", "specs", "src/spec", "[s]pec"):
+        (repo / folder).mkdir(parents=True)
+        commit_file(repo, f"{folder}/a.py", "x\n", f"Add {folder}")
+    tree = GitCoderTree(str(repo / "src"))
+
+    listed = await tree.list_tracked_under("HEAD", ("spec", "orbit-spec", "s*"))
+
+    assert sorted(listed) == ["orbit-spec/a.py", "spec/lint/a.py"]
+
+
+async def test_listing_under_no_folder_that_is_a_path_inside_the_tree_lists_nothing(
+    repo: Path,
+) -> None:
+    commit_file(repo, "b.txt", "two\n", "Add B")
+    tree = GitCoderTree(str(repo))
+
+    assert await tree.list_tracked_under("HEAD", ("", "..", "/etc")) == []
+
+
+async def test_reading_under_a_folder_gives_bytes_with_executables_and_symlinks(
+    repo: Path,
+) -> None:
+    (repo / "spec").mkdir()
+    (repo / "spec" / "image.png").write_bytes(b"\x89PNG\xff\xfe")
+    (repo / "spec" / "run.sh").write_text("echo ran\n")
+    (repo / "spec" / "run.sh").chmod(0o755)
+    (repo / "spec" / "linked").symlink_to("image.png")
+    git(repo, "add", "spec")
+    git(repo, "commit", "-q", "-m", "Add the spec folder")
+    tree = GitCoderTree(str(repo))
+
+    read = await tree.read_tracked_under("HEAD", "spec")
+
+    assert read == [
+        TrackedFile("spec/image.png", "file", b"\x89PNG\xff\xfe"),
+        TrackedFile("spec/linked", "symlink", b"image.png"),
+        TrackedFile("spec/run.sh", "executable", b"echo ran\n"),
+    ]
+
+
+async def test_reading_under_a_folder_leaves_out_a_submodule(repo: Path) -> None:
+    (repo / "spec").mkdir()
+    commit_file(repo, "spec/orbit.toml", "[lint]\n", "Add the spec folder")
+    commit = git(repo, "rev-parse", "HEAD")
+    git(repo, "update-index", "--add", "--cacheinfo", f"160000,{commit},spec/vendored")
+    git(repo, "commit", "-q", "-m", "Add a submodule")
+    tree = GitCoderTree(str(repo))
+
+    read = await tree.read_tracked_under("HEAD", "spec")
+
+    assert read == [TrackedFile("spec/orbit.toml", "file", b"[lint]\n")]
+
+
+async def test_reading_under_a_folder_at_an_unknown_commit_fails(repo: Path) -> None:
+    tree = GitCoderTree(str(repo))
+    with pytest.raises(TreeFailed, match="git ls-tree failed"):
+        await tree.read_tracked_under("0" * 40, "spec")
 
 
 async def test_tracked_files_at_an_unknown_commit_fails(repo: Path) -> None:

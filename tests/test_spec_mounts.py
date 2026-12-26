@@ -8,6 +8,7 @@ from orbit.agent.domain.containers import BindMount, ContainerSpec
 from orbit.agent.domain.merge_holds import Hold
 from orbit.agent.domain.mounts import SpecMount
 from orbit.agent.domain.proofs import Proof
+from orbit.agent.domain.spec_folder import TrackedFile
 from orbit.agent.domain.turn_specs import ROLE_LABEL
 from orbit.agent.domain.verification import StepFailed, StepOutcome, VerificationStep
 from orbit.protocol import CODER, ActivateSession, RunTasks, TaskSpec, TaskState, TurnEndReason
@@ -99,6 +100,12 @@ def move_base_on_rebase(tree: FakeTree) -> None:
     tree.files[MOVED, NEW_TEST] = "def test_new():\n    assert new()\n"
 
 
+def find_moved_base(tree: FakeTree) -> tuple[TrackedFile, ...]:
+    return tuple(
+        TrackedFile(path, "file", tree.files[MOVED, path].encode()) for path in (MARKER, NEW_TEST)
+    )
+
+
 class Fix:
     def __init__(self, steps: PlacedSteps, fallback_fixes: int = 3) -> None:
         self.fallback_fixes = fallback_fixes
@@ -162,14 +169,7 @@ async def test_a_recheck_after_a_rebase_reads_the_new_bases_spec_folder_and_the_
         (SPEC_BIND.source, SpecMount("spec", PROOF.files)),
         (
             RECHECK_COPY,
-            SpecMount(
-                "spec",
-                {
-                    MARKER: fix.tree.files[MOVED, MARKER],
-                    NEW_TEST: fix.tree.files[MOVED, NEW_TEST],
-                    **PROOF.files,
-                },
-            ),
+            SpecMount("spec", PROOF.files, find_moved_base(fix.tree)),
         ),
     ]
     _, recheck = step_specs(fix.runtime)
@@ -227,14 +227,7 @@ async def test_held_back_work_carrying_a_proof_rechecks_against_a_copy_of_the_ne
 
     assert written[-1] == (
         RECHECK_COPY,
-        SpecMount(
-            "spec",
-            {
-                MARKER: tree.files[MOVED, MARKER],
-                NEW_TEST: tree.files[MOVED, NEW_TEST],
-                **PROOF.files,
-            },
-        ),
+        SpecMount("spec", PROOF.files, find_moved_base(tree)),
     )
     assert [spec for spec in step_specs(fix.runtime) if RECHECK_BIND in spec.binds]
     assert RECHECK_COPY in fix.checkouts.dropped

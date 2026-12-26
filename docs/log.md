@@ -2,6 +2,7 @@
 
 ## 2026-12-26
 
+- Orbit's copy of the spec folder now matches the base: `CoderTree.read_tracked_under` reads the folder's files at the commit as bytes with their kind (`TrackedFile`, in `orbit.agent.domain.spec_folder`: file, executable or symlink), leaving out a submodule, which no longer fails every run, and `SpecCopyFiles` writes them byte for byte, an executable with the new `EXECUTABLE_FILE` mode (`0o755`) and a symlink as a symlink, before the carried proofs' text, which lies over base files of the same paths (`find_base_files`); a path passing through a symlink in the copy fails it. The folder is found from a path-limited listing of the candidate folders (`find_spec_candidates`: `spec` and `orbit-spec`, or the configured one; `CoderTree.list_tracked_under`) rather than of the whole tree; `CoderTree.read_whole_files` and `build_spec_copy` are gone (plan [Proven findings](plans/00106-feature-proven-findings.md); [A run's mounts](habitats/mounts.md), [Finding proofs](reviews/proofs.md#orbits-copy), [Secret files](development/secret-files.md)).
 - The recheck after a rebase now binds a copy of Orbit's spec folder built afresh from the base the
   work was rebased onto, with the proofs the landed tasks carry, in place of the run's copy of the
   base it started at, and drops it when the recheck ends; held-back work and paired sides, which

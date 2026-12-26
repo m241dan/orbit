@@ -27,7 +27,8 @@ it as well as the backend:
 The same module names the modes orbit gives what it keeps for its user alone, once, for every
 adapter and telemetry: `PRIVATE_FILE` (`0o600`) for a file and `PRIVATE_DIRECTORY` (`0o700`) for
 a directory, and `READABLE_FILE` (`0o644`) for a file anyone may read but only its owner write,
-such as a certificate or the runner's registries drop-in. Beside them are the modes that leave the
+such as a certificate or the runner's registries drop-in, and `EXECUTABLE_FILE` (`0o755`) for one
+anyone may also run, such as a tracked executable in Orbit's copy of the spec folder. Beside them are the modes that leave the
 rest to the umask: `SHARED_FILE`
 (`0o666`) and `SHARED_DIRECTORY` (`0o777`). `whole_files.choose_creation_mode` says which a
 temporary file is created with: owner-only when a mode will be `fchmod`-ed onto it, so no one else

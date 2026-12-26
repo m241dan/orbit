@@ -103,7 +103,8 @@ puts tests in `bug-regression/` and rules in `lint/`.
 Every run with a writable checkout, but for the `prover`'s and the `experimenter`'s throwaway
 copies, gets Orbit's copy of the spec folder mounted read-only over the folder in its checkout,
 when the commit it starts from has the folder or its task carries proofs: the base's files under
-the folder (`is_spec_path`), with each carried proof's files over them (`build_spec_copy`). Its
+the folder (`is_spec_path`), copied as git tracks them, bytes, executables and symlinks alike,
+with each carried proof's files over them (`collect_carried_files`, `find_base_files`). Its
 check containers bind it too, so verification and `run_check` run the proofs and the folder's
 files as Orbit keeps them, whatever the agent left in its checkout; the recheck after a rebase
 binds a copy built the same way from the base the work was rebased onto.

@@ -6,10 +6,15 @@ from pathlib import Path
 
 from orbit.agent.application.ports import SpecCopyFailed, TreeFailed
 from orbit.agent.domain.mounts import SpecMount
-from orbit.agent.domain.spec_folder import find_folder_files, find_spec_exclude
+from orbit.agent.domain.spec_folder import (
+    TrackedFile,
+    find_folder_files,
+    find_inner_path,
+    find_spec_exclude,
+)
 from orbit.agent.external.checkout_tree import ignore_in
-from orbit.agent.external.whole_files import create_whole
-from orbit.protocol.privacy import PRIVATE_DIRECTORY
+from orbit.agent.external.whole_files import create_whole, create_whole_bytes
+from orbit.protocol.privacy import EXECUTABLE_FILE, PRIVATE_DIRECTORY, READABLE_FILE
 from orbit.wording import word_os_error
 
 
@@ -26,19 +31,39 @@ class SpecCopyFiles:
 
 def _write(directory: Path, spec: SpecMount) -> None:
     try:
+        for tracked in spec.base:
+            _write_tracked(directory, find_inner_path(spec.folder, tracked.path), tracked)
         for path, text in find_folder_files(spec.folder, spec.files).items():
-            _write_file(directory, path, text)
+            create_whole(_make_parent(directory, path), text)
     except OSError as error:
         message = f"Couldn't write the copy of {spec.folder} in {directory}: {word_os_error(error)}"
         raise SpecCopyFailed(message) from error
 
 
-def _write_file(directory: Path, path: str, text: str) -> None:
+def _write_tracked(directory: Path, path: str, tracked: TrackedFile) -> None:
+    target = _make_parent(directory, path)
+    if tracked.kind == "symlink":
+        target.symlink_to(os.fsdecode(tracked.data))
+        return
+    mode = EXECUTABLE_FILE if tracked.kind == "executable" else READABLE_FILE
+    create_whole_bytes(target, tracked.data, mode)
+
+
+def _make_parent(directory: Path, path: str) -> Path:
     target = Path(os.path.normpath(directory / path))
     if not target.is_relative_to(directory) or target == directory:
         raise OSError(errno.EXDEV, f"{path!r} would leave the copy's directory")
+    linked = next(
+        (parent for parent in _find_parents(directory, target) if parent.is_symlink()), None
+    )
+    if linked is not None:
+        raise OSError(errno.ELOOP, f"{path!r} would pass through the symlink {linked.name!r}")
     target.parent.mkdir(mode=PRIVATE_DIRECTORY, parents=True, exist_ok=True)
-    create_whole(target, text)
+    return target
+
+
+def _find_parents(directory: Path, target: Path) -> list[Path]:
+    return [parent for parent in target.parents if parent.is_relative_to(directory)][:-1]
 
 
 def _seat(checkout: Path, folder: str) -> None:

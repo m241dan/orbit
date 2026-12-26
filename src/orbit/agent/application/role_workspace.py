@@ -16,9 +16,9 @@ from orbit.agent.domain.mounts import (
     is_spec_mounted,
 )
 from orbit.agent.domain.pairs import Contract
-from orbit.agent.domain.proofs import StoredProof, find_spec_folder
+from orbit.agent.domain.proofs import StoredProof, find_spec_candidates, find_spec_folder
 from orbit.agent.domain.roles import Workspace
-from orbit.agent.domain.spec_folder import build_spec_copy, is_spec_path
+from orbit.agent.domain.spec_folder import collect_carried_files, is_spec_path
 from orbit.protocol.habitats import NOT_A_REPOSITORY, word_work_refusal
 
 LANDED_WORKSPACE: Workspace = "worktree"
@@ -95,11 +95,11 @@ async def _read_handed(
 async def _read_spec_copy(
     tree: CoderTree, configured: str | None, commit: str, task: RunTask
 ) -> SpecCopy:
-    tracked = await tree.tracked_files(commit)
-    folder = find_spec_folder(tracked, configured)
-    paths = [path for path in tracked if is_spec_path(path, folder)]
-    base = await tree.read_whole_files(commit, paths) if paths else {}
-    return SpecCopy(task.role, folder, build_spec_copy(base, task.proofs))
+    listed = await tree.list_tracked_under(commit, find_spec_candidates(configured))
+    folder = find_spec_folder(listed, configured)
+    has_base = any(is_spec_path(path, folder) for path in listed)
+    base = await tree.read_tracked_under(commit, folder) if has_base else ()
+    return SpecCopy(task.role, folder, collect_carried_files(task.proofs), tuple(base))
 
 
 def _find_run_home(desk: AgentDesk) -> tuple[RunMounts, MountSite]:

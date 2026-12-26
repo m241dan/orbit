@@ -41,9 +41,13 @@ with a writable checkout (`worktree` or `copy`, `is_spec_mounted`), but for the 
 the `experimenter`'s, whose throwaway copies stay writable, also mounts Orbit's copy of the
 project's [spec folder](../reviews/proofs.md#the-spec-folder) (`SpecMount`), read-only over
 `<checkout>/<folder>`, when the commit its checkout is made at has the folder or its task
-carries proofs: the base's files under the folder, read whole with `read_whole_files`, with each
-carried proof's files over them (`build_spec_copy`, in `orbit.agent.domain.spec_folder`). The
-place reads them only for such a run, as `place_for` and `enter_review_place` are told the
+carries proofs: the base's files under the folder as git tracks them, read with
+`read_tracked_under` as bytes with their kind (`TrackedFile`: a file, an executable or a
+symlink; a submodule under the folder is left out), with each carried proof's files over those
+of the same paths (`collect_carried_files`, `find_base_files`, in
+`orbit.agent.domain.spec_folder`). The folder is found from a listing of the candidate folders
+alone, `spec` and `orbit-spec`, or the configured one (`find_spec_candidates`,
+`list_tracked_under`), never of the whole tree. The place reads them only for such a run, as `place_for` and `enter_review_place` are told the
 run's task (`RunTask`: its role, its pair's contract and the proofs it carries). A project with
 no spec folder, and a task with no proofs, mount nothing more; a read-only checkout never mounts
 the copy. Each turn's
@@ -102,8 +106,10 @@ folder for the workspace, role and runtime, the paths `choose_conversation_binds
 - Orbit's copy of the spec folder is written to a fresh directory of its own among the
   workspace's checkouts, made with `Checkouts.make_workroom` and named and numbered as a run's
   checkout is, `spec-copy-3`, by `SpecCopyFiles` (in `orbit.agent.external.spec_copy_files`), each
-  file at its path inside the folder; a path that would leave the directory fails the run with
-  `SpecCopyFailed`. It's dropped with the run, as a workroom is. Then the checkout gets the
+  file at its path inside the folder: the base's byte for byte, an executable with mode
+  `EXECUTABLE_FILE`, another file `READABLE_FILE` and a symlink as a symlink, then the proofs'
+  text; a path that would leave the directory, or pass through a symlink in it, fails the run
+  with `SpecCopyFailed`. It's dropped with the run, as a workroom is. Then the checkout gets the
   folder for the copy to sit on: when it has none, an empty one is made and `/<folder>/` is added
   to that checkout's `.git/info/exclude`, so git there ignores what the copy shows; a folder that
   is a symlink or a file fails the run with `SpecCopyFailed`. The copy is bound read-only at

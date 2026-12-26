@@ -36,6 +36,7 @@ from orbit.agent.domain.roles import Role
 from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.runtimes import Capabilities, Failure
 from orbit.agent.domain.sessions import SessionRecord, Unreadable
+from orbit.agent.domain.spec_folder import TrackedFile
 from orbit.agent.domain.storage_halt import StorageErrorKind
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.domain.task_rows import TaskRows
@@ -647,7 +648,8 @@ class SpecCopies(Protocol):
 
     async def write(self, directory: str, spec: SpecMount) -> None:
         """Write ``spec``'s files into the empty ``directory``, each by its path inside the
-        folder, none leaving it."""
+        folder, none leaving it nor passing through a symlink: the base's as git tracks them, as
+        bytes, executables and symlinks, then the carried proofs' text."""
         ...
 
     async def seat(self, checkout: str, folder: str) -> None:
@@ -870,9 +872,15 @@ class CoderTree(Protocol):
         can't read them."""
         ...
 
-    async def read_whole_files(self, commit: str, paths: Sequence[str]) -> Mapping[str, str]:
-        """The text of each file at ``paths`` as ``commit`` has it, whole, read as
-        :meth:`read_files` reads them."""
+    async def list_tracked_under(self, commit: str, folders: Collection[str]) -> list[str]:
+        """The paths of everything git tracks under ``folders``, each a folder at the top of the
+        tree taken literally, at ``commit``; nothing outside them is listed."""
+        ...
+
+    async def read_tracked_under(self, commit: str, folder: str) -> list[TrackedFile]:
+        """Every file git tracks under ``folder`` at the top of the tree at ``commit``, as bytes
+        with its kind, read in one go; a submodule under it is left out. Raises
+        :class:`TreeFailed` when git can't list or read them."""
         ...
 
     async def copy(self, commit: str) -> str:

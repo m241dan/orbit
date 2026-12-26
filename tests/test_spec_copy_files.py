@@ -1,13 +1,19 @@
+import os
+import stat
 from pathlib import Path
 
 import pytest
 
 from orbit.agent.application.ports import SpecCopyFailed
 from orbit.agent.domain.mounts import SpecMount
+from orbit.agent.domain.spec_folder import TrackedFile
 from orbit.agent.external.spec_copy_files import SpecCopyFiles
+from orbit.protocol.privacy import EXECUTABLE_FILE, READABLE_FILE
 from tests.git_repo import git
 
 pytestmark = pytest.mark.usefixtures("git_identity")
+
+BINARY = b"\x89PNG\r\n\x1a\n\xff\xfe\x00"
 
 
 async def test_a_copys_files_are_written_by_their_paths_inside_the_folder(tmp_path: Path) -> None:
@@ -17,6 +23,40 @@ async def test_a_copys_files_are_written_by_their_paths_inside_the_folder(tmp_pa
 
     assert (tmp_path / "lint" / "flag.py").read_text() == "x = []\n"
     assert (tmp_path / "orbit.toml").read_text() == "[lint]\n"
+
+
+async def test_the_bases_files_are_written_as_git_tracks_them_beside_the_proofs(
+    tmp_path: Path,
+) -> None:
+    base = (
+        TrackedFile("spec/fixtures/image.png", "file", BINARY),
+        TrackedFile("spec/run.sh", "executable", b"echo ran\n"),
+        TrackedFile("spec/linked.png", "symlink", b"fixtures/image.png"),
+    )
+    spec = SpecMount("spec", {"spec/lint/flag.py": "x = []\n"}, base)
+
+    await SpecCopyFiles().write(str(tmp_path), spec)
+
+    assert (tmp_path / "fixtures" / "image.png").read_bytes() == BINARY
+    assert stat.S_IMODE((tmp_path / "fixtures" / "image.png").stat().st_mode) == READABLE_FILE
+    assert stat.S_IMODE((tmp_path / "run.sh").stat().st_mode) == EXECUTABLE_FILE
+    assert os.readlink(tmp_path / "linked.png") == "fixtures/image.png"
+    assert (tmp_path / "lint" / "flag.py").read_text() == "x = []\n"
+
+
+@pytest.mark.parametrize(
+    "path", ["spec/linked/x.py", "spec/linked/deeper/x.py"], ids=["in", "below"]
+)
+async def test_a_file_that_would_pass_through_a_symlink_fails_the_copy(
+    tmp_path: Path, path: str
+) -> None:
+    copy, outside = tmp_path / "copy", tmp_path / "outside"
+    copy.mkdir()
+    outside.mkdir()
+    base = (TrackedFile("spec/linked", "symlink", str(outside).encode()),)
+    with pytest.raises(SpecCopyFailed, match="would pass through the symlink 'linked'"):
+        await SpecCopyFiles().write(str(copy), SpecMount("spec", {path: "x\n"}, base))
+    assert list(outside.iterdir()) == []
 
 
 @pytest.mark.parametrize("path", ["spec/../../escape.py", "spec/."])
