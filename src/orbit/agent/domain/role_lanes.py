@@ -4,6 +4,7 @@ from orbit.agent.domain.roles import Role
 from orbit.protocol import (
     KNOWLEDGE_REVIEWERS,
     LENS_REVIEWERS,
+    PROVER,
     REVIEW_ROLES,
     REVIEWER,
     SUPER_LENS_REVIEWERS,
@@ -12,6 +13,7 @@ from orbit.protocol import (
 from orbit.wording import join_in_words
 
 _REVIEW_LANE_ORDER = (REVIEWER, *LENS_REVIEWERS, *SUPER_LENS_REVIEWERS, *KNOWLEDGE_REVIEWERS)
+_REVIEW_LANE_FOLLOWERS = frozenset({PROVER})
 
 
 def lane_clashes(roles: Mapping[str, Role]) -> list[str]:
@@ -37,11 +39,20 @@ def worktree_lane_clashes(roles: Mapping[str, Role]) -> list[str]:
     return _lanes_apart('the enabled roles with workspace = "worktree"', worktree)
 
 
+def find_lane_reviewers(roles: Mapping[str, Role]) -> frozenset[str]:
+    return frozenset(
+        name
+        for name, role in roles.items()
+        if role.enabled and name in REVIEW_ROLES - _REVIEW_LANE_FOLLOWERS
+    )
+
+
 def review_lane_clashes(roles: Mapping[str, Role]) -> list[str]:
-    reviewers = {
-        name: role for name, role in roles.items() if role.enabled and name in REVIEW_ROLES
-    }
-    return _lanes_apart("the enabled review roles", reviewers)
+    reviewers = find_lane_reviewers(roles)
+    return _lanes_apart(
+        "the enabled review roles",
+        {name: role for name, role in roles.items() if name in reviewers},
+    )
 
 
 def _lanes_apart(who: str, roles: Mapping[str, Role]) -> list[str]:
@@ -120,8 +131,14 @@ def task_lanes(roles: Mapping[str, Role]) -> dict[str, frozenset[str]]:
     lanes: dict[str, set[str]] = {}
     for name, role in roles.items():
         if role.enabled and not role.conversation:
-            lanes.setdefault(role.lane, set()).add(name)
+            lanes.setdefault(_find_task_lane(roles, name), set()).add(name)
     return {lane: frozenset(names) for lane, names in lanes.items()}
+
+
+def _find_task_lane(roles: Mapping[str, Role], name: str) -> str:
+    if name in _REVIEW_LANE_FOLLOWERS and find_lane_reviewers(roles):
+        return review_lane(roles)
+    return roles[name].lane
 
 
 def conversational_roles(roles: Mapping[str, Role]) -> tuple[str, ...]:
@@ -133,7 +150,6 @@ def merging_lane(roles: Mapping[str, Role]) -> str:
 
 
 def review_lane(roles: Mapping[str, Role]) -> str:
-    enabled = (
-        roles[name].lane for name in _REVIEW_LANE_ORDER if name in roles and roles[name].enabled
-    )
+    reviewers = find_lane_reviewers(roles)
+    enabled = (roles[name].lane for name in _REVIEW_LANE_ORDER if name in reviewers)
     return next(enabled, roles[REVIEWER].lane)

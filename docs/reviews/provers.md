@@ -50,7 +50,8 @@ provers.
 ## The role
 
 The `prover` (see [Roles](../configuration/roles.md)) is a review role: its tasks run in the
-`review` lane, beside the lens reviewers, and a prover task booked as a review runs at the commit
+review lane, beside the lens reviewers, whichever lane that is and whatever the prover's own
+`lane` says (see [Lanes](../configuration/lanes.md#the-review-lane)), and a prover task booked as a review runs at the commit
 the review reviewed (see [Reviews orbit queued](booked-reviews.md#the-review-lane)). Its
 `workspace` is `copy`, so it works in a throwaway writable copy of the repository at that commit,
 dropped when its run ends, and never touches the coder's checkout. It has shell tools and the web,

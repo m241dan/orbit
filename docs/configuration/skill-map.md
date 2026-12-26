@@ -17,7 +17,7 @@ agents get the skill, then a line saying what each value means. A role's cell is
 `skills` names the skill, and otherwise `mapped` when the `[[skills]]` entries use it, as every
 agent gets the entries' skills after its role's and its task's. Otherwise the conversational
 roles, which have no task, never get it, `—`; the review roles (`REVIEW_ROLES`: the `reviewer`,
-the lens reviewers, the super-review lenses and the knowledge reviewers) get it from the reviewed
+the lens reviewers, the super-review lenses, the knowledge reviewers and the `prover`) get it from the reviewed
 task's list, `reviewed task`, and every other role, your own task roles included,
 from its task's list, `task`. With `use = ["python", "application"]`:
 

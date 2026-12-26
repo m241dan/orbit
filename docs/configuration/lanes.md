@@ -46,6 +46,12 @@ disabled one can be in any lane. With the `reviewer` disabled, reviews run in th
 review role's lane: the per-commit lens reviewers first, then the super review's, then the
 knowledge reviewers.
 
+The `prover` is a review role too, but it follows the review lane rather than leading it: it
+isn't counted by the one-lane rule, so a config moving the other review roles to another lane and
+leaving the prover on `review` is valid, and it doesn't choose the review lane. Its tasks run in
+the review lane, whatever its own `lane` says; only while no other review role is enabled, when
+there's no review lane, do they run in its own lane.
+
 ## Lanes and other roles
 
 There's one worktree, so every enabled role with `workspace = "worktree"` must share one lane, and

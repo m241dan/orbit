@@ -555,7 +555,7 @@ def test_worktree_roles_sharing_a_lane_other_than_work_load() -> None:
 
 LENSES = list(LENS_REVIEWERS)
 
-SUPERS = [*SUPER_LENS_REVIEWERS, *KNOWLEDGE_REVIEWERS, PROVER]
+SUPERS = [*SUPER_LENS_REVIEWERS, *KNOWLEDGE_REVIEWERS]
 
 BUT_DRIFT = ["reviewer", *LENSES, *SUPERS[:1], *SUPERS[2:]]
 

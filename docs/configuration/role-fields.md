@@ -26,7 +26,8 @@ suggestions:
   [Roles](roles.md)).
 - `tools`: what its agents may use, a `[roles.<name>.tools]` table (see
   [What a role's agents may use](../runtimes/role-tools.md)).
-- `lane`: the lane that runs the role's agents (see [Lanes](lanes.md)).
+- `lane`: the lane that runs the role's agents, but for the `prover`'s, which run in the review lane
+  (see [Lanes](lanes.md)).
 - `workspace`: where its agent works, in whichever lane runs it (see
   [Where a role works](role-workspaces.md)).
 - `conversation`: whether you talk to it, as you do the planner, rather than it taking tasks (see

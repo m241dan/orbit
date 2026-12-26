@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from typing import Any
 
 import pytest
@@ -5,6 +6,7 @@ import pytest
 from orbit.agent.domain.role_lanes import (
     consult_clashes,
     conversational_roles,
+    find_lane_reviewers,
     lane_clashes,
     merging_lane,
     review_lane,
@@ -37,7 +39,6 @@ BUT_DRIFT = [
     "style-reviewer",
     "scaling-reviewer",
     *KNOWLEDGE_REVIEWERS,
-    PROVER,
 ]
 REVIEW_LANE = ["reviewer", *LENSES, *SUPERS, PROVER, LESSONS_WRITER]
 
@@ -102,7 +103,7 @@ def test_the_enabled_review_roles_apart_are_a_clash_naming_them_by_lane() -> Non
 
 
 def test_a_lens_reviewer_apart_from_the_other_review_roles_is_a_clash() -> None:
-    others = ["reviewer", *(n for n in LENSES if n != "tests-reviewer"), *SUPERS, PROVER]
+    others = ["reviewer", *(n for n in LENSES if n != "tests-reviewer"), *SUPERS]
     assert review_lane_clashes(with_roles({"tests-reviewer": {"lane": "audit"}})) == [
         "the enabled review roles must share one lane, but lane 'review' has"
         f" {join_in_words(others)}"
@@ -124,7 +125,7 @@ def test_the_clashes_across_roles_come_lane_worktree_review_then_consult() -> No
     roles = {**changed, "helper": HELPER.model_copy(update={"lane": "setup"})}
     assert role_clashes(roles) == [
         "the conversational role 'planner' can't share its lane 'review' with the task roles"
-        f" {[*BUT_DRIFT, LESSONS_WRITER]}",
+        f" {[*BUT_DRIFT, PROVER, LESSONS_WRITER]}",
         'the enabled roles with workspace = "worktree" must share one lane, but'
         " lane 'work' has coder and overview-writer and lane 'setup' has helper",
         "the enabled review roles must share one lane, but"
@@ -203,6 +204,58 @@ def test_the_review_lane_is_the_reviewers_else_the_lenses_else_the_super_lenses(
     reviewer: dict[str, Any], lenses: dict[str, Any], supers: dict[str, Any], lane: str
 ) -> None:
     assert review_lane(with_review_roles(reviewer, lenses, supers)) == lane
+
+
+LEADERS = frozenset({"reviewer", *LENSES, *SUPERS})
+
+
+def update_all(names: Iterable[str], fields: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    return {name: fields for name in names}
+
+
+@pytest.mark.parametrize(
+    ("updates", "reviewers"),
+    [
+        ({}, LEADERS),
+        ({PROVER: {"enabled": False}}, LEADERS),
+        ({PROVER: {"lane": "proofs"}}, LEADERS),
+        ({"reviewer": {"enabled": False}}, LEADERS - {"reviewer"}),
+        (update_all(LEADERS, {"enabled": False}), frozenset()),
+        ({**update_all(LEADERS, {"enabled": False}), PROVER: {"enabled": False}}, frozenset()),
+    ],
+)
+def test_the_lane_reviewers_are_the_enabled_review_roles_but_the_prover(
+    updates: dict[str, dict[str, Any]], reviewers: frozenset[str]
+) -> None:
+    assert find_lane_reviewers(with_roles(updates)) == reviewers
+
+
+def with_leaders_in(lane: str, prover: dict[str, Any]) -> dict[str, Role]:
+    return with_roles({**update_all(LEADERS, {"lane": lane}), PROVER: prover})
+
+
+def test_the_review_roles_moved_to_another_lane_without_the_prover_are_no_clash() -> None:
+    roles = with_leaders_in("lenses", {})
+    assert (role_clashes(roles), review_lane(roles)) == ([], "lenses")
+
+
+def test_a_prover_on_a_lane_of_its_own_runs_in_the_review_lane() -> None:
+    roles = with_leaders_in("lenses", {"lane": "proofs"})
+    lanes = task_lanes(roles)
+    assert (PROVER in lanes["lenses"], "proofs" in lanes) == (True, False)
+
+
+def test_a_prover_with_no_lane_reviewers_keeps_its_own_lane() -> None:
+    roles = with_roles({**update_all(LEADERS, {"enabled": False}), PROVER: {"lane": "proofs"}})
+    assert task_lanes(roles)["proofs"] == frozenset({PROVER})
+
+
+def test_the_reviewer_and_lenses_split_across_two_lanes_are_still_a_clash() -> None:
+    roles = with_roles({"reviewer": {"lane": "audit"}, **update_all(LENSES, {"lane": "scan"})})
+    assert review_lane_clashes(roles) == [
+        "the enabled review roles must share one lane, but lane 'audit' has reviewer,"
+        f" lane 'scan' has {join_in_words(LENSES)} and lane 'review' has {join_in_words(SUPERS)}"
+    ]
 
 
 def consulting_roles(target: str, **coder: object) -> dict[str, Role]:

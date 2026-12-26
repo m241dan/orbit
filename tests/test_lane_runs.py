@@ -428,6 +428,16 @@ async def test_with_the_reviewer_disabled_super_reviews_run_in_the_super_lenses_
     assert [e for e in events if isinstance(e, ReviewStatus)][-1].open_batches == 0
 
 
+async def test_a_prover_left_on_its_lane_runs_in_the_lane_the_reviewers_moved_to() -> None:
+    roles = with_review_roles({"lane": "audit"}, {"lane": "audit"})
+    moved = {**roles, PROVER: ROLES[PROVER]}
+    session, _, _ = session_for(roles=moved, tree=FakeTree(), review=True)
+    lane = lane_of(session)
+    held = [runner.lane for runner in session._runners if PROVER in runner.roles]
+    await session.close()
+    assert (lane.runner.lane, PROVER in lane.roles, held) == ("audit", True, [])
+
+
 WITH_AUDITOR = {**ROLES, "auditor": SECURITY.model_copy(update={"lane": "review"})}
 
 AUDIT = TaskSpec(prompt="Audit it.", role="auditor")

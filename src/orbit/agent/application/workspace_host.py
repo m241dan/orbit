@@ -147,7 +147,12 @@ from orbit.agent.domain.pair_proposals import (
 from orbit.agent.domain.pairs import Contract
 from orbit.agent.domain.refusals import STOPPING, Refused
 from orbit.agent.domain.reviews import ReviewPlanner
-from orbit.agent.domain.role_lanes import merging_lane, review_lane, task_lanes
+from orbit.agent.domain.role_lanes import (
+    find_lane_reviewers,
+    merging_lane,
+    review_lane,
+    task_lanes,
+)
 from orbit.agent.domain.roles import Role, disabled_roles, enabled_roles
 from orbit.agent.domain.run_images import DetectionPhase, WorkspaceKind, find_work_refusal
 from orbit.agent.domain.run_proxy import word_gateway_failure
@@ -170,8 +175,6 @@ from orbit.protocol import (
     INTERNAL,
     INVALID,
     PLANNER,
-    PROVER,
-    REVIEW_ROLES,
     ActivateSession,
     Attach,
     ConfirmHabitat,
@@ -1364,8 +1367,7 @@ class WorkspaceHost:
         if not desk.agents.review or desk.agents.tree is None:
             return None
         roles = desk.agents.roles
-        reviewers = REVIEW_ROLES - {PROVER} - disabled_roles(roles)
-        if not reviewers or review_lane(roles) == merging_lane(roles):
+        if not find_lane_reviewers(roles) or review_lane(roles) == merging_lane(roles):
             return None
         enabled = enabled_roles(roles)
         planner = ReviewPlanner(

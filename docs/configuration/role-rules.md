@@ -24,7 +24,8 @@ A role whose fields don't go together is refused, naming the role and the rule:
 
 There's one worktree, so every enabled role with `workspace = "worktree"` must share one lane, or
 the config is refused, naming the roles and their lanes. The enabled review roles share one lane
-too (see [Lanes](lanes.md)).
+too, all but the `prover`, which runs in whichever lane the others share and so may sit in any
+lane (see [Lanes](lanes.md#the-review-lane)).
 
 ## Merging
 
