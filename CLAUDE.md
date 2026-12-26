@@ -19,6 +19,8 @@ point to:
   contracts.
 - `.orbit/skills/orbit/SKILL.md`: Orbit's own rules for agents, git, modes, the protocol,
   telemetry and tests.
+- `.orbit/skills/lessons/SKILL.md`: the questions to settle before writing tests, and to check a
+  diff against before the final check run.
 
 `.orbit/config.toml` lists the checks every change must pass. Run everything through uv, such
 as `uv run pytest tests/test_roles.py`.
