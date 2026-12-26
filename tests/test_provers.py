@@ -11,6 +11,7 @@ from orbit.agent.application.ports import ContainerPlace, Reply, TreeFailed
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.proving import CannotProve, ProofByTest
 from orbit.agent.domain.reviews import (
+    BatchReview,
     BatchSnapshot,
     CommitReview,
     Finding,
@@ -44,6 +45,7 @@ from orbit.protocol import (
     ActivateSession,
     Event,
     RemoveTask,
+    RunTasks,
     Snapshot,
     TaskSpec,
     TaskState,
@@ -55,6 +57,7 @@ from tests.agent_fakes import (
     ROLES,
     START,
     TRIGGERS,
+    WORKSPACE,
     Call,
     FakeStore,
     FakeTree,
@@ -75,7 +78,7 @@ from tests.agent_fakes import (
     settle,
     start,
 )
-from tests.habitat_fakes import FakeCheckouts
+from tests.habitat_fakes import CHECKOUTS, FakeCheckouts
 from tests.habitat_path import LOCAL_HABITATS, LOCAL_MIRROR
 from tests.loop_quiet import quiet_within
 from tests.merge_hold_helpers import LandingTree, SetSteps
@@ -1103,3 +1106,36 @@ async def test_a_workspace_with_no_checkouts_isnt_taking_proofs() -> None:
     await session.close()
 
     assert reply == Reply("Orbit isn't taking proofs.", True)
+
+
+BATCH_JOB = ReviewJob(commits=("c1", "c2"), round=1, kind=BatchReview("batch-1", ("1",)))
+
+
+async def test_a_batch_reviews_proof_runs_and_is_judged_at_its_last_commit() -> None:
+    replies: list[Reply] = []
+    passed = StepPassed("1 passed")
+    steps, copy = ProofSteps(passed, passed, passed), ProverCopy()
+    tasks, lane = saved_proving("pending")
+    group = replace(lane.groups["batch-1"], job=BATCH_JOB)
+    batched = {"groups": {"batch-1": group}, "jobs": {"2": BATCH_JOB, "3": BATCH_JOB}}
+    store = store_with(saved("auth", *tasks, reviews=lane.model_copy(update=batched)))
+    parts = {"store": store, "clock": Ticks(), "new_id": lambda: "session-1"}
+    session, _ = build_host(
+        Cast({prove_cue("F1"): [proves_with(copy, replies, attach_test())]}),
+        tree=LandingTree(),
+        review=True,
+        roles=PROVING_ROLES,
+        triggers=PROVING_TRIGGERS,
+        task_checks=(LINT,),
+        habitat_checkouts=HabitatCheckouts(copy.checkouts, LOCAL_MIRROR),
+        parts={**parts, "verification": checking((LINT,), steps).verification},
+    )
+    await opened(session, ActivateSession(session="auth"))
+    await send(session, RunTasks())
+    await eventually(lambda: bool(replies))
+    await session.close()
+
+    assert [made for made in copy.checkouts.made if made[0].endswith("/proof-3")] == [
+        (f"{CHECKOUTS}/{WORKSPACE}/proof-3", "c2")
+    ]
+    assert replies == [Reply("The test passed at c2, so it doesn't show the bug.", is_error=True)]

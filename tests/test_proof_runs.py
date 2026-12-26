@@ -72,9 +72,9 @@ class ScriptedSteps:
         return [step.command for step, _ in self.runs]
 
 
-def images_making(checkouts: FakeCheckouts) -> StepImages:
+def images_making(checkouts: FakeCheckouts, runtime: LocalRuntime | None = None) -> StepImages:
     record = prove_habitat("ws", None, ("Dockerfile",))
-    run = RunSite(LocalRuntime(), addresses=RunAddresses())
+    run = RunSite(runtime or LocalRuntime(), addresses=RunAddresses())
     return StepImages(ContainerSite(run, "ws", LOCAL_MIRROR, lambda: record, checkouts))
 
 
@@ -148,6 +148,18 @@ async def test_the_projects_setup_runs_before_the_test_in_the_checkout() -> None
     proving.tree.setup = Setup(command=("npm", "ci"))
     assert isinstance(await proving.confirm(), ConfirmedProof)
     assert proving.steps.commands == [("npm", "ci"), *[PYTEST] * 3]
+
+
+async def test_setup_writes_to_the_checkout_and_each_proof_run_sees_it_through_an_overlay() -> None:
+    runtime = LocalRuntime()
+    checkouts = FakeCheckouts()
+    proving = Proving(ScriptedSteps(StepPassed("installed")), images_making(checkouts, runtime))
+    proving.tree.setup = Setup(command=("npm", "ci"))
+    assert isinstance(await proving.confirm(), ConfirmedProof)
+    modes = [
+        [bind.mode for bind in spec.binds if bind.source == FRESH] for _, spec in runtime.started
+    ]
+    assert modes == [["writable"], ["overlay"], ["overlay"], ["overlay"]]
 
 
 async def test_a_failing_setup_refuses_the_proof_with_its_output_and_drops_the_checkout() -> None:
