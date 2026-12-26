@@ -173,8 +173,6 @@ type ReviewStep = QueueProvers | FinishProving | MergeReview
 
 
 def choose_review_step(group: ReviewGroup, choice: ProofChoice) -> ReviewStep:
-    """What a due ``group`` does next. One that already has provers merges rather than queueing
-    them again, as a review fanned in again after a restart does."""
     if is_proving_done(group):
         return FinishProving()
     if not choice.prove or group.provers:
