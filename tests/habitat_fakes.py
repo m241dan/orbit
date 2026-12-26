@@ -30,6 +30,7 @@ from orbit.agent.domain.memory import Memory, convert_megabytes
 from orbit.agent.domain.mounts import SpecMount, find_conversation_root
 from orbit.agent.domain.registries_conf import RegistryPlan
 from orbit.agent.domain.runner_networks import GatewayTarget
+from orbit.agent.domain.spec_folder import SpecExclusion
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.domain.verification import StepOutcome, StepPassed, VerificationStep
 from orbit.tracing import Attributes, AttributeValue, NoSpan
@@ -453,15 +454,15 @@ class FakeSpecCopies:
     def __init__(self, failure: str | None = None) -> None:
         self.failure = failure
         self.written: list[tuple[str, SpecMount]] = []
-        self.seated: list[tuple[str, str]] = []
+        self.seated: list[tuple[str, str, SpecExclusion]] = []
 
     async def write(self, directory: str, spec: SpecMount) -> None:
         if self.failure is not None:
             raise SpecCopyFailed(self.failure)
         self.written.append((directory, spec))
 
-    async def seat(self, checkout: str, folder: str) -> None:
-        self.seated.append((checkout, folder))
+    async def seat(self, checkout: str, folder: str, exclusion: SpecExclusion) -> None:
+        self.seated.append((checkout, folder, exclusion))
 
 
 @dataclass(frozen=True)

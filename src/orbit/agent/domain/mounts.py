@@ -8,6 +8,7 @@ from orbit.agent.domain.pairs import Contract
 from orbit.agent.domain.roles import Role, Workspace
 from orbit.agent.domain.runtimes import CLAUDE, KIRO
 from orbit.agent.domain.spec_folder import (
+    SpecExclusion,
     TrackedFile,
     find_base_files,
     find_carried_files,
@@ -68,10 +69,12 @@ class ContractMount:
 class SpecMount:
     """Orbit's copy of the project's spec ``folder``, mounted read-only over the folder in the run's
     checkout: the ``base``'s files under it, as git tracks them, with the carried proofs' text
-    ``files`` beside them, each by its path from the project's top level."""
+    ``files`` beside them, each by its path from the project's top level; its ``exclusion`` says
+    whether git in the checkout is to ignore the folder."""
 
     folder: str
     files: Mapping[str, str]
+    exclusion: SpecExclusion
     base: tuple[TrackedFile, ...] = ()
 
 
@@ -82,11 +85,13 @@ Mount = CheckoutMount | RuntimeStateMount | UploadsMount | ContractMount | SpecM
 class SpecCopy:
     """Orbit's copy of the spec ``folder`` for a run in ``role``: the carried proofs' text
     ``files``, lying over the ``base``'s files of the same paths, each by its path from the
-    project's top level."""
+    project's top level; its ``exclusion`` says whether git in a checkout is to ignore the
+    folder."""
 
     role: str
     folder: str
     files: Mapping[str, str]
+    exclusion: SpecExclusion
     base: tuple[TrackedFile, ...] = ()
 
 
@@ -129,7 +134,8 @@ def _choose_spec(kind: Workspace, spec: SpecCopy | None) -> tuple[SpecMount, ...
         return ()
     files = find_carried_files(spec.folder, spec.files)
     base = find_base_files(spec.folder, spec.base, files)
-    return (SpecMount(spec.folder, files, base),) if files or base else ()
+    mount = SpecMount(spec.folder, files, spec.exclusion, base)
+    return (mount,) if files or base else ()
 
 
 def choose_review_checkout(workspace: Workspace) -> Workspace:

@@ -36,7 +36,7 @@ from orbit.agent.domain.roles import Role
 from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.runtimes import Capabilities, Failure
 from orbit.agent.domain.sessions import SessionRecord, Unreadable
-from orbit.agent.domain.spec_folder import TrackedFile
+from orbit.agent.domain.spec_folder import SpecExclusion, TrackedFile
 from orbit.agent.domain.storage_halt import StorageErrorKind
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.domain.task_rows import TaskRows
@@ -652,10 +652,10 @@ class SpecCopies(Protocol):
         bytes, executables and symlinks, then the carried proofs' text."""
         ...
 
-    async def seat(self, checkout: str, folder: str) -> None:
+    async def seat(self, checkout: str, folder: str, exclusion: SpecExclusion) -> None:
         """Make ``folder`` at the top of the checkout at ``checkout`` for the copy to be mounted
-        over, if it's missing; while it's empty, git there ignores it. A folder that is a symlink
-        or not a directory fails."""
+        over, if it's missing; when ``exclusion`` is ``excluded``, git there ignores it, whatever
+        it holds. A folder that is a symlink or not a directory fails."""
         ...
 
 

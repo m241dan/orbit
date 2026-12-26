@@ -6,6 +6,8 @@ from orbit.agent.domain.proofs import StoredProof
 
 TrackedKind = Literal["file", "executable", "symlink"]
 
+SpecExclusion = Literal["excluded", "tracked"]
+
 
 @dataclass(frozen=True)
 class TrackedFile:
@@ -60,6 +62,10 @@ def find_folder_files(folder: str, files: Mapping[str, str]) -> dict[str, str]:
         for path, text in files.items()
         if is_spec_path(path, folder)
     }
+
+
+def choose_spec_exclusion(tracked: Collection[str], folder: str) -> SpecExclusion:
+    return "tracked" if any(is_spec_path(path, folder) for path in tracked) else "excluded"
 
 
 def find_spec_exclude(folder: str) -> str:

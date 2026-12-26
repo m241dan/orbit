@@ -113,9 +113,13 @@ folder for the workspace, role and runtime, the paths `choose_conversation_binds
   `EXECUTABLE_FILE`, another file `READABLE_FILE` and a symlink as a symlink, then the proofs'
   text; a path that would leave the directory, or pass through a symlink in it, fails the run
   with `SpecCopyFailed`. It's dropped with the run, as a workroom is. Then the checkout gets the
-  folder for the copy to sit on: when it has none, an empty one is made and `/<folder>/` is added
-  to that checkout's `.git/info/exclude`, so git there ignores what the copy shows; a folder that
-  is a symlink or a file fails the run with `SpecCopyFailed`. The copy is bound read-only at
+  folder for the copy to sit on, made empty when it has none. When the base tracks nothing under
+  the folder, `/<folder>/` is added to that checkout's `.git/info/exclude`, so git there ignores
+  what the copy shows, whatever the folder already holds: Domain's `choose_spec_exclusion` (in
+  `orbit.agent.domain.spec_folder`) decides it from the base's listing, `SpecCopy` and
+  `SpecMount` carry its answer, `excluded` or `tracked`, and `RunMounts` hands it to
+  `SpecCopies.seat`, which only makes the folder and writes the line when told to. A folder
+  that is a symlink or a file fails the run with `SpecCopyFailed`. The copy is bound read-only at
   `<checkout>/<folder>`, after the checkout's own bind, and the run's step containers bind it
   there too, as they do the contract (`find_spec_binds`, `find_check_binds`), so verification
   and `run_check` run against Orbit's copy. The bind lies inside the working directory, so it

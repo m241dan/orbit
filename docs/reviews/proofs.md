@@ -108,5 +108,6 @@ with each carried proof's files over them (`collect_carried_files`, `find_base_f
 check containers bind it too, so verification and `run_check` run the proofs and the folder's
 files as Orbit keeps them, whatever the agent left in its checkout; the recheck after a rebase
 binds a copy built the same way from the base the work was rebased onto.
-A checkout without the folder gets an empty one, which git there ignores, for the copy to sit on
+A checkout without the folder gets an empty one for the copy to sit on, and when the base tracks
+nothing under the folder, git there ignores it, whatever it holds
 (see [A run's mounts](../habitats/mounts.md#making-them)).

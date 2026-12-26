@@ -191,10 +191,10 @@ async def test_a_recheck_after_a_rebase_reads_the_new_bases_spec_folder_and_the_
     await run_fix(carried=True, fix=fix)
 
     assert fix.written == [
-        (SPEC_BIND.source, SpecMount("spec", PROOF.files)),
+        (SPEC_BIND.source, SpecMount("spec", PROOF.files, "excluded")),
         (
             RECHECK_COPY,
-            SpecMount("spec", PROOF.files, find_moved_base(fix.tree)),
+            SpecMount("spec", PROOF.files, "tracked", find_moved_base(fix.tree)),
         ),
     ]
     _, recheck = step_specs(fix.runtime)
@@ -252,7 +252,7 @@ async def test_held_back_work_carrying_a_proof_rechecks_against_a_copy_of_the_ne
 
     assert written[-1] == (
         RECHECK_COPY,
-        SpecMount("spec", PROOF.files, find_moved_base(tree)),
+        SpecMount("spec", PROOF.files, "tracked", find_moved_base(tree)),
     )
     assert [spec for spec in step_specs(fix.runtime) if RECHECK_BIND in spec.binds]
     assert RECHECK_COPY in fix.checkouts.dropped
@@ -389,7 +389,7 @@ async def test_a_copy_role_in_its_own_lane_carrying_a_proof_mounts_orbits_copy_h
     spec, written = await run_in_own_lane()
 
     copy = assert_copy_over_checkout_spec(spec)
-    assert written == [(copy.source, SpecMount("spec", PROOF.files))]
+    assert written == [(copy.source, SpecMount("spec", PROOF.files, "excluded"))]
 
 
 COPYING_REVIEWER = load_config({"roles": {REVIEWER: {"workspace": "copy"}}}, ROLES).roles
@@ -417,7 +417,9 @@ async def test_a_copy_reviewer_of_a_commit_tracking_a_spec_folder_mounts_orbits_
 
     [spec] = specs_of(fix.runtime, REVIEWER)
     copy = assert_copy_over_checkout_spec(spec)
-    assert written == [(copy.source, SpecMount("spec", {}, find_reviewed_spec(fix.tree)))]
+    assert written == [
+        (copy.source, SpecMount("spec", {}, "tracked", find_reviewed_spec(fix.tree)))
+    ]
 
 
 def find_reviewed_spec(tree: FakeTree) -> tuple[TrackedFile, ...]:

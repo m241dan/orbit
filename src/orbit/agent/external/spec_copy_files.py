@@ -7,6 +7,7 @@ from pathlib import Path
 from orbit.agent.application.ports import SpecCopyFailed, TreeFailed
 from orbit.agent.domain.mounts import SpecMount
 from orbit.agent.domain.spec_folder import (
+    SpecExclusion,
     TrackedFile,
     find_folder_files,
     find_inner_path,
@@ -25,8 +26,8 @@ class SpecCopyFiles:
     async def write(self, directory: str, spec: SpecMount) -> None:
         await asyncio.to_thread(_write, Path(directory), spec)
 
-    async def seat(self, checkout: str, folder: str) -> None:
-        await asyncio.to_thread(_seat, Path(checkout), folder)
+    async def seat(self, checkout: str, folder: str, exclusion: SpecExclusion) -> None:
+        await asyncio.to_thread(_seat, Path(checkout), folder, exclusion)
 
 
 def _write(directory: Path, spec: SpecMount) -> None:
@@ -66,17 +67,16 @@ def _find_parents(directory: Path, target: Path) -> list[Path]:
     return [parent for parent in target.parents if parent.is_relative_to(directory)][:-1]
 
 
-def _seat(checkout: Path, folder: str) -> None:
+def _seat(checkout: Path, folder: str, exclusion: SpecExclusion) -> None:
     target = checkout / folder
     try:
         target.mkdir(exist_ok=True)
         if not stat.S_ISDIR(target.lstat().st_mode):
             raise OSError(errno.ENOTDIR, "it isn't a directory")
-        is_empty = next(target.iterdir(), None) is None
     except OSError as error:
         message = f"Couldn't make {target} for the spec folder: {word_os_error(error)}"
         raise SpecCopyFailed(message) from error
-    if is_empty:
+    if exclusion == "excluded":
         _ignore(checkout, folder)
 
 

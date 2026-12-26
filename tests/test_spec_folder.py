@@ -4,8 +4,10 @@ import pytest
 
 from orbit.agent.domain.proofs import Proof, StoredProof
 from orbit.agent.domain.spec_folder import (
+    SpecExclusion,
     TrackedFile,
     check_spec_folder,
+    choose_spec_exclusion,
     collect_carried_files,
     find_base_files,
     find_carried_files,
@@ -104,3 +106,18 @@ def test_a_spec_folder_must_be_one_folder_name(folder: str) -> None:
 @pytest.mark.parametrize("folder", ["spec", "orbit-spec", "checks", ".spec"])
 def test_a_folder_name_is_kept(folder: str) -> None:
     assert check_spec_folder(folder) == folder
+
+
+@pytest.mark.parametrize(
+    ("tracked", "exclusion"),
+    [
+        ((TEST_FILE, "src/app.py"), "tracked"),
+        (("src/app.py", "spec-old/test_parse.py", "spec"), "excluded"),
+        ((), "excluded"),
+    ],
+    ids=["tracked", "untracked", "absent"],
+)
+def test_a_spec_folder_is_excluded_exactly_when_the_base_tracks_nothing_under_it(
+    tracked: tuple[str, ...], exclusion: SpecExclusion
+) -> None:
+    assert choose_spec_exclusion(tracked, "spec") == exclusion

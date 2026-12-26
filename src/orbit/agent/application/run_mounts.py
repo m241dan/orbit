@@ -29,6 +29,7 @@ from orbit.agent.domain.mounts import (
     place_mounts,
 )
 from orbit.agent.domain.pairs import Contract
+from orbit.agent.domain.spec_folder import SpecExclusion
 from orbit.execution.cancelling import waited_out
 from orbit.protocol import GIT_FAILED, ErrorOccurred
 
@@ -47,7 +48,7 @@ class _NoSpecCopies:
     async def write(self, directory: str, spec: SpecMount) -> None:
         raise SpecCopyFailed(NO_SPEC_COPIES)
 
-    async def seat(self, checkout: str, folder: str) -> None:
+    async def seat(self, checkout: str, folder: str, exclusion: SpecExclusion) -> None:
         raise SpecCopyFailed(NO_SPEC_COPIES)
 
 
@@ -175,7 +176,7 @@ class RunMounts:
         path = await self._checkouts.make_workroom(self.workspace_id, name)
         try:
             await self._spec_copies.write(path, spec)
-            await self._spec_copies.seat(checkouts[0], spec.folder)
+            await self._spec_copies.seat(checkouts[0], spec.folder, spec.exclusion)
             yield path
         finally:
             await waited_out(self._drop(path, publish))

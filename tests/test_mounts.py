@@ -194,7 +194,7 @@ def test_a_contract_mount_binds_nothing_while_its_directory_isnt_made() -> None:
 
 
 SPEC_FILE = "spec/bug-regression/test_parse.py"
-SPEC_COPY = SpecCopy(CODER_ROLE, "spec", {SPEC_FILE: "def test_parse(): ...\n"})
+SPEC_COPY = SpecCopy(CODER_ROLE, "spec", {SPEC_FILE: "def test_parse(): ...\n"}, "excluded")
 SPEC_DIRECTORY = "/state/checkouts/ws1/spec-copy-2"
 SPEC_BIND = BindMount(SPEC_DIRECTORY, f"{CODERS}/spec", "read-only")
 
@@ -202,7 +202,7 @@ SPEC_BIND = BindMount(SPEC_DIRECTORY, f"{CODERS}/spec", "read-only")
 def test_a_coder_carrying_a_proof_mounts_orbits_copy_of_the_spec_folder() -> None:
     assert choose_mounts("worktree", "abc", "ws1", "other-run", Handed(spec=SPEC_COPY)) == (
         CheckoutMount("ws1", "abc", CODER, "writable"),
-        SpecMount("spec", SPEC_COPY.files),
+        SpecMount("spec", SPEC_COPY.files, "excluded"),
     )
 
 
@@ -220,22 +220,24 @@ def test_orbits_copy_is_bound_read_only_over_the_folder_after_the_checkout() -> 
 
 
 def test_a_configured_folders_copy_is_bound_over_that_folder() -> None:
-    spec = SpecCopy(CODER_ROLE, "checks", {"checks/lint/flag.py": "x = []\n", SPEC_FILE: "x\n"})
+    spec = SpecCopy(
+        CODER_ROLE, "checks", {"checks/lint/flag.py": "x = []\n", SPEC_FILE: "x\n"}, "tracked"
+    )
     mounts = choose_mounts("copy", "abc", "ws1", "other-run", Handed(spec=spec))
 
     place = place_mounts(mounts, MountPaths((CODERS,), MIRROR, None, None, None, SPEC_DIRECTORY))
 
-    assert mounts[-1] == SpecMount("checks", {"checks/lint/flag.py": "x = []\n"})
+    assert mounts[-1] == SpecMount("checks", {"checks/lint/flag.py": "x = []\n"}, "tracked")
     assert place.binds[-1] == BindMount(SPEC_DIRECTORY, f"{CODERS}/checks", "read-only")
 
 
 @pytest.mark.parametrize(
     ("kind", "spec"),
     [
-        ("worktree", SpecCopy(CODER_ROLE, "spec", {})),
-        ("worktree", SpecCopy(CODER_ROLE, "spec", {"src/app.py": "x\n"})),
-        ("copy", SpecCopy(PROVER, "spec", SPEC_COPY.files)),
-        ("copy", SpecCopy(EXPERIMENTER, "spec", SPEC_COPY.files)),
+        ("worktree", SpecCopy(CODER_ROLE, "spec", {}, "excluded")),
+        ("worktree", SpecCopy(CODER_ROLE, "spec", {"src/app.py": "x\n"}, "excluded")),
+        ("copy", SpecCopy(PROVER, "spec", SPEC_COPY.files, "excluded")),
+        ("copy", SpecCopy(EXPERIMENTER, "spec", SPEC_COPY.files, "excluded")),
         ("snapshot", SPEC_COPY),
         ("checkout", SPEC_COPY),
         ("none", SPEC_COPY),
@@ -266,7 +268,7 @@ def test_a_spec_mount_binds_nothing_while_its_copy_isnt_written() -> None:
 
 
 def test_a_spec_mount_binds_nothing_without_a_checkout_to_lie_in() -> None:
-    mounts = (SpecMount("spec", SPEC_COPY.files),)
+    mounts = (SpecMount("spec", SPEC_COPY.files, "excluded"),)
 
     place = place_mounts(mounts, MountPaths((), MIRROR, None, WORKROOM, None, SPEC_DIRECTORY))
 

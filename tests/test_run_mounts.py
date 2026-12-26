@@ -37,7 +37,7 @@ from orbit.agent.domain.proofs import Proof, StoredProof, find_spec_candidates
 from orbit.agent.domain.roles import Workspace
 from orbit.agent.domain.runner_checks import RunnerAccepted
 from orbit.agent.domain.runner_rules import check_spec
-from orbit.agent.domain.spec_folder import TrackedFile
+from orbit.agent.domain.spec_folder import SpecExclusion, TrackedFile
 from orbit.agent.domain.turn_specs import TurnFacts, TurnSpecParts, build_turn_spec
 from orbit.agent.external.checkout_tree import CheckoutCoderTree
 from orbit.agent.external.contract_files import ContractFiles
@@ -591,7 +591,9 @@ async def test_the_spec_folder_is_found_without_listing_the_whole_tree(
         pass
     marker = f"{folder}/orbit.toml"
     [(_, written)] = copies.written
-    assert written == SpecMount(folder, {}, (TrackedFile(marker, "file", f"{marker}\n".encode()),))
+    assert written == SpecMount(
+        folder, {}, "tracked", (TrackedFile(marker, "file", f"{marker}\n".encode()),)
+    )
     assert [folders for _, folders in tree.asked_under] == [
         frozenset(find_spec_candidates(configured)),
         frozenset({folder}),
@@ -673,13 +675,15 @@ async def test_a_copy_is_written_then_its_folder_seated_in_the_checkout() -> Non
     faked = Faked(FakeCheckouts(), spec_copies=copies)
     async with place_for("worktree", faked.desk, task=CARRYING):
         pass
-    assert copies.written == [("/state/checkouts/ws1/spec-copy-1", SpecMount("spec", PROOF.files))]
-    assert copies.seated == [(FakeTree.path, "spec")]
+    assert copies.written == [
+        ("/state/checkouts/ws1/spec-copy-1", SpecMount("spec", PROOF.files, "excluded"))
+    ]
+    assert copies.seated == [(FakeTree.path, "spec", "excluded")]
 
 
 async def test_without_spec_copies_no_folder_is_seated_either() -> None:
     with pytest.raises(SpecCopyFailed, match="can't write Orbit's copy of the spec folder"):
-        await NO_SPEC_COPY_FILES.seat(FakeTree.path, "spec")
+        await NO_SPEC_COPY_FILES.seat(FakeTree.path, "spec", "excluded")
 
 
 async def test_a_recheck_binds_a_copy_of_the_base_as_it_is_now_with_the_carried_proofs(
@@ -737,3 +741,32 @@ async def test_a_prover_is_never_given_a_copy_to_recheck_against() -> None:
     async with enter_recheck_binds(faked.desk, task, FakeTree.path) as binds:
         assert binds == ()
     assert checkouts.workrooms == []
+
+
+async def test_an_untracked_spec_folder_holding_stray_files_is_ignored_in_the_checkout(
+    habitats: Habitats,
+) -> None:
+    async with place_for("worktree", habitats.desk, task=RunTask(CODER_ROLE)) as place:
+        checkout = Path(place.root)
+    (checkout / "spec").mkdir()
+    (checkout / "spec" / "stray.py").write_text("x\n")
+    async with place_for("worktree", habitats.desk, keep=True, task=CARRYING) as place:
+        assert (Path(place.root) / "spec" / "stray.py").read_text() == "x\n"
+        assert git(checkout, "status", "--porcelain", "--untracked-files=all") == ""
+
+
+@pytest.mark.parametrize(
+    ("tracked", "exclusion"),
+    [(["spec/orbit.toml", "src/app.py"], "tracked"), (["src/app.py"], "excluded")],
+    ids=["tracked", "untracked"],
+)
+async def test_the_folder_is_seated_as_the_base_tracks_it(
+    tracked: list[str], exclusion: SpecExclusion
+) -> None:
+    copies = FakeSpecCopies()
+    faked = Faked(FakeCheckouts(), spec_copies=copies)
+    faked.tree.tracked[faked.tree.base] = tracked
+    faked.tree.files.update({(faked.tree.base, path): f"{path}\n" for path in tracked})
+    async with place_for("worktree", faked.desk, task=CARRYING):
+        pass
+    assert copies.seated == [(FakeTree.path, "spec", exclusion)]

@@ -385,7 +385,7 @@ def place_coder_with_spec(scratch: Path) -> tuple[tuple[BindMount, ...], Path, P
     for directory in (checkout / "spec", copy / "bug-regression", mirror):
         directory.mkdir(parents=True)
     (copy / "bug-regression" / "test_parse.sh").write_text("echo ran\n")
-    spec = SpecCopy(CODER, "spec", {SPEC_SCRIPT: "echo ran\n"})
+    spec = SpecCopy(CODER, "spec", {SPEC_SCRIPT: "echo ran\n"}, "excluded")
     mounts = choose_mounts("worktree", "abc", "ws1", "other-run", Handed(spec=spec))
     paths = MountPaths((str(checkout),), str(mirror), None, None, None, str(copy))
     return place_mounts(mounts, paths).binds, checkout, copy

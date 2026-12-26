@@ -6,7 +6,7 @@ import pytest
 
 from orbit.agent.application.ports import SpecCopyFailed
 from orbit.agent.domain.mounts import SpecMount
-from orbit.agent.domain.spec_folder import TrackedFile
+from orbit.agent.domain.spec_folder import TrackedFile, find_spec_exclude
 from orbit.agent.external.spec_copy_files import SpecCopyFiles
 from orbit.protocol.privacy import EXECUTABLE_FILE, READABLE_FILE
 from tests.git_repo import git
@@ -17,7 +17,9 @@ BINARY = b"\x89PNG\r\n\x1a\n\xff\xfe\x00"
 
 
 async def test_a_copys_files_are_written_by_their_paths_inside_the_folder(tmp_path: Path) -> None:
-    spec = SpecMount("spec", {"spec/lint/flag.py": "x = []\n", "spec/orbit.toml": "[lint]\n"})
+    spec = SpecMount(
+        "spec", {"spec/lint/flag.py": "x = []\n", "spec/orbit.toml": "[lint]\n"}, "excluded"
+    )
 
     await SpecCopyFiles().write(str(tmp_path), spec)
 
@@ -33,7 +35,7 @@ async def test_the_bases_files_are_written_as_git_tracks_them_beside_the_proofs(
         TrackedFile("spec/run.sh", "executable", b"echo ran\n"),
         TrackedFile("spec/linked.png", "symlink", b"fixtures/image.png"),
     )
-    spec = SpecMount("spec", {"spec/lint/flag.py": "x = []\n"}, base)
+    spec = SpecMount("spec", {"spec/lint/flag.py": "x = []\n"}, "tracked", base)
 
     await SpecCopyFiles().write(str(tmp_path), spec)
 
@@ -55,7 +57,7 @@ async def test_a_file_that_would_pass_through_a_symlink_fails_the_copy(
     outside.mkdir()
     base = (TrackedFile("spec/linked", "symlink", str(outside).encode()),)
     with pytest.raises(SpecCopyFailed, match="would pass through the symlink 'linked'"):
-        await SpecCopyFiles().write(str(copy), SpecMount("spec", {path: "x\n"}, base))
+        await SpecCopyFiles().write(str(copy), SpecMount("spec", {path: "x\n"}, "tracked", base))
     assert list(outside.iterdir()) == []
 
 
@@ -64,30 +66,56 @@ async def test_a_file_that_would_leave_the_copy_fails_it(tmp_path: Path, path: s
     copy = tmp_path / "copy"
     copy.mkdir()
     with pytest.raises(SpecCopyFailed, match="would leave the copy's directory"):
-        await SpecCopyFiles().write(str(copy), SpecMount("spec", {path: "x\n"}))
+        await SpecCopyFiles().write(str(copy), SpecMount("spec", {path: "x\n"}, "excluded"))
     assert not (tmp_path / "escape.py").exists()
 
 
 async def test_a_copy_that_cant_be_written_fails_naming_the_folder(tmp_path: Path) -> None:
     (tmp_path / "lint").write_text("in the way\n")
     with pytest.raises(SpecCopyFailed, match="Couldn't write the copy of spec in"):
-        await SpecCopyFiles().write(str(tmp_path), SpecMount("spec", {"spec/lint/flag.py": "x\n"}))
+        await SpecCopyFiles().write(
+            str(tmp_path), SpecMount("spec", {"spec/lint/flag.py": "x\n"}, "excluded")
+        )
 
 
-async def test_seating_a_folder_with_files_leaves_it_and_gits_exclude_alone(repo: Path) -> None:
-    (repo / "spec").mkdir()
-    (repo / "spec" / "orbit.toml").write_text("[lint]\n")
+def read_exclude(repo: Path) -> str:
     exclude = repo / ".git" / "info" / "exclude"
-    before = exclude.read_text() if exclude.exists() else ""
+    return exclude.read_text() if exclude.exists() else ""
 
-    await SpecCopyFiles().seat(str(repo), "spec")
 
-    assert (repo / "spec" / "orbit.toml").read_text() == "[lint]\n"
-    assert (exclude.read_text() if exclude.exists() else "") == before
+def fill_folder(folder: Path, holds: str) -> None:
+    folder.mkdir()
+    if holds == "files":
+        (folder / "orbit.toml").write_text("[lint]\n")
+
+
+@pytest.mark.parametrize("holds", ["nothing", "files"])
+async def test_seating_a_tracked_folder_leaves_it_and_gits_exclude_alone(
+    repo: Path, holds: str
+) -> None:
+    fill_folder(repo / "spec", holds)
+    before = read_exclude(repo)
+
+    await SpecCopyFiles().seat(str(repo), "spec", "tracked")
+
+    assert read_exclude(repo) == before
+    assert holds == "nothing" or (repo / "spec" / "orbit.toml").read_text() == "[lint]\n"
+
+
+@pytest.mark.parametrize("holds", ["nothing", "files"])
+async def test_seating_an_excluded_folder_ignores_it_whatever_it_holds(
+    repo: Path, holds: str
+) -> None:
+    fill_folder(repo / "spec", holds)
+
+    await SpecCopyFiles().seat(str(repo), "spec", "excluded")
+
+    assert f"{find_spec_exclude('spec')}\n" in read_exclude(repo)
+    assert git(repo, "status", "--porcelain", "--untracked-files=all") == ""
 
 
 async def test_seating_a_missing_folder_makes_it_empty_and_ignored(repo: Path) -> None:
-    await SpecCopyFiles().seat(str(repo), "orbit-spec")
+    await SpecCopyFiles().seat(str(repo), "orbit-spec", "excluded")
 
     assert list((repo / "orbit-spec").iterdir()) == []
     (repo / "orbit-spec" / "a.py").write_text("x\n")
@@ -105,7 +133,7 @@ async def test_a_folder_that_isnt_a_real_directory_cant_be_seated(
     else:
         target.write_text("not a folder\n")
     with pytest.raises(SpecCopyFailed, match=f"Couldn't make {target} for the spec folder"):
-        await SpecCopyFiles().seat(str(repo), "spec")
+        await SpecCopyFiles().seat(str(repo), "spec", "excluded")
 
 
 async def test_a_checkout_whose_exclude_cant_be_written_fails_the_seating(repo: Path) -> None:
@@ -114,4 +142,4 @@ async def test_a_checkout_whose_exclude_cant_be_written_fails_the_seating(repo: 
     (info / "exclude").unlink(missing_ok=True)
     (info / "exclude").mkdir()
     with pytest.raises(SpecCopyFailed, match="exclude"):
-        await SpecCopyFiles().seat(str(repo), "spec")
+        await SpecCopyFiles().seat(str(repo), "spec", "excluded")
