@@ -134,6 +134,10 @@ span: it goes to log records tied to spans by trace and span id (see
   that won't start, adds an `orbit.proofs.unrun` event to the task's span, its `proof` the proof's
   step name and its `error` the runtime's message; the coder then runs (see
   [Finding proofs](../reviews/proofs.md#already-fixed)).
+- A fix's new tests that can't start before it, as with no habitat or a project's setup that
+  fails in their fresh checkout, add an `orbit.fails_before.unrun` event to the span current, its
+  `error` the notice saying why; verification then goes on (see
+  [Finding proofs](../reviews/proofs.md#new-tests-fail-before-the-fix)).
 - Each host the gateway's proxy refuses a run, as the gateway reports it,
   is one span, `orbit.egress.refusal`, starting its own trace, with an `orbit.egress.refused`
   event: the workspace (`orbit.workspace.id`), task (`orbit.task.id`) and role (`orbit.role`) of

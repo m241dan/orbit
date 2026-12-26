@@ -15,11 +15,14 @@ from orbit.agent.domain.proving import (
     MAX_PROOF_BYTES,
     MAX_PROOF_FILES,
     NOTHING_RAN_MARKERS,
+    ImagesRefused,
     ProofAttachment,
     ProofByRule,
     ProofByTest,
     ProofConfirmed,
     ProofRefused,
+    RunsUnstarted,
+    SetupFailed,
     check_folder_command,
     check_folder_run,
     check_proof,
@@ -40,6 +43,7 @@ from orbit.agent.domain.proving import (
     word_hidden_refusal,
     word_proof_confirmed,
     word_proof_note,
+    word_proof_unstarted,
     word_setup_failure,
 )
 from orbit.agent.domain.refusals import ArgumentsRefused
@@ -582,6 +586,22 @@ def test_a_failed_setup_is_worded_with_its_output() -> None:
     assert word_setup_failure("  npm ci failed\n") == (
         "The project's setup failed, so your proof couldn't run:\n\nnpm ci failed"
     )
+
+
+@pytest.mark.parametrize(
+    ("unstarted", "reason"),
+    [
+        (ImagesRefused("No habitat."), "No habitat."),
+        (
+            SetupFailed("npm ci failed"),
+            "The project's setup failed, so your proof couldn't run:\n\nnpm ci failed",
+        ),
+    ],
+)
+def test_a_proof_that_couldnt_start_is_refused_saying_why(
+    unstarted: RunsUnstarted, reason: str
+) -> None:
+    assert word_proof_unstarted(unstarted) == reason
 
 
 def test_a_tests_note_names_its_command_the_failing_output_and_the_provers_note() -> None:

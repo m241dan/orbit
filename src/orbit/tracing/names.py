@@ -50,6 +50,7 @@ class SpanEventName:
     HABITAT_CAPACITY_UNREAD: Final = "orbit.habitat.capacity_unread"
     PROOFS_UNREAD: Final = "orbit.proofs.unread"
     PROOF_UNRUN: Final = "orbit.proofs.unrun"
+    FAILS_BEFORE_UNRUN: Final = "orbit.fails_before.unrun"
     EGRESS_REFUSED: Final = "orbit.egress.refused"
     FETCH_PAGE: Final = "orbit.fetch_page"
 

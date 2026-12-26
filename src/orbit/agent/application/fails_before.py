@@ -19,12 +19,16 @@ from orbit.agent.domain.fails_before import (
     choose_missing_test,
     find_fails_before_refusal,
     list_new_tests,
+    word_fails_before_unrun,
 )
 from orbit.agent.domain.proofs import StoredProof, find_spec_candidates, find_spec_folder
-from orbit.agent.domain.proving import ProofRefused
+from orbit.agent.domain.proving import ImagesRefused, RunsUnstarted, SetupFailed
+from orbit.agent.domain.step_images import StepImage
 from orbit.agent.domain.trees import GitFailed, NotTaken
 from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import Notice
+from orbit.tracing import current_span
+from orbit.tracing.names import SpanEventName
 
 FAILS_BEFORE_PREFIX = "fails-before-"
 
@@ -56,18 +60,19 @@ def name_fails_before_checkout(task_id: str) -> str:
 class FailsBefore:
     """A fix's own new tests, alone, run in a fresh checkout at the commit its work sits on, the
     code before the fix, where each must fail on an assertion. Without ``test_paths`` the check is
-    skipped, noted once per task."""
+    skipped, noted once per task; when the runs can't start, it's skipped, noted each time."""
 
     def __init__(self, site: FailsBeforeSite) -> None:
         self._site = site
         self._noted: set[str] = set()
 
     async def check(
-        self, task_id: str, root: str, after: str, proofs: Sequence[StoredProof]
+        self, task_id: str, root: str, after: str, proofs: Sequence[StoredProof], image: StepImage
     ) -> Failure | None:
         """Why task ``task_id``, carrying ``proofs``, whose work at ``root`` Orbit wrote as the
-        tree ``after``, goes back, or none. The caller holds a check slot throughout. Raises
-        :class:`TreeFailed` when git can't read the work or the commit it sits on."""
+        tree ``after``, goes back, or none, its new tests run from ``image``. The caller holds a
+        check slot and the image throughout. Raises :class:`TreeFailed` when git can't read the
+        work or the commit it sits on."""
         if not proofs:
             return None
         entries = self._site.test_paths()
@@ -80,13 +85,19 @@ class FailsBefore:
         if not runs:
             missing = choose_missing_test({stored.proof.kind for stored in proofs})
             return None if missing is None else (FAILS_BEFORE_STEP, missing)
-        return await self._run(task_id, commit, await _read_tests(files, after, runs), runs)
+        tests = await _read_tests(files, after, runs)
+        return await self._run(image, (task_id, commit), tests, runs)
 
     async def _note_skip(self, task_id: str) -> None:
         if task_id in self._noted:
             return
         self._noted.add(task_id)
         await self._site.publish(Notice(message=NO_TEST_PATHS))
+
+    async def _note_unrun(self, unstarted: RunsUnstarted) -> None:
+        notice = word_fails_before_unrun(unstarted)
+        current_span().event(SpanEventName.FAILS_BEFORE_UNRUN, {"error": notice})
+        await self._site.publish(Notice(message=notice))
 
     async def _list_runs(
         self,
@@ -108,13 +119,19 @@ class FailsBefore:
         return list_new_tests(added, entries, find_spec_folder(listed, self._site.spec_folder))
 
     async def _run(
-        self, task_id: str, commit: str, tests: dict[str, str], runs: tuple[TestRun, ...]
+        self,
+        image: StepImage,
+        at: tuple[str, str],
+        tests: dict[str, str],
+        runs: tuple[TestRun, ...],
     ) -> Failure | None:
+        task_id, commit = at
         steps = tuple(build_test_step(run) for run in runs)
-        name = name_fails_before_checkout(task_id)
-        ran = await self._site.runs.run_held(name, commit, tests, steps)
-        if isinstance(ran, ProofRefused):
-            return FAILS_BEFORE_STEP, ran.reason
+        checkout = (name_fails_before_checkout(task_id), commit)
+        ran = await self._site.runs.run_held(image, checkout, tests, steps)
+        if isinstance(ran, ImagesRefused | SetupFailed):
+            await self._note_unrun(ran)
+            return None
         refused = find_fails_before_refusal(runs, ran.outcomes)
         return None if refused is None else (FAILS_BEFORE_STEP, refused)
 

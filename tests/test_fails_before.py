@@ -10,9 +10,10 @@ from orbit.agent.domain.fails_before import (
     find_fails_before_refusal,
     list_new_tests,
     word_fails_before_refusal,
+    word_fails_before_unrun,
 )
 from orbit.agent.domain.proofs import ProofKind
-from orbit.agent.domain.proving import ProofConfirmed, ProofRefused
+from orbit.agent.domain.proving import ImagesRefused, ProofConfirmed, ProofRefused, SetupFailed
 from orbit.agent.domain.verification import StepFailed, StepKilled, StepPassed, VerificationStep
 
 PYTEST = ("uv", "run", "pytest", "-q")
@@ -127,3 +128,16 @@ def test_the_first_run_not_showing_the_bug_is_sent_back() -> None:
 def test_runs_that_all_show_the_bug_send_nothing_back() -> None:
     runs = (TestRun(("tests/test_a.py",), PYTEST),)
     assert find_fails_before_refusal(runs, (StepFailed("1 failed", 1),)) is None
+
+
+def test_runs_unstarted_for_want_of_an_image_are_noted_with_the_refusal() -> None:
+    assert word_fails_before_unrun(ImagesRefused("No habitat.")) == (
+        "Couldn't check that the fix's new tests fail before it, as they couldn't run: No habitat."
+    )
+
+
+def test_runs_unstarted_for_a_failed_setup_are_noted_with_its_output() -> None:
+    assert word_fails_before_unrun(SetupFailed("  npm ci failed\n")) == (
+        "Couldn't check that the fix's new tests fail before it, as they couldn't run:"
+        " The project's setup failed:\n\nnpm ci failed"
+    )

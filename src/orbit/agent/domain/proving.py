@@ -660,6 +660,21 @@ class ProofRefused:
 type ProofVerdict = ProofConfirmed | ProofRefused
 
 
+@dataclass(frozen=True)
+class ImagesRefused:
+    message: str
+
+
+@dataclass(frozen=True)
+class SetupFailed:
+    output: str
+
+
+type RunsUnstarted = ImagesRefused | SetupFailed
+"""Why runs in a fresh checkout couldn't start: no habitat image is usable, or the project's setup
+failed there."""
+
+
 def find_test_runner(command: Sequence[str]) -> str | None:
     programs = (_name_program(word) for word in command)
     return next((program for program in programs if program in TESTS_FAILED_STATUSES), None)
@@ -819,6 +834,16 @@ def _word_unrun(where: str, outcome: StepOutcome) -> str:
 
 def word_setup_failure(output: str) -> str:
     return f"The project's setup failed, so your proof couldn't run:\n\n{trim_output(output)}"
+
+
+def word_proof_unstarted(unstarted: RunsUnstarted) -> str:
+    match unstarted:
+        case ImagesRefused(message=message):
+            return message
+        case SetupFailed(output=output):
+            return word_setup_failure(output)
+        case unexpected:
+            assert_never(unexpected)
 
 
 def word_hidden_refusal(reason: str) -> str:

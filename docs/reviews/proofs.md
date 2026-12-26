@@ -282,7 +282,8 @@ lie outside the spec folder, are grouped by the first entry they match (`list_ne
 (`fails-before-<task>`, dropped however the runs end), and after the project's setup each entry's
 command runs once with its files appended, as a step named
 `New tests before the fix: <command>` (`ProofRuns.run_held`), within the check slot the
-verification holds. Each run must fail on an assertion, as a proof's test run must
+verification holds and from the image it holds for the task's own steps, the claim's or the one it
+chose. Each run must fail on an assertion, as a proof's test run must
 (`check_fails_before`, by `check_test_runs`' rule: a pass, a run that couldn't start, a status
 other than its runner's for failing tests or a sign that no test body ran, such as
 `ModuleNotFoundError`, is refused). The first refused run goes back to the same agent, as the
@@ -304,6 +305,18 @@ killed or couldn't start, says the tests didn't fail on an assertion, followed b
 Your new tests don't fail on an assertion on the code before your change, so they don't show the bug: tests/test_bug.py. Make them fail there on an assertion.
 
 The test failed before any test body ran: ModuleNotFoundError.
+```
+
+Runs that can't start say nothing of the fix, so they cost the coder no attempt: when no habitat
+image is usable, or the project's setup fails in the fresh checkout, as with a broken lock file at
+the base or a network failure, the check is skipped, verification goes on to the spec steps and
+the task checks, and a notice says why (`word_fails_before_unrun`), adding an
+`orbit.fails_before.unrun` event to the span current:
+
+```text
+Couldn't check that the fix's new tests fail before it, as they couldn't run: The project's setup failed:
+
+error: the lock file is broken
 ```
 
 A task carrying a test proof whose work added no file `test_paths` matches goes back with

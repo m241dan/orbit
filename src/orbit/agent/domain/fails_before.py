@@ -1,12 +1,19 @@
 import shlex
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
-from typing import ClassVar
+from typing import ClassVar, assert_never
 
 from orbit.agent.domain.checks import TestPathEntry
 from orbit.agent.domain.path_globs import matches_path
 from orbit.agent.domain.proofs import ProofKind
-from orbit.agent.domain.proving import ProofRefused, ProofVerdict, check_test_runs
+from orbit.agent.domain.proving import (
+    ImagesRefused,
+    ProofRefused,
+    ProofVerdict,
+    RunsUnstarted,
+    SetupFailed,
+    check_test_runs,
+)
 from orbit.agent.domain.spec_folder import is_spec_path
 from orbit.agent.domain.verification import StepOutcome, StepPassed, VerificationStep, trim_output
 
@@ -110,3 +117,22 @@ def choose_missing_test(kinds: Collection[ProofKind]) -> str | None:
     """Why a task carrying proofs of ``kinds`` that added no test ``test_paths`` matches goes
     back: only a test proof asks for one."""
     return NO_NEW_TEST if "test" in kinds else None
+
+
+def word_fails_before_unrun(unstarted: RunsUnstarted) -> str:
+    """The notice of a check of a fix's new tests skipped as their runs couldn't start, for
+    ``unstarted``, which says nothing of the fix."""
+    return (
+        "Couldn't check that the fix's new tests fail before it, as they couldn't run:"
+        f" {_word_unstarted(unstarted)}"
+    )
+
+
+def _word_unstarted(unstarted: RunsUnstarted) -> str:
+    match unstarted:
+        case ImagesRefused(message=message):
+            return message
+        case SetupFailed(output=output):
+            return f"The project's setup failed:\n\n{trim_output(output)}"
+        case unexpected:
+            assert_never(unexpected)

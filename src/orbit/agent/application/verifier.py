@@ -132,10 +132,13 @@ Alone = Callable[[], AbstractAsyncContextManager[None]]
 
 TaskChecks = Callable[[], tuple[VerificationStep, ...]]
 
-CheckFailsBefore = Callable[[str, str, str, Sequence[StoredProof]], Awaitable[Failure | None]]
+CheckFailsBefore = Callable[
+    [str, str, str, Sequence[StoredProof], StepImage], Awaitable[Failure | None]
+]
 """Why a task, by id, carrying the proofs given, whose work in a directory Orbit wrote as a tree,
-given the directory and then the tree, goes back for its new tests not failing before its fix;
-none when they do, or the check is skipped. The caller holds a check slot throughout."""
+given the directory and then the tree, goes back for its new tests, run from the image given, not
+failing before its fix; none when they do, or the check is skipped, as when they can't start. The
+caller holds a check slot and the image throughout."""
 
 SPEC_UNLISTED = "git couldn't list the paths the work changed, to check its spec folder"
 SPEC_UNSTARTED = (
@@ -447,7 +450,8 @@ class Verifier:
         image = self.images.choose_image() if claim.context.image is None else claim.context.image
         variants = list_hidden_variants(claim.proofs)
         runner = self._runner(StepContext(claim.context.request, image), variants)
-        between = _CheckBetween(len(proofs), self._find_fails_before(task_id, root, after, claim))
+        fails_before = self._find_fails_before(task_id, (root, after), claim.proofs, image)
+        between = _CheckBetween(len(proofs), fails_before)
         with self.images.hold_image(image):
             async with self.seat.hold(task_id):
                 verifying = self._verify(task_id, steps, root, runner, (reused, between))
@@ -456,12 +460,18 @@ class Verifier:
         return failure
 
     def _find_fails_before(
-        self, task_id: str, root: str, after: Tree, claim: Claim
+        self,
+        task_id: str,
+        work: tuple[str, Tree],
+        proofs: Sequence[StoredProof],
+        image: StepImage,
     ) -> Callable[[], Awaitable[Failure | None]]:
+        root, after = work
+
         async def check() -> Failure | None:
             if not isinstance(after, str):
                 return None
-            return await self.fails_before(task_id, root, after, claim.proofs)
+            return await self.fails_before(task_id, root, after, proofs, image)
 
         return check
 
@@ -838,7 +848,7 @@ async def _list_no_session_proofs() -> Sequence[StoredProof]:
 
 
 async def _skip_fails_before(
-    task_id: str, root: str, after: str, proofs: Sequence[StoredProof]
+    task_id: str, root: str, after: str, proofs: Sequence[StoredProof], image: StepImage
 ) -> Failure | None:
     return None
 

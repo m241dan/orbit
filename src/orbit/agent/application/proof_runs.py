@@ -36,11 +36,14 @@ from orbit.agent.domain.proving import (
     FOLDER_RUN,
     MAX_PROOF_BYTES,
     TEST_RUNS,
+    ImagesRefused,
     ProofAttachment,
     ProofByRule,
     ProofByTest,
     ProofRefused,
     ProofVerdict,
+    RunsUnstarted,
+    SetupFailed,
     check_folder_command,
     check_folder_run,
     check_proof,
@@ -55,7 +58,7 @@ from orbit.agent.domain.proving import (
     read_proof_files,
     word_hidden_refusal,
     word_proof_size,
-    word_setup_failure,
+    word_proof_unstarted,
 )
 from orbit.agent.domain.reviews import ReviewGroup
 from orbit.agent.domain.spec_folder import find_spec_commands
@@ -217,7 +220,7 @@ class ProofRuns:
             for number in range(1, TEST_RUNS + 1)
         )
         holding = _Holding(self._site.seat.hold, variant)
-        return await self._run_in_checkout(name, commit, {}, steps, holding)
+        return _refuse_unstarted(await self._run_chosen(name, commit, {}, steps, holding))
 
     async def _check_against_others(
         self, attachment: ProofAttachment, spec_folder: str
@@ -281,24 +284,28 @@ class ProofRuns:
             VerificationStep(f"Proof run {number} of {TEST_RUNS}", command)
             for number in range(1, TEST_RUNS + 1)
         )
-        return await self._run_in_checkout(
+        ran = await self._run_chosen(
             name,
             commit,
             files,
             (*steps, *_build_folder_steps(folder_command)),
             _Holding(self._site.seat.hold),
         )
+        return _refuse_unstarted(ran)
 
     async def run_held(
         self,
-        name: str,
-        commit: str,
+        image: StepImage,
+        checkout: tuple[str, str],
         files: Mapping[str, str],
         steps: tuple[VerificationStep, ...],
-    ) -> CheckoutRuns | ProofRefused:
-        """Run ``steps`` once each, after the project's setup, in a fresh checkout ``name`` at
-        ``commit`` holding ``files``, taking no check slot: the caller holds one throughout."""
-        return await self._run_in_checkout(name, commit, files, steps, _Holding(_hold_nothing))
+    ) -> CheckoutRuns | RunsUnstarted:
+        """Run ``steps`` once each from ``image``, after the project's setup, in a fresh checkout
+        of ``checkout``, its name and then the commit, holding ``files``, taking no check slot:
+        the caller holds one throughout, and the image."""
+        name, commit = checkout
+        holding = _Holding(_hold_nothing)
+        return await self._run_in_checkout(image, (name, commit), files, steps, holding)
 
     async def run_rule(
         self,
@@ -319,35 +326,46 @@ class ProofRuns:
             VerificationStep("Rule on its accept example", (*command, accept)),
             *_build_folder_steps(folder_command),
         )
-        ran = await self._run_in_checkout(
-            name, commit, files, steps, _Holding(self._site.seat.hold)
+        ran = _refuse_unstarted(
+            await self._run_chosen(name, commit, files, steps, _Holding(self._site.seat.hold))
         )
         if isinstance(ran, ProofRefused):
             return ran
         project, flagged, accepted, *folder = ran.outcomes
         return RuleRuns(ran.root, project, flagged, accepted, next(iter(folder), None))
 
-    async def _run_in_checkout(
+    async def _run_chosen(
         self,
         name: str,
         commit: str,
         files: Mapping[str, str],
         steps: tuple[VerificationStep, ...],
         holding: _Holding,
-    ) -> CheckoutRuns | ProofRefused:
+    ) -> CheckoutRuns | RunsUnstarted:
         images = self._site.images
         image = images.choose_image()
-        if isinstance(image, StepsRefused):
-            return ProofRefused(image.message)
         with images.hold_image(image):
-            async with images.make_checkout(image, commit, name) as root:
-                await self._site.checkouts.write_files(root, files)
-                ran = await self._run_steps(image, root, steps, holding)
-                return ran if isinstance(ran, ProofRefused) else CheckoutRuns(root, ran)
+            return await self._run_in_checkout(image, (name, commit), files, steps, holding)
+
+    async def _run_in_checkout(
+        self,
+        image: StepImage,
+        checkout: tuple[str, str],
+        files: Mapping[str, str],
+        steps: tuple[VerificationStep, ...],
+        holding: _Holding,
+    ) -> CheckoutRuns | RunsUnstarted:
+        if isinstance(image, StepsRefused):
+            return ImagesRefused(image.message)
+        name, commit = checkout
+        async with self._site.images.make_checkout(image, commit, name) as root:
+            await self._site.checkouts.write_files(root, files)
+            ran = await self._run_steps(image, root, steps, holding)
+            return ran if isinstance(ran, SetupFailed) else CheckoutRuns(root, ran)
 
     async def _run_steps(
         self, image: StepImage, root: str, steps: tuple[VerificationStep, ...], holding: _Holding
-    ) -> tuple[StepOutcome, ...] | ProofRefused:
+    ) -> tuple[StepOutcome, ...] | SetupFailed:
         env = self._site.images.make_run_env()
         runner = self._choose_runner(image, env, holding.variant)
         async with holding.hold():
@@ -356,7 +374,7 @@ class ProofRuns:
                 set_up = self._make_runner(image, "writable", env)
                 failure = await first_failure((setup_step(setup),), set_up, root)
                 if failure is not None:
-                    return ProofRefused(word_setup_failure(convert_to_failure(failure)[1]))
+                    return SetupFailed(convert_to_failure(failure)[1])
             return tuple([await runner(step, root) for step in steps])
 
     def _choose_runner(
@@ -466,6 +484,12 @@ class ProofRetry:
 
     async def retry(self) -> StoreFailed | None:
         return await self.runs.give_proven_filings(self.groups())
+
+
+def _refuse_unstarted(ran: CheckoutRuns | RunsUnstarted) -> CheckoutRuns | ProofRefused:
+    if isinstance(ran, CheckoutRuns):
+        return ran
+    return ProofRefused(word_proof_unstarted(ran))
 
 
 def _hold_nothing() -> AbstractAsyncContextManager[None]:

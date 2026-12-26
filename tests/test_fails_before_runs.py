@@ -13,12 +13,20 @@ from orbit.agent.application.ports import ContainerPlace, TreeFailed
 from orbit.agent.application.proof_runs import ProofRuns, ProofSite
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.tasks import Tasks
-from orbit.agent.application.verifier import Claim, Failure, Verification, Verifier
+from orbit.agent.application.verifier import (
+    NO_CONTEXT,
+    Claim,
+    Failure,
+    StepContext,
+    Verification,
+    Verifier,
+)
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.checks import ConfiguredChecks, TestPathEntry
+from orbit.agent.domain.checks import ConfiguredChecks, Setup, TestPathEntry
 from orbit.agent.domain.fails_before import FAILS_BEFORE_STEP, NO_NEW_TEST, NO_TEST_PATHS
 from orbit.agent.domain.habitat_waits import MissingTool
 from orbit.agent.domain.proofs import Proof, StoredProof
+from orbit.agent.domain.step_images import DigestSteps, StepImage, StepsRefused
 from orbit.agent.domain.trees import GitFailed, ListedPaths, NotTaken
 from orbit.agent.domain.verification import (
     Killed,
@@ -34,6 +42,7 @@ from orbit.agent.external.workspace import (
 )
 from orbit.execution.pending import PendingWrites
 from orbit.protocol import Event, Notice, TaskSpec
+from orbit.tracing import SpanEventName, use_span
 from tests.agent_fakes import (
     FakeHalt,
     FakeStore,
@@ -44,7 +53,7 @@ from tests.agent_fakes import (
     session_for,
 )
 from tests.git_repo import commit_file, git, repo
-from tests.habitat_fakes import CHECKOUTS, FakeCheckouts
+from tests.habitat_fakes import CHECKOUTS, EventSpan, FakeCheckouts
 from tests.habitat_path import LOCAL_MIRROR, prove_habitat
 from tests.local_runtime import LocalRuntime
 from tests.waiting import eventually
@@ -76,9 +85,9 @@ PROOF_STEP = "Proof F1 of batch-1"
 RAN_BEFORE = "New tests before the fix: uv run pytest -q"
 
 
-def images_making(checkouts: FakeCheckouts) -> StepImages:
+def images_making(checkouts: FakeCheckouts, runtime: LocalRuntime) -> StepImages:
     record = prove_habitat("ws", None, ("Dockerfile",))
-    run = RunSite(LocalRuntime(), addresses=RunAddresses())
+    run = RunSite(runtime, addresses=RunAddresses())
     return StepImages(ContainerSite(run, "ws", LOCAL_MIRROR, lambda: record, checkouts))
 
 
@@ -90,6 +99,7 @@ class Log:
     def __init__(self) -> None:
         self.names: list[str] = []
         self.commands: list[tuple[str, ...]] = []
+        self.places: list[tuple[str, ContainerPlace]] = []
         self.outcomes: dict[str, StepOutcome] = {}
         self.gate: asyncio.Event | None = None
 
@@ -98,6 +108,7 @@ class Log:
     ) -> StepOutcome:
         self.names.append(step.name)
         self.commands.append(step.command)
+        self.places.append((step.name, place))
         if self.gate is not None and step.name == RAN_BEFORE:
             await self.gate.wait()
         return self.outcomes.get(step.name, StepPassed("ok"))
@@ -117,7 +128,8 @@ class Fixing:
         self.tree.caught_up = git(root, "rev-parse", "HEAD")
         self.checkouts = FakeCheckouts()
         self.slots = CheckSlots(1)
-        self.images = images_making(self.checkouts)
+        self.runtime = LocalRuntime()
+        self.images = images_making(self.checkouts, self.runtime)
         self.tasks = Tasks(TaskBoard(), self.publish)
         self.task_id = self.tasks.board.add(TaskSpec(prompt="Fix parsing.", role="coder"))
         verification = Verification(
@@ -169,13 +181,24 @@ class Fixing:
         return [event.message for event in self.events if isinstance(event, Notice)]
 
     @property
+    def image(self) -> StepImage:
+        return self.images.choose_image()
+
+    @property
     def fresh(self) -> str:
         return f"{CHECKOUTS}/ws/fails-before-{self.task_id}"
 
-    async def claim(self, *proofs: StoredProof) -> Failure | Killed | MissingTool | None:
+    async def claim(
+        self, *proofs: StoredProof, context: StepContext = NO_CONTEXT
+    ) -> Failure | Killed | MissingTool | None:
         before = await write_workspace_tree(self.root)
         self.work()
-        return await self.verifier.check(self.task_id, before, str(self.root), Claim(proofs=proofs))
+        claim = Claim(context, proofs=proofs)
+        return await self.verifier.check(self.task_id, before, str(self.root), claim)
+
+    def list_images_run(self, name: str) -> list[str]:
+        started = dict(self.runtime.started)
+        return [started[place.container_id].image for ran, place in self.log.places if ran == name]
 
     def work(self) -> None:
         (self.root / "src.py").write_text("x = 2\n")
@@ -290,7 +313,9 @@ async def test_new_files_under_the_spec_folder_arent_run(fixing: Fixing) -> None
     after = await write_workspace_tree(fixing.root)
     assert isinstance(after, str) and isinstance(before, str)
 
-    found = await fixing.fails_before.check(fixing.task_id, str(fixing.root), after, (TEST_PROOF,))
+    found = await fixing.fails_before.check(
+        fixing.task_id, str(fixing.root), after, (TEST_PROOF,), fixing.image
+    )
 
     assert found == (FAILS_BEFORE_STEP, NO_NEW_TEST)
 
@@ -323,7 +348,10 @@ async def test_checking_a_task_without_proofs_runs_and_notes_nothing(fixing: Fix
     after = await write_workspace_tree(fixing.root)
     assert isinstance(after, str)
 
-    assert await fixing.fails_before.check(fixing.task_id, str(fixing.root), after, ()) is None
+    assert (
+        await fixing.fails_before.check(fixing.task_id, str(fixing.root), after, (), fixing.image)
+        is None
+    )
     assert fixing.notices == []
 
 
@@ -348,17 +376,53 @@ async def test_the_runs_hold_the_verifications_check_slot(fixing: Fixing) -> Non
     assert fixing.slots.taken == 0
 
 
-async def test_a_refused_run_goes_back_with_the_refusal(fixing: Fixing) -> None:
-    fixing.images = StepImages()
-    fixing.fails_before = FailsBefore(fixing.site(fixing.verifier.verification))
-    fixing.verifier.fails_before = fixing.fails_before.check
+async def test_images_that_refuse_skip_the_check_with_a_notice_not_a_failure(
+    fixing: Fixing,
+) -> None:
+    fixing.add(NEW_TEST)
+    after = await write_workspace_tree(fixing.root)
+    assert isinstance(after, str)
+    refused = StepsRefused("This repository has no proven habitat yet; build one first.")
+
+    with use_span(EventSpan("verify")) as span:
+        found = await fixing.fails_before.check(
+            fixing.task_id, str(fixing.root), after, (TEST_PROOF,), refused
+        )
+
+    notice = (
+        "Couldn't check that the fix's new tests fail before it, as they couldn't run:"
+        " This repository has no proven habitat yet; build one first."
+    )
+    assert found is None
+    assert fixing.notices == [notice]
+    assert span.events == [(SpanEventName.FAILS_BEFORE_UNRUN, {"error": notice})]
+    assert fixing.checkouts.made == []
+
+
+async def test_a_setup_failing_before_the_fix_skips_the_check_and_verification_goes_on(
+    fixing: Fixing,
+) -> None:
+    fixing.tree.setup = Setup(command=("uv", "sync"))
+    fixing.log.outcomes["setup"] = StepFailed("error: the lock file is broken", 1)
     fixing.add(NEW_TEST)
 
-    found = await fixing.claim(TEST_PROOF)
+    assert await fixing.claim(TEST_PROOF) is None
+    assert fixing.log.names == [PROOF_STEP, "setup", LINT.name]
+    assert fixing.notices == [
+        "Couldn't check that the fix's new tests fail before it, as they couldn't run:"
+        " The project's setup failed:\n\nerror: the lock file is broken"
+    ]
+    assert fixing.checkouts.dropped == [fixing.fresh]
 
-    assert found is not None and not isinstance(found, Killed | MissingTool)
-    assert found[0] == FAILS_BEFORE_STEP
-    assert found[1] == "Orbit runs agents only in git repositories; run git init here."
+
+async def test_the_new_tests_run_in_the_image_the_verifier_holds_for_the_claim(
+    fixing: Fixing,
+) -> None:
+    held = DigestSteps("sha256:held")
+    fixing.add(NEW_TEST)
+
+    assert await fixing.claim(TEST_PROOF, context=StepContext(image=held)) is None
+    assert fixing.list_images_run(RAN_BEFORE) == [held.digest]
 
 
 async def test_the_recheck_before_landing_doesnt_run_the_check(fixing: Fixing) -> None:
@@ -382,7 +446,9 @@ async def test_git_failing_to_list_the_added_files_raises(fixing: Fixing) -> Non
     assert isinstance(after, str)
 
     with pytest.raises(TreeFailed):
-        await FailsBefore(site).check(fixing.task_id, str(fixing.root), after, (TEST_PROOF,))
+        await FailsBefore(site).check(
+            fixing.task_id, str(fixing.root), after, (TEST_PROOF,), fixing.image
+        )
 
 
 async def test_the_host_runs_the_check_with_the_test_paths_in_use(repo: Path) -> None:
@@ -397,22 +463,21 @@ async def test_the_host_runs_the_check_with_the_test_paths_in_use(repo: Path) ->
         open_tree_files=open_workspace_files,
     )
     session, _, _ = session_for(claims_done, tree=tree, verification=verification)
-    check = host_verifier_of(session).fails_before
+    verifier = host_verifier_of(session)
+    check = verifier.fails_before
+    image = verifier.images.choose_image()
     (repo / "tests/test_bug.ts").write_text(NEW_TEXT)
     after = await write_workspace_tree(repo)
     assert isinstance(after, str)
     entry = TestPathEntry(paths=("tests/*.ts",), command=("npx", "vitest", "run"))
 
-    unset = await check("1", str(repo), after, (TEST_PROOF,))
+    unset = await check("1", str(repo), after, (TEST_PROOF,), image)
     session._desk.use_checks(ConfiguredChecks(test_paths=(ENTRY,)))
-    unmatched = await check("1", str(repo), after, (TEST_PROOF,))
+    unmatched = await check("1", str(repo), after, (TEST_PROOF,), image)
     session._desk.use_checks(ConfiguredChecks(test_paths=(entry,)))
-    matched = await check("1", str(repo), after, (TEST_PROOF,))
+    matched = await check("1", str(repo), after, (TEST_PROOF,), image)
 
     assert unset is None
     assert unmatched == (FAILS_BEFORE_STEP, NO_NEW_TEST)
-    assert matched == (
-        FAILS_BEFORE_STEP,
-        "This repository has no proven habitat yet; build one first.",
-    )
+    assert matched is None
     await session.close()
