@@ -29,9 +29,9 @@ the task shows 🔍, the conversation notes each step as it starts and ends, and
 task list shows each step's progress on the current task (⏳ pending, ◜ running (spinning) with its
 elapsed time, ✅ passed, ❌ failed, 🛑 cancelled, ⏩ skipped, 🔁 reused). Each step is a command
 that must exit successfully. A failure goes back to the agent to fix (see
-[Fixing failed checks](fixes.md)). In a project with a spec folder, or for a task that carries
-proofs, verification first refuses a change to the spec folder or the `[spec]` setting, then runs
-the task's proofs, each followed by its hidden variant, if it has one (see
+[Fixing failed checks](fixes.md)). Verification first refuses a change to the `[spec]` setting
+and, in a project with a spec folder or for a task that carries proofs, to the spec folder, then
+runs the task's proofs, each followed by its hidden variant, if it has one (see
 [Hidden variants](../reviews/proofs.md#hidden-variants)), then the fix's own new tests at the commit before it (see
 [Test files](#test-files)), before the task checks (see
 [Finding proofs](../reviews/proofs.md#verifying-a-claim)). In a project whose spec folder has

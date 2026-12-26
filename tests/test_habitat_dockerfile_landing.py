@@ -21,6 +21,7 @@ from orbit.agent.domain.habitats import (
     LandingChange,
 )
 from orbit.agent.domain.merge_holds import BlockingTask, FindingFix
+from orbit.agent.domain.spec_folder import SpecChange
 from orbit.execution import ignore_change
 from orbit.protocol import BUGS_REVIEWER, TaskMerged, TaskSpec
 from tests.agent_fakes import (
@@ -379,7 +380,7 @@ async def test_a_fix_changing_the_dockerfile_on_waiting_work_is_refused_alone() 
     assert lane.told() == []
 
 
-async def refuse_the_dockerfile(change: LandingChange) -> str | None:
+async def refuse_the_dockerfile(change: LandingChange, spec: SpecChange) -> str | None:
     return HABITAT_DOCKERFILE_REFUSAL if HABITAT_DOCKERFILE in change.changed else None
 
 

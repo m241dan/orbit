@@ -26,6 +26,7 @@ from orbit.agent.domain.merge_holds import BlockingTask, FindingFix
 from orbit.agent.domain.proofs import SPEC_MARKER, Proof, StoredProof, find_carrying_tasks
 from orbit.agent.domain.spec_folder import (
     SPEC_SETTING_REFUSAL,
+    SpecChange,
     SpecCommands,
     read_spec_commands,
     word_session_proofs_unread,
@@ -336,11 +337,11 @@ async def test_a_landing_changing_other_config_keeps_landing() -> None:
 
 async def land_seeing(
     tree: FakeTree, changed: list[str], habitat: HabitatGuard = "unguarded"
-) -> list[LandingChange]:
-    seen: list[LandingChange] = []
+) -> list[tuple[LandingChange, SpecChange]]:
+    seen: list[tuple[LandingChange, SpecChange]] = []
 
-    async def refuse_none(change: LandingChange) -> str | None:
-        seen.append(change)
+    async def refuse_none(change: LandingChange, spec: SpecChange) -> str | None:
+        seen.append((change, spec))
         return None
 
     await tree.prepare(False)
@@ -357,7 +358,7 @@ async def test_a_landing_changing_no_spec_path_reads_no_spec_files() -> None:
 
     seen = await land_seeing(tree, ["src/a.py"])
 
-    assert seen == [LandingChange(("src/a.py",))]
+    assert seen == [(LandingChange(("src/a.py",)), SpecChange(("src/a.py",)))]
     assert (tree.asked_under, tree.asked_found, tree.asked_read) == ([], [], [])
 
 
@@ -366,11 +367,11 @@ async def test_a_landing_changing_a_spec_path_reads_its_text_at_the_start_and_he
     tree.tracked = {FakeTree.base: [MARKER, SPEC_TEST, "src/a.py"]}
     tree.files = {(FakeTree.base, SPEC_TEST): "old", ("c1", SPEC_TEST): "new"}
 
-    [change] = await land_seeing(tree, [SPEC_TEST, "src/a.py"])
+    [(_, spec)] = await land_seeing(tree, [SPEC_TEST, "src/a.py"])
 
-    assert change.spec_listed == (MARKER, SPEC_TEST)
-    assert change.spec_files == {SPEC_TEST: "new"}
-    assert change.spec_base == {SPEC_TEST: "old"}
+    assert spec.listed == (MARKER, SPEC_TEST)
+    assert spec.work == {SPEC_TEST: "new"}
+    assert spec.base == {SPEC_TEST: "old"}
     assert tree.asked_under == [(FakeTree.base, frozenset({"spec", "orbit-spec"}))]
 
 
@@ -382,11 +383,13 @@ async def test_a_guarded_landing_changing_a_spec_path_reads_its_files_and_docker
     }
     tree.files = {(FakeTree.base, SPEC_TEST): "old", ("c1", SPEC_TEST): "new"}
 
-    [change] = await land_seeing(tree, [SPEC_TEST, "Dockerfile", "Containerfile"], "guarded")
+    [(change, spec)] = await land_seeing(
+        tree, [SPEC_TEST, "Dockerfile", "Containerfile"], "guarded"
+    )
 
-    assert change.spec_listed == (MARKER, SPEC_TEST)
-    assert change.spec_files == {SPEC_TEST: "new"}
-    assert change.spec_base == {SPEC_TEST: "old"}
+    assert spec.listed == (MARKER, SPEC_TEST)
+    assert spec.work == {SPEC_TEST: "new"}
+    assert spec.base == {SPEC_TEST: "old"}
     assert change.start == DetectionView(frozenset({"Dockerfile", SPEC_TEST}))
     assert change.head == DetectionView(frozenset({"Containerfile", SPEC_TEST}))
 

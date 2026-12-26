@@ -9,6 +9,7 @@ covers:
   - src/orbit/agent/domain/fails_before.py
   - src/orbit/agent/application/carried_proofs.py
   - src/orbit/agent/domain/spec_folder.py
+  - src/orbit/agent/application/spec_change.py
   - src/orbit/agent/application/spec_steps.py
   - src/orbit/agent/external/sqlite_proofs.py
   - src/orbit/agent/external/spec_copy_files.py
@@ -193,9 +194,13 @@ A change to the `[spec]` table of `.orbit/config.toml` is refused with `The [spe
 adding one to a base whose file doesn't parse; other changes to the file go on. A file the work
 leaves unparsable is refused naming its TOML error, such as `.orbit/config.toml isn't valid TOML:
 Illegal character '\n' (at line 4, column 22). Fix its syntax.` (`word_config_syntax_refusal`),
-whether or not the base has a `[spec]` table. The session's proofs are read, through the
+whether or not the base has a `[spec]` table. These refusals of the setting apply whether or not
+the folder is guarded, as at the landing, and come after the folder's: the claim, the landing and
+a habitat proposal all build one `SpecChange` with `read_spec_change` (in
+`orbit.agent.application.spec_change`) and ask Domain's `refuse_spec_change` (below,
+[At the landing](#at-the-landing)). The session's proofs are read, through the
 verifier's `session_proofs` (the desk's), only for a claim carrying proofs whose work changed a
-path under the folder; when they can't be read, the claim is refused with `Orbit couldn't read the
+path under a folder the spec folder may be; when they can't be read, the claim is refused with `Orbit couldn't read the
 session's proofs to check the spec folder against the marker it writes, so it couldn't judge the
 work; claim again: <error>` (`word_claim_proofs_unread`). The refusal comes before any check runs, as the failed step
 `Spec folder`, and goes back to the same agent as a failed check does, counting as a fix
@@ -211,7 +216,8 @@ base commit its work sits on (`CoderTree.find_work_base`) instead, and whether i
 from its own start: a change to the folder that the
 base hasn't is refused as any other, as the landing would refuse it, at the cost of also refusing
 a fix whose work is missing a spec file the base gained since. Only without a coder tree to ask,
-the check fails with `TreeFailed` for such a fix.
+the check fails with `TreeFailed` for such a fix, in a project whose folder is guarded at its own
+start; without a guarded folder, such a fix goes on unjudged, its changes unknown.
 
 A fix whose chain's start Orbit knows runs in the coder's kept checkout, which holds the chain's
 commits caught up with the base, rebased onto it after a landing's recheck failed or when the fix
@@ -427,8 +433,10 @@ work stacked under a merge hold all land through `Lander` (in
 habitat's first (see [How work lands](../tasks/landing.md)). Only when a changed path lies under
 a folder the spec folder may be (`find_spec_changes`: `spec` and `orbit-spec`, or the configured
 one) does the landing list those folders at the work's start and read each such path's text at
-the start and at the head into `LandingChange`'s `spec_listed`, `spec_base` and `spec_files`
-(`None` for a deleted one); a landing touching none reads no spec files. Those texts are read with
+the start and at the head into the `SpecChange`'s `listed`, `base` and `work` (`None` for a
+deleted one), which `read_spec_change` builds over the coder tree as the claim's does over the
+work's, and hands to the refusal beside the habitat's `LandingChange`; a landing touching none
+reads no spec files. Those texts are read with
 the coder tree's `read_blobs`, which, as the claim's `read_tracked_under` does, reads only what git
 holds as a file, by its blob, so a changed path that isn't one, such as a submodule, counts as
 absent and is refused as a name git can't be read by, and a name holding a line break is read like

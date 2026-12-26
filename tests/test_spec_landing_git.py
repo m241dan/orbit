@@ -14,6 +14,7 @@ from orbit.agent.domain.habitats import LandingChange
 from orbit.agent.domain.proofs import SPEC_MARKER
 from orbit.agent.domain.spec_folder import (
     SPEC_SETTING_REFUSAL,
+    SpecChange,
     refuse_spec_change,
     word_spec_refusal,
 )
@@ -28,8 +29,8 @@ from tests.keeper_fakes import Published
 pytestmark = pytest.mark.usefixtures("git_identity")
 
 
-async def refuse_spec_changes(change: LandingChange) -> str | None:
-    return refuse_spec_change(change, None, (), ())
+async def refuse_spec_changes(change: LandingChange, spec: SpecChange) -> str | None:
+    return refuse_spec_change(spec, None, (), ())
 
 
 async def prepare_spec_tree(repo: Path, state: Path) -> tuple[CheckoutCoderTree, Path]:
@@ -121,11 +122,11 @@ async def test_a_landing_changing_the_config_reaches_the_refusal_with_both_texts
     tree, path = await prepare_config_tree(repo, state)
     start = await tree.head()
     (path / CONFIG_PATH).write_text('[spec]\nfolder = "mine"\n')
-    seen: list[LandingChange] = []
+    seen: list[SpecChange] = []
 
-    async def refuse_seen(change: LandingChange) -> str | None:
-        seen.append(change)
-        return await refuse_spec_changes(change)
+    async def refuse_seen(change: LandingChange, spec: SpecChange) -> str | None:
+        seen.append(spec)
+        return await refuse_spec_changes(change, spec)
 
     landed = await config_lander(tree, habitat, refuse_seen).land(
         "1", "Move the spec folder", str(path), start

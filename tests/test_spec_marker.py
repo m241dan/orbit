@@ -5,7 +5,6 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from orbit.agent.domain.habitats import LandingChange
 from orbit.agent.domain.proofs import Proof, ProofKind, ProofRecordState, StoredProof
 from orbit.agent.domain.spec_folder import (
     NO_MARKER_STATE,
@@ -13,6 +12,7 @@ from orbit.agent.domain.spec_folder import (
     AddedSpecCommands,
     BaseMarker,
     MarkerState,
+    SpecChange,
     SpecCommands,
     TrackedFile,
     build_spec_copy,
@@ -359,9 +359,9 @@ def test_a_landing_writing_the_marker_from_a_session_proofs_command_is_allowed()
     assert refuse_spec_change(change, None, carried, ()) == word_spec_refusal(MARKER)
 
 
-def marker_change(text: str) -> LandingChange:
+def marker_change(text: str) -> SpecChange:
     files: dict[str, str | None] = {TEST_FILE: "proof 1\n", MARKER: text}
-    return LandingChange(tuple(files), spec_listed=(), spec_files=files, spec_base={})
+    return SpecChange(tuple(files), work=files)
 
 
 def test_a_landing_writing_orbits_marker_beside_its_proof_is_allowed() -> None:
@@ -378,9 +378,7 @@ def test_a_landing_writing_another_marker_is_refused() -> None:
 def test_a_landing_adding_a_table_to_the_bases_marker_is_allowed() -> None:
     marker = build_spec_copy("spec", TESTS_ONLY, (stored(kind="rule", folder_command=RUFF),), ())
     files: dict[str, str | None] = {RULE_FILE: "proof 1\n", MARKER: marker[MARKER]}
-    change = LandingChange(
-        tuple(files), spec_listed=(MARKER,), spec_files=files, spec_base={MARKER: TESTS_ONLY}
-    )
+    change = SpecChange(tuple(files), listed=(MARKER,), work=files, base={MARKER: TESTS_ONLY})
     assert refuse_spec_change(change, None, (stored(kind="rule", folder_command=RUFF),), ()) is None
 
 

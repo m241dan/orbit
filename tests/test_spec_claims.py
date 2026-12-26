@@ -29,6 +29,7 @@ from orbit.agent.domain.spec_folder import (
     SPEC_SETTING_REFUSAL,
     build_spec_copy,
     word_claim_proofs_unread,
+    word_config_syntax_refusal,
     word_spec_refusal,
 )
 from orbit.agent.domain.trees import GitFailed, NotTaken, Tree
@@ -365,6 +366,49 @@ async def test_a_spec_folder_is_left_alone_in_a_project_without_it_or_proofs(rep
     before = await write_workspace_tree(repo)
     (repo / "spec").mkdir()
     (repo / "spec" / "mine.py").write_text("x = 1\n")
+
+    assert await run.check(before, Claim()) is None
+    assert run.steps.runs == [LINT.name]
+
+
+def configured(repo: Path) -> Path:
+    (repo / ".orbit").mkdir()
+    (repo / CONFIG_PATH).write_text(CONFIG)
+    commit_all(repo, "Configure")
+    return repo
+
+
+async def test_a_spec_setting_change_is_refused_in_a_project_without_the_folder_or_proofs(
+    repo: Path,
+) -> None:
+    run = Run(configured(repo), Steps(True))
+    before = await write_workspace_tree(repo)
+    (repo / CONFIG_PATH).write_text(f'{CONFIG}\n[spec]\nfolder = "checks"\n')
+
+    assert await run.check(before, Claim()) == (SPEC_FOLDER_STEP, SPEC_SETTING_REFUSAL)
+    assert run.steps.runs == []
+
+
+async def test_an_unparsable_config_is_refused_in_a_project_without_the_folder_or_proofs(
+    repo: Path,
+) -> None:
+    run = Run(configured(repo), Steps(True))
+    before = await write_workspace_tree(repo)
+    (repo / CONFIG_PATH).write_text("not toml = = =\n")
+
+    found = await run.check(before, Claim())
+
+    error = "Expected '=' after a key in a key/value pair (at line 1, column 5)"
+    assert found == (SPEC_FOLDER_STEP, word_config_syntax_refusal(error))
+    assert run.steps.runs == []
+
+
+async def test_another_change_to_the_config_goes_on_in_a_project_without_the_folder(
+    repo: Path,
+) -> None:
+    run = Run(configured(repo), Steps(True))
+    before = await write_workspace_tree(repo)
+    (repo / CONFIG_PATH).write_text(f"fix_attempts = 2\n{CONFIG}")
 
     assert await run.check(before, Claim()) is None
     assert run.steps.runs == [LINT.name]

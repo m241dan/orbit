@@ -10,6 +10,7 @@ from orbit.agent.domain.proofs import (
     StoredProof,
     find_kind_folder,
     find_kind_subfolder,
+    is_spec_path,
 )
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.reviews import (
@@ -526,7 +527,7 @@ def check_folder_command(
 
 
 def _refuse_outside(files: Sequence[str], folder: str, kind: ProofKind) -> str | None:
-    outside = next((path for path in files if not path.startswith(f"{folder}/")), None)
+    outside = next((path for path in files if not is_spec_path(path, folder)), None)
     return None if outside is None else f"{outside} isn't in {folder}/, where a {kind}'s files go."
 
 

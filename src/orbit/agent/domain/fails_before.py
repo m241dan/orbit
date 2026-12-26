@@ -5,7 +5,7 @@ from typing import ClassVar, assert_never
 
 from orbit.agent.domain.checks import TestPathEntry
 from orbit.agent.domain.path_globs import matches_path
-from orbit.agent.domain.proofs import ProofKind
+from orbit.agent.domain.proofs import ProofKind, is_spec_path
 from orbit.agent.domain.proving import (
     ImagesRefused,
     ProofRefused,
@@ -14,7 +14,6 @@ from orbit.agent.domain.proving import (
     SetupFailed,
     check_test_runs,
 )
-from orbit.agent.domain.spec_folder import is_spec_path
 from orbit.agent.domain.verification import StepOutcome, StepPassed, VerificationStep, trim_output
 
 FAILS_BEFORE_STEP = VerificationStep("New tests fail before the fix", ())

@@ -71,10 +71,14 @@ def find_spec_candidates(configured: str | None = None) -> tuple[str, ...]:
     return (SPEC_FOLDER, FALLBACK_SPEC_FOLDER) if configured is None else (configured,)
 
 
+def is_spec_path(path: str, folder: str) -> bool:
+    return path.startswith(f"{folder}/")
+
+
 def find_spec_folder(tracked: Collection[str], configured: str | None = None) -> str:
     if configured is not None:
         return configured
-    is_foreign = any(path.startswith(f"{SPEC_FOLDER}/") for path in tracked) and (
+    is_foreign = any(is_spec_path(path, SPEC_FOLDER) for path in tracked) and (
         find_marker_path(SPEC_FOLDER) not in tracked
     )
     return FALLBACK_SPEC_FOLDER if is_foreign else SPEC_FOLDER

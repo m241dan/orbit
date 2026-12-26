@@ -2,12 +2,11 @@ import re
 import shlex
 import tomllib
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 from orbit.agent.domain.checks import CONFIG_PATH
 from orbit.agent.domain.habitat_settings import ConfigNotToml
-from orbit.agent.domain.habitats import LandingChange
 from orbit.agent.domain.proofs import (
     BUG_REGRESSION_FOLDER,
     CARRIED_STATES,
@@ -18,6 +17,7 @@ from orbit.agent.domain.proofs import (
     find_marker_path,
     find_spec_candidates,
     find_spec_folder,
+    is_spec_path,
 )
 from orbit.agent.domain.trees import Tree
 from orbit.agent.domain.verification import FixTarget, VerificationStep, choose_compared_trees
@@ -47,10 +47,6 @@ def check_spec_folder(folder: str) -> str:
     if "/" in folder or folder in REFUSED_FOLDER_NAMES:
         raise ValueError(f"{folder!r} isn't one folder name, without a slash, other than .git")
     return folder
-
-
-def is_spec_path(path: str, folder: str) -> bool:
-    return path.startswith(f"{folder}/")
 
 
 def collect_carried_files(proofs: Sequence[StoredProof]) -> dict[str, str]:
@@ -211,36 +207,52 @@ def find_spec_changes(changed: Sequence[str], configured: str | None) -> tuple[s
     )
 
 
+@dataclass(frozen=True)
+class SpecChange:
+    """The paths a piece of work ``changed``, with the config before and after it when it changed,
+    and, when it changed a path under a folder the spec folder may be, the paths tracked under
+    those folders at the tree the folder is guarded at, ``listed``, each such changed path's text
+    in the work, ``work``, ``None`` for one deleted, and at the base it's compared with, ``base``,
+    for those the base has."""
+
+    changed: tuple[str, ...]
+    config_before: str | None = None
+    config_after: str | None = None
+    listed: tuple[str, ...] = ()
+    work: Mapping[str, str | None] = field(default_factory=dict)
+    base: Mapping[str, str] = field(default_factory=dict)
+
+
 def refuse_spec_change(
-    change: LandingChange,
+    change: SpecChange,
     configured: str | None,
     proofs: Sequence[StoredProof],
     session: Sequence[StoredProof],
 ) -> str | None:
-    """Why a landing that made ``change`` is refused: for changing the spec folder, guarded as a
-    claim's is with the folder ``configured`` and the ``proofs`` the landed work carries, other
-    than to the start's text or Orbit's copy's, its marker's commands known from the ``session``'s
-    proofs too, or for changing the ``[spec]`` setting."""
+    """Why work that made ``change`` is refused: for changing the spec folder, guarded with the
+    folder ``configured`` and the ``proofs`` the work carries, other than to the base's text or
+    Orbit's copy's, its marker's commands known from the ``session``'s proofs too, or else, whether
+    or not the folder is guarded, for changing the ``[spec]`` setting."""
     return _refuse_folder_change(change, configured, proofs, session) or _refuse_setting_change(
         change
     )
 
 
 def _refuse_folder_change(
-    change: LandingChange,
+    change: SpecChange,
     configured: str | None,
     proofs: Sequence[StoredProof],
     session: Sequence[StoredProof],
 ) -> str | None:
-    folder = choose_guarded_folder(change.spec_listed, configured, len(proofs))
+    folder = choose_guarded_folder(change.listed, configured, len(proofs))
     if folder is None:
         return None
-    base = change.spec_base
+    base = change.base
     allowed = build_spec_copy(folder, base.get(find_marker_path(folder)), proofs, session)
-    return find_spec_refusal(folder, change.spec_files, base, allowed, base.keys())
+    return find_spec_refusal(folder, change.work, base, allowed, base.keys())
 
 
-def _refuse_setting_change(change: LandingChange) -> str | None:
+def _refuse_setting_change(change: SpecChange) -> str | None:
     if CONFIG_PATH not in change.changed:
         return None
     return find_spec_setting_refusal(change.config_before, change.config_after)

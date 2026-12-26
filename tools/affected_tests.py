@@ -18,8 +18,7 @@ import pytest
 from coverage.files import GlobMatcher, abs_file
 from grimp.exceptions import GrimpException
 
-from orbit.agent.domain.proofs import SPEC_FOLDER
-from orbit.agent.domain.spec_folder import is_spec_path
+from orbit.agent.domain.proofs import SPEC_FOLDER, is_spec_path
 
 CONFTEST = "tests.conftest"
 CONFTEST_PATH = "tests/conftest.py"

@@ -4,10 +4,10 @@ from datetime import UTC, datetime
 import pytest
 
 from orbit.agent.domain.checks import CONFIG_PATH
-from orbit.agent.domain.habitats import LandingChange
-from orbit.agent.domain.proofs import Proof, StoredProof
+from orbit.agent.domain.proofs import Proof, StoredProof, is_spec_path
 from orbit.agent.domain.spec_folder import (
     SPEC_SETTING_REFUSAL,
+    SpecChange,
     SpecExclusion,
     SpecFixTrees,
     SpecTrees,
@@ -29,7 +29,6 @@ from orbit.agent.domain.spec_folder import (
     find_spec_excludes,
     find_spec_refusal,
     find_spec_setting_refusal,
-    is_spec_path,
     refuse_spec_change,
     word_config_syntax_refusal,
     word_spec_refusal,
@@ -397,8 +396,8 @@ def spec_change(
     files: dict[str, str | None],
     base: dict[str, str],
     listed: tuple[str, ...] = ("spec/orbit.toml",),
-) -> LandingChange:
-    return LandingChange(tuple(files), spec_listed=listed, spec_files=files, spec_base=base)
+) -> SpecChange:
+    return SpecChange(tuple(files), listed=listed, work=files, base=base)
 
 
 def test_a_landing_adding_a_spec_file_is_refused() -> None:
@@ -446,12 +445,73 @@ def test_a_landing_into_a_foreign_spec_folder_passes() -> None:
 
 
 def test_a_landing_changing_the_spec_setting_is_refused_without_a_spec_folder() -> None:
-    change = LandingChange((CONFIG_PATH,), "", '[spec]\nfolder = "mine"\n')
+    change = SpecChange((CONFIG_PATH,), "", '[spec]\nfolder = "mine"\n')
 
     assert refuse_spec_change(change, None, (), ()) == SPEC_SETTING_REFUSAL
 
 
 def test_a_landing_leaving_the_config_unchanged_is_not_judged_by_it() -> None:
-    change = LandingChange(("src/a.py",), "[spec]\n", "not toml = = =")
+    change = SpecChange(("src/a.py",), "[spec]\n", "not toml = = =")
 
     assert refuse_spec_change(change, None, (), ()) is None
+
+
+MARKER_PATH = "spec/orbit.toml"
+MOVED_SETTING = '[spec]\nfolder = "mine"\n'
+
+
+@pytest.mark.parametrize(
+    ("change", "proofs", "found"),
+    [
+        (
+            SpecChange((CONFIG_PATH, NEW_FILE), "", MOVED_SETTING, work={NEW_FILE: "x\n"}),
+            (),
+            SPEC_SETTING_REFUSAL,
+        ),
+        (
+            SpecChange((CONFIG_PATH,), "", "not toml = = ="),
+            (),
+            word_config_syntax_refusal(
+                "Expected '=' after a key in a key/value pair (at line 1, column 5)"
+            ),
+        ),
+        (
+            SpecChange((TEST_FILE,), listed=(MARKER_PATH,), work={TEST_FILE: "b\n"}, base={}),
+            (),
+            word_spec_refusal(TEST_FILE),
+        ),
+        (
+            SpecChange((TEST_FILE,), listed=(MARKER_PATH,), work={TEST_FILE: "a\n"}),
+            (stored({TEST_FILE: "a"}),),
+            None,
+        ),
+        (
+            SpecChange((TEST_FILE,), listed=(MARKER_PATH,), work={TEST_FILE: None}),
+            (),
+            word_spec_refusal(TEST_FILE),
+        ),
+        (
+            SpecChange(
+                (CONFIG_PATH, TEST_FILE),
+                "",
+                MOVED_SETTING,
+                listed=(MARKER_PATH,),
+                work={TEST_FILE: "b\n"},
+            ),
+            (),
+            word_spec_refusal(TEST_FILE),
+        ),
+    ],
+    ids=[
+        "unguarded-folder-setting-change",
+        "unguarded-folder-config-unparsable",
+        "guarded-folder-change",
+        "carried-proof-text",
+        "deleted-missing-at-base",
+        "folder-before-setting",
+    ],
+)
+def test_a_spec_change_is_refused_for_its_folder_and_else_its_setting(
+    change: SpecChange, proofs: tuple[StoredProof, ...], found: str | None
+) -> None:
+    assert refuse_spec_change(change, None, proofs, ()) == found
