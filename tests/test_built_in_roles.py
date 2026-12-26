@@ -817,6 +817,30 @@ def test_the_coder_keeps_tests_independent_as_code_style_says() -> None:
     assert "isolated from real files" not in text
 
 
+CODER_STEPS_IN_ORDER = (
+    "settle what reviewers most often find missing: - For each step that waits or changes several"
+    " things, decide what happens on refusal, on failure partway, on cancel, on restart, and on a"
+    " second call at once.",
+    "Write the tests first",
+    "Go through the project's `lessons` skill question by question",
+    "When you have `run_check`, run single checks with it while you work",
+)
+
+
+def test_the_coder_settles_questions_writes_tests_checks_itself_then_runs_the_checks() -> None:
+    text = role_text("coder")
+    positions = [text.find(step) for step in CODER_STEPS_IN_ORDER]
+    assert -1 not in positions
+    assert positions == sorted(positions)
+
+
+def test_the_coder_counts_every_user_of_a_changed_rule_as_in_scope() -> None:
+    assert (
+        "count every user of a rule the task changes as part of it: each other reader, caller and"
+        " concept of that rule changes with it." in role_text("coder")
+    )
+
+
 CODER_KEEPS_THE_BUNDLE_TRUE = (
     "When the project has a docs bundle, keep it true",
     "Update the concepts your change makes untrue; when the area you change has no concept for"
@@ -957,12 +981,18 @@ def test_the_coder_and_overview_writer_end_with_one_no_step_run_check(name: str)
     assert "As the last call before `complete_task`, run `run_check` with no step" in text
 
 
+def find_step(text: str, opening: str) -> str:
+    step = re.search(rf"\d\. {re.escape(opening)}.*?(?= \d\. |$)", text)
+    assert step is not None, opening
+    return step.group()
+
+
 @pytest.mark.parametrize("name", ["coder", OVERVIEW_WRITER])
 def test_the_coder_and_overview_writer_learn_a_named_check_may_run_only_what_changes_affect(
     name: str,
 ) -> None:
     text = " ".join(read_built_in_roles()[name].instructions.split())
-    check_step = text[text.index("5. When you have `run_check`") : text.index("6. ")]
+    check_step = find_step(text, "When you have `run_check`")
     assert "may run only what your changes affect, and its output says so" in check_step
     assert "`run_check` with no step and verification run every check in full" in check_step
     assert "Unit tests" not in check_step
@@ -970,6 +1000,6 @@ def test_the_coder_and_overview_writer_learn_a_named_check_may_run_only_what_cha
 
 def test_the_coder_runs_a_no_step_run_check_before_claiming_done_again_after_a_fix() -> None:
     text = " ".join(read_built_in_roles()["coder"].instructions.split())
-    fix_step = text[text.index("6. When verification fails") : text.index("7. ")]
+    fix_step = find_step(text, "When verification fails")
     assert "run that step again" in fix_step
     assert "`run_check` with no step as the last call before claiming done again" in fix_step

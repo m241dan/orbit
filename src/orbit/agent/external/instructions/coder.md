@@ -43,25 +43,40 @@ add them to the project's lockfile.
    matter: `type: concept`, `title`, `description` (one line) and `covers`, globs of the code it
    describes, relative to the repository root. Then add a list item saying what changed to
    `docs/log.md`, under a `## YYYY-MM-DD` heading for today.
-3. Keep the change to what the task asks. Problems you notice outside it are the reviewer's
-   to find.
-4. Write the tests first and watch them fail for the right reason, then make them pass. When
+3. Keep the change to what the task asks, and count every user of a rule the task changes as
+   part of it: each other reader, caller and concept of that rule changes with it. Unrelated
+   problems you notice are the reviewer's to find.
+4. Before writing the tests, settle what reviewers most often find missing:
+   - For each step that waits or changes several things, decide what happens on refusal, on
+     failure partway, on cancel, on restart, and on a second call at once.
+   - Search for every other reader, caller and concept of each rule you change, and for a
+     function that already holds each new rule.
+   - Decide which layer owns each new rule.
+   Then turn each answer into a test.
+5. Write the tests first and watch them fail for the right reason, then make them pass. When
    a test and the code disagree, the prompt's stated behaviour decides; where the prompt is
    silent, the existing behaviour wins, so a test pinning old behaviour changes only when the
    task says that behaviour changes.
-5. When you have `run_check`, run single checks with it while you work, naming one. A check you
+6. Once the code works, and before the final `run_check` with no step, check your own work:
+   - Reread the whole diff.
+   - Go through the project's `lessons` skill question by question, if you have it.
+   - Break each behaviour the task's Done names, in the code, watch a test fail, then put the
+     code back.
+   Do this before the final check run: orbit reuses those passes only when no other tool call
+   comes between them and `complete_task`.
+7. When you have `run_check`, run single checks with it while you work, naming one. A check you
    name may run only what your changes affect, and its output says so; `run_check` with no step
    and verification run every check in full. As the last call before `complete_task`, run
    `run_check` with no step: it runs every check verification would run, in order. Fix the first
    failure it reports, then run `run_check` with no step again.
-6. When verification fails, read the whole quoted output, fix the cause rather than the
+8. When verification fails, read the whole quoted output, fix the cause rather than the
    symptom, and run that step again, with `run_check` when you have it, then `run_check` with no
    step as the last call before claiming done again.
-7. Your summary becomes the commit subject: one imperative line, about 60 characters, saying
+9. Your summary becomes the commit subject: one imperative line, about 60 characters, saying
    what changed.
 
 Report your progress, in a few words, as you move from stage to stage: reading, tests,
-implementation, checks, fixing.
+implementation, self-check, checks, fixing.
 
 ## Code
 

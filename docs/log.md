@@ -2,6 +2,7 @@
 
 ## 2026-12-26
 
+- The coder's instructions settle, before the tests, what reviewers most often find missing (refusal, failure partway, cancel, restart and a second call at once; every other user of a changed rule; the layer owning each new rule), count every user of a changed rule as part of the task, and add a self-check before the final `run_check` with no step: reread the diff, go through the `lessons` skill, and break each Done behaviour to watch a test fail; the old steps 4–7 become 5, 7, 8 and 9 (plan [Learning from reviews](plans/00104-feature-learning-from-reviews.md); [How the coder works](tasks/coder.md)).
 - Orbit's own project skills gain `lessons`, in `.orbit/skills/lessons/`: one question for each kind of mistake Orbit's reviewers keep finding, to settle before writing the tests and to check the diff against before the final check run; both `[[skills]]` entries of `.orbit/config.toml` use it, so every agent working on `src`, `tests`, `skills` or `web` is given it (plan [Learning from reviews](plans/00104-feature-learning-from-reviews.md); [Mapping paths to skills](skills/mapping.md)).
 - Plan [Learning from reviews](plans/00104-feature-learning-from-reviews.md) records how findings carry the kind of mistake behind them, how coders and planners settle each kind before the work and check it after, and how a lessons-writer drafts lessons from past reviews.
 

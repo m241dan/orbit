@@ -11,6 +11,8 @@
 - [Running the task list](runs.md): what `ctrl+r` runs, which failures stop a run, and stopping,
   rerunning and editing.
 - [How an agent runs a task](agents.md): the fresh agent each task gets and its calls to orbit.
+- [How the coder works](coder.md): what the coder's instructions ask, from reading first to the
+  self-check before its final check run.
 - [The web app's agents pane](../web/agents-pane.md): the agents running now, and cancelling
   one's work.
 - [The web app's conversation tabs](../web/tabs.md): which tab shows each role's, trigger's and
