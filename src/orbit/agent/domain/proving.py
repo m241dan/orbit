@@ -599,21 +599,24 @@ def _check_status(status: int, runner: str | None) -> str | None:
 
 
 def check_rule_runs(
-    place: str, project: StepOutcome, flag: StepOutcome, accept: StepOutcome
+    place: str, root: str, project: StepOutcome, flag: StepOutcome, accept: StepOutcome
 ) -> ProofVerdict:
-    """Confirmed only when the rule's run over the ``project`` failed naming ``place``, its run
-    on the ``flag`` example failed and its run on the ``accept`` example passed."""
+    """Confirmed only when the rule's run over the ``project``, in the checkout at ``root``,
+    failed naming ``place``, its run on the ``flag`` example failed and its run on the ``accept``
+    example passed."""
     refusal = (
-        _refuse_project_run(place, project) or _refuse_flag_run(flag) or _refuse_accept_run(accept)
+        _refuse_project_run(place, root, project)
+        or _refuse_flag_run(flag)
+        or _refuse_accept_run(accept)
     )
     return ProofConfirmed(project.output) if refusal is None else ProofRefused(refusal)
 
 
-def _refuse_project_run(place: str, outcome: StepOutcome) -> str | None:
+def _refuse_project_run(place: str, root: str, outcome: StepOutcome) -> str | None:
     match outcome:
         case StepPassed():
             return f"The rule passed over the project, so it doesn't flag {place}."
-        case StepFailed(exit_status=int(), output=output) if is_path_named(place, output):
+        case StepFailed(exit_status=int(), output=output) if is_path_named(place, output, root):
             return None
         case StepFailed(exit_status=int()):
             return f"The rule failed over the project without naming {place}."
@@ -624,10 +627,12 @@ def _refuse_project_run(place: str, outcome: StepOutcome) -> str | None:
 _PATH_CHARACTERS: Final = r"\w./\-"
 
 
-def is_path_named(path: str, output: str) -> bool:
-    """Whether ``output`` names ``path`` whole: with no path character just before or after it,
-    so neither a longer path ending in it nor one starting with it counts."""
-    pattern = rf"(?<![{_PATH_CHARACTERS}]){re.escape(path)}(?![{_PATH_CHARACTERS}])"
+def is_path_named(path: str, output: str, root: str) -> bool:
+    """Whether ``output`` names ``path`` whole, as it is, after ``./`` or after the checkout
+    ``root`` and ``/``: with no path character just before or after that, so neither a longer
+    path ending in it nor one starting with it counts."""
+    prefix = rf"(?:\./|{re.escape(root.rstrip('/'))}/)?"
+    pattern = rf"(?<![{_PATH_CHARACTERS}]){prefix}{re.escape(path)}(?![{_PATH_CHARACTERS}])"
     return re.search(pattern, output) is not None
 
 

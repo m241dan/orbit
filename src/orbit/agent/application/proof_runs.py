@@ -43,7 +43,22 @@ from orbit.agent.domain.verification import StepOutcome, VerificationStep, trim_
 
 PROOF_PREFIX = "proof-"
 
-RuleOutcomes = tuple[StepOutcome, StepOutcome, StepOutcome]
+
+@dataclass(frozen=True)
+class CheckoutRuns:
+    """The ``outcomes`` of steps run in the checkout at ``root``, the path they ran in inside
+    their containers too."""
+
+    root: str
+    outcomes: tuple[StepOutcome, ...]
+
+
+@dataclass(frozen=True)
+class RuleRuns:
+    root: str
+    project: StepOutcome
+    flag: StepOutcome
+    accept: StepOutcome
 
 
 @dataclass(frozen=True)
@@ -119,7 +134,9 @@ class ProofRuns:
             case ProofByRule(files=rule_files, command=command, place=place):
                 examples = find_rule_examples(rule_files)
                 rule = await self.run_rule(name, commit, files, command, examples)
-                return rule if isinstance(rule, ProofRefused) else check_rule_runs(place, *rule)
+                if isinstance(rule, ProofRefused):
+                    return rule
+                return check_rule_runs(place, rule.root, rule.project, rule.flag, rule.accept)
             case unexpected:
                 assert_never(unexpected)
 
@@ -130,7 +147,8 @@ class ProofRuns:
             VerificationStep(f"Proof run {number} of {TEST_RUNS}", command)
             for number in range(1, TEST_RUNS + 1)
         )
-        return await self._run_in_checkout(name, commit, files, steps)
+        ran = await self._run_in_checkout(name, commit, files, steps)
+        return ran if isinstance(ran, ProofRefused) else ran.outcomes
 
     async def run_rule(
         self,
@@ -139,7 +157,7 @@ class ProofRuns:
         files: Mapping[str, str],
         command: tuple[str, ...],
         examples: tuple[str, str],
-    ) -> RuleOutcomes | ProofRefused:
+    ) -> RuleRuns | ProofRefused:
         flag, accept = examples
         steps = (
             VerificationStep("Rule over the project", command),
@@ -149,8 +167,8 @@ class ProofRuns:
         ran = await self._run_in_checkout(name, commit, files, steps)
         if isinstance(ran, ProofRefused):
             return ran
-        project, flagged, accepted = ran
-        return project, flagged, accepted
+        project, flagged, accepted = ran.outcomes
+        return RuleRuns(ran.root, project, flagged, accepted)
 
     async def _run_in_checkout(
         self,
@@ -158,7 +176,7 @@ class ProofRuns:
         commit: str,
         files: Mapping[str, str],
         steps: tuple[VerificationStep, ...],
-    ) -> tuple[StepOutcome, ...] | ProofRefused:
+    ) -> CheckoutRuns | ProofRefused:
         images = self._site.images
         image = images.choose_image()
         if isinstance(image, StepsRefused):
@@ -166,7 +184,8 @@ class ProofRuns:
         with images.hold_image(image):
             async with images.make_checkout(image, commit, name) as root:
                 await self._site.checkouts.write_files(root, files)
-                return await self._run_steps(image, root, steps)
+                ran = await self._run_steps(image, root, steps)
+                return ran if isinstance(ran, ProofRefused) else CheckoutRuns(root, ran)
 
     async def _run_steps(
         self, image: StepImage, root: str, steps: tuple[VerificationStep, ...]

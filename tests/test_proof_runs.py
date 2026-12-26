@@ -230,6 +230,23 @@ async def test_a_rule_runs_over_the_project_then_on_its_flag_and_accept_examples
     assert proving.checkouts.dropped == [FRESH]
 
 
+async def test_a_rule_naming_the_place_under_the_checkout_it_ran_in_is_confirmed() -> None:
+    flagged = StepFailed(f"{FRESH}/src/app.py\n  1:1  error  X  no-x", 1)
+    steps = ScriptedSteps(flagged, StepFailed("spec/lint/flag.py:1:1: B006", 1), StepPassed("ok"))
+    proving = Proving(steps)
+    confirmed = await proving.confirm(RULE)
+    assert isinstance(confirmed, ConfirmedProof)
+    assert {root for _, root in steps.runs} == {FRESH}
+
+
+async def test_a_rule_naming_the_place_under_another_checkout_is_refused() -> None:
+    flagged = StepFailed(f"{CHECKOUTS}/ws/proof-8/src/app.py:1:1: B006", 1)
+    steps = ScriptedSteps(flagged, StepFailed("spec/lint/flag.py:1:1: B006", 1), StepPassed("ok"))
+    assert await Proving(steps).confirm(RULE) == ProofRefused(
+        "The rule failed over the project without naming src/app.py."
+    )
+
+
 async def test_a_rule_whose_accept_example_fails_is_refused() -> None:
     flagged = StepFailed("src/app.py:1:1: B006", 1)
     proving = Proving(ScriptedSteps(flagged, flagged, flagged))

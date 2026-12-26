@@ -63,8 +63,9 @@ Orbit refuses a proof, saying why, and you may fix it and attach it again, when:
   collection or syntax error, or no tests found), or exits with a status other than its runner's
   for failing tests, such as 1 for pytest, vitest, jest, npm and go, or 101 for cargo;
 - a rule's `place` isn't a file tracked at the reviewed commit, or is one of its own files;
-- a rule's run over the project passes or doesn't name the `place` as a whole path, its flag
-  example passes, or its accept example fails.
+- a rule's run over the project passes or doesn't name the `place` as a whole path, as it is,
+  after `./` or after the checkout's absolute path and `/`, its flag example passes, or its
+  accept example fails.
 
 Your task is done once orbit confirms a proof. If you can't reproduce the finding, call
 `cannot_prove` with its id and the reason.
