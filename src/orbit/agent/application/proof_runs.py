@@ -29,6 +29,7 @@ from orbit.agent.domain.proving import (
     ProofRefused,
     ProofVerdict,
     check_proof,
+    check_proof_paths,
     check_rule_runs,
     check_test_runs,
     find_proof_place,
@@ -103,17 +104,19 @@ class ProofRuns:
     async def confirm(
         self, task_id: str, commit: str, attachment: ProofAttachment, copy_root: str
     ) -> ConfirmedProof | ProofRefused:
-        """Check ``attachment``'s files, read from the copy at ``copy_root`` and no others,
-        against the files
-        tracked at ``commit``, run it there and judge its runs. Raises :class:`TreeFailed` when
-        git fails reading the copy or the commit."""
+        """Check ``attachment``'s paths against the files tracked at ``commit``, then, only if
+        they pass, its files read from the copy at ``copy_root`` and no others, run it there and
+        judge its runs. Raises :class:`TreeFailed` when git fails reading the copy or the
+        commit."""
         site = self._site
+        tracked = await site.tree.tracked_files(commit)
+        misplaced = check_proof_paths(attachment, find_spec_folder(tracked), tracked)
+        if misplaced is not None:
+            return ProofRefused(misplaced)
         copy = await site.checkouts.read_files(copy_root, commit, attachment.files, MAX_PROOF_BYTES)
         if isinstance(copy, FilesTooLarge):
             return ProofRefused(word_proof_size(copy.size))
-        tracked = await site.tree.tracked_files(commit)
-        spec = find_spec_folder(tracked)
-        refusal = check_proof(attachment, spec, tracked, copy.files)
+        refusal = check_proof(attachment, copy.files)
         if refusal is not None:
             return ProofRefused(refusal)
         files = read_proof_files(attachment.files, copy.files)

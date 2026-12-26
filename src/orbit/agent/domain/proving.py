@@ -359,15 +359,29 @@ def find_proof_place(attachment: ProofAttachment) -> str | None:
             assert_never(unexpected)
 
 
-def check_proof(
-    attachment: ProofAttachment,
-    spec_folder: str,
-    tracked: Collection[str],
-    changed: Mapping[str, str | None],
+def check_proof_paths(
+    attachment: ProofAttachment, spec_folder: str, tracked: Collection[str]
 ) -> str | None:
-    """Why ``attachment`` can't be a proof before it runs, or none: its files first, as
-    :func:`check_proof_files` says, then a rule's command, as :func:`check_rule_command` says."""
-    refusal = check_proof_files(attachment, spec_folder, tracked, changed)
+    """Why ``attachment``'s paths can't be its proof, or none, before the copy is read: each file
+    must sit in its kind's folder of ``spec_folder`` and be new, not among the ``tracked`` files
+    of the reviewed commit; a rule's files must hold its two examples, and its place must be among
+    ``tracked`` and not among its files."""
+    files = attachment.files
+    folder = find_kind_folder(spec_folder, attachment.kind)
+    return (
+        _refuse_outside(files, folder, attachment.kind)
+        or _refuse_tracked(files, tracked)
+        or _refuse_rule_files(attachment, tracked)
+    )
+
+
+def check_proof(attachment: ProofAttachment, changed: Mapping[str, str | None]) -> str | None:
+    """Why ``attachment``, whose paths :func:`check_proof_paths` passed, can't be a proof before
+    it runs, or none: its files must be among the copy's ``changed`` files with their text, at
+    most :data:`MAX_PROOF_BYTES` in all, and then a rule's command as :func:`check_rule_command`
+    says."""
+    files = attachment.files
+    refusal = _refuse_missing(files, changed) or _refuse_size(files, changed)
     match attachment:
         case ProofByTest():
             return refusal
@@ -375,27 +389,6 @@ def check_proof(
             return refusal or check_rule_command(command)
         case unexpected:
             assert_never(unexpected)
-
-
-def check_proof_files(
-    attachment: ProofAttachment,
-    spec_folder: str,
-    tracked: Collection[str],
-    changed: Mapping[str, str | None],
-) -> str | None:
-    """Why ``attachment``'s files can't be its proof, or none: each must sit in its kind's folder
-    of ``spec_folder``, be new, not among the ``tracked`` files of the reviewed commit, and be
-    among the copy's ``changed`` files with their text; a rule's place must be among ``tracked``
-    and not among its files."""
-    files = attachment.files
-    folder = find_kind_folder(spec_folder, attachment.kind)
-    return (
-        _refuse_outside(files, folder, attachment.kind)
-        or _refuse_tracked(files, tracked)
-        or _refuse_missing(files, changed)
-        or _refuse_size(files, changed)
-        or _refuse_rule_files(attachment, tracked)
-    )
 
 
 def _refuse_outside(files: Sequence[str], folder: str, kind: ProofKind) -> str | None:
@@ -461,7 +454,7 @@ def _name_example(path: str) -> str | None:
 
 
 def find_rule_examples(files: Sequence[str]) -> tuple[str, str]:
-    """The flag and accept examples among a rule's ``files``, which :func:`check_proof_files`
+    """The flag and accept examples among a rule's ``files``, which :func:`check_proof_paths`
     passed."""
     flag = next(path for path in files if _name_example(path) == "flag")
     accept = next(path for path in files if _name_example(path) == "accept")

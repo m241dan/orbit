@@ -15,7 +15,7 @@ from orbit.agent.domain.proving import (
     ProofConfirmed,
     ProofRefused,
     check_proof,
-    check_proof_files,
+    check_proof_paths,
     check_rule_command,
     check_rule_runs,
     check_test_runs,
@@ -157,112 +157,129 @@ def changed(*paths: str, text: str = "assert False\n") -> dict[str, str | None]:
     return dict.fromkeys(paths, text)
 
 
-def test_new_files_in_the_kinds_folder_among_the_copys_changes_are_a_proof() -> None:
-    assert check_proof_files(TEST, "spec", TRACKED, changed(*TEST.files, "src/a.py")) is None
-    assert check_proof_files(RULE, "spec", TRACKED, changed(*RULE.files)) is None
+def test_new_files_in_the_kinds_folder_are_a_proofs_paths() -> None:
+    assert check_proof_paths(TEST, "spec", TRACKED) is None
+    assert check_proof_paths(RULE, "spec", TRACKED) is None
+
+
+BAD_EXAMPLES_REFUSAL = (
+    "A rule's files need exactly one example it must flag, named flag.<ext>, and one it must"
+    " accept, named accept.<ext>."
+)
 
 
 @pytest.mark.parametrize(
-    ("attachment", "copy", "refusal"),
+    ("attachment", "refusal"),
     [
         (
             replace(TEST, files=("tests/test_a.py",)),
-            changed("tests/test_a.py"),
             "tests/test_a.py isn't in spec/bug-regression/, where a test's files go.",
         ),
         (
+            replace(TEST, files=("node_modules",)),
+            "node_modules isn't in spec/bug-regression/, where a test's files go.",
+        ),
+        (
+            replace(TEST, files=("spec/bug-regression",)),
+            "spec/bug-regression isn't in spec/bug-regression/, where a test's files go.",
+        ),
+        (
             replace(TEST, files=("spec/lint/test_a.py",)),
-            changed("spec/lint/test_a.py"),
             "spec/lint/test_a.py isn't in spec/bug-regression/, where a test's files go.",
         ),
         (
             replace(RULE, files=("spec/orbit.toml",)),
-            changed("spec/orbit.toml"),
             "spec/orbit.toml isn't in spec/lint/, where a rule's files go.",
         ),
         (
+            replace(RULE, files=("build", *RULE_FILES)),
+            "build isn't in spec/lint/, where a rule's files go.",
+        ),
+        (
             replace(TEST, files=("spec/bug-regression/test_old.py",)),
-            changed("spec/bug-regression/test_old.py"),
             "spec/bug-regression/test_old.py is already in the repository at the reviewed commit;"
             " a proof adds new files.",
         ),
         (
-            TEST,
+            replace(TEST, files=("spec/bug-regression/test_old.py", "tests/test_a.py")),
+            "tests/test_a.py isn't in spec/bug-regression/, where a test's files go.",
+        ),
+        (
+            replace(RULE, files=("spec/lint/ruff.toml", "spec/lint/flag.py")),
+            BAD_EXAMPLES_REFUSAL,
+        ),
+        (
+            replace(RULE, files=("spec/lint/flag.", "spec/lint/accept.py")),
+            BAD_EXAMPLES_REFUSAL,
+        ),
+        (
+            replace(RULE, files=(*RULE_FILES, "spec/lint/more/flag.js")),
+            BAD_EXAMPLES_REFUSAL,
+        ),
+        (
+            replace(RULE, place="src/b.py"),
+            "src/b.py isn't a file of the reviewed commit; place names the project file your rule"
+            " must flag.",
+        ),
+        (
+            replace(RULE, place="spec/lint/flag.py"),
+            "spec/lint/flag.py is one of your proof's own files; place names the project file your"
+            " rule must flag.",
+        ),
+        (TEST, None),
+        (RULE, None),
+    ],
+)
+def test_paths_that_cant_be_the_proof_are_refused_with_why_before_the_copy_is_read(
+    attachment: ProofAttachment, refusal: str | None
+) -> None:
+    tracked = (*TRACKED, "spec/bug-regression/test_old.py")
+    assert check_proof_paths(attachment, "spec", tracked) == refusal
+
+
+def test_a_test_goes_in_orbit_spec_when_the_project_has_its_own_spec_folder() -> None:
+    tracked = ("spec/foo_spec.rb",)
+    spec = find_spec_folder(tracked)
+    assert check_proof_paths(TEST, spec, tracked) == (
+        "spec/bug-regression/test_a.py isn't in orbit-spec/bug-regression/, where a test's files"
+        " go."
+    )
+    moved = replace(TEST, files=("orbit-spec/bug-regression/test_a.py",))
+    assert check_proof_paths(moved, spec, tracked) is None
+
+
+@pytest.mark.parametrize(
+    ("copy", "refusal"),
+    [
+        (changed(*TEST.files, "src/a.py"), None),
+        (
             changed("spec/bug-regression/test_b.py"),
             "spec/bug-regression/test_a.py isn't among your copy's new files.",
         ),
         (
-            TEST,
             {"spec/bug-regression/test_a.py": None},
             "spec/bug-regression/test_a.py isn't among your copy's new files.",
         ),
-        (
-            replace(RULE, files=("spec/lint/ruff.toml", "spec/lint/flag.py")),
-            changed("spec/lint/ruff.toml", "spec/lint/flag.py"),
-            "A rule's files need exactly one example it must flag, named flag.<ext>, and one it"
-            " must accept, named accept.<ext>.",
-        ),
-        (
-            replace(RULE, files=("spec/lint/flag.", "spec/lint/accept.py")),
-            changed("spec/lint/flag.", "spec/lint/accept.py"),
-            "A rule's files need exactly one example it must flag, named flag.<ext>, and one it"
-            " must accept, named accept.<ext>.",
-        ),
-        (
-            replace(RULE, files=(*RULE_FILES, "spec/lint/more/flag.js")),
-            changed(*RULE_FILES, "spec/lint/more/flag.js"),
-            "A rule's files need exactly one example it must flag, named flag.<ext>, and one it"
-            " must accept, named accept.<ext>.",
-        ),
     ],
 )
-def test_files_that_cant_be_the_proof_are_refused_with_why(
-    attachment: ProofAttachment, copy: dict[str, str | None], refusal: str
+def test_files_missing_from_the_copy_are_refused(
+    copy: dict[str, str | None], refusal: str | None
 ) -> None:
-    tracked = (*TRACKED, "spec/bug-regression/test_old.py")
-    assert check_proof_files(attachment, "spec", tracked, copy) == refusal
+    assert check_proof(TEST, copy) == refusal
 
 
 def test_files_over_256_kb_in_all_are_refused() -> None:
     files = tuple(f"spec/bug-regression/t{n}.py" for n in range(3))
     attachment = replace(TEST, files=files)
     copy = changed(*files, text="x" * 100_000)
-    assert check_proof_files(attachment, "spec", TRACKED, copy) == (
+    assert check_proof(attachment, copy) == (
         "Your proof's files hold 300 KB, over the 262 KB a proof may hold."
     )
 
 
 def test_files_of_exactly_256_kb_are_a_proof() -> None:
     copy = changed(*TEST.files, text="x" * MAX_PROOF_BYTES)
-    assert check_proof_files(TEST, "spec", TRACKED, copy) is None
-
-
-def test_a_test_goes_in_orbit_spec_when_the_project_has_its_own_spec_folder() -> None:
-    tracked = ("spec/foo_spec.rb",)
-    spec = find_spec_folder(tracked)
-    in_spec = check_proof_files(TEST, spec, tracked, changed(*TEST.files))
-    assert in_spec == (
-        "spec/bug-regression/test_a.py isn't in orbit-spec/bug-regression/, where a test's files"
-        " go."
-    )
-    moved = replace(TEST, files=("orbit-spec/bug-regression/test_a.py",))
-    assert check_proof_files(moved, spec, tracked, changed(*moved.files)) is None
-
-
-def test_a_rules_place_must_be_a_file_tracked_at_the_reviewed_commit() -> None:
-    untracked = replace(RULE, place="src/b.py")
-    assert check_proof_files(untracked, "spec", TRACKED, changed(*RULE.files)) == (
-        "src/b.py isn't a file of the reviewed commit; place names the project file your rule"
-        " must flag."
-    )
-
-
-def test_a_rules_place_cant_be_one_of_its_own_files() -> None:
-    on_flag = replace(RULE, place="spec/lint/flag.py")
-    assert check_proof_files(on_flag, "spec", TRACKED, changed(*RULE.files)) == (
-        "spec/lint/flag.py is one of your proof's own files; place names the project file your"
-        " rule must flag."
-    )
+    assert check_proof(TEST, copy) is None
 
 
 RUFF_UNSUPPRESSED = (
@@ -286,17 +303,12 @@ ESLINT_UNSUPPRESSED = (
             changed(*RULE.files[:2]),
             "spec/lint/accept.py isn't among your copy's new files.",
         ),
-        (
-            replace(TEST, files=("tests/test_a.py",)),
-            changed("tests/test_a.py"),
-            "tests/test_a.py isn't in spec/bug-regression/, where a test's files go.",
-        ),
     ],
 )
-def test_a_proof_is_checked_by_its_files_first_then_by_its_kinds_command(
+def test_a_proof_is_checked_by_its_copys_files_first_then_by_its_kinds_command(
     attachment: ProofAttachment, copy: dict[str, str | None], refusal: str | None
 ) -> None:
-    assert check_proof(attachment, "spec", TRACKED, copy) == refusal
+    assert check_proof(attachment, copy) == refusal
 
 
 def test_a_rule_has_its_place_and_a_test_none() -> None:

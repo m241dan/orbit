@@ -289,12 +289,34 @@ async def test_files_that_cant_be_the_proof_are_refused_before_anything_runs(
     assert proving.steps.runs == []
 
 
-async def test_a_file_tracked_at_the_reviewed_commit_is_refused() -> None:
+@pytest.mark.parametrize(
+    ("attachment", "refusal"),
+    [
+        (
+            ProofByTest("F2", ("node_modules",), PYTEST),
+            "node_modules isn't in spec/bug-regression/, where a test's files go.",
+        ),
+        (
+            ProofByRule("F3", ("build",), RULE_COMMAND, "src/app.py"),
+            "build isn't in spec/lint/, where a rule's files go.",
+        ),
+    ],
+)
+async def test_paths_outside_the_kinds_folder_are_refused_without_reading_the_copy(
+    attachment: ProofAttachment, refusal: str
+) -> None:
+    proving = Proving(ScriptedSteps())
+    assert await proving.confirm(attachment) == ProofRefused(refusal)
+    assert proving.checkouts.asked == []
+
+
+async def test_a_file_tracked_at_the_reviewed_commit_is_refused_without_reading_the_copy() -> None:
     proving = Proving(ScriptedSteps())
     proving.tree.tracked[COMMIT] = ["src/app.py", "spec/orbit.toml", TEST_FILE]
     assert await proving.confirm() == ProofRefused(
         f"{TEST_FILE} is already in the repository at the reviewed commit; a proof adds new files."
     )
+    assert proving.checkouts.asked == []
 
 
 async def test_a_workspace_whose_steps_are_refused_refuses_the_proof() -> None:

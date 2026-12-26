@@ -131,22 +131,25 @@ finding can attach a proof of it, while it's pending.` unless the task is the pr
 the finding, in a review still `proving`, and the finding is still `pending`: another finding's
 prover, a lens, a task of no review, or a call after its proof was confirmed, changes nothing.
 
-Then orbit confirms it (`ProofRuns` in `orbit.agent.application.proof_runs`), from the files git
-tracks at the reviewed commit and, of the copy's changed and untracked files, only the proof's
-own, compared through the mirror (`Checkouts.read_files`): git lists only those paths, taken
-literally, each file's size is checked on disk before it's read and none is read past 256 KB in
-all, so other files in the copy, however large, binary or odd, are neither listed nor read, and
-files past the cap are refused with the size wording below without being read whole. Git
-failing to read either, or one of the proof's files that isn't a regular file of the copy's own
-or UTF-8 text, refuses with `Git failed reading your proof:` and its message. `check_proof`
-checks the proof's files and then, for a rule, its command: `check_proof_files` refuses a file outside the kind's folder of the spec folder (see
-[Finding proofs](proofs.md#the-spec-folder)), `<spec>/bug-regression/` for a test and
-`<spec>/lint/` for a rule, so never the marker `<spec>/orbit.toml`; a file the reviewed commit
-already tracks; a file that isn't among the copy's changes; files of more than 256 KB in all
-(`MAX_PROOF_BYTES`); and a rule's files without exactly one example named `flag.<ext>` and one
-named `accept.<ext>`; and a rule whose place is one of its own files, or isn't a file the
-reviewed commit tracks, each saying why and that `place names the project file your rule must
-flag.` `check_rule_command` refuses a rule's command that runs Ruff without
+Then orbit confirms it (`ProofRuns` in `orbit.agent.application.proof_runs`), first from the
+files git tracks at the reviewed commit alone: `check_proof_paths` refuses a file outside the
+kind's folder of the spec folder (see [Finding proofs](proofs.md#the-spec-folder)),
+`<spec>/bug-regression/` for a test and `<spec>/lint/` for a rule, so never the marker
+`<spec>/orbit.toml` nor a directory such as `node_modules`; a file the reviewed commit already
+tracks; a rule's files without exactly one example named `flag.<ext>` and one named
+`accept.<ext>`; and a rule whose place is one of its own files, or isn't a file the reviewed
+commit tracks, each saying why and that `place names the project file your rule must flag.` Only
+an attachment whose paths pass is read from the copy, so naming a directory full of untracked
+files is refused before git lists any of them. Of the copy's changed and untracked files, orbit then reads only the
+proof's own, compared through the mirror (`Checkouts.read_files`): git lists only those paths,
+taken literally, each file's size is checked on disk before it's read and none is read past
+256 KB in all, so other files in the copy, however large, binary or odd, are neither listed nor
+read, and files past the cap are refused with the size wording below without being read whole.
+Git failing to read either, or one of the proof's files that isn't a regular file of the copy's
+own or UTF-8 text, refuses with `Git failed reading your proof:` and its message. `check_proof`
+then refuses a file that isn't among the copy's changes and files of more than 256 KB in all
+(`MAX_PROOF_BYTES`), and goes on, for a rule, to its command:
+`check_rule_command` refuses a rule's command that runs Ruff without
 `--ignore-noqa`, or ESLint without `--no-inline-config`, so a suppression comment can't hide the
 bug.
 
