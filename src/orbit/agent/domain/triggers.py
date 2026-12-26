@@ -41,6 +41,28 @@ from orbit.agent.domain.reviews import (
     hold_diff,
 )
 from orbit.agent.domain.roles import check_plain
+from orbit.agent.domain.template_variables import (
+    ALL_CONCEPTS,
+    CAP,
+    CHANGED_FILES,
+    COMMIT,
+    CONCEPT_SAMPLE,
+    DIFF,
+    FINDINGS,
+    LANDED_SINCE,
+    LAST_COMMIT,
+    LAST_RUN,
+    MESSAGES,
+    MISSING,
+    QUEUED,
+    SAMPLE,
+    SINCE_COMMITS,
+    TASK,
+    TASK_SKILLS,
+    TITLE,
+    TOUCHED_CONCEPTS,
+    TRIGGER,
+)
 from orbit.agent.domain.verification import VerificationStep, word_set_report
 from orbit.protocol import (
     KNOWLEDGE_REVIEW,
@@ -125,12 +147,7 @@ BUNDLE_PRESENT = "bundle-present"
 
 CHECKS_CONFIGURED: Final = "checks-configured"
 
-TOUCHED_CONCEPTS = "touched_concepts"
-CONCEPT_SAMPLE = "concept_sample"
-ALL_CONCEPTS = "all_concepts"
 CONCEPT_VARIABLES: Final = frozenset({TOUCHED_CONCEPTS, CONCEPT_SAMPLE, ALL_CONCEPTS})
-LAST_COMMIT = "last_commit"
-LAST_RUN = "last_run"
 OWN_VARIABLES: Final = frozenset({LAST_COMMIT, LAST_RUN})
 
 REVIEW_FIELD = "review"
@@ -138,8 +155,6 @@ REVIEW_FIELD = "review"
 LandingReview = Literal["commit", "batch"]
 
 LANDING_REVIEWS: tuple[str, ...] = get_args(LandingReview)
-
-TRIGGER_VARIABLE = "trigger"
 
 VARIABLE = re.compile(r"\{([a-z_]+)\}")
 
@@ -153,70 +168,70 @@ class Event:
 
 
 EVENTS: Mapping[str, Event] = {
-    SESSION_STARTED: Event(("verification",), (TRIGGER_VARIABLE, "checks")),
+    SESSION_STARTED: Event(("verification",), (TRIGGER, "checks")),
     TASK_LANDED: Event(
         ("role", "origin", REVIEW_FIELD),
         (
-            TRIGGER_VARIABLE,
-            "commit",
-            "task",
-            "title",
-            "diff",
-            "missing",
-            "cap",
-            "queued",
-            "landed_since",
-            "task_skills",
+            TRIGGER,
+            COMMIT,
+            TASK,
+            TITLE,
+            DIFF,
+            MISSING,
+            CAP,
+            QUEUED,
+            LANDED_SINCE,
+            TASK_SKILLS,
         ),
     ),
-    TASK_FINISHED: Event(("role", "origin", "status"), (TRIGGER_VARIABLE,)),
+    TASK_FINISHED: Event(("role", "origin", "status"), (TRIGGER,)),
     COMMITS: Event(
         ("role", "origin"),
         (
-            TRIGGER_VARIABLE,
-            "commit",
-            "cap",
-            "queued",
-            "since_commits",
-            "changed_files",
+            TRIGGER,
+            COMMIT,
+            CAP,
+            QUEUED,
+            SINCE_COMMITS,
+            CHANGED_FILES,
             LAST_COMMIT,
             LAST_RUN,
-            "sample",
+            SAMPLE,
             TOUCHED_CONCEPTS,
             CONCEPT_SAMPLE,
             ALL_CONCEPTS,
         ),
     ),
-    MANUAL: Event((), (TRIGGER_VARIABLE, "checks")),
+    MANUAL: Event((), (TRIGGER, "checks")),
     REVIEWS_FINISHED: Event(
         ("findings", "review"),
         (
-            TRIGGER_VARIABLE,
-            "title",
-            "commit",
-            "findings",
-            "cap",
-            "queued",
-            "landed_since",
-            "messages",
+            TRIGGER,
+            TITLE,
+            COMMIT,
+            FINDINGS,
+            CAP,
+            QUEUED,
+            LANDED_SINCE,
+            MESSAGES,
         ),
     ),
     FINDINGS_REPORTED: Event(
         (REVIEW_FIELD,),
         (
-            TRIGGER_VARIABLE,
+            TRIGGER,
             "finding",
-            "title",
+            TITLE,
             "body",
             "lens",
             "severity",
             "kind",
-            "commit",
+            COMMIT,
             "spec",
         ),
     ),
-    SET_FINISHED: Event(("set", "status"), (TRIGGER_VARIABLE, "set", "status", "commit", "output")),
-    SCHEDULE: Event((), (TRIGGER_VARIABLE,)),
+    SET_FINISHED: Event(("set", "status"), (TRIGGER, "set", "status", COMMIT, "output")),
+    SCHEDULE: Event((), (TRIGGER,)),
 }
 
 ROLE_FIELD = "role"

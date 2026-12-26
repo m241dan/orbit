@@ -10,6 +10,25 @@ from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.review_sample import Choose, Draw, sample_files, with_sample
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.tagged_unions import TaggedUnion
+from orbit.agent.domain.template_variables import (
+    ALL_CONCEPTS,
+    CAP,
+    CHANGED_FILES,
+    COMMIT,
+    CONCEPT_SAMPLE,
+    DIFF,
+    FINDINGS,
+    LANDED_SINCE,
+    LAST_COMMIT,
+    LAST_RUN,
+    MESSAGES,
+    MISSING,
+    QUEUED,
+    SAMPLE,
+    SINCE_COMMITS,
+    TITLE,
+    TOUCHED_CONCEPTS,
+)
 from orbit.agent.domain.tool_arguments import read_text, read_words
 from orbit.protocol import (
     ENDED_FOR_GOOD_STATUSES,
@@ -478,13 +497,13 @@ def finished_values(
 ) -> dict[str, str]:
     """``{trigger}`` is left to the caller."""
     return {
-        "title": _merge_title(job),
-        "commit": shorten_commit(job.commits[-1]),
-        "findings": _paragraphs([_finding_paragraph(finding) for finding in findings]),
-        "cap": str(cap),
-        "queued": _paragraphs(_pending(briefing.pending)),
-        "landed_since": _paragraphs(_landed(briefing.landed_since)),
-        "messages": _quoted_messages(job, briefing.messages) if quotes_messages(job) else "",
+        TITLE: _merge_title(job),
+        COMMIT: shorten_commit(job.commits[-1]),
+        FINDINGS: _paragraphs([_finding_paragraph(finding) for finding in findings]),
+        CAP: str(cap),
+        QUEUED: _paragraphs(_pending(briefing.pending)),
+        LANDED_SINCE: _paragraphs(_landed(briefing.landed_since)),
+        MESSAGES: _quoted_messages(job, briefing.messages) if quotes_messages(job) else "",
     }
 
 
@@ -845,31 +864,31 @@ def review_values(
     """``{trigger}`` is left to the caller, and ``{diff}`` to :func:`quote_diff` or
     :func:`hold_diff`."""
     shared = {
-        "commit": shorten_commit(job.commits[-1]),
-        "cap": str(cap),
-        "queued": _paragraphs(_pending(pending)),
+        COMMIT: shorten_commit(job.commits[-1]),
+        CAP: str(cap),
+        QUEUED: _paragraphs(_pending(pending)),
     }
     match job.kind:
         case SuperReview() | KnowledgeReview() | OwnReview() as whole:
             return shared | _list_whole_values(landed_since, whole)
         case _:
             return shared | {
-                "title": _review_title(job),
-                "missing": _paragraphs(_missing(job)),
-                "landed_since": _paragraphs(_landed(landed_since.subjects)),
+                TITLE: _review_title(job),
+                MISSING: _paragraphs(_missing(job)),
+                LANDED_SINCE: _paragraphs(_landed(landed_since.subjects)),
             }
 
 
 def _list_whole_values(landed_since: LandedSince, kind: WholeKind) -> dict[str, str]:
     return {
-        "last_commit": landed_since.since or "",
-        "last_run": word_last_run(landed_since.since),
-        "since_commits": _paragraphs(_since_commits(landed_since, kind)),
-        "changed_files": _paragraphs(_changed_files(landed_since)),
-        "sample": _paragraphs(_sampled(landed_since.sampled)),
-        "touched_concepts": _paragraphs(_listed(_TOUCHED_HEADING, landed_since.touched_concepts)),
-        "concept_sample": _paragraphs(_listed(_CONCEPTS_HEADING, landed_since.sampled_concepts)),
-        "all_concepts": _paragraphs(_listed(_EVERY_CONCEPT_HEADING, landed_since.every_concept)),
+        LAST_COMMIT: landed_since.since or "",
+        LAST_RUN: word_last_run(landed_since.since),
+        SINCE_COMMITS: _paragraphs(_since_commits(landed_since, kind)),
+        CHANGED_FILES: _paragraphs(_changed_files(landed_since)),
+        SAMPLE: _paragraphs(_sampled(landed_since.sampled)),
+        TOUCHED_CONCEPTS: _paragraphs(_listed(_TOUCHED_HEADING, landed_since.touched_concepts)),
+        CONCEPT_SAMPLE: _paragraphs(_listed(_CONCEPTS_HEADING, landed_since.sampled_concepts)),
+        ALL_CONCEPTS: _paragraphs(_listed(_EVERY_CONCEPT_HEADING, landed_since.every_concept)),
     }
 
 
@@ -897,22 +916,22 @@ def _pending(pending: Sequence[str]) -> list[str]:
 
 
 def tell_landed_since(values: Mapping[str, str], subjects: Sequence[str]) -> dict[str, str]:
-    return {**values, "landed_since": _paragraphs(_landed(subjects))}
+    return {**values, LANDED_SINCE: _paragraphs(_landed(subjects))}
 
 
 DIFF_HELD = "(The diff of the reviewed commits is quoted here as the review starts.)"
 
 
 def drop_diff(values: Mapping[str, str]) -> dict[str, str]:
-    return {name: value for name, value in values.items() if name != "diff"}
+    return {name: value for name, value in values.items() if name != DIFF}
 
 
 def hold_diff(values: Mapping[str, str]) -> dict[str, str]:
-    return {**values, "diff": DIFF_HELD}
+    return {**values, DIFF: DIFF_HELD}
 
 
 def quote_diff(values: Mapping[str, str], diff: str) -> dict[str, str]:
-    return {**values, "diff": _trimmed(diff)}
+    return {**values, DIFF: _trimmed(diff)}
 
 
 def holds_diff(role: str) -> bool:
@@ -921,7 +940,7 @@ def holds_diff(role: str) -> bool:
 
 
 def quotes_diff(template: str) -> bool:
-    return "{diff}" in template
+    return f"{{{DIFF}}}" in template
 
 
 def word_unshown_diff(error: str) -> str:

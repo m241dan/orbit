@@ -24,6 +24,7 @@ from orbit.agent.domain.reviews import (
     review_values,
 )
 from orbit.agent.domain.roles import Role, enabled_roles, role_task
+from orbit.agent.domain.template_variables import TASK, TASK_SKILLS, TRIGGER
 from orbit.agent.domain.tools import REPORT_FINDING
 from orbit.agent.domain.triggers import (
     BUNDLE_PRESENT,
@@ -35,7 +36,6 @@ from orbit.agent.domain.triggers import (
     SESSION_STARTED,
     TASK_FINISHED,
     TASK_LANDED,
-    TRIGGER_VARIABLE,
     Counted,
     SetOutcome,
     Sifted,
@@ -442,7 +442,7 @@ class TriggerEngine:
         self, adding: _Adding, name: str, trigger: Trigger, firing: _Firing
     ) -> tuple[str, ...]:
         assert trigger.prompt is not None
-        values = {**firing.values, TRIGGER_VARIABLE: name}
+        values = {**firing.values, TRIGGER: name}
         prompt = render_template(trigger.prompt, values)
         if not firing.counted and held_back(trigger, prompt, adding.seen):
             return ()
@@ -469,7 +469,7 @@ class TriggerEngine:
     async def _values(self, job: ReviewJob, skills: Sequence[str]) -> Mapping[str, str]:
         cap = self._desk.agents.review_limits.suggestions
         pending = pending_titles(self._tasks.board.list_unsettled())
-        landing = {"task": ", ".join(job.reviewed), "task_skills": ", ".join(skills)}
+        landing = {TASK: ", ".join(job.reviewed), TASK_SKILLS: ", ".join(skills)}
         return review_values(job, cap, pending) | landing
 
 

@@ -4,11 +4,27 @@ import pytest
 
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.layers import DEFAULT, PACKAGE, Layer
-from orbit.agent.domain.reviews import DIFF_HELD
+from orbit.agent.domain.reviews import (
+    DIFF_HELD,
+    BatchReview,
+    CommitReview,
+    JobKind,
+    KnowledgeReview,
+    MergeBriefing,
+    OwnReview,
+    ReviewJob,
+    SuperReview,
+    finished_values,
+    review_values,
+)
+from orbit.agent.domain.template_variables import DIFF, TASK, TASK_SKILLS, TRIGGER
 from orbit.agent.domain.triggers import (
+    COMMITS,
     EVENT_NAMES,
     EVENTS,
     GUARD_NAMES,
+    REVIEWS_FINISHED,
+    TASK_LANDED,
     WHEN_VALUES,
     SetOutcome,
     Trigger,
@@ -149,6 +165,31 @@ def test_every_event_gives_its_trigger_and_its_own_variables() -> None:
         "set_finished": ("trigger", "set", "status", "commit", "output"),
         "schedule": ("trigger",),
     }
+
+
+def _job(kind: JobKind) -> ReviewJob:
+    return ReviewJob(commits=("1a2b3c4d5e",), round=0, kind=kind)
+
+
+@pytest.mark.parametrize("kind", [SuperReview(), KnowledgeReview(), OwnReview(LESSONS)])
+def test_a_whole_reviews_values_and_its_trigger_fill_every_commits_variable(
+    kind: JobKind,
+) -> None:
+    filled = {*review_values(_job(kind), 3, ()), TRIGGER}
+    assert filled == set(EVENTS[COMMITS].variables)
+
+
+@pytest.mark.parametrize("kind", [CommitReview(), BatchReview("batch-1")])
+def test_a_landing_reviews_values_and_its_callers_fill_every_task_landed_variable(
+    kind: JobKind,
+) -> None:
+    filled = {*review_values(_job(kind), 3, ()), TRIGGER, DIFF, TASK, TASK_SKILLS}
+    assert filled == set(EVENTS[TASK_LANDED].variables)
+
+
+def test_a_finished_reviews_values_and_its_trigger_fill_every_reviews_finished_variable() -> None:
+    filled = {*finished_values(_job(CommitReview()), (), 3, MergeBriefing()), TRIGGER}
+    assert filled == set(EVENTS[REVIEWS_FINISHED].variables)
 
 
 def test_set_finished_gives_a_passing_runs_set_status_and_commit_and_no_output() -> None:

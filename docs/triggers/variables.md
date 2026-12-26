@@ -5,6 +5,7 @@ description: What each variable a trigger's prompt template can use holds, and h
 covers:
   - src/orbit/agent/domain/triggers.py
   - src/orbit/agent/domain/reviews.py
+  - src/orbit/agent/domain/template_variables.py
   - src/orbit/agent/domain/review_sample.py
   - src/orbit/agent/application/triggers.py
   - src/orbit/agent/application/review_lane.py
@@ -115,3 +116,6 @@ A list-like variable gives its list under its heading, or nothing when the list 
 paragraph left empty is dropped, so the shipped templates read as orbit's tasks do. Braces around
 anything but a variable's name are left as they are. A template using a variable its event doesn't
 give is refused as the configuration loads (see [Changing and adding triggers](configuring.md)).
+The names a review fills, and those of `commits`, `task_landed` and `reviews_finished` it checks a
+template against, are written once, in `orbit.agent.domain.template_variables`, so a template
+the configuration accepts is never left with a variable filled by nothing.
