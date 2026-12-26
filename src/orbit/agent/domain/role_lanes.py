@@ -29,7 +29,11 @@ def lane_clashes(roles: Mapping[str, Role]) -> list[str]:
 
 
 def _task_roles_in(roles: Mapping[str, Role], lane: str) -> list[str]:
-    return [name for name, role in roles.items() if not role.conversation and role.lane == lane]
+    return [
+        name
+        for name, role in roles.items()
+        if not role.conversation and find_task_lane(roles, name) == lane
+    ]
 
 
 def worktree_lane_clashes(roles: Mapping[str, Role]) -> list[str]:
@@ -131,11 +135,11 @@ def task_lanes(roles: Mapping[str, Role]) -> dict[str, frozenset[str]]:
     lanes: dict[str, set[str]] = {}
     for name, role in roles.items():
         if role.enabled and not role.conversation:
-            lanes.setdefault(_find_task_lane(roles, name), set()).add(name)
+            lanes.setdefault(find_task_lane(roles, name), set()).add(name)
     return {lane: frozenset(names) for lane, names in lanes.items()}
 
 
-def _find_task_lane(roles: Mapping[str, Role], name: str) -> str:
+def find_task_lane(roles: Mapping[str, Role], name: str) -> str:
     if name in _REVIEW_LANE_FOLLOWERS and find_lane_reviewers(roles):
         return review_lane(roles)
     return roles[name].lane

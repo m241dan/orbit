@@ -68,6 +68,33 @@ def test_a_conversational_role_sharing_a_task_roles_lane_is_a_clash_naming_them(
     ]
 
 
+def test_a_prover_left_in_the_lane_the_reviewers_moved_from_is_no_clash_there() -> None:
+    moved = {name: {"lane": "lenses"} for name in ["reviewer", *LENSES, *SUPERS]}
+    roles = with_roles({**moved, LESSONS_WRITER: {"lane": "lenses"}, "planner": {"lane": "review"}})
+    assert role_clashes(roles) == []
+
+
+def test_a_prover_whose_own_lane_is_a_conversational_roles_is_no_clash() -> None:
+    assert role_clashes(with_roles({PROVER: {"lane": "planner"}})) == []
+
+
+def test_a_conversational_role_in_the_review_lane_clashes_with_the_prover_running_there() -> None:
+    roles = with_roles({PROVER: {"lane": "elsewhere"}, "planner": {"lane": "review"}})
+    assert lane_clashes(roles) == [
+        "the conversational role 'planner' can't share its lane 'review' with the task roles"
+        f" {REVIEW_LANE}"
+    ]
+
+
+def test_a_prover_with_no_lane_reviewers_clashes_in_its_own_lane() -> None:
+    disabled = {name: {"enabled": False} for name in ["reviewer", *LENSES, *SUPERS]}
+    roles = with_roles({**disabled, PROVER: {"lane": "planner"}})
+    assert lane_clashes(roles) == [
+        "the conversational role 'planner' can't share its lane 'planner' with the task roles"
+        f" {[PROVER]}"
+    ]
+
+
 def test_conversational_roles_sharing_a_lane_are_no_clash() -> None:
     assert lane_clashes(with_roles({"experimenter": {"lane": "planner"}})) == []
 

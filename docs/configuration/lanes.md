@@ -50,7 +50,10 @@ The `prover` is a review role too, but it follows the review lane rather than le
 isn't counted by the one-lane rule, so a config moving the other review roles to another lane and
 leaving the prover on `review` is valid, and it doesn't choose the review lane. Its tasks run in
 the review lane, whatever its own `lane` says; only while no other review role is enabled, when
-there's no review lane, do they run in its own lane.
+there's no review lane, do they run in its own lane. The rule that no role that isn't conversational may share a
+conversational role's lane judges the prover by the lane its tasks run in, so a conversational
+role may sit in the prover's own `lane` while the review lane is elsewhere, and clashes with the
+prover in the review lane.
 
 ## Lanes and other roles
 
