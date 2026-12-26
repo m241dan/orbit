@@ -1,6 +1,7 @@
 import asyncio
 import itertools
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from dataclasses import replace
 from typing import Any, Literal
 
 import pytest
@@ -18,7 +19,7 @@ from orbit.agent.domain.merge_holds import FindingHold, word_finding_held
 from orbit.agent.domain.reviews import DIFF_HELD, ReviewLimits, SuperReviewCount
 from orbit.agent.domain.skills import SkillMapping
 from orbit.agent.domain.triggers import Trigger
-from orbit.execution import ignore_awaited
+from orbit.execution import ignore_awaited, ignore_change
 from orbit.protocol import (
     BUGS_REVIEWER,
     GIT_FAILED,
@@ -68,6 +69,7 @@ from tests.agent_fakes import (
     boards,
     claims_done,
     counted_on,
+    desk_of,
     events_until,
     files,
     gives_up,
@@ -1765,6 +1767,51 @@ async def test_a_booked_review_of_a_copy_role_works_in_a_writable_copy_of_its_co
     assert [t.status for t in board(events)] == ["completed", "completed"]
     assert (checkouts.made, checkouts.dropped) == ([(COPY, "c1")], [COPY])
     assert [la.cwd for la in launcher.launches if la.agent.role == "reviewer"] == [COPY]
+
+
+class CallingOnMake(FakeCheckouts):
+    def __init__(self) -> None:
+        super().__init__()
+        self.on_make: Callable[[], None] = ignore_change
+
+    async def make(self, workspace_id: str, commit: str, name: str) -> str:
+        self.on_make()
+        return await super().make(workspace_id, commit, name)
+
+
+class CallingOnLandedSince(FakeTree):
+    def __init__(self) -> None:
+        super().__init__()
+        self.on_landed_since: Callable[[], None] = ignore_change
+
+    async def landed_since(self, commit: str, until: str | None = None) -> list[str]:
+        self.on_landed_since()
+        return await super().landed_since(commit, until)
+
+
+async def test_a_booked_review_whose_role_is_gone_works_in_a_snapshot_of_its_commit() -> None:
+    tree, checkouts = CallingOnLandedSince(), CallingOnMake()
+    session, _, _ = session_for(
+        claims_done,
+        reviewers=(suggests(),),
+        review=True,
+        roles=COPYING_ROLES,
+        tree=tree,
+        habitat_checkouts=made_from(checkouts),
+    )
+    desk = desk_of(session)
+    assert desk is not None
+
+    def drop_the_reviewer() -> None:
+        kept = {name: role for name, role in desk.agents.roles.items() if name != "reviewer"}
+        desk.agents = replace(desk.agents, roles=kept)
+
+    tree.on_landed_since = drop_the_reviewer
+    checkouts.on_make = lambda: desk.use_role("reviewer", COPYING_ROLES["reviewer"])
+    await start(session)
+    events = await asyncio.wait_for(settle(session), 10)
+    assert [t.status for t in board(events)] == ["completed", "completed"]
+    assert (checkouts.made, checkouts.dropped) == ([(SNAPSHOT, "c1")], [SNAPSHOT])
 
 
 async def test_a_crashing_reviewer_still_has_its_copy_dropped() -> None:
