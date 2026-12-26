@@ -9,6 +9,7 @@ from orbit.agent.application.ports import (
     ContainerInfo,
     ContainerPlace,
     CopyChanges,
+    IdentityStateFailed,
     MakeUploads,
     RunningProcess,
     RuntimeFailed,
@@ -24,6 +25,7 @@ from orbit.agent.domain.containers import (
     RunNetwork,
 )
 from orbit.agent.domain.memory import Memory, convert_megabytes
+from orbit.agent.domain.mounts import find_conversation_root
 from orbit.agent.domain.registries_conf import RegistryPlan
 from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.stray_processes import ProcessIdentity
@@ -347,12 +349,25 @@ HOMES = "/state/homes/orbit-agent"
 
 
 class FakeIdentityStates:
-    def __init__(self) -> None:
+    """Identity states that are only paths under :data:`HOMES`, noting each prepared; a
+    ``conversation_failure`` has preparing conversations raise :class:`IdentityStateFailed`."""
+
+    def __init__(self, conversation_failure: str | None = None) -> None:
+        self.conversation_failure = conversation_failure
         self.prepared: list[tuple[str, str]] = []
+        self.conversations: list[tuple[str, str, str, str]] = []
 
     async def prepare(self, identity: str, runtime: str) -> str:
         self.prepared.append((identity, runtime))
         return HOMES
+
+    async def prepare_conversations(
+        self, identity: str, runtime: str, workspace_id: str, role: str
+    ) -> str:
+        if self.conversation_failure is not None:
+            raise IdentityStateFailed(self.conversation_failure)
+        self.conversations.append((identity, runtime, workspace_id, role))
+        return find_conversation_root(HOMES, workspace_id, role, runtime)
 
 
 CHECKOUTS = "/state/checkouts"

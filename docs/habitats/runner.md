@@ -394,10 +394,11 @@ file may hold an agent's token. Nothing is copied from the runner's own disk. A 
 be written fails the `start` with Podman's message, `podman exec exited with <status>: …`, and
 the container is removed first.
 
-Binds into a mapped container's home, such as an identity's state at `~/.claude/projects` or
-`~/.local/share/kiro-cli/data.sqlite3`, need their parent directories, and when the image has
-none the OCI runtime (crun, runc) makes them itself, owned by the container's root, mode 0755:
-the mapped user could then write no home file beside them, such as `~/.claude/settings.json`.
+Binds into a mapped container's home, such as a role's conversations at `~/.claude/projects`
+or a login at `~/.local/share/kiro-cli/data.sqlite3`, need their parent directories, and when
+the image has none the OCI runtime (crun, runc) makes them itself, owned by the container's
+root, mode 0755: the mapped user could then write no home file beside them, such as
+`~/.claude/settings.json`.
 So before the home files, for a mapped spec with binds, the runner runs `podman exec --user 0:0
 <id> sh -c <script> 1000 1000 <targets…>` (`runner_rules`' `build_owner_arguments` and
 `OWN_BIND_PARENTS`): walking up from each bind target's parent, it gives the mapped user the

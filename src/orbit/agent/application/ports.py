@@ -596,6 +596,15 @@ class IdentityStates(Protocol):
         from orbit's own user's. Raises :class:`IdentityStateFailed` when it can't be."""
         ...
 
+    async def prepare_conversations(
+        self, identity: str, runtime: str, workspace_id: str, role: str
+    ) -> str:
+        """The folder keeping ``role``'s ``runtime`` conversations in ``workspace_id``, made private
+        to orbit's user with the sources its conversation binds bind from; racing calls for one
+        folder all succeed. Raises :class:`IdentityStateFailed` when ``workspace_id`` or ``role``
+        isn't one path segment, or the folder can't be made."""
+        ...
+
 
 WriteContract = Callable[[Contract], Awaitable[str]]
 """The directory holding the files of a version of a pair's contract, written once, never over

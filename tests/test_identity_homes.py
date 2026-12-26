@@ -8,7 +8,11 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.application.ports import IdentityStateFailed
-from orbit.agent.domain.mounts import choose_state_binds
+from orbit.agent.domain.mounts import (
+    choose_conversation_binds,
+    choose_state_binds,
+    find_state_layout,
+)
 from orbit.agent.external.identity_homes import IdentityHomes
 from tests.file_modes import read_mode
 from tests.waiting import never_awaited
@@ -77,14 +81,20 @@ async def test_claudes_login_is_copied_owner_only_and_the_original_left(
     assert credentials.read_text() == '{"token": "claude"}'
     assert read_mode(credentials) == 0o600
     assert (own_home / ".claude" / ".credentials.json").read_text() == '{"token": "claude"}'
-    for directory in (state / "homes", root, root / "claude", root / "claude" / "projects"):
+    for directory in (state / "homes", root, root / "claude"):
         assert read_mode(directory) == 0o700
 
 
-async def test_claudes_conversations_arent_copied(state: Path, own_home: Path) -> None:
-    root = Path(await IdentityHomes(state, own_home).prepare("orbit-agent", "claude"))
+@pytest.mark.parametrize(("runtime", "names"), [("claude", ()), ("kiro", ("kiro-cli-db",))])
+async def test_a_runtimes_state_holds_only_its_login_and_seeding_files(
+    state: Path, own_home: Path, runtime: str, names: tuple[str, ...]
+) -> None:
+    root = Path(await IdentityHomes(state, own_home).prepare("orbit-agent", runtime))
 
-    assert list((root / "claude" / "projects").iterdir()) == []
+    login = Path(find_state_layout(runtime).login).parts[0]
+    assert sorted(path.name for path in (root / runtime).iterdir()) == sorted(
+        {login, *names, *STATE_FILES}
+    )
 
 
 async def test_kiros_database_is_copied_whole_with_its_log_folded_in_and_nothing_else(
@@ -99,10 +109,6 @@ async def test_kiros_database_is_copied_whole_with_its_log_folded_in_and_nothing
         assert read_mode(database / name) == 0o600
     assert (database / "data.sqlite3-wal").read_bytes() == b""
     assert read_kiro_tokens(own_home / ".local" / "share" / "kiro-cli") == ["kiro"]
-    assert sorted(path.name for path in (root / "kiro").iterdir()) == sorted(
-        ("kiro-cli-db", "session-index", "sessions", *STATE_FILES)
-    )
-    assert read_mode(root / "kiro" / "sessions") == 0o700
     assert read_mode(root / "kiro" / ".seeded") == 0o600
 
 
@@ -132,7 +138,6 @@ async def test_claude_without_a_login_gets_an_empty_credentials_file(
     root = Path(await IdentityHomes(state, empty_home).prepare("orbit-agent", "claude"))
 
     assert (root / "claude" / ".credentials.json").read_bytes() == b""
-    assert (root / "claude" / "projects").is_dir()
 
 
 async def test_kiro_without_a_login_gets_empty_database_files(
@@ -282,3 +287,99 @@ async def test_a_failure_with_no_code_fails_with_its_message(
 
     with pytest.raises(IdentityStateFailed, match=r"orbit-agent's claude state in .*: boom$"):
         await IdentityHomes(state, own_home).prepare("orbit-agent", "claude")
+
+
+OLD_SHARED_FILES = ("claude/projects/p/c.jsonl", "kiro/sessions/s.json")
+
+
+def put_old_shared_files(state: Path) -> dict[Path, bytes]:
+    root = state / "homes" / "orbit-agent"
+    files = {root / name: f"made-up {name}".encode() for name in OLD_SHARED_FILES}
+    for path, data in files.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    return files
+
+
+@pytest.mark.parametrize("runtime", ["claude", "kiro"])
+async def test_a_conversation_folder_is_made_private_with_every_conversation_source(
+    state: Path, own_home: Path, runtime: str
+) -> None:
+    homes = IdentityHomes(state, own_home)
+
+    folder = Path(await homes.prepare_conversations("orbit-agent", runtime, "ws1", "planner"))
+
+    conversations = state / "homes" / "orbit-agent" / "conversations"
+    assert folder == conversations / "ws1" / "planner" / runtime
+    directories = (conversations, conversations / "ws1", folder.parent, folder)
+    sources = [Path(bind.source) for bind in choose_conversation_binds(str(folder), runtime, "/h")]
+    assert sources
+    for directory in (*directories, *sources):
+        assert read_mode(directory) == 0o700
+    assert not (state / "homes" / "orbit-agent" / runtime).exists()
+
+
+async def test_a_runtime_orbit_doesnt_know_gets_only_its_conversation_folder(
+    state: Path, own_home: Path
+) -> None:
+    homes = IdentityHomes(state, own_home)
+
+    folder = Path(await homes.prepare_conversations("orbit-agent", "unknown", "ws1", "planner"))
+
+    assert list(folder.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    ("workspace_id", "role"),
+    [("../x", "planner"), ("a/b", "planner"), ("", "planner"), ("ws1", "..")],
+)
+async def test_a_workspace_or_role_that_isnt_one_path_segment_is_refused_making_nothing(
+    state: Path, own_home: Path, workspace_id: str, role: str
+) -> None:
+    homes = IdentityHomes(state, own_home)
+
+    with pytest.raises(IdentityStateFailed, match="one path segment"):
+        await homes.prepare_conversations("orbit-agent", "claude", workspace_id, role)
+
+    assert list(state.iterdir()) == []
+
+
+async def test_racing_conversation_preparations_all_succeed(state: Path, own_home: Path) -> None:
+    homes = IdentityHomes(state, own_home)
+
+    folders = await asyncio.gather(
+        *(homes.prepare_conversations("orbit-agent", "kiro", "ws1", "planner") for _ in range(8))
+    )
+
+    assert len(set(folders)) == 1
+    assert read_mode(Path(folders[0]) / "sessions") == 0o700
+
+
+async def test_a_conversation_folder_that_cant_be_made_fails_naming_it(
+    state: Path, own_home: Path
+) -> None:
+    conversations = state / "homes" / "orbit-agent" / "conversations"
+    conversations.parent.mkdir(parents=True)
+    conversations.write_text("not a directory")
+
+    with pytest.raises(IdentityStateFailed, match=r"orbit-agent's claude conversations in .*ws1"):
+        await IdentityHomes(state, own_home).prepare_conversations(
+            "orbit-agent", "claude", "ws1", "planner"
+        )
+
+
+async def test_preparing_leaves_the_old_shared_conversation_folders_as_they_were(
+    state: Path, own_home: Path
+) -> None:
+    files = put_old_shared_files(state)
+    root = state / "homes" / "orbit-agent"
+    homes = IdentityHomes(state, own_home)
+
+    for runtime in ("claude", "kiro"):
+        await homes.prepare("orbit-agent", runtime)
+        await homes.prepare_conversations("orbit-agent", runtime, "ws1", "planner")
+
+    assert {path: path.read_bytes() for path in files} == files
+    assert sorted(path.name for path in (root / "claude" / "projects").iterdir()) == ["p"]
+    assert sorted(path.name for path in (root / "kiro" / "sessions").iterdir()) == ["s.json"]
+    assert not (root / "kiro" / "session-index").exists()

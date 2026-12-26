@@ -13,9 +13,11 @@ from orbit.agent.domain.mounts import (
     SeedForm,
     StateLayout,
     StateSeed,
+    find_conversation_root,
     find_identity_root,
     find_state_layout,
 )
+from orbit.agent.domain.path_segments import is_path_segment
 from orbit.agent.external.sqlite_backup import WAL_FILE_ENDINGS, copy_to
 from orbit.agent.external.whole_files import replacing
 from orbit.protocol.privacy import PRIVATE_DIRECTORY, PRIVATE_FILE
@@ -48,6 +50,37 @@ class IdentityHomes:
         except (OSError, sqlite3.Error) as error:
             raise IdentityStateFailed(
                 f"Couldn't prepare {identity}'s {runtime} state in {root}: {word_error(error)}"
+            ) from None
+        return str(root)
+
+    async def prepare_conversations(
+        self, identity: str, runtime: str, workspace_id: str, role: str
+    ) -> str:
+        """The folder keeping ``role``'s ``runtime`` conversations in ``workspace_id``, made with
+        every directory private to orbit's user. Raises :class:`IdentityStateFailed` when
+        ``workspace_id`` or ``role`` isn't one path segment, or the folder can't be made."""
+        return await asyncio.to_thread(
+            self._prepare_conversations, identity, runtime, workspace_id, role
+        )
+
+    def _prepare_conversations(
+        self, identity: str, runtime: str, workspace_id: str, role: str
+    ) -> str:
+        if not (is_path_segment(workspace_id) and is_path_segment(role)):
+            raise IdentityStateFailed(
+                f"Couldn't keep {role!r}'s conversations in workspace {workspace_id!r}:"
+                " each must be one path segment"
+            )
+        identity_root = find_identity_root(str(self._state_dir), identity)
+        root = Path(find_conversation_root(identity_root, workspace_id, role, runtime))
+        try:
+            _make_private_directories(self._state_dir, root)
+            for path in find_state_layout(runtime).conversations:
+                _make_private_directories(root, root / path.source)
+        except OSError as error:
+            raise IdentityStateFailed(
+                f"Couldn't prepare {identity}'s {runtime} conversations in {root}:"
+                f" {word_error(error)}"
             ) from None
         return str(root)
 

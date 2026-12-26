@@ -15,10 +15,13 @@ from orbit.agent.application.ports import (
 )
 from orbit.agent.application.run_mounts import RunPlace
 from orbit.agent.application.run_site import RunSite
+from orbit.agent.domain.containers import BindMount
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.mounts import (
     AGENT_HOME,
     AGENT_IDENTITY,
+    ConversationKeeping,
+    choose_conversation_binds,
     choose_state_binds,
     find_handed_folders,
 )
@@ -47,6 +50,7 @@ class ContainedTurn:
     turn_id: str
     runtime: str
     record: HabitatRecord | None
+    conversation: ConversationKeeping
 
 
 @dataclass(frozen=True)
@@ -67,15 +71,18 @@ async def enter_turn_container(
 
     Raises :class:`TurnRefused` before the repository's habitat is proven, for a role that needs
     one; as the bootstrap slice's build, the identity's state, the gateway or the container's start
-    fail, it raises as they do.
+    fail, it raises as they do, an :class:`IdentityStateFailed` from the identity's state or a kept
+    conversation's folder before any container starts.
     """
     containers, run = site.containers, site.run
     image = await _choose_image(turn, containers)
     with run.held.hold(image):
         root = await containers.identities.prepare(AGENT_IDENTITY, turn.runtime)
+        conversations = await _bind_conversations(turn, containers.identities)
         route = await site.find_gateway()
         launch = replace(turn.launch, url=route.url)
-        binds = (*turn.place.binds, *choose_state_binds(root, turn.runtime, AGENT_HOME))
+        logins = choose_state_binds(root, turn.runtime, AGENT_HOME)
+        binds = (*turn.place.binds, *logins, *conversations)
         agent = launch.agent
         facts = TurnFacts(
             launch.workspace_id, agent.task_id, agent.role, turn.turn_id, run.orbit_id
@@ -97,6 +104,17 @@ async def enter_turn_container(
 def place_launch(plan: LaunchPlan, place: ContainerPlace) -> AgentLaunch:
     planned = {each.name: getattr(plan, each.name) for each in fields(LaunchPlan)}
     return AgentLaunch(**planned, place=place)
+
+
+async def _bind_conversations(
+    turn: ContainedTurn, identities: IdentityStates
+) -> tuple[BindMount, ...]:
+    if turn.conversation == "dropped":
+        return ()
+    folder = await identities.prepare_conversations(
+        AGENT_IDENTITY, turn.runtime, turn.launch.workspace_id, turn.launch.agent.role
+    )
+    return choose_conversation_binds(folder, turn.runtime, AGENT_HOME)
 
 
 async def _choose_image(turn: ContainedTurn, containers: TurnContainers) -> str:

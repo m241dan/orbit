@@ -66,6 +66,7 @@ from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.machine import Machine
 from orbit.agent.domain.mcp_proxy import ProxiedTool, is_proxied
 from orbit.agent.domain.merge_pass import Dismissal, ReviewSuggestion
+from orbit.agent.domain.mounts import find_conversation_keeping
 from orbit.agent.domain.peer_mail import Pairing, add_mail_waiting, read_peer_text
 from orbit.agent.domain.refusals import ArgumentsRefused, failed_to
 from orbit.agent.domain.reviews import FindingReport, ReviewLimits
@@ -413,12 +414,13 @@ class AgentDesk:
         containers, run_site = self.agents.containers, self.run_site
         assert containers is not None and run_site is not None
         agent = launch.agent
-        runtime = self.agents.roles[agent.role].runtime
+        role = self.agents.roles[agent.role]
         memory = self.container_memory()
         hold = partial(memory.hold, launch.workspace_id, launch.session_id, agent.task_id)
         launcher = self.agents.launcher(agent.role)
         site = TurnSite(containers, run_site, launcher, self.find_gateway_route, hold)
-        turn = ContainedTurn(launch, place, turn_id, runtime, self.habitat_record())
+        keeping = find_conversation_keeping(role)
+        turn = ContainedTurn(launch, place, turn_id, role.runtime, self.habitat_record(), keeping)
         async with enter_turn_container(turn, site) as (contained, container):
             self._launches[agent.id] = contained
             self._containers[agent.id] = container

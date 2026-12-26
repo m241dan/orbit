@@ -5,7 +5,7 @@ from typing import Literal
 
 from orbit.agent.domain.containers import BindMount, MountMode
 from orbit.agent.domain.pairs import Contract
-from orbit.agent.domain.roles import Workspace
+from orbit.agent.domain.roles import Role, Workspace
 from orbit.agent.domain.runtimes import CLAUDE, KIRO
 
 UPLOADS_TARGET = "/work/.orbit-uploads"
@@ -189,35 +189,36 @@ class StateSeed:
 
 @dataclass(frozen=True)
 class StateLayout:
-    """The ``seeds`` are copied in order, ``login`` last; while orbit's user lacks its source,
-    nothing is copied."""
+    """The ``logins`` are bound from the runtime's state for every turn, the ``conversations``
+    from a conversational role's own folder; ``directories`` are made in the runtime's state. The
+    ``seeds`` are copied in order, ``login`` last; while orbit's user lacks its source, nothing is
+    copied."""
 
     directories: tuple[str, ...]
     placeholders: tuple[str, ...]
-    binds: tuple[StatePath, ...]
+    logins: tuple[StatePath, ...]
+    conversations: tuple[StatePath, ...]
     seeds: tuple[StateSeed, ...]
     login: str
 
 
 STATE_LAYOUTS: Mapping[str, StateLayout] = {
     CLAUDE: StateLayout(
-        directories=("projects",),
+        directories=(),
         placeholders=(".credentials.json",),
-        binds=(
-            StatePath(".credentials.json", ".claude/.credentials.json"),
-            StatePath("projects", ".claude/projects"),
-        ),
+        logins=(StatePath(".credentials.json", ".claude/.credentials.json"),),
+        conversations=(StatePath("projects", ".claude/projects"),),
         seeds=(StateSeed(".claude/.credentials.json", ".credentials.json", "file"),),
         login=".credentials.json",
     ),
     KIRO: StateLayout(
-        directories=(KIRO_DATABASE, "sessions", "session-index"),
+        directories=(KIRO_DATABASE,),
         placeholders=tuple(f"{KIRO_DATABASE}/{name}" for name in KIRO_DATABASE_FILES),
-        binds=(
-            *(
-                StatePath(f"{KIRO_DATABASE}/{name}", f"{KIRO_DATABASE_DIRECTORY}/{name}")
-                for name in KIRO_DATABASE_FILES
-            ),
+        logins=tuple(
+            StatePath(f"{KIRO_DATABASE}/{name}", f"{KIRO_DATABASE_DIRECTORY}/{name}")
+            for name in KIRO_DATABASE_FILES
+        ),
+        conversations=(
             StatePath("sessions", ".kiro/sessions"),
             StatePath("session-index", ".kiro/session-index"),
         ),
@@ -232,7 +233,11 @@ STATE_LAYOUTS: Mapping[str, StateLayout] = {
     ),
 }
 
-NO_STATE = StateLayout((), (), (), (), "")
+NO_STATE = StateLayout((), (), (), (), (), "")
+
+CONVERSATIONS_DIRECTORY = "conversations"
+
+ConversationKeeping = Literal["kept", "dropped"]
 
 
 def find_state_layout(runtime: str) -> StateLayout:
@@ -243,15 +248,39 @@ def find_identity_root(state_dir: str, identity: str) -> str:
     return posixpath.join(state_dir, HOMES_DIRECTORY, identity)
 
 
+def find_workspace_conversations(identity_root: str, workspace_id: str) -> str:
+    return posixpath.join(identity_root, CONVERSATIONS_DIRECTORY, workspace_id)
+
+
+def find_conversation_root(identity_root: str, workspace_id: str, role: str, runtime: str) -> str:
+    return posixpath.join(find_workspace_conversations(identity_root, workspace_id), role, runtime)
+
+
+def find_conversation_keeping(role: Role) -> ConversationKeeping:
+    return "kept" if role.conversation else "dropped"
+
+
 def choose_state_binds(
     identity_root: str, runtime: str, container_home: str
 ) -> tuple[BindMount, ...]:
     state = posixpath.join(identity_root, runtime)
+    return _bind_paths(state, find_state_layout(runtime).logins, container_home)
+
+
+def choose_conversation_binds(
+    conversation_root: str, runtime: str, container_home: str
+) -> tuple[BindMount, ...]:
+    return _bind_paths(conversation_root, find_state_layout(runtime).conversations, container_home)
+
+
+def _bind_paths(
+    root: str, paths: Sequence[StatePath], container_home: str
+) -> tuple[BindMount, ...]:
     return tuple(
         BindMount(
-            posixpath.join(state, path.source),
+            posixpath.join(root, path.source),
             posixpath.join(container_home, path.target),
             "writable",
         )
-        for path in find_state_layout(runtime).binds
+        for path in paths
     )

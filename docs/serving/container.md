@@ -594,14 +594,17 @@ the new path, and orbit says `Re-attached the sessions of <old path>, which move
 path>.` A clone from another origin, or from a local path, doesn't match, and starts afresh.
 
 The conversations of the planner and the other conversational roles aren't in the store: each is
-its agent CLI's own, which the store names. A stack keeps Claude Code's in its `claude-login`
-volume, under `projects/`, and Kiro's in `kiro-login`; an orbit on the host keeps Claude Code's in
-`~/.claude/projects`. To carry them on in the stack, bring them along with the store: from another
-stack, copy its volumes whole, such as with `podman volume export deploy_claude-login >
-claude-login.tar` where it ran and `podman volume import deploy_claude-login claude-login.tar`
-here before starting the stack (`podman volume create deploy_claude-login` first if it isn't
-there), which brings Claude's login too; from the host, copy the folders of `~/.claude/projects`
-into the volume's `projects/`. A conversation the stack can't find starts fresh, saying
+its agent CLI's own, which the store names, kept in a folder of its own for each workspace, role
+and runtime, `homes/orbit-agent/conversations/<workspace-id>/<role>/<runtime>/` under orbit's
+state directory (see [An identity's runtime state](../habitats/identity.md)). A stack keeps them
+in its `orbit-homes` volume, under `orbit-agent/conversations/`; an orbit on the host keeps them
+in `~/.local/state/orbit/homes/orbit-agent/conversations/`. To carry them on in the stack, bring
+them along with the store: from another stack, copy its `orbit-homes` volume whole, such as with
+`podman volume export deploy_orbit-homes > orbit-homes.tar` where it ran and `podman volume
+import deploy_orbit-homes orbit-homes.tar` here before starting the stack (`podman volume create
+deploy_orbit-homes` first if it isn't there), which brings the agents' logins too; from the host,
+copy the folders of `~/.local/state/orbit/homes/orbit-agent/conversations/` into the volume's
+`orbit-agent/conversations/`. A conversation the stack can't find starts fresh, saying
 `Couldn't resume the planner's conversation; starting fresh.` (see
 [The planner](../planning/planner.md)).
 

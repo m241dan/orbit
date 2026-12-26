@@ -1,7 +1,7 @@
 ---
 type: concept
 title: An identity's runtime state
-description: Where each identity's runtime login and conversations live under orbit's state directory, what a container binds from it for Claude Code and for Kiro and why never Kiro's whole data directory, how it's seeded by copying your own login once, what it holds without one, and the home files written fresh into each container.
+description: Where each identity's runtime login lives under orbit's state directory and where each conversational role keeps its conversations, per workspace, role and runtime, what a container binds from them for Claude Code and for Kiro and why never Kiro's whole data directory, why task roles keep no conversation, how the login is seeded by copying your own once, what it holds without one, and the home files written fresh into each container.
 covers:
   - src/orbit/agent/domain/mounts.py
   - src/orbit/agent/external/identity_homes.py
@@ -14,17 +14,27 @@ covers:
 Each agent turn runs in a fresh container, as habitats are always on (see
 [Habitat settings](settings.md) and
 [How a turn runs in a container](runs.md)), as an identity: `orbit-agent` for now
-(`AGENT_IDENTITY`), whose home in the container is `/home/orbit-agent` (`AGENT_HOME`). The only part of its home a container keeps
-between turns is its runtime's login and conversations, kept in orbit's state directory. The
+(`AGENT_IDENTITY`), whose home in the container is `/home/orbit-agent` (`AGENT_HOME`). The only
+parts of its home a container keeps between turns, in orbit's state directory, are its runtime's
+login, shared by every role, and, for a conversational role, that role's own conversations. The
 rest of the home is written fresh into each container and goes with it, so a compromised turn
 can't plant something that runs on the next. Agents never use your own Claude Code settings or
 Kiro agent configs.
 
+Roles are kept apart by what each container mounts, all under the one identity: they share one
+login per runtime, but no role sees another's conversations. A task role (`conversation =
+false`, such as the coder, the reviewers and `lessons-writer`) keeps nothing: no conversation
+folder is mounted, so its runtime writes its conversation inside the container and it goes with
+it, whatever the role's `suggestions`. A conversational role (`conversation = true`, the planner
+and the experimenter) keeps one folder per workspace, role and runtime, which two sessions in one
+workspace share. `find_conversation_keeping(role)` decides, `"kept"` or `"dropped"`.
+
 ## Where it lives
 
-Each identity's state is `<state>/homes/<identity>/`, one directory per runtime below it
-(`find_identity_root` in `orbit.agent.domain.mounts`), every directory mode 700 and every file
-600:
+Each identity's state is `<state>/homes/<identity>/` (`find_identity_root` in
+`orbit.agent.domain.mounts`), with one directory per runtime for its login, and the conversation
+folders under `conversations/<workspace-id>/<role>/<runtime>/` (`find_conversation_root`), every
+directory mode 700 and every file 600:
 
 ```
 <state>/homes/orbit-agent/
@@ -32,7 +42,6 @@ Each identity's state is `<state>/homes/<identity>/`, one directory per runtime 
     .credentials.json
     .seeded
     .seeding
-    projects/
   kiro/
     .seeded
     .seeding
@@ -40,32 +49,53 @@ Each identity's state is `<state>/homes/<identity>/`, one directory per runtime 
       data.sqlite3
       data.sqlite3-wal
       data.sqlite3-shm
-    sessions/
-    session-index/
+  conversations/
+    <workspace-id>/
+      planner/
+        claude/
+          projects/
+        kiro/
+          sessions/
+          session-index/
+      experimenter/
+        ...
 ```
+
+An orbit before this layout kept every role's conversations in shared folders, `claude/projects`,
+`kiro/sessions` and `kiro/session-index`. They're kept as they were for analysis: orbit neither
+makes nor mounts them any more, and never deletes, moves or changes them. As no conversation is
+looked for there, each conversational role starts fresh once, saying `Couldn't resume the
+planner's conversation; starting fresh.` (see [The planner](../planning/planner.md)).
 
 ## What a container binds
 
-`choose_state_binds(identity_root, runtime, container_home)` gives the binds, all writable,
-from `<root>/<runtime>/` into the container's home:
+Every turn binds its runtime's login, the paths `choose_state_binds(identity_root, runtime,
+container_home)` gives, from `<root>/<runtime>/` into the container's home, writable:
 
-| Runtime | From the state | At, under the home |
+| Runtime | From the runtime's state | At, under the home |
 |---|---|---|
 | `claude` | `.credentials.json` | `.claude/.credentials.json` |
-| `claude` | `projects` | `.claude/projects` |
 | `kiro` | `kiro-cli-db/data.sqlite3`, `-wal`, `-shm` | `.local/share/kiro-cli/data.sqlite3`, `-wal`, `-shm`, each file on its own |
+
+Only a conversational role's turn also binds its conversations, the paths
+`choose_conversation_binds(conversation_root, runtime, container_home)` gives, from its
+workspace's, role's and runtime's folder, writable:
+
+| Runtime | From the conversation folder | At, under the home |
+|---|---|---|
+| `claude` | `projects` | `.claude/projects` |
 | `kiro` | `sessions` | `.kiro/sessions` |
 | `kiro` | `session-index` | `.kiro/session-index` |
 
-A runtime orbit doesn't know gets none.
+A runtime orbit doesn't know gets neither.
 
 Kiro's `~/.local/share/kiro-cli` is never bound whole: besides its database it holds a `node`
 executable and packages Kiro runs, which a turn could change for the next to run ([Spike
 S4](../plans/00071-spike-s4-state-ownership-disk.md)). Kiro reads its database only from that
 directory, with no setting to move it, so the three database files are bound one by one, the
 write-ahead log and shared memory beside the database as SQLite needs. Kiro's conversations
-aren't in that directory: they're in `~/.kiro/sessions` and `~/.kiro/session-index`, bound
-apart from the rest of `~/.kiro`.
+aren't in that directory: they're in `~/.kiro/sessions` and `~/.kiro/session-index`, bound,
+for a conversational role, apart from the rest of `~/.kiro`.
 
 ## Seeding
 
@@ -91,8 +121,8 @@ state is seeded: it's made empty when you have none, and Kiro writes its tables 
 database. Seedings of one state take turns, holding a lock on `.seeding` beside it, so one never
 empties a database another has just seeded and a turn is using.
 
-Every source a container binds exists after `prepare`, whether or not anything was copied: the
-directories, and, while nothing is seeded, an empty `.credentials.json` for Claude Code and empty
+Every login source a container binds exists after `prepare`, whether or not anything was copied:
+Kiro's `kiro-cli-db` directory, and, while nothing is seeded, an empty `.credentials.json` for Claude Code and empty
 `data.sqlite3`, `-wal` and `-shm` for Kiro. Without your login, the state holds none, and a run
 fails to log in, which its runtime reports as it does today: Claude Code reads the empty
 `.credentials.json` as not logged in (`Not logged in · Please run /login`), and Kiro reads the
@@ -101,6 +131,20 @@ the next `prepare` seeds the state, replacing those files. Directories and files
 `prepare` made first are kept. A state that can't be made or copied raises
 `IdentityStateFailed` naming the identity, runtime and root, never what a file holds; no file's
 contents are logged or traced.
+
+## Conversation folders
+
+`IdentityHomes.prepare_conversations(identity, runtime, workspace_id, role)` makes a
+conversational role's folder, every directory from `conversations/` down mode 700, with the
+sources its conversation binds bind from inside it, and returns it; it never touches the
+runtime's state or the old shared folders. A `workspace_id` or `role` that isn't one path segment
+(`is_path_segment`), such as `../x`, `a/b` or `..`, is refused with `IdentityStateFailed`, making
+nothing, as is a folder that can't be made, its message naming paths only. Directories a racing
+call made first are kept, so two turns of one workspace's planner both get the folder.
+
+`enter_turn_container` calls `prepare` for every turn and `prepare_conversations` only for a turn
+whose `ContainedTurn.conversation` is `"kept"`, which `AgentDesk.enter_container` gives from the
+role; an `IdentityStateFailed` from either fails the turn before any container starts.
 
 ## Home files
 
@@ -117,7 +161,7 @@ each container as its [home files](runner.md#home-files):
   `"telemetry.enabled": false` and `"app.disableAutoupdates": true`, so your own Kiro settings
   don't come along and Kiro asks no host beyond those it needs.
 
-The state binds land in directories the image usually lacks, `~/.claude`, `~/.kiro` and
+The login and conversation binds land in directories the image usually lacks, `~/.claude`, `~/.kiro` and
 `~/.local/share/kiro-cli`, which the OCI runtime makes owned by the container's root. The runner
 gives them to the mapped user before it writes the home files, so `.claude/settings.json` and
 `.kiro/agents/<name>.json` can be written beside the binds ([The runner](runner.md#home-files)).

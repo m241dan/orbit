@@ -9,7 +9,12 @@ import pytest
 
 from orbit.agent.domain.containers import BindMount, BuildSpec, ContainerSpec, MountMode
 from orbit.agent.domain.memory import convert_megabytes
-from orbit.agent.domain.mounts import choose_state_binds, find_state_layout
+from orbit.agent.domain.mounts import (
+    choose_conversation_binds,
+    choose_state_binds,
+    find_conversation_root,
+    find_state_layout,
+)
 from orbit.agent.domain.runtimes import CLAUDE, KIRO
 from orbit.agent.external.claude_cli import build_claude_home_files
 from orbit.agent.external.kiro_agents import build_kiro_home_files
@@ -287,15 +292,30 @@ async def agent_image(
         remove_images(test_podman, [image_id])
 
 
+CONVERSING = ("ws1", "planner")
+
+
+def find_conversations(root: Path, runtime: str) -> Path:
+    return Path(find_conversation_root(str(root), *CONVERSING, runtime))
+
+
 def make_state_binds(root: Path, runtime: str) -> tuple[BindMount, ...]:
-    """Make every source the binds bind from, as ``IdentityHomes.prepare`` does."""
+    """Make every source the planner's binds bind from, as ``IdentityHomes.prepare`` and
+    ``IdentityHomes.prepare_conversations`` do."""
     layout = find_state_layout(runtime)
     state = root / runtime
+    state.mkdir(parents=True)
     for directory in layout.directories:
         (state / directory).mkdir(parents=True)
     for placeholder in layout.placeholders:
         (state / placeholder).touch()
-    return choose_state_binds(str(root), runtime, AGENT_HOME)
+    conversations = find_conversations(root, runtime)
+    for path in layout.conversations:
+        (conversations / path.source).mkdir(parents=True)
+    return (
+        *choose_state_binds(str(root), runtime, AGENT_HOME),
+        *choose_conversation_binds(str(conversations), runtime, AGENT_HOME),
+    )
 
 
 def make_mapped_spec(
@@ -320,7 +340,8 @@ async def test_a_mapped_user_writes_claudes_home_files_beside_its_state_binds(
     assert await run_in(runner, container_id, read) == (b"{}\n", 0)
     write = ["sh", "-c", f"echo kept > {AGENT_HOME}/.claude/projects/turn"]
     assert await run_in(runner, container_id, write) == (b"", 0)
-    assert (scratch_dir / "identity" / CLAUDE / "projects" / "turn").read_text() == "kept\n"
+    conversations = find_conversations(scratch_dir / "identity", CLAUDE)
+    assert (conversations / "projects" / "turn").read_text() == "kept\n"
 
 
 @pytest.mark.podman_userns
@@ -415,7 +436,7 @@ async def write_turn_alone(
     container_id = (await runner.start(spec)).container_id
     assert await run_in(runner, container_id, WRITE_TURN) == (b"", 0)
     await runner.stop(container_id)
-    return find_owner(root / CLAUDE / "projects" / "turn")
+    return find_owner(find_conversations(root, CLAUDE) / "projects" / "turn")
 
 
 @pytest.mark.podman_userns
@@ -439,7 +460,7 @@ async def test_a_mapped_pods_containers_read_their_home_files_and_write_through_
 
     assert reads == [(b"{}\n", 0), (b"{}\n", 0)]
     assert writes == [(b"", 0), (b"", 0)]
-    written = [root / CLAUDE / "projects" / "turn" for root in roots]
+    written = [find_conversations(root, CLAUDE) / "projects" / "turn" for root in roots]
     assert [path.read_text() for path in written] == ["kept\n", "kept\n"]
     assert [find_owner(path) for path in written] == [lone_owner, lone_owner]
     assert await runner.list_containers({}) == []

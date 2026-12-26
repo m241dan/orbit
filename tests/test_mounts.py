@@ -13,9 +13,12 @@ from orbit.agent.domain.mounts import (
     MountPaths,
     MountPlace,
     UploadsMount,
+    choose_conversation_binds,
     choose_mounts,
     choose_state_binds,
     find_contract_binds,
+    find_conversation_keeping,
+    find_conversation_root,
     find_handed_folders,
     find_identity_root,
     find_state_layout,
@@ -24,6 +27,8 @@ from orbit.agent.domain.mounts import (
 )
 from orbit.agent.domain.pairs import Contract
 from orbit.agent.domain.roles import Workspace
+from orbit.protocol import PLANNER
+from tests.agent_fakes import ROLES
 
 UPLOADS = UploadsMount("ws1", UPLOADS_TARGET)
 MIRROR = "/state/mirrors/ws1.git"
@@ -187,7 +192,6 @@ def test_an_identitys_root_is_under_the_state_directorys_homes() -> None:
                     f"{HOME}/.claude/.credentials.json",
                     "writable",
                 ),
-                BindMount(f"{ROOT}/claude/projects", f"{HOME}/.claude/projects", "writable"),
             ),
         ),
         (
@@ -201,14 +205,12 @@ def test_an_identitys_root_is_under_the_state_directorys_homes() -> None:
                     )
                     for name in ("data.sqlite3", "data.sqlite3-wal", "data.sqlite3-shm")
                 ),
-                BindMount(f"{ROOT}/kiro/sessions", f"{HOME}/.kiro/sessions", "writable"),
-                BindMount(f"{ROOT}/kiro/session-index", f"{HOME}/.kiro/session-index", "writable"),
             ),
         ),
         ("unknown", ()),
     ],
 )
-def test_each_runtime_binds_only_its_login_and_conversations(
+def test_each_runtime_binds_only_its_login_from_its_state(
     runtime: str, binds: tuple[BindMount, ...]
 ) -> None:
     assert choose_state_binds(ROOT, runtime, HOME) == binds
@@ -225,6 +227,71 @@ def test_kiro_never_binds_its_data_directory_whole() -> None:
 def test_every_bind_source_is_made_and_the_login_is_the_last_seed(runtime: str) -> None:
     layout = find_state_layout(runtime)
 
-    assert {path.source for path in layout.binds} <= {*layout.directories, *layout.placeholders}
+    assert {path.source for path in layout.logins} <= {*layout.directories, *layout.placeholders}
     assert {seed.target for seed in layout.seeds} <= set(layout.placeholders)
     assert layout.seeds[-1].target == layout.login
+
+
+@pytest.mark.parametrize(
+    ("runtime", "binds"),
+    [
+        ("claude", (BindMount("/r/projects", f"{HOME}/.claude/projects", "writable"),)),
+        (
+            "kiro",
+            (
+                BindMount("/r/sessions", f"{HOME}/.kiro/sessions", "writable"),
+                BindMount("/r/session-index", f"{HOME}/.kiro/session-index", "writable"),
+            ),
+        ),
+        ("unknown", ()),
+    ],
+)
+def test_each_runtime_binds_its_conversations_from_the_folder_given(
+    runtime: str, binds: tuple[BindMount, ...]
+) -> None:
+    assert choose_conversation_binds("/r", runtime, HOME) == binds
+
+
+@pytest.mark.parametrize("runtime", ["claude", "kiro"])
+def test_no_runtime_makes_its_conversations_in_its_shared_state(runtime: str) -> None:
+    layout = find_state_layout(runtime)
+
+    conversations = {path.source for path in layout.conversations}
+    assert conversations.isdisjoint({*layout.directories, *layout.placeholders})
+    assert conversations.isdisjoint(path.source for path in layout.logins)
+
+
+def test_a_conversation_folder_is_under_the_identity_by_workspace_role_and_runtime() -> None:
+    assert (
+        find_conversation_root(ROOT, "ws1", PLANNER, "claude")
+        == f"{ROOT}/conversations/ws1/planner/claude"
+    )
+
+
+def test_conversation_folders_differ_by_role_and_workspace_and_repeat_for_the_same() -> None:
+    planner = find_conversation_root(ROOT, "ws1", PLANNER, "claude")
+
+    assert planner != find_conversation_root(ROOT, "ws1", "experimenter", "claude")
+    assert planner != find_conversation_root(ROOT, "ws2", PLANNER, "claude")
+    assert planner == find_conversation_root(ROOT, "ws1", PLANNER, "claude")
+
+
+def test_every_built_in_task_role_drops_its_conversation_and_each_conversational_one_keeps_it() -> (
+    None
+):
+    keepings = {name: find_conversation_keeping(role) for name, role in ROLES.items()}
+
+    kept = {name for name, keeping in keepings.items() if keeping == "kept"}
+    assert kept == {PLANNER, "experimenter"}
+    assert {"coder", "lessons-writer"} <= keepings.keys() - kept
+    assert all(keepings[name] == "dropped" for name, role in ROLES.items() if not role.conversation)
+
+
+@pytest.mark.parametrize("suggestions", ["queued", "draft"])
+@pytest.mark.parametrize(("name", "keeping"), [("coder", "dropped"), (PLANNER, "kept")])
+def test_a_roles_suggestions_dont_change_what_becomes_of_its_conversation(
+    suggestions: str, name: str, keeping: str
+) -> None:
+    role = ROLES[name].model_copy(update={"suggestions": suggestions})
+
+    assert find_conversation_keeping(role) == keeping

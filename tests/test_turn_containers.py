@@ -41,11 +41,13 @@ from orbit.agent.domain.mounts import (
     AGENT_IDENTITY,
     NO_CHECKOUT_WORKDIR,
     UPLOADS_TARGET,
+    choose_conversation_binds,
     choose_state_binds,
+    find_conversation_root,
 )
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.runner_networks import GatewayTarget
-from orbit.agent.domain.runtimes import CLAUDE
+from orbit.agent.domain.runtimes import CLAUDE, KIRO
 from orbit.agent.domain.trees import NotTaken
 from orbit.agent.domain.turn_specs import ROLE_LABEL, TASK_LABEL, TURN_LABEL
 from orbit.agent.domain.uploads import AttachedPath
@@ -136,17 +138,20 @@ def make_contained(
 ) -> Contained:
     built = runtime or FakeBuildRuntime()
     checkouts = FakeCheckouts()
-    identities = FakeIdentityStates()
+    states = FakeIdentityStates()
     slices = BootstrapSlices(built, TOOLS_IMAGE, {})
     tree = FakeTree()
-    agents, launcher = agents_for(
+    played, launcher = agents_for(
         *scripts,
         host=FakeHost(),
         tree=tree,
         roles=roles,
         mounts=RunMounts(WORKSPACE, checkouts, MIRROR, uploads),
         gateway=GatewayLink(built, "orbit", WORKSPACE),
-        containers=TurnContainers(identities, slices, BOOTSTRAP_IMAGE),
+        containers=TurnContainers(states, slices, BOOTSTRAP_IMAGE),
+    )
+    agents = replace(
+        played, launchers={role.runtime: played.launchers[CLAUDE] for role in roles.values()}
     )
     events: list[Event] = []
 
@@ -156,7 +161,7 @@ def make_contained(
     desk = AgentDesk(agents, publish, workspace_id=WORKSPACE)
     desk.habitat_record = lambda: record
     desk.run_site = RunSite(built, addresses=RunAddresses())
-    return Contained(desk, built, launcher, checkouts, identities, tree, events)
+    return Contained(desk, built, launcher, checkouts, states, tree, events)
 
 
 def queue(contained: Contained, role: str | None = None) -> tuple[Tasks, str]:
@@ -176,6 +181,7 @@ async def test_a_coder_turn_runs_in_a_container_of_the_proven_slice() -> None:
     assert (spec.labels[ROLE_LABEL], spec.labels[TURN_LABEL]) == ("coder", "agent-1")
     assert spec.home_files == {".fake/settings.json": f'{{"url": "{GATEWAY_URL}"}}\n'}
     assert contained.identities.prepared == [(AGENT_IDENTITY, CLAUDE)]
+    assert contained.identities.conversations == []
 
 
 async def test_a_coder_turns_container_has_4096_mb_unless_its_run_site_says_otherwise() -> None:
@@ -649,3 +655,70 @@ async def test_a_turn_without_a_memory_limit_never_waits_for_memory() -> None:
     for gate in held.gates:
         gate.set()
     await asyncio.wait_for(asyncio.gather(*runs), 5)
+
+
+EXPERIMENTER = "experimenter"
+
+
+def with_runtime(runtime: str) -> dict[str, Role]:
+    return {
+        name: role.model_copy(update={"runtime": runtime, "enabled": True})
+        for name, role in ROLES.items()
+    }
+
+
+def bind_conversations(role: str, runtime: str) -> tuple[BindMount, ...]:
+    folder = find_conversation_root(HOMES, WORKSPACE, role, runtime)
+    return choose_conversation_binds(folder, runtime, AGENT_HOME)
+
+
+@pytest.mark.parametrize("runtime", [CLAUDE, KIRO])
+async def test_a_coder_turn_binds_its_login_and_keeps_no_conversation(runtime: str) -> None:
+    contained = make_contained(claims_done, roles=with_runtime(runtime))
+    tasks, task_id = queue(contained)
+    await run_in_role_workspace(task_id, tasks, contained.desk)
+    [spec] = contained.specs
+    logins = choose_state_binds(HOMES, runtime, AGENT_HOME)
+    assert logins
+    assert spec.binds == (CODER_BIND, MIRROR_BIND, *logins)
+    assert contained.identities.conversations == []
+
+
+@pytest.mark.parametrize("runtime", [CLAUDE, KIRO])
+async def test_a_planners_turns_bind_its_login_and_its_own_conversation_folder(
+    runtime: str,
+) -> None:
+    contained = make_contained(roles=with_runtime(runtime))
+    chat = plan_with(contained, 2)
+    for text in ("Hello.", "Plan it."):
+        assert await chat.answer(text, Settings()) == "completed"
+    conversations = bind_conversations(PLANNER, runtime)
+    assert conversations
+    tail = (*choose_state_binds(HOMES, runtime, AGENT_HOME), *conversations)
+    assert [spec.binds[-len(tail) :] for spec in contained.specs] == [tail, tail]
+    assert contained.identities.conversations == [(AGENT_IDENTITY, runtime, WORKSPACE, PLANNER)] * 2
+
+
+async def test_an_experimenters_turn_binds_a_conversation_folder_apart_from_the_planners() -> None:
+    contained = make_contained(roles=with_runtime(CLAUDE))
+    contained.launcher.planner_turns = [chats, chats]
+    tasks = Tasks(TaskBoard(), contained.desk.publish)
+    planner = PlannerChat(contained.desk, tasks, lambda: ())
+    experimenter = PlannerChat(contained.desk, tasks, lambda: (), role=EXPERIMENTER)
+    assert await planner.answer("Plan it.", Settings()) == "completed"
+    assert await experimenter.answer("Try it.", Settings()) == "completed"
+    planners, experimenters = (spec.binds for spec in contained.specs)
+    assert set(bind_conversations(PLANNER, CLAUDE)) <= set(planners)
+    assert set(bind_conversations(EXPERIMENTER, CLAUDE)) <= set(experimenters)
+    assert set(bind_conversations(PLANNER, CLAUDE)).isdisjoint(experimenters)
+
+
+async def test_a_conversation_folder_that_cant_be_made_fails_the_turn_before_any_container() -> (
+    None
+):
+    contained = make_contained()
+    contained.identities.conversation_failure = "Couldn't make the folder"
+    chat = plan_with(contained, 1)
+    assert await chat.answer("Plan it.", Settings()) != "completed"
+    assert contained.runtime.started == []
+    assert contained.launcher.launches == []
