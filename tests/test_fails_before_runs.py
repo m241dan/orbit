@@ -303,6 +303,22 @@ async def test_changed_test_files_arent_run(fixing: Fixing) -> None:
     assert fixing.checkouts.made == []
 
 
+async def test_a_deleted_test_file_isnt_run_beside_the_new_test(fixing: Fixing) -> None:
+    (fixing.root / "tests/test_old.py").unlink()
+    fixing.add(NEW_TEST)
+
+    assert await fixing.claim(TEST_PROOF) is None
+    assert fixing.log.commands[1] == (*PYTEST, NEW_TEST)
+    assert fixing.checkouts.written == [(fixing.fresh, {NEW_TEST: NEW_TEXT})]
+
+
+async def test_a_deleted_test_file_alone_asks_for_a_new_test(fixing: Fixing) -> None:
+    (fixing.root / "tests/test_old.py").unlink()
+
+    assert await fixing.claim(TEST_PROOF) == (FAILS_BEFORE_STEP, NO_NEW_TEST)
+    assert fixing.checkouts.made == []
+
+
 async def test_new_files_under_the_spec_folder_arent_run(fixing: Fixing) -> None:
     fixing.entries = (TestPathEntry(paths=("**/test_*.py",), command=PYTEST),)
     (fixing.root / "spec").mkdir()

@@ -18,6 +18,7 @@ from orbit.agent.domain.fails_before import (
     build_test_step,
     choose_missing_test,
     find_fails_before_refusal,
+    list_added_paths,
     list_new_tests,
     take_skip,
     word_fails_before_unrun,
@@ -113,7 +114,7 @@ class FailsBefore:
             raise TreeFailed(ADDED_UNLISTED)
         before = await files.find_tracked(commit, changed)
         now = await files.find_tracked(after, changed)
-        added = [path for path in changed if path in now and path not in before]
+        added = list_added_paths(changed, before, now)
         listed = await files.list_tracked_under(
             commit, find_spec_candidates(self._site.spec_folder)
         )

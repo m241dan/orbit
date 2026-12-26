@@ -11,6 +11,7 @@ from orbit.agent.domain.fails_before import (
     check_fails_before,
     choose_missing_test,
     find_fails_before_refusal,
+    list_added_paths,
     list_new_tests,
     take_skip,
     word_fails_before_refusal,
@@ -37,6 +38,26 @@ REFUSED_RUNS = [
     (StepFailed("uv: not found"), "The test couldn't start:\n\nuv: not found"),
     (StepKilled("Killed"), "The test was killed."),
 ]
+
+
+ADDED_CASES = [
+    (frozenset(), frozenset({"tests/test_a.py"}), ("tests/test_a.py",)),
+    (frozenset({"tests/test_a.py"}), frozenset({"tests/test_a.py"}), ()),
+    (frozenset({"tests/test_a.py"}), frozenset(), ()),
+    (frozenset(), frozenset(), ()),
+]
+
+
+@pytest.mark.parametrize(("before", "now", "added"), ADDED_CASES)
+def test_only_a_changed_path_tracked_now_and_not_before_is_added(
+    before: frozenset[str], now: frozenset[str], added: tuple[str, ...]
+) -> None:
+    assert list_added_paths(["tests/test_a.py"], before, now) == added
+
+
+def test_added_paths_keep_the_changed_order() -> None:
+    changed = ["b.py", "a.py", "c.py"]
+    assert list_added_paths(changed, frozenset({"c.py"}), frozenset(changed)) == ("b.py", "a.py")
 
 
 def test_added_files_an_entry_matches_are_run_with_its_command() -> None:

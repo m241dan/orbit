@@ -57,6 +57,13 @@ class TestRun:
     command: tuple[str, ...]
 
 
+def list_added_paths(
+    changed: Sequence[str], before: Collection[str], now: Collection[str]
+) -> tuple[str, ...]:
+    """The ``changed`` paths the work added: tracked ``now``, and not ``before`` it."""
+    return tuple(path for path in changed if path in now and path not in before)
+
+
 def list_new_tests(
     added: Collection[str], entries: Sequence[TestPathEntry], spec_folder: str
 ) -> tuple[TestRun, ...]:

@@ -275,8 +275,8 @@ writes only the proof's own files into the folder.
 Once its proofs pass, and before the spec steps and the task checks, a task that carries proofs
 has its own new tests run on the code before its change (`FailsBefore`, in
 `orbit.agent.application.fails_before`, which the verifier calls as `fails_before`). The files
-its work added since the commit it sits on (`CoderTree.find_work_base`), not those it changed,
-that match an entry of [`[[verification.test_paths]]`](../verification/steps.md#test-files) and
+its work added since the commit it sits on (`CoderTree.find_work_base`), tracked in its tree and
+not in that commit's (`list_added_paths`), not those it changed or deleted, that match an entry of [`[[verification.test_paths]]`](../verification/steps.md#test-files) and
 lie outside the spec folder, are grouped by the first entry they match (`list_new_tests`, in
 `orbit.agent.domain.fails_before`). They alone are written over that commit in a fresh checkout
 (`fails-before-<task>`, dropped however the runs end), and after the project's setup each entry's
