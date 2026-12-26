@@ -1,17 +1,19 @@
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.ports import ContainerPlace, StartedContainer, TreeFailed
-from orbit.agent.application.workspace_host import WorkspaceHost
+from orbit.agent.application.run_mounts import HandedFiles, RunMounts
+from orbit.agent.application.workspace_host import UNREGISTERED_WORKSPACE, WorkspaceHost
+from orbit.agent.domain.checks import CONFIG_PATH
 from orbit.agent.domain.containers import ContainerSpec
 from orbit.agent.domain.endings import STOPPED_BY_YOU
 from orbit.agent.domain.habitat_waits import HabitatWait
 from orbit.agent.domain.merge_holds import FindingHold, word_finding_resumed
-from orbit.agent.domain.proofs import ALREADY_FIXED, Proof
+from orbit.agent.domain.proofs import ALREADY_FIXED, SPEC_MARKER, Proof
 from orbit.agent.domain.reviews import (
     BatchReview,
     BatchSnapshot,
@@ -22,7 +24,12 @@ from orbit.agent.domain.reviews import (
     ReviewGroup,
     ReviewJob,
 )
-from orbit.agent.domain.spec_folder import word_session_proofs_unread
+from orbit.agent.domain.spec_folder import (
+    SpecCommands,
+    read_spec_commands,
+    word_session_proofs_unread,
+    word_spec_created,
+)
 from orbit.agent.domain.turn_specs import ROLE_LABEL
 from orbit.agent.domain.verification import StepFailed, StepOutcome, VerificationStep
 from orbit.protocol import (
@@ -45,13 +52,16 @@ from tests.agent_fakes import (
     FakeTree,
     board_of,
     checking,
+    find_no_uploads,
     holds_of,
     lane_of,
+    place_contract,
     send,
     session_for,
 )
-from tests.habitat_fakes import FakeBuildRuntime, FakeCheckouts, PlacedSteps
+from tests.habitat_fakes import FakeBuildRuntime, FakeCheckouts, FakeSpecCopies, PlacedSteps
 from tests.habitat_path import LOCAL_MIRROR
+from tests.history_tree import ROOT, HistoryTree
 from tests.merge_hold_helpers import Seen
 from tests.session_builders import opened, saved, store_with
 from tests.telemetry_helpers import Traced, read_attributes
@@ -84,6 +94,11 @@ LATER_PROOF = replace(
 )
 PROOF_STEP = "Proof F1 of batch-1"
 LATER_STEP = "Proof F2 of batch-1"
+MARKER = f"spec/{SPEC_MARKER}"
+FOLDER = ("uv", "run", "pytest", "spec/bug-regression")
+CREATED = word_spec_created(MARKER, SpecCommands({"bug-regression": FOLDER}))
+DOCKERFILE = "Dockerfile"
+CONFIG = "[verification]\nsteps = []\n"
 JOB = ReviewJob(commits=("c1",), round=0, kind=CommitReview(reviewed=("1",)))
 FILED = Finding(
     id="F1",
@@ -176,6 +191,7 @@ class Fix:
         self.store.holds = (HOLD,)
         self.traced = Traced()
         self.roles = ROLES
+        self.mounts: dict[str, Any] = {}
 
     def open(self, review: bool = True) -> WorkspaceHost:
         session, _, _ = session_for(
@@ -188,6 +204,7 @@ class Fix:
             store=self.store,
             telemetry=self.traced.telemetry,
             roles=self.roles,
+            **self.mounts,
         )
         return session
 
@@ -367,6 +384,41 @@ async def test_a_fix_whose_sessions_proofs_the_store_cant_read_doesnt_land() -> 
         word_session_proofs_unread("database is locked"),
     )
     assert [proof.state for proof in fix.store.finding_proofs.values()] == ["confirmed"]
+
+
+def folderless_tree(copies: FakeSpecCopies) -> HistoryTree:
+    tree = HistoryTree(("src/a.py",))
+    tree.lasting = {CONFIG_PATH: CONFIG, DOCKERFILE: "FROM python\n"}
+    tree.tracked = {ROOT: [*tree.lasting]}
+
+    def write(files: Mapping[str, str]) -> None:
+        tree.texts.update(files)
+        tree.scripted[0] = (*tree.scripted[0], *files)
+
+    copies.on_put = write
+    return tree
+
+
+async def test_a_fix_lands_the_marker_of_its_sessions_proof_no_task_carries() -> None:
+    giving = replace(LATER_PROOF, task=None, folder_command=FOLDER)
+    fix = Fix(giving, PROOF, steps=FailingOnce(PROOF_STEP))
+    copies = FakeSpecCopies()
+    tree = folderless_tree(copies)
+    tree.since["c1"] = LANDED
+    fix.tree = tree
+    handed = HandedFiles(place_contract, copies)
+    fix.mounts = {
+        "mounts": RunMounts(
+            UNREGISTERED_WORKSPACE, FakeCheckouts(), LOCAL_MIRROR, find_no_uploads, handed
+        )
+    }
+
+    session, seen = await run_fix(fix, lambda _, seen: CREATED in seen.notices())
+
+    assert board_of(session).get("5").status == "completed"
+    assert MARKER in tree.touched[tree.base]
+    assert read_spec_commands(tree.texts[MARKER]) == SpecCommands({"bug-regression": FOLDER})
+    assert seen.notices().count(CREATED) == 1
 
 
 async def test_a_proof_that_cant_start_leaves_the_coder_to_run_and_is_on_the_span() -> None:
