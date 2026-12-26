@@ -138,7 +138,8 @@ literally, each file's size is checked on disk before it's read and none is read
 all, so other files in the copy, however large, binary or odd, are neither listed nor read, and
 files past the cap are refused with the size wording below without being read whole. Git
 failing to read either, or one of the proof's files that isn't a regular file of the copy's own
-or UTF-8 text, refuses with `Git failed reading your proof:` and its message. `check_proof_files` refuses a file outside the kind's folder of the spec folder (see
+or UTF-8 text, refuses with `Git failed reading your proof:` and its message. `check_proof`
+checks the proof's files and then, for a rule, its command: `check_proof_files` refuses a file outside the kind's folder of the spec folder (see
 [Finding proofs](proofs.md#the-spec-folder)), `<spec>/bug-regression/` for a test and
 `<spec>/lint/` for a rule, so never the marker `<spec>/orbit.toml`; a file the reviewed commit
 already tracks; a file that isn't among the copy's changes; files of more than 256 KB in all

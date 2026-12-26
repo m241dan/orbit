@@ -10,12 +10,16 @@ from orbit.agent.domain.proving import (
     MAX_PROOF_FILES,
     NOTHING_RAN_MARKERS,
     ProofAttachment,
+    ProofByRule,
+    ProofByTest,
     ProofConfirmed,
     ProofRefused,
+    check_proof,
     check_proof_files,
     check_rule_command,
     check_rule_runs,
     check_test_runs,
+    find_proof_place,
     find_rule_examples,
     find_test_runner,
     is_repository_path,
@@ -50,21 +54,18 @@ RULE_ARGUMENTS: Mapping[str, Any] = {
 
 
 def test_a_test_attachment_reads_its_finding_files_command_and_note_stripped() -> None:
-    assert read_proof_attachment(TEST_ARGUMENTS) == ProofAttachment(
+    assert read_proof_attachment(TEST_ARGUMENTS) == ProofByTest(
         "F2",
-        "test",
         ("spec/bug-regression/test_parse.py",),
         ("uv", "run", "pytest", "spec/bug-regression/test_parse.py"),
-        None,
         "It's the empty line.",
     )
 
 
 def test_a_rule_attachment_reads_its_place_stripped_and_no_note_as_empty() -> None:
     attachment = read_proof_attachment(RULE_ARGUMENTS)
-    assert attachment == ProofAttachment(
+    assert attachment == ProofByRule(
         "F3",
-        "rule",
         RULE_FILES,
         ("ruff", "check", "--ignore-noqa", "--config", "spec/lint/ruff.toml"),
         "src/app/parse.py",
@@ -147,8 +148,8 @@ def test_a_repository_path_is_relative_with_named_parts() -> None:
     assert not is_repository_path("spec/")
 
 
-TEST = ProofAttachment("F2", "test", ("spec/bug-regression/test_a.py",), ("pytest",))
-RULE = ProofAttachment("F3", "rule", RULE_FILES, ("ruff", "check", "--ignore-noqa"), "src/a.py")
+TEST = ProofByTest("F2", ("spec/bug-regression/test_a.py",), ("pytest",))
+RULE = ProofByRule("F3", RULE_FILES, ("ruff", "check", "--ignore-noqa"), "src/a.py")
 TRACKED = ("src/a.py", "spec/orbit.toml")
 
 
@@ -264,15 +265,6 @@ def test_a_rules_place_cant_be_one_of_its_own_files() -> None:
     )
 
 
-def test_a_rules_examples_are_its_flag_and_accept_files() -> None:
-    assert find_rule_examples(RULE_FILES) == ("spec/lint/flag.py", "spec/lint/accept.py")
-
-
-def test_a_proofs_files_are_read_from_the_copys_changes() -> None:
-    copy = {**changed(*TEST.files), "src/a.py": "changed\n"}
-    assert read_proof_files(TEST.files, copy) == {"spec/bug-regression/test_a.py": "assert False\n"}
-
-
 RUFF_UNSUPPRESSED = (
     "Your rule's command runs Ruff, so it must ignore suppression comments: add --ignore-noqa."
 )
@@ -280,6 +272,45 @@ ESLINT_UNSUPPRESSED = (
     "Your rule's command runs ESLint, so it must ignore suppression comments: add"
     " --no-inline-config."
 )
+
+
+@pytest.mark.parametrize(
+    ("attachment", "copy", "refusal"),
+    [
+        (TEST, changed(*TEST.files), None),
+        (replace(TEST, command=("ruff", "check")), changed(*TEST.files), None),
+        (RULE, changed(*RULE.files), None),
+        (replace(RULE, command=("ruff", "check")), changed(*RULE.files), RUFF_UNSUPPRESSED),
+        (
+            replace(RULE, command=("ruff", "check")),
+            changed(*RULE.files[:2]),
+            "spec/lint/accept.py isn't among your copy's new files.",
+        ),
+        (
+            replace(TEST, files=("tests/test_a.py",)),
+            changed("tests/test_a.py"),
+            "tests/test_a.py isn't in spec/bug-regression/, where a test's files go.",
+        ),
+    ],
+)
+def test_a_proof_is_checked_by_its_files_first_then_by_its_kinds_command(
+    attachment: ProofAttachment, copy: dict[str, str | None], refusal: str | None
+) -> None:
+    assert check_proof(attachment, "spec", TRACKED, copy) == refusal
+
+
+def test_a_rule_has_its_place_and_a_test_none() -> None:
+    assert find_proof_place(RULE) == "src/a.py"
+    assert find_proof_place(TEST) is None
+
+
+def test_a_rules_examples_are_its_flag_and_accept_files() -> None:
+    assert find_rule_examples(RULE_FILES) == ("spec/lint/flag.py", "spec/lint/accept.py")
+
+
+def test_a_proofs_files_are_read_from_the_copys_changes() -> None:
+    copy = {**changed(*TEST.files), "src/a.py": "changed\n"}
+    assert read_proof_files(TEST.files, copy) == {"spec/bug-regression/test_a.py": "assert False\n"}
 
 
 @pytest.mark.parametrize(

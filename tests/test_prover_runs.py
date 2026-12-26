@@ -9,7 +9,7 @@ from orbit.agent.application.outcomes import Outcome
 from orbit.agent.application.ports import Reply
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.proving import CannotProve, ProofAttachment
+from orbit.agent.domain.proving import CannotProve, ProofAttachment, ProofByTest
 from orbit.agent.domain.trees import NotTaken
 from orbit.execution import ignore_awaited
 from orbit.protocol import CODER, HABITAT_BUILDER, PROVER, TaskSpec, TurnEndReason
@@ -206,9 +206,8 @@ PROOF: Mapping[str, Any] = {
     "files": ["spec/bug-regression/test_parse.py"],
     "command": ["pytest", "spec/bug-regression/test_parse.py"],
 }
-ATTACHED = ProofAttachment(
+ATTACHED = ProofByTest(
     "F2",
-    "test",
     ("spec/bug-regression/test_parse.py",),
     ("pytest", "spec/bug-regression/test_parse.py"),
 )

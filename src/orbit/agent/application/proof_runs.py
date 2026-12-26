@@ -1,5 +1,6 @@
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from typing import assert_never
 
 from orbit.agent.application.check_slots import CheckSeat
 from orbit.agent.application.container_steps import RunEnv, StepImages
@@ -23,12 +24,14 @@ from orbit.agent.domain.proving import (
     MAX_PROOF_BYTES,
     TEST_RUNS,
     ProofAttachment,
+    ProofByRule,
+    ProofByTest,
     ProofRefused,
     ProofVerdict,
-    check_proof_files,
-    check_rule_command,
+    check_proof,
     check_rule_runs,
     check_test_runs,
+    find_proof_place,
     find_rule_examples,
     read_proof_files,
     word_proof_size,
@@ -95,9 +98,7 @@ class ProofRuns:
             return ProofRefused(word_proof_size(copy.size))
         tracked = await site.tree.tracked_files(commit)
         spec = find_spec_folder(tracked)
-        refusal = check_proof_files(attachment, spec, tracked, copy.files) or (
-            None if attachment.kind == "test" else check_rule_command(attachment.command)
-        )
+        refusal = check_proof(attachment, spec, tracked, copy.files)
         if refusal is not None:
             return ProofRefused(refusal)
         files = read_proof_files(attachment.files, copy.files)
@@ -109,17 +110,18 @@ class ProofRuns:
     async def _run(
         self, name: str, commit: str, files: Mapping[str, str], attachment: ProofAttachment
     ) -> ProofVerdict:
-        command = attachment.command
-        if attachment.kind == "test":
-            ran = await self.run_test(name, commit, files, command)
-            return ran if isinstance(ran, ProofRefused) else check_test_runs(command, ran, commit)
-        examples = find_rule_examples(attachment.files)
-        rule = await self.run_rule(name, commit, files, command, examples)
-        return (
-            rule
-            if isinstance(rule, ProofRefused)
-            else check_rule_runs(attachment.place or "", *rule)
-        )
+        match attachment:
+            case ProofByTest(command=command):
+                ran = await self.run_test(name, commit, files, command)
+                return (
+                    ran if isinstance(ran, ProofRefused) else check_test_runs(command, ran, commit)
+                )
+            case ProofByRule(files=rule_files, command=command, place=place):
+                examples = find_rule_examples(rule_files)
+                rule = await self.run_rule(name, commit, files, command, examples)
+                return rule if isinstance(rule, ProofRefused) else check_rule_runs(place, *rule)
+            case unexpected:
+                assert_never(unexpected)
 
     async def run_test(
         self, name: str, commit: str, files: Mapping[str, str], command: tuple[str, ...]
@@ -198,7 +200,7 @@ class ProofRuns:
             kind=attachment.kind,
             files=confirmed.files,
             command=attachment.command,
-            place=attachment.place,
+            place=find_proof_place(attachment),
             note=attachment.note,
             output=trim_output(confirmed.output),
             at=site.clock(),

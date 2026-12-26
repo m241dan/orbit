@@ -15,6 +15,8 @@ from orbit.agent.domain.proofs import Proof
 from orbit.agent.domain.proving import (
     MAX_PROOF_BYTES,
     ProofAttachment,
+    ProofByRule,
+    ProofByTest,
     ProofRefused,
     word_proof_size,
 )
@@ -42,10 +44,10 @@ PYTEST = ("uv", "run", "pytest", TEST_FILE)
 ASSERTED = StepFailed("E   assert 2 == 3\n1 failed", 1)
 AT = datetime(2026, 12, 26, 9, tzinfo=UTC)
 
-TEST = ProofAttachment("F2", "test", (TEST_FILE,), PYTEST, None, "The empty line.")
+TEST = ProofByTest("F2", (TEST_FILE,), PYTEST, "The empty line.")
 RULE_FILES = ("spec/lint/ruff.toml", "spec/lint/flag.py", "spec/lint/accept.py")
 RULE_COMMAND = ("ruff", "check", "--ignore-noqa")
-RULE = ProofAttachment("F3", "rule", RULE_FILES, RULE_COMMAND, "src/app.py")
+RULE = ProofByRule("F3", RULE_FILES, RULE_COMMAND, "src/app.py")
 
 
 class ScriptedSteps:
@@ -234,9 +236,7 @@ async def test_a_rule_run_with_a_failing_setup_is_refused() -> None:
 
 async def test_a_ruff_rule_without_ignore_noqa_is_refused_before_anything_runs() -> None:
     proving = Proving(ScriptedSteps())
-    refused = await proving.confirm(
-        ProofAttachment("F3", "rule", RULE_FILES, ("ruff", "check"), "src/app.py")
-    )
+    refused = await proving.confirm(ProofByRule("F3", RULE_FILES, ("ruff", "check"), "src/app.py"))
     assert refused == ProofRefused(
         "Your rule's command runs Ruff, so it must ignore suppression comments: add --ignore-noqa."
     )
@@ -254,7 +254,7 @@ async def test_files_that_cant_be_the_proof_are_refused_before_anything_runs(
     files: tuple[str, ...],
 ) -> None:
     proving = Proving(ScriptedSteps())
-    refused = await proving.confirm(ProofAttachment("F2", "test", files, PYTEST))
+    refused = await proving.confirm(ProofByTest("F2", files, PYTEST))
     assert isinstance(refused, ProofRefused)
     assert proving.checkouts.made == []
     assert proving.steps.runs == []

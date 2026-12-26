@@ -9,7 +9,7 @@ import pytest
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.ports import ContainerPlace, Reply, TreeFailed
 from orbit.agent.application.workspace_host import WorkspaceHost
-from orbit.agent.domain.proving import CannotProve, ProofAttachment
+from orbit.agent.domain.proving import CannotProve, ProofByTest
 from orbit.agent.domain.reviews import (
     BatchSnapshot,
     CommitReview,
@@ -947,7 +947,7 @@ def tries_the_lane(copy: ProverCopy, hosts: list[WorkspaceHost], replies: list[R
     async def prove(call: Call) -> TurnEndReason:
         lane = lane_of(hosts[0])
         root = copy.fill()
-        attachment = ProofAttachment("F1", "test", (TEST_FILE,), PYTEST)
+        attachment = ProofByTest("F1", (TEST_FILE,), PYTEST)
         for task_id in ("2", "9"):
             replies.append(await lane.attach_proof(task_id, attachment, root))
         replies.append(await call(ATTACH_PROOF, **attach_test(finding="F9")))
@@ -980,7 +980,7 @@ def ends_unproven_while_confirming(
 
     async def prove(call: Call) -> TurnEndReason:
         lane = lane_of(hosts[0])
-        attachment = ProofAttachment("F1", "test", (TEST_FILE,), PYTEST)
+        attachment = ProofByTest("F1", (TEST_FILE,), PYTEST)
         steps.gate = asyncio.Event()
         confirming = asyncio.ensure_future(lane.attach_proof("4", attachment, copy.fill()))
         await eventually(lambda: bool(steps.proof_runs))
@@ -1019,7 +1019,7 @@ def cancels_a_confirmation(
 
     async def prove(call: Call) -> TurnEndReason:
         lane = lane_of(hosts[0])
-        attachment = ProofAttachment("F1", "test", (TEST_FILE,), PYTEST)
+        attachment = ProofByTest("F1", (TEST_FILE,), PYTEST)
         steps.gate = asyncio.Event()
         confirming = asyncio.ensure_future(lane.attach_proof("4", attachment, copy.fill()))
         await eventually(lambda: bool(steps.proof_runs))
@@ -1098,7 +1098,7 @@ async def test_a_proof_the_store_fails_to_save_halts_the_session_and_its_finding
 
 async def test_a_workspace_with_no_checkouts_isnt_taking_proofs() -> None:
     session, _ = proving_session(Cast({}), habitats=LOCAL_HABITATS)
-    attachment = ProofAttachment("F1", "test", (TEST_FILE,), PYTEST)
+    attachment = ProofByTest("F1", (TEST_FILE,), PYTEST)
     reply = await lane_of(session).attach_proof("9", attachment, "/copy")
     await session.close()
 

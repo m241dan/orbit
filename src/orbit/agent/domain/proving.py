@@ -2,7 +2,7 @@ import re
 import shlex
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from typing import Any, Final
+from typing import Any, Final, assert_never
 
 from orbit.agent.domain.proofs import ProofKind, find_kind_folder
 from orbit.agent.domain.refusals import ArgumentsRefused
@@ -250,13 +250,31 @@ def _add_reason(ending: str, reason: str) -> str:
 
 
 @dataclass(frozen=True)
-class ProofAttachment:
+class ProofByTest:
     finding: str
-    kind: ProofKind
     files: tuple[str, ...]
     command: tuple[str, ...]
-    place: str | None = None
     note: str = ""
+
+    @property
+    def kind(self) -> ProofKind:
+        return "test"
+
+
+@dataclass(frozen=True)
+class ProofByRule:
+    finding: str
+    files: tuple[str, ...]
+    command: tuple[str, ...]
+    place: str
+    note: str = ""
+
+    @property
+    def kind(self) -> ProofKind:
+        return "rule"
+
+
+ProofAttachment = ProofByTest | ProofByRule
 
 
 def read_proof_attachment(arguments: Mapping[str, Any]) -> ProofAttachment | ArgumentsRefused:
@@ -274,12 +292,19 @@ def _read_proof(
 ) -> ProofAttachment | ArgumentsRefused:
     files = read_strings(arguments, "files")
     command = read_strings(arguments, "command")
-    place = (read_optional_text(arguments, "place") or "").strip() or None
+    place = _read_place(arguments)
     refusal = _refuse_files(files) or _refuse_command(command) or _refuse_place(kind, place)
     if refusal is not None:
         return ArgumentsRefused(refusal)
     note = read_text(arguments, "note").strip()
-    return ProofAttachment(finding, kind, tuple(dict.fromkeys(files)), command, place, note)
+    unique = tuple(dict.fromkeys(files))
+    if place is None:
+        return ProofByTest(finding, unique, command, note)
+    return ProofByRule(finding, unique, command, place, note)
+
+
+def _read_place(arguments: Mapping[str, Any]) -> str | None:
+    return (read_optional_text(arguments, "place") or "").strip() or None
 
 
 def _read_kind(value: str | None) -> ProofKind | None:
@@ -324,6 +349,34 @@ def _word_outside_repository(path: str) -> str:
     return f"{path!r} isn't a relative path inside the repository."
 
 
+def find_proof_place(attachment: ProofAttachment) -> str | None:
+    match attachment:
+        case ProofByTest():
+            return None
+        case ProofByRule(place=place):
+            return place
+        case unexpected:
+            assert_never(unexpected)
+
+
+def check_proof(
+    attachment: ProofAttachment,
+    spec_folder: str,
+    tracked: Collection[str],
+    changed: Mapping[str, str | None],
+) -> str | None:
+    """Why ``attachment`` can't be a proof before it runs, or none: its files first, as
+    :func:`check_proof_files` says, then a rule's command, as :func:`check_rule_command` says."""
+    refusal = check_proof_files(attachment, spec_folder, tracked, changed)
+    match attachment:
+        case ProofByTest():
+            return refusal
+        case ProofByRule(command=command):
+            return refusal or check_rule_command(command)
+        case unexpected:
+            assert_never(unexpected)
+
+
 def check_proof_files(
     attachment: ProofAttachment,
     spec_folder: str,
@@ -341,8 +394,7 @@ def check_proof_files(
         or _refuse_tracked(files, tracked)
         or _refuse_missing(files, changed)
         or _refuse_size(files, changed)
-        or _refuse_examples(attachment)
-        or _refuse_rule_place(attachment, tracked)
+        or _refuse_rule_files(attachment, tracked)
     )
 
 
@@ -378,18 +430,23 @@ def word_proof_size(size: int) -> str:
     )
 
 
-def _refuse_examples(attachment: ProofAttachment) -> str | None:
-    if attachment.kind == "test":
-        return None
-    examples = [_name_example(path) for path in attachment.files]
+def _refuse_rule_files(attachment: ProofAttachment, tracked: Collection[str]) -> str | None:
+    match attachment:
+        case ProofByTest():
+            return None
+        case ProofByRule(files=files, place=place):
+            return _refuse_examples(files) or _refuse_rule_place(place, files, tracked)
+        case unexpected:
+            assert_never(unexpected)
+
+
+def _refuse_examples(files: Sequence[str]) -> str | None:
+    examples = [_name_example(path) for path in files]
     return None if examples.count("flag") == examples.count("accept") == 1 else BAD_EXAMPLES
 
 
-def _refuse_rule_place(attachment: ProofAttachment, tracked: Collection[str]) -> str | None:
-    place = attachment.place
-    if place is None:
-        return None
-    if place in attachment.files:
+def _refuse_rule_place(place: str, files: Sequence[str], tracked: Collection[str]) -> str | None:
+    if place in files:
         return f"{place} is one of your proof's own files; {PLACE_NAMES_PROJECT_FILE}"
     if place not in tracked:
         return f"{place} isn't a file of the reviewed commit; {PLACE_NAMES_PROJECT_FILE}"
@@ -608,13 +665,19 @@ def word_proof_note(attachment: ProofAttachment, output: str) -> str:
     """The note a proven finding carries to the merge pass: what proved it, the end of the
     proof's failing ``output`` and the prover's own note."""
     command = shlex.join(attachment.command)
-    proved = (
-        f"Proved by a test: {command}."
-        if attachment.kind == "test"
-        else f"Proved by a lint rule flagging {attachment.place}: {command}."
-    )
+    proved = _word_proved(attachment, command)
     note = f"The prover's note: {attachment.note}" if attachment.note else ""
     return "\n\n".join(part for part in (proved, trim_output(output), note) if part)
+
+
+def _word_proved(attachment: ProofAttachment, command: str) -> str:
+    match attachment:
+        case ProofByTest():
+            return f"Proved by a test: {command}."
+        case ProofByRule(place=place):
+            return f"Proved by a lint rule flagging {place}: {command}."
+        case unexpected:
+            assert_never(unexpected)
 
 
 def word_proof_confirmed(finding: str) -> str:
