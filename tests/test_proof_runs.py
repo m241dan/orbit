@@ -750,10 +750,9 @@ async def test_a_path_another_confirmed_proof_of_the_session_uses_is_refused_run
 async def test_the_sessions_proofs_that_cant_be_read_refuse_the_proof() -> None:
     proving = Proving(ScriptedSteps())
     proving.store.proofs_read_failure = "disk gone"
-    refusal = await proving.confirm()
-    assert isinstance(refusal, ProofRefused)
-    assert refusal.reason.startswith("Orbit couldn't read the session's other proofs: ")
-    assert "disk gone" in refusal.reason
+    assert await proving.confirm() == ProofRefused(
+        "Orbit couldn't read the session's other proofs: disk gone"
+    )
 
 
 async def test_keeping_a_proof_saves_its_folder_command() -> None:

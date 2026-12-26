@@ -29,6 +29,7 @@ from orbit.agent.domain.proofs import (
     word_carried_proofs,
     word_landed_since,
     word_landed_unlisted,
+    word_proofs_unread,
 )
 from orbit.agent.domain.verification import (
     StepFailed,
@@ -245,4 +246,10 @@ def test_nothing_landed_since_or_git_failing_to_list_it_is_said() -> None:
     assert word_landed_unlisted("1a2b3c4d5e", "bad object") == (
         "Orbit couldn't list the commits landed since 1a2b3c4, the commit its proofs were made"
         " at: bad object"
+    )
+
+
+def test_the_sessions_other_proofs_failing_to_read_are_said_with_the_error() -> None:
+    assert word_proofs_unread("disk gone") == (
+        "Orbit couldn't read the session's other proofs: disk gone"
     )

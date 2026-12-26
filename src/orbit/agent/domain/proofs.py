@@ -216,3 +216,7 @@ def word_landed_unlisted(commit: str, error: str) -> str:
 
 def word_proofs_unlanded(error: str) -> str:
     return f"Orbit couldn't record that its proofs landed, so they stay confirmed: {error}"
+
+
+def word_proofs_unread(error: str) -> str:
+    return f"Orbit couldn't read the session's other proofs: {error}"

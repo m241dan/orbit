@@ -23,7 +23,13 @@ from orbit.agent.application.verifier import convert_to_failure, first_failure, 
 from orbit.agent.domain.checks import setup_step
 from orbit.agent.domain.containers import MountMode
 from orbit.agent.domain.merge_pass import find_proven_filings
-from orbit.agent.domain.proofs import Proof, ProofFiling, find_marker_path, find_spec_folder
+from orbit.agent.domain.proofs import (
+    Proof,
+    ProofFiling,
+    find_marker_path,
+    find_spec_folder,
+    word_proofs_unread,
+)
 from orbit.agent.domain.proving import (
     FOLDER_RUN,
     MAX_PROOF_BYTES,
@@ -154,7 +160,7 @@ class ProofRuns:
         try:
             proofs = await site.store.list_proofs(site.session_id())
         except ReadFailed as error:
-            return f"Orbit couldn't read the session's other proofs: {error}"
+            return word_proofs_unread(str(error))
         marker = find_marker_path(spec_folder)
         base = await site.tree.read_blobs(await site.tree.base_commit(), [marker])
         known = find_spec_commands(base.get(marker), proofs)
