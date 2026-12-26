@@ -26,7 +26,7 @@ from orbit.agent.domain.layers import PACKAGE, Layer
 from orbit.agent.domain.mounts import KEPT_TARGET
 from orbit.agent.domain.path_globs import matches_path
 from orbit.agent.domain.runtimes import CLAUDE, KIRO, resolve_model
-from orbit.agent.domain.skills import SkillMapping
+from orbit.agent.domain.skills import SkillMapping, given_skills
 from orbit.agent.domain.verification import VerificationStep
 from orbit.agent.external.built_in_roles import read_built_in_roles
 from orbit.agent.external.built_in_triggers import read_built_in_triggers
@@ -49,6 +49,7 @@ from orbit.agent.external.runtimes import (
 from orbit.agent.external.skill_files import PROJECT_SKILLS, SKILL_DIRECTORY, read_skill_library
 from orbit.protocol import (
     BUILT_IN_ROLE_NAMES,
+    CODER,
     KNOWLEDGE_REVIEW,
     KNOWLEDGE_REVIEWERS,
     KNOWLEDGE_SWEEP,
@@ -1697,7 +1698,7 @@ def test_orbits_habitat_is_its_toolchain_stage(config_dir: Path) -> None:
     )
 
 
-ORBITS_OWN_SKILLS = ("application", "python", "layers", "orbit")
+ORBITS_OWN_SKILLS = ("application", "python", "layers", "orbit", "lessons")
 
 
 def test_orbit_maps_its_skills_to_its_code_tests_and_web_app(config_dir: Path) -> None:
@@ -1705,16 +1706,36 @@ def test_orbit_maps_its_skills_to_its_code_tests_and_web_app(config_dir: Path) -
     skills = read_config(str(root), config_dir).skills
     assert skills == (
         SkillMapping(paths=("src", "tests", "skills"), use=ORBITS_OWN_SKILLS),
-        SkillMapping(paths=("web",), use=("application", "orbit")),
+        SkillMapping(paths=("web",), use=("application", "orbit", "lessons")),
     )
 
 
-@pytest.mark.parametrize("name", ["layers", "orbit"])
+@pytest.mark.parametrize("name", ["layers", "orbit", "lessons"])
 def test_orbits_own_skills_come_from_the_project(config_dir: Path, name: str) -> None:
     root = Path(__file__).parent.parent
     library = read_config(str(root), config_dir).skill_library
     path = root / PROJECT_SKILLS / name / "SKILL.md"
     assert library.skills[name].files["SKILL.md"].layer == Layer("project", str(path))
+
+
+LESSONS_DESCRIPTION = (
+    "The questions to settle before writing tests, and to check a diff against before the final"
+    " check run, one for each kind of mistake Orbit's reviewers keep finding. Use when planning,"
+    " writing or checking a change in Orbit."
+)
+
+
+def test_orbits_own_lessons_skill_is_described_as_the_questions_to_settle(config_dir: Path) -> None:
+    root = Path(__file__).parent.parent
+    lessons = read_config(str(root), config_dir).skill_library.skills["lessons"]
+    assert lessons.description == LESSONS_DESCRIPTION
+
+
+@pytest.mark.parametrize("role", [CODER, PLANNER])
+def test_orbits_own_coder_and_planner_are_given_the_lessons(role: str, config_dir: Path) -> None:
+    root = Path(__file__).parent.parent
+    config = read_config(str(root), config_dir)
+    assert "lessons" in given_skills(config.roles[role].skills, (), config.skills)
 
 
 def test_orbits_own_skill_ends_by_naming_the_module_of_the_code_extensions(

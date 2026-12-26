@@ -29,9 +29,11 @@ paths = ["native"]
 use = ["cpp"]
 ```
 
-Orbit's own [`.orbit/config.toml`](../../.orbit/config.toml) maps `src` and `tests` to
-`application`, `python` and its own two skills in [`.orbit/skills/`](../../.orbit/skills/),
-`layers` and `orbit`, and `web` to `application` and `orbit`.
+Orbit's own [`.orbit/config.toml`](../../.orbit/config.toml) maps `src`, `tests` and `skills` to
+`application`, `python` and its own three skills in [`.orbit/skills/`](../../.orbit/skills/),
+`layers`, `orbit` and `lessons`, and `web` to `application`, `orbit` and `lessons`. `lessons`
+asks, for each kind of mistake Orbit's reviewers keep finding, the question an agent settles
+before writing the tests and checks the whole diff against before the final check run.
 
 The entries' `paths` also decide what counts as code for the `code-changed` guard, and which files
 a super review samples (see [Guards](../triggers/guards.md) and

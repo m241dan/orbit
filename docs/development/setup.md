@@ -199,7 +199,7 @@ concept's `covers`: each entry, a path or a glob, must match a file of the repos
 
 Orbit's conventions live in skills, which orbit gives its own agents: `code-style`, `python` and
 `application` among the skills it ships (see [The skills orbit ships](../skills/shipped.md)), and
-the project's own `layers` and `orbit` in `.orbit/skills/` (see
+the project's own `layers`, `orbit` and `lessons` in `.orbit/skills/` (see
 [The project's skills](../skills/project-skills.md)). `CLAUDE.md` points a session outside orbit
 at them. Where each kind of code goes is in [Code types](code-types.md).
 

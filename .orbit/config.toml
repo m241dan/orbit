@@ -1357,11 +1357,11 @@ every = 300
 # Skills for the code under some paths, given to every agent along with its role's.
 [[skills]]
 paths = ["src", "tests", "skills"]
-use = ["application", "python", "layers", "orbit"]
+use = ["application", "python", "layers", "orbit", "lessons"]
 
 [[skills]]
 paths = ["web"]
-use = ["application", "orbit"]
+use = ["application", "orbit", "lessons"]
 
 # The MCP servers roles may use, by name, which orbit proxies through its own. For example:
 # [mcp.github]

@@ -2,6 +2,7 @@
 
 ## 2026-12-26
 
+- Orbit's own project skills gain `lessons`, in `.orbit/skills/lessons/`: one question for each kind of mistake Orbit's reviewers keep finding, to settle before writing the tests and to check the diff against before the final check run; both `[[skills]]` entries of `.orbit/config.toml` use it, so every agent working on `src`, `tests`, `skills` or `web` is given it (plan [Learning from reviews](plans/00104-feature-learning-from-reviews.md); [Mapping paths to skills](skills/mapping.md)).
 - Plan [Learning from reviews](plans/00104-feature-learning-from-reviews.md) records how findings carry the kind of mistake behind them, how coders and planners settle each kind before the work and check it after, and how a lessons-writer drafts lessons from past reviews.
 
 ## 2026-12-25
