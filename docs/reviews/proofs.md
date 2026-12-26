@@ -122,7 +122,8 @@ nothing under the folder, git there ignores it, whatever it holds
 ## Verifying a claim
 
 Verification of every claim, and of an agent that exits without one, in a project whose base
-has the spec folder or whose task carries proofs, first reads the work's files under the folder
+has the spec folder or whose task carries proofs (Domain's `choose_guarded_folder`, which
+names the folder so guarded, or none), first reads the work's files under the folder
 as they stand in the tree Orbit writes of the work (see
 [When verification is skipped](../verification/steps.md#when-verification-is-skipped)), committed
 or not, so a change made through git counts as one made to the files. Each path under the folder

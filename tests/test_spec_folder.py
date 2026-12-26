@@ -9,6 +9,7 @@ from orbit.agent.domain.spec_folder import (
     SpecExclusion,
     TrackedFile,
     check_spec_folder,
+    choose_guarded_folder,
     choose_spec_exclusion,
     collect_carried_files,
     find_base_files,
@@ -128,6 +129,30 @@ def test_a_spec_folder_is_excluded_exactly_when_the_base_tracks_nothing_under_it
     tracked: tuple[str, ...], exclusion: SpecExclusion
 ) -> None:
     assert choose_spec_exclusion(tracked, "spec") == exclusion
+
+
+@pytest.mark.parametrize(
+    ("tracked", "proof_count", "guarded"),
+    [
+        (("spec/orbit.toml", TEST_FILE), 0, "spec"),
+        (("spec/orbit.toml", TEST_FILE), 2, "spec"),
+        (("src/app.py", "spec-old/test_parse.py"), 0, None),
+        (("src/app.py", "spec-old/test_parse.py"), 1, "spec"),
+    ],
+    ids=["tracked", "tracked-with-proofs", "untracked", "untracked-with-proofs"],
+)
+def test_a_spec_folder_is_guarded_when_the_base_tracks_it_or_the_claim_carries_proofs(
+    tracked: tuple[str, ...], proof_count: int, guarded: str | None
+) -> None:
+    assert choose_guarded_folder(tracked, None, proof_count) == guarded
+
+
+def test_a_configured_spec_folder_is_guarded_by_its_own_name() -> None:
+    assert choose_guarded_folder(("checks/test_parse.py", TEST_FILE), "checks", 0) == "checks"
+
+
+def test_a_configured_spec_folder_the_base_lacks_is_unguarded_without_proofs() -> None:
+    assert choose_guarded_folder((TEST_FILE,), "checks", 0) is None
 
 
 BASE_TEXT = "def test_parse():\n    assert parse('') == 0\n"

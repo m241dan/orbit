@@ -37,7 +37,6 @@ from orbit.agent.domain.proofs import (
     StoredProof,
     build_proof_steps,
     find_spec_candidates,
-    find_spec_folder,
 )
 from orbit.agent.domain.self_check import (
     NO_LISTING,
@@ -48,7 +47,7 @@ from orbit.agent.domain.self_check import (
 )
 from orbit.agent.domain.spec_folder import (
     SPEC_FOLDER_STEP,
-    choose_spec_exclusion,
+    choose_guarded_folder,
     collect_carried_files,
     find_carried_files,
     find_spec_refusal,
@@ -667,10 +666,7 @@ class Verifier:
 
 async def _find_guarded_folder(tree: TreeFiles, base: str, claim: Claim) -> str | None:
     listed = await tree.list_tracked_under(base, find_spec_candidates(claim.spec_folder))
-    folder = find_spec_folder(listed, claim.spec_folder)
-    if choose_spec_exclusion(listed, folder) == "excluded" and not claim.proofs:
-        return None
-    return folder
+    return choose_guarded_folder(listed, claim.spec_folder, len(claim.proofs))
 
 
 def _choose_spec_base(start: Tree, trees: tuple[str, str]) -> str:
