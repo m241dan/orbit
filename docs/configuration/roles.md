@@ -18,7 +18,8 @@ may call, what it may do in its workspace and whether it has the web; see
 verified, and an optional time limit. Its model, workspace level and web access are the defaults
 for tasks orbit queues in that role; a task you queue keeps its own settings. A role also says
 which lane runs it, where it works, whether you talk to it, whether its work merges, whether it's
-enabled, how hard its agents think and what they run on (see [A role's fields](role-fields.md)).
+enabled, how hard its agents think, what they run on and whether its agents' suggestions are queued
+or drafted for you to accept (see [A role's fields](role-fields.md)).
 Built in, every one with web access:
 
 | Role | Tools | Verified | Default model / workspace | Skills |

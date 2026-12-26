@@ -7,6 +7,7 @@ covers:
   - src/orbit/agent/domain/reviews.py
   - src/orbit/agent/domain/triggers.py
   - src/orbit/agent/application/triggers.py
+  - src/orbit/agent/domain/suggestions.py
 ---
 
 # Reviews orbit queued
@@ -26,6 +27,18 @@ queue for one landing or one batch, which may be any number of triggers, of any 
 [Batches and rounds](batches.md)), any of them holding `suggest_task` suggests into it, and it keeps
 filling until they have all ended. The shipped lens reviewers review by lens this way, as a
 project's own roles can (see [Findings](findings.md)).
+
+## Draft suggestions
+
+A review whose role sets `suggestions = "draft"` (see
+[A role's fields](../configuration/role-fields.md)) has each `suggest_task` suggestion added as a
+draft task, replying `Added as draft task 12 for the user to accept.`, rather than queued (`Queued as task 12.`, every built-in role's way). The draft
+joins the review's batch at its round all the same, counts against the review's cap and is checked
+for repeats as a queued suggestion is, and the findings a merge pass names are filed into it.
+Nothing runs until you accept it. It keeps the batch open, as any of the batch's tasks does, until
+you accept it and it has ended; accepted, it runs as a queued suggestion would, and the batch is
+reviewed once its tasks have all ended. Removing it takes it out of the batch, as removing a
+suggestion does, so a batch holding nothing else closes, as a review that suggested nothing does.
 
 A saved session keeps each booking: the review's job, its batch and the template its prompt
 renders from. One saved with only a job or only a batch opens as it was saved. Pruning forgets a

@@ -1,8 +1,14 @@
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, assert_never
 
 from orbit.agent.domain.refusals import ArgumentsRefused
-from orbit.agent.domain.roles import Role, disabled_note, disabled_roles, role_task
+from orbit.agent.domain.roles import (
+    Role,
+    SuggestionMode,
+    disabled_note,
+    disabled_roles,
+    role_task,
+)
 from orbit.agent.domain.tool_arguments import read_text, read_words
 from orbit.protocol import CODER, TaskSpec
 
@@ -14,6 +20,21 @@ def suggested_task(coder: Role, title: str, prompt: str, skills: tuple[str, ...]
 
 def suggestion_refusal(roles: Mapping[str, Role]) -> str | None:
     return disabled_note(CODER) if CODER in disabled_roles(roles) else None
+
+
+def find_suggestion_mode(roles: Mapping[str, Role], role: str) -> SuggestionMode:
+    found = roles.get(role)
+    return "queued" if found is None else found.suggestions
+
+
+def word_suggestion_added(mode: SuggestionMode, task_id: str) -> str:
+    match mode:
+        case "queued":
+            return f"Queued as task {task_id}."
+        case "draft":
+            return f"Added as draft task {task_id} for the user to accept."
+        case _:
+            assert_never(mode)
 
 
 def read_task_suggestion(arguments: Mapping[str, Any]) -> tuple[str, str] | ArgumentsRefused:

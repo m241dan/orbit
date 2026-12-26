@@ -241,6 +241,12 @@ def test_a_roles_runtime_shows_with_its_layer(project: Path) -> None:
     assert 'roles.coder.runtime = "claude"   package' in result.stdout.splitlines()
 
 
+def test_a_roles_suggestions_show_queued_by_default(project: Path) -> None:
+    result = show(project, "roles.coder")
+    assert result.exit_code == 0, result.output
+    assert 'roles.coder.suggestions = "queued"   default' in result.stdout.splitlines()
+
+
 def test_a_roles_skills_show_in_the_package_layer(project: Path) -> None:
     result = show(project, "roles.reviewer.skills")
     assert result.exit_code == 0, result.output

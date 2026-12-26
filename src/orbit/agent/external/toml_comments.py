@@ -1,3 +1,4 @@
+import textwrap
 from argparse import ArgumentParser
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
@@ -11,6 +12,8 @@ from orbit.agent.domain.verification import VerificationStep
 
 type SettingLine = Callable[[str, Any], str]
 
+COMMENT_WIDTH = 100
+
 
 def describe_fields(model: type[Any]) -> dict[str, str]:
     properties: dict[str, dict[str, Any]] = TypeAdapter(model).json_schema()["properties"]
@@ -21,6 +24,10 @@ def describe_fields(model: type[Any]) -> dict[str, str]:
 
 def comment_out(lines: Iterable[str]) -> list[str]:
     return [f"# {line}" for line in lines]
+
+
+def wrap_comment(text: str) -> list[str]:
+    return comment_out(textwrap.wrap(text, COMMENT_WIDTH - len("# ")))
 
 
 def render_key_line(key: str, value: Any) -> str:
@@ -47,7 +54,7 @@ def describe_values(
     return [
         text
         for key, value in values.items()
-        for text in (f"# {descriptions[key]}", line(key, value))
+        for text in (*wrap_comment(descriptions[key]), line(key, value))
     ]
 
 

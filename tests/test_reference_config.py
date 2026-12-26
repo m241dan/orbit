@@ -3,6 +3,7 @@ import runpy
 import sys
 import tomllib
 from importlib.resources import files
+from itertools import takewhile
 from pathlib import Path
 from typing import Any
 
@@ -109,7 +110,12 @@ def named(line: str) -> str | None:
 
 def described(key: str, table_lines: list[str]) -> str:
     index = next(i for i, line in enumerate(table_lines) if named(line) == key)
-    return table_lines[index - 1]
+    above = takewhile(is_description, reversed(table_lines[:index]))
+    return "# " + " ".join(line.removeprefix("# ") for line in reversed(list(above)))
+
+
+def is_description(line: str) -> bool:
+    return line.startswith("# ") and not line.startswith("# [") and named(line) is None
 
 
 def test_committed_reference_matches_the_models() -> None:
@@ -129,6 +135,17 @@ def test_starts_by_saying_what_it_is() -> None:
 def test_everything_is_commented_out() -> None:
     assert tomllib.loads(REFERENCE) == {}
     assert all(line.startswith("# ") or not line for line in lines())
+
+
+def test_a_role_field_whose_description_is_too_long_for_a_line_is_wrapped_under_it() -> None:
+    planner = table(PLANNER)
+    index = planner.index('# suggestions = "queued"')
+    assert planner[index - 2 : index] == [
+        "# What becomes of its agents' suggest_task suggestions:"
+        ' "queued", run in turn, or "draft", for you',
+        "# to accept.",
+    ]
+    assert described("suggestions", planner) == f"# {Role.model_fields['suggestions'].description}"
 
 
 def test_lines_fit_in_100_columns() -> None:

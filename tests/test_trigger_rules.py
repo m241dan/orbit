@@ -395,6 +395,11 @@ def test_suggestions_pending_holds_back_while_a_task_the_reviews_queued_waits(or
     assert not held_back(guarded, "Look at abc", [booked(status="error", origin=origin)])
 
 
+def test_suggestions_pending_does_not_hold_back_for_a_draft_suggestion() -> None:
+    guarded = trigger(guards=("suggestions-pending",))
+    assert not held_back(guarded, "Look at abc", [suggested("draft")])
+
+
 @pytest.mark.parametrize("role", ["coder", "auditor"])
 @pytest.mark.parametrize("status", ["pending", "running"])
 def test_suggestions_pending_holds_back_while_another_roles_review_waits(

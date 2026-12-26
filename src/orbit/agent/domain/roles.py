@@ -49,6 +49,8 @@ from orbit.wording import join_in_words
 
 Workspace = Literal["worktree", "snapshot", "checkout", "none", "copy"]
 
+SuggestionMode = Literal["queued", "draft"]
+
 EDITING_LEVELS: frozenset[WorkspaceLevel] = frozenset({"write", "shell"})
 
 
@@ -246,6 +248,13 @@ class Role(_Config):
     )
     consult_limit_per_hour: int = Field(
         default=6, ge=0, description="Consultations it may start in an hour; 0, no limit."
+    )
+    suggestions: SuggestionMode = Field(
+        default="queued",
+        description=(
+            "What becomes of its agents' suggest_task suggestions:"
+            ' "queued", run in turn, or "draft", for you to accept.'
+        ),
     )
     skills: tuple[str, ...] = Field(
         default=(),

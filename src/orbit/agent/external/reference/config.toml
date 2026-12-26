@@ -108,6 +108,9 @@
 # consults = ["experimenter"]
 # Consultations it may start in an hour; 0, no limit.
 # consult_limit_per_hour = 6
+# What becomes of its agents' suggest_task suggestions: "queued", run in turn, or "draft", for you
+# to accept.
+# suggestions = "queued"
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style"]
 
@@ -151,6 +154,9 @@
 # consults = []
 # Consultations it may start in an hour; 0, no limit.
 # consult_limit_per_hour = 6
+# What becomes of its agents' suggest_task suggestions: "queued", run in turn, or "draft", for you
+# to accept.
+# suggestions = "queued"
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = []
 
@@ -194,6 +200,9 @@
 # consults = []
 # Consultations it may start in an hour; 0, no limit.
 # consult_limit_per_hour = 6
+# What becomes of its agents' suggest_task suggestions: "queued", run in turn, or "draft", for you
+# to accept.
+# suggestions = "queued"
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style", "security"]
 
@@ -237,6 +246,9 @@
 # consults = []
 # Consultations it may start in an hour; 0, no limit.
 # consult_limit_per_hour = 6
+# What becomes of its agents' suggest_task suggestions: "queued", run in turn, or "draft", for you
+# to accept.
+# suggestions = "queued"
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills: 11 of orbit's own; orbit config show roles.reviewer.skills lists them
 
@@ -280,6 +292,9 @@
 # consults = []
 # Consultations it may start in an hour; 0, no limit.
 # consult_limit_per_hour = 6
+# What becomes of its agents' suggest_task suggestions: "queued", run in turn, or "draft", for you
+# to accept.
+# suggestions = "queued"
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style", "review-fit"]
 
@@ -323,6 +338,9 @@
 # consults = []
 # Consultations it may start in an hour; 0, no limit.
 # consult_limit_per_hour = 6
+# What becomes of its agents' suggest_task suggestions: "queued", run in turn, or "draft", for you
+# to accept.
+# suggestions = "queued"
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style", "review-bugs"]
 
@@ -366,6 +384,9 @@
 # consults = []
 # Consultations it may start in an hour; 0, no limit.
 # consult_limit_per_hour = 6
+# What becomes of its agents' suggest_task suggestions: "queued", run in turn, or "draft", for you
+# to accept.
+# suggestions = "queued"
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style", "review-tests"]
 
@@ -409,6 +430,9 @@
 # consults = []
 # Consultations it may start in an hour; 0, no limit.
 # consult_limit_per_hour = 6
+# What becomes of its agents' suggest_task suggestions: "queued", run in turn, or "draft", for you
+# to accept.
+# suggestions = "queued"
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style", "review-logic"]
 
@@ -452,6 +476,9 @@
 # consults = []
 # Consultations it may start in an hour; 0, no limit.
 # consult_limit_per_hour = 6
+# What becomes of its agents' suggest_task suggestions: "queued", run in turn, or "draft", for you
+# to accept.
+# suggestions = "queued"
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style", "security", "review-security"]
 
@@ -495,6 +522,9 @@
 # consults = []
 # Consultations it may start in an hour; 0, no limit.
 # consult_limit_per_hour = 6
+# What becomes of its agents' suggest_task suggestions: "queued", run in turn, or "draft", for you
+# to accept.
+# suggestions = "queued"
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style", "review-performance"]
 
@@ -538,6 +568,9 @@
 # consults = []
 # Consultations it may start in an hour; 0, no limit.
 # consult_limit_per_hour = 6
+# What becomes of its agents' suggest_task suggestions: "queued", run in turn, or "draft", for you
+# to accept.
+# suggestions = "queued"
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style", "review-style"]
 
@@ -581,6 +614,9 @@
 # consults = []
 # Consultations it may start in an hour; 0, no limit.
 # consult_limit_per_hour = 6
+# What becomes of its agents' suggest_task suggestions: "queued", run in turn, or "draft", for you
+# to accept.
+# suggestions = "queued"
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style", "review-drift"]
 
@@ -624,6 +660,9 @@
 # consults = []
 # Consultations it may start in an hour; 0, no limit.
 # consult_limit_per_hour = 6
+# What becomes of its agents' suggest_task suggestions: "queued", run in turn, or "draft", for you
+# to accept.
+# suggestions = "queued"
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style", "review-scaling"]
 
@@ -667,6 +706,9 @@
 # consults = []
 # Consultations it may start in an hour; 0, no limit.
 # consult_limit_per_hour = 6
+# What becomes of its agents' suggest_task suggestions: "queued", run in turn, or "draft", for you
+# to accept.
+# suggestions = "queued"
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style", "review-knowledge"]
 
@@ -710,6 +752,9 @@
 # consults = []
 # Consultations it may start in an hour; 0, no limit.
 # consult_limit_per_hour = 6
+# What becomes of its agents' suggest_task suggestions: "queued", run in turn, or "draft", for you
+# to accept.
+# suggestions = "queued"
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style", "overview"]
 
@@ -753,6 +798,9 @@
 # consults = []
 # Consultations it may start in an hour; 0, no limit.
 # consult_limit_per_hour = 6
+# What becomes of its agents' suggest_task suggestions: "queued", run in turn, or "draft", for you
+# to accept.
+# suggestions = "queued"
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style", "security"]
 

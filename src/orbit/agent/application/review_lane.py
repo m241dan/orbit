@@ -98,7 +98,13 @@ from orbit.agent.domain.reviews import (
     with_task,
 )
 from orbit.agent.domain.role_lanes import review_lane, task_lanes
-from orbit.agent.domain.suggestions import suggested_task, suggestion_refusal
+from orbit.agent.domain.roles import SuggestionMode
+from orbit.agent.domain.suggestions import (
+    find_suggestion_mode,
+    suggested_task,
+    suggestion_refusal,
+    word_suggestion_added,
+)
 from orbit.agent.domain.tools import REPORT_FINDING
 from orbit.agent.domain.trees import NotTaken
 from orbit.agent.domain.triggers import (
@@ -582,7 +588,10 @@ class ReviewLane:
         filed = self._blocking(batch, suggestion)
         new_id, placed = await self._add(task_id, batch, suggestion, filed)
         await self._hold(filed, new_id, placed)
-        return Reply(f"Queued as task {new_id}.")
+        return Reply(word_suggestion_added(self._find_suggestion_mode(task_id), new_id))
+
+    def _find_suggestion_mode(self, task_id: str) -> SuggestionMode:
+        return find_suggestion_mode(self._desk.agents.roles, self._board.get(task_id).task.role)
 
     async def _hold(self, filed: BlockingTask | None, task_id: str, batch: str) -> None:
         if filed is not None and self.holds is not None:
@@ -602,11 +611,12 @@ class ReviewLane:
         filing = self._filing(filed)
         first = filing in ("held", "fixed_again")
         severity: Severity = "normal" if filing == "stepped_in" else suggestion.severity
+        mode = self._find_suggestion_mode(task_id)
 
         def add(board: TaskBoard) -> tuple[str, str]:
             round = self.planner.round_of(batch)
             placed = self.planner.open_fix_batch(round) if first else batch
-            adding = board.add_suggestion_first if first else self._placing(board, review.origin)
+            adding = self._choose_adding(board, mode, first, review.origin)
             new_id = adding(task, placed, round, review.origin)
             self.planner.added(placed, new_id, title)
             self._file(batch, suggestion.findings, new_id, severity)
@@ -616,6 +626,13 @@ class ReviewLane:
         group = self._group_by_batch.get(batch)
         await self._show_findings(() if group is None else (group,))
         return added
+
+    def _choose_adding(
+        self, board: TaskBoard, mode: SuggestionMode, first: bool, origin: TaskOrigin
+    ) -> Callable[[TaskSpec, str, int, TaskOrigin], str]:
+        if mode == "draft":
+            return board.add_suggestion_draft
+        return board.add_suggestion_first if first else self._placing(board, origin)
 
     def _placing(
         self, board: TaskBoard, origin: TaskOrigin

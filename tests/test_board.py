@@ -519,6 +519,20 @@ def test_a_suggestion_added_first_runs_next_in_its_batch_from_its_origin() -> No
     assert (state.origin, state.batch, state.round) == ("merge-pass", "batch-2", 1)
 
 
+def test_a_suggestion_added_as_a_draft_waits_at_the_end_in_its_batch_from_its_origin() -> None:
+    board = TaskBoard()
+    first = board.add(ONE)
+    draft = board.add_suggestion_draft(TaskSpec(prompt="tidy"), "batch-2", 1, "fit-review")
+    assert [t.id for t in board.tasks] == [first, draft]
+    state = board.get(draft)
+    assert (state.status, state.origin, state.batch, state.round) == (
+        "draft",
+        "fit-review",
+        "batch-2",
+        1,
+    )
+
+
 def suggest_next(board: TaskBoard, prompt: str) -> str:
     return board.add_suggestion_next(TaskSpec(prompt=prompt), "batch-1", 1, "merge-pass")
 

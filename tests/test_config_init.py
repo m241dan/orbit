@@ -142,8 +142,8 @@ def block_starting(blocks: list[str], start: str) -> str:
 
 def fields_but_model(coder: str) -> list[str]:
     _, *lines = coder.split("\n")
-    pairs = zip(lines[::2], lines[1::2], strict=True)
-    return [line for pair in pairs if not pair[1].startswith("# model") for line in pair]
+    model = next(index for index, line in enumerate(lines) if line.startswith("# model"))
+    return [*lines[: model - 1], *lines[model + 1 :]]
 
 
 def test_update_without_a_file_writes_the_reference(tmp_path: Path) -> None:

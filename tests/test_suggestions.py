@@ -3,9 +3,11 @@ import pytest
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.roles import built_in_roles
 from orbit.agent.domain.suggestions import (
+    find_suggestion_mode,
     read_task_suggestion,
     suggested_task,
     suggestion_refusal,
+    word_suggestion_added,
 )
 from orbit.agent.external.built_in_roles import read_built_in_roles
 from orbit.protocol import BUILT_IN_ROLE_NAMES, Settings, TaskSpec
@@ -66,3 +68,24 @@ def test_a_suggested_task_is_refused_while_the_coder_is_disabled_naming_it() -> 
 
 def test_a_suggested_task_is_not_refused_while_the_coder_is_enabled() -> None:
     assert suggestion_refusal(BUILT_IN_ROLES) is None
+
+
+def test_a_roles_suggestions_are_queued_by_default() -> None:
+    assert find_suggestion_mode(BUILT_IN_ROLES, "reviewer") == "queued"
+
+
+def test_a_role_that_drafts_its_suggestions_has_them_added_as_drafts() -> None:
+    reviewer = BUILT_IN_ROLES["reviewer"].model_copy(update={"suggestions": "draft"})
+    assert find_suggestion_mode({**BUILT_IN_ROLES, "reviewer": reviewer}, "reviewer") == "draft"
+
+
+def test_the_suggestions_of_a_role_no_longer_configured_are_queued() -> None:
+    assert find_suggestion_mode(BUILT_IN_ROLES, "gone-reviewer") == "queued"
+
+
+def test_a_queued_suggestion_is_told_its_task() -> None:
+    assert word_suggestion_added("queued", "12") == "Queued as task 12."
+
+
+def test_a_drafted_suggestion_is_told_the_user_accepts_it() -> None:
+    assert word_suggestion_added("draft", "12") == "Added as draft task 12 for the user to accept."

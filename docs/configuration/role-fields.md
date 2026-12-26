@@ -6,6 +6,7 @@ covers:
   - src/orbit/agent/domain/roles.py
   - src/orbit/agent/domain/role_lanes.py
   - src/orbit/agent/domain/consult_limits.py
+  - src/orbit/agent/domain/suggestions.py
 ---
 
 # A role's fields
@@ -13,7 +14,8 @@ covers:
 A `[roles.<name>]` table, in `roles.toml`, the project's `.orbit/config.toml` or your
 `config.toml`, sets these fields. A role says what it's told, what it may use, which lane runs it,
 where it works, whether you talk to it, whether its work merges, whether it's enabled, whether it
-may report blocking findings, how hard its agents think and what they run on:
+may report blocking findings, how hard its agents think, what they run on and what becomes of their
+suggestions:
 
 - `instructions`: what its agents are told about their job (see
   [Role instructions](instructions.md)).
@@ -63,6 +65,13 @@ may report blocking findings, how hard its agents think and what they run on:
   configuration error naming the file that set the list, the project's `.orbit/config.toml` or
   your user config, the role and the name, and listing the skills (`roles.coder.skills names pyton,
   which isn't a skill; the skills are application, code-style, …`).
+- `suggestions`: what becomes of its agents' `suggest_task` suggestions: `"queued"`, the default
+  and every built-in role's, runs each in turn, replying `Queued as task 12.`; `"draft"` adds each
+  as a draft task for you to accept, replying `Added as draft task 12 for the user to accept.`,
+  and nothing runs until you do (see [Reviews orbit queued](../reviews/booked-reviews.md)). Any
+  other value is refused, naming the key and the two values
+  (`roles.reviewer.suggestions: Input should be 'queued' or 'draft'`). It's apart from a
+  trigger's `draft = true`, which drafts the trigger's own task.
 
 Every field is optional but a new role's `instructions` (see
 [A project's own roles](project-roles.md)). The reference config lists every field of every

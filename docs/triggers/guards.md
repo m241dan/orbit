@@ -38,7 +38,9 @@ A trigger's `guards` name the rules that may hold it back:
   included, whatever its role, or a task in a review's batch, a suggestion or a fix of one; so the
   super review waits for the work its last suggestions, or another trigger's, are about to do. A
   `reviewer` task that isn't booked, such as one from a trigger on `task_finished`, doesn't hold
-  it back.
+  it back, nor does a draft suggestion from a role with `suggestions = "draft"` (see
+  [Reviews orbit queued](../reviews/booked-reviews.md#draft-suggestions)): a draft isn't yet to
+  settle until you accept it, so the guard lets the trigger fire while only drafts wait.
 - `code-changed`: on `task_landed`, holds the trigger back when nothing the commit changed, or any
   of a batch's commits did, is code: a file under one of the `[[skills]]` entries' `paths` (see
   [Mapping paths to skills](../skills/mapping.md); a project without entries uses the other two),

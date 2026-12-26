@@ -16,8 +16,8 @@ Every setting a project can change, with its default and what it does, is in orb
 config, [`reference/config.toml`](../../src/orbit/agent/external/reference/config.toml), shipped
 with orbit and generated from its own settings, roles and triggers, so it keeps up with them: a
 test holds the shipped file to what `uv run python -m orbit.agent.external.reference_config`
-generates. Each setting's explanation is the comment line above it, then the setting commented
-out at its default. Its last sections, for a later version of orbit, are commented out and refused
+generates. Each setting's explanation is the comment above it, wrapped onto a second line when
+it's too long for the file's 100 columns, then the setting commented out at its default. Its last sections, for a later version of orbit, are commented out and refused
 while uncommented (see [`.orbit/config.toml`](project-config.md)). Orbit's own
 [`.orbit/config.toml`](../../.orbit/config.toml) is the worked example: the reference with orbit's
 six task checks, its Benchmarks and Web benchmarks steps in the `bench` check set and its full-stack test in the `stack` set, each run by its trigger, the `stack-report` trigger reporting a failed run to the `tests-reviewer`, and its setup (`sh tools/setup-worktree.sh`, syncing Python's and the

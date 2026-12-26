@@ -870,6 +870,18 @@ def test_an_invalid_project_role_is_refused_naming_it_and_the_field_over_the_use
     assert not isinstance(raised.value, UserConfigError)
 
 
+def test_a_project_roles_suggestions_other_than_queued_or_draft_are_refused_naming_both() -> None:
+    roles = {"reviewer": {"suggestions": "sometimes"}}
+    with pytest.raises(ConfigError) as raised:
+        load_config({"roles": roles}, BUILT_IN_ROLES)
+    assert str(raised.value) == ("roles.reviewer.suggestions: Input should be 'queued' or 'draft'")
+
+
+def test_a_project_role_may_draft_its_suggestions() -> None:
+    roles = load_config({"roles": {"reviewer": {"suggestions": "draft"}}}, BUILT_IN_ROLES).roles
+    assert roles["reviewer"].suggestions == "draft"
+
+
 @pytest.mark.parametrize("key", ["personal", "notices"])
 def test_a_project_file_cant_mark_roles_personal_or_add_notices(key: str) -> None:
     with pytest.raises(ConfigError, match=f"^{key}: Extra inputs are not permitted"):

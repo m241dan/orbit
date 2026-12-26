@@ -25,6 +25,7 @@ from orbit.protocol import (
     SUPER_LENS_REVIEWERS,
     SUPER_REVIEW,
     UNKNOWN,
+    AcceptTask,
     Activity,
     AddTask,
     AgentExited,
@@ -338,6 +339,97 @@ async def test_a_suggestion_without_a_title_is_refused_and_not_counted() -> None
         "Add tests",
         "Rename x",
     ]
+
+
+DRAFTING_ROLES = load_config({"roles": {"reviewer": {"suggestions": "draft"}}}, ROLES).roles
+
+
+def drafted(events: list[Event]) -> bool:
+    published = boards(events)
+    latest = published[-1] if published else ()
+    return any(t.status == "draft" for t in latest) and all(
+        t.status == "draft" or t.status in ("completed", "unverified") for t in latest
+    )
+
+
+async def drafting_session(
+    *scripts: Script, replies: list[Reply]
+) -> tuple[WorkspaceHost, list[Event]]:
+    session, _, _ = session_for(
+        claims_done,
+        *scripts,
+        reviewers=(suggests("Add tests", replies=replies), suggests()),
+        tree=FakeTree(),
+        review=True,
+        roles=DRAFTING_ROLES,
+    )
+    await start(session)
+    return session, await asyncio.wait_for(settle(session, until=drafted), 10)
+
+
+async def test_a_role_that_drafts_suggestions_adds_a_draft_in_its_batch_that_waits() -> None:
+    replies: list[Reply] = []
+    session, events = await drafting_session(replies=replies)
+    await session.close()
+
+    assert [r.text for r in replies] == ["Added as draft task 3 for the user to accept."]
+    shown = [(t.id, t.task.role, t.status, t.batch, t.round) for t in board(events)]
+    assert shown == [
+        ("1", "coder", "completed", None, 0),
+        ("2", "reviewer", "completed", None, 0),
+        ("3", "coder", "draft", "batch-1", 1),
+    ]
+    assert board(events)[2].task.prompt == "Add tests\n\nPlease add tests."
+    statuses = [e for e in events if isinstance(e, ReviewStatus)]
+    assert statuses[-1] == ReviewStatus(paused=False, open_batches=1)
+
+
+async def test_removing_a_drafted_suggestion_closes_its_batch_unreviewed() -> None:
+    session, events = await drafting_session(replies=[])
+    await send(session, RemoveTask(task_id="3"))
+    await asyncio.wait_for(settle(session, events, until=lambda e: True), 10)
+    await session.close()
+
+    statuses = [e for e in events if isinstance(e, ReviewStatus)]
+    assert statuses[-1] == ReviewStatus(paused=False, open_batches=0)
+    assert [t.task.role for t in board(events)] == ["coder", "reviewer"]
+
+
+async def test_an_accepted_drafted_suggestion_runs_and_its_batch_is_reviewed() -> None:
+    session, events = await drafting_session(claims_done, replies=[])
+    await send(session, AcceptTask(task_id="3"))
+    await send(session, RunTasks())
+    await asyncio.wait_for(settle(session, events), 10)
+    await session.close()
+
+    shown = [(t.task.role, t.status, t.batch) for t in board(events)]
+    assert shown == [
+        ("coder", "completed", None),
+        ("reviewer", "completed", None),
+        ("coder", "completed", "batch-1"),
+        ("reviewer", "completed", None),
+    ]
+    assert board(events)[3].task.prompt.startswith("Review the 1 commits made for review batch-1")
+
+
+async def test_a_role_that_drafts_suggestions_is_held_to_the_cap_and_refused_repeats() -> None:
+    replies: list[Reply] = []
+    session, _, _ = session_for(
+        claims_done,
+        reviewers=(suggests("Add tests", "add TESTS", "Rename x", "Tidy", replies=replies),),
+        tree=FakeTree(),
+        review=True,
+        roles=DRAFTING_ROLES,
+        review_limits=ReviewLimits(rounds=1, suggestions=2),
+    )
+    await start(session)
+    events = await asyncio.wait_for(settle(session, until=drafted), 10)
+    await session.close()
+
+    assert [r.is_error for r in replies] == [False, True, False, True]
+    assert replies[1].text == "Task 3 already covers that."
+    assert replies[3].text == "This review has already suggested 2 tasks, the most allowed."
+    assert [t.status for t in board(events) if t.batch] == ["draft", "draft"]
 
 
 async def test_without_review_nothing_is_reviewed() -> None:
