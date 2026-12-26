@@ -92,6 +92,19 @@ def list_sessions(
     ]
 
 
+def list_task_texts(
+    connection: sqlite3.Connection, workspace: str, excluding: str
+) -> dict[str, tuple[str, ...]]:
+    """The text of the tasks of the workspace ``workspace``'s sessions but ``excluding``, by
+    session id, each in order; sessions without tasks are left out."""
+    tasks = connection.execute(
+        """SELECT session_id, task FROM session_tasks
+        WHERE workspace_id = ? AND session_id != ? ORDER BY session_id, position""",
+        (workspace, excluding),
+    )
+    return _group_by_session((str(session_id), str(text)) for session_id, text in tasks)
+
+
 def delete(connection: sqlite3.Connection, workspace: str, session_id: str) -> None:
     """Delete the session ``session_id`` with its tasks and its event log, in one transaction."""
     with transaction(connection):

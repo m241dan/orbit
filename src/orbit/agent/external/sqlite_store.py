@@ -10,6 +10,7 @@ from typing import Self
 from orbit.agent.application.ports import (
     LockLeft,
     ReadFailed,
+    SavedTasks,
     StorageFailed,
     StoredSession,
     StoreFailed,
@@ -21,7 +22,7 @@ from orbit.agent.domain.pairs import Contract, PeerMessage, TaskPair, TaskRef, V
 from orbit.agent.domain.replay import LogBounds, LogPage, PagedRole, PageLimit, SizedEvent
 from orbit.agent.domain.reports import NewReport
 from orbit.agent.domain.reviews import SuperReviewCount
-from orbit.agent.domain.sessions import SessionRecord, Unreadable, parse_record
+from orbit.agent.domain.sessions import SessionRecord, Unreadable, parse_record, parse_tasks
 from orbit.agent.domain.task_rows import TaskRows
 from orbit.agent.domain.usage_totals import SpendFill, UsageRow, UsageTotalsData
 from orbit.agent.external import (
@@ -408,6 +409,11 @@ class WorkspaceStore:
         locks = self._store.find_locks(self._id)
         return await asyncio.to_thread(self._listed, locks, rows)
 
+    async def list_task_states(self, excluding: str) -> list[SavedTasks]:
+        function = self._bind(sqlite_sessions.list_task_texts)
+        texts = await self._store.run_or_raise("Couldn't list the tasks in", function, excluding)
+        return await asyncio.to_thread(_parse_saved_tasks, texts)
+
     async def delete(self, session_id: str) -> None:
         message = f"Couldn't delete the session {session_id} from"
         await self._run_on_session(session_id, message, self._delete, session_id, write=True)
@@ -612,3 +618,7 @@ class WorkspaceStore:
         except OSError as error:
             message = f"Couldn't list the sessions in {self._store.database}: their locks can't be"
             raise ReadFailed(f"{message} checked: {word_os_error(error)}") from error
+
+
+def _parse_saved_tasks(texts: Mapping[str, Sequence[str]]) -> list[SavedTasks]:
+    return [SavedTasks(session_id, parse_tasks(tasks)) for session_id, tasks in texts.items()]

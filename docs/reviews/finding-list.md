@@ -50,13 +50,16 @@ kind).
   (`Findings: page 1 of 2; list_findings(kind="weak_test", page=2) shows the next 20.`), and a bad
   or past-the-end page is answered as there (`There are only 2 pages of findings.`).
 
-When the saved sessions can't be listed, or one of them can't be read, it answers from the open
+It reads only the other saved sessions' tasks, through the session store's `list_task_states`,
+which selects their task rows alone: neither the sessions' records nor the open session's saved
+copy, whose tasks come from the open session's board. When those can't be listed, or one
+session's tasks can't be read, it answers from the open
 session alone, with a line under the counts: `Saved sessions couldn't be read, so this covers the
 open session only.` A listing failure is reported as any other is.
 
 The picking, ordering, counting and wording are pure functions in
 `orbit.agent.domain.finding_list`, over the sessions' tasks as `(session id, tasks)` pairs;
-`orbit.agent.application.finding_list` gathers them, with `SessionKeeper.read_saved_records`.
+`orbit.agent.application.finding_list` gathers them, with `SessionKeeper.read_saved_tasks`.
 The paging rules and their wording are `orbit.agent.domain.paging`'s, shared with `list_tasks`,
 and the tool's description gives its page size from `FINDINGS_PER_PAGE`.
 The [Learning from reviews plan](../plans/00104-feature-learning-from-reviews.md) records the

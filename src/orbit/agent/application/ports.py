@@ -49,6 +49,7 @@ from orbit.protocol import (
     ReportShown,
     ReportSummary,
     Settings,
+    TaskState,
     WorkspaceCloning,
 )
 from orbit.protocol.batches import BatchSummary
@@ -841,6 +842,12 @@ class StoredSession:
     locked: bool
 
 
+@dataclass(frozen=True)
+class SavedTasks:
+    id: str
+    tasks: tuple[TaskState, ...] | Unreadable
+
+
 class StoreFailed(Exception):
     pass
 
@@ -988,6 +995,12 @@ class SessionStore(EventLog, Protocol):
         """Every saved session, or just the one whose id is ``only`` if it's saved, unreadable
         ones included. Raises :class:`ReadFailed` when the
         sessions can't be listed."""
+        ...
+
+    async def list_task_states(self, excluding: str) -> list[SavedTasks]:
+        """Each saved session with tasks but ``excluding``, by id, with its tasks in run order or
+        why they can't be read, reading neither the sessions' records nor ``excluding``'s tasks.
+        Raises :class:`ReadFailed` when they can't be listed."""
         ...
 
     async def delete(self, session_id: str) -> None:

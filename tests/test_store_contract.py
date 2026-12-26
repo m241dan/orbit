@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.application.ports import ReadFailed, SessionStore
+from orbit.agent.application.ports import ReadFailed, SavedTasks, SessionStore
 from orbit.agent.domain.replay import LogPage, PagedRole, PageLimit, measure_event
-from orbit.agent.domain.sessions import Unreadable
+from orbit.agent.domain.sessions import SessionRecord, Unreadable
 from orbit.agent.external.sqlite_log import ROLE_SCAN_ROWS
 from orbit.protocol import (
     BusyChanged,
@@ -41,6 +41,7 @@ class Subject:
     store: SessionStore
     spoil: Callable[[str], None]
     break_down: Callable[[], Awaitable[None]]
+    spoil_tasks: Callable[[str], None]
 
 
 def fake_subject() -> Subject:
@@ -52,7 +53,7 @@ def fake_subject() -> Subject:
     async def break_down() -> None:
         store.after_failure = store.bounds_failure = "database is locked"
 
-    return Subject(store, spoil, break_down)
+    return Subject(store, spoil, break_down, spoil)
 
 
 async def sqlite_subject(open_store: Opener, state: Path, workspace: Path) -> Subject:
@@ -62,7 +63,13 @@ async def sqlite_subject(open_store: Opener, state: Path, workspace: Path) -> Su
         with database(state) as connection:
             connection.execute("UPDATE sessions SET record = '{oops' WHERE id = ?", (session_id,))
 
-    return Subject(store, spoil, store.close)
+    def spoil_tasks(session_id: str) -> None:
+        with database(state) as connection:
+            connection.execute(
+                "UPDATE session_tasks SET task = '{oops' WHERE session_id = ?", (session_id,)
+            )
+
+    return Subject(store, spoil, store.close, spoil_tasks)
 
 
 @pytest.fixture(params=["fake", "sqlite"])
@@ -137,6 +144,32 @@ async def test_a_broken_session_is_unreadable(subject: Subject) -> None:
     await subject.store.save(record("abc"))
     subject.spoil("abc")
     assert isinstance(await subject.store.load("abc"), Unreadable)
+
+
+def with_tasks(session_id: str, *task_ids: str) -> SessionRecord:
+    tasks = tuple(TaskState(id=i, task=TaskSpec(prompt=f"Add {i}.")) for i in task_ids)
+    return record(session_id).model_copy(update={"tasks": tasks})
+
+
+async def test_task_states_are_each_other_sessions_tasks_in_order_by_id(subject: Subject) -> None:
+    store = subject.store
+    saved = [with_tasks("c", "2", "1"), with_tasks("a", "3"), with_tasks("open", "4")]
+    for each in [*saved, record("empty")]:
+        await store.save(each)
+    listed = await store.list_task_states("open")
+    assert listed == [SavedTasks("a", saved[1].tasks), SavedTasks("c", saved[0].tasks)]
+
+
+async def test_a_session_with_an_unreadable_task_row_has_unreadable_task_states(
+    subject: Subject,
+) -> None:
+    store = subject.store
+    await store.save(with_tasks("a", "1"))
+    await store.save(with_tasks("b", "2"))
+    subject.spoil_tasks("b")
+    [first, second] = await store.list_task_states("open")
+    assert first == SavedTasks("a", with_tasks("a", "1").tasks)
+    assert second.id == "b" and isinstance(second.tasks, Unreadable)
 
 
 async def test_appending_skips_the_events_held_already(subject: Subject) -> None:

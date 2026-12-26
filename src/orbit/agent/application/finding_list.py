@@ -26,9 +26,8 @@ def build_finding_list_tools(board: TaskBoard, keeper: SessionKeeper) -> dict[st
 async def _read_finding_page(
     board: TaskBoard, keeper: SessionKeeper, query: FindingQuery
 ) -> str | ArgumentsRefused:
-    saved = await keeper.read_saved_records()
+    saved = await keeper.read_saved_tasks()
     open_session = (keeper.id, board.tasks)
     if saved is None:
         return word_finding_page((open_session,), query, "open_session_only")
-    others = tuple((record.id, record.tasks) for record in saved if record.id != keeper.id)
-    return word_finding_page((open_session, *others), query, "every_session")
+    return word_finding_page((open_session, *saved), query, "every_session")

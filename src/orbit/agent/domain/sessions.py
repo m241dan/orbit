@@ -228,6 +228,18 @@ def parse_record(text: str, tasks: Sequence[str] = ()) -> SessionRecord | Unread
         return Unreadable(_first_problem(error))
 
 
+def parse_tasks(tasks: Sequence[str]) -> tuple[TaskState, ...] | Unreadable:
+    """The tasks in ``tasks``, the JSON rows of a session's tasks in run order, or why one is
+    unreadable."""
+    rows = _parsed_rows(tasks)
+    if isinstance(rows, Unreadable):
+        return rows
+    try:
+        return tuple(TaskState.model_validate(row) for row in rows)
+    except ValidationError as error:
+        return Unreadable(_first_problem(error))
+
+
 def _parsed_rows(tasks: Sequence[str]) -> list[Any] | Unreadable:
     try:
         return [from_json(task) for task in tasks]

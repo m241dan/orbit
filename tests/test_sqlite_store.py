@@ -574,6 +574,7 @@ type Outcome = type[StoreFailed] | Callable[[Path], object]
             lambda database: Unreadable(f"it can't be read from {database}: the store is closed"),
         ),
         (lambda store: store.list_sessions(), ReadFailed),
+        (lambda store: store.list_task_states("abc"), ReadFailed),
         (lambda store: store.delete("abc"), StorageFailed),
         (lambda store: store.latest_seq(), ReadFailed),
         (lambda store: store.append("abc", [big_notice()]), StorageFailed),

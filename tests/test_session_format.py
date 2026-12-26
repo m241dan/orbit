@@ -37,6 +37,7 @@ from orbit.agent.domain.sessions import (
     Unreadable,
     load_planner_notes,
     parse_record,
+    parse_tasks,
     record_json,
     task_json,
 )
@@ -345,6 +346,26 @@ def test_a_session_record_is_written_in_the_version_48_format_its_tasks_in_rows(
     record = golden()
     written = json.loads(record_json(record)), [json.loads(task_json(t)) for t in record.tasks]
     assert written == golden_rows(), BUMP.format(fixture=SESSION_V48.name)
+
+
+def test_a_version_48_session_files_task_rows_read_as_its_tasks_alone() -> None:
+    _, rows = golden_rows()
+    assert parse_tasks([json.dumps(row) for row in rows]) == golden().tasks
+
+
+def test_a_version_46_session_files_task_rows_read_as_its_tasks_their_findings_of_no_kind() -> None:
+    _, rows = golden_rows(SESSION_V46)
+    read = parse_tasks([json.dumps(row) for row in rows])
+    assert read == golden(JOBS_BEFORE_OWN_REVIEWS, kind=None).tasks
+
+
+def test_a_task_row_that_isnt_json_leaves_the_tasks_unreadable() -> None:
+    read = parse_tasks(["{oops"])
+    assert isinstance(read, Unreadable) and read.reason.startswith("a task's row isn't JSON")
+
+
+def test_a_task_row_that_isnt_a_task_leaves_the_tasks_unreadable() -> None:
+    assert parse_tasks(['{"id": "1"}']) == Unreadable("task: Field required")
 
 
 def test_a_version_47_session_file_reads_as_its_record_without_reviews_of_their_own() -> None:

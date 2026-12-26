@@ -61,6 +61,7 @@ from orbit.agent.application.ports import (
     Reply,
     Restore,
     ResumeFailed,
+    SavedTasks,
     SessionStore,
     SetAside,
     SetupRunners,
@@ -740,7 +741,8 @@ class FakeStore:
     trim and lock noted in its public list, though no event is trimmed: tests of trimming use the
     real store. Each ``_failure`` attribute, while set, is the error its operation raises (as
     :class:`ReadFailed` for reads), each ``on_`` hook, if set, is awaited as its operation
-    happens, and ``measure`` gives the size each event is logged with."""
+    happens, and ``measure`` gives the size each event is logged with. A session in ``broken``
+    has both its record and its tasks unreadable."""
 
     def __init__(self, count: int = 0, workspace_id: str = "w1") -> None:
         self.workspace_id = workspace_id
@@ -827,6 +829,16 @@ class FakeStore:
         if self.on_list is not None:
             await self.on_list()
         return [each for each in listed if only in (None, each.id)]
+
+    async def list_task_states(self, excluding: str) -> list[SavedTasks]:
+        if self.list_failure is not None:
+            raise self.list_failure
+        return [saved for saved in self._list_tasks() if saved.tasks and saved.id != excluding]
+
+    def _list_tasks(self) -> list[SavedTasks]:
+        latest: dict[str, tuple[TaskState, ...] | Unreadable] = {r.id: r.tasks for r in self.saved}
+        latest |= {i: Unreadable(reason) for i, reason in self.broken.items()}
+        return [SavedTasks(i, tasks) for i, tasks in sorted(latest.items())]
 
     def list_stored(self) -> list[StoredSession]:
         latest: dict[str, SessionRecord | Unreadable] = {r.id: r for r in self.saved}

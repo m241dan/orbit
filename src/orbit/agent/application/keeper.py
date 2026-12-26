@@ -15,6 +15,7 @@ from orbit.agent.application.storage_halt import Halting, written
 from orbit.agent.application.tasks import IdMaker, make_id
 from orbit.agent.domain.autopilot import NO_AUTO, AutoState
 from orbit.agent.domain.depth_notes import NOTHING_HEARD, DepthNotes
+from orbit.agent.domain.finding_list import SessionTasks
 from orbit.agent.domain.habitat_waits import HabitatWait
 from orbit.agent.domain.refusals import STOPPING, Refused, reason
 from orbit.agent.domain.reviews import LaneSnapshot
@@ -345,14 +346,14 @@ class SessionKeeper:
             stored_summary(s.id, s.record, s.id == self.id, s.locked) for s in stored
         )
 
-    async def read_saved_records(self) -> tuple[SessionRecord, ...] | None:
-        """Every saved session's record, the open one's included; none when they can't be listed,
-        the first such failure since a listing worked reported, or when one can't be read."""
-        stored = await self._stored()
-        if stored is None:
+    async def read_saved_tasks(self) -> tuple[SessionTasks, ...] | None:
+        """Every other saved session's id with its tasks; none when they can't be listed, the
+        first such failure since a listing worked reported, or when one's tasks can't be read."""
+        saved = await self._listings.value(self._store.list_task_states(self.id))
+        if saved is None:
             return None
-        records = tuple(s.record for s in stored if isinstance(s.record, SessionRecord))
-        return records if len(records) == len(stored) else None
+        tasks = tuple((s.id, s.tasks) for s in saved if not isinstance(s.tasks, Unreadable))
+        return tasks if len(tasks) == len(saved) else None
 
     def summary(
         self, tasks: tuple[TaskState, ...], spent: Usage, last_active: datetime | None
