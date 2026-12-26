@@ -117,7 +117,9 @@ def test_the_brief_asks_for_check_my_work_only_with_checks_to_run(
 
 
 def test_an_agent_task_offered_the_self_check_asks_for_it_in_its_brief() -> None:
-    agent_task = AgentTask(TaskSpec(prompt="Add a flag."), Limits(max_checks=7), "claim", "offered")
+    agent_task = AgentTask(
+        TaskSpec(prompt="Add a flag."), Limits(max_checks=7), TaskFinish("claim", "offered")
+    )
     assert agent_task.get_task(("Ruff lint",), can_check=True).endswith(SELF_CHECK_SENTENCE)
 
 
@@ -219,13 +221,13 @@ def test_exiting_while_working_counts_as_claiming_done() -> None:
 
 
 def habitat_builder() -> AgentTask:
-    agent_task = AgentTask(TaskSpec(prompt="Write the habitat."), Limits(), "proposal")
+    agent_task = AgentTask(TaskSpec(prompt="Write the habitat."), Limits(), TaskFinish("proposal"))
     agent_task.get_task()
     return agent_task
 
 
 def test_the_brief_of_a_proposer_asks_for_a_proposal_not_a_claim() -> None:
-    brief = AgentTask(TaskSpec(prompt="Write it."), Limits(), "proposal").get_task()
+    brief = AgentTask(TaskSpec(prompt="Write it."), Limits(), TaskFinish("proposal")).get_task()
     assert "call propose_habitat" in brief and "give_up" in brief
     assert "complete_task" not in brief
 

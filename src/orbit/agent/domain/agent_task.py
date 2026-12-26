@@ -170,12 +170,10 @@ class AgentTask:
         self,
         task: TaskSpec,
         limits: Limits,
-        end: TaskEnd = "claim",
-        self_check: SelfCheck = "withheld",
+        finish: TaskFinish = CLAIM_WITHOUT_SELF_CHECK,
     ) -> None:
         self.task = task
-        self.finish = TaskFinish(end, self_check)
-        self.end = end
+        self.finish = finish
         self.limits = limits
         self.phase: Phase = "assigned"
         self.alive = True
@@ -234,7 +232,7 @@ class AgentTask:
         if reason == "crashed":
             self.phase = "crashed"
             return "crashed"
-        if self.end == "proposal":
+        if self.finish.end == "proposal":
             return "unproposed"
         self.phase = "verifying"
         return "verify"

@@ -9,6 +9,7 @@ from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.ports import ChangedPaths, ReadBundle, TreeFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verification, Verifier
+from orbit.agent.domain.agent_task import SELF_CHECK_SENTENCE
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.self_check import (
     CONCEPTS_HEADING,
@@ -26,6 +27,7 @@ from orbit.agent.external.workspace import (
     read_tree_bundle,
     write_workspace_tree,
 )
+from orbit.execution import ignore_awaited
 from orbit.protocol import Event, TaskSpec, TurnEndReason
 from tests.agent_fakes import RUN_PLACE, Call, Script, Steps, build_desk, local_step_images
 from tests.git_repo import git, repo
@@ -213,6 +215,25 @@ async def test_a_coders_brief_asks_it_to_check_its_work_before_the_last_run(
     assert replies[0].endswith(
         " Before that last run_check, call check_my_work and go through what it returns."
     )
+
+
+async def test_a_coders_replaced_prompt_still_asks_it_to_check_its_work(documented: Path) -> None:
+    replies: list[str] = []
+    script = asks_task_and_checks(replies, is_error=[])
+    tasks = Tasks(TaskBoard(), ignore_awaited)
+    task_id = tasks.board.add(TaskSpec(prompt="Change parsing.", role="coder"))
+    verifier = Verifier(git_verification(), lambda: (LINT,), tasks, ignore_awaited)
+    verifier.images = local_step_images()
+    desk, _ = build_desk(
+        ignore_awaited, script, reviewers=(script,), task_checks=(LINT,), skill_library=LIBRARY
+    )
+    before: Tree = await write_workspace_tree(documented)
+    agent_run = AgentRun(task_id, tasks, verifier, desk)
+    agent_run.replace_prompt("Rerun.")
+    await asyncio.wait_for(agent_run.run(before, str(documented), place=RUN_PLACE), 10)
+
+    assert replies[0].startswith("Rerun.")
+    assert SELF_CHECK_SENTENCE in replies[0]
 
 
 async def test_a_role_without_check_my_work_is_refused_it_and_told_nothing_of_it(

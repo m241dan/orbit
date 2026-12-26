@@ -33,6 +33,7 @@ from orbit.agent.domain.agent_task import (
     AgentTask,
     CallAccepted,
     CallRefused,
+    TaskFinish,
     choose_self_check,
     choose_task_end,
     read_give_up_reason,
@@ -228,7 +229,9 @@ class AgentRun:
         self._role: Role | None = desk.agents.roles.get(state.task.role)
         granted = () if self._role is None else self._role.granted_tools
         self._work = AgentTask(
-            state.task, desk.agents.limits, choose_task_end(granted), choose_self_check(granted)
+            state.task,
+            desk.agents.limits,
+            TaskFinish(choose_task_end(granted), choose_self_check(granted)),
         )
         self._tab = trigger_tab(desk.agents.triggers, state.origin, state.task.role)
         self._stream_task: asyncio.Task[None] | None = None
@@ -273,8 +276,7 @@ class AgentRun:
 
     def replace_prompt(self, prompt: str) -> None:
         task = self._work.task.model_copy(update={"prompt": prompt})
-        finish = self._work.finish
-        self._work = AgentTask(task, self._work.limits, finish.end, finish.self_check)
+        self._work = AgentTask(task, self._work.limits, self._work.finish)
 
     async def run(
         self,
