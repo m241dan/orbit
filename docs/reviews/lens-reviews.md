@@ -60,7 +60,9 @@ it, its cause rather than its symptom, labelled from the kinds its instructions 
 [Findings](findings.md)), and a lens that finds nothing
 reports nothing (see [Findings](findings.md)). Only the `bugs-reviewer` and the
 `security-reviewer` may report a finding as `blocking`, as their lens skills define it
-(`blocking_findings = true`); the others report every finding as `normal`. Once all its lenses
+(`blocking_findings = true`); the others report every finding as `normal`. The `bugs-reviewer`,
+`logic-reviewer`, `security-reviewer` and `tests-reviewer` are marked `provable`, the lenses whose
+findings a prover is to reproduce; nothing proves them yet. Once all its lenses
 have ended, the [merge pass](merge-pass.md) decides their findings.
 
 Only the fit lens reviews every commit; the others review only commits that change code (see

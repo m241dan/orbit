@@ -201,6 +201,10 @@ class Role(_Config):
         default=False,
         description="Whether its agents may report a finding as blocking with report_finding.",
     )
+    provable: bool = Field(
+        default=False,
+        description="Whether a prover reproduces its agents' findings before the merge pass.",
+    )
     verify: bool = Field(
         default=True, description="Whether its agents' claims of being done are verified."
     )

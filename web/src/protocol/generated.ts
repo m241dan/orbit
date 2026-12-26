@@ -1425,7 +1425,8 @@ export interface TaskState {
  * that reported it, whether it's ``blocking``, its ``outcome`` (see :data:`FindingOutcome`),
  * the ``task`` filed for it, if any, the ``reason`` it was dismissed, if it was, and its
  * ``kind``, the kind of mistake behind it (see :data:`FindingKind`): none for a finding reported
- * before kinds were kept.
+ * before kinds were kept, and its ``proof``, the state of the proof of it (see
+ * :data:`ProofState`): none when proving didn't run for it.
  */
 export interface FindingState {
   blocking?: boolean;
@@ -1433,6 +1434,7 @@ export interface FindingState {
   kind?: string | null;
   lens: string;
   outcome?: string;
+  proof?: string | null;
   reason?: string | null;
   task?: string | null;
   title: string;

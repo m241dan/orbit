@@ -36,6 +36,17 @@ blocking_findings = true may report a blocking finding; report it as normal.`), 
 report at most `lens_findings` findings in one review (default 10; the next is refused with `This
 review has already reported 10 findings, the most allowed.`).
 
+## Proof
+
+Each finding has a proof state, one of `not_applicable`, `pending`, `proven` or `unproven`
+(`PROOF_STATES` in `orbit.protocol`), with the note its prover left and the id of the prover task
+proving it, and each review keeps its prover tasks; a review's stages are `reviewing`, `proving`
+and `merging`. Nothing proves findings yet: every finding's proof state is none, meaning proving
+didn't run for it, and a review goes from `reviewing` straight to `merging`. A role's `provable`
+field marks the lenses whose findings a prover is to reproduce (see
+[A role's fields](../configuration/role-fields.md)). A finding saved before proof states were
+kept (session format 48 and older) has none.
+
 ## When a review finishes
 
 Once every finding role's task of a review has ended, however it ended (finished, gave up, failed,
@@ -73,7 +84,7 @@ counted on spans (see [Task spans](../telemetry/task-spans.md) and
 
 Findings reach frontends on the review task that reported them, as its `TaskState`'s `findings`
 (see [Tasks](../protocol/tasks.md)): each with its id, title, lens, whether it blocks, its outcome,
-the task filed for it, a dismissal's reason and its kind, but not its body. Whenever a finding is reported or
+the task filed for it, a dismissal's reason, its kind and its proof state, but not its body. Whenever a finding is reported or
 its outcome changes, orbit sets that task's findings through the board, so its `TaskChanged` goes
 out, the next `Snapshot` carries them, and they're saved with the task. They stay there once the
 review forgets its findings, so frontends keep the history. A finding saved before orbit kept the

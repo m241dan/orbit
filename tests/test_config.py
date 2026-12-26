@@ -922,6 +922,11 @@ def test_a_role_on_claude_loads() -> None:
     assert config.roles["coder"].runtime == "claude"
 
 
+def test_a_projects_provable_setting_reaches_its_role() -> None:
+    config = load_config(tomllib.loads("[roles.fit-reviewer]\nprovable = true"), BUILT_IN_ROLES)
+    assert config.roles["fit-reviewer"].provable
+
+
 def test_a_role_on_a_runtime_this_version_doesnt_know_is_refused_naming_it() -> None:
     with pytest.raises(ConfigError) as raised:
         load_config(tomllib.loads('[roles.coder]\nruntime = "nope"'), BUILT_IN_ROLES)

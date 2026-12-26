@@ -88,6 +88,7 @@ BUILT_IN_FIELDS: dict[str, dict[str, Any]] = {
             "mcp": (),
         },
         "blocking_findings": False,
+        "provable": False,
         "verify": True,
         "timeout_minutes": None,
         "lane": "work",
@@ -107,6 +108,7 @@ BUILT_IN_FIELDS: dict[str, dict[str, Any]] = {
         "model": None,
         "tools": {"orbit": MERGE_PASS_TOOLS, "workspace": "read", "web": True, "mcp": ()},
         "blocking_findings": False,
+        "provable": False,
         "verify": False,
         "timeout_minutes": None,
         "lane": "review",
@@ -141,6 +143,7 @@ BUILT_IN_FIELDS: dict[str, dict[str, Any]] = {
             "mcp": (),
         },
         "blocking_findings": False,
+        "provable": False,
         "verify": False,
         "timeout_minutes": None,
         "lane": "planner",
@@ -165,6 +168,7 @@ BUILT_IN_FIELDS: dict[str, dict[str, Any]] = {
             "mcp": (),
         },
         "blocking_findings": False,
+        "provable": False,
         "verify": False,
         "timeout_minutes": 30,
         "lane": "experimenter",
@@ -192,6 +196,9 @@ LENS_SKILLS = {
 }
 
 BLOCKING_LENSES = frozenset({"bugs-reviewer", "security-reviewer"})
+PROVABLE_LENSES = frozenset(
+    {"bugs-reviewer", "logic-reviewer", "security-reviewer", "tests-reviewer"}
+)
 
 BUILT_IN_FIELDS |= {
     name: BUILT_IN_FIELDS["reviewer"]
@@ -199,6 +206,7 @@ BUILT_IN_FIELDS |= {
         "tools": {"orbit": LENS_TOOLS, "workspace": "read", "web": True, "mcp": ()},
         "skills": skills,
         "blocking_findings": name in BLOCKING_LENSES,
+        "provable": name in PROVABLE_LENSES,
     }
     for name, skills in LENS_SKILLS.items()
 }
@@ -305,6 +313,11 @@ def test_roles_toml_sets_each_roles_lane_workspace_conversation_merging_and_enab
 def test_each_built_in_role_has_its_fields(name: str) -> None:
     role = read_built_in_roles()[name]
     assert role.model_dump(exclude={"instructions"}) == BUILT_IN_FIELDS[name]
+
+
+def test_exactly_the_bugs_logic_security_and_tests_reviewers_are_provable() -> None:
+    provable = {name for name, role in read_built_in_roles().items() if role.provable}
+    assert provable == PROVABLE_LENSES
 
 
 def test_the_built_in_roles_are_read_from_the_directory_given(tmp_path: Path) -> None:

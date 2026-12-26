@@ -28,6 +28,7 @@ from orbit.agent.domain.reviews import (
     read_finding_report,
     review_over,
     set_review,
+    show_finding,
     with_ended,
     with_finding,
     with_lens,
@@ -214,6 +215,16 @@ def test_a_finding_saved_before_kinds_were_kept_shows_no_kind() -> None:
     old = Finding("F1", "bugs-reviewer", "Crash", "", "normal", reported_in="2")
     states = list_findings_by_task(replace(ReviewGroup(COMMIT), findings=(old,)))
     assert states["2"][0].kind is None
+
+
+def test_a_shown_finding_carries_its_proof_state() -> None:
+    unproven = Finding("F1", "bugs-reviewer", "Crash", "", "normal", proof="unproven")
+    assert show_finding(unproven).proof == "unproven"
+
+
+def test_a_shown_finding_proving_didnt_run_for_serialises_without_a_proof() -> None:
+    shown = show_finding(Finding("F1", "bugs-reviewer", "Crash", "", "normal"))
+    assert "proof" not in shown.model_dump()
 
 
 def test_findings_reported_before_orbit_kept_their_task_are_listed_on_none() -> None:

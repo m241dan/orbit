@@ -37,6 +37,10 @@ suggestions:
 - `blocking_findings`: whether its agents may report a finding as `blocking` with
   `report_finding` (see [Findings](../reviews/findings.md)); left out, they may report only
   `normal` ones.
+- `provable`: whether a prover reproduces its agents' findings before the merge pass; left out,
+  false. The shipped `bugs-reviewer`, `logic-reviewer`, `security-reviewer` and `tests-reviewer`
+  set it. Nothing reads it yet: each finding's proof state stays none (see
+  [Findings](../reviews/findings.md#proof)).
 - `effort`: how hard its agents think (see [Effort](effort.md)).
 - `depth`: how deep the planner's questions go: `technical`, `behaviour`, `product`,
   `auto`, at which it asks at most for the goal's definition of done, or `autonomous`, at which it asks nothing and applies its own recommendations (see

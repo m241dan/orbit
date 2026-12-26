@@ -235,6 +235,8 @@ check_tmp_mb = 512
 # suggestions = "queued"
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style"]
+# Whether a prover reproduces its agents' findings before the merge pass.
+# provable = false
 
 # What its agents may use: orbit's tools, their workspace, the web and MCP servers.
 # [roles.planner.tools]
@@ -281,6 +283,8 @@ check_tmp_mb = 512
 # suggestions = "queued"
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = []
+# Whether a prover reproduces its agents' findings before the merge pass.
+# provable = false
 
 # What its agents may use: orbit's tools, their workspace, the web and MCP servers.
 # [roles.experimenter.tools]
@@ -327,6 +331,8 @@ check_tmp_mb = 512
 # suggestions = "queued"
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style", "security"]
+# Whether a prover reproduces its agents' findings before the merge pass.
+# provable = false
 
 # What its agents may use: orbit's tools, their workspace, the web and MCP servers.
 # [roles.coder.tools]
@@ -373,6 +379,8 @@ check_tmp_mb = 512
 # suggestions = "queued"
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills: 11 of orbit's own; orbit config show roles.reviewer.skills lists them
+# Whether a prover reproduces its agents' findings before the merge pass.
+# provable = false
 
 # What its agents may use: orbit's tools, their workspace, the web and MCP servers.
 # [roles.reviewer.tools]
@@ -419,6 +427,8 @@ check_tmp_mb = 512
 # suggestions = "queued"
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style", "review-fit"]
+# Whether a prover reproduces its agents' findings before the merge pass.
+# provable = false
 
 # What its agents may use: orbit's tools, their workspace, the web and MCP servers.
 # [roles.fit-reviewer.tools]
@@ -465,6 +475,8 @@ check_tmp_mb = 512
 # suggestions = "queued"
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style", "review-bugs"]
+# Whether a prover reproduces its agents' findings before the merge pass.
+# provable = true
 
 # What its agents may use: orbit's tools, their workspace, the web and MCP servers.
 # [roles.bugs-reviewer.tools]
@@ -511,6 +523,8 @@ check_tmp_mb = 512
 # suggestions = "queued"
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style", "review-tests"]
+# Whether a prover reproduces its agents' findings before the merge pass.
+# provable = true
 
 # What its agents may use: orbit's tools, their workspace, the web and MCP servers.
 # [roles.tests-reviewer.tools]
@@ -557,6 +571,8 @@ check_tmp_mb = 512
 # suggestions = "queued"
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style", "review-logic"]
+# Whether a prover reproduces its agents' findings before the merge pass.
+# provable = true
 
 # What its agents may use: orbit's tools, their workspace, the web and MCP servers.
 # [roles.logic-reviewer.tools]
@@ -603,6 +619,8 @@ check_tmp_mb = 512
 # suggestions = "queued"
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style", "security", "review-security"]
+# Whether a prover reproduces its agents' findings before the merge pass.
+# provable = true
 
 # What its agents may use: orbit's tools, their workspace, the web and MCP servers.
 # [roles.security-reviewer.tools]
@@ -649,6 +667,8 @@ check_tmp_mb = 512
 # suggestions = "queued"
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style", "review-performance"]
+# Whether a prover reproduces its agents' findings before the merge pass.
+# provable = false
 
 # What its agents may use: orbit's tools, their workspace, the web and MCP servers.
 # [roles.performance-reviewer.tools]
@@ -695,6 +715,8 @@ check_tmp_mb = 512
 # suggestions = "queued"
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style", "review-style"]
+# Whether a prover reproduces its agents' findings before the merge pass.
+# provable = false
 
 # What its agents may use: orbit's tools, their workspace, the web and MCP servers.
 # [roles.style-reviewer.tools]
@@ -741,6 +763,8 @@ check_tmp_mb = 512
 # suggestions = "queued"
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style", "review-drift"]
+# Whether a prover reproduces its agents' findings before the merge pass.
+# provable = false
 
 # What its agents may use: orbit's tools, their workspace, the web and MCP servers.
 # [roles.drift-reviewer.tools]
@@ -787,6 +811,8 @@ check_tmp_mb = 512
 # suggestions = "queued"
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style", "review-scaling"]
+# Whether a prover reproduces its agents' findings before the merge pass.
+# provable = false
 
 # What its agents may use: orbit's tools, their workspace, the web and MCP servers.
 # [roles.scaling-reviewer.tools]
@@ -833,6 +859,8 @@ check_tmp_mb = 512
 # suggestions = "queued"
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style", "review-knowledge"]
+# Whether a prover reproduces its agents' findings before the merge pass.
+# provable = false
 
 # What its agents may use: orbit's tools, their workspace, the web and MCP servers.
 # [roles.knowledge-reviewer.tools]
@@ -879,6 +907,8 @@ check_tmp_mb = 512
 # suggestions = "draft"
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style"]
+# Whether a prover reproduces its agents' findings before the merge pass.
+# provable = false
 
 # What its agents may use: orbit's tools, their workspace, the web and MCP servers.
 # [roles.lessons-writer.tools]
@@ -925,6 +955,8 @@ check_tmp_mb = 512
 # suggestions = "queued"
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style", "overview"]
+# Whether a prover reproduces its agents' findings before the merge pass.
+# provable = false
 
 # What its agents may use: orbit's tools, their workspace, the web and MCP servers.
 # [roles.overview-writer.tools]
@@ -971,6 +1003,8 @@ check_tmp_mb = 512
 # suggestions = "queued"
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style", "security"]
+# Whether a prover reproduces its agents' findings before the merge pass.
+# provable = false
 
 # What its agents may use: orbit's tools, their workspace, the web and MCP servers.
 # [roles.habitat-builder.tools]

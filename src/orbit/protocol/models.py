@@ -18,6 +18,7 @@ from orbit.protocol.names import (
     FindingKind,
     FindingOutcome,
     PauseReason,
+    ProofState,
     TaskOrigin,
 )
 
@@ -258,7 +259,8 @@ class FindingState(_Message):
     that reported it, whether it's ``blocking``, its ``outcome`` (see :data:`FindingOutcome`),
     the ``task`` filed for it, if any, the ``reason`` it was dismissed, if it was, and its
     ``kind``, the kind of mistake behind it (see :data:`FindingKind`): none for a finding reported
-    before kinds were kept."""
+    before kinds were kept, and its ``proof``, the state of the proof of it (see
+    :data:`ProofState`): none when proving didn't run for it."""
 
     id: str
     title: str
@@ -268,6 +270,7 @@ class FindingState(_Message):
     task: str | None = None
     reason: str | None = None
     kind: FindingKind | None = Field(default=None, exclude_if=lambda kind: kind is None)
+    proof: ProofState | None = Field(default=None, exclude_if=lambda proof: proof is None)
 
 
 class TaskState(_Message):

@@ -197,7 +197,9 @@ FindingOutcome = Literal[
     "undecided", "filed", "merged", "dismissed", "unanswered", "fixed", "given_up"
 ]
 
-ReviewStage = Literal["reviewing", "merging"]
+ReviewStage = Literal["reviewing", "proving", "merging"]
+
+ProofState = Literal["not_applicable", "pending", "proven", "unproven"]
 
 ReviewField = Literal["commit", "batch", "super", "set"]
 
@@ -222,6 +224,9 @@ class Finding:
     reason: str | None = None
     reported_in: str | None = None
     kind: FindingKind | None = None
+    proof: ProofState | None = None
+    proof_note: str | None = None
+    prover: str | None = None
 
 
 @dataclass(frozen=True)
@@ -240,6 +245,7 @@ class ReviewGroup:
     findings: tuple[Finding, ...] = ()
     stage: ReviewStage = "reviewing"
     merges: tuple[str, ...] = ()
+    provers: tuple[str, ...] = ()
 
 
 def refuse_kind(kind: object) -> ArgumentsRefused:
@@ -322,6 +328,7 @@ def show_finding(finding: Finding) -> FindingState:
         task=finding.task,
         reason=finding.reason,
         kind=finding.kind,
+        proof=finding.proof,
     )
 
 

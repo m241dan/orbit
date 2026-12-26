@@ -91,10 +91,13 @@ from `.orbit/config.toml`, which is read at startup as before.
 
 ## Format versions
 
-Each record carries a format version, 48 as orbit writes it now (`FORMAT_VERSION` in
-`orbit.agent.domain.sessions`), which can save a review job of the `own` kind, the review of its own
-a `commits` trigger naming `{last_commit}` makes, with that trigger's name; versions 44 to 47 had no
-such kind. Since version 47 it saves each review finding's `kind`; versions 44 to 46 kept
+Each record carries a format version, 49 as orbit writes it now (`FORMAT_VERSION` in
+`orbit.agent.domain.sessions`), which saves each review finding's proof state (`proof`), the note
+its prover left (`proof_note`) and the prover task proving it (`prover`), and each review's
+prover tasks (`provers`); versions 44 to 48 kept none, and their findings open with no proof
+state, which means proving didn't run for them. Since version 48 it can save a review job of the
+`own` kind, the review of its own a `commits` trigger naming `{last_commit}` makes, with that
+trigger's name; versions 44 to 47 had no such kind. Since version 47 it saves each review finding's `kind`; versions 44 to 46 kept
 none, and their findings open with none. Since version 46 it saves the review planner's accepted
 suggestion titles (`suggested`) as an ordered list, oldest first, at most 500 of them; versions 44
 and 45 saved them

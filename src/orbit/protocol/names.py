@@ -143,6 +143,21 @@ FINDING_KINDS: tuple[str, ...] = (
 )
 
 
+ProofState = str
+
+NOT_APPLICABLE_PROOF = "not_applicable"
+PENDING_PROOF = "pending"
+PROVEN_PROOF = "proven"
+UNPROVEN_PROOF = "unproven"
+
+PROOF_STATES: tuple[str, ...] = (
+    NOT_APPLICABLE_PROOF,
+    PENDING_PROOF,
+    PROVEN_PROOF,
+    UNPROVEN_PROOF,
+)
+
+
 PauseReason = str
 
 PAUSED_FOR_USAGE_LIMIT = "usage_limit"
