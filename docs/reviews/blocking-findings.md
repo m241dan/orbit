@@ -1,11 +1,12 @@
 ---
 type: concept
 title: Blocking findings
-description: How a blocking finding the merge pass files holds merges until a review shows it fixed, and when the hold stays.
+description: How a blocking finding the merge pass files holds merges until a review shows it fixed, where its fix goes, a drafting role's included, and when the hold stays.
 covers:
   - src/orbit/agent/domain/merge_holds.py
   - src/orbit/agent/application/merge_holds.py
   - src/orbit/agent/application/review_lane.py
+  - src/orbit/agent/domain/suggestions.py
 ---
 
 # Blocking findings
@@ -22,6 +23,13 @@ work waiting to merge meanwhile can't keep that batch from closing, and it lands
 with the work stacked beneath it, while work that finishes after it waits. Its tasks count toward
 the review's cap all the same. Once it lands, its batch is reviewed as any batch is: by Bugs, Tests
 and the lenses that raised its findings (see [Batches and rounds](batches.md)).
+
+A merge pass whose role sets `suggestions = "draft"` (see
+[A role's fields](../configuration/role-fields.md)) has its blocking task added as a draft at the
+front of the task list, in that batch of its own, its findings filed into it; merges are held all
+the same, and the notice says so: `Merges held: a blocking finding from bugs-reviewer in 1a2b3c4:
+<title>. Its fix waits first as a draft for the user to accept.` Accepted, it stays first and runs
+as the fix; its other suggestions are drafts at the end of the list.
 
 ## When the hold lifts
 

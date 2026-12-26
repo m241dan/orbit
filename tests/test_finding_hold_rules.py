@@ -4,6 +4,7 @@ from orbit.agent.domain.merge_holds import (
     BLOCKING_REASON,
     NONE_LIFTED,
     BlockingTask,
+    FindingFix,
     FindingHold,
     FixReview,
     Hold,
@@ -37,7 +38,7 @@ AGAIN = BlockingTask(BUGS_REVIEWER, "c9", "Fix the crash again", "batch-2")
 
 
 def test_the_notices_name_the_lens_the_short_commit_the_title_and_the_fixes_tried() -> None:
-    assert word_finding_held(HELD) == (
+    assert word_finding_held(HELD, "queued") == (
         "Merges held: a blocking finding from bugs-reviewer in 1a2b3c4: Fix the crash. Its fix is"
         " queued first."
     )
@@ -77,17 +78,30 @@ def test_a_release_by_hand_names_the_sets_not_passed_and_the_findings_not_fixed(
 
 def test_a_blocking_task_filed_holds_merges_with_its_notice() -> None:
     assert decide_filing((STRESS,), CRASH, 3) == "held"
-    assert decide_blocking((STRESS,), CRASH, "9", "batch-2", 3) == HoldDecision(
-        (STRESS, HELD), (word_finding_held(HELD),)
+    assert decide_blocking(
+        (STRESS,), CRASH, FindingFix("9", "batch-2", "queued"), 3
+    ) == HoldDecision((STRESS, HELD), (word_finding_held(HELD, "queued"),))
+
+
+def test_the_held_notice_of_a_fix_added_as_a_draft_says_it_waits_for_the_user() -> None:
+    assert word_finding_held(HELD, "draft") == (
+        "Merges held: a blocking finding from bugs-reviewer in 1a2b3c4: Fix the crash. Its fix"
+        " waits first as a draft for the user to accept."
     )
+
+
+def test_a_blocking_task_filed_as_a_draft_holds_merges_with_the_draft_notice() -> None:
+    assert decide_blocking(
+        (STRESS,), CRASH, FindingFix("9", "batch-2", "draft"), 3
+    ) == HoldDecision((STRESS, HELD), (word_finding_held(HELD, "draft"),))
 
 
 def test_a_blocking_task_from_its_fixs_review_by_its_lens_fixes_the_hold_again() -> None:
     assert decide_filing((HELD,), AGAIN, 3) == "fixed_again"
     again = replace(HELD, task="12", batch="batch-4", fixes=2)
-    assert decide_blocking((HELD, STRESS), AGAIN, "12", "batch-4", 3) == HoldDecision(
-        (STRESS, again)
-    )
+    assert decide_blocking(
+        (HELD, STRESS), AGAIN, FindingFix("12", "batch-4", "queued"), 3
+    ) == HoldDecision((STRESS, again))
 
 
 BOTH = BlockingTask("security-reviewer", "c9", "Escape and fix", "batch-2", (BUGS_REVIEWER,))
@@ -97,19 +111,21 @@ def test_a_blocking_task_listing_its_lens_after_another_fixes_the_hold_again() -
     assert BOTH.lenses == ("security-reviewer", BUGS_REVIEWER)
     assert decide_filing((HELD,), BOTH, 3) == "fixed_again"
     again = replace(HELD, task="12", batch="batch-4", fixes=2)
-    assert decide_blocking((HELD,), BOTH, "12", "batch-4", 3) == HoldDecision((again,))
+    assert decide_blocking((HELD,), BOTH, FindingFix("12", "batch-4", "queued"), 3) == HoldDecision(
+        (again,)
+    )
 
 
 def test_a_blocking_task_listing_its_lens_after_another_past_the_limit_steps_in() -> None:
     spent = replace(HELD, fixes=3)
     assert decide_filing((spent,), BOTH, 3) == "stepped_in"
-    assert decide_blocking((spent,), BOTH, "12", "batch-4", 3) == HoldDecision(
-        (replace(spent, batch=None),), (word_finding_step_in(BUGS_REVIEWER, 3),)
-    )
+    assert decide_blocking(
+        (spent,), BOTH, FindingFix("12", "batch-4", "queued"), 3
+    ) == HoldDecision((replace(spent, batch=None),), (word_finding_step_in(BUGS_REVIEWER, 3),))
 
 
 def test_the_review_of_the_batch_fixed_again_afterwards_doesnt_lift_the_hold() -> None:
-    again = decide_blocking((HELD,), BOTH, "12", "batch-4", 3)
+    again = decide_blocking((HELD,), BOTH, FindingFix("12", "batch-4", "queued"), 3)
     lenses = frozenset({BUGS_REVIEWER, "security-reviewer"})
     review = FixReview("batch-2", lenses, lenses, "completed")
     assert decide_fix_review(again.holds, review) == HoldDecision(again.holds)
@@ -127,9 +143,9 @@ def test_a_blocking_task_from_another_lens_or_review_starts_a_hold_of_its_own() 
 def test_a_blocking_task_filed_again_once_the_fixes_ran_out_asks_the_user_to_step_in() -> None:
     spent = replace(HELD, fixes=3)
     assert decide_filing((spent,), AGAIN, 3) == "stepped_in"
-    assert decide_blocking((spent,), AGAIN, "12", "batch-1", 3) == HoldDecision(
-        (replace(spent, batch=None),), (word_finding_step_in(BUGS_REVIEWER, 3),)
-    )
+    assert decide_blocking(
+        (spent,), AGAIN, FindingFix("12", "batch-1", "queued"), 3
+    ) == HoldDecision((replace(spent, batch=None),), (word_finding_step_in(BUGS_REVIEWER, 3),))
 
 
 def test_its_fixs_review_with_its_lens_completed_lifts_the_hold_with_its_notice() -> None:

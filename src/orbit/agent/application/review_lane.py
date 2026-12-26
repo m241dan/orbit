@@ -40,7 +40,13 @@ from orbit.agent.domain.knowledge import (
     word_concepts,
 )
 from orbit.agent.domain.mapped_paths import list_mapped_paths
-from orbit.agent.domain.merge_holds import BlockingTask, FindingFiling, FixReview, MergePassEnding
+from orbit.agent.domain.merge_holds import (
+    BlockingTask,
+    FindingFiling,
+    FindingFix,
+    FixReview,
+    MergePassEnding,
+)
 from orbit.agent.domain.merge_pass import (
     NOT_A_MERGE_PASS,
     NOT_MERGING,
@@ -98,9 +104,12 @@ from orbit.agent.domain.reviews import (
     with_task,
 )
 from orbit.agent.domain.role_lanes import review_lane, task_lanes
-from orbit.agent.domain.roles import SuggestionMode
 from orbit.agent.domain.suggestions import (
+    SuggestionPlacement,
+    choose_suggestion_placement,
+    find_placement_mode,
     find_suggestion_mode,
+    is_fix_first,
     suggested_task,
     suggestion_refusal,
     word_suggestion_added,
@@ -586,16 +595,14 @@ class ReviewLane:
         if refusal is not None:
             return Reply(refusal, is_error=True)
         filed = self._blocking(batch, suggestion)
-        new_id, placed = await self._add(task_id, batch, suggestion, filed)
-        await self._hold(filed, new_id, placed)
-        return Reply(word_suggestion_added(self._find_suggestion_mode(task_id), new_id))
+        new_id, placed, placement = await self._add(task_id, batch, suggestion, filed)
+        mode = find_placement_mode(placement)
+        await self._hold(filed, FindingFix(new_id, placed, mode))
+        return Reply(word_suggestion_added(mode, new_id))
 
-    def _find_suggestion_mode(self, task_id: str) -> SuggestionMode:
-        return find_suggestion_mode(self._desk.agents.roles, self._board.get(task_id).task.role)
-
-    async def _hold(self, filed: BlockingTask | None, task_id: str, batch: str) -> None:
+    async def _hold(self, filed: BlockingTask | None, fix: FindingFix) -> None:
         if filed is not None and self.holds is not None:
-            await self.holds.hold_finding(filed, task_id, batch)
+            await self.holds.hold_finding(filed, fix)
 
     async def _add(
         self,
@@ -603,42 +610,29 @@ class ReviewLane:
         batch: str,
         suggestion: ReviewSuggestion,
         filed: BlockingTask | None,
-    ) -> tuple[str, str]:
+    ) -> tuple[str, str, SuggestionPlacement]:
         review = self._board.get(task_id)
         roles = self._desk.agents.roles
         title = suggestion.title
         task = suggested_task(roles[CODER], title, suggestion.prompt, review.task.skills)
         filing = self._filing(filed)
-        first = filing in ("held", "fixed_again")
         severity: Severity = "normal" if filing == "stepped_in" else suggestion.severity
-        mode = self._find_suggestion_mode(task_id)
+        mode = find_suggestion_mode(roles, review.task.role)
+        place = trigger_place(self._desk.agents.triggers, review.origin)
+        placement = choose_suggestion_placement(mode, filing, place)
 
-        def add(board: TaskBoard) -> tuple[str, str]:
+        def add(board: TaskBoard) -> tuple[str, str, SuggestionPlacement]:
             round = self.planner.round_of(batch)
-            placed = self.planner.open_fix_batch(round) if first else batch
-            adding = self._choose_adding(board, mode, first, review.origin)
-            new_id = adding(task, placed, round, review.origin)
+            placed = self.planner.open_fix_batch(round) if is_fix_first(placement) else batch
+            new_id = _choose_adding(board, placement)(task, placed, round, review.origin)
             self.planner.added(placed, new_id, title)
             self._file(batch, suggestion.findings, new_id, severity)
-            return new_id, placed
+            return new_id, placed, placement
 
         added = await self._tasks.change(add)
         group = self._group_by_batch.get(batch)
         await self._show_findings(() if group is None else (group,))
         return added
-
-    def _choose_adding(
-        self, board: TaskBoard, mode: SuggestionMode, first: bool, origin: TaskOrigin
-    ) -> Callable[[TaskSpec, str, int, TaskOrigin], str]:
-        if mode == "draft":
-            return board.add_suggestion_draft
-        return board.add_suggestion_first if first else self._placing(board, origin)
-
-    def _placing(
-        self, board: TaskBoard, origin: TaskOrigin
-    ) -> Callable[[TaskSpec, str, int, TaskOrigin], str]:
-        place = trigger_place(self._desk.agents.triggers, origin)
-        return board.add_suggestion_next if place == "next" else board.add_suggestion
 
     def _filing(self, filed: BlockingTask | None) -> FindingFiling | None:
         holds = self.holds
@@ -1105,3 +1099,18 @@ class ReviewLane:
         holds = self.holds
         open_batches = self.planner.open_batches
         return holds is not None and any(hold.batch in open_batches for hold in holds.checking)
+
+
+def _choose_adding(
+    board: TaskBoard, placement: SuggestionPlacement
+) -> Callable[[TaskSpec, str, int, TaskOrigin], str]:
+    adding_by_placement: dict[
+        SuggestionPlacement, Callable[[TaskSpec, str, int, TaskOrigin], str]
+    ] = {
+        "draft_first": board.add_suggestion_draft_first,
+        "draft": board.add_suggestion_draft,
+        "first": board.add_suggestion_first,
+        "next": board.add_suggestion_next,
+        "last": board.add_suggestion,
+    }
+    return adding_by_placement[placement]

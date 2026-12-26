@@ -29,7 +29,7 @@ from orbit.agent.domain.habitats import (
     LandingChange,
     start_habitat,
 )
-from orbit.agent.domain.merge_holds import BlockingTask
+from orbit.agent.domain.merge_holds import BlockingTask, FindingFix
 from orbit.agent.domain.verification import VerificationStep
 from orbit.execution import ignore_change
 from orbit.protocol import BUGS_REVIEWER, TaskMerged, TaskSpec
@@ -320,7 +320,7 @@ async def test_a_fix_on_waiting_work_adding_a_root_containerfile_lands_alone() -
     lane = await landing(("Containerfile",), ("src/b.py",), origin=ROOTED)
     lane.tree.lasting = {"Dockerfile": "FROM python\n"}
     waiting, fix = lane.task_ids
-    await lane.holds.hold_finding(CRASH, fix, "batch-1")
+    await lane.holds.hold_finding(CRASH, FindingFix(fix, "batch-1", "queued"))
 
     await lane.run()
 
@@ -336,7 +336,7 @@ async def test_a_fix_on_waiting_work_adding_a_root_containerfile_lands_alone() -
 
 async def test_held_work_changing_the_habitat_dockerfile_is_refused_as_the_hold_lifts() -> None:
     lane = await landing((HABITAT_DOCKERFILE,), (HABITAT_DOCKERFILE,))
-    await lane.holds.hold_finding(CRASH, "9", "batch-1")
+    await lane.holds.hold_finding(CRASH, FindingFix("9", "batch-1", "queued"))
     await lane.run()
     assert lane.lane.waiting_to_merge == tuple(lane.task_ids)
 
@@ -355,7 +355,7 @@ async def test_held_work_changing_the_habitat_dockerfile_is_refused_as_the_hold_
 
 async def test_released_work_refused_never_reaches_the_base_with_the_next_landing() -> None:
     lane = await landing((HABITAT_DOCKERFILE,), ("src/b.py",), queued=1)
-    await lane.holds.hold_finding(CRASH, "9", "batch-1")
+    await lane.holds.hold_finding(CRASH, FindingFix("9", "batch-1", "queued"))
     await lane.run()
     await lane.holds.release()
     await eventually(lambda: not lane.lane.waiting_to_merge)
@@ -374,7 +374,7 @@ async def test_released_work_refused_never_reaches_the_base_with_the_next_landin
 async def test_a_fix_on_waiting_work_that_changed_the_dockerfile_lands_alone() -> None:
     lane = await landing((HABITAT_DOCKERFILE,), ("src/a.py",))
     waiting, fix = lane.task_ids
-    await lane.holds.hold_finding(CRASH, fix, "batch-1")
+    await lane.holds.hold_finding(CRASH, FindingFix(fix, "batch-1", "queued"))
 
     await lane.run()
 
@@ -393,7 +393,7 @@ async def test_a_fix_conflicting_without_the_refused_work_beneath_is_set_aside_w
     lane = await landing((HABITAT_DOCKERFILE,), ("src/a.py",))
     lane.tree.replay = "dropped"
     waiting, fix = lane.task_ids
-    await lane.holds.hold_finding(CRASH, fix, "batch-1")
+    await lane.holds.hold_finding(CRASH, FindingFix(fix, "batch-1", "queued"))
 
     await lane.run()
 
@@ -410,7 +410,7 @@ async def test_a_fix_conflicting_without_the_refused_work_beneath_is_set_aside_w
 async def test_a_fix_changing_the_dockerfile_on_waiting_work_is_refused_alone() -> None:
     lane = await landing(("src/a.py",), (HABITAT_DOCKERFILE,))
     waiting, fix = lane.task_ids
-    await lane.holds.hold_finding(CRASH, fix, "batch-1")
+    await lane.holds.hold_finding(CRASH, FindingFix(fix, "batch-1", "queued"))
 
     await lane.run()
 

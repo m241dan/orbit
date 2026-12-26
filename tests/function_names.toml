@@ -693,7 +693,6 @@ nouns = [
     "orbit.agent.application.review_lane:ReviewLane._new_group",
     "orbit.agent.application.review_lane:ReviewLane._next_review",
     "orbit.agent.application.review_lane:ReviewLane._outside",
-    "orbit.agent.application.review_lane:ReviewLane._placing",
     "orbit.agent.application.review_lane:ReviewLane._queued",
     "orbit.agent.application.review_lane:ReviewLane._reviewed",
     "orbit.agent.application.review_lane:ReviewLane._reviewed_by",

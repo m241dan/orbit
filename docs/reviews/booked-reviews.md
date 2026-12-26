@@ -40,6 +40,12 @@ you accept it and it has ended; accepted, it runs as a queued suggestion would, 
 reviewed once its tasks have all ended. Removing it takes it out of the batch, as removing a
 suggestion does, so a batch holding nothing else closes, as a review that suggested nothing does.
 
+A drafting merge pass's blocking task is the exception to where a draft goes: it's added first on
+the task list, in the batch of its own a fix gets, and holds merges until you accept it and a review
+shows it fixed (see [Blocking findings](blocking-findings.md#the-fix)). Every other draft goes at
+the end, and a `queued` role's suggestions go where they always have: a fix first, the rest next or
+last as the review's trigger places them.
+
 A saved session keeps each booking: the review's job, its batch and the template its prompt
 renders from. One saved with only a job or only a batch opens as it was saved. Pruning forgets a
 booking's job and batch once its batch has closed and its task can't run again, and keeps its

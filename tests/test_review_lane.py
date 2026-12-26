@@ -14,14 +14,18 @@ from orbit.agent.domain.activity import reported
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.config import load_config
 from orbit.agent.domain.endings import BUG, CANCELLED, REVIEW_STOPPED_BY_YOU, STOPPED_BY_YOU
+from orbit.agent.domain.merge_holds import FindingHold, word_finding_held
 from orbit.agent.domain.reviews import DIFF_HELD, ReviewLimits, SuperReviewCount
 from orbit.agent.domain.skills import SkillMapping
 from orbit.agent.domain.triggers import Trigger
+from orbit.execution import ignore_awaited
 from orbit.protocol import (
+    BUGS_REVIEWER,
     GIT_FAILED,
     INTERNAL,
     INVALID,
     NOT_CONFIGURED,
+    REVIEWER,
     SUPER_LENS_REVIEWERS,
     SUPER_REVIEW,
     UNKNOWN,
@@ -67,6 +71,7 @@ from tests.agent_fakes import (
     events_until,
     files,
     gives_up,
+    holds_of,
     keeps_claiming,
     lane_of,
     of_type,
@@ -83,7 +88,18 @@ from tests.agent_fakes import (
 )
 from tests.habitat_fakes import CHECKOUTS, FakeCheckouts
 from tests.habitat_path import LOCAL_MIRROR
+from tests.lens_sessions import (
+    CRASH,
+    NO_TEST,
+    ROLES_WITH_LENSES,
+    Cast,
+    finds,
+    held_session,
+    titled,
+)
+from tests.lens_sessions import files as merge_files
 from tests.loop_quiet import quiet_within
+from tests.merge_hold_helpers import Seen
 from tests.waiting import eventually
 
 SNAPSHOT = "/state/checkouts/unregistered/snapshot-1"
@@ -430,6 +446,81 @@ async def test_a_role_that_drafts_suggestions_is_held_to_the_cap_and_refused_rep
     assert replies[1].text == "Task 3 already covers that."
     assert replies[3].text == "This review has already suggested 2 tasks, the most allowed."
     assert [t.status for t in board(events) if t.batch] == ["draft", "draft"]
+
+
+DRAFTING_MERGE_ROLES = {
+    **ROLES_WITH_LENSES,
+    REVIEWER: ROLES_WITH_LENSES[REVIEWER].model_copy(update={"suggestions": "draft"}),
+}
+HELD_AS_DRAFT = word_finding_held(
+    FindingHold(BUGS_REVIEWER, "c1", "Fix the crash", "", None), "draft"
+)
+
+
+async def drafting_merge(replies: list[Reply]) -> tuple[WorkspaceHost, Seen]:
+    cast = Cast(
+        {
+            "Add A": [ignore_awaited],
+            "as bugs-reviewer": [finds(CRASH), finds()],
+            "as tests-reviewer": [finds(NO_TEST), finds()],
+            "Please fix the crash": [ignore_awaited],
+            "Please add a test": [ignore_awaited],
+        }
+    )
+    merge = merge_files(
+        ("Fix the crash", "F1", "blocking"), ("Add a test", "F2", "normal"), replies=replies
+    )
+    session = held_session(cast, merge, roles=DRAFTING_MERGE_ROLES)
+    seen = Seen(session)
+    await start(session, "Add A.")
+    await eventually(lambda: HELD_AS_DRAFT in seen.notices() and len(replies) == 2)
+    return session, seen
+
+
+def filed_into(tasks: Sequence[TaskState]) -> set[tuple[str, str | None]]:
+    return {(finding.title, finding.task) for state in tasks for finding in state.findings}
+
+
+async def test_a_drafting_merge_passs_blocking_fix_is_a_draft_first_that_holds_merges() -> None:
+    replies: list[Reply] = []
+    session, seen = await drafting_merge(replies)
+    [fix], [later] = titled(session, "Fix the crash"), titled(session, "Add a test")
+    tasks = board_of(session).tasks
+    holds = holds_of(session)
+    seen.close()
+    await session.close()
+
+    assert [r.text for r in replies] == [
+        f"Added as draft task {fix.id} for the user to accept.",
+        f"Added as draft task {later.id} for the user to accept.",
+    ]
+    assert (fix.status, later.status) == ("draft", "draft")
+    assert (tasks[0], tasks[-1]) == (fix, later)
+    assert (fix.batch, later.batch) == ("batch-2", "batch-1")
+    assert filed_into(tasks) == {(CRASH[0], fix.id), (NO_TEST[0], later.id)}
+    assert holds is not None and holds.held
+    assert seen.notices() == [HELD_AS_DRAFT]
+
+
+async def test_an_accepted_draft_fix_of_a_blocking_finding_stays_first_and_pending() -> None:
+    session, seen = await drafting_merge([])
+    [fix] = titled(session, "Fix the crash")
+    await send(session, AcceptTask(task_id=fix.id))
+    await eventually(lambda: accepted_board(seen.events, fix.id) is not None)
+    accepted = accepted_board(seen.events, fix.id)
+    seen.close()
+    await session.close()
+
+    assert accepted is not None
+    assert (accepted[0].id, accepted[0].status) == (fix.id, "pending")
+
+
+def accepted_board(events: list[Event], task_id: str) -> tuple[TaskState, ...] | None:
+    return next((tasks for tasks in boards(events) if _is_accepted(tasks, task_id)), None)
+
+
+def _is_accepted(tasks: Sequence[TaskState], task_id: str) -> bool:
+    return any(state.id == task_id and state.status != "draft" for state in tasks)
 
 
 async def test_without_review_nothing_is_reviewed() -> None:

@@ -206,6 +206,13 @@ class TaskBoard:
         self._insert(len(self._tasks), state)
         return state.id
 
+    def add_suggestion_draft_first(
+        self, task: TaskSpec, batch: str, round: int, origin: TaskOrigin = REVIEW_ORIGIN
+    ) -> str:
+        state = self._new(task, status="draft", origin=origin, batch=batch, round=round)
+        self._insert(0, state)
+        return state.id
+
     def add_suggestion_next(
         self, task: TaskSpec, batch: str, round: int, origin: TaskOrigin = REVIEW_ORIGIN
     ) -> str:

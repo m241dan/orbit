@@ -14,6 +14,7 @@ from orbit.agent.domain.merge_holds import (
     AnyHold,
     BlockingTask,
     FindingFiling,
+    FindingFix,
     FindingHold,
     FixReview,
     Hold,
@@ -193,8 +194,8 @@ class MergeHolds:
     def filing_of(self, filed: BlockingTask) -> FindingFiling:
         return decide_filing(self._holds, filed, self._limit)
 
-    async def hold_finding(self, filed: BlockingTask, task: str, batch: str) -> None:
-        await self._settle(decide_blocking(self._holds, filed, task, batch, self._limit))
+    async def hold_finding(self, filed: BlockingTask, fix: FindingFix) -> None:
+        await self._settle(decide_blocking(self._holds, filed, fix, self._limit))
 
     async def hear_fix_review(self, review: FixReview) -> None:
         await self._settle(decide_fix_review(self._holds, review))

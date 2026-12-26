@@ -4,6 +4,7 @@ from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.merge_holds import (
     BlockingTask,
+    FindingFix,
     FindingHold,
     FixReview,
     word_finding_held,
@@ -52,7 +53,7 @@ class Holds:
 async def held(store: FakeStore | None = None) -> Holds:
     holds = Holds(store)
     await holds.holds.restore()
-    await holds.holds.hold_finding(CRASH, "1", "batch-2")
+    await holds.holds.hold_finding(CRASH, FindingFix("1", "batch-2", "queued"))
     return holds
 
 
@@ -60,7 +61,7 @@ async def test_a_blocking_task_filed_holds_merges_with_its_notice_saved_and_show
     store = FakeStore()
     holds = await held(store)
     assert holds.holds.held and holds.holds.holds == (HELD,)
-    assert holds.notices() == [word_finding_held(HELD)]
+    assert holds.notices() == [word_finding_held(HELD, "queued")]
     assert store.holds == (HELD,)
     assert holds.holds.views == (
         MergeHold(
@@ -86,10 +87,10 @@ async def test_a_blocking_task_filed_again_from_its_fixs_review_is_filed_as_its_
     again = BlockingTask(BUGS_REVIEWER, "c9", "Fix the crash again", "batch-2")
     assert holds.holds.filing_of(again) == "fixed_again"
     assert holds.holds.filing_of(CRASH) == "held"
-    await holds.holds.hold_finding(again, "4", "batch-5")
+    await holds.holds.hold_finding(again, FindingFix("4", "batch-5", "queued"))
     [hold] = holds.holds.checking
     assert (hold.task, hold.batch, hold.fixes) == ("4", "batch-5", 2)
-    assert holds.notices() == [word_finding_held(HELD)]
+    assert holds.notices() == [word_finding_held(HELD, "queued")]
 
 
 async def test_its_fixs_review_by_its_lens_lifts_the_hold_with_its_notice_and_releases() -> None:
@@ -123,7 +124,7 @@ async def test_merges_wait_for_a_sets_hold_and_a_findings_and_a_release_lifts_bo
     await holds.holds.heard(SetResult(STRESS, "c4", "nightly", (STEP, "2 failed")))
     await holds.holds.hear_fix_review(FixReview("batch-2", frozenset({BUGS_REVIEWER})))
     assert holds.holds.held and holds.releases == 1
-    await holds.holds.hold_finding(CRASH, "7", "batch-3")
+    await holds.holds.hold_finding(CRASH, FindingFix("7", "batch-3", "queued"))
     await holds.holds.heard(SetResult(STRESS, "c5", "nightly", None))
     assert holds.holds.held and holds.releases == 1
     await holds.holds.release()

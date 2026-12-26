@@ -6,6 +6,7 @@ from typing import Literal, assert_never
 from pydantic import NonNegativeInt
 
 from orbit.agent.domain.commits import Commit
+from orbit.agent.domain.roles import SuggestionMode
 from orbit.agent.domain.verification import CheckSet, VerificationStep
 from orbit.protocol import MergeHold, TaskState, extract_title
 from orbit.wording import counted, word_undone
@@ -73,6 +74,14 @@ class BlockingTask:
 
 type FindingFiling = Literal["held", "fixed_again", "stepped_in"]
 
+
+@dataclass(frozen=True)
+class FindingFix:
+    task: str
+    batch: str
+    placed: SuggestionMode
+
+
 BLOCKING_REASON = "blocking finding"
 
 
@@ -91,11 +100,21 @@ def word_released(names: Sequence[str], lenses: Sequence[str] = ()) -> str:
     return f"Merges resumed by hand; {word_undone(names, lenses)}."
 
 
-def word_finding_held(hold: FindingHold) -> str:
+def word_finding_held(hold: FindingHold, placed: SuggestionMode) -> str:
     return (
         f"Merges held: a blocking finding from {hold.lens} in {hold.commit[:SHORT_COMMIT]}:"
-        f" {hold.title}. Its fix is queued first."
+        f" {hold.title}. {_word_fix_placed(placed)}"
     )
+
+
+def _word_fix_placed(placed: SuggestionMode) -> str:
+    match placed:
+        case "queued":
+            return "Its fix is queued first."
+        case "draft":
+            return "Its fix waits first as a draft for the user to accept."
+        case _:
+            assert_never(placed)
 
 
 def word_finding_resumed(lens: str) -> str:
@@ -183,12 +202,13 @@ def decide_filing(holds: Sequence[AnyHold], filed: BlockingTask, limit: int) -> 
 
 
 def decide_blocking(
-    holds: Sequence[AnyHold], filed: BlockingTask, task: str, batch: str, limit: int
+    holds: Sequence[AnyHold], filed: BlockingTask, fix: FindingFix, limit: int
 ) -> HoldDecision:
     held = find_refiled_hold(holds, filed)
+    task, batch = fix.task, fix.batch
     if held is None:
         new = FindingHold(filed.lens, filed.commit, filed.title, task, batch)
-        return HoldDecision((*holds, new), (word_finding_held(new),))
+        return HoldDecision((*holds, new), (word_finding_held(new, fix.placed),))
     if held.fixes >= limit:
         note = word_finding_step_in(held.lens, held.fixes)
         return HoldDecision(merge_holds(holds, (replace(held, batch=None),)), (note,))

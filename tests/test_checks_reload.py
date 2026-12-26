@@ -20,7 +20,7 @@ from orbit.agent.domain.checks import (
     word_unchecked,
     word_unreadable,
 )
-from orbit.agent.domain.merge_holds import BlockingTask
+from orbit.agent.domain.merge_holds import BlockingTask, FindingFix
 from orbit.agent.domain.trees import NotTaken
 from orbit.agent.domain.verification import StepProgress, VerificationStep
 from orbit.execution import ignore_change
@@ -353,7 +353,7 @@ async def test_when_git_cannot_tell_the_tasks_span_records_the_error_and_no_chan
 
 
 async def held(lane: Reloading) -> None:
-    await lane.holds.hold_finding(CRASH, "9", "batch-1")
+    await lane.holds.hold_finding(CRASH, FindingFix("9", "batch-1", "queued"))
     await lane.run()
     assert lane.lane.waiting_to_merge == (lane.first, lane.second)
     await lane.release()
