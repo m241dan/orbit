@@ -4,6 +4,7 @@ title: Reading past findings
 description: The read-only list_findings tool, which shows an agent this workspace's past review findings from every session, with counts by kind per planned commit, a page at a time.
 covers:
   - src/orbit/agent/domain/finding_list.py
+  - src/orbit/agent/domain/paging.py
   - src/orbit/agent/application/finding_list.py
 ---
 
@@ -56,5 +57,7 @@ open session only.` A listing failure is reported as any other is.
 The picking, ordering, counting and wording are pure functions in
 `orbit.agent.domain.finding_list`, over the sessions' tasks as `(session id, tasks)` pairs;
 `orbit.agent.application.finding_list` gathers them, with `SessionKeeper.read_saved_records`.
+The paging rules and their wording are `orbit.agent.domain.paging`'s, shared with `list_tasks`,
+and the tool's description gives its page size from `FINDINGS_PER_PAGE`.
 The [Learning from reviews plan](../plans/00104-feature-learning-from-reviews.md) records the
 tool's requirements.

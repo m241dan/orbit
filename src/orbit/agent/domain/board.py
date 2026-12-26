@@ -3,11 +3,19 @@ from datetime import datetime
 from typing import Any, Literal
 
 from orbit.agent.domain.endings import INTERRUPTED, gave_up
+from orbit.agent.domain.paging import (
+    count_pages,
+    cut_page,
+    is_past_end,
+    word_page_footer,
+    word_page_past_end,
+)
 from orbit.agent.domain.records import renumbered
-from orbit.agent.domain.refusals import ArgumentsRefused, Refused
+from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.task_rows import TaskRow, TaskRows
 from orbit.agent.domain.task_times import requeue_times, retime
 from orbit.agent.domain.tool_arguments import read_optional_text, read_text
+from orbit.agent.domain.tools import LIST_TASKS
 from orbit.protocol import (
     ACTIVE_STATUSES,
     BUSY,
@@ -509,14 +517,8 @@ def draft_text(state: TaskState) -> str:
 
 FINISHED: frozenset[TaskStatus] = frozenset({"completed", "unverified"})
 FINISHED_PER_PAGE = 20
-NO_PAGE = "page must be a whole number, 1 or more."
-
-
-def read_page_number(arguments: Mapping[str, Any]) -> int | ArgumentsRefused:
-    page = arguments.get("page", 1)
-    if isinstance(page, int) and not isinstance(page, bool) and page >= 1:
-        return page
-    return ArgumentsRefused(NO_PAGE)
+FINISHED_HEADING = "Finished tasks"
+FINISHED_THINGS = "finished tasks"
 
 
 def read_task_id(arguments: Mapping[str, Any]) -> str:
@@ -543,9 +545,9 @@ def word_task_list_page(tasks: Sequence[TaskState], page: int) -> str:
     if not tasks:
         return "No tasks yet."
     finished = _newest_finished(tasks)
-    pages = -(-len(finished) // FINISHED_PER_PAGE)
-    if page > max(pages, 1):
-        return _word_page_past_end(pages)
+    pages = count_pages(len(finished), FINISHED_PER_PAGE)
+    if is_past_end(page, pages):
+        return word_page_past_end(FINISHED_THINGS, pages)
     lines = "\n".join(word_task_line(state) for state in _list_page_tasks(tasks, finished, page))
     return f"{lines}\n\n{_word_footer(page, pages)}" if pages else lines
 
@@ -557,21 +559,10 @@ def _newest_finished(tasks: Sequence[TaskState]) -> tuple[TaskState, ...]:
 def _list_page_tasks(
     tasks: Sequence[TaskState], finished: Sequence[TaskState], page: int
 ) -> tuple[TaskState, ...]:
-    start = (page - 1) * FINISHED_PER_PAGE
     unfinished = tuple(state for state in tasks if state.status not in FINISHED)
-    return (*(unfinished if page == 1 else ()), *finished[start : start + FINISHED_PER_PAGE])
+    return (*(unfinished if page == 1 else ()), *cut_page(finished, page, FINISHED_PER_PAGE))
 
 
 def _word_footer(page: int, pages: int) -> str:
-    heading = f"Finished tasks: page {page} of {pages}"
-    if page == pages:
-        return f"{heading}."
-    return f"{heading}; list_tasks(page={page + 1}) shows the next {FINISHED_PER_PAGE}."
-
-
-def _word_page_past_end(pages: int) -> str:
-    if pages == 0:
-        return "There are no finished tasks yet."
-    if pages == 1:
-        return "There is only 1 page of finished tasks."
-    return f"There are only {pages} pages of finished tasks."
+    next_call = f"{LIST_TASKS}(page={page + 1})"
+    return word_page_footer(FINISHED_HEADING, page, pages, FINISHED_PER_PAGE, next_call)

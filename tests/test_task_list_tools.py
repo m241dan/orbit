@@ -4,7 +4,8 @@ import pytest
 
 from orbit.agent.application.ports import Reply
 from orbit.agent.application.task_list import build_task_list_tools
-from orbit.agent.domain.board import NO_PAGE, TaskBoard
+from orbit.agent.domain.board import TaskBoard
+from orbit.agent.domain.paging import NO_PAGE
 from orbit.protocol import (
     PLANNER,
     Event,

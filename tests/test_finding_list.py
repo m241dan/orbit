@@ -4,7 +4,6 @@ from typing import Any
 
 import pytest
 
-from orbit.agent.domain.board import NO_PAGE
 from orbit.agent.domain.finding_list import (
     FindingQuery,
     SessionReach,
@@ -12,6 +11,7 @@ from orbit.agent.domain.finding_list import (
     read_finding_query,
     word_finding_page,
 )
+from orbit.agent.domain.paging import NO_PAGE
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.reviews import FINDING_KINDS_IN_WORDS
 from orbit.protocol import (

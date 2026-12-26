@@ -24,6 +24,7 @@ from orbit.agent.application.ports import (
     ToolLister,
     ToolListing,
 )
+from orbit.agent.domain.board import FINISHED_PER_PAGE
 from orbit.agent.domain.egress import (
     MCP_LOOPBACK,
     MCP_PATH,
@@ -31,6 +32,7 @@ from orbit.agent.domain.egress import (
     build_http_url,
     is_mcp_loopback,
 )
+from orbit.agent.domain.finding_list import FINDINGS_PER_PAGE
 from orbit.agent.domain.mcp_proxy import ProxiedTool, is_proxied
 from orbit.agent.domain.reviews import FINDING_KINDS_IN_WORDS
 from orbit.agent.domain.tools import (
@@ -656,18 +658,20 @@ async def _read_report(request: Request) -> bytes | None:
 
 
 LIST_FINDINGS_DESCRIPTION = (
-    "This workspace's past review findings, from every session, 20 a page, newest first, after"
-    " the counts by kind and per planned commit. kind (one of"
-    f" {FINDING_KINDS_IN_WORDS}) lists only that kind; since=<commit> keeps only reviews started"
-    " after the task that landed as it; page=N for older findings."
+    "This workspace's past review findings, from every session,"
+    f" {FINDINGS_PER_PAGE} a page, newest first, after the counts by kind and per planned"
+    f" commit. kind (one of {FINDING_KINDS_IN_WORDS}) lists only that kind; since=<commit>"
+    " keeps only reviews started after the task that landed as it; page=N for older findings."
+)
+LIST_TASKS_DESCRIPTION = (
+    f"The session's task list: unfinished tasks, then the {FINISHED_PER_PAGE} most recently"
+    " finished;\npage=N for earlier finished tasks."
 )
 
 
 def _add_task_list_tools(server: MCPServer, call: ToolCall) -> None:
-    @server.tool(structured_output=False)
+    @server.tool(structured_output=False, description=LIST_TASKS_DESCRIPTION)
     async def list_tasks(ctx: Context, page: int = 1) -> str:
-        """The session's task list: unfinished tasks, then the 20 most recently finished;
-        page=N for earlier finished tasks."""
         return await call(ctx, LIST_TASKS, {"page": page})
 
     @server.tool(structured_output=False)

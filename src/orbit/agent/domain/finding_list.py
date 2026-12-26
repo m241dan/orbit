@@ -5,7 +5,14 @@ from datetime import datetime
 from textwrap import indent
 from typing import Any, Literal
 
-from orbit.agent.domain.board import read_page_number
+from orbit.agent.domain.paging import (
+    count_pages,
+    cut_page,
+    is_past_end,
+    read_page_number,
+    word_page_footer,
+    word_page_past_end,
+)
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.reviews import refuse_kind
 from orbit.agent.domain.tool_arguments import read_optional_text
@@ -14,6 +21,7 @@ from orbit.protocol import FINDING_KINDS, PLANNER_ORIGIN, FindingKind, FindingSt
 from orbit.wording import CUT_MARK, keep_head, shorten_commit
 
 FINDINGS_PER_PAGE = 20
+FINDINGS_HEADING = "Findings"
 MAX_FILED_PROMPT_CHARACTERS = 1000
 FILED_PROMPT_INDENT = "    "
 NO_COMMIT = "—"
@@ -201,9 +209,9 @@ def word_finding_page(
         return cutoff
     window = pick_findings(sessions, cutoff)
     entries = tuple(entry for entry in window if _is_of_kind(entry, query.kind))
-    pages = -(-len(entries) // FINDINGS_PER_PAGE)
-    if query.page > max(pages, 1):
-        return _word_page_past_end(pages, query.kind)
+    pages = count_pages(len(entries), FINDINGS_PER_PAGE)
+    if is_past_end(query.page, pages):
+        return word_page_past_end(_word_findings(query.kind), pages)
     counts = word_counts(count_kinds(window, count_planned_commits(sessions, cutoff)))
     return f"{_word_heading(counts, reach)}\n\n{_word_entries(entries, query, pages)}"
 
@@ -219,8 +227,7 @@ def _word_heading(counts: str, reach: SessionReach) -> str:
 def _word_entries(entries: Sequence[FindingEntry], query: FindingQuery, pages: int) -> str:
     if not entries:
         return f"No {_word_findings(query.kind)} yet."
-    start = (query.page - 1) * FINDINGS_PER_PAGE
-    shown = entries[start : start + FINDINGS_PER_PAGE]
+    shown = cut_page(entries, query.page, FINDINGS_PER_PAGE)
     lines = "\n".join(word_finding_entry(entry) for entry in shown)
     return f"{lines}\n\n{_word_footer(query, pages)}"
 
@@ -230,21 +237,11 @@ def _word_findings(kind: FindingKind | None) -> str:
 
 
 def _word_footer(query: FindingQuery, pages: int) -> str:
-    heading = f"Findings: page {query.page} of {pages}"
-    if query.page == pages:
-        return f"{heading}."
-    return f"{heading}; {_word_next_call(query)} shows the next {FINDINGS_PER_PAGE}."
+    next_call = _word_next_call(query)
+    return word_page_footer(FINDINGS_HEADING, query.page, pages, FINDINGS_PER_PAGE, next_call)
 
 
 def _word_next_call(query: FindingQuery) -> str:
     named = (("kind", query.kind), ("since", query.since))
     given = (f'{name}="{value}"' for name, value in named if value is not None)
     return f"{LIST_FINDINGS}({', '.join((*given, f'page={query.page + 1}'))})"
-
-
-def _word_page_past_end(pages: int, kind: FindingKind | None) -> str:
-    if pages == 0:
-        return f"There are no {_word_findings(kind)} yet."
-    if pages == 1:
-        return f"There is only 1 page of {_word_findings(kind)}."
-    return f"There are only {pages} pages of {_word_findings(kind)}."

@@ -4,11 +4,11 @@ from orbit.agent.application.desk import refuse_arguments
 from orbit.agent.application.ports import Reply, Tool
 from orbit.agent.domain.board import (
     TaskBoard,
-    read_page_number,
     read_task_id,
     word_task,
     word_task_list_page,
 )
+from orbit.agent.domain.paging import read_page_number
 from orbit.agent.domain.refusals import ArgumentsRefused, Refused
 from orbit.agent.domain.tools import LIST_TASKS, READ_TASK
 

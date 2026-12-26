@@ -14,7 +14,9 @@ from mcp.client.streamable_http import streamable_http_client
 from mcp.types import CallToolRequest, CallToolRequestParams, CallToolResult
 
 from orbit.agent.application.ports import HostFailed, Reply, ToolListing
+from orbit.agent.domain.board import FINISHED_PER_PAGE
 from orbit.agent.domain.egress import parse_upstream
+from orbit.agent.domain.finding_list import FINDINGS_PER_PAGE
 from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.mcp_proxy import ProxiedTool, UpstreamTool
 from orbit.agent.domain.reviews import FINDING_KINDS_IN_WORDS
@@ -184,6 +186,11 @@ async def test_the_task_list_tools_say_what_they_read_and_list_page_one_by_defau
     )
     assert tools["read_task"].input_schema["required"] == ["task_id"]
     assert handler.calls == [("tok-1", "list_tasks", {"page": 1})]
+
+
+def test_the_list_descriptions_give_their_page_sizes_from_the_paging_constants() -> None:
+    assert f" {FINISHED_PER_PAGE} most recently finished" in mcp_host.LIST_TASKS_DESCRIPTION
+    assert f" {FINDINGS_PER_PAGE} a page," in mcp_host.LIST_FINDINGS_DESCRIPTION
 
 
 async def test_list_findings_names_the_kinds_and_reads_every_kind_from_page_one_by_default() -> (

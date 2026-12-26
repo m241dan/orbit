@@ -5,6 +5,7 @@ description: The read-only list_tasks and read_task tools, which show an agent i
 covers:
   - src/orbit/agent/application/task_list.py
   - src/orbit/agent/domain/board.py
+  - src/orbit/agent/domain/paging.py
   - src/orbit/agent/domain/tools.py
   - src/orbit/agent/external/mcp_host.py
 ---
@@ -39,7 +40,9 @@ included, is unfinished.
 An empty list gives `No tasks yet.`, and a page past the last says how many there are (`There are
 only 3 pages of finished tasks.`, `There is only 1 page of finished tasks.`, `There are no
 finished tasks yet.`). A page below 1 or that isn't a whole number is refused (`page must be a
-whole number, 1 or more.`).
+whole number, 1 or more.`). The page number, page count, slice, footer and past-the-end wording
+come from `orbit.agent.domain.paging`, which `list_findings` pages with too; the footer's call is
+built from `LIST_TASKS`, and the tool's description from `FINISHED_PER_PAGE`.
 
 ## read_task
 

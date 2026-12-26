@@ -1,13 +1,9 @@
 import pytest
 
-from orbit.agent.domain.board import (
-    NO_PAGE,
-    read_page_number,
-    word_task,
-    word_task_line,
-    word_task_list_page,
-)
+from orbit.agent.domain.board import word_task, word_task_line, word_task_list_page
+from orbit.agent.domain.paging import NO_PAGE, read_page_number
 from orbit.agent.domain.refusals import ArgumentsRefused
+from orbit.agent.domain.tools import LIST_TASKS
 from orbit.protocol import PLANNER_ORIGIN, REVIEWER, TaskSpec, TaskState, TaskStatus
 
 
@@ -87,6 +83,11 @@ def test_a_later_page_lists_only_its_slice_of_finished_tasks_newest_first() -> N
     page = word_task_list_page(board_of_47(), 2)
     assert ids(page) == [str(n) for n in range(25, 5, -1)]
     assert page.endswith("\n\nFinished tasks: page 2 of 3; list_tasks(page=3) shows the next 20.")
+
+
+def test_the_footers_next_call_is_the_list_tasks_tool() -> None:
+    page = word_task_list_page(board_of_47(), 1)
+    assert page.endswith(f"; {LIST_TASKS}(page=2) shows the next 20.")
 
 
 def test_the_last_page_lists_the_oldest_finished_without_a_next_clause() -> None:
