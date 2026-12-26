@@ -60,7 +60,9 @@ what the code does (see [Knowledge reviews](../reviews/knowledge-reviews.md)).
 The `prover` reproduces one finding of a review with a lint rule or a failing test, alone, in a
 throwaway writable `copy` of the project at the reviewed commit, in the `review` lane, unverified
 and never merged, for at most 30 minutes; when it can't, it ends its task with `cannot_prove`
-(see [Provers](../reviews/provers.md)). Nothing queues it yet.
+(see [Provers](../reviews/provers.md)). The shipped `prove` trigger queues one for each finding
+chosen to prove, for a commit's or a batch's review, before its merge pass, in a project with task
+checks (see [When provers are queued](../reviews/provers.md#when-provers-are-queued)).
 
 The `lessons-writer` reads what the reviewers found since its last run, with `list_findings`,
 and drafts changes to the project's `lessons` skill as `suggest_task` suggestions. It works in the
