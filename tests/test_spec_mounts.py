@@ -7,6 +7,7 @@ import pytest
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.ports import ContainerPlace, Merge
 from orbit.agent.application.workspace_host import WorkspaceHost
+from orbit.agent.domain.config import load_config
 from orbit.agent.domain.containers import BindMount, ContainerSpec
 from orbit.agent.domain.merge_holds import Hold
 from orbit.agent.domain.mounts import THROWAWAY_COPY_ROLES, SpecMount, find_spec_binds
@@ -19,6 +20,7 @@ from orbit.protocol import (
     AGENT_FAILED,
     CODER,
     PLANNER,
+    REVIEWER,
     ActivateSession,
     ErrorOccurred,
     Event,
@@ -41,8 +43,10 @@ from tests.agent_fakes import (
     greeted,
     send,
     session_for,
+    settle,
     sole,
     start,
+    suggests,
     until_idle,
 )
 from tests.habitat_fakes import FakeBuildRuntime, FakeCheckouts, FakeSpecCopies, PlacedSteps
@@ -338,3 +342,83 @@ async def test_a_conversational_turn_whose_copy_cant_be_written_fails_and_the_ne
     assert sole(events, TurnFinished).reason == "error"
     [spec] = conversing.specs()
     assert len(find_spec_binds(spec.binds)) == 1
+
+
+AUDITOR = "auditor"
+
+
+def specs_of(runtime: FakeBuildRuntime, role: str) -> list[ContainerSpec]:
+    return [spec for _, spec in runtime.started if spec.labels.get(ROLE_LABEL) == role]
+
+
+def assert_copy_over_checkout_spec(spec: ContainerSpec) -> BindMount:
+    [copy] = find_spec_binds(spec.binds)
+    checkout, folder = posixpath.split(copy.target)
+    assert BindMount(checkout, checkout, "writable") in spec.binds
+    assert (folder, copy.mode) == ("spec", "read-only")
+    return copy
+
+
+async def run_in_own_lane() -> tuple[ContainerSpec, list[tuple[str, SpecMount]]]:
+    auditing = ROLES[CODER].model_copy(
+        update={"verify": False, "lane": "audits", "workspace": "copy"}
+    )
+    store = store_with(
+        saved(SESSION, TaskState(id="5", task=TaskSpec(prompt="Audit it.", role=AUDITOR)))
+    )
+    await store.save_proof(PROOF)
+    fix = Fix(PlacedSteps())
+    session, _, _ = session_for(
+        completes,
+        roles={**ROLES, AUDITOR: auditing},
+        tree=fix.tree,
+        habitat_runtime=fix.runtime,
+        habitat_checkouts=HabitatCheckouts(fix.checkouts, LOCAL_MIRROR),
+        store=store,
+    )
+    await opened(session, ActivateSession(session=SESSION))
+    await send(session, RunTasks())
+    await eventually(lambda: board_of(session).get("5").status == "completed")
+    written = list(fix.copies(session).written)
+    await session.close()
+    [spec] = specs_of(fix.runtime, AUDITOR)
+    return spec, written
+
+
+async def test_a_copy_role_in_its_own_lane_carrying_a_proof_mounts_orbits_copy_holding_it() -> None:
+    spec, written = await run_in_own_lane()
+
+    copy = assert_copy_over_checkout_spec(spec)
+    assert written == [(copy.source, SpecMount("spec", PROOF.files))]
+
+
+COPYING_REVIEWER = load_config({"roles": {REVIEWER: {"workspace": "copy"}}}, ROLES).roles
+REVIEWED = "c1"
+
+
+async def test_a_copy_reviewer_of_a_commit_tracking_a_spec_folder_mounts_orbits_copy() -> None:
+    fix = Fix(PlacedSteps())
+    fix.tree.files[REVIEWED, MARKER] = "[bug-regression]\n"
+    session, _, _ = session_for(
+        claims_done,
+        reviewers=(suggests(),),
+        review=True,
+        roles=COPYING_REVIEWER,
+        tree=fix.tree,
+        verification=checking((LINT,), fix.steps),
+        habitat_runtime=fix.runtime,
+        habitat_checkouts=HabitatCheckouts(fix.checkouts, LOCAL_MIRROR),
+    )
+    fix.tree.tracked[REVIEWED] = [*fix.tree.tracked[fix.tree.base], MARKER]
+    await start(session)
+    await settle(session)
+    written = list(fix.copies(session).written)
+    await session.close()
+
+    [spec] = specs_of(fix.runtime, REVIEWER)
+    copy = assert_copy_over_checkout_spec(spec)
+    assert written == [(copy.source, SpecMount("spec", {}, find_reviewed_spec(fix.tree)))]
+
+
+def find_reviewed_spec(tree: FakeTree) -> tuple[TrackedFile, ...]:
+    return (TrackedFile(MARKER, "file", tree.files[REVIEWED, MARKER].encode()),)
