@@ -8,12 +8,14 @@ from pathlib import Path
 
 from orbit.agent.application.ports import StoredUpload, Upload, UploadFailed
 from orbit.agent.domain.uploads import UPLOADS_DIR, UPLOADS_EXCLUDE, name_pdf_text, name_upload
-from orbit.agent.external.git_excludes import ExcludeFailed, add_excludes
+from orbit.agent.external.checkout_tree import add_excludes
+from orbit.agent.external.confined_files import NotOwnFile
 from orbit.agent.external.repository import find_git_common_dir
 from orbit.agent.external.whole_files import create_whole_bytes
 from orbit.wording import word_error, word_os_error
 
 EXCLUDE_COMMENT = "# Files sent to orbit's planner:"
+INFO_EXCLUDE = Path("info") / "exclude"
 
 Write = Callable[[Path, bytes], None]
 """Create a file whole, only if there's none there yet. Raises :class:`FileExistsError` if
@@ -30,8 +32,8 @@ class FileUploads:
 
     async def store(self, uploads: Sequence[Upload], day: date) -> tuple[StoredUpload, ...]:
         common = await find_git_common_dir(self._root)
-        exclude = None if common is None else Path(common) / "info" / "exclude"
-        return await asyncio.to_thread(self._store, uploads, day, exclude)
+        git_dir = None if common is None else Path(common)
+        return await asyncio.to_thread(self._store, uploads, day, git_dir)
 
     async def remove(self, stored: Sequence[StoredUpload]) -> None:
         await asyncio.to_thread(self._remove, stored)
@@ -49,24 +51,24 @@ class FileUploads:
             ) from error
 
     def _store(
-        self, uploads: Sequence[Upload], day: date, exclude: Path | None
+        self, uploads: Sequence[Upload], day: date, git_dir: Path | None
     ) -> tuple[StoredUpload, ...]:
         directory = Path(self._root) / UPLOADS_DIR
         try:
             _check_confined(Path(self._root))
-            if exclude is not None:
-                add_excludes(exclude, EXCLUDE_COMMENT, [UPLOADS_EXCLUDE])
+            if git_dir is not None:
+                _exclude_uploads(git_dir)
             directory.mkdir(parents=True, exist_ok=True)
             taken = set(os.listdir(directory))
-        except (OSError, ExcludeFailed) as error:
-            raise UploadFailed(_word_unstorable(directory, error)) from error
+        except (OSError, UnicodeDecodeError) as error:
+            raise UploadFailed(_word_unstorable(directory, word_error(error))) from error
         written: list[Path] = []
         try:
             return tuple(self._store_one(directory, each, day, taken, written) for each in uploads)
         except OSError as error:
             for path in written:
                 path.unlink(missing_ok=True)
-            raise UploadFailed(_word_unstorable(directory, error)) from error
+            raise UploadFailed(_word_unstorable(directory, word_os_error(error))) from error
 
     def _store_one(
         self, directory: Path, upload: Upload, day: date, taken: set[str], written: list[Path]
@@ -96,8 +98,18 @@ def _name_files(name: str, upload: Upload) -> list[tuple[str, bytes]]:
     return [(name, upload.data), *text]
 
 
-def _word_unstorable(directory: Path, error: OSError | ExcludeFailed) -> str:
-    return f"Couldn't store the attachments in {directory}: {word_error(error)}"
+def _word_unstorable(directory: Path, reason: str) -> str:
+    return f"Couldn't store the attachments in {directory}: {reason}"
+
+
+def _exclude_uploads(git_dir: Path) -> None:
+    try:
+        add_excludes(git_dir, INFO_EXCLUDE, EXCLUDE_COMMENT, [UPLOADS_EXCLUDE])
+    except NotOwnFile as error:
+        raise NotADirectoryError(
+            f"{git_dir / INFO_EXCLUDE} or a directory above it "
+            "is a symlink or isn't what it should be"
+        ) from error
 
 
 async def make_uploads(root: str) -> str | None:

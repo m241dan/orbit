@@ -12,6 +12,7 @@ from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.coder_tree import word_not_own_file
 from orbit.agent.external.checkout_tree import (
     CheckoutCoderTree,
+    add_excludes,
     drop_ignores_in,
     ignore_in,
     read_stamp,
@@ -1178,6 +1179,15 @@ def test_an_exclude_file_that_cant_be_decoded_raises_a_tree_failure(tmp_path: Pa
     (tmp_path / ".git" / "info" / "exclude").write_bytes(b"\xff")
     with pytest.raises(TreeFailed, match="Couldn't ignore files"):
         ignore_in(tmp_path, ["build/"])
+
+
+def test_excludes_go_under_the_given_header_in_the_file_under_the_given_root(
+    tmp_path: Path,
+) -> None:
+    add_excludes(tmp_path, Path("info") / "exclude", "# Mine:", ["b/", "a/"])
+    add_excludes(tmp_path, Path("info") / "exclude", "# Mine:", ["a/"])
+
+    assert (tmp_path / "info" / "exclude").read_text() == "# Mine:\na/\nb/\n"
 
 
 def test_unignoring_removes_orbits_line_and_keeps_the_rest(tmp_path: Path) -> None:

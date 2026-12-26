@@ -12,8 +12,8 @@ def add_exclude_lines(
 
 
 def add_exclude_text(text: str | None, header: str, paths: Collection[str]) -> str | None:
-    updated = add_exclude_lines(text.splitlines() if text is not None else [], header, paths)
-    return None if updated is None else "\n".join(updated) + "\n"
+    updated = add_exclude_lines(_split_lines(text), header, paths)
+    return None if updated is None else _join_lines(updated)
 
 
 def remove_exclude_lines(
@@ -31,5 +31,13 @@ def remove_exclude_lines(
 
 
 def remove_exclude_text(text: str | None, header: str, paths: Collection[str]) -> str | None:
-    updated = remove_exclude_lines(text.splitlines() if text is not None else [], header, paths)
-    return None if updated is None else "".join(f"{line}\n" for line in updated)
+    updated = remove_exclude_lines(_split_lines(text), header, paths)
+    return None if updated is None else _join_lines(updated)
+
+
+def _split_lines(text: str | None) -> list[str]:
+    return [] if text is None else text.splitlines()
+
+
+def _join_lines(lines: Sequence[str]) -> str:
+    return "".join(f"{line}\n" for line in lines)

@@ -1167,7 +1167,6 @@ def _formats_raw(node: ast.AST, name: str) -> bool:
 RAW_OS_ERRORS_NAMING_THEIR_PATH = frozenset(
     {
         ("agent/external/config_file.py", "raise ChecksUnreadable(str(exc)) from exc"),
-        ("agent/external/git_excludes.py", "raise ExcludeFailed(str(error)) from error"),
     }
 )
 

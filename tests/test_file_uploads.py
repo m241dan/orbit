@@ -14,7 +14,7 @@ from orbit.agent.external.file_uploads import (
     make_uploads,
 )
 from orbit.agent.external.whole_files import create_whole_bytes
-from tests.git_repo import init_repo
+from tests.git_repo import git, init_repo
 from tests.os_errors import DENIED, deny
 
 DAY = date(2026, 12, 10)
@@ -128,6 +128,63 @@ async def test_an_exclude_file_that_cant_be_read_fails_the_store(tmp_path: Path)
     with pytest.raises(UploadFailed, match=r"Couldn't store the attachments in .*uploads: .*utf-8"):
         await FileUploads(str(root)).store([SPEC], DAY)
     assert not uploads_dir(root).exists()
+
+
+async def test_a_second_store_leaves_the_exclude_file_byte_for_byte_unchanged(
+    tmp_path: Path,
+) -> None:
+    root = init_repo(tmp_path / "repo")
+    exclude = root / ".git" / "info" / "exclude"
+    uploads = FileUploads(str(root))
+    await uploads.store([SPEC], DAY)
+    first = exclude.read_bytes()
+    await uploads.store([SPEC], DAY)
+    assert exclude.read_bytes() == first
+    assert first.decode().splitlines().count(".orbit/uploads/") == 1
+
+
+async def test_a_symlinked_exclude_file_fails_the_store_leaving_its_target_alone(
+    tmp_path: Path,
+) -> None:
+    root = init_repo(tmp_path / "repo")
+    target = tmp_path / "outside"
+    target.write_text("mine\n")
+    exclude = root / ".git" / "info" / "exclude"
+    exclude.unlink()
+    exclude.symlink_to(target)
+    with pytest.raises(
+        UploadFailed, match=r"Couldn't store the attachments in .*uploads: .*exclude.*symlink"
+    ):
+        await FileUploads(str(root)).store([SPEC], DAY)
+    assert target.read_text() == "mine\n"
+    assert not uploads_dir(root).exists()
+
+
+async def test_a_symlinked_info_directory_fails_the_store_leaving_its_target_alone(
+    tmp_path: Path,
+) -> None:
+    root = init_repo(tmp_path / "repo")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "exclude").write_text("mine\n")
+    info = root / ".git" / "info"
+    (info / "exclude").unlink()
+    info.rmdir()
+    info.symlink_to(outside, target_is_directory=True)
+    with pytest.raises(UploadFailed, match="symlink"):
+        await FileUploads(str(root)).store([SPEC], DAY)
+    assert (outside / "exclude").read_text() == "mine\n"
+    assert not uploads_dir(root).exists()
+
+
+async def test_a_worktrees_store_excludes_the_uploads_in_its_shared_git_directory(
+    repo: Path, tmp_path: Path
+) -> None:
+    linked = tmp_path / "linked"
+    git(repo, "worktree", "add", "--quiet", "--detach", str(linked))
+    await FileUploads(str(linked)).store([SPEC], DAY)
+    exclude = (repo / ".git" / "info" / "exclude").read_text()
+    assert exclude.splitlines()[-2:] == [EXCLUDE_COMMENT, ".orbit/uploads/"]
 
 
 async def test_outside_a_repository_nothing_is_excluded(tmp_path: Path) -> None:

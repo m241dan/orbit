@@ -312,7 +312,16 @@ def ignore_in(tree: Path, paths: Collection[str]) -> None:
     with confine_checkout_errors(
         tree, EXCLUDE, lambda reason: f"Couldn't ignore files in {tree / EXCLUDE}: {reason}"
     ):
-        update_confined(tree, EXCLUDE, partial(add_exclude_text, header=IGNORE_HEADER, paths=paths))
+        add_excludes(tree, EXCLUDE, IGNORE_HEADER, paths)
+
+
+def add_excludes(root: Path, relative: Path, header: str, paths: Collection[str]) -> None:
+    """Add ``paths`` under ``header`` to the exclude file ``relative`` under ``root``, once each,
+    making it and its directories if they're missing and leaving it untouched when it holds them
+    all. Raises :class:`NotOwnFile` when it, or a directory between it and ``root``, is a symlink
+    or isn't what it should be, and :class:`OSError` or :class:`UnicodeDecodeError` when it can't
+    be read or written."""
+    update_confined(root, relative, partial(add_exclude_text, header=header, paths=paths))
 
 
 def drop_ignores_in(tree: Path, paths: Collection[str]) -> None:

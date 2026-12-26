@@ -6,7 +6,6 @@ covers:
   - src/orbit/agent/external/git_tree.py
   - src/orbit/agent/external/checkout_tree.py
   - src/orbit/agent/external/worktree_locks.py
-  - src/orbit/agent/external/git_excludes.py
   - src/orbit/agent/domain/exclude_lines.py
   - src/orbit/agent/domain/coder_tree.py
   - src/orbit/agent/application/role_workspace.py

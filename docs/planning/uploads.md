@@ -6,7 +6,7 @@ covers:
   - src/orbit/agent/application/message_files.py
   - src/orbit/agent/domain/uploads.py
   - src/orbit/agent/external/file_uploads.py
-  - src/orbit/agent/external/git_excludes.py
+  - src/orbit/agent/external/checkout_tree.py
   - src/orbit/agent/domain/exclude_lines.py
   - src/orbit/agent/external/pypdf_reader.py
 ---
@@ -39,8 +39,11 @@ move on). A file that fails to store removes only those its own message created,
 is refused, `internal`.
 
 In a git repository, the first store adds `.orbit/uploads/` to the repository's
-`.git/info/exclude`, under the comment `# Files sent to orbit's planner:`, once; the user's
-`.gitignore` is left alone. Nothing is committed, so coders' worktrees never see an upload.
+`.git/info/exclude` (in its shared git directory, for a linked worktree), under the comment
+`# Files sent to orbit's planner:`, once, and a later store leaves the file as it is; the user's
+`.gitignore` is left alone. It's written as the coder's checkout writes its own exclude file,
+through `checkout_tree`'s `add_excludes`, never following a symlink: an `info` or `exclude` that
+is one fails the store with `UploadFailed`, leaving what it points to alone. Nothing is committed, so coders' worktrees never see an upload.
 Uploads stay until removed by hand, or until their workspace is purged: removing it with `purge`
 or forgetting it with `orbit db forget` deletes `.orbit/uploads/` with what it holds (and nothing
 else of `.orbit/`) before its records, counted in what the purge deleted, as its fallback files
