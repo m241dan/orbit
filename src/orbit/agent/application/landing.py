@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from orbit.agent.application.ports import CoderTree, Merge, SetAside
 from orbit.agent.application.verifier import (
-    NO_CLAIM,
+    NO_CONTEXT,
     Claim,
     Failure,
     StepContext,
@@ -21,6 +21,7 @@ from orbit.agent.domain.habitats import (
     read_configured_dockerfile,
 )
 from orbit.agent.domain.merge_holds import stacked_commits
+from orbit.agent.domain.proofs import StoredProof
 from orbit.agent.domain.step_images import add_step_binds
 from orbit.agent.domain.trees import NotTaken
 from orbit.agent.domain.verification import Killed
@@ -35,9 +36,18 @@ PublishMerge = Callable[[TaskMerged], Awaitable[None]]
 RefuseChanges = Callable[[LandingChange], str | None]
 """Why a landing that made the change given is refused; none if it may merge."""
 
-EnterCheckBinds = Callable[[str], AbstractAsyncContextManager[tuple[BindMount, ...]]]
-"""The binds a recheck of the work in the checkout given adds to its steps, held while it runs.
-Raises :class:`TreeFailed` when they can't be made."""
+
+@dataclass(frozen=True)
+class RecheckHold:
+    """The ``binds`` a recheck adds to its steps, and the ``proofs`` it runs before them."""
+
+    binds: tuple[BindMount, ...]
+    proofs: tuple[StoredProof, ...]
+
+
+EnterCheckBinds = Callable[[str], AbstractAsyncContextManager[RecheckHold]]
+"""What a recheck of the work in the checkout given holds while it runs. Raises
+:class:`TreeFailed` when its binds can't be made."""
 
 
 @dataclass(frozen=True)
@@ -76,8 +86,9 @@ class _Stack:
 class Lander:
     """:attr:`merged` is set even when the landing is cancelled after the merge, and each piece of
     work that merges is published as merged, those stacked first, in order. Work whose changes
-    ``refuse`` refuses doesn't merge, and is set aside. A recheck after a rebase runs its steps
-    with the binds ``enter_binds`` makes for it added to the image the habitat stands at."""
+    ``refuse`` refuses doesn't merge, and is set aside. A recheck after a rebase runs the proofs
+    ``enter_binds`` gives it, then its steps, with the binds it makes for it added to the image the
+    habitat stands at."""
 
     def __init__(
         self,
@@ -261,12 +272,13 @@ class Lander:
         verifier = self._verifier
         if verifier is None:
             return None
-        async with self._enter_binds(root) as binds:
-            claim = (
-                Claim(StepContext(image=add_step_binds(verifier.images.choose_image(), binds)))
-                if binds
-                else NO_CLAIM
+        async with self._enter_binds(root) as hold:
+            context = (
+                StepContext(image=add_step_binds(verifier.images.choose_image(), hold.binds))
+                if hold.binds
+                else NO_CONTEXT
             )
+            claim = Claim(context, proofs=hold.proofs)
             return convert_missing(await verifier.check(task_id, NotTaken(), root, claim))
 
 

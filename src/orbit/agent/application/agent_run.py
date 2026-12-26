@@ -504,12 +504,14 @@ class AgentRun:
     ) -> Failure | Killed | MissingTool | None:
         if self._verifier is None or not self.role.verify:
             return None
+        proofs = await self._desk.carried_proofs(self._task_id)
+        context = StepContext(request, self._image)
         async with self._step_lock:
             return await self._verifier.check(
                 self._task_id,
                 before,
                 self._root,
-                Claim(StepContext(request, self._image), reuse),
+                Claim(context, reuse, proofs, self._desk.agents.spec_folder),
                 self._fixing,
             )
 
@@ -531,7 +533,9 @@ class AgentRun:
                 return await self._ask_fix(failure)
 
     async def _ask_fix(self, failure: Failure) -> str:
-        reply = self._work.failed(*failure, can_check=self.role.runs_checks)
+        step, output = failure
+        can_check = self.role.runs_checks and step in self._visible_steps()
+        reply = self._work.failed(step, output, can_check=can_check)
         self._failure = failure
         if self._work.phase == "working":
             assert self._verifier is not None

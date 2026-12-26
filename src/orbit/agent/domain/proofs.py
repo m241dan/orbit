@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
+from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import TaskState
 
 ProofKind = Literal["test", "rule"]
@@ -106,3 +107,16 @@ def _word_carried_proof(proof: Proof) -> str:
         f"- {proof.finding} ({proof.kind}): {', '.join(proof.files)},"
         f" run with {' '.join(proof.command)}{flagging}"
     )
+
+
+def build_proof_steps(proofs: Sequence[StoredProof]) -> tuple[VerificationStep, ...]:
+    """A step per proof of ``proofs``, once each, running its command as stored: a rule's runs
+    over the whole project."""
+    unique = {stored.id: stored.proof for stored in proofs}
+    return tuple(
+        VerificationStep(name_proof_step(proof), proof.command) for proof in unique.values()
+    )
+
+
+def name_proof_step(proof: Proof) -> str:
+    return f"Proof {proof.finding} of {proof.review}"

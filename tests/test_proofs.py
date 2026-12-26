@@ -6,12 +6,16 @@ import pytest
 from orbit.agent.domain.proofs import (
     Proof,
     ProofKind,
+    StoredProof,
+    build_proof_steps,
     find_carrying_tasks,
     find_kind_folder,
     find_spec_candidates,
     find_spec_folder,
+    name_proof_step,
     word_carried_proofs,
 )
+from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import TaskSpec, TaskState
 
 TEST_PROOF = Proof(
@@ -123,4 +127,27 @@ def test_carried_proofs_are_worded_with_their_files_and_command_and_a_rules_plac
         " run with uv run pytest spec/bug-regression/test_parse.py\n"
         "- F2 (rule): spec/lint/no_eval.yml, spec/lint/bad.py,"
         " run with semgrep --config spec/lint/no_eval.yml, flagging src/app.py"
+    )
+
+
+def test_each_proof_becomes_a_step_named_for_its_finding_and_review_running_its_command() -> None:
+    steps = build_proof_steps((StoredProof(1, TEST_PROOF), StoredProof(2, RULE_PROOF)))
+
+    assert steps == (
+        VerificationStep("Proof F1 of batch-1", TEST_PROOF.command),
+        VerificationStep("Proof F2 of batch-1", RULE_PROOF.command),
+    )
+
+
+def test_a_rules_step_runs_its_command_over_the_whole_project() -> None:
+    [step] = build_proof_steps((StoredProof(2, RULE_PROOF),))
+
+    assert step.command == ("semgrep", "--config", "spec/lint/no_eval.yml")
+
+
+def test_a_proof_carried_twice_runs_once() -> None:
+    stored = StoredProof(1, TEST_PROOF)
+
+    assert build_proof_steps((stored, stored)) == (
+        VerificationStep(name_proof_step(TEST_PROOF), TEST_PROOF.command),
     )

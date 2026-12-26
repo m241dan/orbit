@@ -139,11 +139,14 @@ ReuseReason = Literal[
     "tree_changed",
     "out_of_order",
     "narrowed",
+    "proofs",
 ]
 
 SCAN_FAILED = "the process scan failed"
 
 COMPLETION_WAIT = timedelta(seconds=5)
+
+PROOFS_FRESH = "Every check runs fresh: this task carries proofs."
 
 
 @dataclass(frozen=True)
@@ -164,6 +167,8 @@ class ReuseOutcome:
 
 
 def word_reuse(outcome: ReuseOutcome) -> str:
+    if outcome.stop is not None and outcome.stop.reason == "proofs":
+        return PROOFS_FRESH
     reused = f"Reused {outcome.reused} of {counted(outcome.picked, 'check')}"
     if outcome.stop is None:
         return f"{reused}."
@@ -200,6 +205,7 @@ _STOP_WORDS: Mapping[ReuseReason, str] = {
     "tree_changed": "the files changed since {detail} ran",
     "out_of_order": "{detail} ran before the step before it",
     "narrowed": "{detail} ran only what the changes affect",
+    "proofs": PROOFS_FRESH,
 }
 
 
@@ -223,6 +229,16 @@ def decide_reuse(
     if strays:
         return ReuseStop("strays", word_strays(strays), len(strays))
     return reuse
+
+
+def stop_for_proofs(
+    reuse: Reuse | ReuseStop | None, proofs: Sequence[VerificationStep]
+) -> Reuse | ReuseStop | None:
+    """``reuse``, or a stop of reason ``proofs`` when the task carries the steps ``proofs``, so
+    none of its earlier passes counts; no reuse stays none."""
+    if reuse is None or not proofs:
+        return reuse
+    return ReuseStop("proofs", "")
 
 
 def stop_reuse(stop: ReuseStop, picked: Sequence[VerificationStep]) -> ReuseOutcome:

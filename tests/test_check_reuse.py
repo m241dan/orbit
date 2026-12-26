@@ -30,6 +30,7 @@ from orbit.agent.domain.check_reuse import (
     record_check_run,
     record_check_runs,
     retire_check_call,
+    stop_for_proofs,
     stop_reuse,
     word_reuse,
 )
@@ -999,6 +1000,29 @@ def test_a_stopped_reuse_reuses_none_of_the_picked_steps(
 )
 def test_word_reuse_says_how_many_were_reused_and_why_no_more(stop: ReuseStop, line: str) -> None:
     assert word_reuse(ReuseOutcome(0, 3, stop)) == f"Reused 0 of 3 checks: {line}"
+
+
+def test_word_reuse_says_every_check_runs_fresh_for_a_task_carrying_proofs() -> None:
+    outcome = ReuseOutcome(0, 3, ReuseStop("proofs", ""))
+
+    assert word_reuse(outcome) == "Every check runs fresh: this task carries proofs."
+
+
+PROOF_STEP = VerificationStep("Proof F1 of batch-1", ("uv", "run", "pytest"))
+
+
+@pytest.mark.parametrize("reuse", [_REUSE, ReuseStop("strays", "make", 1)])
+def test_a_task_carrying_proofs_has_its_reuse_stopped_for_them(reuse: Reuse | ReuseStop) -> None:
+    assert stop_for_proofs(reuse, (PROOF_STEP,)) == ReuseStop("proofs", "")
+
+
+@pytest.mark.parametrize("reuse", [_REUSE, ReuseStop("strays", "make", 1), None])
+def test_a_task_without_proofs_keeps_its_reuse(reuse: Reuse | ReuseStop | None) -> None:
+    assert stop_for_proofs(reuse, ()) == reuse
+
+
+def test_no_reuse_stays_none_for_a_task_carrying_proofs() -> None:
+    assert stop_for_proofs(None, (PROOF_STEP,)) is None
 
 
 def test_word_reuse_ends_with_a_full_stop_when_every_check_was_reused() -> None:

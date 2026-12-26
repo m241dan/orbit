@@ -1,0 +1,363 @@
+import asyncio
+from collections.abc import Callable
+from dataclasses import replace
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+
+from orbit.agent.application.agent_run import AgentRun
+from orbit.agent.application.ports import TreeFailed
+from orbit.agent.application.tasks import Tasks
+from orbit.agent.application.verifier import Claim, Failure, Verification, Verifier
+from orbit.agent.domain.board import TaskBoard
+from orbit.agent.domain.check_reuse import (
+    EMPTY_WINDOW,
+    PROOFS_FRESH,
+    CheckEntry,
+    CheckRun,
+    CheckWindow,
+    Reuse,
+)
+from orbit.agent.domain.checks import CONFIG_PATH
+from orbit.agent.domain.habitat_waits import MissingTool
+from orbit.agent.domain.proofs import Proof, StoredProof
+from orbit.agent.domain.spec_folder import (
+    SPEC_FOLDER_STEP,
+    SPEC_SETTING_REFUSAL,
+    word_spec_refusal,
+)
+from orbit.agent.domain.trees import GitFailed, NotTaken, Tree
+from orbit.agent.domain.verification import Killed, StepFailed, VerificationStep
+from orbit.agent.external.workspace import (
+    list_changed_paths,
+    open_workspace_files,
+    write_workspace_tree,
+)
+from orbit.protocol import Event, Notice, TaskSpec, TurnEndReason
+from tests.agent_fakes import RUN_PLACE, Call, Script, Steps, build_desk, local_step_images
+from tests.git_repo import git, repo
+
+__all__ = ["repo"]
+
+LINT = VerificationStep("Lint", ("lint",))
+SPEC_TEST = "spec/bug-regression/test_x.py"
+SPEC_TEXT = "def test_x():\n    assert x() == 1\n"
+PROOF_TEST = "spec/bug-regression/test_parse.py"
+PROOF = Proof(
+    session_id="s1",
+    review="batch-1",
+    finding="F1",
+    commit="c1",
+    kind="test",
+    files={PROOF_TEST: "def test_parse():\n    assert parse('') == 3\n"},
+    command=("uv", "run", "pytest", PROOF_TEST),
+    place=None,
+    note="",
+    output="1 failed",
+    at=datetime(2026, 3, 14, tzinfo=UTC),
+)
+PROOF_STEP = "Proof F1 of batch-1"
+LOCAL_ENVIRONMENT = "digest:local"
+CONFIG = "[verification]\nsteps = []\n"
+
+
+def commit_all(root: Path, message: str) -> None:
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", message)
+
+
+@pytest.fixture
+def specced(repo: Path) -> Path:
+    (repo / "spec" / "bug-regression").mkdir(parents=True)
+    (repo / SPEC_TEST).write_text(SPEC_TEXT)
+    (repo / "spec" / "orbit.toml").write_text("[bug-regression]\n")
+    (repo / ".orbit").mkdir()
+    (repo / CONFIG_PATH).write_text(CONFIG)
+    (repo / "src.py").write_text("x = 1\n")
+    commit_all(repo, "spec")
+    return repo
+
+
+class Run:
+    def __init__(self, root: Path, steps: Steps) -> None:
+        self.root = root
+        self.steps = steps
+        self.published: list[Event] = []
+        self.tasks = Tasks(TaskBoard(), self.publish)
+        self.task_id = self.tasks.board.add(TaskSpec(prompt="Fix parsing.", role="coder"))
+        verification = Verification(
+            steps,
+            write_workspace_tree,
+            changed_paths=list_changed_paths,
+            open_tree_files=open_workspace_files,
+        )
+        self.verifier = Verifier(verification, lambda: (LINT,), self.tasks, self.publish)
+        self.verifier.images = local_step_images()
+
+    async def publish(self, event: Event) -> None:
+        self.published.append(event)
+
+    @property
+    def notices(self) -> list[str]:
+        return [event.message for event in self.published if isinstance(event, Notice)]
+
+    async def check(self, before: Tree, claim: Claim) -> Failure | Killed | MissingTool | None:
+        return await self.verifier.check(self.task_id, before, str(self.root), claim)
+
+
+async def carry(proofs: tuple[StoredProof, ...], task_id: str) -> tuple[StoredProof, ...]:
+    return proofs
+
+
+async def run_coder(
+    run: Run, script: Script, proofs: tuple[StoredProof, ...] = (), spec_folder: str | None = None
+) -> None:
+    desk, _ = build_desk(run.publish, script, task_checks=(LINT,), spec_folder=spec_folder)
+    desk.carried_proofs = lambda task_id: carry(proofs, task_id)
+    before = await write_workspace_tree(run.root)
+    agent_run = AgentRun(run.task_id, run.tasks, run.verifier, desk)
+    await asyncio.wait_for(agent_run.run(before, str(run.root), place=RUN_PLACE), 10)
+
+
+def claims_twice(
+    root: Path, change: Callable[[], None], undo: Callable[[], None], replies: list[str]
+) -> Script:
+    async def script(call: Call) -> TurnEndReason:
+        await call("get_task")
+        (root / "src.py").write_text("x = 2\n")
+        change()
+        replies.append((await call("complete_task", summary="Fixed")).text)
+        undo()
+        replies.append((await call("complete_task", summary="Fixed")).text)
+        return "completed"
+
+    return script
+
+
+async def test_a_spec_file_changed_and_committed_through_git_is_refused_until_undone(
+    specced: Path,
+) -> None:
+    run = Run(specced, Steps(True))
+
+    def change() -> None:
+        (specced / SPEC_TEST).write_text("def test_x():\n    pass\n")
+        git(specced, "commit", "-q", "-m", "Loosen the spec", "--", SPEC_TEST)
+
+    def undo() -> None:
+        git(specced, "revert", "--no-edit", "HEAD")
+
+    replies: list[str] = []
+    await run_coder(run, claims_twice(specced, change, undo, replies))
+
+    refused, passed = replies
+    assert word_spec_refusal(SPEC_TEST) in refused
+    assert "Fix the failed verification step: Spec folder" in refused
+    assert "(Fix 1 of " in refused
+    assert "run_check" not in refused
+    assert passed.startswith("All verification steps passed.")
+    assert run.steps.runs == [LINT.name]
+
+
+async def test_a_change_to_the_spec_setting_is_refused(specced: Path) -> None:
+    run = Run(specced, Steps(True))
+
+    def change() -> None:
+        (specced / CONFIG_PATH).write_text(f'{CONFIG}\n[spec]\nfolder = "checks"\n')
+
+    def undo() -> None:
+        (specced / CONFIG_PATH).write_text(CONFIG)
+
+    replies: list[str] = []
+    await run_coder(run, claims_twice(specced, change, undo, replies))
+
+    refused, passed = replies
+    assert SPEC_SETTING_REFUSAL in refused
+    assert passed.startswith("All verification steps passed.")
+
+
+async def test_a_coders_claim_guards_the_configured_spec_folder(specced: Path) -> None:
+    run = Run(specced, Steps(True))
+    (specced / "checks").mkdir()
+    (specced / "checks" / "test_y.py").write_text("y = 1\n")
+    commit_all(specced, "checks")
+
+    def change() -> None:
+        (specced / "checks" / "test_y.py").write_text("y = 2\n")
+
+    def undo() -> None:
+        (specced / "checks" / "test_y.py").write_text("y = 1\n")
+
+    replies: list[str] = []
+    await run_coder(run, claims_twice(specced, change, undo, replies), spec_folder="checks")
+
+    refused, passed = replies
+    assert word_spec_refusal("checks/test_y.py") in refused
+    assert passed.startswith("All verification steps passed.")
+
+
+async def test_another_change_to_the_config_goes_on(specced: Path) -> None:
+    run = Run(specced, Steps(True))
+    before = await write_workspace_tree(specced)
+    (specced / CONFIG_PATH).write_text(f"fix_attempts = 2\n{CONFIG}")
+
+    assert await run.check(before, Claim()) is None
+    assert run.steps.runs == [LINT.name]
+
+
+async def test_a_spec_file_deleted_from_the_work_is_refused(specced: Path) -> None:
+    run = Run(specced, Steps(True))
+    before = await write_workspace_tree(specced)
+    (specced / SPEC_TEST).unlink()
+
+    assert await run.check(before, Claim()) == (SPEC_FOLDER_STEP, word_spec_refusal(SPEC_TEST))
+    assert run.steps.runs == []
+
+
+async def test_a_carried_proofs_own_text_in_the_work_goes_on(repo: Path) -> None:
+    run = Run(repo, Steps(True, True))
+    before = await write_workspace_tree(repo)
+    (repo / "spec" / "bug-regression").mkdir(parents=True)
+    (repo / PROOF_TEST).write_text(PROOF.files[PROOF_TEST])
+    git(repo, "add", "-f", PROOF_TEST)
+
+    assert await run.check(before, Claim(proofs=(StoredProof(1, PROOF),))) is None
+    assert run.steps.runs == [PROOF_STEP, LINT.name]
+
+
+async def test_a_new_spec_file_in_a_project_without_the_folder_is_refused_with_proofs(
+    repo: Path,
+) -> None:
+    run = Run(repo, Steps(True))
+    before = await write_workspace_tree(repo)
+    (repo / "spec").mkdir()
+    (repo / "spec" / "mine.py").write_text("x = 1\n")
+
+    found = await run.check(before, Claim(proofs=(StoredProof(1, PROOF),)))
+
+    assert found == (SPEC_FOLDER_STEP, word_spec_refusal("spec/mine.py"))
+
+
+async def test_a_spec_folder_is_left_alone_in_a_project_without_it_or_proofs(repo: Path) -> None:
+    run = Run(repo, Steps(True))
+    before = await write_workspace_tree(repo)
+    (repo / "spec").mkdir()
+    (repo / "spec" / "mine.py").write_text("x = 1\n")
+
+    assert await run.check(before, Claim()) is None
+    assert run.steps.runs == [LINT.name]
+
+
+async def test_the_configured_spec_folder_is_the_one_guarded(specced: Path) -> None:
+    run = Run(specced, Steps(True))
+    (specced / "checks").mkdir()
+    (specced / "checks" / "test_y.py").write_text("y = 1\n")
+    commit_all(specced, "checks")
+    before = await write_workspace_tree(specced)
+    (specced / "checks" / "test_y.py").write_text("y = 2\n")
+    (specced / SPEC_TEST).write_text("changed\n")
+
+    found = await run.check(before, Claim(spec_folder="checks"))
+
+    assert found == (SPEC_FOLDER_STEP, word_spec_refusal("checks/test_y.py"))
+
+
+async def test_a_spec_folder_git_cant_diff_fails_the_check(specced: Path) -> None:
+    async def list_nothing(root: str, before: str, after: str) -> GitFailed:
+        return GitFailed()
+
+    run = Run(specced, Steps(True))
+    run.verifier.verification = replace(run.verifier.verification, changed_paths=list_nothing)
+    before = await write_workspace_tree(specced)
+    (specced / SPEC_TEST).write_text("changed\n")
+
+    with pytest.raises(TreeFailed, match="couldn't list the paths the work changed"):
+        await run.check(before, Claim())
+
+
+def fails_its_proof_then_passes(root: Path, replies: list[str]) -> Script:
+    async def script(call: Call) -> TurnEndReason:
+        await call("get_task")
+        (root / "src.py").write_text("x = 2\n")
+        replies.append((await call("complete_task", summary="Fixed")).text)
+        (root / "src.py").write_text("x = 3\n")
+        replies.append((await call("complete_task", summary="Fixed")).text)
+        return "completed"
+
+    return script
+
+
+async def test_a_failing_proof_goes_back_to_the_coder_and_then_the_checks_run_fresh(
+    specced: Path,
+) -> None:
+    run = Run(specced, Steps(StepFailed("E   assert 2 == 3", 1), True, True))
+    replies: list[str] = []
+
+    await run_coder(run, fails_its_proof_then_passes(specced, replies), (StoredProof(1, PROOF),))
+
+    failed, passed = replies
+    assert f"Fix the failed verification step: {PROOF_STEP}" in failed
+    assert "uv run pytest spec/bug-regression/test_parse.py" in failed
+    assert "E   assert 2 == 3" in failed
+    assert passed.startswith("All verification steps passed.")
+    assert run.steps.runs == [PROOF_STEP, PROOF_STEP, LINT.name]
+    assert run.notices == [PROOFS_FRESH, PROOFS_FRESH]
+
+
+def passed_lint_at(tree: str) -> CheckWindow:
+    run = CheckRun(LINT.name, LINT.command, "passed", tree, tree, LOCAL_ENVIRONMENT)
+    entry = CheckEntry("call-1", LINT.name, 0, 0, "clear", run)
+    return CheckWindow(position=1, in_flight=frozenset(), entries=(entry,))
+
+
+async def test_a_task_without_proofs_keeps_reusing_its_checks_in_a_specced_project(
+    specced: Path,
+) -> None:
+    run = Run(specced, Steps())
+    before = await write_workspace_tree(specced)
+    (specced / "src.py").write_text("x = 2\n")
+    tree = await write_workspace_tree(specced)
+    assert isinstance(tree, str)
+
+    found = await run.check(before, Claim(reuse=Reuse(passed_lint_at(tree), LOCAL_ENVIRONMENT)))
+
+    assert found is None
+    assert run.steps.runs == []
+    assert run.notices == ["Reused 1 of 1 check."]
+
+
+async def test_a_task_carrying_proofs_reuses_none_of_its_passes(specced: Path) -> None:
+    run = Run(specced, Steps(True, True))
+    before = await write_workspace_tree(specced)
+    (specced / "src.py").write_text("x = 2\n")
+    tree = await write_workspace_tree(specced)
+    assert isinstance(tree, str)
+    reuse = Reuse(passed_lint_at(tree), LOCAL_ENVIRONMENT)
+
+    found = await run.check(before, Claim(reuse=reuse, proofs=(StoredProof(1, PROOF),)))
+
+    assert found is None
+    assert run.steps.runs == [PROOF_STEP, LINT.name]
+    assert run.notices == [PROOFS_FRESH]
+
+
+async def test_a_task_carrying_proofs_is_verified_though_it_changed_nothing(
+    specced: Path,
+) -> None:
+    run = Run(specced, Steps(True, True))
+    before = await write_workspace_tree(specced)
+
+    claim = Claim(reuse=Reuse(EMPTY_WINDOW, LOCAL_ENVIRONMENT), proofs=(StoredProof(1, PROOF),))
+
+    assert await run.check(before, claim) is None
+    assert run.steps.runs == [PROOF_STEP, LINT.name]
+
+
+async def test_a_recheck_runs_the_proofs_without_reading_the_spec_folder(specced: Path) -> None:
+    run = Run(specced, Steps(True, True))
+    (specced / SPEC_TEST).write_text("changed\n")
+
+    found = await run.check(NotTaken(), Claim(proofs=(StoredProof(1, PROOF),)))
+
+    assert found is None
+    assert run.steps.runs == [PROOF_STEP, LINT.name]

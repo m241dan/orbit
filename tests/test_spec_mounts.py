@@ -90,6 +90,7 @@ RECHECK_BIND = BindMount(RECHECK_COPY, f"{FakeTree.path}/spec", "read-only")
 MARKER = "spec/orbit.toml"
 NEW_TEST = "spec/bug-regression/test_new.py"
 MOVED = "moved"
+PROOF_STEP = "Proof F1 of batch-1"
 
 
 async def completes(call: Call) -> TurnEndReason:
@@ -108,13 +109,13 @@ def step_specs(runtime: FakeBuildRuntime) -> list[ContainerSpec]:
 
 
 class FailingRecheck(PlacedSteps):
-    """Every step passes but the second, the recheck after a rebase."""
+    """Every step passes but the fourth, the recheck's own check after the proof it runs again."""
 
     async def __call__(
         self, step: VerificationStep, root: str, place: ContainerPlace
     ) -> StepOutcome:
         outcome = await super().__call__(step, root, place)
-        return StepFailed("1 lint error") if len(self.runs) == 2 else outcome
+        return StepFailed("1 lint error") if len(self.runs) == 4 else outcome
 
 
 def move_base_on_rebase(tree: FakeTree) -> None:
@@ -178,10 +179,18 @@ async def test_a_coder_carrying_a_proof_mounts_orbits_copy_after_its_checkout() 
 async def test_a_coder_carrying_a_proof_verifies_and_rechecks_against_orbits_copy() -> None:
     fix = await run_fix(carried=True)
 
-    verification, recheck = step_specs(fix.runtime)
+    proof, verification, recheck_proof, recheck = step_specs(fix.runtime)
+    assert SPEC_BIND in proof.binds
     assert SPEC_BIND in verification.binds
+    assert RECHECK_BIND in recheck_proof.binds
     assert RECHECK_BIND in recheck.binds
     assert SPEC_BIND not in recheck.binds
+
+
+async def test_a_recheck_after_a_rebase_runs_the_proofs_again_before_the_task_checks() -> None:
+    fix = await run_fix(carried=True)
+
+    assert [run.name for run in fix.steps.runs] == [PROOF_STEP, LINT.name, PROOF_STEP, LINT.name]
 
 
 async def test_a_recheck_after_a_rebase_reads_the_new_bases_spec_folder_and_the_proofs() -> None:
@@ -197,7 +206,7 @@ async def test_a_recheck_after_a_rebase_reads_the_new_bases_spec_folder_and_the_
             SpecMount("spec", PROOF.files, "tracked", find_moved_base(fix.tree)),
         ),
     ]
-    _, recheck = step_specs(fix.runtime)
+    *_, recheck = step_specs(fix.runtime)
     assert RECHECK_BIND in recheck.binds
 
 
@@ -210,7 +219,7 @@ async def test_a_rechecks_copy_is_dropped_once_the_recheck_passes() -> None:
 async def test_a_rechecks_copy_is_dropped_once_the_recheck_fails() -> None:
     fix = await run_fix(carried=True, fix=Fix(FailingRecheck(), 0), ending="unverified")
 
-    _, recheck = step_specs(fix.runtime)
+    *_, recheck = step_specs(fix.runtime)
     assert RECHECK_BIND in recheck.binds
     assert fix.checkouts.workrooms == [SPEC_BIND.source, RECHECK_COPY]
     assert RECHECK_COPY in fix.checkouts.dropped

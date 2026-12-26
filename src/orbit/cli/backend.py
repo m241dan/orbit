@@ -86,6 +86,7 @@ from orbit.agent.api import (
     make_uploads,
     name_orbit,
     open_workspace,
+    open_workspace_files,
     read_checks,
     read_config,
     read_habitats,
@@ -399,6 +400,7 @@ def _verification(config: OrbitConfig, spawner: Spawner) -> Verification:
         fallback_fixes=config.fallback_fixes,
         changed_paths=list_changed_paths,
         read_bundle=read_tree_bundle,
+        open_tree_files=open_workspace_files,
     )
 
 

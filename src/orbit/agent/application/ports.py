@@ -116,6 +116,28 @@ directory, by repository-relative path, given the directory, then the tree. Rais
 :class:`TreeFailed` when git can't list or read them."""
 
 
+class TreeFiles(Protocol):
+    """The files of the trees :data:`WriteTree` wrote of a working tree, and of the commits its
+    repository holds. Its methods raise :class:`TreeFailed` when git can't list or read them."""
+
+    async def find_tracked(self, commit: str, paths: Collection[str]) -> frozenset[str]:
+        """Those of ``paths`` git tracks as files at ``commit``, each taken literally."""
+        ...
+
+    async def read_files(self, commit: str, paths: Sequence[str]) -> Mapping[str, str]:
+        """The text of each file at ``paths`` as ``commit`` has it, its ends stripped."""
+        ...
+
+    async def list_tracked_under(self, commit: str, folders: Collection[str]) -> list[str]:
+        """The paths of everything git tracks under ``folders``, each a folder at the top of the
+        tree taken literally, at ``commit``."""
+        ...
+
+
+OpenTreeFiles = Callable[[str], TreeFiles]
+"""The :class:`TreeFiles` of the working tree in a directory, given the directory."""
+
+
 @dataclass(frozen=True)
 class ProposalTaken:
     task_id: str

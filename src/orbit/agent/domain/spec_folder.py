@@ -1,8 +1,10 @@
+import tomllib
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
 from orbit.agent.domain.proofs import StoredProof
+from orbit.agent.domain.verification import VerificationStep
 
 TrackedKind = Literal["file", "executable", "symlink"]
 
@@ -70,3 +72,60 @@ def choose_spec_exclusion(tracked: Collection[str], folder: str) -> SpecExclusio
 
 def find_spec_exclude(folder: str) -> str:
     return f"/{folder}/"
+
+
+SPEC_FOLDER_STEP = VerificationStep("Spec folder", ())
+
+SPEC_SETTING_REFUSAL = (
+    "The [spec] setting in .orbit/config.toml is Orbit's; undo your change to it."
+)
+
+
+def word_spec_refusal(path: str) -> str:
+    return (
+        f"{path} is in the spec folder, which only Orbit changes; undo your change to it. If a"
+        " spec test stands in your way, appeal it with appeal_spec."
+    )
+
+
+def find_spec_refusal(
+    folder: str,
+    work: Mapping[str, str | None],
+    base: Mapping[str, str],
+    allowed: Mapping[str, str],
+) -> str | None:
+    """Why the ``work``'s changes under ``folder`` are refused, each path's text or ``None`` if it
+    was deleted, when one matches neither the ``base``'s text nor Orbit's copy's, ``allowed``, or
+    deletes a file either has; texts are compared without the whitespace at their ends."""
+    return next(
+        (
+            word_spec_refusal(path)
+            for path, text in sorted(work.items())
+            if is_spec_path(path, folder) and not _is_kept(text, base.get(path), allowed.get(path))
+        ),
+        None,
+    )
+
+
+def _is_kept(text: str | None, base: str | None, allowed: str | None) -> bool:
+    if text is None:
+        return base is None and allowed is None
+    return _is_same(text, base) or _is_same(text, allowed)
+
+
+def _is_same(text: str, other: str | None) -> bool:
+    return other is not None and text.strip() == other.strip()
+
+
+def find_spec_setting_refusal(config_before: str | None, config_after: str | None) -> str | None:
+    if _read_spec_table(config_before) == _read_spec_table(config_after):
+        return None
+    return SPEC_SETTING_REFUSAL
+
+
+def _read_spec_table(config: str | None) -> object:
+    try:
+        document = tomllib.loads(config or "")
+    except tomllib.TOMLDecodeError:
+        return None
+    return document.get("spec")

@@ -17,8 +17,9 @@ agent's summary as the subject and the task as the body, and fast-forwards the b
 commit appears on your branch and in your checkout (`⇢ Merged into the base branch.`). If you committed to the base in the meantime, the work is
 rebased onto your commits and, if its role is verified, verified again before merging, its step
 containers binding a copy of Orbit's spec folder built afresh from the base it was rebased onto,
-with the proofs the task carries, and dropped once the recheck ends (see
-[A run's mounts](../habitats/mounts.md#making-them)); work held back under a merge hold and a
+with the proofs the task carries, and dropped once the recheck ends, and running those proofs
+again before the task checks (see [A run's mounts](../habitats/mounts.md#making-them) and
+[Finding proofs](../reviews/proofs.md#verifying-a-claim)); work held back under a merge hold and a
 paired side are rechecked the same way. If that fails, a fresh agent fixes it. Telling whether there's anything to commit runs no external diff
 (`git diff --cached --quiet --no-ext-diff`), so a `diff.external` in your config can neither fail
 the commit nor claim a change.

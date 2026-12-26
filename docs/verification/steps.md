@@ -29,7 +29,10 @@ the task shows 🔍, the conversation notes each step as it starts and ends, and
 task list shows each step's progress on the current task (⏳ pending, ◜ running (spinning) with its
 elapsed time, ✅ passed, ❌ failed, 🛑 cancelled, ⏩ skipped, 🔁 reused). Each step is a command
 that must exit successfully. A failure goes back to the agent to fix (see
-[Fixing failed checks](fixes.md)).
+[Fixing failed checks](fixes.md)). In a project with a spec folder, or for a task that carries
+proofs, verification first refuses a change to the spec folder or the `[spec]` setting, then runs
+the task's proofs, before the task checks (see
+[Finding proofs](../reviews/proofs.md#verifying-a-claim)).
 
 ## Reused steps
 
@@ -101,6 +104,10 @@ only passes were given `ORBIT_CHANGED_SINCE`), then, judging its latest full pas
 since, or they couldn't be told) or `out_of_order` (it ran before the step before it). The first step whose only good run started while another tool
 was running gives `foreign_in_flight`, naming that tool. The reason only explains what the rule
 above decides.
+
+A task that carries proofs reuses nothing at all: its claim's reuse is stopped with the reason
+`proofs` (`stop_for_proofs`), so every check, its proofs included, runs fresh, and the note reads
+`Every check runs fresh: this task carries proofs.`
 
 Before any step runs, such a verification notes in the conversation how many checks it reused and,
 if not all, why no more, such as `Reused 3 of 3 checks.` or
@@ -396,8 +403,9 @@ repository's own index untouched, and compares the trees' ids. So a file rewritt
 content is no change, while a changed byte, a changed mode, a new file or a deleted one is. Outside
 a git work tree, or when git fails, it can't tell, so it verifies. It's skipped too when task
 checks are configured but none is picked for the files the task changed, as their `paths` match
-none of them (`⏩ Verification skipped: no step checks the files changed`). A skipped task still
-counts as done; the panel shows ⏩ for each step and the conversation says why.
+none of them (`⏩ Verification skipped: no step checks the files changed`). A task that carries
+proofs is never skipped for either reason, as its proofs must pass (`choose_verified_as`). A
+skipped task still counts as done; the panel shows ⏩ for each step and the conversation says why.
 
 The [step names in lists plan](../plans/00007-bugfix-step-names-in-lists.md) records why step names
 are quoted, and the

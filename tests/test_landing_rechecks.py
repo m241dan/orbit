@@ -1,7 +1,10 @@
+from datetime import UTC, datetime
+
 from orbit.agent.application.landing import Lander, Landing
 from orbit.agent.application.ports import Merge
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
+from orbit.agent.domain.proofs import Proof, StoredProof
 from orbit.protocol import TaskSpec
 from tests.agent_fakes import STEP, FakeTree, RecheckBinds, Steps, verified, verifier_of
 from tests.history_tree import ROOT
@@ -53,3 +56,37 @@ async def test_a_rebased_landing_of_an_unverified_role_makes_no_recheck_binds() 
 
     assert landed.result == "merged"
     assert binds.entered == []
+
+
+PROOF = Proof(
+    session_id="s1",
+    review="batch-1",
+    finding="F1",
+    commit="c1",
+    kind="test",
+    files={"spec/bug-regression/test_parse.py": "def test_parse(): ...\n"},
+    command=("uv", "run", "pytest", "spec/bug-regression/test_parse.py"),
+    place=None,
+    note="",
+    output="1 failed",
+    at=datetime(2026, 3, 14, tzinfo=UTC),
+)
+
+
+async def test_a_rebased_landing_runs_the_proofs_its_recheck_holds_before_its_checks() -> None:
+    binds, steps = RecheckBinds(proofs=(StoredProof(1, PROOF),)), Steps(True, True)
+
+    landed = await land(FakeTree(Merge("rebased")), steps, binds)
+
+    assert landed.result == "merged"
+    assert steps.runs == ["Proof F1 of batch-1", STEP.name]
+
+
+async def test_a_rebased_landing_whose_proof_fails_again_isnt_merged() -> None:
+    binds, steps = RecheckBinds(proofs=(StoredProof(1, PROOF),)), Steps(False)
+
+    landed = await land(FakeTree(Merge("rebased")), steps, binds)
+
+    assert landed.merged is None
+    assert landed.failure is not None
+    assert steps.runs == ["Proof F1 of batch-1"]

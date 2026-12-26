@@ -17,9 +17,11 @@ A proof shows a review [finding](findings.md) is real: a failing test, or a lint
 the code the finding names. Orbit saves one when it confirms a prover's proof (see
 [Provers](provers.md#attaching-a-proof)), and the task filed to fix its finding carries it (below,
 [Carried by the fix task](#carried-by-the-fix-task)), and its agent reads it in Orbit's copy of
-the spec folder, mounted read-only (below, [Orbit's copy](#orbits-copy)); nothing runs carried
-proofs yet, nor refuses changes to the spec folder through git, which later steps of the plan
-[Proven findings](../plans/00106-feature-proven-findings.md) add.
+the spec folder, mounted read-only (below, [Orbit's copy](#orbits-copy)). Verification refuses a
+claim that changes the folder, through its files or through git, and runs the carried proofs
+before the task checks (below, [Verifying a claim](#verifying-a-claim)); the landing's own
+refusal and the rest of fixing follow in later steps of the plan
+[Proven findings](../plans/00106-feature-proven-findings.md).
 
 ## What a proof holds
 
@@ -116,3 +118,38 @@ binds a copy built the same way from the base the work was rebased onto.
 A checkout without the folder gets an empty one for the copy to sit on, and when the base tracks
 nothing under the folder, git there ignores it, whatever it holds
 (see [A run's mounts](../habitats/mounts.md#making-them)).
+
+## Verifying a claim
+
+Verification of every claim, and of an agent that exits without one, in a project whose base
+has the spec folder or whose task carries proofs, first reads the work's files under the folder
+as they stand in the tree Orbit writes of the work (see
+[When verification is skipped](../verification/steps.md#when-verification-is-skipped)), committed
+or not, so a change made through git counts as one made to the files. Each path under the folder
+that differs from the tree the task started from must hold the base's text or Orbit's copy's,
+and a file either has may not be deleted (`find_spec_refusal`, in
+`orbit.agent.domain.spec_folder`, comparing texts without the whitespace at their ends); the first
+that doesn't, in path order, is refused with:
+
+```text
+spec/bug-regression/test_x.py is in the spec folder, which only Orbit changes; undo your change to it. If a spec test stands in your way, appeal it with appeal_spec.
+```
+
+A change to the `[spec]` table of `.orbit/config.toml` is refused with `The [spec] setting in
+.orbit/config.toml is Orbit's; undo your change to it.` (`find_spec_setting_refusal`); other
+changes to the file go on. The refusal comes before any check runs, as the failed step
+`Spec folder`, and goes back to the same agent as a failed check does, counting as a fix
+attempt (see [Fixing failed checks](../verification/fixes.md)). Verification reads the trees
+through the `OpenTreeFiles` port, which the CLI wires to `open_workspace_files` (in
+`orbit.agent.external.workspace`); when git can't list the paths the work changed, the check
+fails with `TreeFailed` rather than letting the change through.
+
+Then each carried proof runs once, as a step named `Proof <finding> of <review>` with the
+proof's command (`build_proof_steps`, in `orbit.agent.domain.proofs`), in the work's checkout
+with Orbit's copy mounted, holding the verification's check slot, before the task checks; a
+rule's command runs over the whole project. A failing proof goes back to the agent with its
+output, as a failed step does. A task that carries proofs is verified even when it changed no
+files or no task check is picked for its changes, and reuses none of its earlier passes (see
+[Reused steps](../verification/steps.md#reused-steps)). The recheck after a rebase runs the
+proofs the landed tasks carry again, before the task checks, with the copy built from the new
+base, but reads no spec folder of its own. `run_check` doesn't run proofs.

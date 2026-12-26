@@ -10,7 +10,14 @@ from orbit.agent.application.coder_slots import CoderSeat
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.habitat_rebuilds import HabitatRebuilds
 from orbit.agent.application.habitat_waits import HabitatWaits
-from orbit.agent.application.landing import Lander, Landing, Refusal, RefuseChanges, Stacked
+from orbit.agent.application.landing import (
+    Lander,
+    Landing,
+    RecheckHold,
+    Refusal,
+    RefuseChanges,
+    Stacked,
+)
 from orbit.agent.application.lane_runner import runtime_stop
 from orbit.agent.application.lanes import Background, SessionGate, StoppableRun
 from orbit.agent.application.merge_holds import MergeHolds
@@ -34,7 +41,6 @@ from orbit.agent.domain.checks import (
     word_unreadable,
 )
 from orbit.agent.domain.commits import commit_message, has_commit_of_any
-from orbit.agent.domain.containers import BindMount
 from orbit.agent.domain.contract_changes import ESCALATED_REASON, word_fix_withheld
 from orbit.agent.domain.endings import (
     STOPPED_BY_YOU,
@@ -551,10 +557,10 @@ class WorkLane:
     @asynccontextmanager
     async def _enter_recheck_binds(
         self, states: Sequence[TaskState], checkout: str
-    ) -> AsyncIterator[tuple[BindMount, ...]]:
+    ) -> AsyncIterator[RecheckHold]:
         task = await self._collect_run_task(states)
         async with enter_recheck_binds(self._desk, task, checkout) as binds:
-            yield binds
+            yield RecheckHold(binds, task.proofs)
 
     def _refuse_changes(self) -> RefuseChanges | None:
         return None if self._habitats is None else self._habitats.refuse_changes

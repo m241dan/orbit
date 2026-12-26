@@ -32,6 +32,7 @@ from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.habitat_parts import HabitatParts, LockHold, build_habitat_parts
 from orbit.agent.application.habitat_waits import HabitatWaits, WaitParts
 from orbit.agent.application.handshake import Handshake, HostGreeting
+from orbit.agent.application.landing import RecheckHold
 from orbit.agent.application.lane_runner import LaneRunner, Lanes
 from orbit.agent.application.lanes import OPEN_GATE, Background
 from orbit.agent.application.log_writer import Failed, Overflow
@@ -583,19 +584,22 @@ def step_outcome(passed: bool, output: str) -> StepOutcome:
 
 
 class RecheckBinds:
-    """Binds for a landing's rechecks that are only noted: the checkout each recheck is for in
-    :attr:`entered`, and again in :attr:`left` once it ends."""
+    """Binds and proofs for a landing's rechecks that are only noted: the checkout each recheck is
+    for in :attr:`entered`, and again in :attr:`left` once it ends."""
 
-    def __init__(self, binds: tuple[BindMount, ...] = ()) -> None:
+    def __init__(
+        self, binds: tuple[BindMount, ...] = (), proofs: tuple[StoredProof, ...] = ()
+    ) -> None:
         self.binds = binds
+        self.proofs = proofs
         self.entered: list[str] = []
         self.left: list[str] = []
 
     @asynccontextmanager
-    async def __call__(self, checkout: str) -> AsyncIterator[tuple[BindMount, ...]]:
+    async def __call__(self, checkout: str) -> AsyncIterator[RecheckHold]:
         self.entered.append(checkout)
         try:
-            yield self.binds
+            yield RecheckHold(self.binds, self.proofs)
         finally:
             self.left.append(checkout)
 

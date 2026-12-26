@@ -29,7 +29,10 @@ from orbit.agent.domain.verification import (
     StepPassed,
     StepProgress,
     StepReport,
+    StepsPicked,
     VerificationStep,
+    VerifiedAs,
+    choose_verified_as,
     failure_reason,
     failure_report,
     fix_prompt,
@@ -110,6 +113,47 @@ def test_tasks_are_verified_when_the_tree_cannot_be_read(before: Tree, after: Tr
 
 def test_a_fix_that_leaves_the_tree_alone_is_still_verified() -> None:
     assert skip_reason(task(), "tree", "tree", verified_as="fix") is None
+
+
+@pytest.mark.parametrize(
+    "picked", ["some", "none_configured", "none_matched"], ids=["some", "none", "unmatched"]
+)
+def test_a_task_carrying_proofs_is_verified_even_unchanged_and_without_steps(
+    picked: StepsPicked,
+) -> None:
+    assert skip_reason(task(), "tree", "tree", verified_as="carrying_proofs", picked=picked) is None
+
+
+def test_a_task_carrying_proofs_with_tools_off_skips_verification() -> None:
+    reason = skip_reason(task("none"), NotTaken(), NotTaken(), verified_as="carrying_proofs")
+
+    assert reason == "tools_off"
+
+
+PROOF_STEP = VerificationStep(name="Proof F1 of batch-1", command=("uv", "run", "pytest"))
+
+
+@pytest.mark.parametrize(
+    ("fixes", "proofs", "verified_as"),
+    [
+        (None, (), "task"),
+        ("1", (), "fix"),
+        (None, (PROOF_STEP,), "carrying_proofs"),
+        ("1", (PROOF_STEP,), "carrying_proofs"),
+    ],
+)
+def test_a_task_is_verified_as_carrying_proofs_whenever_it_carries_one(
+    fixes: str | None, proofs: tuple[VerificationStep, ...], verified_as: VerifiedAs
+) -> None:
+    assert choose_verified_as(fixes, proofs) == verified_as
+
+
+def test_a_step_without_a_command_reports_only_its_output() -> None:
+    step = VerificationStep(name="Spec folder", command=())
+
+    assert failure_report(step, "  spec/a.py is in the spec folder.\n") == (
+        "spec/a.py is in the spec folder."
+    )
 
 
 def test_a_fix_with_tools_off_skips_verification() -> None:

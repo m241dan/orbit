@@ -45,7 +45,10 @@ doesn't run those checks again: only an unbroken, ordered run at the end shows t
 to the work being verified. Verification then reuses them, showing each such step reused (see
 [Reused steps](../verification/steps.md#reused-steps)). A fix reply to such an agent asks it to
 run the failed step with `run_check` once it's fixed it, then `run_check` with no step, then
-`complete_task` again.
+`complete_task` again; when the failed step is one `run_check` doesn't run, such as Orbit's
+refusal of a spec folder change or a carried proof (see
+[Finding proofs](../reviews/proofs.md#verifying-a-claim)), it asks only for `complete_task`
+again.
 
 ## Checking its own work
 

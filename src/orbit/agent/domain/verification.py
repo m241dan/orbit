@@ -170,7 +170,7 @@ def may_change_files(task: TaskSpec) -> bool:
     return task.settings.workspace_level != "none"
 
 
-VerifiedAs = Literal["task", "fix"]
+VerifiedAs = Literal["task", "fix", "carrying_proofs"]
 
 StepsPicked = Literal["some", "none_configured", "none_matched"]
 
@@ -189,9 +189,12 @@ def skip_reason(
     verified_as: VerifiedAs = "task",
     picked: StepsPicked = "some",
 ) -> SkipReason | None:
-    """Why ``task`` needs no verification; ``None`` if it does."""
+    """Why ``task`` needs no verification; ``None`` if it does, as a task that can change files
+    and is verified as ``carrying_proofs`` always does."""
     if not may_change_files(task):
         return "tools_off"
+    if verified_as == "carrying_proofs":
+        return None
     if (
         find_comparable_trees(before, after) is not None
         and before == after
@@ -199,6 +202,12 @@ def skip_reason(
     ):
         return "no_changes"
     return _UNPICKED_REASONS.get(picked)
+
+
+def choose_verified_as(fixes: str | None, proofs: Sequence[VerificationStep]) -> VerifiedAs:
+    if proofs:
+        return "carrying_proofs"
+    return "task" if fixes is None else "fix"
 
 
 @dataclass(frozen=True)
@@ -336,7 +345,10 @@ def trim_output(output: str) -> str:
 
 def failure_report(step: VerificationStep, output: str) -> str:
     """What ``step`` runs, and the ``output`` it failed with, trimmed. The command is in the first
-    paragraph, so a fix task's commit message can quote just that."""
+    paragraph, so a fix task's commit message can quote just that; a step with no command, such as
+    Orbit's own refusal, has only its output."""
+    if not step.command:
+        return trim_output(output)
     return (
         f"This command failed and must pass:\n    {shlex.join(step.command)}\n\n"
         f"Its output:\n\n{trim_output(output)}"

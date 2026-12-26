@@ -4,6 +4,7 @@ import pytest
 
 from orbit.agent.domain.proofs import Proof, StoredProof
 from orbit.agent.domain.spec_folder import (
+    SPEC_SETTING_REFUSAL,
     SpecExclusion,
     TrackedFile,
     check_spec_folder,
@@ -14,10 +15,14 @@ from orbit.agent.domain.spec_folder import (
     find_folder_files,
     find_inner_path,
     find_spec_exclude,
+    find_spec_refusal,
+    find_spec_setting_refusal,
     is_spec_path,
+    word_spec_refusal,
 )
 
 TEST_FILE = "spec/bug-regression/test_parse.py"
+NEW_FILE = "spec/bug-regression/test_other.py"
 
 
 def stored(files: dict[str, str], number: int = 1) -> StoredProof:
@@ -121,3 +126,101 @@ def test_a_spec_folder_is_excluded_exactly_when_the_base_tracks_nothing_under_it
     tracked: tuple[str, ...], exclusion: SpecExclusion
 ) -> None:
     assert choose_spec_exclusion(tracked, "spec") == exclusion
+
+
+BASE_TEXT = "def test_parse():\n    assert parse('') == 0\n"
+ORBIT_TEXT = "def test_parse():\n    assert parse('') == 3\n"
+
+
+def refuse(work: dict[str, str | None]) -> str | None:
+    return find_spec_refusal("spec", work, {TEST_FILE: BASE_TEXT}, {TEST_FILE: ORBIT_TEXT})
+
+
+def test_a_change_equal_to_orbits_copy_passes() -> None:
+    assert refuse({TEST_FILE: ORBIT_TEXT}) is None
+
+
+def test_a_change_equal_to_the_base_passes() -> None:
+    assert refuse({TEST_FILE: BASE_TEXT}) is None
+
+
+def test_texts_are_compared_without_the_whitespace_at_their_ends() -> None:
+    assert refuse({TEST_FILE: ORBIT_TEXT.strip()}) is None
+
+
+def test_any_other_text_is_refused_naming_the_path_and_appeal_spec() -> None:
+    refusal = refuse({TEST_FILE: "def test_parse():\n    pass\n"})
+
+    assert refusal == word_spec_refusal(TEST_FILE)
+    assert refusal is not None
+    assert TEST_FILE in refusal
+    assert "appeal_spec" in refusal
+
+
+def test_a_new_file_orbits_copy_hasnt_is_refused() -> None:
+    assert refuse({NEW_FILE: "x = 1\n"}) == word_spec_refusal(NEW_FILE)
+
+
+def test_a_deleted_file_both_have_is_refused() -> None:
+    both = {TEST_FILE: BASE_TEXT}
+
+    assert find_spec_refusal("spec", {TEST_FILE: None}, both, both) == word_spec_refusal(TEST_FILE)
+
+
+def test_a_deleted_file_orbits_copy_still_has_is_refused() -> None:
+    assert refuse({TEST_FILE: None}) == word_spec_refusal(TEST_FILE)
+
+
+def test_a_deleted_file_only_the_base_has_is_refused() -> None:
+    work: dict[str, str | None] = {TEST_FILE: None}
+
+    assert find_spec_refusal("spec", work, {TEST_FILE: BASE_TEXT}, {}) == word_spec_refusal(
+        TEST_FILE
+    )
+
+
+def test_a_file_neither_side_has_may_stay_deleted() -> None:
+    assert refuse({NEW_FILE: None}) is None
+
+
+def test_the_first_refused_path_in_order_is_named() -> None:
+    refusal = refuse({NEW_FILE: "b\n", "spec/a.py": "a\n", TEST_FILE: ORBIT_TEXT})
+
+    assert refusal == word_spec_refusal("spec/a.py")
+
+
+def test_a_path_outside_the_folder_is_left_alone() -> None:
+    assert refuse({"src/app.py": "changed\n"}) is None
+
+
+SPEC_CONFIG = '[spec]\nfolder = "checks"\n'
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        (None, None),
+        (SPEC_CONFIG, SPEC_CONFIG + "\n[verification]\nsteps = []\n"),
+        ("fix_attempts = 2\n", "fix_attempts = 3\n"),
+        ("not = toml = at all", "nor [ this"),
+    ],
+    ids=["absent", "other-table", "other-key", "unreadable"],
+)
+def test_a_config_change_leaving_the_spec_table_alone_passes(
+    before: str | None, after: str | None
+) -> None:
+    assert find_spec_setting_refusal(before, after) is None
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        (None, SPEC_CONFIG),
+        (SPEC_CONFIG, '[spec]\nfolder = "other"\n'),
+        (SPEC_CONFIG, ""),
+        (SPEC_CONFIG, "[spec\n"),
+    ],
+    ids=["added", "changed", "removed", "broken"],
+)
+def test_any_change_to_the_spec_table_is_refused(before: str | None, after: str) -> None:
+    assert find_spec_setting_refusal(before, after) == SPEC_SETTING_REFUSAL

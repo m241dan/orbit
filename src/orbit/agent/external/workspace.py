@@ -54,6 +54,10 @@ async def list_changed_paths(root: Path | str, before: str, after: str) -> Liste
     return [path for path in listed.output.decode(errors="replace").split("\0") if path]
 
 
+def open_workspace_files(root: str) -> GitCoderTree:
+    return GitCoderTree(root)
+
+
 async def read_tree_bundle(root: Path | str, tree: str) -> Mapping[str, str]:
     files = GitCoderTree(str(root))
     tracked = await files.tracked_files(tree)

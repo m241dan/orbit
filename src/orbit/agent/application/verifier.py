@@ -1,6 +1,6 @@
 import asyncio
 import time
-from collections.abc import Awaitable, Callable, Iterable, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from typing import TypeVar, assert_never, overload
@@ -11,11 +11,13 @@ from orbit.agent.application.container_steps import StepImages
 from orbit.agent.application.ports import (
     ChangedPaths,
     CoderTree,
+    OpenTreeFiles,
     Publish,
     ReadBundle,
     RunStep,
     StepRunner,
     TreeFailed,
+    TreeFiles,
     WriteTree,
 )
 from orbit.agent.application.tasks import Tasks
@@ -25,10 +27,18 @@ from orbit.agent.domain.check_reuse import (
     ReuseStop,
     RunScope,
     count_reusable_steps,
+    stop_for_proofs,
     stop_reuse,
     word_reuse,
 )
+from orbit.agent.domain.checks import CONFIG_PATH
 from orbit.agent.domain.habitat_waits import MissingTool, find_missing_program
+from orbit.agent.domain.proofs import (
+    StoredProof,
+    build_proof_steps,
+    find_spec_candidates,
+    find_spec_folder,
+)
 from orbit.agent.domain.self_check import (
     NO_LISTING,
     TaskWork,
@@ -36,8 +46,17 @@ from orbit.agent.domain.self_check import (
     compare_trees,
     list_task_work,
 )
+from orbit.agent.domain.spec_folder import (
+    SPEC_FOLDER_STEP,
+    choose_spec_exclusion,
+    collect_carried_files,
+    find_carried_files,
+    find_spec_refusal,
+    find_spec_setting_refusal,
+    is_spec_path,
+)
 from orbit.agent.domain.step_images import StepImage
-from orbit.agent.domain.trees import NotTaken, PathsChanged, Tree
+from orbit.agent.domain.trees import GitFailed, NotTaken, PathsChanged, Tree
 from orbit.agent.domain.verification import (
     KILL_RETRIES,
     MAX_FALLBACK_FIXES,
@@ -56,6 +75,7 @@ from orbit.agent.domain.verification import (
     StepReport,
     VerificationStep,
     choose_changed_since,
+    choose_verified_as,
     find_comparable_trees,
     is_picking_by_changes,
     may_change_files,
@@ -96,6 +116,8 @@ Alone = Callable[[], AbstractAsyncContextManager[None]]
 """Run a block holding a slot once no other check run holds one."""
 
 TaskChecks = Callable[[], tuple[VerificationStep, ...]]
+
+SPEC_UNLISTED = "git couldn't list the paths the work changed, to check its spec folder"
 
 
 async def first_failure(
@@ -267,8 +289,14 @@ def _take_outcome(checked: CheckedStep) -> StepOutcome:
 
 @dataclass(frozen=True)
 class Claim:
+    """What a verification runs with: its steps' ``context``, the ``reuse`` of earlier passes, the
+    ``proofs`` the task carries, which run before its checks, and the spec folder as configured,
+    ``spec_folder``."""
+
     context: StepContext = NO_CONTEXT
     reuse: Reuse | ReuseStop | None = None
+    proofs: tuple[StoredProof, ...] = ()
+    spec_folder: str | None = None
 
 
 NO_CLAIM = Claim()
@@ -281,6 +309,7 @@ class Verification:
     fallback_fixes: int = MAX_FALLBACK_FIXES
     changed_paths: ChangedPaths | None = None
     read_bundle: ReadBundle | None = None
+    open_tree_files: OpenTreeFiles | None = None
 
 
 class Verifier:
@@ -343,16 +372,23 @@ class Verifier:
         fixing: FixTarget | None = None,
     ) -> Failure | Killed | MissingTool | None:
         """Verify task ``task_id`` at ``root``, unless there's nothing to verify; returns the first
-        failure. Its steps run from the claim's image, else from one chosen as the habitat stands,
-        held for the whole check so no removal of superseded images takes it between two steps."""
+        failure, Orbit's refusal of a change to the spec folder first of all. The claim's proofs
+        run before the task checks, all from the claim's image, else from one chosen as the
+        habitat stands, held for the whole check so no removal of superseded images takes it
+        between two steps. Raises :class:`TreeFailed` when git can't read the spec folder."""
         state = self._board.get(task_id)
         after = await self.write_tree(root) if isinstance(before, str) else NotTaken()
+        refusal = await self._find_spec_refusal(root, (before, after), claim)
+        if refusal is not None:
+            record_result(refusal)
+            return refusal
         picked = await self.choose_steps(task_id, root, (before, after), fixing)
+        proofs = build_proof_steps(claim.proofs)
         reason = skip_reason(
             state.task,
             before,
             after,
-            verified_as="task" if state.fixes is None else "fix",
+            verified_as=choose_verified_as(state.fixes, proofs),
             picked=picked.picked,
         )
         if reason is not None:
@@ -364,16 +400,42 @@ class Verifier:
         await self._tasks.change_task(
             task_id, lambda board: board.set_status(task_id, "verifying", self._tasks.now())
         )
-        outcome = await self._count_reused(claim.reuse, picked.steps, root, after)
+        steps = (*proofs, *picked.steps)
+        reuse = stop_for_proofs(claim.reuse, proofs)
+        outcome = await self._count_reused(reuse, steps, root, after)
         reused = 0 if outcome is None else await self._note_reuse(outcome)
         image = self.images.choose_image() if claim.context.image is None else claim.context.image
         runner = self._runner(StepContext(claim.context.request, image))
         with self.images.hold_image(image):
             async with self.seat.hold(task_id):
-                verifying = self._verify(task_id, picked.steps, root, runner, reused)
+                verifying = self._verify(task_id, steps, root, runner, reused)
                 failure = await self._tidily(verifying)
         record_result(failure)
         return failure
+
+    async def _find_spec_refusal(
+        self, root: str, trees: tuple[Tree, Tree], claim: Claim
+    ) -> Failure | None:
+        comparable = find_comparable_trees(*trees)
+        open_tree_files = self.verification.open_tree_files
+        if comparable is None or open_tree_files is None:
+            return None
+        tree = open_tree_files(root)
+        folder = await _find_guarded_folder(tree, comparable[0], claim)
+        if folder is None:
+            return None
+        changed = await self._list_spec_changes(root, comparable)
+        reason = await _find_folder_refusal(
+            tree, comparable, folder, changed, claim.proofs
+        ) or await _find_setting_refusal(tree, comparable, changed)
+        return None if reason is None else (SPEC_FOLDER_STEP, reason)
+
+    async def _list_spec_changes(self, root: str, trees: tuple[str, str]) -> list[str]:
+        changed_paths = self.verification.changed_paths
+        listed = NotTaken() if changed_paths is None else await changed_paths(root, *trees)
+        if isinstance(listed, GitFailed | NotTaken):
+            raise TreeFailed(SPEC_UNLISTED)
+        return listed
 
     async def choose_steps(
         self,
@@ -596,6 +658,49 @@ class Verifier:
         for number in range(reused):
             await on_step(number, "reused")
         return await find_unpassed(steps[reused:], run_step, root, on_run)
+
+
+async def _find_guarded_folder(tree: TreeFiles, base: str, claim: Claim) -> str | None:
+    listed = await tree.list_tracked_under(base, find_spec_candidates(claim.spec_folder))
+    folder = find_spec_folder(listed, claim.spec_folder)
+    if choose_spec_exclusion(listed, folder) == "excluded" and not claim.proofs:
+        return None
+    return folder
+
+
+async def _find_folder_refusal(
+    tree: TreeFiles,
+    trees: tuple[str, str],
+    folder: str,
+    changed: Sequence[str],
+    proofs: Sequence[StoredProof],
+) -> str | None:
+    before, after = trees
+    under = [path for path in changed if is_spec_path(path, folder)]
+    work = await _read_present(tree, after, under)
+    base = await _read_present(tree, before, under)
+    allowed = find_carried_files(folder, collect_carried_files(proofs))
+    return find_spec_refusal(folder, {path: work.get(path) for path in under}, base, allowed)
+
+
+async def _read_present(tree: TreeFiles, at: str, paths: Sequence[str]) -> Mapping[str, str]:
+    present = await tree.find_tracked(at, paths)
+    return await tree.read_files(at, sorted(present)) if present else {}
+
+
+async def _find_setting_refusal(
+    tree: TreeFiles, trees: tuple[str, str], changed: Sequence[str]
+) -> str | None:
+    if CONFIG_PATH not in changed:
+        return None
+    before, after = trees
+    return find_spec_setting_refusal(
+        await _read_config(tree, before), await _read_config(tree, after)
+    )
+
+
+async def _read_config(tree: TreeFiles, at: str) -> str | None:
+    return (await _read_present(tree, at, (CONFIG_PATH,))).get(CONFIG_PATH)
 
 
 def _describe_finish(task_id: str, step: int, status: StepReport) -> VerificationFinished:

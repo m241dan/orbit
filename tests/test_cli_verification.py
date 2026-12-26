@@ -1,6 +1,7 @@
 from orbit.agent.domain.config import OrbitConfig
 from orbit.agent.external.workspace import (
     list_changed_paths,
+    open_workspace_files,
     read_tree_bundle,
     write_workspace_tree,
 )
@@ -14,6 +15,7 @@ def test_the_cli_wires_verification_to_the_workspace_adapters() -> None:
     assert verification.write_tree is write_workspace_tree
     assert verification.changed_paths is list_changed_paths
     assert verification.read_bundle is read_tree_bundle
+    assert verification.open_tree_files is open_workspace_files
 
 
 def test_the_cli_gives_verification_the_configured_fallback_fixes() -> None:

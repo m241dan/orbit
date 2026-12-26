@@ -201,6 +201,7 @@ from orbit.agent.external.user_config import (
 )
 from orbit.agent.external.workspace import (
     list_changed_paths,
+    open_workspace_files,
     read_tree_bundle,
     write_workspace_tree,
 )
@@ -395,6 +396,7 @@ __all__ = [
     "name_orbit",
     "open_listener",
     "open_workspace",
+    "open_workspace_files",
     "parse_listen",
     "parse_run_subnets",
     "parse_upstream",
