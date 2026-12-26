@@ -57,7 +57,9 @@ skips the prover. A `pending` finding becomes `unproven` when its prover can't p
 any other way, its note saying why (see [Provers](provers.md#what-ends-a-prover)). It becomes `proven`
 when orbit confirms its prover's proof, its note saying what proved it (see
 [Provers](provers.md#attaching-a-proof)). A finding saved before proof states were
-kept (session format 48 and older) has none.
+kept (session format 48 and older) has none. The merge pass reads each finding's proof state and
+note in its prompt, and only a `proven` blocking finding, or one of no proof state, can be filed
+as `blocking` (see [The merge pass](merge-pass.md#proof-lines)).
 
 ## When a review finishes
 

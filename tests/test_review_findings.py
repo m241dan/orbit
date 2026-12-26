@@ -354,6 +354,34 @@ def test_reviews_finished_lists_each_finding_as_a_paragraph_in_id_order() -> Non
     )
 
 
+def test_reviews_finished_shows_each_findings_proof_state_after_its_heading() -> None:
+    group = reported(ReviewGroup(COMMIT), "bugs-reviewer", BLOCKING)
+    first = group.findings[0]
+    findings = (
+        replace(first, proof="proven", proof_note="The test fails: IndexError."),
+        replace(first, id="F2", proof="unproven", proof_note="No prover was queued for it."),
+        replace(first, id="F3", proof="not_applicable"),
+        replace(first, id="F4"),
+        replace(first, id="F5", proof="pending"),
+    )
+    heading = "· bugs-reviewer · blocking: Crash on empty input"
+    assert finished_values(COMMIT, findings, 5, MergeBriefing())["findings"] == (
+        f"F1 {heading}\nProof: proven.\nThe test fails: IndexError.\nparse('') raises.\n\n"
+        f"F2 {heading}\nProof: unproven.\nNo prover was queued for it.\nparse('') raises.\n\n"
+        f"F3 {heading}\nProof: not applicable (this lens's findings, or this kind, aren't"
+        " proved).\nparse('') raises.\n\n"
+        f"F4 {heading}\nparse('') raises.\n\n"
+        f"F5 {heading}\nparse('') raises."
+    )
+
+
+def test_reviews_finished_shows_a_proof_state_without_a_note_or_body_alone() -> None:
+    finding = Finding("F1", "bugs-reviewer", "Crash", "", "blocking", proof="proven")
+    assert finished_values(COMMIT, (finding,), 5, MergeBriefing())["findings"] == (
+        "F1 · bugs-reviewer · blocking: Crash\nProof: proven."
+    )
+
+
 def test_reviews_finished_gives_the_cap_and_lists_as_the_review_templates_do() -> None:
     values = finished_values(COMMIT, (), 7, MergeBriefing(("Add tests",), ("Add B",)))
     assert values == {

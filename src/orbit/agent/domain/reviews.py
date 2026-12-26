@@ -208,6 +208,8 @@ NOT_BOOKED_FOR_FINDINGS = "Only reviews orbit queued itself can report findings.
 
 FINDING_KINDS_IN_WORDS = join_in_words(FINDING_KINDS, conjunction="or")
 
+NOT_APPLICABLE_PROOF = "Proof: not applicable (this lens's findings, or this kind, aren't proved)."
+
 BLOCKING_REFUSED = (
     "Only a role with blocking_findings = true may report a blocking finding; report it as normal."
 )
@@ -514,7 +516,20 @@ def _merge_title(job: ReviewJob) -> str:
 
 def _finding_paragraph(finding: Finding) -> str:
     heading = f"{finding.id} · {finding.role} · {finding.severity}: {finding.title}"
-    return f"{heading}\n{finding.body}" if finding.body else heading
+    lines = (heading, *_word_proof(finding), finding.body)
+    return "\n".join(line for line in lines if line)
+
+
+def _word_proof(finding: Finding) -> tuple[str, ...]:
+    match finding.proof:
+        case "proven" | "unproven":
+            return (f"Proof: {finding.proof}.", finding.proof_note or "")
+        case "not_applicable":
+            return (NOT_APPLICABLE_PROOF,)
+        case "pending" | None:
+            return ()
+        case _:
+            assert_never(finding.proof)
 
 
 class BatchSnapshot(BaseModel):

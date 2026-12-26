@@ -53,6 +53,13 @@ Release with ctrl+f or fix it yourself.`
 A blocking finding the merge pass dismisses, or files as `normal`, holds nothing, and normal
 findings never hold merges.
 
+Only a blocking finding that is `proven`, or that has no proof state because proving didn't run
+for it, can block (see [Provers](provers.md)): the merge pass can file an `unproven` or
+not-applicable one only as `normal`, and a blocking task naming several blocking findings holds
+merges only for the lenses of those that qualify, so a task naming a proven finding of Bugs and
+an unproven one of Security holds for Bugs alone. A review proving didn't run for blocks exactly
+as before.
+
 ## Beside the sets' holds
 
 Finding holds sit beside the sets': merges wait until every hold lifts, two blocking findings hold

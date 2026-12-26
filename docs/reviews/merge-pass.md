@@ -7,6 +7,7 @@ covers:
   - src/orbit/agent/domain/suggestions.py
   - src/orbit/agent/external/triggers/merge-pass.md
   - src/orbit/agent/external/instructions/reviewer.md
+  - src/orbit/agent/domain/reviews.py
 ---
 
 # The merge pass
@@ -18,6 +19,15 @@ commits' messages, whose bodies are the prompts their coders were given (`merge-
 if they reported at least one (`when = { findings = "some", review = ["commit", "batch", "set"]
 }`): a review whose lenses all came back clean queues no merge pass and files nothing.
 
+## Proof lines
+
+The merge pass's prompt gives each finding as its heading (`F1 · bugs-reviewer · blocking: <title>`)
+and its body, and, when [provers](provers.md) ran for the review, a line between them with the
+finding's proof state: `Proof: proven.` followed by the proof's note, `Proof: unproven.` followed
+by the note saying why, or `Proof: not applicable (this lens's findings, or this kind, aren't
+proved).`. A finding of no proof state, as every finding of a review proving didn't run for is,
+gets no proof line, and is shown exactly as before.
+
 ## Checking and filing
 
 The reviewer checks each finding against the code, what the task asked, the tasks queued and the
@@ -27,7 +37,9 @@ lines (see [Finding concepts](../planning/plan-records.md#finding-concepts)), an
 ones, such as a bug and the test that would have caught it, into one task, ranks them by severity, and files the most severe within the cap with
 `suggest_task` (a title, kept to one line, and a prompt in four parts: Where, with the reviewed
 task's `Plan:` line, Change, Keep and Done), naming the findings each covers and its severity,
-`blocking` only for a blocking finding that holds up. It dismisses every other finding with
+`blocking` only for a blocking finding that holds up and is proven or has no proof line; an
+unproven blocking finding it files as `normal` or dismisses, and a not-applicable one it judges by
+reading and files as `normal`. It dismisses every other finding with
 `dismiss_finding` and a reason (`over the cap`, `covered by task 12`, `doesn't hold: <why>`), as it
 must decide every finding before it completes (below). Each task it files is a suggestion of the
 review (with the `coder` role's default settings), placed where its trigger's `place` says (see
@@ -47,7 +59,9 @@ F2.`).
 A merge pass's suggestion naming no finding is refused, as is one naming an id that isn't one of
 its review's undecided findings (`F9 isn't an undecided finding of this review.`), and so is one
 filed as `blocking` when none of the findings it names is blocking (`File as blocking only when a
-blocking finding is among findings.`); a finding decided once isn't decided again (`F1 is already
+blocking finding is among findings.`), or when some are but none of them is `proven` or of no
+proof state (`File as blocking only when a proven blocking finding is among findings; file an
+unproven one as normal or dismiss it.`); a finding decided once isn't decided again (`F1 is already
 filed.`, or `dismissed`, and so on), and a suggestion refused for any reason, a repeated title or
 the cap included, decides nothing. `complete_task` from a merge pass is refused while any finding
 is undecided (`Decide every finding first: F2, F5 have no outcome. File them with suggest_task or

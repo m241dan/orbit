@@ -9,6 +9,7 @@ from orbit.agent.domain.merge_pass import (
     NO_FINDING_NAMED,
     NO_REASON,
     NOT_BLOCKING,
+    UNPROVEN_BLOCKING,
     Dismissal,
     ReviewSuggestion,
     build_blocking_task,
@@ -167,6 +168,53 @@ def test_a_blocking_task_is_raised_by_the_lens_of_its_first_blocking_finding() -
     assert build_blocking_task(group, suggestion) == BlockingTask(
         "security-reviewer", "c1", "Fix it", None, ("bugs-reviewer",)
     )
+
+
+PROVEN_GROUP = replace(
+    GROUP,
+    findings=(
+        replace(finding(1), severity="blocking", proof="proven", proof_note="It fails."),
+        replace(finding(2), role="security-reviewer", severity="blocking", proof="unproven"),
+        replace(finding(3), proof="not_applicable"),
+        replace(finding(4), severity="blocking", proof="not_applicable"),
+        replace(finding(5), severity="blocking", proof="pending"),
+    ),
+)
+
+
+def test_filing_as_blocking_accepts_a_proven_blocking_finding() -> None:
+    assert refuse_filing(PROVEN_GROUP, ("F2", "F1"), "blocking") is None
+
+
+@pytest.mark.parametrize("named", [("F2",), ("F2", "F3"), ("F4",), ("F5",)])
+def test_filing_as_blocking_refuses_blocking_findings_none_of_them_proven(
+    named: tuple[str, ...],
+) -> None:
+    assert UNPROVEN_BLOCKING == (
+        "File as blocking only when a proven blocking finding is among findings; file an"
+        " unproven one as normal or dismiss it."
+    )
+    assert refuse_filing(PROVEN_GROUP, named, "blocking") == UNPROVEN_BLOCKING
+
+
+def test_filing_as_blocking_naming_only_normal_findings_is_still_not_blocking() -> None:
+    assert refuse_filing(PROVEN_GROUP, ("F3",), "blocking") == NOT_BLOCKING
+
+
+def test_filing_an_unproven_blocking_finding_as_normal_is_accepted() -> None:
+    assert refuse_filing(PROVEN_GROUP, ("F2",), "normal") is None
+
+
+def test_a_blocking_task_is_held_only_for_the_lenses_of_its_proven_blocking_findings() -> None:
+    suggestion = ReviewSuggestion("Fix it", "", ("F2", "F1", "F4", "F5"), "blocking")
+    assert build_blocking_task(PROVEN_GROUP, suggestion) == BlockingTask(
+        "bugs-reviewer", "c1", "Fix it", None
+    )
+
+
+def test_a_blocking_task_of_unproven_blocking_findings_only_is_no_blocking_task() -> None:
+    suggestion = ReviewSuggestion("Fix it", "", ("F2",), "blocking")
+    assert build_blocking_task(PROVEN_GROUP, suggestion) is None
 
 
 @pytest.mark.parametrize(

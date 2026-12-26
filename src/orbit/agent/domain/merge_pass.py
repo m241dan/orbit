@@ -24,6 +24,11 @@ NO_FINDING_NAMED = (
 
 NOT_BLOCKING = "File as blocking only when a blocking finding is among findings."
 
+UNPROVEN_BLOCKING = (
+    "File as blocking only when a proven blocking finding is among findings; file an unproven"
+    " one as normal or dismiss it."
+)
+
 NOT_MERGING = "Only a merge pass can dismiss findings."
 
 NO_REASON = "A dismissal needs a reason."
@@ -110,8 +115,14 @@ def _undecidable(group: ReviewGroup, finding_ids: Sequence[str]) -> str | None:
 
 
 def refuse_severity(findings: Sequence[Finding], severity: Severity) -> str | None:
+    if severity != "blocking" or any(can_block(finding) for finding in findings):
+        return None
     blocking = any(finding.severity == "blocking" for finding in findings)
-    return NOT_BLOCKING if severity == "blocking" and not blocking else None
+    return UNPROVEN_BLOCKING if blocking else NOT_BLOCKING
+
+
+def can_block(finding: Finding) -> bool:
+    return finding.severity == "blocking" and finding.proof in ("proven", None)
 
 
 def build_blocking_task(group: ReviewGroup, suggestion: ReviewSuggestion) -> BlockingTask | None:
@@ -124,9 +135,7 @@ def build_blocking_task(group: ReviewGroup, suggestion: ReviewSuggestion) -> Blo
 
 def _blocking_roles(group: ReviewGroup, finding_ids: Sequence[str]) -> tuple[str, ...]:
     named = (_finding(group, finding_id) for finding_id in finding_ids)
-    return tuple(
-        finding.role for finding in named if finding is not None and finding.severity == "blocking"
-    )
+    return tuple(finding.role for finding in named if finding is not None and can_block(finding))
 
 
 def mark_filed(group: ReviewGroup, finding_ids: Sequence[str], task_id: str) -> ReviewGroup:

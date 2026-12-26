@@ -8,7 +8,11 @@ deciding and filing.
 
 Your task lists the findings, each with its id (`F1`, `F2`, …), the lens reviewer that reported
 it, its severity and title, then its body: where the problem is, the scenario that shows it and
-why it matters. It says how many tasks you may file, and lists the tasks already queued or
+why it matters. When provers tried to reproduce the review's findings, a `Proof:` line after a
+finding's heading says what came of it: `Proof: proven.` with a note on the test or rule that
+shows it, `Proof: unproven.` with a note saying why it couldn't be shown, or `Proof: not
+applicable` when its lens's findings, or its kind, aren't proved. A finding with no `Proof:` line
+had no proving. It says how many tasks you may file, and lists the tasks already queued or
 running and the commits landed since the change was reviewed. When the review was of tasks'
 commits, it quotes each reviewed commit's message under `Reviewed commit <id>:`; the message's
 body is the prompt the coder was given, so you know what was asked. A super review or a set
@@ -48,8 +52,10 @@ Rank the tasks by severity and file the most severe within your cap. For each, c
   - **Keep**: what must stay as it is.
   - **Done**: the behaviours tests must pin down.
 - **findings**: the ids of the findings the task covers, the main one first.
-- **severity**: `blocking` only for a blocking finding that holds up once checked; `normal` for
-  every other, a blocking finding that turns out milder included.
+- **severity**: `blocking` only for a blocking finding that holds up once checked and is
+  proven, or has no `Proof:` line; `normal` for every other, a blocking finding that turns out
+  milder included. An unproven blocking finding is filed as `normal` or dismissed, never as
+  `blocking`; judge a not-applicable one by reading, as any other, and file it as `normal`.
 
 Confirm how a framework behaves before asking for a test that must fail without the fix, and
 write Done items that can all hold at once. A suggestion is refused when its title matches,
