@@ -28,7 +28,7 @@ from orbit.agent.domain.spec_folder import (
     word_spec_refusal,
 )
 from orbit.agent.domain.trees import GitFailed, NotTaken, Tree
-from orbit.agent.domain.verification import Killed, StepFailed, VerificationStep
+from orbit.agent.domain.verification import FixTarget, Killed, StepFailed, VerificationStep
 from orbit.agent.external.workspace import (
     list_changed_paths,
     open_workspace_files,
@@ -273,6 +273,76 @@ async def test_a_spec_folder_git_cant_diff_fails_the_check(specced: Path) -> Non
 
     with pytest.raises(TreeFailed, match="couldn't list the paths the work changed"):
         await run.check(before, Claim())
+
+
+async def check_fallback_fix(
+    run: Run, fixing: FixTarget | None
+) -> Failure | Killed | MissingTool | None:
+    fix_id = run.tasks.board.add(TaskSpec(prompt="Fix the spec.", role="coder"), fixes=run.task_id)
+    before = await write_workspace_tree(run.root)
+    (run.root / "src.py").write_text("x = 3\n")
+    return await run.verifier.check(fix_id, before, str(run.root), Claim(), fixing)
+
+
+async def test_a_fallback_fix_keeping_its_fixed_tasks_spec_change_is_refused(
+    specced: Path,
+) -> None:
+    run = Run(specced, Steps(True))
+    start = await write_workspace_tree(specced)
+    (specced / SPEC_TEST).write_text("def test_x():\n    pass\n")
+
+    found = await check_fallback_fix(run, FixTarget(SPEC_FOLDER_STEP.name, start))
+
+    assert found == (SPEC_FOLDER_STEP, word_spec_refusal(SPEC_TEST))
+    assert run.steps.runs == []
+
+
+async def test_a_fallback_fix_keeping_its_fixed_tasks_spec_setting_change_is_refused(
+    specced: Path,
+) -> None:
+    run = Run(specced, Steps(True))
+    start = await write_workspace_tree(specced)
+    (specced / CONFIG_PATH).write_text(f'{CONFIG}\n[spec]\nfolder = "checks"\n')
+
+    found = await check_fallback_fix(run, FixTarget(SPEC_FOLDER_STEP.name, start))
+
+    assert found == (SPEC_FOLDER_STEP, SPEC_SETTING_REFUSAL)
+
+
+async def test_a_fallback_fix_undoing_its_fixed_tasks_spec_change_goes_on(specced: Path) -> None:
+    run = Run(specced, Steps(True))
+    start = await write_workspace_tree(specced)
+    (specced / SPEC_TEST).write_text("def test_x():\n    pass\n")
+    fix_id = run.tasks.board.add(TaskSpec(prompt="Fix the spec.", role="coder"), fixes=run.task_id)
+    before = await write_workspace_tree(specced)
+    (specced / SPEC_TEST).write_text(SPEC_TEXT)
+    (specced / "src.py").write_text("x = 3\n")
+
+    fixing = FixTarget(SPEC_FOLDER_STEP.name, start)
+    assert await run.verifier.check(fix_id, before, str(specced), Claim(), fixing) is None
+    assert run.steps.runs == [LINT.name]
+
+
+@pytest.mark.parametrize("fixing", [None, FixTarget(SPEC_FOLDER_STEP.name, NotTaken())])
+async def test_a_fix_whose_fixed_tasks_start_is_unknown_fails_the_check_in_a_specced_project(
+    specced: Path, fixing: FixTarget | None
+) -> None:
+    run = Run(specced, Steps(True))
+
+    with pytest.raises(TreeFailed, match="the task this fixes started from"):
+        await check_fallback_fix(run, fixing)
+    assert run.steps.runs == []
+
+
+async def test_a_fix_whose_fixed_tasks_start_is_unknown_goes_on_without_a_spec_folder(
+    repo: Path,
+) -> None:
+    run = Run(repo, Steps(True))
+    (repo / "src.py").write_text("x = 1\n")
+    commit_all(repo, "src")
+
+    assert await check_fallback_fix(run, None) is None
+    assert run.steps.runs == [LINT.name]
 
 
 def fails_its_proof_then_passes(root: Path, replies: list[str]) -> Script:

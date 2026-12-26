@@ -126,7 +126,9 @@ has the spec folder or whose task carries proofs, first reads the work's files u
 as they stand in the tree Orbit writes of the work (see
 [When verification is skipped](../verification/steps.md#when-verification-is-skipped)), committed
 or not, so a change made through git counts as one made to the files. Each path under the folder
-that differs from the tree the task started from must hold the base's text or Orbit's copy's,
+that differs from the tree the task started from (for a fallback fix, the tree the task it fixes
+started from, as step picking has it, so a fix can't pass by keeping the spec change it was queued
+to undo) must hold the base's text or Orbit's copy's,
 and a file either has may not be deleted (`find_spec_refusal`, in
 `orbit.agent.domain.spec_folder`, comparing texts without the whitespace at their ends); the first
 that doesn't, in path order, is refused with:
@@ -142,7 +144,8 @@ changes to the file go on. The refusal comes before any check runs, as the faile
 attempt (see [Fixing failed checks](../verification/fixes.md)). Verification reads the trees
 through the `OpenTreeFiles` port, which the CLI wires to `open_workspace_files` (in
 `orbit.agent.external.workspace`); when git can't list the paths the work changed, the check
-fails with `TreeFailed` rather than letting the change through.
+fails with `TreeFailed` rather than letting the change through, as it does for a fallback fix
+whose fixed task's start Orbit doesn't know, such as after a restart.
 
 Then each carried proof runs once, as a step named `Proof <finding> of <review>` with the
 proof's command (`build_proof_steps`, in `orbit.agent.domain.proofs`), in the work's checkout

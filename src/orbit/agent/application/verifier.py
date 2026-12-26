@@ -118,6 +118,9 @@ Alone = Callable[[], AbstractAsyncContextManager[None]]
 TaskChecks = Callable[[], tuple[VerificationStep, ...]]
 
 SPEC_UNLISTED = "git couldn't list the paths the work changed, to check its spec folder"
+SPEC_UNSTARTED = (
+    "orbit doesn't know the tree the task this fixes started from, to check its spec folder"
+)
 
 
 async def first_failure(
@@ -375,10 +378,13 @@ class Verifier:
         failure, Orbit's refusal of a change to the spec folder first of all. The claim's proofs
         run before the task checks, all from the claim's image, else from one chosen as the
         habitat stands, held for the whole check so no removal of superseded images takes it
-        between two steps. Raises :class:`TreeFailed` when git can't read the spec folder."""
+        between two steps. A fix's spec folder is compared from the start of the task it fixes.
+        Raises :class:`TreeFailed` when git can't read the spec folder, or when a fix in a project
+        with a guarded spec folder doesn't know that start."""
         state = self._board.get(task_id)
         after = await self.write_tree(root) if isinstance(before, str) else NotTaken()
-        refusal = await self._find_spec_refusal(root, (before, after), claim)
+        start, _ = _choose_trees(state.fixes, fixing, (before, after))
+        refusal = await self._find_spec_refusal(root, start, (before, after), claim)
         if refusal is not None:
             record_result(refusal)
             return refusal
@@ -414,20 +420,19 @@ class Verifier:
         return failure
 
     async def _find_spec_refusal(
-        self, root: str, trees: tuple[Tree, Tree], claim: Claim
+        self, root: str, start: Tree, trees: tuple[Tree, Tree], claim: Claim
     ) -> Failure | None:
         comparable = find_comparable_trees(*trees)
         open_tree_files = self.verification.open_tree_files
         if comparable is None or open_tree_files is None:
             return None
         tree = open_tree_files(root)
-        folder = await _find_guarded_folder(tree, comparable[0], claim)
+        folder = await _find_guarded_folder(tree, _choose_spec_base(start, comparable), claim)
         if folder is None:
             return None
-        changed = await self._list_spec_changes(root, comparable)
-        reason = await _find_folder_refusal(
-            tree, comparable, folder, changed, claim.proofs
-        ) or await _find_setting_refusal(tree, comparable, changed)
+        since = _choose_spec_trees(start, comparable)
+        changed = await self._list_spec_changes(root, since)
+        reason = await _find_spec_reason(tree, since, folder, changed, claim.proofs)
         return None if reason is None else (SPEC_FOLDER_STEP, reason)
 
     async def _list_spec_changes(self, root: str, trees: tuple[str, str]) -> list[str]:
@@ -666,6 +671,30 @@ async def _find_guarded_folder(tree: TreeFiles, base: str, claim: Claim) -> str 
     if choose_spec_exclusion(listed, folder) == "excluded" and not claim.proofs:
         return None
     return folder
+
+
+def _choose_spec_base(start: Tree, trees: tuple[str, str]) -> str:
+    own_start, _ = trees
+    return start if isinstance(start, str) else own_start
+
+
+def _choose_spec_trees(start: Tree, trees: tuple[str, str]) -> tuple[str, str]:
+    if not isinstance(start, str):
+        raise TreeFailed(SPEC_UNSTARTED)
+    _, now = trees
+    return start, now
+
+
+async def _find_spec_reason(
+    tree: TreeFiles,
+    trees: tuple[str, str],
+    folder: str,
+    changed: Sequence[str],
+    proofs: Sequence[StoredProof],
+) -> str | None:
+    return await _find_folder_refusal(
+        tree, trees, folder, changed, proofs
+    ) or await _find_setting_refusal(tree, trees, changed)
 
 
 async def _find_folder_refusal(
