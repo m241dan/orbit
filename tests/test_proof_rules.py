@@ -248,6 +248,22 @@ def test_a_test_goes_in_orbit_spec_when_the_project_has_its_own_spec_folder() ->
     assert check_proof_files(moved, spec, tracked, changed(*moved.files)) is None
 
 
+def test_a_rules_place_must_be_a_file_tracked_at_the_reviewed_commit() -> None:
+    untracked = replace(RULE, place="src/b.py")
+    assert check_proof_files(untracked, "spec", TRACKED, changed(*RULE.files)) == (
+        "src/b.py isn't a file of the reviewed commit; place names the project file your rule"
+        " must flag."
+    )
+
+
+def test_a_rules_place_cant_be_one_of_its_own_files() -> None:
+    on_flag = replace(RULE, place="spec/lint/flag.py")
+    assert check_proof_files(on_flag, "spec", TRACKED, changed(*RULE.files)) == (
+        "spec/lint/flag.py is one of your proof's own files; place names the project file your"
+        " rule must flag."
+    )
+
+
 def test_a_rules_examples_are_its_flag_and_accept_files() -> None:
     assert find_rule_examples(RULE_FILES) == ("spec/lint/flag.py", "spec/lint/accept.py")
 
@@ -406,6 +422,36 @@ ACCEPT = StepPassed("All checks passed!")
 
 def test_a_rule_flagging_the_place_and_its_flag_example_not_its_accept_one_is_confirmed() -> None:
     assert check_rule_runs("src/a.py", FLAGGED, FLAG, ACCEPT) == ProofConfirmed(FLAGGED.output)
+
+
+@pytest.mark.parametrize(
+    "output",
+    [
+        "src/api.py:3:1: X100",
+        "Found an error\nsrc/api.py:3:1: X100",
+        "error in  src/api.py",
+        "'src/api.py': X100",
+        "x:src/api.py",
+    ],
+)
+def test_a_rule_naming_the_place_as_a_whole_path_is_confirmed(output: str) -> None:
+    project = StepFailed(output, 1)
+    assert check_rule_runs("src/api.py", project, FLAG, ACCEPT) == ProofConfirmed(output)
+
+
+@pytest.mark.parametrize(
+    "output",
+    [
+        "tests/test_api.py:3:1: X100",
+        "src/webapp/api.pyi:1:1: X100",
+        "src/webapp/api.py:1:1: X100",
+        "api.py.bak:1:1: X100",
+    ],
+)
+def test_a_rule_naming_the_place_only_inside_another_path_is_refused(output: str) -> None:
+    assert check_rule_runs("api.py", StepFailed(output, 1), FLAG, ACCEPT) == ProofRefused(
+        "The rule failed over the project without naming api.py."
+    )
 
 
 @pytest.mark.parametrize(

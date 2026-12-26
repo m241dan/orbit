@@ -1,3 +1,4 @@
+import re
 import shlex
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -46,6 +47,7 @@ NO_KIND = "Say which kind of proof it is: test or rule."
 NO_FILES = "Name the new files your proof adds, as a list of their paths."
 NO_COMMAND = "Give the command that runs your proof, as a list of its arguments."
 NO_PLACE = "Name the path your rule must flag, as place."
+PLACE_NAMES_PROJECT_FILE = "place names the project file your rule must flag."
 TEST_PLACE = "A test has no place; leave it out."
 BAD_EXAMPLES = (
     "A rule's files need exactly one example it must flag, named flag.<ext>, and one it must"
@@ -330,7 +332,8 @@ def check_proof_files(
 ) -> str | None:
     """Why ``attachment``'s files can't be its proof, or none: each must sit in its kind's folder
     of ``spec_folder``, be new, not among the ``tracked`` files of the reviewed commit, and be
-    among the copy's ``changed`` files with their text."""
+    among the copy's ``changed`` files with their text; a rule's place must be among ``tracked``
+    and not among its files."""
     files = attachment.files
     folder = find_kind_folder(spec_folder, attachment.kind)
     return (
@@ -339,6 +342,7 @@ def check_proof_files(
         or _refuse_missing(files, changed)
         or _refuse_size(files, changed)
         or _refuse_examples(attachment)
+        or _refuse_rule_place(attachment, tracked)
     )
 
 
@@ -377,6 +381,17 @@ def _refuse_examples(attachment: ProofAttachment) -> str | None:
         return None
     examples = [_name_example(path) for path in attachment.files]
     return None if examples.count("flag") == examples.count("accept") == 1 else BAD_EXAMPLES
+
+
+def _refuse_rule_place(attachment: ProofAttachment, tracked: Collection[str]) -> str | None:
+    place = attachment.place
+    if place is None:
+        return None
+    if place in attachment.files:
+        return f"{place} is one of your proof's own files; {PLACE_NAMES_PROJECT_FILE}"
+    if place not in tracked:
+        return f"{place} isn't a file of the reviewed commit; {PLACE_NAMES_PROJECT_FILE}"
+    return None
 
 
 def _name_example(path: str) -> str | None:
@@ -539,12 +554,22 @@ def _refuse_project_run(place: str, outcome: StepOutcome) -> str | None:
     match outcome:
         case StepPassed():
             return f"The rule passed over the project, so it doesn't flag {place}."
-        case StepFailed(exit_status=int(), output=output) if place in output:
+        case StepFailed(exit_status=int(), output=output) if is_path_named(place, output):
             return None
         case StepFailed(exit_status=int()):
             return f"The rule failed over the project without naming {place}."
         case _:
             return _word_unrun("over the project", outcome)
+
+
+_PATH_CHARACTERS: Final = r"\w./\-"
+
+
+def is_path_named(path: str, output: str) -> bool:
+    """Whether ``output`` names ``path`` whole: with no path character just before or after it,
+    so neither a longer path ending in it nor one starting with it counts."""
+    pattern = rf"(?<![{_PATH_CHARACTERS}]){re.escape(path)}(?![{_PATH_CHARACTERS}])"
+    return re.search(pattern, output) is not None
 
 
 def _refuse_flag_run(outcome: StepOutcome) -> str | None:

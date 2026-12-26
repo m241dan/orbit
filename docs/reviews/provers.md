@@ -139,7 +139,9 @@ its message. `check_proof_files` refuses a file outside the kind's folder of the
 `<spec>/lint/` for a rule, so never the marker `<spec>/orbit.toml`; a file the reviewed commit
 already tracks; a file that isn't among the copy's changes; files of more than 256 KB in all
 (`MAX_PROOF_BYTES`); and a rule's files without exactly one example named `flag.<ext>` and one
-named `accept.<ext>`. `check_rule_command` refuses a rule's command that runs Ruff without
+named `accept.<ext>`; and a rule whose place is one of its own files, or isn't a file the
+reviewed commit tracks, each saying why and that `place names the project file your rule must
+flag.` `check_rule_command` refuses a rule's command that runs Ruff without
 `--ignore-noqa`, or ESLint without `--no-inline-config`, so a suppression comment can't hide the
 bug.
 
@@ -173,7 +175,10 @@ is the first of the command's words, by its last path part, that the table knows
 
 A rule runs once over the project, once with the flag example's path appended and once with the
 accept example's, and `check_rule_runs` confirms it only when the run over the project failed
-with output naming the place, the flag example's failed and the accept example's passed; else
+with output naming the place as a whole path (`is_path_named`: with no path character, a word
+character, `.`, `/` or `-`, just before or after it, so `api.py` isn't named by
+`tests/test_api.py:3:1:` or `src/api.pyi:1:1:`, while `src/api.py` is by `src/api.py:3:1:` at the
+start of a line or after whitespace, a quote or `:`), the flag example's failed and the accept example's passed; else
 it refuses saying which: `The rule passed over the project, so it doesn't flag <place>.`, `The
 rule failed over the project without naming <place>.`, `The rule passed its flag example, which
 it must flag.`, `The rule flagged its accept example, which it must pass.`, or that a run was

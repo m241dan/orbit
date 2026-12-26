@@ -25,7 +25,8 @@ or configures in its files, such as Ruff or ESLint.
   with the accept example's.
 - Add two examples beside the settings: `flag.<ext>`, code the rule must flag, and
   `accept.<ext>`, the same code written correctly, which it must pass.
-- Name the path the rule must flag at the reviewed commit as `place`.
+- Name the project file the rule must flag as `place`: a file tracked at the reviewed commit,
+  not one of your examples, by its whole path from the root, as the rule's output prints it.
 
 If the rule would flag more than ten other places, or flags correct code it can't be narrowed
 away from, write a test instead, and say why in the note.
@@ -61,8 +62,9 @@ Orbit refuses a proof, saying why, and you may fix it and attach it again, when:
 - a test passes on any of its three runs, is killed, fails before any test body ran (an import,
   collection or syntax error, or no tests found), or exits with a status other than its runner's
   for failing tests, such as 1 for pytest, vitest, jest, npm and go, or 101 for cargo;
-- a rule's run over the project passes or doesn't name the `place`, its flag example passes, or
-  its accept example fails.
+- a rule's `place` isn't a file tracked at the reviewed commit, or is one of its own files;
+- a rule's run over the project passes or doesn't name the `place` as a whole path, its flag
+  example passes, or its accept example fails.
 
 Your task is done once orbit confirms a proof. If you can't reproduce the finding, call
 `cannot_prove` with its id and the reason.
