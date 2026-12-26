@@ -9,7 +9,9 @@ from orbit.agent.domain.checks import CONFIG_PATH
 from orbit.agent.domain.habitat_settings import ConfigNotToml
 from orbit.agent.domain.habitats import LandingChange
 from orbit.agent.domain.proofs import (
+    BUG_REGRESSION_FOLDER,
     CARRIED_STATES,
+    LINT_FOLDER,
     SPEC_MARKER,
     StoredProof,
     find_kind_subfolder,
@@ -394,8 +396,14 @@ def find_spec_commands(
 
 
 def _read_base_commands(base_marker: str | None) -> SpecCommands:
-    read = NO_SPEC_COMMANDS if base_marker is None else read_spec_commands(base_marker)
+    read = read_base_marker(base_marker)
     return NO_SPEC_COMMANDS if isinstance(read, str) else read
+
+
+def read_base_marker(base_marker: str | None) -> SpecCommands | str:
+    """The commands the base's marker, ``base_marker``, holds, none without one; or why it can't
+    be read."""
+    return NO_SPEC_COMMANDS if base_marker is None else read_spec_commands(base_marker)
 
 
 def _find_offered_commands(
@@ -440,7 +448,7 @@ def build_spec_copy(
 def _build_marker(
     base_marker: str | None, proofs: Sequence[StoredProof], session: Sequence[StoredProof]
 ) -> str | None:
-    known = NO_SPEC_COMMANDS if base_marker is None else read_spec_commands(base_marker)
+    known = read_base_marker(base_marker)
     if isinstance(known, str):
         return None
     commands = find_spec_commands(base_marker, _join_proofs(session, proofs))
@@ -466,6 +474,39 @@ def _find_brought_commands(
     return {
         name: commands[name] for name in brought if name in commands and name not in known.commands
     }
+
+
+SPEC_LINT = "Spec lint"
+SPEC_TESTS = "Spec tests"
+SPEC_STEP_FOLDERS = ((SPEC_LINT, LINT_FOLDER), (SPEC_TESTS, BUG_REGRESSION_FOLDER))
+
+
+def list_spec_steps(commands: Mapping[str, tuple[str, ...]]) -> tuple[VerificationStep, ...]:
+    """A step running each subfolder's command of ``commands``, ``Spec lint`` then ``Spec
+    tests``, for those it gives; neither narrows nor picks by paths."""
+    return tuple(
+        VerificationStep(name, commands[folder])
+        for name, folder in SPEC_STEP_FOLDERS
+        if folder in commands
+    )
+
+
+def list_task_spec_steps(
+    base: SpecCommands | str, proofs: Sequence[StoredProof]
+) -> tuple[VerificationStep, ...]:
+    """The spec steps of Orbit's copy for a task carrying ``proofs``: those of the base's
+    marker's commands, ``base``, with the folder command of each subfolder a proof brings that it
+    lacks; none when the base's marker doesn't read."""
+    if isinstance(base, str):
+        return ()
+    return list_spec_steps({**base.commands, **_find_offered_commands(base, proofs)})
+
+
+def word_marker_unread(marker: str, error: str) -> str:
+    return (
+        f"{marker} can't be read, so tasks run neither {SPEC_LINT} nor {SPEC_TESTS} until it"
+        f" changes: {error}"
+    )
 
 
 def find_tracked_marker(folder: str, base: Sequence[TrackedFile]) -> str | None:

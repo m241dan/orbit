@@ -89,6 +89,7 @@ from orbit.agent.application.session_state import SessionStates, StateParts
 from orbit.agent.application.set_runs import SetRuns, SetSite
 from orbit.agent.application.set_trace import SetTracing
 from orbit.agent.application.settings import SessionSettings
+from orbit.agent.application.spec_steps import SpecSteps
 from orbit.agent.application.storage_halt import HaltHooks, StorageHalt
 from orbit.agent.application.storage_resume import ResumeParts, StorageResume
 from orbit.agent.application.switcher import SessionSwitcher, SwitchParts
@@ -585,6 +586,7 @@ class WorkspaceHost:
         )
         verifier.telemetry = parts.telemetry
         verifier.images = self._images
+        verifier.spec_steps = SpecSteps(desk.agents.tree, desk.agents.spec_folder, self._events.put)
         return verifier
 
     def _place_setups(self) -> None:

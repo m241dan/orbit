@@ -170,7 +170,8 @@ calls that need the user's approval in the session's `ToolCallApprovals` (in
 servers' variables from
 `LayeredCredentials` (in `credentials`), orbit's environment first, then `credentials.toml`;
 `Verifier` (in `verifier`) runs the task checks, asking the desk's agents, their one owner, for
-them as each verification starts and keeping only that run's progress, each run for an agent's
+them as each verification starts, after the task's spec steps, which it asks its `SpecSteps` (in
+`spec_steps`) for (see [Finding proofs](../reviews/proofs.md#spec-lint-and-spec-tests)) and keeping only that run's progress, each run for an agent's
 call timed as an `orbit.verify.step` child of the call's span, and given a `Claim` with its `Reuse`,
 marking the leading steps `count_reusable_steps` counts `reused` rather than running them; `Lander` (in `landing`) commits and merges
 verified work; every lane of the roles' but the one whose roles merge runs on a `LaneRunner`

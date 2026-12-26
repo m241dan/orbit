@@ -28,10 +28,12 @@ is (`agent-1`, `agent-2`, …) and to fetch its task:
 4. Once verification passes, the agent is told to stop. It gets a few seconds to exit on its own
    before orbit stops it.
 
-`get_task`'s reply names the steps that will verify the agent's work. An agent may also run a
+`get_task`'s reply names the steps that will verify the agent's work, the spec steps `Spec lint`
+and `Spec tests` first when its task has them (see
+[Finding proofs](../reviews/proofs.md#spec-lint-and-spec-tests)). An agent may also run a
 single step itself with `run_check` (up to 20 times per task), which replies with the step's output
 if it failed and just its last line if it passed. Called with no step, or an empty one, `run_check`
-runs every check verification would run now, in config order, stopping at the first that doesn't
+runs every check verification would run now, its spec steps then the task checks in config order, stopping at the first that doesn't
 pass, as one of those 20 runs, and replies with each step's result and `<step>: not run` for each
 after the stop (see [Verification steps](../verification/steps.md#steps-for-some-paths)); note what it's doing with `report_progress`; or
 call `give_up` with a reason when the task can't be done. Every list of step names an agent sees,

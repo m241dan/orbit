@@ -1,0 +1,270 @@
+import asyncio
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+
+from orbit.agent.application.agent_run import AgentRun
+from orbit.agent.application.spec_steps import SpecSteps
+from orbit.agent.application.tasks import Tasks
+from orbit.agent.application.verifier import Claim, Verification, Verifier
+from orbit.agent.domain.board import TaskBoard
+from orbit.agent.domain.check_reuse import PROOFS_FRESH, CheckEntry, CheckRun, CheckWindow, Reuse
+from orbit.agent.domain.proofs import Proof, ProofKind, StoredProof
+from orbit.agent.domain.spec_folder import SPEC_LINT, SPEC_TESTS, read_base_marker
+from orbit.agent.domain.verification import VerificationStep
+from orbit.protocol import Event, Notice, TaskSpec, TurnEndReason
+from tests.agent_fakes import (
+    RUN_PLACE,
+    Call,
+    FakeTree,
+    FakeWriteTree,
+    Script,
+    Steps,
+    build_desk,
+    checking,
+    claims_done,
+    local_step_images,
+    read_notices,
+    session_for,
+    settle,
+    start,
+)
+from tests.merge_hold_helpers import LandingTree
+
+LINT = VerificationStep("Lint", ("ruff", "check"))
+MARKER = "spec/orbit.toml"
+TESTS_ONLY = '[bug-regression]\ncommand = ["uv", "run", "pytest", "spec/bug-regression"]'
+BOTH = f'{TESTS_ONLY}\n\n[lint]\ncommand = ["ruff", "check", "--config", "spec/lint/ruff.toml"]'
+RUFF = ("ruff", "check", "--config", "spec/lint/ruff.toml")
+ROOT = "/work"
+
+
+def marked_tree(text: str | None) -> FakeTree:
+    tree = FakeTree()
+    tree.tracked["base"] = [] if text is None else [MARKER]
+    if text is not None:
+        tree.files["base", MARKER] = text
+    return tree
+
+
+def carried(kind: ProofKind, folder_command: tuple[str, ...]) -> StoredProof:
+    proof = Proof(
+        session_id="auth",
+        review="batch-1",
+        finding="F1",
+        commit="c1",
+        kind=kind,
+        files={},
+        command=("true",),
+        place=None,
+        note="",
+        output="",
+        at=datetime(2026, 3, 14, tzinfo=UTC),
+        folder_command=folder_command,
+    )
+    return StoredProof(1, proof)
+
+
+@dataclass
+class Replies:
+    texts: list[str] = field(default_factory=list)
+
+
+def calls(replies: Replies, *made: ToolCall) -> Script:
+    async def script(call: Call) -> TurnEndReason:
+        for tool, arguments in made:
+            replies.texts.append((await call(tool, **arguments)).text)
+        return "completed"
+
+    return script
+
+
+@dataclass
+class Ran:
+    steps: Steps
+    replies: Replies
+    published: list[Event]
+
+    @property
+    def notices(self) -> list[str]:
+        return read_notices(self.published)
+
+
+async def run_task(
+    tree: FakeTree,
+    steps: Steps,
+    *made: ToolCall,
+    proofs: tuple[StoredProof, ...] = (),
+) -> Ran:
+    published: list[Event] = []
+
+    async def publish(event: Event) -> None:
+        published.append(event)
+
+    async def carry(task_id: str) -> tuple[StoredProof, ...]:
+        return proofs
+
+    replies = Replies()
+    tasks = Tasks(TaskBoard(), publish)
+    verification = Verification(steps, FakeWriteTree(*["tree"] * 20))
+    verifier = Verifier(verification, lambda: (LINT,), tasks, publish)
+    verifier.images = local_step_images()
+    verifier.spec_steps = SpecSteps(tree, None, publish)
+    desk, _ = build_desk(publish, calls(replies, *made), task_checks=(LINT,))
+    desk.carried_proofs = carry
+    task_id = tasks.board.add(TaskSpec(prompt="Do it."))
+    agent_run = AgentRun(task_id, tasks, verifier, desk)
+    await asyncio.wait_for(agent_run.run("before", ROOT, place=RUN_PLACE), 5)
+    return Ran(steps, replies, published)
+
+
+type ToolCall = tuple[str, dict[str, str]]
+
+GET_TASK: ToolCall = ("get_task", {})
+CLAIM: ToolCall = ("complete_task", {"summary": "done"})
+PASS: ToolCall = ("run_check", {})
+
+
+async def test_a_coders_task_verifies_with_spec_lint_and_spec_tests_before_the_task_checks() -> (
+    None
+):
+    ran = await run_task(marked_tree(BOTH), Steps(True, True, True), GET_TASK, CLAIM)
+
+    assert ran.steps.runs == [SPEC_LINT, SPEC_TESTS, "Lint"]
+
+
+async def test_get_task_lists_the_spec_steps_first() -> None:
+    ran = await run_task(marked_tree(BOTH), Steps(True, True, True), GET_TASK, CLAIM)
+
+    assert "with these checks, in order: `Spec lint`, `Spec tests`, `Lint`." in ran.replies.texts[0]
+
+
+async def test_run_check_naming_spec_tests_runs_just_it() -> None:
+    ran = await run_task(
+        marked_tree(BOTH), Steps(*[True] * 9), GET_TASK, ("run_check", {"step": SPEC_TESTS})
+    )
+
+    assert ran.steps.runs[0] == SPEC_TESTS
+    assert ran.steps.runs[1] == SPEC_LINT
+    assert ran.replies.texts[1].startswith("Spec tests: passed")
+
+
+async def test_run_check_naming_no_step_runs_the_spec_steps_first() -> None:
+    ran = await run_task(marked_tree(BOTH), Steps(*[True] * 9), GET_TASK, PASS)
+
+    assert ran.steps.runs[:3] == [SPEC_LINT, SPEC_TESTS, "Lint"]
+    assert ran.replies.texts[1].startswith("Spec lint: passed")
+
+
+async def test_a_failed_spec_step_asks_for_a_fix_the_coder_can_check() -> None:
+    ran = await run_task(marked_tree(TESTS_ONLY), Steps(False, True, True), GET_TASK, CLAIM, CLAIM)
+
+    assert ran.steps.runs == [SPEC_TESTS, SPEC_TESTS, "Lint"]
+    assert "Fix the failed verification step: Spec tests" in ran.replies.texts[1]
+    assert "run_check" in ran.replies.texts[1]
+
+
+async def test_a_marker_with_only_bug_regression_gives_only_spec_tests() -> None:
+    ran = await run_task(marked_tree(TESTS_ONLY), Steps(True, True), GET_TASK, CLAIM)
+
+    assert ran.steps.runs == [SPEC_TESTS, "Lint"]
+
+
+async def test_a_base_without_a_marker_verifies_with_the_task_checks_alone() -> None:
+    ran = await run_task(marked_tree(None), Steps(True), GET_TASK, CLAIM)
+
+    assert ran.steps.runs == ["Lint"]
+    assert ran.notices == []
+
+
+async def test_a_carried_proof_of_a_new_kind_gets_its_folder_commands_step() -> None:
+    proof = carried("rule", RUFF)
+
+    ran = await run_task(
+        marked_tree(TESTS_ONLY), Steps(*[True] * 4), GET_TASK, CLAIM, proofs=(proof,)
+    )
+
+    assert ran.steps.runs == ["Proof F1 of batch-1", SPEC_LINT, SPEC_TESTS, "Lint"]
+
+
+LOCAL_ENVIRONMENT = "digest:local"
+PYTEST = ("uv", "run", "pytest", "spec/bug-regression")
+
+
+def passed_at(tree: str, *steps: VerificationStep) -> CheckWindow:
+    entries = tuple(
+        CheckEntry(
+            f"call-{number}",
+            step.name,
+            number,
+            number,
+            "clear",
+            CheckRun(step.name, step.command, "passed", tree, tree, LOCAL_ENVIRONMENT),
+        )
+        for number, step in enumerate(steps)
+    )
+    return CheckWindow(position=len(steps), in_flight=frozenset(), entries=entries)
+
+
+async def check_reusing(steps: Steps, proofs: tuple[StoredProof, ...]) -> list[Event]:
+    published: list[Event] = []
+
+    async def publish(event: Event) -> None:
+        published.append(event)
+
+    tasks = Tasks(TaskBoard(), publish)
+    verifier = Verifier(Verification(steps, FakeWriteTree("tree")), lambda: (LINT,), tasks, publish)
+    verifier.images = local_step_images()
+    verifier.spec_steps = SpecSteps(marked_tree(TESTS_ONLY), None, publish)
+    task_id = tasks.board.add(TaskSpec(prompt="Do it."))
+    window = passed_at("tree", VerificationStep(SPEC_TESTS, PYTEST), LINT)
+    claim = Claim(reuse=Reuse(window, LOCAL_ENVIRONMENT), proofs=proofs)
+    assert await verifier.check(task_id, "before", ROOT, claim) is None
+    return published
+
+
+async def test_a_task_without_proofs_reuses_its_spec_steps_passes() -> None:
+    steps = Steps()
+
+    published = await check_reusing(steps, ())
+
+    assert steps.runs == []
+    assert Notice(message="Reused 2 of 2 checks.") in published
+
+
+async def test_a_task_carrying_proofs_runs_its_spec_steps_fresh() -> None:
+    steps = Steps(True, True, True)
+
+    published = await check_reusing(steps, (carried("test", ("pytest",)),))
+
+    assert steps.runs == ["Proof F1 of batch-1", SPEC_TESTS, "Lint"]
+    assert Notice(message=PROOFS_FRESH) in published
+
+
+async def test_a_malformed_marker_gives_one_notice_and_no_spec_steps() -> None:
+    made = (GET_TASK, PASS, CLAIM)
+
+    ran = await run_task(marked_tree("[lint"), Steps(*[True] * 9), *made)
+
+    assert ran.steps.runs == ["Lint", "Lint"]
+    error = read_base_marker("[lint")
+    assert isinstance(error, str)
+    assert [notice for notice in ran.notices if MARKER in notice] == [
+        f"{MARKER} can't be read, so tasks run neither Spec lint nor Spec tests until it"
+        f" changes: {error}"
+    ]
+
+
+async def test_a_workspaces_coders_verify_with_the_configured_spec_folders_steps() -> None:
+    steps = Steps(True, True)
+    tree = LandingTree()
+    tree.tracked["base"] = ["checks/orbit.toml"]
+    tree.files["base", "checks/orbit.toml"] = TESTS_ONLY
+    session, _, _ = session_for(
+        claims_done, tree=tree, verification=checking((LINT,), steps), spec_folder="checks"
+    )
+
+    await start(session)
+    await asyncio.wait_for(settle(session), 10)
+    await session.close()
+
+    assert steps.runs == [SPEC_TESTS, "Lint"]

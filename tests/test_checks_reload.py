@@ -8,6 +8,7 @@ from opentelemetry.trace import StatusCode
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.merge_holds import HoldParts, MergeHolds
 from orbit.agent.application.ports import ChecksUnreadable, Merge, TreeFailed
+from orbit.agent.application.spec_steps import SpecSteps
 from orbit.agent.application.task_trace import TaskTracing
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verification, Verifier
@@ -438,3 +439,40 @@ async def test_checks_reloaded_mid_verification_leave_it_with_the_old_the_next_w
     assert await verifier.check(second, NotTaken(), ".") is None
     assert steps.runs == [STEP.name, LINT.name, TESTS.name]
     assert verifier.progress.names == (LINT.name, TESTS.name)
+
+
+SPEC_MARKER_PATH = "spec/orbit.toml"
+SPEC_TESTS_MARKER = '[bug-regression]\ncommand = ["uv", "run", "pytest", "spec/bug-regression"]'
+
+
+def marker_landing_tree(marker: str) -> LandingTree:
+    tree = LandingTree()
+    tree.changed = {"base": [SPEC_MARKER_PATH]}
+    tree.tracked = {"base": [], "c1": [SPEC_MARKER_PATH]}
+    tree.files["c1", SPEC_MARKER_PATH] = marker
+    return tree
+
+
+async def test_a_landing_that_adds_the_spec_marker_makes_the_next_task_run_its_steps() -> None:
+    steps = Steps(True, True, True)
+    tree = marker_landing_tree(SPEC_TESTS_MARKER)
+    lane = reloading(ScriptedChecks(), checking((LINT,), steps), tree)
+    lane.verifier.spec_steps = SpecSteps(tree, None, lane.seen)
+
+    await lane.run()
+
+    assert steps.runs == ["Lint", "Spec tests", "Lint"]
+
+
+async def test_a_landing_that_adds_a_malformed_marker_notices_it_once_and_adds_no_step() -> None:
+    steps = Steps(True, True)
+    tree = marker_landing_tree("[bug-regression")
+    lane = reloading(ScriptedChecks(), checking((LINT,), steps), tree)
+    lane.verifier.spec_steps = SpecSteps(tree, None, lane.seen)
+
+    await lane.run()
+
+    assert steps.runs == ["Lint", "Lint"]
+    unread = [notice for notice in lane.notices() if notice.startswith(SPEC_MARKER_PATH)]
+    assert len(unread) == 1
+    assert "can't be read" in unread[0]

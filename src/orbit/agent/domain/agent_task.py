@@ -61,12 +61,6 @@ NO_DISMISSALS = "Orbit isn't taking dismissals."
 NO_PROOFS = "Orbit isn't taking proofs."
 
 
-def visible_steps(
-    steps: Sequence[VerificationStep], *, verify: bool
-) -> tuple[VerificationStep, ...]:
-    return tuple(steps) if verify else ()
-
-
 def word_unknown_step(names: Sequence[str]) -> str:
     return f"No step by that name; the steps are: {step_list(names)}."
 

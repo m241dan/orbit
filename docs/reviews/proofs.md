@@ -1,12 +1,13 @@
 ---
 type: concept
 title: Finding proofs
-description: What a stored proof of a review finding holds, how the store keeps proofs per workspace, how a proof follows its finding into the fix task and its fallbacks, how a fix whose proofs already pass closes with no coder, how the spec folder proofs go in is named, its orbit.toml marker and folder commands, Orbit's copy of it mounted read-only, and how a fix's proofs land with it in the folder.
+description: What a stored proof of a review finding holds, how the store keeps proofs per workspace, how a proof follows its finding into the fix task and its fallbacks, how a fix whose proofs already pass closes with no coder, how the spec folder proofs go in is named, its orbit.toml marker and folder commands, the Spec lint and Spec tests steps that run them, Orbit's copy of it mounted read-only, and how a fix's proofs land with it in the folder.
 covers:
   - src/orbit/agent/domain/proofs.py
   - src/orbit/agent/application/proof_runs.py
   - src/orbit/agent/application/carried_proofs.py
   - src/orbit/agent/domain/spec_folder.py
+  - src/orbit/agent/application/spec_steps.py
   - src/orbit/agent/external/sqlite_proofs.py
   - src/orbit/execution/pending.py
 ---
@@ -21,7 +22,9 @@ the spec folder, mounted read-only (below, [Orbit's copy](#orbits-copy)). Before
 starts, Orbit runs the proofs at the base, and a fix whose proofs all pass there closes with no
 coder (below, [Already fixed](#already-fixed)). Verification refuses a
 claim that changes the folder, through its files or through git, and runs the carried proofs
-before the task checks (below, [Verifying a claim](#verifying-a-claim)), and the landing refuses
+before the task checks (below, [Verifying a claim](#verifying-a-claim)), and every task's
+verification runs the marker's folder commands as `Spec lint` and `Spec tests`, first (below,
+[Spec lint and Spec tests](#spec-lint-and-spec-tests)), and the landing refuses
 such a change again before it reaches the base (below, [At the landing](#at-the-landing)), and
 Orbit writes the proofs into the folder so they're committed with the fix (below,
 [Landing with the fix](#landing-with-the-fix)); the rest of fixing follows in later steps of the
@@ -122,7 +125,9 @@ into `SpecCommands`, or says why it can't: TOML that doesn't parse, or a table h
 is given once, by the prover of the first proof of its kind: `attach_proof`'s `folder_command`
 is required while neither the base's marker nor a confirmed or landed proof of the session gives a
 command for the proof's subfolder (`find_spec_commands`), and refused while one does (see
-[Provers](provers.md#attaching-a-proof)). The project's CI runs these commands; Orbit edits no CI
+[Provers](provers.md#attaching-a-proof)). Orbit runs them itself in every task's verification
+(below, [Spec lint and Spec tests](#spec-lint-and-spec-tests)), and the project's CI runs them
+too; Orbit edits no CI
 file of the project, and tells you of each command a landing adds (see
 [Landing with the fix](#landing-with-the-fix)).
 
@@ -213,13 +218,53 @@ judged, or `SpecUnstarted` for a fix knowing neither, which fails the check with
 
 Then each carried proof runs once, as a step named `Proof <finding> of <review>` with the
 proof's command (`build_proof_steps`, in `orbit.agent.domain.proofs`), in the work's checkout
-with Orbit's copy mounted, holding the verification's check slot, before the task checks; a
+with Orbit's copy mounted, holding the verification's check slot, before the spec steps and the
+task checks; a
 rule's command runs over the whole project. A failing proof goes back to the agent with its
 output, as a failed step does. A task that carries proofs is verified even when it changed no
 files or no task check is picked for its changes, and reuses none of its earlier passes (see
 [Reused steps](../verification/steps.md#reused-steps)). The recheck after a rebase runs the
-proofs the landed tasks carry again, before the task checks, with the copy built from the new
-base, but reads no spec folder of its own. `run_check` doesn't run proofs.
+proofs the landed tasks carry again, before the spec steps and the task checks, with the copy
+built from the new base, but reads no spec folder of its own. `run_check` doesn't run proofs.
+
+## Spec lint and Spec tests
+
+Orbit runs the spec folder's commands itself, as two steps before the task checks of every task
+that changes files: `Spec lint`, the `lint` subfolder's command, then `Spec tests`, the
+`bug-regression` subfolder's, each only when Orbit's copy for the task gives that command
+(`list_spec_steps`, in `orbit.agent.domain.spec_folder`). The commands are those of the base's
+marker, plus the folder command of each subfolder a carried proof brings that the marker lacks,
+as Orbit's copy's marker has them (`list_task_spec_steps`); so a marker with only
+`[bug-regression]` gives only `Spec tests`, and a task carrying the first proof of a new kind gets
+that kind's step from its proof's folder command though the base's marker lacks it. A base
+without a marker gives no spec steps, so such a project verifies as it would without them.
+
+They're steps like any other, run in the same containers, with Orbit's copy bound: the
+verification of a claim and the recheck after a rebase run the task's proofs, then the spec steps,
+then the task checks; `get_task` lists them first among the task's checks, and `run_check` offers
+them, by name, such as `run_check("Spec tests")`, which runs just that one, or with no step, which
+runs them first. Neither sets `paths`, so the changes always call for both, nor `narrows`, so
+neither is ever given `ORBIT_CHANGED_SINCE`. Verification may reuse their passes as it does any
+step's, but for a task that carries proofs, which runs everything fresh (see
+[Reused steps](../verification/steps.md#reused-steps)). A failure goes back to the agent as a
+failed task check does. Coverage doesn't count them: they're separate steps, and the project's own
+test step is unchanged.
+
+The `Verifier` asks `SpecSteps` (in `orbit.agent.application.spec_steps`) for a task's spec steps
+as each verification and pass starts, and as `get_task` and `run_check` list the steps.
+`SpecSteps` reads the base's marker, through the coder tree, from the spec folder as
+`find_spec_folder` names it with the `[spec]` setting, when first asked, and keeps it until a
+landing changes the spec folder, after which the next task reads it again (see
+[Checks reloaded on landing](../verification/reloading-checks.md)); two asks at once read it once.
+A marker that doesn't read gives no spec steps, even for a task carrying proofs, and each read of
+it publishes one notice, so one per change of the marker:
+
+```text
+spec/orbit.toml can't be read, so tasks run neither Spec lint nor Spec tests until it changes: orbit.toml isn't valid TOML: Expected ']' at the end of a table declaration (at end of document).
+```
+
+(`word_marker_unread`). When git can't read the marker, the verification or listing fails with
+`TreeFailed`, and the next ask reads it again.
 
 ## Already fixed
 

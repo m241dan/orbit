@@ -32,7 +32,10 @@ that must exit successfully. A failure goes back to the agent to fix (see
 [Fixing failed checks](fixes.md)). In a project with a spec folder, or for a task that carries
 proofs, verification first refuses a change to the spec folder or the `[spec]` setting, then runs
 the task's proofs, before the task checks (see
-[Finding proofs](../reviews/proofs.md#verifying-a-claim)).
+[Finding proofs](../reviews/proofs.md#verifying-a-claim)). In a project whose spec folder has
+Orbit's marker, or for a task whose proofs bring a folder command, `Spec lint` and `Spec tests` run
+the folder's commands before the task checks, and `run_check` offers them first (see
+[Spec lint and Spec tests](../reviews/proofs.md#spec-lint-and-spec-tests)).
 
 ## Reused steps
 
@@ -229,7 +232,9 @@ command = ["uv", "run", "ruff", "check"]
 
 A step that sets `set = "<name>"` joins a named set instead. The steps in no set are the **task
 checks**: they verify every task, an agent's `run_check` and its task's list of checks take only
-them, and the habitat's proof runs them (see
+them, after the spec steps of a project with a spec marker (see
+[Spec lint and Spec tests](../reviews/proofs.md#spec-lint-and-spec-tests)), and the habitat's
+proof runs them (see
 [Building a habitat](../habitats/building.md)). A set runs only when a trigger names it
 with `checks = "<name>"`; sets and their settings are in [Check sets](check-sets.md). A project with
 no `set` anywhere has only task checks. The planner is told the task checks' names with its turns
@@ -392,6 +397,8 @@ queues, such as a super review, runs as it would with checks. The conversation s
 (`No verification steps — work with the planner to set them up.`), and the verification panel says
 the same while no steps are reported (see [Setting up verification](setting-up.md)). A trigger's
 `when = { verification = "missing" }` matches then, and `"configured"` once there are task checks.
+A task given spec steps (see [Spec lint and Spec tests](../reviews/proofs.md#spec-lint-and-spec-tests))
+is verified with those alone.
 
 ## When verification is skipped
 

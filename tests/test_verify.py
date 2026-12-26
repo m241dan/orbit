@@ -6,7 +6,7 @@ from orbit.agent.application.ports import (
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import (
     CheckedStep,
-    StepContext,
+    Claim,
     Verification,
     Verifier,
     convert_missing,
@@ -348,7 +348,7 @@ async def run_a_pass(steps: Steps) -> tuple[tuple[VerificationStep, ...], tuple[
     verifier = Verifier(Verification(steps, trees), lambda: PASS_STEPS, tasks, ignore_awaited)
     verifier.images = local_step_images()
     task_id = tasks.board.add(task("write"))
-    run = await verifier.run_pass(task_id, "/work", ("start", "now"), None, StepContext())
+    run = await verifier.run_pass(task_id, "/work", ("start", "now"), None, Claim())
     return run.steps, run.checked
 
 

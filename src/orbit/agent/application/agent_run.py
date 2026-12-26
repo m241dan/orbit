@@ -39,7 +39,6 @@ from orbit.agent.domain.agent_task import (
     choose_self_check,
     choose_task_end,
     read_give_up_reason,
-    visible_steps,
     word_unknown_step,
 )
 from orbit.agent.domain.agents import Agent, bootstrap_prompt
@@ -531,7 +530,7 @@ class AgentRun:
 
     async def _ask_fix(self, failure: Failure) -> str:
         step, output = failure
-        can_check = self.role.runs_checks and step in self._visible_steps()
+        can_check = self.role.runs_checks and step in await self._list_visible_steps()
         reply = self._work.failed(step, output, can_check=can_check)
         self._failure = failure
         if self._work.phase == "working":
@@ -555,14 +554,14 @@ class AgentRun:
         board.set_attempt(self._task_id, self._work.attempt, self._work.limits.max_attempts)
         board.set_status(self._task_id, "running", self._tasks.now())
 
-    def _visible_steps(self) -> tuple[VerificationStep, ...]:
-        if self._verifier is None:
+    async def _list_visible_steps(self) -> tuple[VerificationStep, ...]:
+        if self._verifier is None or not self.role.verify:
             return ()
-        return visible_steps(self._verifier.task_checks, verify=self.role.verify)
+        return await self._verifier.list_steps(await self._desk.carried_proofs(self._task_id))
 
     async def _get_task(self, arguments: dict[str, Any]) -> Reply:
         await self._run_window.take_baseline()
-        steps = [step.name for step in self._visible_steps()]
+        steps = [step.name for step in await self._list_visible_steps()]
         pairing = self._desk.find_pairing(self.agent.id)
         carried = tuple(stored.proof for stored in await self._desk.carried_proofs(self._task_id))
         return Reply(self._work.get_task(steps, self.role.runs_checks, pairing, carried))
@@ -585,7 +584,7 @@ class AgentRun:
     async def _run_check(self, arguments: dict[str, Any]) -> Reply:
         step_name = read_check_step(arguments)
         ticket = self._run_window.admit_check(step_name)
-        steps = {step.name: step for step in self._visible_steps()}
+        steps = {step.name: step for step in await self._list_visible_steps()}
         asks_pass = is_pass_asked(arguments)
         refusal = self._find_check_refusal(None if asks_pass else step_name, steps)
         if refusal is not None:
@@ -638,7 +637,10 @@ class AgentRun:
                 self._root,
                 (self._tree_at_start, now),
                 self._fixing,
-                StepContext(request, self._image),
+                Claim(
+                    StepContext(request, self._image),
+                    proofs=await self._desk.carried_proofs(self._task_id),
+                ),
             )
 
     async def _checked(self, step: VerificationStep, ticket: CheckTicket) -> Reply:
