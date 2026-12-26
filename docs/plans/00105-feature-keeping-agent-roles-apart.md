@@ -1,7 +1,7 @@
 ---
 type: plan
 title: Keeping agent roles apart requirements
-status: in-progress
+status: done
 date: 2026-12-26
 ---
 

@@ -1,0 +1,55 @@
+---
+type: concept
+title: Keeping agent roles apart
+description: What is kept from whom among agents, by what each container mounts under the one identity orbit-agent with one login per runtime, a role's conversations its own per workspace, the gaps accepted, and the rules later features follow to keep it so.
+covers:
+  - src/orbit/agent/domain/mounts.py
+  - src/orbit/agent/application/turn_containers.py
+---
+
+# Keeping agent roles apart
+
+No agent can read or change another role's saved conversations, or another workspace's. Every
+agent turn runs in a fresh container of its own (see [How a turn runs in a container](runs.md)),
+so this is done by what is mounted into each container, all under the one identity
+`orbit-agent`: a container can't open what isn't mounted. All agents share one login per
+runtime (see [An identity's runtime state](identity.md)).
+
+| What | Kept from | How |
+| --- | --- | --- |
+| Orbit's database, tokens and certificates | Every agent | Never mounted ([How a turn runs in a container](runs.md)) |
+| Your real checkout and your own files, except uploads, which the planner reads | Every agent | Never mounted ([A run's mounts](mounts.md)) |
+| The commit under review | Reviewers, from writes | Read-only mount ([A run's mounts](mounts.md)) |
+| A role's saved conversations | Every other role and workspace | Mounted only for that role in that workspace, from `<state>/homes/orbit-agent/conversations/<workspace-id>/<role>/<runtime>/`; task roles get none, so theirs go with the container ([Conversation folders](identity.md#conversation-folders)) |
+| Your Kiro shell history and conversations | Every agent on Kiro | Left out of the login copy as it's seeded ([Seeding](identity.md#seeding)) |
+
+## Accepted
+
+- Every agent can read the shared login, which it needs to run.
+- Runs in one workspace share a run network (see [The gateway](gateway.md#networks)); hidden
+  checks get none.
+- Every run can read every branch and tag of the mirror (see [Mirrors and checkouts](mirrors.md)),
+  so hidden files never go in git.
+- The old shared folders `claude/projects`, `kiro/sessions` and `kiro/session-index` under
+  `<state>/homes/orbit-agent/` are kept for analysis, mounted nowhere and deleted by nothing.
+- The Kiro login seeded before this change keeps what it held until the owner clears it.
+
+## Rules for later features
+
+1. A new role needs no identity or login. Its `conversation` setting decides whether it keeps
+   conversations, and they are its own.
+2. A file a role may read but not change is kept in Orbit's store, written out by Orbit and
+   mounted read-only, in the agent's container and its check containers, as paired tasks do for
+   contracts (`ContractMount`, `find_contract_binds` in `orbit.agent.domain.mounts`; see
+   [Paired tasks](pairs.md)). If it's mounted outside the working directory, add its folder to
+   `HANDED_TARGETS` in `domain/mounts.py`, which lets a role at the `read` or `write` level open
+   it; without it Claude Code refuses, though the file is mounted. The mounted copy is for
+   reading; verification still takes the file from the store.
+3. A file a role may not see is mounted only into the check containers that need it. It never
+   goes in git, a plan record, a report, a finding's title or a prompt, since agents can read all
+   of those; the lessons writer reads past findings and fix-task prompts with `list_findings` and
+   may quote them in a lesson every agent reads (see [The lessons writer](../reviews/lessons.md)).
+4. A hidden check's container gets no network (`network="none"`) and no access to the test
+   Podman (see [The test Podman](runner.md#the-test-podman)), since the code under test could
+   pass on what it sees to another run. A check that needs a network can't be hidden.
+5. A new thing to guard adds a row to the table above.

@@ -164,8 +164,8 @@ orbit's mounts:
 | the volumes `orbit-checkouts`, `orbit-homes`, `orbit-mirrors` and `orbit-contracts` | `checkouts`, `homes`, `mirrors` and `contracts` under `/home/orbit/.local/state/orbit` | what orbit shares with the runner, at the same paths in both: agents' checkouts, their homes (with the logins habitats use), the mirrors they fetch from, and contracts |
 | the volume `runner-sock` | `/run/orbit` | the runner's socket, `runner.sock`, where `[habitats] runner` looks |
 | the volume `claude-login` | `/home/orbit/.claude` (`CLAUDE_CONFIG_DIR`) | Claude Code's login |
-| the volume `kiro-login` | `/home/orbit/.local/share/kiro-cli` | the Kiro CLI's login and conversations |
-| the volume `kiro-home` | `/home/orbit/.kiro` | the agent configs orbit writes for Kiro's agents, and Kiro's settings and sessions |
+| the volume `kiro-login` | `/home/orbit/.local/share/kiro-cli` | your Kiro CLI's login and conversations, which agents' Kiro login is seeded from, leaving out its history (see [An identity's runtime state](../habitats/identity.md#seeding)) |
+| the volume `kiro-home` | `/home/orbit/.kiro` | your Kiro CLI's settings and sessions, never mounted into agents' containers, whose agent configs and settings are written fresh into each (see [An identity's runtime state](../habitats/identity.md#home-files)) |
 | `~/.gitconfig`, read-only | `/home/orbit/.gitconfig` | your commit identity |
 
 orbit-web's mounts, the two files of `deploy/orbit-config` it joins orbit with and nothing

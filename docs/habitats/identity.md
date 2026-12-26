@@ -27,7 +27,8 @@ false`, such as the coder, the reviewers and `lessons-writer`) keeps nothing: no
 folder is mounted, so its runtime writes its conversation inside the container and it goes with
 it, whatever the role's `suggestions`. A conversational role (`conversation = true`, the planner
 and the experimenter) keeps one folder per workspace, role and runtime, which two sessions in one
-workspace share. `find_conversation_keeping(role)` decides, `"kept"` or `"dropped"`.
+workspace share. `find_conversation_keeping(role)` decides, `"kept"` or `"dropped"`. What
+else is kept from whom is in [Keeping agent roles apart](separation.md).
 
 ## Where it lives
 

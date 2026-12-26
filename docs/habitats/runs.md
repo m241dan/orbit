@@ -36,7 +36,8 @@ one turn, from its agent's launch until its process exits; a conversation has on
    folder for the workspace, role and runtime, and `choose_conversation_binds` binds it there
    too; a task role's conversation stays in its container. `choose_turn_binds` puts the place's
    binds, the login's and the conversations' together in that order. All are as
-   [An identity's runtime state](identity.md) says.
+   [An identity's runtime state](identity.md) says, and what they keep from whom as
+   [Keeping agent roles apart](separation.md) does.
 3. **The gateway.** The desk asks the runtime for the workspace's gateway URL before every
    contained run, so a gateway that went away is started or reconnected, while a ready one,
    already holding the workspace's list, costs one Podman command, listing the gateway, and
