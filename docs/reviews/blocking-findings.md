@@ -53,6 +53,14 @@ Release with ctrl+f or fix it yourself.`
 A blocking finding the merge pass dismisses, or files as `normal`, holds nothing, and normal
 findings never hold merges.
 
+## A fix whose proofs already pass
+
+A blocking task whose carried proofs all pass at the base before its coder starts ends `completed`
+without landing anything (see [Finding proofs](proofs.md#already-fixed)): its findings are `fixed`,
+and the holds it is the fix for lift there and then (`Merges resumed: the finding from
+bugs-reviewer is fixed.`, Domain's `decide_proven_fix`), as a review showing a landed fix worked
+would lift them, since there's no commit for a review to check.
+
 Only a blocking finding that is `proven`, or that has no proof state because proving didn't run
 for it, can block (see [Provers](provers.md)): the merge pass can file an `unproven` or
 not-applicable one only as `normal`, and a blocking task naming several blocking findings holds

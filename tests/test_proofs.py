@@ -4,18 +4,33 @@ from datetime import UTC, datetime
 import pytest
 
 from orbit.agent.domain.proofs import (
+    MAX_LANDED_SUBJECTS,
     Proof,
+    ProofFailed,
     ProofKind,
+    ProofPrerun,
+    ProofsPassed,
+    ProofUnrun,
     StoredProof,
     build_proof_steps,
+    classify_prerun,
     find_carrying_tasks,
+    find_earliest_commit,
     find_kind_folder,
     find_spec_candidates,
     find_spec_folder,
     name_proof_step,
     word_carried_proofs,
+    word_landed_since,
+    word_landed_unlisted,
 )
-from orbit.agent.domain.verification import VerificationStep
+from orbit.agent.domain.verification import (
+    StepFailed,
+    StepKilled,
+    StepOutcome,
+    StepPassed,
+    VerificationStep,
+)
 from orbit.protocol import TaskSpec, TaskState
 
 TEST_PROOF = Proof(
@@ -150,4 +165,53 @@ def test_a_proof_carried_twice_runs_once() -> None:
 
     assert build_proof_steps((stored, stored)) == (
         VerificationStep(name_proof_step(TEST_PROOF), TEST_PROOF.command),
+    )
+
+
+FIRST = VerificationStep("Proof F1 of batch-1", TEST_PROOF.command)
+SECOND = VerificationStep("Proof F2 of batch-1", RULE_PROOF.command)
+
+
+@pytest.mark.parametrize(
+    ("outcomes", "verdict"),
+    [
+        ((StepPassed("ok"), StepPassed("ok")), ProofsPassed()),
+        ((StepPassed("ok"), StepFailed("1 failed", 1)), ProofFailed(SECOND.name)),
+        ((StepKilled("killed"),), ProofFailed(FIRST.name)),
+        ((StepFailed("habitat isn't ready"),), ProofUnrun(FIRST.name, "habitat isn't ready")),
+    ],
+    ids=["all pass", "one fails", "killed", "unstarted"],
+)
+def test_proofs_run_before_a_fix_pass_only_when_every_one_passes(
+    outcomes: tuple[StepOutcome, ...], verdict: ProofPrerun
+) -> None:
+    runs = tuple(zip((FIRST, SECOND), outcomes, strict=False))
+    assert classify_prerun(runs) == verdict
+
+
+def test_the_earliest_proof_is_the_one_confirmed_first() -> None:
+    later = replace(TEST_PROOF, commit="c2", at=datetime(2026, 3, 15, tzinfo=UTC))
+    proofs = (StoredProof(1, later), StoredProof(2, TEST_PROOF))
+    assert find_earliest_commit(proofs) == "c1"
+
+
+def test_the_commits_landed_since_are_listed_up_to_the_limit_then_counted() -> None:
+    subjects = [f"Add {number}" for number in range(MAX_LANDED_SUBJECTS + 1)]
+    assert word_landed_since("1a2b3c4d5e", subjects[:2]) == (
+        "Landed since 1a2b3c4, the commit its proofs were made at:\n- Add 0\n- Add 1"
+    )
+    assert word_landed_since("1a2b3c4d5e", subjects).splitlines()[-2:] == [
+        f"- Add {MAX_LANDED_SUBJECTS - 1}",
+        "and 1 more",
+    ]
+    assert len(word_landed_since("c1", subjects[:-1]).splitlines()) == MAX_LANDED_SUBJECTS + 1
+
+
+def test_nothing_landed_since_or_git_failing_to_list_it_is_said() -> None:
+    assert word_landed_since("1a2b3c4d5e", ()) == (
+        "Nothing landed since 1a2b3c4, the commit its proofs were made at."
+    )
+    assert word_landed_unlisted("1a2b3c4d5e", "bad object") == (
+        "Orbit couldn't list the commits landed since 1a2b3c4, the commit its proofs were made"
+        " at: bad object"
     )

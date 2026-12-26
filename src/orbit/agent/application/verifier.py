@@ -594,6 +594,23 @@ class Verifier:
         changed = await changed_paths(root, start, now) if has_bundle(texts) else ()
         return await asyncio.to_thread(list_task_work, texts, changed)
 
+    async def try_proofs(
+        self, task_id: str, proofs: Sequence[StoredProof], root: str, image: StepImage
+    ) -> tuple[tuple[VerificationStep, StepOutcome], ...]:
+        """Each of ``proofs`` with how it came out at ``root`` from ``image``, run as
+        verification runs it, up to the first that doesn't pass, holding one check slot and the
+        image throughout; nothing is published of the runs."""
+        steps = build_proof_steps(proofs)
+        runner = self._runner(StepContext(image=image))
+
+        async def run(step: VerificationStep, done: tuple[StepOutcome, ...]) -> StepOutcome:
+            return await runner(step, root)
+
+        with self.images.hold_image(image):
+            async with self.seat.hold(task_id):
+                outcomes = await self._tidily(run_until_unpassed(steps, run, _keep_outcome))
+        return tuple(zip(steps, outcomes, strict=False))
+
     async def run_one(
         self,
         step: VerificationStep,

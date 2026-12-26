@@ -130,6 +130,10 @@ span: it goes to log records tied to spans by trace and span id (see
 - A `get_task` whose task's carried proofs can't be read adds an `orbit.proofs.unread` event to
   the span current, its `error` the store's; the task's brief then lists no proofs (see
   [Finding proofs](../reviews/proofs.md#carried-by-the-fix-task)).
+- A proof run before a fix task's coder starts that can't start, as with no habitat or a container
+  that won't start, adds an `orbit.proofs.unrun` event to the task's span, its `proof` the proof's
+  step name and its `error` the runtime's message; the coder then runs (see
+  [Finding proofs](../reviews/proofs.md#already-fixed)).
 - Each host the gateway's proxy refuses a run, as the gateway reports it,
   is one span, `orbit.egress.refusal`, starting its own trace, with an `orbit.egress.refused`
   event: the workspace (`orbit.workspace.id`), task (`orbit.task.id`) and role (`orbit.role`) of

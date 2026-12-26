@@ -14,7 +14,9 @@ covers:
 
 `ctrl+r` runs the tasks that haven't completed yet, one after another, each through a fresh agent
 (see [How an agent runs a task](agents.md)). Without task checks, their work lands unverified (see
-[Verification steps](../verification/steps.md#without-task-checks)).
+[Verification steps](../verification/steps.md#without-task-checks)). A fix task carrying proofs
+that already pass at the base ends `completed` before any agent starts (see
+[Finding proofs](../reviews/proofs.md#already-fixed)).
 
 ## Failures
 

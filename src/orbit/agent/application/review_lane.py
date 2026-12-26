@@ -70,7 +70,7 @@ from orbit.agent.domain.merge_pass import (
     refuse_severity,
     refuse_undecided,
 )
-from orbit.agent.domain.proofs import find_spec_folder
+from orbit.agent.domain.proofs import ALREADY_FIXED, find_spec_folder
 from orbit.agent.domain.proving import (
     NOT_PROVING,
     NOT_THE_PROVER,
@@ -516,13 +516,24 @@ class ReviewLane:
         if stop is None:
             await self._ended(state.id)
 
-    async def _end_filed(self, state: TaskState, ending: TaskEnding, span: Span) -> None:
+    async def hear_proven(self, state: TaskState) -> None:
+        """The task that ended as ``state`` landed nothing, as the proofs it carries already pass
+        at the base: the findings filed in it are fixed, with :data:`ALREADY_FIXED` as their
+        reason, and its batch counts it finished. The task isn't looked up, as it may have been
+        removed."""
+        await self._end_filed(state, "fixed", current_span(), ALREADY_FIXED)
+        await self._queue(self.planner.ended(state))
+        await self._ended(state.id)
+
+    async def _end_filed(
+        self, state: TaskState, ending: TaskEnding, span: Span, reason: str | None = None
+    ) -> None:
         fixed = self._board.list_fixed(state)
         count = sum(len(find_filed_in(group, fixed)) for group in self._group_by_batch.values())
         if not count:
             return
         self._group_by_batch = {
-            batch: mark_task_ended(group, fixed, ending)
+            batch: mark_task_ended(group, fixed, ending, reason)
             for batch, group in self._group_by_batch.items()
         }
         span.set_attributes({_ENDED_FINDINGS[ending]: count})

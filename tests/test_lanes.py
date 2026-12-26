@@ -126,7 +126,7 @@ async def test_a_crash_is_reported_once_before_the_lane_frees(
 
 
 async def test_a_run_stopped_before_it_begins_is_cancelled_before_it_runs() -> None:
-    agent, work = StoppableRun[None](), GatedWork()
+    agent, work = StoppableRun(), GatedWork()
     agent.stop()
 
     with pytest.raises(asyncio.CancelledError):
@@ -136,7 +136,7 @@ async def test_a_run_stopped_before_it_begins_is_cancelled_before_it_runs() -> N
 
 
 async def test_a_stop_cancels_the_run_going() -> None:
-    agent, work = StoppableRun[None](), GatedWork()
+    agent, work = StoppableRun(), GatedWork()
     run = asyncio.create_task(agent.run_alone(work("first")))
     await work.started.wait()
 
@@ -147,7 +147,7 @@ async def test_a_stop_cancels_the_run_going() -> None:
 
 
 async def test_a_stop_holds_for_the_runs_after_it_until_reset() -> None:
-    agent, work = StoppableRun[None](), GatedWork()
+    agent, work = StoppableRun(), GatedWork()
     agent.stop()
     with pytest.raises(asyncio.CancelledError):
         await agent.run_alone(work("first"))
@@ -164,4 +164,4 @@ async def test_a_run_alone_returns_what_the_run_returned() -> None:
     async def answer() -> int:
         return 42
 
-    assert await StoppableRun[int]().run_alone(answer()) == 42
+    assert await StoppableRun().run_alone(answer()) == 42

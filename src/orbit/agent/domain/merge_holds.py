@@ -246,6 +246,12 @@ def _without(holds: Sequence[AnyHold], dropped: Collection[AnyHold]) -> tuple[An
     return tuple(hold for hold in holds if hold not in dropped)
 
 
+def decide_proven_fix(holds: Sequence[AnyHold], tasks: Collection[str]) -> HoldDecision:
+    fixed = tuple(hold for hold in filter_finding_holds(holds) if hold.task in tasks)
+    notes = tuple(word_finding_resumed(hold.lens) for hold in fixed)
+    return HoldDecision(_without(holds, fixed), notes)
+
+
 def decide_unreviewed(
     holds: Sequence[AnyHold], unreviewed: Collection[FindingHold]
 ) -> HoldDecision:

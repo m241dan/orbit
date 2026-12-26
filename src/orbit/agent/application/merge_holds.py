@@ -25,6 +25,7 @@ from orbit.agent.domain.merge_holds import (
     decide_failure,
     decide_filing,
     decide_fix_review,
+    decide_proven_fix,
     decide_unlanded_fix,
     decide_unreviewed,
     filter_finding_holds,
@@ -199,6 +200,11 @@ class MergeHolds:
 
     async def hear_fix_review(self, review: FixReview) -> None:
         await self._settle(decide_fix_review(self._holds, review))
+
+    async def hear_proven_fix(self, tasks: Collection[str]) -> None:
+        """Lift the holds whose fix is one of ``tasks``, which ended without landing as its
+        proofs already passed at the base, as a review showing the fix worked would."""
+        await self._settle(decide_proven_fix(self._holds, tasks))
 
     async def hear_unreviewed(self, unreviewed: Collection[FindingHold]) -> None:
         await self._settle(decide_unreviewed(self._holds, unreviewed))

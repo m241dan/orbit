@@ -227,13 +227,21 @@ def find_filed_in(group: ReviewGroup, tasks: Collection[str]) -> tuple[Finding, 
     )
 
 
-def mark_task_ended(group: ReviewGroup, tasks: Collection[str], ending: TaskEnding) -> ReviewGroup:
+def mark_task_ended(
+    group: ReviewGroup, tasks: Collection[str], ending: TaskEnding, reason: str | None = None
+) -> ReviewGroup:
+    """``group`` with the findings filed in ``tasks`` ended as ``ending``, each given ``reason``
+    when one is given and keeping its own otherwise."""
     ending_ids = {finding.id for finding in find_filed_in(group, tasks)}
     findings = tuple(
-        replace(finding, outcome=ending) if finding.id in ending_ids else finding
+        _end_finding(finding, ending, reason) if finding.id in ending_ids else finding
         for finding in group.findings
     )
     return replace(group, findings=findings)
+
+
+def _end_finding(finding: Finding, ending: TaskEnding, reason: str | None) -> Finding:
+    return replace(finding, outcome=ending, reason=finding.reason if reason is None else reason)
 
 
 def count_outcomes(group: ReviewGroup) -> dict[str, int]:

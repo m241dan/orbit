@@ -52,7 +52,13 @@ from tests.agent_fakes import (
     suggests,
     until_idle,
 )
-from tests.habitat_fakes import FakeBuildRuntime, FakeCheckouts, FakeSpecCopies, PlacedSteps
+from tests.habitat_fakes import (
+    FakeBuildRuntime,
+    FakeCheckouts,
+    FakeSpecCopies,
+    PlacedSteps,
+    UnprovenAtBase,
+)
 from tests.habitat_hosts import LINT
 from tests.habitat_path import LOCAL_MIRROR
 from tests.merge_hold_helpers import (
@@ -184,7 +190,9 @@ async def run_fix(carried: bool, fix: Fix | None = None, ending: str = "complete
         tree=fix.tree,
         habitat_runtime=fix.runtime,
         habitat_checkouts=HabitatCheckouts(fix.checkouts, LOCAL_MIRROR),
-        verification=checking((LINT,), fix.steps, fallback_fixes=fix.fallback_fixes),
+        verification=checking(
+            (LINT,), UnprovenAtBase(fix.steps), fallback_fixes=fix.fallback_fixes
+        ),
         store=store,
     )
     fix.tree.breaking = lambda: fix.breaking(session, store)
@@ -207,7 +215,8 @@ async def test_a_coder_carrying_a_proof_mounts_orbits_copy_after_its_checkout() 
 async def test_a_coder_carrying_a_proof_verifies_and_rechecks_against_orbits_copy() -> None:
     fix = await run_fix(carried=True)
 
-    proof, verification, recheck_proof, recheck = step_specs(fix.runtime)
+    prerun, proof, verification, recheck_proof, recheck = step_specs(fix.runtime)
+    assert SPEC_BIND in prerun.binds
     assert SPEC_BIND in proof.binds
     assert SPEC_BIND in verification.binds
     assert RECHECK_BIND in recheck_proof.binds
@@ -320,7 +329,7 @@ class HeldBack:
             tree=self.tree,
             habitat_runtime=self.fix.runtime,
             habitat_checkouts=HabitatCheckouts(self.fix.checkouts, LOCAL_MIRROR),
-            verification=checking((LINT,), self.steps),
+            verification=checking((LINT,), UnprovenAtBase(self.steps)),
             sets=(STRESS,),
             store=self.store,
             triggers=NO_REVIEW,

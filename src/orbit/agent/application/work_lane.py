@@ -3,7 +3,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Sequ
 from contextlib import AbstractAsyncContextManager, asynccontextmanager, nullcontext
 from dataclasses import dataclass
 from functools import partial
-from typing import Literal
+from typing import Literal, assert_never
 
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.coder_slots import CoderSeat
@@ -52,6 +52,7 @@ from orbit.agent.domain.endings import (
 from orbit.agent.domain.habitat_waits import HabitatWait
 from orbit.agent.domain.habitats import LandingChange
 from orbit.agent.domain.merge_holds import Beneath, choose_rechecked, holding_sets
+from orbit.agent.domain.mounts import find_check_binds
 from orbit.agent.domain.pair_integration import (
     LANDING_CONFLICT,
     LANDING_GONE,
@@ -62,10 +63,22 @@ from orbit.agent.domain.pair_integration import (
     word_parked_work_kept,
 )
 from orbit.agent.domain.peer_mail import Pairing
-from orbit.agent.domain.proofs import StoredProof
+from orbit.agent.domain.proofs import (
+    ALREADY_FIXED,
+    ProofFailed,
+    ProofPrerun,
+    ProofsPassed,
+    ProofUnrun,
+    StoredProof,
+    classify_prerun,
+    find_earliest_commit,
+    word_landed_since,
+    word_landed_unlisted,
+)
 from orbit.agent.domain.roles import Workspace
 from orbit.agent.domain.sessions import SavedParked, SavedWaiting
 from orbit.agent.domain.spec_folder import refuse_spec_change
+from orbit.agent.domain.step_images import add_step_binds
 from orbit.agent.domain.trees import Tree
 from orbit.agent.domain.usage_limits import FIX_ERROR_NOTE, Outages, RuntimeStop, clears_outage
 from orbit.agent.domain.verification import (
@@ -89,7 +102,7 @@ from orbit.protocol import (
     TaskStarted,
     TaskState,
 )
-from orbit.tracing import AttributeKey, NoSpan, Span, current_span
+from orbit.tracing import AttributeKey, NoSpan, Span, SpanEventName, current_span
 
 RunEnd = Literal["finished", "cancelled", "limited", "api_unavailable", "fix_failed", "habitat"]
 
@@ -159,10 +172,11 @@ class WorkLane:
         self._holds_coder_slot = False
         self._merged_commit_by_task: dict[str, str] = {}
         self._fixes_landed: set[str] = set()
+        self._proven: set[str] = set()
         self._head_at_start: dict[str, str] = {}
         self._fallbacks = FallbackFixes()
         self._running = False
-        self._agent = StoppableRun[Outcome]()
+        self._agent = StoppableRun()
         self._current: str | None = None
         self._stopped_at: str | None = None
         self._runtime_stop: RuntimeStop | None = None
@@ -181,6 +195,7 @@ class WorkLane:
         self._stopped_at = None
         self._merged_commit_by_task.clear()
         self._fixes_landed.clear()
+        self._proven.clear()
         self._head_at_start.clear()
         self._waiting_in_tree = list(waiting)
         self._stacked.clear()
@@ -422,14 +437,31 @@ class WorkLane:
         commit = self._merged_commit_by_task.pop(state.id, None)
         fix_landed = state.id in self._fixes_landed
         self._fixes_landed.discard(state.id)
+        proven = self._take_proven(state.id)
         if outcome is None or outcome.habitat is not None:
             if commit is not None:
                 await self._report_landed(state, commit, current_span())
             return
         ended = state.model_copy(update={"status": outcome.status})
+        if proven:
+            await self._report_proven(ended)
+            return
         await self._report_end(ended, commit, self._failure(state.task.role, outcome))
         if not fix_landed:
             await self._report_unlanded_fix(ended)
+
+    def _take_proven(self, task_id: str) -> bool:
+        proven = task_id in self._proven
+        self._proven.discard(task_id)
+        return proven
+
+    async def _report_proven(self, state: TaskState) -> None:
+        holds = self._holds
+        assert holds is not None
+        await holds.hear_proven_fix(self._board.list_fixed(state))
+        if self._review is not None:
+            await self._review.hear_proven(state)
+        self._triggers.run(await self._triggers.finished(state))
 
     async def _report_unlanded_fix(self, state: TaskState) -> None:
         if self._holds is not None and state.status not in CUT_SHORT_STATUSES:
@@ -464,7 +496,7 @@ class WorkLane:
             task = await self._find_run_task(task_id)
             async with guard, place_for(where, self._desk, keep, task=task) as place:
                 await self._note_start(task_id)
-                return await self._run_prepared(task_id, place)
+                return await self._run_prepared(task_id, place, () if keep else task.proofs)
         finally:
             self._head_at_start.pop(task_id, None)
 
@@ -484,11 +516,16 @@ class WorkLane:
     def _has_wait(self, task_id: str) -> bool:
         return self._waits.has_wait(task_id)
 
-    async def _run_prepared(self, task_id: str, place: RunPlace) -> Outcome:
+    async def _run_prepared(
+        self, task_id: str, place: RunPlace, proofs: tuple[StoredProof, ...]
+    ) -> Outcome:
         root = place.root
         unready = await self._end_unready_fix(task_id)
         if unready is not None:
             return unready
+        proven = await self._end_proven(task_id, place, proofs)
+        if proven is not None:
+            return proven
         await self._records.move(task_id, root)
         task = self._board.get(task_id).task
         verifier = self._verifier
@@ -502,6 +539,42 @@ class WorkLane:
             outcome = await self._agent.run_alone(agent.run(before, root, run, place=place))
             self._heard_from(task.role, outcome)
             return await self._settle(task_id, outcome, place, before)
+
+    async def _end_proven(
+        self, task_id: str, place: RunPlace, proofs: tuple[StoredProof, ...]
+    ) -> Outcome | None:
+        tree = self._find_prerun_tree(task_id, proofs)
+        if tree is None:
+            return None
+        image = add_step_binds(self._verifier.images.choose_image(), find_check_binds(place.binds))
+        trying = self._verifier.try_proofs(task_id, proofs, place.root, image)
+        prerun = classify_prerun(await self._agent.run_alone(trying))
+        return await self._take_prerun(task_id, tree, proofs, prerun)
+
+    def _find_prerun_tree(self, task_id: str, proofs: Sequence[StoredProof]) -> CoderTree | None:
+        tree = self._desk.agents.tree
+        if not proofs or self._holds is None or not self._is_verified(task_id):
+            return None
+        return tree
+
+    async def _take_prerun(
+        self, task_id: str, tree: CoderTree, proofs: Sequence[StoredProof], prerun: ProofPrerun
+    ) -> Outcome | None:
+        match prerun:
+            case ProofsPassed():
+                return await self._close_proven(task_id, tree, find_earliest_commit(proofs))
+            case ProofUnrun(step=step, reason=reason):
+                current_span().event(SpanEventName.PROOF_UNRUN, {"proof": step, "error": reason})
+                return None
+            case ProofFailed():
+                return None
+            case unexpected:
+                assert_never(unexpected)
+
+    async def _close_proven(self, task_id: str, tree: CoderTree, commit: str) -> Outcome:
+        detail = await _word_landed(tree, commit)
+        self._proven.add(task_id)
+        return Outcome("completed", reason=ALREADY_FIXED, detail=detail)
 
     def _heard_from(self, role: str, outcome: Outcome) -> None:
         runtime = self._desk.agents.runtime(role)
@@ -647,6 +720,9 @@ class WorkLane:
         if fixed is not None:
             self._fixes_landed.add(state.id)
             holds.fix_landed(fixed, state.origin)
+
+    def _is_verified(self, task_id: str) -> bool:
+        return self._recheck(self._board.get(task_id)) is not None
 
     def _recheck(self, state: TaskState) -> Verifier | None:
         role = self._desk.agents.roles.get(state.task.role)
@@ -993,6 +1069,13 @@ def _fail_rebased(failure: Failure | Killed | Refusal | RecheckUnmade) -> Outcom
         return Outcome("unverified", reason=failure.reason, detail=failure.reason)
     ending = end_unverified(failure, "after_rebase")
     return Outcome("unverified", ending.carries, reason=ending.reason, detail=ending.detail)
+
+
+async def _word_landed(tree: CoderTree, commit: str) -> str:
+    try:
+        return word_landed_since(commit, await tree.landed_since(commit))
+    except TreeFailed as exc:
+        return word_landed_unlisted(commit, str(exc))
 
 
 async def _has_commit(tree: CoderTree, states: Sequence[TaskState]) -> bool:

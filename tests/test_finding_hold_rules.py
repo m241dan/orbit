@@ -14,6 +14,7 @@ from orbit.agent.domain.merge_holds import (
     decide_failure,
     decide_filing,
     decide_fix_review,
+    decide_proven_fix,
     decide_unreviewed,
     filter_finding_holds,
     filter_set_holds,
@@ -189,6 +190,17 @@ def test_its_fixs_batch_closing_unreviewed_leaves_the_hold_unchecked() -> None:
     assert decide_unreviewed((STRESS, HELD), (HELD,)) == HoldDecision(
         (STRESS, replace(HELD, batch=None)), (word_unchecked(BUGS_REVIEWER),)
     )
+
+
+def test_a_fix_closed_by_its_proofs_lifts_only_the_holds_it_fixes() -> None:
+    other = replace(HELD, lens="tests-reviewer", task="11")
+    assert decide_proven_fix((STRESS, HELD, other), ("9", "4")) == HoldDecision(
+        (STRESS, other), (word_finding_resumed(BUGS_REVIEWER),)
+    )
+
+
+def test_a_fix_closed_by_its_proofs_holding_nothing_changes_no_hold() -> None:
+    assert decide_proven_fix((STRESS, HELD), ("4",)) == HoldDecision((STRESS, HELD))
 
 
 def test_finding_holds_sit_beside_set_holds_and_a_sets_failure_leaves_them() -> None:

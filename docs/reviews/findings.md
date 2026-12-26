@@ -93,7 +93,8 @@ a task of another role queued on `set_finished` is an ordinary task (see
 The merge pass records each finding `filed`, `merged`, `dismissed` or, left undecided as it ends,
 `unanswered` (see [The merge pass](merge-pass.md)). When a task filed with findings lands, they're
 recorded `fixed`, or, if it or a fix of it gives up, `given_up`; one that ends otherwise leaves them
-`filed`. Each review keeps its findings until the batches they were filed into, its own and a
+`filed`. A task whose carried proofs already pass at the base ends without landing and records them
+`fixed` all the same, with its reason (see [Finding proofs](proofs.md#already-fixed)). Each review keeps its findings until the batches they were filed into, its own and a
 blocking finding's batch of its own (see [Blocking findings](blocking-findings.md)), have been
 reviewed, closed or dropped, then forgets them, so the saved session doesn't grow. The outcomes are
 counted on spans (see [Task spans](../telemetry/task-spans.md) and

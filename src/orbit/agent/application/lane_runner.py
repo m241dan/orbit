@@ -87,7 +87,7 @@ class LaneRunner:
         self._stopped: Callable[[], None] = ignore_change
         self._slots: SideBySide[str] | None = None
         self._shown_busy = False
-        self._agents: dict[str, StoppableRun[Outcome]] = {}
+        self._agents: dict[str, StoppableRun] = {}
         self._paused_runtimes: dict[str, str | None] = {}
         self._tasks_to_rerun: set[str] = set()
 

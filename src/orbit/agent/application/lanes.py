@@ -73,19 +73,19 @@ class TurnSlot(turns.TurnSlot):
             raise Refused(BUSY, busy.refusal) from None
 
 
-class StoppableRun[T]:
+class StoppableRun:
     """A user's stop holds, cancelling each run as it starts, until :meth:`reset`: so a stop before
     a run begins still cancels it."""
 
     def __init__(self) -> None:
         self._stopped = False
-        self._run: asyncio.Task[T] | None = None
+        self._run: asyncio.Task[Any] | None = None
 
     @property
     def stopped(self) -> bool:
         return self._stopped
 
-    async def run_alone(self, run: Coroutine[Any, Any, T]) -> T:
+    async def run_alone[T](self, run: Coroutine[Any, Any, T]) -> T:
         """What ``run`` returned; raises :class:`asyncio.CancelledError` when the user stops it,
         even before it starts."""
         task = asyncio.create_task(run)

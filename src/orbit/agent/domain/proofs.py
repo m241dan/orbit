@@ -3,8 +3,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
-from orbit.agent.domain.verification import VerificationStep
+from orbit.agent.domain.verification import StepFailed, StepOutcome, StepPassed, VerificationStep
 from orbit.protocol import TaskState
+from orbit.wording import shorten_commit
 
 ProofKind = Literal["test", "rule"]
 ProofRecordState = Literal["confirmed", "landed", "retired"]
@@ -50,6 +51,8 @@ SPEC_MARKER = "orbit.toml"
 BUG_REGRESSION_FOLDER = "bug-regression"
 LINT_FOLDER = "lint"
 CARRIED_STATES: frozenset[ProofRecordState] = frozenset({"confirmed", "landed"})
+ALREADY_FIXED = "Already fixed: its proofs pass at the base."
+MAX_LANDED_SUBJECTS = 20
 CARRIED_PROOFS_HEADING = (
     "This task carries proofs that must pass before it lands; Orbit runs them and they're"
     " read-only:"
@@ -120,3 +123,56 @@ def build_proof_steps(proofs: Sequence[StoredProof]) -> tuple[VerificationStep, 
 
 def name_proof_step(proof: Proof) -> str:
     return f"Proof {proof.finding} of {proof.review}"
+
+
+@dataclass(frozen=True)
+class ProofsPassed:
+    pass
+
+
+@dataclass(frozen=True)
+class ProofFailed:
+    step: str
+
+
+@dataclass(frozen=True)
+class ProofUnrun:
+    """The proof run as the step ``step`` couldn't start, for ``reason``: no habitat to run it in,
+    or a container that wouldn't start."""
+
+    step: str
+    reason: str
+
+
+ProofPrerun = ProofsPassed | ProofFailed | ProofUnrun
+
+
+def classify_prerun(runs: Sequence[tuple[VerificationStep, StepOutcome]]) -> ProofPrerun:
+    unpassed = next(((s, o) for s, o in runs if not isinstance(o, StepPassed)), None)
+    if unpassed is None:
+        return ProofsPassed()
+    step, outcome = unpassed
+    if isinstance(outcome, StepFailed) and outcome.exit_status is None:
+        return ProofUnrun(step.name, outcome.output)
+    return ProofFailed(step.name)
+
+
+def find_earliest_commit(proofs: Sequence[StoredProof]) -> str:
+    return min(proofs, key=lambda stored: stored.proof.at).proof.commit
+
+
+def word_landed_since(commit: str, subjects: Sequence[str]) -> str:
+    since = f"since {shorten_commit(commit)}, the commit its proofs were made at"
+    if not subjects:
+        return f"Nothing landed {since}."
+    shown = [f"- {subject}" for subject in subjects[:MAX_LANDED_SUBJECTS]]
+    unshown = len(subjects) - MAX_LANDED_SUBJECTS
+    more = [f"and {unshown} more"] if unshown > 0 else []
+    return "\n".join([f"Landed {since}:", *shown, *more])
+
+
+def word_landed_unlisted(commit: str, error: str) -> str:
+    return (
+        f"Orbit couldn't list the commits landed since {shorten_commit(commit)}, the commit its"
+        f" proofs were made at: {error}"
+    )

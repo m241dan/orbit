@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Finding proofs
-description: What a stored proof of a review finding holds, how the store keeps proofs per workspace, how a proof follows its finding into the fix task and its fallbacks, how the spec folder proofs go in is named, and Orbit's copy of it mounted read-only.
+description: What a stored proof of a review finding holds, how the store keeps proofs per workspace, how a proof follows its finding into the fix task and its fallbacks, how a fix whose proofs already pass closes with no coder, how the spec folder proofs go in is named, and Orbit's copy of it mounted read-only.
 covers:
   - src/orbit/agent/domain/proofs.py
   - src/orbit/agent/application/proof_runs.py
@@ -17,7 +17,9 @@ A proof shows a review [finding](findings.md) is real: a failing test, or a lint
 the code the finding names. Orbit saves one when it confirms a prover's proof (see
 [Provers](provers.md#attaching-a-proof)), and the task filed to fix its finding carries it (below,
 [Carried by the fix task](#carried-by-the-fix-task)), and its agent reads it in Orbit's copy of
-the spec folder, mounted read-only (below, [Orbit's copy](#orbits-copy)). Verification refuses a
+the spec folder, mounted read-only (below, [Orbit's copy](#orbits-copy)). Before its coder
+starts, Orbit runs the proofs at the base, and a fix whose proofs all pass there closes with no
+coder (below, [Already fixed](#already-fixed)). Verification refuses a
 claim that changes the folder, through its files or through git, and runs the carried proofs
 before the task checks (below, [Verifying a claim](#verifying-a-claim)), and the landing refuses
 such a change again before it reaches the base (below, [At the landing](#at-the-landing)); the
@@ -194,6 +196,39 @@ files or no task check is picked for its changes, and reuses none of its earlier
 [Reused steps](../verification/steps.md#reused-steps)). The recheck after a rebase runs the
 proofs the landed tasks carry again, before the task checks, with the copy built from the new
 base, but reads no spec folder of its own. `run_check` doesn't run proofs.
+
+## Already fixed
+
+Before a coder is launched on a task's first run, a task that carries proofs has each proof run,
+as verification runs it (a step named `Proof <finding> of <review>`, holding one check slot), in
+the task's fresh checkout at the base, with Orbit's copy of the spec folder mounted
+(`Verifier.try_proofs`), up to the first that doesn't pass; nothing is published of these runs. A
+run resumed with its changes kept, after a [habitat wait](../habitats/needs.md) or as a fallback
+fix taking over another's work, never runs them first, nor does a role that isn't verified, and a
+task carrying none starts as it always did.
+
+If every proof passes (Domain's `classify_prerun`, in `orbit.agent.domain.proofs`), no agent runs:
+the task ends `completed` without a commit, with the reason `Already fixed: its proofs pass at the
+base.` and a detail listing the subjects of the commits landed on the base since the reviewed
+commit of its earliest proof (`CoderTree.landed_since`, `word_landed_since`), at most 20, then
+`and N more`:
+
+```text
+Landed since 1a2b3c4, the commit its proofs were made at:
+- Add the parser
+- Tidy the CLI
+```
+
+or `Nothing landed since 1a2b3c4, the commit its proofs were made at.`; when git can't list them,
+the detail says so and the task still closes. The findings filed in it become `fixed`, with that
+reason, as a landing's fixed findings do (see [Findings](findings.md#outcomes)), a
+[blocking finding](blocking-findings.md#a-fix-whose-proofs-already-pass)'s hold lifts, and its
+batch counts it finished.
+
+If any proof fails, or one can't run, as when there's no habitat to run it in or its container
+won't start (a failed step that never started), the coder runs as it would have; a proof that
+can't run adds an `orbit.proofs.unrun` event to the task's span, with the proof's step name and
+the runtime's message (see [Spans](../telemetry/spans.md)).
 
 ## At the landing
 

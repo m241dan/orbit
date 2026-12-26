@@ -17,6 +17,7 @@ from orbit.agent.application.ports import (
     SpecCopyFailed,
     StartedContainer,
     StartedPod,
+    StepRunner,
     TreeFailed,
 )
 from orbit.agent.domain.containers import (
@@ -32,7 +33,7 @@ from orbit.agent.domain.registries_conf import RegistryPlan
 from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.spec_folder import SpecExclusion
 from orbit.agent.domain.stray_processes import ProcessIdentity
-from orbit.agent.domain.verification import StepOutcome, StepPassed, VerificationStep
+from orbit.agent.domain.verification import StepFailed, StepOutcome, StepPassed, VerificationStep
 from orbit.tracing import Attributes, AttributeValue, NoSpan
 from tests.waiting import eventually, take_a_while
 
@@ -504,6 +505,24 @@ class PlacedSteps:
         if self.gate is not None:
             await self.gate.wait()
         return self.outcomes.get(step.name, StepPassed("ok"))
+
+
+class UnprovenAtBase:
+    """A step runner failing the first run of each proof's command, as the base a fix starts from
+    fails it, and running every other step with ``steps``; the commands it failed are in
+    :attr:`failed`."""
+
+    def __init__(self, steps: StepRunner) -> None:
+        self.steps = steps
+        self.failed: list[tuple[str, ...]] = []
+
+    async def __call__(
+        self, step: VerificationStep, root: str, place: ContainerPlace
+    ) -> StepOutcome:
+        if step.name.startswith("Proof ") and step.command not in self.failed:
+            self.failed.append(step.command)
+            return StepFailed("1 failed", 1)
+        return await self.steps(step, root, place)
 
 
 def uploads_at(path: str | None) -> MakeUploads:

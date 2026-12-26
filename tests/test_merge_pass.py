@@ -284,6 +284,23 @@ def test_a_task_ending_marks_only_the_findings_filed_in_it() -> None:
     assert [f.outcome for f in fixed.findings] == ["fixed", "fixed", "filed"]
 
 
+def test_a_task_ending_with_a_reason_gives_it_only_the_findings_filed_in_it() -> None:
+    filed = mark_filed(mark_filed(GROUP, ("F1",), "7"), ("F3",), "8")
+    fixed = mark_task_ended(filed, ("7",), "fixed", "Already fixed.")
+    assert [(f.outcome, f.reason) for f in fixed.findings] == [
+        ("fixed", "Already fixed."),
+        ("undecided", None),
+        ("filed", None),
+    ]
+
+
+def test_a_task_ending_without_a_reason_keeps_each_findings_own() -> None:
+    filed = mark_filed(GROUP, ("F1",), "7")
+    reasoned = replace(filed, findings=(replace(filed.findings[0], reason="Kept."),))
+    fixed = mark_task_ended(reasoned, ("7",), "fixed")
+    assert [(f.outcome, f.reason) for f in fixed.findings] == [("fixed", "Kept.")]
+
+
 def test_only_a_task_booked_after_the_fan_in_is_a_merge_pass() -> None:
     reviewing = ReviewGroup(JOB, lenses=("2",))
     assert with_task(reviewing, "4") == reviewing
