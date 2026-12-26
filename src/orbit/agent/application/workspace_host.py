@@ -170,6 +170,7 @@ from orbit.protocol import (
     INTERNAL,
     INVALID,
     PLANNER,
+    PROVER,
     REVIEW_ROLES,
     ActivateSession,
     Attach,
@@ -1363,7 +1364,7 @@ class WorkspaceHost:
         if not desk.agents.review or desk.agents.tree is None:
             return None
         roles = desk.agents.roles
-        reviewers = REVIEW_ROLES - disabled_roles(roles)
+        reviewers = REVIEW_ROLES - {PROVER} - disabled_roles(roles)
         if not reviewers or review_lane(roles) == merging_lane(roles):
             return None
         enabled = enabled_roles(roles)

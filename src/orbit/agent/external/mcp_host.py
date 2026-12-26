@@ -36,6 +36,7 @@ from orbit.agent.domain.finding_list import FINDINGS_PER_PAGE
 from orbit.agent.domain.mcp_proxy import ProxiedTool, is_proxied
 from orbit.agent.domain.reviews import FINDING_KINDS_IN_WORDS
 from orbit.agent.domain.tools import (
+    CANNOT_PROVE,
     CHECK_MY_WORK,
     CHECK_PEER,
     COMPLETE_TASK,
@@ -100,6 +101,10 @@ REPORT_FINDING_DESCRIPTION = (
 DISMISS_FINDING_DESCRIPTION = (
     "Dismiss one of your review's undecided findings, by id, such as F2, saying why it needs no"
     " task."
+)
+CANNOT_PROVE_DESCRIPTION = (
+    "Say you couldn't reproduce your finding, by its id, such as F2, with the reason. It ends your"
+    " task, and the finding reaches the merge pass unproven."
 )
 PROPOSE_TASK_DESCRIPTION = (
     "Propose a task for the plan: a short title, and a prompt. It's added as a draft the user"
@@ -435,6 +440,10 @@ def _add_review_tools(server: MCPServer, call: ToolCall) -> None:
     @server.tool(structured_output=False, description=DISMISS_FINDING_DESCRIPTION)
     async def dismiss_finding(finding: str, reason: str, ctx: Context) -> str:
         return await call(ctx, DISMISS_FINDING, {"finding": finding, "reason": reason})
+
+    @server.tool(name=CANNOT_PROVE, structured_output=False, description=CANNOT_PROVE_DESCRIPTION)
+    async def report_unproven(finding: str, reason: str, ctx: Context) -> str:
+        return await call(ctx, CANNOT_PROVE, {"finding": finding, "reason": reason})
 
 
 def _add_draft_tools(server: MCPServer, call: ToolCall) -> None:

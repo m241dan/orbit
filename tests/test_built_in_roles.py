@@ -24,6 +24,7 @@ from orbit.protocol import (
     LESSONS_WRITER,
     OVERVIEW_WRITER,
     PINNED_ROLE_NAMES,
+    PROVER,
     SUPER_LENS_REVIEWERS,
     PlannerDepth,
 )
@@ -36,6 +37,7 @@ INSTRUCTION_FILES = {
     **dict.fromkeys(LENS_REVIEWERS, "lens-reviewer.md"),
     **dict.fromkeys(SUPER_LENS_REVIEWERS, "super-lens-reviewer.md"),
     **dict.fromkeys(KNOWLEDGE_REVIEWERS, "super-lens-reviewer.md"),
+    PROVER: "prover.md",
     LESSONS_WRITER: "lessons-writer.md",
     OVERVIEW_WRITER: "overview-writer.md",
     HABITAT_BUILDER: "habitat-builder.md",
@@ -260,6 +262,18 @@ BUILT_IN_FIELDS["habitat-builder"] = BUILT_IN_FIELDS["coder"] | {
     "merge": False,
 }
 
+BUILT_IN_FIELDS["prover"] = BUILT_IN_FIELDS["reviewer"] | {
+    "tools": {
+        "orbit": ("get_task", "report_progress", "give_up", "cannot_prove"),
+        "workspace": "shell",
+        "web": True,
+        "mcp": (),
+    },
+    "timeout_minutes": 30,
+    "workspace": "copy",
+    "skills": ("code-style",),
+}
+
 
 def role_directory(tmp_path: Path, roles_toml: str, leave_out: Collection[str] = ()) -> Path:
     (tmp_path / "roles.toml").write_text(roles_toml, encoding="utf-8")
@@ -284,7 +298,7 @@ def test_there_is_one_markdown_file_per_role_but_the_lenses_and_one_each_kind_of
     names = {entry.name for entry in FOLDER.iterdir() if entry.name.endswith(".md")}
     roles = {
         f"{name}.md"
-        for name in (*PINNED_ROLE_NAMES, LESSONS_WRITER, OVERVIEW_WRITER, HABITAT_BUILDER)
+        for name in (*PINNED_ROLE_NAMES, PROVER, LESSONS_WRITER, OVERVIEW_WRITER, HABITAT_BUILDER)
     }
     assert names == roles | {LENS_FILE, SUPER_LENS_FILE} | set(DEPTH_FILES.values())
 

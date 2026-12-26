@@ -253,12 +253,55 @@ def test_a_proposer_crashing_ends_the_task_as_any_crash_does() -> None:
         (("get_task", "propose_habitat"), "proposal"),
         (("get_task", "complete_task", "propose_habitat"), "claim"),
         (("get_task",), "claim"),
+        (("get_task", "cannot_prove"), "proof"),
+        (("get_task", "complete_task", "cannot_prove"), "claim"),
+        (("get_task", "propose_habitat", "cannot_prove"), "proposal"),
     ],
 )
 def test_an_agent_ends_its_task_by_proposing_only_when_thats_its_one_way(
     tools: tuple[str, ...], ending: TaskEnd
 ) -> None:
     assert choose_task_end(tools) == ending
+
+
+def prover() -> AgentTask:
+    agent_task = AgentTask(TaskSpec(prompt="Prove F2."), Limits(), TaskFinish("proof"))
+    agent_task.get_task()
+    return agent_task
+
+
+def test_the_brief_of_a_prover_ends_with_how_to_say_it_cant_prove_the_finding() -> None:
+    brief = AgentTask(TaskSpec(prompt="Prove F2."), Limits(), TaskFinish("proof")).get_task()
+    assert brief == (
+        "Prove F2.\n\nIf you can't reproduce the finding, call cannot_prove with its id and the"
+        " reason; that ends your task. If you can't do the task, call give_up with the reason."
+    )
+
+
+@pytest.mark.parametrize("reason", ["finished", "killed"])
+def test_a_prover_stopping_without_saying_it_cant_prove_ends_as_a_proposer_would(
+    reason: AgentExitReason,
+) -> None:
+    agent_task = prover()
+    assert agent_task.exited(reason) == "unproposed"
+    assert agent_task.phase == "working"
+
+
+def test_saying_it_cant_prove_while_working_finishes_the_task_and_ends_the_turn() -> None:
+    agent_task = prover()
+    assert agent_task.refuse_unproven() is None
+    assert agent_task.end_unproven("Noted: F2 stays unproven.") == CallAccepted(
+        "Noted: F2 stays unproven. " + STOP
+    )
+    assert agent_task.phase == "done"
+
+
+@pytest.mark.parametrize("phase", ["assigned", "verifying", "done", "gave_up", "crashed"])
+def test_saying_it_cant_prove_outside_work_is_refused_by_phase(phase: Phase) -> None:
+    agent_task = in_phase(phase)
+    assert agent_task.refuse_unproven() == REFUSALS[phase]
+    assert agent_task.end_unproven("Noted.") == CallRefused(REFUSALS[phase])
+    assert agent_task.phase == phase
 
 
 def test_crashing_while_working_ends_the_task_without_verifying_it() -> None:

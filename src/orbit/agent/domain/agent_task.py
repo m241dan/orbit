@@ -5,7 +5,7 @@ from typing import Any, Literal, assert_never
 from orbit.agent.domain.habitat_proposals import ProposalLanded, ProposalLandedUnsaved
 from orbit.agent.domain.peer_mail import Pairing, word_pair_brief
 from orbit.agent.domain.tool_arguments import read_text
-from orbit.agent.domain.tools import CHECK_MY_WORK, COMPLETE_TASK, PROPOSE_HABITAT
+from orbit.agent.domain.tools import CANNOT_PROVE, CHECK_MY_WORK, COMPLETE_TASK, PROPOSE_HABITAT
 from orbit.agent.domain.verification import (
     VerificationStep,
     fix_prompt,
@@ -26,7 +26,7 @@ Phase = Literal[
     "habitat",
 ]
 
-TaskEnd = Literal["claim", "proposal"]
+TaskEnd = Literal["claim", "proposal", "proof"]
 
 SelfCheck = Literal["offered", "withheld"]
 
@@ -51,6 +51,7 @@ NO_STEPS = "No verification steps are configured."
 NO_SUGGESTIONS = "Orbit isn't taking suggestions."
 NO_FINDINGS = "Orbit isn't taking findings."
 NO_DISMISSALS = "Orbit isn't taking dismissals."
+NO_PROOFS = "Orbit isn't taking proofs."
 
 
 def visible_steps(
@@ -112,6 +113,10 @@ _FINISHING: dict[TaskEnd, str] = {
         "When you have finished, call propose_habitat; orbit then builds and proves your proposal"
         " and replies. The task is done only once a proposal lands."
     ),
+    "proof": (
+        "If you can't reproduce the finding, call cannot_prove with its id and the reason; that"
+        " ends your task."
+    ),
 }
 
 
@@ -130,8 +135,12 @@ CLAIM_WITHOUT_SELF_CHECK = TaskFinish()
 
 
 def choose_task_end(tools: Collection[str]) -> TaskEnd:
-    proposes = PROPOSE_HABITAT in tools and COMPLETE_TASK not in tools
-    return "proposal" if proposes else "claim"
+    claims = COMPLETE_TASK in tools
+    if PROPOSE_HABITAT in tools and not claims:
+        return "proposal"
+    if CANNOT_PROVE in tools and not claims:
+        return "proof"
+    return "claim"
 
 
 def choose_self_check(tools: Collection[str]) -> SelfCheck:
@@ -232,7 +241,7 @@ class AgentTask:
         if reason == "crashed":
             self.phase = "crashed"
             return "crashed"
-        if self.finish.end == "proposal":
+        if self.finish.end in ("proposal", "proof"):
             return "unproposed"
         self.phase = "verifying"
         return "verify"
@@ -265,6 +274,16 @@ class AgentTask:
         self.phase = "proposed"
         self.proposals += 1
         return CallAccepted(f"Orbit takes on your proposal from here. {STOP}")
+
+    def refuse_unproven(self) -> str | None:
+        return None if self.phase == "working" else REFUSALS[self.phase]
+
+    def end_unproven(self, reply: str) -> CallAnswer:
+        refusal = self.refuse_unproven()
+        if refusal is not None:
+            return CallRefused(refusal)
+        self.phase = "done"
+        return CallAccepted(f"{reply} {STOP}")
 
     def drop_proposal(self) -> None:
         self.phase = "working"

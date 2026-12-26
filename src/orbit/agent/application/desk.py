@@ -68,6 +68,7 @@ from orbit.agent.domain.mcp_proxy import ProxiedTool, is_proxied
 from orbit.agent.domain.merge_pass import Dismissal, ReviewSuggestion
 from orbit.agent.domain.mounts import find_conversation_keeping
 from orbit.agent.domain.peer_mail import Pairing, add_mail_waiting, read_peer_text
+from orbit.agent.domain.proving import CannotProve
 from orbit.agent.domain.refusals import ArgumentsRefused, failed_to
 from orbit.agent.domain.reviews import FindingReport, ReviewLimits
 from orbit.agent.domain.roles import Role
@@ -273,6 +274,7 @@ class AgentDesk:
         self.suggest: Callable[[str, ReviewSuggestion], Awaitable[Reply]] | None = None
         self.report_finding: Callable[[str, FindingReport], Awaitable[Reply]] | None = None
         self.dismiss_finding: Callable[[str, Dismissal], Awaitable[Reply]] | None = None
+        self.cannot_prove: Callable[[str, CannotProve], Awaitable[Reply]] | None = None
         self.completion_refusal: Callable[[str], str | None] = _find_no_refusal
         self.take_proposal: TakeProposal | None = None
         self.habitat_record: Callable[[], HabitatRecord | None] = _find_no_record

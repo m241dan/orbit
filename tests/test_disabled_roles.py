@@ -21,6 +21,7 @@ from orbit.protocol import (
     OVERVIEW,
     OVERVIEW_WRITER,
     PLANNER,
+    PROVER,
     REVIEWER,
     SUPER_LENS_REVIEWERS,
     SUPER_REVIEW,
@@ -140,6 +141,7 @@ async def test_disabled_reviewers_and_planner_take_their_lanes_out_of_the_catalo
         *LENS_REVIEWERS,
         *SUPER_LENS_REVIEWERS,
         *KNOWLEDGE_REVIEWERS,
+        PROVER,
         LESSONS_WRITER,
     )
     session, _, _ = session_for(tree=FakeTree(), review=True, roles=roles)

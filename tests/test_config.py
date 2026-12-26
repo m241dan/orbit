@@ -42,6 +42,7 @@ from orbit.protocol import (
     LENS_REVIEWERS,
     LESSONS_WRITER,
     PLANNER,
+    PROVER,
     SUPER_LENS_REVIEWERS,
     Settings,
 )
@@ -486,6 +487,7 @@ def test_a_conversational_role_sharing_its_lane_with_task_roles_is_refused_namin
         *LENS_REVIEWERS,
         *SUPER_LENS_REVIEWERS,
         *KNOWLEDGE_REVIEWERS,
+        PROVER,
         LESSONS_WRITER,
     ]
     assert str(raised.value) == (
@@ -546,7 +548,7 @@ def test_worktree_roles_sharing_a_lane_other_than_work_load() -> None:
 
 LENSES = list(LENS_REVIEWERS)
 
-SUPERS = [*SUPER_LENS_REVIEWERS, *KNOWLEDGE_REVIEWERS]
+SUPERS = [*SUPER_LENS_REVIEWERS, *KNOWLEDGE_REVIEWERS, PROVER]
 
 BUT_DRIFT = ["reviewer", *LENSES, *SUPERS[:1], *SUPERS[2:]]
 

@@ -569,6 +569,7 @@ def test_the_skill_map_has_a_row_per_skill_of_the_library_in_name_order() -> Non
                 "role",
                 "role",
                 "role",
+                "role",
             ),
         ),
         (
@@ -583,6 +584,7 @@ def test_the_skill_map_has_a_row_per_skill_of_the_library_in_name_order() -> Non
                 "mapped",
                 "mapped",
                 "mapped",
+                "mapped",
             ),
         ),
         (
@@ -594,6 +596,7 @@ def test_the_skill_map_has_a_row_per_skill_of_the_library_in_name_order() -> Non
                 "reviewed task",
                 *lens_cells("reviewed task"),
                 *super_cells("reviewed task"),
+                "reviewed task",
                 "task",
                 "task",
                 "task",
@@ -608,6 +611,7 @@ def test_the_skill_map_has_a_row_per_skill_of_the_library_in_name_order() -> Non
                 "role",
                 *lens_cells("reviewed task"),
                 "role",
+                "reviewed task",
                 "reviewed task",
                 "reviewed task",
                 "reviewed task",

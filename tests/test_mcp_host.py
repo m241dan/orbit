@@ -237,6 +237,7 @@ EVERY_TOOLS_CALL: tuple[tuple[str, dict[str, Any]], ...] = (
         {"title": "Off by one", "body": "In parse().", "severity": "normal", "kind": "weak_test"},
     ),
     ("dismiss_finding", {"finding": "F2", "reason": "Already covered."}),
+    ("cannot_prove", {"finding": "F2", "reason": "The case can't happen."}),
     (
         "propose_task",
         {"title": "Add a CLI flag", "prompt": "Add --fast.", "skills": ["python", "cli"]},

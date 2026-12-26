@@ -27,6 +27,7 @@ from orbit.agent.domain.agent_task import (
     FINISHED,
     NO_DISMISSALS,
     NO_FINDINGS,
+    NO_PROOFS,
     NO_STEPS,
     NO_SUGGESTIONS,
     STOP,
@@ -82,6 +83,7 @@ from orbit.agent.domain.habitat_waits import (
 )
 from orbit.agent.domain.merge_pass import read_dismissal, read_review_suggestion
 from orbit.agent.domain.mounts import find_contract_binds
+from orbit.agent.domain.proving import read_cannot_prove
 from orbit.agent.domain.refusals import ArgumentsRefused, Refused
 from orbit.agent.domain.reviews import read_finding_report
 from orbit.agent.domain.roles import Role
@@ -99,6 +101,7 @@ from orbit.agent.domain.step_images import (
     find_environment,
 )
 from orbit.agent.domain.tools import (
+    CANNOT_PROVE,
     CHECK_MY_WORK,
     COMPLETE_TASK,
     DISMISS_FINDING,
@@ -143,7 +146,7 @@ from orbit.protocol import (
 from orbit.protocol.habitats import HABITAT_NOT_READY, word_work_refusal
 from orbit.tracing import AttributeKey, Span, SpanEventName, current_span
 
-Wake = Literal["gave_up", "proposed", "habitat"]
+Wake = Literal["gave_up", "proposed", "habitat", "unproven"]
 
 
 @dataclass(frozen=True)
@@ -256,6 +259,7 @@ class AgentRun:
             SUGGEST_TASK: self._suggest_task,
             REPORT_FINDING: self._report_finding,
             DISMISS_FINDING: self._dismiss_finding,
+            CANNOT_PROVE: self._report_unproven,
             PROPOSE_HABITAT: self._propose_habitat,
             NEEDS_HABITAT: self._ask_habitat,
         }
@@ -698,6 +702,30 @@ class AgentRun:
         if isinstance(dismissed, ArgumentsRefused):
             return refuse_arguments(dismissed)
         return await self._desk.dismiss_finding(self._task_id, dismissed)
+
+    async def _report_unproven(self, arguments: dict[str, Any]) -> Reply:
+        unproven = read_cannot_prove(arguments)
+        if isinstance(unproven, ArgumentsRefused):
+            return refuse_arguments(unproven)
+        if self._desk.cannot_prove is None:
+            return Reply(NO_PROOFS, is_error=True)
+        refusal = self._work.refuse_unproven()
+        if refusal is not None:
+            return Reply(refusal, is_error=True)
+        reply = await self._desk.cannot_prove(self._task_id, unproven)
+        if reply.is_error:
+            return reply
+        return self._end_unproven(reply.text)
+
+    def _end_unproven(self, reply: str) -> Reply:
+        match self._work.end_unproven(reply):
+            case CallRefused(text=refusal):
+                return Reply(refusal, is_error=True)
+            case CallAccepted(text=accepted):
+                self._inbox.put_nowait("unproven")
+                return Reply(accepted)
+            case unexpected:
+                assert_never(unexpected)
 
     async def _give_up(self, arguments: dict[str, Any]) -> Reply:
         reason = read_give_up_reason(arguments)

@@ -38,6 +38,7 @@ Built in, every one but the `lessons-writer` with web access:
 | `drift-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | `opus` / `read` | `code-style`, `review-drift` |
 | `scaling-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | `opus` / `read` | `code-style`, `review-scaling` |
 | `knowledge-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | `opus` / `read` | `code-style`, `review-knowledge` |
+| `prover` | `get_task`, `report_progress`, `give_up`, `cannot_prove` | no | default / `shell` | `code-style` |
 | `lessons-writer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `list_findings`, `suggest_task` | no | default / `shell` | `code-style` |
 | `overview-writer` | `get_task`, `complete_task`, `run_check`, `report_progress`, `give_up` | yes | default / `shell` | `code-style`, `overview` |
 | `habitat-builder` | `get_task`, `propose_habitat`, `report_progress`, `give_up` | no | default / `shell` | `code-style`, `security` |
@@ -54,6 +55,11 @@ that sets anything under `[roles.super-reviewer]` is refused at load (`super-rev
 style-reviewer, drift-reviewer and scaling-reviewer.`). The `knowledge-reviewer` shares
 `super-lens-reviewer.md` too, looking through `review-knowledge` at whether the docs bundle says
 what the code does (see [Knowledge reviews](../reviews/knowledge-reviews.md)).
+
+The `prover` reproduces one finding of a review with a lint rule or a failing test, alone, in a
+throwaway writable `copy` of the project at the reviewed commit, in the `review` lane, unverified
+and never merged, for at most 30 minutes; when it can't, it ends its task with `cannot_prove`
+(see [Provers](../reviews/provers.md)). Nothing queues it yet.
 
 The `lessons-writer` reads what the reviewers found since its last run, with `list_findings`,
 and drafts changes to the project's `lessons` skill as `suggest_task` suggestions. It works in the

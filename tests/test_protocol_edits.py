@@ -8,6 +8,7 @@ from orbit.protocol import (
     LENS_REVIEWERS,
     MANUAL_ORIGIN,
     PLANNER_ORIGIN,
+    PROVER,
     REVIEW_ORIGIN,
     REVIEW_ROLES,
     REVIEWER,
@@ -27,8 +28,9 @@ RUNNING = EditRefusal(code=BUSY, message="Task '3' can't be edited while it runs
 REVIEW = EditRefusal(code=INVALID, message="Reviews can't be edited; remove it instead.")
 
 
-def test_the_review_roles_are_the_lens_reviewers_and_the_reviewer() -> None:
-    assert {REVIEWER, *LENS_REVIEWERS, *SUPER_LENS_REVIEWERS, *KNOWLEDGE_REVIEWERS} == REVIEW_ROLES
+def test_the_review_roles_are_the_lens_reviewers_the_reviewer_and_the_prover() -> None:
+    lenses = {*LENS_REVIEWERS, *SUPER_LENS_REVIEWERS, *KNOWLEDGE_REVIEWERS}
+    assert {REVIEWER, *lenses, PROVER} == REVIEW_ROLES
 
 
 @pytest.mark.parametrize("status", ["running", "verifying"])

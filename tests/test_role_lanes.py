@@ -21,6 +21,7 @@ from orbit.protocol import (
     KNOWLEDGE_REVIEWERS,
     LENS_REVIEWERS,
     LESSONS_WRITER,
+    PROVER,
     SUPER_LENS_REVIEWERS,
     WORK_LANE,
 )
@@ -30,8 +31,15 @@ INSTRUCTIONS = {name: f"You are orbit's {name}." for name in BUILT_IN_ROLE_NAMES
 BUILT_IN_ROLES = built_in_roles(read_built_in_roles(), INSTRUCTIONS)
 LENSES = list(LENS_REVIEWERS)
 SUPERS = [*SUPER_LENS_REVIEWERS, *KNOWLEDGE_REVIEWERS]
-BUT_DRIFT = ["reviewer", *LENSES, "style-reviewer", "scaling-reviewer", *KNOWLEDGE_REVIEWERS]
-REVIEW_LANE = ["reviewer", *LENSES, *SUPERS, LESSONS_WRITER]
+BUT_DRIFT = [
+    "reviewer",
+    *LENSES,
+    "style-reviewer",
+    "scaling-reviewer",
+    *KNOWLEDGE_REVIEWERS,
+    PROVER,
+]
+REVIEW_LANE = ["reviewer", *LENSES, *SUPERS, PROVER, LESSONS_WRITER]
 
 
 HELPER = Role(instructions="Help.", verify=False, lane=WORK_LANE, workspace="worktree")
@@ -94,9 +102,10 @@ def test_the_enabled_review_roles_apart_are_a_clash_naming_them_by_lane() -> Non
 
 
 def test_a_lens_reviewer_apart_from_the_other_review_roles_is_a_clash() -> None:
+    others = ["reviewer", *(n for n in LENSES if n != "tests-reviewer"), *SUPERS, PROVER]
     assert review_lane_clashes(with_roles({"tests-reviewer": {"lane": "audit"}})) == [
         "the enabled review roles must share one lane, but lane 'review' has"
-        f" {join_in_words(['reviewer', *(n for n in LENSES if n != 'tests-reviewer'), *SUPERS])}"
+        f" {join_in_words(others)}"
         " and lane 'audit' has tests-reviewer"
     ]
 

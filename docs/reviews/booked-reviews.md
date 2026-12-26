@@ -81,7 +81,7 @@ in a fresh read-only checkout of that commit, unless its role's `workspace` is `
 a fresh writable copy at that commit instead, whose changes stay in it (`enter_review_place`). Either
 is dropped when the run ends, however it ends; one that can't be made ends the task in error, and
 one that can't be dropped is reported while the run's result stands. Every built-in review role's
-workspace is `snapshot`. A role that's gone by then gets the read-only checkout.
+workspace is `snapshot` but the [prover](provers.md)'s, which is `copy`. A role that's gone by then gets the read-only checkout.
 
 Reviews need a git repository, and the review roles in a lane of their own; `--no-review` turns them
 off, and a `reviewer` task you add then runs in its lane as any other role's task does, in its

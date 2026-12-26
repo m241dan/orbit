@@ -283,6 +283,26 @@ orbit = ["get_task", "complete_task", "report_progress", "give_up", "report_find
 workspace = "read"
 web = true
 
+# The prover: reproduces one finding of a review with a lint rule or a failing test, alone, in a
+# throwaway writable copy of the repository at the reviewed commit, or says it can't.
+
+[roles.prover]
+instructions = "prover.md"
+skills = ["code-style"]
+timeout_minutes = 30
+verify = false
+lane = "review"
+workspace = "copy"
+conversation = false
+merge = false
+enabled = true
+runtime = "claude"
+
+[roles.prover.tools]
+orbit = ["get_task", "report_progress", "give_up", "cannot_prove"]
+workspace = "shell"
+web = true
+
 # The lessons writer: every few commits reads what the reviewers found since its last run, and
 # drafts changes to the project's lessons skill as suggestions for the user to accept.
 

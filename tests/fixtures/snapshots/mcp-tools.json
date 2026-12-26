@@ -1,5 +1,27 @@
 [
   {
+    "description": "Say you couldn't reproduce your finding, by its id, such as F2, with the reason. It ends your task, and the finding reaches the merge pass unproven.",
+    "input_schema": {
+      "properties": {
+        "finding": {
+          "title": "Finding",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "finding",
+        "reason"
+      ],
+      "title": "report_unprovenArguments",
+      "type": "object"
+    },
+    "name": "cannot_prove"
+  },
+  {
     "description": "Get what to check your work against before the final run_check: the project's\nlessons, and the docs concepts covering files you changed that your change left as they\nwere. It changes nothing.",
     "input_schema": {
       "properties": {},

@@ -16,6 +16,7 @@ from orbit.protocol import (
     KNOWLEDGE_REVIEWERS,
     LENS_REVIEWERS,
     LESSONS_WRITER,
+    PROVER,
     REVIEWER,
     SUPER_LENS_REVIEWERS,
     SUPER_REVIEW,
@@ -372,7 +373,7 @@ def with_review_roles(
         REVIEWER: ROLES[REVIEWER].model_copy(update=reviewer),
         **{
             name: ROLES[name].model_copy(update=super_lenses)
-            for name in (*SUPER_LENS_REVIEWERS, *KNOWLEDGE_REVIEWERS)
+            for name in (*SUPER_LENS_REVIEWERS, *KNOWLEDGE_REVIEWERS, PROVER)
         },
         **{
             name: ROLES[name].model_copy(update={"enabled": False})
@@ -401,6 +402,16 @@ async def test_reviews_are_off_while_the_super_lenses_alone_are_in_the_merging_l
     await session.close()
 
 
+async def test_reviews_are_off_while_the_prover_is_the_only_review_role_enabled() -> None:
+    roles = {
+        **with_review_roles({"enabled": False}, {"enabled": False}),
+        PROVER: ROLES[PROVER],
+    }
+    session, _, _ = session_for(roles=roles, tree=FakeTree(), review=True)
+    assert session._lane is None
+    await session.close()
+
+
 async def test_with_the_reviewer_disabled_super_reviews_run_in_the_super_lenses_lane() -> None:
     roles = with_review_roles({"enabled": False}, {"lane": "audit"})
     lenses = (claims_done,) * len(SUPER_LENS_REVIEWERS)
@@ -408,7 +419,7 @@ async def test_with_the_reviewer_disabled_super_reviews_run_in_the_super_lenses_
     lane = lane_of(session)
     assert (lane.runner.lane, lane.roles) == (
         "audit",
-        frozenset({*SUPER_LENS_REVIEWERS, *KNOWLEDGE_REVIEWERS}),
+        frozenset({*SUPER_LENS_REVIEWERS, *KNOWLEDGE_REVIEWERS, PROVER}),
     )
     await send(session, FireTrigger(trigger=SUPER_REVIEW))
     events = await asyncio.wait_for(settle(session), 10)
@@ -432,6 +443,7 @@ async def test_the_review_lane_runs_the_other_roles_in_its_lane() -> None:
             *LENS_REVIEWERS,
             *SUPER_LENS_REVIEWERS,
             *KNOWLEDGE_REVIEWERS,
+            PROVER,
             LESSONS_WRITER,
             "auditor",
         }

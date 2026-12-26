@@ -22,7 +22,8 @@ reviews of the work that lands are queued only while some enabled trigger guarde
 is. A disabled `reviewer` queues no merge pass, and a disabled super-review lens is left out of
 each super review, which queues the others; with all three disabled there are no super reviews,
 however many commits land, and the `super-review` trigger leaves the Catalog, hiding `ctrl+g`, and
-firing it is then refused as an unknown trigger.
+firing it is then refused as an unknown trigger. With every review role but the `prover` disabled,
+there's no review lane at all (see [Provers](../reviews/provers.md)).
 
 ## The planner and tasks
 
