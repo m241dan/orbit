@@ -196,6 +196,25 @@ async def test_find_tracked_of_no_paths_is_empty(subject: Subject) -> None:
     assert await subject.tree.find_tracked(commit, ()) == frozenset()
 
 
+async def test_read_blobs_gives_the_tracked_files_texts_and_leaves_out_the_rest(
+    subject: Subject,
+) -> None:
+    commit = await subject.add(TEXTS)
+    asked = {*TEXTS, "docs/missing.md", "docs", "../docs/index.md"}
+    read = await subject.tree.read_blobs(commit, asked)
+    assert read == {path: text.strip() for path, text in TEXTS.items()}
+
+
+async def test_read_blobs_takes_glob_characters_literally(subject: Subject) -> None:
+    commit = await subject.add({"f1": "one\n", "f*": "star\n"})
+    assert await subject.tree.read_blobs(commit, {"f*", "f?"}) == {"f*": "star"}
+
+
+async def test_read_blobs_of_no_paths_gives_none(subject: Subject) -> None:
+    commit = await subject.add(TEXTS)
+    assert await subject.tree.read_blobs(commit, ()) == {}
+
+
 MESSAGES = ("Add A\n\nOrbit task:\n\nAdd A.", "Add B\n\nOrbit task:\n\nAdd B.")
 
 

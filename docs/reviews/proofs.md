@@ -241,7 +241,11 @@ habitat's first (see [How work lands](../tasks/landing.md)). Only when a changed
 a folder the spec folder may be (`find_spec_changes`: `spec` and `orbit-spec`, or the configured
 one) does the landing list those folders at the work's start and read each such path's text at
 the start and at the head into `LandingChange`'s `spec_listed`, `spec_base` and `spec_files`
-(`None` for a deleted one); a landing touching none reads no spec files. Then
+(`None` for a deleted one); a landing touching none reads no spec files. Those texts are read with
+the coder tree's `read_blobs`, which, as the claim's `read_tracked_under` does, reads only what git
+holds as a file, by its blob, so a changed path that isn't one, such as a submodule, counts as
+absent and is refused as a name git can't be read by, and a name holding a line break is read like
+any other, rather than either failing the landing with `TreeFailed`. Then
 `refuse_spec_change` (in `orbit.agent.domain.spec_folder`) judges the folder as the claim does,
 guarded by `choose_guarded_folder` from that listing and the proofs carried by every task the
 landing brings in, each changed path holding the start's text or Orbit's copy's

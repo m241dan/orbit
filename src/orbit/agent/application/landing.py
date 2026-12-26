@@ -1,4 +1,4 @@
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from contextlib import AbstractAsyncContextManager, AsyncExitStack
 from dataclasses import dataclass, replace
 from typing import Literal
@@ -252,14 +252,10 @@ class Lander:
     ) -> LandingChange:
         start, head = trees
         listed = await self._tree.list_tracked_under(start, find_spec_candidates(spec_folder))
-        work = await self._read_present(head, under)
-        base = await self._read_present(start, under)
+        work = await self._tree.read_blobs(head, under)
+        base = await self._tree.read_blobs(start, under)
         files = {path: work.get(path) for path in under}
         return replace(change, spec_listed=tuple(listed), spec_files=files, spec_base=base)
-
-    async def _read_present(self, commit: str, paths: tuple[str, ...]) -> Mapping[str, str]:
-        found = await self._tree.find_tracked(commit, paths)
-        return await self._tree.read_files(commit, sorted(found)) if found else {}
 
     async def _read_config(self, commit: str) -> str | None:
         if not await self._tree.find_tracked(commit, [CONFIG_PATH]):

@@ -290,6 +290,21 @@ async def test_stacked_work_where_a_waiting_task_changed_a_spec_file_is_refused(
     ]
 
 
+async def test_waiting_work_adding_a_spec_path_that_isnt_a_file_is_refused() -> None:
+    landing = spec_landing(("spec/sub",), ("src/b.py",))
+    landing.tree.unreadable = frozenset({"spec/sub"})
+    await landing.holds.hold_finding(CRASH, FindingFix("9", "batch-1", "queued"))
+    await landing.run()
+
+    await landing.holds.release()
+    await eventually(lambda: not landing.lane.waiting_to_merge)
+
+    refusal = word_spec_refusal("spec/sub")
+    assert landing.tree.base == ROOT
+    assert landing.tree.set_asides == [(ROOT, "c2")]
+    assert [detail for _, _, detail in landing.told()] == [refusal, refusal]
+
+
 @pytest.mark.parametrize("carrier", [0, 1])
 async def test_stacked_work_matching_a_proof_one_stacked_task_carries_lands(carrier: int) -> None:
     landing = spec_landing(

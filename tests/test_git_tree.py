@@ -814,6 +814,42 @@ async def test_reading_under_a_folder_at_an_unknown_commit_fails(repo: Path) -> 
         await tree.read_tracked_under("0" * 40, "spec")
 
 
+async def test_read_blobs_leaves_out_a_submodule(repo: Path) -> None:
+    (repo / "spec").mkdir()
+    commit_file(repo, "spec/orbit.toml", "[lint]\n", "Add the spec folder")
+    commit = git(repo, "rev-parse", "HEAD")
+    git(repo, "update-index", "--add", "--cacheinfo", f"160000,{commit},spec/vendored")
+    git(repo, "commit", "-q", "-m", "Add a submodule")
+    tree = GitCoderTree(str(repo))
+
+    read = await tree.read_blobs("HEAD", ["spec/orbit.toml", "spec/vendored"])
+
+    assert read == {"spec/orbit.toml": "[lint]"}
+
+
+async def test_read_blobs_reads_a_name_holding_a_line_break(repo: Path) -> None:
+    (repo / "spec").mkdir()
+    commit_file(repo, "spec/a\nb", "broken\n", "Add a broken name")
+    tree = GitCoderTree(str(repo))
+
+    assert await tree.read_blobs("HEAD", ["spec/a\nb"]) == {"spec/a\nb": "broken"}
+
+
+async def test_read_blobs_reads_of_more_paths_than_one_listing_asks(repo: Path) -> None:
+    tree = GitCoderTree(str(repo))
+    commit_file(repo, "z.txt", "last\n", "Add Z")
+    asked = [f"missing-{n:04}.txt" for n in range(1200)]
+    read = await tree.read_blobs("HEAD", ["a.txt", *asked, "z.txt"])
+    assert set(read) == {"a.txt", "z.txt"}
+    assert read["z.txt"] == "last"
+
+
+async def test_read_blobs_at_an_unknown_commit_fails(repo: Path) -> None:
+    tree = GitCoderTree(str(repo))
+    with pytest.raises(TreeFailed, match="git ls-tree failed"):
+        await tree.read_blobs("0" * 40, ["a.txt"])
+
+
 async def test_tracked_files_at_an_unknown_commit_fails(repo: Path) -> None:
     tree = GitCoderTree(str(repo))
     with pytest.raises(TreeFailed, match="git ls-tree failed"):

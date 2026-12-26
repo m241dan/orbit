@@ -537,13 +537,33 @@ class GitCoderTree:
             env=_LITERAL_PATHS,
         )
         blobs = _parse_blobs(listed)
-        feed = "".join(f"{blob.object_id}\n" for blob in blobs).encode()
-        args = ("cat-file", "--batch")
-        printed = io.BytesIO(_check_git(await try_git(self._root, args, None, feed), args).output)
+        printed = await self._read_blob_batch(blobs)
         return [
             TrackedFile(blob.path, blob.kind, _read_blob_bytes(printed, f"{commit}:{blob.path}"))
             for blob in blobs
         ]
+
+    async def read_blobs(self, commit: str, paths: Collection[str]) -> dict[str, str]:
+        asked = sorted({path for path in paths if _is_git_path(path)})
+        starts = range(0, len(asked), _PATHS_PER_LISTING)
+        blobs = [
+            blob
+            for at in starts
+            for blob in await self._list_blobs(commit, asked[at : at + _PATHS_PER_LISTING])
+        ]
+        printed = await self._read_blob_batch(blobs)
+        return {blob.path: _read_blob(printed, f"{commit}:{blob.path}").strip() for blob in blobs}
+
+    async def _list_blobs(self, commit: str, paths: Sequence[str]) -> list[_TreeEntry]:
+        listed = await read_git(
+            self._root, "ls-tree", "--full-tree", "-z", commit, "--", *paths, env=_LITERAL_PATHS
+        )
+        return _parse_blobs(listed)
+
+    async def _read_blob_batch(self, blobs: Sequence[_TreeEntry]) -> BinaryIO:
+        feed = "".join(f"{blob.object_id}\n" for blob in blobs).encode()
+        args = ("cat-file", "--batch")
+        return io.BytesIO(_check_git(await try_git(self._root, args, None, feed), args).output)
 
     async def read_blob_ids(self, commit: str) -> dict[str, str]:
         listed = await read_git(self._root, "ls-tree", "-r", "--full-tree", "-z", commit)

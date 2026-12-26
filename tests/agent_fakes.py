@@ -1258,7 +1258,7 @@ class FakeTree:
     ``failures`` maps a method's name to what its next call raises. For a commit they don't name,
     ``changed`` gives ``changes`` and ``tracked`` the base's files. Each rebase moves the base to
     the next of :attr:`rebased_bases`, while there are any. Its work sits on ``caught_up``, once
-    set, else on the base."""
+    set, else on the base. A tracked path in ``unreadable`` isn't a file, as a submodule isn't."""
 
     path = "/work/coder"
     branch = "orbit/coder"
@@ -1301,6 +1301,7 @@ class FakeTree:
         self.asked_found: list[tuple[str, frozenset[str]]] = []
         self.asked_under: list[tuple[str, frozenset[str]]] = []
         self.files: dict[tuple[str, str], str] = {}
+        self.unreadable: frozenset[str] = frozenset()
         self.asked_read: list[tuple[str, tuple[str, ...]]] = []
         self.landed: list[tuple[str, str]] = []
         self.set_asides: list[tuple[str, str]] = []
@@ -1418,6 +1419,10 @@ class FakeTree:
     async def read_files(self, commit: str, paths: Sequence[str]) -> dict[str, str]:
         whole = self._read(commit, paths, "read_files")
         return {path: text.strip() for path, text in whole.items()}
+
+    async def read_blobs(self, commit: str, paths: Collection[str]) -> dict[str, str]:
+        found = sorted(await self.find_tracked(commit, paths) - self.unreadable)
+        return await self.read_files(commit, found) if found else {}
 
     async def list_tracked_under(self, commit: str, folders: Collection[str]) -> list[str]:
         self.asked_under.append((commit, frozenset(folders)))
