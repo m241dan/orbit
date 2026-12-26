@@ -22,10 +22,14 @@ there, and without the web. Its orbit tools are `get_task`, `complete_task`, `re
 
 ## What it reads
 
-- The findings since its last run, with `list_findings(since=<commit>)`, or `list_findings()` on
-  a first run, page by page (see [Reading past findings](finding-list.md)): each page's counts by
-  kind per planned commit, and each finding's lens, kind, outcome and the prompt of the task filed
-  for it.
+- The findings since its last run, with `list_findings(since=<commit>)`, every page (see
+  [Reading past findings](finding-list.md)): each page's counts by kind per planned commit, and
+  each finding's lens, kind, outcome, reviewed commit and the prompt of the task filed for it.
+- On a first run, or when its task names no commit, only the findings on the latest 50 commits,
+  longer than the 30 commits the removal rule and the 20 the check rule look back: it lists them
+  with `git log -50 --format=%h`, calls `list_findings()`, and reads on page by page, newest first,
+  stopping at the first entry that names a reviewed commit not among them. So a project with a long
+  history isn't read whole.
 - The current lessons, if the project has the skill.
 - When each lesson landed, from `git log -S '<kind>' -- .orbit/skills/lessons/SKILL.md`.
 

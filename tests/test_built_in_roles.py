@@ -417,6 +417,8 @@ def test_the_overview_writer_reads_the_skill_first_and_passes_its_checker_before
 
 LESSONS_WRITER_RULES = (
     "`list_findings(since=<that commit>)`",
+    "read only the findings on the latest 50 commits",
+    "`git log -50 --format=%h`",
     "findings of three or more different tasks",
     "within the 20 commits after the lesson landed",
     "no findings for 30 commits",
