@@ -8,9 +8,9 @@ from orbit.agent.domain.spec_folder import (
     SPEC_SETTING_REFUSAL,
     SpecExclusion,
     SpecFixTrees,
-    SpecStartLost,
     SpecTrees,
     SpecTreesChosen,
+    SpecUnstarted,
     TrackedFile,
     check_spec_folder,
     choose_guarded_folder,
@@ -310,30 +310,52 @@ def test_the_syntax_refusal_names_the_config_and_the_toml_error() -> None:
 
 
 @pytest.mark.parametrize(
-    ("fixes", "fixing", "chosen"),
+    ("fixes", "fixing", "work_base", "chosen"),
     [
-        (None, None, SpecTrees("own", ("own", "now"))),
-        (None, FixTarget("Lint", "fixed"), SpecTrees("own", ("own", "now"))),
-        ("t1", FixTarget("Lint", "fixed"), SpecFixTrees("fixed", "now")),
-        ("t1", FixTarget(None, "fixed"), SpecFixTrees("fixed", "now")),
-        ("t1", None, SpecStartLost("own", "now")),
-        ("t1", FixTarget("Lint", NotTaken()), SpecStartLost("own", "now")),
-        ("t1", FixTarget("Lint", GitFailed()), SpecStartLost("own", "now")),
+        (None, None, None, SpecTrees("own", ("own", "now"))),
+        (None, None, "base", SpecTrees("own", ("own", "now"))),
+        (None, FixTarget("Lint", "fixed"), "base", SpecTrees("own", ("own", "now"))),
+        (
+            "t1",
+            FixTarget("Lint", "fixed"),
+            "base",
+            SpecFixTrees("fixed", ("base", "now"), ("fixed", "now")),
+        ),
+        (
+            "t1",
+            FixTarget(None, "fixed"),
+            "base",
+            SpecFixTrees("fixed", ("base", "now"), ("fixed", "now")),
+        ),
+        ("t1", FixTarget("Lint", "fixed"), None, SpecTrees("fixed", ("fixed", "now"))),
+        ("t1", FixTarget(None, "fixed"), None, SpecTrees("fixed", ("fixed", "now"))),
+        ("t1", None, "base", SpecTrees("own", ("base", "now"))),
+        ("t1", FixTarget("Lint", NotTaken()), "base", SpecTrees("own", ("base", "now"))),
+        ("t1", FixTarget("Lint", GitFailed()), "base", SpecTrees("own", ("base", "now"))),
+        ("t1", None, None, SpecUnstarted("own")),
+        ("t1", FixTarget("Lint", NotTaken()), None, SpecUnstarted("own")),
+        ("t1", FixTarget("Lint", GitFailed()), None, SpecUnstarted("own")),
     ],
     ids=[
         "not-a-fix",
+        "not-a-fix-with-a-base",
         "not-a-fix-with-a-target",
-        "fix-with-known-start",
-        "pair-fix-with-known-start",
-        "fix-without-a-target",
-        "fix-with-start-not-taken",
-        "fix-with-start-git-failed",
+        "fix-with-known-start-and-base",
+        "pair-fix-with-known-start-and-base",
+        "fix-with-known-start-without-a-base",
+        "pair-fix-with-known-start-without-a-base",
+        "fix-without-a-target-with-a-base",
+        "fix-with-start-not-taken-with-a-base",
+        "fix-with-start-git-failed-with-a-base",
+        "fix-without-a-target-or-a-base",
+        "fix-with-start-not-taken-without-a-base",
+        "fix-with-start-git-failed-without-a-base",
     ],
 )
-def test_a_claims_spec_trees_come_from_the_start_of_the_task_it_fixes(
-    fixes: str | None, fixing: FixTarget | None, chosen: SpecTreesChosen
+def test_a_claims_spec_trees_come_from_the_start_of_the_task_it_fixes_and_its_base(
+    fixes: str | None, fixing: FixTarget | None, work_base: str | None, chosen: SpecTreesChosen
 ) -> None:
-    assert choose_spec_trees(fixes, fixing, ("own", "now")) == chosen
+    assert choose_spec_trees(fixes, fixing, ("own", "now"), work_base) == chosen
 
 
 @pytest.mark.parametrize(

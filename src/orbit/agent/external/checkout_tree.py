@@ -135,6 +135,12 @@ class CheckoutCoderTree:
     async def base_commit(self) -> str:
         return await self._main.base_commit()
 
+    async def find_work_base(self) -> str:
+        path, env = await self._open()
+        await self._publish(path, env)
+        base = await self._main.base_commit()
+        return await read_git(self._root, "merge-base", PUBLISHED_HEAD, base, env=env)
+
     async def show(self, commits: Sequence[str]) -> str:
         return await self._main.show(commits)
 

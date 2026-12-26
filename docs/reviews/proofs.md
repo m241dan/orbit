@@ -156,7 +156,7 @@ through the `OpenTreeFiles` port, which the CLI wires to `open_workspace_files` 
 `orbit.agent.external.workspace`); when git can't list the paths the work changed, the check
 fails with `TreeFailed` rather than letting the change through. A fix whose chain's start Orbit
 no longer knows, as after a restart, which forgets the starts it recorded, is compared from the
-base commit its work lands on (`CoderTree.base_commit`) instead, and whether its folder is guarded
+base commit its work sits on (`CoderTree.find_work_base`) instead, and whether its folder is guarded
 from its own start: a change to the folder that the
 base hasn't is refused as any other, as the landing would refuse it, at the cost of also refusing
 a fix whose work is missing a spec file the base gained since. Only without a coder tree to ask,
@@ -166,17 +166,23 @@ A fix whose chain's start Orbit knows runs in the coder's kept checkout, which h
 commits caught up with the base, rebased onto it after a landing's recheck failed or when the fix
 starts; what the base gained since the start, such as a spec file another task's proof landed or
 a change to `[spec]`, is in its work but isn't the chain's. So such a fix is compared from the
-base commit (`CoderTree.base_commit`), and only on the paths its work changed since its chain's
-start too (`find_chain_changes`): the base's spec changes it keeps go on, the chain's own are
-refused, one it undoes back to the base goes on, and a spec file the base gained after the
-checkout caught up isn't taken for a deletion. A path the work puts back to the text the chain's
+base commit its work sits on (`CoderTree.find_work_base`: the latest commit the checkout's `HEAD`
+shares with the base branch, the one it caught up to, not the base's tip, which may have moved
+on while the fix ran), and only on the paths its work changed since its chain's start too
+(`find_chain_changes`): the base's spec changes it keeps go on, the chain's own are refused, one
+it undoes back to the base goes on, and a spec file or `[spec]` change the base gained after the
+checkout caught up, or a second edit to a spec file it had brought in, isn't taken for the fix's
+change; a fix that edits such a file itself is still refused. A path the work puts back to the text the chain's
 start had is no change since that start, so it goes on even where the base changed it. Without a
 coder tree, there's no rebase, and such a fix is compared from its chain's start alone.
 
-Domain's `choose_spec_trees` (in `orbit.agent.domain.spec_folder`) makes these choices: the tree
-to decide the guard at and the pair of trees to compare, as `SpecTrees` for a task that fixes
-nothing, `SpecFixTrees` for a fix whose chain's start is known, or `SpecStartLost` for a fix whose
-start is lost.
+Domain's `choose_spec_trees` (in `orbit.agent.domain.spec_folder`) makes these choices, from the
+claim's trees and the base commit its work sits on, which the verifier asks the coder tree for
+first (none without a coder tree): the tree to decide the guard at and the pair of trees to
+compare, as `SpecTrees` for a task that fixes nothing, a fix compared from its chain's start alone
+or a fix whose start is lost compared from that base commit, `SpecFixTrees` for a fix whose
+chain's start and base commit are known, with the pair from its start that limits the paths
+judged, or `SpecUnstarted` for a fix knowing neither, which fails the check with `TreeFailed`.
 
 Then each carried proof runs once, as a step named `Proof <finding> of <review>` with the
 proof's command (`build_proof_steps`, in `orbit.agent.domain.proofs`), in the work's checkout

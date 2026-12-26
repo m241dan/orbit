@@ -1257,7 +1257,8 @@ class FakeTree:
     """A coder tree that records what it's asked to do in its lists and merges as scripted;
     ``failures`` maps a method's name to what its next call raises. For a commit they don't name,
     ``changed`` gives ``changes`` and ``tracked`` the base's files. Each rebase moves the base to
-    the next of :attr:`rebased_bases`, while there are any."""
+    the next of :attr:`rebased_bases`, while there are any. Its work sits on ``caught_up``, once
+    set, else on the base."""
 
     path = "/work/coder"
     branch = "orbit/coder"
@@ -1307,6 +1308,7 @@ class FakeTree:
         self.replays: list[Replay] = []
         self.restored_aside: list[tuple[str, str]] = []
         self.restores: list[Restore] = []
+        self.caught_up: str | None = None
 
     async def prepare(self, keep: bool) -> str:
         self.prepared.append(keep)
@@ -1342,6 +1344,10 @@ class FakeTree:
     async def base_commit(self) -> str:
         self._fail("base_commit")
         return self.base
+
+    async def find_work_base(self) -> str:
+        self._fail("find_work_base")
+        return self.base if self.caught_up is None else self.caught_up
 
     async def show(self, commits: Sequence[str]) -> str:
         self.asked_shown.append(tuple(commits))

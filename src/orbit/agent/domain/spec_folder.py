@@ -6,6 +6,7 @@ from typing import Literal
 from orbit.agent.domain.checks import CONFIG_PATH
 from orbit.agent.domain.habitat_settings import ConfigNotToml
 from orbit.agent.domain.proofs import StoredProof, find_spec_candidates, find_spec_folder
+from orbit.agent.domain.trees import Tree
 from orbit.agent.domain.verification import FixTarget, VerificationStep, choose_compared_trees
 
 TrackedKind = Literal["file", "executable", "symlink"]
@@ -83,45 +84,58 @@ def choose_guarded_folder(
 @dataclass(frozen=True)
 class SpecTrees:
     """The tree the spec folder is listed at to decide whether it's guarded, ``base``, and the
-    trees its changes are compared between, ``since``."""
+    trees its changes are compared between, ``since``, every path changed between them judged."""
 
     base: str
     since: tuple[str, str]
 
 
 @dataclass(frozen=True)
-class SpecStartLost:
-    """A fix whose fixed task's start is unknown: its spec folder is listed at its own start,
-    ``base``, and its changes compared from a start found elsewhere to ``now``."""
+class SpecFixTrees:
+    """A fix whose chain's start is known, sitting on a known base commit: its spec folder is
+    listed at that start, ``base``, and its changes compared between ``since``, from the base
+    commit its work sits on, judging only the paths also changed between ``chain``, from that
+    start, so what a rebase brought in isn't taken for the chain's change."""
 
     base: str
-    now: str
+    since: tuple[str, str]
+    chain: tuple[str, str]
 
 
 @dataclass(frozen=True)
-class SpecFixTrees:
-    """A fix whose chain's start is known: its spec folder is listed at that start, ``base``, and
-    only the paths its work changed both since then and since the base commit it now sits on,
-    found elsewhere, are compared, from that commit to ``now``, so what a rebase brought in isn't
-    taken for the chain's change."""
+class SpecUnstarted:
+    """A fix whose fixed task's start is lost and whose work's base commit is unknown: its spec
+    folder is listed at its own start, ``base``, and its changes can't be compared."""
 
     base: str
-    now: str
 
 
-type SpecTreesChosen = SpecTrees | SpecFixTrees | SpecStartLost
+type SpecTreesChosen = SpecTrees | SpecFixTrees | SpecUnstarted
 
 
 def choose_spec_trees(
-    fixes: str | None, fixing: FixTarget | None, comparable: tuple[str, str]
+    fixes: str | None,
+    fixing: FixTarget | None,
+    comparable: tuple[str, str],
+    work_base: str | None,
 ) -> SpecTreesChosen:
+    """The trees a claim's spec folder is decided at and compared between, ``work_base`` naming
+    the base commit the work sits on, ``None`` when there's no coder tree to ask."""
     own_start, now = comparable
     if fixes is None:
         return SpecTrees(own_start, comparable)
     start, _ = choose_compared_trees(fixes, fixing, comparable)
+    if work_base is None:
+        return _choose_unrebased_trees(own_start, start, now)
     if isinstance(start, str):
-        return SpecFixTrees(start, now)
-    return SpecStartLost(own_start, now)
+        return SpecFixTrees(start, (work_base, now), (start, now))
+    return SpecTrees(own_start, (work_base, now))
+
+
+def _choose_unrebased_trees(own_start: str, start: Tree, now: str) -> SpecTreesChosen:
+    if isinstance(start, str):
+        return SpecTrees(start, (start, now))
+    return SpecUnstarted(own_start)
 
 
 def find_chain_changes(since_start: Collection[str], since_base: Sequence[str]) -> list[str]:

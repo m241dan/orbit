@@ -847,6 +847,11 @@ class CoderTree(Protocol):
         branch; works before the tree exists."""
         ...
 
+    async def find_work_base(self) -> str:
+        """The base commit the tree's work sits on: the latest commit its ``HEAD`` shares with
+        the base branch, which may have moved on since the tree caught up with it."""
+        ...
+
     async def show(self, commits: Sequence[str]) -> str: ...
 
     async def messages(self, commits: Sequence[str]) -> list[str]:

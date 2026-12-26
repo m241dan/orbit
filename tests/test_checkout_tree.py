@@ -564,6 +564,39 @@ async def test_the_work_tree_before_the_checkout_is_made_raises_a_tree_failure(
         await checkout_tree(repo, state).head()
 
 
+async def test_the_work_base_found_is_the_commit_the_checkout_caught_up_to_after_the_base_moved_on(
+    repo: Path, state: Path
+) -> None:
+    tree = checkout_tree(repo, state)
+    commit_file(repo, "b.txt", "two\n", "Add b")
+    caught_up = git(repo, "rev-parse", "HEAD")
+    path = Path(await tree.prepare(keep=False))
+    commit_file(path, "c.txt", "three\n", "The agent's own commit")
+    commit_file(repo, "d.txt", "four\n", "Add d")
+
+    assert await tree.find_work_base() == caught_up
+    assert await tree.base_commit() != caught_up
+
+
+async def test_the_work_base_found_follows_the_checkouts_head_moved_since_it_was_prepared(
+    repo: Path, state: Path
+) -> None:
+    tree = checkout_tree(repo, state)
+    start = git(repo, "rev-parse", "HEAD")
+    commit_file(repo, "b.txt", "two\n", "Add b")
+    path = Path(await tree.prepare(keep=False))
+    git(path, "reset", "-q", "--hard", start)
+
+    assert await tree.find_work_base() == start
+
+
+async def test_finding_the_work_base_before_the_checkout_is_made_raises_a_tree_failure(
+    repo: Path, state: Path
+) -> None:
+    with pytest.raises(TreeFailed, match="isn't there"):
+        await checkout_tree(repo, state).find_work_base()
+
+
 async def test_history_and_copies_come_from_the_main_repository(repo: Path, state: Path) -> None:
     tree = checkout_tree(repo, state)
     start = git(repo, "rev-parse", "HEAD")

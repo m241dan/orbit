@@ -112,7 +112,11 @@ prepare, or a rebase onto a moved base) it's fetched into the main repository un
 `refs/orbit/coder`, and reading the commits of work not yet landed finds them there. The
 checkout's `HEAD` is fetched beside it, under `refs/orbit/coder-head`, so the commits the agent
 made on another branch or a detached `HEAD` read there too. A commit call fetches them even when there was nothing to commit, so commits the agent made itself, and a
-fetch that failed before, still reach the main repository. Every git
+fetch that failed before, still reach the main repository. Finding the base commit the work
+sits on (`find_work_base`, which the [spec folder guard](../reviews/proofs.md#verifying-a-claim)
+compares a fix from) fetches them too, then asks the main repository for the merge base of
+`refs/orbit/coder-head` and the base's tip: the commit the checkout caught up to, even after the
+base moved on. Every git
 command it runs in the checkout goes through `pin_config`, as below.
 
 Purging a workspace, with `orbit db forget` or a frontend's `purge`, deletes its mirror and
