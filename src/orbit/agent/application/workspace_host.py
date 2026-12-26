@@ -499,6 +499,7 @@ class WorkspaceHost:
             parts.clock,
             self._events.put,
             parts.habitats,
+            spec_folder=desk.agents.spec_folder,
         )
         queue = BuilderQueue(
             self._tasks, lambda: desk.agents.roles, lambda role: self._lanes.kick_for(role)

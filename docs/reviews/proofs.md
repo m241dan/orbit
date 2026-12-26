@@ -19,8 +19,9 @@ the code the finding names. Orbit saves one when it confirms a prover's proof (s
 [Carried by the fix task](#carried-by-the-fix-task)), and its agent reads it in Orbit's copy of
 the spec folder, mounted read-only (below, [Orbit's copy](#orbits-copy)). Verification refuses a
 claim that changes the folder, through its files or through git, and runs the carried proofs
-before the task checks (below, [Verifying a claim](#verifying-a-claim)); the landing's own
-refusal and the rest of fixing follow in later steps of the plan
+before the task checks (below, [Verifying a claim](#verifying-a-claim)), and the landing refuses
+such a change again before it reaches the base (below, [At the landing](#at-the-landing)); the
+rest of fixing follows in later steps of the plan
 [Proven findings](../plans/00106-feature-proven-findings.md).
 
 ## What a proof holds
@@ -193,3 +194,29 @@ files or no task check is picked for its changes, and reuses none of its earlier
 [Reused steps](../verification/steps.md#reused-steps)). The recheck after a rebase runs the
 proofs the landed tasks carry again, before the task checks, with the copy built from the new
 base, but reads no spec folder of its own. `run_check` doesn't run proofs.
+
+## At the landing
+
+Every landing of an agent's work refuses a change to the spec folder or to the `[spec]` setting
+again, as it refuses a change to the habitat's Dockerfile, so a change that got past the claim
+never reaches the base: a coder's, a fallback fix's, the overview writer's, a paired task's and
+work stacked under a merge hold all land through `Lander` (in
+`orbit.agent.application.landing`), whose `LandingRefusals` asks one combined refusal, the
+habitat's first (see [How work lands](../tasks/landing.md)). Only when a changed path lies under
+a folder the spec folder may be (`find_spec_changes`: `spec` and `orbit-spec`, or the configured
+one) does the landing list those folders at the work's start and read each such path's text at
+the start and at the head into `LandingChange`'s `spec_listed`, `spec_base` and `spec_files`
+(`None` for a deleted one); a landing touching none reads no spec files. Then
+`refuse_spec_change` (in `orbit.agent.domain.spec_folder`) judges the folder as the claim does,
+guarded by `choose_guarded_folder` from that listing and the proofs carried by every task the
+landing brings in, each changed path holding the start's text or Orbit's copy's
+(`find_spec_refusal`), and refuses any change to `[spec]`, or a config left unparsable, with
+`find_spec_setting_refusal`, whether or not the folder is guarded. The proofs are read only for a
+landing that changed a spec path. Refused, the work is set aside with the reason, as a refused
+habitat change is. Your own commits to the base change the folder freely: the landing judges
+only what the agent's work adds on top of the base.
+
+A habitat builder's proposal may change only its Dockerfile, `.dockerignore` and `[habitat]`'s
+keys, so it touches the folder only with a Dockerfile inside it: `HabitatProposals` refuses that
+with the same rule, carrying no proofs, before anything is built (see
+[The habitat builder](../habitats/builder.md#how-a-proposal-is-taken)).

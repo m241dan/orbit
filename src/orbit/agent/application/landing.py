@@ -1,6 +1,7 @@
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager, AsyncExitStack
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from typing import Literal
 
 from orbit.agent.application.ports import CoderTree, Merge, SetAside, StoreFailed, TreeFailed
 from orbit.agent.application.verifier import (
@@ -21,7 +22,8 @@ from orbit.agent.domain.habitats import (
     read_configured_dockerfile,
 )
 from orbit.agent.domain.merge_holds import Beneath, stacked_commits
-from orbit.agent.domain.proofs import StoredProof
+from orbit.agent.domain.proofs import StoredProof, find_spec_candidates
+from orbit.agent.domain.spec_folder import find_spec_changes
 from orbit.agent.domain.step_images import add_step_binds
 from orbit.agent.domain.trees import NotTaken
 from orbit.agent.domain.verification import Killed
@@ -33,8 +35,22 @@ MAX_REBASES = 3
 
 PublishMerge = Callable[[TaskMerged], Awaitable[None]]
 
-RefuseChanges = Callable[[LandingChange], str | None]
+RefuseChanges = Callable[[LandingChange], Awaitable[str | None]]
 """Why a landing that made the change given is refused; none if it may merge."""
+
+
+HabitatGuard = Literal["guarded", "unguarded"]
+
+
+@dataclass(frozen=True)
+class LandingRefusals:
+    """Why a landing is refused, ``refuse``, told of the change it made: with the Dockerfiles it
+    finds only when the ``habitat`` is guarded, and with the spec folder's files whenever it
+    changes a path under a folder the configured ``spec_folder`` allows."""
+
+    refuse: RefuseChanges
+    spec_folder: str | None
+    habitat: HabitatGuard
 
 
 @dataclass(frozen=True)
@@ -95,7 +111,7 @@ class _Stack:
 class Lander:
     """:attr:`merged` is set even when the landing is cancelled after the merge, and each piece of
     work that merges is published as merged, those stacked first, in order. Work whose changes
-    ``refuse`` refuses doesn't merge, and is set aside. A recheck after a rebase runs the proofs
+    ``refusals`` refuses doesn't merge, and is set aside. A recheck after a rebase runs the proofs
     ``enter_binds`` gives it, told whether the work beneath was set aside, then its steps, with the
     binds it makes for it added to the image the habitat stands at."""
 
@@ -104,13 +120,13 @@ class Lander:
         tree: CoderTree,
         verifier: Verifier | None,
         publish: PublishMerge,
-        refuse: RefuseChanges | None,
+        refusals: LandingRefusals | None,
         enter_binds: EnterCheckBinds,
     ) -> None:
         self._tree = tree
         self._verifier = verifier
         self._publish = publish
-        self._refuse = refuse
+        self._refusals = refusals
         self._enter_binds = enter_binds
         self.merged: str | None = None
         self.stacked: tuple[str | None, ...] = ()
@@ -184,23 +200,66 @@ class Lander:
         return await waited_out(self._landed(merge, stacked, stack))
 
     async def _find_refusal(self, start: str) -> Refusal | None:
-        if self._refuse is None:
+        refusals = self._refusals
+        if refusals is None:
             return None
         head = await self._tree.head()
         changed = tuple(await self._tree.changed_files(start, head))
-        reason = self._refuse(await self._read_change(changed, start, head))
+        change = await self._read_change(changed, (start, head), refusals)
+        reason = await refusals.refuse(change)
         return None if reason is None else Refusal(reason)
 
-    async def _read_change(self, changed: tuple[str, ...], start: str, head: str) -> LandingChange:
+    async def _read_change(
+        self, changed: tuple[str, ...], trees: tuple[str, str], refusals: LandingRefusals
+    ) -> LandingChange:
+        change = (
+            await self._read_habitat_change(changed, trees)
+            if refusals.habitat == "guarded"
+            else await self._read_config_change(changed, trees)
+        )
+        under = find_spec_changes(changed, refusals.spec_folder)
+        if not under:
+            return change
+        return await self._read_spec_change(change, under, trees, refusals.spec_folder)
+
+    async def _read_habitat_change(
+        self, changed: tuple[str, ...], trees: tuple[str, str]
+    ) -> LandingChange:
+        start, head = trees
         after = await self._read_config(head)
         before = await self._read_config(start) if CONFIG_PATH in changed else after
         configured = (read_configured_dockerfile(before), read_configured_dockerfile(after))
         paths = list_dockerfile_candidates(configured) | frozenset(changed)
         at_start = DetectionView(await self._tree.find_tracked(start, paths), configured[0])
         at_head = DetectionView(await self._tree.find_tracked(head, paths), configured[1])
+        configs = (before, after) if CONFIG_PATH in changed else (None, None)
+        return LandingChange(changed, *configs, at_start, at_head)
+
+    async def _read_config_change(
+        self, changed: tuple[str, ...], trees: tuple[str, str]
+    ) -> LandingChange:
         if CONFIG_PATH not in changed:
-            return LandingChange(changed, start=at_start, head=at_head)
-        return LandingChange(changed, before, after, at_start, at_head)
+            return LandingChange(changed)
+        start, head = trees
+        return LandingChange(changed, await self._read_config(start), await self._read_config(head))
+
+    async def _read_spec_change(
+        self,
+        change: LandingChange,
+        under: tuple[str, ...],
+        trees: tuple[str, str],
+        spec_folder: str | None,
+    ) -> LandingChange:
+        start, head = trees
+        listed = await self._tree.list_tracked_under(start, find_spec_candidates(spec_folder))
+        work = await self._read_present(head, under)
+        base = await self._read_present(start, under)
+        files = {path: work.get(path) for path in under}
+        return replace(change, spec_listed=tuple(listed), spec_files=files, spec_base=base)
+
+    async def _read_present(self, commit: str, paths: tuple[str, ...]) -> Mapping[str, str]:
+        found = await self._tree.find_tracked(commit, paths)
+        return await self._tree.read_files(commit, sorted(found)) if found else {}
 
     async def _read_config(self, commit: str) -> str | None:
         if not await self._tree.find_tracked(commit, [CONFIG_PATH]):

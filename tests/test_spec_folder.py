@@ -3,6 +3,8 @@ from datetime import UTC, datetime
 
 import pytest
 
+from orbit.agent.domain.checks import CONFIG_PATH
+from orbit.agent.domain.habitats import LandingChange
 from orbit.agent.domain.proofs import Proof, StoredProof
 from orbit.agent.domain.spec_folder import (
     SPEC_SETTING_REFUSAL,
@@ -22,11 +24,13 @@ from orbit.agent.domain.spec_folder import (
     find_chain_changes,
     find_folder_files,
     find_inner_path,
+    find_spec_changes,
     find_spec_exclude,
     find_spec_excludes,
     find_spec_refusal,
     find_spec_setting_refusal,
     is_spec_path,
+    refuse_spec_change,
     word_config_syntax_refusal,
     word_spec_refusal,
 )
@@ -372,3 +376,82 @@ def test_a_fixs_chain_changes_are_those_since_both_its_start_and_its_base(
     since_start: set[str], since_base: list[str], chain: list[str]
 ) -> None:
     assert find_chain_changes(frozenset(since_start), since_base) == chain
+
+
+@pytest.mark.parametrize(
+    ("configured", "found"),
+    [
+        (None, ("spec/a.py", "orbit-spec/b.py")),
+        ("checks", ("checks/c.py",)),
+    ],
+)
+def test_a_landings_spec_changes_are_those_under_a_folder_the_setting_allows(
+    configured: str | None, found: tuple[str, ...]
+) -> None:
+    changed = ("spec/a.py", "src/spec/x.py", "orbit-spec/b.py", "checks/c.py", "spec")
+
+    assert find_spec_changes(changed, configured) == found
+
+
+def spec_change(
+    files: dict[str, str | None],
+    base: dict[str, str],
+    listed: tuple[str, ...] = ("spec/orbit.toml",),
+) -> LandingChange:
+    return LandingChange(tuple(files), spec_listed=listed, spec_files=files, spec_base=base)
+
+
+def test_a_landing_adding_a_spec_file_is_refused() -> None:
+    change = spec_change({NEW_FILE: "x\n"}, {})
+
+    assert refuse_spec_change(change, None, ()) == word_spec_refusal(NEW_FILE)
+
+
+def test_a_landing_adding_a_file_a_carried_proof_holds_passes() -> None:
+    change = spec_change({TEST_FILE: "a\n"}, {})
+
+    assert refuse_spec_change(change, None, (stored({TEST_FILE: "a"}),)) is None
+
+
+def test_a_landing_deleting_a_spec_file_the_start_has_is_refused() -> None:
+    change = spec_change({TEST_FILE: None}, {TEST_FILE: "a\n"})
+
+    assert refuse_spec_change(change, None, ()) == word_spec_refusal(TEST_FILE)
+
+
+def test_a_landing_keeping_a_spec_files_text_at_the_start_passes() -> None:
+    change = spec_change({TEST_FILE: "a\n"}, {TEST_FILE: "a"})
+
+    assert refuse_spec_change(change, None, ()) is None
+
+
+def test_a_landing_adding_spec_files_to_an_unguarded_folder_passes() -> None:
+    change = spec_change({NEW_FILE: "x\n"}, {}, listed=())
+
+    assert refuse_spec_change(change, None, ()) is None
+
+
+def test_a_landing_into_a_folder_guarded_only_by_its_proofs_is_refused() -> None:
+    change = spec_change({NEW_FILE: "x\n"}, {}, listed=())
+
+    assert refuse_spec_change(change, None, (stored({TEST_FILE: "a"}),)) == word_spec_refusal(
+        NEW_FILE
+    )
+
+
+def test_a_landing_into_a_foreign_spec_folder_passes() -> None:
+    change = spec_change({NEW_FILE: "x\n"}, {}, listed=("spec/other_spec.rb",))
+
+    assert refuse_spec_change(change, None, ()) is None
+
+
+def test_a_landing_changing_the_spec_setting_is_refused_without_a_spec_folder() -> None:
+    change = LandingChange((CONFIG_PATH,), "", '[spec]\nfolder = "mine"\n')
+
+    assert refuse_spec_change(change, None, ()) == SPEC_SETTING_REFUSAL
+
+
+def test_a_landing_leaving_the_config_unchanged_is_not_judged_by_it() -> None:
+    change = LandingChange(("src/a.py",), "[spec]\n", "not toml = = =")
+
+    assert refuse_spec_change(change, None, ()) is None

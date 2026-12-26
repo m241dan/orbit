@@ -50,6 +50,7 @@ from orbit.agent.domain.habitat_proposals import (
 from orbit.agent.domain.habitat_settings import HabitatConfig, HabitatSettings
 from orbit.agent.domain.habitats import (
     HabitatRecord,
+    LandingChange,
     ProvenBuild,
     break_habitat,
     list_dockerfile_candidates,
@@ -58,7 +59,9 @@ from orbit.agent.domain.habitats import (
     refuse_confirmation,
     word_record_save_failure,
 )
+from orbit.agent.domain.proofs import find_spec_candidates
 from orbit.agent.domain.roles import Role, role_task
+from orbit.agent.domain.spec_folder import find_spec_changes, refuse_spec_change
 from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import (
     HABITAT_BUILDER,
@@ -85,6 +88,7 @@ class ProposalParts:
     clock: Callable[[], datetime]
     publish: Publish
     habitats: HabitatSettings = field(default_factory=HabitatSettings)
+    spec_folder: str | None = field(kw_only=True)
 
 
 @dataclass(frozen=True)
@@ -252,7 +256,30 @@ class HabitatProposals:
         before = bases.base[CONFIG_PATH]
         after = rebased.get(CONFIG_PATH, before)
         tracked = await self._find_dockerfiles(base, proposal, after)
-        return check_proposal_files(rebased, proposal, before, after, tracked)
+        checked = check_proposal_files(rebased, proposal, before, after, tracked)
+        if isinstance(checked, ProposalRefused):
+            return checked
+        return await self._refuse_spec_change(base, checked, (before, after))
+
+    async def _refuse_spec_change(
+        self, base: str, files: ProposalFiles, configs: tuple[str | None, str | None]
+    ) -> ProposalFiles | ProposalRefused:
+        spec_folder = self._parts.spec_folder
+        changed = tuple(files.files)
+        under = find_spec_changes(changed, spec_folder)
+        if not under:
+            return files
+        listed = await self._parts.tree.list_tracked_under(base, find_spec_candidates(spec_folder))
+        at_base = await self._read_tracked(base, under)
+        change = LandingChange(
+            changed,
+            *configs,
+            spec_listed=tuple(listed),
+            spec_files={path: files.files[path] for path in under},
+            spec_base={path: text for path, text in at_base.items() if text is not None},
+        )
+        reason = refuse_spec_change(change, spec_folder, ())
+        return files if reason is None else ProposalRefused("files", reason)
 
     async def _find_dockerfiles(
         self, base: str, proposal: HabitatProposal, config: str | None

@@ -262,11 +262,20 @@ class DetectionView:
 
 @dataclass(frozen=True)
 class LandingChange:
+    """The paths a landing ``changed``, with the config before and after it when it changed, the
+    Dockerfiles found at its ``start`` and ``head``, and, when it changed a path under a folder
+    the spec folder may be, the paths tracked under those folders at its start, ``spec_listed``,
+    each such changed path's text at its head, ``spec_files``, ``None`` for one deleted, and at
+    its start, ``spec_base``, for those the start has."""
+
     changed: tuple[str, ...]
     config_before: str | None = None
     config_after: str | None = None
     start: DetectionView = DetectionView()
     head: DetectionView = DetectionView()
+    spec_listed: tuple[str, ...] = ()
+    spec_files: Mapping[str, str | None] = field(default_factory=dict)
+    spec_base: Mapping[str, str] = field(default_factory=dict)
 
 
 def refuse_habitat_change(

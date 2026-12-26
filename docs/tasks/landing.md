@@ -55,15 +55,19 @@ one only your checkout's config names); or that
 changes `[habitat]`'s `dockerfile`, `target` or `allowed_hosts`
 in `.orbit/config.toml`, refused `Only the habitat builder changes [habitat]'s dockerfile, target
 and allowed_hosts in .orbit/config.toml; ask for what you need with needs_habitat.` Other config
-changes, `[habitat] inputs` among them, land. Orbit checks what would reach the base,
+changes, `[habitat] inputs` among them, land. A landing that changes the spec folder other than
+to Orbit's copy, or the `[spec]` setting, is refused the same way, beside the habitat's refusals,
+as the claim refuses it (see [Finding proofs](../reviews/proofs.md#at-the-landing)): `spec/bug-regression/test_x.py
+is in the spec folder, which only Orbit changes; undo your change to it. If a spec test stands
+in your way, appeal it with appeal_spec.` Orbit checks what would reach the base,
 every commit from the base to the tree's head, so a change can't slip through with a later
 landing. The commits that made the change are set aside: taken off `orbit/coder` and kept under
 `refs/orbit/set-aside/<commit>`, the tip they were taken from, in your repository and in the
 checkout, so the work is never lost and the next task starts without it.
 
 - When the task's own commits made the change, the task ends unverified, `Only the habitat builder
-  changes the habitat Dockerfile; ask for what you need with needs_habitat.` (or the config's
-  refusal), with no fix queued,
+  changes the habitat Dockerfile; ask for what you need with needs_habitat.` (or the config's or
+  the spec folder's refusal), with no fix queued,
   and its commits are set aside. Work waiting beneath it under a merge hold stays waiting.
 - When the change is in the commits beneath the task's own, such as work that waited under a
   merge hold beneath a fix, those commits are set aside, each waiting piece told of as `blocked`

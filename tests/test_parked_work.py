@@ -371,6 +371,7 @@ SPEC_FILES = (f"{SPEC_FOLDER}/{SPEC_MARKER}", SPEC_TEST)
 
 async def fix_parked_work_after_a_spec_landed(steps: Steps, *works: tuple[str, ...]) -> Parking:
     history = HistoryTree(("src/api.py",), SPEC_FILES)
+    history.texts = {path: "[bug-regression]\n" for path in SPEC_FILES}
     spec = SpecHistory(history, steps)
     fixes = [spec.writes(*work) for work in works]
     parked = parking(("src/api.py",), SPEC_FILES, tree=history, spec=spec, fixes=fixes)
@@ -406,6 +407,23 @@ async def test_a_fix_of_parked_work_editing_a_spec_file_is_refused() -> None:
     assert fix.reason == f"{SPEC_FOLDER_STEP.name} failed"
     assert word_spec_refusal(SPEC_TEST) in fix.reason_detail
     assert steps.runs == []
+
+
+async def test_parked_work_changing_a_spec_file_is_refused_and_set_aside_as_it_lands() -> None:
+    marker = f"{SPEC_FOLDER}/{SPEC_MARKER}"
+    history = HistoryTree((SPEC_TEST,))
+    history.tracked = {ROOT: [marker]}
+    history.files = {(ROOT, marker): "[bug-regression]\n"}
+    history.texts = {SPEC_TEST: "def test_x():\n    pass\n"}
+    parked = parking((SPEC_TEST,), tree=history)
+    await parked.run()
+
+    assert await parked.lane.land_parked(parked.paired) == word_spec_refusal(SPEC_TEST)
+
+    assert parked.tree.base == ROOT
+    assert parked.tree.tip == ROOT
+    assert parked.merged() == []
+    assert not parked.lane.is_parked(parked.paired)
 
 
 async def test_a_fallback_fix_of_a_fix_of_parked_work_keeps_its_start_past_the_bases_spec() -> None:

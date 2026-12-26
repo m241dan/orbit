@@ -13,10 +13,10 @@ from orbit.agent.application.habitat_waits import HabitatWaits
 from orbit.agent.application.landing import (
     Lander,
     Landing,
+    LandingRefusals,
     RecheckHold,
     RecheckUnmade,
     Refusal,
-    RefuseChanges,
     Stacked,
 )
 from orbit.agent.application.lane_runner import runtime_stop
@@ -50,6 +50,7 @@ from orbit.agent.domain.endings import (
     gave_up,
 )
 from orbit.agent.domain.habitat_waits import HabitatWait
+from orbit.agent.domain.habitats import LandingChange
 from orbit.agent.domain.merge_holds import Beneath, choose_rechecked, holding_sets
 from orbit.agent.domain.pair_integration import (
     LANDING_CONFLICT,
@@ -61,8 +62,10 @@ from orbit.agent.domain.pair_integration import (
     word_parked_work_kept,
 )
 from orbit.agent.domain.peer_mail import Pairing
+from orbit.agent.domain.proofs import StoredProof
 from orbit.agent.domain.roles import Workspace
 from orbit.agent.domain.sessions import SavedParked, SavedWaiting
+from orbit.agent.domain.spec_folder import refuse_spec_change
 from orbit.agent.domain.trees import Tree
 from orbit.agent.domain.usage_limits import FIX_ERROR_NOTE, Outages, RuntimeStop, clears_outage
 from orbit.agent.domain.verification import (
@@ -471,8 +474,12 @@ class WorkLane:
     async def _collect_run_task(self, states: Sequence[TaskState]) -> RunTask:
         last = states[-1]
         contract = await self._desk.pairs.find_contract(last.id)
-        proofs = [proof for state in states for proof in await self._desk.carried_proofs(state.id)]
-        return RunTask(last.task.role, contract, tuple(proofs))
+        return RunTask(last.task.role, contract, await self._collect_proofs(states))
+
+    async def _collect_proofs(self, states: Sequence[TaskState]) -> tuple[StoredProof, ...]:
+        return tuple(
+            [proof for state in states for proof in await self._desk.carried_proofs(state.id)]
+        )
 
     def _has_wait(self, task_id: str) -> bool:
         return self._waits.has_wait(task_id)
@@ -555,8 +562,21 @@ class WorkLane:
         async with enter_recheck_binds(self._desk, task, checkout) as binds:
             yield RecheckHold(binds, task.proofs)
 
-    def _refuse_changes(self) -> RefuseChanges | None:
-        return None if self._habitats is None else self._habitats.refuse_changes
+    def _refuse_changes(self, states: Sequence[TaskState]) -> LandingRefusals:
+        return LandingRefusals(
+            partial(self._refuse_landing, states),
+            self._desk.agents.spec_folder,
+            "unguarded" if self._habitats is None else "guarded",
+        )
+
+    async def _refuse_landing(
+        self, states: Sequence[TaskState], change: LandingChange
+    ) -> str | None:
+        habitat = None if self._habitats is None else self._habitats.refuse_changes(change)
+        if habitat is not None:
+            return habitat
+        proofs = await self._collect_proofs(states) if change.spec_files else ()
+        return refuse_spec_change(change, self._desk.agents.spec_folder, proofs)
 
     async def _land_reloading_checks(
         self, tree: CoderTree, land: Callable[[], Awaitable[Landing]]
@@ -654,7 +674,7 @@ class WorkLane:
             tree,
             self._recheck(state),
             self._publish_noting,
-            self._refuse_changes(),
+            self._refuse_changes(landed),
             partial(self._enter_recheck_binds, landed),
         )
         stacked = [_describe_stacked(waiting) for waiting in beneath]
@@ -709,12 +729,13 @@ class WorkLane:
 
     async def _merge_stacked(self, tree: CoderTree, waiting: Sequence[_Landable]) -> Landing:
         last = waiting[-1].state
+        states = tuple(each.state for each in waiting)
         lander = Lander(
             tree,
             self._recheck(last),
             self._publish_noting,
-            self._refuse_changes(),
-            partial(self._enter_recheck_binds, tuple(each.state for each in waiting)),
+            self._refuse_changes(states),
+            partial(self._enter_recheck_binds, states),
         )
         stacked = [_describe_stacked(each) for each in waiting]
         try:

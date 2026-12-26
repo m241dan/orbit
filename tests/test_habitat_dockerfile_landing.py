@@ -10,7 +10,7 @@ from orbit.agent.application.habitat_builder import BuilderParts, BuilderSite, H
 from orbit.agent.application.habitat_checkouts import NumberedCheckouts
 from orbit.agent.application.habitat_detection import DetectionParts, HabitatDetection
 from orbit.agent.application.habitat_rebuilds import HabitatRebuilds, RebuildParts
-from orbit.agent.application.landing import Lander
+from orbit.agent.application.landing import Lander, LandingRefusals
 from orbit.agent.application.landing import Landing as Landed
 from orbit.agent.application.merge_holds import HoldParts, MergeHolds
 from orbit.agent.application.ports import Merge
@@ -199,7 +199,8 @@ async def test_a_landing_changing_that_dockerfile_without_rebuilds_lands() -> No
 
     assert lane.tasks.board.get(lane.task_ids[0]).status == "completed"
     assert lane.tree.base == "c1"
-    assert lane.tree.asked_changed == [("base", "c1")]
+    assert lane.tree.asked_changed == [("base", "c1"), ("base", "c1")]
+    assert (lane.tree.asked_found, lane.tree.asked_read) == ([], [])
 
 
 async def test_a_landing_changing_another_dockerfile_lands() -> None:
@@ -424,8 +425,11 @@ async def test_a_fix_changing_the_dockerfile_on_waiting_work_is_refused_alone() 
     assert lane.told() == []
 
 
-def refuse_the_dockerfile(change: LandingChange) -> str | None:
+async def refuse_the_dockerfile(change: LandingChange) -> str | None:
     return HABITAT_DOCKERFILE_REFUSAL if HABITAT_DOCKERFILE in change.changed else None
+
+
+REFUSE_THE_DOCKERFILE = LandingRefusals(refuse_the_dockerfile, None, "guarded")
 
 
 async def land_alone_over_refused_work(
@@ -439,7 +443,7 @@ async def land_alone_over_refused_work(
     tree.changed = {FakeTree.base: [HABITAT_DOCKERFILE, "src/a.py"], "c0": ["src/a.py"]}
     verifier = verifier_of(verified(steps), tasks, seen)
     verifier.images = local_step_images()
-    lander = Lander(tree, verifier, seen, refuse_the_dockerfile, binds or RecheckBinds())
+    lander = Lander(tree, verifier, seen, REFUSE_THE_DOCKERFILE, binds or RecheckBinds())
     return seen, await lander.land(fix, "Fix the crash", ROOT, "c0", [("waiting", ())])
 
 

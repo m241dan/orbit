@@ -115,7 +115,16 @@ def set_up(
     )
     tasks = Tasks(TaskBoard(), ignore_awaited)
     parts = ProposalParts(
-        "w1", detection, builder, tree, numbered, None, lambda: task_checks, clock, ignore_awaited
+        "w1",
+        detection,
+        builder,
+        tree,
+        numbered,
+        None,
+        lambda: task_checks,
+        clock,
+        ignore_awaited,
+        spec_folder=None,
     )
     kicked: list[str] = []
     proposals = HabitatProposals(parts, BuilderQueue(tasks, lambda: roles, kicked.append))

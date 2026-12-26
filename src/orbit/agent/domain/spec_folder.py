@@ -5,6 +5,7 @@ from typing import Literal
 
 from orbit.agent.domain.checks import CONFIG_PATH
 from orbit.agent.domain.habitat_settings import ConfigNotToml
+from orbit.agent.domain.habitats import LandingChange
 from orbit.agent.domain.proofs import StoredProof, find_spec_candidates, find_spec_folder
 from orbit.agent.domain.trees import Tree
 from orbit.agent.domain.verification import FixTarget, VerificationStep, choose_compared_trees
@@ -188,6 +189,39 @@ def find_spec_refusal(
         ),
         None,
     )
+
+
+def find_spec_changes(changed: Sequence[str], configured: str | None) -> tuple[str, ...]:
+    candidates = find_spec_candidates(configured)
+    return tuple(
+        path for path in changed if any(is_spec_path(path, folder) for folder in candidates)
+    )
+
+
+def refuse_spec_change(
+    change: LandingChange, configured: str | None, proofs: Sequence[StoredProof]
+) -> str | None:
+    """Why a landing that made ``change`` is refused: for changing the spec folder, guarded as a
+    claim's is with the folder ``configured`` and the ``proofs`` the landed work carries, other
+    than to the start's text or Orbit's copy's, or for changing the ``[spec]`` setting."""
+    return _refuse_folder_change(change, configured, proofs) or _refuse_setting_change(change)
+
+
+def _refuse_folder_change(
+    change: LandingChange, configured: str | None, proofs: Sequence[StoredProof]
+) -> str | None:
+    folder = choose_guarded_folder(change.spec_listed, configured, len(proofs))
+    if folder is None:
+        return None
+    allowed = find_carried_files(folder, collect_carried_files(proofs))
+    base = change.spec_base
+    return find_spec_refusal(folder, change.spec_files, base, allowed, base.keys())
+
+
+def _refuse_setting_change(change: LandingChange) -> str | None:
+    if CONFIG_PATH not in change.changed:
+        return None
+    return find_spec_setting_refusal(change.config_before, change.config_after)
 
 
 def _is_missing(path: str, text: str | None, at_base: Collection[str]) -> bool:

@@ -28,6 +28,7 @@ from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.habitat_proposals import HabitatProposal
 from orbit.agent.domain.habitat_settings import HabitatConfig
 from orbit.agent.domain.habitats import HabitatRecord
+from orbit.agent.domain.spec_folder import word_spec_refusal
 from orbit.agent.domain.trees import NotTaken
 from orbit.agent.domain.verification import VerificationStep
 from orbit.agent.external.checkout_tree import CheckoutCoderTree
@@ -70,17 +71,26 @@ class Rig:
         return git(self.repo, "rev-parse", "main")
 
 
-async def make_rig(tmp_path: Path, files: dict[str, str] | None = None) -> Rig:
+async def make_rig(
+    tmp_path: Path, files: dict[str, str] | None = None, spec_folder: str | None = None
+) -> Rig:
     repo = init_repo(tmp_path / "repo")
     for name, text in (files or {}).items():
         (repo / name).parent.mkdir(parents=True, exist_ok=True)
         (repo / name).write_text(text)
         git(repo, "add", name)
     commit_file(repo, "README.md", "# Project\n", "Start")
-    return await open_rig(repo, tmp_path / "state", FakeStore(workspace_id="w1"), None)
+    store = FakeStore(workspace_id="w1")
+    return await open_rig(repo, tmp_path / "state", store, None, spec_folder)
 
 
-async def open_rig(repo: Path, state: Path, store: FakeStore, config: HabitatConfig | None) -> Rig:
+async def open_rig(
+    repo: Path,
+    state: Path,
+    store: FakeStore,
+    config: HabitatConfig | None,
+    spec_folder: str | None = None,
+) -> Rig:
     mirror = GitMirror(state, "w1", str(repo))
     checkouts = GitCheckouts(state, lambda _: mirror)
     tree = CheckoutCoderTree(GitCoderTree(str(repo)), mirror, checkouts, "w1")
@@ -103,7 +113,16 @@ async def open_rig(repo: Path, state: Path, store: FakeStore, config: HabitatCon
     )
     tasks = Tasks(TaskBoard(), ignore_awaited)
     parts = ProposalParts(
-        "w1", detection, builder, tree, numbered, config, lambda: (TESTS,), clock, ignore_awaited
+        "w1",
+        detection,
+        builder,
+        tree,
+        numbered,
+        config,
+        lambda: (TESTS,),
+        clock,
+        ignore_awaited,
+        spec_folder=spec_folder,
     )
     proposals = HabitatProposals(parts, BuilderQueue(tasks, lambda: ROLES, ignore_change))
     return Rig(repo, tree, checkouts, detection, builder, proposals, runtime, steps, tasks, store)
@@ -383,6 +402,32 @@ async def test_a_proposal_changing_another_file_is_refused_then_landed_without_i
     assert rig.runtime.builds[0].context.endswith("proposal-1")
     assert outcome.status == "completed"
     assert landed_files(rig.repo) == ["Containerfile"]
+
+
+@pytest.mark.parametrize(
+    ("spec_folder", "marker"), [(None, "spec/orbit.toml"), ("checks", "checks/orbit.toml")]
+)
+async def test_a_proposal_putting_its_dockerfile_in_the_spec_folder_is_refused(
+    tmp_path: Path, spec_folder: str | None, marker: str
+) -> None:
+    rig = await make_rig(tmp_path, {marker: "[bug-regression]\n"}, spec_folder)
+    dockerfile = marker.replace("orbit.toml", "Containerfile")
+    start = rig.head()
+    replies: list[str] = []
+
+    async def specs(call: Call, copy: Path) -> TurnEndReason:
+        await call("get_task")
+        write(copy, dockerfile, WOLFI)
+        write(copy, ".orbit/config.toml", f'[habitat]\ndockerfile = "{dockerfile}"\n')
+        proposal = {**PROPOSAL, "dockerfile_path": dockerfile}
+        replies.append((await call("propose_habitat", **proposal)).text)
+        return "completed"
+
+    await run_builder(rig, specs)
+
+    assert replies[0].startswith(f"Orbit refused your proposal: {word_spec_refusal(dockerfile)}")
+    assert rig.runtime.builds == []
+    assert rig.head() == start
 
 
 @pytest.mark.parametrize(

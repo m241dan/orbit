@@ -7,13 +7,14 @@ from opentelemetry.trace import StatusCode
 
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.merge_holds import HoldParts, MergeHolds
-from orbit.agent.application.ports import ChecksUnreadable, TreeFailed
+from orbit.agent.application.ports import ChecksUnreadable, Merge, TreeFailed
 from orbit.agent.application.task_trace import TaskTracing
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verification, Verifier
 from orbit.agent.application.work_lane import WorkLane
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.checks import (
+    CONFIG_PATH,
     STEPS_REMOVED_NOTE,
     Setup,
     word_steps_changed,
@@ -229,10 +230,30 @@ async def test_a_landing_that_leaves_the_config_alone_does_not_read_it() -> None
     assert lane.notices() == []
 
 
+class DiffFailingOnceMerged(LandingTree):
+    """A tree whose diff fails once, the first time it's asked after a merge."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.merged_once = False
+
+    async def integrate(self) -> Merge:
+        merge = await super().integrate()
+        if not self.merged_once:
+            self.failures["changed_files"] = TreeFailed("git diff failed")
+        self.merged_once = True
+        return merge
+
+
+def diff_failing_config_tree() -> DiffFailingOnceMerged:
+    tree = DiffFailingOnceMerged()
+    tree.changed = {"base": [CONFIG_PATH]}
+    return tree
+
+
 async def test_when_git_cannot_tell_whether_the_config_changed_the_checks_stay_said() -> None:
     read = ScriptedChecks()
-    tree = config_tree("base")
-    tree.failures["changed_files"] = TreeFailed("git diff failed")
+    tree = diff_failing_config_tree()
     lane = reloading(read, checking((STEP,), Steps(True, True)), tree)
 
     await lane.run()
@@ -338,8 +359,7 @@ async def test_a_landing_that_leaves_the_config_alone_records_only_that_it_did()
 
 async def test_when_git_cannot_tell_the_tasks_span_records_the_error_and_no_change() -> None:
     traced = Traced()
-    tree = config_tree("base")
-    tree.failures["changed_files"] = TreeFailed("git diff failed")
+    tree = diff_failing_config_tree()
     lane = reloading(ScriptedChecks(), checking((STEP,), Steps(True, True)), tree, traced=traced)
 
     await lane.run()

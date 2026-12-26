@@ -1,0 +1,308 @@
+import asyncio
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import UTC, datetime
+
+import pytest
+
+from orbit.agent.application.landing import Lander, LandingRefusals
+from orbit.agent.application.merge_holds import HoldParts, MergeHolds
+from orbit.agent.application.tasks import Tasks
+from orbit.agent.application.verifier import NO_CLAIM, Claim, Failure, Verifier
+from orbit.agent.application.work_lane import WorkLane
+from orbit.agent.domain.board import TaskBoard
+from orbit.agent.domain.checks import CONFIG_PATH
+from orbit.agent.domain.habitat_waits import MissingTool
+from orbit.agent.domain.habitats import LandingChange
+from orbit.agent.domain.merge_holds import BlockingTask, FindingFix
+from orbit.agent.domain.proofs import SPEC_MARKER, Proof, StoredProof
+from orbit.agent.domain.spec_folder import SPEC_SETTING_REFUSAL, word_spec_refusal
+from orbit.agent.domain.trees import Tree
+from orbit.agent.domain.verification import FixTarget, Killed
+from orbit.execution import ignore_change
+from orbit.protocol import BUGS_REVIEWER, TaskMerged, TaskSpec
+from tests.agent_fakes import (
+    ROLES,
+    FakeHalt,
+    FakeStore,
+    FakeTree,
+    RecheckBinds,
+    beside_for,
+    checking,
+    claims_done,
+    desk_for,
+)
+from tests.habitat_fakes import PlacedSteps
+from tests.history_tree import ROOT, HistoryTree
+from tests.keeper_fakes import Published
+from tests.merge_hold_helpers import NO_REVIEW
+from tests.waiting import eventually
+
+MARKER = f"spec/{SPEC_MARKER}"
+SPEC_TEST = "spec/bug-regression/test_x.py"
+SPEC_TEXT = "def test_x():\n    assert x() == 1\n"
+CONFIG = "[verification]\nsteps = []\n"
+CRASH = BlockingTask(BUGS_REVIEWER, "1a2b3c4d", "Fix the crash", None)
+PROOF = Proof(
+    session_id="s1",
+    review="batch-1",
+    finding="F1",
+    commit="c0",
+    kind="test",
+    files={SPEC_TEST: SPEC_TEXT},
+    command=("uv", "run", "pytest", SPEC_TEST),
+    place=None,
+    note="",
+    output="1 failed",
+    at=datetime(2026, 12, 26, tzinfo=UTC),
+)
+
+
+class PassingVerifier(Verifier):
+    """Passes every claim, as if its spec folder and proofs were checked and held."""
+
+    async def check(
+        self,
+        task_id: str,
+        before: Tree,
+        root: str,
+        claim: Claim = NO_CLAIM,
+        fixing: FixTarget | None = None,
+    ) -> Failure | Killed | MissingTool | None:
+        return None
+
+
+@dataclass
+class SpecLanding:
+    lane: WorkLane
+    tasks: Tasks
+    task_ids: list[str]
+    tree: HistoryTree
+    holds: MergeHolds
+    seen: Published
+
+    async def run(self) -> None:
+        assert await asyncio.wait_for(self.lane.run(), 5) == "finished"
+
+    def told(self) -> list[tuple[str, str, str]]:
+        merges = (event for event in self.seen.events if isinstance(event, TaskMerged))
+        return [(merge.task_id, merge.result, merge.detail) for merge in merges]
+
+
+def spec_tree(changes: tuple[tuple[str, ...], ...], texts: Mapping[str, str]) -> HistoryTree:
+    tree = HistoryTree(*changes)
+    tree.lasting = {MARKER: "[bug-regression]\n", CONFIG_PATH: CONFIG}
+    tree.tracked = {ROOT: [CONFIG_PATH, MARKER]}
+    tree.texts = dict(texts)
+    tree.files = {(ROOT, MARKER): "[bug-regression]\n"}
+    return tree
+
+
+async def carry(
+    proofs: Mapping[str, tuple[StoredProof, ...]], task_id: str
+) -> tuple[StoredProof, ...]:
+    return proofs.get(task_id, ())
+
+
+def spec_landing(
+    *changes: tuple[str, ...],
+    texts: Mapping[str, str] | None = None,
+    carried: Mapping[int, tuple[StoredProof, ...]] | None = None,
+    spec_folder: str | None = None,
+) -> SpecLanding:
+    seen = Published()
+    tree = spec_tree(changes, texts or {})
+    tasks = Tasks(TaskBoard(), seen)
+    task_ids = [tasks.board.add(TaskSpec(prompt=f"Task {n}.")) for n in range(len(changes))]
+    desk = desk_for(
+        seen,
+        *([claims_done] * len(changes)),
+        tree=tree,
+        triggers=NO_REVIEW,
+        spec_folder=spec_folder,
+    )
+    proofs = {task_ids[number]: each for number, each in (carried or {}).items()}
+    desk.carried_proofs = lambda task_id: carry(proofs, task_id)
+    verifier = PassingVerifier(
+        checking((), PlacedSteps()).verification, lambda: (), tasks, seen, tree
+    )
+    hold_parts = HoldParts(
+        tasks,
+        lambda: ROLES,
+        tree,
+        Published(),
+        FakeStore(),
+        FakeHalt(),
+        ignore_change,
+        ignore_change,
+    )
+    holds = MergeHolds((), 3, hold_parts)
+    lane = WorkLane(desk, tasks, verifier, beside_for(desk, tasks, holds=holds))
+    holds.released = lane.release
+    return SpecLanding(lane, tasks, task_ids, tree, holds, seen)
+
+
+async def test_a_coder_adding_a_spec_file_through_git_is_refused_and_set_aside() -> None:
+    landing = spec_landing(("src/a.py", SPEC_TEST), texts={SPEC_TEST: SPEC_TEXT})
+
+    await landing.run()
+
+    state = landing.tasks.board.get(landing.task_ids[0])
+    assert (state.status, state.reason) == ("unverified", word_spec_refusal(SPEC_TEST))
+    assert landing.tree.base == ROOT
+    assert landing.tree.tip == ROOT
+    assert landing.tree.set_asides == [(ROOT, "c1")]
+    assert landing.told() == []
+
+
+async def test_a_coder_adding_a_carried_proofs_file_lands() -> None:
+    landing = spec_landing(
+        ("src/a.py", SPEC_TEST),
+        texts={SPEC_TEST: SPEC_TEXT + "\n"},
+        carried={0: (StoredProof(1, PROOF),)},
+    )
+
+    await landing.run()
+
+    assert landing.tasks.board.get(landing.task_ids[0]).status == "completed"
+    assert landing.tree.base == "c1"
+    assert landing.tree.set_asides == []
+
+
+async def test_a_coder_changing_a_proofs_file_from_its_text_is_refused() -> None:
+    landing = spec_landing(
+        (SPEC_TEST,),
+        texts={SPEC_TEST: "def test_x():\n    pass\n"},
+        carried={0: (StoredProof(1, PROOF),)},
+    )
+
+    await landing.run()
+
+    state = landing.tasks.board.get(landing.task_ids[0])
+    assert (state.status, state.reason) == ("unverified", word_spec_refusal(SPEC_TEST))
+    assert landing.tree.base == ROOT
+
+
+async def test_a_spec_file_added_to_a_project_without_the_folder_or_proofs_lands() -> None:
+    landing = spec_landing((SPEC_TEST,), texts={SPEC_TEST: SPEC_TEXT})
+    landing.tree.lasting = {CONFIG_PATH: CONFIG}
+    landing.tree.tracked = {ROOT: [CONFIG_PATH]}
+
+    await landing.run()
+
+    assert landing.tasks.board.get(landing.task_ids[0]).status == "completed"
+    assert landing.tree.base == "c1"
+
+
+async def test_a_change_under_the_configured_spec_folder_is_refused() -> None:
+    owned = "checks/bug-regression/test_x.py"
+    landing = spec_landing((owned,), texts={owned: SPEC_TEXT}, spec_folder="checks")
+    landing.tree.lasting = {CONFIG_PATH: CONFIG, "checks/orbit.toml": "[bug-regression]\n"}
+    landing.tree.tracked = {ROOT: [CONFIG_PATH, "checks/orbit.toml"]}
+    landing.tree.files = {(ROOT, "checks/orbit.toml"): "[bug-regression]\n"}
+
+    await landing.run()
+
+    state = landing.tasks.board.get(landing.task_ids[0])
+    assert (state.status, state.reason) == ("unverified", word_spec_refusal(owned))
+
+
+async def test_a_change_under_spec_lands_when_another_folder_is_configured() -> None:
+    landing = spec_landing((SPEC_TEST,), texts={SPEC_TEST: SPEC_TEXT}, spec_folder="checks")
+
+    await landing.run()
+
+    assert landing.tasks.board.get(landing.task_ids[0]).status == "completed"
+
+
+async def test_a_landing_changing_the_spec_folder_setting_is_refused() -> None:
+    landing = spec_landing(
+        (CONFIG_PATH,), texts={CONFIG_PATH: CONFIG + '\n[spec]\nfolder = "mine"\n'}
+    )
+
+    await landing.run()
+
+    state = landing.tasks.board.get(landing.task_ids[0])
+    assert (state.status, state.reason) == ("unverified", SPEC_SETTING_REFUSAL)
+    assert landing.tree.base == ROOT
+
+
+async def test_a_landing_changing_other_config_keeps_landing() -> None:
+    landing = spec_landing((CONFIG_PATH,), texts={CONFIG_PATH: CONFIG + "fix_attempts = 2\n"})
+
+    await landing.run()
+
+    assert landing.tasks.board.get(landing.task_ids[0]).status == "completed"
+
+
+async def land_seeing(tree: FakeTree, changed: list[str]) -> list[LandingChange]:
+    seen: list[LandingChange] = []
+
+    async def refuse_none(change: LandingChange) -> str | None:
+        seen.append(change)
+        return None
+
+    await tree.prepare(False)
+    tree.changed = {FakeTree.base: changed}
+    refusals = LandingRefusals(refuse_none, None, "unguarded")
+    lander = Lander(tree, None, Published(), refusals, RecheckBinds())
+    landed = await lander.land("1", "Add a flag", ROOT, FakeTree.base)
+    assert landed.result == "merged"
+    return seen
+
+
+async def test_a_landing_changing_no_spec_path_reads_no_spec_files() -> None:
+    tree = FakeTree()
+
+    seen = await land_seeing(tree, ["src/a.py"])
+
+    assert seen == [LandingChange(("src/a.py",))]
+    assert (tree.asked_under, tree.asked_found, tree.asked_read) == ([], [], [])
+
+
+async def test_a_landing_changing_a_spec_path_reads_its_text_at_the_start_and_head() -> None:
+    tree = FakeTree()
+    tree.tracked = {FakeTree.base: [MARKER, SPEC_TEST, "src/a.py"]}
+    tree.files = {(FakeTree.base, SPEC_TEST): "old", ("c1", SPEC_TEST): "new"}
+
+    [change] = await land_seeing(tree, [SPEC_TEST, "src/a.py"])
+
+    assert change.spec_listed == (MARKER, SPEC_TEST)
+    assert change.spec_files == {SPEC_TEST: "new"}
+    assert change.spec_base == {SPEC_TEST: "old"}
+    assert tree.asked_under == [(FakeTree.base, frozenset({"spec", "orbit-spec"}))]
+
+
+async def test_stacked_work_where_a_waiting_task_changed_a_spec_file_is_refused() -> None:
+    landing = spec_landing((SPEC_TEST,), ("src/b.py",), texts={SPEC_TEST: SPEC_TEXT})
+    await landing.holds.hold_finding(CRASH, FindingFix("9", "batch-1", "queued"))
+    await landing.run()
+
+    await landing.holds.release()
+    await eventually(lambda: not landing.lane.waiting_to_merge)
+
+    refusal = word_spec_refusal(SPEC_TEST)
+    assert landing.tree.base == ROOT
+    assert landing.tree.set_asides == [(ROOT, "c2")]
+    assert landing.told() == [
+        (landing.task_ids[0], "blocked", refusal),
+        (landing.task_ids[1], "blocked", refusal),
+    ]
+
+
+@pytest.mark.parametrize("carrier", [0, 1])
+async def test_stacked_work_matching_a_proof_one_stacked_task_carries_lands(carrier: int) -> None:
+    landing = spec_landing(
+        (SPEC_TEST,),
+        ("src/b.py",),
+        texts={SPEC_TEST: SPEC_TEXT},
+        carried={carrier: (StoredProof(1, PROOF),)},
+    )
+    await landing.holds.hold_finding(CRASH, FindingFix("9", "batch-1", "queued"))
+    await landing.run()
+
+    await landing.holds.release()
+    await eventually(lambda: not landing.lane.waiting_to_merge)
+
+    assert landing.tree.base == "c2"
+    assert [result for _, result, _ in landing.told()] == ["merged", "merged"]

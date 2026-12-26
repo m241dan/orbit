@@ -12,7 +12,8 @@ class HistoryTree(FakeTree):
     moving to its head as its work merges. Setting commits aside keeps the tip under :attr:`kept`
     and replays those after them as :attr:`replay` says, and commits brought back are made again on
     its tip unless they're scripted otherwise. Work written but not committed makes a tree of its
-    own on the tip, leaving the tip where it is."""
+    own on the tip, leaving the tip where it is. A file read at a commit that changed it holds its
+    text in :attr:`texts`, if named there."""
 
     def __init__(self, *changes: tuple[str, ...]) -> None:
         super().__init__()
@@ -24,6 +25,7 @@ class HistoryTree(FakeTree):
         self.kept: dict[str, str] = {}
         self.replay: Replay = "replayed"
         self.lasting: dict[str, str] = {}
+        self.texts: dict[str, str] = {}
         self._made = 0
 
     async def commit(self, message: str) -> bool:
@@ -70,9 +72,16 @@ class HistoryTree(FakeTree):
         )
 
     async def read_files(self, commit: str, paths: Sequence[str]) -> dict[str, str]:
-        lasting = {path for path in paths if (commit, path) not in self.files} & self.lasting.keys()
-        found = await super().read_files(commit, [path for path in paths if path not in lasting])
-        return {**found, **{path: self.lasting[path].strip() for path in lasting}}
+        unscripted = {path for path in paths if (commit, path) not in self.files}
+        written = unscripted & self.texts.keys() & self.contents(commit)
+        lasting = (unscripted - written) & self.lasting.keys()
+        found = await super().read_files(commit, [p for p in paths if p not in written | lasting])
+        return {**found, **self._read_unscripted(written, lasting)}
+
+    def _read_unscripted(self, written: set[str], lasting: set[str]) -> dict[str, str]:
+        texts = {path: self.texts[path] for path in written}
+        kept = {path: self.lasting[path] for path in lasting}
+        return {path: text.strip() for path, text in {**kept, **texts}.items()}
 
     async def changed_files(self, start: str, end: str) -> list[str]:
         self.asked_changed.append((start, end))
