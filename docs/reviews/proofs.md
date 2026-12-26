@@ -140,8 +140,11 @@ spec/bug-regression/test_x.py is in the spec folder, which only Orbit changes; u
 ```
 
 A change to the `[spec]` table of `.orbit/config.toml` is refused with `The [spec] setting in
-.orbit/config.toml is Orbit's; undo your change to it.` (`find_spec_setting_refusal`); other
-changes to the file go on. The refusal comes before any check runs, as the failed step
+.orbit/config.toml is Orbit's; undo your change to it.` (`find_spec_setting_refusal`), as is
+adding one to a base whose file doesn't parse; other changes to the file go on. A file the work
+leaves unparsable is refused naming its TOML error, such as `.orbit/config.toml isn't valid TOML:
+Illegal character '\n' (at line 4, column 22). Fix its syntax.` (`word_config_syntax_refusal`),
+whether or not the base has a `[spec]` table. The refusal comes before any check runs, as the failed step
 `Spec folder`, and goes back to the same agent as a failed check does, counting as a fix
 attempt (see [Fixing failed checks](../verification/fixes.md)). Verification reads the trees
 through the `OpenTreeFiles` port, which the CLI wires to `open_workspace_files` (in

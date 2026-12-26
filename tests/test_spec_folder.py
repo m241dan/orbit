@@ -1,3 +1,4 @@
+import tomllib
 from datetime import UTC, datetime
 
 import pytest
@@ -18,6 +19,7 @@ from orbit.agent.domain.spec_folder import (
     find_spec_refusal,
     find_spec_setting_refusal,
     is_spec_path,
+    word_config_syntax_refusal,
     word_spec_refusal,
 )
 
@@ -221,9 +223,9 @@ SPEC_CONFIG = '[spec]\nfolder = "checks"\n'
         (None, None),
         (SPEC_CONFIG, SPEC_CONFIG + "\n[verification]\nsteps = []\n"),
         ("fix_attempts = 2\n", "fix_attempts = 3\n"),
-        ("not = toml = at all", "nor [ this"),
+        ("not = toml = at all", "fix_attempts = 3\n"),
     ],
-    ids=["absent", "other-table", "other-key", "unreadable"],
+    ids=["absent", "other-table", "other-key", "fixed-syntax"],
 )
 def test_a_config_change_leaving_the_spec_table_alone_passes(
     before: str | None, after: str | None
@@ -237,9 +239,29 @@ def test_a_config_change_leaving_the_spec_table_alone_passes(
         (None, SPEC_CONFIG),
         (SPEC_CONFIG, '[spec]\nfolder = "other"\n'),
         (SPEC_CONFIG, ""),
-        (SPEC_CONFIG, "[spec\n"),
+        ("not = toml = at all", SPEC_CONFIG),
     ],
-    ids=["added", "changed", "removed", "broken"],
+    ids=["added", "changed", "removed", "added-over-broken"],
 )
 def test_any_change_to_the_spec_table_is_refused(before: str | None, after: str) -> None:
     assert find_spec_setting_refusal(before, after) == SPEC_SETTING_REFUSAL
+
+
+@pytest.mark.parametrize(
+    "before",
+    [SPEC_CONFIG, "fix_attempts = 2\n", None, "not = toml = at all"],
+    ids=["with-spec", "without-spec", "absent", "broken"],
+)
+def test_a_config_left_unparsable_is_refused_naming_its_syntax_error(before: str | None) -> None:
+    after = SPEC_CONFIG + '\n[verification]\nname = "unclosed\n'
+    with pytest.raises(tomllib.TOMLDecodeError) as error:
+        tomllib.loads(after)
+    assert find_spec_setting_refusal(before, after) == word_config_syntax_refusal(str(error.value))
+
+
+def test_the_syntax_refusal_names_the_config_and_the_toml_error() -> None:
+    refusal = word_config_syntax_refusal("Illegal character (at line 4, column 22)")
+    assert refusal == (
+        ".orbit/config.toml isn't valid TOML: Illegal character (at line 4, column 22)."
+        " Fix its syntax."
+    )

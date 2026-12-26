@@ -3,6 +3,8 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
+from orbit.agent.domain.checks import CONFIG_PATH
+from orbit.agent.domain.habitat_settings import ConfigNotToml
 from orbit.agent.domain.proofs import StoredProof
 from orbit.agent.domain.verification import VerificationStep
 
@@ -128,15 +130,40 @@ def _is_same(text: str, other: str | None) -> bool:
     return other is not None and text.strip() == other.strip()
 
 
+@dataclass(frozen=True)
+class SpecTable:
+    """The ``[spec]`` table a config that parses holds, its ``value``, or ``None`` without one."""
+
+    value: object
+
+
+type SpecTableRead = SpecTable | ConfigNotToml
+
+
+def word_config_syntax_refusal(error: str) -> str:
+    return f"{CONFIG_PATH} isn't valid TOML: {error}. Fix its syntax."
+
+
 def find_spec_setting_refusal(config_before: str | None, config_after: str | None) -> str | None:
-    if _read_spec_table(config_before) == _read_spec_table(config_after):
-        return None
-    return SPEC_SETTING_REFUSAL
+    """Why the change from ``config_before`` to ``config_after`` is refused: a config after that
+    doesn't parse is refused naming its TOML error, and one whose ``[spec]`` table differs from
+    the base's, or that adds one to a base that doesn't parse, with :data:`SPEC_SETTING_REFUSAL`."""
+    after = _read_spec_table(config_after)
+    if isinstance(after, ConfigNotToml):
+        return word_config_syntax_refusal(after.error)
+    kept = _is_spec_kept(_read_spec_table(config_before), after.value)
+    return None if kept else SPEC_SETTING_REFUSAL
 
 
-def _read_spec_table(config: str | None) -> object:
+def _is_spec_kept(before: SpecTableRead, after: object) -> bool:
+    if isinstance(before, ConfigNotToml):
+        return after is None
+    return before.value == after
+
+
+def _read_spec_table(config: str | None) -> SpecTableRead:
     try:
         document = tomllib.loads(config or "")
-    except tomllib.TOMLDecodeError:
-        return None
-    return document.get("spec")
+    except tomllib.TOMLDecodeError as exc:
+        return ConfigNotToml(str(exc))
+    return SpecTable(document.get("spec"))
