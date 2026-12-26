@@ -2,6 +2,8 @@ import asyncio
 from dataclasses import dataclass, replace
 
 from orbit.agent.application.ports import ContainerPlace, Merge
+from orbit.agent.application.workspace_host import WorkspaceHost
+from orbit.agent.domain.coder_tree import word_recheck_unmade
 from orbit.agent.domain.containers import PAIR_LABEL, BindMount, ContainerSpec
 from orbit.agent.domain.merge_holds import Hold
 from orbit.agent.domain.mounts import CONTRACT_TARGET
@@ -25,7 +27,7 @@ from orbit.protocol import (
     TaskSpec,
 )
 from tests.agent_fakes import FakeStore, Script, board_of, publish
-from tests.habitat_fakes import FakeBuildRuntime, PlacedSteps
+from tests.habitat_fakes import FakeBuildRuntime, FakeSpecCopies, PlacedSteps
 from tests.habitat_hosts import LINT, state_of
 from tests.merge_hold_helpers import FAILED, STRESS
 from tests.pair_fakes import (
@@ -111,6 +113,14 @@ def merged(store: FakeStore) -> list[str]:
 def fix_prompts(paired: Pairing, side: str) -> list[str]:
     host = paired.api.host if side == "api" else paired.client.host
     return [state.task.prompt for state in board_of(host).tasks if state.fixes is not None]
+
+
+def spec_copies(host: WorkspaceHost) -> FakeSpecCopies:
+    mounts = host.agents.mounts
+    assert mounts is not None
+    copies = mounts._spec_copies
+    assert isinstance(copies, FakeSpecCopies)
+    return copies
 
 
 def mounts_own(spec: ContainerSpec, own: str, other: str, contract_dir: str) -> bool:
@@ -388,6 +398,36 @@ async def test_a_consumer_landed_after_a_rebase_rechecks_against_a_copy_of_the_n
     copy = BindMount("/state/checkouts/client/spec-copy-1", f"{tree.path}/spec", "read-only")
     rechecks = [spec for _, spec in pods.runtime.started if copy in spec.binds]
     assert len(rechecks) == 1
+    assert pods.landings == ["api", "client"]
+    await paired.close()
+
+
+async def test_a_consumer_whose_recheck_copy_cant_be_made_stays_parked_and_lands_once_made() -> (
+    None
+):
+    pods, paired = await paired_pods(
+        [finishes("Served the items.")],
+        [finishes("Listed them."), finishes("Retried the landing.")],
+    )
+    tree = pods.client_tree
+    tree.merges = [Merge("rebased")]
+    tree.rebased_bases = ["moved"]
+    tree.tracked["moved"] = [*tree.tracked[tree.base], "spec/orbit.toml"]
+    tree.files["moved", "spec/orbit.toml"] = "[bug-regression]\n"
+    copies = spec_copies(paired.client.host)
+    copies.failure = "disk full"
+
+    await accept(paired)
+    await eventually(lambda: fix_prompts(paired, "client"), timeout=WAIT)
+
+    [fix] = fix_prompts(paired, "client")
+    unmade = word_recheck_unmade("disk full", tree.branch)
+    assert fix.startswith(f"The paired work didn't land: {unmade}\n\n")
+    assert pods.landings == ["api"]
+    copies.failure = None
+    await outcome_of(paired.client_connection, RunTasks())
+    await landed(paired)
+
     assert pods.landings == ["api", "client"]
     await paired.close()
 
