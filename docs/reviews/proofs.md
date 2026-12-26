@@ -286,7 +286,8 @@ verification holds. Each run must fail on an assertion, as a proof's test run mu
 (`check_fails_before`, by `check_test_runs`' rule: a pass, a run that couldn't start, a status
 other than its runner's for failing tests or a sign that no test body ran, such as
 `ModuleNotFoundError`, is refused). The first refused run goes back to the same agent, as the
-failed step `New tests fail before the fix`, counting as a fix attempt:
+failed step `New tests fail before the fix`, counting as a fix attempt, worded by how the run
+ended (`word_fails_before_refusal`). A run that passed says the tests pass:
 
 ```text
 Your new tests pass on the code before your change, so they don't show the bug: tests/test_bug.py. Make them fail there.
@@ -294,6 +295,15 @@ Your new tests pass on the code before your change, so they don't show the bug: 
 They passed:
 
 1 passed
+```
+
+Any other refused run, one that stopped before a test body ran, exited with the wrong status, was
+killed or couldn't start, says the tests didn't fail on an assertion, followed by why:
+
+```text
+Your new tests don't fail on an assertion on the code before your change, so they don't show the bug: tests/test_bug.py. Make them fail there on an assertion.
+
+The test failed before any test body ran: ModuleNotFoundError.
 ```
 
 A task carrying a test proof whose work added no file `test_paths` matches goes back with

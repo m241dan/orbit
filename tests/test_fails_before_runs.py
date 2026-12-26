@@ -218,7 +218,7 @@ async def test_a_new_test_passing_before_the_fix_goes_back_naming_it(fixing: Fix
     assert fixing.log.names == [PROOF_STEP, RAN_BEFORE]
 
 
-async def test_a_new_test_that_cant_import_before_the_fix_goes_back_the_same_way(
+async def test_a_new_test_that_cant_import_before_the_fix_goes_back_without_saying_it_passes(
     fixing: Fixing,
 ) -> None:
     fixing.log.outcomes[RAN_BEFORE] = StepFailed("E   ModuleNotFoundError: No module named 'x'", 2)
@@ -226,13 +226,12 @@ async def test_a_new_test_that_cant_import_before_the_fix_goes_back_the_same_way
 
     found = await fixing.claim(TEST_PROOF)
 
-    assert found is not None and not isinstance(found, Killed | MissingTool)
-    assert found[0] == FAILS_BEFORE_STEP
-    assert found[1].startswith(
-        f"Your new tests pass on the code before your change, so they don't show the bug:"
-        f" {NEW_TEST}. Make them fail there."
+    assert found == (
+        FAILS_BEFORE_STEP,
+        "Your new tests don't fail on an assertion on the code before your change, so they"
+        f" don't show the bug: {NEW_TEST}. Make them fail there on an assertion.\n\n"
+        "The test failed before any test body ran: ModuleNotFoundError.",
     )
-    assert found[1].endswith("The test failed before any test body ran: ModuleNotFoundError.")
 
 
 async def test_each_entrys_files_run_once_with_its_command(fixing: Fixing) -> None:

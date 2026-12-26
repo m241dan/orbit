@@ -20,6 +20,18 @@ VITEST = ("npx", "vitest", "run")
 PYTHON_TESTS = TestPathEntry(paths=("tests/**/test_*.py",), command=PYTEST)
 WEB_TESTS = TestPathEntry(paths=("web/**/*.test.ts",), command=VITEST)
 EVERY_PYTHON_FILE = TestPathEntry(paths=("**/*.py",), command=("python", "-m", "unittest"))
+REFUSED_RUNS = [
+    (
+        StepFailed("E   ModuleNotFoundError: No module named 'app.fixed'", 2),
+        "The test failed before any test body ran: ModuleNotFoundError.",
+    ),
+    (
+        StepFailed("1 failed", 3),
+        "The test exited with status 3, not pytest's status for failing tests.",
+    ),
+    (StepFailed("uv: not found"), "The test couldn't start:\n\nuv: not found"),
+    (StepKilled("Killed"), "The test was killed."),
+]
 
 
 def test_added_files_an_entry_matches_are_run_with_its_command() -> None:
@@ -69,32 +81,30 @@ def test_a_run_that_passes_doesnt_show_the_bug() -> None:
     )
 
 
-@pytest.mark.parametrize(
-    ("outcome", "reason"),
-    [
-        (
-            StepFailed("E   ModuleNotFoundError: No module named 'app.fixed'", 2),
-            "The test failed before any test body ran: ModuleNotFoundError.",
-        ),
-        (
-            StepFailed("1 failed", 3),
-            "The test exited with status 3, not pytest's status for failing tests.",
-        ),
-        (StepFailed("uv: not found"), "The test couldn't start:\n\nuv: not found"),
-        (StepKilled("Killed"), "The test was killed."),
-    ],
-)
+@pytest.mark.parametrize(("outcome", "reason"), REFUSED_RUNS)
 def test_a_run_that_doesnt_fail_on_an_assertion_is_refused(
     outcome: StepFailed | StepKilled, reason: str
 ) -> None:
     assert check_fails_before(outcome, PYTEST) == ProofRefused(reason)
 
 
-def test_the_refusal_names_the_runs_files_and_says_why() -> None:
+def test_the_refusal_of_a_passing_run_says_the_tests_pass() -> None:
     run = TestRun(("tests/test_a.py", "tests/test_b.py"), PYTEST)
-    assert word_fails_before_refusal(run, "They passed.") == (
+    assert word_fails_before_refusal(run, StepPassed("1 passed"), "They passed.") == (
         "Your new tests pass on the code before your change, so they don't show the bug:"
         " tests/test_a.py, tests/test_b.py. Make them fail there.\n\nThey passed."
+    )
+
+
+@pytest.mark.parametrize(("outcome", "reason"), REFUSED_RUNS)
+def test_the_refusal_of_a_run_that_didnt_pass_doesnt_say_the_tests_pass(
+    outcome: StepFailed | StepKilled, reason: str
+) -> None:
+    run = TestRun(("tests/test_a.py",), PYTEST)
+    assert find_fails_before_refusal((run,), (outcome,)) == (
+        "Your new tests don't fail on an assertion on the code before your change, so they"
+        " don't show the bug: tests/test_a.py. Make them fail there on an assertion."
+        f"\n\n{reason}"
     )
 
 
@@ -110,7 +120,7 @@ def test_the_first_run_not_showing_the_bug_is_sent_back() -> None:
     runs = (TestRun(("tests/test_a.py",), PYTEST), TestRun(("web/a.test.ts",), VITEST))
     outcomes = (StepFailed("1 failed", 1), StepPassed("1 passed"))
     assert find_fails_before_refusal(runs, outcomes) == word_fails_before_refusal(
-        runs[1], "They passed:\n\n1 passed"
+        runs[1], outcomes[1], "They passed:\n\n1 passed"
     )
 
 

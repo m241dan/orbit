@@ -76,22 +76,33 @@ def find_fails_before_refusal(
     """What the first of ``runs`` whose outcome, of ``outcomes`` in the same order,
     :func:`check_fails_before` refuses sends back, or none when every run shows the bug."""
     verdicts = (
-        (run, check_fails_before(outcome, run.command))
+        (run, outcome, check_fails_before(outcome, run.command))
         for run, outcome in zip(runs, outcomes, strict=True)
     )
     refusals = (
-        word_fails_before_refusal(run, verdict.reason)
-        for run, verdict in verdicts
+        word_fails_before_refusal(run, outcome, verdict.reason)
+        for run, outcome, verdict in verdicts
         if isinstance(verdict, ProofRefused)
     )
     return next(refusals, None)
 
 
-def word_fails_before_refusal(run: TestRun, reason: str) -> str:
+def word_fails_before_refusal(run: TestRun, outcome: StepOutcome, reason: str) -> str:
+    """What goes back when ``run``'s ``outcome`` before the fix is refused for ``reason``: only
+    a run that passed is said to pass."""
     files = ", ".join(run.files)
+    return f"{_choose_opening(outcome, files)}\n\n{reason}"
+
+
+def _choose_opening(outcome: StepOutcome, files: str) -> str:
+    if isinstance(outcome, StepPassed):
+        return (
+            "Your new tests pass on the code before your change, so they don't show the bug:"
+            f" {files}. Make them fail there."
+        )
     return (
-        "Your new tests pass on the code before your change, so they don't show the bug:"
-        f" {files}. Make them fail there.\n\n{reason}"
+        "Your new tests don't fail on an assertion on the code before your change, so they"
+        f" don't show the bug: {files}. Make them fail there on an assertion."
     )
 
 
