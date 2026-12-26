@@ -1361,7 +1361,6 @@ nouns = [
     "orbit.agent.domain.triggers:samples_concepts",
     "orbit.agent.domain.triggers:scheduled_crons",
     "orbit.agent.domain.triggers:takes",
-    "orbit.agent.domain.triggers:template_variables",
     "orbit.agent.domain.triggers:verification_state",
     "orbit.agent.domain.triggers:within_paths",
     "orbit.agent.domain.usage:next_delay",

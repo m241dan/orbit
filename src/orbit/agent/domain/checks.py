@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.machine import Machine, append_machine_line
 from orbit.agent.domain.path_globs import matchable, unmatchable_glob
+from orbit.agent.domain.template_variables import CHECKS
 from orbit.agent.domain.triggers import (
     SET_FINISHED,
     Trigger,
@@ -252,6 +253,11 @@ def describe_configured_checks(
     checks: ConfiguredChecks, machine: Machine = _UNKNOWN_MACHINE
 ) -> str:
     return append_machine_line(_describe_configured(describe_checks(checks)), machine)
+
+
+def build_checks_values(checks: ConfiguredChecks, machine: Machine) -> dict[str, str]:
+    """``{trigger}`` is left to the caller."""
+    return {CHECKS: describe_configured_checks(checks, machine)}
 
 
 def _describe_configured(current: str) -> str:

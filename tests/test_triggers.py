@@ -2,12 +2,16 @@ from typing import Any
 
 import pytest
 
+from orbit.agent.domain.checks import ConfiguredChecks, build_checks_values
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.layers import DEFAULT, PACKAGE, Layer
+from orbit.agent.domain.machine import Machine
+from orbit.agent.domain.proving import build_finding_values
 from orbit.agent.domain.reviews import (
     DIFF_HELD,
     BatchReview,
     CommitReview,
+    Finding,
     JobKind,
     KnowledgeReview,
     MergeBriefing,
@@ -22,14 +26,19 @@ from orbit.agent.domain.triggers import (
     COMMITS,
     EVENT_NAMES,
     EVENTS,
+    FINDINGS_REPORTED,
     GUARD_NAMES,
+    MANUAL,
     REVIEWS_FINISHED,
+    SESSION_STARTED,
+    SET_FINISHED,
     TASK_LANDED,
     WHEN_VALUES,
     SetOutcome,
     Trigger,
     TriggerEvent,
     check_triggers,
+    find_template_variables,
     is_review_trigger,
     load_built_in_triggers,
     merge_triggers,
@@ -37,7 +46,6 @@ from orbit.agent.domain.triggers import (
     render_template,
     set_finished_event,
     set_finished_values,
-    template_variables,
     trigger_place,
     trigger_tab,
 )
@@ -190,6 +198,28 @@ def test_a_landing_reviews_values_and_its_callers_fill_every_task_landed_variabl
 def test_a_finished_reviews_values_and_its_trigger_fill_every_reviews_finished_variable() -> None:
     filled = {*finished_values(_job(CommitReview()), (), 3, MergeBriefing()), TRIGGER}
     assert filled == set(EVENTS[REVIEWS_FINISHED].variables)
+
+
+def test_a_findings_values_and_its_trigger_fill_every_findings_reported_variable() -> None:
+    finding = Finding("f1", "bugs", "Off by one", "The loop stops early.", "blocking")
+    filled = {*build_finding_values(finding, "1a2b3c4d5e", "spec"), TRIGGER}
+    assert filled == set(EVENTS[FINDINGS_REPORTED].variables)
+
+
+def test_a_finished_sets_values_and_its_trigger_fill_every_set_finished_variable() -> None:
+    filled = {
+        *set_finished_values(SetOutcome("slow", "1a2b3c4d5e", ("Tests", "1 failed"))),
+        TRIGGER,
+    }
+    assert filled == set(EVENTS[SET_FINISHED].variables)
+
+
+@pytest.mark.parametrize("event", [SESSION_STARTED, MANUAL])
+def test_the_checks_values_and_their_trigger_fill_every_variable_of_events_given_checks(
+    event: str,
+) -> None:
+    filled = {*build_checks_values(ConfiguredChecks(), Machine()), TRIGGER}
+    assert filled == set(EVENTS[event].variables)
 
 
 def test_set_finished_gives_a_passing_runs_set_status_and_commit_and_no_output() -> None:
@@ -795,7 +825,7 @@ def test_what_isnt_a_table_is_left_as_it_is_for_validation_to_refuse() -> None:
 
 
 def test_a_templates_variables_are_its_names_in_braces_each_once() -> None:
-    assert template_variables("{a} and {b_c}, {a}; {Not} {not one} {}") == ("a", "b_c")
+    assert find_template_variables("{a} and {b_c}, {a}; {Not} {not one} {}") == ("a", "b_c")
 
 
 def test_rendering_puts_each_value_in_its_variables_place() -> None:

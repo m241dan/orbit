@@ -8,7 +8,7 @@ from orbit.agent.application.diffs import show_diff
 from orbit.agent.application.ports import TreeFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.checks import describe_configured_checks
+from orbit.agent.domain.checks import build_checks_values
 from orbit.agent.domain.mapped_paths import list_mapped_paths
 from orbit.agent.domain.reviews import (
     ReviewJob,
@@ -150,7 +150,7 @@ class TriggerEngine:
 
     def _describe_checks_field(self) -> Mapping[str, str]:
         agents = self._desk.agents
-        return {"checks": describe_configured_checks(agents.checks, agents.machine)}
+        return build_checks_values(agents.checks, agents.machine)
 
     async def landed(
         self, state: TaskState, commit: str, review: ReviewRound | None = None

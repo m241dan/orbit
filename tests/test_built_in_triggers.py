@@ -28,9 +28,9 @@ from orbit.agent.domain.triggers import (
     Trigger,
     TriggerEvent,
     classify_whole_review,
+    find_template_variables,
     listening,
     render_template,
-    template_variables,
 )
 from orbit.agent.external.built_in_triggers import (
     TRIGGER_DIRECTORY,
@@ -377,7 +377,9 @@ def test_the_merge_pass_template_renders_the_cap_lists_messages_and_findings() -
 
 def test_the_prove_template_uses_only_the_variables_findings_reported_gives() -> None:
     assert SHIPPED["prove"].on == FINDINGS_REPORTED
-    assert set(template_variables(template("prove"))) <= set(EVENTS[FINDINGS_REPORTED].variables)
+    assert set(find_template_variables(template("prove"))) <= set(
+        EVENTS[FINDINGS_REPORTED].variables
+    )
 
 
 def test_the_prove_template_names_the_finding_the_spec_folders_attach_proof_and_cannot_prove() -> (
@@ -482,7 +484,7 @@ FIRST_RUN = (
 
 
 def test_the_shipped_lessons_trigger_is_a_review_of_its_own() -> None:
-    variables = template_variables(template("lessons"))
+    variables = find_template_variables(template("lessons"))
     assert classify_whole_review("lessons", variables) == OwnReview("lessons")
 
 

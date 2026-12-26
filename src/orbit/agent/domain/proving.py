@@ -14,6 +14,16 @@ from orbit.agent.domain.reviews import (
     fan_in_due,
 )
 from orbit.agent.domain.roles import Role
+from orbit.agent.domain.template_variables import (
+    BODY,
+    COMMIT,
+    FINDING,
+    KIND,
+    LENS,
+    SEVERITY,
+    SPEC,
+    TITLE,
+)
 from orbit.agent.domain.tool_arguments import (
     read_optional_text,
     read_string,
@@ -118,14 +128,14 @@ def _list_ids(findings: Iterable[Finding]) -> tuple[str, ...]:
 def build_finding_values(finding: Finding, commit: str, spec: str) -> dict[str, str]:
     """``{trigger}`` is left to the caller."""
     return {
-        "finding": finding.id,
-        "title": finding.title,
-        "body": finding.body,
-        "lens": finding.role,
-        "severity": finding.severity,
-        "kind": finding.kind or "",
-        "commit": shorten_commit(commit),
-        "spec": spec,
+        FINDING: finding.id,
+        TITLE: finding.title,
+        BODY: finding.body,
+        LENS: finding.role,
+        SEVERITY: finding.severity,
+        KIND: finding.kind or "",
+        COMMIT: shorten_commit(commit),
+        SPEC: spec,
     }
 
 

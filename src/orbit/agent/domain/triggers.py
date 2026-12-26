@@ -43,20 +43,30 @@ from orbit.agent.domain.reviews import (
 from orbit.agent.domain.roles import check_plain
 from orbit.agent.domain.template_variables import (
     ALL_CONCEPTS,
+    BODY,
     CAP,
     CHANGED_FILES,
+    CHECKS,
     COMMIT,
     CONCEPT_SAMPLE,
     DIFF,
+    FINDING,
     FINDINGS,
+    KIND,
     LANDED_SINCE,
     LAST_COMMIT,
     LAST_RUN,
+    LENS,
     MESSAGES,
     MISSING,
+    OUTPUT,
     QUEUED,
     SAMPLE,
+    SET,
+    SEVERITY,
     SINCE_COMMITS,
+    SPEC,
+    STATUS,
     TASK,
     TASK_SKILLS,
     TITLE,
@@ -168,7 +178,7 @@ class Event:
 
 
 EVENTS: Mapping[str, Event] = {
-    SESSION_STARTED: Event(("verification",), (TRIGGER, "checks")),
+    SESSION_STARTED: Event(("verification",), (TRIGGER, CHECKS)),
     TASK_LANDED: Event(
         ("role", "origin", REVIEW_FIELD),
         (
@@ -202,7 +212,7 @@ EVENTS: Mapping[str, Event] = {
             ALL_CONCEPTS,
         ),
     ),
-    MANUAL: Event((), (TRIGGER, "checks")),
+    MANUAL: Event((), (TRIGGER, CHECKS)),
     REVIEWS_FINISHED: Event(
         ("findings", "review"),
         (
@@ -220,17 +230,17 @@ EVENTS: Mapping[str, Event] = {
         (REVIEW_FIELD,),
         (
             TRIGGER,
-            "finding",
+            FINDING,
             TITLE,
-            "body",
-            "lens",
-            "severity",
-            "kind",
+            BODY,
+            LENS,
+            SEVERITY,
+            KIND,
             COMMIT,
-            "spec",
+            SPEC,
         ),
     ),
-    SET_FINISHED: Event(("set", "status"), (TRIGGER, "set", "status", COMMIT, "output")),
+    SET_FINISHED: Event(("set", "status"), (TRIGGER, SET, STATUS, COMMIT, OUTPUT)),
     SCHEDULE: Event((), (TRIGGER,)),
 }
 
@@ -545,7 +555,7 @@ def _variable_problems(name: str, trigger: Trigger, prompt: str) -> list[tuple[s
     shared = _find_shared_variables(*events)
     return [
         ("prompt", _explain_missing_variable(variable, name, events, shared))
-        for variable in template_variables(prompt)
+        for variable in find_template_variables(prompt)
         if variable not in shared
     ]
 
@@ -713,7 +723,7 @@ def _describe_event(trigger: Trigger) -> str:
     return "every commit" if every == 1 else f"every {every} commits"
 
 
-def template_variables(template: str) -> tuple[str, ...]:
+def find_template_variables(template: str) -> tuple[str, ...]:
     """The variables ``template`` uses, each once, in the order they first appear."""
     return tuple(dict.fromkeys(VARIABLE.findall(template)))
 
@@ -882,7 +892,7 @@ def samples_concepts(trigger: Trigger) -> bool:
 
 
 def _variables(trigger: Trigger) -> tuple[str, ...]:
-    return () if trigger.prompt is None else template_variables(trigger.prompt)
+    return () if trigger.prompt is None else find_template_variables(trigger.prompt)
 
 
 def firing_roles(
@@ -1057,10 +1067,10 @@ def set_finished_values(outcome: SetOutcome) -> dict[str, str]:
     """``{trigger}`` is left to the caller."""
     output = "" if outcome.failed is None else word_set_report(*outcome.failed)
     return {
-        "set": outcome.name,
-        "status": outcome.status,
-        "commit": shorten_commit(outcome.commit),
-        "output": output,
+        SET: outcome.name,
+        STATUS: outcome.status,
+        COMMIT: shorten_commit(outcome.commit),
+        OUTPUT: output,
     }
 
 

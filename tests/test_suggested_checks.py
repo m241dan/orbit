@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.domain.triggers import EVENTS, SET_FINISHED, template_variables
+from orbit.agent.domain.triggers import EVENTS, SET_FINISHED, find_template_variables
 from orbit.agent.external.skill_files import SKILL_DIRECTORY, read_skill_library
 from orbit.protocol import BUILT_IN_ROLE_NAMES
 
@@ -114,7 +114,7 @@ def test_each_lens_report_has_a_sample_prompt_using_only_set_finisheds_variables
     prompts = re.findall(r"^```text\n(.*?)^```$", text, re.M | re.S)
     assert len(prompts) == 2
     for prompt in prompts:
-        assert set(template_variables(prompt)) <= set(EVENTS[SET_FINISHED].variables)
+        assert set(find_template_variables(prompt)) <= set(EVENTS[SET_FINISHED].variables)
         assert "{output}" in prompt
 
 
