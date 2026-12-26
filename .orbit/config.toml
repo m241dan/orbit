@@ -117,6 +117,7 @@ paths = [
     "src/orbit/agent/external/claude_cli.py",
     "src/orbit/agent/external/git_mirror.py",
     "src/orbit/agent/external/git_tree.py",
+    "src/orbit/agent/external/identity_homes.py",
     "src/orbit/agent/external/kiro_agents.py",
     "src/orbit/agent/external/mcp_host.py",
     "src/orbit/agent/external/workspace.py",

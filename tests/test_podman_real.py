@@ -2,7 +2,7 @@ import asyncio
 import signal
 import uuid
 from collections.abc import AsyncIterator, Mapping, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import pytest
@@ -10,16 +10,21 @@ import pytest
 from orbit.agent.domain.containers import BindMount, BuildSpec, ContainerSpec, MountMode
 from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.mounts import (
+    AGENT_HOME,
+    AGENT_IDENTITY,
     choose_conversation_binds,
     choose_state_binds,
+    find_conversation_keeping,
     find_conversation_root,
     find_state_layout,
 )
 from orbit.agent.domain.runtimes import CLAUDE, KIRO
 from orbit.agent.external.claude_cli import build_claude_home_files
+from orbit.agent.external.identity_homes import IdentityHomes
 from orbit.agent.external.kiro_agents import build_kiro_home_files
 from orbit.agent.external.podman_runner import ContainerRefused, PodmanRunner
 from orbit.execution import ignore_awaited
+from tests.agent_fakes import ROLES
 from tests.real_podman import (
     IMAGE,
     TEST_LABEL,
@@ -271,18 +276,17 @@ async def test_a_checks_in_memory_tmp_is_a_tmpfs_of_its_size_that_runs_scripts(
     assert b"No space left on device" in filled
 
 
-AGENT_HOME = "/home/orbit-agent"
-
-
 @pytest.fixture
 async def agent_image(
     runner: PodmanRunner, test_podman: PodmanRun, scratch_dir: Path
 ) -> AsyncIterator[str]:
-    """The image is removed when the test ends."""
+    """The image, labelled with the test's own scratch folder so that no other test's build shares
+    it, is removed when the test ends."""
     context = scratch_dir / "agent-image"
     context.mkdir()
     (context / "Dockerfile").write_text(
-        f"FROM {IMAGE}\nRUN useradd --create-home --uid 1000 orbit-agent\n"
+        f"FROM {IMAGE}\nLABEL orbit.test.scratch={scratch_dir.name}\n"
+        "RUN useradd --create-home --uid 1000 orbit-agent\n"
     )
     spec = BuildSpec(str(context), "Dockerfile", None, {TEST_LABEL: test_podman.run_id})
     image_id = await runner.build(spec, ignore_awaited)
@@ -466,3 +470,125 @@ async def test_a_mapped_pods_containers_read_their_home_files_and_write_through_
     assert await runner.list_containers({}) == []
     with pytest.raises(ContainerRefused):
         await runner.stop_pod(started.pod_id)
+
+
+@dataclass(frozen=True)
+class RoleSite:
+    runner: PodmanRunner
+    run: PodmanRun
+    image: str
+    scratch: Path
+
+
+@pytest.fixture
+def role_site(
+    runner: PodmanRunner, test_podman: PodmanRun, agent_image: str, scratch_dir: Path
+) -> RoleSite:
+    (scratch_dir / "state").mkdir()
+    (scratch_dir / "own-home").mkdir()
+    return RoleSite(runner, test_podman, agent_image, scratch_dir)
+
+
+@dataclass(frozen=True)
+class RoleTurn:
+    role: str
+    runtime: str
+    workspace_id: str
+
+
+async def prepare_role_binds(scratch: Path, turn: RoleTurn) -> tuple[BindMount, ...]:
+    """The binds ``turn`` gets, as ``enter_turn_container`` combines them: the login binds, then
+    the conversation binds when the role keeps its conversations."""
+    homes = IdentityHomes(scratch / "state", scratch / "own-home")
+    root = await homes.prepare(AGENT_IDENTITY, turn.runtime)
+    logins = choose_state_binds(root, turn.runtime, AGENT_HOME)
+    if find_conversation_keeping(ROLES[turn.role]) == "dropped":
+        return logins
+    folder = await homes.prepare_conversations(
+        AGENT_IDENTITY, turn.runtime, turn.workspace_id, turn.role
+    )
+    return (*logins, *choose_conversation_binds(folder, turn.runtime, AGENT_HOME))
+
+
+def build_home_files(runtime: str) -> Mapping[str, str]:
+    if runtime == CLAUDE:
+        return build_claude_home_files()
+    return build_kiro_home_files("orbit-test", {"tools": []})
+
+
+async def run_turn(site: RoleSite, turn: RoleTurn, script: str) -> tuple[bytes, int | None]:
+    binds = await prepare_role_binds(site.scratch, turn)
+    spec = make_mapped_spec(site.run, site.image, binds, build_home_files(turn.runtime))
+    container_id = (await site.runner.start(spec)).container_id
+    try:
+        return await run_in(site.runner, container_id, ["sh", "-c", script])
+    finally:
+        await site.runner.stop(container_id)
+
+
+def find_conversation_folder(runtime: str) -> str:
+    return f"{AGENT_HOME}/{find_state_layout(runtime).conversations[0].target}"
+
+
+WORKSPACE_A = "ws-a"
+
+WORKSPACE_B = "ws-b"
+
+PLANNED = "planners-turn"
+
+SEARCH = f"find / \\( -path /proc -o -path /sys \\) -prune -o -name {PLANNED} -print 2>/dev/null"
+
+KEPT_RUNTIMES = pytest.mark.parametrize("runtime", [CLAUDE, KIRO])
+
+
+def list_folder(runtime: str) -> str:
+    return f"ls -A {find_conversation_folder(runtime)} 2>/dev/null"
+
+
+async def write_planners_turn(site: RoleSite, runtime: str) -> str:
+    planned = f"{find_conversation_folder(runtime)}/{PLANNED}"
+    turn = RoleTurn("planner", runtime, WORKSPACE_A)
+    assert await run_turn(site, turn, f"echo planned > {planned}") == (b"", 0)
+    return planned
+
+
+async def search_turn(site: RoleSite, turn: RoleTurn) -> bytes:
+    output, _ = await run_turn(site, turn, f"{SEARCH}; {list_folder(turn.runtime)}")
+    return output
+
+
+@pytest.mark.podman_userns
+@needs_podman_userns
+@KEPT_RUNTIMES
+async def test_a_planners_kept_conversation_is_found_only_by_its_next_container_in_its_workspace(
+    role_site: RoleSite, runtime: str
+) -> None:
+    planned = await write_planners_turn(role_site, runtime)
+
+    next_turn = RoleTurn("planner", runtime, WORKSPACE_A)
+    found, _ = await run_turn(role_site, next_turn, f"cat {planned}; {SEARCH}")
+    others = [
+        RoleTurn("coder", runtime, WORKSPACE_A),
+        RoleTurn("experimenter", runtime, WORKSPACE_A),
+        RoleTurn("planner", runtime, WORKSPACE_B),
+    ]
+    missed = [await search_turn(role_site, turn) for turn in others]
+
+    assert found == f"planned\n{planned}\n".encode()
+    assert missed == [b"", b"", b""]
+
+
+@pytest.mark.podman_userns
+@needs_podman_userns
+@KEPT_RUNTIMES
+async def test_a_task_roles_container_makes_its_conversation_folder_and_the_next_has_none_of_it(
+    role_site: RoleSite, runtime: str
+) -> None:
+    folder = find_conversation_folder(runtime)
+    turn = RoleTurn("coder", runtime, WORKSPACE_A)
+
+    written = await run_turn(role_site, turn, f"mkdir -p {folder} && echo dropped > {folder}/turn")
+    left, _ = await run_turn(role_site, turn, list_folder(runtime))
+
+    assert written == (b"", 0)
+    assert left == b""
