@@ -3,8 +3,10 @@ from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
+import pytest
+
 from orbit.agent.application.agent_run import AgentRun
-from orbit.agent.application.ports import TreeFailed
+from orbit.agent.application.ports import Merge, TreeFailed
 from orbit.agent.application.spec_steps import SpecSteps
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Claim, Verification, Verifier
@@ -325,3 +327,24 @@ async def test_a_workspaces_coders_verify_with_the_configured_spec_folders_steps
     await session.close()
 
     assert steps.runs == [SPEC_TESTS, "Lint"]
+
+
+@pytest.mark.parametrize(
+    ("marker", "spec_steps"), [(TESTS_ONLY, [SPEC_TESTS]), (BOTH, [SPEC_LINT, SPEC_TESTS])]
+)
+async def test_a_rebase_recheck_runs_the_spec_steps_before_the_task_checks(
+    marker: str, spec_steps: list[str]
+) -> None:
+    steps = Steps(*[True] * 6)
+    tree = LandingTree(Merge("rebased"))
+    tree.tracked["base"] = [MARKER]
+    tree.files["base", MARKER] = marker
+    written = FakeWriteTree(*[f"tree-{number}" for number in range(9)])
+    verification = checking((LINT,), steps, written)
+    session, _, _ = session_for(claims_done, tree=tree, verification=verification)
+
+    await start(session)
+    await asyncio.wait_for(settle(session), 10)
+    await session.close()
+
+    assert steps.runs == [*spec_steps, "Lint"] * 2
