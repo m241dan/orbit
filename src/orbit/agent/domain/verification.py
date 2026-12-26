@@ -314,6 +314,15 @@ class FixTarget:
     start: Tree
 
 
+def choose_compared_trees(
+    fixes: str | None, fixing: FixTarget | None, trees: tuple[Tree, Tree]
+) -> tuple[Tree, Tree]:
+    if fixes is None:
+        return trees
+    _, after = trees
+    return (NotTaken() if fixing is None else fixing.start), after
+
+
 class FallbackFixes:
     """A fix inherits the counts and the chain's start of the task it fixes, plus one for the step
     it fixes, so a chain's attempts at each step are counted separately."""

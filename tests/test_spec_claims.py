@@ -1,5 +1,6 @@
 import asyncio
 import os
+import shutil
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -316,6 +317,19 @@ async def test_a_fallback_fix_keeping_its_fixed_tasks_spec_change_is_refused(
     run = Run(specced, Steps(True))
     start = await write_workspace_tree(specced)
     (specced / SPEC_TEST).write_text("def test_x():\n    pass\n")
+
+    found = await check_fallback_fix(run, FixTarget(SPEC_FOLDER_STEP.name, start))
+
+    assert found == (SPEC_FOLDER_STEP, word_spec_refusal(SPEC_TEST))
+    assert run.steps.runs == []
+
+
+async def test_a_fallback_fix_keeping_its_fixed_tasks_spec_folder_deletion_is_refused(
+    specced: Path,
+) -> None:
+    run = Run(specced, Steps(True))
+    start = await write_workspace_tree(specced)
+    shutil.rmtree(specced / "spec")
 
     found = await check_fallback_fix(run, FixTarget(SPEC_FOLDER_STEP.name, start))
 

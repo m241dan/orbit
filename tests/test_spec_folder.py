@@ -7,10 +7,14 @@ from orbit.agent.domain.proofs import Proof, StoredProof
 from orbit.agent.domain.spec_folder import (
     SPEC_SETTING_REFUSAL,
     SpecExclusion,
+    SpecStartLost,
+    SpecTrees,
+    SpecTreesChosen,
     TrackedFile,
     check_spec_folder,
     choose_guarded_folder,
     choose_spec_exclusion,
+    choose_spec_trees,
     collect_carried_files,
     find_base_files,
     find_carried_files,
@@ -24,6 +28,8 @@ from orbit.agent.domain.spec_folder import (
     word_config_syntax_refusal,
     word_spec_refusal,
 )
+from orbit.agent.domain.trees import GitFailed, NotTaken
+from orbit.agent.domain.verification import FixTarget
 
 TEST_FILE = "spec/bug-regression/test_parse.py"
 NEW_FILE = "spec/bug-regression/test_other.py"
@@ -299,3 +305,30 @@ def test_the_syntax_refusal_names_the_config_and_the_toml_error() -> None:
         ".orbit/config.toml isn't valid TOML: Illegal character (at line 4, column 22)."
         " Fix its syntax."
     )
+
+
+@pytest.mark.parametrize(
+    ("fixes", "fixing", "chosen"),
+    [
+        (None, None, SpecTrees("own", ("own", "now"))),
+        (None, FixTarget("Lint", "fixed"), SpecTrees("own", ("own", "now"))),
+        ("t1", FixTarget("Lint", "fixed"), SpecTrees("fixed", ("fixed", "now"))),
+        ("t1", FixTarget(None, "fixed"), SpecTrees("fixed", ("fixed", "now"))),
+        ("t1", None, SpecStartLost("own", "now")),
+        ("t1", FixTarget("Lint", NotTaken()), SpecStartLost("own", "now")),
+        ("t1", FixTarget("Lint", GitFailed()), SpecStartLost("own", "now")),
+    ],
+    ids=[
+        "not-a-fix",
+        "not-a-fix-with-a-target",
+        "fix-with-known-start",
+        "pair-fix-with-known-start",
+        "fix-without-a-target",
+        "fix-with-start-not-taken",
+        "fix-with-start-git-failed",
+    ],
+)
+def test_a_claims_spec_trees_come_from_the_start_of_the_task_it_fixes(
+    fixes: str | None, fixing: FixTarget | None, chosen: SpecTreesChosen
+) -> None:
+    assert choose_spec_trees(fixes, fixing, ("own", "now")) == chosen

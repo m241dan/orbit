@@ -47,7 +47,11 @@ from orbit.agent.domain.self_check import (
 )
 from orbit.agent.domain.spec_folder import (
     SPEC_FOLDER_STEP,
+    SpecStartLost,
+    SpecTrees,
+    SpecTreesChosen,
     choose_guarded_folder,
+    choose_spec_trees,
     collect_carried_files,
     find_carried_files,
     find_spec_refusal,
@@ -74,6 +78,7 @@ from orbit.agent.domain.verification import (
     StepReport,
     VerificationStep,
     choose_changed_since,
+    choose_compared_trees,
     choose_verified_as,
     find_comparable_trees,
     is_picking_by_changes,
@@ -383,8 +388,7 @@ class Verifier:
         guarded spec folder knows neither."""
         state = self._board.get(task_id)
         after = await self.write_tree(root) if isinstance(before, str) else NotTaken()
-        start, _ = _choose_trees(state.fixes, fixing, (before, after))
-        refusal = await self._find_spec_refusal(root, start, (before, after), claim)
+        refusal = await self._find_spec_refusal(root, (state.fixes, fixing), (before, after), claim)
         if refusal is not None:
             record_result(refusal)
             return refusal
@@ -420,25 +424,36 @@ class Verifier:
         return failure
 
     async def _find_spec_refusal(
-        self, root: str, start: Tree, trees: tuple[Tree, Tree], claim: Claim
+        self,
+        root: str,
+        fix: tuple[str | None, FixTarget | None],
+        trees: tuple[Tree, Tree],
+        claim: Claim,
     ) -> Failure | None:
         comparable = find_comparable_trees(*trees)
         open_tree_files = self.verification.open_tree_files
         if comparable is None or open_tree_files is None:
             return None
         tree = open_tree_files(root)
-        folder = await _find_guarded_folder(tree, _choose_spec_base(start, comparable), claim)
+        chosen = choose_spec_trees(*fix, comparable)
+        folder = await _find_guarded_folder(tree, chosen.base, claim)
         if folder is None:
             return None
-        since = _choose_spec_trees(await self._fill_spec_start(start), comparable)
+        since = await self._find_spec_since(chosen)
         changed = await self._list_spec_changes(root, since)
         reason = await _find_spec_reason(tree, since, folder, changed, claim.proofs)
         return None if reason is None else (SPEC_FOLDER_STEP, reason)
 
-    async def _fill_spec_start(self, start: Tree) -> Tree:
-        if isinstance(start, str) or self._tree is None:
-            return start
-        return await self._tree.base_commit()
+    async def _find_spec_since(self, chosen: SpecTreesChosen) -> tuple[str, str]:
+        match chosen:
+            case SpecTrees(since=since):
+                return since
+            case SpecStartLost(now=now):
+                if self._tree is None:
+                    raise TreeFailed(SPEC_UNSTARTED)
+                return await self._tree.base_commit(), now
+            case _:
+                assert_never(chosen)
 
     async def _list_spec_changes(self, root: str, trees: tuple[str, str]) -> list[str]:
         changed_paths = self.verification.changed_paths
@@ -500,7 +515,7 @@ class Verifier:
         fixing: FixTarget | None = None,
     ) -> str | None:
         fixes = self._board.get(task_id).fixes
-        start, now = _choose_trees(fixes, fixing, trees)
+        start, now = choose_compared_trees(fixes, fixing, trees)
         return choose_changed_since(step, start, now)
 
     async def _pick(
@@ -512,7 +527,7 @@ class Verifier:
         fixing: FixTarget | None,
     ) -> PickedSteps:
         target = None if fixes is None else fixing
-        changed = await self._list_changed(steps, root, _choose_trees(fixes, target, trees))
+        changed = await self._list_changed(steps, root, choose_compared_trees(fixes, target, trees))
         return pick_steps(steps, changed, _find_fix_state(fixes, target))
 
     async def _count_reused(
@@ -675,18 +690,6 @@ async def _find_guarded_folder(tree: TreeFiles, base: str, claim: Claim) -> str 
     return choose_guarded_folder(listed, claim.spec_folder, len(claim.proofs))
 
 
-def _choose_spec_base(start: Tree, trees: tuple[str, str]) -> str:
-    own_start, _ = trees
-    return start if isinstance(start, str) else own_start
-
-
-def _choose_spec_trees(start: Tree, trees: tuple[str, str]) -> tuple[str, str]:
-    if not isinstance(start, str):
-        raise TreeFailed(SPEC_UNSTARTED)
-    _, now = trees
-    return start, now
-
-
 async def _find_spec_reason(
     tree: TreeFiles,
     trees: tuple[str, str],
@@ -749,15 +752,6 @@ def _choose_result(status: StepReport) -> VerificationResult:
             return status
         case _:
             return "failed"
-
-
-def _choose_trees(
-    fixes: str | None, fixing: FixTarget | None, trees: tuple[Tree, Tree]
-) -> tuple[Tree, Tree]:
-    if fixes is None:
-        return trees
-    _, after = trees
-    return (NotTaken() if fixing is None else fixing.start), after
 
 
 def _find_fix_state(fixes: str | None, fixing: FixTarget | None) -> FixState:

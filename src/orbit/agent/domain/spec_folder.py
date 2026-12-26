@@ -6,7 +6,7 @@ from typing import Literal
 from orbit.agent.domain.checks import CONFIG_PATH
 from orbit.agent.domain.habitat_settings import ConfigNotToml
 from orbit.agent.domain.proofs import StoredProof, find_spec_candidates, find_spec_folder
-from orbit.agent.domain.verification import VerificationStep
+from orbit.agent.domain.verification import FixTarget, VerificationStep, choose_compared_trees
 
 TrackedKind = Literal["file", "executable", "symlink"]
 
@@ -78,6 +78,37 @@ def choose_guarded_folder(
     folder = find_spec_folder(listed, configured)
     is_tracked = any(is_spec_path(path, folder) for path in listed)
     return folder if is_tracked or proof_count > 0 else None
+
+
+@dataclass(frozen=True)
+class SpecTrees:
+    """The tree the spec folder is listed at to decide whether it's guarded, ``base``, and the
+    trees its changes are compared between, ``since``."""
+
+    base: str
+    since: tuple[str, str]
+
+
+@dataclass(frozen=True)
+class SpecStartLost:
+    """A fix whose fixed task's start is unknown: its spec folder is listed at its own start,
+    ``base``, and its changes compared from a start found elsewhere to ``now``."""
+
+    base: str
+    now: str
+
+
+type SpecTreesChosen = SpecTrees | SpecStartLost
+
+
+def choose_spec_trees(
+    fixes: str | None, fixing: FixTarget | None, comparable: tuple[str, str]
+) -> SpecTreesChosen:
+    own_start, now = comparable
+    start, _ = choose_compared_trees(fixes, fixing, comparable)
+    if isinstance(start, str):
+        return SpecTrees(start, (start, now))
+    return SpecStartLost(own_start, now)
 
 
 def find_spec_exclude(folder: str) -> str:
