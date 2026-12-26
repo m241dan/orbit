@@ -17,6 +17,7 @@ from orbit.agent.application.ports import HostFailed, Reply, ToolListing
 from orbit.agent.domain.egress import parse_upstream
 from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.mcp_proxy import ProxiedTool, UpstreamTool
+from orbit.agent.domain.reviews import FINDING_KINDS_IN_WORDS
 from orbit.agent.domain.tools import COMPLETE_TASK, GET_TASK, ORBIT_TOOLS
 from orbit.agent.external import mcp_host
 from orbit.agent.external.mcp_host import PROMPT_RECIPE, McpHost, build_server, list_every_tool
@@ -185,6 +186,18 @@ async def test_the_task_list_tools_say_what_they_read_and_list_page_one_by_defau
     assert handler.calls == [("tok-1", "list_tasks", {"page": 1})]
 
 
+async def test_list_findings_names_the_kinds_and_reads_every_kind_from_page_one_by_default() -> (
+    None
+):
+    handler = RecordingHandler()
+    async with serving(handler) as url, connected(url) as client:
+        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+        await client.call_tool("list_findings", {})
+    assert FINDING_KINDS_IN_WORDS in " ".join((tools["list_findings"].description or "").split())
+    assert "required" not in tools["list_findings"].input_schema
+    assert handler.calls == [("tok-1", "list_findings", {"kind": None, "since": None, "page": 1})]
+
+
 async def test_passes_calls_with_the_token_to_the_handler_and_returns_its_text() -> None:
     handler = RecordingHandler(Reply("Checks passed. End your turn now."))
     async with serving(handler) as url, connected(url) as client:
@@ -233,6 +246,7 @@ EVERY_TOOLS_CALL: tuple[tuple[str, dict[str, Any]], ...] = (
     ("finish_goal", {"summary": "The flag works."}),
     ("list_tasks", {"page": 2}),
     ("read_task", {"task_id": "5"}),
+    ("list_findings", {"kind": "weak_test", "since": "abc1234", "page": 2}),
     ("read_skill", {"skill": "code-style", "file": "testing.md"}),
 )
 

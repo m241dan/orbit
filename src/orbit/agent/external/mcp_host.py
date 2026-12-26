@@ -44,6 +44,7 @@ from orbit.agent.domain.tools import (
     GET_TASK,
     GIVE_UP,
     LIST_DRAFTS,
+    LIST_FINDINGS,
     LIST_REPORTS,
     LIST_TASKS,
     MOVE_DRAFT,
@@ -646,6 +647,14 @@ async def _read_report(request: Request) -> bytes | None:
     return body
 
 
+LIST_FINDINGS_DESCRIPTION = (
+    "This workspace's past review findings, from every session, 20 a page, newest first, after"
+    " the counts by kind and per planned commit. kind (one of"
+    f" {FINDING_KINDS_IN_WORDS}) lists only that kind; since=<commit> keeps only reviews started"
+    " after the task that landed as it; page=N for older findings."
+)
+
+
 def _add_task_list_tools(server: MCPServer, call: ToolCall) -> None:
     @server.tool(structured_output=False)
     async def list_tasks(ctx: Context, page: int = 1) -> str:
@@ -657,3 +666,9 @@ def _add_task_list_tools(server: MCPServer, call: ToolCall) -> None:
     async def read_task(task_id: str, ctx: Context) -> str:
         """One task from the session's task list, with its full prompt."""
         return await call(ctx, READ_TASK, {"task_id": task_id})
+
+    @server.tool(name=LIST_FINDINGS, structured_output=False, description=LIST_FINDINGS_DESCRIPTION)
+    async def list_findings(
+        ctx: Context, kind: str | None = None, since: str | None = None, page: int = 1
+    ) -> str:
+        return await call(ctx, LIST_FINDINGS, {"kind": kind, "since": since, "page": page})

@@ -46,5 +46,8 @@ whole number, 1 or more.`).
 `read_task(task_id)` gives any task, a draft or not, whoever added it: its line, a blank line and
 its full prompt. An id there's no task of is refused (`No task with id '99'.`).
 
+Past review findings, from every session, are read with `list_findings` (see
+[Reading past findings](../reviews/finding-list.md)).
+
 The [planner task-list plan](../plans/00054-feature-planner-task-list.md) records the tools'
 requirements.

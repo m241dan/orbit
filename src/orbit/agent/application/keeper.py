@@ -345,6 +345,15 @@ class SessionKeeper:
             stored_summary(s.id, s.record, s.id == self.id, s.locked) for s in stored
         )
 
+    async def read_saved_records(self) -> tuple[SessionRecord, ...] | None:
+        """Every saved session's record, the open one's included; none when they can't be listed,
+        the first such failure since a listing worked reported, or when one can't be read."""
+        stored = await self._stored()
+        if stored is None:
+            return None
+        records = tuple(s.record for s in stored if isinstance(s.record, SessionRecord))
+        return records if len(records) == len(stored) else None
+
     def summary(
         self, tasks: tuple[TaskState, ...], spent: Usage, last_active: datetime | None
     ) -> SessionSummary:

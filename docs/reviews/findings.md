@@ -77,4 +77,5 @@ the task filed for it, a dismissal's reason and its kind, but not its body. When
 its outcome changes, orbit sets that task's findings through the board, so its `TaskChanged` goes
 out, the next `Snapshot` carries them, and they're saved with the task. They stay there once the
 review forgets its findings, so frontends keep the history. A finding saved before orbit kept the
-task it was reported in (session format 41) shows on no task.
+task it was reported in (session format 41) shows on no task. An agent granted `list_findings` reads them back,
+from every session of the workspace (see [Reading past findings](finding-list.md)).

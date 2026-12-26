@@ -166,6 +166,45 @@
     "name": "list_drafts"
   },
   {
+    "description": "This workspace's past review findings, from every session, 20 a page, newest first, after the counts by kind and per planned commit. kind (one of unhandled_failure, untested_wiring, misplaced_rule, missed_user, stale_docs, weak_test, duplicate_rule, unchecked_input or other) lists only that kind; since=<commit> keeps only reviews started after the task that landed as it; page=N for older findings.",
+    "input_schema": {
+      "properties": {
+        "kind": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Kind"
+        },
+        "page": {
+          "default": 1,
+          "title": "Page",
+          "type": "integer"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Since"
+        }
+      },
+      "title": "list_findingsArguments",
+      "type": "object"
+    },
+    "name": "list_findings"
+  },
+  {
     "description": "List this workspace's saved reports, newest first: each one's id, title, author and\ndate.",
     "input_schema": {
       "properties": {},

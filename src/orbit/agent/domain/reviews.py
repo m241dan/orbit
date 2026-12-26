@@ -231,6 +231,10 @@ class ReviewGroup:
     merges: tuple[str, ...] = ()
 
 
+def refuse_kind(kind: object) -> ArgumentsRefused:
+    return ArgumentsRefused(f"A finding's kind is one of {FINDING_KINDS_IN_WORDS}, not {kind!r}.")
+
+
 def read_finding_report(arguments: Mapping[str, Any]) -> FindingReport | ArgumentsRefused:
     title = read_words(arguments, "title")
     if not title:
@@ -242,9 +246,7 @@ def read_finding_report(arguments: Mapping[str, Any]) -> FindingReport | Argumen
         )
     kind = arguments.get("kind")
     if kind not in FINDING_KINDS:
-        return ArgumentsRefused(
-            f"A finding's kind is one of {FINDING_KINDS_IN_WORDS}, not {kind!r}."
-        )
+        return refuse_kind(kind)
     return FindingReport(title, read_text(arguments, "body").strip(), severity, kind)
 
 

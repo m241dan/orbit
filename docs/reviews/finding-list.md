@@ -1,0 +1,60 @@
+---
+type: concept
+title: Reading past findings
+description: The read-only list_findings tool, which shows an agent this workspace's past review findings from every session, with counts by kind per planned commit, a page at a time.
+covers:
+  - src/orbit/agent/domain/finding_list.py
+  - src/orbit/agent/application/finding_list.py
+---
+
+# Reading past findings
+
+`list_findings(kind, since, page)` reads this workspace's past [findings](findings.md), from the
+open session's task list and every saved session's, as they are at each call, and changes
+nothing. It's granted through a role's `tools` like any other orbit tool (see
+[What a role's agents may use](../runtimes/role-tools.md)); none of the built-in roles has it
+yet, and a role without it is refused (`Your role (coder) can't use list_findings.`).
+
+The findings are those kept on each review task's `TaskState.findings`, which keep no body. Each
+is one entry:
+
+- `<session id> · task <review task id> · <finding id> · <title> · <lens> · <kind> · <outcome> ·
+  commit <reviewed commit>`, the kind reading `no kind` for a finding reported before kinds were
+  kept. The reviewed commit is the first 7 characters of the `commit` of the first task in the
+  review task's `reviewed`, in the same session, that has one; a whole-codebase review names no
+  task, so it shows `—`.
+- When the task filed for the finding is in the same session, a line `Filed as task <id>:` and
+  that task's prompt, indented four spaces and cut to 1000 characters, ending `[… cut]` when cut.
+
+## Counts
+
+Every page opens with the counts over the whole window, `since` applied and `kind` not:
+`Planned commits: N`, the tasks of origin `planner` with a commit; then each of the nine kinds, in
+order and zero included, with its count per planned commit (`missed_user: 2 (0.50 per planned
+commit)`, `—` with no planned commits); then `No kind (reported before kinds were kept): N`. The
+entries follow after a blank line, or `No findings yet.` (`No weak_test findings yet.` for a
+kind).
+
+## Arguments
+
+- `kind` lists only that kind's findings. An unknown kind is refused as `report_finding` refuses
+  it, listing the kinds.
+- `since` is a commit, in full or as a prefix, that some task in this workspace's sessions landed
+  as. Only findings from review tasks started after that task ended count, and only planned
+  commits that ended after it; a task without the time needed is left out. A commit no task landed
+  as is refused (`No task in this workspace landed as abc1234.`), and so is a prefix of more than
+  one commit (`abc1 matches more than one commit; give more of it.`).
+- `page` pages 20 entries at a time, newest first by the review task's start (none last), then by
+  finding id. A footer names the page as [`list_tasks`](../planning/task-list-tools.md)' does
+  (`Findings: page 1 of 2; list_findings(kind="weak_test", page=2) shows the next 20.`), and a bad
+  or past-the-end page is answered as there (`There are only 2 pages of findings.`).
+
+When the saved sessions can't be listed, or one of them can't be read, it answers from the open
+session alone, with a line under the counts: `Saved sessions couldn't be read, so this covers the
+open session only.` A listing failure is reported as any other is.
+
+The picking, ordering, counting and wording are pure functions in
+`orbit.agent.domain.finding_list`, over the sessions' tasks as `(session id, tasks)` pairs;
+`orbit.agent.application.finding_list` gathers them, with `SessionKeeper.read_saved_records`.
+The [Learning from reviews plan](../plans/00104-feature-learning-from-reviews.md) records the
+tool's requirements.

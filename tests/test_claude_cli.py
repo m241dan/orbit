@@ -905,6 +905,7 @@ ORBIT_DENIED = (
     "mcp__orbit__finish_goal",
     "mcp__orbit__list_tasks",
     "mcp__orbit__read_task",
+    "mcp__orbit__list_findings",
     "mcp__orbit__read_skill",
     "mcp__orbit__propose_habitat",
     "mcp__orbit__needs_habitat",

@@ -14,6 +14,7 @@ from orbit.agent.application.container_steps import ContainerSite, StepImages
 from orbit.agent.application.conversation_seats import ConversationSeats
 from orbit.agent.application.desk import AgentDesk, Agents
 from orbit.agent.application.egress_refusals import RunAddresses
+from orbit.agent.application.finding_list import build_finding_list_tools
 from orbit.agent.application.habitat_builder import (
     ASKED,
     BuilderParts,
@@ -594,7 +595,10 @@ class WorkspaceHost:
         )
         desk.run_site = self._run_site
         desk.session = lambda: self._keeper.id
-        desk.task_list_tools = build_task_list_tools(self._board)
+        desk.task_list_tools = {
+            **build_task_list_tools(self._board),
+            **build_finding_list_tools(self._board, self._keeper),
+        }
         desk.planner_depth_in_effect = lambda: self._settings.depth_in_effect
         desk.container_memory = lambda: self.container_memory
         desk.pairs = self._pairs

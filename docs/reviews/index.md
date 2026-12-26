@@ -10,6 +10,8 @@
   land on the board.
 - [Findings](findings.md): reporting findings, when a review finishes, set reports and the
   findings' outcomes.
+- [Reading past findings](finding-list.md): the read-only `list_findings`, this workspace's past
+  findings from every session, with counts by kind per planned commit.
 - [Blocking findings](blocking-findings.md): how a blocking finding holds merges until a review
   shows it fixed.
 - [Batches and rounds](batches.md): the narrow review of fixes, review rounds, the cap and repeated

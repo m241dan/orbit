@@ -24,6 +24,7 @@ REMOVE_DRAFT = "remove_draft"
 MOVE_DRAFT = "move_draft"
 LIST_TASKS = "list_tasks"
 READ_TASK = "read_task"
+LIST_FINDINGS = "list_findings"
 READ_SKILL = "read_skill"
 FINISH_GOAL = "finish_goal"
 PROPOSE_HABITAT = "propose_habitat"
@@ -55,6 +56,7 @@ ORBIT_TOOLS = (
     *DRAFT_TOOLS,
     LIST_TASKS,
     READ_TASK,
+    LIST_FINDINGS,
     READ_SKILL,
     PROPOSE_HABITAT,
     NEEDS_HABITAT,
