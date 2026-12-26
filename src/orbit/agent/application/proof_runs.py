@@ -1,5 +1,10 @@
-from collections.abc import Callable, Collection, Mapping
-from contextlib import AbstractAsyncContextManager, AbstractContextManager, nullcontext
+from collections.abc import AsyncIterator, Callable, Collection, Mapping
+from contextlib import (
+    AbstractAsyncContextManager,
+    AbstractContextManager,
+    asynccontextmanager,
+    nullcontext,
+)
 from dataclasses import dataclass, field
 from typing import assert_never
 
@@ -367,7 +372,6 @@ class ProofRuns:
         self, image: StepImage, root: str, steps: tuple[VerificationStep, ...], holding: _Holding
     ) -> tuple[StepOutcome, ...] | SetupFailed:
         env = self._site.images.make_run_env()
-        runner = self._choose_runner(image, env, holding.variant)
         async with holding.hold():
             setup = self._site.tree.setup
             if setup is not None:
@@ -375,16 +379,18 @@ class ProofRuns:
                 failure = await first_failure((setup_step(setup),), set_up, root)
                 if failure is not None:
                     return SetupFailed(convert_to_failure(failure)[1])
-            return tuple([await runner(step, root) for step in steps])
+            async with self._enter_runner(image, root, env, holding.variant) as runner:
+                return tuple([await runner(step, root) for step in steps])
 
-    def _choose_runner(
-        self, image: StepImage, env: RunEnv, variant: HiddenVariant | None
-    ) -> RunStep:
+    @asynccontextmanager
+    async def _enter_runner(
+        self, image: StepImage, root: str, env: RunEnv, variant: HiddenVariant | None
+    ) -> AsyncIterator[RunStep]:
         if variant is None:
-            return self._make_runner(image, "overlay", env)
-        site = self._site
-        runner = site.images.make_variant_runner(site.run_step, image, variant)
-        return retry_kills(runner, site.seat.alone, site.publish)
+            yield self._make_runner(image, "overlay", env)
+            return
+        async with self._site.images.enter_variant(image, root, variant) as sealed:
+            yield self._make_runner(sealed, "overlay", env)
 
     def _make_runner(self, image: StepImage, mode: MountMode, env: RunEnv) -> RunStep:
         site = self._site

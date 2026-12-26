@@ -228,8 +228,9 @@ checkout of its own at the reviewed commit named `hidden-<task id>`, after the p
 holding one check slot, with none of the proof's files and the variant's files never written into
 it; each run is a container sealed as verification seals the variant's (see
 [Finding proofs](proofs.md#hidden-variants)), with no network, no test Podman and none of the
-run's variables, its copy of the spec folder bound read-only over the folder there alone
-(`ProofRuns.run_variant`). `check_test_runs` judges the three runs as the proof's, and a refusal
+run's variables, the variant's copy of the spec folder bound read-only over the folder there
+alone. The copy is written once, after the setup, for all three runs and a killed run's retry, and
+dropped however the runs end (`ProofRuns.run_variant`, `StepImages.enter_variant`). `check_test_runs` judges the three runs as the proof's, and a refusal
 says it's the variant's: `Your hidden variant doesn't fail as your proof must:` and the reason, so
 a variant that passes at the reviewed commit is refused with `… The test passed at <commit>, so it
 doesn't show the bug.` A variant whose copy of the folder can't be written is refused with why.

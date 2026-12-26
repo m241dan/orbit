@@ -205,15 +205,19 @@ class StepImages:
         :class:`SpecCopyFailed` when the copy can't be made."""
 
         async def run(step: VerificationStep, root: str) -> StepOutcome:
-            async with self._enter_variant(image, root, variant) as sealed:
+            async with self.enter_variant(image, root, variant) as sealed:
                 return await self.make_runner(run_step, sealed)(step, root)
 
         return run
 
     @asynccontextmanager
-    async def _enter_variant(
+    async def enter_variant(
         self, image: StepImage, root: str, variant: HiddenVariant
     ) -> AsyncIterator[StepImage]:
+        """``image`` sealed with a copy of the spec folder the checkout at ``root``'s containers
+        see, the proof's files ``variant`` replaces left out and its files in, bound read-only over
+        the folder; the copy is dropped however the body ends. Raises :class:`TreeFailed` or
+        :class:`SpecCopyFailed` when the copy can't be made."""
         if not isinstance(image, DigestSteps):
             yield image
             return

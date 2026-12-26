@@ -834,12 +834,63 @@ async def test_a_hidden_variant_runs_in_its_own_checkout_holding_none_of_its_fil
     assert [path for path, _, _ in variant.spec_copies.variants] == variant.checkouts.workrooms
     assert [(source, found) for _, source, found in variant.spec_copies.variants] == [
         (f"{HIDDEN_CHECKOUT}/spec", HiddenVariant("F2", "spec", {VARIANT_FILE: VARIANT_TEXT}))
-    ] * 3
+    ]
     assert set(variant.checkouts.dropped) == {
         FRESH,
         HIDDEN_CHECKOUT,
         *variant.checkouts.workrooms,
     }
+
+
+async def test_a_hidden_variants_three_runs_share_one_copy_dropped_after_the_last() -> None:
+    variant = VariantProving(ScriptedSteps())
+
+    await variant.confirm()
+
+    [copy] = variant.checkouts.workrooms
+    assert len(variant.spec_copies.variants) == 1
+    assert len(variant.specs_binding(copy)) == 3
+    assert variant.checkouts.dropped.count(copy) == 1
+    assert variant.checkouts.dropped[-2:] == [copy, HIDDEN_CHECKOUT]
+
+
+async def test_a_killed_hidden_variant_run_runs_again_over_the_same_copy() -> None:
+    variant = VariantProving(ScriptedSteps(ASSERTED, ASSERTED, ASSERTED, StepKilled("Killed")))
+
+    assert isinstance(await variant.confirm(), ConfirmedProof)
+
+    [copy] = variant.checkouts.workrooms
+    assert variant.steps.commands == [PYTEST] * 7
+    assert len(variant.spec_copies.variants) == 1
+    assert len(variant.specs_binding(copy)) == 4
+    assert copy in variant.checkouts.dropped
+
+
+class HeldHiddenSteps(ScriptedSteps):
+    """:class:`ScriptedSteps` whose runs in the hidden variant's checkout never end."""
+
+    async def __call__(
+        self, step: VerificationStep, root: str, place: ContainerPlace
+    ) -> StepOutcome:
+        outcome = await super().__call__(step, root, place)
+        if root == HIDDEN_CHECKOUT:
+            await asyncio.Event().wait()
+        return outcome
+
+
+async def test_a_cancelled_hidden_variant_run_drops_its_copy() -> None:
+    steps = HeldHiddenSteps()
+    variant = VariantProving(steps)
+    confirming = asyncio.create_task(variant.confirm())
+    await eventually(lambda: len(steps.runs) == 4)
+
+    confirming.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await confirming
+
+    [copy] = variant.checkouts.workrooms
+    assert copy in variant.checkouts.dropped
+    assert HIDDEN_CHECKOUT in variant.checkouts.dropped
 
 
 def describe_isolation(specs: list[ContainerSpec]) -> set[tuple[object, ...]]:
