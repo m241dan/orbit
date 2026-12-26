@@ -323,6 +323,9 @@ A task carrying a test proof whose work added no file `test_paths` matches goes 
 `Write a test of your own that shows the bug, in a file test_paths matches.`; one carrying only
 rule proofs skips the check. Without `test_paths` the check is skipped, and one notice per task
 says `Skipped checking that the fix's new tests fail before it: set [[verification.test_paths]].`
+Domain decides it: `FailsBefore` holds the frozen set of tasks already noted and replaces it
+whole with what `take_skip` (in `orbit.agent.domain.fails_before`) returns, publishing the
+notice it gives, if any.
 A task with no proofs, and the recheck after a rebase, which knows no tree of the work, never
 run it. When git can't list the files the work added, the check fails with `TreeFailed`.
 

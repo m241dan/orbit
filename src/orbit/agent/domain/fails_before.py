@@ -24,6 +24,27 @@ NO_TEST_PATHS = (
 )
 NO_NEW_TEST = "Write a test of your own that shows the bug, in a file test_paths matches."
 
+SkipsNoted = frozenset[str]
+
+NO_SKIPS_NOTED: SkipsNoted = frozenset()
+
+
+@dataclass(frozen=True)
+class SkipNoting:
+    """The ``noted`` tasks after a skip for want of ``test_paths``, and the ``notice`` to publish
+    of it, if any."""
+
+    noted: SkipsNoted
+    notice: str | None
+
+
+def take_skip(noted: SkipsNoted, task_id: str) -> SkipNoting:
+    """The state after skipping the check for task ``task_id``, of the tasks already ``noted``:
+    each task is noticed only at its first skip."""
+    if task_id in noted:
+        return SkipNoting(noted, None)
+    return SkipNoting(noted | {task_id}, NO_TEST_PATHS)
+
 
 @dataclass(frozen=True)
 class TestRun:

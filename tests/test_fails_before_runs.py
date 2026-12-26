@@ -334,6 +334,23 @@ async def test_without_test_paths_the_check_is_skipped_with_one_notice_per_task(
     assert fixing.log.names == [PROOF_STEP, LINT.name] * 2
 
 
+async def test_without_test_paths_each_task_is_noted_once_of_its_own(fixing: Fixing) -> None:
+    fixing.entries = ()
+    other = fixing.tasks.board.add(TaskSpec(prompt="Fix printing.", role="coder"))
+    after = await write_workspace_tree(fixing.root)
+    assert isinstance(after, str)
+
+    for task_id in (fixing.task_id, other, fixing.task_id, other):
+        assert (
+            await fixing.fails_before.check(
+                task_id, str(fixing.root), after, (TEST_PROOF,), fixing.image
+            )
+            is None
+        )
+
+    assert fixing.notices.count(NO_TEST_PATHS) == 2
+
+
 async def test_a_task_with_no_proofs_never_runs_the_check(fixing: Fixing) -> None:
     fixing.add(NEW_TEST)
 

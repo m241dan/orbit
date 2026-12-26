@@ -3,12 +3,16 @@ import pytest
 from orbit.agent.domain.checks import TestPathEntry
 from orbit.agent.domain.fails_before import (
     NO_NEW_TEST,
+    NO_SKIPS_NOTED,
+    NO_TEST_PATHS,
+    SkipNoting,
     TestRun,
     build_test_step,
     check_fails_before,
     choose_missing_test,
     find_fails_before_refusal,
     list_new_tests,
+    take_skip,
     word_fails_before_refusal,
     word_fails_before_unrun,
 )
@@ -141,3 +145,17 @@ def test_runs_unstarted_for_a_failed_setup_are_noted_with_its_output() -> None:
         "Couldn't check that the fix's new tests fail before it, as they couldn't run:"
         " The project's setup failed:\n\nnpm ci failed"
     )
+
+
+@pytest.mark.parametrize(
+    ("noted", "task_id", "noting"),
+    [
+        (NO_SKIPS_NOTED, "t1", SkipNoting(frozenset({"t1"}), NO_TEST_PATHS)),
+        (frozenset({"t1"}), "t1", SkipNoting(frozenset({"t1"}), None)),
+        (frozenset({"t1"}), "t2", SkipNoting(frozenset({"t1", "t2"}), NO_TEST_PATHS)),
+    ],
+)
+def test_a_skip_is_noticed_only_at_each_tasks_first(
+    noted: frozenset[str], task_id: str, noting: SkipNoting
+) -> None:
+    assert take_skip(noted, task_id) == noting

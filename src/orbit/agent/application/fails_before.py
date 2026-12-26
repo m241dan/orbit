@@ -13,12 +13,13 @@ from orbit.agent.application.proof_runs import ProofRuns
 from orbit.agent.domain.checks import TestPathEntry
 from orbit.agent.domain.fails_before import (
     FAILS_BEFORE_STEP,
-    NO_TEST_PATHS,
+    NO_SKIPS_NOTED,
     TestRun,
     build_test_step,
     choose_missing_test,
     find_fails_before_refusal,
     list_new_tests,
+    take_skip,
     word_fails_before_unrun,
 )
 from orbit.agent.domain.proofs import StoredProof, find_spec_candidates, find_spec_folder
@@ -64,7 +65,7 @@ class FailsBefore:
 
     def __init__(self, site: FailsBeforeSite) -> None:
         self._site = site
-        self._noted: set[str] = set()
+        self._noted = NO_SKIPS_NOTED
 
     async def check(
         self, task_id: str, root: str, after: str, proofs: Sequence[StoredProof], image: StepImage
@@ -89,10 +90,10 @@ class FailsBefore:
         return await self._run(image, (task_id, commit), tests, runs)
 
     async def _note_skip(self, task_id: str) -> None:
-        if task_id in self._noted:
-            return
-        self._noted.add(task_id)
-        await self._site.publish(Notice(message=NO_TEST_PATHS))
+        noting = take_skip(self._noted, task_id)
+        self._noted = noting.noted
+        if noting.notice is not None:
+            await self._site.publish(Notice(message=noting.notice))
 
     async def _note_unrun(self, unstarted: RunsUnstarted) -> None:
         notice = word_fails_before_unrun(unstarted)
