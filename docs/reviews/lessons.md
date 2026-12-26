@@ -35,10 +35,12 @@ there, and without the web. Its orbit tools are `get_task`, `complete_task`, `re
   by their full hashes with `git log -50 --format=%H`, calls `list_findings()`, and reads on page by
   page. An entry is in the window when its 7-character commit is a prefix of one of those hashes,
   since git's own short hashes grow past 7 characters as a repository grows. It skips the entries
-  outside the window, whole-codebase reviews (`—`) among them, and, as pages are ordered by when
-  each review started rather than by commit, a review of an older commit can sit between entries in
-  it: it stops once a whole page falls outside the window. So a project with a long history isn't
-  read whole.
+  outside the window, and whole-codebase reviews (`—`), which name no commit. As pages are ordered
+  by when each review started rather than by commit, a review of an older commit can sit between
+  entries in the window, and a whole-codebase review says nothing about whether older pages are in
+  it: it stops once a whole page has entries naming a commit and none of them is in the window. A
+  page of only `—` entries, such as a super review's twenty findings, never ends the scan; the
+  last page ends it anyway. So a project with a long history isn't read whole.
 - The current lessons, if the project has the skill.
 - When each lesson landed, from `git log -S '<kind>' -- .orbit/skills/lessons/SKILL.md`.
 

@@ -13,10 +13,12 @@ search; you change nothing yourself.
 - On a first run, or when your task names no commit, read only the findings on the latest 50
   commits, which covers the longest look-back the rules below use. List their full hashes with
   `git log -50 --format=%H`, call `list_findings()`, and read on page by page. An entry is in the
-  window when its 7-character commit is a prefix of one of them; skip the entries outside it (a
-  whole-codebase review names none, `—`, and is outside). Pages are ordered by when each review
-  started, newest first, so a review of an older commit can sit between entries in the window:
-  stop once a whole page falls outside the window.
+  window when its 7-character commit is a prefix of one of them; skip the entries outside it, and
+  the whole-codebase reviews, which name no commit (`—`). Pages are ordered by when each review
+  started, newest first, so a review of an older commit can sit between entries in the window,
+  and a whole-codebase review says nothing about whether older pages are in it: stop once a whole
+  page has entries naming a commit and none of them is in the window. A page of only `—` entries
+  never ends the scan; the last page ends it anyway.
 - Each page opens with the counts by kind per planned commit. Each entry gives a finding's
   lens, kind, outcome and reviewed commit, and the prompt of the task filed for it.
 - The current lessons, in `.orbit/skills/lessons/SKILL.md`, if the project has the skill. When
