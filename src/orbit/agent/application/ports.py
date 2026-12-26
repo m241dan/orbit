@@ -24,6 +24,7 @@ from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.page_fetching import FetchedPage
 from orbit.agent.domain.pairs import Contract, PeerMessage, TaskPair, TaskRef, VersionedPair
 from orbit.agent.domain.proofs import Proof, ProofRecordState, StoredProof
+from orbit.agent.domain.proving import ProofAttachment
 from orbit.agent.domain.purging import Purged, PurgeLosses
 from orbit.agent.domain.registries_conf import RegistryPlan
 from orbit.agent.domain.replay import LogBounds, LogPage, PagedRole, PageLimit, SizedEvent
@@ -246,6 +247,10 @@ class Reply:
 
 CallHandler = Callable[[str, str, dict[str, Any]], Awaitable[Reply]]
 """Answers an agent's call, given its token, the tool it called and the arguments."""
+
+AttachProof = Callable[[str, ProofAttachment, str], Awaitable[Reply]]
+"""Confirms a prover task's proof and replies, given the task's id, the proof and the root of the
+task's copy; a cancelled call leaves its finding as it was."""
 
 Tool = Callable[[dict[str, Any]], Awaitable[Reply]]
 

@@ -102,6 +102,7 @@ SHIPPED_SKILLS = {
     "review-drift",
     "review-scaling",
     "review-knowledge",
+    "prove-finding",
     "overview",
 }
 
@@ -122,7 +123,7 @@ def test_without_a_file_the_defaults_apply(tmp_path: Path) -> None:
     assert read_config(str(tmp_path), tmp_path / "config") == DEFAULTS
 
 
-def test_without_a_file_the_skills_are_the_20_orbit_ships(tmp_path: Path) -> None:
+def test_without_a_file_the_skills_are_the_21_orbit_ships(tmp_path: Path) -> None:
     skills = read_config(str(tmp_path), tmp_path / "config").skill_library.skills
     assert set(skills) == SHIPPED_SKILLS
     layers = {file.layer for skill in skills.values() for file in skill.files.values()}

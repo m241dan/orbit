@@ -4,14 +4,16 @@ title: Finding proofs
 description: What a stored proof of a review finding holds, how the store keeps proofs per workspace, and how the spec folder proofs go in is named.
 covers:
   - src/orbit/agent/domain/proofs.py
+  - src/orbit/agent/application/proof_runs.py
   - src/orbit/agent/external/sqlite_proofs.py
 ---
 
 # Finding proofs
 
 A proof shows a review [finding](findings.md) is real: a failing test, or a lint rule that flags
-the code the finding names. Nothing makes or reads proofs yet; the store keeps them for the
-provers and fix tasks of the plan [Proven findings](../plans/00106-feature-proven-findings.md).
+the code the finding names. Orbit saves one when it confirms a prover's proof (see
+[Provers](provers.md#attaching-a-proof)); nothing reads them yet, and the store keeps them for the
+fix tasks of the plan [Proven findings](../plans/00106-feature-proven-findings.md).
 
 ## What a proof holds
 

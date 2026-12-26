@@ -788,12 +788,12 @@
 # to accept.
 # suggestions = "queued"
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
-# skills = ["code-style"]
+# skills = ["code-style", "prove-finding"]
 
 # What its agents may use: orbit's tools, their workspace, the web and MCP servers.
 # [roles.prover.tools]
 # The orbit tools its agents may call.
-# orbit = ["get_task", "report_progress", "give_up", "cannot_prove"]
+# orbit = ["get_task", "report_progress", "give_up", "attach_proof", "cannot_prove"]
 # What its agents may do in their workspace: "none", "read", "write" or "shell".
 # workspace = "shell"
 # Whether its agents may search and fetch the web.

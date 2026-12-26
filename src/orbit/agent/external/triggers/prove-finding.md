@@ -8,7 +8,12 @@ repository is at:
 {body}
 
 Reproduce it at that commit. A rule goes first: if a linter the project already has can catch
-the bug, put the rule's files in {spec}/lint/, with one example it must flag and one it must
-accept. Otherwise, write a test that fails on an assertion, in {spec}/bug-regression/.
+the bug, put the rule's files in {spec}/lint/, with one example it must flag, named flag.<ext>,
+and one it must accept, named accept.<ext>. Otherwise, write a test that fails on an assertion,
+in {spec}/bug-regression/.
+
+When your proof is ready, call attach_proof with {finding}, its kind, its files, its command and,
+for a rule, the place it must flag. Orbit runs it at {commit} in a fresh checkout holding only its
+files, and replies; your task is done once it confirms the proof.
 
 If you can't reproduce it, call cannot_prove with {finding} and the reason.

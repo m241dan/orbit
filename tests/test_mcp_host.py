@@ -239,6 +239,17 @@ EVERY_TOOLS_CALL: tuple[tuple[str, dict[str, Any]], ...] = (
     ("dismiss_finding", {"finding": "F2", "reason": "Already covered."}),
     ("cannot_prove", {"finding": "F2", "reason": "The case can't happen."}),
     (
+        "attach_proof",
+        {
+            "finding": "F2",
+            "kind": "rule",
+            "files": ["spec/lint/flag.py", "spec/lint/accept.py"],
+            "command": ["ruff", "check", "--ignore-noqa"],
+            "place": "src/app.py",
+            "note": "Ruff's B006.",
+        },
+    ),
+    (
         "propose_task",
         {"title": "Add a CLI flag", "prompt": "Add --fast.", "skills": ["python", "cli"]},
     ),

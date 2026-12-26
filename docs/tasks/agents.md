@@ -76,7 +76,7 @@ returns.`; every other agent's brief is as above.
 - An agent that ends its turn normally without calling `complete_task` is taken to have finished,
   and its work is verified, but for the [habitat builder](../habitats/builder.md), whose task fails
   unless a proposal of its landed, and the [prover](../reviews/provers.md), whose task fails
-  unless `cannot_prove` ended it. If it stops after being asked for a fix without changing anything, it
+  unless orbit confirmed a proof it attached with `attach_proof` or `cannot_prove` ended it. If it stops after being asked for a fix without changing anything, it
   isn't verified again; the task falls back straight away (see
   [Fixing failed checks](../verification/fixes.md)).
 - An agent whose process ends in an error, its turn ending in error or its CLI failing, fails its

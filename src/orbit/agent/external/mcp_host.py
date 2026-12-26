@@ -36,6 +36,7 @@ from orbit.agent.domain.finding_list import FINDINGS_PER_PAGE
 from orbit.agent.domain.mcp_proxy import ProxiedTool, is_proxied
 from orbit.agent.domain.reviews import FINDING_KINDS_IN_WORDS
 from orbit.agent.domain.tools import (
+    ATTACH_PROOF,
     CANNOT_PROVE,
     CHECK_MY_WORK,
     CHECK_PEER,
@@ -105,6 +106,14 @@ DISMISS_FINDING_DESCRIPTION = (
 CANNOT_PROVE_DESCRIPTION = (
     "Say you couldn't reproduce your finding, by its id, such as F2, with the reason. It ends your"
     " task, and the finding reaches the merge pass unproven."
+)
+ATTACH_PROOF_DESCRIPTION = (
+    "Attach your proof of a finding, by its id: kind, test or rule; files, the new files it adds,"
+    " by their paths from the repository's root, a test's in the spec folder's bug-regression"
+    " folder and a rule's in its lint folder, with the rule's flag. and accept. examples; command,"
+    " its arguments, run from the repository's root; place, for a rule, the path it must flag; and"
+    " a note for the merge pass. Orbit runs it at the reviewed commit and replies; your task is"
+    " done once it's confirmed."
 )
 PROPOSE_TASK_DESCRIPTION = (
     "Propose a task for the plan: a short title, and a prompt. It's added as a draft the user"
@@ -444,6 +453,27 @@ def _add_review_tools(server: MCPServer, call: ToolCall) -> None:
     @server.tool(name=CANNOT_PROVE, structured_output=False, description=CANNOT_PROVE_DESCRIPTION)
     async def report_unproven(finding: str, reason: str, ctx: Context) -> str:
         return await call(ctx, CANNOT_PROVE, {"finding": finding, "reason": reason})
+
+    @server.tool(name=ATTACH_PROOF, structured_output=False, description=ATTACH_PROOF_DESCRIPTION)
+    async def attach_proof(
+        # #lizard forgives(parameter_count): the SDK takes each of the tool's arguments.
+        finding: str,
+        kind: Literal["test", "rule"],
+        files: list[str],
+        command: list[str],
+        ctx: Context,
+        place: str | None = None,
+        note: str = "",
+    ) -> str:
+        arguments = {
+            "finding": finding,
+            "kind": kind,
+            "files": files,
+            "command": command,
+            "place": place,
+            "note": note,
+        }
+        return await call(ctx, ATTACH_PROOF, arguments)
 
 
 def _add_draft_tools(server: MCPServer, call: ToolCall) -> None:

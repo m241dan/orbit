@@ -1,11 +1,13 @@
 ---
 type: concept
 title: Provers
-description: The built-in prover role, which reproduces one review finding in a writable copy at the reviewed commit; when provers are queued and the cap on them, what ends one and what that makes of its finding, and the cannot_prove tool.
+description: The built-in prover role, which reproduces one review finding in a writable copy at the reviewed commit; when provers are queued and the cap on them, how orbit confirms a proof attached with attach_proof and why it refuses one, what ends a prover and what that makes of its finding, and the cannot_prove tool.
 covers:
   - src/orbit/agent/domain/proving.py
+  - src/orbit/agent/application/proof_runs.py
   - src/orbit/agent/external/instructions/prover.md
   - src/orbit/agent/external/triggers/prove-finding.md
+  - src/orbit/agent/external/skills/prove-finding/SKILL.md
   - src/orbit/agent/application/review_lane.py
 ---
 
@@ -14,8 +16,8 @@ covers:
 A prover reproduces one review [finding](findings.md), the one its task names, so that only a real
 bug goes on to be fixed: with a lint rule, when a linter the project already has can catch the
 bug, or else with a test that fails on an assertion. Provers run after a review's lenses and
-before its merge pass; nothing confirms a proof yet, so a finding a prover reproduces stays
-`pending` until its prover ends. The plan
+before its merge pass. Orbit, not the prover, confirms each proof: it runs the proof itself at the
+reviewed commit before the finding counts as `proven`. The plan
 [Proven findings](../plans/00106-feature-proven-findings.md) records what comes next.
 
 ## When provers are queued
@@ -36,7 +38,9 @@ reviewed commit and the spec folder as variables (see
 [Template variables](../triggers/variables.md#a-reported-findings)). The shipped `prove` trigger
 (see [The built-in triggers](../triggers/built-in.md)) queues one `prover` task for it from
 `prove-finding.md`, which names the finding, the commit, that a test goes in `{spec}/bug-regression/`
-and a rule's files in `{spec}/lint/`, and that it calls `cannot_prove` when it can't reproduce it.
+and a rule's files in `{spec}/lint/`, with its `flag.<ext>` and `accept.<ext>` examples, that it
+attaches its proof with `attach_proof`, which orbit runs at the commit, and that it calls
+`cannot_prove` when it can't reproduce it.
 The task is booked into the review as one of its provers, for that finding, and marked as
 reviewing the review's tasks, as a merge pass is. Its `checks-configured` guard holds it back in a
 project with no task checks (see [Guards](../triggers/guards.md)).
@@ -55,15 +59,24 @@ review lane, beside the lens reviewers, whichever lane that is and whatever the 
 the review reviewed (see [Reviews orbit queued](booked-reviews.md#the-review-lane)). Its
 `workspace` is `copy`, so it works in a throwaway writable copy of the repository at that commit,
 dropped when its run ends, and never touches the coder's checkout. It has shell tools and the web,
-gets `code-style`, is unverified and never merges, has no conversation, and is stopped after 30
-minutes (`timeout_minutes = 30`). Its orbit tools are `get_task`, `report_progress`, `give_up` and
-`cannot_prove`, with `read_skill` as every role has. While the prover is the only review role
+gets `code-style` and `prove-finding`, is unverified and never merges, has no conversation, and is
+stopped after 30 minutes (`timeout_minutes = 30`). Its orbit tools are `get_task`,
+`report_progress`, `give_up`, `attach_proof` and `cannot_prove`, with `read_skill` as every role
+has. While the prover is the only review role
 enabled, there's no review lane, as there are no lenses whose findings it could prove.
 
 Its instructions, `prover.md`, tell it to work alone, to show the bug rather than fix it and to
 change nothing it isn't asked to; to ask first whether a linter the project already has could
 catch the bug, and otherwise to write a test that fails on an assertion, never one that fails to
-import or start; and to call `cannot_prove` when it can't reproduce the finding.
+import or start; to attach its proof with `attach_proof`, saying what orbit runs and checks; and
+to call `cannot_prove` when it can't reproduce the finding. The `prove-finding` skill says how: a
+rule from a linter the project already has first, its settings in the spec folder's `lint/`
+folder, its command ignoring suppression comments and skipping the folder's examples over the
+project while still checking a path given to it, with its two examples; a test instead when the
+rule would flag more than ten other places or correct code it can't be narrowed from, written to
+pass on the buggy behaviour first and then inverted so it fails for the right reason, and run
+through the project's quick checks before it's attached; one finding, one rule or test; and a
+missing linter suggested in the note, never added.
 
 ## What ends a prover
 
@@ -74,6 +87,7 @@ finding still `pending` becomes `unproven`, its note saying how its prover ended
 
 | The prover | The finding's note |
 |---|---|
+| had a proof confirmed | the finding was made `proven` then, with the proof's note |
 | called `cannot_prove` | the reason it gave (the finding was made `unproven` then) |
 | ended in error, a timeout or a crash included | `The prover's task ended in error: <reason>.` |
 | gave up | `The prover gave up: <reason>.` |
@@ -95,6 +109,90 @@ proof choice and provers: queue provers when findings were chosen and it has non
 proving once its provers have all ended, and otherwise merge. `is_review_due` says when a review is
 due: its lenses have all ended, or its provers have.
 
+## Attaching a proof
+
+`attach_proof(finding, kind, files, command, place, note)` hands orbit a proof of the finding
+named by its id: its `kind`, `test` or `rule`; the new `files` it adds, by their paths from the
+repository's root; its `command`, a list of arguments run from the root; for a rule, the `place`,
+the path it must flag; and an optional `note` for the merge pass. `read_proof_attachment` in
+`orbit.agent.domain.proving` refuses, saying why, an empty finding, another kind, no files or
+files that aren't a list of strings, a file that isn't a relative path inside the repository
+(absolute, with `..`, `.`, an empty part or a backslash), more than 20 files (`MAX_PROOF_FILES`),
+an empty command or one with an argument that isn't a string, a rule without a place, or one
+outside the repository, and a test with one; a file named twice counts once.
+
+The call is handed to the desk's `attach_proof` hook with the task's id and the root of the
+prover's copy, which the review lane answers (`ReviewLane.attach_proof`); in a workspace with no
+review lane, or none of orbit's checkouts, it's refused with `Orbit isn't taking proofs.` While
+orbit confirms a proof the task is verifying, so a second `attach_proof`, or `cannot_prove`, is
+refused with `Orbit is already verifying your work; wait for that reply.`; a refusal puts it back
+to working, and a cancelled call too. The lane refuses with `Only a prover booked for that
+finding can attach a proof of it, while it's pending.` unless the task is the prover booked for
+the finding, in a review still `proving`, and the finding is still `pending`: another finding's
+prover, a lens, a task of no review, or a call after its proof was confirmed, changes nothing.
+
+Then orbit confirms it (`ProofRuns` in `orbit.agent.application.proof_runs`), from the files git
+tracks at the reviewed commit and the copy's changed and untracked files with their text, read
+through the mirror; git failing to read either refuses with `Git failed reading your proof:` and
+its message. `check_proof_files` refuses a file outside the kind's folder of the spec folder (see
+[Finding proofs](proofs.md#the-spec-folder)), `<spec>/bug-regression/` for a test and
+`<spec>/lint/` for a rule, so never the marker `<spec>/orbit.toml`; a file the reviewed commit
+already tracks; a file that isn't among the copy's changes; files of more than 256 KB in all
+(`MAX_PROOF_BYTES`); and a rule's files without exactly one example named `flag.<ext>` and one
+named `accept.<ext>`. `check_rule_command` refuses a rule's command that runs Ruff without
+`--ignore-noqa`, or ESLint without `--no-inline-config`, so a suppression comment can't hide the
+bug.
+
+The proof's command never runs in the prover's copy: orbit makes a fresh checkout of the reviewed
+commit named `proof-<task id>`, writes only the proof's files into it, holds one check slot from
+the project's setup, if it has one, to the last run, and drops the checkout however the runs end,
+a refusal, a failed setup or a cancelled call included. Each run is a step in a container of the
+habitat, as a named set's run is (see [Check sets](../verification/check-sets.md)), without
+`ORBIT_CHANGED_SINCE`, and a step the system killed runs again. A setup that fails refuses the
+proof with its output, and a workspace whose steps are refused, such as one with no habitat
+ready, refuses it with why.
+
+A test runs three times (`TEST_RUNS`), and `check_test_runs` confirms it only when every run
+failed on an assertion; else it refuses with the first failing run's reason:
+
+| A run | The refusal |
+|---|---|
+| passed, as every run did | `The test passed at <commit>, so it doesn't show the bug.` |
+| passed, where another failed | `The test passed on run <n> of 3: it's flaky.` |
+| was killed | `The test was killed.` |
+| couldn't start | `The test couldn't start:` and its output |
+| failed with output holding a marker that no test body ran | `The test failed before any test body ran: <marker>.` |
+| exited with a status other than its runner's for failing tests | `The test exited with status <n>, not <runner>'s status for failing tests.` |
+
+The markers, matched case-insensitively, are `error collecting`, `ImportError`,
+`ModuleNotFoundError`, `SyntaxError`, `no tests ran`, `collected 0 items`, `no test files found`,
+`Failed to load`, `Cannot find module` and `could not compile` (`NOTHING_RAN_MARKERS`). The runner
+is the first of the command's words, by its last path part, that the table knows: `pytest`,
+`vitest`, `jest`, `npm` and `go` fail tests with status 1, and `cargo` with 101
+(`TESTS_FAILED_STATUSES`); any other program may fail with any status but 0.
+
+A rule runs once over the project, once with the flag example's path appended and once with the
+accept example's, and `check_rule_runs` confirms it only when the run over the project failed
+with output naming the place, the flag example's failed and the accept example's passed; else
+it refuses saying which: `The rule passed over the project, so it doesn't flag <place>.`, `The
+rule failed over the project without naming <place>.`, `The rule passed its flag example, which
+it must flag.`, `The rule flagged its accept example, which it must pass.`, or that a run was
+killed or couldn't run.
+
+A refused proof is answered with its reason, the finding stays `pending`, and the prover may fix
+it and attach again until its time limit. A confirmed one is saved to the store (see
+[Finding proofs](proofs.md)), with the session, the review's batch, the finding, the reviewed
+commit, its kind, files with their text, command, place, note and failing output; then, if the
+finding still waits for that prover, it becomes `proven` with the note `word_proof_note` writes,
+`Proved by a test: <command>.` or `Proved by a lint rule flagging <place>: <command>.`, the end of
+the failing output and `The prover's note: <note>` when it left one, and its lens task's findings
+are published. The reply, `Orbit confirmed your proof: F2 is proven. End your turn now.`, ends the
+task completed. A finding that stopped waiting for the prover while its proof ran is refused as
+above and nothing is saved. A store that fails to save the proof halts the session as any failed
+write does (see [Storage failures](../storage/storage-failures.md)), and the prover is told
+`Orbit confirmed your proof but couldn't store it; the session halted.`, its finding still
+`pending`; nothing is saved while the session is halted.
+
 ## Saying a finding can't be proven
 
 `cannot_prove(finding, reason)` takes the finding's id, such as `F2`, and why it couldn't be
@@ -104,10 +202,11 @@ and an empty reason with `Say why you couldn't prove it.` (`read_cannot_prove` i
 `Your role (coder) can't use cannot_prove.`
 
 A prover's task ends its own way, the `"proof"` task end, chosen for a role granted
-`cannot_prove` but not `complete_task` (a role granted `propose_habitat` without `complete_task`
-still ends by proposing). Its brief ends with `If you can't reproduce the finding, call
-cannot_prove with its id and the reason; that ends your task.` in place of the coder's sentence
-about `complete_task`.
+`attach_proof` or `cannot_prove` but not `complete_task` (a role granted `propose_habitat` without
+`complete_task` still ends by proposing). Its brief ends with `When your proof is ready, call
+attach_proof; orbit runs it at the reviewed commit and replies, and the task is done once a proof
+is confirmed. If you can't reproduce the finding, call cannot_prove with its id and the reason.`
+in place of the coder's sentence about `complete_task`.
 
 The call is handed to the desk's `cannot_prove` hook with the task's id, which the review lane
 answers (`ReviewLane.cannot_prove`); in a workspace with no review lane every call is refused with
@@ -121,6 +220,6 @@ before `get_task`, or after the task has finished, is refused as the task's phas
 the hook. A refusal from the hook is returned to the prover, which keeps working; an accepted
 reply ends the task completed, the reply followed by `End your turn now.`
 
-A prover that exits without calling `cannot_prove` ends as a habitat builder that exits without
-proposing does: in error, as an agent that stopped before finishing its task. One that calls
+A prover that exits without a confirmed proof or calling `cannot_prove` ends as a habitat builder
+that exits without proposing does: in error, as an agent that stopped before finishing its task. One that calls
 `give_up` ends given up.

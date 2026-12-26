@@ -20,6 +20,15 @@ def read_string(arguments: Mapping[str, Any], name: str) -> str | None:
     return value if isinstance(value, str) else None
 
 
+def read_strings(arguments: Mapping[str, Any], name: str) -> tuple[str, ...]:
+    """The strings of argument ``name``, or none when it isn't a list of strings."""
+    value = arguments.get(name)
+    if not isinstance(value, list | tuple):
+        return ()
+    words = tuple(word for word in value if isinstance(word, str))
+    return words if len(words) == len(value) else ()
+
+
 def read_object(arguments: Mapping[str, Any], name: str) -> Mapping[str, Any] | None:
     value = arguments.get(name)
     return value if isinstance(value, Mapping) else None

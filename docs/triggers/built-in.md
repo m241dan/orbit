@@ -23,7 +23,7 @@ it. A project changes the fields it sets of any of them (see
 | `logic-review` | `task_landed` | every one | a `logic-reviewer` task, from `lens-review.md` | guards `review-rounds`, `raised-finding` and `code-changed`, `tab = "review"` |
 | `security-review` | `task_landed` | every one | a `security-reviewer` task, from `lens-review.md` | guards `review-rounds`, `raised-finding` and `code-changed`, `tab = "review"` |
 | `performance-review` | `task_landed` | every one | a `performance-reviewer` task, from `lens-review.md` | guards `review-rounds`, `raised-finding` and `code-changed`, `tab = "review"` |
-| `prove` | `findings_reported` | `review = ["commit", "batch"]` | a `prover` task for one finding, from `prove-finding.md`, which names the finding, the commit, where a test or a rule's files go and `cannot_prove` | guard `checks-configured`, `tab = "review"` |
+| `prove` | `findings_reported` | `review = ["commit", "batch"]` | a `prover` task for one finding, from `prove-finding.md`, which names the finding, the commit, where a test or a rule's files go, `attach_proof` and `cannot_prove` | guard `checks-configured`, `tab = "review"` |
 | `merge-pass` | `reviews_finished` | `findings = "some"`, `review = ["commit", "batch", "set"]` | a `reviewer` task, from `merge-pass.md` | `tab = "review"`, `place = "next"` |
 | `super-merge-pass` | `reviews_finished` | `findings = "some"`, `review = "super"` | a `reviewer` task, from `merge-pass.md` | `tab = "super-review"`, `place = "end"` |
 | `super-review` | `commits` | `origin = ["manual", "planner"]` | a `style-reviewer`, `drift-reviewer` and `scaling-reviewer` task, from `super-review.md` | `every = 10`, guard `suggestions-pending`, manual as `Super review`, `tab = "super-review"` |

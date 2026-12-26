@@ -1,5 +1,64 @@
 [
   {
+    "description": "Attach your proof of a finding, by its id: kind, test or rule; files, the new files it adds, by their paths from the repository's root, a test's in the spec folder's bug-regression folder and a rule's in its lint folder, with the rule's flag. and accept. examples; command, its arguments, run from the repository's root; place, for a rule, the path it must flag; and a note for the merge pass. Orbit runs it at the reviewed commit and replies; your task is done once it's confirmed.",
+    "input_schema": {
+      "properties": {
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Command",
+          "type": "array"
+        },
+        "files": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Files",
+          "type": "array"
+        },
+        "finding": {
+          "title": "Finding",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "test",
+            "rule"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "note": {
+          "default": "",
+          "title": "Note",
+          "type": "string"
+        },
+        "place": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Place"
+        }
+      },
+      "required": [
+        "finding",
+        "kind",
+        "files",
+        "command"
+      ],
+      "title": "attach_proofArguments",
+      "type": "object"
+    },
+    "name": "attach_proof"
+  },
+  {
     "description": "Say you couldn't reproduce your finding, by its id, such as F2, with the reason. It ends your task, and the finding reaches the merge pass unproven.",
     "input_schema": {
       "properties": {

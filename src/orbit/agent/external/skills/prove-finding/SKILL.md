@@ -1,0 +1,68 @@
+---
+name: prove-finding
+description: Proving one review finding — a lint rule from a linter the project already has when one can catch the bug, else a test that fails on an assertion at the reviewed commit, the files of each in the spec folder, a command orbit runs at that commit, and what orbit checks before it confirms the proof with attach_proof. Use when reproducing a finding as a prover.
+---
+
+# Proving a finding
+
+A proof shows one finding's bug at the reviewed commit, with a lint rule or a failing test that
+orbit runs itself before it counts. One finding gets one rule or one test.
+
+## A rule first
+
+Ask first whether a linter the project already has can catch the bug: one it runs in its checks
+or configures in its files, such as Ruff or ESLint.
+
+- Switch on a rule the linter ships when one catches the bug, or write one when the linter
+  allows rules of the project's own.
+- Keep the rule's settings in the spec folder's `lint/` folder, such as `<spec>/lint/ruff.toml`,
+  never in the project's own linter settings.
+- Make its command ignore suppression comments, so a `noqa` or an `eslint-disable` can't hide the
+  bug: Ruff's needs `--ignore-noqa` and ESLint's `--no-inline-config`, and orbit refuses either
+  without it. A linter that can't ignore them gets a test instead.
+- Run over the project, the command skips the spec folder's examples, yet still checks a path
+  given to it: orbit runs it over the project, then with the flag example's path appended, then
+  with the accept example's.
+- Add two examples beside the settings: `flag.<ext>`, code the rule must flag, and
+  `accept.<ext>`, the same code written correctly, which it must pass.
+- Name the path the rule must flag at the reviewed commit as `place`.
+
+If the rule would flag more than ten other places, or flags correct code it can't be narrowed
+away from, write a test instead, and say why in the note.
+
+Use only linters the project already has. When a linter it lacks would catch the bug, suggest it
+in the note, and never add one.
+
+## Otherwise a test
+
+A bug in behaviour gets a test, in the project's test framework, in the spec folder's
+`bug-regression/` folder.
+
+1. Write the test so it passes on the buggy behaviour first: it asserts what the code does now,
+   which shows you reach the code the finding names.
+2. Then invert its assertion, so it asserts what the code should do and fails for the right
+   reason: on that assertion, not on an import, a fixture or a typo.
+3. Run the project's quick checks, such as its formatter, linter and type checker, on the test
+   before attaching it.
+
+## Attaching
+
+Call `attach_proof` with the finding's id, the kind, `test` or `rule`, the new files by their
+paths from the repository's root, the command as a list of its arguments, run from the root, the
+`place` for a rule, and a note for the merge pass. Orbit reads the files from your copy and runs
+the command in a fresh checkout of the reviewed commit holding only those files, after the
+project's setup, never in your copy: a change you made to a file the commit already has isn't
+there.
+
+Orbit refuses a proof, saying why, and you may fix it and attach it again, when:
+
+- a file isn't new, isn't in your copy, or isn't in the kind's folder, or the files are more
+  than 20 or 256 KB in all;
+- a test passes on any of its three runs, is killed, fails before any test body ran (an import,
+  collection or syntax error, or no tests found), or exits with a status other than its runner's
+  for failing tests, such as 1 for pytest, vitest, jest, npm and go, or 101 for cargo;
+- a rule's run over the project passes or doesn't name the `place`, its flag example passes, or
+  its accept example fails.
+
+Your task is done once orbit confirms a proof. If you can't reproduce the finding, call
+`cannot_prove` with its id and the reason.

@@ -1,0 +1,207 @@
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+
+from orbit.agent.application.check_slots import CheckSeat
+from orbit.agent.application.container_steps import RunEnv, StepImages
+from orbit.agent.application.keeper import Clock
+from orbit.agent.application.ports import (
+    Checkouts,
+    CoderTree,
+    Publish,
+    RunStep,
+    SessionStore,
+    StepRunner,
+    StoreFailed,
+)
+from orbit.agent.application.storage_halt import Halting
+from orbit.agent.application.verifier import convert_to_failure, first_failure, retry_kills
+from orbit.agent.domain.checks import setup_step
+from orbit.agent.domain.containers import MountMode
+from orbit.agent.domain.proofs import Proof, find_spec_folder
+from orbit.agent.domain.proving import (
+    TEST_RUNS,
+    ProofAttachment,
+    ProofRefused,
+    ProofVerdict,
+    check_proof_files,
+    check_rule_command,
+    check_rule_runs,
+    check_test_runs,
+    find_rule_examples,
+    read_proof_files,
+    word_setup_failure,
+)
+from orbit.agent.domain.step_images import StepImage, StepsRefused
+from orbit.agent.domain.storage_halt import FailedWrite
+from orbit.agent.domain.verification import StepOutcome, VerificationStep, trim_output
+
+PROOF_PREFIX = "proof-"
+
+RuleOutcomes = tuple[StepOutcome, StepOutcome, StepOutcome]
+
+
+@dataclass(frozen=True)
+class ProofSite:
+    """Each proof's runs hold one slot at ``seat`` from the project's setup to the last run,
+    running a step the system killed again; a confirmed proof is saved to ``store`` with
+    ``session_id``'s session and ``clock``'s time, a failed save halting the session at
+    ``halt``."""
+
+    tree: CoderTree
+    checkouts: Checkouts
+    run_step: StepRunner
+    publish: Publish
+    seat: CheckSeat
+    images: StepImages
+    store: SessionStore
+    halt: Halting
+    clock: Clock
+    session_id: Callable[[], str]
+
+
+@dataclass(frozen=True)
+class ConfirmedProof:
+    attachment: ProofAttachment
+    commit: str
+    files: Mapping[str, str]
+    output: str
+
+
+def name_proof_checkout(task_id: str) -> str:
+    return f"{PROOF_PREFIX}{task_id}"
+
+
+class ProofRuns:
+    """Proofs run only in a fresh checkout at the reviewed commit holding the proof's files, never
+    in the prover's copy, and the checkout is dropped however the runs end, cancellation
+    included."""
+
+    def __init__(self, site: ProofSite) -> None:
+        self._site = site
+
+    async def confirm(
+        self, task_id: str, commit: str, attachment: ProofAttachment, copy_root: str
+    ) -> ConfirmedProof | ProofRefused:
+        """Check ``attachment``'s files, read from the copy at ``copy_root``, against the files
+        tracked at ``commit``, run it there and judge its runs. Raises :class:`TreeFailed` when
+        git fails reading the copy or the commit."""
+        site = self._site
+        copy = await site.checkouts.read_changes(copy_root, commit)
+        tracked = await site.tree.tracked_files(commit)
+        spec = find_spec_folder(tracked)
+        refusal = check_proof_files(attachment, spec, tracked, copy.files) or (
+            None if attachment.kind == "test" else check_rule_command(attachment.command)
+        )
+        if refusal is not None:
+            return ProofRefused(refusal)
+        files = read_proof_files(attachment.files, copy.files)
+        verdict = await self._run(name_proof_checkout(task_id), commit, files, attachment)
+        if isinstance(verdict, ProofRefused):
+            return verdict
+        return ConfirmedProof(attachment, commit, files, verdict.output)
+
+    async def _run(
+        self, name: str, commit: str, files: Mapping[str, str], attachment: ProofAttachment
+    ) -> ProofVerdict:
+        command = attachment.command
+        if attachment.kind == "test":
+            ran = await self.run_test(name, commit, files, command)
+            return ran if isinstance(ran, ProofRefused) else check_test_runs(command, ran, commit)
+        examples = find_rule_examples(attachment.files)
+        rule = await self.run_rule(name, commit, files, command, examples)
+        return (
+            rule
+            if isinstance(rule, ProofRefused)
+            else check_rule_runs(attachment.place or "", *rule)
+        )
+
+    async def run_test(
+        self, name: str, commit: str, files: Mapping[str, str], command: tuple[str, ...]
+    ) -> tuple[StepOutcome, ...] | ProofRefused:
+        steps = tuple(
+            VerificationStep(f"Proof run {number} of {TEST_RUNS}", command)
+            for number in range(1, TEST_RUNS + 1)
+        )
+        return await self._run_in_checkout(name, commit, files, steps)
+
+    async def run_rule(
+        self,
+        name: str,
+        commit: str,
+        files: Mapping[str, str],
+        command: tuple[str, ...],
+        examples: tuple[str, str],
+    ) -> RuleOutcomes | ProofRefused:
+        flag, accept = examples
+        steps = (
+            VerificationStep("Rule over the project", command),
+            VerificationStep("Rule on its flag example", (*command, flag)),
+            VerificationStep("Rule on its accept example", (*command, accept)),
+        )
+        ran = await self._run_in_checkout(name, commit, files, steps)
+        if isinstance(ran, ProofRefused):
+            return ran
+        project, flagged, accepted = ran
+        return project, flagged, accepted
+
+    async def _run_in_checkout(
+        self,
+        name: str,
+        commit: str,
+        files: Mapping[str, str],
+        steps: tuple[VerificationStep, ...],
+    ) -> tuple[StepOutcome, ...] | ProofRefused:
+        images = self._site.images
+        image = images.choose_image()
+        if isinstance(image, StepsRefused):
+            return ProofRefused(image.message)
+        with images.hold_image(image):
+            async with images.make_checkout(image, commit, name) as root:
+                await self._site.checkouts.write_files(root, files)
+                return await self._run_steps(image, root, steps)
+
+    async def _run_steps(
+        self, image: StepImage, root: str, steps: tuple[VerificationStep, ...]
+    ) -> tuple[StepOutcome, ...] | ProofRefused:
+        env = self._site.images.make_run_env()
+        runner = self._make_runner(image, "overlay", env)
+        async with self._site.seat.hold():
+            setup = self._site.tree.setup
+            if setup is not None:
+                set_up = self._make_runner(image, "writable", env)
+                failure = await first_failure((setup_step(setup),), set_up, root)
+                if failure is not None:
+                    return ProofRefused(word_setup_failure(convert_to_failure(failure)[1]))
+            return tuple([await runner(step, root) for step in steps])
+
+    def _make_runner(self, image: StepImage, mode: MountMode, env: RunEnv) -> RunStep:
+        site = self._site
+        runner = site.images.make_runner(site.run_step, image, mode, env)
+        return retry_kills(runner, site.seat.alone, site.publish)
+
+    async def keep(self, review: str, finding: str, confirmed: ConfirmedProof) -> bool:
+        """Save ``confirmed``, the proof of ``finding`` in batch ``review``; returns whether it was
+        saved, halting the session when it wasn't; nothing is saved while it's halted."""
+        site = self._site
+        attachment = confirmed.attachment
+        proof = Proof(
+            session_id=site.session_id(),
+            review=review,
+            finding=finding,
+            commit=confirmed.commit,
+            kind=attachment.kind,
+            files=confirmed.files,
+            command=attachment.command,
+            place=attachment.place,
+            note=attachment.note,
+            output=trim_output(confirmed.output),
+            at=site.clock(),
+        )
+        if site.halt.halted:
+            return False
+        try:
+            await site.store.save_proof(proof)
+        except StoreFailed as error:
+            site.halt.fail(FailedWrite.PROOFS, error)
+            return False
+        return True

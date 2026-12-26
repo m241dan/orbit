@@ -13,6 +13,7 @@ class FailedWrite(StrEnum):
     RECORD_MOVES = "the record moves"
     MERGE_HOLDS = "the merge holds"
     FIRED_TIMES = "the schedules' last-fired times"
+    PROOFS = "the finding proofs"
 
 
 class StorageErrorKind(StrEnum):

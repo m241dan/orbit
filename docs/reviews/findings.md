@@ -54,8 +54,9 @@ state at once: `pending` for one a prover is proving, with that prover's task id
 the note `Past proofs_per_review (10): not proved.`, for a provable finding past the cap; and
 `not_applicable` for every other one, a finding of a lens that isn't provable, or of a kind that
 skips the prover. A `pending` finding becomes `unproven` when its prover can't prove it or ends
-any other way, its note saying why (see [Provers](provers.md#what-ends-a-prover)). Nothing makes a
-finding `proven` yet. A finding saved before proof states were
+any other way, its note saying why (see [Provers](provers.md#what-ends-a-prover)). It becomes `proven`
+when orbit confirms its prover's proof, its note saying what proved it (see
+[Provers](provers.md#attaching-a-proof)). A finding saved before proof states were
 kept (session format 48 and older) has none.
 
 ## When a review finishes

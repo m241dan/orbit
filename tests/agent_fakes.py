@@ -793,6 +793,7 @@ class FakeStore:
         self.holds_saved: list[tuple[AnyHold, ...]] = []
         self.holds_failure: str | None = None
         self.holds_load_failure: str | None = None
+        self.finding_proof_failure: str | None = None
         self.reports_kept: dict[int, NewReport] = {}
         self.last_report_id = 0
         self.habitat_kept: HabitatRecord | None = None
@@ -1096,6 +1097,8 @@ class FakeStore:
 
     async def save_proof(self, proof: Proof) -> int:
         await take_a_while()
+        if self.finding_proof_failure is not None:
+            raise StoreFailed(self.finding_proof_failure)
         proof_id = max(self.finding_proofs, default=0) + 1
         self.finding_proofs[proof_id] = proof
         return proof_id
@@ -1492,6 +1495,7 @@ def review_hooks_for(desk: AgentDesk, tasks: Tasks, **given: Any) -> ReviewHooks
         "pauses": Unpausable(),
         "triggers": triggers_for(desk, tasks),
         "ready": lambda role: True,
+        "proofs": None,
     }
     return ReviewHooks(**{**made, **given})
 

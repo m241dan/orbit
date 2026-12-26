@@ -71,6 +71,7 @@ from orbit.agent.application.ports import (
     UsageLedger,
     WriteContract,
 )
+from orbit.agent.application.proof_runs import ProofRuns, ProofSite
 from orbit.agent.application.record_moves import MoveHooks, RecordMoves
 from orbit.agent.application.reports import ReportCommand, Reports
 from orbit.agent.application.review_count import ReviewCount
@@ -379,7 +380,7 @@ class WorkspaceHost:
         self._detecting = Background("habitat detection", self._events.put)
         self._seats = self._conversation_seats()
         self._triggers = self._trigger_engine()
-        self._lane = self._review_lane()
+        self._lane = self._review_lane(parts)
         self._runners = self._lane_runners()
         self._lanes = self._session_lanes()
         self._coders = self._make_coder_seat()
@@ -1366,9 +1367,10 @@ class WorkspaceHost:
         hooks = TriggerHooks(lambda role: self._lanes.kick_for(role), self._run_check)
         return TriggerEngine(self._desk, self._tasks, hooks)
 
-    def _review_lane(self) -> ReviewLane | None:
+    def _review_lane(self, parts: HostParts) -> ReviewLane | None:
         desk = self._desk
-        if not desk.agents.review or desk.agents.tree is None:
+        tree = desk.agents.tree
+        if not desk.agents.review or tree is None:
             return None
         roles = desk.agents.roles
         if not find_lane_reviewers(roles) or review_lane(roles) == merging_lane(roles):
@@ -1387,14 +1389,34 @@ class WorkspaceHost:
             self._pauses,
             self._triggers,
             self._is_habitat_ready,
+            self._make_proof_runs(parts, tree),
         )
         lane = ReviewLane(desk, self._tasks, planner, hooks)
         desk.suggest = lane.suggest
         desk.report_finding = lane.report
         desk.cannot_prove = lane.cannot_prove
+        desk.attach_proof = lane.attach_proof
         desk.dismiss_finding = lane.dismiss
         desk.completion_refusal = lane.completion_refusal
         return lane
+
+    def _make_proof_runs(self, parts: HostParts, tree: CoderTree) -> ProofRuns | None:
+        made = parts.habitat_checkouts
+        if made is None:
+            return None
+        site = ProofSite(
+            tree,
+            made.checkouts,
+            self._verifier.verification.run_step,
+            self._events.put,
+            self._make_session_seat(),
+            self._images,
+            self._store,
+            self._halt,
+            parts.clock,
+            lambda: self._keeper.id,
+        )
+        return ProofRuns(site)
 
     def _lane_runners(self) -> tuple[LaneRunner, ...]:
         desk = self._desk

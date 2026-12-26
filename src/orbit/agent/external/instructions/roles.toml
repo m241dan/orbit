@@ -288,7 +288,7 @@ web = true
 
 [roles.prover]
 instructions = "prover.md"
-skills = ["code-style"]
+skills = ["code-style", "prove-finding"]
 timeout_minutes = 30
 verify = false
 lane = "review"
@@ -299,7 +299,7 @@ enabled = true
 runtime = "claude"
 
 [roles.prover.tools]
-orbit = ["get_task", "report_progress", "give_up", "cannot_prove"]
+orbit = ["get_task", "report_progress", "give_up", "attach_proof", "cannot_prove"]
 workspace = "shell"
 web = true
 

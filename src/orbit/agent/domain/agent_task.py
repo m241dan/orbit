@@ -5,7 +5,13 @@ from typing import Any, Literal, assert_never
 from orbit.agent.domain.habitat_proposals import ProposalLanded, ProposalLandedUnsaved
 from orbit.agent.domain.peer_mail import Pairing, word_pair_brief
 from orbit.agent.domain.tool_arguments import read_text
-from orbit.agent.domain.tools import CANNOT_PROVE, CHECK_MY_WORK, COMPLETE_TASK, PROPOSE_HABITAT
+from orbit.agent.domain.tools import (
+    ATTACH_PROOF,
+    CANNOT_PROVE,
+    CHECK_MY_WORK,
+    COMPLETE_TASK,
+    PROPOSE_HABITAT,
+)
 from orbit.agent.domain.verification import (
     VerificationStep,
     fix_prompt,
@@ -114,8 +120,9 @@ _FINISHING: dict[TaskEnd, str] = {
         " and replies. The task is done only once a proposal lands."
     ),
     "proof": (
-        "If you can't reproduce the finding, call cannot_prove with its id and the reason; that"
-        " ends your task."
+        "When your proof is ready, call attach_proof; orbit runs it at the reviewed commit and"
+        " replies, and the task is done once a proof is confirmed. If you can't reproduce the"
+        " finding, call cannot_prove with its id and the reason."
     ),
 }
 
@@ -138,7 +145,7 @@ def choose_task_end(tools: Collection[str]) -> TaskEnd:
     claims = COMPLETE_TASK in tools
     if PROPOSE_HABITAT in tools and not claims:
         return "proposal"
-    if CANNOT_PROVE in tools and not claims:
+    if (ATTACH_PROOF in tools or CANNOT_PROVE in tools) and not claims:
         return "proof"
     return "claim"
 
@@ -284,6 +291,22 @@ class AgentTask:
             return CallRefused(refusal)
         self.phase = "done"
         return CallAccepted(f"{reply} {STOP}")
+
+    def start_proof(self) -> str | None:
+        """Move to verifying while orbit confirms a proof, returning ``None``, unless the agent
+        can't attach one now; then why not."""
+        refusal = self.refuse_unproven()
+        if refusal is None:
+            self.phase = "verifying"
+        return refusal
+
+    def drop_proof(self) -> None:
+        if self.phase == "verifying":
+            self.phase = "working"
+
+    def confirm_proof(self, reply: str) -> str:
+        self.phase = "done"
+        return f"{reply} {STOP}"
 
     def drop_proposal(self) -> None:
         self.phase = "working"

@@ -20,8 +20,8 @@ What a role's agents may use is its `[roles.<name>.tools]` table:
   mustn't list. The coder has `needs_habitat` (see [Habitat needs](../habitats/needs.md)). Its
   `send_to_peer`, `check_peer` and `request_contract_change` are granted only to an agent whose
   task is a side of a working pair, or fixes one (see
-  [Paired tasks](../habitats/pairs.md#peer-mail)). The `prover` has `cannot_prove` (see
-  [Provers](../reviews/provers.md)). The planner has `propose_paired_task` and
+  [Paired tasks](../habitats/pairs.md#peer-mail)). The `prover` has `attach_proof` and `cannot_prove`
+  in place of `complete_task` (see [Provers](../reviews/provers.md)). The planner has `propose_paired_task` and
   `revise_contract` (see [Proposing a pair](../habitats/pairs.md#proposing-a-pair)).
   `fetch_page` comes with `web`: every role with web access is granted it, in place of its
   runtime's own page fetching (see [Fetching pages](../habitats/network.md#fetching-pages)); a

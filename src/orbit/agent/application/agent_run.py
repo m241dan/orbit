@@ -7,6 +7,7 @@ from orbit.agent.application.desk import AgentDesk, dispatch, refuse_arguments, 
 from orbit.agent.application.outcomes import Outcome, ended
 from orbit.agent.application.ports import (
     AgentLaunch,
+    AttachProof,
     ProposalTaken,
     Reply,
     Tool,
@@ -83,7 +84,11 @@ from orbit.agent.domain.habitat_waits import (
 )
 from orbit.agent.domain.merge_pass import read_dismissal, read_review_suggestion
 from orbit.agent.domain.mounts import find_contract_binds
-from orbit.agent.domain.proving import read_cannot_prove
+from orbit.agent.domain.proving import (
+    ProofAttachment,
+    read_cannot_prove,
+    read_proof_attachment,
+)
 from orbit.agent.domain.refusals import ArgumentsRefused, Refused
 from orbit.agent.domain.reviews import read_finding_report
 from orbit.agent.domain.roles import Role
@@ -101,6 +106,7 @@ from orbit.agent.domain.step_images import (
     find_environment,
 )
 from orbit.agent.domain.tools import (
+    ATTACH_PROOF,
     CANNOT_PROVE,
     CHECK_MY_WORK,
     COMPLETE_TASK,
@@ -146,7 +152,7 @@ from orbit.protocol import (
 from orbit.protocol.habitats import HABITAT_NOT_READY, word_work_refusal
 from orbit.tracing import AttributeKey, Span, SpanEventName, current_span
 
-Wake = Literal["gave_up", "proposed", "habitat", "unproven"]
+Wake = Literal["gave_up", "proposed", "habitat", "unproven", "proven"]
 
 
 @dataclass(frozen=True)
@@ -260,6 +266,7 @@ class AgentRun:
             REPORT_FINDING: self._report_finding,
             DISMISS_FINDING: self._dismiss_finding,
             CANNOT_PROVE: self._report_unproven,
+            ATTACH_PROOF: self._attach_proof,
             PROPOSE_HABITAT: self._propose_habitat,
             NEEDS_HABITAT: self._ask_habitat,
         }
@@ -726,6 +733,31 @@ class AgentRun:
                 return Reply(accepted)
             case unexpected:
                 assert_never(unexpected)
+
+    async def _attach_proof(self, arguments: dict[str, Any]) -> Reply:
+        attachment = read_proof_attachment(arguments)
+        if isinstance(attachment, ArgumentsRefused):
+            return refuse_arguments(attachment)
+        attach = self._desk.attach_proof
+        if attach is None:
+            return Reply(NO_PROOFS, is_error=True)
+        refusal = self._work.start_proof()
+        if refusal is not None:
+            return Reply(refusal, is_error=True)
+        reply = await self._confirm_proof(attach, attachment)
+        if reply.is_error:
+            self._work.drop_proof()
+            return reply
+        self._inbox.put_nowait("proven")
+        return Reply(self._work.confirm_proof(reply.text))
+
+    async def _confirm_proof(self, attach: AttachProof, attachment: ProofAttachment) -> Reply:
+        """Orbit's answer to ``attachment``; a cancelled call leaves the task working."""
+        try:
+            return await attach(self._task_id, attachment, self._place.root)
+        except BaseException:
+            self._work.drop_proof()
+            raise
 
     async def _give_up(self, arguments: dict[str, Any]) -> Reply:
         reason = read_give_up_reason(arguments)

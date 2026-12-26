@@ -1,0 +1,314 @@
+import asyncio
+from collections.abc import Mapping
+from datetime import UTC, datetime
+
+import pytest
+
+from orbit.agent.application.check_slots import BACKGROUND, CheckSeat, CheckSlots
+from orbit.agent.application.container_steps import ContainerSite, StepImages
+from orbit.agent.application.egress_refusals import RunAddresses
+from orbit.agent.application.ports import ContainerPlace, TreeFailed
+from orbit.agent.application.proof_runs import ConfirmedProof, ProofRuns, ProofSite
+from orbit.agent.application.run_site import RunSite
+from orbit.agent.domain.checks import Setup
+from orbit.agent.domain.proofs import Proof
+from orbit.agent.domain.proving import ProofAttachment, ProofRefused
+from orbit.agent.domain.storage_halt import FailedWrite
+from orbit.agent.domain.verification import (
+    StepFailed,
+    StepKilled,
+    StepOutcome,
+    StepPassed,
+    VerificationStep,
+)
+from orbit.protocol import Event, Notice
+from orbit.protocol.habitats import NOT_A_REPOSITORY, word_work_refusal
+from tests.agent_fakes import FakeHalt, FakeStore, FakeTree
+from tests.habitat_fakes import CHECKOUTS, FakeCheckouts
+from tests.habitat_path import LOCAL_MIRROR, prove_habitat
+from tests.local_runtime import LocalRuntime
+from tests.waiting import eventually
+
+COMMIT = "c0ffee1234567890"
+COPY = f"{CHECKOUTS}/ws/review-copy-1"
+FRESH = f"{CHECKOUTS}/ws/proof-7"
+TEST_FILE = "spec/bug-regression/test_parse.py"
+PYTEST = ("uv", "run", "pytest", TEST_FILE)
+ASSERTED = StepFailed("E   assert 2 == 3\n1 failed", 1)
+AT = datetime(2026, 12, 26, 9, tzinfo=UTC)
+
+TEST = ProofAttachment("F2", "test", (TEST_FILE,), PYTEST, None, "The empty line.")
+RULE_FILES = ("spec/lint/ruff.toml", "spec/lint/flag.py", "spec/lint/accept.py")
+RULE_COMMAND = ("ruff", "check", "--ignore-noqa")
+RULE = ProofAttachment("F3", "rule", RULE_FILES, RULE_COMMAND, "src/app.py")
+
+
+class ScriptedSteps:
+    """A step runner coming out as :attr:`outcomes` says, in turn, failing on an assertion once
+    they run out, noting each run; while :attr:`gate` is set, each run waits for it first."""
+
+    def __init__(self, *outcomes: StepOutcome) -> None:
+        self.outcomes = list(outcomes)
+        self.runs: list[tuple[VerificationStep, str]] = []
+        self.gate: asyncio.Event | None = None
+
+    async def __call__(
+        self, step: VerificationStep, root: str, place: ContainerPlace
+    ) -> StepOutcome:
+        self.runs.append((step, root))
+        if self.gate is not None:
+            await self.gate.wait()
+        return self.outcomes.pop(0) if self.outcomes else ASSERTED
+
+    @property
+    def commands(self) -> list[tuple[str, ...]]:
+        return [step.command for step, _ in self.runs]
+
+
+def images_making(checkouts: FakeCheckouts) -> StepImages:
+    record = prove_habitat("ws", None, ("Dockerfile",))
+    run = RunSite(LocalRuntime(), addresses=RunAddresses())
+    return StepImages(ContainerSite(run, "ws", LOCAL_MIRROR, lambda: record, checkouts))
+
+
+class Proving:
+    """Proof runs of a workspace ``ws`` whose prover's copy at :data:`COPY` changed the files
+    :attr:`copy` holds, at a reviewed commit tracking :data:`COMMIT`'s ``src/app.py``."""
+
+    def __init__(self, steps: ScriptedSteps, images: StepImages | None = None) -> None:
+        self.steps = steps
+        self.checkouts = FakeCheckouts()
+        self.tree = FakeTree()
+        self.tree.tracked[COMMIT] = ["src/app.py"]
+        self.store = FakeStore(workspace_id="ws")
+        self.halt = FakeHalt()
+        self.slots = CheckSlots(1)
+        self.events: list[Event] = []
+        self.checkouts.copy_changes[COPY] = {
+            TEST_FILE: "def test_parse():\n    assert parse('') == 3\n",
+            "src/app.py": "def parse(text): return 3\n",
+            **dict.fromkeys(RULE_FILES, "x = []\n"),
+        }
+        site = ProofSite(
+            self.tree,
+            self.checkouts,
+            steps,
+            self.publish,
+            CheckSeat(lambda: self.slots, "ws", lambda: BACKGROUND),
+            images or images_making(self.checkouts),
+            self.store,
+            self.halt,
+            lambda: AT,
+            lambda: "session-1",
+        )
+        self.runs = ProofRuns(site)
+
+    async def publish(self, event: Event) -> None:
+        self.events.append(event)
+
+    async def confirm(self, attachment: ProofAttachment = TEST) -> ConfirmedProof | ProofRefused:
+        return await self.runs.confirm("7", COMMIT, attachment, COPY)
+
+
+async def test_a_confirmed_test_runs_three_times_in_a_fresh_checkout_holding_only_its_files() -> (
+    None
+):
+    proving = Proving(ScriptedSteps())
+    confirmed = await proving.confirm()
+    assert confirmed == ConfirmedProof(
+        TEST,
+        COMMIT,
+        {TEST_FILE: "def test_parse():\n    assert parse('') == 3\n"},
+        ASSERTED.output,
+    )
+    assert proving.checkouts.made == [(FRESH, COMMIT)]
+    assert proving.checkouts.written == [
+        (FRESH, {TEST_FILE: "def test_parse():\n    assert parse('') == 3\n"})
+    ]
+    assert proving.steps.commands == [PYTEST] * 3
+    assert {root for _, root in proving.steps.runs} == {FRESH}
+    assert proving.checkouts.dropped == [FRESH]
+
+
+async def test_a_test_that_passes_is_refused_and_its_checkout_dropped() -> None:
+    proving = Proving(ScriptedSteps(StepPassed("1 passed"), StepPassed("1 passed")))
+    assert await proving.confirm() == ProofRefused("The test passed on run 1 of 3: it's flaky.")
+    assert proving.checkouts.dropped == [FRESH]
+
+
+async def test_the_projects_setup_runs_before_the_test_in_the_checkout() -> None:
+    proving = Proving(ScriptedSteps(StepPassed("installed")))
+    proving.tree.setup = Setup(command=("npm", "ci"))
+    assert isinstance(await proving.confirm(), ConfirmedProof)
+    assert proving.steps.commands == [("npm", "ci"), *[PYTEST] * 3]
+
+
+async def test_a_failing_setup_refuses_the_proof_with_its_output_and_drops_the_checkout() -> None:
+    proving = Proving(ScriptedSteps(StepFailed("npm ERR! missing lockfile", 1)))
+    proving.tree.setup = Setup(command=("npm", "ci"))
+    assert await proving.confirm() == ProofRefused(
+        "The project's setup failed, so your proof couldn't run:\n\nnpm ERR! missing lockfile"
+    )
+    assert proving.steps.commands == [("npm", "ci")]
+    assert proving.checkouts.dropped == [FRESH]
+
+
+async def test_a_step_the_system_killed_runs_again() -> None:
+    proving = Proving(ScriptedSteps(StepKilled("Killed")))
+    assert isinstance(await proving.confirm(), ConfirmedProof)
+    assert proving.steps.commands == [PYTEST] * 4
+    assert any(isinstance(event, Notice) for event in proving.events)
+
+
+async def test_the_runs_hold_one_check_slot_from_setup_to_the_last_run() -> None:
+    steps = ScriptedSteps()
+    steps.gate = asyncio.Event()
+    proving = Proving(steps)
+    confirming = asyncio.create_task(proving.confirm())
+    await eventually(lambda: len(steps.runs) == 1)
+    assert proving.slots.taken == 1
+    steps.gate.set()
+    await confirming
+    assert proving.slots.taken == 0
+
+
+async def test_a_proof_waits_for_a_check_slot() -> None:
+    proving = Proving(ScriptedSteps())
+    other = CheckSeat(lambda: proving.slots, "other", lambda: BACKGROUND)
+    async with other.hold():
+        confirming = asyncio.create_task(proving.confirm())
+        await eventually(lambda: proving.slots.waiting == 1)
+        assert proving.steps.runs == []
+    assert isinstance(await confirming, ConfirmedProof)
+
+
+async def test_a_cancelled_confirmation_drops_its_checkout() -> None:
+    steps = ScriptedSteps()
+    steps.gate = asyncio.Event()
+    proving = Proving(steps)
+    confirming = asyncio.create_task(proving.confirm())
+    await eventually(lambda: len(steps.runs) == 1)
+    confirming.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await confirming
+    assert proving.checkouts.dropped == [FRESH]
+    assert proving.slots.taken == 0
+
+
+async def test_a_rule_runs_over_the_project_then_on_its_flag_and_accept_examples() -> None:
+    flagged = StepFailed("src/app.py:1:1: B006", 1)
+    steps = ScriptedSteps(flagged, StepFailed("spec/lint/flag.py:1:1: B006", 1), StepPassed("ok"))
+    proving = Proving(steps)
+    confirmed = await proving.confirm(RULE)
+    assert isinstance(confirmed, ConfirmedProof)
+    assert confirmed.output == flagged.output
+    assert set(confirmed.files) == set(RULE_FILES)
+    assert steps.commands == [
+        RULE_COMMAND,
+        (*RULE_COMMAND, "spec/lint/flag.py"),
+        (*RULE_COMMAND, "spec/lint/accept.py"),
+    ]
+    assert proving.checkouts.dropped == [FRESH]
+
+
+async def test_a_rule_whose_accept_example_fails_is_refused() -> None:
+    flagged = StepFailed("src/app.py:1:1: B006", 1)
+    proving = Proving(ScriptedSteps(flagged, flagged, flagged))
+    assert await proving.confirm(RULE) == ProofRefused(
+        "The rule flagged its accept example, which it must pass."
+    )
+
+
+async def test_a_rule_run_with_a_failing_setup_is_refused() -> None:
+    proving = Proving(ScriptedSteps(StepFailed("no lockfile", 1)))
+    proving.tree.setup = Setup(command=("npm", "ci"))
+    refused = await proving.confirm(RULE)
+    assert isinstance(refused, ProofRefused)
+    assert refused.reason.startswith("The project's setup failed")
+
+
+async def test_a_ruff_rule_without_ignore_noqa_is_refused_before_anything_runs() -> None:
+    proving = Proving(ScriptedSteps())
+    refused = await proving.confirm(
+        ProofAttachment("F3", "rule", RULE_FILES, ("ruff", "check"), "src/app.py")
+    )
+    assert refused == ProofRefused(
+        "Your rule's command runs Ruff, so it must ignore suppression comments: add --ignore-noqa."
+    )
+    assert proving.checkouts.made == []
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        ("spec/bug-regression/test_absent.py",),
+        ("src/app.py",),
+    ],
+)
+async def test_files_that_cant_be_the_proof_are_refused_before_anything_runs(
+    files: tuple[str, ...],
+) -> None:
+    proving = Proving(ScriptedSteps())
+    refused = await proving.confirm(ProofAttachment("F2", "test", files, PYTEST))
+    assert isinstance(refused, ProofRefused)
+    assert proving.checkouts.made == []
+    assert proving.steps.runs == []
+
+
+async def test_a_file_tracked_at_the_reviewed_commit_is_refused() -> None:
+    proving = Proving(ScriptedSteps())
+    proving.tree.tracked[COMMIT] = ["src/app.py", "spec/orbit.toml", TEST_FILE]
+    assert await proving.confirm() == ProofRefused(
+        f"{TEST_FILE} is already in the repository at the reviewed commit; a proof adds new files."
+    )
+
+
+async def test_a_workspace_whose_steps_are_refused_refuses_the_proof() -> None:
+    proving = Proving(ScriptedSteps(), StepImages())
+    assert await proving.confirm() == ProofRefused(word_work_refusal(NOT_A_REPOSITORY))
+    assert proving.checkouts.made == []
+
+
+async def test_git_failing_to_read_the_copy_raises() -> None:
+    proving = Proving(ScriptedSteps())
+    proving.checkouts.read_failure = "fatal: bad object"
+    with pytest.raises(TreeFailed, match="bad object"):
+        await proving.confirm()
+
+
+def confirmed_test(files: Mapping[str, str] | None = None) -> ConfirmedProof:
+    return ConfirmedProof(TEST, COMMIT, files or {TEST_FILE: "assert False\n"}, "1 failed")
+
+
+async def test_keeping_a_proof_saves_it_with_its_session_review_and_finding() -> None:
+    proving = Proving(ScriptedSteps())
+    assert await proving.runs.keep("batch-3", "F2", confirmed_test())
+    assert list(proving.store.finding_proofs.values()) == [
+        Proof(
+            session_id="session-1",
+            review="batch-3",
+            finding="F2",
+            commit=COMMIT,
+            kind="test",
+            files={TEST_FILE: "assert False\n"},
+            command=PYTEST,
+            place=None,
+            note="The empty line.",
+            output="1 failed",
+            at=AT,
+        )
+    ]
+
+
+async def test_a_proof_that_cant_be_saved_halts_the_session() -> None:
+    proving = Proving(ScriptedSteps())
+    proving.store.finding_proof_failure = "disk full"
+    assert not await proving.runs.keep("batch-3", "F2", confirmed_test())
+    assert proving.halt.failures == [(FailedWrite.PROOFS, "disk full")]
+
+
+async def test_nothing_is_saved_while_the_session_is_halted() -> None:
+    proving = Proving(ScriptedSteps())
+    proving.halt.failures.append((FailedWrite.EVENT_LOG, "disk full"))
+    assert not await proving.runs.keep("batch-3", "F2", confirmed_test())
+    assert proving.store.finding_proofs == {}

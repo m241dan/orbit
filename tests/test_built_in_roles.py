@@ -264,14 +264,14 @@ BUILT_IN_FIELDS["habitat-builder"] = BUILT_IN_FIELDS["coder"] | {
 
 BUILT_IN_FIELDS["prover"] = BUILT_IN_FIELDS["reviewer"] | {
     "tools": {
-        "orbit": ("get_task", "report_progress", "give_up", "cannot_prove"),
+        "orbit": ("get_task", "report_progress", "give_up", "attach_proof", "cannot_prove"),
         "workspace": "shell",
         "web": True,
         "mcp": (),
     },
     "timeout_minutes": 30,
     "workspace": "copy",
-    "skills": ("code-style",),
+    "skills": ("code-style", "prove-finding"),
 }
 
 

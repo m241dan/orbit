@@ -20,6 +20,7 @@ from orbit.agent.application.lanes import SessionGate
 from orbit.agent.application.merge_holds import MergeHolds
 from orbit.agent.application.outcomes import Outcome, UserStop, run_task_to_end
 from orbit.agent.application.ports import CoderTree, Reply, TreeFailed
+from orbit.agent.application.proof_runs import ConfirmedProof, ProofRuns
 from orbit.agent.application.review_trace import Queued, ReviewTally, ReviewTracing
 from orbit.agent.application.role_workspace import enter_review_place
 from orbit.agent.application.tasks import Changed, Tasks
@@ -30,6 +31,7 @@ from orbit.agent.application.triggers import (
     TriggerEngine,
     note_triggers,
 )
+from orbit.agent.domain.agent_task import NO_PROOFS
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.catalog import BUILT_IN_LABELS
 from orbit.agent.domain.endings import REVIEW_STOPPED_BY_YOU
@@ -69,11 +71,15 @@ from orbit.agent.domain.merge_pass import (
 )
 from orbit.agent.domain.proofs import find_spec_folder
 from orbit.agent.domain.proving import (
+    NOT_PROVING,
     NOT_THE_PROVER,
+    PROOF_UNSAVED,
     CannotProve,
     FinishProving,
     MergeReview,
+    ProofAttachment,
     ProofChoice,
+    ProofRefused,
     QueueProvers,
     add_prover,
     build_finding_values,
@@ -82,8 +88,11 @@ from orbit.agent.domain.proving import (
     choose_review_step,
     finish_proving,
     is_review_due,
+    mark_proven,
     mark_unproven,
     start_proving,
+    word_proof_confirmed,
+    word_proof_note,
 )
 from orbit.agent.domain.reviews import (
     NOT_BOOKED_FOR_FINDINGS,
@@ -240,6 +249,7 @@ class ReviewHooks:
     pauses: RuntimePauses
     triggers: TriggerEngine
     ready: Callable[[str], bool]
+    proofs: ProofRuns | None
 
 
 class ReviewLane:
@@ -726,14 +736,63 @@ class ReviewLane:
     async def cannot_prove(self, task_id: str, unproven: CannotProve) -> Reply:
         """Record that prover task ``task_id`` can't prove its finding, refused unless it's the
         prover booked for that finding and the finding still waits for it."""
-        batch = self._find_booking(task_id).batch
-        group = None if batch is None else self._group_by_batch.get(batch)
-        if batch is None or group is None or not can_say_unproven(group, task_id, unproven.finding):
+        batch = self._find_proving_batch(task_id, unproven.finding)
+        if batch is None:
             return Reply(NOT_THE_PROVER, is_error=True)
+        group = self._group_by_batch[batch]
         self._group_by_batch[batch] = mark_unproven(group, unproven.finding, unproven.reason)
         await self._show_findings((self._group_by_batch[batch],))
         await self._hooks.changed()
         return Reply(f"Recorded: {unproven.finding} is unproven.")
+
+    async def attach_proof(
+        self, task_id: str, attachment: ProofAttachment, copy_root: str
+    ) -> Reply:
+        """Confirm prover task ``task_id``'s proof, read from its copy at ``copy_root``, refused
+        unless it's the prover booked for the finding and the finding still waits for it; a
+        confirmed proof is saved and its finding proven."""
+        proofs = self._hooks.proofs
+        if proofs is None:
+            return Reply(NO_PROOFS, is_error=True)
+        batch = self._find_proving_batch(task_id, attachment.finding)
+        if batch is None:
+            return Reply(NOT_PROVING, is_error=True)
+        commit = self._group_by_batch[batch].job.commits[-1]
+        try:
+            confirmed = await proofs.confirm(task_id, commit, attachment, copy_root)
+        except TreeFailed as error:
+            return Reply(f"Git failed reading your proof: {error}", is_error=True)
+        if isinstance(confirmed, ProofRefused):
+            return Reply(confirmed.reason, is_error=True)
+        return await self._keep_proof(task_id, batch, proofs, confirmed)
+
+    async def _keep_proof(
+        self, task_id: str, batch: str, proofs: ProofRuns, confirmed: ConfirmedProof
+    ) -> Reply:
+        finding = confirmed.attachment.finding
+        if self._find_proving_batch(task_id, finding) != batch:
+            return Reply(NOT_PROVING, is_error=True)
+        if not await proofs.keep(batch, finding, confirmed):
+            return Reply(PROOF_UNSAVED, is_error=True)
+        note = word_proof_note(confirmed.attachment, confirmed.output)
+        await self._show_findings(self._prove_finding(batch, task_id, finding, note))
+        await self._hooks.changed()
+        return Reply(word_proof_confirmed(finding))
+
+    def _prove_finding(
+        self, batch: str, task_id: str, finding: str, note: str
+    ) -> list[ReviewGroup]:
+        """Prove ``finding`` of ``batch``, if it's still there; returns its review, if it is."""
+        self._group_by_batch = {
+            each: mark_proven(group, task_id, finding, note) if each == batch else group
+            for each, group in self._group_by_batch.items()
+        }
+        return [group for each, group in self._group_by_batch.items() if each == batch]
+
+    def _find_proving_batch(self, task_id: str, finding: str) -> str | None:
+        batch = self._find_booking(task_id).batch
+        group = None if batch is None else self._group_by_batch.get(batch)
+        return batch if can_say_unproven(group, task_id, finding) else None
 
     def _reviewing_in(self, task_id: str) -> str | None:
         batch = self._find_booking(task_id).batch

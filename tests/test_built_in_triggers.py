@@ -378,7 +378,7 @@ def test_the_prove_template_uses_only_the_variables_findings_reported_gives() ->
     assert set(template_variables(template("prove"))) <= set(EVENTS[FINDINGS_REPORTED].variables)
 
 
-def test_the_prove_template_names_the_finding_the_commit_the_spec_folders_and_cannot_prove() -> (
+def test_the_prove_template_names_the_finding_the_spec_folders_attach_proof_and_cannot_prove() -> (
     None
 ):
     finding = Finding(
@@ -399,8 +399,12 @@ def test_the_prove_template_names_the_finding_the_commit_the_spec_folders_and_ca
             "parse('') raises.",
             "Reproduce it at that commit. A rule goes first: if a linter the project already has"
             " can catch\nthe bug, put the rule's files in spec/lint/, with one example it must"
-            " flag and one it must\naccept. Otherwise, write a test that fails on an assertion, in"
-            " spec/bug-regression/.",
+            " flag, named flag.<ext>,\nand one it must accept, named accept.<ext>. Otherwise,"
+            " write a test that fails on an assertion,\nin spec/bug-regression/.",
+            "When your proof is ready, call attach_proof with F2, its kind, its files, its command"
+            " and,\nfor a rule, the place it must flag. Orbit runs it at 0123456 in a fresh"
+            " checkout holding only its\nfiles, and replies; your task is done once it confirms"
+            " the proof.",
             "If you can't reproduce it, call cannot_prove with F2 and the reason.",
         ]
     )

@@ -256,6 +256,9 @@ def test_a_proposer_crashing_ends_the_task_as_any_crash_does() -> None:
         (("get_task", "cannot_prove"), "proof"),
         (("get_task", "complete_task", "cannot_prove"), "claim"),
         (("get_task", "propose_habitat", "cannot_prove"), "proposal"),
+        (("get_task", "attach_proof"), "proof"),
+        (("get_task", "attach_proof", "cannot_prove"), "proof"),
+        (("get_task", "complete_task", "attach_proof"), "claim"),
     ],
 )
 def test_an_agent_ends_its_task_by_proposing_only_when_thats_its_one_way(
@@ -270,12 +273,51 @@ def prover() -> AgentTask:
     return agent_task
 
 
-def test_the_brief_of_a_prover_ends_with_how_to_say_it_cant_prove_the_finding() -> None:
+def test_the_brief_of_a_prover_ends_with_how_to_attach_a_proof_or_say_it_cant_prove_it() -> None:
     brief = AgentTask(TaskSpec(prompt="Prove F2."), Limits(), TaskFinish("proof")).get_task()
     assert brief == (
-        "Prove F2.\n\nIf you can't reproduce the finding, call cannot_prove with its id and the"
-        " reason; that ends your task. If you can't do the task, call give_up with the reason."
+        "Prove F2.\n\nWhen your proof is ready, call attach_proof; orbit runs it at the reviewed"
+        " commit and replies, and the task is done once a proof is confirmed. If you can't"
+        " reproduce the finding, call cannot_prove with its id and the reason. If you can't do"
+        " the task, call give_up with the reason."
     )
+
+
+def test_attaching_a_proof_while_working_verifies_while_orbit_confirms_it() -> None:
+    agent_task = prover()
+    assert agent_task.start_proof() is None
+    assert agent_task.phase == "verifying"
+    assert agent_task.start_proof() == REFUSALS["verifying"]
+
+
+def test_a_proof_orbit_confirms_finishes_the_task_and_ends_the_turn() -> None:
+    agent_task = prover()
+    agent_task.start_proof()
+    assert agent_task.confirm_proof("Orbit confirmed your proof: F2 is proven.") == (
+        "Orbit confirmed your proof: F2 is proven. " + STOP
+    )
+    assert agent_task.phase == "done"
+
+
+def test_a_proof_orbit_refuses_leaves_the_prover_working() -> None:
+    agent_task = prover()
+    agent_task.start_proof()
+    agent_task.drop_proof()
+    assert agent_task.phase == "working"
+
+
+def test_dropping_a_proof_after_the_task_finished_leaves_it_finished() -> None:
+    agent_task = prover()
+    agent_task.give_up("No way in.")
+    agent_task.drop_proof()
+    assert agent_task.phase == "gave_up"
+
+
+@pytest.mark.parametrize("phase", ["assigned", "done", "gave_up", "crashed"])
+def test_attaching_a_proof_outside_work_is_refused_by_phase(phase: Phase) -> None:
+    agent_task = in_phase(phase)
+    assert agent_task.start_proof() == REFUSALS[phase]
+    assert agent_task.phase == phase
 
 
 @pytest.mark.parametrize("reason", ["finished", "killed"])

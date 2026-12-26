@@ -1,13 +1,15 @@
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
+from contextlib import suppress
 from dataclasses import replace
 from typing import Any
 
 import pytest
 
-from orbit.agent.application.ports import Reply, TreeFailed
+from orbit.agent.application.habitat_builder import HabitatCheckouts
+from orbit.agent.application.ports import ContainerPlace, Reply, TreeFailed
 from orbit.agent.application.workspace_host import WorkspaceHost
-from orbit.agent.domain.proving import CannotProve
+from orbit.agent.domain.proving import CannotProve, ProofAttachment
 from orbit.agent.domain.reviews import (
     BatchSnapshot,
     CommitReview,
@@ -20,9 +22,17 @@ from orbit.agent.domain.reviews import (
     Severity,
 )
 from orbit.agent.domain.tools import (
+    ATTACH_PROOF,
     CANNOT_PROVE,
 )
 from orbit.agent.domain.triggers import Trigger
+from orbit.agent.domain.verification import (
+    StepFailed,
+    StepKilled,
+    StepOutcome,
+    StepPassed,
+    VerificationStep,
+)
 from orbit.execution import ignore_change
 from orbit.protocol import (
     CODER,
@@ -43,6 +53,7 @@ from orbit.protocol import (
 from tests.agent_fakes import (
     LINT,
     ROLES,
+    START,
     TRIGGERS,
     Call,
     FakeStore,
@@ -56,6 +67,7 @@ from tests.agent_fakes import (
     build_lens,
     checking,
     claims_done,
+    halt_of,
     lane_of,
     read_reviews,
     send,
@@ -63,6 +75,8 @@ from tests.agent_fakes import (
     settle,
     start,
 )
+from tests.habitat_fakes import FakeCheckouts
+from tests.habitat_path import LOCAL_HABITATS, LOCAL_MIRROR
 from tests.loop_quiet import quiet_within
 from tests.merge_hold_helpers import LandingTree, SetSteps
 from tests.session_builders import last_of, opened, saved, store_with
@@ -672,3 +686,420 @@ async def test_a_review_restored_merging_after_its_provers_queues_the_merge_pass
     assert notes(group.findings) == [("F1", "unproven", "The case can't happen.", "3")]
     assert (group.stage, group.merges) == ("merging", ("4",))
     assert launcher.launches == []
+
+
+TEST_FILE = "spec/bug-regression/test_parse.py"
+TEST_TEXT = "def test_parse():\n    assert parse('') == 3\n"
+PYTEST = ("uv", "run", "pytest", TEST_FILE)
+ASSERTED = StepFailed("E   assert 2 == 3\n1 failed", 1)
+
+
+class ProofSteps(SetSteps):
+    """Steps as :class:`SetSteps` runs them, but for a proof's runs, which come out as
+    :attr:`proof_outcomes` says, in turn, failing on an assertion once they run out, each noted
+    with the root it ran in; while :attr:`gate` is set, each proof run waits for it first."""
+
+    def __init__(self, *outcomes: StepOutcome) -> None:
+        super().__init__()
+        self.proof_outcomes = list(outcomes)
+        self.proof_runs: list[tuple[tuple[str, ...], str]] = []
+        self.gate: asyncio.Event | None = None
+
+    async def __call__(
+        self, step: VerificationStep, root: str, place: ContainerPlace
+    ) -> StepOutcome:
+        if not step.name.startswith("Proof run"):
+            return await super().__call__(step, root, place)
+        self.proof_runs.append((step.command, root))
+        if self.gate is not None:
+            await self.gate.wait()
+        return self.proof_outcomes.pop(0) if self.proof_outcomes else ASSERTED
+
+
+class ProverCopy:
+    """The fake checkouts of a session whose prover's copy holds :attr:`changes` once the prover
+    plays."""
+
+    def __init__(self) -> None:
+        self.checkouts = FakeCheckouts()
+        self.changes: dict[str, str | None] = {TEST_FILE: TEST_TEXT, "src/app.py": "changed\n"}
+        self.root = ""
+
+    def fill(self) -> str:
+        self.root = next(path for path, _ in reversed(self.checkouts.made) if "proof" not in path)
+        self.checkouts.copy_changes[self.root] = dict(self.changes)
+        return self.root
+
+
+class TrackingTree(LandingTree):
+    """A landing tree tracking ``listed`` and a Dockerfile at every commit."""
+
+    def __init__(self, listed: Sequence[str]) -> None:
+        super().__init__()
+        self.listed = [*listed, "Dockerfile"]
+
+    async def tracked_files(self, commit: str) -> list[str]:
+        return self.listed
+
+
+def attach_test(files: Sequence[str] = (TEST_FILE,), finding: str = "F1") -> dict[str, Any]:
+    return {"finding": finding, "kind": "test", "files": list(files), "command": list(PYTEST)}
+
+
+def attaches(copy: ProverCopy, replies: list[Reply], *calls: dict[str, Any]) -> Play:
+    async def prove(call: Call) -> TurnEndReason:
+        copy.fill()
+        for arguments in calls:
+            replies.append(await call(ATTACH_PROOF, **arguments))
+        return "completed"
+
+    return prove
+
+
+def proof_session(
+    prover: Play, steps: ProofSteps, copy: ProverCopy, store: FakeStore, **options: Any
+) -> tuple[WorkspaceHost, list[tuple[Finding, ...]]]:
+    seen: list[tuple[Finding, ...]] = []
+    session, _ = proving_session(
+        finding_one(prover),
+        merges_seeing(store, seen),
+        store=store,
+        verification=checking((LINT,), steps),
+        habitat_checkouts=HabitatCheckouts(copy.checkouts, LOCAL_MIRROR),
+        **options,
+    )
+    return session, seen
+
+
+async def test_a_confirmed_test_proof_is_stored_the_finding_proven_and_the_prover_done() -> None:
+    replies: list[Reply] = []
+    steps, copy, store = ProofSteps(), ProverCopy(), FakeStore()
+    session, seen = proof_session(attaches(copy, replies, attach_test()), steps, copy, store)
+    events = await run_through(session)
+
+    assert replies == [Reply("Orbit confirmed your proof: F1 is proven. End your turn now.")]
+    assert shown(board(events))[3:] == [
+        (PROVER, "prove", "completed"),
+        (REVIEWER, "merge", "completed"),
+    ]
+    [proof] = store.finding_proofs.values()
+    assert (proof.session_id, proof.review, proof.finding) == ("session-1", "batch-1", "F1")
+    assert proof.kind == "test"
+    assert proof.at > START
+    assert proof.files == {TEST_FILE: TEST_TEXT}
+    assert (proof.command, proof.output) == (PYTEST, ASSERTED.output)
+    [(finding_id, state, note, _)] = notes(seen[0])
+    assert (finding_id, state) == ("F1", "proven")
+    assert note == (f"Proved by a test: uv run pytest {TEST_FILE}.\n\nE   assert 2 == 3\n1 failed")
+
+
+async def test_a_proof_runs_in_a_fresh_checkout_holding_only_its_files_dropped_after() -> None:
+    replies: list[Reply] = []
+    steps, copy, store = ProofSteps(), ProverCopy(), FakeStore()
+    session, _ = proof_session(attaches(copy, replies, attach_test()), steps, copy, store)
+    await run_through(session)
+
+    fresh = next(path for path, _ in copy.checkouts.made if path.endswith("/proof-4"))
+    assert {root for _, root in steps.proof_runs} == {fresh}
+    assert fresh != copy.root
+    assert (fresh, {TEST_FILE: TEST_TEXT}) in copy.checkouts.written
+    assert not any("src/app.py" in files for _, files in copy.checkouts.written)
+    assert fresh in copy.checkouts.dropped
+
+
+def attaches_then_checks(
+    copy: ProverCopy, hosts: list[WorkspaceHost], heard: list[tuple[Reply, str | None]]
+) -> Play:
+    """A prover attaching its proof, noting each reply with its finding's proof state then, until
+    orbit confirms it or it has tried three times."""
+
+    async def prove(call: Call) -> TurnEndReason:
+        copy.fill()
+        for _ in range(3):
+            reply = await call(ATTACH_PROOF, **attach_test())
+            [finding] = board_of(hosts[0]).get("2").findings
+            heard.append((reply, finding.proof))
+            if not reply.is_error:
+                break
+        return "completed"
+
+    return prove
+
+
+async def test_a_refused_proof_leaves_the_finding_pending_and_the_prover_may_attach_again() -> None:
+    hosts: list[WorkspaceHost] = []
+    heard: list[tuple[Reply, str | None]] = []
+    passed = StepPassed("1 passed")
+    steps, copy, store = ProofSteps(passed, passed, passed), ProverCopy(), FakeStore()
+    session, _ = proof_session(attaches_then_checks(copy, hosts, heard), steps, copy, store)
+    hosts.append(session)
+    await run_through(session)
+
+    assert [reply.text.split(",")[0] for reply, _ in heard] == [
+        "The test passed at c1",
+        "Orbit confirmed your proof: F1 is proven. End your turn now.",
+    ]
+    assert [proof for _, proof in heard] == ["pending", "proven"]
+    assert len(store.finding_proofs) == 1
+
+
+def proves_with(copy: ProverCopy, replies: list[Reply], arguments: dict[str, Any]) -> Play:
+    """A prover attaching one proof, then saying it can't prove its finding."""
+
+    async def prove(call: Call) -> TurnEndReason:
+        copy.fill()
+        replies.append(await call(ATTACH_PROOF, **arguments))
+        await call(CANNOT_PROVE, finding="F1", reason="Orbit refused it.")
+        return "completed"
+
+    return prove
+
+
+@pytest.mark.parametrize(
+    ("arguments", "tracked", "outcomes", "refusal"),
+    [
+        (
+            attach_test(),
+            (),
+            (StepPassed("1 passed"),) * 3,
+            "The test passed at c1, so it doesn't show the bug.",
+        ),
+        (
+            attach_test(),
+            (),
+            (StepFailed("E   ModuleNotFoundError: No module named 'app'", 1),),
+            "The test failed before any test body ran: ModuleNotFoundError.",
+        ),
+        (
+            attach_test(),
+            (),
+            (StepFailed("Interrupted: 1 error during collection", 2),),
+            "The test exited with status 2, not pytest's status for failing tests.",
+        ),
+        (attach_test(), (), (StepKilled("Killed"),) * 4, "The test was killed."),
+        (
+            attach_test(),
+            (),
+            (ASSERTED, ASSERTED, StepPassed("1 passed")),
+            "The test passed on run 3 of 3: it's flaky.",
+        ),
+        (
+            attach_test(("src/test_parse.py",)),
+            (),
+            (),
+            "src/test_parse.py isn't in spec/bug-regression/, where a test's files go.",
+        ),
+        (
+            attach_test(),
+            ("spec/orbit.toml", TEST_FILE),
+            (),
+            f"{TEST_FILE} is already in the repository at the reviewed commit; a proof adds new"
+            " files.",
+        ),
+        (
+            attach_test(("spec/bug-regression/test_other.py",)),
+            (),
+            (),
+            "spec/bug-regression/test_other.py isn't among your copy's new files.",
+        ),
+        (
+            attach_test(),
+            ("spec/foo_spec.rb",),
+            (),
+            f"{TEST_FILE} isn't in orbit-spec/bug-regression/, where a test's files go.",
+        ),
+    ],
+    ids=[
+        "passes",
+        "module not found",
+        "pytest exits 2",
+        "killed",
+        "flaky",
+        "outside the folder",
+        "tracked",
+        "not in the copy",
+        "the project's own spec folder",
+    ],
+)
+async def test_a_refused_proof_is_answered_with_why_and_stores_nothing(
+    arguments: dict[str, Any],
+    tracked: tuple[str, ...],
+    outcomes: tuple[StepOutcome, ...],
+    refusal: str,
+) -> None:
+    replies: list[Reply] = []
+    tree = TrackingTree(tracked)
+    steps, copy, store = ProofSteps(*outcomes), ProverCopy(), FakeStore()
+    session, seen = proof_session(
+        proves_with(copy, replies, arguments), steps, copy, store, tree=tree
+    )
+    await run_through(session)
+
+    assert replies == [Reply(refusal, is_error=True)]
+    assert store.finding_proofs == {}
+    assert notes(seen[0]) == [("F1", "unproven", "Orbit refused it.", "4")]
+
+
+def tries_the_lane(copy: ProverCopy, hosts: list[WorkspaceHost], replies: list[Reply]) -> Play:
+    """F1's prover asking the review lane to confirm a proof of F1 as the lens and as a task of
+    no review, then of F9, then saying it can't prove F1."""
+
+    async def prove(call: Call) -> TurnEndReason:
+        lane = lane_of(hosts[0])
+        root = copy.fill()
+        attachment = ProofAttachment("F1", "test", (TEST_FILE,), PYTEST)
+        for task_id in ("2", "9"):
+            replies.append(await lane.attach_proof(task_id, attachment, root))
+        replies.append(await call(ATTACH_PROOF, **attach_test(finding="F9")))
+        await call(CANNOT_PROVE, finding="F1", reason="Not shown.")
+        return "completed"
+
+    return prove
+
+
+async def test_only_the_prover_booked_for_a_pending_finding_can_attach_a_proof_of_it() -> None:
+    hosts: list[WorkspaceHost] = []
+    replies: list[Reply] = []
+    steps, copy, store = ProofSteps(), ProverCopy(), FakeStore()
+    session, _ = proof_session(tries_the_lane(copy, hosts, replies), steps, copy, store)
+    hosts.append(session)
+    await run_through(session)
+
+    refused = Reply(
+        "Only a prover booked for that finding can attach a proof of it, while it's pending.", True
+    )
+    assert replies == [refused] * 3
+    assert steps.proof_runs == []
+    assert store.finding_proofs == {}
+
+
+def ends_unproven_while_confirming(
+    copy: ProverCopy, hosts: list[WorkspaceHost], steps: ProofSteps, replies: list[Reply]
+) -> Play:
+    """F1's prover whose proof, while orbit runs it, the lane is told it can't prove."""
+
+    async def prove(call: Call) -> TurnEndReason:
+        lane = lane_of(hosts[0])
+        attachment = ProofAttachment("F1", "test", (TEST_FILE,), PYTEST)
+        steps.gate = asyncio.Event()
+        confirming = asyncio.ensure_future(lane.attach_proof("4", attachment, copy.fill()))
+        await eventually(lambda: bool(steps.proof_runs))
+        await lane.cannot_prove("4", CannotProve("F1", "Changed its mind."))
+        steps.gate.set()
+        replies.append(await confirming)
+        await call(CANNOT_PROVE, finding="F1", reason="Done.")
+        return "completed"
+
+    return prove
+
+
+async def test_a_proof_confirmed_after_its_finding_moved_on_is_refused_and_not_stored() -> None:
+    hosts: list[WorkspaceHost] = []
+    replies: list[Reply] = []
+    steps, copy, store = ProofSteps(), ProverCopy(), FakeStore()
+    prover = ends_unproven_while_confirming(copy, hosts, steps, replies)
+    session, seen = proof_session(prover, steps, copy, store)
+    hosts.append(session)
+    await run_through(session)
+
+    assert replies == [
+        Reply(
+            "Only a prover booked for that finding can attach a proof of it, while it's pending.",
+            True,
+        )
+    ]
+    assert store.finding_proofs == {}
+    assert notes(seen[0]) == [("F1", "unproven", "Changed its mind.", "4")]
+
+
+def cancels_a_confirmation(
+    copy: ProverCopy, hosts: list[WorkspaceHost], steps: ProofSteps, heard: list[object]
+) -> Play:
+    """F1's prover whose proof's confirmation is cancelled while orbit runs it."""
+
+    async def prove(call: Call) -> TurnEndReason:
+        lane = lane_of(hosts[0])
+        attachment = ProofAttachment("F1", "test", (TEST_FILE,), PYTEST)
+        steps.gate = asyncio.Event()
+        confirming = asyncio.ensure_future(lane.attach_proof("4", attachment, copy.fill()))
+        await eventually(lambda: bool(steps.proof_runs))
+        confirming.cancel()
+        with suppress(asyncio.CancelledError):
+            await confirming
+        [finding] = board_of(hosts[0]).get("2").findings
+        heard.extend([finding.proof, list(copy.checkouts.dropped)])
+        await call(CANNOT_PROVE, finding="F1", reason="Cancelled.")
+        return "completed"
+
+    return prove
+
+
+async def test_a_cancelled_confirmation_drops_its_checkout_and_leaves_the_finding_pending() -> None:
+    hosts: list[WorkspaceHost] = []
+    heard: list[object] = []
+    steps, copy, store = ProofSteps(), ProverCopy(), FakeStore()
+    session, _ = proof_session(
+        cancels_a_confirmation(copy, hosts, steps, heard), steps, copy, store
+    )
+    hosts.append(session)
+    await run_through(session)
+
+    [proof, dropped] = heard
+    assert proof == "pending"
+    assert isinstance(dropped, list)
+    assert any(path.endswith("/proof-4") for path in dropped)
+    assert store.finding_proofs == {}
+
+
+async def test_git_failing_to_read_the_copy_refuses_the_proof_with_its_message() -> None:
+    replies: list[Reply] = []
+    steps, copy, store = ProofSteps(), ProverCopy(), FakeStore()
+    copy.checkouts.read_failure = "fatal: bad object HEAD"
+    session, _ = proof_session(proves_with(copy, replies, attach_test()), steps, copy, store)
+    await run_through(session)
+
+    assert replies == [Reply("Git failed reading your proof: fatal: bad object HEAD", True)]
+
+
+def attaches_and_notes(
+    copy: ProverCopy, hosts: list[WorkspaceHost], heard: list[tuple[Reply, str | None]]
+) -> Play:
+    async def prove(call: Call) -> TurnEndReason:
+        copy.fill()
+        reply = await call(ATTACH_PROOF, **attach_test())
+        [finding] = board_of(hosts[0]).get("2").findings
+        heard.append((reply, finding.proof))
+        return "completed"
+
+    return prove
+
+
+async def test_a_proof_the_store_fails_to_save_halts_the_session_and_its_finding_stays() -> None:
+    hosts: list[WorkspaceHost] = []
+    heard: list[tuple[Reply, str | None]] = []
+    steps, copy, store = ProofSteps(), ProverCopy(), FakeStore()
+    store.finding_proof_failure = "disk full"
+    session, _ = proof_session(attaches_and_notes(copy, hosts, heard), steps, copy, store)
+    hosts.append(session)
+    await start(session)
+    await eventually(lambda: bool(heard))
+    halted = halt_of(session).halted
+    await session.close()
+
+    assert heard == [
+        (
+            Reply("Orbit confirmed your proof but couldn't store it; the session halted.", True),
+            "pending",
+        )
+    ]
+    assert halted
+    assert store.finding_proofs == {}
+
+
+async def test_a_workspace_with_no_checkouts_isnt_taking_proofs() -> None:
+    session, _ = proving_session(Cast({}), habitats=LOCAL_HABITATS)
+    attachment = ProofAttachment("F1", "test", (TEST_FILE,), PYTEST)
+    reply = await lane_of(session).attach_proof("9", attachment, "/copy")
+    await session.close()
+
+    assert reply == Reply("Orbit isn't taking proofs.", True)

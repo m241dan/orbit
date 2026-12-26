@@ -24,6 +24,7 @@ from orbit.agent.application.ports import (
     AgentHost,
     AgentLaunch,
     AgentLauncher,
+    AttachProof,
     CoderTree,
     ContainerScanner,
     FileNames,
@@ -275,6 +276,7 @@ class AgentDesk:
         self.report_finding: Callable[[str, FindingReport], Awaitable[Reply]] | None = None
         self.dismiss_finding: Callable[[str, Dismissal], Awaitable[Reply]] | None = None
         self.cannot_prove: Callable[[str, CannotProve], Awaitable[Reply]] | None = None
+        self.attach_proof: AttachProof | None = None
         self.completion_refusal: Callable[[str], str | None] = _find_no_refusal
         self.take_proposal: TakeProposal | None = None
         self.habitat_record: Callable[[], HabitatRecord | None] = _find_no_record

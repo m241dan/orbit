@@ -1,7 +1,9 @@
-from collections.abc import Iterable, Mapping
+import shlex
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Final
 
+from orbit.agent.domain.proofs import ProofKind, find_kind_folder
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.reviews import (
     BatchReview,
@@ -11,7 +13,19 @@ from orbit.agent.domain.reviews import (
     fan_in_due,
 )
 from orbit.agent.domain.roles import Role
-from orbit.agent.domain.tool_arguments import read_text
+from orbit.agent.domain.tool_arguments import (
+    read_optional_text,
+    read_string,
+    read_strings,
+    read_text,
+)
+from orbit.agent.domain.verification import (
+    StepFailed,
+    StepKilled,
+    StepOutcome,
+    StepPassed,
+    trim_output,
+)
 from orbit.protocol import (
     DUPLICATE_RULE_KIND,
     MISPLACED_RULE_KIND,
@@ -20,11 +34,29 @@ from orbit.protocol import (
     TaskState,
     extract_title,
 )
+from orbit.protocol.attachments import word_size
 from orbit.wording import shorten_commit
 
 NO_FINDING = "Name the finding, such as F2."
 NO_REASON = "Say why you couldn't prove it."
 NOT_THE_PROVER = "Only a prover booked for that finding can say it can't prove it."
+NOT_PROVING = "Only a prover booked for that finding can attach a proof of it, while it's pending."
+PROOF_UNSAVED = "Orbit confirmed your proof but couldn't store it; the session halted."
+NO_KIND = "Say which kind of proof it is: test or rule."
+NO_FILES = "Name the new files your proof adds, as a list of their paths."
+NO_COMMAND = "Give the command that runs your proof, as a list of its arguments."
+NO_PLACE = "Name the path your rule must flag, as place."
+TEST_PLACE = "A test has no place; leave it out."
+BAD_EXAMPLES = (
+    "A rule's files need exactly one example it must flag, named flag.<ext>, and one it must"
+    " accept, named accept.<ext>."
+)
+
+MAX_PROOF_FILES: Final = 20
+MAX_PROOF_BYTES: Final = 256 * 1024
+TEST_RUNS: Final = 3
+
+TOO_MANY_FILES = f"A proof adds at most {MAX_PROOF_FILES} files."
 
 PROOF_SKIPPED_KINDS: Final = frozenset(
     {MISPLACED_RULE_KIND, DUPLICATE_RULE_KIND, STALE_DOCS_KIND, WEAK_TEST_KIND}
@@ -213,3 +245,362 @@ def _find_reason(state: TaskState) -> str:
 def _add_reason(ending: str, reason: str) -> str:
     stripped = reason.strip().rstrip(".")
     return f"{ending}: {stripped}." if stripped else f"{ending}."
+
+
+@dataclass(frozen=True)
+class ProofAttachment:
+    finding: str
+    kind: ProofKind
+    files: tuple[str, ...]
+    command: tuple[str, ...]
+    place: str | None = None
+    note: str = ""
+
+
+def read_proof_attachment(arguments: Mapping[str, Any]) -> ProofAttachment | ArgumentsRefused:
+    finding = read_text(arguments, "finding").strip()
+    kind = _read_kind(read_string(arguments, "kind"))
+    if not finding:
+        return ArgumentsRefused(NO_FINDING)
+    if kind is None:
+        return ArgumentsRefused(NO_KIND)
+    return _read_proof(arguments, finding, kind)
+
+
+def _read_proof(
+    arguments: Mapping[str, Any], finding: str, kind: ProofKind
+) -> ProofAttachment | ArgumentsRefused:
+    files = read_strings(arguments, "files")
+    command = read_strings(arguments, "command")
+    place = (read_optional_text(arguments, "place") or "").strip() or None
+    refusal = _refuse_files(files) or _refuse_command(command) or _refuse_place(kind, place)
+    if refusal is not None:
+        return ArgumentsRefused(refusal)
+    note = read_text(arguments, "note").strip()
+    return ProofAttachment(finding, kind, tuple(dict.fromkeys(files)), command, place, note)
+
+
+def _read_kind(value: str | None) -> ProofKind | None:
+    match value:
+        case "test":
+            return "test"
+        case "rule":
+            return "rule"
+        case _:
+            return None
+
+
+def _refuse_files(files: tuple[str, ...]) -> str | None:
+    if not files:
+        return NO_FILES
+    if len(files) > MAX_PROOF_FILES:
+        return TOO_MANY_FILES
+    outside = next((path for path in files if not is_repository_path(path)), None)
+    return None if outside is None else _word_outside_repository(outside)
+
+
+def _refuse_command(command: tuple[str, ...]) -> str | None:
+    return NO_COMMAND if not command else None
+
+
+def _refuse_place(kind: ProofKind, place: str | None) -> str | None:
+    if kind == "test":
+        return None if place is None else TEST_PLACE
+    if place is None:
+        return NO_PLACE
+    return None if is_repository_path(place) else _word_outside_repository(place)
+
+
+def is_repository_path(path: str) -> bool:
+    """Whether ``path`` names a place inside the repository by its parts from the root: neither
+    absolute nor with a backslash, an empty part, ``.`` or ``..``."""
+    parts = path.split("/")
+    return "\\" not in path and all(part not in ("", ".", "..") for part in parts)
+
+
+def _word_outside_repository(path: str) -> str:
+    return f"{path!r} isn't a relative path inside the repository."
+
+
+def check_proof_files(
+    attachment: ProofAttachment,
+    spec_folder: str,
+    tracked: Collection[str],
+    changed: Mapping[str, str | None],
+) -> str | None:
+    """Why ``attachment``'s files can't be its proof, or none: each must sit in its kind's folder
+    of ``spec_folder``, be new, not among the ``tracked`` files of the reviewed commit, and be
+    among the copy's ``changed`` files with their text."""
+    files = attachment.files
+    folder = find_kind_folder(spec_folder, attachment.kind)
+    return (
+        _refuse_outside(files, folder, attachment.kind)
+        or _refuse_tracked(files, tracked)
+        or _refuse_missing(files, changed)
+        or _refuse_size(files, changed)
+        or _refuse_examples(attachment)
+    )
+
+
+def _refuse_outside(files: Sequence[str], folder: str, kind: ProofKind) -> str | None:
+    outside = next((path for path in files if not path.startswith(f"{folder}/")), None)
+    return None if outside is None else f"{outside} isn't in {folder}/, where a {kind}'s files go."
+
+
+def _refuse_tracked(files: Sequence[str], tracked: Collection[str]) -> str | None:
+    known = set(tracked)
+    old = next((path for path in files if path in known), None)
+    return (
+        None
+        if old is None
+        else f"{old} is already in the repository at the reviewed commit; a proof adds new files."
+    )
+
+
+def _refuse_missing(files: Sequence[str], changed: Mapping[str, str | None]) -> str | None:
+    missing = next((path for path in files if changed.get(path) is None), None)
+    return None if missing is None else f"{missing} isn't among your copy's new files."
+
+
+def _refuse_size(files: Sequence[str], changed: Mapping[str, str | None]) -> str | None:
+    size = sum(len((changed.get(path) or "").encode()) for path in files)
+    if size <= MAX_PROOF_BYTES:
+        return None
+    return (
+        f"Your proof's files hold {word_size(size)}, over the {word_size(MAX_PROOF_BYTES)} a"
+        " proof may hold."
+    )
+
+
+def _refuse_examples(attachment: ProofAttachment) -> str | None:
+    if attachment.kind == "test":
+        return None
+    examples = [_name_example(path) for path in attachment.files]
+    return None if examples.count("flag") == examples.count("accept") == 1 else BAD_EXAMPLES
+
+
+def _name_example(path: str) -> str | None:
+    """Which of a rule's examples ``path`` is, ``flag`` or ``accept``, by its name, or none."""
+    stem, dot, extension = path.rsplit("/", 1)[-1].partition(".")
+    is_example = dot and extension and stem in ("flag", "accept")
+    return stem if is_example else None
+
+
+def find_rule_examples(files: Sequence[str]) -> tuple[str, str]:
+    """The flag and accept examples among a rule's ``files``, which :func:`check_proof_files`
+    passed."""
+    flag = next(path for path in files if _name_example(path) == "flag")
+    accept = next(path for path in files if _name_example(path) == "accept")
+    return flag, accept
+
+
+def read_proof_files(files: Sequence[str], changed: Mapping[str, str | None]) -> dict[str, str]:
+    return {path: text for path in files if (text := changed.get(path)) is not None}
+
+
+_SUPPRESSION_FLAGS: Final = {
+    "ruff": ("Ruff", "--ignore-noqa"),
+    "eslint": ("ESLint", "--no-inline-config"),
+}
+
+
+def check_rule_command(command: Sequence[str]) -> str | None:
+    """Why a rule's ``command`` can't prove a finding, or none: one running a linter that can
+    ignore suppression comments must say so."""
+    programs = {_name_program(word) for word in command}
+    missing = [
+        (linter, flag)
+        for program, (linter, flag) in _SUPPRESSION_FLAGS.items()
+        if program in programs and flag not in command
+    ]
+    if not missing:
+        return None
+    linter, flag = missing[0]
+    return f"Your rule's command runs {linter}, so it must ignore suppression comments: add {flag}."
+
+
+def _name_program(word: str) -> str:
+    return word.rsplit("/", 1)[-1]
+
+
+TESTS_FAILED_STATUSES: Final = {
+    "pytest": 1,
+    "vitest": 1,
+    "jest": 1,
+    "npm": 1,
+    "go": 1,
+    "cargo": 101,
+}
+
+NOTHING_RAN_MARKERS: Final = (
+    "error collecting",
+    "ImportError",
+    "ModuleNotFoundError",
+    "SyntaxError",
+    "no tests ran",
+    "collected 0 items",
+    "no test files found",
+    "Failed to load",
+    "Cannot find module",
+    "could not compile",
+)
+
+
+@dataclass(frozen=True)
+class ProofConfirmed:
+    output: str
+
+
+@dataclass(frozen=True)
+class ProofRefused:
+    reason: str
+
+
+type ProofVerdict = ProofConfirmed | ProofRefused
+
+
+def find_test_runner(command: Sequence[str]) -> str | None:
+    programs = (_name_program(word) for word in command)
+    return next((program for program in programs if program in TESTS_FAILED_STATUSES), None)
+
+
+@dataclass(frozen=True)
+class _TestRuns:
+    runner: str | None
+    commit: str
+    every_passed: bool
+
+
+def check_test_runs(
+    command: Sequence[str], outcomes: Sequence[StepOutcome], commit: str
+) -> ProofVerdict:
+    """Confirmed only when every one of ``outcomes``, the test's runs at ``commit``, failed on an
+    assertion: with its runner's status for failing tests, any but 0 for a program the table
+    doesn't know, and with no marker that no test body ran; else refused with the first failing
+    run's reason."""
+    runs = _TestRuns(find_test_runner(command), commit, _has_passed_every_run(outcomes))
+    refusal = _find_test_refusal(outcomes, runs)
+    if refusal is not None:
+        return ProofRefused(refusal)
+    return ProofConfirmed(next((outcome.output for outcome in outcomes), ""))
+
+
+def _has_passed_every_run(outcomes: Sequence[StepOutcome]) -> bool:
+    return all(isinstance(outcome, StepPassed) for outcome in outcomes)
+
+
+def _find_test_refusal(outcomes: Sequence[StepOutcome], runs: _TestRuns) -> str | None:
+    reasons = (_refuse_test_run(o, number, runs) for number, o in enumerate(outcomes, 1))
+    return next((reason for reason in reasons if reason is not None), None)
+
+
+def _refuse_test_run(outcome: StepOutcome, number: int, runs: _TestRuns) -> str | None:
+    match outcome:
+        case StepPassed():
+            return _word_passed(number, runs)
+        case StepKilled():
+            return "The test was killed."
+        case StepFailed(exit_status=int() as status, output=output):
+            return _find_nothing_ran(output) or _check_status(status, runs.runner)
+        case _:
+            return f"The test couldn't start:\n\n{trim_output(outcome.output)}"
+
+
+def _word_passed(number: int, runs: _TestRuns) -> str:
+    if runs.every_passed:
+        return f"The test passed at {shorten_commit(runs.commit)}, so it doesn't show the bug."
+    return f"The test passed on run {number} of {TEST_RUNS}: it's flaky."
+
+
+def _find_nothing_ran(output: str) -> str | None:
+    lowered = output.lower()
+    marker = next((m for m in NOTHING_RAN_MARKERS if m.lower() in lowered), None)
+    return None if marker is None else f"The test failed before any test body ran: {marker}."
+
+
+def _check_status(status: int, runner: str | None) -> str | None:
+    if runner is None or status == TESTS_FAILED_STATUSES[runner]:
+        return None
+    return f"The test exited with status {status}, not {runner}'s status for failing tests."
+
+
+def check_rule_runs(
+    place: str, project: StepOutcome, flag: StepOutcome, accept: StepOutcome
+) -> ProofVerdict:
+    """Confirmed only when the rule's run over the ``project`` failed naming ``place``, its run
+    on the ``flag`` example failed and its run on the ``accept`` example passed."""
+    refusal = (
+        _refuse_project_run(place, project) or _refuse_flag_run(flag) or _refuse_accept_run(accept)
+    )
+    return ProofConfirmed(project.output) if refusal is None else ProofRefused(refusal)
+
+
+def _refuse_project_run(place: str, outcome: StepOutcome) -> str | None:
+    match outcome:
+        case StepPassed():
+            return f"The rule passed over the project, so it doesn't flag {place}."
+        case StepFailed(exit_status=int(), output=output) if place in output:
+            return None
+        case StepFailed(exit_status=int()):
+            return f"The rule failed over the project without naming {place}."
+        case _:
+            return _word_unrun("over the project", outcome)
+
+
+def _refuse_flag_run(outcome: StepOutcome) -> str | None:
+    match outcome:
+        case StepFailed(exit_status=int()):
+            return None
+        case StepPassed():
+            return "The rule passed its flag example, which it must flag."
+        case _:
+            return _word_unrun("on its flag example", outcome)
+
+
+def _refuse_accept_run(outcome: StepOutcome) -> str | None:
+    match outcome:
+        case StepPassed():
+            return None
+        case StepFailed(exit_status=int()):
+            return "The rule flagged its accept example, which it must pass."
+        case _:
+            return _word_unrun("on its accept example", outcome)
+
+
+def _word_unrun(where: str, outcome: StepOutcome) -> str:
+    if isinstance(outcome, StepKilled):
+        return f"The rule was killed {where}."
+    return f"The rule couldn't run {where}:\n\n{trim_output(outcome.output)}"
+
+
+def word_setup_failure(output: str) -> str:
+    return f"The project's setup failed, so your proof couldn't run:\n\n{trim_output(output)}"
+
+
+def word_proof_note(attachment: ProofAttachment, output: str) -> str:
+    """The note a proven finding carries to the merge pass: what proved it, the end of the
+    proof's failing ``output`` and the prover's own note."""
+    command = shlex.join(attachment.command)
+    proved = (
+        f"Proved by a test: {command}."
+        if attachment.kind == "test"
+        else f"Proved by a lint rule flagging {attachment.place}: {command}."
+    )
+    note = f"The prover's note: {attachment.note}" if attachment.note else ""
+    return "\n\n".join(part for part in (proved, trim_output(output), note) if part)
+
+
+def word_proof_confirmed(finding: str) -> str:
+    return f"Orbit confirmed your proof: {finding} is proven."
+
+
+def mark_proven(group: ReviewGroup, task_id: str, finding_id: str, note: str) -> ReviewGroup:
+    """``group`` with finding ``finding_id`` proven with ``note``, if it still waits for prover
+    task ``task_id``."""
+    findings = tuple(
+        replace(finding, proof="proven", proof_note=note)
+        if finding.id == finding_id and _is_waiting_on(finding, task_id)
+        else finding
+        for finding in group.findings
+    )
+    return replace(group, findings=findings)

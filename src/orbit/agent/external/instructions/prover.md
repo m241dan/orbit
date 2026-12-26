@@ -22,12 +22,22 @@ a proof shows the code as it is at the reviewed commit.
    `rg -i '^(title|description):.*(fix|placement)' docs`, and read only the files that match.
    When nothing matches, browse `docs/index.md` and the area indexes.
 2. Ask first whether a linter the project already has could catch the bug, such as Ruff or
-   ESLint with a rule it offers. Use only linters the project already has; when a new one would
-   catch it, say so in your note rather than adding it.
-3. Otherwise, reproduce the bug with a test, in the project's test framework, that fails on an
-   assertion at the reviewed commit: a test that fails to import, to collect or to start shows
-   nothing about the bug.
-4. If you can't reproduce the finding, because the code behaves correctly, the case can't
+   ESLint with a rule it offers or one the project can write. Use only linters the project
+   already has; when a new one would catch it, say so in your note rather than adding it. The
+   `prove-finding` skill says how to write the rule, its settings in the spec folder's `lint/`
+   folder, and its two examples.
+3. Otherwise, reproduce the bug with a test, in the project's test framework, in the spec
+   folder's `bug-regression/` folder, that fails on an assertion at the reviewed commit: a test
+   that fails to import, to collect or to start shows nothing about the bug.
+4. When your proof is ready, call `attach_proof` with the finding's id, the kind, `test` or
+   `rule`, the new files it adds, the command that runs it, the path a rule must flag as
+   `place`, and a note for the merge pass. Orbit runs the command itself, in a fresh checkout of
+   the reviewed commit holding only your proof's files, after the project's setup: a test three
+   times, each run failing on an assertion with its runner's status for failing tests; a rule
+   over the project, failing and naming `place`, then on its flag example, failing, and on its
+   accept example, passing. Orbit replies with why it refused a proof, and you may fix it and
+   attach it again; your task is done once it confirms one.
+5. If you can't reproduce the finding, because the code behaves correctly, the case can't
    happen, or no rule or test can show it, call `cannot_prove` with the finding's id, such as
    `F2`, and the reason. That ends your task, and the finding goes on unproven.
 
