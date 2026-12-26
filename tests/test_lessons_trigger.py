@@ -54,8 +54,8 @@ from tests.agent_fakes import (
 ONLY_LESSONS = {LESSONS: SHIPPED_TRIGGERS[LESSONS]}
 OPENING = (
     "Draft changes to this project's lessons at commit {}, as your instructions say: read the"
-    " findings since your last run with list_findings, read the current lessons, and suggest only"
-    " what the findings show repeating."
+    " findings with list_findings as below, read the current lessons, and suggest only what the"
+    " findings show repeating."
 )
 FIRST_RUN = (
     "This is your first run; call list_findings without since, and read only the window your"

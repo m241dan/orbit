@@ -18,6 +18,7 @@ from orbit.agent.domain.reviews import (
     quote_diff,
     review_values,
     tell_landed_since,
+    word_last_run,
 )
 from orbit.agent.domain.triggers import (
     EVENTS,
@@ -471,8 +472,8 @@ def test_the_super_review_template_renders_a_super_review_without_a_cap(case: st
 LESSONS = ReviewJob(commits=(COMMIT,), round=0, kind=OwnReview("lessons"))
 LESSONS_OPENING = (
     "Draft changes to this project's lessons at commit 0123456, as your instructions say: read the"
-    " findings since your last run with list_findings, read the current lessons, and suggest only"
-    " what the findings show repeating."
+    " findings with list_findings as below, read the current lessons, and suggest only what the"
+    " findings show repeating."
 )
 FIRST_RUN = (
     "This is your first run; call list_findings without since, and read only the window your"
@@ -488,6 +489,17 @@ def test_the_shipped_lessons_trigger_is_a_review_of_its_own() -> None:
 def test_the_lessons_template_on_a_first_run_names_no_last_commit_and_lists_nothing() -> None:
     values = review_values(LESSONS, 10, (), LandedSince()) | {"trigger": "lessons"}
     assert render_template(template("lessons"), values) == "\n\n".join([LESSONS_OPENING, FIRST_RUN])
+
+
+def test_the_lessons_template_on_a_first_run_never_reads_of_a_last_run() -> None:
+    values = review_values(LESSONS, 10, (), LandedSince()) | {"trigger": "lessons"}
+    assert "last run" not in render_template(template("lessons"), values)
+
+
+def test_the_lessons_template_with_a_last_commit_words_its_last_run_once() -> None:
+    landed = LandedSince(subjects=("Fix the lexer",), since="fedcba9876")
+    values = review_values(LESSONS, 10, (), landed) | {"trigger": "lessons"}
+    assert render_template(template("lessons"), values).count(word_last_run("fedcba9876")) == 1
 
 
 def test_the_lessons_template_names_its_last_commit_and_the_commits_since_in_full() -> None:
