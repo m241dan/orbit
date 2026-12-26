@@ -1,8 +1,10 @@
 import asyncio
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from orbit.agent.application.agent_run import AgentRun
+from orbit.agent.application.ports import TreeFailed
 from orbit.agent.application.spec_steps import SpecSteps
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Claim, Verification, Verifier
@@ -11,7 +13,7 @@ from orbit.agent.domain.check_reuse import PROOFS_FRESH, CheckEntry, CheckRun, C
 from orbit.agent.domain.proofs import Proof, ProofKind, StoredProof
 from orbit.agent.domain.spec_folder import SPEC_LINT, SPEC_TESTS, read_base_marker
 from orbit.agent.domain.verification import VerificationStep
-from orbit.protocol import Event, Notice, TaskSpec, TurnEndReason
+from orbit.protocol import Event, Notice, TaskSpec, ToolCallStarted, TurnEndReason
 from tests.agent_fakes import (
     RUN_PLACE,
     Call,
@@ -83,6 +85,7 @@ class Ran:
     steps: Steps
     replies: Replies
     published: list[Event]
+    window: CheckWindow
 
     @property
     def notices(self) -> list[str]:
@@ -94,6 +97,7 @@ async def run_task(
     steps: Steps,
     *made: ToolCall,
     proofs: tuple[StoredProof, ...] = (),
+    stream: tuple[Event, ...] = (),
 ) -> Ran:
     published: list[Event] = []
 
@@ -109,12 +113,13 @@ async def run_task(
     verifier = Verifier(verification, lambda: (LINT,), tasks, publish)
     verifier.images = local_step_images()
     verifier.spec_steps = SpecSteps(tree, None, publish)
-    desk, _ = build_desk(publish, calls(replies, *made), task_checks=(LINT,))
+    desk, launcher = build_desk(publish, calls(replies, *made), task_checks=(LINT,))
+    launcher.streams = [stream]
     desk.carried_proofs = carry
     task_id = tasks.board.add(TaskSpec(prompt="Do it."))
     agent_run = AgentRun(task_id, tasks, verifier, desk)
     await asyncio.wait_for(agent_run.run("before", ROOT, place=RUN_PLACE), 5)
-    return Ran(steps, replies, published)
+    return Ran(steps, replies, published, agent_run._run_window.window)
 
 
 type ToolCall = tuple[str, dict[str, str]]
@@ -184,6 +189,58 @@ async def test_a_carried_proof_of_a_new_kind_gets_its_folder_commands_step() -> 
     )
 
     assert ran.steps.runs == ["Proof F1 of batch-1", SPEC_LINT, SPEC_TESTS, "Lint"]
+
+
+async def test_run_check_gives_the_spec_steps_the_tasks_carried_proofs() -> None:
+    made = (GET_TASK, PASS, ("run_check", {"step": SPEC_LINT}))
+
+    ran = await run_task(
+        marked_tree(TESTS_ONLY), Steps(*[True] * 9), *made, proofs=(carried("rule", RUFF),)
+    )
+
+    assert "with these checks, in order: `Spec lint`, `Spec tests`, `Lint`." in ran.replies.texts[0]
+    assert ran.steps.runs[:3] == [SPEC_LINT, SPEC_TESTS, "Lint"]
+    assert ran.replies.texts[2].startswith("Spec lint: passed")
+
+
+def build_lint_start(call_id: str) -> ToolCallStarted:
+    return ToolCallStarted(
+        turn_id="agent-1",
+        agent_id="agent-1",
+        call_id=call_id,
+        name="mcp__orbit__run_check",
+        arguments={"step": LINT.name},
+    )
+
+
+class MovingTree(FakeTree):
+    """A tree carrying the marker whose base moves once the marker is first read, the first read
+    at the moved base failing."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.tracked = {"base": [MARKER], "moved": [MARKER]}
+        self.files = {("base", MARKER): TESTS_ONLY, ("moved", MARKER): TESTS_ONLY}
+
+    async def read_blobs(self, commit: str, paths: Collection[str]) -> dict[str, str]:
+        read = await super().read_blobs(commit, paths)
+        if commit == "base":
+            self.base = "moved"
+            self.failures["read_files"] = TreeFailed("git can't read the marker")
+        return read
+
+
+async def test_a_run_check_whose_steps_cant_be_listed_leaves_no_open_call_for_its_retry() -> None:
+    lint = ("run_check", {"step": LINT.name})
+    stream = (build_lint_start("check-1"), build_lint_start("check-2"))
+
+    ran = await run_task(MovingTree(), Steps(*[True] * 9), GET_TASK, lint, lint, stream=stream)
+
+    assert ran.replies.texts[1].endswith("git can't read the marker")
+    assert ran.replies.texts[2].startswith("Lint: passed")
+    [entry] = ran.window.entries
+    assert (entry.call_id, entry.number) == ("check-2", 1)
+    assert entry.run is not None
 
 
 LOCAL_ENVIRONMENT = "digest:local"

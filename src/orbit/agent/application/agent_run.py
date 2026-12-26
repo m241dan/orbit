@@ -584,7 +584,7 @@ class AgentRun:
     async def _run_check(self, arguments: dict[str, Any]) -> Reply:
         step_name = read_check_step(arguments)
         ticket = self._run_window.admit_check(step_name)
-        steps = {step.name: step for step in await self._list_visible_steps()}
+        steps = {step.name: step for step in await self._list_ticketed_steps(ticket)}
         asks_pass = is_pass_asked(arguments)
         refusal = self._find_check_refusal(None if asks_pass else step_name, steps)
         if refusal is not None:
@@ -594,6 +594,15 @@ class AgentRun:
         if asks_pass:
             return await self._answer_pass(ticket)
         return await self._checked(steps[step_name], ticket)
+
+    async def _list_ticketed_steps(self, ticket: CheckTicket) -> tuple[VerificationStep, ...]:
+        """The steps visible to the ``run_check`` call with ``ticket``, retiring it when listing
+        them raises or is cancelled."""
+        try:
+            return await self._list_visible_steps()
+        except BaseException:
+            self._run_window.retire(ticket)
+            raise
 
     async def _check_my_work(self, arguments: dict[str, Any]) -> Reply:
         lessons = find_lessons(self._desk.agents.skill_library)
