@@ -841,6 +841,39 @@ def test_the_coder_counts_every_user_of_a_changed_rule_as_in_scope() -> None:
     )
 
 
+CODER_SETTLES_BEFORE_THE_TESTS = (
+    "Search for every other reader, caller and concept of each rule you change, and for a"
+    " function that already holds each new rule.",
+    "Decide which layer owns each new rule.",
+    "Then turn each answer into a test.",
+)
+
+
+def test_the_coder_searches_for_users_decides_the_layer_and_turns_answers_into_tests() -> None:
+    settle_step = find_step(role_text("coder"), "Before writing the tests, settle")
+    for passage in CODER_SETTLES_BEFORE_THE_TESTS:
+        assert passage in settle_step, passage
+
+
+CODER_CHECKS_ITS_OWN_WORK = (
+    "Reread the whole diff.",
+    "Break each behaviour the task's Done names, in the code, watch a test fail, then put the"
+    " code back.",
+    "orbit reuses those passes only when no other tool call comes between them and"
+    " `complete_task`.",
+)
+
+
+def test_the_coder_rereads_its_diff_and_breaks_each_done_behaviour_before_the_final_run() -> None:
+    self_check_step = find_step(role_text("coder"), "Once the code works")
+    for passage in CODER_CHECKS_ITS_OWN_WORK:
+        assert passage in self_check_step, passage
+
+
+def test_the_coder_reports_the_self_check_among_its_progress_stages() -> None:
+    assert "implementation, self-check, checks, fixing" in role_text("coder")
+
+
 CODER_KEEPS_THE_BUNDLE_TRUE = (
     "When the project has a docs bundle, keep it true",
     "Update the concepts your change makes untrue; when the area you change has no concept for"
