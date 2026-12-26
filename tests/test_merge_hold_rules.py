@@ -3,10 +3,12 @@ import pytest
 from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.merge_holds import (
     NONE_LIFTED,
+    Beneath,
     FindingHold,
     Hold,
     HoldDecision,
     add_lift,
+    choose_rechecked,
     decide_failure,
     decide_unlanded_fix,
     find_fix_root,
@@ -243,3 +245,18 @@ def test_stacked_work_finds_each_piece_by_its_subjects_from_the_end(
 def test_stacked_work_whose_subjects_repeat_takes_as_many_commits_as_each_piece_made() -> None:
     commits = (Commit("a", "Tidy"), Commit("b", "Tidy"), Commit("c", "Tidy"))
     assert stacked_commits(commits, (("Tidy",), ("Tidy", "Tidy"))) == ("a", "c")
+
+
+@pytest.mark.parametrize(
+    ("landed", "beneath", "rechecked"),
+    [
+        (("1", "2", "fix"), "kept", ("1", "2", "fix")),
+        (("1", "2", "fix"), "set_aside", ("fix",)),
+        (("fix",), "kept", ("fix",)),
+        (("fix",), "set_aside", ("fix",)),
+    ],
+)
+def test_a_recheck_runs_the_proofs_of_the_work_beneath_only_while_its_kept(
+    landed: tuple[str, ...], beneath: Beneath, rechecked: tuple[str, ...]
+) -> None:
+    assert choose_rechecked(landed, beneath) == rechecked

@@ -50,7 +50,7 @@ from orbit.agent.domain.endings import (
     gave_up,
 )
 from orbit.agent.domain.habitat_waits import HabitatWait
-from orbit.agent.domain.merge_holds import holding_sets
+from orbit.agent.domain.merge_holds import Beneath, choose_rechecked, holding_sets
 from orbit.agent.domain.pair_integration import (
     LANDING_CONFLICT,
     LANDING_GONE,
@@ -549,9 +549,9 @@ class WorkLane:
 
     @asynccontextmanager
     async def _enter_recheck_binds(
-        self, states: Sequence[TaskState], checkout: str
+        self, states: Sequence[TaskState], checkout: str, beneath: Beneath
     ) -> AsyncIterator[RecheckHold]:
-        task = await self._collect_run_task(states)
+        task = await self._collect_run_task(choose_rechecked(states, beneath))
         async with enter_recheck_binds(self._desk, task, checkout) as binds:
             yield RecheckHold(binds, task.proofs)
 

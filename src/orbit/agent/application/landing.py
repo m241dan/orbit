@@ -20,7 +20,7 @@ from orbit.agent.domain.habitats import (
     list_dockerfile_candidates,
     read_configured_dockerfile,
 )
-from orbit.agent.domain.merge_holds import stacked_commits
+from orbit.agent.domain.merge_holds import Beneath, stacked_commits
 from orbit.agent.domain.proofs import StoredProof
 from orbit.agent.domain.step_images import add_step_binds
 from orbit.agent.domain.trees import NotTaken
@@ -45,10 +45,10 @@ class RecheckHold:
     proofs: tuple[StoredProof, ...]
 
 
-EnterCheckBinds = Callable[[str], AbstractAsyncContextManager[RecheckHold]]
-"""What a recheck of the work in the checkout given holds while it runs. Raises
-:class:`TreeFailed` when its binds can't be made, and :class:`StoreFailed` when its proofs can't
-be read."""
+EnterCheckBinds = Callable[[str, Beneath], AbstractAsyncContextManager[RecheckHold]]
+"""What a recheck of the work in the checkout given holds while it runs, carrying the proofs of
+the work beneath only while it's kept. Raises :class:`TreeFailed` when its binds can't be made,
+and :class:`StoreFailed` when its proofs can't be read."""
 
 
 @dataclass(frozen=True)
@@ -96,8 +96,8 @@ class Lander:
     """:attr:`merged` is set even when the landing is cancelled after the merge, and each piece of
     work that merges is published as merged, those stacked first, in order. Work whose changes
     ``refuse`` refuses doesn't merge, and is set aside. A recheck after a rebase runs the proofs
-    ``enter_binds`` gives it, then its steps, with the binds it makes for it added to the image the
-    habitat stands at."""
+    ``enter_binds`` gives it, told whether the work beneath was set aside, then its steps, with the
+    binds it makes for it added to the image the habitat stands at."""
 
     def __init__(
         self,
@@ -125,17 +125,17 @@ class Lander:
         await self._tree.commit(message)
         refusal = await self._find_refusal(await self._tree.base_commit())
         if refusal is None:
-            return await self._merge(task_id, root, start, beneath)
+            return await self._merge(task_id, root, start, beneath, "kept")
         if await self._find_refusal(start) is not None:
             await self._tree.set_aside(start, await self._tree.head())
             return Landing(failure=refusal)
         return await self._land_alone(task_id, root, start, (beneath, refusal))
 
     async def _merge(
-        self, task_id: str, root: str, start: str, beneath: Sequence[Stacked]
+        self, task_id: str, root: str, start: str, beneath: Sequence[Stacked], kept_beneath: Beneath
     ) -> Landing:
         stack = await self._stack(start, beneath)
-        merge = await self._integrate(task_id, root)
+        merge = await self._integrate(task_id, root, kept_beneath)
         if not isinstance(merge, Merge):
             return Landing(failure=merge)
         _record_merge(merge)
@@ -151,10 +151,10 @@ class Lander:
         base = await self._tree.base_commit()
         aside = await waited_out(self._set_beneath_aside(base, start, refused))
         if aside.replay == "replayed":
-            failure = await self._recheck(task_id, root)
+            failure = await self._recheck(task_id, root, "set_aside")
             if failure is not None:
                 return Landing(failure=failure)
-            return await self._merge(task_id, root, base, ())
+            return await self._merge(task_id, root, base, (), "set_aside")
         detail = word_conflict_set_aside(aside.ref)
         await self._publish(TaskMerged(task_id=task_id, result="conflict", detail=detail))
         return Landing(result="conflict", detail=detail)
@@ -177,7 +177,7 @@ class Lander:
         if refusal is not None:
             await self._tree.set_aside(stack.base, await self._tree.head())
             return Landing(failure=refusal)
-        merge = await self._integrate(stacked[-1][0], root)
+        merge = await self._integrate(stacked[-1][0], root, "kept")
         if not isinstance(merge, Merge):
             return Landing(failure=merge)
         _record_merge(merge)
@@ -262,12 +262,14 @@ class Lander:
             return ()
         return stacked_commits(await self._tree.list_commits(stack.base, head), stack.pieces)
 
-    async def _integrate(self, task_id: str, root: str) -> Merge | Failure | Killed | RecheckUnmade:
+    async def _integrate(
+        self, task_id: str, root: str, beneath: Beneath
+    ) -> Merge | Failure | Killed | RecheckUnmade:
         merge = await self._tree.integrate()
         for _ in range(MAX_REBASES):
             if merge.result != "rebased":
                 return merge
-            failure = await self._recheck(task_id, root)
+            failure = await self._recheck(task_id, root, beneath)
             if failure is not None:
                 return failure
             merge = await self._tree.integrate()
@@ -277,13 +279,15 @@ class Lander:
             )
         return merge
 
-    async def _recheck(self, task_id: str, root: str) -> Failure | Killed | RecheckUnmade | None:
+    async def _recheck(
+        self, task_id: str, root: str, beneath: Beneath
+    ) -> Failure | Killed | RecheckUnmade | None:
         verifier = self._verifier
         if verifier is None:
             return None
         async with AsyncExitStack() as held:
             try:
-                hold = await held.enter_async_context(self._enter_binds(root))
+                hold = await held.enter_async_context(self._enter_binds(root, beneath))
             except (TreeFailed, StoreFailed) as exc:
                 reason = word_recheck_unmade(str(exc), self._tree.branch)
                 current_span().error(reason, exc)

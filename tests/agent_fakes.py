@@ -106,7 +106,7 @@ from orbit.agent.domain.containers import BindMount
 from orbit.agent.domain.finding_list import Landing, collect_landings
 from orbit.agent.domain.habitat_proofs import PROOFS_KEPT, HabitatProof
 from orbit.agent.domain.habitats import ROOT_DOCKERFILES, HabitatRecord
-from orbit.agent.domain.merge_holds import AnyHold
+from orbit.agent.domain.merge_holds import AnyHold, Beneath
 from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.page_fetching import FetchedPage
 from orbit.agent.domain.pairs import Contract
@@ -585,8 +585,8 @@ def step_outcome(passed: bool, output: str) -> StepOutcome:
 
 class RecheckBinds:
     """Binds and proofs for a landing's rechecks that are only noted: the checkout each recheck is
-    for in :attr:`entered`, and again in :attr:`left` once it ends; a ``failure`` is raised on
-    entering instead."""
+    for in :attr:`entered`, and again in :attr:`left` once it ends, and whether the work beneath was
+    kept in :attr:`beneath`; a ``failure`` is raised on entering instead."""
 
     def __init__(
         self,
@@ -599,12 +599,14 @@ class RecheckBinds:
         self.failure = failure
         self.entered: list[str] = []
         self.left: list[str] = []
+        self.beneath: list[Beneath] = []
 
     @asynccontextmanager
-    async def __call__(self, checkout: str) -> AsyncIterator[RecheckHold]:
+    async def __call__(self, checkout: str, beneath: Beneath) -> AsyncIterator[RecheckHold]:
         if self.failure is not None:
             raise self.failure
         self.entered.append(checkout)
+        self.beneath.append(beneath)
         try:
             yield RecheckHold(self.binds, self.proofs)
         finally:

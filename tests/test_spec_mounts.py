@@ -301,7 +301,8 @@ OTHER_TEST = "spec/bug-regression/test_other.py"
 
 def carried_by(task_id: str, path: str) -> Proof:
     files = {path: f"def test_{task_id}():\n    assert parse('{task_id}') == 3\n"}
-    return replace(PROOF, session_id="session-1", task=task_id, files=files)
+    command = ("uv", "run", "pytest", path)
+    return replace(PROOF, session_id="session-1", task=task_id, files=files, command=command)
 
 
 class HeldBack:
@@ -313,12 +314,13 @@ class HeldBack:
         self.store.holds = (HOLD,)
         self.proofs = proofs
         self.tree = LandingTree(Merge("rebased"))
+        self.steps = SetSteps(stress=[True])
         self.session, _, _ = session_for(
             *(claims_done,) * tasks,
             tree=self.tree,
             habitat_runtime=self.fix.runtime,
             habitat_checkouts=HabitatCheckouts(self.fix.checkouts, LOCAL_MIRROR),
-            verification=checking((LINT,), SetSteps(stress=[True])),
+            verification=checking((LINT,), self.steps),
             sets=(STRESS,),
             store=self.store,
             triggers=NO_REVIEW,
@@ -377,6 +379,22 @@ async def test_a_fix_landing_over_held_back_work_rechecks_with_both_tasks_proofs
     mount = await held.land(set_fix_prompt(HOLD, None, FAILED))
 
     assert mount.files == {**carried_by("1", TEST_FILE).files, **carried_by("2", OTHER_TEST).files}
+
+
+async def test_a_fix_landing_alone_over_refused_held_back_work_rechecks_with_its_own_proof() -> (
+    None
+):
+    held = HeldBack(2, carried_by("1", TEST_FILE), carried_by("2", OTHER_TEST))
+    await held.hold("Add A.")
+    held.tree.changed = {held.tree.base: ["Dockerfile", "src/a.py"], "c1": ["src/b.py"]}
+    proven = held.steps.commands.count(carried_by("1", TEST_FILE).command)
+
+    mount = await held.land(set_fix_prompt(HOLD, None, FAILED))
+
+    assert board_of(held.session).get("1").merge == "blocked"
+    assert mount.files == carried_by("2", OTHER_TEST).files
+    assert held.steps.commands.count(carried_by("1", TEST_FILE).command) == proven
+    assert carried_by("2", OTHER_TEST).command in held.steps.commands
 
 
 @pytest.mark.parametrize("breaking", [fail_copies, fail_proofs], ids=["copy", "proofs"])

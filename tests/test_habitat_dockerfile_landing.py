@@ -13,6 +13,7 @@ from orbit.agent.application.habitat_rebuilds import HabitatRebuilds, RebuildPar
 from orbit.agent.application.landing import Lander
 from orbit.agent.application.landing import Landing as Landed
 from orbit.agent.application.merge_holds import HoldParts, MergeHolds
+from orbit.agent.application.ports import Merge
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verifier
@@ -427,16 +428,18 @@ def refuse_the_dockerfile(change: LandingChange) -> str | None:
     return HABITAT_DOCKERFILE_REFUSAL if HABITAT_DOCKERFILE in change.changed else None
 
 
-async def land_alone_over_refused_work(steps: Steps) -> tuple[Published, Landed]:
+async def land_alone_over_refused_work(
+    steps: Steps, binds: RecheckBinds | None = None, tree: FakeTree | None = None
+) -> tuple[Published, Landed]:
     seen = Published()
     tasks = Tasks(TaskBoard(), seen)
     fix = tasks.board.add(TaskSpec(prompt="Fix the crash."))
-    tree = FakeTree()
+    tree = tree or FakeTree()
     await tree.prepare(False)
     tree.changed = {FakeTree.base: [HABITAT_DOCKERFILE, "src/a.py"], "c0": ["src/a.py"]}
     verifier = verifier_of(verified(steps), tasks, seen)
     verifier.images = local_step_images()
-    lander = Lander(tree, verifier, seen, refuse_the_dockerfile, RecheckBinds())
+    lander = Lander(tree, verifier, seen, refuse_the_dockerfile, binds or RecheckBinds())
     return seen, await lander.land(fix, "Fix the crash", ROOT, "c0", [("waiting", ())])
 
 
@@ -462,3 +465,11 @@ async def test_a_fix_replayed_without_refused_work_beneath_that_passes_lands_mer
     assert landed.failure is None
     merges = [(e.task_id, e.result) for e in seen.events if isinstance(e, TaskMerged)]
     assert merges == [("waiting", "blocked"), ("1", "merged")]
+
+
+async def test_a_fix_replayed_without_refused_work_beneath_rechecks_with_it_set_aside() -> None:
+    binds = RecheckBinds()
+
+    await land_alone_over_refused_work(Steps(True, True), binds, FakeTree(Merge("rebased")))
+
+    assert binds.beneath == ["set_aside", "set_aside"]

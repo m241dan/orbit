@@ -38,7 +38,7 @@ NO_REVIEW = {**TRIGGERS, "review": TRIGGERS["review"].model_copy(update={"enable
 class SetSteps:
     """A step runner coming out as scripted for each named set's steps, by set, once that set's
     gate is open, and for the task checks as :attr:`task_results` says, passing once they run
-    out."""
+    out; every step's command is noted in :attr:`commands`."""
 
     def __init__(self, **results: list[bool]) -> None:
         self.results = results
@@ -47,10 +47,12 @@ class SetSteps:
         for gate in self.gates.values():
             gate.set()
         self.runs: list[str] = []
+        self.commands: list[tuple[str, ...]] = []
 
     async def __call__(
         self, step: VerificationStep, root: str, place: ContainerPlace
     ) -> StepOutcome:
+        self.commands.append(step.command)
         if step.set is None:
             passed = self.task_results.pop(0) if self.task_results else True
             return step_outcome(passed, "ok" if passed else "lint failed")

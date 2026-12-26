@@ -40,6 +40,7 @@ async def test_a_rebased_landing_rechecks_its_checkout_holding_binds_made_for_it
     assert landed.result == "merged"
     assert steps.runs == [STEP.name]
     assert binds.entered == binds.left == [ROOT]
+    assert binds.beneath == ["kept"]
 
 
 async def test_a_rebased_landing_failing_its_recheck_lets_go_of_its_binds() -> None:

@@ -347,6 +347,16 @@ def find_fix_root(state: TaskState, find: Callable[[str], TaskState | None]) -> 
     return state if found is None else find_fix_root(found, find)
 
 
+Beneath = Literal["kept", "set_aside"]
+"""Whether the work stacked beneath a landing is still in it, or was set aside as refused."""
+
+
+def choose_rechecked[T](landed: Sequence[T], beneath: Beneath) -> tuple[T, ...]:
+    """The pieces of ``landed``, the landing's own last, whose proofs its recheck runs: all of
+    them while the work beneath is kept, and only its own once that's set aside."""
+    return tuple(landed) if beneath == "kept" else tuple(landed[-1:])
+
+
 def stacked_commits(
     commits: Sequence[Commit], pieces: Sequence[Sequence[str]]
 ) -> tuple[str | None, ...]:

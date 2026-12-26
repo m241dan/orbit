@@ -69,7 +69,8 @@ checkout, so the work is never lost and the next task starts without it.
   merge hold beneath a fix, those commits are set aside, each waiting piece told of as `blocked`
   with that reason, and the task's own commits are replayed onto the base and land alone. They
   were verified only on top of the work set aside, so they're verified again on the base first,
-  as after a rebase: failing, they don't merge, and the task falls back to a fix as rebased work
+  as after a rebase, carrying only the task's own proofs, not those of the work set aside:
+  failing, they don't merge, and the task falls back to a fix as rebased work
   that failed does. If they conflict without the work set aside, they're set aside with it, and
   the task's merge is `conflict`, naming the ref they're kept on.
 - Work that waited under a merge hold is checked the same way as the hold lifts: refused, it's
