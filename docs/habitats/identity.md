@@ -109,10 +109,18 @@ working:
 - Kiro: `~/.local/share/kiro-cli/data.sqlite3`, copied with SQLite's backup API over a read-only
   connection, so the copy is the database at one moment with its `-wal` folded in, even while
   your Kiro is writing it. The state's own `-wal` and `-shm` are emptied before the copy
-  replaces its database, so a stale log is never applied to it.
+  replaces its database, so a stale log is never applied to it. The copy leaves out your history:
+  before it replaces the database, every row of the tables `history`, `conversations` and
+  `conversations_v2` (`HISTORY_TABLES`) that it has is deleted, and the copy is vacuumed, and
+  checkpointed if it's in WAL mode, so no deleted row can be recovered from it or a log beside
+  it. An agent then sees none of your commands or conversations; `auth_kv`, `state` and every
+  other table keep their rows, and a database missing any of the three still seeds. Your own
+  database is only read, and Orbit's own backups (`sqlite_backup.copy_to`) stay whole. A state
+  seeded before this keeps the history it was copied with, as nothing is copied again; delete
+  its rows by hand.
 
 Every file is copied to an owner-only temporary file beside it and then replaced whole, through
-`whole_files.replacing` (Kiro's database through `sqlite_backup.copy_to`), so a copy that fails, or one
+`whole_files.replacing`, so a copy that fails, or one
 racing another, never leaves half a login. Once every seed is copied, `prepare` makes an empty
 `.seeded` file in the runtime's state, beside what's bound and never bound itself; from then on
 nothing is copied again, even if yours changes. A seeding that fails partway leaves no

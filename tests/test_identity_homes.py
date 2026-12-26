@@ -289,6 +289,162 @@ async def test_a_failure_with_no_code_fails_with_its_message(
         await IdentityHomes(state, own_home).prepare("orbit-agent", "claude")
 
 
+MARKER = "rm -rf owner-secret-7f3a"
+
+HISTORY_TABLES = ("history", "conversations", "conversations_v2")
+
+KEPT_TABLES = ("auth_kv", "state")
+
+
+def make_kiro_login(directory: Path, tables: tuple[str, ...], logged: str) -> Path:
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / "data.sqlite3"
+    with closing(sqlite3.connect(path)) as database:
+        database.execute(f"PRAGMA journal_mode={logged}")
+        database.execute("PRAGMA wal_autocheckpoint=0")
+        for table in tables:
+            database.execute(f"CREATE TABLE {table} (key TEXT, value TEXT)")
+            database.execute(f"INSERT INTO {table} VALUES (?, ?)", (table, f"{table} kept"))
+        database.commit()
+        for table in set(tables) & set(HISTORY_TABLES):
+            database.execute(f"INSERT INTO {table} VALUES (?, ?)", ("command", MARKER))
+        database.commit()
+        database.setconfig(sqlite3.SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, True)
+    return path
+
+
+def count_rows(path: Path, table: str) -> int:
+    with closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)) as database:
+        ((count,),) = database.execute(f"SELECT count(*) FROM {table}").fetchall()
+        return int(count)
+
+
+def read_rows(path: Path, table: str) -> list[tuple[str, str]]:
+    with closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)) as database:
+        return [(key, value) for key, value in database.execute(f"SELECT * FROM {table}")]
+
+
+def read_files(directory: Path, names: tuple[str, ...]) -> dict[str, tuple[bytes, int]]:
+    return {
+        name: (path.read_bytes(), path.stat().st_mtime_ns)
+        for name in names
+        if (path := directory / name).exists()
+    }
+
+
+def kiro_source(home: Path) -> Path:
+    return home / ".local" / "share" / "kiro-cli"
+
+
+@pytest.mark.parametrize("logged", ["WAL", "DELETE"])
+async def test_kiros_copied_login_has_no_history_and_keeps_every_other_row(
+    state: Path, empty_home: Path, logged: str
+) -> None:
+    source = make_kiro_login(kiro_source(empty_home), HISTORY_TABLES + KEPT_TABLES, logged)
+
+    root = Path(await IdentityHomes(state, empty_home).prepare("orbit-agent", "kiro"))
+
+    target = root / "kiro" / "kiro-cli-db" / "data.sqlite3"
+    assert [count_rows(target, table) for table in HISTORY_TABLES] == [0, 0, 0]
+    for table in KEPT_TABLES:
+        assert read_rows(target, table) == read_rows(source, table)
+        assert read_rows(target, table) == [(table, f"{table} kept")]
+
+
+async def test_a_wal_source_still_logging_its_history_keeps_it_only_in_its_log(
+    empty_home: Path,
+) -> None:
+    source = make_kiro_login(kiro_source(empty_home), HISTORY_TABLES + KEPT_TABLES, "WAL")
+
+    assert MARKER.encode() not in source.read_bytes()
+    assert MARKER.encode() in source.with_name("data.sqlite3-wal").read_bytes()
+
+
+@pytest.mark.parametrize("logged", ["WAL", "DELETE"])
+async def test_no_byte_of_a_deleted_row_is_left_beside_kiros_copied_login(
+    state: Path, empty_home: Path, logged: str
+) -> None:
+    make_kiro_login(kiro_source(empty_home), HISTORY_TABLES + KEPT_TABLES, logged)
+
+    root = Path(await IdentityHomes(state, empty_home).prepare("orbit-agent", "kiro"))
+
+    database = root / "kiro" / "kiro-cli-db"
+    assert sorted(path.name for path in database.iterdir()) == sorted(KIRO_FILES)
+    for path in database.iterdir():
+        assert MARKER.encode() not in path.read_bytes()
+
+
+@pytest.mark.parametrize("logged", ["WAL", "DELETE"])
+async def test_seeding_kiros_login_leaves_the_source_and_its_log_byte_for_byte(
+    state: Path, empty_home: Path, logged: str
+) -> None:
+    source = make_kiro_login(kiro_source(empty_home), HISTORY_TABLES + KEPT_TABLES, logged)
+    before = read_files(source.parent, KIRO_FILES[:2])
+
+    await IdentityHomes(state, empty_home).prepare("orbit-agent", "kiro")
+
+    assert read_files(source.parent, KIRO_FILES[:2]) == before
+
+
+@pytest.mark.parametrize("tables", [KEPT_TABLES, ("history", "conversations", *KEPT_TABLES)])
+async def test_a_kiro_login_missing_history_tables_still_seeds_keeping_its_rows(
+    state: Path, empty_home: Path, tables: tuple[str, ...]
+) -> None:
+    make_kiro_login(kiro_source(empty_home), tables, "WAL")
+
+    root = Path(await IdentityHomes(state, empty_home).prepare("orbit-agent", "kiro"))
+
+    target = root / "kiro" / "kiro-cli-db" / "data.sqlite3"
+    assert (root / "kiro" / ".seeded").exists()
+    for table in KEPT_TABLES:
+        assert read_rows(target, table) == [(table, f"{table} kept")]
+    assert MARKER.encode() not in target.read_bytes()
+
+
+async def test_a_login_already_seeded_keeps_its_history_untouched(
+    state: Path, empty_home: Path
+) -> None:
+    make_kiro_login(kiro_source(empty_home), KEPT_TABLES, "WAL")
+    homes = IdentityHomes(state, empty_home)
+    root = Path(await homes.prepare("orbit-agent", "kiro"))
+    database = root / "kiro" / "kiro-cli-db"
+    make_kiro_login(database, HISTORY_TABLES, "WAL")
+    before = read_files(database, KIRO_FILES)
+
+    await homes.prepare("orbit-agent", "kiro")
+
+    assert read_files(database, KIRO_FILES) == before
+    assert count_rows(database / "data.sqlite3", "history") == 2
+
+
+async def test_a_scrub_that_fails_leaves_the_target_and_no_temporary_and_seeds_next_time(
+    state: Path, empty_home: Path
+) -> None:
+    source = make_kiro_login(kiro_source(empty_home), HISTORY_TABLES + KEPT_TABLES, "DELETE")
+    with closing(sqlite3.connect(source)) as guarding:
+        guarding.execute(
+            "CREATE TRIGGER keep BEFORE DELETE ON history BEGIN SELECT RAISE(ABORT, 'kept'); END"
+        )
+        guarding.commit()
+    homes = IdentityHomes(state, empty_home)
+    database = state / "homes" / "orbit-agent" / "kiro" / "kiro-cli-db"
+    make_kiro_database(database, "none yet")
+    before = (database / "data.sqlite3").read_bytes()
+
+    with pytest.raises(IdentityStateFailed, match="orbit-agent's kiro state"):
+        await homes.prepare("orbit-agent", "kiro")
+
+    assert (database / "data.sqlite3").read_bytes() == before
+    assert sorted(path.name for path in database.iterdir()) == sorted(KIRO_FILES)
+    assert not (database.parent / ".seeded").exists()
+    with closing(sqlite3.connect(source)) as dropping:
+        dropping.execute("DROP TRIGGER keep")
+        dropping.commit()
+    await homes.prepare("orbit-agent", "kiro")
+    assert count_rows(database / "data.sqlite3", "history") == 0
+    assert (database.parent / ".seeded").exists()
+
+
 OLD_SHARED_FILES = ("claude/projects/p/c.jsonl", "kiro/sessions/s.json")
 
 

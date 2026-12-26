@@ -20,7 +20,7 @@ from orbit.agent.domain.mounts import (
     find_workspace_conversations,
 )
 from orbit.agent.domain.path_segments import is_path_segment
-from orbit.agent.external.sqlite_backup import WAL_FILE_ENDINGS, copy_to
+from orbit.agent.external.sqlite_backup import WAL_FILE_ENDINGS
 from orbit.agent.external.whole_files import replacing
 from orbit.protocol.privacy import PRIVATE_DIRECTORY, PRIVATE_FILE
 from orbit.wording import word_error
@@ -28,6 +28,8 @@ from orbit.wording import word_error
 SEEDED = ".seeded"
 
 SEEDING = ".seeding"
+
+HISTORY_TABLES = ("history", "conversations", "conversations_v2")
 
 
 class IdentityHomes:
@@ -145,8 +147,26 @@ def _copy_database(source: Path, target: Path) -> None:
     for ending in WAL_FILE_ENDINGS:
         with replacing(target.with_name(target.name + ending), PRIVATE_FILE):
             pass
-    with closing(sqlite3.connect(f"{source.as_uri()}?mode=ro", uri=True)) as reading:
-        copy_to(reading, target)
+    with (
+        closing(sqlite3.connect(f"{source.as_uri()}?mode=ro", uri=True)) as reading,
+        replacing(target, PRIVATE_FILE) as temporary,
+        closing(sqlite3.connect(temporary)) as copy,
+    ):
+        reading.backup(copy)
+        _delete_history(copy)
+
+
+def _delete_history(database: sqlite3.Connection) -> None:
+    present = {
+        name for (name,) in database.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+    }
+    for table in (table for table in HISTORY_TABLES if table in present):
+        database.execute(f'DELETE FROM "{table}"')
+    database.commit()
+    database.execute("VACUUM")
+    ((journal_mode,),) = database.execute("PRAGMA journal_mode").fetchall()
+    if journal_mode == "wal":
+        database.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
 
 def _make_bind_sources(state: Path, layout: StateLayout) -> None:
