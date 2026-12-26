@@ -4,15 +4,20 @@ from typing import get_args
 import pytest
 from pydantic import ValidationError
 
-from orbit.agent.domain.reviews import FindingOutcome
+from orbit.agent.domain.reviews import FindingOutcome, ProofState
 from orbit.protocol import (
     DISMISSED_OUTCOME,
     FILED_OUTCOME,
     FIXED_OUTCOME,
     GIVEN_UP_OUTCOME,
     MERGED_OUTCOME,
+    NOT_APPLICABLE_PROOF,
+    PENDING_PROOF,
+    PROOF_STATES,
+    PROVEN_PROOF,
     UNANSWERED_OUTCOME,
     UNDECIDED_OUTCOME,
+    UNPROVEN_PROOF,
     EventEnvelope,
     FindingState,
     TaskChanged,
@@ -104,3 +109,9 @@ def test_the_domains_finding_outcomes_are_the_protocols_known_ones() -> None:
     )
 
     assert get_args(FindingOutcome) == known
+
+
+def test_the_domains_proof_states_are_the_protocols_known_ones() -> None:
+    known = (NOT_APPLICABLE_PROOF, PENDING_PROOF, PROVEN_PROOF, UNPROVEN_PROOF)
+
+    assert get_args(ProofState) == known == PROOF_STATES
