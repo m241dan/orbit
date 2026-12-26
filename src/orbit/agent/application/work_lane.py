@@ -539,15 +539,8 @@ class WorkLane:
         if self._held_back(state):
             await self._commit_waiting(state, message)
             return outcome
-        lander = Lander(
-            tree,
-            self._recheck(state),
-            self._publish_noting,
-            self._refuse_changes(),
-            partial(self._enter_recheck_binds, (state,)),
-        )
         landing = await self._land_reloading_checks(
-            tree, lambda: self._merge(task_id, lander, message, place.root)
+            tree, lambda: self._merge(tree, state, message, place.root)
         )
         if landing.failure is not None:
             return _fail_rebased(landing.failure)
@@ -653,8 +646,17 @@ class WorkLane:
             )
             await self._waiting_changed()
 
-    async def _merge(self, task_id: str, lander: Lander, message: str, root: str) -> Landing:
+    async def _merge(self, tree: CoderTree, state: TaskState, message: str, root: str) -> Landing:
+        task_id = state.id
         beneath = tuple(self._waiting_in_tree)
+        landed = (*(waiting.state for waiting in beneath), state)
+        lander = Lander(
+            tree,
+            self._recheck(state),
+            self._publish_noting,
+            self._refuse_changes(),
+            partial(self._enter_recheck_binds, landed),
+        )
         stacked = [_describe_stacked(waiting) for waiting in beneath]
         try:
             return await lander.land(task_id, message, root, self._head_at_start[task_id], stacked)

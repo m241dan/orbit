@@ -128,8 +128,9 @@ folder for the workspace, role and runtime, the paths `choose_conversation_binds
 - The recheck after a rebase, when a landing's work was rebased onto a moved base, doesn't use
   the run's copy, which is built from the base the run started at and is dropped with the run.
   `enter_recheck_binds` (in `role_workspace`) builds a copy afresh from the base as it is after the
-  rebase, with the proofs the landed tasks carry (each held-back task's, for work landed together)
-  and the contract of a pair the task works in (a paired side lands once its pair has left
+  rebase, with the proofs every task in the landing carries (each held-back task's, for work
+  landed together or stacked beneath a task landing alone, as a hold's fix does, with that
+  task's own) and the contract of a pair the task works in (a paired side lands once its pair has left
   `working`, so it gets none), and `RunMounts.enter_check_binds` writes and seats
   it as a run's copy is, `spec-copy-<n>` from the same count, returns the binds `find_check_binds`
   finds for the coder's checkout, and drops the copy as the recheck ends, passing, failing or

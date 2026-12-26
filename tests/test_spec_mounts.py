@@ -9,7 +9,7 @@ from orbit.agent.application.ports import ContainerPlace, Merge
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.config import load_config
 from orbit.agent.domain.containers import BindMount, ContainerSpec
-from orbit.agent.domain.merge_holds import Hold
+from orbit.agent.domain.merge_holds import Hold, set_fix_prompt
 from orbit.agent.domain.mounts import THROWAWAY_COPY_ROLES, SpecMount, find_spec_binds
 from orbit.agent.domain.proofs import Proof
 from orbit.agent.domain.roles import Role, Workspace
@@ -60,7 +60,6 @@ from tests.merge_hold_helpers import (
     SetSteps,
     list_waiting_to_merge,
     parts_of,
-    status,
 )
 from tests.session_builders import opened, saved, store_with
 from tests.waiting import eventually
@@ -232,39 +231,88 @@ async def test_a_coder_without_proofs_or_a_spec_folder_mounts_no_copy() -> None:
     assert not [bind for each in binds for bind in each if bind.target.endswith("/spec")]
 
 
-async def test_held_back_work_carrying_a_proof_rechecks_against_a_copy_of_the_new_base() -> None:
-    store = FakeStore()
-    store.holds = (Hold("stress", "base", "Stress tests", FAILED, 1),)
-    await store.save_proof(replace(PROOF, session_id="session-1", task="1"))
-    fix = Fix(PlacedSteps())
-    tree = LandingTree(Merge("rebased"))
-    session, _, _ = session_for(
-        claims_done,
-        tree=tree,
-        habitat_runtime=fix.runtime,
-        habitat_checkouts=HabitatCheckouts(fix.checkouts, LOCAL_MIRROR),
-        verification=checking((LINT,), SetSteps(stress=[True])),
-        sets=(STRESS,),
-        store=store,
-        triggers=NO_REVIEW,
-    )
-    move_base_on_rebase(tree)
-    await greeted(session)
-    sets, holds = parts_of(session)
-    await eventually(lambda: holds.held)
-    await start(session, "Add A.")
-    await eventually(lambda: status(session, "1")() == "completed")
-    sets.run("stress", "nightly")
-    await eventually(lambda: list_waiting_to_merge(session) == () and tree.base != MOVED)
-    written = fix.copies(session).written
-    await session.close()
+HOLD = Hold("stress", "base", "Stress tests", FAILED, 1)
+OTHER_TEST = "spec/bug-regression/test_other.py"
 
-    assert written[-1] == (
-        RECHECK_COPY,
-        SpecMount("spec", PROOF.files, "tracked", find_moved_base(tree)),
+
+def carried_by(task_id: str, path: str) -> Proof:
+    files = {path: f"def test_{task_id}():\n    assert parse('{task_id}') == 3\n"}
+    return replace(PROOF, session_id="session-1", task=task_id, files=files)
+
+
+class HeldBack:
+    """A session whose merges are held by a failed ``stress`` set, its coder's tasks completing
+    and landing on a base each rebase moves, carrying ``proofs``."""
+
+    def __init__(self, tasks: int, *proofs: Proof) -> None:
+        self.store, self.fix = FakeStore(), Fix(PlacedSteps())
+        self.store.holds = (HOLD,)
+        self.proofs = proofs
+        self.tree = LandingTree(Merge("rebased"))
+        self.session, _, _ = session_for(
+            *(claims_done,) * tasks,
+            tree=self.tree,
+            habitat_runtime=self.fix.runtime,
+            habitat_checkouts=HabitatCheckouts(self.fix.checkouts, LOCAL_MIRROR),
+            verification=checking((LINT,), SetSteps(stress=[True])),
+            sets=(STRESS,),
+            store=self.store,
+            triggers=NO_REVIEW,
+        )
+        move_base_on_rebase(self.tree)
+
+    async def hold(self, *prompts: str) -> None:
+        for proof in self.proofs:
+            await self.store.save_proof(proof)
+        await greeted(self.session)
+        _, holds = parts_of(self.session)
+        await eventually(lambda: holds.held)
+        await start(self.session, *prompts)
+        await eventually(lambda: list_waiting_to_merge(self.session) == ("1", "2")[: len(prompts)])
+
+    async def land(self, *prompts: str) -> SpecMount:
+        await start(self.session, *prompts)
+        await eventually(
+            lambda: list_waiting_to_merge(self.session) == () and self.tree.base != MOVED
+        )
+        written = self.fix.copies(self.session).written
+        await self.session.close()
+        copy, mount = written[-1]
+        bind = BindMount(copy, f"{FakeTree.path}/spec", "read-only")
+        assert [spec for spec in step_specs(self.fix.runtime) if bind in spec.binds]
+        assert copy in self.fix.checkouts.dropped
+        return mount
+
+
+async def test_held_back_work_carrying_a_proof_rechecks_against_a_copy_of_the_new_base() -> None:
+    held = HeldBack(1, carried_by("1", TEST_FILE))
+    await held.hold("Add A.")
+    parts_of(held.session)[0].run("stress", "nightly")
+
+    mount = await held.land()
+
+    assert mount == SpecMount(
+        "spec", carried_by("1", TEST_FILE).files, "tracked", find_moved_base(held.tree)
     )
-    assert [spec for spec in step_specs(fix.runtime) if RECHECK_BIND in spec.binds]
-    assert RECHECK_COPY in fix.checkouts.dropped
+
+
+async def test_held_back_tasks_landing_together_recheck_with_every_tasks_proof() -> None:
+    held = HeldBack(2, carried_by("1", TEST_FILE), carried_by("2", OTHER_TEST))
+    await held.hold("Add A.", "Add B.")
+    parts_of(held.session)[0].run("stress", "nightly")
+
+    mount = await held.land()
+
+    assert mount.files == {**carried_by("1", TEST_FILE).files, **carried_by("2", OTHER_TEST).files}
+
+
+async def test_a_fix_landing_over_held_back_work_rechecks_with_both_tasks_proofs() -> None:
+    held = HeldBack(2, carried_by("1", TEST_FILE), carried_by("2", OTHER_TEST))
+    await held.hold("Add A.")
+
+    mount = await held.land(set_fix_prompt(HOLD, None, FAILED))
+
+    assert mount.files == {**carried_by("1", TEST_FILE).files, **carried_by("2", OTHER_TEST).files}
 
 
 def conversing_in(workspace: Workspace, role: str = "architect") -> dict[str, Role]:
