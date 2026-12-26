@@ -5,8 +5,8 @@ from orbit.agent.application.ports import CoderTree, Publish
 from orbit.agent.domain.proofs import (
     StoredProof,
     find_marker_path,
-    find_spec_candidates,
     find_spec_folder,
+    list_spec_candidates,
 )
 from orbit.agent.domain.spec_folder import (
     NO_MARKER_STATE,
@@ -57,6 +57,6 @@ class SpecSteps:
             return reading.commands
 
     async def _read_marker(self, tree: CoderTree, base: str) -> BaseMarker:
-        listed = await tree.list_tracked_under(base, find_spec_candidates(self._configured))
+        listed = await tree.list_tracked_under(base, list_spec_candidates(self._configured))
         marker = find_marker_path(find_spec_folder(listed, self._configured))
         return BaseMarker(marker, (await tree.read_blobs(base, [marker])).get(marker))

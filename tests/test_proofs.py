@@ -18,17 +18,17 @@ from orbit.agent.domain.proofs import (
     RunKind,
     RunStart,
     StoredProof,
+    build_kind_folder,
     build_proof_steps,
     choose_run_start,
     classify_prerun,
     find_carrying_tasks,
     find_earliest_commit,
     find_hidden_variant,
-    find_kind_folder,
-    find_spec_candidates,
     find_spec_folder,
     hide_variant_outcome,
     list_hidden_variants,
+    list_spec_candidates,
     name_hidden_step,
     name_proof_step,
     word_carried_proofs,
@@ -92,7 +92,7 @@ def test_the_spec_folder_is_spec_unless_another_tool_owns_it_or_one_is_configure
 def test_the_spec_folder_is_chosen_among_the_candidates(
     configured: str | None, candidates: tuple[str, ...]
 ) -> None:
-    assert find_spec_candidates(configured) == candidates
+    assert list_spec_candidates(configured) == candidates
 
 
 @pytest.mark.parametrize(
@@ -107,7 +107,7 @@ def test_the_spec_folder_is_chosen_among_the_candidates(
 def test_the_candidates_files_alone_choose_the_folder_the_whole_tree_does(
     tracked: tuple[str, ...], configured: str | None
 ) -> None:
-    candidates = find_spec_candidates(configured)
+    candidates = list_spec_candidates(configured)
     listed = frozenset(path for path in tracked if path.split("/")[0] in candidates)
 
     assert find_spec_folder(listed, configured) == find_spec_folder(frozenset(tracked), configured)
@@ -119,7 +119,7 @@ def test_the_candidates_files_alone_choose_the_folder_the_whole_tree_does(
 def test_each_kind_of_proof_has_its_own_folder_in_the_spec_folder(
     kind: ProofKind, folder: str
 ) -> None:
-    assert find_kind_folder("orbit-spec", kind) == folder
+    assert build_kind_folder("orbit-spec", kind) == folder
 
 
 def chain(*links: tuple[str, str | None]) -> dict[str, TaskState]:

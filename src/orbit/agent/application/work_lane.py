@@ -83,8 +83,8 @@ from orbit.agent.domain.proofs import (
     classify_prerun,
     find_earliest_commit,
     find_marker_path,
-    find_spec_candidates,
     find_spec_folder,
+    list_spec_candidates,
     word_landed_since,
     word_landed_unlisted,
 )
@@ -684,7 +684,7 @@ class WorkLane:
         configured = self._desk.agents.spec_folder
         head = await tree.head()
         folder = find_spec_folder(
-            await tree.list_tracked_under(head, find_spec_candidates(configured)), configured
+            await tree.list_tracked_under(head, list_spec_candidates(configured)), configured
         )
         marker = find_marker_path(folder)
         base = await tree.read_blobs(head, [marker])

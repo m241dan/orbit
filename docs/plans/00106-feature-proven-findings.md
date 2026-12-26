@@ -98,7 +98,7 @@ Phase 1:
 1. Write this record.
 2. Add the provable role field and the finding's proof state: `Role.provable`; `ProofState`, `Finding.proof`, `Finding.proof_note`, `Finding.prover`; the `proving` stage and `ReviewGroup.provers`; `FindingState.proof` with `NOT_APPLICABLE_PROOF`, `PENDING_PROOF`, `PROVEN_PROOF`, `UNPROVEN_PROOF`; session format 49.
 3. Open a review task's copy workspace at the commit it reviews: `enter_review_place`.
-4. Keep proofs in the store: `orbit.agent.domain.proofs` (`Proof`, `StoredProof`, `ProofKind`, `ProofRecordState`, `find_spec_folder`, `find_kind_folder`), the `finding_proofs` table, `SessionStore.save_proof`, `load_proof`, `list_proofs` and `set_proof_state`.
+4. Keep proofs in the store: `orbit.agent.domain.proofs` (`Proof`, `StoredProof`, `ProofKind`, `ProofRecordState`, `find_spec_folder`, `build_kind_folder`), the `finding_proofs` table, `SessionStore.save_proof`, `load_proof`, `list_proofs` and `set_proof_state`.
 5. Add the prover role and `cannot_prove`: `PROVER`, `prover.md`, `CANNOT_PROVE`, `read_cannot_prove` in `orbit.agent.domain.proving`, the `"proof"` task end, `AgentDesk.cannot_prove`.
 6. Prove findings before the merge pass: `findings_reported`, the `checks-configured` guard, `[triggers.prove]` with `prove-finding.md`, `proofs_per_review`, `choose_findings_to_prove`, `TriggerEngine.fan_out`, `ReviewLane.cannot_prove`.
 7. Confirm proofs with `attach_proof`: `ATTACH_PROOF`, `read_proof_attachment`, `check_proof_files`, `check_test_runs`, `check_rule_runs`, `ProofRuns`, `ReviewLane.attach_proof`, the `prove-finding` skill.

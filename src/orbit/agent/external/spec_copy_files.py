@@ -12,9 +12,9 @@ from orbit.agent.domain.proofs import HiddenVariant
 from orbit.agent.domain.spec_folder import (
     SpecExclusion,
     TrackedFile,
-    find_folder_files,
-    find_inner_path,
-    find_spec_exclude,
+    build_spec_exclude,
+    select_folder_files,
+    strip_spec_folder,
 )
 from orbit.agent.external.checkout_tree import drop_ignores_in, ignore_in
 from orbit.agent.external.whole_files import create_whole, create_whole_bytes, write_whole
@@ -50,8 +50,8 @@ def _write_variant(directory: Path, source: Path, variant: HiddenVariant) -> Non
         if _is_real_directory(source):
             shutil.copytree(source, directory, symlinks=True, dirs_exist_ok=True)
         for path in variant.replaced:
-            _make_parent(directory, find_inner_path(variant.folder, path)).unlink(missing_ok=True)
-        for path, text in find_folder_files(variant.folder, variant.files).items():
+            _make_parent(directory, strip_spec_folder(variant.folder, path)).unlink(missing_ok=True)
+        for path, text in select_folder_files(variant.folder, variant.files).items():
             write_whole(_make_parent(directory, path), text, READABLE_FILE)
     except OSError as error:
         message = (
@@ -71,8 +71,8 @@ def _is_real_directory(path: Path) -> bool:
 def _write(directory: Path, spec: SpecMount) -> None:
     try:
         for tracked in spec.base:
-            _write_tracked(directory, find_inner_path(spec.folder, tracked.path), tracked)
-        for path, text in find_folder_files(spec.folder, spec.files).items():
+            _write_tracked(directory, strip_spec_folder(spec.folder, tracked.path), tracked)
+        for path, text in select_folder_files(spec.folder, spec.files).items():
             create_whole(_make_parent(directory, path), text)
     except OSError as error:
         message = f"Couldn't write the copy of {spec.folder} in {directory}: {word_os_error(error)}"
@@ -85,7 +85,7 @@ def _put(checkout: Path, folder: str, files: Mapping[str, str]) -> None:
     try:
         if directory.is_symlink():
             raise OSError(errno.ELOOP, f"{folder!r} is a symlink")
-        for path, text in find_folder_files(folder, files).items():
+        for path, text in select_folder_files(folder, files).items():
             write_whole(_make_parent(directory, path), text, READABLE_FILE)
     except OSError as error:
         message = f"Couldn't write Orbit's copy into {directory}: {word_os_error(error)}"
@@ -133,7 +133,7 @@ def _seat(checkout: Path, folder: str, exclusion: SpecExclusion) -> None:
 
 def _ignore(checkout: Path, folder: str) -> None:
     try:
-        ignore_in(checkout, [find_spec_exclude(folder)])
+        ignore_in(checkout, [build_spec_exclude(folder)])
     except TreeFailed as error:
         raise SpecCopyFailed(str(error)) from error
 
@@ -144,7 +144,7 @@ def _unseat(checkout: Path, folder: str, exclusion: SpecExclusion) -> None:
 
 
 def _drop_ignore(checkout: Path, folder: str) -> None:
-    _drop_ignores(checkout, [find_spec_exclude(folder)])
+    _drop_ignores(checkout, [build_spec_exclude(folder)])
 
 
 def _drop_ignores(checkout: Path, excludes: Collection[str]) -> None:

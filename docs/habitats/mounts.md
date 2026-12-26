@@ -50,7 +50,7 @@ one of the session's confirmed or landed proofs gives for it, as the landing wri
 (`build_spec_copy`, `find_tracked_marker`, `find_base_files`, in
 `orbit.agent.domain.spec_folder`; the session's proofs read through the desk's `session_proofs`,
 the carried ones' commands alone when that read fails). The folder is found from a listing of the candidate folders
-alone, `spec` and `orbit-spec`, or the configured one (`find_spec_candidates`,
+alone, `spec` and `orbit-spec`, or the configured one (`list_spec_candidates`,
 `list_tracked_under`), never of the whole tree. The place reads them only for such a run, as `place_for` and `enter_review_place` are told the
 run's task (`RunTask`: its role, its pair's contract and the proofs it carries); a
 conversational role's place, opened once for its conversation, is told `RunTask(<its name>)`, so
@@ -133,7 +133,7 @@ folder for the workspace, role and runtime, the paths `choose_conversation_binds
   in the coder's checkout, with a copy or without, first clears what the checkout's state holds:
   Domain's `find_leftover_excludes` (in `orbit.agent.domain.mounts`) names `/<folder>/` for each
   folder the copy could have sat on, `spec` and `orbit-spec` or the configured one
-  (`find_spec_excludes`), when the run mounts the coder's checkout, and none for a checkout of
+  (`build_spec_excludes`), when the run mounts the coder's checkout, and none for a checkout of
   its own, and `RunMounts` hands them to `SpecCopies.clear`, which removes them from under orbit's
   comment as unseating does, before any copy is written or seated; a clearing that fails fails
   the run with `SpecCopyFailed`, rather than let a later commit leave files out. A line of your own for the folder, written

@@ -67,7 +67,7 @@ CARRIED_PROOFS_HEADING = (
 )
 
 
-def find_spec_candidates(configured: str | None = None) -> tuple[str, ...]:
+def list_spec_candidates(configured: str | None = None) -> tuple[str, ...]:
     return (SPEC_FOLDER, FALLBACK_SPEC_FOLDER) if configured is None else (configured,)
 
 
@@ -88,7 +88,7 @@ def find_kind_subfolder(kind: ProofKind) -> str:
     return BUG_REGRESSION_FOLDER if kind == "test" else LINT_FOLDER
 
 
-def find_kind_folder(spec_folder: str, kind: ProofKind) -> str:
+def build_kind_folder(spec_folder: str, kind: ProofKind) -> str:
     return f"{spec_folder}/{find_kind_subfolder(kind)}"
 
 

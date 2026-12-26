@@ -14,22 +14,22 @@ from orbit.agent.domain.spec_folder import (
     SpecTreesChosen,
     SpecUnstarted,
     TrackedFile,
+    build_spec_exclude,
+    build_spec_excludes,
     check_spec_folder,
     choose_guarded_folder,
     choose_spec_exclusion,
     choose_spec_trees,
     collect_carried_files,
     find_base_files,
-    find_carried_files,
     find_chain_changes,
-    find_folder_files,
-    find_inner_path,
     find_spec_changes,
-    find_spec_exclude,
-    find_spec_excludes,
     find_spec_refusal,
     find_spec_setting_refusal,
     refuse_spec_change,
+    select_carried_files,
+    select_folder_files,
+    strip_spec_folder,
     word_config_syntax_refusal,
     word_spec_refusal,
 )
@@ -83,11 +83,11 @@ def test_the_base_keeps_its_files_in_the_folder_but_those_a_proof_carries() -> N
 def test_only_the_carried_files_in_the_folder_are_kept() -> None:
     files = {TEST_FILE: "a\n", "src/app.py": "b\n"}
 
-    assert find_carried_files("spec", files) == {TEST_FILE: "a\n"}
+    assert select_carried_files("spec", files) == {TEST_FILE: "a\n"}
 
 
 def test_a_path_inside_the_folder_is_named_from_inside_it() -> None:
-    assert find_inner_path("spec", TEST_FILE) == "bug-regression/test_parse.py"
+    assert strip_spec_folder("spec", TEST_FILE) == "bug-regression/test_parse.py"
 
 
 @pytest.mark.parametrize(
@@ -107,22 +107,22 @@ def test_a_spec_path_lies_under_the_folder_at_the_top(path: str, folder: str, in
 def test_the_folders_files_are_named_from_inside_it_and_others_left_out() -> None:
     files = {TEST_FILE: "a\n", "spec/orbit.toml": "b\n", "src/app.py": "c\n"}
 
-    assert find_folder_files("spec", files) == {
+    assert select_folder_files("spec", files) == {
         "bug-regression/test_parse.py": "a\n",
         "orbit.toml": "b\n",
     }
 
 
 def test_git_ignores_the_folder_at_the_top_only() -> None:
-    assert find_spec_exclude("orbit-spec") == "/orbit-spec/"
+    assert build_spec_exclude("orbit-spec") == "/orbit-spec/"
 
 
 def test_the_excludes_a_copy_may_have_left_are_each_candidate_folders() -> None:
-    assert find_spec_excludes(None) == ("/spec/", "/orbit-spec/")
+    assert build_spec_excludes(None) == ("/spec/", "/orbit-spec/")
 
 
 def test_the_excludes_a_copy_of_a_configured_folder_may_have_left_are_its_own() -> None:
-    assert find_spec_excludes("checks") == ("/checks/",)
+    assert build_spec_excludes("checks") == ("/checks/",)
 
 
 @pytest.mark.parametrize("folder", ["a/b", "", ".", "..", ".git", "/spec"])

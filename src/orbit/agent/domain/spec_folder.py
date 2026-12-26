@@ -15,9 +15,9 @@ from orbit.agent.domain.proofs import (
     StoredProof,
     find_kind_subfolder,
     find_marker_path,
-    find_spec_candidates,
     find_spec_folder,
     is_spec_path,
+    list_spec_candidates,
 )
 from orbit.agent.domain.trees import Tree
 from orbit.agent.domain.verification import FixTarget, VerificationStep, choose_compared_trees
@@ -53,7 +53,7 @@ def collect_carried_files(proofs: Sequence[StoredProof]) -> dict[str, str]:
     return {path: text for stored in proofs for path, text in stored.proof.files.items()}
 
 
-def find_carried_files(folder: str, files: Mapping[str, str]) -> dict[str, str]:
+def select_carried_files(folder: str, files: Mapping[str, str]) -> dict[str, str]:
     return {path: text for path, text in files.items() if is_spec_path(path, folder)}
 
 
@@ -67,13 +67,13 @@ def find_base_files(
     )
 
 
-def find_inner_path(folder: str, path: str) -> str:
+def strip_spec_folder(folder: str, path: str) -> str:
     return path.removeprefix(f"{folder}/")
 
 
-def find_folder_files(folder: str, files: Mapping[str, str]) -> dict[str, str]:
+def select_folder_files(folder: str, files: Mapping[str, str]) -> dict[str, str]:
     return {
-        find_inner_path(folder, path): text
+        strip_spec_folder(folder, path): text
         for path, text in files.items()
         if is_spec_path(path, folder)
     }
@@ -152,12 +152,12 @@ def find_chain_changes(since_start: Collection[str], since_base: Sequence[str]) 
     return [path for path in since_base if path in since_start]
 
 
-def find_spec_exclude(folder: str) -> str:
+def build_spec_exclude(folder: str) -> str:
     return f"/{folder}/"
 
 
-def find_spec_excludes(configured: str | None) -> tuple[str, ...]:
-    return tuple(find_spec_exclude(folder) for folder in find_spec_candidates(configured))
+def build_spec_excludes(configured: str | None) -> tuple[str, ...]:
+    return tuple(build_spec_exclude(folder) for folder in list_spec_candidates(configured))
 
 
 SPEC_FOLDER_STEP = VerificationStep("Spec folder", ())
@@ -201,7 +201,7 @@ def find_spec_refusal(
 
 
 def find_spec_changes(changed: Sequence[str], configured: str | None) -> tuple[str, ...]:
-    candidates = find_spec_candidates(configured)
+    candidates = list_spec_candidates(configured)
     return tuple(
         path for path in changed if any(is_spec_path(path, folder) for folder in candidates)
     )
@@ -452,7 +452,7 @@ def build_spec_copy(
     a subfolder the base's marker, ``base_marker``, lacks, the base's text with a table added for
     each holding the command :func:`find_spec_commands` knows for it from the ``session``'s proofs
     and the carried ones. A base marker that doesn't read is kept as it is."""
-    files = find_carried_files(folder, collect_carried_files(proofs))
+    files = select_carried_files(folder, collect_carried_files(proofs))
     marker = _build_marker(base_marker, proofs, session)
     return files if marker is None else {**files, find_marker_path(folder): marker}
 
@@ -614,7 +614,7 @@ def find_tracked_marker(folder: str, base: Sequence[TrackedFile]) -> str | None:
 
 
 def find_marker_paths(configured: str | None) -> tuple[str, ...]:
-    return tuple(find_marker_path(folder) for folder in find_spec_candidates(configured))
+    return tuple(find_marker_path(folder) for folder in list_spec_candidates(configured))
 
 
 type MarkerGrowth = Literal["created", "added"]

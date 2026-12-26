@@ -7,7 +7,7 @@ import pytest
 from orbit.agent.application.ports import SpecCopyFailed
 from orbit.agent.domain.mounts import SpecMount
 from orbit.agent.domain.proofs import HiddenVariant
-from orbit.agent.domain.spec_folder import TrackedFile, find_spec_exclude
+from orbit.agent.domain.spec_folder import TrackedFile, build_spec_exclude
 from orbit.agent.external.git_tree import IGNORE_HEADER
 from orbit.agent.external.spec_copy_files import SpecCopyFiles
 from orbit.protocol.privacy import EXECUTABLE_FILE, READABLE_FILE
@@ -112,7 +112,7 @@ async def test_seating_an_excluded_folder_ignores_it_whatever_it_holds(
 
     await SpecCopyFiles().seat(str(repo), "spec", "excluded")
 
-    assert f"{find_spec_exclude('spec')}\n" in read_exclude(repo)
+    assert f"{build_spec_exclude('spec')}\n" in read_exclude(repo)
     assert git(repo, "status", "--porcelain", "--untracked-files=all") == ""
 
 
@@ -164,12 +164,12 @@ async def test_unseating_an_excluded_folder_gives_back_the_exclude_file_held_bef
 async def test_unseating_keeps_the_users_own_line_for_the_folder(repo: Path) -> None:
     exclude = repo / ".git" / "info" / "exclude"
     exclude.parent.mkdir(exist_ok=True)
-    exclude.write_text(f"{find_spec_exclude('spec')}\n")
+    exclude.write_text(f"{build_spec_exclude('spec')}\n")
 
     await SpecCopyFiles().seat(str(repo), "spec", "excluded")
     await SpecCopyFiles().unseat(str(repo), "spec", "excluded")
 
-    assert exclude.read_text() == f"{find_spec_exclude('spec')}\n"
+    assert exclude.read_text() == f"{build_spec_exclude('spec')}\n"
 
 
 async def test_unseating_a_tracked_folder_leaves_gits_exclude_alone(repo: Path) -> None:

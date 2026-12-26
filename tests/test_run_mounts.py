@@ -35,7 +35,7 @@ from orbit.agent.domain.mounts import (
     SpecMount,
 )
 from orbit.agent.domain.pairs import Contract
-from orbit.agent.domain.proofs import Proof, StoredProof, find_spec_candidates
+from orbit.agent.domain.proofs import Proof, StoredProof, list_spec_candidates
 from orbit.agent.domain.roles import Workspace
 from orbit.agent.domain.runner_checks import RunnerAccepted
 from orbit.agent.domain.runner_rules import check_spec
@@ -779,7 +779,7 @@ async def test_the_spec_folder_is_found_without_listing_the_whole_tree(
         folder, {}, "tracked", (TrackedFile(marker, "file", f"{marker}\n".encode()),)
     )
     assert [folders for _, folders in tree.asked_under] == [
-        frozenset(find_spec_candidates(configured)),
+        frozenset(list_spec_candidates(configured)),
         frozenset({folder}),
     ]
 

@@ -23,7 +23,7 @@ from orbit.agent.domain.fails_before import (
     take_skip,
     word_fails_before_unrun,
 )
-from orbit.agent.domain.proofs import StoredProof, find_spec_candidates, find_spec_folder
+from orbit.agent.domain.proofs import StoredProof, find_spec_folder, list_spec_candidates
 from orbit.agent.domain.proving import ImagesRefused, RunsUnstarted, SetupFailed
 from orbit.agent.domain.step_images import StepImage
 from orbit.agent.domain.trees import GitFailed, NotTaken
@@ -116,7 +116,7 @@ class FailsBefore:
         now = await files.find_tracked(after, changed)
         added = list_added_paths(changed, before, now)
         listed = await files.list_tracked_under(
-            commit, find_spec_candidates(self._site.spec_folder)
+            commit, list_spec_candidates(self._site.spec_folder)
         )
         return list_new_tests(added, entries, find_spec_folder(listed, self._site.spec_folder))
 

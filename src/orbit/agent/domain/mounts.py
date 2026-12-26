@@ -10,9 +10,9 @@ from orbit.agent.domain.runtimes import CLAUDE, KIRO
 from orbit.agent.domain.spec_folder import (
     SpecExclusion,
     TrackedFile,
+    build_spec_excludes,
     find_base_files,
-    find_carried_files,
-    find_spec_excludes,
+    select_carried_files,
 )
 from orbit.protocol import EXPERIMENTER, PROVER
 
@@ -133,7 +133,7 @@ def is_spec_mounted(kind: Workspace, role: str) -> bool:
 def _choose_spec(kind: Workspace, spec: SpecCopy | None) -> tuple[SpecMount, ...]:
     if spec is None or not is_spec_mounted(kind, spec.role):
         return ()
-    files = find_carried_files(spec.folder, spec.files)
+    files = select_carried_files(spec.folder, spec.files)
     base = find_base_files(spec.folder, spec.base, files)
     mount = SpecMount(spec.folder, files, spec.exclusion, base)
     return (mount,) if files or base else ()
@@ -144,7 +144,7 @@ def find_leftover_excludes(mounts: Sequence[Mount], configured: str | None) -> t
     under Orbit's header in the exclude file of the coder's checkout, kept between tasks, when
     ``mounts`` mount it; none for a run's own checkout, made afresh."""
     is_kept = any(isinstance(mount, CheckoutMount) and mount.target == CODER for mount in mounts)
-    return find_spec_excludes(configured) if is_kept else ()
+    return build_spec_excludes(configured) if is_kept else ()
 
 
 def choose_review_checkout(workspace: Workspace) -> Workspace:

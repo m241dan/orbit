@@ -17,7 +17,7 @@ from orbit.agent.domain.mounts import (
     is_spec_mounted,
 )
 from orbit.agent.domain.pairs import Contract
-from orbit.agent.domain.proofs import StoredProof, find_spec_candidates, find_spec_folder
+from orbit.agent.domain.proofs import StoredProof, find_spec_folder, list_spec_candidates
 from orbit.agent.domain.roles import Workspace
 from orbit.agent.domain.spec_folder import (
     build_spec_copy,
@@ -105,7 +105,7 @@ async def _read_spec_copy(
     proofs: tuple[RunTask, Sequence[StoredProof]],
 ) -> SpecCopy:
     task, session = proofs
-    listed = await tree.list_tracked_under(commit, find_spec_candidates(configured))
+    listed = await tree.list_tracked_under(commit, list_spec_candidates(configured))
     folder = find_spec_folder(listed, configured)
     exclusion = choose_spec_exclusion(listed, folder)
     base = await tree.read_tracked_under(commit, folder) if exclusion == "tracked" else ()

@@ -2,7 +2,7 @@ from collections.abc import Mapping, Sequence
 
 from orbit.agent.application.ports import TreeFiles
 from orbit.agent.domain.checks import CONFIG_PATH
-from orbit.agent.domain.proofs import find_spec_candidates
+from orbit.agent.domain.proofs import list_spec_candidates
 from orbit.agent.domain.spec_folder import SpecChange, find_spec_changes
 
 type SpecWork = str | Mapping[str, str | None]
@@ -26,7 +26,7 @@ async def read_spec_change(
     configs = await _read_configs(tree, compared) if CONFIG_PATH in changed else (None, None)
     if not under:
         return SpecChange(tuple(changed), *configs)
-    listed = await tree.list_tracked_under(guard, find_spec_candidates(configured))
+    listed = await tree.list_tracked_under(guard, list_spec_candidates(configured))
     texts = await _read_work(tree, work, under)
     at_base = await tree.read_blobs(base, under)
     return SpecChange(tuple(changed), *configs, tuple(listed), texts, at_base)

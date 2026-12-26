@@ -128,7 +128,7 @@ A project's spec folder, at its top level, for its proofs, is named by `find_spe
 `spec`, unless the project tracks files under `spec/` without Orbit's marker `spec/orbit.toml`,
 when it's `orbit-spec`; the folder `[spec] folder` names in `.orbit/config.toml` wins over both
 (see [`.orbit/config.toml`](../configuration/project-config.md#the-spec-folder)), for the
-prover's `{spec}`, `ProofRuns.confirm` and the runs' copies alike. Within it, `find_kind_folder`
+prover's `{spec}`, `ProofRuns.confirm` and the runs' copies alike. Within it, `build_kind_folder`
 puts tests in `bug-regression/` and rules in `lint/`.
 
 ## The marker

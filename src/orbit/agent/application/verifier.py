@@ -43,8 +43,8 @@ from orbit.agent.domain.habitat_waits import MissingTool, find_missing_program
 from orbit.agent.domain.proofs import (
     StoredProof,
     build_proof_steps,
-    find_spec_candidates,
     list_hidden_variants,
+    list_spec_candidates,
 )
 from orbit.agent.domain.self_check import (
     NO_LISTING,
@@ -790,7 +790,7 @@ class Verifier:
 
 
 async def _is_spec_guarded(tree: TreeFiles, base: str, claim: Claim) -> bool:
-    listed = await tree.list_tracked_under(base, find_spec_candidates(claim.spec_folder))
+    listed = await tree.list_tracked_under(base, list_spec_candidates(claim.spec_folder))
     return choose_guarded_folder(listed, claim.spec_folder, len(claim.proofs)) is not None
 
 

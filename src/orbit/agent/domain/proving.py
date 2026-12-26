@@ -8,7 +8,7 @@ from orbit.agent.domain.proofs import (
     CARRIED_STATES,
     ProofKind,
     StoredProof,
-    find_kind_folder,
+    build_kind_folder,
     find_kind_subfolder,
     is_spec_path,
 )
@@ -448,7 +448,7 @@ def check_proof_paths(
     ``tracked`` and not among its files; a test's hidden variant's files, as new, sit in its
     folder too, apart from the proof's own."""
     files = list_attached_files(attachment)
-    folder = find_kind_folder(spec_folder, attachment.kind)
+    folder = build_kind_folder(spec_folder, attachment.kind)
     return (
         _refuse_outside(files, folder, attachment.kind)
         or _refuse_tracked(files, tracked)
@@ -519,7 +519,7 @@ def check_folder_command(
         )
     if running is None and given is None:
         return (
-            f"No command runs {find_kind_folder(spec_folder, attachment.kind)}/ yet, so give"
+            f"No command runs {build_kind_folder(spec_folder, attachment.kind)}/ yet, so give"
             " folder_command: the command that runs every proof in it, which Orbit runs once"
             " after your proof's own runs and which must fail as your proof does."
         )
