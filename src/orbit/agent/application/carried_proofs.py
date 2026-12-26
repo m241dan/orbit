@@ -3,6 +3,7 @@ from dataclasses import dataclass
 
 from orbit.agent.application.ports import Publish, ReadFailed, SessionStore, StoreFailed
 from orbit.agent.domain.proofs import StoredProof, find_carrying_tasks, word_proofs_unlanded
+from orbit.agent.domain.spec_folder import word_spec_copy_proofs_unread
 from orbit.execution.pending import PendingWrites
 from orbit.protocol import STORAGE_FAILED, ErrorOccurred, TaskState
 from orbit.tracing import SpanEventName, current_span
@@ -33,6 +34,18 @@ async def read_session_proofs(
         reason = word(str(error))
         current_span().error(reason, error)
         return ProofsUnread(reason)
+
+
+async def list_copy_session_proofs(
+    read: SessionProofs, proofs: Sequence[StoredProof]
+) -> Sequence[StoredProof]:
+    """The session's proofs Orbit's copy for a task carrying ``proofs`` builds its marker from,
+    through ``read``: none when it carries none, and none when they can't be read, recorded on the
+    span current."""
+    if not proofs:
+        return ()
+    session = await read_session_proofs(read, word_spec_copy_proofs_unread)
+    return () if isinstance(session, ProofsUnread) else session
 
 
 async def collect_carried_proofs(

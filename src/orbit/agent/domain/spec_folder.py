@@ -451,13 +451,23 @@ def _build_marker(
     known = read_base_marker(base_marker)
     if isinstance(known, str):
         return None
-    commands = find_spec_commands(base_marker, _join_proofs(session, proofs))
-    added = _find_brought_commands(known, commands, proofs)
+    commands = find_copy_commands(known, proofs, session)
+    added = {name: command for name, command in commands.items() if name not in known.commands}
     if not added:
         return None
     if base_marker is None:
         return write_spec_marker(SpecCommands(added))
     return f"{base_marker.rstrip()}\n\n{_write_tables(added)}\n"
+
+
+def find_copy_commands(
+    known: SpecCommands, proofs: Sequence[StoredProof], session: Sequence[StoredProof]
+) -> dict[str, tuple[str, ...]]:
+    """The commands Orbit's copy's marker holds for a task carrying ``proofs``: the base's
+    marker's, ``known``, and for each subfolder a carried proof brings that it lacks, the command
+    :func:`find_spec_commands` knows for it from the ``session``'s proofs and the carried ones."""
+    offered = _find_offered_commands(known, _join_proofs(session, proofs))
+    return {**known.commands, **_find_brought_commands(known, offered, proofs)}
 
 
 def _join_proofs(
@@ -468,11 +478,11 @@ def _join_proofs(
 
 
 def _find_brought_commands(
-    known: SpecCommands, commands: Mapping[str, tuple[str, ...]], proofs: Sequence[StoredProof]
+    known: SpecCommands, offered: Mapping[str, tuple[str, ...]], proofs: Sequence[StoredProof]
 ) -> dict[str, tuple[str, ...]]:
     brought = dict.fromkeys(find_kind_subfolder(stored.proof.kind) for stored in proofs)
     return {
-        name: commands[name] for name in brought if name in commands and name not in known.commands
+        name: offered[name] for name in brought if name in offered and name not in known.commands
     }
 
 
@@ -492,14 +502,14 @@ def list_spec_steps(commands: Mapping[str, tuple[str, ...]]) -> tuple[Verificati
 
 
 def list_task_spec_steps(
-    base: SpecCommands | str, proofs: Sequence[StoredProof]
+    base: SpecCommands | str, proofs: Sequence[StoredProof], session: Sequence[StoredProof]
 ) -> tuple[VerificationStep, ...]:
-    """The spec steps of Orbit's copy for a task carrying ``proofs``: those of the base's
-    marker's commands, ``base``, with the folder command of each subfolder a proof brings that it
-    lacks; none when the base's marker doesn't read."""
+    """The spec steps of Orbit's copy for a task carrying ``proofs``: those of the commands its
+    marker holds, :func:`find_copy_commands` of the base's marker's, ``base``, and the
+    ``session``'s proofs; none when the base's marker doesn't read."""
     if isinstance(base, str):
         return ()
-    return list_spec_steps({**base.commands, **_find_offered_commands(base, proofs)})
+    return list_spec_steps(find_copy_commands(base, proofs, session))
 
 
 def word_marker_unread(marker: str, error: str) -> str:

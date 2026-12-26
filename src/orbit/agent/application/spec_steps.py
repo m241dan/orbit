@@ -58,12 +58,15 @@ class SpecSteps:
         self._noticed: BaseMarker | None = None
         self._reading = asyncio.Lock()
 
-    async def list_steps(self, proofs: Sequence[StoredProof]) -> tuple[VerificationStep, ...]:
-        """The spec steps of a task carrying ``proofs``. Raises :class:`TreeFailed` when git
-        can't read the base's marker, which is read again next time."""
+    async def list_steps(
+        self, proofs: Sequence[StoredProof], session: Sequence[StoredProof]
+    ) -> tuple[VerificationStep, ...]:
+        """The spec steps of a task carrying ``proofs``, its marker's commands known from the
+        ``session``'s proofs too. Raises :class:`TreeFailed` when git can't read the base's marker,
+        which is read again next time."""
         if self._tree is None:
             return ()
-        return list_task_spec_steps(await self._find_base(self._tree), proofs)
+        return list_task_spec_steps(await self._find_base(self._tree), proofs, session)
 
     async def _find_base(self, tree: CoderTree) -> SpecCommands | str:
         async with self._reading:

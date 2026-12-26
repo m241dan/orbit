@@ -6,7 +6,8 @@ from datetime import UTC, datetime
 import pytest
 
 from orbit.agent.application.agent_run import AgentRun
-from orbit.agent.application.ports import Merge, TreeFailed
+from orbit.agent.application.carried_proofs import SessionProofs
+from orbit.agent.application.ports import Merge, ReadFailed, TreeFailed
 from orbit.agent.application.spec_steps import SpecSteps
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Claim, Verification, Verifier
@@ -15,6 +16,7 @@ from orbit.agent.domain.check_reuse import PROOFS_FRESH, CheckEntry, CheckRun, C
 from orbit.agent.domain.proofs import Proof, ProofKind, StoredProof
 from orbit.agent.domain.spec_folder import SPEC_LINT, SPEC_TESTS, read_base_marker
 from orbit.agent.domain.verification import VerificationStep
+from orbit.execution import ignore_awaited
 from orbit.protocol import Event, Notice, TaskSpec, ToolCallStarted, TurnEndReason
 from tests.agent_fakes import (
     RUN_PLACE,
@@ -50,7 +52,9 @@ def marked_tree(text: str | None) -> FakeTree:
     return tree
 
 
-def carried(kind: ProofKind, folder_command: tuple[str, ...]) -> StoredProof:
+def carried(
+    kind: ProofKind, folder_command: tuple[str, ...] | None, number: int = 1
+) -> StoredProof:
     proof = Proof(
         session_id="auth",
         review="batch-1",
@@ -65,7 +69,7 @@ def carried(kind: ProofKind, folder_command: tuple[str, ...]) -> StoredProof:
         at=datetime(2026, 3, 14, tzinfo=UTC),
         folder_command=folder_command,
     )
-    return StoredProof(1, proof)
+    return StoredProof(number, proof)
 
 
 @dataclass
@@ -348,3 +352,52 @@ async def test_a_rebase_recheck_runs_the_spec_steps_before_the_task_checks(
     await session.close()
 
     assert steps.runs == [*spec_steps, "Lint"] * 2
+
+
+COMMANDLESS_RULE = carried("rule", None, number=2)
+RUFF_GIVER = carried("rule", RUFF)
+
+
+def verifier_reading(read: SessionProofs) -> Verifier:
+    tasks = Tasks(TaskBoard(), ignore_awaited)
+    verifier = Verifier(Verification(Steps()), lambda: (LINT,), tasks, ignore_awaited)
+    verifier.spec_steps = SpecSteps(marked_tree(TESTS_ONLY), None, ignore_awaited)
+    verifier.session_proofs = read
+    return verifier
+
+
+async def list_ruff_giver() -> tuple[StoredProof, ...]:
+    return (RUFF_GIVER, COMMANDLESS_RULE)
+
+
+async def fail_session_read() -> tuple[StoredProof, ...]:
+    raise ReadFailed("database is locked")
+
+
+async def test_a_carried_subfolder_gets_its_spec_step_from_a_session_proofs_command() -> None:
+    verifier = verifier_reading(list_ruff_giver)
+
+    steps = await verifier.list_steps((COMMANDLESS_RULE,))
+
+    assert steps == (VerificationStep(SPEC_LINT, RUFF), VerificationStep(SPEC_TESTS, PYTEST), LINT)
+
+
+async def test_unreadable_session_proofs_leave_the_steps_of_the_carried_proofs_alone() -> None:
+    verifier = verifier_reading(fail_session_read)
+
+    steps = await verifier.list_steps((COMMANDLESS_RULE,))
+
+    assert steps == (VerificationStep(SPEC_TESTS, PYTEST), LINT)
+
+
+async def test_a_task_carrying_no_proofs_reads_no_session_proofs() -> None:
+    reads: list[None] = []
+
+    async def read() -> tuple[StoredProof, ...]:
+        reads.append(None)
+        return (RUFF_GIVER,)
+
+    steps = await verifier_reading(read).list_steps(())
+
+    assert steps == (VerificationStep(SPEC_TESTS, PYTEST), LINT)
+    assert reads == []

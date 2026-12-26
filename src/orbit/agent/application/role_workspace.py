@@ -2,11 +2,7 @@ from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
-from orbit.agent.application.carried_proofs import (
-    ProofsUnread,
-    SessionProofs,
-    read_session_proofs,
-)
+from orbit.agent.application.carried_proofs import list_copy_session_proofs
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import CoderTree, TreeFailed
 from orbit.agent.application.run_mounts import MountSite, RunMounts, RunPlace
@@ -27,7 +23,6 @@ from orbit.agent.domain.spec_folder import (
     build_spec_copy,
     choose_spec_exclusion,
     find_tracked_marker,
-    word_spec_copy_proofs_unread,
 )
 from orbit.protocol.habitats import NOT_A_REPOSITORY, word_work_refusal
 
@@ -98,16 +93,9 @@ async def _read_handed(
         return NO_HANDED
     if not is_spec_mounted(kind, task.role):
         return Handed(task.contract)
-    session = await _list_session_proofs(desk.session_proofs, task)
+    session = await list_copy_session_proofs(desk.session_proofs, task.proofs)
     spec = await _read_spec_copy(site.tree, site.spec_folder, commit, (task, session))
     return Handed(task.contract, spec)
-
-
-async def _list_session_proofs(read: SessionProofs, task: RunTask) -> Sequence[StoredProof]:
-    if not task.proofs:
-        return ()
-    session = await read_session_proofs(read, word_spec_copy_proofs_unread)
-    return () if isinstance(session, ProofsUnread) else session
 
 
 async def _read_spec_copy(

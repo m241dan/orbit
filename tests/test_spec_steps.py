@@ -87,7 +87,7 @@ def test_a_malformed_base_marker_reads_as_why() -> None:
 def test_a_carried_proof_of_a_new_kind_adds_its_folder_commands_step() -> None:
     base = read_base_marker(TESTS_ONLY)
 
-    steps = list_task_spec_steps(base, (stored("rule", RUFF),))
+    steps = list_task_spec_steps(base, (stored("rule", RUFF),), ())
 
     assert steps == (LINT_STEP, TESTS_STEP)
 
@@ -95,11 +95,11 @@ def test_a_carried_proof_of_a_new_kind_adds_its_folder_commands_step() -> None:
 def test_the_bases_command_wins_over_a_carried_proofs() -> None:
     base = read_base_marker(TESTS_ONLY)
 
-    assert list_task_spec_steps(base, (stored("test", ("pytest",)),)) == (TESTS_STEP,)
+    assert list_task_spec_steps(base, (stored("test", ("pytest",)),), ()) == (TESTS_STEP,)
 
 
 def test_a_malformed_base_marker_gives_no_spec_steps_even_with_proofs() -> None:
-    assert list_task_spec_steps(MALFORMED_ERROR, (stored("rule", RUFF),)) == ()
+    assert list_task_spec_steps(MALFORMED_ERROR, (stored("rule", RUFF),), ()) == ()
 
 
 def test_the_unread_notice_names_the_marker_and_why() -> None:
@@ -134,36 +134,36 @@ async def test_the_steps_come_from_the_bases_marker() -> None:
     published = Published()
     spec_steps = SpecSteps(marked_tree(BOTH), None, published)
 
-    assert await spec_steps.list_steps(()) == (LINT_STEP, TESTS_STEP)
+    assert await spec_steps.list_steps((), ()) == (LINT_STEP, TESTS_STEP)
     assert published.events == []
 
 
 async def test_the_marker_is_read_from_the_configured_folder() -> None:
     spec_steps = SpecSteps(marked_tree(TESTS_ONLY, folder="checks"), "checks", Published())
 
-    assert await spec_steps.list_steps(()) == (TESTS_STEP,)
+    assert await spec_steps.list_steps((), ()) == (TESTS_STEP,)
 
 
 async def test_a_base_without_a_marker_gives_steps_only_for_carried_proofs() -> None:
     spec_steps = SpecSteps(marked_tree(None), None, Published())
 
-    assert await spec_steps.list_steps(()) == ()
-    assert await spec_steps.list_steps((stored("test", PYTEST),)) == (TESTS_STEP,)
+    assert await spec_steps.list_steps((), ()) == ()
+    assert await spec_steps.list_steps((stored("test", PYTEST),), ()) == (TESTS_STEP,)
 
 
 async def test_without_a_tree_there_are_no_spec_steps() -> None:
     spec_steps = SpecSteps(None, None, Published())
 
-    assert await spec_steps.list_steps((stored("test", PYTEST),)) == ()
+    assert await spec_steps.list_steps((stored("test", PYTEST),), ()) == ()
 
 
 async def test_the_marker_is_read_once_per_base() -> None:
     tree = marked_tree(TESTS_ONLY)
     spec_steps = SpecSteps(tree, None, Published())
-    await spec_steps.list_steps(())
+    await spec_steps.list_steps((), ())
     put_marker(tree, BOTH, "base")
 
-    kept = await spec_steps.list_steps(())
+    kept = await spec_steps.list_steps((), ())
 
     assert kept == (TESTS_STEP,)
     assert len(tree.asked_under) == 1
@@ -172,11 +172,11 @@ async def test_the_marker_is_read_once_per_base() -> None:
 async def test_a_base_moved_outside_a_landing_reads_its_own_marker() -> None:
     tree = marked_tree(BOTH)
     spec_steps = SpecSteps(tree, None, Published())
-    await spec_steps.list_steps(())
+    await spec_steps.list_steps((), ())
     put_marker(tree, TESTS_ONLY, "c9")
     tree.base = "c9"
 
-    assert await spec_steps.list_steps(()) == (TESTS_STEP,)
+    assert await spec_steps.list_steps((), ()) == (TESTS_STEP,)
 
 
 def move_marker(tree: FakeTree, text: str, commit: str) -> None:
@@ -189,12 +189,12 @@ async def test_a_malformed_marker_is_noticed_once_until_its_text_changes() -> No
     published = Published()
     spec_steps = SpecSteps(tree, None, published)
 
-    first = await spec_steps.list_steps((stored("test", PYTEST),))
-    second = await spec_steps.list_steps(())
+    first = await spec_steps.list_steps((stored("test", PYTEST),), ())
+    second = await spec_steps.list_steps((), ())
     move_marker(tree, MALFORMED, "c1")
-    unchanged = await spec_steps.list_steps(())
+    unchanged = await spec_steps.list_steps((), ())
     move_marker(tree, f"{MALFORMED}x", "c2")
-    await spec_steps.list_steps(())
+    await spec_steps.list_steps((), ())
 
     assert first == second == unchanged == ()
     assert isinstance(MALFORMED_ERROR, str)
@@ -207,11 +207,11 @@ async def test_a_malformed_marker_fixed_and_broken_again_is_noticed_again() -> N
     published = Published()
     spec_steps = SpecSteps(tree, None, published)
 
-    await spec_steps.list_steps(())
+    await spec_steps.list_steps((), ())
     move_marker(tree, TESTS_ONLY, "c1")
-    await spec_steps.list_steps(())
+    await spec_steps.list_steps((), ())
     move_marker(tree, MALFORMED, "c2")
-    await spec_steps.list_steps(())
+    await spec_steps.list_steps((), ())
 
     assert len(read_notices(published.events)) == 2
 
@@ -221,7 +221,7 @@ async def test_asked_twice_at_once_the_malformed_marker_is_read_and_noticed_once
     published = Published()
     spec_steps = SpecSteps(tree, None, published)
 
-    await asyncio.gather(spec_steps.list_steps(()), spec_steps.list_steps(()))
+    await asyncio.gather(spec_steps.list_steps((), ()), spec_steps.list_steps((), ()))
 
     assert len(tree.asked_under) == 1
     assert len(read_notices(published.events)) == 1
@@ -245,13 +245,13 @@ async def test_a_base_moved_while_its_marker_is_read_is_read_again_next_time() -
     tree = GatedTree()
     put_marker(tree, TESTS_ONLY, "base")
     spec_steps = SpecSteps(tree, None, Published())
-    reading = asyncio.ensure_future(spec_steps.list_steps(()))
+    reading = asyncio.ensure_future(spec_steps.list_steps((), ()))
     await asyncio.wait_for(tree.reading.wait(), 5)
     move_marker(tree, BOTH, "c1")
     tree.gate.set()
 
     during = await asyncio.wait_for(reading, 5)
-    fresh = await spec_steps.list_steps(())
+    fresh = await spec_steps.list_steps((), ())
 
     assert during == (TESTS_STEP,)
     assert fresh == (LINT_STEP, TESTS_STEP)
@@ -264,9 +264,9 @@ async def test_a_marker_git_cant_read_raises_and_is_read_again_next_time() -> No
     spec_steps = SpecSteps(tree, None, Published())
 
     with pytest.raises(TreeFailed, match="git ls-tree failed"):
-        await spec_steps.list_steps(())
+        await spec_steps.list_steps((), ())
 
-    assert await spec_steps.list_steps(()) == (TESTS_STEP,)
+    assert await spec_steps.list_steps((), ()) == (TESTS_STEP,)
 
 
 async def test_a_base_git_cant_name_raises_and_is_read_again_next_time() -> None:
@@ -275,9 +275,9 @@ async def test_a_base_git_cant_name_raises_and_is_read_again_next_time() -> None
     spec_steps = SpecSteps(tree, None, Published())
 
     with pytest.raises(TreeFailed, match="git rev-parse failed"):
-        await spec_steps.list_steps(())
+        await spec_steps.list_steps((), ())
 
-    assert await spec_steps.list_steps(()) == (TESTS_STEP,)
+    assert await spec_steps.list_steps((), ()) == (TESTS_STEP,)
 
 
 def test_the_commands_type_is_the_markers() -> None:

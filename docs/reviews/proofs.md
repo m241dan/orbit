@@ -139,8 +139,8 @@ when the commit it starts from has the folder or its task carries proofs: the ba
 the folder (`is_spec_path`), copied as git tracks them, bytes, executables and symlinks alike,
 with each carried proof's files over them, and Orbit's marker when a carried proof brings a
 subfolder the base's marker lacks: the base's marker with a table added for each, holding the
-command `find_spec_commands` knows for it from the session's proofs and the carried ones, as the
-landing writes it (below, [Landing with the fix](#landing-with-the-fix)), or a new marker when the
+command `find_spec_commands` knows for it from the session's proofs and the carried ones
+(`find_copy_commands`), as the landing writes it (below, [Landing with the fix](#landing-with-the-fix)), or a new marker when the
 base has none (`build_spec_copy`, `find_base_files`); a base marker that doesn't read is kept as
 it is. The session's proofs are read through the desk's `session_proofs` only for a task carrying
 proofs; when they can't be read, the copy's marker has the carried proofs' commands alone, and the
@@ -242,11 +242,15 @@ built from the new base, but reads no spec folder of its own. `run_check` doesn'
 Orbit runs the spec folder's commands itself, as two steps before the task checks of every task
 that changes files: `Spec lint`, the `lint` subfolder's command, then `Spec tests`, the
 `bug-regression` subfolder's, each only when Orbit's copy for the task gives that command
-(`list_spec_steps`, in `orbit.agent.domain.spec_folder`). The commands are those of the base's
-marker, plus the folder command of each subfolder a carried proof brings that the marker lacks,
-as Orbit's copy's marker has them (`list_task_spec_steps`); so a marker with only
-`[bug-regression]` gives only `Spec tests`, and a task carrying the first proof of a new kind gets
-that kind's step from its proof's folder command though the base's marker lacks it. A base
+(`list_spec_steps`, in `orbit.agent.domain.spec_folder`). The commands are exactly those Orbit's
+copy's marker holds, from the one rule that writes it (`find_copy_commands`, through
+`list_task_spec_steps`): the base's marker's, plus, for each subfolder a carried proof brings
+that the marker lacks, the command the session's proofs and the carried ones give for it; so a
+marker with only `[bug-regression]` gives only `Spec tests`, and a task carrying the first proof
+of a new kind gets that kind's step from a folder command though the base's marker lacks it, its
+own proof's or an earlier session proof's. The verifier reads the session's proofs for the steps
+as the mounted copy does, through `list_copy_session_proofs`: only for a task carrying proofs,
+and with the carried proofs' commands alone when they can't be read. A base
 without a marker gives no spec steps, so such a project verifies as it would without them.
 
 They're steps like any other, run in the same containers, with Orbit's copy bound: the

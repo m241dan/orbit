@@ -9,6 +9,7 @@ from orbit.agent.application.agent_trace import traced_steps
 from orbit.agent.application.carried_proofs import (
     ProofsUnread,
     SessionProofs,
+    list_copy_session_proofs,
     read_session_proofs,
 )
 from orbit.agent.application.check_slots import UNCAPPED, CheckSeat
@@ -365,8 +366,10 @@ class Verifier:
 
     async def list_steps(self, proofs: Sequence[StoredProof]) -> tuple[VerificationStep, ...]:
         """The steps a task carrying ``proofs`` verifies with: its spec steps, then the task
-        checks. Raises :class:`TreeFailed` when git can't read the base's spec marker."""
-        return (*await self.spec_steps.list_steps(proofs), *self._checks())
+        checks, its spec marker's commands known from the session's proofs too, as its copy's
+        are. Raises :class:`TreeFailed` when git can't read the base's spec marker."""
+        session = await list_copy_session_proofs(self.session_proofs, proofs)
+        return (*await self.spec_steps.list_steps(proofs, session), *self._checks())
 
     @property
     def progress(self) -> StepProgress:

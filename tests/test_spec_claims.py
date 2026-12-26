@@ -325,7 +325,9 @@ async def test_a_workspaces_claims_read_its_sessions_proofs() -> None:
     await session.close()
 
 
-async def test_a_claim_leaving_the_spec_folder_alone_reads_no_session_proofs(repo: Path) -> None:
+async def test_a_claim_leaving_the_spec_folder_alone_goes_on_without_session_proofs(
+    repo: Path,
+) -> None:
     run = Run(repo, Steps(True, True))
     run.verifier.session_proofs = fail_session_read
     before = await write_workspace_tree(repo)

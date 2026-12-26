@@ -17,6 +17,9 @@ from orbit.agent.domain.spec_folder import (
     find_marker_paths,
     find_spec_commands,
     find_tracked_marker,
+    list_spec_steps,
+    list_task_spec_steps,
+    read_base_marker,
     read_spec_commands,
     refuse_spec_change,
     word_added_commands,
@@ -174,6 +177,51 @@ def test_the_marker_takes_each_carried_subfolders_command_from_the_session(
     copy = build_spec_copy("spec", base_marker, carried, session)
     marker = None if commands is None else write_spec_marker(SpecCommands(commands))
     assert copy.get(MARKER) == marker
+
+
+@pytest.mark.parametrize(
+    ("base_marker", "carried", "session"),
+    [
+        (None, (), ()),
+        (TESTS_ONLY, (), ()),
+        (None, (stored(),), ()),
+        (TESTS_ONLY, (stored(2, kind="rule", folder_command=RUFF),), ()),
+        (TESTS_ONLY, (stored(2, kind="rule", folder_command=None),), ()),
+        (
+            TESTS_ONLY,
+            (stored(2, kind="rule", folder_command=None),),
+            (stored(1, kind="rule", folder_command=RUFF),),
+        ),
+        (
+            None,
+            (stored(2, folder_command=None), stored(3, kind="rule", folder_command=None)),
+            (stored(1), stored(4, kind="rule", folder_command=RUFF)),
+        ),
+        (
+            None,
+            (stored(2, kind="rule", folder_command=None),),
+            (stored(1, kind="rule", folder_command=RUFF, state="retired"),),
+        ),
+        (None, (stored(2, kind="rule", folder_command=None),), (stored(1),)),
+        (
+            TESTS_ONLY,
+            (stored(3, kind="rule", folder_command=("ruff", "check")),),
+            (stored(1, kind="rule", folder_command=RUFF),),
+        ),
+    ],
+)
+def test_the_spec_steps_run_the_commands_of_the_marker_the_copy_writes(
+    base_marker: str | None,
+    carried: tuple[StoredProof, ...],
+    session: tuple[StoredProof, ...],
+) -> None:
+    marker = build_spec_copy("spec", base_marker, carried, session).get(MARKER, base_marker)
+    written = read_base_marker(marker)
+    assert not isinstance(written, str)
+
+    steps = list_task_spec_steps(read_base_marker(base_marker), carried, session)
+
+    assert steps == list_spec_steps(written.commands)
 
 
 def test_a_base_marker_that_doesnt_read_is_kept_as_it_is() -> None:
