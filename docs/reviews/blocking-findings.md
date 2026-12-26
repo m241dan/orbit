@@ -53,6 +53,13 @@ Release with ctrl+f or fix it yourself.`
 A blocking finding the merge pass dismisses, or files as `normal`, holds nothing, and normal
 findings never hold merges.
 
+Only a blocking finding that is `proven`, or that has no proof state because proving didn't run
+for it, can block (see [Provers](provers.md)): the merge pass can file an `unproven` or
+not-applicable one only as `normal`, and a blocking task naming several blocking findings holds
+merges only for the lenses of those that qualify, so a task naming a proven finding of Bugs and
+an unproven one of Security holds for Bugs alone. A review proving didn't run for blocks exactly
+as before.
+
 ## A fix whose proofs already pass
 
 A blocking task whose carried proofs all pass at the base before its coder starts ends `completed`
@@ -60,13 +67,6 @@ without landing anything (see [Finding proofs](proofs.md#already-fixed)): its fi
 and the holds it is the fix for lift there and then (`Merges resumed: the finding from
 bugs-reviewer is fixed.`, Domain's `decide_proven_fix`), as a review showing a landed fix worked
 would lift them, since there's no commit for a review to check.
-
-Only a blocking finding that is `proven`, or that has no proof state because proving didn't run
-for it, can block (see [Provers](provers.md)): the merge pass can file an `unproven` or
-not-applicable one only as `normal`, and a blocking task naming several blocking findings holds
-merges only for the lenses of those that qualify, so a task naming a proven finding of Bugs and
-an unproven one of Security holds for Bugs alone. A review proving didn't run for blocks exactly
-as before.
 
 ## Beside the sets' holds
 
@@ -79,4 +79,6 @@ holding too; frontends see each as a `MergeHold` whose `set` is the lens and who
 task's title (see [Session state](../protocol/session-state.md)).
 
 The [lens reviews and schedules plan](../plans/00042-feature-lens-reviews-and-schedules.md)
-records why a hold lifts only once a review shows the fix worked.
+records why a hold lifts once a review shows the fix worked, and the
+[proven findings plan](../plans/00106-feature-proven-findings.md) why it also lifts with no review
+when the fix's proofs already pass at the base.
