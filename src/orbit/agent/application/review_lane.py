@@ -7,6 +7,7 @@ from functools import partial, reduce
 from typing import assert_never
 
 from orbit.agent.application.agent_run import AgentRun
+from orbit.agent.application.carried_proofs import ConfirmedProof, ProofRetry, ProofStore
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.diffs import show_diff
 from orbit.agent.application.lane_runner import (
@@ -20,7 +21,7 @@ from orbit.agent.application.lanes import SessionGate
 from orbit.agent.application.merge_holds import MergeHolds
 from orbit.agent.application.outcomes import Outcome, UserStop, run_task_to_end
 from orbit.agent.application.ports import CoderTree, Reply, TreeFailed
-from orbit.agent.application.proof_runs import ConfirmedProof, ProofRetry, ProofRuns
+from orbit.agent.application.proof_runs import ProofRuns
 from orbit.agent.application.review_trace import Queued, ReviewTally, ReviewTracing
 from orbit.agent.application.role_workspace import RunTask, enter_review_place
 from orbit.agent.application.tasks import Changed, Tasks
@@ -248,6 +249,7 @@ class ReviewHooks:
     triggers: TriggerEngine
     ready: Callable[[str], bool]
     proofs: ProofRuns | None
+    proof_store: ProofStore | None
 
 
 class ReviewLane:
@@ -360,8 +362,8 @@ class ReviewLane:
         each review restored still filling. The board and the review status aren't published: the
         switch's snapshot, which follows, shows them. The proofs of findings filed before the
         crash are given their tasks first."""
-        if self._hooks.proofs is not None:
-            await self._hooks.proofs.give_filed(self._group_by_batch)
+        if self._hooks.proof_store is not None:
+            await self._hooks.proof_store.give_filed(self._group_by_batch)
         for task_id in interrupted:
             self._change(task_id, lambda booking: replace(booking, template=None))
             batch = self._find_booking(task_id).batch
@@ -373,9 +375,9 @@ class ReviewLane:
 
     def make_proof_retry(self) -> ProofRetry | None:
         """The retry giving the proofs of the findings filed in the lane's groups their tasks when
-        a halted session resumes; none without proof runs."""
-        proofs = self._hooks.proofs
-        return None if proofs is None else proofs.make_retry(lambda: self._group_by_batch)
+        a halted session resumes; none without a proof store."""
+        store = self._hooks.proof_store
+        return None if store is None else store.make_retry(lambda: self._group_by_batch)
 
     async def _settle_restored(self) -> None:
         finished = find_finished_bookings(
@@ -685,15 +687,15 @@ class ReviewLane:
         return added
 
     def _open_carry(self) -> AbstractContextManager[Callable[[str], None]]:
-        proofs = self._hooks.proofs
-        return nullcontext(ignore_change) if proofs is None else proofs.open_carry()
+        store = self._hooks.proof_store
+        return nullcontext(ignore_change) if store is None else store.open_carry()
 
     async def _carry_proofs(self, batch: str, findings: Sequence[str], task_id: str) -> None:
-        proofs = self._hooks.proofs
+        store = self._hooks.proof_store
         group = self._group_by_batch.get(batch)
-        if proofs is None or group is None:
+        if store is None or group is None:
             return
-        await proofs.give_task(batch, list_proven(group, findings), task_id)
+        await store.give_task(batch, list_proven(group, findings), task_id)
 
     def _filing(self, filed: BlockingTask | None) -> FindingFiling | None:
         holds = self.holds
@@ -785,8 +787,8 @@ class ReviewLane:
         """Confirm prover task ``task_id``'s proof, read from its copy at ``copy_root``, refused
         unless it's the prover booked for the finding and the finding still waits for it; a
         confirmed proof is saved and its finding proven."""
-        proofs = self._hooks.proofs
-        if proofs is None:
+        proofs, store = self._hooks.proofs, self._hooks.proof_store
+        if proofs is None or store is None:
             return Reply(NO_PROOFS, is_error=True)
         batch = self._find_proving_batch(task_id, attachment.finding)
         if batch is None:
@@ -798,15 +800,15 @@ class ReviewLane:
             return Reply(f"Git failed reading your proof: {error}", is_error=True)
         if isinstance(confirmed, ProofRefused):
             return Reply(confirmed.reason, is_error=True)
-        return await self._keep_proof(task_id, batch, proofs, confirmed)
+        return await self._keep_proof(task_id, batch, store, confirmed)
 
     async def _keep_proof(
-        self, task_id: str, batch: str, proofs: ProofRuns, confirmed: ConfirmedProof
+        self, task_id: str, batch: str, store: ProofStore, confirmed: ConfirmedProof
     ) -> Reply:
         finding = confirmed.attachment.finding
         if self._find_proving_batch(task_id, finding) != batch:
             return Reply(NOT_PROVING, is_error=True)
-        if not await proofs.keep(batch, finding, confirmed):
+        if not await store.keep(batch, finding, confirmed):
             return Reply(PROOF_UNSAVED, is_error=True)
         note = word_proof_note(confirmed.attachment, confirmed.output)
         await self._show_findings(self._prove_finding(batch, task_id, finding, note))

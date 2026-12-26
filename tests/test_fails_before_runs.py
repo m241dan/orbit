@@ -1,6 +1,7 @@
 import asyncio
 from dataclasses import replace
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -40,11 +41,9 @@ from orbit.agent.external.workspace import (
     open_workspace_files,
     write_workspace_tree,
 )
-from orbit.execution.pending import PendingWrites
 from orbit.protocol import Event, Notice, TaskSpec
 from orbit.tracing import SpanEventName, use_span
 from tests.agent_fakes import (
-    FakeHalt,
     FakeStore,
     FakeTree,
     claims_done,
@@ -155,12 +154,8 @@ class Fixing:
             self.publish,
             self.seat(),
             self.images,
-            FakeStore(workspace_id="ws"),
-            FakeHalt(),
-            lambda: datetime(2026, 12, 26, tzinfo=UTC),
-            lambda: "s1",
+            partial(FakeStore(workspace_id="ws").list_proofs, "s1"),
             None,
-            PendingWrites[str](),
         )
         assert verification.changed_paths is not None
         return FailsBeforeSite(

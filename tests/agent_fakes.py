@@ -1649,6 +1649,7 @@ def review_hooks_for(desk: AgentDesk, tasks: Tasks, **given: Any) -> ReviewHooks
         "triggers": triggers_for(desk, tasks),
         "ready": lambda role: True,
         "proofs": None,
+        "proof_store": None,
     }
     return ReviewHooks(**{**made, **given})
 

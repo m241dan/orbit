@@ -1,17 +1,11 @@
-from collections.abc import AsyncIterator, Callable, Collection, Mapping
-from contextlib import (
-    AbstractAsyncContextManager,
-    AbstractContextManager,
-    asynccontextmanager,
-    nullcontext,
-)
-from dataclasses import dataclass, field
+from collections.abc import AsyncIterator, Callable, Mapping
+from contextlib import AbstractAsyncContextManager, asynccontextmanager, nullcontext
+from dataclasses import dataclass
 from typing import assert_never
 
+from orbit.agent.application.carried_proofs import ConfirmedProof, SessionProofs
 from orbit.agent.application.check_slots import CheckSeat
 from orbit.agent.application.container_steps import RunEnv, StepImages
-from orbit.agent.application.failures import outcome
-from orbit.agent.application.keeper import Clock
 from orbit.agent.application.ports import (
     Checkouts,
     CoderTree,
@@ -19,20 +13,14 @@ from orbit.agent.application.ports import (
     Publish,
     ReadFailed,
     RunStep,
-    SessionStore,
     SpecCopyFailed,
     StepRunner,
-    StoreFailed,
 )
-from orbit.agent.application.storage_halt import Halting, written
 from orbit.agent.application.verifier import convert_to_failure, first_failure, retry_kills
 from orbit.agent.domain.checks import setup_step
 from orbit.agent.domain.containers import MountMode
-from orbit.agent.domain.merge_pass import find_proven_filings
 from orbit.agent.domain.proofs import (
     HiddenVariant,
-    Proof,
-    ProofFiling,
     find_marker_path,
     find_spec_folder,
     word_proofs_unread,
@@ -57,7 +45,6 @@ from orbit.agent.domain.proving import (
     check_rule_runs,
     check_test_runs,
     find_hidden_files,
-    find_proof_place,
     find_rule_examples,
     list_attached_files,
     read_proof_files,
@@ -65,12 +52,9 @@ from orbit.agent.domain.proving import (
     word_proof_size,
     word_proof_unstarted,
 )
-from orbit.agent.domain.reviews import ReviewGroup
 from orbit.agent.domain.spec_folder import find_spec_commands
 from orbit.agent.domain.step_images import StepImage, StepsRefused
-from orbit.agent.domain.storage_halt import FailedWrite
-from orbit.agent.domain.verification import StepOutcome, VerificationStep, trim_output
-from orbit.execution.pending import PendingWrites
+from orbit.agent.domain.verification import StepOutcome, VerificationStep
 
 PROOF_PREFIX = "proof-"
 HIDDEN_PREFIX = "hidden-"
@@ -111,10 +95,8 @@ class RuleRuns:
 @dataclass(frozen=True)
 class ProofSite:
     """Each proof's runs hold one slot at ``seat`` from the project's setup to the last run,
-    running a step the system killed again; a confirmed proof is saved to ``store`` with
-    ``session_id``'s session and ``clock``'s time, a failed save halting the session at
-    ``halt``; proofs sit in ``spec_folder``, as configured; the tasks whose proofs are being given
-    them are named in ``carries``."""
+    running a step the system killed again; a proof is checked against the session's other
+    proofs, read through ``session_proofs``; proofs sit in ``spec_folder``, as configured."""
 
     tree: CoderTree
     checkouts: Checkouts
@@ -122,21 +104,8 @@ class ProofSite:
     publish: Publish
     seat: CheckSeat
     images: StepImages
-    store: SessionStore
-    halt: Halting
-    clock: Clock
-    session_id: Callable[[], str]
+    session_proofs: SessionProofs
     spec_folder: str | None
-    carries: PendingWrites[str]
-
-
-@dataclass(frozen=True)
-class ConfirmedProof:
-    attachment: ProofAttachment
-    commit: str
-    files: Mapping[str, str]
-    output: str
-    hidden: Mapping[str, str] = field(default_factory=dict)
 
 
 def name_proof_checkout(task_id: str) -> str:
@@ -232,7 +201,7 @@ class ProofRuns:
     ) -> str | None:
         site = self._site
         try:
-            proofs = await site.store.list_proofs(site.session_id())
+            proofs = await site.session_proofs()
         except ReadFailed as error:
             return word_proofs_unread(str(error))
         marker = find_marker_path(spec_folder)
@@ -396,100 +365,6 @@ class ProofRuns:
         site = self._site
         runner = site.images.make_runner(site.run_step, image, mode, env)
         return retry_kills(runner, site.seat.alone, site.publish)
-
-    async def keep(self, review: str, finding: str, confirmed: ConfirmedProof) -> bool:
-        """Save ``confirmed``, the proof of ``finding`` in batch ``review``; returns whether it was
-        saved, halting the session when it wasn't; nothing is saved while it's halted."""
-        site = self._site
-        attachment = confirmed.attachment
-        proof = Proof(
-            session_id=site.session_id(),
-            review=review,
-            finding=finding,
-            commit=confirmed.commit,
-            kind=attachment.kind,
-            files=confirmed.files,
-            command=attachment.command,
-            place=find_proof_place(attachment),
-            note=attachment.note,
-            output=trim_output(confirmed.output),
-            at=site.clock(),
-            folder_command=attachment.folder_command,
-            hidden=confirmed.hidden,
-        )
-        if site.halt.halted:
-            return False
-        try:
-            await site.store.save_proof(proof)
-        except StoreFailed as error:
-            site.halt.fail(FailedWrite.PROOFS, error)
-            return False
-        return True
-
-    def open_carry(self) -> AbstractContextManager[Callable[[str], None]]:
-        """Open a carry of proofs, naming each task it gives proofs as it learns it, so a reader
-        of that task's proofs waits until the carry closes."""
-        return self._site.carries.open()
-
-    async def give_task(self, review: str, findings: Collection[str], task_id: str) -> None:
-        """Give the confirmed proofs of ``findings``, proven in batch ``review``, the task
-        ``task_id`` filed to fix them, in one write, halting the session when the store fails;
-        nothing is written while it's halted."""
-        if not findings:
-            return
-        await written(
-            self._site.halt, FailedWrite.PROOFS, lambda: self._give(review, findings, task_id)
-        )
-
-    async def give_filed(self, groups: Mapping[str, ReviewGroup]) -> None:
-        """Give the proofs of each proven finding filed in ``groups``, by batch, the task it was
-        filed to, as a restart may have come between filing it and giving its proofs the task;
-        a failing write halts the session, and nothing is written while it's halted."""
-        await written(self._site.halt, FailedWrite.PROOFS, lambda: self.give_proven_filings(groups))
-
-    async def give_proven_filings(self, groups: Mapping[str, ReviewGroup]) -> StoreFailed | None:
-        """Give the proofs of each proven finding filed in ``groups`` its task even though the
-        session is halted, stopping at the first write that fails; returns its error."""
-        filings = tuple(
-            (batch, task_id, findings)
-            for batch, group in groups.items()
-            for task_id, findings in find_proven_filings(group).items()
-        )
-        with self.open_carry() as carry:
-            for _, task_id, _ in filings:
-                carry(task_id)
-            for batch, task_id, findings in filings:
-                error = await self._give(batch, findings, task_id)
-                if error is not None:
-                    return error
-        return None
-
-    async def _give(
-        self, review: str, findings: Collection[str], task_id: str
-    ) -> StoreFailed | None:
-        site = self._site
-        filing = ProofFiling(site.session_id(), review, tuple(findings), task_id)
-        given = await outcome(site.store.give_proofs_task(filing))
-        return given if isinstance(given, StoreFailed) else None
-
-    def make_retry(self, groups: Callable[[], Mapping[str, ReviewGroup]]) -> ProofRetry:
-        return ProofRetry(self, groups)
-
-
-@dataclass(frozen=True)
-class ProofRetry:
-    """Resuming a halted session gives the proofs of the findings filed in ``groups``, read as it
-    retries, their tasks."""
-
-    runs: ProofRuns
-    groups: Callable[[], Mapping[str, ReviewGroup]]
-
-    @property
-    def write(self) -> FailedWrite:
-        return FailedWrite.PROOFS
-
-    async def retry(self) -> StoreFailed | None:
-        return await self.runs.give_proven_filings(self.groups())
 
 
 def _refuse_unstarted(ran: CheckoutRuns | RunsUnstarted) -> CheckoutRuns | ProofRefused:

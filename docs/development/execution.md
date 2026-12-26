@@ -20,7 +20,7 @@ verifier, `UsageRecorder.recorded`, `WorkspaceHost`'s `owned` and `usage_recorde
 landings' `KeyedJobs`, a served workspace's clone progress, the outbox's `deliver` and
 `reserve`, the planner seat's `placed` and `freed`, `TaskPairs.ask_planner`, `NewSessions.forget`,
 the session state's `idle`, the lane runner's `check`, the review lane's carry of proofs without
-`ProofRuns` and the bootstrap's build lines. Its async
+a `ProofStore` and the bootstrap's build lines. Its async
 twin, `ignore_awaited`, takes any arguments too and returns `None` at once: the one stand-in for
 an awaited callback no one watches, such as the habitat builder's `on_broken`, the habitat
 detection's `watch`, the habitat waits' `resume`, `WorkspaceHost.catalog_changed`, the planner

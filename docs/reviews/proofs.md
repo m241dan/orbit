@@ -78,26 +78,30 @@ in the same transaction as its record, tasks and event log, leaving other sessio
 
 When a [merge pass](merge-pass.md#deciding-every-finding) files a task naming findings, the
 session's `confirmed` proofs of that review's named findings that are `proven` are given the new
-task's id in one keyed store write (`ProofRuns.give_task`, through `give_proofs_task`); proofs of
+task's id in one keyed store write (`ProofStore.give_task`, through `give_proofs_task`); proofs of
 other reviews or findings, and retired or landed ones, are left alone. An unproven finding's task
 gets nothing, and nothing is written while the session is halted. A store failure halts the
 session as a failed proof save does (`FailedWrite.PROOFS`, see
 [Storage failures](../storage/storage-failures.md)); the task stays filed, carrying no proof
 until storage is resumed. Resuming, before the halt lifts and work starts again, gives every
 `proven` finding's proofs that the review lane's groups record as filed to a task that task
-(`ProofRuns.give_proven_filings`, retried through `ReviewLane.make_proof_retry`), through the same write and
+(`ProofStore.give_proven_filings`, retried through `ReviewLane.make_proof_retry`), through the same write and
 within a carry, writing even though the session is halted; when the write still fails, the resume
 is refused naming the finding proofs, and the halt stays.
 
 The write follows the task onto the board, so a task could otherwise be read before it: the
-merge pass opens a carry (`ProofRuns.open_carry`, over `orbit.execution`'s `PendingWrites`) before
+merge pass opens a carry (`ProofStore.open_carry`, over `orbit.execution`'s `PendingWrites`) before
 adding the task, names the task as it's added, and closes the carry once the write has ended,
-however it ended. Reading a task's carried proofs (`collect_carried_proofs`, for `get_task` and
+however it ended. Saving, giving and carrying proofs is one workflow, `ProofStore` in
+`orbit.agent.application.carried_proofs`, beside the reader `collect_carried_proofs`, built from
+the store, the halt, the clock, the session and the carries alone (`ProofStoreSite`), while
+`ProofRuns` only confirms and runs proofs; a workspace with no proof runs has no `ProofStore`
+either. Reading a task's carried proofs (`collect_carried_proofs`, for `get_task` and
 the run's spec copy) first waits for the open carries naming any task up its chain, so its brief
 never misses them. And as Orbit may stop between saving the session with the task filed and the
 write, a restored review lane, before any interrupted review settles or work starts, gives every
 `proven` finding's proofs that the session records as `filed` or `merged` to a task that task
-(`find_proven_filings`, `ProofRuns.give_filed`), through the same reconcile; the finding's record
+(`find_proven_filings`, `ProofStore.give_filed`), through the same reconcile; the finding's record
 owns which task fixes it, and its proofs follow.
 
 A task carries its own proofs and those of every task it fixes, up its `fixes` chain

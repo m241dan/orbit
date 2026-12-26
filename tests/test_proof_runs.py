@@ -5,11 +5,12 @@ from datetime import UTC, datetime
 
 import pytest
 
+from orbit.agent.application.carried_proofs import ConfirmedProof
 from orbit.agent.application.check_slots import BACKGROUND, CheckSeat, CheckSlots
 from orbit.agent.application.container_steps import ContainerSite, StepImages
 from orbit.agent.application.egress_refusals import RunAddresses
 from orbit.agent.application.ports import ContainerPlace, TreeFailed
-from orbit.agent.application.proof_runs import ConfirmedProof, ProofRuns, ProofSite
+from orbit.agent.application.proof_runs import ProofRuns, ProofSite
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.containers import ContainerSpec, RunNetwork
@@ -22,8 +23,6 @@ from orbit.agent.domain.proving import (
     ProofRefused,
     word_proof_size,
 )
-from orbit.agent.domain.reviews import CommitReview, Finding, ReviewGroup, ReviewJob
-from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.agent.domain.verification import (
     StepFailed,
     StepKilled,
@@ -31,10 +30,9 @@ from orbit.agent.domain.verification import (
     StepPassed,
     VerificationStep,
 )
-from orbit.execution.pending import PendingWrites
-from orbit.protocol import OTHER_KIND, Event, Notice
+from orbit.protocol import Event, Notice
 from orbit.protocol.habitats import NOT_A_REPOSITORY, word_work_refusal
-from tests.agent_fakes import FakeHalt, FakeStore, FakeTree
+from tests.agent_fakes import FakeStore, FakeTree
 from tests.habitat_fakes import CHECKOUTS, FakeCheckouts, FakeSpecCopies
 from tests.habitat_path import LOCAL_MIRROR, prove_habitat
 from tests.local_runtime import LocalRuntime
@@ -104,10 +102,8 @@ class Proving:
         self.tree.tracked[FakeTree.base] = [MARKER]
         self.tree.files[(FakeTree.base, MARKER)] = MARKED
         self.store = FakeStore(workspace_id="ws")
-        self.halt = FakeHalt()
         self.slots = CheckSlots(1)
         self.events: list[Event] = []
-        self.carries = PendingWrites[str]()
         self.checkouts.copy_changes[COPY] = {
             TEST_FILE: "def test_parse():\n    assert parse('') == 3\n",
             "src/app.py": "def parse(text): return 3\n",
@@ -120,12 +116,8 @@ class Proving:
             self.publish,
             CheckSeat(lambda: self.slots, "ws", lambda: BACKGROUND),
             images or images_making(self.checkouts),
-            self.store,
-            self.halt,
-            lambda: AT,
-            lambda: "session-1",
+            lambda: self.store.list_proofs("session-1"),
             spec_folder,
-            self.carries,
         )
         self.runs = ProofRuns(site)
 
@@ -383,244 +375,6 @@ async def test_files_past_the_cap_are_refused_with_their_size_and_run_nothing() 
     assert proving.steps.runs == []
 
 
-def confirmed_test(files: Mapping[str, str] | None = None) -> ConfirmedProof:
-    return ConfirmedProof(TEST, COMMIT, files or {TEST_FILE: "assert False\n"}, "1 failed")
-
-
-async def test_keeping_a_proof_saves_it_with_its_session_review_and_finding() -> None:
-    proving = Proving(ScriptedSteps())
-    assert await proving.runs.keep("batch-3", "F2", confirmed_test())
-    assert list(proving.store.finding_proofs.values()) == [
-        Proof(
-            session_id="session-1",
-            review="batch-3",
-            finding="F2",
-            commit=COMMIT,
-            kind="test",
-            files={TEST_FILE: "assert False\n"},
-            command=PYTEST,
-            place=None,
-            note="The empty line.",
-            output="1 failed",
-            at=AT,
-        )
-    ]
-
-
-async def test_a_proof_that_cant_be_saved_halts_the_session() -> None:
-    proving = Proving(ScriptedSteps())
-    proving.store.finding_proof_failure = "disk full"
-    assert not await proving.runs.keep("batch-3", "F2", confirmed_test())
-    assert proving.halt.failures == [(FailedWrite.PROOFS, "disk full")]
-
-
-async def test_nothing_is_saved_while_the_session_is_halted() -> None:
-    proving = Proving(ScriptedSteps())
-    proving.halt.failures.append((FailedWrite.EVENT_LOG, "disk full"))
-    assert not await proving.runs.keep("batch-3", "F2", confirmed_test())
-    assert proving.store.finding_proofs == {}
-
-
-async def test_giving_a_task_marks_only_the_confirmed_proofs_of_the_findings_in_one_write() -> None:
-    proving = Proving(ScriptedSteps())
-    for review, finding in (("batch-3", "F2"), ("batch-3", "F4"), ("batch-2", "F2")):
-        await proving.runs.keep(review, finding, confirmed_test())
-    await proving.runs.keep("batch-3", "F3", confirmed_test())
-    proving.store.finding_proofs[4] = replace(proving.store.finding_proofs[4], state="retired")
-    await proving.store.save_proof(replace(proving.store.finding_proofs[1], session_id="other"))
-
-    await proving.runs.give_task("batch-3", ("F2", "F3"), "9")
-
-    filed = [(p.review, p.finding, p.task) for p in proving.store.finding_proofs.values()]
-    assert filed == [
-        ("batch-3", "F2", "9"),
-        ("batch-3", "F4", None),
-        ("batch-2", "F2", None),
-        ("batch-3", "F3", None),
-        ("batch-3", "F2", None),
-    ]
-    assert proving.store.proof_task_writes == 1
-
-
-async def test_giving_a_task_no_findings_writes_nothing() -> None:
-    proving = Proving(ScriptedSteps())
-    await proving.runs.keep("batch-3", "F2", confirmed_test())
-
-    await proving.runs.give_task("batch-3", (), "9")
-
-    assert proving.store.proof_task_writes == 0
-
-
-async def test_proofs_that_cant_be_given_their_task_halt_the_session() -> None:
-    proving = Proving(ScriptedSteps())
-    await proving.runs.keep("batch-3", "F2", confirmed_test())
-    proving.store.proof_task_failure = "disk full"
-
-    await proving.runs.give_task("batch-3", ("F2",), "9")
-
-    assert proving.halt.failures == [(FailedWrite.PROOFS, "disk full")]
-    assert [proof.task for proof in proving.store.finding_proofs.values()] == [None]
-
-
-async def test_no_proof_is_given_a_task_while_the_session_is_halted() -> None:
-    proving = Proving(ScriptedSteps())
-    await proving.runs.keep("batch-3", "F2", confirmed_test())
-    proving.halt.failures.append((FailedWrite.EVENT_LOG, "disk full"))
-
-    await proving.runs.give_task("batch-3", ("F2",), "9")
-
-    assert [proof.task for proof in proving.store.finding_proofs.values()] == [None]
-
-
-def filed_group(*findings: Finding) -> ReviewGroup:
-    job = ReviewJob(commits=(COMMIT,), round=0, kind=CommitReview(reviewed=("1",)))
-    return ReviewGroup(job, lenses=("2",), ended=("2",), findings=findings, stage="merging")
-
-
-FILED = Finding(
-    id="F2",
-    role="bugs-reviewer",
-    title="Crash on empty input",
-    body="Why.",
-    severity="normal",
-    kind=OTHER_KIND,
-    reported_in="2",
-    proof="proven",
-    outcome="filed",
-    task="9",
-)
-
-
-async def test_proofs_of_proven_findings_filed_before_a_restart_are_given_their_tasks() -> None:
-    proving = Proving(ScriptedSteps())
-    for review, finding in (("batch-3", "F2"), ("batch-3", "F3"), ("batch-3", "F4")):
-        await proving.runs.keep(review, finding, confirmed_test())
-    await proving.runs.keep("batch-4", "F2", confirmed_test())
-    groups = {
-        "batch-3": filed_group(
-            FILED,
-            replace(FILED, id="F3", outcome="merged"),
-            replace(FILED, id="F4", proof="unproven"),
-        ),
-        "batch-4": filed_group(replace(FILED, outcome="undecided", task=None)),
-    }
-
-    await proving.runs.give_filed(groups)
-
-    filed = [(p.review, p.finding, p.task) for p in proving.store.finding_proofs.values()]
-    assert filed == [
-        ("batch-3", "F2", "9"),
-        ("batch-3", "F3", "9"),
-        ("batch-3", "F4", None),
-        ("batch-4", "F2", None),
-    ]
-    assert proving.store.proof_task_writes == 1
-
-
-async def test_a_task_being_given_its_proofs_after_a_restart_is_read_once_they_are() -> None:
-    proving = Proving(ScriptedSteps())
-    await proving.runs.keep("batch-3", "F2", confirmed_test())
-    proving.store.proof_task_gate = asyncio.Event()
-    giving = asyncio.create_task(proving.runs.give_filed({"batch-3": filed_group(FILED)}))
-    await eventually(lambda: proving.store.proof_task_writes == 1)
-
-    reading = asyncio.create_task(proving.carries.wait_for(("9",)))
-    await asyncio.sleep(0)
-    assert not reading.done()
-    proving.store.proof_task_gate.set()
-
-    async with asyncio.timeout(5):
-        await giving
-        await reading
-
-
-async def test_retrying_gives_filed_proofs_their_tasks_while_the_session_is_halted() -> None:
-    proving = Proving(ScriptedSteps())
-    await proving.runs.keep("batch-3", "F2", confirmed_test())
-    proving.halt.failures.append((FailedWrite.PROOFS, "disk full"))
-    retry = proving.runs.make_retry(lambda: {"batch-3": filed_group(FILED)})
-
-    assert retry.write == FailedWrite.PROOFS
-    assert await retry.retry() is None
-    assert [proof.task for proof in proving.store.finding_proofs.values()] == ["9"]
-    assert proving.store.proof_task_writes == 1
-
-
-async def test_a_retry_whose_write_still_fails_returns_the_error_without_halting_again() -> None:
-    proving = Proving(ScriptedSteps())
-    await proving.runs.keep("batch-3", "F2", confirmed_test())
-    proving.store.proof_task_failure = "still full"
-    retry = proving.runs.make_retry(
-        lambda: {"batch-3": filed_group(FILED), "batch-4": filed_group(replace(FILED, task="10"))}
-    )
-
-    error = await retry.retry()
-
-    assert str(error) == "still full"
-    assert proving.halt.failures == []
-    assert proving.store.proof_task_writes == 1
-
-
-async def test_retrying_reads_the_groups_as_it_retries() -> None:
-    proving = Proving(ScriptedSteps())
-    await proving.runs.keep("batch-3", "F2", confirmed_test())
-    groups: dict[str, ReviewGroup] = {}
-    retry = proving.runs.make_retry(lambda: groups)
-    groups["batch-3"] = filed_group(FILED)
-
-    await retry.retry()
-
-    assert [proof.task for proof in proving.store.finding_proofs.values()] == ["9"]
-
-
-async def test_retrying_without_proven_filings_writes_nothing() -> None:
-    proving = Proving(ScriptedSteps())
-    retry = proving.runs.make_retry(
-        lambda: {"batch-3": filed_group(replace(FILED, proof="unproven"))}
-    )
-
-    assert await retry.retry() is None
-    assert proving.store.proof_task_writes == 0
-
-
-async def test_a_task_being_given_its_proofs_on_a_retry_is_read_once_they_are() -> None:
-    proving = Proving(ScriptedSteps())
-    await proving.runs.keep("batch-3", "F2", confirmed_test())
-    proving.store.proof_task_gate = asyncio.Event()
-    retry = proving.runs.make_retry(lambda: {"batch-3": filed_group(FILED)})
-    retrying = asyncio.create_task(retry.retry())
-    await eventually(lambda: proving.store.proof_task_writes == 1)
-
-    reading = asyncio.create_task(proving.carries.wait_for(("9",)))
-    await asyncio.sleep(0)
-    assert not reading.done()
-    proving.store.proof_task_gate.set()
-
-    async with asyncio.timeout(5):
-        assert await retrying is None
-        await reading
-
-
-async def test_proofs_filed_before_a_restart_are_not_given_while_the_session_is_halted() -> None:
-    proving = Proving(ScriptedSteps())
-    await proving.runs.keep("batch-3", "F2", confirmed_test())
-    proving.halt.failures.append((FailedWrite.EVENT_LOG, "disk full"))
-
-    await proving.runs.give_filed({"batch-3": filed_group(FILED)})
-
-    assert proving.store.proof_task_writes == 0
-
-
-async def test_proofs_filed_before_a_restart_that_cant_be_given_halt_the_session() -> None:
-    proving = Proving(ScriptedSteps())
-    await proving.runs.keep("batch-3", "F2", confirmed_test())
-    proving.store.proof_task_failure = "disk full"
-
-    await proving.runs.give_filed({"batch-3": filed_group(FILED)})
-
-    assert proving.halt.failures == [(FailedWrite.PROOFS, "disk full")]
-
-
 def unmarked(steps: ScriptedSteps) -> Proving:
     proving = Proving(steps)
     proving.tree.tracked[FakeTree.base] = []
@@ -754,14 +508,6 @@ async def test_the_sessions_proofs_that_cant_be_read_refuse_the_proof() -> None:
     assert await proving.confirm() == ProofRefused(
         "Orbit couldn't read the session's other proofs: disk gone"
     )
-
-
-async def test_keeping_a_proof_saves_its_folder_command() -> None:
-    proving = Proving(ScriptedSteps())
-    confirmed = replace(confirmed_test(), attachment=FOLDER_TEST)
-    assert await proving.runs.keep("batch-3", "F2", confirmed)
-    [proof] = proving.store.finding_proofs.values()
-    assert proof.folder_command == FOLDER_PYTEST
 
 
 VARIANT_FILE = "spec/bug-regression/test_parse_edge.py"
@@ -967,15 +713,3 @@ async def test_a_hidden_variant_whose_copy_cant_be_written_is_refused_with_why()
     assert await variant.confirm() == ProofRefused("disk full")
     assert HIDDEN_CHECKOUT in variant.checkouts.dropped
     assert variant.checkouts.workrooms[0] in variant.checkouts.dropped
-
-
-async def test_a_hidden_variant_is_kept_with_its_proof() -> None:
-    variant = VariantProving(ScriptedSteps())
-    confirmed = await variant.confirm()
-    assert isinstance(confirmed, ConfirmedProof)
-
-    assert await variant.proving.runs.keep("batch-1", "F2", confirmed)
-
-    [kept] = variant.proving.store.finding_proofs.values()
-    assert kept.hidden == {VARIANT_FILE: VARIANT_TEXT}
-    assert dict(kept.files) == confirmed.files

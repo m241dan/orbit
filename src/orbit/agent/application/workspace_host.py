@@ -5,7 +5,13 @@ from datetime import datetime, timedelta
 from functools import partial
 
 from orbit.agent.application.autopilot import Autopilot, AutopilotParts
-from orbit.agent.application.carried_proofs import collect_carried_proofs, land_proofs
+from orbit.agent.application.carried_proofs import (
+    ProofRetry,
+    ProofStore,
+    ProofStoreSite,
+    collect_carried_proofs,
+    land_proofs,
+)
 from orbit.agent.application.check_slots import BACKGROUND, CheckSeat, CheckSlots
 from orbit.agent.application.closing import close_all
 from orbit.agent.application.coder_slots import CoderSeat, CoderSlots
@@ -73,7 +79,7 @@ from orbit.agent.application.ports import (
     UsageLedger,
     WriteContract,
 )
-from orbit.agent.application.proof_runs import ProofRetry, ProofRuns, ProofSite
+from orbit.agent.application.proof_runs import ProofRuns, ProofSite
 from orbit.agent.application.record_moves import MoveHooks, RecordMoves
 from orbit.agent.application.reports import ReportCommand, Reports
 from orbit.agent.application.review_count import ReviewCount
@@ -1423,6 +1429,7 @@ class WorkspaceHost:
             self._triggers,
             self._is_habitat_ready,
             self._make_proof_runs(parts, tree),
+            self._make_proof_store(parts),
         )
         lane = ReviewLane(desk, self._tasks, planner, hooks)
         desk.suggest = lane.suggest
@@ -1444,14 +1451,18 @@ class WorkspaceHost:
             self._events.put,
             self._make_session_seat(),
             self._images,
-            self._store,
-            self._halt,
-            parts.clock,
-            lambda: self._keeper.id,
+            self._list_session_proofs,
             self._desk.agents.spec_folder,
-            self._carries,
         )
         return ProofRuns(site)
+
+    def _make_proof_store(self, parts: HostParts) -> ProofStore | None:
+        if parts.habitat_checkouts is None:
+            return None
+        site = ProofStoreSite(
+            self._store, self._halt, parts.clock, lambda: self._keeper.id, self._carries
+        )
+        return ProofStore(site)
 
     def _make_fails_before(self, parts: HostParts) -> CheckFailsBefore:
         desk = self._desk

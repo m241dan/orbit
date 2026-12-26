@@ -1,9 +1,24 @@
-from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
+from contextlib import AbstractContextManager
+from dataclasses import dataclass, field
 
+from orbit.agent.application.failures import outcome
+from orbit.agent.application.keeper import Clock
 from orbit.agent.application.ports import Publish, ReadFailed, SessionStore, StoreFailed
-from orbit.agent.domain.proofs import StoredProof, find_carrying_tasks, word_proofs_unlanded
+from orbit.agent.application.storage_halt import Halting, written
+from orbit.agent.domain.merge_pass import find_proven_filings
+from orbit.agent.domain.proofs import (
+    Proof,
+    ProofFiling,
+    StoredProof,
+    find_carrying_tasks,
+    word_proofs_unlanded,
+)
+from orbit.agent.domain.proving import ProofAttachment, find_proof_place
+from orbit.agent.domain.reviews import ReviewGroup
 from orbit.agent.domain.spec_folder import word_spec_copy_proofs_unread
+from orbit.agent.domain.storage_halt import FailedWrite
+from orbit.agent.domain.verification import trim_output
 from orbit.execution.pending import PendingWrites
 from orbit.protocol import STORAGE_FAILED, ErrorOccurred, TaskState
 from orbit.tracing import SpanEventName, current_span
@@ -78,3 +93,129 @@ async def land_proofs(store: SessionStore, publish: Publish, proofs: Sequence[St
             current_span().error(message, error)
             await publish(ErrorOccurred(code=STORAGE_FAILED, message=message))
             return
+
+
+@dataclass(frozen=True)
+class ConfirmedProof:
+    attachment: ProofAttachment
+    commit: str
+    files: Mapping[str, str]
+    output: str
+    hidden: Mapping[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class ProofStoreSite:
+    """Proofs are saved to ``store`` with ``session_id``'s session and ``clock``'s time, a failed
+    write halting the session at ``halt``; the tasks whose proofs are being given them are named
+    in ``carries``, which :func:`collect_carried_proofs` waits on."""
+
+    store: SessionStore
+    halt: Halting
+    clock: Clock
+    session_id: Callable[[], str]
+    carries: PendingWrites[str]
+
+
+class ProofStore:
+    def __init__(self, site: ProofStoreSite) -> None:
+        self._site = site
+
+    async def keep(self, review: str, finding: str, confirmed: ConfirmedProof) -> bool:
+        """Save ``confirmed``, the proof of ``finding`` in batch ``review``; returns whether it was
+        saved, halting the session when it wasn't; nothing is saved while it's halted."""
+        site = self._site
+        if site.halt.halted:
+            return False
+        try:
+            await site.store.save_proof(_build_proof(site, review, finding, confirmed))
+        except StoreFailed as error:
+            site.halt.fail(FailedWrite.PROOFS, error)
+            return False
+        return True
+
+    def open_carry(self) -> AbstractContextManager[Callable[[str], None]]:
+        """Open a carry of proofs, naming each task it gives proofs as it learns it, so a reader
+        of that task's proofs waits until the carry closes."""
+        return self._site.carries.open()
+
+    async def give_task(self, review: str, findings: Collection[str], task_id: str) -> None:
+        """Give the confirmed proofs of ``findings``, proven in batch ``review``, the task
+        ``task_id`` filed to fix them, in one write, halting the session when the store fails;
+        nothing is written while it's halted."""
+        if not findings:
+            return
+        await written(
+            self._site.halt, FailedWrite.PROOFS, lambda: self._give(review, findings, task_id)
+        )
+
+    async def give_filed(self, groups: Mapping[str, ReviewGroup]) -> None:
+        """Give the proofs of each proven finding filed in ``groups``, by batch, the task it was
+        filed to, as a restart may have come between filing it and giving its proofs the task;
+        a failing write halts the session, and nothing is written while it's halted."""
+        await written(self._site.halt, FailedWrite.PROOFS, lambda: self.give_proven_filings(groups))
+
+    async def give_proven_filings(self, groups: Mapping[str, ReviewGroup]) -> StoreFailed | None:
+        """Give the proofs of each proven finding filed in ``groups`` its task even though the
+        session is halted, stopping at the first write that fails; returns its error."""
+        filings = tuple(
+            (batch, task_id, findings)
+            for batch, group in groups.items()
+            for task_id, findings in find_proven_filings(group).items()
+        )
+        with self.open_carry() as carry:
+            for _, task_id, _ in filings:
+                carry(task_id)
+            for batch, task_id, findings in filings:
+                error = await self._give(batch, findings, task_id)
+                if error is not None:
+                    return error
+        return None
+
+    async def _give(
+        self, review: str, findings: Collection[str], task_id: str
+    ) -> StoreFailed | None:
+        site = self._site
+        filing = ProofFiling(site.session_id(), review, tuple(findings), task_id)
+        given = await outcome(site.store.give_proofs_task(filing))
+        return given if isinstance(given, StoreFailed) else None
+
+    def make_retry(self, groups: Callable[[], Mapping[str, ReviewGroup]]) -> ProofRetry:
+        return ProofRetry(self, groups)
+
+
+@dataclass(frozen=True)
+class ProofRetry:
+    """Resuming a halted session gives the proofs of the findings filed in ``groups``, read as it
+    retries, their tasks."""
+
+    proofs: ProofStore
+    groups: Callable[[], Mapping[str, ReviewGroup]]
+
+    @property
+    def write(self) -> FailedWrite:
+        return FailedWrite.PROOFS
+
+    async def retry(self) -> StoreFailed | None:
+        return await self.proofs.give_proven_filings(self.groups())
+
+
+def _build_proof(
+    site: ProofStoreSite, review: str, finding: str, confirmed: ConfirmedProof
+) -> Proof:
+    attachment = confirmed.attachment
+    return Proof(
+        session_id=site.session_id(),
+        review=review,
+        finding=finding,
+        commit=confirmed.commit,
+        kind=attachment.kind,
+        files=confirmed.files,
+        command=attachment.command,
+        place=find_proof_place(attachment),
+        note=attachment.note,
+        output=trim_output(confirmed.output),
+        at=site.clock(),
+        folder_command=attachment.folder_command,
+        hidden=confirmed.hidden,
+    )

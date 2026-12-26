@@ -236,7 +236,7 @@ a variant that passes at the reviewed commit is refused with `… The test passe
 doesn't show the bug.` A variant whose copy of the folder can't be written is refused with why.
 
 A refused proof is answered with its reason, the finding stays `pending`, and the prover may fix
-it and attach again until its time limit. A confirmed one is saved to the store (see
+it and attach again until its time limit. A confirmed one is saved to the store (`ProofStore.keep`, see
 [Finding proofs](proofs.md)), with the session, the review's batch, the finding, the reviewed
 commit, its kind, files with their text, command, place, note, folder command, failing output
 and its hidden variant's files, if any; then, if the
