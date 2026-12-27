@@ -54,6 +54,9 @@
 # [verification.sets.mutation]
 # Whether its failure holds merges until a fix lands; otherwise it only reports.
 # holds_merges = true
+# Whether its steps' output is kept from every agent, the panel, notices and events; Orbit shows
+# only which step failed.
+# hidden = false
 
 # Test files and the command running new ones, to check they fail before a fix. For example:
 # [[verification.test_paths]]

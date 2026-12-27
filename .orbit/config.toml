@@ -178,6 +178,9 @@ command = ["uv", "run", "pytest", "-q", "-n", "0"]
 # [verification.sets.mutation]
 # Whether its failure holds merges until a fix lands; otherwise it only reports.
 # holds_merges = true
+# Whether its steps' output is kept from every agent, the panel, notices and events; Orbit shows
+# only which step failed.
+# hidden = false
 
 # The full-stack test only reports its failures, to the tests-reviewer, rather than holding merges.
 [verification.sets.stack]

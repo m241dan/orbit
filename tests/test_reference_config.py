@@ -277,7 +277,7 @@ def test_the_second_step_example_narrows_a_task_check_under_its_description() ->
     assert "set" not in map(named, example.splitlines())
 
 
-def test_the_sets_example_shows_whether_it_holds_merges() -> None:
+def test_the_sets_example_shows_whether_it_holds_merges_and_is_hidden() -> None:
     example = next(block for block in blocks(REFERENCE) if "# [verification.sets." in block)
 
     assert example.splitlines() == [
@@ -286,6 +286,10 @@ def test_the_sets_example_shows_whether_it_holds_merges() -> None:
         "# [verification.sets.mutation]",
         "# Whether its failure holds merges until a fix lands; otherwise it only reports.",
         "# holds_merges = true",
+        "# Whether its steps' output is kept from every agent, the panel, notices and events; Orbit"
+        " shows",
+        "# only which step failed.",
+        "# hidden = false",
     ]
 
 
