@@ -316,7 +316,15 @@ run is still going, so the run first waits for that run to end (`is_appealing_ru
 prover starts meanwhile; then Orbit commits the appealing coder's kept changes, everything it wrote
 before its run ended, its tree's `HEAD` with every change in it, untracked files included, to a
 ref of its own, `refs/orbit/appeals/<id>`, through an index of its own, leaving the coder's tree,
-index and branch as they were (`CoderTree.save_work`), and fetches it into the mirror. The prover works in a
+index and branch as they were (`CoderTree.save_work`), and fetches it into the mirror. Before it
+saves, Orbit deletes every ref under `refs/orbit/appeals/` that keeps work for no appeal waiting
+on a repair (`Appeals.drop_stale_work`, `find_stale_work_refs`), such as those an earlier session
+left, whose ids a new session hands out again from A1. Once the appeal no longer waits on its
+repair, agreed, referred to the planner or its task ended without an answer or removed, Orbit
+deletes its ref from your repository and the mirror (`CoderTree.drop_work`), after the appeal's
+answer is saved, so git failing to delete it is recorded on the span and loses nothing; the
+stale-ref sweep deletes it before the next repair. A repair stopped by a usage limit keeps its
+appeal waiting, and saves its ref again when it runs again. The prover works in a
 writable `copy` checkout at that commit, Orbit's copy of the spec folder for the coder's task, its
 carried proofs and agreed changes, written into it. A run that finds its appeal no longer waiting
 on it ends at once, completed, with `Nothing to repair: the appeal no longer waits for this task's

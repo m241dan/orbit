@@ -19,6 +19,7 @@ from orbit.agent.domain.appeals import (
     NO_CHANGER,
     NO_PLANNER,
     NO_PROVER,
+    WORK_REFS,
     AgreedChanges,
     Appeal,
     AppealAnswer,
@@ -36,6 +37,7 @@ from orbit.agent.domain.appeals import (
     find_repair,
     find_repair_refusal,
     find_rerun_task,
+    find_stale_work_refs,
     find_waiting_appeal,
     has_removal,
     list_copy_paths,
@@ -43,6 +45,7 @@ from orbit.agent.domain.appeals import (
     list_task_appeals,
     list_test_proofs,
     list_unlanded_proofs,
+    name_work_ref,
     open_appeal,
     read_appeal,
     read_appeal_answer,
@@ -63,6 +66,7 @@ from orbit.agent.domain.appeals import (
     word_spec_unread,
     word_takeback_unsaved,
     word_test_unread,
+    word_work_undropped,
 )
 from orbit.agent.domain.proofs import StoredProof, find_carrying_tasks
 from orbit.agent.domain.refusals import ArgumentsRefused
@@ -361,15 +365,17 @@ class Appeals:
         self, task_id: str, appeal_id: str, agreed: AgreedChanges, note: str
     ) -> Reply:
         """Answer appeal ``appeal_id`` with the ``agreed`` change prover task ``task_id``'s repair
-        made, Orbit having confirmed it; refused when it no longer waits for that repair or its
-        task is gone."""
+        made, Orbit having confirmed it, then delete the ref keeping the coder's work for the
+        repair; refused when it no longer waits for that repair or its task is gone."""
         appeal = self.find_repair(task_id)
         refusal = find_repair_refusal(appeal, appeal_id, self._parts.tasks.board.find)
         if refusal is not None:
             return Reply(refusal, is_error=True)
         assert appeal is not None
         answered = agree_repair(appeal, agreed, note)
-        return await self._close(answered, word_repair_reply(answered))
+        reply = await self._close(answered, word_repair_reply(answered))
+        await self._drop_work(name_work_ref(appeal.id))
+        return reply
 
     async def refer(self, task_id: str, referral: Referral) -> Reply:
         """Pass the ``repair`` appeal prover task ``task_id`` repairs to the planner for
@@ -404,6 +410,29 @@ class Appeals:
         except TreeFailed as error:
             text = word_test_unread(error)
         self._parts.deliver(word_planner_appeal(reopened, text, referral))
+        await self._drop_work(name_work_ref(appeal.id))
+
+    async def drop_stale_work(self) -> None:
+        """Delete the refs keeping work for no appeal that waits on a repair, such as those an
+        earlier session left; git failing is recorded on the span."""
+        tree = self._parts.tree
+        if tree is None:
+            return
+        try:
+            refs = await tree.list_work_refs()
+        except TreeFailed as error:
+            current_span().error(word_work_undropped(WORK_REFS, error), error)
+            return
+        for ref in find_stale_work_refs(self._book.appeals, refs):
+            await self._drop_work(ref)
+
+    async def _drop_work(self, ref: str) -> None:
+        tree = self._parts.tree
+        assert tree is not None
+        try:
+            await tree.drop_work(ref)
+        except TreeFailed as error:
+            current_span().error(word_work_undropped(ref, error), error)
 
     async def _agree(self, appeal: Appeal, answer: AppealAnswer) -> AgreedChanges:
         if answer.verdict != "remove":

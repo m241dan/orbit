@@ -246,6 +246,13 @@ def name_work_ref(appeal_id: str) -> str:
     return f"{WORK_REFS}{appeal_id}"
 
 
+def find_stale_work_refs(appeals: Sequence[Appeal], refs: Iterable[str]) -> tuple[str, ...]:
+    """The ``refs`` keeping work for no appeal among ``appeals`` that waits on a repair, such as
+    those an earlier session left."""
+    waiting = {name_work_ref(each.id) for each in appeals if each.state == "repairing"}
+    return tuple(ref for ref in refs if ref.startswith(WORK_REFS) and ref not in waiting)
+
+
 def replace_appeal(appeals: Sequence[Appeal], changed: Appeal) -> tuple[Appeal, ...]:
     return tuple(changed if appeal.id == changed.id else appeal for appeal in appeals)
 
@@ -352,6 +359,10 @@ def word_removal_failed(appeal: Appeal, error: Exception) -> str:
 
 def word_takeback_unsaved(appeal: Appeal, error: Exception) -> str:
     return f"Orbit took appeal {appeal.id} back but couldn't save the session: {error}"
+
+
+def word_work_undropped(ref: str, error: Exception) -> str:
+    return f"Orbit couldn't delete {ref}, which kept a coder's work for a repair: {error}"
 
 
 def word_test_unread(error: Exception) -> str:

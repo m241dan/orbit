@@ -26,6 +26,7 @@ from orbit.agent.domain.appeals import (
     find_repair,
     find_repair_refusal,
     find_rerun_task,
+    find_stale_work_refs,
     find_waiting_appeal,
     has_removal,
     has_repair_waiting,
@@ -555,3 +556,17 @@ def test_a_repair_ending_unanswered_is_worded_with_its_ending() -> None:
         "The prover's repair ended without an answer: It gave up."
     )
     assert word_repair_unfinished("") == "The prover's repair ended without an answer."
+
+
+def test_only_work_refs_of_appeals_waiting_on_a_repair_are_kept() -> None:
+    repairing = replace(OPEN, id="A2", state="repairing", repairer="9")
+    refs = (
+        "refs/orbit/appeals/A1",
+        "refs/orbit/appeals/A2",
+        "refs/orbit/appeals/A7",
+        "refs/orbit/checkouts/A1",
+    )
+
+    stale = find_stale_work_refs((OPEN, repairing), refs)
+
+    assert stale == ("refs/orbit/appeals/A1", "refs/orbit/appeals/A7")

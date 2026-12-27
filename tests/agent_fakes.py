@@ -1277,7 +1277,8 @@ class FakeTree:
     the next of :attr:`rebased_bases`, while there are any. Its work sits on ``caught_up``, once
     set, else on the base. A tracked path in ``unreadable`` isn't a file, as a submodule isn't.
     The files the coder has written in its worktree, ``worktree``, are in each commit
-    :meth:`save_work` makes."""
+    :meth:`save_work` makes, kept by ref in :attr:`work_refs` until :meth:`drop_work` drops
+    it."""
 
     path = "/work/coder"
     branch = "orbit/coder"
@@ -1330,6 +1331,8 @@ class FakeTree:
         self.restores: list[Restore] = []
         self.caught_up: str | None = None
         self.saved_work: list[str] = []
+        self.work_refs: dict[str, str] = {}
+        self.dropped_work: list[str] = []
         self.worktree: dict[str, str] = {}
 
     async def prepare(self, keep: bool) -> str:
@@ -1478,7 +1481,17 @@ class FakeTree:
         self.saved_work.append(ref)
         commit = f"{head}+kept{len(self.saved_work)}"
         self.files |= {(commit, path): text for path, text in self.worktree.items()}
+        self.work_refs[ref] = commit
         return commit
+
+    async def list_work_refs(self) -> list[str]:
+        self._fail("list_work_refs")
+        return sorted(self.work_refs)
+
+    async def drop_work(self, ref: str) -> None:
+        self._fail("drop_work")
+        self.dropped_work.append(ref)
+        self.work_refs.pop(ref, None)
 
     async def copies(self) -> list[str]:
         self._fail("copies")

@@ -43,7 +43,8 @@ it catches up with the base, before its work lands and after it has landed.
 The coder's work kept for an appeal's repair, committed through an index of its own without
 touching the coder's checkout (`CoderTree.save_work`), is fetched from the coder's checkout into
 the mirror, and into your repository, under `refs/orbit/appeals/<id>`, so the repair's copy can be
-made at it (see [Repairing an appeal](../reviews/provers.md#repairing-an-appeal)).
+made at it, and deleted from both with `update-ref -d` once the appeal no longer waits on its
+repair (`CoderTree.drop_work`; see [Repairing an appeal](../reviews/provers.md#repairing-an-appeal)).
 
 Everything that makes the mirror or fetches into it, `sync`, `collect`'s fetch and the kept
 work's fetch, holds a lock

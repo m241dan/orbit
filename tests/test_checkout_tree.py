@@ -1291,6 +1291,61 @@ async def test_saved_work_holds_the_changes_under_its_ref_in_the_repository_and_
     assert (Path(made) / "new.txt").read_text() == "new\n"
 
 
+async def test_dropped_work_is_gone_from_the_repository_and_the_mirror(
+    repo: Path, state: Path
+) -> None:
+    tree = checkout_tree(repo, state)
+    path = Path(await tree.prepare(keep=False))
+    (path / "new.txt").write_text("new\n")
+    await tree.save_work("refs/orbit/appeals/A1")
+
+    await tree.drop_work("refs/orbit/appeals/A1")
+
+    mirror = state / "mirrors" / "ws1.git"
+    for repository in (repo, mirror):
+        assert git(repository, "for-each-ref", "refs/orbit/appeals/") == ""
+    assert (path / "new.txt").read_text() == "new\n"
+
+
+async def test_work_refs_are_listed_from_the_repository_and_the_mirror(
+    repo: Path, state: Path
+) -> None:
+    tree = checkout_tree(repo, state)
+    await tree.prepare(keep=False)
+    commit = await tree.save_work("refs/orbit/appeals/A1")
+    git(repo, "update-ref", "-d", "refs/orbit/appeals/A1")
+    git(repo, "update-ref", "refs/orbit/appeals/A2", commit)
+    git(repo, "update-ref", "refs/orbit/coder-kept", commit)
+
+    listed = await tree.list_work_refs()
+
+    assert listed == ["refs/orbit/appeals/A1", "refs/orbit/appeals/A2"]
+
+
+async def test_work_refs_with_no_mirror_yet_are_listed_and_dropped_in_the_repository(
+    repo: Path, state: Path
+) -> None:
+    tree = checkout_tree(repo, state)
+    git(repo, "update-ref", "refs/orbit/appeals/A3", "HEAD")
+
+    listed = await tree.list_work_refs()
+    await tree.drop_work("refs/orbit/appeals/A3")
+
+    assert listed == ["refs/orbit/appeals/A3"]
+    assert git(repo, "for-each-ref", "refs/orbit/appeals/") == ""
+    assert not (state / "mirrors" / "ws1.git").exists()
+
+
+async def test_work_git_cant_drop_fails_saying_why(repo: Path, state: Path) -> None:
+    tree = checkout_tree(repo, state)
+    await tree.prepare(keep=False)
+    await tree.save_work("refs/orbit/appeals/A1")
+    (repo / ".git" / "refs" / "orbit" / "appeals" / "A1.lock").write_text("")
+
+    with pytest.raises(TreeFailed, match="A1"):
+        await tree.drop_work("refs/orbit/appeals/A1")
+
+
 async def test_work_with_no_room_for_its_index_isnt_saved_and_says_why(
     repo: Path, state: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

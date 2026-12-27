@@ -736,3 +736,102 @@ async def test_a_repair_ending_whose_test_git_cant_read_still_tells_the_planner(
     [message] = book.delivered
     assert "(Orbit couldn't read it: no repo)" in message
     assert book.appeals.book.appeals[0].state == "open"
+
+
+WORK_REF = "refs/orbit/appeals/A1"
+
+
+def tree_keeping_work() -> FakeTree:
+    tree = tree_with_test()
+    tree.work_refs = {WORK_REF: "kept"}
+    return tree
+
+
+async def test_an_agreed_repair_drops_the_ref_keeping_the_coders_work() -> None:
+    tree = tree_keeping_work()
+    book = make_book(tree)
+    await book.appeals.open("1", REPAIRING)
+
+    await book.appeals.agree_repair("9", "A1", {TEST: "new"}, "Imported it.")
+
+    assert (tree.dropped_work, tree.work_refs) == ([WORK_REF], {})
+
+
+async def test_a_ref_git_cant_drop_keeps_the_repairs_answer_and_is_recorded() -> None:
+    tree = tree_keeping_work()
+    saves: list[None] = []
+
+    async def changed() -> None:
+        saves.append(None)
+
+    book = make_book(tree, changed=changed)
+    await book.appeals.open("1", REPAIRING)
+    tree.failures["drop_work"] = TreeFailed("locked")
+    span = ErrorSpan("appeal")
+
+    with use_span(span):
+        reply = await book.appeals.agree_repair("9", "A1", {TEST: "new"}, "Imported it.")
+
+    assert not reply.is_error
+    assert book.appeals.book.appeals[0].state == "answered"
+    assert len(saves) == 2
+    assert span.errors == [
+        f"Orbit couldn't delete {WORK_REF}, which kept a coder's work for a repair: locked"
+    ]
+    assert tree.work_refs == {WORK_REF: "kept"}
+
+
+async def test_a_referral_drops_the_ref_keeping_the_coders_work() -> None:
+    tree = tree_keeping_work()
+    book = make_book(tree)
+    await book.appeals.open("1", REPAIRING)
+
+    await book.appeals.refer("9", Referral("A1", "It changes the meaning."))
+
+    assert tree.work_refs == {}
+
+
+async def test_a_repair_ended_unanswered_drops_the_ref_keeping_the_coders_work_once() -> None:
+    tree = tree_keeping_work()
+    book = make_book(tree)
+    await book.appeals.open("1", REPAIRING)
+
+    await book.appeals.end_repair("9", "The prover gave up.")
+    await book.appeals.end_repair("9", "Again.")
+
+    assert (tree.dropped_work, tree.work_refs) == ([WORK_REF], {})
+
+
+async def test_stale_work_refs_are_dropped_keeping_those_of_appeals_waiting_on_a_repair() -> None:
+    tree = tree_with_test()
+    tree.work_refs = {WORK_REF: "now", "refs/orbit/appeals/A2": "earlier"}
+    book = make_book(tree)
+    await book.appeals.open("1", REPAIRING)
+
+    await book.appeals.drop_stale_work()
+
+    assert tree.work_refs == {WORK_REF: "now"}
+
+
+async def test_work_refs_git_cant_list_are_left_and_recorded() -> None:
+    tree = tree_with_test()
+    tree.work_refs = {"refs/orbit/appeals/A2": "earlier"}
+    tree.failures["list_work_refs"] = TreeFailed("no repo")
+    book = make_book(tree)
+    span = ErrorSpan("appeal")
+
+    with use_span(span):
+        await book.appeals.drop_stale_work()
+
+    assert span.errors == [
+        "Orbit couldn't delete refs/orbit/appeals/, which kept a coder's work for a repair: no repo"
+    ]
+    assert tree.dropped_work == []
+
+
+async def test_without_a_tree_no_work_ref_is_listed() -> None:
+    book = make_book(None)
+
+    await book.appeals.drop_stale_work()
+
+    assert book.appeals.book.appeals == ()

@@ -2,6 +2,14 @@
 
 ## 2026-12-27
 
+- Orbit now deletes an appeal's `refs/orbit/appeals/<id>` from your repository and the mirror
+  once the appeal no longer waits on its repair: agreed, referred to the planner, or its repair
+  task ended without an answer or removed (`CoderTree.drop_work`); git failing to delete it is
+  recorded on the span and keeps the appeal's answer. Before saving a repair's work, refs that
+  keep work for no appeal waiting on a repair, such as an earlier session's, are deleted too
+  (`CoderTree.list_work_refs`, `find_stale_work_refs`)
+  ([Repairing an appeal](reviews/provers.md#repairing-an-appeal),
+  [Mirrors and checkouts](habitats/mirrors.md)).
 - A `repair` appeal's repair task now waits for the appealing coder's run to end before Orbit
   commits its work to `refs/orbit/appeals/<id>` and starts the prover, so files the coder writes
   after `appeal_spec` returns are in the copy and the confirmation; and a session opened with an

@@ -12,6 +12,7 @@ from orbit.agent.application.ports import (
     SetupRunners,
     TreeFailed,
 )
+from orbit.agent.domain.appeals import WORK_REFS
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.coder_tree import (
     merge_plan,
@@ -44,6 +45,7 @@ from orbit.agent.external.git_tree import (
     put_aside,
     read_ancestry,
     read_git,
+    read_git_lines,
     read_tip,
     rebase_onto,
     replay_commits,
@@ -221,6 +223,20 @@ class CheckoutCoderTree:
             await read_git(mirror, "fetch", "--quiet", str(path), refspec, env=env)
         return commit
 
+    async def list_work_refs(self) -> list[str]:
+        mirror = self._mirror.path
+        listed = await _list_refs(self._root, WORK_REFS)
+        mirrored = await _list_refs(mirror, WORK_REFS) if mirror.is_dir() else []
+        return sorted({*listed, *mirrored})
+
+    async def drop_work(self, ref: str) -> None:
+        await read_git(self._root, "update-ref", "-d", ref)
+        mirror = self._mirror.path
+        if not mirror.is_dir():
+            return
+        async with self._mirror.lock:
+            await read_git(mirror, "update-ref", "-d", ref)
+
     async def copies(self) -> list[str]:
         return await self._main.copies()
 
@@ -297,6 +313,10 @@ class CheckoutCoderTree:
             raise TreeFailed(f"The coder's checkout of {self._root} isn't there; prepare it first.")
         path = Path(found)
         return path, await pin_config(path)
+
+
+async def _list_refs(repository: Path, prefix: str) -> list[str]:
+    return await read_git_lines(repository, "for-each-ref", "--format=%(refname)", prefix)
 
 
 def read_stamp(tree: Path) -> str | None:

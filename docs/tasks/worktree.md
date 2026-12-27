@@ -38,7 +38,7 @@ registering or removing a worktree, across all the sessions one orbit runs. The 
 wherever the agent left the checkout's `HEAD`. While an appeal of the coder's task is repaired, its
 work, `HEAD` with every change in it, untracked files included, is committed through an index of
 its own and kept under `refs/orbit/appeals/<id>`, leaving the checkout, its index and its branch as
-they were (see [Repairing an appeal](../reviews/provers.md#repairing-an-appeal)).
+they were, until the appeal no longer waits on its repair (see [Repairing an appeal](../reviews/provers.md#repairing-an-appeal)).
 
 Work an earlier orbit's worktree held back, commits left on your repository's `orbit/coder` and
 its stashes, stays in your repository, untouched, and the notes shown as a frontend attaches

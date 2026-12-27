@@ -90,12 +90,14 @@ class AppealRepairs:
 
     async def run(self, task_id: str) -> Outcome:
         """How repair task ``task_id``'s run through a new agent ended, started once the appealing
-        task's run has ended, so the coder's work is kept whole; anything unexpected, such as git
-        failing to keep the coder's work, escapes."""
+        task's run has ended, so the coder's work is kept whole, the refs keeping work for no
+        waiting appeal dropped first; anything unexpected, such as git failing to keep the coder's
+        work, escapes."""
         await self._wait_for_appealing_run(task_id)
         appeal = self._site.appeals.find_repair(task_id)
         if appeal is None:
             return Outcome("completed", reason=NOTHING_TO_REPAIR)
+        await self._site.appeals.drop_stale_work()
         commit = await self._site.tree.save_work(name_work_ref(appeal.id))
         self._work_by_task[task_id] = commit
         try:

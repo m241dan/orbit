@@ -474,6 +474,7 @@ async def test_a_repair_starts_only_once_the_appealing_run_has_ended_holding_its
     assert copied == find_checkout_commit(rig, "repair") == "c0+kept1"
     assert rig.tree.files[(copied, LATE_FILE)] == LATE_TEXT
     assert rig.appeal().state == "answered"
+    assert (rig.tree.dropped_work, rig.tree.work_refs) == (["refs/orbit/appeals/A1"], {})
     await rig.close()
 
 
@@ -863,6 +864,7 @@ def repairs_again(heard: Heard, checkouts: FakeCheckouts) -> Script:
 async def test_a_repair_task_left_unfinished_runs_again_after_a_restart(status: TaskStatus) -> None:
     tree = FakeTree()
     tree.prepared.append(True)
+    tree.work_refs = {"refs/orbit/appeals/A1": "old", "refs/orbit/appeals/A4": "earlier"}
     session, heard, seen = await reopened_repairing(
         STOPPED_REPAIR.model_copy(update={"status": status}), tree, repairs_again
     )
@@ -875,12 +877,16 @@ async def test_a_repair_task_left_unfinished_runs_again_after_a_restart(status: 
     lane = work_lane_of(session)
     assert lane is not None
     await eventually(lambda: [appeal.state for appeal in lane.appeals.appeals] == ["answered"])
+    assert tree.dropped_work == ["refs/orbit/appeals/A4", "refs/orbit/appeals/A1"]
+    assert tree.work_refs == {}
     seen.close()
     await session.close()
 
 
 async def test_a_repair_task_taken_off_the_board_passes_its_appeal_to_the_planner() -> None:
-    session, heard, seen = await reopened_repairing()
+    tree = FakeTree()
+    tree.work_refs = {"refs/orbit/appeals/A1": "kept"}
+    session, heard, seen = await reopened_repairing(tree=tree)
 
     await send(session, RemoveTask(task_id="6"))
 
@@ -889,6 +895,7 @@ async def test_a_repair_task_taken_off_the_board_passes_its_appeal_to_the_planne
     lane = work_lane_of(session)
     assert lane is not None
     assert [appeal.state for appeal in lane.appeals.appeals] == ["open"]
+    assert tree.work_refs == {}
     seen.close()
     await session.close()
 

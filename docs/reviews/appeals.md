@@ -106,7 +106,7 @@ work lane again, the appealing task first: the task of the latest answered appea
 A repair task is a `prover` task of origin `appeal`, queued first on the board, run in the review
 lane but booked into no review, in a writable copy at a commit holding the coder's work so far,
 which Orbit commits to `refs/orbit/appeals/<id>` without touching the coder's tree, once the
-appealing task's run has ended (see
+appealing task's run has ended, and deletes once the appeal no longer waits on the repair (see
 [Repairing an appeal](provers.md#repairing-an-appeal)). The appeal keeps the task's id as its
 `repairer`. The prover edits only the appealed test, or for a rule only that rule's files, and
 hands it in with `repair_proof`, and Orbit

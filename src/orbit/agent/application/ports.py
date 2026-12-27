@@ -968,6 +968,15 @@ class CoderTree(Protocol):
         leaving the tree, its index and its branch as they were; returns the commit."""
         ...
 
+    async def list_work_refs(self) -> list[str]:
+        """The refs under which :meth:`save_work` kept work, in the repository or the mirror."""
+        ...
+
+    async def drop_work(self, ref: str) -> None:
+        """Delete ``ref`` from the repository and the mirror; one that isn't there is no
+        failure."""
+        ...
+
     async def drop_copy(self, path: str) -> None: ...
 
     async def copies(self) -> list[str]:

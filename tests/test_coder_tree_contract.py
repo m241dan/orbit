@@ -252,3 +252,17 @@ async def test_saving_the_work_gives_a_commit_past_the_head_and_leaves_the_chang
 
     assert saved != await tree.head()
     assert await tree.has_changes()
+
+
+async def test_saved_work_is_listed_under_its_ref_until_dropped(holder: Holder) -> None:
+    tree = holder.tree
+    await holder.change()
+    await tree.save_work("refs/orbit/appeals/A1")
+    await tree.save_work("refs/orbit/appeals/A2")
+
+    listed = await tree.list_work_refs()
+    await tree.drop_work("refs/orbit/appeals/A1")
+    await tree.drop_work("refs/orbit/appeals/A1")
+
+    assert listed == ["refs/orbit/appeals/A1", "refs/orbit/appeals/A2"]
+    assert await tree.list_work_refs() == ["refs/orbit/appeals/A2"]
