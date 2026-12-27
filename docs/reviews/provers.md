@@ -299,7 +299,9 @@ on the board, in the review lane but booked into no review. Its prompt (`word_re
 `orbit.agent.domain.appeals`) names the appeal, the appealing task, the test, its text in Orbit's
 copy of the spec folder, the coder's reason and, for `change`, the planner's note, and says it may
 edit only that test, or for a rule only that rule's files in the `lint/` folder
-(`list_repair_files`). Its brief ends with `When the test is repaired, call repair_proof; orbit
+(`list_repair_files`): the carried rule proof's files, or for a file of the base's `lint/` folder
+no proof holds, every file the base tracks beside it, when they hold a `flag.<ext>` and an
+`accept.<ext>` example (`list_folder_rule_files`). Its brief ends with `When the test is repaired, call repair_proof; orbit
 confirms the new version and replies, and the task is done once it's confirmed. If the repair
 would change what the test means, call refer_appeal with the appeal and why.`, and it's granted
 `repair_proof` and `refer_appeal` in place of `attach_proof` and `cannot_prove`; a call to
@@ -326,9 +328,11 @@ the appealed test's (`check_repair_files`), and for one the copy didn't change, 
 as a proof's files are, at most 256 KB in all (`check_repair_texts`). Orbit then confirms the new
 version in a fresh checkout named `repair-<task>`, never in the prover's copy, by what the test is
 (`choose_repair_subject`): the proof among the coder's task's that holds it, run by its own
-command, or else a test of the spec folder, run by its subfolder's command, refused with `Nothing
-runs the spec folder's <subfolder> folder, so Orbit can't confirm a repair of <test>.` when none
-does:
+command, or else a rule of the spec folder's `lint/` folder or a test of the folder, run by its
+subfolder's command, refused with `Nothing runs the spec folder's <subfolder> folder, so Orbit
+can't confirm a repair of <test>.` when none does, and for a `lint/` file without both examples
+beside it with `No flag.<ext> and accept.<ext> examples sit beside <test> in the lint folder, so
+Orbit can't confirm a repair of it.`:
 
 - a test whose proof hasn't landed yet, `confirmed`, must still fail on an assertion three times
   at its reviewed commit, judged as a proof's runs are (`check_test_runs`), with the proof's files
@@ -338,7 +342,7 @@ does:
   status other than its runner's for failing tests, be killed or fail to start;
 - a rule must still fail on its flag example and pass on its accept example
   (`check_rule_examples`), at the reviewed commit while its proof hasn't landed and on the coder's
-  work once it has.
+  work, at the commit Orbit kept, once it has or when it's in the base's `lint/` folder.
 
 A refused repair is answered with why, and the prover may hand one in again. A confirmed one is
 the appeal's agreed change (see [Appeals](appeals.md#repairs)), and the reply is `Orbit confirmed

@@ -588,6 +588,10 @@ def _name_example(path: str) -> str | None:
     return stem if is_example else None
 
 
+def has_rule_examples(files: Sequence[str]) -> bool:
+    return _refuse_examples(files) is None
+
+
 def find_rule_examples(files: Sequence[str]) -> tuple[str, str]:
     """The flag and accept examples among a rule's ``files``, which :func:`check_proof_paths`
     passed."""

@@ -26,6 +26,7 @@ from orbit.agent.domain.repairs import (
     read_referral,
     read_repair_request,
     word_no_command,
+    word_no_examples,
 )
 from orbit.agent.domain.verification import (
     StepFailed,
@@ -106,7 +107,7 @@ def test_an_unlanded_test_proof_is_repaired_alone_and_confirmed_at_its_reviewed_
     proof = stored({TEST: "old", "spec/bug-regression/helper.py": "h"})
     texts = {TEST: "agreed", "spec/bug-regression/helper.py": "h"}
 
-    subject = choose_repair_subject(TEST, "spec", (proof,), (texts, {}))
+    subject = choose_repair_subject(TEST, ("spec", ()), (proof,), (texts, {}))
 
     assert subject == RepairSubject(TEST, "test", (TEST,), PYTEST, texts, "c1")
 
@@ -114,7 +115,7 @@ def test_an_unlanded_test_proof_is_repaired_alone_and_confirmed_at_its_reviewed_
 def test_a_landed_proof_is_confirmed_on_the_coders_work() -> None:
     proof = stored({TEST: "old"}, state="landed")
 
-    subject = choose_repair_subject(TEST, "spec", (proof,), ({TEST: "old"}, {}))
+    subject = choose_repair_subject(TEST, ("spec", ()), (proof,), ({TEST: "old"}, {}))
 
     assert isinstance(subject, RepairSubject)
     assert subject.commit is None
@@ -123,7 +124,7 @@ def test_a_landed_proof_is_confirmed_on_the_coders_work() -> None:
 def test_a_rule_proof_is_repaired_in_all_its_files() -> None:
     files = {RULE: "r", FLAG: "f", ACCEPT: "a"}
 
-    subject = choose_repair_subject(FLAG, "spec", (stored(files, "rule"),), (files, {}))
+    subject = choose_repair_subject(FLAG, ("spec", ()), (stored(files, "rule"),), (files, {}))
 
     assert isinstance(subject, RepairSubject)
     assert (subject.kind, subject.files, subject.texts) == ("rule", (RULE, FLAG, ACCEPT), files)
@@ -132,7 +133,7 @@ def test_a_rule_proof_is_repaired_in_all_its_files() -> None:
 def test_a_folder_test_without_a_proof_runs_by_its_subfolders_command() -> None:
     commands = {"bug-regression": ("pytest", "spec/bug-regression")}
 
-    subject = choose_repair_subject(TEST, "spec", (), ({TEST: "base"}, commands))
+    subject = choose_repair_subject(TEST, ("spec", ()), (), ({TEST: "base"}, commands))
 
     assert subject == RepairSubject(
         TEST, "test", (TEST,), ("pytest", "spec/bug-regression"), {TEST: "base"}
@@ -141,7 +142,31 @@ def test_a_folder_test_without_a_proof_runs_by_its_subfolders_command() -> None:
 
 def test_a_folder_file_no_command_runs_cant_be_confirmed() -> None:
     commands = {"bug-regression": ("pytest",)}
-    assert choose_repair_subject(FLAG, "spec", (), ({}, commands)) == word_no_command(FLAG, "lint")
+    assert choose_repair_subject(FLAG, ("spec", ()), (), ({}, commands)) == word_no_command(
+        FLAG, "lint"
+    )
+
+
+LINT_RUFF = ("ruff", "check", "--ignore-noqa", "spec/lint")
+
+
+def test_a_base_rule_without_a_proof_is_repaired_in_its_files_on_the_coders_work() -> None:
+    listed = ("spec/orbit.toml", RULE, FLAG, ACCEPT, TEST)
+    agreed = {FLAG: "agreed flag", TEST: "t"}
+
+    subject = choose_repair_subject(RULE, ("spec", listed), (), (agreed, {"lint": LINT_RUFF}))
+
+    assert subject == RepairSubject(
+        RULE, "rule", (RULE, FLAG, ACCEPT), LINT_RUFF, {FLAG: "agreed flag"}, None
+    )
+
+
+def test_a_base_rule_missing_an_example_cant_be_confirmed() -> None:
+    commands = {"lint": LINT_RUFF}
+
+    subject = choose_repair_subject(RULE, ("spec", (RULE, FLAG)), (), ({}, commands))
+
+    assert subject == word_no_examples(RULE)
 
 
 def test_a_repair_naming_a_file_other_than_the_appealed_tests_is_refused() -> None:

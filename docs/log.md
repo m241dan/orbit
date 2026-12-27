@@ -2,6 +2,11 @@
 
 ## 2026-12-27
 
+- A repair of a rule already in the base's `lint/` folder, with no carried proof, is a rule
+  repair: the prover may edit the rule and its `flag.<ext>` and `accept.<ext>` examples, and Orbit
+  confirms it on the coder's kept work by its two examples (`check_rule_examples`), so a repair
+  that stops the rule flagging its flag example is refused rather than run once as a test
+  ([Repairing an appeal](reviews/provers.md#repairing-an-appeal)).
 - A prover's `orbit.review` span now records its finding's lens and kind, the kind of proof Orbit
   confirmed and how it ended (`orbit.proof.lens`, `orbit.proof.finding_kind`, `orbit.proof.kind`,
   `orbit.proof.ending`), beside its duration and cost, and a merge pass's span counts its review's

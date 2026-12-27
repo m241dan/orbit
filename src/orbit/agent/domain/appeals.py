@@ -4,7 +4,8 @@ from typing import Annotated, Any, Literal
 
 from pydantic import ConfigDict, Field
 
-from orbit.agent.domain.proofs import StoredProof, is_spec_path
+from orbit.agent.domain.proofs import StoredProof, build_kind_folder, is_spec_path
+from orbit.agent.domain.proving import has_rule_examples
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.tool_arguments import read_text, read_words
 from orbit.protocol import TaskState
@@ -418,14 +419,31 @@ def word_planner_appeal(appeal: Appeal, text: str, referral: str = "") -> str:
     )
 
 
-def list_repair_files(test: str, proofs: Sequence[StoredProof]) -> tuple[str, ...]:
+type SpecBase = tuple[str, Collection[str]]
+"""The spec folder at the base and the paths git tracks under it there."""
+
+
+def list_repair_files(test: str, proofs: Sequence[StoredProof], base: SpecBase) -> tuple[str, ...]:
     """The files a repair of ``test`` may edit: every file of the rule among the carried
-    ``proofs`` that holds it, or else the test alone."""
-    rule = next(
-        (stored.proof for stored in list_test_proofs(proofs, test) if stored.proof.kind == "rule"),
-        None,
-    )
-    return (test,) if rule is None else tuple(rule.files)
+    ``proofs`` that holds it, or else, for a test no proof holds, the files of the rule in the
+    ``base``'s lint folder it belongs to, or else the test alone."""
+    held = list_test_proofs(proofs, test)
+    rule = next((stored.proof for stored in held if stored.proof.kind == "rule"), None)
+    if rule is not None:
+        return tuple(rule.files)
+    folder_rule = () if held else list_folder_rule_files(test, base)
+    return folder_rule or (test,)
+
+
+def list_folder_rule_files(test: str, base: SpecBase) -> tuple[str, ...]:
+    """The files of the rule ``test`` belongs to in the ``base``'s lint folder: every tracked file
+    beside it, when they hold its flag and accept examples; none for a test elsewhere."""
+    folder, listed = base
+    if not is_spec_path(test, build_kind_folder(folder, "rule")):
+        return ()
+    directory = test.rpartition("/")[0]
+    files = tuple(path for path in listed if path.rpartition("/")[0] == directory)
+    return files if test in files and has_rule_examples(files) else ()
 
 
 def word_repair_prompt(appeal: Appeal, text: str, files: Sequence[str]) -> str:

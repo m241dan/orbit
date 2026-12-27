@@ -258,7 +258,8 @@ class Appeals:
         assert base is not None
         if appeal.kind == "repair":
             text = texts.get(appeal.test) or await _read_text(base, appeal.test)
-            return await shielded(asyncio.ensure_future(self._repair(appeal, text, proofs, None)))
+            files = _list_repair_files(appeal, proofs, base)
+            return await shielded(asyncio.ensure_future(self._repair(appeal, text, files, None)))
         await self._parts.changed()
         text = texts.get(appeal.test) or await _read_text(base, appeal.test)
         self._parts.deliver(word_planner_appeal(appeal, text))
@@ -268,13 +269,13 @@ class Appeals:
         self,
         appeal: Appeal,
         text: str,
-        proofs: Sequence[StoredProof],
+        files: Sequence[str],
         answer: AppealAnswer | None,
     ) -> Appeal | None:
-        """Queue a prover task repairing ``appeal``'s test, as the planner's ``answer``, if any,
-        asks, and save ``appeal`` waiting for it; none, the book as it was, when no prover can."""
+        """Queue a prover task repairing ``appeal``'s test, which may edit only ``files``, as the
+        planner's ``answer``, if any, asks, and save ``appeal`` waiting for it; none, the book as
+        it was, when no prover can."""
         asked = appeal if answer is None else replace(appeal, verdict="change", note=answer.note)
-        files = list_repair_files(appeal.test, proofs)
         repairer = await self._parts.queue_repair(word_repair_prompt(asked, text, files))
         if repairer is None:
             return None
@@ -290,6 +291,11 @@ class Appeals:
         commit = await tree.base_commit()
         at = await read_spec_folder(tree, self._parts.spec_folder, commit)
         return _BaseSpec(tree, commit, at.folder, at.listed)
+
+    async def _read_held_base(self) -> _BaseSpec:
+        base = await self._read_base()
+        assert base is not None
+        return base
 
     async def answer(self, arguments: Mapping[str, Any]) -> Reply:
         """Answer an appeal as the planner's ``arguments`` say, one answer at a time; refused for an
@@ -332,22 +338,23 @@ class Appeals:
     async def _ask_change(self, appeal: Appeal, answer: AppealAnswer) -> Reply:
         proofs = await self._parts.carried_proofs(appeal.task)
         try:
-            text = await self._read_copy_text(appeal, proofs)
+            base = await self._read_held_base()
+            text = await self._read_copy_text(appeal, proofs, base)
         except TreeFailed as error:
             return Reply(word_spec_unread(error), is_error=True)
-        repair = self._repair(appeal, text, proofs, answer)
+        repair = self._repair(appeal, text, _list_repair_files(appeal, proofs, base), answer)
         repairing = await shielded(asyncio.ensure_future(repair))
         if repairing is None:
             return Reply(NO_CHANGER, is_error=True)
         return Reply(word_answer_reply(repairing))
 
-    async def _read_copy_text(self, appeal: Appeal, proofs: Sequence[StoredProof]) -> str:
+    async def _read_copy_text(
+        self, appeal: Appeal, proofs: Sequence[StoredProof], base: _BaseSpec
+    ) -> str:
         copy = {
             **collect_carried_files(proofs),
             **find_agreed_changes(self._book.appeals, self._find_chain(appeal.task)),
         }
-        base = await self._read_base()
-        assert base is not None
         return copy.get(appeal.test) or await _read_text(base, appeal.test)
 
     async def agree_repair(
@@ -392,7 +399,8 @@ class Appeals:
         await self._parts.changed()
         proofs = await self._parts.carried_proofs(appeal.task)
         try:
-            text = await self._read_copy_text(appeal, proofs)
+            base = await self._read_held_base()
+            text = await self._read_copy_text(appeal, proofs, base)
         except TreeFailed as error:
             text = word_test_unread(error)
         self._parts.deliver(word_planner_appeal(reopened, text, referral))
@@ -427,6 +435,12 @@ def _count_answer(appeal: Appeal) -> None:
             AttributeKey.APPEAL_LENS: appeal.lens or "",
         },
     )
+
+
+def _list_repair_files(
+    appeal: Appeal, proofs: Sequence[StoredProof], base: _BaseSpec
+) -> tuple[str, ...]:
+    return list_repair_files(appeal.test, proofs, (base.folder, base.listed))
 
 
 async def _read_text(base: _BaseSpec, test: str) -> str:

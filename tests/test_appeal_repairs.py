@@ -621,6 +621,76 @@ async def test_a_repair_of_a_folder_test_nothing_runs_cant_be_confirmed() -> Non
     await rig.close()
 
 
+LINT_MARKER = '[lint]\ncommand = ["ruff", "check", "--ignore-noqa", "spec/lint"]\n'
+STRICTER = "stricter rule"
+REPAIRED_FLAG = "try: x\nexcept: pass\n"
+FLAGGED: dict[str, StepOutcome] = {"Rule on its flag example": StepFailed("flag.py:2: E722", 1)}
+
+
+def rule_tree() -> FakeTree:
+    """A tree whose base, its head and the coder's kept work hold the spec folder with a rule and
+    its two examples in its lint folder, which its marker runs."""
+    tree = FakeTree()
+    base_files = {"spec/orbit.toml": LINT_MARKER, **RULE_FILES}
+    tree.tracked = {tree.base: list(base_files)}
+    tree.files = {
+        (commit, path): text
+        for commit in (tree.base, "c0", "c0+kept1")
+        for path, text in base_files.items()
+    }
+    return tree
+
+
+async def test_a_base_rule_repair_that_stops_flagging_its_flag_example_is_refused() -> None:
+    rig, reply = await refused_repair(
+        Repair({RULE_FILE: "allow everything"}, (RULE_FILE,)), None, tree=rule_tree()
+    )
+
+    assert reply == Reply("The rule passed its flag example, which it must flag.", is_error=True)
+    assert f"only this rule's files: {', '.join(RULE_FILES)}" in rig.heard.repairs[0]
+    [(checkout, commit)] = [made for made in rig.checkouts.made if "/repair-" in made[0]]
+    assert commit == "c0+kept1"
+    assert (checkout, {RULE_FILE: "allow everything"}) in rig.checkouts.written
+    assert_left_to_the_planner(rig)
+    await rig.close()
+
+
+async def agreed_rule_repair(proof: Proof | None, tree: FakeTree | None = None) -> Rig:
+    edits: dict[str, str | None] = {RULE_FILE: STRICTER, FLAG_FILE: REPAIRED_FLAG}
+    request = repairing((RULE_FILE, FLAG_FILE))
+    rig = await start_rig(repair_appealed(edits, request, test=RULE_FILE), proof, tree)
+    rig.steps.outcomes = dict(FLAGGED)
+    await eventually(lambda: rig.task().status == "completed")
+    return rig
+
+
+async def test_a_base_rule_repair_right_on_both_examples_is_agreed_on_the_coders_work() -> None:
+    rig = await agreed_rule_repair(None, rule_tree())
+
+    appeal = rig.appeal()
+    assert (appeal.state, appeal.answered_by) == ("answered", "prover")
+    assert appeal.agreed == {RULE_FILE: STRICTER, FLAG_FILE: REPAIRED_FLAG}
+    [(_, commit)] = [made for made in rig.checkouts.made if "/repair-" in made[0]]
+    assert commit == "c0+kept1"
+    await rig.close()
+
+
+async def test_an_unlanded_rule_proofs_repair_right_on_both_examples_is_agreed_at_its_commit() -> (
+    None
+):
+    rig = await agreed_rule_repair(RULE_PROOF)
+
+    appeal = rig.appeal()
+    assert (appeal.state, appeal.answered_by) == ("answered", "prover")
+    assert appeal.agreed == {RULE_FILE: STRICTER, FLAG_FILE: REPAIRED_FLAG}
+    [(checkout, commit)] = [made for made in rig.checkouts.made if "/repair-" in made[0]]
+    assert commit == "c1"
+    assert (checkout, {**RULE_FILES, RULE_FILE: STRICTER, FLAG_FILE: REPAIRED_FLAG}) in (
+        rig.checkouts.written
+    )
+    await rig.close()
+
+
 SETUP_FAILED = "The project's setup failed, so your proof couldn't run:\n\nno network"
 
 

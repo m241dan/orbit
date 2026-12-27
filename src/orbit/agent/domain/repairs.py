@@ -2,7 +2,12 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from orbit.agent.domain.appeals import list_repair_files, list_test_proofs
+from orbit.agent.domain.appeals import (
+    SpecBase,
+    list_folder_rule_files,
+    list_repair_files,
+    list_test_proofs,
+)
 from orbit.agent.domain.proofs import (
     BUG_REGRESSION_FOLDER,
     LINT_FOLDER,
@@ -93,27 +98,39 @@ def _refuse_repair_files(files: tuple[str, ...]) -> str | None:
 
 def choose_repair_subject(
     test: str,
-    folder: str,
+    base: SpecBase,
     proofs: Sequence[StoredProof],
     copy: tuple[Mapping[str, str | None], Mapping[str, tuple[str, ...]]],
 ) -> RepairSubject | str:
-    """What a repair of ``test`` in the spec ``folder`` is, from the carried ``proofs``, Orbit's
-    copy's texts by path and the command running each subfolder, ``copy``: the proof holding it,
-    run as it's stored, or else a test of the folder, run by its subfolder's command; or why
-    Orbit can't confirm one."""
+    """What a repair of ``test`` is, from the spec folder at the base and its tracked paths,
+    ``base``, the carried ``proofs``, Orbit's copy's texts by path and the command running each
+    subfolder, ``copy``: the proof holding it, run as it's stored, or else a rule of the folder's
+    lint folder or a test of the folder, run by its subfolder's command; or why Orbit can't
+    confirm one."""
     texts, commands = copy
     held = list_test_proofs(proofs, test)
     if held:
         proof = held[0].proof
-        files = list_repair_files(test, proofs)
+        files = list_repair_files(test, proofs, base)
         commit = proof.commit if proof.state == "confirmed" else None
         known = _select_texts(tuple(proof.files), texts)
         return RepairSubject(test, proof.kind, files, proof.command, known, commit)
-    subfolder = _find_subfolder(test, folder)
+    subfolder = _find_subfolder(test, base[0])
     command = commands.get(subfolder)
     if command is None:
         return word_no_command(test, subfolder)
+    if subfolder == LINT_FOLDER:
+        return _choose_rule_subject(test, base, command, texts)
     return RepairSubject(test, "test", (test,), command, _select_texts((test,), texts))
+
+
+def _choose_rule_subject(
+    test: str, base: SpecBase, command: tuple[str, ...], texts: Mapping[str, str | None]
+) -> RepairSubject | str:
+    files = list_folder_rule_files(test, base)
+    if not files:
+        return word_no_examples(test)
+    return RepairSubject(test, "rule", files, command, _select_texts(files, texts))
 
 
 def _find_subfolder(test: str, folder: str) -> str:
@@ -150,6 +167,13 @@ def word_no_command(test: str, subfolder: str) -> str:
     return (
         f"Nothing runs the spec folder's {subfolder} folder, so Orbit can't confirm a repair of"
         f" {test}."
+    )
+
+
+def word_no_examples(test: str) -> str:
+    return (
+        f"No flag.<ext> and accept.<ext> examples sit beside {test} in the lint folder, so Orbit"
+        " can't confirm a repair of it."
     )
 
 

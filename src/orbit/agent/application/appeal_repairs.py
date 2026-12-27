@@ -59,11 +59,12 @@ class RepairSite:
 
 @dataclass(frozen=True)
 class _Copy:
-    """Orbit's copy of the spec ``folder`` for an appealing task: the carried ``proofs``, their
-    files and the agreed changes over them, ``texts``, and the command running each subfolder,
-    ``commands``."""
+    """Orbit's copy of the spec ``folder`` for an appealing task, with the paths the base tracks
+    under it, ``listed``: the carried ``proofs``, their files and the agreed changes over them,
+    ``texts``, and the command running each subfolder, ``commands``."""
 
     folder: str
+    listed: tuple[str, ...]
     proofs: tuple[StoredProof, ...]
     texts: Mapping[str, str | None]
     commands: Mapping[str, tuple[str, ...]]
@@ -157,7 +158,7 @@ class AppealRepairs:
         commit, copy_root = where
         copy = await self._read_copy(appeal)
         subject = choose_repair_subject(
-            appeal.test, copy.folder, copy.proofs, (copy.texts, copy.commands)
+            appeal.test, (copy.folder, copy.listed), copy.proofs, (copy.texts, copy.commands)
         )
         if isinstance(subject, str):
             return ProofRefused(subject)
@@ -177,14 +178,14 @@ class AppealRepairs:
         site = self._site
         proofs = await site.desk.carried_proofs(appeal.task)
         base = await site.tree.base_commit()
-        folder = (await read_spec_folder(site.tree, site.spec_folder, base)).folder
-        marker = find_marker_path(folder)
+        at = await read_spec_folder(site.tree, site.spec_folder, base)
+        marker = find_marker_path(at.folder)
         base_marker = (await site.tree.read_blobs(base, [marker])).get(marker)
         session = await list_copy_session_proofs(site.desk.session_proofs, proofs)
         commands = find_spec_commands(base_marker, (*session, *proofs))
         agreed = site.appeals.collect_agreed((appeal.task,))
         texts = {**collect_carried_files(proofs), **agreed}
-        return _Copy(folder, proofs, texts, commands)
+        return _Copy(at.folder, at.listed, proofs, texts, commands)
 
     async def _confirm(
         self, task_id: str, subject: RepairSubject, texts: Mapping[str, str], commit: str
