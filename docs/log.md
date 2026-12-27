@@ -2,6 +2,18 @@
 
 ## 2026-12-27
 
+- A coder may appeal a spec test as `repair` as well as `behaviour`, and the planner may answer
+  `change` as well as `keep` and `remove`: either queues a `prover` task of origin `appeal` that
+  repairs the test in a copy at a commit holding the coder's work, which Orbit keeps under
+  `refs/orbit/appeals/<id>` without touching the coder's checkout (`CoderTree.save_work`). The
+  prover hands its edit in with `repair_proof`, which Orbit confirms (a proof not yet landed still
+  fails three times at its reviewed commit, a test already in the folder passes or fails on an
+  assertion on the coder's work, a rule still gets its two examples right) before it's the
+  appeal's agreed change, posted in a notice and landed with the coder's work, or passes a
+  `repair` that would change the test's meaning to the planner with `refer_appeal`. Appeals and
+  answers are counted on spans by lens and verdict, and the session format is 51, keeping each
+  appeal's repairer and lens (see [Appeals](reviews/appeals.md) and
+  [Repairing an appeal](reviews/provers.md#repairing-an-appeal)).
 - An explicit `pytest -n N` above a positive whole `PYTEST_XDIST_AUTO_NUM_WORKERS` now runs that many workers instead and prints one line saying so (`tests/worker_cap.py`, through `tests/conftest.py`'s `pytest_cmdline_main`), after a coder's own `-n 16` run ran its container out of memory; the python skill now tells an agent to run only the test files its change affects, with the default workers, and leave the full suite to `run_check` ([Developing orbit](development/setup.md)).
 - An appeal taken back after its call is cancelled or fails is now saved taken back: `Appeals.open` saves the book again, shielded with `shielded`, before re-raising, so a session saved with the appeal open doesn't restore an appeal the planner was never sent and hold the task's lane forever; a failing re-save is recorded on the span with `word_takeback_unsaved`, and the original error still raises (plan [Proven findings](plans/00106-feature-proven-findings.md); [Appeals](reviews/appeals.md)).
 - An appeal's `remove` answer cancelled once it has started retiring the task's proofs now runs the retire-and-dismiss loop to the end, shielded with `shielded`, before re-raising the cancellation, so a retry, which no longer reads the retired proofs, can't leave a finding filed whose proof is no longer enforced (plan [Proven findings](plans/00106-feature-proven-findings.md); [Appeals](reviews/appeals.md#answering)).

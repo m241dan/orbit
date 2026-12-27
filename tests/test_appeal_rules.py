@@ -10,42 +10,62 @@ from orbit.agent.domain.appeals import (
     NO_NOTE,
     NO_REASON,
     NO_VERDICT,
+    NOT_THE_REPAIRER,
     Appeal,
     AppealAnswer,
     AppealRequest,
     TreeChanges,
     add_answered_briefs,
+    agree_repair,
     choose_removal,
     close_appeal,
     drop_appeal,
     find_agreed_changes,
     find_answer_refusal,
-    find_open_appeal,
+    find_pending_appeal,
+    find_repair,
+    find_repair_refusal,
     find_rerun_task,
     find_waiting_appeal,
     has_removal,
     is_emptied_by_appeal,
     list_copy_paths,
+    list_repair_files,
     list_test_proofs,
     list_unlanded_proofs,
     open_appeal,
     read_appeal,
     read_appeal_answer,
+    refuse_held_run,
+    refuse_referral,
+    reopen_appeal,
+    start_repair,
     word_answered_already,
     word_answered_brief,
+    word_appeal_refusal,
+    word_appeal_reply,
+    word_appeal_wait,
+    word_appeal_waiting,
     word_appealed_again,
+    word_change_asked,
+    word_changed_notice,
     word_dismissal_reason,
     word_not_spec_test,
     word_planner_appeal,
     word_removal_failed,
     word_removed_notice,
+    word_repair_prompt,
+    word_repair_refusal,
+    word_repair_unfinished,
+    word_repair_waiting,
+    word_repairing,
     word_spec_unread,
     word_takeback_unsaved,
     word_task_gone,
     word_test_unread,
     word_unknown_appeal,
 )
-from orbit.agent.domain.proofs import Proof, ProofRecordState, StoredProof
+from orbit.agent.domain.proofs import Proof, ProofKind, ProofRecordState, StoredProof
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.protocol import TaskSpec, TaskState
 
@@ -61,13 +81,15 @@ def appealing(**changed: Any) -> dict[str, Any]:
     return {"test": TEST, "kind": "behaviour", "reason": REASON} | changed
 
 
-def proof(files: dict[str, str], state: ProofRecordState = "confirmed") -> StoredProof:
+def proof(
+    files: dict[str, str], state: ProofRecordState = "confirmed", kind: ProofKind = "test"
+) -> StoredProof:
     made = Proof(
         session_id="s",
         batch="batch-1",
         finding="F1",
         commit="c1",
-        kind="test",
+        kind=kind,
         files=files,
         command=("pytest",),
         place=None,
@@ -87,11 +109,11 @@ def test_an_appeal_of_a_file_of_orbits_copy_reads_as_its_request() -> None:
     ("arguments", "refusal"),
     [
         (appealing(reason="  "), NO_REASON),
-        (appealing(kind="repair"), NO_KIND),
+        (appealing(kind="flaky"), NO_KIND),
         (appealing(test="src/parse.py"), word_not_spec_test("src/parse.py")),
         (appealing(test=""), word_not_spec_test("")),
     ],
-    ids=["no-reason", "repair-kind", "outside-the-copy", "no-test"],
+    ids=["no-reason", "unknown-kind", "outside-the-copy", "no-test"],
 )
 def test_an_appeal_is_refused_for_its_arguments(arguments: dict[str, Any], refusal: str) -> None:
     assert read_appeal(arguments, (TEST,), ()) == ArgumentsRefused(refusal)
@@ -117,9 +139,9 @@ def test_an_answer_reads_its_appeal_verdict_and_note() -> None:
     ("arguments", "refusal"),
     [
         ({"appeal": "A1", "verdict": "keep", "note": " "}, NO_NOTE),
-        ({"appeal": "A1", "verdict": "change", "note": "Why."}, NO_VERDICT),
+        ({"appeal": "A1", "verdict": "drop", "note": "Why."}, NO_VERDICT),
     ],
-    ids=["empty-note", "change-verdict"],
+    ids=["empty-note", "unknown-verdict"],
 )
 def test_an_answer_is_refused_for_its_arguments(arguments: dict[str, Any], refusal: str) -> None:
     assert read_appeal_answer(arguments) == ArgumentsRefused(refusal)
@@ -188,8 +210,8 @@ def test_the_agreed_changes_are_those_of_the_tasks_given() -> None:
 
 
 def test_the_open_appeal_and_a_removal_are_found_by_task() -> None:
-    assert find_open_appeal((KEPT, OPEN), "5") == OPEN
-    assert find_open_appeal((OPEN,), "6") is None
+    assert find_pending_appeal((KEPT, OPEN), "5") == OPEN
+    assert find_pending_appeal((OPEN,), "6") is None
     assert has_removal((REMOVED,), "5") and not has_removal((KEPT,), "5")
 
 
@@ -318,3 +340,158 @@ def test_an_appeal_taken_back_but_unsaved_names_the_appeal_and_the_error() -> No
 
 def test_a_test_text_unread_is_worded_with_its_error() -> None:
     assert word_test_unread(OSError("bad blob")) == "(Orbit couldn't read it: bad blob)"
+
+
+REPAIRING = start_repair(replace(OPEN, kind="repair"), "9")
+CHANGING = start_repair(OPEN, "9", AppealAnswer("A1", "change", "Assert the error instead."))
+
+
+def test_a_repair_appeal_reads_as_its_request() -> None:
+    assert read_appeal(appealing(kind="repair"), (TEST,), ()) == AppealRequest(
+        TEST, "repair", REASON
+    )
+
+
+def test_a_test_may_be_appealed_once_per_kind() -> None:
+    assert isinstance(read_appeal(appealing(kind="repair"), (TEST,), (KEPT,)), AppealRequest)
+    assert read_appeal(appealing(kind="repair"), (TEST,), (REPAIRING,)) == ArgumentsRefused(
+        word_appealed_again(TEST, "repair")
+    )
+
+
+def test_a_change_answer_reads_as_its_verdict() -> None:
+    arguments = {"appeal": "A1", "verdict": "change", "note": "Assert the error."}
+    assert read_appeal_answer(arguments) == AppealAnswer("A1", "change", "Assert the error.")
+
+
+def test_an_appeal_opened_keeps_the_lens_of_its_proof() -> None:
+    opened = open_appeal(AppealRequest(TEST, "repair", REASON), "5", 2, "bugs-reviewer")
+    assert (opened.id, opened.kind, opened.lens) == ("A2", "repair", "bugs-reviewer")
+
+
+def test_a_repair_started_waits_on_its_prover_and_a_change_keeps_the_planners_note() -> None:
+    assert (REPAIRING.state, REPAIRING.repairer, REPAIRING.verdict) == ("repairing", "9", None)
+    assert (CHANGING.state, CHANGING.repairer) == ("repairing", "9")
+    assert (CHANGING.verdict, CHANGING.note) == ("change", "Assert the error instead.")
+
+
+def test_an_agreed_repair_is_answered_by_the_prover_and_a_change_by_the_planner() -> None:
+    repaired = agree_repair(REPAIRING, {TEST: "new"}, "Imported parse.")
+    changed = agree_repair(CHANGING, {TEST: "new"}, "Asserted it.")
+
+    assert (repaired.state, repaired.verdict, repaired.answered_by) == (
+        "answered",
+        "change",
+        "prover",
+    )
+    assert (repaired.note, repaired.agreed) == ("Imported parse.", {TEST: "new"})
+    assert (changed.answered_by, changed.note) == ("planner", "Assert the error instead.")
+
+
+def test_a_reopened_appeal_is_open_for_the_planner_with_no_verdict_or_repairer() -> None:
+    reopened = reopen_appeal(CHANGING)
+    assert (reopened.state, reopened.repairer, reopened.verdict, reopened.note) == (
+        "open",
+        None,
+        None,
+        "",
+    )
+
+
+def test_a_repairing_appeal_holds_its_task_waiting_and_is_found_by_its_prover() -> None:
+    assert find_pending_appeal((REPAIRING,), "5") == REPAIRING
+    assert find_waiting_appeal((REPAIRING,), {"5"}) == REPAIRING
+    assert find_repair((KEPT, REPAIRING), "9") == REPAIRING
+    assert find_repair((REPAIRING,), "8") is None
+    assert find_repair((reopen_appeal(REPAIRING),), "9") is None
+
+
+def test_an_answer_to_a_repairing_appeal_is_refused_as_waiting_for_the_repair() -> None:
+    answer = AppealAnswer("A1", "keep", "Why.")
+    assert find_answer_refusal((REPAIRING,), answer, find_on_board) == word_repairing("A1")
+
+
+@pytest.mark.parametrize(
+    ("appeal", "appeal_id", "find", "refusal"),
+    [
+        (REPAIRING, "A1", find_on_board, None),
+        (None, "A1", find_on_board, NOT_THE_REPAIRER),
+        (REPAIRING, "A2", find_on_board, NOT_THE_REPAIRER),
+        (REPAIRING, "A1", find_nothing, word_task_gone(REPAIRING)),
+    ],
+    ids=["its-own", "none", "another", "task-gone"],
+)
+def test_a_repair_answer_is_refused_unless_its_the_repairers_and_the_task_is_there(
+    appeal: Appeal | None,
+    appeal_id: str,
+    find: Callable[[str], TaskState | None],
+    refusal: str | None,
+) -> None:
+    assert find_repair_refusal(appeal, appeal_id, find) == refusal
+
+
+def test_only_a_repair_the_planner_didnt_ask_for_may_be_referred() -> None:
+    assert refuse_referral(REPAIRING) is None
+    assert refuse_referral(CHANGING) == word_change_asked(CHANGING)
+
+
+def test_a_repair_may_edit_a_test_alone_or_every_file_of_its_rule() -> None:
+    lint = {"spec/lint/rule.py": "r", "spec/lint/flag.py": "f", "spec/lint/accept.py": "a"}
+    rule = proof(lint, kind="rule")
+
+    assert list_repair_files(TEST, (proof({TEST: "t"}),)) == (TEST,)
+    assert list_repair_files("spec/lint/flag.py", (rule,)) == tuple(lint)
+    assert list_repair_files(TEST, ()) == (TEST,)
+
+
+def test_the_repair_prompt_names_the_appeal_test_text_reason_and_what_may_change() -> None:
+    prompt = word_repair_prompt(REPAIRING, "def test_parse(): ...", (TEST,))
+    for said in ("A1", "task 5", TEST, "def test_parse(): ...", REASON, "repair_proof"):
+        assert said in prompt
+    assert f"You may edit only {TEST}." in prompt
+    assert "refer_appeal" in prompt
+
+
+def test_a_change_prompt_carries_the_planners_note_and_offers_no_referral() -> None:
+    prompt = word_repair_prompt(CHANGING, "text", ("spec/lint/rule.py", "spec/lint/flag.py"))
+    assert "The planner answered change: Assert the error instead." in prompt
+    assert "only this rule's files: spec/lint/rule.py, spec/lint/flag.py" in prompt
+    assert "refer_appeal" not in prompt
+
+
+def test_a_change_is_worded_for_the_notice_and_the_brief() -> None:
+    repaired = agree_repair(REPAIRING, {TEST: "new"}, "Imported parse.")
+    changed = agree_repair(CHANGING, {TEST: "new"}, "Asserted it.")
+
+    assert word_changed_notice(repaired) == (
+        f"{TEST} was changed on appeal A1, agreed by the prover: Imported parse."
+    )
+    assert word_changed_notice(changed) == (
+        f"{TEST} was changed on appeal A1, agreed by the planner: Assert the error instead."
+    )
+    assert word_answered_brief(changed).startswith(
+        f"Appeal A1 of {TEST} was answered change by the planner: Assert the error instead."
+    )
+    assert "The test is changed in your spec folder" in word_answered_brief(repaired)
+
+
+def test_the_planners_message_names_the_provers_referral() -> None:
+    message = word_planner_appeal(REPAIRING, "text", "It would assert another value.")
+    assert "A prover passed it to you: It would assert another value." in message
+    assert "change" in message
+
+
+def test_a_repair_appeal_waits_for_the_prover_and_a_behaviour_one_for_the_planner() -> None:
+    assert word_appeal_wait(REPAIRING) == word_repair_waiting("A1")
+    assert word_appeal_wait(OPEN) == word_appeal_waiting("A1")
+    assert refuse_held_run(REPAIRING) == word_repair_refusal("A1")
+    assert refuse_held_run(OPEN) == word_appeal_refusal("A1")
+    assert "to a prover" in word_appeal_reply(REPAIRING)
+    assert "to the planner" in word_appeal_reply(OPEN)
+
+
+def test_a_repair_ending_unanswered_is_worded_with_its_ending() -> None:
+    assert word_repair_unfinished("It gave up.") == (
+        "The prover's repair ended without an answer: It gave up."
+    )
+    assert word_repair_unfinished("") == "The prover's repair ended without an answer."

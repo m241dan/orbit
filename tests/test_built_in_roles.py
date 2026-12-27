@@ -266,7 +266,15 @@ BUILT_IN_FIELDS["habitat-builder"] = BUILT_IN_FIELDS["coder"] | {
 
 BUILT_IN_FIELDS["prover"] = BUILT_IN_FIELDS["reviewer"] | {
     "tools": {
-        "orbit": ("get_task", "report_progress", "give_up", "attach_proof", "cannot_prove"),
+        "orbit": (
+            "get_task",
+            "report_progress",
+            "give_up",
+            "attach_proof",
+            "cannot_prove",
+            "repair_proof",
+            "refer_appeal",
+        ),
         "workspace": "shell",
         "web": True,
         "mcp": (),

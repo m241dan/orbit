@@ -301,7 +301,15 @@ enabled = true
 runtime = "claude"
 
 [roles.prover.tools]
-orbit = ["get_task", "report_progress", "give_up", "attach_proof", "cannot_prove"]
+orbit = [
+  "get_task",
+  "report_progress",
+  "give_up",
+  "attach_proof",
+  "cannot_prove",
+  "repair_proof",
+  "refer_appeal",
+]
 workspace = "shell"
 web = true
 

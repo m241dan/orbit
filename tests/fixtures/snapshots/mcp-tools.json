@@ -1,6 +1,6 @@
 [
   {
-    "description": "Answer a coder's appeal of a spec test, by its id, such as A1: verdict, \"keep\" when the test is right, so the code must meet it, or \"remove\" when it asserts behaviour the plan doesn't want, which retires it and deletes it from the spec folder with the task's work; and note, why, which the task's next agent and the owner are told.",
+    "description": "Answer a coder's appeal of a spec test, by its id, such as A1: verdict, \"keep\" when the test is right, so the code must meet it, \"change\" when it means the right thing but should be written another way, which a prover then does as your note says, or \"remove\" when it asserts behaviour the plan doesn't want, which retires it and deletes it from the spec folder with the task's work; and note, why, which the task's next agent and the owner are told.",
     "input_schema": {
       "properties": {
         "appeal": {
@@ -14,6 +14,7 @@
         "verdict": {
           "enum": [
             "keep",
+            "change",
             "remove"
           ],
           "title": "Verdict",
@@ -31,11 +32,14 @@
     "name": "answer_appeal"
   },
   {
-    "description": "Appeal a spec test that stands in your task's way, which you may never edit yourself: test, its path from the repository's root; kind, \"behaviour\", when your task means to change what the test expects, or the test contradicts the task, the plan or the docs; and reason, why. Each test can be appealed once per kind. It ends your task: orbit pauses the run until the planner answers, keeping the test or removing it, then a new agent carries on the task with your changes kept and the answer in its brief.",
+    "description": "Appeal a spec test that stands in your task's way, which you may never edit yourself: test, its path from the repository's root; kind, \"behaviour\", when your task means to change what the test expects, or the test contradicts the task, the plan or the docs, which goes to the planner, or \"repair\", when the test means the right thing but can't run or fails a check, or a rule flags correct code, which goes to a prover to repair; and reason, why. Each test can be appealed once per kind. It ends your task: orbit pauses the run until the appeal is answered, then a new agent carries on the task with your changes kept and the answer in its brief.",
     "input_schema": {
       "properties": {
         "kind": {
-          "const": "behaviour",
+          "enum": [
+            "behaviour",
+            "repair"
+          ],
           "title": "Kind",
           "type": "string"
         },
@@ -815,6 +819,28 @@
     "name": "read_task"
   },
   {
+    "description": "Pass an appeal you were asked to repair to the planner, when the repair would change what the test means: appeal, its id, such as A1, and reason, why. It ends your task.",
+    "input_schema": {
+      "properties": {
+        "appeal": {
+          "title": "Appeal",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "appeal",
+        "reason"
+      ],
+      "title": "refer_appealArguments",
+      "type": "object"
+    },
+    "name": "refer_appeal"
+  },
+  {
     "description": "Withdraw one of your drafts from the task list.",
     "input_schema": {
       "properties": {
@@ -830,6 +856,36 @@
       "type": "object"
     },
     "name": "remove_draft"
+  },
+  {
+    "description": "Hand in your repair of an appealed spec test: appeal, its id, such as A1; files, the files you edited in your copy, by their paths from the repository's root, only the appealed test's; and note, what you changed and why. Orbit reads them from your copy and confirms the new version: a proof not yet landed must still fail three times at its reviewed commit, a test already in the spec folder must pass or fail on an assertion on the coder's work, and a rule must still flag its flag example and accept its accept example. Your task is done once it's confirmed.",
+    "input_schema": {
+      "properties": {
+        "appeal": {
+          "title": "Appeal",
+          "type": "string"
+        },
+        "files": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Files",
+          "type": "array"
+        },
+        "note": {
+          "title": "Note",
+          "type": "string"
+        }
+      },
+      "required": [
+        "appeal",
+        "files",
+        "note"
+      ],
+      "title": "repair_proofArguments",
+      "type": "object"
+    },
+    "name": "repair_proof"
   },
   {
     "description": "Report a finding of your review: a short title, a body saying where it is and why it matters, its severity, \"blocking\" or \"normal\", and its kind. Its kind is the kind of mistake behind the finding, its cause rather than its symptom, one of unhandled_failure, untested_wiring, misplaced_rule, missed_user, stale_docs, weak_test, duplicate_rule, unchecked_input or other. Orbit replies with its id.",

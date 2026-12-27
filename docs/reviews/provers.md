@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Provers
-description: The built-in prover role, which reproduces one review finding in a writable copy at the reviewed commit; when provers are queued and the cap on them, how orbit confirms a proof attached with attach_proof and why it refuses one, what ends a prover and what that makes of its finding, and the cannot_prove tool.
+description: The built-in prover role, which reproduces one review finding in a writable copy at the reviewed commit; when provers are queued and the cap on them, how orbit confirms a proof attached with attach_proof and why it refuses one, what ends a prover and what that makes of its finding, the cannot_prove tool, and repairing an appealed spec test with repair_proof or passing it to the planner with refer_appeal.
 covers:
   - src/orbit/agent/domain/proving.py
   - src/orbit/agent/application/proof_runs.py
@@ -9,6 +9,8 @@ covers:
   - src/orbit/agent/external/triggers/prove-finding.md
   - src/orbit/agent/external/skills/prove-finding/SKILL.md
   - src/orbit/agent/application/review_lane.py
+  - src/orbit/agent/application/appeal_repairs.py
+  - src/orbit/agent/domain/repairs.py
 ---
 
 # Provers
@@ -61,8 +63,10 @@ the review reviewed (see [Reviews orbit queued](booked-reviews.md#the-review-lan
 dropped when its run ends, and never touches the coder's checkout. It has shell tools and the web,
 gets `code-style` and `prove-finding`, is unverified and never merges, has no conversation, and is
 stopped after 30 minutes (`timeout_minutes = 30`). Its orbit tools are `get_task`,
-`report_progress`, `give_up`, `attach_proof` and `cannot_prove`, with `read_skill` as every role
-has. While the prover is the only review role
+`report_progress`, `give_up`, `attach_proof`, `cannot_prove`, `repair_proof` and `refer_appeal`,
+with `read_skill` as every role has; a prover proving a finding is granted the first five, and one
+repairing an appeal `get_task`, `report_progress`, `give_up` and the last two (see
+[Repairing an appeal](#repairing-an-appeal)). While the prover is the only review role
 enabled, there's no review lane, as there are no lenses whose findings it could prove.
 
 Its instructions, `prover.md`, tell it to work alone, to show the bug rather than fix it and to
@@ -260,8 +264,8 @@ and an empty reason with `Say why you couldn't prove it.` (`read_cannot_prove` i
 `Your role (coder) can't use cannot_prove.`
 
 A prover's task ends its own way, the `"proof"` task end, chosen for a role granted
-`attach_proof` or `cannot_prove` but not `complete_task` (a role granted `propose_habitat` without
-`complete_task` still ends by proposing). Its brief ends with `When your proof is ready, call
+`attach_proof`, `cannot_prove`, `repair_proof` or `refer_appeal` but not `complete_task` (a role
+granted `propose_habitat` without `complete_task` still ends by proposing). Its brief ends with `When your proof is ready, call
 attach_proof; orbit runs it at the reviewed commit and replies, and the task is done once a proof
 is confirmed. If you can't reproduce the finding, call cannot_prove with its id and the reason.`
 in place of the coder's sentence about `complete_task`.
@@ -281,3 +285,67 @@ reply ends the task completed, the reply followed by `End your turn now.`
 A prover that exits without a confirmed proof or calling `cannot_prove` ends as a habitat builder
 that exits without proposing does: in error, as an agent that stopped before finishing its task. One that calls
 `give_up` ends given up.
+
+## Repairing an appeal
+
+A coder that appeals a spec test as `repair`, and a planner that answers an appeal `change`, queue
+a prover task of their own to repair the test (see [Appeals](appeals.md)): origin `appeal`, first
+on the board, in the review lane but booked into no review. Its prompt (`word_repair_prompt`, in
+`orbit.agent.domain.appeals`) names the appeal, the appealing task, the test, its text in Orbit's
+copy of the spec folder, the coder's reason and, for `change`, the planner's note, and says it may
+edit only that test, or for a rule only that rule's files in the `lint/` folder
+(`list_repair_files`). Its brief ends with `When the test is repaired, call repair_proof; orbit
+confirms the new version and replies, and the task is done once it's confirmed. If the repair
+would change what the test means, call refer_appeal with the appeal and why.`, and it's granted
+`repair_proof` and `refer_appeal` in place of `attach_proof` and `cannot_prove`; a call to
+`attach_proof` or `cannot_prove` is refused with `You repair an appeal, not a finding: hand your
+repair in with repair_proof, or pass the appeal to the planner with refer_appeal.`, and a finding's
+prover calling `repair_proof` or `refer_appeal` with `Only a prover repairing an appeal can call
+repair_proof or refer_appeal.`
+
+The review lane runs it through `AppealRepairs` (in `orbit.agent.application.appeal_repairs`), not
+in its role's workspace at the base: as the run starts, Orbit commits the appealing coder's kept
+changes, its tree's `HEAD` with every change in it, untracked files included, to a ref of its own,
+`refs/orbit/appeals/<id>`, through an index of its own, leaving the coder's tree, index and branch
+as they were (`CoderTree.save_work`), and fetches it into the mirror. The prover works in a
+writable `copy` checkout at that commit, Orbit's copy of the spec folder for the coder's task, its
+carried proofs and agreed changes, written into it. A run that finds its appeal no longer waiting
+on it ends at once, completed, with `Nothing to repair: the appeal no longer waits for this task's
+repair.`
+
+`repair_proof(appeal, files, note)` takes the appeal's id, the files the prover edited, by their
+paths from the repository's root, at most 20, and a note, which may not be empty
+(`read_repair_request`, in `orbit.agent.domain.repairs`). It's refused unless the task repairs that
+appeal and the appealing task is still on the board (`find_repair_refusal`), for a file other than
+the appealed test's (`check_repair_files`), and for one the copy didn't change, read from the copy
+as a proof's files are, at most 256 KB in all (`check_repair_texts`). Orbit then confirms the new
+version in a fresh checkout named `repair-<task>`, never in the prover's copy, by what the test is
+(`choose_repair_subject`): the proof among the coder's task's that holds it, run by its own
+command, or else a test of the spec folder, run by its subfolder's command, refused with `Nothing
+runs the spec folder's <subfolder> folder, so Orbit can't confirm a repair of <test>.` when none
+does:
+
+- a test whose proof hasn't landed yet, `confirmed`, must still fail on an assertion three times
+  at its reviewed commit, judged as a proof's runs are (`check_test_runs`), with the proof's files
+  and the edited ones written;
+- a test already in the folder must, run once on the coder's work, at the commit Orbit kept, pass
+  or fail on an assertion (`check_test_ran`), never fail before a test body runs, exit with a
+  status other than its runner's for failing tests, be killed or fail to start;
+- a rule must still fail on its flag example and pass on its accept example
+  (`check_rule_examples`), at the reviewed commit while its proof hasn't landed and on the coder's
+  work once it has.
+
+A refused repair is answered with why, and the prover may hand one in again. A confirmed one is
+the appeal's agreed change (see [Appeals](appeals.md#repairs)), and the reply is `Orbit confirmed
+your repair of <test>: appeal <id> is answered, and task <task> carries on.`, which ends the task.
+
+`refer_appeal(appeal, reason)` passes a `repair` appeal whose repair would change what the test
+means to the planner: refused as `repair_proof` is for another appeal, and with `The planner asked
+for this change on appeal <id>; make it and call repair_proof, or give up.` for a `change` the
+planner asked for. Accepted, it ends the task completed, the appeal open again for
+`answer_appeal`.
+
+A repair task that ends any other way, giving up, in error, stopped, or exiting without an answer,
+or that's taken off the board, passes the appeal it still repairs to the planner too, open again,
+its message saying `The prover's repair ended without an answer: <reason>.` One stopped by a
+runtime's usage limit hasn't ended, and runs again with its appeal still waiting on it.

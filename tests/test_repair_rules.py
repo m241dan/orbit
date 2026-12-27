@@ -1,0 +1,207 @@
+from datetime import UTC, datetime
+from typing import Any
+
+import pytest
+
+from orbit.agent.domain.proofs import Proof, ProofKind, ProofRecordState, StoredProof
+from orbit.agent.domain.proving import (
+    ProofConfirmed,
+    ProofRefused,
+    check_rule_examples,
+    check_test_ran,
+)
+from orbit.agent.domain.refusals import ArgumentsRefused
+from orbit.agent.domain.repairs import (
+    NO_APPEAL,
+    NO_REFERRAL_REASON,
+    NO_REPAIR_FILES,
+    NO_REPAIR_NOTE,
+    TOO_MANY_REPAIR_FILES,
+    Referral,
+    RepairRequest,
+    RepairSubject,
+    check_repair_files,
+    check_repair_texts,
+    choose_repair_subject,
+    read_referral,
+    read_repair_request,
+    word_no_command,
+)
+from orbit.agent.domain.verification import (
+    StepFailed,
+    StepKilled,
+    StepOutcome,
+    StepPassed,
+)
+
+TEST = "spec/bug-regression/test_parse.py"
+FLAG = "spec/lint/flag.py"
+ACCEPT = "spec/lint/accept.py"
+RULE = "spec/lint/rule.py"
+PYTEST = ("uv", "run", "pytest", TEST)
+
+
+def stored(
+    files: dict[str, str], kind: ProofKind = "test", state: ProofRecordState = "confirmed"
+) -> StoredProof:
+    return StoredProof(
+        1,
+        Proof(
+            session_id="s",
+            batch="batch-1",
+            finding="F1",
+            commit="c1",
+            kind=kind,
+            files=files,
+            command=PYTEST if kind == "test" else ("ruff", "check", "--ignore-noqa"),
+            place=None if kind == "test" else "src/app.py",
+            note="",
+            output="",
+            at=datetime(2026, 3, 14, tzinfo=UTC),
+            state=state,
+        ),
+    )
+
+
+def repairing(**changed: Any) -> dict[str, Any]:
+    return {"appeal": "A1", "files": [TEST], "note": "Imported parse."} | changed
+
+
+def test_a_repair_reads_as_its_appeal_files_once_each_and_note() -> None:
+    arguments = repairing(files=[TEST, TEST], note=" Imported parse. ")
+    assert read_repair_request(arguments) == RepairRequest("A1", (TEST,), "Imported parse.")
+
+
+@pytest.mark.parametrize(
+    ("arguments", "refusal"),
+    [
+        (repairing(appeal=" "), NO_APPEAL),
+        (repairing(files=[]), NO_REPAIR_FILES),
+        (repairing(files="spec/x.py"), NO_REPAIR_FILES),
+        (repairing(files=[f"spec/t{n}.py" for n in range(21)]), TOO_MANY_REPAIR_FILES),
+        (repairing(files=["../x.py"]), "'../x.py' isn't a relative path inside the repository."),
+        (repairing(note=""), NO_REPAIR_NOTE),
+    ],
+    ids=["no-appeal", "no-files", "files-not-a-list", "too-many", "outside", "no-note"],
+)
+def test_a_repair_is_refused_for_its_arguments(arguments: dict[str, Any], refusal: str) -> None:
+    assert read_repair_request(arguments) == ArgumentsRefused(refusal)
+
+
+def test_a_referral_reads_as_its_appeal_and_reason() -> None:
+    arguments = {"appeal": "A1", "reason": " It would assert another value. "}
+    assert read_referral(arguments) == Referral("A1", "It would assert another value.")
+
+
+@pytest.mark.parametrize(
+    ("arguments", "refusal"),
+    [({"appeal": "", "reason": "Why."}, NO_APPEAL), ({"appeal": "A1"}, NO_REFERRAL_REASON)],
+    ids=["no-appeal", "no-reason"],
+)
+def test_a_referral_is_refused_for_its_arguments(arguments: dict[str, Any], refusal: str) -> None:
+    assert read_referral(arguments) == ArgumentsRefused(refusal)
+
+
+def test_an_unlanded_test_proof_is_repaired_alone_and_confirmed_at_its_reviewed_commit() -> None:
+    proof = stored({TEST: "old", "spec/bug-regression/helper.py": "h"})
+    texts = {TEST: "agreed", "spec/bug-regression/helper.py": "h"}
+
+    subject = choose_repair_subject(TEST, "spec", (proof,), (texts, {}))
+
+    assert subject == RepairSubject(TEST, "test", (TEST,), PYTEST, texts, "c1")
+
+
+def test_a_landed_proof_is_confirmed_on_the_coders_work() -> None:
+    proof = stored({TEST: "old"}, state="landed")
+
+    subject = choose_repair_subject(TEST, "spec", (proof,), ({TEST: "old"}, {}))
+
+    assert isinstance(subject, RepairSubject)
+    assert subject.commit is None
+
+
+def test_a_rule_proof_is_repaired_in_all_its_files() -> None:
+    files = {RULE: "r", FLAG: "f", ACCEPT: "a"}
+
+    subject = choose_repair_subject(FLAG, "spec", (stored(files, "rule"),), (files, {}))
+
+    assert isinstance(subject, RepairSubject)
+    assert (subject.kind, subject.files, subject.texts) == ("rule", (RULE, FLAG, ACCEPT), files)
+
+
+def test_a_folder_test_without_a_proof_runs_by_its_subfolders_command() -> None:
+    commands = {"bug-regression": ("pytest", "spec/bug-regression")}
+
+    subject = choose_repair_subject(TEST, "spec", (), ({TEST: "base"}, commands))
+
+    assert subject == RepairSubject(
+        TEST, "test", (TEST,), ("pytest", "spec/bug-regression"), {TEST: "base"}
+    )
+
+
+def test_a_folder_file_no_command_runs_cant_be_confirmed() -> None:
+    commands = {"bug-regression": ("pytest",)}
+    assert choose_repair_subject(FLAG, "spec", (), ({}, commands)) == word_no_command(FLAG, "lint")
+
+
+def test_a_repair_naming_a_file_other_than_the_appealed_tests_is_refused() -> None:
+    subject = RepairSubject(TEST, "test", (TEST,), PYTEST, {})
+
+    assert check_repair_files((TEST,), subject) is None
+    assert check_repair_files((TEST, "src/app.py"), subject) == (
+        f"src/app.py isn't the appealed test's; a repair may edit only {TEST}."
+    )
+
+
+def test_a_repairs_texts_are_read_from_the_copys_changes() -> None:
+    assert check_repair_texts((TEST,), {TEST: "new", "x": "y"}) == {TEST: "new"}
+    assert check_repair_texts((TEST,), {TEST: None}) == (
+        f"{TEST} isn't among your copy's changes; edit the test, then name it."
+    )
+
+
+@pytest.mark.parametrize(
+    ("outcome", "verdict"),
+    [
+        (StepPassed("1 passed"), ProofConfirmed("1 passed")),
+        (StepFailed("E assert 2 == 3", 1), ProofConfirmed("E assert 2 == 3")),
+        (
+            StepFailed("ImportError: no parse", 2),
+            ProofRefused("The test failed before any test body ran: ImportError."),
+        ),
+        (
+            StepFailed("boom", 3),
+            ProofRefused("The test exited with status 3, not pytest's status for failing tests."),
+        ),
+        (StepKilled("killed"), ProofRefused("The test was killed.")),
+        (StepFailed("no image"), ProofRefused("The test couldn't start:\n\nno image")),
+    ],
+    ids=["passed", "asserted", "nothing-ran", "odd-status", "killed", "unstarted"],
+)
+def test_a_landed_test_on_the_coders_work_must_pass_or_fail_on_an_assertion(
+    outcome: StepOutcome, verdict: ProofConfirmed | ProofRefused
+) -> None:
+    assert check_test_ran(PYTEST, outcome) == verdict
+
+
+@pytest.mark.parametrize(
+    ("flag", "accept", "verdict"),
+    [
+        (StepFailed("flagged", 1), StepPassed("ok"), ProofConfirmed("ok")),
+        (
+            StepFailed("flagged", 1),
+            StepFailed("flagged", 1),
+            ProofRefused("The rule flagged its accept example, which it must pass."),
+        ),
+        (
+            StepPassed("ok"),
+            StepPassed("ok"),
+            ProofRefused("The rule passed its flag example, which it must flag."),
+        ),
+    ],
+    ids=["both-right", "accept-flagged", "flag-passed"],
+)
+def test_a_repaired_rule_must_flag_its_flag_example_and_accept_its_accept_example(
+    flag: StepOutcome, accept: StepOutcome, verdict: ProofConfirmed | ProofRefused
+) -> None:
+    assert check_rule_examples(flag, accept) == verdict

@@ -4,6 +4,7 @@ title: Review spans
 description: The orbit.review span of each review the review lane runs, a reviewer's, a lens's or a merge pass's, with its counts and cost.
 covers:
   - src/orbit/agent/application/review_trace.py
+  - src/orbit/tracing/names.py
 ---
 
 # Review spans
@@ -56,6 +57,7 @@ Events:
 | Event | Attributes | Meaning |
 | --- | --- | --- |
 | `orbit.task.gave_up` | | The review's agent gave up. |
+| `orbit.task.spec_appeal_answered` | `appeal`, `orbit.appeal.kind` (string: `behaviour` or `repair`), `orbit.appeal.verdict` (string: `keep`, `change` or `remove`), `orbit.appeal.answered_by` (string: `planner` or `prover`), `orbit.appeal.lens` (string) | An appeal of a spec test was answered, recorded on the span current as it's answered: a prover's confirmed repair under its task's review span, a planner's `keep` or `remove` under its turn, and a `change` once its repair is confirmed; `orbit.appeal.lens` is the lens that raised the finding whose proof holds the test, empty when that isn't known, so appeals and answers can be counted by lens and verdict (see [Appeals](../reviews/appeals.md)). |
 | `exception` | `exception.type`, `exception.message` | The review ended in error. |
 
 The [remaining spans plan](../plans/00022-feature-remaining-spans.md) records the requirements.

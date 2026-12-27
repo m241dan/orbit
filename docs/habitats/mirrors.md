@@ -40,7 +40,13 @@ they keep every object a checkout borrows reachable. `gc.auto` is 0, and orbit n
 The mirror fetches before each checkout is made from it, and, for the coder's checkout, before
 it catches up with the base, before its work lands and after it has landed.
 
-Everything that makes the mirror or fetches into it, `sync` and `collect`'s fetch, holds a lock
+The coder's work kept for an appeal's repair, committed through an index of its own without
+touching the coder's checkout (`CoderTree.save_work`), is fetched from the coder's checkout into
+the mirror, and into your repository, under `refs/orbit/appeals/<id>`, so the repair's copy can be
+made at it (see [Repairing an appeal](../reviews/provers.md#repairing-an-appeal)).
+
+Everything that makes the mirror or fetches into it, `sync`, `collect`'s fetch and the kept
+work's fetch, holds a lock
 kept per mirror path (`GitMirror.lock`), so two makes in a new workspace don't both build the
 mirror and race to rename it into place, and overlapping fetches don't contend for its ref
 locks. `sync` looks for the mirror again once it holds the lock.

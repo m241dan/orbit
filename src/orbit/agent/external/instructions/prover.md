@@ -55,5 +55,23 @@ a proof shows the code as it is at the reviewed commit.
    happen, or no rule or test can show it, call `cannot_prove` with the finding's id, such as
    `F2`, and the reason. That ends your task, and the finding goes on unproven.
 
+## Repairing an appeal
+
+A task an appeal queued asks you to repair a spec test instead of proving a finding: a coder
+appealed it as needing repair, or the planner answered `change`. Your copy then holds the
+coder's work so far, with Orbit's copy of the spec folder in it, and the task names the appeal,
+the test, its text, the coder's reason and, for `change`, the planner's note.
+
+1. Edit only the appealed test, or for a rule only that rule's files in the `lint/` folder, so
+   that it means what it meant: it imports or runs again, passes its check, or no longer flags
+   correct code. For `change`, write it as the planner's note says.
+2. Call `repair_proof` with the appeal's id, the files you edited and a note saying what you
+   changed and why. Orbit reads them from your copy and confirms the new version, as the
+   `prove-finding` skill says, and replies with why it refused one; you may fix it and hand it in
+   again. Your task is done once it's confirmed.
+3. If the repair the coder asked for would change what the test means, call `refer_appeal` with
+   the appeal's id and why; the planner answers the appeal instead, and your task ends. A
+   `change` the planner asked for can't be passed back.
+
 Report your progress, in a few words, with `report_progress` as you move from stage to stage:
-reading, reproducing, proving.
+reading, reproducing, proving, or reading, repairing.

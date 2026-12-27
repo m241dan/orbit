@@ -1,0 +1,793 @@
+import asyncio
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
+from typing import Any
+
+from orbit.agent.application.habitat_builder import HabitatCheckouts
+from orbit.agent.application.ports import ContainerPlace, Reply
+from orbit.agent.application.proof_runs import REPAIR_RUN
+from orbit.agent.application.run_mounts import HandedFiles, RunMounts
+from orbit.agent.application.workspace_host import UNREGISTERED_WORKSPACE, WorkspaceHost
+from orbit.agent.domain.appeals import (
+    NO_CHANGER,
+    NO_PROVER,
+    NOT_THE_REPAIRER,
+    NOTHING_TO_REPAIR,
+    Appeal,
+    word_repair_refusal,
+    word_repair_waiting,
+)
+from orbit.agent.domain.checks import Setup
+from orbit.agent.domain.mounts import SpecMount
+from orbit.agent.domain.proofs import Proof
+from orbit.agent.domain.proving import MAX_PROOF_BYTES
+from orbit.agent.domain.reviews import (
+    BatchSnapshot,
+    CommitReview,
+    Finding,
+    LaneSnapshot,
+    PlannerSnapshot,
+    ReviewGroup,
+    ReviewJob,
+)
+from orbit.agent.domain.roles import Role
+from orbit.agent.domain.tools import ANSWER_APPEAL, APPEAL_SPEC, REFER_APPEAL, REPAIR_PROOF
+from orbit.agent.domain.verification import StepFailed, StepOutcome, StepPassed, VerificationStep
+from orbit.protocol import (
+    APPEAL_ORIGIN,
+    BUGS_REVIEWER,
+    INVALID,
+    OTHER_KIND,
+    PLANNER,
+    PROVER,
+    ActivateSession,
+    CommandRefused,
+    RemoveTask,
+    RunTasks,
+    TaskSpec,
+    TaskState,
+    TurnEndReason,
+)
+from tests.agent_fakes import (
+    LINT,
+    ROLES,
+    Call,
+    FakeTree,
+    Script,
+    ScriptedLauncher,
+    board_of,
+    checking,
+    events_until,
+    find_no_uploads,
+    of_type,
+    place_contract,
+    send,
+    session_for,
+    work_lane_of,
+)
+from tests.habitat_fakes import FakeBuildRuntime, FakeCheckouts, FakeSpecCopies, PlacedSteps
+from tests.habitat_path import LOCAL_MIRROR
+from tests.merge_hold_helpers import Seen
+from tests.session_builders import opened, saved, store_with
+from tests.waiting import eventually
+
+SESSION = "auth"
+TEST_FILE = "spec/bug-regression/test_parse.py"
+TEST_TEXT = "def test_parse():\n    assert parse('') == 3\n"
+NEW_TEXT = "from app import parse\n\n\ndef test_parse():\n    assert parse('') == 3\n"
+PYTEST = ("uv", "run", "pytest", TEST_FILE)
+RULE_FILE = "spec/lint/no_bare_except.py"
+FLAG_FILE = "spec/lint/flag.py"
+ACCEPT_FILE = "spec/lint/accept.py"
+RULE_FILES = {RULE_FILE: "rule", FLAG_FILE: "try: x\nexcept: y\n", ACCEPT_FILE: "x = 1\n"}
+RULE_COMMAND = ("ruff", "check", "--ignore-noqa", "--config", RULE_FILE)
+REASON = "The test imports parse from a module the task renames."
+PROOF = Proof(
+    session_id=SESSION,
+    batch="batch-1",
+    finding="F1",
+    commit="c1",
+    kind="test",
+    files={TEST_FILE: TEST_TEXT},
+    command=PYTEST,
+    place=None,
+    note="Why.",
+    output="1 failed",
+    at=datetime(2026, 3, 14, tzinfo=UTC),
+    task="5",
+)
+RULE_PROOF = replace(PROOF, kind="rule", files=RULE_FILES, command=RULE_COMMAND, place="src/app.py")
+PROOF_STEP = "Proof F1 of batch-1"
+JOB = ReviewJob(commits=("c1",), round=0, kind=CommitReview(reviewed=("1",)))
+FILED = Finding(
+    id="F1",
+    role=BUGS_REVIEWER,
+    title="Crash on empty input",
+    body="Why.",
+    severity="blocking",
+    outcome="filed",
+    task="5",
+    reported_in="2",
+    kind=OTHER_KIND,
+    proof="proven",
+)
+LANE = LaneSnapshot(
+    planner=PlannerSnapshot(
+        next_batch=3,
+        batches={"batch-2": BatchSnapshot(round=1, cap=5, tasks=("5",), filling=False)},
+    ),
+    jobs={"2": JOB},
+    batches={"2": "batch-1"},
+    groups={
+        "batch-1": ReviewGroup(JOB, lenses=("2",), ended=("2",), findings=(FILED,), stage="merging")
+    },
+)
+TASKS = (
+    TaskState(id="1", task=TaskSpec(prompt="Make it faster."), status="completed"),
+    TaskState(
+        id="2",
+        task=TaskSpec(prompt=f"Look at c1 as {BUGS_REVIEWER}.", role=BUGS_REVIEWER),
+        status="completed",
+        queued_as="review",
+    ),
+    TaskState(id="5", task=TaskSpec(prompt="Fix the crash."), batch="batch-2"),
+)
+CHANGE_NOTE = "Import parse from app, where the task moves it."
+REPAIR_NOTE = "Imported parse from app."
+ASSERTED = StepFailed("E   assert 2 == 3\n1 failed", 1)
+
+
+class RepairSteps(PlacedSteps):
+    """Steps passing but for the first run of the proof's own step, so its coder runs; a proof's
+    confirmation runs come out as :attr:`proof_outcomes` say, failing on an assertion once they
+    run out, a repair's run on the coder's work as :attr:`repair_outcomes` say, passing once they
+    run out, and a rule's runs as :attr:`outcomes` names them."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.failing = [PROOF_STEP]
+        self.proof_outcomes: list[StepOutcome] = []
+        self.repair_outcomes: list[StepOutcome] = []
+
+    async def __call__(
+        self, step: VerificationStep, root: str, place: ContainerPlace
+    ) -> StepOutcome:
+        outcome = await super().__call__(step, root, place)
+        if step.name in self.failing:
+            self.failing.remove(step.name)
+            return StepFailed("1 failed", 1)
+        if step.name.startswith("Proof run"):
+            return self.proof_outcomes.pop(0) if self.proof_outcomes else ASSERTED
+        if step.name == REPAIR_RUN:
+            return self.repair_outcomes.pop(0) if self.repair_outcomes else StepPassed("1 passed")
+        return outcome
+
+
+@dataclass
+class Heard:
+    """What the agents were told: each coder's brief, each appeal reply, each repair prover's brief
+    and reply, each planner prompt and each answer reply."""
+
+    tasks: list[str] = field(default_factory=list)
+    appeals: list[Reply] = field(default_factory=list)
+    repairs: list[str] = field(default_factory=list)
+    repaired: list[Reply] = field(default_factory=list)
+    planner: list[str] = field(default_factory=list)
+    answers: list[Reply] = field(default_factory=list)
+
+
+def appeals(heard: Heard, kind: str = "behaviour", test: str = TEST_FILE) -> Script:
+    async def script(call: Call) -> TurnEndReason:
+        heard.tasks.append((await call("get_task")).text)
+        arguments = {"test": test, "kind": kind, "reason": REASON}
+        heard.appeals.append(await call(APPEAL_SPEC, **arguments))
+        return "completed"
+
+    return script
+
+
+def completes(heard: Heard) -> Script:
+    async def script(call: Call) -> TurnEndReason:
+        heard.tasks.append((await call("get_task")).text)
+        await call("complete_task", summary="Fixed")
+        return "completed"
+
+    return script
+
+
+def repairs(
+    heard: Heard, checkouts: FakeCheckouts, edits: dict[str, str | None], *calls: dict[str, Any]
+) -> Script:
+    """A repair prover whose copy holds ``edits``, making each of ``calls`` to repair_proof, or to
+    refer_appeal for one carrying a reason."""
+
+    async def script(call: Call) -> TurnEndReason:
+        heard.repairs.append((await call("get_task")).text)
+        copy = next(path for path, commit in reversed(checkouts.made) if "+kept" in commit)
+        checkouts.copy_changes[copy] = dict(edits)
+        for arguments in calls:
+            tool = REFER_APPEAL if "reason" in arguments else REPAIR_PROOF
+            heard.repaired.append(await call(tool, **arguments))
+        return "completed"
+
+    return script
+
+
+def repairing(files: tuple[str, ...] = (TEST_FILE,)) -> dict[str, Any]:
+    return {"appeal": "A1", "files": list(files), "note": REPAIR_NOTE}
+
+
+def answers(
+    heard: Heard, launcher: ScriptedLauncher, gate: asyncio.Event, given: list[Any]
+) -> Script:
+    async def script(call: Call) -> TurnEndReason:
+        [*_, launch] = [each for each in launcher.launches if each.agent.role == PLANNER]
+        heard.planner.append(launch.prompt)
+        await gate.wait()
+        for arguments in given:
+            heard.answers.append(await call(ANSWER_APPEAL, **arguments))
+        return "completed"
+
+    return script
+
+
+def listens(heard: Heard, launcher: ScriptedLauncher) -> Script:
+    async def script(call: Call) -> TurnEndReason:
+        [*_, launch] = [each for each in launcher.launches if each.agent.role == PLANNER]
+        heard.planner.append(launch.prompt)
+        return "completed"
+
+    return script
+
+
+@dataclass
+class Rig:
+    session: WorkspaceHost
+    launcher: ScriptedLauncher
+    tree: FakeTree
+    checkouts: FakeCheckouts
+    copies: FakeSpecCopies
+    steps: RepairSteps
+    seen: Seen
+    heard: Heard
+    gate: asyncio.Event
+    given: list[Any]
+
+    def task(self) -> TaskState:
+        return board_of(self.session).get("5")
+
+    def appeal(self) -> Appeal:
+        lane = work_lane_of(self.session)
+        assert lane is not None
+        [appeal] = lane.appeals.appeals
+        return appeal
+
+    def repair_tasks(self) -> list[TaskState]:
+        return [t for t in board_of(self.session).tasks if t.origin == APPEAL_ORIGIN]
+
+    def answer(self, verdict: str, note: str) -> None:
+        self.given.append({"appeal": "A1", "verdict": verdict, "note": note})
+        self.gate.set()
+
+    def mounted(self) -> list[SpecMount]:
+        return [spec for _, spec in self.copies.written]
+
+    async def close(self) -> None:
+        self.seen.close()
+        await self.session.close()
+
+
+Cast = Callable[[Heard, FakeCheckouts], tuple[Script, ...]]
+"""The agents of a session, coders and repair provers alike in launch order, given what they
+heard and the checkouts their copies are among."""
+
+
+async def start_rig(
+    cast: Cast, proof: Proof | None = PROOF, tree: FakeTree | None = None, **options: Any
+) -> Rig:
+    """A session in ``tree`` whose task 5 carries ``proof``, if any, failing at first so its coder
+    runs, whose agents play ``cast``; the planner hears its first message in a turn held until
+    :meth:`Rig.answer`, and any later one in a turn that only listens; ``options`` go to the
+    session."""
+    store = store_with(saved(SESSION, *TASKS, reviews=LANE))
+    if proof is not None:
+        await store.save_proof(proof)
+    tree = tree or FakeTree()
+    tree.since["c1"] = ["Add feature 1"]
+    heard, checkouts, copies, steps = Heard(), FakeCheckouts(), FakeSpecCopies(), RepairSteps()
+    handed = HandedFiles(place_contract, copies)
+    mounts = RunMounts(UNREGISTERED_WORKSPACE, checkouts, LOCAL_MIRROR, find_no_uploads, handed)
+    session, _, launcher = session_for(
+        *cast(heard, checkouts),
+        tree=tree,
+        habitat_runtime=FakeBuildRuntime(),
+        habitat_checkouts=HabitatCheckouts(checkouts, LOCAL_MIRROR),
+        mounts=mounts,
+        verification=checking((LINT,), steps),
+        store=store,
+        **({"review": True} | options),
+    )
+    gate, given = asyncio.Event(), list[Any]()
+    launcher.planner_turns = [
+        answers(heard, launcher, gate, given),
+        *[listens(heard, launcher)] * 3,
+    ]
+    seen = Seen(session)
+    await opened(session, ActivateSession(session=SESSION))
+    await send(session, RunTasks())
+    return Rig(session, launcher, tree, checkouts, copies, steps, seen, heard, gate, given)
+
+
+def changed_then_completes(heard: Heard, checkouts: FakeCheckouts) -> tuple[Script, ...]:
+    return (
+        appeals(heard),
+        repairs(heard, checkouts, {TEST_FILE: NEW_TEXT}, repairing()),
+        completes(heard),
+    )
+
+
+async def test_a_change_answer_queues_a_repair_in_a_copy_holding_the_coders_kept_work() -> None:
+    rig = await start_rig(changed_then_completes)
+    await eventually(lambda: len(rig.heard.planner) == 1)
+
+    rig.answer("change", CHANGE_NOTE)
+    await eventually(lambda: len(rig.heard.repairs) == 1)
+
+    [answered] = rig.heard.answers
+    assert not answered.is_error and "goes to a prover" in answered.text
+    [repair] = rig.repair_tasks()
+    assert (repair.task.role, repair.origin) == (PROVER, APPEAL_ORIGIN)
+    for said in ("A1", "task 5", TEST_FILE, TEST_TEXT, REASON, CHANGE_NOTE, "repair_proof"):
+        assert said in rig.heard.repairs[0]
+    assert rig.tree.saved_work == ["refs/orbit/appeals/A1"]
+    [(copy, commit)] = [made for made in rig.checkouts.made if "+kept" in made[1]]
+    assert commit == "c0+kept1"
+    assert (copy, {TEST_FILE: TEST_TEXT}) in [
+        (checkout, files) for checkout, _, files in rig.copies.puts
+    ]
+    await rig.close()
+
+
+async def changed_rig() -> Rig:
+    rig = await start_rig(changed_then_completes)
+    await eventually(lambda: len(rig.heard.planner) == 1)
+    rig.answer("change", CHANGE_NOTE)
+    await eventually(lambda: rig.task().status == "completed")
+    return rig
+
+
+async def test_a_change_repaired_failing_three_times_at_the_reviewed_commit_is_agreed() -> None:
+    rig = await changed_rig()
+
+    assert rig.heard.repaired == [
+        Reply(
+            f"Orbit confirmed your repair of {TEST_FILE}: appeal A1 is answered, and task 5"
+            " carries on. End your turn now."
+        )
+    ]
+    proof_runs = [run for run in rig.steps.runs if run.name.startswith("Proof run")]
+    [(checkout, commit)] = [made for made in rig.checkouts.made if "/repair-" in made[0]]
+    assert (len(proof_runs), commit) == (3, "c1")
+    assert (checkout, {TEST_FILE: NEW_TEXT}) in rig.checkouts.written
+    appeal = rig.appeal()
+    assert (appeal.state, appeal.verdict, appeal.answered_by) == ("answered", "change", "planner")
+    assert appeal.agreed == {TEST_FILE: NEW_TEXT}
+    notice = f"{TEST_FILE} was changed on appeal A1, agreed by the planner: {CHANGE_NOTE[:-1]}."
+    await eventually(lambda: notice in rig.seen.notices())
+    await rig.close()
+
+
+async def test_an_agreed_change_reaches_the_coders_next_agent_its_mount_and_its_commit() -> None:
+    rig = await changed_rig()
+
+    assert "was answered change by the planner" in rig.heard.tasks[1]
+    first, *_, last = rig.mounted()
+    assert (first.files.get(TEST_FILE), last.files.get(TEST_FILE)) == (TEST_TEXT, NEW_TEXT)
+    landed = [files for checkout, _, files in rig.copies.puts if checkout == FakeTree.path]
+    assert landed[-1][TEST_FILE] == NEW_TEXT
+    assert rig.tree.commits
+    await rig.close()
+
+
+def repair_appealed(
+    edits: dict[str, str | None], *calls: dict[str, Any], test: str = TEST_FILE
+) -> Cast:
+    def cast(heard: Heard, checkouts: FakeCheckouts) -> tuple[Script, ...]:
+        return (
+            appeals(heard, "repair", test),
+            repairs(heard, checkouts, edits, *calls),
+            completes(heard),
+        )
+
+    return cast
+
+
+async def test_a_repair_appeal_goes_straight_to_a_repair_task_not_the_planner() -> None:
+    rig = await start_rig(repair_appealed({TEST_FILE: NEW_TEXT}, repairing()))
+    await eventually(lambda: len(rig.heard.repairs) == 1)
+
+    [appealed] = rig.heard.appeals
+    assert not appealed.is_error and "to a prover" in appealed.text
+    assert "refer_appeal" in rig.heard.repairs[0]
+    assert rig.heard.planner == []
+    await eventually(lambda: rig.task().status == "completed")
+    appeal = rig.appeal()
+    assert (appeal.kind, appeal.answered_by, appeal.note) == ("repair", "prover", REPAIR_NOTE)
+    notice = f"{TEST_FILE} was changed on appeal A1, agreed by the prover: {REPAIR_NOTE[:-1]}."
+    await eventually(lambda: notice in rig.seen.notices())
+    await rig.close()
+
+
+async def test_a_repair_appeal_waits_for_its_repair_until_the_prover_answers() -> None:
+    rig = await start_rig(repair_appealed({TEST_FILE: NEW_TEXT}))
+    await eventually(lambda: len(rig.heard.repairs) == 1)
+
+    await eventually(lambda: rig.task().reason == word_repair_waiting("A1"))
+    await rig.close()
+
+
+async def test_a_referred_repair_sends_the_planner_one_message_and_leaves_the_appeal_open() -> None:
+    referring = {"appeal": "A1", "reason": "It would assert another value."}
+    rig = await start_rig(repair_appealed({}, referring))
+    await eventually(lambda: len(rig.heard.planner) == 1)
+
+    assert rig.heard.repaired == [Reply("Orbit sent appeal A1 to the planner. End your turn now.")]
+    [message] = rig.heard.planner
+    assert "A prover passed it to you: It would assert another value." in message
+    assert rig.appeal().state == "open"
+    await eventually(lambda: rig.repair_tasks()[0].status == "completed")
+    assert len(rig.heard.planner) == 1
+    assert rig.appeal().state == "open"
+    await rig.close()
+
+
+@dataclass(frozen=True)
+class Runs:
+    """How a repair's confirmation runs come out: its ``proof`` runs at the reviewed commit, its
+    ``repair`` run on the coder's work, and a rule's runs by name, ``rule``."""
+
+    proof: tuple[StepOutcome, ...] = ()
+    repair: tuple[StepOutcome, ...] = ()
+    rule: tuple[tuple[str, StepOutcome], ...] = ()
+
+
+NO_RUNS = Runs()
+
+
+@dataclass(frozen=True)
+class Repair:
+    """A repair handed in for ``files`` of appeal ``appeal``, its copy holding ``edits``."""
+
+    edits: dict[str, str | None]
+    files: tuple[str, ...] = (TEST_FILE,)
+    appeal: str = "A1"
+
+    def request(self) -> dict[str, Any]:
+        return repairing(self.files) | {"appeal": self.appeal}
+
+
+async def refused_repair(
+    repair: Repair, proof: Proof | None = PROOF, runs: Runs = NO_RUNS, tree: FakeTree | None = None
+) -> tuple[Rig, Reply]:
+    """``repair`` of ``proof``'s test, its runs coming out as ``runs`` say; returned once its
+    prover ended and the planner heard the appeal."""
+    cast = repair_appealed(repair.edits, repair.request(), test=repair.files[0])
+    rig = await start_rig(cast, proof, tree)
+    rig.steps.proof_outcomes = list(runs.proof)
+    rig.steps.repair_outcomes = list(runs.repair)
+    rig.steps.outcomes = dict(runs.rule)
+    await eventually(lambda: len(rig.heard.planner) == 1)
+    [reply] = rig.heard.repaired
+    return rig, reply
+
+
+def assert_left_to_the_planner(rig: Rig) -> None:
+    appeal = rig.appeal()
+    assert (appeal.state, appeal.agreed) == ("open", {})
+    assert "The prover's repair ended without an answer" in rig.heard.planner[0]
+    assert rig.task().status == "pending"
+
+
+async def test_a_repaired_unlanded_proof_passing_at_the_reviewed_commit_is_refused() -> None:
+    runs = Runs(proof=(StepPassed("1 passed"),) * 3)
+
+    rig, reply = await refused_repair(Repair({TEST_FILE: NEW_TEXT}), runs=runs)
+
+    assert reply == Reply("The test passed at c1, so it doesn't show the bug.", is_error=True)
+    assert_left_to_the_planner(rig)
+    await rig.close()
+
+
+async def test_a_repaired_landed_test_failing_to_start_on_the_coders_work_is_refused() -> None:
+    runs = Runs(repair=(StepFailed("ImportError: cannot import name 'parse'", 2),))
+
+    rig, reply = await refused_repair(
+        Repair({TEST_FILE: NEW_TEXT}), proof=replace(PROOF, state="landed"), runs=runs
+    )
+
+    assert reply == Reply("The test failed before any test body ran: ImportError.", is_error=True)
+    [(checkout, commit)] = [made for made in rig.checkouts.made if "/repair-" in made[0]]
+    assert commit == "c0+kept1"
+    assert (checkout, {TEST_FILE: NEW_TEXT}) in rig.checkouts.written
+    assert_left_to_the_planner(rig)
+    await rig.close()
+
+
+async def test_a_rule_repair_whose_accept_example_is_flagged_is_refused() -> None:
+    flagged = StepFailed("accept.py:1: E722", 1)
+    runs = Runs(
+        rule=(
+            ("Rule on its flag example", StepFailed("flag.py:2: E722", 1)),
+            ("Rule on its accept example", flagged),
+        )
+    )
+
+    rig, reply = await refused_repair(
+        Repair({RULE_FILE: "stricter rule"}, (RULE_FILE,)), proof=RULE_PROOF, runs=runs
+    )
+
+    assert reply == Reply("The rule flagged its accept example, which it must pass.", is_error=True)
+    assert "only this rule's files" in rig.heard.repairs[0]
+    assert_left_to_the_planner(rig)
+    await rig.close()
+
+
+async def test_a_repair_naming_a_file_other_than_the_appealed_test_is_refused() -> None:
+    rig, reply = await refused_repair(
+        Repair({TEST_FILE: NEW_TEXT, "src/app.py": "x"}, (TEST_FILE, "src/app.py"))
+    )
+
+    assert reply == Reply(
+        f"src/app.py isn't the appealed test's; a repair may edit only {TEST_FILE}.",
+        is_error=True,
+    )
+    assert not any("/repair-" in path for path, _ in rig.checkouts.made)
+    assert_left_to_the_planner(rig)
+    await rig.close()
+
+
+async def test_a_landed_test_repaired_to_pass_on_the_coders_work_is_agreed() -> None:
+    rig = await start_rig(
+        repair_appealed({TEST_FILE: NEW_TEXT}, repairing()), replace(PROOF, state="landed")
+    )
+
+    await eventually(lambda: rig.task().status == "completed")
+
+    [repair_run] = [run for run in rig.steps.runs if run.name == REPAIR_RUN]
+    assert not [run for run in rig.steps.runs if run.name.startswith("Proof run")]
+    assert repair_run.root.endswith("/repair-6")
+    assert rig.appeal().agreed == {TEST_FILE: NEW_TEXT}
+    await rig.close()
+
+
+async def test_a_repair_of_another_appeal_is_refused() -> None:
+    rig, reply = await refused_repair(Repair({TEST_FILE: NEW_TEXT}, appeal="A9"))
+
+    assert reply == Reply(NOT_THE_REPAIRER, is_error=True)
+    assert_left_to_the_planner(rig)
+    await rig.close()
+
+
+async def test_a_repair_left_unchanged_in_the_copy_is_refused() -> None:
+    rig, reply = await refused_repair(Repair({}))
+
+    assert reply == Reply(
+        f"{TEST_FILE} isn't among your copy's changes; edit the test, then name it.",
+        is_error=True,
+    )
+    await rig.close()
+
+
+async def test_a_repair_too_large_for_a_proof_is_refused() -> None:
+    rig, reply = await refused_repair(Repair({TEST_FILE: "x" * (MAX_PROOF_BYTES + 1)}))
+
+    assert reply.is_error and reply.text.startswith("Your proof's files hold")
+    await rig.close()
+
+
+async def test_a_repair_git_cant_read_from_the_copy_is_refused_saying_why() -> None:
+    cast = repair_appealed({TEST_FILE: NEW_TEXT}, repairing())
+    rig = await start_rig(cast)
+    rig.checkouts.read_failure = "bad index"
+    await eventually(lambda: len(rig.heard.planner) == 1)
+
+    assert rig.heard.repaired == [Reply("Git failed reading your repair: bad index", is_error=True)]
+    await rig.close()
+
+
+def folder_tree() -> FakeTree:
+    """A tree whose base, and so the coder's kept work, holds the spec folder with a test and an
+    empty marker."""
+    tree = FakeTree()
+    tree.tracked = {tree.base: ["spec/orbit.toml", TEST_FILE]}
+    tree.files = {
+        (commit, path): text
+        for commit in (tree.base, "c0+kept1")
+        for path, text in ((TEST_FILE, TEST_TEXT), ("spec/orbit.toml", ""))
+    }
+    return tree
+
+
+async def test_a_repair_of_a_folder_test_nothing_runs_cant_be_confirmed() -> None:
+    rig, reply = await refused_repair(Repair({TEST_FILE: NEW_TEXT}), None, tree=folder_tree())
+
+    assert reply == Reply(
+        f"Nothing runs the spec folder's bug-regression folder, so Orbit can't confirm a repair"
+        f" of {TEST_FILE}.",
+        is_error=True,
+    )
+    assert rig.copies.puts == []
+    await rig.close()
+
+
+SETUP_FAILED = "The project's setup failed, so your proof couldn't run:\n\nno network"
+
+
+def unset_tree() -> FakeTree:
+    tree = FakeTree()
+    tree.setup = Setup(command=("make", "deps"))
+    return tree
+
+
+async def refused_unset(repair: Repair, proof: Proof) -> Reply:
+    rig = await start_rig(
+        repair_appealed(repair.edits, repair.request(), test=repair.files[0]), proof, unset_tree()
+    )
+    rig.steps.outcomes = {"setup": StepFailed("no network", 1)}
+    await eventually(lambda: len(rig.heard.planner) == 1)
+    await rig.close()
+    [reply] = rig.heard.repaired
+    return reply
+
+
+async def test_a_repair_whose_runs_cant_start_is_refused_with_why() -> None:
+    unlanded = await refused_unset(Repair({TEST_FILE: NEW_TEXT}), PROOF)
+    landed = await refused_unset(Repair({TEST_FILE: NEW_TEXT}), replace(PROOF, state="landed"))
+    rule = await refused_unset(Repair({RULE_FILE: "r"}, (RULE_FILE,)), RULE_PROOF)
+
+    assert unlanded == landed == rule == Reply(SETUP_FAILED, is_error=True)
+
+
+async def test_a_repair_task_whose_appeal_waits_on_no_repair_ends_with_nothing_to_repair() -> None:
+    orphan = TaskState(
+        id="6", task=TaskSpec(prompt="Repair A1.", role=PROVER), origin=APPEAL_ORIGIN
+    )
+    store = store_with(saved(SESSION, *TASKS, orphan, reviews=LANE))
+    heard = Heard()
+    session, _, launcher = session_for(
+        completes(heard),
+        tree=FakeTree(),
+        review=True,
+        habitat_runtime=FakeBuildRuntime(),
+        habitat_checkouts=HabitatCheckouts(FakeCheckouts(), LOCAL_MIRROR),
+        verification=checking((LINT,), RepairSteps()),
+        store=store,
+    )
+    await opened(session, ActivateSession(session=SESSION))
+    await send(session, RunTasks())
+
+    await eventually(lambda: board_of(session).get("6").status == "completed")
+
+    assert board_of(session).get("6").reason == NOTHING_TO_REPAIR
+    assert not [launch for launch in launcher.launches if launch.agent.role == PROVER]
+    await session.close()
+
+
+STOPPED_REPAIR = TaskState(
+    id="6",
+    task=TaskSpec(prompt="Repair A1.", role=PROVER),
+    origin=APPEAL_ORIGIN,
+    status="cancelled",
+)
+REPAIRING_APPEAL = Appeal(
+    "A1", "5", TEST_FILE, "repair", REASON, state="repairing", repairer="6", lens=BUGS_REVIEWER
+)
+
+
+async def reopened_repairing() -> tuple[WorkspaceHost, Heard, Seen]:
+    """A session saved while its appeal A1 waited on repair task 6, which was stopped."""
+    record = saved(
+        SESSION, *TASKS, STOPPED_REPAIR, reviews=LANE, appeals=(REPAIRING_APPEAL,), last_appeal=1
+    )
+    store = store_with(record)
+    await store.save_proof(PROOF)
+    heard = Heard()
+    session, _, launcher = session_for(
+        tree=FakeTree(),
+        review=True,
+        habitat_runtime=FakeBuildRuntime(),
+        habitat_checkouts=HabitatCheckouts(FakeCheckouts(), LOCAL_MIRROR),
+        verification=checking((LINT,), RepairSteps()),
+        store=store,
+    )
+    launcher.planner_turns = [listens(heard, launcher)]
+    seen = Seen(session)
+    await opened(session, ActivateSession(session=SESSION))
+    return session, heard, seen
+
+
+async def test_a_repairing_appeal_survives_a_restart_holding_its_task_waiting() -> None:
+    session, heard, seen = await reopened_repairing()
+
+    await send(session, RunTasks())
+    events = await events_until(session, of_type(CommandRefused))
+
+    refused = events[-1]
+    assert isinstance(refused, CommandRefused)
+    assert (refused.message, refused.code) == (word_repair_refusal("A1"), INVALID)
+    assert heard.planner == []
+    seen.close()
+    await session.close()
+
+
+async def test_a_repair_task_taken_off_the_board_passes_its_appeal_to_the_planner() -> None:
+    session, heard, seen = await reopened_repairing()
+
+    await send(session, RemoveTask(task_id="6"))
+
+    await eventually(lambda: len(heard.planner) == 1)
+    assert "The prover's repair ended without an answer: The task was removed." in heard.planner[0]
+    lane = work_lane_of(session)
+    assert lane is not None
+    assert [appeal.state for appeal in lane.appeals.appeals] == ["open"]
+    seen.close()
+    await session.close()
+
+
+async def test_a_repair_appeal_with_the_prover_disabled_is_refused() -> None:
+    roles: dict[str, Role] = {**ROLES, PROVER: ROLES[PROVER].model_copy(update={"enabled": False})}
+    heard = Heard()
+    store = store_with(saved(SESSION, *TASKS, reviews=LANE))
+    await store.save_proof(PROOF)
+    session, _, _ = session_for(
+        appeals(heard, "repair"),
+        tree=FakeTree(),
+        review=True,
+        roles=roles,
+        habitat_runtime=FakeBuildRuntime(),
+        habitat_checkouts=HabitatCheckouts(FakeCheckouts(), LOCAL_MIRROR),
+        verification=checking((LINT,), RepairSteps()),
+        store=store,
+    )
+    await opened(session, ActivateSession(session=SESSION))
+    await send(session, RunTasks())
+
+    await eventually(lambda: len(heard.appeals) == 1)
+
+    assert heard.appeals == [Reply(NO_PROVER, is_error=True)]
+    await session.close()
+
+
+async def test_a_change_answer_with_the_prover_disabled_is_refused_and_leaves_the_appeal_open() -> (
+    None
+):
+    roles: dict[str, Role] = {**ROLES, PROVER: ROLES[PROVER].model_copy(update={"enabled": False})}
+    rig = await start_rig(lambda heard, _: (appeals(heard),), roles=roles)
+    await eventually(lambda: len(rig.heard.planner) == 1)
+
+    rig.answer("change", CHANGE_NOTE)
+    await eventually(lambda: len(rig.heard.answers) == 1)
+
+    assert rig.heard.answers == [Reply(NO_CHANGER, is_error=True)]
+    assert rig.appeal().state == "open"
+    assert rig.repair_tasks() == []
+    await rig.close()
+
+
+async def test_an_appeal_in_a_workspace_without_reviews_keeps_no_lens() -> None:
+    rig = await start_rig(lambda heard, _: (appeals(heard),), review=False)
+
+    await eventually(lambda: len(rig.heard.planner) == 1)
+
+    assert rig.appeal().lens is None
+    await rig.close()
+
+
+async def test_an_appeal_of_a_proof_keeps_the_lens_that_raised_its_finding() -> None:
+    rig = await start_rig(lambda heard, _: (appeals(heard),))
+
+    await eventually(lambda: len(rig.heard.planner) == 1)
+
+    assert rig.appeal().lens == BUGS_REVIEWER
+    await rig.close()

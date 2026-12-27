@@ -893,6 +893,8 @@ ORBIT_DENIED = (
     "mcp__orbit__dismiss_finding",
     "mcp__orbit__attach_proof",
     "mcp__orbit__cannot_prove",
+    "mcp__orbit__repair_proof",
+    "mcp__orbit__refer_appeal",
     "mcp__orbit__propose_task",
     "mcp__orbit__propose_paired_task",
     "mcp__orbit__revise_contract",

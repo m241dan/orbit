@@ -69,6 +69,7 @@ SESSION_V47 = FIXTURES / "session-v47.json"
 SESSION_V48 = FIXTURES / "session-v48.json"
 SESSION_V49 = FIXTURES / "session-v49.json"
 SESSION_V50 = FIXTURES / "session-v50.json"
+SESSION_V51 = FIXTURES / "session-v51.json"
 
 PROOF_NOTE = "A test feeding parse() a file without a final newline fails on main."
 
@@ -92,6 +93,17 @@ APPEALS = (
         kind="behaviour",
         reason="It expects the old token names.",
     ),
+)
+
+REPAIRING = Appeal(
+    id="A3",
+    task="2",
+    test="spec/bug-regression/test_join.py",
+    kind="repair",
+    reason="It imports a module the project renamed.",
+    state="repairing",
+    repairer="6",
+    lens="bugs-reviewer",
 )
 
 
@@ -344,12 +356,12 @@ def golden(
     suggested: tuple[str, ...] = SUGGESTED,
     kind: FindingKind | None = MISSED_USER_KIND,
     proof: ProofState | None = "proven",
-    appeals: tuple[Appeal, ...] = APPEALS,
+    appeals: tuple[Appeal, ...] = (*APPEALS, REPAIRING),
 ) -> SessionRecord:
     experimenter = Usage(cost_usd=1.1, credits=0.5)
     wait = HabitatWait("2", ("protoc", "postgres"), 2, "sha256:slice-1", proven_at=ASKED_AT)
     return SessionRecord(
-        version=50,
+        version=51,
         id="s-golden",
         name="Golden session",
         created=datetime(2026, 10, 7, 9, 5, tzinfo=UTC),
@@ -373,7 +385,7 @@ def golden(
     )
 
 
-def golden_rows(fixture: Path = SESSION_V50) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+def golden_rows(fixture: Path = SESSION_V51) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     saved = json.loads(fixture.read_text(encoding="utf-8"))
     return saved["record"], saved["tasks"]
 
@@ -383,14 +395,20 @@ def read_golden(record: dict[str, Any]) -> SessionRecord | Unreadable:
     return parse_record(json.dumps(record), [json.dumps(row) for row in rows])
 
 
-def test_a_version_50_session_file_reads_as_its_record() -> None:
+def test_a_version_51_session_file_reads_as_its_record() -> None:
     assert read_golden(golden_rows()[0]) == golden()
 
 
-def test_a_session_record_is_written_in_the_version_50_format_its_tasks_in_rows() -> None:
+def test_a_session_record_is_written_in_the_version_51_format_its_tasks_in_rows() -> None:
     record = golden()
     written = json.loads(record_json(record)), [json.loads(task_json(t)) for t in record.tasks]
-    assert written == golden_rows(), BUMP.format(fixture=SESSION_V50.name)
+    assert written == golden_rows(), BUMP.format(fixture=SESSION_V51.name)
+
+
+def test_a_version_50_session_file_reads_as_its_record_its_appeals_without_repairs() -> None:
+    record, rows = golden_rows(SESSION_V50)
+    read = parse_record(json.dumps(record), [json.dumps(row) for row in rows])
+    assert read == golden(appeals=APPEALS)
 
 
 def test_a_version_49_session_file_reads_as_its_record_without_appeals() -> None:
@@ -399,7 +417,7 @@ def test_a_version_49_session_file_reads_as_its_record_without_appeals() -> None
     assert read == golden(appeals=())
 
 
-def test_a_version_50_session_files_task_rows_read_as_its_tasks_alone() -> None:
+def test_a_version_51_session_files_task_rows_read_as_its_tasks_alone() -> None:
     _, rows = golden_rows()
     assert parse_tasks([json.dumps(row) for row in rows]) == golden().tasks
 

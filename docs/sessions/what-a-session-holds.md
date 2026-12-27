@@ -94,11 +94,13 @@ from `.orbit/config.toml`, which is read at startup as before.
 
 ## Format versions
 
-Each record carries a format version, 50 as orbit writes it now (`FORMAT_VERSION` in
-`orbit.agent.domain.sessions`), which saves the session's appeals of spec tests (`appeals`,
-oldest first, each with its state, verdict, note, who answered it and the change it agreed) and
-the number of the last one handed out (`last_appeal`); versions 44 to 49 kept none, and open with
-no appeals (see [Appeals](../reviews/appeals.md)). Since version 49 it saves each review finding's
+Each record carries a format version, 51 as orbit writes it now (`FORMAT_VERSION` in
+`orbit.agent.domain.sessions`), which saves with each appeal of a spec test the prover task
+repairing it (`repairer`) and the lens of the finding its test proves (`lens`), if known; version
+50 kept neither, and its appeals open with none. Since version 50 it saves the session's appeals
+(`appeals`, oldest first, each with its state, verdict, note, who answered it and the change it
+agreed) and the number of the last one handed out (`last_appeal`); versions 44 to 49 kept none,
+and open with no appeals (see [Appeals](../reviews/appeals.md)). Since version 49 it saves each review finding's
 proof state (`proof`), the note its prover left (`proof_note`) and the prover task proving it
 (`prover`), and each review's prover tasks (`provers`); versions 44 to 48 kept none, and their
 findings open with no proof state, which means proving didn't run for them. Since version 48 it can save a review job of the

@@ -38,7 +38,7 @@ Built in, every one but the `lessons-writer` with web access:
 | `drift-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | `opus` / `read` | `code-style`, `review-drift` |
 | `scaling-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | `opus` / `read` | `code-style`, `review-scaling` |
 | `knowledge-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | `opus` / `read` | `code-style`, `review-knowledge` |
-| `prover` | `get_task`, `report_progress`, `give_up`, `attach_proof`, `cannot_prove` | no | default / `shell` | `code-style`, `prove-finding` |
+| `prover` | `get_task`, `report_progress`, `give_up`, `attach_proof`, `cannot_prove`, `repair_proof`, `refer_appeal` | no | default / `shell` | `code-style`, `prove-finding` |
 | `lessons-writer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `list_findings`, `suggest_task` | no | default / `shell` | `code-style` |
 | `overview-writer` | `get_task`, `complete_task`, `run_check`, `report_progress`, `give_up` | yes | default / `shell` | `code-style`, `overview` |
 | `habitat-builder` | `get_task`, `propose_habitat`, `report_progress`, `give_up` | no | default / `shell` | `code-style`, `security` |
@@ -61,7 +61,9 @@ The `prover` reproduces one finding of a review with a lint rule or a failing te
 throwaway writable `copy` of the project at the reviewed commit, in the `review` lane, unverified
 and never merged, for at most 30 minutes, guided by the `prove-finding` skill; its task ends when
 orbit confirms a proof it attaches with `attach_proof`, or when it says it can't with
-`cannot_prove` (see [Provers](../reviews/provers.md)). The shipped `prove` trigger queues one for each finding
+`cannot_prove` (see [Provers](../reviews/provers.md)). A prover an appeal queues to repair a spec
+test is granted `repair_proof` and `refer_appeal` instead of those two, and works in a copy holding
+the appealing coder's work (see [Repairing an appeal](../reviews/provers.md#repairing-an-appeal)). The shipped `prove` trigger queues one for each finding
 chosen to prove, for a commit's or a batch's review, before its merge pass, in a project with task
 checks (see [When provers are queued](../reviews/provers.md#when-provers-are-queued)).
 

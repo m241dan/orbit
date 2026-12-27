@@ -73,6 +73,7 @@ from orbit.agent.domain.mounts import find_conversation_keeping
 from orbit.agent.domain.peer_mail import Pairing, add_mail_waiting, read_peer_text
 from orbit.agent.domain.proving import CannotProve
 from orbit.agent.domain.refusals import ArgumentsRefused, failed_to
+from orbit.agent.domain.repairs import Referral, RepairRequest
 from orbit.agent.domain.reviews import FindingReport, ReviewLimits
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.run_proxy import word_host_failure
@@ -87,6 +88,8 @@ from orbit.agent.domain.tools import (
     READ_SKILL,
     REQUEST_CONTRACT_CHANGE,
     SEND_TO_PEER,
+    ProverJob,
+    withhold_prover_tools,
 )
 from orbit.agent.domain.triggers import Trigger
 from orbit.execution.cancelling import cancel_and_wait
@@ -152,6 +155,17 @@ say why it's refused."""
 
 AnswerAppeal = Callable[[Mapping[str, Any]], Awaitable[Reply]]
 """Answer an appeal as the planner's ``answer_appeal`` call's arguments say."""
+
+RepairProof = Callable[[str, RepairRequest, str], Awaitable[Reply]]
+"""Confirm a prover's repair of an appealed test, given its task's id, the request and the root of
+its copy, and answer the appeal with it once confirmed; or say why it's refused."""
+
+ReferAppeal = Callable[[str, Referral], Awaitable[Reply]]
+"""Pass the appeal a prover repairs to the planner, given its task's id and the referral."""
+
+
+def _prove_findings(task_id: str) -> ProverJob:
+    return "finding"
 
 
 MAX_NOTE_CHARACTERS = 200
@@ -317,6 +331,9 @@ class AgentDesk:
         self.appealable: Callable[[str], Awaitable[bool]] = _offer_no_appeal
         self.appeal_spec: OpenAppeal | None = None
         self.answer_appeal: AnswerAppeal | None = None
+        self.repair_proof: RepairProof | None = None
+        self.refer_appeal: ReferAppeal | None = None
+        self.prover_job: Callable[[str], ProverJob] = _prove_findings
         self._appealing: set[str] = set()
         self.completion_refusal: Callable[[str], str | None] = _find_no_refusal
         self.take_proposal: TakeProposal | None = None
@@ -494,7 +511,14 @@ class AgentDesk:
 
     def _list_withheld(self, agent_id: str) -> frozenset[str]:
         peers = frozenset() if self.find_pairing(agent_id) else PEER_TOOLS
-        return peers if self.can_appeal(agent_id) else peers | {APPEAL_SPEC}
+        provers = withhold_prover_tools(self.find_prover_job(agent_id))
+        return peers | provers if self.can_appeal(agent_id) else peers | provers | {APPEAL_SPEC}
+
+    def find_prover_job(self, agent_id: str) -> ProverJob:
+        """What agent ``agent_id`` does if it's a prover: repair an appeal's test, or prove a
+        finding."""
+        agent = self.find(agent_id)
+        return "finding" if agent is None else self.prover_job(agent.task_id)
 
     def tools(self, role: str, agent_id: str | None) -> dict[str, Tool]:
         read_skill = self._delivery.tool(lambda: self.agents.roles[role], agent_id)

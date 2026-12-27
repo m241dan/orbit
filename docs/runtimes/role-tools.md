@@ -23,7 +23,11 @@ What a role's agents may use is its `[roles.<name>.tools]` table:
   [Paired tasks](../habitats/pairs.md#peer-mail)). Its `appeal_spec` is granted only to an agent
   whose task carries proofs or whose project's base has the spec folder, and the planner answers
   it with `answer_appeal` (see [Appeals](../reviews/appeals.md)). The `prover` has `attach_proof` and `cannot_prove`
-  in place of `complete_task` (see [Provers](../reviews/provers.md)). The planner has `propose_paired_task` and
+  in place of `complete_task` (see [Provers](../reviews/provers.md)), and `repair_proof` and
+  `refer_appeal`, each pair granted only where it fits (`withhold_prover_tools`, in
+  `orbit.agent.domain.tools`): a task an appeal queued, of origin `appeal`, gets the repair tools
+  and not the finding's, and every other prover the finding's and not the repair tools; a call to
+  one withheld is refused (see [Repairing an appeal](../reviews/provers.md#repairing-an-appeal)). The planner has `propose_paired_task` and
   `revise_contract` (see [Proposing a pair](../habitats/pairs.md#proposing-a-pair)).
   `fetch_page` comes with `web`: every role with web access is granted it, in place of its
   runtime's own page fetching (see [Fetching pages](../habitats/network.md#fetching-pages)); a

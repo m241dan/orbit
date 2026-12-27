@@ -12,6 +12,9 @@ from orbit.agent.domain.tools import (
     CHECK_MY_WORK,
     COMPLETE_TASK,
     PROPOSE_HABITAT,
+    REFER_APPEAL,
+    REPAIR_PROOF,
+    ProverJob,
 )
 from orbit.agent.domain.verification import (
     VerificationStep,
@@ -54,7 +57,7 @@ REFUSALS: dict[Phase, str] = {
     "crashed": "This task is finished. " + STOP,
     "proposed": "This task is finished. " + STOP,
     "habitat": "This task waits for the habitat. " + STOP,
-    "appealed": "This task waits for the planner's answer to its appeal. " + STOP,
+    "appealed": "This task waits for the answer to its appeal. " + STOP,
 }
 NO_STEPS = "No verification steps are configured."
 NO_SUGGESTIONS = "Orbit isn't taking suggestions."
@@ -123,6 +126,12 @@ _FINISHING: dict[TaskEnd, str] = {
     ),
 }
 
+REPAIR_FINISHING = (
+    "When the test is repaired, call repair_proof; orbit confirms the new version and replies, and"
+    " the task is done once it's confirmed. If the repair would change what the test means, call"
+    " refer_appeal with the appeal and why."
+)
+
 
 SELF_CHECK_SENTENCE = (
     " Before that last run_check, call check_my_work and go through what it returns."
@@ -133,6 +142,7 @@ SELF_CHECK_SENTENCE = (
 class TaskFinish:
     end: TaskEnd = "claim"
     self_check: SelfCheck = "withheld"
+    proof: ProverJob = "finding"
 
 
 CLAIM_WITHOUT_SELF_CHECK = TaskFinish()
@@ -142,9 +152,22 @@ def choose_task_end(tools: Collection[str]) -> TaskEnd:
     claims = COMPLETE_TASK in tools
     if PROPOSE_HABITAT in tools and not claims:
         return "proposal"
-    if (ATTACH_PROOF in tools or CANNOT_PROVE in tools) and not claims:
+    proves = any(tool in tools for tool in (ATTACH_PROOF, CANNOT_PROVE, REPAIR_PROOF, REFER_APPEAL))
+    if proves and not claims:
         return "proof"
     return "claim"
+
+
+def choose_proof_job(tools: Collection[str]) -> ProverJob:
+    """What a prover granted ``tools`` hands in: a repair, when it may repair and not prove."""
+    repairs = REPAIR_PROOF in tools and ATTACH_PROOF not in tools
+    return "repair" if repairs else "finding"
+
+
+def _word_finishing(finish: TaskFinish) -> str:
+    if finish.end == "proof" and finish.proof == "repair":
+        return REPAIR_FINISHING
+    return _FINISHING[finish.end]
 
 
 def choose_self_check(tools: Collection[str]) -> SelfCheck:
@@ -159,7 +182,7 @@ def task_brief(
     finish: TaskFinish = CLAIM_WITHOUT_SELF_CHECK,
 ) -> str:
     brief = (
-        f"{task.prompt}\n\n{_FINISHING[finish.end]} If you can't do the task, call give_up with"
+        f"{task.prompt}\n\n{_word_finishing(finish)} If you can't do the task, call give_up with"
         " the reason."
     )
     if steps:

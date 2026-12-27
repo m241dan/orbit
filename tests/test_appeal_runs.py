@@ -1,6 +1,7 @@
 import asyncio
 from collections.abc import Awaitable, Callable, Mapping
 from contextlib import suppress
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from orbit.agent.application.agent_run import AgentRun
@@ -21,6 +22,7 @@ from orbit.agent.domain.tools import ANSWER_APPEAL, APPEAL_SPEC
 from orbit.agent.domain.trees import NotTaken
 from orbit.execution import ignore_awaited
 from orbit.protocol import Settings, TaskSpec, TurnEndReason
+from orbit.tracing import AttributeKey, NoSpan, SpanEventName, use_span
 from tests.agent_fakes import RUN_PLACE, Call, Script, build_desk, steps_chat
 from tests.waiting import eventually
 
@@ -88,7 +90,7 @@ async def test_an_accepted_appeal_ends_the_run_pending_with_its_reason_and_id() 
     outcome, _, _ = await run_coder(appealing(replies, 2), hook)
 
     assert replies[0] == Reply(word_appeal_reply(OPENED))
-    assert replies[1].is_error and "planner's answer" in replies[1].text
+    assert replies[1].is_error and "answer to its appeal" in replies[1].text
     assert hook.heard == [("1", APPEALING)]
     assert (outcome.status, outcome.reason, outcome.appeal) == (
         "pending",
@@ -183,3 +185,29 @@ async def test_a_planner_answering_with_orbit_taking_no_appeals_is_refused() -> 
         pass
 
     assert replies == [Reply(NO_APPEALS, is_error=True)]
+
+
+@dataclass(frozen=True, eq=False)
+class EventSpan(NoSpan):
+    events: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
+
+    def event(self, name: str, attributes: Mapping[str, Any] | None = None) -> None:
+        self.events.append((name, dict(attributes or {})))
+
+
+async def test_an_accepted_appeal_is_counted_on_the_task_span_with_its_kind_and_lens() -> None:
+    replies: list[Reply] = []
+    opened = replace(OPENED, kind="repair", lens="bugs-reviewer")
+    span = EventSpan("task")
+
+    with use_span(span):
+        await run_coder(appealing(replies), OpenHook(opened))
+
+    assert (
+        SpanEventName.SPEC_APPEALED,
+        {
+            "appeal": "A1",
+            AttributeKey.APPEAL_KIND: "repair",
+            AttributeKey.APPEAL_LENS: "bugs-reviewer",
+        },
+    ) in span.events

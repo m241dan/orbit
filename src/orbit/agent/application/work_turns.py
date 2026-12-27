@@ -13,7 +13,7 @@ from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.work_lane import WorkLane
 from orbit.agent.domain.appeals import (
     APPEAL_DROPPED_NOTE,
-    word_appeal_refusal,
+    refuse_held_run,
     word_appeal_resuming,
 )
 from orbit.agent.domain.habitat_waits import (
@@ -131,7 +131,7 @@ class WorkTurns:
             raise Refused(INVALID, word_waiting_refusal(needs))
         appeal = self._parts.appeals.find_waiting()
         if appeal is not None:
-            raise Refused(INVALID, word_appeal_refusal(appeal.id))
+            raise Refused(INVALID, refuse_held_run(appeal))
 
     def hold(self) -> None:
         self._user_cancelled = True
@@ -155,7 +155,7 @@ class WorkTurns:
     async def drop_task(self, task_id: str) -> None:
         if await self._parts.waits.cancel(task_id):
             await self._lift_wait(WAIT_DROPPED_NOTE)
-        elif self._parts.appeals.find_open(task_id) is not None:
+        elif self._parts.appeals.find_pending(task_id) is not None:
             await self._lift_wait(APPEAL_DROPPED_NOTE)
 
     async def _lift_wait(self, note: str) -> None:

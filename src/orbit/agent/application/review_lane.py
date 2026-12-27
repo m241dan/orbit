@@ -7,6 +7,7 @@ from functools import partial, reduce
 from typing import assert_never
 
 from orbit.agent.application.agent_run import AgentRun
+from orbit.agent.application.appeal_repairs import AppealRepairs
 from orbit.agent.application.carried_proofs import ConfirmedProof, ProofRetry, ProofStore
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.diffs import show_diff
@@ -72,7 +73,7 @@ from orbit.agent.domain.merge_pass import (
     refuse_severity,
     refuse_undecided,
 )
-from orbit.agent.domain.proofs import ALREADY_FIXED, find_spec_folder
+from orbit.agent.domain.proofs import ALREADY_FIXED, StoredProof, find_spec_folder
 from orbit.agent.domain.proving import (
     NOT_PROVING,
     NOT_THE_PROVER,
@@ -274,6 +275,7 @@ class ReviewLane:
         self._severity_by_task: dict[str, Severity] = {}
         self._batches_finishing: set[str] = set()
         self.holds: MergeHolds | None = None
+        self.repairs: AppealRepairs | None = None
         self._triggers = hooks.triggers
         self.runner = self._runner(hooks)
         self._paused_noted = False
@@ -599,6 +601,7 @@ class ReviewLane:
         )
         batch = self._find_booking(task_id).batch
         if batch is None:
+            await self._end_repair(task_id)
             await self._queue(self.planner.removed(state))
             return
         self._change(task_id, _clear_booking)
@@ -835,6 +838,12 @@ class ReviewLane:
             for each, group in self._group_by_batch.items()
         }
         return [group for each, group in self._group_by_batch.items() if each == batch]
+
+    def find_lens(self, stored: StoredProof) -> str | None:
+        """The lens that raised the finding ``stored`` proves, while its review holds it."""
+        group = self._group_by_batch.get(stored.proof.batch)
+        findings = () if group is None else group.findings
+        return next((each.role for each in findings if each.id == stored.proof.finding), None)
 
     def _find_proving_batch(self, task_id: str, finding: str) -> str | None:
         batch = self._find_booking(task_id).batch
@@ -1124,13 +1133,21 @@ class ReviewLane:
     async def _ended(self, task_id: str) -> None:
         if not cancelling():
             self._change(task_id, lambda booking: replace(booking, cause=None, template=None))
+            await self._end_repair(task_id)
             await self._after(task_id, self._find_booking(task_id).batch)
+
+    async def _end_repair(self, task_id: str) -> None:
+        if self.repairs is not None:
+            await self.repairs.end(task_id)
 
     async def _reviewed(self, task_id: str) -> Outcome:
         job = self._find_booking(task_id).job
         return await self.runner.alone(task_id, partial(self._run_reviewer, task_id, job))
 
     async def _run_reviewer(self, task_id: str, job: ReviewJob | None) -> Outcome:
+        repairs = self.repairs
+        if job is None and repairs is not None and repairs.is_repair(task_id):
+            return await repairs.run(task_id)
         if job is None:
             return await run_in_role_workspace(task_id, self._tasks, self._desk)
         agent_run = AgentRun(task_id, self._tasks, None, self._desk)

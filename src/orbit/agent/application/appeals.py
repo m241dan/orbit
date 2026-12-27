@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import Awaitable, Callable, Collection, Mapping
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -16,50 +16,73 @@ from orbit.agent.application.spec_change import read_spec_folder
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.appeals import (
     NO_APPEALS_BOOK,
+    NO_CHANGER,
     NO_PLANNER,
+    NO_PROVER,
     AgreedChanges,
     Appeal,
     AppealAnswer,
     AppealBook,
+    AppealRequest,
     add_answered_briefs,
+    agree_repair,
     choose_removal,
     close_appeal,
     drop_appeal,
     find_agreed_changes,
     find_answer_refusal,
     find_appeal,
-    find_open_appeal,
+    find_pending_appeal,
+    find_repair,
+    find_repair_refusal,
     find_rerun_task,
     find_waiting_appeal,
     has_removal,
     list_copy_paths,
+    list_repair_files,
     list_task_appeals,
     list_test_proofs,
     list_unlanded_proofs,
     open_appeal,
     read_appeal,
     read_appeal_answer,
+    refuse_referral,
+    reopen_appeal,
     replace_appeal,
+    start_repair,
     word_answer_reply,
+    word_changed_notice,
     word_dismissal_reason,
     word_planner_appeal,
+    word_referral_reply,
     word_removal_failed,
     word_removed_notice,
+    word_repair_prompt,
+    word_repair_reply,
+    word_repair_unfinished,
     word_spec_unread,
     word_takeback_unsaved,
     word_test_unread,
 )
 from orbit.agent.domain.proofs import StoredProof, find_carrying_tasks
 from orbit.agent.domain.refusals import ArgumentsRefused
+from orbit.agent.domain.repairs import Referral
 from orbit.agent.domain.spec_folder import choose_guarded_folder, collect_carried_files
 from orbit.execution import ignore_awaited
 from orbit.execution.cancelling import shielded, waited_out
 from orbit.protocol import Event, Notice
-from orbit.tracing import SpanEventName, current_span
+from orbit.tracing import AttributeKey, SpanEventName, current_span
 
 DismissFinding = Callable[[str, str, str], Awaitable[None]]
 """Dismiss the finding of a review's batch, given the batch, the finding's id and the reason, if
 the review still holds it."""
+
+QueueRepair = Callable[[str], Awaitable[str | None]]
+"""Queue a prover task repairing an appeal's test with the prompt given, returning its id; none
+when no prover can repair it."""
+
+FindLens = Callable[[StoredProof], str | None]
+"""The lens that raised the finding a proof proves, when it's known."""
 
 
 @dataclass(frozen=True)
@@ -68,7 +91,9 @@ class AppealParts:
     read the proofs a task carries, ``carried_proofs``, or ``held_proofs`` where a failed read must
     raise, the coder's ``tree``, if any, the spec folder as configured, ``spec_folder``, how to
     ``deliver`` a message to the planner, ``post`` a notice and save what ``changed``, whether a
-    planner can answer, ``planner_ready``, and how to ``dismiss`` a finding."""
+    planner can answer, ``planner_ready``, how to ``dismiss`` a finding, ``queue_repair`` a prover
+    task repairing a test, whether a prover can, ``prover_ready``, and ``find_lens`` of a
+    proof."""
 
     tasks: Tasks
     store: SessionStore
@@ -81,6 +106,9 @@ class AppealParts:
     changed: Callable[[], Awaitable[None]]
     planner_ready: Callable[[], bool]
     dismiss: DismissFinding
+    queue_repair: QueueRepair
+    prover_ready: Callable[[], bool]
+    find_lens: FindLens
 
 
 @dataclass(frozen=True)
@@ -91,10 +119,15 @@ class _BaseSpec:
     listed: tuple[str, ...]
 
 
+type _CopyRead = tuple[Mapping[str, str | None], Sequence[StoredProof]]
+"""Orbit's copy of the spec folder for a task, its texts by path over the base's, and the proofs
+it carries."""
+
+
 class Appeals:
     """The session's appeals of spec tests: a coder's opened with :meth:`open`, the planner's
-    answers taken with :meth:`answer`, which calls :attr:`resume` with the appeal's id to start
-    the work lane again."""
+    answers taken with :meth:`answer` and the repairs a prover makes with :meth:`agree_repair`,
+    each answer calling :attr:`resume` with the appeal's id to start the work lane again."""
 
     def __init__(self, parts: AppealParts) -> None:
         self._parts = parts
@@ -124,8 +157,12 @@ class Appeals:
     def has_removal(self, task_id: str) -> bool:
         return has_removal(self._book.appeals, task_id)
 
-    def find_open(self, task_id: str) -> Appeal | None:
-        return find_open_appeal(self._book.appeals, task_id)
+    def find_pending(self, task_id: str) -> Appeal | None:
+        return find_pending_appeal(self._book.appeals, task_id)
+
+    def find_repair(self, task_id: str) -> Appeal | None:
+        """The appeal waiting for prover task ``task_id``'s repair."""
+        return find_repair(self._book.appeals, task_id)
 
     def find_waiting(self) -> Appeal | None:
         """The open appeal whose task waits, pending, for its answer."""
@@ -157,34 +194,58 @@ class Appeals:
 
     async def open(self, task_id: str, arguments: Mapping[str, Any]) -> Appeal | ArgumentsRefused:
         """Open the appeal task ``task_id``'s coder asks for with ``arguments``, saved and sent to
-        the planner; or why it's refused. Cancelled or failing before the planner is sent it, the
-        appeal is taken back out of the book, its number still used, the book saved again, shielded
-        from the cancellation, and the original error raised; a failing re-save is recorded on the
-        span."""
+        the planner, or for a ``repair`` given a prover task; or why it's refused. Cancelled or
+        failing before the planner is sent it or its repair is queued, the appeal is taken back out
+        of the book, its number still used, the book saved again, shielded from the cancellation,
+        and the original error raised; a failing re-save is recorded on the span. Once queued, a
+        repair is saved even when the call is cancelled."""
         if not self._parts.planner_ready():
             return ArgumentsRefused(NO_PLANNER)
+        read = await self._read_request(task_id, arguments)
+        if isinstance(read, ArgumentsRefused):
+            return read
+        request, base, copy = read
+        number = self._book.last + 1
+        appeal = open_appeal(request, task_id, number, self._find_lens(request, copy[1]))
+        self._book = AppealBook((*self._book.appeals, appeal), number)
+        try:
+            sent = await self._send(appeal, base, copy)
+        except BaseException:
+            await self._take_back(appeal)
+            raise
+        if sent is None:
+            await self._take_back(appeal)
+            return ArgumentsRefused(NO_PROVER)
+        return sent
+
+    async def _read_request(
+        self, task_id: str, arguments: Mapping[str, Any]
+    ) -> tuple[AppealRequest, _BaseSpec | None, _CopyRead] | ArgumentsRefused:
         proofs = await self._parts.carried_proofs(task_id)
         try:
             base = await self._read_base()
         except TreeFailed as error:
             return ArgumentsRefused(word_spec_unread(error))
-        carried = collect_carried_files(proofs)
         chain = self._find_chain(task_id)
-        copy = {**carried, **find_agreed_changes(self._book.appeals, chain)}
+        copy = {**collect_carried_files(proofs), **find_agreed_changes(self._book.appeals, chain)}
         paths = () if base is None else list_copy_paths(base.folder, base.listed, copy)
         request = read_appeal(arguments, paths, list_task_appeals(self._book.appeals, chain))
         if isinstance(request, ArgumentsRefused):
             return request
-        number = self._book.last + 1
-        appeal = open_appeal(request, task_id, number)
-        self._book = AppealBook((*self._book.appeals, appeal), number)
-        try:
-            await self._send(appeal, base, carried)
-        except BaseException:
-            self._book = replace(self._book, appeals=drop_appeal(self._book.appeals, appeal.id))
-            await self._save_taken_back(appeal)
-            raise
-        return appeal
+        if request.kind == "repair" and not self._parts.prover_ready():
+            return ArgumentsRefused(NO_PROVER)
+        return request, base, (copy, proofs)
+
+    def _find_lens(self, request: AppealRequest, proofs: Sequence[StoredProof]) -> str | None:
+        held = list_test_proofs(proofs, request.test)
+        return next((self._parts.find_lens(stored) for stored in held), None)
+
+    async def _take_back(self, appeal: Appeal) -> None:
+        kept = find_appeal(self._book.appeals, appeal.id)
+        if kept is not None and kept.state != "open":
+            return
+        self._book = replace(self._book, appeals=drop_appeal(self._book.appeals, appeal.id))
+        await self._save_taken_back(appeal)
 
     async def _save_taken_back(self, appeal: Appeal) -> None:
         try:
@@ -192,13 +253,35 @@ class Appeals:
         except Exception as error:
             current_span().error(word_takeback_unsaved(appeal, error), error)
 
-    async def _send(
-        self, appeal: Appeal, base: _BaseSpec | None, carried: Mapping[str, str]
-    ) -> None:
-        await self._parts.changed()
+    async def _send(self, appeal: Appeal, base: _BaseSpec | None, copy: _CopyRead) -> Appeal | None:
+        texts, proofs = copy
         assert base is not None
-        text = carried.get(appeal.test) or await _read_text(base, appeal.test)
+        if appeal.kind == "repair":
+            text = texts.get(appeal.test) or await _read_text(base, appeal.test)
+            return await shielded(asyncio.ensure_future(self._repair(appeal, text, proofs, None)))
+        await self._parts.changed()
+        text = texts.get(appeal.test) or await _read_text(base, appeal.test)
         self._parts.deliver(word_planner_appeal(appeal, text))
+        return appeal
+
+    async def _repair(
+        self,
+        appeal: Appeal,
+        text: str,
+        proofs: Sequence[StoredProof],
+        answer: AppealAnswer | None,
+    ) -> Appeal | None:
+        """Queue a prover task repairing ``appeal``'s test, as the planner's ``answer``, if any,
+        asks, and save ``appeal`` waiting for it; none, the book as it was, when no prover can."""
+        asked = appeal if answer is None else replace(appeal, verdict="change", note=answer.note)
+        files = list_repair_files(appeal.test, proofs)
+        repairer = await self._parts.queue_repair(word_repair_prompt(asked, text, files))
+        if repairer is None:
+            return None
+        repairing = start_repair(appeal, repairer, answer)
+        self._book = replace(self._book, appeals=replace_appeal(self._book.appeals, repairing))
+        await self._parts.changed()
+        return repairing
 
     async def _read_base(self) -> _BaseSpec | None:
         tree = self._parts.tree
@@ -224,6 +307,8 @@ class Appeals:
             return Reply(refusal, is_error=True)
         appeal = find_appeal(self._book.appeals, answer.appeal)
         assert appeal is not None
+        if answer.verdict == "change":
+            return await self._ask_change(appeal, answer)
         try:
             agreed = await self._agree(appeal, answer)
         except (ReadFailed, StoreFailed, TreeFailed) as error:
@@ -231,12 +316,86 @@ class Appeals:
             current_span().error(message, error)
             return Reply(message, is_error=True)
         answered = close_appeal(appeal, answer, agreed)
+        return await self._close(answered, word_answer_reply(answered))
+
+    async def _close(self, answered: Appeal, reply: str) -> Reply:
         self._book = replace(self._book, appeals=replace_appeal(self._book.appeals, answered))
         await self._parts.changed()
+        _count_answer(answered)
         if answered.verdict == "remove":
             self._parts.post(Notice(message=word_removed_notice(answered)))
+        if answered.verdict == "change":
+            self._parts.post(Notice(message=word_changed_notice(answered)))
         await self.resume(answered.id)
-        return Reply(word_answer_reply(answered))
+        return Reply(reply)
+
+    async def _ask_change(self, appeal: Appeal, answer: AppealAnswer) -> Reply:
+        proofs = await self._parts.carried_proofs(appeal.task)
+        try:
+            text = await self._read_copy_text(appeal, proofs)
+        except TreeFailed as error:
+            return Reply(word_spec_unread(error), is_error=True)
+        repair = self._repair(appeal, text, proofs, answer)
+        repairing = await shielded(asyncio.ensure_future(repair))
+        if repairing is None:
+            return Reply(NO_CHANGER, is_error=True)
+        return Reply(word_answer_reply(repairing))
+
+    async def _read_copy_text(self, appeal: Appeal, proofs: Sequence[StoredProof]) -> str:
+        copy = {
+            **collect_carried_files(proofs),
+            **find_agreed_changes(self._book.appeals, self._find_chain(appeal.task)),
+        }
+        base = await self._read_base()
+        assert base is not None
+        return copy.get(appeal.test) or await _read_text(base, appeal.test)
+
+    async def agree_repair(
+        self, task_id: str, appeal_id: str, agreed: AgreedChanges, note: str
+    ) -> Reply:
+        """Answer appeal ``appeal_id`` with the ``agreed`` change prover task ``task_id``'s repair
+        made, Orbit having confirmed it; refused when it no longer waits for that repair or its
+        task is gone."""
+        appeal = self.find_repair(task_id)
+        refusal = find_repair_refusal(appeal, appeal_id, self._parts.tasks.board.find)
+        if refusal is not None:
+            return Reply(refusal, is_error=True)
+        assert appeal is not None
+        answered = agree_repair(appeal, agreed, note)
+        return await self._close(answered, word_repair_reply(answered))
+
+    async def refer(self, task_id: str, referral: Referral) -> Reply:
+        """Pass the ``repair`` appeal prover task ``task_id`` repairs to the planner for
+        ``referral``'s reason, open again for its answer; refused for an appeal it doesn't repair
+        or a change the planner asked for."""
+        appeal = self.find_repair(task_id)
+        refusal = find_repair_refusal(appeal, referral.appeal, self._parts.tasks.board.find)
+        if refusal is not None:
+            return Reply(refusal, is_error=True)
+        assert appeal is not None
+        asked = refuse_referral(appeal)
+        if asked is not None:
+            return Reply(asked, is_error=True)
+        await self._reopen(appeal, referral.reason)
+        return Reply(word_referral_reply(appeal))
+
+    async def end_repair(self, task_id: str, ending: str) -> None:
+        """Pass the appeal prover task ``task_id`` still repairs, as it ended without an answer
+        for ``ending``'s reason, to the planner, open again for its answer."""
+        appeal = self.find_repair(task_id)
+        if appeal is not None:
+            await self._reopen(appeal, word_repair_unfinished(ending))
+
+    async def _reopen(self, appeal: Appeal, referral: str) -> None:
+        reopened = reopen_appeal(appeal)
+        self._book = replace(self._book, appeals=replace_appeal(self._book.appeals, reopened))
+        await self._parts.changed()
+        proofs = await self._parts.carried_proofs(appeal.task)
+        try:
+            text = await self._read_copy_text(appeal, proofs)
+        except TreeFailed as error:
+            text = word_test_unread(error)
+        self._parts.deliver(word_planner_appeal(reopened, text, referral))
 
     async def _agree(self, appeal: Appeal, answer: AppealAnswer) -> AgreedChanges:
         if answer.verdict != "remove":
@@ -255,6 +414,19 @@ class Appeals:
             await self._parts.store.set_proof_state(stored.id, "retired")
             if stored in unlanded:
                 await self._parts.dismiss(stored.proof.batch, stored.proof.finding, reason)
+
+
+def _count_answer(appeal: Appeal) -> None:
+    current_span().event(
+        SpanEventName.SPEC_APPEAL_ANSWERED,
+        {
+            "appeal": appeal.id,
+            AttributeKey.APPEAL_KIND: appeal.kind,
+            AttributeKey.APPEAL_VERDICT: appeal.verdict or "",
+            AttributeKey.APPEAL_ANSWERER: appeal.answered_by or "",
+            AttributeKey.APPEAL_LENS: appeal.lens or "",
+        },
+    )
 
 
 async def _read_text(base: _BaseSpec, test: str) -> str:

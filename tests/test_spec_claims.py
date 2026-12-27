@@ -263,6 +263,21 @@ async def test_a_spec_file_an_appeal_removed_changed_in_the_work_is_refused(spec
     assert found == (SPEC_FOLDER_STEP, word_spec_refusal(SPEC_TEST))
 
 
+async def test_a_spec_file_an_appeal_changed_holding_its_agreed_text_goes_on(
+    specced: Path,
+) -> None:
+    run = Run(specced, Steps(True))
+    before = await write_workspace_tree(specced)
+    changed = "def test_x():\n    assert parse('') == 3\n"
+    (specced / SPEC_TEST).write_text(changed)
+
+    assert await run.check(before, Claim(agreed={SPEC_TEST: changed})) is None
+    assert await run.check(before, Claim(agreed={SPEC_TEST: "other"})) == (
+        SPEC_FOLDER_STEP,
+        word_spec_refusal(SPEC_TEST),
+    )
+
+
 async def test_a_coders_claim_carries_the_changes_its_tasks_appeals_agreed(specced: Path) -> None:
     run = Run(specced, Steps(True))
     replies: list[str] = []

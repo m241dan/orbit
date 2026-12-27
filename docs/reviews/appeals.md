@@ -1,10 +1,11 @@
 ---
 type: concept
 title: Appeals
-description: How a coder appeals a spec test it may never edit with appeal_spec, how its run waits for the planner, how the planner answers with answer_appeal, keeping the test or removing it, and how an appeal is saved and survives a restart.
+description: How a coder appeals a spec test it may never edit with appeal_spec, as behaviour for the planner or repair for a prover, how its run waits, how the planner answers with answer_appeal, keeping, changing or removing the test, how a prover's repair is confirmed and agreed, how appeals are counted, and how an appeal is saved and survives a restart.
 covers:
   - src/orbit/agent/domain/appeals.py
   - src/orbit/agent/application/appeals.py
+  - src/orbit/agent/application/appeal_repairs.py
 ---
 
 # Appeals
@@ -12,12 +13,14 @@ covers:
 A coder never edits a file of the spec folder: the claim and the landing refuse it (see
 [Finding proofs](proofs.md#verifying-a-claim)). When a spec test stands in its task's way, because
 the task means to change what the test expects, or the test contradicts the task, the plan or the
-docs, the coder appeals it with `appeal_spec`, and the planner answers with `answer_appeal`.
+docs, the coder appeals it with `appeal_spec` as `behaviour`, and the planner answers with
+`answer_appeal`. When the test means the right thing but can't run or fails a check, or a rule
+flags correct code, the coder appeals it as `repair`, and a prover repairs it.
 
 ## Appealing
 
 `appeal_spec(test, kind, reason)` takes the test's path from the repository's root, the kind,
-which is only `behaviour` for now, and the reason. The desk offers it only to a coder whose task
+`behaviour` or `repair`, and the reason. The desk offers it only to a coder whose task
 carries proofs or whose project's base has the spec folder (`Appeals.is_offered`, asked as the
 agent launches); every other agent is launched without it, and a call is refused with `This task
 carries no proofs and the project has no spec folder, so there's no spec test to appeal.`. A base
@@ -27,7 +30,10 @@ Orbit refuses an appeal (`read_appeal`, in `orbit.agent.domain.appeals`):
 
 - when the planner role is disabled or missing: `No planner can answer an appeal; make the test
   pass or give up.`;
-- with an empty reason, or a kind other than `behaviour`;
+- with an empty reason, or a kind other than `behaviour` or `repair`;
+- of kind `repair` when no prover can repair it, as the `prover` role is disabled or missing, or
+  the workspace has no review lane or no checkouts to confirm a repair in: `No prover can repair a
+  spec test; appeal it as behaviour if it's wrong for this task, or make it pass or give up.`;
 - of a path that isn't a file of the task's Orbit copy of the spec folder: the base's files under
   the folder and the carried proofs' files, less those an earlier appeal deleted
   (`list_copy_paths`);
@@ -43,24 +49,36 @@ session saved with the appeal open, such as when the call is cancelled while Orb
 doesn't bring it back after a restart; a re-save that fails is recorded on the span
 (`word_takeback_unsaved`), and the call still ends with its own cancellation or error.
 
-An accepted appeal is numbered from the session's high-water mark (`A1`, `A2`, …), saved with the
-session, and ends the coder's run as `needs_habitat` does: its changes are kept, and the task goes
-back to pending with the reason `Waiting for the planner's answer to appeal <id>.`. While it
-waits, the work lane's run ends at it and the user's run is refused, as for the habitat (see
-[Pauses](../tasks/pauses.md#waiting-for-an-appeal)). The planner is sent one message of its own
-(`word_planner_appeal`) naming the appeal, the task, the test, its text in Orbit's copy and the
-reason, and asking for `answer_appeal`.
+An accepted appeal is numbered from the session's high-water mark (`A1`, `A2`, …), keeps the lens
+that raised the finding whose proof holds the test, when the review still holds it
+(`ReviewLane.find_lens`), saved with the session, and ends the coder's run as `needs_habitat`
+does: its changes are kept, and the task goes back to pending with the reason `Waiting for the
+planner's answer to appeal <id>.`, or for a `repair` appeal `Waiting for a prover's repair of the
+test appeal <id> names.`. While it waits, for an answer or a repair, the work lane's run ends at it
+and the user's run is refused, as for the habitat (see
+[Pauses](../tasks/pauses.md#waiting-for-an-appeal)). For a `behaviour` appeal the planner is sent
+one message of its own (`word_planner_appeal`) naming the appeal, the task, the test, its text in
+Orbit's copy and the reason, and asking for `answer_appeal`. A `repair` appeal goes straight to a
+prover instead: Orbit queues a repair task (see [Repairs](#repairs)) and the appeal is
+`repairing`, waiting on it, the planner told nothing. Once its repair task is queued, a cancelled
+call still leaves the appeal waiting on it.
 
 ## Answering
 
 `answer_appeal(appeal, verdict, note)` is the planner's. It refuses an unknown appeal, one already
-answered, an empty note and a verdict other than `keep` or `remove`; answers are taken one at a
-time. It also refuses an appeal whose task is no longer on the board (`find_answer_refusal`) with
+answered, one a prover is repairing (`Appeal <id> waits for a prover's repair.`), an empty note and
+a verdict other than `keep`, `change` or `remove`; answers are taken one at a time. It also refuses an appeal whose task is no longer on the board (`find_answer_refusal`) with
 `Task <task> was removed, so appeal <id> has nothing left to answer and <test> stands.`: the
 appeal stays open, and nothing is retired, dismissed or posted.
 
 - `keep`: the test stands. A new agent carries on the task on its kept work, its brief ending
   `Appeal <id> of <test> was answered keep by the planner: <note>. Your code must meet the test.`
+- `change`: the test means the right thing but should be written another way. Orbit queues a
+  repair task with the planner's note (see [Repairs](#repairs)), and the appeal is `repairing`,
+  its verdict `change` and the note kept; the reply is `Appeal <id> goes to a prover to change
+  <test> as your note says; task <task> carries on once Orbit confirms the change.` The task
+  carries on only once the change is agreed. With no prover to repair it, the answer is refused
+  with `No prover can change the test; answer keep or remove.`, the appeal left open.
 - `remove`: the test is retired. Every proof the task carries holding the test is set `retired`
   in the store, so no task carries it any more, and the finding of each not yet landed is
   dismissed in its review with `Removed on appeal <id>: <note>`. A test the base's folder holds is
@@ -83,22 +101,59 @@ work lane again, the appealing task first: the task of the latest answered appea
 (`find_rerun_task`), while the appeal a run waits on is the open one whose task is pending
 (`find_waiting_appeal`).
 
+## Repairs
+
+A repair task is a `prover` task of origin `appeal`, queued first on the board, run in the review
+lane but booked into no review, in a writable copy at a commit holding the coder's work so far,
+which Orbit commits to `refs/orbit/appeals/<id>` without touching the coder's tree (see
+[Repairing an appeal](provers.md#repairing-an-appeal)). The appeal keeps the task's id as its
+`repairer`. The prover edits only the appealed test and hands it in with `repair_proof`, and Orbit
+confirms the new version before it's agreed: a proof not yet landed must still fail on an
+assertion three times at its reviewed commit, a test already in the folder must pass or fail on an
+assertion on the coder's work, never fail before a test body runs, and a rule must still flag its
+flag example and accept its accept example; a refusal is answered with why, as `attach_proof`'s
+are.
+
+Confirmed, the edited files' texts are the appeal's agreed change, and it's `answered`, its verdict
+`change` (`agree_repair`): answered by the planner, with its note, for its `change`, and by the
+prover, with the prover's note, for a `repair` appeal. A `Notice` says `<test> was changed on
+appeal <id>, agreed by the <planner|prover>: <note>.`, and a new agent carries on the coder's task,
+its brief ending `Appeal <id> of <test> was answered change by the <planner|prover>: <note>. The
+test is changed in your spec folder; your code must meet the new version, and Orbit commits the
+change with your work.`
+
+On a `repair` appeal whose fix would change what the test means, the prover calls `refer_appeal`
+instead: the appeal is open again, its repairer cleared, and the planner is sent the appeal's
+message with `A prover passed it to you: <reason>`, once, to answer it as any other. A repair task
+that ends without an answer, or is taken off the board, does the same, the reason saying `The
+prover's repair ended without an answer: <reason>.`, and an appeal the planner answered `change`
+loses its verdict and note, open for a new answer.
+
 ## Agreed changes
 
 An answered appeal keeps `agreed`, the change to the spec folder it agreed: each path's new text,
 or `None` for a deletion. The agreed changes of a task's appeals, and of the tasks its chain fixes
 (`Appeals.collect_agreed`), go into Orbit's copy as `build_spec_copy`'s last layer, so the mount
-leaves a deleted test out, the claim allows its deletion or its base text, the landing allows its
-deletion, and the work lane deletes it from the worktree just before the task's commit, so it
-lands with the coder's work (see [Finding proofs](proofs.md#landing-with-the-fix)).
+leaves a deleted test out and holds a changed one's new text, the claim allows a deletion or the
+base's text, or a changed test's new text, the landing allows them, the proofs run at verification
+run the new text, and the work lane writes them into the worktree just before the task's commit,
+so they land with the coder's work (see [Finding proofs](proofs.md#landing-with-the-fix)).
 
 ## Saved with the session
 
-The session record keeps the appeals, oldest first, and `last_appeal`, the number of the last one
-handed out (format 50; see
+The session record keeps the appeals, oldest first, each with its repairer and lens, and
+`last_appeal`, the number of the last one handed out (format 51; see
 [What a session holds](../sessions/what-a-session-holds.md#format-versions)). After a restart, an
-open appeal still holds its task waiting and is still answerable; the planner's message isn't sent
-again. Removing the task waiting on its appeal starts the run again, with the notice `Starting the
-run again: the task waiting for the planner's answer to its appeal was removed.`; the appeal
-stays open in the session, and the planner's answer to it is refused (see
-[Answering](#answering)).
+open appeal still holds its task waiting and is still answerable, and a repairing one still waits
+on its repair task, which runs again; the planner's message isn't sent again. Removing the task
+waiting on its appeal starts the run again, with the notice `Starting the run again: the task
+waiting on its appeal was removed.`; the appeal stays in the session, and the planner's answer to
+it, or a prover's repair of it, is refused (see [Answering](#answering)).
+
+## Counted on spans
+
+Each appeal is counted on its coder's task span, as the `orbit.task.spec_appealed` event, with its
+kind and lens (see [Task spans](../telemetry/task-spans.md)), and each answer on the span current
+as it's answered, as the `orbit.task.spec_appeal_answered` event, with the appeal's kind, verdict,
+who answered it and lens (see [Review spans](../telemetry/review-spans.md)), so appeals and their
+answers can be counted by lens and verdict. A `change` is counted once its repair is agreed.

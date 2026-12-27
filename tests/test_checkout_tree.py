@@ -1,6 +1,7 @@
 import errno
 import os
 import subprocess
+import tempfile
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -1266,3 +1267,36 @@ async def test_ignore_adds_each_path_once_after_the_lines_already_there(
     await tree.ignore(["build/"])
 
     assert exclude.read_text() == f"*.log\n{IGNORE_HEADER}\nbuild/\n"
+
+
+async def test_saved_work_holds_the_changes_under_its_ref_in_the_repository_and_mirror(
+    repo: Path, state: Path
+) -> None:
+    tree = checkout_tree(repo, state)
+    path = Path(await tree.prepare(keep=False))
+    (path / "a.txt").write_text("changed\n")
+    (path / "new.txt").write_text("new\n")
+    status = git(path, "status", "--porcelain")
+
+    commit = await tree.save_work("refs/orbit/appeals/A1")
+
+    assert git(repo, "rev-parse", "refs/orbit/appeals/A1") == commit
+    assert git(state / "mirrors" / "ws1.git", "rev-parse", "refs/orbit/appeals/A1") == commit
+    assert git(repo, "show", f"{commit}:a.txt") == "changed"
+    assert git(repo, "show", f"{commit}:new.txt") == "new"
+    assert git(repo, "rev-parse", f"{commit}^") == git(path, "rev-parse", "HEAD")
+    assert git(path, "status", "--porcelain") == status
+    checkouts = GitCheckouts(state, lambda _: GitMirror(state, "ws1", str(repo)))
+    made = await checkouts.make("ws1", commit, "copy-1")
+    assert (Path(made) / "new.txt").read_text() == "new\n"
+
+
+async def test_work_with_no_room_for_its_index_isnt_saved_and_says_why(
+    repo: Path, state: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tree = checkout_tree(repo, state)
+    await tree.prepare(keep=False)
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "gone"))
+
+    with pytest.raises(TreeFailed, match="Couldn't make an index to commit"):
+        await tree.save_work("refs/orbit/appeals/A1")

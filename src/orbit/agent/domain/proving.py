@@ -741,6 +741,33 @@ def _check_status(status: int, runner: str | None) -> str | None:
     return f"The test exited with status {status}, not {runner}'s status for failing tests."
 
 
+def check_test_ran(command: Sequence[str], outcome: StepOutcome) -> ProofVerdict:
+    """Confirmed when ``outcome``, a test's run on a coder's work, passed or failed on an
+    assertion, as :func:`check_test_runs` judges a failure; refused when no test body ran, its
+    status isn't its runner's for failing tests, or it was killed or couldn't start."""
+    match outcome:
+        case StepPassed(output=output):
+            return ProofConfirmed(output)
+        case StepFailed(exit_status=int() as status, output=output):
+            return _judge_failed_run(command, status, output)
+        case StepKilled():
+            return ProofRefused("The test was killed.")
+        case _:
+            return ProofRefused(f"The test couldn't start:\n\n{trim_output(outcome.output)}")
+
+
+def _judge_failed_run(command: Sequence[str], status: int, output: str) -> ProofVerdict:
+    refusal = _find_nothing_ran(output) or _check_status(status, find_test_runner(command))
+    return ProofConfirmed(output) if refusal is None else ProofRefused(refusal)
+
+
+def check_rule_examples(flag: StepOutcome, accept: StepOutcome) -> ProofVerdict:
+    """Confirmed only when the rule's run on its ``flag`` example failed and its run on its
+    ``accept`` example passed."""
+    refusal = _refuse_flag_run(flag) or _refuse_accept_run(accept)
+    return ProofConfirmed(accept.output) if refusal is None else ProofRefused(refusal)
+
+
 def check_rule_runs(
     place: str, root: str, project: StepOutcome, flag: StepOutcome, accept: StepOutcome
 ) -> ProofVerdict:

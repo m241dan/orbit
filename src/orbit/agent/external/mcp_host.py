@@ -64,7 +64,9 @@ from orbit.agent.domain.tools import (
     READ_REPORT,
     READ_SKILL,
     READ_TASK,
+    REFER_APPEAL,
     REMOVE_DRAFT,
+    REPAIR_PROOF,
     REPORT_FINDING,
     REPORT_PROGRESS,
     REQUEST_CONTRACT_CHANGE,
@@ -192,17 +194,36 @@ REQUEST_CONTRACT_CHANGE_DESCRIPTION = (
 APPEAL_SPEC_DESCRIPTION = (
     "Appeal a spec test that stands in your task's way, which you may never edit yourself: test,"
     ' its path from the repository\'s root; kind, "behaviour", when your task means to change'
-    " what the test expects, or the test contradicts the task, the plan or the docs; and reason,"
-    " why. Each test can be appealed once per kind. It ends your task: orbit pauses the run until"
-    " the planner answers, keeping the test or removing it, then a new agent carries on the task"
-    " with your changes kept and the answer in its brief."
+    " what the test expects, or the test contradicts the task, the plan or the docs, which goes"
+    ' to the planner, or "repair", when the test means the right thing but can\'t run or fails a'
+    " check, or a rule flags correct code, which goes to a prover to repair; and reason, why. Each"
+    " test can be appealed once per kind. It ends your task: orbit pauses the run until the"
+    " appeal is answered, then a new agent carries on the task with your changes kept and the"
+    " answer in its brief."
 )
 
 ANSWER_APPEAL_DESCRIPTION = (
     'Answer a coder\'s appeal of a spec test, by its id, such as A1: verdict, "keep" when the'
-    ' test is right, so the code must meet it, or "remove" when it asserts behaviour the plan'
-    " doesn't want, which retires it and deletes it from the spec folder with the task's work;"
-    " and note, why, which the task's next agent and the owner are told."
+    ' test is right, so the code must meet it, "change" when it means the right thing but should'
+    ' be written another way, which a prover then does as your note says, or "remove" when it'
+    " asserts behaviour the plan doesn't want, which retires it and deletes it from the spec"
+    " folder with the task's work; and note, why, which the task's next agent and the owner are"
+    " told."
+)
+
+REPAIR_PROOF_DESCRIPTION = (
+    "Hand in your repair of an appealed spec test: appeal, its id, such as A1; files, the files"
+    " you edited in your copy, by their paths from the repository's root, only the appealed"
+    " test's; and note, what you changed and why. Orbit reads them from your copy and confirms"
+    " the new version: a proof not yet landed must still fail three times at its reviewed"
+    " commit, a test already in the spec folder must pass or fail on an assertion on the coder's"
+    " work, and a rule must still flag its flag example and accept its accept example. Your task"
+    " is done once it's confirmed."
+)
+
+REFER_APPEAL_DESCRIPTION = (
+    "Pass an appeal you were asked to repair to the planner, when the repair would change what"
+    " the test means: appeal, its id, such as A1, and reason, why. It ends your task."
 )
 
 CHECK_PEER_DESCRIPTION = (
@@ -386,15 +407,23 @@ def _add_peer_tools(server: MCPServer, call: ToolCall) -> None:
 def _add_appeal_tools(server: MCPServer, call: ToolCall) -> None:
     @server.tool(name=APPEAL_SPEC, structured_output=False, description=APPEAL_SPEC_DESCRIPTION)
     async def ask_for_appeal(
-        test: str, kind: Literal["behaviour"], reason: str, ctx: Context
+        test: str, kind: Literal["behaviour", "repair"], reason: str, ctx: Context
     ) -> str:
         return await call(ctx, APPEAL_SPEC, {"test": test, "kind": kind, "reason": reason})
 
     @server.tool(name=ANSWER_APPEAL, structured_output=False, description=ANSWER_APPEAL_DESCRIPTION)
     async def answer_appeal(
-        appeal: str, verdict: Literal["keep", "remove"], note: str, ctx: Context
+        appeal: str, verdict: Literal["keep", "change", "remove"], note: str, ctx: Context
     ) -> str:
         return await call(ctx, ANSWER_APPEAL, {"appeal": appeal, "verdict": verdict, "note": note})
+
+    @server.tool(name=REPAIR_PROOF, structured_output=False, description=REPAIR_PROOF_DESCRIPTION)
+    async def repair_proof(appeal: str, files: list[str], note: str, ctx: Context) -> str:
+        return await call(ctx, REPAIR_PROOF, {"appeal": appeal, "files": files, "note": note})
+
+    @server.tool(name=REFER_APPEAL, structured_output=False, description=REFER_APPEAL_DESCRIPTION)
+    async def refer_appeal(appeal: str, reason: str, ctx: Context) -> str:
+        return await call(ctx, REFER_APPEAL, {"appeal": appeal, "reason": reason})
 
 
 def _add_habitat_tools(server: MCPServer, call: ToolCall) -> None:

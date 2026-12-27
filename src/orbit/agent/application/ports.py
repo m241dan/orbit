@@ -962,6 +962,12 @@ class CoderTree(Protocol):
         copies' folder; returns its path."""
         ...
 
+    async def save_work(self, ref: str) -> str:
+        """Commit the tree's ``HEAD`` with every change in it, untracked files included, and keep
+        the commit under ``ref`` in the repository and in the mirror checkouts are made from,
+        leaving the tree, its index and its branch as they were; returns the commit."""
+        ...
+
     async def drop_copy(self, path: str) -> None: ...
 
     async def copies(self) -> list[str]:

@@ -1,0 +1,224 @@
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import assert_never
+
+from orbit.agent.application.agent_run import AgentRun
+from orbit.agent.application.appeals import Appeals
+from orbit.agent.application.carried_proofs import list_copy_session_proofs
+from orbit.agent.application.desk import AgentDesk
+from orbit.agent.application.outcomes import Outcome
+from orbit.agent.application.ports import CoderTree, Reply, TreeFailed
+from orbit.agent.application.proof_runs import ProofRuns, name_repair_checkout
+from orbit.agent.application.role_workspace import enter_review_place
+from orbit.agent.application.spec_change import read_base_spec_copy, read_spec_folder
+from orbit.agent.application.tasks import Tasks
+from orbit.agent.domain.appeals import (
+    NOTHING_TO_REPAIR,
+    Appeal,
+    find_repair_refusal,
+    name_work_ref,
+)
+from orbit.agent.domain.proofs import StoredProof, find_marker_path
+from orbit.agent.domain.proving import (
+    TEST_RUNS,
+    ProofRefused,
+    ProofVerdict,
+    check_rule_examples,
+    check_test_ran,
+    check_test_runs,
+    find_rule_examples,
+)
+from orbit.agent.domain.repairs import (
+    RepairRequest,
+    RepairSubject,
+    check_repair_files,
+    check_repair_texts,
+    choose_repair_subject,
+    word_repair_unread,
+)
+from orbit.agent.domain.roles import Workspace
+from orbit.agent.domain.spec_folder import collect_carried_files, find_spec_commands
+from orbit.agent.domain.tools import choose_prover_job
+from orbit.agent.domain.trees import NotTaken
+from orbit.protocol import PROVER, extract_title
+
+
+@dataclass(frozen=True)
+class RepairSite:
+    """What repairs work with: the session's ``appeals`` and ``tasks``, the ``desk`` its agents
+    run through, the coder's ``tree``, the ``runs`` confirming a repair and the spec folder as
+    configured, ``spec_folder``."""
+
+    appeals: Appeals
+    tasks: Tasks
+    desk: AgentDesk
+    tree: CoderTree
+    runs: ProofRuns
+    spec_folder: str | None
+
+
+@dataclass(frozen=True)
+class _Copy:
+    """Orbit's copy of the spec ``folder`` for an appealing task: the carried ``proofs``, their
+    files and the agreed changes over them, ``texts``, and the command running each subfolder,
+    ``commands``."""
+
+    folder: str
+    proofs: tuple[StoredProof, ...]
+    texts: Mapping[str, str | None]
+    commands: Mapping[str, tuple[str, ...]]
+
+
+class AppealRepairs:
+    """Runs the prover tasks repairing appealed tests, each in a writable copy at a commit holding
+    the appealing coder's work so far, and confirms the repairs they hand in, running each in a
+    fresh checkout, never in the prover's copy."""
+
+    def __init__(self, site: RepairSite) -> None:
+        self._site = site
+        self._work_by_task: dict[str, str] = {}
+
+    def is_repair(self, task_id: str) -> bool:
+        return choose_prover_job(self._site.tasks.board.find(task_id)) == "repair"
+
+    async def run(self, task_id: str) -> Outcome:
+        """How repair task ``task_id``'s run through a new agent ended; anything unexpected,
+        such as git failing to keep the coder's work, escapes."""
+        appeal = self._site.appeals.find_repair(task_id)
+        if appeal is None:
+            return Outcome("completed", reason=NOTHING_TO_REPAIR)
+        commit = await self._site.tree.save_work(name_work_ref(appeal.id))
+        self._work_by_task[task_id] = commit
+        try:
+            return await self._run_at(task_id, appeal, commit)
+        finally:
+            self._work_by_task.pop(task_id, None)
+
+    async def _run_at(self, task_id: str, appeal: Appeal, commit: str) -> Outcome:
+        desk = self._site.desk
+        role = desk.agents.roles.get(PROVER)
+        workspace: Workspace = "copy" if role is None else role.workspace
+        async with enter_review_place(desk, workspace, commit) as place:
+            await self._put_copy(place.root, appeal, commit)
+            agent_run = AgentRun(task_id, self._site.tasks, None, desk)
+            return await agent_run.run(NotTaken(), place.root, place=place)
+
+    async def _put_copy(self, root: str, appeal: Appeal, commit: str) -> None:
+        site = self._site
+        mounts = site.desk.agents.mounts
+        proofs = await site.desk.carried_proofs(appeal.task)
+        session = await list_copy_session_proofs(site.desk.session_proofs, proofs)
+        agreed = site.appeals.collect_agreed((appeal.task,))
+        carried = (proofs, session, agreed)
+        copy = await read_base_spec_copy(site.tree, site.spec_folder, commit, carried)
+        if mounts is not None and copy.files:
+            await mounts.put_spec_files(root, copy.folder, copy.files)
+
+    async def end(self, task_id: str) -> None:
+        """Pass the appeal repair task ``task_id`` still repairs, as it ended without an answer,
+        to the planner."""
+        state = self._site.tasks.board.find(task_id)
+        ending = (
+            "The task was removed."
+            if state is None
+            else _find_reason(state.reason_detail, state.reason)
+        )
+        await self._site.appeals.end_repair(task_id, ending)
+
+    async def repair(self, task_id: str, request: RepairRequest, copy_root: str) -> Reply:
+        """Confirm repair task ``task_id``'s repair, its files read from its copy at
+        ``copy_root``, and answer its appeal with it; refused unless it repairs that appeal, the
+        files are the appealed test's, and the new version passes Orbit's runs."""
+        found = self._find_repairing(task_id, request.appeal)
+        if isinstance(found, str):
+            return Reply(found, is_error=True)
+        appeal, commit = found
+        try:
+            judged = await self._judge(task_id, appeal, request, (commit, copy_root))
+        except TreeFailed as error:
+            return Reply(word_repair_unread(error), is_error=True)
+        if isinstance(judged, ProofRefused):
+            return Reply(judged.reason, is_error=True)
+        return await self._site.appeals.agree_repair(task_id, request.appeal, judged, request.note)
+
+    def _find_repairing(self, task_id: str, appeal_id: str) -> tuple[Appeal, str] | str:
+        """The appeal ``appeal_id`` repair task ``task_id`` repairs and the commit of the work its
+        copy holds; or why its answer is refused."""
+        appeal = self._site.appeals.find_repair(task_id)
+        refusal = find_repair_refusal(appeal, appeal_id, self._site.tasks.board.find)
+        if refusal is not None or appeal is None:
+            return refusal or NOTHING_TO_REPAIR
+        commit = self._work_by_task.get(task_id)
+        return NOTHING_TO_REPAIR if commit is None else (appeal, commit)
+
+    async def _judge(
+        self, task_id: str, appeal: Appeal, request: RepairRequest, where: tuple[str, str]
+    ) -> dict[str, str] | ProofRefused:
+        commit, copy_root = where
+        copy = await self._read_copy(appeal)
+        subject = choose_repair_subject(
+            appeal.test, copy.folder, copy.proofs, (copy.texts, copy.commands)
+        )
+        if isinstance(subject, str):
+            return ProofRefused(subject)
+        stray = check_repair_files(request.files, subject)
+        if stray is not None:
+            return ProofRefused(stray)
+        changed = await self._site.runs.read_copy(copy_root, commit, request.files)
+        if isinstance(changed, ProofRefused):
+            return changed
+        texts = check_repair_texts(request.files, changed)
+        if isinstance(texts, str):
+            return ProofRefused(texts)
+        verdict = await self._confirm(task_id, subject, texts, commit)
+        return verdict if isinstance(verdict, ProofRefused) else texts
+
+    async def _read_copy(self, appeal: Appeal) -> _Copy:
+        site = self._site
+        proofs = await site.desk.carried_proofs(appeal.task)
+        base = await site.tree.base_commit()
+        folder = (await read_spec_folder(site.tree, site.spec_folder, base)).folder
+        marker = find_marker_path(folder)
+        base_marker = (await site.tree.read_blobs(base, [marker])).get(marker)
+        session = await list_copy_session_proofs(site.desk.session_proofs, proofs)
+        commands = find_spec_commands(base_marker, (*session, *proofs))
+        agreed = site.appeals.collect_agreed((appeal.task,))
+        texts = {**collect_carried_files(proofs), **agreed}
+        return _Copy(folder, proofs, texts, commands)
+
+    async def _confirm(
+        self, task_id: str, subject: RepairSubject, texts: Mapping[str, str], commit: str
+    ) -> ProofVerdict:
+        runs = self._site.runs
+        name = name_repair_checkout(task_id)
+        files = {**subject.texts, **texts}
+        match subject.kind:
+            case "rule":
+                at = subject.commit or commit
+                examples = find_rule_examples(subject.files)
+                rule = await runs.run_rule(name, at, files, (subject.command, None), examples)
+                if isinstance(rule, ProofRefused):
+                    return rule
+                return check_rule_examples(rule.flag, rule.accept)
+            case "test":
+                return await self._confirm_test(name, subject, files, commit)
+            case unexpected:
+                assert_never(unexpected)
+
+    async def _confirm_test(
+        self, name: str, subject: RepairSubject, files: Mapping[str, str], commit: str
+    ) -> ProofVerdict:
+        runs = self._site.runs
+        if subject.commit is not None:
+            ran = await runs.run_test(name, subject.commit, files, subject.command)
+            if isinstance(ran, ProofRefused):
+                return ran
+            return check_test_runs(subject.command, ran.outcomes[:TEST_RUNS], subject.commit)
+        once = await runs.run_once(name, commit, files, subject.command)
+        if isinstance(once, ProofRefused):
+            return once
+        return check_test_ran(subject.command, once.outcomes[0])
+
+
+def _find_reason(detail: str, reason: str) -> str:
+    return extract_title(detail) or reason

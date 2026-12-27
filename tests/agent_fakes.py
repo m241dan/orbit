@@ -1327,6 +1327,7 @@ class FakeTree:
         self.restored_aside: list[tuple[str, str]] = []
         self.restores: list[Restore] = []
         self.caught_up: str | None = None
+        self.saved_work: list[str] = []
 
     async def prepare(self, keep: bool) -> str:
         self.prepared.append(keep)
@@ -1467,6 +1468,12 @@ class FakeTree:
     async def drop_copy(self, path: str) -> None:
         self._fail("drop_copy")
         self.copies_dropped.append(path)
+
+    async def save_work(self, ref: str) -> str:
+        self._fail("save_work")
+        head = await self.head()
+        self.saved_work.append(ref)
+        return f"{head}+kept{len(self.saved_work)}"
 
     async def copies(self) -> list[str]:
         self._fail("copies")
@@ -1702,6 +1709,14 @@ def waits_for() -> HabitatWaits:
     return HabitatWaits(WaitParts(ignore_change, ignore_change, ignore_awaited, ignore_awaited))
 
 
+async def queue_no_repair(prompt: str) -> str | None:
+    return None
+
+
+def find_no_lens(stored: StoredProof) -> str | None:
+    return None
+
+
 def appeals_for(desk: AgentDesk, tasks: Tasks) -> Appeals:
     """The appeals of a work lane a test builds itself: none open, and none a planner answers."""
     parts = AppealParts(
@@ -1716,6 +1731,9 @@ def appeals_for(desk: AgentDesk, tasks: Tasks) -> Appeals:
         ignore_awaited,
         lambda: False,
         ignore_awaited,
+        queue_no_repair,
+        lambda: False,
+        find_no_lens,
     )
     return Appeals(parts)
 

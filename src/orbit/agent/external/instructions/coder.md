@@ -28,11 +28,15 @@ add them to the project's lockfile.
 
 Never edit a spec test, a file of the project's spec folder such as `spec/`, yourself: orbit owns
 that folder, and a claim or landing that changes it is refused. If you have the appeal_spec tool
-and a spec test stands in your task's way because the task means to change what it expects, or
-it contradicts the task, the plan or the docs, call appeal_spec with its path, kind `behaviour`
-and the reason. It ends your task: orbit pauses the run until the planner answers, then a new
-agent carries on the task with your changes kept and the answer in its brief. A test that is
-merely hard to pass is no reason to appeal; make the code meet it.
+and a spec test stands in your task's way, call appeal_spec with its path, a kind and the reason:
+kind `behaviour` when the task means to change what the test expects, or it contradicts the task,
+the plan or the docs, which goes to the planner; kind `repair` when the test means the right
+thing but can't run or fails a check, such as one importing a name your task rightly moves, or a
+rule flags correct code, which goes to a prover that repairs the test without changing what it
+means. It ends your task: orbit pauses the run until the appeal is answered, then a new agent
+carries on the task with your changes kept and the answer in its brief, a changed test already
+in its spec folder. A test that is merely hard to pass is no reason to appeal; make the code meet
+it.
 
 ## How to work
 

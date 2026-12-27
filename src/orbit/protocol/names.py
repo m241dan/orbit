@@ -109,6 +109,7 @@ PLANNER_ORIGIN = "planner"
 REVIEW_ORIGIN = "review"
 HABITAT_ORIGIN = "habitat"
 PAIRED_ORIGIN = "paired"
+APPEAL_ORIGIN = "appeal"
 
 
 FindingOutcome = str

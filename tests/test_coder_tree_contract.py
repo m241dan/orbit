@@ -240,3 +240,15 @@ async def test_the_commits_beyond_the_base_carry_their_whole_messages(holder: Ho
         await holder.commit(each)
     commits = await tree.list_commits(await tree.base_commit(), await tree.head())
     assert await tree.messages([commit.id for commit in commits]) == list(MESSAGES)
+
+
+async def test_saving_the_work_gives_a_commit_past_the_head_and_leaves_the_changes(
+    holder: Holder,
+) -> None:
+    tree = holder.tree
+    await holder.change()
+
+    saved = await tree.save_work("refs/orbit/appeals/A1")
+
+    assert saved != await tree.head()
+    assert await tree.has_changes()

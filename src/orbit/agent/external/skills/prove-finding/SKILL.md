@@ -1,6 +1,6 @@
 ---
 name: prove-finding
-description: Proving one review finding — a lint rule from a linter the project already has when one can catch the bug, else a test that fails on an assertion at the reviewed commit, the files of each in the spec folder, a command orbit runs at that commit, the folder command orbit asks for when nothing runs the subfolder yet, a test's hidden variant, and what orbit checks before it confirms the proof with attach_proof. Use when reproducing a finding as a prover.
+description: Proving one review finding — a lint rule from a linter the project already has when one can catch the bug, else a test that fails on an assertion at the reviewed commit, the files of each in the spec folder, a command orbit runs at that commit, the folder command orbit asks for when nothing runs the subfolder yet, a test's hidden variant, and what orbit checks before it confirms the proof with attach_proof, or a repair of an appealed test with repair_proof. Use when reproducing a finding or repairing an appealed test as a prover.
 ---
 
 # Proving a finding
@@ -103,3 +103,20 @@ Orbit refuses a proof, saying why, and you may fix it and attach it again, when:
 
 Your task is done once orbit confirms a proof. If you can't reproduce the finding, call
 `cannot_prove` with its id and the reason.
+
+## Repairing an appealed test
+
+A task an appeal queued asks you to repair one spec test, in a copy holding the appealing coder's
+work. Edit only that test, or a rule's own files in `lint/`, and keep what it means; then call
+`repair_proof` with the appeal's id, the files you edited, by their paths from the repository's
+root, and a note. Orbit refuses a file other than the appealed test's, and one your copy didn't
+change, then confirms the new version in a fresh checkout:
+
+- a test whose proof hasn't landed yet must still fail on an assertion three times at its
+  reviewed commit, as a proof must;
+- a test already in the spec folder must, on the coder's work, pass or fail on an assertion,
+  never fail before a test body runs, be killed or fail to start;
+- a rule must still flag its flag example and accept its accept example.
+
+When the repair would change what the test means, call `refer_appeal` with the appeal's id and
+why instead, and the planner answers it; a `change` the planner asked for can't be referred.

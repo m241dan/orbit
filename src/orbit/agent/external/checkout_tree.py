@@ -33,6 +33,7 @@ from orbit.agent.external.git_tree import (
     abort_rebase,
     catch_up,
     commit_all,
+    commit_kept,
     count_stashes,
     find_commit,
     is_dirty,
@@ -57,6 +58,7 @@ EXCLUDE = Path(".git") / "info" / "exclude"
 PUBLISHED = f"refs/orbit/{NAME}"
 PUBLISHED_HEAD = f"refs/orbit/{NAME}-head"
 ORIGIN_REFSPEC = "+refs/heads/*:refs/remotes/origin/*"
+KEPT_WORK_MESSAGE = "The coder's work, kept by orbit"
 
 
 class CheckoutCoderTree:
@@ -207,6 +209,17 @@ class CheckoutCoderTree:
 
     async def drop_copy(self, path: str) -> None:
         await self._main.drop_copy(path)
+
+    async def save_work(self, ref: str) -> str:
+        path, env = await self._open()
+        commit = await commit_kept(path, KEPT_WORK_MESSAGE, env)
+        await read_git(path, "update-ref", ref, commit, env=env)
+        refspec = f"+{ref}:{ref}"
+        await read_git(self._root, "fetch", "--quiet", str(path), refspec, env=env)
+        mirror = Path(await self._mirror.sync())
+        async with self._mirror.lock:
+            await read_git(mirror, "fetch", "--quiet", str(path), refspec, env=env)
+        return commit
 
     async def copies(self) -> list[str]:
         return await self._main.copies()

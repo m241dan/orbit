@@ -18,30 +18,43 @@ AppealState = Literal["open", "repairing", "answered"]
 AgreedChanges = Mapping[str, str | None]
 TreeChanges = Literal["changed", "unchanged"]
 
+WORK_REFS = "refs/orbit/appeals/"
+
 MAX_REASON_CHARACTERS = 2000
 MAX_NOTE_CHARACTERS = 2000
 MAX_TEST_CHARACTERS = 8000
 
-PLANNER_KINDS: frozenset[str] = frozenset({"behaviour"})
-_PLANNER_VERDICTS: Mapping[str, AppealVerdict] = {"keep": "keep", "remove": "remove"}
+PENDING_STATES: frozenset[AppealState] = frozenset({"open", "repairing"})
+_KINDS: Mapping[str, AppealKind] = {"behaviour": "behaviour", "repair": "repair"}
+_VERDICTS: Mapping[str, AppealVerdict] = {"keep": "keep", "change": "change", "remove": "remove"}
 
 NO_REASON = "appeal_spec needs a reason: why the test is wrong for this task."
-NO_KIND = 'appeal_spec refused: kind must be "behaviour".'
+NO_KIND = 'appeal_spec refused: kind must be "behaviour" or "repair".'
 NO_NOTE = "answer_appeal needs a note saying why."
-NO_VERDICT = 'answer_appeal refused: verdict must be "keep" or "remove".'
+NO_VERDICT = 'answer_appeal refused: verdict must be "keep", "change" or "remove".'
 NO_PLANNER = "No planner can answer an appeal; make the test pass or give up."
+NO_PROVER = (
+    "No prover can repair a spec test; appeal it as behaviour if it's wrong for this task, or make"
+    " it pass or give up."
+)
+NO_CHANGER = "No prover can change the test; answer keep or remove."
 NOTHING_TO_APPEAL = (
     "This task carries no proofs and the project has no spec folder, so there's no spec test to"
     " appeal."
 )
 NO_APPEALS = "Orbit isn't taking appeals."
 NOTHING_LEFT = "Nothing left to do: its proofs were removed on appeal."
+NOT_THE_REPAIRER = (
+    "Only the prover repairing that appeal can answer it, while it waits for the repair."
+)
+NOTHING_TO_REPAIR = "Nothing to repair: the appeal no longer waits for this task's repair."
 
 
 @dataclass(frozen=True)
 class Appeal:
-    """Task ``task``'s appeal ``id`` of the spec test at ``test``; ``agreed`` is the change to the
-    spec folder answering it agreed, each path's new text or ``None`` for a deletion."""
+    """Task ``task``'s appeal ``id`` of the spec test at ``test``, proving a finding of ``lens``
+    when it's known; ``repairer`` is the prover task repairing it, and ``agreed`` the change to
+    the spec folder answering it agreed, each path's new text or ``None`` for a deletion."""
 
     __pydantic_config__ = ConfigDict(extra="forbid")
 
@@ -55,6 +68,8 @@ class Appeal:
     note: str = ""
     answered_by: AppealAnswerer | None = None
     agreed: AgreedChanges = field(default_factory=dict)
+    repairer: str | None = None
+    lens: str | None = None
 
 
 @dataclass(frozen=True)
@@ -90,17 +105,17 @@ def read_appeal(
     copy of the spec folder; or why it's refused, ``earlier`` being the appeals of the task and
     the tasks it fixes."""
     test = read_text(arguments, "test").strip()
-    kind = read_words(arguments, "kind")
+    kind = _KINDS.get(read_words(arguments, "kind"))
     reason = keep_head(read_text(arguments, "reason").strip(), MAX_REASON_CHARACTERS, CUT_MARK)
-    refusal = _refuse_request(test, kind, reason, spec_paths) or _refuse_again(test, kind, earlier)
+    if kind is None:
+        return ArgumentsRefused(NO_KIND)
+    refusal = _refuse_request(test, reason, spec_paths) or _refuse_again(test, kind, earlier)
     if refusal is not None:
         return ArgumentsRefused(refusal)
-    return AppealRequest(test, "behaviour", reason)
+    return AppealRequest(test, kind, reason)
 
 
-def _refuse_request(test: str, kind: str, reason: str, spec_paths: Collection[str]) -> str | None:
-    if kind not in PLANNER_KINDS:
-        return NO_KIND
+def _refuse_request(test: str, reason: str, spec_paths: Collection[str]) -> str | None:
     if not reason:
         return NO_REASON
     if test not in spec_paths:
@@ -115,7 +130,7 @@ def _refuse_again(test: str, kind: str, earlier: Sequence[Appeal]) -> str | None
 
 def read_appeal_answer(arguments: Mapping[str, Any]) -> AppealAnswer | ArgumentsRefused:
     appeal = read_words(arguments, "appeal")
-    verdict = _PLANNER_VERDICTS.get(read_words(arguments, "verdict"))
+    verdict = _VERDICTS.get(read_words(arguments, "verdict"))
     note = keep_head(read_text(arguments, "note").strip(), MAX_NOTE_CHARACTERS, CUT_MARK)
     if verdict is None:
         return ArgumentsRefused(NO_VERDICT)
@@ -134,6 +149,8 @@ def find_answer_refusal(
     appeal = find_appeal(appeals, answer.appeal)
     if appeal is None:
         return word_unknown_appeal(answer.appeal)
+    if appeal.state == "repairing":
+        return word_repairing(appeal.id)
     if appeal.state != "open":
         return word_answered_already(appeal.id)
     if find(appeal.task) is None:
@@ -141,8 +158,10 @@ def find_answer_refusal(
     return None
 
 
-def open_appeal(request: AppealRequest, task_id: str, number: int) -> Appeal:
-    return Appeal(f"A{number}", task_id, request.test, request.kind, request.reason)
+def open_appeal(
+    request: AppealRequest, task_id: str, number: int, lens: str | None = None
+) -> Appeal:
+    return Appeal(f"A{number}", task_id, request.test, request.kind, request.reason, lens=lens)
 
 
 def close_appeal(appeal: Appeal, answer: AppealAnswer, agreed: AgreedChanges) -> Appeal:
@@ -154,6 +173,64 @@ def close_appeal(appeal: Appeal, answer: AppealAnswer, agreed: AgreedChanges) ->
         answered_by="planner",
         agreed=dict(agreed),
     )
+
+
+def start_repair(appeal: Appeal, repairer: str, answer: AppealAnswer | None = None) -> Appeal:
+    """``appeal`` waiting for prover task ``repairer``'s repair: of a ``repair`` appeal, or as the
+    planner's ``change`` ``answer`` asks."""
+    if answer is None:
+        return replace(appeal, state="repairing", repairer=repairer)
+    return replace(
+        appeal, state="repairing", repairer=repairer, verdict=answer.verdict, note=answer.note
+    )
+
+
+def agree_repair(appeal: Appeal, agreed: AgreedChanges, note: str) -> Appeal:
+    """``appeal`` answered by its repair's ``agreed`` change: agreed by the planner, with its own
+    note, when it answered ``change``, and else by the prover, with the prover's ``note``."""
+    by_planner = appeal.verdict == "change"
+    return replace(
+        appeal,
+        state="answered",
+        verdict="change",
+        note=appeal.note if by_planner else note,
+        answered_by="planner" if by_planner else "prover",
+        agreed=dict(agreed),
+    )
+
+
+def reopen_appeal(appeal: Appeal) -> Appeal:
+    """``appeal`` open again for the planner's answer, its repair over without one."""
+    return replace(appeal, state="open", repairer=None, verdict=None, note="")
+
+
+def find_repair(appeals: Sequence[Appeal], task_id: str) -> Appeal | None:
+    """The appeal waiting for prover task ``task_id``'s repair."""
+    return next(
+        (each for each in appeals if each.state == "repairing" and each.repairer == task_id), None
+    )
+
+
+def find_repair_refusal(
+    appeal: Appeal | None, appeal_id: str, find: Callable[[str], TaskState | None]
+) -> str | None:
+    """Why a repair task's answer to appeal ``appeal_id`` is refused, ``appeal`` being the one it
+    repairs, if any: it repairs no appeal, another one, or one whose task the board ``find`` looks
+    tasks up in no longer holds."""
+    if appeal is None or appeal.id != appeal_id:
+        return NOT_THE_REPAIRER
+    return word_task_gone(appeal) if find(appeal.task) is None else None
+
+
+def refuse_referral(appeal: Appeal) -> str | None:
+    """Why a repair of ``appeal`` can't be passed to the planner: the planner asked for it."""
+    return word_change_asked(appeal) if appeal.verdict == "change" else None
+
+
+def name_work_ref(appeal_id: str) -> str:
+    """The ref Orbit keeps the appealing coder's work under while appeal ``appeal_id`` is
+    repaired."""
+    return f"{WORK_REFS}{appeal_id}"
 
 
 def replace_appeal(appeals: Sequence[Appeal], changed: Appeal) -> tuple[Appeal, ...]:
@@ -168,9 +245,10 @@ def list_task_appeals(appeals: Sequence[Appeal], task_ids: Collection[str]) -> t
     return tuple(appeal for appeal in appeals if appeal.task in task_ids)
 
 
-def find_open_appeal(appeals: Sequence[Appeal], task_id: str) -> Appeal | None:
+def find_pending_appeal(appeals: Sequence[Appeal], task_id: str) -> Appeal | None:
+    """Task ``task_id``'s appeal still waiting for the planner's answer or a prover's repair."""
     return next(
-        (appeal for appeal in appeals if appeal.task == task_id and appeal.state == "open"), None
+        (each for each in appeals if each.task == task_id and each.state in PENDING_STATES), None
     )
 
 
@@ -201,9 +279,10 @@ def is_emptied_by_appeal(
 
 
 def find_waiting_appeal(appeals: Sequence[Appeal], pending: Collection[str]) -> Appeal | None:
-    """The open appeal whose task, among the ``pending`` task ids, waits for its answer."""
+    """The appeal waiting for an answer or a repair whose task is among the ``pending`` task
+    ids."""
     return next(
-        (appeal for appeal in appeals if appeal.state == "open" and appeal.task in pending), None
+        (each for each in appeals if each.state in PENDING_STATES and each.task in pending), None
     )
 
 
@@ -285,7 +364,24 @@ def word_task_gone(appeal: Appeal) -> str:
     )
 
 
+def word_repairing(appeal_id: str) -> str:
+    return f"Appeal {appeal_id} waits for a prover's repair."
+
+
+def word_change_asked(appeal: Appeal) -> str:
+    return (
+        f"The planner asked for this change on appeal {appeal.id}; make it and call repair_proof,"
+        " or give up."
+    )
+
+
 def word_appeal_reply(appeal: Appeal) -> str:
+    if appeal.kind == "repair":
+        return (
+            f"Orbit sent appeal {appeal.id} to a prover to repair {appeal.test} and pauses the run"
+            " until it's repaired; a new agent then carries on the task, with your changes kept."
+            " End your turn now."
+        )
     return (
         f"Orbit sent appeal {appeal.id} to the planner and pauses the run until it answers; a new"
         " agent then carries on the task, with your changes kept. End your turn now."
@@ -296,18 +392,97 @@ def word_appeal_waiting(appeal_id: str) -> str:
     return f"Waiting for the planner's answer to appeal {appeal_id}."
 
 
-def word_planner_appeal(appeal: Appeal, text: str) -> str:
+def word_repair_waiting(appeal_id: str) -> str:
+    return f"Waiting for a prover's repair of the test appeal {appeal_id} names."
+
+
+def word_appeal_wait(appeal: Appeal) -> str:
+    """Why a task waits for ``appeal``: for the planner's answer, or for a prover's repair."""
+    if appeal.state == "repairing":
+        return word_repair_waiting(appeal.id)
+    return word_appeal_waiting(appeal.id)
+
+
+def word_planner_appeal(appeal: Appeal, text: str, referral: str = "") -> str:
+    """The planner's message of ``appeal`` of the test of ``text``, with the prover's
+    ``referral`` when a repair passed it on."""
     shown = keep_head(text, MAX_TEST_CHARACTERS, CUT_MARK)
+    referred = f"\n\nA prover passed it to you: {referral}" if referral else ""
     return (
         f"Task {appeal.task} appeals the spec test {appeal.test}, as appeal {appeal.id}"
-        f" ({appeal.kind}). Its reason: {appeal.reason}\n\nThe test in Orbit's copy of the spec"
-        f" folder:\n\n{shown}\n\nAnswer it with answer_appeal: keep when the test is right, so the"
-        " code must meet it; remove when it asserts behaviour the plan doesn't want."
+        f" ({appeal.kind}). Its reason: {appeal.reason}{referred}\n\nThe test in Orbit's copy of"
+        f" the spec folder:\n\n{shown}\n\nAnswer it with answer_appeal: keep when the test is"
+        " right, so the code must meet it; change when it means the right thing but should be"
+        " written another way, saying how in the note, and a prover changes it; remove when it"
+        " asserts behaviour the plan doesn't want."
+    )
+
+
+def list_repair_files(test: str, proofs: Sequence[StoredProof]) -> tuple[str, ...]:
+    """The files a repair of ``test`` may edit: every file of the rule among the carried
+    ``proofs`` that holds it, or else the test alone."""
+    rule = next(
+        (stored.proof for stored in list_test_proofs(proofs, test) if stored.proof.kind == "rule"),
+        None,
+    )
+    return (test,) if rule is None else tuple(rule.files)
+
+
+def word_repair_prompt(appeal: Appeal, text: str, files: Sequence[str]) -> str:
+    """The repair task's prompt for ``appeal`` of the test of ``text``, which may edit only
+    ``files``."""
+    shown = keep_head(text, MAX_TEST_CHARACTERS, CUT_MARK)
+    asked = (
+        f"The planner answered change: {appeal.note}"
+        if appeal.verdict == "change"
+        else "The coder says the test means the right thing but can't run, fails a check, or, for"
+        " a rule, flags correct code."
+    )
+    may = (
+        f"You may edit only {files[0]}."
+        if len(files) == 1
+        else f"You may edit only this rule's files: {', '.join(files)}."
+    )
+    refer = (
+        ""
+        if appeal.verdict == "change"
+        else " If the repair would change what the test means, call refer_appeal with the appeal"
+        " and why, and the planner answers it instead."
+    )
+    return (
+        f"Repair the spec test {appeal.test}, appealed by task {appeal.task} as appeal"
+        f" {appeal.id} ({appeal.kind}). The coder's reason: {appeal.reason}\n\n{asked}\n\nThe"
+        f" test in Orbit's copy of the spec folder:\n\n{shown}\n\nYour copy holds the coder's"
+        f" work so far. {may} When the test is repaired, call repair_proof with the appeal, the"
+        " files you edited and a note saying what you changed and why; Orbit confirms the new"
+        f" version before it's agreed.{refer}"
     )
 
 
 def word_answer_reply(appeal: Appeal) -> str:
+    if appeal.state == "repairing":
+        return (
+            f"Appeal {appeal.id} goes to a prover to change {appeal.test} as your note says; task"
+            f" {appeal.task} carries on once Orbit confirms the change."
+        )
     return f"Answered appeal {appeal.id} {appeal.verdict}; task {appeal.task} carries on."
+
+
+def word_repair_reply(appeal: Appeal) -> str:
+    return (
+        f"Orbit confirmed your repair of {appeal.test}: appeal {appeal.id} is answered, and task"
+        f" {appeal.task} carries on."
+    )
+
+
+def word_referral_reply(appeal: Appeal) -> str:
+    return f"Orbit sent appeal {appeal.id} to the planner."
+
+
+def word_repair_unfinished(reason: str) -> str:
+    stripped = reason.strip().rstrip(".")
+    ended = "The prover's repair ended without an answer"
+    return f"{ended}: {stripped}." if stripped else f"{ended}."
 
 
 def _strip_period(note: str) -> str:
@@ -316,17 +491,31 @@ def _strip_period(note: str) -> str:
 
 def word_answered_brief(appeal: Appeal) -> str:
     said = (
-        f"Appeal {appeal.id} of {appeal.test} was answered {appeal.verdict} by the planner:"
-        f" {_strip_period(appeal.note)}."
+        f"Appeal {appeal.id} of {appeal.test} was answered {appeal.verdict} by the"
+        f" {appeal.answered_by or 'planner'}: {_strip_period(appeal.note)}."
     )
-    if appeal.verdict == "keep":
-        return f"{said} Your code must meet the test."
-    return f"{said} The test is removed; Orbit commits its removal with your work."
+    match appeal.verdict:
+        case "keep":
+            return f"{said} Your code must meet the test."
+        case "change":
+            return (
+                f"{said} The test is changed in your spec folder; your code must meet the new"
+                " version, and Orbit commits the change with your work."
+            )
+        case _:
+            return f"{said} The test is removed; Orbit commits its removal with your work."
 
 
 def add_answered_briefs(prompt: str, appeals: Sequence[Appeal]) -> str:
     answered = [word_answered_brief(appeal) for appeal in appeals if appeal.state == "answered"]
     return "\n\n".join([prompt, *answered])
+
+
+def word_changed_notice(appeal: Appeal) -> str:
+    return (
+        f"{appeal.test} was changed on appeal {appeal.id}, agreed by the"
+        f" {appeal.answered_by or 'planner'}: {_strip_period(appeal.note)}."
+    )
 
 
 def word_removed_notice(appeal: Appeal) -> str:
@@ -347,10 +536,22 @@ def word_appeal_refusal(appeal_id: str) -> str:
     )
 
 
+def word_repair_refusal(appeal_id: str) -> str:
+    return (
+        f"The run waits for a prover's repair on appeal {appeal_id}; remove the task that appealed"
+        " to run the others."
+    )
+
+
+def refuse_held_run(appeal: Appeal) -> str:
+    """Why the user's run is refused while ``appeal`` holds its task waiting."""
+    if appeal.state == "repairing":
+        return word_repair_refusal(appeal.id)
+    return word_appeal_refusal(appeal.id)
+
+
 def word_appeal_resuming(appeal_id: str) -> str:
     return f"Starting the run again: the planner answered appeal {appeal_id}."
 
 
-APPEAL_DROPPED_NOTE = (
-    "Starting the run again: the task waiting for the planner's answer to its appeal was removed."
-)
+APPEAL_DROPPED_NOTE = "Starting the run again: the task waiting on its appeal was removed."

@@ -219,6 +219,25 @@ async def commit_all(path: Path, message: str, env: Mapping[str, str] | None = N
     return True
 
 
+async def commit_kept(path: Path, message: str, env: Mapping[str, str] | None = None) -> str:
+    """Commit the tree at ``path`` as it is, its ``HEAD`` with every change in it, untracked files
+    included, through an index of its own, with ``message``; returns the commit, which no branch
+    holds, leaving the tree, its index and its branch as they were."""
+    try:
+        with tempfile.TemporaryDirectory(prefix="orbit-index-") as directory:
+            indexed = {**(env or {}), "GIT_INDEX_FILE": str(Path(directory) / "index")}
+            await read_git(path, "read-tree", "HEAD", env=indexed)
+            await read_git(path, "add", "-A", env=indexed)
+            tree = await read_git(path, "write-tree", env=indexed)
+            return await read_git(
+                path, "commit-tree", tree, "-p", "HEAD", "-m", message, env=indexed
+            )
+    except OSError as error:
+        raise TreeFailed(
+            f"Couldn't make an index to commit {path} with: {word_os_error(error)}"
+        ) from error
+
+
 async def list_untracked(path: Path, env: Mapping[str, str] | None = None) -> frozenset[str]:
     listed = await read_git(
         path, "ls-files", "--others", "--exclude-standard", "--directory", env=env

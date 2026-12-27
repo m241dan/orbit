@@ -240,6 +240,7 @@ from orbit.protocol.models import (
     levels_of_tool_access,
 )
 from orbit.protocol.names import (
+    APPEAL_ORIGIN,
     AUTO_DONE,
     AUTO_NOTHING_LANDED,
     AUTO_PHASE_CAP,
@@ -350,6 +351,7 @@ from orbit.protocol.wire import ProtocolError, decode_command, decode_event, enc
 __all__ = [
     "ACTIVE_STATUSES",
     "AGENT_FAILED",
+    "APPEAL_ORIGIN",
     "AUTO_DONE",
     "AUTO_NOTHING_LANDED",
     "AUTO_PHASE_CAP",

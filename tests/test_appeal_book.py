@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import Awaitable, Callable, Collection
+from collections.abc import Awaitable, Callable, Collection, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
@@ -9,13 +9,22 @@ import pytest
 from orbit.agent.application.appeals import AppealParts, Appeals
 from orbit.agent.application.ports import Reply, StoreFailed, TreeFailed
 from orbit.agent.application.tasks import Tasks
-from orbit.agent.domain.appeals import Appeal, AppealBook, word_answered_already, word_not_spec_test
+from orbit.agent.domain.appeals import (
+    NO_CHANGER,
+    NO_PROVER,
+    NOT_THE_REPAIRER,
+    Appeal,
+    AppealBook,
+    word_answered_already,
+    word_not_spec_test,
+)
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.proofs import CARRIED_STATES, Proof, StoredProof
 from orbit.agent.domain.refusals import ArgumentsRefused
+from orbit.agent.domain.repairs import Referral
 from orbit.execution import ignore_awaited
-from orbit.protocol import Event, TaskSpec
-from orbit.tracing import NoSpan, use_span
+from orbit.protocol import Event, Notice, TaskSpec
+from orbit.tracing import AttributeKey, NoSpan, SpanEventName, use_span
 from tests.agent_fakes import FakeStore, FakeTree
 from tests.loop_quiet import quiet_within
 from tests.waiting import eventually
@@ -50,10 +59,31 @@ class ErrorSpan(NoSpan):
 
 
 @dataclass
+class RepairQueue:
+    """Queues repair tasks numbered from 9, noting each prompt in :attr:`prompts`, once
+    :attr:`gate`, if set, opens; with no prover, :attr:`ready` false, or once the prover is gone,
+    :attr:`queues` false, it queues none."""
+
+    ready: bool = True
+    queues: bool = True
+    prompts: list[str] = field(default_factory=list)
+    gate: asyncio.Event | None = None
+
+    async def __call__(self, prompt: str) -> str | None:
+        if self.gate is not None:
+            await self.gate.wait()
+        if not (self.ready and self.queues):
+            return None
+        self.prompts.append(prompt)
+        return str(8 + len(self.prompts))
+
+
+@dataclass
 class Book:
     appeals: Appeals
     tasks: Tasks
     store: FakeStore
+    repairs: RepairQueue
     delivered: list[str] = field(default_factory=list)
     posted: list[Event] = field(default_factory=list)
     dismissed: list[tuple[str, str, str]] = field(default_factory=list)
@@ -80,6 +110,7 @@ def make_book(
     delivered: list[str] = []
     posted: list[Event] = []
     dismissed: list[tuple[str, str, str]] = []
+    queue = RepairQueue()
 
     def deliver(text: str) -> None:
         if refusals:
@@ -102,8 +133,11 @@ def make_book(
         changed,
         lambda: True,
         dismiss,
+        queue,
+        lambda: queue.ready,
+        lambda stored: f"lens-of-{stored.proof.finding}",
     )
-    return Book(Appeals(parts), tasks, store, delivered, posted, dismissed)
+    return Book(Appeals(parts), tasks, store, queue, delivered, posted, dismissed)
 
 
 def tree_with_test() -> FakeTree:
@@ -310,9 +344,9 @@ async def test_the_open_appeal_of_a_task_is_found_until_answered() -> None:
     book = make_book(tree_with_test())
     opened = await open_one(book)
 
-    assert book.appeals.find_open("1") == opened
+    assert book.appeals.find_pending("1") == opened
     await book.appeals.answer({"appeal": "A1", "verdict": "keep", "note": "Right."})
-    assert book.appeals.find_open("1") is None
+    assert book.appeals.find_pending("1") is None
 
 
 async def test_a_removal_the_store_cant_record_leaves_the_appeal_open() -> None:
@@ -326,7 +360,7 @@ async def test_a_removal_the_store_cant_record_leaves_the_appeal_open() -> None:
     assert reply == Reply(
         f"Orbit couldn't remove {TEST}, so appeal A1 stays open: disk full", is_error=True
     )
-    assert book.appeals.find_open("1") is not None
+    assert book.appeals.find_pending("1") is not None
     assert book.posted == []
 
 
@@ -396,7 +430,7 @@ async def test_a_removal_failing_partway_then_answered_again_dismisses_each_find
     failed = await book.appeals.answer(REMOVAL)
 
     assert failed.is_error
-    assert book.appeals.find_open("1") is not None
+    assert book.appeals.find_pending("1") is not None
     assert list_states(book) == ["retired", "confirmed"]
     assert list_dismissed_findings(book) == ["F1"]
     book.store.proof_state_failures = {}
@@ -405,7 +439,7 @@ async def test_a_removal_failing_partway_then_answered_again_dismisses_each_find
     assert not retried.is_error
     assert list_states(book) == ["retired", "retired"]
     assert list_dismissed_findings(book) == ["F1", "F2"]
-    assert book.appeals.find_open("1") is None
+    assert book.appeals.find_pending("1") is None
 
 
 async def test_a_removal_cancelled_partway_still_retires_and_dismisses_every_proof() -> None:
@@ -429,7 +463,7 @@ async def test_a_removal_cancelled_partway_still_retires_and_dismisses_every_pro
     assert not retried.is_error
     assert list_states(book) == ["retired", "retired"]
     assert list_dismissed_findings(book) == ["F1", "F2"]
-    assert book.appeals.find_open("1") is None
+    assert book.appeals.find_pending("1") is None
 
 
 async def test_an_appeal_git_cant_list_the_base_for_isnt_offered() -> None:
@@ -466,3 +500,239 @@ async def test_an_appeal_taken_back_is_saved_even_when_cancelled_again_while_sav
     with pytest.raises(asyncio.CancelledError):
         await opening
     assert saved[-1] == AppealBook((), 1)
+
+
+@dataclass(frozen=True, eq=False)
+class EventSpan(NoSpan):
+    events: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
+
+    def event(self, name: str, attributes: Mapping[str, Any] | None = None) -> None:
+        self.events.append((name, dict(attributes or {})))
+
+
+REPAIRING = APPEALING | {"kind": "repair"}
+CHANGE = {"appeal": "A1", "verdict": "change", "note": "Assert the error."}
+
+
+async def test_a_repair_appeal_queues_a_repair_task_and_waits_on_it_without_the_planner() -> None:
+    book = make_book(tree_with_test(), (StoredProof(1, PROOF),))
+    queue = book.repairs
+
+    opened = await book.appeals.open("1", REPAIRING)
+
+    assert isinstance(opened, Appeal)
+    assert (opened.state, opened.repairer, opened.lens) == ("repairing", "9", "lens-of-F1")
+    [prompt] = queue.prompts
+    assert "Repair the spec test" in prompt and "def test_parse(): ..." in prompt
+    assert book.delivered == []
+    assert book.appeals.find_repair("9") == opened
+    assert book.appeals.find_pending("1") == opened
+
+
+async def test_a_repair_appeal_with_no_prover_is_refused_and_taken_back() -> None:
+    book = make_book(tree_with_test())
+    book.repairs.ready = False
+
+    opened = await book.appeals.open("1", REPAIRING)
+
+    assert opened == ArgumentsRefused(NO_PROVER)
+    assert book.appeals.book.appeals == ()
+
+
+async def test_a_repair_appeal_cancelled_once_its_repair_is_queuing_still_waits_on_it() -> None:
+    gate = asyncio.Event()
+    book = make_book(tree_with_test())
+    book.repairs.gate = gate
+    opening = asyncio.ensure_future(book.appeals.open("1", REPAIRING))
+    await quiet_within(1)
+
+    opening.cancel()
+    gate.set()
+    with pytest.raises(asyncio.CancelledError):
+        await opening
+
+    [appeal] = book.appeals.book.appeals
+    assert (appeal.state, appeal.repairer) == ("repairing", "9")
+
+
+async def test_a_change_answer_queues_a_repair_with_the_note_and_resumes_nothing_yet() -> None:
+    resumed: list[str] = []
+
+    async def resume(appeal_id: str) -> None:
+        resumed.append(appeal_id)
+
+    book = make_book(tree_with_test())
+    queue = book.repairs
+    book.appeals.resume = resume
+    await open_one(book)
+
+    reply = await book.appeals.answer(CHANGE)
+
+    assert not reply.is_error and "goes to a prover" in reply.text
+    [prompt] = queue.prompts
+    assert "The planner answered change: Assert the error." in prompt
+    [appeal] = book.appeals.book.appeals
+    assert (appeal.state, appeal.verdict, appeal.repairer) == ("repairing", "change", "9")
+    assert resumed == []
+
+
+async def test_a_change_answer_with_no_prover_is_refused_and_leaves_the_appeal_open() -> None:
+    book = make_book(tree_with_test())
+    book.repairs.ready = False
+    await open_one(book)
+
+    reply = await book.appeals.answer(CHANGE)
+
+    assert reply == Reply(NO_CHANGER, is_error=True)
+    assert book.appeals.book.appeals[0].state == "open"
+
+
+async def test_an_agreed_repair_answers_the_appeal_posts_its_notice_and_resumes_the_task() -> None:
+    resumed: list[str] = []
+
+    async def resume(appeal_id: str) -> None:
+        resumed.append(appeal_id)
+
+    book = make_book(tree_with_test(), (StoredProof(1, PROOF),))
+    book.appeals.resume = resume
+    await book.appeals.open("1", REPAIRING)
+    span = EventSpan("appeal")
+
+    with use_span(span):
+        reply = await book.appeals.agree_repair("9", "A1", {TEST: "new"}, "Imported it.")
+
+    assert not reply.is_error
+    [appeal] = book.appeals.book.appeals
+    assert (appeal.state, appeal.answered_by, appeal.agreed) == (
+        "answered",
+        "prover",
+        {TEST: "new"},
+    )
+    assert book.appeals.collect_agreed(("1",)) == {TEST: "new"}
+    assert [event.message for event in book.posted if isinstance(event, Notice)] == [
+        f"{TEST} was changed on appeal A1, agreed by the prover: Imported it."
+    ]
+    assert resumed == ["A1"]
+    assert span.events == [
+        (
+            SpanEventName.SPEC_APPEAL_ANSWERED,
+            {
+                "appeal": "A1",
+                AttributeKey.APPEAL_KIND: "repair",
+                AttributeKey.APPEAL_VERDICT: "change",
+                AttributeKey.APPEAL_ANSWERER: "prover",
+                AttributeKey.APPEAL_LENS: "lens-of-F1",
+            },
+        )
+    ]
+
+
+async def test_a_planners_answer_is_counted_with_its_verdict() -> None:
+    book = make_book(tree_with_test())
+    await open_one(book)
+    span = EventSpan("appeal")
+
+    with use_span(span):
+        await book.appeals.answer({"appeal": "A1", "verdict": "keep", "note": "Right."})
+
+    [(name, attributes)] = span.events
+    assert name == SpanEventName.SPEC_APPEAL_ANSWERED
+    assert attributes[AttributeKey.APPEAL_VERDICT] == "keep"
+    assert attributes[AttributeKey.APPEAL_ANSWERER] == "planner"
+
+
+async def test_a_repair_answer_from_another_task_is_refused() -> None:
+    book = make_book(tree_with_test())
+    await book.appeals.open("1", REPAIRING)
+
+    reply = await book.appeals.agree_repair("8", "A1", {TEST: "new"}, "Imported it.")
+
+    assert reply == Reply(NOT_THE_REPAIRER, is_error=True)
+    assert book.appeals.book.appeals[0].state == "repairing"
+
+
+async def test_a_referral_reopens_the_appeal_and_tells_the_planner_once() -> None:
+    book = make_book(tree_with_test())
+    await book.appeals.open("1", REPAIRING)
+
+    reply = await book.appeals.refer("9", Referral("A1", "It changes the meaning."))
+
+    assert reply == Reply("Orbit sent appeal A1 to the planner.")
+    [message] = book.delivered
+    assert "A prover passed it to you: It changes the meaning." in message
+    [appeal] = book.appeals.book.appeals
+    assert (appeal.state, appeal.repairer) == ("open", None)
+
+
+async def test_a_change_the_planner_asked_for_cant_be_referred_back() -> None:
+    book = make_book(tree_with_test())
+    await open_one(book)
+    await book.appeals.answer(CHANGE)
+    delivered = len(book.delivered)
+
+    reply = await book.appeals.refer("9", Referral("A1", "It changes the meaning."))
+
+    assert reply.is_error and "The planner asked for this change" in reply.text
+    assert len(book.delivered) == delivered
+
+
+async def test_a_repair_ended_unanswered_reopens_the_appeal_for_the_planner() -> None:
+    book = make_book(tree_with_test())
+    await open_one(book)
+    await book.appeals.answer(CHANGE)
+
+    await book.appeals.end_repair("9", "The prover gave up.")
+    await book.appeals.end_repair("9", "Again.")
+
+    [appeal] = book.appeals.book.appeals
+    assert (appeal.state, appeal.verdict, appeal.note) == ("open", None, "")
+    [*_, message] = book.delivered
+    assert "The prover's repair ended without an answer: The prover gave up." in message
+    assert sum("ended without an answer" in each for each in book.delivered) == 1
+
+
+async def test_a_repair_appeal_whose_prover_goes_before_its_task_is_queued_is_taken_back() -> None:
+    book = make_book(tree_with_test())
+    book.repairs.queues = False
+
+    opened = await book.appeals.open("1", REPAIRING)
+
+    assert opened == ArgumentsRefused(NO_PROVER)
+    assert book.appeals.book.appeals == ()
+    assert book.appeals.book.last == 1
+
+
+async def test_a_change_answer_git_cant_read_the_test_for_is_refused_and_left_open() -> None:
+    tree = tree_with_test()
+    book = make_book(tree)
+    await open_one(book)
+    tree.failures["base_commit"] = TreeFailed("no repo")
+
+    reply = await book.appeals.answer(CHANGE)
+
+    assert reply == Reply("Git failed reading the spec folder: no repo", is_error=True)
+    assert book.repairs.prompts == []
+    assert book.appeals.book.appeals[0].state == "open"
+
+
+async def test_a_referral_from_a_task_repairing_nothing_is_refused() -> None:
+    book = make_book(tree_with_test())
+    await book.appeals.open("1", REPAIRING)
+
+    reply = await book.appeals.refer("8", Referral("A1", "Why."))
+
+    assert reply == Reply(NOT_THE_REPAIRER, is_error=True)
+    assert book.appeals.book.appeals[0].state == "repairing"
+
+
+async def test_a_repair_ending_whose_test_git_cant_read_still_tells_the_planner() -> None:
+    tree = tree_with_test()
+    book = make_book(tree)
+    await book.appeals.open("1", REPAIRING)
+    tree.failures["base_commit"] = TreeFailed("no repo")
+
+    await book.appeals.end_repair("9", "It gave up.")
+
+    [message] = book.delivered
+    assert "(Orbit couldn't read it: no repo)" in message
+    assert book.appeals.book.appeals[0].state == "open"

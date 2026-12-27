@@ -176,7 +176,7 @@ base has none (`build_spec_copy`, `find_base_files`); a base marker that doesn't
 it is. A run's copy and the copy the landing writes are both built by `read_base_spec_copy`
 (in `orbit.agent.application.spec_change`), which reads the base's files of the folder when it
 tracks any and takes the marker among them only when git holds it as a file whose bytes are UTF-8
-(`find_tracked_marker`), so both carry the same marker text. Last come the changes the task's appeals agreed, a test removed on appeal left out (see
+(`find_tracked_marker`), so both carry the same marker text. Last come the changes the task's appeals agreed, a test removed on appeal left out and one changed on appeal holding its new text (see
 [Appeals](appeals.md#agreed-changes)). The session's proofs are read through the desk's `session_proofs` only for a task carrying
 proofs; when they can't be read, the copy's marker has the carried proofs' commands alone, and the
 run's span records `word_spec_copy_proofs_unread`. Its
@@ -205,7 +205,8 @@ tree too, so a fix can't keep its fixed task's deletion of every spec file eithe
 built as the landing writes it, its marker's commands known from the session's proofs too, so a
 fix keeping the marker its fixed task's landing committed goes on,
 and a file either has may not be deleted, but for one an appeal of the task removed, which may be
-deleted or keep the base's text (`find_spec_refusal`, in
+deleted or keep the base's text; a test an appeal changed may hold its agreed text, as Orbit's copy
+does (`find_spec_refusal`, in
 `orbit.agent.domain.spec_folder`, comparing texts without the whitespace at their ends). A path
 git lists as changed but that neither the work's tree nor the base's has, such as a name that
 isn't UTF-8 and so is listed with a replaced character, is refused too, rather than taken for a
@@ -495,7 +496,8 @@ only what the agent's work adds on top of the base.
 Just before a task that carries proofs is committed, whether it lands at once, waits under a merge
 hold or is parked for its pair, the work lane writes Orbit's copy's files that lie over the head's
 (`read_base_spec_copy`, as a run's copy is built, with the head's marker: the proofs' files, the marker when it gains a
-table, and the changes the task's appeals agreed, a removed test deleted) into the worktree's
+table, and the changes the task's appeals agreed, a removed test deleted and a changed one
+written with its new text) into the worktree's
 spec folder with `RunMounts.put_spec_files`, which a task carrying no proof but holding an
 agreed change gets too, which first drops the
 folder's line from git's ignores, so the commit holds them beside the fix, and the landing's

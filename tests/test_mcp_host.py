@@ -775,3 +775,16 @@ async def test_a_listen_address_that_cant_be_bound_fails_the_host_naming_it_and_
     assert str(raised.value) == (
         f"Orbit's MCP server: Can't listen on 192.0.2.1: {os.strerror(errno.EADDRNOTAVAIL)}"
     )
+
+
+async def test_a_repair_and_a_referral_pass_their_arguments_to_the_handler() -> None:
+    handler = RecordingHandler()
+    repair = {"appeal": "A1", "files": ["spec/bug-regression/test_x.py"], "note": "Imported it."}
+    referral = {"appeal": "A1", "reason": "It would assert another value."}
+    async with serving(handler) as url, connected(url) as client:
+        await client.call_tool("repair_proof", repair)
+        await client.call_tool("refer_appeal", referral)
+    assert handler.calls == [
+        ("tok-1", "repair_proof", repair),
+        ("tok-1", "refer_appeal", referral),
+    ]

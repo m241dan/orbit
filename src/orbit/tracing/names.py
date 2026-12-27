@@ -42,6 +42,7 @@ class SpanEventName:
     TASK_GAVE_UP: Final = "orbit.task.gave_up"
     HABITAT_NEEDED: Final = "orbit.task.habitat_needed"
     SPEC_APPEALED: Final = "orbit.task.spec_appealed"
+    SPEC_APPEAL_ANSWERED: Final = "orbit.task.spec_appeal_answered"
     MERGE_CONFLICT: Final = "orbit.merge.conflict"
     TRIGGER_PATHS_FAILED: Final = "orbit.trigger.paths_failed"
     TRIGGER_BUNDLE_FAILED: Final = "orbit.trigger.bundle_failed"
@@ -161,6 +162,10 @@ class AttributeKey:
     REVIEW_SUGGESTIONS: Final = "orbit.review.suggestions"
     REVIEW_REFUSED: Final = "orbit.review.refused"
     REVIEW_OUTCOME: Final = "orbit.review.outcome"
+    APPEAL_KIND: Final = "orbit.appeal.kind"
+    APPEAL_LENS: Final = "orbit.appeal.lens"
+    APPEAL_VERDICT: Final = "orbit.appeal.verdict"
+    APPEAL_ANSWERER: Final = "orbit.appeal.answered_by"
 
     BATCH_NAME: Final = "orbit.batch.name"
     BATCH_STAGE: Final = "orbit.batch.stage"

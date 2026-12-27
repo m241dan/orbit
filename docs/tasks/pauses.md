@@ -52,11 +52,14 @@ refused, `ctrl+s` leaves the wait as it is, and a restart is paused again (see
 ## Waiting for an appeal
 
 A coder's `appeal_spec` ends the work lane's run at its task, which goes back to pending with the
-reason `Waiting for the planner's answer to appeal <id>.`; while it waits, the work lane's run
-ends at it and the user's run is refused with `The run waits for the planner's answer to appeal
-<id>; remove the task that appealed to run the others.`. The run starts again by itself once the
-planner answers, or the waiting task is removed (see [Appeals](../reviews/appeals.md)). It sets
-no paused line.
+reason `Waiting for the planner's answer to appeal <id>.`, or, for a `repair` appeal, `Waiting for
+a prover's repair of the test appeal <id> names.`; while it waits, for the planner's answer or a
+prover's repair, the work lane's run ends at it and the user's run is refused with `The run waits
+for the planner's answer to appeal <id>; remove the task that appealed to run the others.`, or,
+while a prover repairs the test, `The run waits for a prover's repair on appeal <id>; remove the
+task that appealed to run the others.`. The run starts again by itself once the appeal is
+answered, or the waiting task is removed (see [Appeals](../reviews/appeals.md)). It sets no paused
+line.
 
 ## The paused line
 

@@ -42,6 +42,7 @@ from orbit.agent.domain.agent_task import (
     CallAccepted,
     CallRefused,
     TaskFinish,
+    choose_proof_job,
     choose_self_check,
     choose_task_end,
     read_give_up_reason,
@@ -53,7 +54,7 @@ from orbit.agent.domain.appeals import (
     NOTHING_TO_APPEAL,
     Appeal,
     word_appeal_reply,
-    word_appeal_waiting,
+    word_appeal_wait,
 )
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.check_reuse import (
@@ -101,6 +102,14 @@ from orbit.agent.domain.proving import (
     read_proof_attachment,
 )
 from orbit.agent.domain.refusals import ArgumentsRefused, Refused
+from orbit.agent.domain.repairs import (
+    NO_REPAIRS,
+    NOT_REPAIRING,
+    REPAIRING_ONLY,
+    RepairRequest,
+    read_referral,
+    read_repair_request,
+)
 from orbit.agent.domain.reviews import read_finding_report
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.self_check import (
@@ -126,12 +135,16 @@ from orbit.agent.domain.tools import (
     GIVE_UP,
     NEEDS_HABITAT,
     PROPOSE_HABITAT,
+    REFER_APPEAL,
+    REPAIR_PROOF,
     REPORT_FINDING,
     REPORT_PROGRESS,
     RUN_CHECK,
     SUGGEST_TASK,
+    choose_prover_job,
     mark_container,
     mark_orbit_tool,
+    withhold_prover_tools,
 )
 from orbit.agent.domain.trees import GitFailed, NotTaken, Tree
 from orbit.agent.domain.triggers import trigger_tab
@@ -245,15 +258,17 @@ class AgentRun:
         self._proposal: HabitatProposal | None = None
         self._unlanded_ending: Ending | None = None
         self._habitat_need: HabitatNeed | None = None
-        self._appeal: str | None = None
+        self._appeal: Appeal | None = None
         state = self._board.get(task_id)
         self._role: Role | None = desk.agents.roles.get(state.task.role)
-        granted = () if self._role is None else self._role.granted_tools
-        self._work = AgentTask(
-            state.task,
-            desk.agents.limits,
-            TaskFinish(choose_task_end(granted), choose_self_check(granted)),
+        self._job = choose_prover_job(state)
+        withheld = withhold_prover_tools(self._job)
+        offered = () if self._role is None else self._role.granted_tools
+        granted = tuple(tool for tool in offered if tool not in withheld)
+        finish = TaskFinish(
+            choose_task_end(granted), choose_self_check(granted), choose_proof_job(granted)
         )
+        self._work = AgentTask(state.task, desk.agents.limits, finish)
         self._tab = trigger_tab(desk.agents.triggers, state.origin, state.task.role)
         self._stream_task: asyncio.Task[None] | None = None
         self._inbox: asyncio.Queue[_Claim | _Proposed | _Exit | Wake] = asyncio.Queue()
@@ -279,6 +294,8 @@ class AgentRun:
             DISMISS_FINDING: self._dismiss_finding,
             CANNOT_PROVE: self._report_unproven,
             ATTACH_PROOF: self._attach_proof,
+            REPAIR_PROOF: self._repair_proof,
+            REFER_APPEAL: self._refer_appeal,
             PROPOSE_HABITAT: self._propose_habitat,
             NEEDS_HABITAT: self._ask_habitat,
             APPEAL_SPEC: self._ask_for_appeal,
@@ -346,13 +363,12 @@ class AgentRun:
         )
         reason, detail = self._unlanded_ending or self._word_waiting() or ending
         summaries = tuple(self._work.summaries)
-        return Outcome(
-            status, self._failure, summaries, reason, detail, self._habitat_need, self._appeal
-        )
+        appeal = None if self._appeal is None else self._appeal.id
+        return Outcome(status, self._failure, summaries, reason, detail, self._habitat_need, appeal)
 
     def _word_waiting(self) -> Ending | None:
         if self._appeal is not None:
-            return word_appeal_waiting(self._appeal), ""
+            return word_appeal_wait(self._appeal), ""
         return None if self._habitat_need is None else word_waiting_reason(self._habitat_need)
 
     async def _noting(self, event: Event) -> None:
@@ -743,6 +759,8 @@ class AgentRun:
         return await self._desk.dismiss_finding(self._task_id, dismissed)
 
     async def _report_unproven(self, arguments: dict[str, Any]) -> Reply:
+        if self._job == "repair":
+            return Reply(REPAIRING_ONLY, is_error=True)
         unproven = read_cannot_prove(arguments)
         if isinstance(unproven, ArgumentsRefused):
             return refuse_arguments(unproven)
@@ -767,6 +785,8 @@ class AgentRun:
                 assert_never(unexpected)
 
     async def _attach_proof(self, arguments: dict[str, Any]) -> Reply:
+        if self._job == "repair":
+            return Reply(REPAIRING_ONLY, is_error=True)
         attachment = read_proof_attachment(arguments)
         if isinstance(attachment, ArgumentsRefused):
             return refuse_arguments(attachment)
@@ -790,6 +810,50 @@ class AgentRun:
         except BaseException:
             self._work.drop_proof()
             raise
+
+    async def _repair_proof(self, arguments: dict[str, Any]) -> Reply:
+        if self._job != "repair":
+            return Reply(NOT_REPAIRING, is_error=True)
+        request = read_repair_request(arguments)
+        if isinstance(request, ArgumentsRefused):
+            return refuse_arguments(request)
+        if self._desk.repair_proof is None:
+            return Reply(NO_REPAIRS, is_error=True)
+        refusal = self._work.start_proof()
+        if refusal is not None:
+            return Reply(refusal, is_error=True)
+        reply = await self._confirm_repair(request)
+        if reply.is_error:
+            self._work.drop_proof()
+            return reply
+        self._inbox.put_nowait("proven")
+        return Reply(self._work.confirm_proof(reply.text))
+
+    async def _confirm_repair(self, request: RepairRequest) -> Reply:
+        """Orbit's answer to the repair ``request``; a cancelled call leaves the task working."""
+        repair = self._desk.repair_proof
+        assert repair is not None
+        try:
+            return await repair(self._task_id, request, self._place.root)
+        except BaseException:
+            self._work.drop_proof()
+            raise
+
+    async def _refer_appeal(self, arguments: dict[str, Any]) -> Reply:
+        if self._job != "repair":
+            return Reply(NOT_REPAIRING, is_error=True)
+        referral = read_referral(arguments)
+        if isinstance(referral, ArgumentsRefused):
+            return refuse_arguments(referral)
+        if self._desk.refer_appeal is None:
+            return Reply(NO_REPAIRS, is_error=True)
+        refusal = self._work.refuse_unproven()
+        if refusal is not None:
+            return Reply(refusal, is_error=True)
+        reply = await self._desk.refer_appeal(self._task_id, referral)
+        if reply.is_error:
+            return reply
+        return self._end_unproven(reply.text)
 
     async def _give_up(self, arguments: dict[str, Any]) -> Reply:
         reason = read_give_up_reason(arguments)
@@ -846,8 +910,15 @@ class AgentRun:
         if isinstance(opened, ArgumentsRefused):
             self._work.drop_appeal()
             return refuse_arguments(opened)
-        self._appeal = opened.id
-        self._span.event(SpanEventName.SPEC_APPEALED, {"appeal": opened.id})
+        self._appeal = opened
+        self._span.event(
+            SpanEventName.SPEC_APPEALED,
+            {
+                "appeal": opened.id,
+                AttributeKey.APPEAL_KIND: opened.kind,
+                AttributeKey.APPEAL_LENS: opened.lens or "",
+            },
+        )
         self._inbox.put_nowait("appealed")
         return Reply(self._work.end_appealed(word_appeal_reply(opened)))
 

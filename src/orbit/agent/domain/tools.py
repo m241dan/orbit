@@ -1,7 +1,15 @@
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from typing import Literal
 
-from orbit.protocol import AgentContainer, Event, ToolCallStarted, TurnStarted
+from orbit.protocol import (
+    APPEAL_ORIGIN,
+    AgentContainer,
+    Event,
+    TaskState,
+    ToolCallStarted,
+    TurnStarted,
+)
 
 GET_TASK = "get_task"
 COMPLETE_TASK = "complete_task"
@@ -14,6 +22,8 @@ REPORT_FINDING = "report_finding"
 DISMISS_FINDING = "dismiss_finding"
 ATTACH_PROOF = "attach_proof"
 CANNOT_PROVE = "cannot_prove"
+REPAIR_PROOF = "repair_proof"
+REFER_APPEAL = "refer_appeal"
 PROPOSE_TASK = "propose_task"
 PROPOSE_PAIRED_TASK = "propose_paired_task"
 CONSULT = "consult"
@@ -54,6 +64,8 @@ ORBIT_TOOLS = (
     DISMISS_FINDING,
     ATTACH_PROOF,
     CANNOT_PROVE,
+    REPAIR_PROOF,
+    REFER_APPEAL,
     PROPOSE_TASK,
     PROPOSE_PAIRED_TASK,
     REVISE_CONTRACT,
@@ -77,6 +89,23 @@ ORBIT_TOOLS = (
 )
 
 PEER_TOOLS = frozenset({SEND_TO_PEER, CHECK_PEER, REQUEST_CONTRACT_CHANGE})
+FINDING_PROOF_TOOLS = frozenset({ATTACH_PROOF, CANNOT_PROVE})
+REPAIR_TOOLS = frozenset({REPAIR_PROOF, REFER_APPEAL})
+
+
+ProverJob = Literal["finding", "repair"]
+
+
+def choose_prover_job(state: TaskState | None) -> ProverJob:
+    """What a prover of task ``state`` does: repair an appealed test, for a task an appeal queued,
+    or else prove a finding."""
+    return "repair" if state is not None and state.origin == APPEAL_ORIGIN else "finding"
+
+
+def withhold_prover_tools(job: ProverJob) -> frozenset[str]:
+    """The tools an agent doing ``job`` is never granted: a repair's for any other task, and a
+    finding's proof tools for a repair."""
+    return FINDING_PROOF_TOOLS if job == "repair" else REPAIR_TOOLS
 
 
 @dataclass(frozen=True)

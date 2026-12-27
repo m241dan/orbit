@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import partial
 
+from orbit.agent.application.appeal_repairs import AppealRepairs, RepairSite
 from orbit.agent.application.appeals import AppealParts, Appeals
 from orbit.agent.application.autopilot import Autopilot, AutopilotParts
 from orbit.agent.application.carried_proofs import (
@@ -166,11 +167,12 @@ from orbit.agent.domain.role_lanes import (
     review_lane,
     task_lanes,
 )
-from orbit.agent.domain.roles import Role, disabled_roles, enabled_roles
+from orbit.agent.domain.roles import Role, disabled_roles, enabled_roles, role_task
 from orbit.agent.domain.run_images import DetectionPhase, WorkspaceKind, find_work_refusal
 from orbit.agent.domain.run_proxy import word_gateway_failure
 from orbit.agent.domain.runtimes import ModelAliases
 from orbit.agent.domain.storage import StorageSettings
+from orbit.agent.domain.tools import choose_prover_job
 from orbit.agent.domain.triggers import (
     SetOutcome,
     VerificationState,
@@ -185,10 +187,12 @@ from orbit.execution import ignore_awaited, ignore_change
 from orbit.execution.pending import PendingWrites
 from orbit.execution.sleeping import Sleep, sleep_for
 from orbit.protocol import (
+    APPEAL_ORIGIN,
     HANDLED,
     INTERNAL,
     INVALID,
     PLANNER,
+    PROVER,
     ActivateSession,
     Attach,
     ConfirmHabitat,
@@ -549,17 +553,47 @@ class WorkspaceHost:
             self._wait_changed,
             self._is_planner_ready,
             ignore_awaited if lane is None else lane.dismiss_on_appeal,
+            self._queue_repair,
+            self._is_prover_ready,
+            _find_no_lens if lane is None else lane.find_lens,
         )
         appeals = Appeals(appeal_parts)
         desk.agreed_changes = lambda task_id: appeals.collect_agreed((task_id,))
         desk.appealable = appeals.is_offered
         desk.appeal_spec = appeals.open
         desk.answer_appeal = appeals.answer
+        desk.prover_job = lambda task_id: choose_prover_job(self._board.find(task_id))
+        self._make_appeal_repairs(parts, appeals)
         return appeals
+
+    def _make_appeal_repairs(self, parts: HostParts, appeals: Appeals) -> None:
+        desk, lane, tree = self._desk, self._lane, self._desk.agents.tree
+        runs = None if tree is None else self._make_proof_runs(parts, tree)
+        if lane is None or tree is None or runs is None:
+            return
+        site = RepairSite(appeals, self._tasks, desk, tree, runs, desk.agents.spec_folder)
+        repairs = AppealRepairs(site)
+        lane.repairs = repairs
+        desk.repair_proof = repairs.repair
+        desk.refer_appeal = appeals.refer
 
     def _is_planner_ready(self) -> bool:
         roles = self._roles()
         return PLANNER in roles and PLANNER not in disabled_roles(roles)
+
+    def _is_prover_ready(self) -> bool:
+        roles = self._roles()
+        repairs = None if self._lane is None else self._lane.repairs
+        return repairs is not None and PROVER in roles and PROVER not in disabled_roles(roles)
+
+    async def _queue_repair(self, prompt: str) -> str | None:
+        role = self._roles().get(PROVER)
+        if role is None or not self._is_prover_ready():
+            return None
+        task = role_task(PROVER, role, prompt)
+        task_id = await self._tasks.change(lambda board: board.add_first(task, APPEAL_ORIGIN))
+        self._lanes.kick_for(PROVER)
+        return task_id
 
     async def _see_habitat(self, waits: HabitatWaits, record: HabitatRecord) -> None:
         await waits.see(record)
@@ -1687,3 +1721,7 @@ class WorkspaceHost:
 
     async def _snapshot(self, last_active: datetime | None = None) -> Shown:
         return await self._snapshots.snapshot(last_active)
+
+
+def _find_no_lens(stored: StoredProof) -> str | None:
+    return None

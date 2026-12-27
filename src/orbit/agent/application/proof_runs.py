@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator, Callable, Mapping
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager, nullcontext
 from dataclasses import dataclass
 from typing import assert_never
@@ -58,6 +58,8 @@ from orbit.agent.domain.verification import StepOutcome, VerificationStep
 
 PROOF_PREFIX = "proof-"
 HIDDEN_PREFIX = "hidden-"
+REPAIR_PREFIX = "repair-"
+REPAIR_RUN = "Repair run on the coder's work"
 
 Hold = Callable[[], AbstractAsyncContextManager[None]]
 
@@ -115,6 +117,10 @@ def name_hidden_checkout(task_id: str) -> str:
     return f"{HIDDEN_PREFIX}{task_id}"
 
 
+def name_repair_checkout(task_id: str) -> str:
+    return f"{REPAIR_PREFIX}{task_id}"
+
+
 class ProofRuns:
     """Proofs run only in a fresh checkout at the reviewed commit holding the proof's files, never
     in the prover's copy, and the checkout is dropped however the runs end, cancellation
@@ -158,12 +164,11 @@ class ProofRuns:
         ) or await self._check_against_others(attachment, spec_folder)
         if misplaced is not None:
             return ProofRefused(misplaced)
-        names = list_attached_files(attachment)
-        copy = await site.checkouts.read_files(copy_root, commit, names, MAX_PROOF_BYTES)
-        if isinstance(copy, FilesTooLarge):
-            return ProofRefused(word_proof_size(copy.size))
-        refusal = check_proof(attachment, copy.files)
-        return (spec_folder, copy.files) if refusal is None else ProofRefused(refusal)
+        copy = await self.read_copy(copy_root, commit, list_attached_files(attachment))
+        if isinstance(copy, ProofRefused):
+            return copy
+        refusal = check_proof(attachment, copy)
+        return (spec_folder, copy) if refusal is None else ProofRefused(refusal)
 
     async def _check_variant(
         self, task_id: str, commit: str, command: tuple[str, ...], variant: HiddenVariant
@@ -265,6 +270,26 @@ class ProofRuns:
             _Holding(self._site.seat.hold),
         )
         return _refuse_unstarted(ran)
+
+    async def run_once(
+        self, name: str, commit: str, files: Mapping[str, str], command: tuple[str, ...]
+    ) -> CheckoutRuns | ProofRefused:
+        """Run a test's ``command`` once in a fresh checkout ``name`` at ``commit`` holding
+        ``files``, after the project's setup."""
+        step = VerificationStep(REPAIR_RUN, command)
+        ran = await self._run_chosen(name, commit, files, (step,), _Holding(self._site.seat.hold))
+        return _refuse_unstarted(ran)
+
+    async def read_copy(
+        self, copy_root: str, commit: str, names: Sequence[str]
+    ) -> Mapping[str, str | None] | ProofRefused:
+        """The files among ``names`` the copy at ``copy_root`` changed since ``commit``, with their
+        text; refused when they hold more than a proof may. Raises :class:`TreeFailed` when git
+        fails reading the copy."""
+        copy = await self._site.checkouts.read_files(copy_root, commit, names, MAX_PROOF_BYTES)
+        if isinstance(copy, FilesTooLarge):
+            return ProofRefused(word_proof_size(copy.size))
+        return copy.files
 
     async def run_held(
         self,
