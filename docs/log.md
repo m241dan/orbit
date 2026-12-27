@@ -2,6 +2,10 @@
 
 ## 2026-12-27
 
+- A halt or close that cuts a batch's proof recheck short no longer loses the batch's review: the
+  proofs it cut short, and those still waiting behind them, are shown not run, `Orbit stopped
+  before its run finished.`, reopening nothing, and the review is booked before the cancel goes on
+  ([Finding proofs](reviews/proofs.md#after-the-batch-lands)).
 - A lens briefed on a fixed finding whose proof wasn't marked landed is no longer told it last
   failed: it's shown the commit the proof was confirmed failing at before its fix, and that Orbit
   holds no run of it since; a retired proof says an appeal removed its test

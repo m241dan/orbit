@@ -1,13 +1,20 @@
 import asyncio
+from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from datetime import UTC, datetime
+from functools import partial
 from typing import Any
 
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.ports import ContainerPlace, Reply, TreeFailed
 from orbit.agent.application.proof_runs import CheckoutRuns, ProofRuns
+from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.workspace_host import WorkspaceHost
-from orbit.agent.domain.finding_verdicts import NO_HABITAT_TO_RUN, OWN_FINDINGS_HEADING
+from orbit.agent.domain.finding_verdicts import (
+    NO_HABITAT_TO_RUN,
+    OWN_FINDINGS_HEADING,
+    RUN_CUT_SHORT,
+)
 from orbit.agent.domain.proofs import Proof
 from orbit.agent.domain.proving import ProofRefused, SetupFailed, word_proof_unstarted
 from orbit.agent.domain.reviews import ReviewLimits
@@ -27,7 +34,7 @@ from orbit.protocol import (
     TaskStatus,
     TurnEndReason,
 )
-from orbit.tracing import SpanEventName
+from orbit.tracing import Span, SpanEventName
 from tests.agent_fakes import (
     SHIPPED_TRIGGERS,
     Call,
@@ -35,6 +42,7 @@ from tests.agent_fakes import (
     FakeTree,
     Script,
     board,
+    board_of,
     checking,
     claims_done,
     files,
@@ -47,6 +55,7 @@ from tests.agent_fakes import (
 from tests.habitat_fakes import FakeCheckouts
 from tests.habitat_path import LOCAL_MIRROR
 from tests.telemetry_helpers import Traced
+from tests.waiting import eventually
 
 TWO_ROUNDS = ReviewLimits(rounds=2, slots=1)
 CRASH = ("Crash on empty input", "normal")
@@ -105,6 +114,60 @@ class SetupFailingRuns(ProofRuns):
 
     async def run_landed(self, commit: str, proof: Proof) -> CheckoutRuns | ProofRefused:
         return ProofRefused(word_proof_unstarted(SetupFailed("npm ci failed")))
+
+
+class GatedRuns(ProofRuns):
+    """Proof runs held at :attr:`gate` once :attr:`entered` is set, until the gate opens."""
+
+    def __init__(self) -> None:
+        self.entered = asyncio.Event()
+        self.gate = asyncio.Event()
+
+    async def run_landed(self, commit: str, proof: Proof) -> CheckoutRuns | ProofRefused:
+        self.entered.set()
+        await self.gate.wait()
+        return ProofRefused("Unreachable once cancelled.")
+
+
+type LaneLanded = Callable[[TaskState, str, Span], Awaitable[None]]
+
+
+class LandingCalls:
+    """Wraps a review lane's ``landed``, noting each call's task and the cancel it ended with."""
+
+    def __init__(self, session: WorkspaceHost) -> None:
+        self._landed = lane_of(session).landed
+        self.tasks: list[asyncio.Task[Any]] = []
+        self.cancelled: list[asyncio.CancelledError] = []
+
+    async def __call__(self, state: TaskState, commit: str, span: Span) -> None:
+        task = asyncio.current_task()
+        assert task is not None
+        self.tasks.append(task)
+        try:
+            await self._landed(state, commit, span)
+        except asyncio.CancelledError as cancelled:
+            self.cancelled.append(cancelled)
+            raise
+
+
+class QuietLandingCalls(LandingCalls):
+    """Lands as a review lane's ``landed`` does, but queues the batch review the fix task's landing
+    makes due quietly, as a session settling what it restored does."""
+
+    def __init__(self, session: WorkspaceHost) -> None:
+        super().__init__(session)
+        self._landed = partial(land_fix_quietly, lane_of(session), self._landed)
+
+
+async def land_fix_quietly(
+    lane: ReviewLane, landed: LaneLanded, state: TaskState, commit: str, span: Span
+) -> None:
+    if state.origin != "merge-pass":
+        await landed(state, commit, span)
+        return
+    await lane._end_filed(state, "fixed", span)
+    await lane._queue_quietly(lane.planner.landed(state, commit))
 
 
 def find_own_brief(briefs: list[str]) -> str:
@@ -353,3 +416,55 @@ async def test_a_proof_whose_projects_setup_fails_is_shown_not_run_with_the_reas
     unstarted = word_proof_unstarted(SetupFailed("npm ci failed"))
     assert f"Run at c2 after the batch landed: not run: {unstarted}" in find_own_brief(briefs)
     assert tasks[4].findings[0].outcome == "verified"
+
+
+async def test_a_cancel_cutting_a_proof_recheck_short_still_books_the_batch_review() -> None:
+    briefs: list[str] = []
+    runs = GatedRuns()
+    session = proof_session("logic", [judges(briefs, [], "F1")] * 3)
+    lane = lane_of(session)
+    lane._hooks = replace(lane._hooks, proofs=runs)
+    landings = LandingCalls(session)
+    lane.landed = landings  # type: ignore[method-assign]
+    await start(session)
+    await asyncio.wait_for(runs.entered.wait(), 10)
+
+    landings.tasks[-1].cancel()
+    await eventually(lambda: landings.cancelled)
+    lenses = [
+        (BUGS_REVIEWER, "bugs-review", "completed"),
+        (TESTS_REVIEWER, "tests-review", "completed"),
+        (LOGIC_REVIEWER, "logic-review", "completed"),
+    ]
+    await eventually(lambda: batch_tasks(board_of(session).tasks) == lenses)
+    await session.close()
+
+    assert f"Run at c2 after the batch landed: not run: {RUN_CUT_SHORT}" in find_own_brief(briefs)
+    assert [(f.id, f.outcome) for f in board_of(session).tasks[4].findings] == [("F1", "verified")]
+
+
+async def test_a_cancel_cutting_a_quiet_proof_recheck_short_still_books_the_batch_review() -> None:
+    runs = GatedRuns()
+    session = proof_session("logic", [judges([], [], "F1")] * 3)
+    lane = lane_of(session)
+    lane._hooks = replace(lane._hooks, proofs=runs)
+    landings = QuietLandingCalls(session)
+    lane.landed = landings  # type: ignore[method-assign]
+    await start(session)
+    await asyncio.wait_for(runs.entered.wait(), 10)
+
+    landings.tasks[-1].cancel()
+    await eventually(lambda: landings.cancelled)
+    await session.close()
+
+    booked = [
+        (state.task.role, state.status)
+        for state in board_of(session).tasks
+        if lane._list_batches().get(state.id) == "batch-2"
+    ]
+    assert sorted(booked) == [
+        (BUGS_REVIEWER, "pending"),
+        (LOGIC_REVIEWER, "pending"),
+        (TESTS_REVIEWER, "pending"),
+    ]
+    assert [f.outcome for f in board_of(session).tasks[4].findings] == ["fixed"]

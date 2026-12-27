@@ -564,3 +564,8 @@ always did. Domain's `judge_landed_run` (in `orbit.agent.domain.finding_verdicts
   never started) or git failing to make its checkout, reopens nothing: its lens reviews as if it
   passed, shown `Run at <commit> after the batch landed: not run: <reason>`, and an
   `orbit.proofs.unrun` event goes on the span current (see [Spans](../telemetry/spans.md)).
+- A proof that Orbit's halt or close cuts short, and every landed proof of the batch still waiting
+  to run behind it, can't run either, its reason `Orbit stopped before its run finished.`: the
+  batch's review is booked all the same, with the proofs that ran keeping their outcomes, before
+  the cancel goes on to whatever was stopping, so a batch whose recheck a halt interrupts doesn't
+  lose its review.

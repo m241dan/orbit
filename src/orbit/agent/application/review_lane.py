@@ -4,7 +4,7 @@ from collections.abc import Awaitable, Callable, Collection, Iterable, Iterator,
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass, replace
 from functools import partial, reduce
-from typing import assert_never
+from typing import Literal, assert_never
 
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.appeal_repairs import AppealRepairs
@@ -42,6 +42,7 @@ from orbit.agent.domain.endings import REVIEW_STOPPED_BY_YOU
 from orbit.agent.domain.finding_verdicts import (
     NO_HABITAT_TO_RUN,
     NOT_JUDGING,
+    RUN_CUT_SHORT,
     ProofNotRunAt,
     ProofRecheck,
     Reopening,
@@ -248,6 +249,37 @@ class _Booking:
 
 
 _NOT_BOOKED = _Booking()
+
+type _RecheckEnd = Literal["finished", "cut_short"]
+
+
+@dataclass(frozen=True)
+class _Rechecked:
+    rechecks: tuple[ProofRecheck, ...]
+    end: _RecheckEnd
+
+
+@dataclass(frozen=True)
+class _PlannedRound:
+    review: ReviewRound
+    end: _RecheckEnd
+
+
+@dataclass(frozen=True)
+class _QueuedJob:
+    queued: tuple[str, ...]
+    end: _RecheckEnd
+
+
+def _note_unrun(unrun: ProofNotRunAt) -> ProofNotRunAt:
+    attributes = {"proof": name_proof_step(unrun.proof), "error": unrun.reason}
+    current_span().event(SpanEventName.PROOF_UNRUN, attributes)
+    return unrun
+
+
+def _raise_if_cut_short(end: _RecheckEnd) -> None:
+    if end == "cut_short":
+        raise asyncio.CancelledError
 
 
 def _load_bookings(snapshot: LaneSnapshot) -> dict[str, _Booking]:
@@ -510,7 +542,8 @@ class ReviewLane:
         review = None if own is None else self._round(own)
         queued = await self._triggers.landed(state, commit, review)
         batch = await self._queue_job(job if own is None else None)
-        await self._queue_ended((*queued, *batch))
+        await self._queue_ended((*queued, *batch.queued))
+        _raise_if_cut_short(batch.end)
 
     async def fire_review(self, name: str) -> None:
         """Fire the review trigger ``name`` by hand at the base's latest commit, its count
@@ -954,16 +987,22 @@ class ReviewLane:
 
     async def _queue(self, job: ReviewJob | None) -> None:
         await self.note_pause()
-        await self._queue_ended(await self._queue_job(job))
+        batch = await self._queue_job(job)
+        await self._queue_ended(batch.queued)
+        _raise_if_cut_short(batch.end)
 
-    async def _queue_job(self, job: ReviewJob | None) -> tuple[str, ...]:
-        review = None if job is None else await self._review_round(job)
-        queued = () if review is None else await self._triggers.reviewed(review, "published")
-        if review is not None:
+    async def _queue_job(self, job: ReviewJob | None) -> _QueuedJob:
+        """Book ``job``'s round and the reviews it queues. A cancel that cut its proof rechecks
+        short still books it, and is left in the result for the caller to raise."""
+        planned = None if job is None else await self._review_round(job)
+        queued = (
+            () if planned is None else await self._triggers.reviewed(planned.review, "published")
+        )
+        if planned is not None:
             await self._show_findings(self._group_by_batch.values())
         self._prune()
         await self._check_fixes()
-        return queued
+        return _QueuedJob(queued, "finished" if planned is None else planned.end)
 
     async def _queue_ended(self, queued: tuple[str, ...]) -> None:
         await self._publish_status()
@@ -971,11 +1010,13 @@ class ReviewLane:
         self._triggers.run(queued)
 
     async def _queue_quietly(self, job: ReviewJob | None) -> None:
-        if job is not None:
-            await self._triggers.reviewed(await self._review_round(job), "quiet")
+        planned = None if job is None else await self._review_round(job)
+        if planned is not None:
+            await self._triggers.reviewed(planned.review, "quiet")
             await self._show_findings(self._group_by_batch.values(), "quiet")
         self._prune()
         await self._check_fixes()
+        _raise_if_cut_short("finished" if planned is None else planned.end)
 
     async def _check_fixes(self) -> None:
         holds = self.holds
@@ -1004,16 +1045,19 @@ class ReviewLane:
         raised = raised_roles(job, self._group_by_batch.values(), self._board.tasks)
         return ReviewRound(job, partial(self._book, _PendingBooking(job, current_span())), raised)
 
-    async def _review_round(self, job: ReviewJob) -> ReviewRound:
+    async def _review_round(self, job: ReviewJob) -> _PlannedRound:
         """The round of ``job``, its lenses that raised findings its batch fixed booked to give
         each a verdict and briefed on them. The landed proofs of those findings run first, at the
         batch's last commit: a finding whose proof fails is reopened for the batch's merge pass,
-        left out of its lens's briefing, and raises nothing for it."""
+        left out of its lens's briefing, and raises nothing for it. A cancel during those runs
+        leaves the proofs it cut short not run, and is told in the result rather than raised, so
+        the round is booked all the same."""
         roles = self._desk.agents.roles
         verifiers = {name for name, role in roles.items() if VERIFY_FINDING in role.granted_tools}
         fixed = list_fixed_findings(job, self._group_by_batch, self._board.tasks, verifiers)
         proofs = await self._read_proofs() if fixed else ()
-        rechecks = await self._recheck_proofs(job, list_landed_proofs(fixed, proofs))
+        rechecked = await self._recheck_proofs(job, list_landed_proofs(fixed, proofs))
+        rechecks = rechecked.rechecks
         reopenings = list_reopenings(self._group_by_batch, rechecks)
         self._group_by_batch = mark_reopened(self._group_by_batch, rechecks)
         kept = list_fixed_findings(job, self._group_by_batch, self._board.tasks, verifiers)
@@ -1024,20 +1068,26 @@ class ReviewLane:
         }
         raised = raised_roles(job, self._group_by_batch.values(), self._board.tasks)
         booking = _PendingBooking(job, current_span(), own=kept, reopenings=reopenings)
-        return ReviewRound(job, partial(self._book, booking), raised, own)
+        review = ReviewRound(job, partial(self._book, booking), raised, own)
+        return _PlannedRound(review, rechecked.end)
 
-    async def _recheck_proofs(
-        self, job: ReviewJob, proofs: Sequence[Proof]
-    ) -> tuple[ProofRecheck, ...]:
+    async def _recheck_proofs(self, job: ReviewJob, proofs: Sequence[Proof]) -> _Rechecked:
         commit = job.commits[-1]
-        return tuple([await self._recheck(commit, proof) for proof in proofs])
+        rechecks: list[ProofRecheck] = []
+        for index, proof in enumerate(proofs):
+            try:
+                rechecks.append(await self._recheck(commit, proof))
+            except asyncio.CancelledError:
+                cut = [
+                    _note_unrun(ProofNotRunAt(each, commit, RUN_CUT_SHORT))
+                    for each in proofs[index:]
+                ]
+                return _Rechecked((*rechecks, *cut), "cut_short")
+        return _Rechecked(tuple(rechecks), "finished")
 
     async def _recheck(self, commit: str, proof: Proof) -> ProofRecheck:
         recheck = await self._run_landed(commit, proof)
-        if isinstance(recheck, ProofNotRunAt):
-            unrun = {"proof": name_proof_step(proof), "error": recheck.reason}
-            current_span().event(SpanEventName.PROOF_UNRUN, unrun)
-        return recheck
+        return _note_unrun(recheck) if isinstance(recheck, ProofNotRunAt) else recheck
 
     async def _run_landed(self, commit: str, proof: Proof) -> ProofRecheck:
         runs = self._hooks.proofs

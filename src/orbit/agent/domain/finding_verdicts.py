@@ -35,6 +35,7 @@ PASSED_AT_LANDING = "Last run: passed as its fix landed."
 NOT_MARKED_LANDED = "Not marked landed with its fix, so Orbit holds no run of it since."
 RETIRED_PROOF = "Retired: an appeal removed its test, so it no longer runs."
 NO_HABITAT_TO_RUN = "Orbit has no habitat to run it in."
+RUN_CUT_SHORT = "Orbit stopped before its run finished."
 
 _VERDICTS: Mapping[str, FindingVerdict] = {"resolved": "resolved", "unresolved": "unresolved"}
 _OUTCOMES: Mapping[FindingVerdict, FindingOutcome] = {
@@ -65,7 +66,7 @@ class ProofFailedAt:
 @dataclass(frozen=True)
 class ProofNotRunAt:
     """``proof`` couldn't run at ``commit``, for ``reason``: no habitat, a container that wouldn't
-    start, or git failing."""
+    start, git failing, or Orbit stopping before its run finished."""
 
     proof: Proof
     commit: str
