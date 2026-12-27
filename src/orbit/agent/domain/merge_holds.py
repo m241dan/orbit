@@ -65,18 +65,27 @@ class HoldDecision:
 
 
 @dataclass(frozen=True)
+class LensFiling:
+    lens: str
+    proof: HoldProof = "none"
+    findings: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class BlockingTask:
     lens: str
     commit: str
     title: str
     reviewed: str | None
     other_lenses: tuple[str, ...] = ()
-    proof: HoldProof = "none"
-    findings: tuple[str, ...] = ()
+    filings: tuple[LensFiling, ...] = ()
 
     @property
     def lenses(self) -> tuple[str, ...]:
         return tuple(dict.fromkeys((self.lens, *self.other_lenses)))
+
+    def find_filing(self, lens: str) -> LensFiling:
+        return next((filing for filing in self.filings if filing.lens == lens), LensFiling(lens))
 
 
 type FindingFiling = Literal["held", "fixed_again", "stepped_in"]
@@ -214,20 +223,22 @@ def decide_blocking(
     held = find_refiled_hold(holds, filed)
     task, batch = fix.task, fix.batch
     if held is None:
+        own = filed.find_filing(filed.lens)
         new = FindingHold(
-            filed.lens, filed.commit, filed.title, task, batch, 1, filed.proof, filed.findings
+            filed.lens, filed.commit, filed.title, task, batch, 1, own.proof, own.findings
         )
         return HoldDecision((*holds, new), (word_finding_held(new, fix.placed),))
     if held.fixes >= limit:
         note = word_finding_step_in(held.lens, held.fixes)
         return HoldDecision(merge_holds(holds, (replace(held, batch=None),)), (note,))
+    refiled = filed.find_filing(held.lens)
     again = replace(
         held,
         task=task,
         batch=batch,
         fixes=held.fixes + 1,
-        proof=filed.proof,
-        findings=filed.findings,
+        proof=refiled.proof,
+        findings=refiled.findings,
     )
     return HoldDecision(merge_holds(holds, (again,)))
 

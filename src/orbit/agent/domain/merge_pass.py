@@ -2,7 +2,7 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Literal
 
-from orbit.agent.domain.merge_holds import BlockingTask, FixedBy, HoldProof
+from orbit.agent.domain.merge_holds import BlockingTask, FixedBy, HoldProof, LensFiling
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.reviews import (
     SEVERITIES,
@@ -132,11 +132,14 @@ def build_blocking_task(group: ReviewGroup, suggestion: ReviewSuggestion) -> Blo
     if suggestion.severity != "blocking" or not roles:
         return None
     job = group.job
-    lens = roles[0]
-    proof = _decide_hold_proof(blocking, lens)
-    held = tuple(finding.id for finding in blocking if finding.role == lens)
+    filings = tuple(_build_lens_filing(blocking, role) for role in roles)
     title = suggestion.title
-    return BlockingTask(lens, job.commits[-1], title, job.batch, roles[1:], proof, held)
+    return BlockingTask(roles[0], job.commits[-1], title, job.batch, roles[1:], filings)
+
+
+def _build_lens_filing(blocking: Sequence[Finding], lens: str) -> LensFiling:
+    held = tuple(finding.id for finding in blocking if finding.role == lens)
+    return LensFiling(lens, _decide_hold_proof(blocking, lens), held)
 
 
 def _list_blocking_findings(group: ReviewGroup, finding_ids: Sequence[str]) -> tuple[Finding, ...]:

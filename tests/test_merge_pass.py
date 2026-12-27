@@ -4,7 +4,7 @@ from typing import Any
 import pytest
 
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.merge_holds import BlockingTask, FixedBy
+from orbit.agent.domain.merge_holds import BlockingTask, FixedBy, LensFiling
 from orbit.agent.domain.merge_pass import (
     NO_FINDING_NAMED,
     NO_REASON,
@@ -154,7 +154,11 @@ def test_a_blocking_task_names_the_lens_of_its_blocking_finding_named_first() ->
     )
     suggestion = ReviewSuggestion("Fix it", "", ("F2", "F1"), "blocking")
     assert build_blocking_task(batch_group, suggestion) == BlockingTask(
-        "security-reviewer", "c2", "Fix it", "batch-3", findings=("F2",)
+        "security-reviewer",
+        "c2",
+        "Fix it",
+        "batch-3",
+        filings=(LensFiling("security-reviewer", "none", ("F2",)),),
     )
 
 
@@ -169,7 +173,15 @@ def test_a_blocking_task_is_raised_by_the_lens_of_its_first_blocking_finding() -
     )
     suggestion = ReviewSuggestion("Fix it", "", ("F1", "F3", "F2"), "blocking")
     assert build_blocking_task(group, suggestion) == BlockingTask(
-        "security-reviewer", "c1", "Fix it", None, ("bugs-reviewer",), findings=("F3",)
+        "security-reviewer",
+        "c1",
+        "Fix it",
+        None,
+        ("bugs-reviewer",),
+        (
+            LensFiling("security-reviewer", "none", ("F3",)),
+            LensFiling("bugs-reviewer", "none", ("F2",)),
+        ),
     )
 
 
@@ -211,7 +223,11 @@ def test_filing_an_unproven_blocking_finding_as_normal_is_accepted() -> None:
 def test_a_blocking_task_is_held_only_for_the_lenses_of_its_proven_blocking_findings() -> None:
     suggestion = ReviewSuggestion("Fix it", "", ("F2", "F1", "F4", "F5"), "blocking")
     assert build_blocking_task(PROVEN_GROUP, suggestion) == BlockingTask(
-        "bugs-reviewer", "c1", "Fix it", None, proof="proven", findings=("F1",)
+        "bugs-reviewer",
+        "c1",
+        "Fix it",
+        None,
+        filings=(LensFiling("bugs-reviewer", "proven", ("F1",)),),
     )
 
 
@@ -225,7 +241,15 @@ def test_a_blocking_task_is_proven_only_by_a_proven_finding_of_its_own_lens() ->
     )
     suggestion = ReviewSuggestion("Fix it", "", ("F6", "F1"), "blocking")
     assert build_blocking_task(group, suggestion) == BlockingTask(
-        "security-reviewer", "c1", "Fix it", None, ("bugs-reviewer",), "none", ("F6",)
+        "security-reviewer",
+        "c1",
+        "Fix it",
+        None,
+        ("bugs-reviewer",),
+        (
+            LensFiling("security-reviewer", "none", ("F6",)),
+            LensFiling("bugs-reviewer", "proven", ("F1",)),
+        ),
     )
 
 

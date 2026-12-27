@@ -12,6 +12,7 @@ from orbit.agent.domain.merge_holds import (
     FixReview,
     Hold,
     HoldDecision,
+    LensFiling,
     add_lift,
     decide_blocking,
     decide_failure,
@@ -194,16 +195,53 @@ NORMAL = FixedBy(BUGS_REVIEWER, "9", "F3")
 
 
 def test_a_proven_blocking_task_filed_holds_merges_as_proven_for_its_findings() -> None:
-    proven = replace(CRASH, proof="proven", findings=("F1",))
+    proven = replace(CRASH, filings=(LensFiling(BUGS_REVIEWER, "proven", ("F1",)),))
     decision = decide_blocking((), proven, FindingFix("9", "batch-2", "queued"), 3)
     assert decision == HoldDecision((HOLDING,), (word_finding_held(HOLDING, "queued"),))
 
 
 def test_a_blocking_task_filed_again_takes_the_proof_and_findings_of_its_new_filing() -> None:
-    proven = replace(AGAIN, proof="proven", findings=("F4",))
+    proven = replace(AGAIN, filings=(LensFiling(BUGS_REVIEWER, "proven", ("F4",)),))
     decision = decide_blocking((HOLDING,), proven, FindingFix("12", "batch-4", "queued"), 3)
     again = replace(PROVEN, task="12", batch="batch-4", fixes=2, findings=("F4",))
     assert decision == HoldDecision((again,))
+
+
+REFILED = BlockingTask(
+    BUGS_REVIEWER,
+    "c9",
+    "Fix both",
+    "batch-2",
+    ("security-reviewer",),
+    (
+        LensFiling(BUGS_REVIEWER, "none", ("F7",)),
+        LensFiling("security-reviewer", "proven", ("F8",)),
+    ),
+)
+
+
+def test_a_refiled_hold_of_another_lens_takes_the_proof_and_findings_of_its_own_lens() -> None:
+    security = replace(HOLDING, lens="security-reviewer")
+    decision = decide_blocking((security,), REFILED, FindingFix("12", "batch-4", "queued"), 3)
+    again = replace(security, task="12", batch="batch-4", fixes=2, findings=("F8",))
+    assert decision == HoldDecision((again,))
+
+
+def test_a_refiled_unproven_hold_of_another_lens_stays_unproven_beside_a_proven_first() -> None:
+    filed = replace(
+        REFILED,
+        filings=(LensFiling(BUGS_REVIEWER, "proven", ("F7",)), LensFiling("security-reviewer")),
+    )
+    security = replace(HELD, lens="security-reviewer")
+    decision = decide_blocking((security,), filed, FindingFix("12", "batch-4", "queued"), 3)
+    assert decision == HoldDecision((replace(security, task="12", batch="batch-4", fixes=2),))
+
+
+def test_a_new_hold_takes_the_proof_and_findings_of_the_first_lens() -> None:
+    decision = decide_blocking((), REFILED, FindingFix("12", "batch-2", "queued"), 3)
+    assert filter_finding_holds(decision.holds) == (
+        FindingHold(BUGS_REVIEWER, "c9", "Fix both", "12", "batch-2", 1, "none", ("F7",)),
+    )
 
 
 def test_a_proven_hold_lifts_on_its_finding_verified_though_a_normal_one_is_reopened() -> None:

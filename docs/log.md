@@ -2,6 +2,11 @@
 
 ## 2026-12-27
 
+- A blocking filing now works out the proof and blocking findings of each lens it names, and a
+  hold filed again takes those of its own lens, not of the filing's first lens: a proven hold
+  refiled behind another lens's unproven finding stays proven, and the reverse stays unproven
+  ([Blocking findings](reviews/blocking-findings.md#when-the-hold-lifts)).
+
 - A proven blocking finding's hold now records the ids of its lens's blocking findings it was
   filed for, and lifts only when the lens verified each of them and reopened none: verdicts on
   the lens's normal findings filed into the same fix no longer decide it, and a hold saved before

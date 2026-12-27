@@ -36,7 +36,8 @@ as the fix; its other suggestions are drafts at the end of the list.
 
 A hold remembers whether its filing named a proven finding of its lens (`proof = "proven"`) or
 one proving didn't run for (`"none"`, as a hold saved before reads), and the ids of its lens's
-blocking findings it was filed for (`findings`); filed again, it takes the new filing's.
+blocking findings it was filed for (`findings`); filed again, it takes the new filing's for its
+own lens, even when the filing names another lens's blocking finding first.
 
 A proven finding's hold lifts when that review ends only if the lens verified every blocking
 finding it holds there: each one's proof passed again at the batch's last commit and the lens gave
