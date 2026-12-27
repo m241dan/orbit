@@ -139,8 +139,14 @@ orbit added, or a later version's table such as `[models.local]`. Each skipped k
 warning, naming it as errors do, with list entries counted from 1 (`verification.steps.2.run`,
 `roles.coder.tools.mcp.1.tols`), shown to every frontend among the workspace's startup notes:
 `.orbit/config.toml: Orbit doesn't know verification.new_setting, so it's skipped. Check the spelling, or update Orbit if a newer version added it.`
-The warnings come in the order found, ahead of the configuration's other startup notes, and
-suggest no spelling. A key skipped in an
+A role table for a role Orbit doesn't have and without `instructions`, and a trigger table for a
+trigger Orbit doesn't ship and without `on`, are skipped whole, named by their key
+(`roles.made-up`, `triggers.made-up`), and a role name Orbit doesn't know in a project role's
+`consults` or a trigger's `role` or `when.role` is dropped, named as `"made-up" in
+roles.coder.consults` (see [A project's own roles](project-roles.md#a-role-orbit-doesnt-know)
+and [Changing and adding triggers](../triggers/configuring.md#roles-orbit-doesnt-know)). The
+warnings come with the skipped tables first, then the keys in the order found, then the dropped
+role names, ahead of the configuration's other startup notes, and suggest no spelling. A key skipped in an
 `[mcp.<name>]` table, or in a role's grant of that server, holds every call to it for your approval
 and adds a sentence saying so (see
 [MCP servers](../runtimes/mcp-servers.md#settings-orbit-doesnt-know)). Only the project's file is read

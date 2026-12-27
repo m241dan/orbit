@@ -257,7 +257,7 @@ def test_no_test_paths_are_set_by_default() -> None:
         ({"roles": "everyone"}, "roles"),
         ({"roles": {"coder": {"tools": {"orbit": ["launch_rockets"]}}}}, "launch_rockets"),
         ({"roles": {"coder": {"tools": {"workspace": "all"}}}}, "roles.coder.tools.workspace"),
-        ({"roles": {"new": {"tools": {"orbit": ["get_task"]}}}}, "roles.new.instructions"),
+        ({"roles": {"new": {"instructions": ""}}}, "roles.new.instructions"),
         ({"roles": {"coder": {"timeout_minutes": 0}}}, "timeout_minutes"),
         ({"verification": {"steps": [{"name": "", "command": ["x"]}]}}, "step 1 has no name"),
         ({"verification": {"steps": [{"name": "a", "command": []}]}}, "step 1 has no command"),
@@ -518,11 +518,11 @@ def test_a_role_name_that_isnt_a_plain_name_is_refused_naming_its_key(name: str,
 
 def test_a_badly_named_role_is_refused_with_its_other_problems() -> None:
     with pytest.raises(ConfigError) as raised:
-        load_config({"roles": {"qa.lead": {"lane": "qa"}}}, BUILT_IN_ROLES)
+        load_config({"roles": {"qa.lead": {"instructions": ""}}}, BUILT_IN_ROLES)
     lines = str(raised.value).splitlines()
     assert lines == [
         f"roles.qa.lead: {ROLE_NAME_RULE}",
-        "roles.qa.lead.instructions: Field required",
+        "roles.qa.lead.instructions: String should have at least 1 character",
     ]
 
 
@@ -920,7 +920,7 @@ def test_a_project_role_problem_beside_a_personal_role_is_refused_with_the_rest(
         ({"coder": {"tools": {"orbit": ["launch_rockets"]}}}, "roles.coder.tools.orbit: "),
         ({"coder": {"tools": "all"}}, "roles.coder.tools: Input should be a valid"),
         ({"coder": "everything"}, "roles.coder: "),
-        ({"new": {"tools": {"orbit": ["get_task"]}}}, "roles.new.instructions: "),
+        ({"new": {"instructions": ""}}, "roles.new.instructions: "),
         ({"qa.lead": {"instructions": "Lead."}}, r"roles\.qa\.lead: a role's name is a plain name"),
     ],
 )
@@ -1367,12 +1367,47 @@ def test_consults_on_a_task_role_is_refused() -> None:
         load_config({"roles": roles}, BUILT_IN_ROLES)
 
 
-@pytest.mark.parametrize("target", ["coder", "nobody"])
-def test_consulting_anything_but_another_conversational_role_is_refused(
-    target: str,
-) -> None:
-    with pytest.raises(ConfigError, match=f"'x'.*'{target}'"):
-        load_config(talker(consults=[target]), BUILT_IN_ROLES)
+def test_consulting_anything_but_another_conversational_role_is_refused() -> None:
+    with pytest.raises(ConfigError, match=r"'x'.*'coder'"):
+        load_config(talker(consults=["coder"]), BUILT_IN_ROLES)
+
+
+def test_an_unknown_role_a_project_role_consults_is_dropped_with_a_warning() -> None:
+    config = load_config(talker(consults=["made-up", "planner"]), BUILT_IN_ROLES)
+    assert config.roles["x"].consults == ("planner",)
+    assert config.skipped == (skipped('"made-up" in roles.x.consults'),)
+
+
+def test_a_project_role_consulting_only_unknown_roles_consults_none() -> None:
+    config = load_config(talker(consults=["made-up"]), BUILT_IN_ROLES)
+    assert config.roles["x"].consults == ()
+    assert "consult" not in config.roles["x"].granted_tools
+    assert config.skipped == (skipped('"made-up" in roles.x.consults'),)
+
+
+def test_a_project_table_of_orbits_role_drops_an_unknown_role_it_consults() -> None:
+    config = load_config({"roles": {"planner": {"consults": ["made-up"]}}}, BUILT_IN_ROLES)
+    assert config.roles["planner"].consults == ()
+    assert config.skipped == (skipped('"made-up" in roles.planner.consults'),)
+
+
+def test_a_project_role_may_consult_a_personal_role() -> None:
+    helper = cast(dict[str, object], talker(lane="help")["roles"])["x"]
+    data = talker(consults=["helper"])
+    config = load_config(data, BUILT_IN_ROLES, personal(helper=helper))
+    assert config.roles["x"].consults == ("helper",)
+    assert config.skipped == ()
+
+
+def test_a_project_role_may_not_consult_a_skipped_role() -> None:
+    data = talker(consults=["made-up"])
+    roles = cast(dict[str, object], data["roles"])
+    config = load_config({"roles": {**roles, "made-up": {"model": "opus"}}}, BUILT_IN_ROLES)
+    assert config.roles["x"].consults == ()
+    assert config.skipped == (
+        skipped("roles.made-up"),
+        skipped('"made-up" in roles.x.consults'),
+    )
 
 
 def test_a_role_consulting_itself_is_refused_once_without_a_cycle() -> None:
@@ -1454,15 +1489,16 @@ def test_a_personal_role_consulting_no_role_is_a_personal_role_error() -> None:
         load_config({}, BUILT_IN_ROLES, personal(x=table))
 
 
-def test_a_project_role_consulting_no_role_isnt_blamed_on_the_user_config() -> None:
+def test_a_project_role_consulting_a_task_role_isnt_blamed_on_the_user_config() -> None:
     with pytest.raises(ConfigError) as raised:
-        load_config(talker(consults=["nobody"]), BUILT_IN_ROLES)
+        load_config(talker(consults=["coder"]), BUILT_IN_ROLES)
     assert not isinstance(raised.value, PersonalRoleError)
 
 
 def test_the_consults_clash_doesnt_ask_for_an_enabled_role() -> None:
-    with pytest.raises(ConfigError) as raised:
-        load_config(talker(consults=["nobody"]), BUILT_IN_ROLES)
+    table = cast(dict[str, object], talker(consults=["nobody"])["roles"])["x"]
+    with pytest.raises(PersonalRoleError) as raised:
+        load_config({}, BUILT_IN_ROLES, personal(x=table))
     assert "enabled" not in str(raised.value)
 
 
@@ -1723,13 +1759,70 @@ def test_a_refused_file_names_the_keys_it_skipped() -> None:
             "verification.steps.1.comand",
         ),
         ('[setup]\ncomand = ["uv", "sync"]', "setup.comand"),
-        ('colour = 1\n[roles.coder]\nconsults = ["nobody"]', "colour"),
+        ('colour = 1\n[roles.coder]\nconsults = ["planner"]', "colour"),
     ],
 )
 def test_each_refusal_after_skipping_names_the_skipped_key(toml: str, key: str) -> None:
     with pytest.raises(ConfigError) as raised:
         load_shipped(toml)
     assert str(raised.value).endswith(f"\n{skipped(key)}")
+
+
+def test_an_unknown_role_table_without_instructions_is_skipped_with_a_warning() -> None:
+    config = load_shipped('[roles.made-up]\nmodel = "opus"')
+    assert "made-up" not in config.roles
+    assert config.skipped == (skipped("roles.made-up"),)
+    assert skipped("roles.made-up") in config.notices
+
+
+def test_an_unknown_role_table_with_instructions_is_the_projects_own() -> None:
+    config = load_shipped('[roles.made-up]\nmodel = "opus"\ninstructions = "Do it."')
+    assert config.roles["made-up"].model == "opus"
+    assert config.skipped == ()
+
+
+def test_a_skipped_role_tables_unknown_key_gives_no_warning_and_holds_no_server() -> None:
+    grant = '[roles.made-up.tools]\nmcp = [{ server = "github", tols = ["get_issue"] }]'
+    config = load_shipped(f"{GITHUB}approve = false\n\n[roles.made-up]\ncolour = 1\n{grant}")
+    assert config.skipped == (skipped("roles.made-up"),)
+    assert config.mcp["github"].approve is False
+
+
+def test_a_table_of_orbits_role_without_instructions_is_never_skipped() -> None:
+    config = load_shipped('[roles.coder]\nmodel = "opus"')
+    assert config.roles["coder"].model == "opus"
+    assert config.skipped == ()
+
+
+def test_a_project_table_of_a_personal_role_without_instructions_is_refused_not_skipped() -> None:
+    with pytest.raises(ConfigError, match=r"^roles\.x\.instructions: Field required$"):
+        load_config({"roles": {"x": {"model": "opus"}}}, BUILT_IN_ROLES, personal(x=HELPER))
+
+
+def test_a_bad_value_in_a_projects_own_role_is_still_refused() -> None:
+    with pytest.raises(ConfigError, match=r"^roles\.made-up\.lane: "):
+        load_config({"roles": {"made-up": {"instructions": "Go.", "lane": 1}}}, BUILT_IN_ROLES)
+
+
+def test_a_retired_role_without_instructions_is_refused_not_skipped() -> None:
+    retired = next(iter(RETIRED_ROLES))
+    with pytest.raises(ConfigError) as raised:
+        load_config({"roles": {retired: {"model": "opus"}}}, BUILT_IN_ROLES)
+    assert str(raised.value) == RETIRED_ROLES[retired]
+
+
+def test_the_warnings_are_the_skipped_tables_then_the_keys_then_the_role_names() -> None:
+    data = talker(consults=["nobody"])
+    roles = cast(dict[str, object], data["roles"])
+    config = load_config(
+        {"colour": 1, "roles": {**roles, "made-up": {"model": "opus"}}}, BUILT_IN_ROLES
+    )
+    assert config.skipped == (
+        skipped("roles.made-up"),
+        skipped("colour"),
+        skipped('"nobody" in roles.x.consults'),
+    )
+    assert config.notices[:3] == config.skipped
 
 
 def test_a_refused_file_names_every_skipped_key_in_order() -> None:

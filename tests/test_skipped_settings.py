@@ -3,10 +3,13 @@ from typing import Any
 import pytest
 
 from orbit.agent.domain.skipped_settings import (
+    Kept,
     SettingPath,
     drop_settings,
+    drop_unknown_roles,
     find_held_server,
     hold_servers,
+    skip_unknown_tables,
     word_held_calls,
     word_skipped,
 )
@@ -79,3 +82,88 @@ def test_the_held_calls_sentence_names_the_server() -> None:
     assert word_held_calls("github") == (
         "Every call to github waits for your approval until this is fixed."
     )
+
+
+def dropped(name: str, key: str) -> str:
+    return word_skipped(f'"{name}" in {key}')
+
+
+def test_skipping_tables_drops_unknown_roles_without_instructions_and_triggers_without_on() -> None:
+    data = {
+        "roles": {"coder": {}, "mine": {"instructions": "Go."}, "new": {"model": "opus"}},
+        "triggers": {"shipped": {}, "mine": {"on": "manual"}, "new": {"role": "coder"}},
+    }
+    kept = skip_unknown_tables(data, {"coder"}, {"shipped"})
+    assert kept == Kept(
+        {
+            "roles": {"coder": {}, "mine": {"instructions": "Go."}},
+            "triggers": {"shipped": {}, "mine": {"on": "manual"}},
+        },
+        (word_skipped("roles.new"), word_skipped("triggers.new")),
+    )
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"roles": "coder", "triggers": 5},
+        {"roles": {"new": "x"}, "triggers": {"new": ["x"]}},
+        {},
+    ],
+)
+def test_skipping_tables_leaves_what_isnt_a_table_for_validation(data: dict[str, Any]) -> None:
+    assert skip_unknown_tables(data, (), ()) == Kept(data)
+    assert drop_unknown_roles(data, ()) == Kept(data)
+
+
+@pytest.mark.parametrize(
+    "role",
+    [{"consults": "nobody"}, {"model": "opus"}, "coder"],
+)
+def test_dropping_roles_leaves_consults_that_arent_a_list(role: object) -> None:
+    data = {"roles": {"x": role}}
+    assert drop_unknown_roles(data, ()) == Kept(data)
+
+
+def test_dropping_roles_keeps_values_that_arent_names_for_validation() -> None:
+    data = {"roles": {"x": {"consults": ["nobody", 1, "coder"]}}}
+    kept = drop_unknown_roles(data, {"coder"})
+    assert kept == Kept(
+        {"roles": {"x": {"consults": [1, "coder"]}}}, (dropped("nobody", "roles.x.consults"),)
+    )
+
+
+def test_dropping_roles_counts_the_projects_own_roles_as_known() -> None:
+    data = {"roles": {"x": {"consults": ["y"]}, "y": {}}}
+    assert drop_unknown_roles(data, ()) == Kept(data)
+
+
+def test_dropping_roles_warns_once_per_name() -> None:
+    data = {"triggers": {"t": {"role": ["nobody", "coder", "nobody"]}}}
+    kept = drop_unknown_roles(data, {"coder"})
+    assert kept == Kept(
+        {"triggers": {"t": {"role": ["coder"]}}}, (dropped("nobody", "triggers.t.role"),)
+    )
+
+
+def test_a_trigger_emptied_in_role_and_when_role_warns_for_both() -> None:
+    data = {"triggers": {"t": {"role": "a", "when": {"role": ["b"]}}, "u": {"on": "manual"}}}
+    kept = drop_unknown_roles(data, ())
+    assert kept == Kept(
+        {"triggers": {"u": {"on": "manual"}}},
+        (dropped("a", "triggers.t.role"), dropped("b", "triggers.t.when.role")),
+    )
+
+
+def test_an_empty_role_list_as_written_is_left_for_validation() -> None:
+    data = {"triggers": {"t": {"role": [], "when": {"status": "done"}}}}
+    assert drop_unknown_roles(data, ()) == Kept(data)
+
+
+def test_dropping_roles_leaves_the_data_as_it_was() -> None:
+    data = {"roles": {"x": {"consults": ["nobody"]}}, "triggers": {"t": {"role": ["a", "b"]}}}
+    drop_unknown_roles(data, {"a"})
+    assert data == {
+        "roles": {"x": {"consults": ["nobody"]}},
+        "triggers": {"t": {"role": ["a", "b"]}},
+    }

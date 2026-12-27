@@ -32,7 +32,8 @@ verify = false
 A personal role is checked with the rest of the workspace's roles, too: one that breaks a rule
 across roles that the others keep, such as `workspace = "worktree"` in a lane of its own beside the
 coder's, or a task role in the planner's lane, is refused naming your `config.toml`, as an invalid
-one of its own is (a missing instructions file names both files and the role). A personal role
+one of its own is (a missing instructions file names both files and the role). So is one consulting a role that isn't another conversational role, even a name the
+project's `.orbit/config.toml` would drop from its own roles' `consults` as unknown. A personal role
 naming an MCP server the project doesn't declare is refused (see
 [Your machine's MCP servers](../runtimes/user-mcp-servers.md)). The Catalog marks it `personal`,
 and the task editor's **Role** picker shows it as `<label> · <lane> · personal`.

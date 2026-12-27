@@ -57,8 +57,13 @@ suggestions:
   disabling the `experimenter` alone just takes it out), and a disabled role's own consults aren't
   checked. It's refused on a role that isn't conversational, naming a role that isn't another
   conversational role, and in a cycle (`architect` consulting the `planner` while the `planner`
-  consults `architect`), naming the roles. A role with `consults` gets the orbit tool
-  `consult(role, message)`.
+  consults `architect`), naming the roles. In the project's `.orbit/config.toml`, a name that
+  isn't a role at all, neither Orbit's, a personal one nor the project's own left after skipping
+  (see [A project's own roles](project-roles.md#a-role-orbit-doesnt-know)), is dropped from the
+  list with a warning per name, such as
+  `.orbit/config.toml: Orbit doesn't know "made-up" in roles.coder.consults, so it's skipped. Check the spelling, or update Orbit if a newer version added it.`,
+  and a list left empty consults no one; a personal role's is still refused. A role with
+  `consults` gets the orbit tool `consult(role, message)`.
 - `consult_limit_per_hour`: how many consultations it may start in a rolling hour, 6 by default;
   0 means no limit, and a negative number is refused. Past it, a consultation is held for your
   approval (see [Consultants](../planning/consultants.md)).

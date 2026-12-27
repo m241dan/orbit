@@ -34,19 +34,35 @@ field under its description, and `orbit config show triggers.bugs-review` lists 
 fields with their layers (see
 [Seeing the configuration in effect](../configuration/config-show.md)).
 
+## Roles Orbit doesn't know
+
+A `[triggers.<name>]` table for a trigger Orbit doesn't ship and without `on` is taken for a
+trigger another version of Orbit ships: it's skipped whole, with one warning naming its key (see
+[Settings Orbit doesn't know](../configuration/project-config.md#settings-orbit-doesnt-know)),
+`.orbit/config.toml: Orbit doesn't know triggers.made-up, so it's skipped. Check the spelling, or update Orbit if a newer version added it.`; with `on`, it's
+the project's own trigger, as above.
+
+A name in a project trigger's `role` or its `when.role` that isn't a role, neither Orbit's, a
+personal one nor the project's own left after skipping (see
+[A project's own roles](../configuration/project-roles.md#a-role-orbit-doesnt-know)), is dropped,
+with a warning per name in the form `"made-up" in triggers.tidy-up.role`. A list keeps its known
+names in order, and a name written as a string stays a string. When `role` or `when.role` has no
+name left, the project's whole table is skipped, its warnings the per-name ones, so a new trigger
+is gone and a shipped one runs as shipped: dropping only `when.role` would make the trigger fire
+for every role. The shipped triggers themselves still refuse a role that isn't one.
+
 ## What's refused
 
 A trigger is refused at load, naming the file, the trigger, the field and the value, for an
-unknown event, role, guard or `when` field
-(`triggers.tidy-up.role: tidier isn't a role; the roles are planner, experimenter, coder, …`), a
+unknown event, guard or `when` field
+(`triggers.tidy-up.on: someday isn't an event; the events are session_started, …`), a
 variable its event doesn't give (`triggers.tidy-up.prompt: {diff} isn't a variable of
 task_finished; its variables are {trigger}.`) or, for a trigger fired by hand (a built-in, or a
 project's own with `manual = true`), that the event it fires with by hand doesn't give (see
 [The built-in triggers](built-in.md) and
 [Firing a trigger by hand](commits.md#firing-a-trigger-by-hand)), `every` without
 `on = "commits"`, `manual = true` without a `label`, neither a role nor `checks` or both, a role without a prompt, or `checks` with
-one. A list of roles names each one that isn't a role on a line of its own, once however often
-it's listed, and refuses a role listed more than once (`triggers.tidy-up.role: style-reviewer is
+one. A list of roles refuses a role listed more than once (`triggers.tidy-up.role: style-reviewer is
 listed twice.`); an empty one is refused (`triggers.tidy-up.role: a list of roles names at least
 one.`).
 

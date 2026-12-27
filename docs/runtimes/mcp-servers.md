@@ -83,7 +83,10 @@ fixed: a misspelled `approve` would otherwise let calls run without asking, and 
 server the same way until Orbit is updated. Each of its skipped keys' warnings says so:
 `.orbit/config.toml: Orbit doesn't know mcp.github.aprove, so it's skipped. Check the spelling, or update Orbit if a newer version added it. Every call to github waits for your approval until this is fixed.`
 Servers no skipped key concerns keep their `approve` as written, and a grant naming a server
-that isn't declared is still refused.
+that isn't declared is still refused. A grant inside a role table skipped whole, for a role Orbit
+doesn't know (see
+[A project's own roles](../configuration/project-roles.md#a-role-orbit-doesnt-know)), grants
+nothing, so it holds no server.
 
 ## Layers and reloading
 

@@ -27,5 +27,19 @@ role's name is a plain name: letters, digits, - and _`).
 A project's role of the same name as one of your personal roles replaces yours entirely (see
 [Your personal roles](personal-roles.md)).
 
+## A role Orbit doesn't know
+
+A `[roles.<name>]` table naming neither one of Orbit's roles nor one of your personal ones, and
+without `instructions`, is taken for a role another version of Orbit ships, since a project's own
+role must have instructions: it's skipped whole, with one warning naming its key (see
+[Settings Orbit doesn't know](project-config.md#settings-orbit-doesnt-know)):
+`.orbit/config.toml: Orbit doesn't know roles.made-up, so it's skipped. Check the spelling, or update Orbit if a newer version added it.`
+A key Orbit doesn't know inside it gives no warning of its own, and a grant inside it holds no
+server. With `instructions`, it's the project's own role, as above; a table for a personal role
+without them is refused, as it replaces yours entirely. A role a project role consults, or a
+trigger names, that isn't Orbit's, a personal one or the project's own left after skipping is
+dropped with a warning (see [A role's fields](role-fields.md) and
+[Changing and adding triggers](../triggers/configuring.md#roles-orbit-doesnt-know)).
+
 A new role's defaults are the coder's, so a role that leaves fields out still lands its work; the
 [roles as data plan](../plans/00027-feature-roles-as-data.md) records the requirements.

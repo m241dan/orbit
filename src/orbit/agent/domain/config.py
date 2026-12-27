@@ -58,11 +58,14 @@ from orbit.agent.domain.runtimes import (
 )
 from orbit.agent.domain.skills import SkillLibrary, SkillMapping
 from orbit.agent.domain.skipped_settings import (
+    Kept,
     SettingPath,
     drop_settings,
+    drop_unknown_roles,
     find_held_server,
     find_unknown_keys,
     hold_servers,
+    skip_unknown_tables,
     word_held_calls,
     word_skipped,
 )
@@ -322,8 +325,10 @@ def load_layered(
     """The configuration ``data``, the project file at ``path``, describes over ``user``'s roles
     and the ``package``'s, with the layer each role's, trigger's and server's field came from.
 
-    Skips each key of ``data`` that no setting has, with a warning in ``skipped``, which
-    ``notices`` begins with.
+    Skips each role table of ``data`` for a role neither the ``package`` nor ``user`` has and
+    without instructions, each trigger table for a trigger the ``package`` doesn't ship and
+    without an event, each key no setting has, and each unknown role a project role consults or
+    a trigger names, with a warning in ``skipped``, which ``notices`` begins with.
     Raises :class:`ConfigError` when ``data`` sets a removed or a retired setting, or is invalid,
     naming every key it skipped after the problems;
     :class:`PersonalRoleError` when the personal roles are at fault; and
@@ -331,9 +336,8 @@ def load_layered(
     overrides are.
     """
     _refuse_outdated(data)
-    unknown = _find_unknown_keys(data)
-    known = hold_servers(drop_settings(data, unknown), unknown)
-    skipped = tuple(_word_skipped(data, key) for key in unknown)
+    kept = _skip_unknown(data, package, user)
+    known, skipped = kept.value, kept.skipped
     with _name_skipped(skipped):
         roles = known.get("roles", {})
         if not isinstance(roles, dict):
@@ -381,6 +385,16 @@ def _refuse_outdated(data: dict[str, Any]) -> None:
     _refuse_retired_roles(roles)
     if outdated := [*old_tools_problems(roles), *list_removed_fields(roles)]:
         raise ConfigError("\n".join(outdated))
+
+
+def _skip_unknown(data: dict[str, Any], package: Package, user: UserRoles) -> Kept[dict[str, Any]]:
+    others = {*package.roles, *user.personal}
+    tables = skip_unknown_tables(data, others, package.triggers)
+    unknown = _find_unknown_keys(tables.value)
+    held = hold_servers(drop_settings(tables.value, unknown), unknown)
+    keys = tuple(_word_skipped(tables.value, key) for key in unknown)
+    named = drop_unknown_roles(held, others)
+    return Kept(named.value, tables.skipped + keys + named.skipped)
 
 
 def _find_unknown_keys(data: dict[str, Any]) -> tuple[SettingPath, ...]:

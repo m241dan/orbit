@@ -1161,7 +1161,7 @@ def test_a_missing_prompt_file_names_the_file_and_the_trigger(tmp_path: Path) ->
 
 
 def test_an_invalid_trigger_names_the_file(tmp_path: Path) -> None:
-    path = write(tmp_path, '[triggers.nightly]\non = "task_finished"\nrole = "tidier"\n')
+    path = write(tmp_path, '[triggers.nightly]\non = "task_finished"\nrole = []\n')
     with pytest.raises(ConfigError, match=f"^{re.escape(str(path))}: triggers.nightly.role: "):
         read_config(str(tmp_path), tmp_path / "config")
 

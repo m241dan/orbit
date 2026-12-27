@@ -13,7 +13,7 @@ from orbit.agent.domain.config import (
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.layers import DEFAULT, PACKAGE, Layer, load_user_roles
 from orbit.agent.domain.roles import built_in_roles
-from orbit.agent.domain.triggers import Trigger
+from orbit.agent.domain.triggers import Trigger, check_triggers
 from orbit.agent.external.built_in_roles import read_built_in_roles
 from orbit.agent.external.built_in_triggers import read_built_in_triggers
 from orbit.protocol import BUILT_IN_ROLE_NAMES, SUPER_REVIEW
@@ -133,21 +133,8 @@ def test_a_trigger_for_a_projects_own_role_is_valid() -> None:
             " set_finished, schedule.",
         ),
         (
-            NIGHTLY | {"role": "tidier"},
-            f"triggers.nightly.role: tidier isn't a role; the roles are {ROLE_NAMES}.",
-        ),
-        (
             NIGHTLY | {"role": []},
             "triggers.nightly.role: a list of roles names at least one.",
-        ),
-        (
-            NIGHTLY | {"role": ["nobody"]},
-            f"triggers.nightly.role: nobody isn't a role; the roles are {ROLE_NAMES}.",
-        ),
-        (
-            NIGHTLY | {"role": ["coder", "nobody", "tidier"]},
-            f"triggers.nightly.role: nobody isn't a role; the roles are {ROLE_NAMES}.\n"
-            f"triggers.nightly.role: tidier isn't a role; the roles are {ROLE_NAMES}.",
         ),
         (
             NIGHTLY | {"guards": ["weekly"]},
@@ -159,10 +146,6 @@ def test_a_trigger_for_a_projects_own_role_is_valid() -> None:
             NIGHTLY | {"when": {"branch": "main"}},
             "triggers.nightly.when: branch isn't a field of task_finished; its fields are role,"
             " origin, status.",
-        ),
-        (
-            NIGHTLY | {"when": {"role": ["coder", "tidier"]}},
-            f"triggers.nightly.when: tidier isn't a role; the roles are {ROLE_NAMES}.",
         ),
         (
             NIGHTLY | {"on": "session_started", "when": {"verification": "missng"}},
@@ -205,6 +188,149 @@ def test_an_invalid_trigger_is_refused_naming_it_its_field_and_the_value(
     trigger: dict[str, Any], problem: str
 ) -> None:
     assert refusal({"nightly": trigger}) == problem
+
+
+@pytest.mark.parametrize(
+    ("trigger", "problem"),
+    [
+        (
+            NIGHTLY | {"role": "tidier"},
+            f"triggers.nightly.role: tidier isn't a role; the roles are {ROLE_NAMES}.",
+        ),
+        (
+            NIGHTLY | {"role": ("coder", "nobody", "tidier")},
+            f"triggers.nightly.role: nobody isn't a role; the roles are {ROLE_NAMES}.\n"
+            f"triggers.nightly.role: tidier isn't a role; the roles are {ROLE_NAMES}.",
+        ),
+        (
+            NIGHTLY | {"when": {"role": ("coder", "tidier")}},
+            f"triggers.nightly.when: tidier isn't a role; the roles are {ROLE_NAMES}.",
+        ),
+    ],
+)
+def test_checking_triggers_refuses_a_role_that_isnt_one(
+    trigger: dict[str, Any], problem: str
+) -> None:
+    with pytest.raises(ConfigError) as raised:
+        check_triggers({"nightly": Trigger.model_validate(trigger)}, BUILT_IN_ROLE_NAMES)
+    assert str(raised.value) == problem
+
+
+def skipped(what: str) -> str:
+    return (
+        f".orbit/config.toml: Orbit doesn't know {what}, so it's skipped. Check the spelling, or"
+        " update Orbit if a newer version added it."
+    )
+
+
+def test_a_new_trigger_without_an_event_is_skipped_with_a_warning() -> None:
+    config = loaded({"triggers": {"made-up": {"role": "coder", "prompt": "Go"}}})
+    assert "made-up" not in config.triggers
+    assert config.skipped == (skipped("triggers.made-up"),)
+    assert config.triggers == SHIPPED
+
+
+def test_a_new_trigger_with_an_event_is_the_projects_own() -> None:
+    config = loaded({"triggers": {"made-up": NIGHTLY}})
+    assert config.triggers["made-up"].prompt == "Tidy up"
+    assert config.skipped == ()
+
+
+def test_a_skipped_triggers_unknown_key_gives_no_warning_of_its_own() -> None:
+    config = loaded({"triggers": {"made-up": {"role": "coder", "colour": 1}}})
+    assert config.skipped == (skipped("triggers.made-up"),)
+
+
+def test_a_shipped_trigger_without_an_event_is_the_shipped_one_changed() -> None:
+    config = loaded({"triggers": {SUPER_REVIEW: {"every": 4}}})
+    assert config.triggers[SUPER_REVIEW].every == 4
+    assert config.skipped == ()
+
+
+@pytest.mark.parametrize(
+    ("role", "kept"),
+    [
+        (["coder", "made-up", "reviewer"], ("coder", "reviewer")),
+        (["made-up", "coder"], ("coder",)),
+    ],
+)
+def test_an_unknown_role_in_a_triggers_list_is_dropped_with_a_warning(
+    role: list[str], kept: tuple[str, ...]
+) -> None:
+    config = loaded({"triggers": {"nightly": NIGHTLY | {"role": role}}})
+    assert config.triggers["nightly"].role == kept
+    assert config.skipped == (skipped('"made-up" in triggers.nightly.role'),)
+
+
+def test_each_unknown_role_in_a_triggers_list_gets_its_own_warning() -> None:
+    config = loaded({"triggers": {"nightly": NIGHTLY | {"role": ["nobody", "coder", "tidier"]}}})
+    assert config.triggers["nightly"].role == ("coder",)
+    assert config.skipped == (
+        skipped('"nobody" in triggers.nightly.role'),
+        skipped('"tidier" in triggers.nightly.role'),
+    )
+
+
+@pytest.mark.parametrize("role", ["made-up", ["made-up"], ["made-up", "nobody"]])
+def test_a_new_trigger_naming_only_unknown_roles_is_skipped(role: object) -> None:
+    config = loaded({"triggers": {"nightly": NIGHTLY | {"role": role}}})
+    assert "nightly" not in config.triggers
+    assert skipped('"made-up" in triggers.nightly.role') in config.skipped
+    assert skipped("triggers.nightly") not in config.skipped
+
+
+def test_a_shipped_trigger_naming_only_an_unknown_role_runs_as_shipped() -> None:
+    config = loaded({"triggers": {SUPER_REVIEW: {"role": "made-up", "every": 4}}})
+    assert config.triggers[SUPER_REVIEW] == SHIPPED[SUPER_REVIEW]
+    assert config.skipped == (skipped(f'"made-up" in triggers.{SUPER_REVIEW}.role'),)
+
+
+def test_a_trigger_whose_only_when_role_is_unknown_is_skipped_whole() -> None:
+    config = loaded({"triggers": {"nightly": NIGHTLY | {"when": {"role": "made-up"}}}})
+    assert "nightly" not in config.triggers
+    assert config.skipped == (skipped('"made-up" in triggers.nightly.when.role'),)
+
+
+def test_a_shipped_trigger_whose_only_when_role_is_unknown_runs_as_shipped() -> None:
+    shipped = next(name for name, trigger in SHIPPED.items() if trigger.role is not None)
+    config = loaded({"triggers": {shipped: {"when": {"role": ["made-up"]}, "enabled": False}}})
+    assert config.triggers[shipped] == SHIPPED[shipped]
+
+
+def test_an_unknown_when_role_beside_a_known_one_is_dropped_alone() -> None:
+    when = {"role": ["made-up", "coder"], "status": "done"}
+    config = loaded({"triggers": {"nightly": NIGHTLY | {"when": when}}})
+    assert config.triggers["nightly"].when == {"role": ("coder",), "status": "done"}
+    assert config.skipped == (skipped('"made-up" in triggers.nightly.when.role'),)
+
+
+def test_a_known_role_written_as_a_string_stays_a_string() -> None:
+    nightly = NIGHTLY | {"when": {"role": "reviewer"}}
+    config = loaded({"triggers": {"nightly": nightly}})
+    assert config.triggers["nightly"].role == "coder"
+    assert config.triggers["nightly"].when == {"role": "reviewer"}
+    assert config.skipped == ()
+
+
+def test_a_trigger_may_name_a_project_role_that_wasnt_skipped() -> None:
+    tidier = {"instructions": "Tidy.", "lane": "tidy", "workspace": "snapshot", "verify": False}
+    data = {"roles": {"tidier": tidier, "made-up": {"model": "opus"}}}
+    nightly = NIGHTLY | {"role": ["tidier", "made-up"]}
+    config = loaded({**data, "triggers": {"nightly": nightly}})
+    assert config.triggers["nightly"].role == ("tidier",)
+    assert config.skipped == (
+        skipped("roles.made-up"),
+        skipped('"made-up" in triggers.nightly.role'),
+    )
+
+
+def test_a_trigger_may_name_a_personal_role() -> None:
+    helper = {"instructions": "Help.", "lane": "help", "workspace": "snapshot", "verify": False}
+    user = load_user_roles({"roles": {"helper": helper}}, Layer("user"), ROLES)
+    nightly = NIGHTLY | {"role": "helper"}
+    config = load_layered({"triggers": {"nightly": nightly}}, Package(ROLES, SHIPPED), user).config
+    assert config.triggers["nightly"].role == "helper"
+    assert config.skipped == ()
 
 
 def test_a_trigger_listing_roles_loads_with_them_in_order() -> None:
@@ -286,12 +412,6 @@ def test_a_triggers_table_that_isnt_one_is_refused() -> None:
     with pytest.raises(ConfigError, match=r"^triggers: Input should be a valid dictionary"):
         loaded({"triggers": 5})
     assert refusal({"nightly": 5}).startswith("triggers.nightly: Input should be a valid")
-
-
-def test_a_new_trigger_needs_an_event() -> None:
-    assert refusal({"nightly": {"role": "coder", "prompt": "Go"}}) == (
-        "triggers.nightly.on: Field required"
-    )
 
 
 def test_a_triggers_name_is_a_plain_name() -> None:
