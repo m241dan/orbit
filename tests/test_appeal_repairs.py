@@ -718,6 +718,35 @@ async def test_a_folder_test_repair_runs_by_the_markers_command_on_the_coders_wo
     await rig.close()
 
 
+KEPT_PYTEST = ("uv", "run", "pytest", "-x", "spec/bug-regression")
+KEPT_MARKER = '[bug-regression]\ncommand = ["uv", "run", "pytest", "-x", "spec/bug-regression"]\n'
+LINT_TABLE = '[lint]\ncommand = ["ruff", "check", "spec/lint"]\n'
+FOLDER_RULE_PROOF = replace(RULE_PROOF, folder_command=("ruff", "check", "spec/lint"))
+
+
+def kept_marker_tree() -> FakeTree:
+    """A folder tree whose base's marker runs its tests by one command and whose coder's kept work
+    holds the test with a marker running them by another."""
+    tree = folder_tree(TESTS_MARKER)
+    kept = {"spec/orbit.toml": KEPT_MARKER, TEST_FILE: TEST_TEXT}
+    tree.tracked["c0+kept1"] = list(kept)
+    tree.files |= {("c0+kept1", path): text for path, text in kept.items()}
+    return tree
+
+
+async def test_a_repair_is_given_and_judged_by_the_spec_folder_at_the_coders_kept_work() -> None:
+    cast = repair_appealed({TEST_FILE: NEW_TEXT}, repairing())
+    rig = await start_rig(cast, FOLDER_RULE_PROOF, kept_marker_tree())
+    await eventually(lambda: rig.task().status == "completed")
+
+    assert rig.steps.repair_commands == [KEPT_PYTEST]
+    [copy] = [path for path, commit in rig.checkouts.made if "/copy-" in path]
+    [put] = [files for checkout, _, files in rig.copies.puts if checkout == copy]
+    assert put == {**RULE_FILES, "spec/orbit.toml": f"{KEPT_MARKER}\n{LINT_TABLE}"}
+    assert rig.appeal().agreed == {TEST_FILE: NEW_TEXT}
+    await rig.close()
+
+
 LINT_MARKER = '[lint]\ncommand = ["ruff", "check", "--ignore-noqa", "spec/lint"]\n'
 STRICTER = "stricter rule"
 REPAIRED_FLAG = "try: x\nexcept: pass\n"
