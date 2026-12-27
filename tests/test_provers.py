@@ -1309,6 +1309,73 @@ async def test_a_proven_findings_prover_and_merge_pass_spans_record_its_proof() 
     assert not [key for span in lenses for key in pick(span, "orbit.proof")]
 
 
+RULE_PLACE = "src/app.py"
+RULE_FILES = ("spec/lint/ruff.toml", "spec/lint/flag.py", "spec/lint/accept.py")
+RUFF = ("ruff", "check", "--ignore-noqa", "--config", "spec/lint/ruff.toml")
+FLAGS_PLACE = StepFailed(f"{RULE_PLACE}:1:1: B006", 1)
+
+
+class RuleSteps(ProofSteps):
+    """Proof steps as :class:`ProofSteps` runs them, but for a rule's own runs, which flag
+    :data:`RULE_PLACE` over the project, flag the flag example and pass the accept example."""
+
+    async def __call__(
+        self, step: VerificationStep, root: str, place: ContainerPlace
+    ) -> StepOutcome:
+        rule_runs: dict[str, StepOutcome] = {
+            "Rule over the project": FLAGS_PLACE,
+            "Rule on its flag example": StepFailed("spec/lint/flag.py:1:1: B006", 1),
+            "Rule on its accept example": StepPassed("ok"),
+        }
+        ran = rule_runs.get(step.name)
+        return await super().__call__(step, root, place) if ran is None else ran
+
+
+def attach_rule() -> dict[str, Any]:
+    return {
+        "finding": "F1",
+        "kind": "rule",
+        "files": list(RULE_FILES),
+        "command": list(RUFF),
+        "folder_command": list(RUFF),
+        "place": RULE_PLACE,
+    }
+
+
+async def test_a_prover_and_merge_pass_spans_record_a_confirmed_rule_proof_as_a_rule() -> None:
+    traced = Traced()
+    replies: list[Reply] = []
+    steps, copy, store = RuleSteps(FLAGS_PLACE), ProverCopy(), FakeStore()
+    copy.changes = {path: "rule\n" for path in RULE_FILES}
+    cast = Cast(
+        {
+            "Make it faster": [codes],
+            f"as {BUGS}": [reports(("Crash on empty input", "normal", OTHER_KIND))],
+            f"as {FIT}": [reports()],
+            prove_cue("F1"): [attaches(copy, replies, attach_rule())],
+        }
+    )
+    session, _ = proving_session(
+        cast,
+        claims_done,
+        store=store,
+        tree=TrackingTree((RULE_PLACE,)),
+        verification=checking((LINT,), steps),
+        habitat_checkouts=HabitatCheckouts(copy.checkouts, LOCAL_MIRROR, copy.spec_copies),
+        telemetry=traced.telemetry,
+    )
+    await run_through(session)
+
+    assert [reply.is_error for reply in replies] == [False]
+    [prover] = review_spans(traced, PROVER)
+    assert (prover["orbit.proof.kind"], prover["orbit.proof.ending"]) == ("rule", "proven")
+    [merge] = review_spans(traced, REVIEWER)
+    assert (
+        merge[f"orbit.proofs.{BUGS}.proven_rule"],
+        merge[f"orbit.proofs.{BUGS}.proven_test"],
+    ) == (1, 0)
+
+
 async def test_a_merge_pass_span_counts_unproven_findings_apart_from_those_over_the_cap() -> None:
     traced = Traced()
     found: tuple[Found, ...] = (
