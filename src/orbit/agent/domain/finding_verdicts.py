@@ -203,7 +203,9 @@ def _mark_judged(group: ReviewGroup, finding_id: str, verdict: Verdict) -> Revie
     return replace(group, findings=findings)
 
 
-def _add_reopened(group: ReviewGroup, judged: Finding, note: str, task_id: str) -> ReviewGroup:
+def _add_reopened(
+    group: ReviewGroup, judged: Finding, note: str, task_id: str | None
+) -> ReviewGroup:
     reopened = Finding(
         id=f"F{len(group.findings) + 1}",
         role=judged.role,
@@ -275,10 +277,10 @@ def _mark_failed(groups: dict[str, ReviewGroup], failed: ProofFailedAt) -> dict[
 
 
 def add_reopenings(
-    group: ReviewGroup, reopenings: Sequence[Reopening], task_id: str
+    group: ReviewGroup, reopenings: Sequence[Reopening], task_id: str | None
 ) -> ReviewGroup:
     """``group`` with each of ``reopenings`` added as a new undecided finding, reported in task
-    ``task_id``, for its merge pass."""
+    ``task_id``, or in no task when none is booked, for its merge pass."""
     return reduce(
         lambda added, each: _add_reopened(added, each.finding, each.note, task_id),
         reopenings,

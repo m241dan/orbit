@@ -18,6 +18,7 @@ from orbit.agent.domain.finding_verdicts import (
 from orbit.agent.domain.proofs import Proof
 from orbit.agent.domain.proving import ProofRefused, SetupFailed, word_proof_unstarted
 from orbit.agent.domain.reviews import ReviewLimits
+from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.verification import (
     StepFailed,
     StepOutcome,
@@ -36,6 +37,8 @@ from orbit.protocol import (
 )
 from orbit.tracing import Span, SpanEventName
 from tests.agent_fakes import (
+    REVIEW,
+    REVIEW_TRIGGER,
     SHIPPED_TRIGGERS,
     Call,
     FakeStore,
@@ -468,3 +471,94 @@ async def test_a_cancel_cutting_a_quiet_proof_recheck_short_still_books_the_batc
         (TESTS_REVIEWER, "pending"),
     ]
     assert [f.outcome for f in board_of(session).tasks[4].findings] == ["fixed"]
+
+
+ALWAYS_ON_LENSES = ("bugs-review", "tests-review")
+
+WITHOUT_ALWAYS_ON_LENSES = {
+    name: trigger.model_copy(update={"enabled": name not in ALWAYS_ON_LENSES})
+    for name, trigger in SHIPPED_TRIGGERS.items()
+}
+
+
+def lenses_left_finding(lens: str, disabled: tuple[str, ...]) -> list[Script]:
+    left = (role for role in LENS_REVIEWERS if role.removesuffix("-reviewer") not in disabled)
+    return [reports(CRASH) if role == f"{lens}-reviewer" else reports() for role in left]
+
+
+def logic_proof_session(
+    triggers: dict[str, Trigger], reviewers: tuple[Script, ...]
+) -> WorkspaceHost:
+    """A session as :func:`proof_session` makes for the logic lens's crash, its proof failing at
+    the batch's last commit, with ``triggers`` but for the always-on lenses, whose reviews run
+    through ``reviewers`` after the fix is filed."""
+    store = FakeStore()
+    store.finding_proofs[1] = PROOF
+    store.last_finding_proof_id = 1
+    session, _, _ = session_for(
+        claims_done,
+        *lenses_left_finding("logic", ("bugs", "tests")),
+        claims_done,
+        reviewers=(files("Fix the crash", ["F1"], []), *reviewers),
+        review=True,
+        triggers={**triggers, **WITHOUT_ALWAYS_ON_LENSES},
+        review_limits=TWO_ROUNDS,
+        tree=FakeTree(changes=("src/x.py",)),
+        store=store,
+        **with_habitat(ProofSteps(ASSERTED), FakeCheckouts()),
+    )
+    return session
+
+
+def tasks_after_fix(tasks: tuple[TaskState, ...]) -> list[tuple[str, str, TaskStatus]]:
+    filing = next(index for index, state in enumerate(tasks) if state.origin == "merge-pass")
+    return [(t.task.role, t.origin, t.status) for t in tasks[filing + 2 :]]
+
+
+async def test_a_failing_proof_with_no_lens_booked_still_reaches_a_merge_pass() -> None:
+    merged: list[str] = []
+    session = logic_proof_session({}, (merges(merged),))
+    tasks = await run_to_end(session)
+
+    assert tasks_after_fix(tasks) == [(REVIEWER, "merge-pass", "completed")]
+    [brief] = merged
+    assert f"F1 · {LOGIC_REVIEWER} · normal: Reopened: Crash on empty input" in brief
+    assert f"{FAILED_NOTE}\n\nWhy." in brief
+    assert [(f.id, f.outcome) for f in tasks[2].findings] == [("F1", "reopened")]
+
+
+async def test_a_failing_proof_whose_round_books_a_lone_non_lens_task_reaches_a_merge_pass() -> (
+    None
+):
+    merged: list[str] = []
+    batch_check = REVIEW_TRIGGER.model_copy(update={"when": {"review": "batch"}})
+    session = logic_proof_session({REVIEW: batch_check}, (claims_done, merges(merged)))
+    tasks = await run_to_end(session)
+
+    assert tasks_after_fix(tasks) == [
+        (REVIEWER, "review", "completed"),
+        (REVIEWER, "merge-pass", "completed"),
+    ]
+    [brief] = merged
+    assert f"F1 · {LOGIC_REVIEWER} · normal: Reopened: Crash on empty input" in brief
+    assert [(f.id, f.title, f.outcome) for f in tasks[-2].findings] == [
+        ("F1", "Reopened: Crash on empty input", "dismissed")
+    ]
+
+
+async def test_a_quiet_failing_proof_with_no_lens_booked_still_books_a_merge_pass() -> None:
+    session = logic_proof_session({}, (merges([]),))
+    lane = lane_of(session)
+    lane.landed = QuietLandingCalls(session)  # type: ignore[method-assign]
+    await start(session)
+    await eventually(
+        lambda: "batch-2" in lane._group_by_batch and lane._group_by_batch["batch-2"].merges
+    )
+    await session.close()
+
+    group = lane._group_by_batch["batch-2"]
+    assert [(f.title, f.outcome, f.reported_in) for f in group.findings] == [
+        ("Reopened: Crash on empty input", "undecided", None)
+    ]
+    assert group.stage == "merging"
+    assert [board_of(session).get(task_id).origin for task_id in group.merges] == ["merge-pass"]

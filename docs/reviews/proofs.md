@@ -556,7 +556,11 @@ always did. Domain's `judge_landed_run` (in `orbit.agent.domain.finding_verdicts
   `Its proof fails at <commit> after the fix landed: <end of the output>.`, and a new undecided
   finding, `Reopened: <title>`, its body that note then the original body, joins the batch
   review's group once its first task is booked, reported in that task, for the batch's merge pass
-  to decide. It's left out of its lens's briefing, and a reopened finding raises nothing for its
+  to decide. When the review books no task that opens a group, such as when the Bugs and Tests
+  lenses are disabled or held back by `code-changed`, or books only a lone task of a role that
+  can't report findings, the group opens once the review's tasks are queued, holding the reopened
+  finding, reported in that lone task or in none, and its merge pass is queued at once, so a
+  failed recheck always reaches one. It's left out of its lens's briefing, and a reopened finding raises nothing for its
   lens, so a lens the batch review queues only through `raised-finding` (see
   [Guards](../triggers/guards.md)) for findings all reopened this way isn't queued; the Bugs and
   Tests lenses, which review every batch, still are.

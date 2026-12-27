@@ -262,6 +262,7 @@ class _Rechecked:
 @dataclass(frozen=True)
 class _PlannedRound:
     review: ReviewRound
+    booking: _PendingBooking
     end: _RecheckEnd
 
 
@@ -999,6 +1000,7 @@ class ReviewLane:
             () if planned is None else await self._triggers.reviewed(planned.review, "published")
         )
         if planned is not None:
+            await self._merge_reopenings(planned.booking, "published")
             await self._show_findings(self._group_by_batch.values())
         self._prune()
         await self._check_fixes()
@@ -1013,6 +1015,7 @@ class ReviewLane:
         planned = None if job is None else await self._review_round(job)
         if planned is not None:
             await self._triggers.reviewed(planned.review, "quiet")
+            await self._merge_reopenings(planned.booking, "quiet")
             await self._show_findings(self._group_by_batch.values(), "quiet")
         self._prune()
         await self._check_fixes()
@@ -1069,7 +1072,7 @@ class ReviewLane:
         raised = raised_roles(job, self._group_by_batch.values(), self._board.tasks)
         booking = _PendingBooking(job, current_span(), own=kept, reopenings=reopenings)
         review = ReviewRound(job, partial(self._book, booking), raised, own)
-        return _PlannedRound(review, rechecked.end)
+        return _PlannedRound(review, booking, rechecked.end)
 
     async def _recheck_proofs(self, job: ReviewJob, proofs: Sequence[Proof]) -> _Rechecked:
         commit = job.commits[-1]
@@ -1120,8 +1123,22 @@ class ReviewLane:
             owned = add_own(booked, task_id, self._find_own(booking, task_id))
             self._group_by_batch[batch] = self._add_reopenings(booking, owned, task_id)
 
+    async def _merge_reopenings(self, booking: _PendingBooking, publishing: Publishing) -> None:
+        """Open the group of ``booking``'s batch review for the reopenings no booked task took,
+        reported in its lone booked task if it has one, and fan it in for its merge pass."""
+        if not booking.reopenings:
+            return
+        if booking.batch is None:
+            booking.batch = self.planner.open_batch(booking.job)
+        batch = booking.batch
+        reporter = next(iter(self._members(batch)), None)
+        group = self._group_by_batch.get(batch) or ReviewGroup(booking.job)
+        self._group_by_batch[batch] = self._add_reopenings(booking, group, reporter)
+        await self._fan_in(batch, self._group_by_batch[batch], publishing)
+        await self._close_if_over(batch, publishing)
+
     def _add_reopenings(
-        self, booking: _PendingBooking, group: ReviewGroup, task_id: str
+        self, booking: _PendingBooking, group: ReviewGroup, task_id: str | None
     ) -> ReviewGroup:
         reopenings, booking.reopenings = booking.reopenings, ()
         return add_reopenings(group, reopenings, task_id)
@@ -1383,10 +1400,13 @@ class ReviewLane:
         self._group_by_batch[batch] = group
         if is_review_due(group) and batch not in self._batches_finishing:
             await self._fan_in(batch, group, publishing)
+        await self._close_if_over(batch, publishing)
+        await self._show_findings((self._group_by_batch.get(batch, group),), publishing)
+
+    async def _close_if_over(self, batch: str, publishing: Publishing) -> None:
         settled = self._group_by_batch[batch]
         if batch not in self._batches_finishing and review_over(settled, self._members(batch)):
             await self._close_review(batch, publishing)
-        await self._show_findings((self._group_by_batch.get(batch, group),), publishing)
 
     async def _fan_in(self, batch: str, group: ReviewGroup, publishing: Publishing) -> None:
         self._batches_finishing.add(batch)
