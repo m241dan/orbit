@@ -32,6 +32,7 @@ from orbit.agent.domain.pair_integration import (
 )
 from orbit.agent.domain.pairs import Contract, TaskPair, TaskRef, choose_landing_order
 from orbit.execution import ignore_change
+from orbit.execution.cancelling import cancelling
 from orbit.execution.keyed_jobs import KeyedJobs
 from orbit.execution.sleeping import Sleep, sleep_for
 from orbit.protocol import Event, Notice, PairState
@@ -336,7 +337,7 @@ class PairLandings:
             try:
                 await stack.enter_async_context(seat.hold(provider.task_id))
             except asyncio.CancelledError:
-                if _is_cancelling():
+                if cancelling():
                     raise
                 gone = word_side_gone(provider.workspace_id)
                 raise IntegrationRefused(provider.workspace_id, gone) from None
@@ -453,8 +454,3 @@ def _find_pod_seat(ref: TaskRef, lane: PairLane) -> CheckSeat:
     if seat is None:
         raise IntegrationRefused(ref.workspace_id, word_no_pod_side(ref.workspace_id))
     return seat
-
-
-def _is_cancelling() -> bool:
-    task = asyncio.current_task()
-    return task is not None and task.cancelling() > 0
