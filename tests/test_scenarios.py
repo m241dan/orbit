@@ -1,0 +1,256 @@
+from dataclasses import replace
+from datetime import UTC, datetime
+from typing import get_args
+
+import pytest
+
+from orbit.agent.domain.scenarios import (
+    WRITER_AUTHOR,
+    Scenario,
+    ScenarioApproval,
+    ScenarioRefused,
+    ScenarioRunResult,
+    ScenarioStatus,
+    StoredScenario,
+    approve_scenario,
+    count_scenario_fix,
+    dispute_scenario,
+    edit_scenario,
+    name_scenario,
+    record_scenario_run,
+    retire_scenario,
+    save_scenario_files,
+    wait_scenario,
+)
+
+SCENARIO = Scenario(
+    session_id="s1",
+    title="A late login is refused",
+    sentence="Given an expired token, when a user logs in, then the login is refused.",
+    interface="the login endpoint",
+    needs=("3",),
+    author=WRITER_AUTHOR,
+    at=datetime(2026, 12, 27, 9, 30, tzinfo=UTC),
+)
+FILES = {".orbit-hidden/test_login.py": "def test_login(): ...\n"}
+COMMAND = ("pytest", ".orbit-hidden/test_login.py")
+STATUSES: tuple[ScenarioStatus, ...] = get_args(ScenarioStatus)
+APPROVALS: tuple[ScenarioApproval, ...] = get_args(ScenarioApproval)
+LIVE: tuple[ScenarioStatus, ...] = ("waiting", "failing", "passing", "disputed")
+RETIRED = ScenarioRefused("Scenario S7 is retired.")
+
+
+def stored(
+    status: ScenarioStatus = "waiting", approval: ScenarioApproval = "draft"
+) -> StoredScenario:
+    return StoredScenario(7, replace(SCENARIO, status=status, approval=approval))
+
+
+def changed(before: StoredScenario, **changes: object) -> StoredScenario:
+    return StoredScenario(before.id, replace(before.scenario, **changes))  # type: ignore[arg-type]
+
+
+def test_a_scenario_is_named_by_its_id() -> None:
+    assert name_scenario(12) == "S12"
+
+
+def test_a_new_scenario_is_a_waiting_draft_with_no_files_or_attempts() -> None:
+    assert (SCENARIO.approval, SCENARIO.status) == ("draft", "waiting")
+    assert (SCENARIO.files, SCENARIO.command) == ({}, ())
+    assert (SCENARIO.fix_attempts, SCENARIO.write_attempts) == (0, 0)
+
+
+def test_a_scenarios_repr_carries_none_of_its_files_text() -> None:
+    assert "def test_login" not in repr(replace(SCENARIO, files=FILES))
+
+
+@pytest.mark.parametrize("status", LIVE)
+def test_approving_a_draft_approves_it_keeping_its_status(status: ScenarioStatus) -> None:
+    before = stored(status)
+
+    assert approve_scenario(before) == changed(before, approval="approved")
+
+
+@pytest.mark.parametrize("status", LIVE)
+def test_approving_an_approved_scenario_is_refused(status: ScenarioStatus) -> None:
+    assert approve_scenario(stored(status, "approved")) == ScenarioRefused(
+        "Scenario S7 is already approved."
+    )
+
+
+@pytest.mark.parametrize("approval", APPROVALS)
+def test_approving_a_retired_scenario_is_refused(approval: ScenarioApproval) -> None:
+    assert approve_scenario(stored("retired", approval)) == RETIRED
+
+
+@pytest.mark.parametrize("approval", APPROVALS)
+@pytest.mark.parametrize("status", LIVE)
+def test_saving_files_sets_them_and_makes_the_scenario_wait_counting_the_write(
+    status: ScenarioStatus, approval: ScenarioApproval
+) -> None:
+    before = stored(status, approval)
+
+    after = save_scenario_files(before, FILES, COMMAND)
+
+    assert after == changed(
+        before, files=FILES, command=COMMAND, status="waiting", write_attempts=1
+    )
+
+
+def test_saving_files_on_a_failing_scenario_makes_it_waiting_with_one_write() -> None:
+    after = save_scenario_files(stored("failing"), FILES, COMMAND)
+
+    assert isinstance(after, StoredScenario)
+    assert (after.scenario.status, after.scenario.write_attempts) == ("waiting", 1)
+
+
+def test_saving_files_again_counts_each_write() -> None:
+    before = StoredScenario(7, replace(SCENARIO, write_attempts=2))
+
+    after = save_scenario_files(before, FILES, COMMAND)
+
+    assert isinstance(after, StoredScenario)
+    assert after.scenario.write_attempts == 3
+
+
+@pytest.mark.parametrize(
+    ("status", "files", "command", "refusal"),
+    [
+        ("retired", FILES, COMMAND, RETIRED),
+        ("retired", {}, (), RETIRED),
+        ("waiting", {}, COMMAND, ScenarioRefused("Give the scenario at least one file.")),
+        ("failing", FILES, (), ScenarioRefused("Give the command that runs the scenario.")),
+        (
+            "passing",
+            FILES,
+            ("", "test_login.py"),
+            ScenarioRefused("Give the command that runs the scenario."),
+        ),
+        (
+            "waiting",
+            FILES,
+            ("  ",),
+            ScenarioRefused("Give the command that runs the scenario."),
+        ),
+    ],
+)
+def test_saving_files_is_refused_for_a_retired_scenario_no_files_or_no_command(
+    status: ScenarioStatus,
+    files: dict[str, str],
+    command: tuple[str, ...],
+    refusal: ScenarioRefused,
+) -> None:
+    assert save_scenario_files(stored(status), files, command) == refusal
+
+
+@pytest.mark.parametrize("approval", APPROVALS)
+@pytest.mark.parametrize("status", ["waiting", "failing", "passing"])
+@pytest.mark.parametrize(("result", "after"), [("passed", "passing"), ("failed", "failing")])
+def test_a_run_result_sets_the_status_of_a_scenario_in_play_whatever_its_approval(
+    status: ScenarioStatus,
+    approval: ScenarioApproval,
+    result: ScenarioRunResult,
+    after: ScenarioStatus,
+) -> None:
+    before = stored(status, approval)
+
+    assert record_scenario_run(before, result) == changed(before, status=after)
+
+
+def test_a_failed_run_of_a_draft_scenario_makes_it_failing_and_still_draft() -> None:
+    after = record_scenario_run(stored("waiting", "draft"), "failed")
+
+    assert (after.scenario.approval, after.scenario.status) == ("draft", "failing")
+
+
+@pytest.mark.parametrize("approval", APPROVALS)
+@pytest.mark.parametrize("status", ["disputed", "retired"])
+@pytest.mark.parametrize("result", get_args(ScenarioRunResult))
+def test_a_run_result_leaves_a_disputed_or_retired_scenario_as_it_was(
+    status: ScenarioStatus, approval: ScenarioApproval, result: ScenarioRunResult
+) -> None:
+    before = stored(status, approval)
+
+    assert record_scenario_run(before, result) == before
+
+
+@pytest.mark.parametrize("approval", APPROVALS)
+@pytest.mark.parametrize("status", LIVE)
+def test_disputing_a_scenario_makes_it_disputed(
+    status: ScenarioStatus, approval: ScenarioApproval
+) -> None:
+    before = stored(status, approval)
+
+    assert dispute_scenario(before) == changed(before, status="disputed")
+
+
+@pytest.mark.parametrize("approval", APPROVALS)
+def test_disputing_a_retired_scenario_is_refused(approval: ScenarioApproval) -> None:
+    assert dispute_scenario(stored("retired", approval)) == RETIRED
+
+
+@pytest.mark.parametrize("approval", APPROVALS)
+@pytest.mark.parametrize("status", STATUSES)
+def test_retiring_a_scenario_retires_it_from_any_state(
+    status: ScenarioStatus, approval: ScenarioApproval
+) -> None:
+    before = stored(status, approval)
+
+    assert retire_scenario(before) == changed(before, status="retired")
+
+
+@pytest.mark.parametrize("approval", APPROVALS)
+@pytest.mark.parametrize("status", LIVE)
+def test_editing_a_scenario_makes_it_a_waiting_draft_with_its_new_words(
+    status: ScenarioStatus, approval: ScenarioApproval
+) -> None:
+    before = stored(status, approval)
+
+    after = edit_scenario(before, "A stale login is refused", "Given a stale token, ...")
+
+    assert after == changed(
+        before,
+        title="A stale login is refused",
+        sentence="Given a stale token, ...",
+        approval="draft",
+        status="waiting",
+    )
+
+
+def test_editing_an_approved_scenario_makes_it_draft_and_waiting() -> None:
+    after = edit_scenario(stored("passing", "approved"), "New title", "New sentence")
+
+    assert isinstance(after, StoredScenario)
+    assert (after.scenario.approval, after.scenario.status) == ("draft", "waiting")
+
+
+@pytest.mark.parametrize("approval", APPROVALS)
+def test_editing_a_retired_scenario_is_refused(approval: ScenarioApproval) -> None:
+    assert edit_scenario(stored("retired", approval), "New title", "New sentence") == RETIRED
+
+
+@pytest.mark.parametrize("approval", APPROVALS)
+@pytest.mark.parametrize("status", LIVE)
+def test_waiting_a_scenario_makes_it_waiting(
+    status: ScenarioStatus, approval: ScenarioApproval
+) -> None:
+    before = stored(status, approval)
+
+    assert wait_scenario(before) == changed(before, status="waiting")
+
+
+@pytest.mark.parametrize("approval", APPROVALS)
+def test_waiting_a_retired_scenario_leaves_it_retired(approval: ScenarioApproval) -> None:
+    before = stored("retired", approval)
+
+    assert wait_scenario(before) == before
+
+
+@pytest.mark.parametrize("approval", APPROVALS)
+@pytest.mark.parametrize("status", STATUSES)
+def test_counting_a_fix_adds_one_fix_attempt_and_nothing_else(
+    status: ScenarioStatus, approval: ScenarioApproval
+) -> None:
+    before = StoredScenario(7, replace(SCENARIO, status=status, approval=approval, fix_attempts=2))
+
+    assert count_scenario_fix(before) == changed(before, fix_attempts=3)

@@ -13,3 +13,5 @@
   changes the checks.
 - [Setting up verification](setting-up.md): how the planner sets up the checks, and what replaced
   the configurator.
+- [Hidden scenarios](scenarios.md): what's stored of each hidden scenario, its approval and
+  status, and the transitions between them.

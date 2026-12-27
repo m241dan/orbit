@@ -309,6 +309,33 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         """INSERT INTO proof_counters (workspace_id, last_id)
         SELECT workspace_id, max(id) FROM finding_proofs GROUP BY workspace_id""",
     ),
+    (
+        """CREATE TABLE scenarios (
+            workspace_id TEXT NOT NULL REFERENCES workspaces (id),
+            id INTEGER NOT NULL,
+            session_id TEXT NOT NULL,
+            title TEXT NOT NULL,
+            sentence TEXT NOT NULL,
+            interface TEXT NOT NULL,
+            needs TEXT NOT NULL,
+            author TEXT NOT NULL,
+            at TEXT NOT NULL,
+            approval TEXT NOT NULL,
+            status TEXT NOT NULL,
+            files TEXT NOT NULL,
+            command TEXT NOT NULL,
+            fix_attempts INTEGER NOT NULL,
+            write_attempts INTEGER NOT NULL,
+            PRIMARY KEY (workspace_id, id)
+        )""",
+        "CREATE INDEX scenarios_session ON scenarios (workspace_id, session_id)",
+    ),
+    (
+        """CREATE TABLE scenario_counters (
+            workspace_id TEXT PRIMARY KEY REFERENCES workspaces (id),
+            last_id INTEGER NOT NULL
+        )""",
+    ),
 )
 
 

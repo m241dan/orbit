@@ -44,6 +44,7 @@ from orbit.agent.domain.reviews import SuperReviewCount
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.runtimes import Capabilities, Failure
+from orbit.agent.domain.scenarios import Scenario, StoredScenario
 from orbit.agent.domain.sessions import SessionRecord, Unreadable
 from orbit.agent.domain.spec_folder import SpecExclusion, TrackedFile
 from orbit.agent.domain.storage_halt import StorageErrorKind
@@ -1357,6 +1358,30 @@ class SessionStore(EventLog, Protocol):
         """Set the state of the workspace's proof ``proof_id``; returns whether the workspace had
         it. Raises :class:`StoreFailed`, a :class:`StorageFailed` when the database failed, when
         it can't."""
+        ...
+
+    async def add_scenario(self, scenario: Scenario) -> int:
+        """Store ``scenario``, numbered after the highest id the workspace ever gave, so no id is
+        given twice; returns its id. Raises :class:`StoreFailed`, a :class:`StorageFailed` when
+        the database failed, when it can't be stored."""
+        ...
+
+    async def update_scenario(self, stored: StoredScenario) -> bool:
+        """Replace the workspace's scenario ``stored.id`` of ``stored``'s session with
+        ``stored``; returns whether the workspace had it. Raises :class:`StoreFailed`, a
+        :class:`StorageFailed` when the database failed, when it can't."""
+        ...
+
+    async def load_scenario(self, scenario_id: int) -> StoredScenario | None:
+        """The workspace's scenario ``scenario_id``, if it has one. Raises :class:`ReadFailed`,
+        naming the scenario but none of its files' text, when it can't be read or isn't a valid
+        scenario."""
+        ...
+
+    async def list_scenarios(self, session_id: str) -> tuple[StoredScenario, ...]:
+        """The workspace's scenarios of the session ``session_id``, oldest first. Raises
+        :class:`ReadFailed`, naming the scenario but none of its files' text, when they can't be
+        read or one isn't a valid scenario."""
         ...
 
     async def give_proofs_task(self, filing: ProofFiling) -> int:

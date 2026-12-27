@@ -69,6 +69,7 @@ from orbit.agent.application.ports import (
     SetAside,
     SetupRunners,
     StepRunner,
+    StorageFailed,
     StoredSession,
     StoreFailed,
     TokenCheck,
@@ -153,10 +154,11 @@ from orbit.agent.domain.runtimes import (
     RuntimeRules,
     starting_with,
 )
+from orbit.agent.domain.scenarios import Scenario, StoredScenario
 from orbit.agent.domain.sessions import SessionRecord, Unreadable
 from orbit.agent.domain.spec_folder import TrackedFile
 from orbit.agent.domain.storage import StorageSettings
-from orbit.agent.domain.storage_halt import FailedWrite
+from orbit.agent.domain.storage_halt import FailedWrite, StorageErrorKind
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.domain.task_rows import TaskRows
 from orbit.agent.domain.tools import (
@@ -808,8 +810,9 @@ class FakeStore:
     :class:`ReadFailed` for reads), each ``on_`` hook, if set, is awaited as its operation
     happens, and ``measure`` gives the size each event is logged with; ``proof_task_store_failure``
     is raised by listing a task's proofs as a :class:`StoreFailed`, and ``proof_state_failures``
-    maps the proof ids whose state can't be set to the error each raises. A session in ``broken``
-    has both its record and its tasks unreadable."""
+    maps the proof ids whose state can't be set to the error each raises; ``scenario_failure``
+    is raised by adding or updating a scenario as a :class:`StorageFailed`, as the database's
+    are. A session in ``broken`` has both its record and its tasks unreadable."""
 
     def __init__(self, count: int = 0, workspace_id: str = "w1") -> None:
         self.workspace_id = workspace_id
@@ -878,6 +881,10 @@ class FakeStore:
         self.last_proof_id = 0
         self.finding_proofs: dict[int, Proof] = {}
         self.last_finding_proof_id = 0
+        self.scenarios: dict[int, Scenario] = {}
+        self.last_scenario_id = 0
+        self.scenario_failure: str | None = None
+        self.scenario_read_failure: str | None = None
         self.fired: dict[str, datetime] = {}
         self.fired_saved: list[dict[str, datetime]] = []
         self.fired_failure: str | None = None
@@ -952,6 +959,7 @@ class FakeStore:
         self.deleted.append(session_id)
         self.saved = [r for r in self.saved if r.id != session_id]
         self._forget_proofs(session_id)
+        self._forget_scenarios(session_id)
         self._forget_log(session_id)
         if self.lock_left is not None:
             raise LockLeft(self.lock_left)
@@ -962,6 +970,13 @@ class FakeStore:
             proof_id: proof
             for proof_id, proof in self.finding_proofs.items()
             if proof.session_id != session_id
+        }
+
+    def _forget_scenarios(self, session_id: str) -> None:
+        self.scenarios = {
+            scenario_id: scenario
+            for scenario_id, scenario in self.scenarios.items()
+            if scenario.session_id != session_id
         }
 
     async def acquire(self, session_id: str) -> bool:
@@ -1300,6 +1315,42 @@ class FakeStore:
             and kept.task in task_ids
             and kept.state in CARRIED_STATES
         ]
+
+    async def add_scenario(self, scenario: Scenario) -> int:
+        await take_a_while()
+        self._fail_scenario_write()
+        scenario_id = self.last_scenario_id + 1
+        self.last_scenario_id = scenario_id
+        self.scenarios[scenario_id] = scenario
+        return scenario_id
+
+    async def update_scenario(self, stored: StoredScenario) -> bool:
+        await take_a_while()
+        self._fail_scenario_write()
+        kept = self.scenarios.get(stored.id)
+        if kept is None or kept.session_id != stored.scenario.session_id:
+            return False
+        self.scenarios[stored.id] = stored.scenario
+        return True
+
+    async def load_scenario(self, scenario_id: int) -> StoredScenario | None:
+        await self._read(self.scenario_read_failure)
+        kept = self.scenarios.get(scenario_id)
+        return None if kept is None else StoredScenario(scenario_id, kept)
+
+    async def list_scenarios(self, session_id: str) -> tuple[StoredScenario, ...]:
+        await self._read(self.scenario_read_failure)
+        return tuple(
+            StoredScenario(scenario_id, kept)
+            for scenario_id, kept in sorted(self.scenarios.items())
+            if kept.session_id == session_id
+        )
+
+    def _fail_scenario_write(self) -> None:
+        if self.scenario_failure is not None:
+            raise StorageFailed(
+                self.scenario_failure, "orbit.db", self.scenario_failure, StorageErrorKind.UNKNOWN
+            )
 
 
 STEP = VerificationStep(name="Unit tests", command=("pytest",))

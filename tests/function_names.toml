@@ -103,6 +103,7 @@ verbs = [
     "dismiss",
     "dispatch",
     "display",
+    "dispute",
     "divert",
     "do",
     "drain",

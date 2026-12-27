@@ -113,6 +113,8 @@ KEYED = {
     "report_counters",
     "finding_proofs",
     "proof_counters",
+    "scenarios",
+    "scenario_counters",
     "usage",
 }
 

@@ -31,6 +31,7 @@ from orbit.agent.domain.proofs import (
 from orbit.agent.domain.replay import LogBounds, LogPage, PagedRole, PageLimit, SizedEvent
 from orbit.agent.domain.reports import NewReport
 from orbit.agent.domain.reviews import SuperReviewCount
+from orbit.agent.domain.scenarios import Scenario, StoredScenario, name_scenario
 from orbit.agent.domain.sessions import SessionRecord, Unreadable, parse_record, parse_tasks
 from orbit.agent.domain.task_rows import TaskRows
 from orbit.agent.domain.usage_totals import SpendFill, UsageRow, UsageTotalsData
@@ -42,6 +43,7 @@ from orbit.agent.external import (
     sqlite_proofs,
     sqlite_reports,
     sqlite_reviews,
+    sqlite_scenarios,
     sqlite_sessions,
     sqlite_usage,
 )
@@ -297,6 +299,7 @@ class SqliteStore:
             sqlite_habitats.UndecodableHabitat,
             sqlite_pairs.UndecodablePair,
             sqlite_proofs.UndecodableProof,
+            sqlite_scenarios.UndecodableScenario,
         ) as error:
             raise ReadFailed(self._message(message, error)) from error
 
@@ -637,6 +640,25 @@ class WorkspaceStore:
         message = f"Couldn't list the finding proofs of the session {session_id}'s tasks in"
         function = self._bind(sqlite_proofs.list_task_proofs)
         return await self._run(message, function, session_id, task_ids)
+
+    async def add_scenario(self, scenario: Scenario) -> int:
+        message = "Couldn't add a scenario to"
+        function = self._bind(sqlite_scenarios.add)
+        return await self._run(message, function, scenario, write=True)
+
+    async def update_scenario(self, stored: StoredScenario) -> bool:
+        message = f"Couldn't update the scenario {name_scenario(stored.id)} in"
+        function = self._bind(sqlite_scenarios.update)
+        return await self._run(message, function, stored, write=True)
+
+    async def load_scenario(self, scenario_id: int) -> StoredScenario | None:
+        message = f"Couldn't read the scenario {name_scenario(scenario_id)} from"
+        return await self._run(message, self._bind(sqlite_scenarios.load), scenario_id)
+
+    async def list_scenarios(self, session_id: str) -> tuple[StoredScenario, ...]:
+        message = f"Couldn't list the session {session_id}'s scenarios in"
+        function = self._bind(sqlite_scenarios.list_session)
+        return await self._run(message, function, session_id)
 
     def _bind[*A, T](
         self, function: Callable[[sqlite3.Connection, str, *A], T]

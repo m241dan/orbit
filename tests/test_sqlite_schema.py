@@ -53,6 +53,16 @@ def racing(
     monkeypatch.setattr(sqlite_schema, "_schema_version", read_then_race)
 
 
+async def test_a_database_one_version_past_scenarios_is_refused(
+    open_store: Opener, state: Path, workspace: Path
+) -> None:
+    await (await open_store(workspace)).close()
+    with database(state) as connection:
+        connection.execute("INSERT INTO schema_version (version) VALUES (37)")
+    with pytest.raises(StoreError, match=r"schema version 37, newer than .* 36;"):
+        await open_store(workspace)
+
+
 async def test_a_migration_applied_meanwhile_by_another_orbit_isnt_run_again(
     monkeypatch: pytest.MonkeyPatch, open_store: Opener, state: Path, workspace: Path
 ) -> None:
@@ -287,6 +297,13 @@ UPGRADES = (
         insert="INSERT INTO finding_proofs VALUES (?, 4, 's', 'b', 'F1', 'c', 'test', '{}', '[]',"
         " NULL, '', '', 'confirmed', 'then', NULL, NULL, NULL)",
     ),
+    Upgrade(
+        35,
+        "SELECT id, title, (SELECT count(*) FROM scenario_counters) FROM scenarios",
+        (1, "T", 0),
+        insert="INSERT INTO scenarios VALUES (?, 1, 's', 'T', '', '', '[]', 'planner', 'then',"
+        " 'draft', 'waiting', '{}', '[]', 0, 0)",
+    ),
 )
 
 
@@ -301,6 +318,37 @@ async def test_an_older_database_upgrades_to_the_newest_version_keeping_its_rows
             len(MIGRATIONS),
         )
         assert connection.execute(upgrade.query).fetchall() == [upgrade.row]
+
+
+BEFORE_SCENARIOS = 34
+WITH_SCENARIOS = 36
+
+
+async def test_a_database_before_scenarios_upgrades_keeping_its_rows_with_no_scenarios(
+    make_old: MakeOld, state: Path
+) -> None:
+    make_old(BEFORE_SCENARIOS, UPGRADES[-2].insert)
+    with database(state) as connection:
+        connection.execute("INSERT INTO proof_counters SELECT id, 4 FROM workspaces")
+        connection.execute(
+            "INSERT INTO sessions (workspace_id, id, name, last_active, record)"
+            " SELECT id, 's', 'kept', 'then', '{}' FROM workspaces"
+        )
+
+    await (await SqliteStore.open(state)).close()
+
+    with database(state) as connection:
+        assert connection.execute("SELECT max(version) FROM schema_version").fetchone() == (
+            WITH_SCENARIOS,
+        )
+        assert connection.execute("SELECT id, name FROM sessions").fetchall() == [("s", "kept")]
+        assert connection.execute("SELECT id, finding FROM finding_proofs").fetchall() == [
+            (4, "F1")
+        ]
+        assert connection.execute("SELECT last_id FROM proof_counters").fetchall() == [(4,)]
+        assert connection.execute(
+            "SELECT (SELECT count(*) FROM scenarios), count(*) FROM scenario_counters"
+        ).fetchone() == (0, 0)
 
 
 @pytest.mark.parametrize(

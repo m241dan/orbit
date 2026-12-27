@@ -68,7 +68,7 @@ Give Orbit an oracle the coder didn't write and can't reach. The task checks sta
 ## Store and states
 
 30. A `scenarios` table per workspace holds each scenario's title, sentence, files, command, needed tasks, state and attempts. Stores written before it open with all their data.
-31. A scenario's state is one of `draft`, `approved`, `waiting`, `failing`, `passing`, `disputed`, `retired`, decided by Domain functions in a new `orbit.agent.domain.scenarios`.
+31. A scenario's state is two fields, decided by Domain functions in orbit.agent.domain.scenarios: its approval, draft or approved, and its status, waiting, failing, passing, disputed or retired (over one field of seven states: an unapproved scenario still runs and shows its result, decision 7, so it can be draft and failing at once).
 32. Scenario states and their changes reach frontends as protocol events, added without raising `PROTOCOL_VERSION` unless the protocol's rules call for it.
 33. Scenario states and attempts survive a restart; a run cut short is queued again, as a set's run is.
 

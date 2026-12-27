@@ -1,0 +1,124 @@
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
+from datetime import datetime
+from typing import Literal
+
+ScenarioApproval = Literal["draft", "approved"]
+ScenarioStatus = Literal["waiting", "failing", "passing", "disputed", "retired"]
+ScenarioRunResult = Literal["passed", "failed"]
+
+PLANNER_AUTHOR = "planner"
+WRITER_AUTHOR = "scenario-writer"
+NO_FILES = "Give the scenario at least one file."
+NO_COMMAND = "Give the command that runs the scenario."
+RUN_STATUSES: Mapping[ScenarioRunResult, ScenarioStatus] = {
+    "passed": "passing",
+    "failed": "failing",
+}
+SETTLED_STATUSES: frozenset[ScenarioStatus] = frozenset({"disputed", "retired"})
+
+
+@dataclass(frozen=True)
+class Scenario:
+    """A hidden scenario of the session ``session_id``: its one-line ``title``, its
+    Given/When/Then ``sentence``, the ``interface`` it drives and the tasks it ``needs``, written
+    by ``author`` at ``at``; its ``files``, by path, and ``command`` never leave the store but to
+    run, so the files stay out of its ``repr``."""
+
+    session_id: str
+    title: str
+    sentence: str
+    interface: str
+    needs: tuple[str, ...]
+    author: str
+    at: datetime
+    approval: ScenarioApproval = "draft"
+    status: ScenarioStatus = "waiting"
+    files: Mapping[str, str] = field(default_factory=dict, repr=False)
+    command: tuple[str, ...] = ()
+    fix_attempts: int = 0
+    write_attempts: int = 0
+
+
+@dataclass(frozen=True)
+class StoredScenario:
+    id: int
+    scenario: Scenario
+
+
+@dataclass(frozen=True)
+class ScenarioRefused:
+    reason: str
+
+
+def name_scenario(scenario_id: int) -> str:
+    return f"S{scenario_id}"
+
+
+def approve_scenario(stored: StoredScenario) -> StoredScenario | ScenarioRefused:
+    if stored.scenario.status == "retired":
+        return _refuse_retired(stored)
+    if stored.scenario.approval == "approved":
+        return ScenarioRefused(f"Scenario {name_scenario(stored.id)} is already approved.")
+    return replace(stored, scenario=replace(stored.scenario, approval="approved"))
+
+
+def save_scenario_files(
+    stored: StoredScenario, files: Mapping[str, str], command: tuple[str, ...]
+) -> StoredScenario | ScenarioRefused:
+    if stored.scenario.status == "retired":
+        return _refuse_retired(stored)
+    if not files:
+        return ScenarioRefused(NO_FILES)
+    if not command or not command[0].strip():
+        return ScenarioRefused(NO_COMMAND)
+    saved = replace(
+        stored.scenario,
+        files=dict(files),
+        command=command,
+        status="waiting",
+        write_attempts=stored.scenario.write_attempts + 1,
+    )
+    return replace(stored, scenario=saved)
+
+
+def record_scenario_run(stored: StoredScenario, result: ScenarioRunResult) -> StoredScenario:
+    if stored.scenario.status in SETTLED_STATUSES:
+        return stored
+    return replace(stored, scenario=replace(stored.scenario, status=RUN_STATUSES[result]))
+
+
+def dispute_scenario(stored: StoredScenario) -> StoredScenario | ScenarioRefused:
+    if stored.scenario.status == "retired":
+        return _refuse_retired(stored)
+    return replace(stored, scenario=replace(stored.scenario, status="disputed"))
+
+
+def retire_scenario(stored: StoredScenario) -> StoredScenario:
+    return replace(stored, scenario=replace(stored.scenario, status="retired"))
+
+
+def edit_scenario(
+    stored: StoredScenario, title: str, sentence: str
+) -> StoredScenario | ScenarioRefused:
+    if stored.scenario.status == "retired":
+        return _refuse_retired(stored)
+    edited = replace(
+        stored.scenario, title=title, sentence=sentence, approval="draft", status="waiting"
+    )
+    return replace(stored, scenario=edited)
+
+
+def wait_scenario(stored: StoredScenario) -> StoredScenario:
+    if stored.scenario.status == "retired":
+        return stored
+    return replace(stored, scenario=replace(stored.scenario, status="waiting"))
+
+
+def count_scenario_fix(stored: StoredScenario) -> StoredScenario:
+    counted = replace(stored.scenario, fix_attempts=stored.scenario.fix_attempts + 1)
+    return replace(stored, scenario=counted)
+
+
+def _refuse_retired(stored: StoredScenario) -> ScenarioRefused:
+    return ScenarioRefused(f"Scenario {name_scenario(stored.id)} is retired.")
