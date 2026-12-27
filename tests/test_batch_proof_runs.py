@@ -21,6 +21,7 @@ from orbit.agent.domain.proving import ProofRefused, SetupFailed, word_proof_uns
 from orbit.agent.domain.reviews import ReviewLimits
 from orbit.agent.domain.sessions import SessionRecord
 from orbit.agent.domain.triggers import Trigger
+from orbit.agent.domain.usage_limits import RuntimeStop
 from orbit.agent.domain.verification import (
     StepFailed,
     StepOutcome,
@@ -849,3 +850,98 @@ async def test_a_proof_failing_as_a_merge_pass_ends_after_its_fix_keeps_its_find
     reopened = [("F1", "reopened", FAILED_NOTE)]
     assert [(f.id, f.outcome, f.reason) for f in tasks[4].findings] == reopened
     assert len(merged) == 1
+
+
+class EndingCalls:
+    """Wraps a review lane's ``ended``, noting each call's task and the cancel it ended with."""
+
+    def __init__(self, session: WorkspaceHost) -> None:
+        self._ended = lane_of(session).ended
+        self.tasks: list[asyncio.Task[Any]] = []
+        self.cancelled: list[asyncio.CancelledError] = []
+
+    async def __call__(self, state: TaskState, stop: RuntimeStop | None = None) -> None:
+        task = asyncio.current_task()
+        assert task is not None
+        self.tasks.append(task)
+        try:
+            await self._ended(state, stop)
+        except asyncio.CancelledError as cancelled:
+            self.cancelled.append(cancelled)
+            raise
+
+
+async def files_two(call: Call) -> TurnEndReason:
+    await call("get_task")
+    await call("suggest_task", title="Fix the crash", prompt="Fix it.", findings=["F1"])
+    await call("suggest_task", title="Fix the hang", prompt="Fix it.", findings=["F2"])
+    await call("complete_task", summary="2 tasks from 2 findings")
+    return "completed"
+
+
+def gives_up_once(landed: asyncio.Event) -> Script:
+    async def give_up(call: Call) -> TurnEndReason:
+        await call("get_task")
+        await landed.wait()
+        await call("give_up", reason="blocked")
+        return "completed"
+
+    return give_up
+
+
+class SignallingLandingCalls(LandingCalls):
+    """Lands as a review lane's ``landed`` does, setting ``landed`` once a landing is done."""
+
+    def __init__(self, session: WorkspaceHost, landed: asyncio.Event) -> None:
+        super().__init__(session)
+        self.landed = landed
+
+    async def __call__(self, state: TaskState, commit: str, span: Span) -> None:
+        await super().__call__(state, commit, span)
+        self.landed.set()
+
+
+async def test_a_cancel_cutting_short_a_proof_recheck_due_as_a_fix_gives_up_books_the_review() -> (
+    None
+):
+    briefs: list[str] = []
+    runs = GatedRuns()
+    landed = asyncio.Event()
+    store = FakeStore()
+    store.finding_proofs[1] = PROOF
+    store.last_finding_proof_id = 1
+    session, _, _ = session_for(
+        claims_done,
+        *[reports(CRASH, HANG) if role == BUGS_REVIEWER else reports() for role in LENS_REVIEWERS],
+        claims_done,
+        gives_up_once(landed),
+        *[judges(briefs, [], "F1")] * 2,
+        reviewers=(files_two,),
+        review=True,
+        triggers=SHIPPED_TRIGGERS,
+        review_limits=TWO_ROUNDS,
+        tree=FakeTree(changes=("src/x.py",)),
+        store=store,
+    )
+    lane = lane_of(session)
+    lane._hooks = replace(lane._hooks, proofs=runs)
+    lane.landed = SignallingLandingCalls(session, landed)  # type: ignore[method-assign]
+    endings = EndingCalls(session)
+    lane.ended = endings  # type: ignore[method-assign]
+    await start(session)
+    await asyncio.wait_for(runs.entered.wait(), 10)
+
+    endings.tasks[-1].cancel()
+    await eventually(lambda: endings.cancelled)
+    lenses = [
+        (BUGS_REVIEWER, "bugs-review", "completed"),
+        (TESTS_REVIEWER, "tests-review", "completed"),
+    ]
+    await eventually(lambda: batch_tasks(board_of(session).tasks)[1:] == lenses)
+    await session.close()
+
+    assert f"Run at c2 after the batch landed: not run: {RUN_CUT_SHORT}" in find_own_brief(briefs)
+    assert [(f.id, f.outcome) for f in board_of(session).tasks[2].findings] == [
+        ("F1", "verified"),
+        ("F2", "given_up"),
+    ]
