@@ -34,9 +34,9 @@ Orbit refuses an appeal (`read_appeal`, in `orbit.agent.domain.appeals`):
 - of kind `repair` when no prover can repair it, as the `prover` role is disabled or missing, or
   the workspace has no review lane or no checkouts to confirm a repair in: `No prover can repair a
   spec test; appeal it as behaviour if it's wrong for this task, or make it pass or give up.`;
-- of a path that isn't a file of the task's Orbit copy of the spec folder: the base's files under
-  the folder and the carried proofs' files, less those an earlier appeal deleted
-  (`list_copy_paths`);
+- of a path that isn't a file of the task's Orbit copy of the spec folder at the base, built as
+  the coder's mount is (`read_base_spec_copy`): the base's files under the folder and the files
+  Orbit's copy lays over them, less those an earlier appeal deleted (`list_copy_paths`);
 - of a test the task, or a task its chain fixes, already appealed with the same kind: a task
   appeals each test once per kind.
 

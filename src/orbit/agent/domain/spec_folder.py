@@ -460,6 +460,32 @@ def build_spec_copy(
     return built | {path: text for path, text in agreed.items() if is_spec_path(path, folder)}
 
 
+@dataclass(frozen=True)
+class SpecFolderCopy:
+    """Orbit's copy of the spec folder: its ``files`` over the base's, as :func:`build_spec_copy`
+    lays them, and the command known to run each subfolder, ``commands``."""
+
+    files: dict[str, str | None]
+    commands: dict[str, tuple[str, ...]]
+
+
+def build_spec_folder_copy(
+    folder: str,
+    base_marker: str | None,
+    proofs: Sequence[StoredProof],
+    session: Sequence[StoredProof],
+    agreed: Mapping[str, str | None],
+) -> SpecFolderCopy:
+    """Orbit's copy of the spec ``folder`` for a task carrying ``proofs``: the files
+    :func:`build_spec_copy` lays over the base's from the base's marker, ``base_marker``, the
+    ``session``'s proofs and the ``agreed`` changes, and the commands :func:`find_spec_commands`
+    knows from that marker and the session's proofs and the carried ones, oldest first."""
+    return SpecFolderCopy(
+        build_spec_copy(folder, base_marker, proofs, session, agreed),
+        find_spec_commands(base_marker, _join_proofs(session, proofs)),
+    )
+
+
 def _build_marker(
     base_marker: str | None, proofs: Sequence[StoredProof], session: Sequence[StoredProof]
 ) -> str | None:

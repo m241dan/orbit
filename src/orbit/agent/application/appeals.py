@@ -3,7 +3,12 @@ from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
-from orbit.agent.application.carried_proofs import CarriedProofs, HeldProofs
+from orbit.agent.application.carried_proofs import (
+    CarriedProofs,
+    HeldProofs,
+    SessionProofs,
+    list_copy_session_proofs,
+)
 from orbit.agent.application.ports import (
     CoderTree,
     ReadFailed,
@@ -12,7 +17,7 @@ from orbit.agent.application.ports import (
     StoreFailed,
     TreeFailed,
 )
-from orbit.agent.application.spec_change import read_spec_folder
+from orbit.agent.application.spec_change import read_base_spec_copy, read_spec_folder
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.appeals import (
     NO_APPEALS_BOOK,
@@ -71,7 +76,7 @@ from orbit.agent.domain.appeals import (
 from orbit.agent.domain.proofs import StoredProof, find_carrying_tasks
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.repairs import Referral
-from orbit.agent.domain.spec_folder import choose_guarded_folder, collect_carried_files
+from orbit.agent.domain.spec_folder import choose_guarded_folder
 from orbit.execution import ignore_awaited
 from orbit.execution.cancelling import shielded, waited_out
 from orbit.protocol import Event, Notice
@@ -93,16 +98,17 @@ FindLens = Callable[[StoredProof], str | None]
 class AppealParts:
     """What the session's appeals work with: its ``tasks``, the ``store`` of its proofs, how to
     read the proofs a task carries, ``carried_proofs``, or ``held_proofs`` where a failed read must
-    raise, the coder's ``tree``, if any, the spec folder as configured, ``spec_folder``, how to
-    ``deliver`` a message to the planner, ``post`` a notice and save what ``changed``, whether a
-    planner can answer, ``planner_ready``, how to ``dismiss`` a finding, ``queue_repair`` a prover
-    task repairing a test, whether a prover can, ``prover_ready``, and ``find_lens`` of a
-    proof."""
+    raise, and the session's, ``session_proofs``, the coder's ``tree``, if any, the spec folder as
+    configured, ``spec_folder``, how to ``deliver`` a message to the planner, ``post`` a notice and
+    save what ``changed``, whether a planner can answer, ``planner_ready``, how to ``dismiss`` a
+    finding, ``queue_repair`` a prover task repairing a test, whether a prover can,
+    ``prover_ready``, and ``find_lens`` of a proof."""
 
     tasks: Tasks
     store: SessionStore
     carried_proofs: CarriedProofs
     held_proofs: HeldProofs
+    session_proofs: SessionProofs
     tree: CoderTree | None
     spec_folder: str | None
     deliver: Callable[[str], None]
@@ -227,12 +233,11 @@ class Appeals:
     ) -> tuple[AppealRequest, _BaseSpec | None, _CopyRead] | ArgumentsRefused:
         proofs = await self._parts.carried_proofs(task_id)
         try:
-            base = await self._read_base()
+            base, copy = await self._read_copy(task_id, proofs)
         except TreeFailed as error:
             return ArgumentsRefused(word_spec_unread(error))
-        chain = self._find_chain(task_id)
-        copy = {**collect_carried_files(proofs), **find_agreed_changes(self._book.appeals, chain)}
         paths = () if base is None else list_copy_paths(base.folder, base.listed, copy)
+        chain = self._find_chain(task_id)
         request = read_appeal(arguments, paths, list_task_appeals(self._book.appeals, chain))
         if isinstance(request, ArgumentsRefused):
             return request
@@ -261,11 +266,11 @@ class Appeals:
         texts, proofs = copy
         assert base is not None
         if appeal.kind == "repair":
-            text = texts.get(appeal.test) or await _read_text(base, appeal.test)
+            text = await _find_text(base, texts, appeal.test)
             files = _list_repair_files(appeal, proofs, base)
             return await shielded(asyncio.ensure_future(self._repair(appeal, text, files, None)))
         await self._parts.changed()
-        text = texts.get(appeal.test) or await _read_text(base, appeal.test)
+        text = await _find_text(base, texts, appeal.test)
         self._parts.deliver(word_planner_appeal(appeal, text))
         return appeal
 
@@ -296,10 +301,28 @@ class Appeals:
         at = await read_spec_folder(tree, self._parts.spec_folder, commit)
         return _BaseSpec(tree, commit, at.folder, at.listed)
 
-    async def _read_held_base(self) -> _BaseSpec:
-        base = await self._read_base()
+    async def _read_copy(
+        self, task_id: str, proofs: Sequence[StoredProof]
+    ) -> tuple[_BaseSpec | None, Mapping[str, str | None]]:
+        """The spec folder at the base and Orbit's copy's texts over it for task ``task_id``
+        carrying ``proofs``; neither without a coder's tree. Raises :class:`TreeFailed` when git
+        can't list or read the folder."""
+        tree = self._parts.tree
+        if tree is None:
+            return None, {}
+        commit = await tree.base_commit()
+        session = await list_copy_session_proofs(self._parts.session_proofs, proofs)
+        agreed = find_agreed_changes(self._book.appeals, self._find_chain(task_id))
+        carried = (proofs, session, agreed)
+        copy = await read_base_spec_copy(tree, self._parts.spec_folder, commit, carried)
+        return _BaseSpec(tree, commit, copy.folder, copy.listed), copy.files
+
+    async def _read_held_copy(
+        self, appeal: Appeal, proofs: Sequence[StoredProof]
+    ) -> tuple[_BaseSpec, str]:
+        base, texts = await self._read_copy(appeal.task, proofs)
         assert base is not None
-        return base
+        return base, await _find_text(base, texts, appeal.test)
 
     async def answer(self, arguments: Mapping[str, Any]) -> Reply:
         """Answer an appeal as the planner's ``arguments`` say, one answer at a time; refused for an
@@ -342,8 +365,7 @@ class Appeals:
     async def _ask_change(self, appeal: Appeal, answer: AppealAnswer) -> Reply:
         proofs = await self._parts.carried_proofs(appeal.task)
         try:
-            base = await self._read_held_base()
-            text = await self._read_copy_text(appeal, proofs, base)
+            base, text = await self._read_held_copy(appeal, proofs)
         except TreeFailed as error:
             return Reply(word_spec_unread(error), is_error=True)
         repair = self._repair(appeal, text, _list_repair_files(appeal, proofs, base), answer)
@@ -351,15 +373,6 @@ class Appeals:
         if repairing is None:
             return Reply(NO_CHANGER, is_error=True)
         return Reply(word_answer_reply(repairing))
-
-    async def _read_copy_text(
-        self, appeal: Appeal, proofs: Sequence[StoredProof], base: _BaseSpec
-    ) -> str:
-        copy = {
-            **collect_carried_files(proofs),
-            **find_agreed_changes(self._book.appeals, self._find_chain(appeal.task)),
-        }
-        return copy.get(appeal.test) or await _read_text(base, appeal.test)
 
     async def agree_repair(
         self, task_id: str, appeal_id: str, agreed: AgreedChanges, note: str
@@ -405,8 +418,7 @@ class Appeals:
         await self._parts.changed()
         proofs = await self._parts.carried_proofs(appeal.task)
         try:
-            base = await self._read_held_base()
-            text = await self._read_copy_text(appeal, proofs, base)
+            _, text = await self._read_held_copy(appeal, proofs)
         except TreeFailed as error:
             text = word_test_unread(error)
         self._parts.deliver(word_planner_appeal(reopened, text, referral))
@@ -470,6 +482,10 @@ def _list_repair_files(
     appeal: Appeal, proofs: Sequence[StoredProof], base: _BaseSpec
 ) -> tuple[str, ...]:
     return list_repair_files(appeal.test, proofs, (base.folder, base.listed))
+
+
+async def _find_text(base: _BaseSpec, texts: Mapping[str, str | None], test: str) -> str:
+    return texts.get(test) or await _read_text(base, test)
 
 
 async def _read_text(base: _BaseSpec, test: str) -> str:

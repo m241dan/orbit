@@ -10,7 +10,7 @@ from orbit.agent.application.outcomes import Outcome
 from orbit.agent.application.ports import CoderTree, Reply, TreeFailed
 from orbit.agent.application.proof_runs import ProofRuns, name_repair_checkout
 from orbit.agent.application.role_workspace import enter_review_place
-from orbit.agent.application.spec_change import read_base_spec_copy, read_spec_folder
+from orbit.agent.application.spec_change import read_base_spec_copy
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.appeals import (
     NOTHING_TO_REPAIR,
@@ -20,7 +20,7 @@ from orbit.agent.domain.appeals import (
     is_appealing_run_going,
     name_work_ref,
 )
-from orbit.agent.domain.proofs import StoredProof, find_marker_path
+from orbit.agent.domain.proofs import StoredProof
 from orbit.agent.domain.proving import (
     TEST_RUNS,
     ProofRefused,
@@ -39,7 +39,6 @@ from orbit.agent.domain.repairs import (
     word_repair_unread,
 )
 from orbit.agent.domain.roles import Workspace
-from orbit.agent.domain.spec_folder import collect_carried_files, find_spec_commands
 from orbit.agent.domain.tools import choose_prover_job
 from orbit.agent.domain.trees import NotTaken
 from orbit.protocol import PROVER, extract_title
@@ -61,9 +60,9 @@ class RepairSite:
 
 @dataclass(frozen=True)
 class _Copy:
-    """Orbit's copy of the spec ``folder`` for an appealing task, with the paths the base tracks
-    under it, ``listed``: the carried ``proofs``, their files and the agreed changes over them,
-    ``texts``, and the command running each subfolder, ``commands``."""
+    """Orbit's copy of the spec ``folder`` for an appealing task, with the paths the commit it's
+    read at tracks under the folder's candidates, ``listed``: the carried ``proofs``, the files
+    laid over the commit's, ``texts``, and the command running each subfolder, ``commands``."""
 
     folder: str
     listed: tuple[str, ...]
@@ -120,15 +119,23 @@ class AppealRepairs:
             return await agent_run.run(NotTaken(), place.root, place=place)
 
     async def _put_copy(self, root: str, appeal: Appeal, commit: str) -> None:
+        mounts = self._site.desk.agents.mounts
+        copy = await self._read_copy(appeal, commit)
+        if mounts is not None and copy.texts:
+            await mounts.put_spec_files(root, copy.folder, copy.texts)
+
+    async def _read_copy(self, appeal: Appeal, commit: str) -> _Copy:
+        """Orbit's copy of the spec folder for ``appeal``'s task at ``commit``, the one its repair
+        prover is given and its repair is judged against. Raises :class:`TreeFailed` when git
+        can't list or read the folder."""
         site = self._site
-        mounts = site.desk.agents.mounts
         proofs = await site.desk.carried_proofs(appeal.task)
         session = await list_copy_session_proofs(site.desk.session_proofs, proofs)
         agreed = site.appeals.collect_agreed((appeal.task,))
-        carried = (proofs, session, agreed)
-        copy = await read_base_spec_copy(site.tree, site.spec_folder, commit, carried)
-        if mounts is not None and copy.files:
-            await mounts.put_spec_files(root, copy.folder, copy.files)
+        copy = await read_base_spec_copy(
+            site.tree, site.spec_folder, commit, (proofs, session, agreed)
+        )
+        return _Copy(copy.folder, copy.listed, proofs, copy.files, copy.commands)
 
     async def end(self, task_id: str) -> None:
         """Pass the appeal repair task ``task_id`` still repairs, as it ended without an answer,
@@ -171,7 +178,7 @@ class AppealRepairs:
         self, task_id: str, appeal: Appeal, request: RepairRequest, where: tuple[str, str]
     ) -> dict[str, str] | ProofRefused:
         commit, copy_root = where
-        copy = await self._read_copy(appeal)
+        copy = await self._read_copy(appeal, commit)
         subject = choose_repair_subject(
             appeal.test, (copy.folder, copy.listed), copy.proofs, (copy.texts, copy.commands)
         )
@@ -188,19 +195,6 @@ class AppealRepairs:
             return ProofRefused(texts)
         verdict = await self._confirm(task_id, subject, texts, commit)
         return verdict if isinstance(verdict, ProofRefused) else texts
-
-    async def _read_copy(self, appeal: Appeal) -> _Copy:
-        site = self._site
-        proofs = await site.desk.carried_proofs(appeal.task)
-        base = await site.tree.base_commit()
-        at = await read_spec_folder(site.tree, site.spec_folder, base)
-        marker = find_marker_path(at.folder)
-        base_marker = (await site.tree.read_blobs(base, [marker])).get(marker)
-        session = await list_copy_session_proofs(site.desk.session_proofs, proofs)
-        commands = find_spec_commands(base_marker, (*session, *proofs))
-        agreed = site.appeals.collect_agreed((appeal.task,))
-        texts = {**collect_carried_files(proofs), **agreed}
-        return _Copy(at.folder, at.listed, proofs, texts, commands)
 
     async def _confirm(
         self, task_id: str, subject: RepairSubject, texts: Mapping[str, str], commit: str

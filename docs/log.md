@@ -2,6 +2,12 @@
 
 ## 2026-12-27
 
+- One Domain rule, `build_spec_folder_copy`, now builds Orbit's copy of a task's spec folder, its
+  files and each subfolder's command, and every reader goes through `read_base_spec_copy`: an
+  appeal's paths and texts, the planner's and prover's appeal texts, the prover's copy and the
+  copy a repair is judged against, which is now read at the commit holding the coder's work, as
+  the prover's is ([Repairing an appeal](reviews/provers.md#repairing-an-appeal),
+  [Appeals](reviews/appeals.md)).
 - Orbit now deletes an appeal's `refs/orbit/appeals/<id>` from your repository and the mirror
   once the appeal no longer waits on its repair: agreed, referred to the planner, or its repair
   task ended without an answer or removed (`CoderTree.drop_work`); git failing to delete it is

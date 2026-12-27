@@ -148,13 +148,15 @@ class RepairSteps(PlacedSteps):
     """Steps passing but for the first run of the proof's own step, so its coder runs; a proof's
     confirmation runs come out as :attr:`proof_outcomes` say, failing on an assertion once they
     run out, a repair's run on the coder's work as :attr:`repair_outcomes` say, passing once they
-    run out, and a rule's runs as :attr:`outcomes` names them."""
+    run out, and a rule's runs as :attr:`outcomes` names them; each repair run's command is in
+    :attr:`repair_commands`."""
 
     def __init__(self) -> None:
         super().__init__()
         self.failing = [PROOF_STEP]
         self.proof_outcomes: list[StepOutcome] = []
         self.repair_outcomes: list[StepOutcome] = []
+        self.repair_commands: list[tuple[str, ...]] = []
 
     async def __call__(
         self, step: VerificationStep, root: str, place: ContainerPlace
@@ -166,6 +168,7 @@ class RepairSteps(PlacedSteps):
         if step.name.startswith("Proof run"):
             return self.proof_outcomes.pop(0) if self.proof_outcomes else ASSERTED
         if step.name == REPAIR_RUN:
+            self.repair_commands.append(step.command)
             return self.repair_outcomes.pop(0) if self.repair_outcomes else StepPassed("1 passed")
         return outcome
 
@@ -655,15 +658,15 @@ async def test_a_repair_git_cant_read_from_the_copy_is_refused_saying_why() -> N
     await rig.close()
 
 
-def folder_tree() -> FakeTree:
-    """A tree whose base, and so the coder's kept work, holds the spec folder with a test and an
-    empty marker."""
+def folder_tree(marker: str = "") -> FakeTree:
+    """A tree whose base, its head and the coder's kept work hold the spec folder with a test and
+    ``marker``, empty unless given."""
     tree = FakeTree()
     tree.tracked = {tree.base: ["spec/orbit.toml", TEST_FILE]}
     tree.files = {
         (commit, path): text
-        for commit in (tree.base, "c0+kept1")
-        for path, text in ((TEST_FILE, TEST_TEXT), ("spec/orbit.toml", ""))
+        for commit in (tree.base, "c0", "c0+kept1")
+        for path, text in ((TEST_FILE, TEST_TEXT), ("spec/orbit.toml", marker))
     }
     return tree
 
@@ -677,6 +680,24 @@ async def test_a_repair_of_a_folder_test_nothing_runs_cant_be_confirmed() -> Non
         is_error=True,
     )
     assert rig.copies.puts == []
+    await rig.close()
+
+
+FOLDER_PYTEST = ("uv", "run", "pytest", "spec/bug-regression")
+TESTS_MARKER = '[bug-regression]\ncommand = ["uv", "run", "pytest", "spec/bug-regression"]\n'
+
+
+async def test_a_folder_test_repair_runs_by_the_markers_command_on_the_coders_work() -> None:
+    cast = repair_appealed({TEST_FILE: NEW_TEXT}, repairing())
+    rig = await start_rig(cast, None, folder_tree(TESTS_MARKER))
+    await eventually(lambda: rig.task().status == "completed")
+
+    assert rig.steps.repair_commands == [FOLDER_PYTEST]
+    [(checkout, commit)] = [made for made in rig.checkouts.made if "/repair-" in made[0]]
+    assert commit == "c0+kept1"
+    assert (checkout, {TEST_FILE: NEW_TEXT}) in rig.checkouts.written
+    appeal = rig.appeal()
+    assert (appeal.state, appeal.agreed) == ("answered", {TEST_FILE: NEW_TEXT})
     await rig.close()
 
 

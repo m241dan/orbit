@@ -10,7 +10,7 @@ from orbit.agent.domain.spec_folder import (
     SpecChange,
     SpecExclusion,
     TrackedFile,
-    build_spec_copy,
+    build_spec_folder_copy,
     choose_spec_exclusion,
     find_spec_changes,
     find_tracked_marker,
@@ -41,12 +41,16 @@ agreed changes of its appeals."""
 @dataclass(frozen=True)
 class BaseSpecCopy:
     """Orbit's copy's ``files`` of the spec ``folder`` at a commit, with whether git is to ignore
-    the folder, ``exclusion``, and the commit's files of it, ``base``, when it tracks any."""
+    the folder, ``exclusion``, the commit's files of it, ``base``, when it tracks any, the paths
+    listed under the folder's candidates there, ``listed``, and the command known to run each
+    subfolder, ``commands``."""
 
     folder: str
     files: dict[str, str | None]
     exclusion: SpecExclusion
     base: tuple[TrackedFile, ...]
+    listed: tuple[str, ...]
+    commands: dict[str, tuple[str, ...]]
 
 
 async def read_base_spec_copy(
@@ -59,7 +63,8 @@ async def read_base_spec_copy(
     exclusion = choose_spec_exclusion(at.listed, at.folder)
     base = tuple(await tree.read_tracked_under(commit, at.folder)) if exclusion == "tracked" else ()
     marker = find_tracked_marker(at.folder, base)
-    return BaseSpecCopy(at.folder, build_spec_copy(at.folder, marker, *carried), exclusion, base)
+    copy = build_spec_folder_copy(at.folder, marker, *carried)
+    return BaseSpecCopy(at.folder, copy.files, exclusion, base, at.listed, copy.commands)
 
 
 type SpecWork = str | Mapping[str, str | None]

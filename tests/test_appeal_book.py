@@ -107,6 +107,9 @@ def make_book(
             if store.finding_proofs.get(stored.id, stored.proof).state in CARRIED_STATES
         )
 
+    async def list_session() -> tuple[StoredProof, ...]:
+        return proofs
+
     delivered: list[str] = []
     posted: list[Event] = []
     dismissed: list[tuple[str, str, str]] = []
@@ -126,6 +129,7 @@ def make_book(
         store,
         carry,
         carry,
+        list_session,
         tree,
         None,
         deliver,
@@ -474,6 +478,10 @@ async def test_an_appeal_git_cant_list_the_base_for_isnt_offered() -> None:
     assert await make_book(tree_with_test()).appeals.is_offered("1")
     assert not await make_book(FakeTree()).appeals.is_offered("1")
     assert await make_book(None, (StoredProof(1, PROOF),)).appeals.is_offered("1")
+
+
+async def test_an_appeal_in_a_plain_directory_without_proofs_isnt_offered() -> None:
+    assert not await make_book(None).appeals.is_offered("1")
 
 
 async def test_an_appeal_taken_back_is_saved_even_when_cancelled_again_while_saving() -> None:

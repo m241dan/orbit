@@ -15,8 +15,10 @@ from orbit.agent.domain.spec_folder import (
     MarkerState,
     SpecChange,
     SpecCommands,
+    SpecFolderCopy,
     TrackedFile,
     build_spec_copy,
+    build_spec_folder_copy,
     find_added_commands,
     find_cached_commands,
     find_marker_paths,
@@ -142,6 +144,66 @@ def test_the_copy_adds_a_table_to_the_bases_marker_for_a_subfolder_it_lacks() ->
     assert read_spec_commands(copy[MARKER] or "") == SpecCommands(
         {"bug-regression": PYTEST, "lint": RUFF}
     )
+
+
+CarriedCopy = tuple[tuple[StoredProof, ...], tuple[StoredProof, ...], dict[str, str | None]]
+
+
+@pytest.mark.parametrize(
+    ("base_marker", "carried", "expected"),
+    [
+        (
+            TESTS_ONLY,
+            ((stored(folder_command=None),), (), {}),
+            SpecFolderCopy({TEST_FILE: "proof 1\n"}, {"bug-regression": PYTEST}),
+        ),
+        (
+            TESTS_ONLY,
+            ((stored(folder_command=None),), (), {TEST_FILE: "agreed\n"}),
+            SpecFolderCopy({TEST_FILE: "agreed\n"}, {"bug-regression": PYTEST}),
+        ),
+        (
+            TESTS_ONLY,
+            ((stored(folder_command=None),), (), {TEST_FILE: None}),
+            SpecFolderCopy({TEST_FILE: None}, {"bug-regression": PYTEST}),
+        ),
+        (
+            TESTS_ONLY,
+            ((stored(folder_command=None),), (), {"src/app.py": "x\n"}),
+            SpecFolderCopy({TEST_FILE: "proof 1\n"}, {"bug-regression": PYTEST}),
+        ),
+        (TESTS_ONLY, ((), (), {}), SpecFolderCopy({}, {"bug-regression": PYTEST})),
+        (
+            None,
+            ((), (stored(2, kind="rule", folder_command=RUFF),), {}),
+            SpecFolderCopy({}, {"lint": RUFF}),
+        ),
+        (
+            None,
+            ((stored(3, folder_command=("pytest",)),), (stored(2),), {}),
+            SpecFolderCopy(
+                {
+                    TEST_FILE: "proof 3\n",
+                    MARKER: write_spec_marker(SpecCommands({"bug-regression": PYTEST})),
+                },
+                {"bug-regression": PYTEST},
+            ),
+        ),
+    ],
+    ids=[
+        "carried files over the base",
+        "agreed changes over carried files",
+        "removed tests",
+        "agreed changes outside the folder left out",
+        "commands from the base marker",
+        "commands from the session's proofs",
+        "the oldest proof's command, session or carried",
+    ],
+)
+def test_the_spec_folder_copy_lays_its_files_and_knows_its_commands(
+    base_marker: str | None, carried: CarriedCopy, expected: SpecFolderCopy
+) -> None:
+    assert build_spec_folder_copy("spec", base_marker, *carried) == expected
 
 
 def test_the_oldest_proof_giving_a_subfolders_command_writes_its_table() -> None:

@@ -337,9 +337,12 @@ appeal and the appealing task is still on the board (`find_repair_refusal`), for
 the appealed test's (`check_repair_files`), and for one the copy didn't change, read from the copy
 as a proof's files are, at most 256 KB in all (`check_repair_texts`). Orbit then confirms the new
 version in a fresh checkout named `repair-<task>`, never in the prover's copy, by what the test is
-(`choose_repair_subject`): the proof among the coder's task's that holds it, run by its own
-command, or else a rule of the spec folder's `lint/` folder or a test of the folder, run by its
-subfolder's command, refused with `Nothing runs the spec folder's <subfolder> folder, so Orbit
+(`choose_repair_subject`), judged against the same copy of the spec folder the prover was given,
+built at the commit Orbit kept by one rule (`read_base_spec_copy`, `build_spec_folder_copy`): its
+files, and each subfolder's command from the marker at that commit and the session's and carried
+proofs. The test is the proof among the coder's task's that holds it, run by its own command, or
+else a rule of the spec folder's `lint/` folder or a test of the folder, run by its subfolder's
+command, refused with `Nothing runs the spec folder's <subfolder> folder, so Orbit
 can't confirm a repair of <test>.` when none does, and for a `lint/` file without both examples
 beside it with `No flag.<ext> and accept.<ext> examples sit beside <test> in the lint folder, so
 Orbit can't confirm a repair of it.`:

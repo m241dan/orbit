@@ -546,6 +546,7 @@ class WorkspaceHost:
             parts.store,
             desk.carried_proofs,
             self._read_held_proofs,
+            desk.session_proofs,
             desk.agents.tree,
             desk.agents.spec_folder,
             lambda text: self._seats.planner.deliver(text, None),
