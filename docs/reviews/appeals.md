@@ -64,7 +64,9 @@ appeal stays open, and nothing is retired, dismissed or posted.
   deleted, as the appeal's agreed change (`choose_removal`), and a `Notice` says `<test> was
   removed on appeal <id>, agreed by the planner: <note>.`. A new agent then carries on the task,
   unless the task now carries no proof, has no agreed change and holds no changes of its own,
-  when it ends completed with `Nothing left to do: its proofs were removed on appeal.`.
+  when it ends completed with `Nothing left to do: its proofs were removed on appeal.`. Its next
+  claim reuses none of its earlier passes, even with no proof left, as a task with agreed changes
+  runs every check fresh (see [Reused steps](../verification/steps.md#reused-steps)).
 
 When the task's proofs can't be read, or retiring one fails, the appeal stays open and the planner
 is told why: `Orbit couldn't remove <test>, so appeal <id> stays open: <error>`. Each proof is

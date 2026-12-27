@@ -110,9 +110,10 @@ since, or they couldn't be told) or `out_of_order` (it ran before the step befor
 was running gives `foreign_in_flight`, naming that tool. The reason only explains what the rule
 above decides.
 
-A task that carries proofs reuses nothing at all: its claim's reuse is stopped with the reason
-`proofs` (`stop_for_proofs`), so every check, its proofs included, runs fresh, and the note reads
-`Every check runs fresh: this task carries proofs.`
+A task that carries proofs, or whose appeals agreed changes to the spec folder (see
+[Appeals](../reviews/appeals.md)), reuses nothing at all: its claim's reuse is stopped with the
+reason `proofs` (`stop_for_proofs`), so every check, its proofs included, runs fresh against the
+folder that lands, and the note reads `Every check runs fresh: this task carries proofs.`
 
 Before any step runs, such a verification notes in the conversation how many checks it reused and,
 if not all, why no more, such as `Reused 3 of 3 checks.` or

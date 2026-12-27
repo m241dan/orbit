@@ -438,7 +438,7 @@ class Verifier:
             task_id, lambda board: board.set_status(task_id, "verifying", self._tasks.now())
         )
         steps = (*proofs, *picked.steps)
-        reuse = stop_for_proofs(claim.reuse, proofs)
+        reuse = stop_for_proofs(claim.reuse, proofs, claim.agreed)
         outcome = await self._count_reused(reuse, steps, root, after)
         reused = 0 if outcome is None else await self._note_reuse(outcome)
         image = self.images.choose_image() if claim.context.image is None else claim.context.image

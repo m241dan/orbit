@@ -232,11 +232,14 @@ def decide_reuse(
 
 
 def stop_for_proofs(
-    reuse: Reuse | ReuseStop | None, proofs: Sequence[VerificationStep]
+    reuse: Reuse | ReuseStop | None,
+    proofs: Sequence[VerificationStep],
+    agreed: Mapping[str, str | None],
 ) -> Reuse | ReuseStop | None:
-    """``reuse``, or a stop of reason ``proofs`` when the task carries the steps ``proofs``, so
-    none of its earlier passes counts; no reuse stays none."""
-    if reuse is None or not proofs:
+    """``reuse``, or a stop of reason ``proofs`` when the task carries the steps ``proofs`` or
+    its appeals ``agreed`` changes to the spec folder, so none of its earlier passes counts; no
+    reuse stays none."""
+    if reuse is None or not (proofs or agreed):
         return reuse
     return ReuseStop("proofs", "")
 

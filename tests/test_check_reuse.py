@@ -1011,18 +1011,34 @@ def test_word_reuse_says_every_check_runs_fresh_for_a_task_carrying_proofs() -> 
 PROOF_STEP = VerificationStep("Proof F1 of batch-1", ("uv", "run", "pytest"))
 
 
-@pytest.mark.parametrize("reuse", [_REUSE, ReuseStop("strays", "make", 1)])
-def test_a_task_carrying_proofs_has_its_reuse_stopped_for_them(reuse: Reuse | ReuseStop) -> None:
-    assert stop_for_proofs(reuse, (PROOF_STEP,)) == ReuseStop("proofs", "")
+AGREED = {"spec/test_parse.py": None}
+
+PROOFS_STOP = ReuseStop("proofs", "")
 
 
-@pytest.mark.parametrize("reuse", [_REUSE, ReuseStop("strays", "make", 1), None])
-def test_a_task_without_proofs_keeps_its_reuse(reuse: Reuse | ReuseStop | None) -> None:
-    assert stop_for_proofs(reuse, ()) == reuse
-
-
-def test_no_reuse_stays_none_for_a_task_carrying_proofs() -> None:
-    assert stop_for_proofs(None, (PROOF_STEP,)) is None
+@pytest.mark.parametrize(
+    ("reuse", "proofs", "agreed", "decided"),
+    [
+        (_REUSE, (PROOF_STEP,), {}, PROOFS_STOP),
+        (_REUSE, (), AGREED, PROOFS_STOP),
+        (_REUSE, (PROOF_STEP,), AGREED, PROOFS_STOP),
+        (_REUSE, (), {}, _REUSE),
+        (ReuseStop("strays", "make", 1), (PROOF_STEP,), {}, PROOFS_STOP),
+        (ReuseStop("strays", "make", 1), (), AGREED, PROOFS_STOP),
+        (ReuseStop("strays", "make", 1), (), {}, ReuseStop("strays", "make", 1)),
+        (None, (PROOF_STEP,), {}, None),
+        (None, (), AGREED, None),
+        (None, (PROOF_STEP,), AGREED, None),
+        (None, (), {}, None),
+    ],
+)
+def test_reuse_is_stopped_for_a_task_carrying_proofs_or_agreed_spec_changes(
+    reuse: Reuse | ReuseStop | None,
+    proofs: tuple[VerificationStep, ...],
+    agreed: dict[str, str | None],
+    decided: Reuse | ReuseStop | None,
+) -> None:
+    assert stop_for_proofs(reuse, proofs, agreed) == decided
 
 
 def test_word_reuse_ends_with_a_full_stop_when_every_check_was_reused() -> None:

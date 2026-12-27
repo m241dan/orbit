@@ -530,3 +530,14 @@ async def test_a_skipped_claimed_verification_notes_no_reuse() -> None:
 
     assert verified.span.attributes == {"orbit.verify.result": "skipped"}
     assert verified.notes() == []
+
+
+async def test_a_claim_whose_appeals_agreed_spec_changes_reuses_no_earlier_pass() -> None:
+    window = _checked(EMPTY_WINDOW, STEP, ("edited", "edited"))
+    claim = Claim(reuse=Reuse(window, RUNTIME_ENVIRONMENT), agreed={"spec/test_parse.py": None})
+
+    verified = await check_claimed(claim, (STEP,), True)
+
+    assert verified.runs == [STEP.name]
+    assert find_reuse_attributes(verified.span)["orbit.verify.reuse"] == "proofs"
+    assert verified.notes() == ["Every check runs fresh: this task carries proofs."]
