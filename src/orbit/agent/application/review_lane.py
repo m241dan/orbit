@@ -24,6 +24,7 @@ from orbit.agent.application.ports import CoderTree, Reply, TreeFailed
 from orbit.agent.application.proof_runs import ProofRuns
 from orbit.agent.application.review_trace import Queued, ReviewTally, ReviewTracing
 from orbit.agent.application.role_workspace import RunTask, enter_review_place
+from orbit.agent.application.spec_change import read_spec_folder
 from orbit.agent.application.tasks import Changed, Tasks
 from orbit.agent.application.triggers import (
     FindingRound,
@@ -1218,10 +1219,10 @@ class ReviewLane:
     async def _find_spec_folder(self, job: ReviewJob) -> str:
         configured = self._desk.agents.spec_folder
         try:
-            tracked = await self._tree.tracked_files(job.commits[-1])
+            at = await read_spec_folder(self._tree, configured, job.commits[-1])
         except TreeFailed:
             return find_spec_folder((), configured)
-        return find_spec_folder(tracked, configured)
+        return at.folder
 
     def _build_prover_round(
         self, batch: str, job: ReviewJob, finding: Finding, spec: str

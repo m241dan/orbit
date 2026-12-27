@@ -81,8 +81,8 @@ On `findings_reported`, raised once for each finding chosen for a prover (see
 `{commit}` the reviewed commit, the review's last, its first 7 characters; and `{spec}` the spec
 folder at that commit: the folder `[spec] folder` names in `.orbit/config.toml` when it's set,
 else `spec`, or `orbit-spec` when the commit already tracks a `spec` folder without Orbit's
-marker `spec/orbit.toml` (`find_spec_folder` in `orbit.agent.domain.proofs`), and `spec` when git
-can't list the commit's files.
+marker `spec/orbit.toml` (`read_spec_folder` in `orbit.agent.application.spec_change`), and the
+configured folder or else `spec` when git can't list the commit's files.
 
 ## A finished review's
 

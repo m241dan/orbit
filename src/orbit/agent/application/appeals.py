@@ -12,6 +12,7 @@ from orbit.agent.application.ports import (
     StoreFailed,
     TreeFailed,
 )
+from orbit.agent.application.spec_change import read_spec_folder
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.appeals import (
     NO_APPEALS_BOOK,
@@ -47,11 +48,7 @@ from orbit.agent.domain.appeals import (
     word_spec_unread,
     word_test_unread,
 )
-from orbit.agent.domain.proofs import (
-    find_carrying_tasks,
-    find_spec_folder,
-    list_spec_candidates,
-)
+from orbit.agent.domain.proofs import find_carrying_tasks
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.spec_folder import choose_guarded_folder, collect_carried_files
 from orbit.execution import ignore_awaited
@@ -196,10 +193,9 @@ class Appeals:
         tree = self._parts.tree
         if tree is None:
             return None
-        configured = self._parts.spec_folder
         commit = await tree.base_commit()
-        listed = await tree.list_tracked_under(commit, list_spec_candidates(configured))
-        return _BaseSpec(tree, commit, find_spec_folder(listed, configured), tuple(listed))
+        at = await read_spec_folder(tree, self._parts.spec_folder, commit)
+        return _BaseSpec(tree, commit, at.folder, at.listed)
 
     async def answer(self, arguments: Mapping[str, Any]) -> Reply:
         """Answer an appeal as the planner's ``arguments`` say, one answer at a time; refused for an

@@ -137,7 +137,11 @@ puts tests in `bug-regression/` and rules in `lint/`. Application asks which fol
 commit through one helper, `read_spec_folder` in `orbit.agent.application.spec_change`, which lists
 the candidates git tracks there and returns a `SpecFolderAt` of the folder and the listed paths,
 raising `TreeFailed` when git can't list; the fails-before check, the spec steps' marker read, the
-runs' and the landing's copies, the claim's guard and `read_spec_change` all use it.
+runs' and the landing's copies, the claim's guard, `read_spec_change`, an appeal's base copy,
+`ProofRuns.confirm` and the review lane's prover `{spec}` all use it. `ProofRuns.confirm` still
+lists every file git tracks at the reviewed commit, but only to check a proof's paths are new; the
+review lane falls back to `find_spec_folder` of nothing, the configured or default folder, when
+git can't list.
 
 ## The marker
 

@@ -16,13 +16,13 @@ from orbit.agent.application.ports import (
     SpecCopyFailed,
     StepRunner,
 )
+from orbit.agent.application.spec_change import read_spec_folder
 from orbit.agent.application.verifier import convert_to_failure, first_failure, retry_kills
 from orbit.agent.domain.checks import setup_step
 from orbit.agent.domain.containers import MountMode
 from orbit.agent.domain.proofs import (
     HiddenVariant,
     find_marker_path,
-    find_spec_folder,
     word_proofs_unread,
 )
 from orbit.agent.domain.proving import (
@@ -151,8 +151,8 @@ class ProofRuns:
         self, commit: str, attachment: ProofAttachment, copy_root: str
     ) -> tuple[str, Mapping[str, str | None]] | ProofRefused:
         site = self._site
+        spec_folder = (await read_spec_folder(site.tree, site.spec_folder, commit)).folder
         tracked = await site.tree.tracked_files(commit)
-        spec_folder = find_spec_folder(tracked, site.spec_folder)
         misplaced = check_proof_paths(
             attachment, spec_folder, tracked
         ) or await self._check_against_others(attachment, spec_folder)

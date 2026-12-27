@@ -3,6 +3,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
+import pytest
+
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.ports import ContainerPlace, Reply
 from orbit.agent.application.workspace_host import WorkspaceHost
@@ -19,7 +21,7 @@ from orbit.agent.domain.appeals import (
     word_task_gone,
     word_unknown_appeal,
 )
-from orbit.agent.domain.proofs import Proof
+from orbit.agent.domain.proofs import Proof, list_spec_candidates
 from orbit.agent.domain.reviews import (
     BatchSnapshot,
     CommitReview,
@@ -494,8 +496,10 @@ def coder_tools(launcher: ScriptedLauncher) -> list[tuple[str, ...]]:
     return [launch.tools for launch in launcher.launches if launch.agent.role == CODER]
 
 
-async def plain_run(tree: FakeTree, heard: Heard) -> ScriptedLauncher:
-    session, _, launcher = session_for(appeals(heard), tree=tree)
+async def plain_run(
+    tree: FakeTree, heard: Heard, test: str = TEST_FILE, **options: Any
+) -> ScriptedLauncher:
+    session, _, launcher = session_for(appeals(heard, test=test), tree=tree, **options)
     await send(session, AddTask(task=TaskSpec(prompt="Fix the crash.")))
     await send(session, RunTasks())
     await eventually(lambda: len(heard.appeals) == 1)
@@ -526,6 +530,36 @@ async def test_a_task_in_a_project_with_a_spec_folder_is_offered_appeals() -> No
     [tools] = coder_tools(launcher)
     assert APPEAL_SPEC in tools
     assert not heard.appeals[0].is_error
+
+
+@pytest.mark.parametrize(
+    ("configured", "tracked", "test"),
+    [
+        (
+            "checks",
+            ["checks/orbit.toml", "checks/bug-regression/t.py"],
+            "checks/bug-regression/t.py",
+        ),
+        (
+            None,
+            ["spec/foo_spec.rb", "orbit-spec/bug-regression/t.py"],
+            "orbit-spec/bug-regression/t.py",
+        ),
+    ],
+    ids=["the configured folder tracked", "only a default tracked"],
+)
+async def test_an_appeal_reads_its_test_from_the_spec_folder_at_the_base(
+    configured: str | None, tracked: list[str], test: str
+) -> None:
+    heard = Heard()
+    tree = FakeTree()
+    tree.tracked = {tree.base: tracked}
+    tree.files = {(tree.base, path): path for path in tracked}
+
+    await plain_run(tree, heard, test, spec_folder=configured)
+
+    assert not heard.appeals[0].is_error
+    assert (tree.base, frozenset(list_spec_candidates(configured))) in tree.asked_under
 
 
 async def test_a_coder_carrying_a_proof_is_offered_appeals() -> None:

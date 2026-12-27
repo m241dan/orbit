@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Collection, Sequence
 from contextlib import suppress
 from dataclasses import replace
 from typing import Any
@@ -22,6 +22,7 @@ from orbit.agent.domain.reviews import (
     ReviewLimits,
     Severity,
 )
+from orbit.agent.domain.spec_folder import TrackedFile
 from orbit.agent.domain.tools import (
     ATTACH_PROOF,
     CANNOT_PROVE,
@@ -605,13 +606,28 @@ def tracking_foreign_spec(tree: LandingTree) -> None:
 
 
 def failing_to_list(tree: LandingTree) -> None:
+    tree.failures["list_tracked_under"] = TreeFailed("git ls-tree failed")
+
+
+def listing_only_the_candidates(tree: LandingTree) -> None:
+    tracking_foreign_spec(tree)
     tree.failures["tracked_files"] = TreeFailed("git ls-tree failed")
 
 
 @pytest.mark.parametrize(
     ("change", "folder"),
-    [(ignore_change, "spec"), (tracking_foreign_spec, "orbit-spec"), (failing_to_list, "spec")],
-    ids=["no spec folder", "a spec folder not orbit's", "git can't list the files"],
+    [
+        (ignore_change, "spec"),
+        (tracking_foreign_spec, "orbit-spec"),
+        (failing_to_list, "spec"),
+        (listing_only_the_candidates, "orbit-spec"),
+    ],
+    ids=[
+        "no spec folder",
+        "a spec folder not orbit's",
+        "git can't list the files",
+        "git lists only the candidates",
+    ],
 )
 async def test_a_provers_prompt_names_the_spec_folder_at_the_reviewed_commit(
     change: Callable[[LandingTree], None], folder: str
@@ -632,9 +648,21 @@ async def test_a_provers_prompt_names_the_spec_folder_at_the_reviewed_commit(
     assert f" {folder}/lint/" in prompt
 
 
-async def test_a_provers_prompt_names_the_configured_spec_folder() -> None:
+@pytest.mark.parametrize(
+    "tracked",
+    [["checks/orbit.toml", "src/app.py"], ["spec/test_old.py", "src/app.py"]],
+    ids=["the configured folder tracked", "only a default tracked"],
+)
+async def test_a_provers_prompt_names_the_configured_spec_folder(tracked: list[str]) -> None:
+    tree = LandingTree()
+
+    async def looks_last(call: Call) -> TurnEndReason:
+        tree.tracked = {commit: tracked for commit in ("base", "c1")}
+        return await reports()(call)
+
     cast = finding_one(exits)
-    session, _ = proving_session(cast, claims_done, spec_folder="checks")
+    cast.plays[f"as {FIT}"] = [looks_last]
+    session, _ = proving_session(cast, claims_done, tree=tree, spec_folder="checks")
     events = await run_through(session)
 
     prompt = board(events)[3].task.prompt
@@ -756,6 +784,13 @@ class TrackingTree(LandingTree):
 
     async def tracked_files(self, commit: str) -> list[str]:
         return self.listed
+
+    async def list_tracked_under(self, commit: str, folders: Collection[str]) -> list[str]:
+        return [path for path in self.listed if path.split("/")[0] in folders and "/" in path]
+
+    async def read_tracked_under(self, commit: str, folder: str) -> list[TrackedFile]:
+        listed = await self.list_tracked_under(commit, (folder,))
+        return [TrackedFile(path, "file", path.encode()) for path in listed]
 
     async def read_files(self, commit: str, paths: Sequence[str]) -> dict[str, str]:
         return {path: path for path in paths}

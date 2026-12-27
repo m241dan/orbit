@@ -14,7 +14,7 @@ from orbit.agent.application.proof_runs import ProofRuns, ProofSite
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.containers import ContainerSpec, RunNetwork
-from orbit.agent.domain.proofs import HiddenVariant, Proof
+from orbit.agent.domain.proofs import HiddenVariant, Proof, list_spec_candidates
 from orbit.agent.domain.proving import (
     MAX_PROOF_BYTES,
     ProofAttachment,
@@ -327,6 +327,25 @@ async def test_a_configured_spec_folder_is_where_a_proofs_files_must_go() -> Non
         f"{TEST_FILE} isn't in checks/bug-regression/, where a test's files go."
     )
     assert proving.checkouts.asked == []
+
+
+@pytest.mark.parametrize(
+    ("configured", "tracked", "folder"),
+    [
+        ("checks", ["checks/orbit.toml", "checks/old.py"], "checks"),
+        (None, ["spec/foo_spec.rb"], "orbit-spec"),
+    ],
+    ids=["the configured folder tracked", "only a default tracked"],
+)
+async def test_a_proofs_files_must_go_in_the_spec_folder_git_lists_at_the_reviewed_commit(
+    configured: str | None, tracked: list[str], folder: str
+) -> None:
+    proving = Proving(ScriptedSteps(), spec_folder=configured)
+    proving.tree.tracked[COMMIT] = ["src/app.py", *tracked]
+    assert await proving.confirm() == ProofRefused(
+        f"{TEST_FILE} isn't in {folder}/bug-regression/, where a test's files go."
+    )
+    assert proving.tree.asked_under[0] == (COMMIT, frozenset(list_spec_candidates(configured)))
 
 
 async def test_a_file_tracked_at_the_reviewed_commit_is_refused_without_reading_the_copy() -> None:
