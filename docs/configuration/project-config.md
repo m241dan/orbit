@@ -161,7 +161,9 @@ warning after its problems, so a misspelt required setting, such as `comand` for
 `command`, is named beside the `Field required` or `has no command` it causes. A refusal that
 skipped nothing, or one of your machine's config or personal roles, is worded as before. A habitat builder's proposal skips an unknown `[habitat]` key the same way when it checks
 that the config finds its habitat again (see
-[The habitat builder](../habitats/builder.md)).
+[The habitat builder](../habitats/builder.md)). A landing that adds a skipped item warns of it
+once, and one that skips something and leaves no task checks keeps the checks from before (see
+[Checks reloaded on landing](../verification/reloading-checks.md)).
 
 `orbit config show` prints every setting in effect and where it came from (see
 [Seeing the configuration in effect](config-show.md)).

@@ -283,6 +283,7 @@ class OrbitConfig(_FileConfig):
             self.setup,
             self.triggers,
             verification.test_paths,
+            self.skipped,
         )
 
 

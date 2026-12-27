@@ -192,6 +192,25 @@ class ConfiguredChecks:
     setup: Setup | None = None
     triggers: Mapping[str, Trigger] = field(default_factory=dict)
     test_paths: tuple[TestPathEntry, ...] = ()
+    skipped: tuple[str, ...] = ()
+
+
+def is_keeping_checks(in_use: ConfiguredChecks, checks: ConfiguredChecks) -> bool:
+    return bool(checks.skipped) and bool(in_use.task_checks) and not checks.task_checks
+
+
+def find_new_warnings(in_use: ConfiguredChecks, checks: ConfiguredChecks) -> tuple[str, ...]:
+    return tuple(warning for warning in checks.skipped if warning not in in_use.skipped)
+
+
+CHECKS_KEPT_LINE = (
+    f"{CONFIG_PATH} changed and now has no task checks, but Orbit skipped what it doesn't know,"
+    " so it's still using the checks from before:"
+)
+
+
+def word_checks_kept(skipped: Sequence[str]) -> str:
+    return "\n".join((CHECKS_KEPT_LINE, *skipped))
 
 
 STEPS_REMOVED_NOTE = "Verification steps removed: tasks land unverified."

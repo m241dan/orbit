@@ -26,8 +26,11 @@ def configured(
     sets: tuple[CheckSet, ...] = (),
     setup: Setup | None = None,
     triggers: dict[str, Trigger] | None = None,
+    skipped: tuple[str, ...] = (),
 ) -> ConfiguredChecks:
-    return ConfiguredChecks(steps, sets, setup, NO_REVIEW if triggers is None else triggers)
+    return ConfiguredChecks(
+        steps, sets, setup, NO_REVIEW if triggers is None else triggers, skipped=skipped
+    )
 
 
 def config_tree(*changing: str) -> LandingTree:

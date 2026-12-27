@@ -5,6 +5,7 @@ import pytest
 
 from orbit.agent.application.ports import ChecksUnreadable
 from orbit.agent.domain.checks import CONFIG_PATH, ConfiguredChecks, Setup
+from orbit.agent.domain.skipped_settings import word_skipped
 from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.verification import CheckSet, VerificationStep
 from orbit.agent.external.built_in_triggers import read_built_in_triggers
@@ -78,3 +79,10 @@ def test_a_file_that_is_not_toml_is_unreadable(tmp_path: Path, config_dir: Path)
     path = write(tmp_path, "fix_attempts = = 3\n")
     with pytest.raises(ChecksUnreadable, match=re.escape(str(path))):
         read_checks(str(tmp_path), config_dir)
+
+
+def test_a_file_with_an_unknown_setting_gives_its_warning_among_the_checks(
+    tmp_path: Path, config_dir: Path
+) -> None:
+    write(tmp_path, "colour = 1\n" + CONFIG)
+    assert read_checks(str(tmp_path), config_dir).skipped == (word_skipped("colour"),)

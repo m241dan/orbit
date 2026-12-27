@@ -64,6 +64,9 @@ from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.checks import (
     CONFIG_PATH,
     ConfiguredChecks,
+    find_new_warnings,
+    is_keeping_checks,
+    word_checks_kept,
     word_steps_changed,
     word_unchecked,
     word_unreadable,
@@ -852,6 +855,9 @@ class WorkLane:
 
     async def _take_checks(self, checks: ConfiguredChecks, tree: CoderTree, span: Span) -> None:
         in_use = self._desk.agents.checks
+        if is_keeping_checks(in_use, checks):
+            await self._keep_checks(in_use, checks, span)
+            return
         reloaded = checks != in_use
         span.set_attributes(
             {
@@ -864,6 +870,19 @@ class WorkLane:
         await self._use_checks(checks, tree)
         if checks.task_checks != in_use.task_checks:
             await self._publish(Notice(message=word_steps_changed(checks.task_checks)))
+        for warning in find_new_warnings(in_use, checks):
+            await self._publish(Notice(message=warning))
+
+    async def _keep_checks(
+        self, in_use: ConfiguredChecks, checks: ConfiguredChecks, span: Span
+    ) -> None:
+        span.set_attributes(
+            {
+                AttributeKey.CHECKS_RELOADED: False,
+                AttributeKey.CHECKS_TASK_CHECKS: len(in_use.task_checks),
+            }
+        )
+        await self._publish(ErrorOccurred(code=INVALID, message=word_checks_kept(checks.skipped)))
 
     def _held_back(self, state: TaskState) -> bool:
         holds = self._holds

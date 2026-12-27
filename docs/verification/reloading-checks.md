@@ -27,6 +27,16 @@ elsewhere changes nothing and says nothing. A file that can't be read leaves the
 were, with an error saying why (`.orbit/config.toml changed but couldn't be read: <error>. Still
 using the checks from before.`); the next landing that reads cleanly applies.
 
+Something in the file that Orbit doesn't know is skipped with a warning, as when the workspace
+opens (see [Settings Orbit doesn't know](../configuration/project-config.md#settings-orbit-doesnt-know)). The warnings show on every
+connect, and a landing that adds one says so once, as a notice after the steps' note; a later
+landing that keeps it doesn't repeat it. When a landing makes the file skip something and leaves no
+task checks where there were some, as a misspelled `[verificaton]` would, orbit keeps the checks
+from before rather than letting later tasks land unverified, with an error that lists each skipped
+item's warning, one per line, after `.orbit/config.toml changed and now has no task checks, but
+Orbit skipped what it doesn't know, so it's still using the checks from before:`. A file that
+removes its steps with nothing skipped is taken as it is.
+
 The spec steps, `Spec lint` and `Spec tests` (see
 [Spec lint and Spec tests](../reviews/proofs.md#spec-lint-and-spec-tests)), follow the spec
 folder's marker at the base itself, whatever moved it: the verifier's `SpecSteps` keeps the marker

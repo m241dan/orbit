@@ -18,11 +18,13 @@ from orbit.agent.domain.checks import (
     CONFIG_PATH,
     STEPS_REMOVED_NOTE,
     Setup,
+    word_checks_kept,
     word_steps_changed,
     word_unchecked,
     word_unreadable,
 )
 from orbit.agent.domain.merge_holds import BlockingTask, FindingFix
+from orbit.agent.domain.skipped_settings import word_skipped
 from orbit.agent.domain.trees import NotTaken
 from orbit.agent.domain.verification import StepProgress, VerificationStep
 from orbit.execution import ignore_change
@@ -526,3 +528,80 @@ async def test_a_landing_changing_a_malformed_marker_to_another_notices_it_again
     await lane.run()
 
     assert len(unread_notices(lane)) == 2
+
+
+COLOUR = word_skipped("colour")
+MISSPELT = word_skipped("verificaton")
+
+
+async def test_a_landing_adding_an_unknown_setting_beside_a_check_warns_of_it_once() -> None:
+    steps = Steps(True, True, True)
+    read = ScriptedChecks(configured(STEP, LINT, skipped=(COLOUR,)))
+    lane = reloading(read, checking((STEP,), steps), config_tree("base"))
+
+    await lane.run()
+
+    assert steps.runs == ["Unit tests", "Unit tests", "Lint"]
+    assert lane.notices() == [word_steps_changed((STEP, LINT)), COLOUR]
+    assert lane.errors() == []
+
+
+async def test_a_later_landing_keeping_the_same_unknown_setting_does_not_warn_again() -> None:
+    read = ScriptedChecks(
+        configured(STEP, LINT, skipped=(COLOUR,)), configured(STEP, skipped=(COLOUR,))
+    )
+    lane = reloading(read, checking((STEP,), Steps(True, True, True)), config_tree("base", "c1"))
+
+    await lane.run()
+
+    assert lane.desk.agents.checks == configured(STEP, skipped=(COLOUR,))
+    assert lane.notices() == [
+        word_steps_changed((STEP, LINT)),
+        COLOUR,
+        word_steps_changed((STEP,)),
+    ]
+
+
+async def test_a_misspelt_verification_table_keeps_the_task_checks_with_an_error() -> None:
+    steps = Steps(True, True)
+    read = ScriptedChecks(configured(skipped=(MISSPELT,)))
+    lane = reloading(read, checking((STEP,), steps), config_tree("base"))
+
+    await lane.run()
+
+    assert steps.runs == ["Unit tests", "Unit tests"]
+    assert lane.verifier.task_checks == (STEP,)
+    message = word_checks_kept((MISSPELT,))
+    assert lane.errors() == [ErrorOccurred(code=INVALID, message=message)]
+    assert message == (
+        ".orbit/config.toml changed and now has no task checks, but Orbit skipped what it"
+        " doesn't know, so it's still using the checks from before:\n"
+        ".orbit/config.toml: Orbit doesn't know verificaton, so it's skipped. Check the"
+        " spelling, or update Orbit if a newer version added it."
+    )
+    assert lane.notices() == []
+
+
+async def test_kept_checks_record_them_not_reloaded_with_the_task_checks_still_used() -> None:
+    traced = Traced()
+    read = ScriptedChecks(configured(skipped=(MISSPELT,)))
+    lane = reloading(read, checking((STEP,), Steps(True, True)), config_tree("base"), traced=traced)
+
+    await lane.run()
+
+    assert checks_attributes(traced, lane.first) == {
+        AttributeKey.CHECKS_CONFIG_CHANGED: True,
+        AttributeKey.CHECKS_RELOADED: False,
+        AttributeKey.CHECKS_TASK_CHECKS: 1,
+    }
+
+
+async def test_with_no_task_checks_before_a_skipped_setting_is_taken_with_its_warning() -> None:
+    read = ScriptedChecks(configured(skipped=(COLOUR,)))
+    lane = reloading(read, checking((), Steps()), config_tree("base"))
+
+    await lane.run()
+
+    assert lane.desk.agents.checks == configured(skipped=(COLOUR,))
+    assert lane.notices() == [COLOUR]
+    assert lane.errors() == []
