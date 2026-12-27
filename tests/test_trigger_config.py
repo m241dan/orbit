@@ -497,13 +497,13 @@ def test_super_review_every_alone_is_the_super_reviews_every_with_a_notice() -> 
     result = layered({"super_review_every": 7})
     assert result.config.triggers[SUPER_REVIEW].every == 7
     assert result.trigger_layers[SUPER_REVIEW]["every"] == PROJECT
-    assert result.config.notices == (SUPER_REVIEW_EVERY_MOVING,)
+    assert result.config.notes == (SUPER_REVIEW_EVERY_MOVING,)
 
 
 def test_the_super_reviews_own_every_wins_over_super_review_every_with_the_notice() -> None:
     config = loaded({"super_review_every": 7, "triggers": {SUPER_REVIEW: {"every": 5}}})
     assert config.triggers[SUPER_REVIEW].every == 5
-    assert config.notices == (SUPER_REVIEW_EVERY_MOVING,)
+    assert config.notes == (SUPER_REVIEW_EVERY_MOVING,)
 
 
 def test_the_notice_says_where_super_review_every_is_moving() -> None:
@@ -514,11 +514,11 @@ def test_the_notice_says_where_super_review_every_is_moving() -> None:
 
 def test_without_super_review_every_there_is_no_notice() -> None:
     config = loaded({})
-    assert config.notices == ()
+    assert config.notes == ()
     assert config.triggers[SUPER_REVIEW].every == 10
 
 
 def test_without_a_super_review_trigger_super_review_every_still_loads_with_the_notice() -> None:
     config = load_config({"super_review_every": 4}, ROLES)
     assert config.triggers == {}
-    assert config.notices == (SUPER_REVIEW_EVERY_MOVING,)
+    assert config.notes == (SUPER_REVIEW_EVERY_MOVING,)

@@ -846,14 +846,14 @@ def test_a_personal_role_is_a_role_marked_personal() -> None:
     config = load_config({}, BUILT_IN_ROLES, personal(helper=HELPER))
     assert config.roles["helper"] == Role.model_validate(HELPER)
     assert config.personal == {"helper"}
-    assert config.notices == ()
+    assert config.notes == ()
 
 
 def test_a_project_role_replacing_a_personal_one_is_noted() -> None:
     config = load_config(custom(), BUILT_IN_ROLES, personal(x=HELPER))
     assert config.roles["x"].lane == "work"
     assert config.personal == frozenset()
-    assert config.notices == ("The project's role x replaces your personal role of that name.",)
+    assert config.notes == ("The project's role x replaces your personal role of that name.",)
 
 
 def test_a_personal_role_breaking_a_rule_across_the_roles_is_a_personal_role_error() -> None:
@@ -1584,7 +1584,6 @@ def test_an_unknown_key_in_any_table_is_skipped_with_a_warning_and_the_rest_appl
 ) -> None:
     config = load_shipped(toml)
     assert config.skipped == (skipped(key),)
-    assert skipped(key) in config.notices
     assert applied(config)
 
 
@@ -1599,7 +1598,6 @@ def test_a_misspelled_approve_holds_every_call_to_its_server() -> None:
     config = load_shipped(f'{GITHUB}aprove = ["create_issue"]\n')
     assert config.mcp["github"].approve is True
     assert config.skipped == (held("mcp.github.aprove", "github"),)
-    assert held("mcp.github.aprove", "github") in config.notices
 
 
 def test_an_unknown_key_beside_approve_false_holds_every_call() -> None:
@@ -1695,7 +1693,6 @@ def test_a_retired_role_is_refused_ahead_of_skipping() -> None:
 def test_two_unknown_keys_give_two_warnings_in_the_order_found() -> None:
     config = load_config({"colour": 1, "spec": {"surprise": 1}, "shape": 2}, BUILT_IN_ROLES)
     assert config.skipped == (skipped("spec.surprise"), skipped("colour"), skipped("shape"))
-    assert config.notices[:3] == config.skipped
 
 
 def test_a_file_of_known_settings_skips_nothing() -> None:
@@ -1703,34 +1700,27 @@ def test_a_file_of_known_settings_skips_nothing() -> None:
 
 
 @pytest.mark.parametrize("key", ["personal", "notices", "notes", "skipped"])
-def test_a_project_file_cant_mark_roles_personal_or_add_notices(key: str) -> None:
+def test_a_project_file_cant_mark_roles_personal_or_add_notes(key: str) -> None:
     config = load_config({key: ["coder"]}, BUILT_IN_ROLES)
     assert config.personal == frozenset()
-    assert config.notices == config.skipped == (skipped(key),)
+    assert config.notes == ()
+    assert config.skipped == (skipped(key),)
 
 
-def test_the_notices_are_the_skip_warnings_then_the_replaced_roles_then_the_unrun_sets() -> None:
+def test_the_notes_are_the_replaced_roles_then_the_unrun_sets_apart_from_the_skip_warnings() -> (
+    None
+):
     data = {
         "colour": 1,
         "roles": {"x": {"instructions": "Do it."}},
         "verification": {"steps": [{"name": "C", "command": ["c"], "set": "slow"}]},
     }
     config = load_config(data, BUILT_IN_ROLES, personal(x=HELPER))
-    assert config.notices == (
-        skipped("colour"),
+    assert config.skipped == (skipped("colour"),)
+    assert config.notes == (
         "The project's role x replaces your personal role of that name.",
         "The set slow has no trigger, so it never runs.",
     )
-
-
-def test_a_config_built_with_only_skip_warnings_notices_them() -> None:
-    config = OrbitConfig(roles=BUILT_IN_ROLES, skipped=(skipped("colour"),))
-    assert config.notices == (skipped("colour"),)
-
-
-def test_the_skip_warnings_come_ahead_of_the_other_notes() -> None:
-    config = OrbitConfig(roles=BUILT_IN_ROLES, skipped=(skipped("colour"),), notes=("Noted.",))
-    assert config.notices == (skipped("colour"), "Noted.")
 
 
 def test_a_project_role_that_isnt_a_table_is_refused_after_skipping() -> None:
@@ -1772,7 +1762,6 @@ def test_an_unknown_role_table_without_instructions_is_skipped_with_a_warning() 
     config = load_shipped('[roles.made-up]\nmodel = "opus"')
     assert "made-up" not in config.roles
     assert config.skipped == (skipped("roles.made-up"),)
-    assert skipped("roles.made-up") in config.notices
 
 
 def test_an_unknown_role_table_with_instructions_is_the_projects_own() -> None:
@@ -1822,7 +1811,6 @@ def test_the_warnings_are_the_skipped_tables_then_the_keys_then_the_role_names()
         skipped("colour"),
         skipped('"nobody" in roles.x.consults'),
     )
-    assert config.notices[:3] == config.skipped
 
 
 def test_a_refused_file_names_every_skipped_key_in_order() -> None:

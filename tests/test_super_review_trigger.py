@@ -49,7 +49,7 @@ def unreviewed(triggers: Mapping[str, Trigger]) -> dict[str, Trigger]:
 
 def configured(data: dict[str, Any]) -> tuple[dict[str, Trigger], tuple[str, ...]]:
     config = load_layered(data, Package(ROLES, TRIGGERS), path="/repo/.orbit/config.toml").config
-    return dict(config.triggers), config.notices
+    return dict(config.triggers), config.notes
 
 
 ARCH = "arch-reviewer"

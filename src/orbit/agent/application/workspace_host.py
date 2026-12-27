@@ -170,7 +170,6 @@ from orbit.agent.domain.roles import Role, disabled_roles, enabled_roles, role_t
 from orbit.agent.domain.run_images import DetectionPhase, WorkspaceKind, refuse_workspace_work
 from orbit.agent.domain.run_proxy import word_gateway_failure
 from orbit.agent.domain.runtimes import ModelAliases
-from orbit.agent.domain.skipped_settings import drop_warnings
 from orbit.agent.domain.storage import StorageSettings
 from orbit.agent.domain.tools import choose_prover_job
 from orbit.agent.domain.triggers import (
@@ -390,7 +389,7 @@ class WorkspaceHost:
         self._recover = parts.recover
         self._owner = parts.owner
         self._owner_notes = _make_owner_notes(parts)
-        self._config_notes = drop_warnings(parts.startup_notes, parts.agents.checks.skipped)
+        self._startup_notes = tuple(parts.startup_notes)
         self._closing = False
         self._started = False
         self._owned_started = False
@@ -1719,11 +1718,10 @@ class WorkspaceHost:
             self._sets.run(checks, trigger)
 
     def _read_startup_notes(self) -> tuple[str, ...]:
-        skipped = self._desk.agents.checks.skipped
         return (
             *self._owner_notes,
-            *dict.fromkeys(skipped),
-            *drop_warnings(self._config_notes, skipped),
+            *dict.fromkeys(self._desk.agents.checks.skipped),
+            *self._startup_notes,
         )
 
     def _no_steps(self) -> bool:

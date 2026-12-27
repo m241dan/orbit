@@ -48,32 +48,13 @@ async def test_a_connect_after_the_skipped_setting_is_gone_is_not_warned_of_it()
     await close(session)
 
 
-async def test_a_start_up_warning_among_the_start_up_notes_greets_once() -> None:
-    session = host_for(checks=ConfiguredChecks(skipped=(COLOUR,)), startup_notes=[COLOUR, "n"])
+async def test_a_connect_after_the_skipped_warnings_change_is_warned_of_the_new_set() -> None:
+    session = host_for(checks=ConfiguredChecks(skipped=(COLOUR,)), startup_notes=["n"])
+    assert await greeting_notes(session, "first") == [NO_STEPS_NOTE, COLOUR, "n"]
 
-    notes = await greeting_notes(session)
+    session._desk.use_checks(ConfiguredChecks(skipped=(SHADE,)))
 
-    assert notes == [NO_STEPS_NOTE, COLOUR, "n"]
-    await close(session)
-
-
-async def test_a_start_up_warning_a_landing_fixes_no_longer_greets() -> None:
-    session = host_for(checks=ConfiguredChecks(skipped=(COLOUR,)), startup_notes=[COLOUR, "n"])
-    session._desk.use_checks(ConfiguredChecks())
-
-    notes = await greeting_notes(session)
-
-    assert notes == [NO_STEPS_NOTE, "n"]
-    await close(session)
-
-
-async def test_a_landed_warning_matching_a_start_up_note_greets_once() -> None:
-    session = host_for(startup_notes=[COLOUR])
-    session._desk.use_checks(ConfiguredChecks(skipped=(COLOUR,)))
-
-    notes = await greeting_notes(session)
-
-    assert notes == [NO_STEPS_NOTE, COLOUR]
+    assert await greeting_notes(session, "second") == [NO_STEPS_NOTE, SHADE, "n"]
     await close(session)
 
 
@@ -87,10 +68,10 @@ async def test_a_warning_the_checks_skip_twice_greets_once() -> None:
     await close(session)
 
 
-async def test_a_start_up_note_worded_as_a_skip_warning_never_greets() -> None:
+async def test_a_start_up_note_worded_as_a_skip_warning_the_checks_dont_skip_still_greets() -> None:
     session = host_for(startup_notes=[COLOUR, "n"])
 
     notes = await greeting_notes(session)
 
-    assert notes == [NO_STEPS_NOTE, "n"]
+    assert notes == [NO_STEPS_NOTE, COLOUR, "n"]
     await close(session)

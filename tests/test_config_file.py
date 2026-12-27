@@ -167,7 +167,7 @@ def test_an_unknown_setting_in_the_project_file_is_skipped_with_a_warning(tmp_pa
     )
     assert config.fix_attempts == 2
     assert config.skipped == (warning,)
-    assert config.notices == (warning,)
+    assert config.notes == ()
 
 
 def test_an_unknown_setting_in_the_machines_config_is_refused(
@@ -323,7 +323,6 @@ def test_skipped_skills_are_warned_about_after_the_skipped_settings(tmp_path: Pa
         word_skipped('"made-up" in skills.1.use'),
     )
     assert config.skipped == warnings
-    assert config.notices[: len(warnings)] == warnings
 
 
 def test_a_project_skill_can_be_mapped_by_its_folders_name(tmp_path: Path) -> None:
@@ -834,7 +833,7 @@ def test_a_personal_role_is_read_into_every_workspace_marked_personal(
         )
         assert (helper.merge, helper.verify) == (False, False)
         assert config.personal == {"helper"}
-        assert config.notices == ()
+        assert config.notes == ()
 
 
 def test_a_project_role_of_a_personal_roles_name_replaces_it_with_a_notice(
@@ -846,9 +845,7 @@ def test_a_project_role_of_a_personal_roles_name_replaces_it_with_a_notice(
     assert config.roles["helper"].instructions == "The project's helper."
     assert config.roles["helper"].lane == "work"
     assert config.personal == frozenset()
-    assert config.notices == (
-        "The project's role helper replaces your personal role of that name.",
-    )
+    assert config.notes == ("The project's role helper replaces your personal role of that name.",)
 
 
 @pytest.mark.parametrize("project", [None, "fix_attempts = 2\n"])
@@ -1202,7 +1199,7 @@ def test_super_review_every_in_the_file_is_the_super_reviews_every_with_a_notice
     write(tmp_path, "super_review_every = 7\n")
     config = read_config(str(tmp_path), tmp_path / "config")
     assert config.triggers["super-review"].every == 7
-    assert config.notices == (SUPER_REVIEW_EVERY_MOVING,)
+    assert config.notes == (SUPER_REVIEW_EVERY_MOVING,)
 
 
 def test_an_instructions_file_is_ignored_without_a_config_file(tmp_path: Path) -> None:

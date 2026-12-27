@@ -183,7 +183,7 @@ def test_uncommented_limits_roles_and_triggers_resolve_to_the_defaults() -> None
     built_ins = {name: role for name, role in config.roles.items() if name != EXAMPLE_ROLE}
     assert built_ins == BUILT_IN
     assert config.triggers == SHIPPED
-    assert config.notices == (SUPER_REVIEW_EVERY_MOVING,)
+    assert config.notes == (SUPER_REVIEW_EVERY_MOVING,)
     update = {"roles": built_ins, "notes": ()}
     assert config.model_copy(update=update) == load({})
 

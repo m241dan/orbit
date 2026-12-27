@@ -70,21 +70,6 @@ def word_skipped(what: str) -> str:
     )
 
 
-SKIPPED_HEAD, SKIPPED_TAIL = word_skipped("\0").split("\0")
-
-
-def is_skip_warning(note: str) -> bool:
-    return (
-        note.startswith(SKIPPED_HEAD)
-        and note.endswith(SKIPPED_TAIL)
-        and len(note) > len(SKIPPED_HEAD) + len(SKIPPED_TAIL)
-    )
-
-
-def drop_warnings(notes: Sequence[str], skipped: Collection[str]) -> tuple[str, ...]:
-    return tuple(note for note in notes if note not in skipped and not is_skip_warning(note))
-
-
 def find_held_server(data: dict[str, Any], path: SettingPath) -> str | None:
     match path:
         case ("mcp", str() as name, *_):

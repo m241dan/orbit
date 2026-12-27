@@ -242,17 +242,17 @@ def test_a_trigger_naming_a_set_no_step_is_in_is_refused(
 
 def test_a_set_no_trigger_runs_is_noted() -> None:
     config = with_steps(A, C, triggers={})
-    assert config.notices == ("The set slow has no trigger, so it never runs.",)
+    assert config.notes == ("The set slow has no trigger, so it never runs.",)
 
 
 def test_a_set_only_a_disabled_trigger_runs_is_noted() -> None:
     config = with_steps(A, C, triggers={"slow": SLOW_CHECK | {"enabled": False}})
-    assert config.notices == ("The set slow has no trigger, so it never runs.",)
+    assert config.notes == ("The set slow has no trigger, so it never runs.",)
 
 
 def test_a_set_a_trigger_runs_isnt_noted() -> None:
-    assert with_steps(A, C).notices == ()
+    assert with_steps(A, C).notes == ()
 
 
 def test_the_task_checks_need_no_trigger_of_their_own() -> None:
-    assert loaded({"verification": {"steps": [A]}}).notices == ()
+    assert loaded({"verification": {"steps": [A]}}).notes == ()

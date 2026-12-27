@@ -30,7 +30,8 @@ using the checks from before.`); the next landing that reads cleanly applies.
 Something in the file that Orbit doesn't know is skipped with a warning, as when the workspace
 opens (see [Settings Orbit doesn't know](../configuration/project-config.md#settings-orbit-doesnt-know)). Every
 connect shows the warnings of the config in use, read from the desk's checks as the frontend
-connects, so a connect after a landing that adds one shows it and one after a landing that fixes
+connects, each once, before the config's other notes and the opened session's, which are sent
+as they are; so a connect after a landing that adds one shows it and one after a landing that fixes
 it doesn't; a landing that adds one also says so once, as a notice after the steps' note, and a
 later landing that keeps it doesn't repeat it. When a landing makes the file skip something and leaves no
 task checks where there were some, as a misspelled `[verificaton]` would, orbit keeps the checks

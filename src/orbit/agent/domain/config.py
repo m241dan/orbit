@@ -271,10 +271,6 @@ class OrbitConfig(_FileConfig):
     skill_library: SkillLibrary = SkillLibrary()
 
     @property
-    def notices(self) -> tuple[str, ...]:
-        return (*self.skipped, *self.notes)
-
-    @property
     def checks(self) -> ConfiguredChecks:
         verification = self.verification
         return ConfiguredChecks(
@@ -329,7 +325,7 @@ def load_layered(
     Skips each role table of ``data`` for a role neither the ``package`` nor ``user`` has and
     without instructions, each trigger table for a trigger the ``package`` doesn't ship and
     without an event, each key no setting has, and each unknown role a project role consults or
-    a trigger names, with a warning in ``skipped``, which ``notices`` begins with.
+    a trigger names, with a warning in ``skipped``.
     Raises :class:`ConfigError` when ``data`` sets a removed or a retired setting, or is invalid,
     naming every key it skipped after the problems;
     :class:`PersonalRoleError` when the personal roles are at fault; and
