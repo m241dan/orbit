@@ -35,6 +35,10 @@ Orbit refuses an appeal (`read_appeal`, in `orbit.agent.domain.appeals`):
   appeals each test once per kind.
 
 A refused call leaves the coder working, as does a call cancelled while Orbit opens the appeal.
+Opening is all-or-nothing: an appeal whose call is cancelled, or whose save fails, before the
+planner is sent it is taken back out of the book (`drop_appeal`), so the coder may appeal the test
+again and the task isn't held waiting for an answer that can't come; its number stays used, so the
+next appeal still gets a new id.
 
 An accepted appeal is numbered from the session's high-water mark (`A1`, `A2`, …), saved with the
 session, and ends the coder's run as `needs_habitat` does: its changes are kept, and the task goes

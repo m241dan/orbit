@@ -1,9 +1,13 @@
+import asyncio
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 
+import pytest
+
 from orbit.agent.application.appeals import AppealParts, Appeals
-from orbit.agent.application.ports import Reply, TreeFailed
+from orbit.agent.application.ports import Reply, StoreFailed, TreeFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.appeals import Appeal, AppealBook, word_not_spec_test
 from orbit.agent.domain.board import TaskBoard
@@ -12,6 +16,7 @@ from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.execution import ignore_awaited
 from orbit.protocol import Event, TaskSpec
 from tests.agent_fakes import FakeStore, FakeTree
+from tests.waiting import eventually
 
 TEST = "spec/bug-regression/test_parse.py"
 APPEALING = {"test": TEST, "kind": "behaviour", "reason": "The plan drops the rule."}
@@ -41,7 +46,11 @@ class Book:
     dismissed: list[tuple[str, str, str]] = field(default_factory=list)
 
 
-def make_book(tree: FakeTree | None, proofs: tuple[StoredProof, ...] = ()) -> Book:
+def make_book(
+    tree: FakeTree | None,
+    proofs: tuple[StoredProof, ...] = (),
+    changed: Callable[[], Awaitable[None]] = ignore_awaited,
+) -> Book:
     tasks = Tasks(TaskBoard(), ignore_awaited)
     tasks.board.add(TaskSpec(prompt="Fix the crash."))
     store = FakeStore()
@@ -65,7 +74,7 @@ def make_book(tree: FakeTree | None, proofs: tuple[StoredProof, ...] = ()) -> Bo
         None,
         delivered.append,
         posted.append,
-        ignore_awaited,
+        changed,
         lambda: True,
         dismiss,
     )
@@ -110,6 +119,44 @@ async def test_an_appeal_of_a_test_git_cant_read_tells_the_planner_why() -> None
     assert isinstance(opened, Appeal)
     [message] = book.delivered
     assert "(Orbit couldn't read it: git cat-file failed)" in message
+
+
+async def test_an_appeal_cancelled_while_saving_is_taken_back_and_may_be_made_again() -> None:
+    entered, gate = asyncio.Event(), asyncio.Event()
+
+    async def hold() -> None:
+        entered.set()
+        await gate.wait()
+
+    book = make_book(tree_with_test(), changed=hold)
+    opening = asyncio.create_task(open_one(book))
+    await eventually(entered.is_set)
+    opening.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await opening
+    assert book.appeals.book.appeals == ()
+    assert book.appeals.find_waiting() is None
+    assert book.delivered == []
+    gate.set()
+    reopened = await open_one(book)
+    assert isinstance(reopened, Appeal)
+    assert reopened.id == "A2"
+    assert book.appeals.book == AppealBook((reopened,), 2)
+    assert book.appeals.find_waiting() == reopened
+
+
+async def test_an_appeal_whose_save_fails_is_taken_back() -> None:
+    async def fail() -> None:
+        raise StoreFailed("disk full")
+
+    book = make_book(tree_with_test(), changed=fail)
+
+    with pytest.raises(StoreFailed):
+        await open_one(book)
+    assert book.appeals.book == AppealBook((), 1)
+    assert book.appeals.find_waiting() is None
+    assert book.delivered == []
 
 
 async def test_the_open_appeal_of_a_task_is_found_until_answered() -> None:

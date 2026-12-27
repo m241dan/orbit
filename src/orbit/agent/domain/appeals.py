@@ -159,6 +159,10 @@ def replace_appeal(appeals: Sequence[Appeal], changed: Appeal) -> tuple[Appeal, 
     return tuple(changed if appeal.id == changed.id else appeal for appeal in appeals)
 
 
+def drop_appeal(appeals: Sequence[Appeal], appeal_id: str) -> tuple[Appeal, ...]:
+    return tuple(appeal for appeal in appeals if appeal.id != appeal_id)
+
+
 def list_task_appeals(appeals: Sequence[Appeal], task_ids: Collection[str]) -> tuple[Appeal, ...]:
     return tuple(appeal for appeal in appeals if appeal.task in task_ids)
 

@@ -15,6 +15,7 @@ from orbit.agent.domain.appeals import (
     add_answered_briefs,
     choose_removal,
     close_appeal,
+    drop_appeal,
     find_agreed_changes,
     find_answer_refusal,
     find_open_appeal,
@@ -155,6 +156,12 @@ def test_an_appeal_opened_is_numbered_and_open() -> None:
     assert open_appeal(AppealRequest(TEST, "behaviour", REASON), "5", 3) == Appeal(
         "A3", "5", TEST, "behaviour", REASON
     )
+
+
+def test_dropping_an_appeal_keeps_the_others_in_order() -> None:
+    first, second, third = (Appeal(f"A{n}", "5", TEST, "behaviour", REASON) for n in (1, 2, 3))
+
+    assert drop_appeal((first, second, third), "A2") == (first, third)
 
 
 def test_an_answered_appeal_records_the_planners_verdict_note_and_agreed_change() -> None:

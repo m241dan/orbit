@@ -23,6 +23,7 @@ from orbit.agent.domain.appeals import (
     add_answered_briefs,
     choose_removal,
     close_appeal,
+    drop_appeal,
     find_agreed_changes,
     find_answer_refusal,
     find_appeal,
@@ -163,7 +164,8 @@ class Appeals:
 
     async def open(self, task_id: str, arguments: Mapping[str, Any]) -> Appeal | ArgumentsRefused:
         """Open the appeal task ``task_id``'s coder asks for with ``arguments``, saved and sent to
-        the planner; or why it's refused."""
+        the planner; or why it's refused. Cancelled or failing before the planner is sent it, the
+        appeal is taken back out of the book, its number still used, and the error raised."""
         if not self._parts.planner_ready():
             return ArgumentsRefused(NO_PLANNER)
         proofs = await self._parts.carried_proofs(task_id)
@@ -181,11 +183,20 @@ class Appeals:
         number = self._book.last + 1
         appeal = open_appeal(request, task_id, number)
         self._book = AppealBook((*self._book.appeals, appeal), number)
+        try:
+            await self._send(appeal, base, carried)
+        except BaseException:
+            self._book = replace(self._book, appeals=drop_appeal(self._book.appeals, appeal.id))
+            raise
+        return appeal
+
+    async def _send(
+        self, appeal: Appeal, base: _BaseSpec | None, carried: Mapping[str, str]
+    ) -> None:
         await self._parts.changed()
         assert base is not None
         text = carried.get(appeal.test) or await _read_text(base, appeal.test)
         self._parts.deliver(word_planner_appeal(appeal, text))
-        return appeal
 
     async def _read_base(self) -> _BaseSpec | None:
         tree = self._parts.tree
