@@ -1666,11 +1666,35 @@ def test_a_file_of_known_settings_skips_nothing() -> None:
     assert load_config({"fix_attempts": 2}, BUILT_IN_ROLES).skipped == ()
 
 
-@pytest.mark.parametrize("key", ["personal", "notices", "skipped"])
+@pytest.mark.parametrize("key", ["personal", "notices", "notes", "skipped"])
 def test_a_project_file_cant_mark_roles_personal_or_add_notices(key: str) -> None:
     config = load_config({key: ["coder"]}, BUILT_IN_ROLES)
     assert config.personal == frozenset()
     assert config.notices == config.skipped == (skipped(key),)
+
+
+def test_the_notices_are_the_skip_warnings_then_the_replaced_roles_then_the_unrun_sets() -> None:
+    data = {
+        "colour": 1,
+        "roles": {"x": {"instructions": "Do it."}},
+        "verification": {"steps": [{"name": "C", "command": ["c"], "set": "slow"}]},
+    }
+    config = load_config(data, BUILT_IN_ROLES, personal(x=HELPER))
+    assert config.notices == (
+        skipped("colour"),
+        "The project's role x replaces your personal role of that name.",
+        "The set slow has no trigger, so it never runs.",
+    )
+
+
+def test_a_config_built_with_only_skip_warnings_notices_them() -> None:
+    config = OrbitConfig(roles=BUILT_IN_ROLES, skipped=(skipped("colour"),))
+    assert config.notices == (skipped("colour"),)
+
+
+def test_the_skip_warnings_come_ahead_of_the_other_notes() -> None:
+    config = OrbitConfig(roles=BUILT_IN_ROLES, skipped=(skipped("colour"),), notes=("Noted.",))
+    assert config.notices == (skipped("colour"), "Noted.")
 
 
 def test_a_project_role_that_isnt_a_table_is_refused_after_skipping() -> None:

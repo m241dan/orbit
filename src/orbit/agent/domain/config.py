@@ -262,10 +262,14 @@ SUPER_REVIEW_EVERY_MOVING = (
 
 class OrbitConfig(_FileConfig):
     personal: frozenset[str] = frozenset()
-    notices: tuple[str, ...] = ()
     skipped: tuple[str, ...] = ()
+    notes: tuple[str, ...] = ()
     models: dict[str, ModelAliases] = {}
     skill_library: SkillLibrary = SkillLibrary()
+
+    @property
+    def notices(self) -> tuple[str, ...]:
+        return (*self.skipped, *self.notes)
 
     @property
     def checks(self) -> ConfiguredChecks:
@@ -318,7 +322,8 @@ def load_layered(
     """The configuration ``data``, the project file at ``path``, describes over ``user``'s roles
     and the ``package``'s, with the layer each role's, trigger's and server's field came from.
 
-    Skips each key of ``data`` that no setting has, with a warning in ``skipped`` and ``notices``.
+    Skips each key of ``data`` that no setting has, with a warning in ``skipped``, which
+    ``notices`` begins with.
     Raises :class:`ConfigError` when ``data`` sets a removed or a retired setting, or is invalid,
     naming every key it skipped after the problems;
     :class:`PersonalRoleError` when the personal roles are at fault; and
@@ -339,14 +344,14 @@ def load_layered(
         triggers = merge_triggers(package.triggers, project, known.get("triggers", {}))
         servers = merge_servers(known.get("mcp", {}), project, user)
         replaced = tuple(replaced_note(name) for name in merged.replaced)
-        notices = skipped + replaced + _alias_notices(known)
+        notes = replaced + _alias_notices(known)
         tables = {
             **known,
             "roles": merged.tables,
             "triggers": triggers.tables,
             "mcp": servers.tables,
         }
-        validated = _validated(tables, merged.personal, notices, rules.models, skipped)
+        validated = _validated(tables, merged.personal, notes, rules.models, skipped)
         config, trigger_layers = _with_alias(validated, known, triggers.layers, project)
         check_sets(config.verification)
         check_triggers(config.triggers, config.roles, config.verification.set_names)
@@ -400,7 +405,7 @@ def _users_servers(merged: MergedRoles, user: UserRoles) -> frozenset[str]:
 
 def _with_set_notices(config: OrbitConfig) -> OrbitConfig:
     unrun = note_unrun_sets(config.triggers, config.verification.set_names)
-    return config.model_copy(update={"notices": (*config.notices, *unrun)})
+    return config.model_copy(update={"notes": (*config.notes, *unrun)})
 
 
 def _alias_notices(data: dict[str, Any]) -> tuple[str, ...]:
@@ -553,7 +558,7 @@ def _refuse_retired_roles(roles: Mapping[str, object]) -> None:
 def _validated(
     data: dict[str, Any],
     personal: frozenset[str] = frozenset(),
-    notices: tuple[str, ...] = (),
+    notes: tuple[str, ...] = (),
     models: Mapping[str, ModelAliases] = UNCHECKED.models,
     skipped: tuple[str, ...] = (),
 ) -> OrbitConfig:
@@ -564,7 +569,7 @@ def _validated(
     return OrbitConfig(
         **dict(settings),
         personal=personal,
-        notices=notices,
         skipped=skipped,
+        notes=notes,
         models=dict(models),
     )
