@@ -15,7 +15,7 @@ from orbit.agent.domain.known_skills import keep_role_skills, keep_skill_mapping
 from orbit.agent.domain.layers import Layer, SharedRuntimeError, UserConfigError, with_runtime
 from orbit.agent.domain.mapped_paths import list_mapped_paths
 from orbit.agent.domain.skills import SkillMapping, inside_project
-from orbit.agent.domain.skipped_settings import Kept
+from orbit.agent.domain.skipped_settings import Kept, join_skipped
 from orbit.agent.external.built_in_roles import read_built_in_roles, read_instruction_files
 from orbit.agent.external.built_in_triggers import read_built_in_triggers, read_template_files
 from orbit.agent.external.role_instructions import with_instructions, with_prompts
@@ -81,9 +81,7 @@ def _keep_role_skills(root: str, layered: LayeredConfig) -> LayeredConfig:
         name: role.model_copy(update={"skills": kept[name].value})
         for name, role in config.roles.items()
     }
-    skipped = tuple(warning for role in kept.values() for warning in role.skipped)
-    update = {"roles": roles, "skipped": (*config.skipped, *skipped)}
-    return replace(layered, config=config.model_copy(update=update))
+    return replace(layered, config=_add_skipped(config, join_skipped(kept.values()), roles=roles))
 
 
 def _keep_skills_of(root: str, layered: LayeredConfig, name: str) -> Kept[tuple[str, ...]]:
@@ -102,9 +100,11 @@ def _keep_skill_mappings(root: str, config: OrbitConfig) -> OrbitConfig:
         kept = keep_skill_mappings(config.skills, config.skill_library, present, escaping)
     except ConfigError as exc:
         raise ConfigError(f"{Path(root) / CONFIG_PATH}: {exc}") from None
-    return config.model_copy(
-        update={"skills": kept.value, "skipped": (*config.skipped, *kept.skipped)}
-    )
+    return _add_skipped(config, kept.skipped, skills=kept.value)
+
+
+def _add_skipped(config: OrbitConfig, skipped: Iterable[str], **update: object) -> OrbitConfig:
+    return config.model_copy(update={**update, "skipped": (*config.skipped, *skipped)})
 
 
 def _check_tmp_size(root: str, config_dir: Path, config: OrbitConfig) -> None:

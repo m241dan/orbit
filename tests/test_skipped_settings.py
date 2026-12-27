@@ -8,8 +8,11 @@ from orbit.agent.domain.skipped_settings import (
     drop_settings,
     drop_unknown_roles,
     find_held_server,
+    find_unknown_names,
     hold_servers,
+    join_skipped,
     skip_unknown_tables,
+    word_dropped_names,
     word_held_calls,
     word_skipped,
 )
@@ -167,3 +170,24 @@ def test_dropping_roles_leaves_the_data_as_it_was() -> None:
         "roles": {"x": {"consults": ["nobody"]}},
         "triggers": {"t": {"role": ["a", "b"]}},
     }
+
+
+def test_unknown_names_are_found_once_each_in_first_seen_order() -> None:
+    assert find_unknown_names(["b", "known", "a", "b"], {"known"}) == ("b", "a")
+
+
+def test_finding_unknown_names_ignores_entries_that_arent_strings() -> None:
+    assert find_unknown_names([1, None, "a"], set()) == ("a",)
+
+
+def test_dropped_names_are_worded_one_warning_each_in_order_given() -> None:
+    unknown = find_unknown_names(["b", "a", "b"], set())
+    assert word_dropped_names(unknown, "roles.coder.consults") == (
+        word_skipped('"b" in roles.coder.consults'),
+        word_skipped('"a" in roles.coder.consults'),
+    )
+
+
+def test_joined_skipped_warnings_keep_each_kept_values_order() -> None:
+    kept = (Kept(1, ("one", "two")), Kept(2), Kept(3, ("three",)))
+    assert join_skipped(kept) == ("one", "two", "three")

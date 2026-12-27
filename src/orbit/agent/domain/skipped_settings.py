@@ -70,6 +70,20 @@ def word_skipped(what: str) -> str:
     )
 
 
+def word_dropped_names(names: Iterable[str], key: str) -> tuple[str, ...]:
+    return tuple(word_skipped(f'"{name}" in {key}') for name in names)
+
+
+def find_unknown_names(names: Iterable[object], known: Collection[str]) -> tuple[str, ...]:
+    return tuple(
+        dict.fromkeys(name for name in names if isinstance(name, str) and name not in known)
+    )
+
+
+def join_skipped(kept: Iterable[Kept[Any]]) -> tuple[str, ...]:
+    return tuple(warning for each in kept for warning in each.skipped)
+
+
 def find_held_server(data: dict[str, Any], path: SettingPath) -> str | None:
     match path:
         case ("mcp", str() as name, *_):
@@ -129,7 +143,7 @@ def _drop_unknown_consults(roles: object, known: Collection[str]) -> Kept[dict[s
     kept = {name: _keep_consults(name, table, known) for name, table in roles.items()}
     return Kept(
         {"roles": {name: table.value for name, table in kept.items()}},
-        _collect_skipped(kept.values()),
+        join_skipped(kept.values()),
     )
 
 
@@ -139,7 +153,7 @@ def _keep_consults(name: str, table: object, known: Collection[str]) -> Kept[obj
     consults = _split_names(table["consults"], known)
     return Kept(
         {**table, "consults": consults.value},
-        _word_dropped(consults, f"roles.{name}.consults"),
+        word_dropped_names(consults.dropped, f"roles.{name}.consults"),
     )
 
 
@@ -147,15 +161,11 @@ def _drop_unknown_targets(triggers: object, known: Collection[str]) -> Kept[dict
     if not isinstance(triggers, dict):
         return Kept({})
     kept = [_keep_targets(name, table, known) for name, table in triggers.items()]
-    return Kept({"triggers": _collect_targets(kept)}, _collect_skipped(kept))
+    return Kept({"triggers": _collect_targets(kept)}, join_skipped(kept))
 
 
 def _collect_targets(kept: Sequence[Kept[tuple[tuple[str, object], ...]]]) -> dict[str, object]:
     return dict(item for trigger in kept for item in trigger.value)
-
-
-def _collect_skipped(kept: Iterable[Kept[Any]]) -> tuple[str, ...]:
-    return tuple(warning for each in kept for warning in each.skipped)
 
 
 def _keep_targets(
@@ -167,8 +177,8 @@ def _keep_targets(
     role = _split_names(table.get(ROLE_FIELD), known)
     when_role = _split_names(when.get(ROLE_FIELD) if isinstance(when, dict) else None, known)
     skipped = (
-        *_word_dropped(role, f"triggers.{name}.role"),
-        *_word_dropped(when_role, f"triggers.{name}.when.role"),
+        *word_dropped_names(role.dropped, f"triggers.{name}.role"),
+        *word_dropped_names(when_role.dropped, f"triggers.{name}.when.role"),
     )
     if role.is_emptied or when_role.is_emptied:
         return Kept((), skipped)
@@ -195,18 +205,8 @@ def _split_names(value: object, known: Collection[str]) -> _Names:
 
 
 def _split_list(values: list[object], known: Collection[str]) -> _Names:
-    dropped = _find_unknown_names(values, known)
+    dropped = find_unknown_names(values, known)
     return _Names([name for name in values if name not in dropped], dropped)
-
-
-def _find_unknown_names(values: list[object], known: Collection[str]) -> tuple[str, ...]:
-    return tuple(
-        dict.fromkeys(name for name in values if isinstance(name, str) and name not in known)
-    )
-
-
-def _word_dropped(names: _Names, key: str) -> tuple[str, ...]:
-    return tuple(word_skipped(f'"{name}" in {key}') for name in names.dropped)
 
 
 def _read_table(value: object) -> dict[Any, Any]:
