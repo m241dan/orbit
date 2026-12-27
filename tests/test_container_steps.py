@@ -11,6 +11,7 @@ from orbit.agent.application.run_site import RunSite
 from orbit.agent.domain.containers import STARTED_BY_LABEL, BindMount, RunNetwork
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
 from orbit.agent.domain.memory import convert_megabytes
+from orbit.agent.domain.mounts import KEPT_TARGET
 from orbit.agent.domain.proofs import HiddenVariant, word_hidden_failure, word_hidden_unprepared
 from orbit.agent.domain.step_images import (
     DigestSteps,
@@ -372,6 +373,17 @@ async def test_a_variants_step_runs_sealed_over_its_copy_and_drops_it() -> None:
     assert (spec.network, spec.test_access, dict(spec.env)) == ("none", "none", {})
     assert BindMount(copy, f"{CHECKOUT}/spec", "read-only") in spec.binds
     assert site.checkouts.dropped == [copy]
+
+
+async def test_a_variants_step_runs_without_the_kept_directory() -> None:
+    site = VariantSite()
+    kept = BindMount("/state/checkouts/w1/kept-slow", KEPT_TARGET, "writable")
+    image = DigestSteps("sha256:a", (kept,))
+
+    await site.run(PlacedSteps(), image)(VARIANT_STEP, CHECKOUT)
+
+    [(_, spec)] = site.runtime.started
+    assert [bind for bind in spec.binds if bind.target == KEPT_TARGET] == []
 
 
 async def test_a_variant_whose_copy_cant_be_written_fails_its_step_unstarted() -> None:

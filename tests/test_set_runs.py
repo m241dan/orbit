@@ -978,6 +978,17 @@ async def test_a_hidden_sets_steps_run_sealed_with_its_files_bound_read_only_aft
     assert runs.checkouts.dropped == [directory, CHECKOUT]
 
 
+async def test_a_hidden_sets_setup_gets_the_kept_directory_but_its_sealed_steps_dont() -> None:
+    runs = Runs(Steps(True, True, True), HIDDEN, tree=set_up_tree())
+    runs.runs.run("slow", "slow")
+    await runs.ended()
+
+    [(_, setup), *steps] = runs.runtime.started
+    kept = BindMount("/state/checkouts/ws/kept-slow", KEPT_TARGET, "writable")
+    assert kept in setup.binds
+    assert [[b for b in spec.binds if b.target == KEPT_TARGET] for _, spec in steps] == [[]] * 2
+
+
 async def test_a_hidden_set_with_no_files_still_runs_every_step_sealed() -> None:
     runs = Runs(Steps(True, True), HIDDEN)
     runs.runs.run("slow", "slow")

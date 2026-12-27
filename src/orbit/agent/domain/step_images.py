@@ -71,10 +71,13 @@ def build_image_spec(run: StepRun, image: DigestSteps, mounts: ProofMounts) -> C
 
 def build_variant_image(image: DigestSteps, checkout: str, folder: str, copy: str) -> DigestSteps:
     """``image`` sealed, with the directory ``copy`` bound read-only over the spec ``folder`` of
-    the checkout at ``checkout`` in place of any bind already there."""
+    the checkout at ``checkout`` in place of any bind already there, and none of its writable
+    binds, such as the kept directory, whose files outlast the run."""
     target = posixpath.join(checkout, folder)
-    kept = tuple(bind for bind in image.binds if bind.target != target)
-    return DigestSteps(image.digest, (*kept, BindMount(copy, target, "read-only")), "sealed")
+    carried = tuple(
+        bind for bind in image.binds if bind.target != target and bind.mode != "writable"
+    )
+    return DigestSteps(image.digest, (*carried, BindMount(copy, target, "read-only")), "sealed")
 
 
 def build_hidden_image(image: DigestSteps, checkout: str, directory: str) -> DigestSteps:

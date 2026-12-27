@@ -57,7 +57,8 @@ branch's latest commit made from the workspace's [mirror](../habitats/mirrors.md
 made as the run starts (one left by an earlier orbit dropped first) and dropped as it ends, however
 it ends, cancelled included, as a container reaches no git but the mirror's and writes nothing
 inside your repository. What a set should find again on its next run, such as a benchmark's
-baseline, its steps and setup keep in `/work/.orbit-kept` (`KEPT_TARGET`): that's the set's own
+baseline, its steps and setup keep in `/work/.orbit-kept` (`KEPT_TARGET`), a hidden set's setup
+alone: that's the set's own
 directory, `<state>/checkouts/<workspace-id>/kept-<name>`, mounted writable, empty on its first run and
 deleted with the workspace. A run whose steps are refused, as while the habitat was never proven,
 makes no checkout: its first step fails with the refusal's message. The verification panel shows the run
@@ -83,7 +84,9 @@ A run of a set hidden as the run starts runs the project's setup command first, 
 with no hidden files and unsealed. It then reads the set's files, writes them with
 `SpecCopies.write_hidden` into a workroom of its own, `<state>/checkouts/<workspace-id>/hidden-set-<n>`
 (`StepImages.enter_hidden`), and runs every step, even with no files read, in a sealed container,
-as a proof's hidden variant runs: no network, no test Podman and none of the run's variables. Only
+as a proof's hidden variant runs: no network, no test Podman, none of the run's variables and no
+writable bind that outlasts the run, so the set's kept directory reaches only its setup
+(`build_variant_image` drops every writable bind). Only
 those step containers bind the workroom, read-only, at `<checkout>/.orbit-hidden`
 (`HIDDEN_FOLDER` in `orbit.agent.domain.mounts`, the bind built by `build_hidden_image` in
 `orbit.agent.domain.step_images`), so a step's command runs them from the checkout's root, such

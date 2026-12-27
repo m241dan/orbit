@@ -316,8 +316,8 @@ name), in a container of its own (`StepImages.add_variants`): the work's checkou
 steps mount it, and a copy of the spec folder those steps see, Orbit's copy or the checkout's own,
 with the proof's files left out and the variant's put in, bound read-only over the folder in that
 container alone (`SpecCopies.write_variant`, `build_variant_image`). The container is sealed: no
-network, no [test Podman](../habitats/runner.md#the-test-podman) and none of the run's variables,
-so a case that needs a network can't have a variant. The copy is dropped however the run ends.
+network, no [test Podman](../habitats/runner.md#the-test-podman), none of the run's variables and
+none of the image's writable binds, whose files would outlast the run, so a case that needs a network can't have a variant. The copy is dropped however the run ends.
 
 Nothing of the variant's run reaches the agent: a pass passes, a failure says only `A hidden
 variant of <finding>'s proof fails: your fix may only handle the proof's own case.`, with no
