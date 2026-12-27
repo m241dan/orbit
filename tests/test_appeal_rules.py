@@ -57,6 +57,7 @@ from orbit.agent.domain.appeals import (
     word_planner_appeal,
     word_removal_failed,
     word_removed_notice,
+    word_repair_ending,
     word_repair_prompt,
     word_repair_refusal,
     word_repair_unfinished,
@@ -70,7 +71,7 @@ from orbit.agent.domain.appeals import (
 )
 from orbit.agent.domain.proofs import Proof, ProofKind, ProofRecordState, StoredProof
 from orbit.agent.domain.refusals import ArgumentsRefused
-from orbit.protocol import TaskSpec, TaskState
+from orbit.protocol import TaskSpec, TaskState, TaskStatus
 
 TEST = "spec/bug-regression/test_parse.py"
 OTHER = "spec/bug-regression/test_join.py"
@@ -556,6 +557,32 @@ def test_a_repair_ending_unanswered_is_worded_with_its_ending() -> None:
         "The prover's repair ended without an answer: It gave up."
     )
     assert word_repair_unfinished("") == "The prover's repair ended without an answer."
+
+
+def test_a_repair_task_taken_off_the_board_ends_as_removed() -> None:
+    assert word_repair_ending(None) == "The task was removed."
+
+
+@pytest.mark.parametrize("status", ["error", "gave_up", "cancelled", "completed"])
+@pytest.mark.parametrize(
+    ("reason", "detail", "ending"),
+    [
+        ("agent-4 exited", "", "agent-4 exited"),
+        ("agent-4 exited", "It ran out of time\nTraceback follows.", "It ran out of time"),
+        ("", "", ""),
+    ],
+)
+def test_a_repair_task_ending_is_worded_by_its_detail_title_or_else_its_reason(
+    status: TaskStatus, reason: str, detail: str, ending: str
+) -> None:
+    state = TaskState(
+        id="9",
+        task=TaskSpec(prompt="Fix it."),
+        status=status,
+        reason=reason,
+        reason_detail=detail,
+    )
+    assert word_repair_ending(state) == ending
 
 
 def test_only_work_refs_of_appeals_waiting_on_a_repair_are_kept() -> None:

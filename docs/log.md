@@ -2,6 +2,10 @@
 
 ## 2026-12-27
 
+- A Domain rule, `word_repair_ending`, now words why a repair task ended without an answer, from
+  its title of `reason_detail` or else its reason as the prover's endings are, or that it was
+  removed; the planner's message is unchanged
+  ([Repairing an appeal](reviews/provers.md#repairing-an-appeal)).
 - One Domain rule, `build_spec_folder_copy`, now builds Orbit's copy of a task's spec folder, its
   files and each subfolder's command, and every reader goes through `read_base_spec_copy`: an
   appeal's paths and texts, the planner's and prover's appeal texts, the prover's copy and the

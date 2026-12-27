@@ -252,16 +252,16 @@ def word_prover_ending(state: TaskState | None) -> str:
         return "The prover's task was removed."
     match state.status:
         case "error":
-            return _add_reason("The prover's task ended in error", _find_reason(state))
+            return _add_reason("The prover's task ended in error", find_ending_reason(state))
         case "gave_up":
-            return _add_reason("The prover gave up", _find_reason(state))
+            return _add_reason("The prover gave up", find_ending_reason(state))
         case "cancelled":
-            return _add_reason("The prover's task was stopped", _find_reason(state))
+            return _add_reason("The prover's task was stopped", find_ending_reason(state))
         case _:
             return "The prover's task ended without proving it."
 
 
-def _find_reason(state: TaskState) -> str:
+def find_ending_reason(state: TaskState) -> str:
     return extract_title(state.reason_detail) or state.reason
 
 

@@ -369,5 +369,6 @@ planner asked for. Accepted, it ends the task completed, the appeal open again f
 
 A repair task that ends any other way, giving up, in error, stopped, or exiting without an answer,
 or that's taken off the board, passes the appeal it still repairs to the planner too, open again,
-its message saying `The prover's repair ended without an answer: <reason>.` One stopped by a
-runtime's usage limit hasn't ended, and runs again with its appeal still waiting on it.
+its message saying `The prover's repair ended without an answer: <reason>.`, the reason being the
+first line of the task's ending detail, else its ending reason, or `The task was removed.`
+(`word_repair_ending`). One stopped by a runtime's usage limit hasn't ended, and runs again with its appeal still waiting on it.

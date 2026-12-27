@@ -19,6 +19,7 @@ from orbit.agent.domain.appeals import (
     has_repair_waiting,
     is_appealing_run_going,
     name_work_ref,
+    word_repair_ending,
 )
 from orbit.agent.domain.proofs import StoredProof
 from orbit.agent.domain.proving import (
@@ -41,7 +42,7 @@ from orbit.agent.domain.repairs import (
 from orbit.agent.domain.roles import Workspace
 from orbit.agent.domain.tools import choose_prover_job
 from orbit.agent.domain.trees import NotTaken
-from orbit.protocol import PROVER, extract_title
+from orbit.protocol import PROVER
 
 
 @dataclass(frozen=True)
@@ -140,12 +141,7 @@ class AppealRepairs:
     async def end(self, task_id: str) -> None:
         """Pass the appeal repair task ``task_id`` still repairs, as it ended without an answer,
         to the planner."""
-        state = self._site.tasks.board.find(task_id)
-        ending = (
-            "The task was removed."
-            if state is None
-            else _find_reason(state.reason_detail, state.reason)
-        )
+        ending = word_repair_ending(self._site.tasks.board.find(task_id))
         await self._site.appeals.end_repair(task_id, ending)
 
     async def repair(self, task_id: str, request: RepairRequest, copy_root: str) -> Reply:
@@ -228,7 +224,3 @@ class AppealRepairs:
         if isinstance(once, ProofRefused):
             return once
         return check_test_ran(subject.command, once.outcomes[0])
-
-
-def _find_reason(detail: str, reason: str) -> str:
-    return extract_title(detail) or reason

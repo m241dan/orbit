@@ -5,7 +5,7 @@ from typing import Annotated, Any, Literal
 from pydantic import ConfigDict, Field
 
 from orbit.agent.domain.proofs import StoredProof, build_kind_folder, is_spec_path
-from orbit.agent.domain.proving import has_rule_examples
+from orbit.agent.domain.proving import find_ending_reason, has_rule_examples
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.tool_arguments import read_text, read_words
 from orbit.protocol import TaskState
@@ -518,6 +518,10 @@ def word_repair_reply(appeal: Appeal) -> str:
 
 def word_referral_reply(appeal: Appeal) -> str:
     return f"Orbit sent appeal {appeal.id} to the planner."
+
+
+def word_repair_ending(state: TaskState | None) -> str:
+    return "The task was removed." if state is None else find_ending_reason(state)
 
 
 def word_repair_unfinished(reason: str) -> str:
