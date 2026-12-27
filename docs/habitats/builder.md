@@ -155,7 +155,11 @@ mirror hosts can be allowed while the network is mirrors-only: pypi.org.` (see
    `Dockerfile`) must be `dockerfile_path`, and `[habitat] target` must be the proposal's
    `target`, else the proposal is refused naming the key to set, as in `Orbit refused your
    proposal: [habitat] dockerfile in .orbit/config.toml must name docker/Dockerfile, so orbit
-   finds your Dockerfile when the workspace opens again; it finds none.` A Dockerfile inside the
+   finds your Dockerfile when the workspace opens again; it finds none.` A `[habitat]` key orbit
+   doesn't know is skipped here as the workspace's opening skips it (see
+   [Settings Orbit doesn't know](../configuration/project-config.md#settings-orbit-doesnt-know)),
+   while a known key with a bad value refuses the proposal: `[habitat] in .orbit/config.toml is
+   invalid: target: Input should be a valid string`. A Dockerfile inside the
    spec folder, while the base tracks it, is refused as any change to the folder through git is,
    `Orbit refused your proposal: spec/Containerfile is in the spec folder, which only Orbit
    changes; …` (`refuse_spec_change`, see [Finding proofs](../reviews/proofs.md#at-the-landing)).

@@ -368,6 +368,36 @@ def test_a_proposal_with_an_invalid_habitat_table_is_refused() -> None:
     )
 
 
+UNKNOWN_KEY_CONFIG = CONFIG.replace("[habitat]\n", '[habitat]\nalowed_hosts = ["x.example"]\n')
+
+
+def test_a_proposal_beside_an_unknown_habitat_key_is_accepted() -> None:
+    changed = {"Containerfile": "FROM x\n"}
+    files = check_proposal_files(changed, PROPOSED, UNKNOWN_KEY_CONFIG, UNKNOWN_KEY_CONFIG)
+    assert files == ProposalFiles(changed)
+
+
+def test_a_known_habitat_key_with_a_bad_value_beside_an_unknown_one_is_refused() -> None:
+    after = UNKNOWN_KEY_CONFIG.replace("[habitat]\n", "[habitat]\ntarget = 3\n")
+    changed = {"Containerfile": "FROM x\n", ".orbit/config.toml": after}
+    refused = check_proposal_files(changed, PROPOSED, UNKNOWN_KEY_CONFIG, after)
+    assert refused == ProposalRefused(
+        "config",
+        "[habitat] in .orbit/config.toml is invalid: target: Input should be a valid string",
+    )
+
+
+def test_the_dockerfile_named_beside_an_unknown_habitat_key_is_still_checked() -> None:
+    after = UNKNOWN_KEY_CONFIG.replace("[habitat]\n", '[habitat]\ndockerfile = "Dockerfile"\n')
+    changed = {"Containerfile": "FROM x\n", ".orbit/config.toml": after}
+    refused = check_proposal_files(changed, PROPOSED, UNKNOWN_KEY_CONFIG, after, ("Dockerfile",))
+    assert refused == ProposalRefused(
+        "config",
+        "[habitat] dockerfile in .orbit/config.toml must name Containerfile, so orbit finds"
+        " your Dockerfile when the workspace opens again; it finds Dockerfile.",
+    )
+
+
 def test_a_configured_dockerfile_thats_gone_is_found_as_none() -> None:
     proposal = HabitatProposal("docker/Dockerfile", None, (), (), "")
     after = CONFIG.replace("[habitat]\n", '[habitat]\ndockerfile = "deploy/Dockerfile"\n')

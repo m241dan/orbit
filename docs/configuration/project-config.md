@@ -146,7 +146,9 @@ and adds a sentence saying so (see
 this way: your machine's own `config.toml`, the personal roles and the roles and triggers orbit
 ships still refuse what they don't know. A known setting with a bad value is still refused, as
 above, even beside a skipped key, as are a removed setting and a retired role, which are checked
-first.
+first. A habitat builder's proposal skips an unknown `[habitat]` key the same way when it checks
+that the config finds its habitat again (see
+[The habitat builder](../habitats/builder.md)).
 
 `orbit config show` prints every setting in effect and where it came from (see
 [Seeing the configuration in effect](config-show.md)).

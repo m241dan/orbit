@@ -17,6 +17,7 @@ from orbit.agent.domain.habitat_settings import (
     read_habitat_table,
 )
 from orbit.agent.domain.habitats import HabitatRecord, find_dockerfile
+from orbit.agent.domain.skipped_settings import drop_settings, find_unknown_keys
 from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import HabitatAwaiting, HabitatStep, extract_title
 from orbit.protocol.habitats import CONFIRMATION_DIFFERS, NOTHING_AWAITING, ConfirmRefusal
@@ -183,11 +184,21 @@ def _read_habitat_table(config: str | None) -> HabitatConfig | ProposalRefused:
         return _refuse_not_toml(habitat)
     table = habitat.table if isinstance(habitat, HabitatTable) else habitat.value
     try:
-        return HabitatConfig.model_validate(table)
+        return HabitatConfig.model_validate(_drop_unknown_keys(table))
     except ValidationError as exc:
         return ProposalRefused(
             "config", f"[habitat] in {CONFIG_PATH} is invalid: {validation_problems(exc)}"
         )
+
+
+def _drop_unknown_keys(table: object) -> object:
+    if not isinstance(table, dict):
+        return table
+    try:
+        HabitatConfig.model_validate(table)
+    except ValidationError as exc:
+        return drop_settings(table, find_unknown_keys(exc.errors()))
+    return table
 
 
 def _list_files_after(changed: Mapping[str, str | None], tracked: Collection[str]) -> set[str]:
