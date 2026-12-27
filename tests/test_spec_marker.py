@@ -11,29 +11,29 @@ from orbit.agent.domain.proofs import (
     ProofKind,
     ProofRecordState,
     StoredProof,
+    find_marker_path,
     list_offered_commands,
 )
 from orbit.agent.domain.spec_folder import (
     NO_MARKER_STATE,
     SPEC_MARKER_HEADER,
     AddedSpecCommands,
-    BaseMarker,
     MarkerState,
     SpecChange,
     SpecCommands,
     SpecFolderCopy,
+    SpecMarker,
     TrackedFile,
     build_spec_copy,
     build_spec_folder_copy,
     find_added_commands,
     find_cached_commands,
     find_marker_folders,
-    find_marker_paths,
     find_spec_commands,
     find_tracked_marker,
     list_spec_steps,
     list_task_spec_steps,
-    read_base_marker,
+    read_marker_commands,
     read_spec_commands,
     refuse_spec_change,
     take_marker_read,
@@ -297,10 +297,10 @@ def test_the_spec_steps_run_the_commands_of_the_marker_the_copy_writes(
 ) -> None:
     offered = list_offered_commands(session)
     marker = build_spec_copy("spec", base_marker, carried, offered, {}).get(MARKER, base_marker)
-    written = read_base_marker(marker)
+    written = read_marker_commands(marker)
     assert not isinstance(written, str)
 
-    steps = list_task_spec_steps(read_base_marker(base_marker), carried, offered)
+    steps = list_task_spec_steps(read_marker_commands(base_marker), carried, offered)
 
     assert steps == list_spec_steps(written.commands)
 
@@ -370,7 +370,9 @@ TESTS_AND_LINT = (
 def test_the_commands_a_landing_added_to_the_marker_are_found(
     before: dict[str, str], after: dict[str, str], added: AddedSpecCommands | None
 ) -> None:
-    assert find_added_commands(find_marker_paths(None), before, after) == added
+    folders = find_marker_folders([*before, *after], None)
+    markers = [find_marker_path(folder) for folder in folders]
+    assert find_added_commands(markers, before, after) == added
 
 
 def test_a_command_changed_in_the_marker_counts_as_added() -> None:
@@ -382,11 +384,6 @@ def test_a_command_changed_in_the_marker_counts_as_added() -> None:
             SpecCommands({"bug-regression": ("uv", "run", "pytest -x", "spec/bug-regression")}),
         )
     )
-
-
-def test_the_marker_paths_follow_the_configured_folder() -> None:
-    assert find_marker_paths(None) == ("spec/orbit.toml", "orbit-spec/orbit.toml")
-    assert find_marker_paths("checks") == ("checks/orbit.toml",)
 
 
 @pytest.mark.parametrize(
@@ -494,7 +491,7 @@ def take_marker_reads(reads: list[tuple[str, str]]) -> list[bool]:
         if not remaining:
             return []
         (base, text), *rest = remaining
-        reading = take_marker_read(state, base, BaseMarker(MARKER, text))
+        reading = take_marker_read(state, base, SpecMarker(MARKER, text))
         return [reading.notice is not None, *take(reading.state, rest)]
 
     return take(NO_MARKER_STATE, reads)
@@ -517,20 +514,20 @@ def test_an_unreadable_marker_is_noticed_once_per_change_of_its_text(
 
 
 def test_the_notice_of_an_unreadable_marker_says_why() -> None:
-    reading = take_marker_read(NO_MARKER_STATE, "b1", BaseMarker(MARKER, BROKEN))
+    reading = take_marker_read(NO_MARKER_STATE, "b1", SpecMarker(MARKER, BROKEN))
 
     assert isinstance(reading.commands, str)
     assert reading.notice == word_marker_unread(MARKER, reading.commands)
 
 
 def test_a_read_marker_gives_its_commands() -> None:
-    reading = take_marker_read(NO_MARKER_STATE, "b1", BaseMarker(MARKER, READABLE))
+    reading = take_marker_read(NO_MARKER_STATE, "b1", SpecMarker(MARKER, READABLE))
 
-    assert reading.commands == read_base_marker(READABLE)
+    assert reading.commands == read_marker_commands(READABLE)
 
 
 def test_an_absent_marker_reads_as_no_commands_without_a_notice() -> None:
-    reading = take_marker_read(NO_MARKER_STATE, "b1", BaseMarker(MARKER, None))
+    reading = take_marker_read(NO_MARKER_STATE, "b1", SpecMarker(MARKER, None))
 
     assert (reading.commands, reading.notice) == (SpecCommands({}), None)
 
@@ -545,7 +542,7 @@ def test_the_cached_marker_holds_only_for_the_base_it_was_read_at(
     state = (
         NO_MARKER_STATE
         if read_at is None
-        else take_marker_read(NO_MARKER_STATE, read_at, BaseMarker(MARKER, READABLE)).state
+        else take_marker_read(NO_MARKER_STATE, read_at, SpecMarker(MARKER, READABLE)).state
     )
 
     assert (find_cached_commands(state, asked_at) is not None) is reused

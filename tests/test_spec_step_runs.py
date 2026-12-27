@@ -20,7 +20,7 @@ from orbit.agent.domain.proofs import (
     StoredProof,
     list_offered_commands,
 )
-from orbit.agent.domain.spec_folder import SPEC_LINT, SPEC_TESTS, read_base_marker
+from orbit.agent.domain.spec_folder import SPEC_LINT, SPEC_TESTS, read_marker_commands
 from orbit.agent.domain.verification import VerificationStep
 from orbit.execution import ignore_awaited
 from orbit.protocol import Event, Notice, TaskSpec, ToolCallStarted, TurnEndReason
@@ -378,7 +378,7 @@ async def test_a_malformed_marker_gives_one_notice_and_no_spec_steps() -> None:
     ran = await run_task(marked_tree("[lint"), Steps(*[True] * 9), *made)
 
     assert ran.steps.runs == ["Lint", "Lint"]
-    error = read_base_marker("[lint")
+    error = read_marker_commands("[lint")
     assert isinstance(error, str)
     assert [notice for notice in ran.notices if MARKER in notice] == [
         f"{MARKER} can't be read, so tasks run neither Spec lint nor Spec tests until it"

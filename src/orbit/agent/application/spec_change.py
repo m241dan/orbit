@@ -13,9 +13,9 @@ from orbit.agent.domain.proofs import (
     list_spec_candidates,
 )
 from orbit.agent.domain.spec_folder import (
-    BaseMarker,
     SpecChange,
     SpecExclusion,
+    SpecMarker,
     TrackedFile,
     build_spec_folder_copy,
     choose_spec_exclusion,
@@ -41,16 +41,16 @@ async def read_spec_folder(tree: TreeFiles, configured: str | None, commit: str)
     return SpecFolderAt(find_spec_folder(listed, configured), listed)
 
 
-async def read_folder_marker(tree: TreeFiles, folder: str, commit: str) -> BaseMarker:
+async def read_folder_marker(tree: TreeFiles, folder: str, commit: str) -> SpecMarker:
     """The marker of the spec ``folder`` at ``commit``, with its text only when git holds it as a
     file whose bytes are UTF-8, as Orbit's copy reads it. Raises :class:`TreeFailed` when git
     can't read it."""
     marker = find_marker_path(folder)
     tracked = await tree.read_tracked(commit, [marker])
-    return BaseMarker(marker, find_tracked_marker(folder, tracked))
+    return SpecMarker(marker, find_tracked_marker(folder, tracked))
 
 
-async def read_commit_marker(tree: TreeFiles, configured: str | None, commit: str) -> BaseMarker:
+async def read_commit_marker(tree: TreeFiles, configured: str | None, commit: str) -> SpecMarker:
     """The marker, as :func:`read_folder_marker` reads it, of the spec folder ``configured`` or
     else the default git holds at ``commit``. Raises :class:`TreeFailed` when git can't list or
     read it."""

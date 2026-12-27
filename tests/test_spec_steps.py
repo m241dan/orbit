@@ -14,7 +14,7 @@ from orbit.agent.domain.spec_folder import (
     TrackedFile,
     list_spec_steps,
     list_task_spec_steps,
-    read_base_marker,
+    read_marker_commands,
     word_marker_unread,
 )
 from orbit.agent.domain.verification import VerificationStep, choose_changed_since
@@ -28,7 +28,7 @@ RUFF = ("ruff", "check", "--config", "spec/lint/ruff.toml")
 TESTS_ONLY = '[bug-regression]\ncommand = ["uv", "run", "pytest", "spec/bug-regression"]'
 BOTH = f'{TESTS_ONLY}\n\n[lint]\ncommand = ["ruff", "check", "--config", "spec/lint/ruff.toml"]'
 MALFORMED = "[lint"
-MALFORMED_ERROR = read_base_marker(MALFORMED)
+MALFORMED_ERROR = read_marker_commands(MALFORMED)
 TESTS_STEP = VerificationStep(SPEC_TESTS, PYTEST)
 LINT_STEP = VerificationStep(SPEC_LINT, RUFF)
 
@@ -77,7 +77,7 @@ def test_spec_steps_neither_narrow_nor_pick_by_paths() -> None:
 
 
 def test_a_base_without_a_marker_reads_as_no_commands() -> None:
-    assert read_base_marker(None) == NO_SPEC_COMMANDS
+    assert read_marker_commands(None) == NO_SPEC_COMMANDS
 
 
 def test_a_malformed_base_marker_reads_as_why() -> None:
@@ -86,7 +86,7 @@ def test_a_malformed_base_marker_reads_as_why() -> None:
 
 
 def test_a_carried_proof_of_a_new_kind_adds_its_folder_commands_step() -> None:
-    base = read_base_marker(TESTS_ONLY)
+    base = read_marker_commands(TESTS_ONLY)
 
     steps = list_task_spec_steps(base, (stored("rule", RUFF),), ())
 
@@ -94,7 +94,7 @@ def test_a_carried_proof_of_a_new_kind_adds_its_folder_commands_step() -> None:
 
 
 def test_the_bases_command_wins_over_a_carried_proofs() -> None:
-    base = read_base_marker(TESTS_ONLY)
+    base = read_marker_commands(TESTS_ONLY)
 
     assert list_task_spec_steps(base, (stored("test", ("pytest",)),), ()) == (TESTS_STEP,)
 
@@ -288,4 +288,4 @@ async def test_a_base_git_cant_name_raises_and_is_read_again_next_time() -> None
 
 
 def test_the_commands_type_is_the_markers() -> None:
-    assert read_base_marker(TESTS_ONLY) == SpecCommands({"bug-regression": PYTEST})
+    assert read_marker_commands(TESTS_ONLY) == SpecCommands({"bug-regression": PYTEST})

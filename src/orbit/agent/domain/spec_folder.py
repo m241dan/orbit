@@ -397,25 +397,25 @@ def _escape(character: str) -> str:
 
 
 def find_spec_commands(
-    base_marker: str | None, offered: Sequence[OfferedCommand]
+    marker: str | None, offered: Sequence[OfferedCommand]
 ) -> dict[str, tuple[str, ...]]:
-    """The command known to run each subfolder: the base's marker's, ``base_marker``, when it
-    reads, and else the oldest folder command of the ``offered`` ones, of a proof confirmed or
-    landed, that gives one for it."""
-    base = _read_base_commands(base_marker)
-    found = _find_offered_commands(base, offered)
-    return {**base.commands, **found}
+    """The command known to run each subfolder: the spec marker's, ``marker``, when it reads,
+    and else the oldest folder command of the ``offered`` ones, of a proof confirmed or landed,
+    that gives one for it."""
+    known = _read_known_commands(marker)
+    found = _find_offered_commands(known, offered)
+    return {**known.commands, **found}
 
 
-def _read_base_commands(base_marker: str | None) -> SpecCommands:
-    read = read_base_marker(base_marker)
+def _read_known_commands(marker: str | None) -> SpecCommands:
+    read = read_marker_commands(marker)
     return NO_SPEC_COMMANDS if isinstance(read, str) else read
 
 
-def read_base_marker(base_marker: str | None) -> SpecCommands | str:
-    """The commands the base's marker, ``base_marker``, holds, none without one; or why it can't
+def read_marker_commands(marker: str | None) -> SpecCommands | str:
+    """The commands the spec marker's text, ``marker``, holds, none without one; or why it can't
     be read."""
-    return NO_SPEC_COMMANDS if base_marker is None else read_spec_commands(base_marker)
+    return NO_SPEC_COMMANDS if marker is None else read_spec_commands(marker)
 
 
 def _find_offered_commands(
@@ -501,7 +501,7 @@ def build_spec_folder_copy(
 def _build_marker(
     base_marker: str | None, proofs: Sequence[StoredProof], session: Sequence[OfferedCommand]
 ) -> str | None:
-    known = read_base_marker(base_marker)
+    known = read_marker_commands(base_marker)
     if isinstance(known, str):
         return None
     commands = find_copy_commands(known, proofs, session)
@@ -573,8 +573,8 @@ def word_marker_unread(marker: str, error: str) -> str:
 
 
 @dataclass(frozen=True)
-class BaseMarker:
-    """The marker at ``path`` of a base commit, with its ``text``, none when it's absent."""
+class SpecMarker:
+    """The spec marker at ``path`` of a commit, with its ``text``, none when it's absent."""
 
     path: str
     text: str | None
@@ -604,7 +604,7 @@ class MarkerState:
     since one read."""
 
     read: MarkerCache
-    noticed: BaseMarker | None
+    noticed: SpecMarker | None
 
 
 NO_MARKER_STATE = MarkerState(MARKER_UNREAD, None)
@@ -630,10 +630,10 @@ def find_cached_commands(state: MarkerState, base: str) -> SpecCommands | str | 
             return None
 
 
-def take_marker_read(state: MarkerState, base: str, marker: BaseMarker) -> MarkerReading:
+def take_marker_read(state: MarkerState, base: str, marker: SpecMarker) -> MarkerReading:
     """The state after reading ``marker`` at the ``base`` commit: a marker that doesn't read is
     noticed when its text differs from the last one noticed, again after one read since."""
-    commands = read_base_marker(marker.text)
+    commands = read_marker_commands(marker.text)
     read = MarkerRead(base, commands)
     if not isinstance(commands, str):
         return MarkerReading(MarkerState(read, None), commands, None)
@@ -652,10 +652,6 @@ def find_tracked_marker(folder: str, base: Sequence[TrackedFile]) -> str | None:
         return found.data.decode()
     except UnicodeDecodeError:
         return None
-
-
-def find_marker_paths(configured: str | None) -> tuple[str, ...]:
-    return tuple(find_marker_path(folder) for folder in list_spec_candidates(configured))
 
 
 def find_marker_folders(paths: Collection[str], configured: str | None) -> tuple[str, ...]:
@@ -696,7 +692,7 @@ def _find_marker_growth(marker: str, before: str | None, after: str) -> AddedSpe
     commands = read_spec_commands(after)
     if isinstance(commands, str):
         return None
-    known = _read_base_commands(before).commands
+    known = _read_known_commands(before).commands
     added = {
         name: command for name, command in commands.commands.items() if known.get(name) != command
     }

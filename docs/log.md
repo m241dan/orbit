@@ -2,6 +2,9 @@
 
 ## 2026-12-27
 
+- The spec marker readers take commit-neutral names, since they read a marker at any commit:
+  `BaseMarker` is `SpecMarker`, `read_base_marker` is `read_marker_commands`, and
+  `find_spec_commands` takes `marker`. `find_marker_paths`, which nothing called, is gone.
 - The lessons skill's eighth lesson asks which commit each read or comparison uses and whether a
   rebase, a checkout's catch-up, a restore of parked work or a fallback fix can move it first,
   in place of `unchecked_input`, which had no findings in the last 57 commits.
