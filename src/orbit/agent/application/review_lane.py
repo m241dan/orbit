@@ -43,11 +43,16 @@ from orbit.agent.domain.finding_verdicts import (
     NO_HABITAT_TO_RUN,
     NOT_JUDGING,
     RUN_CUT_SHORT,
+    BookedRole,
+    BookedTask,
+    GroupChoice,
+    PendingReopenings,
     ProofNotRunAt,
     ProofRecheck,
     Reopening,
     Verdict,
     add_reopenings,
+    choose_review_group,
     give_verdict,
     judge_landed_runs,
     list_landed_proofs,
@@ -1117,26 +1122,37 @@ class ReviewLane:
             booking.batch = self.planner.open_batch(booking.job)
         batch = booking.batch
         self._record(task_id, batch, booking, template)
-        lens = self._is_lens(task_id)
-        group = self._group_by_batch.get(batch) or self._new_group(batch, booking.job, task_id)
-        if group is not None:
-            booked = with_lens(group, task_id) if lens else with_task(group, task_id)
+        role: BookedRole = "lens" if self._is_lens(task_id) else "other"
+        choice = self._choose_group(booking, batch, BookedTask(task_id, role))
+        if choice.group is not None:
+            booked = (
+                with_lens(choice.group, task_id)
+                if role == "lens"
+                else with_task(choice.group, task_id)
+            )
             owned = add_own(booked, task_id, self._find_own(booking, task_id))
-            self._group_by_batch[batch] = self._add_reopenings(booking, owned, task_id)
+            self._group_by_batch[batch] = self._add_reopenings(booking, owned, choice.reporter)
 
     async def _merge_reopenings(self, booking: _PendingBooking, publishing: Publishing) -> None:
         """Open the group of ``booking``'s batch review for the reopenings no booked task took,
         reported in its lone booked task if it has one, and fan it in for its merge pass."""
-        if not booking.reopenings:
+        choice = self._choose_group(booking, booking.batch, None)
+        if choice.group is None:
             return
         if booking.batch is None:
             booking.batch = self.planner.open_batch(booking.job)
         batch = booking.batch
-        reporter = next(iter(self._members(batch)), None)
-        group = self._group_by_batch.get(batch) or ReviewGroup(booking.job)
-        self._group_by_batch[batch] = self._add_reopenings(booking, group, reporter)
+        self._group_by_batch[batch] = self._add_reopenings(booking, choice.group, choice.reporter)
         await self._fan_in(batch, self._group_by_batch[batch], publishing)
         await self._close_if_over(batch, publishing)
+
+    def _choose_group(
+        self, booking: _PendingBooking, batch: str | None, booked: BookedTask | None
+    ) -> GroupChoice:
+        pending: PendingReopenings = "pending" if booking.reopenings else "none"
+        group = None if batch is None else self._group_by_batch.get(batch)
+        members = () if batch is None else self._members(batch)
+        return choose_review_group(group, booking.job, members, booked, pending)
 
     def _add_reopenings(
         self, booking: _PendingBooking, group: ReviewGroup, task_id: str | None
@@ -1147,10 +1163,6 @@ class ReviewLane:
     def _find_own(self, booking: _PendingBooking, task_id: str) -> tuple[FixedFinding, ...]:
         role = self._board.get(task_id).task.role
         return booking.own.get(role, ()) if self._is_lens(task_id) else ()
-
-    def _new_group(self, batch: str, job: ReviewJob, task_id: str) -> ReviewGroup | None:
-        keeps = self._is_lens(task_id) or len(self._members(batch)) > 1
-        return ReviewGroup(job) if keeps else None
 
     def _record(
         self, task_id: str, batch: str, booking: _PendingBooking, template: ReviewTemplate

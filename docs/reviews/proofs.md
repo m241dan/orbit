@@ -563,7 +563,10 @@ never started:
   lenses are disabled or held back by `code-changed`, or books only a lone task of a role that
   can't report findings, the group opens once the review's tasks are queued, holding the reopened
   finding, reported in that lone task or in none, and its merge pass is queued at once, so a
-  failed recheck always reaches one. It's left out of its lens's briefing, and a reopened finding raises nothing for its
+  failed recheck always reaches one. Domain's `choose_review_group` decides, on both paths,
+  whether the batch review keeps a group and which task reports its reopenings: a booked lens,
+  or a task among several, keeps one and reports them; with no task booked, only pending
+  reopenings keep one, reported in the lone booked task. It's left out of its lens's briefing, and a reopened finding raises nothing for its
   lens, so a lens the batch review queues only through `raised-finding` (see
   [Guards](../triggers/guards.md)) for findings all reopened this way isn't queued; the Bugs and
   Tests lenses, which review every batch, still are. The finding stays shown `reopened` on the

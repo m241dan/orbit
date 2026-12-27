@@ -14,12 +14,15 @@ from orbit.agent.domain.reviews import (
     OwnFinding,
     ProofState,
     ReviewGroup,
+    ReviewJob,
 )
 from orbit.agent.domain.tool_arguments import read_text, read_words
 from orbit.agent.domain.verification import StepOutcome
 from orbit.wording import CUT_MARK, TAIL_CUT_MARK, keep_head, keep_tail, noun, shorten_commit
 
 FindingVerdict = Literal["resolved", "unresolved"]
+BookedRole = Literal["lens", "other"]
+PendingReopenings = Literal["pending", "none"]
 
 MAX_NOTE_CHARACTERS = 2000
 MAX_FAILED_OUTPUT_CHARACTERS = 1500
@@ -83,6 +86,21 @@ class Reopening:
 
     finding: Finding
     note: str
+
+
+@dataclass(frozen=True)
+class BookedTask:
+    task_id: str
+    role: BookedRole
+
+
+@dataclass(frozen=True)
+class GroupChoice:
+    """The ``group`` a batch review keeps, none when it keeps none, and the ``reporter`` task its
+    reopenings are reported in, none when no task reports them."""
+
+    group: ReviewGroup | None
+    reporter: str | None
 
 
 @dataclass(frozen=True)
@@ -303,6 +321,36 @@ def add_reopenings(
         reopenings,
         group,
     )
+
+
+def choose_review_group(
+    group: ReviewGroup | None,
+    job: ReviewJob,
+    members: Sequence[str],
+    booked: BookedTask | None,
+    reopenings: PendingReopenings,
+) -> GroupChoice:
+    """The group batch review ``job`` keeps, ``group`` when it has one, as ``booked`` is booked
+    among ``members``, and who reports its reopenings. With no task booked, when ``booked`` is
+    none, it keeps one only for pending ``reopenings``, reported in its lone member, or in
+    none."""
+    if booked is None:
+        return _choose_for_leftovers(group, job, members, reopenings)
+    keeps = group is not None or booked.role == "lens" or len(members) > 1
+    return (
+        GroupChoice(group or ReviewGroup(job), booked.task_id) if keeps else GroupChoice(None, None)
+    )
+
+
+def _choose_for_leftovers(
+    group: ReviewGroup | None,
+    job: ReviewJob,
+    members: Sequence[str],
+    reopenings: PendingReopenings,
+) -> GroupChoice:
+    if reopenings == "none":
+        return GroupChoice(None, None)
+    return GroupChoice(group or ReviewGroup(job), next(iter(members), None))
 
 
 def word_own_findings(

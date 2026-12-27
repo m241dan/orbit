@@ -12,6 +12,9 @@ from orbit.agent.domain.finding_verdicts import (
     NOT_MARKED_LANDED,
     OWN_FINDINGS_HEADING,
     RETIRED_PROOF,
+    BookedTask,
+    GroupChoice,
+    PendingReopenings,
     ProofFailedAt,
     ProofNotRunAt,
     ProofPassedAt,
@@ -19,6 +22,7 @@ from orbit.agent.domain.finding_verdicts import (
     Reopening,
     Verdict,
     add_reopenings,
+    choose_review_group,
     give_verdict,
     judge_landed_run,
     judge_landed_runs,
@@ -496,3 +500,44 @@ def test_own_findings_show_how_a_landed_proof_came_out_after_the_batch(
     other = ProofPassedAt(replace(LANDED, finding="F3"), "c")
     briefing = word_own_findings((FIXED,), (StoredProof(1, LANDED),), (), (other, recheck))
     assert briefing.endswith(f"Last run: passed as its fix landed.\n{line}")
+
+
+LENS_7 = BookedTask("7", "lens")
+OTHER_7 = BookedTask("7", "other")
+
+
+@pytest.mark.parametrize(
+    ("group", "members", "booked", "reopenings", "choice"),
+    [
+        (None, ("7",), LENS_7, "none", GroupChoice(ReviewGroup(BATCH_JOB), "7")),
+        (None, ("7",), OTHER_7, "none", GroupChoice(None, None)),
+        (None, ("7",), OTHER_7, "pending", GroupChoice(None, None)),
+        (None, ("6", "7"), OTHER_7, "none", GroupChoice(ReviewGroup(BATCH_JOB), "7")),
+        (None, ("7",), None, "pending", GroupChoice(ReviewGroup(BATCH_JOB), "7")),
+        (None, (), None, "pending", GroupChoice(ReviewGroup(BATCH_JOB), None)),
+        (None, ("7",), None, "none", GroupChoice(None, None)),
+        (JUDGING, ("7",), OTHER_7, "none", GroupChoice(JUDGING, "7")),
+        (JUDGING, ("7",), None, "pending", GroupChoice(JUDGING, "7")),
+        (JUDGING, ("7",), None, "none", GroupChoice(None, None)),
+    ],
+    ids=[
+        "a lens task keeps a group it reports in",
+        "a lone task of another role keeps none",
+        "a lone task of another role leaves its reopenings over",
+        "a task among several members keeps a group",
+        "leftover reopenings open a group reported in the lone member",
+        "leftover reopenings with no members open a group reported in no task",
+        "no booked task and no reopenings keep none",
+        "a booked task reuses the existing group",
+        "leftover reopenings reuse the existing group",
+        "no booked task and no reopenings leave the existing group alone",
+    ],
+)
+def test_a_batch_review_keeps_a_group_and_a_reporter_by_its_booking(
+    group: ReviewGroup | None,
+    members: tuple[str, ...],
+    booked: BookedTask | None,
+    reopenings: PendingReopenings,
+    choice: GroupChoice,
+) -> None:
+    assert choose_review_group(group, BATCH_JOB, members, booked, reopenings) == choice

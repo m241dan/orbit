@@ -2,6 +2,9 @@
 
 ## 2026-12-27
 
+- Whether a batch review keeps a group, and which task reports its `Reopened:` findings, is now
+  one Domain rule, `choose_review_group`, that booking a task and opening the group for leftover
+  reopenings both ask ([Finding proofs](reviews/proofs.md#after-the-batch-lands)).
 - A halt or close cutting a batch's proof recheck short on a landing that also fires a super or
   named review now books that whole review as well as the batch's, before the cancel goes on,
   rather than saving it as fired and never booking it
