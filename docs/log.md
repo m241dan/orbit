@@ -2,6 +2,9 @@
 
 ## 2026-12-27
 
+- The role concepts catch up with the lessons-writer and the prover: the lessons-writer is listed
+  with the roles at `shell` and as the one built-in role without web, and both are among the
+  agents told the concept-finding recipe, their instructions in that concept's `covers`.
 - The last positional tuples on the verifier's and work lane's spec path are named values:
   `Verifier`'s spec refusal takes a `TreePair` (in `trees`) and its fix as a record, its spec
   changes come back as a record of the trees and changed paths, `_find_fails_before` is

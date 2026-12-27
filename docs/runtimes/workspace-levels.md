@@ -38,8 +38,8 @@ which runs inside the model's call, is unchanged (see
 Older frontends and saved sessions speak of **tool access** instead, which orbit maps both ways: `off` is `none`
 without web, `restricted` is `read` with web and `full` is `shell` with web; `write` reads as
 `full` to them. A role sets its level and web access in its `[roles.<name>.tools]` table (see
-[What a role's agents may use](role-tools.md)); every shipped role has web, and
-`read` or `shell`. On Kiro, the levels name Kiro's own built-ins (see
+[What a role's agents may use](role-tools.md)); every shipped role but the
+`lessons-writer` has web, and every one has `read` or `shell`. On Kiro, the levels name Kiro's own built-ins (see
 [Kiro's agent configs](kiro-agent-configs.md)).
 
 ## Picking them for a session

@@ -35,10 +35,11 @@ What a role's agents may use is its `[roles.<name>.tools]` table:
 - `workspace`: what its agents may do in their workspace, its **workspace level**: `none`, `read`
   (the default), `write` or `shell` (see the levels under
   [Workspace levels and web access](workspace-levels.md)). The `coder`, the
-  `experimenter`, the `prover`, the `overview-writer` and the `habitat-builder` have `shell`,
-  every other built-in role `read`.
+  `experimenter`, the `prover`, the `lessons-writer`, the `overview-writer` and the
+  `habitat-builder` have `shell`, every other built-in role `read`.
 - `web`: whether its agents may search and fetch the web, `true` by default, as it is for every
-  built-in role. They fetch pages with orbit's `fetch_page` alone.
+  built-in role but the `lessons-writer`, which has none. They fetch pages with orbit's
+  `fetch_page` alone.
 - `mcp`: the external MCP servers its agents may use, none by default, each declared in an
   `[mcp.<name>]` table (see [MCP servers](mcp-servers.md)): a server's name for all its tools, or
   `{ server = "github", tools = ["get_issue", "list_issues"] }` for the tools it lists.
