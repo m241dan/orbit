@@ -47,6 +47,7 @@ from orbit.agent.application.spec_change import (
     CarriedSpec,
     judge_spec_change,
     read_base_spec_copy,
+    read_marker_texts,
 )
 from orbit.agent.application.task_trace import TaskTracing
 from orbit.agent.application.tasks import Changed, Tasks
@@ -102,6 +103,7 @@ from orbit.agent.domain.proofs import (
     choose_run_start,
     classify_prerun,
     find_earliest_commit,
+    find_marker_path,
     word_landed_since,
     word_landed_unlisted,
 )
@@ -110,7 +112,7 @@ from orbit.agent.domain.sessions import SavedParked, SavedWaiting
 from orbit.agent.domain.spec_folder import (
     AddedSpecCommands,
     find_added_commands,
-    find_marker_paths,
+    find_marker_folders,
     word_added_commands,
     word_session_proofs_unread,
     word_spec_unwritten,
@@ -825,22 +827,21 @@ class WorkLane:
     async def _note_spec_commands_added(self, tree: CoderTree, moved: BaseMove | None) -> None:
         if moved is None:
             return
-        markers = find_marker_paths(self._desk.agents.spec_folder)
-        changed = [path for path in markers if path in moved.changed]
-        added = await self._read_added_commands(tree, moved, changed) if changed else None
+        folders = find_marker_folders(moved.changed, self._desk.agents.spec_folder)
+        added = await self._read_added_commands(tree, moved, folders) if folders else None
         if added is not None:
             await self._publish(Notice(message=word_added_commands(added)))
 
     async def _read_added_commands(
-        self, tree: CoderTree, moved: BaseMove, changed: Sequence[str]
+        self, tree: CoderTree, moved: BaseMove, folders: Sequence[str]
     ) -> AddedSpecCommands | None:
         try:
-            before = await tree.read_blobs(moved.before, changed)
-            after = await tree.read_blobs(moved.after, changed)
+            before = await read_marker_texts(tree, folders, moved.before)
+            after = await read_marker_texts(tree, folders, moved.after)
         except TreeFailed as exc:
             current_span().error(str(exc), exc)
             return None
-        return find_added_commands(changed, before, after)
+        return find_added_commands([find_marker_path(folder) for folder in folders], before, after)
 
     async def _take_checks(self, checks: ConfiguredChecks, tree: CoderTree, span: Span) -> None:
         in_use = self._desk.agents.checks

@@ -7,15 +7,18 @@ from orbit.agent.domain.checks import CONFIG_PATH
 from orbit.agent.domain.proofs import (
     ProofsUnread,
     StoredProof,
+    find_marker_path,
     find_spec_folder,
     list_spec_candidates,
 )
 from orbit.agent.domain.spec_folder import (
+    BaseMarker,
     SpecChange,
     SpecExclusion,
     TrackedFile,
     build_spec_folder_copy,
     choose_spec_exclusion,
+    find_marker_folders,
     find_spec_changes,
     find_tracked_marker,
     refuse_spec_change,
@@ -35,6 +38,30 @@ async def read_spec_folder(tree: TreeFiles, configured: str | None, commit: str)
     :class:`TreeFailed` when git can't list it."""
     listed = tuple(await tree.list_tracked_under(commit, list_spec_candidates(configured)))
     return SpecFolderAt(find_spec_folder(listed, configured), listed)
+
+
+async def read_folder_marker(tree: TreeFiles, folder: str, commit: str) -> BaseMarker:
+    """The marker of the spec ``folder`` at ``commit``, with its text only when git holds it as a
+    file whose bytes are UTF-8, as Orbit's copy reads it. Raises :class:`TreeFailed` when git
+    can't read it."""
+    marker = find_marker_path(folder)
+    tracked = await tree.read_tracked(commit, [marker])
+    return BaseMarker(marker, find_tracked_marker(folder, tracked))
+
+
+async def read_commit_marker(tree: TreeFiles, configured: str | None, commit: str) -> BaseMarker:
+    """The marker, as :func:`read_folder_marker` reads it, of the spec folder ``configured`` or
+    else the default git holds at ``commit``. Raises :class:`TreeFailed` when git can't list or
+    read it."""
+    at = await read_spec_folder(tree, configured, commit)
+    return await read_folder_marker(tree, at.folder, commit)
+
+
+async def read_marker_texts(tree: TreeFiles, folders: Sequence[str], commit: str) -> dict[str, str]:
+    """The text of the marker of each of ``folders`` that :func:`read_folder_marker` reads at
+    ``commit``, by its path. Raises :class:`TreeFailed` when git can't read them."""
+    markers = [await read_folder_marker(tree, folder, commit) for folder in folders]
+    return {marker.path: marker.text for marker in markers if marker.text is not None}
 
 
 type CarriedSpec = tuple[Sequence[StoredProof], Sequence[StoredProof], Mapping[str, str | None]]
@@ -85,8 +112,9 @@ async def read_spec_change(
 ) -> SpecChange:
     """The :class:`SpecChange` of work that ``changed`` those paths, with the spec folder
     ``configured``: the folder's candidates listed at the ``listed_at`` tree, and the changed paths
-    under them and the config read at the base and the work ``compared``, each only when changed.
-    Raises :class:`TreeFailed` when git can't list or read them."""
+    under them and the config read at the base and the work ``compared``, each only when changed,
+    a marker at the base as :func:`read_folder_marker` reads it. Raises :class:`TreeFailed` when
+    git can't list or read them."""
     base, work = compared
     under = find_spec_changes(changed, configured)
     configs = await _read_configs(tree, compared) if CONFIG_PATH in changed else (None, None)
@@ -95,8 +123,7 @@ async def read_spec_change(
         return SpecChange(files)
     folder = await read_spec_folder(tree, configured, listed_at)
     texts = await _read_work(tree, work, under)
-    at_base = await tree.read_blobs(base, under)
-    return SpecChange(files, folder.listed, texts, at_base)
+    return SpecChange(files, folder.listed, texts, await _read_base(tree, configured, base, under))
 
 
 ReadSession = Callable[[], Awaitable[Sequence[StoredProof] | ProofsUnread]]
@@ -117,6 +144,15 @@ async def judge_spec_change(
     if isinstance(session, ProofsUnread):
         return session.reason
     return refuse_spec_change(change, configured, proofs, session, agreed)
+
+
+async def _read_base(
+    tree: TreeFiles, configured: str | None, base: str, under: Sequence[str]
+) -> dict[str, str]:
+    folders = find_marker_folders(under, configured)
+    markers = {find_marker_path(folder) for folder in folders}
+    others = await tree.read_blobs(base, [path for path in under if path not in markers])
+    return {**others, **await read_marker_texts(tree, folders, base)}
 
 
 async def _read_configs(

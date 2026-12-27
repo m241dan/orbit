@@ -140,6 +140,11 @@ class TreeFiles(Protocol):
         out."""
         ...
 
+    async def read_tracked(self, commit: str, paths: Collection[str]) -> list[TrackedFile]:
+        """Each of ``paths``, taken literally, that ``commit`` tracks, as bytes with its kind; a
+        path it hasn't, or holds as a submodule, is left out."""
+        ...
+
     async def list_tracked_under(self, commit: str, folders: Collection[str]) -> list[str]:
         """The paths of everything git tracks under ``folders``, each a folder at the top of the
         tree taken literally, at ``commit``."""
@@ -944,6 +949,12 @@ class CoderTree(Protocol):
         """The text of each of ``paths``, taken literally, that ``commit`` tracks as a file, its
         ends stripped, read in one go; a path it hasn't, or holds as anything else, such as a
         submodule, is left out. Raises :class:`TreeFailed` when git can't list or read them."""
+        ...
+
+    async def read_tracked(self, commit: str, paths: Collection[str]) -> list[TrackedFile]:
+        """Each of ``paths``, taken literally, that ``commit`` tracks, as bytes with its kind,
+        read in one go; a path it hasn't, or holds as a submodule, is left out. Raises
+        :class:`TreeFailed` when git can't list or read them."""
         ...
 
     async def list_tracked_under(self, commit: str, folders: Collection[str]) -> list[str]:

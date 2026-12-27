@@ -28,7 +28,7 @@ from orbit.agent.domain.pair_integration import (
     word_parked_work_kept,
 )
 from orbit.agent.domain.proofs import SPEC_FOLDER, SPEC_MARKER
-from orbit.agent.domain.spec_folder import SPEC_FOLDER_STEP, word_spec_refusal
+from orbit.agent.domain.spec_folder import SPEC_FOLDER_STEP, TrackedFile, word_spec_refusal
 from orbit.agent.domain.trees import Tree
 from orbit.agent.domain.verification import FixTarget, Killed
 from orbit.protocol import (
@@ -114,6 +114,10 @@ class SpecHistory:
 
     async def read_blobs(self, commit: str, paths: Collection[str]) -> dict[str, str]:
         return await self.read_files(commit, sorted(await self.find_tracked(commit, paths)))
+
+    async def read_tracked(self, commit: str, paths: Collection[str]) -> list[TrackedFile]:
+        texts = await self.read_blobs(commit, paths)
+        return [TrackedFile(path, "file", text.encode()) for path, text in texts.items()]
 
     async def list_tracked_under(self, commit: str, folders: Collection[str]) -> list[str]:
         files = self.history.contents(commit)

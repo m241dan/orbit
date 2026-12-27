@@ -21,6 +21,7 @@ from orbit.agent.domain.spec_folder import (
     build_spec_folder_copy,
     find_added_commands,
     find_cached_commands,
+    find_marker_folders,
     find_marker_paths,
     find_spec_commands,
     find_tracked_marker,
@@ -371,6 +372,21 @@ def test_a_command_changed_in_the_marker_counts_as_added() -> None:
 def test_the_marker_paths_follow_the_configured_folder() -> None:
     assert find_marker_paths(None) == ("spec/orbit.toml", "orbit-spec/orbit.toml")
     assert find_marker_paths("checks") == ("checks/orbit.toml",)
+
+
+@pytest.mark.parametrize(
+    ("paths", "configured", "folders"),
+    [
+        (["orbit-spec/orbit.toml", "spec/orbit.toml"], None, ("spec", "orbit-spec")),
+        (["spec/orbit.toml", "checks/orbit.toml"], "checks", ("checks",)),
+        (["spec/lint/ruff.toml", "src/orbit.toml"], None, ()),
+    ],
+    ids=["both defaults, in the candidates' order", "only the configured", "no marker"],
+)
+def test_the_marker_folders_are_the_candidates_whose_marker_is_among_the_paths(
+    paths: list[str], configured: str | None, folders: tuple[str, ...]
+) -> None:
+    assert find_marker_folders(paths, configured) == folders
 
 
 def test_the_created_notice_names_the_folder_and_each_command() -> None:

@@ -1275,7 +1275,8 @@ class FakeTree:
     ``failures`` maps a method's name to what its next call raises. For a commit they don't name,
     ``changed`` gives ``changes`` and ``tracked`` the base's files. Each rebase moves the base to
     the next of :attr:`rebased_bases`, while there are any. Its work sits on ``caught_up``, once
-    set, else on the base. A tracked path in ``unreadable`` isn't a file, as a submodule isn't.
+    set, else on the base. A tracked path in ``unreadable`` isn't a file, as a submodule isn't;
+    one in ``raw`` is git's bytes of its kind, such as a symlink's target, in place of ``files``.
     The files the coder has written in its worktree, ``worktree``, are in each commit
     :meth:`save_work` makes, kept by ref in :attr:`work_refs` until :meth:`drop_work` drops
     it."""
@@ -1322,6 +1323,7 @@ class FakeTree:
         self.asked_under: list[tuple[str, frozenset[str]]] = []
         self.files: dict[tuple[str, str], str] = {}
         self.unreadable: frozenset[str] = frozenset()
+        self.raw: dict[tuple[str, str], TrackedFile] = {}
         self.asked_read: list[tuple[str, tuple[str, ...]]] = []
         self.landed: list[tuple[str, str]] = []
         self.set_asides: list[tuple[str, str]] = []
@@ -1446,7 +1448,22 @@ class FakeTree:
 
     async def read_blobs(self, commit: str, paths: Collection[str]) -> dict[str, str]:
         found = sorted(await self.find_tracked(commit, paths) - self.unreadable)
-        return await self.read_files(commit, found) if found else {}
+        texts = [path for path in found if (commit, path) not in self.raw]
+        read = await self.read_files(commit, texts) if texts else {}
+        return read | self._decode_raw(commit, found)
+
+    def _decode_raw(self, commit: str, paths: Sequence[str]) -> dict[str, str]:
+        held = (self.raw[commit, path] for path in paths if (commit, path) in self.raw)
+        return {file.path: file.data.decode(errors="replace").strip() for file in held}
+
+    async def read_tracked(self, commit: str, paths: Collection[str]) -> list[TrackedFile]:
+        found = await self.find_tracked(commit, paths)
+        texts = await self.read_blobs(
+            commit, [path for path in found if (commit, path) not in self.raw]
+        )
+        held = [self.raw[commit, path] for path in found if (commit, path) in self.raw]
+        read = [TrackedFile(path, "file", text.encode()) for path, text in texts.items()]
+        return sorted([*held, *read], key=lambda file: file.path)
 
     async def list_tracked_under(self, commit: str, folders: Collection[str]) -> list[str]:
         self.asked_under.append((commit, frozenset(folders)))
@@ -1456,8 +1473,12 @@ class FakeTree:
 
     async def read_tracked_under(self, commit: str, folder: str) -> list[TrackedFile]:
         listed = await self.list_tracked_under(commit, (folder,))
-        whole = self._read(commit, listed, "read_tracked_under")
-        return [TrackedFile(path, "file", text.encode()) for path, text in whole.items()]
+        texts = [path for path in listed if (commit, path) not in self.raw]
+        whole = self._read(commit, texts, "read_tracked_under")
+        return [
+            self.raw.get((commit, path)) or TrackedFile(path, "file", whole[path].encode())
+            for path in listed
+        ]
 
     def _read(self, commit: str, paths: Sequence[str], method: str) -> dict[str, str]:
         self.asked_read.append((commit, tuple(paths)))

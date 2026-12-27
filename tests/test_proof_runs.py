@@ -23,6 +23,7 @@ from orbit.agent.domain.proving import (
     ProofRefused,
     word_proof_size,
 )
+from orbit.agent.domain.spec_folder import TrackedFile
 from orbit.agent.domain.verification import (
     StepFailed,
     StepKilled,
@@ -90,7 +91,8 @@ def images_making(checkouts: FakeCheckouts, runtime: LocalRuntime | None = None)
 
 class Proving:
     """Proof runs of a workspace ``ws`` whose prover's copy at :data:`COPY` changed the files
-    :attr:`copy` holds, at a reviewed commit tracking :data:`COMMIT`'s ``src/app.py``."""
+    :attr:`copy` holds, at a reviewed commit tracking :data:`COMMIT`'s ``src/app.py`` and the
+    marker :data:`MARKED`."""
 
     def __init__(
         self, steps: ScriptedSteps, images: StepImages | None = None, spec_folder: str | None = None
@@ -98,9 +100,8 @@ class Proving:
         self.steps = steps
         self.checkouts = FakeCheckouts()
         self.tree = FakeTree()
-        self.tree.tracked[COMMIT] = ["src/app.py"]
-        self.tree.tracked[FakeTree.base] = [MARKER]
-        self.tree.files[(FakeTree.base, MARKER)] = MARKED
+        self.tree.tracked[COMMIT] = ["src/app.py", MARKER]
+        self.tree.files[(COMMIT, MARKER)] = MARKED
         self.store = FakeStore(workspace_id="ws")
         self.slots = CheckSlots(1)
         self.events: list[Event] = []
@@ -396,7 +397,7 @@ async def test_files_past_the_cap_are_refused_with_their_size_and_run_nothing() 
 
 def unmarked(steps: ScriptedSteps) -> Proving:
     proving = Proving(steps)
-    proving.tree.tracked[FakeTree.base] = []
+    proving.tree.tracked[COMMIT] = ["src/app.py"]
     return proving
 
 
@@ -423,10 +424,31 @@ async def test_a_folder_command_the_bases_marker_already_has_is_refused_running_
     assert proving.checkouts.made == []
 
 
-async def test_the_marker_is_read_at_the_base_not_the_reviewed_commit() -> None:
+async def test_the_marker_is_read_at_the_reviewed_commit_not_the_base() -> None:
+    proving = unmarked(ScriptedSteps())
+    proving.tree.tracked[FakeTree.base] = [MARKER]
+    proving.tree.files[(FakeTree.base, MARKER)] = MARKED
+    assert isinstance(await proving.confirm(FOLDER_TEST), ConfirmedProof)
+    assert (FakeTree.base, (MARKER,)) not in proving.tree.asked_read
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        TrackedFile(MARKER, "symlink", MARKED.encode()),
+        TrackedFile(MARKER, "file", b"# \xff\n" + MARKED.encode()),
+    ],
+    ids=["a symlink", "non-UTF-8 bytes"],
+)
+async def test_a_marker_git_holds_as_other_than_a_utf8_file_is_no_marker(
+    raw: TrackedFile,
+) -> None:
     proving = Proving(ScriptedSteps())
-    await proving.confirm()
-    assert (FakeTree.base, ("spec/orbit.toml",)) in proving.tree.asked_read
+    proving.tree.raw[COMMIT, MARKER] = raw
+    refusal = await proving.confirm()
+    assert isinstance(refusal, ProofRefused)
+    assert refusal.reason.startswith("No command runs spec/bug-regression/ yet, so give")
+    assert isinstance(await proving.confirm(FOLDER_TEST), ConfirmedProof)
 
 
 async def test_a_folder_command_another_confirmed_proof_gave_is_known() -> None:

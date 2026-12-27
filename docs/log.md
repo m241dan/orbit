@@ -2,6 +2,11 @@
 
 ## 2026-12-27
 
+- Every reader of a commit's spec marker, the spec steps, a proof's folder-command check, the
+  landing's added-command notice and the landing's allowed copy, now reads it as Orbit's copy does,
+  through `read_folder_marker`: a symlink or bytes that aren't UTF-8 are no marker to all of them,
+  and a proof's check reads the marker at the reviewed commit, not the base
+  ([Finding proofs](reviews/proofs.md#orbits-copy)).
 - Plan [Proven findings](plans/00106-feature-proven-findings.md) is done: provers prove provable lenses' findings before the merge pass, only proven findings block, fixes carry their proofs into a read-only spec folder with appeals, and the raising lens gives each fix a verdict.
 - The web app's Reviews tab words a finding's `verified` and `reopened` outcomes, with their reasons, and the lens strip counts a verified blocking finding as settled and a reopened one as still blocking
   ([Task list](web/task-list.md)).

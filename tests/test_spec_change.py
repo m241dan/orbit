@@ -4,11 +4,18 @@ from datetime import UTC, datetime
 import pytest
 
 from orbit.agent.application.ports import TreeFailed
-from orbit.agent.application.spec_change import SpecFolderAt, judge_spec_change, read_spec_folder
+from orbit.agent.application.spec_change import (
+    SpecFolderAt,
+    judge_spec_change,
+    read_base_spec_copy,
+    read_spec_change,
+    read_spec_folder,
+)
 from orbit.agent.domain.changed_files import ChangedFiles
 from orbit.agent.domain.proofs import Proof, ProofsUnread, StoredProof
 from orbit.agent.domain.spec_folder import (
     SpecChange,
+    TrackedFile,
     build_spec_copy,
     refuse_spec_change,
     word_spec_refusal,
@@ -128,3 +135,26 @@ async def test_the_spec_folder_isnt_found_when_git_cant_list() -> None:
 
     with pytest.raises(TreeFailed, match="git ls-tree failed"):
         await read_spec_folder(tree, None, "c1")
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        TrackedFile(MARKER, "symlink", b"../orbit.toml"),
+        TrackedFile(MARKER, "file", b"\xff\xfe[bug-regression]"),
+    ],
+    ids=["a symlink", "non-UTF-8 bytes"],
+)
+async def test_work_holding_orbits_copy_over_a_base_marker_not_a_utf8_file_is_allowed(
+    raw: TrackedFile,
+) -> None:
+    tree = tree_tracking(MARKER)
+    tree.raw["c1", MARKER] = raw
+    proofs = (stored({TEST_FILE: "a\n"}, 2),)
+    session = (stored({}, 1, ("make", "spec")),)
+    copy = await read_base_spec_copy(tree, None, "c1", (proofs, session, {}))
+
+    change = await read_spec_change(tree, None, "c1", ("c1", copy.files), sorted(copy.files))
+
+    assert MARKER in copy.files
+    assert refuse_spec_change(change, None, proofs, session, {}) is None

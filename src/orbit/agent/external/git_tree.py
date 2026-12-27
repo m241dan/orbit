@@ -563,15 +563,26 @@ class GitCoderTree:
         ]
 
     async def read_blobs(self, commit: str, paths: Collection[str]) -> dict[str, str]:
+        blobs = await self._list_asked_blobs(commit, paths)
+        printed = await self._read_blob_batch(blobs)
+        return {blob.path: _read_blob(printed, f"{commit}:{blob.path}").strip() for blob in blobs}
+
+    async def read_tracked(self, commit: str, paths: Collection[str]) -> list[TrackedFile]:
+        blobs = await self._list_asked_blobs(commit, paths)
+        printed = await self._read_blob_batch(blobs)
+        return [
+            TrackedFile(blob.path, blob.kind, _read_blob_bytes(printed, f"{commit}:{blob.path}"))
+            for blob in blobs
+        ]
+
+    async def _list_asked_blobs(self, commit: str, paths: Collection[str]) -> list[_TreeEntry]:
         asked = sorted({path for path in paths if _is_git_path(path)})
         starts = range(0, len(asked), _PATHS_PER_LISTING)
-        blobs = [
+        return [
             blob
             for at in starts
             for blob in await self._list_blobs(commit, asked[at : at + _PATHS_PER_LISTING])
         ]
-        printed = await self._read_blob_batch(blobs)
-        return {blob.path: _read_blob(printed, f"{commit}:{blob.path}").strip() for blob in blobs}
 
     async def _list_blobs(self, commit: str, paths: Sequence[str]) -> list[_TreeEntry]:
         listed = await read_git(

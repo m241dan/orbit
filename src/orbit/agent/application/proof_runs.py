@@ -16,14 +16,13 @@ from orbit.agent.application.ports import (
     SpecCopyFailed,
     StepRunner,
 )
-from orbit.agent.application.spec_change import read_spec_folder
+from orbit.agent.application.spec_change import read_folder_marker, read_spec_folder
 from orbit.agent.application.verifier import convert_to_failure, first_failure, retry_kills
 from orbit.agent.domain.checks import setup_step
 from orbit.agent.domain.containers import MountMode
 from orbit.agent.domain.proofs import (
     HiddenVariant,
     Proof,
-    find_marker_path,
     name_proof_step,
     word_proofs_unread,
 )
@@ -168,7 +167,7 @@ class ProofRuns:
         tracked = await site.tree.tracked_files(commit)
         misplaced = check_proof_paths(
             attachment, spec_folder, tracked
-        ) or await self._check_against_others(attachment, spec_folder)
+        ) or await self._check_against_others(attachment, spec_folder, commit)
         if misplaced is not None:
             return ProofRefused(misplaced)
         copy = await self.read_copy(copy_root, commit, list_attached_files(attachment))
@@ -208,16 +207,15 @@ class ProofRuns:
         return _refuse_unstarted(await self._run_chosen(name, commit, {}, steps, holding))
 
     async def _check_against_others(
-        self, attachment: ProofAttachment, spec_folder: str
+        self, attachment: ProofAttachment, spec_folder: str, commit: str
     ) -> str | None:
         site = self._site
         try:
             proofs = await site.session_proofs()
         except ReadFailed as error:
             return word_proofs_unread(str(error))
-        marker = find_marker_path(spec_folder)
-        base = await site.tree.read_blobs(await site.tree.base_commit(), [marker])
-        known = find_spec_commands(base.get(marker), proofs)
+        marker = await read_folder_marker(site.tree, spec_folder, commit)
+        known = find_spec_commands(marker.text, proofs)
         return check_proof_reuse(list_attached_files(attachment), proofs) or check_folder_command(
             attachment, spec_folder, known
         )

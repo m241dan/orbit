@@ -654,6 +654,13 @@ def find_marker_paths(configured: str | None) -> tuple[str, ...]:
     return tuple(find_marker_path(folder) for folder in list_spec_candidates(configured))
 
 
+def find_marker_folders(paths: Collection[str], configured: str | None) -> tuple[str, ...]:
+    """The folders the spec folder ``configured`` may be whose marker is among ``paths``."""
+    return tuple(
+        folder for folder in list_spec_candidates(configured) if find_marker_path(folder) in paths
+    )
+
+
 type MarkerGrowth = Literal["created", "added"]
 
 

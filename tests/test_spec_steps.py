@@ -11,6 +11,7 @@ from orbit.agent.domain.spec_folder import (
     SPEC_LINT,
     SPEC_TESTS,
     SpecCommands,
+    TrackedFile,
     list_spec_steps,
     list_task_spec_steps,
     read_base_marker,
@@ -155,6 +156,26 @@ async def test_without_a_tree_there_are_no_spec_steps() -> None:
     spec_steps = SpecSteps(None, None, Published())
 
     assert await spec_steps.list_steps((stored("test", PYTEST),), ()) == ()
+
+
+UNREADABLE_MARKERS = [
+    TrackedFile(MARKER, "symlink", b"../orbit.toml"),
+    TrackedFile(MARKER, "file", b"\xff\xfe[lint"),
+]
+UNREADABLE_IDS = ["a symlink", "non-UTF-8 bytes"]
+
+
+@pytest.mark.parametrize("raw", UNREADABLE_MARKERS, ids=UNREADABLE_IDS)
+async def test_a_marker_git_holds_as_other_than_a_utf8_file_is_no_marker_and_no_notice(
+    raw: TrackedFile,
+) -> None:
+    tree = marked_tree(MALFORMED)
+    tree.raw["base", MARKER] = raw
+    published = Published()
+    spec_steps = SpecSteps(tree, None, published)
+
+    assert await spec_steps.list_steps((stored("test", PYTEST),), ()) == (TESTS_STEP,)
+    assert published.events == []
 
 
 async def test_the_marker_is_read_once_per_base() -> None:

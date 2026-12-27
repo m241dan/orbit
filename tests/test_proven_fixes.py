@@ -463,12 +463,16 @@ async def test_a_proof_carrying_task_of_an_unverified_role_starts_its_coder_firs
     fix = Fix(PROOF)
     fix.roles = {**ROLES, CODER: unverified}
 
-    session, _ = await run_fix(fix)
+    session, _ = await run_fix(fix, lambda _, __: PROOF_STEP in ran_steps(fix))
 
     assert board_of(session).get("5").reason != ALREADY_FIXED
     [(_, first), *_] = fix.runtime.started
     assert first.labels.get(ROLE_LABEL) == CODER
-    assert PROOF_STEP not in [run.name for run in fix.steps.runs]
+    assert ran_steps(fix).count(PROOF_STEP) == 1
+
+
+def ran_steps(fix: Fix) -> list[str]:
+    return [run.name for run in fix.steps.runs]
 
 
 async def test_a_fix_stopped_while_its_proofs_run_first_ends_stopped_with_no_agent() -> None:

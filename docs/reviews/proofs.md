@@ -156,7 +156,7 @@ saying the folder is Orbit's. `read_spec_commands` (in `orbit.agent.domain.spec_
 into `SpecCommands`, or says why it can't: TOML that doesn't parse, or a table holding anything but
 `command`, a non-empty list of strings; `write_spec_marker` writes one. Each subfolder's command
 is given once, by the prover of the first proof of its kind: `attach_proof`'s `folder_command`
-is required while neither the base's marker nor a confirmed or landed proof of the session gives a
+is required while neither the reviewed commit's marker nor a confirmed or landed proof of the session gives a
 command for the proof's subfolder (`find_spec_commands`), and refused while one does (see
 [Provers](provers.md#attaching-a-proof)). Orbit runs them itself in every task's verification
 (below, [Spec lint and Spec tests](#spec-lint-and-spec-tests)), and the project's CI runs them
@@ -178,7 +178,14 @@ base has none (`build_spec_copy`, `find_base_files`); a base marker that doesn't
 it is. A run's copy and the copy the landing writes are both built by `read_base_spec_copy`
 (in `orbit.agent.application.spec_change`), which reads the base's files of the folder when it
 tracks any and takes the marker among them only when git holds it as a file whose bytes are UTF-8
-(`find_tracked_marker`), so both carry the same marker text. Last come the changes the task's appeals agreed, a test removed on appeal left out and one changed on appeal holding its new text (see
+(`find_tracked_marker`), so both carry the same marker text. Every other reader of a commit's
+marker takes it by that same rule, through `read_folder_marker` (or `read_commit_marker`, which
+first lists the spec folder at the commit) beside it, reading only the marker's bytes and kind
+(`TreeFiles.read_tracked`): the spec steps, a proof's folder-command check, the landing's notice
+of added commands and `read_spec_change`'s base text of the marker, which the allowed copy of
+`refuse_spec_change` is built from. So a marker git holds as a symlink, or whose bytes aren't
+UTF-8, is no marker to all of them alike: the copy gets Orbit's fresh marker, the spec steps
+publish no notice of it, and the landing allows that fresh marker. Last come the changes the task's appeals agreed, a test removed on appeal left out and one changed on appeal holding its new text (see
 [Appeals](appeals.md#agreed-changes)). The session's proofs are read through the desk's `session_proofs` only for a task carrying
 proofs; when they can't be read, the copy's marker has the carried proofs' commands alone, and the
 run's span records `word_spec_copy_proofs_unread`. Its
@@ -398,7 +405,8 @@ test step is unchanged.
 The `Verifier` asks `SpecSteps` (in `orbit.agent.application.spec_steps`) for a task's spec steps
 as each verification and pass starts, and as `get_task` and `run_check` list the steps.
 `SpecSteps` reads the base's marker, through the coder tree, from the spec folder as
-`find_spec_folder` names it with the `[spec]` setting, once per base commit: it keeps the read
+`find_spec_folder` names it with the `[spec]` setting, as Orbit's copy reads it
+(`read_commit_marker`, so a symlink or bytes that aren't UTF-8 are no marker), once per base commit: it keeps the read
 with the commit, and an ask whose base differs, whether a landing or a commit outside Orbit moved
 it, reads it again (see [Checks reloaded on landing](../verification/reloading-checks.md)); two
 asks at once read it once. A marker that doesn't read gives no spec steps, even for a task
@@ -483,8 +491,8 @@ as a deleted config is, rather than failing the landing. Then
 `refuse_spec_change` (in `orbit.agent.domain.spec_folder`) judges the folder as the claim does,
 guarded by `choose_guarded_folder` from that listing and the proofs carried by every task the
 landing brings in, each changed path holding the start's text or Orbit's copy's
-(`find_spec_refusal`, with Orbit's copy as `build_spec_copy` builds it from the start's marker
-and the session's proofs, as the landing writes it, so the proofs' files and the marker Orbit
+(`find_spec_refusal`, with Orbit's copy as `build_spec_copy` builds it from the start's marker,
+read as `read_folder_marker` reads it, and the session's proofs, as the landing writes it, so the proofs' files and the marker Orbit
 writes are allowed and nothing else; session proofs that can't be read refuse the landing with
 `word_session_proofs_unread`; `judge_spec_change` reads them and judges, as for the claim), and refuses any
 change to `[spec]`, or a config left unparsable, with
@@ -524,8 +532,8 @@ sets its proofs `landed` once it merges; a merge that fails leaves them `confirm
 no proofs lands as it always did.
 
 A landing that adds a command to the folder's marker, found by comparing the marker's commands
-in the base before and after it, a marker absent or unreadable before holding none
-(`find_added_commands`), publishes one `Notice` (`word_added_commands`). The first, which creates
+in the base before and after it, each read as `read_folder_marker` reads it, a marker absent or
+unreadable before holding none (`find_added_commands`), publishes one `Notice` (`word_added_commands`). The first, which creates
 the marker, says `Orbit created spec/ with the first proof of a review finding. Add its commands
 to your CI: <each command>.`, the commands joined with semicolons (`word_spec_created`). A later
 one that adds a subfolder's command, or changes one, names only those: `Orbit added lint to

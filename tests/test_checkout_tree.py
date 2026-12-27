@@ -11,6 +11,7 @@ import pytest
 from orbit.agent.application.ports import CoderTree, SetAside, SetupRunners, TreeFailed
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.coder_tree import word_not_own_file
+from orbit.agent.domain.spec_folder import TrackedFile
 from orbit.agent.external.checkout_tree import (
     CheckoutCoderTree,
     add_excludes,
@@ -613,6 +614,7 @@ async def test_history_and_copies_come_from_the_main_repository(repo: Path, stat
     assert [commit.subject for commit in await tree.list_commits(start, end)] == ["Add b"]
     assert await tree.tracked_files(end) == ["a.txt", "b.txt"]
     assert await tree.read_files(end, ["b.txt"]) == {"b.txt": "two"}
+    assert await tree.read_tracked(end, ["b.txt"]) == [TrackedFile("b.txt", "file", b"two\n")]
     assert await tree.read_blob_ids(end) == {
         path: git(repo, "rev-parse", f"{end}:{path}") for path in ("a.txt", "b.txt")
     }

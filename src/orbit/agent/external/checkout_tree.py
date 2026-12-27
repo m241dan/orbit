@@ -200,6 +200,9 @@ class CheckoutCoderTree:
     async def read_blobs(self, commit: str, paths: Collection[str]) -> Mapping[str, str]:
         return await self._main.read_blobs(commit, paths)
 
+    async def read_tracked(self, commit: str, paths: Collection[str]) -> list[TrackedFile]:
+        return await self._main.read_tracked(commit, paths)
+
     async def list_tracked_under(self, commit: str, folders: Collection[str]) -> list[str]:
         return await self._main.list_tracked_under(commit, folders)
 

@@ -808,6 +808,36 @@ async def test_reading_under_a_folder_leaves_out_a_submodule(repo: Path) -> None
     assert read == [TrackedFile("spec/orbit.toml", "file", b"[lint]\n")]
 
 
+async def test_reading_tracked_paths_gives_bytes_with_their_kinds_leaving_out_the_rest(
+    repo: Path,
+) -> None:
+    (repo / "spec").mkdir()
+    (repo / "spec" / "orbit.toml").write_bytes(b"\xff\xfe")
+    (repo / "spec" / "linked").symlink_to("orbit.toml")
+    (repo / "spec" / "other.txt").write_text("other\n")
+    git(repo, "add", "spec")
+    git(repo, "commit", "-q", "-m", "Add the spec folder")
+    commit = git(repo, "rev-parse", "HEAD")
+    git(repo, "update-index", "--add", "--cacheinfo", f"160000,{commit},spec/vendored")
+    git(repo, "commit", "-q", "-m", "Add a submodule")
+    tree = GitCoderTree(str(repo))
+
+    read = await tree.read_tracked(
+        "HEAD", ["spec/orbit.toml", "spec/linked", "spec/vendored", "spec/missing", "../x"]
+    )
+
+    assert read == [
+        TrackedFile("spec/linked", "symlink", b"orbit.toml"),
+        TrackedFile("spec/orbit.toml", "file", b"\xff\xfe"),
+    ]
+
+
+async def test_reading_tracked_paths_at_an_unknown_commit_fails(repo: Path) -> None:
+    tree = GitCoderTree(str(repo))
+    with pytest.raises(TreeFailed, match="git ls-tree failed"):
+        await tree.read_tracked("0" * 40, ["spec/orbit.toml"])
+
+
 async def test_reading_under_a_folder_at_an_unknown_commit_fails(repo: Path) -> None:
     tree = GitCoderTree(str(repo))
     with pytest.raises(TreeFailed, match="git ls-tree failed"):

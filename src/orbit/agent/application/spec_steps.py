@@ -2,14 +2,10 @@ import asyncio
 from collections.abc import Sequence
 
 from orbit.agent.application.ports import CoderTree, Publish
-from orbit.agent.application.spec_change import read_spec_folder
-from orbit.agent.domain.proofs import (
-    StoredProof,
-    find_marker_path,
-)
+from orbit.agent.application.spec_change import read_commit_marker
+from orbit.agent.domain.proofs import StoredProof
 from orbit.agent.domain.spec_folder import (
     NO_MARKER_STATE,
-    BaseMarker,
     MarkerState,
     SpecCommands,
     find_cached_commands,
@@ -49,13 +45,9 @@ class SpecSteps:
             cached = find_cached_commands(self._marker, base)
             if cached is not None:
                 return cached
-            reading = take_marker_read(self._marker, base, await self._read_marker(tree, base))
+            marker = await read_commit_marker(tree, self._configured, base)
+            reading = take_marker_read(self._marker, base, marker)
             self._marker = reading.state
             if reading.notice is not None:
                 await self._publish(Notice(message=reading.notice))
             return reading.commands
-
-    async def _read_marker(self, tree: CoderTree, base: str) -> BaseMarker:
-        at = await read_spec_folder(tree, self._configured, base)
-        marker = find_marker_path(at.folder)
-        return BaseMarker(marker, (await tree.read_blobs(base, [marker])).get(marker))

@@ -161,12 +161,13 @@ tracks; a rule's files without exactly one example named `flag.<ext>` and one na
 commit tracks, each saying why and that `place names the project file your rule must flag.` A
 hidden variant's files are held to the same folder and to being new, and none may be one of the
 proof's own (`<path> is one of your proof's own files; a hidden variant's files are its own.`).
-Against the session's other proofs, read from the store, and the marker at the base:
+Against the session's other proofs, read from the store, and the marker at the reviewed commit,
+in the spec folder listed there and read as Orbit's copy reads it (`read_folder_marker`, below):
 `check_proof_reuse` refuses a file, a variant's included, another confirmed or landed proof
 already has, with `<path> is
 another proof's; pick another name.`, and `check_folder_command` refuses a proof without
 `folder_command` while nothing runs its subfolder (`No command runs <spec>/bug-regression/ yet,
-so give folder_command: …`) and one with it while the base's marker or another proof gives a
+so give folder_command: …`) and one with it while that marker or another proof gives a
 command for it (`The spec folder already runs bug-regression with <command>; leave folder_command
 out.`); a session whose proofs can't be read refuses the proof saying so. Only
 an attachment whose paths pass is read from the copy, so naming a directory full of untracked

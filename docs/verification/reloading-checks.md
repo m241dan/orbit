@@ -34,7 +34,8 @@ it read with the base commit it read it at, and the next verification or listing
 whose base differs reads it again, so a landing that adds the marker makes the next task run its
 steps, even when git can't tell what the landing changed, and a commit you make to the base
 branch counts from the next task on. A marker that doesn't read gives no spec steps and one notice
-saying why, until its text changes.
+saying why, until its text changes; one git holds as a symlink, or whose bytes aren't UTF-8, is no
+marker, as it is to Orbit's copy, with no notice.
 
 Edits you make to `.orbit/config.toml` yourself, rather than a task landing them, count once
 orbit opens the workspace again.

@@ -39,6 +39,7 @@ from orbit.agent.domain.spec_folder import (
     SPEC_SETTING_REFUSAL,
     SpecChange,
     SpecCommands,
+    TrackedFile,
     read_spec_commands,
     refuse_spec_change,
     word_session_proofs_unread,
@@ -523,6 +524,33 @@ async def test_a_fix_carrying_a_test_proof_lands_it_and_a_new_marker_in_its_one_
         (FakeTree.path, "spec")
     ]
     assert landing.landed == [(GIVING,)]
+    assert landing.notices() == [CREATED]
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        TrackedFile(MARKER, "symlink", b"../orbit.toml"),
+        TrackedFile(MARKER, "file", b"\xff\xfe[bug-regression]"),
+    ],
+    ids=["a symlink", "non-UTF-8 bytes"],
+)
+async def test_a_base_marker_not_a_utf8_file_lands_orbits_fresh_marker_over_it(
+    raw: TrackedFile,
+) -> None:
+    landing = await spec_landing(("src/a.py",), carried={0: (GIVING,)})
+    landing.tree.lasting = {CONFIG_PATH: CONFIG}
+    landing.tree.files = {}
+    landing.tree.raw[ROOT, MARKER] = raw
+    landing.write_puts()
+
+    await landing.run()
+
+    assert landing.tasks.board.get(landing.task_ids[0]).status == "completed"
+    assert landing.tree.touched["c1"] == ("src/a.py", SPEC_TEST, MARKER)
+    assert read_spec_commands(landing.tree.texts[MARKER]) == SpecCommands(
+        {"bug-regression": FOLDER}
+    )
     assert landing.notices() == [CREATED]
 
 
