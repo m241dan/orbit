@@ -438,7 +438,8 @@ with its base commit and the unreadable marker last noticed, and replaces it who
 
 Before a coder is launched on a task's first run, a task that carries proofs has each proof run,
 as verification runs it (a step named `Proof <finding> of <review>`, holding its containers'
-memory, borrowed from no turn, as no coder runs yet, and then one check slot), in
+memory, asked for as the task, so borrowing whatever its containers hold, ordinarily nothing
+as no coder runs yet, and then one check slot), in
 the task's fresh checkout at the base, with Orbit's copy of the spec folder mounted
 (`Verifier.try_proofs`), up to the first that doesn't pass; nothing is published of these runs. A
 run resumed with its changes kept, after a [habitat wait](../habitats/needs.md) or as a fallback

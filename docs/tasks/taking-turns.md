@@ -124,9 +124,10 @@ the turn's container holding its limit, so a container asked for by a task whose
 that workspace already hold limits, as that check run's is, borrows them rather than waiting behind them, which would wait
 forever: it holds only what they don't cover (`count_borrowed`), and lends what it holds on in
 turn while it runs. A prover's proof, hidden variant and appeal repair runs borrow the same way,
-asked for as the prover's task, the id its turn container holds its limit under; landed proofs,
-proofs tried before a fix, setup, named sets, pair parking and the habitat's proof ask as no task
-and borrow nothing. A container whose asker holds any memory through its containers in that
+asked for as the prover's task, the id its turn container holds its limit under. Proofs tried
+before a fix and pair parking ask as their task too, so they borrow whatever its containers hold
+and their memory waits show on its row, though ordinarily no turn of it runs then to borrow from;
+landed proofs, setup, named sets and the habitat's proof ask as no task and borrow nothing. A container whose asker holds any memory through its containers in that
 workspace, borrowing ones included, passes at once, ahead of the line:
 one whose borrowing covers its limit, as with one `memory_mb` for every container, holds nothing
 more, and one that still needs some holds the rest at once too, even past the capacity, so later
