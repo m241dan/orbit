@@ -2,6 +2,10 @@
 
 ## 2026-12-27
 
+- A lens briefed on a fixed finding whose proof wasn't marked landed is no longer told it last
+  failed: it's shown the commit the proof was confirmed failing at before its fix, and that Orbit
+  holds no run of it since; a retired proof says an appeal removed its test
+  ([Lens reviews](reviews/lens-reviews.md#verdicts-on-your-own-findings)).
 - When a batch's review is due, each landed proof of the findings it fixed now runs again first,
   at the batch's last commit, in a fresh checkout holding a check slot. A proof that fails reopens
   its finding for the batch's merge pass, `Its proof fails at <commit> after the fix landed: …`,
@@ -10,7 +14,8 @@
   recorded on the span as `orbit.proofs.unrun`
   ([Finding proofs](reviews/proofs.md#after-the-batch-lands),
   [Lens reviews](reviews/lens-reviews.md#verdicts-on-your-own-findings)).
-- A batch review's task for a lens that raised findings the batch fixed is now briefed with them
+- A batch review's task for a lens that raised findings the batch's landed tasks fixed, not those
+  closed as already fixed, which get no verdict, is now briefed with them
   in full, with each one's proof, how it last ran and its appeals, through a new `task_landed`
   variable, `{own_findings}`, which `lens-review.md` places before the diff; the lens gives each a
   verdict with `verify_finding`, granted to every lens role, and can't complete until each has

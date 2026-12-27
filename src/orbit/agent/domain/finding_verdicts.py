@@ -32,6 +32,8 @@ NOT_JUDGING = "Only a batch review's lens gives verdicts, on its own findings th
 NO_PROOF = "Proof: none; proving didn't run for it."
 PENDING_PROOF = "Proof: pending."
 PASSED_AT_LANDING = "Last run: passed as its fix landed."
+NOT_MARKED_LANDED = "Not marked landed with its fix, so Orbit holds no run of it since."
+RETIRED_PROOF = "Retired: an appeal removed its test, so it no longer runs."
 NO_HABITAT_TO_RUN = "Orbit has no habitat to run it in."
 
 _VERDICTS: Mapping[str, FindingVerdict] = {"resolved": "resolved", "unresolved": "unresolved"}
@@ -363,12 +365,19 @@ def _word_stored_proof(proof: Proof, appeals: Sequence[Appeal]) -> tuple[str, ..
 
 
 def _word_last_run(proof: Proof) -> tuple[str, ...]:
-    if proof.state == "landed":
-        return (PASSED_AT_LANDING,)
-    return (
-        f"Last run: failed at {shorten_commit(proof.commit)}, as Orbit confirmed it:",
-        proof.output,
-    )
+    match proof.state:
+        case "landed":
+            return (PASSED_AT_LANDING,)
+        case "confirmed":
+            return (
+                f"Confirmed failing at {shorten_commit(proof.commit)}, before its fix:",
+                proof.output,
+                NOT_MARKED_LANDED,
+            )
+        case "retired":
+            return (RETIRED_PROOF,)
+        case _:
+            assert_never(proof.state)
 
 
 def _word_recheck(recheck: ProofRecheck) -> str:

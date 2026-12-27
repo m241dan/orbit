@@ -73,25 +73,26 @@ Only the fit lens reviews every commit; the others review only commits that chan
 ## Verdicts on your own findings
 
 A batch review's task for a lens that raised findings the batch's tasks fixed, those recorded
-`fixed` when their task, or a fix of it, landed or closed with its proofs already passing (see
-[Findings](findings.md#outcomes)), is briefed with them through the `{own_findings}` variable,
-which `lens-review.md` places before the diff (see
+`fixed` when their task, or a fix of it, landed (see [Findings](findings.md#outcomes)), is briefed
+with them through the `{own_findings}` variable, which `lens-review.md` places before the diff (see
 [Template variables](../triggers/variables.md)): a heading `Your findings this batch fixes; give
-each a verdict with verify_finding:`, then for each its id, severity, kind, title and body in
-full, its proof state and note, and, when the session's store holds its proof, the proof's command
-and files, never a hidden variant, how it last ran (`passed as its fix landed`, or the commit it
-failed at as Orbit confirmed it, with its output), and each appeal of the proof's test with its
-answer (`word_own_findings`, in `orbit.agent.domain.finding_verdicts`). Before the review's
-tasks are queued, each landed proof of those findings runs again at the batch's last commit, and
-the briefing shows how it came out there, `passed` or `not run` with the reason; a finding whose
-proof fails is reopened for the batch's merge pass and left out, and a lens guarded by
-`raised-finding` whose findings were all reopened this way isn't queued (see
-[Finding proofs](proofs.md#after-the-batch-lands)). Proofs that can't be read
-leave the briefing without them, recorded on the span as `orbit.proofs.unread`. Every other
+each a verdict with verify_finding:`, then for each its id, severity, kind, title and body in full,
+its proof state and note, and, when the session's store holds its proof, the proof's command and
+files, never a hidden variant, how it last ran (`passed as its fix landed`; for a proof not marked
+landed, the commit it was confirmed failing at before its fix, with that output, and that Orbit
+holds no run of it since; for a retired one, that an appeal removed its test), and each appeal of
+the proof's test with its answer (`word_own_findings`, in `orbit.agent.domain.finding_verdicts`).
+Findings closed as already fixed, their proofs passing before any commit, are in no batch review's
+tasks, so they get no verdict. Before the review's tasks are queued, each landed proof of those
+findings runs again at the batch's last commit, and the briefing shows how it came out there,
+`passed` or `not run` with the reason; a finding whose proof fails is reopened for the batch's
+merge pass and left out, and a lens guarded by `raised-finding` whose findings were all reopened
+this way isn't queued (see [Finding proofs](proofs.md#after-the-batch-lands)). Proofs that can't be
+read leave the briefing without them, recorded on the span as `orbit.proofs.unread`. Every other
 review, and every other lens, gets an empty `{own_findings}`, as does a lens role not granted
-`verify_finding`, which is never given findings to judge. The lens task is booked with the
-findings it was given, kept on the batch review's group (`OwnFinding`), so the reviews holding
-them are kept until it's forgotten.
+`verify_finding`, which is never given findings to judge. The lens task is booked with the findings
+it was given, kept on the batch review's group (`OwnFinding`), so the reviews holding them are kept
+until it's forgotten.
 
 `verify_finding(id, verdict, note)`, granted to every lens role, the per-commit lenses and the
 super review's, gives one of them a verdict:
