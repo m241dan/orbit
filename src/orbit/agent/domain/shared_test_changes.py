@@ -49,7 +49,6 @@ def is_briefed_on_test_changes(role: str) -> bool:
 
 
 def keep_test_changes(role: str, values: Mapping[str, str]) -> Mapping[str, str]:
-    """``values`` with ``{test_changes}`` left blank unless ``role`` is briefed on them."""
     if TEST_CHANGES not in values or is_briefed_on_test_changes(role):
         return values
     return {**values, TEST_CHANGES: ""}

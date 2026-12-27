@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from typing import Any, get_args
 
 import pytest
@@ -28,6 +29,7 @@ from orbit.agent.domain.reviews import (
 )
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.skills import SkillMapping
+from orbit.agent.domain.template_variables import TEST_CHANGES
 from orbit.agent.domain.triggers import (
     SetOutcome,
     Trigger,
@@ -1076,11 +1078,15 @@ async def test_a_guard_holds_back_a_schedules_task_while_its_last_still_waits() 
 TEST_CHANGES_PARAGRAPH = "This batch changed shared fixtures or test configuration:"
 
 
-async def batch_lens_prompts(changed: dict[str, list[str]], job: ReviewJob = BATCH) -> Engine:
+async def batch_lens_prompts(
+    changed: dict[str, list[str]],
+    job: ReviewJob = BATCH,
+    book: Callable[[str, ReviewTemplate], None] = ignore_change,
+) -> Engine:
     shipped = {name: SHIPPED_TRIGGERS[name] for name in ("bugs-review", "tests-review")}
     engine = Engine(shipped)
     engine.tree.changed |= changed
-    await engine.engine.reviewed(ReviewRound(job, ignore_change), "published")
+    await engine.engine.reviewed(ReviewRound(job, book), "published")
     return engine
 
 
@@ -1095,6 +1101,23 @@ async def test_a_batch_changing_a_shared_fixture_flags_it_to_the_tests_lens_alon
         f"{TEST_CHANGES_PARAGRAPH} tests/conftest.py. Check that no test was weakened to pass."
     ) in prompt_of(engine, TESTS_REVIEWER)
     assert TEST_CHANGES_PARAGRAPH not in prompt_of(engine, BUGS_REVIEWER)
+
+
+async def test_a_batch_books_the_shared_fixtures_flagged_for_the_tests_lens_alone() -> None:
+    booked: dict[str, ReviewTemplate] = {}
+    engine = await batch_lens_prompts(
+        {"c2^": ["tests/conftest.py"], "c3^": ["src/x.py"]}, book=booked.__setitem__
+    )
+    test_changes = {
+        engine.board.get(task_id).task.role: template.values[TEST_CHANGES]
+        for task_id, template in booked.items()
+    }
+    assert test_changes == {
+        TESTS_REVIEWER: (
+            f"{TEST_CHANGES_PARAGRAPH} tests/conftest.py. Check that no test was weakened to pass."
+        ),
+        BUGS_REVIEWER: "",
+    }
 
 
 async def test_a_batch_changing_no_shared_fixture_flags_nothing_to_the_tests_lens() -> None:
