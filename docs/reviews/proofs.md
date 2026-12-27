@@ -578,5 +578,6 @@ never started:
   for each proof goes on the span current (see [Spans](../telemetry/spans.md)).
 - A halt or close that cuts the batch's run short leaves every landed proof of the batch not run,
   its reason `Orbit stopped before its run finished.`: the batch's review is booked all the same,
-  before the cancel goes on to whatever was stopping, so a batch whose recheck a halt interrupts
-  doesn't lose its review.
+  and so is any super or named review the same landing fired, before the cancel goes on to
+  whatever was stopping, so a batch whose recheck a halt interrupts doesn't lose its review, nor
+  the whole review its landing fired.

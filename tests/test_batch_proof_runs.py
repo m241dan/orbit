@@ -32,6 +32,8 @@ from orbit.protocol import (
     LENS_REVIEWERS,
     LOGIC_REVIEWER,
     REVIEWER,
+    SUPER_LENS_REVIEWERS,
+    SUPER_REVIEW,
     TESTS_REVIEWER,
     ActivateSession,
     Event,
@@ -233,7 +235,7 @@ def proof_session(
 ) -> WorkspaceHost:
     """A session whose first task's commit review finds the crash by ``lens``, which one fix task
     files, its proof landed with it, and whose batch review plays ``batch_lenses`` and
-    ``merge_passes``."""
+    ``merge_passes``, under the shipped triggers unless ``options`` names others."""
     store = FakeStore()
     store.finding_proofs[1] = proof
     store.last_finding_proof_id = 1
@@ -244,11 +246,10 @@ def proof_session(
         *batch_lenses,
         reviewers=(files("Fix the crash", ["F1"], []), *merge_passes),
         review=True,
-        triggers=SHIPPED_TRIGGERS,
         review_limits=TWO_ROUNDS,
         tree=FakeTree(changes=("src/x.py",)),
         store=store,
-        **options,
+        **{"triggers": SHIPPED_TRIGGERS, **options},
     )
     return session
 
@@ -453,6 +454,39 @@ async def test_a_cancel_cutting_a_proof_recheck_short_still_books_the_batch_revi
 
     assert f"Run at c2 after the batch landed: not run: {RUN_CUT_SHORT}" in find_own_brief(briefs)
     assert [(f.id, f.outcome) for f in board_of(session).tasks[4].findings] == [("F1", "verified")]
+
+
+def super_review_on_fix() -> dict[str, Trigger]:
+    shipped = SHIPPED_TRIGGERS[SUPER_REVIEW]
+    on_fix = shipped.model_copy(update={"every": 1, "when": {"origin": ["merge-pass"]}})
+    return {**SHIPPED_TRIGGERS, SUPER_REVIEW: on_fix}
+
+
+def booked_roles(tasks: tuple[TaskState, ...], origin: str) -> list[str]:
+    return sorted(state.task.role for state in tasks if state.origin == origin)
+
+
+async def test_a_cancel_cutting_a_proof_recheck_short_still_books_the_super_review_it_fired() -> (
+    None
+):
+    runs = GatedRuns()
+    batch_lenses = [judges([], [], "F1")] * 3
+    session = proof_session("logic", batch_lenses, triggers=super_review_on_fix())
+    lane = lane_of(session)
+    lane._hooks = replace(lane._hooks, proofs=runs)
+    landings = LandingCalls(session)
+    lane.landed = landings  # type: ignore[method-assign]
+    await start(session)
+    await asyncio.wait_for(runs.entered.wait(), 10)
+
+    landings.tasks[-1].cancel()
+    await eventually(lambda: landings.cancelled)
+    await session.close()
+
+    tasks = board_of(session).tasks
+    assert booked_roles(tasks, SUPER_REVIEW) == sorted(SUPER_LENS_REVIEWERS)
+    batch = sorted(t.task.role for t in tasks if lane._list_batches().get(t.id) == "batch-2")
+    assert batch == [BUGS_REVIEWER, LOGIC_REVIEWER, TESTS_REVIEWER]
 
 
 async def test_a_cancel_cutting_a_quiet_proof_recheck_short_still_books_the_batch_review() -> None:

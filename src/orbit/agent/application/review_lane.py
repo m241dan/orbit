@@ -521,11 +521,12 @@ class ReviewLane:
         job = self.planner.landed(state, commit)
         fired = self._triggers.fire_checks(await self._count(state, commit))
         wholes = self._start_wholes(fired, commit)
-        await self._land(state, commit, job)
+        end = await self._land(state, commit, job)
         for whole in wholes:
             await self._queue_whole(whole)
         await self._ended(state.id)
         await self._hooks.changed()
+        _raise_if_cut_short(end)
 
     async def _count(self, state: TaskState, commit: str) -> list[tuple[str, Trigger]]:
         counted = self._triggers.count(state, self.planner.counts)
@@ -542,14 +543,16 @@ class ReviewLane:
         started = [self._super_review(supers, commit)] if supers else []
         return started + [self._start_named_review(*named, commit) for named in parted.named]
 
-    async def _land(self, state: TaskState, commit: str, job: ReviewJob | None) -> None:
+    async def _land(self, state: TaskState, commit: str, job: ReviewJob | None) -> _RecheckEnd:
+        """Book the reviews the landing of ``commit`` makes due. A cancel that cut the batch's proof
+        rechecks short still books them, and is left in the result for the caller to raise."""
         await self.note_pause()
         own = job if job is not None and job.batch is None else None
         review = None if own is None else self._round(own)
         queued = await self._triggers.landed(state, commit, review)
         batch = await self._queue_job(job if own is None else None)
         await self._queue_ended((*queued, *batch.queued))
-        _raise_if_cut_short(batch.end)
+        return batch.end
 
     async def fire_review(self, name: str) -> None:
         """Fire the review trigger ``name`` by hand at the base's latest commit, its count

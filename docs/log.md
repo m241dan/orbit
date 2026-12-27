@@ -2,6 +2,10 @@
 
 ## 2026-12-27
 
+- A halt or close cutting a batch's proof recheck short on a landing that also fires a super or
+  named review now books that whole review as well as the batch's, before the cancel goes on,
+  rather than saving it as fired and never booking it
+  ([Finding proofs](reviews/proofs.md#after-the-batch-lands)).
 - A finding whose proof fails as its batch's review comes due when the merge pass that filed its
   fix ends, live or settled quietly on a session opened after a restart, now stays shown
   `reopened` on the task that reported it, rather than shown `fixed` again from the batch's
