@@ -49,7 +49,7 @@ VARIANT_TEXT = "def test_parse_boundary():\n    assert parse('\\n\\n') == 4\n"
 VARIANT_OUTPUT = f"FAILED {VARIANT_FILE}::test_parse_boundary - assert 3 == 4"
 PROOF = Proof(
     session_id=SESSION,
-    review="batch-1",
+    batch="batch-1",
     finding="F1",
     commit="c1",
     kind="test",

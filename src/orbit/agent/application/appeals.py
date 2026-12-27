@@ -237,7 +237,7 @@ class Appeals:
         for stored in held:
             await self._parts.store.set_proof_state(stored.id, "retired")
             if stored in unlanded:
-                await self._parts.dismiss(stored.proof.review, stored.proof.finding, reason)
+                await self._parts.dismiss(stored.proof.batch, stored.proof.finding, reason)
         return choose_removal(appeal, () if base is None else base.listed)
 
 

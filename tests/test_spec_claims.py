@@ -68,7 +68,7 @@ SPEC_TEXT = "def test_x():\n    assert x() == 1\n"
 PROOF_TEST = "spec/bug-regression/test_parse.py"
 PROOF = Proof(
     session_id="s1",
-    review="batch-1",
+    batch="batch-1",
     finding="F1",
     commit="c1",
     kind="test",

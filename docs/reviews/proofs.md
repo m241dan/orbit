@@ -40,8 +40,9 @@ plan [Proven findings](../plans/00106-feature-proven-findings.md).
 
 ## What a proof holds
 
-A `Proof` (`orbit.agent.domain.proofs`) names the session, the review (its batch id), the finding
-(its id, such as `F2`) and the reviewed commit it was made at, and holds:
+A `Proof` (`orbit.agent.domain.proofs`) names the session, the `batch` that reviewed it (its id,
+such as `batch-55`, kept in the store's `review` column), the finding (its id, such as `F2`) and
+the reviewed commit it was made at, and holds:
 
 - `kind`: `test` or `rule`.
 - `files`: the proof's files, each path from the repository root to its text.
@@ -66,7 +67,7 @@ workspace, which numbers its proofs from 1, after the highest it ever gave (kept
 `proof_counters` table), apart from every other workspace's, so a deleted proof's id is never
 given again. The session store's `save_proof`, `load_proof`, `list_proofs` (a session's proofs,
 oldest first), `set_proof_state`, `give_proofs_task` (in one write, a session's `confirmed`
-proofs of the findings a `ProofFiling` names in one review given its task, returning how many) and
+proofs of the findings a `ProofFiling` names in one `batch` given its task, returning how many) and
 `list_task_proofs` (a session's proofs whose task is one of those given and whose state is
 `confirmed` or `landed`, oldest first) read and write only their own workspace's rows: another
 workspace's proof isn't loaded, listed or changed. A row whose JSON or values aren't a valid

@@ -67,7 +67,7 @@ NEW_TEXT = "def test_bug():\n    assert parse('') == 3"
 ASSERTED = StepFailed("E   assert 2 == 3\n1 failed", 1)
 PROOF = Proof(
     session_id="s1",
-    review="batch-1",
+    batch="batch-1",
     finding="F1",
     commit="c1",
     kind="test",

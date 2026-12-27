@@ -722,7 +722,7 @@ def test_a_rule_without_a_folder_command_names_the_lint_subfolder() -> None:
 def kept(path: str, state: ProofRecordState) -> StoredProof:
     proof = Proof(
         session_id="auth",
-        review="batch-1",
+        batch="batch-1",
         finding="F1",
         commit="c1",
         kind="test",

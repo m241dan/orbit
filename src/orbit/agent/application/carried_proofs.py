@@ -220,7 +220,7 @@ def _build_proof(
     attachment = confirmed.attachment
     return Proof(
         session_id=site.session_id(),
-        review=batch,
+        batch=batch,
         finding=finding,
         commit=confirmed.commit,
         kind=attachment.kind,

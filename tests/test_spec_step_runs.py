@@ -58,7 +58,7 @@ def carried(
 ) -> StoredProof:
     proof = Proof(
         session_id="auth",
-        review="batch-1",
+        batch="batch-1",
         finding="F1",
         commit="c1",
         kind=kind,

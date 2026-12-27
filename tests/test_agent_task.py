@@ -675,7 +675,7 @@ def test_contract_revisions_must_be_at_least_one() -> None:
 
 CARRIED = Proof(
     session_id="s1",
-    review="batch-1",
+    batch="batch-1",
     finding="F1",
     commit="c1",
     kind="test",

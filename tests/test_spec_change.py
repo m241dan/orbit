@@ -25,7 +25,7 @@ def stored(
 ) -> StoredProof:
     proof = Proof(
         session_id="auth",
-        review="batch-1",
+        batch="batch-1",
         finding=f"F{number}",
         commit="c1",
         kind="test",

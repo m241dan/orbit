@@ -447,7 +447,7 @@ def proof_giving(folder_command: tuple[str, ...], path: str = "spec/bug-regressi
 def confirmed_proof() -> Proof:
     return Proof(
         session_id="session-1",
-        review="batch-1",
+        batch="batch-1",
         finding="F1",
         commit=COMMIT,
         kind="test",

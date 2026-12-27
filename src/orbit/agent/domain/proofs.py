@@ -20,7 +20,7 @@ ProofRecordState = Literal["confirmed", "landed", "retired"]
 @dataclass(frozen=True)
 class Proof:
     session_id: str
-    review: str
+    batch: str
     finding: str
     commit: str
     kind: ProofKind
@@ -38,11 +38,11 @@ class Proof:
 
 @dataclass(frozen=True)
 class ProofFiling:
-    """The session ``session_id``'s ``findings`` of batch ``review``, filed to the task
+    """The session ``session_id``'s ``findings`` of batch ``batch``, filed to the task
     ``task``."""
 
     session_id: str
-    review: str
+    batch: str
     findings: tuple[str, ...]
     task: str
 
@@ -99,7 +99,7 @@ def find_marker_path(spec_folder: str) -> str:
 def is_filed_proof(proof: Proof, filing: ProofFiling) -> bool:
     return (
         proof.session_id == filing.session_id
-        and proof.review == filing.review
+        and proof.batch == filing.batch
         and proof.finding in filing.findings
         and proof.state == "confirmed"
     )
@@ -148,7 +148,7 @@ def _build_steps_of(proof: Proof) -> tuple[VerificationStep, ...]:
 
 
 def name_proof_step(proof: Proof) -> str:
-    return f"Proof {proof.finding} of {proof.review}"
+    return f"Proof {proof.finding} of {proof.batch}"
 
 
 def name_hidden_step(finding: str) -> str:

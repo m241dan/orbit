@@ -9,6 +9,7 @@ from orbit.agent.domain.proofs import (
     HiddenVariant,
     Proof,
     ProofFailed,
+    ProofFiling,
     ProofKind,
     ProofPrerun,
     ProofsFirst,
@@ -27,6 +28,7 @@ from orbit.agent.domain.proofs import (
     find_hidden_variant,
     find_spec_folder,
     hide_variant_outcome,
+    is_filed_proof,
     list_hidden_variants,
     list_spec_candidates,
     name_hidden_step,
@@ -48,7 +50,7 @@ from orbit.protocol import TaskSpec, TaskState
 
 TEST_PROOF = Proof(
     session_id="s1",
-    review="batch-1",
+    batch="batch-1",
     finding="F1",
     commit="c1",
     kind="test",
@@ -67,6 +69,15 @@ RULE_PROOF = replace(
     command=("semgrep", "--config", "spec/lint/no_eval.yml"),
     place="src/app.py",
 )
+
+
+@pytest.mark.parametrize(
+    ("batch", "filed"), [("batch-1", True), ("batch-2", False)], ids=["same", "other"]
+)
+def test_a_proof_is_filed_only_by_a_filing_of_its_own_batch(batch: str, filed: bool) -> None:
+    filing = ProofFiling(session_id="s1", batch=batch, findings=("F1",), task="5")
+
+    assert is_filed_proof(TEST_PROOF, filing) is filed
 
 
 @pytest.mark.parametrize(

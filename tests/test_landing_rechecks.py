@@ -63,7 +63,7 @@ async def test_a_rebased_landing_of_an_unverified_role_makes_no_recheck_binds() 
 
 PROOF = Proof(
     session_id="s1",
-    review="batch-1",
+    batch="batch-1",
     finding="F1",
     commit="c1",
     kind="test",

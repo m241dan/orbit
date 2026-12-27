@@ -82,7 +82,7 @@ CONFIG = "[verification]\nsteps = []\n"
 CRASH = BlockingTask(BUGS_REVIEWER, "1a2b3c4d", "Fix the crash", None)
 PROOF = Proof(
     session_id="s1",
-    review="batch-1",
+    batch="batch-1",
     finding="F1",
     commit="c0",
     kind="test",

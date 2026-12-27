@@ -63,7 +63,7 @@ def appealing(**changed: Any) -> dict[str, Any]:
 def proof(files: dict[str, str], state: ProofRecordState = "confirmed") -> StoredProof:
     made = Proof(
         session_id="s",
-        review="batch-1",
+        batch="batch-1",
         finding="F1",
         commit="c1",
         kind="test",

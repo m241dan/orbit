@@ -13,7 +13,7 @@ from tests.store_views import Opener, database
 
 PROOF = Proof(
     session_id="s1",
-    review="b3",
+    batch="b3",
     finding="F2",
     commit="0123abcd",
     kind="rule",
@@ -152,14 +152,14 @@ async def test_setting_the_state_of_a_proof_never_saved_returns_false(stores: St
     assert await stores.store.load_proof(1) is None
 
 
-async def test_a_task_is_given_only_the_confirmed_proofs_of_its_findings_in_that_review(
+async def test_a_task_is_given_only_the_confirmed_proofs_of_its_findings_in_that_batch(
     stores: Stores,
 ) -> None:
     store = stores.store
     given = await store.save_proof(PROOF)
     also = await store.save_proof(TEST_PROOF)
     await store.save_proof(replace(PROOF, finding="F4"))
-    await store.save_proof(replace(PROOF, review="b2"))
+    await store.save_proof(replace(PROOF, batch="b2"))
     await store.save_proof(replace(PROOF, session_id="s2"))
     await store.save_proof(replace(PROOF, state="retired"))
     await store.save_proof(replace(TEST_PROOF, state="landed"))
@@ -311,7 +311,7 @@ async def test_a_proof_saved_once_the_store_is_closed_fails_as_storage(
     with pytest.raises(StorageFailed, match="Couldn't set the state of the finding proof 1 in"):
         await view.set_proof_state(1, "landed")
     with pytest.raises(
-        StorageFailed, match="Couldn't give the finding proofs of the review b3 their task in"
+        StorageFailed, match="Couldn't give the finding proofs of batch b3 their task in"
     ):
         await view.give_proofs_task(ProofFiling("s1", "b3", ("F2",), "5"))
 

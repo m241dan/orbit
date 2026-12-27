@@ -483,7 +483,7 @@ SPEC_TEXT = "def test_parse():\n    assert parse('') == 3\n"
 BINARY = b"\x89PNG\r\n\x1a\n\xff\xfe\x00"
 PROOF = Proof(
     session_id="auth",
-    review="batch-1",
+    batch="batch-1",
     finding="F1",
     commit="c1",
     kind="test",

@@ -888,7 +888,7 @@ async def test_a_confirmed_test_proof_is_stored_the_finding_proven_and_the_prove
         (REVIEWER, "merge", "completed"),
     ]
     [proof] = store.finding_proofs.values()
-    assert (proof.session_id, proof.review, proof.finding) == ("session-1", "batch-1", "F1")
+    assert (proof.session_id, proof.batch, proof.finding) == ("session-1", "batch-1", "F1")
     assert proof.kind == "test"
     assert proof.at > START
     assert proof.files == {TEST_FILE: TEST_TEXT}

@@ -51,7 +51,7 @@ def stored(
     path = TEST_FILE if kind == "test" else RULE_FILE
     proof = Proof(
         session_id="auth",
-        review="batch-1",
+        batch="batch-1",
         finding=f"F{number}",
         commit="c1",
         kind=kind,

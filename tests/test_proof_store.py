@@ -49,7 +49,7 @@ async def test_keeping_a_proof_saves_it_with_its_session_review_and_finding() ->
     assert list(storing.store.finding_proofs.values()) == [
         Proof(
             session_id="session-1",
-            review="batch-3",
+            batch="batch-3",
             finding="F2",
             commit=COMMIT,
             kind="test",
@@ -87,7 +87,7 @@ async def test_giving_a_task_marks_only_the_confirmed_proofs_of_the_findings_in_
 
     await storing.proofs.give_task("batch-3", ("F2", "F3"), "9")
 
-    filed = [(p.review, p.finding, p.task) for p in storing.store.finding_proofs.values()]
+    filed = [(p.batch, p.finding, p.task) for p in storing.store.finding_proofs.values()]
     assert filed == [
         ("batch-3", "F2", "9"),
         ("batch-3", "F4", None),
@@ -163,7 +163,7 @@ async def test_proofs_of_proven_findings_filed_before_a_restart_are_given_their_
 
     await storing.proofs.give_filed(groups)
 
-    filed = [(p.review, p.finding, p.task) for p in storing.store.finding_proofs.values()]
+    filed = [(p.batch, p.finding, p.task) for p in storing.store.finding_proofs.values()]
     assert filed == [
         ("batch-3", "F2", "9"),
         ("batch-3", "F3", "9"),

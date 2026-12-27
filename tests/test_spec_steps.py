@@ -35,7 +35,7 @@ LINT_STEP = VerificationStep(SPEC_LINT, RUFF)
 def stored(kind: ProofKind, folder_command: tuple[str, ...] | None) -> StoredProof:
     proof = Proof(
         session_id="auth",
-        review="batch-1",
+        batch="batch-1",
         finding="F1",
         commit="c1",
         kind=kind,

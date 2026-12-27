@@ -80,7 +80,7 @@ TEST_TEXT = "def test_parse():\n    assert parse('') == 3\n"
 REASON = "The task makes parse('') raise, as the plan says."
 PROOF = Proof(
     session_id=SESSION,
-    review="batch-1",
+    batch="batch-1",
     finding="F1",
     commit="c1",
     kind="test",

@@ -603,7 +603,7 @@ class WorkspaceStore:
         return await self._run(message, function, proof_id, state, write=True)
 
     async def give_proofs_task(self, filing: ProofFiling) -> int:
-        message = f"Couldn't give the finding proofs of the review {filing.review} their task in"
+        message = f"Couldn't give the finding proofs of batch {filing.batch} their task in"
         function = self._bind(sqlite_proofs.give_task)
         return await self._run(message, function, filing, write=True)
 

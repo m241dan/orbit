@@ -104,7 +104,7 @@ def give_task(connection: sqlite3.Connection, workspace: str, filing: ProofFilin
             "UPDATE finding_proofs SET task = ?"
             " WHERE workspace_id = ? AND session_id = ? AND review = ?"
             f" AND finding IN ({', '.join('?' for _ in named)}) AND state = 'confirmed'",
-            (filing.task, workspace, filing.session_id, filing.review, *named),
+            (filing.task, workspace, filing.session_id, filing.batch, *named),
         )
     return cursor.rowcount
 
@@ -129,7 +129,7 @@ def list_task_proofs(
 def _encode(proof: Proof) -> tuple[str | None, ...]:
     return (
         proof.session_id,
-        proof.review,
+        proof.batch,
         proof.finding,
         proof.commit,
         proof.kind,
@@ -152,8 +152,13 @@ def _decode(row: tuple[Any, ...]) -> StoredProof:
     try:
         proof = _PROOF.validate_python(
             {
-                **{column: value for column, value in fields.items() if column != "commit_id"},
+                **{
+                    column: value
+                    for column, value in fields.items()
+                    if column not in ("commit_id", "review")
+                },
                 "commit": fields["commit_id"],
+                "batch": fields["review"],
                 "files": json.loads(fields["files"]),
                 "command": json.loads(fields["command"]),
                 "folder_command": _decode_command(fields["folder_command"]),
