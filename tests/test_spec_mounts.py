@@ -1,5 +1,5 @@
 import posixpath
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 
@@ -595,3 +595,46 @@ async def test_a_copy_reviewer_of_a_commit_tracking_a_spec_folder_mounts_orbits_
 
 def find_reviewed_spec(tree: FakeTree) -> tuple[TrackedFile, ...]:
     return (TrackedFile(MARKER, "file", tree.files[REVIEWED, MARKER].encode()),)
+
+
+SPACED_MARKER = '\n# Spec commands.\n[lint]\ncommand = ["ruff", "check"]\n'
+
+
+class SpacedMarkerTree(BreakingTree):
+    """A tree whose every commit tracks the spec marker :data:`SPACED_MARKER`, blank line first."""
+
+    def __init__(self, *merges: Merge) -> None:
+        super().__init__(*merges)
+        self.tracked[self.base] = [MARKER]
+
+    def _read(self, commit: str, paths: Sequence[str], method: str) -> dict[str, str]:
+        self.files[commit, MARKER] = SPACED_MARKER
+        return super()._read(commit, paths, method)
+
+
+async def test_a_runs_copy_and_the_landed_copy_carry_the_same_marker_text() -> None:
+    fix = Fix(PlacedSteps())
+    fix.tree = SpacedMarkerTree(Merge("rebased"), Merge("merged"))
+    proof = replace(PROOF, folder_command=("uv", "run", "pytest"))
+    store = store_with(saved(SESSION, TaskState(id="5", task=TaskSpec(prompt="Fix the crash."))))
+    await store.save_proof(proof)
+    session, _, _ = session_for(
+        completes,
+        tree=fix.tree,
+        habitat_runtime=fix.runtime,
+        habitat_checkouts=HabitatCheckouts(fix.checkouts, LOCAL_MIRROR),
+        verification=checking((LINT,), UnprovenAtBase(fix.steps)),
+        store=store,
+    )
+    await opened(session, ActivateSession(session=SESSION))
+    await send(session, RunTasks())
+    await eventually(lambda: board_of(session).get("5").status == "completed")
+    copies = fix.copies(session)
+    await session.close()
+
+    [(_, run_copy), *_] = copies.written
+    [(_, _, landed)] = copies.puts
+    marker = landed[MARKER]
+    assert marker is not None
+    assert marker == run_copy.files[MARKER]
+    assert marker.startswith("\n# Spec commands.")

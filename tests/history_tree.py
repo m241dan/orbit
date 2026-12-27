@@ -85,17 +85,17 @@ class HistoryTree(FakeTree):
             else sorted((self.lasting.keys() | self.contents(commit)) - self._find_deleted(commit))
         )
 
-    async def read_files(self, commit: str, paths: Sequence[str]) -> dict[str, str]:
+    def _read(self, commit: str, paths: Sequence[str], method: str) -> dict[str, str]:
         unscripted = {path for path in paths if (commit, path) not in self.files}
         written = unscripted & self.texts.keys() & self.contents(commit)
         lasting = (unscripted - written) & self.lasting.keys()
-        found = await super().read_files(commit, [p for p in paths if p not in written | lasting])
+        found = super()._read(commit, [p for p in paths if p not in written | lasting], method)
         return {**found, **self._read_unscripted(written, lasting)}
 
     def _read_unscripted(self, written: set[str], lasting: set[str]) -> dict[str, str]:
         texts = {path: self.texts[path] for path in written}
         kept = {path: self.lasting[path] for path in lasting}
-        return {path: text.strip() for path, text in {**kept, **texts}.items()}
+        return {**kept, **texts}
 
     async def changed_files(self, start: str, end: str) -> list[str]:
         self.asked_changed.append((start, end))

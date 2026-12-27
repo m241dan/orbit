@@ -26,7 +26,11 @@ from orbit.agent.application.ports import (
     TreeFiles,
     WriteTree,
 )
-from orbit.agent.application.spec_change import judge_spec_change, read_spec_change
+from orbit.agent.application.spec_change import (
+    judge_spec_change,
+    read_spec_change,
+    read_spec_folder,
+)
 from orbit.agent.application.spec_steps import SpecSteps
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.check_reuse import (
@@ -44,7 +48,6 @@ from orbit.agent.domain.proofs import (
     StoredProof,
     build_proof_steps,
     list_hidden_variants,
-    list_spec_candidates,
 )
 from orbit.agent.domain.self_check import (
     NO_LISTING,
@@ -776,8 +779,8 @@ class Verifier:
 
 
 async def _is_spec_guarded(tree: TreeFiles, base: str, claim: Claim) -> bool:
-    listed = await tree.list_tracked_under(base, list_spec_candidates(claim.spec_folder))
-    return choose_guarded_folder(listed, claim.spec_folder, len(claim.proofs)) is not None
+    at = await read_spec_folder(tree, claim.spec_folder, base)
+    return choose_guarded_folder(at.listed, claim.spec_folder, len(claim.proofs)) is not None
 
 
 async def _list_no_session_proofs() -> Sequence[StoredProof]:

@@ -10,6 +10,7 @@ from orbit.agent.application.ports import (
     TreeFiles,
 )
 from orbit.agent.application.proof_runs import ProofRuns
+from orbit.agent.application.spec_change import read_spec_folder
 from orbit.agent.domain.checks import TestPathEntry
 from orbit.agent.domain.fails_before import (
     FAILS_BEFORE_STEP,
@@ -23,7 +24,7 @@ from orbit.agent.domain.fails_before import (
     take_skip,
     word_fails_before_unrun,
 )
-from orbit.agent.domain.proofs import StoredProof, find_spec_folder, list_spec_candidates
+from orbit.agent.domain.proofs import StoredProof
 from orbit.agent.domain.proving import ImagesRefused, RunsUnstarted, SetupFailed
 from orbit.agent.domain.step_images import StepImage
 from orbit.agent.domain.trees import GitFailed, NotTaken
@@ -115,10 +116,8 @@ class FailsBefore:
         before = await files.find_tracked(commit, changed)
         now = await files.find_tracked(after, changed)
         added = list_added_paths(changed, before, now)
-        listed = await files.list_tracked_under(
-            commit, list_spec_candidates(self._site.spec_folder)
-        )
-        return list_new_tests(added, entries, find_spec_folder(listed, self._site.spec_folder))
+        at = await read_spec_folder(files, self._site.spec_folder, commit)
+        return list_new_tests(added, entries, at.folder)
 
     async def _run(
         self,

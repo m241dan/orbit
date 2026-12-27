@@ -130,7 +130,11 @@ A project's spec folder, at its top level, for its proofs, is named by `find_spe
 when it's `orbit-spec`; the folder `[spec] folder` names in `.orbit/config.toml` wins over both
 (see [`.orbit/config.toml`](../configuration/project-config.md#the-spec-folder)), for the
 prover's `{spec}`, `ProofRuns.confirm` and the runs' copies alike. Within it, `build_kind_folder`
-puts tests in `bug-regression/` and rules in `lint/`.
+puts tests in `bug-regression/` and rules in `lint/`. Application asks which folder it is at a
+commit through one helper, `read_spec_folder` in `orbit.agent.application.spec_change`, which lists
+the candidates git tracks there and returns a `SpecFolderAt` of the folder and the listed paths,
+raising `TreeFailed` when git can't list; the fails-before check, the spec steps' marker read, the
+runs' and the landing's copies, the claim's guard and `read_spec_change` all use it.
 
 ## The marker
 
@@ -160,7 +164,10 @@ subfolder the base's marker lacks: the base's marker with a table added for each
 command `find_spec_commands` knows for it from the session's proofs and the carried ones
 (`find_copy_commands`), as the landing writes it (below, [Landing with the fix](#landing-with-the-fix)), or a new marker when the
 base has none (`build_spec_copy`, `find_base_files`); a base marker that doesn't read is kept as
-it is. Last come the changes the task's appeals agreed, a test removed on appeal left out (see
+it is. A run's copy and the copy the landing writes are both built by `read_base_spec_copy`
+(in `orbit.agent.application.spec_change`), which reads the base's files of the folder when it
+tracks any and takes the marker among them only when git holds it as a file whose bytes are UTF-8
+(`find_tracked_marker`), so both carry the same marker text. Last come the changes the task's appeals agreed, a test removed on appeal left out (see
 [Appeals](appeals.md#agreed-changes)). The session's proofs are read through the desk's `session_proofs` only for a task carrying
 proofs; when they can't be read, the copy's marker has the carried proofs' commands alone, and the
 run's span records `word_spec_copy_proofs_unread`. Its
@@ -476,7 +483,7 @@ only what the agent's work adds on top of the base.
 
 Just before a task that carries proofs is committed, whether it lands at once, waits under a merge
 hold or is parked for its pair, the work lane writes Orbit's copy's files that lie over the head's
-(`build_spec_copy` with the head's marker: the proofs' files, the marker when it gains a
+(`read_base_spec_copy`, as a run's copy is built, with the head's marker: the proofs' files, the marker when it gains a
 table, and the changes the task's appeals agreed, a removed test deleted) into the worktree's
 spec folder with `RunMounts.put_spec_files`, which a task carrying no proof but holding an
 agreed change gets too, which first drops the

@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager, nullcontext
 from dataclasses import dataclass
 from functools import partial
@@ -42,7 +42,11 @@ from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.role_workspace import RunTask, enter_recheck_binds, place_for
 from orbit.agent.application.run_mounts import RunMounts, RunPlace
 from orbit.agent.application.set_runs import SetRuns
-from orbit.agent.application.spec_change import judge_spec_change
+from orbit.agent.application.spec_change import (
+    CarriedSpec,
+    judge_spec_change,
+    read_base_spec_copy,
+)
 from orbit.agent.application.task_trace import TaskTracing
 from orbit.agent.application.tasks import Changed, Tasks
 from orbit.agent.application.triggers import TriggerEngine
@@ -91,9 +95,6 @@ from orbit.agent.domain.proofs import (
     choose_run_start,
     classify_prerun,
     find_earliest_commit,
-    find_marker_path,
-    find_spec_folder,
-    list_spec_candidates,
     word_landed_since,
     word_landed_unlisted,
 )
@@ -101,7 +102,6 @@ from orbit.agent.domain.roles import Workspace
 from orbit.agent.domain.sessions import SavedParked, SavedWaiting
 from orbit.agent.domain.spec_folder import (
     AddedSpecCommands,
-    build_spec_copy,
     find_added_commands,
     find_marker_paths,
     word_added_commands,
@@ -718,19 +718,13 @@ class WorkLane:
         self,
         home: tuple[CoderTree, RunMounts],
         root: str,
-        copy: tuple[Sequence[StoredProof], Sequence[StoredProof], Mapping[str, str | None]],
+        carried: CarriedSpec,
     ) -> Outcome | None:
         tree, mounts = home
-        configured = self._desk.agents.spec_folder
         head = await tree.head()
-        folder = find_spec_folder(
-            await tree.list_tracked_under(head, list_spec_candidates(configured)), configured
-        )
-        marker = find_marker_path(folder)
-        base = await tree.read_blobs(head, [marker])
-        files = build_spec_copy(folder, base.get(marker), *copy)
+        copy = await read_base_spec_copy(tree, self._desk.agents.spec_folder, head, carried)
         try:
-            await mounts.put_spec_files(root, folder, files)
+            await mounts.put_spec_files(root, copy.folder, copy.files)
         except SpecCopyFailed as exc:
             reason = word_spec_unwritten(str(exc))
             current_span().error(reason, exc)

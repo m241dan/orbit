@@ -1,10 +1,65 @@
 from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass
 
 from orbit.agent.application.carried_proofs import ProofsUnread
-from orbit.agent.application.ports import TreeFiles
+from orbit.agent.application.ports import CoderTree, TreeFiles
 from orbit.agent.domain.checks import CONFIG_PATH
-from orbit.agent.domain.proofs import StoredProof, list_spec_candidates
-from orbit.agent.domain.spec_folder import SpecChange, find_spec_changes, refuse_spec_change
+from orbit.agent.domain.proofs import StoredProof, find_spec_folder, list_spec_candidates
+from orbit.agent.domain.spec_folder import (
+    SpecChange,
+    SpecExclusion,
+    TrackedFile,
+    build_spec_copy,
+    choose_spec_exclusion,
+    find_spec_changes,
+    find_tracked_marker,
+    refuse_spec_change,
+)
+
+
+@dataclass(frozen=True)
+class SpecFolderAt:
+    """The spec ``folder`` at a commit, and the paths ``listed`` under its candidates there."""
+
+    folder: str
+    listed: tuple[str, ...]
+
+
+async def read_spec_folder(tree: TreeFiles, configured: str | None, commit: str) -> SpecFolderAt:
+    """The spec folder at ``commit``, ``configured`` or else the default git holds there. Raises
+    :class:`TreeFailed` when git can't list it."""
+    listed = tuple(await tree.list_tracked_under(commit, list_spec_candidates(configured)))
+    return SpecFolderAt(find_spec_folder(listed, configured), listed)
+
+
+type CarriedSpec = tuple[Sequence[StoredProof], Sequence[StoredProof], Mapping[str, str | None]]
+"""What Orbit's copy of the spec folder carries: the task's proofs, the session's, and the
+agreed changes of its appeals."""
+
+
+@dataclass(frozen=True)
+class BaseSpecCopy:
+    """Orbit's copy's ``files`` of the spec ``folder`` at a commit, with whether git is to ignore
+    the folder, ``exclusion``, and the commit's files of it, ``base``, when it tracks any."""
+
+    folder: str
+    files: dict[str, str | None]
+    exclusion: SpecExclusion
+    base: tuple[TrackedFile, ...]
+
+
+async def read_base_spec_copy(
+    tree: CoderTree, configured: str | None, commit: str, carried: CarriedSpec
+) -> BaseSpecCopy:
+    """Orbit's copy of the spec folder at ``commit`` carrying ``carried``, over the commit's
+    marker when git holds it as a file. Raises :class:`TreeFailed` when git can't list or read
+    the folder."""
+    at = await read_spec_folder(tree, configured, commit)
+    exclusion = choose_spec_exclusion(at.listed, at.folder)
+    base = tuple(await tree.read_tracked_under(commit, at.folder)) if exclusion == "tracked" else ()
+    marker = find_tracked_marker(at.folder, base)
+    return BaseSpecCopy(at.folder, build_spec_copy(at.folder, marker, *carried), exclusion, base)
+
 
 type SpecWork = str | Mapping[str, str | None]
 """The work a spec change is read of: the tree or commit it's at, or the texts of the paths it
@@ -27,10 +82,10 @@ async def read_spec_change(
     configs = await _read_configs(tree, compared) if CONFIG_PATH in changed else (None, None)
     if not under:
         return SpecChange(tuple(changed), *configs)
-    listed = await tree.list_tracked_under(guard, list_spec_candidates(configured))
+    at_guard = await read_spec_folder(tree, configured, guard)
     texts = await _read_work(tree, work, under)
     at_base = await tree.read_blobs(base, under)
-    return SpecChange(tuple(changed), *configs, tuple(listed), texts, at_base)
+    return SpecChange(tuple(changed), *configs, at_guard.listed, texts, at_base)
 
 
 ReadSession = Callable[[], Awaitable[Sequence[StoredProof] | ProofsUnread]]

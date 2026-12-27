@@ -1,8 +1,11 @@
 from collections.abc import Sequence
 from datetime import UTC, datetime
 
+import pytest
+
 from orbit.agent.application.carried_proofs import ProofsUnread
-from orbit.agent.application.spec_change import judge_spec_change
+from orbit.agent.application.ports import TreeFailed
+from orbit.agent.application.spec_change import SpecFolderAt, judge_spec_change, read_spec_folder
 from orbit.agent.domain.proofs import Proof, StoredProof
 from orbit.agent.domain.spec_folder import (
     SpecChange,
@@ -10,6 +13,7 @@ from orbit.agent.domain.spec_folder import (
     refuse_spec_change,
     word_spec_refusal,
 )
+from tests.agent_fakes import FakeTree
 
 TEST_FILE = "spec/bug-regression/test_parse.py"
 MARKER = "spec/orbit.toml"
@@ -86,3 +90,41 @@ async def test_a_change_holding_orbits_copy_from_the_session_proofs_read_passes(
 
     assert (reason, reader.calls) == (None, 1)
     assert refuse_spec_change(change, None, proofs, (), {}) is not None
+
+
+def tree_tracking(*paths: str) -> FakeTree:
+    tree = FakeTree()
+    tree.tracked = {"c1": ["src/app.py", *paths]}
+    return tree
+
+
+async def test_the_spec_folder_is_the_configured_one_when_it_is_tracked() -> None:
+    tree = tree_tracking("proofs/orbit.toml", MARKER)
+
+    at = await read_spec_folder(tree, "proofs", "c1")
+
+    assert at == SpecFolderAt("proofs", ("proofs/orbit.toml",))
+
+
+async def test_the_spec_folder_is_the_default_without_a_configured_one() -> None:
+    tree = tree_tracking(MARKER, TEST_FILE)
+
+    at = await read_spec_folder(tree, None, "c1")
+
+    assert at == SpecFolderAt("spec", (MARKER, TEST_FILE))
+
+
+async def test_the_spec_folder_is_the_fallback_when_spec_holds_no_marker() -> None:
+    tree = tree_tracking("spec/notes.md", "orbit-spec/orbit.toml")
+
+    at = await read_spec_folder(tree, None, "c1")
+
+    assert at == SpecFolderAt("orbit-spec", ("spec/notes.md", "orbit-spec/orbit.toml"))
+
+
+async def test_the_spec_folder_isnt_found_when_git_cant_list() -> None:
+    tree = tree_tracking(MARKER)
+    tree.failures["list_tracked_under"] = TreeFailed("git ls-tree failed")
+
+    with pytest.raises(TreeFailed, match="git ls-tree failed"):
+        await read_spec_folder(tree, None, "c1")
