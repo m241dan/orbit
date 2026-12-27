@@ -123,7 +123,7 @@ class CommandParts:
     holds: MergeHolds | None
     wait: PlannerWait
     clock: Callable[[], datetime]
-    find_refusal: Callable[[str | None], WorkRefusal | None]
+    refuse_work: Callable[[str | None], WorkRefusal | None]
     pairs: WorkspacePairs
 
 
@@ -310,7 +310,7 @@ class WorkCommands:
     async def _handle_tasks(self, command: AddTask | RunTasks | ReleaseHold) -> None:
         match command:
             case AddTask(task=task):
-                check_role_work(self._roles(), task.role, self._parts.find_refusal)
+                check_role_work(self._roles(), task.role, self._parts.refuse_work)
                 self._check_model(task.role, task.settings)
                 self._check_skills(task)
                 await self._parts.tasks.change(lambda board: board.add(task))
@@ -350,7 +350,7 @@ class WorkCommands:
     async def _accept(self, task_id: str) -> None:
         draft = self._parts.tasks.board.find(task_id)
         if draft is not None and draft.status == "draft":
-            check_role_work(self._roles(), draft.task.role, self._parts.find_refusal)
+            check_role_work(self._roles(), draft.task.role, self._parts.refuse_work)
             await self._parts.pairs.check_accept(task_id)
 
         def accept(board: TaskBoard) -> TaskState:
@@ -362,7 +362,7 @@ class WorkCommands:
         await self._parts.pairs.note_accepted(task_id)
 
     async def _edit(self, task_id: str, task: TaskSpec) -> None:
-        check_role_work(self._roles(), task.role, self._parts.find_refusal)
+        check_role_work(self._roles(), task.role, self._parts.refuse_work)
         self._check_model(task.role, task.settings)
         self._check_skills(task)
         lane = self._parts.lane
@@ -436,7 +436,7 @@ class WorkCommands:
         engine.run(await engine.fire_by_hand(name))
 
     def _check_ready(self, role: str | None) -> None:
-        reason = self._parts.find_refusal(role)
+        reason = self._parts.refuse_work(role)
         if reason is not None:
             raise refuse_work(reason)
 

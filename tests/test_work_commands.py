@@ -455,7 +455,7 @@ async def test_work_left_queued_by_owning_cancelled_runs_before_the_next_command
 
 
 async def test_running_the_tasks_in_a_plain_directory_is_refused_saying_to_run_git_init() -> None:
-    parts = replace(parts_for(Recorded()), find_refusal=lambda role: NOT_A_REPOSITORY)
+    parts = replace(parts_for(Recorded()), refuse_work=lambda role: NOT_A_REPOSITORY)
     commands = WorkCommands(parts)
     assert await refusal(commands, RunTasks()) == (
         NOT_CONFIGURED,

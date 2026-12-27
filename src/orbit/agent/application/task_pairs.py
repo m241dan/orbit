@@ -118,7 +118,7 @@ class PairSide:
     publish: Callable[[Event], Awaitable[None]]
     roles: Mapping[str, Role]
     kick: Callable[[str], None]
-    find_refusal: Callable[[str | None], WorkRefusal | None]
+    refuse_work: Callable[[str | None], WorkRefusal | None]
     ask_planner: Callable[[str], None] = ignore_change
     give_up_pair: Callable[[str, str, str], Awaitable[SideEnd]] = give_up_nothing
     write_contract: MountContract = ignore_awaited
@@ -236,7 +236,7 @@ class TaskPairs:
             return
         side, role = found
         try:
-            check_role_work(side.roles, role, side.find_refusal)
+            check_role_work(side.roles, role, side.refuse_work)
         except Refused as refused:
             message = word_other_side_refusal(side.workspace_id, refused.message)
             raise Refused(refused.code, message) from refused
@@ -564,7 +564,7 @@ async def _accept_draft(side: PairSide, task_id: str) -> Refused | None:
         if state is None or state.status != "draft":
             return None
         try:
-            check_role_work(side.roles, state.task.role, side.find_refusal)
+            check_role_work(side.roles, state.task.role, side.refuse_work)
         except Refused as refused:
             return refused
         board.accept(task_id)

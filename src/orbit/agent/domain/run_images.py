@@ -95,11 +95,14 @@ def refuse_work(reason: WorkRefusal) -> Refused:
 
 
 def check_role_work(
-    roles: Mapping[str, Role], role: str, find_refusal: Callable[[str | None], WorkRefusal | None]
+    roles: Mapping[str, Role], role: str, refuse_work: Callable[[str | None], WorkRefusal | None]
 ) -> None:
-    """Raises :class:`Refused` if ``role`` is disabled among ``roles`` or ``find_refusal`` gives why
+    """Raises :class:`Refused` if ``role`` is disabled among ``roles`` or ``refuse_work`` gives why
     its work may not start."""
     check_enabled(roles, role)
-    reason = find_refusal(role)
+    _raise_if_refused(refuse_work(role))
+
+
+def _raise_if_refused(reason: WorkRefusal | None) -> None:
     if reason is not None:
         raise refuse_work(reason)
