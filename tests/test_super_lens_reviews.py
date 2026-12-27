@@ -2,8 +2,10 @@ import asyncio
 from dataclasses import replace
 from typing import Any
 
+from orbit.agent.application.ports import Reply
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.endings import QUEUED_FOR_RETIRED_ROLE
+from orbit.agent.domain.finding_verdicts import OWN_FINDINGS_HEADING
 from orbit.agent.domain.reviews import (
     ReviewLimits,
 )
@@ -26,10 +28,12 @@ from orbit.protocol import (
     TaskSpec,
     TaskState,
     TaskStatus,
+    TurnEndReason,
 )
 from tests.agent_fakes import (
     ROLES,
     SHIPPED_TRIGGERS,
+    Call,
     FakeTree,
     Script,
     board,
@@ -127,18 +131,43 @@ async def test_with_the_drift_reviewer_disabled_a_super_review_queues_two_tasks(
     assert [t.task.role for t in tasks] == [STYLE_REVIEWER, SCALING_REVIEWER]
 
 
-async def test_a_batch_filed_from_a_drift_finding_is_reviewed_by_drift_bugs_and_tests() -> None:
-    session = shipped(
+PARSER = ("Two copies of the parser", "normal")
+SHARED = "It reads one parser now."
+
+
+def judges_after_a_refusal(briefs: list[str], replies: list[Reply]) -> Script:
+    """A lens noting its brief in ``briefs``, claiming done, giving F1 a resolved verdict and
+    claiming done again, each reply noted in ``replies``."""
+
+    async def judge(call: Call) -> TurnEndReason:
+        briefs.append((await call("get_task")).text)
+        replies.append(await call("complete_task", summary="Too soon"))
+        replies.append(await call("verify_finding", id="F1", verdict="resolved", note=SHARED))
+        replies.append(await call("complete_task", summary="Judged"))
+        return "completed"
+
+    return judge
+
+
+def drift_fixed(drift_fix_review: Script) -> WorkspaceHost:
+    """A session whose super review's drift lens finds the parser's copies, which one fix task
+    files, and whose batch's drift review plays ``drift_fix_review``."""
+    return shipped(
         claims_done,
-        reports(("Two copies of the parser", "normal")),
+        reports(PARSER),
         claims_done,
         claims_done,
         claims_done,
         claims_done,
-        claims_done,
+        drift_fix_review,
         reviewers=(files("Share the parser", ["F1"], []),),
         review_limits=ONE_AT_A_TIME,
     )
+
+
+async def test_a_batch_filed_from_a_drift_finding_is_reviewed_by_drift_bugs_and_tests() -> None:
+    briefs: list[str] = []
+    session = drift_fixed(judges_after_a_refusal(briefs, []))
     tasks = await super_reviewed(session)
 
     assert shown(tasks) == [
@@ -151,6 +180,26 @@ async def test_a_batch_filed_from_a_drift_finding_is_reviewed_by_drift_bugs_and_
     ]
     fix_review = tasks[-1].task.prompt
     assert fix_review.startswith("Review the 1 commits made for review batch-1")
+    [brief] = briefs
+    assert OWN_FINDINGS_HEADING in brief
+
+
+async def test_the_drift_lens_cant_complete_its_fix_review_until_it_judges_its_finding() -> None:
+    briefs: list[str] = []
+    replies: list[Reply] = []
+    session = drift_fixed(judges_after_a_refusal(briefs, replies))
+    tasks = await super_reviewed(session)
+
+    [brief] = briefs
+    own = brief.split(OWN_FINDINGS_HEADING, 1)[1]
+    assert "Two copies of the parser" in own
+    assert "Proof: none; proving didn't run for it." in own
+    refused, recorded, completed = replies
+    assert refused.is_error
+    assert refused.text.startswith("Give each of your findings a verdict first: F1 has none.")
+    assert (recorded.text, recorded.is_error) == ("Recorded: F1 is verified.", False)
+    assert not completed.is_error
+    assert [(f.id, f.outcome, f.reason) for f in tasks[1].findings] == [("F1", "verified", SHARED)]
 
 
 def super_review(task_id: str, status: TaskStatus, reason: str) -> TaskState:
