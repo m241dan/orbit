@@ -1356,6 +1356,7 @@ CONTAINER_PATHS = (
     "tests/local_runtime.py",
     "tests/stand_ins.py",
     "tests/tmp_paths.py",
+    "tests/worker_cap.py",
     "src/orbit/agent/domain/usage.py",
     "src/orbit/agent/external/directories.py",
     "src/orbit/agent/external/usage_api.py",

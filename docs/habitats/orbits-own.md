@@ -42,4 +42,5 @@ It has two stages:
     mismatch fails the build.
 
 `toolchain` sets `PYTEST_XDIST_AUTO_NUM_WORKERS=5`: a check has 4 GB, of which the unit tests took
-3.3 GB at their peak with five workers and 3.7 with six.
+3.3 GB at their peak with five workers and 3.7 with six. An explicit `-n` above it is capped at it
+([Developing orbit](../development/setup.md)).

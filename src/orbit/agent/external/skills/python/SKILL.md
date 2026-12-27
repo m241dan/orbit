@@ -91,6 +91,8 @@ Read `python`'s `async.md`.
 - A test is a plain function named by a sentence saying what happens under what condition.
 - Fakes are hand-written, record what happened, and live in helper modules.
 - Hold an operation mid-flight with a gate, and wait for quiet, with a bound on every wait.
-- Run one pytest at a time, and repeat a flaky test in a loop on one worker (`-n 0`).
+- Run one pytest at a time, over only the test files your change affects, with the default
+  workers, and leave the full suite to `run_check`. Repeat a flaky test in a loop on one worker
+  (`-n 0`).
 
 Read `python`'s `tests.md`.

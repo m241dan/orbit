@@ -16,6 +16,7 @@ from tests.local_runtime import LocalRuntime
 from tests.stand_ins import stand_in
 from tests.telemetry_helpers import close_every_traced
 from tests.tmp_paths import PHASE_OUTCOMES, clear_tmp_path
+from tests.worker_cap import cap_explicit_workers
 
 
 def _ignore_what_the_machine_sets() -> None:
@@ -50,6 +51,11 @@ def pytest_xdist_auto_num_workers(config: pytest.Config) -> int | None:
     if os.environ.get("PYTEST_XDIST_AUTO_NUM_WORKERS"):
         return None
     return WORKERS_PER_CPU * (os.process_cpu_count() or 1)
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_cmdline_main(config: pytest.Config) -> None:
+    cap_explicit_workers(config)
 
 
 YOUNG_COLLECTION_THRESHOLD = 50_000

@@ -128,6 +128,7 @@ paths = [
     "tests/agent_fakes.py", "tests/gateway_images.py", "tests/git_repo.py", "tests/podman_calls.py",
     "tests/runner_sockets.py", "tests/telemetry_helpers.py", "tests/waiting.py",
     "tests/conftest.py", "tests/local_runtime.py", "tests/stand_ins.py", "tests/tmp_paths.py",
+    "tests/worker_cap.py",
     "src/orbit/agent/domain/usage.py", "src/orbit/agent/external/directories.py",
     "src/orbit/agent/external/usage_api.py",
 ]

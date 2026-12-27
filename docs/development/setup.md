@@ -11,6 +11,7 @@ covers:
   - tests/real_podman.py
   - tests/snapshots.py
   - tests/tmp_paths.py
+  - tests/worker_cap.py
   - tests/fixtures/snapshots/*
   - tools/affected_tests.py
   - tools/spec_checks.py
@@ -97,6 +98,14 @@ hook and fixture. When the whole run passes, pytest deletes its
 base temp; otherwise it stays, under `<temp dir>/pytest-of-<user>/`, where pytest keeps the last
 three runs. A full run so holds about 6 MB there at its peak, rather than the 500 MB it held
 when every folder was kept.
+
+Where `PYTEST_XDIST_AUTO_NUM_WORKERS` is set to a positive whole number, as Orbit's own habitat
+sets it, an explicit `-n N` above it runs that many workers instead (`tests/worker_cap.py`,
+wired as `tests/conftest.py`'s `pytest_cmdline_main`, ahead of xdist's), and pytest prints one
+line such as `-n 16 capped at 5 workers (PYTEST_XDIST_AUTO_NUM_WORKERS).`, so an agent's own run
+can't start more workers than its container's memory holds. `-n 0`, `-n auto`, `-n logical`, an
+`-n N` at or below the number, and a variable that isn't a positive whole number are left as
+they are. A `pytester` test in `tests/test_worker_cap.py` runs one capped run end to end.
 
 Ruff's `PLC2701` (import-private-name), a preview rule turned on alone through
 `explicit-preview-rules`, refuses `from module import _name`: a name another module imports is
