@@ -437,7 +437,8 @@ with its base commit and the unreadable marker last noticed, and replaces it who
 ## Already fixed
 
 Before a coder is launched on a task's first run, a task that carries proofs has each proof run,
-as verification runs it (a step named `Proof <finding> of <review>`, holding one check slot), in
+as verification runs it (a step named `Proof <finding> of <review>`, holding its containers'
+memory, borrowed from no turn, as no coder runs yet, and then one check slot), in
 the task's fresh checkout at the base, with Orbit's copy of the spec folder mounted
 (`Verifier.try_proofs`), up to the first that doesn't pass; nothing is published of these runs. A
 run resumed with its changes kept, after a [habitat wait](../habitats/needs.md) or as a fallback
@@ -564,8 +565,8 @@ When a batch's review is due, the verdict-only check at the last round included 
 the batch fixed, those its lenses are briefed on (see
 [Lens reviews](lens-reviews.md#verdicts-on-your-own-findings)), runs once more, at the batch's
 last commit. They all run in one fresh checkout named `landed-<commit>`, whose spec folder holds
-them as they stand there, after one run of the project's setup, holding one check slot
-throughout, each as a step named `Proof <finding> of <review>`, in turn, every one however the
+them as they stand there, after one run of the project's setup, holding their containers' memory,
+borrowed from no agent, and then one check slot throughout, each as a step named `Proof <finding> of <review>`, in turn, every one however the
 others end (`ProofRuns.run_landed`); the checkout is dropped however the runs end. A batch whose fixed findings have no landed proof runs nothing and queues its review as it
 always did. Domain's `judge_landed_run` (in `orbit.agent.domain.finding_verdicts`) reads the run,
 by the rule `classify_prerun` reads the proofs run before a fix with: `classify_proof_step`, in

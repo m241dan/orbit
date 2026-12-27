@@ -1371,7 +1371,8 @@ def seated() -> Seated:
 
 
 async def wait_behind(side: Seated) -> list[asyncio.Task[None]]:
-    """Return once another check waits for ``side``'s seat and another container for its memory."""
+    """Return once another check and another container wait for the memory ``side`` holds, the
+    check holding no slot meanwhile."""
 
     async def take_seat() -> None:
         async with side.seat.hold("2"):
@@ -1382,7 +1383,10 @@ async def wait_behind(side: Seated) -> list[asyncio.Task[None]]:
             pass
 
     waiting = [asyncio.create_task(take_seat()), asyncio.create_task(take_memory())]
-    await eventually(lambda: side.slots.waiting == 1 and side.memory.find_waits("api", "other"))
+    await eventually(
+        lambda: side.memory.find_waits("api", BACKGROUND) and side.memory.find_waits("api", "other")
+    )
+    assert (side.slots.taken, side.slots.waiting) == (1, 0)
     return waiting
 
 

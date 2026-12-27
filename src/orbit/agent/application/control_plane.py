@@ -306,6 +306,7 @@ class ControlPlane:
             closing=lambda: self._closing,
             coders=self._coders,
             checks=self._checks,
+            containers=self._containers,
             clones=self._clones,
             browsing=self._browsing,
             serve=self._serve,

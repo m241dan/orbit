@@ -24,14 +24,18 @@ class _Waiter:
     member: str
     asker: str | None
     limit: Memory
-    passed: asyncio.Event
+    passed: asyncio.Future[bool]
+
+    def is_at(self, group: str, member: str | None) -> bool:
+        return self.group == group and member in (None, self.member)
 
 
 class ContainerMemory:
     """A gate that lets a container start while the runner's capacity, less the limits held,
-    covers its limit, holding the others in one first-come, first-served line; without
-    ``find_capacity`` every container passes. ``changed`` is called whenever a container starts
-    or stops waiting, or the memory the waiting are shown free changes."""
+    covers its limit, or at once when its asker lends memory, holding the others in one
+    first-come, first-served line; without ``find_capacity`` every container passes. ``changed``
+    is called whenever a container starts or stops waiting, or the memory the waiting are shown
+    free changes."""
 
     def __init__(
         self, find_capacity: FindCapacity | None = None, changed: Callable[[], None] = ignore_change
@@ -58,13 +62,15 @@ class ContainerMemory:
     ) -> AsyncIterator[None]:
         """Hold ``limit`` for a container of the ``group``'s ``member`` for the block, waiting in
         line first, and give it back however the block ends, borrowing what ``asker``'s other
-        containers hold. Cancelled while waiting, it leaves the line holding nothing."""
+        containers hold. Cancelled while waiting, it leaves the line holding nothing; a wait
+        dropped by :meth:`drop` ends cancelled the same way."""
         capacity = None if limit is None else await self._read_capacity()
         if limit is None or capacity is None:
             yield
             return
         async with self._hold_borrowing(
-            _Waiter(group, member, asker, limit, asyncio.Event()), capacity
+            _Waiter(group, member, asker, limit, asyncio.get_running_loop().create_future()),
+            capacity,
         ):
             yield
 
@@ -109,18 +115,32 @@ class ContainerMemory:
         self._line.append(waiter)
         self.changed()
         try:
-            await waiter.passed.wait()
+            admitted = await asyncio.shield(waiter.passed)
         except asyncio.CancelledError:
             self._leave(waiter)
             raise
+        if not admitted:
+            raise asyncio.CancelledError
 
-    def _leave(self, waiter: _Waiter) -> None:
-        if waiter.passed.is_set():
-            self._give_back(waiter.limit)
+    def drop(self, group: str, member: str | None = None) -> None:
+        """End the waits in line of the ``group``'s ``member``, or of its every one if none is
+        given, cancelled, holding nothing."""
+        dropped = [waiter for waiter in self._line if waiter.is_at(group, member)]
+        if not dropped:
             return
-        self._line.remove(waiter)
+        for waiter in dropped:
+            self._line.remove(waiter)
+            waiter.passed.set_result(False)
         self._admit()
         self.changed()
+
+    def _leave(self, waiter: _Waiter) -> None:
+        if waiter in self._line:
+            self._line.remove(waiter)
+            self._admit()
+            self.changed()
+        elif waiter.passed.result():
+            self._give_back(waiter.limit)
 
     def _give_back(self, limit: Memory) -> None:
         self._reserved -= limit
@@ -133,7 +153,7 @@ class ContainerMemory:
         passing = self._line[: count_passing(self._capacity or NO_MEMORY, self._reserved, needs)]
         for waiter in passing:
             self._reserved += waiter.limit
-            waiter.passed.set()
+            waiter.passed.set_result(True)
         del self._line[: len(passing)]
 
 

@@ -363,7 +363,7 @@ Once both sides' work is parked (or, after a landing that failed partway, the pr
 landed), the pair is `integrating` (`start_integrating`), and `PairLandings` runs its check in
 the background, one at a time per pair:
 
-1. Each side holds a check slot of its open session and its container's memory, as a
+1. Each side holds its container's memory and then a check slot of its open session, as a
    verification step does (`PairParking.enter_pod_side`, through the session's `CheckSeat`), and
    the digest of its habitat's slice.
 2. A pod with no network is started (`HabitatRuntime.start_pod`, labelled `orbit.pair` with the

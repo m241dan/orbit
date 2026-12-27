@@ -191,9 +191,11 @@ then refuses a file that isn't among the copy's changes and files of more than 2
 bug, and a rule's folder command the same way.
 
 The proof's command never runs in the prover's copy: orbit makes a fresh checkout of the reviewed
-commit named `proof-<task id>`, writes only the proof's files into it, holds one check slot from
-the project's setup, if it has one, to the last run, and drops the checkout however the runs end,
-a refusal, a failed setup or a cancelled call included. Each run is a step in a container of the
+commit named `proof-<task id>`, writes only the proof's files into it, holds its containers'
+memory and then one check slot from the project's setup, if it has one, to the last run, and drops the checkout however the runs end,
+a refusal, a failed setup or a cancelled call included. The runs ask for that memory as the
+prover's task, the id its turn container holds its own limit under, so they borrow it rather than
+waiting behind it (see [Taking turns](../tasks/taking-turns.md#containers-memory-limits)). Each run is a step in a container of the
 habitat, as a named set's run is (see [Check sets](../verification/check-sets.md)), without
 `ORBIT_CHANGED_SINCE`, and a step the system killed runs again. A setup that fails refuses the
 proof with its output, and a workspace whose steps are refused, such as one with no habitat
@@ -241,7 +243,8 @@ proof, or runs no test, is refused.
 
 A hidden variant runs only once the proof and its folder command pass: three times, in a fresh
 checkout of its own at the reviewed commit named `hidden-<task id>`, after the project's setup,
-holding one check slot, with none of the proof's files and the variant's files never written into
+holding its containers' memory, borrowed from the prover's turn as the proof's runs borrow it, and
+then one check slot, with none of the proof's files and the variant's files never written into
 it; each run is a container sealed as verification seals the variant's (see
 [Finding proofs](proofs.md#hidden-variants)), with no network, no test Podman and none of the
 run's variables, the variant's copy of the spec folder bound read-only over the folder there
@@ -344,7 +347,8 @@ paths from the repository's root, at most 20, and a note, which may not be empty
 appeal and the appealing task is still on the board (`refuse_repair`), for a file other than
 the appealed test's (`refuse_repair_files`), and for one the copy didn't change, read from the copy
 as a proof's files are, at most 256 KB in all (`check_repair_texts`). Orbit then confirms the new
-version in a fresh checkout named `repair-<task>`, never in the prover's copy, by what the test is
+version in a fresh checkout named `repair-<task>`, never in the prover's copy, its runs holding
+their containers' memory, borrowed from the repairing prover's turn, and then one check slot, by what the test is
 (`choose_repair_subject`), judged against the same copy of the spec folder the prover was given,
 built at the commit Orbit kept by one rule (`read_base_spec_copy`, `build_spec_folder_copy`): its
 files, and each subfolder's command from the marker at that commit and the session's and carried

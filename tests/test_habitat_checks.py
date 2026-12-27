@@ -4,6 +4,8 @@ from dataclasses import dataclass, field, replace
 from functools import partial
 from typing import Any
 
+import pytest
+
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.check_slots import CheckSeat, CheckSlots
 from orbit.agent.application.container_memory import ContainerMemory
@@ -420,38 +422,77 @@ async def test_a_named_sets_mirror_checkout_that_cannot_be_dropped_leaves_its_ou
     assert runs.failures == {}
 
 
-async def test_a_verification_step_waits_for_its_containers_memory_and_runs_once_its_free() -> None:
-    runtime, steps = FakeBuildRuntime(), PlacedSteps()
-    limit = convert_megabytes(4096)
-    runtime.memory_capacity = limit
-    memory = ContainerMemory(runtime.find_capacity)
-    board = TaskBoard()
-    task_id = board.add(TaskSpec(prompt="a"))
-    verifier = Verifier(
-        Verification(steps), lambda: (LINT,), Tasks(board, ignore_awaited), ignore_awaited
-    )
-    record = proven_on("sha256:a")
-    verifier.images = StepImages(
-        ContainerSite(
-            RunSite(runtime, addresses=RunAddresses()),
-            "w1",
-            MIRROR,
-            lambda: record,
-            FakeCheckouts(),
+class MemoryVerifier:
+    """A verifier of workspace ``w1``'s task :attr:`task_id`, its checks' containers limited to
+    :data:`MEMORY_LIMIT` on a runner with room for one, which another workspace's container
+    fills until :meth:`free` is called."""
+
+    def __init__(self) -> None:
+        self.runtime, self.steps = FakeBuildRuntime(), PlacedSteps()
+        self.runtime.memory_capacity = MEMORY_LIMIT
+        self.memory = ContainerMemory(self.runtime.find_capacity)
+        board = TaskBoard()
+        self.task_id = board.add(TaskSpec(prompt="a"))
+        self.verifier = Verifier(
+            Verification(self.steps), lambda: (LINT,), Tasks(board, ignore_awaited), ignore_awaited
         )
-    )
-    slots = CheckSlots()
-    verifier.seat = CheckSeat(
-        lambda: slots, "w1", lambda: "s", containers=lambda: memory, limit=limit
-    )
-    other = memory.hold("w2", "s", "t9", limit)
-    await other.__aenter__()
+        record = proven_on("sha256:a")
+        self.verifier.images = StepImages(
+            ContainerSite(
+                RunSite(self.runtime, addresses=RunAddresses()),
+                "w1",
+                MIRROR,
+                lambda: record,
+                FakeCheckouts(),
+            )
+        )
+        self.slots = CheckSlots(1)
+        self.verifier.seat = CheckSeat(
+            lambda: self.slots,
+            "w1",
+            lambda: "s",
+            containers=lambda: self.memory,
+            limit=MEMORY_LIMIT,
+        )
+        self.other = self.memory.hold("w2", "s", "t9", MEMORY_LIMIT)
 
-    checking = asyncio.create_task(verifier.check(task_id, NotTaken(), CHECKOUT))
-    await eventually(lambda: memory.find_waits("w1", "s") != ())
+    async def check_waiting(self) -> asyncio.Task[StepFailure | Killed | MissingTool | None]:
+        await self.other.__aenter__()
+        checking = asyncio.create_task(self.verifier.check(self.task_id, NotTaken(), CHECKOUT))
+        await eventually(lambda: self.memory.find_waits("w1", "s") != ())
+        return checking
 
-    assert memory.find_waits("w1", "s") == (MemoryWait(task_id, NO_MEMORY, limit),)
-    assert runtime.started == []
-    await other.__aexit__(None, None, None)
+    async def free(self) -> None:
+        await self.other.__aexit__(None, None, None)
+
+
+MEMORY_LIMIT = convert_megabytes(4096)
+
+
+async def test_a_verification_step_waits_for_its_containers_memory_and_runs_once_its_free() -> None:
+    checks = MemoryVerifier()
+
+    checking = await checks.check_waiting()
+
+    assert checks.memory.find_waits("w1", "s") == (
+        MemoryWait(checks.task_id, NO_MEMORY, MEMORY_LIMIT),
+    )
+    assert checks.runtime.started == []
+    assert checks.slots.taken == 0
+    await checks.free()
     assert await asyncio.wait_for(checking, 5) is None
-    assert [run.name for run in steps.runs] == ["Lint"]
+    assert [run.name for run in checks.steps.runs] == ["Lint"]
+
+
+async def test_a_verification_cancelled_waiting_for_memory_holds_nothing_and_runs_nothing() -> None:
+    checks = MemoryVerifier()
+    checking = await checks.check_waiting()
+
+    checking.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await checking
+
+    assert checks.memory.find_waits("w1", "s") == ()
+    assert (checks.slots.taken, checks.slots.waiting) == (0, 0)
+    assert checks.steps.runs == []
+    await checks.free()

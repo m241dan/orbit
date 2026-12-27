@@ -7,6 +7,7 @@ import pytest
 
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
+from orbit.agent.application.check_slots import CheckSeat, CheckSlots
 from orbit.agent.application.container_memory import ContainerMemory
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.desk import AgentDesk
@@ -18,6 +19,7 @@ from orbit.agent.application.planner import PlannerChat
 from orbit.agent.application.ports import (
     ContainerPlace,
     MakeUploads,
+    Reply,
 )
 from orbit.agent.application.role_workspace import enter_review_place, place_for
 from orbit.agent.application.run_mounts import RunMounts
@@ -45,15 +47,21 @@ from orbit.agent.domain.mounts import (
     choose_state_binds,
     find_conversation_root,
 )
+from orbit.agent.domain.proving import ProofAttachment
+from orbit.agent.domain.repairs import RepairRequest
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.runtimes import CLAUDE, KIRO
+from orbit.agent.domain.tools import choose_prover_job
 from orbit.agent.domain.trees import NotTaken
 from orbit.agent.domain.turn_specs import ROLE_LABEL, TASK_LABEL, TURN_LABEL
 from orbit.agent.domain.uploads import AttachedPath
 from orbit.agent.external.file_uploads import make_uploads
 from orbit.protocol import (
+    APPEAL_ORIGIN,
     PLANNER,
+    PROVER,
+    REVIEW_ORIGIN,
     REVIEWER,
     AgentContainer,
     Event,
@@ -727,3 +735,63 @@ async def test_a_conversation_folder_that_cant_be_made_fails_the_turn_before_any
     assert await chat.answer("Plan it.", Settings()) != "completed"
     assert contained.runtime.started == []
     assert contained.launcher.launches == []
+
+
+PROOF_FILE = "spec/bug-regression/test_parse.py"
+ATTACHING = {"finding": "F2", "kind": "test", "files": [PROOF_FILE], "command": ["pytest"]}
+REPAIRING = {"appeal": "A1", "files": [PROOF_FILE], "note": "Imported parse."}
+
+
+class ProofSeat:
+    """A proof's check seat on ``memory``, holding it for the prover task id each call names, as
+    proof runs do; :attr:`askers` lists the ids that got through."""
+
+    def __init__(self, memory: ContainerMemory) -> None:
+        self.seat = CheckSeat(
+            lambda: CheckSlots(1), WORKSPACE, lambda: "", lambda: memory, convert_megabytes(4096)
+        )
+        self.askers: list[str] = []
+
+    async def hold(self, task_id: str) -> Reply:
+        async with asyncio.timeout(5), self.seat.hold(task_id):
+            self.askers.append(task_id)
+        return Reply("Confirmed.")
+
+    async def attach(self, task_id: str, attachment: ProofAttachment, copy_root: str) -> Reply:
+        return await self.hold(task_id)
+
+    async def repair(self, task_id: str, request: RepairRequest, copy_root: str) -> Reply:
+        return await self.hold(task_id)
+
+
+def calling_once(
+    tool: str, arguments: Mapping[str, object]
+) -> Callable[[Call], Awaitable[TurnEndReason]]:
+    async def script(call: Call) -> TurnEndReason:
+        await call("get_task")
+        await call(tool, **arguments)
+        return "completed"
+
+    return script
+
+
+@pytest.mark.parametrize(
+    ("origin", "tool", "arguments"),
+    [(REVIEW_ORIGIN, "attach_proof", ATTACHING), (APPEAL_ORIGIN, "repair_proof", REPAIRING)],
+    ids=["proof", "repair"],
+)
+async def test_a_provers_proof_runs_borrow_under_the_id_its_turn_container_holds_memory_under(
+    origin: str, tool: str, arguments: Mapping[str, object]
+) -> None:
+    contained = make_contained(calling_once(tool, arguments))
+    memory = gated_memory(contained, capacity=4096)
+    proofs = ProofSeat(memory)
+    contained.desk.attach_proof = proofs.attach
+    contained.desk.repair_proof = proofs.repair
+    tasks = Tasks(TaskBoard(), contained.desk.publish)
+    task_id = tasks.board.add_first(TaskSpec(prompt="Prove it.", role=PROVER), origin)
+    contained.desk.prover_job = lambda each: choose_prover_job(tasks.board.find(each))
+
+    await asyncio.wait_for(run_in_role_workspace(task_id, tasks, contained.desk), 10)
+
+    assert proofs.askers == [task_id]

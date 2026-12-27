@@ -122,8 +122,8 @@ it leaves its images.
 
 ## The proof
 
-The proof runs on the slice image, the one runs will use. Holding one check slot for its whole
-run, at the background seat named sets use (see
+The proof runs on the slice image, the one runs will use. Holding its containers' memory and then
+one check slot for its whole run, at the background seat named sets use (see
 [Verification steps](../verification/steps.md)), it makes a checkout at the base, named `proof-<n>`,
 then runs the steps `choose_proof_steps` gives (see [Proof steps](records.md#proof-steps)),
 each in a fresh container of its own:

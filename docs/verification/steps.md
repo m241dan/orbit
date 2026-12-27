@@ -124,7 +124,8 @@ note, never on the span (see [Task spans](../telemetry/task-spans.md)). The note
 verification with no claim, and one skipped, note and record nothing of reuse.
 
 A verification, like an agent's `run_check`, holds one of the server's check slots while it runs
-(`max_checks`, 2 unless set, across every workspace served). While every slot is taken, it waits
+(`max_checks`, 2 unless set, across every workspace served), once it holds its containers' memory
+limit, so it never holds a slot while it waits for memory. While every slot is taken, it waits
 in line first, and the task shows `⏳ waiting for checks: 2nd in line` (see
 [Taking turns](../tasks/taking-turns.md)); the steps, their order and stopping at the first
 failure are unchanged once it runs.

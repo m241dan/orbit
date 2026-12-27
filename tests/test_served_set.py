@@ -5,6 +5,7 @@ import pytest
 from orbit.agent.application.check_slots import CheckSlots
 from orbit.agent.application.clones import Clones
 from orbit.agent.application.coder_slots import CoderSlots
+from orbit.agent.application.container_memory import ContainerMemory
 from orbit.agent.application.control_plane import ControlPlane
 from orbit.agent.application.served_set import ServedParts, ServedSet
 from orbit.agent.domain.refusals import STOPPING, Refused
@@ -22,6 +23,7 @@ def _closing_parts(source: FakeSource, changing: asyncio.Lock) -> ServedParts:
         closing=lambda: True,
         coders=CoderSlots(),
         checks=CheckSlots(),
+        containers=ContainerMemory(),
         clones=Clones(ignore_change),
         browsing=None,
         serve=ignore_change,

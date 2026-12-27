@@ -19,7 +19,8 @@ def _find_unlimited() -> ContainerMemory:
 
 @dataclass(frozen=True)
 class CheckSeat(Seat):
-    """A workspace's seat at the check slots, holding its containers' memory once seated."""
+    """A workspace's seat at the check slots, holding its containers' memory before it takes a
+    slot, so no slot is held while memory is waited for."""
 
     containers: Callable[[], ContainerMemory] = _find_unlimited
     limit: Memory | None = None
@@ -27,10 +28,15 @@ class CheckSeat(Seat):
     @asynccontextmanager
     async def hold(self, asker: str | None = None) -> AsyncIterator[None]:
         async with (
-            super().hold(asker),
             self.containers().hold(self.group, self.member(), asker, self.limit),
+            super().hold(asker),
         ):
             yield
+
+    def drop(self) -> None:
+        """Drop the member's places in the slots' line and its waits for memory."""
+        super().drop()
+        self.containers().drop(self.group, self.member())
 
     @property
     def places(self) -> tuple[CheckPlace, ...]:

@@ -12,7 +12,7 @@ from orbit.agent.application.carried_proofs import (
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.outcomes import Outcome
 from orbit.agent.application.ports import CoderTree, Reply, TreeFailed
-from orbit.agent.application.proof_runs import ProofRuns, name_repair_checkout
+from orbit.agent.application.proof_runs import AskedCheckout, ProofRuns, name_repair_checkout
 from orbit.agent.application.role_workspace import enter_review_place
 from orbit.agent.application.spec_change import CarriedSpec, read_base_spec_copy
 from orbit.agent.application.tasks import Tasks
@@ -232,32 +232,32 @@ class AppealRepairs:
         self, task_id: str, subject: RepairSubject, texts: Mapping[str, str], commit: str
     ) -> ProofVerdict:
         runs = self._site.runs
-        name = name_repair_checkout(task_id)
+        checkout = AskedCheckout(name_repair_checkout(task_id), task_id)
         files = {**subject.texts, **texts}
         match subject.kind:
             case "rule":
                 at = subject.commit or commit
                 examples = find_rule_examples(subject.files)
                 commands = RuleCommands(subject.command)
-                rule = await runs.run_rule(name, at, files, commands, examples)
+                rule = await runs.run_rule(checkout, at, files, commands, examples)
                 if isinstance(rule, ProofRefused):
                     return rule
                 return check_rule_examples(rule.flag, rule.accept)
             case "test":
-                return await self._confirm_test(name, subject, files, commit)
+                return await self._confirm_test(checkout, subject, files, commit)
             case unexpected:
                 assert_never(unexpected)
 
     async def _confirm_test(
-        self, name: str, subject: RepairSubject, files: Mapping[str, str], commit: str
+        self, checkout: AskedCheckout, subject: RepairSubject, files: Mapping[str, str], commit: str
     ) -> ProofVerdict:
         runs = self._site.runs
         if subject.commit is not None:
-            ran = await runs.run_test(name, subject.commit, files, subject.command)
+            ran = await runs.run_test(checkout, subject.commit, files, subject.command)
             if isinstance(ran, ProofRefused):
                 return ran
             return check_test_runs(subject.command, ran.outcomes[:TEST_RUNS], subject.commit)
-        once = await runs.run_once(name, commit, files, subject.command)
+        once = await runs.run_once(checkout, commit, files, subject.command)
         if isinstance(once, ProofRefused):
             return once
         return check_test_ran(subject.command, once.outcomes[0])

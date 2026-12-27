@@ -63,16 +63,30 @@ def test_a_container_borrows_what_its_asker_lends_up_to_its_own_limit(
         (16384, 16384, [4096], 0, False),
         (8192, 4096, [], 0, True),
         (8192, 4096, [8192], 0, False),
-        (8192, 8192, [], 1024, False),
+        (8192, 8192, [], 1024, True),
+        (8192, 8192, [4096], 1024, True),
         (8192, 5120, [], 1024, True),
         (4096, 9000, [], 9000, True),
+        (8192, 8192, [4096], -4096, False),
     ],
 )
-def test_a_container_passes_at_once_when_borrowing_covers_it_else_behind_the_line(
+def test_a_container_passes_at_once_when_its_asker_lends_any_memory_else_behind_the_line(
     capacity: int, reserved: int, line: list[int], lent: int, passes: bool
 ) -> None:
     needs = [_mb(each) for each in line]
     assert is_passing_at_once(_mb(capacity), _mb(reserved), needs, _mb(4096), _mb(lent)) is passes
+
+
+def test_two_turns_each_asking_a_check_above_their_own_limit_both_pass() -> None:
+    turns = _mb(8192)
+    first = is_passing_at_once(_mb(8192), turns, [], _mb(6144), _mb(4096))
+    second = is_passing_at_once(_mb(8192), turns + _mb(2048), [], _mb(6144), _mb(4096))
+
+    assert (first, second) == (True, True)
+
+
+def test_a_container_needing_no_memory_passes_at_once_even_past_the_capacity() -> None:
+    assert is_passing_at_once(_mb(4096), _mb(6144), [_mb(4096)], _mb(0), _mb(0))
 
 
 def _mb(megabytes: int) -> Memory:

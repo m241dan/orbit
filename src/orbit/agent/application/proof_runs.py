@@ -1,6 +1,7 @@
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager, nullcontext
 from dataclasses import dataclass
+from functools import partial
 from typing import assert_never
 
 from orbit.agent.application.carried_proofs import (
@@ -97,6 +98,15 @@ class Checkout:
 
 
 @dataclass(frozen=True)
+class AskedCheckout:
+    """A fresh checkout, by its ``name``, for runs agent task ``asker`` asked for, which borrow
+    the memory ``asker``'s turn container holds."""
+
+    name: str
+    asker: str
+
+
+@dataclass(frozen=True)
 class CheckoutRuns:
     """The ``outcomes`` of steps run in the checkout at ``root``, the path they ran in inside
     their containers too."""
@@ -119,8 +129,8 @@ class RuleRuns:
 
 @dataclass(frozen=True)
 class ProofSite:
-    """Each proof's runs hold one slot at ``seat`` from the project's setup to the last run;
-    ``spec_folder`` is the configured one."""
+    """Each proof's runs hold its containers' memory, then one slot, at ``seat`` from the
+    project's setup to the last run; ``spec_folder`` is the configured one."""
 
     tree: CoderTree
     checkouts: Checkouts
@@ -170,7 +180,8 @@ class ProofRuns:
         if isinstance(read, ProofRefused):
             return read
         files = read_proof_files(attachment.files, read.copy)
-        verdict = await self._run(name_proof_checkout(task_id), commit, files, attachment)
+        checkout = AskedCheckout(name_proof_checkout(task_id), task_id)
+        verdict = await self._run(checkout, commit, files, attachment)
         if isinstance(verdict, ProofRefused):
             return verdict
         hidden = read_proof_files(find_hidden_files(attachment), read.copy)
@@ -203,7 +214,8 @@ class ProofRuns:
         if not variant.files:
             return None
         try:
-            ran = await self.run_variant(name_hidden_checkout(task_id), commit, command, variant)
+            checkout = AskedCheckout(name_hidden_checkout(task_id), task_id)
+            ran = await self.run_variant(checkout, commit, command, variant)
         except SpecCopyFailed as error:
             return ProofRefused(str(error))
         if isinstance(ran, ProofRefused):
@@ -214,9 +226,9 @@ class ProofRuns:
         return None
 
     async def run_variant(
-        self, name: str, commit: str, command: tuple[str, ...], variant: HiddenVariant
+        self, checkout: AskedCheckout, commit: str, command: tuple[str, ...], variant: HiddenVariant
     ) -> CheckoutRuns | ProofRefused:
-        """Run ``command`` :data:`TEST_RUNS` times in a fresh checkout ``name`` at ``commit``,
+        """Run ``command`` :data:`TEST_RUNS` times in a fresh ``checkout`` at ``commit``,
         after the project's setup, each run in a container sealed with ``variant``'s files, which
         are never written into the checkout. Raises :class:`SpecCopyFailed` when the variant's
         copy of the spec folder can't be written."""
@@ -224,8 +236,8 @@ class ProofRuns:
             VerificationStep(f"Hidden variant run {number} of {TEST_RUNS}", command)
             for number in range(1, TEST_RUNS + 1)
         )
-        holding = _Holding(self._site.seat.hold, variant)
-        return _refuse_unstarted(await self._run_chosen(name, commit, {}, steps, holding))
+        holding = self._hold_for(checkout.asker, variant)
+        return _refuse_unstarted(await self._run_chosen(checkout.name, commit, {}, steps, holding))
 
     async def _check_against_others(
         self, attachment: ProofAttachment, spec_folder: str, commit: str
@@ -244,32 +256,44 @@ class ProofRuns:
         )
 
     async def _run(
-        self, name: str, commit: str, files: Mapping[str, str], attachment: ProofAttachment
+        self,
+        checkout: AskedCheckout,
+        commit: str,
+        files: Mapping[str, str],
+        attachment: ProofAttachment,
     ) -> ProofVerdict:
         match attachment:
             case ProofByTest():
-                return await self._run_test_proof(name, commit, files, attachment)
+                return await self._run_test_proof(checkout, commit, files, attachment)
             case ProofByRule():
-                return await self._run_rule_proof(name, commit, files, attachment)
+                return await self._run_rule_proof(checkout, commit, files, attachment)
             case unexpected:
                 assert_never(unexpected)
 
     async def _run_test_proof(
-        self, name: str, commit: str, files: Mapping[str, str], attachment: ProofByTest
+        self,
+        checkout: AskedCheckout,
+        commit: str,
+        files: Mapping[str, str],
+        attachment: ProofByTest,
     ) -> ProofVerdict:
         command = attachment.command
-        ran = await self.run_test(name, commit, files, command, attachment.folder_command)
+        ran = await self.run_test(checkout, commit, files, command, attachment.folder_command)
         if isinstance(ran, ProofRefused):
             return ran
         verdict = check_test_runs(command, ran.outcomes[:TEST_RUNS], commit)
         return _check_folder_runs(verdict, attachment, ran.root, ran.outcomes[TEST_RUNS:], commit)
 
     async def _run_rule_proof(
-        self, name: str, commit: str, files: Mapping[str, str], attachment: ProofByRule
+        self,
+        checkout: AskedCheckout,
+        commit: str,
+        files: Mapping[str, str],
+        attachment: ProofByRule,
     ) -> ProofVerdict:
         examples = find_rule_examples(attachment.files)
         commands = RuleCommands(attachment.command, attachment.folder_command)
-        rule = await self.run_rule(name, commit, files, commands, examples)
+        rule = await self.run_rule(checkout, commit, files, commands, examples)
         if isinstance(rule, ProofRefused):
             return rule
         verdict = check_rule_runs(attachment.place, rule.root, rule.project, rule.flag, rule.accept)
@@ -278,48 +302,50 @@ class ProofRuns:
 
     async def run_test(
         self,
-        name: str,
+        checkout: AskedCheckout,
         commit: str,
         files: Mapping[str, str],
         command: tuple[str, ...],
         folder_command: tuple[str, ...] | None = None,
     ) -> CheckoutRuns | ProofRefused:
         """Run the test's ``command`` :data:`TEST_RUNS` times, then its ``folder_command`` once,
-        if given, in a fresh checkout at ``commit`` holding ``files``."""
+        if given, in a fresh ``checkout`` at ``commit`` holding ``files``."""
         steps = tuple(
             VerificationStep(f"Proof run {number} of {TEST_RUNS}", command)
             for number in range(1, TEST_RUNS + 1)
         )
         ran = await self._run_chosen(
-            name,
+            checkout.name,
             commit,
             files,
             (*steps, *_build_folder_steps(folder_command)),
-            _Holding(self._site.seat.hold),
+            self._hold_for(checkout.asker),
         )
         return _refuse_unstarted(ran)
 
     async def run_once(
-        self, name: str, commit: str, files: Mapping[str, str], command: tuple[str, ...]
+        self,
+        checkout: AskedCheckout,
+        commit: str,
+        files: Mapping[str, str],
+        command: tuple[str, ...],
     ) -> CheckoutRuns | ProofRefused:
-        """Run a test's ``command`` once in a fresh checkout ``name`` at ``commit`` holding
-        ``files``, after the project's setup."""
-        return await self._run_one(name, commit, files, VerificationStep(REPAIR_RUN, command))
+        """Run a test's ``command`` once in a fresh ``checkout`` at ``commit`` holding ``files``,
+        after the project's setup."""
+        step = VerificationStep(REPAIR_RUN, command)
+        holding = self._hold_for(checkout.asker)
+        ran = await self._run_chosen(checkout.name, commit, files, (step,), holding)
+        return _refuse_unstarted(ran)
 
     async def run_landed(self, commit: str, proofs: Sequence[Proof]) -> CheckoutRuns | ProofRefused:
         """Run each landed proof of ``proofs``' command once, in order, every one however the
         others end, in one fresh checkout at ``commit``, whose spec folder holds them as they stand
-        there, after the project's setup, holding one check slot throughout. Raises
+        there, after the project's setup, holding its containers' memory and then one check slot
+        throughout, borrowing from no agent. Raises
         :class:`TreeFailed` when git fails making the checkout."""
         steps = tuple(VerificationStep(name_proof_step(proof), proof.command) for proof in proofs)
         holding = _Holding(self._site.seat.hold)
         ran = await self._run_chosen(name_landed_checkout(commit), commit, {}, steps, holding)
-        return _refuse_unstarted(ran)
-
-    async def _run_one(
-        self, name: str, commit: str, files: Mapping[str, str], step: VerificationStep
-    ) -> CheckoutRuns | ProofRefused:
-        ran = await self._run_chosen(name, commit, files, (step,), _Holding(self._site.seat.hold))
         return _refuse_unstarted(ran)
 
     async def read_copy(
@@ -348,15 +374,15 @@ class ProofRuns:
 
     async def run_rule(
         self,
-        name: str,
+        checkout: AskedCheckout,
         commit: str,
         files: Mapping[str, str],
         commands: RuleCommands,
         examples: RuleExamples,
     ) -> RuleRuns | ProofRefused:
         """Run the rule's command of ``commands`` over the project and on each of its
-        ``examples``, then its folder command once, if given, in a fresh checkout at ``commit``
-        holding ``files``."""
+        ``examples``, then its folder command once, if given, in a fresh ``checkout`` at
+        ``commit`` holding ``files``."""
         command = commands.command
         steps = (
             VerificationStep("Rule over the project", command),
@@ -364,13 +390,17 @@ class ProofRuns:
             VerificationStep("Rule on its accept example", (*command, examples.accept)),
             *_build_folder_steps(commands.folder_command),
         )
+        holding = self._hold_for(checkout.asker)
         ran = _refuse_unstarted(
-            await self._run_chosen(name, commit, files, steps, _Holding(self._site.seat.hold))
+            await self._run_chosen(checkout.name, commit, files, steps, holding)
         )
         if isinstance(ran, ProofRefused):
             return ran
         project, flagged, accepted, *folder = ran.outcomes
         return RuleRuns(ran.root, project, flagged, accepted, next(iter(folder), None))
+
+    def _hold_for(self, asker: str, variant: HiddenVariant | None = None) -> _Holding:
+        return _Holding(partial(self._site.seat.hold, asker), variant)
 
     async def _run_chosen(
         self,

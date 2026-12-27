@@ -3,7 +3,10 @@ import asyncio
 import pytest
 
 from orbit.agent.application.check_slots import BACKGROUND, UNCAPPED, CheckSeat, CheckSlots
+from orbit.agent.application.container_memory import ContainerMemory
 from orbit.agent.domain.activity import CheckPlace
+from orbit.agent.domain.memory import Memory, convert_megabytes
+from tests.waiting import eventually
 
 
 async def waiting(slots: CheckSlots, workspace: str, session: str = "s") -> asyncio.Task[bool]:
@@ -140,3 +143,191 @@ async def test_a_place_no_task_asked_for_has_no_task() -> None:
     assert seat.places == (CheckPlace(None, 1),)
     seat.drop()
     assert not await held
+
+
+LIMIT = convert_megabytes(4096)
+
+
+async def find_two_limits() -> Memory:
+    return LIMIT + LIMIT
+
+
+class Runner:
+    """Workspace ``a``'s session ``s`` on a runner with room for two containers and one check
+    slot, its coder's and prover's turns, ``coder`` and ``prover``, each holding a container."""
+
+    def __init__(self) -> None:
+        self.slots = CheckSlots(1)
+        self.memory = ContainerMemory(find_two_limits)
+        self.seat = CheckSeat(lambda: self.slots, "a", lambda: "s", lambda: self.memory, LIMIT)
+        self.turns = {task: self.memory.hold("a", "s", task, LIMIT) for task in TURNS}
+
+    async def start(self) -> Runner:
+        for turn in self.turns.values():
+            await turn.__aenter__()
+        return self
+
+    async def end_turn(self, task_id: str) -> None:
+        await self.turns.pop(task_id).__aexit__(None, None, None)
+
+    async def end(self) -> None:
+        for task_id in list(self.turns):
+            await self.end_turn(task_id)
+
+
+TURNS = ("coder", "prover")
+
+
+class Run:
+    """A run holding ``seat`` for ``asker`` until :meth:`finish`; :attr:`running` is set once it
+    holds it."""
+
+    def __init__(self, seat: CheckSeat, asker: str | None) -> None:
+        self.running = asyncio.Event()
+        self._finished = asyncio.Event()
+        self.task = asyncio.create_task(self._hold(seat, asker))
+
+    async def _hold(self, seat: CheckSeat, asker: str | None) -> None:
+        async with seat.hold(asker):
+            self.running.set()
+            await self._finished.wait()
+
+    async def finish(self) -> None:
+        await asyncio.wait_for(self.running.wait(), 5)
+        self._finished.set()
+        await asyncio.wait_for(self.task, 5)
+
+
+async def ran_one_after_the_other(runner: Runner, first: str, second: str) -> None:
+    earlier, later = Run(runner.seat, first), Run(runner.seat, second)
+    await asyncio.wait_for(earlier.running.wait(), 5)
+    await eventually(lambda: runner.seat.position == 1)
+    await earlier.finish()
+    await later.finish()
+
+
+@pytest.mark.parametrize(("first", "second"), [("prover", "coder"), ("coder", "prover")])
+async def test_a_proof_and_a_check_asked_while_two_turns_fill_the_memory_both_run(
+    first: str, second: str
+) -> None:
+    runner = await Runner().start()
+
+    await ran_one_after_the_other(runner, first, second)
+
+    await runner.end()
+    assert runner.slots.taken == 0
+
+
+async def test_a_proof_and_a_check_run_while_another_provers_turn_waits_for_memory() -> None:
+    runner = await Runner().start()
+    other_turn = runner.memory.hold("a", "s", "prover-2", LIMIT)
+    entering = asyncio.create_task(other_turn.__aenter__())
+    await eventually(lambda: runner.memory.find_waits("a", "s") != ())
+
+    await ran_one_after_the_other(runner, "prover", "coder")
+
+    assert not entering.done()
+    await runner.end_turn("prover")
+    await asyncio.wait_for(entering, 5)
+    await other_turn.__aexit__(None, None, None)
+    await runner.end()
+
+
+async def test_a_run_with_no_asker_waits_for_memory_holding_no_slot_while_a_check_goes_first() -> (
+    None
+):
+    runner = await Runner().start()
+    landed = Run(runner.seat, None)
+    await eventually(lambda: runner.memory.find_waits("a", "s") != ())
+
+    check = Run(runner.seat, "coder")
+    await asyncio.wait_for(check.running.wait(), 5)
+
+    assert (runner.slots.taken, runner.seat.position) == (1, None)
+    assert not landed.running.is_set()
+    await check.finish()
+    await runner.end_turn("prover")
+    await landed.finish()
+    await runner.end()
+
+
+async def test_a_run_cancelled_while_waiting_for_memory_holds_nothing_and_leaves_both_lines() -> (
+    None
+):
+    runner = await Runner().start()
+    landed = Run(runner.seat, None)
+    await eventually(lambda: runner.memory.find_waits("a", "s") != ())
+
+    landed.task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await landed.task
+
+    assert runner.memory.find_waits("a", "s") == ()
+    assert (runner.slots.taken, runner.slots.waiting) == (0, 0)
+    await runner.end()
+    await whole_capacity_passes(runner)
+
+
+async def test_a_run_cancelled_while_waiting_for_the_slot_gives_its_memory_to_the_next() -> None:
+    runner = await Runner().start()
+    await runner.end_turn("prover")
+    check = Run(runner.seat, "coder")
+    await asyncio.wait_for(check.running.wait(), 5)
+    setup = Run(runner.seat, None)
+    await eventually(lambda: runner.seat.position == 1)
+    landed = Run(runner.seat, None)
+    await eventually(lambda: runner.memory.find_waits("a", "s") != ())
+
+    setup.task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await setup.task
+
+    await eventually(lambda: runner.memory.find_waits("a", "s") == ())
+    await eventually(lambda: runner.seat.position == 1)
+    await check.finish()
+    await landed.finish()
+    await runner.end()
+    await whole_capacity_passes(runner)
+
+
+async def test_a_dropped_place_in_the_slots_line_gives_its_memory_back_and_ends_cancelled() -> None:
+    runner = await Runner().start()
+    check = Run(runner.seat, "coder")
+    await asyncio.wait_for(check.running.wait(), 5)
+    proof = Run(runner.seat, "prover")
+    await eventually(lambda: runner.seat.position == 1)
+
+    runner.slots.drop("a", "s")
+
+    with pytest.raises(asyncio.CancelledError):
+        await asyncio.wait_for(proof.task, 5)
+    await check.finish()
+    await runner.end()
+    await whole_capacity_passes(runner)
+
+
+async def test_a_seat_dropped_ends_its_waits_for_memory_and_for_a_slot() -> None:
+    runner = await Runner().start()
+    check = Run(runner.seat, "coder")
+    await asyncio.wait_for(check.running.wait(), 5)
+    proof = Run(runner.seat, "prover")
+    landed = Run(runner.seat, None)
+    await eventually(lambda: runner.seat.position == 1 and runner.memory.find_waits("a", "s"))
+
+    runner.seat.drop()
+
+    for dropped in (proof, landed):
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(dropped.task, 5)
+    assert runner.memory.find_waits("a", "s") == ()
+    await check.finish()
+    await runner.end()
+    await whole_capacity_passes(runner)
+
+
+async def whole_capacity_passes(runner: Runner) -> None:
+    """Hold the whole capacity at once, which passes only once nothing is held or lent."""
+    async with asyncio.timeout(5), runner.memory.hold("a", "s", "x", LIMIT + LIMIT):
+        assert runner.memory.find_waits("a", "s") == ()
+    async with asyncio.timeout(5), runner.seat.hold("coder"):
+        assert runner.slots.taken == 1

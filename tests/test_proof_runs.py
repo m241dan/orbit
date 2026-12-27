@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import Mapping
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from functools import partial
@@ -8,13 +9,15 @@ import pytest
 
 from orbit.agent.application.carried_proofs import ConfirmedProof
 from orbit.agent.application.check_slots import BACKGROUND, CheckSeat, CheckSlots
+from orbit.agent.application.container_memory import UNLIMITED, ContainerMemory
 from orbit.agent.application.container_steps import ContainerSite, StepImages
 from orbit.agent.application.egress_refusals import RunAddresses
 from orbit.agent.application.ports import ContainerPlace, TreeFailed
-from orbit.agent.application.proof_runs import ProofRuns, ProofSite
+from orbit.agent.application.proof_runs import AskedCheckout, ProofRuns, ProofSite
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.containers import ContainerSpec, RunNetwork
+from orbit.agent.domain.memory import Memory, convert_megabytes
 from orbit.agent.domain.proofs import HiddenVariant, Proof, list_spec_candidates
 from orbit.agent.domain.proving import (
     MAX_PROOF_BYTES,
@@ -22,6 +25,8 @@ from orbit.agent.domain.proving import (
     ProofByRule,
     ProofByTest,
     ProofRefused,
+    RuleCommands,
+    RuleExamples,
     word_proof_size,
 )
 from orbit.agent.domain.spec_folder import TrackedFile
@@ -48,6 +53,7 @@ TEST_FILE = "spec/bug-regression/test_parse.py"
 PYTEST = ("uv", "run", "pytest", TEST_FILE)
 ASSERTED = StepFailed("E   assert 2 == 3\n1 failed", 1)
 AT = datetime(2026, 12, 26, 9, tzinfo=UTC)
+LIMIT = convert_megabytes(4096)
 
 MARKER = "spec/orbit.toml"
 FOLDER_PYTEST = ("uv", "run", "pytest", "spec/bug-regression")
@@ -106,6 +112,7 @@ class Proving:
         self.tree.files[(COMMIT, MARKER)] = MARKED
         self.store = FakeStore(workspace_id="ws")
         self.slots = CheckSlots(1)
+        self.memory = UNLIMITED
         self.events: list[Event] = []
         self.checkouts.copy_changes[COPY] = {
             TEST_FILE: "def test_parse():\n    assert parse('') == 3\n",
@@ -117,7 +124,7 @@ class Proving:
             self.checkouts,
             steps,
             self.publish,
-            CheckSeat(lambda: self.slots, "ws", lambda: BACKGROUND),
+            CheckSeat(lambda: self.slots, "ws", lambda: BACKGROUND, lambda: self.memory, LIMIT),
             images or images_making(self.checkouts),
             partial(self.store.list_kept_proof_paths, "session-1"),
             partial(self.store.list_offered_commands, "session-1"),
@@ -801,3 +808,66 @@ async def test_a_hidden_variant_whose_copy_cant_be_written_is_refused_with_why()
     assert await variant.confirm() == ProofRefused("disk full")
     assert HIDDEN_CHECKOUT in variant.checkouts.dropped
     assert variant.checkouts.workrooms[0] in variant.checkouts.dropped
+
+
+async def find_one_limit() -> Memory:
+    return LIMIT
+
+
+async def provers_turn(proving: Proving) -> AbstractAsyncContextManager[None]:
+    """A gate with room for one container, filled by prover ``7``'s turn, held until exited."""
+    proving.memory = ContainerMemory(find_one_limit)
+    turn = proving.memory.hold("ws", "s", "7", LIMIT)
+    await turn.__aenter__()
+    return turn
+
+
+@pytest.mark.parametrize("attachment", [TEST, RULE], ids=["test", "rule"])
+async def test_a_proofs_runs_borrow_its_provers_turn_memory(attachment: ProofAttachment) -> None:
+    proving = Proving(ScriptedSteps())
+    turn = await provers_turn(proving)
+
+    await asyncio.wait_for(proving.confirm(attachment), 5)
+
+    assert len(proving.steps.runs) == 3
+    await turn.__aexit__(None, None, None)
+
+
+async def test_a_hidden_variants_runs_borrow_its_provers_turn_memory() -> None:
+    variant = VariantProving(ScriptedSteps())
+    turn = await provers_turn(variant.proving)
+
+    confirmed = await asyncio.wait_for(variant.confirm(), 5)
+
+    assert isinstance(confirmed, ConfirmedProof)
+    assert variant.steps.commands == [PYTEST] * 6
+    await turn.__aexit__(None, None, None)
+
+
+async def test_a_repairs_runs_borrow_its_provers_turn_memory() -> None:
+    proving = Proving(ScriptedSteps())
+    turn = await provers_turn(proving)
+    checkout = AskedCheckout("repair-7", "7")
+    examples = RuleExamples("spec/lint/flag.py", "spec/lint/accept.py")
+
+    async with asyncio.timeout(5):
+        await proving.runs.run_test(checkout, COMMIT, {}, PYTEST)
+        await proving.runs.run_rule(checkout, COMMIT, {}, RuleCommands(RULE_COMMAND), examples)
+        await proving.runs.run_once(checkout, COMMIT, {}, PYTEST)
+
+    assert len(proving.steps.runs) == 7
+    await turn.__aexit__(None, None, None)
+
+
+async def test_landed_proofs_borrow_from_no_agent_and_wait_for_memory_holding_no_slot() -> None:
+    proving = Proving(ScriptedSteps(StepPassed("1 passed")))
+    turn = await provers_turn(proving)
+
+    landing = asyncio.create_task(proving.runs.run_landed(COMMIT, [confirmed_proof()]))
+    await eventually(lambda: proving.memory.find_waits("ws", BACKGROUND) != ())
+
+    assert [wait.task_id for wait in proving.memory.find_waits("ws", BACKGROUND)] == [None]
+    assert proving.slots.taken == 0
+    await turn.__aexit__(None, None, None)
+    await asyncio.wait_for(landing, 5)
+    assert proving.steps.commands == [confirmed_proof().command]

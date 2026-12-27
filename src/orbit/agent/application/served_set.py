@@ -10,6 +10,7 @@ from orbit.agent.application.check_slots import CheckSlots
 from orbit.agent.application.clones import Clones
 from orbit.agent.application.coder_slots import CoderSlots
 from orbit.agent.application.connection import SessionConnection
+from orbit.agent.application.container_memory import ContainerMemory
 from orbit.agent.application.failures import log_unexpected
 from orbit.agent.application.purge import purge
 from orbit.agent.application.workspace_host import WorkspaceHost
@@ -81,6 +82,7 @@ class ServedParts:
     closing: Callable[[], bool]
     coders: CoderSlots
     checks: CheckSlots
+    containers: ContainerMemory
     clones: Clones
     browsing: Browsing | None
     serve: Callable[[WorkspaceHost], None]
@@ -233,4 +235,5 @@ class ServedSet:
         self._hosts.pop(host.workspace_id, None)
         self._parts.coders.drop(host.workspace_id)
         self._parts.checks.drop(host.workspace_id)
+        self._parts.containers.drop(host.workspace_id)
         await host.close()

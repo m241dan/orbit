@@ -65,8 +65,8 @@ The command runs in the habitat, never beside orbit, whose image holds no projec
 step `setup` in a fresh container from the habitat's slice, the checkout mounted writable, as the
 habitat's proof runs it, so what it installs is there for the agent and the checks
 (`make_setup_runners`, `orbit.agent.application.tree_setup`, which the workspace's host hands the
-tree with `use_setup_runners`). It holds a check slot of the open session, and its container's
-memory, and runs again if the system kills it. The copy a paired task's integration checks is set
+tree with `use_setup_runners`). It holds its container's memory and then a check slot of the open
+session, and runs again if the system kills it. The copy a paired task's integration checks is set
 up the same way, under the slot that check already holds, and is dropped after the check; one
 left in `.git/orbit/copies` by an orbit that stopped meanwhile is dropped as the orbit owning the
 repository next starts (`drop_left_copies`), and one that can't be listed or dropped is said

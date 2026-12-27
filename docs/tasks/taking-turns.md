@@ -74,13 +74,21 @@ control plane, gates them. `min_free_memory_gb`, in the `[server]` table, is acc
 ignored: nothing gates runs on the machine's free memory. A turn,
 as [How a turn runs in a container](../habitats/runs.md) says, holds its container's limit from
 just before the container starts until it's removed; a check run (a task's verification, an
-agent's `run_check`, a named set's run, or the habitat builder's proof) holds one, once it holds
-its check slot, for the rest of its run, as its steps' containers run one at a time.
+agent's `run_check`, a named set's run, a project's setup, a pair's parked run, a proof's, hidden
+variant's, appeal repair's or landed proof's runs, proofs tried before a fix, or the habitat
+builder's proof) holds one before it takes its check slot, for the rest of its run, as its steps'
+containers run one at a time. `CheckSeat.hold` (in `orbit.agent.application.check_slots`) takes
+the memory first and the slot inside it, so no run holds a slot while it waits for memory: a run
+holding the only slot while waiting for memory that turns hold, while those turns' own checks wait
+for the slot, would wait forever. A run waiting for memory holds no place in the slots' line, and
+shows only as a memory wait; once it holds the memory, it waits for a slot as any check does,
+giving the memory back if that wait ends.
 
 A limit is held while what the runner can give containers (its `capacity`, read once, the first
 time a limit is held, see [The runner](../habitats/runner.md#the-wire)) less the limits already
 held is at least it; otherwise it waits in one line across every workspace served, first come,
-first served, with no timeout, a later one never passing one waiting before it, however small.
+first served, with no timeout, a later one never passing one waiting before it, however small,
+but for a container borrowing from its asker, as below.
 `count_passing` (in `orbit.agent.domain.memory`) decides who passes. Each limit given back, as a
 container is removed or a run ends however it does, cancellation included, lets the head of the
 line try again. A limit above the whole capacity passes alone, once nothing else is held, rather
@@ -98,7 +106,9 @@ less tells no one) on that task's row while it's pending, running or verifying, 
 capacity and two 4096 MB turns running a third does; its session picker shows `waiting for
 memory: 0 GB free, needs 4.3 GB` and its workspace picker `waiting: memory`. `ctrl+s`, cancelling
 the task, removing its workspace or switching its session ends the wait, starting nothing and
-giving back the slot it holds. `ctrl+s` and cancelling a task end only the stopped task's own
+holding nothing: `ctrl+s` and cancelling cancel the run waiting, while removing the workspace and
+switching the session drop its waits, `ContainerMemory.drop` ending them cancelled as `Slots.drop`
+ends places in the slots' line (`CheckSeat.drop` drops both). `ctrl+s` and cancelling a task end only the stopped task's own
 wait: the session's other check runs waiting for memory keep waiting, while removing the
 workspace or switching the session ends all of its waits.
 
@@ -113,14 +123,22 @@ An agent's `run_check` and its `complete_task` verification run while its turn i
 the turn's container holding its limit, so a container asked for by a task whose containers in
 that workspace already hold limits, as that check run's is, borrows them rather than waiting behind them, which would wait
 forever: it holds only what they don't cover (`count_borrowed`), and lends what it holds on in
-turn while it runs. One whose borrowing covers its limit, as with one `memory_mb` for every
-container, holds nothing more and passes at once, ahead of the line; one that still needs some
-waits in line for the rest. `is_passing_at_once` (in `orbit.agent.domain.memory`) decides, given
-what the asker lends. So a turn and its own check need room for one limit beyond what others
+turn while it runs. A prover's proof, hidden variant and appeal repair runs borrow the same way,
+asked for as the prover's task, the id its turn container holds its limit under; landed proofs,
+proofs tried before a fix, setup, named sets, pair parking and the habitat's proof ask as no task
+and borrow nothing. A container whose asker lends any memory passes at once, ahead of the line:
+one whose borrowing covers its limit, as with one `memory_mb` for every container, holds nothing
+more, and one that still needs some holds the rest at once too, even past the capacity, so later
+arrivals wait until it's given back; waiting in line for the rest could wait forever, as two turns
+each short of their checks' limits would wait on each other. One whose asker lends nothing waits
+in line. `is_passing_at_once` (in `orbit.agent.domain.memory`) decides, given what the asker
+lends. So a turn and its own check need room for one limit beyond what others
 hold: with capacity for four 4096 MB turns all running, each one's check still runs, while a
 check of a task with no turn running waits. A borrowed limit is lent back as the check ends, and
 the turn's own given back as its container is removed, so nothing stays held.
 
 The [coder cap and control-plane stream plan](../plans/00018-feature-coder-cap-and-control-plane-stream.md)
 records the requirements, and the [batches plan](../plans/00059-feature-batches.md) those of
-the check cap and the memory gate.
+the check cap and the memory gate, and the
+[check slot and memory deadlock plan](../plans/00110-bugfix-check-slot-memory-deadlock.md) why
+memory comes before the slot and proofs borrow from their prover.

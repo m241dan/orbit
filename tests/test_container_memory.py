@@ -331,22 +331,91 @@ async def test_a_check_borrows_only_from_its_own_workspaces_task() -> None:
     await turn.remove()
 
 
-async def test_a_check_borrowing_part_of_its_limit_waits_for_the_rest_and_gives_back_both() -> None:
+async def test_a_check_borrowing_part_of_its_limit_passes_at_once_past_the_capacity() -> None:
     memory = ContainerMemory(FakeCapacity(LIMIT).find)
     turn = await started(memory, "t1", 1024)
     other = await started(memory, "t2", 3072)
-    check = await waiting(memory, "t1")
+    check = await started(memory, "t1")
+    stranger = await waiting(memory, "x", 1024)
 
-    assert memory.find_waits("a", "s") == (wait_of("t1", 0, 3072),)
-    await cancelled(check)
-    retried = await waiting(memory, "t1")
     await other.remove()
-    await asyncio.wait_for(retried.started.wait(), 5)
+    assert memory.find_waits("a", "s") == (wait_of("x", 0, 1024),)
+    await check.remove()
+    await asyncio.wait_for(stranger.started.wait(), 5)
 
-    await retried.remove()
+    await stranger.remove()
     await turn.remove()
     whole = await started(memory, "t3")
     await whole.remove()
+
+
+async def test_two_turns_each_run_a_check_above_their_own_limit() -> None:
+    memory = ContainerMemory(FakeCapacity(2 * LIMIT).find)
+    turns = [await started(memory, f"t{number}") for number in range(2)]
+
+    checks = [await started(memory, f"t{number}", 6144) for number in range(2)]
+
+    for holder in (*checks, *turns):
+        await holder.remove()
+    whole = await started(memory, "t3", 2 * LIMIT)
+    await whole.remove()
+
+
+async def test_a_dropped_wait_ends_cancelled_holding_nothing_and_lets_the_next_through() -> None:
+    memory = ContainerMemory(FakeCapacity(LIMIT).find)
+    first = await started(memory, "t1", 2048)
+    dropped = await waiting(memory, "t2")
+    other = asyncio.create_task(enter(memory.hold("b", "s", "t3", _mb(2048))))
+    await eventually(lambda: memory.find_waits("b", "s") != ())
+
+    memory.drop("a", "s")
+
+    assert dropped.task is not None
+    with pytest.raises(asyncio.CancelledError):
+        await asyncio.wait_for(dropped.task, 5)
+    assert memory.find_waits("a", "s") == ()
+    await eventually(lambda: memory.find_waits("b", "s") == ())
+    other.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await other
+    await first.remove()
+    whole = await started(memory, "t4")
+    await whole.remove()
+
+
+async def test_dropping_a_workspace_ends_every_wait_of_its_members() -> None:
+    memory = ContainerMemory(FakeCapacity(LIMIT).find)
+    first = await started(memory, "t1")
+    waits = [
+        asyncio.create_task(enter(memory.hold("a", member, "t2", _mb(LIMIT))))
+        for member in ("s", "u")
+    ]
+    await eventually(lambda: memory.find_waits("a", "u") != ())
+
+    memory.drop("a")
+    memory.drop("b")
+
+    for wait in waits:
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(wait, 5)
+    await first.remove()
+
+
+async def test_a_dropped_wait_cancelled_before_it_resumes_gives_back_nothing() -> None:
+    memory = ContainerMemory(FakeCapacity(LIMIT).find)
+    first = await started(memory, "t1")
+    dropped = await waiting(memory, "t2")
+    assert dropped.task is not None
+
+    memory.drop("a", "s")
+    dropped.task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await dropped.task
+
+    later = await waiting(memory, "t3")
+    await first.remove()
+    await asyncio.wait_for(later.started.wait(), 5)
+    await later.remove()
 
 
 async def test_a_task_whose_turn_was_removed_borrows_nothing_and_waits_behind_others() -> None:
