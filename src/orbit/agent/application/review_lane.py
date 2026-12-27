@@ -91,6 +91,7 @@ from orbit.agent.domain.merge_pass import (
     count_outcomes,
     end_task_in,
     find_filed_in,
+    list_judged_fixes,
     list_proven,
     mark_dismissed,
     mark_filed,
@@ -1548,7 +1549,10 @@ class ReviewLane:
         if group is None:
             return FixReview(reviewed, completed)
         merged: MergePassEnding = "completed" if self._completed_in(group.merges) else "incomplete"
-        return FixReview(reviewed, completed, blocking_roles(group), merged)
+        groups = self._group_by_batch.values()
+        verified = list_judged_fixes(groups, "verified")
+        reopened = list_judged_fixes(groups, "reopened")
+        return FixReview(reviewed, completed, blocking_roles(group), merged, verified, reopened)
 
     def _completed_in(self, tasks: Iterable[str]) -> frozenset[str]:
         states = (self._board.find(task_id) for task_id in tasks)

@@ -33,6 +33,11 @@ class Hold:
         return self.name
 
 
+type HoldProof = Literal["proven", "none"]
+"""Whether a blocking finding's hold was filed for a proven finding, or for one proving didn't
+run for."""
+
+
 @dataclass(frozen=True)
 class FindingHold:
     lens: str
@@ -41,6 +46,7 @@ class FindingHold:
     task: str
     batch: str | None
     fixes: NonNegativeInt = 1
+    proof: HoldProof = "none"
 
     @property
     def key(self) -> str:
@@ -64,6 +70,7 @@ class BlockingTask:
     title: str
     reviewed: str | None
     other_lenses: tuple[str, ...] = ()
+    proof: HoldProof = "none"
 
     @property
     def lenses(self) -> tuple[str, ...]:
@@ -205,16 +212,24 @@ def decide_blocking(
     held = find_refiled_hold(holds, filed)
     task, batch = fix.task, fix.batch
     if held is None:
-        new = FindingHold(filed.lens, filed.commit, filed.title, task, batch)
+        new = FindingHold(filed.lens, filed.commit, filed.title, task, batch, proof=filed.proof)
         return HoldDecision((*holds, new), (word_finding_held(new, fix.placed),))
     if held.fixes >= limit:
         note = word_finding_step_in(held.lens, held.fixes)
         return HoldDecision(merge_holds(holds, (replace(held, batch=None),)), (note,))
-    again = replace(held, task=task, batch=batch, fixes=held.fixes + 1)
+    again = replace(held, task=task, batch=batch, fixes=held.fixes + 1, proof=filed.proof)
     return HoldDecision(merge_holds(holds, (again,)))
 
 
 type MergePassEnding = Literal["completed", "incomplete"]
+
+
+@dataclass(frozen=True)
+class FixedBy:
+    """A finding from lens ``lens`` filed into fix task ``task``."""
+
+    lens: str
+    task: str
 
 
 @dataclass(frozen=True)
@@ -223,6 +238,8 @@ class FixReview:
     completed: frozenset[str]
     blocking: frozenset[str] = frozenset()
     merged: MergePassEnding = "incomplete"
+    verified: frozenset[FixedBy] = frozenset()
+    reopened: frozenset[FixedBy] = frozenset()
 
 
 def decide_fix_review(holds: Sequence[AnyHold], review: FixReview) -> HoldDecision:
@@ -238,6 +255,21 @@ def _fixed_in(holds: Sequence[AnyHold], batch: str) -> tuple[FindingHold, ...]:
 
 
 def _is_cleared(hold: FindingHold, review: FixReview) -> bool:
+    match hold.proof:
+        case "proven":
+            return _is_verified(hold, review)
+        case "none":
+            return _is_reported_clear(hold, review)
+        case _:
+            assert_never(hold.proof)
+
+
+def _is_verified(hold: FindingHold, review: FixReview) -> bool:
+    fixed = FixedBy(hold.lens, hold.task)
+    return fixed in review.verified and fixed not in review.reopened
+
+
+def _is_reported_clear(hold: FindingHold, review: FixReview) -> bool:
     decided = hold.lens not in review.blocking or review.merged == "completed"
     return hold.lens in review.completed and decided
 

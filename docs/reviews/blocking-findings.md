@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Blocking findings
-description: How a blocking finding the merge pass files holds merges until a review shows it fixed, where its fix goes, a drafting role's included, and when the hold stays.
+description: How a blocking finding the merge pass files holds merges until a review shows it fixed, a proven one until its lens verifies it, where its fix goes, a drafting role's included, and when the hold stays.
 covers:
   - src/orbit/agent/domain/merge_holds.py
   - src/orbit/agent/application/merge_holds.py
@@ -33,7 +33,19 @@ as the fix; its other suggestions are drafts at the end of the list.
 
 ## When the hold lifts
 
-When that review ends, the hold lifts (`Merges resumed: the finding from bugs-reviewer is fixed.`)
+A hold remembers whether its filing named a proven finding of its lens (`proof = "proven"`) or
+one proving didn't run for (`"none"`, as a hold saved before reads); filed again, it takes the
+new filing's.
+
+A proven finding's hold lifts when that review ends only if the lens verified it there: its proof
+passed again at the batch's last commit and the lens gave it `verify_finding(resolved)` (see
+[Finding proofs](proofs.md#after-the-batch-lands)), with the same `Merges resumed` notice. A
+finding reopened, because its proof failed before the lens ran or the lens found it unresolved,
+keeps the hold: the merge pass filing the `Reopened:` finding as `blocking` makes it the next fix,
+as below, and otherwise the hold stays unchecked, as does one whose lens gave no verdict (it
+didn't run, failed or was removed).
+
+For a hold proving didn't run for, when that review ends, the hold lifts (`Merges resumed: the finding from bugs-reviewer is fixed.`)
 unless its merge pass files another blocking task from that lens's findings: a review that found
 nothing, that lens finding nothing blocking, and a merge pass dismissing the finding or filing it
 as `normal` all lift it, and the waiting work lands, in order.
@@ -43,7 +55,7 @@ its own, up to `fallback_fixes` fixes in all; past that it's filed as a normal s
 end of the review's batch, and the hold stays: `The finding from bugs-reviewer still holds after 3
 fixes; merges stay held. Release with ctrl+f or fix it yourself.`
 
-If no review by that lens can check the fix, as when its batch is at `review_rounds`, that lens's
+If no review by that lens can check a hold proving didn't run for, as when its batch is at `review_rounds`, that lens's
 triggers are disabled or don't fire on a batch, that lens's task in the review doesn't complete,
 that lens finds something blocking and no merge pass completes to decide it (it fails, gives up or
 is cancelled), or the fix ends without landing (it gives up, or its chain of fixes runs out), the
@@ -80,5 +92,6 @@ task's title (see [Session state](../protocol/session-state.md)).
 
 The [lens reviews and schedules plan](../plans/00042-feature-lens-reviews-and-schedules.md)
 records why a hold lifts once a review shows the fix worked, and the
-[proven findings plan](../plans/00106-feature-proven-findings.md) why it also lifts with no review
-when the fix's proofs already pass at the base.
+[proven findings plan](../plans/00106-feature-proven-findings.md) why a proven finding's hold
+waits for its proof and its lens's verdict, and why it also lifts with no review when the fix's
+proofs already pass at the base.

@@ -1101,7 +1101,6 @@ nouns = [
     "orbit.agent.domain.merge_holds:title_fix",
     "orbit.agent.domain.merge_holds:unlifted_sets",
     "orbit.agent.domain.merge_holds:view_hold",
-    "orbit.agent.domain.merge_pass:_blocking_roles",
     "orbit.agent.domain.merge_pass:_filing",
     "orbit.agent.domain.merge_pass:_finding",
     "orbit.agent.domain.merge_pass:_finding_ids",

@@ -4,7 +4,7 @@ from typing import Any
 import pytest
 
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.merge_holds import BlockingTask
+from orbit.agent.domain.merge_holds import BlockingTask, FixedBy
 from orbit.agent.domain.merge_pass import (
     NO_FINDING_NAMED,
     NO_REASON,
@@ -16,6 +16,7 @@ from orbit.agent.domain.merge_pass import (
     count_outcomes,
     end_task_in,
     find_proven_filings,
+    list_judged_fixes,
     list_proven,
     list_undecided,
     mark_dismissed,
@@ -210,8 +211,31 @@ def test_filing_an_unproven_blocking_finding_as_normal_is_accepted() -> None:
 def test_a_blocking_task_is_held_only_for_the_lenses_of_its_proven_blocking_findings() -> None:
     suggestion = ReviewSuggestion("Fix it", "", ("F2", "F1", "F4", "F5"), "blocking")
     assert build_blocking_task(PROVEN_GROUP, suggestion) == BlockingTask(
-        "bugs-reviewer", "c1", "Fix it", None
+        "bugs-reviewer", "c1", "Fix it", None, proof="proven"
     )
+
+
+def test_a_blocking_task_is_proven_only_by_a_proven_finding_of_its_own_lens() -> None:
+    group = replace(
+        PROVEN_GROUP,
+        findings=(
+            *PROVEN_GROUP.findings,
+            replace(finding(6), role="security-reviewer", severity="blocking"),
+        ),
+    )
+    suggestion = ReviewSuggestion("Fix it", "", ("F6", "F1"), "blocking")
+    assert build_blocking_task(group, suggestion) == BlockingTask(
+        "security-reviewer", "c1", "Fix it", None, ("bugs-reviewer",), "none"
+    )
+
+
+def test_the_lens_and_fix_of_each_finding_given_an_outcome_are_listed() -> None:
+    verified = replace(finding(1), outcome="verified", task="7")
+    reopened = replace(finding(2), role="tests-reviewer", outcome="reopened", task="8")
+    unfiled = replace(finding(3), outcome="verified")
+    groups = (replace(GROUP, findings=(verified, reopened)), replace(GROUP, findings=(unfiled,)))
+    assert list_judged_fixes(groups, "verified") == {FixedBy("bugs-reviewer", "7")}
+    assert list_judged_fixes(groups, "reopened") == {FixedBy("tests-reviewer", "8")}
 
 
 def test_a_blocking_task_of_unproven_blocking_findings_only_is_no_blocking_task() -> None:

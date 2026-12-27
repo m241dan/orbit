@@ -2,6 +2,11 @@
 
 ## 2026-12-27
 
+- A blocking finding's hold now records whether its filing named a proven finding, and a proven
+  one lifts when its batch review ends only if its lens verified the fix there; reopened by its
+  lens or its proof failing, or given no verdict, it stays held, while a hold proving didn't run
+  for, or saved before, lifts as before ([Blocking findings](reviews/blocking-findings.md#when-the-hold-lifts)).
+
 - Whether a batch review keeps a group, and which task reports its `Reopened:` findings, is now
   one Domain rule, `choose_review_group`, that booking a task and opening the group for leftover
   reopenings both ask ([Finding proofs](reviews/proofs.md#after-the-batch-lands)).

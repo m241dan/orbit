@@ -79,9 +79,29 @@ TODAYS_KNOWLEDGE = '{"commits":{"knowledge-review":"abc"},"reviews":2,"sampled":
 TODAYS_HOLDS = (
     '[{"kind":"set","name":"stress","commit":"1a2b3c4","step":"Stress tests","output":"2 failed",'
     '"fixes":1},{"kind":"finding","lens":"bugs-reviewer","commit":"c1","title":"Fix the crash",'
-    '"task":"9","batch":"batch-2","fixes":2},{"kind":"finding","lens":"security-reviewer",'
-    '"commit":"c2","title":"Escape it","task":"12","batch":null,"fixes":1}]'
+    '"task":"9","batch":"batch-2","fixes":2,"proof":"proven"},{"kind":"finding",'
+    '"lens":"security-reviewer","commit":"c2","title":"Escape it","task":"12","batch":null,'
+    '"fixes":1,"proof":"none"}]'
 )
+
+
+def test_a_finding_hold_saved_without_its_proof_reads_as_proving_not_run() -> None:
+    saved = (
+        '[{"kind":"finding","lens":"bugs-reviewer","commit":"c1","title":"Fix the crash",'
+        '"task":"9","batch":"batch-2","fixes":2}]'
+    )
+    assert parse_merge_holds(saved) == (
+        FindingHold("bugs-reviewer", "c1", "Fix the crash", "9", "batch-2", 2, "none"),
+    )
+
+
+def test_a_finding_hold_with_an_unknown_proof_is_unreadable() -> None:
+    saved = (
+        '[{"kind":"finding","lens":"bugs-reviewer","commit":"c1","title":"Fix the crash",'
+        '"task":"9","batch":null,"fixes":1,"proof":"maybe"}]'
+    )
+    assert parse_merge_holds(saved) == ()
+
 
 TODAYS_FIRED = '{"nightly":"2026-11-02T03:00:00Z","weekly":"2026-11-01T09:00:00+02:00"}'
 
@@ -95,7 +115,7 @@ def test_todays_knowledge_reads_back_and_writes_the_same_json() -> None:
 def test_todays_merge_holds_read_back_and_write_the_same_json_with_their_kind() -> None:
     holds = (
         Hold("stress", "1a2b3c4", "Stress tests", "2 failed", 1),
-        FindingHold("bugs-reviewer", "c1", "Fix the crash", "9", "batch-2", 2),
+        FindingHold("bugs-reviewer", "c1", "Fix the crash", "9", "batch-2", 2, "proven"),
         FindingHold("security-reviewer", "c2", "Escape it", "12", None),
     )
     assert parse_merge_holds(TODAYS_HOLDS) == holds

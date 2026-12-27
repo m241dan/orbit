@@ -1,11 +1,14 @@
 from dataclasses import replace
 
+import pytest
+
 from orbit.agent.domain.merge_holds import (
     BLOCKING_REASON,
     NONE_LIFTED,
     BlockingTask,
     FindingFix,
     FindingHold,
+    FixedBy,
     FixReview,
     Hold,
     HoldDecision,
@@ -177,6 +180,70 @@ def test_a_blocking_finding_from_its_lens_decided_by_a_completed_merge_pass_lift
 
 def test_only_normal_findings_from_its_lens_lift_it_though_the_merge_pass_failed() -> None:
     review = FixReview("batch-2", frozenset({BUGS_REVIEWER}), frozenset({"security"}))
+    decision = decide_fix_review((HELD,), review)
+    assert decision == HoldDecision((), (word_finding_resumed(BUGS_REVIEWER),))
+
+
+PROVEN = replace(HELD, proof="proven")
+
+FIXED = FixedBy(BUGS_REVIEWER, "9")
+
+
+def test_a_proven_blocking_task_filed_holds_merges_as_proven() -> None:
+    proven = replace(CRASH, proof="proven")
+    decision = decide_blocking((), proven, FindingFix("9", "batch-2", "queued"), 3)
+    assert decision == HoldDecision((PROVEN,), (word_finding_held(PROVEN, "queued"),))
+
+
+def test_a_blocking_task_filed_again_takes_the_proof_of_its_new_filing() -> None:
+    proven = replace(AGAIN, proof="proven")
+    decision = decide_blocking((HELD,), proven, FindingFix("12", "batch-4", "queued"), 3)
+    assert decision == HoldDecision((replace(PROVEN, task="12", batch="batch-4", fixes=2),))
+
+
+def test_a_proven_hold_its_lens_verified_lifts_with_its_notice() -> None:
+    review = FixReview("batch-2", frozenset(), verified=frozenset({FIXED}))
+    decision = decide_fix_review((STRESS, PROVEN), review)
+    assert decision == HoldDecision((STRESS,), (word_finding_resumed(BUGS_REVIEWER),))
+
+
+def test_a_proven_hold_its_lens_reopened_stays_unchecked_though_the_merge_pass_completed() -> None:
+    lens = frozenset({BUGS_REVIEWER})
+    review = FixReview("batch-2", lens, frozenset(), "completed", reopened=frozenset({FIXED}))
+    decision = decide_fix_review((PROVEN,), review)
+    assert decision == HoldDecision(
+        (replace(PROVEN, batch=None),), (word_unchecked(BUGS_REVIEWER),)
+    )
+
+
+def test_a_proven_hold_with_one_finding_verified_and_another_reopened_stays() -> None:
+    both = frozenset({FIXED})
+    review = FixReview("batch-2", frozenset(), verified=both, reopened=both)
+    assert decide_fix_review((PROVEN,), review).holds == (replace(PROVEN, batch=None),)
+
+
+@pytest.mark.parametrize(
+    "verified",
+    [
+        frozenset[FixedBy](),
+        frozenset({FixedBy("tests-reviewer", "9")}),
+        frozenset({FixedBy(BUGS_REVIEWER, "12")}),
+    ],
+)
+def test_a_proven_hold_without_its_lens_verdict_on_its_fix_stays_unchecked(
+    verified: frozenset[FixedBy],
+) -> None:
+    lens = frozenset({BUGS_REVIEWER})
+    review = FixReview("batch-2", lens, frozenset(), "completed", verified)
+    decision = decide_fix_review((PROVEN,), review)
+    assert decision == HoldDecision(
+        (replace(PROVEN, batch=None),), (word_unchecked(BUGS_REVIEWER),)
+    )
+
+
+def test_a_hold_proving_didnt_run_for_lifts_on_its_lens_completing_as_before() -> None:
+    lens = frozenset({BUGS_REVIEWER})
+    review = FixReview("batch-2", lens, reopened=frozenset({FIXED}))
     decision = decide_fix_review((HELD,), review)
     assert decision == HoldDecision((), (word_finding_resumed(BUGS_REVIEWER),))
 

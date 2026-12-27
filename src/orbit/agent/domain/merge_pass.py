@@ -1,8 +1,8 @@
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Literal
 
-from orbit.agent.domain.merge_holds import BlockingTask
+from orbit.agent.domain.merge_holds import BlockingTask, FixedBy, HoldProof
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.reviews import (
     SEVERITIES,
@@ -127,16 +127,34 @@ def can_block(finding: Finding) -> bool:
 
 
 def build_blocking_task(group: ReviewGroup, suggestion: ReviewSuggestion) -> BlockingTask | None:
-    roles = _blocking_roles(group, suggestion.findings)
+    blocking = _list_blocking_findings(group, suggestion.findings)
+    roles = tuple(dict.fromkeys(finding.role for finding in blocking))
     if suggestion.severity != "blocking" or not roles:
         return None
     job = group.job
-    return BlockingTask(roles[0], job.commits[-1], suggestion.title, job.batch, roles[1:])
+    proof = _decide_hold_proof(blocking, roles[0])
+    return BlockingTask(roles[0], job.commits[-1], suggestion.title, job.batch, roles[1:], proof)
 
 
-def _blocking_roles(group: ReviewGroup, finding_ids: Sequence[str]) -> tuple[str, ...]:
+def _list_blocking_findings(group: ReviewGroup, finding_ids: Sequence[str]) -> tuple[Finding, ...]:
     named = (_finding(group, finding_id) for finding_id in finding_ids)
-    return tuple(finding.role for finding in named if finding is not None and can_block(finding))
+    return tuple(finding for finding in named if finding is not None and can_block(finding))
+
+
+def _decide_hold_proof(blocking: Sequence[Finding], lens: str) -> HoldProof:
+    proven = any(finding.role == lens and finding.proof == "proven" for finding in blocking)
+    return "proven" if proven else "none"
+
+
+def list_judged_fixes(groups: Iterable[ReviewGroup], outcome: FindingOutcome) -> frozenset[FixedBy]:
+    """The lens and fix task of each finding of ``groups`` filed into a fix and given
+    ``outcome``."""
+    return frozenset(
+        FixedBy(finding.role, finding.task)
+        for group in groups
+        for finding in group.findings
+        if finding.task is not None and finding.outcome == outcome
+    )
 
 
 def mark_filed(group: ReviewGroup, finding_ids: Sequence[str], task_id: str) -> ReviewGroup:
