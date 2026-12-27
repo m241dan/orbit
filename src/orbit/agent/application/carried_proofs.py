@@ -10,6 +10,7 @@ from orbit.agent.domain.merge_pass import find_proven_filings
 from orbit.agent.domain.proofs import (
     Proof,
     ProofFiling,
+    ProofsUnread,
     StoredProof,
     find_carrying_tasks,
     word_proofs_unlanded,
@@ -37,11 +38,6 @@ SessionProofs = Callable[[], Awaitable[Sequence[StoredProof]]]
 
 LandProofs = Callable[[Sequence[StoredProof]], Awaitable[None]]
 """Record the proofs given as landed, telling of a failure rather than raising it."""
-
-
-@dataclass(frozen=True)
-class ProofsUnread:
-    reason: str
 
 
 async def read_session_proofs(

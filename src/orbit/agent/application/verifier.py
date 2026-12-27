@@ -7,7 +7,6 @@ from typing import TypeVar, assert_never, overload
 
 from orbit.agent.application.agent_trace import traced_steps
 from orbit.agent.application.carried_proofs import (
-    ProofsUnread,
     SessionProofs,
     list_copy_session_proofs,
     read_session_proofs,
@@ -45,6 +44,7 @@ from orbit.agent.domain.check_reuse import (
 )
 from orbit.agent.domain.habitat_waits import MissingTool, find_missing_program
 from orbit.agent.domain.proofs import (
+    ProofsUnread,
     StoredProof,
     build_proof_steps,
     list_hidden_variants,

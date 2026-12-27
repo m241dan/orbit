@@ -24,7 +24,7 @@ from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.mounts import SpecMount
 from orbit.agent.domain.proofs import Proof
 from orbit.agent.domain.proving import MAX_PROOF_BYTES
-from orbit.agent.domain.repairs import word_no_rule_command
+from orbit.agent.domain.repairs import word_no_rule_command, word_repair_proofs_unread
 from orbit.agent.domain.reviews import (
     BatchSnapshot,
     CommitReview,
@@ -57,6 +57,7 @@ from tests.agent_fakes import (
     LINT,
     ROLES,
     Call,
+    FakeStore,
     FakeTree,
     Script,
     ScriptedLauncher,
@@ -269,6 +270,7 @@ class Rig:
     heard: Heard
     gate: asyncio.Event
     given: list[Any]
+    store: FakeStore
 
     def task(self) -> TaskState:
         return board_of(self.session).get("5")
@@ -337,7 +339,7 @@ async def start_rig(
     seen = Seen(session)
     await opened(session, ActivateSession(session=SESSION))
     await send(session, RunTasks())
-    return Rig(session, launcher, tree, checkouts, copies, steps, seen, heard, gate, given)
+    return Rig(session, launcher, tree, checkouts, copies, steps, seen, heard, gate, given, store)
 
 
 def changed_then_completes(heard: Heard, checkouts: FakeCheckouts) -> tuple[Script, ...]:
@@ -807,6 +809,70 @@ async def test_a_base_rule_repair_no_session_rule_proof_holds_cant_be_confirmed(
     assert not any("/repair-" in path for path, _ in rig.checkouts.made)
     assert list_rule_commands(rig.steps) == []
     assert_left_to_the_planner(rig)
+    await rig.close()
+
+
+def repairs_when_let(
+    heard: Heard, checkouts: FakeCheckouts, edits: dict[str, str | None], let: asyncio.Event
+) -> Script:
+    """A repair prover whose copy holds ``edits``, repairing them once ``let`` is set."""
+    repair = repairs(heard, checkouts, edits, repairing(tuple(edits)))
+
+    async def script(call: Call) -> TurnEndReason:
+        async def held_call(tool: str, **arguments: Any) -> Reply:
+            if tool == REPAIR_PROOF:
+                await let.wait()
+            return await call(tool, **arguments)
+
+        return await repair(held_call)
+
+    return script
+
+
+async def repaired_with_session_proofs_unread(
+    edits: dict[str, str | None], proof: Proof | None, tree: FakeTree, others: tuple[Proof, ...]
+) -> Rig:
+    """A repair of ``edits``, its first file the appealed test, handed in while the store fails
+    listing the session's proofs; returned once it's answered."""
+    let = asyncio.Event()
+    test = next(iter(edits))
+
+    def cast(heard: Heard, checkouts: FakeCheckouts) -> tuple[Script, ...]:
+        return (
+            appeals(heard, "repair", test),
+            repairs_when_let(heard, checkouts, edits, let),
+            completes(heard),
+        )
+
+    rig = await start_rig(cast, proof, tree, others)
+    rig.steps.outcomes = dict(FLAGGED)
+    await eventually(lambda: len(rig.heard.repairs) == 1)
+    rig.store.proofs_read_failure = "database is locked"
+    let.set()
+    await eventually(lambda: len(rig.heard.repaired) == 1)
+    return rig
+
+
+async def test_a_base_rule_repair_while_the_session_proofs_are_unread_is_refused_to_retry() -> None:
+    rig = await repaired_with_session_proofs_unread(
+        {RULE_FILE: STRICTER}, None, rule_tree(), (LANDED_RULE,)
+    )
+
+    [reply] = rig.heard.repaired
+    assert reply == Reply(word_repair_proofs_unread("database is locked"), is_error=True)
+    assert "database is locked" in reply.text and "try repair_proof again" in reply.text
+    assert not any("/repair-" in path for path, _ in rig.checkouts.made)
+    assert list_rule_commands(rig.steps) == []
+    await rig.close()
+
+
+async def test_a_held_tests_repair_while_the_session_proofs_are_unread_is_still_agreed() -> None:
+    rig = await repaired_with_session_proofs_unread({TEST_FILE: NEW_TEXT}, PROOF, FakeTree(), ())
+
+    [reply] = rig.heard.repaired
+    assert not reply.is_error and "Orbit confirmed your repair" in reply.text
+    assert any("/repair-" in path for path, _ in rig.checkouts.made)
+    assert rig.appeal().agreed == {TEST_FILE: NEW_TEXT}
     await rig.close()
 
 

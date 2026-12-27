@@ -3,11 +3,10 @@ from datetime import UTC, datetime
 
 import pytest
 
-from orbit.agent.application.carried_proofs import ProofsUnread
 from orbit.agent.application.ports import TreeFailed
 from orbit.agent.application.spec_change import SpecFolderAt, judge_spec_change, read_spec_folder
 from orbit.agent.domain.changed_files import ChangedFiles
-from orbit.agent.domain.proofs import Proof, StoredProof
+from orbit.agent.domain.proofs import Proof, ProofsUnread, StoredProof
 from orbit.agent.domain.spec_folder import (
     SpecChange,
     build_spec_copy,

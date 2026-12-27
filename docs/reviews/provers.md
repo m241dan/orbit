@@ -352,7 +352,12 @@ the command of the newest of the session's rule proofs, landed or confirmed, who
 (`find_rule_command`), as a carried rule proof is run by its own, and refused when none does, with
 `No rule proof of this session holds <test>, so Orbit knows no command running only that rule,
 and the lint folder's command runs every rule over the project; Orbit can't confirm a repair of
-it.` (`word_no_rule_command`):
+it.` (`word_no_rule_command`). When the store fails listing the session's proofs, such a repair
+is refused with `Orbit couldn't read the session's proofs, so it doesn't know the command running
+only this rule and can't confirm your repair now; try repair_proof again: <error>`
+(`word_repair_proofs_unread`), the failure recorded on the span, and nothing runs; a repair of a
+test a carried proof holds, or of a test of the folder, doesn't need them and is judged as ever,
+and the prover's copy shows the marker's commands from the task's own proofs alone:
 
 - a test whose proof hasn't landed yet, `confirmed`, must still fail on an assertion three times
   at its reviewed commit, judged as a proof's runs are (`check_test_runs`), with the proof's files

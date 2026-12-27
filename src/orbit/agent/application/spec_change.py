@@ -1,11 +1,15 @@
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 
-from orbit.agent.application.carried_proofs import ProofsUnread
 from orbit.agent.application.ports import CoderTree, TreeFiles
 from orbit.agent.domain.changed_files import ChangedFiles
 from orbit.agent.domain.checks import CONFIG_PATH
-from orbit.agent.domain.proofs import StoredProof, find_spec_folder, list_spec_candidates
+from orbit.agent.domain.proofs import (
+    ProofsUnread,
+    StoredProof,
+    find_spec_folder,
+    list_spec_candidates,
+)
 from orbit.agent.domain.spec_folder import (
     SpecChange,
     SpecExclusion,

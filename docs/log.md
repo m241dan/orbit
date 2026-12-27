@@ -2,6 +2,10 @@
 
 ## 2026-12-27
 
+- A repair of a rule in the base's `lint/` folder handed in while the store fails listing the
+  session's proofs is now refused saying Orbit couldn't read them, with the store's error, and
+  inviting the prover to try again, in place of claiming no session rule proof holds the rule
+  ([Repairing an appeal](reviews/provers.md#repairing-an-appeal)).
 - A repair of a rule in the base's `lint/` folder is now confirmed by the command of the session's
   rule proof holding it, which runs only that rule, not by the marker's `[lint]` command, which
   lints the whole folder and project; with no such proof, Orbit refuses the repair saying why

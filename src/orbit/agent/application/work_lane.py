@@ -7,7 +7,7 @@ from typing import Literal, assert_never
 
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.appeals import Appeals
-from orbit.agent.application.carried_proofs import ProofsUnread, read_session_proofs
+from orbit.agent.application.carried_proofs import read_session_proofs
 from orbit.agent.application.coder_slots import CoderSeat
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.habitat_rebuilds import HabitatRebuilds
@@ -93,6 +93,7 @@ from orbit.agent.domain.proofs import (
     ProofPrerun,
     ProofsFirst,
     ProofsPassed,
+    ProofsUnread,
     ProofUnrun,
     RoleVerification,
     RunKind,

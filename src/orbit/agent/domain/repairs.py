@@ -12,6 +12,7 @@ from orbit.agent.domain.proofs import (
     BUG_REGRESSION_FOLDER,
     LINT_FOLDER,
     ProofKind,
+    ProofsUnread,
     StoredProof,
     build_kind_folder,
     is_spec_path,
@@ -101,14 +102,14 @@ def choose_repair_subject(
     base: SpecBase,
     proofs: Sequence[StoredProof],
     copy: tuple[Mapping[str, str | None], Mapping[str, tuple[str, ...]]],
-    session: Sequence[StoredProof],
+    session: Sequence[StoredProof] | ProofsUnread,
 ) -> RepairSubject | str:
     """What a repair of ``test`` is, from the spec folder at the base and its tracked paths,
     ``base``, the carried ``proofs``, Orbit's copy's texts by path and the command running each
     subfolder, ``copy``, and the ``session``'s proofs: the proof holding it, run as it's stored,
     or else a rule of the folder's lint folder, run by the command of the session's rule proof
     holding it, or a test of the folder, run by its subfolder's command; or why Orbit can't
-    confirm one."""
+    confirm one, the reason ``session`` gives when it's a rule and they couldn't be read."""
     texts, commands = copy
     held = list_test_proofs(proofs, test)
     if held:
@@ -127,11 +128,16 @@ def choose_repair_subject(
 
 
 def _choose_rule_subject(
-    test: str, base: SpecBase, session: Sequence[StoredProof], texts: Mapping[str, str | None]
+    test: str,
+    base: SpecBase,
+    session: Sequence[StoredProof] | ProofsUnread,
+    texts: Mapping[str, str | None],
 ) -> RepairSubject | str:
     files = list_folder_rule_files(test, base)
     if not files:
         return word_no_examples(test)
+    if isinstance(session, ProofsUnread):
+        return session.reason
     command = find_rule_command(test, session)
     if command is None:
         return word_no_rule_command(test)
@@ -198,6 +204,13 @@ def word_no_rule_command(test: str) -> str:
         f"No rule proof of this session holds {test}, so Orbit knows no command running only"
         " that rule, and the lint folder's command runs every rule over the project; Orbit can't"
         " confirm a repair of it."
+    )
+
+
+def word_repair_proofs_unread(error: str) -> str:
+    return (
+        "Orbit couldn't read the session's proofs, so it doesn't know the command running only"
+        f" this rule and can't confirm your repair now; try repair_proof again: {error}"
     )
 
 

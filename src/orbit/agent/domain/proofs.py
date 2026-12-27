@@ -156,6 +156,11 @@ def name_hidden_step(finding: str) -> str:
 
 
 @dataclass(frozen=True)
+class ProofsUnread:
+    reason: str
+
+
+@dataclass(frozen=True)
 class HiddenVariant:
     """The hidden variant of ``finding``'s proof: its ``files``, each by its path from the
     project's top level, which lie in the spec ``folder`` in place of the proof's own,

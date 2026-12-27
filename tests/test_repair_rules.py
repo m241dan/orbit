@@ -4,7 +4,13 @@ from typing import Any
 
 import pytest
 
-from orbit.agent.domain.proofs import Proof, ProofKind, ProofRecordState, StoredProof
+from orbit.agent.domain.proofs import (
+    Proof,
+    ProofKind,
+    ProofRecordState,
+    ProofsUnread,
+    StoredProof,
+)
 from orbit.agent.domain.proving import (
     ProofConfirmed,
     ProofRefused,
@@ -29,6 +35,7 @@ from orbit.agent.domain.repairs import (
     word_no_command,
     word_no_examples,
     word_no_rule_command,
+    word_repair_proofs_unread,
 )
 from orbit.agent.domain.verification import (
     StepFailed,
@@ -201,6 +208,38 @@ def test_a_base_rule_no_session_rule_proof_holds_cant_be_confirmed() -> None:
         " that rule, and the lint folder's command runs every rule over the project; Orbit can't"
         " confirm a repair of it."
     )
+
+
+def test_a_base_rule_while_the_session_proofs_are_unread_is_refused_for_that_reason() -> None:
+    unread = ProofsUnread(word_repair_proofs_unread("database is locked"))
+
+    subject = choose_repair_subject(RULE, ("spec", LISTED), (), ({}, {"lint": LINT_RUFF}), unread)
+
+    assert subject == unread.reason
+    assert subject == (
+        "Orbit couldn't read the session's proofs, so it doesn't know the command running only"
+        " this rule and can't confirm your repair now; try repair_proof again: database is locked"
+    )
+
+
+def test_a_proof_held_or_regression_test_is_chosen_while_the_session_proofs_are_unread() -> None:
+    unread = ProofsUnread("unread")
+    held = stored({RULE: "r", FLAG: "f", ACCEPT: "a"}, "rule")
+    commands = {"bug-regression": PYTEST}
+
+    by_proof = choose_repair_subject(RULE, ("spec", LISTED), (held,), ({}, {}), unread)
+    regression = choose_repair_subject(TEST, ("spec", LISTED), (), ({}, commands), unread)
+
+    assert isinstance(by_proof, RepairSubject) and by_proof.kind == "rule"
+    assert regression == RepairSubject(TEST, "test", (TEST,), PYTEST, {})
+
+
+def test_a_base_rule_missing_an_example_is_refused_so_while_the_session_proofs_are_unread() -> None:
+    subject = choose_repair_subject(
+        RULE, ("spec", (RULE, FLAG)), (), ({}, {"lint": LINT_RUFF}), ProofsUnread("unread")
+    )
+
+    assert subject == word_no_examples(RULE)
 
 
 def test_a_base_rule_missing_an_example_cant_be_confirmed() -> None:
