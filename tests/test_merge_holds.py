@@ -82,11 +82,11 @@ class Holds:
 
 
 async def failed(holds: Holds, commit: str = "c4", check_set: CheckSet = STRESS) -> None:
-    await holds.holds.heard(SetResult(check_set, commit, "nightly", FAILED))
+    await holds.holds.heard(SetResult(check_set, commit, "nightly", failures=(FAILED,)))
 
 
 async def passed(holds: Holds, commit: str = "c5", check_set: CheckSet = STRESS) -> None:
-    await holds.holds.heard(SetResult(check_set, commit, "nightly", None))
+    await holds.holds.heard(SetResult(check_set, commit, "nightly"))
 
 
 async def test_a_failure_holds_merges_with_a_notice_and_a_fix_first_from_its_trigger() -> None:
@@ -237,7 +237,9 @@ async def test_a_hidden_sets_failure_holds_without_its_output_and_asks_for_the_b
     store = FakeStore()
     holds = Holds(store, holding=(HIDDEN_STRESS, SOAK))
     await holds.holds.restore()
-    await holds.holds.heard(SetResult(HIDDEN_STRESS, "c4", "nightly", StepFailure(STEP, SECRET)))
+    await holds.holds.heard(
+        SetResult(HIDDEN_STRESS, "c4", "nightly", failures=(StepFailure(STEP, SECRET),))
+    )
 
     assert holds.holds.holds == (Hold("stress", "c4", "Stress tests", "", 1, "hidden"),)
     assert store.holds_saved == [(Hold("stress", "c4", "Stress tests", "", 1, "hidden"),)]
@@ -250,7 +252,9 @@ async def test_a_hidden_sets_failure_holds_without_its_output_and_asks_for_the_b
 
 async def test_a_shown_runs_failure_asks_for_the_behaviour_once_its_set_is_hidden() -> None:
     holds = Holds(holding=(HIDDEN_STRESS, SOAK))
-    await holds.holds.heard(SetResult(STRESS, "c4", "nightly", StepFailure(STEP, SECRET)))
+    await holds.holds.heard(
+        SetResult(STRESS, "c4", "nightly", failures=(StepFailure(STEP, SECRET),))
+    )
 
     [prompt] = holds.prompts()
     assert HIDDEN_REPORT in prompt and SECRET not in prompt
@@ -259,7 +263,9 @@ async def test_a_shown_runs_failure_asks_for_the_behaviour_once_its_set_is_hidde
 async def test_a_hold_recorded_shown_asks_for_the_behaviour_once_its_set_is_hidden() -> None:
     holds = Holds()
     board = holds.tasks.board
-    await holds.holds.heard(SetResult(STRESS, "c4", "nightly", StepFailure(STEP, SECRET)))
+    await holds.holds.heard(
+        SetResult(STRESS, "c4", "nightly", failures=(StepFailure(STEP, SECRET),))
+    )
     fix = board.tasks[0].id
     board.set_status(fix, "gave_up", NOW)
 

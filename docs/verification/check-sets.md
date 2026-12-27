@@ -90,8 +90,9 @@ those step containers bind the workroom, read-only, at `<checkout>/.orbit-hidden
 as `uv run pytest .orbit-hidden`. The workroom is dropped however the run ends, cancelled
 included. Every step runs whatever the earlier ones did, each showing its state in the panel as it
 ends, and the run's `SetResult.failures` lists every step that failed or was killed, in order,
-`found` the first, which a hold, `set_finished` and the notice go by; a killed step is run again
-as in any set. If the files can't be read or written, every step fails without starting, its
+`found` (`choose_found`) the first that failed, else the first killed, which a hold,
+`set_finished` and the notice go by; a killed step is run again as in any set, and a step killed every time
+leaves a later step's real failure to raise `set_finished` and to word the hold's fix. If the files can't be read or written, every step fails without starting, its
 reason `Orbit couldn't prepare scenarios's hidden files.` (`word_hidden_files_unprepared`), and
 the error goes on the run's span, without any file's text. A set made hidden while a shown run
 goes, or shown while a hidden run goes, ends as it started, its output withheld as below. The
@@ -109,7 +110,7 @@ a task's verification shows its output nowhere there, and doesn't take the panel
 
 Every run of a named set that ends, passed or failed, whether it reports or holds merges, raises
 `set_finished` (see [Events](../triggers/events.md)), so a trigger of yours can hand its output
-to a lens; a run that's cancelled, or that git couldn't start, raises nothing. Nor does a run that failed as the system killed a step every time, the machine's failure
+to a lens; a run that's cancelled, or that git couldn't start, raises nothing. Nor does a run whose every failure is the system killing a step every time, the machine's failure
 rather than the code's (see [Verification steps](steps.md#steps-the-system-killed)): it shows
 `<step> was killed, likely out of memory` as its output, a set that holds merges still holds them,
 and a reporting set adds its notice, as no trigger queued a task.

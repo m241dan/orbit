@@ -514,6 +514,12 @@ def can_raise_triggers(found: StepFailure | Killed | None) -> bool:
     return not isinstance(found, Killed)
 
 
+def choose_found(failures: Sequence[StepFailure | Killed]) -> StepFailure | Killed | None:
+    """The first real failure of ``failures``, else the first kill, else None."""
+    real = (found for found in failures if isinstance(found, StepFailure))
+    return next(real, next(iter(failures), None))
+
+
 def word_kill(step: VerificationStep) -> str:
     return f"{step.name} was killed, likely out of memory"
 

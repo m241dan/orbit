@@ -35,6 +35,7 @@ from orbit.agent.domain.verification import (
     StepProgress,
     StepReport,
     can_raise_triggers,
+    choose_found,
     choose_visibility,
     show_status,
     trim_output,
@@ -74,13 +75,17 @@ Found = StepFailure | Killed
 @dataclass(frozen=True)
 class SetResult:
     """``check_set`` is the set as the run ran it, hidden if it was hidden then or is now;
-    ``failures`` is every step that failed or was killed, in order, ``found`` the first."""
+    ``failures`` is every step that failed or was killed, in order, ``found`` the first that
+    failed, else the first killed."""
 
     check_set: CheckSet
     commit: str
     trigger: str
-    found: Found | None
     failures: tuple[Found, ...] = ()
+
+    @property
+    def found(self) -> Found | None:
+        return choose_found(self.failures)
 
     @property
     def failure(self) -> StepFailure | None:
@@ -230,8 +235,7 @@ class SetRun:
             return "crashed"
         visibility = choose_visibility(check_set.visibility, self._set.visibility)
         ran = replace(check_set, visibility=visibility)
-        found = failures[0] if failures else None
-        await self._report(SetResult(ran, commit, trigger, found, failures))
+        await self._report(SetResult(ran, commit, trigger, failures))
         return "finished"
 
     async def _verify_base(self, check_set: CheckSet) -> tuple[str, tuple[Found, ...]]:

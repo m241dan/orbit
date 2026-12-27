@@ -36,7 +36,9 @@ async def test_a_hold_recorded_hidden_asks_for_the_behaviour_once_its_set_is_sho
     tasks = Tasks(TaskBoard(), ignore_awaited)
     holds = build_holds(tasks, (HIDDEN_STRESS,))
     board = tasks.board
-    await holds.heard(SetResult(HIDDEN_STRESS, "c4", "nightly", StepFailure(STEP, SECRET)))
+    await holds.heard(
+        SetResult(HIDDEN_STRESS, "c4", "nightly", failures=(StepFailure(STEP, SECRET),))
+    )
     fix = board.tasks[0].id
     board.set_status(fix, "gave_up", NOW)
 

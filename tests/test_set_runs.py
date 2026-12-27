@@ -327,10 +327,9 @@ async def test_a_holding_sets_runs_are_heard_with_their_commit_and_trigger_and_n
             stress,
             "base",
             "nightly",
-            StepFailure(SOAK, "1 test failed"),
-            (StepFailure(SOAK, "1 test failed"),),
+            failures=(StepFailure(SOAK, "1 test failed"),),
         ),
-        SetResult(stress, "base", "by-hand", None),
+        SetResult(stress, "base", "by-hand"),
     ]
 
 
@@ -388,8 +387,7 @@ async def test_a_holding_sets_failure_is_heard_and_raises_set_finished_too() -> 
             stress,
             "base",
             "nightly",
-            StepFailure(MUTATION, "1 test failed"),
-            (StepFailure(MUTATION, "1 test failed"),),
+            failures=(StepFailure(MUTATION, "1 test failed"),),
         )
     ]
     assert runs.finished == [SetOutcome("stress", "base", (MUTATION.name, "1 test failed"))]
@@ -491,8 +489,7 @@ async def test_a_set_changed_while_it_runs_ends_as_it_started_and_runs_as_change
             holding,
             "base",
             "nightly",
-            StepFailure(MUTATION, "1 test failed"),
-            (StepFailure(MUTATION, "1 test failed"),),
+            failures=(StepFailure(MUTATION, "1 test failed"),),
         )
     ]
     assert runs.runs.panel == VerificationChanged(

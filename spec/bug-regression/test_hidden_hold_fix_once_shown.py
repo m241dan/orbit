@@ -65,7 +65,8 @@ async def test_a_hold_recorded_hidden_asks_for_the_behaviour_once_its_set_is_sho
     )
     holds = MergeHolds((HIDDEN,), 3, parts)
     board = tasks.board
-    await holds.heard(SetResult(HIDDEN, "c4", "nightly", StepFailure(STEP, "3 mutants survived")))
+    failure = StepFailure(STEP, "3 mutants survived")
+    await holds.heard(SetResult(HIDDEN, "c4", "nightly", failures=(failure,)))
     fix = board.tasks[0].id
     board.set_status(fix, "gave_up", NOW)
 

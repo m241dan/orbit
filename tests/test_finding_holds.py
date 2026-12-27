@@ -121,11 +121,13 @@ async def test_its_fixs_batch_closing_unreviewed_leaves_the_hold_unchecked() -> 
 
 async def test_merges_wait_for_a_sets_hold_and_a_findings_and_a_release_lifts_both() -> None:
     holds = await held()
-    await holds.holds.heard(SetResult(STRESS, "c4", "nightly", StepFailure(STEP, "2 failed")))
+    await holds.holds.heard(
+        SetResult(STRESS, "c4", "nightly", failures=(StepFailure(STEP, "2 failed"),))
+    )
     await holds.holds.hear_fix_review(FixReview("batch-2", frozenset({BUGS_REVIEWER})))
     assert holds.holds.held and holds.releases == 1
     await holds.holds.hold_finding(CRASH, FindingFix("7", "batch-3", "queued"))
-    await holds.holds.heard(SetResult(STRESS, "c5", "nightly", None))
+    await holds.holds.heard(SetResult(STRESS, "c5", "nightly"))
     assert holds.holds.held and holds.releases == 1
     await holds.holds.release()
     assert not holds.holds.held and holds.releases == 2
@@ -136,7 +138,9 @@ async def test_merges_wait_for_a_sets_hold_and_a_findings_and_a_release_lifts_bo
 
 async def test_a_release_names_the_sets_not_passed_and_the_findings_not_fixed() -> None:
     holds = await held()
-    await holds.holds.heard(SetResult(STRESS, "c4", "nightly", StepFailure(STEP, "2 failed")))
+    await holds.holds.heard(
+        SetResult(STRESS, "c4", "nightly", failures=(StepFailure(STEP, "2 failed"),))
+    )
     await holds.holds.release()
     assert holds.notices()[-1] == (
         "Merges resumed by hand; stress hasn't passed and the finding from bugs-reviewer isn't"

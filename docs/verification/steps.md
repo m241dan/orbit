@@ -222,7 +222,8 @@ any step does. After 2 retries that are also killed, a task's verification ends 
 failed (❗) with the reason `Unit tests was killed, likely out of memory`, keeping its work as a
 failed task's is, with no fix task (see [Fixing failed checks](fixes.md)); an agent's
 `run_check` gets that line as the step's result, and a set's run reports it as its failure,
-raising none of its triggers, so no fix is queued for it either. Cancelling the task while it waits to run again stops it, as other waits do.
+raising none of its triggers, so no fix is queued for it either, unless a hidden set's later
+step failed for real, which the run then reports as its failure instead. Cancelling the task while it waits to run again stops it, as other waits do.
 The panel shows a killed step ❌, and telemetry records `killed` as the step's result, and as the verification's or the set's
 run's.
 

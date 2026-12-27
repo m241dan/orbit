@@ -17,6 +17,7 @@ from orbit.agent.domain.verification import (
     StepReport,
     VerificationStep,
     can_raise_triggers,
+    choose_found,
     show_status,
     word_kill,
     word_retry,
@@ -72,6 +73,26 @@ def test_only_a_check_run_ended_by_a_kill_raises_no_triggers() -> None:
         True,
         False,
     ]
+
+
+FAILED = StepFailure(STEP, "1 failed")
+LINT_FAILED = StepFailure(LINT, "2 issues")
+
+
+@pytest.mark.parametrize(
+    ("failures", "found"),
+    [
+        ((), None),
+        ((Killed(STEP), Killed(LINT)), Killed(STEP)),
+        ((Killed(STEP), LINT_FAILED), LINT_FAILED),
+        ((FAILED, Killed(LINT)), FAILED),
+        ((Killed(STEP), FAILED, LINT_FAILED), FAILED),
+    ],
+)
+def test_the_found_failure_is_the_first_real_one_else_the_first_kill(
+    failures: tuple[StepFailure | Killed, ...], found: StepFailure | Killed | None
+) -> None:
+    assert choose_found(failures) == found
 
 
 @pytest.mark.parametrize(
