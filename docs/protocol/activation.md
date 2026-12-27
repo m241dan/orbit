@@ -12,7 +12,8 @@ covers:
 `ActivateSession(session)` makes the saved session `session` the workspace's open one, the one
 that runs work: its tasks, review state, planner conversation and settings replace the open
 session's, what was running when it was saved is marked interrupted, and nothing runs until
-asked. It's refused with `busy` unless the open session is idle, its message naming what runs,
+asked, but for the repair task a restored appeal still waits on (see
+[Appeals](../reviews/appeals.md#saved-with-the-session)). It's refused with `busy` unless the open session is idle, its message naming what runs,
 such as `Can't switch: tasks are running. Press ctrl+s to stop them.`; with `unknown`,
 `invalid` or `locked` for a session there's none of, one that can't be read, or one another
 orbit has open. Activating the open session attaches to it, as `Attach` does (see

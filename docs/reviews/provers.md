@@ -311,10 +311,12 @@ prover calling `repair_proof` or `refer_appeal` with `Only a prover repairing an
 repair_proof or refer_appeal.`
 
 The review lane runs it through `AppealRepairs` (in `orbit.agent.application.appeal_repairs`), not
-in its role's workspace at the base: as the run starts, Orbit commits the appealing coder's kept
-changes, its tree's `HEAD` with every change in it, untracked files included, to a ref of its own,
-`refs/orbit/appeals/<id>`, through an index of its own, leaving the coder's tree, index and branch
-as they were (`CoderTree.save_work`), and fetches it into the mirror. The prover works in a
+in its role's workspace at the base. A `repair` appeal queues its task while the appealing coder's
+run is still going, so the run first waits for that run to end (`is_appealing_run_going`), and no
+prover starts meanwhile; then Orbit commits the appealing coder's kept changes, everything it wrote
+before its run ended, its tree's `HEAD` with every change in it, untracked files included, to a
+ref of its own, `refs/orbit/appeals/<id>`, through an index of its own, leaving the coder's tree,
+index and branch as they were (`CoderTree.save_work`), and fetches it into the mirror. The prover works in a
 writable `copy` checkout at that commit, Orbit's copy of the spec folder for the coder's task, its
 carried proofs and agreed changes, written into it. A run that finds its appeal no longer waiting
 on it ends at once, completed, with `Nothing to repair: the appeal no longer waits for this task's

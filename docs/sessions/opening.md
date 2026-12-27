@@ -11,7 +11,10 @@ covers:
 
 # Opening a session
 
-Opening a session never starts work by itself: its pending tasks wait for `ctrl+r`.
+Opening a session never starts work by itself: its pending tasks wait for `ctrl+r`. The one
+exception is the repair task a saved appeal still waits on, pending or interrupted, which runs as
+the session opens, as the run it holds can't start until the repair ends (see
+[Appeals](../reviews/appeals.md#saved-with-the-session)).
 
 ## Interrupted work
 

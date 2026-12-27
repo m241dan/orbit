@@ -4,6 +4,8 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 
+import pytest
+
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.ports import ContainerPlace, Reply
 from orbit.agent.application.proof_runs import REPAIR_RUN
@@ -47,6 +49,7 @@ from orbit.protocol import (
     RunTasks,
     TaskSpec,
     TaskState,
+    TaskStatus,
     TurnEndReason,
 )
 from tests.agent_fakes import (
@@ -68,6 +71,7 @@ from tests.agent_fakes import (
 )
 from tests.habitat_fakes import FakeBuildRuntime, FakeCheckouts, FakeSpecCopies, PlacedSteps
 from tests.habitat_path import LOCAL_MIRROR
+from tests.loop_quiet import quiet_within
 from tests.merge_hold_helpers import Seen
 from tests.session_builders import opened, saved, store_with
 from tests.waiting import eventually
@@ -136,6 +140,8 @@ TASKS = (
 CHANGE_NOTE = "Import parse from app, where the task moves it."
 REPAIR_NOTE = "Imported parse from app."
 ASSERTED = StepFailed("E   assert 2 == 3\n1 failed", 1)
+LATE_FILE = "src/late.py"
+LATE_TEXT = "LATE = True\n"
 
 
 class RepairSteps(PlacedSteps):
@@ -416,6 +422,58 @@ async def test_a_repair_appeal_goes_straight_to_a_repair_task_not_the_planner() 
     assert (appeal.kind, appeal.answered_by, appeal.note) == ("repair", "prover", REPAIR_NOTE)
     notice = f"{TEST_FILE} was changed on appeal A1, agreed by the prover: {REPAIR_NOTE[:-1]}."
     await eventually(lambda: notice in rig.seen.notices())
+    await rig.close()
+
+
+def appeals_then_writes(heard: Heard, tree: FakeTree, held: asyncio.Event) -> Script:
+    """A coder appealing for a repair that, once its appeal is answered, writes a file in its
+    worktree when ``held`` is set, then ends its run."""
+
+    async def script(call: Call) -> TurnEndReason:
+        heard.tasks.append((await call("get_task")).text)
+        arguments = {"test": TEST_FILE, "kind": "repair", "reason": REASON}
+        heard.appeals.append(await call(APPEAL_SPEC, **arguments))
+        await held.wait()
+        tree.worktree[LATE_FILE] = LATE_TEXT
+        return "completed"
+
+    return script
+
+
+def writes_late(tree: FakeTree, held: asyncio.Event) -> Cast:
+    def cast(heard: Heard, checkouts: FakeCheckouts) -> tuple[Script, ...]:
+        return (
+            appeals_then_writes(heard, tree, held),
+            repairs(heard, checkouts, {TEST_FILE: NEW_TEXT}, repairing()),
+            completes(heard),
+        )
+
+    return cast
+
+
+def find_checkout_commit(rig: Rig, kind: str) -> str:
+    [commit] = [commit for path, commit in rig.checkouts.made if f"/{kind}-" in path]
+    return commit
+
+
+async def test_a_repair_starts_only_once_the_appealing_run_has_ended_holding_its_last_writes() -> (
+    None
+):
+    tree, held = FakeTree(), asyncio.Event()
+    rig = await start_rig(writes_late(tree, held), replace(PROOF, state="landed"), tree)
+    await eventually(lambda: len(rig.repair_tasks()) == 1)
+    await quiet_within(0.15)
+
+    assert not [each for each in rig.launcher.launches if each.agent.role == PROVER]
+    assert rig.tree.saved_work == []
+    held.set()
+    await eventually(lambda: rig.task().status == "completed")
+
+    assert rig.tree.saved_work == ["refs/orbit/appeals/A1"]
+    copied = find_checkout_commit(rig, "copy")
+    assert copied == find_checkout_commit(rig, "repair") == "c0+kept1"
+    assert rig.tree.files[(copied, LATE_FILE)] == LATE_TEXT
+    assert rig.appeal().state == "answered"
     await rig.close()
 
 
@@ -755,19 +813,25 @@ REPAIRING_APPEAL = Appeal(
 )
 
 
-async def reopened_repairing() -> tuple[WorkspaceHost, Heard, Seen]:
-    """A session saved while its appeal A1 waited on repair task 6, which was stopped."""
+async def reopened_repairing(
+    repair: TaskState = STOPPED_REPAIR,
+    tree: FakeTree | None = None,
+    *cast: Callable[[Heard, FakeCheckouts], Script],
+) -> tuple[WorkspaceHost, Heard, Seen]:
+    """A session in ``tree`` saved while its appeal A1 waited on ``repair``, stopped unless given,
+    whose agents play ``cast``."""
     record = saved(
-        SESSION, *TASKS, STOPPED_REPAIR, reviews=LANE, appeals=(REPAIRING_APPEAL,), last_appeal=1
+        SESSION, *TASKS, repair, reviews=LANE, appeals=(REPAIRING_APPEAL,), last_appeal=1
     )
     store = store_with(record)
     await store.save_proof(PROOF)
-    heard = Heard()
+    heard, checkouts = Heard(), FakeCheckouts()
     session, _, launcher = session_for(
-        tree=FakeTree(),
+        *(play(heard, checkouts) for play in cast),
+        tree=tree or FakeTree(),
         review=True,
         habitat_runtime=FakeBuildRuntime(),
-        habitat_checkouts=HabitatCheckouts(FakeCheckouts(), LOCAL_MIRROR),
+        habitat_checkouts=HabitatCheckouts(checkouts, LOCAL_MIRROR),
         verification=checking((LINT,), RepairSteps()),
         store=store,
     )
@@ -787,6 +851,30 @@ async def test_a_repairing_appeal_survives_a_restart_holding_its_task_waiting() 
     assert isinstance(refused, CommandRefused)
     assert (refused.message, refused.code) == (word_repair_refusal("A1"), INVALID)
     assert heard.planner == []
+    seen.close()
+    await session.close()
+
+
+def repairs_again(heard: Heard, checkouts: FakeCheckouts) -> Script:
+    return repairs(heard, checkouts, {TEST_FILE: NEW_TEXT}, repairing())
+
+
+@pytest.mark.parametrize("status", ["pending", "running"])
+async def test_a_repair_task_left_unfinished_runs_again_after_a_restart(status: TaskStatus) -> None:
+    tree = FakeTree()
+    tree.prepared.append(True)
+    session, heard, seen = await reopened_repairing(
+        STOPPED_REPAIR.model_copy(update={"status": status}), tree, repairs_again
+    )
+
+    await eventually(lambda: len(heard.repaired) == 1)
+
+    assert len(heard.repairs) == 1
+    assert tree.saved_work == ["refs/orbit/appeals/A1"]
+    assert not heard.repaired[0].is_error
+    lane = work_lane_of(session)
+    assert lane is not None
+    await eventually(lambda: [appeal.state for appeal in lane.appeals.appeals] == ["answered"])
     seen.close()
     await session.close()
 

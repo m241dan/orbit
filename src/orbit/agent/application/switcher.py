@@ -327,6 +327,8 @@ class SessionSwitcher:
         if parts.lane is not None:
             await parts.lane.note_pause()
         parts.work.release()
+        if parts.lane is not None:
+            parts.lane.resume_repairs()
         await parts.work.recheck_habitat()
 
     def summary(self, last_active: datetime | None = None) -> SessionSummary:

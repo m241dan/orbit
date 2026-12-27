@@ -212,6 +212,11 @@ def find_repair(appeals: Sequence[Appeal], task_id: str) -> Appeal | None:
     )
 
 
+def has_repair_waiting(appeals: Sequence[Appeal]) -> bool:
+    """Whether any of ``appeals`` waits on a repair task."""
+    return any(each.state == "repairing" for each in appeals)
+
+
 def find_repair_refusal(
     appeal: Appeal | None, appeal_id: str, find: Callable[[str], TaskState | None]
 ) -> str | None:
@@ -221,6 +226,13 @@ def find_repair_refusal(
     if appeal is None or appeal.id != appeal_id:
         return NOT_THE_REPAIRER
     return word_task_gone(appeal) if find(appeal.task) is None else None
+
+
+def is_appealing_run_going(appeal: Appeal | None, find: Callable[[str], TaskState | None]) -> bool:
+    """Whether the run of the task that opened ``appeal``, looked up with ``find``, is still going,
+    so its coder may still change the work a repair must start from."""
+    state = None if appeal is None else find(appeal.task)
+    return state is not None and state.status == "running"
 
 
 def refuse_referral(appeal: Appeal) -> str | None:

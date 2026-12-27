@@ -383,6 +383,11 @@ class ReviewLane:
         await self._settle_restored()
         self._status = self.status
 
+    def resume_repairs(self) -> None:
+        """Run again the repair tasks the appeals a session opened with still wait on."""
+        if self.repairs is not None and self.repairs.is_waited_on():
+            self.kick()
+
     def make_proof_retry(self) -> ProofRetry | None:
         """The retry giving the proofs of the findings filed in the lane's groups their tasks when
         a halted session resumes; none without a proof store."""

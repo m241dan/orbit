@@ -28,6 +28,8 @@ from orbit.agent.domain.appeals import (
     find_rerun_task,
     find_waiting_appeal,
     has_removal,
+    has_repair_waiting,
+    is_appealing_run_going,
     is_emptied_by_appeal,
     list_copy_paths,
     list_repair_files,
@@ -428,6 +430,32 @@ def test_a_repair_answer_is_refused_unless_its_the_repairers_and_the_task_is_the
     refusal: str | None,
 ) -> None:
     assert find_repair_refusal(appeal, appeal_id, find) == refusal
+
+
+def test_only_a_repairing_appeal_waits_on_a_repair_task() -> None:
+    assert has_repair_waiting((KEPT, REPAIRING))
+    assert not has_repair_waiting((KEPT, reopen_appeal(REPAIRING)))
+    assert not has_repair_waiting(())
+
+
+def find_running(task_id: str) -> TaskState | None:
+    return TaskState(id=task_id, task=TaskSpec(prompt="Fix it."), status="running")
+
+
+@pytest.mark.parametrize(
+    ("appeal", "find", "going"),
+    [
+        (REPAIRING, find_running, True),
+        (REPAIRING, find_on_board, False),
+        (REPAIRING, find_nothing, False),
+        (None, find_running, False),
+    ],
+    ids=["running", "stopped", "task-gone", "no-appeal"],
+)
+def test_a_repair_waits_only_while_its_appealing_tasks_run_is_going(
+    appeal: Appeal | None, find: Callable[[str], TaskState | None], going: bool
+) -> None:
+    assert is_appealing_run_going(appeal, find) is going
 
 
 def test_only_a_repair_the_planner_didnt_ask_for_may_be_referred() -> None:

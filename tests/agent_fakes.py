@@ -1275,7 +1275,9 @@ class FakeTree:
     ``failures`` maps a method's name to what its next call raises. For a commit they don't name,
     ``changed`` gives ``changes`` and ``tracked`` the base's files. Each rebase moves the base to
     the next of :attr:`rebased_bases`, while there are any. Its work sits on ``caught_up``, once
-    set, else on the base. A tracked path in ``unreadable`` isn't a file, as a submodule isn't."""
+    set, else on the base. A tracked path in ``unreadable`` isn't a file, as a submodule isn't.
+    The files the coder has written in its worktree, ``worktree``, are in each commit
+    :meth:`save_work` makes."""
 
     path = "/work/coder"
     branch = "orbit/coder"
@@ -1328,6 +1330,7 @@ class FakeTree:
         self.restores: list[Restore] = []
         self.caught_up: str | None = None
         self.saved_work: list[str] = []
+        self.worktree: dict[str, str] = {}
 
     async def prepare(self, keep: bool) -> str:
         self.prepared.append(keep)
@@ -1473,7 +1476,9 @@ class FakeTree:
         self._fail("save_work")
         head = await self.head()
         self.saved_work.append(ref)
-        return f"{head}+kept{len(self.saved_work)}"
+        commit = f"{head}+kept{len(self.saved_work)}"
+        self.files |= {(commit, path): text for path, text in self.worktree.items()}
+        return commit
 
     async def copies(self) -> list[str]:
         self._fail("copies")

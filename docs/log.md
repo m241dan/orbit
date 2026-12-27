@@ -2,6 +2,12 @@
 
 ## 2026-12-27
 
+- A `repair` appeal's repair task now waits for the appealing coder's run to end before Orbit
+  commits its work to `refs/orbit/appeals/<id>` and starts the prover, so files the coder writes
+  after `appeal_spec` returns are in the copy and the confirmation; and a session opened with an
+  appeal still waiting on its repair task runs that task again at once, pending or interrupted
+  ([Repairing an appeal](reviews/provers.md#repairing-an-appeal),
+  [Appeals](reviews/appeals.md#saved-with-the-session)).
 - A repair of a rule already in the base's `lint/` folder, with no carried proof, is a rule
   repair: the prover may edit the rule and its `flag.<ext>` and `accept.<ext>` examples, and Orbit
   confirms it on the coder's kept work by its two examples (`check_rule_examples`), so a repair

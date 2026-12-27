@@ -105,7 +105,8 @@ work lane again, the appealing task first: the task of the latest answered appea
 
 A repair task is a `prover` task of origin `appeal`, queued first on the board, run in the review
 lane but booked into no review, in a writable copy at a commit holding the coder's work so far,
-which Orbit commits to `refs/orbit/appeals/<id>` without touching the coder's tree (see
+which Orbit commits to `refs/orbit/appeals/<id>` without touching the coder's tree, once the
+appealing task's run has ended (see
 [Repairing an appeal](provers.md#repairing-an-appeal)). The appeal keeps the task's id as its
 `repairer`. The prover edits only the appealed test, or for a rule only that rule's files, and
 hands it in with `repair_proof`, and Orbit
@@ -146,7 +147,8 @@ The session record keeps the appeals, oldest first, each with its repairer and l
 `last_appeal`, the number of the last one handed out (format 51; see
 [What a session holds](../sessions/what-a-session-holds.md#format-versions)). After a restart, an
 open appeal still holds its task waiting and is still answerable, and a repairing one still waits
-on its repair task, which runs again; the planner's message isn't sent again. Removing the task
+on its repair task, which runs again as the session opens, whether it was pending or interrupted
+running, without waiting to be asked; the planner's message isn't sent again. Removing the task
 waiting on its appeal starts the run again, with the notice `Starting the run again: the task
 waiting on its appeal was removed.`; the appeal stays in the session, and the planner's answer to
 it, or a prover's repair of it, is refused (see [Answering](#answering)).

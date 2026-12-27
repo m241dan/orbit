@@ -16,6 +16,8 @@ from orbit.agent.domain.appeals import (
     NOTHING_TO_REPAIR,
     Appeal,
     find_repair_refusal,
+    has_repair_waiting,
+    is_appealing_run_going,
     name_work_ref,
 )
 from orbit.agent.domain.proofs import StoredProof, find_marker_path
@@ -82,9 +84,15 @@ class AppealRepairs:
     def is_repair(self, task_id: str) -> bool:
         return choose_prover_job(self._site.tasks.board.find(task_id)) == "repair"
 
+    def is_waited_on(self) -> bool:
+        """Whether an appeal waits on a repair task."""
+        return has_repair_waiting(self._site.appeals.book.appeals)
+
     async def run(self, task_id: str) -> Outcome:
-        """How repair task ``task_id``'s run through a new agent ended; anything unexpected,
-        such as git failing to keep the coder's work, escapes."""
+        """How repair task ``task_id``'s run through a new agent ended, started once the appealing
+        task's run has ended, so the coder's work is kept whole; anything unexpected, such as git
+        failing to keep the coder's work, escapes."""
+        await self._wait_for_appealing_run(task_id)
         appeal = self._site.appeals.find_repair(task_id)
         if appeal is None:
             return Outcome("completed", reason=NOTHING_TO_REPAIR)
@@ -94,6 +102,11 @@ class AppealRepairs:
             return await self._run_at(task_id, appeal, commit)
         finally:
             self._work_by_task.pop(task_id, None)
+
+    async def _wait_for_appealing_run(self, task_id: str) -> None:
+        tasks = self._site.tasks
+        while is_appealing_run_going(self._site.appeals.find_repair(task_id), tasks.board.find):
+            await tasks.moved()
 
     async def _run_at(self, task_id: str, appeal: Appeal, commit: str) -> Outcome:
         desk = self._site.desk
