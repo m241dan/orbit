@@ -445,13 +445,15 @@ a folder the spec folder may be (`find_spec_changes`: `spec` and `orbit-spec`, o
 one) does the landing list those folders at the work's start and read each such path's text at
 the start and at the head into the `SpecChange`'s `listed`, `base` and `work` (`None` for a
 deleted one), which `read_spec_change` builds over the coder tree as the claim's does over the
-work's, and hands to the refusal beside the habitat's `LandingChange`; a landing touching none
-reads no spec files. Those texts are read with
+work's, and hands to the refusal inside the habitat's `LandingChange`, which holds it beside the
+Dockerfiles found at the start and head, so the paths changed and the config texts have one owner;
+a landing touching none reads no spec files. Those texts are read with
 the coder tree's `read_blobs`, which, as the claim's `read_tracked_under` does, reads only what git
 holds as a file, by its blob, so a changed path that isn't one, such as a submodule, counts as
 absent and is refused as a name git can't be read by, and a name holding a line break is read like
 any other, rather than either failing the landing with `TreeFailed`. The landing reads
-`.orbit/config.toml` at the start and the head with `read_blobs` too, so a config the work
+`.orbit/config.toml` at the start and the head with `read_blobs` too, once at each commit,
+whose texts a guarded habitat's refusal reuses, so a config the work
 replaced with something that isn't a file, such as a submodule, counts as deleted and is judged
 as a deleted config is, rather than failing the landing. Then
 `refuse_spec_change` (in `orbit.agent.domain.spec_folder`) judges the folder as the claim does,

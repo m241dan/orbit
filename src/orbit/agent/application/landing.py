@@ -36,8 +36,8 @@ MAX_REBASES = 3
 
 PublishMerge = Callable[[TaskMerged], Awaitable[None]]
 
-RefuseChanges = Callable[[LandingChange, SpecChange], Awaitable[str | None]]
-"""Why a landing that made the changes given, to the habitat's inputs and to the spec folder and
+RefuseChanges = Callable[[LandingChange], Awaitable[str | None]]
+"""Why a landing that made the change given, to the habitat's inputs and to the spec folder and
 its setting, is refused; none if it may merge."""
 
 
@@ -46,10 +46,9 @@ HabitatGuard = Literal["guarded", "unguarded"]
 
 @dataclass(frozen=True)
 class LandingRefusals:
-    """Why a landing is refused, ``refuse``, told of the change it made: with the config and the
-    Dockerfiles it finds only when the ``habitat`` is guarded, and of its spec change, with the
-    spec folder's files whenever it changes a path under a folder the configured ``spec_folder``
-    allows."""
+    """Why a landing is refused, ``refuse``, told of the change it made: with the Dockerfiles it
+    finds only when the ``habitat`` is guarded, and with the spec folder's files whenever it
+    changes a path under a folder the configured ``spec_folder`` allows."""
 
     refuse: RefuseChanges
     spec_folder: str | None
@@ -208,30 +207,31 @@ class Lander:
             return None
         head = await self._tree.head()
         changed = tuple(await self._tree.changed_files(start, head))
-        change = await self._read_change(changed, (start, head), refusals)
         spec = await read_spec_change(
             self._tree, refusals.spec_folder, start, (start, head), changed
         )
-        reason = await refusals.refuse(change, spec)
+        change = await self._read_change(spec, (start, head), refusals)
+        reason = await refusals.refuse(change)
         return None if reason is None else Refusal(reason)
 
     async def _read_change(
-        self, changed: tuple[str, ...], trees: tuple[str, str], refusals: LandingRefusals
+        self, spec: SpecChange, trees: tuple[str, str], refusals: LandingRefusals
     ) -> LandingChange:
         if refusals.habitat == "unguarded":
-            return LandingChange(changed)
+            return LandingChange(spec)
         start, head = trees
-        after = await self._read_config(head)
-        before = await self._read_config(start) if CONFIG_PATH in changed else after
+        before, after = await self._read_configs(spec, head)
         configured = (read_configured_dockerfile(before), read_configured_dockerfile(after))
-        paths = list_dockerfile_candidates(configured) | frozenset(changed)
+        paths = list_dockerfile_candidates(configured) | frozenset(spec.changed)
         at_start = DetectionView(await self._tree.find_tracked(start, paths), configured[0])
         at_head = DetectionView(await self._tree.find_tracked(head, paths), configured[1])
-        configs = (before, after) if CONFIG_PATH in changed else (None, None)
-        return LandingChange(changed, *configs, at_start, at_head)
+        return LandingChange(spec, at_start, at_head)
 
-    async def _read_config(self, commit: str) -> str | None:
-        return (await self._tree.read_blobs(commit, [CONFIG_PATH])).get(CONFIG_PATH)
+    async def _read_configs(self, spec: SpecChange, head: str) -> tuple[str | None, str | None]:
+        if CONFIG_PATH in spec.changed:
+            return spec.config_before, spec.config_after
+        after = (await self._tree.read_blobs(head, [CONFIG_PATH])).get(CONFIG_PATH)
+        return after, after
 
     async def _stack(self, start: str, beneath: Sequence[Stacked]) -> _Stack | None:
         if not beneath:

@@ -7,6 +7,7 @@ from typing import Literal
 from orbit.agent.domain.checks import CONFIG_PATH
 from orbit.agent.domain.habitat_settings import HabitatConfig, HabitatTable, read_habitat_table
 from orbit.agent.domain.refusals import Refused
+from orbit.agent.domain.spec_folder import SpecChange
 from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import (
     HabitatAwaiting,
@@ -262,11 +263,10 @@ class DetectionView:
 
 @dataclass(frozen=True)
 class LandingChange:
-    """The paths a landing ``changed``; the configs are ``None`` unless it changed the config."""
+    """The ``spec`` change a landing made, which holds the paths it changed and the config before
+    and after it when it changed, with the Dockerfiles found at its ``start`` and ``head``."""
 
-    changed: tuple[str, ...]
-    config_before: str | None = None
-    config_after: str | None = None
+    spec: SpecChange
     start: DetectionView = DetectionView()
     head: DetectionView = DetectionView()
 
@@ -276,8 +276,8 @@ def refuse_habitat_change(
 ) -> str | None:
     if record is None:
         return None
-    before = _read_habitat_keys(change.config_before)
-    if before != _read_habitat_keys(change.config_after):
+    before = _read_habitat_keys(change.spec.config_before)
+    if before != _read_habitat_keys(change.spec.config_after):
         return HABITAT_CONFIG_REFUSAL
     if _has_dockerfile_change(change, record.dockerfile_path, configured):
         return HABITAT_DOCKERFILE_REFUSAL
@@ -287,7 +287,7 @@ def refuse_habitat_change(
 def _has_dockerfile_change(
     change: LandingChange, dockerfile_path: str | None, configured: str | None
 ) -> bool:
-    if dockerfile_path is not None and dockerfile_path in change.changed:
+    if dockerfile_path is not None and dockerfile_path in change.spec.changed:
         return True
     start, head = change.start, change.head
     if find_dockerfile(start.files, start.configured) != find_dockerfile(

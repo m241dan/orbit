@@ -29,8 +29,8 @@ from tests.keeper_fakes import Published
 pytestmark = pytest.mark.usefixtures("git_identity")
 
 
-async def refuse_spec_changes(change: LandingChange, spec: SpecChange) -> str | None:
-    return refuse_spec_change(spec, None, (), (), {})
+async def refuse_spec_changes(change: LandingChange) -> str | None:
+    return refuse_spec_change(change.spec, None, (), (), {})
 
 
 async def prepare_spec_tree(repo: Path, state: Path) -> tuple[CheckoutCoderTree, Path]:
@@ -124,9 +124,9 @@ async def test_a_landing_changing_the_config_reaches_the_refusal_with_both_texts
     (path / CONFIG_PATH).write_text('[spec]\nfolder = "mine"\n')
     seen: list[SpecChange] = []
 
-    async def refuse_seen(change: LandingChange, spec: SpecChange) -> str | None:
-        seen.append(spec)
-        return await refuse_spec_changes(change, spec)
+    async def refuse_seen(change: LandingChange) -> str | None:
+        seen.append(change.spec)
+        return await refuse_spec_changes(change)
 
     landed = await config_lander(tree, habitat, refuse_seen).land(
         "1", "Move the spec folder", str(path), start

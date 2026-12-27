@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-27
+
+- A landing's changed paths and its config before and after now have one owner: `LandingChange` holds the landing's `SpecChange` beside the two `DetectionView`s, and `RefuseChanges` is told of that one value, so `Lander` reads `.orbit/config.toml` once at each commit when the landing changed it, rather than once for the habitat refusal and again for the spec refusal; refusals and their order are unchanged (plan [Proven findings](plans/00106-feature-proven-findings.md); [Finding proofs](reviews/proofs.md#at-the-landing), [The habitat builder](habitats/builder.md#the-role)).
+
 ## 2026-12-26
 
 - A coder can appeal a spec test it may never edit with `appeal_spec(test, kind, reason)`, offered when its task carries proofs or the base has the spec folder: the run ends as `needs_habitat` does, its changes kept, the task waits with `Waiting for the planner's answer to appeal <id>.`, and the planner gets one message asking for `answer_appeal(appeal, verdict, note)`. `keep` starts a new agent whose brief carries the note; `remove` retires the proofs holding the test, dismisses the findings of those unlanded, deletes a test the folder already holds as the appeal's agreed change, which `build_spec_copy` now layers last so the mount, the claim, the landing and the commit treat it as Orbit's, and posts a notice; a task left with nothing to do ends completed. Appeals are saved with the session, format 50 (plan [Proven findings](plans/00106-feature-proven-findings.md); [Appeals](reviews/appeals.md)).

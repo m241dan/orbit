@@ -7,7 +7,7 @@ import pytest
 
 from orbit.agent.application.appeals import Appeals
 from orbit.agent.application.desk import AgentDesk
-from orbit.agent.application.landing import HabitatGuard, Lander, LandingRefusals
+from orbit.agent.application.landing import HabitatGuard, Lander, LandingRefusals, Refusal
 from orbit.agent.application.merge_holds import HoldParts, MergeHolds
 from orbit.agent.application.ports import Merge, ReadFailed, TreeFailed
 from orbit.agent.application.run_mounts import HandedFiles, RunMounts
@@ -19,10 +19,13 @@ from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.checks import CONFIG_PATH
 from orbit.agent.domain.habitat_waits import MissingTool
 from orbit.agent.domain.habitats import (
+    HABITAT_CONFIG_REFUSAL,
     HABITAT_DOCKERFILE_REFUSAL,
     DetectionView,
     HabitatOrigin,
     LandingChange,
+    refuse_habitat_change,
+    start_habitat,
 )
 from orbit.agent.domain.merge_holds import BlockingTask, FindingFix
 from orbit.agent.domain.proofs import SPEC_MARKER, Proof, StoredProof, find_carrying_tasks
@@ -31,6 +34,7 @@ from orbit.agent.domain.spec_folder import (
     SpecChange,
     SpecCommands,
     read_spec_commands,
+    refuse_spec_change,
     word_session_proofs_unread,
     word_spec_added,
     word_spec_created,
@@ -339,11 +343,11 @@ async def test_a_landing_changing_other_config_keeps_landing() -> None:
 
 async def land_seeing(
     tree: FakeTree, changed: list[str], habitat: HabitatGuard = "unguarded"
-) -> list[tuple[LandingChange, SpecChange]]:
-    seen: list[tuple[LandingChange, SpecChange]] = []
+) -> list[LandingChange]:
+    seen: list[LandingChange] = []
 
-    async def refuse_none(change: LandingChange, spec: SpecChange) -> str | None:
-        seen.append((change, spec))
+    async def refuse_none(change: LandingChange) -> str | None:
+        seen.append(change)
         return None
 
     await tree.prepare(False)
@@ -360,7 +364,7 @@ async def test_a_landing_changing_no_spec_path_reads_no_spec_files() -> None:
 
     seen = await land_seeing(tree, ["src/a.py"])
 
-    assert seen == [(LandingChange(("src/a.py",)), SpecChange(("src/a.py",)))]
+    assert seen == [LandingChange(SpecChange(("src/a.py",)))]
     assert (tree.asked_under, tree.asked_found, tree.asked_read) == ([], [], [])
 
 
@@ -369,7 +373,8 @@ async def test_a_landing_changing_a_spec_path_reads_its_text_at_the_start_and_he
     tree.tracked = {FakeTree.base: [MARKER, SPEC_TEST, "src/a.py"]}
     tree.files = {(FakeTree.base, SPEC_TEST): "old", ("c1", SPEC_TEST): "new"}
 
-    [(_, spec)] = await land_seeing(tree, [SPEC_TEST, "src/a.py"])
+    [change] = await land_seeing(tree, [SPEC_TEST, "src/a.py"])
+    spec = change.spec
 
     assert spec.listed == (MARKER, SPEC_TEST)
     assert spec.work == {SPEC_TEST: "new"}
@@ -385,15 +390,46 @@ async def test_a_guarded_landing_changing_a_spec_path_reads_its_files_and_docker
     }
     tree.files = {(FakeTree.base, SPEC_TEST): "old", ("c1", SPEC_TEST): "new"}
 
-    [(change, spec)] = await land_seeing(
-        tree, [SPEC_TEST, "Dockerfile", "Containerfile"], "guarded"
-    )
+    [change] = await land_seeing(tree, [SPEC_TEST, "Dockerfile", "Containerfile"], "guarded")
+    spec = change.spec
 
     assert spec.listed == (MARKER, SPEC_TEST)
     assert spec.work == {SPEC_TEST: "new"}
     assert spec.base == {SPEC_TEST: "old"}
     assert change.start == DetectionView(frozenset({"Dockerfile", SPEC_TEST}))
     assert change.head == DetectionView(frozenset({"Containerfile", SPEC_TEST}))
+
+
+async def refuse_habitat_then_spec(change: LandingChange) -> str | None:
+    record = start_habitat("w1", ROOTED, ())
+    habitat = refuse_habitat_change(change, record)
+    return habitat or refuse_spec_change(change.spec, None, (), (), {})
+
+
+@pytest.mark.parametrize(
+    ("after", "refusal"),
+    [
+        (CONFIG + '[habitat]\ntarget = "dev"\n', HABITAT_CONFIG_REFUSAL),
+        (CONFIG + '[spec]\nfolder = "mine"\n', SPEC_SETTING_REFUSAL),
+    ],
+)
+async def test_a_guarded_landing_changing_the_config_reads_it_once_at_each_commit(
+    after: str, refusal: str
+) -> None:
+    tree = FakeTree()
+    tree.tracked = {FakeTree.base: [CONFIG_PATH, DOCKERFILE]}
+    tree.files = {(FakeTree.base, CONFIG_PATH): CONFIG, ("c1", CONFIG_PATH): after}
+    await tree.prepare(False)
+    tree.changed = {FakeTree.base: [CONFIG_PATH]}
+    refusals = LandingRefusals(refuse_habitat_then_spec, None, "guarded")
+    lander = Lander(tree, None, Published(), refusals, RecheckBinds())
+
+    landed = await lander.land("1", "Change the config", ROOT, FakeTree.base)
+
+    assert landed.failure == Refusal(refusal)
+    once_per_check = [FakeTree.base, "c1"]
+    read = [commit for commit, paths in tree.asked_read if CONFIG_PATH in paths]
+    assert read == once_per_check * 2
 
 
 async def test_stacked_work_where_a_waiting_task_changed_a_spec_file_is_refused() -> None:

@@ -48,7 +48,9 @@ head compares with the record, so a record that differs from what the committed 
 base) refuses nothing, and work beneath that made the change is the work set aside, not a task
 landing on it. A Dockerfile detection wouldn't pick, such as a root one while another is
 configured, lands. `Lander` reads the head's config for every landing, and the start's config
-too when the landing changed it, and the rule compares their tables. It never lists the whole
+too when the landing changed it, and the rule compares their tables; a landing that changed the
+config reads it once at each commit, into the `SpecChange` the spec refusal judges too, which
+`LandingChange` holds beside the Dockerfiles it finds. It never lists the whole
 tree: at the start and the head it asks git (`CoderTree.find_tracked`, one
 `git ls-tree --full-tree -z <commit> -- <paths>` per batch of 500 paths, with every path taken
 literally) which of a few

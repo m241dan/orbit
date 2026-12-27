@@ -100,7 +100,6 @@ from orbit.agent.domain.roles import Workspace
 from orbit.agent.domain.sessions import SavedParked, SavedWaiting
 from orbit.agent.domain.spec_folder import (
     AddedSpecCommands,
-    SpecChange,
     build_spec_copy,
     find_added_commands,
     find_marker_paths,
@@ -763,11 +762,12 @@ class WorkLane:
         )
 
     async def _refuse_landing(
-        self, states: Sequence[TaskState], change: LandingChange, spec: SpecChange
+        self, states: Sequence[TaskState], change: LandingChange
     ) -> str | None:
         habitat = None if self._habitats is None else self._habitats.refuse_changes(change)
         if habitat is not None:
             return habitat
+        spec = change.spec
         proofs = await self._collect_proofs(states) if spec.work else ()
         session = await self._list_session_proofs() if proofs else ()
         if isinstance(session, ProofsUnread):

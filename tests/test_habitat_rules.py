@@ -57,6 +57,7 @@ from orbit.agent.domain.habitats import (
     word_record_save_failure,
 )
 from orbit.agent.domain.memory import Memory, convert_megabytes
+from orbit.agent.domain.spec_folder import SpecChange
 from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import HabitatPhase, HabitatState
 from orbit.protocol.habitats import (
@@ -499,7 +500,7 @@ DEPLOYED_FILES = frozenset({"deploy/Containerfile", CONFIG_PATH})
 
 def deployed_change(changed: tuple[str, ...]) -> LandingChange:
     return LandingChange(
-        changed,
+        SpecChange(changed),
         start=DetectionView(DEPLOYED_FILES, "deploy/Containerfile"),
         head=DetectionView(DEPLOYED_FILES | set(changed), "deploy/Containerfile"),
     )
@@ -538,7 +539,7 @@ UNDETECTED = replace(PROVEN, dockerfile_path=None)
 def test_a_landing_with_no_habitat_dockerfile_is_refused_when_it_adds_a_root_one(
     changed: tuple[str, ...], refusal: str | None
 ) -> None:
-    change = LandingChange(changed, head=DetectionView(frozenset(changed)))
+    change = LandingChange(SpecChange(changed), head=DetectionView(frozenset(changed)))
 
     assert refuse_habitat_change(change, UNDETECTED) == refusal
 
@@ -547,21 +548,19 @@ def test_a_landing_with_no_habitat_dockerfile_is_refused_when_it_adds_a_root_one
     "change",
     [
         LandingChange(
-            ("dev/Containerfile", CONFIG_PATH),
-            None,
-            '[habitat]\ndockerfile = "dev/Containerfile"\n',
+            SpecChange(
+                ("dev/Containerfile", CONFIG_PATH),
+                None,
+                '[habitat]\ndockerfile = "dev/Containerfile"\n',
+            ),
             head=DetectionView(frozenset({"dev/Containerfile", CONFIG_PATH}), "dev/Containerfile"),
         ),
         LandingChange(
-            (CONFIG_PATH,),
-            None,
-            '[habitat]\ntarget = "dev"\n',
+            SpecChange((CONFIG_PATH,), None, '[habitat]\ntarget = "dev"\n'),
             head=DetectionView(frozenset({CONFIG_PATH})),
         ),
         LandingChange(
-            (CONFIG_PATH,),
-            None,
-            '[habitat]\nallowed_hosts = ["evil.example"]\n',
+            SpecChange((CONFIG_PATH,), None, '[habitat]\nallowed_hosts = ["evil.example"]\n'),
             head=DetectionView(frozenset({CONFIG_PATH})),
         ),
     ],
@@ -589,7 +588,7 @@ class Detected:
 
     def change(self) -> LandingChange:
         return LandingChange(
-            self.changed,
+            SpecChange(self.changed),
             start=DetectionView(self.start_files, self.committed),
             head=DetectionView(self.head_files, self.committed),
         )
@@ -743,13 +742,13 @@ def test_a_landing_is_refused_when_it_changes_the_habitat_keys_of_the_config(
     before: str | None, after: str | None, refusal: str | None
 ) -> None:
     detected = DetectionView(DEPLOYED_FILES, "deploy/Containerfile")
-    change = LandingChange((CONFIG_PATH,), before, after, detected, detected)
+    change = LandingChange(SpecChange((CONFIG_PATH,), before, after), detected, detected)
 
     assert refuse_habitat_change(change, DEPLOYED) == refusal
 
 
 def test_a_config_change_with_no_habitat_lands() -> None:
-    change = LandingChange((CONFIG_PATH,), None, CONFIG)
+    change = LandingChange(SpecChange((CONFIG_PATH,), None, CONFIG))
 
     assert refuse_habitat_change(change, None) is None
 
