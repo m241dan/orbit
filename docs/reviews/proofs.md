@@ -566,7 +566,10 @@ never started:
   failed recheck always reaches one. It's left out of its lens's briefing, and a reopened finding raises nothing for its
   lens, so a lens the batch review queues only through `raised-finding` (see
   [Guards](../triggers/guards.md)) for findings all reopened this way isn't queued; the Bugs and
-  Tests lenses, which review every batch, still are.
+  Tests lenses, which review every batch, still are. The finding stays shown `reopened` on the
+  task that reported it however the review comes due: as the batch's last task lands, as the
+  merge pass that filed the fix ends after the fix landed, or as a session opened after a restart
+  settles that merge pass, interrupted, quietly, for the switch's snapshot to show.
 - A proof that can't run, for want of a habitat, a container that won't start (a failed step that
   never started) or git failing to make its checkout, reopens nothing; a missing habitat, a failed
   setup, refused images or git failing leaves every proof of the batch not run, with the same

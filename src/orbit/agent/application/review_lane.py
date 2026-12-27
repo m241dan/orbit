@@ -1398,8 +1398,8 @@ class ReviewLane:
         self._group_by_batch[batch] = group
         if is_review_due(group) and batch not in self._batches_finishing:
             await self._fan_in(batch, group, publishing)
-        await self._close_if_over(batch, publishing)
         await self._show_findings((self._group_by_batch.get(batch, group),), publishing)
+        await self._close_if_over(batch, publishing)
 
     async def _close_if_over(self, batch: str, publishing: Publishing) -> None:
         settled = self._group_by_batch[batch]

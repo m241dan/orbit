@@ -19,6 +19,7 @@ from orbit.agent.domain.finding_verdicts import (
 from orbit.agent.domain.proofs import Proof
 from orbit.agent.domain.proving import ProofRefused, SetupFailed, word_proof_unstarted
 from orbit.agent.domain.reviews import ReviewLimits
+from orbit.agent.domain.sessions import SessionRecord
 from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.verification import (
     StepFailed,
@@ -32,6 +33,11 @@ from orbit.protocol import (
     LOGIC_REVIEWER,
     REVIEWER,
     TESTS_REVIEWER,
+    ActivateSession,
+    Event,
+    RunTasks,
+    Snapshot,
+    TaskChanged,
     TaskState,
     TaskStatus,
     TurnEndReason,
@@ -52,12 +58,14 @@ from tests.agent_fakes import (
     files,
     lane_of,
     reports,
+    send,
     session_for,
     settle,
     start,
 )
 from tests.habitat_fakes import FakeCheckouts
 from tests.habitat_path import LOCAL_MIRROR
+from tests.session_builders import last_of, opened, store_with
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
 
@@ -688,3 +696,122 @@ async def test_a_quiet_failing_proof_with_no_lens_booked_still_books_a_merge_pas
     ]
     assert group.stage == "merging"
     assert [board_of(session).get(task_id).origin for task_id in group.merges] == ["merge-pass"]
+
+
+def files_then_waits(landed: asyncio.Event) -> Script:
+    async def merge(call: Call) -> TurnEndReason:
+        await call("get_task")
+        await call("suggest_task", title="Fix the crash", prompt="Fix it.", findings=["F1"])
+        await landed.wait()
+        await call("complete_task", summary="1 task from 1 finding")
+        return "completed"
+
+    return merge
+
+
+def is_landed_in_filling_batch(store: FakeStore) -> bool:
+    reviews = store.saved[-1].reviews if store.saved else None
+    batch = None if reviews is None else reviews.planner.batches.get("batch-1")
+    return batch is not None and batch.filling and bool(batch.landed)
+
+
+def filing_session(store: FakeStore, *batch_lenses: Script, **options: Any) -> WorkspaceHost:
+    """A session whose first task's commit review finds the crash by the logic lens and whose
+    batch review plays ``batch_lenses``; ``options`` give it its merge passes."""
+    session, _, _ = session_for(
+        claims_done,
+        *lenses_finding("logic"),
+        claims_done,
+        *batch_lenses,
+        review=True,
+        triggers=SHIPPED_TRIGGERS,
+        review_limits=TWO_ROUNDS,
+        tree=FakeTree(changes=("src/x.py",)),
+        store=store,
+        **options,
+    )
+    return session
+
+
+async def land_the_fix_mid_merge(session: WorkspaceHost, store: FakeStore) -> None:
+    await start(session)
+    await eventually(lambda: len(board_of(session).tasks) == 9)
+    await send(session, RunTasks())
+    await eventually(lambda: is_landed_in_filling_batch(store))
+
+
+async def crash_after_the_fix_lands() -> SessionRecord:
+    """The record a session saves once the fix task lands while the merge pass that filed it still
+    runs, as a crash would leave it."""
+    store = FakeStore()
+    session = filing_session(store, reviewers=(files_then_waits(asyncio.Event()),))
+    await land_the_fix_mid_merge(session, store)
+    record = store.saved[-1]
+    await session.close()
+    return record
+
+
+def changed_tasks(events: list[Event]) -> set[str]:
+    return {event.task.id for event in events if isinstance(event, TaskChanged)}
+
+
+async def test_a_failing_proof_rechecked_by_a_batch_review_queued_on_recovery_reopens_quietly() -> (
+    None
+):
+    record = await crash_after_the_fix_lands()
+    store = store_with(record)
+    store.finding_proofs[1] = PROOF
+    store.last_finding_proof_id = 1
+    merged: list[str] = []
+    steps, checkouts = ProofSteps(ASSERTED), FakeCheckouts()
+    session, _, _ = session_for(
+        judges([], []),
+        judges([], []),
+        reviewers=(merges(merged),),
+        review=True,
+        triggers=SHIPPED_TRIGGERS,
+        review_limits=TWO_ROUNDS,
+        tree=FakeTree(changes=("src/x.py",)),
+        store=store,
+        new_id=lambda: "session-2",
+        **with_habitat(steps, checkouts),
+    )
+    events = await opened(session, ActivateSession(session="session-1"))
+    snapshot = last_of(Snapshot, events)
+    await send(session, RunTasks())
+    tasks = board(await asyncio.wait_for(settle(session), 10))
+    await session.close()
+
+    assert steps.proof_runs == [(PROOF.command, LANDED_CHECKOUT)]
+    assert (LANDED_CHECKOUT, "c2") in checkouts.made
+    reopened = [("F1", "reopened", FAILED_NOTE)]
+    assert [(f.id, f.outcome, f.reason) for f in snapshot.tasks[4].findings] == reopened
+    assert snapshot.tasks[4].id not in changed_tasks(events)
+    assert LOGIC_REVIEWER not in [role for role, _, _ in tasks_after_fix(tasks)]
+    [brief] = merged
+    assert f"F1 · {LOGIC_REVIEWER} · normal: Reopened: Crash on empty input" in brief
+
+
+async def test_a_proof_failing_as_a_merge_pass_ends_after_its_fix_keeps_its_finding_reopened() -> (
+    None
+):
+    store = FakeStore()
+    store.finding_proofs[1] = PROOF
+    store.last_finding_proof_id = 1
+    landed = asyncio.Event()
+    merged: list[str] = []
+    session = filing_session(
+        store,
+        judges([], []),
+        judges([], []),
+        reviewers=(files_then_waits(landed), merges(merged)),
+        **with_habitat(ProofSteps(ASSERTED), FakeCheckouts()),
+    )
+    await land_the_fix_mid_merge(session, store)
+    landed.set()
+    tasks = board(await asyncio.wait_for(settle(session), 10))
+    await session.close()
+
+    reopened = [("F1", "reopened", FAILED_NOTE)]
+    assert [(f.id, f.outcome, f.reason) for f in tasks[4].findings] == reopened
+    assert len(merged) == 1

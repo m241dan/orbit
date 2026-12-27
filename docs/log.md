@@ -2,6 +2,11 @@
 
 ## 2026-12-27
 
+- A finding whose proof fails as its batch's review comes due when the merge pass that filed its
+  fix ends, live or settled quietly on a session opened after a restart, now stays shown
+  `reopened` on the task that reported it, rather than shown `fixed` again from the batch's
+  group as it stood before the recheck
+  ([Finding proofs](reviews/proofs.md#after-the-batch-lands)).
 - The proofs run before a fix and those run again after a batch lands now share one rule for
   whether a proof's step passed, failed or never started, `classify_proof_step`
   ([Finding proofs](reviews/proofs.md#after-the-batch-lands)).
