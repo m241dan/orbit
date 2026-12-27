@@ -3,8 +3,15 @@ from collections.abc import Awaitable, Callable, Collection, Mapping
 from dataclasses import dataclass, replace
 from typing import Any
 
-from orbit.agent.application.carried_proofs import CarriedProofs
-from orbit.agent.application.ports import CoderTree, Reply, SessionStore, StoreFailed, TreeFailed
+from orbit.agent.application.carried_proofs import CarriedProofs, HeldProofs
+from orbit.agent.application.ports import (
+    CoderTree,
+    ReadFailed,
+    Reply,
+    SessionStore,
+    StoreFailed,
+    TreeFailed,
+)
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.appeals import (
     NO_APPEALS_BOOK,
@@ -53,14 +60,15 @@ the review still holds it."""
 @dataclass(frozen=True)
 class AppealParts:
     """What the session's appeals work with: its ``tasks``, the ``store`` of its proofs, how to
-    read the proofs a task carries, ``carried_proofs``, the coder's ``tree``, if any, the spec
-    folder as configured, ``spec_folder``, how to ``deliver`` a message to the planner, ``post`` a
-    notice and save what ``changed``, whether a planner can answer, ``planner_ready``, and how to
-    ``dismiss`` a finding."""
+    read the proofs a task carries, ``carried_proofs``, or ``held_proofs`` where a failed read must
+    raise, the coder's ``tree``, if any, the spec folder as configured, ``spec_folder``, how to
+    ``deliver`` a message to the planner, ``post`` a notice and save what ``changed``, whether a
+    planner can answer, ``planner_ready``, and how to ``dismiss`` a finding."""
 
     tasks: Tasks
     store: SessionStore
     carried_proofs: CarriedProofs
+    held_proofs: HeldProofs
     tree: CoderTree | None
     spec_folder: str | None
     deliver: Callable[[str], None]
@@ -190,7 +198,8 @@ class Appeals:
 
     async def answer(self, arguments: Mapping[str, Any]) -> Reply:
         """Answer an appeal as the planner's ``arguments`` say, one answer at a time; refused for an
-        unknown or answered appeal, and left open when retiring its proofs fails."""
+        unknown or answered appeal or one whose task is gone, and left open when reading or retiring
+        its proofs fails."""
         answer = read_appeal_answer(arguments)
         if isinstance(answer, ArgumentsRefused):
             return Reply(answer.text, is_error=True)
@@ -198,14 +207,14 @@ class Appeals:
             return await self._answer(answer)
 
     async def _answer(self, answer: AppealAnswer) -> Reply:
-        refusal = find_answer_refusal(self._book.appeals, answer)
+        refusal = find_answer_refusal(self._book.appeals, answer, self._parts.tasks.board.find)
         if refusal is not None:
             return Reply(refusal, is_error=True)
         appeal = find_appeal(self._book.appeals, answer.appeal)
         assert appeal is not None
         try:
             agreed = await self._agree(appeal, answer)
-        except (StoreFailed, TreeFailed) as error:
+        except (ReadFailed, StoreFailed, TreeFailed) as error:
             message = (
                 f"Orbit couldn't remove {appeal.test}, so appeal {appeal.id} stays open: {error}"
             )
@@ -223,12 +232,13 @@ class Appeals:
         if answer.verdict != "remove":
             return {}
         base = await self._read_base()
-        held = list_test_proofs(await self._parts.carried_proofs(appeal.task), appeal.test)
+        held = list_test_proofs(await self._parts.held_proofs(appeal.task), appeal.test)
+        unlanded = list_unlanded_proofs(held)
         reason = word_dismissal_reason(appeal.id, answer.note)
-        for stored in list_unlanded_proofs(held):
-            await self._parts.dismiss(stored.proof.review, stored.proof.finding, reason)
         for stored in held:
             await self._parts.store.set_proof_state(stored.id, "retired")
+            if stored in unlanded:
+                await self._parts.dismiss(stored.proof.review, stored.proof.finding, reason)
         return choose_removal(appeal, () if base is None else base.listed)
 
 

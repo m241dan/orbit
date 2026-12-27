@@ -1,4 +1,4 @@
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Annotated, Any, Literal
 
@@ -7,6 +7,7 @@ from pydantic import ConfigDict, Field
 from orbit.agent.domain.proofs import StoredProof, is_spec_path
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.tool_arguments import read_text, read_words
+from orbit.protocol import TaskState
 from orbit.wording import CUT_MARK, keep_head
 
 AppealKind = Literal["behaviour", "repair"]
@@ -124,12 +125,18 @@ def find_appeal(appeals: Sequence[Appeal], appeal_id: str) -> Appeal | None:
     return next((appeal for appeal in appeals if appeal.id == appeal_id), None)
 
 
-def find_answer_refusal(appeals: Sequence[Appeal], answer: AppealAnswer) -> str | None:
+def find_answer_refusal(
+    appeals: Sequence[Appeal], answer: AppealAnswer, find: Callable[[str], TaskState | None]
+) -> str | None:
+    """Why ``answer`` is refused: its appeal is unknown, already answered, or its task is no longer
+    on the board ``find`` looks tasks up in; ``None`` when it's taken."""
     appeal = find_appeal(appeals, answer.appeal)
     if appeal is None:
         return word_unknown_appeal(answer.appeal)
     if appeal.state != "open":
         return word_answered_already(appeal.id)
+    if find(appeal.task) is None:
+        return word_task_gone(appeal)
     return None
 
 
@@ -218,6 +225,13 @@ def word_unknown_appeal(appeal_id: str) -> str:
 
 def word_answered_already(appeal_id: str) -> str:
     return f"Appeal {appeal_id} is already answered."
+
+
+def word_task_gone(appeal: Appeal) -> str:
+    return (
+        f"Task {appeal.task} was removed, so appeal {appeal.id} has nothing left to answer and"
+        f" {appeal.test} stands."
+    )
 
 
 def word_appeal_reply(appeal: Appeal) -> str:

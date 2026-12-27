@@ -26,6 +26,9 @@ from orbit.tracing import SpanEventName, current_span
 CarriedProofs = Callable[[str], Awaitable[tuple[StoredProof, ...]]]
 """The proofs a task carries, given its id."""
 
+HeldProofs = Callable[[str], Awaitable[tuple[StoredProof, ...]]]
+"""The proofs a task carries, given its id. Raises :class:`ReadFailed` when they can't be read."""
+
 SessionProofs = Callable[[], Awaitable[Sequence[StoredProof]]]
 """The session's proofs, oldest first. Raises :class:`ReadFailed` when they can't be read."""
 
@@ -73,13 +76,25 @@ async def collect_carried_proofs(
     """The proofs task ``task_id`` of the session ``session_id`` carries, its own and those of
     every task it fixes up its chain, once the proofs being given those tasks in ``carries`` are
     written; none when they can't be read, recorded on the span current."""
-    carrying = find_carrying_tasks(task_id, find)
-    await carries.wait_for(carrying)
     try:
-        return tuple(await store.list_task_proofs(session_id, carrying))
+        return await read_carried_proofs(store, carries, session_id, find, task_id)
     except ReadFailed as error:
         current_span().event(SpanEventName.PROOFS_UNREAD, {"error": str(error)})
         return ()
+
+
+async def read_carried_proofs(
+    store: SessionStore,
+    carries: PendingWrites[str],
+    session_id: str,
+    find: Callable[[str], TaskState | None],
+    task_id: str,
+) -> tuple[StoredProof, ...]:
+    """The proofs task ``task_id`` carries, as :func:`collect_carried_proofs` reads them, raising
+    :class:`ReadFailed` when they can't be read."""
+    carrying = find_carrying_tasks(task_id, find)
+    await carries.wait_for(carrying)
+    return tuple(await store.list_task_proofs(session_id, carrying))
 
 
 async def land_proofs(store: SessionStore, publish: Publish, proofs: Sequence[StoredProof]) -> None:

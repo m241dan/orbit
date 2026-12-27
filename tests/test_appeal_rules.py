@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -31,10 +32,12 @@ from orbit.agent.domain.appeals import (
     word_not_spec_test,
     word_planner_appeal,
     word_removed_notice,
+    word_task_gone,
     word_unknown_appeal,
 )
 from orbit.agent.domain.proofs import Proof, ProofRecordState, StoredProof
 from orbit.agent.domain.refusals import ArgumentsRefused
+from orbit.protocol import TaskSpec, TaskState
 
 TEST = "spec/bug-regression/test_parse.py"
 OTHER = "spec/bug-regression/test_join.py"
@@ -112,21 +115,40 @@ def test_an_answer_is_refused_for_its_arguments(arguments: dict[str, Any], refus
     assert read_appeal_answer(arguments) == ArgumentsRefused(refusal)
 
 
+def find_on_board(task_id: str) -> TaskState | None:
+    return TaskState(id=task_id, task=TaskSpec(prompt="Fix it."))
+
+
+def find_nothing(task_id: str) -> TaskState | None:
+    return None
+
+
 @pytest.mark.parametrize(
-    ("appeal_id", "appeals", "refusal"),
+    ("appeal_id", "appeals", "find", "refusal"),
     [
-        ("A9", (OPEN,), word_unknown_appeal("A9")),
-        ("", (OPEN,), word_unknown_appeal("")),
-        ("A1", (KEPT,), word_answered_already("A1")),
-        ("A1", (OPEN,), None),
+        ("A9", (OPEN,), find_on_board, word_unknown_appeal("A9")),
+        ("", (OPEN,), find_on_board, word_unknown_appeal("")),
+        ("A1", (KEPT,), find_on_board, word_answered_already("A1")),
+        ("A1", (KEPT,), find_nothing, word_answered_already("A1")),
+        ("A1", (OPEN,), find_nothing, word_task_gone(OPEN)),
+        ("A1", (OPEN,), find_on_board, None),
     ],
-    ids=["unknown", "no-id", "answered", "open"],
+    ids=["unknown", "no-id", "answered", "answered-task-gone", "task-gone", "open"],
 )
-def test_an_answer_is_refused_for_an_unknown_or_answered_appeal(
-    appeal_id: str, appeals: tuple[Appeal, ...], refusal: str | None
+def test_an_answer_is_refused_for_an_unknown_or_answered_appeal_or_a_gone_task(
+    appeal_id: str,
+    appeals: tuple[Appeal, ...],
+    find: Callable[[str], TaskState | None],
+    refusal: str | None,
 ) -> None:
     answer = AppealAnswer(appeal_id, "keep", "Why.")
-    assert find_answer_refusal(appeals, answer) == refusal
+    assert find_answer_refusal(appeals, answer, find) == refusal
+
+
+def test_a_gone_tasks_refusal_names_the_task_the_appeal_and_the_test() -> None:
+    assert word_task_gone(OPEN) == (
+        f"Task 5 was removed, so appeal A1 has nothing left to answer and {TEST} stands."
+    )
 
 
 def test_an_appeal_opened_is_numbered_and_open() -> None:

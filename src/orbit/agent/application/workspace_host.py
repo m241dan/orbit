@@ -12,6 +12,7 @@ from orbit.agent.application.carried_proofs import (
     ProofStoreSite,
     collect_carried_proofs,
     land_proofs,
+    read_carried_proofs,
 )
 from orbit.agent.application.check_slots import BACKGROUND, CheckSeat, CheckSlots
 from orbit.agent.application.closing import close_all
@@ -540,6 +541,7 @@ class WorkspaceHost:
             self._tasks,
             parts.store,
             desk.carried_proofs,
+            self._read_held_proofs,
             desk.agents.tree,
             desk.agents.spec_folder,
             lambda text: self._seats.planner.deliver(text, None),
@@ -670,6 +672,10 @@ class WorkspaceHost:
         return await collect_carried_proofs(
             self._store, self._carries, self._keeper.id, find, task_id
         )
+
+    async def _read_held_proofs(self, task_id: str) -> tuple[StoredProof, ...]:
+        find = self._board.find
+        return await read_carried_proofs(self._store, self._carries, self._keeper.id, find, task_id)
 
     def _make_workspace_pairs(self, workspace_id: str) -> WorkspacePairs:
         return WorkspacePairs(

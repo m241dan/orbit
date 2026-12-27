@@ -48,7 +48,9 @@ reason, and asking for `answer_appeal`.
 
 `answer_appeal(appeal, verdict, note)` is the planner's. It refuses an unknown appeal, one already
 answered, an empty note and a verdict other than `keep` or `remove`; answers are taken one at a
-time.
+time. It also refuses an appeal whose task is no longer on the board (`find_answer_refusal`) with
+`Task <task> was removed, so appeal <id> has nothing left to answer and <test> stands.`: the
+appeal stays open, and nothing is retired, dismissed or posted.
 
 - `keep`: the test stands. A new agent carries on the task on its kept work, its brief ending
   `Appeal <id> of <test> was answered keep by the planner: <note>. Your code must meet the test.`
@@ -60,8 +62,11 @@ time.
   unless the task now carries no proof, has no agreed change and holds no changes of its own,
   when it ends completed with `Nothing left to do: its proofs were removed on appeal.`.
 
-When retiring a proof fails, the appeal stays open and the planner is told why. Each answer
-starts the work lane again, the appealing task first.
+When the task's proofs can't be read, or retiring one fails, the appeal stays open and the planner
+is told why: `Orbit couldn't remove <test>, so appeal <id> stays open: <error>`. Each proof is
+retired before its finding is dismissed, so a failure partway leaves no dismissed finding whose
+proof still holds, and answering again retires and dismisses the rest. Each answer starts the
+work lane again, the appealing task first.
 
 ## Agreed changes
 
@@ -79,4 +84,6 @@ handed out (format 50; see
 [What a session holds](../sessions/what-a-session-holds.md#format-versions)). After a restart, an
 open appeal still holds its task waiting and is still answerable; the planner's message isn't sent
 again. Removing the task waiting on its appeal starts the run again, with the notice `Starting the
-run again: the task waiting for the planner's answer to its appeal was removed.`.
+run again: the task waiting for the planner's answer to its appeal was removed.`; the appeal
+stays open in the session, and the planner's answer to it is refused (see
+[Answering](#answering)).

@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -38,6 +38,7 @@ class Book:
     store: FakeStore
     delivered: list[str] = field(default_factory=list)
     posted: list[Event] = field(default_factory=list)
+    dismissed: list[tuple[str, str, str]] = field(default_factory=list)
 
 
 def make_book(tree: FakeTree | None, proofs: tuple[StoredProof, ...] = ()) -> Book:
@@ -50,9 +51,15 @@ def make_book(tree: FakeTree | None, proofs: tuple[StoredProof, ...] = ()) -> Bo
 
     delivered: list[str] = []
     posted: list[Event] = []
+    dismissed: list[tuple[str, str, str]] = []
+
+    async def dismiss(batch: str, finding: str, reason: str) -> None:
+        dismissed.append((batch, finding, reason))
+
     parts = AppealParts(
         tasks,
         store,
+        carry,
         carry,
         tree,
         None,
@@ -60,9 +67,9 @@ def make_book(tree: FakeTree | None, proofs: tuple[StoredProof, ...] = ()) -> Bo
         posted.append,
         ignore_awaited,
         lambda: True,
-        ignore_awaited,
+        dismiss,
     )
-    return Book(Appeals(parts), tasks, store, delivered, posted)
+    return Book(Appeals(parts), tasks, store, delivered, posted, dismissed)
 
 
 def tree_with_test() -> FakeTree:
@@ -127,6 +134,19 @@ async def test_a_removal_the_store_cant_record_leaves_the_appeal_open() -> None:
     )
     assert book.appeals.find_open("1") is not None
     assert book.posted == []
+
+
+async def test_a_removal_retires_a_landed_proof_without_dismissing_its_finding() -> None:
+    landed = replace(PROOF, state="landed")
+    book = make_book(FakeTree(), (StoredProof(1, landed),))
+    await book.store.save_proof(landed)
+    await open_one(book)
+
+    reply = await book.appeals.answer({"appeal": "A1", "verdict": "remove", "note": "Drop."})
+
+    assert not reply.is_error
+    assert [proof.state for proof in book.store.finding_proofs.values()] == ["retired"]
+    assert book.dismissed == []
 
 
 async def test_an_appeal_git_cant_list_the_base_for_isnt_offered() -> None:

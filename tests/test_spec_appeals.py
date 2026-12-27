@@ -15,6 +15,7 @@ from orbit.agent.domain.appeals import (
     word_appeal_waiting,
     word_appealed_again,
     word_not_spec_test,
+    word_task_gone,
     word_unknown_appeal,
 )
 from orbit.agent.domain.proofs import Proof
@@ -349,6 +350,79 @@ async def test_answers_to_an_unknown_or_answered_appeal_or_without_a_note_are_re
     assert not kept.is_error
     assert (again.text, again.is_error) == (word_answered_already("A1"), True)
     assert [proof.state for proof in rig.store.finding_proofs.values()] == ["landed"]
+    await rig.close()
+
+
+def list_dismissed(rig: Rig) -> list[str]:
+    groups = lane_of(rig.session).snapshot().groups.values()
+    held = [finding for group in groups for finding in group.findings]
+    shown = list(board_of(rig.session).get("2").findings)
+    return [finding.id for finding in held + shown if finding.outcome == "dismissed"]
+
+
+def proof_states(rig: Rig) -> list[str]:
+    return [proof.state for proof in rig.store.finding_proofs.values()]
+
+
+def open_appeals(rig: Rig) -> list[str]:
+    lane = work_lane_of(rig.session)
+    assert lane is not None
+    return [appeal.id for appeal in lane.appeals.appeals if appeal.state == "open"]
+
+
+async def test_a_removal_whose_proofs_cant_be_read_leaves_the_appeal_open_and_the_run_waiting() -> (
+    None
+):
+    heard = Heard()
+    rig = await waiting_rig(completes(heard), heard=heard)
+    rig.store.proof_task_read_failure = "database is locked"
+
+    rig.answer(answering("remove", REMOVE_NOTE))
+    await eventually(lambda: len(heard.answers) == 1)
+
+    assert heard.answers[0] == Reply(
+        f"Orbit couldn't remove {TEST_FILE}, so appeal A1 stays open: database is locked",
+        is_error=True,
+    )
+    assert open_appeals(rig) == ["A1"]
+    assert not any("removed on appeal" in notice for notice in rig.seen.notices())
+    assert (len(heard.tasks), rig.task().reason) == (1, word_appeal_waiting("A1"))
+    assert proof_states(rig) == ["confirmed"]
+    assert list_dismissed(rig) == []
+    await rig.close()
+
+
+async def test_a_removal_failing_to_retire_then_kept_leaves_the_finding_filed() -> None:
+    heard = Heard()
+    rig = await waiting_rig(heard=heard)
+    rig.store.proof_state_failure = "disk full"
+
+    rig.answer(answering("remove", REMOVE_NOTE), answering("keep"))
+    await eventually(lambda: len(heard.answers) == 2)
+
+    removed, kept = heard.answers
+    assert removed.is_error
+    assert not kept.is_error
+    assert list_dismissed(rig) == []
+    assert proof_states(rig) == ["confirmed"]
+    await rig.close()
+
+
+async def test_an_answer_to_the_appeal_of_a_removed_task_is_refused_and_changes_nothing() -> None:
+    heard = Heard()
+    rig = await waiting_rig(heard=heard)
+    await send(rig.session, RemoveTask(task_id="5"))
+    lane = work_lane_of(rig.session)
+    assert lane is not None
+    [appeal] = lane.appeals.appeals
+
+    rig.answer(answering("remove", REMOVE_NOTE))
+    await eventually(lambda: len(heard.answers) == 1)
+
+    assert heard.answers[0] == Reply(word_task_gone(appeal), is_error=True)
+    assert proof_states(rig) == ["confirmed"]
+    assert list_dismissed(rig) == []
+    assert not any("removed on appeal" in notice for notice in rig.seen.notices())
     await rig.close()
 
 

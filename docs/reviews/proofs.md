@@ -109,7 +109,10 @@ A task carries its own proofs and those of every task it fixes, up its `fixes` c
 (`find_carrying_tasks`, which stops at a task it has seen or can't find), so a fallback fix task
 carries the same proofs as the task it took over. `collect_carried_proofs` reads them with
 `list_task_proofs`; when they can't be read the task carries none, and the
-`orbit.proofs.unread` event goes on the span current (see [Spans](../telemetry/spans.md)).
+`orbit.proofs.unread` event goes on the span current (see [Spans](../telemetry/spans.md)). An
+appeal's `remove` answer reads them instead with `read_carried_proofs`, which raises the read's
+failure, so the appeal stays open rather than removing a test it couldn't see the proofs of (see
+[Appeals](appeals.md#answering)).
 
 `get_task` of a task that carries proofs adds, after the task's prompt:
 
