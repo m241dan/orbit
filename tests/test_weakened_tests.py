@@ -75,6 +75,42 @@ def test_a_removed_test_definition_with_none_added_is_flagged_as_deleting_tests(
     assert weakened.deleted == ("tests/test_a.py",)
 
 
+@pytest.mark.parametrize(
+    ("path", "line"),
+    [
+        ("tests/test_a.py", "async def test_x() -> None:"),
+        ("web/src/a.test.ts", "it('works', () => {"),
+        ("web/src/a.test.ts", "  test('works', async () => {"),
+        ("web/src/a.test.ts", "test.each(rows)('works', () => {"),
+        ("web/src/a.test.ts", "it.concurrent('works', async () => {"),
+        ("cpp/a_test.cpp", "TEST(Suite, Works) {"),
+        ("cpp/a_test.cpp", "TEST_F(Suite, Works) {"),
+        ("cpp/a_test.cpp", "TEST_P(Suite, Works) {"),
+        ("cpp/a_test.cpp", "TYPED_TEST(Suite, Works) {"),
+        ("cpp/a_test.cpp", 'TEST_CASE("works") {'),
+        ("cpp/a_test.cpp", 'SCENARIO("works") {'),
+    ],
+)
+def test_a_removed_test_definition_is_flagged_as_deleting_tests(path: str, line: str) -> None:
+    assert find(change(path, f"-{line}")).deleted == (path,)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "visit(node)",
+        "obj.test(x)",
+        "latest(1)",
+        "$test(x)",
+        "const tested = check(x)",
+    ],
+)
+def test_a_removed_line_that_only_looks_like_a_test_definition_is_not_deleting_tests(
+    line: str,
+) -> None:
+    assert find(change("web/src/a.test.ts", f"-{line}")).deleted == ()
+
+
 def test_a_test_definition_replaced_by_another_is_not_deleting_tests() -> None:
     weakened = find(
         change("tests/test_a.py", "-def test_x() -> None:", "+async def test_y() -> None:")
