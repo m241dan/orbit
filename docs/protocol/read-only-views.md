@@ -15,7 +15,7 @@ read-only view. Its `Snapshot` comes from the session's saved record and its las
 `active` false, its saved settings (`role_settings` holding those of each role it saved settings
 for) and tasks, its `transcript`, nothing busy or running, no steps or review, and
 `open_session` naming the open session. Nothing runs in a viewed session, and it publishes no
-events while it isn't the open one. On a view, `History`, `RenameSession`, `DeleteSession`,
+events while it isn't the open one. On a view, `History`, `ShowTask`, `RenameSession`, `DeleteSession`,
 `Attach`, `ActivateSession` and `NewSession` work as usual, as does `ResumeStorage`, since a
 storage halt is the workspace's rather than the session's, and the report commands, as reports
 are the workspace's (see [Reports](reports.md)); every other command is refused with

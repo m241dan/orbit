@@ -26,8 +26,8 @@ and architect.`), with `not_configured` for a disabled conversational role (`arc
 disabled in this project's configuration.`), for the planner, without a planner role
 (`Planning needs a planner role.`), and with `invalid` for a role whose saved
 conversation is from another runtime than the one it now runs on, until it's reset (`The
-architect's saved conversation is from claude, and it now runs on kiro; reset it (ctrl+n on its
-tab) to start one on kiro.`). A message to a role busy with a consultation joins its line instead
+architect's saved conversation is from claude, and it now runs on kiro; reset the
+architect to start one on kiro.`). A message to a role busy with a consultation joins its line instead
 (see [Consultations](consultations.md)).
 
 ## The user's messages

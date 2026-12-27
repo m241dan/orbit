@@ -74,7 +74,7 @@ prompt such as `"\n  Fix the parser\nbody"` is titled `Fix the parser` everywher
   role but the planner and the habitat builder while the repository's habitat was never proven,
   leaving the task as it was, and with `busy` while the task runs or is verified (`Task 't3'
   can't be edited while it runs.`), and with `invalid` for a review orbit queued itself, a task
-  whose `queued_as` is `review`, whatever its role, whose batch is spent: `Reviews can't be
+  whose `queued_as` is `review`, whatever its role and its batch: `Reviews can't be
   edited; remove it instead.`
 - A `TaskSpec`'s `skills` are the skills its agent gets beyond its role's, by name, such as
   `["python", "application"]`: the agent is given its role's skills, then these, then the

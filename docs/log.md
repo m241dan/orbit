@@ -2,6 +2,11 @@
 
 ## 2026-12-27
 
+- Five protocol concepts match the code again: compatibility says today's server speaks only
+  version 7, its `OLDEST_PROTOCOL_VERSION`, keeping the previous version from the next raise on;
+  every review task's `EditTask` is refused, whatever its batch; a read-only view accepts
+  `ShowTask`; the runtime-changed refusal is quoted as it is worded; and `ResumeStorage` retries
+  giving proven findings' proofs to their fix tasks.
 - The role concepts catch up with the lessons-writer and the prover: the lessons-writer is listed
   with the roles at `shell` and as the one built-in role without web, and both are among the
   agents told the concept-finding recipe, their instructions in that concept's `covers`.

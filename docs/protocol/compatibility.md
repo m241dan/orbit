@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Compatibility
-description: The additive rule that lets older and newer peers talk, the supported versions (a server's own PROTOCOL_VERSION and the one before it), what needs a new version, and the deprecated messages.
+description: The additive rule that lets older and newer peers talk, the supported versions (a server's own PROTOCOL_VERSION and the one before it, never older than version 7, so today only 7), what needs a new version, and the deprecated messages.
 covers:
   - src/orbit/protocol/wire.py
   - src/orbit/protocol/models.py
@@ -36,10 +36,11 @@ skips it as an event type it doesn't know, which loses nothing it would show (se
 
 ## Supported versions
 
-An Orbit server supports its own `PROTOCOL_VERSION` and the one before it
-(`SUPPORTED_PROTOCOL_VERSIONS` in `orbit.protocol`, worked out from `PROTOCOL_VERSION`; see
-[The handshake](handshake.md)), so an app that hasn't been updated yet keeps working for one more
-version after Orbit is. Every change keeps the previous version's apps working:
+An Orbit server supports its own `PROTOCOL_VERSION` and the one before it, never older than
+version 7 (`OLDEST_PROTOCOL_VERSION`), so today, at version 7, only 7
+(`SUPPORTED_PROTOCOL_VERSIONS` in `orbit.protocol`, worked out from both; see
+[The handshake](handshake.md)): a version 6 app is refused. From the next raise on, an app that
+hasn't been updated yet keeps working for one more version after Orbit is. Every change keeps the previous version's apps working:
 
 - Additions, as above, need no new version, so they're preferred.
 - The version is raised only when the plan being built says so, never in a follow-up or fix
