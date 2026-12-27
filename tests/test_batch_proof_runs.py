@@ -550,18 +550,32 @@ def two_proof_session(
     """A session whose first task's commit review finds the crash and the hang by the Bugs lens,
     which one fix task files, both their proofs landed with it, and whose batch review plays
     ``batch_lenses`` and ``merge_passes``; its project has a setup."""
+    found = ((CRASH, PROOF), (HANG, SECOND_PROOF))
+    return landed_proofs_session(found, batch_lenses, merge_passes, **options)
+
+
+def landed_proofs_session(
+    found: tuple[tuple[tuple[str, str], Proof], ...],
+    batch_lenses: list[Script],
+    merge_passes: tuple[Script, ...],
+    **options: Any,
+) -> WorkspaceHost:
+    """A session whose first task's commit review finds each of ``found``'s findings by the Bugs
+    lens, which one fix task files, each with its proof landed with it, and whose batch review
+    plays ``batch_lenses`` and ``merge_passes``; its project has a setup."""
     store = FakeStore()
-    store.finding_proofs[1] = PROOF
-    store.finding_proofs[2] = SECOND_PROOF
-    store.last_finding_proof_id = 2
+    store.finding_proofs.update({number: proof for number, (_, proof) in enumerate(found, 1)})
+    store.last_finding_proof_id = len(found)
+    findings = tuple(finding for finding, _ in found)
+    keys = [f"F{number}" for number in range(1, len(found) + 1)]
     tree = FakeTree(changes=("src/x.py",))
     tree.setup = Setup(command=("make", "deps"))
     session, _, _ = session_for(
         claims_done,
-        *[reports(CRASH, HANG) if role == BUGS_REVIEWER else reports() for role in LENS_REVIEWERS],
+        *[reports(*findings) if role == BUGS_REVIEWER else reports() for role in LENS_REVIEWERS],
         claims_done,
         *batch_lenses,
-        reviewers=(files("Fix both", ["F1", "F2"], []), *merge_passes),
+        reviewers=(files("Fix them", keys, []), *merge_passes),
         review=True,
         triggers=SHIPPED_TRIGGERS,
         review_limits=TWO_ROUNDS,
@@ -642,6 +656,73 @@ async def test_a_checkout_git_cant_make_leaves_every_landed_proof_not_run() -> N
     assert [(f.id, f.outcome) for f in tasks[2].findings] == [
         ("F1", "verified"),
         ("F2", "verified"),
+    ]
+
+
+LEAK = ("Leak on retry", "normal")
+THIRD_PROOF_STEP = "Proof F3 of batch-1"
+THIRD_PROOF = replace(PROOF, finding="F3", command=("uv", "run", "pytest", "-k", "retry"))
+
+
+class GatedLandedRuns(ProofRuns):
+    """Proof runs held at :attr:`gate` once :attr:`entered` is set, then run by ``runs``."""
+
+    def __init__(self, runs: ProofRuns) -> None:
+        self._runs = runs
+        self.entered = asyncio.Event()
+        self.gate = asyncio.Event()
+
+    async def run_landed(self, commit: str, proofs: Sequence[Proof]) -> CheckoutRuns | ProofRefused:
+        self.entered.set()
+        await self.gate.wait()
+        return await self._runs.run_landed(commit, proofs)
+
+
+async def test_a_cancel_cuts_every_landed_proof_of_a_batch_short_and_reopens_nothing() -> None:
+    briefs: list[str] = []
+    traced = Traced()
+    steps = NamedSteps({PROOF_STEP: ASSERTED})
+    found = ((CRASH, PROOF), (HANG, SECOND_PROOF), (LEAK, THIRD_PROOF))
+    session = landed_proofs_session(
+        found,
+        [judges(briefs, [], "F1", "F2", "F3"), judges([], [])],
+        (),
+        telemetry=traced.telemetry,
+        **with_habitat(steps, FakeCheckouts()),
+    )
+    lane = lane_of(session)
+    assert lane._hooks.proofs is not None
+    runs = GatedLandedRuns(lane._hooks.proofs)
+    lane._hooks = replace(lane._hooks, proofs=runs)
+    landings = LandingCalls(session)
+    lane.landed = landings  # type: ignore[method-assign]
+    await start(session)
+    await asyncio.wait_for(runs.entered.wait(), 10)
+
+    landings.tasks[-1].cancel()
+    await eventually(lambda: landings.cancelled)
+    lenses = [
+        (BUGS_REVIEWER, "bugs-review", "completed"),
+        (TESTS_REVIEWER, "tests-review", "completed"),
+    ]
+    await eventually(lambda: batch_tasks(board_of(session).tasks) == lenses)
+    await session.close()
+
+    assert steps.runs_in(LANDED_CHECKOUT) == []
+    own = find_own_brief(briefs)
+    assert own.count(f"Run at c2 after the batch landed: not run: {RUN_CUT_SHORT}") == 3
+    assert [(f.id, f.outcome) for f in board_of(session).tasks[2].findings] == [
+        ("F1", "verified"),
+        ("F2", "verified"),
+        ("F3", "verified"),
+    ]
+    unrun = [
+        attributes for name, attributes in span_events(traced) if name == SpanEventName.PROOF_UNRUN
+    ]
+    assert unrun == [
+        {"proof": PROOF_STEP, "error": RUN_CUT_SHORT},
+        {"proof": SECOND_PROOF_STEP, "error": RUN_CUT_SHORT},
+        {"proof": THIRD_PROOF_STEP, "error": RUN_CUT_SHORT},
     ]
 
 
