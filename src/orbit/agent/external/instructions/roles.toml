@@ -124,7 +124,14 @@ enabled = true
 runtime = "claude"
 
 [roles.fit-reviewer.tools]
-orbit = ["get_task", "complete_task", "report_progress", "give_up", "report_finding"]
+orbit = [
+    "get_task",
+    "complete_task",
+    "report_progress",
+    "give_up",
+    "report_finding",
+    "verify_finding",
+]
 workspace = "read"
 web = true
 
@@ -142,7 +149,14 @@ enabled = true
 runtime = "claude"
 
 [roles.bugs-reviewer.tools]
-orbit = ["get_task", "complete_task", "report_progress", "give_up", "report_finding"]
+orbit = [
+    "get_task",
+    "complete_task",
+    "report_progress",
+    "give_up",
+    "report_finding",
+    "verify_finding",
+]
 workspace = "read"
 web = true
 
@@ -159,7 +173,14 @@ enabled = true
 runtime = "claude"
 
 [roles.tests-reviewer.tools]
-orbit = ["get_task", "complete_task", "report_progress", "give_up", "report_finding"]
+orbit = [
+    "get_task",
+    "complete_task",
+    "report_progress",
+    "give_up",
+    "report_finding",
+    "verify_finding",
+]
 workspace = "read"
 web = true
 
@@ -176,7 +197,14 @@ enabled = true
 runtime = "claude"
 
 [roles.logic-reviewer.tools]
-orbit = ["get_task", "complete_task", "report_progress", "give_up", "report_finding"]
+orbit = [
+    "get_task",
+    "complete_task",
+    "report_progress",
+    "give_up",
+    "report_finding",
+    "verify_finding",
+]
 workspace = "read"
 web = true
 
@@ -194,7 +222,14 @@ enabled = true
 runtime = "claude"
 
 [roles.security-reviewer.tools]
-orbit = ["get_task", "complete_task", "report_progress", "give_up", "report_finding"]
+orbit = [
+    "get_task",
+    "complete_task",
+    "report_progress",
+    "give_up",
+    "report_finding",
+    "verify_finding",
+]
 workspace = "read"
 web = true
 
@@ -210,7 +245,14 @@ enabled = true
 runtime = "claude"
 
 [roles.performance-reviewer.tools]
-orbit = ["get_task", "complete_task", "report_progress", "give_up", "report_finding"]
+orbit = [
+    "get_task",
+    "complete_task",
+    "report_progress",
+    "give_up",
+    "report_finding",
+    "verify_finding",
+]
 workspace = "read"
 web = true
 
@@ -230,7 +272,14 @@ enabled = true
 runtime = "claude"
 
 [roles.style-reviewer.tools]
-orbit = ["get_task", "complete_task", "report_progress", "give_up", "report_finding"]
+orbit = [
+    "get_task",
+    "complete_task",
+    "report_progress",
+    "give_up",
+    "report_finding",
+    "verify_finding",
+]
 workspace = "read"
 web = true
 
@@ -247,7 +296,14 @@ enabled = true
 runtime = "claude"
 
 [roles.drift-reviewer.tools]
-orbit = ["get_task", "complete_task", "report_progress", "give_up", "report_finding"]
+orbit = [
+    "get_task",
+    "complete_task",
+    "report_progress",
+    "give_up",
+    "report_finding",
+    "verify_finding",
+]
 workspace = "read"
 web = true
 
@@ -264,7 +320,14 @@ enabled = true
 runtime = "claude"
 
 [roles.scaling-reviewer.tools]
-orbit = ["get_task", "complete_task", "report_progress", "give_up", "report_finding"]
+orbit = [
+    "get_task",
+    "complete_task",
+    "report_progress",
+    "give_up",
+    "report_finding",
+    "verify_finding",
+]
 workspace = "read"
 web = true
 

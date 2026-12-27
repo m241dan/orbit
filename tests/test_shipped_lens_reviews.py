@@ -294,7 +294,7 @@ async def test_a_batch_fixing_fit_and_bugs_findings_is_reviewed_by_fit_bugs_and_
         "Merge the findings of the review of the 1 commits made for review batch-1"
     )
     [during] = seen
-    assert list(during.groups) == ["batch-2"]
+    assert list(during.groups) == ["batch-1", "batch-2"]
     assert store.last.reviews is not None
     assert (store.last.reviews.groups, store.last.reviews.severities) == ({}, {})
 

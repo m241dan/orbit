@@ -16,7 +16,8 @@ of other code files orbit chose so that, review by review, every code file gets 
 A review of fixes hands you the commits a batch of fix tasks made for findings raised in an
 earlier review, some of them yours, with their messages and diff. Each message's body is the
 prompt the coder was given, so you know what was asked. The diff is cut at a limit; read the
-changed files for the rest. It lists fix tasks that ended without landing a commit.
+changed files for the rest. It lists fix tasks that ended without landing a commit, and your
+own findings its fixes address.
 
 Either task lists the tasks already queued or running, which you shouldn't report again.
 
@@ -49,8 +50,17 @@ commits and across the codebase.
 
 When the task is a review of fixes, check whether the findings your lens raised are fixed:
 that each fix does what its task asked, completely, and introduced no new problem your lens
-owns. Report what still isn't fixed, and when a fix task ended without landing a commit, report
-its problem again only if it still matters, saying the earlier attempt didn't land.
+owns. When a fix task ended without landing a commit, report its problem again only if it still
+matters, saying the earlier attempt didn't land.
+
+The review of fixes lists your own findings its fixes address, each in full with its proof
+state and any appeal of it with its answer. Give each one a verdict with `verify_finding`: its
+id, `resolved` or `unresolved`, and a note saying why. Judge the fix itself, not whether a
+proof passes: ask whether it removes the root cause the finding named rather than only the
+case it was shown with, whether it breaks the code near it, and whether it is what the finding
+asked for. An `unresolved` verdict reopens the finding for the batch's merge pass, with your
+note, so say there what is still wrong. Your task can't be completed until each has its
+verdict, and you may still report new findings with `report_finding`.
 
 Drop a finding that a queued task already covers. Don't file tasks: you report findings, and
 the merge pass files them.

@@ -1,0 +1,354 @@
+from dataclasses import replace
+from datetime import UTC, datetime
+from typing import Any
+
+import pytest
+
+from orbit.agent.domain.appeals import Appeal
+from orbit.agent.domain.finding_verdicts import (
+    NO_NOTE,
+    NO_VERDICT,
+    NOT_JUDGING,
+    OWN_FINDINGS_HEADING,
+    Verdict,
+    give_verdict,
+    list_unjudged,
+    read_verdict,
+    refuse_unjudged,
+    refuse_verdict,
+    word_own_findings,
+    word_verdict_recorded,
+)
+from orbit.agent.domain.proofs import Proof, StoredProof
+from orbit.agent.domain.refusals import ArgumentsRefused
+from orbit.agent.domain.reviews import (
+    NOT_APPLICABLE_PROOF,
+    BatchReview,
+    CommitReview,
+    Finding,
+    FixedFinding,
+    OwnFinding,
+    ReviewGroup,
+    ReviewJob,
+    add_own,
+    kept_groups,
+    list_fixed_findings,
+)
+from orbit.protocol import TaskSpec, TaskState
+
+TEST_FILE = "spec/bug-regression/test_parse.py"
+HIDDEN_FILE = "spec/bug-regression/test_parse_hidden.py"
+
+CRASH = Finding(
+    id="F2",
+    role="bugs-reviewer",
+    title="parse() crashes on empty input",
+    body="parse('') raises IndexError in src/parse.py.",
+    severity="blocking",
+    outcome="fixed",
+    task="5",
+    reported_in="3",
+    kind="unhandled_failure",
+    proof="proven",
+    proof_note="A test feeding parse('') fails on main.",
+    proof_kind="test",
+)
+
+PROOF = Proof(
+    session_id="s1",
+    batch="batch-1",
+    finding="F2",
+    commit="1a2b3c4d5e",
+    kind="test",
+    files={TEST_FILE: "def test_parse():\n    assert parse('') == []\n"},
+    command=("uv", "run", "pytest", TEST_FILE),
+    place=None,
+    note="It fails on main.",
+    output="E   IndexError: list index out of range\n1 failed",
+    at=datetime(2026, 12, 27, 9, 0, tzinfo=UTC),
+    task="5",
+    hidden={HIDDEN_FILE: "def test_parse_blank():\n    assert parse(' ') == []\n"},
+)
+
+APPEAL = Appeal(
+    id="A1",
+    task="5",
+    test=TEST_FILE,
+    kind="behaviour",
+    reason="Empty input should give None, not a list.",
+    state="answered",
+    verdict="keep",
+    note="An empty list is what callers expect.",
+    answered_by="planner",
+)
+
+FIXED = FixedFinding("batch-1", CRASH)
+
+
+def test_own_findings_list_each_in_full_with_its_proof_result_and_answered_appeal() -> None:
+    briefing = word_own_findings((FIXED,), (StoredProof(1, PROOF),), (APPEAL,))
+    assert briefing == "\n".join(
+        [
+            OWN_FINDINGS_HEADING,
+            "",
+            "F2 · blocking · unhandled_failure: parse() crashes on empty input",
+            "parse('') raises IndexError in src/parse.py.",
+            "Proof: proven.",
+            "A test feeding parse('') fails on main.",
+            f"Command: uv run pytest {TEST_FILE}",
+            f"Files: {TEST_FILE}",
+            "Last run: failed at 1a2b3c4, as Orbit confirmed it:",
+            "E   IndexError: list index out of range",
+            "1 failed",
+            f"Appeal A1 (behaviour) of {TEST_FILE}: Empty input should give None, not a list.",
+            "Answer: keep: An empty list is what callers expect.",
+        ]
+    )
+
+
+def test_own_findings_never_show_a_proofs_hidden_variant() -> None:
+    briefing = word_own_findings((FIXED,), (StoredProof(1, PROOF),), ())
+    assert "hidden" not in briefing
+    assert "parse(' ')" not in briefing
+
+
+def test_a_landed_proof_last_ran_passing_as_its_fix_landed() -> None:
+    landed = StoredProof(1, replace(PROOF, state="landed"))
+    briefing = word_own_findings((FIXED,), (landed,), ())
+    assert "Last run: passed as its fix landed." in briefing
+    assert "IndexError: list" not in briefing
+
+
+def test_own_findings_take_the_latest_proof_of_that_finding_in_that_review() -> None:
+    other_review = StoredProof(1, replace(PROOF, batch="batch-7", command=("other",)))
+    older = StoredProof(2, replace(PROOF, command=("older",)))
+    briefing = word_own_findings((FIXED,), (other_review, older, StoredProof(3, PROOF)), ())
+    assert f"Command: uv run pytest {TEST_FILE}" in briefing
+    assert "older" not in briefing
+    assert "other" not in briefing
+
+
+@pytest.mark.parametrize(
+    ("appeal", "answer"),
+    [
+        (replace(APPEAL, state="open", verdict=None, note=""), "Answer: not yet."),
+        (
+            replace(APPEAL, state="repairing", verdict=None, note="", repairer="8"),
+            "Answer: not yet; a prover is repairing the test.",
+        ),
+    ],
+)
+def test_an_unanswered_appeal_says_so(appeal: Appeal, answer: str) -> None:
+    briefing = word_own_findings((FIXED,), (StoredProof(1, PROOF),), (appeal,))
+    assert briefing.endswith(answer)
+
+
+def test_an_appeal_of_another_test_is_left_out() -> None:
+    other = replace(APPEAL, test="spec/bug-regression/test_other.py")
+    briefing = word_own_findings((FIXED,), (StoredProof(1, PROOF),), (other,))
+    assert "Appeal" not in briefing
+
+
+@pytest.mark.parametrize(
+    ("finding", "lines"),
+    [
+        (
+            replace(CRASH, proof=None, proof_note=None, kind=None),
+            ["F2 · blocking: parse() crashes on empty input", "Proof: none; proving didn't run"],
+        ),
+        (replace(CRASH, proof="not_applicable"), [NOT_APPLICABLE_PROOF]),
+        (replace(CRASH, proof="pending"), ["Proof: pending."]),
+        (replace(CRASH, proof="unproven", proof_note="No prover ran."), ["Proof: unproven.\nNo"]),
+    ],
+)
+def test_an_unproven_finding_is_listed_with_its_proof_state_and_no_proof(
+    finding: Finding, lines: list[str]
+) -> None:
+    briefing = word_own_findings((FixedFinding("batch-1", finding),), (), ())
+    assert all(line in briefing for line in lines)
+    assert "Command:" not in briefing
+
+
+def test_no_own_findings_brief_nothing() -> None:
+    assert word_own_findings((), (StoredProof(1, PROOF),), (APPEAL,)) == ""
+
+
+@pytest.mark.parametrize(
+    ("arguments", "expected"),
+    [
+        (
+            {"id": " F2 ", "verdict": "resolved", "note": " It checks the length. "},
+            Verdict("F2", "resolved", "It checks the length."),
+        ),
+        (
+            {"id": "F2", "verdict": "unresolved", "note": "Only the test's input."},
+            Verdict("F2", "unresolved", "Only the test's input."),
+        ),
+        ({"id": "F2", "verdict": "resolved", "note": "  "}, ArgumentsRefused(NO_NOTE)),
+        ({"id": "F2", "verdict": "resolved"}, ArgumentsRefused(NO_NOTE)),
+        ({"id": "F2", "verdict": "fixed", "note": "Yes."}, ArgumentsRefused(NO_VERDICT)),
+    ],
+)
+def test_a_verdict_is_read_from_its_arguments(
+    arguments: dict[str, Any], expected: Verdict | ArgumentsRefused
+) -> None:
+    assert read_verdict(arguments) == expected
+
+
+SOURCE = ReviewGroup(
+    ReviewJob(commits=("c1",), round=0, kind=CommitReview(reviewed=("1",))),
+    findings=(replace(CRASH, id="F1", outcome="dismissed"), CRASH),
+    stage="merging",
+)
+
+BATCH_JOB = ReviewJob(commits=("c5",), round=1, kind=BatchReview("batch-1", ("5",)))
+
+JUDGING = ReviewGroup(
+    BATCH_JOB,
+    lenses=("6", "7"),
+    findings=(Finding("F1", "tests-reviewer", "No test of it", "", "normal", reported_in="7"),),
+    own=(OwnFinding("6", "batch-1", "F2"),),
+)
+
+GROUPS = {"batch-1": SOURCE, "batch-2": JUDGING}
+
+
+def test_a_resolved_verdict_marks_the_finding_verified_with_its_note() -> None:
+    judged = give_verdict(GROUPS, "batch-2", "6", Verdict("F2", "resolved", "It checks."))
+    assert [(f.id, f.outcome, f.reason) for f in judged["batch-1"].findings] == [
+        ("F1", "dismissed", None),
+        ("F2", "verified", "It checks."),
+    ]
+    assert judged["batch-2"] == JUDGING
+
+
+def test_an_unresolved_verdict_reopens_the_finding_as_an_undecided_one_of_the_batch() -> None:
+    note = "Only the test's input is handled."
+    judged = give_verdict(GROUPS, "batch-2", "6", Verdict("F2", "unresolved", note))
+    assert judged["batch-1"].findings[1].outcome == "reopened"
+    assert judged["batch-1"].findings[1].reason == note
+    assert judged["batch-2"].findings[1] == Finding(
+        id="F2",
+        role="bugs-reviewer",
+        title="Reopened: parse() crashes on empty input",
+        body=f"{note}\n\nparse('') raises IndexError in src/parse.py.",
+        severity="blocking",
+        reported_in="6",
+        kind="unhandled_failure",
+        proof="proven",
+        proof_note="A test feeding parse('') fails on main.",
+        proof_kind="test",
+    )
+
+
+def test_a_verdict_is_refused_for_a_task_given_no_findings() -> None:
+    assert refuse_verdict(GROUPS, "batch-2", "7", "F2") == NOT_JUDGING
+
+
+def test_a_verdict_is_refused_for_a_finding_the_task_wasnt_given() -> None:
+    assert refuse_verdict(GROUPS, "batch-2", "6", "F1") == (
+        "F1 isn't one of your findings this batch fixes."
+    )
+
+
+def test_a_second_verdict_is_refused() -> None:
+    judged = give_verdict(GROUPS, "batch-2", "6", Verdict("F2", "resolved", "It checks."))
+    assert refuse_verdict(judged, "batch-2", "6", "F2") == "F2 already has a verdict."
+
+
+def test_a_first_verdict_on_its_own_finding_is_taken() -> None:
+    assert refuse_verdict(GROUPS, "batch-2", "6", "F2") is None
+
+
+def test_completing_is_refused_naming_the_findings_left_without_a_verdict() -> None:
+    verified = replace(SOURCE.findings[0], outcome="verified")
+    two = {
+        "batch-1": replace(SOURCE, findings=(verified, CRASH)),
+        "batch-2": replace(JUDGING, own=(OwnFinding("6", "batch-1", "F1"), *JUDGING.own)),
+    }
+    assert list_unjudged(two, "batch-2", "6") == ("F2",)
+    assert refuse_unjudged(two, "batch-2", "6") == (
+        "Give each of your findings a verdict first: F2 has none. Call verify_finding for each."
+    )
+
+
+def test_completing_is_refused_naming_every_finding_left() -> None:
+    other = replace(CRASH, id="F3")
+    source = replace(SOURCE, findings=(*SOURCE.findings, other))
+    judging = replace(JUDGING, own=(*JUDGING.own, OwnFinding("6", "batch-1", "F3")))
+    assert refuse_unjudged({"batch-1": source, "batch-2": judging}, "batch-2", "6") == (
+        "Give each of your findings a verdict first: F2, F3 have none. Call verify_finding for"
+        " each."
+    )
+
+
+def test_completing_is_taken_once_each_finding_has_a_verdict_or_for_a_task_given_none() -> None:
+    judged = give_verdict(GROUPS, "batch-2", "6", Verdict("F2", "unresolved", "No."))
+    assert refuse_unjudged(judged, "batch-2", "6") is None
+    assert refuse_unjudged(GROUPS, "batch-2", "7") is None
+
+
+def test_a_finding_whose_review_is_gone_counts_as_judged() -> None:
+    assert refuse_unjudged({"batch-2": JUDGING}, "batch-2", "6") is None
+
+
+@pytest.mark.parametrize(
+    ("verdict", "reply"),
+    [
+        ("resolved", "Recorded: F2 is verified."),
+        ("unresolved", "Recorded: F2 is reopened for the merge pass."),
+    ],
+)
+def test_a_recorded_verdict_is_worded(verdict: Any, reply: str) -> None:
+    assert word_verdict_recorded(Verdict("F2", verdict, "Why.")) == reply
+
+
+def fixing(task_id: str, fixes: str | None = None) -> TaskState:
+    return TaskState(id=task_id, task=TaskSpec(prompt="Fix it"), fixes=fixes)
+
+
+def test_a_batch_fixes_the_findings_its_tasks_and_their_fixes_landed_by_lens() -> None:
+    fit = replace(CRASH, id="F3", role="fit-reviewer", task="8")
+    gave_up = replace(CRASH, id="F4", outcome="given_up")
+    elsewhere = replace(CRASH, id="F5", task="9")
+    source = replace(SOURCE, findings=(*SOURCE.findings, fit, gave_up, elsewhere))
+    tasks = (fixing("5"), fixing("8", fixes="5"), fixing("9"))
+    job = replace(BATCH_JOB, kind=BatchReview("batch-1", ("8",)))
+    fixed = list_fixed_findings(job, {"batch-1": source}, tasks, {"bugs-reviewer", "fit-reviewer"})
+    assert fixed == {
+        "bugs-reviewer": (FixedFinding("batch-1", CRASH),),
+        "fit-reviewer": (FixedFinding("batch-1", fit),),
+    }
+
+
+def test_a_lens_that_cant_give_verdicts_is_given_no_findings() -> None:
+    tasks = (fixing("5"),)
+    assert list_fixed_findings(BATCH_JOB, {"batch-1": SOURCE}, tasks, {"fit-reviewer"}) == {}
+
+
+def test_a_commit_review_fixes_no_findings() -> None:
+    tasks = (fixing("5"),)
+    job = ReviewJob(commits=("c5",), round=0, kind=CommitReview(reviewed=("5",)))
+    assert list_fixed_findings(job, {"batch-1": SOURCE}, tasks, {"bugs-reviewer"}) == {}
+
+
+def test_a_lens_tasks_own_findings_are_added_once() -> None:
+    added = add_own(JUDGING, "6", (FIXED, FixedFinding("batch-1", replace(CRASH, id="F3"))))
+    assert added.own == (OwnFinding("6", "batch-1", "F2"), OwnFinding("6", "batch-1", "F3"))
+
+
+def find_no_task(task_id: str) -> TaskState | None:
+    return None
+
+
+def test_a_review_whose_findings_a_kept_review_judges_is_kept_with_it() -> None:
+    unrelated = replace(SOURCE, findings=())
+    groups = {"batch-1": SOURCE, "batch-2": JUDGING, "batch-3": unrelated}
+    assert kept_groups(groups, ("batch-2",), find_no_task) == {
+        "batch-1": SOURCE,
+        "batch-2": JUDGING,
+    }
+
+
+def test_a_judged_review_goes_once_the_review_judging_it_does() -> None:
+    assert kept_groups(GROUPS, (), find_no_task) == {}

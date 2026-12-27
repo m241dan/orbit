@@ -37,6 +37,7 @@ from orbit.agent.domain.agent_task import (
     NO_PROOFS,
     NO_STEPS,
     NO_SUGGESTIONS,
+    NO_VERDICTS,
     STOP,
     AgentTask,
     CallAccepted,
@@ -74,6 +75,7 @@ from orbit.agent.domain.endings import (
     task_ending,
     timeout_ending,
 )
+from orbit.agent.domain.finding_verdicts import read_verdict
 from orbit.agent.domain.habitat_proposals import (
     HabitatProposal,
     ProposalBroke,
@@ -141,6 +143,7 @@ from orbit.agent.domain.tools import (
     REPORT_PROGRESS,
     RUN_CHECK,
     SUGGEST_TASK,
+    VERIFY_FINDING,
     choose_prover_job,
     mark_container,
     mark_orbit_tool,
@@ -292,6 +295,7 @@ class AgentRun:
             SUGGEST_TASK: self._suggest_task,
             REPORT_FINDING: self._report_finding,
             DISMISS_FINDING: self._dismiss_finding,
+            VERIFY_FINDING: self._verify_finding,
             CANNOT_PROVE: self._report_unproven,
             ATTACH_PROOF: self._attach_proof,
             REPAIR_PROOF: self._repair_proof,
@@ -757,6 +761,14 @@ class AgentRun:
         if isinstance(dismissed, ArgumentsRefused):
             return refuse_arguments(dismissed)
         return await self._desk.dismiss_finding(self._task_id, dismissed)
+
+    async def _verify_finding(self, arguments: dict[str, Any]) -> Reply:
+        if self._desk.verify_finding is None:
+            return Reply(NO_VERDICTS, is_error=True)
+        verdict = read_verdict(arguments)
+        if isinstance(verdict, ArgumentsRefused):
+            return refuse_arguments(verdict)
+        return await self._desk.verify_finding(self._task_id, verdict)
 
     async def _report_unproven(self, arguments: dict[str, Any]) -> Reply:
         if self._job == "repair":

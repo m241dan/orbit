@@ -121,6 +121,8 @@ DISMISSED_OUTCOME = "dismissed"
 UNANSWERED_OUTCOME = "unanswered"
 FIXED_OUTCOME = "fixed"
 GIVEN_UP_OUTCOME = "given_up"
+VERIFIED_OUTCOME = "verified"
+REOPENED_OUTCOME = "reopened"
 
 
 FindingKind = str

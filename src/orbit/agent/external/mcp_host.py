@@ -75,6 +75,7 @@ from orbit.agent.domain.tools import (
     SAVE_REPORT,
     SEND_TO_PEER,
     SUGGEST_TASK,
+    VERIFY_FINDING,
 )
 from orbit.agent.external.embedded_server import EmbeddedServer
 from orbit.agent.external.gateway_wire import MAX_REPORT_BYTES, parse_report
@@ -106,6 +107,13 @@ REPORT_FINDING_DESCRIPTION = (
 DISMISS_FINDING_DESCRIPTION = (
     "Dismiss one of your review's undecided findings, by id, such as F2, saying why it needs no"
     " task."
+)
+VERIFY_FINDING_DESCRIPTION = (
+    "Give your verdict on one of your own findings that this batch's fixes address, by its id,"
+    ' such as F2, from your task: "resolved" when the fix removes the cause the finding named,'
+    ' or "unresolved" when it doesn\'t, which reopens the finding for the merge pass; and a note'
+    " saying why. Each finding takes one verdict, and your task can't be completed until each has"
+    " one."
 )
 CANNOT_PROVE_DESCRIPTION = (
     "Say you couldn't reproduce your finding, by its id, such as F2, with the reason. It ends your"
@@ -519,6 +527,12 @@ def _add_review_tools(server: MCPServer, call: ToolCall) -> None:
     @server.tool(structured_output=False, description=DISMISS_FINDING_DESCRIPTION)
     async def dismiss_finding(finding: str, reason: str, ctx: Context) -> str:
         return await call(ctx, DISMISS_FINDING, {"finding": finding, "reason": reason})
+
+    @server.tool(structured_output=False, description=VERIFY_FINDING_DESCRIPTION)
+    async def verify_finding(
+        id: str, verdict: Literal["resolved", "unresolved"], note: str, ctx: Context
+    ) -> str:
+        return await call(ctx, VERIFY_FINDING, {"id": id, "verdict": verdict, "note": note})
 
     @server.tool(name=CANNOT_PROVE, structured_output=False, description=CANNOT_PROVE_DESCRIPTION)
     async def report_unproven(finding: str, reason: str, ctx: Context) -> str:

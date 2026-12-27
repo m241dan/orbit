@@ -94,9 +94,13 @@ from `.orbit/config.toml`, which is read at startup as before.
 
 ## Format versions
 
-Each record carries a format version, 52 as orbit writes it now (`FORMAT_VERSION` in
-`orbit.agent.domain.sessions`), which saves with each review finding the kind of proof that
-proved it (`proof_kind`) and whether it was past `proofs_per_review` (`proof_cap`, `within_cap`
+Each record carries a format version, 53 as orbit writes it now (`FORMAT_VERSION` in
+`orbit.agent.domain.sessions`), which saves the findings each batch review's lens task gives a
+verdict on (each review's `own`: the task, the review holding the finding and its id) and records
+the outcomes `verified` and `reopened` those verdicts give (see
+[Lens reviews](../reviews/lens-reviews.md#verdicts-on-your-own-findings)); version 52 kept
+neither, and its reviews open with no findings to judge. Since version 52 it saves with each
+review finding the kind of proof that proved it (`proof_kind`) and whether it was past `proofs_per_review` (`proof_cap`, `within_cap`
 or `over_cap`); versions 44 to 51 kept neither, and their findings open with no kind of proof,
 within the cap. Since version 51 it saves with each appeal of a spec test the prover task
 repairing it (`repairer`) and the lens of the finding its test proves (`lens`), if known; version

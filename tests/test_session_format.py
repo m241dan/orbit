@@ -16,6 +16,7 @@ from orbit.agent.domain.reviews import (
     Finding,
     KnowledgeReview,
     LaneSnapshot,
+    OwnFinding,
     OwnReview,
     PlannerSnapshot,
     ProofCap,
@@ -46,6 +47,8 @@ from orbit.agent.domain.sessions import (
 )
 from orbit.protocol import (
     MISSED_USER_KIND,
+    REOPENED_OUTCOME,
+    VERIFIED_OUTCOME,
     FindingKind,
     FindingState,
     Settings,
@@ -72,6 +75,7 @@ SESSION_V49 = FIXTURES / "session-v49.json"
 SESSION_V50 = FIXTURES / "session-v50.json"
 SESSION_V51 = FIXTURES / "session-v51.json"
 SESSION_V52 = FIXTURES / "session-v52.json"
+SESSION_V53 = FIXTURES / "session-v53.json"
 
 PROOF_NOTE = "A test feeding parse() a file without a final newline fails on main."
 
@@ -159,7 +163,15 @@ WRITTEN = TaskState(
 )
 
 
-def landed(proof: ProofState | None) -> TaskState:
+VERDICT_STATES = (
+    FindingState(
+        id="f3", title="Check the newline", lens="bugs-reviewer", outcome=VERIFIED_OUTCOME
+    ),
+    FindingState(id="f4", title="Handle CRLF", lens="bugs-reviewer", outcome=REOPENED_OUTCOME),
+)
+
+
+def landed(proof: ProofState | None, proofs: ProofsKept) -> TaskState:
     findings = (
         FindingState(
             id="f1",
@@ -172,6 +184,7 @@ def landed(proof: ProofState | None) -> TaskState:
         FindingState(
             id="f2", title="Rename it", lens="bugs-reviewer", outcome="dismissed", reason="Fine"
         ),
+        *(VERDICT_STATES if proofs == "verdicts" else ()),
     )
     settings = WRITER.settings.model_copy(update={"effort": "low"})
     spec = WRITER.model_copy(update={"settings": settings, "skills": ("python", "application")})
@@ -191,9 +204,9 @@ def landed(proof: ProofState | None) -> TaskState:
     )
 
 
-def tasks(proof: ProofState | None) -> tuple[TaskState, ...]:
+def tasks(proofs: ProofsKept) -> tuple[TaskState, ...]:
     return (
-        landed(proof),
+        landed(show_proof(proofs), proofs),
         TaskState(
             id="2",
             task=TaskSpec(prompt="Fix the parser"),
@@ -226,7 +239,11 @@ def tasks(proof: ProofState | None) -> tuple[TaskState, ...]:
     )
 
 
-ProofsKept = Literal["kinds", "states", "none"]
+ProofsKept = Literal["verdicts", "kinds", "states", "none"]
+"""How much of its findings' proving and verdicts a session's format keeps: ``verdicts`` adds
+batch reviews' verdicts to ``kinds``, its proof kinds and caps, which add to ``states``."""
+
+KINDS_KEPT: frozenset[ProofsKept] = frozenset({"verdicts", "kinds"})
 
 
 def show_proof(proofs: ProofsKept) -> ProofState | None:
@@ -234,7 +251,49 @@ def show_proof(proofs: ProofsKept) -> ProofState | None:
 
 
 def show_cap(proofs: ProofsKept) -> ProofCap:
-    return "over_cap" if proofs == "kinds" else "within_cap"
+    return "over_cap" if proofs in KINDS_KEPT else "within_cap"
+
+
+JUDGED = (
+    Finding(
+        id="F3",
+        role="bugs-reviewer",
+        title="parse() skips a blank last line",
+        body="",
+        severity="normal",
+        outcome="verified",
+        task="9",
+        reason="The fix checks the newline itself.",
+        reported_in="3",
+    ),
+    Finding(
+        id="F4",
+        role="bugs-reviewer",
+        title="parse() drops a CRLF line",
+        body="",
+        severity="normal",
+        outcome="reopened",
+        task="9",
+        reason="Only the tested input is handled.",
+        reported_in="3",
+    ),
+)
+
+JUDGING = ReviewGroup(
+    job=ReviewJob(commits=("c9",), round=1, kind=BatchReview("b2", ("9",))),
+    lenses=("10",),
+    findings=(
+        Finding(
+            id="F1",
+            role="bugs-reviewer",
+            title="Reopened: parse() drops a CRLF line",
+            body="Only the tested input is handled.",
+            severity="normal",
+            reported_in="10",
+        ),
+    ),
+    own=(OwnFinding("10", "b2", "F3"), OwnFinding("10", "b2", "F4")),
+)
 
 
 def group(kind: FindingKind | None, proofs: ProofsKept) -> ReviewGroup:
@@ -253,7 +312,7 @@ def group(kind: FindingKind | None, proofs: ProofsKept) -> ReviewGroup:
             proof=show_proof(proofs),
             proof_note=PROOF_NOTE if proved else None,
             prover="6" if proved else None,
-            proof_kind="test" if proofs == "kinds" else None,
+            proof_kind="test" if proofs in KINDS_KEPT else None,
         ),
         Finding(
             id="F2",
@@ -267,6 +326,7 @@ def group(kind: FindingKind | None, proofs: ProofsKept) -> ReviewGroup:
             reported_in="3",
             proof_cap=show_cap(proofs),
         ),
+        *(JUDGED if proofs == "verdicts" else ()),
     )
     return ReviewGroup(
         job=ReviewJob(commits=("c3",), round=0, kind=CommitReview(reviewed=("5",))),
@@ -322,7 +382,7 @@ def reviews(
         jobs=jobs,
         batches={"3": "b2"},
         templates={"3": ReviewTemplate("Review {commit}.\n\n{landed_since}", values)},
-        groups={"b2": group(kind, proofs)},
+        groups={"b2": group(kind, proofs)} | ({"b3": JUDGING} if proofs == "verdicts" else {}),
         severities={"9": "blocking"},
     )
 
@@ -370,13 +430,13 @@ def golden(
     jobs: dict[str, ReviewJob] = EVERY_KIND_OF_JOB,
     suggested: tuple[str, ...] = SUGGESTED,
     kind: FindingKind | None = MISSED_USER_KIND,
-    proofs: ProofsKept = "kinds",
+    proofs: ProofsKept = "verdicts",
     appeals: tuple[Appeal, ...] = (*APPEALS, REPAIRING),
 ) -> SessionRecord:
     experimenter = Usage(cost_usd=1.1, credits=0.5)
     wait = HabitatWait("2", ("protoc", "postgres"), 2, "sha256:slice-1", proven_at=ASKED_AT)
     return SessionRecord(
-        version=52,
+        version=53,
         id="s-golden",
         name="Golden session",
         created=datetime(2026, 10, 7, 9, 5, tzinfo=UTC),
@@ -385,7 +445,7 @@ def golden(
         last_tool_call=3,
         last_task=7,
         autopilot=SavedAutopilot(finished=2, in_a_row=1, armed=("3",), carried=("4",)),
-        tasks=tasks(show_proof(proofs)),
+        tasks=tasks(proofs),
         waiting=(
             SavedWaiting(state=WRITTEN, count=2, subjects=("Add the parser", "Test the parser")),
         ),
@@ -400,7 +460,7 @@ def golden(
     )
 
 
-def golden_rows(fixture: Path = SESSION_V52) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+def golden_rows(fixture: Path = SESSION_V53) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     saved = json.loads(fixture.read_text(encoding="utf-8"))
     return saved["record"], saved["tasks"]
 
@@ -410,14 +470,20 @@ def read_golden(record: dict[str, Any]) -> SessionRecord | Unreadable:
     return parse_record(json.dumps(record), [json.dumps(row) for row in rows])
 
 
-def test_a_version_52_session_file_reads_as_its_record() -> None:
+def test_a_version_53_session_file_reads_as_its_record() -> None:
     assert read_golden(golden_rows()[0]) == golden()
 
 
-def test_a_session_record_is_written_in_the_version_52_format_its_tasks_in_rows() -> None:
+def test_a_session_record_is_written_in_the_version_53_format_its_tasks_in_rows() -> None:
     record = golden()
     written = json.loads(record_json(record)), [json.loads(task_json(t)) for t in record.tasks]
-    assert written == golden_rows(), BUMP.format(fixture=SESSION_V52.name)
+    assert written == golden_rows(), BUMP.format(fixture=SESSION_V53.name)
+
+
+def test_a_version_52_session_file_reads_as_its_record_without_verdicts() -> None:
+    record, rows = golden_rows(SESSION_V52)
+    read = parse_record(json.dumps(record), [json.dumps(row) for row in rows])
+    assert read == golden(proofs="kinds")
 
 
 def test_a_version_51_session_file_reads_as_its_record_its_findings_without_kinds_or_cap() -> None:
@@ -438,7 +504,7 @@ def test_a_version_49_session_file_reads_as_its_record_without_appeals() -> None
     assert read == golden(appeals=(), proofs="states")
 
 
-def test_a_version_52_session_files_task_rows_read_as_its_tasks_alone() -> None:
+def test_a_version_53_session_files_task_rows_read_as_its_tasks_alone() -> None:
     _, rows = golden_rows()
     assert parse_tasks([json.dumps(row) for row in rows]) == golden().tasks
 

@@ -233,6 +233,8 @@ def test_an_override_that_breaks_a_shipped_trigger_is_refused() -> None:
         " are {trigger}.\n"
         "triggers.bugs-review.prompt: {landed_since} isn't a variable of task_finished; its"
         " variables are {trigger}.\n"
+        "triggers.bugs-review.prompt: {own_findings} isn't a variable of task_finished; its"
+        " variables are {trigger}.\n"
         "triggers.bugs-review.prompt: {diff} isn't a variable of task_finished; its variables are"
         " {trigger}.\n"
         'triggers.bugs-review.guards: review-rounds needs on = "task_landed".\n'

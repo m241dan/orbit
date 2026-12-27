@@ -891,6 +891,7 @@ ORBIT_DENIED = (
     "mcp__orbit__suggest_task",
     "mcp__orbit__report_finding",
     "mcp__orbit__dismiss_finding",
+    "mcp__orbit__verify_finding",
     "mcp__orbit__attach_proof",
     "mcp__orbit__cannot_prove",
     "mcp__orbit__repair_proof",

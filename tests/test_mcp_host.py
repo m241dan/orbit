@@ -237,6 +237,7 @@ EVERY_TOOLS_CALL: tuple[tuple[str, dict[str, Any]], ...] = (
         {"title": "Off by one", "body": "In parse().", "severity": "normal", "kind": "weak_test"},
     ),
     ("dismiss_finding", {"finding": "F2", "reason": "Already covered."}),
+    ("verify_finding", {"id": "F2", "verdict": "unresolved", "note": "Only the tested case."}),
     ("cannot_prove", {"finding": "F2", "reason": "The case can't happen."}),
     (
         "attach_proof",

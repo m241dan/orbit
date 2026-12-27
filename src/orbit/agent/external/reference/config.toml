@@ -326,7 +326,7 @@
 # What its agents may use: orbit's tools, their workspace, the web and MCP servers.
 # [roles.fit-reviewer.tools]
 # The orbit tools its agents may call.
-# orbit = ["get_task", "complete_task", "report_progress", "give_up", "report_finding"]
+# orbit: 6 of orbit's own; orbit config show roles.fit-reviewer.tools.orbit lists them
 # What its agents may do in their workspace: "none", "read", "write" or "shell".
 # workspace = "read"
 # Whether its agents may search and fetch the web.
@@ -374,7 +374,7 @@
 # What its agents may use: orbit's tools, their workspace, the web and MCP servers.
 # [roles.bugs-reviewer.tools]
 # The orbit tools its agents may call.
-# orbit = ["get_task", "complete_task", "report_progress", "give_up", "report_finding"]
+# orbit: 6 of orbit's own; orbit config show roles.bugs-reviewer.tools.orbit lists them
 # What its agents may do in their workspace: "none", "read", "write" or "shell".
 # workspace = "read"
 # Whether its agents may search and fetch the web.
@@ -422,7 +422,7 @@
 # What its agents may use: orbit's tools, their workspace, the web and MCP servers.
 # [roles.tests-reviewer.tools]
 # The orbit tools its agents may call.
-# orbit = ["get_task", "complete_task", "report_progress", "give_up", "report_finding"]
+# orbit: 6 of orbit's own; orbit config show roles.tests-reviewer.tools.orbit lists them
 # What its agents may do in their workspace: "none", "read", "write" or "shell".
 # workspace = "read"
 # Whether its agents may search and fetch the web.
@@ -470,7 +470,7 @@
 # What its agents may use: orbit's tools, their workspace, the web and MCP servers.
 # [roles.logic-reviewer.tools]
 # The orbit tools its agents may call.
-# orbit = ["get_task", "complete_task", "report_progress", "give_up", "report_finding"]
+# orbit: 6 of orbit's own; orbit config show roles.logic-reviewer.tools.orbit lists them
 # What its agents may do in their workspace: "none", "read", "write" or "shell".
 # workspace = "read"
 # Whether its agents may search and fetch the web.
@@ -518,7 +518,7 @@
 # What its agents may use: orbit's tools, their workspace, the web and MCP servers.
 # [roles.security-reviewer.tools]
 # The orbit tools its agents may call.
-# orbit = ["get_task", "complete_task", "report_progress", "give_up", "report_finding"]
+# orbit: 6 of orbit's own; orbit config show roles.security-reviewer.tools.orbit lists them
 # What its agents may do in their workspace: "none", "read", "write" or "shell".
 # workspace = "read"
 # Whether its agents may search and fetch the web.
@@ -566,7 +566,7 @@
 # What its agents may use: orbit's tools, their workspace, the web and MCP servers.
 # [roles.performance-reviewer.tools]
 # The orbit tools its agents may call.
-# orbit = ["get_task", "complete_task", "report_progress", "give_up", "report_finding"]
+# orbit: 6 of orbit's own; orbit config show roles.performance-reviewer.tools.orbit lists them
 # What its agents may do in their workspace: "none", "read", "write" or "shell".
 # workspace = "read"
 # Whether its agents may search and fetch the web.
@@ -614,7 +614,7 @@
 # What its agents may use: orbit's tools, their workspace, the web and MCP servers.
 # [roles.style-reviewer.tools]
 # The orbit tools its agents may call.
-# orbit = ["get_task", "complete_task", "report_progress", "give_up", "report_finding"]
+# orbit: 6 of orbit's own; orbit config show roles.style-reviewer.tools.orbit lists them
 # What its agents may do in their workspace: "none", "read", "write" or "shell".
 # workspace = "read"
 # Whether its agents may search and fetch the web.
@@ -662,7 +662,7 @@
 # What its agents may use: orbit's tools, their workspace, the web and MCP servers.
 # [roles.drift-reviewer.tools]
 # The orbit tools its agents may call.
-# orbit = ["get_task", "complete_task", "report_progress", "give_up", "report_finding"]
+# orbit: 6 of orbit's own; orbit config show roles.drift-reviewer.tools.orbit lists them
 # What its agents may do in their workspace: "none", "read", "write" or "shell".
 # workspace = "read"
 # Whether its agents may search and fetch the web.
@@ -710,7 +710,7 @@
 # What its agents may use: orbit's tools, their workspace, the web and MCP servers.
 # [roles.scaling-reviewer.tools]
 # The orbit tools its agents may call.
-# orbit = ["get_task", "complete_task", "report_progress", "give_up", "report_finding"]
+# orbit: 6 of orbit's own; orbit config show roles.scaling-reviewer.tools.orbit lists them
 # What its agents may do in their workspace: "none", "read", "write" or "shell".
 # workspace = "read"
 # Whether its agents may search and fetch the web.

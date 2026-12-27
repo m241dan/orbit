@@ -186,6 +186,25 @@ def test_a_finding_with_no_kind_gives_an_empty_kind() -> None:
     assert build_finding_values(found(1, kind=None), "c1", "spec")["kind"] == ""
 
 
+def test_a_finding_reopened_with_its_proof_state_is_left_out_of_the_choice() -> None:
+    reopened = replace(found(2), proof="proven", proof_note="It fails on main.")
+    unproven = replace(found(3, role=FIT), proof="unproven")
+    group = reviewed(found(1), reopened, unproven, found(4, role=FIT), job=BATCH)
+    assert choose_findings_to_prove(group, ROLES, 10) == ProofChoice(
+        prove=("F1",), not_applicable=("F4",)
+    )
+
+
+def test_starting_to_prove_leaves_a_finding_whose_proof_state_is_decided_as_it_is() -> None:
+    reopened = replace(found(2), proof="proven", proof_note="It fails on main.")
+    group = add_prover(reviewed(found(1), reopened, job=BATCH), "F1", "7")
+    started = start_proving(group, ProofChoice(prove=("F1",)), 2)
+    assert proofs(started) == [
+        ("F1", "pending", None, "7"),
+        ("F2", "proven", "It fails on main.", None),
+    ]
+
+
 def test_adding_a_prover_books_it_for_its_finding_once() -> None:
     group = add_prover(add_prover(reviewed(found(1), found(2)), "F2", "7"), "F2", "7")
     assert group.provers == ("7",)

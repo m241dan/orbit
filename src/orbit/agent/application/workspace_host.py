@@ -559,6 +559,8 @@ class WorkspaceHost:
             _find_no_lens if lane is None else lane.find_lens,
         )
         appeals = Appeals(appeal_parts)
+        if lane is not None:
+            lane.appeals = lambda: appeals.book.appeals
         desk.agreed_changes = lambda task_id: appeals.collect_agreed((task_id,))
         desk.appealable = appeals.is_offered
         desk.appeal_spec = appeals.open
@@ -1508,6 +1510,7 @@ class WorkspaceHost:
         desk.cannot_prove = lane.cannot_prove
         desk.attach_proof = lane.attach_proof
         desk.dismiss_finding = lane.dismiss
+        desk.verify_finding = lane.verify
         desk.completion_refusal = lane.completion_refusal
         return lane
 

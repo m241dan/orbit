@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Super reviews
-description: How every ten commits three super-review lenses read the whole codebase, what their task lists, and how the sample of files rotates.
+description: How every ten commits three super-review lenses read the whole codebase, what their task lists, how the sample of files rotates, and their verdicts on the fixes of their own findings.
 covers:
   - src/orbit/agent/domain/review_sample.py
   - src/orbit/agent/application/review_count.py
@@ -48,6 +48,13 @@ it's refused with `habitat_not_ready`, as a review's trigger is never exempt (se
 A project file that still overrides
 `roles.super-reviewer` is refused as it loads: `super-reviewer is now style-reviewer,
 drift-reviewer and scaling-reviewer.`
+
+When that batch is reviewed, `super-fix-review` queues each super lens that raised one of its
+findings (see [Batches and rounds](batches.md)), and each is briefed with its own findings the
+batch fixed and gives each a verdict with `verify_finding`, `resolved` or `unresolved`, as a
+per-commit lens does, without a proof, since the super review's findings aren't proved (see
+[Lens reviews](lens-reviews.md#verdicts-on-your-own-findings)); its `complete_task` is refused
+until each has one. An unresolved one reopens the finding for that batch's merge pass.
 
 ## What its task lists
 

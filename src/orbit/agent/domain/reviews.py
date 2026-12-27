@@ -24,6 +24,7 @@ from orbit.agent.domain.template_variables import (
     LAST_RUN,
     MESSAGES,
     MISSING,
+    OWN_FINDINGS,
     QUEUED,
     SAMPLE,
     SINCE_COMMITS,
@@ -215,7 +216,15 @@ Severity = Literal["blocking", "normal"]
 SEVERITIES: tuple[str, ...] = get_args(Severity)
 
 FindingOutcome = Literal[
-    "undecided", "filed", "merged", "dismissed", "unanswered", "fixed", "given_up"
+    "undecided",
+    "filed",
+    "merged",
+    "dismissed",
+    "unanswered",
+    "fixed",
+    "given_up",
+    "verified",
+    "reopened",
 ]
 
 ReviewStage = Literal["reviewing", "proving", "merging"]
@@ -265,6 +274,24 @@ class FindingReport:
 
 
 @dataclass(frozen=True)
+class OwnFinding:
+    """Finding ``finding`` of the review whose batch is ``batch``, which the batch review's lens
+    task ``task`` gives a verdict on."""
+
+    task: str
+    batch: str
+    finding: str
+
+
+@dataclass(frozen=True)
+class FixedFinding:
+    """``finding``, of the review whose batch is ``batch``, fixed by a batch's tasks."""
+
+    batch: str
+    finding: Finding
+
+
+@dataclass(frozen=True)
 class ReviewGroup:
     job: ReviewJob
     lenses: tuple[str, ...] = ()
@@ -273,6 +300,7 @@ class ReviewGroup:
     stage: ReviewStage = "reviewing"
     merges: tuple[str, ...] = ()
     provers: tuple[str, ...] = ()
+    own: tuple[OwnFinding, ...] = ()
 
 
 def refuse_kind(kind: object) -> ArgumentsRefused:
@@ -388,6 +416,40 @@ def raised_roles(
     )
 
 
+def list_fixed_findings(
+    job: ReviewJob,
+    groups: Mapping[str, ReviewGroup],
+    tasks: Sequence[TaskState],
+    verifiers: Collection[str],
+) -> dict[str, tuple[FixedFinding, ...]]:
+    """The findings of ``groups``, by batch, that ``job``'s batch fixed, by the lens that raised
+    each, for the lenses among ``verifiers``; none for a review of anything but a batch."""
+    if job.batch is None:
+        return {}
+    batch = _batch_tasks(job, tasks)
+    fixed = [
+        FixedFinding(key, finding)
+        for key, group in groups.items()
+        for finding in group.findings
+        if _is_fixed_in(finding, batch, verifiers)
+    ]
+    return _split_by_lens(fixed)
+
+
+def _is_fixed_in(finding: Finding, batch: Collection[str], verifiers: Collection[str]) -> bool:
+    return finding.task in batch and finding.outcome == "fixed" and finding.role in verifiers
+
+
+def _split_by_lens(fixed: Sequence[FixedFinding]) -> dict[str, tuple[FixedFinding, ...]]:
+    roles = dict.fromkeys(item.finding.role for item in fixed)
+    return {role: tuple(item for item in fixed if item.finding.role == role) for role in roles}
+
+
+def add_own(group: ReviewGroup, task_id: str, fixed: Sequence[FixedFinding]) -> ReviewGroup:
+    added = tuple(OwnFinding(task_id, item.batch, item.finding.id) for item in fixed)
+    return replace(group, own=(*group.own, *(own for own in added if own not in group.own)))
+
+
 def _batch_tasks(job: ReviewJob, tasks: Sequence[TaskState]) -> frozenset[str]:
     fixes = {state.id: state.fixes for state in tasks}
     return frozenset(
@@ -405,8 +467,20 @@ def kept_groups(
     open_batches: Collection[str],
     find: Callable[[str], TaskState | None],
 ) -> dict[str, ReviewGroup]:
+    """The ``groups`` of a batch still open or with findings filed into one, and those holding a
+    finding one of them gives a verdict on."""
+    kept = _list_live_batches(groups, open_batches, find)
+    judged = {own.batch for batch in kept for own in groups[batch].own}
+    return {batch: group for batch, group in groups.items() if batch in kept | judged}
+
+
+def _list_live_batches(
+    groups: Mapping[str, ReviewGroup],
+    open_batches: Collection[str],
+    find: Callable[[str], TaskState | None],
+) -> set[str]:
     return {
-        batch: group
+        batch
         for batch, group in groups.items()
         if batch in open_batches or _filed_into(group, open_batches, find)
     }
@@ -893,6 +967,7 @@ def review_values(
                 TITLE: _review_title(job),
                 MISSING: _paragraphs(_missing(job)),
                 LANDED_SINCE: _paragraphs(_landed(landed_since.subjects)),
+                OWN_FINDINGS: "",
             }
 
 

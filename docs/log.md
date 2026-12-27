@@ -2,6 +2,16 @@
 
 ## 2026-12-27
 
+- A batch review's task for a lens that raised findings the batch fixed is now briefed with them
+  in full, with each one's proof, how it last ran and its appeals, through a new `task_landed`
+  variable, `{own_findings}`, which `lens-review.md` places before the diff; the lens gives each a
+  verdict with `verify_finding`, granted to every lens role, and can't complete until each has
+  one. `resolved` records the finding `verified`; `unresolved` records it `reopened` and adds
+  `Reopened: <title>` to the batch's merge pass. Both outcomes are saved with the session
+  (format 53), and the reviews holding the findings are kept until they're judged
+  ([Lens reviews](reviews/lens-reviews.md#verdicts-on-your-own-findings),
+  [Findings](reviews/findings.md#outcomes), [Super reviews](reviews/super-reviews.md),
+  [Template variables](triggers/variables.md)).
 - A repair of a rule in the base's `lint/` folder handed in while the store fails listing the
   session's proofs is now refused saying Orbit couldn't read them, with the store's error, and
   inviting the prover to try again, in place of claiming no session rule proof holds the rule

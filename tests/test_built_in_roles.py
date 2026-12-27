@@ -46,7 +46,8 @@ ROLES_TOML = (FOLDER / "roles.toml").read_text(encoding="utf-8")
 
 REVIEW_TOOLS = ("get_task", "complete_task", "report_progress", "give_up", "suggest_task")
 MERGE_PASS_TOOLS = (*REVIEW_TOOLS, "dismiss_finding")
-LENS_TOOLS = ("get_task", "complete_task", "report_progress", "give_up", "report_finding")
+KNOWLEDGE_LENS_TOOLS = ("get_task", "complete_task", "report_progress", "give_up", "report_finding")
+LENS_TOOLS = (*KNOWLEDGE_LENS_TOOLS, "verify_finding")
 LENS_FILE = "lens-reviewer.md"
 SUPER_LENS_FILE = "super-lens-reviewer.md"
 DEPTH_FILES: dict[PlannerDepth, str] = {
@@ -225,6 +226,10 @@ SUPER_LENS_SKILLS = {
 BUILT_IN_FIELDS |= {
     name: BUILT_IN_FIELDS["fit-reviewer"] | {"model": "opus", "skills": skills}
     for name, skills in SUPER_LENS_SKILLS.items()
+}
+
+BUILT_IN_FIELDS["knowledge-reviewer"] = BUILT_IN_FIELDS["knowledge-reviewer"] | {
+    "tools": {"orbit": KNOWLEDGE_LENS_TOOLS, "workspace": "read", "web": True, "mcp": ()},
 }
 
 BUILT_IN_FIELDS["lessons-writer"] = BUILT_IN_FIELDS["reviewer"] | {
@@ -792,6 +797,12 @@ LENS_REVIEWER_REPORTS_FINDINGS = (
     "a lens that finds nothing reports nothing",
     "Then call `complete_task` with one line giving how many findings you reported and how many"
     ' of them block, such as "2 findings, 1 blocking", "1 finding" or "Clean".',
+    "Give each one a verdict with `verify_finding`: its id, `resolved` or `unresolved`, and a"
+    " note saying why.",
+    "Judge the fix, not the proof: a passing proof shows only that the case it tests is handled.",
+    "Ask whether the fix removes the root cause the finding named rather than the one case the"
+    " proof tests, whether it breaks the code near it, and whether it is what the finding asked"
+    " for.",
 )
 MERGE_PASS_FILES_AND_DISMISSES = (
     "Your task hands you the findings of one review's lenses.",
@@ -873,7 +884,11 @@ SUPER_LENS_LOOKS_THROUGH_ITS_LENS = (
     " it. The checks pass and every commit has had its own review, so look for what only shows"
     " across commits and across the codebase.",
     "When the task is a review of fixes, check whether the findings your lens raised are fixed",
-    "Report what still isn't fixed",
+    "Give each one a verdict with `verify_finding`: its id, `resolved` or `unresolved`, and a"
+    " note saying why.",
+    "Judge the fix itself, not whether a proof passes: ask whether it removes the root cause the"
+    " finding named rather than only the case it was shown with, whether it breaks the code near"
+    " it, and whether it is what the finding asked for.",
     "Don't file tasks: you report findings, and the merge pass files them.",
     "favouring those that remove a whole class of problems, such as one shared implementation in"
     " place of several copies, over those that fix a single instance.",

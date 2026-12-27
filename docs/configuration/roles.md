@@ -28,15 +28,15 @@ Built in, every one but the `lessons-writer` with web access:
 | `reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `suggest_task`, `dismiss_finding` | no | default / `read` | `code-style`, `security`, `review-fit`, `review-bugs`, `review-tests`, `review-logic`, `review-security`, `review-performance`, `review-style`, `review-drift`, `review-scaling` |
 | `planner` | `propose_task`, `propose_paired_task`, `revise_contract`, `answer_appeal`, `report_progress`, `save_report`, `list_reports`, `read_report`, `list_tasks`, `read_task` | no | default / `read` | `code-style` |
 | `experimenter` | `report_progress`, `save_report`, `list_reports`, `read_report` | no | `sonnet` / `shell` | none |
-| `fit-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | default / `read` | `code-style`, `review-fit` |
-| `bugs-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | default / `read` | `code-style`, `review-bugs` |
-| `tests-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | default / `read` | `code-style`, `review-tests` |
-| `logic-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | default / `read` | `code-style`, `review-logic` |
-| `security-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | default / `read` | `code-style`, `security`, `review-security` |
-| `performance-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | default / `read` | `code-style`, `review-performance` |
-| `style-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | `opus` / `read` | `code-style`, `review-style` |
-| `drift-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | `opus` / `read` | `code-style`, `review-drift` |
-| `scaling-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | `opus` / `read` | `code-style`, `review-scaling` |
+| `fit-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding`, `verify_finding` | no | default / `read` | `code-style`, `review-fit` |
+| `bugs-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding`, `verify_finding` | no | default / `read` | `code-style`, `review-bugs` |
+| `tests-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding`, `verify_finding` | no | default / `read` | `code-style`, `review-tests` |
+| `logic-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding`, `verify_finding` | no | default / `read` | `code-style`, `review-logic` |
+| `security-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding`, `verify_finding` | no | default / `read` | `code-style`, `security`, `review-security` |
+| `performance-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding`, `verify_finding` | no | default / `read` | `code-style`, `review-performance` |
+| `style-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding`, `verify_finding` | no | `opus` / `read` | `code-style`, `review-style` |
+| `drift-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding`, `verify_finding` | no | `opus` / `read` | `code-style`, `review-drift` |
+| `scaling-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding`, `verify_finding` | no | `opus` / `read` | `code-style`, `review-scaling` |
 | `knowledge-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | `opus` / `read` | `code-style`, `review-knowledge` |
 | `prover` | `get_task`, `report_progress`, `give_up`, `attach_proof`, `cannot_prove`, `repair_proof`, `refer_appeal` | no | default / `shell` | `code-style`, `prove-finding` |
 | `lessons-writer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `list_findings`, `suggest_task` | no | default / `shell` | `code-style` |

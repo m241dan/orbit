@@ -21,7 +21,7 @@ from orbit.agent.application.lane_runner import (
 from orbit.agent.application.lanes import SessionGate
 from orbit.agent.application.merge_holds import MergeHolds
 from orbit.agent.application.outcomes import Outcome, UserStop, run_task_to_end
-from orbit.agent.application.ports import CoderTree, Reply, TreeFailed
+from orbit.agent.application.ports import CoderTree, ReadFailed, Reply, TreeFailed
 from orbit.agent.application.proof_runs import ProofRuns
 from orbit.agent.application.review_trace import Proving, Queued, ReviewTally, ReviewTracing
 from orbit.agent.application.role_workspace import RunTask, enter_review_place
@@ -35,9 +35,19 @@ from orbit.agent.application.triggers import (
     note_triggers,
 )
 from orbit.agent.domain.agent_task import NO_PROOFS
+from orbit.agent.domain.appeals import Appeal
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.catalog import BUILT_IN_LABELS
 from orbit.agent.domain.endings import REVIEW_STOPPED_BY_YOU
+from orbit.agent.domain.finding_verdicts import (
+    NOT_JUDGING,
+    Verdict,
+    give_verdict,
+    refuse_unjudged,
+    refuse_verdict,
+    word_own_findings,
+    word_verdict_recorded,
+)
 from orbit.agent.domain.knowledge import (
     Bundle,
     is_bundle_file,
@@ -105,6 +115,7 @@ from orbit.agent.domain.reviews import (
     NOT_BOOKED_FOR_FINDINGS,
     Finding,
     FindingReport,
+    FixedFinding,
     KnowledgeReview,
     LandedSince,
     LaneSnapshot,
@@ -116,6 +127,7 @@ from orbit.agent.domain.reviews import (
     ReviewPlanner,
     ReviewTemplate,
     Severity,
+    add_own,
     blocking_roles,
     drop_diff,
     fan_in_due_again,
@@ -127,6 +139,7 @@ from orbit.agent.domain.reviews import (
     kept_bookings,
     kept_groups,
     list_findings_by_task,
+    list_fixed_findings,
     pause_notice,
     pending_titles,
     quote_diff,
@@ -152,7 +165,7 @@ from orbit.agent.domain.suggestions import (
     suggestion_refusal,
     word_suggestion_added,
 )
-from orbit.agent.domain.tools import REPORT_FINDING
+from orbit.agent.domain.tools import REPORT_FINDING, VERIFY_FINDING
 from orbit.agent.domain.trees import NotTaken
 from orbit.agent.domain.triggers import (
     FINDINGS_REPORTED,
@@ -192,10 +205,17 @@ _ENDED_FINDINGS: Mapping[TaskEnding, str] = {
 
 
 class _PendingBooking:
-    def __init__(self, job: ReviewJob, cause: Span, batch: str | None = None) -> None:
+    def __init__(
+        self,
+        job: ReviewJob,
+        cause: Span,
+        batch: str | None = None,
+        own: Mapping[str, tuple[FixedFinding, ...]] | None = None,
+    ) -> None:
         self.job = job
         self.cause = cause
         self.batch = batch
+        self.own = own or {}
 
 
 @dataclass(frozen=True)
@@ -225,6 +245,10 @@ def _load_bookings(snapshot: LaneSnapshot) -> dict[str, _Booking]:
 
 def _drop_diff_of(template: ReviewTemplate | None) -> ReviewTemplate | None:
     return None if template is None else replace(template, values=drop_diff(template.values))
+
+
+def _list_no_appeals() -> Sequence[Appeal]:
+    return ()
 
 
 def _clear_booking(booking: _Booking) -> _Booking:
@@ -279,6 +303,7 @@ class ReviewLane:
         self._batches_finishing: set[str] = set()
         self.holds: MergeHolds | None = None
         self.repairs: AppealRepairs | None = None
+        self.appeals: Callable[[], Sequence[Appeal]] = _list_no_appeals
         self._triggers = hooks.triggers
         self.runner = self._runner(hooks)
         self._paused_noted = False
@@ -763,8 +788,27 @@ class ReviewLane:
         await self._hooks.changed()
 
     def completion_refusal(self, task_id: str) -> str | None:
-        batch = self._merging_in(task_id)
-        return None if batch is None else refuse_undecided(self._group_by_batch[batch])
+        merging = self._merging_in(task_id)
+        if merging is not None:
+            return refuse_undecided(self._group_by_batch[merging])
+        reviewing = self._reviewing_in(task_id)
+        groups = self._group_by_batch
+        return None if reviewing is None else refuse_unjudged(groups, reviewing, task_id)
+
+    async def verify(self, task_id: str, verdict: Verdict) -> Reply:
+        """Record batch review lens task ``task_id``'s ``verdict`` on one of its own findings,
+        refused unless it's one the task was given and has none yet; an unresolved one is reopened
+        as a new undecided finding of the review, for its merge pass."""
+        batch = self._reviewing_in(task_id)
+        if batch is None:
+            return Reply(NOT_JUDGING, is_error=True)
+        refusal = refuse_verdict(self._group_by_batch, batch, task_id, verdict.finding)
+        if refusal is not None:
+            return Reply(refusal, is_error=True)
+        self._group_by_batch = give_verdict(self._group_by_batch, batch, task_id, verdict)
+        await self._show_findings(self._group_by_batch.values())
+        await self._hooks.changed()
+        return Reply(word_verdict_recorded(verdict))
 
     def _merging_in(self, task_id: str) -> str | None:
         batch = self._find_booking(task_id).batch
@@ -894,7 +938,8 @@ class ReviewLane:
         await self._queue_ended(await self._queue_job(job))
 
     async def _queue_job(self, job: ReviewJob | None) -> tuple[str, ...]:
-        queued = () if job is None else await self._triggers.reviewed(self._round(job), "published")
+        review = None if job is None else await self._review_round(job)
+        queued = () if review is None else await self._triggers.reviewed(review, "published")
         self._prune()
         await self._check_fixes()
         return queued
@@ -906,7 +951,7 @@ class ReviewLane:
 
     async def _queue_quietly(self, job: ReviewJob | None) -> None:
         if job is not None:
-            await self._triggers.reviewed(self._round(job), "quiet")
+            await self._triggers.reviewed(await self._review_round(job), "quiet")
         self._prune()
         await self._check_fixes()
 
@@ -937,6 +982,26 @@ class ReviewLane:
         raised = raised_roles(job, self._group_by_batch.values(), self._board.tasks)
         return ReviewRound(job, partial(self._book, _PendingBooking(job, current_span())), raised)
 
+    async def _review_round(self, job: ReviewJob) -> ReviewRound:
+        """The round of ``job``, its lenses that raised findings its batch fixed booked to give
+        each a verdict and briefed on them."""
+        roles = self._desk.agents.roles
+        verifiers = {name for name, role in roles.items() if VERIFY_FINDING in role.granted_tools}
+        fixed = list_fixed_findings(job, self._group_by_batch, self._board.tasks, verifiers)
+        proofs = await self._read_proofs() if fixed else ()
+        appeals = self.appeals()
+        own = {role: word_own_findings(items, proofs, appeals) for role, items in fixed.items()}
+        raised = raised_roles(job, self._group_by_batch.values(), self._board.tasks)
+        booking = _PendingBooking(job, current_span(), own=fixed)
+        return ReviewRound(job, partial(self._book, booking), raised, own)
+
+    async def _read_proofs(self) -> Sequence[StoredProof]:
+        try:
+            return await self._desk.session_proofs()
+        except ReadFailed as error:
+            current_span().event(SpanEventName.PROOFS_UNREAD, {"error": str(error)})
+            return ()
+
     def _book(self, booking: _PendingBooking, task_id: str, template: ReviewTemplate) -> None:
         if booking.batch is None:
             booking.batch = self.planner.open_batch(booking.job)
@@ -945,9 +1010,12 @@ class ReviewLane:
         lens = self._is_lens(task_id)
         group = self._group_by_batch.get(batch) or self._new_group(batch, booking.job, task_id)
         if group is not None:
-            self._group_by_batch[batch] = (
-                with_lens(group, task_id) if lens else with_task(group, task_id)
-            )
+            booked = with_lens(group, task_id) if lens else with_task(group, task_id)
+            self._group_by_batch[batch] = add_own(booked, task_id, self._find_own(booking, task_id))
+
+    def _find_own(self, booking: _PendingBooking, task_id: str) -> tuple[FixedFinding, ...]:
+        role = self._board.get(task_id).task.role
+        return booking.own.get(role, ()) if self._is_lens(task_id) else ()
 
     def _new_group(self, batch: str, job: ReviewJob, task_id: str) -> ReviewGroup | None:
         keeps = self._is_lens(task_id) or len(self._members(batch)) > 1

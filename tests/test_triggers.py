@@ -131,6 +131,7 @@ def test_every_event_gives_its_trigger_and_its_own_variables() -> None:
             "cap",
             "queued",
             "landed_since",
+            "own_findings",
             "task_skills",
         ),
         "task_finished": ("trigger",),
@@ -601,7 +602,7 @@ def test_each_unknown_value_in_when_is_refused_after_the_other_problems() -> Non
         "triggers.x.role: nope isn't a role; the roles are coder, reviewer.",
         "triggers.x.prompt: {nope} isn't a variable of task_landed; its variables are {trigger},"
         " {commit}, {task}, {title}, {diff}, {missing}, {cap}, {queued}, {landed_since},"
-        " {task_skills}.",
+        " {own_findings}, {task_skills}.",
         "triggers.x.when: codr isn't a role; the roles are coder, reviewer.",
         "triggers.x.when: revewer isn't a role; the roles are coder, reviewer.",
         "triggers.x.when: status isn't a field of task_landed; its fields are role, origin,"

@@ -99,9 +99,15 @@ recorded `fixed`, or, if it or a fix of it gives up, `given_up`; one that ends o
 `fixed` all the same, with its reason (see [Finding proofs](proofs.md#already-fixed)). A filed
 finding whose unlanded proof's test the planner removes on a coder's appeal is recorded
 `dismissed`, with `Removed on appeal <id>: <note>`, while its review still holds it (see
-[Appeals](appeals.md#answering)). Each review keeps its findings until the batches they were filed into, its own and a
+[Appeals](appeals.md#answering)). When the batch that fixed a finding is reviewed, the lens that
+raised it gives it a verdict with `verify_finding` (see
+[Lens reviews](lens-reviews.md#verdicts-on-your-own-findings)): `resolved` records it `verified`,
+and `unresolved` records it `reopened`, each with the lens's note as its reason, the reopened one
+coming back as a new undecided finding of the batch's review. These lifecycle outcomes are kept
+apart from the finding's proof state, which they leave as it was. Each review keeps its findings until the batches they were filed into, its own and a
 blocking finding's batch of its own (see [Blocking findings](blocking-findings.md)), have been
-reviewed, closed or dropped, then forgets them, so the saved session doesn't grow. The outcomes are
+reviewed, closed or dropped, and no review still kept gives one of them a verdict, then forgets
+them, so the saved session doesn't grow. The outcomes are
 counted on spans (see [Task spans](../telemetry/task-spans.md) and
 [Review spans](../telemetry/review-spans.md)).
 

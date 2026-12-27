@@ -20,6 +20,7 @@ GIVE_UP = "give_up"
 SUGGEST_TASK = "suggest_task"
 REPORT_FINDING = "report_finding"
 DISMISS_FINDING = "dismiss_finding"
+VERIFY_FINDING = "verify_finding"
 ATTACH_PROOF = "attach_proof"
 CANNOT_PROVE = "cannot_prove"
 REPAIR_PROOF = "repair_proof"
@@ -62,6 +63,7 @@ ORBIT_TOOLS = (
     SUGGEST_TASK,
     REPORT_FINDING,
     DISMISS_FINDING,
+    VERIFY_FINDING,
     ATTACH_PROOF,
     CANNOT_PROVE,
     REPAIR_PROOF,

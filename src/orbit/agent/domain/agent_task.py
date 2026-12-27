@@ -63,6 +63,7 @@ NO_STEPS = "No verification steps are configured."
 NO_SUGGESTIONS = "Orbit isn't taking suggestions."
 NO_FINDINGS = "Orbit isn't taking findings."
 NO_DISMISSALS = "Orbit isn't taking dismissals."
+NO_VERDICTS = "Orbit isn't taking verdicts."
 NO_PROOFS = "Orbit isn't taking proofs."
 
 

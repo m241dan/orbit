@@ -43,6 +43,13 @@ leaving out a fix closed because its proofs already pass at the base
 queued), and `{since_commits}`, `{changed_files}` and `{sample}` the super review's lists, each
 under its heading as [Super reviews](../reviews/super-reviews.md) describes.
 
+`{own_findings}` is, for a batch review's task of a lens that raised findings the batch's tasks
+fixed, those findings in full under `Your findings this batch fixes; give each a verdict with
+verify_finding:`, with each one's proof and appeals, rendered for that lens's role alone, as
+[Lens reviews](../reviews/lens-reviews.md#verdicts-on-your-own-findings) describes; it's empty
+for every other review, every other role and a role not granted `verify_finding`. The shipped
+`lens-review.md` places it before `{diff}`.
+
 `{touched_concepts}` and `{concept_sample}` are a knowledge review's lists: the docs bundle's
 concepts whose `covers` match the files changed since that trigger's last knowledge review, with
 every unreadable one, under `Concepts the changes touched (read these):`, and a rotating sample of

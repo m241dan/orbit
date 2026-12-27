@@ -1198,5 +1198,36 @@
       "type": "object"
     },
     "name": "suggest_task"
+  },
+  {
+    "description": "Give your verdict on one of your own findings that this batch's fixes address, by its id, such as F2, from your task: \"resolved\" when the fix removes the cause the finding named, or \"unresolved\" when it doesn't, which reopens the finding for the merge pass; and a note saying why. Each finding takes one verdict, and your task can't be completed until each has one.",
+    "input_schema": {
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "note": {
+          "title": "Note",
+          "type": "string"
+        },
+        "verdict": {
+          "enum": [
+            "resolved",
+            "unresolved"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "verdict",
+        "note"
+      ],
+      "title": "verify_findingArguments",
+      "type": "object"
+    },
+    "name": "verify_finding"
   }
 ]

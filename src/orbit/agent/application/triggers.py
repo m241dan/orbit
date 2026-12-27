@@ -1,5 +1,5 @@
 from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from functools import partial, reduce
 from typing import Literal
 
@@ -24,7 +24,7 @@ from orbit.agent.domain.reviews import (
     review_values,
 )
 from orbit.agent.domain.roles import Role, enabled_roles, role_task
-from orbit.agent.domain.template_variables import TASK, TASK_SKILLS, TRIGGER
+from orbit.agent.domain.template_variables import OWN_FINDINGS, TASK, TASK_SKILLS, TRIGGER
 from orbit.agent.domain.tools import REPORT_FINDING
 from orbit.agent.domain.triggers import (
     BUNDLE_PRESENT,
@@ -82,9 +82,14 @@ RunChecks = Callable[[str, str], None]
 
 @dataclass(frozen=True)
 class ReviewRound:
+    """The review ``job``, each task queued for it booked with ``book``; ``raised`` are the
+    lenses that raised a finding its batch's tasks were filed for, and ``own_findings`` the
+    briefing on their own findings it fixed, by role."""
+
     job: ReviewJob
     book: Callable[[str, ReviewTemplate], None]
     raised: frozenset[str] = frozenset()
+    own_findings: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -446,15 +451,14 @@ class TriggerEngine:
         prompt = render_template(trigger.prompt, values)
         if not firing.counted and held_back(trigger, prompt, adding.seen):
             return ()
-        held = render_held_prompt(trigger.prompt, values)
-        template = ReviewTemplate(trigger.prompt, drop_diff(values))
-        queued = _Queued(name, trigger, prompt, held, template)
         pairs = firing.queues(trigger, self._desk.agents.roles)
-        return tuple(self._add_one(adding.board, queued, role, review) for role, review in pairs)
+        return tuple(
+            self._add_one(adding.board, _queue_for(name, trigger, values, role, review), review)
+            for role, review in pairs
+        )
 
-    def _add_one(
-        self, board: TaskBoard, queued: _Queued, role: str, review: ReviewRound | None
-    ) -> str:
+    def _add_one(self, board: TaskBoard, queued: _Queued, review: ReviewRound | None) -> str:
+        role = queued.role
         spec = self._desk.agents.roles[role]
         skills = () if review is None else review_skills(review.job, board.find)
         prompt = queued.held if _holds_diff(review, role) else queued.prompt
@@ -492,9 +496,27 @@ class _Adding:
 class _Queued:
     name: str
     trigger: Trigger
+    role: str
     prompt: str
     held: str
     template: ReviewTemplate
+
+
+def _queue_for(
+    name: str,
+    trigger: Trigger,
+    values: Mapping[str, str],
+    role: str,
+    review: ReviewRound | None,
+) -> _Queued:
+    assert trigger.prompt is not None
+    own = {} if review is None else review.own_findings
+    told = {**values, OWN_FINDINGS: own[role]} if role in own else values
+    prompt = render_template(trigger.prompt, told)
+    held = render_held_prompt(trigger.prompt, told)
+    return _Queued(
+        name, trigger, role, prompt, held, ReviewTemplate(trigger.prompt, drop_diff(told))
+    )
 
 
 def _holds_diff(review: ReviewRound | None, role: str) -> bool:

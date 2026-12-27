@@ -1,10 +1,11 @@
 ---
 type: concept
 title: Lens reviews
-description: How every landed commit is reviewed through six lenses, one agent each, side by side in the review lane, and what each lens reviewer reads.
+description: How every landed commit is reviewed through six lenses, one agent each, side by side in the review lane, what each lens reviewer reads, and the verdicts a batch review's lenses give on their own findings.
 covers:
   - src/orbit/agent/application/review_lane.py
   - src/orbit/agent/domain/reviews.py
+  - src/orbit/agent/domain/finding_verdicts.py
   - src/orbit/agent/external/triggers/triggers.toml
   - src/orbit/agent/external/triggers/lens-review.md
   - src/orbit/agent/external/instructions/lens-reviewer.md
@@ -68,6 +69,45 @@ their findings.
 
 Only the fit lens reviews every commit; the others review only commits that change code (see
 [Reviewing only code changes](code-changes-only.md)).
+
+## Verdicts on your own findings
+
+A batch review's task for a lens that raised findings the batch's tasks fixed, those recorded
+`fixed` when their task, or a fix of it, landed or closed with its proofs already passing (see
+[Findings](findings.md#outcomes)), is briefed with them through the `{own_findings}` variable,
+which `lens-review.md` places before the diff (see
+[Template variables](../triggers/variables.md)): a heading `Your findings this batch fixes; give
+each a verdict with verify_finding:`, then for each its id, severity, kind, title and body in
+full, its proof state and note, and, when the session's store holds its proof, the proof's command
+and files, never a hidden variant, how it last ran (`passed as its fix landed`, or the commit it
+failed at as Orbit confirmed it, with its output), and each appeal of the proof's test with its
+answer (`word_own_findings`, in `orbit.agent.domain.finding_verdicts`). Proofs that can't be read
+leave the briefing without them, recorded on the span as `orbit.proofs.unread`. Every other
+review, and every other lens, gets an empty `{own_findings}`, as does a lens role not granted
+`verify_finding`, which is never given findings to judge. The lens task is booked with the
+findings it was given, kept on the batch review's group (`OwnFinding`), so the reviews holding
+them are kept until it's forgotten.
+
+`verify_finding(id, verdict, note)`, granted to every lens role, the per-commit lenses and the
+super review's, gives one of them a verdict:
+
+- `resolved` records the finding `verified`, its note as the reason.
+- `unresolved` records it `reopened`, its note as the reason, and adds to the batch review a new
+  undecided finding of the same lens, severity, kind and proof state, titled
+  `Reopened: <title>`, its body the note then the original body, which the batch's merge pass
+  decides as any other; a review that holds one queues its merge pass even when its lenses
+  reported nothing new. Its proof state, decided already, keeps it from being proved again.
+
+Unprovable lenses, `fit-reviewer`, `performance-reviewer` and the super review's, give the same
+verdicts on findings with no proof. A call is refused with `Only a batch review's lens gives
+verdicts, on its own findings the batch fixes.` from any task given none, a commit review's
+included, and from a task whose review is over; with `F9 isn't one of your findings this batch
+fixes.` for an id it wasn't given, `F2 already has a verdict.` for a second verdict, and `verify_finding needs a
+note saying why.` for an empty note. Until each of its findings has a verdict, its
+`complete_task` is refused naming the ones left, as a merge pass's is for undecided findings:
+`Give each of your findings a verdict first: F2 has none. Call verify_finding for each.` It may
+still report new findings with `report_finding`. A lens task that ends otherwise, giving up or
+taken off the board, leaves its findings `fixed`.
 
 The [lens reviews and schedules plan](../plans/00042-feature-lens-reviews-and-schedules.md) records
 why each lens is an agent of its own.

@@ -115,7 +115,9 @@ prompt such as `"\n  Fix the parser\nbody"` is titled `Fix the parser` everywher
   newer peer may send others. An `outcome` is an open set whose known values
   are constants in `orbit.protocol`: `undecided` (none yet), `filed` as a task, `merged` into
   another finding's task, `dismissed`, `unanswered` (left undecided by a merge pass that ended),
-  `fixed` by its task landing and `given_up` by its task; a newer peer may send others, which
+  `fixed` by its task landing, `given_up` by its task, and `verified` or `reopened` by the
+  verdict of the lens that raised it, once its fix is reviewed (`VERIFIED_OUTCOME`,
+  `REOPENED_OUTCOME`); a newer peer may send others, which
   decode as they are. Its `commit` is the commit the task landed as, set with each `TaskMerged`
   that carries one (`merged` or `rebased`), so a task that lands again, through a fix or a retry,
   names its latest, and a task that never lands has `null`; and `started_at`, `ended_at`,

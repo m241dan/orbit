@@ -113,17 +113,23 @@ def choose_findings_to_prove(
     group: ReviewGroup, roles: Mapping[str, Role], limit: int
 ) -> ProofChoice:
     """The findings of ``group`` a prover reproduces, blocking first and then as reported, at most
-    ``limit`` of them; those past it are over the cap, and the rest not applicable. A review that
-    isn't of a commit or a batch proves nothing at all."""
+    ``limit`` of them; those past it are over the cap, and the rest not applicable. A finding
+    whose proof state is decided already, such as one reopened with its proof, is left out. A
+    review that isn't of a commit or a batch proves nothing at all."""
     if not isinstance(group.job.kind, CommitReview | BatchReview):
         return ProofChoice()
-    provable = [finding for finding in group.findings if _is_provable(finding, roles)]
+    unproved = _list_unproved(group)
+    provable = [finding for finding in unproved if _is_provable(finding, roles)]
     ordered = sorted(provable, key=lambda finding: finding.severity != "blocking")
     return ProofChoice(
         prove=_list_ids(ordered[:limit]),
         over_cap=_list_ids(ordered[limit:]),
-        not_applicable=_list_ids(finding for finding in group.findings if finding not in provable),
+        not_applicable=_list_ids(finding for finding in unproved if finding not in provable),
     )
+
+
+def _list_unproved(group: ReviewGroup) -> list[Finding]:
+    return [finding for finding in group.findings if finding.proof is None]
 
 
 def _is_provable(finding: Finding, roles: Mapping[str, Role]) -> bool:
@@ -170,8 +176,10 @@ def start_proving(group: ReviewGroup, choice: ProofChoice, limit: int) -> Review
 def _start_proof(finding: Finding, choice: ProofChoice, over_cap: str) -> Finding:
     if finding.id in choice.over_cap:
         return replace(finding, proof="unproven", proof_note=over_cap, proof_cap="over_cap")
-    if finding.id not in choice.prove:
+    if finding.id in choice.not_applicable:
         return replace(finding, proof="not_applicable")
+    if finding.id not in choice.prove:
+        return finding
     if finding.prover is None:
         return replace(finding, proof="unproven", proof_note="No prover was queued for it.")
     return replace(finding, proof="pending")

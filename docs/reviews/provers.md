@@ -31,8 +31,10 @@ and its kind isn't one of `misplaced_rule`, `duplicate_rule`, `stale_docs` or `w
 (`PROOF_SKIPPED_KINDS`), whose code still behaves, unless it was reported as blocking, which always
 goes to a prover; a finding with no kind is provable. The provable findings are taken blocking
 first, then in the order they were reported, and the first `proofs_per_review` of them (in
-`.orbit/config.toml`, default 10; 0, none) are proved; the rest are past the cap. Super, knowledge,
-own and set reviews prove nothing.
+`.orbit/config.toml`, default 10; 0, none) are proved; the rest are past the cap. A finding whose
+proof state is decided already, such as one a lens reopened with its proof state (see
+[Lens reviews](lens-reviews.md#verdicts-on-your-own-findings)), is left out of the choice and keeps
+that state. Super, knowledge, own and set reviews prove nothing.
 
 For each finding chosen, the lane raises `findings_reported` (see
 [Events](../triggers/events.md)), with the finding's id, title, body, lens, severity and kind, the

@@ -65,6 +65,7 @@ from orbit.agent.domain.contract_changes import (
     read_change_request,
     word_contract_change,
 )
+from orbit.agent.domain.finding_verdicts import Verdict
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.machine import Machine
 from orbit.agent.domain.mcp_proxy import ProxiedTool, is_proxied
@@ -325,6 +326,7 @@ class AgentDesk:
         self.suggest: Callable[[str, ReviewSuggestion], Awaitable[Reply]] | None = None
         self.report_finding: Callable[[str, FindingReport], Awaitable[Reply]] | None = None
         self.dismiss_finding: Callable[[str, Dismissal], Awaitable[Reply]] | None = None
+        self.verify_finding: Callable[[str, Verdict], Awaitable[Reply]] | None = None
         self.cannot_prove: Callable[[str, CannotProve], Awaitable[Reply]] | None = None
         self.attach_proof: AttachProof | None = None
         self.agreed_changes: Callable[[str], Mapping[str, str | None]] = _agree_nothing

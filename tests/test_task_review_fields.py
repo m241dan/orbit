@@ -15,9 +15,11 @@ from orbit.protocol import (
     PENDING_PROOF,
     PROOF_STATES,
     PROVEN_PROOF,
+    REOPENED_OUTCOME,
     UNANSWERED_OUTCOME,
     UNDECIDED_OUTCOME,
     UNPROVEN_PROOF,
+    VERIFIED_OUTCOME,
     EventEnvelope,
     FindingState,
     TaskChanged,
@@ -106,6 +108,8 @@ def test_the_domains_finding_outcomes_are_the_protocols_known_ones() -> None:
         UNANSWERED_OUTCOME,
         FIXED_OUTCOME,
         GIVEN_UP_OUTCOME,
+        VERIFIED_OUTCOME,
+        REOPENED_OUTCOME,
     )
 
     assert get_args(FindingOutcome) == known

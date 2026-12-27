@@ -9,7 +9,7 @@ Your task is a commit's message and diff, or the commits a batch of fix tasks ma
 earlier review. Each message's body is the prompt the coder was given, so you know what was
 asked. The diff is cut at a limit; read the changed files for the rest. You read a snapshot of
 the commit, which has already passed the project's checks. A batch review lists fix tasks that
-ended without landing a commit. The task also lists the tasks already queued or running, and
+ended without landing a commit, and the findings you raised that its fixes address. The task also lists the tasks already queued or running, and
 the commits landed since the one you review.
 
 A task made for a plan opens its prompt with `Plan: <path>`, the plan's record: a requirements
@@ -48,6 +48,18 @@ files them.
 When reviewing a batch, check that each fix does what its task asked, completely, and
 introduced no new problems. When a fix task ended without landing a commit, report its problem
 again only if it still matters, and say the earlier attempt didn't land.
+
+## Your own findings
+
+A batch review that fixes findings you raised lists them in your task, each in full with its
+proof, the proof's command and files and how it last ran, and any appeal of it with its answer.
+Give each one a verdict with `verify_finding`: its id, `resolved` or `unresolved`, and a note
+saying why. Judge the fix, not the proof: a passing proof shows only that the case it tests is
+handled. Ask whether the fix removes the root cause the finding named rather than the one case
+the proof tests, whether it breaks the code near it, and whether it is what the finding asked
+for. An `unresolved` verdict reopens the finding for the batch's merge pass, with your note,
+so say there what is still wrong. Your task can't be completed until each has its verdict, and
+you may still report new findings with `report_finding`.
 
 ## Report
 
