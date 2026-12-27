@@ -1,5 +1,6 @@
 # Plans
 
+- [Pair check place requirements](00111-bugfix-pair-check-place.md): a pair's integration check takes its place once, the memory of both sides' containers as one hold and then one check slot, before either side enters the pod, so no pair waits on itself or on another pair forever.
 - [Check slot and memory deadlock requirements](00110-bugfix-check-slot-memory-deadlock.md): every check-seat holder takes container memory before its check slot, proof, hidden variant and repair runs borrow their prover's turn memory, and a container whose asker lends memory passes the gate at once, so no proof, check or turn waits on another forever.
 - [Skip unknown settings requirements](00109-feature-skip-unknown-settings.md): a project's .orbit/config.toml with a setting, role, trigger or skill this Orbit doesn't know opens with a warning for each, naming its key, and everything else applies; an MCP server whose settings aren't all known holds every call for approval; a landing that skips something and leaves no task checks keeps the old ones.
 - [Test paths and drive remove requirements](00108-feature-test-paths-and-drive-remove.md): Orbit's own config names its Python test files for the fails-before check, run with `uv run pytest -q -n 0`; the driving-orbit skill's driver gains `remove`, sending `RemoveTask`.
