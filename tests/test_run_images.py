@@ -13,9 +13,9 @@ from orbit.agent.domain.run_images import (
     check_role_work,
     choose_kept_images,
     choose_run_start,
-    find_work_refusal,
     is_exempt_trigger,
     refuse_work,
+    refuse_workspace_work,
 )
 from orbit.agent.domain.step_images import StepsRefused, choose_step_image
 from orbit.agent.domain.triggers import Trigger
@@ -97,7 +97,7 @@ def test_work_is_refused_as_the_table_of_workspace_phase_role_and_record_says(
     workspace: WorkspaceKind,
     phase: DetectionPhase,
 ) -> None:
-    assert find_work_refusal(role, record, workspace, phase) == expect_refusal(
+    assert refuse_workspace_work(role, record, workspace, phase) == expect_refusal(
         role, record, workspace, phase
     )
 
@@ -107,7 +107,7 @@ def test_work_is_refused_as_the_table_of_workspace_phase_role_and_record_says(
 def test_work_in_a_plain_directory_is_refused_for_every_role_before_detection_starts_even(
     role: str | None, phase: DetectionPhase
 ) -> None:
-    assert find_work_refusal(role, PROVEN, "directory", phase) == NOT_A_REPOSITORY
+    assert refuse_workspace_work(role, PROVEN, "directory", phase) == NOT_A_REPOSITORY
 
 
 @pytest.mark.parametrize("record", [None, NONE, PROVEN])
@@ -115,7 +115,7 @@ def test_work_in_a_plain_directory_is_refused_for_every_role_before_detection_st
 def test_work_in_a_repository_is_never_refused_before_the_habitats_detection_starts(
     role: str | None, record: HabitatRecord | None
 ) -> None:
-    assert find_work_refusal(role, record, "repository", DetectionPhase.NOT_STARTED) is None
+    assert refuse_workspace_work(role, record, "repository", DetectionPhase.NOT_STARTED) is None
 
 
 @pytest.mark.parametrize("phase", STARTED)
@@ -136,7 +136,7 @@ def test_work_in_a_repository_is_refused_once_detection_starts_until_a_slice_is_
     record: HabitatRecord | None,
     refusal: WorkRefusal | None,
 ) -> None:
-    assert find_work_refusal(role, record, "repository", phase) == refusal
+    assert refuse_workspace_work(role, record, "repository", phase) == refusal
 
 
 def test_role_work_given_a_refusal_is_refused_with_its_wording() -> None:

@@ -221,7 +221,7 @@ built as the landing writes it, its marker's commands known from the session's p
 fix keeping the marker its fixed task's landing committed goes on,
 and a file either has may not be deleted, but for one an appeal of the task removed, which may be
 deleted or keep the base's text; a test an appeal changed may hold its agreed text, as Orbit's copy
-does (`find_spec_refusal`, in
+does (`refuse_spec_work`, in
 `orbit.agent.domain.spec_folder`, comparing texts without the whitespace at their ends). A path
 git lists as changed but that neither the work's tree nor the base's has, such as a name that
 isn't UTF-8 and so is listed with a replaced character, is refused too, rather than taken for a
@@ -232,7 +232,7 @@ spec/bug-regression/test_x.py is in the spec folder, which only Orbit changes; u
 ```
 
 A change to the `[spec]` table of `.orbit/config.toml` is refused with `The [spec] setting in
-.orbit/config.toml is Orbit's; undo your change to it.` (`find_spec_setting_refusal`), as is
+.orbit/config.toml is Orbit's; undo your change to it.` (`refuse_spec_setting`), as is
 adding one to a base whose file doesn't parse; other changes to the file go on. A file the work
 leaves unparsable is refused naming its TOML error, such as `.orbit/config.toml isn't valid TOML:
 Illegal character '\n' (at line 4, column 22). Fix its syntax.` (`word_config_syntax_refusal`),
@@ -497,12 +497,12 @@ as a deleted config is, rather than failing the landing. Then
 `refuse_spec_change` (in `orbit.agent.domain.spec_folder`) judges the folder as the claim does,
 guarded by `choose_guarded_folder` from that listing and the proofs carried by every task the
 landing brings in, each changed path holding the start's text or Orbit's copy's
-(`find_spec_refusal`, with Orbit's copy as `build_spec_copy` builds it from the start's marker,
+(`refuse_spec_work`, with Orbit's copy as `build_spec_copy` builds it from the start's marker,
 read as `read_folder_marker` reads it, and the session's proofs, as the landing writes it, so the proofs' files and the marker Orbit
 writes are allowed and nothing else; session proofs that can't be read refuse the landing with
 `word_session_proofs_unread`; `judge_spec_change` reads them and judges, as for the claim), and refuses any
 change to `[spec]`, or a config left unparsable, with
-`find_spec_setting_refusal`, whether or not the folder is guarded. The proofs are read only for a
+`refuse_spec_setting`, whether or not the folder is guarded. The proofs are read only for a
 landing that changed a spec path. Refused, the work is set aside with the reason, as a refused
 habitat change is. Your own commits to the base change the folder freely: the landing judges
 only what the agent's work adds on top of the base.

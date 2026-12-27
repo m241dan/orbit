@@ -175,7 +175,7 @@ def word_spec_refusal(path: str) -> str:
     )
 
 
-def find_spec_refusal(
+def refuse_spec_work(
     folder: str,
     work: Mapping[str, str | None],
     base: Mapping[str, str],
@@ -241,13 +241,13 @@ def _refuse_folder_change(
         return None
     base = change.base
     allowed = build_spec_copy(folder, base.get(find_marker_path(folder)), proofs, session, agreed)
-    return find_spec_refusal(folder, change.work, base, allowed, base.keys())
+    return refuse_spec_work(folder, change.work, base, allowed, base.keys())
 
 
 def _refuse_setting_change(files: ChangedFiles) -> str | None:
     if CONFIG_PATH not in files.changed:
         return None
-    return find_spec_setting_refusal(files.config_before, files.config_after)
+    return refuse_spec_setting(files.config_before, files.config_after)
 
 
 def _is_missing(path: str, text: str | None, at_base: Collection[str]) -> bool:
@@ -286,7 +286,7 @@ def word_config_syntax_refusal(error: str) -> str:
     return f"{CONFIG_PATH} isn't valid TOML: {error}. Fix its syntax."
 
 
-def find_spec_setting_refusal(config_before: str | None, config_after: str | None) -> str | None:
+def refuse_spec_setting(config_before: str | None, config_after: str | None) -> str | None:
     """Why the change from ``config_before`` to ``config_after`` is refused: a config after that
     doesn't parse is refused naming its TOML error, and one whose ``[spec]`` table differs from
     the base's, or that adds one to a base that doesn't parse, with :data:`SPEC_SETTING_REFUSAL`."""

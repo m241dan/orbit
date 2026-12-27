@@ -116,9 +116,9 @@ refused while the repository's habitat has no proven slice (see
 
 The reasons are `HABITAT_NOT_READY` (`habitat_not_ready`) and `NOT_A_REPOSITORY`
 (`not_a_repository`), `WorkRefusal`s in `orbit.protocol.habitats`, worded by `word_work_refusal`
-and coded by `find_work_refusal_code` there; the backend's `find_work_refusal` and `refuse_work`,
+and coded by `find_work_refusal_code` there; the backend's `refuse_workspace_work` and `refuse_work`,
 in `orbit.agent.domain.run_images`, use them, and a verification step that can't run for want of
-a proven habitat, or in a host without a tree, fails with the same words. `find_work_refusal` is the
+a proven habitat, or in a host without a tree, fails with the same words. `refuse_workspace_work` is the
 one rule, taking the role, the habitat record, the workspace's kind (`repository` or
 `directory`) and the first detection's `DetectionPhase`, in that order of precedence: a
 `directory`, which no served workspace is, refuses every role, and a repository refuses nothing until its detection starts. The host only

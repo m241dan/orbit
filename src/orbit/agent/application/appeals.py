@@ -41,11 +41,9 @@ from orbit.agent.domain.appeals import (
     close_appeal,
     drop_appeal,
     find_agreed_changes,
-    find_answer_refusal,
     find_appeal,
     find_pending_appeal,
     find_repair,
-    find_repair_refusal,
     find_rerun_task,
     find_stale_work_refs,
     find_waiting_appeal,
@@ -59,7 +57,9 @@ from orbit.agent.domain.appeals import (
     open_appeal,
     read_appeal,
     read_appeal_answer,
+    refuse_answer,
     refuse_referral,
+    refuse_repair,
     reopen_appeal,
     replace_appeal,
     start_repair,
@@ -339,7 +339,7 @@ class Appeals:
             return await self._answer(answer)
 
     async def _answer(self, answer: AppealAnswer) -> Reply:
-        refusal = find_answer_refusal(self._book.appeals, answer, self._parts.tasks.board.find)
+        refusal = refuse_answer(self._book.appeals, answer, self._parts.tasks.board.find)
         if refusal is not None:
             return Reply(refusal, is_error=True)
         appeal = find_appeal(self._book.appeals, answer.appeal)
@@ -385,7 +385,7 @@ class Appeals:
         made, Orbit having confirmed it, then delete the ref keeping the coder's work for the
         repair; refused when it no longer waits for that repair or its task is gone."""
         appeal = self.find_repair(task_id)
-        refusal = find_repair_refusal(appeal, appeal_id, self._parts.tasks.board.find)
+        refusal = refuse_repair(appeal, appeal_id, self._parts.tasks.board.find)
         if refusal is not None:
             return Reply(refusal, is_error=True)
         assert appeal is not None
@@ -399,7 +399,7 @@ class Appeals:
         ``referral``'s reason, open again for its answer; refused for an appeal it doesn't repair
         or a change the planner asked for."""
         appeal = self.find_repair(task_id)
-        refusal = find_repair_refusal(appeal, referral.appeal, self._parts.tasks.board.find)
+        refusal = refuse_repair(appeal, referral.appeal, self._parts.tasks.board.find)
         if refusal is not None:
             return Reply(refusal, is_error=True)
         assert appeal is not None

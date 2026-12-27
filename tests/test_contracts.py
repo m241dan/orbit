@@ -1770,6 +1770,34 @@ def test_a_one_word_name_that_is_also_a_result_noun_is_a_verb() -> None:
     assert _misnamed(_chosen_function_names("def note() -> None: ...\n"), verbs, set()) == []
 
 
+def _found_refusals(names: Set[str]) -> list[str]:
+    return sorted(
+        name
+        for name in names
+        if _bare_name(name).startswith("find_") and _bare_name(name).endswith("_refusal")
+    )
+
+
+def test_no_function_finds_a_refusal_it_should_refuse() -> None:
+    found = _found_refusals(_source_function_names())
+    assert not found, (
+        f"{', '.join(found)} say why something is refused: name them refuse_*, not find_*_refusal"
+    )
+
+
+def test_found_refusals_are_public_functions_named_find_and_refusal() -> None:
+    source = (
+        "def find_spec_refusal() -> str | None: ...\n"
+        "class Host:\n"
+        "    def find_work_refusal(self) -> str | None: ...\n"
+        "def refuse_spec_work() -> str | None: ...\n"
+        "def find_work_refusal_code() -> str: ...\n"
+        "def _find_test_refusal() -> str | None: ...\n"
+    )
+    found = _found_refusals(_chosen_function_names(source))
+    assert found == ["Host.find_work_refusal", "find_spec_refusal"]
+
+
 WEB_NOUN_BASELINE_SIZE = 446
 """How many noun names the web baseline lists; lower it as entries are removed, never raise
 it."""

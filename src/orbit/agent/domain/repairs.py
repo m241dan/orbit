@@ -171,7 +171,7 @@ def _select_texts(paths: Sequence[str], texts: Mapping[str, str | None]) -> dict
     return {path: text for path in paths if (text := texts.get(path)) is not None}
 
 
-def check_repair_files(files: Collection[str], subject: RepairSubject) -> str | None:
+def refuse_repair_files(files: Collection[str], subject: RepairSubject) -> str | None:
     """Why a repair naming ``files`` is refused: it names a file other than the appealed test's."""
     stray = next((path for path in files if path not in subject.files), None)
     return None if stray is None else word_not_appealed(stray, subject)

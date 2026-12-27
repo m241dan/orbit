@@ -18,9 +18,9 @@ from orbit.agent.domain.fails_before import (
     TestRun,
     build_test_step,
     choose_missing_test,
-    find_fails_before_refusal,
     list_added_paths,
     list_new_tests,
+    refuse_fails_before,
     take_skip,
     word_fails_before_unrun,
 )
@@ -131,7 +131,7 @@ class FailsBefore:
         if isinstance(ran, ImagesRefused | SetupFailed):
             await self._note_unrun(ran)
             return None
-        refused = find_fails_before_refusal(runs, ran.outcomes)
+        refused = refuse_fails_before(runs, ran.outcomes)
         return None if refused is None else (FAILS_BEFORE_STEP, refused)
 
 

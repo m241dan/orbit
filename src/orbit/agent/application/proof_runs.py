@@ -41,17 +41,17 @@ from orbit.agent.domain.proving import (
     RuleExamples,
     RunsUnstarted,
     SetupFailed,
-    check_folder_command,
-    check_folder_run,
     check_proof,
-    check_proof_paths,
-    check_proof_reuse,
     check_rule_runs,
     check_test_runs,
     find_hidden_files,
     find_rule_examples,
     list_attached_files,
     read_proof_files,
+    refuse_folder_command,
+    refuse_folder_run,
+    refuse_proof_paths,
+    refuse_proof_reuse,
     word_hidden_refusal,
     word_proof_size,
     word_proof_unstarted,
@@ -176,7 +176,7 @@ class ProofRuns:
         site = self._site
         spec_folder = (await read_spec_folder(site.tree, site.spec_folder, commit)).folder
         tracked = await site.tree.tracked_files(commit)
-        misplaced = check_proof_paths(
+        misplaced = refuse_proof_paths(
             attachment, spec_folder, tracked
         ) or await self._check_against_others(attachment, spec_folder, commit)
         if misplaced is not None:
@@ -227,7 +227,7 @@ class ProofRuns:
             return word_proofs_unread(str(error))
         marker = await read_folder_marker(site.tree, spec_folder, commit)
         known = find_spec_commands(marker.text, list_offered_commands(proofs))
-        return check_proof_reuse(list_attached_files(attachment), proofs) or check_folder_command(
+        return refuse_proof_reuse(list_attached_files(attachment), proofs) or refuse_folder_command(
             attachment, spec_folder, known
         )
 
@@ -442,5 +442,5 @@ def _check_folder_runs(
 ) -> ProofVerdict:
     if isinstance(verdict, ProofRefused) or not folder_runs:
         return verdict
-    refusal = check_folder_run(attachment, root, folder_runs[0], commit)
+    refusal = refuse_folder_run(attachment, root, folder_runs[0], commit)
     return verdict if refusal is None else ProofRefused(refusal)

@@ -29,11 +29,11 @@ from orbit.agent.domain.repairs import (
     RepairCopy,
     RepairRequest,
     RepairSubject,
-    check_repair_files,
     check_repair_texts,
     choose_repair_subject,
     read_referral,
     read_repair_request,
+    refuse_repair_files,
     word_no_command,
     word_no_examples,
     word_no_rule_command,
@@ -279,8 +279,8 @@ def test_a_base_rule_missing_an_example_cant_be_confirmed() -> None:
 def test_a_repair_naming_a_file_other_than_the_appealed_tests_is_refused() -> None:
     subject = RepairSubject(TEST, "test", (TEST,), PYTEST, {})
 
-    assert check_repair_files((TEST,), subject) is None
-    assert check_repair_files((TEST, "src/app.py"), subject) == (
+    assert refuse_repair_files((TEST,), subject) is None
+    assert refuse_repair_files((TEST, "src/app.py"), subject) == (
         f"src/app.py isn't the appealed test's; a repair may edit only {TEST}."
     )
 

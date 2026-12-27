@@ -34,7 +34,7 @@ class DetectionPhase(Enum):
     DETECTED = auto()
 
 
-def find_work_refusal(
+def refuse_workspace_work(
     role: str | None,
     record: HabitatRecord | None,
     workspace: WorkspaceKind,

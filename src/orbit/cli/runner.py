@@ -22,13 +22,13 @@ from orbit.agent.api import (
     RemoteRegistries,
     RunnerSettings,
     convert_megabytes,
-    find_auth_file_refusal,
     find_runner_id_reasons,
     find_test_podman_reasons,
     has_logins,
     parse_run_subnets,
     read_memory_capacity,
     read_real_path,
+    refuse_auth_file,
     serve_runner,
     word_unreadable_auth_file,
 )
@@ -207,7 +207,7 @@ def _find_auth_file(auth_file: Path | None) -> str | None:
         refuse(word_unreadable_auth_file(str(auth_file), error.reason))
     if real_path is None or not has_logins(real_path.file.mode, real_path.size):
         return None
-    reason = find_auth_file_refusal(str(auth_file), real_path.entries, os.getuid())
+    reason = refuse_auth_file(str(auth_file), real_path.entries, os.getuid())
     if reason is not None:
         refuse(reason)
     return real_path.path

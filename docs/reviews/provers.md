@@ -152,7 +152,7 @@ the finding, in a review still `proving`, and the finding is still `pending`: an
 prover, a lens, a task of no review, or a call after its proof was confirmed, changes nothing.
 
 Then orbit confirms it (`ProofRuns` in `orbit.agent.application.proof_runs`), first from the
-files git tracks at the reviewed commit alone: `check_proof_paths` refuses a file outside the
+files git tracks at the reviewed commit alone: `refuse_proof_paths` refuses a file outside the
 kind's folder of the spec folder (see [Finding proofs](proofs.md#the-spec-folder)),
 `<spec>/bug-regression/` for a test and `<spec>/lint/` for a rule, so never the marker
 `<spec>/orbit.toml` nor a directory such as `node_modules`; a file the reviewed commit already
@@ -163,9 +163,9 @@ hidden variant's files are held to the same folder and to being new, and none ma
 proof's own (`<path> is one of your proof's own files; a hidden variant's files are its own.`).
 Against the session's other proofs, read from the store, and the marker at the reviewed commit,
 in the spec folder listed there and read as Orbit's copy reads it (`read_folder_marker`, below):
-`check_proof_reuse` refuses a file, a variant's included, another confirmed or landed proof
+`refuse_proof_reuse` refuses a file, a variant's included, another confirmed or landed proof
 already has, with `<path> is
-another proof's; pick another name.`, and `check_folder_command` refuses a proof without
+another proof's; pick another name.`, and `refuse_folder_command` refuses a proof without
 `folder_command` while nothing runs its subfolder (`No command runs <spec>/bug-regression/ yet,
 so give folder_command: …`) and one with it while that marker or another proof gives a
 command for it (`The spec folder already runs bug-regression with <command>; leave folder_command
@@ -182,7 +182,7 @@ Git failing to read either, or one of the proof's files that isn't a regular fil
 own or UTF-8 text, refuses with `Git failed reading your proof:` and its message. `check_proof`
 then refuses a file that isn't among the copy's changes and files of more than 256 KB in all
 (`MAX_PROOF_BYTES`), and goes on, for a rule, to its command:
-`check_rule_command` refuses a rule's command that runs Ruff without
+`refuse_rule_command` refuses a rule's command that runs Ruff without
 `--ignore-noqa`, or ESLint without `--no-inline-config`, so a suppression comment can't hide the
 bug, and a rule's folder command the same way.
 
@@ -230,7 +230,7 @@ killed or couldn't run.
 
 A given folder command runs once more in the same checkout, after the proof's own runs, as the
 step `Proof run of the folder command`, and only a proof that passed its own runs is judged by
-it: `check_folder_run` requires it to fail as the proof does, for a test as `check_test_runs`
+it: `refuse_folder_run` requires it to fail as the proof does, for a test as `check_test_runs`
 judges one run, for a rule failing and naming the place, and refuses otherwise with `Your
 folder_command doesn't fail as your proof does:` and the reason, so a command that passes on the
 proof, or runs no test, is refused.
@@ -337,8 +337,8 @@ repair.`
 `repair_proof(appeal, files, note)` takes the appeal's id, the files the prover edited, by their
 paths from the repository's root, at most 20, and a note, which may not be empty
 (`read_repair_request`, in `orbit.agent.domain.repairs`). It's refused unless the task repairs that
-appeal and the appealing task is still on the board (`find_repair_refusal`), for a file other than
-the appealed test's (`check_repair_files`), and for one the copy didn't change, read from the copy
+appeal and the appealing task is still on the board (`refuse_repair`), for a file other than
+the appealed test's (`refuse_repair_files`), and for one the copy didn't change, read from the copy
 as a proof's files are, at most 256 KB in all (`check_repair_texts`). Orbit then confirms the new
 version in a fresh checkout named `repair-<task>`, never in the prover's copy, by what the test is
 (`choose_repair_subject`), judged against the same copy of the spec folder the prover was given,

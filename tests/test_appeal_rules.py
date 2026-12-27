@@ -22,10 +22,8 @@ from orbit.agent.domain.appeals import (
     close_appeal,
     drop_appeal,
     find_agreed_changes,
-    find_answer_refusal,
     find_pending_appeal,
     find_repair,
-    find_repair_refusal,
     find_rerun_task,
     find_stale_work_refs,
     find_waiting_appeal,
@@ -40,8 +38,9 @@ from orbit.agent.domain.appeals import (
     open_appeal,
     read_appeal,
     read_appeal_answer,
-    refuse_held_run,
+    refuse_answer,
     refuse_referral,
+    refuse_repair,
     reopen_appeal,
     start_repair,
     word_answered_already,
@@ -54,6 +53,7 @@ from orbit.agent.domain.appeals import (
     word_change_asked,
     word_changed_notice,
     word_dismissal_reason,
+    word_held_run,
     word_not_spec_test,
     word_planner_appeal,
     word_removal_failed,
@@ -179,7 +179,7 @@ def test_an_answer_is_refused_for_an_unknown_or_answered_appeal_or_a_gone_task(
     refusal: str | None,
 ) -> None:
     answer = AppealAnswer(appeal_id, "keep", "Why.")
-    assert find_answer_refusal(appeals, answer, find) == refusal
+    assert refuse_answer(appeals, answer, find) == refusal
 
 
 def test_a_gone_tasks_refusal_names_the_task_the_appeal_and_the_test() -> None:
@@ -413,7 +413,7 @@ def test_a_repairing_appeal_holds_its_task_waiting_and_is_found_by_its_prover() 
 
 def test_an_answer_to_a_repairing_appeal_is_refused_as_waiting_for_the_repair() -> None:
     answer = AppealAnswer("A1", "keep", "Why.")
-    assert find_answer_refusal((REPAIRING,), answer, find_on_board) == word_repairing("A1")
+    assert refuse_answer((REPAIRING,), answer, find_on_board) == word_repairing("A1")
 
 
 @pytest.mark.parametrize(
@@ -432,7 +432,7 @@ def test_a_repair_answer_is_refused_unless_its_the_repairers_and_the_task_is_the
     find: Callable[[str], TaskState | None],
     refusal: str | None,
 ) -> None:
-    assert find_repair_refusal(appeal, appeal_id, find) == refusal
+    assert refuse_repair(appeal, appeal_id, find) == refusal
 
 
 def test_only_a_repairing_appeal_waits_on_a_repair_task() -> None:
@@ -547,8 +547,8 @@ def test_the_planners_message_names_the_provers_referral() -> None:
 def test_a_repair_appeal_waits_for_the_prover_and_a_behaviour_one_for_the_planner() -> None:
     assert word_appeal_wait(REPAIRING) == word_repair_waiting("A1")
     assert word_appeal_wait(OPEN) == word_appeal_waiting("A1")
-    assert refuse_held_run(REPAIRING) == word_repair_refusal("A1")
-    assert refuse_held_run(OPEN) == word_appeal_refusal("A1")
+    assert word_held_run(REPAIRING) == word_repair_refusal("A1")
+    assert word_held_run(OPEN) == word_appeal_refusal("A1")
     assert "to a prover" in word_appeal_reply(REPAIRING)
     assert "to the planner" in word_appeal_reply(OPEN)
 

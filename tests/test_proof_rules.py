@@ -24,12 +24,7 @@ from orbit.agent.domain.proving import (
     RuleExamples,
     RunsUnstarted,
     SetupFailed,
-    check_folder_command,
-    check_folder_run,
     check_proof,
-    check_proof_paths,
-    check_proof_reuse,
-    check_rule_command,
     check_rule_runs,
     check_test_runs,
     find_hidden_files,
@@ -41,6 +36,11 @@ from orbit.agent.domain.proving import (
     mark_proven,
     read_proof_attachment,
     read_proof_files,
+    refuse_folder_command,
+    refuse_folder_run,
+    refuse_proof_paths,
+    refuse_proof_reuse,
+    refuse_rule_command,
     word_hidden_refusal,
     word_proof_confirmed,
     word_proof_note,
@@ -175,8 +175,8 @@ def changed(*paths: str, text: str = "assert False\n") -> dict[str, str | None]:
 
 
 def test_new_files_in_the_kinds_folder_are_a_proofs_paths() -> None:
-    assert check_proof_paths(TEST, "spec", TRACKED) is None
-    assert check_proof_paths(RULE, "spec", TRACKED) is None
+    assert refuse_proof_paths(TEST, "spec", TRACKED) is None
+    assert refuse_proof_paths(RULE, "spec", TRACKED) is None
 
 
 BAD_EXAMPLES_REFUSAL = (
@@ -251,18 +251,18 @@ def test_paths_that_cant_be_the_proof_are_refused_with_why_before_the_copy_is_re
     attachment: ProofAttachment, refusal: str | None
 ) -> None:
     tracked = (*TRACKED, "spec/bug-regression/test_old.py")
-    assert check_proof_paths(attachment, "spec", tracked) == refusal
+    assert refuse_proof_paths(attachment, "spec", tracked) == refusal
 
 
 def test_a_test_goes_in_orbit_spec_when_the_project_has_its_own_spec_folder() -> None:
     tracked = ("spec/foo_spec.rb",)
     spec = find_spec_folder(tracked)
-    assert check_proof_paths(TEST, spec, tracked) == (
+    assert refuse_proof_paths(TEST, spec, tracked) == (
         "spec/bug-regression/test_a.py isn't in orbit-spec/bug-regression/, where a test's files"
         " go."
     )
     moved = replace(TEST, files=("orbit-spec/bug-regression/test_a.py",))
-    assert check_proof_paths(moved, spec, tracked) is None
+    assert refuse_proof_paths(moved, spec, tracked) is None
 
 
 @pytest.mark.parametrize(
@@ -368,7 +368,7 @@ def test_a_proofs_files_are_read_from_the_copys_changes() -> None:
 def test_a_rule_command_must_ignore_suppression_comments(
     command: tuple[str, ...], refusal: str
 ) -> None:
-    assert check_rule_command(command) == refusal
+    assert refuse_rule_command(command) == refusal
 
 
 @pytest.mark.parametrize(
@@ -382,7 +382,7 @@ def test_a_rule_command_must_ignore_suppression_comments(
 def test_a_rule_command_ignoring_suppression_comments_or_of_another_linter_passes(
     command: tuple[str, ...],
 ) -> None:
-    assert check_rule_command(command) is None
+    assert refuse_rule_command(command) is None
 
 
 @pytest.mark.parametrize(
@@ -713,11 +713,11 @@ def test_a_folder_command_is_required_only_while_none_runs_the_kinds_subfolder(
     refusal: str | None,
 ) -> None:
     attachment = replace(TEST, folder_command=folder_command)
-    assert check_folder_command(attachment, "spec", known) == refusal
+    assert refuse_folder_command(attachment, "spec", known) == refusal
 
 
 def test_a_rule_without_a_folder_command_names_the_lint_subfolder() -> None:
-    refusal = check_folder_command(RULE, "orbit-spec", {})
+    refusal = refuse_folder_command(RULE, "orbit-spec", {})
     assert refusal is not None
     assert refusal.startswith("No command runs orbit-spec/lint/ yet")
 
@@ -745,7 +745,7 @@ def kept(path: str, state: ProofRecordState) -> StoredProof:
 )
 def test_a_path_another_kept_proof_uses_is_refused(state: ProofRecordState, taken: bool) -> None:
     path = TEST.files[0]
-    refusal = check_proof_reuse(
+    refusal = refuse_proof_reuse(
         TEST.files, (kept("spec/bug-regression/other.py", "confirmed"), kept(path, state))
     )
     assert refusal == (f"{path} is another proof's; pick another name." if taken else None)
@@ -781,7 +781,7 @@ UNMATCHED = "Your folder_command doesn't fail as your proof does: "
 def test_a_folder_commands_run_must_fail_as_its_proof_does(
     attachment: ProofAttachment, outcome: StepOutcome, refusal: str | None
 ) -> None:
-    assert check_folder_run(attachment, ROOT, outcome, "c0ffee1234") == refusal
+    assert refuse_folder_run(attachment, ROOT, outcome, "c0ffee1234") == refusal
 
 
 VARIANT = "spec/bug-regression/test_a_edge.py"
@@ -855,7 +855,7 @@ def test_a_hidden_variants_paths_are_new_files_of_the_bug_regression_folder(
     hidden: tuple[str, ...], refusal: str | None
 ) -> None:
     tracked = (*TRACKED, "spec/bug-regression/test_old.py")
-    assert check_proof_paths(replace(TEST, hidden=hidden), "spec", tracked) == refusal
+    assert refuse_proof_paths(replace(TEST, hidden=hidden), "spec", tracked) == refusal
 
 
 def test_a_hidden_variants_files_must_be_in_the_copy() -> None:
@@ -878,7 +878,7 @@ def test_every_attached_file_is_the_proofs_then_its_variants() -> None:
 
 
 def test_a_hidden_variant_on_another_proofs_path_is_refused() -> None:
-    refusal = check_proof_reuse(list_attached_files(HIDDEN_TEST), (kept(VARIANT, "confirmed"),))
+    refusal = refuse_proof_reuse(list_attached_files(HIDDEN_TEST), (kept(VARIANT, "confirmed"),))
     assert refusal == f"{VARIANT} is another proof's; pick another name."
 
 

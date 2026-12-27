@@ -19,10 +19,10 @@ from orbit.agent.domain.appeals import (
     NOTHING_TO_REPAIR,
     Appeal,
     SpecBase,
-    find_repair_refusal,
     has_repair_waiting,
     is_appealing_run_going,
     name_work_ref,
+    refuse_repair,
     word_repair_ending,
 )
 from orbit.agent.domain.proofs import (
@@ -45,9 +45,9 @@ from orbit.agent.domain.repairs import (
     RepairCopy,
     RepairRequest,
     RepairSubject,
-    check_repair_files,
     check_repair_texts,
     choose_repair_subject,
+    refuse_repair_files,
     word_repair_proofs_unread,
     word_repair_unread,
 )
@@ -200,7 +200,7 @@ class AppealRepairs:
         """The appeal ``appeal_id`` repair task ``task_id`` repairs and the commit of the work its
         copy holds; or why its answer is refused."""
         appeal = self._site.appeals.find_repair(task_id)
-        refusal = find_repair_refusal(appeal, appeal_id, self._site.tasks.board.find)
+        refusal = refuse_repair(appeal, appeal_id, self._site.tasks.board.find)
         if refusal is not None or appeal is None:
             return refusal or NOTHING_TO_REPAIR
         commit = self._work_by_task.get(task_id)
@@ -214,7 +214,7 @@ class AppealRepairs:
         subject = choose_repair_subject(appeal.test, copy.base, copy.proofs, copy.spec, session)
         if isinstance(subject, str):
             return ProofRefused(subject)
-        stray = check_repair_files(request.files, subject)
+        stray = refuse_repair_files(request.files, subject)
         if stray is not None:
             return ProofRefused(stray)
         changed = await self._site.runs.read_copy(where.copy_root, commit, request.files)

@@ -11,8 +11,8 @@ properties are nouns. In Python:
   reads `close(mode="force")`.
 - **Exceptions**: `…Error` for invalid input (`ConfigError`); a name for what happened when an
   operation fails (`TreeFailed`, `HandshakeRefused`, `TokenRejected`).
-- **Rule checks**: a `check_*` function raises when its rule fails; a function that returns the
-  refusal instead is named for finding it (`find_merge_refusal`).
+- **Rule checks**: a `check_*` function raises when its rule fails; a function that returns why
+  instead, or `None`, is named `refuse_*` (`refuse_merge`).
 - **Adapters** put the technology first (`GitCoderTree`, `SqliteStore`), so an adapter never
   shares its port's name.
 - **Parameter objects**: `XParts` holds a constructor's collaborators and `XHooks` its callbacks,

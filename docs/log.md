@@ -2,6 +2,14 @@
 
 ## 2026-12-27
 
+- Domain functions saying why something is refused share one verb, `refuse_*`:
+  `refuse_answer`, `refuse_repair`, `refuse_spec_work`, `refuse_spec_setting`,
+  `refuse_fails_before`, `refuse_workspace_work`, `refuse_auth_file`, `refuse_proof_paths`,
+  `refuse_proof_reuse`, `refuse_folder_command`, `refuse_rule_command`, `refuse_folder_run` and
+  `refuse_repair_files`, where they were `find_*_refusal` or `check_*`; `refuse_held_run`, which
+  always words a message, is `word_held_run`. A contract fails on any `find_*_refusal` function,
+  and the python skill names such a function `refuse_*`.
+  Nothing they refuse or say changes.
 - Proof, repair and spec code passes named frozen dataclasses where it bundled values in
   unnamed tuples: `Checkout` (name, commit) for `ProofRuns.run_held`, `RuleCommands` and
   `RuleExamples` for `run_rule`, `ComparedTrees` (before, after) for `SpecTrees`,

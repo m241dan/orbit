@@ -10,9 +10,9 @@ from orbit.agent.domain.fails_before import (
     build_test_step,
     check_fails_before,
     choose_missing_test,
-    find_fails_before_refusal,
     list_added_paths,
     list_new_tests,
+    refuse_fails_before,
     take_skip,
     word_fails_before_refusal,
     word_fails_before_unrun,
@@ -127,7 +127,7 @@ def test_the_refusal_of_a_run_that_didnt_pass_doesnt_say_the_tests_pass(
     outcome: StepFailed | StepKilled, reason: str
 ) -> None:
     run = TestRun(("tests/test_a.py",), PYTEST)
-    assert find_fails_before_refusal((run,), (outcome,)) == (
+    assert refuse_fails_before((run,), (outcome,)) == (
         "Your new tests don't fail on an assertion on the code before your change, so they"
         " don't show the bug: tests/test_a.py. Make them fail there on an assertion."
         f"\n\n{reason}"
@@ -145,14 +145,14 @@ def test_only_a_test_proof_asks_for_a_new_test(kinds: set[ProofKind], missing: s
 def test_the_first_run_not_showing_the_bug_is_sent_back() -> None:
     runs = (TestRun(("tests/test_a.py",), PYTEST), TestRun(("web/a.test.ts",), VITEST))
     outcomes = (StepFailed("1 failed", 1), StepPassed("1 passed"))
-    assert find_fails_before_refusal(runs, outcomes) == word_fails_before_refusal(
+    assert refuse_fails_before(runs, outcomes) == word_fails_before_refusal(
         runs[1], outcomes[1], "They passed:\n\n1 passed"
     )
 
 
 def test_runs_that_all_show_the_bug_send_nothing_back() -> None:
     runs = (TestRun(("tests/test_a.py",), PYTEST),)
-    assert find_fails_before_refusal(runs, (StepFailed("1 failed", 1),)) is None
+    assert refuse_fails_before(runs, (StepFailed("1 failed", 1),)) is None
 
 
 def test_runs_unstarted_for_want_of_an_image_are_noted_with_the_refusal() -> None:

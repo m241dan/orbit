@@ -142,7 +142,7 @@ def find_appeal(appeals: Sequence[Appeal], appeal_id: str) -> Appeal | None:
     return next((appeal for appeal in appeals if appeal.id == appeal_id), None)
 
 
-def find_answer_refusal(
+def refuse_answer(
     appeals: Sequence[Appeal], answer: AppealAnswer, find: Callable[[str], TaskState | None]
 ) -> str | None:
     """Why ``answer`` is refused: its appeal is unknown, already answered, or its task is no longer
@@ -217,7 +217,7 @@ def has_repair_waiting(appeals: Sequence[Appeal]) -> bool:
     return any(each.state == "repairing" for each in appeals)
 
 
-def find_repair_refusal(
+def refuse_repair(
     appeal: Appeal | None, appeal_id: str, find: Callable[[str], TaskState | None]
 ) -> str | None:
     """Why a repair task's answer to appeal ``appeal_id`` is refused, ``appeal`` being the one it
@@ -591,7 +591,7 @@ def word_repair_refusal(appeal_id: str) -> str:
     )
 
 
-def refuse_held_run(appeal: Appeal) -> str:
+def word_held_run(appeal: Appeal) -> str:
     """Why the user's run is refused while ``appeal`` holds its task waiting."""
     if appeal.state == "repairing":
         return word_repair_refusal(appeal.id)

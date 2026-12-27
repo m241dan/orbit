@@ -8,7 +8,7 @@
   data, as `expected<void>` would. Only the few functions with side effects return nothing on
   success.
 - **Rules**: a `check_*` function raises the project's refusal when its rule fails; a function
-  that returns the refusal instead is named for finding it (`find_merge_refusal`).
+  that returns why instead, or `None`, is named `refuse_*` (`refuse_merge`).
 - **Ports declare their exceptions** beside the port. External catches the OS and library errors
   it expects and raises the port's exception, naming the file, setting or flag that caused it.
 - **Chain** with `raise NewError(...) from error`, which keeps the cause in the traceback. Use

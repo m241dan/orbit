@@ -167,7 +167,7 @@ from orbit.agent.domain.role_lanes import (
     task_lanes,
 )
 from orbit.agent.domain.roles import Role, disabled_roles, enabled_roles, role_task
-from orbit.agent.domain.run_images import DetectionPhase, WorkspaceKind, find_work_refusal
+from orbit.agent.domain.run_images import DetectionPhase, WorkspaceKind, refuse_workspace_work
 from orbit.agent.domain.run_proxy import word_gateway_failure
 from orbit.agent.domain.runtimes import ModelAliases
 from orbit.agent.domain.storage import StorageSettings
@@ -604,7 +604,7 @@ class WorkspaceHost:
         return self._find_work_refusal(role) is None
 
     def _find_work_refusal(self, role: str | None) -> WorkRefusal | None:
-        return find_work_refusal(
+        return refuse_workspace_work(
             role, self._habitat.record, self._workspace_kind, self._habitat.phase
         )
 

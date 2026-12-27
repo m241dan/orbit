@@ -25,9 +25,9 @@ from orbit.agent.domain.spec_folder import (
     find_base_files,
     find_chain_changes,
     find_spec_changes,
-    find_spec_refusal,
-    find_spec_setting_refusal,
     refuse_spec_change,
+    refuse_spec_setting,
+    refuse_spec_work,
     select_carried_files,
     select_folder_files,
     strip_spec_folder,
@@ -181,7 +181,7 @@ ORBIT_TEXT = "def test_parse():\n    assert parse('') == 3\n"
 
 
 def refuse(work: dict[str, str | None], at_base: frozenset[str] = frozenset()) -> str | None:
-    return find_spec_refusal(
+    return refuse_spec_work(
         "spec", work, {TEST_FILE: BASE_TEXT}, {TEST_FILE: ORBIT_TEXT}, {TEST_FILE, *at_base}
     )
 
@@ -214,7 +214,7 @@ def test_a_new_file_orbits_copy_hasnt_is_refused() -> None:
 def test_a_deleted_file_both_have_is_refused() -> None:
     both = {TEST_FILE: BASE_TEXT}
 
-    refusal = find_spec_refusal("spec", {TEST_FILE: None}, both, both, {TEST_FILE})
+    refusal = refuse_spec_work("spec", {TEST_FILE: None}, both, both, {TEST_FILE})
 
     assert refusal == word_spec_refusal(TEST_FILE)
 
@@ -226,7 +226,7 @@ def test_a_deleted_file_orbits_copy_still_has_is_refused() -> None:
 def test_a_deleted_file_only_the_base_has_is_refused() -> None:
     work: dict[str, str | None] = {TEST_FILE: None}
 
-    refusal = find_spec_refusal("spec", work, {TEST_FILE: BASE_TEXT}, {}, {TEST_FILE})
+    refusal = refuse_spec_work("spec", work, {TEST_FILE: BASE_TEXT}, {}, {TEST_FILE})
 
     assert refusal == word_spec_refusal(TEST_FILE)
 
@@ -276,7 +276,7 @@ SPEC_CONFIG = '[spec]\nfolder = "checks"\n'
 def test_a_config_change_leaving_the_spec_table_alone_passes(
     before: str | None, after: str | None
 ) -> None:
-    assert find_spec_setting_refusal(before, after) is None
+    assert refuse_spec_setting(before, after) is None
 
 
 @pytest.mark.parametrize(
@@ -290,7 +290,7 @@ def test_a_config_change_leaving_the_spec_table_alone_passes(
     ids=["added", "changed", "removed", "added-over-broken"],
 )
 def test_any_change_to_the_spec_table_is_refused(before: str | None, after: str) -> None:
-    assert find_spec_setting_refusal(before, after) == SPEC_SETTING_REFUSAL
+    assert refuse_spec_setting(before, after) == SPEC_SETTING_REFUSAL
 
 
 @pytest.mark.parametrize(
@@ -302,7 +302,7 @@ def test_a_config_left_unparsable_is_refused_naming_its_syntax_error(before: str
     after = SPEC_CONFIG + '\n[verification]\nname = "unclosed\n'
     with pytest.raises(tomllib.TOMLDecodeError) as error:
         tomllib.loads(after)
-    assert find_spec_setting_refusal(before, after) == word_config_syntax_refusal(str(error.value))
+    assert refuse_spec_setting(before, after) == word_config_syntax_refusal(str(error.value))
 
 
 def test_the_syntax_refusal_names_the_config_and_the_toml_error() -> None:

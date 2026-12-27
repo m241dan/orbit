@@ -104,9 +104,7 @@ def check_fails_before(outcome: StepOutcome, command: Sequence[str]) -> ProofVer
     return check_test_runs(command, (outcome,), "")
 
 
-def find_fails_before_refusal(
-    runs: Sequence[TestRun], outcomes: Sequence[StepOutcome]
-) -> str | None:
+def refuse_fails_before(runs: Sequence[TestRun], outcomes: Sequence[StepOutcome]) -> str | None:
     """What the first of ``runs`` whose outcome, of ``outcomes`` in the same order,
     :func:`check_fails_before` refuses sends back, or none when every run shows the bug."""
     verdicts = (

@@ -447,7 +447,7 @@ def find_proof_place(attachment: ProofAttachment) -> str | None:
             assert_never(unexpected)
 
 
-def check_proof_paths(
+def refuse_proof_paths(
     attachment: ProofAttachment, spec_folder: str, tracked: Collection[str]
 ) -> str | None:
     """Why ``attachment``'s paths can't be its proof, or none, before the copy is read: each file
@@ -477,10 +477,10 @@ def _refuse_shared(attachment: ProofAttachment) -> str | None:
 
 
 def check_proof(attachment: ProofAttachment, changed: Mapping[str, str | None]) -> str | None:
-    """Why ``attachment``, whose paths :func:`check_proof_paths` passed, can't be a proof before
+    """Why ``attachment``, whose paths :func:`refuse_proof_paths` passed, can't be a proof before
     it runs, or none: its files, its hidden variant's included, must be among the copy's
     ``changed`` files with their text, at most :data:`MAX_PROOF_BYTES` in all, and then a rule's
-    command as :func:`check_rule_command` says."""
+    command as :func:`refuse_rule_command` says."""
     files = list_attached_files(attachment)
     refusal = _refuse_missing(files, changed) or _refuse_size(files, changed)
     match attachment:
@@ -495,10 +495,10 @@ def check_proof(attachment: ProofAttachment, changed: Mapping[str, str | None]) 
 def _check_rule_commands(
     command: Sequence[str], folder_command: Sequence[str] | None
 ) -> str | None:
-    return check_rule_command(command) or check_rule_command(folder_command or ())
+    return refuse_rule_command(command) or refuse_rule_command(folder_command or ())
 
 
-def check_proof_reuse(files: Sequence[str], proofs: Sequence[StoredProof]) -> str | None:
+def refuse_proof_reuse(files: Sequence[str], proofs: Sequence[StoredProof]) -> str | None:
     """Why a proof adding ``files`` is refused for a path one of the session's ``proofs``,
     confirmed or landed, already uses; none when no other proof's file has its name."""
     used = _list_kept_paths(proofs)
@@ -511,7 +511,7 @@ def _list_kept_paths(proofs: Sequence[StoredProof]) -> set[str]:
     return {path for proof in kept for path in proof.files}
 
 
-def check_folder_command(
+def refuse_folder_command(
     attachment: ProofAttachment, spec_folder: str, known: Mapping[str, tuple[str, ...]]
 ) -> str | None:
     """Why ``attachment``'s folder command is refused: it's required when ``known``, the command
@@ -619,7 +619,7 @@ class RuleCommands:
 
 
 def find_rule_examples(files: Sequence[str]) -> RuleExamples:
-    """The flag and accept examples among a rule's ``files``, which :func:`check_proof_paths`
+    """The flag and accept examples among a rule's ``files``, which :func:`refuse_proof_paths`
     passed."""
     flag = next(path for path in files if _name_example(path) == "flag")
     accept = next(path for path in files if _name_example(path) == "accept")
@@ -636,7 +636,7 @@ _SUPPRESSION_FLAGS: Final = {
 }
 
 
-def check_rule_command(command: Sequence[str]) -> str | None:
+def refuse_rule_command(command: Sequence[str]) -> str | None:
     """Why a rule's ``command`` can't prove a finding, or none: one running a linter that can
     ignore suppression comments must say so."""
     programs = {_name_program(word) for word in command}
@@ -827,7 +827,7 @@ def _refuse_project_run(place: str, root: str, outcome: StepOutcome) -> str | No
 FOLDER_RUN: Final = "Proof run of the folder command"
 
 
-def check_folder_run(
+def refuse_folder_run(
     attachment: ProofAttachment, root: str, outcome: StepOutcome, commit: str
 ) -> str | None:
     """Why the run of ``attachment``'s folder command, in the checkout at ``root`` holding the

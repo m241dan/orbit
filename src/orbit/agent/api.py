@@ -92,8 +92,8 @@ from orbit.agent.domain.remotes import RemoteSettings
 from orbit.agent.domain.role_runtimes import runtime_roles
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.runner_auth import (
-    find_auth_file_refusal,
     has_logins,
+    refuse_auth_file,
     word_unreadable_auth_file,
 )
 from orbit.agent.domain.runner_networks import (
@@ -368,7 +368,6 @@ __all__ = [
     "create_user_config",
     "drop_repeats",
     "file_names",
-    "find_auth_file_refusal",
     "find_mcp_folder",
     "find_remote_host",
     "find_runner_id_reasons",
@@ -417,6 +416,7 @@ __all__ = [
     "read_storage",
     "read_tree_bundle",
     "read_user_config",
+    "refuse_auth_file",
     "renew_server",
     "resolve_config_dir",
     "resolve_state_dir",

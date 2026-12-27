@@ -67,7 +67,7 @@ call still leaves the appeal waiting on it.
 
 `answer_appeal(appeal, verdict, note)` is the planner's. It refuses an unknown appeal, one already
 answered, one a prover is repairing (`Appeal <id> waits for a prover's repair.`), an empty note and
-a verdict other than `keep`, `change` or `remove`; answers are taken one at a time. It also refuses an appeal whose task is no longer on the board (`find_answer_refusal`) with
+a verdict other than `keep`, `change` or `remove`; answers are taken one at a time. It also refuses an appeal whose task is no longer on the board (`refuse_answer`) with
 `Task <task> was removed, so appeal <id> has nothing left to answer and <test> stands.`: the
 appeal stays open, and nothing is retired, dismissed or posted.
 
