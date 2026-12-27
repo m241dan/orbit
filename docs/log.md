@@ -2,6 +2,9 @@
 
 ## 2026-12-27
 
+- Telemetry concepts match the code again: `orbit.agent.skills` lists the role's skills, then
+  the task's, then the `[[skills]]` entries'; `TaskShown` is among the `CONNECTION_EVENTS` never
+  logged; and the name contract's exemptions include the spec folder marker `orbit.toml`.
 - Development and web concepts match the code again: the web relay's rules cut close reasons
   with `orbit.wording`'s `cut_to_close_frame`, `httpx2` is among the libraries only
   `orbit.agent.external` uses, the no-comments contract reads `tools/` too,
