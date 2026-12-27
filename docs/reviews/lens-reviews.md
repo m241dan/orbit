@@ -7,6 +7,7 @@ covers:
   - src/orbit/agent/domain/reviews.py
   - src/orbit/agent/domain/finding_verdicts.py
   - src/orbit/agent/domain/shared_test_changes.py
+  - src/orbit/agent/domain/weakened_tests.py
   - src/orbit/agent/external/triggers/triggers.toml
   - src/orbit/agent/external/triggers/lens-review.md
   - src/orbit/agent/external/instructions/lens-reviewer.md
@@ -135,6 +136,25 @@ review's commits change shared fixtures or test configuration, the files matchin
 `{test_changes}`, which `lens-review.md` places before the diff: `This batch changed shared
 fixtures or test configuration: <files>. Check that no test was weakened to pass.` Every other
 lens, and every commit review, gets it empty (see [Template variables](../triggers/variables.md)).
+
+## Weakened tests in a batch
+
+A batch may also pass by loosening the tests themselves. When the project lists
+`[[verification.test_paths]]`, the same paragraph names, per test file those globs match, what the
+batch's landed commits did to it, counted over all of them, so a test removed in one commit and
+added back in the next isn't flagged: `This batch deleted tests in: <files>.` when the file was
+deleted or more test definitions were removed than added, `This batch added skips in: <files>.`
+when more lines with a skip or focus marker were added than removed, and `This batch removed
+assertions in: <files>.` when more assertion lines were removed than added, each before the one
+`Check that no test was weakened to pass.` A renamed file isn't a deletion, and only the lines of
+the diff's hunks count, never a commit message or the `--stat` summary. The markers are fixed
+lists of patterns in `orbit.agent.domain.weakened_tests` (`TEST_DEFINITIONS`, `SKIP_MARKERS` and
+`ASSERTIONS`) for pytest and unittest, Vitest, Jest, Mocha and Playwright, and Catch2 and
+GoogleTest. Tests in the spec folder are left out, since Orbit already refuses a coder's changes
+to them, and a project that lists no `test_paths` gets no such flag. It's a flag for the tests
+lens to look at, naming files rather than lines, never a refusal. When git can't show the batch's
+diff, the paragraph names the shared fixtures alone, and `orbit.trigger.test_changes_failed` is
+recorded on the span.
 
 The [lens reviews and schedules plan](../plans/00042-feature-lens-reviews-and-schedules.md) records
 why each lens is an agent of its own.

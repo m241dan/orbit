@@ -47,14 +47,34 @@ def test_shared_test_changes_are_listed_once_and_sorted() -> None:
 
 
 def test_shared_test_changes_are_worded_as_one_paragraph_naming_each() -> None:
-    assert word_test_changes(("pyproject.toml", "tests/conftest.py")) == (
+    assert word_test_changes(("pyproject.toml", "tests/conftest.py"), ()) == (
         "This batch changed shared fixtures or test configuration: pyproject.toml,"
         " tests/conftest.py. Check that no test was weakened to pass."
     )
 
 
 def test_no_shared_test_changes_word_nothing() -> None:
-    assert word_test_changes(()) == ""
+    assert word_test_changes((), ()) == ""
+
+
+def test_shared_and_weakened_tests_are_worded_as_one_paragraph_checked_once() -> None:
+    weakened = (
+        "This batch deleted tests in: tests/test_a.py.",
+        "This batch removed assertions in: tests/test_b.py.",
+    )
+    assert word_test_changes(("tests/conftest.py",), weakened) == (
+        "This batch changed shared fixtures or test configuration: tests/conftest.py."
+        " This batch deleted tests in: tests/test_a.py."
+        " This batch removed assertions in: tests/test_b.py."
+        " Check that no test was weakened to pass."
+    )
+
+
+def test_weakened_tests_alone_are_worded_without_the_shared_sentence() -> None:
+    weakened = ("This batch added skips in: tests/test_a.py.",)
+    assert word_test_changes((), weakened) == (
+        "This batch added skips in: tests/test_a.py. Check that no test was weakened to pass."
+    )
 
 
 def test_the_tests_lens_keeps_its_test_changes() -> None:

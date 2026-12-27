@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any, get_args
 
 import pytest
@@ -14,7 +15,12 @@ from orbit.agent.application.triggers import (
     note_triggers,
 )
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.checks import ConfiguredChecks, Setup, describe_configured_checks
+from orbit.agent.domain.checks import (
+    ConfiguredChecks,
+    Setup,
+    TestPathEntry,
+    describe_configured_checks,
+)
 from orbit.agent.domain.machine import Bytes, Machine
 from orbit.agent.domain.reviews import (
     DIFF_HELD,
@@ -1083,8 +1089,19 @@ async def batch_lens_prompts(
     job: ReviewJob = BATCH,
     book: Callable[[str, ReviewTemplate], None] = ignore_change,
 ) -> Engine:
-    shipped = {name: SHIPPED_TRIGGERS[name] for name in ("bugs-review", "tests-review")}
-    engine = Engine(shipped)
+    return await batch_lens_review(Engine(shipped_lenses()), changed, job, book)
+
+
+def shipped_lenses() -> dict[str, Trigger]:
+    return {name: SHIPPED_TRIGGERS[name] for name in ("bugs-review", "tests-review")}
+
+
+async def batch_lens_review(
+    engine: Engine,
+    changed: dict[str, list[str]],
+    job: ReviewJob = BATCH,
+    book: Callable[[str, ReviewTemplate], None] = ignore_change,
+) -> Engine:
     engine.tree.changed |= changed
     await engine.engine.reviewed(ReviewRound(job, book), "published")
     return engine
@@ -1152,4 +1169,101 @@ async def test_changed_paths_git_cannot_list_brief_the_tests_lens_without_the_fl
     [span] = traced.spans("review")
     assert [(event.name, dict(event.attributes or {})) for event in span.events] == [
         ("orbit.trigger.test_changes_failed", {"error": "git diff failed: bad revision"})
+    ]
+
+
+REMOVED_ASSERTION = (
+    "commit c3\nAuthor: A <a@example.com>\n\n    Loosen\n\n"
+    "diff --git a/{path} b/{path}\nindex 1..2 100644\n--- a/{path}\n+++ b/{path}\n"
+    "@@ -1,2 +1,1 @@\n def test_x():\n-    assert x\n"
+)
+LOOSENED = "This batch removed assertions in: {path}."
+
+
+def build_tested_engine(*globs: str, **agent_options: Any) -> Engine:
+    engine = Engine(shipped_lenses(), **agent_options)
+    entry = TestPathEntry(paths=globs, command=("uv", "run", "pytest"))
+    engine.desk.use_checks(replace(engine.desk.agents.checks, test_paths=(entry,)))
+    return engine
+
+
+def loosen(engine: Engine, path: str) -> Engine:
+    engine.tree.patches["c3"] = REMOVED_ASSERTION.format(path=path)
+    return engine
+
+
+async def test_a_batch_removing_an_assertion_flags_it_to_the_tests_lens_alone() -> None:
+    engine = loosen(build_tested_engine("tests/**/test_*.py"), "tests/test_a.py")
+    await batch_lens_review(engine, {"c2^": ["src/x.py"], "c3^": ["tests/test_a.py"]})
+    loosened = LOOSENED.format(path="tests/test_a.py")
+    assert f"{loosened} Check that no test was weakened to pass." in prompt_of(
+        engine, TESTS_REVIEWER
+    )
+    assert loosened not in prompt_of(engine, BUGS_REVIEWER)
+    assert engine.tree.asked_shown == [("c2", "c3")]
+
+
+async def test_shared_fixtures_and_weakened_tests_are_flagged_in_one_paragraph() -> None:
+    engine = loosen(build_tested_engine("tests/**/test_*.py"), "tests/test_a.py")
+    await batch_lens_review(engine, {"c2^": ["tests/conftest.py"], "c3^": ["tests/test_a.py"]})
+    assert (
+        f"{TEST_CHANGES_PARAGRAPH} tests/conftest.py. {LOOSENED.format(path='tests/test_a.py')}"
+        " Check that no test was weakened to pass."
+    ) in prompt_of(engine, TESTS_REVIEWER)
+
+
+async def test_a_batch_without_test_paths_shows_no_diff_for_weakened_tests() -> None:
+    engine = loosen(Engine(shipped_lenses()), "tests/test_a.py")
+    await batch_lens_review(engine, {"c2^": ["tests/conftest.py"], "c3^": ["tests/test_a.py"]})
+    assert engine.tree.asked_shown == []
+    assert (
+        f"{TEST_CHANGES_PARAGRAPH} tests/conftest.py. Check that no test was weakened to pass."
+    ) in prompt_of(engine, TESTS_REVIEWER)
+
+
+async def test_a_batch_of_no_commits_shows_no_diff_for_weakened_tests() -> None:
+    engine = build_tested_engine("tests/**/test_*.py")
+    await batch_lens_review(engine, {}, replace(BATCH, commits=()))
+    assert engine.tree.asked_shown == []
+
+
+async def test_the_test_paths_configured_reach_the_weakened_tests_flag() -> None:
+    engine = loosen(build_tested_engine("spec/**/*_test.py"), "spec/unit/a_test.py")
+    engine.tree.tracked["c3"] = ["spec/unit/a_test.py"]
+    await batch_lens_review(engine, {"c3^": ["spec/unit/a_test.py"]})
+    assert LOOSENED.format(path="spec/unit/a_test.py") in prompt_of(engine, TESTS_REVIEWER)
+
+
+async def test_a_test_outside_the_test_paths_is_not_flagged() -> None:
+    engine = loosen(build_tested_engine("spec/**/*_test.py"), "tests/test_a.py")
+    await batch_lens_review(engine, {"c3^": ["tests/test_a.py"]})
+    assert "removed assertions" not in prompt_of(engine, TESTS_REVIEWER)
+
+
+async def test_a_test_in_the_configured_spec_folder_is_not_flagged() -> None:
+    engine = loosen(build_tested_engine("**/test_*.py", spec_folder="proofs"), "proofs/test_a.py")
+    await batch_lens_review(engine, {"c3^": ["proofs/test_a.py"]})
+    assert "removed assertions" not in prompt_of(engine, TESTS_REVIEWER)
+    assert engine.tree.asked_under == [("c3", frozenset({"proofs"}))]
+
+
+async def test_a_test_in_the_default_spec_folder_is_not_flagged() -> None:
+    engine = loosen(build_tested_engine("**/test_*.py"), "spec/test_a.py")
+    await batch_lens_review(engine, {"c3^": ["spec/test_a.py"]})
+    assert "removed assertions" not in prompt_of(engine, TESTS_REVIEWER)
+
+
+@pytest.mark.parametrize("failing", ["show", "list_tracked_under"])
+async def test_a_diff_git_cannot_read_still_flags_the_shared_fixtures(failing: str) -> None:
+    traced = Traced()
+    engine = loosen(build_tested_engine("tests/**/test_*.py"), "tests/test_a.py")
+    engine.tree.failures[failing] = TreeFailed("git show failed: bad revision")
+    with traced.telemetry.span("review"):
+        await batch_lens_review(engine, {"c2^": ["tests/conftest.py"], "c3^": ["tests/test_a.py"]})
+    assert (
+        f"{TEST_CHANGES_PARAGRAPH} tests/conftest.py. Check that no test was weakened to pass."
+    ) in prompt_of(engine, TESTS_REVIEWER)
+    [span] = traced.spans("review")
+    assert [(event.name, dict(event.attributes or {})) for event in span.events] == [
+        ("orbit.trigger.test_changes_failed", {"error": "git show failed: bad revision"})
     ]

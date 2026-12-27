@@ -6,6 +6,7 @@ from typing import Literal
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.diffs import show_diff
 from orbit.agent.application.ports import TreeFailed
+from orbit.agent.application.spec_change import read_spec_folder
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.checks import build_checks_values
@@ -72,6 +73,11 @@ from orbit.agent.domain.triggers import (
     sift_bundle,
     sift_changes,
     verification_state,
+)
+from orbit.agent.domain.weakened_tests import (
+    WeakenedTests,
+    find_weakened_tests,
+    word_weakened_tests,
 )
 from orbit.protocol import (
     CODER,
@@ -385,11 +391,25 @@ class TriggerEngine:
         try:
             changed = await self._changed_paths(event)
         except TreeFailed as exc:
-            error = {"error": str(exc)}
-            current_span().event(SpanEventName.TRIGGER_TEST_CHANGES_FAILED, error)
+            _note_test_changes_failed(exc)
             return firing
-        words = word_test_changes(find_shared_test_changes(changed))
+        weakened = word_weakened_tests(await self._find_weakened_tests(event))
+        words = word_test_changes(find_shared_test_changes(changed), weakened)
         return replace(firing, values={**firing.values, TEST_CHANGES: words})
+
+    async def _find_weakened_tests(self, event: TriggerEvent) -> WeakenedTests:
+        globs = [glob for entry in self._desk.agents.checks.test_paths for glob in entry.paths]
+        if not globs or not event.commits:
+            return WeakenedTests()
+        tree = self._desk.agents.tree
+        assert tree is not None
+        try:
+            diff = await tree.show(event.commits)
+            at = await read_spec_folder(tree, self._desk.agents.spec_folder, event.commits[-1])
+        except TreeFailed as exc:
+            _note_test_changes_failed(exc)
+            return WeakenedTests()
+        return find_weakened_tests(diff, globs, at.folder)
 
     def _is_any_briefed_on_test_changes(self, firing: _Firing) -> bool:
         specs = self._desk.agents.roles
@@ -590,6 +610,10 @@ def note_triggers(
     for name, trigger in fired:
         if selects(trigger):
             span.event(event, {AttributeKey.TRIGGER: name, "error": str(error)})
+
+
+def _note_test_changes_failed(error: TreeFailed) -> None:
+    current_span().event(SpanEventName.TRIGGER_TEST_CHANGES_FAILED, {"error": str(error)})
 
 
 def _is_bundle_guarded(trigger: Trigger) -> bool:

@@ -53,14 +53,21 @@ for every other review, every other role and a role not granted `verify_finding`
 round briefs its lenses from a template of its own instead, its `{title}` then `{own_findings}`,
 whatever their trigger's prompt (see [Batches and rounds](../reviews/batches.md#rounds)).
 
-`{test_changes}` is, for the tests lens's (`tests-reviewer`) task in a batch review, the files the
-batch's commits changed that match `SHARED_TEST_PATHS`, the globs of shared fixtures and test
-configuration (`find_shared_test_changes`, in `orbit.agent.domain.shared_test_changes`), in one
-paragraph: `This batch changed shared fixtures or test configuration: <files>. Check that no test
-was weakened to pass.` It's empty for every other role, every commit review, a batch that changed
-none of those files, and a batch whose changed files git couldn't list, which is recorded on the
-span as `orbit.trigger.test_changes_failed`. The shipped `lens-review.md` places it after
-`{own_findings}`, before `{diff}`.
+`{test_changes}` is, for the tests lens's (`tests-reviewer`) task in a batch review, one paragraph
+flagging what the batch's commits may have weakened. It names the files they changed that match
+`SHARED_TEST_PATHS`, the globs of shared fixtures and test configuration
+(`find_shared_test_changes`, in `orbit.agent.domain.shared_test_changes`), as `This batch changed
+shared fixtures or test configuration: <files>.`, then, when the project lists
+`[[verification.test_paths]]`, the test files those globs match, outside the spec folder, where the
+batch deleted tests, added skips or removed assertions (`find_weakened_tests`, in
+`orbit.agent.domain.weakened_tests`; see [Lens reviews](../reviews/lens-reviews.md#weakened-tests-in-a-batch)),
+as `This batch deleted tests in: <files>.`, `This batch added skips in: <files>.` and `This batch
+removed assertions in: <files>.`, and ends `Check that no test was weakened to pass.` It's empty
+for every other role, every commit review, a batch that changed no shared file and weakened no
+test, and a batch whose changed files git couldn't list, which is recorded on the span as
+`orbit.trigger.test_changes_failed`; when git can't show the batch's diff or list its spec folder,
+that's recorded too and the paragraph names the shared files alone. The shipped `lens-review.md`
+places it after `{own_findings}`, before `{diff}`.
 
 `{touched_concepts}` and `{concept_sample}` are a knowledge review's lists: the docs bundle's
 concepts whose `covers` match the files changed since that trigger's last knowledge review, with
