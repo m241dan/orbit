@@ -51,7 +51,13 @@ from orbit.agent.application.task_trace import TaskTracing
 from orbit.agent.application.tasks import Changed, Tasks
 from orbit.agent.application.triggers import TriggerEngine
 from orbit.agent.application.verifier import Failure, Verifier
-from orbit.agent.domain.appeals import NO_APPEALS_BOOK, NOTHING_LEFT, AppealBook
+from orbit.agent.domain.appeals import (
+    NO_APPEALS_BOOK,
+    NOTHING_LEFT,
+    AppealBook,
+    TreeChanges,
+    is_emptied_by_appeal,
+)
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.checks import (
     CONFIG_PATH,
@@ -604,8 +610,11 @@ class WorkLane:
 
     async def _end_emptied(self, task_id: str, task: RunTask) -> Outcome | None:
         tree = self._desk.agents.tree
-        removed = self._appeals.has_removal(task_id) and not task.proofs and not task.agreed
-        if not removed or tree is None or await tree.has_changes():
+        if tree is None or not self._appeals.has_removal(task_id):
+            return None
+        changes: TreeChanges = "changed" if await tree.has_changes() else "unchanged"
+        appeals = self._appeals.book.appeals
+        if not is_emptied_by_appeal(appeals, task_id, task.proofs, task.agreed, changes):
             return None
         return Outcome("completed", reason=NOTHING_LEFT)
 

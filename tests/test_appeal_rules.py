@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -12,6 +13,7 @@ from orbit.agent.domain.appeals import (
     Appeal,
     AppealAnswer,
     AppealRequest,
+    TreeChanges,
     add_answered_briefs,
     choose_removal,
     close_appeal,
@@ -19,7 +21,10 @@ from orbit.agent.domain.appeals import (
     find_agreed_changes,
     find_answer_refusal,
     find_open_appeal,
+    find_rerun_task,
+    find_waiting_appeal,
     has_removal,
+    is_emptied_by_appeal,
     list_copy_paths,
     list_test_proofs,
     list_unlanded_proofs,
@@ -32,8 +37,11 @@ from orbit.agent.domain.appeals import (
     word_dismissal_reason,
     word_not_spec_test,
     word_planner_appeal,
+    word_removal_failed,
     word_removed_notice,
+    word_spec_unread,
     word_task_gone,
+    word_test_unread,
     word_unknown_appeal,
 )
 from orbit.agent.domain.proofs import Proof, ProofRecordState, StoredProof
@@ -226,3 +234,80 @@ def test_the_planners_message_names_the_appeal_task_test_text_and_reason() -> No
     message = word_planner_appeal(OPEN, "def test_parse(): ...")
     for said in ("A1", "Task 5", TEST, "def test_parse(): ...", REASON, "answer_appeal"):
         assert said in message
+
+
+def answered_for(task_id: str, appeal_id: str) -> Appeal:
+    return replace(KEPT, id=appeal_id, task=task_id)
+
+
+@pytest.mark.parametrize(
+    ("appeals", "pending", "task_id"),
+    [
+        ((answered_for("5", "A1"), answered_for("6", "A2")), {"5", "6"}, "6"),
+        ((answered_for("5", "A1"), answered_for("6", "A2")), {"5"}, "5"),
+        ((answered_for("5", "A1"), replace(OPEN, id="A2", task="6")), {"5", "6"}, "5"),
+        ((answered_for("5", "A1"),), {"6"}, None),
+        ((answered_for("5", "A1"),), set(), None),
+        ((OPEN,), {"5"}, None),
+        ((), {"5"}, None),
+    ],
+    ids=["latest", "skips-finished", "skips-open", "skips-removed", "none-pending", "open", "none"],
+)
+def test_the_rerun_task_is_the_latest_answered_appeals_pending_task(
+    appeals: tuple[Appeal, ...], pending: set[str], task_id: str | None
+) -> None:
+    assert find_rerun_task(appeals, pending) == task_id
+
+
+@pytest.mark.parametrize(
+    ("appeals", "pending", "waiting"),
+    [
+        ((KEPT, replace(OPEN, id="A2")), {"5"}, replace(OPEN, id="A2")),
+        ((OPEN,), {"6"}, None),
+        ((KEPT,), {"5"}, None),
+        ((replace(OPEN, task="6"), replace(OPEN, id="A2")), {"5"}, replace(OPEN, id="A2")),
+        ((), {"5"}, None),
+    ],
+    ids=["open-pending", "task-not-pending", "answered", "first-pending", "none"],
+)
+def test_the_waiting_appeal_is_an_open_appeal_whose_task_is_pending(
+    appeals: tuple[Appeal, ...], pending: set[str], waiting: Appeal | None
+) -> None:
+    assert find_waiting_appeal(appeals, pending) == waiting
+
+
+@pytest.mark.parametrize(
+    ("appeals", "proofs", "agreed", "changes", "emptied"),
+    [
+        ((REMOVED,), (), {}, "unchanged", True),
+        ((REMOVED,), (), {}, "changed", False),
+        ((REMOVED,), (proof({TEST: "assert 1"}),), {}, "unchanged", False),
+        ((REMOVED,), (), {TEST: None}, "unchanged", False),
+        ((KEPT,), (), {}, "unchanged", False),
+        ((replace(REMOVED, task="6"),), (), {}, "unchanged", False),
+        ((), (), {}, "unchanged", False),
+    ],
+    ids=["emptied", "tree-changed", "proofs-left", "agreed-left", "kept", "other-task", "none"],
+)
+def test_a_task_is_emptied_by_appeal_only_when_removed_with_nothing_left(
+    appeals: tuple[Appeal, ...],
+    proofs: tuple[StoredProof, ...],
+    agreed: dict[str, str | None],
+    changes: TreeChanges,
+    emptied: bool,
+) -> None:
+    assert is_emptied_by_appeal(appeals, "5", proofs, agreed, changes) is emptied
+
+
+def test_a_spec_folder_git_failed_reading_is_worded_with_its_error() -> None:
+    assert word_spec_unread(OSError("no repo")) == "Git failed reading the spec folder: no repo"
+
+
+def test_a_failed_removal_names_the_test_and_the_appeal_left_open() -> None:
+    assert word_removal_failed(OPEN, OSError("disk full")) == (
+        f"Orbit couldn't remove {TEST}, so appeal A1 stays open: disk full"
+    )
+
+
+def test_a_test_text_unread_is_worded_with_its_error() -> None:
+    assert word_test_unread(OSError("bad blob")) == "(Orbit couldn't read it: bad blob)"

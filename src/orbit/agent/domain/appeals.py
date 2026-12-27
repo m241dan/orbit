@@ -16,6 +16,7 @@ AppealAnswerer = Literal["planner", "prover"]
 AppealState = Literal["open", "repairing", "answered"]
 
 AgreedChanges = Mapping[str, str | None]
+TreeChanges = Literal["changed", "unchanged"]
 
 MAX_REASON_CHARACTERS = 2000
 MAX_NOTE_CHARACTERS = 2000
@@ -187,6 +188,36 @@ def has_removal(appeals: Sequence[Appeal], task_id: str) -> bool:
     return any(appeal.task == task_id and appeal.verdict == "remove" for appeal in appeals)
 
 
+def is_emptied_by_appeal(
+    appeals: Sequence[Appeal],
+    task_id: str,
+    proofs: Sequence[StoredProof],
+    agreed: AgreedChanges,
+    changes: TreeChanges,
+) -> bool:
+    """Whether task ``task_id`` has nothing left to do: an appeal removed its test, it carries no
+    ``proofs`` nor ``agreed`` changes to the spec folder, and its tree has no ``changes``."""
+    return has_removal(appeals, task_id) and not proofs and not agreed and changes == "unchanged"
+
+
+def find_waiting_appeal(appeals: Sequence[Appeal], pending: Collection[str]) -> Appeal | None:
+    """The open appeal whose task, among the ``pending`` task ids, waits for its answer."""
+    return next(
+        (appeal for appeal in appeals if appeal.state == "open" and appeal.task in pending), None
+    )
+
+
+def find_rerun_task(appeals: Sequence[Appeal], pending: Collection[str]) -> str | None:
+    """The task of the latest answered appeal still among the ``pending`` task ids, to carry on
+    first."""
+    answered = (
+        appeal.task
+        for appeal in reversed(appeals)
+        if appeal.state == "answered" and appeal.task in pending
+    )
+    return next(answered, None)
+
+
 def list_test_proofs(proofs: Sequence[StoredProof], test: str) -> tuple[StoredProof, ...]:
     return tuple(stored for stored in proofs if test in stored.proof.files)
 
@@ -217,6 +248,18 @@ def word_not_spec_test(test: str) -> str:
         f"{test or 'That'} isn't a file of Orbit's copy of the spec folder; appeal a spec test by"
         " its path from the project's top level."
     )
+
+
+def word_spec_unread(error: Exception) -> str:
+    return f"Git failed reading the spec folder: {error}"
+
+
+def word_removal_failed(appeal: Appeal, error: Exception) -> str:
+    return f"Orbit couldn't remove {appeal.test}, so appeal {appeal.id} stays open: {error}"
+
+
+def word_test_unread(error: Exception) -> str:
+    return f"(Orbit couldn't read it: {error})"
 
 
 def word_appealed_again(test: str, kind: str) -> str:

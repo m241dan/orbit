@@ -28,6 +28,8 @@ from orbit.agent.domain.appeals import (
     find_answer_refusal,
     find_appeal,
     find_open_appeal,
+    find_rerun_task,
+    find_waiting_appeal,
     has_removal,
     list_copy_paths,
     list_task_appeals,
@@ -40,7 +42,10 @@ from orbit.agent.domain.appeals import (
     word_answer_reply,
     word_dismissal_reason,
     word_planner_appeal,
+    word_removal_failed,
     word_removed_notice,
+    word_spec_unread,
+    word_test_unread,
 )
 from orbit.agent.domain.proofs import (
     find_carrying_tasks,
@@ -125,27 +130,16 @@ class Appeals:
 
     def find_waiting(self) -> Appeal | None:
         """The open appeal whose task waits, pending, for its answer."""
-        return next(
-            (
-                appeal
-                for appeal in self._book.appeals
-                if appeal.state == "open" and self._is_pending(appeal.task)
-            ),
-            None,
-        )
+        return find_waiting_appeal(self._book.appeals, self._list_pending())
 
     def find_rerun_task(self) -> str | None:
         """The task of the latest answered appeal still pending, to carry on first."""
-        answered = (
-            appeal.task
-            for appeal in reversed(self._book.appeals)
-            if appeal.state == "answered" and self._is_pending(appeal.task)
-        )
-        return next(answered, None)
+        return find_rerun_task(self._book.appeals, self._list_pending())
 
-    def _is_pending(self, task_id: str) -> bool:
-        state = self._parts.tasks.board.find(task_id)
-        return state is not None and state.status == "pending"
+    def _list_pending(self) -> frozenset[str]:
+        return frozenset(
+            state.id for state in self._parts.tasks.board.tasks if state.status == "pending"
+        )
 
     def add_brief(self, task_id: str, prompt: str) -> str:
         return add_answered_briefs(prompt, list_task_appeals(self._book.appeals, (task_id,)))
@@ -172,7 +166,7 @@ class Appeals:
         try:
             base = await self._read_base()
         except TreeFailed as error:
-            return ArgumentsRefused(f"Git failed reading the spec folder: {error}")
+            return ArgumentsRefused(word_spec_unread(error))
         carried = collect_carried_files(proofs)
         chain = self._find_chain(task_id)
         copy = {**carried, **find_agreed_changes(self._book.appeals, chain)}
@@ -226,9 +220,7 @@ class Appeals:
         try:
             agreed = await self._agree(appeal, answer)
         except (ReadFailed, StoreFailed, TreeFailed) as error:
-            message = (
-                f"Orbit couldn't remove {appeal.test}, so appeal {appeal.id} stays open: {error}"
-            )
+            message = word_removal_failed(appeal, error)
             current_span().error(message, error)
             return Reply(message, is_error=True)
         answered = close_appeal(appeal, answer, agreed)
@@ -257,4 +249,4 @@ async def _read_text(base: _BaseSpec, test: str) -> str:
     try:
         return (await base.tree.read_blobs(base.commit, [test])).get(test, "")
     except TreeFailed as error:
-        return f"(Orbit couldn't read it: {error})"
+        return word_test_unread(error)

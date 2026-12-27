@@ -38,6 +38,7 @@ from orbit.protocol import (
     PLANNER,
     ActivateSession,
     AddTask,
+    EditTask,
     RemoveTask,
     RunTasks,
     TaskSpec,
@@ -292,6 +293,20 @@ async def test_an_appeal_kept_starts_a_new_agent_on_the_kept_work_with_the_note(
     assert lane is not None
     [appeal] = lane.appeals.appeals
     assert (appeal.state, appeal.verdict, appeal.answered_by) == ("answered", "keep", "planner")
+    await rig.close()
+
+
+async def test_an_answer_carries_on_the_appealing_task_before_a_task_queued_ahead_of_it() -> None:
+    heard = Heard()
+    rig = await waiting_rig(completes(heard), completes(heard), heard=heard)
+    await send(rig.session, EditTask(task_id="1", task=TaskSpec(prompt="Make it smaller.")))
+    await eventually(lambda: board_of(rig.session).get("1").status == "pending")
+
+    rig.answer(answering("keep"))
+
+    await eventually(lambda: board_of(rig.session).get("1").status == "completed")
+    assert heard.tasks[1].startswith("Fix the crash.")
+    assert heard.tasks[2].startswith("Make it smaller.")
     await rig.close()
 
 
