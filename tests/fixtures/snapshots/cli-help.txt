@@ -341,9 +341,10 @@
  each role, each cell saying where that role's agents get the skill: role, from the role's                                                                                                              
  skills; mapped, from the [[skills]] entries, given along with any task's list; task or                                                                                                                 
  reviewed task, only when that list names it; or —, never. A line then says what each means; with                                                                                                       
- --json, one JSON object. No orbit serve needs to be running, and nothing is written. Exits with                                                                                                        
- status 2 if the configuration is invalid, KEY names no setting, or --skills is given with KEY or                                                                                                       
- --full.                                                                                                                                                                                                
+ --json, one JSON object. Settings, roles, triggers and skills Orbit doesn't know are skipped,                                                                                                          
+ each with a warning on stderr. No orbit serve needs to be running, and nothing is written.                                                                                                             
+ Exits with status 2 if the configuration is invalid, KEY names no setting, or --skills is given                                                                                                        
+ with KEY or --full.                                                                                                                                                                                    
                                                                                                                                                                                                         
 ╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │   KEY      <str>  Show only the settings at or under this dotted key, such as roles.reviewer or server.port.                                                                                         │

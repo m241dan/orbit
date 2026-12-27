@@ -667,6 +667,52 @@ def test_showing_writes_nothing(project: Path, tmp_path: Path) -> None:
     assert sorted(tmp_path.rglob("*")) == before
 
 
+UNKNOWN_SETTING = "[verification]\nnew_setting = 1\n"
+
+SKIPPED_WARNING = (
+    ".orbit/config.toml: Orbit doesn't know verification.new_setting, so it's skipped. Check the"
+    " spelling, or update Orbit if a newer version added it.\n"
+)
+
+
+@pytest.mark.parametrize(
+    "args",
+    [[], ["--json"], ["--skills"], ["--skills", "--json"], ["fix_attempts"], ["--json", "roles"]],
+)
+def test_a_skipped_setting_is_warned_about_on_stderr_leaving_stdout_as_it_was(
+    project: Path, args: list[str]
+) -> None:
+    before = show(project, *args)
+    project_file(project, UNKNOWN_SETTING)
+    result = show(project, *args)
+    assert result.exit_code == 0, result.output
+    assert result.stdout == before.stdout
+    assert result.stderr == SKIPPED_WARNING
+
+
+@pytest.mark.parametrize("args", [["--json"], ["--skills", "--json"]])
+def test_json_stays_valid_with_a_skipped_setting(project: Path, args: list[str]) -> None:
+    project_file(project, UNKNOWN_SETTING)
+    result = show(project, *args)
+    assert isinstance(json.loads(result.stdout), dict)
+
+
+@pytest.mark.parametrize("args", [[], ["--json"], ["--skills"], ["fix_attempts"]])
+def test_nothing_skipped_leaves_stderr_empty(project: Path, args: list[str]) -> None:
+    project_file(project, "fix_attempts = 2\n")
+    result = show(project, *args)
+    assert result.exit_code == 0, result.output
+    assert result.stderr == ""
+
+
+def test_a_bad_value_beside_a_skipped_setting_still_exits_2(project: Path) -> None:
+    path = project_file(project, "fix_attempts = 0\n" + UNKNOWN_SETTING)
+    result = show(project)
+    assert result.exit_code == 2
+    assert result.stderr.startswith(f"{INVALID_CONFIG}{path}: ")
+    assert result.stdout == ""
+
+
 def map_rows(table: str) -> dict[str, dict[str, str]]:
     header, *rows = (re.split(r" {2,}", line) for line in table.splitlines())
     return {skill: dict(zip(header[1:], cells, strict=True)) for skill, *cells in rows}

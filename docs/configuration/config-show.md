@@ -96,6 +96,17 @@ files nest by skill only, each keyed by its whole path,
 stops it with status 2 naming the key, and an invalid configuration with status 2 and the message
 naming each problem by its key (see [Reading it](project-config.md#reading-it)).
 
+## Settings Orbit doesn't know
+
+A setting, role, trigger or skill the workspace's `.orbit/config.toml` has and this Orbit doesn't
+know is skipped (see [Settings Orbit doesn't know](project-config.md#settings-orbit-doesnt-know)),
+and `orbit config show` prints each one's warning, the same text the workspace shows, on stderr,
+with or without a `KEY`, `--json` or `--skills`. The report on stdout is unchanged, so `--json`
+still parses, and the status stays 0; a known setting with a bad value still stops it with
+status 2.
+
+## The skill map
+
 `--skills` prints which agents get each skill instead (see [The skill map](skill-map.md)). The
 [user layer and config show plan](../plans/00029-feature-user-layer-and-config-show.md) records
 the requirements.

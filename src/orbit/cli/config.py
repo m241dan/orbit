@@ -1,4 +1,5 @@
 import os
+from collections.abc import Sequence
 from pathlib import Path
 
 import typer
@@ -58,9 +59,10 @@ def show(
     each role, each cell saying where that role's agents get the skill: role, from the role's
     skills; mapped, from the [\\[skills]] entries, given along with any task's list; task or
     reviewed task, only when that list names it; or —, never. A line then says what each means; with
-    --json, one JSON object. No orbit serve needs to be running, and nothing is written. Exits with
-    status 2 if the configuration is invalid, KEY names no setting, or --skills is given with KEY or
-    --full.
+    --json, one JSON object. Settings, roles, triggers and skills Orbit doesn't know are skipped,
+    each with a warning on stderr. No orbit serve needs to be running, and nothing is written.
+    Exits with status 2 if the configuration is invalid, KEY names no setting, or --skills is given
+    with KEY or --full.
     """
     if skills:
         _refuse_with_skills(key, full)
@@ -69,7 +71,8 @@ def show(
     if skills:
         _show_skills(root, user_config, as_json)
         return
-    report = read_configured(lambda: _report(root, user_config))
+    report, skipped = read_configured(lambda: _report(root, user_config))
+    _warn(skipped)
     if key is not None:
         with exit_on(UnknownKey):
             report = subtree(report, key)
@@ -85,11 +88,18 @@ def _refuse_with_skills(key: str | None, full: bool) -> None:
 
 
 def _show_skills(root: Path, config_dir: Path, as_json: bool) -> None:
-    skills = read_configured(lambda: skill_map(read_config(str(root), config_dir)))
+    config = read_configured(lambda: read_config(str(root), config_dir))
+    skills = skill_map(config)
+    _warn(config.skipped)
     typer.echo(skill_map_json(skills) if as_json else skill_map_text(skills))
 
 
-def _report(root: Path, config_dir: Path) -> ConfigReport:
+def _warn(skipped: Sequence[str]) -> None:
+    for warning in skipped:
+        typer.echo(warning, err=True)
+
+
+def _report(root: Path, config_dir: Path) -> tuple[ConfigReport, tuple[str, ...]]:
     sources = read_config_sources(str(root), config_dir)
     tables = {
         "storage": read_storage(config_dir),
@@ -98,4 +108,4 @@ def _report(root: Path, config_dir: Path) -> ConfigReport:
         "habitats": read_habitats(config_dir),
         "images": read_images(config_dir),
     }
-    return config_report(sources, tables)
+    return config_report(sources, tables), sources.config.skipped

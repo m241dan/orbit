@@ -1732,6 +1732,11 @@ def test_orbit_runs_its_knowledge_review_every_30_landings_and_its_sweep_every_3
     assert shipped_sweep.every == 50
 
 
+def test_orbits_own_config_skips_nothing(config_dir: Path) -> None:
+    root = Path(__file__).parent.parent
+    assert read_config(str(root), config_dir).skipped == ()
+
+
 def test_orbits_full_stack_test_failing_holds_no_merges(config_dir: Path) -> None:
     root = Path(__file__).parent.parent
     sets = read_config(str(root), config_dir).verification.sets

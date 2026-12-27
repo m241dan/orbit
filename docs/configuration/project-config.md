@@ -165,5 +165,5 @@ that the config finds its habitat again (see
 once, and one that skips something and leaves no task checks keeps the checks from before (see
 [Checks reloaded on landing](../verification/reloading-checks.md)).
 
-`orbit config show` prints every setting in effect and where it came from (see
-[Seeing the configuration in effect](config-show.md)).
+`orbit config show` prints every setting in effect and where it came from, and each skipped item's
+warning on stderr (see [Seeing the configuration in effect](config-show.md#settings-orbit-doesnt-know)).

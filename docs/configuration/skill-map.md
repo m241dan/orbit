@@ -39,7 +39,10 @@ mapped: in [[skills]]; always given, after the task's list.
 
 With `--json` it's one JSON object, `{"skills": {"cpp": {"planner": "—", "coder": "task", …}, …}}`.
 It shows the whole map, so `--skills` with a `KEY` or `--full` stops with status 2 and
-`--skills shows the whole map; it takes no key or --full.`
+`--skills shows the whole map; it takes no key or --full.` A skill name the project's
+`.orbit/config.toml` names and Orbit doesn't know, like anything else it skips, gives its warning
+on stderr, and the map on stdout leaves it out (see
+[Seeing the configuration in effect](config-show.md#settings-orbit-doesnt-know)).
 
 How role, task and path skills combine is in [Delivering skills](../skills/delivery.md); the
 [skills add to the mapping plan](../plans/00045-feature-skills-add-to-mapping.md) records the
