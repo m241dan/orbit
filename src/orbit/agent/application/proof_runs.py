@@ -124,8 +124,8 @@ def name_repair_checkout(task_id: str) -> str:
     return f"{REPAIR_PREFIX}{task_id}"
 
 
-def name_landed_checkout(proof: Proof) -> str:
-    return f"{LANDED_PREFIX}{proof.batch}-{proof.finding}"
+def name_landed_checkout(commit: str) -> str:
+    return f"{LANDED_PREFIX}{commit}"
 
 
 class ProofRuns:
@@ -285,12 +285,15 @@ class ProofRuns:
         ``files``, after the project's setup."""
         return await self._run_one(name, commit, files, VerificationStep(REPAIR_RUN, command))
 
-    async def run_landed(self, commit: str, proof: Proof) -> CheckoutRuns | ProofRefused:
-        """Run landed ``proof``'s command once in a fresh checkout at ``commit``, whose spec folder
-        holds it as it stands there, after the project's setup. Raises :class:`TreeFailed` when
-        git fails making the checkout."""
-        step = VerificationStep(name_proof_step(proof), proof.command)
-        return await self._run_one(name_landed_checkout(proof), commit, {}, step)
+    async def run_landed(self, commit: str, proofs: Sequence[Proof]) -> CheckoutRuns | ProofRefused:
+        """Run each landed proof of ``proofs``' command once, in order, every one however the
+        others end, in one fresh checkout at ``commit``, whose spec folder holds them as they stand
+        there, after the project's setup, holding one check slot throughout. Raises
+        :class:`TreeFailed` when git fails making the checkout."""
+        steps = tuple(VerificationStep(name_proof_step(proof), proof.command) for proof in proofs)
+        holding = _Holding(self._site.seat.hold)
+        ran = await self._run_chosen(name_landed_checkout(commit), commit, {}, steps, holding)
+        return _refuse_unstarted(ran)
 
     async def _run_one(
         self, name: str, commit: str, files: Mapping[str, str], step: VerificationStep

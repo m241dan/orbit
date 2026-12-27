@@ -240,6 +240,21 @@ def judge_landed_run(proof: Proof, commit: str, outcome: StepOutcome) -> ProofRe
             return ProofFailedAt(proof, commit, outcome.output)
 
 
+def judge_landed_runs(
+    proofs: Sequence[Proof], commit: str, outcomes: Sequence[StepOutcome]
+) -> tuple[ProofRecheck, ...]:
+    """How each of ``proofs`` came out at ``commit``, from its run among ``outcomes``, in the same
+    order."""
+    return tuple(
+        judge_landed_run(proof, commit, outcome)
+        for proof, outcome in zip(proofs, outcomes, strict=True)
+    )
+
+
+def mark_unrun(proofs: Sequence[Proof], commit: str, reason: str) -> tuple[ProofNotRunAt, ...]:
+    return tuple(ProofNotRunAt(proof, commit, reason) for proof in proofs)
+
+
 def word_checkout_failed(error: str) -> str:
     return f"Git failed making its checkout: {error}"
 

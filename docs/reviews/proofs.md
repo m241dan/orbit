@@ -544,10 +544,10 @@ with the same rule, carrying no proofs, before anything is built (see
 When a batch's review is due, before its tasks are queued, each `landed` proof of the findings
 the batch fixed, those its lenses are briefed on (see
 [Lens reviews](lens-reviews.md#verdicts-on-your-own-findings)), runs once more, at the batch's
-last commit, in a fresh checkout named `landed-<review>-<finding>` whose spec folder holds it as it
-stands there, after the project's setup, holding one check slot, as a step named
-`Proof <finding> of <review>` (`ProofRuns.run_landed`); the checkout is dropped however the run
-ends. A batch whose fixed findings have no landed proof runs nothing and queues its review as it
+last commit. They all run in one fresh checkout named `landed-<commit>`, whose spec folder holds
+them as they stand there, after one run of the project's setup, holding one check slot
+throughout, each as a step named `Proof <finding> of <review>`, in turn, every one however the
+others end (`ProofRuns.run_landed`); the checkout is dropped however the runs end. A batch whose fixed findings have no landed proof runs nothing and queues its review as it
 always did. Domain's `judge_landed_run` (in `orbit.agent.domain.finding_verdicts`) reads the run:
 
 - A proof that passes is shown to its lens as `Run at <commit> after the batch landed: passed.`
@@ -565,11 +565,12 @@ always did. Domain's `judge_landed_run` (in `orbit.agent.domain.finding_verdicts
   [Guards](../triggers/guards.md)) for findings all reopened this way isn't queued; the Bugs and
   Tests lenses, which review every batch, still are.
 - A proof that can't run, for want of a habitat, a container that won't start (a failed step that
-  never started) or git failing to make its checkout, reopens nothing: its lens reviews as if it
-  passed, shown `Run at <commit> after the batch landed: not run: <reason>`, and an
-  `orbit.proofs.unrun` event goes on the span current (see [Spans](../telemetry/spans.md)).
-- A proof that Orbit's halt or close cuts short, and every landed proof of the batch still waiting
-  to run behind it, can't run either, its reason `Orbit stopped before its run finished.`: the
-  batch's review is booked all the same, with the proofs that ran keeping their outcomes, before
-  the cancel goes on to whatever was stopping, so a batch whose recheck a halt interrupts doesn't
-  lose its review.
+  never started) or git failing to make its checkout, reopens nothing; a missing habitat, a failed
+  setup, refused images or git failing leaves every proof of the batch not run, with the same
+  reason (`mark_unrun`). Its lens reviews as if it passed, shown
+  `Run at <commit> after the batch landed: not run: <reason>`, and an `orbit.proofs.unrun` event
+  for each proof goes on the span current (see [Spans](../telemetry/spans.md)).
+- A halt or close that cuts the batch's run short leaves every landed proof of the batch not run,
+  its reason `Orbit stopped before its run finished.`: the batch's review is booked all the same,
+  before the cancel goes on to whatever was stopping, so a batch whose recheck a halt interrupts
+  doesn't lose its review.

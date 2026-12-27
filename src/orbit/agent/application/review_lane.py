@@ -49,10 +49,11 @@ from orbit.agent.domain.finding_verdicts import (
     Verdict,
     add_reopenings,
     give_verdict,
-    judge_landed_run,
+    judge_landed_runs,
     list_landed_proofs,
     list_reopenings,
     mark_reopened,
+    mark_unrun,
     refuse_unjudged,
     refuse_verdict,
     word_checkout_failed,
@@ -276,6 +277,10 @@ def _note_unrun(unrun: ProofNotRunAt) -> ProofNotRunAt:
     attributes = {"proof": name_proof_step(unrun.proof), "error": unrun.reason}
     current_span().event(SpanEventName.PROOF_UNRUN, attributes)
     return unrun
+
+
+def _note_if_unrun(recheck: ProofRecheck) -> ProofRecheck:
+    return _note_unrun(recheck) if isinstance(recheck, ProofNotRunAt) else recheck
 
 
 def _raise_if_cut_short(end: _RecheckEnd) -> None:
@@ -1051,10 +1056,10 @@ class ReviewLane:
     async def _review_round(self, job: ReviewJob) -> _PlannedRound:
         """The round of ``job``, its lenses that raised findings its batch fixed booked to give
         each a verdict and briefed on them. The landed proofs of those findings run first, at the
-        batch's last commit: a finding whose proof fails is reopened for the batch's merge pass,
-        left out of its lens's briefing, and raises nothing for it. A cancel during those runs
-        leaves the proofs it cut short not run, and is told in the result rather than raised, so
-        the round is booked all the same."""
+        batch's last commit, in one checkout: a finding whose proof fails is reopened for the
+        batch's merge pass, left out of its lens's briefing, and raises nothing for it. A cancel
+        during those runs leaves every proof not run, and is told in the result rather than raised,
+        so the round is booked all the same."""
         roles = self._desk.agents.roles
         verifiers = {name for name, role in roles.items() if VERIFY_FINDING in role.granted_tools}
         fixed = list_fixed_findings(job, self._group_by_batch, self._board.tasks, verifiers)
@@ -1075,34 +1080,27 @@ class ReviewLane:
         return _PlannedRound(review, booking, rechecked.end)
 
     async def _recheck_proofs(self, job: ReviewJob, proofs: Sequence[Proof]) -> _Rechecked:
+        if not proofs:
+            return _Rechecked((), "finished")
         commit = job.commits[-1]
-        rechecks: list[ProofRecheck] = []
-        for index, proof in enumerate(proofs):
-            try:
-                rechecks.append(await self._recheck(commit, proof))
-            except asyncio.CancelledError:
-                cut = [
-                    _note_unrun(ProofNotRunAt(each, commit, RUN_CUT_SHORT))
-                    for each in proofs[index:]
-                ]
-                return _Rechecked((*rechecks, *cut), "cut_short")
-        return _Rechecked(tuple(rechecks), "finished")
+        try:
+            rechecks = await self._run_landed(commit, proofs)
+        except asyncio.CancelledError:
+            cut = mark_unrun(proofs, commit, RUN_CUT_SHORT)
+            return _Rechecked(tuple(_note_unrun(each) for each in cut), "cut_short")
+        return _Rechecked(tuple(_note_if_unrun(each) for each in rechecks), "finished")
 
-    async def _recheck(self, commit: str, proof: Proof) -> ProofRecheck:
-        recheck = await self._run_landed(commit, proof)
-        return _note_unrun(recheck) if isinstance(recheck, ProofNotRunAt) else recheck
-
-    async def _run_landed(self, commit: str, proof: Proof) -> ProofRecheck:
+    async def _run_landed(self, commit: str, proofs: Sequence[Proof]) -> tuple[ProofRecheck, ...]:
         runs = self._hooks.proofs
         if runs is None:
-            return ProofNotRunAt(proof, commit, NO_HABITAT_TO_RUN)
+            return mark_unrun(proofs, commit, NO_HABITAT_TO_RUN)
         try:
-            ran = await runs.run_landed(commit, proof)
+            ran = await runs.run_landed(commit, proofs)
         except TreeFailed as error:
-            return ProofNotRunAt(proof, commit, word_checkout_failed(str(error)))
+            return mark_unrun(proofs, commit, word_checkout_failed(str(error)))
         if isinstance(ran, ProofRefused):
-            return ProofNotRunAt(proof, commit, ran.reason)
-        return judge_landed_run(proof, commit, ran.outcomes[0])
+            return mark_unrun(proofs, commit, ran.reason)
+        return judge_landed_runs(proofs, commit, ran.outcomes)
 
     async def _read_proofs(self) -> Sequence[StoredProof]:
         try:

@@ -1,15 +1,16 @@
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from functools import partial
 from typing import Any
 
 from orbit.agent.application.habitat_builder import HabitatCheckouts
-from orbit.agent.application.ports import ContainerPlace, Reply, TreeFailed
+from orbit.agent.application.ports import ContainerPlace, Reply, StepRunner, TreeFailed
 from orbit.agent.application.proof_runs import CheckoutRuns, ProofRuns
 from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.workspace_host import WorkspaceHost
+from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.finding_verdicts import (
     NO_HABITAT_TO_RUN,
     OWN_FINDINGS_HEADING,
@@ -115,7 +116,7 @@ class SetupFailingRuns(ProofRuns):
     def __init__(self) -> None:
         pass
 
-    async def run_landed(self, commit: str, proof: Proof) -> CheckoutRuns | ProofRefused:
+    async def run_landed(self, commit: str, proofs: Sequence[Proof]) -> CheckoutRuns | ProofRefused:
         return ProofRefused(word_proof_unstarted(SetupFailed("npm ci failed")))
 
 
@@ -126,7 +127,7 @@ class GatedRuns(ProofRuns):
         self.entered = asyncio.Event()
         self.gate = asyncio.Event()
 
-    async def run_landed(self, commit: str, proof: Proof) -> CheckoutRuns | ProofRefused:
+    async def run_landed(self, commit: str, proofs: Sequence[Proof]) -> CheckoutRuns | ProofRefused:
         self.entered.set()
         await self.gate.wait()
         return ProofRefused("Unreachable once cancelled.")
@@ -244,7 +245,7 @@ def proof_session(
     return session
 
 
-def with_habitat(steps: ProofSteps, checkouts: FakeCheckouts) -> dict[str, Any]:
+def with_habitat(steps: StepRunner, checkouts: FakeCheckouts) -> dict[str, Any]:
     return {
         "verification": checking((), steps),
         "habitat_checkouts": HabitatCheckouts(checkouts, LOCAL_MIRROR),
@@ -280,7 +281,7 @@ async def test_a_proof_passing_at_the_batchs_last_commit_is_shown_passing_to_its
     own = briefs[0].split(OWN_FINDINGS_HEADING, 1)[1]
     assert "Last run: passed as its fix landed.\nRun at c2 after the batch landed: passed." in own
     assert replies[0].text == "Recorded: F1 is verified."
-    fresh = "/state/checkouts/unregistered/landed-batch-1-F1"
+    fresh = "/state/checkouts/unregistered/landed-c2"
     assert steps.proof_runs == [(PROOF.command, fresh)]
     assert (fresh, "c2") in checkouts.made
     assert fresh in checkouts.dropped
@@ -471,6 +472,131 @@ async def test_a_cancel_cutting_a_quiet_proof_recheck_short_still_books_the_batc
         (TESTS_REVIEWER, "pending"),
     ]
     assert [f.outcome for f in board_of(session).tasks[4].findings] == ["fixed"]
+
+
+HANG = ("Hang on huge input", "normal")
+SECOND_PROOF_STEP = "Proof F2 of batch-1"
+SECOND_PROOF = replace(PROOF, finding="F2", command=("uv", "run", "pytest", "-k", "huge"))
+LANDED_CHECKOUT = "/state/checkouts/unregistered/landed-c2"
+
+
+class NamedSteps:
+    """Steps coming out as :attr:`outcomes` gives by name, passing otherwise; each is noted with
+    the root it ran in."""
+
+    def __init__(self, outcomes: dict[str, StepOutcome]) -> None:
+        self.outcomes = outcomes
+        self.runs: list[tuple[str, str]] = []
+
+    async def __call__(
+        self, step: VerificationStep, root: str, place: ContainerPlace
+    ) -> StepOutcome:
+        self.runs.append((step.name, root))
+        return self.outcomes.get(step.name, StepPassed("ok"))
+
+    def runs_in(self, root: str) -> list[str]:
+        return [name for name, ran_in in self.runs if ran_in == root]
+
+
+def two_proof_session(
+    batch_lenses: list[Script], merge_passes: tuple[Script, ...], **options: Any
+) -> WorkspaceHost:
+    """A session whose first task's commit review finds the crash and the hang by the Bugs lens,
+    which one fix task files, both their proofs landed with it, and whose batch review plays
+    ``batch_lenses`` and ``merge_passes``; its project has a setup."""
+    store = FakeStore()
+    store.finding_proofs[1] = PROOF
+    store.finding_proofs[2] = SECOND_PROOF
+    store.last_finding_proof_id = 2
+    tree = FakeTree(changes=("src/x.py",))
+    tree.setup = Setup(command=("make", "deps"))
+    session, _, _ = session_for(
+        claims_done,
+        *[reports(CRASH, HANG) if role == BUGS_REVIEWER else reports() for role in LENS_REVIEWERS],
+        claims_done,
+        *batch_lenses,
+        reviewers=(files("Fix both", ["F1", "F2"], []), *merge_passes),
+        review=True,
+        triggers=SHIPPED_TRIGGERS,
+        review_limits=TWO_ROUNDS,
+        tree=tree,
+        store=store,
+        **options,
+    )
+    return session
+
+
+async def test_a_batchs_landed_proofs_run_in_one_checkout_after_one_setup_however_each_ends() -> (
+    None
+):
+    briefs: list[str] = []
+    replies: list[Reply] = []
+    merged: list[str] = []
+    steps, checkouts = NamedSteps({PROOF_STEP: ASSERTED}), FakeCheckouts()
+    session = two_proof_session(
+        [judges(briefs, replies, "F2"), judges([], [])],
+        (merges(merged),),
+        **with_habitat(steps, checkouts),
+    )
+    tasks = await run_to_end(session)
+
+    assert steps.runs_in(LANDED_CHECKOUT) == ["setup", PROOF_STEP, SECOND_PROOF_STEP]
+    assert [made for made in checkouts.made if "/landed-" in made[0]] == [(LANDED_CHECKOUT, "c2")]
+    assert LANDED_CHECKOUT in checkouts.dropped
+    own = find_own_brief(briefs).split(OWN_FINDINGS_HEADING, 1)[1]
+    assert "Run at c2 after the batch landed: passed." in own
+    assert "Crash on empty input" not in own
+    assert replies[0].text == "Recorded: F2 is verified."
+    assert [(f.id, f.outcome, f.reason) for f in tasks[2].findings] == [
+        ("F1", "reopened", FAILED_NOTE),
+        ("F2", "verified", "It checks the length first."),
+    ]
+    [brief] = merged
+    assert f"F1 · {BUGS_REVIEWER} · normal: Reopened: Crash on empty input" in brief
+
+
+async def test_a_failed_setup_leaves_every_landed_proof_not_run_and_reopens_nothing() -> None:
+    briefs: list[str] = []
+    traced = Traced()
+    steps = NamedSteps({"setup": StepFailed("no network", 1)})
+    session = two_proof_session(
+        [judges(briefs, [], "F1", "F2"), judges([], [])],
+        (),
+        telemetry=traced.telemetry,
+        **with_habitat(steps, FakeCheckouts()),
+    )
+    tasks = await run_to_end(session)
+
+    unstarted = word_proof_unstarted(SetupFailed("no network"))
+    assert steps.runs_in(LANDED_CHECKOUT) == ["setup"]
+    own = find_own_brief(briefs)
+    assert own.count(f"Run at c2 after the batch landed: not run: {unstarted}") == 2
+    assert [(f.id, f.outcome) for f in tasks[2].findings] == [
+        ("F1", "verified"),
+        ("F2", "verified"),
+    ]
+    events = span_events(traced)
+    assert (SpanEventName.PROOF_UNRUN, {"proof": PROOF_STEP, "error": unstarted}) in events
+    assert (SpanEventName.PROOF_UNRUN, {"proof": SECOND_PROOF_STEP, "error": unstarted}) in events
+
+
+async def test_a_checkout_git_cant_make_leaves_every_landed_proof_not_run() -> None:
+    briefs: list[str] = []
+    steps = NamedSteps({})
+    session = two_proof_session(
+        [judges(briefs, [], "F1", "F2"), judges([], [])],
+        (),
+        **with_habitat(steps, UnmadeProofCheckouts()),
+    )
+    tasks = await run_to_end(session)
+
+    unmade = "Git failed making its checkout: fatal: bad object c2"
+    assert find_own_brief(briefs).count(f"Run at c2 after the batch landed: not run: {unmade}") == 2
+    assert [name for name, _ in steps.runs if name.startswith("Proof ")] == []
+    assert [(f.id, f.outcome) for f in tasks[2].findings] == [
+        ("F1", "verified"),
+        ("F2", "verified"),
+    ]
 
 
 ALWAYS_ON_LENSES = ("bugs-review", "tests-review")

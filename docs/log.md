@@ -2,6 +2,11 @@
 
 ## 2026-12-27
 
+- A batch's landed proofs run again before its review in one fresh checkout, `landed-<commit>`,
+  after one run of the project's setup and holding one check slot, each step run however the
+  others end, rather than a checkout, a setup and a slot wait per proof; a failed setup, refused
+  images or git failing leaves every proof not run with the reason
+  ([Finding proofs](reviews/proofs.md#after-the-batch-lands)).
 - A batch whose failed proof recheck reopens a finding no longer drops the reopening when its
   review books no lens, or only a lone task that can't report findings: the review's group opens
   for the `Reopened:` finding and its merge pass is queued

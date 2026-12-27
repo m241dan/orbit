@@ -21,10 +21,12 @@ from orbit.agent.domain.finding_verdicts import (
     add_reopenings,
     give_verdict,
     judge_landed_run,
+    judge_landed_runs,
     list_landed_proofs,
     list_reopenings,
     list_unjudged,
     mark_reopened,
+    mark_unrun,
     read_verdict,
     refuse_unjudged,
     refuse_verdict,
@@ -413,6 +415,25 @@ def test_a_landed_proofs_run_is_judged_by_how_it_came_out(
     outcome: StepOutcome, expected: ProofRecheck
 ) -> None:
     assert judge_landed_run(LANDED, "c9", outcome) == expected
+
+
+def test_each_landed_proof_is_judged_by_its_own_run_in_order() -> None:
+    other = replace(LANDED, finding="F2")
+    outcomes = (StepFailed("E   assert 2 == 3", 1), StepPassed("1 passed"))
+
+    assert judge_landed_runs((LANDED, other), "c9", outcomes) == (
+        ProofFailedAt(LANDED, "c9", "E   assert 2 == 3"),
+        ProofPassedAt(other, "c9"),
+    )
+
+
+def test_every_landed_proof_is_marked_not_run_for_the_same_reason() -> None:
+    other = replace(LANDED, finding="F2")
+
+    assert mark_unrun((LANDED, other), "c9", "npm ci failed") == (
+        ProofNotRunAt(LANDED, "c9", "npm ci failed"),
+        ProofNotRunAt(other, "c9", "npm ci failed"),
+    )
 
 
 def test_a_failed_proofs_note_names_the_commit_and_the_end_of_its_output() -> None:
