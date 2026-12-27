@@ -406,6 +406,7 @@ def test_a_commit_reviews_values_are_its_title_its_limit_and_what_it_is_told() -
         "queued": f"{QUEUED}\n- Add tests\n- Rename x",
         "landed_since": f"{LANDED}\n- Add B\n- Add C",
         "own_findings": "",
+        "test_changes": "",
     }
 
 
@@ -560,6 +561,7 @@ def test_a_sets_report_reviews_values_title_it_by_its_commit() -> None:
         "queued": "",
         "landed_since": "",
         "own_findings": "",
+        "test_changes": "",
     }
 
 

@@ -8,4 +8,6 @@
 
 {own_findings}
 
+{test_changes}
+
 {diff}

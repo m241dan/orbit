@@ -28,6 +28,7 @@ from orbit.agent.domain.template_variables import (
     QUEUED,
     SAMPLE,
     SINCE_COMMITS,
+    TEST_CHANGES,
     TITLE,
     TOUCHED_CONCEPTS,
 )
@@ -1014,6 +1015,7 @@ def review_values(
                 MISSING: _paragraphs(_missing(job)),
                 LANDED_SINCE: _paragraphs(_landed(landed_since.subjects)),
                 OWN_FINDINGS: "",
+                TEST_CHANGES: "",
             }
 
 

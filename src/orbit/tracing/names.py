@@ -46,6 +46,7 @@ class SpanEventName:
     MERGE_CONFLICT: Final = "orbit.merge.conflict"
     TRIGGER_PATHS_FAILED: Final = "orbit.trigger.paths_failed"
     TRIGGER_BUNDLE_FAILED: Final = "orbit.trigger.bundle_failed"
+    TRIGGER_TEST_CHANGES_FAILED: Final = "orbit.trigger.test_changes_failed"
     TRIGGER_BUNDLE_UNREAD: Final = "orbit.trigger.bundle_unread"
     MCP_REFUSED: Final = "orbit.mcp.refused"
     HABITAT_CLEANUP_FAILED: Final = "orbit.habitat.cleanup_failed"

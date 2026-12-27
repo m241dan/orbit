@@ -68,6 +68,7 @@ Events:
 | `orbit.merge.conflict` | | The task's work conflicted with the base branch. |
 | `orbit.trigger.paths_failed` | `orbit.trigger` (string), `error` (string) | Git couldn't list the paths the task's commit changed, so the trigger named, which has `paths`, fired all the same; `error` is git's. A batch's review notes it on the span current as the batch is done. |
 | `orbit.trigger.bundle_failed` | `orbit.trigger` (string), `error` (string) | Git couldn't list the files the landed commit tracks, so the trigger named, which `bundle-present` guards, fired all the same; `error` is git's. |
+| `orbit.trigger.test_changes_failed` | `error` (string) | Git couldn't list the paths a batch's commits changed, so its tests lens was queued without being told which shared fixtures or test configuration the batch changed; `error` is git's. Noted on the span current as the batch is done. |
 | `orbit.trigger.bundle_unread` | `orbit.trigger` (string), `error` (string) | Git couldn't read the docs bundle at the commit of the knowledge review or sweep the trigger named queued as the task landed, so it goes ahead without concepts; `error` is git's. |
 | `exception` | `exception.type`, `exception.message` | The task ended in error. |
 

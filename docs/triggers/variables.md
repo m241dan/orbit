@@ -53,6 +53,15 @@ for every other review, every other role and a role not granted `verify_finding`
 round briefs its lenses from a template of its own instead, its `{title}` then `{own_findings}`,
 whatever their trigger's prompt (see [Batches and rounds](../reviews/batches.md#rounds)).
 
+`{test_changes}` is, for the tests lens's (`tests-reviewer`) task in a batch review, the files the
+batch's commits changed that match `SHARED_TEST_PATHS`, the globs of shared fixtures and test
+configuration (`find_shared_test_changes`, in `orbit.agent.domain.shared_test_changes`), in one
+paragraph: `This batch changed shared fixtures or test configuration: <files>. Check that no test
+was weakened to pass.` It's empty for every other role, every commit review, a batch that changed
+none of those files, and a batch whose changed files git couldn't list, which is recorded on the
+span as `orbit.trigger.test_changes_failed`. The shipped `lens-review.md` places it after
+`{own_findings}`, before `{diff}`.
+
 `{touched_concepts}` and `{concept_sample}` are a knowledge review's lists: the docs bundle's
 concepts whose `covers` match the files changed since that trigger's last knowledge review, with
 every unreadable one, under `Concepts the changes touched (read these):`, and a rotating sample of

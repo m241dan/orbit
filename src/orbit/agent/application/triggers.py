@@ -25,7 +25,19 @@ from orbit.agent.domain.reviews import (
     review_values,
 )
 from orbit.agent.domain.roles import Role, enabled_roles, role_task
-from orbit.agent.domain.template_variables import OWN_FINDINGS, TASK, TASK_SKILLS, TRIGGER
+from orbit.agent.domain.shared_test_changes import (
+    find_shared_test_changes,
+    is_briefed_on_test_changes,
+    keep_test_changes,
+    word_test_changes,
+)
+from orbit.agent.domain.template_variables import (
+    OWN_FINDINGS,
+    TASK,
+    TASK_SKILLS,
+    TEST_CHANGES,
+    TRIGGER,
+)
 from orbit.agent.domain.tools import REPORT_FINDING
 from orbit.agent.domain.triggers import (
     BUNDLE_PRESENT,
@@ -362,7 +374,30 @@ class TriggerEngine:
             return await self._sift(triggers, event, verdicts, review, "verdicts")
         skills = review_skills(job, self._tasks.board.find)
         values = partial(self._values, job, skills)
-        return await self._sift(guarded, event, values, review, "trigger")
+        fired = await self._sift(guarded, event, values, review, "trigger")
+        return replace(fired, firing=await self._show_test_changes(fired.firing, event))
+
+    async def _show_test_changes(
+        self, firing: _Firing | None, event: TriggerEvent
+    ) -> _Firing | None:
+        if firing is None or not self._is_any_briefed_on_test_changes(firing):
+            return firing
+        try:
+            changed = await self._changed_paths(event)
+        except TreeFailed as exc:
+            error = {"error": str(exc)}
+            current_span().event(SpanEventName.TRIGGER_TEST_CHANGES_FAILED, error)
+            return firing
+        words = word_test_changes(find_shared_test_changes(changed))
+        return replace(firing, values={**firing.values, TEST_CHANGES: words})
+
+    def _is_any_briefed_on_test_changes(self, firing: _Firing) -> bool:
+        specs = self._desk.agents.roles
+        return any(
+            is_briefed_on_test_changes(role)
+            for _, trigger in firing.listening
+            for role, _ in firing.queues(trigger, specs)
+        )
 
     def _list_firing_triggers(self) -> dict[str, Trigger]:
         verification = verification_state(self._desk.agents.checks.task_checks)
@@ -529,7 +564,8 @@ def _queue_for(
     template = firing.choose_template(trigger)
     values = {**firing.values, TRIGGER: name}
     own = {} if review is None else review.own_findings
-    told = {**values, OWN_FINDINGS: own[role]} if role in own else values
+    briefed = {**values, OWN_FINDINGS: own[role]} if role in own else values
+    told = keep_test_changes(role, briefed)
     prompt = render_template(template, told)
     held = render_held_prompt(template, told)
     return _Queued(name, trigger, role, prompt, held, ReviewTemplate(template, drop_diff(told)))

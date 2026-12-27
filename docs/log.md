@@ -2,6 +2,11 @@
 
 ## 2026-12-27
 
+- A batch review's tests lens is told, through the new `task_landed` variable `{test_changes}`,
+  which shared fixtures or test configuration the batch changed, and asked to check no test was
+  weakened to pass; every other lens and every commit review gets it empty
+  ([Lens reviews](reviews/lens-reviews.md#shared-fixtures-in-a-batch)).
+
 - The lenses a batch review queues read its verdict-only scope from the job the planner recorded,
   and no longer from a copy on the round, which other rounds left full: only the lens round is
   briefed with the verdict check, while a verdict-only job's merge pass and provers keep their own

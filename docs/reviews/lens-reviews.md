@@ -6,6 +6,7 @@ covers:
   - src/orbit/agent/application/review_lane.py
   - src/orbit/agent/domain/reviews.py
   - src/orbit/agent/domain/finding_verdicts.py
+  - src/orbit/agent/domain/shared_test_changes.py
   - src/orbit/agent/external/triggers/triggers.toml
   - src/orbit/agent/external/triggers/lens-review.md
   - src/orbit/agent/external/instructions/lens-reviewer.md
@@ -118,6 +119,18 @@ each briefed with its own findings alone and no diff, its `report_finding` is re
 is a verdict-only check of fixes at the last round: give verdicts, report nothing new.` (see
 [Batches and rounds](batches.md#rounds)). A lens task that ends otherwise, giving up or taken off
 the board, leaves its findings `fixed`.
+
+## Shared fixtures in a batch
+
+A batch of fixes may pass by changing what its tests stand on rather than the code. When a batch
+review's commits change shared fixtures or test configuration, the files matching
+`SHARED_TEST_PATHS` (`**/conftest.py`, `**/fixtures/**`, `tests/*helpers*.py`, `tests/*fakes*.py`,
+`pyproject.toml`, `setup.cfg`, `pytest.ini`, `tox.ini`, `**/vitest.config.*`, `**/jest.config.*`,
+`**/playwright.config.*`, `**/tsconfig*.json` and `package.json`, in
+`orbit.agent.domain.shared_test_changes`), the tests lens's task is told so through
+`{test_changes}`, which `lens-review.md` places before the diff: `This batch changed shared
+fixtures or test configuration: <files>. Check that no test was weakened to pass.` Every other
+lens, and every commit review, gets it empty (see [Template variables](../triggers/variables.md)).
 
 The [lens reviews and schedules plan](../plans/00042-feature-lens-reviews-and-schedules.md) records
 why each lens is an agent of its own.

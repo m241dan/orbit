@@ -1071,3 +1071,62 @@ async def test_a_guard_holds_back_a_schedules_task_while_its_last_still_waits() 
     await engine.engine.scheduled(("tidy",))
     assert await engine.engine.scheduled(("tidy",)) == ()
     assert len(engine.board.tasks) == 1
+
+
+TEST_CHANGES_PARAGRAPH = "This batch changed shared fixtures or test configuration:"
+
+
+async def batch_lens_prompts(changed: dict[str, list[str]], job: ReviewJob = BATCH) -> Engine:
+    shipped = {name: SHIPPED_TRIGGERS[name] for name in ("bugs-review", "tests-review")}
+    engine = Engine(shipped)
+    engine.tree.changed |= changed
+    await engine.engine.reviewed(ReviewRound(job, ignore_change), "published")
+    return engine
+
+
+def prompt_of(engine: Engine, role: str) -> str:
+    [prompt] = [prompt for shown, _, _, prompt in engine.shown() if shown == role]
+    return prompt
+
+
+async def test_a_batch_changing_a_shared_fixture_flags_it_to_the_tests_lens_alone() -> None:
+    engine = await batch_lens_prompts({"c2^": ["tests/conftest.py"], "c3^": ["src/x.py"]})
+    assert (
+        f"{TEST_CHANGES_PARAGRAPH} tests/conftest.py. Check that no test was weakened to pass."
+    ) in prompt_of(engine, TESTS_REVIEWER)
+    assert TEST_CHANGES_PARAGRAPH not in prompt_of(engine, BUGS_REVIEWER)
+
+
+async def test_a_batch_changing_no_shared_fixture_flags_nothing_to_the_tests_lens() -> None:
+    engine = await batch_lens_prompts({"c2^": ["src/x.py"], "c3^": ["src/x.py"]})
+    assert TEST_CHANGES_PARAGRAPH not in prompt_of(engine, TESTS_REVIEWER)
+
+
+async def test_the_shared_fixtures_flagged_come_before_the_diff() -> None:
+    engine = await batch_lens_prompts({"c2^": ["tests/conftest.py"], "c3^": ["src/x.py"]})
+    prompt = prompt_of(engine, TESTS_REVIEWER)
+    assert prompt.index(TEST_CHANGES_PARAGRAPH) < prompt.index(DIFF_HELD)
+
+
+async def test_a_commit_changing_a_shared_fixture_flags_nothing_to_its_tests_lens() -> None:
+    engine = await shipped_landing(["tests/conftest.py", "src/x.py"], SHIPPED_TRIGGERS)
+    assert TEST_CHANGES_PARAGRAPH not in prompt_of(engine, TESTS_REVIEWER)
+
+
+async def test_a_batch_without_the_tests_lens_asks_for_no_changed_paths() -> None:
+    engine = Engine({"bugs-review": lens(guards=("review-rounds",), when={})})
+    await engine.engine.reviewed(ReviewRound(BATCH, ignore_change), "published")
+    assert engine.tree.asked_changed == []
+
+
+async def test_changed_paths_git_cannot_list_brief_the_tests_lens_without_the_flag() -> None:
+    traced = Traced()
+    engine = Engine({"tests-review": lens(TESTS_REVIEWER, guards=("review-rounds",), when={})})
+    engine.tree.failures["changed_files"] = TreeFailed("git diff failed: bad revision")
+    with traced.telemetry.span("review"):
+        [task_id] = await engine.engine.reviewed(ReviewRound(BATCH, ignore_change), "published")
+    assert engine.board.get(task_id).task.role == TESTS_REVIEWER
+    [span] = traced.spans("review")
+    assert [(event.name, dict(event.attributes or {})) for event in span.events] == [
+        ("orbit.trigger.test_changes_failed", {"error": "git diff failed: bad revision"})
+    ]
