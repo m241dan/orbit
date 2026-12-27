@@ -57,8 +57,8 @@ def count_borrowed(needed: Memory, lent: Memory) -> Memory:
 
 
 def is_passing_at_once(
-    capacity: Memory, reserved: Memory, line: Sequence[Memory], needed: Memory, lent: Memory
+    capacity: Memory, reserved: Memory, line: Sequence[Memory], needed: Memory, held: Memory
 ) -> bool:
-    if lent > NO_MEMORY or needed == NO_MEMORY:
+    if held > NO_MEMORY or needed == NO_MEMORY:
         return True
     return count_passing(capacity, reserved, [*line, needed]) > len(line)

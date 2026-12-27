@@ -55,7 +55,7 @@ def test_a_container_borrows_what_its_asker_lends_up_to_its_own_limit(
 
 
 @pytest.mark.parametrize(
-    ("capacity", "reserved", "line", "lent", "passes"),
+    ("capacity", "reserved", "line", "held", "passes"),
     [
         (4096, 4096, [], 4096, True),
         (6144, 4096, [], 4096, True),
@@ -71,10 +71,10 @@ def test_a_container_borrows_what_its_asker_lends_up_to_its_own_limit(
     ],
 )
 def test_a_container_passes_at_once_when_its_asker_lends_any_memory_else_behind_the_line(
-    capacity: int, reserved: int, line: list[int], lent: int, passes: bool
+    capacity: int, reserved: int, line: list[int], held: int, passes: bool
 ) -> None:
     needs = [_mb(each) for each in line]
-    assert is_passing_at_once(_mb(capacity), _mb(reserved), needs, _mb(4096), _mb(lent)) is passes
+    assert is_passing_at_once(_mb(capacity), _mb(reserved), needs, _mb(4096), _mb(held)) is passes
 
 
 def test_two_turns_each_asking_a_check_above_their_own_limit_both_pass() -> None:

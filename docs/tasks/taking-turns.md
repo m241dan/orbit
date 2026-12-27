@@ -126,13 +126,18 @@ forever: it holds only what they don't cover (`count_borrowed`), and lends what 
 turn while it runs. A prover's proof, hidden variant and appeal repair runs borrow the same way,
 asked for as the prover's task, the id its turn container holds its limit under; landed proofs,
 proofs tried before a fix, setup, named sets, pair parking and the habitat's proof ask as no task
-and borrow nothing. A container whose asker lends any memory passes at once, ahead of the line:
+and borrow nothing. A container whose asker holds any memory through its containers in that
+workspace, borrowing ones included, passes at once, ahead of the line:
 one whose borrowing covers its limit, as with one `memory_mb` for every container, holds nothing
 more, and one that still needs some holds the rest at once too, even past the capacity, so later
 arrivals wait until it's given back; waiting in line for the rest could wait forever, as two turns
-each short of their checks' limits would wait on each other. One whose asker lends nothing waits
-in line. `is_passing_at_once` (in `orbit.agent.domain.memory`) decides, given what the asker
-lends. So a turn and its own check need room for one limit beyond what others
+each short of their checks' limits would wait on each other. Concurrent runs of one asker, as an agent's
+parallel `run_check` and `complete_task` or a prover's two `attach_proof` calls, share its loan:
+the first borrows what the asker lends, and a second, finding nothing left to borrow while the
+asker still holds its turn's limit, holds its own limit at once rather than waiting in line for
+memory its own turn holds while the turn waits for its result. One whose asker holds nothing
+waits in line. `is_passing_at_once` (in `orbit.agent.domain.memory`) decides, given what the
+asker holds. So a turn and its own check need room for one limit beyond what others
 hold: with capacity for four 4096 MB turns all running, each one's check still runs, while a
 check of a task with no turn running waits. A borrowed limit is lent back as the check ends, and
 the turn's own given back as its container is removed, so nothing stays held.

@@ -32,7 +32,7 @@ class _Waiter:
 
 class ContainerMemory:
     """A gate that lets a container start while the runner's capacity, less the limits held,
-    covers its limit, or at once when its asker lends memory, holding the others in one
+    covers its limit, or at once when its asker holds memory, holding the others in one
     first-come, first-served line; without ``find_capacity`` every container passes. ``changed``
     is called whenever a container starts or stops waiting, or the memory the waiting are shown
     free changes."""
@@ -47,6 +47,7 @@ class ContainerMemory:
         self._reserved = NO_MEMORY
         self._line: list[_Waiter] = []
         self._lent: dict[tuple[str, str], Memory] = {}
+        self._held: dict[tuple[str, str], Memory] = {}
 
     def find_waits(self, group: str, member: str) -> tuple[MemoryWait, ...]:
         free = max((self._capacity or NO_MEMORY) - self._reserved, NO_MEMORY)
@@ -78,28 +79,22 @@ class ContainerMemory:
     async def _hold_borrowing(self, waiter: _Waiter, capacity: Memory) -> AsyncIterator[None]:
         key = None if waiter.asker is None else (waiter.group, waiter.asker)
         lent = NO_MEMORY if key is None else self._lent.get(key, NO_MEMORY)
+        held = NO_MEMORY if key is None else self._held.get(key, NO_MEMORY)
         borrowed = count_borrowed(waiter.limit, lent)
         rest = waiter.limit - borrowed
-        self._add_lent(key, -borrowed)
+        _add_to(self._lent, key, -borrowed)
         try:
-            await self._take(replace(waiter, limit=rest), capacity, waiter.limit, lent)
-            self._add_lent(key, rest)
+            await self._take(replace(waiter, limit=rest), capacity, waiter.limit, held)
+            _add_to(self._lent, key, rest)
+            _add_to(self._held, key, rest)
             try:
                 yield
             finally:
-                self._add_lent(key, -rest)
+                _add_to(self._held, key, -rest)
+                _add_to(self._lent, key, -rest)
                 self._give_back(rest)
         finally:
-            self._add_lent(key, borrowed)
-
-    def _add_lent(self, key: tuple[str, str] | None, memory: Memory) -> None:
-        if key is None:
-            return
-        lent = self._lent.get(key, NO_MEMORY) + memory
-        if lent != NO_MEMORY:
-            self._lent[key] = lent
-        else:
-            self._lent.pop(key, None)
+            _add_to(self._lent, key, borrowed)
 
     async def _read_capacity(self) -> Memory | None:
         async with self._finding:
@@ -107,9 +102,9 @@ class ContainerMemory:
                 self._capacity = await _find(self._find_capacity)
             return self._capacity
 
-    async def _take(self, waiter: _Waiter, capacity: Memory, limit: Memory, lent: Memory) -> None:
+    async def _take(self, waiter: _Waiter, capacity: Memory, limit: Memory, held: Memory) -> None:
         needs = [each.limit for each in self._line]
-        if is_passing_at_once(capacity, self._reserved, needs, limit, lent):
+        if is_passing_at_once(capacity, self._reserved, needs, limit, held):
             self._reserved += waiter.limit
             return
         self._line.append(waiter)
@@ -155,6 +150,18 @@ class ContainerMemory:
             self._reserved += waiter.limit
             waiter.passed.set_result(True)
         del self._line[: len(passing)]
+
+
+def _add_to(
+    table: dict[tuple[str, str], Memory], key: tuple[str, str] | None, memory: Memory
+) -> None:
+    if key is None:
+        return
+    total = table.get(key, NO_MEMORY) + memory
+    if total != NO_MEMORY:
+        table[key] = total
+    else:
+        table.pop(key, None)
 
 
 async def _find(find_capacity: FindCapacity) -> Memory | None:

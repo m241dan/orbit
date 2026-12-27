@@ -1,0 +1,4 @@
+# This folder is Orbit's: it holds the proofs of review findings, and only Orbit changes it.
+
+[bug-regression]
+command = ["uv", "run", "pytest", "spec/bug-regression", "-p", "no:cacheprovider"]
