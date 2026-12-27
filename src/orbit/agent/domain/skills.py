@@ -1,6 +1,6 @@
 import posixpath
 import re
-from collections.abc import Collection, Iterator, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from itertools import takewhile
 from typing import Any
@@ -37,8 +37,6 @@ READING_LINE = (
 CATALOGUE_HEADING = "## Skills you can give tasks"
 
 TASK_SKILLS = "Task skills"
-
-OUTSIDE_PROJECT = "paths are relative to the project root and stay inside it."
 
 _BYTE_ORDER_MARK = "\ufeff"
 
@@ -296,46 +294,3 @@ def given_skill_file(
     if path not in files:
         return f"{skill} has no file {path}; its files are {', '.join(sorted(files))}."
     return files[path]
-
-
-def check_role_skills(name: str, skills: Sequence[str], library: SkillLibrary) -> None:
-    """Raises :class:`ConfigError` naming the first of ``skills`` that isn't in ``library``."""
-    unknown = [skill for skill in skills if skill not in library.skills]
-    if unknown:
-        raise ConfigError(unknown_skill(f"roles.{name}.skills", unknown[0], library))
-
-
-def check_skill_mappings(
-    mappings: Sequence[SkillMapping],
-    library: SkillLibrary,
-    present: Collection[str],
-    escaping: Collection[str],
-) -> None:
-    """Raises :class:`ConfigError` naming the first problem with ``mappings``."""
-    problem = next(_mapping_problems(mappings, library, present, escaping), None)
-    if problem is not None:
-        raise ConfigError(problem)
-
-
-def _mapping_problems(
-    mappings: Sequence[SkillMapping],
-    library: SkillLibrary,
-    present: Collection[str],
-    escaping: Collection[str],
-) -> Iterator[str]:
-    for number, mapping in enumerate(mappings, start=1):
-        yield from _path_problems(f"skills.{number}.paths", mapping.paths, present, escaping)
-        key = f"skills.{number}.use"
-        yield from (
-            unknown_skill(key, name, library) for name in mapping.use if name not in library.skills
-        )
-
-
-def _path_problems(
-    key: str, paths: Sequence[str], present: Collection[str], escaping: Collection[str]
-) -> Iterator[str]:
-    for path in paths:
-        if not inside_project(path) or path in escaping:
-            yield f"{key}: {OUTSIDE_PROJECT}"
-        elif path not in present:
-            yield f"{key} names {path}, which isn't in the project."

@@ -7,6 +7,7 @@ covers:
   - src/orbit/agent/domain/role_lanes.py
   - src/orbit/agent/domain/consult_limits.py
   - src/orbit/agent/domain/suggestions.py
+  - src/orbit/agent/domain/known_skills.py
 ---
 
 # A role's fields
@@ -71,11 +72,14 @@ suggestions:
   (see [Orbit's skills](../skills/shipped.md)); none by default, but the built-in roles get those in the
   table of [Roles](roles.md). A project's list replaces a built-in role's whole, so
   `[roles.reviewer] skills = ["code-style"]` gives the reviewer just `code-style`, and `skills = []`
-  none. Every skill a role names must be one, whether the role is built in, yours or the
-  project's, enabled or not: a name that isn't stops the workspace from opening with a
-  configuration error naming the file that set the list, the project's `.orbit/config.toml` or
-  your user config, the role and the name, and listing the skills (`roles.coder.skills names pyton,
-  which isn't a skill; the skills are application, code-style, …`).
+  none. A name that isn't a skill in a list the project's `.orbit/config.toml` sets, for a role
+  built in or the project's own, enabled or not, is dropped with a warning among the workspace's
+  startup notes (`.orbit/config.toml: Orbit doesn't know "pyton" in roles.coder.skills, so it's
+  skipped. …`), and the role keeps the rest. Every skill a personal role names in your user config
+  must be one, as must a shipped role's: a name that isn't stops the workspace from opening with a
+  configuration error naming the file that set the list, the role and the name, and listing the
+  skills (`roles.helper.skills names pyton, which isn't a skill; the skills are application,
+  code-style, …`).
 - `suggestions`: what becomes of its agents' `suggest_task` suggestions: `"queued"`, the default
   and every built-in role's but the `lessons-writer`'s, runs each in turn, replying `Queued as task 12.`; `"draft"` adds each
   as a draft task for you to accept, replying `Added as draft task 12 for the user to accept.`,

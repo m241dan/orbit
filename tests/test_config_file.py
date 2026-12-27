@@ -284,11 +284,46 @@ def test_a_path_not_in_the_project_names_the_file_the_entry_and_the_path(
     mapping_refused(tmp_path, path, "skills.2.paths names src/orbt, which isn't in the project.")
 
 
-def test_a_skill_that_isnt_one_names_the_file_and_lists_the_skills(tmp_path: Path) -> None:
-    path = write_skills(tmp_path, (["src"], ["pyton"]))
-    names = ", ".join(sorted(SHIPPED_SKILLS))
-    problem = f"skills.1.use names pyton, which isn't a skill; the skills are {names}."
-    mapping_refused(tmp_path, path, problem)
+def test_an_unknown_skill_is_dropped_from_its_entry_with_a_warning(tmp_path: Path) -> None:
+    write_skills(tmp_path, (["src"], ["python"]), (["src"], ["made-up", "python"]))
+    config = read_config(str(tmp_path), tmp_path / "config")
+    assert config.skills == (
+        SkillMapping(paths=("src",), use=("python",)),
+        SkillMapping(paths=("src",), use=("python",)),
+    )
+    assert config.skipped == (word_skipped('"made-up" in skills.2.use'),)
+
+
+def test_an_entry_left_with_no_skill_is_dropped_and_later_ones_keep_their_numbers(
+    tmp_path: Path,
+) -> None:
+    write_skills(tmp_path, (["src"], ["made-up"]), (["src"], ["python", "pyton"]))
+    config = read_config(str(tmp_path), tmp_path / "config")
+    assert config.skills == (SkillMapping(paths=("src",), use=("python",)),)
+    assert config.skipped == (
+        word_skipped('"made-up" in skills.1.use'),
+        word_skipped('"pyton" in skills.2.use'),
+    )
+
+
+def test_a_missing_path_after_an_entry_dropped_for_its_skills_names_its_entry_as_written(
+    tmp_path: Path,
+) -> None:
+    path = write_skills(tmp_path, (["src"], ["made-up"]), (["lib"], ["python"]))
+    mapping_refused(tmp_path, path, "skills.2.paths names lib, which isn't in the project.")
+
+
+def test_skipped_skills_are_warned_about_after_the_skipped_settings(tmp_path: Path) -> None:
+    path = write_skills(tmp_path, (["src"], ["made-up"]))
+    path.write_text(f'made_up = 1\n[roles.coder]\nskills = ["pyton"]\n\n{path.read_text()}')
+    config = read_config(str(tmp_path), tmp_path / "config")
+    warnings = (
+        word_skipped("made_up"),
+        word_skipped('"pyton" in roles.coder.skills'),
+        word_skipped('"made-up" in skills.1.use'),
+    )
+    assert config.skipped == warnings
+    assert config.notices[: len(warnings)] == warnings
 
 
 def test_a_project_skill_can_be_mapped_by_its_folders_name(tmp_path: Path) -> None:
@@ -862,12 +897,6 @@ def test_the_projects_own_clash_beside_a_personal_role_names_the_project_file(
     assert str(raised.value).startswith(f"{path}: roles: the enabled roles")
 
 
-UNKNOWN_FOR_CODER = (
-    "roles.coder.skills names pyton, which isn't a skill; the skills are"
-    f" {', '.join(sorted(SHIPPED_SKILLS))}."
-)
-
-
 def house_rules(root: Path) -> None:
     folder = root / ".orbit" / "skills" / "house-rules"
     folder.mkdir(parents=True)
@@ -888,13 +917,13 @@ def test_a_projects_skills_replace_a_built_in_roles_whole(tmp_path: Path, config
     assert sources.role_layers["coder"]["skills"] == Layer("project", str(path))
 
 
-def test_a_role_naming_a_skill_that_isnt_one_names_the_project_file_and_lists_the_skills(
+def test_a_projects_unknown_skill_for_a_built_in_role_is_dropped_with_a_warning(
     tmp_path: Path, config_dir: Path
 ) -> None:
-    path = write(tmp_path, '[roles.coder]\nskills = ["code-style", "pyton"]\n')
-    with pytest.raises(ConfigError) as raised:
-        read_config(str(tmp_path), config_dir)
-    assert str(raised.value) == f"{path}: {UNKNOWN_FOR_CODER}"
+    write(tmp_path, '[roles.coder]\nskills = ["code-style", "pyton"]\n')
+    config = read_config(str(tmp_path), config_dir)
+    assert config.roles["coder"].skills == ("code-style",)
+    assert config.skipped == (word_skipped('"pyton" in roles.coder.skills'),)
 
 
 def test_a_role_can_name_a_project_skill_by_its_folders_name(
@@ -905,22 +934,13 @@ def test_a_role_can_name_a_project_skill_by_its_folders_name(
     assert read_config(str(tmp_path), config_dir).roles["coder"].skills == ("house-rules",)
 
 
-def test_a_disabled_role_naming_a_skill_that_isnt_one_is_refused(
+def test_a_project_roles_unknown_skill_is_dropped_with_a_warning_naming_the_role(
     tmp_path: Path, config_dir: Path
 ) -> None:
-    path = write(tmp_path, '[roles.coder]\nenabled = false\nskills = ["pyton"]\n')
-    with pytest.raises(ConfigError) as raised:
-        read_config(str(tmp_path), config_dir)
-    assert str(raised.value) == f"{path}: {UNKNOWN_FOR_CODER}"
-
-
-def test_a_project_role_naming_a_skill_that_isnt_one_names_the_project_file(
-    tmp_path: Path, config_dir: Path
-) -> None:
-    path = write(tmp_path, '[roles.auditor]\ninstructions = "Audit."\nskills = ["pyton"]\n')
-    with pytest.raises(ConfigError) as raised:
-        read_config(str(tmp_path), config_dir)
-    assert str(raised.value).startswith(f"{path}: roles.auditor.skills names pyton, ")
+    write(tmp_path, '[roles.auditor]\ninstructions = "Audit."\nskills = ["pyton"]\n')
+    config = read_config(str(tmp_path), config_dir)
+    assert config.roles["auditor"].skills == ()
+    assert config.skipped == (word_skipped('"pyton" in roles.auditor.skills'),)
 
 
 def test_a_personal_roles_skills_are_read(tmp_path: Path, config_dir: Path) -> None:
@@ -940,14 +960,14 @@ def test_a_personal_role_naming_a_skill_that_isnt_one_names_the_user_config(
     assert str(raised.value).startswith(f"{path}: roles.helper.skills names pyton, ")
 
 
-def test_the_roles_skills_are_checked_before_the_skills_by_path(
+def test_a_personal_roles_unknown_skill_is_refused_before_the_skills_by_path(
     tmp_path: Path, config_dir: Path
 ) -> None:
-    path = write_skills(tmp_path, (["src"], ["pyton"]))
-    path.write_text(f'[roles.coder]\nskills = ["pyton"]\n\n{path.read_text()}')
+    path = write_helper(config_dir, f'{HELPER}skills = ["pyton"]\n')
+    write_skills(tmp_path, (["lib"], ["python"]))
     with pytest.raises(ConfigError) as raised:
         read_config(str(tmp_path), config_dir)
-    assert str(raised.value) == f"{path}: {UNKNOWN_FOR_CODER}"
+    assert str(raised.value).startswith(f"{path}: roles.helper.skills names pyton, ")
 
 
 def test_the_sources_hold_the_files_as_written_and_where_each_role_field_came_from(

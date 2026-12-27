@@ -4,7 +4,8 @@ import pytest
 from pydantic import ValidationError
 
 from orbit.agent.domain.config_errors import ConfigError
-from orbit.agent.domain.layers import PACKAGE, Layer
+from orbit.agent.domain.known_skills import keep_role_skills, keep_skill_mappings
+from orbit.agent.domain.layers import PACKAGE, Layer, LayerName
 from orbit.agent.domain.refusals import ArgumentsRefused, Refused
 from orbit.agent.domain.skills import (
     NO_SKILLS,
@@ -14,8 +15,6 @@ from orbit.agent.domain.skills import (
     SkillFolder,
     SkillLibrary,
     SkillMapping,
-    check_role_skills,
-    check_skill_mappings,
     check_task_skills,
     delivered_skills,
     given_skill_file,
@@ -27,6 +26,7 @@ from orbit.agent.domain.skills import (
     skill_catalogue,
     skill_instructions,
 )
+from orbit.agent.domain.skipped_settings import Kept, word_skipped
 
 FOLDER = "/orbit/skills/python"
 PROJECT = "/src/app/.orbit/skills"
@@ -344,10 +344,10 @@ def library(*names: str) -> SkillLibrary:
 
 def check(
     *mappings: SkillMapping, present: tuple[str, ...] = ("src",), escaping: tuple[str, ...] = ()
-) -> None:
-    """Check ``mappings`` against the python skill's library, ``present`` being the paths in the
+) -> Kept[tuple[SkillMapping, ...]]:
+    """Keep ``mappings`` against the python skill's library, ``present`` being the paths in the
     project and ``escaping`` those whose links lead out of it."""
-    check_skill_mappings(mappings, library("python"), present, escaping)
+    return keep_skill_mappings(mappings, library("python"), present, escaping)
 
 
 def mapping(*paths: str, use: tuple[str, ...] = ("python",)) -> SkillMapping:
@@ -374,12 +374,13 @@ def test_a_mapping_with_an_unknown_key_is_refused() -> None:
         SkillMapping.model_validate({"paths": ["src"], "use": ["python"], "path": "src"})
 
 
-def test_mappings_to_paths_in_the_project_and_skills_in_the_library_pass() -> None:
-    check(mapping("src"), mapping("src", "noxfile.py"), present=("src", "noxfile.py"))
+def test_mappings_to_paths_in_the_project_and_skills_in_the_library_are_kept_whole() -> None:
+    mappings = (mapping("src"), mapping("src", "noxfile.py"))
+    assert check(*mappings, present=("src", "noxfile.py")) == Kept(mappings)
 
 
-def test_no_mappings_pass() -> None:
-    check()
+def test_no_mappings_keep_none() -> None:
+    assert check() == Kept(())
 
 
 @pytest.mark.parametrize("path", ["/etc", "../other", "..", "src/../../other", ""])
@@ -400,12 +401,12 @@ def test_an_empty_path_is_refused_naming_its_entry() -> None:
         check(mapping("src"), mapping(""), present=("src", ""))
 
 
-def test_the_project_root_named_as_a_dot_passes() -> None:
-    check(mapping("."), present=(".",))
+def test_the_project_root_named_as_a_dot_is_kept() -> None:
+    assert check(mapping("."), present=(".",)) == Kept((mapping("."),))
 
 
-def test_a_path_through_dot_dot_that_stays_inside_the_project_passes() -> None:
-    check(mapping("src/../src"), present=("src/../src",))
+def test_a_path_through_dot_dot_that_stays_inside_the_project_is_kept() -> None:
+    assert check(mapping("src/../src"), present=("src/../src",)).value == (mapping("src/../src"),)
 
 
 def test_a_path_whose_links_lead_out_of_the_project_is_refused_naming_its_entry() -> None:
@@ -434,38 +435,69 @@ def test_a_path_not_in_the_project_is_refused_naming_its_entry_and_the_path() ->
         check(mapping("src"), mapping("src", "src/orbt"))
 
 
-def test_a_skill_not_in_the_library_is_refused_listing_the_skills_in_name_order() -> None:
-    problem = "skills.1.use names pyton, which isn't a skill; the skills are cpp, go, python."
-    with pytest.raises(ConfigError, match=whole(problem)):
-        check_skill_mappings(
-            [mapping("src", use=("pyton",))], library("python", "go", "cpp"), ["src"], []
-        )
+def test_an_unknown_skill_is_dropped_from_its_entry_with_a_warning_naming_its_key() -> None:
+    kept = check(mapping("src"), mapping("src", use=("pyton", "python")))
+    assert kept == Kept(
+        (mapping("src"), mapping("src")), (word_skipped('"pyton" in skills.2.use'),)
+    )
 
 
-def test_an_entrys_paths_are_checked_in_order_before_its_skills() -> None:
+def test_an_unknown_skill_named_twice_in_an_entry_is_warned_about_once() -> None:
+    kept = check(mapping("src", use=("python", "pyton", "pyton")))
+    assert kept == Kept((mapping("src"),), (word_skipped('"pyton" in skills.1.use'),))
+
+
+def test_an_entry_left_with_no_skill_is_dropped_and_later_ones_keep_their_numbers() -> None:
+    kept = check(mapping("src", use=("pyton",)), mapping("src", use=("rust", "python")))
+    assert kept == Kept(
+        (mapping("src"),),
+        (word_skipped('"pyton" in skills.1.use'), word_skipped('"rust" in skills.2.use')),
+    )
+
+
+def test_every_entrys_paths_are_checked_before_any_skill_numbering_entries_as_written() -> None:
+    first = "skills.2.paths names lib, which isn't in the project."
+    with pytest.raises(ConfigError, match=whole(first)):
+        check(mapping("src", use=("pyton",)), mapping("lib"))
+
+
+def test_an_entrys_paths_are_checked_in_order() -> None:
     first = "skills.1.paths names lib, which isn't in the project."
     with pytest.raises(ConfigError, match=whole(first)):
         check(mapping("src", "lib", "/etc", use=("pyton",)))
 
 
-def test_an_entry_is_checked_whole_before_the_next() -> None:
-    first = "skills.1.use names pyton, which isn't a skill; the skills are python."
-    with pytest.raises(ConfigError, match=whole(first)):
-        check(mapping("src", use=("python", "pyton")), mapping("/etc"))
+def test_a_roles_skills_in_the_library_are_kept_without_warnings() -> None:
+    kept = keep_role_skills("coder", ("python", "cpp"), "user", library("python", "cpp"))
+    assert kept == Kept(("python", "cpp"))
 
 
-def test_a_roles_skills_in_the_library_pass() -> None:
-    check_role_skills("coder", ("python", "cpp"), library("python", "cpp"))
+def test_a_role_naming_no_skills_keeps_none() -> None:
+    assert keep_role_skills("coder", (), "package", library()) == Kept(())
 
 
-def test_a_role_naming_no_skills_passes() -> None:
-    check_role_skills("coder", (), library())
+def test_a_project_roles_unknown_skills_are_dropped_each_with_one_warning() -> None:
+    kept = keep_role_skills(
+        "coder", ("pyton", "python", "rust", "pyton"), "project", library("python")
+    )
+    assert kept == Kept(
+        ("python",),
+        (
+            word_skipped('"pyton" in roles.coder.skills'),
+            word_skipped('"rust" in roles.coder.skills'),
+        ),
+    )
 
 
-def test_a_roles_first_unknown_skill_is_refused_naming_the_role_and_listing_the_skills() -> None:
+@pytest.mark.parametrize("layer", ["default", "package", "user"])
+def test_a_roles_first_unknown_skill_from_outside_the_project_is_refused_listing_the_skills(
+    layer: LayerName,
+) -> None:
     problem = "roles.coder.skills names pyton, which isn't a skill; the skills are cpp, go, python."
     with pytest.raises(ConfigError, match=whole(problem)):
-        check_role_skills("coder", ("python", "pyton", "rust"), library("python", "go", "cpp"))
+        keep_role_skills(
+            "coder", ("python", "pyton", "rust"), layer, library("python", "go", "cpp")
+        )
 
 
 def test_an_agent_is_given_its_roles_skills_then_the_mapped_ones_in_order() -> None:

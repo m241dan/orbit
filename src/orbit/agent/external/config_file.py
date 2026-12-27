@@ -11,14 +11,11 @@ from orbit.agent.domain.config import LayeredConfig, OrbitConfig, Package, load_
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.config_report import ConfigSources, Written
 from orbit.agent.domain.habitat_settings import HabitatSettings, check_tmp_size, load_habitats
+from orbit.agent.domain.known_skills import keep_role_skills, keep_skill_mappings
 from orbit.agent.domain.layers import Layer, SharedRuntimeError, UserConfigError, with_runtime
 from orbit.agent.domain.mapped_paths import list_mapped_paths
-from orbit.agent.domain.skills import (
-    SkillMapping,
-    check_role_skills,
-    check_skill_mappings,
-    inside_project,
-)
+from orbit.agent.domain.skills import SkillMapping, inside_project
+from orbit.agent.domain.skipped_settings import Kept
 from orbit.agent.external.built_in_roles import read_built_in_roles, read_instruction_files
 from orbit.agent.external.built_in_triggers import read_built_in_triggers, read_template_files
 from orbit.agent.external.role_instructions import with_instructions, with_prompts
@@ -68,32 +65,46 @@ def read_config_sources(root: str, config_dir: Path) -> ConfigSources:
 
 
 def _read_layered(root: str, config_dir: Path, runtime: str | None = None) -> LayeredConfig:
-    layered = _read_files(root, config_dir, runtime)
+    files = _read_files(root, config_dir, runtime)
     skills = read_skill_library(root)
-    layered = replace(layered, config=layered.config.model_copy(update={"skill_library": skills}))
-    _check_role_skills(root, layered)
-    _check_skill_mappings(root, layered.config)
+    library = replace(files, config=files.config.model_copy(update={"skill_library": skills}))
+    roles = _keep_role_skills(root, library)
+    layered = replace(roles, config=_keep_skill_mappings(root, roles.config))
     _check_tmp_size(root, config_dir, layered.config)
     return layered
 
 
-def _check_role_skills(root: str, layered: LayeredConfig) -> None:
+def _keep_role_skills(root: str, layered: LayeredConfig) -> LayeredConfig:
     config = layered.config
-    for name, role in config.roles.items():
-        try:
-            check_role_skills(name, role.skills, config.skill_library)
-        except ConfigError as exc:
-            path = layered.role_layers[name]["skills"].path or Path(root) / CONFIG_PATH
-            raise ConfigError(f"{path}: {exc}") from None
+    kept = {name: _keep_skills_of(root, layered, name) for name in config.roles}
+    roles = {
+        name: role.model_copy(update={"skills": kept[name].value})
+        for name, role in config.roles.items()
+    }
+    skipped = tuple(warning for role in kept.values() for warning in role.skipped)
+    update = {"roles": roles, "skipped": (*config.skipped, *skipped)}
+    return replace(layered, config=config.model_copy(update=update))
 
 
-def _check_skill_mappings(root: str, config: OrbitConfig) -> None:
+def _keep_skills_of(root: str, layered: LayeredConfig, name: str) -> Kept[tuple[str, ...]]:
+    config = layered.config
+    layer = layered.role_layers[name]["skills"]
+    try:
+        return keep_role_skills(name, config.roles[name].skills, layer.name, config.skill_library)
+    except ConfigError as exc:
+        raise ConfigError(f"{layer.path or Path(root) / CONFIG_PATH}: {exc}") from None
+
+
+def _keep_skill_mappings(root: str, config: OrbitConfig) -> OrbitConfig:
     paths = _looked_for(config.skills)
     present, escaping = _present(root, paths), _escaping(root, paths)
     try:
-        check_skill_mappings(config.skills, config.skill_library, present, escaping)
+        kept = keep_skill_mappings(config.skills, config.skill_library, present, escaping)
     except ConfigError as exc:
         raise ConfigError(f"{Path(root) / CONFIG_PATH}: {exc}") from None
+    return config.model_copy(
+        update={"skills": kept.value, "skipped": (*config.skipped, *kept.skipped)}
+    )
 
 
 def _check_tmp_size(root: str, config_dir: Path, config: OrbitConfig) -> None:

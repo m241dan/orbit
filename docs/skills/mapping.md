@@ -4,6 +4,7 @@ title: Mapping paths to skills
 description: The [[skills]] entries in .orbit/config.toml that give every agent the skills for the code under some paths, and how they're checked.
 covers:
   - src/orbit/agent/domain/skills.py
+  - src/orbit/agent/domain/known_skills.py
   - src/orbit/agent/domain/config.py
   - src/orbit/agent/external/config_file.py
   - src/orbit/agent/external/reference_config.py
@@ -43,11 +44,17 @@ and so on (see [Seeing the configuration in effect](../configuration/config-show
 
 ## How they're checked
 
-The entries are checked as the workspace opens, entry by entry and path by path, and the first
-problem stops it from opening with a configuration error naming `.orbit/config.toml` and the
-entry, counted from 1: a path that's empty, holds a NUL byte, is absolute or leaves the project
-through `..` or a link to somewhere outside it
+The entries are checked as the workspace opens. Every entry's paths come first, entry by entry
+and path by path, and the first problem stops it from opening with a configuration error naming
+`.orbit/config.toml` and the entry, counted from 1 as the file has them: a path that's empty,
+holds a NUL byte, is absolute or leaves the project through `..` or a link to somewhere outside it
 (`skills.1.paths: paths are relative to the project root and stay inside it.`; `src/../src`, `.`
-and a link to elsewhere in the project are fine), one that isn't a file or folder in the project
-(`skills.2.paths names src/orbt, which isn't in the project.`), or a skill that isn't one
-(`skills.1.use names pyton, which isn't a skill; the skills are application, code-style, …`).
+and a link to elsewhere in the project are fine), or one that isn't a file or folder in the
+project (`skills.2.paths names src/orbt, which isn't in the project.`).
+
+Then a skill name that isn't one, a misspelling or a skill a newer orbit ships, is dropped from
+its entry with a warning among the workspace's startup notes, after those for the settings orbit
+doesn't know, the entry still counted as written:
+`.orbit/config.toml: Orbit doesn't know "made-up" in skills.2.use, so it's skipped. Check the spelling, or update Orbit if a newer version added it.`
+An entry left with no skill is dropped, and the rest apply (see
+[Settings Orbit doesn't know](../configuration/project-config.md#settings-orbit-doesnt-know)).

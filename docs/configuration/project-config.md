@@ -6,6 +6,7 @@ covers:
   - src/orbit/agent/domain/config.py
   - src/orbit/agent/domain/config_errors.py
   - src/orbit/agent/domain/skipped_settings.py
+  - src/orbit/agent/domain/known_skills.py
   - src/orbit/agent/domain/habitat_settings.py
   - src/orbit/agent/external/config_file.py
 ---
@@ -146,7 +147,9 @@ trigger Orbit doesn't ship and without `on`, are skipped whole, named by their k
 roles.coder.consults` (see [A project's own roles](project-roles.md#a-role-orbit-doesnt-know)
 and [Changing and adding triggers](../triggers/configuring.md#roles-orbit-doesnt-know)). The
 warnings come with the skipped tables first, then the keys in the order found, then the dropped
-role names, ahead of the configuration's other startup notes, and suggest no spelling. A key skipped in an
+role names, then the skill names dropped from a role's `skills` or a `[[skills]]` entry's `use`,
+named as `"made-up" in skills.2.use` (see [Mapping paths to skills](../skills/mapping.md#how-theyre-checked)
+and [A role's fields](role-fields.md)), ahead of the configuration's other startup notes, and suggest no spelling. A key skipped in an
 `[mcp.<name>]` table, or in a role's grant of that server, holds every call to it for your approval
 and adds a sentence saying so (see
 [MCP servers](../runtimes/mcp-servers.md#settings-orbit-doesnt-know)). Only the project's file is read

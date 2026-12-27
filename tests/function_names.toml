@@ -1287,8 +1287,6 @@ nouns = [
     "orbit.agent.domain.skills:_keys",
     "orbit.agent.domain.skills:_laid_over",
     "orbit.agent.domain.skills:_mapping_line",
-    "orbit.agent.domain.skills:_mapping_problems",
-    "orbit.agent.domain.skills:_path_problems",
     "orbit.agent.domain.skills:_skill_section",
     "orbit.agent.domain.skills:_task_skills_refusal",
     "orbit.agent.domain.skills:_unquoted",
