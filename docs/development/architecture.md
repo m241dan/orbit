@@ -53,9 +53,10 @@ a frontend  ──Command──▶  orbit.protocol.Session  ──▶  orbit.age
   holds, never the machine's mime tables), `choose_browser_close` (the upstream's close code and
   cut reason, or 4502 when it sent no close frame it can pass on), `choose_refusal_close` (the
   code and cut reason for a `Refusal` — `TokenRefusal`, `HandshakeRefusal` or `Unreachable` —
-  that `relay` makes of `orbit.client`'s errors when no upstream opens) and `cut_reason`, with
-  `orbit.wording`'s `keep_head_bytes`; it imports only `orbit.web.closes`, which imports
-  nothing, and `orbit.wording`. It uses `orbit.client`, `orbit.execution` and
+  that `relay` makes of `orbit.client`'s errors when no upstream opens), both cutting the reason
+  with `orbit.wording`'s `cut_to_close_frame`, which keeps the head of it within a close
+  frame's 123 bytes (`MAX_CLOSE_REASON_BYTES`) through `keep_head_bytes`; it imports only
+  `orbit.web.closes`, which imports nothing, and `orbit.wording`. It uses `orbit.client`, `orbit.execution` and
   websockets, and may use `orbit.protocol`, but neither the backend nor the other frontends.
 - `orbit.tracing`: the tracing port, on the standard library and, in `redaction` alone,
   `orbit.wording`. `Telemetry` starts `Span`s, each a child of the current span, which a `ContextVar` keeps (`current_span`), so it follows the

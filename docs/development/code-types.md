@@ -50,7 +50,7 @@ get it, with where new ports, adapters, messages and tests go.
   `orbit.agent.application` or `orbit.agent.external` directly; tests import names from their
   defining modules. `orbit/agent/__init__.py` imports nothing, so a module of one layer loads
   only what it imports.
-- `orbit.agent.external` is the only place that uses mcp, uvicorn, starlette or httpx, and the
+- `orbit.agent.external` is the only place that uses mcp, uvicorn, starlette, httpx or httpx2, and the
   only place that reads PDFs, with pypdf, through `pypdf_reader`.
 - `orbit.agent.external` is the only place that turns HTML into Markdown, with markdownify and
   BeautifulSoup (`bs4`), through `page_fetcher`.
@@ -118,7 +118,7 @@ protocol's `PAUSED_FOR_USAGE_LIMIT` are not caps and pass.
 
 Code explains itself, as the `code-style` skill says, so two contracts in
 `tests/test_contracts.py` keep it free of comments, each naming every `path:line` it finds. One
-reads every `.py` file under `src/`, `tests/`, `benchmarks/` and `scripts/` with `tokenize`, so
+reads every `.py` file under `src/`, `tests/`, `benchmarks/`, `scripts/` and `tools/` with `tokenize`, so
 text inside strings is never taken for a comment, and fails on a `#` comment other than a
 shebang on line 1, an encoding line, or a tool's directive: `noqa`, `type:`, `pragma:`, `fmt:`,
 `#lizard`, `ruff:`, `mypy:`, `pyright:` or `isort:`. The other reads the web app's `.ts`, `.tsx`,

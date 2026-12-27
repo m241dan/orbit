@@ -2,6 +2,12 @@
 
 ## 2026-12-27
 
+- Development and web concepts match the code again: the web relay's rules cut close reasons
+  with `orbit.wording`'s `cut_to_close_frame`, `httpx2` is among the libraries only
+  `orbit.agent.external` uses, the no-comments contract reads `tools/` too,
+  `tests/test_config_file.py`'s `READS` lists its real-Podman test files, CI's `check` job runs
+  on pushes to `main` and on pull requests, and the workspace picker lists batches after every
+  workspace rather than hiding any.
 - Five protocol concepts match the code again: compatibility says today's server speaks only
   version 7, its `OLDEST_PROTOCOL_VERSION`, keeping the previous version from the next raise on;
   every review task's `EditTask` is refused, whatever its batch; a read-only view accepts

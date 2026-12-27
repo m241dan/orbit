@@ -149,7 +149,9 @@ literals is refused, which makes a narrowed run fall back to the full suite. `te
 `[`, so no glob names every path; and each glob must match a file `git ls-files` lists, so a stale
 or mistyped one fails, naming the module and the glob. `READS` names only files a module reads
 for their contents: `tests/test_config_file.py` lists every tracked file's name with `git
-ls-files`, yet names only `.orbit/config.toml`, `.orbit/skills/**`, `docs/*` and `docs/w*/**`,
+ls-files`, yet names only `.orbit/config.toml`, `.orbit/skills/**`, `docs/*`, `docs/w*/**`,
+and the real-Podman test files the container check's list is held to,
+`tests/test_*_real.py`, `tests/test_container_ownership.py` and `tests/real_podman.py`,
 because a new or renamed path outside `src/`, `tests/`, `docs/` and `web/` that no `READS` names
 already runs the full suite, and its checks match `web/` wholesale and every `docs/` path but a
 top-level file other than `docs/index.md` and `docs/overview.html` and an area starting with
@@ -244,7 +246,7 @@ yourself with:
 ORBIT_PODMAN_TESTS=1 uv run pytest -m podman -n 2
 ```
 
-CI runs them in a `podman` job of their own, against a rootless Podman service it starts. Its `check` job runs the full suite, `uv run pytest --cov`, on every push, and caches
+CI runs them in a `podman` job of their own, against a rootless Podman service it starts. Its `check` job runs the full suite, `uv run pytest --cov`, on every push to `main` and every pull request, and caches
 mypy's `.mypy_cache` keyed on the Python version and `uv.lock`, so a cold mypy is paid only when
 either changes. After the unit tests it runs the spec folder's checks with `uv run python
 tools/spec_checks.py`: it reads `spec/orbit.toml`, the marker Orbit writes with the first proof

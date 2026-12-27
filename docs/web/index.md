@@ -66,8 +66,8 @@
 - [Storage halts in the web app](storage-halt.md): the modal and the red banner over the composer while
   a failed write to the store halts the session, `enter` or Try again sending `ResumeStorage`,
   `j`/`k` scrolling the explanation, `esc` closing the modal, and the halt lifting.
-- [Batches in the web app](batches.md): the batches in the workspace picker and the nav and the
-  workspaces they hide, starting one from a batch file, the batch view of one batch's
+- [Batches in the web app](batches.md): the batches in the workspace picker, listed after every
+  workspace, and in the nav, starting one from a batch file, the batch view of one batch's
   repositories, stopping, resuming and deleting it with `s`, `S`, `r` and `x` or its buttons,
   opening a repository's batch session, and the toast every tab shows as a batch finishes.
 - [The web app's keys](keys.md): the keys bound, Flow's among them, which pane takes `j`/`k`, `enter` and `esc`, the `?` sheet
