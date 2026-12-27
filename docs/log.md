@@ -2,6 +2,12 @@
 
 ## 2026-12-27
 
+- The last positional tuples on the verifier's and work lane's spec path are named values:
+  `Verifier`'s spec refusal takes a `TreePair` (in `trees`) and its fix as a record, its spec
+  changes come back as a record of the trees and changed paths, `_find_fails_before` is
+  `_make_fails_before_check` and takes its root and tree as one record, and `WorkLane`'s
+  `_put_spec_copy` and `_write_spec_copy` take the tree and mounts apart. Nothing they run,
+  refuse or say changes.
 - The spec marker readers take commit-neutral names, since they read a marker at any commit:
   `BaseMarker` is `SpecMarker`, `read_base_marker` is `read_marker_commands`, and
   `find_spec_commands` takes `marker`. `find_marker_paths`, which nothing called, is gone.

@@ -22,6 +22,14 @@ ListedPaths = list[str] | GitFailed
 
 
 @dataclass(frozen=True)
+class TreePair:
+    """The trees a task's work went from, ``before``, and to, ``after``; either may be missing."""
+
+    before: Tree
+    after: Tree
+
+
+@dataclass(frozen=True)
 class ComparedTrees:
     """Two trees changes are compared between: from ``before`` to ``after``."""
 

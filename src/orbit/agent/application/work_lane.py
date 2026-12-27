@@ -689,10 +689,11 @@ class WorkLane:
         if home is None:
             return outcome
         state = self._board.get(task_id)
-        unput = await self._put_spec_copy(home, state, place.root)
+        tree, mounts = home
+        unput = await self._put_spec_copy(tree, mounts, state, place.root)
         if unput is not None:
             return unput
-        return await self._commit_landing(home[0], state, outcome, place)
+        return await self._commit_landing(tree, state, outcome, place)
 
     def _find_landing_home(self, task_id: str) -> tuple[CoderTree, RunMounts] | None:
         tree, mounts = self._desk.agents.tree, self._desk.agents.mounts
@@ -720,7 +721,7 @@ class WorkLane:
         return outcome
 
     async def _put_spec_copy(
-        self, home: tuple[CoderTree, RunMounts], state: TaskState, root: str
+        self, tree: CoderTree, mounts: RunMounts, state: TaskState, root: str
     ) -> Outcome | None:
         proofs = await self._collect_proofs((state,))
         agreed = self._appeals.collect_agreed((state.id,))
@@ -729,15 +730,15 @@ class WorkLane:
         session = await self._list_session_commands() if proofs else ()
         if isinstance(session, ProofsUnread):
             return Outcome("unverified", reason=session.reason, detail=session.reason)
-        return await self._write_spec_copy(home, root, CarriedSpec(proofs, session, agreed))
+        return await self._write_spec_copy(tree, mounts, root, CarriedSpec(proofs, session, agreed))
 
     async def _write_spec_copy(
         self,
-        home: tuple[CoderTree, RunMounts],
+        tree: CoderTree,
+        mounts: RunMounts,
         root: str,
         carried: CarriedSpec,
     ) -> Outcome | None:
-        tree, mounts = home
         head = await tree.head()
         copy = await read_base_spec_copy(tree, self._desk.agents.spec_folder, head, carried)
         try:

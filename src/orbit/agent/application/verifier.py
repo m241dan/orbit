@@ -71,7 +71,14 @@ from orbit.agent.domain.spec_folder import (
     word_claim_proofs_unread,
 )
 from orbit.agent.domain.step_images import StepImage
-from orbit.agent.domain.trees import ComparedTrees, GitFailed, NotTaken, PathsChanged, Tree
+from orbit.agent.domain.trees import (
+    ComparedTrees,
+    GitFailed,
+    NotTaken,
+    PathsChanged,
+    Tree,
+    TreePair,
+)
 from orbit.agent.domain.verification import (
     KILL_RETRIES,
     MAX_FALLBACK_FIXES,
@@ -418,7 +425,7 @@ class Verifier:
         state = self._board.get(task_id)
         after = await self.write_tree(root) if isinstance(before, str) else NotTaken()
         refusal = await self._refuse_spec_change(
-            root, (state.fixes, fixing), (before, after), claim
+            root, _SpecFix(state.fixes, fixing), TreePair(before, after), claim
         )
         if refusal is not None:
             record_result(refusal)
@@ -448,7 +455,9 @@ class Verifier:
         image = self.images.choose_image() if claim.context.image is None else claim.context.image
         variants = list_hidden_variants(claim.proofs)
         runner = self._runner(StepContext(claim.context.request, image), variants)
-        fails_before = self._find_fails_before(task_id, (root, after), claim.proofs, image)
+        fails_before = self._make_fails_before_check(
+            task_id, _CheckedWork(root, after), claim.proofs, image
+        )
         between = _CheckBetween(len(proofs), fails_before)
         with self.images.hold_image(image):
             async with self.seat.hold(task_id):
@@ -457,44 +466,42 @@ class Verifier:
         record_result(failure)
         return failure
 
-    def _find_fails_before(
+    def _make_fails_before_check(
         self,
         task_id: str,
-        work: tuple[str, Tree],
+        work: _CheckedWork,
         proofs: Sequence[StoredProof],
         image: StepImage,
     ) -> Callable[[], Awaitable[Failure | None]]:
-        root, after = work
-
         async def check() -> Failure | None:
-            if not isinstance(after, str):
+            if not isinstance(work.after, str):
                 return None
-            return await self.fails_before(task_id, root, after, proofs, image)
+            return await self.fails_before(task_id, work.root, work.after, proofs, image)
 
         return check
 
     async def _refuse_spec_change(
         self,
         root: str,
-        fix: tuple[str | None, FixTarget | None],
-        trees: tuple[Tree, Tree],
+        fix: _SpecFix,
+        trees: TreePair,
         claim: Claim,
     ) -> Failure | None:
-        comparable = find_comparable_trees(*trees)
+        comparable = find_comparable_trees(trees.before, trees.after)
         open_tree_files = self.verification.open_tree_files
         if comparable is None or open_tree_files is None:
             return None
         tree = open_tree_files(root)
-        fixes, fixing = fix
-        work_base = None if fixes is None else await self._find_work_base()
+        work_base = None if fix.fixes is None else await self._find_work_base()
         start, now = comparable
-        chosen = choose_spec_trees(fixes, fixing, ComparedTrees(start, now), work_base)
+        chosen = choose_spec_trees(fix.fixes, fix.fixing, ComparedTrees(start, now), work_base)
         changes = await self._find_spec_changes(root, tree, chosen, claim)
         if changes is None:
             return None
-        since, changed = changes
-        compared = ComparedWork(since.before, since.after)
-        change = await read_spec_change(tree, claim.spec_folder, chosen.base, compared, changed)
+        compared = ComparedWork(changes.since.before, changes.since.after)
+        change = await read_spec_change(
+            tree, claim.spec_folder, chosen.base, compared, changes.changed
+        )
         reason = await self._find_claim_reason(change, claim)
         return None if reason is None else (SPEC_FOLDER_STEP, reason)
 
@@ -511,14 +518,14 @@ class Verifier:
 
     async def _find_spec_changes(
         self, root: str, tree: TreeFiles, chosen: SpecTreesChosen, claim: Claim
-    ) -> tuple[ComparedTrees, list[str]] | None:
+    ) -> _SpecChanges | None:
         match chosen:
             case SpecTrees(since=since):
-                return since, await self._list_spec_changes(root, since)
+                return _SpecChanges(since, await self._list_spec_changes(root, since))
             case SpecFixTrees(since=since, chain=chain):
                 since_chain = await self._list_spec_changes(root, chain)
                 since_base = await self._list_spec_changes(root, since)
-                return since, find_chain_changes(frozenset(since_chain), since_base)
+                return _SpecChanges(since, find_chain_changes(frozenset(since_chain), since_base))
             case SpecUnstarted(base=base):
                 if await _is_spec_guarded(tree, base, claim):
                     raise TreeFailed(SPEC_UNSTARTED)
@@ -801,6 +808,24 @@ async def _skip_fails_before(
     task_id: str, root: str, after: str, proofs: Sequence[StoredProof], image: StepImage
 ) -> Failure | None:
     return None
+
+
+@dataclass(frozen=True)
+class _SpecFix:
+    fixes: str | None
+    fixing: FixTarget | None
+
+
+@dataclass(frozen=True)
+class _SpecChanges:
+    since: ComparedTrees
+    changed: list[str]
+
+
+@dataclass(frozen=True)
+class _CheckedWork:
+    root: str
+    after: Tree
 
 
 @dataclass(frozen=True)
