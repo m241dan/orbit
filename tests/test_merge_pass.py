@@ -154,7 +154,7 @@ def test_a_blocking_task_names_the_lens_of_its_blocking_finding_named_first() ->
     )
     suggestion = ReviewSuggestion("Fix it", "", ("F2", "F1"), "blocking")
     assert build_blocking_task(batch_group, suggestion) == BlockingTask(
-        "security-reviewer", "c2", "Fix it", "batch-3"
+        "security-reviewer", "c2", "Fix it", "batch-3", findings=("F2",)
     )
 
 
@@ -169,7 +169,7 @@ def test_a_blocking_task_is_raised_by_the_lens_of_its_first_blocking_finding() -
     )
     suggestion = ReviewSuggestion("Fix it", "", ("F1", "F3", "F2"), "blocking")
     assert build_blocking_task(group, suggestion) == BlockingTask(
-        "security-reviewer", "c1", "Fix it", None, ("bugs-reviewer",)
+        "security-reviewer", "c1", "Fix it", None, ("bugs-reviewer",), findings=("F3",)
     )
 
 
@@ -211,7 +211,7 @@ def test_filing_an_unproven_blocking_finding_as_normal_is_accepted() -> None:
 def test_a_blocking_task_is_held_only_for_the_lenses_of_its_proven_blocking_findings() -> None:
     suggestion = ReviewSuggestion("Fix it", "", ("F2", "F1", "F4", "F5"), "blocking")
     assert build_blocking_task(PROVEN_GROUP, suggestion) == BlockingTask(
-        "bugs-reviewer", "c1", "Fix it", None, proof="proven"
+        "bugs-reviewer", "c1", "Fix it", None, proof="proven", findings=("F1",)
     )
 
 
@@ -225,7 +225,7 @@ def test_a_blocking_task_is_proven_only_by_a_proven_finding_of_its_own_lens() ->
     )
     suggestion = ReviewSuggestion("Fix it", "", ("F6", "F1"), "blocking")
     assert build_blocking_task(group, suggestion) == BlockingTask(
-        "security-reviewer", "c1", "Fix it", None, ("bugs-reviewer",), "none"
+        "security-reviewer", "c1", "Fix it", None, ("bugs-reviewer",), "none", ("F6",)
     )
 
 
@@ -234,8 +234,8 @@ def test_the_lens_and_fix_of_each_finding_given_an_outcome_are_listed() -> None:
     reopened = replace(finding(2), role="tests-reviewer", outcome="reopened", task="8")
     unfiled = replace(finding(3), outcome="verified")
     groups = (replace(GROUP, findings=(verified, reopened)), replace(GROUP, findings=(unfiled,)))
-    assert list_judged_fixes(groups, "verified") == {FixedBy("bugs-reviewer", "7")}
-    assert list_judged_fixes(groups, "reopened") == {FixedBy("tests-reviewer", "8")}
+    assert list_judged_fixes(groups, "verified") == {FixedBy("bugs-reviewer", "7", "F1")}
+    assert list_judged_fixes(groups, "reopened") == {FixedBy("tests-reviewer", "8", "F2")}
 
 
 def test_a_blocking_task_of_unproven_blocking_findings_only_is_no_blocking_task() -> None:

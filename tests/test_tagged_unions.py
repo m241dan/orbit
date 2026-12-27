@@ -98,7 +98,7 @@ def test_each_job_kind_saves_with_its_type_tag_and_reads_back(kind: JobKind, sav
         (
             FindingHold("bugs", "c2", "Fix it", "9", None),
             '[{"kind":"finding","lens":"bugs","commit":"c2","title":"Fix it","task":"9",'
-            '"batch":null,"fixes":1,"proof":"none"}]',
+            '"batch":null,"fixes":1,"proof":"none","findings":[]}]',
         ),
     ],
 )

@@ -79,7 +79,7 @@ and merges wait until both lift.
 ## Holds outlive restarts
 
 Holds are kept per repository, beside the super review count, each with the commit it failed on and
-the fixes tried, and a blocking finding's with whether its finding was proven, so a hold outlives restarting orbit; a set removed from the configuration, or that
+the fixes tried, and a blocking finding's with whether its finding was proven and the ids of the blocking findings it holds, so a hold outlives restarting orbit; a set removed from the configuration, or that
 no longer holds merges, drops its hold as orbit opens, or as a landing changes the checks (see
 [Checks reloaded on landing](reloading-checks.md)). The work waiting is saved with its session, so
 it outlives a restart too: it still shows as waiting, and lands, and is reviewed, once no hold is

@@ -47,6 +47,7 @@ class FindingHold:
     batch: str | None
     fixes: NonNegativeInt = 1
     proof: HoldProof = "none"
+    findings: tuple[str, ...] = ()
 
     @property
     def key(self) -> str:
@@ -71,6 +72,7 @@ class BlockingTask:
     reviewed: str | None
     other_lenses: tuple[str, ...] = ()
     proof: HoldProof = "none"
+    findings: tuple[str, ...] = ()
 
     @property
     def lenses(self) -> tuple[str, ...]:
@@ -212,12 +214,21 @@ def decide_blocking(
     held = find_refiled_hold(holds, filed)
     task, batch = fix.task, fix.batch
     if held is None:
-        new = FindingHold(filed.lens, filed.commit, filed.title, task, batch, proof=filed.proof)
+        new = FindingHold(
+            filed.lens, filed.commit, filed.title, task, batch, 1, filed.proof, filed.findings
+        )
         return HoldDecision((*holds, new), (word_finding_held(new, fix.placed),))
     if held.fixes >= limit:
         note = word_finding_step_in(held.lens, held.fixes)
         return HoldDecision(merge_holds(holds, (replace(held, batch=None),)), (note,))
-    again = replace(held, task=task, batch=batch, fixes=held.fixes + 1, proof=filed.proof)
+    again = replace(
+        held,
+        task=task,
+        batch=batch,
+        fixes=held.fixes + 1,
+        proof=filed.proof,
+        findings=filed.findings,
+    )
     return HoldDecision(merge_holds(holds, (again,)))
 
 
@@ -226,10 +237,11 @@ type MergePassEnding = Literal["completed", "incomplete"]
 
 @dataclass(frozen=True)
 class FixedBy:
-    """A finding from lens ``lens`` filed into fix task ``task``."""
+    """Finding ``finding`` from lens ``lens``, filed into fix task ``task``."""
 
     lens: str
     task: str
+    finding: str
 
 
 @dataclass(frozen=True)
@@ -265,8 +277,19 @@ def _is_cleared(hold: FindingHold, review: FixReview) -> bool:
 
 
 def _is_verified(hold: FindingHold, review: FixReview) -> bool:
-    fixed = FixedBy(hold.lens, hold.task)
-    return fixed in review.verified and fixed not in review.reopened
+    verified = _list_judged(hold, review.verified)
+    held = frozenset(hold.findings) or verified
+    return bool(held) and held <= verified and not _list_judged(hold, review.reopened)
+
+
+def _list_judged(hold: FindingHold, judged: Iterable[FixedBy]) -> frozenset[str]:
+    return frozenset(
+        fixed.finding
+        for fixed in judged
+        if fixed.lens == hold.lens
+        and fixed.task == hold.task
+        and (not hold.findings or fixed.finding in hold.findings)
+    )
 
 
 def _is_reported_clear(hold: FindingHold, review: FixReview) -> bool:

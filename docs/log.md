@@ -2,6 +2,11 @@
 
 ## 2026-12-27
 
+- A proven blocking finding's hold now records the ids of its lens's blocking findings it was
+  filed for, and lifts only when the lens verified each of them and reopened none: verdicts on
+  the lens's normal findings filed into the same fix no longer decide it, and a hold saved before
+  falls back to any verdict on its fix ([Blocking findings](reviews/blocking-findings.md)).
+
 - The batch at the last review round, `review_rounds`, now gets a verdict-only check rather than
   no review: its proofs run, then each lens that raised one of its findings gives them verdicts,
   briefed with them alone, its `report_finding` refused; what it reopens goes to a merge pass whose

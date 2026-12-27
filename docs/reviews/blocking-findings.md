@@ -35,13 +35,17 @@ as the fix; its other suggestions are drafts at the end of the list.
 ## When the hold lifts
 
 A hold remembers whether its filing named a proven finding of its lens (`proof = "proven"`) or
-one proving didn't run for (`"none"`, as a hold saved before reads); filed again, it takes the
-new filing's.
+one proving didn't run for (`"none"`, as a hold saved before reads), and the ids of its lens's
+blocking findings it was filed for (`findings`); filed again, it takes the new filing's.
 
-A proven finding's hold lifts when that review ends only if the lens verified it there: its proof
-passed again at the batch's last commit and the lens gave it `verify_finding(resolved)` (see
-[Finding proofs](proofs.md#after-the-batch-lands)), with the same `Merges resumed` notice. A
-finding reopened, because its proof failed before the lens ran or the lens found it unresolved,
+A proven finding's hold lifts when that review ends only if the lens verified every blocking
+finding it holds there: each one's proof passed again at the batch's last commit and the lens gave
+it `verify_finding(resolved)` (see [Finding proofs](proofs.md#after-the-batch-lands)), with the
+same `Merges resumed` notice. Verdicts on the lens's normal findings filed into the same fix decide
+nothing: a normal finding reopened beside a verified blocking one doesn't keep the hold, and a
+normal one verified while the blocking one has no verdict doesn't lift it. A hold saved before it
+recorded its findings lifts when the lens verified any finding filed into its fix and reopened
+none. A blocking finding reopened, because its proof failed before the lens ran or the lens found it unresolved,
 keeps the hold: the merge pass filing the `Reopened:` finding as `blocking` makes it the next fix,
 as below, and otherwise the hold stays unchecked, as does one whose lens gave no verdict (it
 didn't run, failed or was removed).

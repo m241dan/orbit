@@ -132,8 +132,11 @@ def build_blocking_task(group: ReviewGroup, suggestion: ReviewSuggestion) -> Blo
     if suggestion.severity != "blocking" or not roles:
         return None
     job = group.job
-    proof = _decide_hold_proof(blocking, roles[0])
-    return BlockingTask(roles[0], job.commits[-1], suggestion.title, job.batch, roles[1:], proof)
+    lens = roles[0]
+    proof = _decide_hold_proof(blocking, lens)
+    held = tuple(finding.id for finding in blocking if finding.role == lens)
+    title = suggestion.title
+    return BlockingTask(lens, job.commits[-1], title, job.batch, roles[1:], proof, held)
 
 
 def _list_blocking_findings(group: ReviewGroup, finding_ids: Sequence[str]) -> tuple[Finding, ...]:
@@ -147,10 +150,10 @@ def _decide_hold_proof(blocking: Sequence[Finding], lens: str) -> HoldProof:
 
 
 def list_judged_fixes(groups: Iterable[ReviewGroup], outcome: FindingOutcome) -> frozenset[FixedBy]:
-    """The lens and fix task of each finding of ``groups`` filed into a fix and given
+    """The lens, fix task and id of each finding of ``groups`` filed into a fix and given
     ``outcome``."""
     return frozenset(
-        FixedBy(finding.role, finding.task)
+        FixedBy(finding.role, finding.task, finding.id)
         for group in groups
         for finding in group.findings
         if finding.task is not None and finding.outcome == outcome

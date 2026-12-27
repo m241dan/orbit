@@ -186,19 +186,59 @@ def test_only_normal_findings_from_its_lens_lift_it_though_the_merge_pass_failed
 
 PROVEN = replace(HELD, proof="proven")
 
-FIXED = FixedBy(BUGS_REVIEWER, "9")
+FIXED = FixedBy(BUGS_REVIEWER, "9", "F1")
+
+HOLDING = replace(PROVEN, findings=("F1",))
+
+NORMAL = FixedBy(BUGS_REVIEWER, "9", "F3")
 
 
-def test_a_proven_blocking_task_filed_holds_merges_as_proven() -> None:
-    proven = replace(CRASH, proof="proven")
+def test_a_proven_blocking_task_filed_holds_merges_as_proven_for_its_findings() -> None:
+    proven = replace(CRASH, proof="proven", findings=("F1",))
     decision = decide_blocking((), proven, FindingFix("9", "batch-2", "queued"), 3)
-    assert decision == HoldDecision((PROVEN,), (word_finding_held(PROVEN, "queued"),))
+    assert decision == HoldDecision((HOLDING,), (word_finding_held(HOLDING, "queued"),))
 
 
-def test_a_blocking_task_filed_again_takes_the_proof_of_its_new_filing() -> None:
-    proven = replace(AGAIN, proof="proven")
-    decision = decide_blocking((HELD,), proven, FindingFix("12", "batch-4", "queued"), 3)
-    assert decision == HoldDecision((replace(PROVEN, task="12", batch="batch-4", fixes=2),))
+def test_a_blocking_task_filed_again_takes_the_proof_and_findings_of_its_new_filing() -> None:
+    proven = replace(AGAIN, proof="proven", findings=("F4",))
+    decision = decide_blocking((HOLDING,), proven, FindingFix("12", "batch-4", "queued"), 3)
+    again = replace(PROVEN, task="12", batch="batch-4", fixes=2, findings=("F4",))
+    assert decision == HoldDecision((again,))
+
+
+def test_a_proven_hold_lifts_on_its_finding_verified_though_a_normal_one_is_reopened() -> None:
+    review = FixReview(
+        "batch-2", frozenset(), verified=frozenset({FIXED}), reopened=frozenset({NORMAL})
+    )
+    decision = decide_fix_review((HOLDING,), review)
+    assert decision == HoldDecision((), (word_finding_resumed(BUGS_REVIEWER),))
+
+
+def test_a_proven_hold_stays_when_only_a_normal_finding_of_its_fix_is_verified() -> None:
+    lens = frozenset({BUGS_REVIEWER})
+    review = FixReview("batch-2", lens, frozenset(), "completed", frozenset({NORMAL}))
+    decision = decide_fix_review((HOLDING,), review)
+    assert decision == HoldDecision(
+        (replace(HOLDING, batch=None),), (word_unchecked(BUGS_REVIEWER),)
+    )
+
+
+def test_a_proven_hold_stays_until_every_finding_it_holds_is_verified() -> None:
+    hold = replace(PROVEN, findings=("F1", "F2"))
+    review = FixReview("batch-2", frozenset(), verified=frozenset({FIXED}))
+    assert decide_fix_review((hold,), review).holds == (replace(hold, batch=None),)
+
+
+def test_a_proven_hold_stays_when_its_finding_is_reopened_and_a_normal_one_verified() -> None:
+    review = FixReview(
+        "batch-2", frozenset(), verified=frozenset({NORMAL}), reopened=frozenset({FIXED})
+    )
+    assert decide_fix_review((HOLDING,), review).holds == (replace(HOLDING, batch=None),)
+
+
+def test_a_proven_hold_saved_without_its_findings_lifts_on_any_verdict_of_its_fix() -> None:
+    review = FixReview("batch-2", frozenset(), verified=frozenset({NORMAL}))
+    assert decide_fix_review((PROVEN,), review).holds == ()
 
 
 def test_a_proven_hold_its_lens_verified_lifts_with_its_notice() -> None:
@@ -226,8 +266,8 @@ def test_a_proven_hold_with_one_finding_verified_and_another_reopened_stays() ->
     "verified",
     [
         frozenset[FixedBy](),
-        frozenset({FixedBy("tests-reviewer", "9")}),
-        frozenset({FixedBy(BUGS_REVIEWER, "12")}),
+        frozenset({FixedBy("tests-reviewer", "9", "F1")}),
+        frozenset({FixedBy(BUGS_REVIEWER, "12", "F1")}),
     ],
 )
 def test_a_proven_hold_without_its_lens_verdict_on_its_fix_stays_unchecked(
