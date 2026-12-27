@@ -7,8 +7,10 @@ from orbit.agent.domain.skipped_settings import (
     SettingPath,
     drop_settings,
     drop_unknown_roles,
+    drop_warnings,
     find_held_server,
     hold_servers,
+    is_skip_warning,
     skip_unknown_tables,
     word_held_calls,
     word_skipped,
@@ -33,6 +35,26 @@ def test_the_warning_names_what_was_skipped() -> None:
         ".orbit/config.toml: Orbit doesn't know roles.coder.tools.mcp.1.tols, so it's skipped."
         " Check the spelling, or update Orbit if a newer version added it."
     )
+
+
+@pytest.mark.parametrize(
+    ("note", "expected"),
+    [
+        (word_skipped("colour"), True),
+        (word_skipped('"plnner" in roles.coder.skills'), True),
+        (word_skipped(""), False),
+        ("Workspace: w", False),
+        (word_skipped("colour") + " More.", False),
+        ("Note: " + word_skipped("colour"), False),
+    ],
+)
+def test_a_skip_warning_is_known_by_the_wording_of_word_skipped(note: str, expected: bool) -> None:
+    assert is_skip_warning(note) is expected
+
+
+def test_dropping_warnings_keeps_the_other_notes_in_order() -> None:
+    notes = ("a", word_skipped("colour"), "b", "c")
+    assert drop_warnings(notes, ("c",)) == ("a", "b")
 
 
 GITHUB_AND_SEMGREP = {"mcp": {"github": {"command": ["gh"]}, "semgrep": {"command": ["sg"]}}}

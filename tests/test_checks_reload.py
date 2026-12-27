@@ -582,6 +582,39 @@ async def test_a_misspelt_verification_table_keeps_the_task_checks_with_an_error
     assert lane.notices() == []
 
 
+async def test_kept_checks_carry_the_skipped_warnings_of_the_config_that_kept_them() -> None:
+    read = ScriptedChecks(configured(skipped=(MISSPELT,)))
+    lane = reloading(read, checking((STEP,), Steps(True, True)), config_tree("base"))
+
+    await lane.run()
+
+    checks = lane.desk.agents.checks
+    assert (checks.task_checks, checks.skipped) == ((STEP,), (MISSPELT,))
+
+
+async def test_kept_checks_keep_a_warning_the_new_config_no_longer_has() -> None:
+    read = ScriptedChecks(
+        configured(STEP, LINT, skipped=(COLOUR,)), configured(skipped=(MISSPELT,))
+    )
+    lane = reloading(read, checking((STEP,), Steps(True, True, True)), config_tree("base", "c1"))
+
+    await lane.run()
+
+    assert lane.desk.agents.checks.skipped == (COLOUR, MISSPELT)
+
+
+async def test_a_landing_fixing_what_kept_the_checks_clears_its_warning_quietly() -> None:
+    read = ScriptedChecks(configured(skipped=(MISSPELT,)), configured(STEP))
+    lane = reloading(read, checking((STEP,), Steps(True, True, True)), config_tree("base", "c1"))
+
+    await lane.run()
+
+    checks = lane.desk.agents.checks
+    assert (checks.task_checks, checks.skipped) == ((STEP,), ())
+    assert lane.notices() == []
+    assert lane.errors() == [ErrorOccurred(code=INVALID, message=word_checks_kept((MISSPELT,)))]
+
+
 async def test_kept_checks_record_them_not_reloaded_with_the_task_checks_still_used() -> None:
     traced = Traced()
     read = ScriptedChecks(configured(skipped=(MISSPELT,)))

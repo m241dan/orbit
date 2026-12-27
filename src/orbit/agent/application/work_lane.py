@@ -66,6 +66,7 @@ from orbit.agent.domain.checks import (
     ConfiguredChecks,
     find_new_warnings,
     is_keeping_checks,
+    keep_checks,
     word_checks_kept,
     word_steps_changed,
     word_unchecked,
@@ -882,6 +883,7 @@ class WorkLane:
                 AttributeKey.CHECKS_TASK_CHECKS: len(in_use.task_checks),
             }
         )
+        self._desk.use_checks(keep_checks(in_use, checks))
         await self._publish(ErrorOccurred(code=INVALID, message=word_checks_kept(checks.skipped)))
 
     def _held_back(self, state: TaskState) -> bool:

@@ -138,8 +138,8 @@ control plane's own, `AddWorkspace`, `RemoveWorkspace`, `ListDirectory`, `StartB
 2. The latest `UsageChanged`, if usage was fetched yet. It carries the `runtime` whose
    subscription's usage limits it reports, `claude` for Claude's; this was added to version 2,
    defaulting to `claude` (`DEFAULT_RUNTIME`).
-3. One-off notices, such as the workspace note, a missing verification setup, leftover work or
-   notes on a resumed session.
+3. One-off notices, such as the workspace note, a missing verification setup, the warnings for
+   what the config in use skips, leftover work or notes on a resumed session.
 4. The Attach's `CommandAccepted`.
 5. Live events, as things happen.
 

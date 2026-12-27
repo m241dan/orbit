@@ -170,6 +170,7 @@ from orbit.agent.domain.roles import Role, disabled_roles, enabled_roles, role_t
 from orbit.agent.domain.run_images import DetectionPhase, WorkspaceKind, refuse_workspace_work
 from orbit.agent.domain.run_proxy import word_gateway_failure
 from orbit.agent.domain.runtimes import ModelAliases
+from orbit.agent.domain.skipped_settings import drop_warnings
 from orbit.agent.domain.storage import StorageSettings
 from orbit.agent.domain.tools import choose_prover_job
 from orbit.agent.domain.triggers import (
@@ -264,9 +265,8 @@ def _choose_step_images(
     return StepImages(site)
 
 
-def _make_startup_notes(parts: HostParts) -> tuple[str, ...]:
-    owner_notes = () if parts.owner is None else (read_only_note(parts.owner),)
-    return (*owner_notes, *parts.startup_notes)
+def _make_owner_notes(parts: HostParts) -> tuple[str, ...]:
+    return () if parts.owner is None else (read_only_note(parts.owner),)
 
 
 def _make_habitat_checkouts(parts: HostParts) -> NumberedCheckouts | None:
@@ -389,7 +389,8 @@ class WorkspaceHost:
         self._managed = parts.managed
         self._recover = parts.recover
         self._owner = parts.owner
-        self._startup_notes = _make_startup_notes(parts)
+        self._owner_notes = _make_owner_notes(parts)
+        self._config_notes = drop_warnings(parts.startup_notes, parts.agents.checks.skipped)
         self._closing = False
         self._started = False
         self._owned_started = False
@@ -1047,7 +1048,7 @@ class WorkspaceHost:
             lambda since: self._events.missed(self._keeper.id, since),
             self._workspace,
             self._no_steps,
-            self._startup_notes,
+            self._read_startup_notes,
             self._leftovers,
             self.start_background,
             lambda: self._closing,
@@ -1716,6 +1717,14 @@ class WorkspaceHost:
     def _run_check(self, checks: str, trigger: str) -> None:
         if self._sets is not None:
             self._sets.run(checks, trigger)
+
+    def _read_startup_notes(self) -> tuple[str, ...]:
+        skipped = self._desk.agents.checks.skipped
+        return (
+            *self._owner_notes,
+            *dict.fromkeys(skipped),
+            *drop_warnings(self._config_notes, skipped),
+        )
 
     def _no_steps(self) -> bool:
         return self._verification_state() == "missing"

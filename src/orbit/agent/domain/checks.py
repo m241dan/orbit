@@ -1,6 +1,6 @@
 import shlex
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -201,6 +201,10 @@ def is_keeping_checks(in_use: ConfiguredChecks, checks: ConfiguredChecks) -> boo
 
 def find_new_warnings(in_use: ConfiguredChecks, checks: ConfiguredChecks) -> tuple[str, ...]:
     return tuple(warning for warning in checks.skipped if warning not in in_use.skipped)
+
+
+def keep_checks(in_use: ConfiguredChecks, checks: ConfiguredChecks) -> ConfiguredChecks:
+    return replace(in_use, skipped=(*in_use.skipped, *find_new_warnings(in_use, checks)))
 
 
 CHECKS_KEPT_LINE = (

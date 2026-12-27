@@ -95,7 +95,7 @@ class Parts:
             self.missed,
             workspace,
             lambda: self.no_steps,
-            (),
+            lambda: (),
             self.leftovers,
             self.start,
             lambda: self.closing,

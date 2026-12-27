@@ -330,7 +330,7 @@ def _host_maker(
                 pinned=pinned,
                 pick_session=pick_session,
                 name=backend.name,
-                startup_notes=(*config.notices, *opened.notes),
+                startup_notes=(*config.notes, *opened.notes),
                 storage=user.storage,
                 fallback=opened.fallback,
                 recover=opened.recover,

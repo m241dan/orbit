@@ -794,7 +794,7 @@ def test_serve_runs_every_role_that_doesnt_name_its_own_runtime_on_the_one_given
     assert runtimes == {**dict.fromkeys(BUILT_IN_ROLE_NAMES, "fake"), "coder": "claude"}
 
 
-def test_a_frontend_gets_the_warning_for_an_unknown_setting_among_its_startup_notes(
+def test_a_frontend_gets_the_warning_for_an_unknown_setting_once_among_its_startup_notes(
     project: Path, state: Path, config_dir: Path
 ) -> None:
     (project / ".orbit").mkdir()
@@ -802,7 +802,7 @@ def test_a_frontend_gets_the_warning_for_an_unknown_setting_among_its_startup_no
     frontend = Frontend(state, config_dir)
     served(frontend, "--port", "0")
 
-    assert Notice(message=word_skipped("colour")) in frontend.events
+    assert frontend.events.count(Notice(message=word_skipped("colour"))) == 1
 
 
 def test_adding_a_workspace_with_an_invalid_config_exits_and_leaves_it_unflagged(

@@ -44,7 +44,7 @@ class HostGreeting:
     missed: Callable[[int], Awaitable[Sequence[EventEnvelope] | None]]
     workspace: str | None
     no_steps: Callable[[], bool]
-    startup_notes: Sequence[str]
+    startup_notes: Callable[[], Sequence[str]]
     leftovers: Callable[[], Awaitable[Sequence[str]]]
     start: Callable[[], None]
     closing: Callable[[], bool]
@@ -230,4 +230,4 @@ def _notes(greeting: HostGreeting) -> list[str]:
     notes = [f"Workspace: {workspace}"] if workspace is not None else []
     if greeting.no_steps():
         notes.append(NO_STEPS_NOTE)
-    return [*notes, *greeting.startup_notes]
+    return [*notes, *greeting.startup_notes()]
