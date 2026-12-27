@@ -50,6 +50,9 @@ A session is one JSON record (`SessionRecord`, in `orbit.agent.domain.sessions`)
   asked, the habitat's slice digest and when it was last proven as it last asked, and whether
   it's paused or rerunning, so a restart is paused for it again (see
   [Habitat needs](../habitats/needs.md));
+- the coders' appeals of spec tests, oldest first, and the number of the last one handed out,
+  so an open appeal still holds its task waiting after a restart and is still answerable (see
+  [Appeals](../reviews/appeals.md));
 - each conversational role's conversation, the planner's and any other's, as the runtime it ran
   on and the handle that runtime carries it on by, so its next prompt resumes that conversation;
   one from another runtime than its role now runs on isn't resumed, and messages to that role are
@@ -91,11 +94,14 @@ from `.orbit/config.toml`, which is read at startup as before.
 
 ## Format versions
 
-Each record carries a format version, 49 as orbit writes it now (`FORMAT_VERSION` in
-`orbit.agent.domain.sessions`), which saves each review finding's proof state (`proof`), the note
-its prover left (`proof_note`) and the prover task proving it (`prover`), and each review's
-prover tasks (`provers`); versions 44 to 48 kept none, and their findings open with no proof
-state, which means proving didn't run for them. Since version 48 it can save a review job of the
+Each record carries a format version, 50 as orbit writes it now (`FORMAT_VERSION` in
+`orbit.agent.domain.sessions`), which saves the session's appeals of spec tests (`appeals`,
+oldest first, each with its state, verdict, note, who answered it and the change it agreed) and
+the number of the last one handed out (`last_appeal`); versions 44 to 49 kept none, and open with
+no appeals (see [Appeals](../reviews/appeals.md)). Since version 49 it saves each review finding's
+proof state (`proof`), the note its prover left (`proof_note`) and the prover task proving it
+(`prover`), and each review's prover tasks (`provers`); versions 44 to 48 kept none, and their
+findings open with no proof state, which means proving didn't run for them. Since version 48 it can save a review job of the
 `own` kind, the review of its own a `commits` trigger naming `{last_commit}` or `{last_run}` makes, with that
 trigger's name; versions 44 to 47 had no such kind. Since version 47 it saves each review finding's `kind`; versions 44 to 46 kept
 none, and their findings open with none. Since version 46 it saves the review planner's accepted

@@ -26,6 +26,14 @@ than working around it or giving up: orbit pauses the run until the habitat has 
 agent runs the task again with your changes kept. Language dependencies aren't for the habitat:
 add them to the project's lockfile.
 
+Never edit a spec test, a file of the project's spec folder such as `spec/`, yourself: orbit owns
+that folder, and a claim or landing that changes it is refused. If you have the appeal_spec tool
+and a spec test stands in your task's way because the task means to change what it expects, or
+it contradicts the task, the plan or the docs, call appeal_spec with its path, kind `behaviour`
+and the reason. It ends your task: orbit pauses the run until the planner answers, then a new
+agent carries on the task with your changes kept and the answer in its brief. A test that is
+merely hard to pass is no reason to appeal; make the code meet it.
+
 ## How to work
 
 1. Read before you write: the code the task touches, the tests that cover it, and the

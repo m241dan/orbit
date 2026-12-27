@@ -11,6 +11,7 @@ from orbit.agent.application.role_workspace import RunTask, place_for
 from orbit.agent.application.run_mounts import RunPlace
 from orbit.agent.application.tasks import IdMaker, Tasks, make_id
 from orbit.agent.domain.agents import Agent
+from orbit.agent.domain.appeals import NO_APPEALS
 from orbit.agent.domain.autopilot import FINISH_GOAL_REPLY, read_goal_summary, refuse_finish_goal
 from orbit.agent.domain.board import (
     TaskBoard,
@@ -44,6 +45,7 @@ from orbit.agent.domain.suggestions import (
     suggestion_refusal,
 )
 from orbit.agent.domain.tools import (
+    ANSWER_APPEAL,
     CONSULT,
     EDIT_DRAFT,
     FINISH_GOAL,
@@ -141,6 +143,7 @@ class PlannerChat:
         if role == PLANNER:
             self._tools[PROPOSE_PAIRED_TASK] = self._propose_paired_task
             self._tools[REVISE_CONTRACT] = self._revise_contract
+            self._tools[ANSWER_APPEAL] = self._answer_appeal
 
     @property
     def agent_id(self) -> str | None:
@@ -468,6 +471,12 @@ class PlannerChat:
         if isinstance(revised, ArgumentsRefused):
             return refuse_arguments(revised)
         return Reply(revised)
+
+    async def _answer_appeal(self, arguments: dict[str, Any]) -> Reply:
+        answer = self._desk.answer_appeal
+        if answer is None:
+            return Reply(NO_APPEALS, is_error=True)
+        return await answer(arguments)
 
     async def _finish_goal(self, arguments: dict[str, Any]) -> Reply:
         refusal = refuse_finish_goal(self._role, self._desk.planner_depth_in_effect())

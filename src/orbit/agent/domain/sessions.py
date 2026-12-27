@@ -15,6 +15,7 @@ from pydantic import (
 )
 from pydantic_core import from_json
 
+from orbit.agent.domain.appeals import Appeal, AppealBook
 from orbit.agent.domain.autopilot import AutoState, CarriedTurns, Goal, reopen_auto
 from orbit.agent.domain.consultations import RESTARTED
 from orbit.agent.domain.depth_notes import NOTHING_HEARD, DepthNotes, PlannerNotes
@@ -34,7 +35,7 @@ from orbit.protocol import (
 )
 from orbit.wording import counted, noun
 
-FORMAT_VERSION = 49
+FORMAT_VERSION = 50
 
 OLDEST_READABLE_VERSION = 44
 
@@ -120,8 +121,9 @@ class SavedAutopilot(BaseModel):
 
 
 class SessionRecord(BaseModel):
-    """``last_task`` is the highest id handed out, removed tasks included; ``waiting`` is in the
-    order it lands, ``parked`` in the order it parked, and ``copies`` is read but saved empty."""
+    """``last_task`` is the highest id handed out, removed tasks included, and ``last_appeal`` the
+    number of the last appeal; ``waiting`` is in the order it lands, ``parked`` in the order it
+    parked, ``appeals`` oldest first, and ``copies`` is read but saved empty."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -145,6 +147,8 @@ class SessionRecord(BaseModel):
     waiting: tuple[SavedWaiting, ...] = ()
     parked: tuple[SavedParked, ...] = ()
     habitat_wait: HabitatWait | None = None
+    appeals: tuple[Appeal, ...] = ()
+    last_appeal: int = Field(default=0, ge=0)
     reviews: LaneSnapshot | None = None
     spent: Usage = Usage()
     role_spent: dict[str, Usage] = Field(default={})
@@ -163,6 +167,10 @@ class SessionRecord(BaseModel):
 
 def load_planner_notes(record: SessionRecord) -> PlannerNotes:
     return PlannerNotes(record.planner_notes, record.planner_depth_notes)
+
+
+def load_appeals(record: SessionRecord) -> AppealBook:
+    return AppealBook(record.appeals, record.last_appeal)
 
 
 def load_autopilot(record: SessionRecord) -> AutoState:

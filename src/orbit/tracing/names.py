@@ -41,6 +41,7 @@ class SpanEventName:
     VERIFY_STEP: Final = "orbit.verify.step"
     TASK_GAVE_UP: Final = "orbit.task.gave_up"
     HABITAT_NEEDED: Final = "orbit.task.habitat_needed"
+    SPEC_APPEALED: Final = "orbit.task.spec_appealed"
     MERGE_CONFLICT: Final = "orbit.merge.conflict"
     TRIGGER_PATHS_FAILED: Final = "orbit.trigger.paths_failed"
     TRIGGER_BUNDLE_FAILED: Final = "orbit.trigger.bundle_failed"

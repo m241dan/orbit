@@ -249,6 +249,30 @@ async def test_putting_replaces_a_file_the_folder_has(repo: Path) -> None:
     assert (repo / "spec" / "orbit.toml").read_text() == PUT["spec/orbit.toml"]
 
 
+async def test_putting_a_file_orbits_copy_deletes_removes_it_for_the_next_commit(
+    repo: Path,
+) -> None:
+    (repo / "spec" / "bug-regression").mkdir(parents=True)
+    (repo / "spec" / "bug-regression" / "test_parse.py").write_text("proof\n")
+    git(repo, "add", "spec")
+    git(repo, "commit", "-q", "-m", "spec")
+
+    await SpecCopyFiles().put(
+        str(repo), "spec", {"spec/bug-regression/test_parse.py": None, "spec/gone.py": None}
+    )
+
+    status = git(repo, "status", "--porcelain").splitlines()
+    assert status == ["D spec/bug-regression/test_parse.py"]
+
+
+async def test_a_copy_leaves_out_the_files_it_deletes(tmp_path: Path) -> None:
+    spec = SpecMount("spec", {"spec/lint/flag.py": "x = []\n", "spec/gone.py": None}, "excluded")
+
+    await SpecCopyFiles().write(str(tmp_path), spec)
+
+    assert sorted(path.name for path in tmp_path.rglob("*")) == ["flag.py", "lint"]
+
+
 async def test_putting_through_a_symlinked_folder_fails_writing_nothing(
     repo: Path, tmp_path: Path
 ) -> None:

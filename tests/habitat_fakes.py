@@ -464,9 +464,9 @@ class FakeSpecCopies:
         self.unseat_failure: str | None = None
         self.cleared: list[tuple[str, tuple[str, ...]]] = []
         self.clear_failure: str | None = None
-        self.puts: list[tuple[str, str, dict[str, str]]] = []
+        self.puts: list[tuple[str, str, dict[str, str | None]]] = []
         self.put_failure: str | None = None
-        self.on_put: Callable[[Mapping[str, str]], None] | None = None
+        self.on_put: Callable[[Mapping[str, str | None]], None] | None = None
         self.variants: list[tuple[str, str, HiddenVariant]] = []
         self.variant_failure: str | None = None
 
@@ -488,7 +488,7 @@ class FakeSpecCopies:
             raise SpecCopyFailed(self.clear_failure)
         self.cleared.append((checkout, tuple(excludes)))
 
-    async def put(self, checkout: str, folder: str, files: Mapping[str, str]) -> None:
+    async def put(self, checkout: str, folder: str, files: Mapping[str, str | None]) -> None:
         if self.put_failure is not None:
             raise SpecCopyFailed(self.put_failure)
         self.puts.append((checkout, folder, dict(files)))

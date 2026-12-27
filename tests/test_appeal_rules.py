@@ -1,0 +1,199 @@
+from datetime import UTC, datetime
+from typing import Any
+
+import pytest
+
+from orbit.agent.domain.appeals import (
+    NO_KIND,
+    NO_NOTE,
+    NO_REASON,
+    NO_VERDICT,
+    Appeal,
+    AppealAnswer,
+    AppealRequest,
+    add_answered_briefs,
+    choose_removal,
+    close_appeal,
+    find_agreed_changes,
+    find_answer_refusal,
+    find_open_appeal,
+    has_removal,
+    list_copy_paths,
+    list_test_proofs,
+    list_unlanded_proofs,
+    open_appeal,
+    read_appeal,
+    read_appeal_answer,
+    word_answered_already,
+    word_answered_brief,
+    word_appealed_again,
+    word_dismissal_reason,
+    word_not_spec_test,
+    word_planner_appeal,
+    word_removed_notice,
+    word_unknown_appeal,
+)
+from orbit.agent.domain.proofs import Proof, ProofRecordState, StoredProof
+from orbit.agent.domain.refusals import ArgumentsRefused
+
+TEST = "spec/bug-regression/test_parse.py"
+OTHER = "spec/bug-regression/test_join.py"
+REASON = "The task drops the empty-input rule."
+OPEN = Appeal("A1", "5", TEST, "behaviour", REASON)
+KEPT = close_appeal(OPEN, AppealAnswer("A1", "keep", "The rule stays."), {})
+REMOVED = close_appeal(OPEN, AppealAnswer("A1", "remove", "The plan drops it."), {TEST: None})
+
+
+def appealing(**changed: Any) -> dict[str, Any]:
+    return {"test": TEST, "kind": "behaviour", "reason": REASON} | changed
+
+
+def proof(files: dict[str, str], state: ProofRecordState = "confirmed") -> StoredProof:
+    made = Proof(
+        session_id="s",
+        review="batch-1",
+        finding="F1",
+        commit="c1",
+        kind="test",
+        files=files,
+        command=("pytest",),
+        place=None,
+        note="",
+        output="",
+        at=datetime(2026, 3, 14, tzinfo=UTC),
+        state=state,
+    )
+    return StoredProof(1, made)
+
+
+def test_an_appeal_of_a_file_of_orbits_copy_reads_as_its_request() -> None:
+    assert read_appeal(appealing(), (TEST,), ()) == AppealRequest(TEST, "behaviour", REASON)
+
+
+@pytest.mark.parametrize(
+    ("arguments", "refusal"),
+    [
+        (appealing(reason="  "), NO_REASON),
+        (appealing(kind="repair"), NO_KIND),
+        (appealing(test="src/parse.py"), word_not_spec_test("src/parse.py")),
+        (appealing(test=""), word_not_spec_test("")),
+    ],
+    ids=["no-reason", "repair-kind", "outside-the-copy", "no-test"],
+)
+def test_an_appeal_is_refused_for_its_arguments(arguments: dict[str, Any], refusal: str) -> None:
+    assert read_appeal(arguments, (TEST,), ()) == ArgumentsRefused(refusal)
+
+
+def test_a_second_appeal_of_the_same_test_and_kind_is_refused() -> None:
+    assert read_appeal(appealing(), (TEST,), (KEPT,)) == ArgumentsRefused(
+        word_appealed_again(TEST, "behaviour")
+    )
+
+
+def test_an_earlier_appeal_of_another_test_leaves_the_appeal_open() -> None:
+    earlier = Appeal("A1", "5", OTHER, "behaviour", REASON)
+    assert isinstance(read_appeal(appealing(), (TEST, OTHER), (earlier,)), AppealRequest)
+
+
+def test_an_answer_reads_its_appeal_verdict_and_note() -> None:
+    arguments = {"appeal": "A1", "verdict": "remove", "note": " The plan drops it. "}
+    assert read_appeal_answer(arguments) == AppealAnswer("A1", "remove", "The plan drops it.")
+
+
+@pytest.mark.parametrize(
+    ("arguments", "refusal"),
+    [
+        ({"appeal": "A1", "verdict": "keep", "note": " "}, NO_NOTE),
+        ({"appeal": "A1", "verdict": "change", "note": "Why."}, NO_VERDICT),
+    ],
+    ids=["empty-note", "change-verdict"],
+)
+def test_an_answer_is_refused_for_its_arguments(arguments: dict[str, Any], refusal: str) -> None:
+    assert read_appeal_answer(arguments) == ArgumentsRefused(refusal)
+
+
+@pytest.mark.parametrize(
+    ("appeal_id", "appeals", "refusal"),
+    [
+        ("A9", (OPEN,), word_unknown_appeal("A9")),
+        ("", (OPEN,), word_unknown_appeal("")),
+        ("A1", (KEPT,), word_answered_already("A1")),
+        ("A1", (OPEN,), None),
+    ],
+    ids=["unknown", "no-id", "answered", "open"],
+)
+def test_an_answer_is_refused_for_an_unknown_or_answered_appeal(
+    appeal_id: str, appeals: tuple[Appeal, ...], refusal: str | None
+) -> None:
+    answer = AppealAnswer(appeal_id, "keep", "Why.")
+    assert find_answer_refusal(appeals, answer) == refusal
+
+
+def test_an_appeal_opened_is_numbered_and_open() -> None:
+    assert open_appeal(AppealRequest(TEST, "behaviour", REASON), "5", 3) == Appeal(
+        "A3", "5", TEST, "behaviour", REASON
+    )
+
+
+def test_an_answered_appeal_records_the_planners_verdict_note_and_agreed_change() -> None:
+    assert (REMOVED.state, REMOVED.verdict, REMOVED.answered_by) == (
+        "answered",
+        "remove",
+        "planner",
+    )
+    assert (REMOVED.note, REMOVED.agreed) == ("The plan drops it.", {TEST: None})
+
+
+def test_the_agreed_changes_are_those_of_the_tasks_given() -> None:
+    other = Appeal("A2", "7", OTHER, "behaviour", REASON, agreed={OTHER: None})
+    assert find_agreed_changes((REMOVED, other), ("5",)) == {TEST: None}
+
+
+def test_the_open_appeal_and_a_removal_are_found_by_task() -> None:
+    assert find_open_appeal((KEPT, OPEN), "5") == OPEN
+    assert find_open_appeal((OPEN,), "6") is None
+    assert has_removal((REMOVED,), "5") and not has_removal((KEPT,), "5")
+
+
+def test_the_copys_paths_are_the_bases_and_carried_files_but_those_deleted() -> None:
+    base = ("spec/orbit.toml", OTHER, "src/a.py")
+    copy = {TEST: "text", OTHER: None}
+    assert list_copy_paths("spec", base, copy) == (TEST, "spec/orbit.toml")
+
+
+def test_the_proofs_holding_a_test_and_those_unlanded_are_found() -> None:
+    holding, landed = proof({TEST: "a"}), proof({TEST: "a"}, "landed")
+    held = list_test_proofs((holding, landed, proof({OTHER: "b"})), TEST)
+    assert held == (holding, landed)
+    assert list_unlanded_proofs(held) == (holding,)
+
+
+def test_a_removal_deletes_a_test_the_base_holds_and_nothing_else() -> None:
+    assert choose_removal(OPEN, (TEST,)) == {TEST: None}
+    assert choose_removal(OPEN, (OTHER,)) == {}
+
+
+def test_a_kept_appeals_brief_says_the_code_must_meet_the_test() -> None:
+    assert word_answered_brief(KEPT) == (
+        f"Appeal A1 of {TEST} was answered keep by the planner: The rule stays. Your code must"
+        " meet the test."
+    )
+
+
+def test_the_briefs_of_answered_appeals_follow_the_prompt() -> None:
+    assert add_answered_briefs("Fix it.", (OPEN,)) == "Fix it."
+    assert add_answered_briefs("Fix it.", (KEPT,)) == f"Fix it.\n\n{word_answered_brief(KEPT)}"
+    assert "The test is removed" in word_answered_brief(REMOVED)
+
+
+def test_a_removal_is_worded_for_the_notice_and_the_dismissal() -> None:
+    assert word_removed_notice(REMOVED) == (
+        f"{TEST} was removed on appeal A1, agreed by the planner: The plan drops it."
+    )
+    assert word_dismissal_reason("A1", "Why.") == "Removed on appeal A1: Why."
+
+
+def test_the_planners_message_names_the_appeal_task_test_text_and_reason() -> None:
+    message = word_planner_appeal(OPEN, "def test_parse(): ...")
+    for said in ("A1", "Task 5", TEST, "def test_parse(): ...", REASON, "answer_appeal"):
+        assert said in message

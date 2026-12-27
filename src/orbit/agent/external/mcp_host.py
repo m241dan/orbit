@@ -36,6 +36,8 @@ from orbit.agent.domain.finding_list import FINDINGS_PER_PAGE
 from orbit.agent.domain.mcp_proxy import ProxiedTool, is_proxied
 from orbit.agent.domain.reviews import FINDING_KINDS_IN_WORDS
 from orbit.agent.domain.tools import (
+    ANSWER_APPEAL,
+    APPEAL_SPEC,
     ATTACH_PROOF,
     CANNOT_PROVE,
     CHECK_MY_WORK,
@@ -185,6 +187,22 @@ REQUEST_CONTRACT_CHANGE_DESCRIPTION = (
     "Ask the planner that owns your pair to change its contract: change, what you ask for, and"
     " reason, why. It returns at once; carry on with what you can. If the planner revises the"
     " contract, a later reply from orbit tells you the new version and its diff."
+)
+
+APPEAL_SPEC_DESCRIPTION = (
+    "Appeal a spec test that stands in your task's way, which you may never edit yourself: test,"
+    ' its path from the repository\'s root; kind, "behaviour", when your task means to change'
+    " what the test expects, or the test contradicts the task, the plan or the docs; and reason,"
+    " why. Each test can be appealed once per kind. It ends your task: orbit pauses the run until"
+    " the planner answers, keeping the test or removing it, then a new agent carries on the task"
+    " with your changes kept and the answer in its brief."
+)
+
+ANSWER_APPEAL_DESCRIPTION = (
+    'Answer a coder\'s appeal of a spec test, by its id, such as A1: verdict, "keep" when the'
+    ' test is right, so the code must meet it, or "remove" when it asserts behaviour the plan'
+    " doesn't want, which retires it and deletes it from the spec folder with the task's work;"
+    " and note, why, which the task's next agent and the owner are told."
 )
 
 CHECK_PEER_DESCRIPTION = (
@@ -340,6 +358,7 @@ def build_server(handler: CallHandler, lister: ToolLister = list_every_tool) -> 
 
     _add_habitat_tools(server, call)
     _add_peer_tools(server, call)
+    _add_appeal_tools(server, call)
     _add_review_tools(server, call)
     _add_draft_tools(server, call)
     _add_task_list_tools(server, call)
@@ -362,6 +381,20 @@ def _add_peer_tools(server: MCPServer, call: ToolCall) -> None:
     )
     async def request_contract_change(change: str, reason: str, ctx: Context) -> str:
         return await call(ctx, REQUEST_CONTRACT_CHANGE, {"change": change, "reason": reason})
+
+
+def _add_appeal_tools(server: MCPServer, call: ToolCall) -> None:
+    @server.tool(name=APPEAL_SPEC, structured_output=False, description=APPEAL_SPEC_DESCRIPTION)
+    async def ask_for_appeal(
+        test: str, kind: Literal["behaviour"], reason: str, ctx: Context
+    ) -> str:
+        return await call(ctx, APPEAL_SPEC, {"test": test, "kind": kind, "reason": reason})
+
+    @server.tool(name=ANSWER_APPEAL, structured_output=False, description=ANSWER_APPEAL_DESCRIPTION)
+    async def answer_appeal(
+        appeal: str, verdict: Literal["keep", "remove"], note: str, ctx: Context
+    ) -> str:
+        return await call(ctx, ANSWER_APPEAL, {"appeal": appeal, "verdict": verdict, "note": note})
 
 
 def _add_habitat_tools(server: MCPServer, call: ToolCall) -> None:

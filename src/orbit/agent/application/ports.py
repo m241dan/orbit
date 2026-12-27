@@ -683,7 +683,8 @@ class SpecCopies(Protocol):
     async def write(self, directory: str, spec: SpecMount) -> None:
         """Write ``spec``'s files into the empty ``directory``, each by its path inside the
         folder, none leaving it nor passing through a symlink: the base's as git tracks them, as
-        bytes, executables and symlinks, then the carried proofs' text."""
+        bytes, executables and symlinks, then the carried proofs' text, leaving out each its
+        files name ``None``."""
         ...
 
     async def seat(self, checkout: str, folder: str, exclusion: SpecExclusion) -> None:
@@ -704,11 +705,12 @@ class SpecCopies(Protocol):
         ignores the checkout had of its own."""
         ...
 
-    async def put(self, checkout: str, folder: str, files: Mapping[str, str]) -> None:
+    async def put(self, checkout: str, folder: str, files: Mapping[str, str | None]) -> None:
         """Write ``files``, each by its path from the project's top level, into ``folder`` of the
-        checkout at ``checkout`` for its next commit to hold them, over any there, none leaving the
-        folder nor passing through a symlink, once git there no longer ignores the folder for a
-        seat; a failure partway leaves the files written before it."""
+        checkout at ``checkout`` for its next commit to hold them, over any there, deleting each
+        whose text is ``None``, none leaving the folder nor passing through a symlink, once git
+        there no longer ignores the folder for a seat; a failure partway leaves the files written
+        before it."""
         ...
 
     async def write_variant(self, directory: str, source: str, variant: HiddenVariant) -> None:

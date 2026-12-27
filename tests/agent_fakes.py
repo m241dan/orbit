@@ -19,6 +19,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, cast, get_args
 from weakref import WeakKeyDictionary
 
+from orbit.agent.application.appeals import AppealParts, Appeals
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
 from orbit.agent.application.check_slots import UNCAPPED
 from orbit.agent.application.coder_slots import CoderSeat, CoderSlots
@@ -1698,6 +1699,23 @@ def waits_for() -> HabitatWaits:
     return HabitatWaits(WaitParts(ignore_change, ignore_change, ignore_awaited, ignore_awaited))
 
 
+def appeals_for(desk: AgentDesk, tasks: Tasks) -> Appeals:
+    """The appeals of a work lane a test builds itself: none open, and none a planner answers."""
+    parts = AppealParts(
+        tasks,
+        FakeStore(),
+        desk.carried_proofs,
+        desk.agents.tree,
+        desk.agents.spec_folder,
+        ignore_change,
+        ignore_change,
+        ignore_awaited,
+        lambda: False,
+        ignore_awaited,
+    )
+    return Appeals(parts)
+
+
 def beside_for(desk: AgentDesk, tasks: Tasks, **given: Any) -> Beside:
     """What runs beside a work lane a test builds itself: the :class:`Beside` fields ``given``, and
     for the rest stand-ins that run nothing, leave the gate open and find every role ready."""
@@ -1720,6 +1738,7 @@ def beside_for(desk: AgentDesk, tasks: Tasks, **given: Any) -> Beside:
         "habitats": None,
         "waits": waits_for(),
         "ready": lambda role: True,
+        "appeals": appeals_for(desk, tasks),
     }
     return Beside(**{**made, **given})
 
@@ -1738,6 +1757,7 @@ def work_parts_for(work: WorkLane, tasks: Tasks, desk: AgentDesk, **given: Any) 
         "outages": Outages(),
         "waits": waits_for(),
         "note_run": ignore_change,
+        "appeals": appeals_for(desk, tasks),
     }
     return WorkParts(work, tasks=tasks, desk=desk, **{**made, **given})
 

@@ -3,6 +3,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from orbit.agent.application.appeals import Appeals
 from orbit.agent.application.desk import AgentDesk, Agents
 from orbit.agent.application.habitat_waits import HabitatWaits
 from orbit.agent.application.lane_runner import Kickable
@@ -10,6 +11,11 @@ from orbit.agent.application.lanes import Background, SessionGate, TurnSlot
 from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.work_lane import WorkLane
+from orbit.agent.domain.appeals import (
+    APPEAL_DROPPED_NOTE,
+    word_appeal_refusal,
+    word_appeal_resuming,
+)
 from orbit.agent.domain.habitat_waits import (
     HABITAT_RESUMING_NOTE,
     WAIT_DROPPED_NOTE,
@@ -61,6 +67,7 @@ class WorkParts:
     outages: Outages
     waits: HabitatWaits
     note_run: Callable[[], None]
+    appeals: Appeals
 
 
 @dataclass(frozen=True)
@@ -122,6 +129,9 @@ class WorkTurns:
         needs = self._find_habitat_needs()
         if needs is not None:
             raise Refused(INVALID, word_waiting_refusal(needs))
+        appeal = self._parts.appeals.find_waiting()
+        if appeal is not None:
+            raise Refused(INVALID, word_appeal_refusal(appeal.id))
 
     def hold(self) -> None:
         self._user_cancelled = True
@@ -137,13 +147,18 @@ class WorkTurns:
         await self._start(current_span(), asked=False)
 
     async def resume_habitat(self) -> None:
-        await self._lift_habitat(HABITAT_RESUMING_NOTE)
+        await self._lift_wait(HABITAT_RESUMING_NOTE)
+
+    async def resume_appeal(self, appeal_id: str) -> None:
+        await self._lift_wait(word_appeal_resuming(appeal_id))
 
     async def drop_task(self, task_id: str) -> None:
         if await self._parts.waits.cancel(task_id):
-            await self._lift_habitat(WAIT_DROPPED_NOTE)
+            await self._lift_wait(WAIT_DROPPED_NOTE)
+        elif self._parts.appeals.find_open(task_id) is not None:
+            await self._lift_wait(APPEAL_DROPPED_NOTE)
 
-    async def _lift_habitat(self, note: str) -> None:
+    async def _lift_wait(self, note: str) -> None:
         self._parts.paused_changed()
         self._rerun(_Restart(current_span(), note))
 
@@ -217,10 +232,17 @@ class WorkTurns:
     @property
     def _waits(self) -> bool:
         waiting = self._wait_pending and not self._lane_started_wait
-        habitat = self._find_habitat_needs() is not None
         return (
-            self._user_cancelled or self.running or waiting or habitat or self._parts.gate.halted()
+            self._user_cancelled
+            or self.running
+            or waiting
+            or self._is_held()
+            or self._parts.gate.halted()
         )
+
+    def _is_held(self) -> bool:
+        habitat = self._find_habitat_needs() is not None
+        return habitat or self._parts.appeals.find_waiting() is not None
 
     async def _start_asked(self) -> None:
         self.forget_wait()

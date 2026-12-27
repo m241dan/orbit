@@ -236,6 +236,52 @@ async def test_a_spec_file_deleted_from_the_work_is_refused(specced: Path) -> No
     assert run.steps.runs == []
 
 
+async def test_a_spec_file_an_appeal_removed_deleted_from_the_work_goes_on(specced: Path) -> None:
+    run = Run(specced, Steps(True))
+    before = await write_workspace_tree(specced)
+    (specced / SPEC_TEST).unlink()
+
+    assert await run.check(before, Claim(agreed={SPEC_TEST: None})) is None
+    assert run.steps.runs == [LINT.name]
+
+
+async def test_a_spec_file_an_appeal_removed_left_as_it_was_goes_on(specced: Path) -> None:
+    run = Run(specced, Steps(True))
+    before = await write_workspace_tree(specced)
+    (specced / SPEC_TEST).write_text(SPEC_TEXT + "\n")
+
+    assert await run.check(before, Claim(agreed={SPEC_TEST: None})) is None
+
+
+async def test_a_spec_file_an_appeal_removed_changed_in_the_work_is_refused(specced: Path) -> None:
+    run = Run(specced, Steps(True))
+    before = await write_workspace_tree(specced)
+    (specced / SPEC_TEST).write_text("def test_x():\n    pass\n")
+
+    found = await run.check(before, Claim(agreed={SPEC_TEST: None}))
+
+    assert found == (SPEC_FOLDER_STEP, word_spec_refusal(SPEC_TEST))
+
+
+async def test_a_coders_claim_carries_the_changes_its_tasks_appeals_agreed(specced: Path) -> None:
+    run = Run(specced, Steps(True))
+    replies: list[str] = []
+
+    async def deletes(call: Call) -> TurnEndReason:
+        await call("get_task")
+        (specced / SPEC_TEST).unlink()
+        replies.append((await call("complete_task", summary="Fixed")).text)
+        return "completed"
+
+    desk, _ = build_desk(run.publish, deletes, task_checks=(LINT,))
+    desk.agreed_changes = lambda task_id: {SPEC_TEST: None} if task_id == run.task_id else {}
+    before = await write_workspace_tree(specced)
+    agent_run = AgentRun(run.task_id, run.tasks, run.verifier, desk)
+    await asyncio.wait_for(agent_run.run(before, str(specced), place=RUN_PLACE), 10)
+
+    assert "passed" in replies[0]
+
+
 async def test_a_spec_file_whose_name_isnt_utf8_is_refused(specced: Path) -> None:
     run = Run(specced, Steps(True))
     before = await write_workspace_tree(specced)
@@ -263,8 +309,8 @@ async def test_orbits_marker_in_the_work_beside_its_proof_goes_on(repo: Path) ->
     proof = replace(PROOF, folder_command=("uv", "run", "pytest", "spec/bug-regression"))
     before = await write_workspace_tree(repo)
     (repo / "spec" / "bug-regression").mkdir(parents=True)
-    for path, text in build_spec_copy("spec", None, (StoredProof(1, proof),), ()).items():
-        (repo / path).write_text(text)
+    for path, text in build_spec_copy("spec", None, (StoredProof(1, proof),), (), {}).items():
+        (repo / path).write_text(text or "")
     git(repo, "add", "-f", "spec")
 
     assert await run.check(before, Claim(proofs=(StoredProof(1, proof),))) is None
@@ -286,9 +332,9 @@ async def fail_session_read() -> tuple[StoredProof, ...]:
 async def check_fix_carrying_commandless_proof(run: Run) -> Failure | Killed | MissingTool | None:
     start = await write_workspace_tree(run.root)
     (run.root / "spec" / "bug-regression").mkdir(parents=True)
-    copy = build_spec_copy("spec", None, (COMMANDLESS,), (COMMAND_GIVER, COMMANDLESS))
+    copy = build_spec_copy("spec", None, (COMMANDLESS,), (COMMAND_GIVER, COMMANDLESS), {})
     for path, text in copy.items():
-        (run.root / path).write_text(text)
+        (run.root / path).write_text(text or "")
     git(run.root, "add", "-f", "spec")
     fix_id = run.tasks.board.add(TaskSpec(prompt="Fix the spec.", role="coder"), fixes=run.task_id)
     before = await write_workspace_tree(run.root)

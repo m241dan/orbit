@@ -30,7 +30,7 @@ pytestmark = pytest.mark.usefixtures("git_identity")
 
 
 async def refuse_spec_changes(change: LandingChange, spec: SpecChange) -> str | None:
-    return refuse_spec_change(spec, None, (), ())
+    return refuse_spec_change(spec, None, (), (), {})
 
 
 async def prepare_spec_tree(repo: Path, state: Path) -> tuple[CheckoutCoderTree, Path]:

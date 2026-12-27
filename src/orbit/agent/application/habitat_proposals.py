@@ -267,7 +267,7 @@ class HabitatProposals:
         changed = tuple(files.files)
         tree = self._parts.tree
         change = await read_spec_change(tree, spec_folder, base, (base, files.files), changed)
-        reason = refuse_spec_change(change, spec_folder, (), ())
+        reason = refuse_spec_change(change, spec_folder, (), (), {})
         return files if reason is None else ProposalRefused("files", reason)
 
     async def _find_dockerfiles(

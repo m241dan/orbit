@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
@@ -391,11 +391,7 @@ def folderless_tree(copies: FakeSpecCopies) -> HistoryTree:
     tree.lasting = {CONFIG_PATH: CONFIG, DOCKERFILE: "FROM python\n"}
     tree.tracked = {ROOT: [*tree.lasting]}
 
-    def write(files: Mapping[str, str]) -> None:
-        tree.texts.update(files)
-        tree.scripted[0] = (*tree.scripted[0], *files)
-
-    copies.on_put = write
+    copies.on_put = tree.take_put
     return tree
 
 

@@ -3,7 +3,13 @@ from contextlib import AbstractContextManager, nullcontext, suppress
 from dataclasses import dataclass
 from typing import Any, Literal, assert_never
 
-from orbit.agent.application.desk import AgentDesk, dispatch, refuse_arguments, report_progress
+from orbit.agent.application.desk import (
+    AgentDesk,
+    OpenAppeal,
+    dispatch,
+    refuse_arguments,
+    report_progress,
+)
 from orbit.agent.application.outcomes import Outcome, ended
 from orbit.agent.application.ports import (
     AgentLaunch,
@@ -42,6 +48,13 @@ from orbit.agent.domain.agent_task import (
     word_unknown_step,
 )
 from orbit.agent.domain.agents import Agent, bootstrap_prompt
+from orbit.agent.domain.appeals import (
+    NO_APPEALS,
+    NOTHING_TO_APPEAL,
+    Appeal,
+    word_appeal_reply,
+    word_appeal_waiting,
+)
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.check_reuse import (
     CheckRun,
@@ -103,6 +116,7 @@ from orbit.agent.domain.step_images import (
     find_environment,
 )
 from orbit.agent.domain.tools import (
+    APPEAL_SPEC,
     ATTACH_PROOF,
     CANNOT_PROVE,
     CHECK_MY_WORK,
@@ -149,7 +163,7 @@ from orbit.protocol import (
 from orbit.protocol.habitats import HABITAT_NOT_READY, word_work_refusal
 from orbit.tracing import AttributeKey, Span, SpanEventName, current_span
 
-Wake = Literal["gave_up", "proposed", "habitat", "unproven", "proven"]
+Wake = Literal["gave_up", "proposed", "habitat", "unproven", "proven", "appealed"]
 
 
 @dataclass(frozen=True)
@@ -231,6 +245,7 @@ class AgentRun:
         self._proposal: HabitatProposal | None = None
         self._unlanded_ending: Ending | None = None
         self._habitat_need: HabitatNeed | None = None
+        self._appeal: str | None = None
         state = self._board.get(task_id)
         self._role: Role | None = desk.agents.roles.get(state.task.role)
         granted = () if self._role is None else self._role.granted_tools
@@ -266,6 +281,7 @@ class AgentRun:
             ATTACH_PROOF: self._attach_proof,
             PROPOSE_HABITAT: self._propose_habitat,
             NEEDS_HABITAT: self._ask_habitat,
+            APPEAL_SPEC: self._ask_for_appeal,
         }
 
     @property
@@ -330,9 +346,13 @@ class AgentRun:
         )
         reason, detail = self._unlanded_ending or self._word_waiting() or ending
         summaries = tuple(self._work.summaries)
-        return Outcome(status, self._failure, summaries, reason, detail, self._habitat_need)
+        return Outcome(
+            status, self._failure, summaries, reason, detail, self._habitat_need, self._appeal
+        )
 
     def _word_waiting(self) -> Ending | None:
+        if self._appeal is not None:
+            return word_appeal_waiting(self._appeal), ""
         return None if self._habitat_need is None else word_waiting_reason(self._habitat_need)
 
     async def _noting(self, event: Event) -> None:
@@ -501,14 +521,13 @@ class AgentRun:
         if self._verifier is None or not self.role.verify:
             return None
         proofs = await self._desk.carried_proofs(self._task_id)
-        context = StepContext(request, self._image)
+        agreed = self._desk.agreed_changes(self._task_id)
+        claim = Claim(
+            StepContext(request, self._image), reuse, proofs, self._desk.agents.spec_folder, agreed
+        )
         async with self._step_lock:
             return await self._verifier.check(
-                self._task_id,
-                before,
-                self._root,
-                Claim(context, reuse, proofs, self._desk.agents.spec_folder),
-                self._fixing,
+                self._task_id, before, self._root, claim, self._fixing
             )
 
     async def _find_reuse(self, claim: _Claim | None) -> Reuse | ReuseStop | None:
@@ -813,6 +832,34 @@ class AgentRun:
                 return Reply(reply)
             case unexpected:
                 assert_never(unexpected)
+
+    async def _ask_for_appeal(self, arguments: dict[str, Any]) -> Reply:
+        appeal = self._desk.appeal_spec
+        if appeal is None:
+            return Reply(NO_APPEALS, is_error=True)
+        if not self._desk.can_appeal(self.agent.id):
+            return Reply(NOTHING_TO_APPEAL, is_error=True)
+        refusal = self._work.start_appeal()
+        if refusal is not None:
+            return Reply(refusal, is_error=True)
+        opened = await self._open_appeal(appeal, arguments)
+        if isinstance(opened, ArgumentsRefused):
+            self._work.drop_appeal()
+            return refuse_arguments(opened)
+        self._appeal = opened.id
+        self._span.event(SpanEventName.SPEC_APPEALED, {"appeal": opened.id})
+        self._inbox.put_nowait("appealed")
+        return Reply(self._work.end_appealed(word_appeal_reply(opened)))
+
+    async def _open_appeal(
+        self, appeal: OpenAppeal, arguments: dict[str, Any]
+    ) -> Appeal | ArgumentsRefused:
+        """The appeal orbit opens for ``arguments``; a cancelled call leaves the task working."""
+        try:
+            return await appeal(self._task_id, arguments)
+        except BaseException:
+            self._work.drop_appeal()
+            raise
 
     async def _propose_habitat(self, arguments: dict[str, Any]) -> Reply:
         proposal = read_habitat_proposal(arguments)

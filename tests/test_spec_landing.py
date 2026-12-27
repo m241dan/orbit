@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 
 import pytest
 
+from orbit.agent.application.appeals import Appeals
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.landing import HabitatGuard, Lander, LandingRefusals
 from orbit.agent.application.merge_holds import HoldParts, MergeHolds
@@ -13,6 +14,7 @@ from orbit.agent.application.run_mounts import HandedFiles, RunMounts
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import NO_CLAIM, Claim, Failure, Verifier
 from orbit.agent.application.work_lane import WorkLane
+from orbit.agent.domain.appeals import NO_APPEALS_BOOK, Appeal, AppealBook
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.checks import CONFIG_PATH
 from orbit.agent.domain.habitat_waits import MissingTool
@@ -46,6 +48,7 @@ from tests.agent_fakes import (
     FakeStore,
     FakeTree,
     RecheckBinds,
+    appeals_for,
     beside_for,
     checking,
     claims_done,
@@ -109,6 +112,7 @@ class SpecLanding:
     desk: AgentDesk
     session: list[StoredProof]
     unread: list[str]
+    appeals: Appeals
 
     async def run(self) -> None:
         assert await asyncio.wait_for(self.lane.run(), 5) == "finished"
@@ -123,11 +127,7 @@ class SpecLanding:
     def write_puts(self) -> None:
         """Have each put of Orbit's copy write its files into the next commit the tree makes."""
 
-        def write(files: Mapping[str, str]) -> None:
-            self.tree.texts.update(files)
-            self.tree.scripted[0] = (*self.tree.scripted[0], *files)
-
-        self.copies.on_put = write
+        self.copies.on_put = self.tree.take_put
 
     def drop_folder(self) -> None:
         self.tree.lasting = {CONFIG_PATH: CONFIG}
@@ -206,10 +206,12 @@ async def spec_landing(
     )
     holds = MergeHolds((), 3, hold_parts)
     rebuilds = None if habitat is None else await habitat_rebuilds(tree, seen, habitat, None)
-    lane = WorkLane(desk, tasks, verifier, beside_for(desk, tasks, habitats=rebuilds, holds=holds))
+    appeals = appeals_for(desk, tasks)
+    beside = beside_for(desk, tasks, habitats=rebuilds, holds=holds, appeals=appeals)
+    lane = WorkLane(desk, tasks, verifier, beside)
     holds.released = lane.release
     return SpecLanding(
-        lane, tasks, task_ids, tree, holds, seen, copies, landed, desk, session, unread
+        lane, tasks, task_ids, tree, holds, seen, copies, landed, desk, session, unread, appeals
     )
 
 
@@ -709,3 +711,50 @@ async def test_a_pair_fix_that_fails_to_merge_leaves_the_parked_tasks_proofs_con
 
     assert landing.tree.base == ROOT
     assert landing.landed == []
+
+
+REMOVED = Appeal(
+    "A1",
+    "1",
+    SPEC_TEST,
+    "behaviour",
+    "The plan drops it.",
+    state="answered",
+    verdict="remove",
+    note="Dropped.",
+    answered_by="planner",
+    agreed={SPEC_TEST: None},
+)
+
+
+async def removed_on_appeal(appeals: AppealBook) -> SpecLanding:
+    landing = await spec_landing(("src/a.py",))
+    landing.appeals.restore(appeals)
+    landing.tree.lasting[SPEC_TEST] = SPEC_TEXT
+    landing.tree.tracked = {ROOT: [CONFIG_PATH, MARKER, SPEC_TEST]}
+    landing.tree.files[(ROOT, SPEC_TEST)] = SPEC_TEXT
+    landing.write_puts()
+    return landing
+
+
+async def test_a_test_removed_on_appeal_is_deleted_by_the_coders_landed_commit() -> None:
+    landing = await removed_on_appeal(AppealBook((REMOVED,), 1))
+
+    await landing.run()
+
+    assert landing.tasks.board.get(landing.task_ids[0]).status == "completed"
+    assert landing.tree.base == "c1"
+    assert landing.tree.deleted["c1"] == {SPEC_TEST}
+    assert SPEC_TEST not in await landing.tree.tracked_files("c1")
+    assert [files for _, _, files in landing.copies.puts] == [{SPEC_TEST: None}]
+
+
+async def test_a_landing_deleting_a_spec_test_no_appeal_removed_is_refused() -> None:
+    landing = await removed_on_appeal(NO_APPEALS_BOOK)
+    landing.tree.dropping = {SPEC_TEST}
+    landing.tree.scripted[0] = (*landing.tree.scripted[0], SPEC_TEST)
+
+    await landing.run()
+
+    state = landing.tasks.board.get(landing.task_ids[0])
+    assert (state.status, state.reason) == ("unverified", word_spec_refusal(SPEC_TEST))

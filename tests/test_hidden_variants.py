@@ -116,7 +116,7 @@ class Fix:
         self.replies: list[str] = []
         self.seen: Seen | None = None
         self.mounted: list[str] = []
-        self.puts: list[dict[str, str]] = []
+        self.puts: list[dict[str, str | None]] = []
         self.task: TaskState | None = None
         self.written: list[tuple[str, SpecMount]] = []
 

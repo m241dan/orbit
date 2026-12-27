@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import partial
 
+from orbit.agent.application.appeals import AppealParts, Appeals
 from orbit.agent.application.autopilot import Autopilot, AutopilotParts
 from orbit.agent.application.carried_proofs import (
     ProofRetry,
@@ -409,6 +410,7 @@ class WorkspaceHost:
         self._rebuilds = self._make_habitat_rebuilds(parts)
         self._proposals = self._make_habitat_proposals(parts)
         self._waits = self._make_habitat_waits()
+        self._appeals = self._make_appeals(parts)
         self._holds, self._sets = self._check_sets(parts.verification)
         self._outages = Outages()
         self._work = self._work_lane()
@@ -531,6 +533,31 @@ class WorkspaceHost:
         waits = HabitatWaits(parts)
         detection.watch = partial(self._see_habitat, waits)
         return waits
+
+    def _make_appeals(self, parts: HostParts) -> Appeals:
+        desk, lane = self._desk, self._lane
+        appeal_parts = AppealParts(
+            self._tasks,
+            parts.store,
+            desk.carried_proofs,
+            desk.agents.tree,
+            desk.agents.spec_folder,
+            lambda text: self._seats.planner.deliver(text, None),
+            self._events.put_nowait,
+            self._wait_changed,
+            self._is_planner_ready,
+            ignore_awaited if lane is None else lane.dismiss_on_appeal,
+        )
+        appeals = Appeals(appeal_parts)
+        desk.agreed_changes = lambda task_id: appeals.collect_agreed((task_id,))
+        desk.appealable = appeals.is_offered
+        desk.appeal_spec = appeals.open
+        desk.answer_appeal = appeals.answer
+        return appeals
+
+    def _is_planner_ready(self) -> bool:
+        roles = self._roles()
+        return PLANNER in roles and PLANNER not in disabled_roles(roles)
 
     async def _see_habitat(self, waits: HabitatWaits, record: HabitatRecord) -> None:
         await waits.see(record)
@@ -994,9 +1021,11 @@ class WorkspaceHost:
             self._outages,
             self._waits,
             lambda: self._autopilot.note_run(),
+            self._appeals,
         )
         turns = WorkTurns(parts)
         self._waits.resume = turns.resume_habitat
+        self._appeals.resume = turns.resume_appeal
         return turns
 
     def _moves_kept_in(self, store: SessionStore) -> RecordMoves:
@@ -1028,6 +1057,7 @@ class WorkspaceHost:
             self._rebuilds,
             self._waits,
             self._is_habitat_ready,
+            self._appeals,
         )
         return WorkLane(self._desk, self._tasks, self._verifier, beside)
 

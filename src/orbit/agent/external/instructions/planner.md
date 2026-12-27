@@ -224,6 +224,13 @@ won't. Each side is told the new version's diff. A pair's changes are limited: t
 reaches the limit isn't applied, but escalates the pair, stopping both sides for the user to
 decide how to go on, so settle the interface in as few revisions as you can.
 
+A coder may appeal a spec test, a file of the spec folder it may never edit, that stands in its
+task's way; orbit tells you in a message of its own, naming the appeal, the task, the test, its
+text and the coder's reason. Answer with `answer_appeal`, giving the appeal's id, a verdict and a
+note saying why: `keep` when the test is right, so the code must meet it; `remove` when it
+asserts behaviour the plan doesn't want, which retires the test and deletes it from the folder
+with the task's work. The task's next agent and the user are told your note.
+
 You can read the whole task list with `list_tasks` and `read_task`: every task, queued, running
 or landed, whoever added it, and each one's full prompt. Check it before planning, so you don't
 propose work that's already queued or landed, and when the user asks where things stand. Tasks

@@ -31,6 +31,7 @@ Phase = Literal[
     "crashed",
     "proposed",
     "habitat",
+    "appealed",
 ]
 
 TaskEnd = Literal["claim", "proposal", "proof"]
@@ -40,7 +41,7 @@ SelfCheck = Literal["offered", "withheld"]
 ExitOutcome = Literal["verify", "crashed", "unfetched", "settled", "unproposed"]
 
 FINISHED: frozenset[Phase] = frozenset(
-    {"done", "fallback", "gave_up", "crashed", "proposed", "habitat"}
+    {"done", "fallback", "gave_up", "crashed", "proposed", "habitat", "appealed"}
 )
 
 STOP = "End your turn now."
@@ -53,6 +54,7 @@ REFUSALS: dict[Phase, str] = {
     "crashed": "This task is finished. " + STOP,
     "proposed": "This task is finished. " + STOP,
     "habitat": "This task waits for the habitat. " + STOP,
+    "appealed": "This task waits for the planner's answer to its appeal. " + STOP,
 }
 NO_STEPS = "No verification steps are configured."
 NO_SUGGESTIONS = "Orbit isn't taking suggestions."
@@ -309,6 +311,18 @@ class AgentTask:
     def drop_proof(self) -> None:
         if self.phase == "verifying":
             self.phase = "working"
+
+    def start_appeal(self) -> str | None:
+        """Move to verifying while orbit opens an appeal, returning ``None``, unless the agent
+        can't appeal now; then why not."""
+        return self.start_proof()
+
+    def drop_appeal(self) -> None:
+        self.drop_proof()
+
+    def end_appealed(self, reply: str) -> str:
+        self.phase = "appealed"
+        return reply
 
     def confirm_proof(self, reply: str) -> str:
         self.phase = "done"

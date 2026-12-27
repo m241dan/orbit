@@ -1,11 +1,12 @@
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager, nullcontext
 from dataclasses import dataclass
 from functools import partial
 from typing import Literal, assert_never
 
 from orbit.agent.application.agent_run import AgentRun
+from orbit.agent.application.appeals import Appeals
 from orbit.agent.application.carried_proofs import ProofsUnread, read_session_proofs
 from orbit.agent.application.coder_slots import CoderSeat
 from orbit.agent.application.desk import AgentDesk
@@ -23,7 +24,13 @@ from orbit.agent.application.landing import (
 from orbit.agent.application.lane_runner import runtime_stop
 from orbit.agent.application.lanes import Background, SessionGate, StoppableRun
 from orbit.agent.application.merge_holds import MergeHolds
-from orbit.agent.application.outcomes import Outcome, UserStop, ended, run_task_to_end
+from orbit.agent.application.outcomes import (
+    Outcome,
+    UserStop,
+    ended,
+    is_waiting,
+    run_task_to_end,
+)
 from orbit.agent.application.ports import (
     ChecksUnreadable,
     CoderTree,
@@ -39,6 +46,7 @@ from orbit.agent.application.task_trace import TaskTracing
 from orbit.agent.application.tasks import Changed, Tasks
 from orbit.agent.application.triggers import TriggerEngine
 from orbit.agent.application.verifier import Failure, Verifier
+from orbit.agent.domain.appeals import NO_APPEALS_BOOK, NOTHING_LEFT, AppealBook
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.checks import (
     CONFIG_PATH,
@@ -126,7 +134,9 @@ from orbit.protocol import (
 )
 from orbit.tracing import AttributeKey, NoSpan, Span, SpanEventName, current_span
 
-RunEnd = Literal["finished", "cancelled", "limited", "api_unavailable", "fix_failed", "habitat"]
+RunEnd = Literal[
+    "finished", "cancelled", "limited", "api_unavailable", "fix_failed", "habitat", "appeal"
+]
 
 Seating = Literal["seated", "unneeded", "dropped"]
 
@@ -148,6 +158,7 @@ class Beside:
     habitats: HabitatRebuilds | None
     waits: HabitatWaits
     ready: Callable[[str], bool]
+    appeals: Appeals
 
 
 type _Landable = SavedWaiting | SavedParked
@@ -185,6 +196,7 @@ class WorkLane:
         self._save = beside.save
         self._habitats = beside.habitats
         self._waits = beside.waits
+        self._appeals = beside.appeals
         self._waiting_in_tree: list[SavedWaiting] = []
         self._parked_by_side: dict[str, SavedParked] = {}
         self._stacked: list[tuple[TaskState, str | None]] = []
@@ -208,11 +220,13 @@ class WorkLane:
         waiting: Sequence[SavedWaiting] = (),
         habitat_wait: HabitatWait | None = None,
         parked: Sequence[SavedParked] = (),
+        appeals: AppealBook = NO_APPEALS_BOOK,
     ) -> None:
         """Forget what the session left ran, whose task ids the next one reuses, and take on the
         work the session opened saved; the session left keeps its own work waiting and parked, as
         saved as the switch began."""
         self._waits.restore(habitat_wait)
+        self._appeals.restore(appeals)
         self._fallbacks = FallbackFixes()
         self._stopped_at = None
         self._merged_commit_by_task.clear()
@@ -241,6 +255,10 @@ class WorkLane:
     @property
     def habitat_wait(self) -> HabitatWait | None:
         return self._waits.wait
+
+    @property
+    def appeals(self) -> AppealBook:
+        return self._appeals.book
 
     def release(self) -> None:
         """Land the work waiting, and tell the pairs of the work parked again, in the background
@@ -302,7 +320,7 @@ class WorkLane:
 
     def _find_waiting_task(self) -> str | None:
         wait = self._waits.wait
-        return None if wait is None else wait.task_id
+        return self._appeals.find_rerun_task() if wait is None else wait.task_id
 
     @property
     def disabled_waiting(self) -> str | None:
@@ -394,8 +412,9 @@ class WorkLane:
     async def _end_at(self, started: TaskState, outcome: Outcome) -> RunEnd | None:
         if outcome.status == "cancelled" or self._agent.stopped:
             return "cancelled"
-        if await self._wait_for_habitat(started.id, outcome):
-            return "habitat"
+        waiting = await self._find_wait(started.id, outcome)
+        if waiting is not None:
+            return waiting
         if outcome.status == "error" and (end := await self._stop_at(started, outcome)):
             self._stopped_at = started.id
             return end
@@ -408,6 +427,15 @@ class WorkLane:
         if outcome.status not in CUT_SHORT_STATUSES:
             await self._waits.settle(task_id)
         return False
+
+    async def _find_wait(self, task_id: str, outcome: Outcome) -> RunEnd | None:
+        if outcome.appeal is not None:
+            return await self._wait_for_appeal(task_id)
+        return "habitat" if await self._wait_for_habitat(task_id, outcome) else None
+
+    async def _wait_for_appeal(self, task_id: str) -> RunEnd | None:
+        await self._waits.settle(task_id)
+        return "appeal" if self._appeals.find_waiting() is not None else None
 
     async def _stop_at(self, started: TaskState, error: Outcome) -> RunEnd | None:
         stop = self._failure(started.task.role, error)
@@ -460,7 +488,7 @@ class WorkLane:
         fix_landed = state.id in self._fixes_landed
         self._fixes_landed.discard(state.id)
         proven = self._take_proven(state.id)
-        if outcome is None or outcome.habitat is not None:
+        if outcome is None or is_waiting(outcome):
             if commit is not None:
                 await self._report_landed(state, commit, current_span())
             return
@@ -520,13 +548,16 @@ class WorkLane:
             start = choose_run_start(kind, self._find_verification(task_id), task.proofs)
             async with guard, place_for(where, self._desk, keep, task=task) as place:
                 await self._note_start(task_id)
-                return await self._run_prepared(task_id, place, start)
+                return await self._end_emptied(task_id, task) or await self._run_prepared(
+                    task_id, place, start
+                )
         finally:
             self._head_at_start.pop(task_id, None)
 
     def _find_run_kind(self, task_id: str) -> RunKind:
         fixing = self._board.get(task_id).fixes is not None
-        return "keeping" if fixing or self._has_wait(task_id) else "fresh"
+        keeping = fixing or self._has_wait(task_id) or self._appeals.has_appeal(task_id)
+        return "keeping" if keeping else "fresh"
 
     def _find_verification(self, task_id: str) -> RoleVerification:
         return "verified" if self._is_verified(task_id) else "unverified"
@@ -537,7 +568,11 @@ class WorkLane:
     async def _collect_run_task(self, states: Sequence[TaskState]) -> RunTask:
         last = states[-1]
         contract = await self._desk.pairs.find_contract(last.id)
-        return RunTask(last.task.role, contract, await self._collect_proofs(states))
+        proofs = await self._collect_proofs(states)
+        return RunTask(last.task.role, contract, proofs, self._collect_agreed(states))
+
+    def _collect_agreed(self, states: Sequence[TaskState]) -> dict[str, str | None]:
+        return self._appeals.collect_agreed([state.id for state in states])
 
     async def _collect_proofs(self, states: Sequence[TaskState]) -> tuple[StoredProof, ...]:
         return tuple(
@@ -562,12 +597,18 @@ class WorkLane:
         with self._tracing.run() as run:
             fixing = self._fallbacks.find_target(task_id)
             agent = AgentRun(task_id, self._tasks, verifier, self._desk, fixing)
-            rerun = self._waits.rerun_prompt(task_id, task.prompt)
-            if rerun is not None:
-                agent.replace_prompt(rerun)
+            rerun = self._waits.rerun_prompt(task_id, task.prompt) or task.prompt
+            agent.replace_prompt(self._appeals.add_brief(task_id, rerun))
             outcome = await self._agent.run_alone(agent.run(before, root, run, place=place))
             self._heard_from(task.role, outcome)
             return await self._settle(task_id, outcome, place, before)
+
+    async def _end_emptied(self, task_id: str, task: RunTask) -> Outcome | None:
+        tree = self._desk.agents.tree
+        removed = self._appeals.has_removal(task_id) and not task.proofs and not task.agreed
+        if not removed or tree is None or await tree.has_changes():
+            return None
+        return Outcome("completed", reason=NOTHING_LEFT)
 
     async def _end_proven(self, task_id: str, place: RunPlace, start: RunStart) -> Outcome | None:
         tree = self._desk.agents.tree
@@ -666,19 +707,19 @@ class WorkLane:
         self, home: tuple[CoderTree, RunMounts], state: TaskState, root: str
     ) -> Outcome | None:
         proofs = await self._collect_proofs((state,))
-        if not proofs:
+        agreed = self._appeals.collect_agreed((state.id,))
+        if not proofs and not agreed:
             return None
-        session = await self._list_session_proofs()
+        session = await self._list_session_proofs() if proofs else ()
         if isinstance(session, ProofsUnread):
             return Outcome("unverified", reason=session.reason, detail=session.reason)
-        return await self._write_spec_copy(home, root, proofs, session)
+        return await self._write_spec_copy(home, root, (proofs, session, agreed))
 
     async def _write_spec_copy(
         self,
         home: tuple[CoderTree, RunMounts],
         root: str,
-        proofs: Sequence[StoredProof],
-        session: Sequence[StoredProof],
+        copy: tuple[Sequence[StoredProof], Sequence[StoredProof], Mapping[str, str | None]],
     ) -> Outcome | None:
         tree, mounts = home
         configured = self._desk.agents.spec_folder
@@ -688,7 +729,7 @@ class WorkLane:
         )
         marker = find_marker_path(folder)
         base = await tree.read_blobs(head, [marker])
-        files = build_spec_copy(folder, base.get(marker), proofs, session)
+        files = build_spec_copy(folder, base.get(marker), *copy)
         try:
             await mounts.put_spec_files(root, folder, files)
         except SpecCopyFailed as exc:
@@ -731,7 +772,8 @@ class WorkLane:
         session = await self._list_session_proofs() if proofs else ()
         if isinstance(session, ProofsUnread):
             return session.reason
-        return refuse_spec_change(spec, self._desk.agents.spec_folder, proofs, session)
+        agreed = self._collect_agreed(states)
+        return refuse_spec_change(spec, self._desk.agents.spec_folder, proofs, session, agreed)
 
     async def _land_reloading_checks(
         self, tree: CoderTree, land: Callable[[], Awaitable[Landing]]

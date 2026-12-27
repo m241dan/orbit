@@ -425,6 +425,19 @@ async def test_a_contract_change_request_passes_its_change_and_reason() -> None:
     ]
 
 
+async def test_an_appeal_and_its_answer_pass_their_arguments() -> None:
+    handler = RecordingHandler()
+    appeal = {"test": "spec/bug-regression/test_x.py", "kind": "behaviour", "reason": "Old."}
+    answer = {"appeal": "A1", "verdict": "remove", "note": "The plan drops it."}
+    async with serving(handler) as url, connected(url) as client:
+        await client.call_tool("appeal_spec", appeal)
+        await client.call_tool("answer_appeal", answer)
+    assert handler.calls == [
+        ("tok-1", "appeal_spec", appeal),
+        ("tok-1", "answer_appeal", answer),
+    ]
+
+
 async def test_a_contract_revision_passes_the_parts_given_and_requires_pair_and_text() -> None:
     handler = RecordingHandler()
     step = {"workspace": "other", "command": ["npm", "test"], "env": {}}

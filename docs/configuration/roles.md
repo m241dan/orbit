@@ -24,9 +24,9 @@ Built in, every one but the `lessons-writer` with web access:
 
 | Role | Tools | Verified | Default model / workspace | Skills |
 |---|---|---|---|---|
-| `coder` | `get_task`, `complete_task`, `run_check`, `check_my_work`, `report_progress`, `give_up`, `needs_habitat`, `send_to_peer`, `check_peer`, `request_contract_change` | yes | default / `shell` | `code-style`, `security` |
+| `coder` | `get_task`, `complete_task`, `run_check`, `check_my_work`, `report_progress`, `give_up`, `needs_habitat`, `appeal_spec`, `send_to_peer`, `check_peer`, `request_contract_change` | yes | default / `shell` | `code-style`, `security` |
 | `reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `suggest_task`, `dismiss_finding` | no | default / `read` | `code-style`, `security`, `review-fit`, `review-bugs`, `review-tests`, `review-logic`, `review-security`, `review-performance`, `review-style`, `review-drift`, `review-scaling` |
-| `planner` | `propose_task`, `propose_paired_task`, `revise_contract`, `report_progress`, `save_report`, `list_reports`, `read_report`, `list_tasks`, `read_task` | no | default / `read` | `code-style` |
+| `planner` | `propose_task`, `propose_paired_task`, `revise_contract`, `answer_appeal`, `report_progress`, `save_report`, `list_reports`, `read_report`, `list_tasks`, `read_task` | no | default / `read` | `code-style` |
 | `experimenter` | `report_progress`, `save_report`, `list_reports`, `read_report` | no | `sonnet` / `shell` | none |
 | `fit-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | default / `read` | `code-style`, `review-fit` |
 | `bugs-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | default / `read` | `code-style`, `review-bugs` |
@@ -86,6 +86,10 @@ needs](../habitats/needs.md) and [Paired tasks](../habitats/pairs.md)). Only the
 `propose_paired_task` and `revise_contract`; another conversational role naming them can't use
 them. `send_to_peer`, `check_peer` and `request_contract_change` are granted only to an agent
 whose task is a side of a working pair, or fixes one; every other agent goes without them.
+
+The coder's `appeal_spec` and the planner's `answer_appeal` settle a coder's appeal of a spec
+test (see [Appeals](../reviews/appeals.md)). `appeal_spec` is granted only to an agent whose task
+carries proofs or whose project's base has the spec folder.
 
 Every role also has `read_skill`, which reads the files of its agents' skills (see
 [Reading a skill's files](../skills/read-skill.md)); a role's `tools.orbit` naming it is refused (`read_skill comes

@@ -115,7 +115,7 @@ folder for the workspace, role and runtime, the paths `choose_conversation_binds
   checkout is, `spec-copy-3`, by `SpecCopyFiles` (in `orbit.agent.external.spec_copy_files`), each
   file at its path inside the folder: the base's byte for byte, an executable with mode
   `EXECUTABLE_FILE`, another file `READABLE_FILE` and a symlink as a symlink, then the proofs'
-  text; a path that would leave the directory, or pass through a symlink in it, fails the run
+  text, leaving out a test an appeal removed; a path that would leave the directory, or pass through a symlink in it, fails the run
   with `SpecCopyFailed`. It's dropped with the run, as a workroom is. Then the checkout gets the
   folder for the copy to sit on, made empty when it has none. When the base tracks nothing under
   the folder, `/<folder>/` is added to that checkout's `.git/info/exclude`, so git there ignores
@@ -144,9 +144,9 @@ folder for the workspace, role and runtime, the paths `choose_conversation_binds
   and `run_check` run against Orbit's copy. The bind lies inside the working directory, so it
   needs no `HANDED_TARGETS` entry. A `RunMounts` given nothing to write copies with fails such a
   run; `HandedFiles` gives it the writers of contracts and copies. As a task carrying proofs is
-  committed, `RunMounts.put_spec_files` hands Orbit's copy's files to `SpecCopies.put`, which
-  drops the folder's line from git's ignores and writes them into the checkout's folder, over
-  any there, none leaving it nor passing through a symlink, so the commit holds them (see
+  committed, or one holding a change its appeals agreed, `RunMounts.put_spec_files` hands Orbit's
+  copy's files to `SpecCopies.put`, which drops the folder's line from git's ignores and writes
+  them into the checkout's folder, over any there, deleting each the copy deletes, none leaving it nor passing through a symlink, so the commit holds them (see
   [Finding proofs](../reviews/proofs.md#landing-with-the-fix)).
   A proof's hidden variant is never written into the copy: the step running it gets a copy of
   its own, written by `SpecCopies.write_variant` from the folder that step's other binds would

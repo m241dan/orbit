@@ -5,6 +5,7 @@ from typing import Any
 
 import pytest
 
+from orbit.agent.domain.appeals import Appeal
 from orbit.agent.domain.depth_notes import DepthNotes, PlannerNotes
 from orbit.agent.domain.habitat_waits import HabitatWait
 from orbit.agent.domain.reviews import (
@@ -67,8 +68,31 @@ SESSION_V46 = FIXTURES / "session-v46.json"
 SESSION_V47 = FIXTURES / "session-v47.json"
 SESSION_V48 = FIXTURES / "session-v48.json"
 SESSION_V49 = FIXTURES / "session-v49.json"
+SESSION_V50 = FIXTURES / "session-v50.json"
 
 PROOF_NOTE = "A test feeding parse() a file without a final newline fails on main."
+
+APPEALS = (
+    Appeal(
+        id="A1",
+        task="2",
+        test="spec/bug-regression/test_parse.py",
+        kind="behaviour",
+        reason="The plan drops the trailing-newline rule.",
+        state="answered",
+        verdict="remove",
+        note="The plan no longer wants it.",
+        answered_by="planner",
+        agreed={"spec/bug-regression/test_parse.py": None},
+    ),
+    Appeal(
+        id="A2",
+        task="2",
+        test="spec/bug-regression/test_lex.py",
+        kind="behaviour",
+        reason="It expects the old token names.",
+    ),
+)
 
 
 USAGE = Usage(
@@ -320,11 +344,12 @@ def golden(
     suggested: tuple[str, ...] = SUGGESTED,
     kind: FindingKind | None = MISSED_USER_KIND,
     proof: ProofState | None = "proven",
+    appeals: tuple[Appeal, ...] = APPEALS,
 ) -> SessionRecord:
     experimenter = Usage(cost_usd=1.1, credits=0.5)
     wait = HabitatWait("2", ("protoc", "postgres"), 2, "sha256:slice-1", proven_at=ASKED_AT)
     return SessionRecord(
-        version=49,
+        version=50,
         id="s-golden",
         name="Golden session",
         created=datetime(2026, 10, 7, 9, 5, tzinfo=UTC),
@@ -339,6 +364,8 @@ def golden(
         ),
         parked=(parked(),),
         habitat_wait=wait,
+        appeals=appeals,
+        last_appeal=len(appeals),
         reviews=reviews(jobs, suggested, kind, proof),
         spent=SPENT,
         role_spent={"planner": Usage(cost_usd=0.4), "experimenter": experimenter},
@@ -346,7 +373,7 @@ def golden(
     )
 
 
-def golden_rows(fixture: Path = SESSION_V49) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+def golden_rows(fixture: Path = SESSION_V50) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     saved = json.loads(fixture.read_text(encoding="utf-8"))
     return saved["record"], saved["tasks"]
 
@@ -356,17 +383,23 @@ def read_golden(record: dict[str, Any]) -> SessionRecord | Unreadable:
     return parse_record(json.dumps(record), [json.dumps(row) for row in rows])
 
 
-def test_a_version_49_session_file_reads_as_its_record() -> None:
+def test_a_version_50_session_file_reads_as_its_record() -> None:
     assert read_golden(golden_rows()[0]) == golden()
 
 
-def test_a_session_record_is_written_in_the_version_49_format_its_tasks_in_rows() -> None:
+def test_a_session_record_is_written_in_the_version_50_format_its_tasks_in_rows() -> None:
     record = golden()
     written = json.loads(record_json(record)), [json.loads(task_json(t)) for t in record.tasks]
-    assert written == golden_rows(), BUMP.format(fixture=SESSION_V49.name)
+    assert written == golden_rows(), BUMP.format(fixture=SESSION_V50.name)
 
 
-def test_a_version_49_session_files_task_rows_read_as_its_tasks_alone() -> None:
+def test_a_version_49_session_file_reads_as_its_record_without_appeals() -> None:
+    record, rows = golden_rows(SESSION_V49)
+    read = parse_record(json.dumps(record), [json.dumps(row) for row in rows])
+    assert read == golden(appeals=())
+
+
+def test_a_version_50_session_files_task_rows_read_as_its_tasks_alone() -> None:
     _, rows = golden_rows()
     assert parse_tasks([json.dumps(row) for row in rows]) == golden().tasks
 
@@ -374,7 +407,7 @@ def test_a_version_49_session_files_task_rows_read_as_its_tasks_alone() -> None:
 def test_a_version_46_session_files_task_rows_read_as_its_tasks_their_findings_of_no_kind() -> None:
     _, rows = golden_rows(SESSION_V46)
     read = parse_tasks([json.dumps(row) for row in rows])
-    assert read == golden(JOBS_BEFORE_OWN_REVIEWS, kind=None, proof=None).tasks
+    assert read == golden(JOBS_BEFORE_OWN_REVIEWS, kind=None, proof=None, appeals=()).tasks
 
 
 def test_a_task_row_that_isnt_json_leaves_the_tasks_unreadable() -> None:
@@ -389,19 +422,19 @@ def test_a_task_row_that_isnt_a_task_leaves_the_tasks_unreadable() -> None:
 def test_a_version_48_session_file_reads_as_its_record_without_proofs_or_provers() -> None:
     record, rows = golden_rows(SESSION_V48)
     read = parse_record(json.dumps(record), [json.dumps(row) for row in rows])
-    assert read == golden(proof=None)
+    assert read == golden(proof=None, appeals=())
 
 
 def test_a_version_47_session_file_reads_as_its_record_without_reviews_of_their_own() -> None:
     record, rows = golden_rows(SESSION_V47)
     read = parse_record(json.dumps(record), [json.dumps(row) for row in rows])
-    assert read == golden(JOBS_BEFORE_OWN_REVIEWS, proof=None)
+    assert read == golden(JOBS_BEFORE_OWN_REVIEWS, proof=None, appeals=())
 
 
 def test_a_version_46_session_file_reads_as_its_record_its_findings_of_no_kind() -> None:
     record, rows = golden_rows(SESSION_V46)
     read = parse_record(json.dumps(record), [json.dumps(row) for row in rows])
-    assert read == golden(JOBS_BEFORE_OWN_REVIEWS, kind=None, proof=None)
+    assert read == golden(JOBS_BEFORE_OWN_REVIEWS, kind=None, proof=None, appeals=())
 
 
 def test_a_version_45_session_file_reads_as_its_record_its_suggested_titles_in_saved_order() -> (
@@ -409,7 +442,7 @@ def test_a_version_45_session_file_reads_as_its_record_its_suggested_titles_in_s
 ):
     record, rows = golden_rows(SESSION_V45)
     read = parse_record(json.dumps(record), [json.dumps(row) for row in rows])
-    assert read == golden(JOBS_BEFORE_OWN_REVIEWS, ("fix the parser",), None, None)
+    assert read == golden(JOBS_BEFORE_OWN_REVIEWS, ("fix the parser",), None, None, ())
 
 
 def read_suggested(fixture: Path, titles: list[str]) -> tuple[str, ...]:
@@ -436,7 +469,7 @@ def test_a_version_45_session_with_too_many_suggested_titles_keeps_the_last_by_p
 def test_a_version_44_session_file_reads_as_its_record_its_whole_review_a_super_review() -> None:
     record, rows = golden_rows(SESSION_V44)
     read = parse_record(json.dumps(record), [json.dumps(row) for row in rows])
-    assert read == golden({"3": SUPER_JOB}, ("fix the parser",), None, None)
+    assert read == golden({"3": SUPER_JOB}, ("fix the parser",), None, None, ())
 
 
 def old_job(**fields: Any) -> dict[str, Any]:

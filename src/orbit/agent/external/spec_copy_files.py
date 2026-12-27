@@ -38,7 +38,7 @@ class SpecCopyFiles:
     async def clear(self, checkout: str, excludes: Collection[str]) -> None:
         await asyncio.to_thread(_drop_ignores, Path(checkout), excludes)
 
-    async def put(self, checkout: str, folder: str, files: Mapping[str, str]) -> None:
+    async def put(self, checkout: str, folder: str, files: Mapping[str, str | None]) -> None:
         await asyncio.to_thread(_put, Path(checkout), folder, files)
 
     async def write_variant(self, directory: str, source: str, variant: HiddenVariant) -> None:
@@ -73,23 +73,31 @@ def _write(directory: Path, spec: SpecMount) -> None:
         for tracked in spec.base:
             _write_tracked(directory, strip_spec_folder(spec.folder, tracked.path), tracked)
         for path, text in select_folder_files(spec.folder, spec.files).items():
-            create_whole(_make_parent(directory, path), text)
+            if text is not None:
+                create_whole(_make_parent(directory, path), text)
     except OSError as error:
         message = f"Couldn't write the copy of {spec.folder} in {directory}: {word_os_error(error)}"
         raise SpecCopyFailed(message) from error
 
 
-def _put(checkout: Path, folder: str, files: Mapping[str, str]) -> None:
+def _put(checkout: Path, folder: str, files: Mapping[str, str | None]) -> None:
     _drop_ignore(checkout, folder)
     directory = checkout / folder
     try:
         if directory.is_symlink():
             raise OSError(errno.ELOOP, f"{folder!r} is a symlink")
         for path, text in select_folder_files(folder, files).items():
-            write_whole(_make_parent(directory, path), text, READABLE_FILE)
+            _put_file(_make_parent(directory, path), text)
     except OSError as error:
         message = f"Couldn't write Orbit's copy into {directory}: {word_os_error(error)}"
         raise SpecCopyFailed(message) from error
+
+
+def _put_file(target: Path, text: str | None) -> None:
+    if text is None:
+        target.unlink(missing_ok=True)
+        return
+    write_whole(target, text, READABLE_FILE)
 
 
 def _write_tracked(directory: Path, path: str, tracked: TrackedFile) -> None:

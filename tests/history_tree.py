@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from orbit.agent.application.ports import Merge, Replay, Restore, SetAside
 from orbit.agent.domain.commits import Commit
@@ -13,7 +13,8 @@ class HistoryTree(FakeTree):
     and replays those after them as :attr:`replay` says, and commits brought back are made again on
     its tip unless they're scripted otherwise. Work written but not committed makes a tree of its
     own on the tip, leaving the tip where it is. A file read at a commit that changed it holds its
-    text in :attr:`texts`, if named there."""
+    text in :attr:`texts`, if named there; one named in :attr:`dropping` as the next commit is made
+    is deleted by it."""
 
     def __init__(self, *changes: tuple[str, ...]) -> None:
         super().__init__()
@@ -26,6 +27,8 @@ class HistoryTree(FakeTree):
         self.replay: Replay = "replayed"
         self.lasting: dict[str, str] = {}
         self.texts: dict[str, str] = {}
+        self.dropping: set[str] = set()
+        self.deleted: dict[str, frozenset[str]] = {}
         self._made = 0
 
     async def commit(self, message: str) -> bool:
@@ -39,7 +42,18 @@ class HistoryTree(FakeTree):
         self.parents[commit] = parent
         self.touched[commit] = changes
         self.messages_of[commit] = message
+        self.deleted[commit] = frozenset(self.dropping & set(changes))
+        self.dropping -= set(changes)
         return commit
+
+    def take_put(self, files: Mapping[str, str | None]) -> None:
+        """Have the next commit hold a put's ``files``, deleting each whose text is ``None``."""
+        self.texts.update({path: text for path, text in files.items() if text is not None})
+        self.dropping |= {path for path, text in files.items() if text is None}
+        self.scripted[0] = (*self.scripted[0], *files)
+
+    def _find_deleted(self, commit: str) -> set[str]:
+        return {path for each in self.ancestry(commit) for path in self.deleted.get(each, ())}
 
     def write_work(self, changes: tuple[str, ...]) -> str:
         return self._make(self.tip, changes, "Uncommitted work.") if changes else self.tip
@@ -68,7 +82,7 @@ class HistoryTree(FakeTree):
         return (
             tracked
             if commit in self.tracked
-            else sorted(self.lasting.keys() | self.contents(commit))
+            else sorted((self.lasting.keys() | self.contents(commit)) - self._find_deleted(commit))
         )
 
     async def read_files(self, commit: str, paths: Sequence[str]) -> dict[str, str]:

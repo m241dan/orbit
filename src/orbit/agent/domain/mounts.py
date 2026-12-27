@@ -70,11 +70,12 @@ class ContractMount:
 class SpecMount:
     """Orbit's copy of the project's spec ``folder``, mounted read-only over the folder in the run's
     checkout: the ``base``'s files under it, as git tracks them, with the carried proofs' text
-    ``files`` beside them, each by its path from the project's top level; its ``exclusion`` says
-    whether git in the checkout is to ignore the folder."""
+    ``files`` beside them, each by its path from the project's top level, ``None`` naming one of
+    the base's the copy leaves out; its ``exclusion`` says whether git in the checkout is to
+    ignore the folder."""
 
     folder: str
-    files: Mapping[str, str]
+    files: Mapping[str, str | None]
     exclusion: SpecExclusion
     base: tuple[TrackedFile, ...] = ()
 
@@ -86,12 +87,12 @@ Mount = CheckoutMount | RuntimeStateMount | UploadsMount | ContractMount | SpecM
 class SpecCopy:
     """Orbit's copy of the spec ``folder`` for a run in ``role``: the carried proofs' text
     ``files``, lying over the ``base``'s files of the same paths, each by its path from the
-    project's top level; its ``exclusion`` says whether git in a checkout is to ignore the
-    folder."""
+    project's top level, ``None`` for one the copy deletes; its ``exclusion`` says whether git in
+    a checkout is to ignore the folder."""
 
     role: str
     folder: str
-    files: Mapping[str, str]
+    files: Mapping[str, str | None]
     exclusion: SpecExclusion
     base: tuple[TrackedFile, ...] = ()
 

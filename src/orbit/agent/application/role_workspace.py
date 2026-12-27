@@ -1,6 +1,6 @@
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from orbit.agent.application.carried_proofs import list_copy_session_proofs
 from orbit.agent.application.desk import AgentDesk
@@ -31,12 +31,13 @@ LANDED_WORKSPACE: Workspace = "worktree"
 
 @dataclass(frozen=True)
 class RunTask:
-    """The task a run is for: its ``role``, the pair's ``contract`` it's handed, if any, and the
-    ``proofs`` it carries."""
+    """The task a run is for: its ``role``, the pair's ``contract`` it's handed, if any, the
+    ``proofs`` it carries, and the changes to the spec folder its appeals ``agreed``."""
 
     role: str
     contract: Contract | None = None
     proofs: tuple[StoredProof, ...] = ()
+    agreed: Mapping[str, str | None] = field(default_factory=dict)
 
 
 @asynccontextmanager
@@ -109,7 +110,8 @@ async def _read_spec_copy(
     folder = find_spec_folder(listed, configured)
     exclusion = choose_spec_exclusion(listed, folder)
     base = await tree.read_tracked_under(commit, folder) if exclusion == "tracked" else ()
-    files = build_spec_copy(folder, find_tracked_marker(folder, base), task.proofs, session)
+    marker = find_tracked_marker(folder, base)
+    files = build_spec_copy(folder, marker, task.proofs, session, task.agreed)
     return SpecCopy(task.role, folder, files, exclusion, tuple(base))
 
 

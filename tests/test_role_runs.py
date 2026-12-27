@@ -3,7 +3,7 @@ import asyncio
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.agent_task import NO_STEPS
 from orbit.agent.domain.roles import Role
-from orbit.agent.domain.tools import PEER_TOOLS
+from orbit.agent.domain.tools import APPEAL_SPEC, PEER_TOOLS
 from orbit.protocol import (
     CODER,
     NOT_CONFIGURED,
@@ -49,7 +49,8 @@ async def test_an_agent_is_launched_with_its_roles_instructions_and_tools() -> N
     await asyncio.wait_for(run(session), 5)
     [launch] = launcher.launches
     assert launch.instructions == ROLES["coder"].instructions
-    granted = tuple(tool for tool in ROLES["coder"].granted_tools if tool not in PEER_TOOLS)
+    withheld = {*PEER_TOOLS, APPEAL_SPEC}
+    granted = tuple(tool for tool in ROLES["coder"].granted_tools if tool not in withheld)
     assert launch.tools == granted
     assert {"needs_habitat", "fetch_page", "read_skill"} <= set(granted)
 

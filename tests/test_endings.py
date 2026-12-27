@@ -85,6 +85,7 @@ def test_each_phase_ends_its_task_as_its_status() -> None:
         "crashed": "error",
         "proposed": "unverified",
         "habitat": "pending",
+        "appealed": "pending",
     }
 
 

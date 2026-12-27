@@ -24,6 +24,7 @@ class Outcome:
     reason: str = ""
     detail: str = ""
     habitat: HabitatNeed | None = None
+    appeal: str | None = None
 
 
 def ended(status: TaskStatus, why: Ending) -> Outcome:
@@ -106,3 +107,7 @@ async def _run_from_start(
         return await tree_failed(publish, exc)
     except HostFailed as exc:
         return await run_failed(publish, exc)
+
+
+def is_waiting(outcome: Outcome) -> bool:
+    return outcome.habitat is not None or outcome.appeal is not None

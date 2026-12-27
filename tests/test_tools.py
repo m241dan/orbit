@@ -14,7 +14,7 @@ from orbit.protocol import AgentContainer, Event, ToolCallFinished, ToolCallStar
 CLAUDE_NAMES = {f"mcp__orbit__{tool}": tool for tool in ORBIT_TOOLS}
 
 
-def test_orbit_tools_are_the_thirty_four_in_order() -> None:
+def test_orbit_tools_are_the_thirty_six_in_order() -> None:
     assert ORBIT_TOOLS == (
         "get_task",
         "complete_task",
@@ -30,6 +30,7 @@ def test_orbit_tools_are_the_thirty_four_in_order() -> None:
         "propose_task",
         "propose_paired_task",
         "revise_contract",
+        "answer_appeal",
         "consult",
         "save_report",
         "list_reports",
@@ -46,6 +47,7 @@ def test_orbit_tools_are_the_thirty_four_in_order() -> None:
         "read_skill",
         "propose_habitat",
         "needs_habitat",
+        "appeal_spec",
         "fetch_page",
         "send_to_peer",
         "check_peer",
@@ -80,6 +82,7 @@ def test_an_orbit_tool_grant_gives_the_roles_tools_and_withholds_orbits_others()
         "propose_task",
         "propose_paired_task",
         "revise_contract",
+        "answer_appeal",
         "consult",
         "save_report",
         "list_reports",
@@ -96,6 +99,7 @@ def test_an_orbit_tool_grant_gives_the_roles_tools_and_withholds_orbits_others()
         "read_skill",
         "propose_habitat",
         "needs_habitat",
+        "appeal_spec",
         "fetch_page",
         "send_to_peer",
         "check_peer",

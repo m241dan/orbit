@@ -119,7 +119,7 @@ def test_a_written_marker_reads_back_as_the_commands_it_was_written_with(
 
 
 def test_the_copy_of_a_folder_without_a_marker_gains_one_from_the_proofs_folder_command() -> None:
-    copy = build_spec_copy("spec", None, (stored(),), ())
+    copy = build_spec_copy("spec", None, (stored(),), (), {})
     assert copy == {
         TEST_FILE: "proof 1\n",
         MARKER: write_spec_marker(SpecCommands({"bug-regression": PYTEST})),
@@ -127,26 +127,26 @@ def test_the_copy_of_a_folder_without_a_marker_gains_one_from_the_proofs_folder_
 
 
 def test_the_copy_leaves_out_a_marker_that_already_runs_the_proofs_subfolder() -> None:
-    assert build_spec_copy("spec", TESTS_ONLY, (stored(folder_command=None),), ()) == {
+    assert build_spec_copy("spec", TESTS_ONLY, (stored(folder_command=None),), (), {}) == {
         TEST_FILE: "proof 1\n"
     }
 
 
 def test_the_copy_adds_a_table_to_the_bases_marker_for_a_subfolder_it_lacks() -> None:
-    copy = build_spec_copy("spec", TESTS_ONLY, (stored(kind="rule", folder_command=RUFF),), ())
+    copy = build_spec_copy("spec", TESTS_ONLY, (stored(kind="rule", folder_command=RUFF),), (), {})
     assert copy[MARKER] == (
         f"{TESTS_ONLY}\n[lint]\n"
         'command = ["ruff", "check", "--ignore-noqa", "--config", "spec/lint/ruff.toml"]\n'
     )
-    assert read_spec_commands(copy[MARKER]) == SpecCommands(
+    assert read_spec_commands(copy[MARKER] or "") == SpecCommands(
         {"bug-regression": PYTEST, "lint": RUFF}
     )
 
 
 def test_the_oldest_proof_giving_a_subfolders_command_writes_its_table() -> None:
     later = replace(stored(2).proof, folder_command=("pytest",))
-    copy = build_spec_copy("spec", None, (stored(), StoredProof(2, later)), ())
-    assert read_spec_commands(copy[MARKER]) == SpecCommands({"bug-regression": PYTEST})
+    copy = build_spec_copy("spec", None, (stored(), StoredProof(2, later)), (), {})
+    assert read_spec_commands(copy[MARKER] or "") == SpecCommands({"bug-regression": PYTEST})
 
 
 @pytest.mark.parametrize(
@@ -180,7 +180,7 @@ def test_the_marker_takes_each_carried_subfolders_command_from_the_session(
     session: tuple[StoredProof, ...],
     commands: dict[str, tuple[str, ...]] | None,
 ) -> None:
-    copy = build_spec_copy("spec", base_marker, carried, session)
+    copy = build_spec_copy("spec", base_marker, carried, session, {})
     marker = None if commands is None else write_spec_marker(SpecCommands(commands))
     assert copy.get(MARKER) == marker
 
@@ -221,7 +221,7 @@ def test_the_spec_steps_run_the_commands_of_the_marker_the_copy_writes(
     carried: tuple[StoredProof, ...],
     session: tuple[StoredProof, ...],
 ) -> None:
-    marker = build_spec_copy("spec", base_marker, carried, session).get(MARKER, base_marker)
+    marker = build_spec_copy("spec", base_marker, carried, session, {}).get(MARKER, base_marker)
     written = read_base_marker(marker)
     assert not isinstance(written, str)
 
@@ -231,13 +231,13 @@ def test_the_spec_steps_run_the_commands_of_the_marker_the_copy_writes(
 
 
 def test_a_base_marker_that_doesnt_read_is_kept_as_it_is() -> None:
-    assert build_spec_copy("spec", "[bug-regression]\n", (stored(),), ()) == {
+    assert build_spec_copy("spec", "[bug-regression]\n", (stored(),), (), {}) == {
         TEST_FILE: "proof 1\n"
     }
 
 
 def test_a_copy_without_proofs_is_empty() -> None:
-    assert build_spec_copy("spec", None, (), ()) == {}
+    assert build_spec_copy("spec", None, (), (), {}) == {}
 
 
 def test_known_commands_come_from_the_base_then_the_confirmed_and_landed_proofs() -> None:
@@ -355,8 +355,8 @@ def test_a_landing_writing_the_marker_from_a_session_proofs_command_is_allowed()
     marker = write_spec_marker(SpecCommands({"bug-regression": PYTEST}))
     carried = (StoredProof(2, stored(folder_command=None).proof),)
     change = marker_change(marker)
-    assert refuse_spec_change(change, None, carried, (stored(1),)) is None
-    assert refuse_spec_change(change, None, carried, ()) == word_spec_refusal(MARKER)
+    assert refuse_spec_change(change, None, carried, (stored(1),), {}) is None
+    assert refuse_spec_change(change, None, carried, (), {}) == word_spec_refusal(MARKER)
 
 
 def marker_change(text: str) -> SpecChange:
@@ -366,20 +366,25 @@ def marker_change(text: str) -> SpecChange:
 
 def test_a_landing_writing_orbits_marker_beside_its_proof_is_allowed() -> None:
     marker = write_spec_marker(SpecCommands({"bug-regression": PYTEST}))
-    assert refuse_spec_change(marker_change(marker), None, (stored(),), ()) is None
+    assert refuse_spec_change(marker_change(marker), None, (stored(),), (), {}) is None
 
 
 def test_a_landing_writing_another_marker_is_refused() -> None:
-    assert refuse_spec_change(marker_change(TESTS_ONLY + "# mine\n"), None, (stored(),), ()) == (
-        word_spec_refusal(MARKER)
-    )
+    assert refuse_spec_change(
+        marker_change(TESTS_ONLY + "# mine\n"), None, (stored(),), (), {}
+    ) == (word_spec_refusal(MARKER))
 
 
 def test_a_landing_adding_a_table_to_the_bases_marker_is_allowed() -> None:
-    marker = build_spec_copy("spec", TESTS_ONLY, (stored(kind="rule", folder_command=RUFF),), ())
+    marker = build_spec_copy(
+        "spec", TESTS_ONLY, (stored(kind="rule", folder_command=RUFF),), (), {}
+    )
     files: dict[str, str | None] = {RULE_FILE: "proof 1\n", MARKER: marker[MARKER]}
     change = SpecChange(tuple(files), listed=(MARKER,), work=files, base={MARKER: TESTS_ONLY})
-    assert refuse_spec_change(change, None, (stored(kind="rule", folder_command=RUFF),), ()) is None
+    assert (
+        refuse_spec_change(change, None, (stored(kind="rule", folder_command=RUFF),), (), {})
+        is None
+    )
 
 
 BROKEN = "[lint"

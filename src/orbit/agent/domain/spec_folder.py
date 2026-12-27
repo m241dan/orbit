@@ -53,7 +53,7 @@ def collect_carried_files(proofs: Sequence[StoredProof]) -> dict[str, str]:
     return {path: text for stored in proofs for path, text in stored.proof.files.items()}
 
 
-def select_carried_files(folder: str, files: Mapping[str, str]) -> dict[str, str]:
+def select_carried_files[T](folder: str, files: Mapping[str, T]) -> dict[str, T]:
     return {path: text for path, text in files.items() if is_spec_path(path, folder)}
 
 
@@ -71,7 +71,7 @@ def strip_spec_folder(folder: str, path: str) -> str:
     return path.removeprefix(f"{folder}/")
 
 
-def select_folder_files(folder: str, files: Mapping[str, str]) -> dict[str, str]:
+def select_folder_files[T](folder: str, files: Mapping[str, T]) -> dict[str, T]:
     return {
         strip_spec_folder(folder, path): text
         for path, text in files.items()
@@ -176,20 +176,18 @@ def find_spec_refusal(
     folder: str,
     work: Mapping[str, str | None],
     base: Mapping[str, str],
-    allowed: Mapping[str, str],
+    allowed: Mapping[str, str | None],
     at_base: Collection[str],
 ) -> str | None:
     """Why the ``work``'s changes under ``folder`` are refused, ``None`` in ``work`` marking a
-    deleted path and ``at_base`` naming the paths the base's tree has."""
+    deleted path and in ``allowed`` a path Orbit's copy deletes, and ``at_base`` naming the paths
+    the base's tree has."""
     return next(
         (
             word_spec_refusal(path)
             for path, text in sorted(work.items())
             if is_spec_path(path, folder)
-            and (
-                _is_missing(path, text, at_base)
-                or not _is_kept(text, base.get(path), allowed.get(path))
-            )
+            and (_is_missing(path, text, at_base) or not _is_kept(path, text, base, allowed))
         ),
         None,
     )
@@ -223,25 +221,26 @@ def refuse_spec_change(
     configured: str | None,
     proofs: Sequence[StoredProof],
     session: Sequence[StoredProof],
+    agreed: Mapping[str, str | None],
 ) -> str | None:
     """Why work that made ``change`` is refused, for changing the spec folder or else, whether or
-    not that folder is guarded, the ``[spec]`` setting."""
-    return _refuse_folder_change(change, configured, proofs, session) or _refuse_setting_change(
-        change
-    )
+    not that folder is guarded, the ``[spec]`` setting; the ``agreed`` changes of the task's
+    appeals are Orbit's."""
+    copy = (proofs, session, agreed)
+    return _refuse_folder_change(change, configured, copy) or _refuse_setting_change(change)
 
 
 def _refuse_folder_change(
     change: SpecChange,
     configured: str | None,
-    proofs: Sequence[StoredProof],
-    session: Sequence[StoredProof],
+    copy: tuple[Sequence[StoredProof], Sequence[StoredProof], Mapping[str, str | None]],
 ) -> str | None:
+    proofs, session, agreed = copy
     folder = choose_guarded_folder(change.listed, configured, len(proofs))
     if folder is None:
         return None
     base = change.base
-    allowed = build_spec_copy(folder, base.get(find_marker_path(folder)), proofs, session)
+    allowed = build_spec_copy(folder, base.get(find_marker_path(folder)), proofs, session, agreed)
     return find_spec_refusal(folder, change.work, base, allowed, base.keys())
 
 
@@ -255,7 +254,15 @@ def _is_missing(path: str, text: str | None, at_base: Collection[str]) -> bool:
     return text is None and path not in at_base
 
 
-def _is_kept(text: str | None, base: str | None, allowed: str | None) -> bool:
+def _is_kept(
+    path: str, text: str | None, base: Mapping[str, str], allowed: Mapping[str, str | None]
+) -> bool:
+    if path in allowed and allowed[path] is None:
+        return text is None or _is_same(text, base.get(path))
+    return _is_kept_text(text, base.get(path), allowed.get(path))
+
+
+def _is_kept_text(text: str | None, base: str | None, allowed: str | None) -> bool:
     if text is None:
         return base is None and allowed is None
     return _is_same(text, base) or _is_same(text, allowed)
@@ -439,15 +446,20 @@ def build_spec_copy(
     base_marker: str | None,
     proofs: Sequence[StoredProof],
     session: Sequence[StoredProof],
-) -> dict[str, str]:
+    agreed: Mapping[str, str | None],
+) -> dict[str, str | None]:
     """Orbit's copy's files of the spec ``folder`` that lie over the base's, by their paths from
-    the project's top level: the carried ``proofs``' files, and Orbit's marker when a proof brings
-    a subfolder the base's marker, ``base_marker``, lacks, the base's text with a table added for
-    each holding the command :func:`find_spec_commands` knows for it from the ``session``'s proofs
-    and the carried ones. A base marker that doesn't read is kept as it is."""
+    the project's top level, ``None`` for one it deletes: the carried ``proofs``' files, Orbit's
+    marker when a proof brings a subfolder the base's marker, ``base_marker``, lacks, the base's
+    text with a table added for each holding the command :func:`find_spec_commands` knows for it
+    from the ``session``'s proofs and the carried ones, and last the ``agreed`` changes of the
+    task's appeals. A base marker that doesn't read is kept as it is."""
     files = select_carried_files(folder, collect_carried_files(proofs))
     marker = _build_marker(base_marker, proofs, session)
-    return files if marker is None else {**files, find_marker_path(folder): marker}
+    built: dict[str, str | None] = (
+        dict(files) if marker is None else {**files, find_marker_path(folder): marker}
+    )
+    return built | {path: text for path, text in agreed.items() if is_spec_path(path, folder)}
 
 
 def _build_marker(

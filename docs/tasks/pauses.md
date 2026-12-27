@@ -49,6 +49,15 @@ lifts or the turn then running ends; meanwhile the user's run is
 refused, `ctrl+s` leaves the wait as it is, and a restart is paused again (see
 [Habitat needs](../habitats/needs.md)). A runtime's pause in force at the same time shows first.
 
+## Waiting for an appeal
+
+A coder's `appeal_spec` ends the work lane's run at its task, which goes back to pending with the
+reason `Waiting for the planner's answer to appeal <id>.`; while it waits, the work lane's run
+ends at it and the user's run is refused with `The run waits for the planner's answer to appeal
+<id>; remove the task that appealed to run the others.`. The run starts again by itself once the
+planner answers, or the waiting task is removed (see [Appeals](../reviews/appeals.md)). It sets
+no paused line.
+
 ## The paused line
 
 While a run waits to start again, after a usage limit or an outage, a frontend says so by its

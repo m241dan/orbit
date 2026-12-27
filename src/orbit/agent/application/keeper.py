@@ -13,6 +13,7 @@ from orbit.agent.application.ports import (
 )
 from orbit.agent.application.storage_halt import Halting, written
 from orbit.agent.application.tasks import IdMaker, make_id
+from orbit.agent.domain.appeals import NO_APPEALS_BOOK, AppealBook
 from orbit.agent.domain.autopilot import NO_AUTO, AutoState
 from orbit.agent.domain.depth_notes import NOTHING_HEARD, DepthNotes
 from orbit.agent.domain.finding_list import Landing, SessionTasks
@@ -193,6 +194,7 @@ class Contents:
     waiting: tuple[SavedWaiting, ...] = ()
     habitat_wait: HabitatWait | None = None
     parked: tuple[SavedParked, ...] = ()
+    appeals: AppealBook = NO_APPEALS_BOOK
     changed: TaskRows = field(default=NO_ROWS, compare=False)
 
 
@@ -324,6 +326,8 @@ class SessionKeeper:
             waiting=contents.waiting,
             parked=contents.parked,
             habitat_wait=contents.habitat_wait,
+            appeals=contents.appeals.appeals,
+            last_appeal=contents.appeals.last,
             reviews=contents.reviews,
             spent=contents.spent,
             role_spent=contents.spend.by_role,

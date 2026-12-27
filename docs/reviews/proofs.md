@@ -49,7 +49,8 @@ A `Proof` (`orbit.agent.domain.proofs`) names the session, the review (its batch
 - `note`: the prover's note.
 - `output`: the end of the failing output.
 - `at`: when it was confirmed, by the workflow's clock; the store keeps it as given, in UTC.
-- `state`: `confirmed` when saved, then `landed` once its fix lands, or `retired`.
+- `state`: `confirmed` when saved, then `landed` once its fix lands, or `retired` once an appeal
+  removes its test (see [Appeals](appeals.md#answering)), when no task carries it any more.
 - `task`: the id of the task filed to fix its finding; none until the merge pass files one.
 - `folder_command`: the command the prover gave to run every proof in its kind's subfolder, when
   Orbit asked for one (see [The marker](#the-marker)); none otherwise.
@@ -159,7 +160,8 @@ subfolder the base's marker lacks: the base's marker with a table added for each
 command `find_spec_commands` knows for it from the session's proofs and the carried ones
 (`find_copy_commands`), as the landing writes it (below, [Landing with the fix](#landing-with-the-fix)), or a new marker when the
 base has none (`build_spec_copy`, `find_base_files`); a base marker that doesn't read is kept as
-it is. The session's proofs are read through the desk's `session_proofs` only for a task carrying
+it is. Last come the changes the task's appeals agreed, a test removed on appeal left out (see
+[Appeals](appeals.md#agreed-changes)). The session's proofs are read through the desk's `session_proofs` only for a task carrying
 proofs; when they can't be read, the copy's marker has the carried proofs' commands alone, and the
 run's span records `word_spec_copy_proofs_unread`. Its
 check containers bind it too, so verification and `run_check` run the proofs and the folder's
@@ -186,7 +188,8 @@ either the same; whether the folder is guarded is decided at that
 tree too, so a fix can't keep its fixed task's deletion of every spec file either) must hold the base's text or Orbit's copy's,
 built as the landing writes it, its marker's commands known from the session's proofs too, so a
 fix keeping the marker its fixed task's landing committed goes on,
-and a file either has may not be deleted (`find_spec_refusal`, in
+and a file either has may not be deleted, but for one an appeal of the task removed, which may be
+deleted or keep the base's text (`find_spec_refusal`, in
 `orbit.agent.domain.spec_folder`, comparing texts without the whitespace at their ends). A path
 git lists as changed but that neither the work's tree nor the base's has, such as a name that
 isn't UTF-8 and so is listed with a replaced character, is refused too, rather than taken for a
@@ -468,8 +471,10 @@ only what the agent's work adds on top of the base.
 
 Just before a task that carries proofs is committed, whether it lands at once, waits under a merge
 hold or is parked for its pair, the work lane writes Orbit's copy's files that lie over the head's
-(`build_spec_copy` with the head's marker: the proofs' files, and the marker when it gains a
-table) into the worktree's spec folder with `RunMounts.put_spec_files`, which first drops the
+(`build_spec_copy` with the head's marker: the proofs' files, the marker when it gains a
+table, and the changes the task's appeals agreed, a removed test deleted) into the worktree's
+spec folder with `RunMounts.put_spec_files`, which a task carrying no proof but holding an
+agreed change gets too, which first drops the
 folder's line from git's ignores, so the commit holds them beside the fix, and the landing's
 refusal allows exactly them. The marker gains a table for each subfolder the carried proofs bring
 that the head's marker lacks, holding the command `find_spec_commands` knows for it: the

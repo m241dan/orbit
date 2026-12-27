@@ -58,6 +58,7 @@ from orbit.agent.application.turn_containers import (
 from orbit.agent.application.workspace_pairs import NO_WORKSPACE_PAIRS, WorkspacePairs
 from orbit.agent.domain.agent_task import Limits, read_progress_note
 from orbit.agent.domain.agents import Agent, AgentRegistry
+from orbit.agent.domain.appeals import Appeal
 from orbit.agent.domain.checks import ConfiguredChecks
 from orbit.agent.domain.contract_changes import (
     add_contract_change,
@@ -78,6 +79,7 @@ from orbit.agent.domain.run_proxy import word_host_failure
 from orbit.agent.domain.runtimes import ModelAliases, resolve_model
 from orbit.agent.domain.skills import SkillLibrary, SkillMapping
 from orbit.agent.domain.tools import (
+    APPEAL_SPEC,
     CHECK_PEER,
     FETCH_PAGE,
     ORBIT_TOOLS,
@@ -134,6 +136,22 @@ def _find_no_refusal(task_id: str) -> None: ...
 
 def _find_no_record() -> HabitatRecord | None:
     return None
+
+
+def _agree_nothing(task_id: str) -> Mapping[str, str | None]:
+    return {}
+
+
+async def _offer_no_appeal(task_id: str) -> bool:
+    return False
+
+
+OpenAppeal = Callable[[str, Mapping[str, Any]], Awaitable[Appeal | ArgumentsRefused]]
+"""Open the appeal a coder's ``appeal_spec`` call's arguments ask for, given its task's id; or
+say why it's refused."""
+
+AnswerAppeal = Callable[[Mapping[str, Any]], Awaitable[Reply]]
+"""Answer an appeal as the planner's ``answer_appeal`` call's arguments say."""
 
 
 MAX_NOTE_CHARACTERS = 200
@@ -295,6 +313,11 @@ class AgentDesk:
         self.dismiss_finding: Callable[[str, Dismissal], Awaitable[Reply]] | None = None
         self.cannot_prove: Callable[[str, CannotProve], Awaitable[Reply]] | None = None
         self.attach_proof: AttachProof | None = None
+        self.agreed_changes: Callable[[str], Mapping[str, str | None]] = _agree_nothing
+        self.appealable: Callable[[str], Awaitable[bool]] = _offer_no_appeal
+        self.appeal_spec: OpenAppeal | None = None
+        self.answer_appeal: AnswerAppeal | None = None
+        self._appealing: set[str] = set()
         self.completion_refusal: Callable[[str], str | None] = _find_no_refusal
         self.take_proposal: TakeProposal | None = None
         self.habitat_record: Callable[[], HabitatRecord | None] = _find_no_record
@@ -392,6 +415,7 @@ class AgentDesk:
         model = self.agents.launch_model(agent.role, settings.model)
         url = await self.url()
         await self._find_pairing(agent, role)
+        await self._find_appealing(agent, role)
         own = role.launch_settings(settings).model_copy(update={"model": model})
         launch = LaunchPlan(
             agent,
@@ -418,6 +442,16 @@ class AgentDesk:
 
     def find_pairing(self, agent_id: str) -> Pairing | None:
         return self._pairings.get(agent_id)
+
+    async def _find_appealing(self, agent: Agent, role: Role) -> None:
+        offered = APPEAL_SPEC in role.granted_tools and await self.appealable(agent.task_id)
+        if offered:
+            self._appealing.add(agent.id)
+        else:
+            self._appealing.discard(agent.id)
+
+    def can_appeal(self, agent_id: str) -> bool:
+        return agent_id in self._appealing
 
     def _instructions(self, agent: Agent, role: Role) -> str:
         told = self._delivery.instructions(role, agent.id)
@@ -455,8 +489,12 @@ class AgentDesk:
         return None if agent_id is None else self._launches.get(agent_id)
 
     def grant_tools(self, role: Role, agent_id: str | None = None) -> tuple[str, ...]:
-        withheld = frozenset() if self.find_pairing(agent_id or "") else PEER_TOOLS
+        withheld = self._list_withheld(agent_id or "")
         return tuple(tool for tool in role.granted_tools if tool not in withheld)
+
+    def _list_withheld(self, agent_id: str) -> frozenset[str]:
+        peers = frozenset() if self.find_pairing(agent_id) else PEER_TOOLS
+        return peers if self.can_appeal(agent_id) else peers | {APPEAL_SPEC}
 
     def tools(self, role: str, agent_id: str | None) -> dict[str, Tool]:
         read_skill = self._delivery.tool(lambda: self.agents.roles[role], agent_id)
@@ -576,6 +614,7 @@ class AgentDesk:
         self._announced.discard(agent.id)
         self._turn_costs.pop(agent.id, None)
         self._pairings.pop(agent.id, None)
+        self._appealing.discard(agent.id)
         for launcher in self.agents.launchers.values():
             launcher.set_conversation(agent.id, None)
 

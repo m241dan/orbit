@@ -1,8 +1,8 @@
 import asyncio
 import time
-from collections.abc import Awaitable, Callable, Iterable, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TypeVar, assert_never, overload
 
 from orbit.agent.application.agent_trace import traced_steps
@@ -313,13 +313,15 @@ def _take_outcome(checked: CheckedStep) -> StepOutcome:
 @dataclass(frozen=True)
 class Claim:
     """What a verification runs with: its steps' ``context``, the ``reuse`` of earlier passes, the
-    ``proofs`` the task carries, which run before its checks, and the spec folder as configured,
-    ``spec_folder``."""
+    ``proofs`` the task carries, which run before its checks, the spec folder as configured,
+    ``spec_folder``, and the changes to it the task's appeals ``agreed``, each path's new text or
+    ``None`` for a deletion."""
 
     context: StepContext = NO_CONTEXT
     reuse: Reuse | ReuseStop | None = None
     proofs: tuple[StoredProof, ...] = ()
     spec_folder: str | None = None
+    agreed: Mapping[str, str | None] = field(default_factory=dict)
 
 
 NO_CLAIM = Claim()
@@ -493,7 +495,7 @@ class Verifier:
         session = await self._list_session_proofs(proofs, change)
         if isinstance(session, ProofsUnread):
             return session.reason
-        return refuse_spec_change(change, claim.spec_folder, proofs, session)
+        return refuse_spec_change(change, claim.spec_folder, proofs, session, claim.agreed)
 
     async def _list_session_proofs(
         self, proofs: Sequence[StoredProof], change: SpecChange

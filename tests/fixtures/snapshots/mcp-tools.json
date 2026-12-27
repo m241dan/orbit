@@ -1,5 +1,64 @@
 [
   {
+    "description": "Answer a coder's appeal of a spec test, by its id, such as A1: verdict, \"keep\" when the test is right, so the code must meet it, or \"remove\" when it asserts behaviour the plan doesn't want, which retires it and deletes it from the spec folder with the task's work; and note, why, which the task's next agent and the owner are told.",
+    "input_schema": {
+      "properties": {
+        "appeal": {
+          "title": "Appeal",
+          "type": "string"
+        },
+        "note": {
+          "title": "Note",
+          "type": "string"
+        },
+        "verdict": {
+          "enum": [
+            "keep",
+            "remove"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        }
+      },
+      "required": [
+        "appeal",
+        "verdict",
+        "note"
+      ],
+      "title": "answer_appealArguments",
+      "type": "object"
+    },
+    "name": "answer_appeal"
+  },
+  {
+    "description": "Appeal a spec test that stands in your task's way, which you may never edit yourself: test, its path from the repository's root; kind, \"behaviour\", when your task means to change what the test expects, or the test contradicts the task, the plan or the docs; and reason, why. Each test can be appealed once per kind. It ends your task: orbit pauses the run until the planner answers, keeping the test or removing it, then a new agent carries on the task with your changes kept and the answer in its brief.",
+    "input_schema": {
+      "properties": {
+        "kind": {
+          "const": "behaviour",
+          "title": "Kind",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "test": {
+          "title": "Test",
+          "type": "string"
+        }
+      },
+      "required": [
+        "test",
+        "kind",
+        "reason"
+      ],
+      "title": "ask_for_appealArguments",
+      "type": "object"
+    },
+    "name": "appeal_spec"
+  },
+  {
     "description": "Attach your proof of a finding, by its id: kind, test or rule; files, the new files it adds, by their paths from the repository's root, a test's in the spec folder's bug-regression folder and a rule's in its lint folder, with the rule's flag. and accept. examples; command, its arguments, run from the repository's root; place, for a rule, the path it must flag; and a note for the merge pass; folder_command, only when Orbit asks for it because nothing runs your kind's subfolder of the spec folder yet, the command that runs every proof in that subfolder, which Orbit runs once after your proof and which must fail as it does, and which goes in the folder's orbit.toml when the fix lands; hidden, for a test only and optional, the files of a variant of the same case, a boundary or a paraphrase, new files in the bug-regression folder too, which Orbit runs with your command in place of the proof's files and keeps from every agent, so a fix can't handle only the proof's own case; leave it out for a case that needs a network, as the variant's runs have none. Orbit runs it at the reviewed commit, and the variant three times, which must fail as the proof does, and replies; your task is done once it's confirmed.",
     "input_schema": {
       "properties": {

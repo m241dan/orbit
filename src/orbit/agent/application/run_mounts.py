@@ -59,7 +59,7 @@ class _NoSpecCopies:
     async def clear(self, checkout: str, excludes: Collection[str]) -> None:
         return None
 
-    async def put(self, checkout: str, folder: str, files: Mapping[str, str]) -> None:
+    async def put(self, checkout: str, folder: str, files: Mapping[str, str | None]) -> None:
         raise SpecCopyFailed(NO_SPEC_COPIES)
 
     async def write_variant(self, directory: str, source: str, variant: HiddenVariant) -> None:
@@ -160,7 +160,9 @@ class RunMounts:
         wanted = any(isinstance(mount, UploadsMount) for mount in mounts)
         return await self._make_uploads() if wanted else None
 
-    async def put_spec_files(self, checkout: str, folder: str, files: Mapping[str, str]) -> None:
+    async def put_spec_files(
+        self, checkout: str, folder: str, files: Mapping[str, str | None]
+    ) -> None:
         """Write Orbit's copy's ``files`` into ``folder`` of the checkout at ``checkout`` for its
         next commit, as :meth:`SpecCopies.put` does. Raises :class:`SpecCopyFailed` when they can't
         be written."""

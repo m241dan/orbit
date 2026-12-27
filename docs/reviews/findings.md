@@ -94,7 +94,10 @@ The merge pass records each finding `filed`, `merged`, `dismissed` or, left unde
 `unanswered` (see [The merge pass](merge-pass.md)). When a task filed with findings lands, they're
 recorded `fixed`, or, if it or a fix of it gives up, `given_up`; one that ends otherwise leaves them
 `filed`. A task whose carried proofs already pass at the base ends without landing and records them
-`fixed` all the same, with its reason (see [Finding proofs](proofs.md#already-fixed)). Each review keeps its findings until the batches they were filed into, its own and a
+`fixed` all the same, with its reason (see [Finding proofs](proofs.md#already-fixed)). A filed
+finding whose unlanded proof's test the planner removes on a coder's appeal is recorded
+`dismissed`, with `Removed on appeal <id>: <note>`, while its review still holds it (see
+[Appeals](appeals.md#answering)). Each review keeps its findings until the batches they were filed into, its own and a
 blocking finding's batch of its own (see [Blocking findings](blocking-findings.md)), have been
 reviewed, closed or dropped, then forgets them, so the saved session doesn't grow. The outcomes are
 counted on spans (see [Task spans](../telemetry/task-spans.md) and

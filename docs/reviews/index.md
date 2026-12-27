@@ -26,6 +26,8 @@
   changes to the project's `lessons` skill for you to accept.
 - [Finding proofs](proofs.md): what a stored proof of a finding holds, kept per workspace, and the
   name of the spec folder proofs go in.
+- [Appeals](appeals.md): a coder's `appeal_spec` of a spec test it may never edit, and the
+  planner's `answer_appeal`, keeping the test or removing it.
 - [Provers](provers.md): the `prover` role, which reproduces one finding in a writable copy at
   the reviewed commit, how orbit confirms a proof it attaches with `attach_proof`, and its
   `cannot_prove`.
