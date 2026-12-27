@@ -85,6 +85,13 @@ def test_a_set_no_trigger_runs_says_so_and_no_task_checks_say_none() -> None:
     )
 
 
+def test_a_hidden_set_is_noted_as_hidden() -> None:
+    hidden = CheckSet("scenarios", (BENCH,), visibility="hidden")
+    assert describe_checks(ConfiguredChecks(sets=(hidden,))).endswith(
+        "Set scenarios: no trigger, reports, hidden\n- bench: pytest benchmarks"
+    )
+
+
 def test_each_trigger_running_a_set_is_named_in_its_order() -> None:
     triggers = {"often": checks_trigger("slow", every=1), "rarely": checks_trigger("slow")}
     described = describe_checks(ConfiguredChecks((LINT,), (SLOW,), triggers=triggers))

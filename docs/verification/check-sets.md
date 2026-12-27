@@ -39,6 +39,13 @@ set a step is in (`triggers.nightly.checks: nightly isn't a set a step is in; th
 mutation.`), are refused at load, naming the setting; a set no enabled trigger runs is allowed, with a notice as
 the workspace opens (`The set mutation has no trigger, so it never runs.`).
 
+`hidden = true` keeps a set's output from every agent: its steps are never listed by `get_task`
+nor run by `run_check` (both offer only the task checks, so `run_check` given a hidden step's name
+answers with the unknown-step reply, listing only the task checks), and its output is never quoted
+into a prompt, the panel, a notice, an event or a span (see [Hidden output](#hidden-output)). A
+hidden set only reports unless it also sets `holds_merges = true`. In the `{checks}` description
+its line adds `hidden`: `Set scenarios: no trigger, reports, hidden`.
+
 ## A set's run
 
 A trigger running a set runs its steps in order, in the background, in containers from the
@@ -90,6 +97,21 @@ set, queues none, so the notice is given.
 A cancelled run adds the notice `mutation cancelled.`, and a run git couldn't start reports the
 error `mutation couldn't run: ` followed by git's reason. `orbit.agent.domain.verification` words
 all three messages, with `word_set_failed`, `word_set_cancelled` and `word_set_unrunnable`.
+
+## Hidden output
+
+A hidden set's run shows its steps' states in the panel as any other, but never its output: the
+panel's `output` and the snapshot's `steps_output` stay empty. Its notice names only the step,
+`scenarios reported: Scenarios failed. Its output is hidden.`, and a `set_finished` trigger's
+`{output}` is `Scenarios failed. Its output is hidden.`, so no lens or merge pass sees it either.
+A run withholds its output if its set was hidden when it started or is hidden as it ends, a failing
+setup command included, and a panel keeps none once the set is hidden. A hidden set that holds
+merges keeps its hold with no output, and its fix asks the coder for the behaviour the step checks
+without quoting the command or its output (see [Merge holds](merge-holds.md)). Spans of any set
+carry the step names and results only. `orbit.agent.domain.verification` words these with
+`word_run_failure`, `word_run_report` and `word_fix_report`, which give a shown set's wording
+unchanged. The [hidden scenarios plan](../plans/00112-feature-hidden-scenarios.md) records the
+requirements (decisions 18 and 27).
 
 The [check sets and merge holds plan](../plans/00041-feature-check-sets-and-merge-holds.md) records
 the requirements.

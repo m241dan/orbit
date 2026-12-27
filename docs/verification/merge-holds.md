@@ -22,6 +22,13 @@ A coder's task titled `Fix the failing set: mutation` goes to the front of the q
 the trigger that ran the set, its prompt listing the subjects of the commits since the set last
 passed (when orbit has seen it pass since it started) and the step's output.
 
+A [hidden set](check-sets.md#hidden-output) holds merges only with `holds_merges = true`. Its hold
+keeps no output, and its fix's prompt keeps the title, commit and commits-since parts but, in
+place of the command and its output, says `The hidden step <step> failed. Its command's output
+isn't shown to you: fix the behaviour the step checks, without weakening any check.` A fix queued
+while the set is hidden, as configured now, says so even for a hold recorded while the set was
+shown.
+
 ## Work waits while merges are held
 
 While any hold is on, coders keep working: each task is verified as usual, but its work is

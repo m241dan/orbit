@@ -18,6 +18,7 @@ from orbit.agent.domain.verification import (
     CheckSet,
     SetEffect,
     SetName,
+    SetVisibility,
     VerificationStep,
     step_list,
 )
@@ -34,6 +35,13 @@ class VerificationSet(_Config):
         default=False,
         description=(
             "Whether its failure holds merges until a fix lands; otherwise it only reports."
+        ),
+    )
+    hidden: bool = Field(
+        default=False,
+        description=(
+            "Whether its steps' output is kept from every agent, the panel, notices and events;"
+            " Orbit shows only which step failed."
         ),
     )
 
@@ -103,6 +111,7 @@ class VerificationConfig(_Config):
                 name,
                 tuple(step for step in self.steps if step.set == name),
                 _effect(self.sets.get(name)),
+                _choose_visibility(self.sets.get(name)),
             )
             for name in self.set_names
         )
@@ -164,6 +173,10 @@ def check_relative_paths(paths: tuple[str, ...]) -> tuple[str, ...]:
 
 def _effect(table: VerificationSet | None) -> SetEffect:
     return "holds_merges" if table is not None and table.holds_merges else "reports"
+
+
+def _choose_visibility(table: VerificationSet | None) -> SetVisibility:
+    return "hidden" if table is not None and table.hidden else "shown"
 
 
 def check_sets(verification: VerificationConfig, kept: Collection[str] = ()) -> None:
@@ -264,7 +277,8 @@ def _describe_groups(
 def _describe_set(check_set: CheckSet, triggers: Mapping[str, Trigger]) -> str:
     runs = _runs(triggers, check_set.name) or ["no trigger"]
     effect = _EFFECT_PHRASES[check_set.effect]
-    group = _group(f"Set {check_set.name}", [*runs, effect], check_set.steps)
+    hidden = ["hidden"] if check_set.visibility == "hidden" else []
+    group = _group(f"Set {check_set.name}", [*runs, effect, *hidden], check_set.steps)
     return "\n".join([group, *_reports(triggers, check_set.name)])
 
 

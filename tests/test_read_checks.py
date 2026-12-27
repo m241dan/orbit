@@ -58,6 +58,15 @@ def test_a_valid_file_gives_its_task_checks_sets_setup_and_triggers(
     )
 
 
+def test_a_hidden_sets_table_is_read_without_a_skip_warning(
+    tmp_path: Path, config_dir: Path
+) -> None:
+    write(tmp_path, CONFIG.replace("holds_merges = true", "hidden = true"))
+    checks = read_checks(str(tmp_path), config_dir)
+    assert checks.sets == (CheckSet("mutation", (MUTATION,), "reports", "hidden"),)
+    assert checks.skipped == ()
+
+
 def test_without_a_file_there_are_no_checks_but_the_built_in_triggers(
     tmp_path: Path, config_dir: Path
 ) -> None:

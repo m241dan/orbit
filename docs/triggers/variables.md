@@ -129,12 +129,14 @@ characters, the `… (messages trimmed)` note included, empty for a super review
 On `set_finished`, `{set}` is the set's name, `{status}` `passed` or
 `failed`, `{commit}` the commit it ran on, and `{output}` the failing step's name and its output,
 trimmed as the verification panel trims it (`Mutation tests failed. Its output:` then the output),
-empty when it passed, so its paragraph drops.
+empty when it passed, so its paragraph drops. For a [hidden set](../verification/check-sets.md#hidden-output)
+it names only the step, `Scenarios failed. Its output is hidden.`, never its output.
 
 `{checks}` is the verification steps and setup configured now, under
 `Configured now (build on these):`, or `Nothing is configured yet.`; with steps in named sets, the
 task checks come first, then each set with its steps, whether it holds merges and when its
-triggers run it (`Set slow: every 10 commits, holds merges`); it ends, after a blank line, with
+triggers run it (`Set slow: every 10 commits, holds merges`), and `hidden` after those for a
+hidden set; it ends, after a blank line, with
 this machine's size and the advice to fit parallelism to it (`This machine: 4 CPUs and 7.6 GiB of
 memory. Set each build and test step's parallelism to fit it.`), either fact left out when it
 can't be read and the line left out when neither can.

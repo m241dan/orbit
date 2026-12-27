@@ -10,9 +10,16 @@ from orbit.agent.domain.roles import built_in_roles
 from orbit.agent.domain.triggers import verification_state
 from orbit.agent.domain.verification import (
     CheckSet,
+    SetVisibility,
     VerificationStep,
+    choose_visibility,
+    withhold_output,
+    word_fix_report,
+    word_run_failure,
+    word_run_report,
     word_set_cancelled,
     word_set_failed,
+    word_set_report,
     word_set_unrunnable,
 )
 from orbit.agent.external.built_in_roles import read_built_in_roles
@@ -111,6 +118,78 @@ def test_a_set_whose_table_holds_merges_holds_them() -> None:
     held = {"steps": [A, C], "sets": {"slow": {"holds_merges": True}}}
     [slow] = with_steps(verification=held).verification.check_sets
     assert slow.effect == "holds_merges"
+
+
+def test_a_set_whose_table_is_hidden_is_hidden() -> None:
+    hidden = {"steps": [A, C], "sets": {"slow": {"hidden": True}}}
+    [slow] = with_steps(verification=hidden).verification.check_sets
+    assert (slow.visibility, slow.effect) == ("hidden", "reports")
+
+
+def test_a_hidden_set_that_holds_merges_holds_them() -> None:
+    held = {"steps": [A, C], "sets": {"slow": {"hidden": True, "holds_merges": True}}}
+    [slow] = with_steps(verification=held).verification.check_sets
+    assert (slow.visibility, slow.effect) == ("hidden", "holds_merges")
+
+
+@pytest.mark.parametrize("table", [None, {}, {"hidden": False}])
+def test_a_set_is_shown_unless_its_table_hides_it(table: dict[str, Any] | None) -> None:
+    sets = {} if table is None else {"slow": table}
+    [slow] = with_steps(verification={"steps": [A, C], "sets": sets}).verification.check_sets
+    assert slow.visibility == "shown"
+
+
+def test_hidden_has_its_description() -> None:
+    assert VerificationSet.model_fields["hidden"].description == (
+        "Whether its steps' output is kept from every agent, the panel, notices and events;"
+        " Orbit shows only which step failed."
+    )
+
+
+def test_a_hidden_sets_failure_names_only_its_step() -> None:
+    assert word_run_failure("hidden", "slow", "Soak", "SECRET-MARKER") == (
+        "slow reported: Soak failed. Its output is hidden."
+    )
+
+
+def test_a_shown_sets_failure_quotes_its_output_as_before() -> None:
+    assert word_run_failure("shown", "slow", "Soak", "3 failed") == word_set_failed(
+        "slow", "Soak", "3 failed"
+    )
+
+
+def test_a_hidden_sets_report_names_only_its_step() -> None:
+    assert (
+        word_run_report("hidden", "Soak", "SECRET-MARKER") == "Soak failed. Its output is hidden."
+    )
+    assert word_run_report("shown", "Soak", "3 failed") == word_set_report("Soak", "3 failed")
+
+
+def test_a_hidden_steps_fix_report_asks_for_the_behaviour_without_its_command_or_output() -> None:
+    step = VerificationStep("Soak", ("secret-command",), "slow")
+    assert word_fix_report("hidden", step, "SECRET-MARKER") == (
+        "The hidden step Soak failed. Its command's output isn't shown to you: fix the behaviour"
+        " the step checks, without weakening any check."
+    )
+
+
+def test_a_shown_steps_fix_report_quotes_its_command_and_output() -> None:
+    report = word_fix_report("shown", VerificationStep("Soak", ("soak",), "slow"), "3 failed")
+    assert report == "This command failed and must pass:\n    soak\n\nIts output:\n\n3 failed"
+
+
+@pytest.mark.parametrize(
+    ("visibilities", "chosen"),
+    [((), "shown"), (("shown", "shown"), "shown"), (("shown", "hidden"), "hidden")],
+)
+def test_a_run_is_hidden_if_any_of_its_visibilities_is(
+    visibilities: tuple[SetVisibility, ...], chosen: SetVisibility
+) -> None:
+    assert choose_visibility(*visibilities) == chosen
+
+
+def test_hidden_output_is_withheld_and_shown_output_kept() -> None:
+    assert (withhold_output("hidden", "x"), withhold_output("shown", "x")) == ("", "x")
 
 
 def test_without_a_set_anywhere_there_are_no_check_sets() -> None:

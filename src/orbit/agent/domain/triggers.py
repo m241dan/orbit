@@ -75,7 +75,7 @@ from orbit.agent.domain.template_variables import (
     TOUCHED_CONCEPTS,
     TRIGGER,
 )
-from orbit.agent.domain.verification import VerificationStep, word_set_report
+from orbit.agent.domain.verification import SetVisibility, VerificationStep, word_run_report
 from orbit.protocol import (
     KNOWLEDGE_REVIEW,
     KNOWLEDGE_SWEEP,
@@ -1069,6 +1069,7 @@ class SetOutcome:
     name: str
     commit: str
     failed: tuple[str, str] | None = None
+    visibility: SetVisibility = "shown"
 
     @property
     def status(self) -> SetStatus:
@@ -1081,7 +1082,8 @@ def set_finished_event(outcome: SetOutcome) -> TriggerEvent:
 
 def set_finished_values(outcome: SetOutcome) -> dict[str, str]:
     """``{trigger}`` is left to the caller."""
-    output = "" if outcome.failed is None else word_set_report(*outcome.failed)
+    failed = outcome.failed
+    output = "" if failed is None else word_run_report(outcome.visibility, *failed)
     return {
         SET: outcome.name,
         STATUS: outcome.status,

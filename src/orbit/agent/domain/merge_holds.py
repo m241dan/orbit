@@ -7,7 +7,12 @@ from pydantic import NonNegativeInt
 
 from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.roles import SuggestionMode
-from orbit.agent.domain.verification import CheckSet, VerificationStep
+from orbit.agent.domain.verification import (
+    CheckSet,
+    SetVisibility,
+    VerificationStep,
+    choose_visibility,
+)
 from orbit.protocol import MergeHold, TaskState, extract_title
 from orbit.wording import counted, shorten_commit, word_undone
 
@@ -341,6 +346,12 @@ def holding_sets(sets: Iterable[CheckSet]) -> tuple[CheckSet, ...]:
 def held_step(sets: Iterable[CheckSet], hold: Hold) -> VerificationStep | None:
     steps = (step for check_set in sets if check_set.name == hold.name for step in check_set.steps)
     return next((step for step in steps if step.name == hold.step), None)
+
+
+def find_visibility(sets: Iterable[CheckSet], name: str) -> SetVisibility:
+    return choose_visibility(
+        *(check_set.visibility for check_set in sets if check_set.name == name)
+    )
 
 
 def keep_holds(holds: Sequence[AnyHold], holding: Collection[str]) -> tuple[AnyHold, ...]:

@@ -36,7 +36,8 @@ Three parts of the file make up the checks (see [Verification steps](steps.md) a
   with quiet output, quick ones first, its build and test parallelism set for this machine. Steps
   in no set are the task checks, run before every task lands; slower ones, such as mutation testing
   or benchmarks, go in named sets, and `[verification.sets.<name>]` gives a set
-  `holds_merges = true` when the project can't ship without it. A task check may take `paths`,
+  `holds_merges = true` when the project can't ship without it, and `hidden = true` when no agent
+  may see its output (see [Check sets](check-sets.md#hidden-output)). A task check may take `paths`,
   the globs of the files it checks, such as `docs/**` for a docs linter or the source and test
   files for the tests, so a task that changes none of them skips it; a step that must always run
   takes none.

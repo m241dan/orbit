@@ -33,6 +33,7 @@ from orbit.agent.domain.merge_holds import (
     find_fix_root,
     find_fixed_set,
     find_hold,
+    find_visibility,
     fold_holds,
     held_step,
     keep_holds,
@@ -45,7 +46,14 @@ from orbit.agent.domain.merge_holds import (
 )
 from orbit.agent.domain.roles import Role, role_task
 from orbit.agent.domain.storage_halt import FailedWrite
-from orbit.agent.domain.verification import CheckSet, VerificationStep, failure_report
+from orbit.agent.domain.verification import (
+    CheckSet,
+    SetVisibility,
+    VerificationStep,
+    choose_visibility,
+    withhold_output,
+    word_fix_report,
+)
 from orbit.execution import ignore_change
 from orbit.protocol import (
     CODER,
@@ -161,11 +169,14 @@ class MergeHolds:
             await self._lift(name, result.commit)
             return
         failure = result.failure
-        failed = Hold(name, result.commit, failure.step.name, failure.reason)
+        ran_as = result.check_set.visibility
+        output = withhold_output(ran_as, failure.reason)
+        failed = Hold(name, result.commit, failure.step.name, output)
         decision = decide_failure(self._holds, failed, self._limit, self._fixing(name))
         fixed = await self._decide(decision, name)
         if fixed is not None:
-            await self._queue_fix(fixed, failure.step, result.trigger)
+            visibility = choose_visibility(ran_as, find_visibility(self._sets, name))
+            await self._queue_fix(fixed, failure.step, result.trigger, visibility)
 
     async def hear_unlanded_fix(self, state: TaskState) -> None:
         name = self._fixes(state)
@@ -179,7 +190,7 @@ class MergeHolds:
         decision = decide_unlanded_fix(self._holds, hold.name, self._limit, self._fixing(hold.name))
         fixed = await self._decide(decision, hold.name)
         if fixed is not None:
-            await self._queue_fix(fixed, step, state.origin)
+            await self._queue_fix(fixed, step, state.origin, find_visibility(self._sets, hold.name))
 
     def fix_of(self, state: TaskState) -> str | None:
         name = self._fixes(state)
@@ -272,11 +283,13 @@ class MergeHolds:
     def _fixes(self, state: TaskState) -> str | None:
         return find_fixed_set(find_fix_root(state, self._board.find).task.prompt)
 
-    async def _queue_fix(self, hold: Hold, step: VerificationStep, trigger: str) -> None:
+    async def _queue_fix(
+        self, hold: Hold, step: VerificationStep, trigger: str, visibility: SetVisibility
+    ) -> None:
         coder = self._parts.roles().get(CODER)
         if coder is None:
             return
-        report = failure_report(step, hold.output)
+        report = word_fix_report(visibility, step, hold.output)
         task = role_task(CODER, coder, set_fix_prompt(hold, await self._subjects(hold), report))
         await self._parts.tasks.change(lambda board: board.add_first(task, trigger))
         self._parts.kick(CODER)

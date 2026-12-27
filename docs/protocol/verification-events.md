@@ -69,8 +69,8 @@ going only to the agent.
 A check set's run (see [Check sets](../verification/check-sets.md)) runs as the agent
 `set-<name>`: an `AgentStarted` with role `checker` and task `startup`, `VerificationChanged`s
 titled with what is being checked as its steps run, with no `VerificationStarted` or
-`VerificationFinished`, its failed run's output in the `VerificationChanged`'s `output`, then
-its `AgentExited`.
+`VerificationFinished`, its failed run's output in the `VerificationChanged`'s `output` (empty
+for a [hidden set](../verification/check-sets.md#hidden-output)), then its `AgentExited`.
 
 `StartupChecked(passed, step, output)` told the end of the startup check, which is gone (see
 [The startup check](../verification/startup-check.md)): version 6 deprecated it and version 7

@@ -1,6 +1,6 @@
 import asyncio
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from orbit.agent.application.check_slots import CheckSeat
 from orbit.agent.application.closing import close_all
@@ -26,10 +26,12 @@ from orbit.agent.domain.verification import (
     StepReport,
     VerificationStep,
     can_raise_triggers,
+    choose_visibility,
     show_status,
     trim_output,
+    withhold_output,
+    word_run_failure,
     word_set_cancelled,
-    word_set_failed,
     word_set_unrunnable,
 )
 from orbit.protocol import (
@@ -58,6 +60,8 @@ def set_agent(name: str) -> str:
 
 @dataclass(frozen=True)
 class SetResult:
+    """``check_set`` is the set as the run ran it, hidden if it was hidden then or is now."""
+
     check_set: CheckSet
     commit: str
     trigger: str
@@ -76,7 +80,8 @@ def _start_progress(check_set: CheckSet) -> StepProgress:
 def _outcome_of(result: SetResult) -> SetOutcome:
     failure = result.failure
     failed = None if failure is None else (failure.step.name, failure.reason)
-    return SetOutcome(result.check_set.name, result.commit, failed)
+    check_set = result.check_set
+    return SetOutcome(check_set.name, result.commit, failed, check_set.visibility)
 
 
 @dataclass(frozen=True)
@@ -136,9 +141,8 @@ class SetRun:
 
     @property
     def panel(self) -> VerificationChanged:
-        return VerificationChanged(
-            steps=self._progress.steps, title=self._set.name, output=self._failing_output
-        )
+        output = withhold_output(self._set.visibility, self._failing_output)
+        return VerificationChanged(steps=self._progress.steps, title=self._set.name, output=output)
 
     def use(self, check_set: CheckSet) -> None:
         """Run ``check_set`` from its next run on; the run going, if any, ends as it started."""
@@ -208,7 +212,9 @@ class SetRun:
             current_span().error(message, exc)
             await publish(ErrorOccurred(code=GIT_FAILED, message=message))
             return "crashed"
-        await self._report(SetResult(check_set, commit, trigger, found))
+        visibility = choose_visibility(check_set.visibility, self._set.visibility)
+        ran = replace(check_set, visibility=visibility)
+        await self._report(SetResult(ran, commit, trigger, found))
         return "finished"
 
     async def _verify_base(self, check_set: CheckSet) -> tuple[str, StepFailure | Killed | None]:
@@ -251,8 +257,9 @@ class SetRun:
     async def _report(self, result: SetResult) -> None:
         failure = result.failure
         self.failure = failure
+        visibility = result.check_set.visibility
         if failure is not None:
-            self._failing_output = trim_output(failure.reason)
+            self._failing_output = withhold_output(visibility, trim_output(failure.reason))
             await self._show()
         holds = result.check_set.effect == "holds_merges"
         if holds:
@@ -260,13 +267,15 @@ class SetRun:
         found = result.found
         listened = can_raise_triggers(found) and await self._site.finished(_outcome_of(result))
         if not holds and not listened:
-            await self._note_failure(failure)
+            await self._note_failure(result.check_set, failure)
         record_result(found)
 
-    async def _note_failure(self, failure: StepFailure | None) -> None:
+    async def _note_failure(self, check_set: CheckSet, failure: StepFailure | None) -> None:
         if failure is None:
             return
-        note = word_set_failed(self._set.name, failure.step.name, failure.reason)
+        note = word_run_failure(
+            check_set.visibility, check_set.name, failure.step.name, failure.reason
+        )
         await self._site.publish(Notice(message=note))
 
     async def _show(self) -> None:

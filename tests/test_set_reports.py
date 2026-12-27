@@ -3,7 +3,7 @@ from typing import Any
 
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.triggers import Trigger
-from orbit.agent.domain.verification import CheckSet, VerificationStep
+from orbit.agent.domain.verification import CheckSet, StepFailed, VerificationStep
 from orbit.protocol import (
     CODER,
     REVIEWER,
@@ -271,6 +271,25 @@ async def test_without_reviews_a_listening_trigger_queues_its_task_with_no_notic
 
     assert shown(board(events))[1] == (TESTS_REVIEWER, "mutation-report", None, 0, "completed")
     assert read_notices(events) == []
+
+
+async def test_a_hidden_sets_report_names_its_failed_step_without_its_output() -> None:
+    hidden = CheckSet("mutation", (MUTATION,), visibility="hidden")
+    session = reporting(
+        Steps(True, StepFailed("SECRET-MARKER")),
+        claims_done,
+        claims_done,
+        triggers=mutation_triggers(**{"mutation-report": MUTATION_REPORT}),
+        review=False,
+        sets=(hidden,),
+    )
+    events = await run_until(session, "completed", "completed")
+
+    report = board(events)[1]
+    assert report.task.prompt == (
+        "Look into mutation, failed at base.\n\nMutation tests failed. Its output is hidden."
+    )
+    assert [event for event in events if "SECRET-MARKER" in repr(event)] == []
 
 
 PASSED = Trigger(

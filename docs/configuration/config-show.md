@@ -67,7 +67,7 @@ The verification steps are numbered from 1, each with its `name`, `command`, `se
 (`verification.steps.1.set`, `null` for a task check) and `narrows`
 (`verification.steps.1.narrows`, `false` unless the step sets it), and each set's table field by
 field as
-`verification.sets.<name>.holds_merges`, or `verification.sets = {}   default` without any.
+`verification.sets.<name>.holds_merges` and `verification.sets.<name>.hidden`, or `verification.sets = {}   default` without any.
 
 The `[[skills]]` entries are numbered from 1, as the verification steps are, `skills.1.paths` and
 `skills.1.use` from `.orbit/config.toml`, or `skills = []   default` without any. Then every skill

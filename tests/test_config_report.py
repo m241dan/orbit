@@ -310,6 +310,8 @@ def test_each_sets_table_the_project_file_gives_is_listed_field_by_field() -> No
     assert {key: value for key, value in settings.items() if ".sets" in key} == {
         "verification.sets.slow.holds_merges": Setting(True, PROJECT),
         "verification.sets.fast.holds_merges": Setting(False, DEFAULT),
+        "verification.sets.slow.hidden": Setting(False, DEFAULT),
+        "verification.sets.fast.hidden": Setting(False, DEFAULT),
     }
 
 

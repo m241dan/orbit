@@ -95,12 +95,23 @@ def classify_step_exit(returncode: int, text: str) -> StepOutcome:
 
 SetEffect = Literal["holds_merges", "reports"]
 
+SetVisibility = Literal["shown", "hidden"]
+
 
 @dataclass(frozen=True)
 class CheckSet:
     name: str
     steps: tuple[VerificationStep, ...]
     effect: SetEffect = "reports"
+    visibility: SetVisibility = "shown"
+
+
+def choose_visibility(*visibilities: SetVisibility) -> SetVisibility:
+    return "hidden" if "hidden" in visibilities else "shown"
+
+
+def withhold_output(visibility: SetVisibility, output: str) -> str:
+    return "" if visibility == "hidden" else output
 
 
 def word_set_cancelled(name: str) -> str:
@@ -123,6 +134,37 @@ def word_set_report(step: str, output: str) -> str:
     if not trimmed:
         return f"{step} failed, with no output."
     return f"{step} failed. Its output:\n\n{trimmed}"
+
+
+OUTPUT_HIDDEN = "Its output is hidden."
+
+
+def word_hidden_set_failed(name: str, step: str) -> str:
+    return f"{name} reported: {step} failed. {OUTPUT_HIDDEN}"
+
+
+def word_hidden_set_report(step: str) -> str:
+    return f"{step} failed. {OUTPUT_HIDDEN}"
+
+
+def word_run_failure(visibility: SetVisibility, name: str, step: str, output: str) -> str:
+    match visibility:
+        case "hidden":
+            return word_hidden_set_failed(name, step)
+        case "shown":
+            return word_set_failed(name, step, output)
+        case _:
+            assert_never(visibility)
+
+
+def word_run_report(visibility: SetVisibility, step: str, output: str) -> str:
+    match visibility:
+        case "hidden":
+            return word_hidden_set_report(step)
+        case "shown":
+            return word_set_report(step, output)
+        case _:
+            assert_never(visibility)
 
 
 @dataclass(frozen=True)
@@ -366,6 +408,23 @@ def failure_report(step: VerificationStep, output: str) -> str:
         f"This command failed and must pass:\n    {shlex.join(step.command)}\n\n"
         f"Its output:\n\n{trim_output(output)}"
     )
+
+
+def word_hidden_fix_report(step: VerificationStep) -> str:
+    return (
+        f"The hidden step {step.name} failed. Its command's output isn't shown to you: fix the"
+        " behaviour the step checks, without weakening any check."
+    )
+
+
+def word_fix_report(visibility: SetVisibility, step: VerificationStep, output: str) -> str:
+    match visibility:
+        case "hidden":
+            return word_hidden_fix_report(step)
+        case "shown":
+            return failure_report(step, output)
+        case _:
+            assert_never(visibility)
 
 
 def failure_reason(step: VerificationStep, output: str, rebased: bool = False) -> tuple[str, str]:

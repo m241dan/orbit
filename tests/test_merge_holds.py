@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import Mapping
+from dataclasses import replace
 
 import pytest
 
@@ -222,6 +223,52 @@ async def test_a_fix_ending_unlanded_queues_the_next_first_from_its_trigger() ->
     assert nxt.task.prompt.startswith("Fix the failing set: stress\n\n")
     assert "Its output:\n\n2 failed" in nxt.task.prompt
     assert holds.kicked == [CODER, CODER]
+
+
+SECRET = "SECRET-MARKER"
+HIDDEN_STRESS = replace(STRESS, visibility="hidden")
+HIDDEN_REPORT = (
+    "The hidden step Stress tests failed. Its command's output isn't shown to you: fix the"
+    " behaviour the step checks, without weakening any check."
+)
+
+
+async def test_a_hidden_sets_failure_holds_without_its_output_and_asks_for_the_behaviour() -> None:
+    store = FakeStore()
+    holds = Holds(store, holding=(HIDDEN_STRESS, SOAK))
+    await holds.holds.restore()
+    await holds.holds.heard(SetResult(HIDDEN_STRESS, "c4", "nightly", StepFailure(STEP, SECRET)))
+
+    assert holds.holds.holds == (Hold("stress", "c4", "Stress tests", "", 1),)
+    assert store.holds_saved == [(Hold("stress", "c4", "Stress tests", "", 1),)]
+    [prompt] = holds.prompts()
+    assert prompt.startswith("Fix the failing set: stress\n\nThe set stress failed on c4")
+    assert HIDDEN_REPORT in prompt
+    assert SECRET not in prompt and "This command failed" not in prompt
+    assert [notice for notice in holds.notices() if SECRET in notice] == []
+
+
+async def test_a_shown_runs_failure_asks_for_the_behaviour_once_its_set_is_hidden() -> None:
+    holds = Holds(holding=(HIDDEN_STRESS, SOAK))
+    await holds.holds.heard(SetResult(STRESS, "c4", "nightly", StepFailure(STEP, SECRET)))
+
+    [prompt] = holds.prompts()
+    assert HIDDEN_REPORT in prompt and SECRET not in prompt
+
+
+async def test_a_hold_recorded_shown_asks_for_the_behaviour_once_its_set_is_hidden() -> None:
+    holds = Holds()
+    board = holds.tasks.board
+    await holds.holds.heard(SetResult(STRESS, "c4", "nightly", StepFailure(STEP, SECRET)))
+    fix = board.tasks[0].id
+    board.set_status(fix, "gave_up", NOW)
+
+    await holds.holds.use_sets((HIDDEN_STRESS, SOAK))
+    await holds.holds.hear_unlanded_fix(board.get(fix))
+
+    nxt = board.tasks[0]
+    assert nxt.id != fix
+    assert HIDDEN_REPORT in nxt.task.prompt and SECRET not in nxt.task.prompt
 
 
 async def test_a_fix_ending_unlanded_while_a_fix_carries_on_from_it_queues_no_other() -> None:

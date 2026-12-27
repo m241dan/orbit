@@ -4,10 +4,12 @@ from typing import Any
 
 from orbit.agent.application.ports import (
     ContainerPlace,
+    Reply,
     StoreFailed,
 )
 from orbit.agent.application.set_runs import SetRuns
 from orbit.agent.application.workspace_host import WorkspaceHost
+from orbit.agent.domain.agent_task import word_unknown_step
 from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.verification import CheckSet, StepOutcome, StepPassed, VerificationStep
@@ -20,6 +22,7 @@ from orbit.protocol import (
     RunningAgent,
     StepState,
     TaskListChanged,
+    TurnEndReason,
     VerificationChanged,
 )
 from tests.agent_fakes import (
@@ -28,6 +31,7 @@ from tests.agent_fakes import (
     NO_TREE,
     TRIGGERS,
     WORKSPACE,
+    Call,
     FakeStore,
     FakeTree,
     Steps,
@@ -260,6 +264,51 @@ async def test_the_snapshot_carries_a_failing_sets_output_as_its_panel_does() ->
         "slow",
         "3 mutants survived",
     )
+
+
+async def test_the_snapshot_withholds_a_hidden_sets_output_as_its_panel_does() -> None:
+    async def leaks(step: VerificationStep, root: str, place: ContainerPlace) -> StepOutcome:
+        return step_outcome(step != MUTATION, "SECRET-MARKER")
+
+    hidden = CheckSet("slow", (MUTATION,), visibility="hidden")
+    session, _, _ = session_for(
+        verification=checking((LINT,), leaks), sets=(hidden,), tree=FakeTree()
+    )
+    await running_sets(session)
+    events = await events_until(session, agent_exited("set-slow"))
+    shown = await snapshot_of(session)
+    await session.close()
+
+    failed = (StepState(name="Mutation tests", status="failed"),)
+    live = [event for event in events if isinstance(event, VerificationChanged)][-1]
+    assert (live.steps, live.title, live.output) == (failed, "slow", "")
+    assert (shown.steps, shown.steps_title, shown.steps_output) == (failed, "slow", "")
+    assert read_notices(events) == ["slow reported: Mutation tests failed. Its output is hidden."]
+    assert [event for event in events if "SECRET-MARKER" in repr(event)] == []
+    assert "SECRET-MARKER" not in repr(shown)
+
+
+async def test_a_coder_neither_sees_nor_runs_a_hidden_sets_step() -> None:
+    replies: list[Reply] = []
+
+    async def checks_hidden(call: Call) -> TurnEndReason:
+        replies.append(await call("get_task"))
+        replies.append(await call("run_check", step=MUTATION.name))
+        await call("complete_task", summary="done")
+        return "completed"
+
+    hidden = CheckSet("slow", (MUTATION,), visibility="hidden")
+    session, _, _ = session_for(
+        checks_hidden, verification=checking((LINT,), Steps(True)), sets=(hidden,), tree=FakeTree()
+    )
+    await start(session)
+    await asyncio.wait_for(settle(session, until=lambda events: completed(events, 1)), 10)
+    await session.close()
+
+    brief, refusal = replies
+    assert refusal == Reply(word_unknown_step((LINT.name,)), is_error=True)
+    assert LINT.name in brief.text
+    assert MUTATION.name not in brief.text and MUTATION.name not in refusal.text
 
 
 async def test_a_set_fired_while_halted_runs_once_resumed() -> None:

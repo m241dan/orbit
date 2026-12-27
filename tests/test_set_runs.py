@@ -772,3 +772,117 @@ async def test_a_run_cancelled_gives_its_check_slot_back() -> None:
     await runs.runs.stop()
 
     assert slots.taken == 0
+
+
+SECRET = "SECRET-MARKER"
+HIDDEN = CheckSet("slow", (MUTATION, SOAK), visibility="hidden")
+
+
+def leaked(events: list[Event]) -> list[Event]:
+    return [event for event in events if SECRET in repr(event)]
+
+
+async def test_a_hidden_sets_failure_shows_its_steps_but_withholds_its_output() -> None:
+    runs = Runs(Steps(StepFailed(SECRET)), HIDDEN)
+    runs.runs.run("slow", "slow")
+    await runs.ended()
+
+    assert shown("failed", "pending") in runs.events
+    assert runs.runs.panel == shown("failed", "pending")
+    assert runs.notices() == ["slow reported: Mutation tests failed. Its output is hidden."]
+    assert leaked(runs.events) == []
+
+
+async def test_a_hidden_sets_finished_outcome_is_hidden() -> None:
+    runs = Runs(Steps(StepFailed(SECRET)), HIDDEN)
+    runs.listens = True
+    runs.runs.run("slow", "slow")
+    await runs.ended()
+
+    assert runs.finished == [
+        SetOutcome("slow", "base", (MUTATION.name, SECRET), visibility="hidden")
+    ]
+    assert runs.notices() == []
+
+
+async def test_a_holding_hidden_set_is_heard_as_hidden() -> None:
+    held = CheckSet("slow", (MUTATION, SOAK), "holds_merges", "hidden")
+    runs = Runs(Steps(StepFailed(SECRET)), held)
+    runs.runs.run("slow", "slow")
+    await runs.ended()
+
+    [heard] = runs.heard
+    assert heard.check_set == held
+    assert leaked(runs.events) == []
+
+
+async def test_a_run_started_shown_withholds_its_output_once_its_set_is_hidden() -> None:
+    steps = Steps(StepFailed(SECRET))
+    steps.gate = asyncio.Event()
+    runs = Runs(steps)
+    runs.runs.run("slow", "slow")
+    await eventually(lambda: steps.runs)
+
+    runs.runs.use_sets((HIDDEN,))
+    steps.gate.set()
+    await runs.ended()
+
+    assert runs.runs.panel == shown("failed", "pending")
+    assert runs.notices() == ["slow reported: Mutation tests failed. Its output is hidden."]
+    assert leaked(runs.events) == []
+
+
+async def test_a_run_started_hidden_withholds_its_output_though_its_set_is_shown_since() -> None:
+    steps = Steps(StepFailed(SECRET))
+    steps.gate = asyncio.Event()
+    runs = Runs(steps, HIDDEN)
+    runs.listens = True
+    runs.runs.run("slow", "slow")
+    await eventually(lambda: steps.runs)
+
+    runs.runs.use_sets((SLOW,))
+    steps.gate.set()
+    await runs.ended()
+
+    assert runs.runs.panel == shown("failed", "pending")
+    assert [outcome.visibility for outcome in runs.finished] == ["hidden"]
+    assert leaked(runs.events) == []
+
+
+async def test_a_shown_runs_output_leaves_the_panel_once_its_set_is_hidden() -> None:
+    runs = Runs(Steps(StepFailed(SECRET)))
+    runs.runs.run("slow", "slow")
+    await runs.ended()
+
+    runs.runs.use_sets((HIDDEN,))
+    assert runs.runs.panel == shown("failed", "pending")
+
+
+async def test_a_hidden_sets_failing_setup_withholds_its_output() -> None:
+    tree = FakeTree()
+    tree.setup = Setup(command=("uv", "sync"))
+    runs = Runs(Steps(StepFailed(SECRET)), HIDDEN, tree=tree)
+    runs.runs.run("slow", "slow")
+    await runs.ended()
+
+    assert runs.notices() == ["slow reported: setup failed. Its output is hidden."]
+    assert runs.runs.panel == shown("pending", "pending")
+    assert leaked(runs.events) == []
+
+
+async def test_a_hidden_sets_spans_carry_no_output() -> None:
+    traced = Traced()
+    runs = Runs(Steps(True, StepFailed(SECRET)), HIDDEN, traced=traced)
+    runs.runs.run("slow", "slow")
+    await runs.ended()
+
+    [span] = traced.spans(SpanName.CHECK_SET)
+    step_spans = traced.spans(SpanName.VERIFY_STEP)
+    assert attributes(span)["orbit.verify.failed_step"] == SOAK.name
+    assert len(step_spans) == 2
+    assert [recorded for recorded in (span, *step_spans) if SECRET in recorded_text(recorded)] == []
+
+
+def recorded_text(span: ReadableSpan) -> str:
+    events = [(event.name, dict(event.attributes or {})) for event in span.events]
+    return repr((attributes(span), events, span.status.description))
