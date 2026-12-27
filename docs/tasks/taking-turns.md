@@ -74,10 +74,12 @@ control plane, gates them. `min_free_memory_gb`, in the `[server]` table, is acc
 ignored: nothing gates runs on the machine's free memory. A turn,
 as [How a turn runs in a container](../habitats/runs.md) says, holds its container's limit from
 just before the container starts until it's removed; a check run (a task's verification, an
-agent's `run_check`, a named set's run, a project's setup, a pair's parked run, a proof's, hidden
-variant's, appeal repair's or landed proof's runs, proofs tried before a fix, or the habitat
-builder's proof) holds one before it takes its check slot, for the rest of its run, as its steps'
-containers run one at a time. `CheckSeat.hold` (in `orbit.agent.application.check_slots`) takes
+agent's `run_check`, a named set's run, a project's setup, a proof's, hidden variant's, appeal
+repair's or landed proof's runs, proofs tried before a fix, or the habitat builder's proof) holds
+one before it takes its check slot, for the rest of its run, as its steps' containers run one at a
+time. A pair's integration check, whose two containers run at once, holds both sides' limits
+summed as one hold, then one slot, through the provider's session's seat, before either side
+enters its pod (see [The integration check](../habitats/pairs.md#the-integration-check)). `CheckSeat.hold` (in `orbit.agent.application.check_slots`) takes
 the memory first and the slot inside it, so no run holds a slot while it waits for memory: a run
 holding the only slot while waiting for memory that turns hold, while those turns' own checks wait
 for the slot, would wait forever. A run waiting for memory holds no place in the slots' line, and
@@ -125,8 +127,9 @@ that workspace already hold limits, as that check run's is, borrows them rather 
 forever: it holds only what they don't cover (`count_borrowed`), and lends what it holds on in
 turn while it runs. A prover's proof, hidden variant and appeal repair runs borrow the same way,
 asked for as the prover's task, the id its turn container holds its limit under. Proofs tried
-before a fix and pair parking ask as their task too, so they borrow whatever its containers hold
-and their memory waits show on its row, though ordinarily no turn of it runs then to borrow from;
+before a fix ask as their task too, and a pair's integration check as its provider's task, so they
+borrow whatever its containers hold and their memory waits show on its row (the provider's only,
+for a pair), though ordinarily no turn of it runs then to borrow from;
 landed proofs, setup, named sets and the habitat's proof ask as no task and borrow nothing. A container whose asker holds any memory through its containers in that
 workspace, borrowing ones included, passes at once, ahead of the line:
 one whose borrowing covers its limit, as with one `memory_mb` for every container, holds nothing

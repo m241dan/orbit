@@ -40,19 +40,23 @@ class PairParking:
     def is_parked(self, task_id: str) -> bool:
         return self._lane.is_parked(task_id)
 
+    def find_pod_seat(self) -> CheckSeat | None:
+        return None if self._parts is None else self._parts.seat
+
     @asynccontextmanager
     async def enter_pod_side(self, task_id: str, contract: Contract) -> AsyncIterator[PodSide]:
-        """Task ``task_id``'s place in its pair's pod for the block, its check slot, container's
-        memory and copy of its work held until the block ends. Raises :class:`IntegrationRefused`
-        when the workspace runs no steps in containers, its habitat isn't proven, or the
-        contract's files or the copy can't be made."""
+        """Task ``task_id``'s place in its pair's pod for the block, its image and copy of its work
+        held until the block ends; the pair's check slot and memory are held before, by
+        :class:`PairLandings`. Raises :class:`IntegrationRefused` when the workspace runs no steps
+        in containers, its habitat isn't proven, or the contract's files or the copy can't be
+        made."""
         parts = self._parts
         image = None if parts is None else parts.images.choose_image()
         site = None if parts is None else parts.images.site
         if parts is None or site is None or not isinstance(image, DigestSteps):
             raise IntegrationRefused(self._workspace_id, word_no_pod_side(self._workspace_id))
         with parts.images.hold_image(image):
-            async with parts.seat.hold(task_id), self._enter_copy(parts, task_id, contract) as made:
+            async with self._enter_copy(parts, task_id, contract) as made:
                 yield self._place(parts, site, image, made)
 
     @asynccontextmanager

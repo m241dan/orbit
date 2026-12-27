@@ -6,6 +6,7 @@ from orbit.agent.domain.memory import (
     convert_megabytes,
     count_borrowed,
     count_passing,
+    count_pod_memory,
     is_passing_at_once,
 )
 
@@ -52,6 +53,18 @@ def test_a_container_borrows_what_its_asker_lends_up_to_its_own_limit(
     needed: int, lent: int, borrowed: int
 ) -> None:
     assert count_borrowed(_mb(needed), _mb(lent)) == _mb(borrowed)
+
+
+@pytest.mark.parametrize(
+    ("limits", "held"),
+    [((512, 512), 1024), ((512, None), 512), ((None, None), None)],
+)
+def test_a_pods_memory_is_the_sum_of_its_sides_limits_or_none_when_none_is_limited(
+    limits: tuple[int | None, ...], held: int | None
+) -> None:
+    sides = [None if each is None else _mb(each) for each in limits]
+
+    assert count_pod_memory(sides) == (None if held is None else _mb(held))
 
 
 @pytest.mark.parametrize(

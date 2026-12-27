@@ -34,7 +34,7 @@ from orbit.agent.application.work_lane import WorkLane
 from orbit.agent.application.workspace_pairs import NO_WORKSPACE_PAIRS
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.containers import ContainerSpec
-from orbit.agent.domain.memory import Memory, convert_megabytes
+from orbit.agent.domain.memory import NO_MEMORY, Memory, MemoryWait, convert_megabytes
 from orbit.agent.domain.pair_integration import (
     LANDING_CONFLICT,
     LANDING_HALTED,
@@ -371,9 +371,13 @@ class FakeLane:
         self.on_refuse: Callable[[], Awaitable[None]] | None = None
         self.refused_work: Literal["kept", "dropped"] = "kept"
         self.steps = PlacedSteps()
+        self.seat: CheckSeat | None = UNCAPPED
 
     def is_parked(self, task_id: str) -> bool:
         return task_id in self.parked
+
+    def find_pod_seat(self) -> CheckSeat | None:
+        return self.seat
 
     @asynccontextmanager
     async def enter_pod_side(self, task_id: str, contract: Contract) -> AsyncIterator[PodSide]:
@@ -424,15 +428,19 @@ class Landings:
     events: list[Event]
     publishing: asyncio.Event
     published: asyncio.Event
+    pair: TaskPair = PAIR
 
     @property
     def state(self) -> str:
-        return self.store.pairs[PAIR.id].state
+        return self.store.pairs[self.pair.id].state
+
+    async def note_both_parked(self) -> None:
+        await self.landings.note_parked(self.pair.provider)
+        await self.landings.note_parked(self.pair.consumer)
 
     async def park(self) -> None:
         """Note both sides parked, and wait for the pair to settle."""
-        await self.landings.note_parked(API)
-        await self.landings.note_parked(CLIENT)
+        await self.note_both_parked()
         await eventually(
             lambda: self.state in ("working", "landed") and self.states[-1] != "integrating"
         )
@@ -442,12 +450,14 @@ async def landings_of(
     store: FakePairStore | None = None,
     sleep: Sleep = no_wait,
     telemetry: Telemetry | None = None,
+    pair: TaskPair = PAIR,
 ) -> Landings:
     store, runtime = store or FakePairStore(), FakeBuildRuntime()
     runtime.answers = answering()
-    await store.save_pair(PAIR)
+    await store.save_pair(pair)
     await store.save_contract(CONTRACT)
-    api, client = FakeLane("api", runtime, "1"), FakeLane("client", runtime, "7")
+    api = FakeLane("api", runtime, pair.provider.task_id)
+    client = FakeLane("client", runtime, pair.consumer.task_id)
     served = {"api": api, "client": client}
     states: list[str] = []
     events: list[Event] = []
@@ -464,7 +474,9 @@ async def landings_of(
 
     parts = LandingParts(sleep, telemetry or NoTelemetry())
     landings = PairLandings(store, lambda ref: served.get(ref.workspace_id), tell, publish, parts)
-    return Landings(landings, store, api, client, served, states, events, publishing, published)
+    return Landings(
+        landings, store, api, client, served, states, events, publishing, published, pair
+    )
 
 
 async def test_a_pair_with_one_side_parked_waits_for_the_other() -> None:
@@ -1370,48 +1382,302 @@ def seated() -> Seated:
     return Seated(parking, seat, slots, memory, images)
 
 
-async def wait_behind(side: Seated) -> list[asyncio.Task[None]]:
-    """Return once another check and another container wait for the memory ``side`` holds, the
-    check holding no slot meanwhile."""
+async def test_a_pair_parkings_pod_seat_is_its_parts_seat_and_none_without_parts() -> None:
+    side = seated()
 
-    async def take_seat() -> None:
-        async with side.seat.hold("2"):
-            pass
-
-    async def take_memory() -> None:
-        async with side.memory.hold("api", "other", None, LIMIT):
-            pass
-
-    waiting = [asyncio.create_task(take_seat()), asyncio.create_task(take_memory())]
-    await eventually(
-        lambda: side.memory.find_waits("api", BACKGROUND) and side.memory.find_waits("api", "other")
-    )
-    assert (side.slots.taken, side.slots.waiting) == (1, 0)
-    return waiting
+    assert side.parking.find_pod_seat() == side.seat
+    assert PairParking("api", lane_of(FakeTree()), None, ignore_change).find_pod_seat() is None
 
 
-async def test_a_side_in_a_pod_holds_its_slot_memory_and_image_until_it_leaves() -> None:
+async def pass_whole_capacity(side: Seated) -> None:
+    async with asyncio.timeout(5), side.seat.hold():
+        pass
+
+
+async def test_a_side_in_a_pod_holds_its_image_until_it_leaves_taking_no_slot_or_memory() -> None:
     side = seated()
 
     async with side.parking.enter_pod_side("1", CONTRACT):
-        waiting = await wait_behind(side)
-        assert not any(each.done() for each in waiting)
+        await pass_whole_capacity(side)
+        assert side.slots.taken == 0
         assert side.images.held
 
-    await asyncio.wait_for(asyncio.gather(*waiting), 5)
     assert side.images.held == frozenset()
 
 
-async def test_a_side_leaving_a_pod_by_an_error_frees_its_slot_memory_and_image() -> None:
+async def test_a_side_leaving_a_pod_by_an_error_frees_its_image() -> None:
     side = seated()
 
     with pytest.raises(RuntimeError):
         async with side.parking.enter_pod_side("1", CONTRACT):
-            waiting = await wait_behind(side)
             raise RuntimeError("the check broke")
 
-    await asyncio.wait_for(asyncio.gather(*waiting), 5)
     assert side.images.held == frozenset()
+
+
+POD_LIMIT = convert_megabytes(4096)
+
+PLENTY = convert_megabytes(65536)
+
+
+@dataclass(frozen=True)
+class Place:
+    slots: CheckSlots
+    memory: ContainerMemory
+    capacity: Memory
+
+
+def place_for(max_checks: int, capacity: Memory) -> Place:
+    async def find_capacity() -> Memory:
+        return capacity
+
+    return Place(CheckSlots(max_checks), ContainerMemory(find_capacity), capacity)
+
+
+def seat_pair(landed: Landings, place: Place) -> Landings:
+    for lane in (landed.api, landed.client):
+        lane.seat = CheckSeat(
+            lambda: place.slots,
+            lane.workspace_id,
+            lambda: "s1",
+            containers=lambda: place.memory,
+            limit=POD_LIMIT,
+        )
+    return landed
+
+
+SECOND_PAIR = replace(
+    PAIR, provider=TaskRef("api", "s1", "2"), consumer=TaskRef("client", "s1", "8")
+)
+
+
+async def seated_pair(place: Place, pair: TaskPair = PAIR) -> Landings:
+    return seat_pair(await landings_of(pair=pair), place)
+
+
+async def seated_pairs(place: Place) -> tuple[Landings, Landings]:
+    return await seated_pair(place), await seated_pair(place, SECOND_PAIR)
+
+
+async def start_checks(*pairs: Landings) -> None:
+    for landed in pairs:
+        await landed.note_both_parked()
+
+
+async def assert_place_free(place: Place) -> None:
+    assert place.slots.taken == 0
+    async with asyncio.timeout(5), place.memory.hold("probe", "s9", None, place.capacity):
+        pass
+
+
+def gate_pod(landed: Landings) -> asyncio.Event:
+    gate = asyncio.Event()
+    landed.client.steps.gate = gate
+    return gate
+
+
+def is_in_pod(landed: Landings) -> bool:
+    return bool(landed.client.steps.runs)
+
+
+def fixed_as_failed(landed: Landings, workspace_id: str, reason: str) -> list[tuple[str, str]]:
+    failed = IntegrationFailed(POD_START, workspace_id, reason)
+    return [(landed.pair.provider.task_id, word_integration_fix(failed, "api"))]
+
+
+async def test_a_pair_with_one_check_slot_finishes_its_check_and_lands() -> None:
+    landed = await seated_pair(place_for(1, PLENTY))
+
+    await landed.park()
+
+    assert landed.state == "landed"
+
+
+async def test_two_pairs_with_two_check_slots_both_finish_their_checks() -> None:
+    place = place_for(2, PLENTY)
+    first, second = await seated_pairs(place)
+    gates = [gate_pod(first), gate_pod(second)]
+
+    await start_checks(first, second)
+    await eventually(lambda: is_in_pod(first) and is_in_pod(second))
+    assert place.slots.taken == 2
+    for gate in gates:
+        gate.set()
+
+    await eventually(lambda: first.state == second.state == "landed")
+
+
+async def test_two_pairs_with_memory_for_two_containers_finish_one_after_the_other() -> None:
+    place = place_for(0, POD_LIMIT + POD_LIMIT)
+    first, second = await seated_pairs(place)
+    gate = gate_pod(first)
+
+    await start_checks(first, second)
+    await eventually(lambda: is_in_pod(first) and place.memory.find_waits("api", "s1"))
+    assert not is_in_pod(second)
+    gate.set()
+
+    await eventually(lambda: first.state == second.state == "landed")
+
+
+async def test_a_pair_needing_more_than_the_whole_capacity_runs_alone() -> None:
+    landed = await seated_pair(place_for(1, convert_megabytes(6144)))
+
+    await landed.park()
+
+    assert landed.state == "landed"
+
+
+@asynccontextmanager
+async def occupied(place: Place) -> AsyncIterator[None]:
+    async with place.memory.hold("other", "s9", None, place.capacity):
+        yield
+
+
+async def test_a_pair_waiting_for_memory_holds_no_slot_and_waits_as_its_provider() -> None:
+    place = place_for(1, POD_LIMIT + POD_LIMIT)
+    landed = await seated_pair(place)
+
+    async with occupied(place):
+        await start_checks(landed)
+        await eventually(lambda: place.memory.find_waits("api", "s1"))
+
+        assert (place.slots.taken, place.slots.waiting) == (0, 0)
+        assert place.slots.find_askers("api", "s1") == ()
+        assert place.memory.find_waits("api", "s1") == (
+            MemoryWait("1", NO_MEMORY, POD_LIMIT + POD_LIMIT),
+        )
+        assert place.memory.find_waits("client", "s1") == ()
+        await landed.landings.close()
+
+
+async def test_a_pair_cancelled_while_it_waits_for_its_place_gives_back_everything() -> None:
+    place = place_for(1, POD_LIMIT + POD_LIMIT)
+    landed = await seated_pair(place)
+
+    async with occupied(place):
+        await start_checks(landed)
+        await eventually(lambda: place.memory.find_waits("api", "s1"))
+        await landed.landings.close()
+
+    await assert_place_free(place)
+
+
+async def test_a_pair_cancelled_while_its_pod_runs_gives_back_everything() -> None:
+    place = place_for(1, POD_LIMIT + POD_LIMIT)
+    landed = await seated_pair(place)
+    gate_pod(landed)
+
+    await start_checks(landed)
+    await eventually(lambda: is_in_pod(landed))
+    assert place.slots.taken == 1
+    await landed.landings.close()
+
+    await assert_place_free(place)
+
+
+async def test_a_pair_cancelled_while_it_waits_ends_cancelled_staying_where_it_was() -> None:
+    place = place_for(1, POD_LIMIT + POD_LIMIT)
+    landed = await seated_pair(place)
+
+    async with occupied(place):
+        await start_checks(landed)
+        await eventually(lambda: place.memory.find_waits("api", "s1"))
+        await landed.landings.close()
+
+    assert landed.state == "integrating"
+    assert landed.api.fixes == landed.client.fixes == []
+
+
+async def test_a_pair_whose_providers_wait_is_dropped_is_refused_as_the_provider_gone() -> None:
+    place = place_for(1, POD_LIMIT + POD_LIMIT)
+    landed = await seated_pair(place)
+
+    async with occupied(place):
+        await start_checks(landed)
+        await eventually(lambda: place.memory.find_waits("api", "s1"))
+        place.slots.drop("api")
+        place.memory.drop("api")
+        await eventually(lambda: landed.state == "working")
+
+    assert landed.api.fixes == fixed_as_failed(landed, "api", word_side_gone("api"))
+    assert len(landed.client.fixes) == 1
+    await assert_place_free(place)
+
+
+async def test_a_pair_whose_providers_slot_wait_is_dropped_is_refused_too() -> None:
+    place = place_for(1, PLENTY)
+    first, second = await seated_pairs(place)
+    gate = gate_pod(first)
+
+    await start_checks(first, second)
+    await eventually(lambda: is_in_pod(first) and place.slots.waiting == 1)
+    place.slots.drop("api")
+    await eventually(lambda: second.state == "working")
+    gate.set()
+    await eventually(lambda: first.state == "landed")
+
+    assert second.api.fixes == fixed_as_failed(second, "api", word_side_gone("api"))
+    await assert_place_free(place)
+
+
+async def test_a_pair_whose_consumer_goes_while_it_waits_is_refused_once_granted() -> None:
+    place = place_for(1, POD_LIMIT + POD_LIMIT)
+    landed = await seated_pair(place)
+
+    async with occupied(place):
+        await start_checks(landed)
+        await eventually(lambda: place.memory.find_waits("api", "s1"))
+        del landed.served["client"]
+    await eventually(lambda: landed.state == "working")
+
+    assert landed.api.fixes == fixed_as_failed(landed, "client", word_side_gone("client"))
+    await assert_place_free(place)
+
+
+@pytest.mark.parametrize("side", ["api", "client"])
+async def test_a_side_without_a_pod_seat_refuses_the_check_before_any_place_is_taken(
+    side: str,
+) -> None:
+    place = place_for(1, POD_LIMIT + POD_LIMIT)
+    landed = await seated_pair(place)
+    landed.served[side].seat = None
+
+    async with occupied(place):
+        await landed.park()
+
+    assert landed.state == "working"
+    assert landed.api.fixes == fixed_as_failed(landed, side, word_no_pod_side(side))
+    assert place.slots.taken == 0
+
+
+async def test_a_pair_with_one_side_unlimited_waits_for_the_other_sides_memory() -> None:
+    place = place_for(1, POD_LIMIT + POD_LIMIT)
+    landed = await seated_pair(place)
+    seat = landed.client.seat
+    assert seat is not None
+    landed.client.seat = replace(seat, limit=None)
+
+    async with occupied(place):
+        await start_checks(landed)
+        await eventually(lambda: place.memory.find_waits("api", "s1"))
+        [wait] = place.memory.find_waits("api", "s1")
+        assert wait.needed == POD_LIMIT
+        await landed.landings.close()
+
+
+async def test_a_pair_with_neither_side_limited_holds_no_memory() -> None:
+    place = place_for(1, POD_LIMIT + POD_LIMIT)
+    landed = await seated_pair(place)
+    for lane in (landed.api, landed.client):
+        seat = lane.seat
+        assert seat is not None
+        lane.seat = replace(seat, limit=None)
+
+    async with occupied(place):
+        await landed.park()
+
+    assert landed.state == "landed"
 
 
 def parked_side(

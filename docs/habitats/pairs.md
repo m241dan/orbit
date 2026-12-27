@@ -363,9 +363,17 @@ Once both sides' work is parked (or, after a landing that failed partway, the pr
 landed), the pair is `integrating` (`start_integrating`), and `PairLandings` runs its check in
 the background, one at a time per pair:
 
-1. Each side holds its container's memory and then a check slot of its open session, as a
-   verification step does (`PairParking.enter_pod_side`, through the session's `CheckSeat`), and
-   the digest of its habitat's slice.
+1. The pair takes its check place once, before either side enters the pod: both sides'
+   containers' memory as one hold (the sum of their limits, `count_pod_memory`, none held when
+   neither is limited), then one check slot, through the provider's open session's `CheckSeat`,
+   asked for as the provider's task, so its wait shows on the provider's row only; both are kept
+   until the check ends, however it ends, cancelled too. A side whose workspace isn't served or
+   that runs no steps in containers is refused before anything is waited for. Removing the
+   provider's workspace or switching its session while the pair waits drops the wait, and the
+   check is refused as the provider not served; a consumer removed meanwhile is found gone once
+   the place is granted, refusing the check the same way and giving the place back. Then each
+   side holds the digest of its habitat's slice and makes the copy of its work
+   (`PairParking.enter_pod_side`), taking no slot or memory of its own.
 2. A pod with no network is started (`HabitatRuntime.start_pod`, labelled `orbit.pair` with the
    pair's id) with one container per side, provider first: from its slice, as the mapped user,
    its parked work copied out of its tree (`CoderTree.copy`) and mounted as an overlay, its

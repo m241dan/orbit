@@ -1,14 +1,16 @@
 import asyncio
-from collections.abc import Awaitable, Callable, Iterable
-from contextlib import AbstractAsyncContextManager, AsyncExitStack
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Sequence
+from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from functools import partial
 from typing import Literal, Protocol
 
+from orbit.agent.application.check_slots import CheckSeat
 from orbit.agent.application.integration_pod import IntegrationPod, PodSide
 from orbit.agent.application.ports import PairStore, StoreFailed, TreeFailed
 from orbit.agent.domain.containers import PAIR_LABEL
+from orbit.agent.domain.memory import count_pod_memory
 from orbit.agent.domain.pair_integration import (
     LANDING_CONFLICT,
     POD_START,
@@ -23,6 +25,7 @@ from orbit.agent.domain.pair_integration import (
     word_integration_fix,
     word_landing_failed,
     word_landing_fix,
+    word_no_pod_side,
     word_pair_job_failed,
     word_pair_job_given_up,
     word_side_gone,
@@ -53,12 +56,16 @@ class IntegrationRefused(Exception):
 class PairLane(Protocol):
     def is_parked(self, task_id: str) -> bool: ...
 
+    def find_pod_seat(self) -> CheckSeat | None:
+        """The side's check seat, or none when it runs no steps in containers."""
+        ...
+
     def enter_pod_side(
         self, task_id: str, contract: Contract
     ) -> AbstractAsyncContextManager[PodSide]:
-        """Task ``task_id``'s place in its pair's integration pod for the block, its check slot held
-        and its work checked out until the block ends. Raises :class:`IntegrationRefused` when it
-        can't have one."""
+        """Task ``task_id``'s place in its pair's integration pod for the block, its work checked
+        out until the block ends; the pair's check slot and memory are held before, not here.
+        Raises :class:`IntegrationRefused` when it can't have one."""
         ...
 
     async def rebase(self, task_id: str) -> Rebase: ...
@@ -306,7 +313,9 @@ class PairLandings:
         assert contract is not None
         refs = (pair.provider, pair.consumer)
         try:
-            async with AsyncExitStack() as stack:
+            lanes = [self._find_served_lane(ref) for ref in refs]
+            seats = [_find_pod_seat(ref, lane) for ref, lane in zip(refs, lanes, strict=True)]
+            async with self._hold_place(pair.provider, seats), AsyncExitStack() as stack:
                 sides = [
                     await stack.enter_async_context(self._enter(ref, contract)) for ref in refs
                 ]
@@ -315,11 +324,32 @@ class PairLandings:
         except IntegrationRefused as refused:
             return IntegrationFailed(POD_START, refused.workspace_id, refused.reason)
 
-    def _enter(self, ref: TaskRef, contract: Contract) -> AbstractAsyncContextManager[PodSide]:
+    @asynccontextmanager
+    async def _hold_place(
+        self, provider: TaskRef, seats: Sequence[CheckSeat]
+    ) -> AsyncIterator[None]:
+        """Hold the pair's check place for the block: both sides' memory as one hold, then one
+        check slot, through the provider's seat as its task. A wait dropped from the line raises
+        :class:`IntegrationRefused` as the provider gone; a cancellation of the task propagates."""
+        seat = replace(seats[0], limit=count_pod_memory(each.limit for each in seats))
+        async with AsyncExitStack() as stack:
+            try:
+                await stack.enter_async_context(seat.hold(provider.task_id))
+            except asyncio.CancelledError:
+                if _is_cancelling():
+                    raise
+                gone = word_side_gone(provider.workspace_id)
+                raise IntegrationRefused(provider.workspace_id, gone) from None
+            yield
+
+    def _find_served_lane(self, ref: TaskRef) -> PairLane:
         lane = self._find_lane(ref)
         if lane is None:
             raise IntegrationRefused(ref.workspace_id, word_side_gone(ref.workspace_id))
-        return lane.enter_pod_side(ref.task_id, contract)
+        return lane
+
+    def _enter(self, ref: TaskRef, contract: Contract) -> AbstractAsyncContextManager[PodSide]:
+        return self._find_served_lane(ref).enter_pod_side(ref.task_id, contract)
 
     async def _fail(self, pair: TaskPair, failed: IntegrationFailed) -> None:
         if await self._move(pair, "working") is None:
@@ -416,3 +446,15 @@ class PairLandings:
     async def _save(self, pair: TaskPair) -> None:
         await self._store.save_pair(pair)
         await self._tell(pair)
+
+
+def _find_pod_seat(ref: TaskRef, lane: PairLane) -> CheckSeat:
+    seat = lane.find_pod_seat()
+    if seat is None:
+        raise IntegrationRefused(ref.workspace_id, word_no_pod_side(ref.workspace_id))
+    return seat
+
+
+def _is_cancelling() -> bool:
+    task = asyncio.current_task()
+    return task is not None and task.cancelling() > 0

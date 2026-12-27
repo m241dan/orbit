@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 _BYTES_PER_MEGABYTE = 1024 * 1024
@@ -54,6 +54,11 @@ def count_passing(capacity: Memory, reserved: Memory, line: Sequence[Memory]) ->
 
 def count_borrowed(needed: Memory, lent: Memory) -> Memory:
     return min(needed, max(lent, NO_MEMORY))
+
+
+def count_pod_memory(limits: Iterable[Memory | None]) -> Memory | None:
+    held = [limit for limit in limits if limit is not None]
+    return sum(held, NO_MEMORY) if held else None
 
 
 def is_passing_at_once(
