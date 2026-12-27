@@ -12,6 +12,7 @@ from orbit.agent.domain.appeals import (
     NOTHING_LEFT,
     NOTHING_TO_APPEAL,
     word_answered_already,
+    word_appeal_refusal,
     word_appeal_waiting,
     word_appealed_again,
     word_not_spec_test,
@@ -34,10 +35,13 @@ from orbit.agent.domain.verification import StepFailed, StepOutcome, Verificatio
 from orbit.protocol import (
     BUGS_REVIEWER,
     CODER,
+    INVALID,
     OTHER_KIND,
     PLANNER,
     ActivateSession,
     AddTask,
+    CommandAccepted,
+    CommandRefused,
     EditTask,
     RemoveTask,
     RunTasks,
@@ -54,7 +58,9 @@ from tests.agent_fakes import (
     ScriptedLauncher,
     board_of,
     checking,
+    events_until,
     lane_of,
+    of_type,
     plan,
     send,
     session_for,
@@ -266,10 +272,15 @@ async def test_a_coder_appealing_its_proofs_test_ends_waiting_and_tells_the_plan
 
 async def test_a_waiting_appeal_refuses_the_users_run() -> None:
     heard = Heard()
-    rig = await waiting_rig(heard=heard)
+    rig = await waiting_rig(completes(heard), heard=heard)
 
     await send(rig.session, RunTasks())
+    events = await events_until(rig.session, of_type(CommandRefused))
 
+    refused = events[-1]
+    assert isinstance(refused, CommandRefused)
+    assert (refused.message, refused.code) == (word_appeal_refusal("A1"), INVALID)
+    assert not any(isinstance(event, CommandAccepted) for event in events)
     assert len(heard.tasks) == 1
     assert rig.task().status == "pending"
     await rig.close()

@@ -9,13 +9,14 @@ import pytest
 from orbit.agent.application.appeals import AppealParts, Appeals
 from orbit.agent.application.ports import Reply, StoreFailed, TreeFailed
 from orbit.agent.application.tasks import Tasks
-from orbit.agent.domain.appeals import Appeal, AppealBook, word_not_spec_test
+from orbit.agent.domain.appeals import Appeal, AppealBook, word_answered_already, word_not_spec_test
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.proofs import Proof, StoredProof
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.execution import ignore_awaited
 from orbit.protocol import Event, TaskSpec
 from tests.agent_fakes import FakeStore, FakeTree
+from tests.loop_quiet import quiet_within
 from tests.waiting import eventually
 
 TEST = "spec/bug-regression/test_parse.py"
@@ -50,6 +51,7 @@ def make_book(
     tree: FakeTree | None,
     proofs: tuple[StoredProof, ...] = (),
     changed: Callable[[], Awaitable[None]] = ignore_awaited,
+    dismissing: Callable[[], Awaitable[None]] = ignore_awaited,
 ) -> Book:
     tasks = Tasks(TaskBoard(), ignore_awaited)
     tasks.board.add(TaskSpec(prompt="Fix the crash."))
@@ -63,6 +65,7 @@ def make_book(
     dismissed: list[tuple[str, str, str]] = []
 
     async def dismiss(batch: str, finding: str, reason: str) -> None:
+        await dismissing()
         dismissed.append((batch, finding, reason))
 
     parts = AppealParts(
@@ -181,6 +184,37 @@ async def test_a_removal_the_store_cant_record_leaves_the_appeal_open() -> None:
     )
     assert book.appeals.find_open("1") is not None
     assert book.posted == []
+
+
+async def test_two_answers_at_once_are_taken_one_at_a_time() -> None:
+    entered: list[None] = []
+    gate = asyncio.Event()
+
+    async def hold() -> None:
+        entered.append(None)
+        await gate.wait()
+
+    resumed: list[str] = []
+
+    async def resume(appeal_id: str) -> None:
+        resumed.append(appeal_id)
+
+    book = make_book(FakeTree(), (StoredProof(1, PROOF),), dismissing=hold)
+    book.appeals.resume = resume
+    await book.store.save_proof(PROOF)
+    await open_one(book)
+    removal = {"appeal": "A1", "verdict": "remove", "note": "Drop."}
+
+    answering = asyncio.gather(book.appeals.answer(removal), book.appeals.answer(removal))
+    await eventually(lambda: bool(entered))
+    assert await quiet_within(1)
+    gate.set()
+    replies = await asyncio.wait_for(answering, 5)
+
+    assert [reply.is_error for reply in replies] == [False, True]
+    assert replies[1].text == word_answered_already("A1")
+    assert len(book.posted) == 1
+    assert resumed == ["A1"]
 
 
 async def test_a_removal_retires_a_landed_proof_without_dismissing_its_finding() -> None:
