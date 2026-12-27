@@ -5,6 +5,7 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
 
+from orbit.agent.domain.changed_files import ChangedFiles
 from orbit.agent.domain.checks import CONFIG_PATH
 from orbit.agent.domain.habitat_settings import ConfigNotToml
 from orbit.agent.domain.proofs import (
@@ -202,15 +203,12 @@ def find_spec_changes(changed: Sequence[str], configured: str | None) -> tuple[s
 
 @dataclass(frozen=True)
 class SpecChange:
-    """The paths a piece of work ``changed``, with the config before and after it when it changed,
-    and, when it changed a path under a folder the spec folder may be, the paths tracked under
-    those folders at the tree the folder is guarded at, ``listed``, each such changed path's text
-    in the work, ``work``, ``None`` for one deleted, and at the base it's compared with, ``base``,
-    for those the base has."""
+    """The ``files`` a piece of work changed, and, when it changed a path under a folder the spec
+    folder may be, the paths tracked under those folders at the tree the folder is guarded at,
+    ``listed``, each such changed path's text in the work, ``work``, ``None`` for one deleted, and
+    at the base it's compared with, ``base``, for those the base has."""
 
-    changed: tuple[str, ...]
-    config_before: str | None = None
-    config_after: str | None = None
+    files: ChangedFiles
     listed: tuple[str, ...] = ()
     work: Mapping[str, str | None] = field(default_factory=dict)
     base: Mapping[str, str] = field(default_factory=dict)
@@ -227,7 +225,7 @@ def refuse_spec_change(
     not that folder is guarded, the ``[spec]`` setting; the ``agreed`` changes of the task's
     appeals are Orbit's."""
     copy = (proofs, session, agreed)
-    return _refuse_folder_change(change, configured, copy) or _refuse_setting_change(change)
+    return _refuse_folder_change(change, configured, copy) or _refuse_setting_change(change.files)
 
 
 def _refuse_folder_change(
@@ -244,10 +242,10 @@ def _refuse_folder_change(
     return find_spec_refusal(folder, change.work, base, allowed, base.keys())
 
 
-def _refuse_setting_change(change: SpecChange) -> str | None:
-    if CONFIG_PATH not in change.changed:
+def _refuse_setting_change(files: ChangedFiles) -> str | None:
+    if CONFIG_PATH not in files.changed:
         return None
-    return find_spec_setting_refusal(change.config_before, change.config_after)
+    return find_spec_setting_refusal(files.config_before, files.config_after)
 
 
 def _is_missing(path: str, text: str | None, at_base: Collection[str]) -> bool:

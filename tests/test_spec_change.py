@@ -6,6 +6,7 @@ import pytest
 from orbit.agent.application.carried_proofs import ProofsUnread
 from orbit.agent.application.ports import TreeFailed
 from orbit.agent.application.spec_change import SpecFolderAt, judge_spec_change, read_spec_folder
+from orbit.agent.domain.changed_files import ChangedFiles
 from orbit.agent.domain.proofs import Proof, StoredProof
 from orbit.agent.domain.spec_folder import (
     SpecChange,
@@ -50,14 +51,14 @@ class SessionReader:
 
 
 def spec_change(files: dict[str, str | None]) -> SpecChange:
-    return SpecChange(tuple(files), listed=(MARKER,), work=files, base={})
+    return SpecChange(ChangedFiles(tuple(files)), listed=(MARKER,), work=files, base={})
 
 
 async def test_a_change_without_spec_work_reads_no_session_proofs() -> None:
     reader = SessionReader(ProofsUnread("unread"))
 
     reason = await judge_spec_change(
-        SpecChange(("src/app.py",)), None, (stored({TEST_FILE: "a"}),), reader, {}
+        SpecChange(ChangedFiles(("src/app.py",))), None, (stored({TEST_FILE: "a"}),), reader, {}
     )
 
     assert (reason, reader.calls) == (None, 0)

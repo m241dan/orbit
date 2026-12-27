@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 
 import pytest
 
+from orbit.agent.domain.changed_files import ChangedFiles
 from orbit.agent.domain.checks import CONFIG_PATH
 from orbit.agent.domain.proofs import Proof, StoredProof, is_spec_path
 from orbit.agent.domain.spec_folder import (
@@ -397,7 +398,7 @@ def spec_change(
     base: dict[str, str],
     listed: tuple[str, ...] = ("spec/orbit.toml",),
 ) -> SpecChange:
-    return SpecChange(tuple(files), listed=listed, work=files, base=base)
+    return SpecChange(ChangedFiles(tuple(files)), listed=listed, work=files, base=base)
 
 
 def test_a_landing_adding_a_spec_file_is_refused() -> None:
@@ -445,13 +446,13 @@ def test_a_landing_into_a_foreign_spec_folder_passes() -> None:
 
 
 def test_a_landing_changing_the_spec_setting_is_refused_without_a_spec_folder() -> None:
-    change = SpecChange((CONFIG_PATH,), "", '[spec]\nfolder = "mine"\n')
+    change = SpecChange(ChangedFiles((CONFIG_PATH,), "", '[spec]\nfolder = "mine"\n'))
 
     assert refuse_spec_change(change, None, (), (), {}) == SPEC_SETTING_REFUSAL
 
 
 def test_a_landing_leaving_the_config_unchanged_is_not_judged_by_it() -> None:
-    change = SpecChange(("src/a.py",), "[spec]\n", "not toml = = =")
+    change = SpecChange(ChangedFiles(("src/a.py",), "[spec]\n", "not toml = = ="))
 
     assert refuse_spec_change(change, None, (), (), {}) is None
 
@@ -464,37 +465,39 @@ MOVED_SETTING = '[spec]\nfolder = "mine"\n'
     ("change", "proofs", "found"),
     [
         (
-            SpecChange((CONFIG_PATH, NEW_FILE), "", MOVED_SETTING, work={NEW_FILE: "x\n"}),
+            SpecChange(
+                ChangedFiles((CONFIG_PATH, NEW_FILE), "", MOVED_SETTING), work={NEW_FILE: "x\n"}
+            ),
             (),
             SPEC_SETTING_REFUSAL,
         ),
         (
-            SpecChange((CONFIG_PATH,), "", "not toml = = ="),
+            SpecChange(ChangedFiles((CONFIG_PATH,), "", "not toml = = =")),
             (),
             word_config_syntax_refusal(
                 "Expected '=' after a key in a key/value pair (at line 1, column 5)"
             ),
         ),
         (
-            SpecChange((TEST_FILE,), listed=(MARKER_PATH,), work={TEST_FILE: "b\n"}, base={}),
+            SpecChange(
+                ChangedFiles((TEST_FILE,)), listed=(MARKER_PATH,), work={TEST_FILE: "b\n"}, base={}
+            ),
             (),
             word_spec_refusal(TEST_FILE),
         ),
         (
-            SpecChange((TEST_FILE,), listed=(MARKER_PATH,), work={TEST_FILE: "a\n"}),
+            SpecChange(ChangedFiles((TEST_FILE,)), listed=(MARKER_PATH,), work={TEST_FILE: "a\n"}),
             (stored({TEST_FILE: "a"}),),
             None,
         ),
         (
-            SpecChange((TEST_FILE,), listed=(MARKER_PATH,), work={TEST_FILE: None}),
+            SpecChange(ChangedFiles((TEST_FILE,)), listed=(MARKER_PATH,), work={TEST_FILE: None}),
             (),
             word_spec_refusal(TEST_FILE),
         ),
         (
             SpecChange(
-                (CONFIG_PATH, TEST_FILE),
-                "",
-                MOVED_SETTING,
+                ChangedFiles((CONFIG_PATH, TEST_FILE), "", MOVED_SETTING),
                 listed=(MARKER_PATH,),
                 work={TEST_FILE: "b\n"},
             ),

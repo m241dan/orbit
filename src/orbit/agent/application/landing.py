@@ -1,6 +1,6 @@
 from collections.abc import Awaitable, Callable, Sequence
 from contextlib import AbstractAsyncContextManager, AsyncExitStack
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 from orbit.agent.application.ports import CoderTree, Merge, SetAside, StoreFailed, TreeFailed
@@ -36,7 +36,22 @@ MAX_REBASES = 3
 
 PublishMerge = Callable[[TaskMerged], Awaitable[None]]
 
-RefuseChanges = Callable[[LandingChange], Awaitable[str | None]]
+
+@dataclass(frozen=True)
+class LandingRead:
+    """The ``spec`` change a landing made, which holds the files it changed, with the Dockerfiles
+    found at its ``start`` and ``head``."""
+
+    spec: SpecChange
+    start: DetectionView = field(default_factory=DetectionView)
+    head: DetectionView = field(default_factory=DetectionView)
+
+    @property
+    def habitat(self) -> LandingChange:
+        return LandingChange(self.spec.files, self.start, self.head)
+
+
+RefuseChanges = Callable[[LandingRead], Awaitable[str | None]]
 """Why a landing that made the change given, to the habitat's inputs and to the spec folder and
 its setting, is refused; none if it may merge."""
 
@@ -216,20 +231,21 @@ class Lander:
 
     async def _read_change(
         self, spec: SpecChange, trees: tuple[str, str], refusals: LandingRefusals
-    ) -> LandingChange:
+    ) -> LandingRead:
         if refusals.habitat == "unguarded":
-            return LandingChange(spec)
+            return LandingRead(spec)
         start, head = trees
         before, after = await self._read_configs(spec, head)
         configured = (read_configured_dockerfile(before), read_configured_dockerfile(after))
-        paths = list_dockerfile_candidates(configured) | frozenset(spec.changed)
+        paths = list_dockerfile_candidates(configured) | frozenset(spec.files.changed)
         at_start = DetectionView(await self._tree.find_tracked(start, paths), configured[0])
         at_head = DetectionView(await self._tree.find_tracked(head, paths), configured[1])
-        return LandingChange(spec, at_start, at_head)
+        return LandingRead(spec, at_start, at_head)
 
     async def _read_configs(self, spec: SpecChange, head: str) -> tuple[str | None, str | None]:
-        if CONFIG_PATH in spec.changed:
-            return spec.config_before, spec.config_after
+        files = spec.files
+        if CONFIG_PATH in files.changed:
+            return files.config_before, files.config_after
         after = (await self._tree.read_blobs(head, [CONFIG_PATH])).get(CONFIG_PATH)
         return after, after
 

@@ -44,6 +44,8 @@ get it, with where new ports, adapters, messages and tests go.
   `habitat_progress`, `exchange_progress`, `status_progress`, `status_report`, `drive_progress`) do no I/O; each new headless rules module joins that contract's list and the Domain row above.
 - The backend is layered external > application > domain, and uses no UI library (textual,
   rich, typer). The domain does no I/O.
+- `orbit.agent.domain.habitats` doesn't import `orbit.agent.domain.spec_folder`: the habitat's
+  landing rule reads what a landing changed, `ChangedFiles`, never the spec folder's state.
 - `orbit.cli` imports `orbit.agent` only through `orbit.agent.api`, never `orbit.agent.domain`,
   `orbit.agent.application` or `orbit.agent.external` directly; tests import names from their
   defining modules. `orbit/agent/__init__.py` imports nothing, so a module of one layer loads

@@ -15,6 +15,7 @@ from orbit.agent.application.habitat_waits import HabitatWaits
 from orbit.agent.application.landing import (
     Lander,
     Landing,
+    LandingRead,
     LandingRefusals,
     RecheckHold,
     RecheckUnmade,
@@ -75,7 +76,6 @@ from orbit.agent.domain.endings import (
     gave_up,
 )
 from orbit.agent.domain.habitat_waits import HabitatWait
-from orbit.agent.domain.habitats import LandingChange
 from orbit.agent.domain.merge_holds import Beneath, choose_rechecked, holding_sets
 from orbit.agent.domain.pair_integration import (
     LANDING_CONFLICT,
@@ -764,10 +764,8 @@ class WorkLane:
             "unguarded" if self._habitats is None else "guarded",
         )
 
-    async def _refuse_landing(
-        self, states: Sequence[TaskState], change: LandingChange
-    ) -> str | None:
-        habitat = None if self._habitats is None else self._habitats.refuse_changes(change)
+    async def _refuse_landing(self, states: Sequence[TaskState], change: LandingRead) -> str | None:
+        habitat = None if self._habitats is None else self._habitats.refuse_changes(change.habitat)
         if habitat is not None:
             return habitat
         spec = change.spec

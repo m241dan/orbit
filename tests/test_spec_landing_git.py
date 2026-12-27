@@ -5,12 +5,12 @@ import pytest
 from orbit.agent.application.landing import (
     HabitatGuard,
     Lander,
+    LandingRead,
     LandingRefusals,
     Refusal,
     RefuseChanges,
 )
 from orbit.agent.domain.checks import CONFIG_PATH
-from orbit.agent.domain.habitats import LandingChange
 from orbit.agent.domain.proofs import SPEC_MARKER
 from orbit.agent.domain.spec_folder import (
     SPEC_SETTING_REFUSAL,
@@ -29,7 +29,7 @@ from tests.keeper_fakes import Published
 pytestmark = pytest.mark.usefixtures("git_identity")
 
 
-async def refuse_spec_changes(change: LandingChange) -> str | None:
+async def refuse_spec_changes(change: LandingRead) -> str | None:
     return refuse_spec_change(change.spec, None, (), (), {})
 
 
@@ -124,7 +124,7 @@ async def test_a_landing_changing_the_config_reaches_the_refusal_with_both_texts
     (path / CONFIG_PATH).write_text('[spec]\nfolder = "mine"\n')
     seen: list[SpecChange] = []
 
-    async def refuse_seen(change: LandingChange) -> str | None:
+    async def refuse_seen(change: LandingRead) -> str | None:
         seen.append(change.spec)
         return await refuse_spec_changes(change)
 
@@ -133,6 +133,6 @@ async def test_a_landing_changing_the_config_reaches_the_refusal_with_both_texts
     )
 
     assert landed.failure == Refusal(SPEC_SETTING_REFUSAL)
-    assert {(c.config_before, c.config_after) for c in seen} == {
+    assert {(c.files.config_before, c.files.config_after) for c in seen} == {
         (SPEC_CONFIG.strip(), '[spec]\nfolder = "mine"')
     }

@@ -9,6 +9,7 @@ covers:
   - src/orbit/agent/domain/fails_before.py
   - src/orbit/agent/application/carried_proofs.py
   - src/orbit/agent/domain/spec_folder.py
+  - src/orbit/agent/domain/changed_files.py
   - src/orbit/agent/application/spec_change.py
   - src/orbit/agent/application/spec_steps.py
   - src/orbit/agent/external/sqlite_proofs.py
@@ -462,8 +463,10 @@ a folder the spec folder may be (`find_spec_changes`: `spec` and `orbit-spec`, o
 one) does the landing list those folders at the work's start and read each such path's text at
 the start and at the head into the `SpecChange`'s `listed`, `base` and `work` (`None` for a
 deleted one), which `read_spec_change` builds over the coder tree as the claim's does over the
-work's, and hands to the refusal inside the habitat's `LandingChange`, which holds it beside the
-Dockerfiles found at the start and head, so the paths changed and the config texts have one owner;
+work's, and hands to the refusal inside a `LandingRead`, which holds it beside the Dockerfiles
+found at the start and head. The paths changed and the config texts have one owner, the
+`SpecChange`'s `ChangedFiles` (in `orbit.agent.domain.changed_files`), which the habitat's rule is
+handed on its own, in its `LandingChange`;
 a landing touching none reads no spec files. Those texts are read with
 the coder tree's `read_blobs`, which, as the claim's `read_tracked_under` does, reads only what git
 holds as a file, by its blob, so a changed path that isn't one, such as a submodule, counts as

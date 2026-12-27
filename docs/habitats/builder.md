@@ -49,8 +49,11 @@ base) refuses nothing, and work beneath that made the change is the work set asi
 landing on it. A Dockerfile detection wouldn't pick, such as a root one while another is
 configured, lands. `Lander` reads the head's config for every landing, and the start's config
 too when the landing changed it, and the rule compares their tables; a landing that changed the
-config reads it once at each commit, into the `SpecChange` the spec refusal judges too, which
-`LandingChange` holds beside the Dockerfiles it finds. It never lists the whole
+config reads it once at each commit, into the `ChangedFiles` (in
+`orbit.agent.domain.changed_files`: the paths changed and the config before and after) of the
+`SpecChange` the spec refusal judges too. The landing's `LandingRead` holds that `SpecChange`
+beside the Dockerfiles it finds, and hands the rule, `refuse_habitat_change`, a `LandingChange`
+of only the `ChangedFiles` and the Dockerfiles, so the rule never reads the spec folder's state. It never lists the whole
 tree: at the start and the head it asks git (`CoderTree.find_tracked`, one
 `git ls-tree --full-tree -z <commit> -- <paths>` per batch of 500 paths, with every path taken
 literally) which of a few

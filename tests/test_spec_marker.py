@@ -5,6 +5,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from orbit.agent.domain.changed_files import ChangedFiles
 from orbit.agent.domain.proofs import Proof, ProofKind, ProofRecordState, StoredProof
 from orbit.agent.domain.spec_folder import (
     NO_MARKER_STATE,
@@ -361,7 +362,7 @@ def test_a_landing_writing_the_marker_from_a_session_proofs_command_is_allowed()
 
 def marker_change(text: str) -> SpecChange:
     files: dict[str, str | None] = {TEST_FILE: "proof 1\n", MARKER: text}
-    return SpecChange(tuple(files), work=files)
+    return SpecChange(ChangedFiles(tuple(files)), work=files)
 
 
 def test_a_landing_writing_orbits_marker_beside_its_proof_is_allowed() -> None:
@@ -380,7 +381,9 @@ def test_a_landing_adding_a_table_to_the_bases_marker_is_allowed() -> None:
         "spec", TESTS_ONLY, (stored(kind="rule", folder_command=RUFF),), (), {}
     )
     files: dict[str, str | None] = {RULE_FILE: "proof 1\n", MARKER: marker[MARKER]}
-    change = SpecChange(tuple(files), listed=(MARKER,), work=files, base={MARKER: TESTS_ONLY})
+    change = SpecChange(
+        ChangedFiles(tuple(files)), listed=(MARKER,), work=files, base={MARKER: TESTS_ONLY}
+    )
     assert (
         refuse_spec_change(change, None, (stored(kind="rule", folder_command=RUFF),), (), {})
         is None

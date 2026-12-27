@@ -3,6 +3,7 @@ from dataclasses import dataclass
 
 from orbit.agent.application.carried_proofs import ProofsUnread
 from orbit.agent.application.ports import CoderTree, TreeFiles
+from orbit.agent.domain.changed_files import ChangedFiles
 from orbit.agent.domain.checks import CONFIG_PATH
 from orbit.agent.domain.proofs import StoredProof, find_spec_folder, list_spec_candidates
 from orbit.agent.domain.spec_folder import (
@@ -80,12 +81,13 @@ async def read_spec_change(
     base, work = compared
     under = find_spec_changes(changed, configured)
     configs = await _read_configs(tree, compared) if CONFIG_PATH in changed else (None, None)
+    files = ChangedFiles(tuple(changed), *configs)
     if not under:
-        return SpecChange(tuple(changed), *configs)
+        return SpecChange(files)
     folder = await read_spec_folder(tree, configured, listed_at)
     texts = await _read_work(tree, work, under)
     at_base = await tree.read_blobs(base, under)
-    return SpecChange(tuple(changed), *configs, folder.listed, texts, at_base)
+    return SpecChange(files, folder.listed, texts, at_base)
 
 
 ReadSession = Callable[[], Awaitable[Sequence[StoredProof] | ProofsUnread]]

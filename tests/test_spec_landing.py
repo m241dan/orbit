@@ -7,7 +7,13 @@ import pytest
 
 from orbit.agent.application.appeals import Appeals
 from orbit.agent.application.desk import AgentDesk
-from orbit.agent.application.landing import HabitatGuard, Lander, LandingRefusals, Refusal
+from orbit.agent.application.landing import (
+    HabitatGuard,
+    Lander,
+    LandingRead,
+    LandingRefusals,
+    Refusal,
+)
 from orbit.agent.application.merge_holds import HoldParts, MergeHolds
 from orbit.agent.application.ports import Merge, ReadFailed, TreeFailed
 from orbit.agent.application.run_mounts import HandedFiles, RunMounts
@@ -16,6 +22,7 @@ from orbit.agent.application.verifier import NO_CLAIM, Claim, Failure, Verifier
 from orbit.agent.application.work_lane import WorkLane
 from orbit.agent.domain.appeals import NO_APPEALS_BOOK, Appeal, AppealBook
 from orbit.agent.domain.board import TaskBoard
+from orbit.agent.domain.changed_files import ChangedFiles
 from orbit.agent.domain.checks import CONFIG_PATH
 from orbit.agent.domain.habitat_waits import MissingTool
 from orbit.agent.domain.habitats import (
@@ -23,7 +30,6 @@ from orbit.agent.domain.habitats import (
     HABITAT_DOCKERFILE_REFUSAL,
     DetectionView,
     HabitatOrigin,
-    LandingChange,
     refuse_habitat_change,
     start_habitat,
 )
@@ -343,10 +349,10 @@ async def test_a_landing_changing_other_config_keeps_landing() -> None:
 
 async def land_seeing(
     tree: FakeTree, changed: list[str], habitat: HabitatGuard = "unguarded"
-) -> list[LandingChange]:
-    seen: list[LandingChange] = []
+) -> list[LandingRead]:
+    seen: list[LandingRead] = []
 
-    async def refuse_none(change: LandingChange) -> str | None:
+    async def refuse_none(change: LandingRead) -> str | None:
         seen.append(change)
         return None
 
@@ -364,7 +370,7 @@ async def test_a_landing_changing_no_spec_path_reads_no_spec_files() -> None:
 
     seen = await land_seeing(tree, ["src/a.py"])
 
-    assert seen == [LandingChange(SpecChange(("src/a.py",)))]
+    assert seen == [LandingRead(SpecChange(ChangedFiles(("src/a.py",))))]
     assert (tree.asked_under, tree.asked_found, tree.asked_read) == ([], [], [])
 
 
@@ -400,9 +406,9 @@ async def test_a_guarded_landing_changing_a_spec_path_reads_its_files_and_docker
     assert change.head == DetectionView(frozenset({"Containerfile", SPEC_TEST}))
 
 
-async def refuse_habitat_then_spec(change: LandingChange) -> str | None:
+async def refuse_habitat_then_spec(change: LandingRead) -> str | None:
     record = start_habitat("w1", ROOTED, ())
-    habitat = refuse_habitat_change(change, record)
+    habitat = refuse_habitat_change(change.habitat, record)
     return habitat or refuse_spec_change(change.spec, None, (), (), {})
 
 

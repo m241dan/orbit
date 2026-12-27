@@ -165,6 +165,13 @@ type = "forbidden"
 source_modules = ["orbit.protocol"]
 forbidden_modules = ["orbit.agent", "orbit.headless", "orbit.cli", "textual", "rich"]
 
+# The habitat's landing rule reads what a landing changed, never the spec folder's state.
+[[tool.importlinter.contracts]]
+name = "The habitat rules don't import the spec folder's"
+type = "forbidden"
+source_modules = ["orbit.agent.domain.habitats"]
+forbidden_modules = ["orbit.agent.domain.spec_folder"]
+
 [[tool.importlinter.contracts]]
 name = "Backend has no UI dependencies"
 type = "forbidden"
