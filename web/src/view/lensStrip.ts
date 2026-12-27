@@ -45,6 +45,8 @@ const UNPROVEN = "unproven";
 
 const UNDECIDED = "undecided";
 const DISMISSED = "dismissed";
+const VERIFIED = "verified";
+const NON_BLOCKING_OUTCOMES: ReadonlySet<string> = new Set([UNDECIDED, DISMISSED, VERIFIED]);
 
 const STATUS_LOOKS: Readonly<Record<NonNullable<TaskState["status"]>, LensLook | "done">> = {
   draft: "wait",
@@ -85,7 +87,7 @@ function listOnce(items: readonly string[]): string[] {
 
 function isBlocking(finding: FindingState): boolean {
   const outcome = finding.outcome ?? UNDECIDED;
-  return finding.blocking === true && outcome !== UNDECIDED && outcome !== DISMISSED;
+  return finding.blocking === true && !NON_BLOCKING_OUTCOMES.has(outcome);
 }
 
 function lookFindings(findings: readonly FindingState[]): LensLook {

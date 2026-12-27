@@ -132,6 +132,20 @@ test.each<[string, string, TaskStatus, readonly FindingState[], LensLook]>([
     "ok",
   ],
   [
+    "a verified blocking finding is a finding",
+    "bugs-reviewer",
+    "completed",
+    [makeFinding("F1", true, "verified", "14")],
+    "find",
+  ],
+  [
+    "a reopened blocking finding blocks",
+    "bugs-reviewer",
+    "completed",
+    [makeFinding("F1", true, "reopened", "14")],
+    "block",
+  ],
+  [
     "a merged finding is a finding",
     "tests-reviewer",
     "completed",

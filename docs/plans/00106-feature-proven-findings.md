@@ -1,7 +1,7 @@
 ---
 type: plan
 title: Proven findings requirements
-status: in-progress
+status: done
 date: 2026-12-26
 ---
 

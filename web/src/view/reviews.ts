@@ -271,14 +271,17 @@ export interface GroupFinding {
   readonly proof: string;
 }
 
+function wordWithReason(outcome: string, finding: FindingState): string {
+  return finding.reason ? `${outcome}: ${finding.reason}` : outcome;
+}
+
 const OUTCOME_WORDS: ReadonlyMap<string, (finding: FindingState) => string> = new Map([
   ["filed", (finding: FindingState) => `filed as #${finding.task}`],
   ["merged", (finding: FindingState) => `merged into #${finding.task}`],
-  [
-    "dismissed",
-    (finding: FindingState) => (finding.reason ? `dismissed: ${finding.reason}` : "dismissed"),
-  ],
+  ["dismissed", (finding: FindingState) => wordWithReason("dismissed", finding)],
   ["given_up", () => "given up"],
+  ["verified", (finding: FindingState) => wordWithReason("verified", finding)],
+  ["reopened", (finding: FindingState) => wordWithReason("reopened", finding)],
 ]);
 
 function wordOutcome(finding: FindingState): string {

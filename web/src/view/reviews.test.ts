@@ -405,6 +405,18 @@ test.each<[string, Partial<FindingState>, string]>([
   ["unanswered", { outcome: "unanswered" }, "unanswered"],
   ["fixed", { outcome: "fixed" }, "fixed"],
   ["given up", { outcome: "given_up" }, "given up"],
+  [
+    "verified with a reason",
+    { outcome: "verified", reason: "root cause fixed" },
+    "verified: root cause fixed",
+  ],
+  ["verified without a reason", { outcome: "verified" }, "verified"],
+  [
+    "reopened with a reason",
+    { outcome: "reopened", reason: "still fails on empty input" },
+    "reopened: still fails on empty input",
+  ],
+  ["reopened without a reason", { outcome: "reopened" }, "reopened"],
   ["an outcome unknown to it", { outcome: "proven" }, "proven"],
 ])("listGroupFindings words a finding %s", (_name, fields, outcome) => {
   const [group] = groupTasks(

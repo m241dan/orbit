@@ -106,7 +106,9 @@ line of its lens in words, its outcome and its proof state when it has one, `sec
 and `not proved` (not applicable), nothing for a finding with none, and a state orbit adds later as
 itself. The outcomes read
 `filed as #14`, `merged into #15`, `dismissed: <reason>` (`dismissed` with none), `undecided`
-(also when a finding names none), `unanswered`, `fixed` and `given up`, and an outcome orbit adds
+(also when a finding names none), `unanswered`, `fixed`, `given up`, `verified: <reason>`
+(`verified` with none) when the raising lens accepted its fix, and `reopened: <reason>` (`reopened`
+with none) when it didn't, and an outcome orbit adds
 later as itself. The findings are no list items, so the group's rows stay its only ones. Then
 come its rows, drawn as on Work, under a disclosure button counting them, `6 review tasks`
 (`1 review task` for one; `wordGroupDisclosure`), so a group leads with its strip and findings, as
@@ -216,8 +218,8 @@ drawn by `LensStrip` in `web/src/ui/LensStrip.tsx`):
   skipped for a commit that changed no code, has no square. A square waits (`.lens.wait`, a
   dashed outline) while its task is pending, runs (`.lens.run`) while it runs or verifies, and
   once completed blocks (`.lens.block`, red) if it reported a blocking finding whose outcome is
-  neither `undecided` nor `dismissed`, shows a finding (`.lens.find`, amber) if it reported any
-  finding not dismissed, an undecided blocking one included, and is clean (`.lens.ok`) with none
+  neither `undecided`, `dismissed` nor `verified` (a `reopened` one still blocks), shows a finding (`.lens.find`, amber) if it reported any
+  finding not dismissed, an undecided or verified blocking one included, and is clean (`.lens.ok`) with none
   or only dismissed ones; a lens task that errored, gave up, was cancelled or went unverified has
   failed (`.lens.fail`, outlined in the error colour).
 - Then, when prover tasks (origin `prove`, `PROVE_ORIGIN`) reviewed it, an arrow and a P square

@@ -2,6 +2,9 @@
 
 ## 2026-12-27
 
+- Plan [Proven findings](plans/00106-feature-proven-findings.md) is done: provers prove provable lenses' findings before the merge pass, only proven findings block, fixes carry their proofs into a read-only spec folder with appeals, and the raising lens gives each fix a verdict.
+- The web app's Reviews tab words a finding's `verified` and `reopened` outcomes, with their reasons, and the lens strip counts a verified blocking finding as settled and a reopened one as still blocking
+  ([Task list](web/task-list.md)).
 - A batch review's tests lens is told, through the new `task_landed` variable `{test_changes}`,
   which shared fixtures or test configuration the batch changed, and asked to check no test was
   weakened to pass; every other lens and every commit review gets it empty
