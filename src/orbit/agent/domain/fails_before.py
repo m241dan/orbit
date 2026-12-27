@@ -1,18 +1,17 @@
 import shlex
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
-from typing import ClassVar, assert_never
+from typing import ClassVar
 
 from orbit.agent.domain.checks import TestPathEntry
 from orbit.agent.domain.path_globs import matches_path
 from orbit.agent.domain.proofs import ProofKind, is_spec_path
 from orbit.agent.domain.proving import (
-    ImagesRefused,
     ProofRefused,
     ProofVerdict,
     RunsUnstarted,
-    SetupFailed,
     check_test_runs,
+    word_runs_unstarted,
 )
 from orbit.agent.domain.verification import StepOutcome, StepPassed, VerificationStep, trim_output
 
@@ -149,15 +148,5 @@ def word_fails_before_unrun(unstarted: RunsUnstarted) -> str:
     ``unstarted``, which says nothing of the fix."""
     return (
         "Couldn't check that the fix's new tests fail before it, as they couldn't run:"
-        f" {_word_unstarted(unstarted)}"
+        f" {word_runs_unstarted(unstarted)}"
     )
-
-
-def _word_unstarted(unstarted: RunsUnstarted) -> str:
-    match unstarted:
-        case ImagesRefused(message=message):
-            return message
-        case SetupFailed(output=output):
-            return f"The project's setup failed:\n\n{trim_output(output)}"
-        case unexpected:
-            assert_never(unexpected)

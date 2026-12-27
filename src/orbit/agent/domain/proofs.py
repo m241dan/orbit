@@ -230,15 +230,15 @@ def hide_variant_outcome(outcome: StepOutcome, finding: str) -> StepOutcome:
     """``outcome``, of the run of ``finding``'s hidden variant, with nothing of the variant's
     output: a pass passes, a run that failed says only that the variant fails, a kill is a kill,
     and a run that couldn't start keeps the runtime's reason, which names no file of it."""
-    match outcome:
-        case StepPassed():
+    if isinstance(outcome, StepKilled):
+        return StepKilled("")
+    match classify_proof_step(outcome):
+        case "passed":
             return StepPassed("")
-        case StepKilled():
-            return StepKilled("")
-        case StepFailed(exit_status=None):
+        case "unstarted":
             return outcome
-        case StepFailed(exit_status=status):
-            return StepFailed(word_hidden_failure(finding), status)
+        case "failed":
+            return StepFailed(word_hidden_failure(finding), find_failed_status(outcome))
         case unexpected:
             assert_never(unexpected)
 
@@ -278,6 +278,14 @@ def classify_proof_step(outcome: StepOutcome) -> ProofStepResult:
             return "failed"
         case unexpected:
             assert_never(unexpected)
+
+
+def find_failed_status(outcome: StepOutcome) -> int | None:
+    """The exit status ``outcome`` failed with, if it started and failed rather than passing,
+    being killed or never starting."""
+    if isinstance(outcome, StepFailed) and classify_proof_step(outcome) == "failed":
+        return outcome.exit_status
+    return None
 
 
 def classify_prerun(runs: Sequence[tuple[VerificationStep, StepOutcome]]) -> ProofPrerun:

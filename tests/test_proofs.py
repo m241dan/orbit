@@ -27,6 +27,7 @@ from orbit.agent.domain.proofs import (
     classify_proof_step,
     find_carrying_tasks,
     find_earliest_commit,
+    find_failed_status,
     find_hidden_variant,
     find_spec_folder,
     hide_variant_outcome,
@@ -231,6 +232,23 @@ def test_a_proof_step_is_unstarted_only_when_it_failed_with_no_exit_status(
     assert classify_proof_step(outcome) == result
 
 
+@pytest.mark.parametrize(
+    ("outcome", "status"),
+    [
+        (StepPassed("ok"), None),
+        (StepFailed("1 failed", 1), 1),
+        (StepFailed("error", 2), 2),
+        (StepKilled("killed"), None),
+        (StepFailed("habitat isn't ready"), None),
+    ],
+    ids=["passed", "failed with 1", "failed with 2", "killed", "unstarted"],
+)
+def test_only_a_step_that_started_and_failed_hands_out_its_exit_status(
+    outcome: StepOutcome, status: int | None
+) -> None:
+    assert find_failed_status(outcome) == status
+
+
 CARRIED = (StoredProof(1, TEST_PROOF),)
 
 
@@ -328,6 +346,7 @@ FAILS = "A hidden variant of F1's proof fails: your fix may only handle the proo
     [
         (StepPassed(f"1 passed in {VARIANT_PATH}"), StepPassed("")),
         (StepFailed(f"FAILED {VARIANT_PATH}::test_edge", 1), StepFailed(FAILS, 1)),
+        (StepFailed(f"ERROR {VARIANT_PATH}", 2), StepFailed(FAILS, 2)),
         (StepKilled(f"killed in {VARIANT_PATH}"), StepKilled("")),
         (
             StepFailed("pytest isn't installed", None, "pytest"),

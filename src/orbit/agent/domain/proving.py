@@ -7,6 +7,8 @@ from typing import Any, Final, Literal, assert_never
 from orbit.agent.domain.proofs import (
     ProofKind,
     build_kind_folder,
+    classify_proof_step,
+    find_failed_status,
     find_kind_subfolder,
     is_spec_path,
 )
@@ -37,7 +39,6 @@ from orbit.agent.domain.tool_arguments import (
     read_text,
 )
 from orbit.agent.domain.verification import (
-    StepFailed,
     StepKilled,
     StepOutcome,
     StepPassed,
@@ -736,15 +737,19 @@ def _refuse_tests(outcomes: Sequence[StepOutcome], runs: _TestRuns) -> str | Non
 
 
 def _refuse_test_run(outcome: StepOutcome, number: int, runs: _TestRuns) -> str | None:
-    match outcome:
-        case StepPassed():
-            return _word_passed(number, runs)
-        case StepKilled():
-            return "The test was killed."
-        case StepFailed(exit_status=int() as status, output=output):
-            return _find_nothing_ran(output) or _check_status(status, runs.runner)
-        case _:
-            return f"The test couldn't start:\n\n{trim_output(outcome.output)}"
+    status = find_failed_status(outcome)
+    if status is not None:
+        return _find_nothing_ran(outcome.output) or _check_status(status, runs.runner)
+    if classify_proof_step(outcome) == "passed":
+        return _word_passed(number, runs)
+    return word_test_unrun(outcome)
+
+
+def word_test_unrun(outcome: StepOutcome) -> str:
+    """Why a test run that was killed or couldn't start, ``outcome``, shows nothing."""
+    if isinstance(outcome, StepKilled):
+        return "The test was killed."
+    return f"The test couldn't start:\n\n{trim_output(outcome.output)}"
 
 
 def _word_passed(number: int, runs: _TestRuns) -> str:
@@ -769,15 +774,12 @@ def check_test_ran(command: Sequence[str], outcome: StepOutcome) -> ProofVerdict
     """Confirmed when ``outcome``, a test's run on a coder's work, passed or failed on an
     assertion, as :func:`check_test_runs` judges a failure; refused when no test body ran, its
     status isn't its runner's for failing tests, or it was killed or couldn't start."""
-    match outcome:
-        case StepPassed(output=output):
-            return ProofConfirmed(output)
-        case StepFailed(exit_status=int() as status, output=output):
-            return _judge_failed_run(command, status, output)
-        case StepKilled():
-            return ProofRefused("The test was killed.")
-        case _:
-            return ProofRefused(f"The test couldn't start:\n\n{trim_output(outcome.output)}")
+    status = find_failed_status(outcome)
+    if status is not None:
+        return _judge_failed_run(command, status, outcome.output)
+    if classify_proof_step(outcome) == "passed":
+        return ProofConfirmed(outcome.output)
+    return ProofRefused(word_test_unrun(outcome))
 
 
 def _judge_failed_run(command: Sequence[str], status: int, output: str) -> ProofVerdict:
@@ -807,15 +809,13 @@ def check_rule_runs(
 
 
 def _refuse_project_run(place: str, root: str, outcome: StepOutcome) -> str | None:
-    match outcome:
-        case StepPassed():
-            return f"The rule passed over the project, so it doesn't flag {place}."
-        case StepFailed(exit_status=int(), output=output) if is_path_named(place, output, root):
-            return None
-        case StepFailed(exit_status=int()):
-            return f"The rule failed over the project without naming {place}."
-        case _:
-            return _word_unrun("over the project", outcome)
+    if classify_proof_step(outcome) == "passed":
+        return f"The rule passed over the project, so it doesn't flag {place}."
+    if find_failed_status(outcome) is None:
+        return _word_unrun("over the project", outcome)
+    if is_path_named(place, outcome.output, root):
+        return None
+    return f"The rule failed over the project without naming {place}."
 
 
 FOLDER_RUN: Final = "Proof run of the folder command"
@@ -859,23 +859,19 @@ def is_path_named(path: str, output: str, root: str) -> bool:
 
 
 def _refuse_flag_run(outcome: StepOutcome) -> str | None:
-    match outcome:
-        case StepFailed(exit_status=int()):
-            return None
-        case StepPassed():
-            return "The rule passed its flag example, which it must flag."
-        case _:
-            return _word_unrun("on its flag example", outcome)
+    if find_failed_status(outcome) is not None:
+        return None
+    if classify_proof_step(outcome) == "passed":
+        return "The rule passed its flag example, which it must flag."
+    return _word_unrun("on its flag example", outcome)
 
 
 def _refuse_accept_run(outcome: StepOutcome) -> str | None:
-    match outcome:
-        case StepPassed():
-            return None
-        case StepFailed(exit_status=int()):
-            return "The rule flagged its accept example, which it must pass."
-        case _:
-            return _word_unrun("on its accept example", outcome)
+    if classify_proof_step(outcome) == "passed":
+        return None
+    if find_failed_status(outcome) is not None:
+        return "The rule flagged its accept example, which it must pass."
+    return _word_unrun("on its accept example", outcome)
 
 
 def _word_unrun(where: str, outcome: StepOutcome) -> str:
@@ -884,18 +880,32 @@ def _word_unrun(where: str, outcome: StepOutcome) -> str:
     return f"The rule couldn't run {where}:\n\n{trim_output(outcome.output)}"
 
 
+PROOF_UNRUN: Final = ", so your proof couldn't run"
+
+
 def word_setup_failure(output: str) -> str:
-    return f"The project's setup failed, so your proof couldn't run:\n\n{trim_output(output)}"
+    return _word_setup_failed(output, PROOF_UNRUN)
 
 
-def word_proof_unstarted(unstarted: RunsUnstarted) -> str:
+def _word_setup_failed(output: str, consequence: str) -> str:
+    return f"The project's setup failed{consequence}:\n\n{trim_output(output)}"
+
+
+def word_runs_unstarted(unstarted: RunsUnstarted, consequence: str = "") -> str:
+    """Why runs couldn't start, for ``unstarted``: the image refusal as it is, or that the
+    project's setup failed, followed by ``consequence``, such as :data:`PROOF_UNRUN`, and its
+    output."""
     match unstarted:
         case ImagesRefused(message=message):
             return message
         case SetupFailed(output=output):
-            return word_setup_failure(output)
+            return _word_setup_failed(output, consequence)
         case unexpected:
             assert_never(unexpected)
+
+
+def word_proof_unstarted(unstarted: RunsUnstarted) -> str:
+    return word_runs_unstarted(unstarted, PROOF_UNRUN)
 
 
 def word_hidden_refusal(reason: str) -> str:

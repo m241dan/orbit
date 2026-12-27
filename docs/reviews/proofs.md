@@ -570,7 +570,9 @@ others end (`ProofRuns.run_landed`); the checkout is dropped however the runs en
 always did. Domain's `judge_landed_run` (in `orbit.agent.domain.finding_verdicts`) reads the run,
 by the rule `classify_prerun` reads the proofs run before a fix with: `classify_proof_step`, in
 `orbit.agent.domain.proofs`, says whether one proof's step passed, failed (a kill included) or
-never started:
+never started, and `find_failed_status`, beside it, hands out the status of a run that started
+and failed; every judge of a proof's run (the prover's checks, an appeal repair's run, a hidden
+variant's outcome) decides through these two:
 
 - A proof that passes is shown to its lens as `Run at <commit> after the batch landed: passed.`
 - A proof that fails, or is killed, reopens its finding as an `unresolved` verdict does

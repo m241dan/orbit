@@ -41,7 +41,9 @@ from orbit.agent.domain.proving import (
     word_proof_confirmed,
     word_proof_note,
     word_proof_unstarted,
+    word_runs_unstarted,
     word_setup_failure,
+    word_test_unrun,
 )
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.reviews import CommitReview, Finding, ReviewGroup, ReviewJob
@@ -473,6 +475,41 @@ def test_a_test_that_couldnt_start_is_refused_with_its_output() -> None:
     assert refusal((unstarted,) * 3) == "The test couldn't start:\n\nNo such file: pytest"
 
 
+@pytest.mark.parametrize(
+    ("outcome", "reason"),
+    [
+        (StepPassed("1 passed"), "The test passed at 1a2b3c4, so it doesn't show the bug."),
+        (ASSERTED, None),
+        (
+            StepFailed("Interrupted: 1 error", 2),
+            "The test exited with status 2, not pytest's status for failing tests.",
+        ),
+        (StepKilled("Killed"), "The test was killed."),
+        (StepFailed("no image"), "The test couldn't start:\n\nno image"),
+    ],
+    ids=["passed", "asserted", "odd-status", "killed", "unstarted"],
+)
+def test_one_run_of_a_test_is_judged_by_how_it_ended(
+    outcome: StepOutcome, reason: str | None
+) -> None:
+    verdict = check_test_runs(PYTEST, (outcome,), COMMIT)
+    assert (verdict.reason if isinstance(verdict, ProofRefused) else None) == reason
+
+
+@pytest.mark.parametrize(
+    ("outcome", "reason"),
+    [
+        (StepKilled("Killed"), "The test was killed."),
+        (StepFailed("  no image\n"), "The test couldn't start:\n\nno image"),
+    ],
+    ids=["killed", "unstarted"],
+)
+def test_a_test_run_that_shows_nothing_says_whether_it_was_killed_or_couldnt_start(
+    outcome: StepOutcome, reason: str
+) -> None:
+    assert word_test_unrun(outcome) == reason
+
+
 ROOT = "/work/proof-T1"
 FLAGGED = StepFailed("src/a.py:3:1: B006 Do not use mutable defaults\nFound 1 error.", 1)
 FLAG = StepFailed("spec/lint/flag.py:1:1: B006", 1)
@@ -566,6 +603,14 @@ def test_a_rule_naming_the_place_under_another_root_or_path_is_refused(output: s
             "The rule was killed on its flag example.",
         ),
         (
+            (FLAGGED, StepFailed("No such file: ruff"), ACCEPT),
+            "The rule couldn't run on its flag example:\n\nNo such file: ruff",
+        ),
+        (
+            (FLAGGED, FLAG, StepKilled("Killed")),
+            "The rule was killed on its accept example.",
+        ),
+        (
             (FLAGGED, FLAG, StepFailed("spec/lint/accept.py:1:1: B006", 1)),
             "The rule flagged its accept example, which it must pass.",
         ),
@@ -601,6 +646,31 @@ def test_a_proof_that_couldnt_start_is_refused_saying_why(
     unstarted: RunsUnstarted, reason: str
 ) -> None:
     assert word_proof_unstarted(unstarted) == reason
+
+
+@pytest.mark.parametrize(
+    ("unstarted", "consequence", "reason"),
+    [
+        (ImagesRefused("No habitat."), "", "No habitat."),
+        (ImagesRefused("No habitat."), ", so it couldn't run", "No habitat."),
+        (SetupFailed("  npm ci failed\n"), "", "The project's setup failed:\n\nnpm ci failed"),
+        (
+            SetupFailed("  npm ci failed\n"),
+            ", so it couldn't run",
+            "The project's setup failed, so it couldn't run:\n\nnpm ci failed",
+        ),
+    ],
+)
+def test_runs_that_couldnt_start_are_worded_with_the_callers_consequence(
+    unstarted: RunsUnstarted, consequence: str, reason: str
+) -> None:
+    assert word_runs_unstarted(unstarted, consequence) == reason
+
+
+def test_runs_that_couldnt_start_are_worded_neutrally_by_default() -> None:
+    assert word_runs_unstarted(SetupFailed("npm ci failed")) == (
+        "The project's setup failed:\n\nnpm ci failed"
+    )
 
 
 def test_a_tests_note_names_its_command_the_failing_output_and_the_provers_note() -> None:
