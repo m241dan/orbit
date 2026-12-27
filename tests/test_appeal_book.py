@@ -256,6 +256,56 @@ async def test_an_appeal_whose_delivery_fails_is_saved_taken_back_keeping_its_nu
     assert saved[-1] == AppealBook((reopened,), 2)
 
 
+def make_saves(*outcomes: Exception | None) -> Callable[[], Awaitable[None]]:
+    pending = list(outcomes)
+
+    async def save() -> None:
+        failure = pending.pop(0)
+        if failure is not None:
+            raise failure
+
+    return save
+
+
+async def test_a_failing_resave_after_a_failed_save_keeps_the_save_error() -> None:
+    saves = make_saves(StoreFailed("disk full"), StoreFailed("lock held"))
+    book = make_book(tree_with_test(), changed=saves)
+    span = ErrorSpan("appeal")
+
+    with use_span(span), pytest.raises(StoreFailed, match="disk full"):
+        await open_one(book)
+    assert span.errors == ["Orbit took appeal A1 back but couldn't save the session: lock held"]
+
+
+async def test_a_failing_resave_after_a_failed_delivery_keeps_the_delivery_error() -> None:
+    saves = make_saves(None, StoreFailed("lock held"))
+    book = make_book(tree_with_test(), changed=saves, refusals=[RuntimeError("planner gone")])
+    span = ErrorSpan("appeal")
+
+    with use_span(span), pytest.raises(RuntimeError, match="planner gone"):
+        await open_one(book)
+    assert span.errors == ["Orbit took appeal A1 back but couldn't save the session: lock held"]
+    assert book.appeals.book == AppealBook((), 1)
+
+
+async def test_a_failing_resave_after_a_cancelled_read_keeps_the_cancellation() -> None:
+    tree = gated_read_tree()
+    book = make_book(tree, changed=make_saves(None, StoreFailed("lock held")))
+    span = ErrorSpan("appeal")
+
+    with use_span(span):
+        opening = asyncio.create_task(open_one(book))
+    await eventually(tree.reading.is_set)
+    opening.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await opening
+    assert span.errors == ["Orbit took appeal A1 back but couldn't save the session: lock held"]
+    assert book.appeals.book == AppealBook((), 1)
+    assert book.appeals.find_waiting() is None
+    assert book.delivered == []
+
+
 async def test_the_open_appeal_of_a_task_is_found_until_answered() -> None:
     book = make_book(tree_with_test())
     opened = await open_one(book)
