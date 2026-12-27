@@ -4,7 +4,7 @@ from functools import reduce
 from typing import Any, Literal, assert_never
 
 from orbit.agent.domain.appeals import Appeal
-from orbit.agent.domain.proofs import Proof, StoredProof
+from orbit.agent.domain.proofs import Proof, StoredProof, classify_proof_step
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.reviews import (
     NOT_APPLICABLE_PROOF,
@@ -16,7 +16,7 @@ from orbit.agent.domain.reviews import (
     ReviewGroup,
 )
 from orbit.agent.domain.tool_arguments import read_text, read_words
-from orbit.agent.domain.verification import StepFailed, StepOutcome, StepPassed
+from orbit.agent.domain.verification import StepOutcome
 from orbit.wording import CUT_MARK, TAIL_CUT_MARK, keep_head, keep_tail, noun, shorten_commit
 
 FindingVerdict = Literal["resolved", "unresolved"]
@@ -231,13 +231,15 @@ def list_landed_proofs(
 
 
 def judge_landed_run(proof: Proof, commit: str, outcome: StepOutcome) -> ProofRecheck:
-    match outcome:
-        case StepPassed():
+    match classify_proof_step(outcome):
+        case "passed":
             return ProofPassedAt(proof, commit)
-        case StepFailed(exit_status=None, output=output):
-            return ProofNotRunAt(proof, commit, output)
-        case _:
+        case "unstarted":
+            return ProofNotRunAt(proof, commit, outcome.output)
+        case "failed":
             return ProofFailedAt(proof, commit, outcome.output)
+        case unexpected:
+            assert_never(unexpected)
 
 
 def judge_landed_runs(

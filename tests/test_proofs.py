@@ -14,6 +14,7 @@ from orbit.agent.domain.proofs import (
     ProofPrerun,
     ProofsFirst,
     ProofsPassed,
+    ProofStepResult,
     ProofUnrun,
     RoleVerification,
     RunKind,
@@ -23,6 +24,7 @@ from orbit.agent.domain.proofs import (
     build_proof_steps,
     choose_run_start,
     classify_prerun,
+    classify_proof_step,
     find_carrying_tasks,
     find_earliest_commit,
     find_hidden_variant,
@@ -211,6 +213,22 @@ def test_proofs_run_before_a_fix_pass_only_when_every_one_passes(
 ) -> None:
     runs = tuple(zip((FIRST, SECOND), outcomes, strict=False))
     assert classify_prerun(runs) == verdict
+
+
+@pytest.mark.parametrize(
+    ("outcome", "result"),
+    [
+        (StepPassed("ok"), "passed"),
+        (StepFailed("1 failed", 1), "failed"),
+        (StepKilled("killed"), "failed"),
+        (StepFailed("habitat isn't ready"), "unstarted"),
+    ],
+    ids=["passed", "failed with an exit status", "killed", "failed with no exit status"],
+)
+def test_a_proof_step_is_unstarted_only_when_it_failed_with_no_exit_status(
+    outcome: StepOutcome, result: ProofStepResult
+) -> None:
+    assert classify_proof_step(outcome) == result
 
 
 CARRIED = (StoredProof(1, TEST_PROOF),)

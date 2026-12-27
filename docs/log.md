@@ -2,6 +2,9 @@
 
 ## 2026-12-27
 
+- The proofs run before a fix and those run again after a batch lands now share one rule for
+  whether a proof's step passed, failed or never started, `classify_proof_step`
+  ([Finding proofs](reviews/proofs.md#after-the-batch-lands)).
 - A batch's landed proofs run again before its review in one fresh checkout, `landed-<commit>`,
   after one run of the project's setup and holding one check slot, each step run however the
   others end, rather than a checkout, a setup and a slot wait per proof; a failed setup, refused

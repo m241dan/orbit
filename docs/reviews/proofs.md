@@ -548,7 +548,10 @@ last commit. They all run in one fresh checkout named `landed-<commit>`, whose s
 them as they stand there, after one run of the project's setup, holding one check slot
 throughout, each as a step named `Proof <finding> of <review>`, in turn, every one however the
 others end (`ProofRuns.run_landed`); the checkout is dropped however the runs end. A batch whose fixed findings have no landed proof runs nothing and queues its review as it
-always did. Domain's `judge_landed_run` (in `orbit.agent.domain.finding_verdicts`) reads the run:
+always did. Domain's `judge_landed_run` (in `orbit.agent.domain.finding_verdicts`) reads the run,
+by the rule `classify_prerun` reads the proofs run before a fix with: `classify_proof_step`, in
+`orbit.agent.domain.proofs`, says whether one proof's step passed, failed (a kill included) or
+never started:
 
 - A proof that passes is shown to its lens as `Run at <commit> after the batch landed: passed.`
 - A proof that fails, or is killed, reopens its finding as an `unresolved` verdict does

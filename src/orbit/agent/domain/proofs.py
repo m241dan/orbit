@@ -237,12 +237,27 @@ class ProofUnrun:
 ProofPrerun = ProofsPassed | ProofFailed | ProofUnrun
 
 
+ProofStepResult = Literal["passed", "failed", "unstarted"]
+
+
+def classify_proof_step(outcome: StepOutcome) -> ProofStepResult:
+    match outcome:
+        case StepPassed():
+            return "passed"
+        case StepFailed(exit_status=None):
+            return "unstarted"
+        case StepFailed() | StepKilled():
+            return "failed"
+        case unexpected:
+            assert_never(unexpected)
+
+
 def classify_prerun(runs: Sequence[tuple[VerificationStep, StepOutcome]]) -> ProofPrerun:
-    unpassed = next(((s, o) for s, o in runs if not isinstance(o, StepPassed)), None)
+    unpassed = next(((s, o) for s, o in runs if classify_proof_step(o) != "passed"), None)
     if unpassed is None:
         return ProofsPassed()
     step, outcome = unpassed
-    if isinstance(outcome, StepFailed) and outcome.exit_status is None:
+    if classify_proof_step(outcome) == "unstarted":
         return ProofUnrun(step.name, outcome.output)
     return ProofFailed(step.name)
 
