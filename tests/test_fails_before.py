@@ -15,7 +15,7 @@ from orbit.agent.domain.fails_before import (
     refuse_fails_before,
     take_skip,
     word_fails_before_refusal,
-    word_fails_before_unrun,
+    word_fails_before_unstarted,
 )
 from orbit.agent.domain.proofs import ProofKind
 from orbit.agent.domain.proving import ImagesRefused, ProofConfirmed, ProofRefused, SetupFailed
@@ -156,13 +156,13 @@ def test_runs_that_all_show_the_bug_send_nothing_back() -> None:
 
 
 def test_runs_unstarted_for_want_of_an_image_are_noted_with_the_refusal() -> None:
-    assert word_fails_before_unrun(ImagesRefused("No habitat.")) == (
+    assert word_fails_before_unstarted(ImagesRefused("No habitat.")) == (
         "Couldn't check that the fix's new tests fail before it, as they couldn't run: No habitat."
     )
 
 
 def test_runs_unstarted_for_a_failed_setup_are_noted_with_its_output() -> None:
-    assert word_fails_before_unrun(SetupFailed("  npm ci failed\n")) == (
+    assert word_fails_before_unstarted(SetupFailed("  npm ci failed\n")) == (
         "Couldn't check that the fix's new tests fail before it, as they couldn't run:"
         " The project's setup failed:\n\nnpm ci failed"
     )

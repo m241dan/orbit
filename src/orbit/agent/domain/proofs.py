@@ -254,7 +254,7 @@ class ProofFailed:
 
 
 @dataclass(frozen=True)
-class ProofUnrun:
+class ProofUnstarted:
     """The proof run as the step ``step`` couldn't start, for ``reason``: no habitat to run it in,
     or a container that wouldn't start."""
 
@@ -262,7 +262,7 @@ class ProofUnrun:
     reason: str
 
 
-ProofPrerun = ProofsPassed | ProofFailed | ProofUnrun
+ProofPrerun = ProofsPassed | ProofFailed | ProofUnstarted
 
 
 @dataclass(frozen=True)
@@ -312,7 +312,7 @@ def _judge_prerun_step(step: VerificationStep, outcome: StepOutcome) -> ProofPre
         case ProofStepFailed() | ProofStepKilled():
             return ProofFailed(step.name)
         case ProofStepUnstarted():
-            return ProofUnrun(step.name, outcome.output)
+            return ProofUnstarted(step.name, outcome.output)
         case unexpected:
             assert_never(unexpected)
 

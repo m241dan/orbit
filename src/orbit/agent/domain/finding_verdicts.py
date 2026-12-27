@@ -88,16 +88,17 @@ class ProofFailedAt:
 
 
 @dataclass(frozen=True)
-class ProofNotRunAt:
-    """``proof`` couldn't run at ``commit``, for ``reason``: no habitat, a container that wouldn't
-    start, git failing, or Orbit stopping before its run finished."""
+class ProofUndecidedAt:
+    """``proof`` came out with no verdict at ``commit``, for ``reason``: its run couldn't start, as
+    with no habitat or a container that wouldn't start, git failed to make its checkout, or Orbit
+    stopped before its run finished."""
 
     proof: Proof
     commit: str
     reason: str
 
 
-type ProofRecheck = ProofPassedAt | ProofFailedAt | ProofNotRunAt
+type ProofRecheck = ProofPassedAt | ProofFailedAt | ProofUndecidedAt
 """How a landed proof came out run again at a batch's last commit, before its review."""
 
 
@@ -282,7 +283,7 @@ def judge_landed_run(proof: Proof, commit: str, outcome: StepOutcome) -> ProofRe
         case ProofStepFailed() | ProofStepKilled():
             return ProofFailedAt(proof, commit, outcome.output)
         case ProofStepUnstarted():
-            return ProofNotRunAt(proof, commit, outcome.output)
+            return ProofUndecidedAt(proof, commit, outcome.output)
         case unexpected:
             assert_never(unexpected)
 
@@ -298,8 +299,10 @@ def judge_landed_runs(
     )
 
 
-def mark_unrun(proofs: Sequence[Proof], commit: str, reason: str) -> tuple[ProofNotRunAt, ...]:
-    return tuple(ProofNotRunAt(proof, commit, reason) for proof in proofs)
+def mark_undecided(
+    proofs: Sequence[Proof], commit: str, reason: str
+) -> tuple[ProofUndecidedAt, ...]:
+    return tuple(ProofUndecidedAt(proof, commit, reason) for proof in proofs)
 
 
 def word_checkout_failed(error: str) -> str:
@@ -492,7 +495,7 @@ def _word_recheck(recheck: ProofRecheck) -> str:
     match recheck:
         case ProofPassedAt():
             return f"{ran} passed."
-        case ProofNotRunAt(reason=reason):
+        case ProofUndecidedAt(reason=reason):
             return f"{ran} not run: {reason}"
         case ProofFailedAt():
             return f"{ran} failed."

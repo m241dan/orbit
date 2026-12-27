@@ -100,7 +100,7 @@ from orbit.agent.domain.proofs import (
     ProofsFirst,
     ProofsPassed,
     ProofsUnread,
-    ProofUnrun,
+    ProofUnstarted,
     RoleVerification,
     RunKind,
     RunStart,
@@ -646,7 +646,7 @@ class WorkLane:
         match prerun:
             case ProofsPassed():
                 return await self._close_proven(task_id, tree, find_earliest_commit(proofs))
-            case ProofUnrun(step=step, reason=reason):
+            case ProofUnstarted(step=step, reason=reason):
                 current_span().event(SpanEventName.PROOF_UNRUN, {"proof": step, "error": reason})
                 return None
             case ProofFailed():

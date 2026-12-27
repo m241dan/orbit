@@ -366,7 +366,7 @@ The test failed before any test body ran: ModuleNotFoundError.
 When the runs can't get started at all, because no habitat image is usable or the project's setup
 fails in the fresh checkout, as with a broken lock file at the base or a network failure, they say
 nothing of the fix, so they cost the coder no attempt: the check is skipped, verification goes on
-to the spec steps and the task checks, and a notice says why (`word_fails_before_unrun`), adding
+to the spec steps and the task checks, and a notice says why (`word_fails_before_unstarted`), adding
 an `orbit.fails_before.unrun` event to the span current:
 
 ```text
@@ -602,7 +602,7 @@ appeal repair's run refuse it, saying the test or rule was killed (see
 - A proof that can't run, for want of a habitat, a container that won't start (a failed step that
   never started) or git failing to make its checkout, reopens nothing; a missing habitat, a failed
   setup, refused images or git failing leaves every proof of the batch not run, with the same
-  reason (`mark_unrun`). Its lens reviews as if it passed, shown
+  reason (`mark_undecided`). Its lens reviews as if it passed, shown
   `Run at <commit> after the batch landed: not run: <reason>`, and an `orbit.proofs.unrun` event
   for each proof goes on the span current (see [Spans](../telemetry/spans.md)).
 - A halt or close that cuts the batch's run short leaves every landed proof of the batch not run,

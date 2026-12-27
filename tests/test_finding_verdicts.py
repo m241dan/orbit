@@ -17,9 +17,9 @@ from orbit.agent.domain.finding_verdicts import (
     GroupChoice,
     PendingReopenings,
     ProofFailedAt,
-    ProofNotRunAt,
     ProofPassedAt,
     ProofRecheck,
+    ProofUndecidedAt,
     Reopening,
     Verdict,
     add_reopenings,
@@ -32,7 +32,7 @@ from orbit.agent.domain.finding_verdicts import (
     list_reopenings,
     list_unjudged,
     mark_reopened,
-    mark_unrun,
+    mark_undecided,
     read_verdict,
     refuse_unjudged,
     refuse_verdict,
@@ -415,7 +415,10 @@ def test_the_landed_proofs_of_the_fixed_findings_are_listed_and_no_others() -> N
         (StepPassed("1 passed"), ProofPassedAt(LANDED, "c9")),
         (StepFailed("E   assert 2 == 3", 1), ProofFailedAt(LANDED, "c9", "E   assert 2 == 3")),
         (StepKilled("Killed"), ProofFailedAt(LANDED, "c9", "Killed")),
-        (StepFailed("podman: no such image"), ProofNotRunAt(LANDED, "c9", "podman: no such image")),
+        (
+            StepFailed("podman: no such image"),
+            ProofUndecidedAt(LANDED, "c9", "podman: no such image"),
+        ),
     ],
 )
 def test_a_landed_proofs_run_is_judged_by_how_it_came_out(
@@ -437,9 +440,9 @@ def test_each_landed_proof_is_judged_by_its_own_run_in_order() -> None:
 def test_every_landed_proof_is_marked_not_run_for_the_same_reason() -> None:
     other = replace(LANDED, finding="F2")
 
-    assert mark_unrun((LANDED, other), "c9", "npm ci failed") == (
-        ProofNotRunAt(LANDED, "c9", "npm ci failed"),
-        ProofNotRunAt(other, "c9", "npm ci failed"),
+    assert mark_undecided((LANDED, other), "c9", "npm ci failed") == (
+        ProofUndecidedAt(LANDED, "c9", "npm ci failed"),
+        ProofUndecidedAt(other, "c9", "npm ci failed"),
     )
 
 
@@ -466,7 +469,7 @@ def test_a_finding_whose_proof_fails_again_is_marked_reopened_with_its_note() ->
 
 def test_only_failed_proofs_of_findings_still_held_are_reopenings() -> None:
     gone = ProofFailedAt(replace(LANDED, batch="batch-9"), "c", "failed")
-    unrun = ProofNotRunAt(replace(LANDED, finding="F1"), "c", "no habitat")
+    unrun = ProofUndecidedAt(replace(LANDED, finding="F1"), "c", "no habitat")
     assert list_reopenings(GROUPS, (FAILED_AT, gone, unrun)) == (Reopening(CRASH, FAILED_NOTE),)
 
 
@@ -491,7 +494,7 @@ def test_reopenings_join_a_group_as_undecided_findings_reported_in_the_task() ->
     [
         (ProofPassedAt(LANDED, "9f8e7d6c5b"), "Run at 9f8e7d6 after the batch landed: passed."),
         (
-            ProofNotRunAt(LANDED, "9f8e7d6c5b", "No habitat is ready."),
+            ProofUndecidedAt(LANDED, "9f8e7d6c5b", "No habitat is ready."),
             "Run at 9f8e7d6 after the batch landed: not run: No habitat is ready.",
         ),
         (FAILED_AT, "Run at 9f8e7d6 after the batch landed: failed."),

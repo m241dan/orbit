@@ -920,11 +920,11 @@ def _word_rule_unstarted(where: str, output: str) -> str:
     return f"The rule couldn't run {where}:\n\n{trim_output(output)}"
 
 
-PROOF_UNRUN: Final = ", so your proof couldn't run"
+PROOF_UNSTARTED: Final = ", so your proof couldn't run"
 
 
 def word_setup_failure(output: str) -> str:
-    return _word_setup_failed(output, PROOF_UNRUN)
+    return _word_setup_failed(output, PROOF_UNSTARTED)
 
 
 def _word_setup_failed(output: str, consequence: str) -> str:
@@ -933,7 +933,7 @@ def _word_setup_failed(output: str, consequence: str) -> str:
 
 def word_runs_unstarted(unstarted: RunsUnstarted, consequence: str = "") -> str:
     """Why runs couldn't start, for ``unstarted``: the image refusal as it is, or that the
-    project's setup failed, followed by ``consequence``, such as :data:`PROOF_UNRUN`, and its
+    project's setup failed, followed by ``consequence``, such as :data:`PROOF_UNSTARTED`, and its
     output."""
     match unstarted:
         case ImagesRefused(message=message):
@@ -945,7 +945,7 @@ def word_runs_unstarted(unstarted: RunsUnstarted, consequence: str = "") -> str:
 
 
 def word_proof_unstarted(unstarted: RunsUnstarted) -> str:
-    return word_runs_unstarted(unstarted, PROOF_UNRUN)
+    return word_runs_unstarted(unstarted, PROOF_UNSTARTED)
 
 
 def word_hidden_refusal(reason: str) -> str:

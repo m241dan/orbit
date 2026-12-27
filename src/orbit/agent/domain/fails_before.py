@@ -143,7 +143,7 @@ def choose_missing_test(kinds: Collection[ProofKind]) -> str | None:
     return NO_NEW_TEST if "test" in kinds else None
 
 
-def word_fails_before_unrun(unstarted: RunsUnstarted) -> str:
+def word_fails_before_unstarted(unstarted: RunsUnstarted) -> str:
     """The notice of a check of a fix's new tests skipped as their runs couldn't start, for
     ``unstarted``, which says nothing of the fix."""
     return (

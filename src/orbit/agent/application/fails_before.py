@@ -22,7 +22,7 @@ from orbit.agent.domain.fails_before import (
     list_new_tests,
     refuse_fails_before,
     take_skip,
-    word_fails_before_unrun,
+    word_fails_before_unstarted,
 )
 from orbit.agent.domain.proofs import StoredProof
 from orbit.agent.domain.proving import ImagesRefused, RunsUnstarted, SetupFailed
@@ -96,8 +96,8 @@ class FailsBefore:
         if noting.notice is not None:
             await self._site.publish(Notice(message=noting.notice))
 
-    async def _note_unrun(self, unstarted: RunsUnstarted) -> None:
-        notice = word_fails_before_unrun(unstarted)
+    async def _note_unstarted(self, unstarted: RunsUnstarted) -> None:
+        notice = word_fails_before_unstarted(unstarted)
         current_span().event(SpanEventName.FAILS_BEFORE_UNRUN, {"error": notice})
         await self._site.publish(Notice(message=notice))
 
@@ -127,7 +127,7 @@ class FailsBefore:
         steps = tuple(build_test_step(run) for run in runs)
         ran = await self._site.runs.run_held(image, checkout, tests, steps)
         if isinstance(ran, ImagesRefused | SetupFailed):
-            await self._note_unrun(ran)
+            await self._note_unstarted(ran)
             return None
         refused = refuse_fails_before(runs, ran.outcomes)
         return None if refused is None else StepFailure(FAILS_BEFORE_STEP, refused)

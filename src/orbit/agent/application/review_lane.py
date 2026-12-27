@@ -52,8 +52,8 @@ from orbit.agent.domain.finding_verdicts import (
     BookedTask,
     GroupChoice,
     PendingReopenings,
-    ProofNotRunAt,
     ProofRecheck,
+    ProofUndecidedAt,
     Reopening,
     Verdict,
     add_reopenings,
@@ -64,7 +64,7 @@ from orbit.agent.domain.finding_verdicts import (
     list_landed_proofs,
     list_reopenings,
     mark_reopened,
-    mark_unrun,
+    mark_undecided,
     refuse_unjudged,
     refuse_verdict,
     word_checkout_failed,
@@ -290,14 +290,14 @@ class _QueuedJob:
     end: _RecheckEnd
 
 
-def _note_unrun(unrun: ProofNotRunAt) -> ProofNotRunAt:
-    attributes = {"proof": name_proof_step(unrun.proof), "error": unrun.reason}
+def _note_undecided(undecided: ProofUndecidedAt) -> ProofUndecidedAt:
+    attributes = {"proof": name_proof_step(undecided.proof), "error": undecided.reason}
     current_span().event(SpanEventName.PROOF_UNRUN, attributes)
-    return unrun
+    return undecided
 
 
-def _note_if_unrun(recheck: ProofRecheck) -> ProofRecheck:
-    return _note_unrun(recheck) if isinstance(recheck, ProofNotRunAt) else recheck
+def _note_if_undecided(recheck: ProofRecheck) -> ProofRecheck:
+    return _note_undecided(recheck) if isinstance(recheck, ProofUndecidedAt) else recheck
 
 
 def _raise_if_cut_short(end: _RecheckEnd) -> None:
@@ -1104,20 +1104,20 @@ class ReviewLane:
         try:
             rechecks = await self._run_landed(commit, proofs)
         except asyncio.CancelledError:
-            cut = mark_unrun(proofs, commit, RUN_CUT_SHORT)
-            return _Rechecked(tuple(_note_unrun(each) for each in cut), "cut_short")
-        return _Rechecked(tuple(_note_if_unrun(each) for each in rechecks), "finished")
+            cut = mark_undecided(proofs, commit, RUN_CUT_SHORT)
+            return _Rechecked(tuple(_note_undecided(each) for each in cut), "cut_short")
+        return _Rechecked(tuple(_note_if_undecided(each) for each in rechecks), "finished")
 
     async def _run_landed(self, commit: str, proofs: Sequence[Proof]) -> tuple[ProofRecheck, ...]:
         runs = self._hooks.proofs
         if runs is None:
-            return mark_unrun(proofs, commit, NO_HABITAT_TO_RUN)
+            return mark_undecided(proofs, commit, NO_HABITAT_TO_RUN)
         try:
             ran = await runs.run_landed(commit, proofs)
         except TreeFailed as error:
-            return mark_unrun(proofs, commit, word_checkout_failed(str(error)))
+            return mark_undecided(proofs, commit, word_checkout_failed(str(error)))
         if isinstance(ran, ProofRefused):
-            return mark_unrun(proofs, commit, ran.reason)
+            return mark_undecided(proofs, commit, ran.reason)
         return judge_landed_runs(proofs, commit, ran.outcomes)
 
     async def _read_proofs(self, findings: Collection[FindingKey]) -> Sequence[StoredProof]:
