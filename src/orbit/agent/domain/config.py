@@ -1,4 +1,5 @@
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -318,7 +319,8 @@ def load_layered(
     and the ``package``'s, with the layer each role's, trigger's and server's field came from.
 
     Skips each key of ``data`` that no setting has, with a warning in ``skipped`` and ``notices``.
-    Raises :class:`ConfigError` when ``data`` sets a removed or a retired setting, or is invalid;
+    Raises :class:`ConfigError` when ``data`` sets a removed or a retired setting, or is invalid,
+    naming every key it skipped after the problems;
     :class:`PersonalRoleError` when the personal roles are at fault; and
     :class:`UserConfigError` when the user config's models, personal roles' servers or server
     overrides are.
@@ -327,24 +329,42 @@ def load_layered(
     unknown = _find_unknown_keys(data)
     known = hold_servers(drop_settings(data, unknown), unknown)
     skipped = tuple(_word_skipped(data, key) for key in unknown)
-    roles = known.get("roles", {})
-    if not isinstance(roles, dict):
-        return LayeredConfig(_validated(known, skipped=skipped), {})
-    project = Layer("project", path)
-    merged = merge_roles(package.roles, user, ProjectRoles(project, roles))
-    check_personal(merged)
-    triggers = merge_triggers(package.triggers, project, known.get("triggers", {}))
-    servers = merge_servers(known.get("mcp", {}), project, user)
-    replaced = tuple(replaced_note(name) for name in merged.replaced)
-    notices = skipped + replaced + _alias_notices(known)
-    tables = {**known, "roles": merged.tables, "triggers": triggers.tables, "mcp": servers.tables}
-    validated = _validated(tables, merged.personal, notices, rules.models, skipped)
-    config, trigger_layers = _with_alias(validated, known, triggers.layers, project)
-    check_sets(config.verification)
-    check_triggers(config.triggers, config.roles, config.verification.set_names)
-    _check_runtimes(config, merged, user, rules)
-    check_role_servers(config.mcp, config.roles, _users_servers(merged, user))
-    return LayeredConfig(_with_set_notices(config), merged.layers, trigger_layers, servers.layers)
+    with _name_skipped(skipped):
+        roles = known.get("roles", {})
+        if not isinstance(roles, dict):
+            return LayeredConfig(_validated(known, skipped=skipped), {})
+        project = Layer("project", path)
+        merged = merge_roles(package.roles, user, ProjectRoles(project, roles))
+        check_personal(merged)
+        triggers = merge_triggers(package.triggers, project, known.get("triggers", {}))
+        servers = merge_servers(known.get("mcp", {}), project, user)
+        replaced = tuple(replaced_note(name) for name in merged.replaced)
+        notices = skipped + replaced + _alias_notices(known)
+        tables = {
+            **known,
+            "roles": merged.tables,
+            "triggers": triggers.tables,
+            "mcp": servers.tables,
+        }
+        validated = _validated(tables, merged.personal, notices, rules.models, skipped)
+        config, trigger_layers = _with_alias(validated, known, triggers.layers, project)
+        check_sets(config.verification)
+        check_triggers(config.triggers, config.roles, config.verification.set_names)
+        _check_runtimes(config, merged, user, rules)
+        check_role_servers(config.mcp, config.roles, _users_servers(merged, user))
+        return LayeredConfig(
+            _with_set_notices(config), merged.layers, trigger_layers, servers.layers
+        )
+
+
+@contextmanager
+def _name_skipped(skipped: tuple[str, ...]) -> Iterator[None]:
+    try:
+        yield
+    except UserConfigError:
+        raise
+    except ConfigError as exc:
+        raise ConfigError("\n".join((str(exc), *skipped))) from None
 
 
 def _refuse_outdated(data: dict[str, Any]) -> None:

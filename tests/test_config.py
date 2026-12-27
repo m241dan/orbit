@@ -1612,7 +1612,9 @@ def test_a_grant_of_an_undeclared_server_with_an_unknown_key_is_refused_as_befor
 def test_an_unknown_key_beside_a_bad_value_is_refused_for_the_bad_value() -> None:
     with pytest.raises(ConfigError) as raised:
         load_config({"fix_attempts": 0, "colour": "red"}, BUILT_IN_ROLES)
-    assert str(raised.value) == "fix_attempts: Input should be greater than or equal to 1"
+    assert str(raised.value) == (
+        f"fix_attempts: Input should be greater than or equal to 1\n{skipped('colour')}"
+    )
 
 
 def test_runtimes_in_the_project_file_are_skipped_and_never_applied() -> None:
@@ -1674,10 +1676,52 @@ def test_a_project_file_cant_mark_roles_personal_or_add_notices(key: str) -> Non
 def test_a_project_role_that_isnt_a_table_is_refused_after_skipping() -> None:
     with pytest.raises(ConfigError) as raised:
         load_config({"colour": 1, "roles": "coder"}, BUILT_IN_ROLES)
-    assert str(raised.value) == "roles: Input should be a valid dictionary"
+    assert str(raised.value) == f"roles: Input should be a valid dictionary\n{skipped('colour')}"
 
 
 def test_an_unknown_key_in_a_personal_role_is_refused_as_before() -> None:
     with pytest.raises(ConfigError) as raised:
         personal(helper={"instructions": "Help.", "colour": "red"})
     assert str(raised.value) == "roles.helper.colour: Extra inputs are not permitted"
+
+
+def test_a_refused_file_names_the_keys_it_skipped() -> None:
+    with pytest.raises(ConfigError) as raised:
+        load_config({"skills": [{"pathz": ["src"], "use": ["python"]}]}, BUILT_IN_ROLES)
+    assert str(raised.value) == f"skills.1.paths: Field required\n{skipped('skills.1.pathz')}"
+
+
+@pytest.mark.parametrize(
+    ("toml", "key"),
+    [
+        (
+            '[[verification.steps]]\nname = "tests"\ncomand = ["pytest"]',
+            "verification.steps.1.comand",
+        ),
+        ('[setup]\ncomand = ["uv", "sync"]', "setup.comand"),
+        ('colour = 1\n[roles.coder]\nconsults = ["nobody"]', "colour"),
+    ],
+)
+def test_each_refusal_after_skipping_names_the_skipped_key(toml: str, key: str) -> None:
+    with pytest.raises(ConfigError) as raised:
+        load_shipped(toml)
+    assert str(raised.value).endswith(f"\n{skipped(key)}")
+
+
+def test_a_refused_file_names_every_skipped_key_in_order() -> None:
+    with pytest.raises(ConfigError) as raised:
+        load_config({"colour": 1, "fix_attempts": 0, "shape": 2}, BUILT_IN_ROLES)
+    assert str(raised.value).splitlines()[1:] == [skipped("colour"), skipped("shape")]
+
+
+def test_a_personal_role_refusal_beside_a_skipped_key_is_unchanged() -> None:
+    helper = {"instructions": "You help.", "lane": "helper"}
+    with pytest.raises(PersonalRoleError) as raised:
+        load_config({"colour": 1}, BUILT_IN_ROLES, personal(helper=helper))
+    assert "Orbit doesn't know" not in str(raised.value)
+
+
+def test_a_users_server_refusal_beside_a_skipped_key_is_unchanged() -> None:
+    with pytest.raises(UserConfigError) as raised:
+        with_servers(f"colour = 1\n{GITHUB_PROJECT}", '[mcp.github]\nheaders = { A = "1" }')
+    assert str(raised.value) == "mcp.github.headers: headers go with a url, not a command"

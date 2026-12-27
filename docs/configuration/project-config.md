@@ -146,7 +146,10 @@ and adds a sentence saying so (see
 this way: your machine's own `config.toml`, the personal roles and the roles and triggers orbit
 ships still refuse what they don't know. A known setting with a bad value is still refused, as
 above, even beside a skipped key, as are a removed setting and a retired role, which are checked
-first. A habitat builder's proposal skips an unknown `[habitat]` key the same way when it checks
+first. When the file is refused after keys were skipped, the error lists each skipped key's
+warning after its problems, so a misspelt required setting, such as `comand` for a step's
+`command`, is named beside the `Field required` or `has no command` it causes. A refusal that
+skipped nothing, or one of your machine's config or personal roles, is worded as before. A habitat builder's proposal skips an unknown `[habitat]` key the same way when it checks
 that the config finds its habitat again (see
 [The habitat builder](../habitats/builder.md)).
 
