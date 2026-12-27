@@ -150,7 +150,8 @@ contents are logged or traced.
 ## Conversation folders
 
 `IdentityHomes.prepare_conversations(identity, runtime, workspace_id, role)` makes a
-conversational role's folder, every directory from `conversations/` down mode 700, with the
+conversational role's folder, every directory below the state directory down to it mode 700,
+`homes/<identity>/` included, with the
 sources its conversation binds bind from inside it, and returns it; it never touches the
 runtime's state or the old shared folders. A `workspace_id` or `role` that isn't one path segment
 (`is_path_segment`), such as `../x`, `a/b` or `..`, is refused with `IdentityStateFailed`, making

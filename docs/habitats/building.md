@@ -137,7 +137,11 @@ at its own path, as the checkout's alternates need the mirror; runs as the mappe
 setup writes stay orbit's and a check that relies on file permissions passes as it will later; joins the workspace's run
 network; and gets only the image's own environment, `NO_COLOR=1` and the variables sending its
 traffic through the gateway's proxy, never orbit's (see
-[Network modes](network.md#through-the-proxy)). The build itself runs on the run network too,
+[Network modes](network.md#through-the-proxy)). When the project sets `[habitat] check_tmp_mb`,
+each container has an in-memory `/tmp` of that size (`choose_tmp_size`), and when it sets
+`[habitat] test_podman`, each asks for the test Podman (`choose_test_access`), as verification's
+check containers do (see [The test Podman](runner.md#the-test-podman) and
+[An in-memory /tmp](runner.md#an-in-memory-tmp)). The build itself runs on the run network too,
 with those variables as build arguments. Each step runs through
 the step runner in a `ContainerPlace`, in the checkout, through `run_step_in_container` (in
 `orbit.agent.application.container_steps`), the helper verification's steps share (see [Verification steps](../verification/steps.md#in-the-habitat)); the proof's

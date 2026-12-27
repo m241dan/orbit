@@ -26,19 +26,23 @@ agent launches); every other agent is launched without it, and a call is refused
 carries no proofs and the project has no spec folder, so there's no spec test to appeal.`. A base
 git can't list counts as having no folder, recorded on the span.
 
-Orbit refuses an appeal (`read_appeal`, in `orbit.agent.domain.appeals`):
+Orbit refuses an appeal:
 
-- when the planner role is disabled or missing: `No planner can answer an appeal; make the test
-  pass or give up.`;
-- with an empty reason, or a kind other than `behaviour` or `repair`;
-- of kind `repair` when no prover can repair it, as the `prover` role is disabled or missing, or
-  the workspace has no review lane or no checkouts to confirm a repair in: `No prover can repair a
-  spec test; appeal it as behaviour if it's wrong for this task, or make it pass or give up.`;
+- when the planner role is disabled or missing, before reading anything (`Appeals.open`, in
+  `orbit.agent.application.appeals`): `No planner can answer an appeal; make the test pass or
+  give up.`;
+- with a kind other than `behaviour` or `repair`, or an empty reason (`read_appeal`, in
+  `orbit.agent.domain.appeals`);
 - of a path that isn't a file of the task's Orbit copy of the spec folder at the base, built as
   the coder's mount is (`read_base_spec_copy`): the base's files under the folder and the files
-  Orbit's copy lays over them, less those an earlier appeal deleted (`list_copy_paths`);
+  Orbit's copy lays over them, less those an earlier appeal deleted (`list_copy_paths`), checked by
+  `read_appeal`;
 - of a test the task, or a task its chain fixes, already appealed with the same kind: a task
-  appeals each test once per kind.
+  appeals each test once per kind, checked by `read_appeal`;
+- of kind `repair` when no prover can repair it: `No prover can repair a spec test; appeal it as
+  behaviour if it's wrong for this task, or make it pass or give up.`, from
+  `Appeals._read_request` when the `prover` role is disabled or missing, and from `Appeals.open`
+  when queueing the repair finds no review lane or no checkouts to confirm it in.
 
 A refused call leaves the coder working, as does a call cancelled while Orbit opens the appeal.
 Opening is all-or-nothing: an appeal whose call is cancelled, or whose save fails, before the

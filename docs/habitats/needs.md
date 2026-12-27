@@ -22,7 +22,7 @@ lockfile instead; the coder's instructions say both.
 listed it nor answered (`Your role (reviewer) can't use needs_habitat.`). `needs` is a list of 1 to 20
 names, each 1 to 200 characters once trimmed, each kept once, in order; `reason`, cut at 2000
 characters, says why. A call breaking these is refused as a tool error naming the argument, such
-as `needs_habitat refused: needs: List should have at least 1 item after validation, not 0`.
+as `needs_habitat refused: needs: Tuple should have at least 1 item after validation, not 0`.
 
 An accepted call ends the agent's work, as `give_up` does, in the phase `habitat`, telling it:
 `Orbit pauses the run until the habitat has what you need; a new agent then runs the task again,

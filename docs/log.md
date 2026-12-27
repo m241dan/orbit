@@ -2,6 +2,11 @@
 
 ## 2026-12-27
 
+- Review and habitat concepts match the code again: a proof's 20-file cap counts every name given,
+  repeats dropped only in the stored proof; each appeal refusal is credited to `Appeals.open`,
+  `Appeals._read_request` or `read_appeal`; the `needs_habitat` refusal quotes pydantic's `Tuple`
+  wording; conversation folders are private from below the state directory, `homes/<identity>/`
+  included; and proof containers get the in-memory `/tmp` and the test Podman their project sets.
 - Telemetry concepts match the code again: `orbit.agent.skills` lists the role's skills, then
   the task's, then the `[[skills]]` entries'; `TaskShown` is among the `CONNECTION_EVENTS` never
   logged; and the name contract's exemptions include the spec folder marker `orbit.toml`.

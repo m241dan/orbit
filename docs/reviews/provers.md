@@ -138,8 +138,9 @@ an empty command or one with an argument that isn't a string, a rule without a p
 outside the repository, and a test with one, a `folder_command` that is given but isn't a
 non-empty list of strings, a rule given `hidden` (`A rule has no hidden variant; leave hidden
 out.`), a `hidden` that isn't a non-empty list of strings, and a variant's file that isn't a
-relative path inside the repository or would take the proof's and its variant's files past 20; a
-file named twice counts once.
+relative path inside the repository or would take the proof's and its variant's files past 20.
+The cap counts every name given, a file named twice twice; repeats are dropped only in the stored
+proof (`dict.fromkeys`), so 21 names with one repeated are refused.
 
 The call is handed to the desk's `attach_proof` hook with the task's id and the root of the
 prover's copy, which the review lane answers (`ReviewLane.attach_proof`); in a workspace with no
