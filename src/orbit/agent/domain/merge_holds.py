@@ -32,6 +32,7 @@ class Hold:
     step: str
     output: str
     fixes: NonNegativeInt = 0
+    visibility: SetVisibility = "shown"
 
     @property
     def key(self) -> str:

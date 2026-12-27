@@ -239,8 +239,8 @@ async def test_a_hidden_sets_failure_holds_without_its_output_and_asks_for_the_b
     await holds.holds.restore()
     await holds.holds.heard(SetResult(HIDDEN_STRESS, "c4", "nightly", StepFailure(STEP, SECRET)))
 
-    assert holds.holds.holds == (Hold("stress", "c4", "Stress tests", "", 1),)
-    assert store.holds_saved == [(Hold("stress", "c4", "Stress tests", "", 1),)]
+    assert holds.holds.holds == (Hold("stress", "c4", "Stress tests", "", 1, "hidden"),)
+    assert store.holds_saved == [(Hold("stress", "c4", "Stress tests", "", 1, "hidden"),)]
     [prompt] = holds.prompts()
     assert prompt.startswith("Fix the failing set: stress\n\nThe set stress failed on c4")
     assert HIDDEN_REPORT in prompt

@@ -27,7 +27,9 @@ keeps no output, and its fix's prompt keeps the title, commit and commits-since 
 place of the command and its output, says `The hidden step <step> failed. Its command's output
 isn't shown to you: fix the behaviour the step checks, without weakening any check.` A fix queued
 while the set is hidden, as configured now, says so even for a hold recorded while the set was
-shown.
+shown. A hold remembers whether its run was hidden, so a fix queued for a hold recorded hidden says
+so too after the set is shown again, rather than offering an output the hold never kept; a hold
+saved before it remembered reads as shown.
 
 ## Work waits while merges are held
 

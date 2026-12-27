@@ -171,7 +171,7 @@ class MergeHolds:
         failure = result.failure
         ran_as = result.check_set.visibility
         output = withhold_output(ran_as, failure.reason)
-        failed = Hold(name, result.commit, failure.step.name, output)
+        failed = Hold(name, result.commit, failure.step.name, output, visibility=ran_as)
         decision = decide_failure(self._holds, failed, self._limit, self._fixing(name))
         fixed = await self._decide(decision, name)
         if fixed is not None:
@@ -190,7 +190,8 @@ class MergeHolds:
         decision = decide_unlanded_fix(self._holds, hold.name, self._limit, self._fixing(hold.name))
         fixed = await self._decide(decision, hold.name)
         if fixed is not None:
-            await self._queue_fix(fixed, step, state.origin, find_visibility(self._sets, hold.name))
+            visibility = choose_visibility(hold.visibility, find_visibility(self._sets, hold.name))
+            await self._queue_fix(fixed, step, state.origin, visibility)
 
     def fix_of(self, state: TaskState) -> str | None:
         name = self._fixes(state)

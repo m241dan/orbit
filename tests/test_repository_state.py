@@ -21,6 +21,16 @@ def test_merge_holds_saved_before_findings_held_merges_read_as_set_holds() -> No
     assert parse_merge_holds(saved) == (Hold("stress", "c1", "Stress tests", "", 1),)
 
 
+def test_a_set_hold_saved_without_its_visibility_reads_as_shown() -> None:
+    saved = (
+        '[{"kind":"set","name":"stress","commit":"c1","step":"Stress tests","output":"2 failed",'
+        '"fixes":1}]'
+    )
+    assert parse_merge_holds(saved) == (
+        Hold("stress", "c1", "Stress tests", "2 failed", 1, "shown"),
+    )
+
+
 @pytest.mark.parametrize(
     "text",
     [
@@ -30,6 +40,10 @@ def test_merge_holds_saved_before_findings_held_merges_read_as_set_holds() -> No
         '[{"fixes": -1}]',
         '[{"kind": "finding", "lens": "bugs-reviewer"}]',
         '[{"kind": "set", "name": "s", "commit": "c", "step": "S", "output": "", "fixes": -1}]',
+        (
+            '[{"kind": "set", "name": "s", "commit": "c", "step": "S", "output": "", "fixes": 1,'
+            ' "visibility": "secret"}]'
+        ),
         (
             '[{"kind": "finding", "lens": "l", "commit": "c", "title": "t", "task": "1",'
             ' "batch": null, "fixes": -1}]'
@@ -78,7 +92,8 @@ TODAYS_KNOWLEDGE = '{"commits":{"knowledge-review":"abc"},"reviews":2,"sampled":
 
 TODAYS_HOLDS = (
     '[{"kind":"set","name":"stress","commit":"1a2b3c4","step":"Stress tests","output":"2 failed",'
-    '"fixes":1},{"kind":"finding","lens":"bugs-reviewer","commit":"c1","title":"Fix the crash",'
+    '"fixes":1,"visibility":"hidden"},{"kind":"finding","lens":"bugs-reviewer","commit":"c1",'
+    '"title":"Fix the crash",'
     '"task":"9","batch":"batch-2","fixes":2,"proof":"proven","findings":["F1"]},{"kind":"finding",'
     '"lens":"security-reviewer","commit":"c2","title":"Escape it","task":"12","batch":null,'
     '"fixes":1,"proof":"none","findings":[]}]'
@@ -124,7 +139,7 @@ def test_todays_knowledge_reads_back_and_writes_the_same_json() -> None:
 
 def test_todays_merge_holds_read_back_and_write_the_same_json_with_their_kind() -> None:
     holds = (
-        Hold("stress", "1a2b3c4", "Stress tests", "2 failed", 1),
+        Hold("stress", "1a2b3c4", "Stress tests", "2 failed", 1, "hidden"),
         FindingHold("bugs-reviewer", "c1", "Fix the crash", "9", "batch-2", 2, "proven", ("F1",)),
         FindingHold("security-reviewer", "c2", "Escape it", "12", None),
     )
