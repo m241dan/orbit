@@ -2,6 +2,10 @@
 
 ## 2026-12-27
 
+- A task's carried proofs have one reader, `read_carried_proofs`, returning the proofs or
+  `ProofsUnread`, and one port type, `CarriedProofs` (`HeldProofs` and the appeals'
+  `held_proofs` are gone). The desk's `collect_carried_proofs` and the appeals fall back to none,
+  recording `orbit.proofs.unread`; an appeal's `remove` answer still fails on an unread store.
 - Checks, `get_task`, `run_check`, claims, spec copies and landings no longer read every proof the
   session ever recorded: the session store gains `list_offered_commands` (each `confirmed` or
   `landed` proof's id, kind, state and folder command, oldest first, without its files, output or

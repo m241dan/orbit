@@ -134,7 +134,6 @@ def make_book(
         tasks,
         store,
         carry,
-        carry,
         list_session,
         tree,
         None,

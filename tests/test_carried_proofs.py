@@ -4,11 +4,11 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
-from orbit.agent.application.carried_proofs import collect_carried_proofs, land_proofs
+from orbit.agent.application.carried_proofs import land_proofs, read_carried_proofs
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.ports import StoreFailed
 from orbit.agent.application.workspace_host import WorkspaceHost
-from orbit.agent.domain.proofs import Proof, StoredProof, word_proofs_unlanded
+from orbit.agent.domain.proofs import Proof, ProofsUnread, StoredProof, word_proofs_unlanded
 from orbit.agent.domain.reviews import (
     BatchSnapshot,
     CommitReview,
@@ -49,6 +49,7 @@ from tests.agent_fakes import (
     build_host,
     build_lens,
     claims_done,
+    desk_for,
     events_until,
     halt_of,
     outcome_of,
@@ -376,17 +377,47 @@ async def test_a_fallback_fix_carries_the_proofs_of_the_task_it_fixes_and_others
     assert "carries proofs" not in briefs["Add a flag."]
 
 
-async def test_proofs_that_cant_be_read_are_none_and_recorded_on_the_span() -> None:
+async def test_proofs_that_cant_be_read_are_read_as_unread_with_the_stores_error() -> None:
     store = FakeStore()
     await store.save_proof(replace(PROOF, task="5"))
     store.proof_task_read_failure = "database is locked"
     tasks = {state.id: state for state in chained_tasks()}
 
+    carried = await read_carried_proofs(store, PendingWrites[str](), SESSION, tasks.get, "6")
+
+    assert carried == ProofsUnread("database is locked")
+
+
+async def test_the_desk_takes_unread_proofs_as_none_and_records_them_on_the_span() -> None:
+    desk = desk_for(collect(list[Event]()))
+
+    async def read_none(task_id: str) -> ProofsUnread:
+        return ProofsUnread("database is locked")
+
+    desk.carried_proofs = read_none
     with use_span(EventSpan("request")) as span:
-        carried = await collect_carried_proofs(store, PendingWrites[str](), SESSION, tasks.get, "6")
+        carried = await desk.collect_carried_proofs("6")
 
     assert carried == ()
     assert span.events == [(SpanEventName.PROOFS_UNREAD, {"error": "database is locked"})]
+
+
+async def test_a_task_whose_proofs_cant_be_read_runs_carrying_none() -> None:
+    store, briefs = store_with(saved(SESSION, *chained_tasks())), dict[str, str]()
+    await store.save_proof(replace(PROOF, task="5"))
+    store.proof_task_read_failure = "database is locked"
+    session, _ = build_host(
+        *[noting(briefs)] * 3,
+        tree=LandingTree(),
+        parts={"store": store, "clock": Ticks(), "new_id": lambda: "session-1"},
+    )
+    await opened(session, ActivateSession(session=SESSION))
+    await send(session, RunTasks())
+    await eventually(lambda: len(briefs) == 3)
+    await session.close()
+
+    assert briefs["Fix the crash."].startswith("Fix the crash.")
+    assert not any("carries proofs" in brief for brief in briefs.values())
 
 
 async def test_the_proofs_carried_are_those_of_the_task_and_the_tasks_it_fixes() -> None:
@@ -395,7 +426,7 @@ async def test_the_proofs_carried_are_those_of_the_task_and_the_tasks_it_fixes()
     await store.save_proof(replace(PROOF, task="7"))
     tasks = {state.id: state for state in chained_tasks()}
 
-    carried = await collect_carried_proofs(store, PendingWrites[str](), SESSION, tasks.get, "6")
+    carried = await read_carried_proofs(store, PendingWrites[str](), SESSION, tasks.get, "6")
 
     assert carried == (StoredProof(id=1, proof=replace(PROOF, task="5")),)
 

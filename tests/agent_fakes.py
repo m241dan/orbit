@@ -1798,7 +1798,6 @@ def appeals_for(desk: AgentDesk, tasks: Tasks) -> Appeals:
         tasks,
         FakeStore(),
         desk.carried_proofs,
-        desk.carried_proofs,
         desk.session_commands,
         desk.agents.tree,
         desk.agents.spec_folder,

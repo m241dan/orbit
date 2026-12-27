@@ -145,7 +145,7 @@ class AppealRepairs:
         prover is given and its repair is judged against, with the commands the ``session``'s
         proofs offer. Raises :class:`TreeFailed` when git can't list or read the folder."""
         site = self._site
-        proofs = await site.desk.carried_proofs(appeal.task)
+        proofs = await site.desk.collect_carried_proofs(appeal.task)
         agreed = site.appeals.collect_agreed((appeal.task,))
         carried = (proofs, select_copy_session_commands(proofs, session), agreed)
         copy = await read_base_spec_copy(site.tree, site.spec_folder, commit, carried)

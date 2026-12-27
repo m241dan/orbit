@@ -585,7 +585,11 @@ class WorkLane:
 
     async def _collect_proofs(self, states: Sequence[TaskState]) -> tuple[StoredProof, ...]:
         return tuple(
-            [proof for state in states for proof in await self._desk.carried_proofs(state.id)]
+            [
+                proof
+                for state in states
+                for proof in await self._desk.collect_carried_proofs(state.id)
+            ]
         )
 
     def _has_wait(self, task_id: str) -> bool:

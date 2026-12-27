@@ -540,7 +540,7 @@ class AgentRun:
     ) -> Failure | Killed | MissingTool | None:
         if self._verifier is None or not self.role.verify:
             return None
-        proofs = await self._desk.carried_proofs(self._task_id)
+        proofs = await self._desk.collect_carried_proofs(self._task_id)
         agreed = self._desk.agreed_changes(self._task_id)
         claim = Claim(
             StepContext(request, self._image), reuse, proofs, self._desk.agents.spec_folder, agreed
@@ -596,13 +596,17 @@ class AgentRun:
     async def _list_visible_steps(self) -> tuple[VerificationStep, ...]:
         if self._verifier is None or not self.role.verify:
             return ()
-        return await self._verifier.list_steps(await self._desk.carried_proofs(self._task_id))
+        return await self._verifier.list_steps(
+            await self._desk.collect_carried_proofs(self._task_id)
+        )
 
     async def _get_task(self, arguments: dict[str, Any]) -> Reply:
         await self._run_window.take_baseline()
         steps = [step.name for step in await self._list_visible_steps()]
         pairing = self._desk.find_pairing(self.agent.id)
-        carried = tuple(stored.proof for stored in await self._desk.carried_proofs(self._task_id))
+        carried = tuple(
+            stored.proof for stored in await self._desk.collect_carried_proofs(self._task_id)
+        )
         return Reply(self._work.get_task(steps, self.role.runs_checks, pairing, carried))
 
     async def _complete_task(self, arguments: dict[str, Any]) -> Reply:
@@ -687,7 +691,7 @@ class AgentRun:
                 self._fixing,
                 Claim(
                     StepContext(request, self._image),
-                    proofs=await self._desk.carried_proofs(self._task_id),
+                    proofs=await self._desk.collect_carried_proofs(self._task_id),
                 ),
             )
 

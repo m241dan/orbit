@@ -7,9 +7,9 @@ from orbit.agent.application.carried_proofs import (
     ConfirmedProof,
     ProofStore,
     ProofStoreSite,
-    collect_carried_proofs,
+    read_carried_proofs,
 )
-from orbit.agent.domain.proofs import Proof
+from orbit.agent.domain.proofs import Proof, ProofsUnread
 from orbit.agent.domain.proving import ProofByTest
 from orbit.agent.domain.reviews import CommitReview, Finding, ReviewGroup, ReviewJob
 from orbit.agent.domain.storage_halt import FailedWrite
@@ -305,7 +305,7 @@ async def test_a_reader_started_during_an_open_carry_sees_the_tasks_proofs_once_
     with storing.proofs.open_carry() as carry:
         carry("9")
         reading = asyncio.create_task(
-            collect_carried_proofs(storing.store, storing.carries, "session-1", tasks.get, "9")
+            read_carried_proofs(storing.store, storing.carries, "session-1", tasks.get, "9")
         )
         await asyncio.sleep(0)
         assert not reading.done()
@@ -315,4 +315,5 @@ async def test_a_reader_started_during_an_open_carry_sees_the_tasks_proofs_once_
 
     async with asyncio.timeout(5):
         carried = await reading
+    assert not isinstance(carried, ProofsUnread)
     assert [(stored.proof.finding, stored.proof.task) for stored in carried] == [("F2", "9")]

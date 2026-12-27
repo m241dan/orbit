@@ -44,7 +44,7 @@ async def run_in_role_workspace(task_id: str, tasks: Tasks, desk: AgentDesk) -> 
     role = desk.agents.roles.get(role_name)
     where: Workspace = "checkout" if role is None else role.workspace
     run = AgentRun(task_id, tasks, None, desk).run
-    task = RunTask(role_name, proofs=await desk.carried_proofs(task_id))
+    task = RunTask(role_name, proofs=await desk.collect_carried_proofs(task_id))
     async with place_for(where, desk, task=task) as place:
         return await run(NotTaken(), place.root, place=place)
 

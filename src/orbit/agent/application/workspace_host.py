@@ -11,7 +11,6 @@ from orbit.agent.application.carried_proofs import (
     ProofRetry,
     ProofStore,
     ProofStoreSite,
-    collect_carried_proofs,
     land_proofs,
     read_carried_proofs,
 )
@@ -158,7 +157,7 @@ from orbit.agent.domain.pair_proposals import (
     find_side_habitat,
 )
 from orbit.agent.domain.pairs import Contract
-from orbit.agent.domain.proofs import FindingKey, OfferedCommand, StoredProof
+from orbit.agent.domain.proofs import FindingKey, OfferedCommand, ProofsUnread, StoredProof
 from orbit.agent.domain.refusals import STOPPING, Refused
 from orbit.agent.domain.reviews import ReviewPlanner
 from orbit.agent.domain.role_lanes import (
@@ -545,7 +544,6 @@ class WorkspaceHost:
             self._tasks,
             parts.store,
             desk.carried_proofs,
-            self._read_held_proofs,
             desk.session_commands,
             desk.agents.tree,
             desk.agents.spec_folder,
@@ -712,13 +710,7 @@ class WorkspaceHost:
     async def _list_newest_proofs(self, findings: Collection[FindingKey]) -> list[StoredProof]:
         return await self._store.list_newest_proofs(self._keeper.id, findings)
 
-    async def _read_carried_proofs(self, task_id: str) -> tuple[StoredProof, ...]:
-        find = self._board.find
-        return await collect_carried_proofs(
-            self._store, self._carries, self._keeper.id, find, task_id
-        )
-
-    async def _read_held_proofs(self, task_id: str) -> tuple[StoredProof, ...]:
+    async def _read_carried_proofs(self, task_id: str) -> tuple[StoredProof, ...] | ProofsUnread:
         find = self._board.find
         return await read_carried_proofs(self._store, self._carries, self._keeper.id, find, task_id)
 

@@ -102,10 +102,10 @@ The write follows the task onto the board, so a task could otherwise be read bef
 merge pass opens a carry (`ProofStore.open_carry`, over `orbit.execution`'s `PendingWrites`) before
 adding the task, names the task as it's added, and closes the carry once the write has ended,
 however it ended. Saving, giving and carrying proofs is one workflow, `ProofStore` in
-`orbit.agent.application.carried_proofs`, beside the reader `collect_carried_proofs`, built from
+`orbit.agent.application.carried_proofs`, beside the reader `read_carried_proofs`, built from
 the store, the halt, the clock, the session and the carries alone (`ProofStoreSite`), while
 `ProofRuns` only confirms and runs proofs; a workspace with no proof runs has no `ProofStore`
-either. Reading a task's carried proofs (`collect_carried_proofs`, for `get_task` and
+either. Reading a task's carried proofs (`read_carried_proofs`, for `get_task` and
 the run's spec copy) first waits for the open carries naming any task up its chain, so its brief
 never misses them. And as Orbit may stop between saving the session with the task filed and the
 write, a restored review lane, before any interrupted review settles or work starts, gives every
@@ -115,12 +115,14 @@ owns which task fixes it, and its proofs follow.
 
 A task carries its own proofs and those of every task it fixes, up its `fixes` chain
 (`find_carrying_tasks`, which stops at a task it has seen or can't find), so a fallback fix task
-carries the same proofs as the task it took over. `collect_carried_proofs` reads them with
-`list_task_proofs`; when they can't be read the task carries none, and the
-`orbit.proofs.unread` event goes on the span current (see [Spans](../telemetry/spans.md)). An
-appeal's `remove` answer reads them instead with `read_carried_proofs`, which raises the read's
-failure, so the appeal stays open rather than removing a test it couldn't see the proofs of (see
-[Appeals](appeals.md#answering)).
+carries the same proofs as the task it took over. `read_carried_proofs`, the one reader the desk
+and the appeals are given (`CarriedProofs`), reads them with `list_task_proofs`, and returns
+`ProofsUnread` with the store's error when they can't be read; each caller says what that means.
+The desk's `collect_carried_proofs`, which runs, checks and briefs use, takes the task as carrying
+none, and the `orbit.proofs.unread` event goes on the span current (see
+[Spans](../telemetry/spans.md)), as do the appeals' other reads; an appeal's `remove` answer
+raises the read's failure instead, so the appeal stays open rather than removing a test it
+couldn't see the proofs of (see [Appeals](appeals.md#answering)).
 
 `get_task` of a task that carries proofs adds, after the task's prompt:
 
@@ -530,7 +532,7 @@ a store that can't record that publishes a `storage_failed` error and leaves the
 landing that is refused, conflicts or fails its recheck leaves them `confirmed` and the base
 without them. Work parked for its pair holds its proofs' files in its parked commit, and its
 proofs stay `confirmed` while it waits. A pair's fix, which brings the parked commits back,
-carries them through its chain (`collect_carried_proofs` follows each task's `fixes`), so when
+carries them through its chain (`read_carried_proofs` follows each task's `fixes`), so when
 the pair lands the parked work with the fix, the landing allows the parked task's spec files and
 sets its proofs `landed` once it merges; a merge that fails leaves them `confirmed`. A task with
 no proofs lands as it always did.

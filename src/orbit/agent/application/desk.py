@@ -20,6 +20,7 @@ from orbit.agent.application.carried_proofs import (
     NewestProofs,
     SessionCommands,
     SessionProofs,
+    collect_carried_proofs,
 )
 from orbit.agent.application.container_memory import UNLIMITED, ContainerMemory
 from orbit.agent.application.content_trace import AgentFacts, record_launch
@@ -78,6 +79,7 @@ from orbit.agent.domain.mcp_proxy import ProxiedTool, is_proxied
 from orbit.agent.domain.merge_pass import Dismissal, ReviewSuggestion
 from orbit.agent.domain.mounts import find_conversation_keeping
 from orbit.agent.domain.peer_mail import Pairing, add_mail_waiting, read_peer_text
+from orbit.agent.domain.proofs import StoredProof
 from orbit.agent.domain.proving import CannotProve
 from orbit.agent.domain.refusals import ArgumentsRefused, failed_to
 from orbit.agent.domain.repairs import Referral, RepairRequest
@@ -373,6 +375,11 @@ class AgentDesk:
         self, mcp: McpProxying, telemetry: Telemetry, tool_calls: ToolCallApprovals | None
     ) -> ToolProxy:
         return ToolProxy(mcp, lambda: self.agents.roles, self.publish, telemetry, tool_calls)
+
+    async def collect_carried_proofs(self, task_id: str) -> tuple[StoredProof, ...]:
+        """The proofs task ``task_id`` carries; none when they can't be read, recorded on the span
+        current."""
+        return await collect_carried_proofs(self.carried_proofs, task_id)
 
     async def publish(self, event: Event) -> None:
         if isinstance(event, AgentExited):

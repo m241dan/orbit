@@ -5,8 +5,8 @@ from typing import Any
 
 from orbit.agent.application.carried_proofs import (
     CarriedProofs,
-    HeldProofs,
     SessionCommands,
+    collect_carried_proofs,
     list_copy_session_commands,
 )
 from orbit.agent.application.ports import (
@@ -73,7 +73,7 @@ from orbit.agent.domain.appeals import (
     word_test_unread,
     word_work_undropped,
 )
-from orbit.agent.domain.proofs import StoredProof, find_carrying_tasks
+from orbit.agent.domain.proofs import ProofsUnread, StoredProof, find_carrying_tasks
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.repairs import Referral
 from orbit.agent.domain.spec_folder import choose_guarded_folder
@@ -97,17 +97,16 @@ FindLens = Callable[[StoredProof], str | None]
 @dataclass(frozen=True)
 class AppealParts:
     """What the session's appeals work with: its ``tasks``, the ``store`` of its proofs, how to
-    read the proofs a task carries, ``carried_proofs``, or ``held_proofs`` where a failed read must
-    raise, and the commands its session's proofs offer, ``session_commands``, the coder's
-    ``tree``, if any, the spec folder as configured, ``spec_folder``, how to ``deliver`` a message
-    to the planner, ``post`` a notice and save what ``changed``, whether a planner can answer,
-    ``planner_ready``, how to ``dismiss`` a finding, ``queue_repair`` a prover task repairing a
-    test, whether a prover can, ``prover_ready``, and ``find_lens`` of a proof."""
+    read the proofs a task carries, ``carried_proofs``, and the commands its session's proofs
+    offer, ``session_commands``, the coder's ``tree``, if any, the spec folder as configured,
+    ``spec_folder``, how to ``deliver`` a message to the planner, ``post`` a notice and save what
+    ``changed``, whether a planner can answer, ``planner_ready``, how to ``dismiss`` a finding,
+    ``queue_repair`` a prover task repairing a test, whether a prover can, ``prover_ready``, and
+    ``find_lens`` of a proof."""
 
     tasks: Tasks
     store: SessionStore
     carried_proofs: CarriedProofs
-    held_proofs: HeldProofs
     session_commands: SessionCommands
     tree: CoderTree | None
     spec_folder: str | None
@@ -193,7 +192,7 @@ class Appeals:
     async def is_offered(self, task_id: str) -> bool:
         """Whether a coder of task ``task_id`` may appeal: it carries proofs, or the base has the
         spec folder."""
-        if await self._parts.carried_proofs(task_id):
+        if await self._collect_carried(task_id):
             return True
         try:
             base = await self._read_base()
@@ -231,7 +230,7 @@ class Appeals:
     async def _read_request(
         self, task_id: str, arguments: Mapping[str, Any]
     ) -> tuple[AppealRequest, _BaseSpec | None, _CopyRead] | ArgumentsRefused:
-        proofs = await self._parts.carried_proofs(task_id)
+        proofs = await self._collect_carried(task_id)
         try:
             base, copy = await self._read_copy(task_id, proofs)
         except TreeFailed as error:
@@ -363,7 +362,7 @@ class Appeals:
         return Reply(reply)
 
     async def _ask_change(self, appeal: Appeal, answer: AppealAnswer) -> Reply:
-        proofs = await self._parts.carried_proofs(appeal.task)
+        proofs = await self._collect_carried(appeal.task)
         try:
             base, text = await self._read_held_copy(appeal, proofs)
         except TreeFailed as error:
@@ -416,7 +415,7 @@ class Appeals:
         reopened = reopen_appeal(appeal)
         self._book = replace(self._book, appeals=replace_appeal(self._book.appeals, reopened))
         await self._parts.changed()
-        proofs = await self._parts.carried_proofs(appeal.task)
+        proofs = await self._collect_carried(appeal.task)
         try:
             _, text = await self._read_held_copy(appeal, proofs)
         except TreeFailed as error:
@@ -450,11 +449,20 @@ class Appeals:
         if answer.verdict != "remove":
             return {}
         base = await self._read_base()
-        held = list_test_proofs(await self._parts.held_proofs(appeal.task), appeal.test)
+        held = list_test_proofs(await self._read_held(appeal.task), appeal.test)
         unlanded = list_unlanded_proofs(held)
         reason = word_dismissal_reason(appeal.id, answer.note)
         await waited_out(self._retire(held, unlanded, reason))
         return choose_removal(appeal, () if base is None else base.listed)
+
+    async def _collect_carried(self, task_id: str) -> tuple[StoredProof, ...]:
+        return await collect_carried_proofs(self._parts.carried_proofs, task_id)
+
+    async def _read_held(self, task_id: str) -> tuple[StoredProof, ...]:
+        held = await self._parts.carried_proofs(task_id)
+        if isinstance(held, ProofsUnread):
+            raise ReadFailed(held.reason)
+        return held
 
     async def _retire(
         self, held: Collection[StoredProof], unlanded: Collection[StoredProof], reason: str

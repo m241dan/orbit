@@ -29,11 +29,8 @@ from orbit.execution.pending import PendingWrites
 from orbit.protocol import STORAGE_FAILED, ErrorOccurred, TaskState
 from orbit.tracing import SpanEventName, current_span
 
-CarriedProofs = Callable[[str], Awaitable[tuple[StoredProof, ...]]]
-"""The proofs a task carries, given its id."""
-
-HeldProofs = Callable[[str], Awaitable[tuple[StoredProof, ...]]]
-"""The proofs a task carries, given its id. Raises :class:`ReadFailed` when they can't be read."""
+CarriedProofs = Callable[[str], Awaitable[tuple[StoredProof, ...] | ProofsUnread]]
+"""The proofs a task carries, given its id; or why they can't be read."""
 
 SessionProofs = Callable[[], Awaitable[Sequence[StoredProof]]]
 """The session's proofs, oldest first. Raises :class:`ReadFailed` when they can't be read."""
@@ -81,35 +78,32 @@ async def read_copy_session_commands(read: SessionCommands) -> Sequence[OfferedC
     return () if isinstance(session, ProofsUnread) else session
 
 
-async def collect_carried_proofs(
-    store: SessionStore,
-    carries: PendingWrites[str],
-    session_id: str,
-    find: Callable[[str], TaskState | None],
-    task_id: str,
-) -> tuple[StoredProof, ...]:
-    """The proofs task ``task_id`` of the session ``session_id`` carries, its own and those of
-    every task it fixes up its chain, once the proofs being given those tasks in ``carries`` are
-    written; none when they can't be read, recorded on the span current."""
-    try:
-        return await read_carried_proofs(store, carries, session_id, find, task_id)
-    except ReadFailed as error:
-        current_span().event(SpanEventName.PROOFS_UNREAD, {"error": str(error)})
-        return ()
-
-
 async def read_carried_proofs(
     store: SessionStore,
     carries: PendingWrites[str],
     session_id: str,
     find: Callable[[str], TaskState | None],
     task_id: str,
-) -> tuple[StoredProof, ...]:
-    """The proofs task ``task_id`` carries, as :func:`collect_carried_proofs` reads them, raising
-    :class:`ReadFailed` when they can't be read."""
+) -> tuple[StoredProof, ...] | ProofsUnread:
+    """The proofs task ``task_id`` of the session ``session_id`` carries, its own and those of
+    every task it fixes up its chain, once the proofs being given those tasks in ``carries`` are
+    written; or why they can't be read."""
     carrying = find_carrying_tasks(task_id, find)
     await carries.wait_for(carrying)
-    return tuple(await store.list_task_proofs(session_id, carrying))
+    try:
+        return tuple(await store.list_task_proofs(session_id, carrying))
+    except ReadFailed as error:
+        return ProofsUnread(str(error))
+
+
+async def collect_carried_proofs(read: CarriedProofs, task_id: str) -> tuple[StoredProof, ...]:
+    """The proofs task ``task_id`` carries, through ``read``; none when they can't be read,
+    recorded on the span current."""
+    carried = await read(task_id)
+    if isinstance(carried, ProofsUnread):
+        current_span().event(SpanEventName.PROOFS_UNREAD, {"error": carried.reason})
+        return ()
+    return carried
 
 
 async def land_proofs(store: SessionStore, publish: Publish, proofs: Sequence[StoredProof]) -> None:
@@ -138,7 +132,7 @@ class ConfirmedProof:
 class ProofStoreSite:
     """Proofs are saved to ``store`` with ``session_id``'s session and ``clock``'s time, a failed
     write halting the session at ``halt``; the tasks whose proofs are being given them are named
-    in ``carries``, which :func:`collect_carried_proofs` waits on."""
+    in ``carries``, which :func:`read_carried_proofs` waits on."""
 
     store: SessionStore
     halt: Halting
