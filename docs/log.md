@@ -2,6 +2,13 @@
 
 ## 2026-12-27
 
+- Each review finding now keeps the kind of proof that proved it and whether it was past
+  `proofs_per_review`, saved with the session (format 52), in place of a copy the review lane
+  kept while it ran: a prover stopped after attaching its proof, as by a usage pause, or run
+  again after a restart, now ends its span `orbit.proof.ending` `proven` with its
+  `orbit.proof.kind`, and the merge pass's `orbit.proofs.<lens>.*` counts hold across a restart
+  ([Review spans](telemetry/review-spans.md), [Findings](reviews/findings.md#proof),
+  [What a session holds](sessions/what-a-session-holds.md#format-versions)).
 - A Domain rule, `word_repair_ending`, now words why a repair task ended without an answer, from
   its title of `reason_detail` or else its reason as the prover's endings are, or that it was
   removed; the planner's message is unchanged

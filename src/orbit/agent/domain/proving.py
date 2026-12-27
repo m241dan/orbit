@@ -1,7 +1,7 @@
 import re
 import shlex
 from collections.abc import Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from typing import Any, Final, Literal, assert_never
 
 from orbit.agent.domain.proofs import (
@@ -169,7 +169,7 @@ def start_proving(group: ReviewGroup, choice: ProofChoice, limit: int) -> Review
 
 def _start_proof(finding: Finding, choice: ProofChoice, over_cap: str) -> Finding:
     if finding.id in choice.over_cap:
-        return replace(finding, proof="unproven", proof_note=over_cap)
+        return replace(finding, proof="unproven", proof_note=over_cap, proof_cap="over_cap")
     if finding.id not in choice.prove:
         return replace(finding, proof="not_applicable")
     if finding.prover is None:
@@ -905,11 +905,13 @@ def word_proof_confirmed(finding: str) -> str:
     return f"Orbit confirmed your proof: {finding} is proven."
 
 
-def mark_proven(group: ReviewGroup, task_id: str, finding_id: str, note: str) -> ReviewGroup:
-    """``group`` with finding ``finding_id`` proven with ``note``, if it still waits for prover
-    task ``task_id``."""
+def mark_proven(
+    group: ReviewGroup, task_id: str, finding_id: str, kind: ProofKind, note: str
+) -> ReviewGroup:
+    """``group`` with finding ``finding_id`` proven by a proof of ``kind`` with ``note``, if it
+    still waits for prover task ``task_id``."""
     findings = tuple(
-        replace(finding, proof="proven", proof_note=note)
+        replace(finding, proof="proven", proof_note=note, proof_kind=kind)
         if finding.id == finding_id and _is_waiting_on(finding, task_id)
         else finding
         for finding in group.findings
@@ -942,44 +944,25 @@ _PROVEN_COUNTS: Final[Mapping[ProofKind, ProofCount]] = {
 }
 
 
-@dataclass(frozen=True)
-class ProvingRecord:
-    """What a review's proof states leave out: the findings past the cap, and the kind of proof
-    that proved each proven finding."""
-
-    over_cap: frozenset[str] = frozenset()
-    kinds: Mapping[str, ProofKind] = field(default_factory=dict)
-
-
-def start_proving_record(choice: ProofChoice) -> ProvingRecord:
-    return ProvingRecord(over_cap=frozenset(choice.over_cap))
-
-
-def record_proof_kind(record: ProvingRecord, finding_id: str, kind: ProofKind) -> ProvingRecord:
-    return replace(record, kinds={**record.kinds, finding_id: kind})
-
-
-def count_proofs(group: ReviewGroup, record: ProvingRecord) -> dict[str, dict[ProofCount, int]]:
+def count_proofs(group: ReviewGroup) -> dict[str, dict[ProofCount, int]]:
     """How many of each lens's findings in ``group`` ended each way proving ends, by lens; none for
-    a review proving didn't reach. A proven finding whose kind ``record`` doesn't hold, as after a
-    restart, counts as neither kind."""
+    a review proving didn't reach. A proven finding saved without its kind of proof, as by an
+    older session format, counts as neither kind."""
     lenses = dict.fromkeys(finding.role for finding in group.findings if finding.proof is not None)
-    return {lens: _count_lens_proofs(group, record, lens) for lens in lenses}
+    return {lens: _count_lens_proofs(group, lens) for lens in lenses}
 
 
-def _count_lens_proofs(
-    group: ReviewGroup, record: ProvingRecord, lens: str
-) -> dict[ProofCount, int]:
-    counted = [_name_proof_count(f, record) for f in group.findings if f.role == lens]
+def _count_lens_proofs(group: ReviewGroup, lens: str) -> dict[ProofCount, int]:
+    counted = [_name_proof_count(f) for f in group.findings if f.role == lens]
     return {name: counted.count(name) for name in PROOF_COUNTS}
 
 
-def _name_proof_count(finding: Finding, record: ProvingRecord) -> ProofCount | None:
+def _name_proof_count(finding: Finding) -> ProofCount | None:
     match finding.proof:
         case "proven":
-            return _name_proven_count(record.kinds.get(finding.id))
+            return _name_proven_count(finding.proof_kind)
         case "unproven":
-            return "over_cap" if finding.id in record.over_cap else "unproven"
+            return "over_cap" if finding.proof_cap == "over_cap" else "unproven"
         case "not_applicable":
             return "not_applicable"
         case _:

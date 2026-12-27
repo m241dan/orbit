@@ -84,7 +84,6 @@ from orbit.agent.domain.proving import (
     ProofAttachment,
     ProofChoice,
     ProofRefused,
-    ProvingRecord,
     QueueProvers,
     add_prover,
     build_finding_values,
@@ -98,9 +97,7 @@ from orbit.agent.domain.proving import (
     is_review_due,
     mark_proven,
     mark_unproven,
-    record_proof_kind,
     start_proving,
-    start_proving_record,
     word_proof_confirmed,
     word_proof_note,
 )
@@ -278,7 +275,6 @@ class ReviewLane:
         self._publish = desk.publish
         self._bookings: dict[str, _Booking] = {}
         self._group_by_batch: dict[str, ReviewGroup] = {}
-        self._proving_by_batch: dict[str, ProvingRecord] = {}
         self._severity_by_task: dict[str, Severity] = {}
         self._batches_finishing: set[str] = set()
         self.holds: MergeHolds | None = None
@@ -582,11 +578,6 @@ class ReviewLane:
         self._group_by_batch = kept_groups(
             self._group_by_batch, self.planner.open_batches, self._board.find
         )
-        self._proving_by_batch = {
-            batch: record
-            for batch, record in self._proving_by_batch.items()
-            if batch in self._group_by_batch
-        }
         filed = self._filed_tasks()
         self._severity_by_task = {t: s for t, s in self._severity_by_task.items() if t in filed}
         self._prune_bookings()
@@ -841,29 +832,28 @@ class ReviewLane:
             return Reply(NOT_PROVING, is_error=True)
         if not await store.keep(batch, finding, confirmed):
             return Reply(PROOF_UNSAVED, is_error=True)
+        kind = confirmed.attachment.kind
         note = word_proof_note(confirmed.attachment, confirmed.output)
-        proven = self._prove_finding(batch, task_id, finding, note)
+        proven = self._prove_finding(batch, task_id, finding, kind, note)
         if any(is_proven_by(group, task_id, finding) for group in proven):
-            self._record_proof_kind(task_id, batch, finding, confirmed.attachment.kind)
+            self._refresh_proving(task_id, batch)
         await self._show_findings(proven)
         await self._hooks.changed()
         return Reply(word_proof_confirmed(finding))
 
     def _prove_finding(
-        self, batch: str, task_id: str, finding: str, note: str
+        self, batch: str, task_id: str, finding: str, kind: ProofKind, note: str
     ) -> list[ReviewGroup]:
         """Prove ``finding`` of ``batch``, if it's still there; returns its review, if it is."""
         self._group_by_batch = {
-            each: mark_proven(group, task_id, finding, note) if each == batch else group
+            each: mark_proven(group, task_id, finding, kind, note) if each == batch else group
             for each, group in self._group_by_batch.items()
         }
         return [group for each, group in self._group_by_batch.items() if each == batch]
 
-    def _record_proof_kind(self, task_id: str, batch: str, finding: str, kind: ProofKind) -> None:
-        record = self._proving_by_batch.get(batch, ProvingRecord())
-        self._proving_by_batch[batch] = record_proof_kind(record, finding, kind)
+    def _refresh_proving(self, task_id: str, batch: str) -> None:
         tally = self._find_booking(task_id).tally or ReviewTally()
-        tally.record_proof(kind)
+        tally.proving = self._describe_proving(task_id, batch)
 
     def find_lens(self, stored: StoredProof) -> str | None:
         """The lens that raised the finding ``stored`` proves, while its review holds it."""
@@ -1160,7 +1150,7 @@ class ReviewLane:
     def _describe_proving(self, task_id: str, batch: str) -> Proving | None:
         group = self._group_by_batch.get(batch)
         finding = None if group is None else find_proved_finding(group, task_id)
-        return None if finding is None else Proving(finding.role, finding.kind)
+        return None if finding is None else Proving(finding.role, finding.kind, finding.proof_kind)
 
     async def _ended(self, task_id: str) -> None:
         if not cancelling():
@@ -1199,14 +1189,14 @@ class ReviewLane:
             await self._close_review(batch, "published")
             return
         ended = end_task_in(group, task_id)
-        self._count_outcomes(task_id, batch, ended)
+        self._count_outcomes(task_id, ended)
         await self._settle(batch, ended, "published")
 
-    def _count_outcomes(self, task_id: str, batch: str, group: ReviewGroup) -> None:
+    def _count_outcomes(self, task_id: str, group: ReviewGroup) -> None:
         tally = self._find_booking(task_id).tally
         if tally is not None and task_id in group.merges:
             tally.outcomes = count_outcomes(group)
-            tally.proofs = count_proofs(group, self._proving_by_batch.get(batch, ProvingRecord()))
+            tally.proofs = count_proofs(group)
 
     async def _settle(self, batch: str, group: ReviewGroup, publishing: Publishing) -> None:
         self._group_by_batch[batch] = group
@@ -1252,7 +1242,6 @@ class ReviewLane:
         if not booked.provers:
             return await self._merge(batch, group, publishing)
         self._group_by_batch[batch] = start_proving(booked, choice, self.planner.limits.proofs)
-        self._proving_by_batch[batch] = start_proving_record(choice)
         return queued
 
     async def _queue_provers(

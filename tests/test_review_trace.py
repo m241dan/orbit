@@ -506,8 +506,7 @@ def traced_prover(proving: Proving, proof: ProofKind | None) -> Mapping[str, Any
     tracing, board, task_id = unit_tracing(traced)
 
     with tracing.review(board, task_id, Queued(JOB, "batch-1", 3, proving=proving)) as tally:
-        if proof is not None:
-            tally.record_proof(proof)
+        tally.proving = Proving(proving.lens, proving.finding_kind, proof)
         board.add_usage(task_id, REVIEW_COST)
 
     [review] = traced.spans(SpanName.REVIEW)
@@ -536,12 +535,26 @@ def test_a_prover_that_proves_nothing_records_its_finding_unproven_with_no_proof
     }
 
 
-def test_a_review_that_isnt_a_provers_ignores_a_proof_and_records_none() -> None:
+def test_a_provers_review_seeded_with_its_findings_proof_records_it_proven() -> None:
+    traced = Traced()
+    tracing, board, task_id = unit_tracing(traced)
+    proving = Proving("bugs-reviewer", "unhandled_failure", "test")
+
+    with tracing.review(board, task_id, Queued(JOB, "batch-1", 3, proving=proving)):
+        pass
+
+    [review] = traced.spans(SpanName.REVIEW)
+    attributes = read_attributes(review)
+    assert attributes["orbit.proof.kind"] == "test"
+    assert attributes["orbit.proof.ending"] == "proven"
+
+
+def test_a_review_that_isnt_a_provers_records_no_proof() -> None:
     traced = Traced()
     tracing, board, task_id = unit_tracing(traced)
 
-    with tracing.review(board, task_id, Queued(JOB, "batch-1", 3)) as tally:
-        tally.record_proof("test")
+    with tracing.review(board, task_id, Queued(JOB, "batch-1", 3)):
+        pass
 
     [review] = traced.spans(SpanName.REVIEW)
     assert not [k for k in read_attributes(review) if k.startswith("orbit.proof")]

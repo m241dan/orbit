@@ -62,9 +62,12 @@ usage is the task list's as the span ends; a review removed from it by then has 
 A prover's span carries its finding's lens and kind and its proof's kind, never the finding's
 title or body, the proof's files, its command or output, or the prover's note. Each lens of a
 review that proved findings has all five of its `orbit.proofs.<lens>.*` counts on the merge pass's
-span, as its `orbit.findings.*` are; Orbit keeps which findings were over the cap and which kind
-of proof proved each only while it runs, so a finding proven before Orbit restarted counts as
-neither `proven_test` nor `proven_rule`, and one over the cap then counts as `unproven`.
+span, as its `orbit.findings.*` are. Each finding keeps the kind of proof that proved it and
+whether it was over the cap, saved with the session, so the counts and a prover's
+`orbit.proof.kind` and `orbit.proof.ending` hold across a stop or a restart: a prover run again
+after attaching its proof, as after a usage pause, ends its new span `proven`. Only a finding
+proven in a session saved before format 52, which kept neither, counts as neither `proven_test`
+nor `proven_rule`, and one over the cap then counts as `unproven`.
 
 A review that ends in error, or whose run breaks on a bug, has the span's error status with its
 reason as the message, and an `exception` event with that message.

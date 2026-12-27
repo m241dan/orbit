@@ -1411,3 +1411,45 @@ async def test_a_proof_saved_after_its_finding_moved_on_is_recorded_unproven() -
         f"orbit.proofs.{BUGS}.{name}": count
         for name, count in (NO_PROOFS | {"unproven": 1}).items()
     }
+
+
+def proves_then_hangs(copy: ProverCopy, hosts: list[WorkspaceHost], proven: asyncio.Event) -> Play:
+    """F1's prover whose proof orbit confirms, then hanging until stopped."""
+
+    async def prove(call: Call) -> TurnEndReason:
+        attachment = ProofByTest("F1", (TEST_FILE,), PYTEST, folder_command=FOLDER_PYTEST)
+        await lane_of(hosts[0]).attach_proof("4", attachment, copy.fill())
+        proven.set()
+        return await hangs(call)
+
+    return prove
+
+
+async def test_a_prover_stopped_after_proving_and_run_again_ends_its_span_proven() -> None:
+    traced, proven = Traced(), asyncio.Event()
+    hosts: list[WorkspaceHost] = []
+    steps, copy, store = ProofSteps(), ProverCopy(), FakeStore()
+    cast = finding_one(proves_then_hangs(copy, hosts, proven))
+    cast.plays[prove_cue("F1")].append(exits)
+    session, _ = proving_session(
+        cast,
+        claims_done,
+        store=store,
+        verification=checking((LINT,), steps),
+        habitat_checkouts=HabitatCheckouts(copy.checkouts, LOCAL_MIRROR, copy.spec_copies),
+        telemetry=traced.telemetry,
+    )
+    hosts.append(session)
+    await start(session)
+    await asyncio.wait_for(proven.wait(), 10)
+    lane = lane_of(session)
+    await lane.stop()
+    lane.kick()
+    await asyncio.wait_for(settle(session), 10)
+    await session.close()
+
+    first, second = review_spans(traced, PROVER)
+    for span in (first, second):
+        assert (span["orbit.proof.ending"], span["orbit.proof.kind"]) == ("proven", "test")
+    [merge] = review_spans(traced, REVIEWER)
+    assert merge[f"orbit.proofs.{BUGS}.proven_test"] == 1

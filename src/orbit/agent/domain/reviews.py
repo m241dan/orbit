@@ -6,6 +6,7 @@ from typing import Annotated, Any, Literal, assert_never, get_args
 from pydantic import BaseModel, ConfigDict, NonNegativeInt, with_config
 
 from orbit.agent.domain.knowledge import Concept, sample_concepts
+from orbit.agent.domain.proofs import ProofKind
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.review_sample import Choose, Draw, sample_files, with_sample
 from orbit.agent.domain.roles import Role
@@ -221,6 +222,8 @@ ReviewStage = Literal["reviewing", "proving", "merging"]
 
 ProofState = Literal["not_applicable", "pending", "proven", "unproven"]
 
+ProofCap = Literal["within_cap", "over_cap"]
+
 ReviewField = Literal["commit", "batch", "super", "set"]
 
 NOT_BOOKED_FOR_FINDINGS = "Only reviews orbit queued itself can report findings."
@@ -249,6 +252,8 @@ class Finding:
     proof: ProofState | None = None
     proof_note: str | None = None
     prover: str | None = None
+    proof_kind: ProofKind | None = None
+    proof_cap: ProofCap = "within_cap"
 
 
 @dataclass(frozen=True)

@@ -9,7 +9,6 @@ from orbit.agent.domain.proving import (
     FinishProving,
     MergeReview,
     ProofChoice,
-    ProvingRecord,
     QueueProvers,
     ReviewStep,
     add_prover,
@@ -26,9 +25,7 @@ from orbit.agent.domain.proving import (
     mark_proven,
     mark_unproven,
     read_cannot_prove,
-    record_proof_kind,
     start_proving,
-    start_proving_record,
 )
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.reviews import (
@@ -349,16 +346,14 @@ def test_proving_counts_each_lenses_findings_by_the_kind_of_proof_or_how_they_we
     None
 ):
     group = reviewed(
-        replace(found(1), proof="proven", prover="7"),
-        replace(found(2, role=SECURITY), proof="proven", prover="8"),
+        replace(found(1), proof="proven", prover="7", proof_kind="test"),
+        replace(found(2, role=SECURITY), proof="proven", prover="8", proof_kind="rule"),
         replace(found(3, role=LOGIC), proof="unproven", prover="9"),
-        replace(found(4, role=LOGIC), proof="unproven"),
+        replace(found(4, role=LOGIC), proof="unproven", proof_cap="over_cap"),
         replace(found(5, role=FIT), proof="not_applicable"),
     )
-    started = start_proving_record(ProofChoice(prove=("F1", "F2", "F3"), over_cap=("F4",)))
-    record = record_proof_kind(record_proof_kind(started, "F1", "test"), "F2", "rule")
 
-    assert count_proofs(group, record) == {
+    assert count_proofs(group) == {
         BUGS: NO_PROOFS | {"proven_test": 1},
         SECURITY: NO_PROOFS | {"proven_rule": 1},
         LOGIC: NO_PROOFS | {"unproven": 1, "over_cap": 1},
@@ -367,19 +362,34 @@ def test_proving_counts_each_lenses_findings_by_the_kind_of_proof_or_how_they_we
 
 
 def test_a_review_proving_never_reached_counts_no_proofs() -> None:
-    assert count_proofs(reviewed(found(1), found(2, role=FIT)), ProvingRecord()) == {}
+    assert count_proofs(reviewed(found(1), found(2, role=FIT))) == {}
 
 
-def test_a_proven_finding_whose_kind_isnt_recorded_counts_as_neither_kind() -> None:
+def test_a_proven_finding_saved_without_its_kind_counts_as_neither_kind() -> None:
     group = reviewed(
         replace(found(1), proof="proven", prover="7"), replace(found(2), proof="pending")
     )
-    assert count_proofs(group, ProvingRecord()) == {BUGS: NO_PROOFS}
+    assert count_proofs(group) == {BUGS: NO_PROOFS}
+
+
+def test_proving_started_counts_the_findings_past_the_cap_apart_from_the_unproven() -> None:
+    group = add_prover(reviewed(found(1), found(2), found(3)), "F1", "7")
+    choice = ProofChoice(prove=("F1", "F2"), over_cap=("F3",))
+    started = start_proving(group, choice, 2)
+    assert [f.proof_cap for f in started.findings] == ["within_cap", "within_cap", "over_cap"]
+    assert count_proofs(started) == {BUGS: NO_PROOFS | {"unproven": 1, "over_cap": 1}}
+
+
+def test_a_finding_proven_counts_by_the_kind_of_proof_that_proved_it() -> None:
+    group = proving(PENDING, replace(found(2), proof="pending", prover="8"), provers=("7", "8"))
+    proven = mark_proven(mark_proven(group, "7", "F1", "test", "A."), "8", "F2", "rule", "B.")
+    assert [f.proof_kind for f in proven.findings] == ["test", "rule"]
+    assert count_proofs(proven) == {BUGS: NO_PROOFS | {"proven_test": 1, "proven_rule": 1}}
 
 
 def test_a_finding_is_proven_by_its_own_prover_only_once_proven() -> None:
     group = proving(PENDING, replace(found(2), proof="pending", prover="8"), provers=("7", "8"))
-    proven = mark_proven(group, "7", "F1", "Proved by a test.")
+    proven = mark_proven(group, "7", "F1", "test", "Proved by a test.")
     assert is_proven_by(proven, "7", "F1")
     assert not is_proven_by(group, "7", "F1")
     assert not is_proven_by(proven, "8", "F1")

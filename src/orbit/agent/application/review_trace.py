@@ -1,6 +1,6 @@
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 from orbit.agent.application.span_usage import usage_attributes
 from orbit.agent.application.task_trace import TaskFailed
@@ -52,10 +52,6 @@ class ReviewTally:
 
     def found(self) -> None:
         self.findings = (self.findings or 0) + 1
-
-    def record_proof(self, kind: ProofKind) -> None:
-        if self.proving is not None:
-            self.proving = replace(self.proving, proof=kind)
 
     def count(self, *, refused: bool) -> None:
         if refused:

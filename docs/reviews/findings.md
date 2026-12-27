@@ -39,8 +39,9 @@ review has already reported 10 findings, the most allowed.`).
 ## Proof
 
 Each finding has a proof state, one of `not_applicable`, `pending`, `proven` or `unproven`
-(`PROOF_STATES` in `orbit.protocol`), with the note its prover left and the id of the prover task
-proving it, and each review keeps its prover tasks; a review's stages are `reviewing`, `proving`
+(`PROOF_STATES` in `orbit.protocol`), with the note its prover left, the id of the prover task
+proving it, the kind of proof that proved it (`test` or `rule`) and whether it was past
+`proofs_per_review`, and each review keeps its prover tasks; a review's stages are `reviewing`, `proving`
 and `merging`. A role's `provable` field marks the lenses whose findings a prover reproduces (see
 [A role's fields](../configuration/role-fields.md)).
 
@@ -51,7 +52,8 @@ finding was provable, the `prove` trigger or the `prover` role is disabled, the 
 no task checks, or `proofs_per_review` is 0, and of every super, knowledge, own or set review.
 When at least one prover is queued, the review is `proving`, and each of its findings is given a
 state at once: `pending` for one a prover is proving, with that prover's task id; `unproven`, with
-the note `Past proofs_per_review (10): not proved.`, for a provable finding past the cap; and
+the note `Past proofs_per_review (10): not proved.`, for a provable finding past the cap, marked as over it, which telemetry counts apart but every
+view shows as `unproven`; and
 `not_applicable` for every other one, a finding of a lens that isn't provable, or of a kind that
 skips the prover. A `pending` finding becomes `unproven` when its prover can't prove it or ends
 any other way, its note saying why (see [Provers](provers.md#what-ends-a-prover)). It becomes `proven`

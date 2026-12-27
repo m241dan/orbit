@@ -642,16 +642,16 @@ def test_marking_a_finding_proven_keeps_the_note_and_leaves_the_others() -> None
     group = ReviewGroup(
         JOB, stage="proving", provers=("7", "8"), findings=(pending(1, "7"), pending(2, "8"))
     )
-    proven = mark_proven(group, "7", "F1", "Proved by a test: pytest.")
-    assert [(f.id, f.proof, f.proof_note) for f in proven.findings] == [
-        ("F1", "proven", "Proved by a test: pytest."),
-        ("F2", "pending", None),
+    proven = mark_proven(group, "7", "F1", "test", "Proved by a test: pytest.")
+    assert [(f.id, f.proof, f.proof_note, f.proof_kind) for f in proven.findings] == [
+        ("F1", "proven", "Proved by a test: pytest.", "test"),
+        ("F2", "pending", None, None),
     ]
 
 
 def test_a_finding_no_longer_waiting_for_the_prover_isnt_marked_proven() -> None:
     group = ReviewGroup(JOB, stage="proving", provers=("7",), findings=(pending(1, "8"),))
-    assert mark_proven(group, "7", "F1", "Proved.") == group
+    assert mark_proven(group, "7", "F1", "rule", "Proved.") == group
 
 
 FOLDER_PYTEST = ("uv", "run", "pytest", "spec/bug-regression")

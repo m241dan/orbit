@@ -249,7 +249,8 @@ it and attach again until its time limit. A confirmed one is saved to the store 
 [Finding proofs](proofs.md)), with the session, the review's batch, the finding, the reviewed
 commit, its kind, files with their text, command, place, note, folder command, failing output
 and its hidden variant's files, if any; then, if the
-finding still waits for that prover, it becomes `proven` with the note `word_proof_note` writes,
+finding still waits for that prover, it becomes `proven`, keeping its proof's kind, with the note
+`word_proof_note` writes,
 `Proved by a test: <command>.` or `Proved by a lint rule flagging <place>: <command>.`, the end of
 the failing output and `The prover's note: <note>` when it left one, nothing of a hidden variant,
 and its lens task's findings
