@@ -179,6 +179,7 @@ verbs = [
     "issue",
     "itemize",
     "join",
+    "judge",
     "keep",
     "kick",
     "kill",

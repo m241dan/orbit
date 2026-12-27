@@ -1,9 +1,10 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 
+from orbit.agent.application.carried_proofs import ProofsUnread
 from orbit.agent.application.ports import TreeFiles
 from orbit.agent.domain.checks import CONFIG_PATH
-from orbit.agent.domain.proofs import list_spec_candidates
-from orbit.agent.domain.spec_folder import SpecChange, find_spec_changes
+from orbit.agent.domain.proofs import StoredProof, list_spec_candidates
+from orbit.agent.domain.spec_folder import SpecChange, find_spec_changes, refuse_spec_change
 
 type SpecWork = str | Mapping[str, str | None]
 """The work a spec change is read of: the tree or commit it's at, or the texts of the paths it
@@ -30,6 +31,26 @@ async def read_spec_change(
     texts = await _read_work(tree, work, under)
     at_base = await tree.read_blobs(base, under)
     return SpecChange(tuple(changed), *configs, tuple(listed), texts, at_base)
+
+
+ReadSession = Callable[[], Awaitable[Sequence[StoredProof] | ProofsUnread]]
+"""The session's proofs, or why they can't be read, in the caller's own words."""
+
+
+async def judge_spec_change(
+    change: SpecChange,
+    configured: str | None,
+    proofs: Sequence[StoredProof],
+    read_session: ReadSession,
+    agreed: Mapping[str, str | None],
+) -> str | None:
+    """Why work that made ``change`` is refused, as :func:`refuse_spec_change` judges it, reading
+    the session's proofs through ``read_session`` only when the change has spec work and
+    ``proofs`` are carried; when they can't be read, the reason ``read_session`` gives."""
+    session = await read_session() if proofs and change.work else ()
+    if isinstance(session, ProofsUnread):
+        return session.reason
+    return refuse_spec_change(change, configured, proofs, session, agreed)
 
 
 async def _read_configs(

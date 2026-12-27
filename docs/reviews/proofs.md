@@ -208,7 +208,10 @@ whether or not the base has a `[spec]` table. These refusals of the setting appl
 the folder is guarded, as at the landing, and come after the folder's: the claim, the landing and
 a habitat proposal all build one `SpecChange` with `read_spec_change` (in
 `orbit.agent.application.spec_change`) and ask Domain's `refuse_spec_change` (below,
-[At the landing](#at-the-landing)). The session's proofs are read, through the
+[At the landing](#at-the-landing)), the claim and the landing through `judge_spec_change`
+beside it, which reads the session's proofs, through a reader each caller words its own failure
+in, only when the change has spec work and proofs are carried, and a habitat proposal directly,
+with no proofs. The session's proofs are read, through the
 verifier's `session_proofs` (the desk's), only for a claim carrying proofs whose work changed a
 path under a folder the spec folder may be; when they can't be read, the claim is refused with `Orbit couldn't read the
 session's proofs to check the spec folder against the marker it writes, so it couldn't judge the
@@ -462,7 +465,7 @@ landing brings in, each changed path holding the start's text or Orbit's copy's
 (`find_spec_refusal`, with Orbit's copy as `build_spec_copy` builds it from the start's marker
 and the session's proofs, as the landing writes it, so the proofs' files and the marker Orbit
 writes are allowed and nothing else; session proofs that can't be read refuse the landing with
-`word_session_proofs_unread`), and refuses any
+`word_session_proofs_unread`; `judge_spec_change` reads them and judges, as for the claim), and refuses any
 change to `[spec]`, or a config left unparsable, with
 `find_spec_setting_refusal`, whether or not the folder is guarded. The proofs are read only for a
 landing that changed a spec path. Refused, the work is set aside with the reason, as a refused

@@ -26,7 +26,7 @@ from orbit.agent.application.ports import (
     TreeFiles,
     WriteTree,
 )
-from orbit.agent.application.spec_change import read_spec_change
+from orbit.agent.application.spec_change import judge_spec_change, read_spec_change
 from orbit.agent.application.spec_steps import SpecSteps
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.check_reuse import (
@@ -63,7 +63,6 @@ from orbit.agent.domain.spec_folder import (
     choose_guarded_folder,
     choose_spec_trees,
     find_chain_changes,
-    refuse_spec_change,
     word_claim_proofs_unread,
 )
 from orbit.agent.domain.step_images import StepImage
@@ -491,17 +490,11 @@ class Verifier:
         return None if reason is None else (SPEC_FOLDER_STEP, reason)
 
     async def _find_claim_reason(self, change: SpecChange, claim: Claim) -> str | None:
-        proofs = claim.proofs
-        session = await self._list_session_proofs(proofs, change)
-        if isinstance(session, ProofsUnread):
-            return session.reason
-        return refuse_spec_change(change, claim.spec_folder, proofs, session, claim.agreed)
+        return await judge_spec_change(
+            change, claim.spec_folder, claim.proofs, self._list_session_proofs, claim.agreed
+        )
 
-    async def _list_session_proofs(
-        self, proofs: Sequence[StoredProof], change: SpecChange
-    ) -> Sequence[StoredProof] | ProofsUnread:
-        if not proofs or not change.work:
-            return ()
+    async def _list_session_proofs(self) -> Sequence[StoredProof] | ProofsUnread:
         return await read_session_proofs(self.session_proofs, word_claim_proofs_unread)
 
     async def _find_work_base(self) -> str | None:

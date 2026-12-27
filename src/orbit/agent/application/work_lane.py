@@ -42,6 +42,7 @@ from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.role_workspace import RunTask, enter_recheck_binds, place_for
 from orbit.agent.application.run_mounts import RunMounts, RunPlace
 from orbit.agent.application.set_runs import SetRuns
+from orbit.agent.application.spec_change import judge_spec_change
 from orbit.agent.application.task_trace import TaskTracing
 from orbit.agent.application.tasks import Changed, Tasks
 from orbit.agent.application.triggers import TriggerEngine
@@ -103,7 +104,6 @@ from orbit.agent.domain.spec_folder import (
     build_spec_copy,
     find_added_commands,
     find_marker_paths,
-    refuse_spec_change,
     word_added_commands,
     word_session_proofs_unread,
     word_spec_unwritten,
@@ -769,11 +769,10 @@ class WorkLane:
             return habitat
         spec = change.spec
         proofs = await self._collect_proofs(states) if spec.work else ()
-        session = await self._list_session_proofs() if proofs else ()
-        if isinstance(session, ProofsUnread):
-            return session.reason
         agreed = self._collect_agreed(states)
-        return refuse_spec_change(spec, self._desk.agents.spec_folder, proofs, session, agreed)
+        return await judge_spec_change(
+            spec, self._desk.agents.spec_folder, proofs, self._list_session_proofs, agreed
+        )
 
     async def _land_reloading_checks(
         self, tree: CoderTree, land: Callable[[], Awaitable[Landing]]

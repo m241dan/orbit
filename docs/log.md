@@ -2,6 +2,7 @@
 
 ## 2026-12-27
 
+- The claim and the landing judge a spec change through one helper, `judge_spec_change` in `orbit.agent.application.spec_change`, which reads the session's proofs only when the change has spec work and proofs are carried, returns the caller's own unread wording (`word_claim_proofs_unread` or `word_session_proofs_unread`) when they can't be read, and else asks `refuse_spec_change`, so the two can't drift apart; behaviour is unchanged (plan [Proven findings](plans/00106-feature-proven-findings.md); [Finding proofs](reviews/proofs.md#verifying-a-claim)).
 - A landing's changed paths and its config before and after now have one owner: `LandingChange` holds the landing's `SpecChange` beside the two `DetectionView`s, and `RefuseChanges` is told of that one value, so `Lander` reads `.orbit/config.toml` once at each commit when the landing changed it, rather than once for the habitat refusal and again for the spec refusal; refusals and their order are unchanged (plan [Proven findings](plans/00106-feature-proven-findings.md); [Finding proofs](reviews/proofs.md#at-the-landing), [The habitat builder](habitats/builder.md#the-role)).
 
 ## 2026-12-26
