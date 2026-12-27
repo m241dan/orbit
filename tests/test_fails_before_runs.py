@@ -154,7 +154,8 @@ class Fixing:
             self.publish,
             self.seat(),
             self.images,
-            partial(FakeStore(workspace_id="ws").list_proofs, "s1"),
+            partial(FakeStore(workspace_id="ws").list_kept_proof_paths, "s1"),
+            partial(FakeStore(workspace_id="ws").list_offered_commands, "s1"),
             None,
         )
         assert verification.changed_paths is not None

@@ -5,9 +5,7 @@ from dataclasses import dataclass, replace
 from typing import Any, Final, Literal, assert_never
 
 from orbit.agent.domain.proofs import (
-    CARRIED_STATES,
     ProofKind,
-    StoredProof,
     build_kind_folder,
     find_kind_subfolder,
     is_spec_path,
@@ -498,17 +496,13 @@ def _check_rule_commands(
     return refuse_rule_command(command) or refuse_rule_command(folder_command or ())
 
 
-def refuse_proof_reuse(files: Sequence[str], proofs: Sequence[StoredProof]) -> str | None:
-    """Why a proof adding ``files`` is refused for a path one of the session's ``proofs``,
-    confirmed or landed, already uses; none when no other proof's file has its name."""
-    used = _list_kept_paths(proofs)
+def refuse_proof_reuse(files: Sequence[str], kept: Collection[str]) -> str | None:
+    """Why a proof adding ``files`` is refused for a path one of ``kept``, the paths of the
+    session's confirmed or landed proofs, already is; none when no other proof's file has its
+    name."""
+    used = frozenset(kept)
     taken = next((path for path in files if path in used), None)
     return None if taken is None else f"{taken} is another proof's; pick another name."
-
-
-def _list_kept_paths(proofs: Sequence[StoredProof]) -> set[str]:
-    kept = (stored.proof for stored in proofs if stored.proof.state in CARRIED_STATES)
-    return {path for proof in kept for path in proof.files}
 
 
 def refuse_folder_command(

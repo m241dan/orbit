@@ -600,9 +600,14 @@ class WorkspaceStore:
         message = f"Couldn't read the finding proof {proof_id} from"
         return await self._run(message, self._bind(sqlite_proofs.load_proof), proof_id)
 
-    async def list_proofs(self, session_id: str) -> list[StoredProof]:
-        message = f"Couldn't list the finding proofs of the session {session_id} in"
-        return await self._run(message, self._bind(sqlite_proofs.list_proofs), session_id)
+    async def list_kept_proof_paths(self, session_id: str) -> list[str]:
+        message = f"Couldn't list the files of the session {session_id}'s proofs in"
+        return await self._run(message, self._bind(sqlite_proofs.list_kept_paths), session_id)
+
+    async def list_path_proofs(self, session_id: str, path: str) -> list[StoredProof]:
+        message = f"Couldn't list the finding proofs of the session {session_id} holding {path} in"
+        function = self._bind(sqlite_proofs.list_path_proofs)
+        return await self._run(message, function, session_id, path)
 
     async def list_offered_commands(self, session_id: str) -> list[OfferedCommand]:
         message = f"Couldn't list the folder commands of the session {session_id}'s proofs in"

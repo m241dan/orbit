@@ -375,7 +375,6 @@ async def test_a_lens_is_briefed_from_only_the_newest_proofs_of_its_findings() -
     assert f"Command: uv run pytest {TEST_FILE}" in briefs[0]
     assert "make older" not in briefs[0]
     assert "newest" in store.proof_reads
-    assert "all" not in store.proof_reads
 
 
 async def test_a_verdict_from_a_task_of_no_review_is_refused() -> None:

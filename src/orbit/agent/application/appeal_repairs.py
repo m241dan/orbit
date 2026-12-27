@@ -1,5 +1,6 @@
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from functools import partial
 from typing import assert_never
 
 from orbit.agent.application.agent_run import AgentRun
@@ -29,7 +30,6 @@ from orbit.agent.domain.proofs import (
     OfferedCommand,
     ProofsUnread,
     StoredProof,
-    list_offered_commands,
 )
 from orbit.agent.domain.proving import (
     TEST_RUNS,
@@ -166,13 +166,15 @@ class AppealRepairs:
         self, appeal: Appeal, commit: str
     ) -> tuple[_Copy, Sequence[StoredProof] | ProofsUnread]:
         """Orbit's copy for ``appeal``'s task at ``commit``, as its repair is judged against it,
-        and the session's proofs, read whole since a rule's command comes from them, or why they
-        can't be read; the copy holds the task's own proofs' commands alone when they can't."""
-        session = await read_session_proofs(
-            self._site.desk.session_proofs, word_repair_proofs_unread
+        and the session's proofs holding the appealed test, since a rule's command comes from
+        them, or why they can't be read; the copy holds the task's own proofs' commands alone
+        when the session's can't be read."""
+        desk = self._site.desk
+        holding = await read_session_proofs(
+            partial(desk.path_proofs, appeal.test), word_repair_proofs_unread
         )
-        readable = () if isinstance(session, ProofsUnread) else session
-        return await self._read_copy(appeal, commit, list_offered_commands(readable)), session
+        session = await read_copy_session_commands(desk.session_commands)
+        return await self._read_copy(appeal, commit, session), holding
 
     async def end(self, task_id: str) -> None:
         """Pass the appeal repair task ``task_id`` still repairs, as it ended without an answer,

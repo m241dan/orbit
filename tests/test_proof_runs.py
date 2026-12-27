@@ -1,7 +1,8 @@
 import asyncio
 from collections.abc import Mapping
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
+from functools import partial
 
 import pytest
 
@@ -33,6 +34,7 @@ from orbit.agent.domain.verification import (
 )
 from orbit.protocol import Event, Notice
 from orbit.protocol.habitats import NOT_A_REPOSITORY, word_work_refusal
+from orbit.tracing import NoSpan, use_span
 from tests.agent_fakes import FakeStore, FakeTree
 from tests.habitat_fakes import CHECKOUTS, FakeCheckouts, FakeSpecCopies
 from tests.habitat_path import LOCAL_MIRROR, prove_habitat
@@ -117,7 +119,8 @@ class Proving:
             self.publish,
             CheckSeat(lambda: self.slots, "ws", lambda: BACKGROUND),
             images or images_making(self.checkouts),
-            lambda: self.store.list_proofs("session-1"),
+            partial(self.store.list_kept_proof_paths, "session-1"),
+            partial(self.store.list_offered_commands, "session-1"),
             spec_folder,
         )
         self.runs = ProofRuns(site)
@@ -543,12 +546,56 @@ async def test_a_path_another_confirmed_proof_of_the_session_uses_is_refused_run
     assert proving.checkouts.made == []
 
 
-async def test_the_sessions_proofs_that_cant_be_read_refuse_the_proof() -> None:
+async def test_a_path_a_landed_proof_of_the_session_uses_is_refused_running_nothing() -> None:
+    proving = Proving(ScriptedSteps())
+    proving.store.finding_proofs[1] = replace(confirmed_proof(), state="landed")
+    assert await proving.confirm() == ProofRefused(
+        f"{TEST_FILE} is another proof's; pick another name."
+    )
+    assert proving.checkouts.made == []
+
+
+async def test_a_path_only_a_retired_proof_of_the_session_used_is_free() -> None:
+    proving = Proving(ScriptedSteps())
+    proving.store.finding_proofs[1] = replace(confirmed_proof(), state="retired")
+    assert isinstance(await proving.confirm(), ConfirmedProof)
+
+
+async def test_a_proof_reads_only_the_kept_paths_and_offered_commands_of_the_session() -> None:
+    proving = Proving(ScriptedSteps())
+    proving.store.finding_proofs[1] = replace(confirmed_proof(), files={"spec/other.py": ""})
+    await proving.confirm()
+    assert proving.store.proof_reads == ["kept", "offered"]
+
+
+@dataclass(frozen=True, eq=False)
+class ErrorSpan(NoSpan):
+    errors: list[str] = field(default_factory=list)
+
+    def error(self, message: str, exception: BaseException | None = None) -> None:
+        self.errors.append(message)
+
+
+async def test_the_sessions_proofs_that_cant_be_read_refuse_the_proof_noting_it() -> None:
     proving = Proving(ScriptedSteps())
     proving.store.proofs_read_failure = "disk gone"
-    assert await proving.confirm() == ProofRefused(
-        "Orbit couldn't read the session's other proofs: disk gone"
-    )
+    span = ErrorSpan("prover")
+    with use_span(span):
+        refused = await proving.confirm()
+    assert refused == ProofRefused("Orbit couldn't read the session's other proofs: disk gone")
+    assert span.errors == ["Orbit couldn't read the session's other proofs: disk gone"]
+    assert proving.checkouts.made == []
+
+
+async def test_offered_commands_that_cant_be_read_refuse_the_proof_noting_it() -> None:
+    proving = Proving(ScriptedSteps())
+    proving.store.offered_read_failure = "disk gone"
+    span = ErrorSpan("prover")
+    with use_span(span):
+        refused = await proving.confirm()
+    assert refused == ProofRefused("Orbit couldn't read the session's other proofs: disk gone")
+    assert span.errors == ["Orbit couldn't read the session's other proofs: disk gone"]
+    assert proving.checkouts.made == []
 
 
 VARIANT_FILE = "spec/bug-regression/test_parse_edge.py"

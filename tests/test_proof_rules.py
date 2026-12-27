@@ -1,14 +1,10 @@
 from collections.abc import Mapping
 from dataclasses import replace
-from datetime import UTC, datetime
 from typing import Any
 
 import pytest
 
 from orbit.agent.domain.proofs import (
-    Proof,
-    ProofRecordState,
-    StoredProof,
     find_spec_folder,
 )
 from orbit.agent.domain.proving import (
@@ -722,33 +718,14 @@ def test_a_rule_without_a_folder_command_names_the_lint_subfolder() -> None:
     assert refusal.startswith("No command runs orbit-spec/lint/ yet")
 
 
-def kept(path: str, state: ProofRecordState) -> StoredProof:
-    proof = Proof(
-        session_id="auth",
-        batch="batch-1",
-        finding="F1",
-        commit="c1",
-        kind="test",
-        files={path: "assert False\n"},
-        command=("pytest",),
-        place=None,
-        note="",
-        output="",
-        at=datetime(2026, 3, 14, tzinfo=UTC),
-        state=state,
-    )
-    return StoredProof(1, proof)
-
-
-@pytest.mark.parametrize(
-    ("state", "taken"), [("confirmed", True), ("landed", True), ("retired", False)]
-)
-def test_a_path_another_kept_proof_uses_is_refused(state: ProofRecordState, taken: bool) -> None:
+def test_a_path_another_kept_proof_uses_is_refused() -> None:
     path = TEST.files[0]
-    refusal = refuse_proof_reuse(
-        TEST.files, (kept("spec/bug-regression/other.py", "confirmed"), kept(path, state))
-    )
-    assert refusal == (f"{path} is another proof's; pick another name." if taken else None)
+    refusal = refuse_proof_reuse(TEST.files, ("spec/bug-regression/other.py", path))
+    assert refusal == f"{path} is another proof's; pick another name."
+
+
+def test_paths_no_kept_proof_uses_are_free() -> None:
+    assert refuse_proof_reuse(TEST.files, ("spec/bug-regression/other.py",)) is None
 
 
 FOLDER_TEST = replace(TEST, folder_command=FOLDER_PYTEST)
@@ -878,7 +855,7 @@ def test_every_attached_file_is_the_proofs_then_its_variants() -> None:
 
 
 def test_a_hidden_variant_on_another_proofs_path_is_refused() -> None:
-    refusal = refuse_proof_reuse(list_attached_files(HIDDEN_TEST), (kept(VARIANT, "confirmed"),))
+    refusal = refuse_proof_reuse(list_attached_files(HIDDEN_TEST), (VARIANT,))
     assert refusal == f"{VARIANT} is another proof's; pick another name."
 
 

@@ -18,8 +18,8 @@ from orbit.agent.application.carried_proofs import (
     CarriedProofs,
     LandProofs,
     NewestProofs,
+    PathProofs,
     SessionCommands,
-    SessionProofs,
     collect_carried_proofs,
 )
 from orbit.agent.application.container_memory import UNLIMITED, ContainerMemory
@@ -289,13 +289,13 @@ class Agents:
 class DeskWorkspace:
     """The workspace a desk serves: its ``id``, which its agents' launches carry, how to read the
     ``carried_proofs`` of its tasks, how to record those proofs landed, ``land_proofs``, and how to
-    read its session's proofs, ``session_proofs``, only the commands they offer,
+    read its session's proofs holding a path, ``path_proofs``, only the commands they offer,
     ``session_commands``, or the newest of given findings', ``newest_proofs``."""
 
     id: str
     carried_proofs: CarriedProofs
     land_proofs: LandProofs
-    session_proofs: SessionProofs
+    path_proofs: PathProofs
     session_commands: SessionCommands
     newest_proofs: NewestProofs
 
@@ -326,7 +326,7 @@ class AgentDesk:
         self.agents = agents
         self.carried_proofs = workspace.carried_proofs
         self.land_proofs = workspace.land_proofs
-        self.session_proofs = workspace.session_proofs
+        self.path_proofs = workspace.path_proofs
         self.session_commands = workspace.session_commands
         self.newest_proofs = workspace.newest_proofs
         self._workspace_id = workspace.id

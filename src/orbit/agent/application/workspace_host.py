@@ -681,7 +681,7 @@ class WorkspaceHost:
                 parts.workspace_id,
                 self._read_carried_proofs,
                 self._land_proofs,
-                self._list_session_proofs,
+                self._list_path_proofs,
                 self._list_session_commands,
                 self._list_newest_proofs,
             ),
@@ -701,8 +701,11 @@ class WorkspaceHost:
     async def _land_proofs(self, proofs: Sequence[StoredProof]) -> None:
         await land_proofs(self._store, self._events.put, proofs)
 
-    async def _list_session_proofs(self) -> list[StoredProof]:
-        return await self._store.list_proofs(self._keeper.id)
+    async def _list_kept_paths(self) -> list[str]:
+        return await self._store.list_kept_proof_paths(self._keeper.id)
+
+    async def _list_path_proofs(self, path: str) -> list[StoredProof]:
+        return await self._store.list_path_proofs(self._keeper.id, path)
 
     async def _list_session_commands(self) -> list[OfferedCommand]:
         return await self._store.list_offered_commands(self._keeper.id)
@@ -1525,7 +1528,8 @@ class WorkspaceHost:
             self._events.put,
             self._make_session_seat(),
             self._images,
-            self._list_session_proofs,
+            self._list_kept_paths,
+            self._list_session_commands,
             self._desk.agents.spec_folder,
         )
         return ProofRuns(site)

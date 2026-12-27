@@ -1301,9 +1301,16 @@ class SessionStore(EventLog, Protocol):
         can't be read or isn't a valid proof."""
         ...
 
-    async def list_proofs(self, session_id: str) -> list[StoredProof]:
-        """The workspace's proofs of the session ``session_id``, oldest first. Raises
-        :class:`ReadFailed` when they can't be read or one isn't a valid proof."""
+    async def list_kept_proof_paths(self, session_id: str) -> list[str]:
+        """The file paths of the workspace's confirmed or landed proofs of the session
+        ``session_id``, oldest proof first, read without the files' text or anything else of the
+        proofs. Raises :class:`ReadFailed` when they can't be read."""
+        ...
+
+    async def list_path_proofs(self, session_id: str, path: str) -> list[StoredProof]:
+        """The workspace's proofs of the session ``session_id`` holding a file at ``path``,
+        whatever their state, oldest first. Raises :class:`ReadFailed` when they can't be read or
+        one isn't a valid proof."""
         ...
 
     async def list_offered_commands(self, session_id: str) -> list[OfferedCommand]:

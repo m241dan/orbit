@@ -1,3 +1,4 @@
+import re
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
@@ -24,6 +25,9 @@ PROOF = Proof(
     output="src/app.py:3: no-eval",
     at=datetime(2026, 3, 14, 9, 26, 53, 589793, tzinfo=UTC),
 )
+
+RULE_FILE = "spec/lint/bad.py"
+TEST_FILE = "spec/bug-regression/test_parse.py"
 
 TEST_PROOF = replace(
     PROOF,
@@ -65,7 +69,9 @@ async def test_a_saved_proof_is_loaded_and_listed_as_saved(stores: Stores) -> No
     proof_id = await stores.store.save_proof(PROOF)
 
     assert await stores.store.load_proof(proof_id) == StoredProof(id=proof_id, proof=PROOF)
-    assert await stores.store.list_proofs("s1") == [StoredProof(id=proof_id, proof=PROOF)]
+    assert await stores.store.list_path_proofs("s1", RULE_FILE) == [
+        StoredProof(id=proof_id, proof=PROOF)
+    ]
 
 
 async def test_a_proofs_folder_command_is_saved_and_loaded_with_it(stores: Stores) -> None:
@@ -82,7 +88,9 @@ async def test_a_proofs_hidden_variant_is_saved_and_loaded_with_it(stores: Store
     proof_id = await stores.store.save_proof(given)
 
     assert await stores.store.load_proof(proof_id) == StoredProof(id=proof_id, proof=given)
-    assert await stores.store.list_proofs("s1") == [StoredProof(id=proof_id, proof=given)]
+    assert await stores.store.list_path_proofs("s1", TEST_FILE) == [
+        StoredProof(id=proof_id, proof=given)
+    ]
 
 
 async def test_a_proof_without_a_hidden_variant_loads_with_none(stores: Stores) -> None:
@@ -99,7 +107,7 @@ async def test_a_proof_loads_and_lists_with_the_time_it_was_saved_with(stores: S
     proof_id = await stores.store.save_proof(replace(PROOF, at=at))
 
     loaded = await stores.store.load_proof(proof_id)
-    listed = await stores.store.list_proofs("s1")
+    listed = await stores.store.list_path_proofs("s1", RULE_FILE)
 
     assert loaded is not None
     assert loaded.proof.at == at
@@ -110,7 +118,8 @@ async def test_another_workspace_neither_loads_lists_nor_changes_a_proof(stores:
     proof_id = await stores.store.save_proof(PROOF)
 
     assert await stores.other.load_proof(proof_id) is None
-    assert await stores.other.list_proofs("s1") == []
+    assert await stores.other.list_path_proofs("s1", RULE_FILE) == []
+    assert await stores.other.list_kept_proof_paths("s1") == []
     assert await stores.other.set_proof_state(proof_id, "retired") is False
     assert await stores.store.load_proof(proof_id) == StoredProof(id=proof_id, proof=PROOF)
 
@@ -122,17 +131,42 @@ async def test_proofs_are_numbered_in_each_workspace(stores: Stores) -> None:
     assert await stores.store.save_proof(PROOF) == 3
 
 
-async def test_a_sessions_proofs_are_listed_oldest_first_without_another_sessions(
+async def test_a_sessions_proofs_holding_a_path_are_listed_in_any_state_oldest_first(
     stores: Stores,
 ) -> None:
-    first = await stores.store.save_proof(PROOF)
-    await stores.store.save_proof(replace(PROOF, session_id="s2"))
-    second = await stores.store.save_proof(TEST_PROOF)
+    store = stores.store
+    first = await store.save_proof(PROOF)
+    await store.save_proof(replace(PROOF, session_id="s2"))
+    await store.save_proof(TEST_PROOF)
+    await store.save_proof(replace(PROOF, files={"spec/lint/other.yml": "rule: other\n"}))
+    retired = await store.save_proof(replace(PROOF, state="retired"))
+    landed = await store.save_proof(replace(PROOF, state="landed"))
+    await stores.other.save_proof(PROOF)
 
-    assert await stores.store.list_proofs("s1") == [
+    assert await store.list_path_proofs("s1", RULE_FILE) == [
         StoredProof(id=first, proof=PROOF),
-        StoredProof(id=second, proof=TEST_PROOF),
+        StoredProof(id=retired, proof=replace(PROOF, state="retired")),
+        StoredProof(id=landed, proof=replace(PROOF, state="landed")),
     ]
+    assert await store.list_path_proofs("s1", "spec/lint") == []
+
+
+async def test_a_sessions_kept_paths_are_its_confirmed_and_landed_proofs_files_oldest_first(
+    stores: Stores,
+) -> None:
+    store = stores.store
+    await store.save_proof(replace(TEST_PROOF, hidden={"spec/bug-regression/edge.py": ""}))
+    await store.save_proof(replace(PROOF, state="retired", files={"spec/lint/old.yml": ""}))
+    await store.save_proof(replace(PROOF, session_id="s2", files={"spec/lint/s2.yml": ""}))
+    await store.save_proof(replace(PROOF, state="landed"))
+    await stores.other.save_proof(replace(PROOF, files={"spec/lint/other.yml": ""}))
+
+    assert await store.list_kept_proof_paths("s1") == [
+        TEST_FILE,
+        "spec/lint/no_eval.yml",
+        RULE_FILE,
+    ]
+    assert await store.list_kept_proof_paths("s3") == []
 
 
 async def test_setting_a_proofs_state_changes_only_that_proof(stores: Stores) -> None:
@@ -141,10 +175,10 @@ async def test_setting_a_proofs_state_changes_only_that_proof(stores: Stores) ->
 
     assert await stores.store.set_proof_state(first, "landed") is True
 
-    assert await stores.store.list_proofs("s1") == [
-        StoredProof(id=first, proof=replace(PROOF, state="landed")),
-        StoredProof(id=second, proof=TEST_PROOF),
-    ]
+    assert await stores.store.load_proof(first) == StoredProof(
+        id=first, proof=replace(PROOF, state="landed")
+    )
+    assert await stores.store.load_proof(second) == StoredProof(id=second, proof=TEST_PROOF)
 
 
 async def test_setting_the_state_of_a_proof_never_saved_returns_false(stores: Stores) -> None:
@@ -166,15 +200,16 @@ async def test_a_task_is_given_only_the_confirmed_proofs_of_its_findings_in_that
 
     assert await store.give_proofs_task(ProofFiling("s1", "b3", ("F2", "F3"), "5")) == 2
 
-    assert [(stored.id, stored.proof.task) for stored in await store.list_proofs("s1")] == [
+    loaded = [await store.load_proof(proof_id) for proof_id in range(1, 8)]
+    assert [(stored.id, stored.proof.task) for stored in loaded if stored is not None] == [
         (given, "5"),
         (also, "5"),
         (3, None),
         (4, None),
+        (5, None),
         (6, None),
         (7, None),
     ]
-    assert [stored.proof.task for stored in await store.list_proofs("s2")] == [None]
 
 
 async def test_another_workspace_neither_gives_a_proof_a_task_nor_lists_it(
@@ -273,17 +308,16 @@ async def test_deleting_a_session_deletes_its_proofs_leaving_another_sessions_an
 
     await store.delete("s1")
 
-    assert await store.list_proofs("s1") == []
+    assert await store.list_path_proofs("s1", RULE_FILE) == []
+    assert await store.list_kept_proof_paths("s1") == []
     assert await store.list_task_proofs("s1", ("5",)) == []
     assert await store.load_proof(1) is None
-    assert await store.list_proofs("s2") == [
-        StoredProof(id=kept, proof=replace(PROOF, session_id="s2", task="5"))
-    ]
-    assert await store.list_task_proofs("s2", ("5",)) == await store.list_proofs("s2")
-    assert await stores.other.list_proofs("s1") == [
-        StoredProof(id=other_id, proof=replace(PROOF, task="5"))
-    ]
-    assert await stores.other.list_task_proofs("s1", ("5",)) == await stores.other.list_proofs("s1")
+    remaining = [StoredProof(id=kept, proof=replace(PROOF, session_id="s2", task="5"))]
+    assert await store.list_path_proofs("s2", RULE_FILE) == remaining
+    assert await store.list_task_proofs("s2", ("5",)) == remaining
+    others = [StoredProof(id=other_id, proof=replace(PROOF, task="5"))]
+    assert await stores.other.list_path_proofs("s1", RULE_FILE) == others
+    assert await stores.other.list_task_proofs("s1", ("5",)) == others
 
 
 async def test_a_proof_saved_after_its_sessions_newest_proofs_are_deleted_takes_a_new_id(
@@ -343,9 +377,47 @@ async def test_a_proof_row_that_isnt_a_valid_proof_fails_to_read_naming_it(
     with pytest.raises(ReadFailed, match=f"the finding proof {proof_id} isn't a valid proof"):
         await store.load_proof(proof_id)
     with pytest.raises(ReadFailed, match=f"the finding proof {proof_id} isn't a valid proof"):
-        await store.list_proofs("s1")
-    with pytest.raises(ReadFailed, match=f"the finding proof {proof_id} isn't a valid proof"):
         await store.list_newest_proofs("s1", {("b3", "F2")})
+
+
+@pytest.mark.parametrize(
+    ("column", "value"),
+    [("command", '"pytest"'), ("kind", "hunch"), ("state", "gone"), ("at", "yesterday")],
+)
+async def test_a_proof_row_holding_a_path_that_isnt_a_valid_proof_fails_to_read_naming_it(
+    open_store: Opener, state: Path, workspace: Path, column: str, value: str
+) -> None:
+    store = await open_store(workspace)
+    proof_id = await store.save_proof(PROOF)
+    with database(state) as connection:
+        connection.execute(f"UPDATE finding_proofs SET {column} = ?", (value,))
+
+    with pytest.raises(ReadFailed, match=f"the finding proof {proof_id} isn't a valid proof"):
+        await store.list_path_proofs("s1", RULE_FILE)
+
+
+async def test_a_kept_proof_row_whose_files_arent_an_object_fails_to_read_naming_it(
+    open_store: Opener, state: Path, workspace: Path
+) -> None:
+    store = await open_store(workspace)
+    proof_id = await store.save_proof(PROOF)
+    with database(state) as connection:
+        connection.execute("UPDATE finding_proofs SET files = ?", ('["spec/lint/bad.py"]',))
+
+    with pytest.raises(ReadFailed, match=f"the finding proof {proof_id} isn't a valid proof"):
+        await store.list_kept_proof_paths("s1")
+
+
+async def test_a_kept_proof_row_whose_files_arent_json_fails_to_read(
+    open_store: Opener, state: Path, workspace: Path
+) -> None:
+    store = await open_store(workspace)
+    await store.save_proof(PROOF)
+    with database(state) as connection:
+        connection.execute("UPDATE finding_proofs SET files = ?", ("{oops",))
+
+    with pytest.raises(ReadFailed, match="Couldn't list the files of the session s1's proofs in"):
+        await store.list_kept_proof_paths("s1")
 
 
 @pytest.mark.parametrize(
@@ -384,8 +456,15 @@ async def test_proofs_read_once_the_store_is_closed_fail_as_reads(store: SqliteS
     view = store.workspace_view("w1")
     with pytest.raises(ReadFailed, match="Couldn't read the finding proof 1 from"):
         await view.load_proof(1)
-    with pytest.raises(ReadFailed, match="Couldn't list the finding proofs of the session s1 in"):
-        await view.list_proofs("s1")
+    with pytest.raises(ReadFailed, match="Couldn't list the files of the session s1's proofs in"):
+        await view.list_kept_proof_paths("s1")
+    with pytest.raises(
+        ReadFailed,
+        match=re.escape(
+            f"Couldn't list the finding proofs of the session s1 holding {RULE_FILE} in"
+        ),
+    ):
+        await view.list_path_proofs("s1", RULE_FILE)
     with pytest.raises(
         ReadFailed, match="Couldn't list the finding proofs of the session s1's tasks in"
     ):

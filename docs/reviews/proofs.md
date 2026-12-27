@@ -67,8 +67,10 @@ Proofs live in the `finding_proofs` table of the [SQLite store](../storage/sqlit
 in the session record, since they outlive the review that made them. Each row belongs to one
 workspace, which numbers its proofs from 1, after the highest it ever gave (kept in the
 `proof_counters` table), apart from every other workspace's, so a deleted proof's id is never
-given again. The session store's `save_proof`, `load_proof`, `list_proofs` (a session's proofs,
-oldest first), `list_offered_commands` (the `OfferedCommand` each of a session's `confirmed` and
+given again. The session store's `save_proof`, `load_proof`, `list_kept_proof_paths` (the file
+paths of a session's `confirmed` and `landed` proofs, oldest proof first, read without the files'
+text or anything else of the proofs), `list_path_proofs` (a session's proofs, whatever their
+state, holding a file at the path given, oldest first), `list_offered_commands` (the `OfferedCommand` each of a session's `confirmed` and
 `landed` proofs gives, its id, kind, state and folder command, oldest first, read without the
 proofs' files, output or hidden variants), `list_newest_proofs` (the newest of a session's
 proofs, whatever its state, of each `(batch, finding)` pair given, oldest first, found by SQL on

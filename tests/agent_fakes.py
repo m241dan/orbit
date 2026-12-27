@@ -794,9 +794,9 @@ def _is_active_after(record: SessionRecord, active_after: datetime | None) -> bo
     )
 
 
-ProofRead = Literal["all", "offered", "newest"]
-"""Which of a session's proofs a store read: all of them, the commands they offer, or the newest
-of given findings'."""
+ProofRead = Literal["kept", "path", "offered", "newest"]
+"""Which of a session's proofs a store read: the paths of those kept, those holding a path, the
+commands they offer, or the newest of given findings'."""
 
 
 class FakeStore:
@@ -865,6 +865,7 @@ class FakeStore:
         self.proof_task_writes = 0
         self.proof_task_read_failure: str | None = None
         self.proofs_read_failure: str | None = None
+        self.offered_read_failure: str | None = None
         self.proof_reads: list[ProofRead] = []
         self.proof_task_store_failure: str | None = None
         self.reports_kept: dict[int, NewReport] = {}
@@ -1210,9 +1211,22 @@ class FakeStore:
         kept = self.finding_proofs.get(proof_id)
         return None if kept is None else StoredProof(id=proof_id, proof=kept)
 
-    async def list_proofs(self, session_id: str) -> list[StoredProof]:
-        self.proof_reads.append("all")
-        return await self._list_session_proofs(session_id)
+    async def list_kept_proof_paths(self, session_id: str) -> list[str]:
+        self.proof_reads.append("kept")
+        return [
+            path
+            for stored in await self._list_session_proofs(session_id)
+            if stored.proof.state in CARRIED_STATES
+            for path in stored.proof.files
+        ]
+
+    async def list_path_proofs(self, session_id: str, path: str) -> list[StoredProof]:
+        self.proof_reads.append("path")
+        return [
+            stored
+            for stored in await self._list_session_proofs(session_id)
+            if path in stored.proof.files
+        ]
 
     async def _list_session_proofs(self, session_id: str) -> list[StoredProof]:
         await self._read(self.proofs_read_failure)
@@ -1224,6 +1238,7 @@ class FakeStore:
 
     async def list_offered_commands(self, session_id: str) -> list[OfferedCommand]:
         self.proof_reads.append("offered")
+        self._fail(self.offered_read_failure)
         carried = [
             stored
             for stored in await self._list_session_proofs(session_id)
@@ -1863,7 +1878,7 @@ async def carry_no_proofs(task_id: str) -> tuple[StoredProof, ...]:
     return ()
 
 
-async def list_no_proofs() -> tuple[StoredProof, ...]:
+async def list_no_path_proofs(path: str) -> tuple[StoredProof, ...]:
     return ()
 
 
@@ -1881,7 +1896,7 @@ def serve_workspace(workspace_id: str = "") -> DeskWorkspace:
         workspace_id,
         carry_no_proofs,
         ignore_awaited,
-        list_no_proofs,
+        list_no_path_proofs,
         list_no_commands,
         list_no_newest_proofs,
     )

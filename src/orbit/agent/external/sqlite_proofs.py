@@ -74,15 +74,32 @@ def load_proof(connection: sqlite3.Connection, workspace: str, proof_id: int) ->
     return None if row is None else _decode(row)
 
 
-def list_proofs(
-    connection: sqlite3.Connection, workspace: str, session_id: str
+def list_kept_paths(connection: sqlite3.Connection, workspace: str, session_id: str) -> list[str]:
+    """The file paths of the session ``session_id``'s confirmed or landed proofs in the workspace
+    ``workspace``, oldest proof first, read without the files' text or anything else of the
+    proofs. Raises :class:`UndecodableProof` if a row's files aren't an object."""
+    states = sorted(CARRIED_STATES)
+    rows = connection.execute(
+        "SELECT finding_proofs.id, held.key"
+        " FROM finding_proofs, json_each(finding_proofs.files) AS held"
+        " WHERE workspace_id = ? AND session_id = ?"
+        f" AND state IN ({', '.join('?' for _ in states)}) ORDER BY finding_proofs.id, held.id",
+        (workspace, session_id, *states),
+    ).fetchall()
+    return [_decode_path(proof_id, path) for proof_id, path in rows]
+
+
+def list_path_proofs(
+    connection: sqlite3.Connection, workspace: str, session_id: str, path: str
 ) -> list[StoredProof]:
-    """The session ``session_id``'s proofs in the workspace ``workspace``, oldest first. Raises
-    :class:`UndecodableProof` if a row isn't a valid proof."""
+    """The session ``session_id``'s proofs in the workspace ``workspace`` holding a file at
+    ``path``, whatever their state, oldest first. Raises :class:`UndecodableProof` if a row isn't
+    a valid proof."""
     rows = connection.execute(
         f"SELECT id, {', '.join(_COLUMNS)} FROM finding_proofs"
-        " WHERE workspace_id = ? AND session_id = ? ORDER BY id",
-        (workspace, session_id),
+        " WHERE workspace_id = ? AND session_id = ?"
+        " AND EXISTS (SELECT 1 FROM json_each(finding_proofs.files) WHERE key = ?) ORDER BY id",
+        (workspace, session_id, path),
     ).fetchall()
     return [_decode(row) for row in rows]
 
@@ -222,6 +239,12 @@ def _decode_offered(row: tuple[Any, ...]) -> OfferedCommand:
         )
     except (json.JSONDecodeError, ValidationError) as error:
         raise UndecodableProof(proof_id, error) from error
+
+
+def _decode_path(proof_id: int, path: object) -> str:
+    if not isinstance(path, str):
+        raise UndecodableProof(proof_id, ValueError("its files aren't an object of paths"))
+    return path
 
 
 def _decode_command(value: str | None) -> object:

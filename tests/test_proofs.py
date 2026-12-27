@@ -39,7 +39,7 @@ from orbit.agent.domain.proofs import (
     word_hidden_unprepared,
     word_landed_since,
     word_landed_unlisted,
-    word_proofs_unread,
+    word_prover_proofs_unread,
 )
 from orbit.agent.domain.verification import (
     StepFailed,
@@ -285,7 +285,7 @@ def test_nothing_landed_since_or_git_failing_to_list_it_is_said() -> None:
 
 
 def test_the_sessions_other_proofs_failing_to_read_are_said_with_the_error() -> None:
-    assert word_proofs_unread("disk gone") == (
+    assert word_prover_proofs_unread("disk gone") == (
         "Orbit couldn't read the session's other proofs: disk gone"
     )
 

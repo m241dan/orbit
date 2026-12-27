@@ -32,8 +32,13 @@ from orbit.tracing import SpanEventName, current_span
 CarriedProofs = Callable[[str], Awaitable[tuple[StoredProof, ...] | ProofsUnread]]
 """The proofs a task carries, given its id; or why they can't be read."""
 
-SessionProofs = Callable[[], Awaitable[Sequence[StoredProof]]]
-"""The session's proofs, oldest first. Raises :class:`ReadFailed` when they can't be read."""
+KeptPaths = Callable[[], Awaitable[Sequence[str]]]
+"""The file paths of the session's confirmed or landed proofs, oldest proof first. Raises
+:class:`ReadFailed` when they can't be read."""
+
+PathProofs = Callable[[str], Awaitable[Sequence[StoredProof]]]
+"""The session's proofs holding a file at the path given, whatever their state, oldest first.
+Raises :class:`ReadFailed` when they can't be read."""
 
 SessionCommands = Callable[[], Awaitable[Sequence[OfferedCommand]]]
 """The folder command each of the session's confirmed or landed proofs offers, oldest first.

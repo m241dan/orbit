@@ -114,10 +114,11 @@ def choose_repair_subject(
     session: Sequence[StoredProof] | ProofsUnread,
 ) -> RepairSubject | str:
     """What a repair of ``test`` is, from the spec folder at the ``base``, the carried
-    ``proofs``, Orbit's ``copy`` and the ``session``'s proofs: the proof holding it, run as it's
-    stored, or else a rule of the folder's lint folder, run by the command of the session's rule
-    proof holding it, or a test of the folder, run by its subfolder's command; or why Orbit can't
-    confirm one, the reason ``session`` gives when it's a rule and they couldn't be read."""
+    ``proofs``, Orbit's ``copy`` and ``session``, the session's proofs holding ``test``: the
+    carried proof holding it, run as it's stored, or else a rule of the folder's lint folder, run
+    by the command of the session's rule proof holding it, or a test of the folder, run by its
+    subfolder's command; or why Orbit can't confirm one, the reason ``session`` gives when it's a
+    rule and they couldn't be read."""
     held = list_test_proofs(proofs, test)
     if held:
         proof = held[0].proof

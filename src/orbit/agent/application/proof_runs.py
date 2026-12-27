@@ -3,7 +3,12 @@ from contextlib import AbstractAsyncContextManager, asynccontextmanager, nullcon
 from dataclasses import dataclass
 from typing import assert_never
 
-from orbit.agent.application.carried_proofs import ConfirmedProof, SessionProofs
+from orbit.agent.application.carried_proofs import (
+    ConfirmedProof,
+    KeptPaths,
+    SessionCommands,
+    read_session_proofs,
+)
 from orbit.agent.application.check_slots import CheckSeat
 from orbit.agent.application.container_steps import RunEnv, StepImages
 from orbit.agent.application.ports import (
@@ -11,7 +16,6 @@ from orbit.agent.application.ports import (
     CoderTree,
     FilesTooLarge,
     Publish,
-    ReadFailed,
     RunStep,
     SpecCopyFailed,
     StepRunner,
@@ -23,9 +27,9 @@ from orbit.agent.domain.containers import MountMode
 from orbit.agent.domain.proofs import (
     HiddenVariant,
     Proof,
-    list_offered_commands,
+    ProofsUnread,
     name_proof_step,
-    word_proofs_unread,
+    word_prover_proofs_unread,
 )
 from orbit.agent.domain.proving import (
     FOLDER_RUN,
@@ -118,7 +122,8 @@ class ProofSite:
     publish: Publish
     seat: CheckSeat
     images: StepImages
-    session_proofs: SessionProofs
+    kept_paths: KeptPaths
+    session_commands: SessionCommands
     spec_folder: str | None
 
 
@@ -221,13 +226,15 @@ class ProofRuns:
         self, attachment: ProofAttachment, spec_folder: str, commit: str
     ) -> str | None:
         site = self._site
-        try:
-            proofs = await site.session_proofs()
-        except ReadFailed as error:
-            return word_proofs_unread(str(error))
+        paths = await read_session_proofs(site.kept_paths, word_prover_proofs_unread)
+        if isinstance(paths, ProofsUnread):
+            return paths.reason
+        offered = await read_session_proofs(site.session_commands, word_prover_proofs_unread)
+        if isinstance(offered, ProofsUnread):
+            return offered.reason
         marker = await read_folder_marker(site.tree, spec_folder, commit)
-        known = find_spec_commands(marker.text, list_offered_commands(proofs))
-        return refuse_proof_reuse(list_attached_files(attachment), proofs) or refuse_folder_command(
+        known = find_spec_commands(marker.text, offered)
+        return refuse_proof_reuse(list_attached_files(attachment), paths) or refuse_folder_command(
             attachment, spec_folder, known
         )
 

@@ -2,6 +2,7 @@
 
 ## 2026-12-27
 
+- A prover's proof and a judged appeal repair no longer read every proof of the session whole: `refuse_proof_reuse` takes the paths of the confirmed and landed proofs, read by the session store's new `list_kept_proof_paths`, with the offered commands through `session_commands`, both through `read_session_proofs`, so a failed read is recorded on the span (`word_proofs_unread` is now `word_prover_proofs_unread`, its text unchanged); a repair reads the commands offered and, for a rule's command, only the session's proofs holding the appealed test, through the new `list_path_proofs` (the desk's `path_proofs`). `SessionStore.list_proofs` and `SessionProofs` are gone ([Provers](reviews/provers.md), [Finding proofs](reviews/proofs.md#where-proofs-are-kept)).
 - The driving-orbit skill's driver has `remove`: `drive remove WS TASK` sends `RemoveTask`, taking a task off the list, and fails with Orbit's reason while the task runs ([plan](plans/00108-feature-test-paths-and-drive-remove.md)).
 - Orbit's own `.orbit/config.toml` sets `[[verification.test_paths]]` for its Python tests, `tests/**/test_*.py` run with `uv run pytest -q -n 0`, so a fix's new tests are checked to fail before it; the web app's Vitest tests get no entry ([plan](plans/00108-feature-test-paths-and-drive-remove.md)).
 - Planned test paths and drive remove: Orbit's own config names its Python test files for the fails-before check, and the driving-orbit skill's driver gains `remove`, sending `RemoveTask` ([plan](plans/00108-feature-test-paths-and-drive-remove.md)).

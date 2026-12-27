@@ -162,7 +162,9 @@ tracks; a rule's files without exactly one example named `flag.<ext>` and one na
 commit tracks, each saying why and that `place names the project file your rule must flag.` A
 hidden variant's files are held to the same folder and to being new, and none may be one of the
 proof's own (`<path> is one of your proof's own files; a hidden variant's files are its own.`).
-Against the session's other proofs, read from the store, and the marker at the reviewed commit,
+Against the session's other proofs, of which only the file paths of the confirmed and landed
+ones (the store's `list_kept_proof_paths`) and the commands they offer (`list_offered_commands`)
+are read, and the marker at the reviewed commit,
 in the spec folder listed there and read as Orbit's copy reads it (`read_folder_marker`, below):
 `refuse_proof_reuse` refuses a file, a variant's included, another confirmed or landed proof
 already has, with `<path> is
@@ -170,7 +172,8 @@ another proof's; pick another name.`, and `refuse_folder_command` refuses a proo
 `folder_command` while nothing runs its subfolder (`No command runs <spec>/bug-regression/ yet,
 so give folder_command: …`) and one with it while that marker or another proof gives a
 command for it (`The spec folder already runs bug-regression with <command>; leave folder_command
-out.`); a session whose proofs can't be read refuses the proof saying so. Only
+out.`); a session whose proofs can't be read refuses the proof with `Orbit couldn't read the
+session's other proofs: <error>` (`word_prover_proofs_unread`), recorded on the span. Only
 an attachment whose paths pass is read from the copy, so naming a directory full of untracked
 files is refused before git lists any of them. Of the copy's changed and untracked files, orbit then reads only the
 proof's own, compared through the mirror (`Checkouts.read_files`): git lists only those paths,
@@ -353,15 +356,17 @@ with `No flag.<ext> and accept.<ext> examples sit beside <test> in the lint fold
 confirm a repair of it.` A base rule is never run by the marker's `[lint]` command, which runs
 every rule over the project, so its examples wouldn't test the appealed rule alone: it's run by
 the command of the newest of the session's rule proofs, landed or confirmed, whose files hold it
-(`find_rule_command`), as a carried rule proof is run by its own, and refused when none does, with
+(`find_rule_command`, over the session's proofs holding the test, the store's
+`list_path_proofs`, never every proof the session holds), as a carried rule proof is run by its own, and refused when none does, with
 `No rule proof of this session holds <test>, so Orbit knows no command running only that rule,
 and the lint folder's command runs every rule over the project; Orbit can't confirm a repair of
-it.` (`word_no_rule_command`). When the store fails listing the session's proofs, such a repair
+it.` (`word_no_rule_command`). When the store fails listing the session's proofs holding it, such a repair
 is refused with `Orbit couldn't read the session's proofs, so it doesn't know the command running
 only this rule and can't confirm your repair now; try repair_proof again: <error>`
 (`word_repair_proofs_unread`), the failure recorded on the span, and nothing runs; a repair of a
 test a carried proof holds, or of a test of the folder, doesn't need them and is judged as ever,
-and the prover's copy shows the marker's commands from the task's own proofs alone:
+and the copy it's judged against holds the commands the session's proofs offer, read on their
+own, or the task's own proofs' alone when those can't be read:
 
 - a test whose proof hasn't landed yet, `confirmed`, must still fail on an assertion three times
   at its reviewed commit, judged as a proof's runs are (`check_test_runs`), with the proof's files

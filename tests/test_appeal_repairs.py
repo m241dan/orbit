@@ -797,6 +797,7 @@ async def test_a_base_rule_repair_runs_by_the_session_rule_proofs_command_not_th
         ("Rule on its flag example", (*RULE_COMMAND, FLAG_FILE)),
         ("Rule on its accept example", (*RULE_COMMAND, ACCEPT_FILE)),
     ]
+    assert "path" in rig.store.proof_reads
     await rig.close()
 
 
