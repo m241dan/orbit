@@ -1537,19 +1537,9 @@ GITHUB = '[mcp.github]\ncommand = ["github-mcp-server"]\n'
             lambda c: not c.roles["coder"].tools.web,
         ),
         (
-            f'{GITHUB}\n[roles.coder.tools]\nmcp = [{{ server = "github", tols = ["get_issue"] }}]',
-            "roles.coder.tools.mcp.1.tols",
-            lambda c: c.roles["coder"].tools.mcp == (ServerGrant(server="github"),),
-        ),
-        (
             "[triggers.super-review]\nevery = 4\ncolour = 1",
             "triggers.super-review.colour",
             lambda c: c.triggers["super-review"].every == 4,
-        ),
-        (
-            f'{GITHUB}colour = "red"',
-            "mcp.github.colour",
-            lambda c: c.mcp["github"].command == ("github-mcp-server",),
         ),
     ],
 )
@@ -1560,6 +1550,63 @@ def test_an_unknown_key_in_any_table_is_skipped_with_a_warning_and_the_rest_appl
     assert config.skipped == (skipped(key),)
     assert skipped(key) in config.notices
     assert applied(config)
+
+
+def held(key: str, server: str) -> str:
+    return f"{skipped(key)} Every call to {server} waits for your approval until this is fixed."
+
+
+SEMGREP = '[mcp.semgrep]\nurl = "http://127.0.0.1:3010/mcp"\napprove = ["scan"]\n'
+
+
+def test_a_misspelled_approve_holds_every_call_to_its_server() -> None:
+    config = load_shipped(f'{GITHUB}aprove = ["create_issue"]\n')
+    assert config.mcp["github"].approve is True
+    assert config.skipped == (held("mcp.github.aprove", "github"),)
+    assert held("mcp.github.aprove", "github") in config.notices
+
+
+def test_an_unknown_key_beside_approve_false_holds_every_call() -> None:
+    config = load_shipped(f'{GITHUB}approve = false\ncolour = "red"\n')
+    assert config.mcp["github"].approve is True
+    assert config.mcp["github"].command == ("github-mcp-server",)
+    assert config.skipped == (held("mcp.github.colour", "github"),)
+
+
+def test_each_skipped_key_of_a_held_server_carries_the_held_sentence() -> None:
+    config = load_shipped(f'{GITHUB}colour = "red"\nshape = 1\n')
+    assert config.skipped == (
+        held("mcp.github.colour", "github"),
+        held("mcp.github.shape", "github"),
+    )
+
+
+def test_a_misspelled_key_in_a_roles_grant_holds_every_call_to_the_server() -> None:
+    grant = '[roles.coder.tools]\nmcp = ["semgrep", { server = "github", tols = ["get_issue"] }]'
+    config = load_shipped(f"{GITHUB}\n{SEMGREP}\n{grant}")
+    assert config.mcp["github"].approve is True
+    assert config.roles["coder"].tools.mcp[1] == ServerGrant(server="github")
+    assert config.skipped == (held("roles.coder.tools.mcp.2.tols", "github"),)
+
+
+def test_a_server_no_skipped_key_concerns_keeps_its_approve() -> None:
+    grant = '[roles.coder.tools]\nmcp = ["semgrep", "github"]'
+    config = load_shipped(f'{GITHUB}colour = "red"\n\n{SEMGREP}\n{grant}')
+    assert config.mcp["github"].approve is True
+    assert config.mcp["semgrep"].approve == ("scan",)
+
+
+def test_an_unknown_key_outside_the_servers_and_grants_holds_no_server() -> None:
+    grant = '[roles.coder.tools]\nmcp = ["github"]\ntols = 1'
+    config = load_shipped(f"colour = 1\n{GITHUB}approve = false\n\n{grant}")
+    assert config.mcp["github"].approve is False
+    assert config.skipped == (skipped("roles.coder.tools.tols"), skipped("colour"))
+
+
+def test_a_grant_of_an_undeclared_server_with_an_unknown_key_is_refused_as_before() -> None:
+    grant = '[roles.coder.tools]\nmcp = [{ server = "nope", tols = ["x"] }]'
+    with pytest.raises(ConfigError, match=r"^roles\.coder\.tools\.mcp: nope isn't a declared"):
+        load_shipped(grant)
 
 
 def test_an_unknown_key_beside_a_bad_value_is_refused_for_the_bad_value() -> None:

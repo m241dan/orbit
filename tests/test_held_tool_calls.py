@@ -1,9 +1,12 @@
 import asyncio
+import tomllib
+from collections.abc import Mapping
 
 from orbit.agent.application.desk import STOPPED_HANDLING
 from orbit.agent.application.ports import Reply
 from orbit.agent.application.tool_proxy import McpProxying
 from orbit.agent.application.workspace_host import WorkspaceHost
+from orbit.agent.domain.config import load_config
 from orbit.agent.domain.mcp_proxy import UpstreamTool
 from orbit.agent.domain.mcp_servers import McpServer
 from orbit.agent.domain.roles import Role, ServerGrant
@@ -68,11 +71,15 @@ def filing(heard: list[Reply]) -> Script:
     return turn
 
 
+APPROVING_CREATE = {"github": McpServer(command=("github-mcp",), approve=("create_issue",))}
+
+
 class Filing:
-    def __init__(self, store: FakeStore | None = None) -> None:
+    def __init__(
+        self, store: FakeStore | None = None, servers: Mapping[str, McpServer] = APPROVING_CREATE
+    ) -> None:
         self.heard: list[Reply] = []
         self.connector = FakeConnector(TOOLS)
-        servers = {"github": McpServer(command=("github-mcp",), approve=("create_issue",))}
         mcp = McpProxying(servers, self.connector, FakeCredentials({}), "/state/mcp")
         self.store = store or FakeStore()
         self.session: WorkspaceHost = session_for(
@@ -118,6 +125,18 @@ async def test_a_declined_call_never_reaches_the_server_and_a_later_decision_is_
     assert [e.decision for e in events if isinstance(e, ToolCallDecided)] == ["declined"]
     assert filing.heard == [Reply("The user declined github__create_issue.", is_error=True)]
     assert (filing.upstream_calls(), snapshot.tool_calls) == ([], ())
+
+
+async def test_a_call_to_a_server_with_a_misspelled_approve_waits_for_the_user() -> None:
+    toml = '[mcp.github]\ncommand = ["github-mcp"]\naprove = ["get_issue"]\n'
+    config = load_config(tomllib.loads(toml), ROLES_WITH_GITHUB)
+    filing = Filing(servers=config.mcp)
+    await filing.held()
+    snapshot = await snapshot_of(filing.session)
+    await filing.session.close()
+
+    assert snapshot.tool_calls == (HELD,)
+    assert filing.upstream_calls() == []
 
 
 def requested(events: list[Event]) -> dict[str, str]:

@@ -139,7 +139,10 @@ orbit added, or a later version's table such as `[models.local]`. Each skipped k
 warning, naming it as errors do, with list entries counted from 1 (`verification.steps.2.run`,
 `roles.coder.tools.mcp.1.tols`), shown to every frontend among the workspace's startup notes:
 `.orbit/config.toml: Orbit doesn't know verification.new_setting, so it's skipped. Check the spelling, or update Orbit if a newer version added it.`
-The warnings come in the order found, and suggest no spelling. Only the project's file is read
+The warnings come in the order found, and suggest no spelling. A key skipped in an
+`[mcp.<name>]` table, or in a role's grant of that server, holds every call to it for your approval
+and adds a sentence saying so (see
+[MCP servers](../runtimes/mcp-servers.md#settings-orbit-doesnt-know)). Only the project's file is read
 this way: your machine's own `config.toml`, the personal roles and the roles and triggers orbit
 ships still refuse what they don't know. A known setting with a bad value is still refused, as
 above, even beside a skipped key, as are a removed setting and a retired role, which are checked

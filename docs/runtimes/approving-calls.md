@@ -11,7 +11,10 @@ covers:
 # Approving calls
 
 A call to a tool whose server has `approve = true`, or whose name is in the server's `approve`
-list (see [MCP servers](mcp-servers.md)), is held before it goes to the server, and every frontend
+list (see [MCP servers](mcp-servers.md)), or whose table or a role's grant of it has a setting
+Orbit doesn't know (see
+[Settings Orbit doesn't know](mcp-servers.md#settings-orbit-doesnt-know); its warning ends
+`Every call to github waits for your approval until this is fixed.`), is held before it goes to the server, and every frontend
 viewing the session asks, in the same place as consultations past their limit (and queued with
 them; see [Consultants](../planning/consultants.md)): `The coder wants to call
 github__create_issue with {"title": "Flaky test"}.`, its arguments as JSON, each long value cut

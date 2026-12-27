@@ -6,6 +6,7 @@ covers:
   - src/orbit/agent/domain/mcp_servers.py
   - src/orbit/agent/domain/roles.py
   - src/orbit/agent/domain/config.py
+  - src/orbit/agent/domain/skipped_settings.py
 ---
 
 # MCP servers
@@ -66,6 +67,19 @@ semgrep.`), the same server twice, or an empty `tools` list. A tool `approve` li
 some role allowing the server can call: when every role allowing it lists its tools and none
 lists that one, it's refused (`mcp.github.approve: create_issue isn't a tool any role allowing
 github lists; they list get_issue.`).
+
+## Settings Orbit doesn't know
+
+A key Orbit doesn't know in a declared server's `[mcp.<name>]` table, or in an entry of a project
+role's `tools.mcp` that names it, is skipped as any unknown key of `.orbit/config.toml` is (see
+[Settings Orbit doesn't know](../configuration/project-config.md#settings-orbit-doesnt-know)), and
+every call to that server waits for your approval, as with `approve = true`, until the file is
+fixed: a misspelled `approve` would otherwise let calls run without asking, and a misspelled
+`tools` in a grant would open all the server's tools. A setting from a newer version holds the
+server the same way until Orbit is updated. Each of its skipped keys' warnings says so:
+`.orbit/config.toml: Orbit doesn't know mcp.github.aprove, so it's skipped. Check the spelling, or update Orbit if a newer version added it. Every call to github waits for your approval until this is fixed.`
+Servers no skipped key concerns keep their `approve` as written, and a grant naming a server
+that isn't declared is still refused.
 
 ## Layers and reloading
 

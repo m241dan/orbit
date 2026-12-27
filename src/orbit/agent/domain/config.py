@@ -59,7 +59,10 @@ from orbit.agent.domain.skills import SkillLibrary, SkillMapping
 from orbit.agent.domain.skipped_settings import (
     SettingPath,
     drop_settings,
+    find_held_server,
     find_unknown_keys,
+    hold_servers,
+    word_held_calls,
     word_skipped,
 )
 from orbit.agent.domain.spec_folder import check_spec_folder
@@ -322,8 +325,8 @@ def load_layered(
     """
     _refuse_outdated(data)
     unknown = _find_unknown_keys(data)
-    known = drop_settings(data, unknown)
-    skipped = tuple(word_skipped(dotted(key)) for key in unknown)
+    known = hold_servers(drop_settings(data, unknown), unknown)
+    skipped = tuple(_word_skipped(data, key) for key in unknown)
     roles = known.get("roles", {})
     if not isinstance(roles, dict):
         return LayeredConfig(_validated(known, skipped=skipped), {})
@@ -361,6 +364,12 @@ def _find_unknown_keys(data: dict[str, Any]) -> tuple[SettingPath, ...]:
     except ValidationError as exc:
         return find_unknown_keys(exc.errors())
     return ()
+
+
+def _word_skipped(data: dict[str, Any], key: SettingPath) -> str:
+    warning = word_skipped(dotted(key))
+    server = find_held_server(data, key)
+    return warning if server is None else f"{warning} {word_held_calls(server)}"
 
 
 def _users_servers(merged: MergedRoles, user: UserRoles) -> frozenset[str]:
