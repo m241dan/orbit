@@ -121,14 +121,14 @@ class ProofStore:
     def __init__(self, site: ProofStoreSite) -> None:
         self._site = site
 
-    async def keep(self, review: str, finding: str, confirmed: ConfirmedProof) -> bool:
-        """Save ``confirmed``, the proof of ``finding`` in batch ``review``; returns whether it was
+    async def keep(self, batch: str, finding: str, confirmed: ConfirmedProof) -> bool:
+        """Save ``confirmed``, the proof of ``finding`` in batch ``batch``; returns whether it was
         saved, halting the session when it wasn't; nothing is saved while it's halted."""
         site = self._site
         if site.halt.halted:
             return False
         try:
-            await site.store.save_proof(_build_proof(site, review, finding, confirmed))
+            await site.store.save_proof(_build_proof(site, batch, finding, confirmed))
         except StoreFailed as error:
             site.halt.fail(FailedWrite.PROOFS, error)
             return False
@@ -139,14 +139,14 @@ class ProofStore:
         of that task's proofs waits until the carry closes."""
         return self._site.carries.open()
 
-    async def give_task(self, review: str, findings: Collection[str], task_id: str) -> None:
-        """Give the confirmed proofs of ``findings``, proven in batch ``review``, the task
+    async def give_task(self, batch: str, findings: Collection[str], task_id: str) -> None:
+        """Give the confirmed proofs of ``findings``, proven in batch ``batch``, the task
         ``task_id`` filed to fix them, in one write, halting the session when the store fails;
         nothing is written while it's halted."""
         if not findings:
             return
         await written(
-            self._site.halt, FailedWrite.PROOFS, lambda: self._give(review, findings, task_id)
+            self._site.halt, FailedWrite.PROOFS, lambda: self._give(batch, findings, task_id)
         )
 
     async def give_filed(self, groups: Mapping[str, ReviewGroup]) -> None:
@@ -172,10 +172,10 @@ class ProofStore:
         return None
 
     async def _give(
-        self, review: str, findings: Collection[str], task_id: str
+        self, batch: str, findings: Collection[str], task_id: str
     ) -> StoreFailed | None:
         site = self._site
-        filing = ProofFiling(site.session_id(), review, tuple(findings), task_id)
+        filing = ProofFiling(site.session_id(), batch, tuple(findings), task_id)
         given = await outcome(site.store.give_proofs_task(filing))
         return given if isinstance(given, StoreFailed) else None
 
@@ -200,12 +200,12 @@ class ProofRetry:
 
 
 def _build_proof(
-    site: ProofStoreSite, review: str, finding: str, confirmed: ConfirmedProof
+    site: ProofStoreSite, batch: str, finding: str, confirmed: ConfirmedProof
 ) -> Proof:
     attachment = confirmed.attachment
     return Proof(
         session_id=site.session_id(),
-        review=review,
+        review=batch,
         finding=finding,
         commit=confirmed.commit,
         kind=attachment.kind,

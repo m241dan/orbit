@@ -69,12 +69,12 @@ changed, ``None`` for one it deleted."""
 async def read_spec_change(
     tree: TreeFiles,
     configured: str | None,
-    guard: str,
+    listed_at: str,
     compared: tuple[str, SpecWork],
     changed: Sequence[str],
 ) -> SpecChange:
     """The :class:`SpecChange` of work that ``changed`` those paths, with the spec folder
-    ``configured``: the folder's candidates listed at the ``guard`` tree, and the changed paths
+    ``configured``: the folder's candidates listed at the ``listed_at`` tree, and the changed paths
     under them and the config read at the base and the work ``compared``, each only when changed.
     Raises :class:`TreeFailed` when git can't list or read them."""
     base, work = compared
@@ -82,10 +82,10 @@ async def read_spec_change(
     configs = await _read_configs(tree, compared) if CONFIG_PATH in changed else (None, None)
     if not under:
         return SpecChange(tuple(changed), *configs)
-    at_guard = await read_spec_folder(tree, configured, guard)
+    folder = await read_spec_folder(tree, configured, listed_at)
     texts = await _read_work(tree, work, under)
     at_base = await tree.read_blobs(base, under)
-    return SpecChange(tuple(changed), *configs, at_guard.listed, texts, at_base)
+    return SpecChange(tuple(changed), *configs, folder.listed, texts, at_base)
 
 
 ReadSession = Callable[[], Awaitable[Sequence[StoredProof] | ProofsUnread]]
