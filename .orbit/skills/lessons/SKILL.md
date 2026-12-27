@@ -14,4 +14,4 @@ Each lesson is a kind of mistake reviewers keep finding in this project, asked a
 5. **stale_docs**: which concepts does the change make untrue? Find those whose `covers` match the changed files, and update each one in the same change.
 6. **weak_test**: would each test fail if its behaviour broke? Break each Done behaviour in the code, watch a test fail, then put the code back.
 7. **duplicate_rule**: does a function already hold this rule? Search before writing one, and call it rather than writing the rule again.
-8. **unchecked_input**: which paths, names, git config or tool arguments come from outside? Check each one with a parser or a confinement rule before it is used.
+8. **other**: which commit does each read or comparison use, and can a rebase, a checkout's catch-up, a restore of parked work or a fallback fix move it before it is used? Name that commit on every path: a first run, a fix, the recheck after a rebase, parked work restored onto a moved base. Write a test that moves the base between recording the commit and using it.

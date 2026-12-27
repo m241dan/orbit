@@ -2,6 +2,9 @@
 
 ## 2026-12-27
 
+- The lessons skill's eighth lesson asks which commit each read or comparison uses and whether a
+  rebase, a checkout's catch-up, a restore of parked work or a fallback fix can move it first,
+  in place of `unchecked_input`, which had no findings in the last 57 commits.
 - Private functions saying why something is refused are `_refuse_*` too, and the contract that
   fails on any `find_*_refusal` function now reads a leading underscore past: `Verifier`'s
   `_refuse_spec_change`, `AgentRun`'s `_refuse_check_request`, `WorkLane`'s
