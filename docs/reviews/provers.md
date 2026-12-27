@@ -341,12 +341,18 @@ version in a fresh checkout named `repair-<task>`, never in the prover's copy, b
 (`choose_repair_subject`), judged against the same copy of the spec folder the prover was given,
 built at the commit Orbit kept by one rule (`read_base_spec_copy`, `build_spec_folder_copy`): its
 files, and each subfolder's command from the marker at that commit and the session's and carried
-proofs. The test is the proof among the coder's task's that holds it, run by its own command, or
-else a rule of the spec folder's `lint/` folder or a test of the folder, run by its subfolder's
-command, refused with `Nothing runs the spec folder's <subfolder> folder, so Orbit
-can't confirm a repair of <test>.` when none does, and for a `lint/` file without both examples
-beside it with `No flag.<ext> and accept.<ext> examples sit beside <test> in the lint folder, so
-Orbit can't confirm a repair of it.`:
+proofs. The test is the proof among the coder's task's that holds it, run by its own command; or
+else a test of the folder, run by its subfolder's command, refused with `Nothing runs the spec
+folder's <subfolder> folder, so Orbit can't confirm a repair of <test>.` when none does; or else
+a rule of the spec folder's `lint/` folder, refused for a file without both examples beside it
+with `No flag.<ext> and accept.<ext> examples sit beside <test> in the lint folder, so Orbit can't
+confirm a repair of it.` A base rule is never run by the marker's `[lint]` command, which runs
+every rule over the project, so its examples wouldn't test the appealed rule alone: it's run by
+the command of the newest of the session's rule proofs, landed or confirmed, whose files hold it
+(`find_rule_command`), as a carried rule proof is run by its own, and refused when none does, with
+`No rule proof of this session holds <test>, so Orbit knows no command running only that rule,
+and the lint folder's command runs every rule over the project; Orbit can't confirm a repair of
+it.` (`word_no_rule_command`):
 
 - a test whose proof hasn't landed yet, `confirmed`, must still fail on an assertion three times
   at its reviewed commit, judged as a proof's runs are (`check_test_runs`), with the proof's files
@@ -355,8 +361,9 @@ Orbit can't confirm a repair of it.`:
   or fail on an assertion (`check_test_ran`), never fail before a test body runs, exit with a
   status other than its runner's for failing tests, be killed or fail to start;
 - a rule must still fail on its flag example and pass on its accept example
-  (`check_rule_examples`), at the reviewed commit while its proof hasn't landed and on the coder's
-  work, at the commit Orbit kept, once it has or when it's in the base's `lint/` folder.
+  (`check_rule_examples`), its command run with each example's path appended, at the reviewed
+  commit while its proof hasn't landed and on the coder's work, at the commit Orbit kept, once it
+  has or when it's in the base's `lint/` folder.
 
 A refused repair is answered with why, and the prover may hand one in again. A confirmed one is
 the appeal's agreed change (see [Appeals](appeals.md#repairs)), and the reply is `Orbit confirmed

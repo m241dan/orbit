@@ -24,6 +24,7 @@ from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.mounts import SpecMount
 from orbit.agent.domain.proofs import Proof
 from orbit.agent.domain.proving import MAX_PROOF_BYTES
+from orbit.agent.domain.repairs import word_no_rule_command
 from orbit.agent.domain.reviews import (
     BatchSnapshot,
     CommitReview,
@@ -149,7 +150,7 @@ class RepairSteps(PlacedSteps):
     confirmation runs come out as :attr:`proof_outcomes` say, failing on an assertion once they
     run out, a repair's run on the coder's work as :attr:`repair_outcomes` say, passing once they
     run out, and a rule's runs as :attr:`outcomes` names them; each repair run's command is in
-    :attr:`repair_commands`."""
+    :attr:`repair_commands`, and each run's name and command in :attr:`commands`."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -157,11 +158,13 @@ class RepairSteps(PlacedSteps):
         self.proof_outcomes: list[StepOutcome] = []
         self.repair_outcomes: list[StepOutcome] = []
         self.repair_commands: list[tuple[str, ...]] = []
+        self.commands: list[tuple[str, tuple[str, ...]]] = []
 
     async def __call__(
         self, step: VerificationStep, root: str, place: ContainerPlace
     ) -> StepOutcome:
         outcome = await super().__call__(step, root, place)
+        self.commands.append((step.name, step.command))
         if step.name in self.failing:
             self.failing.remove(step.name)
             return StepFailed("1 failed", 1)
@@ -171,6 +174,10 @@ class RepairSteps(PlacedSteps):
             self.repair_commands.append(step.command)
             return self.repair_outcomes.pop(0) if self.repair_outcomes else StepPassed("1 passed")
         return outcome
+
+
+def list_rule_commands(steps: RepairSteps) -> list[tuple[str, tuple[str, ...]]]:
+    return [(name, command) for name, command in steps.commands if name.startswith("Rule ")]
 
 
 @dataclass
@@ -293,15 +300,20 @@ heard and the checkouts their copies are among."""
 
 
 async def start_rig(
-    cast: Cast, proof: Proof | None = PROOF, tree: FakeTree | None = None, **options: Any
+    cast: Cast,
+    proof: Proof | None = PROOF,
+    tree: FakeTree | None = None,
+    others: tuple[Proof, ...] = (),
+    **options: Any,
 ) -> Rig:
     """A session in ``tree`` whose task 5 carries ``proof``, if any, failing at first so its coder
-    runs, whose agents play ``cast``; the planner hears its first message in a turn held until
-    :meth:`Rig.answer`, and any later one in a turn that only listens; ``options`` go to the
-    session."""
+    runs, holding the ``others`` proofs too, whose agents play ``cast``; the planner hears its
+    first message in a turn held until :meth:`Rig.answer`, and any later one in a turn that only
+    listens; ``options`` go to the session."""
     store = store_with(saved(SESSION, *TASKS, reviews=LANE))
-    if proof is not None:
-        await store.save_proof(proof)
+    for saved_proof in (proof, *others):
+        if saved_proof is not None:
+            await store.save_proof(saved_proof)
     tree = tree or FakeTree()
     tree.since["c1"] = ["Add feature 1"]
     heard, checkouts, copies, steps = Heard(), FakeCheckouts(), FakeSpecCopies(), RepairSteps()
@@ -530,12 +542,17 @@ class Repair:
 
 
 async def refused_repair(
-    repair: Repair, proof: Proof | None = PROOF, runs: Runs = NO_RUNS, tree: FakeTree | None = None
+    repair: Repair,
+    proof: Proof | None = PROOF,
+    runs: Runs = NO_RUNS,
+    tree: FakeTree | None = None,
+    others: tuple[Proof, ...] = (),
 ) -> tuple[Rig, Reply]:
-    """``repair`` of ``proof``'s test, its runs coming out as ``runs`` say; returned once its
-    prover ended and the planner heard the appeal."""
+    """``repair`` of ``proof``'s test, the session holding the ``others`` proofs too, its runs
+    coming out as ``runs`` say; returned once its prover ended and the planner heard the
+    appeal."""
     cast = repair_appealed(repair.edits, repair.request(), test=repair.files[0])
-    rig = await start_rig(cast, proof, tree)
+    rig = await start_rig(cast, proof, tree, others)
     rig.steps.proof_outcomes = list(runs.proof)
     rig.steps.repair_outcomes = list(runs.repair)
     rig.steps.outcomes = dict(runs.rule)
@@ -721,9 +738,15 @@ def rule_tree() -> FakeTree:
     return tree
 
 
+LANDED_RULE = replace(RULE_PROOF, state="landed", task="1", batch="batch-0", finding="F7")
+
+
 async def test_a_base_rule_repair_that_stops_flagging_its_flag_example_is_refused() -> None:
     rig, reply = await refused_repair(
-        Repair({RULE_FILE: "allow everything"}, (RULE_FILE,)), None, tree=rule_tree()
+        Repair({RULE_FILE: "allow everything"}, (RULE_FILE,)),
+        None,
+        tree=rule_tree(),
+        others=(LANDED_RULE,),
     )
 
     assert reply == Reply("The rule passed its flag example, which it must flag.", is_error=True)
@@ -735,17 +758,42 @@ async def test_a_base_rule_repair_that_stops_flagging_its_flag_example_is_refuse
     await rig.close()
 
 
-async def agreed_rule_repair(proof: Proof | None, tree: FakeTree | None = None) -> Rig:
+async def test_a_base_rule_repair_runs_by_the_session_rule_proofs_command_not_the_markers() -> None:
+    rig = await agreed_rule_repair(None, rule_tree(), (LANDED_RULE,))
+
+    assert list_rule_commands(rig.steps) == [
+        ("Rule over the project", RULE_COMMAND),
+        ("Rule on its flag example", (*RULE_COMMAND, FLAG_FILE)),
+        ("Rule on its accept example", (*RULE_COMMAND, ACCEPT_FILE)),
+    ]
+    await rig.close()
+
+
+async def test_a_base_rule_repair_no_session_rule_proof_holds_cant_be_confirmed() -> None:
+    rig, reply = await refused_repair(
+        Repair({RULE_FILE: STRICTER}, (RULE_FILE,)), None, tree=rule_tree()
+    )
+
+    assert reply == Reply(word_no_rule_command(RULE_FILE), is_error=True)
+    assert not any("/repair-" in path for path, _ in rig.checkouts.made)
+    assert list_rule_commands(rig.steps) == []
+    assert_left_to_the_planner(rig)
+    await rig.close()
+
+
+async def agreed_rule_repair(
+    proof: Proof | None, tree: FakeTree | None = None, others: tuple[Proof, ...] = ()
+) -> Rig:
     edits: dict[str, str | None] = {RULE_FILE: STRICTER, FLAG_FILE: REPAIRED_FLAG}
     request = repairing((RULE_FILE, FLAG_FILE))
-    rig = await start_rig(repair_appealed(edits, request, test=RULE_FILE), proof, tree)
+    rig = await start_rig(repair_appealed(edits, request, test=RULE_FILE), proof, tree, others)
     rig.steps.outcomes = dict(FLAGGED)
     await eventually(lambda: rig.task().status == "completed")
     return rig
 
 
 async def test_a_base_rule_repair_right_on_both_examples_is_agreed_on_the_coders_work() -> None:
-    rig = await agreed_rule_repair(None, rule_tree())
+    rig = await agreed_rule_repair(None, rule_tree(), (LANDED_RULE,))
 
     appeal = rig.appeal()
     assert (appeal.state, appeal.answered_by) == ("answered", "prover")

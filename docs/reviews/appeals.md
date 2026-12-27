@@ -113,7 +113,9 @@ hands it in with `repair_proof`, and Orbit
 confirms the new version before it's agreed: a proof not yet landed must still fail on an
 assertion three times at its reviewed commit, a test already in the folder must pass or fail on an
 assertion on the coder's work, never fail before a test body runs, and a rule must still flag its
-flag example and accept its accept example; a refusal is answered with why, as `attach_proof`'s
+flag example and accept its accept example, run by a command running only that rule: its proof's,
+or for a rule of the base's `lint/` folder the session's rule proof holding it, refused when none
+does; a refusal is answered with why, as `attach_proof`'s
 are.
 
 Confirmed, the edited files' texts are the appeal's agreed change, and it's `answered`, its verdict

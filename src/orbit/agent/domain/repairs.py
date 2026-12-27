@@ -101,11 +101,13 @@ def choose_repair_subject(
     base: SpecBase,
     proofs: Sequence[StoredProof],
     copy: tuple[Mapping[str, str | None], Mapping[str, tuple[str, ...]]],
+    session: Sequence[StoredProof],
 ) -> RepairSubject | str:
     """What a repair of ``test`` is, from the spec folder at the base and its tracked paths,
     ``base``, the carried ``proofs``, Orbit's copy's texts by path and the command running each
-    subfolder, ``copy``: the proof holding it, run as it's stored, or else a rule of the folder's
-    lint folder or a test of the folder, run by its subfolder's command; or why Orbit can't
+    subfolder, ``copy``, and the ``session``'s proofs: the proof holding it, run as it's stored,
+    or else a rule of the folder's lint folder, run by the command of the session's rule proof
+    holding it, or a test of the folder, run by its subfolder's command; or why Orbit can't
     confirm one."""
     texts, commands = copy
     held = list_test_proofs(proofs, test)
@@ -116,21 +118,35 @@ def choose_repair_subject(
         known = _select_texts(tuple(proof.files), texts)
         return RepairSubject(test, proof.kind, files, proof.command, known, commit)
     subfolder = _find_subfolder(test, base[0])
+    if subfolder == LINT_FOLDER:
+        return _choose_rule_subject(test, base, session, texts)
     command = commands.get(subfolder)
     if command is None:
         return word_no_command(test, subfolder)
-    if subfolder == LINT_FOLDER:
-        return _choose_rule_subject(test, base, command, texts)
     return RepairSubject(test, "test", (test,), command, _select_texts((test,), texts))
 
 
 def _choose_rule_subject(
-    test: str, base: SpecBase, command: tuple[str, ...], texts: Mapping[str, str | None]
+    test: str, base: SpecBase, session: Sequence[StoredProof], texts: Mapping[str, str | None]
 ) -> RepairSubject | str:
     files = list_folder_rule_files(test, base)
     if not files:
         return word_no_examples(test)
+    command = find_rule_command(test, session)
+    if command is None:
+        return word_no_rule_command(test)
     return RepairSubject(test, "rule", files, command, _select_texts(files, texts))
+
+
+def find_rule_command(test: str, session: Sequence[StoredProof]) -> tuple[str, ...] | None:
+    """The command running only the rule ``test`` belongs to: that of the newest of the
+    ``session``'s rule proofs, landed or confirmed, holding it; none when no such proof does."""
+    commands = [
+        stored.proof.command
+        for stored in list_test_proofs(session, test)
+        if stored.proof.kind == "rule" and stored.proof.state != "retired"
+    ]
+    return commands[-1] if commands else None
 
 
 def _find_subfolder(test: str, folder: str) -> str:
@@ -174,6 +190,14 @@ def word_no_examples(test: str) -> str:
     return (
         f"No flag.<ext> and accept.<ext> examples sit beside {test} in the lint folder, so Orbit"
         " can't confirm a repair of it."
+    )
+
+
+def word_no_rule_command(test: str) -> str:
+    return (
+        f"No rule proof of this session holds {test}, so Orbit knows no command running only"
+        " that rule, and the lint folder's command runs every rule over the project; Orbit can't"
+        " confirm a repair of it."
     )
 
 

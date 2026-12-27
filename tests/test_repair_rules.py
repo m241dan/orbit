@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -27,6 +28,7 @@ from orbit.agent.domain.repairs import (
     read_repair_request,
     word_no_command,
     word_no_examples,
+    word_no_rule_command,
 )
 from orbit.agent.domain.verification import (
     StepFailed,
@@ -107,7 +109,7 @@ def test_an_unlanded_test_proof_is_repaired_alone_and_confirmed_at_its_reviewed_
     proof = stored({TEST: "old", "spec/bug-regression/helper.py": "h"})
     texts = {TEST: "agreed", "spec/bug-regression/helper.py": "h"}
 
-    subject = choose_repair_subject(TEST, ("spec", ()), (proof,), (texts, {}))
+    subject = choose_repair_subject(TEST, ("spec", ()), (proof,), (texts, {}), ())
 
     assert subject == RepairSubject(TEST, "test", (TEST,), PYTEST, texts, "c1")
 
@@ -115,7 +117,7 @@ def test_an_unlanded_test_proof_is_repaired_alone_and_confirmed_at_its_reviewed_
 def test_a_landed_proof_is_confirmed_on_the_coders_work() -> None:
     proof = stored({TEST: "old"}, state="landed")
 
-    subject = choose_repair_subject(TEST, ("spec", ()), (proof,), ({TEST: "old"}, {}))
+    subject = choose_repair_subject(TEST, ("spec", ()), (proof,), ({TEST: "old"}, {}), ())
 
     assert isinstance(subject, RepairSubject)
     assert subject.commit is None
@@ -124,7 +126,7 @@ def test_a_landed_proof_is_confirmed_on_the_coders_work() -> None:
 def test_a_rule_proof_is_repaired_in_all_its_files() -> None:
     files = {RULE: "r", FLAG: "f", ACCEPT: "a"}
 
-    subject = choose_repair_subject(FLAG, ("spec", ()), (stored(files, "rule"),), (files, {}))
+    subject = choose_repair_subject(FLAG, ("spec", ()), (stored(files, "rule"),), (files, {}), ())
 
     assert isinstance(subject, RepairSubject)
     assert (subject.kind, subject.files, subject.texts) == ("rule", (RULE, FLAG, ACCEPT), files)
@@ -133,7 +135,7 @@ def test_a_rule_proof_is_repaired_in_all_its_files() -> None:
 def test_a_folder_test_without_a_proof_runs_by_its_subfolders_command() -> None:
     commands = {"bug-regression": ("pytest", "spec/bug-regression")}
 
-    subject = choose_repair_subject(TEST, ("spec", ()), (), ({TEST: "base"}, commands))
+    subject = choose_repair_subject(TEST, ("spec", ()), (), ({TEST: "base"}, commands), ())
 
     assert subject == RepairSubject(
         TEST, "test", (TEST,), ("pytest", "spec/bug-regression"), {TEST: "base"}
@@ -141,30 +143,72 @@ def test_a_folder_test_without_a_proof_runs_by_its_subfolders_command() -> None:
 
 
 def test_a_folder_file_no_command_runs_cant_be_confirmed() -> None:
-    commands = {"bug-regression": ("pytest",)}
-    assert choose_repair_subject(FLAG, ("spec", ()), (), ({}, commands)) == word_no_command(
-        FLAG, "lint"
+    commands = {"lint": ("ruff", "check")}
+    assert choose_repair_subject(TEST, ("spec", ()), (), ({}, commands), ()) == word_no_command(
+        TEST, "bug-regression"
     )
 
 
 LINT_RUFF = ("ruff", "check", "--ignore-noqa", "spec/lint")
 
 
-def test_a_base_rule_without_a_proof_is_repaired_in_its_files_on_the_coders_work() -> None:
-    listed = ("spec/orbit.toml", RULE, FLAG, ACCEPT, TEST)
-    agreed = {FLAG: "agreed flag", TEST: "t"}
+LISTED = ("spec/orbit.toml", RULE, FLAG, ACCEPT, TEST)
+RULE_ONLY = ("ruff", "check", "--config", "spec/lint/ruff.toml", "--ignore-noqa")
 
-    subject = choose_repair_subject(RULE, ("spec", listed), (), (agreed, {"lint": LINT_RUFF}))
+
+def session_rule(command: tuple[str, ...], state: ProofRecordState = "landed") -> StoredProof:
+    rule = stored({RULE: "r", FLAG: "f", ACCEPT: "a"}, "rule", state)
+    return replace(rule, proof=replace(rule.proof, command=command, task="1"))
+
+
+def test_a_base_rule_held_by_a_session_rule_proof_runs_by_that_proofs_command() -> None:
+    agreed = {FLAG: "agreed flag", TEST: "t"}
+    session = (session_rule(RULE_ONLY),)
+
+    subject = choose_repair_subject(
+        RULE, ("spec", LISTED), (), (agreed, {"lint": LINT_RUFF}), session
+    )
 
     assert subject == RepairSubject(
-        RULE, "rule", (RULE, FLAG, ACCEPT), LINT_RUFF, {FLAG: "agreed flag"}, None
+        RULE, "rule", (RULE, FLAG, ACCEPT), RULE_ONLY, {FLAG: "agreed flag"}, None
+    )
+
+
+def test_a_base_rule_runs_by_the_newest_live_session_rule_proof_holding_it() -> None:
+    newer = ("ruff", "check", "--config", "spec/lint/newer.toml")
+    retired = ("ruff", "check", "--config", "spec/lint/retired.toml")
+    session = (
+        session_rule(RULE_ONLY),
+        session_rule(newer, "confirmed"),
+        session_rule(retired, "retired"),
+        stored({TEST: "t"}),
+    )
+
+    subject = choose_repair_subject(RULE, ("spec", LISTED), (), ({}, {}), session)
+
+    assert isinstance(subject, RepairSubject)
+    assert subject.command == newer
+
+
+def test_a_base_rule_no_session_rule_proof_holds_cant_be_confirmed() -> None:
+    session = (stored({TEST: "t"}), session_rule(RULE_ONLY, "retired"))
+
+    subject = choose_repair_subject(RULE, ("spec", LISTED), (), ({}, {"lint": LINT_RUFF}), session)
+
+    assert subject == word_no_rule_command(RULE)
+    assert subject == (
+        f"No rule proof of this session holds {RULE}, so Orbit knows no command running only"
+        " that rule, and the lint folder's command runs every rule over the project; Orbit can't"
+        " confirm a repair of it."
     )
 
 
 def test_a_base_rule_missing_an_example_cant_be_confirmed() -> None:
     commands = {"lint": LINT_RUFF}
 
-    subject = choose_repair_subject(RULE, ("spec", (RULE, FLAG)), (), ({}, commands))
+    subject = choose_repair_subject(
+        RULE, ("spec", (RULE, FLAG)), (), ({}, commands), (session_rule(RULE_ONLY),)
+    )
 
     assert subject == word_no_examples(RULE)
 

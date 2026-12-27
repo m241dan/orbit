@@ -16,7 +16,10 @@ from orbit.agent.domain.proofs import (
 )
 from orbit.agent.domain.proving import ProofAttachment, find_proof_place
 from orbit.agent.domain.reviews import ReviewGroup
-from orbit.agent.domain.spec_folder import word_spec_copy_proofs_unread
+from orbit.agent.domain.spec_folder import (
+    select_copy_session_proofs,
+    word_spec_copy_proofs_unread,
+)
 from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.agent.domain.verification import trim_output
 from orbit.execution.pending import PendingWrites
@@ -62,6 +65,12 @@ async def list_copy_session_proofs(
     span current."""
     if not proofs:
         return ()
+    return select_copy_session_proofs(proofs, await read_copy_session_proofs(read))
+
+
+async def read_copy_session_proofs(read: SessionProofs) -> Sequence[StoredProof]:
+    """The session's proofs, through ``read``; none when they can't be read, recorded on the span
+    current."""
     session = await read_session_proofs(read, word_spec_copy_proofs_unread)
     return () if isinstance(session, ProofsUnread) else session
 

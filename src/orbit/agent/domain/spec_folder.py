@@ -469,6 +469,14 @@ class SpecFolderCopy:
     commands: dict[str, tuple[str, ...]]
 
 
+def select_copy_session_proofs(
+    proofs: Sequence[StoredProof], session: Sequence[StoredProof]
+) -> Sequence[StoredProof]:
+    """The ``session``'s proofs Orbit's copy for a task carrying ``proofs`` builds its marker
+    from: none when it carries none."""
+    return session if proofs else ()
+
+
 def build_spec_folder_copy(
     folder: str,
     base_marker: str | None,

@@ -2,6 +2,10 @@
 
 ## 2026-12-27
 
+- A repair of a rule in the base's `lint/` folder is now confirmed by the command of the session's
+  rule proof holding it, which runs only that rule, not by the marker's `[lint]` command, which
+  lints the whole folder and project; with no such proof, Orbit refuses the repair saying why
+  ([Repairing an appeal](reviews/provers.md#repairing-an-appeal)).
 - Each review finding now keeps the kind of proof that proved it and whether it was past
   `proofs_per_review`, saved with the session (format 52), in place of a copy the review lane
   kept while it ran: a prover stopped after attaching its proof, as by a usage pause, or run
