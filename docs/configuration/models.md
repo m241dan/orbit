@@ -43,8 +43,8 @@ in a field the project doesn't set (the project file is named for the fields it 
 alone; your all-roles `[roles] model` is named once, as `roles.model`. A `[runtimes.<name>]` table
 for a runtime this version of orbit doesn't know is refused, naming it (`runtimes.nope: this
 version of orbit knows the runtimes claude, kiro.`), as is one setting anything but `models`.
-`[runtimes]` is yours alone: a project's `.orbit/config.toml` setting it is refused (`runtimes:
-Extra inputs are not permitted`).
+`[runtimes]` is yours alone: a project's `.orbit/config.toml` setting it has it skipped with a
+warning, never applied (see [Settings Orbit doesn't know](project-config.md#settings-orbit-doesnt-know)).
 
 ## Picking and running a model
 

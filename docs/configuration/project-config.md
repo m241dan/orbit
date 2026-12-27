@@ -5,6 +5,7 @@ description: The project's own configuration file, what it can change, its [habi
 covers:
   - src/orbit/agent/domain/config.py
   - src/orbit/agent/domain/config_errors.py
+  - src/orbit/agent/domain/skipped_settings.py
   - src/orbit/agent/domain/habitat_settings.py
   - src/orbit/agent/external/config_file.py
 ---
@@ -32,7 +33,8 @@ Some settings belong to your machine rather than the project: your own `config.t
 model, effort and runtime of orbit's roles (see
 [Your machine's model, effort and runtime](user-layer.md)) and how an MCP server is reached (see
 [Your machine's MCP servers](../runtimes/user-mcp-servers.md)), and `[runtimes]` is yours alone: a
-project's `.orbit/config.toml` setting it is refused (`runtimes: Extra inputs are not permitted`).
+project's `.orbit/config.toml` setting it has it skipped with a warning (see
+[Settings Orbit doesn't know](#settings-orbit-doesnt-know)), never applied.
 
 ## The habitat
 
@@ -129,12 +131,19 @@ step without a command). An invalid one stops an orbit running its backend in-pr
 and triggers applies from the next task on (see
 [Checks reloaded on landing](../verification/reloading-checks.md)).
 
-## A later version's settings
+## Settings Orbit doesn't know
 
-The settings of a later version of orbit, which the reference config shows commented out, are
-refused while uncommented, naming the first: a `[models.<name>]` table, as in `[models.local]
-isn't supported by this version of orbit yet; it's in the reference config for a later version.
-Leave it commented out.`
+A key in `.orbit/config.toml` that no setting of this version of orbit has, at any level, is
+skipped, and everything else in the file applies: a misspelled setting, one a newer version of
+orbit added, or a later version's table such as `[models.local]`. Each skipped key gives one
+warning, naming it as errors do, with list entries counted from 1 (`verification.steps.2.run`,
+`roles.coder.tools.mcp.1.tols`), shown to every frontend among the workspace's startup notes:
+`.orbit/config.toml: Orbit doesn't know verification.new_setting, so it's skipped. Check the spelling, or update Orbit if a newer version added it.`
+The warnings come in the order found, and suggest no spelling. Only the project's file is read
+this way: your machine's own `config.toml`, the personal roles and the roles and triggers orbit
+ships still refuse what they don't know. A known setting with a bad value is still refused, as
+above, even beside a skipped key, as are a removed setting and a retired role, which are checked
+first.
 
 `orbit config show` prints every setting in effect and where it came from (see
 [Seeing the configuration in effect](config-show.md)).

@@ -1,5 +1,6 @@
 import re
 import tomllib
+from collections.abc import Callable
 from typing import cast
 
 import pytest
@@ -27,6 +28,7 @@ from orbit.agent.domain.layers import (
 )
 from orbit.agent.domain.reviews import ReviewLimits
 from orbit.agent.domain.roles import (
+    RETIRED_ROLES,
     Role,
     RoleTools,
     ServerGrant,
@@ -36,6 +38,7 @@ from orbit.agent.domain.runtimes import CLAUDE, RuntimeRules
 from orbit.agent.domain.skills import SkillMapping
 from orbit.agent.domain.verification import VerificationStep
 from orbit.agent.external.built_in_roles import read_built_in_roles
+from orbit.agent.external.built_in_triggers import read_built_in_triggers
 from orbit.protocol import (
     BUILT_IN_ROLE_NAMES,
     KNOWLEDGE_REVIEWERS,
@@ -247,7 +250,6 @@ def test_no_test_paths_are_set_by_default() -> None:
         ({"contract_revisions": 0}, "contract_revisions"),
         ({"super_review_sample": -1}, "super_review_sample"),
         ({"proofs_per_review": -1}, "proofs_per_review"),
-        ({"surprise": 1}, "surprise"),
         ({"habitat": {"check_tmp_mb": 0}}, "habitat.check_tmp_mb"),
         ({"habitat": {"check_tmp_mb": -5}}, "habitat.check_tmp_mb"),
         ({"habitat": {"check_tmp_mb": "512"}}, "habitat.check_tmp_mb"),
@@ -294,14 +296,11 @@ def test_no_test_paths_are_set_by_default() -> None:
             },
             "step 3 has the same name as step 1",
         ),
-        ({"verification": {"steps": [{"name": "a", "command": "x", "b": 1}]}}, "steps.1.b"),
-        ({"verification": {"surprise": 1}}, "verification.surprise"),
         ({"setup": {}}, "setup.command"),
         ({"setup": {"command": []}}, "setup.command"),
         ({"setup": {"command": ["uv"], "watch": ["/etc/passwd"]}}, "relative"),
         ({"setup": {"command": ["uv"], "watch": ["../uv.lock"]}}, "relative"),
         ({"setup": {"command": ["uv"], "watch": [""]}}, "relative"),
-        ({"setup": {"command": ["uv"], "surprise": 1}}, "setup.surprise"),
         ({"habitat": {"dockerfile": "/etc/x"}}, "habitat.dockerfile"),
         ({"habitat": {"dockerfile": "../x"}}, "habitat.dockerfile"),
         ({"habitat": {"inputs": ["a/../b"]}}, "habitat.inputs"),
@@ -309,16 +308,13 @@ def test_no_test_paths_are_set_by_default() -> None:
         ({"habitat": {"allowed_hosts": ["x.com:443"]}}, "habitat.allowed_hosts"),
         ({"habitat": {"allowed_hosts": ["x.com/a"]}}, "habitat.allowed_hosts"),
         ({"habitat": {"target": ""}}, "habitat.target"),
-        ({"habitat": {"foo": 1}}, "habitat.foo"),
         ({"spec": {"folder": "a/b"}}, "spec.folder"),
         ({"spec": {"folder": ""}}, "spec.folder"),
         ({"spec": {"folder": ".."}}, "spec.folder"),
         ({"spec": {"folder": "."}}, "spec.folder"),
         ({"spec": {"folder": ".git"}}, "spec.folder"),
-        ({"spec": {"surprise": 1}}, "spec.surprise"),
         ({"skills": [{"paths": [], "use": ["python"]}]}, "skills.1.paths"),
         ({"skills": [{"paths": ["src"], "use": []}]}, "skills.1.use"),
-        ({"skills": [{"paths": ["src"], "use": ["python"], "path": "src"}]}, "skills.1.path"),
         ({"skills": {"paths": ["src"], "use": ["python"]}}, "skills"),
     ],
 )
@@ -949,12 +945,6 @@ def test_a_project_role_may_draft_its_suggestions() -> None:
     assert roles["reviewer"].suggestions == "draft"
 
 
-@pytest.mark.parametrize("key", ["personal", "notices"])
-def test_a_project_file_cant_mark_roles_personal_or_add_notices(key: str) -> None:
-    with pytest.raises(ConfigError, match=f"^{key}: Extra inputs are not permitted"):
-        load_config({key: ["coder"]}, BUILT_IN_ROLES)
-
-
 def test_a_layered_config_is_the_config_with_the_layer_each_role_field_came_from() -> None:
     user = personal(planner={"model": "opus"})
     data = {"fix_attempts": 2, "roles": {"coder": {"model": "sonnet"}}}
@@ -1123,36 +1113,6 @@ def test_the_user_configs_model_for_every_role_is_refused_once_as_written() -> N
 def test_a_config_has_the_models_each_runtime_takes() -> None:
     assert load_config({}, BUILT_IN_ROLES, rules=KNOWN_RULES).models == {CLAUDE: CLAUDE_MODELS}
     assert load_config({}, BUILT_IN_ROLES).models == {}
-
-
-LATER_VERSION = (
-    "isn't supported by this version of orbit yet; it's in the reference config for a later"
-    " version. Leave it commented out."
-)
-
-
-@pytest.mark.parametrize(
-    ("toml", "setting"),
-    [
-        ('[models.local]\nmodel = "openai:qwen3-coder"', "[models.local]"),
-        ('models = "local"', "[models]"),
-    ],
-)
-def test_a_later_versions_setting_is_refused_naming_it(toml: str, setting: str) -> None:
-    with pytest.raises(ConfigError) as raised:
-        load_config(tomllib.loads(toml), BUILT_IN_ROLES)
-    assert str(raised.value) == f"{setting} {LATER_VERSION}"
-
-
-def test_a_later_versions_setting_is_refused_ahead_of_anything_else() -> None:
-    toml = '[roles.coder.tools]\nmcp = ["nope"]\n\n[models.local]\nmodel = "openai:qwen3-coder"'
-    with pytest.raises(ConfigError, match=r"^\[models\.local\] isn't supported"):
-        load_config(tomllib.loads(toml), BUILT_IN_ROLES)
-
-
-def test_a_layered_config_refuses_a_later_versions_setting_too() -> None:
-    with pytest.raises(ConfigError, match=r"^\[models\.local\] isn't supported"):
-        load_layered({"models": {"local": {"context_window": 1}}}, Package(BUILT_IN_ROLES))
 
 
 GITHUB_PROJECT = """\
@@ -1325,20 +1285,10 @@ def test_a_project_files_old_tools_are_refused_ahead_of_its_other_problems() -> 
     ]
 
 
-@pytest.mark.parametrize(
-    ("data", "message"),
-    [
-        ({"roles": {"coder": {"colour": "red"}}}, "roles.coder.colour: Extra inputs"),
-        ({"roles": {"coder": "harness"}}, "roles.coder: Input should be a valid dictionary"),
-        ({"colour": "red"}, "colour: Extra inputs are not permitted"),
-        ({"runtime": "claude"}, "runtime: Extra inputs are not permitted"),
-    ],
-)
-def test_other_unknown_settings_keep_their_errors(data: dict[str, object], message: str) -> None:
+def test_a_project_role_that_isnt_a_table_keeps_its_error() -> None:
     with pytest.raises(ConfigError) as raised:
-        load_config(data, BUILT_IN_ROLES)
-    assert str(raised.value).startswith(message)
-    assert "later version" not in str(raised.value)
+        load_config({"roles": {"coder": "harness"}}, BUILT_IN_ROLES)
+    assert str(raised.value).startswith("roles.coder: Input should be a valid dictionary")
 
 
 def test_a_roles_tools_naming_read_skill_are_refused() -> None:
@@ -1514,3 +1464,173 @@ def test_the_consults_clash_doesnt_ask_for_an_enabled_role() -> None:
     with pytest.raises(ConfigError) as raised:
         load_config(talker(consults=["nobody"]), BUILT_IN_ROLES)
     assert "enabled" not in str(raised.value)
+
+
+def skipped(key: str) -> str:
+    return (
+        f".orbit/config.toml: Orbit doesn't know {key}, so it's skipped. Check the spelling, or"
+        " update Orbit if a newer version added it."
+    )
+
+
+def load_shipped(toml: str) -> OrbitConfig:
+    package = Package(BUILT_IN_ROLES, read_built_in_triggers())
+    return load_layered(tomllib.loads(toml), package).config
+
+
+STEP = '[[verification.steps]]\nname = "lint"\ncommand = ["ruff"]\n'
+GITHUB = '[mcp.github]\ncommand = ["github-mcp-server"]\n'
+
+
+@pytest.mark.parametrize(
+    ("toml", "key", "applied"),
+    [
+        ("fix_attempts = 2\nnew_setting = 1", "new_setting", lambda c: c.fix_attempts == 2),
+        (
+            '[verification]\nnew_setting = 1\nsteps = [{ name = "lint", command = ["ruff"] }]',
+            "verification.new_setting",
+            lambda c: c.verification.steps[0].name == "lint",
+        ),
+        (
+            f'{STEP}\n[[verification.steps]]\nname = "tests"\ncommand = ["pytest"]\nrun = "x"',
+            "verification.steps.2.run",
+            lambda c: c.verification.steps[1].command == ("pytest",),
+        ),
+        (
+            '[[verification.test_paths]]\npaths = ["tests/**"]\ncommand = ["pytest"]\nonly = 1',
+            "verification.test_paths.1.only",
+            lambda c: c.verification.test_paths[0].command == ("pytest",),
+        ),
+        (
+            f'{STEP}set = "bench"\n\n[verification.sets.bench]\nholds_merges = true\nevery = 1',
+            "verification.sets.bench.every",
+            lambda c: c.verification.sets["bench"].holds_merges,
+        ),
+        (
+            '[setup]\ncommand = ["uv", "sync"]\nrun = "x"',
+            "setup.run",
+            lambda c: c.setup is not None and c.setup.command == ("uv", "sync"),
+        ),
+        (
+            '[habitat]\ntarget = "dev"\nfoo = 1',
+            "habitat.foo",
+            lambda c: c.habitat is not None and c.habitat.target == "dev",
+        ),
+        (
+            '[spec]\nfolder = "proofs"\nsurprise = 1',
+            "spec.surprise",
+            lambda c: c.spec.folder == "proofs",
+        ),
+        (
+            '[[skills]]\npaths = ["src"]\nuse = ["python"]\npath = "src"',
+            "skills.1.path",
+            lambda c: c.skills == (SkillMapping(paths=("src",), use=("python",)),),
+        ),
+        (
+            '[roles.coder]\nmodel = "sonnet"\ncolour = "red"',
+            "roles.coder.colour",
+            lambda c: c.roles["coder"].model == "sonnet",
+        ),
+        (
+            '[roles.coder.tools]\nweb = false\ntols = ["x"]',
+            "roles.coder.tools.tols",
+            lambda c: not c.roles["coder"].tools.web,
+        ),
+        (
+            f'{GITHUB}\n[roles.coder.tools]\nmcp = [{{ server = "github", tols = ["get_issue"] }}]',
+            "roles.coder.tools.mcp.1.tols",
+            lambda c: c.roles["coder"].tools.mcp == (ServerGrant(server="github"),),
+        ),
+        (
+            "[triggers.super-review]\nevery = 4\ncolour = 1",
+            "triggers.super-review.colour",
+            lambda c: c.triggers["super-review"].every == 4,
+        ),
+        (
+            f'{GITHUB}colour = "red"',
+            "mcp.github.colour",
+            lambda c: c.mcp["github"].command == ("github-mcp-server",),
+        ),
+    ],
+)
+def test_an_unknown_key_in_any_table_is_skipped_with_a_warning_and_the_rest_applies(
+    toml: str, key: str, applied: Callable[[OrbitConfig], bool]
+) -> None:
+    config = load_shipped(toml)
+    assert config.skipped == (skipped(key),)
+    assert skipped(key) in config.notices
+    assert applied(config)
+
+
+def test_an_unknown_key_beside_a_bad_value_is_refused_for_the_bad_value() -> None:
+    with pytest.raises(ConfigError) as raised:
+        load_config({"fix_attempts": 0, "colour": "red"}, BUILT_IN_ROLES)
+    assert str(raised.value) == "fix_attempts: Input should be greater than or equal to 1"
+
+
+def test_runtimes_in_the_project_file_are_skipped_and_never_applied() -> None:
+    toml = '[runtimes.claude]\nmodels = ["made-up"]\n\n[roles.coder]\nmodel = "opus"'
+    config = load_config(tomllib.loads(toml), BUILT_IN_ROLES, rules=KNOWN_RULES)
+    assert config.skipped == (skipped("runtimes"),)
+    assert config.models == {CLAUDE: CLAUDE_MODELS}
+
+
+def test_models_in_the_project_file_are_skipped_with_a_warning() -> None:
+    config = load_config(tomllib.loads('[models.local]\nmodel = "qwen"'), BUILT_IN_ROLES)
+    assert config.skipped == (skipped("models"),)
+
+
+@pytest.mark.parametrize(
+    ("data", "message"),
+    [
+        (
+            {"colour": 1, "roles": {"configurator": {"model": "opus"}}},
+            "roles.configurator was removed: set up verification with the planner.",
+        ),
+        (
+            {"colour": 1, "roles": {"reviewer": {"tool_access": "off", "colour": 1}}},
+            "roles.reviewer.tool_access is gone",
+        ),
+    ],
+)
+def test_removed_settings_are_refused_ahead_of_skipping(
+    data: dict[str, object], message: str
+) -> None:
+    with pytest.raises(ConfigError, match=f"^{re.escape(message)}"):
+        load_config(data, BUILT_IN_ROLES)
+
+
+def test_a_retired_role_is_refused_ahead_of_skipping() -> None:
+    retired = next(iter(RETIRED_ROLES))
+    with pytest.raises(ConfigError) as raised:
+        load_config({"colour": 1, "roles": {retired: {}}}, BUILT_IN_ROLES)
+    assert str(raised.value) == RETIRED_ROLES[retired]
+
+
+def test_two_unknown_keys_give_two_warnings_in_the_order_found() -> None:
+    config = load_config({"colour": 1, "spec": {"surprise": 1}, "shape": 2}, BUILT_IN_ROLES)
+    assert config.skipped == (skipped("spec.surprise"), skipped("colour"), skipped("shape"))
+    assert config.notices[:3] == config.skipped
+
+
+def test_a_file_of_known_settings_skips_nothing() -> None:
+    assert load_config({"fix_attempts": 2}, BUILT_IN_ROLES).skipped == ()
+
+
+@pytest.mark.parametrize("key", ["personal", "notices", "skipped"])
+def test_a_project_file_cant_mark_roles_personal_or_add_notices(key: str) -> None:
+    config = load_config({key: ["coder"]}, BUILT_IN_ROLES)
+    assert config.personal == frozenset()
+    assert config.notices == config.skipped == (skipped(key),)
+
+
+def test_a_project_role_that_isnt_a_table_is_refused_after_skipping() -> None:
+    with pytest.raises(ConfigError) as raised:
+        load_config({"colour": 1, "roles": "coder"}, BUILT_IN_ROLES)
+    assert str(raised.value) == "roles: Input should be a valid dictionary"
+
+
+def test_an_unknown_key_in_a_personal_role_is_refused_as_before() -> None:
+    with pytest.raises(ConfigError) as raised:
+        personal(helper={"instructions": "Help.", "colour": "red"})
+    assert str(raised.value) == "roles.helper.colour: Extra inputs are not permitted"

@@ -27,6 +27,7 @@ from orbit.agent.domain.mounts import KEPT_TARGET
 from orbit.agent.domain.path_globs import matches_path
 from orbit.agent.domain.runtimes import CLAUDE, KIRO, resolve_model
 from orbit.agent.domain.skills import SkillMapping, given_skills
+from orbit.agent.domain.skipped_settings import word_skipped
 from orbit.agent.domain.verification import VerificationStep
 from orbit.agent.external.built_in_roles import read_built_in_roles
 from orbit.agent.external.built_in_triggers import read_built_in_triggers
@@ -151,10 +152,31 @@ def test_a_shipped_skill_has_its_front_matter_its_body_and_its_files(tmp_path: P
 
 
 def test_a_project_file_cant_set_the_skills(tmp_path: Path) -> None:
-    path = write(tmp_path, "[skill_library]\nskills = {}\n")
-    unknown = f"^{re.escape(str(path))}: skill_library: Extra inputs are not permitted"
-    with pytest.raises(ConfigError, match=unknown):
-        read_config(str(tmp_path), tmp_path / "config")
+    write(tmp_path, "[skill_library]\nskills = {}\n")
+    config = read_config(str(tmp_path), tmp_path / "config")
+    assert config.skill_library.skills == SKILLS.skills
+    assert config.skipped == (word_skipped("skill_library"),)
+
+
+def test_an_unknown_setting_in_the_project_file_is_skipped_with_a_warning(tmp_path: Path) -> None:
+    write(tmp_path, "fix_attempts = 2\n\n[verification]\nnew_setting = 1\n")
+    config = read_config(str(tmp_path), tmp_path / "config")
+    warning = (
+        ".orbit/config.toml: Orbit doesn't know verification.new_setting, so it's skipped. Check"
+        " the spelling, or update Orbit if a newer version added it."
+    )
+    assert config.fix_attempts == 2
+    assert config.skipped == (warning,)
+    assert config.notices == (warning,)
+
+
+def test_an_unknown_setting_in_the_machines_config_is_refused(
+    tmp_path: Path, config_dir: Path
+) -> None:
+    path = write_user_config(config_dir, '[roles.coder]\nmodel = "opus"\ncolour = "red"\n')
+    with pytest.raises(ConfigError) as raised:
+        read_config(str(tmp_path), config_dir)
+    assert str(raised.value).startswith(f"{path}: roles.coder.colour")
 
 
 OUTSIDE = "skills.1.paths: paths are relative to the project root and stay inside it."

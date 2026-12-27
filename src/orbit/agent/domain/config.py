@@ -1,4 +1,4 @@
-from collections.abc import Collection, Iterator, Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -7,7 +7,12 @@ from pydantic_core import PydanticCustomError
 
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.checks import ConfiguredChecks, Setup, VerificationConfig, check_sets
-from orbit.agent.domain.config_errors import ConfigError, refuse_removed_tables, validation_problems
+from orbit.agent.domain.config_errors import (
+    ConfigError,
+    dotted,
+    refuse_removed_tables,
+    validation_problems,
+)
 from orbit.agent.domain.habitat_settings import HabitatConfig
 from orbit.agent.domain.layers import (
     NO_USER_ROLES,
@@ -51,6 +56,12 @@ from orbit.agent.domain.runtimes import (
     RuntimeRules,
 )
 from orbit.agent.domain.skills import SkillLibrary, SkillMapping
+from orbit.agent.domain.skipped_settings import (
+    SettingPath,
+    drop_settings,
+    find_unknown_keys,
+    word_skipped,
+)
 from orbit.agent.domain.spec_folder import check_spec_folder
 from orbit.agent.domain.triggers import (
     Trigger,
@@ -234,13 +245,6 @@ class _FileConfig(_Config):
         )
 
 
-LATER_TABLES = ("models",)
-
-LATER_VERSION = (
-    "isn't supported by this version of orbit yet; it's in the reference config for a later"
-    " version. Leave it commented out."
-)
-
 LIMIT_KEYS = tuple(
     key
     for key in _FileConfig.model_fields
@@ -255,6 +259,7 @@ SUPER_REVIEW_EVERY_MOVING = (
 class OrbitConfig(_FileConfig):
     personal: frozenset[str] = frozenset()
     notices: tuple[str, ...] = ()
+    skipped: tuple[str, ...] = ()
     models: dict[str, ModelAliases] = {}
     skill_library: SkillLibrary = SkillLibrary()
 
@@ -309,34 +314,53 @@ def load_layered(
     """The configuration ``data``, the project file at ``path``, describes over ``user``'s roles
     and the ``package``'s, with the layer each role's, trigger's and server's field came from.
 
-    Raises :class:`ConfigError` when ``data`` sets a later version's, a removed or a retired
-    setting, or is invalid; :class:`PersonalRoleError` when the personal roles are at fault; and
+    Skips each key of ``data`` that no setting has, with a warning in ``skipped`` and ``notices``.
+    Raises :class:`ConfigError` when ``data`` sets a removed or a retired setting, or is invalid;
+    :class:`PersonalRoleError` when the personal roles are at fault; and
     :class:`UserConfigError` when the user config's models, personal roles' servers or server
     overrides are.
     """
-    _refuse_later_settings(data)
-    refuse_removed_tables(data)
-    refuse_removed_values(data.get("triggers"))
-    roles = data.get("roles", {})
+    _refuse_outdated(data)
+    unknown = _find_unknown_keys(data)
+    known = drop_settings(data, unknown)
+    skipped = tuple(word_skipped(dotted(key)) for key in unknown)
+    roles = known.get("roles", {})
     if not isinstance(roles, dict):
-        return LayeredConfig(_validated(data), {})
-    _refuse_retired_roles(roles)
-    if outdated := [*old_tools_problems(roles), *list_removed_fields(roles)]:
-        raise ConfigError("\n".join(outdated))
+        return LayeredConfig(_validated(known, skipped=skipped), {})
     project = Layer("project", path)
     merged = merge_roles(package.roles, user, ProjectRoles(project, roles))
     check_personal(merged)
-    triggers = merge_triggers(package.triggers, project, data.get("triggers", {}))
-    servers = merge_servers(data.get("mcp", {}), project, user)
-    notices = tuple(replaced_note(name) for name in merged.replaced) + _alias_notices(data)
-    tables = {**data, "roles": merged.tables, "triggers": triggers.tables, "mcp": servers.tables}
-    validated = _validated(tables, merged.personal, notices, rules.models)
-    config, trigger_layers = _with_alias(validated, data, triggers.layers, project)
+    triggers = merge_triggers(package.triggers, project, known.get("triggers", {}))
+    servers = merge_servers(known.get("mcp", {}), project, user)
+    replaced = tuple(replaced_note(name) for name in merged.replaced)
+    notices = skipped + replaced + _alias_notices(known)
+    tables = {**known, "roles": merged.tables, "triggers": triggers.tables, "mcp": servers.tables}
+    validated = _validated(tables, merged.personal, notices, rules.models, skipped)
+    config, trigger_layers = _with_alias(validated, known, triggers.layers, project)
     check_sets(config.verification)
     check_triggers(config.triggers, config.roles, config.verification.set_names)
     _check_runtimes(config, merged, user, rules)
     check_role_servers(config.mcp, config.roles, _users_servers(merged, user))
     return LayeredConfig(_with_set_notices(config), merged.layers, trigger_layers, servers.layers)
+
+
+def _refuse_outdated(data: dict[str, Any]) -> None:
+    refuse_removed_tables(data)
+    refuse_removed_values(data.get("triggers"))
+    roles = data.get("roles", {})
+    if not isinstance(roles, dict):
+        return
+    _refuse_retired_roles(roles)
+    if outdated := [*old_tools_problems(roles), *list_removed_fields(roles)]:
+        raise ConfigError("\n".join(outdated))
+
+
+def _find_unknown_keys(data: dict[str, Any]) -> tuple[SettingPath, ...]:
+    try:
+        _FileConfig.model_validate(data)
+    except ValidationError as exc:
+        return find_unknown_keys(exc.errors())
+    return ()
 
 
 def _users_servers(merged: MergedRoles, user: UserRoles) -> frozenset[str]:
@@ -491,27 +515,10 @@ def _ask_problems(name: str, role: Role, rules: RuntimeRules, fields: tuple[str,
     return capability_problems(name, role, can, fields)
 
 
-def _refuse_later_settings(data: dict[str, Any]) -> None:
-    setting = next(_later_settings(data), None)
-    if setting is not None:
-        raise ConfigError(f"{setting} {LATER_VERSION}")
-
-
 def _refuse_retired_roles(roles: Mapping[str, object]) -> None:
     retired = [why for name, why in RETIRED_ROLES.items() if name in roles]
     if retired:
         raise ConfigError("\n".join(retired))
-
-
-def _later_settings(data: dict[str, Any]) -> Iterator[str]:
-    return (_table_name(key, value) for key, value in data.items() if key in LATER_TABLES)
-
-
-def _table_name(key: str, value: object) -> str:
-    if not isinstance(value, dict):
-        return f"[{key}]"
-    names = [name for name, table in value.items() if isinstance(table, dict)]
-    return f"[{key}.{names[0]}]" if names else f"[{key}]"
 
 
 def _validated(
@@ -519,9 +526,16 @@ def _validated(
     personal: frozenset[str] = frozenset(),
     notices: tuple[str, ...] = (),
     models: Mapping[str, ModelAliases] = UNCHECKED.models,
+    skipped: tuple[str, ...] = (),
 ) -> OrbitConfig:
     try:
         settings = _FileConfig.model_validate(data)
     except ValidationError as exc:
         raise ConfigError(validation_problems(exc)) from None
-    return OrbitConfig(**dict(settings), personal=personal, notices=notices, models=dict(models))
+    return OrbitConfig(
+        **dict(settings),
+        personal=personal,
+        notices=notices,
+        skipped=skipped,
+        models=dict(models),
+    )

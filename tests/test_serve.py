@@ -34,6 +34,7 @@ from orbit.agent.domain.config_errors import INVALID_CONFIG
 from orbit.agent.domain.habitat_settings import word_no_runner
 from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.server import ServerSettings, client_fingerprint, is_revoked
+from orbit.agent.domain.skipped_settings import word_skipped
 from orbit.agent.external.certificates import CertsDir, PrivateKey, issue_client
 from orbit.agent.external.claude_cli import ClaudeCliRunner
 from orbit.agent.external.repository import in_git_work_tree
@@ -791,6 +792,17 @@ def test_serve_runs_every_role_that_doesnt_name_its_own_runtime_on_the_one_given
     [catalog] = [e for e in frontend.events if isinstance(e, Catalog)]
     runtimes = {agent.name: agent.runtime for agent in catalog.agents}
     assert runtimes == {**dict.fromkeys(BUILT_IN_ROLE_NAMES, "fake"), "coder": "claude"}
+
+
+def test_a_frontend_gets_the_warning_for_an_unknown_setting_among_its_startup_notes(
+    project: Path, state: Path, config_dir: Path
+) -> None:
+    (project / ".orbit").mkdir()
+    (project / ".orbit" / "config.toml").write_text("colour = 1\n")
+    frontend = Frontend(state, config_dir)
+    served(frontend, "--port", "0")
+
+    assert Notice(message=word_skipped("colour")) in frontend.events
 
 
 def test_adding_a_workspace_with_an_invalid_config_exits_and_leaves_it_unflagged(
