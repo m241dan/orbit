@@ -476,6 +476,30 @@ def test_only_the_newest_earlier_tar_is_compared(sandbox: Path) -> None:
     assert f"Shared {LOKI}" not in run.output
 
 
+def test_a_folder_named_after_the_new_backup_isnt_shared_with(sandbox: Path) -> None:
+    backups = sandbox / "home" / "orbit-backups"
+    future = make_earlier(backups, "29991231T000000", {LOKI: LOKI_BYTES})
+    run = run_backup(sandbox)
+    assert run.status == 0, run.output
+    backup = find_new_backup(backups, {future.name})
+    assert (backup / LOKI).stat().st_nlink == 1
+    assert "Shared" not in run.output
+
+
+def test_the_older_folder_is_shared_with_over_one_named_after_the_new_backup(
+    sandbox: Path,
+) -> None:
+    backups = sandbox / "home" / "orbit-backups"
+    older = make_earlier(backups, "20200101T000000", {LOKI: LOKI_BYTES})
+    future = make_earlier(backups, "29991231T000000", {LOKI: LOKI_BYTES})
+    run = run_backup(sandbox)
+    assert run.status == 0, run.output
+    backup = find_new_backup(backups, {older.name, future.name})
+    assert os.path.samefile(backup / LOKI, older / LOKI)
+    assert not os.path.samefile(backup / LOKI, future / LOKI)
+    assert f"Shared {LOKI} with the earlier backup {older}, as it hasn't changed." in run.output
+
+
 def make_symlinked_folder(backups: Path, sandbox: Path) -> None:
     target = make_earlier(sandbox, "elsewhere", {LOKI: LOKI_BYTES})
     backups.mkdir()
