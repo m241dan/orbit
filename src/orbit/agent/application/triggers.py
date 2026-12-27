@@ -9,9 +9,11 @@ from orbit.agent.application.ports import TreeFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.checks import build_checks_values
+from orbit.agent.domain.finding_verdicts import VERDICT_CHECK_TEMPLATE, build_verdict_check_values
 from orbit.agent.domain.mapped_paths import list_mapped_paths
 from orbit.agent.domain.reviews import (
     ReviewJob,
+    ReviewScope,
     ReviewTemplate,
     commit_review,
     drop_diff,
@@ -47,6 +49,7 @@ from orbit.agent.domain.triggers import (
     firing_roles,
     held_back,
     listening,
+    narrow_to_raised,
     needs_bundle,
     needs_paths,
     note_skipped_reviews,
@@ -83,13 +86,15 @@ RunChecks = Callable[[str, str], None]
 @dataclass(frozen=True)
 class ReviewRound:
     """The review ``job``, each task queued for it booked with ``book``; ``raised`` are the
-    lenses that raised a finding its batch's tasks were filed for, and ``own_findings`` the
-    briefing on their own findings it fixed, by role."""
+    lenses that raised a finding its batch's tasks were filed for, ``own_findings`` the briefing
+    on their own findings it fixed, by role, and ``scope`` whether it's a verdict-only check, which
+    queues only the lenses ``raised``, each briefed with its own findings alone."""
 
     job: ReviewJob
     book: Callable[[str, ReviewTemplate], None]
     raised: frozenset[str] = frozenset()
     own_findings: Mapping[str, str] = field(default_factory=dict)
+    scope: ReviewScope = "full"
 
 
 @dataclass(frozen=True)
@@ -116,6 +121,9 @@ class _Firing:
         raised = () if self.review is None else self.review.raised
         roles = firing_roles(trigger, enabled_roles(specs), self.event, raised)
         return [(role, self.review_of(trigger, specs[role])) for role in roles]
+
+    def choose_template(self, trigger: Trigger) -> str:
+        return _choose_template(trigger, self.review)
 
     def _books(self, trigger: Trigger, role: Role) -> bool:
         if self.books == "lenses":
@@ -337,15 +345,19 @@ class TriggerEngine:
 
     async def _batch_firing(self, review: ReviewRound) -> _Fired:
         job = review.job
-        triggers = {
+        guarded = {
             name: trigger
             for name, trigger in self._list_firing_triggers().items()
             if REVIEW_ROUNDS in trigger.guards
         }
         fields = {"role": CODER, "origin": job.origin, REVIEW_FIELD: "batch"}
         event = TriggerEvent(TASK_LANDED, fields, commits=job.commits)
+        if review.scope == "verdicts":
+            triggers = narrow_to_raised(guarded, review.raised)
+            verdicts = partial(_given, build_verdict_check_values(job))
+            return await self._sift(triggers, event, verdicts, review)
         skills = review_skills(job, self._tasks.board.find)
-        return await self._sift(triggers, event, partial(self._values, job, skills), review)
+        return await self._sift(guarded, event, partial(self._values, job, skills), review)
 
     def _list_firing_triggers(self) -> dict[str, Trigger]:
         verification = verification_state(self._desk.agents.checks.task_checks)
@@ -390,7 +402,7 @@ class TriggerEngine:
         return any(
             not _holds_diff(review, role)
             for _, trigger in firing.listening
-            if trigger.prompt is not None and quotes_diff(trigger.prompt)
+            if trigger.prompt is not None and quotes_diff(firing.choose_template(trigger))
             for role, review in firing.queues(trigger, specs)
         )
 
@@ -448,7 +460,7 @@ class TriggerEngine:
     ) -> tuple[str, ...]:
         assert trigger.prompt is not None
         values = {**firing.values, TRIGGER: name}
-        prompt = render_template(trigger.prompt, values)
+        prompt = render_template(firing.choose_template(trigger), values)
         if not firing.counted and held_back(trigger, prompt, adding.seen):
             return ()
         pairs = firing.queues(trigger, self._desk.agents.roles)
@@ -509,14 +521,18 @@ def _queue_for(
     role: str,
     review: ReviewRound | None,
 ) -> _Queued:
-    assert trigger.prompt is not None
+    template = _choose_template(trigger, review)
     own = {} if review is None else review.own_findings
     told = {**values, OWN_FINDINGS: own[role]} if role in own else values
-    prompt = render_template(trigger.prompt, told)
-    held = render_held_prompt(trigger.prompt, told)
-    return _Queued(
-        name, trigger, role, prompt, held, ReviewTemplate(trigger.prompt, drop_diff(told))
-    )
+    prompt = render_template(template, told)
+    held = render_held_prompt(template, told)
+    return _Queued(name, trigger, role, prompt, held, ReviewTemplate(template, drop_diff(told)))
+
+
+def _choose_template(trigger: Trigger, review: ReviewRound | None) -> str:
+    assert trigger.prompt is not None
+    verdicts = review is not None and review.scope == "verdicts"
+    return VERDICT_CHECK_TEMPLATE if verdicts else trigger.prompt
 
 
 def _holds_diff(review: ReviewRound | None, role: str) -> bool:

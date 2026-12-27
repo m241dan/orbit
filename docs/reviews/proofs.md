@@ -541,7 +541,8 @@ with the same rule, carrying no proofs, before anything is built (see
 
 ## After the batch lands
 
-When a batch's review is due, before its tasks are queued, each `landed` proof of the findings
+When a batch's review is due, the verdict-only check at the last round included (see
+[Batches and rounds](batches.md#rounds)), before its tasks are queued, each `landed` proof of the findings
 the batch fixed, those its lenses are briefed on (see
 [Lens reviews](lens-reviews.md#verdicts-on-your-own-findings)), runs once more, at the batch's
 last commit. They all run in one fresh checkout named `landed-<commit>`, whose spec folder holds

@@ -11,6 +11,7 @@ from orbit.agent.domain.reviews import (
     MAX_FILES,
     MAX_LANDED,
     MAX_PENDING,
+    VERDICT_CHECK_REFUSED,
     BatchReview,
     BatchSnapshot,
     CommitReview,
@@ -28,17 +29,21 @@ from orbit.agent.domain.reviews import (
     ReviewJob,
     ReviewLimits,
     ReviewPlanner,
+    ReviewScope,
     SetReview,
     SuperReview,
     SuperReviewCount,
     WholeKind,
     find_finished_bookings,
+    find_review_scope,
     kept_bookings,
     kept_groups,
+    narrow_lenses,
     pause_notice,
     pending_titles,
     quote_diff,
     raised_roles,
+    refuse_report_in,
     review_skills,
     review_values,
     runnable_tasks,
@@ -148,8 +153,8 @@ def test_a_batch_with_no_suggestions_is_closed_without_a_review() -> None:
     assert batch not in reviews.open_batches
 
 
-def test_review_pauses_once_the_next_round_would_pass_the_limit() -> None:
-    reviews = planner(rounds=2)
+def last_round_job(reviews: ReviewPlanner) -> ReviewJob | None:
+    """The job of the round-2 batch of ``reviews``, which allows two rounds."""
     first = filled(reviews, "2")
     job = reviews.landed(state("2", origin="review", batch=first), "c2")
     assert job is not None and job.round == 1
@@ -157,8 +162,54 @@ def test_review_pauses_once_the_next_round_would_pass_the_limit() -> None:
     assert reviews.round_of(second) == 2
     reviews.added(second, "3")
     reviews.review_ended(second)
-    assert reviews.landed(state("3", origin="review", batch=second), "c3") is None
+    return reviews.landed(state("3", origin="review", batch=second), "c3")
+
+
+def test_the_last_rounds_batch_is_checked_for_verdicts_only_and_review_pauses() -> None:
+    reviews = planner(rounds=2)
+    job = last_round_job(reviews)
+    assert job == ReviewJob(commits=("c3",), round=2, kind=BatchReview("batch-2", ("3",)))
+    assert find_review_scope(job, 2) == "verdicts"
     assert reviews.paused
+
+
+def test_a_batch_past_the_last_round_is_not_reviewed_and_review_pauses() -> None:
+    reviews = planner(rounds=2)
+    job = last_round_job(reviews)
+    assert job is not None
+    third = reviews.open_batch(job)
+    reviews.added(third, "4")
+    reviews.review_ended(third)
+    assert reviews.landed(state("4", origin="review", batch=third), "c4") is None
+    assert reviews.paused
+
+
+@pytest.mark.parametrize(
+    ("job", "scope"),
+    [
+        (ReviewJob(("c1",), 1, BatchReview("batch-1")), "full"),
+        (ReviewJob(("c1",), 2, BatchReview("batch-1")), "verdicts"),
+        (ReviewJob(("c1",), 3, BatchReview("batch-1")), "verdicts"),
+        (ReviewJob(("c1",), 2, CommitReview()), "full"),
+    ],
+)
+def test_only_a_batchs_review_at_the_last_round_checks_verdicts_only(
+    job: ReviewJob, scope: ReviewScope
+) -> None:
+    assert find_review_scope(job, 2) == scope
+
+
+def test_a_verdict_only_check_refuses_new_findings_and_a_full_review_doesnt() -> None:
+    assert refuse_report_in(ReviewJob(("c1",), 2, BatchReview("batch-1")), 2) == (
+        VERDICT_CHECK_REFUSED
+    )
+    assert refuse_report_in(ReviewJob(("c1",), 1, BatchReview("batch-1")), 2) is None
+
+
+def test_a_verdict_only_check_queues_the_lenses_judging_and_a_full_review_those_raised() -> None:
+    raised = frozenset({"fit-reviewer", "bugs-reviewer"})
+    assert narrow_lenses("verdicts", raised, ("bugs-reviewer",)) == {"bugs-reviewer"}
+    assert narrow_lenses("full", raised, ("bugs-reviewer",)) == raised
 
 
 def test_a_commit_from_the_users_task_resumes_review() -> None:
@@ -1105,8 +1156,9 @@ def test_a_restored_planner_refuses_and_reviews_as_before() -> None:
         assert each.review_ended("batch-3") is None
         each.landed(state("5", origin="review", batch="batch-3"), "c5")
         assert each.round_of("batch-3") == 1
-    assert again.landed(state("6", origin="review", batch="batch-3"), "c6") is None
-    assert reviews.landed(state("6", origin="review", batch="batch-3"), "c6") is None
+    assert again.landed(state("6", origin="review", batch="batch-3"), "c6") == reviews.landed(
+        state("6", origin="review", batch="batch-3"), "c6"
+    )
     assert again.snapshot() == reviews.snapshot()
 
 

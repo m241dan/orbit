@@ -49,7 +49,9 @@ verify_finding:`, with each one's proof, how it ran again at the batch's last co
 appeals, but for those reopened because that run failed, rendered for that lens's role alone, as
 [Lens reviews](../reviews/lens-reviews.md#verdicts-on-your-own-findings) describes; it's empty
 for every other review, every other role and a role not granted `verify_finding`. The shipped
-`lens-review.md` places it before `{diff}`.
+`lens-review.md` places it before `{diff}`. The verdict-only check of the batch at the last
+round briefs its lenses from a template of its own instead, its `{title}` then `{own_findings}`,
+whatever their trigger's prompt (see [Batches and rounds](../reviews/batches.md#rounds)).
 
 `{touched_concepts}` and `{concept_sample}` are a knowledge review's lists: the docs bundle's
 concepts whose `covers` match the files changed since that trigger's last knowledge review, with

@@ -53,6 +53,7 @@ from tests.agent_fakes import (
     settle,
     start,
     verified,
+    verifies,
 )
 from tests.session_builders import messages, opened, saved, store_with, switching
 from tests.task_rows_helpers import held_fields
@@ -63,8 +64,8 @@ LENS_TRIGGERS = tuple(f"{role.removesuffix('-reviewer')}-review" for role in LEN
 
 
 def shipped(*scripts: Script, reviewers: tuple[Script, ...] = (), **options: Any) -> WorkspaceHost:
-    """A session with the shipped roles and triggers; review pauses after round 1, so a batch isn't
-    reviewed."""
+    """A session with the shipped roles and triggers; review pauses after round 1, so a batch gets
+    only a verdict-only check."""
     defaults: dict[str, Any] = {
         "triggers": SHIPPED_TRIGGERS,
         "review_limits": ReviewLimits(rounds=1),
@@ -161,6 +162,7 @@ async def test_a_lens_finding_queues_one_merge_pass_that_files_into_the_reviews_
         claims_done,
         *lenses,
         claims_done,
+        verifies("F1"),
         reviewers=(files("Fix the crash", ["F1"], ["F2"]),),
     )
     await start(session)
@@ -172,6 +174,7 @@ async def test_a_lens_finding_queues_one_merge_pass_that_files_into_the_reviews_
         *LENS_TASKS,
         (REVIEWER, "merge-pass", None, "completed"),
         (CODER, "merge-pass", "batch-1", "completed"),
+        (BUGS_REVIEWER, "bugs-review", None, "completed"),
     ]
     merge = board(events)[7].task.prompt
     assert merge.startswith("Merge the findings of the review of commit ")
@@ -346,18 +349,21 @@ async def test_a_fix_in_the_batch_carries_the_findings_of_the_task_it_fixes() ->
     ]
 
 
-async def test_a_batch_at_the_last_round_is_not_reviewed_but_pauses_review() -> None:
+async def test_a_batch_at_the_last_round_gets_only_its_lenss_verdict_check_and_pauses_review() -> (
+    None
+):
     session = shipped(
         claims_done,
         *lenses_finding(fit=("Missing the flag", "normal")),
         claims_done,
+        verifies("F1"),
         reviewers=(files("Read the flag", ["F1"], []),),
     )
     await start(session)
     events = await asyncio.wait_for(settle(session), 10)
     await session.close()
 
-    assert batch_lenses(events) == []
+    assert batch_lenses(events) == [("fit-reviewer", "fit-review", None, "completed")]
     assert pause_notice(1) in messages(Notice, events)
     assert [e for e in events if isinstance(e, ReviewStatus)][-1].paused
 

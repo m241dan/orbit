@@ -112,8 +112,12 @@ fixes.` for an id it wasn't given, `F2 already has a verdict.` for a second verd
 note saying why.` for an empty note. Until each of its findings has a verdict, its
 `complete_task` is refused naming the ones left, as a merge pass's is for undecided findings:
 `Give each of your findings a verdict first: F2 has none. Call verify_finding for each.` It may
-still report new findings with `report_finding`. A lens task that ends otherwise, giving up or
-taken off the board, leaves its findings `fixed`.
+still report new findings with `report_finding`, but in the verdict-only check of the batch at the
+last round, `review_rounds`, where only the lenses that raised the batch's findings are queued,
+each briefed with its own findings alone and no diff, its `report_finding` is refused with `This
+is a verdict-only check of fixes at the last round: give verdicts, report nothing new.` (see
+[Batches and rounds](batches.md#rounds)). A lens task that ends otherwise, giving up or taken off
+the board, leaves its findings `fixed`.
 
 The [lens reviews and schedules plan](../plans/00042-feature-lens-reviews-and-schedules.md) records
 why each lens is an agent of its own.

@@ -11,7 +11,13 @@ from orbit.agent.domain.appeals import Appeal, AppealBook
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.finding_verdicts import NOT_JUDGING, OWN_FINDINGS_HEADING, Verdict
 from orbit.agent.domain.proofs import Proof
-from orbit.agent.domain.reviews import ReviewLimits, ReviewPlanner
+from orbit.agent.domain.reviews import (
+    DIFF_HELD,
+    VERDICT_CHECK_REFUSED,
+    ReviewLimits,
+    ReviewPlanner,
+    pause_notice,
+)
 from orbit.execution import ignore_awaited
 from orbit.protocol import (
     BUGS_REVIEWER,
@@ -20,12 +26,15 @@ from orbit.protocol import (
     REVIEWER,
     TESTS_REVIEWER,
     AddTask,
+    Event,
+    Notice,
     RunTasks,
     TaskSpec,
     TaskState,
     TaskStatus,
     TurnEndReason,
 )
+from orbit.wording import NO_STEPS_NOTE
 from tests.agent_fakes import (
     SHIPPED_TRIGGERS,
     Call,
@@ -43,6 +52,7 @@ from tests.agent_fakes import (
     session_for,
     settle,
     start,
+    suggests,
 )
 
 TWO_ROUNDS = ReviewLimits(rounds=2, slots=1)
@@ -366,3 +376,144 @@ async def test_a_lane_whose_session_wired_no_appeals_knows_of_none() -> None:
     desk = desk_for(ignore_awaited, tree=FakeTree())
     lane = ReviewLane(desk, tasks, ReviewPlanner(ReviewLimits()), review_hooks_for(desk, tasks))
     assert lane.appeals() == ()
+
+
+BLANK = ("Crash on a blank line", "normal")
+
+
+def judges_and_reports(
+    briefs: list[str], replies: list[Reply], found: tuple[str, str], *verdicts: dict[str, str]
+) -> Script:
+    """A lens noting its brief in ``briefs``, reporting ``found``, giving ``verdicts`` and claiming
+    done, each reply noted in ``replies``."""
+
+    async def judge(call: Call) -> TurnEndReason:
+        briefs.append((await call("get_task")).text)
+        title, severity = found
+        replies.append(
+            await call("report_finding", title=title, body="Why.", severity=severity, kind="other")
+        )
+        for given in verdicts:
+            replies.append(await call("verify_finding", **given))
+        replies.append(await call("complete_task", summary="Judged"))
+        return "completed"
+
+    return judge
+
+
+def last_round_session(
+    last_check: Script, merge_passes: tuple[Script, ...] = (), coders: tuple[Script, ...] = ()
+) -> WorkspaceHost:
+    """With two rounds: a commit review finds bugs's crash, whose fix's batch review finds bugs's
+    blank line as F1, whose fix's batch, of round 2, is checked by ``last_check``; later merge
+    passes play ``merge_passes`` and later tasks ``coders``."""
+    session, _, _ = session_for(
+        claims_done,
+        *lenses_finding(bugs=CRASH),
+        claims_done,
+        judges_and_reports([], [], BLANK, verdict("F1", "resolved")),
+        judges([], []),
+        claims_done,
+        last_check,
+        *coders,
+        reviewers=(
+            files("Fix the crash", ["F1"], []),
+            files("Fix the blank line", ["F1"], []),
+            *merge_passes,
+        ),
+        review=True,
+        triggers=SHIPPED_TRIGGERS,
+        review_limits=TWO_ROUNDS,
+        tree=FakeTree(changes=("src/x.py",)),
+    )
+    return session
+
+
+def merges_filing(briefs: list[str], title: str) -> Script:
+    async def merge(call: Call) -> TurnEndReason:
+        briefs.append((await call("get_task")).text)
+        await call("suggest_task", title=title, prompt="Fix it.", findings=["F1"])
+        await call("complete_task", summary="Filed")
+        return "completed"
+
+    return merge
+
+
+async def run_for_events(session: WorkspaceHost) -> list[Event]:
+    await start(session)
+    events = await asyncio.wait_for(settle(session), 10)
+    await session.close()
+    return events
+
+
+def notices(events: list[Event]) -> list[str]:
+    return [e.message for e in events if isinstance(e, Notice) and e.message != NO_STEPS_NOTE]
+
+
+async def test_the_last_rounds_batch_gets_a_verdict_only_check_by_the_raising_lens_alone() -> None:
+    briefs: list[str] = []
+    replies: list[Reply] = []
+    session = last_round_session(
+        judges_and_reports(briefs, replies, ("Something new", "normal"), verdict("F1", "resolved"))
+    )
+    events = await run_for_events(session)
+    tasks = board(events)
+
+    assert [(t.task.role, t.origin, t.status) for t in tasks[13:]] == [
+        (BUGS_REVIEWER, "bugs-review", "completed"),
+    ]
+    assert [(reply.text, reply.is_error) for reply in replies[:2]] == [
+        (VERDICT_CHECK_REFUSED, True),
+        ("Recorded: F1 is verified.", False),
+    ]
+    assert outcomes(tasks[9]) == [("F1", "verified", "It checks the length first.")]
+    [brief] = briefs
+    assert brief.startswith("Check the fixes of your findings in the 1 commit made for review")
+    assert "F1 · normal · other: Crash on a blank line" in brief
+    assert DIFF_HELD not in brief and "Tasks already queued" not in brief
+    assert notices(events) == [pause_notice(2)]
+    assert lane_of(session).status.paused
+
+
+async def test_an_unresolved_verdict_at_the_last_round_is_merged_and_its_fix_isnt_reviewed() -> (
+    None
+):
+    merged: list[str] = []
+    session = last_round_session(
+        judges([], [], verdict("F1", "unresolved", NOTE)),
+        merge_passes=(merges_filing(merged, "Fix the blank line again"),),
+        coders=(claims_done,),
+    )
+    events = await run_for_events(session)
+    tasks = board(events)
+
+    assert [(t.task.role, t.origin, t.status) for t in tasks[13:]] == [
+        (BUGS_REVIEWER, "bugs-review", "completed"),
+        (REVIEWER, "merge-pass", "completed"),
+        ("coder", "merge-pass", "completed"),
+    ]
+    assert outcomes(tasks[9]) == [("F1", "reopened", NOTE)]
+    assert "Reopened: Crash on a blank line" in merged[0]
+    assert notices(events) == [pause_notice(2)]
+
+
+async def test_a_last_round_batch_fixing_no_findings_pauses_with_nothing_queued() -> None:
+    session, _, _ = session_for(
+        claims_done,
+        claims_done,
+        claims_done,
+        reviewers=(suggests("Add tests"), suggests("Tidy the tests")),
+        review=True,
+        tree=FakeTree(),
+        review_limits=TWO_ROUNDS,
+    )
+    events = await run_for_events(session)
+
+    assert [t.task.role for t in board(events)] == [
+        "coder",
+        REVIEWER,
+        "coder",
+        REVIEWER,
+        "coder",
+    ]
+    assert notices(events) == [pause_notice(2)]

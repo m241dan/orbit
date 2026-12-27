@@ -22,7 +22,8 @@ The task goes to the front of the queue, in a batch of its own at the review's n
 work waiting to merge meanwhile can't keep that batch from closing, and it lands despite the hold,
 with the work stacked beneath it, while work that finishes after it waits. Its tasks count toward
 the review's cap all the same. Once it lands, its batch is reviewed as any batch is: by Bugs, Tests
-and the lenses that raised its findings (see [Batches and rounds](batches.md)).
+and the lenses that raised its findings, or, at the last round, `review_rounds`, by the verdict-only
+check of the lenses that raised them alone (see [Batches and rounds](batches.md#rounds)).
 
 A merge pass whose role sets `suggestions = "draft"` (see
 [A role's fields](../configuration/role-fields.md)) has its blocking task added as a draft at the
@@ -55,7 +56,8 @@ its own, up to `fallback_fixes` fixes in all; past that it's filed as a normal s
 end of the review's batch, and the hold stays: `The finding from bugs-reviewer still holds after 3
 fixes; merges stay held. Release with ctrl+f or fix it yourself.`
 
-If no review by that lens can check a hold proving didn't run for, as when its batch is at `review_rounds`, that lens's
+If no review by that lens can check a hold proving didn't run for, as when its batch is past `review_rounds`, or at it and
+that lens has no `verify_finding`, that lens's
 triggers are disabled or don't fire on a batch, that lens's task in the review doesn't complete,
 that lens finds something blocking and no merge pass completes to decide it (it fails, gives up or
 is cancelled), or the fix ends without landing (it gives up, or its chain of fixes runs out), the

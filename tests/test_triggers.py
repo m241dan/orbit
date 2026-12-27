@@ -42,6 +42,7 @@ from orbit.agent.domain.triggers import (
     is_review_trigger,
     load_built_in_triggers,
     merge_triggers,
+    narrow_to_raised,
     render_held_prompt,
     render_template,
     set_finished_event,
@@ -859,3 +860,14 @@ def test_a_held_prompt_quotes_diff_held_in_place_of_the_diff_its_values_give() -
 
 def test_a_held_prompt_quotes_diff_held_when_its_values_give_no_diff() -> None:
     assert render_held_prompt("{diff}", {}) == DIFF_HELD
+
+
+def test_narrowing_to_the_raised_keeps_each_trigger_queuing_for_one_for_those_alone() -> None:
+    lenses = Trigger(on="task_landed", role=("style-reviewer", "drift-reviewer"), prompt="Go")
+    other = Trigger(on="task_landed", role="tests-reviewer", prompt="Go")
+    narrowed = narrow_to_raised(
+        {"lenses": lenses, "other": other, "check": CHECK}, ("drift-reviewer", "fit-reviewer")
+    )
+    assert {name: trigger.roles for name, trigger in narrowed.items()} == {
+        "lenses": ("drift-reviewer",)
+    }

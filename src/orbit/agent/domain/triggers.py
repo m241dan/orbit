@@ -909,6 +909,18 @@ def firing_roles(
     )
 
 
+def narrow_to_raised(
+    triggers: Mapping[str, Trigger], raised: Collection[str]
+) -> dict[str, Trigger]:
+    """The ``triggers`` that queue a task for one of ``raised``, by name, in their order, each
+    queuing for those alone, whatever its guards."""
+    return {
+        name: trigger.model_copy(update={"role": tuple(r for r in trigger.roles if r in raised)})
+        for name, trigger in triggers.items()
+        if _queues_for(trigger, raised)
+    }
+
+
 def can_queue_reviews(triggers: Mapping[str, Trigger], roles: Collection[str]) -> bool:
     return any(
         trigger.enabled and REVIEW_ROUNDS in trigger.guards and _acts(trigger, roles)

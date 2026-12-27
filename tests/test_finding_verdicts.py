@@ -12,6 +12,7 @@ from orbit.agent.domain.finding_verdicts import (
     NOT_MARKED_LANDED,
     OWN_FINDINGS_HEADING,
     RETIRED_PROOF,
+    VERDICT_CHECK_TEMPLATE,
     BookedTask,
     GroupChoice,
     PendingReopenings,
@@ -22,6 +23,7 @@ from orbit.agent.domain.finding_verdicts import (
     Reopening,
     Verdict,
     add_reopenings,
+    build_verdict_check_values,
     choose_review_group,
     give_verdict,
     judge_landed_run,
@@ -53,6 +55,7 @@ from orbit.agent.domain.reviews import (
     kept_groups,
     list_fixed_findings,
 )
+from orbit.agent.domain.triggers import render_template
 from orbit.agent.domain.verification import StepFailed, StepKilled, StepOutcome, StepPassed
 from orbit.protocol import TaskSpec, TaskState
 
@@ -541,3 +544,14 @@ def test_a_batch_review_keeps_a_group_and_a_reporter_by_its_booking(
     choice: GroupChoice,
 ) -> None:
     assert choose_review_group(group, BATCH_JOB, members, booked, reopenings) == choice
+
+
+def test_a_verdict_only_checks_brief_asks_for_verdicts_on_its_own_findings_alone() -> None:
+    job = ReviewJob(("c1", "c2"), 2, BatchReview("batch-4"))
+    values = {**build_verdict_check_values(job), "own_findings": "F1 · normal · other: Crash"}
+    assert render_template(VERDICT_CHECK_TEMPLATE, values) == (
+        "Check the fixes of your findings in the 2 commits made for review batch-4. This is the"
+        " last round of review, so it's a verdict-only check: give each finding below a verdict"
+        " with verify_finding, report nothing new and review nothing else.\n\n"
+        "F1 · normal · other: Crash"
+    )

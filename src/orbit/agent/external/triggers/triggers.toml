@@ -4,9 +4,11 @@
 # Every lens reviews each commit, but the five guarded by code-changed (bugs, tests, logic,
 # security and performance) review only landings that change code; a batch of fixes is reviewed
 # by Bugs and Tests, and by the lenses guarded by raised-finding only if they raised one of its
-# findings. Once a commit's or a batch's lenses have all ended, a prover reproduces each finding
-# of a provable lens, in a project with task checks, before the merge pass. The super review's
-# three lenses review the whole codebase every ten commits, and the fixes of their own findings.
+# findings; the batch at the last review round is checked only by the lenses that raised its
+# findings, for their verdicts. Once a commit's or a batch's lenses have all ended, a prover
+# reproduces each finding of a provable lens, in a project with task checks, before the merge
+# pass. The super review's three lenses review the whole codebase every ten commits, and the
+# fixes of their own findings.
 # The knowledge review checks every ten commits that the docs bundle still says what the code
 # does, in a project with one, and the knowledge sweep every fifty reads every concept and plan;
 # each is booked as a super review, so the super review's merge pass files its fixes. The lessons writer drafts changes to the project's lessons every ten commits, from

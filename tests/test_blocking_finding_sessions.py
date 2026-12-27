@@ -146,7 +146,7 @@ async def test_a_blocking_task_filed_again_is_the_next_fix_then_past_the_limit_a
     assert shown.merge_holds == (VIEW,)
 
 
-async def test_a_fix_whose_batch_is_at_the_last_round_cant_be_checked_and_stays_held() -> None:
+async def test_a_fix_at_the_last_round_whose_lens_gives_no_verdicts_cant_be_checked() -> None:
     cast = Cast(
         {
             "Add A": [ignore_awaited],

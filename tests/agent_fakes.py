@@ -2670,6 +2670,19 @@ def reports(*findings: tuple[str, str], replies: list[Reply] | None = None) -> S
     return look
 
 
+def verifies(*findings: str) -> Script:
+    """A lens giving each of ``findings`` the verdict resolved and claiming done."""
+
+    async def judge(call: Call) -> TurnEndReason:
+        await call("get_task")
+        for finding in findings:
+            await call("verify_finding", id=finding, verdict="resolved", note="It's fixed.")
+        await call("complete_task", summary="Judged")
+        return "completed"
+
+    return judge
+
+
 def files(
     title: str,
     findings: list[str],

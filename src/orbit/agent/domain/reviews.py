@@ -235,11 +235,17 @@ ProofCap = Literal["within_cap", "over_cap"]
 
 ReviewField = Literal["commit", "batch", "super", "set"]
 
+ReviewScope = Literal["full", "verdicts"]
+
 NOT_BOOKED_FOR_FINDINGS = "Only reviews orbit queued itself can report findings."
 
 FINDING_KINDS_IN_WORDS = join_in_words(FINDING_KINDS, conjunction="or")
 
 NOT_APPLICABLE_PROOF = "Proof: not applicable (this lens's findings, or this kind, aren't proved)."
+
+VERDICT_CHECK_REFUSED = (
+    "This is a verdict-only check of fixes at the last round: give verdicts, report nothing new."
+)
 
 BLOCKING_REFUSED = (
     "Only a role with blocking_findings = true may report a blocking finding; report it as normal."
@@ -338,6 +344,25 @@ def with_ended(group: ReviewGroup, task_id: str) -> ReviewGroup:
 
 def _with(tasks: tuple[str, ...], task_id: str) -> tuple[str, ...]:
     return tasks if task_id in tasks else (*tasks, task_id)
+
+
+def find_review_scope(job: ReviewJob, rounds: int) -> ReviewScope:
+    """A batch's review at the last of ``rounds`` only checks the fixes of findings: its lenses
+    give verdicts on their own findings and report nothing new."""
+    return "verdicts" if job.batch is not None and job.round >= rounds else "full"
+
+
+def narrow_lenses(
+    scope: ReviewScope, raised: frozenset[str], judging: Collection[str]
+) -> frozenset[str]:
+    """The lenses a batch review of ``scope`` narrows its triggers to: at a verdict-only check,
+    those ``judging`` their own findings it fixed, alone; otherwise ``raised``, which narrows only
+    the triggers ``raised-finding`` guards."""
+    return frozenset(judging) if scope == "verdicts" else raised
+
+
+def refuse_report_in(job: ReviewJob, rounds: int) -> str | None:
+    return VERDICT_CHECK_REFUSED if find_review_scope(job, rounds) == "verdicts" else None
 
 
 def finding_refusal(
@@ -881,8 +906,13 @@ class ReviewPlanner:
     def _batch_review(self, batch_id: str, batch: BatchSnapshot) -> ReviewJob | None:
         if not batch.commits or not self._reviewing():
             return None
+        return self._review_within_rounds(batch_id, batch)
+
+    def _review_within_rounds(self, batch_id: str, batch: BatchSnapshot) -> ReviewJob | None:
+        """Review pauses at the last round, whose batch still gets its verdict-only check."""
         if batch.round >= self.limits.rounds:
             self.paused = True
+        if batch.round > self.limits.rounds:
             return None
         reviewed = tuple(task for task in batch.tasks if task in batch.landed)
         return ReviewJob(batch.commits, batch.round, BatchReview(batch_id, reviewed, batch.missing))

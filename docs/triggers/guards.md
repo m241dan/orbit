@@ -21,7 +21,11 @@ A trigger's `guards` name the rules that may hold it back:
   booked into that review, so it guards only triggers on `task_landed`; it may guard any number
   of them, of any roles, each task they queue for one review booked into it, sharing its batch. A
   batch's review fires them on `task_landed` with `review = "batch"`, where a landing's own gives
-  `review = "commit"`, so `when = { review = "batch" }` takes batch reviews only.
+  `review = "commit"`, so `when = { review = "batch" }` takes batch reviews only. The batch at the
+  last round, `review_rounds`, gets a verdict-only check instead: of the triggers it guards, it
+  fires only those listing a lens that raised one of the findings the batch fixed, each for those
+  lenses alone, with `raised-finding` or without, and briefs them with their own findings rather than the
+  trigger's prompt (see [Batches and rounds](../reviews/batches.md#rounds)).
 - `raised-finding`: on a batch's review, holds the trigger back unless its role raised a finding
   that the merge pass filed, or merged, into one of the batch's tasks, a fix that joined the batch
   carrying the findings of the task it fixes, and a finding reopened because its proof failed

@@ -43,6 +43,7 @@ from tests.agent_fakes import (
     send,
     session_for,
     settle,
+    verifies,
 )
 from tests.session_builders import last_of, messages, opened, saved, store_with, switching
 from tests.task_rows_helpers import reread
@@ -53,7 +54,7 @@ ONE_AT_A_TIME = ReviewLimits(slots=1)
 """One review at a time, so the lenses play their scripts in the order they're queued."""
 
 ONE_ROUND = replace(ONE_AT_A_TIME, rounds=1)
-"""Review paused after round 1, so a super review's batch isn't reviewed."""
+"""Review paused after round 1, so a super review's batch gets only a verdict-only check."""
 
 
 def shipped(*scripts: Script, reviewers: tuple[Script, ...] = (), **options: Any) -> WorkspaceHost:
@@ -87,6 +88,7 @@ async def test_ctrl_g_queues_the_three_lenses_whose_findings_one_merge_pass_file
         reports(("Two copies of the parser", "normal")),
         claims_done,
         claims_done,
+        verifies("F2"),
         reviewers=(files("Share the parser", ["F2"], ["F1"]),),
         review_limits=ONE_ROUND,
     )
@@ -96,6 +98,7 @@ async def test_ctrl_g_queues_the_three_lenses_whose_findings_one_merge_pass_file
         *SUPER_TASKS,
         (REVIEWER, "super-merge-pass", None, "completed"),
         (CODER, "super-merge-pass", "batch-1", "completed"),
+        (DRIFT_REVIEWER, "super-fix-review", None, "completed"),
     ]
     assert {t.queued_as for t in tasks[:3]} == {"review"}
     assert len({t.task.prompt for t in tasks[:3]}) == 1
@@ -112,6 +115,7 @@ async def test_the_merge_pass_shows_under_super_review_but_the_coder_it_files_do
         claims_done,
         claims_done,
         claims_done,
+        verifies("F1"),
         reviewers=(files("Rename it", ["F1"], []),),
         review_limits=ONE_ROUND,
     )
@@ -120,7 +124,7 @@ async def test_the_merge_pass_shows_under_super_review_but_the_coder_it_files_do
     await session.close()
 
     tabs = [(e.role, e.tab) for e in events if isinstance(e, AgentStarted)]
-    assert tabs[3:] == [(REVIEWER, "super-review"), (CODER, None)]
+    assert tabs[3:] == [(REVIEWER, "super-review"), (CODER, None), (STYLE_REVIEWER, "review")]
 
 
 async def test_with_the_drift_reviewer_disabled_a_super_review_queues_two_tasks() -> None:

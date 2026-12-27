@@ -16,9 +16,18 @@ from orbit.agent.domain.reviews import (
     ReviewGroup,
     ReviewJob,
 )
+from orbit.agent.domain.template_variables import OWN_FINDINGS, TITLE
 from orbit.agent.domain.tool_arguments import read_text, read_words
 from orbit.agent.domain.verification import StepOutcome
-from orbit.wording import CUT_MARK, TAIL_CUT_MARK, keep_head, keep_tail, noun, shorten_commit
+from orbit.wording import (
+    CUT_MARK,
+    TAIL_CUT_MARK,
+    counted,
+    keep_head,
+    keep_tail,
+    noun,
+    shorten_commit,
+)
 
 FindingVerdict = Literal["resolved", "unresolved"]
 BookedRole = Literal["lens", "other"]
@@ -39,6 +48,9 @@ NOT_MARKED_LANDED = "Not marked landed with its fix, so Orbit holds no run of it
 RETIRED_PROOF = "Retired: an appeal removed its test, so it no longer runs."
 NO_HABITAT_TO_RUN = "Orbit has no habitat to run it in."
 RUN_CUT_SHORT = "Orbit stopped before its run finished."
+
+VERDICT_CHECK_TEMPLATE = f"{{{TITLE}}}\n\n{{{OWN_FINDINGS}}}"
+"""The brief of a lens's verdict-only check at the last round: its own findings, no diff."""
 
 _VERDICTS: Mapping[str, FindingVerdict] = {"resolved": "resolved", "unresolved": "unresolved"}
 _OUTCOMES: Mapping[FindingVerdict, FindingOutcome] = {
@@ -351,6 +363,18 @@ def _choose_for_leftovers(
     if reopenings == "none":
         return GroupChoice(None, None)
     return GroupChoice(group or ReviewGroup(job), next(iter(members), None))
+
+
+def build_verdict_check_values(job: ReviewJob) -> dict[str, str]:
+    """The values of :data:`VERDICT_CHECK_TEMPLATE` for batch review ``job``, but each lens's own
+    findings, left to the caller."""
+    title = (
+        f"Check the fixes of your findings in the {counted(len(job.commits), 'commit')} made for"
+        f" review {job.batch}. This is the last round of review, so it's a verdict-only check:"
+        " give each finding below a verdict with verify_finding, report nothing new and review"
+        " nothing else."
+    )
+    return {TITLE: title, OWN_FINDINGS: ""}
 
 
 def word_own_findings(

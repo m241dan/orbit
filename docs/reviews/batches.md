@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Batches and rounds
-description: How a review's suggestions form a batch that gets a narrow review, how rounds stop the loop, and the caps and lists that keep reviews from repeating work.
+description: How a review's suggestions form a batch that gets a narrow review, how rounds stop the loop with a verdict-only check at the last, and the caps and lists that keep reviews from repeating work.
 covers:
   - src/orbit/agent/domain/reviews.py
   - src/orbit/agent/domain/suggestions.py
@@ -42,6 +42,18 @@ To keep this from going on forever, each batch is a round further from your own 
 lenses reviewed the batch before it, and once the batches reach `review_rounds` (default 3) review
 pauses, with a note in the conversation (given again when you open a session whose review is
 paused); it resumes with the next commit from one of your tasks.
+
+The batch at the last round, `review_rounds`, still gets its lenses' verdicts on the findings it
+fixed, by a **verdict-only check** (`find_review_scope`): its landed proofs run first, as for any
+batch review, then each lens that raised one of those findings, and holds `verify_finding`, gets
+one task, from the trigger that queues it for batch reviews, briefed with its own findings alone
+(`VERDICT_CHECK_TEMPLATE`): no diff, no other lens, no review of anything else (see
+[Lens reviews](lens-reviews.md#verdicts-on-your-own-findings)). Its `report_finding` is refused
+with `This is a verdict-only check of fixes at the last round: give verdicts, report nothing new.`
+Findings it reopens, and those whose proofs failed, go to a merge pass as for any batch review; the
+tasks it files join a batch past the last round, which isn't reviewed. Review pauses as the check
+is queued, with the same note. A batch at the last round with no such findings gets no tasks and
+pauses as before.
 
 ## The cap and repeats
 

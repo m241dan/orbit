@@ -2,6 +2,11 @@
 
 ## 2026-12-27
 
+- The batch at the last review round, `review_rounds`, now gets a verdict-only check rather than
+  no review: its proofs run, then each lens that raised one of its findings gives them verdicts,
+  briefed with them alone, its `report_finding` refused; what it reopens goes to a merge pass whose
+  tasks aren't reviewed, and review pauses as before ([Batches and rounds](reviews/batches.md#rounds)).
+
 - A blocking finding's hold now records whether its filing named a proven finding, and a proven
   one lifts when its batch review ends only if its lens verified the fix there; reopened by its
   lens or its proof failing, or given no verdict, it stays held, while a hold proving didn't run
