@@ -22,7 +22,9 @@ command = ["/opt/bin/github-mcp", "stdio"]
 ```
 
 It sets nothing else of a server: any other field is refused, naming it and that it belongs in the
-project's `.orbit/config.toml`. Nor can it add a server: one the project doesn't declare is
+project's `.orbit/config.toml`, one this version of orbit doesn't know too, as your `config.toml`
+isn't read the way the project's file is, where such a field is skipped (see
+[Settings Orbit doesn't know](../configuration/project-config.md#settings-orbit-doesnt-know)). Nor can it add a server: one the project doesn't declare is
 refused (`mcp.other: the user config can't add servers; declare it in .orbit/config.toml.`), after
 your `config.toml`'s path, as roles would fail on machines without it. A personal role naming a
 server the project doesn't declare is refused the same way, naming the role (see

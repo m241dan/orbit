@@ -60,8 +60,12 @@ where that `__` is, and isn't the name of one of orbit's tools. Anything else is
 configuration loads, naming the server and the file: a name that breaks those rules
 (`mcp.get_task: get_task is one of orbit's tools; give the server another name`), both `command`
 and `url` or neither (`mcp.github: a server has either a command or a url`), plain `http` to
-another machine (`mcp.semgrep: url must use https unless it's on this machine.`), `headers` with a
-`command`, or a field a server doesn't have. So is a role naming a server that isn't declared
+another machine (`mcp.semgrep: url must use https unless it's on this machine.`), or `headers`
+with a `command`. A field a project's server doesn't have is skipped with a warning instead, and
+holds the server's calls for your approval (see
+[Settings Orbit doesn't know](#settings-orbit-doesnt-know) below, and
+[Settings Orbit doesn't know](../configuration/project-config.md#settings-orbit-doesnt-know) for
+the project's file). Refused too is a role naming a server that isn't declared
 (`roles.coder.tools.mcp: nope isn't a declared MCP server; the declared ones are github,
 semgrep.`), the same server twice, or an empty `tools` list. A tool `approve` lists must be one
 some role allowing the server can call: when every role allowing it lists its tools and none
