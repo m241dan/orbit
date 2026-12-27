@@ -150,11 +150,11 @@ class ProofRuns:
         self, task_id: str, commit: str, attachment: ProofAttachment, copy_root: str
     ) -> ConfirmedProof | ProofRefused:
         """Check ``attachment``'s paths against the files tracked at ``commit``, and its files and
-        folder command against the session's other proofs and the base's marker, then, only if
-        they pass, its files read from the copy at ``copy_root`` and no others, run it there, with
-        its folder command after it, and judge its runs; a hidden variant then runs, as
+        folder command against the session's other proofs and the marker at ``commit``, then, only
+        if they pass, its files read from the copy at ``copy_root`` and no others, run it there,
+        with its folder command after it, and judge its runs; a hidden variant then runs, as
         :meth:`run_variant` runs it, and must fail as the proof must. Raises :class:`TreeFailed`
-        when git fails reading the copy, the commit or the base."""
+        when git fails reading the copy or the commit."""
         read = await self._read_checked(commit, attachment, copy_root)
         if isinstance(read, ProofRefused):
             return read
