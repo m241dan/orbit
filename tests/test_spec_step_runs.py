@@ -6,14 +6,20 @@ from datetime import UTC, datetime
 import pytest
 
 from orbit.agent.application.agent_run import AgentRun
-from orbit.agent.application.carried_proofs import SessionProofs
+from orbit.agent.application.carried_proofs import SessionCommands
 from orbit.agent.application.ports import Merge, ReadFailed, TreeFailed
 from orbit.agent.application.spec_steps import SpecSteps
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Claim, Verification, Verifier
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.check_reuse import PROOFS_FRESH, CheckEntry, CheckRun, CheckWindow, Reuse
-from orbit.agent.domain.proofs import Proof, ProofKind, StoredProof
+from orbit.agent.domain.proofs import (
+    OfferedCommand,
+    Proof,
+    ProofKind,
+    StoredProof,
+    list_offered_commands,
+)
 from orbit.agent.domain.spec_folder import SPEC_LINT, SPEC_TESTS, read_base_marker
 from orbit.agent.domain.verification import VerificationStep
 from orbit.execution import ignore_awaited
@@ -421,19 +427,19 @@ COMMANDLESS_RULE = carried("rule", None, number=2)
 RUFF_GIVER = carried("rule", RUFF)
 
 
-def verifier_reading(read: SessionProofs) -> Verifier:
+def verifier_reading(read: SessionCommands) -> Verifier:
     tasks = Tasks(TaskBoard(), ignore_awaited)
     verifier = Verifier(Verification(Steps()), lambda: (LINT,), tasks, ignore_awaited)
     verifier.spec_steps = SpecSteps(marked_tree(TESTS_ONLY), None, ignore_awaited)
-    verifier.session_proofs = read
+    verifier.session_commands = read
     return verifier
 
 
-async def list_ruff_giver() -> tuple[StoredProof, ...]:
-    return (RUFF_GIVER, COMMANDLESS_RULE)
+async def list_ruff_giver() -> tuple[OfferedCommand, ...]:
+    return list_offered_commands((RUFF_GIVER, COMMANDLESS_RULE))
 
 
-async def fail_session_read() -> tuple[StoredProof, ...]:
+async def fail_session_read() -> tuple[OfferedCommand, ...]:
     raise ReadFailed("database is locked")
 
 
@@ -456,9 +462,9 @@ async def test_unreadable_session_proofs_leave_the_steps_of_the_carried_proofs_a
 async def test_a_task_carrying_no_proofs_reads_no_session_proofs() -> None:
     reads: list[None] = []
 
-    async def read() -> tuple[StoredProof, ...]:
+    async def read() -> tuple[OfferedCommand, ...]:
         reads.append(None)
-        return (RUFF_GIVER,)
+        return list_offered_commands((RUFF_GIVER,))
 
     steps = await verifier_reading(read).list_steps(())
 

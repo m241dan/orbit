@@ -90,6 +90,7 @@ from orbit.agent.domain.pair_integration import (
 from orbit.agent.domain.peer_mail import Pairing
 from orbit.agent.domain.proofs import (
     ALREADY_FIXED,
+    OfferedCommand,
     ProofFailed,
     ProofPrerun,
     ProofsFirst,
@@ -721,7 +722,7 @@ class WorkLane:
         agreed = self._appeals.collect_agreed((state.id,))
         if not proofs and not agreed:
             return None
-        session = await self._list_session_proofs() if proofs else ()
+        session = await self._list_session_commands() if proofs else ()
         if isinstance(session, ProofsUnread):
             return Outcome("unverified", reason=session.reason, detail=session.reason)
         return await self._write_spec_copy(home, root, (proofs, session, agreed))
@@ -743,8 +744,8 @@ class WorkLane:
             return Outcome("unverified", reason=reason, detail=reason)
         return None
 
-    async def _list_session_proofs(self) -> Sequence[StoredProof] | ProofsUnread:
-        return await read_session_proofs(self._desk.session_proofs, word_session_proofs_unread)
+    async def _list_session_commands(self) -> Sequence[OfferedCommand] | ProofsUnread:
+        return await read_session_proofs(self._desk.session_commands, word_session_proofs_unread)
 
     async def _land_proofs(self, states: Sequence[TaskState]) -> None:
         proofs = await self._collect_proofs(states) if states else ()
@@ -775,7 +776,7 @@ class WorkLane:
         proofs = await self._collect_proofs(states) if spec.work else ()
         agreed = self._collect_agreed(states)
         return await judge_spec_change(
-            spec, self._desk.agents.spec_folder, proofs, self._list_session_proofs, agreed
+            spec, self._desk.agents.spec_folder, proofs, self._list_session_commands, agreed
         )
 
     async def _land_reloading_checks(

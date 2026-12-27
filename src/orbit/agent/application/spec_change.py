@@ -5,6 +5,7 @@ from orbit.agent.application.ports import CoderTree, TreeFiles
 from orbit.agent.domain.changed_files import ChangedFiles
 from orbit.agent.domain.checks import CONFIG_PATH
 from orbit.agent.domain.proofs import (
+    OfferedCommand,
     ProofsUnread,
     StoredProof,
     find_marker_path,
@@ -64,7 +65,7 @@ async def read_marker_texts(tree: TreeFiles, folders: Sequence[str], commit: str
     return {marker.path: marker.text for marker in markers if marker.text is not None}
 
 
-type CarriedSpec = tuple[Sequence[StoredProof], Sequence[StoredProof], Mapping[str, str | None]]
+type CarriedSpec = tuple[Sequence[StoredProof], Sequence[OfferedCommand], Mapping[str, str | None]]
 """What Orbit's copy of the spec folder carries: the task's proofs, the session's, and the
 agreed changes of its appeals."""
 
@@ -126,7 +127,7 @@ async def read_spec_change(
     return SpecChange(files, folder.listed, texts, await _read_base(tree, configured, base, under))
 
 
-ReadSession = Callable[[], Awaitable[Sequence[StoredProof] | ProofsUnread]]
+ReadSession = Callable[[], Awaitable[Sequence[OfferedCommand] | ProofsUnread]]
 """The session's proofs, or why they can't be read, in the caller's own words."""
 
 

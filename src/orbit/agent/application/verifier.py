@@ -7,8 +7,8 @@ from typing import TypeVar, assert_never, overload
 
 from orbit.agent.application.agent_trace import traced_steps
 from orbit.agent.application.carried_proofs import (
-    SessionProofs,
-    list_copy_session_proofs,
+    SessionCommands,
+    list_copy_session_commands,
     read_session_proofs,
 )
 from orbit.agent.application.check_slots import UNCAPPED, CheckSeat
@@ -44,6 +44,7 @@ from orbit.agent.domain.check_reuse import (
 )
 from orbit.agent.domain.habitat_waits import MissingTool, find_missing_program
 from orbit.agent.domain.proofs import (
+    OfferedCommand,
     ProofsUnread,
     StoredProof,
     build_proof_steps,
@@ -364,7 +365,7 @@ class Verifier:
         self.images = StepImages()
         self.steps_changed: Callable[[], None] = ignore_change
         self.spec_steps = SpecSteps(None, None, publish)
-        self.session_proofs: SessionProofs = _list_no_session_proofs
+        self.session_commands: SessionCommands = _list_no_session_commands
         self.fails_before: CheckFailsBefore = _skip_fails_before
 
     @property
@@ -379,7 +380,7 @@ class Verifier:
         """The steps a task carrying ``proofs`` verifies with: its spec steps, then the task
         checks, its spec marker's commands known from the session's proofs too, as its copy's
         are. Raises :class:`TreeFailed` when git can't read the base's spec marker."""
-        session = await list_copy_session_proofs(self.session_proofs, proofs)
+        session = await list_copy_session_commands(self.session_commands, proofs)
         return (*await self.spec_steps.list_steps(proofs, session), *self._checks())
 
     @property
@@ -494,11 +495,11 @@ class Verifier:
 
     async def _find_claim_reason(self, change: SpecChange, claim: Claim) -> str | None:
         return await judge_spec_change(
-            change, claim.spec_folder, claim.proofs, self._list_session_proofs, claim.agreed
+            change, claim.spec_folder, claim.proofs, self._list_session_commands, claim.agreed
         )
 
-    async def _list_session_proofs(self) -> Sequence[StoredProof] | ProofsUnread:
-        return await read_session_proofs(self.session_proofs, word_claim_proofs_unread)
+    async def _list_session_commands(self) -> Sequence[OfferedCommand] | ProofsUnread:
+        return await read_session_proofs(self.session_commands, word_claim_proofs_unread)
 
     async def _find_work_base(self) -> str | None:
         return None if self._tree is None else await self._tree.find_work_base()
@@ -783,7 +784,7 @@ async def _is_spec_guarded(tree: TreeFiles, base: str, claim: Claim) -> bool:
     return choose_guarded_folder(at.listed, claim.spec_folder, len(claim.proofs)) is not None
 
 
-async def _list_no_session_proofs() -> Sequence[StoredProof]:
+async def _list_no_session_commands() -> Sequence[OfferedCommand]:
     return ()
 
 

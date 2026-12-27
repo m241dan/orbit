@@ -55,6 +55,7 @@ from orbit.agent.domain.finding_verdicts import (
     choose_review_group,
     give_verdict,
     judge_landed_runs,
+    list_fixed_keys,
     list_landed_proofs,
     list_reopenings,
     mark_reopened,
@@ -103,6 +104,7 @@ from orbit.agent.domain.merge_pass import (
 )
 from orbit.agent.domain.proofs import (
     ALREADY_FIXED,
+    FindingKey,
     Proof,
     ProofKind,
     StoredProof,
@@ -1077,7 +1079,7 @@ class ReviewLane:
         roles = self._desk.agents.roles
         verifiers = {name for name, role in roles.items() if VERIFY_FINDING in role.granted_tools}
         fixed = list_fixed_findings(job, self._group_by_batch, self._board.tasks, verifiers)
-        proofs = await self._read_proofs() if fixed else ()
+        proofs = await self._read_proofs(list_fixed_keys(fixed)) if fixed else ()
         rechecked = await self._recheck_proofs(job, list_landed_proofs(fixed, proofs))
         rechecks = rechecked.rechecks
         reopenings = list_reopenings(self._group_by_batch, rechecks)
@@ -1117,9 +1119,9 @@ class ReviewLane:
             return mark_unrun(proofs, commit, ran.reason)
         return judge_landed_runs(proofs, commit, ran.outcomes)
 
-    async def _read_proofs(self) -> Sequence[StoredProof]:
+    async def _read_proofs(self, findings: Collection[FindingKey]) -> Sequence[StoredProof]:
         try:
-            return await self._desk.session_proofs()
+            return await self._desk.newest_proofs(findings)
         except ReadFailed as error:
             current_span().event(SpanEventName.PROOFS_UNREAD, {"error": str(error)})
             return ()

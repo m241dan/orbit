@@ -19,7 +19,13 @@ from orbit.agent.domain.appeals import (
     word_not_spec_test,
 )
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.proofs import CARRIED_STATES, Proof, StoredProof
+from orbit.agent.domain.proofs import (
+    CARRIED_STATES,
+    OfferedCommand,
+    Proof,
+    StoredProof,
+    list_offered_commands,
+)
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.repairs import Referral
 from orbit.execution import ignore_awaited
@@ -107,8 +113,8 @@ def make_book(
             if store.finding_proofs.get(stored.id, stored.proof).state in CARRIED_STATES
         )
 
-    async def list_session() -> tuple[StoredProof, ...]:
-        return proofs
+    async def list_session() -> tuple[OfferedCommand, ...]:
+        return list_offered_commands(proofs)
 
     delivered: list[str] = []
     posted: list[Event] = []

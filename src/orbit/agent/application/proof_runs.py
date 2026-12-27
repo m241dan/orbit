@@ -23,6 +23,7 @@ from orbit.agent.domain.containers import MountMode
 from orbit.agent.domain.proofs import (
     HiddenVariant,
     Proof,
+    list_offered_commands,
     name_proof_step,
     word_proofs_unread,
 )
@@ -215,7 +216,7 @@ class ProofRuns:
         except ReadFailed as error:
             return word_proofs_unread(str(error))
         marker = await read_folder_marker(site.tree, spec_folder, commit)
-        known = find_spec_commands(marker.text, proofs)
+        known = find_spec_commands(marker.text, list_offered_commands(proofs))
         return check_proof_reuse(list_attached_files(attachment), proofs) or check_folder_command(
             attachment, spec_folder, known
         )

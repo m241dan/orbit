@@ -7,6 +7,8 @@ from pydantic import TypeAdapter, ValidationError
 
 from orbit.agent.domain.proofs import (
     CARRIED_STATES,
+    FindingKey,
+    OfferedCommand,
     Proof,
     ProofFiling,
     ProofRecordState,
@@ -33,6 +35,7 @@ _COLUMNS = (
     "hidden",
 )
 _PROOF = TypeAdapter(Proof)
+_OFFERED = TypeAdapter(OfferedCommand)
 
 
 class UndecodableProof(Exception):
@@ -80,6 +83,42 @@ def list_proofs(
         f"SELECT id, {', '.join(_COLUMNS)} FROM finding_proofs"
         " WHERE workspace_id = ? AND session_id = ? ORDER BY id",
         (workspace, session_id),
+    ).fetchall()
+    return [_decode(row) for row in rows]
+
+
+def list_offered_commands(
+    connection: sqlite3.Connection, workspace: str, session_id: str
+) -> list[OfferedCommand]:
+    """The folder command each of the session ``session_id``'s confirmed or landed proofs in the
+    workspace ``workspace`` offers, oldest first, read without the proofs' files, output or
+    hidden variants. Raises :class:`UndecodableProof` if a row isn't a valid proof's."""
+    states = sorted(CARRIED_STATES)
+    rows = connection.execute(
+        "SELECT id, kind, state, folder_command FROM finding_proofs"
+        " WHERE workspace_id = ? AND session_id = ?"
+        f" AND state IN ({', '.join('?' for _ in states)}) ORDER BY id",
+        (workspace, session_id, *states),
+    ).fetchall()
+    return [_decode_offered(row) for row in rows]
+
+
+def list_newest_proofs(
+    connection: sqlite3.Connection,
+    workspace: str,
+    session_id: str,
+    findings: Collection[FindingKey],
+) -> list[StoredProof]:
+    """The newest of the session ``session_id``'s proofs in the workspace ``workspace`` of each
+    of ``findings``, by batch and finding, that has one, oldest first. Raises
+    :class:`UndecodableProof` if a row isn't a valid proof."""
+    rows = connection.execute(
+        f"SELECT id, {', '.join(_COLUMNS)} FROM finding_proofs WHERE id IN ("
+        "SELECT max(id) FROM finding_proofs WHERE workspace_id = ? AND session_id = ?"
+        " AND (review, finding) IN"
+        " (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?))"
+        " GROUP BY review, finding) AND workspace_id = ? ORDER BY id",
+        (workspace, session_id, json.dumps(sorted(findings)), workspace),
     ).fetchall()
     return [_decode(row) for row in rows]
 
@@ -168,6 +207,21 @@ def _decode(row: tuple[Any, ...]) -> StoredProof:
     except (json.JSONDecodeError, ValidationError) as error:
         raise UndecodableProof(proof_id, error) from error
     return StoredProof(id=int(proof_id), proof=proof)
+
+
+def _decode_offered(row: tuple[Any, ...]) -> OfferedCommand:
+    proof_id, kind, state, folder_command = row
+    try:
+        return _OFFERED.validate_python(
+            {
+                "id": proof_id,
+                "kind": kind,
+                "state": state,
+                "folder_command": _decode_command(folder_command),
+            }
+        )
+    except (json.JSONDecodeError, ValidationError) as error:
+        raise UndecodableProof(proof_id, error) from error
 
 
 def _decode_command(value: str | None) -> object:

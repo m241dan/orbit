@@ -2,7 +2,7 @@ from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 
-from orbit.agent.application.carried_proofs import list_copy_session_proofs
+from orbit.agent.application.carried_proofs import list_copy_session_commands
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import CoderTree, TreeFailed
 from orbit.agent.application.run_mounts import MountSite, RunMounts, RunPlace
@@ -18,7 +18,7 @@ from orbit.agent.domain.mounts import (
     is_spec_mounted,
 )
 from orbit.agent.domain.pairs import Contract
-from orbit.agent.domain.proofs import StoredProof
+from orbit.agent.domain.proofs import OfferedCommand, StoredProof
 from orbit.agent.domain.roles import Workspace
 from orbit.protocol.habitats import NOT_A_REPOSITORY, word_work_refusal
 
@@ -90,7 +90,7 @@ async def _read_handed(
         return NO_HANDED
     if not is_spec_mounted(kind, task.role):
         return Handed(task.contract)
-    session = await list_copy_session_proofs(desk.session_proofs, task.proofs)
+    session = await list_copy_session_commands(desk.session_commands, task.proofs)
     spec = await _read_spec_copy(site.tree, site.spec_folder, commit, (task, session))
     return Handed(task.contract, spec)
 
@@ -99,7 +99,7 @@ async def _read_spec_copy(
     tree: CoderTree,
     configured: str | None,
     commit: str,
-    proofs: tuple[RunTask, Sequence[StoredProof]],
+    proofs: tuple[RunTask, Sequence[OfferedCommand]],
 ) -> SpecCopy:
     task, session = proofs
     copy = await read_base_spec_copy(tree, configured, commit, (task.proofs, session, task.agreed))

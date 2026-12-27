@@ -362,6 +362,22 @@ async def test_proofs_that_cant_be_read_leave_the_lens_briefed_without_them() ->
     assert "Command:" not in briefs[0]
 
 
+async def test_a_lens_is_briefed_from_only_the_newest_proofs_of_its_findings() -> None:
+    store = FakeStore()
+    await store.save_proof(replace(PROOF, command=("make", "older")))
+    await store.save_proof(PROOF)
+    briefs: list[str] = []
+    session = batch_session(
+        [judges(briefs, [], verdict("F1", "resolved")), judges([], [])], store=store
+    )
+    await run_to_end(session)
+
+    assert f"Command: uv run pytest {TEST_FILE}" in briefs[0]
+    assert "make older" not in briefs[0]
+    assert "newest" in store.proof_reads
+    assert "all" not in store.proof_reads
+
+
 async def test_a_verdict_from_a_task_of_no_review_is_refused() -> None:
     session = batch_session([])
     reply = await lane_of(session).verify("9", Verdict("F1", "resolved", "It checks."))

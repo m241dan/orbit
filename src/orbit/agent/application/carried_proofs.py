@@ -8,6 +8,8 @@ from orbit.agent.application.ports import Publish, ReadFailed, SessionStore, Sto
 from orbit.agent.application.storage_halt import Halting, written
 from orbit.agent.domain.merge_pass import find_proven_filings
 from orbit.agent.domain.proofs import (
+    FindingKey,
+    OfferedCommand,
     Proof,
     ProofFiling,
     ProofsUnread,
@@ -18,7 +20,7 @@ from orbit.agent.domain.proofs import (
 from orbit.agent.domain.proving import ProofAttachment, find_proof_place
 from orbit.agent.domain.reviews import ReviewGroup
 from orbit.agent.domain.spec_folder import (
-    select_copy_session_proofs,
+    select_copy_session_commands,
     word_spec_copy_proofs_unread,
 )
 from orbit.agent.domain.storage_halt import FailedWrite
@@ -36,15 +38,23 @@ HeldProofs = Callable[[str], Awaitable[tuple[StoredProof, ...]]]
 SessionProofs = Callable[[], Awaitable[Sequence[StoredProof]]]
 """The session's proofs, oldest first. Raises :class:`ReadFailed` when they can't be read."""
 
+SessionCommands = Callable[[], Awaitable[Sequence[OfferedCommand]]]
+"""The folder command each of the session's confirmed or landed proofs offers, oldest first.
+Raises :class:`ReadFailed` when they can't be read."""
+
+NewestProofs = Callable[[Collection[FindingKey]], Awaitable[Sequence[StoredProof]]]
+"""The newest of the session's proofs of each finding given, by batch and id, that has one,
+oldest first. Raises :class:`ReadFailed` when they can't be read."""
+
 LandProofs = Callable[[Sequence[StoredProof]], Awaitable[None]]
 """Record the proofs given as landed, telling of a failure rather than raising it."""
 
 
-async def read_session_proofs(
-    read: SessionProofs, word: Callable[[str], str]
-) -> Sequence[StoredProof] | ProofsUnread:
-    """The session's proofs, through ``read``; or why they can't be read, worded by ``word`` from
-    the store's error and recorded on the span current."""
+async def read_session_proofs[T](
+    read: Callable[[], Awaitable[Sequence[T]]], word: Callable[[str], str]
+) -> Sequence[T] | ProofsUnread:
+    """The session's proofs, or what they offer, through ``read``; or why they can't be read,
+    worded by ``word`` from the store's error and recorded on the span current."""
     try:
         return await read()
     except ReadFailed as error:
@@ -53,20 +63,20 @@ async def read_session_proofs(
         return ProofsUnread(reason)
 
 
-async def list_copy_session_proofs(
-    read: SessionProofs, proofs: Sequence[StoredProof]
-) -> Sequence[StoredProof]:
-    """The session's proofs Orbit's copy for a task carrying ``proofs`` builds its marker from,
-    through ``read``: none when it carries none, and none when they can't be read, recorded on the
-    span current."""
+async def list_copy_session_commands(
+    read: SessionCommands, proofs: Sequence[StoredProof]
+) -> Sequence[OfferedCommand]:
+    """The commands the session's proofs offer that Orbit's copy for a task carrying ``proofs``
+    builds its marker from, through ``read``: none when it carries none, and none when they can't
+    be read, recorded on the span current."""
     if not proofs:
         return ()
-    return select_copy_session_proofs(proofs, await read_copy_session_proofs(read))
+    return select_copy_session_commands(proofs, await read_copy_session_commands(read))
 
 
-async def read_copy_session_proofs(read: SessionProofs) -> Sequence[StoredProof]:
-    """The session's proofs, through ``read``; none when they can't be read, recorded on the span
-    current."""
+async def read_copy_session_commands(read: SessionCommands) -> Sequence[OfferedCommand]:
+    """The commands the session's proofs offer, through ``read``; none when they can't be read,
+    recorded on the span current."""
     session = await read_session_proofs(read, word_spec_copy_proofs_unread)
     return () if isinstance(session, ProofsUnread) else session
 

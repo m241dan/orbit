@@ -26,7 +26,9 @@ from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.page_fetching import FetchedPage
 from orbit.agent.domain.pairs import Contract, PeerMessage, TaskPair, TaskRef, VersionedPair
 from orbit.agent.domain.proofs import (
+    FindingKey,
     HiddenVariant,
+    OfferedCommand,
     Proof,
     ProofFiling,
     ProofRecordState,
@@ -1302,6 +1304,21 @@ class SessionStore(EventLog, Protocol):
     async def list_proofs(self, session_id: str) -> list[StoredProof]:
         """The workspace's proofs of the session ``session_id``, oldest first. Raises
         :class:`ReadFailed` when they can't be read or one isn't a valid proof."""
+        ...
+
+    async def list_offered_commands(self, session_id: str) -> list[OfferedCommand]:
+        """The folder command each of the workspace's confirmed or landed proofs of the session
+        ``session_id`` offers, oldest first, read without the proofs' files, output or hidden
+        variants. Raises :class:`ReadFailed` when they can't be read or one isn't valid."""
+        ...
+
+    async def list_newest_proofs(
+        self, session_id: str, findings: Collection[FindingKey]
+    ) -> list[StoredProof]:
+        """The newest of the workspace's proofs of the session ``session_id`` of each of
+        ``findings``, by batch and finding, whatever its state, oldest first; nothing for a
+        finding without one. Raises :class:`ReadFailed` when they can't be read or one isn't a
+        valid proof."""
         ...
 
     async def set_proof_state(self, proof_id: int, state: ProofRecordState) -> bool:

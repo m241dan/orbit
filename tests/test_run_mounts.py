@@ -35,7 +35,13 @@ from orbit.agent.domain.mounts import (
     SpecMount,
 )
 from orbit.agent.domain.pairs import Contract
-from orbit.agent.domain.proofs import Proof, StoredProof, list_spec_candidates
+from orbit.agent.domain.proofs import (
+    OfferedCommand,
+    Proof,
+    StoredProof,
+    list_offered_commands,
+    list_spec_candidates,
+)
 from orbit.agent.domain.roles import Workspace
 from orbit.agent.domain.runner_checks import RunnerAccepted
 from orbit.agent.domain.runner_rules import check_spec
@@ -523,11 +529,11 @@ COMMAND_GIVER = StoredProof(1, replace(PROOF, finding="F0", folder_command=FOLDE
 COMMANDLESS = RunTask(CODER_ROLE, proofs=(StoredProof(2, PROOF),))
 
 
-async def list_session() -> tuple[StoredProof, ...]:
-    return (COMMAND_GIVER, *COMMANDLESS.proofs)
+async def list_session() -> tuple[OfferedCommand, ...]:
+    return list_offered_commands((COMMAND_GIVER, *COMMANDLESS.proofs))
 
 
-async def fail_session_read() -> tuple[StoredProof, ...]:
+async def fail_session_read() -> tuple[OfferedCommand, ...]:
     raise ReadFailed("database is locked")
 
 
@@ -538,7 +544,7 @@ def read_copied_marker(habitats: Habitats) -> Path:
 async def test_the_copy_shows_orbits_marker_with_a_session_proofs_folder_command(
     habitats: Habitats,
 ) -> None:
-    habitats.desk.session_proofs = list_session
+    habitats.desk.session_commands = list_session
     async with place_for("worktree", habitats.desk, task=COMMANDLESS):
         marker = read_copied_marker(habitats).read_text()
         assert read_spec_commands(marker) == SpecCommands({"bug-regression": FOLDER_COMMAND})
@@ -548,7 +554,7 @@ async def test_a_copy_whose_sessions_proofs_cant_be_read_shows_the_carried_ones_
     habitats: Habitats,
 ) -> None:
     traced = Traced()
-    habitats.desk.session_proofs = fail_session_read
+    habitats.desk.session_commands = fail_session_read
     with traced.telemetry.span("outer"):
         async with place_for("worktree", habitats.desk, task=COMMANDLESS):
             assert not read_copied_marker(habitats).exists()
@@ -562,7 +568,7 @@ async def test_a_copy_for_a_task_without_proofs_reads_no_session_proofs(
     habitats: Habitats,
 ) -> None:
     traced = Traced()
-    habitats.desk.session_proofs = fail_session_read
+    habitats.desk.session_commands = fail_session_read
     with traced.telemetry.span("outer"):
         async with place_for("worktree", habitats.desk, task=RunTask(CODER_ROLE)):
             assert not read_copied_marker(habitats).exists()

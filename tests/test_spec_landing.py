@@ -34,7 +34,14 @@ from orbit.agent.domain.habitats import (
     start_habitat,
 )
 from orbit.agent.domain.merge_holds import BlockingTask, FindingFix
-from orbit.agent.domain.proofs import SPEC_MARKER, Proof, StoredProof, find_carrying_tasks
+from orbit.agent.domain.proofs import (
+    SPEC_MARKER,
+    OfferedCommand,
+    Proof,
+    StoredProof,
+    find_carrying_tasks,
+    list_offered_commands,
+)
 from orbit.agent.domain.spec_folder import (
     SPEC_SETTING_REFUSAL,
     SpecChange,
@@ -196,12 +203,12 @@ async def spec_landing(
     session: list[StoredProof] = []
     unread: list[str] = []
 
-    async def list_session() -> tuple[StoredProof, ...]:
+    async def list_session() -> tuple[OfferedCommand, ...]:
         if unread:
             raise ReadFailed(unread[0])
-        return tuple(session)
+        return list_offered_commands(session)
 
-    desk.session_proofs = list_session
+    desk.session_commands = list_session
     verifier = PassingVerifier(
         checking((), PlacedSteps()).verification, lambda: (), tasks, seen, tree
     )

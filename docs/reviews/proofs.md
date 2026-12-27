@@ -68,7 +68,11 @@ in the session record, since they outlive the review that made them. Each row be
 workspace, which numbers its proofs from 1, after the highest it ever gave (kept in the
 `proof_counters` table), apart from every other workspace's, so a deleted proof's id is never
 given again. The session store's `save_proof`, `load_proof`, `list_proofs` (a session's proofs,
-oldest first), `set_proof_state`, `give_proofs_task` (in one write, a session's `confirmed`
+oldest first), `list_offered_commands` (the `OfferedCommand` each of a session's `confirmed` and
+`landed` proofs gives, its id, kind, state and folder command, oldest first, read without the
+proofs' files, output or hidden variants), `list_newest_proofs` (the newest of a session's
+proofs, whatever its state, of each `(batch, finding)` pair given, oldest first, found by SQL on
+the batch and finding; nothing for a pair without one), `set_proof_state`, `give_proofs_task` (in one write, a session's `confirmed`
 proofs of the findings a `ProofFiling` names in one `batch` given its task, returning how many) and
 `list_task_proofs` (a session's proofs whose task is one of those given and whose state is
 `confirmed` or `landed`, oldest first) read and write only their own workspace's rows: another
@@ -186,8 +190,8 @@ of added commands and `read_spec_change`'s base text of the marker, which the al
 `refuse_spec_change` is built from. So a marker git holds as a symlink, or whose bytes aren't
 UTF-8, is no marker to all of them alike: the copy gets Orbit's fresh marker, the spec steps
 publish no notice of it, and the landing allows that fresh marker. Last come the changes the task's appeals agreed, a test removed on appeal left out and one changed on appeal holding its new text (see
-[Appeals](appeals.md#agreed-changes)). The session's proofs are read through the desk's `session_proofs` only for a task carrying
-proofs; when they can't be read, the copy's marker has the carried proofs' commands alone, and the
+[Appeals](appeals.md#agreed-changes)). The folder commands the session's proofs offer are read through the desk's `session_commands`
+only for a task carrying proofs; when they can't be read, the copy's marker has the carried proofs' commands alone, and the
 run's span records `word_spec_copy_proofs_unread`. Its
 check containers bind it too, so verification and `run_check` run the proofs and the folder's
 files as Orbit keeps them, whatever the agent left in its checkout; the recheck after a rebase
@@ -237,8 +241,8 @@ a habitat proposal all build one `SpecChange` with `read_spec_change` (in
 [At the landing](#at-the-landing)), the claim and the landing through `judge_spec_change`
 beside it, which reads the session's proofs, through a reader each caller words its own failure
 in, only when the change has spec work and proofs are carried, and a habitat proposal directly,
-with no proofs. The session's proofs are read, through the
-verifier's `session_proofs` (the desk's), only for a claim carrying proofs whose work changed a
+with no proofs. The folder commands the session's proofs offer are read, through the
+verifier's `session_commands` (the desk's), only for a claim carrying proofs whose work changed a
 path under a folder the spec folder may be; when they can't be read, the claim is refused with `Orbit couldn't read the
 session's proofs to check the spec folder against the marker it writes, so it couldn't judge the
 work; claim again: <error>` (`word_claim_proofs_unread`). The refusal comes before any check runs, as the failed step
@@ -387,7 +391,7 @@ that the marker lacks, the command the session's proofs and the carried ones giv
 marker with only `[bug-regression]` gives only `Spec tests`, and a task carrying the first proof
 of a new kind gets that kind's step from a folder command though the base's marker lacks it, its
 own proof's or an earlier session proof's. The verifier reads the session's proofs for the steps
-as the mounted copy does, through `list_copy_session_proofs`: only for a task carrying proofs,
+as the mounted copy does, through `list_copy_session_commands`: only for a task carrying proofs,
 and with the carried proofs' commands alone when they can't be read. A base
 without a marker gives no spec steps, so such a project verifies as it would without them.
 
@@ -514,7 +518,7 @@ folder's line from git's ignores, so the commit holds them beside the fix, and t
 refusal allows exactly them. The marker gains a table for each subfolder the carried proofs bring
 that the head's marker lacks, holding the command `find_spec_commands` knows for it: the
 oldest folder command among the session's `confirmed` and `landed` proofs, read through the
-store's `list_proofs` (the desk's `session_proofs`), with the carried ones among them, so a
+store's `list_offered_commands` (the desk's `session_commands`), with the carried ones among them, so a
 proof whose folder command was refused at attach time, because another proof of the session gave
 one first, still lands with that proof's command even when no task carries that proof; a
 subfolder no proof gives a command for gets no table. Proofs that can't be read end the task

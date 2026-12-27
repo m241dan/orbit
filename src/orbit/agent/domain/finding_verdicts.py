@@ -4,7 +4,13 @@ from functools import reduce
 from typing import Any, Literal, assert_never
 
 from orbit.agent.domain.appeals import Appeal
-from orbit.agent.domain.proofs import Proof, StoredProof, classify_proof_step
+from orbit.agent.domain.proofs import (
+    FindingKey,
+    Proof,
+    StoredProof,
+    classify_proof_step,
+    find_finding_key,
+)
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.reviews import (
     NOT_APPLICABLE_PROOF,
@@ -250,12 +256,18 @@ def _add_reopened(
     return replace(group, findings=(*group.findings, reopened))
 
 
+def list_fixed_keys(fixed: Mapping[str, Sequence[FixedFinding]]) -> frozenset[FindingKey]:
+    """The batch and id of each of the ``fixed`` findings, by lens, whose proofs a round reads."""
+    return frozenset((item.batch, item.finding.id) for items in fixed.values() for item in items)
+
+
 def list_landed_proofs(
     fixed: Mapping[str, Sequence[FixedFinding]], proofs: Sequence[StoredProof]
 ) -> tuple[Proof, ...]:
     """The proof among ``proofs`` of each of the ``fixed`` findings, by lens, that landed with its
     fix."""
-    held = (_find_proof(item, proofs) for items in fixed.values() for item in items)
+    newest = _collect_newest_proofs(proofs)
+    held = (_find_proof(item, newest) for items in fixed.values() for item in items)
     return tuple(proof for proof in held if proof is not None and proof.state == "landed")
 
 
@@ -387,8 +399,9 @@ def word_own_findings(
     out among ``rechecks``; empty when there are none."""
     if not fixed:
         return ""
+    newest = _collect_newest_proofs(proofs)
     words = (
-        _word_own(item, _find_proof(item, proofs), appeals, _find_recheck(item, rechecks))
+        _word_own(item, _find_proof(item, newest), appeals, _find_recheck(item, rechecks))
         for item in fixed
     )
     return "\n\n".join([OWN_FINDINGS_HEADING, *words])
@@ -405,13 +418,12 @@ def _find_recheck(item: FixedFinding, rechecks: Sequence[ProofRecheck]) -> Proof
     )
 
 
-def _find_proof(item: FixedFinding, proofs: Sequence[StoredProof]) -> Proof | None:
-    held = [
-        stored.proof
-        for stored in proofs
-        if stored.proof.batch == item.batch and stored.proof.finding == item.finding.id
-    ]
-    return held[-1] if held else None
+def _collect_newest_proofs(proofs: Sequence[StoredProof]) -> dict[FindingKey, Proof]:
+    return {find_finding_key(stored.proof): stored.proof for stored in proofs}
+
+
+def _find_proof(item: FixedFinding, newest: Mapping[FindingKey, Proof]) -> Proof | None:
+    return newest.get((item.batch, item.finding.id))
 
 
 def _word_own(

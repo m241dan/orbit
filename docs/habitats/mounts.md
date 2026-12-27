@@ -48,7 +48,8 @@ of the same paths, and Orbit's marker `orbit.toml` with a table added for each s
 carried proof brings that the base's marker lacks, holding the folder command a carried proof or
 one of the session's confirmed or landed proofs gives for it, as the landing writes it
 (`build_spec_copy`, `find_tracked_marker`, `find_base_files`, in
-`orbit.agent.domain.spec_folder`; the session's proofs read through the desk's `session_proofs`,
+`orbit.agent.domain.spec_folder`; the commands the session's proofs offer read through the desk's
+`session_commands`,
 the carried ones' commands alone when that read fails). The folder is found from a listing of the candidate folders
 alone, `spec` and `orbit-spec`, or the configured one (`list_spec_candidates`,
 `list_tracked_under`), never of the whole tree. The place reads them only for such a run, as `place_for` and `enter_review_place` are told the

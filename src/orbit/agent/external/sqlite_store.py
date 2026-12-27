@@ -20,7 +20,14 @@ from orbit.agent.domain.habitat_proofs import HabitatProof
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.merge_holds import AnyHold
 from orbit.agent.domain.pairs import Contract, PeerMessage, TaskPair, TaskRef, VersionedPair
-from orbit.agent.domain.proofs import Proof, ProofFiling, ProofRecordState, StoredProof
+from orbit.agent.domain.proofs import (
+    FindingKey,
+    OfferedCommand,
+    Proof,
+    ProofFiling,
+    ProofRecordState,
+    StoredProof,
+)
 from orbit.agent.domain.replay import LogBounds, LogPage, PagedRole, PageLimit, SizedEvent
 from orbit.agent.domain.reports import NewReport
 from orbit.agent.domain.reviews import SuperReviewCount
@@ -596,6 +603,18 @@ class WorkspaceStore:
     async def list_proofs(self, session_id: str) -> list[StoredProof]:
         message = f"Couldn't list the finding proofs of the session {session_id} in"
         return await self._run(message, self._bind(sqlite_proofs.list_proofs), session_id)
+
+    async def list_offered_commands(self, session_id: str) -> list[OfferedCommand]:
+        message = f"Couldn't list the folder commands of the session {session_id}'s proofs in"
+        function = self._bind(sqlite_proofs.list_offered_commands)
+        return await self._run(message, function, session_id)
+
+    async def list_newest_proofs(
+        self, session_id: str, findings: Collection[FindingKey]
+    ) -> list[StoredProof]:
+        message = f"Couldn't list the finding proofs of the session {session_id}'s findings in"
+        function = self._bind(sqlite_proofs.list_newest_proofs)
+        return await self._run(message, function, session_id, findings)
 
     async def set_proof_state(self, proof_id: int, state: ProofRecordState) -> bool:
         message = f"Couldn't set the state of the finding proof {proof_id} in"

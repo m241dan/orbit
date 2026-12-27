@@ -6,7 +6,13 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from orbit.agent.domain.changed_files import ChangedFiles
-from orbit.agent.domain.proofs import Proof, ProofKind, ProofRecordState, StoredProof
+from orbit.agent.domain.proofs import (
+    Proof,
+    ProofKind,
+    ProofRecordState,
+    StoredProof,
+    list_offered_commands,
+)
 from orbit.agent.domain.spec_folder import (
     NO_MARKER_STATE,
     SPEC_MARKER_HEADER,
@@ -204,7 +210,11 @@ CarriedCopy = tuple[tuple[StoredProof, ...], tuple[StoredProof, ...], dict[str, 
 def test_the_spec_folder_copy_lays_its_files_and_knows_its_commands(
     base_marker: str | None, carried: CarriedCopy, expected: SpecFolderCopy
 ) -> None:
-    assert build_spec_folder_copy("spec", base_marker, *carried) == expected
+    proofs, session, agreed = carried
+    copy = build_spec_folder_copy(
+        "spec", base_marker, proofs, list_offered_commands(session), agreed
+    )
+    assert copy == expected
 
 
 def test_the_oldest_proof_giving_a_subfolders_command_writes_its_table() -> None:
@@ -244,7 +254,7 @@ def test_the_marker_takes_each_carried_subfolders_command_from_the_session(
     session: tuple[StoredProof, ...],
     commands: dict[str, tuple[str, ...]] | None,
 ) -> None:
-    copy = build_spec_copy("spec", base_marker, carried, session, {})
+    copy = build_spec_copy("spec", base_marker, carried, list_offered_commands(session), {})
     marker = None if commands is None else write_spec_marker(SpecCommands(commands))
     assert copy.get(MARKER) == marker
 
@@ -285,11 +295,12 @@ def test_the_spec_steps_run_the_commands_of_the_marker_the_copy_writes(
     carried: tuple[StoredProof, ...],
     session: tuple[StoredProof, ...],
 ) -> None:
-    marker = build_spec_copy("spec", base_marker, carried, session, {}).get(MARKER, base_marker)
+    offered = list_offered_commands(session)
+    marker = build_spec_copy("spec", base_marker, carried, offered, {}).get(MARKER, base_marker)
     written = read_base_marker(marker)
     assert not isinstance(written, str)
 
-    steps = list_task_spec_steps(read_base_marker(base_marker), carried, session)
+    steps = list_task_spec_steps(read_base_marker(base_marker), carried, offered)
 
     assert steps == list_spec_steps(written.commands)
 
@@ -309,15 +320,19 @@ def test_known_commands_come_from_the_base_then_the_confirmed_and_landed_proofs(
         stored(1, folder_command=("pytest",)),
         stored(2, kind="rule", folder_command=RUFF, state="landed"),
     )
-    assert find_spec_commands(TESTS_ONLY, proofs) == {"bug-regression": PYTEST, "lint": RUFF}
+    assert find_spec_commands(TESTS_ONLY, list_offered_commands(proofs)) == {
+        "bug-regression": PYTEST,
+        "lint": RUFF,
+    }
 
 
 def test_a_retired_proofs_folder_command_isnt_known() -> None:
-    assert find_spec_commands(None, (stored(state="retired"),)) == {}
+    assert find_spec_commands(None, list_offered_commands((stored(state="retired"),))) == {}
 
 
 def test_an_unreadable_base_marker_gives_no_command() -> None:
-    assert find_spec_commands("[lint\n", (stored(),)) == {"bug-regression": PYTEST}
+    offered = list_offered_commands((stored(),))
+    assert find_spec_commands("[lint\n", offered) == {"bug-regression": PYTEST}
 
 
 TESTS_AND_LINT = (
@@ -434,7 +449,8 @@ def test_a_landing_writing_the_marker_from_a_session_proofs_command_is_allowed()
     marker = write_spec_marker(SpecCommands({"bug-regression": PYTEST}))
     carried = (StoredProof(2, stored(folder_command=None).proof),)
     change = marker_change(marker)
-    assert refuse_spec_change(change, None, carried, (stored(1),), {}) is None
+    session = list_offered_commands((stored(1),))
+    assert refuse_spec_change(change, None, carried, session, {}) is None
     assert refuse_spec_change(change, None, carried, (), {}) == word_spec_refusal(MARKER)
 
 

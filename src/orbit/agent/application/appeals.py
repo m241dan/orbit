@@ -6,8 +6,8 @@ from typing import Any
 from orbit.agent.application.carried_proofs import (
     CarriedProofs,
     HeldProofs,
-    SessionProofs,
-    list_copy_session_proofs,
+    SessionCommands,
+    list_copy_session_commands,
 )
 from orbit.agent.application.ports import (
     CoderTree,
@@ -98,17 +98,17 @@ FindLens = Callable[[StoredProof], str | None]
 class AppealParts:
     """What the session's appeals work with: its ``tasks``, the ``store`` of its proofs, how to
     read the proofs a task carries, ``carried_proofs``, or ``held_proofs`` where a failed read must
-    raise, and the session's, ``session_proofs``, the coder's ``tree``, if any, the spec folder as
-    configured, ``spec_folder``, how to ``deliver`` a message to the planner, ``post`` a notice and
-    save what ``changed``, whether a planner can answer, ``planner_ready``, how to ``dismiss`` a
-    finding, ``queue_repair`` a prover task repairing a test, whether a prover can,
-    ``prover_ready``, and ``find_lens`` of a proof."""
+    raise, and the commands its session's proofs offer, ``session_commands``, the coder's
+    ``tree``, if any, the spec folder as configured, ``spec_folder``, how to ``deliver`` a message
+    to the planner, ``post`` a notice and save what ``changed``, whether a planner can answer,
+    ``planner_ready``, how to ``dismiss`` a finding, ``queue_repair`` a prover task repairing a
+    test, whether a prover can, ``prover_ready``, and ``find_lens`` of a proof."""
 
     tasks: Tasks
     store: SessionStore
     carried_proofs: CarriedProofs
     held_proofs: HeldProofs
-    session_proofs: SessionProofs
+    session_commands: SessionCommands
     tree: CoderTree | None
     spec_folder: str | None
     deliver: Callable[[str], None]
@@ -311,7 +311,7 @@ class Appeals:
         if tree is None:
             return None, {}
         commit = await tree.base_commit()
-        session = await list_copy_session_proofs(self._parts.session_proofs, proofs)
+        session = await list_copy_session_commands(self._parts.session_commands, proofs)
         agreed = find_agreed_changes(self._book.appeals, self._find_chain(task_id))
         carried = (proofs, session, agreed)
         copy = await read_base_spec_copy(tree, self._parts.spec_folder, commit, carried)

@@ -3,7 +3,7 @@ from collections.abc import Sequence
 
 from orbit.agent.application.ports import CoderTree, Publish
 from orbit.agent.application.spec_change import read_commit_marker
-from orbit.agent.domain.proofs import StoredProof
+from orbit.agent.domain.proofs import OfferedCommand, StoredProof
 from orbit.agent.domain.spec_folder import (
     NO_MARKER_STATE,
     MarkerState,
@@ -30,11 +30,11 @@ class SpecSteps:
         self._reading = asyncio.Lock()
 
     async def list_steps(
-        self, proofs: Sequence[StoredProof], session: Sequence[StoredProof]
+        self, proofs: Sequence[StoredProof], session: Sequence[OfferedCommand]
     ) -> tuple[VerificationStep, ...]:
         """The spec steps of a task carrying ``proofs``, its marker's commands known from the
-        ``session``'s proofs too. Raises :class:`TreeFailed` when git can't read the base's marker,
-        which is read again next time."""
+        commands the ``session``'s proofs offer too. Raises :class:`TreeFailed` when git can't
+        read the base's marker, which is read again next time."""
         if self._tree is None:
             return ()
         return list_task_spec_steps(await self._find_base(self._tree), proofs, session)

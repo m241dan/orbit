@@ -1,10 +1,13 @@
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import assert_never
 
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.appeals import Appeals
-from orbit.agent.application.carried_proofs import read_session_proofs
+from orbit.agent.application.carried_proofs import (
+    read_copy_session_commands,
+    read_session_proofs,
+)
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.outcomes import Outcome
 from orbit.agent.application.ports import CoderTree, Reply, TreeFailed
@@ -21,7 +24,12 @@ from orbit.agent.domain.appeals import (
     name_work_ref,
     word_repair_ending,
 )
-from orbit.agent.domain.proofs import ProofsUnread, StoredProof
+from orbit.agent.domain.proofs import (
+    OfferedCommand,
+    ProofsUnread,
+    StoredProof,
+    list_offered_commands,
+)
 from orbit.agent.domain.proving import (
     TEST_RUNS,
     ProofRefused,
@@ -42,8 +50,7 @@ from orbit.agent.domain.repairs import (
 )
 from orbit.agent.domain.roles import Workspace
 from orbit.agent.domain.spec_folder import (
-    select_copy_session_proofs,
-    word_spec_copy_proofs_unread,
+    select_copy_session_commands,
 )
 from orbit.agent.domain.tools import choose_prover_job
 from orbit.agent.domain.trees import NotTaken
@@ -68,15 +75,13 @@ class RepairSite:
 class _Copy:
     """Orbit's copy of the spec ``folder`` for an appealing task, with the paths the commit it's
     read at tracks under the folder's candidates, ``listed``: the carried ``proofs``, the files
-    laid over the commit's, ``texts``, the command running each subfolder, ``commands``, and the
-    session's proofs, ``session``, or why they can't be read."""
+    laid over the commit's, ``texts``, and the command running each subfolder, ``commands``."""
 
     folder: str
     listed: tuple[str, ...]
     proofs: tuple[StoredProof, ...]
     texts: Mapping[str, str | None]
     commands: Mapping[str, tuple[str, ...]]
-    session: Sequence[StoredProof] | ProofsUnread
 
 
 class AppealRepairs:
@@ -128,23 +133,35 @@ class AppealRepairs:
 
     async def _put_copy(self, root: str, appeal: Appeal, commit: str) -> None:
         mounts = self._site.desk.agents.mounts
-        copy = await self._read_copy(appeal, commit, word_spec_copy_proofs_unread)
+        session = await read_copy_session_commands(self._site.desk.session_commands)
+        copy = await self._read_copy(appeal, commit, session)
         if mounts is not None and copy.texts:
             await mounts.put_spec_files(root, copy.folder, copy.texts)
 
-    async def _read_copy(self, appeal: Appeal, commit: str, word: Callable[[str], str]) -> _Copy:
+    async def _read_copy(
+        self, appeal: Appeal, commit: str, session: Sequence[OfferedCommand]
+    ) -> _Copy:
         """Orbit's copy of the spec folder for ``appeal``'s task at ``commit``, the one its repair
-        prover is given and its repair is judged against, built from the task's own proofs alone
-        when the session's can't be read, why worded by ``word``. Raises :class:`TreeFailed` when
-        git can't list or read the folder."""
+        prover is given and its repair is judged against, with the commands the ``session``'s
+        proofs offer. Raises :class:`TreeFailed` when git can't list or read the folder."""
         site = self._site
         proofs = await site.desk.carried_proofs(appeal.task)
-        session = await read_session_proofs(site.desk.session_proofs, word)
-        readable = () if isinstance(session, ProofsUnread) else session
         agreed = site.appeals.collect_agreed((appeal.task,))
-        carried = (proofs, select_copy_session_proofs(proofs, readable), agreed)
+        carried = (proofs, select_copy_session_commands(proofs, session), agreed)
         copy = await read_base_spec_copy(site.tree, site.spec_folder, commit, carried)
-        return _Copy(copy.folder, copy.listed, proofs, copy.files, copy.commands, session)
+        return _Copy(copy.folder, copy.listed, proofs, copy.files, copy.commands)
+
+    async def _read_judged_copy(
+        self, appeal: Appeal, commit: str
+    ) -> tuple[_Copy, Sequence[StoredProof] | ProofsUnread]:
+        """Orbit's copy for ``appeal``'s task at ``commit``, as its repair is judged against it,
+        and the session's proofs, read whole since a rule's command comes from them, or why they
+        can't be read; the copy holds the task's own proofs' commands alone when they can't."""
+        session = await read_session_proofs(
+            self._site.desk.session_proofs, word_repair_proofs_unread
+        )
+        readable = () if isinstance(session, ProofsUnread) else session
+        return await self._read_copy(appeal, commit, list_offered_commands(readable)), session
 
     async def end(self, task_id: str) -> None:
         """Pass the appeal repair task ``task_id`` still repairs, as it ended without an answer,
@@ -182,13 +199,13 @@ class AppealRepairs:
         self, task_id: str, appeal: Appeal, request: RepairRequest, where: tuple[str, str]
     ) -> dict[str, str] | ProofRefused:
         commit, copy_root = where
-        copy = await self._read_copy(appeal, commit, word_repair_proofs_unread)
+        copy, session = await self._read_judged_copy(appeal, commit)
         subject = choose_repair_subject(
             appeal.test,
             (copy.folder, copy.listed),
             copy.proofs,
             (copy.texts, copy.commands),
-            copy.session,
+            session,
         )
         if isinstance(subject, str):
             return ProofRefused(subject)

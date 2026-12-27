@@ -13,11 +13,13 @@ from orbit.agent.domain.proofs import (
     CARRIED_STATES,
     LINT_FOLDER,
     SPEC_MARKER,
+    OfferedCommand,
     StoredProof,
     find_kind_subfolder,
     find_marker_path,
     find_spec_folder,
     is_spec_path,
+    list_offered_commands,
     list_spec_candidates,
 )
 from orbit.agent.domain.trees import Tree
@@ -218,7 +220,7 @@ def refuse_spec_change(
     change: SpecChange,
     configured: str | None,
     proofs: Sequence[StoredProof],
-    session: Sequence[StoredProof],
+    session: Sequence[OfferedCommand],
     agreed: Mapping[str, str | None],
 ) -> str | None:
     """Why work that made ``change`` is refused, for changing the spec folder or else, whether or
@@ -231,7 +233,7 @@ def refuse_spec_change(
 def _refuse_folder_change(
     change: SpecChange,
     configured: str | None,
-    copy: tuple[Sequence[StoredProof], Sequence[StoredProof], Mapping[str, str | None]],
+    copy: tuple[Sequence[StoredProof], Sequence[OfferedCommand], Mapping[str, str | None]],
 ) -> str | None:
     proofs, session, agreed = copy
     folder = choose_guarded_folder(change.listed, configured, len(proofs))
@@ -395,14 +397,14 @@ def _escape(character: str) -> str:
 
 
 def find_spec_commands(
-    base_marker: str | None, proofs: Sequence[StoredProof]
+    base_marker: str | None, offered: Sequence[OfferedCommand]
 ) -> dict[str, tuple[str, ...]]:
     """The command known to run each subfolder: the base's marker's, ``base_marker``, when it
-    reads, and else the folder command of the oldest of ``proofs``, confirmed or landed, that
-    gives one for it."""
+    reads, and else the oldest folder command of the ``offered`` ones, of a proof confirmed or
+    landed, that gives one for it."""
     base = _read_base_commands(base_marker)
-    offered = _find_offered_commands(base, proofs)
-    return {**base.commands, **offered}
+    found = _find_offered_commands(base, offered)
+    return {**base.commands, **found}
 
 
 def _read_base_commands(base_marker: str | None) -> SpecCommands:
@@ -417,19 +419,21 @@ def read_base_marker(base_marker: str | None) -> SpecCommands | str:
 
 
 def _find_offered_commands(
-    known: SpecCommands, proofs: Sequence[StoredProof]
+    known: SpecCommands, commands: Sequence[OfferedCommand]
 ) -> dict[str, tuple[str, ...]]:
-    offered = _list_offered_commands(proofs)
+    offered = _list_offered_commands(commands)
     names = dict.fromkeys(name for name, _ in offered if name not in known.commands)
     return {name: _find_first_command(offered, name) for name in names}
 
 
-def _list_offered_commands(proofs: Sequence[StoredProof]) -> list[tuple[str, tuple[str, ...]]]:
-    kept = (stored.proof for stored in proofs if stored.proof.state in CARRIED_STATES)
+def _list_offered_commands(
+    commands: Sequence[OfferedCommand],
+) -> list[tuple[str, tuple[str, ...]]]:
+    kept = (offered for offered in commands if offered.state in CARRIED_STATES)
     return [
-        (find_kind_subfolder(proof.kind), proof.folder_command)
-        for proof in kept
-        if proof.folder_command is not None
+        (find_kind_subfolder(offered.kind), offered.folder_command)
+        for offered in kept
+        if offered.folder_command is not None
     ]
 
 
@@ -443,7 +447,7 @@ def build_spec_copy(
     folder: str,
     base_marker: str | None,
     proofs: Sequence[StoredProof],
-    session: Sequence[StoredProof],
+    session: Sequence[OfferedCommand],
     agreed: Mapping[str, str | None],
 ) -> dict[str, str | None]:
     """Orbit's copy's files of the spec ``folder`` that lie over the base's, by their paths from
@@ -469,11 +473,11 @@ class SpecFolderCopy:
     commands: dict[str, tuple[str, ...]]
 
 
-def select_copy_session_proofs(
-    proofs: Sequence[StoredProof], session: Sequence[StoredProof]
-) -> Sequence[StoredProof]:
-    """The ``session``'s proofs Orbit's copy for a task carrying ``proofs`` builds its marker
-    from: none when it carries none."""
+def select_copy_session_commands(
+    proofs: Sequence[StoredProof], session: Sequence[OfferedCommand]
+) -> Sequence[OfferedCommand]:
+    """The commands the ``session``'s proofs offer that Orbit's copy for a task carrying
+    ``proofs`` builds its marker from: none when it carries none."""
     return session if proofs else ()
 
 
@@ -481,7 +485,7 @@ def build_spec_folder_copy(
     folder: str,
     base_marker: str | None,
     proofs: Sequence[StoredProof],
-    session: Sequence[StoredProof],
+    session: Sequence[OfferedCommand],
     agreed: Mapping[str, str | None],
 ) -> SpecFolderCopy:
     """Orbit's copy of the spec ``folder`` for a task carrying ``proofs``: the files
@@ -495,7 +499,7 @@ def build_spec_folder_copy(
 
 
 def _build_marker(
-    base_marker: str | None, proofs: Sequence[StoredProof], session: Sequence[StoredProof]
+    base_marker: str | None, proofs: Sequence[StoredProof], session: Sequence[OfferedCommand]
 ) -> str | None:
     known = read_base_marker(base_marker)
     if isinstance(known, str):
@@ -510,7 +514,7 @@ def _build_marker(
 
 
 def find_copy_commands(
-    known: SpecCommands, proofs: Sequence[StoredProof], session: Sequence[StoredProof]
+    known: SpecCommands, proofs: Sequence[StoredProof], session: Sequence[OfferedCommand]
 ) -> dict[str, tuple[str, ...]]:
     """The commands Orbit's copy's marker holds for a task carrying ``proofs``: the base's
     marker's, ``known``, and for each subfolder a carried proof brings that it lacks, the command
@@ -520,10 +524,10 @@ def find_copy_commands(
 
 
 def _join_proofs(
-    session: Sequence[StoredProof], proofs: Sequence[StoredProof]
-) -> list[StoredProof]:
-    by_id = {stored.id: stored for stored in (*session, *proofs)}
-    return sorted(by_id.values(), key=lambda stored: stored.id)
+    session: Sequence[OfferedCommand], proofs: Sequence[StoredProof]
+) -> list[OfferedCommand]:
+    by_id = {offered.id: offered for offered in (*session, *list_offered_commands(proofs))}
+    return sorted(by_id.values(), key=lambda offered: offered.id)
 
 
 def _find_brought_commands(
@@ -551,7 +555,7 @@ def list_spec_steps(commands: Mapping[str, tuple[str, ...]]) -> tuple[Verificati
 
 
 def list_task_spec_steps(
-    base: SpecCommands | str, proofs: Sequence[StoredProof], session: Sequence[StoredProof]
+    base: SpecCommands | str, proofs: Sequence[StoredProof], session: Sequence[OfferedCommand]
 ) -> tuple[VerificationStep, ...]:
     """The spec steps of Orbit's copy for a task carrying ``proofs``: those of the commands its
     marker holds, :func:`find_copy_commands` of the base's marker's, ``base``, and the

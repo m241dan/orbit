@@ -53,6 +53,21 @@ class StoredProof:
     proof: Proof
 
 
+@dataclass(frozen=True)
+class OfferedCommand:
+    """The folder command a stored proof ``id`` of ``kind`` offers its subfolder, if any, with
+    the proof's ``state``: all a spec marker's commands are found from."""
+
+    id: int
+    kind: ProofKind
+    state: ProofRecordState
+    folder_command: tuple[str, ...] | None
+
+
+FindingKey = tuple[str, str]
+"""A finding by its batch and its id."""
+
+
 SPEC_FOLDER = "spec"
 FALLBACK_SPEC_FOLDER = "orbit-spec"
 SPEC_MARKER = "orbit.toml"
@@ -65,6 +80,19 @@ CARRIED_PROOFS_HEADING = (
     "This task carries proofs that must pass before it lands; Orbit runs them and they're"
     " read-only:"
 )
+
+
+def list_offered_commands(proofs: Sequence[StoredProof]) -> tuple[OfferedCommand, ...]:
+    return tuple(
+        OfferedCommand(
+            stored.id, stored.proof.kind, stored.proof.state, stored.proof.folder_command
+        )
+        for stored in proofs
+    )
+
+
+def find_finding_key(proof: Proof) -> FindingKey:
+    return (proof.batch, proof.finding)
 
 
 def list_spec_candidates(configured: str | None = None) -> tuple[str, ...]:

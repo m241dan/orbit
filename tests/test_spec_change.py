@@ -12,7 +12,13 @@ from orbit.agent.application.spec_change import (
     read_spec_folder,
 )
 from orbit.agent.domain.changed_files import ChangedFiles
-from orbit.agent.domain.proofs import Proof, ProofsUnread, StoredProof
+from orbit.agent.domain.proofs import (
+    OfferedCommand,
+    Proof,
+    ProofsUnread,
+    StoredProof,
+    list_offered_commands,
+)
 from orbit.agent.domain.spec_folder import (
     SpecChange,
     TrackedFile,
@@ -47,11 +53,11 @@ def stored(
 
 
 class SessionReader:
-    def __init__(self, answer: Sequence[StoredProof] | ProofsUnread) -> None:
+    def __init__(self, answer: Sequence[OfferedCommand] | ProofsUnread) -> None:
         self.answer = answer
         self.calls = 0
 
-    async def __call__(self) -> Sequence[StoredProof] | ProofsUnread:
+    async def __call__(self) -> Sequence[OfferedCommand] | ProofsUnread:
         self.calls += 1
         return self.answer
 
@@ -89,7 +95,7 @@ async def test_session_proofs_that_cant_be_read_refuse_with_the_readers_reason()
 
 async def test_a_change_holding_orbits_copy_from_the_session_proofs_read_passes() -> None:
     proofs = (stored({TEST_FILE: "a\n"}, 2),)
-    session = (stored({}, 1, ("make", "spec")),)
+    session = list_offered_commands((stored({}, 1, ("make", "spec")),))
     change = spec_change(dict(build_spec_copy("spec", None, proofs, session, {})))
     reader = SessionReader(session)
 
@@ -151,7 +157,7 @@ async def test_work_holding_orbits_copy_over_a_base_marker_not_a_utf8_file_is_al
     tree = tree_tracking(MARKER)
     tree.raw["c1", MARKER] = raw
     proofs = (stored({TEST_FILE: "a\n"}, 2),)
-    session = (stored({}, 1, ("make", "spec")),)
+    session = list_offered_commands((stored({}, 1, ("make", "spec")),))
     copy = await read_base_spec_copy(tree, None, "c1", (proofs, session, {}))
 
     change = await read_spec_change(tree, None, "c1", ("c1", copy.files), sorted(copy.files))

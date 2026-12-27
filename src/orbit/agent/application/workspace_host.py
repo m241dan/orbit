@@ -158,7 +158,7 @@ from orbit.agent.domain.pair_proposals import (
     find_side_habitat,
 )
 from orbit.agent.domain.pairs import Contract
-from orbit.agent.domain.proofs import StoredProof
+from orbit.agent.domain.proofs import FindingKey, OfferedCommand, StoredProof
 from orbit.agent.domain.refusals import STOPPING, Refused
 from orbit.agent.domain.reviews import ReviewPlanner
 from orbit.agent.domain.role_lanes import (
@@ -546,7 +546,7 @@ class WorkspaceHost:
             parts.store,
             desk.carried_proofs,
             self._read_held_proofs,
-            desk.session_proofs,
+            desk.session_commands,
             desk.agents.tree,
             desk.agents.spec_folder,
             lambda text: self._seats.planner.deliver(text, None),
@@ -662,7 +662,7 @@ class WorkspaceHost:
         verifier.telemetry = parts.telemetry
         verifier.images = self._images
         verifier.spec_steps = SpecSteps(desk.agents.tree, desk.agents.spec_folder, self._events.put)
-        verifier.session_proofs = desk.session_proofs
+        verifier.session_commands = desk.session_commands
         return verifier
 
     def _place_setups(self) -> None:
@@ -684,6 +684,8 @@ class WorkspaceHost:
                 self._read_carried_proofs,
                 self._land_proofs,
                 self._list_session_proofs,
+                self._list_session_commands,
+                self._list_newest_proofs,
             ),
         )
         desk.run_site = self._run_site
@@ -703,6 +705,12 @@ class WorkspaceHost:
 
     async def _list_session_proofs(self) -> list[StoredProof]:
         return await self._store.list_proofs(self._keeper.id)
+
+    async def _list_session_commands(self) -> list[OfferedCommand]:
+        return await self._store.list_offered_commands(self._keeper.id)
+
+    async def _list_newest_proofs(self, findings: Collection[FindingKey]) -> list[StoredProof]:
+        return await self._store.list_newest_proofs(self._keeper.id, findings)
 
     async def _read_carried_proofs(self, task_id: str) -> tuple[StoredProof, ...]:
         find = self._board.find

@@ -23,7 +23,7 @@ from orbit.agent.domain.check_reuse import (
 )
 from orbit.agent.domain.checks import CONFIG_PATH
 from orbit.agent.domain.habitat_waits import MissingTool
-from orbit.agent.domain.proofs import Proof, StoredProof
+from orbit.agent.domain.proofs import OfferedCommand, Proof, StoredProof, list_offered_commands
 from orbit.agent.domain.spec_folder import (
     SPEC_FOLDER_STEP,
     SPEC_SETTING_REFUSAL,
@@ -49,6 +49,7 @@ from orbit.protocol import Event, Notice, TaskSpec, TurnEndReason
 from tests.agent_fakes import (
     RUN_PLACE,
     Call,
+    FakeStore,
     FakeTree,
     Script,
     Steps,
@@ -336,18 +337,20 @@ COMMAND_GIVER = StoredProof(1, replace(PROOF, finding="F0", folder_command=FOLDE
 COMMANDLESS = StoredProof(2, PROOF)
 
 
-async def list_session() -> tuple[StoredProof, ...]:
-    return (COMMAND_GIVER, COMMANDLESS)
+async def list_session() -> tuple[OfferedCommand, ...]:
+    return list_offered_commands((COMMAND_GIVER, COMMANDLESS))
 
 
-async def fail_session_read() -> tuple[StoredProof, ...]:
+async def fail_session_read() -> tuple[OfferedCommand, ...]:
     raise ReadFailed("database is locked")
 
 
 async def check_fix_carrying_commandless_proof(run: Run) -> Failure | Killed | MissingTool | None:
     start = await write_workspace_tree(run.root)
     (run.root / "spec" / "bug-regression").mkdir(parents=True)
-    copy = build_spec_copy("spec", None, (COMMANDLESS,), (COMMAND_GIVER, COMMANDLESS), {})
+    copy = build_spec_copy(
+        "spec", None, (COMMANDLESS,), list_offered_commands((COMMAND_GIVER, COMMANDLESS)), {}
+    )
     for path, text in copy.items():
         (run.root / path).write_text(text or "")
     git(run.root, "add", "-f", "spec")
@@ -363,14 +366,14 @@ async def test_a_fix_keeping_orbits_marker_from_a_session_proofs_command_goes_on
     repo: Path,
 ) -> None:
     run = Run(repo, Steps(True, True))
-    run.verifier.session_proofs = list_session
+    run.verifier.session_commands = list_session
 
     assert await check_fix_carrying_commandless_proof(run) is None
 
 
 async def test_a_fix_whose_sessions_proofs_cant_be_read_is_refused_saying_so(repo: Path) -> None:
     run = Run(repo, Steps(True, True))
-    run.verifier.session_proofs = fail_session_read
+    run.verifier.session_commands = fail_session_read
 
     found = await check_fix_carrying_commandless_proof(run)
 
@@ -383,7 +386,25 @@ async def test_a_workspaces_claims_read_its_sessions_proofs() -> None:
     desk = desk_of(session)
     assert desk is not None
 
-    assert host_verifier_of(session).session_proofs == desk.session_proofs
+    assert host_verifier_of(session).session_commands == desk.session_commands
+    await session.close()
+
+
+async def test_a_workspaces_desk_reads_its_sessions_offered_commands_and_newest_proofs() -> None:
+    store = FakeStore()
+    session_proof = replace(PROOF, session_id="session-1", folder_command=FOLDER_COMMAND)
+    proof_id = await store.save_proof(session_proof)
+    await store.save_proof(PROOF)
+    session, _, _ = session_for(store=store)
+    desk = desk_of(session)
+    assert desk is not None
+
+    offered = await desk.session_commands()
+    newest = await desk.newest_proofs({("batch-1", "F1")})
+
+    assert offered == [OfferedCommand(proof_id, "test", "confirmed", FOLDER_COMMAND)]
+    assert newest == [StoredProof(proof_id, session_proof)]
+    assert store.proof_reads == ["offered", "newest"]
     await session.close()
 
 
@@ -391,7 +412,7 @@ async def test_a_claim_leaving_the_spec_folder_alone_goes_on_without_session_pro
     repo: Path,
 ) -> None:
     run = Run(repo, Steps(True, True))
-    run.verifier.session_proofs = fail_session_read
+    run.verifier.session_commands = fail_session_read
     before = await write_workspace_tree(repo)
     (repo / "src.py").write_text("x = 2\n")
 
@@ -402,7 +423,7 @@ async def test_a_claim_without_proofs_changing_a_spec_file_reads_no_session_proo
     specced: Path,
 ) -> None:
     run = Run(specced, Steps(True))
-    run.verifier.session_proofs = fail_session_read
+    run.verifier.session_commands = fail_session_read
     before = await write_workspace_tree(specced)
     (specced / SPEC_TEST).write_text("x = 2\n")
 

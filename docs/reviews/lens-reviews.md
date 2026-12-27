@@ -88,8 +88,10 @@ tasks, so they get no verdict. Before the review's tasks are queued, each landed
 findings runs again at the batch's last commit, and the briefing shows how it came out there,
 `passed` or `not run` with the reason; a finding whose proof fails is reopened for the batch's
 merge pass and left out, and a lens guarded by `raised-finding` whose findings were all reopened
-this way isn't queued (see [Finding proofs](proofs.md#after-the-batch-lands)). Proofs that can't be
-read leave the briefing without them, recorded on the span as `orbit.proofs.unread`. Every other
+this way isn't queued (see [Finding proofs](proofs.md#after-the-batch-lands)). The round reads
+only the newest proof of each of those findings, through the desk's `newest_proofs` (the store's
+`list_newest_proofs`), never every proof the session holds. Proofs that can't be read leave the
+briefing without them, recorded on the span as `orbit.proofs.unread`. Every other
 review, and every other lens, gets an empty `{own_findings}`, as does a lens role not granted
 `verify_finding`, which is never given findings to judge. The lens task is booked with the findings
 it was given, kept on the batch review's group (`OwnFinding`), so the reviews holding them are kept

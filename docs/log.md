@@ -2,6 +2,18 @@
 
 ## 2026-12-27
 
+- Checks, `get_task`, `run_check`, claims, spec copies and landings no longer read every proof the
+  session ever recorded: the session store gains `list_offered_commands` (each `confirmed` or
+  `landed` proof's id, kind, state and folder command, oldest first, without its files, output or
+  hidden variant), read through the desk's new `session_commands`, and the spec Domain functions
+  (`build_spec_copy`, `find_copy_commands`, `find_spec_commands`, `list_task_spec_steps`,
+  `select_copy_session_commands`) take those `OfferedCommand`s. A batch review's round reads only
+  the newest proof of each finding it briefs on, through the desk's new `newest_proofs` (the
+  store's `list_newest_proofs`, by SQL on batch and finding), and `word_own_findings` finds each by
+  key. A proof's attach-time reuse check and an appeal repair's rule command still read the whole
+  session, as they need the proofs' files and commands. Behaviour and wording are unchanged
+  ([Finding proofs](reviews/proofs.md), [Lens reviews](reviews/lens-reviews.md#verdicts-on-your-own-findings)).
+
 - Every reader of a commit's spec marker, the spec steps, a proof's folder-command check, the
   landing's added-command notice and the landing's allowed copy, now reads it as Orbit's copy does,
   through `read_folder_marker`: a symlink or bytes that aren't UTF-8 are no marker to all of them,

@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.application.ports import ReadFailed, SessionStore, StorageFailed
-from orbit.agent.domain.proofs import Proof, ProofFiling, StoredProof
+from orbit.agent.domain.proofs import OfferedCommand, Proof, ProofFiling, StoredProof
 from orbit.agent.external.sqlite_store import SqliteStore
 from orbit.agent.external.workspace_registry import WorkspaceRegistry
 from tests.agent_fakes import FakeStore
@@ -217,6 +217,51 @@ async def test_a_tasks_proofs_are_its_sessions_confirmed_and_landed_ones_of_thos
     assert await store.list_task_proofs("s1", ()) == []
 
 
+async def test_a_sessions_offered_commands_are_its_confirmed_and_landed_proofs_oldest_first(
+    stores: Stores,
+) -> None:
+    store = stores.store
+    confirmed = await store.save_proof(replace(TEST_PROOF, folder_command=("pytest", "spec")))
+    await store.save_proof(replace(PROOF, state="retired", folder_command=("semgrep",)))
+    await store.save_proof(replace(PROOF, session_id="s2", folder_command=("semgrep",)))
+    landed = await store.save_proof(replace(PROOF, state="landed"))
+    await stores.other.save_proof(PROOF)
+
+    assert await store.list_offered_commands("s1") == [
+        OfferedCommand(confirmed, "test", "confirmed", ("pytest", "spec")),
+        OfferedCommand(landed, "rule", "landed", None),
+    ]
+    assert await stores.other.list_offered_commands("s2") == []
+
+
+async def test_the_newest_proof_of_each_finding_asked_is_read_oldest_first(
+    stores: Stores,
+) -> None:
+    store = stores.store
+    await store.save_proof(PROOF)
+    tested = await store.save_proof(TEST_PROOF)
+    await store.save_proof(replace(PROOF, batch="b2"))
+    retired = await store.save_proof(replace(PROOF, state="retired"))
+    await store.save_proof(replace(PROOF, session_id="s2"))
+    await stores.other.save_proof(replace(PROOF, finding="F3"))
+
+    newest = await store.list_newest_proofs("s1", {("b3", "F2"), ("b3", "F3"), ("b9", "F2")})
+
+    assert newest == [
+        StoredProof(id=tested, proof=TEST_PROOF),
+        StoredProof(id=retired, proof=replace(PROOF, state="retired")),
+    ]
+
+
+async def test_no_proof_is_read_for_findings_without_one(stores: Stores) -> None:
+    await stores.store.save_proof(PROOF)
+    await stores.other.save_proof(TEST_PROOF)
+
+    assert await stores.store.list_newest_proofs("s1", {("b3", "F3"), ("F2", "b3")}) == []
+    assert await stores.store.list_newest_proofs("s1", ()) == []
+    assert await stores.other.list_newest_proofs("s1", {("b3", "F2")}) == []
+
+
 async def test_deleting_a_session_deletes_its_proofs_leaving_another_sessions_and_workspaces(
     stores: Stores,
 ) -> None:
@@ -299,6 +344,24 @@ async def test_a_proof_row_that_isnt_a_valid_proof_fails_to_read_naming_it(
         await store.load_proof(proof_id)
     with pytest.raises(ReadFailed, match=f"the finding proof {proof_id} isn't a valid proof"):
         await store.list_proofs("s1")
+    with pytest.raises(ReadFailed, match=f"the finding proof {proof_id} isn't a valid proof"):
+        await store.list_newest_proofs("s1", {("b3", "F2")})
+
+
+@pytest.mark.parametrize(
+    ("column", "value"),
+    [("kind", "hunch"), ("folder_command", "{oops"), ("folder_command", '"pytest"')],
+)
+async def test_a_proof_row_offering_no_valid_command_fails_to_read_naming_it(
+    open_store: Opener, state: Path, workspace: Path, column: str, value: str
+) -> None:
+    store = await open_store(workspace)
+    proof_id = await store.save_proof(PROOF)
+    with database(state) as connection:
+        connection.execute(f"UPDATE finding_proofs SET {column} = ?", (value,))
+
+    with pytest.raises(ReadFailed, match=f"the finding proof {proof_id} isn't a valid proof"):
+        await store.list_offered_commands("s1")
 
 
 async def test_a_proof_saved_once_the_store_is_closed_fails_as_storage(
@@ -327,3 +390,11 @@ async def test_proofs_read_once_the_store_is_closed_fail_as_reads(store: SqliteS
         ReadFailed, match="Couldn't list the finding proofs of the session s1's tasks in"
     ):
         await view.list_task_proofs("s1", ("5",))
+    with pytest.raises(
+        ReadFailed, match="Couldn't list the folder commands of the session s1's proofs in"
+    ):
+        await view.list_offered_commands("s1")
+    with pytest.raises(
+        ReadFailed, match="Couldn't list the finding proofs of the session s1's findings in"
+    ):
+        await view.list_newest_proofs("s1", {("b3", "F2")})

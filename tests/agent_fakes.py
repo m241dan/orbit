@@ -16,7 +16,7 @@ from collections.abc import (
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, fields, replace
 from datetime import UTC, datetime, timedelta
-from typing import Any, cast, get_args
+from typing import Any, Literal, cast, get_args
 from weakref import WeakKeyDictionary
 
 from orbit.agent.application.appeals import AppealParts, Appeals
@@ -113,11 +113,15 @@ from orbit.agent.domain.page_fetching import FetchedPage
 from orbit.agent.domain.pairs import Contract
 from orbit.agent.domain.proofs import (
     CARRIED_STATES,
+    FindingKey,
+    OfferedCommand,
     Proof,
     ProofFiling,
     ProofRecordState,
     StoredProof,
+    find_finding_key,
     is_filed_proof,
+    list_offered_commands,
 )
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.registries_conf import RegistryPlan
@@ -790,6 +794,11 @@ def _is_active_after(record: SessionRecord, active_after: datetime | None) -> bo
     )
 
 
+ProofRead = Literal["all", "offered", "newest"]
+"""Which of a session's proofs a store read: all of them, the commands they offer, or the newest
+of given findings'."""
+
+
 class FakeStore:
     """Saved sessions, their events and the workspace's records kept in memory, each save, append,
     trim and lock noted in its public list, though no event is trimmed: tests of trimming use the
@@ -856,6 +865,7 @@ class FakeStore:
         self.proof_task_writes = 0
         self.proof_task_read_failure: str | None = None
         self.proofs_read_failure: str | None = None
+        self.proof_reads: list[ProofRead] = []
         self.proof_task_store_failure: str | None = None
         self.reports_kept: dict[int, NewReport] = {}
         self.last_report_id = 0
@@ -1201,12 +1211,38 @@ class FakeStore:
         return None if kept is None else StoredProof(id=proof_id, proof=kept)
 
     async def list_proofs(self, session_id: str) -> list[StoredProof]:
+        self.proof_reads.append("all")
+        return await self._list_session_proofs(session_id)
+
+    async def _list_session_proofs(self, session_id: str) -> list[StoredProof]:
         await self._read(self.proofs_read_failure)
         return [
             StoredProof(id=proof_id, proof=kept)
             for proof_id, kept in sorted(self.finding_proofs.items())
             if kept.session_id == session_id
         ]
+
+    async def list_offered_commands(self, session_id: str) -> list[OfferedCommand]:
+        self.proof_reads.append("offered")
+        carried = [
+            stored
+            for stored in await self._list_session_proofs(session_id)
+            if stored.proof.state in CARRIED_STATES
+        ]
+        return list(list_offered_commands(carried))
+
+    async def list_newest_proofs(
+        self, session_id: str, findings: Collection[FindingKey]
+    ) -> list[StoredProof]:
+        self.proof_reads.append("newest")
+        newest = {
+            find_finding_key(stored.proof): stored
+            for stored in await self._list_session_proofs(session_id)
+        }
+        return sorted(
+            (stored for key, stored in newest.items() if key in findings),
+            key=lambda stored: stored.id,
+        )
 
     async def set_proof_state(self, proof_id: int, state: ProofRecordState) -> bool:
         await take_a_while()
@@ -1763,7 +1799,7 @@ def appeals_for(desk: AgentDesk, tasks: Tasks) -> Appeals:
         FakeStore(),
         desk.carried_proofs,
         desk.carried_proofs,
-        desk.session_proofs,
+        desk.session_commands,
         desk.agents.tree,
         desk.agents.spec_folder,
         ignore_change,
@@ -1832,9 +1868,24 @@ async def list_no_proofs() -> tuple[StoredProof, ...]:
     return ()
 
 
+async def list_no_commands() -> tuple[OfferedCommand, ...]:
+    return ()
+
+
+async def list_no_newest_proofs(findings: Collection[FindingKey]) -> tuple[StoredProof, ...]:
+    return ()
+
+
 def serve_workspace(workspace_id: str = "") -> DeskWorkspace:
     """The workspace ``workspace_id`` for a desk, whose session holds no proofs."""
-    return DeskWorkspace(workspace_id, carry_no_proofs, ignore_awaited, list_no_proofs)
+    return DeskWorkspace(
+        workspace_id,
+        carry_no_proofs,
+        ignore_awaited,
+        list_no_proofs,
+        list_no_commands,
+        list_no_newest_proofs,
+    )
 
 
 DESK_PARTS = ("telemetry", "tool_calls")
