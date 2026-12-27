@@ -42,12 +42,32 @@ def test_a_deleted_test_file_is_flagged_as_deleting_tests() -> None:
     assert weakened == WeakenedTests(deleted=("tests/test_a.py",))
 
 
-def test_a_renamed_test_file_with_no_change_flags_nothing() -> None:
-    renamed = (
-        "diff --git a/tests/test_a.py b/tests/test_b.py\nsimilarity index 100%\n"
-        "rename from tests/test_a.py\nrename to tests/test_b.py\n"
+def rename(old: str, new: str, *lines: str) -> str:
+    hunk = "".join(f"{line}\n" for line in lines)
+    return (
+        f"diff --git a/{old} b/{new}\nsimilarity index 90%\n"
+        f"rename from {old}\nrename to {new}\n"
+        + (f"--- a/{old}\n+++ b/{new}\n@@ -1,2 +1,2 @@\n{hunk}" if lines else "")
     )
-    assert find(renamed) == WeakenedTests()
+
+
+def test_a_renamed_test_file_with_no_change_flags_nothing() -> None:
+    assert find(rename("tests/test_a.py", "tests/test_b.py")) == WeakenedTests()
+
+
+def test_a_test_file_renamed_within_the_test_globs_counts_its_changes_at_the_new_path() -> None:
+    weakened = find(rename("tests/test_a.py", "tests/test_b.py", "-    assert x", " pass"))
+    assert weakened == WeakenedTests(loosened=("tests/test_b.py",))
+
+
+def test_a_file_renamed_into_the_test_globs_counts_its_changes_at_the_new_path() -> None:
+    weakened = find(rename("src/a.py", "tests/test_a.py", "-    assert x", "+@pytest.mark.skip"))
+    assert weakened == WeakenedTests(skipped=("tests/test_a.py",), loosened=("tests/test_a.py",))
+
+
+def test_a_spec_test_moved_out_of_the_spec_folder_is_not_deleting_tests() -> None:
+    weakened = find(rename("tests/spec/test_a.py", "tests/test_a.py"), spec="tests/spec")
+    assert weakened == WeakenedTests()
 
 
 def test_a_removed_test_definition_with_none_added_is_flagged_as_deleting_tests() -> None:

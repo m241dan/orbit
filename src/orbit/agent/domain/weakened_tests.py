@@ -1,6 +1,6 @@
 import re
 from collections.abc import Callable, Collection, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import groupby
 from operator import attrgetter
 from typing import Final
@@ -58,6 +58,7 @@ class WeakenedTests:
 
 @dataclass(frozen=True)
 class _FileDiff:
+    old_path: str
     path: str
     deleted: bool
     removed: tuple[str, ...]
@@ -70,7 +71,9 @@ def find_weakened_tests(
     """The test files ``diff``, the text of ``git show --stat --patch`` over a batch's commits,
     weakened: those ``test_globs`` match, outside ``spec_folder`` when there is one."""
     tests = [
-        file for file in _read_file_diffs(diff) if _is_test(file.path, test_globs, spec_folder)
+        test
+        for file in _read_file_diffs(diff)
+        if (test := _attribute_test_path(file, test_globs, spec_folder)) is not None
     ]
     by_path = _group_by_path(tests)
     return WeakenedTests(
@@ -92,6 +95,16 @@ def word_weakened_tests(weakened: WeakenedTests) -> tuple[str, ...]:
 def _is_test(path: str, test_globs: Collection[str], spec_folder: str | None) -> bool:
     is_spec = spec_folder is not None and is_spec_path(path, spec_folder)
     return not is_spec and any(matches_path(glob, path) for glob in test_globs)
+
+
+def _attribute_test_path(
+    file: _FileDiff, test_globs: Collection[str], spec_folder: str | None
+) -> _FileDiff | None:
+    if _is_test(file.path, test_globs, spec_folder):
+        return file
+    if _is_test(file.old_path, test_globs, spec_folder):
+        return replace(file, path=file.old_path, deleted=True)
+    return None
 
 
 def _group_by_path(files: Iterable[_FileDiff]) -> list[list[_FileDiff]]:
@@ -142,6 +155,7 @@ def _read_file_diff(section: str) -> _FileDiff | None:
     deleted = any(line.startswith(_DELETED_FILE) for line in lines)
     hunks = _list_hunk_lines(lines)
     return _FileDiff(
+        old_path=paths["old"],
         path=paths["old"] if deleted else paths["new"],
         deleted=deleted,
         removed=_list_changed(hunks, "-"),

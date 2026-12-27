@@ -146,11 +146,13 @@ added back in the next isn't flagged: `This batch deleted tests in: <files>.` wh
 deleted or more test definitions were removed than added, `This batch added skips in: <files>.`
 when more lines with a skip or focus marker were added than removed, and `This batch removed
 assertions in: <files>.` when more assertion lines were removed than added, each before the one
-`Check that no test was weakened to pass.` A renamed file isn't a deletion, and only the lines of
-the diff's hunks count, never a commit message or the `--stat` summary. The markers are fixed
-lists of patterns in `orbit.agent.domain.weakened_tests` (`TEST_DEFINITIONS`, `SKIP_MARKERS` and
-`ASSERTIONS`) for pytest and unittest, Vitest, Jest, Mocha and Playwright, and Catch2 and
-GoogleTest. Tests in the spec folder are left out, since Orbit already refuses a coder's changes
+`Check that no test was weakened to pass.` A renamed file isn't a deletion while its new path is
+still a test path, its changes counted there; a test file renamed out of the `test_paths` globs or
+into the spec folder counts as deleting tests in its old path. Only the lines of the diff's hunks
+count, never a commit message or the `--stat` summary. The markers are fixed lists of patterns in
+`orbit.agent.domain.weakened_tests` (`TEST_DEFINITIONS`, `SKIP_MARKERS` and `ASSERTIONS`) for
+pytest and unittest, Vitest, Jest, Mocha and Playwright, and Catch2 and GoogleTest.
+Tests in the spec folder are left out, since Orbit already refuses a coder's changes
 to them, and a project that lists no `test_paths` gets no such flag. It's a flag for the tests
 lens to look at, naming files rather than lines, never a refusal. When git can't show the batch's
 diff, the paragraph names the shared fixtures alone, and `orbit.trigger.test_changes_failed` is
