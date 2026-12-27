@@ -103,7 +103,9 @@ finding whose unlanded proof's test the planner removes on a coder's appeal is r
 raised it gives it a verdict with `verify_finding` (see
 [Lens reviews](lens-reviews.md#verdicts-on-your-own-findings)): `resolved` records it `verified`,
 and `unresolved` records it `reopened`, each with the lens's note as its reason, the reopened one
-coming back as a new undecided finding of the batch's review. These lifecycle outcomes are kept
+coming back as a new undecided finding of the batch's review. A finding whose landed proof fails
+when it runs again before that review is recorded `reopened` the same way, its reason saying so,
+without a lens (see [Finding proofs](proofs.md#after-the-batch-lands)). These lifecycle outcomes are kept
 apart from the finding's proof state, which they leave as it was. Each review keeps its findings until the batches they were filed into, its own and a
 blocking finding's batch of its own (see [Blocking findings](blocking-findings.md)), have been
 reviewed, closed or dropped, and no review still kept gives one of them a verdict, then forgets

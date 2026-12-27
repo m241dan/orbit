@@ -408,11 +408,16 @@ def review_over(group: ReviewGroup, members: Collection[str]) -> bool:
 def raised_roles(
     job: ReviewJob, groups: Iterable[ReviewGroup], tasks: Sequence[TaskState]
 ) -> frozenset[str]:
+    """The lenses that raised a finding filed into ``job``'s batch's tasks, leaving out findings
+    reopened as their proofs failed after their fixes landed."""
     if job.batch is None:
         return frozenset()
     batch = _batch_tasks(job, tasks)
     return frozenset(
-        finding.role for group in groups for finding in group.findings if finding.task in batch
+        finding.role
+        for group in groups
+        for finding in group.findings
+        if finding.task in batch and finding.outcome != "reopened"
     )
 
 

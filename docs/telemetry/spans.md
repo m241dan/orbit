@@ -135,7 +135,11 @@ span: it goes to log records tied to spans by trace and span id (see
 - A proof run before a fix task's coder starts that can't start, as with no habitat or a container
   that won't start, adds an `orbit.proofs.unrun` event to the task's span, its `proof` the proof's
   step name and its `error` the runtime's message; the coder then runs (see
-  [Finding proofs](../reviews/proofs.md#already-fixed)).
+  [Finding proofs](../reviews/proofs.md#already-fixed)). A landed proof run again before its
+  batch's review that can't run, for want of a habitat, a container that won't start or git
+  failing to make its checkout, adds the same event to the span current as the review is queued,
+  the task whose landing made it due; its lens then reviews as if it passed (see
+  [Finding proofs](../reviews/proofs.md#after-the-batch-lands)).
 - A fix's new tests that can't start before it, as with no habitat or a project's setup that
   fails in their fresh checkout, add an `orbit.fails_before.unrun` event to the span current, its
   `error` the notice saying why; verification then goes on (see

@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Finding proofs
-description: What a stored proof of a review finding holds, how the store keeps proofs per workspace, how a proof follows its finding into the fix task and its fallbacks, how a fix whose proofs already pass closes with no coder, how the spec folder proofs go in is named, its orbit.toml marker and folder commands, the Spec lint and Spec tests steps that run them, hidden variants and their sealed runs, the check that a fix's new tests fail before it, Orbit's copy of it mounted read-only, and how a fix's proofs land with it in the folder.
+description: What a stored proof of a review finding holds, how the store keeps proofs per workspace, how a proof follows its finding into the fix task and its fallbacks, how a fix whose proofs already pass closes with no coder, how the spec folder proofs go in is named, its orbit.toml marker and folder commands, the Spec lint and Spec tests steps that run them, hidden variants and their sealed runs, the check that a fix's new tests fail before it, Orbit's copy of it mounted read-only, how a fix's proofs land with it in the folder, and how they run again before its batch's review.
 covers:
   - src/orbit/agent/domain/proofs.py
   - src/orbit/agent/application/proof_runs.py
@@ -35,8 +35,10 @@ verification runs the marker's folder commands as `Spec lint` and `Spec tests`, 
 [Spec lint and Spec tests](#spec-lint-and-spec-tests)), and the landing refuses
 such a change again before it reaches the base (below, [At the landing](#at-the-landing)), and
 Orbit writes the proofs into the folder so they're committed with the fix (below,
-[Landing with the fix](#landing-with-the-fix)); the rest of fixing follows in later steps of the
-plan [Proven findings](../plans/00106-feature-proven-findings.md).
+[Landing with the fix](#landing-with-the-fix)), and runs them again before the batch's review,
+reopening a finding whose proof fails (below, [After the batch lands](#after-the-batch-lands)); the
+rest of fixing follows in later steps of the plan
+[Proven findings](../plans/00106-feature-proven-findings.md).
 
 ## What a proof holds
 
@@ -536,3 +538,29 @@ A habitat builder's proposal may change only its Dockerfile, `.dockerignore` and
 keys, so it touches the folder only with a Dockerfile inside it: `HabitatProposals` refuses that
 with the same rule, carrying no proofs, before anything is built (see
 [The habitat builder](../habitats/builder.md#how-a-proposal-is-taken)).
+
+## After the batch lands
+
+When a batch's review is due, before its tasks are queued, each `landed` proof of the findings
+the batch fixed, those its lenses are briefed on (see
+[Lens reviews](lens-reviews.md#verdicts-on-your-own-findings)), runs once more, at the batch's
+last commit, in a fresh checkout named `landed-<review>-<finding>` whose spec folder holds it as it
+stands there, after the project's setup, holding one check slot, as a step named
+`Proof <finding> of <review>` (`ProofRuns.run_landed`); the checkout is dropped however the run
+ends. A batch whose fixed findings have no landed proof runs nothing and queues its review as it
+always did. Domain's `judge_landed_run` (in `orbit.agent.domain.finding_verdicts`) reads the run:
+
+- A proof that passes is shown to its lens as `Run at <commit> after the batch landed: passed.`
+- A proof that fails, or is killed, reopens its finding as an `unresolved` verdict does
+  (`mark_reopened`, `list_reopenings`): the finding is recorded `reopened`, its reason
+  `Its proof fails at <commit> after the fix landed: <end of the output>.`, and a new undecided
+  finding, `Reopened: <title>`, its body that note then the original body, joins the batch
+  review's group once its first task is booked, reported in that task, for the batch's merge pass
+  to decide. It's left out of its lens's briefing, and a reopened finding raises nothing for its
+  lens, so a lens the batch review queues only through `raised-finding` (see
+  [Guards](../triggers/guards.md)) for findings all reopened this way isn't queued; the Bugs and
+  Tests lenses, which review every batch, still are.
+- A proof that can't run, for want of a habitat, a container that won't start (a failed step that
+  never started) or git failing to make its checkout, reopens nothing: its lens reviews as if it
+  passed, shown `Run at <commit> after the batch landed: not run: <reason>`, and an
+  `orbit.proofs.unrun` event goes on the span current (see [Spans](../telemetry/spans.md)).

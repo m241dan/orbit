@@ -20,7 +20,8 @@ if they reported at least one (`when = { findings = "some", review = ["commit", 
 }`): a review whose lenses all came back clean queues no merge pass and files nothing. A finding
 a batch review's lens reopened with an `unresolved` verdict, `Reopened: <title>`, counts as one
 the review reported, so its merge pass is queued even when the lenses reported nothing new (see
-[Lens reviews](lens-reviews.md#verdicts-on-your-own-findings)).
+[Lens reviews](lens-reviews.md#verdicts-on-your-own-findings)), as does one reopened because its
+proof failed again before the review (see [Finding proofs](proofs.md#after-the-batch-lands)).
 
 ## Proof lines
 

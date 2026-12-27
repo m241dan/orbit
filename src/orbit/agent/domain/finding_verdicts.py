@@ -1,5 +1,6 @@
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
+from functools import reduce
 from typing import Any, Literal, assert_never
 
 from orbit.agent.domain.appeals import Appeal
@@ -15,11 +16,13 @@ from orbit.agent.domain.reviews import (
     ReviewGroup,
 )
 from orbit.agent.domain.tool_arguments import read_text, read_words
-from orbit.wording import CUT_MARK, keep_head, noun, shorten_commit
+from orbit.agent.domain.verification import StepFailed, StepOutcome, StepPassed
+from orbit.wording import CUT_MARK, TAIL_CUT_MARK, keep_head, keep_tail, noun, shorten_commit
 
 FindingVerdict = Literal["resolved", "unresolved"]
 
 MAX_NOTE_CHARACTERS = 2000
+MAX_FAILED_OUTPUT_CHARACTERS = 1500
 
 OWN_FINDINGS_HEADING = "Your findings this batch fixes; give each a verdict with verify_finding:"
 REOPENED_TITLE = "Reopened: "
@@ -29,6 +32,7 @@ NOT_JUDGING = "Only a batch review's lens gives verdicts, on its own findings th
 NO_PROOF = "Proof: none; proving didn't run for it."
 PENDING_PROOF = "Proof: pending."
 PASSED_AT_LANDING = "Last run: passed as its fix landed."
+NO_HABITAT_TO_RUN = "Orbit has no habitat to run it in."
 
 _VERDICTS: Mapping[str, FindingVerdict] = {"resolved": "resolved", "unresolved": "unresolved"}
 _OUTCOMES: Mapping[FindingVerdict, FindingOutcome] = {
@@ -41,6 +45,41 @@ _UNSHOWN_PROOFS: Mapping[ProofState | None, str] = {
     "pending": PENDING_PROOF,
     None: NO_PROOF,
 }
+
+
+@dataclass(frozen=True)
+class ProofPassedAt:
+    proof: Proof
+    commit: str
+
+
+@dataclass(frozen=True)
+class ProofFailedAt:
+    proof: Proof
+    commit: str
+    output: str
+
+
+@dataclass(frozen=True)
+class ProofNotRunAt:
+    """``proof`` couldn't run at ``commit``, for ``reason``: no habitat, a container that wouldn't
+    start, or git failing."""
+
+    proof: Proof
+    commit: str
+    reason: str
+
+
+type ProofRecheck = ProofPassedAt | ProofFailedAt | ProofNotRunAt
+"""How a landed proof came out run again at a batch's last commit, before its review."""
+
+
+@dataclass(frozen=True)
+class Reopening:
+    """``finding``, reopened for ``note``, to join the batch review's group as a new finding."""
+
+    finding: Finding
+    note: str
 
 
 @dataclass(frozen=True)
@@ -65,9 +104,13 @@ def list_own(group: ReviewGroup, task_id: str) -> tuple[OwnFinding, ...]:
 
 
 def find_judged(groups: Mapping[str, ReviewGroup], own: OwnFinding) -> Finding | None:
-    group = groups.get(own.batch)
+    return _find_finding(groups, own.batch, own.finding)
+
+
+def _find_finding(groups: Mapping[str, ReviewGroup], batch: str, finding_id: str) -> Finding | None:
+    group = groups.get(batch)
     findings = () if group is None else group.findings
-    return next((finding for finding in findings if finding.id == own.finding), None)
+    return next((finding for finding in findings if finding.id == finding_id), None)
 
 
 def is_judged(groups: Mapping[str, ReviewGroup], own: OwnFinding) -> bool:
@@ -121,17 +164,17 @@ def give_verdict(
     assert own is not None
     judged = find_judged(groups, own)
     assert judged is not None
-    marked = _mark_in(groups, own, verdict)
+    marked = _mark_in(groups, own.batch, verdict)
     if verdict.verdict == "resolved":
         return marked
     return {**marked, batch: _add_reopened(marked[batch], judged, verdict.note, task_id)}
 
 
 def _mark_in(
-    groups: Mapping[str, ReviewGroup], own: OwnFinding, verdict: Verdict
+    groups: Mapping[str, ReviewGroup], batch: str, verdict: Verdict
 ) -> dict[str, ReviewGroup]:
     return {
-        key: _mark_judged(group, own.finding, verdict) if key == own.batch else group
+        key: _mark_judged(group, verdict.finding, verdict) if key == batch else group
         for key, group in groups.items()
     }
 
@@ -173,16 +216,100 @@ def _add_reopened(group: ReviewGroup, judged: Finding, note: str, task_id: str) 
     return replace(group, findings=(*group.findings, reopened))
 
 
+def list_landed_proofs(
+    fixed: Mapping[str, Sequence[FixedFinding]], proofs: Sequence[StoredProof]
+) -> tuple[Proof, ...]:
+    """The proof among ``proofs`` of each of the ``fixed`` findings, by lens, that landed with its
+    fix."""
+    held = (_find_proof(item, proofs) for items in fixed.values() for item in items)
+    return tuple(proof for proof in held if proof is not None and proof.state == "landed")
+
+
+def judge_landed_run(proof: Proof, commit: str, outcome: StepOutcome) -> ProofRecheck:
+    match outcome:
+        case StepPassed():
+            return ProofPassedAt(proof, commit)
+        case StepFailed(exit_status=None, output=output):
+            return ProofNotRunAt(proof, commit, output)
+        case _:
+            return ProofFailedAt(proof, commit, outcome.output)
+
+
+def word_checkout_failed(error: str) -> str:
+    return f"Git failed making its checkout: {error}"
+
+
+def word_failed_proof(failed: ProofFailedAt) -> str:
+    output = keep_tail(failed.output.strip(), MAX_FAILED_OUTPUT_CHARACTERS, TAIL_CUT_MARK)
+    return f"Its proof fails at {shorten_commit(failed.commit)} after the fix landed: {output}."
+
+
+def list_reopenings(
+    groups: Mapping[str, ReviewGroup], rechecks: Sequence[ProofRecheck]
+) -> tuple[Reopening, ...]:
+    """The findings of ``groups`` whose proofs failed among ``rechecks``, each with its note."""
+    failed = [recheck for recheck in rechecks if isinstance(recheck, ProofFailedAt)]
+    found = (
+        (_find_finding(groups, each.proof.batch, each.proof.finding), word_failed_proof(each))
+        for each in failed
+    )
+    return tuple(Reopening(finding, note) for finding, note in found if finding is not None)
+
+
+def mark_reopened(
+    groups: Mapping[str, ReviewGroup], rechecks: Sequence[ProofRecheck]
+) -> dict[str, ReviewGroup]:
+    """``groups`` with each finding whose proof failed among ``rechecks`` marked ``reopened``, its
+    note saying so, as an unresolved verdict marks it."""
+    failed = [recheck for recheck in rechecks if isinstance(recheck, ProofFailedAt)]
+    return reduce(_mark_failed, failed, dict(groups))
+
+
+def _mark_failed(groups: dict[str, ReviewGroup], failed: ProofFailedAt) -> dict[str, ReviewGroup]:
+    proof = failed.proof
+    verdict = Verdict(proof.finding, "unresolved", word_failed_proof(failed))
+    return _mark_in(groups, proof.batch, verdict)
+
+
+def add_reopenings(
+    group: ReviewGroup, reopenings: Sequence[Reopening], task_id: str
+) -> ReviewGroup:
+    """``group`` with each of ``reopenings`` added as a new undecided finding, reported in task
+    ``task_id``, for its merge pass."""
+    return reduce(
+        lambda added, each: _add_reopened(added, each.finding, each.note, task_id),
+        reopenings,
+        group,
+    )
+
+
 def word_own_findings(
-    fixed: Sequence[FixedFinding], proofs: Sequence[StoredProof], appeals: Sequence[Appeal]
+    fixed: Sequence[FixedFinding],
+    proofs: Sequence[StoredProof],
+    appeals: Sequence[Appeal],
+    rechecks: Sequence[ProofRecheck],
 ) -> str:
     """The briefing of a lens on ``fixed``, its findings a batch fixes, with each one's stored
-    proof among ``proofs``, never a hidden variant, and the ``appeals`` of that proof; empty
-    when there are none."""
+    proof among ``proofs``, never a hidden variant, the ``appeals`` of that proof and how it came
+    out among ``rechecks``; empty when there are none."""
     if not fixed:
         return ""
-    words = (_word_own(item, _find_proof(item, proofs), appeals) for item in fixed)
+    words = (
+        _word_own(item, _find_proof(item, proofs), appeals, _find_recheck(item, rechecks))
+        for item in fixed
+    )
     return "\n\n".join([OWN_FINDINGS_HEADING, *words])
+
+
+def _find_recheck(item: FixedFinding, rechecks: Sequence[ProofRecheck]) -> ProofRecheck | None:
+    return next(
+        (
+            recheck
+            for recheck in rechecks
+            if (recheck.proof.batch, recheck.proof.finding) == (item.batch, item.finding.id)
+        ),
+        None,
+    )
 
 
 def _find_proof(item: FixedFinding, proofs: Sequence[StoredProof]) -> Proof | None:
@@ -194,13 +321,19 @@ def _find_proof(item: FixedFinding, proofs: Sequence[StoredProof]) -> Proof | No
     return held[-1] if held else None
 
 
-def _word_own(item: FixedFinding, proof: Proof | None, appeals: Sequence[Appeal]) -> str:
+def _word_own(
+    item: FixedFinding,
+    proof: Proof | None,
+    appeals: Sequence[Appeal],
+    recheck: ProofRecheck | None,
+) -> str:
     finding = item.finding
     lines = (
         _word_heading(finding),
         finding.body,
         *_word_proof_state(finding),
         *(() if proof is None else _word_stored_proof(proof, appeals)),
+        *(() if recheck is None else (_word_recheck(recheck),)),
     )
     return "\n".join(line for line in lines if line)
 
@@ -236,6 +369,19 @@ def _word_last_run(proof: Proof) -> tuple[str, ...]:
         f"Last run: failed at {shorten_commit(proof.commit)}, as Orbit confirmed it:",
         proof.output,
     )
+
+
+def _word_recheck(recheck: ProofRecheck) -> str:
+    ran = f"Run at {shorten_commit(recheck.commit)} after the batch landed:"
+    match recheck:
+        case ProofPassedAt():
+            return f"{ran} passed."
+        case ProofNotRunAt(reason=reason):
+            return f"{ran} not run: {reason}"
+        case ProofFailedAt():
+            return f"{ran} failed."
+        case _:
+            assert_never(recheck)
 
 
 def _word_appeal(appeal: Appeal) -> str:

@@ -40,11 +40,21 @@ from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.catalog import BUILT_IN_LABELS
 from orbit.agent.domain.endings import REVIEW_STOPPED_BY_YOU
 from orbit.agent.domain.finding_verdicts import (
+    NO_HABITAT_TO_RUN,
     NOT_JUDGING,
+    ProofNotRunAt,
+    ProofRecheck,
+    Reopening,
     Verdict,
+    add_reopenings,
     give_verdict,
+    judge_landed_run,
+    list_landed_proofs,
+    list_reopenings,
+    mark_reopened,
     refuse_unjudged,
     refuse_verdict,
+    word_checkout_failed,
     word_own_findings,
     word_verdict_recorded,
 )
@@ -83,7 +93,14 @@ from orbit.agent.domain.merge_pass import (
     refuse_severity,
     refuse_undecided,
 )
-from orbit.agent.domain.proofs import ALREADY_FIXED, ProofKind, StoredProof, find_spec_folder
+from orbit.agent.domain.proofs import (
+    ALREADY_FIXED,
+    Proof,
+    ProofKind,
+    StoredProof,
+    find_spec_folder,
+    name_proof_step,
+)
 from orbit.agent.domain.proving import (
     NOT_PROVING,
     NOT_THE_PROVER,
@@ -211,11 +228,13 @@ class _PendingBooking:
         cause: Span,
         batch: str | None = None,
         own: Mapping[str, tuple[FixedFinding, ...]] | None = None,
+        reopenings: tuple[Reopening, ...] = (),
     ) -> None:
         self.job = job
         self.cause = cause
         self.batch = batch
         self.own = own or {}
+        self.reopenings = reopenings
 
 
 @dataclass(frozen=True)
@@ -940,6 +959,8 @@ class ReviewLane:
     async def _queue_job(self, job: ReviewJob | None) -> tuple[str, ...]:
         review = None if job is None else await self._review_round(job)
         queued = () if review is None else await self._triggers.reviewed(review, "published")
+        if review is not None:
+            await self._show_findings(self._group_by_batch.values())
         self._prune()
         await self._check_fixes()
         return queued
@@ -952,6 +973,7 @@ class ReviewLane:
     async def _queue_quietly(self, job: ReviewJob | None) -> None:
         if job is not None:
             await self._triggers.reviewed(await self._review_round(job), "quiet")
+            await self._show_findings(self._group_by_batch.values(), "quiet")
         self._prune()
         await self._check_fixes()
 
@@ -984,16 +1006,50 @@ class ReviewLane:
 
     async def _review_round(self, job: ReviewJob) -> ReviewRound:
         """The round of ``job``, its lenses that raised findings its batch fixed booked to give
-        each a verdict and briefed on them."""
+        each a verdict and briefed on them. The landed proofs of those findings run first, at the
+        batch's last commit: a finding whose proof fails is reopened for the batch's merge pass,
+        left out of its lens's briefing, and raises nothing for it."""
         roles = self._desk.agents.roles
         verifiers = {name for name, role in roles.items() if VERIFY_FINDING in role.granted_tools}
         fixed = list_fixed_findings(job, self._group_by_batch, self._board.tasks, verifiers)
         proofs = await self._read_proofs() if fixed else ()
+        rechecks = await self._recheck_proofs(job, list_landed_proofs(fixed, proofs))
+        reopenings = list_reopenings(self._group_by_batch, rechecks)
+        self._group_by_batch = mark_reopened(self._group_by_batch, rechecks)
+        kept = list_fixed_findings(job, self._group_by_batch, self._board.tasks, verifiers)
         appeals = self.appeals()
-        own = {role: word_own_findings(items, proofs, appeals) for role, items in fixed.items()}
+        own = {
+            role: word_own_findings(items, proofs, appeals, rechecks)
+            for role, items in kept.items()
+        }
         raised = raised_roles(job, self._group_by_batch.values(), self._board.tasks)
-        booking = _PendingBooking(job, current_span(), own=fixed)
+        booking = _PendingBooking(job, current_span(), own=kept, reopenings=reopenings)
         return ReviewRound(job, partial(self._book, booking), raised, own)
+
+    async def _recheck_proofs(
+        self, job: ReviewJob, proofs: Sequence[Proof]
+    ) -> tuple[ProofRecheck, ...]:
+        commit = job.commits[-1]
+        return tuple([await self._recheck(commit, proof) for proof in proofs])
+
+    async def _recheck(self, commit: str, proof: Proof) -> ProofRecheck:
+        recheck = await self._run_landed(commit, proof)
+        if isinstance(recheck, ProofNotRunAt):
+            unrun = {"proof": name_proof_step(proof), "error": recheck.reason}
+            current_span().event(SpanEventName.PROOF_UNRUN, unrun)
+        return recheck
+
+    async def _run_landed(self, commit: str, proof: Proof) -> ProofRecheck:
+        runs = self._hooks.proofs
+        if runs is None:
+            return ProofNotRunAt(proof, commit, NO_HABITAT_TO_RUN)
+        try:
+            ran = await runs.run_landed(commit, proof)
+        except TreeFailed as error:
+            return ProofNotRunAt(proof, commit, word_checkout_failed(str(error)))
+        if isinstance(ran, ProofRefused):
+            return ProofNotRunAt(proof, commit, ran.reason)
+        return judge_landed_run(proof, commit, ran.outcomes[0])
 
     async def _read_proofs(self) -> Sequence[StoredProof]:
         try:
@@ -1011,7 +1067,14 @@ class ReviewLane:
         group = self._group_by_batch.get(batch) or self._new_group(batch, booking.job, task_id)
         if group is not None:
             booked = with_lens(group, task_id) if lens else with_task(group, task_id)
-            self._group_by_batch[batch] = add_own(booked, task_id, self._find_own(booking, task_id))
+            owned = add_own(booked, task_id, self._find_own(booking, task_id))
+            self._group_by_batch[batch] = self._add_reopenings(booking, owned, task_id)
+
+    def _add_reopenings(
+        self, booking: _PendingBooking, group: ReviewGroup, task_id: str
+    ) -> ReviewGroup:
+        reopenings, booking.reopenings = booking.reopenings, ()
+        return add_reopenings(group, reopenings, task_id)
 
     def _find_own(self, booking: _PendingBooking, task_id: str) -> tuple[FixedFinding, ...]:
         role = self._board.get(task_id).task.role

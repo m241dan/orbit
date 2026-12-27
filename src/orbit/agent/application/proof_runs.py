@@ -22,7 +22,9 @@ from orbit.agent.domain.checks import setup_step
 from orbit.agent.domain.containers import MountMode
 from orbit.agent.domain.proofs import (
     HiddenVariant,
+    Proof,
     find_marker_path,
+    name_proof_step,
     word_proofs_unread,
 )
 from orbit.agent.domain.proving import (
@@ -59,6 +61,7 @@ from orbit.agent.domain.verification import StepOutcome, VerificationStep
 PROOF_PREFIX = "proof-"
 HIDDEN_PREFIX = "hidden-"
 REPAIR_PREFIX = "repair-"
+LANDED_PREFIX = "landed-"
 REPAIR_RUN = "Repair run on the coder's work"
 
 Hold = Callable[[], AbstractAsyncContextManager[None]]
@@ -119,6 +122,10 @@ def name_hidden_checkout(task_id: str) -> str:
 
 def name_repair_checkout(task_id: str) -> str:
     return f"{REPAIR_PREFIX}{task_id}"
+
+
+def name_landed_checkout(proof: Proof) -> str:
+    return f"{LANDED_PREFIX}{proof.batch}-{proof.finding}"
 
 
 class ProofRuns:
@@ -276,7 +283,18 @@ class ProofRuns:
     ) -> CheckoutRuns | ProofRefused:
         """Run a test's ``command`` once in a fresh checkout ``name`` at ``commit`` holding
         ``files``, after the project's setup."""
-        step = VerificationStep(REPAIR_RUN, command)
+        return await self._run_one(name, commit, files, VerificationStep(REPAIR_RUN, command))
+
+    async def run_landed(self, commit: str, proof: Proof) -> CheckoutRuns | ProofRefused:
+        """Run landed ``proof``'s command once in a fresh checkout at ``commit``, whose spec folder
+        holds it as it stands there, after the project's setup. Raises :class:`TreeFailed` when
+        git fails making the checkout."""
+        step = VerificationStep(name_proof_step(proof), proof.command)
+        return await self._run_one(name_landed_checkout(proof), commit, {}, step)
+
+    async def _run_one(
+        self, name: str, commit: str, files: Mapping[str, str], step: VerificationStep
+    ) -> CheckoutRuns | ProofRefused:
         ran = await self._run_chosen(name, commit, files, (step,), _Holding(self._site.seat.hold))
         return _refuse_unstarted(ran)
 

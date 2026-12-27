@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Lens reviews
-description: How every landed commit is reviewed through six lenses, one agent each, side by side in the review lane, what each lens reviewer reads, and the verdicts a batch review's lenses give on their own findings.
+description: How every landed commit is reviewed through six lenses, one agent each, side by side in the review lane, what each lens reviewer reads, and the verdicts a batch review's lenses give on their own findings once their proofs have run again.
 covers:
   - src/orbit/agent/application/review_lane.py
   - src/orbit/agent/domain/reviews.py
@@ -81,7 +81,12 @@ each a verdict with verify_finding:`, then for each its id, severity, kind, titl
 full, its proof state and note, and, when the session's store holds its proof, the proof's command
 and files, never a hidden variant, how it last ran (`passed as its fix landed`, or the commit it
 failed at as Orbit confirmed it, with its output), and each appeal of the proof's test with its
-answer (`word_own_findings`, in `orbit.agent.domain.finding_verdicts`). Proofs that can't be read
+answer (`word_own_findings`, in `orbit.agent.domain.finding_verdicts`). Before the review's
+tasks are queued, each landed proof of those findings runs again at the batch's last commit, and
+the briefing shows how it came out there, `passed` or `not run` with the reason; a finding whose
+proof fails is reopened for the batch's merge pass and left out, and a lens guarded by
+`raised-finding` whose findings were all reopened this way isn't queued (see
+[Finding proofs](proofs.md#after-the-batch-lands)). Proofs that can't be read
 leave the briefing without them, recorded on the span as `orbit.proofs.unread`. Every other
 review, and every other lens, gets an empty `{own_findings}`, as does a lens role not granted
 `verify_finding`, which is never given findings to judge. The lens task is booked with the

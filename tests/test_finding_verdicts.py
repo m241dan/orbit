@@ -10,12 +10,23 @@ from orbit.agent.domain.finding_verdicts import (
     NO_VERDICT,
     NOT_JUDGING,
     OWN_FINDINGS_HEADING,
+    ProofFailedAt,
+    ProofNotRunAt,
+    ProofPassedAt,
+    ProofRecheck,
+    Reopening,
     Verdict,
+    add_reopenings,
     give_verdict,
+    judge_landed_run,
+    list_landed_proofs,
+    list_reopenings,
     list_unjudged,
+    mark_reopened,
     read_verdict,
     refuse_unjudged,
     refuse_verdict,
+    word_failed_proof,
     word_own_findings,
     word_verdict_recorded,
 )
@@ -34,6 +45,7 @@ from orbit.agent.domain.reviews import (
     kept_groups,
     list_fixed_findings,
 )
+from orbit.agent.domain.verification import StepFailed, StepKilled, StepOutcome, StepPassed
 from orbit.protocol import TaskSpec, TaskState
 
 TEST_FILE = "spec/bug-regression/test_parse.py"
@@ -86,7 +98,7 @@ FIXED = FixedFinding("batch-1", CRASH)
 
 
 def test_own_findings_list_each_in_full_with_its_proof_result_and_answered_appeal() -> None:
-    briefing = word_own_findings((FIXED,), (StoredProof(1, PROOF),), (APPEAL,))
+    briefing = word_own_findings((FIXED,), (StoredProof(1, PROOF),), (APPEAL,), ())
     assert briefing == "\n".join(
         [
             OWN_FINDINGS_HEADING,
@@ -107,14 +119,14 @@ def test_own_findings_list_each_in_full_with_its_proof_result_and_answered_appea
 
 
 def test_own_findings_never_show_a_proofs_hidden_variant() -> None:
-    briefing = word_own_findings((FIXED,), (StoredProof(1, PROOF),), ())
+    briefing = word_own_findings((FIXED,), (StoredProof(1, PROOF),), (), ())
     assert "hidden" not in briefing
     assert "parse(' ')" not in briefing
 
 
 def test_a_landed_proof_last_ran_passing_as_its_fix_landed() -> None:
     landed = StoredProof(1, replace(PROOF, state="landed"))
-    briefing = word_own_findings((FIXED,), (landed,), ())
+    briefing = word_own_findings((FIXED,), (landed,), (), ())
     assert "Last run: passed as its fix landed." in briefing
     assert "IndexError: list" not in briefing
 
@@ -122,7 +134,7 @@ def test_a_landed_proof_last_ran_passing_as_its_fix_landed() -> None:
 def test_own_findings_take_the_latest_proof_of_that_finding_in_that_review() -> None:
     other_review = StoredProof(1, replace(PROOF, batch="batch-7", command=("other",)))
     older = StoredProof(2, replace(PROOF, command=("older",)))
-    briefing = word_own_findings((FIXED,), (other_review, older, StoredProof(3, PROOF)), ())
+    briefing = word_own_findings((FIXED,), (other_review, older, StoredProof(3, PROOF)), (), ())
     assert f"Command: uv run pytest {TEST_FILE}" in briefing
     assert "older" not in briefing
     assert "other" not in briefing
@@ -139,13 +151,13 @@ def test_own_findings_take_the_latest_proof_of_that_finding_in_that_review() -> 
     ],
 )
 def test_an_unanswered_appeal_says_so(appeal: Appeal, answer: str) -> None:
-    briefing = word_own_findings((FIXED,), (StoredProof(1, PROOF),), (appeal,))
+    briefing = word_own_findings((FIXED,), (StoredProof(1, PROOF),), (appeal,), ())
     assert briefing.endswith(answer)
 
 
 def test_an_appeal_of_another_test_is_left_out() -> None:
     other = replace(APPEAL, test="spec/bug-regression/test_other.py")
-    briefing = word_own_findings((FIXED,), (StoredProof(1, PROOF),), (other,))
+    briefing = word_own_findings((FIXED,), (StoredProof(1, PROOF),), (other,), ())
     assert "Appeal" not in briefing
 
 
@@ -164,13 +176,13 @@ def test_an_appeal_of_another_test_is_left_out() -> None:
 def test_an_unproven_finding_is_listed_with_its_proof_state_and_no_proof(
     finding: Finding, lines: list[str]
 ) -> None:
-    briefing = word_own_findings((FixedFinding("batch-1", finding),), (), ())
+    briefing = word_own_findings((FixedFinding("batch-1", finding),), (), (), ())
     assert all(line in briefing for line in lines)
     assert "Command:" not in briefing
 
 
 def test_no_own_findings_brief_nothing() -> None:
-    assert word_own_findings((), (StoredProof(1, PROOF),), (APPEAL,)) == ""
+    assert word_own_findings((), (StoredProof(1, PROOF),), (APPEAL,), ()) == ""
 
 
 @pytest.mark.parametrize(
@@ -352,3 +364,96 @@ def test_a_review_whose_findings_a_kept_review_judges_is_kept_with_it() -> None:
 
 def test_a_judged_review_goes_once_the_review_judging_it_does() -> None:
     assert kept_groups(GROUPS, (), find_no_task) == {}
+
+
+LANDED = replace(PROOF, state="landed")
+
+
+def test_the_landed_proofs_of_the_fixed_findings_are_listed_and_no_others() -> None:
+    other = FixedFinding("batch-1", replace(CRASH, id="F3"))
+    unlanded = StoredProof(2, replace(PROOF, finding="F3"))
+    retired = FixedFinding("batch-1", replace(CRASH, id="F4"))
+    proofs = (
+        StoredProof(1, LANDED),
+        unlanded,
+        StoredProof(3, replace(LANDED, finding="F4", state="retired")),
+    )
+    fixed = {"bugs-reviewer": (FIXED, other, retired)}
+    assert list_landed_proofs(fixed, proofs) == (LANDED,)
+
+
+@pytest.mark.parametrize(
+    ("outcome", "expected"),
+    [
+        (StepPassed("1 passed"), ProofPassedAt(LANDED, "c9")),
+        (StepFailed("E   assert 2 == 3", 1), ProofFailedAt(LANDED, "c9", "E   assert 2 == 3")),
+        (StepKilled("Killed"), ProofFailedAt(LANDED, "c9", "Killed")),
+        (StepFailed("podman: no such image"), ProofNotRunAt(LANDED, "c9", "podman: no such image")),
+    ],
+)
+def test_a_landed_proofs_run_is_judged_by_how_it_came_out(
+    outcome: StepOutcome, expected: ProofRecheck
+) -> None:
+    assert judge_landed_run(LANDED, "c9", outcome) == expected
+
+
+def test_a_failed_proofs_note_names_the_commit_and_the_end_of_its_output() -> None:
+    failed = ProofFailedAt(LANDED, "9f8e7d6c5b", "\n" + "x" * 2000 + "\nE   assert 2 == 3\n")
+    note = word_failed_proof(failed)
+    assert note.startswith("Its proof fails at 9f8e7d6 after the fix landed: … ")
+    assert note.endswith("x\nE   assert 2 == 3.")
+    assert len(note) < 1600
+
+
+FAILED_AT = ProofFailedAt(LANDED, "9f8e7d6c5b", "E   assert 2 == 3")
+FAILED_NOTE = "Its proof fails at 9f8e7d6 after the fix landed: E   assert 2 == 3."
+
+
+def test_a_finding_whose_proof_fails_again_is_marked_reopened_with_its_note() -> None:
+    marked = mark_reopened(GROUPS, (FAILED_AT, ProofPassedAt(replace(LANDED, finding="F1"), "c")))
+    assert [(f.id, f.outcome, f.reason) for f in marked["batch-1"].findings] == [
+        ("F1", "dismissed", None),
+        ("F2", "reopened", FAILED_NOTE),
+    ]
+    assert marked["batch-2"] == JUDGING
+
+
+def test_only_failed_proofs_of_findings_still_held_are_reopenings() -> None:
+    gone = ProofFailedAt(replace(LANDED, batch="batch-9"), "c", "failed")
+    unrun = ProofNotRunAt(replace(LANDED, finding="F1"), "c", "no habitat")
+    assert list_reopenings(GROUPS, (FAILED_AT, gone, unrun)) == (Reopening(CRASH, FAILED_NOTE),)
+
+
+def test_reopenings_join_a_group_as_undecided_findings_reported_in_the_task() -> None:
+    added = add_reopenings(JUDGING, (Reopening(CRASH, FAILED_NOTE),), "7")
+    assert added.findings[1] == Finding(
+        id="F2",
+        role="bugs-reviewer",
+        title="Reopened: parse() crashes on empty input",
+        body=f"{FAILED_NOTE}\n\nparse('') raises IndexError in src/parse.py.",
+        severity="blocking",
+        reported_in="7",
+        kind="unhandled_failure",
+        proof="proven",
+        proof_note="A test feeding parse('') fails on main.",
+        proof_kind="test",
+    )
+
+
+@pytest.mark.parametrize(
+    ("recheck", "line"),
+    [
+        (ProofPassedAt(LANDED, "9f8e7d6c5b"), "Run at 9f8e7d6 after the batch landed: passed."),
+        (
+            ProofNotRunAt(LANDED, "9f8e7d6c5b", "No habitat is ready."),
+            "Run at 9f8e7d6 after the batch landed: not run: No habitat is ready.",
+        ),
+        (FAILED_AT, "Run at 9f8e7d6 after the batch landed: failed."),
+    ],
+)
+def test_own_findings_show_how_a_landed_proof_came_out_after_the_batch(
+    recheck: ProofRecheck, line: str
+) -> None:
+    other = ProofPassedAt(replace(LANDED, finding="F3"), "c")
+    briefing = word_own_findings((FIXED,), (StoredProof(1, LANDED),), (), (other, recheck))
+    assert briefing.endswith(f"Last run: passed as its fix landed.\n{line}")

@@ -1,4 +1,5 @@
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 
 import pytest
 
@@ -1280,6 +1281,12 @@ def test_a_dismissed_finding_raises_nothing_in_any_batch() -> None:
         "bugs-reviewer",
         "tests-reviewer",
     }
+
+
+def test_a_finding_reopened_as_its_proof_failed_after_landing_raises_nothing() -> None:
+    reopened = replace(RAISED.findings[1], outcome="reopened")
+    group = replace(RAISED, findings=(RAISED.findings[0], reopened, *RAISED.findings[2:]))
+    assert raised_roles(batch_job(("5",)), [group], []) == {"fit-reviewer"}
 
 
 def test_a_commit_review_has_no_roles_raising_its_findings() -> None:

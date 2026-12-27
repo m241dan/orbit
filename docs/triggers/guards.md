@@ -24,7 +24,8 @@ A trigger's `guards` name the rules that may hold it back:
   `review = "commit"`, so `when = { review = "batch" }` takes batch reviews only.
 - `raised-finding`: on a batch's review, holds the trigger back unless its role raised a finding
   that the merge pass filed, or merged, into one of the batch's tasks, a fix that joined the batch
-  carrying the findings of the task it fixes; it holds nothing back on a landing's own review, or
+  carrying the findings of the task it fixes, and a finding reopened because its proof failed
+  again before the review counting for none; it holds nothing back on a landing's own review, or
   on any other event. A trigger listing roles queues, on a batch's review, only for those of them
   that raised one, as `super-fix-review` does for the super review's lenses. A trigger of your own
   without it hears every batch's review, as `bugs-review` and `tests-review` do.

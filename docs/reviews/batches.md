@@ -21,7 +21,8 @@ every batch whose commits change code, as `code-changed` decides (see
 [Guards](../triggers/guards.md)), so a batch whose fixes touched only docs gets no Bugs or Tests
 review. `fit-review`, `logic-review`, `security-review` and `performance-review` are guarded by
 `raised-finding`, so each reviews a batch only if its lens raised a finding the merge pass filed,
-or merged, into one of the batch's tasks; Logic, Security and Performance are guarded by
+or merged, into one of the batch's tasks, leaving out a finding reopened because its proof failed
+again before the review (see [Finding proofs](proofs.md#after-the-batch-lands)); Logic, Security and Performance are guarded by
 `code-changed` too, so they also need the batch to change code, while Fit doesn't. A fix that
 joined the batch because a task in it failed verification carries the findings of the task it
 fixes. So a batch filed from a Fit and a Bugs finding is reviewed by Fit, Bugs and Tests if its
