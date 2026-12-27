@@ -45,7 +45,9 @@ from tests.real_podman import (
 from tests.runner_sockets import served
 from tests.waiting import eventually
 
-pytestmark = [pytest.mark.podman, needs_podman]
+BUILD_WAIT = 600
+
+pytestmark = [pytest.mark.podman, needs_podman, pytest.mark.timeout(BUILD_WAIT)]
 
 READS_SETUP = VerificationStep("Reads setup", ("sh", "-c", "grep -q ready made.txt"))
 MISSING = VerificationStep("Missing program", ("sh", "-c", "orbit-not-installed --version"))
@@ -121,7 +123,7 @@ async def build_in(
     )
     builder = HabitatBuilder(parts)
     builder.start("test")
-    await eventually(lambda: builder.activity == "idle", timeout=600, poll=0.1)
+    await eventually(lambda: builder.activity == "idle", timeout=BUILD_WAIT, poll=0.1)
     record = detection.record
     assert record is not None
     rig.images += [digest for digest in (record.habitat_digest, record.slice_digest) if digest]

@@ -1,8 +1,10 @@
+import os
 import shutil
 import stat
 import subprocess
 import sys
 import tarfile
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -60,7 +62,7 @@ exit 0
 ``RUNNING`` names for the compose project ``UP_IN`` names, and a volume exists when ``EXISTING``
 names it."""
 
-TOOLS = ("dirname", "date", "mkdir", "tar", "sh", "rm")
+TOOLS = ("dirname", "date", "mkdir", "tar", "sh", "rm", "cmp", "ln", "mv")
 
 ALL_VOLUMES = (
     "claude-login",
@@ -374,3 +376,184 @@ def test_a_keep_that_isnt_a_count_is_refused_before_backing_up(sandbox: Path, ke
     assert run.status != 0
     assert "KEEP_BACKUPS" in run.output
     assert not run.commands
+
+
+LOKI = "loki-data.tar"
+LOKI_BYTES = "tar of deploy_loki-data\n"
+
+
+def make_earlier(backups: Path, name: str, files: dict[str, str]) -> Path:
+    folder = backups / name
+    folder.mkdir(mode=0o700, parents=True)
+    for file_name, text in files.items():
+        (folder / file_name).write_text(text)
+        (folder / file_name).chmod(0o600)
+    return folder
+
+
+def list_contents(folder: Path) -> dict[str, tuple[bytes, int]]:
+    return {
+        str(path.relative_to(folder)): (path.read_bytes(), stat.S_IMODE(path.stat().st_mode))
+        for path in sorted(folder.rglob("*"))
+        if path.is_file()
+    }
+
+
+def find_new_backup(backups: Path, earlier: set[str]) -> Path:
+    [made] = [path for path in backups.iterdir() if path.name not in earlier]
+    return made
+
+
+def fail_tool(sandbox: Path, tool: str) -> None:
+    (sandbox / "bin" / tool).unlink()
+    (sandbox / "bin" / tool).write_text("#!/bin/sh\nexit 1\n")
+    (sandbox / "bin" / tool).chmod(0o755)
+
+
+def test_an_unchanged_volume_tar_is_shared_with_the_earlier_backup(sandbox: Path) -> None:
+    backups = sandbox / "home" / "orbit-backups"
+    earlier = make_earlier(backups, "20200101T000000", {LOKI: LOKI_BYTES, "orbit.db": "old"})
+    before = list_contents(earlier)
+    run = run_backup(sandbox)
+    assert run.status == 0, run.output
+    backup = find_new_backup(backups, {earlier.name})
+    assert os.path.samefile(backup / LOKI, earlier / LOKI)
+    assert (backup / LOKI).read_text() == LOKI_BYTES
+    assert list_contents(earlier) == before
+    assert f"Shared {LOKI} with the earlier backup {earlier}, as it hasn't changed." in run.output
+    assert not (backup / f".{LOKI}.sharing").exists()
+
+
+def test_a_changed_volume_tar_is_stored_in_full(sandbox: Path) -> None:
+    backups = sandbox / "home" / "orbit-backups"
+    earlier = make_earlier(backups, "20200101T000000", {LOKI: "older bytes\n"})
+    run = run_backup(sandbox)
+    assert run.status == 0, run.output
+    backup = find_new_backup(backups, {earlier.name})
+    assert not os.path.samefile(backup / LOKI, earlier / LOKI)
+    assert (backup / LOKI).read_text() == LOKI_BYTES
+    assert (earlier / LOKI).read_text() == "older bytes\n"
+    assert f"Shared {LOKI}" not in run.output
+
+
+@pytest.mark.parametrize("tool", ["ln", "mv"])
+def test_a_tar_that_cant_be_linked_is_kept_in_full(sandbox: Path, tool: str) -> None:
+    backups = sandbox / "home" / "orbit-backups"
+    earlier = make_earlier(backups, "20200101T000000", {LOKI: LOKI_BYTES})
+    fail_tool(sandbox, tool)
+    run = run_backup(sandbox)
+    assert run.status == 0, run.output
+    backup = find_new_backup(backups, {earlier.name})
+    assert not os.path.samefile(backup / LOKI, earlier / LOKI)
+    assert (backup / LOKI).read_text() == LOKI_BYTES
+    assert (
+        f"Kept {LOKI} in full, as it couldn't be linked to the earlier backup {earlier}."
+        in run.output
+    )
+    assert not (backup / f".{LOKI}.sharing").exists()
+
+
+def test_the_newest_earlier_backup_holding_the_tar_is_shared_with(sandbox: Path) -> None:
+    backups = sandbox / "home" / "orbit-backups"
+    older = make_earlier(backups, "20200101T000000", {LOKI: LOKI_BYTES})
+    newest = make_earlier(backups, "20200102T000000", {"orbit.db": "old"})
+    run = run_backup(sandbox)
+    assert run.status == 0, run.output
+    backup = find_new_backup(backups, {older.name, newest.name})
+    assert os.path.samefile(backup / LOKI, older / LOKI)
+    assert f"Shared {LOKI} with the earlier backup {older}," in run.output
+
+
+def test_only_the_newest_earlier_tar_is_compared(sandbox: Path) -> None:
+    backups = sandbox / "home" / "orbit-backups"
+    older = make_earlier(backups, "20200101T000000", {LOKI: LOKI_BYTES})
+    newest = make_earlier(backups, "20200102T000000", {LOKI: "older bytes\n"})
+    run = run_backup(sandbox)
+    assert run.status == 0, run.output
+    backup = find_new_backup(backups, {older.name, newest.name})
+    assert not os.path.samefile(backup / LOKI, older / LOKI)
+    assert (backup / LOKI).stat().st_nlink == 1
+    assert f"Shared {LOKI}" not in run.output
+
+
+def make_symlinked_folder(backups: Path, sandbox: Path) -> None:
+    target = make_earlier(sandbox, "elsewhere", {LOKI: LOKI_BYTES})
+    backups.mkdir()
+    (backups / "20200101T000000").symlink_to(target)
+
+
+def make_undated_folder(backups: Path, sandbox: Path) -> None:
+    make_earlier(backups, "notes", {LOKI: LOKI_BYTES})
+
+
+def make_symlinked_tar(backups: Path, sandbox: Path) -> None:
+    target = make_earlier(sandbox, "elsewhere", {LOKI: LOKI_BYTES})
+    folder = make_earlier(backups, "20200101T000000", {})
+    (folder / LOKI).symlink_to(target / LOKI)
+
+
+@pytest.mark.parametrize("make", [make_symlinked_folder, make_undated_folder, make_symlinked_tar])
+def test_a_tar_outside_a_real_dated_folder_or_behind_a_symlink_isnt_shared(
+    sandbox: Path, make: Callable[[Path, Path], None]
+) -> None:
+    backups = sandbox / "home" / "orbit-backups"
+    make(backups, sandbox)
+    earlier = {path.name for path in backups.iterdir()}
+    run = run_backup(sandbox)
+    assert run.status == 0, run.output
+    backup = find_new_backup(backups, earlier)
+    assert (backup / LOKI).stat().st_nlink == 1
+    assert "Shared" not in run.output
+
+
+def test_a_shared_tar_outlives_the_pruned_backup_it_was_shared_with(sandbox: Path) -> None:
+    backups = sandbox / "home" / "orbit-backups"
+    earlier = make_earlier(backups, "20200101T000000", {LOKI: LOKI_BYTES})
+    run = run_backup(sandbox, stack=Stack(keep="1"))
+    assert run.status == 0, run.output
+    assert not earlier.exists()
+    backup = find_backup(backups)
+    assert (backup / LOKI).read_text() == LOKI_BYTES
+    assert f"Shared {LOKI}" in run.output
+
+
+def test_a_first_backup_shares_nothing(sandbox: Path) -> None:
+    run = run_backup(sandbox)
+    assert run.status == 0, run.output
+    assert "Shared" not in run.output
+    backup = find_backup(sandbox / "home" / "orbit-backups")
+    assert {(backup / f"{volume}.tar").stat().st_nlink for volume in ALL_VOLUMES} == {1}
+    assert all((backup / f"{volume}.tar").is_file() for volume in ALL_VOLUMES)
+
+
+def log_cmp(sandbox: Path) -> None:
+    found = shutil.which("cmp")
+    assert found is not None
+    (sandbox / "bin" / "cmp").unlink()
+    (sandbox / "bin" / "cmp").write_text(
+        f'#!/bin/sh\nprintf \'cmp %s\\n\' "$*" >> "$BACKUP_LOG"\nexec {found} "$@"\n'
+    )
+    (sandbox / "bin" / "cmp").chmod(0o755)
+
+
+def test_tars_are_shared_only_after_the_stores_start_again(sandbox: Path) -> None:
+    make_earlier(sandbox / "home" / "orbit-backups", "20200101T000000", {LOKI: LOKI_BYTES})
+    log_cmp(sandbox)
+    run = run_backup(sandbox)
+    assert run.status == 0, run.output
+    start = run.commands.index("podman-compose start grafana loki tempo prometheus")
+    compares = [at for at, c in enumerate(run.commands) if c.startswith("cmp ")]
+    assert compares and start < min(compares)
+
+
+def test_a_failed_export_shares_nothing(sandbox: Path) -> None:
+    backups = sandbox / "home" / "orbit-backups"
+    earlier = make_earlier(
+        backups, "20200101T000000", {"claude-login.tar": "tar of deploy_claude-login\n"}
+    )
+    log_cmp(sandbox)
+    run = run_backup(sandbox, stack=Stack(failing="export deploy_loki-data", keep="1"))
+    assert run.status != 0
+    assert not [c for c in run.commands if c.startswith("cmp ")]
+    assert "Shared" not in run.output
+    assert earlier.exists()

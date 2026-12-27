@@ -637,15 +637,29 @@ contracts orbit shares with the runner, and the runner's storage, are left out: 
 again from the projects, and `deploy/load-images.sh` the images. The collector's log archive is plain files outside the volumes already (see
 [The observability stack](../telemetry/observability-stack.md#data-and-retention)).
 
+Once the stores have started again, so comparing doesn't lengthen their stop, each volume tar
+identical byte for byte, by `cmp`, to the same tar in the newest earlier backup folder holding one
+is stored as a hard link to that copy, and it says so. Only that newest copy is compared: when it
+differs, the tar stays in full. An earlier folder is one directly in the backups folder, named by
+the time, not a symlink, and an earlier tar a regular file, not a symlink. Each tar is written in
+full first and replaced by the link only once the link is made, so when it can't be, such as
+across disks, the full copy is kept, saying so, and the backup carries on. `orbit.db` and
+`config.tar` are always stored in full, and nothing in an earlier backup is ever changed. A linked
+tar is the same file in every backup that holds it, so never edit one in place: copy it first.
+Removing any backup folder, by hand or by pruning, leaves the others whole, as a hard-linked file
+lasts while any backup names it.
+
 Run it on a timer from wherever the stack runs, such as a systemd user timer on the host, or a cron
-job. Each backup holds every volume whole, and the stack keeps its logs, traces and
-metrics for good by default, so backups grow as the stack ages: once a backup has fully
+job. Each backup still holds every volume whole, though an unchanged tar takes no extra space, and
+the stack keeps its logs, traces and metrics for good by default, so backups grow as the stack
+ages: once a backup has fully
 succeeded, the script removes all but the newest `KEEP_BACKUPS` backups in the folder, 7 by
 default, such as `KEEP_BACKUPS=14 deploy/backup.sh`, or none with `KEEP_BACKUPS=0`. It only ever
 removes folders directly in it named by the time as its own are, never anything else or through a
 symlink, and a backup that fails partway removes none. To restore, put the database back with `deploy/import-state.sh <the backup's folder>`, and a
 volume, with the stack down, with `podman volume import deploy_<volume> <volume>.tar`, after
-`podman volume create deploy_<volume>` if it isn't there.
+`podman volume create deploy_<volume>` if it isn't there. Restoring works the same whether a tar
+is linked or not, as both only read the backup's files.
 
 The [health checks and container hosting plan](../plans/00012-feature-health-and-container.md) records
 why the image holds no credential and what each mount is for, and the

@@ -10,6 +10,12 @@
 #   deploy/backup.sh                    # into ~/orbit-backups/<time>
 #   deploy/backup.sh /path/to/backups   # into /path/to/backups/<time>
 #
+# Once the stores are started again, each volume tar identical byte for byte to the same tar in the
+# newest earlier backup folder holding one is stored as a hard link to that copy, so it takes no
+# extra space; when the link can't be made, the full copy is kept. A linked tar is shared by every
+# backup holding it, so never edit one in place: copy it first. Removing any one backup folder is
+# safe, as the others keep their names for it.
+#
 # Once a backup has fully succeeded, it removes all but the newest KEEP_BACKUPS backup folders
 # there, 7 by default, or none with KEEP_BACKUPS=0; only folders named by its own time format are
 # ever removed, and never through a symlink.
@@ -23,6 +29,51 @@ set -euo pipefail
 fail() {
     printf 'backup.sh: %s\n' "$1" >&2
     exit 1
+}
+
+# The folders directly under the backups folder named by the time, oldest first, as the glob sorts
+# them, into dated. A symlink is never one of them.
+find_dated() {
+    local folder
+    dated=()
+    for folder in "$backups"/*; do
+        if [[ ${folder##*/} =~ ^[0-9]{8}T[0-9]{6}$ ]] && [ -d "$folder" ] && [ ! -L "$folder" ]; then
+            dated+=("$folder")
+        fi
+    done
+}
+
+# The newest dated folder named before this backup that holds the volume's tar as a regular file,
+# not a symlink, into earlier, or nothing.
+find_earlier() {
+    local volume=$1 at folder
+    earlier=""
+    for ((at = ${#dated[@]} - 1; at >= 0; at--)); do
+        folder=${dated[at]}
+        if [[ ${folder##*/} < ${backup##*/} ]] && [ -f "$folder/$volume.tar" ] \
+            && [ ! -L "$folder/$volume.tar" ]; then
+            earlier=$folder
+            return
+        fi
+    done
+}
+
+# The volume's tar in this backup, replaced by a hard link to the earlier backup's when the two are
+# identical, through a temporary name, so the full copy stays until the link has worked.
+share_tar() {
+    local volume=$1 sharing="$backup/.$1.tar.sharing"
+    find_earlier "$volume"
+    if [ -z "$earlier" ] || ! cmp -s -- "$earlier/$volume.tar" "$backup/$volume.tar"; then
+        return
+    fi
+    rm -f -- "$sharing"
+    if ln -- "$earlier/$volume.tar" "$sharing" 2>/dev/null \
+        && mv -f -- "$sharing" "$backup/$volume.tar" 2>/dev/null; then
+        printf '%s\n' "Shared $volume.tar with the earlier backup $earlier, as it hasn't changed."
+    else
+        rm -f -- "$sharing"
+        printf '%s\n' "Kept $volume.tar in full, as it couldn't be linked to the earlier backup $earlier."
+    fi
 }
 
 command -v podman-compose >/dev/null || fail "podman-compose isn't installed: see deploy/setup.sh."
@@ -84,17 +135,25 @@ if [ -f grafana.env ]; then
 fi
 tar -cf "$backup/config.tar" "${config[@]}"
 
+# The exports are done, so the stores start again now rather than through the trap, before the
+# tars are compared.
+trap - EXIT
+if [ "${#running[@]}" -gt 0 ]; then
+    podman-compose start "${running[@]}"
+fi
+
+find_dated
+for volume in "${VOLUMES[@]}"; do
+    if [ -f "$backup/$volume.tar" ]; then
+        share_tar "$volume"
+    fi
+done
+
 printf '%s\n' "Backed the stack up to $backup."
 
-# Only now the backup is whole: the folders under the backups folder named by the time, oldest
-# first, as the glob sorts them, less the newest $keep. A symlink is never one of them.
+# Only now the backup is whole: the dated folders, this one among them, less the newest $keep.
 if [ "$keep" -gt 0 ]; then
-    dated=()
-    for folder in "$backups"/*; do
-        if [[ ${folder##*/} =~ ^[0-9]{8}T[0-9]{6}$ ]] && [ -d "$folder" ] && [ ! -L "$folder" ]; then
-            dated+=("$folder")
-        fi
-    done
+    find_dated
     for ((at = 0; at < ${#dated[@]} - keep; at++)); do
         rm -rf -- "${dated[at]}"
         printf '%s\n' "Removed the older backup ${dated[at]}."

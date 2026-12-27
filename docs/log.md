@@ -2,6 +2,11 @@
 
 ## 2026-12-27
 
+- `deploy/backup.sh` stores a volume tar identical to the same tar in the newest earlier backup
+  as a hard link to it, after the stores start again, keeping the full copy when the link can't
+  be made; it starts the stores explicitly once the exports finish, and pruning and sharing list
+  the dated folders with one function. Recorded in the
+  [backups share identical files plan](plans/00107-feature-backups-share-identical-files.md).
 - Review and habitat concepts match the code again: a proof's 20-file cap counts every name given,
   repeats dropped only in the stored proof; each appeal refusal is credited to `Appeals.open`,
   `Appeals._read_request` or `read_appeal`; the `needs_habitat` refusal quotes pydantic's `Tuple`
