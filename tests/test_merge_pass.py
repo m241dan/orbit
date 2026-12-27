@@ -253,6 +253,30 @@ def test_a_blocking_task_is_proven_only_by_a_proven_finding_of_its_own_lens() ->
     )
 
 
+def test_a_blocking_task_holds_every_blocking_finding_of_its_lens_in_the_order_named() -> None:
+    group = replace(
+        GROUP,
+        findings=(
+            finding(1),
+            replace(finding(2), severity="blocking"),
+            replace(finding(3), severity="blocking", proof="proven"),
+            replace(finding(4), role="security-reviewer", severity="blocking"),
+        ),
+    )
+    suggestion = ReviewSuggestion("Fix it", "", ("F3", "F4", "F2", "F1"), "blocking")
+    assert build_blocking_task(group, suggestion) == BlockingTask(
+        "bugs-reviewer",
+        "c1",
+        "Fix it",
+        None,
+        ("security-reviewer",),
+        (
+            LensFiling("bugs-reviewer", "proven", ("F3", "F2")),
+            LensFiling("security-reviewer", "none", ("F4",)),
+        ),
+    )
+
+
 def test_the_lens_and_fix_of_each_finding_given_an_outcome_are_listed() -> None:
     verified = replace(finding(1), outcome="verified", task="7")
     reopened = replace(finding(2), role="tests-reviewer", outcome="reopened", task="8")
