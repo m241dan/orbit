@@ -1,6 +1,7 @@
 from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
+from functools import partial
 
 from orbit.agent.application.failures import outcome
 from orbit.agent.application.keeper import Clock
@@ -15,6 +16,7 @@ from orbit.agent.domain.proofs import (
     ProofsUnread,
     StoredProof,
     find_carrying_tasks,
+    word_carried_proofs_unread,
     word_proofs_unlanded,
 )
 from orbit.agent.domain.proving import ProofAttachment, find_proof_place
@@ -27,7 +29,7 @@ from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.agent.domain.verification import trim_output
 from orbit.execution.pending import PendingWrites
 from orbit.protocol import STORAGE_FAILED, ErrorOccurred, TaskState
-from orbit.tracing import SpanEventName, current_span
+from orbit.tracing import current_span
 
 CarriedProofs = Callable[[str], Awaitable[tuple[StoredProof, ...] | ProofsUnread]]
 """The proofs a task carries, given its id; or why they can't be read."""
@@ -92,23 +94,20 @@ async def read_carried_proofs(
 ) -> tuple[StoredProof, ...] | ProofsUnread:
     """The proofs task ``task_id`` of the session ``session_id`` carries, its own and those of
     every task it fixes up its chain, once the proofs being given those tasks in ``carries`` are
-    written; or why they can't be read."""
+    written; or why they can't be read, recorded on the span current."""
     carrying = find_carrying_tasks(task_id, find)
     await carries.wait_for(carrying)
-    try:
-        return tuple(await store.list_task_proofs(session_id, carrying))
-    except ReadFailed as error:
-        return ProofsUnread(str(error))
+    carried = await read_session_proofs(
+        partial(store.list_task_proofs, session_id, carrying),
+        partial(word_carried_proofs_unread, task_id),
+    )
+    return carried if isinstance(carried, ProofsUnread) else tuple(carried)
 
 
 async def collect_carried_proofs(read: CarriedProofs, task_id: str) -> tuple[StoredProof, ...]:
-    """The proofs task ``task_id`` carries, through ``read``; none when they can't be read,
-    recorded on the span current."""
+    """The proofs task ``task_id`` carries, through ``read``; none when they can't be read."""
     carried = await read(task_id)
-    if isinstance(carried, ProofsUnread):
-        current_span().event(SpanEventName.PROOFS_UNREAD, {"error": carried.reason})
-        return ()
-    return carried
+    return () if isinstance(carried, ProofsUnread) else carried
 
 
 async def land_proofs(store: SessionStore, publish: Publish, proofs: Sequence[StoredProof]) -> None:

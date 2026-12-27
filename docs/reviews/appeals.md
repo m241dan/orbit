@@ -95,7 +95,8 @@ appeal stays open, and nothing is retired, dismissed or posted.
   runs every check fresh (see [Reused steps](../verification/steps.md#reused-steps)).
 
 When the task's proofs can't be read, or retiring one fails, the appeal stays open and the planner
-is told why: `Orbit couldn't remove <test>, so appeal <id> stays open: <error>`. Each proof is
+is told why: `Orbit couldn't remove <test>, so appeal <id> stays open: <error>`, where an unread
+store's error is `Orbit couldn't read the proofs task <id> carries: <error>`. Each proof is
 retired before its finding is dismissed, so a failure partway leaves no dismissed finding whose
 proof still holds, and answering again retires and dismisses the rest. Once retiring has
 started, a cancelled answer (the planner disconnecting or the session closing) still runs it to

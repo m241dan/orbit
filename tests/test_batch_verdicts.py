@@ -13,7 +13,7 @@ from orbit.agent.domain.agent_task import NO_VERDICTS
 from orbit.agent.domain.appeals import Appeal, AppealBook
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.finding_verdicts import NOT_JUDGING, OWN_FINDINGS_HEADING, Verdict
-from orbit.agent.domain.proofs import Proof
+from orbit.agent.domain.proofs import Proof, word_review_proofs_unread
 from orbit.agent.domain.reviews import (
     DIFF_HELD,
     VERDICT_CHECK_REFUSED,
@@ -64,6 +64,7 @@ from tests.agent_fakes import (
     start,
     suggests,
 )
+from tests.telemetry_helpers import Traced
 
 TWO_ROUNDS = ReviewLimits(rounds=2, slots=1)
 """A batch of round 1 is reviewed, one review at a time, so lenses play scripts in queue order."""
@@ -360,6 +361,25 @@ async def test_proofs_that_cant_be_read_leave_the_lens_briefed_without_them() ->
 
     assert "F1 · normal · other: Crash on empty input" in briefs[0]
     assert "Command:" not in briefs[0]
+
+
+async def test_proofs_that_cant_be_read_are_recorded_as_a_span_error_with_the_reason() -> None:
+    store = FakeStore()
+    await store.save_proof(PROOF)
+    store.proofs_read_failure = "disk I/O error"
+    traced = Traced()
+    session = batch_session(
+        [judges([], [], verdict("F1", "resolved")), judges([], [])],
+        store=store,
+        telemetry=traced.telemetry,
+    )
+    await run_to_end(session)
+    traced.close()
+
+    reason = word_review_proofs_unread("disk I/O error")
+    errors = [span.status.description for span in traced.exporter.get_finished_spans()]
+    assert reason in errors
+    assert store.proof_reads.count("newest") == 1
 
 
 async def test_a_lens_is_briefed_from_only_the_newest_proofs_of_its_findings() -> None:

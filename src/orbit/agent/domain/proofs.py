@@ -344,3 +344,14 @@ def word_proofs_unlanded(error: str) -> str:
 
 def word_prover_proofs_unread(error: str) -> str:
     return f"Orbit couldn't read the session's other proofs: {error}"
+
+
+def word_carried_proofs_unread(task_id: str, error: str) -> str:
+    return f"Orbit couldn't read the proofs task {task_id} carries: {error}"
+
+
+def word_review_proofs_unread(error: str) -> str:
+    return (
+        "Orbit couldn't read the proofs of the findings the batch fixed, so the round briefs its"
+        f" lenses without them and reruns none: {error}"
+    )

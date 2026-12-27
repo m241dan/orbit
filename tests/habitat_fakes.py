@@ -556,9 +556,13 @@ def uploads_at(path: str | None) -> MakeUploads:
 class EventSpan(NoSpan):
     events: list[tuple[str, dict[str, AttributeValue]]] = field(default_factory=list)
     attributes: dict[str, AttributeValue] = field(default_factory=dict)
+    errors: list[str] = field(default_factory=list)
 
     def set_attributes(self, attributes: Attributes) -> None:
         self.attributes.update(attributes)
 
     def event(self, name: str, attributes: Attributes | None = None) -> None:
         self.events.append((name, dict(attributes or {})))
+
+    def error(self, message: str, exception: BaseException | None = None) -> None:
+        self.errors.append(message)

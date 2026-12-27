@@ -130,9 +130,12 @@ span: it goes to log records tied to spans by trace and span id (see
   reach the gate on containers' limits while the runner's capacity can't be found adds an
   `orbit.habitat.capacity_unread` event to the span current, its `error` the runtime's; it then
   starts without waiting (see [Taking turns](../tasks/taking-turns.md#containers-memory-limits)).
-- A `get_task` whose task's carried proofs can't be read adds an `orbit.proofs.unread` event to
-  the span current, its `error` the store's; the task's brief then lists no proofs (see
-  [Finding proofs](../reviews/proofs.md#carried-by-the-fix-task)).
+- A read of a task's carried proofs that fails, as for a `get_task`, marks the span current
+  failed with `Orbit couldn't read the proofs task <id> carries: <error>`
+  (`word_carried_proofs_unread`), the store's error recorded on it; the task's brief then lists no
+  proofs (see [Finding proofs](../reviews/proofs.md#carried-by-the-fix-task)). A batch review
+  round whose newest proofs can't be read marks it failed the same way, with
+  `word_review_proofs_unread` (see [Lens reviews](../reviews/lens-reviews.md)).
 - A proof run before a fix task's coder starts that can't start, as with no habitat or a container
   that won't start, adds an `orbit.proofs.unrun` event to the task's span, its `proof` the proof's
   step name and its `error` the runtime's message; the coder then runs (see

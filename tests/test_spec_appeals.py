@@ -21,7 +21,7 @@ from orbit.agent.domain.appeals import (
     word_task_gone,
     word_unknown_appeal,
 )
-from orbit.agent.domain.proofs import Proof, list_spec_candidates
+from orbit.agent.domain.proofs import Proof, list_spec_candidates, word_carried_proofs_unread
 from orbit.agent.domain.reviews import (
     BatchSnapshot,
     CommitReview,
@@ -409,7 +409,8 @@ async def test_a_removal_whose_proofs_cant_be_read_leaves_the_appeal_open_and_th
     await eventually(lambda: len(heard.answers) == 1)
 
     assert heard.answers[0] == Reply(
-        f"Orbit couldn't remove {TEST_FILE}, so appeal A1 stays open: database is locked",
+        f"Orbit couldn't remove {TEST_FILE}, so appeal A1 stays open:"
+        f" {word_carried_proofs_unread('5', 'database is locked')}",
         is_error=True,
     )
     assert open_appeals(rig) == ["A1"]

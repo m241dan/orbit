@@ -8,7 +8,12 @@ from typing import Literal, assert_never
 
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.appeal_repairs import AppealRepairs
-from orbit.agent.application.carried_proofs import ConfirmedProof, ProofRetry, ProofStore
+from orbit.agent.application.carried_proofs import (
+    ConfirmedProof,
+    ProofRetry,
+    ProofStore,
+    read_session_proofs,
+)
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.diffs import show_diff
 from orbit.agent.application.lane_runner import (
@@ -21,7 +26,7 @@ from orbit.agent.application.lane_runner import (
 from orbit.agent.application.lanes import SessionGate
 from orbit.agent.application.merge_holds import MergeHolds
 from orbit.agent.application.outcomes import Outcome, UserStop, run_task_to_end
-from orbit.agent.application.ports import CoderTree, ReadFailed, Reply, TreeFailed
+from orbit.agent.application.ports import CoderTree, Reply, TreeFailed
 from orbit.agent.application.proof_runs import ProofRuns
 from orbit.agent.application.review_trace import Proving, Queued, ReviewTally, ReviewTracing
 from orbit.agent.application.role_workspace import RunTask, enter_review_place
@@ -107,9 +112,11 @@ from orbit.agent.domain.proofs import (
     FindingKey,
     Proof,
     ProofKind,
+    ProofsUnread,
     StoredProof,
     find_spec_folder,
     name_proof_step,
+    word_review_proofs_unread,
 )
 from orbit.agent.domain.proving import (
     NOT_PROVING,
@@ -1120,11 +1127,10 @@ class ReviewLane:
         return judge_landed_runs(proofs, commit, ran.outcomes)
 
     async def _read_proofs(self, findings: Collection[FindingKey]) -> Sequence[StoredProof]:
-        try:
-            return await self._desk.newest_proofs(findings)
-        except ReadFailed as error:
-            current_span().event(SpanEventName.PROOFS_UNREAD, {"error": str(error)})
-            return ()
+        newest = await read_session_proofs(
+            partial(self._desk.newest_proofs, findings), word_review_proofs_unread
+        )
+        return () if isinstance(newest, ProofsUnread) else newest
 
     def _book(self, booking: _PendingBooking, task_id: str, template: ReviewTemplate) -> None:
         if booking.batch is None:

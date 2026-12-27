@@ -118,11 +118,13 @@ owns which task fixes it, and its proofs follow.
 A task carries its own proofs and those of every task it fixes, up its `fixes` chain
 (`find_carrying_tasks`, which stops at a task it has seen or can't find), so a fallback fix task
 carries the same proofs as the task it took over. `read_carried_proofs`, the one reader the desk
-and the appeals are given (`CarriedProofs`), reads them with `list_task_proofs`, and returns
-`ProofsUnread` with the store's error when they can't be read; each caller says what that means.
-The desk's `collect_carried_proofs`, which runs, checks and briefs use, takes the task as carrying
-none, and the `orbit.proofs.unread` event goes on the span current (see
-[Spans](../telemetry/spans.md)), as do the appeals' other reads; an appeal's `remove` answer
+and the appeals are given (`CarriedProofs`), waits for any open carry naming those tasks, then
+reads them with `list_task_proofs` through `read_session_proofs`: when they can't be read, it
+returns `ProofsUnread` worded `Orbit couldn't read the proofs task <id> carries: <error>`
+(`word_carried_proofs_unread`), recorded as an error on the span current (see
+[Spans](../telemetry/spans.md)); each caller says what that means. The desk's
+`collect_carried_proofs`, which runs, checks and briefs use, takes the task as carrying none, as
+do the appeals' other reads; an appeal's `remove` answer
 raises the read's failure instead, so the appeal stays open rather than removing a test it
 couldn't see the proofs of (see [Appeals](appeals.md#answering)).
 

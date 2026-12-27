@@ -8,7 +8,13 @@ from orbit.agent.application.carried_proofs import land_proofs, read_carried_pro
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.ports import StoreFailed
 from orbit.agent.application.workspace_host import WorkspaceHost
-from orbit.agent.domain.proofs import Proof, ProofsUnread, StoredProof, word_proofs_unlanded
+from orbit.agent.domain.proofs import (
+    Proof,
+    ProofsUnread,
+    StoredProof,
+    word_carried_proofs_unread,
+    word_proofs_unlanded,
+)
 from orbit.agent.domain.reviews import (
     BatchSnapshot,
     CommitReview,
@@ -37,7 +43,7 @@ from orbit.protocol import (
     TaskState,
     TurnEndReason,
 )
-from orbit.tracing import SpanEventName, use_span
+from orbit.tracing import use_span
 from tests.agent_fakes import (
     ACCEPTED,
     ROLES,
@@ -377,18 +383,23 @@ async def test_a_fallback_fix_carries_the_proofs_of_the_task_it_fixes_and_others
     assert "carries proofs" not in briefs["Add a flag."]
 
 
-async def test_proofs_that_cant_be_read_are_read_as_unread_with_the_stores_error() -> None:
+async def test_proofs_that_cant_be_read_are_read_as_unread_worded_and_recorded_on_the_span() -> (
+    None
+):
     store = FakeStore()
     await store.save_proof(replace(PROOF, task="5"))
     store.proof_task_read_failure = "database is locked"
     tasks = {state.id: state for state in chained_tasks()}
 
-    carried = await read_carried_proofs(store, PendingWrites[str](), SESSION, tasks.get, "6")
+    with use_span(EventSpan("request")) as span:
+        carried = await read_carried_proofs(store, PendingWrites[str](), SESSION, tasks.get, "6")
 
-    assert carried == ProofsUnread("database is locked")
+    reason = word_carried_proofs_unread("6", "database is locked")
+    assert carried == ProofsUnread(reason)
+    assert (span.errors, span.events) == ([reason], [])
 
 
-async def test_the_desk_takes_unread_proofs_as_none_and_records_them_on_the_span() -> None:
+async def test_the_desk_takes_unread_proofs_as_none_recording_nothing_more() -> None:
     desk = desk_for(collect(list[Event]()))
 
     async def read_none(task_id: str) -> ProofsUnread:
@@ -399,7 +410,7 @@ async def test_the_desk_takes_unread_proofs_as_none_and_records_them_on_the_span
         carried = await desk.collect_carried_proofs("6")
 
     assert carried == ()
-    assert span.events == [(SpanEventName.PROOFS_UNREAD, {"error": "database is locked"})]
+    assert (span.errors, span.events) == ([], [])
 
 
 async def test_a_task_whose_proofs_cant_be_read_runs_carrying_none() -> None:
