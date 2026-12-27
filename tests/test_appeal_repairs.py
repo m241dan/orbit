@@ -6,8 +6,10 @@ from typing import Any
 
 import pytest
 
+from orbit.agent.application.check_slots import CheckSlots
+from orbit.agent.application.control_plane import PlaneParts
 from orbit.agent.application.habitat_builder import HabitatCheckouts
-from orbit.agent.application.ports import ContainerPlace, Reply
+from orbit.agent.application.ports import ContainerPlace, FindCapacity, Reply
 from orbit.agent.application.proof_runs import REPAIR_RUN
 from orbit.agent.application.run_mounts import HandedFiles, RunMounts
 from orbit.agent.application.workspace_host import UNREGISTERED_WORKSPACE, WorkspaceHost
@@ -21,6 +23,8 @@ from orbit.agent.domain.appeals import (
     word_repair_waiting,
 )
 from orbit.agent.domain.checks import Setup
+from orbit.agent.domain.habitat_settings import find_memory_limit
+from orbit.agent.domain.memory import Memory
 from orbit.agent.domain.mounts import SpecMount
 from orbit.agent.domain.proofs import Proof
 from orbit.agent.domain.proving import MAX_PROOF_BYTES
@@ -56,6 +60,7 @@ from orbit.protocol import (
 from tests.agent_fakes import (
     LINT,
     ROLES,
+    ROOMY_HABITAT,
     Call,
     FakeStore,
     FakeTree,
@@ -68,11 +73,12 @@ from tests.agent_fakes import (
     of_type,
     place_contract,
     send,
+    served,
     session_for,
     work_lane_of,
 )
 from tests.habitat_fakes import FakeBuildRuntime, FakeCheckouts, FakeSpecCopies, PlacedSteps
-from tests.habitat_path import LOCAL_MIRROR
+from tests.habitat_path import LOCAL_HABITATS, LOCAL_MIRROR
 from tests.loop_quiet import quiet_within
 from tests.merge_hold_helpers import Seen
 from tests.session_builders import opened, saved, store_with
@@ -301,17 +307,46 @@ Cast = Callable[[Heard, FakeCheckouts], tuple[Script, ...]]
 heard and the checkouts their copies are among."""
 
 
-async def start_rig(
+@dataclass(frozen=True)
+class Gates:
+    """The runtime's memory ``capacity`` a session's containers start through, and the check
+    ``slots`` its runs take."""
+
+    capacity: FindCapacity
+    slots: CheckSlots
+
+
+def serve_gated(session: WorkspaceHost, gates: Gates) -> None:
+    served(
+        session, parts=PlaneParts(habitat=replace(ROOMY_HABITAT, container_capacity=gates.capacity))
+    )
+    session.check_slots = gates.slots
+
+
+@dataclass(frozen=True)
+class Placed:
+    """A rig's session, not yet opened, with what its agents and runs reach."""
+
+    session: WorkspaceHost
+    launcher: ScriptedLauncher
+    tree: FakeTree
+    checkouts: FakeCheckouts
+    copies: FakeSpecCopies
+    steps: RepairSteps
+    heard: Heard
+    store: FakeStore
+
+
+async def place_rig(
     cast: Cast,
     proof: Proof | None = PROOF,
     tree: FakeTree | None = None,
     others: tuple[Proof, ...] = (),
     **options: Any,
-) -> Rig:
+) -> Placed:
     """A session in ``tree`` whose task 5 carries ``proof``, if any, failing at first so its coder
-    runs, holding the ``others`` proofs too, whose agents play ``cast``; the planner hears its
-    first message in a turn held until :meth:`Rig.answer`, and any later one in a turn that only
-    listens; ``options`` go to the session."""
+    runs, holding the ``others`` proofs too, whose agents play ``cast``; ``options`` go to the
+    session."""
     store = store_with(saved(SESSION, *TASKS, reviews=LANE))
     for saved_proof in (proof, *others):
         if saved_proof is not None:
@@ -331,6 +366,13 @@ async def start_rig(
         store=store,
         **({"review": True} | options),
     )
+    return Placed(session, launcher, tree, checkouts, copies, steps, heard, store)
+
+
+async def open_rig(placed: Placed) -> Rig:
+    """Open ``placed``'s session and run its tasks; the planner hears its first message in a turn
+    held until :meth:`Rig.answer`, and any later one in a turn that only listens."""
+    session, launcher, heard = placed.session, placed.launcher, placed.heard
     gate, given = asyncio.Event(), list[Any]()
     launcher.planner_turns = [
         answers(heard, launcher, gate, given),
@@ -339,7 +381,30 @@ async def start_rig(
     seen = Seen(session)
     await opened(session, ActivateSession(session=SESSION))
     await send(session, RunTasks())
-    return Rig(session, launcher, tree, checkouts, copies, steps, seen, heard, gate, given, store)
+    return Rig(
+        session,
+        launcher,
+        placed.tree,
+        placed.checkouts,
+        placed.copies,
+        placed.steps,
+        seen,
+        heard,
+        gate,
+        given,
+        placed.store,
+    )
+
+
+async def start_rig(
+    cast: Cast,
+    proof: Proof | None = PROOF,
+    tree: FakeTree | None = None,
+    others: tuple[Proof, ...] = (),
+    **options: Any,
+) -> Rig:
+    """A session placed as :func:`place_rig` places it, opened as :func:`open_rig` opens it."""
+    return await open_rig(await place_rig(cast, proof, tree, others, **options))
 
 
 def changed_then_completes(heard: Heard, checkouts: FakeCheckouts) -> tuple[Script, ...]:
@@ -637,6 +702,28 @@ async def test_a_landed_test_repaired_to_pass_on_the_coders_work_is_agreed() -> 
 
     [repair_run] = [run for run in rig.steps.runs if run.name == REPAIR_RUN]
     assert not [run for run in rig.steps.runs if run.name.startswith("Proof run")]
+    assert repair_run.root.endswith("/repair-6")
+    assert rig.appeal().agreed == {TEST_FILE: NEW_TEXT}
+    await rig.close()
+
+
+async def find_one_container() -> Memory:
+    limit = find_memory_limit(LOCAL_HABITATS)
+    assert limit is not None
+    return limit
+
+
+async def test_a_repairs_runs_borrow_the_memory_its_provers_turn_holds() -> None:
+    gates = Gates(find_one_container, CheckSlots(1))
+    cast = repair_appealed({TEST_FILE: NEW_TEXT}, repairing())
+
+    placed = await place_rig(cast, replace(PROOF, state="landed"))
+    serve_gated(placed.session, gates)
+
+    rig = await open_rig(placed)
+    await eventually(lambda: rig.task().status == "completed")
+
+    [repair_run] = [run for run in rig.steps.runs if run.name == REPAIR_RUN]
     assert repair_run.root.endswith("/repair-6")
     assert rig.appeal().agreed == {TEST_FILE: NEW_TEXT}
     await rig.close()
