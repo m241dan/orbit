@@ -10,6 +10,7 @@ from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.verification import (
     KILL_RETRIES,
     Killed,
+    StepFailure,
     StepKilled,
     StepOutcome,
     StepPassed,
@@ -64,7 +65,9 @@ def test_the_lines_name_the_step_and_count_the_retries() -> None:
 
 
 def test_only_a_check_run_ended_by_a_kill_raises_no_triggers() -> None:
-    assert [can_raise_triggers(found) for found in (None, (STEP, "1 failed"), Killed(STEP))] == [
+    assert [
+        can_raise_triggers(found) for found in (None, StepFailure(STEP, "1 failed"), Killed(STEP))
+    ] == [
         True,
         True,
         False,

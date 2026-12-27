@@ -5,7 +5,7 @@ import pytest
 
 from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.application.ports import StoreFailed, UsageSource
-from orbit.agent.application.storage_halt import Failure
+from orbit.agent.application.storage_halt import WriteFailure
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.runtimes import Failure as RuntimeFailure
@@ -316,7 +316,7 @@ async def test_a_wait_ending_while_halted_starts_the_run_once_the_halt_lifts() -
 def fails_as_lifted(session: WorkspaceHost) -> None:
     retry = retry_of(session)
 
-    async def failing() -> Failure | None:
+    async def failing() -> WriteFailure | None:
         halt_of(session).fail(FailedWrite.EVENT_LOG, StoreFailed("full again"))
         return await retry()
 

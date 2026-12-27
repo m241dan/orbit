@@ -74,6 +74,12 @@ Hold = Callable[[], AbstractAsyncContextManager[None]]
 
 
 @dataclass(frozen=True)
+class _CheckedRead:
+    spec_folder: str
+    copy: Mapping[str, str | None]
+
+
+@dataclass(frozen=True)
 class _Holding:
     """Steps run holding ``hold`` throughout, each in a container sealed with ``variant`` when
     it's given."""
@@ -163,13 +169,12 @@ class ProofRuns:
         read = await self._read_checked(commit, attachment, copy_root)
         if isinstance(read, ProofRefused):
             return read
-        spec_folder, changed = read
-        files = read_proof_files(attachment.files, changed)
+        files = read_proof_files(attachment.files, read.copy)
         verdict = await self._run(name_proof_checkout(task_id), commit, files, attachment)
         if isinstance(verdict, ProofRefused):
             return verdict
-        hidden = read_proof_files(find_hidden_files(attachment), changed)
-        variant = HiddenVariant(attachment.finding, spec_folder, hidden)
+        hidden = read_proof_files(find_hidden_files(attachment), read.copy)
+        variant = HiddenVariant(attachment.finding, read.spec_folder, hidden)
         unfailed = await self._check_variant(task_id, commit, attachment.command, variant)
         if unfailed is not None:
             return unfailed
@@ -177,7 +182,7 @@ class ProofRuns:
 
     async def _read_checked(
         self, commit: str, attachment: ProofAttachment, copy_root: str
-    ) -> tuple[str, Mapping[str, str | None]] | ProofRefused:
+    ) -> _CheckedRead | ProofRefused:
         site = self._site
         spec_folder = (await read_spec_folder(site.tree, site.spec_folder, commit)).folder
         tracked = await site.tree.tracked_files(commit)
@@ -190,7 +195,7 @@ class ProofRuns:
         if isinstance(copy, ProofRefused):
             return copy
         refusal = check_proof(attachment, copy)
-        return (spec_folder, copy) if refusal is None else ProofRefused(refusal)
+        return _CheckedRead(spec_folder, copy) if refusal is None else ProofRefused(refusal)
 
     async def _check_variant(
         self, task_id: str, commit: str, command: tuple[str, ...], variant: HiddenVariant
@@ -406,7 +411,7 @@ class ProofRuns:
                 set_up = self._make_runner(image, "writable", env)
                 failure = await first_failure((setup_step(setup),), set_up, root)
                 if failure is not None:
-                    return SetupFailed(convert_to_failure(failure)[1])
+                    return SetupFailed(convert_to_failure(failure).reason)
             async with self._enter_runner(image, root, env, holding.variant) as runner:
                 return tuple([await runner(step, root) for step in steps])
 

@@ -9,7 +9,6 @@ from orbit.agent.application.lanes import Background
 from orbit.agent.application.ports import CoderTree, Publish, RunStep, StepRunner, TreeFailed
 from orbit.agent.application.set_trace import SetTracing
 from orbit.agent.application.verifier import (
-    Failure,
     convert_to_failure,
     first_failure,
     record_result,
@@ -22,6 +21,7 @@ from orbit.agent.domain.triggers import SetOutcome
 from orbit.agent.domain.verification import (
     CheckSet,
     Killed,
+    StepFailure,
     StepProgress,
     StepReport,
     VerificationStep,
@@ -61,10 +61,10 @@ class SetResult:
     check_set: CheckSet
     commit: str
     trigger: str
-    found: Failure | Killed | None
+    found: StepFailure | Killed | None
 
     @property
-    def failure(self) -> Failure | None:
+    def failure(self) -> StepFailure | None:
         """A step the system killed fails with the line saying so."""
         return convert_to_failure(self.found)
 
@@ -75,7 +75,7 @@ def _start_progress(check_set: CheckSet) -> StepProgress:
 
 def _outcome_of(result: SetResult) -> SetOutcome:
     failure = result.failure
-    failed = None if failure is None else (failure[0].name, failure[1])
+    failed = None if failure is None else (failure.step.name, failure.reason)
     return SetOutcome(result.check_set.name, result.commit, failed)
 
 
@@ -120,7 +120,7 @@ class SetRun:
         self._background.ended = self.start_due
         self._trigger_name = ""
         self._failing_output = ""
-        self.failure: Failure | None = None
+        self.failure: StepFailure | None = None
 
     @property
     def agent_id(self) -> str:
@@ -211,7 +211,7 @@ class SetRun:
         await self._report(SetResult(check_set, commit, trigger, found))
         return "finished"
 
-    async def _verify_base(self, check_set: CheckSet) -> tuple[str, Failure | Killed | None]:
+    async def _verify_base(self, check_set: CheckSet) -> tuple[str, StepFailure | Killed | None]:
         tree = self._site.tree
         commit = await tree.base_commit()
         images = self._site.images
@@ -222,7 +222,7 @@ class SetRun:
 
     async def _verify(
         self, steps: tuple[VerificationStep, ...], root: str, setup: Setup | None
-    ) -> Failure | Killed | None:
+    ) -> StepFailure | Killed | None:
         env = self._site.images.make_run_env()
         runner = self._make_runner("overlay", env)
         async with self._site.seat.hold():
@@ -252,8 +252,7 @@ class SetRun:
         failure = result.failure
         self.failure = failure
         if failure is not None:
-            _, output = failure
-            self._failing_output = trim_output(output)
+            self._failing_output = trim_output(failure.reason)
             await self._show()
         holds = result.check_set.effect == "holds_merges"
         if holds:
@@ -264,11 +263,10 @@ class SetRun:
             await self._note_failure(failure)
         record_result(found)
 
-    async def _note_failure(self, failure: Failure | None) -> None:
+    async def _note_failure(self, failure: StepFailure | None) -> None:
         if failure is None:
             return
-        step, output = failure
-        note = word_set_failed(self._set.name, step.name, output)
+        note = word_set_failed(self._set.name, failure.step.name, failure.reason)
         await self._site.publish(Notice(message=note))
 
     async def _show(self) -> None:
@@ -334,7 +332,7 @@ class SetRuns:
         return tuple(agent for run in self._runs.values() if (agent := run.agent) is not None)
 
     @property
-    def failures(self) -> Mapping[str, Failure]:
+    def failures(self) -> Mapping[str, StepFailure]:
         return {name: run.failure for name, run in self._runs.items() if run.failure is not None}
 
     async def stop(self) -> None:

@@ -13,6 +13,7 @@ from orbit.agent.application.ports import StorageFailed, StoreFailed
 from orbit.agent.application.storage_halt import (
     UNKNOWN_DATABASE,
     StorageHalt,
+    WriteFailure,
     fault_of,
     written,
 )
@@ -934,7 +935,7 @@ async def test_a_halt_lifted_despite_failures_halts_again_on_the_first() -> None
     async def record(event: Event) -> None:
         published.append(event)
 
-    async def retry() -> tuple[FailedWrite, StoreFailed] | None:
+    async def retry() -> WriteFailure | None:
         halt.fail(FailedWrite.EVENT_LOG, StoreFailed("again"))
         halt.fail(FailedWrite.SESSION_RECORD, StoreFailed("later"))
         return None
@@ -962,7 +963,7 @@ class BlockedRetry:
     release: asyncio.Event
     runs: int = 0
 
-    async def __call__(self) -> tuple[FailedWrite, StoreFailed] | None:
+    async def __call__(self) -> WriteFailure | None:
         self.runs += 1
         self.started.set()
         await self.release.wait()
@@ -1036,10 +1037,10 @@ class BlockedDivert:
 async def test_a_resume_while_one_is_explaining_its_failed_retry_is_refused() -> None:
     retries = 0
 
-    async def retry() -> tuple[FailedWrite, StoreFailed] | None:
+    async def retry() -> WriteFailure | None:
         nonlocal retries
         retries += 1
-        return FailedWrite.SESSION_RECORD, StoreFailed("still full")
+        return WriteFailure(FailedWrite.SESSION_RECORD, StoreFailed("still full"))
 
     divert = BlockedDivert(asyncio.Event(), asyncio.Event())
     halt = halt_for(lambda event: asyncio.sleep(0), divert=divert, retry=retry)

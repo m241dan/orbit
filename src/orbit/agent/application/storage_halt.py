@@ -21,9 +21,14 @@ Divert = Callable[[], Awaitable[tuple[Sequence[EventEnvelope], str | None]]]
 """Stops appending events to the log, sending them to the fallback instead; returns those sent there
 so far and the open session's fallback file, or ``None`` when none could be written."""
 
-Failure = tuple[FailedWrite, StoreFailed]
 
-Retry = Callable[[], Awaitable[Failure | None]]
+@dataclass(frozen=True)
+class WriteFailure:
+    write: FailedWrite
+    error: StoreFailed
+
+
+Retry = Callable[[], Awaitable[WriteFailure | None]]
 """Retries the writes to the store a halt stopped, appending to the log again once they work;
 returns the write that failed and its error, if one did."""
 
@@ -86,7 +91,7 @@ class StorageHalt:
         self._explanation: str | None = None
         self._halting = False
         self._resuming = False
-        self._failures_while_lifted: list[Failure] | None = None
+        self._failures_while_lifted: list[WriteFailure] | None = None
         self._background = Background("storage halt", publish)
 
     @property
@@ -107,7 +112,7 @@ class StorageHalt:
         session again once it's lifted."""
         if self._fault is not None:
             if self._failures_while_lifted is not None:
-                self._failures_while_lifted.append((write, error))
+                self._failures_while_lifted.append(WriteFailure(write, error))
             return
         self._fault = fault_of(write, error)
         self._halting = self._background.start(self._halt(self._fault))
@@ -136,16 +141,16 @@ class StorageHalt:
             self._resuming = False
         self._fault, self._explanation = None, None
         if failed:
-            self.fail(*failed[0])
+            self.fail(failed[0].write, failed[0].error)
 
-    async def _lift(self) -> list[Failure]:
+    async def _lift(self) -> list[WriteFailure]:
         self._failures_while_lifted = []
         try:
             failure = await self._retry()
         finally:
             failed, self._failures_while_lifted = self._failures_while_lifted, None
         if failure is not None:
-            fault = fault_of(*failure)
+            fault = fault_of(failure.write, failure.error)
             raise Refused(STORAGE_FAILED, await self._explain(fault))
         return failed
 

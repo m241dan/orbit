@@ -20,6 +20,7 @@ from orbit.agent.domain.habitats import (
     HabitatOrigin,
 )
 from orbit.agent.domain.merge_holds import BlockingTask, FindingFix
+from orbit.agent.domain.verification import StepFailure
 from orbit.execution import ignore_change
 from orbit.protocol import BUGS_REVIEWER, TaskMerged, TaskSpec
 from tests.agent_fakes import (
@@ -406,7 +407,7 @@ async def test_a_fix_replayed_without_refused_work_beneath_is_rechecked_before_m
     seen, landed = await land_alone_over_refused_work(steps)
 
     assert steps.runs == ["Unit tests"]
-    assert landed.failure == (STEP, "1 test failed")
+    assert landed.failure == StepFailure(STEP, "1 test failed")
     assert landed.merged is None
     merges = [(e.task_id, e.result) for e in seen.events if isinstance(e, TaskMerged)]
     assert merges == [("waiting", "blocked")]

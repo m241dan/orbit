@@ -4,7 +4,7 @@ from typing import Protocol
 
 from orbit.agent.application.keeper import Contents
 from orbit.agent.application.ports import StoreFailed
-from orbit.agent.application.storage_halt import Failure, RetriedWrite, StorageHalt
+from orbit.agent.application.storage_halt import RetriedWrite, StorageHalt, WriteFailure
 from orbit.agent.domain.storage_halt import FailedWrite, SeqSpan
 from orbit.protocol import Event, LogGap
 
@@ -34,13 +34,13 @@ class ResumeParts:
     closing: Callable[[], bool]
 
 
-async def retried(writes: Sequence[RetriedWrite]) -> Failure | None:
+async def retried(writes: Sequence[RetriedWrite]) -> WriteFailure | None:
     """Retry ``writes`` in order, stopping at the first that fails; returns that write and its
     error, if one did."""
     for each in writes:
         error = await each.retry()
         if error is not None:
-            return each.write, error
+            return WriteFailure(each.write, error)
     return None
 
 
@@ -49,17 +49,17 @@ class StorageResume:
         self._halt = halt
         self._parts = parts
 
-    async def retry(self) -> Failure | None:
+    async def retry(self) -> WriteFailure | None:
         """Retry the session record's write, then the other saves, then appending to the event log,
         stopping at the first that fails; returns that write and its error, if one did."""
         record = self._parts.keeper.retried(self._parts.contents)
         saves = await retried((record, *self._parts.saves))
         return saves or await self._resume_log()
 
-    async def _resume_log(self) -> Failure | None:
+    async def _resume_log(self) -> WriteFailure | None:
         resumed = await self._parts.log.resume_log()
         if isinstance(resumed, StoreFailed):
-            return FailedWrite.EVENT_LOG, resumed
+            return WriteFailure(FailedWrite.EVENT_LOG, resumed)
         for first, last in resumed:
             await self._parts.log.put(LogGap(first_seq=first, last_seq=last))
         return None

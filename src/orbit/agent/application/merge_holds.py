@@ -160,12 +160,12 @@ class MergeHolds:
         if result.failure is None:
             await self._lift(name, result.commit)
             return
-        step, output = result.failure
-        failed = Hold(name, result.commit, step.name, output)
+        failure = result.failure
+        failed = Hold(name, result.commit, failure.step.name, failure.reason)
         decision = decide_failure(self._holds, failed, self._limit, self._fixing(name))
         fixed = await self._decide(decision, name)
         if fixed is not None:
-            await self._queue_fix(fixed, step, result.trigger)
+            await self._queue_fix(fixed, failure.step, result.trigger)
 
     async def hear_unlanded_fix(self, state: TaskState) -> None:
         name = self._fixes(state)

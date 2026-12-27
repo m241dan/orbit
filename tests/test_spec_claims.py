@@ -11,7 +11,7 @@ import pytest
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.ports import ReadFailed, TreeFailed
 from orbit.agent.application.tasks import Tasks
-from orbit.agent.application.verifier import Claim, Failure, Verification, Verifier
+from orbit.agent.application.verifier import Claim, Verification, Verifier
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.check_reuse import (
     EMPTY_WINDOW,
@@ -38,6 +38,7 @@ from orbit.agent.domain.verification import (
     FixTarget,
     Killed,
     StepFailed,
+    StepFailure,
     VerificationStep,
 )
 from orbit.agent.external.workspace import (
@@ -125,7 +126,7 @@ class Run:
     def notices(self) -> list[str]:
         return [event.message for event in self.published if isinstance(event, Notice)]
 
-    async def check(self, before: Tree, claim: Claim) -> Failure | Killed | MissingTool | None:
+    async def check(self, before: Tree, claim: Claim) -> StepFailure | Killed | MissingTool | None:
         return await self.verifier.check(self.task_id, before, str(self.root), claim)
 
 
@@ -233,7 +234,9 @@ async def test_a_spec_file_deleted_from_the_work_is_refused(specced: Path) -> No
     before = await write_workspace_tree(specced)
     (specced / SPEC_TEST).unlink()
 
-    assert await run.check(before, Claim()) == (SPEC_FOLDER_STEP, word_spec_refusal(SPEC_TEST))
+    assert await run.check(before, Claim()) == StepFailure(
+        SPEC_FOLDER_STEP, word_spec_refusal(SPEC_TEST)
+    )
     assert run.steps.runs == []
 
 
@@ -261,7 +264,7 @@ async def test_a_spec_file_an_appeal_removed_changed_in_the_work_is_refused(spec
 
     found = await run.check(before, Claim(agreed={SPEC_TEST: None}))
 
-    assert found == (SPEC_FOLDER_STEP, word_spec_refusal(SPEC_TEST))
+    assert found == StepFailure(SPEC_FOLDER_STEP, word_spec_refusal(SPEC_TEST))
 
 
 async def test_a_spec_file_an_appeal_changed_holding_its_agreed_text_goes_on(
@@ -273,7 +276,7 @@ async def test_a_spec_file_an_appeal_changed_holding_its_agreed_text_goes_on(
     (specced / SPEC_TEST).write_text(changed)
 
     assert await run.check(before, Claim(agreed={SPEC_TEST: changed})) is None
-    assert await run.check(before, Claim(agreed={SPEC_TEST: "other"})) == (
+    assert await run.check(before, Claim(agreed={SPEC_TEST: "other"})) == StepFailure(
         SPEC_FOLDER_STEP,
         word_spec_refusal(SPEC_TEST),
     )
@@ -305,7 +308,9 @@ async def test_a_spec_file_whose_name_isnt_utf8_is_refused(specced: Path) -> Non
 
     found = await run.check(before, Claim())
 
-    assert found == (SPEC_FOLDER_STEP, word_spec_refusal("spec/bug-regression/test_\ufffd.py"))
+    assert found == StepFailure(
+        SPEC_FOLDER_STEP, word_spec_refusal("spec/bug-regression/test_\ufffd.py")
+    )
     assert run.steps.runs == []
 
 
@@ -345,7 +350,9 @@ async def fail_session_read() -> tuple[OfferedCommand, ...]:
     raise ReadFailed("database is locked")
 
 
-async def check_fix_carrying_commandless_proof(run: Run) -> Failure | Killed | MissingTool | None:
+async def check_fix_carrying_commandless_proof(
+    run: Run,
+) -> StepFailure | Killed | MissingTool | None:
     start = await write_workspace_tree(run.root)
     (run.root / "spec" / "bug-regression").mkdir(parents=True)
     copy = build_spec_copy(
@@ -377,7 +384,7 @@ async def test_a_fix_whose_sessions_proofs_cant_be_read_is_refused_saying_so(rep
 
     found = await check_fix_carrying_commandless_proof(run)
 
-    assert found == (SPEC_FOLDER_STEP, word_claim_proofs_unread("database is locked"))
+    assert found == StepFailure(SPEC_FOLDER_STEP, word_claim_proofs_unread("database is locked"))
     assert run.steps.runs == []
 
 
@@ -427,7 +434,9 @@ async def test_a_claim_without_proofs_changing_a_spec_file_reads_no_session_proo
     before = await write_workspace_tree(specced)
     (specced / SPEC_TEST).write_text("x = 2\n")
 
-    assert await run.check(before, Claim()) == (SPEC_FOLDER_STEP, word_spec_refusal(SPEC_TEST))
+    assert await run.check(before, Claim()) == StepFailure(
+        SPEC_FOLDER_STEP, word_spec_refusal(SPEC_TEST)
+    )
 
 
 async def test_a_new_spec_file_in_a_project_without_the_folder_is_refused_with_proofs(
@@ -440,7 +449,7 @@ async def test_a_new_spec_file_in_a_project_without_the_folder_is_refused_with_p
 
     found = await run.check(before, Claim(proofs=(StoredProof(1, PROOF),)))
 
-    assert found == (SPEC_FOLDER_STEP, word_spec_refusal("spec/mine.py"))
+    assert found == StepFailure(SPEC_FOLDER_STEP, word_spec_refusal("spec/mine.py"))
 
 
 async def test_a_spec_folder_is_left_alone_in_a_project_without_it_or_proofs(repo: Path) -> None:
@@ -467,7 +476,7 @@ async def test_a_spec_setting_change_is_refused_in_a_project_without_the_folder_
     before = await write_workspace_tree(repo)
     (repo / CONFIG_PATH).write_text(f'{CONFIG}\n[spec]\nfolder = "checks"\n')
 
-    assert await run.check(before, Claim()) == (SPEC_FOLDER_STEP, SPEC_SETTING_REFUSAL)
+    assert await run.check(before, Claim()) == StepFailure(SPEC_FOLDER_STEP, SPEC_SETTING_REFUSAL)
     assert run.steps.runs == []
 
 
@@ -481,7 +490,7 @@ async def test_an_unparsable_config_is_refused_in_a_project_without_the_folder_o
     found = await run.check(before, Claim())
 
     error = "Expected '=' after a key in a key/value pair (at line 1, column 5)"
-    assert found == (SPEC_FOLDER_STEP, word_config_syntax_refusal(error))
+    assert found == StepFailure(SPEC_FOLDER_STEP, word_config_syntax_refusal(error))
     assert run.steps.runs == []
 
 
@@ -507,7 +516,7 @@ async def test_the_configured_spec_folder_is_the_one_guarded(specced: Path) -> N
 
     found = await run.check(before, Claim(spec_folder="checks"))
 
-    assert found == (SPEC_FOLDER_STEP, word_spec_refusal("checks/test_y.py"))
+    assert found == StepFailure(SPEC_FOLDER_STEP, word_spec_refusal("checks/test_y.py"))
 
 
 async def test_a_spec_folder_git_cant_diff_fails_the_check(specced: Path) -> None:
@@ -533,7 +542,7 @@ async def test_work_replacing_the_config_with_a_submodule_is_refused(specced: Pa
     (specced / CONFIG_PATH).mkdir()
     git(specced, "update-index", "--add", "--cacheinfo", f"160000,{start},{CONFIG_PATH}")
 
-    assert await run.check(before, Claim()) == (SPEC_FOLDER_STEP, SPEC_SETTING_REFUSAL)
+    assert await run.check(before, Claim()) == StepFailure(SPEC_FOLDER_STEP, SPEC_SETTING_REFUSAL)
     assert run.steps.runs == []
 
 
@@ -545,13 +554,15 @@ async def test_work_replacing_a_spec_file_with_a_submodule_is_refused(specced: P
     (specced / SPEC_TEST).mkdir()
     git(specced, "update-index", "--add", "--cacheinfo", f"160000,{start},{SPEC_TEST}")
 
-    assert await run.check(before, Claim()) == (SPEC_FOLDER_STEP, word_spec_refusal(SPEC_TEST))
+    assert await run.check(before, Claim()) == StepFailure(
+        SPEC_FOLDER_STEP, word_spec_refusal(SPEC_TEST)
+    )
     assert run.steps.runs == []
 
 
 async def check_fallback_fix(
     run: Run, fixing: FixTarget | None
-) -> Failure | Killed | MissingTool | None:
+) -> StepFailure | Killed | MissingTool | None:
     fix_id = run.tasks.board.add(TaskSpec(prompt="Fix the spec.", role="coder"), fixes=run.task_id)
     before = await write_workspace_tree(run.root)
     (run.root / "src.py").write_text("x = 3\n")
@@ -567,7 +578,7 @@ async def test_a_fallback_fix_keeping_its_fixed_tasks_spec_change_is_refused(
 
     found = await check_fallback_fix(run, FixTarget(SPEC_FOLDER_STEP.name, start))
 
-    assert found == (SPEC_FOLDER_STEP, word_spec_refusal(SPEC_TEST))
+    assert found == StepFailure(SPEC_FOLDER_STEP, word_spec_refusal(SPEC_TEST))
     assert run.steps.runs == []
 
 
@@ -580,7 +591,7 @@ async def test_a_fallback_fix_keeping_its_fixed_tasks_spec_folder_deletion_is_re
 
     found = await check_fallback_fix(run, FixTarget(SPEC_FOLDER_STEP.name, start))
 
-    assert found == (SPEC_FOLDER_STEP, word_spec_refusal(SPEC_TEST))
+    assert found == StepFailure(SPEC_FOLDER_STEP, word_spec_refusal(SPEC_TEST))
     assert run.steps.runs == []
 
 
@@ -593,7 +604,7 @@ async def test_a_fallback_fix_keeping_its_fixed_tasks_spec_setting_change_is_ref
 
     found = await check_fallback_fix(run, FixTarget(SPEC_FOLDER_STEP.name, start))
 
-    assert found == (SPEC_FOLDER_STEP, SPEC_SETTING_REFUSAL)
+    assert found == StepFailure(SPEC_FOLDER_STEP, SPEC_SETTING_REFUSAL)
 
 
 async def test_a_fallback_fix_undoing_its_fixed_tasks_spec_change_goes_on(specced: Path) -> None:
@@ -634,7 +645,7 @@ async def test_a_fix_whose_fixed_tasks_start_is_unknown_goes_on_without_a_spec_f
 
 async def check_fix_changing(
     run: Run, fixing: FixTarget | None, change: Callable[[], object]
-) -> Failure | Killed | MissingTool | None:
+) -> StepFailure | Killed | MissingTool | None:
     fix_id = run.tasks.board.add(TaskSpec(prompt="Fix the pair.", role="coder"), fixes=run.task_id)
     before = await write_workspace_tree(run.root)
     change()
@@ -672,7 +683,7 @@ async def test_a_pair_fix_changing_the_spec_folder_itself_is_refused(specced: Pa
 
     found = await check_fix_changing(run, fixing, change_spec(specced))
 
-    assert found == (SPEC_FOLDER_STEP, word_spec_refusal(SPEC_TEST))
+    assert found == StepFailure(SPEC_FOLDER_STEP, word_spec_refusal(SPEC_TEST))
     assert run.steps.runs == []
 
 
@@ -694,7 +705,7 @@ async def test_a_fallback_fix_of_a_pair_fix_keeping_its_spec_change_is_refused(
 
     found = await check_fix_changing(run, fixing, change_src(specced))
 
-    assert found == (SPEC_FOLDER_STEP, word_spec_refusal(SPEC_TEST))
+    assert found == StepFailure(SPEC_FOLDER_STEP, word_spec_refusal(SPEC_TEST))
 
 
 async def test_a_fallback_fix_of_a_pair_fix_undoing_its_spec_change_goes_on(
@@ -729,7 +740,7 @@ async def test_a_fix_whose_start_was_lost_keeping_a_spec_change_is_refused_from_
 
     found = await check_fix_changing(run, fixing, change_src(specced))
 
-    assert found == (SPEC_FOLDER_STEP, word_spec_refusal(SPEC_TEST))
+    assert found == StepFailure(SPEC_FOLDER_STEP, word_spec_refusal(SPEC_TEST))
     assert run.steps.runs == []
 
 
@@ -811,7 +822,7 @@ async def test_a_fallback_fix_after_a_rebase_keeping_its_chains_spec_change_is_r
 
     found = await check_fix_changing(rebased.run, rebased.fixing, change_src(specced))
 
-    assert found == (SPEC_FOLDER_STEP, word_spec_refusal(SPEC_TEST))
+    assert found == StepFailure(SPEC_FOLDER_STEP, word_spec_refusal(SPEC_TEST))
     assert rebased.run.steps.runs == []
 
 
@@ -825,7 +836,7 @@ async def test_a_fallback_fix_after_a_rebase_keeping_its_chains_spec_setting_cha
 
     found = await check_fix_changing(rebased.run, rebased.fixing, change_src(specced))
 
-    assert found == (SPEC_FOLDER_STEP, SPEC_SETTING_REFUSAL)
+    assert found == StepFailure(SPEC_FOLDER_STEP, SPEC_SETTING_REFUSAL)
 
 
 async def test_a_fallback_fix_after_a_rebase_undoing_its_chains_spec_change_goes_on(
@@ -892,7 +903,7 @@ async def test_a_fallback_fix_editing_a_spec_file_main_changed_after_it_caught_u
 
     found = await check_fix_changing(rebased.run, rebased.fixing, edit)
 
-    assert found == (SPEC_FOLDER_STEP, word_spec_refusal(MAIN_SPEC_TEST))
+    assert found == StepFailure(SPEC_FOLDER_STEP, word_spec_refusal(MAIN_SPEC_TEST))
     assert rebased.run.steps.runs == []
 
 

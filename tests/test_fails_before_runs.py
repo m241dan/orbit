@@ -17,7 +17,6 @@ from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import (
     NO_CONTEXT,
     Claim,
-    Failure,
     StepContext,
     Verification,
     Verifier,
@@ -32,6 +31,7 @@ from orbit.agent.domain.trees import GitFailed, ListedPaths, NotTaken
 from orbit.agent.domain.verification import (
     Killed,
     StepFailed,
+    StepFailure,
     StepOutcome,
     StepPassed,
     VerificationStep,
@@ -186,7 +186,7 @@ class Fixing:
 
     async def claim(
         self, *proofs: StoredProof, context: StepContext = NO_CONTEXT
-    ) -> Failure | Killed | MissingTool | None:
+    ) -> StepFailure | Killed | MissingTool | None:
         before = await write_workspace_tree(self.root)
         self.work()
         claim = Claim(context, proofs=proofs)
@@ -229,7 +229,7 @@ async def test_a_new_test_passing_before_the_fix_goes_back_naming_it(fixing: Fix
 
     found = await fixing.claim(TEST_PROOF)
 
-    assert found == (
+    assert found == StepFailure(
         FAILS_BEFORE_STEP,
         "Your new tests pass on the code before your change, so they don't show the bug:"
         f" {NEW_TEST}. Make them fail there.\n\nThey passed:\n\n1 passed",
@@ -245,7 +245,7 @@ async def test_a_new_test_that_cant_import_before_the_fix_goes_back_without_sayi
 
     found = await fixing.claim(TEST_PROOF)
 
-    assert found == (
+    assert found == StepFailure(
         FAILS_BEFORE_STEP,
         "Your new tests don't fail on an assertion on the code before your change, so they"
         f" don't show the bug: {NEW_TEST}. Make them fail there on an assertion.\n\n"
@@ -271,7 +271,7 @@ async def test_each_entrys_files_run_once_with_its_command(fixing: Fixing) -> No
 async def test_a_test_proof_with_no_new_matching_test_asks_for_one(fixing: Fixing) -> None:
     fixing.add("tests/helpers.py")
 
-    assert await fixing.claim(TEST_PROOF) == (FAILS_BEFORE_STEP, NO_NEW_TEST)
+    assert await fixing.claim(TEST_PROOF) == StepFailure(FAILS_BEFORE_STEP, NO_NEW_TEST)
     assert fixing.checkouts.made == []
     assert fixing.log.names == [PROOF_STEP]
 
@@ -289,13 +289,13 @@ async def test_a_rule_proof_with_a_new_test_runs_it(fixing: Fixing) -> None:
     found = await fixing.claim(RULE_PROOF)
 
     assert found is not None and not isinstance(found, Killed | MissingTool)
-    assert found[0] == FAILS_BEFORE_STEP
+    assert found.step == FAILS_BEFORE_STEP
 
 
 async def test_changed_test_files_arent_run(fixing: Fixing) -> None:
     (fixing.root / "tests/test_old.py").write_text("def test_old():\n    assert False\n")
 
-    assert await fixing.claim(TEST_PROOF) == (FAILS_BEFORE_STEP, NO_NEW_TEST)
+    assert await fixing.claim(TEST_PROOF) == StepFailure(FAILS_BEFORE_STEP, NO_NEW_TEST)
     assert fixing.checkouts.made == []
 
 
@@ -311,7 +311,7 @@ async def test_a_deleted_test_file_isnt_run_beside_the_new_test(fixing: Fixing) 
 async def test_a_deleted_test_file_alone_asks_for_a_new_test(fixing: Fixing) -> None:
     (fixing.root / "tests/test_old.py").unlink()
 
-    assert await fixing.claim(TEST_PROOF) == (FAILS_BEFORE_STEP, NO_NEW_TEST)
+    assert await fixing.claim(TEST_PROOF) == StepFailure(FAILS_BEFORE_STEP, NO_NEW_TEST)
     assert fixing.checkouts.made == []
 
 
@@ -329,7 +329,7 @@ async def test_new_files_under_the_spec_folder_arent_run(fixing: Fixing) -> None
         fixing.task_id, str(fixing.root), after, (TEST_PROOF,), fixing.image
     )
 
-    assert found == (FAILS_BEFORE_STEP, NO_NEW_TEST)
+    assert found == StepFailure(FAILS_BEFORE_STEP, NO_NEW_TEST)
 
 
 async def test_without_test_paths_the_check_is_skipped_with_one_notice_per_task(
@@ -390,7 +390,7 @@ async def test_a_failing_proof_goes_back_before_the_check(fixing: Fixing) -> Non
 
     found = await fixing.claim(TEST_PROOF)
 
-    assert found == (VerificationStep(PROOF_STEP, PROOF.command), "1 passed")
+    assert found == StepFailure(VerificationStep(PROOF_STEP, PROOF.command), "1 passed")
     assert fixing.checkouts.made == []
 
 
@@ -507,6 +507,6 @@ async def test_the_host_runs_the_check_with_the_test_paths_in_use(repo: Path) ->
     matched = await check("1", str(repo), after, (TEST_PROOF,), image)
 
     assert unset is None
-    assert unmatched == (FAILS_BEFORE_STEP, NO_NEW_TEST)
+    assert unmatched == StepFailure(FAILS_BEFORE_STEP, NO_NEW_TEST)
     assert matched is None
     await session.close()

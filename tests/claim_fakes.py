@@ -4,12 +4,12 @@ from typing import Any
 
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.ports import AgentLaunch, ProcessScanFailed, Reply
-from orbit.agent.application.verifier import NO_CLAIM, Claim, Failure, Verifier
+from orbit.agent.application.verifier import NO_CLAIM, Claim, Verifier
 from orbit.agent.domain.check_reuse import Reuse, ReuseStop
 from orbit.agent.domain.habitat_waits import MissingTool
 from orbit.agent.domain.stray_processes import ProcessIdentity, ProcessScan, is_scanned
 from orbit.agent.domain.trees import Tree
-from orbit.agent.domain.verification import FixTarget, Killed
+from orbit.agent.domain.verification import FixTarget, Killed, StepFailure
 from orbit.protocol import Event, ToolCallStarted, TurnEndReason, TurnFinished
 from tests.agent_fakes import FakeHost, ScriptedLauncher
 
@@ -125,6 +125,6 @@ class ClaimsVerifier(Verifier):
         root: str,
         claim: Claim = NO_CLAIM,
         fixing: FixTarget | None = None,
-    ) -> Failure | Killed | MissingTool | None:
+    ) -> StepFailure | Killed | MissingTool | None:
         self.reuses = (*self.reuses, claim.reuse)
         return await super().check(task_id, before, root, claim, fixing)

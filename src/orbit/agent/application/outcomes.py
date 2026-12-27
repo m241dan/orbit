@@ -8,9 +8,9 @@ from orbit.agent.application.ports import (
     TreeFailed,
 )
 from orbit.agent.application.tasks import Tasks
-from orbit.agent.application.verifier import Failure
 from orbit.agent.domain.endings import CANCELLED, Ending, bug, error
 from orbit.agent.domain.habitat_waits import HabitatNeed
+from orbit.agent.domain.verification import StepFailure
 from orbit.execution import ignore_awaited
 from orbit.execution.cancelling import cancelling
 from orbit.protocol import ACTIVE_STATUSES, AGENT_FAILED, GIT_FAILED, ErrorOccurred, TaskStatus
@@ -19,7 +19,7 @@ from orbit.protocol import ACTIVE_STATUSES, AGENT_FAILED, GIT_FAILED, ErrorOccur
 @dataclass(frozen=True)
 class Outcome:
     status: TaskStatus
-    failure: Failure | None = None
+    failure: StepFailure | None = None
     summaries: tuple[str, ...] = ()
     reason: str = ""
     detail: str = ""

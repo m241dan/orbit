@@ -18,7 +18,7 @@ from orbit.agent.application.merge_holds import HoldParts, MergeHolds
 from orbit.agent.application.ports import Merge, ReadFailed, TreeFailed
 from orbit.agent.application.run_mounts import HandedFiles, RunMounts
 from orbit.agent.application.tasks import Tasks
-from orbit.agent.application.verifier import NO_CLAIM, Claim, Failure, Verifier
+from orbit.agent.application.verifier import NO_CLAIM, Claim, Verifier
 from orbit.agent.application.work_lane import WorkLane
 from orbit.agent.domain.appeals import NO_APPEALS_BOOK, Appeal, AppealBook
 from orbit.agent.domain.board import TaskBoard
@@ -57,7 +57,7 @@ from orbit.agent.domain.spec_folder import (
     write_spec_marker,
 )
 from orbit.agent.domain.trees import Tree
-from orbit.agent.domain.verification import FixTarget, Killed
+from orbit.agent.domain.verification import FixTarget, Killed, StepFailure
 from orbit.execution import ignore_change
 from orbit.protocol import BUGS_REVIEWER, Notice, TaskMerged, TaskSpec
 from tests.agent_fakes import (
@@ -113,7 +113,7 @@ class PassingVerifier(Verifier):
         root: str,
         claim: Claim = NO_CLAIM,
         fixing: FixTarget | None = None,
-    ) -> Failure | Killed | MissingTool | None:
+    ) -> StepFailure | Killed | MissingTool | None:
         return None
 
 

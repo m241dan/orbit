@@ -8,7 +8,6 @@ from orbit.agent.application.spec_change import ComparedWork, read_spec_change
 from orbit.agent.application.verifier import (
     NO_CONTEXT,
     Claim,
-    Failure,
     StepContext,
     Verifier,
     convert_missing,
@@ -27,7 +26,7 @@ from orbit.agent.domain.proofs import StoredProof
 from orbit.agent.domain.spec_folder import SpecChange
 from orbit.agent.domain.step_images import add_step_binds
 from orbit.agent.domain.trees import NotTaken
-from orbit.agent.domain.verification import Killed
+from orbit.agent.domain.verification import Killed, StepFailure
 from orbit.execution.cancelling import waited_out
 from orbit.protocol import MergeResult, TaskMerged
 from orbit.tracing import AttributeKey, SpanEventName, current_span
@@ -105,7 +104,7 @@ class Landing:
 
     commit: str | None = None
     result: MergeResult | None = None
-    failure: Failure | Killed | Refusal | RecheckUnmade | None = None
+    failure: StepFailure | Killed | Refusal | RecheckUnmade | None = None
     stacked: tuple[str | None, ...] = ()
     detail: str = ""
 
@@ -306,7 +305,7 @@ class Lander:
 
     async def _integrate(
         self, task_id: str, root: str, beneath: Beneath
-    ) -> Merge | Failure | Killed | RecheckUnmade:
+    ) -> Merge | StepFailure | Killed | RecheckUnmade:
         merge = await self._tree.integrate()
         for _ in range(MAX_REBASES):
             if merge.result != "rebased":
@@ -323,7 +322,7 @@ class Lander:
 
     async def _recheck(
         self, task_id: str, root: str, beneath: Beneath
-    ) -> Failure | Killed | RecheckUnmade | None:
+    ) -> StepFailure | Killed | RecheckUnmade | None:
         verifier = self._verifier
         if verifier is None:
             return None

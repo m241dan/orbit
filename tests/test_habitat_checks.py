@@ -18,7 +18,6 @@ from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import (
     NO_CLAIM,
     Claim,
-    Failure,
     StepContext,
     Verification,
     Verifier,
@@ -39,6 +38,7 @@ from orbit.agent.domain.verification import (
     FixTarget,
     Killed,
     StepFailed,
+    StepFailure,
     VerificationStep,
 )
 from orbit.execution import ignore_awaited
@@ -94,7 +94,7 @@ class FromDigest(Verifier):
         root: str,
         claim: Claim = NO_CLAIM,
         fixing: FixTarget | None = None,
-    ) -> Failure | Killed | MissingTool | None:
+    ) -> StepFailure | Killed | MissingTool | None:
         reuse = (
             Reuse(claim.reuse.window, f"digest:{self.digest}")
             if isinstance(claim.reuse, Reuse)
@@ -397,7 +397,7 @@ async def test_a_named_sets_mirror_checkout_is_dropped_after_a_failed_step() -> 
 
     assert [step.name for step in run.steps.runs] == ["setup", "Lint"]
     assert run.checkouts.dropped == [SET_CHECKOUT]
-    assert runs.failures["slow"][1] == "lint failed"
+    assert runs.failures["slow"].reason == "lint failed"
 
 
 async def test_a_named_sets_mirror_checkout_is_dropped_when_its_run_is_cancelled() -> None:

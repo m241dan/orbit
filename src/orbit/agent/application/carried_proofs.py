@@ -185,16 +185,17 @@ class ProofStore:
     async def give_proven_filings(self, groups: Mapping[str, ReviewGroup]) -> StoreFailed | None:
         """Give the proofs of each proven finding filed in ``groups`` its task even while the
         session is halted, returning the first write's error and writing nothing after it."""
+        session_id = self._site.session_id()
         filings = tuple(
-            (batch, task_id, findings)
+            ProofFiling(session_id, batch, tuple(findings), task_id)
             for batch, group in groups.items()
             for task_id, findings in find_proven_filings(group).items()
         )
         with self.open_carry() as carry:
-            for _, task_id, _ in filings:
-                carry(task_id)
-            for batch, task_id, findings in filings:
-                error = await self._give(batch, findings, task_id)
+            for filing in filings:
+                carry(filing.task)
+            for filing in filings:
+                error = await self._write(filing)
                 if error is not None:
                     return error
         return None
@@ -202,9 +203,12 @@ class ProofStore:
     async def _give(
         self, batch: str, findings: Collection[str], task_id: str
     ) -> StoreFailed | None:
-        site = self._site
-        filing = ProofFiling(site.session_id(), batch, tuple(findings), task_id)
-        given = await outcome(site.store.give_proofs_task(filing))
+        return await self._write(
+            ProofFiling(self._site.session_id(), batch, tuple(findings), task_id)
+        )
+
+    async def _write(self, filing: ProofFiling) -> StoreFailed | None:
+        given = await outcome(self._site.store.give_proofs_task(filing))
         return given if isinstance(given, StoreFailed) else None
 
     def make_retry(self, groups: Callable[[], Mapping[str, ReviewGroup]]) -> ProofRetry:

@@ -17,6 +17,7 @@ from orbit.agent.domain.endings import (
 )
 from orbit.agent.domain.verification import (
     Killed,
+    StepFailure,
     VerificationStep,
     failure_reason,
     failure_report,
@@ -92,7 +93,7 @@ def test_each_phase_ends_its_task_as_its_status() -> None:
 
 def test_a_fallback_after_a_failure_ends_unverified_for_that_step() -> None:
     step = VerificationStep("Lint", ("ruff", "check"))
-    ending = task_ending("fallback", (step, "E501"), "", None)
+    ending = task_ending("fallback", StepFailure(step, "E501"), "", None)
     assert ending == ("unverified", failure_reason(step, "E501"))
 
 
@@ -117,21 +118,25 @@ LINT = VerificationStep("Lint", ("ruff", "check"))
         (Killed(LINT), "first_run", UnverifiedEnding(word_kill(LINT), "", None)),
         (Killed(LINT), "after_rebase", UnverifiedEnding(word_kill(LINT), "", None)),
         (
-            (LINT, "E501"),
+            StepFailure(LINT, "E501"),
             "first_run",
-            UnverifiedEnding("Lint failed", failure_report(LINT, "E501"), (LINT, "E501")),
+            UnverifiedEnding(
+                "Lint failed", failure_report(LINT, "E501"), StepFailure(LINT, "E501")
+            ),
         ),
         (
-            (LINT, "E501"),
+            StepFailure(LINT, "E501"),
             "after_rebase",
             UnverifiedEnding(
-                "Lint failed after rebasing", failure_report(LINT, "E501"), (LINT, "E501")
+                "Lint failed after rebasing",
+                failure_report(LINT, "E501"),
+                StepFailure(LINT, "E501"),
             ),
         ),
     ],
 )
 def test_an_unverified_ending_carries_a_failure_for_a_fix_but_not_a_kill(
-    failure: tuple[VerificationStep, str] | Killed,
+    failure: StepFailure | Killed,
     recheck: Recheck,
     expected: UnverifiedEnding,
 ) -> None:
@@ -144,7 +149,7 @@ def test_other_phases_end_as_their_run_ended() -> None:
         "gave_up",
         run_ending("gave_up", "gave_up", "Too vague.", None),
     )
-    assert task_ending("working", (step, "E501"), "", "boom") == (
+    assert task_ending("working", StepFailure(step, "E501"), "", "boom") == (
         "error",
         run_ending("error", "working", "", "boom"),
     )

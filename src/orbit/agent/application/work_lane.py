@@ -52,7 +52,7 @@ from orbit.agent.application.spec_change import (
 from orbit.agent.application.task_trace import TaskTracing
 from orbit.agent.application.tasks import Changed, Tasks
 from orbit.agent.application.triggers import TriggerEngine
-from orbit.agent.application.verifier import Failure, Verifier
+from orbit.agent.application.verifier import Verifier
 from orbit.agent.domain.appeals import (
     NO_APPEALS_BOOK,
     NOTHING_LEFT,
@@ -124,6 +124,7 @@ from orbit.agent.domain.verification import (
     CheckSet,
     FallbackFixes,
     Killed,
+    StepFailure,
     fix_prompt,
 )
 from orbit.execution.cancelling import stop, waited_out
@@ -1184,13 +1185,13 @@ class WorkLane:
         return fix_id
 
     async def _queue_fix(
-        self, verifier: Verifier, task_id: str, failure: Failure, before: Tree
+        self, verifier: Verifier, task_id: str, failure: StepFailure, before: Tree
     ) -> None:
         escalated = await self._desk.pairs.find_escalated(task_id)
         if escalated is not None:
             await self._publish(Notice(message=word_fix_withheld(task_id, escalated)))
             return
-        step, output = failure
+        step = failure.step
         limit = verifier.verification.fallback_fixes
         if self._fallbacks.exhausted(task_id, step.name, limit):
             message = f"Verification step {step.name!r} still fails after {limit} fix attempts."
@@ -1198,7 +1199,7 @@ class WorkLane:
             return
         failed = self._board.get(task_id)
         fix = TaskSpec(
-            prompt=fix_prompt(step, output),
+            prompt=fix_prompt(step, failure.reason),
             settings=failed.task.settings,
             skills=failed.task.skills,
         )
@@ -1241,7 +1242,7 @@ def _unmerged(landing: Landing) -> tuple[MergeResult, str]:
     return "rebased", _fail_rebased(landing.failure).reason
 
 
-def _fail_rebased(failure: Failure | Killed | Refusal | RecheckUnmade) -> Outcome:
+def _fail_rebased(failure: StepFailure | Killed | Refusal | RecheckUnmade) -> Outcome:
     if isinstance(failure, Refusal | RecheckUnmade):
         return Outcome("unverified", reason=failure.reason, detail=failure.reason)
     ending = end_unverified(failure, "after_rebase")

@@ -24,6 +24,7 @@ from orbit.agent.domain.verification import (
     FixTarget,
     Killed,
     StepFailed,
+    StepFailure,
     StepKilled,
     StepOutcome,
     StepPassed,
@@ -326,7 +327,9 @@ async def test_first_failure_runs_steps_in_order_until_one_fails() -> None:
     async def on_step(number: int, status: StepReport) -> None:
         progress.append((number, status))
 
-    assert await first_failure(steps, run_step, "here", on_step) == (steps[1], "b output")
+    assert await first_failure(steps, run_step, "here", on_step) == StepFailure(
+        steps[1], "b output"
+    )
     assert ran == ["a@here", "b@here"]
     assert progress == [(0, "running"), (0, "passed"), (1, "running"), (1, "failed")]
 
@@ -388,12 +391,12 @@ def test_a_step_lacking_a_program_is_converted_to_its_failure_with_its_output() 
     step = python_step("", "Tests")
     missing = MissingTool(step, "protoc", "sh: 1: protoc: not found\n")
 
-    assert convert_missing(missing) == (step, "sh: 1: protoc: not found\n")
+    assert convert_missing(missing) == StepFailure(step, "sh: 1: protoc: not found\n")
 
 
 def test_a_failure_a_killed_step_and_none_pass_through_conversion_unchanged() -> None:
     step = python_step("", "Tests")
-    failure = (step, "1 test failed")
+    failure = StepFailure(step, "1 test failed")
     killed = Killed(step)
 
     assert convert_missing(failure) is failure

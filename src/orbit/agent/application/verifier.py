@@ -90,6 +90,7 @@ from orbit.agent.domain.verification import (
     NotAFix,
     PickedSteps,
     StepFailed,
+    StepFailure,
     StepKilled,
     StepOutcome,
     StepPassed,
@@ -133,7 +134,6 @@ T = TypeVar("T")
 _NO_TELEMETRY = NoTelemetry()
 
 
-Failure = tuple[VerificationStep, str]
 OnStep = Callable[[int, StepReport], Awaitable[None]]
 Alone = Callable[[], AbstractAsyncContextManager[None]]
 """Run a block holding a slot once no other check run holds one."""
@@ -141,7 +141,7 @@ Alone = Callable[[], AbstractAsyncContextManager[None]]
 TaskChecks = Callable[[], tuple[VerificationStep, ...]]
 
 CheckFailsBefore = Callable[
-    [str, str, str, Sequence[StoredProof], StepImage], Awaitable[Failure | None]
+    [str, str, str, Sequence[StoredProof], StepImage], Awaitable[StepFailure | None]
 ]
 """Why a task, by id, carrying the proofs given, whose work in a directory Orbit wrote as a tree,
 given the directory and then the tree, goes back for its new tests, run from the image given, not
@@ -159,7 +159,7 @@ async def first_failure(
     run_step: RunStep,
     root: str,
     on_step: OnStep | None = None,
-) -> Failure | Killed | None:
+) -> StepFailure | Killed | None:
     return convert_missing(await find_unpassed(steps, run_step, root, on_step))
 
 
@@ -168,7 +168,7 @@ async def find_unpassed(
     run_step: RunStep,
     root: str,
     on_step: OnStep | None = None,
-) -> Failure | Killed | MissingTool | None:
+) -> StepFailure | Killed | MissingTool | None:
     ordered = tuple(steps)
 
     async def run(step: VerificationStep, done: tuple[StepOutcome, ...]) -> StepOutcome:
@@ -219,38 +219,46 @@ def _report(outcome: StepOutcome) -> StepReport:
 
 def _classify_unpassed(
     step: VerificationStep, outcome: StepFailed | StepKilled
-) -> Failure | Killed | MissingTool:
+) -> StepFailure | Killed | MissingTool:
     if isinstance(outcome, StepKilled):
         return Killed(step)
     program = find_missing_program(outcome, step.command)
-    return (step, outcome.output) if program is None else MissingTool(step, program, outcome.output)
+    return (
+        StepFailure(step, outcome.output)
+        if program is None
+        else MissingTool(step, program, outcome.output)
+    )
 
 
 @overload
-def convert_missing(found: Failure | MissingTool) -> Failure: ...
+def convert_missing(found: StepFailure | MissingTool) -> StepFailure: ...
 
 
 @overload
-def convert_missing(found: Failure | Killed | MissingTool | None) -> Failure | Killed | None: ...
+def convert_missing(
+    found: StepFailure | Killed | MissingTool | None,
+) -> StepFailure | Killed | None: ...
 
 
-def convert_missing(found: Failure | Killed | MissingTool | None) -> Failure | Killed | None:
+def convert_missing(
+    found: StepFailure | Killed | MissingTool | None,
+) -> StepFailure | Killed | None:
     if isinstance(found, MissingTool):
-        return found.step, found.output
+        return StepFailure(found.step, found.output)
     return found
 
 
 @overload
-def convert_to_failure(found: Failure | Killed) -> Failure: ...
+def convert_to_failure(found: StepFailure | Killed) -> StepFailure: ...
 
 
 @overload
-def convert_to_failure(found: Failure | Killed | None) -> Failure | None: ...
+def convert_to_failure(found: StepFailure | Killed | None) -> StepFailure | None: ...
 
 
-def convert_to_failure(found: Failure | Killed | None) -> Failure | None:
+def convert_to_failure(found: StepFailure | Killed | None) -> StepFailure | None:
     if isinstance(found, Killed):
-        return found.step, found.reason
+        return StepFailure(found.step, found.reason)
     return found
 
 
@@ -416,7 +424,7 @@ class Verifier:
         root: str,
         claim: Claim = NO_CLAIM,
         fixing: FixTarget | None = None,
-    ) -> Failure | Killed | MissingTool | None:
+    ) -> StepFailure | Killed | MissingTool | None:
         """Verify task ``task_id`` at ``root``, returning the first failure, Orbit's refusal of a
         change to the spec folder or the ``[spec]`` setting first of all. Raises
         :class:`TreeFailed` when git can't read the work's changes, the spec folder, its marker or
@@ -472,8 +480,8 @@ class Verifier:
         work: _CheckedWork,
         proofs: Sequence[StoredProof],
         image: StepImage,
-    ) -> Callable[[], Awaitable[Failure | None]]:
-        async def check() -> Failure | None:
+    ) -> Callable[[], Awaitable[StepFailure | None]]:
+        async def check() -> StepFailure | None:
             if not isinstance(work.after, str):
                 return None
             return await self.fails_before(task_id, work.root, work.after, proofs, image)
@@ -486,7 +494,7 @@ class Verifier:
         fix: _SpecFix,
         trees: TreePair,
         claim: Claim,
-    ) -> Failure | None:
+    ) -> StepFailure | None:
         comparable = find_comparable_trees(trees.before, trees.after)
         open_tree_files = self.verification.open_tree_files
         if comparable is None or open_tree_files is None:
@@ -503,7 +511,7 @@ class Verifier:
             tree, claim.spec_folder, chosen.base, compared, changes.changed
         )
         reason = await self._find_claim_reason(change, claim)
-        return None if reason is None else (SPEC_FOLDER_STEP, reason)
+        return None if reason is None else StepFailure(SPEC_FOLDER_STEP, reason)
 
     async def _find_claim_reason(self, change: SpecChange, claim: Claim) -> str | None:
         return await judge_spec_change(
@@ -763,7 +771,7 @@ class Verifier:
         root: str,
         run_step: RunStep,
         start: tuple[int, _CheckBetween],
-    ) -> Failure | Killed | MissingTool | None:
+    ) -> StepFailure | Killed | MissingTool | None:
         reused, between = start
         started = time.monotonic()
         progress = _pending(steps)
@@ -780,7 +788,7 @@ class Verifier:
             _record_step(steps[number].name, status, _measure(status, started))
             await self._publish(_describe_finish(task_id, number, status))
 
-        async def run_from(first: int, end: int) -> Failure | Killed | MissingTool | None:
+        async def run_from(first: int, end: int) -> StepFailure | Killed | MissingTool | None:
             async def on_run(number: int, status: StepReport) -> None:
                 await on_step(first + number, status)
 
@@ -806,7 +814,7 @@ async def _list_no_session_commands() -> Sequence[OfferedCommand]:
 
 async def _skip_fails_before(
     task_id: str, root: str, after: str, proofs: Sequence[StoredProof], image: StepImage
-) -> Failure | None:
+) -> StepFailure | None:
     return None
 
 
@@ -834,7 +842,7 @@ class _CheckBetween:
     ``after`` is 0."""
 
     after: int
-    check: Callable[[], Awaitable[Failure | None]]
+    check: Callable[[], Awaitable[StepFailure | None]]
 
 
 def _describe_finish(task_id: str, step: int, status: StepReport) -> VerificationFinished:
@@ -887,12 +895,12 @@ def _find_recorded_detail(stop: ReuseStop | None) -> str:
     return stop.detail
 
 
-def record_result(failure: Failure | Killed | MissingTool | None) -> None:
+def record_result(failure: StepFailure | Killed | MissingTool | None) -> None:
     found = convert_missing(failure)
     if found is None:
         current_span().set_attributes({AttributeKey.VERIFY_RESULT: "passed"})
         return
-    step, result = (found.step, "killed") if isinstance(found, Killed) else (found[0], "failed")
+    step, result = (found.step, "killed") if isinstance(found, Killed) else (found.step, "failed")
     current_span().set_attributes(
         {AttributeKey.VERIFY_RESULT: result, AttributeKey.VERIFY_FAILED_STEP: step.name}
     )

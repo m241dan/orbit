@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from orbit.agent.domain.agent_task import Phase
-from orbit.agent.domain.verification import Killed, VerificationStep, failure_reason
+from orbit.agent.domain.verification import Killed, StepFailure, failure_reason
 from orbit.protocol import AGENT_FAILED, TIMED_OUT, TaskStatus, extract_title
 
 Ending = tuple[str, str]
@@ -14,7 +14,7 @@ Recheck = Literal["first_run", "after_rebase"]
 class UnverifiedEnding:
     reason: str
     detail: str
-    carries: tuple[VerificationStep, str] | None
+    carries: StepFailure | None
 
 
 STOPPED_BY_YOU = "Stopped by you"
@@ -94,7 +94,7 @@ def run_ending(status: TaskStatus, phase: Phase, given_up: str, failed: str | No
 
 def task_ending(
     phase: Phase,
-    failure: tuple[VerificationStep, str] | Killed | None,
+    failure: StepFailure | Killed | None,
     given_up: str,
     failed: str | None,
 ) -> tuple[TaskStatus, Ending]:
@@ -104,16 +104,14 @@ def task_ending(
     return status, run_ending(status, phase, given_up, failed)
 
 
-def end_unverified(
-    failure: tuple[VerificationStep, str] | Killed, recheck: Recheck
-) -> UnverifiedEnding:
+def end_unverified(failure: StepFailure | Killed, recheck: Recheck) -> UnverifiedEnding:
     if isinstance(failure, Killed):
         return UnverifiedEnding(failure.reason, "", None)
-    reason, detail = failure_reason(*failure, rebased=recheck == "after_rebase")
+    reason, detail = failure_reason(failure.step, failure.reason, rebased=recheck == "after_rebase")
     return UnverifiedEnding(reason, detail, failure)
 
 
-def _explain_failure(failure: tuple[VerificationStep, str] | Killed) -> Ending:
+def _explain_failure(failure: StepFailure | Killed) -> Ending:
     ending = end_unverified(failure, "first_run")
     return ending.reason, ending.detail
 

@@ -11,7 +11,7 @@ from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.merge_holds import Hold
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.storage_halt import FailedWrite
-from orbit.agent.domain.verification import CheckSet, VerificationStep
+from orbit.agent.domain.verification import CheckSet, StepFailure, VerificationStep
 from orbit.protocol import (
     CODER,
     INTERNAL,
@@ -28,7 +28,7 @@ from tests.task_clocks import NOW
 STEP = VerificationStep("Stress tests", ("stress",), "stress")
 STRESS = CheckSet("stress", (STEP,), "holds_merges")
 SOAK = CheckSet("soak", (VerificationStep("Soak", ("soak",), "soak"),), "holds_merges")
-FAILED = (STEP, "2 failed")
+FAILED = StepFailure(STEP, "2 failed")
 HELD = Hold("stress", "c4", "Stress tests", "2 failed", 1)
 
 

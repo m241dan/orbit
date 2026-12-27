@@ -424,6 +424,12 @@ StepReport = StepStatus | Literal["killed"]
 
 
 @dataclass(frozen=True)
+class StepFailure:
+    step: VerificationStep
+    reason: str
+
+
+@dataclass(frozen=True)
 class Killed:
     step: VerificationStep
 
@@ -432,7 +438,7 @@ class Killed:
         return word_kill(self.step)
 
 
-def can_raise_triggers(found: tuple[VerificationStep, str] | Killed | None) -> bool:
+def can_raise_triggers(found: StepFailure | Killed | None) -> bool:
     return not isinstance(found, Killed)
 
 

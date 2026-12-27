@@ -6,7 +6,7 @@ import pytest
 
 from orbit.agent.application.keeper import Contents
 from orbit.agent.application.ports import StoreFailed
-from orbit.agent.application.storage_halt import HaltHooks, RetriedWrite, StorageHalt
+from orbit.agent.application.storage_halt import HaltHooks, RetriedWrite, StorageHalt, WriteFailure
 from orbit.agent.application.storage_resume import ResumeParts, StorageResume
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.storage_halt import FailedWrite, SeqSpan
@@ -122,7 +122,7 @@ async def test_a_retry_stops_at_the_first_save_that_fails_and_names_it() -> None
         )
     )
 
-    assert await subject.resume.retry() == (FailedWrite.REVIEW_COUNT, full)
+    assert await subject.resume.retry() == WriteFailure(FailedWrite.REVIEW_COUNT, full)
     assert subject.ran == [FailedWrite.SESSION_RECORD.value, FailedWrite.REVIEW_COUNT.value]
 
 
@@ -131,7 +131,7 @@ async def test_a_retry_whose_log_fails_names_the_event_log() -> None:
     full = StoreFailed("full")
     subject.log.resumed = full
 
-    assert await subject.resume.retry() == (FailedWrite.EVENT_LOG, full)
+    assert await subject.resume.retry() == WriteFailure(FailedWrite.EVENT_LOG, full)
     assert subject.log.put_events == []
 
 

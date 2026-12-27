@@ -37,4 +37,4 @@ async def _run_setup(site: SetupSite, setup: Setup, path: str, *, retried: bool)
         runner: RunStep = retry_kills(once, site.seat.alone, site.publish) if retried else once
         found = await first_failure((setup_step(setup),), runner, path)
     failure = convert_to_failure(found)
-    return None if failure is None else trim_output(failure[1])
+    return None if failure is None else trim_output(failure.reason)

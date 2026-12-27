@@ -11,7 +11,6 @@ from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import (
     NO_CLAIM,
     Claim,
-    Failure,
     TaskChecks,
     Verification,
     Verifier,
@@ -30,7 +29,7 @@ from orbit.agent.domain.pair_integration import (
 from orbit.agent.domain.proofs import SPEC_FOLDER, SPEC_MARKER
 from orbit.agent.domain.spec_folder import SPEC_FOLDER_STEP, TrackedFile, word_spec_refusal
 from orbit.agent.domain.trees import Tree
-from orbit.agent.domain.verification import FixTarget, Killed
+from orbit.agent.domain.verification import FixTarget, Killed, StepFailure
 from orbit.protocol import (
     PAIR_INTEGRATION,
     Event,
@@ -155,7 +154,7 @@ class FixRecordingVerifier(Verifier):
         root: str,
         claim: Claim = NO_CLAIM,
         fixing: FixTarget | None = None,
-    ) -> Failure | Killed | MissingTool | None:
+    ) -> StepFailure | Killed | MissingTool | None:
         self.fixings[task_id] = fixing
         return await super().check(task_id, before, root, claim, fixing)
 

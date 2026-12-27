@@ -24,6 +24,7 @@ from orbit.agent.domain.triggers import SetOutcome
 from orbit.agent.domain.verification import (
     CheckSet,
     StepFailed,
+    StepFailure,
     StepKilled,
     StepOutcome,
     VerificationStep,
@@ -188,7 +189,7 @@ async def test_a_failing_reporting_set_adds_its_notice_and_keeps_its_failure() -
         "slow reported: Mutation tests failed. Its output ended:\n\n1 test failed"
     ]
     assert shown("failed", "pending") in runs.events
-    assert runs.runs.failures == {"slow": (MUTATION, "1 test failed")}
+    assert runs.runs.failures == {"slow": StepFailure(MUTATION, "1 test failed")}
     assert runs.exits() == [AgentExited(agent_id="set-slow", reason="finished")]
 
 
@@ -233,7 +234,7 @@ async def test_a_step_killed_every_time_raises_no_set_finished_for_a_listening_t
     reason = "Mutation tests was killed, likely out of memory"
     assert runs.finished == []
     assert runs.notices()[-1] == word_set_failed("slow", MUTATION.name, reason)
-    assert runs.runs.failures == {"slow": (MUTATION, reason)}
+    assert runs.runs.failures == {"slow": StepFailure(MUTATION, reason)}
     assert runs.runs.panel == shown("failed", "pending", output=reason)
     [span] = traced.spans(SpanName.CHECK_SET)
     assert attributes(span)["orbit.verify.result"] == "killed"
@@ -250,7 +251,7 @@ async def test_a_holding_set_killed_every_time_is_heard_failing_and_raises_nothi
 
     reason = "Mutation tests was killed, likely out of memory"
     [heard] = runs.heard
-    assert heard.failure == (MUTATION, reason)
+    assert heard.failure == StepFailure(MUTATION, reason)
     assert runs.finished == []
 
 
@@ -286,7 +287,7 @@ async def test_a_holding_sets_runs_are_heard_with_their_commit_and_trigger_and_n
     await runs.ended(2)
     assert runs.notices() == []
     assert runs.heard == [
-        SetResult(stress, "base", "nightly", (SOAK, "1 test failed")),
+        SetResult(stress, "base", "nightly", StepFailure(SOAK, "1 test failed")),
         SetResult(stress, "base", "by-hand", None),
     ]
 
@@ -332,7 +333,7 @@ async def test_a_failing_reporting_set_a_trigger_listens_for_gives_no_notice() -
     runs.runs.run("slow", "slow")
     await runs.ended()
     assert runs.notices() == []
-    assert runs.runs.failures == {"slow": (MUTATION, "1 test failed")}
+    assert runs.runs.failures == {"slow": StepFailure(MUTATION, "1 test failed")}
 
 
 async def test_a_holding_sets_failure_is_heard_and_raises_set_finished_too() -> None:
@@ -340,7 +341,9 @@ async def test_a_holding_sets_failure_is_heard_and_raises_set_finished_too() -> 
     runs = Runs(Steps(False), stress)
     runs.runs.run("stress", "nightly")
     await runs.ended()
-    assert runs.heard == [SetResult(stress, "base", "nightly", (MUTATION, "1 test failed"))]
+    assert runs.heard == [
+        SetResult(stress, "base", "nightly", StepFailure(MUTATION, "1 test failed"))
+    ]
     assert runs.finished == [SetOutcome("stress", "base", (MUTATION.name, "1 test failed"))]
     assert runs.notices() == []
 
@@ -435,7 +438,9 @@ async def test_a_set_changed_while_it_runs_ends_as_it_started_and_runs_as_change
     runs.runs.run("slow", "nightly")
     await runs.ended(2)
     assert steps.runs == ["Mutation tests", "Soak", "Mutation tests"]
-    assert runs.heard == [SetResult(holding, "base", "nightly", (MUTATION, "1 test failed"))]
+    assert runs.heard == [
+        SetResult(holding, "base", "nightly", StepFailure(MUTATION, "1 test failed"))
+    ]
     assert runs.runs.panel == VerificationChanged(
         steps=(StepState(name=MUTATION.name, status="failed"),),
         title="slow",

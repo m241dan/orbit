@@ -24,7 +24,6 @@ from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import (
     CheckedStep,
     Claim,
-    Failure,
     PassRun,
     StepContext,
     StepStart,
@@ -155,6 +154,7 @@ from orbit.agent.domain.verification import (
     CHECK_INTERRUPTED,
     FixTarget,
     Killed,
+    StepFailure,
     StepPassed,
     VerificationStep,
     word_not_called_for,
@@ -277,7 +277,7 @@ class AgentRun:
         self._inbox: asyncio.Queue[_Claim | _Proposed | _Exit | Wake] = asyncio.Queue()
         self._step_lock = asyncio.Lock()
         self._checks_in_flight = Crew()
-        self._failure: Failure | None = None
+        self._failure: StepFailure | None = None
         self._always_killed: Killed | None = None
         self._tree_at_start: Tree = NotTaken()
         self._tree_at_last_failure: Tree = NotTaken()
@@ -511,7 +511,7 @@ class AgentRun:
         if await self._unchanged_since_failure():
             assert self._verifier is not None and self._failure is not None
             await self._verifier.skip_unchanged(self._task_id)
-            self._work.failed(*self._failure)
+            self._work.failed(self._failure.step, self._failure.reason)
         else:
             await self._verify(before, None)
 
@@ -539,7 +539,7 @@ class AgentRun:
 
     async def _check(
         self, before: Tree, request: Span | None, reuse: Reuse | ReuseStop | None
-    ) -> Failure | Killed | MissingTool | None:
+    ) -> StepFailure | Killed | MissingTool | None:
         if self._verifier is None or not self.role.verify:
             return None
         proofs = await self._desk.collect_carried_proofs(self._task_id)
@@ -558,21 +558,20 @@ class AgentRun:
             return None
         return await self._run_window.find_reuse(claim.ticket, find_environment(self._image))
 
-    async def _failed(self, failure: Failure | Killed | MissingTool) -> str:
+    async def _failed(self, failure: StepFailure | Killed | MissingTool) -> str:
         match failure:
             case Killed():
                 return self._end_killed(failure)
             case MissingTool() if NEEDS_HABITAT in self._desk.grant_tools(self.role):
                 return self._end_lacking(failure)
             case MissingTool(step=step, output=output):
-                return await self._ask_fix((step, output))
+                return await self._ask_fix(StepFailure(step, output))
             case _:
                 return await self._ask_fix(failure)
 
-    async def _ask_fix(self, failure: Failure) -> str:
-        step, output = failure
-        can_check = self.role.runs_checks and step in await self._list_visible_steps()
-        reply = self._work.failed(step, output, can_check=can_check)
+    async def _ask_fix(self, failure: StepFailure) -> str:
+        can_check = self.role.runs_checks and failure.step in await self._list_visible_steps()
+        reply = self._work.failed(failure.step, failure.reason, can_check=can_check)
         self._failure = failure
         if self._work.phase == "working":
             assert self._verifier is not None

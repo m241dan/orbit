@@ -28,7 +28,7 @@ from orbit.agent.domain.proofs import StoredProof
 from orbit.agent.domain.proving import ImagesRefused, RunsUnstarted, SetupFailed
 from orbit.agent.domain.step_images import StepImage
 from orbit.agent.domain.trees import ComparedTrees, GitFailed, NotTaken
-from orbit.agent.domain.verification import VerificationStep
+from orbit.agent.domain.verification import StepFailure
 from orbit.protocol import Notice
 from orbit.tracing import current_span
 from orbit.tracing.names import SpanEventName
@@ -36,8 +36,6 @@ from orbit.tracing.names import SpanEventName
 FAILS_BEFORE_PREFIX = "fails-before-"
 
 ADDED_UNLISTED = "git couldn't list the files the work added, to run its new tests before it"
-
-Failure = tuple[VerificationStep, str]
 
 
 @dataclass(frozen=True)
@@ -71,7 +69,7 @@ class FailsBefore:
 
     async def check(
         self, task_id: str, root: str, after: str, proofs: Sequence[StoredProof], image: StepImage
-    ) -> Failure | None:
+    ) -> StepFailure | None:
         """Why task ``task_id``, carrying ``proofs``, whose work at ``root`` Orbit wrote as the
         tree ``after``, goes back, or none, its new tests run from ``image``. The caller holds a
         check slot and the image throughout. Raises :class:`TreeFailed` when git can't read the
@@ -87,7 +85,7 @@ class FailsBefore:
         runs = await self._list_runs(files, root, ComparedTrees(commit, after), entries)
         if not runs:
             missing = choose_missing_test({stored.proof.kind for stored in proofs})
-            return None if missing is None else (FAILS_BEFORE_STEP, missing)
+            return None if missing is None else StepFailure(FAILS_BEFORE_STEP, missing)
         tests = await _read_tests(files, after, runs)
         checkout = Checkout(name_fails_before_checkout(task_id), commit)
         return await self._run(image, checkout, tests, runs)
@@ -125,14 +123,14 @@ class FailsBefore:
         checkout: Checkout,
         tests: dict[str, str],
         runs: tuple[TestRun, ...],
-    ) -> Failure | None:
+    ) -> StepFailure | None:
         steps = tuple(build_test_step(run) for run in runs)
         ran = await self._site.runs.run_held(image, checkout, tests, steps)
         if isinstance(ran, ImagesRefused | SetupFailed):
             await self._note_unrun(ran)
             return None
         refused = refuse_fails_before(runs, ran.outcomes)
-        return None if refused is None else (FAILS_BEFORE_STEP, refused)
+        return None if refused is None else StepFailure(FAILS_BEFORE_STEP, refused)
 
 
 async def _read_tests(files: TreeFiles, after: str, runs: tuple[TestRun, ...]) -> dict[str, str]:
