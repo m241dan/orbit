@@ -333,8 +333,9 @@ load, naming the key (`verification.test_paths.1.paths: Value error, give at lea
 the project's test files`, `verification.test_paths.1.command: Value error, give the program that
 runs the tests and its arguments`). The entries reach the verifier with the rest of the checks
 (`ConfiguredChecks.test_paths`), so a landed change to them applies from the next claim on.
-Orbit's own `.orbit/config.toml` doesn't set them yet: an Orbit older than the one that reads
-them refuses the key, so its owner adds them after updating.
+Orbit's own `.orbit/config.toml` sets one entry, for its Python tests (`tests/**/test_*.py`,
+run with `uv run pytest -q -n 0`), and none for the web app's Vitest tests, as the web test
+command's coverage thresholds would fail a run of one file.
 
 ## Orbit's own steps
 

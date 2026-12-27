@@ -169,6 +169,11 @@ name = "Web full-stack test (Playwright)"
 command = ["npm", "--prefix", "web", "run", "e2e:stack"]
 set = "stack"
 
+# The Python test files, and the command that runs a fix's new ones, to check they fail before it.
+[[verification.test_paths]]
+paths = ["tests/**/test_*.py"]
+command = ["uv", "run", "pytest", "-q", "-n", "0"]
+
 # The named sets steps are in, by name; a trigger runs one with checks = "<name>". For example:
 # [verification.sets.mutation]
 # Whether its failure holds merges until a fix lands; otherwise it only reports.

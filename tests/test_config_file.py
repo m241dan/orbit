@@ -12,7 +12,7 @@ import pytest
 
 from orbit.agent.application.ports import ChecksUnreadable
 from orbit.agent.domain import mapped_paths
-from orbit.agent.domain.checks import Setup
+from orbit.agent.domain.checks import Setup, TestPathEntry
 from orbit.agent.domain.config import SUPER_REVIEW_EVERY_MOVING, OrbitConfig
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.config_report import Written
@@ -1390,6 +1390,16 @@ def test_only_orbits_unit_test_step_narrows_to_the_affected_tests(config_dir: Pa
     root = Path(__file__).parent.parent
     steps = read_config(str(root), config_dir).verification.steps
     assert [s.name for s in steps if s.narrows] == ["Unit tests with 100% coverage"]
+
+
+def test_orbit_names_its_python_tests_for_the_fails_before_check(config_dir: Path) -> None:
+    root = Path(__file__).parent.parent
+    test_paths = read_config(str(root), config_dir).verification.test_paths
+    assert test_paths == (
+        TestPathEntry(
+            paths=("tests/**/test_*.py",), command=("uv", "run", "pytest", "-q", "-n", "0")
+        ),
+    )
 
 
 def find_unchecked_files(tracked: Iterable[str]) -> list[str]:
