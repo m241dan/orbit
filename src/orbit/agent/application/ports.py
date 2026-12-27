@@ -12,6 +12,7 @@ from orbit.agent.domain.checks import ConfiguredChecks, Setup
 from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.containers import BuildSpec, ContainerSpec
+from orbit.agent.domain.file_patches import FilePatch
 from orbit.agent.domain.finding_list import Landing
 from orbit.agent.domain.habitat_proofs import HabitatProof
 from orbit.agent.domain.habitat_proposals import HabitatProposal, ProposalVerdict
@@ -889,6 +890,11 @@ class CoderTree(Protocol):
         ...
 
     async def show(self, commits: Sequence[str]) -> str: ...
+
+    async def read_patches(self, commits: Sequence[str]) -> list[FilePatch]:
+        """What each of ``commits`` did to each file it changed, in the order given, read the
+        same whatever the repository's diff config; a merge's own changes are left out."""
+        ...
 
     async def messages(self, commits: Sequence[str]) -> list[str]:
         """Each of ``commits``' whole message, subject and body, in the order given."""

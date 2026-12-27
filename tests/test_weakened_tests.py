@@ -1,5 +1,6 @@
 import pytest
 
+from orbit.agent.domain.file_patches import FileChange, FilePatch
 from orbit.agent.domain.weakened_tests import (
     WeakenedTests,
     find_weakened_tests,
@@ -9,32 +10,28 @@ from orbit.agent.domain.weakened_tests import (
 GLOBS = ("tests/**/test_*.py", "web/**/*.test.ts", "cpp/**/*_test.cpp")
 
 
-def commit(sha: str, message: str, *files: str) -> str:
-    body = "\n".join(f"    {line}" for line in message.splitlines())
-    return (
-        f"commit {sha}\nAuthor: A <a@example.com>\nDate:   Sun Dec 27 10:00:00 2026 +0000\n\n"
-        f"{body}\n\n 1 file changed\n\n" + "".join(files)
+def patch(old: str, new: str, change: FileChange, lines: tuple[str, ...]) -> FilePatch:
+    return FilePatch(
+        old_path=old,
+        new_path=new,
+        change=change,
+        removed=tuple(line[1:] for line in lines if line.startswith("-")),
+        added=tuple(line[1:] for line in lines if line.startswith("+")),
     )
 
 
-def change(path: str, *lines: str, header: str = "") -> str:
-    hunk = "\n".join(lines)
-    return (
-        f"diff --git a/{path} b/{path}\n{header}index 1111111..2222222 100644\n"
-        f"--- a/{path}\n+++ b/{path}\n@@ -1,9 +1,9 @@ def helper():\n{hunk}\n"
-    )
+def change(path: str, *lines: str, made: FileChange = "changed") -> FilePatch:
+    return patch(path, path, made, lines)
 
 
-def deletion(path: str, *lines: str) -> str:
-    hunk = "\n".join(f"-{line}" for line in lines)
-    return (
-        f"diff --git a/{path} b/{path}\ndeleted file mode 100644\nindex 1111111..0000000\n"
-        f"--- a/{path}\n+++ /dev/null\n@@ -1,2 +0,0 @@\n{hunk}\n"
-    )
+def deletion(path: str, *lines: str) -> FilePatch:
+    return FilePatch(path, path, "deleted", removed=lines)
 
 
-def find(*files: str, globs: tuple[str, ...] = GLOBS, spec: str | None = None) -> WeakenedTests:
-    return find_weakened_tests(commit("c1", "Change tests", *files), globs, spec)
+def find(
+    *patches: FilePatch, globs: tuple[str, ...] = GLOBS, spec: str | None = None
+) -> WeakenedTests:
+    return find_weakened_tests(patches, globs, spec)
 
 
 def test_a_deleted_test_file_is_flagged_as_deleting_tests() -> None:
@@ -42,13 +39,8 @@ def test_a_deleted_test_file_is_flagged_as_deleting_tests() -> None:
     assert weakened == WeakenedTests(deleted=("tests/test_a.py",))
 
 
-def rename(old: str, new: str, *lines: str) -> str:
-    hunk = "".join(f"{line}\n" for line in lines)
-    return (
-        f"diff --git a/{old} b/{new}\nsimilarity index 90%\n"
-        f"rename from {old}\nrename to {new}\n"
-        + (f"--- a/{old}\n+++ b/{new}\n@@ -1,2 +1,2 @@\n{hunk}" if lines else "")
-    )
+def rename(old: str, new: str, *lines: str) -> FilePatch:
+    return patch(old, new, "changed", lines)
 
 
 def test_a_renamed_test_file_with_no_change_flags_nothing() -> None:
@@ -233,61 +225,33 @@ def test_no_test_globs_flag_nothing() -> None:
     assert find(change("tests/test_a.py", *WEAKENING), globs=()) == WeakenedTests()
 
 
-def test_commit_messages_and_stat_lines_are_never_counted() -> None:
-    message = (
-        "Loosen\n-    assert x\n+@pytest.mark.skip\ndiff --git a/tests/test_a.py b/tests/test_a.py"
-    )
-    shown = commit("c1", message) + commit("c2", "Other", change("src/a.py", "+x = 1"))
-    stat = "\n tests/test_a.py | 2 --\n-    assert y\n"
-    assert find_weakened_tests(shown + stat, GLOBS, None) == WeakenedTests()
-
-
-def test_a_commit_line_ends_the_file_before_it() -> None:
-    first = commit("c1", "First", change("tests/test_a.py", "+x = 1"))
-    second = "commit c2\n\n-    assert x\n+@pytest.mark.skip\n"
-    assert find_weakened_tests(first + second, GLOBS, None) == WeakenedTests()
-
-
 def test_a_test_removed_in_one_commit_and_added_back_in_the_next_is_not_flagged() -> None:
-    removed = commit("c1", "Drop", change("tests/test_a.py", *WEAKENING))
-    restored = commit(
-        "c2",
-        "Restore",
-        change("tests/test_a.py", "+def test_x():", "+    assert a == 1", "-@pytest.mark.skip"),
+    removed = change("tests/test_a.py", *WEAKENING)
+    restored = change(
+        "tests/test_a.py", "+def test_x():", "+    assert a == 1", "-@pytest.mark.skip"
     )
-    assert find_weakened_tests(removed + restored, GLOBS, None) == WeakenedTests()
+    assert find(removed, restored) == WeakenedTests()
 
 
 def test_a_test_file_deleted_and_added_back_is_not_flagged() -> None:
-    deleted = commit("c1", "Drop", deletion("tests/test_a.py", "def test_x():", "    assert x"))
-    added = commit(
-        "c2",
-        "Restore",
-        change(
-            "tests/test_a.py", "+def test_x():", "+    assert x", header="new file mode 100644\n"
-        ),
-    )
-    assert find_weakened_tests(deleted + added, GLOBS, None) == WeakenedTests()
+    deleted = deletion("tests/test_a.py", "def test_x():", "    assert x")
+    added = change("tests/test_a.py", "+def test_x():", "+    assert x", made="added")
+    assert find(deleted, added) == WeakenedTests()
+
+
+def test_a_test_file_added_back_and_deleted_again_is_flagged() -> None:
+    added = change("tests/test_a.py", "+def test_x():", made="added")
+    deleted = deletion("tests/test_a.py", "def test_x():")
+    assert find(added, deleted) == WeakenedTests(deleted=("tests/test_a.py",))
 
 
 def test_files_are_listed_sorted_and_once() -> None:
-    shown = commit(
-        "c1",
-        "Skip",
+    weakened = find(
         change("tests/test_b.py", "+@pytest.mark.skip"),
         change("tests/test_a.py", "+@pytest.mark.skip"),
-    ) + commit("c2", "Skip again", change("tests/test_b.py", "+@pytest.mark.xfail"))
-    assert find_weakened_tests(shown, GLOBS, None).skipped == ("tests/test_a.py", "tests/test_b.py")
-
-
-def test_a_path_with_a_space_is_read_whole() -> None:
-    weakened = find(change("tests/my b/test_a.py", "+@pytest.mark.skip"))
-    assert weakened.skipped == ("tests/my b/test_a.py",)
-
-
-def test_a_combined_diff_of_a_merge_is_not_read() -> None:
-    merged = "diff --cc tests/test_a.py\nindex 1,2..3\n@@@ -1,1 -1,1 +1,1 @@@\n- assert x\n"
-    assert find(merged) == WeakenedTests()
+        change("tests/test_b.py", "+@pytest.mark.xfail"),
+    )
+    assert weakened.skipped == ("tests/test_a.py", "tests/test_b.py")
 
 
 def test_weakened_tests_are_worded_one_sentence_per_kind_in_order() -> None:

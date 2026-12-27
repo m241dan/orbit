@@ -104,6 +104,7 @@ from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.checks import ConfiguredChecks, Setup
 from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.containers import BindMount
+from orbit.agent.domain.file_patches import FilePatch
 from orbit.agent.domain.finding_list import Landing, collect_landings
 from orbit.agent.domain.habitat_proofs import PROOFS_KEPT, HabitatProof
 from orbit.agent.domain.habitats import ROOT_DOCKERFILES, HabitatRecord
@@ -1324,7 +1325,8 @@ def _commit_number(commit: str) -> int:
 class FakeTree:
     """A coder tree that records what it's asked to do in its lists and merges as scripted;
     ``failures`` maps a method's name to what its next call raises. For a commit they don't name,
-    ``changed`` gives ``changes``, ``tracked`` the base's files and ``patches`` a stand-in diff.
+    ``changed`` gives ``changes``, ``tracked`` the base's files and ``patches`` a stand-in diff;
+    ``file_patches`` holds each commit's file patches.
     Each rebase moves the base to the next of :attr:`rebased_bases`, while there are any. Its work
     sits on ``caught_up``, once set, else on the base. A tracked path in ``unreadable`` isn't a
     file, as a submodule isn't; one in ``raw`` is git's bytes of its kind, such as a symlink's
@@ -1370,6 +1372,8 @@ class FakeTree:
         self.commit_times: dict[str, datetime] = {}
         self.asked_shown: list[tuple[str, ...]] = []
         self.patches: dict[str, str] = {}
+        self.file_patches: dict[str, list[FilePatch]] = {}
+        self.asked_patches: list[tuple[str, ...]] = []
         self.tracked: dict[str, list[str]] = {}
         self.asked_found: list[tuple[str, frozenset[str]]] = []
         self.asked_under: list[tuple[str, frozenset[str]]] = []
@@ -1432,6 +1436,11 @@ class FakeTree:
         self.asked_shown.append(tuple(commits))
         self._fail("show")
         return "\n".join(self.patches.get(commit, f"diff of {commit}") for commit in commits)
+
+    async def read_patches(self, commits: Sequence[str]) -> list[FilePatch]:
+        self.asked_patches.append(tuple(commits))
+        self._fail("read_patches")
+        return [patch for commit in commits for patch in self.file_patches.get(commit, [])]
 
     async def messages(self, commits: Sequence[str]) -> list[str]:
         self._fail("messages")

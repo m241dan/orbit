@@ -8,6 +8,8 @@ covers:
   - src/orbit/agent/domain/finding_verdicts.py
   - src/orbit/agent/domain/shared_test_changes.py
   - src/orbit/agent/domain/weakened_tests.py
+  - src/orbit/agent/domain/file_patches.py
+  - src/orbit/agent/external/git_patches.py
   - src/orbit/agent/external/triggers/triggers.toml
   - src/orbit/agent/external/triggers/lens-review.md
   - src/orbit/agent/external/instructions/lens-reviewer.md
@@ -148,14 +150,22 @@ when more lines with a skip or focus marker were added than removed, and `This b
 assertions in: <files>.` when more assertion lines were removed than added, each before the one
 `Check that no test was weakened to pass.` A renamed file isn't a deletion while its new path is
 still a test path, its changes counted there; a test file renamed out of the `test_paths` globs or
-into the spec folder counts as deleting tests in its old path. Only the lines of the diff's hunks
-count, never a commit message or the `--stat` summary. The markers are fixed lists of patterns in
+into the spec folder counts as deleting tests in its old path. Only the lines each file's patch
+removed and added count, never a commit message. The coder tree's `read_patches` reads them as
+`FilePatch` values (`orbit.agent.domain.file_patches`): each file's old and new path, whether it
+was added, changed or deleted, and its removed and added lines. `GitCoderTree` runs `git show`
+with flags that pin its output whatever the repository's config (`PATCH_FLAGS` in
+`orbit.agent.external.git_patches`: no color, external diff or textconv, `a/` and `b/` prefixes,
+renames found, whole-repository paths, every file as text), and unquotes the paths git quotes, so
+`diff.noprefix`, `color.ui`, `diff.renames=false` or `core.quotePath` don't hide a weakened test,
+and a path with spaces or non-ASCII letters is named as it is. A merge's combined diff isn't read.
+The reviewer's `{diff}` is still the plain `git show`. The markers are fixed lists of patterns in
 `orbit.agent.domain.weakened_tests` (`TEST_DEFINITIONS`, `SKIP_MARKERS` and `ASSERTIONS`) for
 pytest and unittest, Vitest, Jest, Mocha and Playwright, and Catch2 and GoogleTest.
 Tests in the spec folder are left out, since Orbit already refuses a coder's changes
 to them, and a project that lists no `test_paths` gets no such flag. It's a flag for the tests
-lens to look at, naming files rather than lines, never a refusal. When git can't show the batch's
-diff, the paragraph names the shared fixtures alone, and `orbit.trigger.test_changes_failed` is
+lens to look at, naming files rather than lines, never a refusal. When git can't read the batch's
+patches, the paragraph names the shared fixtures alone, and `orbit.trigger.test_changes_failed` is
 recorded on the span.
 
 The [lens reviews and schedules plan](../plans/00042-feature-lens-reviews-and-schedules.md) records

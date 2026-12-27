@@ -29,8 +29,10 @@ from orbit.agent.domain.coder_tree import (
     unmerged_note,
 )
 from orbit.agent.domain.commits import Commit
+from orbit.agent.domain.file_patches import FilePatch
 from orbit.agent.domain.spec_folder import TrackedFile, TrackedKind
 from orbit.agent.external.git import GitResult, git
+from orbit.agent.external.git_patches import PATCH_FLAGS, read_file_patches
 from orbit.agent.external.processes import run_process, start_failure
 from orbit.agent.external.repository import ORBIT_DIR, find_git_common_dir
 from orbit.agent.external.worktree_locks import find_worktree_lock
@@ -468,6 +470,13 @@ class GitCoderTree:
 
     async def show(self, commits: Sequence[str]) -> str:
         return await read_git(self._root, "show", "--stat", "--patch", "--format=medium", *commits)
+
+    async def read_patches(self, commits: Sequence[str]) -> list[FilePatch]:
+        if not commits:
+            return []
+        args = ("show", *PATCH_FLAGS, *commits)
+        shown = _check_git(await try_git(self._root, args, None), args).output
+        return read_file_patches(shown.decode(errors="replace"))
 
     async def messages(self, commits: Sequence[str]) -> list[str]:
         if not commits:

@@ -1,15 +1,11 @@
+from orbit.agent.domain.file_patches import FilePatch
 from orbit.agent.domain.weakened_tests import WeakenedTests, find_weakened_tests
 
 GLOBS = ("tests/**/test_*.py",)
 
 
-def rename(old: str, new: str) -> str:
-    return (
-        "commit c1\nAuthor: A <a@example.com>\nDate:   Sun Dec 27 10:00:00 2026 +0000\n\n"
-        "    Move tests\n\n 1 file changed\n\n"
-        f"diff --git a/{old} b/{new}\nsimilarity index 100%\n"
-        f"rename from {old}\nrename to {new}\n"
-    )
+def rename(old: str, new: str) -> list[FilePatch]:
+    return [FilePatch(old, new, "changed")]
 
 
 def test_a_test_file_renamed_out_of_the_test_globs_is_deleting_tests_at_the_old_path() -> None:

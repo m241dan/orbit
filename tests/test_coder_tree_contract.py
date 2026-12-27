@@ -1,10 +1,12 @@
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
+from operator import attrgetter
 from pathlib import Path
 
 import pytest
 
 from orbit.agent.application.ports import CoderTree, TreeFailed
+from orbit.agent.domain.file_patches import FilePatch
 from orbit.agent.external.checkout_tree import CheckoutCoderTree
 from orbit.agent.external.git_checkouts import GitCheckouts
 from orbit.agent.external.git_mirror import GitMirror
@@ -34,16 +36,22 @@ class Subject:
     add: Callable[[Mapping[str, str]], Awaitable[str]]
 
 
+def add_patch(path: str, text: str) -> FilePatch:
+    return FilePatch(path, path, "added", added=tuple(text.split("\n")[:-1]))
+
+
 def fake_subject() -> Subject:
     tree = FakeTree()
 
     async def move(old: str, new: str) -> tuple[str, str]:
         tree.move("c0", old, new)
+        tree.file_patches["c1"] = [FilePatch(old, new, "changed")]
         return "c0", "c1"
 
     async def add(texts: Mapping[str, str]) -> str:
         tree.files |= {("c1", path): text for path, text in texts.items()}
         tree.tracked["c1"] = [*tree.tracked.get("c1", []), *texts]
+        tree.file_patches["c1"] = [add_patch(path, text) for path, text in texts.items()]
         return "c1"
 
     return Subject(tree, move, add)
@@ -67,7 +75,9 @@ def git_subject(repo: Path, state: Path) -> Subject:
     async def add(texts: Mapping[str, str]) -> str:
         for path, text in texts.items():
             (repo / path).parent.mkdir(parents=True, exist_ok=True)
-            commit_file(repo, path, text, f"Add {path}")
+            (repo / path).write_text(text)
+        git(repo, "add", "-A")
+        git(repo, "commit", "-q", "-m", "Add the files")
         return git(repo, "rev-parse", "HEAD")
 
     return Subject(checkout_tree(repo, state), move, add)
@@ -130,6 +140,28 @@ def subject(request: pytest.FixtureRequest, repo: Path, state: Path) -> Subject:
 async def test_a_moved_file_changed_both_its_old_and_its_new_path(subject: Subject) -> None:
     start, end = await subject.move(OLD, NEW)
     assert sorted(await subject.tree.changed_files(start, end)) == [NEW, OLD]
+
+
+async def test_a_moved_file_reads_as_one_patch_from_its_old_path_to_its_new_one(
+    subject: Subject,
+) -> None:
+    _, end = await subject.move(OLD, NEW)
+    assert await subject.tree.read_patches([end]) == [FilePatch(OLD, NEW, "changed")]
+
+
+async def test_added_files_read_as_patches_adding_their_lines_under_their_paths(
+    subject: Subject,
+) -> None:
+    commit = await subject.add(TEXTS)
+    patches = await subject.tree.read_patches([commit])
+    assert sorted(patches, key=attrgetter("new_path")) == [
+        add_patch(path, text) for path, text in sorted(TEXTS.items())
+    ]
+
+
+async def test_reading_the_patches_of_no_commits_gives_none(subject: Subject) -> None:
+    await subject.add(TEXTS)
+    assert await subject.tree.read_patches([]) == []
 
 
 async def test_read_files_gives_each_paths_text_at_the_commit_its_ends_stripped(

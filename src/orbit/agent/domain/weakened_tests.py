@@ -1,10 +1,11 @@
 import re
 from collections.abc import Callable, Collection, Iterable, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from itertools import groupby
 from operator import attrgetter
 from typing import Final
 
+from orbit.agent.domain.file_patches import FileChange, FilePatch
 from orbit.agent.domain.path_globs import matches_path
 from orbit.agent.domain.proofs import is_spec_path
 
@@ -38,13 +39,6 @@ ASSERTIONS: Final = (
     re.compile(r"\b(?:EXPECT|ASSERT)_\w+\s*\("),
 )
 
-_COMMIT_START: Final = re.compile(r"^commit ", re.MULTILINE)
-_FILE_START: Final = re.compile(r"^(?=diff )", re.MULTILINE)
-_SAME_PATH: Final = re.compile(r"diff --git a/(?P<old>.+) b/(?P<new>(?P=old))")
-_TWO_PATHS: Final = re.compile(r"diff --git a/(?P<old>.+?) b/(?P<new>.+)")
-_DELETED_FILE: Final = "deleted file mode"
-_HUNK_START: Final = "@@"
-
 
 @dataclass(frozen=True)
 class WeakenedTests:
@@ -57,23 +51,22 @@ class WeakenedTests:
 
 
 @dataclass(frozen=True)
-class _FileDiff:
-    old_path: str
+class _TestFile:
     path: str
-    deleted: bool
+    change: FileChange
     removed: tuple[str, ...]
     added: tuple[str, ...]
 
 
 def find_weakened_tests(
-    diff: str, test_globs: Collection[str], spec_folder: str | None
+    patches: Iterable[FilePatch], test_globs: Collection[str], spec_folder: str | None
 ) -> WeakenedTests:
-    """The test files ``diff``, the text of ``git show --stat --patch`` over a batch's commits,
-    weakened: those ``test_globs`` match, outside ``spec_folder`` when there is one."""
+    """The test files ``patches``, a batch's commits' file patches oldest first, weakened: those
+    ``test_globs`` match, outside ``spec_folder`` when there is one."""
     tests = [
         test
-        for file in _read_file_diffs(diff)
-        if (test := _attribute_test_path(file, test_globs, spec_folder)) is not None
+        for patch in patches
+        if (test := _attribute_test_path(patch, test_globs, spec_folder)) is not None
     ]
     by_path = _group_by_path(tests)
     return WeakenedTests(
@@ -98,39 +91,39 @@ def _is_test(path: str, test_globs: Collection[str], spec_folder: str | None) ->
 
 
 def _attribute_test_path(
-    file: _FileDiff, test_globs: Collection[str], spec_folder: str | None
-) -> _FileDiff | None:
-    if _is_test(file.path, test_globs, spec_folder):
-        return file
-    if _is_test(file.old_path, test_globs, spec_folder):
-        return replace(file, path=file.old_path, deleted=True)
+    patch: FilePatch, test_globs: Collection[str], spec_folder: str | None
+) -> _TestFile | None:
+    if patch.change != "deleted" and _is_test(patch.new_path, test_globs, spec_folder):
+        return _TestFile(patch.new_path, patch.change, patch.removed, patch.added)
+    if _is_test(patch.old_path, test_globs, spec_folder):
+        return _TestFile(patch.old_path, "deleted", patch.removed, patch.added)
     return None
 
 
-def _group_by_path(files: Iterable[_FileDiff]) -> list[list[_FileDiff]]:
+def _group_by_path(files: Iterable[_TestFile]) -> list[list[_TestFile]]:
     path = attrgetter("path")
     return [list(grouped) for _, grouped in groupby(sorted(files, key=path), path)]
 
 
 def _pick_paths(
-    by_path: Iterable[Sequence[_FileDiff]], weakens: Callable[[Sequence[_FileDiff]], bool]
+    by_path: Iterable[Sequence[_TestFile]], weakens: Callable[[Sequence[_TestFile]], bool]
 ) -> tuple[str, ...]:
     return tuple(files[0].path for files in by_path if weakens(files))
 
 
-def _is_deleting_tests(files: Sequence[_FileDiff]) -> bool:
-    return files[-1].deleted or _count_net(files, TEST_DEFINITIONS) < 0
+def _is_deleting_tests(files: Sequence[_TestFile]) -> bool:
+    return files[-1].change == "deleted" or _count_net(files, TEST_DEFINITIONS) < 0
 
 
-def _is_adding_skips(files: Sequence[_FileDiff]) -> bool:
+def _is_adding_skips(files: Sequence[_TestFile]) -> bool:
     return _count_net(files, SKIP_MARKERS) > 0
 
 
-def _is_removing_assertions(files: Sequence[_FileDiff]) -> bool:
+def _is_removing_assertions(files: Sequence[_TestFile]) -> bool:
     return _count_net(files, ASSERTIONS) < 0
 
 
-def _count_net(files: Iterable[_FileDiff], markers: Sequence[re.Pattern[str]]) -> int:
+def _count_net(files: Iterable[_TestFile], markers: Sequence[re.Pattern[str]]) -> int:
     return sum(
         _count_marked(file.added, markers) - _count_marked(file.removed, markers) for file in files
     )
@@ -138,35 +131,3 @@ def _count_net(files: Iterable[_FileDiff], markers: Sequence[re.Pattern[str]]) -
 
 def _count_marked(lines: Iterable[str], markers: Sequence[re.Pattern[str]]) -> int:
     return sum(1 for line in lines if any(marker.search(line) for marker in markers))
-
-
-def _read_file_diffs(diff: str) -> list[_FileDiff]:
-    sections = (
-        section for commit in _COMMIT_START.split(diff) for section in _FILE_START.split(commit)[1:]
-    )
-    return [file for file in map(_read_file_diff, sections) if file is not None]
-
-
-def _read_file_diff(section: str) -> _FileDiff | None:
-    lines = section.splitlines()
-    paths = _SAME_PATH.fullmatch(lines[0]) or _TWO_PATHS.fullmatch(lines[0])
-    if paths is None:
-        return None
-    deleted = any(line.startswith(_DELETED_FILE) for line in lines)
-    hunks = _list_hunk_lines(lines)
-    return _FileDiff(
-        old_path=paths["old"],
-        path=paths["old"] if deleted else paths["new"],
-        deleted=deleted,
-        removed=_list_changed(hunks, "-"),
-        added=_list_changed(hunks, "+"),
-    )
-
-
-def _list_hunk_lines(lines: Sequence[str]) -> Sequence[str]:
-    starts = (index for index, line in enumerate(lines) if line.startswith(_HUNK_START))
-    return lines[next(starts, len(lines)) :]
-
-
-def _list_changed(hunks: Iterable[str], sign: str) -> tuple[str, ...]:
-    return tuple(line[1:] for line in hunks if line.startswith(sign))

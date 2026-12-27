@@ -404,12 +404,12 @@ class TriggerEngine:
         tree = self._desk.agents.tree
         assert tree is not None
         try:
-            diff = await tree.show(event.commits)
+            patches = await tree.read_patches(event.commits)
             at = await read_spec_folder(tree, self._desk.agents.spec_folder, event.commits[-1])
         except TreeFailed as exc:
             _note_test_changes_failed(exc)
             return WeakenedTests()
-        return find_weakened_tests(diff, globs, at.folder)
+        return find_weakened_tests(patches, globs, at.folder)
 
     def _is_any_briefed_on_test_changes(self, firing: _Firing) -> bool:
         specs = self._desk.agents.roles

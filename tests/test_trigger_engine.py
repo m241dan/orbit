@@ -21,6 +21,7 @@ from orbit.agent.domain.checks import (
     TestPathEntry,
     describe_configured_checks,
 )
+from orbit.agent.domain.file_patches import FilePatch
 from orbit.agent.domain.machine import Bytes, Machine
 from orbit.agent.domain.reviews import (
     DIFF_HELD,
@@ -1172,11 +1173,6 @@ async def test_changed_paths_git_cannot_list_brief_the_tests_lens_without_the_fl
     ]
 
 
-REMOVED_ASSERTION = (
-    "commit c3\nAuthor: A <a@example.com>\n\n    Loosen\n\n"
-    "diff --git a/{path} b/{path}\nindex 1..2 100644\n--- a/{path}\n+++ b/{path}\n"
-    "@@ -1,2 +1,1 @@\n def test_x():\n-    assert x\n"
-)
 LOOSENED = "This batch removed assertions in: {path}."
 
 
@@ -1188,7 +1184,7 @@ def build_tested_engine(*globs: str, **agent_options: Any) -> Engine:
 
 
 def loosen(engine: Engine, path: str) -> Engine:
-    engine.tree.patches["c3"] = REMOVED_ASSERTION.format(path=path)
+    engine.tree.file_patches["c3"] = [FilePatch(path, path, "changed", removed=("    assert x",))]
     return engine
 
 
@@ -1200,7 +1196,7 @@ async def test_a_batch_removing_an_assertion_flags_it_to_the_tests_lens_alone() 
         engine, TESTS_REVIEWER
     )
     assert loosened not in prompt_of(engine, BUGS_REVIEWER)
-    assert engine.tree.asked_shown == [("c2", "c3")]
+    assert engine.tree.asked_patches == [("c2", "c3")]
 
 
 async def test_shared_fixtures_and_weakened_tests_are_flagged_in_one_paragraph() -> None:
@@ -1212,19 +1208,19 @@ async def test_shared_fixtures_and_weakened_tests_are_flagged_in_one_paragraph()
     ) in prompt_of(engine, TESTS_REVIEWER)
 
 
-async def test_a_batch_without_test_paths_shows_no_diff_for_weakened_tests() -> None:
+async def test_a_batch_without_test_paths_reads_no_patches_for_weakened_tests() -> None:
     engine = loosen(Engine(shipped_lenses()), "tests/test_a.py")
     await batch_lens_review(engine, {"c2^": ["tests/conftest.py"], "c3^": ["tests/test_a.py"]})
-    assert engine.tree.asked_shown == []
+    assert engine.tree.asked_patches == []
     assert (
         f"{TEST_CHANGES_PARAGRAPH} tests/conftest.py. Check that no test was weakened to pass."
     ) in prompt_of(engine, TESTS_REVIEWER)
 
 
-async def test_a_batch_of_no_commits_shows_no_diff_for_weakened_tests() -> None:
+async def test_a_batch_of_no_commits_reads_no_patches_for_weakened_tests() -> None:
     engine = build_tested_engine("tests/**/test_*.py")
     await batch_lens_review(engine, {}, replace(BATCH, commits=()))
-    assert engine.tree.asked_shown == []
+    assert engine.tree.asked_patches == []
 
 
 async def test_the_test_paths_configured_reach_the_weakened_tests_flag() -> None:
@@ -1253,7 +1249,7 @@ async def test_a_test_in_the_default_spec_folder_is_not_flagged() -> None:
     assert "removed assertions" not in prompt_of(engine, TESTS_REVIEWER)
 
 
-@pytest.mark.parametrize("failing", ["show", "list_tracked_under"])
+@pytest.mark.parametrize("failing", ["read_patches", "list_tracked_under"])
 async def test_a_diff_git_cannot_read_still_flags_the_shared_fixtures(failing: str) -> None:
     traced = Traced()
     engine = loosen(build_tested_engine("tests/**/test_*.py"), "tests/test_a.py")

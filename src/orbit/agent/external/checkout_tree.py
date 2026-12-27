@@ -21,6 +21,7 @@ from orbit.agent.domain.coder_tree import (
 )
 from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.exclude_lines import add_exclude_text, remove_exclude_text
+from orbit.agent.domain.file_patches import FilePatch
 from orbit.agent.domain.spec_folder import TrackedFile
 from orbit.agent.external.confined_files import read_confined, update_confined, write_confined
 from orbit.agent.external.git_checkouts import GitCheckouts, confine_checkout_errors, pin_config
@@ -147,6 +148,9 @@ class CheckoutCoderTree:
 
     async def show(self, commits: Sequence[str]) -> str:
         return await self._main.show(commits)
+
+    async def read_patches(self, commits: Sequence[str]) -> list[FilePatch]:
+        return await self._main.read_patches(commits)
 
     async def messages(self, commits: Sequence[str]) -> list[str]:
         return await self._main.messages(commits)

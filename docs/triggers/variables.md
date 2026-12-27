@@ -65,7 +65,7 @@ as `This batch deleted tests in: <files>.`, `This batch added skips in: <files>.
 removed assertions in: <files>.`, and ends `Check that no test was weakened to pass.` It's empty
 for every other role, every commit review, a batch that changed no shared file and weakened no
 test, and a batch whose changed files git couldn't list, which is recorded on the span as
-`orbit.trigger.test_changes_failed`; when git can't show the batch's diff or list its spec folder,
+`orbit.trigger.test_changes_failed`; when git can't read the batch's patches or list its spec folder,
 that's recorded too and the paragraph names the shared files alone. The shipped `lens-review.md`
 places it after `{own_findings}`, before `{diff}`.
 
