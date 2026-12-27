@@ -7,6 +7,10 @@ from orbit.agent.domain.appeals import Appeal
 from orbit.agent.domain.proofs import (
     FindingKey,
     Proof,
+    ProofStepFailed,
+    ProofStepKilled,
+    ProofStepPassed,
+    ProofStepUnstarted,
     StoredProof,
     classify_proof_step,
     find_finding_key,
@@ -273,12 +277,12 @@ def list_landed_proofs(
 
 def judge_landed_run(proof: Proof, commit: str, outcome: StepOutcome) -> ProofRecheck:
     match classify_proof_step(outcome):
-        case "passed":
+        case ProofStepPassed():
             return ProofPassedAt(proof, commit)
-        case "unstarted":
-            return ProofNotRunAt(proof, commit, outcome.output)
-        case "failed":
+        case ProofStepFailed() | ProofStepKilled():
             return ProofFailedAt(proof, commit, outcome.output)
+        case ProofStepUnstarted():
+            return ProofNotRunAt(proof, commit, outcome.output)
         case unexpected:
             assert_never(unexpected)
 

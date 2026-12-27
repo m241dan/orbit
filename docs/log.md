@@ -2,6 +2,7 @@
 
 ## 2026-12-27
 
+- `classify_proof_step` names all four ways a proof's step ends, `ProofStepPassed`, `ProofStepFailed` with its status, `ProofStepKilled` and `ProofStepUnstarted`, and every judge of a proof's run (`classify_prerun`, `judge_landed_run`, `hide_variant_outcome` and the prover's test and rule checks) is one `match` on it with an explicit arm for a kill; `find_failed_status` and `word_test_unrun` are gone; no verdict or wording changes ([Finding proofs](reviews/proofs.md#after-the-batch-lands)).
 - `known_skills` and `config_file` find, word and join the warnings of dropped names through `skipped_settings`' `find_unknown_names`, `word_dropped_names` and `join_skipped` rather than their own copies, and `config_file` adds skipped warnings to an `OrbitConfig` in one place; the warnings are unchanged ([Backend](development/backend.md)).
 - A connect's greeting sends the config's other notes and the opened session's as they are, after the owner's notes and the skipped warnings of the checks in use, no longer dropping a note worded like a skip warning: whether a note is one is `ConfiguredChecks.skipped`'s alone, so `is_skip_warning`, `drop_warnings`, `SKIPPED_HEAD` and `SKIPPED_TAIL` are gone, and so is the unread `OrbitConfig.notices` ([Checks reloaded on landing](verification/reloading-checks.md)).
 - A pair's place-wait tells a dropped wait from a cancellation with Execution's shared `cancelling()` rather than a private copy, so both follow any change to how orbit spots a cancellation it caused ([plan](plans/00111-bugfix-pair-check-place.md)).

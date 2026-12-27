@@ -6,9 +6,12 @@ from typing import Any, Final, Literal, assert_never
 
 from orbit.agent.domain.proofs import (
     ProofKind,
+    ProofStepFailed,
+    ProofStepKilled,
+    ProofStepPassed,
+    ProofStepUnstarted,
     build_kind_folder,
     classify_proof_step,
-    find_failed_status,
     find_kind_subfolder,
     is_spec_path,
 )
@@ -39,7 +42,6 @@ from orbit.agent.domain.tool_arguments import (
     read_text,
 )
 from orbit.agent.domain.verification import (
-    StepKilled,
     StepOutcome,
     StepPassed,
     trim_output,
@@ -737,19 +739,28 @@ def _refuse_tests(outcomes: Sequence[StepOutcome], runs: _TestRuns) -> str | Non
 
 
 def _refuse_test_run(outcome: StepOutcome, number: int, runs: _TestRuns) -> str | None:
-    status = find_failed_status(outcome)
-    if status is not None:
-        return _find_nothing_ran(outcome.output) or _check_status(status, runs.runner)
-    if classify_proof_step(outcome) == "passed":
-        return _word_passed(number, runs)
-    return word_test_unrun(outcome)
+    match classify_proof_step(outcome):
+        case ProofStepPassed():
+            return _word_passed(number, runs)
+        case ProofStepFailed(status=status):
+            return _refuse_failed_run(status, outcome.output, runs.runner)
+        case ProofStepKilled():
+            return TEST_KILLED
+        case ProofStepUnstarted():
+            return word_test_unstarted(outcome.output)
+        case unexpected:
+            assert_never(unexpected)
 
 
-def word_test_unrun(outcome: StepOutcome) -> str:
-    """Why a test run that was killed or couldn't start, ``outcome``, shows nothing."""
-    if isinstance(outcome, StepKilled):
-        return "The test was killed."
-    return f"The test couldn't start:\n\n{trim_output(outcome.output)}"
+def _refuse_failed_run(status: int, output: str, runner: str | None) -> str | None:
+    return _find_nothing_ran(output) or _check_status(status, runner)
+
+
+TEST_KILLED: Final = "The test was killed."
+
+
+def word_test_unstarted(output: str) -> str:
+    return f"The test couldn't start:\n\n{trim_output(output)}"
 
 
 def _word_passed(number: int, runs: _TestRuns) -> str:
@@ -774,16 +785,21 @@ def check_test_ran(command: Sequence[str], outcome: StepOutcome) -> ProofVerdict
     """Confirmed when ``outcome``, a test's run on a coder's work, passed or failed on an
     assertion, as :func:`check_test_runs` judges a failure; refused when no test body ran, its
     status isn't its runner's for failing tests, or it was killed or couldn't start."""
-    status = find_failed_status(outcome)
-    if status is not None:
-        return _judge_failed_run(command, status, outcome.output)
-    if classify_proof_step(outcome) == "passed":
-        return ProofConfirmed(outcome.output)
-    return ProofRefused(word_test_unrun(outcome))
+    match classify_proof_step(outcome):
+        case ProofStepPassed():
+            return ProofConfirmed(outcome.output)
+        case ProofStepFailed(status=status):
+            return _judge_failed_run(command, status, outcome.output)
+        case ProofStepKilled():
+            return ProofRefused(TEST_KILLED)
+        case ProofStepUnstarted():
+            return ProofRefused(word_test_unstarted(outcome.output))
+        case unexpected:
+            assert_never(unexpected)
 
 
 def _judge_failed_run(command: Sequence[str], status: int, output: str) -> ProofVerdict:
-    refusal = _find_nothing_ran(output) or _check_status(status, find_test_runner(command))
+    refusal = _refuse_failed_run(status, output, find_test_runner(command))
     return ProofConfirmed(output) if refusal is None else ProofRefused(refusal)
 
 
@@ -809,11 +825,21 @@ def check_rule_runs(
 
 
 def _refuse_project_run(place: str, root: str, outcome: StepOutcome) -> str | None:
-    if classify_proof_step(outcome) == "passed":
-        return f"The rule passed over the project, so it doesn't flag {place}."
-    if find_failed_status(outcome) is None:
-        return _word_unrun("over the project", outcome)
-    if is_path_named(place, outcome.output, root):
+    match classify_proof_step(outcome):
+        case ProofStepPassed():
+            return f"The rule passed over the project, so it doesn't flag {place}."
+        case ProofStepFailed():
+            return _refuse_unnamed_place(place, root, outcome.output)
+        case ProofStepKilled():
+            return _word_rule_killed("over the project")
+        case ProofStepUnstarted():
+            return _word_rule_unstarted("over the project", outcome.output)
+        case unexpected:
+            assert_never(unexpected)
+
+
+def _refuse_unnamed_place(place: str, root: str, output: str) -> str | None:
+    if is_path_named(place, output, root):
         return None
     return f"The rule failed over the project without naming {place}."
 
@@ -859,25 +885,39 @@ def is_path_named(path: str, output: str, root: str) -> bool:
 
 
 def _refuse_flag_run(outcome: StepOutcome) -> str | None:
-    if find_failed_status(outcome) is not None:
-        return None
-    if classify_proof_step(outcome) == "passed":
-        return "The rule passed its flag example, which it must flag."
-    return _word_unrun("on its flag example", outcome)
+    match classify_proof_step(outcome):
+        case ProofStepPassed():
+            return "The rule passed its flag example, which it must flag."
+        case ProofStepFailed():
+            return None
+        case ProofStepKilled():
+            return _word_rule_killed("on its flag example")
+        case ProofStepUnstarted():
+            return _word_rule_unstarted("on its flag example", outcome.output)
+        case unexpected:
+            assert_never(unexpected)
 
 
 def _refuse_accept_run(outcome: StepOutcome) -> str | None:
-    if classify_proof_step(outcome) == "passed":
-        return None
-    if find_failed_status(outcome) is not None:
-        return "The rule flagged its accept example, which it must pass."
-    return _word_unrun("on its accept example", outcome)
+    match classify_proof_step(outcome):
+        case ProofStepPassed():
+            return None
+        case ProofStepFailed():
+            return "The rule flagged its accept example, which it must pass."
+        case ProofStepKilled():
+            return _word_rule_killed("on its accept example")
+        case ProofStepUnstarted():
+            return _word_rule_unstarted("on its accept example", outcome.output)
+        case unexpected:
+            assert_never(unexpected)
 
 
-def _word_unrun(where: str, outcome: StepOutcome) -> str:
-    if isinstance(outcome, StepKilled):
-        return f"The rule was killed {where}."
-    return f"The rule couldn't run {where}:\n\n{trim_output(outcome.output)}"
+def _word_rule_killed(where: str) -> str:
+    return f"The rule was killed {where}."
+
+
+def _word_rule_unstarted(where: str, output: str) -> str:
+    return f"The rule couldn't run {where}:\n\n{trim_output(output)}"
 
 
 PROOF_UNRUN: Final = ", so your proof couldn't run"

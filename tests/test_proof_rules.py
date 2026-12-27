@@ -43,7 +43,6 @@ from orbit.agent.domain.proving import (
     word_proof_unstarted,
     word_runs_unstarted,
     word_setup_failure,
-    word_test_unrun,
 )
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.reviews import CommitReview, Finding, ReviewGroup, ReviewJob
@@ -494,20 +493,6 @@ def test_one_run_of_a_test_is_judged_by_how_it_ended(
 ) -> None:
     verdict = check_test_runs(PYTEST, (outcome,), COMMIT)
     assert (verdict.reason if isinstance(verdict, ProofRefused) else None) == reason
-
-
-@pytest.mark.parametrize(
-    ("outcome", "reason"),
-    [
-        (StepKilled("Killed"), "The test was killed."),
-        (StepFailed("  no image\n"), "The test couldn't start:\n\nno image"),
-    ],
-    ids=["killed", "unstarted"],
-)
-def test_a_test_run_that_shows_nothing_says_whether_it_was_killed_or_couldnt_start(
-    outcome: StepOutcome, reason: str
-) -> None:
-    assert word_test_unrun(outcome) == reason
 
 
 ROOT = "/work/proof-T1"

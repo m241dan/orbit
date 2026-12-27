@@ -230,15 +230,15 @@ def hide_variant_outcome(outcome: StepOutcome, finding: str) -> StepOutcome:
     """``outcome``, of the run of ``finding``'s hidden variant, with nothing of the variant's
     output: a pass passes, a run that failed says only that the variant fails, a kill is a kill,
     and a run that couldn't start keeps the runtime's reason, which names no file of it."""
-    if isinstance(outcome, StepKilled):
-        return StepKilled("")
     match classify_proof_step(outcome):
-        case "passed":
+        case ProofStepPassed():
             return StepPassed("")
-        case "unstarted":
+        case ProofStepFailed(status=status):
+            return StepFailed(word_hidden_failure(finding), status)
+        case ProofStepKilled():
+            return StepKilled("")
+        case ProofStepUnstarted():
             return outcome
-        case "failed":
-            return StepFailed(word_hidden_failure(finding), find_failed_status(outcome))
         case unexpected:
             assert_never(unexpected)
 
@@ -265,37 +265,56 @@ class ProofUnrun:
 ProofPrerun = ProofsPassed | ProofFailed | ProofUnrun
 
 
-ProofStepResult = Literal["passed", "failed", "unstarted"]
+@dataclass(frozen=True)
+class ProofStepPassed:
+    pass
+
+
+@dataclass(frozen=True)
+class ProofStepFailed:
+    status: int
+
+
+@dataclass(frozen=True)
+class ProofStepKilled:
+    pass
+
+
+@dataclass(frozen=True)
+class ProofStepUnstarted:
+    pass
+
+
+ProofStepResult = ProofStepPassed | ProofStepFailed | ProofStepKilled | ProofStepUnstarted
 
 
 def classify_proof_step(outcome: StepOutcome) -> ProofStepResult:
     match outcome:
         case StepPassed():
-            return "passed"
-        case StepFailed(exit_status=None):
-            return "unstarted"
-        case StepFailed() | StepKilled():
-            return "failed"
+            return ProofStepPassed()
+        case StepFailed(exit_status=status):
+            return ProofStepUnstarted() if status is None else ProofStepFailed(status)
+        case StepKilled():
+            return ProofStepKilled()
         case unexpected:
             assert_never(unexpected)
 
 
-def find_failed_status(outcome: StepOutcome) -> int | None:
-    """The exit status ``outcome`` failed with, if it started and failed rather than passing,
-    being killed or never starting."""
-    if isinstance(outcome, StepFailed) and classify_proof_step(outcome) == "failed":
-        return outcome.exit_status
-    return None
-
-
 def classify_prerun(runs: Sequence[tuple[VerificationStep, StepOutcome]]) -> ProofPrerun:
-    unpassed = next(((s, o) for s, o in runs if classify_proof_step(o) != "passed"), None)
-    if unpassed is None:
-        return ProofsPassed()
-    step, outcome = unpassed
-    if classify_proof_step(outcome) == "unstarted":
-        return ProofUnrun(step.name, outcome.output)
-    return ProofFailed(step.name)
+    verdicts = (_judge_prerun_step(step, outcome) for step, outcome in runs)
+    return next((v for v in verdicts if not isinstance(v, ProofsPassed)), ProofsPassed())
+
+
+def _judge_prerun_step(step: VerificationStep, outcome: StepOutcome) -> ProofPrerun:
+    match classify_proof_step(outcome):
+        case ProofStepPassed():
+            return ProofsPassed()
+        case ProofStepFailed() | ProofStepKilled():
+            return ProofFailed(step.name)
+        case ProofStepUnstarted():
+            return ProofUnrun(step.name, outcome.output)
+        case unexpected:
+            assert_never(unexpected)
 
 
 RunKind = Literal["fresh", "keeping"]

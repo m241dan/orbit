@@ -470,7 +470,7 @@ batch counts it finished (`ReviewPlanner.hear_proven`) without listing it in the
 
 A proof's hidden variant runs right after it, as it does in verification (see
 [Hidden variants](#hidden-variants)), so a fix whose proof passes but whose variant fails still
-runs its coder. If any proof fails, or one can't run, as when there's no habitat to run it in or its container
+runs its coder. If any proof fails or is killed (`ProofFailed`), or one can't run, as when there's no habitat to run it in or its container
 won't start (a failed step that never started), the coder runs as it would have; a proof that
 can't run adds an `orbit.proofs.unrun` event to the task's span, with the proof's step name and
 the runtime's message (see [Spans](../telemetry/spans.md)).
@@ -571,10 +571,13 @@ borrowed from no agent, and then one check slot throughout, each as a step named
 others end (`ProofRuns.run_landed`); the checkout is dropped however the runs end. A batch whose fixed findings have no landed proof runs nothing and queues its review as it
 always did. Domain's `judge_landed_run` (in `orbit.agent.domain.finding_verdicts`) reads the run,
 by the rule `classify_prerun` reads the proofs run before a fix with: `classify_proof_step`, in
-`orbit.agent.domain.proofs`, says whether one proof's step passed, failed (a kill included) or
-never started, and `find_failed_status`, beside it, hands out the status of a run that started
-and failed; every judge of a proof's run (the prover's checks, an appeal repair's run, a hidden
-variant's outcome) decides through these two:
+`orbit.agent.domain.proofs`, says which of four ways one proof's step ended: passed
+(`ProofStepPassed`), started and failed with a status (`ProofStepFailed`), was killed
+(`ProofStepKilled`) or never started (`ProofStepUnstarted`). Every judge of a proof's run matches
+on it, so each says what a kill means on its path: here and before a fix, a kill counts as a
+failure; a hidden variant's kill stays a bare kill with no output; the prover's checks and an
+appeal repair's run refuse it, saying the test or rule was killed (see
+[Provers](provers.md)).
 
 - A proof that passes is shown to its lens as `Run at <commit> after the batch landed: passed.`
 - A proof that fails, or is killed, reopens its finding as an `unresolved` verdict does

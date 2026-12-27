@@ -14,7 +14,11 @@ from orbit.agent.domain.proofs import (
     ProofPrerun,
     ProofsFirst,
     ProofsPassed,
+    ProofStepFailed,
+    ProofStepKilled,
+    ProofStepPassed,
     ProofStepResult,
+    ProofStepUnstarted,
     ProofUnrun,
     RoleVerification,
     RunKind,
@@ -27,7 +31,6 @@ from orbit.agent.domain.proofs import (
     classify_proof_step,
     find_carrying_tasks,
     find_earliest_commit,
-    find_failed_status,
     find_hidden_variant,
     find_spec_folder,
     hide_variant_outcome,
@@ -206,8 +209,9 @@ SECOND = VerificationStep("Proof F2 of batch-1", RULE_PROOF.command)
         ((StepPassed("ok"), StepFailed("1 failed", 1)), ProofFailed(SECOND.name)),
         ((StepKilled("killed"),), ProofFailed(FIRST.name)),
         ((StepFailed("habitat isn't ready"),), ProofUnrun(FIRST.name, "habitat isn't ready")),
+        ((StepKilled("killed"), StepFailed("no image")), ProofFailed(FIRST.name)),
     ],
-    ids=["all pass", "one fails", "killed", "unstarted"],
+    ids=["all pass", "one fails", "killed", "unstarted", "first unpassed decides"],
 )
 def test_proofs_run_before_a_fix_pass_only_when_every_one_passes(
     outcomes: tuple[StepOutcome, ...], verdict: ProofPrerun
@@ -219,34 +223,18 @@ def test_proofs_run_before_a_fix_pass_only_when_every_one_passes(
 @pytest.mark.parametrize(
     ("outcome", "result"),
     [
-        (StepPassed("ok"), "passed"),
-        (StepFailed("1 failed", 1), "failed"),
-        (StepKilled("killed"), "failed"),
-        (StepFailed("habitat isn't ready"), "unstarted"),
+        (StepPassed("ok"), ProofStepPassed()),
+        (StepFailed("1 failed", 1), ProofStepFailed(1)),
+        (StepFailed("error", 2), ProofStepFailed(2)),
+        (StepKilled("killed"), ProofStepKilled()),
+        (StepFailed("habitat isn't ready"), ProofStepUnstarted()),
     ],
-    ids=["passed", "failed with an exit status", "killed", "failed with no exit status"],
+    ids=["passed", "failed with 1", "failed with 2", "killed", "failed with no exit status"],
 )
-def test_a_proof_step_is_unstarted_only_when_it_failed_with_no_exit_status(
+def test_a_proof_step_is_classified_by_how_it_ended(
     outcome: StepOutcome, result: ProofStepResult
 ) -> None:
     assert classify_proof_step(outcome) == result
-
-
-@pytest.mark.parametrize(
-    ("outcome", "status"),
-    [
-        (StepPassed("ok"), None),
-        (StepFailed("1 failed", 1), 1),
-        (StepFailed("error", 2), 2),
-        (StepKilled("killed"), None),
-        (StepFailed("habitat isn't ready"), None),
-    ],
-    ids=["passed", "failed with 1", "failed with 2", "killed", "unstarted"],
-)
-def test_only_a_step_that_started_and_failed_hands_out_its_exit_status(
-    outcome: StepOutcome, status: int | None
-) -> None:
-    assert find_failed_status(outcome) == status
 
 
 CARRIED = (StoredProof(1, TEST_PROOF),)
