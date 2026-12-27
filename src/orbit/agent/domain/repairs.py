@@ -65,6 +65,15 @@ class RepairSubject:
     commit: str | None = None
 
 
+@dataclass(frozen=True)
+class RepairCopy:
+    """Orbit's copy of the spec folder as a repair is judged against it: its ``texts`` by path,
+    and the ``commands`` running each subfolder."""
+
+    texts: Mapping[str, str | None]
+    commands: Mapping[str, tuple[str, ...]]
+
+
 def read_repair_request(arguments: Mapping[str, Any]) -> RepairRequest | ArgumentsRefused:
     appeal = read_words(arguments, "appeal")
     files = tuple(dict.fromkeys(read_strings(arguments, "files")))
@@ -101,30 +110,28 @@ def choose_repair_subject(
     test: str,
     base: SpecBase,
     proofs: Sequence[StoredProof],
-    copy: tuple[Mapping[str, str | None], Mapping[str, tuple[str, ...]]],
+    copy: RepairCopy,
     session: Sequence[StoredProof] | ProofsUnread,
 ) -> RepairSubject | str:
-    """What a repair of ``test`` is, from the spec folder at the base and its tracked paths,
-    ``base``, the carried ``proofs``, Orbit's copy's texts by path and the command running each
-    subfolder, ``copy``, and the ``session``'s proofs: the proof holding it, run as it's stored,
-    or else a rule of the folder's lint folder, run by the command of the session's rule proof
-    holding it, or a test of the folder, run by its subfolder's command; or why Orbit can't
+    """What a repair of ``test`` is, from the spec folder at the ``base``, the carried
+    ``proofs``, Orbit's ``copy`` and the ``session``'s proofs: the proof holding it, run as it's
+    stored, or else a rule of the folder's lint folder, run by the command of the session's rule
+    proof holding it, or a test of the folder, run by its subfolder's command; or why Orbit can't
     confirm one, the reason ``session`` gives when it's a rule and they couldn't be read."""
-    texts, commands = copy
     held = list_test_proofs(proofs, test)
     if held:
         proof = held[0].proof
         files = list_repair_files(test, proofs, base)
         commit = proof.commit if proof.state == "confirmed" else None
-        known = _select_texts(tuple(proof.files), texts)
+        known = _select_texts(tuple(proof.files), copy.texts)
         return RepairSubject(test, proof.kind, files, proof.command, known, commit)
-    subfolder = _find_subfolder(test, base[0])
+    subfolder = _find_subfolder(test, base.folder)
     if subfolder == LINT_FOLDER:
-        return _choose_rule_subject(test, base, session, texts)
-    command = commands.get(subfolder)
+        return _choose_rule_subject(test, base, session, copy.texts)
+    command = copy.commands.get(subfolder)
     if command is None:
         return word_no_command(test, subfolder)
-    return RepairSubject(test, "test", (test,), command, _select_texts((test,), texts))
+    return RepairSubject(test, "test", (test,), command, _select_texts((test,), copy.texts))
 
 
 def _choose_rule_subject(

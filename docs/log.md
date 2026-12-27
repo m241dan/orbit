@@ -2,6 +2,12 @@
 
 ## 2026-12-27
 
+- Proof, repair and spec code passes named frozen dataclasses where it bundled values in
+  unnamed tuples: `Checkout` (name, commit) for `ProofRuns.run_held`, `RuleCommands` and
+  `RuleExamples` for `run_rule`, `ComparedTrees` (before, after) for `SpecTrees`,
+  `SpecFixTrees` and the fails-before check, `ComparedWork` for `read_spec_change`, `CarriedSpec`
+  and `SpecBase` as dataclasses, `RepairCopy` for `choose_repair_subject`, and `TurnFailure` for
+  a timed-out turn's code and message. Nothing it runs, refuses or says changes.
 - A task's carried proofs have one reader, `read_carried_proofs`, returning the proofs or
   `ProofsUnread`, and one port type, `CarriedProofs` (`HeldProofs` and the appeals'
   `held_proofs` are gone). The desk's `collect_carried_proofs` and the appeals fall back to none,

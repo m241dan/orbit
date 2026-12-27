@@ -4,6 +4,7 @@ from orbit.agent.domain.endings import (
     BUG,
     STATUSES,
     Recheck,
+    TurnFailure,
     UnverifiedEnding,
     bug,
     end_unverified,
@@ -157,7 +158,7 @@ def test_out_of_time_names_who_and_their_minutes(minutes: float, shown: str) -> 
 
 def test_a_timeout_after_the_deadline_expired_is_running_out_of_time() -> None:
     ending = timeout_ending(True, 2, "agent-3", TimeoutError("pipe timed out"))
-    assert ending == (TIMED_OUT, "agent-3 ran out of time (2 minutes).")
+    assert ending == TurnFailure(TIMED_OUT, "agent-3 ran out of time (2 minutes).")
 
 
 @pytest.mark.parametrize(("expired", "minutes"), [(False, 2), (False, None), (True, None)])
@@ -165,4 +166,4 @@ def test_a_timeout_the_deadline_didnt_cause_is_a_failure(
     expired: bool, minutes: float | None
 ) -> None:
     ending = timeout_ending(expired, minutes, "agent-3", TimeoutError("pipe timed out"))
-    assert ending == (AGENT_FAILED, "pipe timed out")
+    assert ending == TurnFailure(AGENT_FAILED, "pipe timed out")

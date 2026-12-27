@@ -442,8 +442,12 @@ def word_planner_appeal(appeal: Appeal, text: str, referral: str = "") -> str:
     )
 
 
-type SpecBase = tuple[str, Collection[str]]
-"""The spec folder at the base and the paths git tracks under it there."""
+@dataclass(frozen=True)
+class SpecBase:
+    """The spec ``folder`` at the base and the paths git tracks under it there, ``listed``."""
+
+    folder: str
+    listed: Collection[str]
 
 
 def list_repair_files(test: str, proofs: Sequence[StoredProof], base: SpecBase) -> tuple[str, ...]:
@@ -461,11 +465,10 @@ def list_repair_files(test: str, proofs: Sequence[StoredProof], base: SpecBase) 
 def list_folder_rule_files(test: str, base: SpecBase) -> tuple[str, ...]:
     """The files of the rule ``test`` belongs to in the ``base``'s lint folder: every tracked file
     beside it, when they hold its flag and accept examples; none for a test elsewhere."""
-    folder, listed = base
-    if not is_spec_path(test, build_kind_folder(folder, "rule")):
+    if not is_spec_path(test, build_kind_folder(base.folder, "rule")):
         return ()
     directory = test.rpartition("/")[0]
-    files = tuple(path for path in listed if path.rpartition("/")[0] == directory)
+    files = tuple(path for path in base.listed if path.rpartition("/")[0] == directory)
     return files if test in files and has_rule_examples(files) else ()
 
 

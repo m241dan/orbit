@@ -600,12 +600,30 @@ def has_rule_examples(files: Sequence[str]) -> bool:
     return _refuse_examples(files) is None
 
 
-def find_rule_examples(files: Sequence[str]) -> tuple[str, str]:
+@dataclass(frozen=True)
+class RuleExamples:
+    """A rule's ``flag`` example, which it must flag, and its ``accept`` example, which it must
+    accept."""
+
+    flag: str
+    accept: str
+
+
+@dataclass(frozen=True)
+class RuleCommands:
+    """The ``command`` running a rule, and the command running its folder, ``folder_command``,
+    when one is given."""
+
+    command: tuple[str, ...]
+    folder_command: tuple[str, ...] | None = None
+
+
+def find_rule_examples(files: Sequence[str]) -> RuleExamples:
     """The flag and accept examples among a rule's ``files``, which :func:`check_proof_paths`
     passed."""
     flag = next(path for path in files if _name_example(path) == "flag")
     accept = next(path for path in files if _name_example(path) == "accept")
-    return flag, accept
+    return RuleExamples(flag, accept)
 
 
 def read_proof_files(files: Sequence[str], changed: Mapping[str, str | None]) -> dict[str, str]:

@@ -65,9 +65,14 @@ async def read_marker_texts(tree: TreeFiles, folders: Sequence[str], commit: str
     return {marker.path: marker.text for marker in markers if marker.text is not None}
 
 
-type CarriedSpec = tuple[Sequence[StoredProof], Sequence[OfferedCommand], Mapping[str, str | None]]
-"""What Orbit's copy of the spec folder carries: the task's proofs, the session's, and the
-agreed changes of its appeals."""
+@dataclass(frozen=True)
+class CarriedSpec:
+    """What Orbit's copy of the spec folder carries: the task's ``proofs``, the commands the
+    session's offer, ``session``, and the ``agreed`` changes of its appeals."""
+
+    proofs: Sequence[StoredProof]
+    session: Sequence[OfferedCommand]
+    agreed: Mapping[str, str | None]
 
 
 @dataclass(frozen=True)
@@ -95,7 +100,9 @@ async def read_base_spec_copy(
     exclusion = choose_spec_exclusion(at.listed, at.folder)
     base = tuple(await tree.read_tracked_under(commit, at.folder)) if exclusion == "tracked" else ()
     marker = find_tracked_marker(at.folder, base)
-    copy = build_spec_folder_copy(at.folder, marker, *carried)
+    copy = build_spec_folder_copy(
+        at.folder, marker, carried.proofs, carried.session, carried.agreed
+    )
     return BaseSpecCopy(at.folder, copy.files, exclusion, base, at.listed, copy.commands)
 
 
@@ -104,11 +111,19 @@ type SpecWork = str | Mapping[str, str | None]
 changed, ``None`` for one it deleted."""
 
 
+@dataclass(frozen=True)
+class ComparedWork:
+    """The ``base`` tree a spec change is read from, and the ``work`` it's compared with."""
+
+    base: str
+    work: SpecWork
+
+
 async def read_spec_change(
     tree: TreeFiles,
     configured: str | None,
     listed_at: str,
-    compared: tuple[str, SpecWork],
+    compared: ComparedWork,
     changed: Sequence[str],
 ) -> SpecChange:
     """The :class:`SpecChange` of work that ``changed`` those paths, with the spec folder
@@ -116,15 +131,16 @@ async def read_spec_change(
     under them and the config read at the base and the work ``compared``, each only when changed,
     a marker at the base as :func:`read_folder_marker` reads it. Raises :class:`TreeFailed` when
     git can't list or read them."""
-    base, work = compared
     under = find_spec_changes(changed, configured)
     configs = await _read_configs(tree, compared) if CONFIG_PATH in changed else (None, None)
     files = ChangedFiles(tuple(changed), *configs)
     if not under:
         return SpecChange(files)
     folder = await read_spec_folder(tree, configured, listed_at)
-    texts = await _read_work(tree, work, under)
-    return SpecChange(files, folder.listed, texts, await _read_base(tree, configured, base, under))
+    texts = await _read_work(tree, compared.work, under)
+    return SpecChange(
+        files, folder.listed, texts, await _read_base(tree, configured, compared.base, under)
+    )
 
 
 ReadSession = Callable[[], Awaitable[Sequence[OfferedCommand] | ProofsUnread]]
@@ -156,12 +172,9 @@ async def _read_base(
     return {**others, **await read_marker_texts(tree, folders, base)}
 
 
-async def _read_configs(
-    tree: TreeFiles, compared: tuple[str, SpecWork]
-) -> tuple[str | None, str | None]:
-    base, work = compared
-    before = await tree.read_blobs(base, [CONFIG_PATH])
-    after = await _read_work(tree, work, [CONFIG_PATH])
+async def _read_configs(tree: TreeFiles, compared: ComparedWork) -> tuple[str | None, str | None]:
+    before = await tree.read_blobs(compared.base, [CONFIG_PATH])
+    after = await _read_work(tree, compared.work, [CONFIG_PATH])
     return before.get(CONFIG_PATH), after[CONFIG_PATH]
 
 

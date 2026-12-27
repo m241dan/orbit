@@ -9,7 +9,7 @@ from orbit.agent.application.ports import (
     TreeFailed,
     TreeFiles,
 )
-from orbit.agent.application.proof_runs import ProofRuns
+from orbit.agent.application.proof_runs import Checkout, ProofRuns
 from orbit.agent.application.spec_change import read_spec_folder
 from orbit.agent.domain.checks import TestPathEntry
 from orbit.agent.domain.fails_before import (
@@ -27,7 +27,7 @@ from orbit.agent.domain.fails_before import (
 from orbit.agent.domain.proofs import StoredProof
 from orbit.agent.domain.proving import ImagesRefused, RunsUnstarted, SetupFailed
 from orbit.agent.domain.step_images import StepImage
-from orbit.agent.domain.trees import GitFailed, NotTaken
+from orbit.agent.domain.trees import ComparedTrees, GitFailed, NotTaken
 from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import Notice
 from orbit.tracing import current_span
@@ -84,12 +84,13 @@ class FailsBefore:
             return None
         commit = await self._site.tree.find_work_base()
         files = self._site.open_tree_files(root)
-        runs = await self._list_runs(files, root, (commit, after), entries)
+        runs = await self._list_runs(files, root, ComparedTrees(commit, after), entries)
         if not runs:
             missing = choose_missing_test({stored.proof.kind for stored in proofs})
             return None if missing is None else (FAILS_BEFORE_STEP, missing)
         tests = await _read_tests(files, after, runs)
-        return await self._run(image, (task_id, commit), tests, runs)
+        checkout = Checkout(name_fails_before_checkout(task_id), commit)
+        return await self._run(image, checkout, tests, runs)
 
     async def _note_skip(self, task_id: str) -> None:
         noting = take_skip(self._noted, task_id)
@@ -106,29 +107,26 @@ class FailsBefore:
         self,
         files: TreeFiles,
         root: str,
-        trees: tuple[str, str],
+        trees: ComparedTrees,
         entries: tuple[TestPathEntry, ...],
     ) -> tuple[TestRun, ...]:
-        commit, after = trees
-        changed = await self._site.changed_paths(root, commit, after)
+        changed = await self._site.changed_paths(root, trees.before, trees.after)
         if isinstance(changed, GitFailed | NotTaken):
             raise TreeFailed(ADDED_UNLISTED)
-        before = await files.find_tracked(commit, changed)
-        now = await files.find_tracked(after, changed)
+        before = await files.find_tracked(trees.before, changed)
+        now = await files.find_tracked(trees.after, changed)
         added = list_added_paths(changed, before, now)
-        at = await read_spec_folder(files, self._site.spec_folder, commit)
+        at = await read_spec_folder(files, self._site.spec_folder, trees.before)
         return list_new_tests(added, entries, at.folder)
 
     async def _run(
         self,
         image: StepImage,
-        at: tuple[str, str],
+        checkout: Checkout,
         tests: dict[str, str],
         runs: tuple[TestRun, ...],
     ) -> Failure | None:
-        task_id, commit = at
         steps = tuple(build_test_step(run) for run in runs)
-        checkout = (name_fails_before_checkout(task_id), commit)
         ran = await self._site.runs.run_held(image, checkout, tests, steps)
         if isinstance(ran, ImagesRefused | SetupFailed):
             await self._note_unrun(ran)

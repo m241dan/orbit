@@ -4,6 +4,7 @@ from typing import Any
 
 import pytest
 
+from orbit.agent.domain.appeals import SpecBase
 from orbit.agent.domain.proofs import (
     Proof,
     ProofKind,
@@ -25,6 +26,7 @@ from orbit.agent.domain.repairs import (
     NO_REPAIR_NOTE,
     TOO_MANY_REPAIR_FILES,
     Referral,
+    RepairCopy,
     RepairRequest,
     RepairSubject,
     check_repair_files,
@@ -116,7 +118,7 @@ def test_an_unlanded_test_proof_is_repaired_alone_and_confirmed_at_its_reviewed_
     proof = stored({TEST: "old", "spec/bug-regression/helper.py": "h"})
     texts = {TEST: "agreed", "spec/bug-regression/helper.py": "h"}
 
-    subject = choose_repair_subject(TEST, ("spec", ()), (proof,), (texts, {}), ())
+    subject = choose_repair_subject(TEST, SpecBase("spec", ()), (proof,), RepairCopy(texts, {}), ())
 
     assert subject == RepairSubject(TEST, "test", (TEST,), PYTEST, texts, "c1")
 
@@ -124,7 +126,9 @@ def test_an_unlanded_test_proof_is_repaired_alone_and_confirmed_at_its_reviewed_
 def test_a_landed_proof_is_confirmed_on_the_coders_work() -> None:
     proof = stored({TEST: "old"}, state="landed")
 
-    subject = choose_repair_subject(TEST, ("spec", ()), (proof,), ({TEST: "old"}, {}), ())
+    subject = choose_repair_subject(
+        TEST, SpecBase("spec", ()), (proof,), RepairCopy({TEST: "old"}, {}), ()
+    )
 
     assert isinstance(subject, RepairSubject)
     assert subject.commit is None
@@ -133,7 +137,9 @@ def test_a_landed_proof_is_confirmed_on_the_coders_work() -> None:
 def test_a_rule_proof_is_repaired_in_all_its_files() -> None:
     files = {RULE: "r", FLAG: "f", ACCEPT: "a"}
 
-    subject = choose_repair_subject(FLAG, ("spec", ()), (stored(files, "rule"),), (files, {}), ())
+    subject = choose_repair_subject(
+        FLAG, SpecBase("spec", ()), (stored(files, "rule"),), RepairCopy(files, {}), ()
+    )
 
     assert isinstance(subject, RepairSubject)
     assert (subject.kind, subject.files, subject.texts) == ("rule", (RULE, FLAG, ACCEPT), files)
@@ -142,7 +148,9 @@ def test_a_rule_proof_is_repaired_in_all_its_files() -> None:
 def test_a_folder_test_without_a_proof_runs_by_its_subfolders_command() -> None:
     commands = {"bug-regression": ("pytest", "spec/bug-regression")}
 
-    subject = choose_repair_subject(TEST, ("spec", ()), (), ({TEST: "base"}, commands), ())
+    subject = choose_repair_subject(
+        TEST, SpecBase("spec", ()), (), RepairCopy({TEST: "base"}, commands), ()
+    )
 
     assert subject == RepairSubject(
         TEST, "test", (TEST,), ("pytest", "spec/bug-regression"), {TEST: "base"}
@@ -151,9 +159,9 @@ def test_a_folder_test_without_a_proof_runs_by_its_subfolders_command() -> None:
 
 def test_a_folder_file_no_command_runs_cant_be_confirmed() -> None:
     commands = {"lint": ("ruff", "check")}
-    assert choose_repair_subject(TEST, ("spec", ()), (), ({}, commands), ()) == word_no_command(
-        TEST, "bug-regression"
-    )
+    assert choose_repair_subject(
+        TEST, SpecBase("spec", ()), (), RepairCopy({}, commands), ()
+    ) == word_no_command(TEST, "bug-regression")
 
 
 LINT_RUFF = ("ruff", "check", "--ignore-noqa", "spec/lint")
@@ -173,7 +181,7 @@ def test_a_base_rule_held_by_a_session_rule_proof_runs_by_that_proofs_command() 
     session = (session_rule(RULE_ONLY),)
 
     subject = choose_repair_subject(
-        RULE, ("spec", LISTED), (), (agreed, {"lint": LINT_RUFF}), session
+        RULE, SpecBase("spec", LISTED), (), RepairCopy(agreed, {"lint": LINT_RUFF}), session
     )
 
     assert subject == RepairSubject(
@@ -191,7 +199,7 @@ def test_a_base_rule_runs_by_the_newest_live_session_rule_proof_holding_it() -> 
         stored({TEST: "t"}),
     )
 
-    subject = choose_repair_subject(RULE, ("spec", LISTED), (), ({}, {}), session)
+    subject = choose_repair_subject(RULE, SpecBase("spec", LISTED), (), RepairCopy({}, {}), session)
 
     assert isinstance(subject, RepairSubject)
     assert subject.command == newer
@@ -200,7 +208,9 @@ def test_a_base_rule_runs_by_the_newest_live_session_rule_proof_holding_it() -> 
 def test_a_base_rule_no_session_rule_proof_holds_cant_be_confirmed() -> None:
     session = (stored({TEST: "t"}), session_rule(RULE_ONLY, "retired"))
 
-    subject = choose_repair_subject(RULE, ("spec", LISTED), (), ({}, {"lint": LINT_RUFF}), session)
+    subject = choose_repair_subject(
+        RULE, SpecBase("spec", LISTED), (), RepairCopy({}, {"lint": LINT_RUFF}), session
+    )
 
     assert subject == word_no_rule_command(RULE)
     assert subject == (
@@ -213,7 +223,9 @@ def test_a_base_rule_no_session_rule_proof_holds_cant_be_confirmed() -> None:
 def test_a_base_rule_while_the_session_proofs_are_unread_is_refused_for_that_reason() -> None:
     unread = ProofsUnread(word_repair_proofs_unread("database is locked"))
 
-    subject = choose_repair_subject(RULE, ("spec", LISTED), (), ({}, {"lint": LINT_RUFF}), unread)
+    subject = choose_repair_subject(
+        RULE, SpecBase("spec", LISTED), (), RepairCopy({}, {"lint": LINT_RUFF}), unread
+    )
 
     assert subject == unread.reason
     assert subject == (
@@ -227,8 +239,12 @@ def test_a_proof_held_or_regression_test_is_chosen_while_the_session_proofs_are_
     held = stored({RULE: "r", FLAG: "f", ACCEPT: "a"}, "rule")
     commands = {"bug-regression": PYTEST}
 
-    by_proof = choose_repair_subject(RULE, ("spec", LISTED), (held,), ({}, {}), unread)
-    regression = choose_repair_subject(TEST, ("spec", LISTED), (), ({}, commands), unread)
+    by_proof = choose_repair_subject(
+        RULE, SpecBase("spec", LISTED), (held,), RepairCopy({}, {}), unread
+    )
+    regression = choose_repair_subject(
+        TEST, SpecBase("spec", LISTED), (), RepairCopy({}, commands), unread
+    )
 
     assert isinstance(by_proof, RepairSubject) and by_proof.kind == "rule"
     assert regression == RepairSubject(TEST, "test", (TEST,), PYTEST, {})
@@ -236,7 +252,11 @@ def test_a_proof_held_or_regression_test_is_chosen_while_the_session_proofs_are_
 
 def test_a_base_rule_missing_an_example_is_refused_so_while_the_session_proofs_are_unread() -> None:
     subject = choose_repair_subject(
-        RULE, ("spec", (RULE, FLAG)), (), ({}, {"lint": LINT_RUFF}), ProofsUnread("unread")
+        RULE,
+        SpecBase("spec", (RULE, FLAG)),
+        (),
+        RepairCopy({}, {"lint": LINT_RUFF}),
+        ProofsUnread("unread"),
     )
 
     assert subject == word_no_examples(RULE)
@@ -246,7 +266,11 @@ def test_a_base_rule_missing_an_example_cant_be_confirmed() -> None:
     commands = {"lint": LINT_RUFF}
 
     subject = choose_repair_subject(
-        RULE, ("spec", (RULE, FLAG)), (), ({}, commands), (session_rule(RULE_ONLY),)
+        RULE,
+        SpecBase("spec", (RULE, FLAG)),
+        (),
+        RepairCopy({}, commands),
+        (session_rule(RULE_ONLY),),
     )
 
     assert subject == word_no_examples(RULE)

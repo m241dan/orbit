@@ -32,7 +32,7 @@ from orbit.agent.domain.depth_notes import (
     place_depth_note,
     restore_depth_notes,
 )
-from orbit.agent.domain.endings import timeout_ending
+from orbit.agent.domain.endings import TurnFailure, timeout_ending
 from orbit.agent.domain.machine import append_machine_line
 from orbit.agent.domain.mounts import UPLOADS_TARGET, MountsFor
 from orbit.agent.domain.pair_proposals import word_pair_proposed
@@ -260,7 +260,7 @@ class PlannerChat:
             ending = timeout_ending(deadline.expired(), minutes, f"The {self._role}", exc)
             return await self._fail(turn_id, finished, exc, ending)
         except Exception as exc:
-            return await self._fail(turn_id, finished, exc, (AGENT_FAILED, str(exc)))
+            return await self._fail(turn_id, finished, exc, TurnFailure(AGENT_FAILED, str(exc)))
         return finished or "completed"
 
     async def _publish(self, event: Event, finished: TurnEndReason | None) -> TurnEndReason | None:
@@ -285,11 +285,13 @@ class PlannerChat:
         turn_id: str,
         finished: TurnEndReason | None,
         failure: Exception,
-        ending: tuple[str, str],
+        ending: TurnFailure,
     ) -> TurnEndReason:
-        code, message = ending
+        message = ending.message
         current_span().error(message, failure)
-        error = ErrorOccurred(turn_id=turn_id, agent_id=self.agent_id, code=code, message=message)
+        error = ErrorOccurred(
+            turn_id=turn_id, agent_id=self.agent_id, code=ending.code, message=message
+        )
         heard = self._heard(error)
         self._error, self._runtime_error = heard.message, message
         await self._desk.publish(heard)

@@ -17,7 +17,11 @@ from orbit.agent.application.ports import (
     StoreFailed,
     TreeFailed,
 )
-from orbit.agent.application.spec_change import read_base_spec_copy, read_spec_folder
+from orbit.agent.application.spec_change import (
+    CarriedSpec,
+    read_base_spec_copy,
+    read_spec_folder,
+)
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.appeals import (
     NO_APPEALS_BOOK,
@@ -30,6 +34,7 @@ from orbit.agent.domain.appeals import (
     AppealAnswer,
     AppealBook,
     AppealRequest,
+    SpecBase,
     add_answered_briefs,
     agree_repair,
     choose_removal,
@@ -312,7 +317,7 @@ class Appeals:
         commit = await tree.base_commit()
         session = await list_copy_session_commands(self._parts.session_commands, proofs)
         agreed = find_agreed_changes(self._book.appeals, self._find_chain(task_id))
-        carried = (proofs, session, agreed)
+        carried = CarriedSpec(proofs, session, agreed)
         copy = await read_base_spec_copy(tree, self._parts.spec_folder, commit, carried)
         return _BaseSpec(tree, commit, copy.folder, copy.listed), copy.files
 
@@ -489,7 +494,7 @@ def _count_answer(appeal: Appeal) -> None:
 def _list_repair_files(
     appeal: Appeal, proofs: Sequence[StoredProof], base: _BaseSpec
 ) -> tuple[str, ...]:
-    return list_repair_files(appeal.test, proofs, (base.folder, base.listed))
+    return list_repair_files(appeal.test, proofs, SpecBase(base.folder, base.listed))
 
 
 async def _find_text(base: _BaseSpec, texts: Mapping[str, str | None], test: str) -> str:

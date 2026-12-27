@@ -19,3 +19,11 @@ PathsChanged = Sequence[str] | GitFailed | NotTaken
 WrittenTree = str | GitFailed
 
 ListedPaths = list[str] | GitFailed
+
+
+@dataclass(frozen=True)
+class ComparedTrees:
+    """Two trees changes are compared between: from ``before`` to ``after``."""
+
+    before: str
+    after: str

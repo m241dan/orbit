@@ -22,7 +22,7 @@ from orbit.agent.domain.proofs import (
     list_offered_commands,
     list_spec_candidates,
 )
-from orbit.agent.domain.trees import Tree
+from orbit.agent.domain.trees import ComparedTrees, Tree
 from orbit.agent.domain.verification import FixTarget, VerificationStep, choose_compared_trees
 from orbit.wording import join_in_words, noun
 
@@ -100,7 +100,7 @@ class SpecTrees:
     trees its changes are compared between, ``since``, every path changed between them judged."""
 
     base: str
-    since: tuple[str, str]
+    since: ComparedTrees
 
 
 @dataclass(frozen=True)
@@ -109,8 +109,8 @@ class SpecFixTrees:
     between ``chain``, so what a rebase brought in isn't taken for the fix's own."""
 
     base: str
-    since: tuple[str, str]
-    chain: tuple[str, str]
+    since: ComparedTrees
+    chain: ComparedTrees
 
 
 @dataclass(frozen=True)
@@ -127,25 +127,25 @@ type SpecTreesChosen = SpecTrees | SpecFixTrees | SpecUnstarted
 def choose_spec_trees(
     fixes: str | None,
     fixing: FixTarget | None,
-    comparable: tuple[str, str],
+    comparable: ComparedTrees,
     work_base: str | None,
 ) -> SpecTreesChosen:
     """The trees a claim's spec folder is decided at and compared between; ``work_base`` is
     ``None`` when there's no coder tree to ask."""
-    own_start, now = comparable
+    own_start, now = comparable.before, comparable.after
     if fixes is None:
         return SpecTrees(own_start, comparable)
-    start, _ = choose_compared_trees(fixes, fixing, comparable)
+    start, _ = choose_compared_trees(fixes, fixing, (own_start, now))
     if work_base is None:
         return _choose_unrebased_trees(own_start, start, now)
     if isinstance(start, str):
-        return SpecFixTrees(start, (work_base, now), (start, now))
-    return SpecTrees(own_start, (work_base, now))
+        return SpecFixTrees(start, ComparedTrees(work_base, now), ComparedTrees(start, now))
+    return SpecTrees(own_start, ComparedTrees(work_base, now))
 
 
 def _choose_unrebased_trees(own_start: str, start: Tree, now: str) -> SpecTreesChosen:
     if isinstance(start, str):
-        return SpecTrees(start, (start, now))
+        return SpecTrees(start, ComparedTrees(start, now))
     return SpecUnstarted(own_start)
 
 

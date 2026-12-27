@@ -34,7 +34,7 @@ from orbit.agent.domain.spec_folder import (
     word_config_syntax_refusal,
     word_spec_refusal,
 )
-from orbit.agent.domain.trees import GitFailed, NotTaken
+from orbit.agent.domain.trees import ComparedTrees, GitFailed, NotTaken
 from orbit.agent.domain.verification import FixTarget
 
 TEST_FILE = "spec/bug-regression/test_parse.py"
@@ -316,26 +316,36 @@ def test_the_syntax_refusal_names_the_config_and_the_toml_error() -> None:
 @pytest.mark.parametrize(
     ("fixes", "fixing", "work_base", "chosen"),
     [
-        (None, None, None, SpecTrees("own", ("own", "now"))),
-        (None, None, "base", SpecTrees("own", ("own", "now"))),
-        (None, FixTarget("Lint", "fixed"), "base", SpecTrees("own", ("own", "now"))),
+        (None, None, None, SpecTrees("own", ComparedTrees("own", "now"))),
+        (None, None, "base", SpecTrees("own", ComparedTrees("own", "now"))),
+        (None, FixTarget("Lint", "fixed"), "base", SpecTrees("own", ComparedTrees("own", "now"))),
         (
             "t1",
             FixTarget("Lint", "fixed"),
             "base",
-            SpecFixTrees("fixed", ("base", "now"), ("fixed", "now")),
+            SpecFixTrees("fixed", ComparedTrees("base", "now"), ComparedTrees("fixed", "now")),
         ),
         (
             "t1",
             FixTarget(None, "fixed"),
             "base",
-            SpecFixTrees("fixed", ("base", "now"), ("fixed", "now")),
+            SpecFixTrees("fixed", ComparedTrees("base", "now"), ComparedTrees("fixed", "now")),
         ),
-        ("t1", FixTarget("Lint", "fixed"), None, SpecTrees("fixed", ("fixed", "now"))),
-        ("t1", FixTarget(None, "fixed"), None, SpecTrees("fixed", ("fixed", "now"))),
-        ("t1", None, "base", SpecTrees("own", ("base", "now"))),
-        ("t1", FixTarget("Lint", NotTaken()), "base", SpecTrees("own", ("base", "now"))),
-        ("t1", FixTarget("Lint", GitFailed()), "base", SpecTrees("own", ("base", "now"))),
+        ("t1", FixTarget("Lint", "fixed"), None, SpecTrees("fixed", ComparedTrees("fixed", "now"))),
+        ("t1", FixTarget(None, "fixed"), None, SpecTrees("fixed", ComparedTrees("fixed", "now"))),
+        ("t1", None, "base", SpecTrees("own", ComparedTrees("base", "now"))),
+        (
+            "t1",
+            FixTarget("Lint", NotTaken()),
+            "base",
+            SpecTrees("own", ComparedTrees("base", "now")),
+        ),
+        (
+            "t1",
+            FixTarget("Lint", GitFailed()),
+            "base",
+            SpecTrees("own", ComparedTrees("base", "now")),
+        ),
         ("t1", None, None, SpecUnstarted("own")),
         ("t1", FixTarget("Lint", NotTaken()), None, SpecUnstarted("own")),
         ("t1", FixTarget("Lint", GitFailed()), None, SpecUnstarted("own")),
@@ -359,7 +369,7 @@ def test_the_syntax_refusal_names_the_config_and_the_toml_error() -> None:
 def test_a_claims_spec_trees_come_from_the_start_of_the_task_it_fixes_and_its_base(
     fixes: str | None, fixing: FixTarget | None, work_base: str | None, chosen: SpecTreesChosen
 ) -> None:
-    assert choose_spec_trees(fixes, fixing, ("own", "now"), work_base) == chosen
+    assert choose_spec_trees(fixes, fixing, ComparedTrees("own", "now"), work_base) == chosen
 
 
 @pytest.mark.parametrize(

@@ -67,12 +67,20 @@ def out_of_time(who: str, minutes: float) -> str:
     return f"{who} ran out of time ({minutes:g} minutes)."
 
 
+@dataclass(frozen=True)
+class TurnFailure:
+    """Why an agent's turn failed: the error's ``code`` and its ``message``."""
+
+    code: str
+    message: str
+
+
 def timeout_ending(
     expired: bool, minutes: float | None, who: str, exc: TimeoutError
-) -> tuple[str, str]:
+) -> TurnFailure:
     if minutes is None or not expired:
-        return AGENT_FAILED, str(exc)
-    return TIMED_OUT, out_of_time(who, minutes)
+        return TurnFailure(AGENT_FAILED, str(exc))
+    return TurnFailure(TIMED_OUT, out_of_time(who, minutes))
 
 
 def run_ending(status: TaskStatus, phase: Phase, given_up: str, failed: str | None) -> Ending:

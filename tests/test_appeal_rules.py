@@ -14,6 +14,7 @@ from orbit.agent.domain.appeals import (
     Appeal,
     AppealAnswer,
     AppealRequest,
+    SpecBase,
     TreeChanges,
     add_answered_briefs,
     agree_repair,
@@ -469,9 +470,9 @@ def test_a_repair_may_edit_a_test_alone_or_every_file_of_its_rule() -> None:
     lint = {"spec/lint/rule.py": "r", "spec/lint/flag.py": "f", "spec/lint/accept.py": "a"}
     rule = proof(lint, kind="rule")
 
-    assert list_repair_files(TEST, (proof({TEST: "t"}),), ("spec", ())) == (TEST,)
-    assert list_repair_files("spec/lint/flag.py", (rule,), ("spec", ())) == tuple(lint)
-    assert list_repair_files(TEST, (), ("spec", (TEST,))) == (TEST,)
+    assert list_repair_files(TEST, (proof({TEST: "t"}),), SpecBase("spec", ())) == (TEST,)
+    assert list_repair_files("spec/lint/flag.py", (rule,), SpecBase("spec", ())) == tuple(lint)
+    assert list_repair_files(TEST, (), SpecBase("spec", (TEST,))) == (TEST,)
 
 
 BASE_RULE = ("spec/lint/bare/ruff.toml", "spec/lint/bare/flag.py", "spec/lint/bare/accept.py")
@@ -481,8 +482,8 @@ OTHER_RULE = ("spec/lint/other/ruff.toml", "spec/lint/other/flag.py", "spec/lint
 def test_a_repair_of_a_base_rule_no_proof_holds_may_edit_every_file_beside_it() -> None:
     listed = ("spec/orbit.toml", *BASE_RULE, *OTHER_RULE, "spec/lint/bare/sub/x.py")
 
-    assert list_repair_files(BASE_RULE[0], (), ("spec", listed)) == BASE_RULE
-    assert list_repair_files(BASE_RULE[1], (), ("spec", listed)) == BASE_RULE
+    assert list_repair_files(BASE_RULE[0], (), SpecBase("spec", listed)) == BASE_RULE
+    assert list_repair_files(BASE_RULE[1], (), SpecBase("spec", listed)) == BASE_RULE
 
 
 @pytest.mark.parametrize(
@@ -498,12 +499,12 @@ def test_a_repair_of_a_base_rule_no_proof_holds_may_edit_every_file_beside_it() 
 def test_a_folder_file_outside_a_whole_lint_rule_is_repaired_alone(
     test: str, listed: tuple[str, ...]
 ) -> None:
-    assert list_repair_files(test, (), ("spec", listed)) == (test,)
+    assert list_repair_files(test, (), SpecBase("spec", listed)) == (test,)
 
 
 def test_a_lint_file_a_test_proof_holds_is_repaired_alone() -> None:
     held = proof({BASE_RULE[0]: "t"})
-    assert list_repair_files(BASE_RULE[0], (held,), ("spec", BASE_RULE)) == (BASE_RULE[0],)
+    assert list_repair_files(BASE_RULE[0], (held,), SpecBase("spec", BASE_RULE)) == (BASE_RULE[0],)
 
 
 def test_the_repair_prompt_names_the_appeal_test_text_reason_and_what_may_change() -> None:

@@ -17,7 +17,7 @@ from orbit.agent.application.ports import (
     StoreFailed,
     TreeFailed,
 )
-from orbit.agent.application.spec_change import read_spec_change
+from orbit.agent.application.spec_change import ComparedWork, read_spec_change
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.checks import CONFIG_PATH
 from orbit.agent.domain.habitat_proposals import (
@@ -266,7 +266,9 @@ class HabitatProposals:
         spec_folder = self._parts.spec_folder
         changed = tuple(files.files)
         tree = self._parts.tree
-        change = await read_spec_change(tree, spec_folder, base, (base, files.files), changed)
+        change = await read_spec_change(
+            tree, spec_folder, base, ComparedWork(base, files.files), changed
+        )
         reason = refuse_spec_change(change, spec_folder, (), (), {})
         return files if reason is None else ProposalRefused("files", reason)
 

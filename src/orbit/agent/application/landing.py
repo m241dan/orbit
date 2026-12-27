@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from orbit.agent.application.ports import CoderTree, Merge, SetAside, StoreFailed, TreeFailed
-from orbit.agent.application.spec_change import read_spec_change
+from orbit.agent.application.spec_change import ComparedWork, read_spec_change
 from orbit.agent.application.verifier import (
     NO_CONTEXT,
     Claim,
@@ -223,7 +223,7 @@ class Lander:
         head = await self._tree.head()
         changed = tuple(await self._tree.changed_files(start, head))
         spec = await read_spec_change(
-            self._tree, refusals.spec_folder, start, (start, head), changed
+            self._tree, refusals.spec_folder, start, ComparedWork(start, head), changed
         )
         change = await self._read_change(spec, (start, head), refusals)
         reason = await refusals.refuse(change)

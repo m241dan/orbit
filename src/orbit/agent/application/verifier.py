@@ -26,6 +26,7 @@ from orbit.agent.application.ports import (
     WriteTree,
 )
 from orbit.agent.application.spec_change import (
+    ComparedWork,
     judge_spec_change,
     read_spec_change,
     read_spec_folder,
@@ -70,7 +71,7 @@ from orbit.agent.domain.spec_folder import (
     word_claim_proofs_unread,
 )
 from orbit.agent.domain.step_images import StepImage
-from orbit.agent.domain.trees import GitFailed, NotTaken, PathsChanged, Tree
+from orbit.agent.domain.trees import ComparedTrees, GitFailed, NotTaken, PathsChanged, Tree
 from orbit.agent.domain.verification import (
     KILL_RETRIES,
     MAX_FALLBACK_FIXES,
@@ -484,12 +485,14 @@ class Verifier:
         tree = open_tree_files(root)
         fixes, fixing = fix
         work_base = None if fixes is None else await self._find_work_base()
-        chosen = choose_spec_trees(fixes, fixing, comparable, work_base)
+        start, now = comparable
+        chosen = choose_spec_trees(fixes, fixing, ComparedTrees(start, now), work_base)
         changes = await self._find_spec_changes(root, tree, chosen, claim)
         if changes is None:
             return None
         since, changed = changes
-        change = await read_spec_change(tree, claim.spec_folder, chosen.base, since, changed)
+        compared = ComparedWork(since.before, since.after)
+        change = await read_spec_change(tree, claim.spec_folder, chosen.base, compared, changed)
         reason = await self._find_claim_reason(change, claim)
         return None if reason is None else (SPEC_FOLDER_STEP, reason)
 
@@ -506,7 +509,7 @@ class Verifier:
 
     async def _find_spec_changes(
         self, root: str, tree: TreeFiles, chosen: SpecTreesChosen, claim: Claim
-    ) -> tuple[tuple[str, str], list[str]] | None:
+    ) -> tuple[ComparedTrees, list[str]] | None:
         match chosen:
             case SpecTrees(since=since):
                 return since, await self._list_spec_changes(root, since)
@@ -521,9 +524,13 @@ class Verifier:
             case _:
                 assert_never(chosen)
 
-    async def _list_spec_changes(self, root: str, trees: tuple[str, str]) -> list[str]:
+    async def _list_spec_changes(self, root: str, trees: ComparedTrees) -> list[str]:
         changed_paths = self.verification.changed_paths
-        listed = NotTaken() if changed_paths is None else await changed_paths(root, *trees)
+        listed = (
+            NotTaken()
+            if changed_paths is None
+            else await changed_paths(root, trees.before, trees.after)
+        )
         if isinstance(listed, GitFailed | NotTaken):
             raise TreeFailed(SPEC_UNLISTED)
         return listed

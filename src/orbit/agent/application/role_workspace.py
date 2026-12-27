@@ -6,7 +6,7 @@ from orbit.agent.application.carried_proofs import list_copy_session_commands
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import CoderTree, TreeFailed
 from orbit.agent.application.run_mounts import MountSite, RunMounts, RunPlace
-from orbit.agent.application.spec_change import read_base_spec_copy
+from orbit.agent.application.spec_change import CarriedSpec, read_base_spec_copy
 from orbit.agent.domain.containers import BindMount
 from orbit.agent.domain.mounts import (
     NO_HANDED,
@@ -102,7 +102,9 @@ async def _read_spec_copy(
     proofs: tuple[RunTask, Sequence[OfferedCommand]],
 ) -> SpecCopy:
     task, session = proofs
-    copy = await read_base_spec_copy(tree, configured, commit, (task.proofs, session, task.agreed))
+    copy = await read_base_spec_copy(
+        tree, configured, commit, CarriedSpec(task.proofs, session, task.agreed)
+    )
     return SpecCopy(task.role, copy.folder, copy.files, copy.exclusion, copy.base)
 
 

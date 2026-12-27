@@ -37,6 +37,8 @@ from orbit.agent.domain.proving import (
     ProofByTest,
     ProofRefused,
     ProofVerdict,
+    RuleCommands,
+    RuleExamples,
     RunsUnstarted,
     SetupFailed,
     check_folder_command,
@@ -74,6 +76,14 @@ class _Holding:
 
     hold: Hold
     variant: HiddenVariant | None = None
+
+
+@dataclass(frozen=True)
+class Checkout:
+    """A fresh checkout, by its ``name``, at ``commit``."""
+
+    name: str
+    commit: str
 
 
 @dataclass(frozen=True)
@@ -246,7 +256,7 @@ class ProofRuns:
         self, name: str, commit: str, files: Mapping[str, str], attachment: ProofByRule
     ) -> ProofVerdict:
         examples = find_rule_examples(attachment.files)
-        commands = (attachment.command, attachment.folder_command)
+        commands = RuleCommands(attachment.command, attachment.folder_command)
         rule = await self.run_rule(name, commit, files, commands, examples)
         if isinstance(rule, ProofRefused):
             return rule
@@ -314,35 +324,33 @@ class ProofRuns:
     async def run_held(
         self,
         image: StepImage,
-        checkout: tuple[str, str],
+        checkout: Checkout,
         files: Mapping[str, str],
         steps: tuple[VerificationStep, ...],
     ) -> CheckoutRuns | RunsUnstarted:
-        """Run ``steps`` once each from ``image``, after the project's setup, in a fresh checkout
-        of ``checkout``, its name and then the commit, holding ``files``, taking no check slot:
-        the caller holds one throughout, and the image."""
-        name, commit = checkout
+        """Run ``steps`` once each from ``image``, after the project's setup, in a fresh
+        ``checkout`` holding ``files``, taking no check slot: the caller holds one throughout, and
+        the image."""
         holding = _Holding(_hold_nothing)
-        return await self._run_in_checkout(image, (name, commit), files, steps, holding)
+        return await self._run_in_checkout(image, checkout, files, steps, holding)
 
     async def run_rule(
         self,
         name: str,
         commit: str,
         files: Mapping[str, str],
-        commands: tuple[tuple[str, ...], tuple[str, ...] | None],
-        examples: tuple[str, str],
+        commands: RuleCommands,
+        examples: RuleExamples,
     ) -> RuleRuns | ProofRefused:
         """Run the rule's command of ``commands`` over the project and on each of its
         ``examples``, then its folder command once, if given, in a fresh checkout at ``commit``
         holding ``files``."""
-        command, folder_command = commands
-        flag, accept = examples
+        command = commands.command
         steps = (
             VerificationStep("Rule over the project", command),
-            VerificationStep("Rule on its flag example", (*command, flag)),
-            VerificationStep("Rule on its accept example", (*command, accept)),
-            *_build_folder_steps(folder_command),
+            VerificationStep("Rule on its flag example", (*command, examples.flag)),
+            VerificationStep("Rule on its accept example", (*command, examples.accept)),
+            *_build_folder_steps(commands.folder_command),
         )
         ran = _refuse_unstarted(
             await self._run_chosen(name, commit, files, steps, _Holding(self._site.seat.hold))
@@ -363,20 +371,20 @@ class ProofRuns:
         images = self._site.images
         image = images.choose_image()
         with images.hold_image(image):
-            return await self._run_in_checkout(image, (name, commit), files, steps, holding)
+            return await self._run_in_checkout(image, Checkout(name, commit), files, steps, holding)
 
     async def _run_in_checkout(
         self,
         image: StepImage,
-        checkout: tuple[str, str],
+        checkout: Checkout,
         files: Mapping[str, str],
         steps: tuple[VerificationStep, ...],
         holding: _Holding,
     ) -> CheckoutRuns | RunsUnstarted:
         if isinstance(image, StepsRefused):
             return ImagesRefused(image.message)
-        name, commit = checkout
-        async with self._site.images.make_checkout(image, commit, name) as root:
+        images = self._site.images
+        async with images.make_checkout(image, checkout.commit, checkout.name) as root:
             await self._site.checkouts.write_files(root, files)
             ran = await self._run_steps(image, root, steps, holding)
             return ran if isinstance(ran, SetupFailed) else CheckoutRuns(root, ran)

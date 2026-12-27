@@ -403,8 +403,10 @@ class AgentRun:
             async with asyncio.timeout(self.role.timeout_seconds) as deadline:
                 await self._serve(before)
         except TimeoutError as exc:
-            code, message = timeout_ending(deadline.expired(), minutes, self.agent.id, exc)
-            await self._publish(ErrorOccurred(agent_id=self.agent.id, code=code, message=message))
+            failure = timeout_ending(deadline.expired(), minutes, self.agent.id, exc)
+            await self._publish(
+                ErrorOccurred(agent_id=self.agent.id, code=failure.code, message=failure.message)
+            )
 
     async def handle(self, tool: str, arguments: dict[str, Any]) -> Reply:
         name = self._work.task.role

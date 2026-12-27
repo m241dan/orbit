@@ -5,6 +5,8 @@ import pytest
 
 from orbit.agent.application.ports import TreeFailed
 from orbit.agent.application.spec_change import (
+    CarriedSpec,
+    ComparedWork,
     SpecFolderAt,
     judge_spec_change,
     read_base_spec_copy,
@@ -158,9 +160,11 @@ async def test_work_holding_orbits_copy_over_a_base_marker_not_a_utf8_file_is_al
     tree.raw["c1", MARKER] = raw
     proofs = (stored({TEST_FILE: "a\n"}, 2),)
     session = list_offered_commands((stored({}, 1, ("make", "spec")),))
-    copy = await read_base_spec_copy(tree, None, "c1", (proofs, session, {}))
+    copy = await read_base_spec_copy(tree, None, "c1", CarriedSpec(proofs, session, {}))
 
-    change = await read_spec_change(tree, None, "c1", ("c1", copy.files), sorted(copy.files))
+    change = await read_spec_change(
+        tree, None, "c1", ComparedWork("c1", copy.files), sorted(copy.files)
+    )
 
     assert MARKER in copy.files
     assert refuse_spec_change(change, None, proofs, session, {}) is None

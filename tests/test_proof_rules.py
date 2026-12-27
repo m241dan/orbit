@@ -21,6 +21,7 @@ from orbit.agent.domain.proving import (
     ProofByTest,
     ProofConfirmed,
     ProofRefused,
+    RuleExamples,
     RunsUnstarted,
     SetupFailed,
     check_folder_command,
@@ -333,7 +334,9 @@ def test_a_rule_has_its_place_and_a_test_none() -> None:
 
 
 def test_a_rules_examples_are_its_flag_and_accept_files() -> None:
-    assert find_rule_examples(RULE_FILES) == ("spec/lint/flag.py", "spec/lint/accept.py")
+    assert find_rule_examples(RULE_FILES) == RuleExamples(
+        "spec/lint/flag.py", "spec/lint/accept.py"
+    )
 
 
 def test_a_proofs_files_are_read_from_the_copys_changes() -> None:

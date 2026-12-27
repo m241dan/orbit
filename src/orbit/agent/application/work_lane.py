@@ -729,7 +729,7 @@ class WorkLane:
         session = await self._list_session_commands() if proofs else ()
         if isinstance(session, ProofsUnread):
             return Outcome("unverified", reason=session.reason, detail=session.reason)
-        return await self._write_spec_copy(home, root, (proofs, session, agreed))
+        return await self._write_spec_copy(home, root, CarriedSpec(proofs, session, agreed))
 
     async def _write_spec_copy(
         self,
