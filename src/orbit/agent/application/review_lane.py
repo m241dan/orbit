@@ -567,7 +567,7 @@ class ReviewLane:
         own = job if job is not None and job.batch is None else None
         review = None if own is None else self._round(own)
         queued = await self._triggers.landed(state, commit, review)
-        batch = await self._queue_job(job if own is None else None)
+        batch = await self._book_job(job if own is None else None, "published")
         await self._queue_ended((*queued, *batch.queued))
         return batch.end
 
@@ -1015,20 +1015,21 @@ class ReviewLane:
 
     async def _queue(self, job: ReviewJob | None) -> None:
         await self.note_pause()
-        batch = await self._queue_job(job)
+        batch = await self._book_job(job, "published")
         await self._queue_ended(batch.queued)
         _raise_if_cut_short(batch.end)
 
-    async def _queue_job(self, job: ReviewJob | None) -> _QueuedJob:
-        """Book ``job``'s round and the reviews it queues. A cancel that cut its proof rechecks
-        short still books it, and is left in the result for the caller to raise."""
+    async def _book_job(self, job: ReviewJob | None, publishing: Publishing) -> _QueuedJob:
+        """Book ``job``'s round and the reviews it queues, publishing as ``publishing`` says. A
+        cancel that cut its proof rechecks short still books it, and is left in the result for the
+        caller to raise."""
         planned = None if job is None else await self._review_round(job)
         queued = (
-            () if planned is None else await self._triggers.reviewed(planned.review, "published")
+            () if planned is None else await self._triggers.reviewed(planned.review, publishing)
         )
         if planned is not None:
-            await self._merge_reopenings(planned.booking, "published")
-            await self._show_findings(self._group_by_batch.values())
+            await self._merge_reopenings(planned.booking, publishing)
+            await self._show_findings(self._group_by_batch.values(), publishing)
         self._prune()
         await self._check_fixes()
         return _QueuedJob(queued, "finished" if planned is None else planned.end)
@@ -1039,14 +1040,7 @@ class ReviewLane:
         self._triggers.run(queued)
 
     async def _queue_quietly(self, job: ReviewJob | None) -> None:
-        planned = None if job is None else await self._review_round(job)
-        if planned is not None:
-            await self._triggers.reviewed(planned.review, "quiet")
-            await self._merge_reopenings(planned.booking, "quiet")
-            await self._show_findings(self._group_by_batch.values(), "quiet")
-        self._prune()
-        await self._check_fixes()
-        _raise_if_cut_short("finished" if planned is None else planned.end)
+        _raise_if_cut_short((await self._book_job(job, "quiet")).end)
 
     async def _check_fixes(self) -> None:
         holds = self.holds

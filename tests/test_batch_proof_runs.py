@@ -911,6 +911,31 @@ async def test_a_failing_proof_rechecked_by_a_batch_review_queued_on_recovery_re
     assert f"F1 · {LOGIC_REVIEWER} · normal: Reopened: Crash on empty input" in brief
 
 
+async def test_a_failing_proof_rechecked_by_a_batch_review_on_landing_publishes_its_reopening() -> (
+    None
+):
+    merged: list[str] = []
+    session = proof_session(
+        "logic",
+        [judges([], []), judges([], [])],
+        (merges(merged),),
+        **with_habitat(ProofSteps(ASSERTED), FakeCheckouts()),
+    )
+    await start(session)
+    events = await asyncio.wait_for(settle(session), 10)
+    await session.close()
+
+    lens_task = board(events)[4].id
+    published = [
+        [(f.id, f.outcome, f.reason) for f in event.task.findings]
+        for event in events
+        if isinstance(event, TaskChanged) and event.task.id == lens_task
+    ]
+    assert [("F1", "reopened", FAILED_NOTE)] in published
+    [brief] = merged
+    assert f"F1 · {LOGIC_REVIEWER} · normal: Reopened: Crash on empty input" in brief
+
+
 async def test_a_proof_failing_as_a_merge_pass_ends_after_its_fix_keeps_its_finding_reopened() -> (
     None
 ):
