@@ -28,7 +28,7 @@ from orbit.protocol import (
     SUPER_REVIEW,
 )
 from orbit.protocol.habitats import HABITAT_NOT_READY, NOT_A_REPOSITORY, WorkRefusal
-from tests.agent_fakes import ROLES, find_no_refusal
+from tests.agent_fakes import ROLES, refuse_nothing
 
 BOOTSTRAP = "sha256:bootstrap"
 DIGEST = "sha256:slice"
@@ -147,7 +147,7 @@ def test_role_work_given_a_refusal_is_refused_with_its_wording() -> None:
 
 
 def test_role_work_given_no_refusal_is_accepted() -> None:
-    check_role_work(ROLES, CODER, find_no_refusal)
+    check_role_work(ROLES, CODER, refuse_nothing)
 
 
 @pytest.mark.parametrize(

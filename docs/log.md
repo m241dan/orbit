@@ -2,6 +2,15 @@
 
 ## 2026-12-27
 
+- Private functions saying why something is refused are `_refuse_*` too, and the contract that
+  fails on any `find_*_refusal` function now reads a leading underscore past: `Verifier`'s
+  `_refuse_spec_change`, `AgentRun`'s `_refuse_check_request`, `WorkLane`'s
+  `_refuse_parked_landing`, `WorkspaceHost`'s `_refuse_work`, `Lander`'s `_refuse_landing`,
+  `proving`'s `_refuse_tests` and `_refuse_folder`, `run_images`' `_refuse_repository`, the
+  protocol's `_refuse_name_or_size` and `_refuse_file`, `habitat_proposals`' `_take_refused`,
+  and `desk`'s `_refuse_nothing` with the tests' `refuse_nothing`, where they were
+  `_find_*_refusal`, `_find_refusal`, `_find_refusal_of` and `find_no_refusal`. Nothing they
+  refuse or say changes.
 - Domain functions saying why something is refused share one verb, `refuse_*`:
   `refuse_answer`, `refuse_repair`, `refuse_spec_work`, `refuse_spec_setting`,
   `refuse_fails_before`, `refuse_workspace_work`, `refuse_auth_file`, `refuse_proof_paths`,

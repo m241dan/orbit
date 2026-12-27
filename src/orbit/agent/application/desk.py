@@ -143,7 +143,7 @@ TOKEN_KIND = "orbit-token"
 _NO_TELEMETRY = NoTelemetry()
 
 
-def _find_no_refusal(task_id: str) -> None: ...
+def _refuse_nothing(task_id: str) -> None: ...
 
 
 def _find_no_record() -> HabitatRecord | None:
@@ -350,7 +350,7 @@ class AgentDesk:
         self.refer_appeal: ReferAppeal | None = None
         self.prover_job: Callable[[str], ProverJob] = _prove_findings
         self._appealing: set[str] = set()
-        self.completion_refusal: Callable[[str], str | None] = _find_no_refusal
+        self.completion_refusal: Callable[[str], str | None] = _refuse_nothing
         self.take_proposal: TakeProposal | None = None
         self.habitat_record: Callable[[], HabitatRecord | None] = _find_no_record
         self.run_site: RunSite | None = None

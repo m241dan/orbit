@@ -227,10 +227,10 @@ def find_config_changes(before: str | None, after: str | None) -> list[str] | Pr
 def _parse_configs(*configs: str | None) -> list[dict[str, Any]] | ProposalRefused:
     documents = [_read_document(config) for config in configs]
     tables = [document for document in documents if isinstance(document, dict)]
-    return tables if len(tables) == len(documents) else _find_refusal(documents)
+    return tables if len(tables) == len(documents) else _take_refused(documents)
 
 
-def _find_refusal(documents: Sequence[object]) -> ProposalRefused:
+def _take_refused(documents: Sequence[object]) -> ProposalRefused:
     return next(document for document in documents if isinstance(document, ProposalRefused))
 
 

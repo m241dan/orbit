@@ -601,9 +601,9 @@ class WorkspaceHost:
         self._lanes.kick()
 
     def _is_habitat_ready(self, role: str | None) -> bool:
-        return self._find_work_refusal(role) is None
+        return self._refuse_work(role) is None
 
-    def _find_work_refusal(self, role: str | None) -> WorkRefusal | None:
+    def _refuse_work(self, role: str | None) -> WorkRefusal | None:
         return refuse_workspace_work(
             role, self._habitat.record, self._workspace_kind, self._habitat.phase
         )
@@ -756,7 +756,7 @@ class WorkspaceHost:
             self._events.put,
             self._roles(),
             self._lanes.kick_for,
-            self._find_work_refusal,
+            self._refuse_work,
             lambda text: self._seats.planner.deliver(text, None),
             self._give_up_pair,
             self._make_mount_contract(),
@@ -992,7 +992,7 @@ class WorkspaceHost:
             self._holds,
             self._autopilot,
             clock,
-            self._find_work_refusal,
+            self._refuse_work,
             self._pairs,
         )
         return WorkCommands(parts)

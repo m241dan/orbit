@@ -156,10 +156,10 @@ class Lander:
         refuse it, or else everything beneath them, told of as blocked, while its own lands alone.
         """
         await self._tree.commit(message)
-        refusal = await self._find_refusal(await self._tree.base_commit())
+        refusal = await self._refuse_landing(await self._tree.base_commit())
         if refusal is None:
             return await self._merge(task_id, root, start, beneath, "kept")
-        if await self._find_refusal(start) is not None:
+        if await self._refuse_landing(start) is not None:
             await self._tree.set_aside(start, await self._tree.head())
             return Landing(failure=refusal)
         return await self._land_alone(task_id, root, start, (beneath, refusal))
@@ -206,7 +206,7 @@ class Lander:
         """Nothing is committed, and nothing merges if its changes are refused, which sets all of it
         aside."""
         stack = _Stack(await self._tree.base_commit(), tuple(subjects for _, subjects in stacked))
-        refusal = await self._find_refusal(stack.base)
+        refusal = await self._refuse_landing(stack.base)
         if refusal is not None:
             await self._tree.set_aside(stack.base, await self._tree.head())
             return Landing(failure=refusal)
@@ -216,7 +216,7 @@ class Lander:
         _record_merge(merge)
         return await waited_out(self._landed(merge, stacked, stack))
 
-    async def _find_refusal(self, start: str) -> Refusal | None:
+    async def _refuse_landing(self, start: str) -> Refusal | None:
         refusals = self._refusals
         if refusals is None:
             return None

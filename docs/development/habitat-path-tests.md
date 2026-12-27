@@ -111,7 +111,7 @@ test leaves out with a stand-in that does nothing: `review_hooks_for` a review l
 `seat_hooks_for` a conversational seat's, `halt_for` a storage halt, `triggers_for` a
 trigger engine that kicks no lane and runs no checks, `lanes_for` a session's lanes beside
 the planner's, and `trace_as` a tracing type that records nowhere. `Unpausable` pauses no
-runtime and `find_no_refusal` refuses no work. Orbit's own code holds none of these: every
+runtime and `refuse_nothing` refuses no work. Orbit's own code holds none of these: every
 part its host builds is given whole.
 
 A test that runs real commands in the coder's tree gives a `FakeTree` whose `path` exists. A

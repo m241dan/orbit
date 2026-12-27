@@ -101,7 +101,7 @@ def sniff_kind(name: str, data: bytes) -> KindSniff:
 def check_names_and_sizes(files: Sequence[tuple[str, int]]) -> AttachmentCheck:
     if len(files) > MAX_FILES:
         return _refuse_count(len(files))
-    refusal = _find_name_or_size_refusal(files)
+    refusal = _refuse_name_or_size(files)
     if refusal is not None:
         return refusal
     return _check_total(len(files), sum(size for _, size in files))
@@ -176,12 +176,12 @@ _IS_OF_KIND: dict[AttachmentKind, Callable[[bytes], bool]] = {
 }
 
 
-def _find_name_or_size_refusal(files: Sequence[tuple[str, int]]) -> AttachmentsRefused | None:
-    refusals = (_find_refusal_of(name, size) for name, size in files)
+def _refuse_name_or_size(files: Sequence[tuple[str, int]]) -> AttachmentsRefused | None:
+    refusals = (_refuse_file(name, size) for name, size in files)
     return next((each for each in refusals if each is not None), None)
 
 
-def _find_refusal_of(name: str, size: int) -> AttachmentsRefused | None:
+def _refuse_file(name: str, size: int) -> AttachmentsRefused | None:
     kind = find_kind_by_name(name)
     if kind is None:
         return _refuse_unknown(name)

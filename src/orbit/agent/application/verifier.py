@@ -417,7 +417,9 @@ class Verifier:
         compare from."""
         state = self._board.get(task_id)
         after = await self.write_tree(root) if isinstance(before, str) else NotTaken()
-        refusal = await self._find_spec_refusal(root, (state.fixes, fixing), (before, after), claim)
+        refusal = await self._refuse_spec_change(
+            root, (state.fixes, fixing), (before, after), claim
+        )
         if refusal is not None:
             record_result(refusal)
             return refusal
@@ -471,7 +473,7 @@ class Verifier:
 
         return check
 
-    async def _find_spec_refusal(
+    async def _refuse_spec_change(
         self,
         root: str,
         fix: tuple[str | None, FixTarget | None],

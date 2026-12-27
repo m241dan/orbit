@@ -56,9 +56,9 @@ from tests.agent_fakes import (
     FakeTree,
     beside_for,
     desk_for,
-    find_no_refusal,
     lanes_for,
     logged_with_traceback,
+    refuse_nothing,
     review_hooks_for,
     seat_hooks_for,
     stepless,
@@ -177,7 +177,7 @@ def parts_for(
         None,
         NoPlannerWait(),
         read_utc_clock,
-        find_no_refusal,
+        refuse_nothing,
         NO_WORKSPACE_PAIRS,
     )
 

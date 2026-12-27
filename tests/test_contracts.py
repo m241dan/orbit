@@ -1771,11 +1771,11 @@ def test_a_one_word_name_that_is_also_a_result_noun_is_a_verb() -> None:
 
 
 def _found_refusals(names: Set[str]) -> list[str]:
-    return sorted(
-        name
-        for name in names
-        if _bare_name(name).startswith("find_") and _bare_name(name).endswith("_refusal")
-    )
+    return sorted(name for name in names if _is_found_refusal(_bare_name(name).lstrip("_")))
+
+
+def _is_found_refusal(name: str) -> bool:
+    return name.startswith("find_") and name.endswith("_refusal")
 
 
 def test_no_function_finds_a_refusal_it_should_refuse() -> None:
@@ -1785,7 +1785,7 @@ def test_no_function_finds_a_refusal_it_should_refuse() -> None:
     )
 
 
-def test_found_refusals_are_public_functions_named_find_and_refusal() -> None:
+def test_found_refusals_are_functions_named_find_and_refusal_public_or_private() -> None:
     source = (
         "def find_spec_refusal() -> str | None: ...\n"
         "class Host:\n"
@@ -1795,7 +1795,7 @@ def test_found_refusals_are_public_functions_named_find_and_refusal() -> None:
         "def _find_test_refusal() -> str | None: ...\n"
     )
     found = _found_refusals(_chosen_function_names(source))
-    assert found == ["Host.find_work_refusal", "find_spec_refusal"]
+    assert found == ["Host.find_work_refusal", "_find_test_refusal", "find_spec_refusal"]
 
 
 WEB_NOUN_BASELINE_SIZE = 446
@@ -2499,7 +2499,7 @@ def test_lambda_none_callbacks_are_found_however_they_are_written() -> None:
 ALLOWED_NO_OP_COPIES = {
     ("src/orbit/execution/__init__.py", "ignore_change"): "the shared sync no-op itself",
     ("src/orbit/execution/__init__.py", "ignore_awaited"): "the shared async no-op itself",
-    ("src/orbit/agent/application/desk.py", "_find_no_refusal"): (
+    ("src/orbit/agent/application/desk.py", "_refuse_nothing"): (
         "a Callable[[str], str | None] whose None is the answer no refusal, not a no-op"
     ),
     ("tests/test_profiling.py", "backend_work"): (
@@ -2601,10 +2601,10 @@ def test_no_op_copies_are_functions_with_empty_bodies_returning_none() -> None:
 
 
 def test_an_allowed_no_op_copy_is_reported_only_outside_its_own_module() -> None:
-    source = "def _find_no_refusal(task_id: str) -> None: ...\n"
+    source = "def _refuse_nothing(task_id: str) -> None: ...\n"
     assert _unallowed_no_op_copies("src/orbit/agent/application/desk.py", source) == []
     assert _unallowed_no_op_copies("src/orbit/agent/application/lane.py", source) == [
-        ("_find_no_refusal", 1)
+        ("_refuse_nothing", 1)
     ]
 
 

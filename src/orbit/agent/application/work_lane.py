@@ -277,7 +277,7 @@ class WorkLane:
             return
         if self._waiting_in_tree:
             self._releasing.start(self._land_waiting())
-        if self._parked_by_side and self._find_landing_refusal() is None:
+        if self._parked_by_side and self._refuse_parked_landing() is None:
             self._rearming.start(self._note_parked_again())
 
     async def stop_releasing(self) -> None:
@@ -1135,12 +1135,12 @@ class WorkLane:
         async with self._tree_lock:
             if task_id not in self._parked_by_side:
                 return LANDING_GONE
-            refusal = self._find_landing_refusal()
+            refusal = self._refuse_parked_landing()
             if refusal is not None:
                 return refusal
             return await self._land_parked(task_id)
 
-    def _find_landing_refusal(self) -> str | None:
+    def _refuse_parked_landing(self) -> str | None:
         if self._gate.halted():
             return LANDING_HALTED
         holds = self._holds

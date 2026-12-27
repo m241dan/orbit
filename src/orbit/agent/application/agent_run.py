@@ -631,7 +631,7 @@ class AgentRun:
         ticket = self._run_window.admit_check(step_name)
         steps = {step.name: step for step in await self._list_ticketed_steps(ticket)}
         asks_pass = is_pass_asked(arguments)
-        refusal = self._find_check_refusal(None if asks_pass else step_name, steps)
+        refusal = self._refuse_check_request(None if asks_pass else step_name, steps)
         if refusal is not None:
             return self._refuse_check(ticket, refusal)
         self._check_runs += 1
@@ -658,7 +658,7 @@ class AgentRun:
             return WorkUnlisted(NO_LISTING)
         return await self._verifier.list_work(self._root, self._tree_at_start)
 
-    def _find_check_refusal(
+    def _refuse_check_request(
         self, step_name: str | None, steps: dict[str, VerificationStep]
     ) -> str | None:
         if not steps:

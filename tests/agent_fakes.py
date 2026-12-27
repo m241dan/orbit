@@ -1671,7 +1671,7 @@ def checks_for(
     return ConfiguredChecks(task_checks, sets, None if tree is None else tree.setup, triggers)
 
 
-def find_no_refusal(role: str | None) -> WorkRefusal | None:
+def refuse_nothing(role: str | None) -> WorkRefusal | None:
     return None
 
 

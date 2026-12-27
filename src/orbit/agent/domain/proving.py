@@ -726,7 +726,7 @@ def check_test_runs(
     doesn't know, and with no marker that no test body ran; else refused with the first failing
     run's reason."""
     runs = _TestRuns(find_test_runner(command), commit, _has_passed_every_run(outcomes))
-    refusal = _find_test_refusal(outcomes, runs)
+    refusal = _refuse_tests(outcomes, runs)
     if refusal is not None:
         return ProofRefused(refusal)
     return ProofConfirmed(next((outcome.output for outcome in outcomes), ""))
@@ -736,7 +736,7 @@ def _has_passed_every_run(outcomes: Sequence[StepOutcome]) -> bool:
     return all(isinstance(outcome, StepPassed) for outcome in outcomes)
 
 
-def _find_test_refusal(outcomes: Sequence[StepOutcome], runs: _TestRuns) -> str | None:
+def _refuse_tests(outcomes: Sequence[StepOutcome], runs: _TestRuns) -> str | None:
     reasons = (_refuse_test_run(o, number, runs) for number, o in enumerate(outcomes, 1))
     return next((reason for reason in reasons if reason is not None), None)
 
@@ -833,13 +833,13 @@ def refuse_folder_run(
     """Why the run of ``attachment``'s folder command, in the checkout at ``root`` holding the
     proof at ``commit``, is refused: it must fail as the proof does, for a test as
     :func:`check_test_runs` judges one run, for a rule naming its place."""
-    reason = _find_folder_refusal(attachment, root, outcome, commit)
+    reason = _refuse_folder(attachment, root, outcome, commit)
     return (
         None if reason is None else f"Your folder_command doesn't fail as your proof does: {reason}"
     )
 
 
-def _find_folder_refusal(
+def _refuse_folder(
     attachment: ProofAttachment, root: str, outcome: StepOutcome, commit: str
 ) -> str | None:
     match attachment:

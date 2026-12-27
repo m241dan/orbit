@@ -82,7 +82,7 @@ async def _rebuilds(tree: GitCoderTree, built_at: str) -> tuple[HabitatRebuilds,
 
 
 async def _check_landing(lander: Lander, rebuilds: HabitatRebuilds, before: str) -> None:
-    assert await lander._find_refusal(before) is None
+    assert await lander._refuse_landing(before) is None
     await rebuilds.check(before)
 
 

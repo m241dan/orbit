@@ -7,7 +7,7 @@ from orbit.agent.domain.contract_changes import SideEnd
 from orbit.agent.domain.pairs import Contract
 from orbit.execution import ignore_change
 from orbit.protocol import Event
-from tests.agent_fakes import ROLES, find_no_refusal
+from tests.agent_fakes import ROLES, refuse_nothing
 
 
 @dataclass
@@ -39,7 +39,7 @@ class HandSide:
             self.publish,
             ROLES,
             ignore_change,
-            find_no_refusal,
+            refuse_nothing,
             self.heard.append,
             self.give_up,
             self.write,

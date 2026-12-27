@@ -92,7 +92,7 @@ from tests.agent_fakes import (
     beside_for,
     checking,
     desk_for,
-    find_no_refusal,
+    refuse_nothing,
     session_for,
 )
 from tests.habitat_fakes import (
@@ -1193,7 +1193,7 @@ def pairs_over(landed: Landings) -> TaskPairs:
     return TaskPairs(landed.store, find_side, parts=LandingParts(no_wait))
 
 
-IDLE = (ignore_change, find_no_refusal)
+IDLE = (ignore_change, refuse_nothing)
 
 REVISION = {"pair_id": PAIR.id, "text": "GET /items, paged."}
 

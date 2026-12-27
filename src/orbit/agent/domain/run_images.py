@@ -42,10 +42,10 @@ def refuse_workspace_work(
 ) -> WorkRefusal | None:
     if workspace == "directory":
         return NOT_A_REPOSITORY
-    return _find_repository_refusal(role, record, phase)
+    return _refuse_repository(role, record, phase)
 
 
-def _find_repository_refusal(
+def _refuse_repository(
     role: str | None, record: HabitatRecord | None, phase: DetectionPhase
 ) -> WorkRefusal | None:
     if phase is DetectionPhase.NOT_STARTED:
