@@ -72,7 +72,10 @@ appeal stays open, and nothing is retired, dismissed or posted.
 When the task's proofs can't be read, or retiring one fails, the appeal stays open and the planner
 is told why: `Orbit couldn't remove <test>, so appeal <id> stays open: <error>`. Each proof is
 retired before its finding is dismissed, so a failure partway leaves no dismissed finding whose
-proof still holds, and answering again retires and dismisses the rest. Each answer starts the
+proof still holds, and answering again retires and dismisses the rest. Once retiring has
+started, a cancelled answer (the planner disconnecting or the session closing) still runs it to
+the end before the cancellation goes on, so every proof read is retired and each unlanded one's
+finding dismissed, leaving the appeal open for an answer that closes it. Each answer starts the
 work lane again, the appealing task first: the task of the latest answered appeal still pending
 (`find_rerun_task`), while the appeal a run waits on is the open one whose task is pending
 (`find_waiting_appeal`).

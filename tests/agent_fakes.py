@@ -796,7 +796,8 @@ class FakeStore:
     real store. Each ``_failure`` attribute, while set, is the error its operation raises (as
     :class:`ReadFailed` for reads), each ``on_`` hook, if set, is awaited as its operation
     happens, and ``measure`` gives the size each event is logged with; ``proof_task_store_failure``
-    is raised by listing a task's proofs as a :class:`StoreFailed`. A session in ``broken``
+    is raised by listing a task's proofs as a :class:`StoreFailed`, and ``proof_state_failures``
+    maps the proof ids whose state can't be set to the error each raises. A session in ``broken``
     has both its record and its tasks unreadable."""
 
     def __init__(self, count: int = 0, workspace_id: str = "w1") -> None:
@@ -850,6 +851,7 @@ class FakeStore:
         self.finding_proof_failure: str | None = None
         self.proof_task_failure: str | None = None
         self.proof_state_failure: str | None = None
+        self.proof_state_failures: dict[int, str] = {}
         self.proof_task_gate: asyncio.Event | None = None
         self.proof_task_writes = 0
         self.proof_task_read_failure: str | None = None
@@ -1208,8 +1210,9 @@ class FakeStore:
 
     async def set_proof_state(self, proof_id: int, state: ProofRecordState) -> bool:
         await take_a_while()
-        if self.proof_state_failure is not None:
-            raise StoreFailed(self.proof_state_failure)
+        failure = self.proof_state_failure or self.proof_state_failures.get(proof_id)
+        if failure is not None:
+            raise StoreFailed(failure)
         kept = self.finding_proofs.get(proof_id)
         if kept is None:
             return False

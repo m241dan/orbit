@@ -48,10 +48,11 @@ from orbit.agent.domain.appeals import (
     word_spec_unread,
     word_test_unread,
 )
-from orbit.agent.domain.proofs import find_carrying_tasks
+from orbit.agent.domain.proofs import StoredProof, find_carrying_tasks
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.spec_folder import choose_guarded_folder, collect_carried_files
 from orbit.execution import ignore_awaited
+from orbit.execution.cancelling import waited_out
 from orbit.protocol import Event, Notice
 from orbit.tracing import SpanEventName, current_span
 
@@ -234,11 +235,16 @@ class Appeals:
         held = list_test_proofs(await self._parts.held_proofs(appeal.task), appeal.test)
         unlanded = list_unlanded_proofs(held)
         reason = word_dismissal_reason(appeal.id, answer.note)
+        await waited_out(self._retire(held, unlanded, reason))
+        return choose_removal(appeal, () if base is None else base.listed)
+
+    async def _retire(
+        self, held: Collection[StoredProof], unlanded: Collection[StoredProof], reason: str
+    ) -> None:
         for stored in held:
             await self._parts.store.set_proof_state(stored.id, "retired")
             if stored in unlanded:
                 await self._parts.dismiss(stored.proof.batch, stored.proof.finding, reason)
-        return choose_removal(appeal, () if base is None else base.listed)
 
 
 async def _read_text(base: _BaseSpec, test: str) -> str:

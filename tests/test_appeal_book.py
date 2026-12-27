@@ -11,7 +11,7 @@ from orbit.agent.application.ports import Reply, StoreFailed, TreeFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.appeals import Appeal, AppealBook, word_answered_already, word_not_spec_test
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.proofs import Proof, StoredProof
+from orbit.agent.domain.proofs import CARRIED_STATES, Proof, StoredProof
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.execution import ignore_awaited
 from orbit.protocol import Event, TaskSpec
@@ -35,6 +35,9 @@ PROOF = Proof(
     at=datetime(2026, 3, 14, tzinfo=UTC),
     task="1",
 )
+SECOND_PROOF = replace(PROOF, finding="F2")
+TWO_UNLANDED = (StoredProof(1, PROOF), StoredProof(2, SECOND_PROOF))
+REMOVAL = {"appeal": "A1", "verdict": "remove", "note": "Drop."}
 
 
 @dataclass
@@ -58,7 +61,11 @@ def make_book(
     store = FakeStore()
 
     async def carry(task_id: str) -> tuple[StoredProof, ...]:
-        return proofs
+        return tuple(
+            stored
+            for stored in proofs
+            if store.finding_proofs.get(stored.id, stored.proof).state in CARRIED_STATES
+        )
 
     delivered: list[str] = []
     posted: list[Event] = []
@@ -228,6 +235,64 @@ async def test_a_removal_retires_a_landed_proof_without_dismissing_its_finding()
     assert not reply.is_error
     assert [proof.state for proof in book.store.finding_proofs.values()] == ["retired"]
     assert book.dismissed == []
+
+
+async def save_two_unlanded(book: Book) -> None:
+    await book.store.save_proof(PROOF)
+    await book.store.save_proof(SECOND_PROOF)
+    await open_one(book)
+
+
+def list_states(book: Book) -> list[str]:
+    return [proof.state for proof in book.store.finding_proofs.values()]
+
+
+def list_dismissed_findings(book: Book) -> list[str]:
+    return [finding for _, finding, _ in book.dismissed]
+
+
+async def test_a_removal_failing_partway_then_answered_again_dismisses_each_finding_once() -> None:
+    book = make_book(FakeTree(), TWO_UNLANDED)
+    await save_two_unlanded(book)
+    book.store.proof_state_failures = {2: "disk full"}
+
+    failed = await book.appeals.answer(REMOVAL)
+
+    assert failed.is_error
+    assert book.appeals.find_open("1") is not None
+    assert list_states(book) == ["retired", "confirmed"]
+    assert list_dismissed_findings(book) == ["F1"]
+    book.store.proof_state_failures = {}
+    retried = await book.appeals.answer(REMOVAL)
+
+    assert not retried.is_error
+    assert list_states(book) == ["retired", "retired"]
+    assert list_dismissed_findings(book) == ["F1", "F2"]
+    assert book.appeals.find_open("1") is None
+
+
+async def test_a_removal_cancelled_partway_still_retires_and_dismisses_every_proof() -> None:
+    entered, gate = asyncio.Event(), asyncio.Event()
+
+    async def hold() -> None:
+        entered.set()
+        await gate.wait()
+
+    book = make_book(FakeTree(), TWO_UNLANDED, dismissing=hold)
+    await save_two_unlanded(book)
+    answering = asyncio.ensure_future(book.appeals.answer(REMOVAL))
+    await eventually(entered.is_set)
+    answering.cancel()
+    gate.set()
+    with pytest.raises(asyncio.CancelledError):
+        await asyncio.wait_for(answering, 5)
+
+    retried = await book.appeals.answer(REMOVAL)
+
+    assert not retried.is_error
+    assert list_states(book) == ["retired", "retired"]
+    assert list_dismissed_findings(book) == ["F1", "F2"]
+    assert book.appeals.find_open("1") is None
 
 
 async def test_an_appeal_git_cant_list_the_base_for_isnt_offered() -> None:
