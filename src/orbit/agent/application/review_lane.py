@@ -1091,7 +1091,7 @@ class ReviewLane:
         raised = raised_roles(job, self._group_by_batch.values(), self._board.tasks)
         lenses = narrow_lenses(job.scope, raised, kept)
         booking = _PendingBooking(job, current_span(), own=kept, reopenings=reopenings)
-        review = ReviewRound(job, partial(self._book, booking), lenses, own, job.scope)
+        review = ReviewRound(job, partial(self._book, booking), lenses, own)
         return _PlannedRound(review, booking, rechecked.end)
 
     async def _recheck_proofs(self, job: ReviewJob, proofs: Sequence[Proof]) -> _Rechecked:

@@ -53,7 +53,9 @@ one task, from the trigger that queues it for batch reviews, briefed with its ow
 (`VERDICT_CHECK_TEMPLATE`): no diff, no other lens, no review of anything else (see
 [Lens reviews](lens-reviews.md#verdicts-on-your-own-findings)). Its `report_finding` is refused
 with `This is a verdict-only check of fixes at the last round: give verdicts, report nothing new.`
-Findings it reopens, and those whose proofs failed, go to a merge pass as for any batch review; the
+Findings it reopens, and those whose proofs failed, go to a merge pass as for any batch review,
+briefed, as its provers are, from their own triggers' prompts: only the lens round reads the
+scope to brief with the verdict check. The
 tasks it files join a batch past the last round, which isn't reviewed. Review pauses as the check
 is queued, with the same note. A batch at the last round with no such findings gets no tasks and
 pauses as before.

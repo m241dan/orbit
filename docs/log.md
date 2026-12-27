@@ -2,6 +2,11 @@
 
 ## 2026-12-27
 
+- The lenses a batch review queues read its verdict-only scope from the job the planner recorded,
+  and no longer from a copy on the round, which other rounds left full: only the lens round is
+  briefed with the verdict check, while a verdict-only job's merge pass and provers keep their own
+  triggers' prompts ([Batches and rounds](reviews/batches.md#rounds)).
+
 - A batch review's scope, full or the last round's verdict-only check, is now decided once, as the
   planner plans the round, and recorded on its job; the lenses queued and the refusal of their
   `report_finding` both read it, so they agree even if `review_rounds` changes in between. The

@@ -5,6 +5,7 @@ import pytest
 from orbit.agent.application.ports import TreeFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.triggers import (
+    FindingRound,
     Publishing,
     ReviewRound,
     TriggerEngine,
@@ -42,6 +43,7 @@ from orbit.protocol import (
     DRIFT_REVIEWER,
     FIT_REVIEWER,
     LENS_REVIEWERS,
+    PROVER,
     REVIEWER,
     SCALING_REVIEWER,
     SECURITY_REVIEWER,
@@ -613,6 +615,26 @@ async def test_a_quiet_merge_pass_with_none_listening_adds_nothing() -> None:
     review = ReviewRound(BATCH, ignore_change)
     assert await engine.engine.fan_in(MERGE_EVENT, _no_values, review, "quiet") == ()
     assert engine.board.tasks == ()
+
+
+VERDICT_ONLY = ReviewJob(
+    commits=("c2", "c3"), round=2, kind=BatchReview("batch-2", ("2", "3"), scope="verdicts")
+)
+
+
+async def test_a_verdict_only_batchs_merge_pass_is_briefed_with_its_own_trigger_prompt() -> None:
+    engine = merge_engine()
+    review = ReviewRound(VERDICT_ONLY, ignore_change)
+    [task_id] = await engine.engine.fan_in(MERGE_EVENT, _no_values, review, "published")
+    assert engine.board.get(task_id).task.prompt == "Merge"
+
+
+async def test_a_verdict_only_batchs_prover_is_briefed_with_its_own_trigger_prompt() -> None:
+    engine = Engine({"prove": Trigger(on="findings_reported", role=PROVER, prompt="Prove {id}")})
+    event = TriggerEvent("findings_reported", {"review": "batch"})
+    finding = FindingRound({"id": "F1"}, ReviewRound(VERDICT_ONLY, ignore_change))
+    [task_id] = await engine.engine.fan_out(event, [finding], "published")
+    assert engine.board.get(task_id).task.prompt == "Prove F1"
 
 
 async def test_a_set_reports_review_task_reviews_no_task() -> None:

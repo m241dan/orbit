@@ -13,7 +13,6 @@ from orbit.agent.domain.finding_verdicts import VERDICT_CHECK_TEMPLATE, build_ve
 from orbit.agent.domain.mapped_paths import list_mapped_paths
 from orbit.agent.domain.reviews import (
     ReviewJob,
-    ReviewScope,
     ReviewTemplate,
     commit_review,
     drop_diff,
@@ -86,15 +85,13 @@ RunChecks = Callable[[str, str], None]
 @dataclass(frozen=True)
 class ReviewRound:
     """The review ``job``, each task queued for it booked with ``book``; ``raised`` are the
-    lenses that raised a finding its batch's tasks were filed for, ``own_findings`` the briefing
-    on their own findings it fixed, by role, and ``scope`` whether it's a verdict-only check, which
-    queues only the lenses ``raised``, each briefed with its own findings alone."""
+    lenses that raised a finding its batch's tasks were filed for, and ``own_findings`` the
+    briefing on their own findings it fixed, by role."""
 
     job: ReviewJob
     book: Callable[[str, ReviewTemplate], None]
     raised: frozenset[str] = frozenset()
     own_findings: Mapping[str, str] = field(default_factory=dict)
-    scope: ReviewScope = "full"
 
 
 @dataclass(frozen=True)
@@ -103,11 +100,17 @@ class FindingRound:
     review: ReviewRound
 
 
+Brief = Literal["trigger", "verdicts"]
+"""What a firing's tasks are briefed with: each trigger's own prompt, or, at a batch review's
+verdict-only check, the verdict check on the lens's own findings."""
+
+
 @dataclass(frozen=True)
 class _Firing:
     listening: list[tuple[str, Trigger]]
     values: Mapping[str, str]
     review: ReviewRound | None
+    brief: Brief
     counted: bool = False
     books: Literal["guarded", "every", "lenses"] = "guarded"
     event: TriggerEvent | None = None
@@ -123,7 +126,7 @@ class _Firing:
         return [(role, self.review_of(trigger, specs[role])) for role in roles]
 
     def choose_template(self, trigger: Trigger) -> str:
-        return _choose_template(trigger, self.review)
+        return _choose_template(trigger, self.brief)
 
     def _books(self, trigger: Trigger, role: Role) -> bool:
         if self.books == "lenses":
@@ -267,7 +270,8 @@ class TriggerEngine:
         if not fired:
             return ()
         event = TriggerEvent(MANUAL, {})
-        return await self._queue(_Firing(fired, self._describe_checks_field(), None, event=event))
+        firing = _Firing(fired, self._describe_checks_field(), None, "trigger", event=event)
+        return await self._queue(firing)
 
     async def _fire_named(
         self, names: Collection[str], event: TriggerEvent, values: Values
@@ -283,7 +287,7 @@ class TriggerEngine:
     ) -> tuple[str, ...]:
         """Fire the triggers listening for ``event``, with ``review`` the review due on it, if any,
         publishing the board if any task was queued; returns their ids, for :meth:`run`."""
-        fired = await self._sift(self._list_firing_triggers(), event, values, review)
+        fired = await self._sift(self._list_firing_triggers(), event, values, review, "trigger")
         queued = () if fired.firing is None else await self._queue(fired.firing)
         prompts = () if event.cause is None else (event.cause.task.prompt,)
         await self._note_skipped(fired, prompts)
@@ -332,7 +336,7 @@ class TriggerEngine:
     ) -> tuple[str, ...]:
         """Queue the tasks of ``fired``, their guards decided already, each reviewing ``review``,
         publishing the board if any was queued; returns their ids, for :meth:`run`."""
-        return await self._queue(_Firing(list(fired), values, review, counted=True))
+        return await self._queue(_Firing(list(fired), values, review, "trigger", counted=True))
 
     def run(self, task_ids: Collection[str]) -> None:
         """Run the tasks ``task_ids`` still on the board, each in its role's lane if that starts by
@@ -352,12 +356,13 @@ class TriggerEngine:
         }
         fields = {"role": CODER, "origin": job.origin, REVIEW_FIELD: "batch"}
         event = TriggerEvent(TASK_LANDED, fields, commits=job.commits)
-        if review.scope == "verdicts":
+        if job.scope == "verdicts":
             triggers = narrow_to_raised(guarded, review.raised)
             verdicts = partial(_given, build_verdict_check_values(job))
-            return await self._sift(triggers, event, verdicts, review)
+            return await self._sift(triggers, event, verdicts, review, "verdicts")
         skills = review_skills(job, self._tasks.board.find)
-        return await self._sift(guarded, event, partial(self._values, job, skills), review)
+        values = partial(self._values, job, skills)
+        return await self._sift(guarded, event, values, review, "trigger")
 
     def _list_firing_triggers(self) -> dict[str, Trigger]:
         verification = verification_state(self._desk.agents.checks.task_checks)
@@ -370,7 +375,7 @@ class TriggerEngine:
         values: Values,
         review: ReviewRound | None,
     ) -> _Firing | None:
-        return (await self._sift(triggers, event, values, review)).firing
+        return (await self._sift(triggers, event, values, review, "trigger")).firing
 
     async def _sift(
         self,
@@ -378,12 +383,13 @@ class TriggerEngine:
         event: TriggerEvent,
         values: Values,
         review: ReviewRound | None,
+        brief: Brief,
     ) -> _Fired:
         roles = enabled_roles(self._desk.agents.roles)
         job, raised = (None, frozenset[str]()) if review is None else (review.job, review.raised)
         sifted = await self._within_paths(listening(triggers, event, roles, job, raised), event)
         given = await values() if sifted.fire else None
-        firing = None if given is None else _Firing(sifted.fire, given, review, event=event)
+        firing = None if given is None else _Firing(sifted.fire, given, review, brief, event=event)
         shown = await self._show_firing_diff(firing)
         return _Fired(shown, sifted.held, frozenset(roles), event, raised)
 
@@ -459,13 +465,12 @@ class TriggerEngine:
         self, adding: _Adding, name: str, trigger: Trigger, firing: _Firing
     ) -> tuple[str, ...]:
         assert trigger.prompt is not None
-        values = {**firing.values, TRIGGER: name}
-        prompt = render_template(firing.choose_template(trigger), values)
+        prompt = render_template(firing.choose_template(trigger), {**firing.values, TRIGGER: name})
         if not firing.counted and held_back(trigger, prompt, adding.seen):
             return ()
         pairs = firing.queues(trigger, self._desk.agents.roles)
         return tuple(
-            self._add_one(adding.board, _queue_for(name, trigger, values, role, review), review)
+            self._add_one(adding.board, _queue_for(name, trigger, firing, role, review), review)
             for role, review in pairs
         )
 
@@ -517,11 +522,12 @@ class _Queued:
 def _queue_for(
     name: str,
     trigger: Trigger,
-    values: Mapping[str, str],
+    firing: _Firing,
     role: str,
     review: ReviewRound | None,
 ) -> _Queued:
-    template = _choose_template(trigger, review)
+    template = firing.choose_template(trigger)
+    values = {**firing.values, TRIGGER: name}
     own = {} if review is None else review.own_findings
     told = {**values, OWN_FINDINGS: own[role]} if role in own else values
     prompt = render_template(template, told)
@@ -529,10 +535,9 @@ def _queue_for(
     return _Queued(name, trigger, role, prompt, held, ReviewTemplate(template, drop_diff(told)))
 
 
-def _choose_template(trigger: Trigger, review: ReviewRound | None) -> str:
+def _choose_template(trigger: Trigger, brief: Brief) -> str:
     assert trigger.prompt is not None
-    verdicts = review is not None and review.scope == "verdicts"
-    return VERDICT_CHECK_TEMPLATE if verdicts else trigger.prompt
+    return VERDICT_CHECK_TEMPLATE if brief == "verdicts" else trigger.prompt
 
 
 def _holds_diff(review: ReviewRound | None, role: str) -> bool:

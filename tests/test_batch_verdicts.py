@@ -1,6 +1,9 @@
 import asyncio
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
+
+import pytest
 
 from orbit.agent.application.ports import Reply
 from orbit.agent.application.review_lane import ReviewLane
@@ -546,3 +549,57 @@ async def test_a_report_in_a_round_planned_verdict_only_is_refused_whatever_the_
     reply = await lane.report("5", FindingReport("Something new", "Why.", "normal", "other"))
     await session.close()
     assert (reply.text, reply.is_error) == (VERDICT_CHECK_REFUSED, True)
+
+
+def shift_rounds_once_planned(
+    session: WorkspaceHost, monkeypatch: pytest.MonkeyPatch, planned: int, rounds: int
+) -> None:
+    """Plan batch reviews with ``planned`` review rounds, and make them ``rounds`` once the planner
+    has planned one of round 2, before the lane queues its round."""
+    planner = lane_of(session).planner
+    planner.limits = replace(planner.limits, rounds=planned)
+    plan = planner.landed
+
+    def landed(state: TaskState, commit: str) -> ReviewJob | None:
+        job = plan(state, commit)
+        if job is not None and job.round == 2:
+            planner.limits = replace(planner.limits, rounds=rounds)
+        return job
+
+    monkeypatch.setattr(planner, "landed", landed)
+
+
+async def test_a_round_planned_verdict_only_queues_the_raising_lens_alone_whatever_the_rounds_now(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    briefs: list[str] = []
+    session = last_round_session(judges(briefs, [], verdict("F1", "resolved")))
+    shift_rounds_once_planned(session, monkeypatch, 2, 5)
+    tasks = await run_to_end(session)
+
+    assert [(t.task.role, t.origin) for t in tasks[13:]] == [(BUGS_REVIEWER, "bugs-review")]
+    [brief] = briefs
+    assert brief.startswith("Check the fixes of your findings in the 1 commit made for review")
+    assert "F1 · normal · other: Crash on a blank line" in brief
+    assert DIFF_HELD not in brief and "diff of" not in brief
+
+
+async def test_a_round_planned_in_full_queues_every_guarded_lens_at_the_rounds_now_last(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    briefs: list[str] = []
+    session = last_round_session(
+        judges(briefs, [], verdict("F1", "resolved")), coders=(judges(briefs, []),)
+    )
+    shift_rounds_once_planned(session, monkeypatch, 5, 2)
+    tasks = await run_to_end(session)
+
+    assert [(t.task.role, t.origin) for t in tasks[13:]] == [
+        (BUGS_REVIEWER, "bugs-review"),
+        (TESTS_REVIEWER, "tests-review"),
+    ]
+    bugs, tests = briefs
+    assert bugs.startswith("Review the 1 commits made for review batch-2")
+    assert "F1 · normal · other: Crash on a blank line" in bugs
+    assert tests.startswith("Review the 1 commits made for review batch-2")
+    assert "diff of c3" in bugs and "diff of c3" in tests
