@@ -55,6 +55,9 @@ from orbit.protocol.names import (
     BusyLane,
     Disposition,
     PauseReason,
+    ScenarioApprovalName,
+    ScenarioAuthor,
+    ScenarioStatusName,
 )
 
 if TYPE_CHECKING:
@@ -634,6 +637,22 @@ class PeerMessageSent(_Message):
     text: str
 
 
+class ScenarioChanged(_Message):
+    """The hidden scenario ``scenario_id`` of the session as it now stands: its one-line
+    ``title``, its Given/When/Then ``sentence``, its ``author``, its ``approval``, its
+    ``status`` and the tasks it ``needs``; its files and command are never sent. Sent to the
+    connections of its workspace, and logged in its session."""
+
+    type: Literal["scenario_changed"] = "scenario_changed"
+    scenario_id: int = Field(ge=1)
+    title: str
+    sentence: str
+    author: ScenarioAuthor
+    approval: ScenarioApprovalName
+    status: ScenarioStatusName
+    needs: tuple[str, ...]
+
+
 class Snapshot(_Message):
     """The session a connection views as it stands, sent in answer to ``Attach`` and after every
     switch; its envelope's ``seq`` is the point it's current to.
@@ -662,7 +681,8 @@ class Snapshot(_Message):
     ``planner_depth_in_effect`` the depth it asks at, as ``PlannerDepthChanged`` has them.
     ``habitat`` is the attached workspace's habitat, as ``HabitatChanged`` has it, none while it
     has no record. ``pairs`` are the pairs of tasks with a side in the attached workspace, each
-    as ``PairChanged`` has it.
+    as ``PairChanged`` has it, and ``scenarios`` the session's hidden scenarios, oldest first,
+    each as ``ScenarioChanged`` has it.
     """
 
     type: Literal["snapshot"] = "snapshot"
@@ -697,6 +717,7 @@ class Snapshot(_Message):
     transcript_unread: str = ""
     habitat: HabitatChanged | None = None
     pairs: tuple[PairChanged, ...] = ()
+    scenarios: tuple[ScenarioChanged, ...] = ()
     _dropped_oldest: int | None = PrivateAttr(default=None)
 
     @field_validator("transcript", mode="before")
@@ -1129,6 +1150,7 @@ Event = Annotated[
     | PairChanged
     | ContractChanged
     | PeerMessageSent
+    | ScenarioChanged
     | Snapshot
     | HistoryPage
     | TaskShown

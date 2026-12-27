@@ -22,6 +22,7 @@ from orbit.protocol import (
     BusyLane,
     ReviewStatus,
     RunningAgent,
+    ScenarioChanged,
     SessionStateChanged,
     SessionSummary,
     Snapshot,
@@ -218,6 +219,7 @@ class SnapshotParts:
     states: States
     views: Snapshotting
     tool_calls: HeldCalls
+    scenarios: Callable[[], tuple[ScenarioChanged, ...]]
     sets: SetPanels | None = None
 
 
@@ -263,6 +265,7 @@ class SessionSnapshots:
             open_session=workspace.open_session,
             habitat=workspace.habitat,
             pairs=pairs.pairs,
+            scenarios=parts.scenarios(),
         )
         return Shown(snapshot, transcript.error, pairs.error)
 

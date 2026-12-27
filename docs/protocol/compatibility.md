@@ -161,3 +161,7 @@ and its sides' messages, and the Snapshot's `pairs`, defaulting to empty, came w
 an older frontend skips the events as ones it doesn't know, and ignores the field (see
 [Pairs on the wire](pairs.md)). `EditContract`, the command changing a draft pair's contract,
 came within version 6 too, which an older backend doesn't know.
+
+`ScenarioChanged`, a hidden scenario as it now stands, and the Snapshot's `scenarios`,
+defaulting to empty, came within version 7; an older frontend skips the event as one it doesn't
+know, and ignores the field (see [Scenarios on the wire](scenarios.md)).

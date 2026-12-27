@@ -97,6 +97,7 @@ from orbit.protocol import (
     ReviewStatus,
     RunningAgent,
     RunTasks,
+    ScenarioChanged,
     SendMessage,
     SessionRef,
     SessionStateChanged,
@@ -300,6 +301,16 @@ PAIR = PairChanged(
     contract_version=2,
     messages_used=3,
     revisions_used=1,
+)
+
+SCENARIO = ScenarioChanged(
+    scenario_id=1,
+    title="A late login is refused",
+    sentence="Given an expired token, when a user logs in, then the login is refused.",
+    author="scenario-writer",
+    approval="approved",
+    status="failing",
+    needs=("3", "4"),
 )
 
 HABITAT = HabitatChanged(
@@ -593,6 +604,7 @@ EVENTS: tuple[EventEnvelope, ...] = (
             text="Does GET /items page?",
         )
     ),
+    event(SCENARIO),
     event(
         Snapshot(
             session=SUMMARY,
@@ -638,6 +650,7 @@ EVENTS: tuple[EventEnvelope, ...] = (
             waiting_to_merge=("t3",),
             habitat=HABITAT,
             pairs=(PAIR,),
+            scenarios=(SCENARIO,),
         )
     ),
     event(

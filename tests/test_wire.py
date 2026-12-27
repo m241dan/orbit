@@ -122,6 +122,18 @@ def test_a_snapshot_without_a_habitat_decodes_with_none() -> None:
     assert snapshot.habitat is not None
 
 
+def test_a_snapshot_without_scenarios_decodes_with_none() -> None:
+    snapshot = next(e.payload for e in EXAMPLES if isinstance(e.payload, Snapshot))
+    data = json.loads(encode(EventEnvelope(seq=1, payload=snapshot)))
+    del data["payload"]["scenarios"]
+
+    decoded = decode_event(json.dumps(data))
+
+    assert decoded is not None and isinstance(decoded.payload, Snapshot)
+    assert decoded.payload.scenarios == ()
+    assert snapshot.scenarios != ()
+
+
 def test_decode_event_skips_an_unknown_event_type() -> None:
     assert decode_event('{"seq":1,"payload":{"type":"something_new","x":1}}') is None
 

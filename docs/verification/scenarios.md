@@ -1,17 +1,18 @@
 ---
 type: concept
 title: Hidden scenarios
-description: What orbit stores of each hidden scenario, its two-field state of approval and status, the transitions between states, and how its files stay in the store.
+description: What orbit stores of each hidden scenario, its two-field state of approval and status, the transitions between states, how its states reach frontends, and how its files stay in the store.
 covers:
   - src/orbit/agent/domain/scenarios.py
+  - src/orbit/agent/application/scenarios.py
   - src/orbit/agent/external/sqlite_scenarios.py
 ---
 
 # Hidden scenarios
 
 A hidden scenario is a behaviour test a coder must pass without seeing it: the coder sees only
-its one-line title and its Given/When/Then sentence. So far orbit stores scenarios and decides
-their states; nothing writes, runs or shows them yet, and no event carries them. The
+its one-line title and its Given/When/Then sentence. So far orbit stores scenarios, decides
+their states and sends them to frontends; nothing writes or runs them yet. The
 [hidden scenarios plan](../plans/00112-feature-hidden-scenarios.md) records the rest of the
 design.
 
@@ -59,7 +60,19 @@ Each transition is a Domain function of a `StoredScenario`, returning the next o
 | `wait_scenario` | status → waiting; a retired scenario stays retired | never |
 | `count_scenario_fix` | one more fix attempt | never |
 
+## How they reach frontends
+
+`Scenarios` (`orbit.agent.application.scenarios`), which each workspace's host builds with its
+store, owns the open session's scenarios as one tuple, replaced whole. It reads them as the
+session opens, at start and on every switch, so a restart shows them with their states. `add`
+saves a scenario, then publishes it; `change` applies a transition to the scenario as held,
+returns a refusal without saving, and otherwise saves it, holds it, then publishes it, one change
+at a time. Each goes out as a `ScenarioChanged`, built by `describe_scenario`, and every snapshot
+lists them (see [Scenarios on the wire](../protocol/scenarios.md)). An unknown id is refused with
+`No scenario S<id>.`, and scenarios that can't be read open as none, with an error.
+
 ## Files stay in the store
 
 A scenario's files and command never leave the store but to run it: no log, span or error
-message carries a file's text, and a `Scenario`'s `repr` leaves its files out.
+message carries a file's text, no protocol model has a field for them, and a `Scenario`'s `repr`
+leaves its files out.

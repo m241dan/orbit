@@ -86,6 +86,7 @@ class SwitchParts:
     tool_calls: ToolCallApprovals
     autopilot: AutoHolder
     opened: Callable[[str, Usage], None]
+    reopen: Callable[[str], Awaitable[None]]
 
 
 class SessionSwitcher:
@@ -321,6 +322,7 @@ class SessionSwitcher:
         if parts.lane is not None:
             await parts.lane.end_interrupted(stopped)
         await parts.tasks.changed_elsewhere()
+        await parts.reopen(self._keeper.id)
         await self.publish_catalog()
         await (await parts.snapshot(last_active)).publish(self._to_everyone)
         await parts.seats.settle()

@@ -172,6 +172,27 @@ PAUSED_FOR_API_UNAVAILABLE = "api_unavailable"
 PAUSED_FOR_HABITAT = "habitat"
 
 
+ScenarioAuthor = str
+
+PLANNER_SCENARIO_AUTHOR = "planner"
+WRITER_SCENARIO_AUTHOR = "scenario-writer"
+
+
+ScenarioApprovalName = str
+
+DRAFT_SCENARIO = "draft"
+APPROVED_SCENARIO = "approved"
+
+
+ScenarioStatusName = str
+
+WAITING_SCENARIO = "waiting"
+FAILING_SCENARIO = "failing"
+PASSING_SCENARIO = "passing"
+DISPUTED_SCENARIO = "disputed"
+RETIRED_SCENARIO = "retired"
+
+
 PAIR_INTEGRATION = "pair-integration"
 
 

@@ -58,6 +58,7 @@ from orbit.protocol import (
     RemoveTask,
     RunningAgent,
     RunTasks,
+    ScenarioChanged,
     Snapshot,
     Stopped,
     TaskListChanged,
@@ -522,6 +523,20 @@ def test_the_habitats_build_progress_changes_nothing() -> None:
 def test_a_pairs_events_change_nothing(event: Event) -> None:
     state = watching()
     assert take(state, envelope(event)) == Next(state)
+
+
+def test_a_scenarios_change_changes_nothing() -> None:
+    state = watching()
+    changed = ScenarioChanged(
+        scenario_id=1,
+        title="A late login is refused",
+        sentence="Given an expired token, when a user logs in, then the login is refused.",
+        author="planner",
+        approval="draft",
+        status="waiting",
+        needs=("3",),
+    )
+    assert take(state, envelope(changed)) == Next(state)
 
 
 @pytest.mark.parametrize(

@@ -89,6 +89,7 @@ from orbit.agent.application.review_count import ReviewCount
 from orbit.agent.application.review_lane import ReviewHooks, ReviewLane
 from orbit.agent.application.review_trace import ReviewTracing
 from orbit.agent.application.run_site import RunSite
+from orbit.agent.application.scenarios import Scenarios
 from orbit.agent.application.schedules import (
     FiredTimes,
     ScheduleClock,
@@ -380,6 +381,7 @@ class WorkspaceHost:
         self._tool_calls = ToolCallApprovals(self._events.put_nowait, self._save)
         self._run_site = _make_run_site(parts)
         self._pairs = self._make_workspace_pairs(parts.workspace_id)
+        self._scenarios = Scenarios(parts.store, self._events.put)
         self._desk = self._agent_desk(parts)
         self._habitat = self._make_habitat_detection(parts)
         self._images = self._make_step_images(parts)
@@ -884,6 +886,7 @@ class WorkspaceHost:
             self._takeover,
             lambda: self._habitat.current,
             self._pairs.describe,
+            self._scenarios.read,
         )
         return SessionViews(parts)
 
@@ -915,6 +918,7 @@ class WorkspaceHost:
             self._states,
             self._views,
             self._tool_calls,
+            lambda: self._scenarios.snapshot,
             self._sets,
         )
         return SessionSnapshots(parts)
@@ -964,6 +968,7 @@ class WorkspaceHost:
             self._tool_calls,
             self._autopilot,
             lambda session, spent: self._usage.fill(self._workspace_id, session, spent),
+            self._scenarios.open,
         )
         return SessionSwitcher(parts, self._settings, self._events, picking)
 
@@ -1241,6 +1246,10 @@ class WorkspaceHost:
     @property
     def settings(self) -> Settings:
         return self._settings.current
+
+    @property
+    def scenarios(self) -> Scenarios:
+        return self._scenarios
 
     @property
     def saved_session(self) -> SessionKeeper:
@@ -1595,6 +1604,7 @@ class WorkspaceHost:
         await self._save()
 
     async def _load_saved(self) -> None:
+        await self._switcher.between_switches(lambda: self._scenarios.open(self._keeper.id))
         await self._load_review_count()
         if self._holds is not None:
             await self._holds.restore()

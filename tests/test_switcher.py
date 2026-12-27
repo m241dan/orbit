@@ -71,10 +71,14 @@ class Held:
         self.tool_calls = ToolCallApprovals(self.decided.append, ignore_awaited)
         self.autopilot = FakeAutoHolder()
         self.opened: list[tuple[str, Usage]] = []
+        self.reopened: list[tuple[str, int]] = []
 
     @property
     def settings(self) -> Settings:
         return self.owned.current
+
+    async def reopen(self, session_id: str) -> None:
+        self.reopened.append((session_id, len(self.snapshots)))
 
     async def snapshot(self, last_active: datetime | None) -> Shown:
         self.snapshots.append(last_active)
@@ -127,6 +131,7 @@ def switcher_for(
         held.tool_calls,
         held.autopilot,
         lambda session, spent: held.opened.append((session, spent)),
+        held.reopen,
     )
     return SessionSwitcher(parts, held.owned, events, picking), events, tasks
 
@@ -253,6 +258,20 @@ async def test_opening_a_saved_session_tells_its_id_and_what_it_spent() -> None:
     await switcher.activate(ActivateSession(session="auth"))
     await switcher.activate(NewSession())
     assert held.opened == [("auth", Usage(cost_usd=1.5))]
+
+
+async def test_each_switch_reopens_the_scenarios_of_the_session_opened_before_its_snapshot() -> (
+    None
+):
+    store = FakeStore()
+    store.saved = [saved()]
+    held = Held(Settings())
+    switcher, _, _ = switcher_for(store, held)
+    await switcher.activate(ActivateSession(session="auth"))
+    await switcher.activate(NewSession())
+    opened = switcher.summary().id
+    assert held.reopened == [("auth", 0), (opened, 1)]
+    assert opened != "auth"
 
 
 async def test_a_new_session_keeps_the_settings_and_has_spent_nothing() -> None:

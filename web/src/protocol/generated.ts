@@ -99,6 +99,7 @@ export interface ProtocolMessages {
   ReviewStatus?: ReviewStatus;
   RunTasks?: RunTasks;
   RunningAgent?: RunningAgent;
+  ScenarioChanged?: ScenarioChanged;
   SendMessage?: SendMessage;
   SessionRef?: SessionRef;
   SessionStateChanged?: SessionStateChanged;
@@ -1246,6 +1247,7 @@ export interface EventEnvelope {
     | PairChanged
     | ContractChanged
     | PeerMessageSent
+    | ScenarioChanged
     | Snapshot
     | HistoryPage
     | TaskShown
@@ -1782,6 +1784,22 @@ export interface PeerMessageSent {
   type: "peer_message_sent";
 }
 /**
+ * The hidden scenario ``scenario_id`` of the session as it now stands: its one-line
+ * ``title``, its Given/When/Then ``sentence``, its ``author``, its ``approval``, its
+ * ``status`` and the tasks it ``needs``; its files and command are never sent. Sent to the
+ * connections of its workspace, and logged in its session.
+ */
+export interface ScenarioChanged {
+  approval: string;
+  author: string;
+  needs: string[];
+  scenario_id: number;
+  sentence: string;
+  status: string;
+  title: string;
+  type: "scenario_changed";
+}
+/**
  * The session a connection views as it stands, sent in answer to ``Attach`` and after every
  * switch; its envelope's ``seq`` is the point it's current to.
  *
@@ -1809,7 +1827,8 @@ export interface PeerMessageSent {
  * ``planner_depth_in_effect`` the depth it asks at, as ``PlannerDepthChanged`` has them.
  * ``habitat`` is the attached workspace's habitat, as ``HabitatChanged`` has it, none while it
  * has no record. ``pairs`` are the pairs of tasks with a side in the attached workspace, each
- * as ``PairChanged`` has it.
+ * as ``PairChanged`` has it, and ``scenarios`` the session's hidden scenarios, oldest first,
+ * each as ``ScenarioChanged`` has it.
  */
 export interface Snapshot {
   active?: boolean;
@@ -1843,6 +1862,7 @@ export interface Snapshot {
   role_spent?: {
     [k: string]: Usage;
   };
+  scenarios?: ScenarioChanged[];
   session: SessionSummary;
   settings: Settings;
   steps: StepState[];

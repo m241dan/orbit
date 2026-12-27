@@ -13,7 +13,8 @@ covers:
 Attaching to a saved session that isn't the open one (see [Attaching](attaching.md)) gives a
 read-only view. Its `Snapshot` comes from the session's saved record and its last logged events:
 `active` false, its saved settings (`role_settings` holding those of each role it saved settings
-for) and tasks, its `transcript`, nothing busy or running, no steps or review, and
+for) and tasks, its `transcript`, its hidden scenarios read from the store (see
+[Scenarios on the wire](scenarios.md)), nothing busy or running, no steps or review, and
 `open_session` naming the open session. Nothing runs in a viewed session, and it publishes no
 events while it isn't the open one. On a view, `History`, `ShowTask`, `RenameSession`, `DeleteSession`,
 `Attach`, `ActivateSession` and `NewSession` work as usual, as does `ResumeStorage`, since a

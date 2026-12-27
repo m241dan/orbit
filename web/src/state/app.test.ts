@@ -8,6 +8,7 @@ import type {
   HabitatProgress,
   PairChanged,
   PeerMessageSent,
+  ScenarioChanged,
   TaskState,
 } from "../protocol";
 import { PICKER_OPENED } from "../testing/picker";
@@ -1231,7 +1232,14 @@ test("a directory listing with the workspace picker closed changes nothing", () 
   expect(reduce(state, { kind: "received", envelope, at: 0 })).toBe(state);
 });
 
-test.each<ContractChanged | HabitatChanged | HabitatProgress | PairChanged | PeerMessageSent>([
+test.each<
+  | ContractChanged
+  | HabitatChanged
+  | HabitatProgress
+  | PairChanged
+  | PeerMessageSent
+  | ScenarioChanged
+>([
   { type: "habitat_changed", workspace_id: "w2", state: "proven", source: "repository" },
   { type: "habitat_progress", workspace_id: "w2", phase: "prove", line: "12 passed" },
   {
@@ -1254,6 +1262,16 @@ test.each<ContractChanged | HabitatChanged | HabitatProgress | PairChanged | Pee
     to_workspace: "w2",
     kind: "mail",
     text: "hi",
+  },
+  {
+    type: "scenario_changed",
+    scenario_id: 1,
+    title: "A late login is refused",
+    sentence: "Given an expired token, when a user logs in, then the login is refused.",
+    author: "scenario-writer",
+    approval: "approved",
+    status: "failing",
+    needs: ["3"],
   },
 ])("a workspace's $type changes nothing", (payload) => {
   const state = reduceAll(INITIAL_STATE, ...ON_W2);

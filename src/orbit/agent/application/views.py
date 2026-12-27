@@ -42,6 +42,7 @@ from orbit.protocol import (
     NewSession,
     RenameSession,
     ResumeStorage,
+    ScenarioChanged,
     SessionRef,
     Settings,
     ShowReport,
@@ -87,6 +88,7 @@ class ViewParts:
     takeover: Takeover
     habitat: Callable[[], HabitatChanged | None]
     pairs: Callable[[], Awaitable[PairsRead]]
+    scenarios: Callable[[str], Awaitable[tuple[ScenarioChanged, ...]]]
 
 
 class SessionViews:
@@ -203,6 +205,7 @@ class SessionViews:
     async def _view(self, record: SessionRecord) -> Shown:
         parts = self._parts
         pairs = await self.read_pairs()
+        scenarios = await parts.scenarios(record.id)
         transcript = await parts.events.transcript(record.id)
         workspace = self.read_workspace()
         view = Snapshot(
@@ -231,6 +234,7 @@ class SessionViews:
             open_session=workspace.open_session,
             habitat=workspace.habitat,
             pairs=pairs.pairs,
+            scenarios=scenarios,
         )
         return Shown(view, transcript.error, pairs.error)
 

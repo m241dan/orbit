@@ -44,6 +44,8 @@
   `HabitatProgress`, and `BuildHabitat`, the command that asks for a habitat's build.
 - [Pairs on the wire](pairs.md): `PairChanged`, `ContractChanged`, `PeerMessageSent` and the
   Snapshot's `pairs`.
+- [Scenarios on the wire](scenarios.md): `ScenarioChanged` and the Snapshot's `scenarios`, never
+  a scenario's files or command.
 - [Reports](reports.md): listing, showing and deleting the workspace's reports.
 - [Paging through history](history.md): `History` and `HistoryPage`.
 - [Resuming storage](resuming-storage.md): `ResumeStorage` and `LogGap`.

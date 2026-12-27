@@ -132,7 +132,9 @@ control plane's own, `AddWorkspace`, `RemoveWorkspace`, `ListDirectory`, `StartB
    peer's read as none picked and `behaviour`. `habitat` is the workspace's habitat, as
    `HabitatChanged` has it, or none (see [Habitats on the wire](habitats.md)). `pairs` are the
    pairs of tasks with a side in the workspace, as `PairChanged` has them, empty for an older
-   peer (see [Pairs on the wire](pairs.md)). Attaching to the open session after a `Hello`
+   peer (see [Pairs on the wire](pairs.md)). `scenarios` are the session's hidden scenarios,
+   oldest first, as `ScenarioChanged` has them, empty for an older peer (see
+   [Scenarios on the wire](scenarios.md)). Attaching to the open session after a `Hello`
    whose `since` orbit can catch up from gets the open session's events after it here instead,
    in their original envelopes (see [Sequencing and reconnecting](sequencing.md)).
 2. The latest `UsageChanged`, if usage was fetched yet. It carries the `runtime` whose

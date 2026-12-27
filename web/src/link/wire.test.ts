@@ -80,6 +80,16 @@ test.each([
     kind: "mail",
     text: "hi",
   },
+  {
+    type: "scenario_changed",
+    scenario_id: 1,
+    title: "A late login is refused",
+    sentence: "Given an expired token, when a user logs in, then the login is refused.",
+    author: "scenario-writer",
+    approval: "approved",
+    status: "failing",
+    needs: ["3"],
+  },
 ])("a well-formed $type payload is read", (payload) => {
   expect(decodeEvent(frame(payload))?.payload).toEqual(payload);
 });

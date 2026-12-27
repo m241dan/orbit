@@ -3,12 +3,14 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Literal
 
+from orbit.protocol import PLANNER_SCENARIO_AUTHOR, WRITER_SCENARIO_AUTHOR, ScenarioChanged
+
 ScenarioApproval = Literal["draft", "approved"]
 ScenarioStatus = Literal["waiting", "failing", "passing", "disputed", "retired"]
 ScenarioRunResult = Literal["passed", "failed"]
 
-PLANNER_AUTHOR = "planner"
-WRITER_AUTHOR = "scenario-writer"
+PLANNER_AUTHOR = PLANNER_SCENARIO_AUTHOR
+WRITER_AUTHOR = WRITER_SCENARIO_AUTHOR
 NO_FILES = "Give the scenario at least one file."
 NO_COMMAND = "Give the command that runs the scenario."
 RUN_STATUSES: Mapping[ScenarioRunResult, ScenarioStatus] = {
@@ -53,6 +55,19 @@ class ScenarioRefused:
 
 def name_scenario(scenario_id: int) -> str:
     return f"S{scenario_id}"
+
+
+def describe_scenario(stored: StoredScenario) -> ScenarioChanged:
+    scenario = stored.scenario
+    return ScenarioChanged(
+        scenario_id=stored.id,
+        title=scenario.title,
+        sentence=scenario.sentence,
+        author=scenario.author,
+        approval=scenario.approval,
+        status=scenario.status,
+        needs=scenario.needs,
+    )
 
 
 def approve_scenario(stored: StoredScenario) -> StoredScenario | ScenarioRefused:
@@ -122,3 +137,11 @@ def count_scenario_fix(stored: StoredScenario) -> StoredScenario:
 
 def _refuse_retired(stored: StoredScenario) -> ScenarioRefused:
     return ScenarioRefused(f"Scenario {name_scenario(stored.id)} is retired.")
+
+
+def word_unread_scenarios(reason: str) -> str:
+    return f"The scenarios couldn't be read, so none are shown: {reason}"
+
+
+def word_unknown_scenario(scenario_id: int) -> str:
+    return f"No scenario {name_scenario(scenario_id)}."

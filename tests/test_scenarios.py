@@ -14,6 +14,7 @@ from orbit.agent.domain.scenarios import (
     StoredScenario,
     approve_scenario,
     count_scenario_fix,
+    describe_scenario,
     dispute_scenario,
     edit_scenario,
     name_scenario,
@@ -21,7 +22,9 @@ from orbit.agent.domain.scenarios import (
     retire_scenario,
     save_scenario_files,
     wait_scenario,
+    word_unknown_scenario,
 )
+from orbit.protocol import ScenarioChanged
 
 SCENARIO = Scenario(
     session_id="s1",
@@ -254,3 +257,28 @@ def test_counting_a_fix_adds_one_fix_attempt_and_nothing_else(
     before = StoredScenario(7, replace(SCENARIO, status=status, approval=approval, fix_attempts=2))
 
     assert count_scenario_fix(before) == changed(before, fix_attempts=3)
+
+
+def test_a_scenario_is_described_by_its_id_wording_author_state_and_needs() -> None:
+    approved = changed(stored(status="failing"), approval="approved")
+    assert describe_scenario(approved) == ScenarioChanged(
+        scenario_id=7,
+        title=SCENARIO.title,
+        sentence=SCENARIO.sentence,
+        author=WRITER_AUTHOR,
+        approval="approved",
+        status="failing",
+        needs=("3",),
+    )
+
+
+def test_a_scenarios_description_holds_none_of_its_files_or_command() -> None:
+    marker = "hidden-marker-5c2e"
+    written = changed(stored(), files={f"{marker}.py": marker}, command=("pytest", marker))
+    described = describe_scenario(written)
+    assert marker not in described.model_dump_json()
+    assert not {"files", "command"} & set(ScenarioChanged.model_fields)
+
+
+def test_an_unknown_scenario_is_worded_by_its_name() -> None:
+    assert word_unknown_scenario(4) == "No scenario S4."

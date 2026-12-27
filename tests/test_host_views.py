@@ -24,10 +24,13 @@ from orbit.execution import ignore_change
 from orbit.protocol import (
     BUGS_REVIEWER,
     CODER,
+    DRAFT_SCENARIO,
     EXPERIMENTER,
     INTERNAL,
     PLANNER,
     PLANNER_LANE,
+    PLANNER_SCENARIO_AUTHOR,
+    WAITING_SCENARIO,
     WORK_LANE,
     ApprovalRequested,
     BusyLane,
@@ -36,6 +39,7 @@ from orbit.protocol import (
     Notice,
     ReviewStatus,
     RunningAgent,
+    ScenarioChanged,
     SessionRef,
     SessionStateChanged,
     SessionSummary,
@@ -206,6 +210,7 @@ class Held:
     managed: bool = False
     roster: FakeRoster = field(default_factory=lambda: FakeRoster({}))
     tool_calls: FakeHeldCalls = field(default_factory=lambda: FakeHeldCalls())
+    scenarios: tuple[ScenarioChanged, ...] = ()
 
     def activity(self) -> Activity:
         parts = ActivityParts(
@@ -240,6 +245,7 @@ class Held:
             self.states,
             FakeViews(),
             self.tool_calls,
+            lambda: self.scenarios,
             self.sets,
         )
 
@@ -371,6 +377,19 @@ async def test_the_snapshot_holds_the_open_sessions_own_parts() -> None:
     assert (snapshot.tasks, snapshot.approvals) == (held.board.tasks, (APPROVAL,))
     assert snapshot.tool_calls == (CALL,)
     assert snapshot.viewers == 2
+
+
+async def test_the_snapshot_holds_the_open_sessions_scenarios() -> None:
+    scenario = ScenarioChanged(
+        scenario_id=1,
+        title="A late login is refused",
+        sentence="Given an expired token, when a user logs in, then the login is refused.",
+        author=PLANNER_SCENARIO_AUTHOR,
+        approval=DRAFT_SCENARIO,
+        status=WAITING_SCENARIO,
+        needs=("3",),
+    )
+    assert (await Held(scenarios=(scenario,)).snapshot()).scenarios == (scenario,)
 
 
 async def test_the_snapshot_holds_what_the_session_spent_by_role_and_by_asker() -> None:
