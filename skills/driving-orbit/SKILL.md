@@ -39,6 +39,7 @@ command works on the workspace's open session, the one that runs work.
 | message the planner | `drive send WS "TEXT"`, or `-` to read it from standard input |
 | send it a file | `drive send WS "TEXT" --attach design.md < design.md` |
 | make a proposed task real | `drive accept WS TASK` |
+| take a task off the list | `drive remove WS TASK` |
 | run the task list | `drive run WS` |
 | follow until something needs you | `drive watch WS --minutes 60` |
 | stop the work in a lane | `drive stop WS --lane work`, or `planner` |

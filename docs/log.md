@@ -2,6 +2,7 @@
 
 ## 2026-12-27
 
+- The driving-orbit skill's driver has `remove`: `drive remove WS TASK` sends `RemoveTask`, taking a task off the list, and fails with Orbit's reason while the task runs ([plan](plans/00108-feature-test-paths-and-drive-remove.md)).
 - Orbit's own `.orbit/config.toml` sets `[[verification.test_paths]]` for its Python tests, `tests/**/test_*.py` run with `uv run pytest -q -n 0`, so a fix's new tests are checked to fail before it; the web app's Vitest tests get no entry ([plan](plans/00108-feature-test-paths-and-drive-remove.md)).
 - Planned test paths and drive remove: Orbit's own config names its Python test files for the fails-before check, and the driving-orbit skill's driver gains `remove`, sending `RemoveTask` ([plan](plans/00108-feature-test-paths-and-drive-remove.md)).
 - `deploy/backup.sh` stores a volume tar identical to the same tar in the newest earlier backup

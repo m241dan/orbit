@@ -38,6 +38,7 @@ from orbit.protocol import (
     MessageSent,
     NewSession,
     Notice,
+    RemoveTask,
     RunningAgent,
     RunTasks,
     SendMessage,
@@ -296,6 +297,7 @@ ACTIONS: tuple[tuple[tuple[str, ...], Command], ...] = (
     (("open", "project", "--session", "overview"), ActivateSession(session=SESSION)),
     (("depth", "project", "auto"), SetPlannerDepth(depth="auto")),
     (("accept", "project", "4"), AcceptTask(task_id="4")),
+    (("remove", "project", "4"), RemoveTask(task_id="4")),
     (("run", "project"), RunTasks()),
     (("stop", "project", "--lane", "planner"), CancelTurn(lane="planner")),
     (("decide", "project", "tool-call", "3", "deny"), DecideToolCall(call=3, decision="deny")),
@@ -345,6 +347,11 @@ async def test_a_message_and_a_file_are_read_from_standard_input() -> None:
 async def test_a_refused_action_fails_with_orbits_reason() -> None:
     driven = Driven({NewSession: refusing(BUSY, "The open session is running.")})
     assert await driven.run("new", "project", "Next") == Failed("The open session is running.")
+
+
+async def test_removing_a_running_task_fails_with_orbits_reason() -> None:
+    driven = Driven({RemoveTask: refusing(BUSY, "Task 4 is running.")})
+    assert await driven.run("remove", "project", "4") == Failed("Task 4 is running.")
 
 
 @pytest.mark.parametrize("command", ["show", "log", "watch", "run", "task"])
@@ -441,6 +448,7 @@ async def test_watch_fails_when_the_connection_ends() -> None:
     [
         (("send", "p", "-", "--attach", "a.md"), "--attach takes standard input, not -."),
         (("open", "p"), "open needs --session."),
+        (("remove", "p"), "the following arguments are required: task"),
         (("decide", "p", "tool-call", "1", "allow_hour"), "a tool-call is answered allow or deny."),
     ],
 )

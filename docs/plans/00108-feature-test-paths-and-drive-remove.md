@@ -1,7 +1,7 @@
 ---
 type: plan
 title: Test paths and drive remove requirements
-status: in-progress
+status: done
 date: 2026-12-27
 ---
 

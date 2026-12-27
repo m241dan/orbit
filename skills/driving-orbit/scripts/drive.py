@@ -66,6 +66,7 @@ from orbit.protocol import (
     History,
     HistoryPage,
     NewSession,
+    RemoveTask,
     RunTasks,
     SendMessage,
     SetPlannerDepth,
@@ -257,6 +258,7 @@ type Build = Callable[[Run, Place], Command]
 
 BUILDS: dict[str, Build] = {
     "accept": lambda run, _: AcceptTask(task_id=run.args.task),
+    "remove": lambda run, _: RemoveTask(task_id=run.args.task),
     "decide": lambda run, _: build_decision(run),
     "depth": lambda run, _: SetPlannerDepth(depth=run.args.depth),
     "new": lambda run, _: NewSession(name=run.args.name),
@@ -340,6 +342,7 @@ def build_parser() -> argparse.ArgumentParser:
     add("open", "make the session --session names the open one")
     add("depth", "how the planner asks").add_argument("depth", choices=DEPTHS)
     add("accept", "make a draft task real").add_argument("task")
+    add("remove", "take a task off the list").add_argument("task")
     add("run", "run the task list")
     add("stop", "stop the work in a lane").add_argument("--lane", default="work")
     decide = add("decide", "give the owner's answer to what waits")
