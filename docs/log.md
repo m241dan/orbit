@@ -2,6 +2,13 @@
 
 ## 2026-12-27
 
+- A batch review's scope, full or the last round's verdict-only check, is now decided once, as the
+  planner plans the round, and recorded on its job; the lenses queued and the refusal of their
+  `report_finding` both read it, so they agree even if `review_rounds` changes in between. The
+  session format is 54, saving the scope with each batch review job
+  ([Batches and rounds](reviews/batches.md#rounds),
+  [What a session holds](sessions/what-a-session-holds.md#format-versions)).
+
 - A blocking filing now works out the proof and blocking findings of each lens it names, and a
   hold filed again takes those of its own lens, not of the filing's first lens: a proven hold
   refiled behind another lens's unproven finding stays proven, and the reverse stays unproven

@@ -44,7 +44,10 @@ pauses, with a note in the conversation (given again when you open a session who
 paused); it resumes with the next commit from one of your tasks.
 
 The batch at the last round, `review_rounds`, still gets its lenses' verdicts on the findings it
-fixed, by a **verdict-only check** (`find_review_scope`): its landed proofs run first, as for any
+fixed, by a **verdict-only check**: the planner records the scope on the batch's review job as it
+plans the round (`find_round_scope`), and both the lenses it queues and the refusal of their
+`report_finding` read that recorded scope, so a later change of `review_rounds` doesn't move a
+round already planned. Its landed proofs run first, as for any
 batch review, then each lens that raised one of those findings, and holds `verify_finding`, gets
 one task, from the trigger that queues it for batch reviews, briefed with its own findings alone
 (`VERDICT_CHECK_TEMPLATE`): no diff, no other lens, no review of anything else (see

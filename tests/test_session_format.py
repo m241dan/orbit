@@ -25,6 +25,7 @@ from orbit.agent.domain.reviews import (
     ReviewJob,
     ReviewLimits,
     ReviewPlanner,
+    ReviewScope,
     ReviewTemplate,
     SetReview,
     SuperReview,
@@ -76,6 +77,7 @@ SESSION_V50 = FIXTURES / "session-v50.json"
 SESSION_V51 = FIXTURES / "session-v51.json"
 SESSION_V52 = FIXTURES / "session-v52.json"
 SESSION_V53 = FIXTURES / "session-v53.json"
+SESSION_V54 = FIXTURES / "session-v54.json"
 
 PROOF_NOTE = "A test feeding parse() a file without a final newline fails on main."
 
@@ -184,7 +186,7 @@ def landed(proof: ProofState | None, proofs: ProofsKept) -> TaskState:
         FindingState(
             id="f2", title="Rename it", lens="bugs-reviewer", outcome="dismissed", reason="Fine"
         ),
-        *(VERDICT_STATES if proofs == "verdicts" else ()),
+        *(VERDICT_STATES if proofs in VERDICTS_KEPT else ()),
     )
     settings = WRITER.settings.model_copy(update={"effort": "low"})
     spec = WRITER.model_copy(update={"settings": settings, "skills": ("python", "application")})
@@ -239,11 +241,14 @@ def tasks(proofs: ProofsKept) -> tuple[TaskState, ...]:
     )
 
 
-ProofsKept = Literal["verdicts", "kinds", "states", "none"]
-"""How much of its findings' proving and verdicts a session's format keeps: ``verdicts`` adds
-batch reviews' verdicts to ``kinds``, its proof kinds and caps, which add to ``states``."""
+ProofsKept = Literal["scopes", "verdicts", "kinds", "states", "none"]
+"""How much of its findings' proving and verdicts a session's format keeps: ``scopes`` adds batch
+reviews' recorded scopes to ``verdicts``, which adds batch reviews' verdicts to ``kinds``, its
+proof kinds and caps, which add to ``states``."""
 
-KINDS_KEPT: frozenset[ProofsKept] = frozenset({"verdicts", "kinds"})
+VERDICTS_KEPT: frozenset[ProofsKept] = frozenset({"scopes", "verdicts"})
+
+KINDS_KEPT: frozenset[ProofsKept] = VERDICTS_KEPT | {"kinds"}
 
 
 def show_proof(proofs: ProofsKept) -> ProofState | None:
@@ -252,6 +257,10 @@ def show_proof(proofs: ProofsKept) -> ProofState | None:
 
 def show_cap(proofs: ProofsKept) -> ProofCap:
     return "over_cap" if proofs in KINDS_KEPT else "within_cap"
+
+
+def show_scope(proofs: ProofsKept) -> ReviewScope:
+    return "verdicts" if proofs == "scopes" else "full"
 
 
 JUDGED = (
@@ -279,21 +288,23 @@ JUDGED = (
     ),
 )
 
-JUDGING = ReviewGroup(
-    job=ReviewJob(commits=("c9",), round=1, kind=BatchReview("b2", ("9",))),
-    lenses=("10",),
-    findings=(
-        Finding(
-            id="F1",
-            role="bugs-reviewer",
-            title="Reopened: parse() drops a CRLF line",
-            body="Only the tested input is handled.",
-            severity="normal",
-            reported_in="10",
+
+def judging(scope: ReviewScope) -> ReviewGroup:
+    return ReviewGroup(
+        job=ReviewJob(commits=("c9",), round=1, kind=BatchReview("b2", ("9",), scope=scope)),
+        lenses=("10",),
+        findings=(
+            Finding(
+                id="F1",
+                role="bugs-reviewer",
+                title="Reopened: parse() drops a CRLF line",
+                body="Only the tested input is handled.",
+                severity="normal",
+                reported_in="10",
+            ),
         ),
-    ),
-    own=(OwnFinding("10", "b2", "F3"), OwnFinding("10", "b2", "F4")),
-)
+        own=(OwnFinding("10", "b2", "F3"), OwnFinding("10", "b2", "F4")),
+    )
 
 
 def group(kind: FindingKind | None, proofs: ProofsKept) -> ReviewGroup:
@@ -326,7 +337,7 @@ def group(kind: FindingKind | None, proofs: ProofsKept) -> ReviewGroup:
             reported_in="3",
             proof_cap=show_cap(proofs),
         ),
-        *(JUDGED if proofs == "verdicts" else ()),
+        *(JUDGED if proofs in VERDICTS_KEPT else ()),
     )
     return ReviewGroup(
         job=ReviewJob(commits=("c3",), round=0, kind=CommitReview(reviewed=("5",))),
@@ -382,7 +393,8 @@ def reviews(
         jobs=jobs,
         batches={"3": "b2"},
         templates={"3": ReviewTemplate("Review {commit}.\n\n{landed_since}", values)},
-        groups={"b2": group(kind, proofs)} | ({"b3": JUDGING} if proofs == "verdicts" else {}),
+        groups={"b2": group(kind, proofs)}
+        | ({"b3": judging(show_scope(proofs))} if proofs in VERDICTS_KEPT else {}),
         severities={"9": "blocking"},
     )
 
@@ -430,13 +442,13 @@ def golden(
     jobs: dict[str, ReviewJob] = EVERY_KIND_OF_JOB,
     suggested: tuple[str, ...] = SUGGESTED,
     kind: FindingKind | None = MISSED_USER_KIND,
-    proofs: ProofsKept = "verdicts",
+    proofs: ProofsKept = "scopes",
     appeals: tuple[Appeal, ...] = (*APPEALS, REPAIRING),
 ) -> SessionRecord:
     experimenter = Usage(cost_usd=1.1, credits=0.5)
     wait = HabitatWait("2", ("protoc", "postgres"), 2, "sha256:slice-1", proven_at=ASKED_AT)
     return SessionRecord(
-        version=53,
+        version=54,
         id="s-golden",
         name="Golden session",
         created=datetime(2026, 10, 7, 9, 5, tzinfo=UTC),
@@ -460,7 +472,7 @@ def golden(
     )
 
 
-def golden_rows(fixture: Path = SESSION_V53) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+def golden_rows(fixture: Path = SESSION_V54) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     saved = json.loads(fixture.read_text(encoding="utf-8"))
     return saved["record"], saved["tasks"]
 
@@ -470,14 +482,20 @@ def read_golden(record: dict[str, Any]) -> SessionRecord | Unreadable:
     return parse_record(json.dumps(record), [json.dumps(row) for row in rows])
 
 
-def test_a_version_53_session_file_reads_as_its_record() -> None:
+def test_a_version_54_session_file_reads_as_its_record() -> None:
     assert read_golden(golden_rows()[0]) == golden()
 
 
-def test_a_session_record_is_written_in_the_version_53_format_its_tasks_in_rows() -> None:
+def test_a_session_record_is_written_in_the_version_54_format_its_tasks_in_rows() -> None:
     record = golden()
     written = json.loads(record_json(record)), [json.loads(task_json(t)) for t in record.tasks]
-    assert written == golden_rows(), BUMP.format(fixture=SESSION_V53.name)
+    assert written == golden_rows(), BUMP.format(fixture=SESSION_V54.name)
+
+
+def test_a_version_53_session_file_reads_as_its_record_its_batch_reviews_full() -> None:
+    record, rows = golden_rows(SESSION_V53)
+    read = parse_record(json.dumps(record), [json.dumps(row) for row in rows])
+    assert read == golden(proofs="verdicts")
 
 
 def test_a_version_52_session_file_reads_as_its_record_without_verdicts() -> None:
@@ -504,7 +522,7 @@ def test_a_version_49_session_file_reads_as_its_record_without_appeals() -> None
     assert read == golden(appeals=(), proofs="states")
 
 
-def test_a_version_53_session_files_task_rows_read_as_its_tasks_alone() -> None:
+def test_a_version_54_session_files_task_rows_read_as_its_tasks_alone() -> None:
     _, rows = golden_rows()
     assert parse_tasks([json.dumps(row) for row in rows]) == golden().tasks
 

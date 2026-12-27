@@ -14,6 +14,12 @@ from orbit.agent.domain.proofs import Proof
 from orbit.agent.domain.reviews import (
     DIFF_HELD,
     VERDICT_CHECK_REFUSED,
+    BatchReview,
+    FindingReport,
+    LaneSnapshot,
+    PlannerSnapshot,
+    ReviewGroup,
+    ReviewJob,
     ReviewLimits,
     ReviewPlanner,
     pause_notice,
@@ -42,6 +48,7 @@ from tests.agent_fakes import (
     FakeTree,
     Script,
     board,
+    board_of,
     claims_done,
     desk_for,
     files,
@@ -517,3 +524,25 @@ async def test_a_last_round_batch_fixing_no_findings_pauses_with_nothing_queued(
         "coder",
     ]
     assert notices(events) == [pause_notice(2)]
+
+
+async def test_a_report_in_a_round_planned_verdict_only_is_refused_whatever_the_rounds_now() -> (
+    None
+):
+    job = ReviewJob(("c2",), 1, BatchReview("batch-2", ("4",), scope="verdicts"))
+    session, _, _ = session_for(tree=FakeTree(), review=True, review_limits=ReviewLimits(rounds=5))
+    board_of(session).restore(
+        (TaskState(id="5", task=TaskSpec(prompt="Check", role=BUGS_REVIEWER), status="running"),)
+    )
+    lane = lane_of(session)
+    lane.load(
+        LaneSnapshot(
+            planner=PlannerSnapshot(next_batch=3),
+            jobs={"5": job},
+            batches={"5": "batch-2"},
+            groups={"batch-2": ReviewGroup(job, ("5",))},
+        )
+    )
+    reply = await lane.report("5", FindingReport("Something new", "Why.", "normal", "other"))
+    await session.close()
+    assert (reply.text, reply.is_error) == (VERDICT_CHECK_REFUSED, True)

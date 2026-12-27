@@ -158,7 +158,6 @@ from orbit.agent.domain.reviews import (
     fan_in_due_again,
     find_finished_bookings,
     find_review_field,
-    find_review_scope,
     finding_refusal,
     finished_fields,
     finished_values,
@@ -894,7 +893,7 @@ class ReviewLane:
         reporter = self._board.get(task_id).task.role
         limits = self.planner.limits
         role = self._desk.agents.roles[reporter]
-        refusal = refuse_report_in(group.job, limits.rounds) or finding_refusal(
+        refusal = refuse_report_in(group.job) or finding_refusal(
             group, reporter, role, report, limits.lens_findings
         )
         if refusal is not None:
@@ -1089,11 +1088,10 @@ class ReviewLane:
             role: word_own_findings(items, proofs, appeals, rechecks)
             for role, items in kept.items()
         }
-        scope = find_review_scope(job, self.planner.limits.rounds)
         raised = raised_roles(job, self._group_by_batch.values(), self._board.tasks)
-        lenses = narrow_lenses(scope, raised, kept)
+        lenses = narrow_lenses(job.scope, raised, kept)
         booking = _PendingBooking(job, current_span(), own=kept, reopenings=reopenings)
-        review = ReviewRound(job, partial(self._book, booking), lenses, own, scope)
+        review = ReviewRound(job, partial(self._book, booking), lenses, own, job.scope)
         return _PlannedRound(review, booking, rechecked.end)
 
     async def _recheck_proofs(self, job: ReviewJob, proofs: Sequence[Proof]) -> _Rechecked:

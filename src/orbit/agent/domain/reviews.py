@@ -108,11 +108,15 @@ class CommitReview:
     reviewed: tuple[str, ...] = ()
 
 
+ReviewScope = Literal["full", "verdicts"]
+
+
 @dataclass(frozen=True)
 class BatchReview:
     batch: str
     reviewed: tuple[str, ...] = ()
     missing: tuple[str, ...] = ()
+    scope: ReviewScope = "full"
 
 
 @dataclass(frozen=True)
@@ -192,6 +196,14 @@ class ReviewJob:
             case _:
                 return ()
 
+    @property
+    def scope(self) -> ReviewScope:
+        match self.kind:
+            case BatchReview(scope=scope):
+                return scope
+            case _:
+                return "full"
+
 
 @dataclass(frozen=True)
 class ReviewTemplate:
@@ -234,8 +246,6 @@ ProofState = Literal["not_applicable", "pending", "proven", "unproven"]
 ProofCap = Literal["within_cap", "over_cap"]
 
 ReviewField = Literal["commit", "batch", "super", "set"]
-
-ReviewScope = Literal["full", "verdicts"]
 
 NOT_BOOKED_FOR_FINDINGS = "Only reviews orbit queued itself can report findings."
 
@@ -346,10 +356,10 @@ def _with(tasks: tuple[str, ...], task_id: str) -> tuple[str, ...]:
     return tasks if task_id in tasks else (*tasks, task_id)
 
 
-def find_review_scope(job: ReviewJob, rounds: int) -> ReviewScope:
+def find_round_scope(batch_round: int, rounds: int) -> ReviewScope:
     """A batch's review at the last of ``rounds`` only checks the fixes of findings: its lenses
     give verdicts on their own findings and report nothing new."""
-    return "verdicts" if job.batch is not None and job.round >= rounds else "full"
+    return "verdicts" if batch_round >= rounds else "full"
 
 
 def narrow_lenses(
@@ -361,8 +371,8 @@ def narrow_lenses(
     return frozenset(judging) if scope == "verdicts" else raised
 
 
-def refuse_report_in(job: ReviewJob, rounds: int) -> str | None:
-    return VERDICT_CHECK_REFUSED if find_review_scope(job, rounds) == "verdicts" else None
+def refuse_report_in(job: ReviewJob) -> str | None:
+    return VERDICT_CHECK_REFUSED if job.scope == "verdicts" else None
 
 
 def finding_refusal(
@@ -909,13 +919,14 @@ class ReviewPlanner:
         return self._review_within_rounds(batch_id, batch)
 
     def _review_within_rounds(self, batch_id: str, batch: BatchSnapshot) -> ReviewJob | None:
-        """Review pauses at the last round, whose batch still gets its verdict-only check."""
-        if batch.round >= self.limits.rounds:
+        scope = find_round_scope(batch.round, self.limits.rounds)
+        if scope == "verdicts":
             self.paused = True
         if batch.round > self.limits.rounds:
             return None
         reviewed = tuple(task for task in batch.tasks if task in batch.landed)
-        return ReviewJob(batch.commits, batch.round, BatchReview(batch_id, reviewed, batch.missing))
+        kind = BatchReview(batch_id, reviewed, batch.missing, scope)
+        return ReviewJob(batch.commits, batch.round, kind)
 
 
 def commit_review(task_id: str, commit: str) -> ReviewJob:

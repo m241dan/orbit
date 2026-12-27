@@ -50,7 +50,6 @@ NO_HABITAT_TO_RUN = "Orbit has no habitat to run it in."
 RUN_CUT_SHORT = "Orbit stopped before its run finished."
 
 VERDICT_CHECK_TEMPLATE = f"{{{TITLE}}}\n\n{{{OWN_FINDINGS}}}"
-"""The brief of a lens's verdict-only check at the last round: its own findings, no diff."""
 
 _VERDICTS: Mapping[str, FindingVerdict] = {"resolved": "resolved", "unresolved": "unresolved"}
 _OUTCOMES: Mapping[FindingVerdict, FindingOutcome] = {

@@ -35,7 +35,7 @@ from orbit.agent.domain.reviews import (
     SuperReviewCount,
     WholeKind,
     find_finished_bookings,
-    find_review_scope,
+    find_round_scope,
     kept_bookings,
     kept_groups,
     narrow_lenses,
@@ -168,9 +168,20 @@ def last_round_job(reviews: ReviewPlanner) -> ReviewJob | None:
 def test_the_last_rounds_batch_is_checked_for_verdicts_only_and_review_pauses() -> None:
     reviews = planner(rounds=2)
     job = last_round_job(reviews)
-    assert job == ReviewJob(commits=("c3",), round=2, kind=BatchReview("batch-2", ("3",)))
-    assert find_review_scope(job, 2) == "verdicts"
+    assert job == ReviewJob(
+        commits=("c3",), round=2, kind=BatchReview("batch-2", ("3",), scope="verdicts")
+    )
+    assert job.scope == "verdicts"
     assert reviews.paused
+
+
+def test_a_batch_below_the_last_round_is_given_a_full_review_and_review_carries_on() -> None:
+    reviews = planner(rounds=2)
+    first = filled(reviews, "2")
+    job = reviews.landed(state("2", origin="review", batch=first), "c2")
+    assert job == ReviewJob(commits=("c2",), round=1, kind=BatchReview("batch-1", ("2",)))
+    assert job.scope == "full"
+    assert not reviews.paused
 
 
 def test_a_batch_past_the_last_round_is_not_reviewed_and_review_pauses() -> None:
@@ -184,26 +195,31 @@ def test_a_batch_past_the_last_round_is_not_reviewed_and_review_pauses() -> None
     assert reviews.paused
 
 
+@pytest.mark.parametrize(("batch_round", "scope"), [(1, "full"), (2, "verdicts"), (3, "verdicts")])
+def test_only_a_round_at_or_past_the_last_checks_verdicts_only(
+    batch_round: int, scope: ReviewScope
+) -> None:
+    assert find_round_scope(batch_round, 2) == scope
+
+
 @pytest.mark.parametrize(
-    ("job", "scope"),
+    ("kind", "scope"),
     [
-        (ReviewJob(("c1",), 1, BatchReview("batch-1")), "full"),
-        (ReviewJob(("c1",), 2, BatchReview("batch-1")), "verdicts"),
-        (ReviewJob(("c1",), 3, BatchReview("batch-1")), "verdicts"),
-        (ReviewJob(("c1",), 2, CommitReview()), "full"),
+        (BatchReview("batch-1"), "full"),
+        (BatchReview("batch-1", scope="verdicts"), "verdicts"),
+        (CommitReview(), "full"),
     ],
 )
-def test_only_a_batchs_review_at_the_last_round_checks_verdicts_only(
-    job: ReviewJob, scope: ReviewScope
+def test_a_jobs_scope_is_the_one_its_batch_review_recorded(
+    kind: JobKind, scope: ReviewScope
 ) -> None:
-    assert find_review_scope(job, 2) == scope
+    assert ReviewJob(("c1",), 2, kind).scope == scope
 
 
 def test_a_verdict_only_check_refuses_new_findings_and_a_full_review_doesnt() -> None:
-    assert refuse_report_in(ReviewJob(("c1",), 2, BatchReview("batch-1")), 2) == (
-        VERDICT_CHECK_REFUSED
-    )
-    assert refuse_report_in(ReviewJob(("c1",), 1, BatchReview("batch-1")), 2) is None
+    verdicts = BatchReview("batch-1", scope="verdicts")
+    assert refuse_report_in(ReviewJob(("c1",), 1, verdicts)) == VERDICT_CHECK_REFUSED
+    assert refuse_report_in(ReviewJob(("c1",), 5, BatchReview("batch-1"))) is None
 
 
 def test_a_verdict_only_check_queues_the_lenses_judging_and_a_full_review_those_raised() -> None:

@@ -30,8 +30,8 @@ A session is one JSON record (`SessionRecord`, in `orbit.agent.domain.sessions`)
   highest id handed out to a task, so that the id of a task removed, or dropped as the session
   opens, isn't handed out again;
 - the review lane's state: the review jobs it queued, their rounds and what each reviews (a
-  commit and the tasks it landed for, a batch with the tasks that landed in it and those that
-  ended without landing, the whole codebase for a super or knowledge review, or a named set's
+  commit and the tasks it landed for, a batch with the tasks that landed in it, those that
+  ended without landing and whether its review is full or a verdict-only check, the whole codebase for a super or knowledge review, or a named set's
   report), and,
   for each review with more than one task or a finding role's, while its batch is open, which of
   its tasks are lenses, which are merge passes and which have ended, the findings they reported
@@ -94,8 +94,11 @@ from `.orbit/config.toml`, which is read at startup as before.
 
 ## Format versions
 
-Each record carries a format version, 53 as orbit writes it now (`FORMAT_VERSION` in
-`orbit.agent.domain.sessions`), which saves the findings each batch review's lens task gives a
+Each record carries a format version, 54 as orbit writes it now (`FORMAT_VERSION` in
+`orbit.agent.domain.sessions`), which saves with each batch review job its scope (`scope`, `full`
+or `verdicts` for the verdict-only check of the last round, see
+[Batches and rounds](../reviews/batches.md#rounds)); version 53 kept none, and its batch reviews
+open as full reviews. Since version 53 it saves the findings each batch review's lens task gives a
 verdict on (each review's `own`: the task, the review holding the finding and its id) and records
 the outcomes `verified` and `reopened` those verdicts give (see
 [Lens reviews](../reviews/lens-reviews.md#verdicts-on-your-own-findings)); version 52 kept

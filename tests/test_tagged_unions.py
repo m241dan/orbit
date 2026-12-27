@@ -73,7 +73,11 @@ def test_a_tagged_union_reads_a_tagless_record_as_its_default() -> None:
         (CommitReview(("2",)), '{"type":"commit","reviewed":["2"]}'),
         (
             BatchReview("b1", ("1",), ("6",)),
-            '{"type":"batch","batch":"b1","reviewed":["1"],"missing":["6"]}',
+            '{"type":"batch","batch":"b1","reviewed":["1"],"missing":["6"],"scope":"full"}',
+        ),
+        (
+            BatchReview("b1", scope="verdicts"),
+            '{"type":"batch","batch":"b1","reviewed":[],"missing":[],"scope":"verdicts"}',
         ),
         (SuperReview(), '{"type":"super"}'),
         (KnowledgeReview(), '{"type":"knowledge"}'),
