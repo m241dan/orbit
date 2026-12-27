@@ -30,6 +30,7 @@ from websockets.exceptions import ConnectionClosed, InvalidStatus
 from orbit.agent.application.control_plane import ControlPlane
 from orbit.agent.application.ports import StoreFailed
 from orbit.agent.application.workspace_host import HostParts, WorkspaceHost
+from orbit.agent.domain.config import SUPER_REVIEW_EVERY_MOVING
 from orbit.agent.domain.config_errors import INVALID_CONFIG
 from orbit.agent.domain.habitat_settings import word_no_runner
 from orbit.agent.domain.ownership import WorkspaceOwner
@@ -803,6 +804,17 @@ def test_a_frontend_gets_the_warning_for_an_unknown_setting_once_among_its_start
     served(frontend, "--port", "0")
 
     assert frontend.events.count(Notice(message=word_skipped("colour"))) == 1
+
+
+def test_a_frontend_gets_the_projects_config_notes_once_among_its_startup_notes(
+    project: Path, state: Path, config_dir: Path
+) -> None:
+    (project / ".orbit").mkdir()
+    (project / ".orbit" / "config.toml").write_text("super_review_every = 7\n")
+    frontend = Frontend(state, config_dir)
+    served(frontend, "--port", "0")
+
+    assert frontend.events.count(Notice(message=SUPER_REVIEW_EVERY_MOVING)) == 1
 
 
 def test_adding_a_workspace_with_an_invalid_config_exits_and_leaves_it_unflagged(
