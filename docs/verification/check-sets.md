@@ -48,7 +48,8 @@ its line adds `hidden`: `Set scenarios: no trigger, reports, hidden`.
 
 ## A set's run
 
-A trigger running a set runs its steps in order, in the background, in containers from the
+A trigger running a set runs its steps in order, stopping at the first failure (a hidden set runs
+every step; see [A hidden set's run](#a-hidden-sets-run)), in the background, in containers from the
 habitat's proven digest (see [In the habitat](steps.md#in-the-habitat)), set up with the project's
 setup command first (see [Where tasks run](../tasks/worktree.md)), never in the coder's checkout,
 so it doesn't hold up the work or race with an agent there. It runs in a checkout of your
@@ -69,6 +70,33 @@ queued, on the latest commit as it starts; further firings meanwhile fold into t
 only in a git repository, which the mirror is made from. Each run is
 traced as an `orbit.check_set` span naming the set in `orbit.verify.set` (see
 [Check spans](../telemetry/check-spans.md)).
+
+## A hidden set's run
+
+A hidden set's files, its scenarios, live where no coder can read them: never in git, a plan
+record, a report, a finding or a prompt. `SetSite.hidden_files`, the `ReadHiddenFiles` port in
+`application/ports.py`, reads the set's files by name, each by its path inside the hidden folder
+to its text, raising `HiddenFilesUnread` when it can't; Orbit's store will hold them, and until
+then the host gives `read_no_hidden_files`, which finds none.
+
+A run of a set hidden as the run starts runs the project's setup command first, as any set does,
+with no hidden files and unsealed. It then reads the set's files, writes them with
+`SpecCopies.write_hidden` into a workroom of its own, `<state>/checkouts/<workspace-id>/hidden-set-<n>`
+(`StepImages.enter_hidden`), and runs every step, even with no files read, in a sealed container,
+as a proof's hidden variant runs: no network, no test Podman and none of the run's variables. Only
+those step containers bind the workroom, read-only, at `<checkout>/.orbit-hidden`
+(`HIDDEN_FOLDER` in `orbit.agent.domain.mounts`, the bind built by `build_hidden_image` in
+`orbit.agent.domain.step_images`), so a step's command runs them from the checkout's root, such
+as `uv run pytest .orbit-hidden`. The workroom is dropped however the run ends, cancelled
+included. Every step runs whatever the earlier ones did, each showing its state in the panel as it
+ends, and the run's `SetResult.failures` lists every step that failed or was killed, in order,
+`found` the first, which a hold, `set_finished` and the notice go by; a killed step is run again
+as in any set. If the files can't be read or written, every step fails without starting, its
+reason `Orbit couldn't prepare scenarios's hidden files.` (`word_hidden_files_unprepared`), and
+the error goes on the run's span, without any file's text. A set made hidden while a shown run
+goes, or shown while a hidden run goes, ends as it started, its output withheld as below. The
+[hidden scenarios plan](../plans/00112-feature-hidden-scenarios.md) records the requirements
+(decisions 14, 15 and 29).
 
 ## What a run reports
 
@@ -101,8 +129,8 @@ all three messages, with `word_set_failed`, `word_set_cancelled` and `word_set_u
 ## Hidden output
 
 A hidden set's run shows its steps' states in the panel as any other, but never its output: the
-panel's `output` and the snapshot's `steps_output` stay empty. Its notice names only the step,
-`scenarios reported: Scenarios failed. Its output is hidden.`, and a `set_finished` trigger's
+panel's `output` and the snapshot's `steps_output` stay empty. Its notice names only the failed
+steps, in order, `scenarios reported: Scenarios, Edge cases failed. Its output is hidden.`, and a `set_finished` trigger's
 `{output}` is `Scenarios failed. Its output is hidden.`, so no lens or merge pass sees it either.
 A run withholds its output if its set was hidden when it started or is hidden as it ends, a failing
 setup command included, and a panel keeps none once the set is hidden. A hidden set that holds

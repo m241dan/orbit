@@ -5,6 +5,7 @@ from typing import Literal, assert_never
 from orbit.agent.domain.containers import BindMount, ContainerSpec
 from orbit.agent.domain.habitat_proofs import ProofMounts, StepRun, build_proof_spec
 from orbit.agent.domain.habitats import HabitatRecord, find_proven_slice
+from orbit.agent.domain.mounts import HIDDEN_FOLDER
 from orbit.protocol import habitats
 
 REFUSED_ENVIRONMENT = "refused"
@@ -74,6 +75,12 @@ def build_variant_image(image: DigestSteps, checkout: str, folder: str, copy: st
     target = posixpath.join(checkout, folder)
     kept = tuple(bind for bind in image.binds if bind.target != target)
     return DigestSteps(image.digest, (*kept, BindMount(copy, target, "read-only")), "sealed")
+
+
+def build_hidden_image(image: DigestSteps, checkout: str, directory: str) -> DigestSteps:
+    """``image`` sealed, with the hidden set's ``directory`` bound read-only over the hidden
+    folder of the checkout at ``checkout`` in place of any bind already there."""
+    return build_variant_image(image, checkout, HIDDEN_FOLDER, directory)
 
 
 def find_variant_source(image: DigestSteps, checkout: str, folder: str) -> str:

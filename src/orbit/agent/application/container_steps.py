@@ -35,6 +35,7 @@ from orbit.agent.domain.step_images import (
     StepImage,
     StepsRefused,
     add_step_binds,
+    build_hidden_image,
     build_image_spec,
     build_variant_image,
     choose_step_image,
@@ -51,6 +52,8 @@ from orbit.protocol.habitats import NOT_A_REPOSITORY, word_work_refusal
 NO_CHECKOUT = "/no-checkout"
 
 HIDDEN_VARIANT = "hidden-variant"
+
+HIDDEN_SET = "hidden-set"
 
 VariantSteps = Mapping[str, HiddenVariant]
 
@@ -232,6 +235,28 @@ class StepImages:
             yield build_variant_image(image, root, variant.folder, copy)
         finally:
             await clean_up(site.checkouts.drop(copy))
+
+    @asynccontextmanager
+    async def enter_hidden(
+        self, image: StepImage, root: str, files: Mapping[str, str]
+    ) -> AsyncIterator[StepImage]:
+        """``image`` sealed with a hidden set's ``files`` written into a workroom of their own,
+        bound read-only over the hidden folder of the checkout at ``root``; the workroom is
+        dropped however the body ends. Raises :class:`TreeFailed` or :class:`SpecCopyFailed`
+        when the files can't be laid out."""
+        if not isinstance(image, DigestSteps):
+            yield image
+            return
+        assert self._site is not None and self._names is not None
+        site = self._site
+        directory = await site.checkouts.make_workroom(
+            site.workspace_id, self._names.number(HIDDEN_SET)
+        )
+        try:
+            await site.spec_copies.write_hidden(directory, files)
+            yield build_hidden_image(image, root, directory)
+        finally:
+            await clean_up(site.checkouts.drop(directory))
 
     async def add_kept_directory(self, image: StepImage, name: str) -> StepImage:
         """``image`` with the workspace's directory ``name``, whose files outlast the run, bound

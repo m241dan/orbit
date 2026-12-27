@@ -454,7 +454,9 @@ class FakeSpecCopies:
     :attr:`cleared`, each put in :attr:`puts` and each hidden variant's copy in :attr:`variants`;
     a ``failure`` has writing raise :class:`SpecCopyFailed`, an :attr:`unseat_failure`
     unseating, a :attr:`clear_failure` clearing, a :attr:`put_failure` putting and a
-    :attr:`variant_failure` writing a variant's copy; :attr:`on_put`, if set, hears each put."""
+    :attr:`variant_failure` writing a variant's copy; each hidden set's files written are noted in
+    :attr:`hidden`, and a :attr:`hidden_failure` has writing them raise; :attr:`on_put`, if set,
+    hears each put."""
 
     def __init__(self, failure: str | None = None) -> None:
         self.failure = failure
@@ -469,6 +471,8 @@ class FakeSpecCopies:
         self.on_put: Callable[[Mapping[str, str | None]], None] | None = None
         self.variants: list[tuple[str, str, HiddenVariant]] = []
         self.variant_failure: str | None = None
+        self.hidden: list[tuple[str, dict[str, str]]] = []
+        self.hidden_failure: str | None = None
 
     async def write(self, directory: str, spec: SpecMount) -> None:
         if self.failure is not None:
@@ -499,6 +503,11 @@ class FakeSpecCopies:
         if self.variant_failure is not None:
             raise SpecCopyFailed(self.variant_failure)
         self.variants.append((directory, source, variant))
+
+    async def write_hidden(self, directory: str, files: Mapping[str, str]) -> None:
+        if self.hidden_failure is not None:
+            raise SpecCopyFailed(self.hidden_failure)
+        self.hidden.append((directory, dict(files)))
 
 
 @dataclass(frozen=True)

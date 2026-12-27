@@ -15,6 +15,7 @@ from orbit.agent.domain.verification import (
     choose_visibility,
     withhold_output,
     word_fix_report,
+    word_hidden_files_unprepared,
     word_run_failure,
     word_run_report,
     word_set_cancelled,
@@ -147,13 +148,23 @@ def test_hidden_has_its_description() -> None:
 
 
 def test_a_hidden_sets_failure_names_only_its_step() -> None:
-    assert word_run_failure("hidden", "slow", "Soak", "SECRET-MARKER") == (
+    assert word_run_failure("hidden", "slow", ["Soak"], "SECRET-MARKER") == (
         "slow reported: Soak failed. Its output is hidden."
     )
 
 
+def test_a_hidden_sets_failure_names_each_failed_step_in_order() -> None:
+    assert word_run_failure("hidden", "slow", ["Smoke", "Soak"], "SECRET-MARKER") == (
+        "slow reported: Smoke, Soak failed. Its output is hidden."
+    )
+
+
+def test_hidden_files_orbit_couldnt_prepare_are_worded_by_the_sets_name() -> None:
+    assert word_hidden_files_unprepared("slow") == "Orbit couldn't prepare slow's hidden files."
+
+
 def test_a_shown_sets_failure_quotes_its_output_as_before() -> None:
-    assert word_run_failure("shown", "slow", "Soak", "3 failed") == word_set_failed(
+    assert word_run_failure("shown", "slow", ["Soak"], "3 failed") == word_set_failed(
         "slow", "Soak", "3 failed"
     )
 

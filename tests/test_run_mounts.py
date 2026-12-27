@@ -900,6 +900,11 @@ async def test_without_spec_copies_no_folder_is_seated_either(step: str) -> None
         await getattr(NO_SPEC_COPY_FILES, step)(FakeTree.path, "spec", "excluded")
 
 
+async def test_without_spec_copies_no_hidden_files_are_written() -> None:
+    with pytest.raises(SpecCopyFailed, match="can't write Orbit's copy of the spec folder"):
+        await NO_SPEC_COPY_FILES.write_hidden("/state/checkouts/ws1/hidden-set-1", {"x.py": "x"})
+
+
 async def test_without_spec_copies_no_proof_is_put_into_a_checkout() -> None:
     mounts = RunMounts("ws1", FakeCheckouts(), "/state/mirrors/ws1.git", uploads_at(None))
     with pytest.raises(SpecCopyFailed, match="can't write Orbit's copy of the spec folder"):

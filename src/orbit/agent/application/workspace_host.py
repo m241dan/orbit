@@ -80,6 +80,7 @@ from orbit.agent.application.ports import (
     SessionStore,
     UsageLedger,
     WriteContract,
+    read_no_hidden_files,
 )
 from orbit.agent.application.proof_runs import ProofRuns, ProofSite
 from orbit.agent.application.record_moves import MoveHooks, RecordMoves
@@ -1131,6 +1132,7 @@ class WorkspaceHost:
             self._set_finished,
             self._make_background_seat(),
             self._images,
+            read_no_hidden_files,
         )
         return SetRuns(sets, site, SetTracing(self.telemetry, self._workspace_id))
 

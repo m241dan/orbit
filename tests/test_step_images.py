@@ -14,6 +14,7 @@ from orbit.agent.domain.step_images import (
     DigestSteps,
     StepsRefused,
     add_step_binds,
+    build_hidden_image,
     build_image_spec,
     build_step_spec,
     build_variant_image,
@@ -149,6 +150,21 @@ def test_a_variants_copy_takes_the_place_of_the_spec_copys_bind_keeping_the_othe
     assert sealed == DigestSteps(
         "sha256:a",
         (CONTRACT_BIND, BindMount("/state/hidden-1", "/c/coder/spec", "read-only")),
+        "sealed",
+    )
+
+
+def test_a_hidden_image_is_sealed_with_its_directory_bound_read_only_over_the_hidden_folder() -> (
+    None
+):
+    stale = BindMount("/state/old", "/c/coder/.orbit-hidden", "writable")
+    image = DigestSteps("sha256:a", (CONTRACT_BIND, stale))
+
+    sealed = build_hidden_image(image, "/c/coder", "/state/hidden-set-1")
+
+    assert sealed == DigestSteps(
+        "sha256:a",
+        (CONTRACT_BIND, BindMount("/state/hidden-set-1", "/c/coder/.orbit-hidden", "read-only")),
         "sealed",
     )
 

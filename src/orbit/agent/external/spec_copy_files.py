@@ -44,6 +44,18 @@ class SpecCopyFiles:
     async def write_variant(self, directory: str, source: str, variant: HiddenVariant) -> None:
         await asyncio.to_thread(_write_variant, Path(directory), Path(source), variant)
 
+    async def write_hidden(self, directory: str, files: Mapping[str, str]) -> None:
+        await asyncio.to_thread(_write_hidden, Path(directory), files)
+
+
+def _write_hidden(directory: Path, files: Mapping[str, str]) -> None:
+    try:
+        for path, text in files.items():
+            write_whole(_make_parent(directory, path), text, READABLE_FILE)
+    except OSError as error:
+        message = f"Couldn't write the hidden files in {directory}: {word_os_error(error)}"
+        raise SpecCopyFailed(message) from error
+
 
 def _write_variant(directory: Path, source: Path, variant: HiddenVariant) -> None:
     try:

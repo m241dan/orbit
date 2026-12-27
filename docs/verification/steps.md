@@ -175,9 +175,10 @@ beside those variables: `StepImages.make_runner` takes it as a parameter and eve
 that runner carries it, a run again after the system killed the step included. The tree it names
 was written into the checkout's own repository, which the container sees through its overlay, so
 `git diff --name-only "$ORBIT_CHANGED_SINCE"` lists the files changed since inside it.
-A proof's hidden variant is the one step that runs otherwise: its container is sealed
-(`DigestSteps.isolation`), with no network, no test Podman and none of those variables (see
-[Hidden variants](../reviews/proofs.md#hidden-variants)).
+A proof's hidden variant and a hidden set's steps are the steps that run otherwise: their
+containers are sealed (`DigestSteps.isolation`), with no network, no test Podman and none of those
+variables (see [Hidden variants](../reviews/proofs.md#hidden-variants) and
+[A hidden set's run](check-sets.md#a-hidden-sets-run)); a hidden set's setup runs unsealed.
 Each container is stopped as its step ends, however it ends; one that won't stop is recorded on
 the span as `orbit.habitat.cleanup_failed` and leaves the step's outcome as it was. A step
 cancelled while its container starts waits for the start, stops the container started and is

@@ -729,6 +729,25 @@ class SpecCopies(Protocol):
         symlink."""
         ...
 
+    async def write_hidden(self, directory: str, files: Mapping[str, str]) -> None:
+        """Write a hidden set's ``files`` into the empty ``directory``, each by its path inside
+        the hidden folder, none leaving it nor passing through a symlink; a failure names the OS
+        reason but never a file's text."""
+        ...
+
+
+class HiddenFilesUnread(Exception):
+    """Raised when a hidden set's files can't be read."""
+
+
+ReadHiddenFiles = Callable[[str], Awaitable[Mapping[str, str]]]
+"""The hidden files of the set named, each by its path inside the hidden folder to its text.
+Raises :class:`HiddenFilesUnread` when they can't be read."""
+
+
+async def read_no_hidden_files(name: str) -> Mapping[str, str]:
+    return {}
+
 
 MakeUploads = Callable[[], Awaitable[str | None]]
 """The workspace's uploads folder, made if it's missing, if it's a real directory inside the

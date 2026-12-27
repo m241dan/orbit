@@ -65,6 +65,9 @@ class _NoSpecCopies:
     async def write_variant(self, directory: str, source: str, variant: HiddenVariant) -> None:
         raise SpecCopyFailed(NO_SPEC_COPIES)
 
+    async def write_hidden(self, directory: str, files: Mapping[str, str]) -> None:
+        raise SpecCopyFailed(NO_SPEC_COPIES)
+
 
 NO_SPEC_COPY_FILES: SpecCopies = _NoSpecCopies()
 

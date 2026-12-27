@@ -24,6 +24,8 @@ HANDED_TARGETS = frozenset({UPLOADS_TARGET, CONTRACT_TARGET})
 
 KEPT_TARGET = "/work/.orbit-kept"
 
+HIDDEN_FOLDER = ".orbit-hidden"
+
 NO_CHECKOUT_WORKDIR = "/work"
 
 CODER = "coder"

@@ -359,3 +359,39 @@ async def test_a_variant_file_that_would_leave_the_copy_fails_it(tmp_path: Path)
     with pytest.raises(SpecCopyFailed, match="Couldn't write the copy of spec for F1's hidden"):
         await SpecCopyFiles().write_variant(str(copy), str(tmp_path / "absent"), variant)
     assert not (tmp_path / "escape.py").exists()
+
+
+async def test_a_hidden_sets_files_are_written_by_their_paths_readable(tmp_path: Path) -> None:
+    files = {"test_x.py": "made up\n", "cases/test_y.py": "also made up\n"}
+
+    await SpecCopyFiles().write_hidden(str(tmp_path), files)
+
+    assert (tmp_path / "test_x.py").read_text() == "made up\n"
+    assert (tmp_path / "cases" / "test_y.py").read_text() == "also made up\n"
+    assert stat.S_IMODE((tmp_path / "test_x.py").stat().st_mode) == READABLE_FILE
+
+
+async def test_a_hidden_file_that_would_leave_the_directory_fails_writing_nothing_outside(
+    tmp_path: Path,
+) -> None:
+    directory = tmp_path / "hidden"
+    directory.mkdir()
+
+    with pytest.raises(SpecCopyFailed, match="would leave the copy's directory") as raised:
+        await SpecCopyFiles().write_hidden(str(directory), {"../x": "SECRET-TEXT"})
+    assert not (tmp_path / "x").exists()
+    assert "SECRET-TEXT" not in str(raised.value)
+
+
+async def test_a_hidden_file_through_a_symlink_fails_writing_nothing_outside(
+    tmp_path: Path,
+) -> None:
+    directory, outside = tmp_path / "hidden", tmp_path / "outside"
+    directory.mkdir()
+    outside.mkdir()
+    (directory / "linked").symlink_to(outside)
+
+    with pytest.raises(SpecCopyFailed, match="would pass through the symlink 'linked'") as raised:
+        await SpecCopyFiles().write_hidden(str(directory), {"linked/x.py": "SECRET-TEXT"})
+    assert list(outside.iterdir()) == []
+    assert "SECRET-TEXT" not in str(raised.value)

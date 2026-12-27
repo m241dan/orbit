@@ -77,6 +77,7 @@ from orbit.agent.application.ports import (
     TreeFailed,
     UsageSource,
     WriteTree,
+    read_no_hidden_files,
 )
 from orbit.agent.application.record_moves import MoveHooks, RecordMoves
 from orbit.agent.application.review_count import ReviewCount
@@ -2958,7 +2959,15 @@ def quiet_set_site(
     tree: CoderTree, run_step: StepRunner, publish: Publish, images: StepImages
 ) -> SetSite:
     return SetSite(
-        tree, run_step, publish, lambda: False, ignore_awaited, queue_no_task, UNCAPPED, images
+        tree,
+        run_step,
+        publish,
+        lambda: False,
+        ignore_awaited,
+        queue_no_task,
+        UNCAPPED,
+        images,
+        read_no_hidden_files,
     )
 
 

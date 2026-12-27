@@ -139,20 +139,28 @@ def word_set_report(step: str, output: str) -> str:
 OUTPUT_HIDDEN = "Its output is hidden."
 
 
-def word_hidden_set_failed(name: str, step: str) -> str:
-    return f"{name} reported: {step} failed. {OUTPUT_HIDDEN}"
+def word_hidden_set_failed(name: str, steps: Sequence[str]) -> str:
+    return f"{name} reported: {', '.join(steps)} failed. {OUTPUT_HIDDEN}"
 
 
 def word_hidden_set_report(step: str) -> str:
     return f"{step} failed. {OUTPUT_HIDDEN}"
 
 
-def word_run_failure(visibility: SetVisibility, name: str, step: str, output: str) -> str:
+def word_hidden_files_unprepared(name: str) -> str:
+    return f"Orbit couldn't prepare {name}'s hidden files."
+
+
+def word_run_failure(
+    visibility: SetVisibility, name: str, steps: Sequence[str], output: str
+) -> str:
+    """The notice of a run whose failed ``steps`` are named in order; a shown run, which stops at
+    its first failure, words the first with its ``output``."""
     match visibility:
         case "hidden":
-            return word_hidden_set_failed(name, step)
+            return word_hidden_set_failed(name, steps)
         case "shown":
-            return word_set_failed(name, step, output)
+            return word_set_failed(name, steps[0], output)
         case _:
             assert_never(visibility)
 
@@ -190,6 +198,11 @@ class StepProgress:
     def skip(self) -> StepProgress:
         return replace(
             self, steps=tuple(s.model_copy(update={"status": "skipped"}) for s in self.steps)
+        )
+
+    def fail_all(self) -> StepProgress:
+        return replace(
+            self, steps=tuple(s.model_copy(update={"status": "failed"}) for s in self.steps)
         )
 
     def cancel_running(self) -> StepProgress:

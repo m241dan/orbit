@@ -172,13 +172,7 @@ async def find_unpassed(
     ordered = tuple(steps)
 
     async def run(step: VerificationStep, done: tuple[StepOutcome, ...]) -> StepOutcome:
-        number = len(done)
-        if on_step is not None:
-            await on_step(number, "running")
-        outcome = await run_step(step, root)
-        if on_step is not None:
-            await on_step(number, _report(outcome))
-        return outcome
+        return await _run_reported(len(done), step, run_step, root, on_step)
 
     outcomes = await run_until_unpassed(ordered, run, _keep_outcome)
     return next(
@@ -189,6 +183,37 @@ async def find_unpassed(
         ),
         None,
     )
+
+
+async def find_failures(
+    steps: Iterable[VerificationStep],
+    run_step: RunStep,
+    root: str,
+    on_step: OnStep | None = None,
+) -> tuple[StepFailure | Killed, ...]:
+    """Every step of ``steps`` that failed or was killed, in order, each run whatever the ones
+    before it did."""
+    ordered = tuple(steps)
+    outcomes = [
+        await _run_reported(number, step, run_step, root, on_step)
+        for number, step in enumerate(ordered)
+    ]
+    return tuple(
+        convert_missing(_classify_unpassed(step, outcome))
+        for step, outcome in zip(ordered, outcomes, strict=True)
+        if not isinstance(outcome, StepPassed)
+    )
+
+
+async def _run_reported(
+    number: int, step: VerificationStep, run_step: RunStep, root: str, on_step: OnStep | None
+) -> StepOutcome:
+    if on_step is not None:
+        await on_step(number, "running")
+    outcome = await run_step(step, root)
+    if on_step is not None:
+        await on_step(number, _report(outcome))
+    return outcome
 
 
 async def run_until_unpassed[R](
@@ -232,6 +257,10 @@ def _classify_unpassed(
 
 @overload
 def convert_missing(found: StepFailure | MissingTool) -> StepFailure: ...
+
+
+@overload
+def convert_missing(found: StepFailure | Killed | MissingTool) -> StepFailure | Killed: ...
 
 
 @overload
