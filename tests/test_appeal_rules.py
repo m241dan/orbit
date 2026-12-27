@@ -40,6 +40,7 @@ from orbit.agent.domain.appeals import (
     word_removal_failed,
     word_removed_notice,
     word_spec_unread,
+    word_takeback_unsaved,
     word_task_gone,
     word_test_unread,
     word_unknown_appeal,
@@ -306,6 +307,12 @@ def test_a_spec_folder_git_failed_reading_is_worded_with_its_error() -> None:
 def test_a_failed_removal_names_the_test_and_the_appeal_left_open() -> None:
     assert word_removal_failed(OPEN, OSError("disk full")) == (
         f"Orbit couldn't remove {TEST}, so appeal A1 stays open: disk full"
+    )
+
+
+def test_an_appeal_taken_back_but_unsaved_names_the_appeal_and_the_error() -> None:
+    assert word_takeback_unsaved(OPEN, OSError("disk full")) == (
+        "Orbit took appeal A1 back but couldn't save the session: disk full"
     )
 
 

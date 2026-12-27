@@ -258,6 +258,10 @@ def word_removal_failed(appeal: Appeal, error: Exception) -> str:
     return f"Orbit couldn't remove {appeal.test}, so appeal {appeal.id} stays open: {error}"
 
 
+def word_takeback_unsaved(appeal: Appeal, error: Exception) -> str:
+    return f"Orbit took appeal {appeal.id} back but couldn't save the session: {error}"
+
+
 def word_test_unread(error: Exception) -> str:
     return f"(Orbit couldn't read it: {error})"
 

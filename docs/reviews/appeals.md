@@ -38,7 +38,10 @@ A refused call leaves the coder working, as does a call cancelled while Orbit op
 Opening is all-or-nothing: an appeal whose call is cancelled, or whose save fails, before the
 planner is sent it is taken back out of the book (`drop_appeal`), so the coder may appeal the test
 again and the task isn't held waiting for an answer that can't come; its number stays used, so the
-next appeal still gets a new id.
+next appeal still gets a new id. The book is then saved again, shielded from the cancellation, so a
+session saved with the appeal open, such as when the call is cancelled while Orbit reads the test,
+doesn't bring it back after a restart; a re-save that fails is recorded on the span
+(`word_takeback_unsaved`), and the call still ends with its own cancellation or error.
 
 An accepted appeal is numbered from the session's high-water mark (`A1`, `A2`, …), saved with the
 session, and ends the coder's run as `needs_habitat` does: its changes are kept, and the task goes

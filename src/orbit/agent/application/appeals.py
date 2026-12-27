@@ -46,13 +46,14 @@ from orbit.agent.domain.appeals import (
     word_removal_failed,
     word_removed_notice,
     word_spec_unread,
+    word_takeback_unsaved,
     word_test_unread,
 )
 from orbit.agent.domain.proofs import StoredProof, find_carrying_tasks
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.spec_folder import choose_guarded_folder, collect_carried_files
 from orbit.execution import ignore_awaited
-from orbit.execution.cancelling import waited_out
+from orbit.execution.cancelling import shielded, waited_out
 from orbit.protocol import Event, Notice
 from orbit.tracing import SpanEventName, current_span
 
@@ -157,7 +158,9 @@ class Appeals:
     async def open(self, task_id: str, arguments: Mapping[str, Any]) -> Appeal | ArgumentsRefused:
         """Open the appeal task ``task_id``'s coder asks for with ``arguments``, saved and sent to
         the planner; or why it's refused. Cancelled or failing before the planner is sent it, the
-        appeal is taken back out of the book, its number still used, and the error raised."""
+        appeal is taken back out of the book, its number still used, the book saved again, shielded
+        from the cancellation, and the original error raised; a failing re-save is recorded on the
+        span."""
         if not self._parts.planner_ready():
             return ArgumentsRefused(NO_PLANNER)
         proofs = await self._parts.carried_proofs(task_id)
@@ -179,8 +182,15 @@ class Appeals:
             await self._send(appeal, base, carried)
         except BaseException:
             self._book = replace(self._book, appeals=drop_appeal(self._book.appeals, appeal.id))
+            await self._save_taken_back(appeal)
             raise
         return appeal
+
+    async def _save_taken_back(self, appeal: Appeal) -> None:
+        try:
+            await shielded(asyncio.ensure_future(self._parts.changed()))
+        except Exception as error:
+            current_span().error(word_takeback_unsaved(appeal, error), error)
 
     async def _send(
         self, appeal: Appeal, base: _BaseSpec | None, carried: Mapping[str, str]
