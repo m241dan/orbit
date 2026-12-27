@@ -18,7 +18,7 @@ from orbit.agent.domain.finding_verdicts import (
 )
 from orbit.agent.domain.proofs import Proof
 from orbit.agent.domain.proving import ProofRefused, SetupFailed, word_proof_unstarted
-from orbit.agent.domain.reviews import ReviewLimits
+from orbit.agent.domain.reviews import ReviewLimits, pause_notice
 from orbit.agent.domain.sessions import SessionRecord
 from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.usage_limits import RuntimeStop
@@ -38,6 +38,7 @@ from orbit.protocol import (
     TESTS_REVIEWER,
     ActivateSession,
     Event,
+    Notice,
     RunTasks,
     Snapshot,
     TaskChanged,
@@ -46,6 +47,7 @@ from orbit.protocol import (
     TurnEndReason,
 )
 from orbit.tracing import Span, SpanEventName
+from orbit.wording import NO_STEPS_NOTE
 from tests.agent_fakes import (
     REVIEW,
     REVIEW_TRIGGER,
@@ -59,6 +61,7 @@ from tests.agent_fakes import (
     checking,
     claims_done,
     files,
+    gives_up,
     lane_of,
     reports,
     send,
@@ -945,3 +948,118 @@ async def test_a_cancel_cutting_short_a_proof_recheck_due_as_a_fix_gives_up_book
         ("F1", "verified"),
         ("F2", "given_up"),
     ]
+
+
+BLANK = ("Crash on a blank line", "normal")
+LAST_PROOF_STEP = "Proof F1 of batch-2"
+LAST_CHECKOUT = "/state/checkouts/unregistered/landed-c3"
+LAST_PROOF = replace(PROOF, batch="batch-2")
+LAST_FAILED_NOTE = (
+    "Its proof fails at c3 after the fix landed: E   assert parse('') == []\n1 failed."
+)
+
+
+def reports_and_judges(found: tuple[str, str], *verdicts: str) -> Script:
+    async def judge(call: Call) -> TurnEndReason:
+        await call("get_task")
+        title, severity = found
+        await call("report_finding", title=title, body="Why.", severity=severity, kind="other")
+        for finding in verdicts:
+            note = "It checks the length first."
+            await call("verify_finding", id=finding, verdict="resolved", note=note)
+        await call("complete_task", summary="Judged")
+        return "completed"
+
+    return judge
+
+
+async def files_blank_and_hang(call: Call) -> TurnEndReason:
+    await call("get_task")
+    await call("suggest_task", title="Fix the blank line", prompt="Fix it.", findings=["F1"])
+    await call("suggest_task", title="Fix the hang", prompt="Fix it.", findings=["F2"])
+    await call("complete_task", summary="2 tasks from 2 findings")
+    return "completed"
+
+
+def last_round_proof_session(
+    steps: StepRunner, last_check: list[Script], merge_passes: tuple[Script, ...] = ()
+) -> WorkspaceHost:
+    """With two rounds: a commit review finds bugs's crash, whose fix's batch review finds bugs's
+    blank line as F1, its proof landed with its fix, and tests's hang as F2, whose fix gives up;
+    their batch, of round 2, plays ``last_check`` and ``merge_passes``, its proofs run by
+    ``steps``."""
+    store = FakeStore()
+    store.finding_proofs[1] = LAST_PROOF
+    store.last_finding_proof_id = 1
+    session, _, _ = session_for(
+        claims_done,
+        *lenses_finding("bugs"),
+        claims_done,
+        reports_and_judges(BLANK, "F1"),
+        reports(HANG),
+        claims_done,
+        gives_up,
+        *last_check,
+        reviewers=(files("Fix the crash", ["F1"], []), files_blank_and_hang, *merge_passes),
+        review=True,
+        triggers=SHIPPED_TRIGGERS,
+        review_limits=TWO_ROUNDS,
+        tree=FakeTree(changes=("src/x.py",)),
+        store=store,
+        **with_habitat(steps, FakeCheckouts()),
+    )
+    return session
+
+
+def notices(events: list[Event]) -> list[str]:
+    return [e.message for e in events if isinstance(e, Notice) and e.message != NO_STEPS_NOTE]
+
+
+async def run_for_events(session: WorkspaceHost) -> list[Event]:
+    await start(session)
+    events = await asyncio.wait_for(settle(session), 10)
+    await session.close()
+    return events
+
+
+async def test_a_proof_failing_at_the_last_round_reopens_its_finding_and_queues_no_lens() -> None:
+    merged: list[str] = []
+    steps = NamedSteps({LAST_PROOF_STEP: ASSERTED})
+    session = last_round_proof_session(steps, [], (merges(merged),))
+    events = await run_for_events(session)
+    tasks = board(events)
+
+    assert steps.runs_in(LAST_CHECKOUT) == [LAST_PROOF_STEP]
+    assert [(t.task.role, t.origin, t.status) for t in tasks[14:]] == [
+        (REVIEWER, "merge-pass", "completed"),
+    ]
+    assert [(f.id, f.outcome, f.reason) for f in tasks[9].findings] == [
+        ("F1", "reopened", LAST_FAILED_NOTE)
+    ]
+    [brief] = merged
+    assert f"F1 · {BUGS_REVIEWER} · normal: Reopened: Crash on a blank line" in brief
+    assert f"{LAST_FAILED_NOTE}\n\nWhy." in brief
+    assert notices(events) == [pause_notice(2)]
+    assert lane_of(session).status.paused
+
+
+async def test_a_proof_passing_at_the_last_round_is_shown_to_the_raising_lens_alone() -> None:
+    briefs: list[str] = []
+    replies: list[Reply] = []
+    steps = NamedSteps({LAST_PROOF_STEP: StepPassed("1 passed")})
+    session = last_round_proof_session(steps, [judges(briefs, replies, "F1")])
+    events = await run_for_events(session)
+    tasks = board(events)
+
+    assert steps.runs_in(LAST_CHECKOUT) == [LAST_PROOF_STEP]
+    assert [(t.task.role, t.origin, t.status) for t in tasks[14:]] == [
+        (BUGS_REVIEWER, "bugs-review", "completed"),
+    ]
+    [brief] = briefs
+    own = brief.split(OWN_FINDINGS_HEADING, 1)[1]
+    assert "F1 · normal · other: Crash on a blank line" in own
+    assert "Run at c3 after the batch landed: passed." in own
+    assert replies[0].text == "Recorded: F1 is verified."
+    assert [(f.id, f.outcome) for f in tasks[9].findings] == [("F1", "verified")]
+    assert notices(events) == [pause_notice(2)]
+    assert lane_of(session).status.paused
