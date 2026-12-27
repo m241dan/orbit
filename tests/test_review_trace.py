@@ -7,8 +7,9 @@ from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.trace import StatusCode
 
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
-from orbit.agent.application.review_trace import Queued, ReviewTracing
+from orbit.agent.application.review_trace import Proving, Queued, ReviewTracing
 from orbit.agent.domain.board import TaskBoard
+from orbit.agent.domain.proofs import ProofKind
 from orbit.agent.domain.reviews import (
     BatchReview,
     CommitReview,
@@ -497,4 +498,65 @@ def test_a_lens_review_starts_with_its_lens() -> None:
         **REVIEW_IDENTITY,
         **QUEUED_JOB,
         "orbit.lens": "tests-reviewer",
+    }
+
+
+def traced_prover(proving: Proving, proof: ProofKind | None) -> Mapping[str, Any]:
+    traced = Traced()
+    tracing, board, task_id = unit_tracing(traced)
+
+    with tracing.review(board, task_id, Queued(JOB, "batch-1", 3, proving=proving)) as tally:
+        if proof is not None:
+            tally.record_proof(proof)
+        board.add_usage(task_id, REVIEW_COST)
+
+    [review] = traced.spans(SpanName.REVIEW)
+    return read_attributes(review)
+
+
+def test_a_provers_review_records_its_findings_lens_and_kind_and_its_proof() -> None:
+    attributes = traced_prover(Proving("bugs-reviewer", "unhandled_failure"), "rule")
+
+    assert {k: v for k, v in attributes.items() if k.startswith("orbit.proof")} == {
+        "orbit.proof.lens": "bugs-reviewer",
+        "orbit.proof.finding_kind": "unhandled_failure",
+        "orbit.proof.kind": "rule",
+        "orbit.proof.ending": "proven",
+    }
+    assert attributes["orbit.cost.usd"] == 0.5
+    assert attributes["gen_ai.usage.input_tokens"] == 10
+
+
+def test_a_prover_that_proves_nothing_records_its_finding_unproven_with_no_proof_kind() -> None:
+    attributes = traced_prover(Proving("logic-reviewer", None), None)
+
+    assert {k: v for k, v in attributes.items() if k.startswith("orbit.proof")} == {
+        "orbit.proof.lens": "logic-reviewer",
+        "orbit.proof.ending": "unproven",
+    }
+
+
+def test_a_review_that_isnt_a_provers_ignores_a_proof_and_records_none() -> None:
+    traced = Traced()
+    tracing, board, task_id = unit_tracing(traced)
+
+    with tracing.review(board, task_id, Queued(JOB, "batch-1", 3)) as tally:
+        tally.record_proof("test")
+
+    [review] = traced.spans(SpanName.REVIEW)
+    assert not [k for k in read_attributes(review) if k.startswith("orbit.proof")]
+
+
+def test_a_review_given_proof_counts_records_each_lenses_by_name() -> None:
+    traced = Traced()
+    tracing, board, task_id = unit_tracing(traced)
+
+    with tracing.review(board, task_id, None) as tally:
+        tally.proofs = {"bugs-reviewer": {"proven_test": 1, "over_cap": 0}}
+
+    [review] = traced.spans(SpanName.REVIEW)
+    attributes = read_attributes(review)
+    assert {k: v for k, v in attributes.items() if k.startswith("orbit.proofs.")} == {
+        "orbit.proofs.bugs-reviewer.proven_test": 1,
+        "orbit.proofs.bugs-reviewer.over_cap": 0,
     }

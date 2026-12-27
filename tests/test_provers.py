@@ -9,6 +9,7 @@ import pytest
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.ports import ContainerPlace, Reply, TreeFailed
 from orbit.agent.application.workspace_host import WorkspaceHost
+from orbit.agent.domain.proofs import Proof
 from orbit.agent.domain.proving import CannotProve, ProofByTest
 from orbit.agent.domain.reviews import (
     BatchReview,
@@ -52,7 +53,9 @@ from orbit.protocol import (
     TaskState,
     TaskStatus,
     TurnEndReason,
+    Usage,
 )
+from orbit.tracing import SpanName
 from tests.agent_fakes import (
     LINT,
     ROLES,
@@ -85,6 +88,7 @@ from tests.loop_quiet import quiet_within
 from tests.merge_hold_helpers import LandingTree, SetSteps
 from tests.session_builders import last_of, opened, saved, store_with
 from tests.sleep_clocks import Waits
+from tests.telemetry_helpers import Traced, read_attributes
 from tests.waiting import eventually
 
 BUGS = "bugs-reviewer"
@@ -1241,3 +1245,169 @@ async def test_a_batch_reviews_proof_runs_and_is_judged_at_its_last_commit() -> 
         (f"{CHECKOUTS}/{WORKSPACE}/proof-3", "c2")
     ]
     assert replies == [Reply("The test passed at c2, so it doesn't show the bug.", is_error=True)]
+
+
+PROVER_COST = Usage(input_tokens=7, output_tokens=3, cost_usd=0.25)
+NO_PROOFS = {
+    "proven_test": 0,
+    "proven_rule": 0,
+    "unproven": 0,
+    "not_applicable": 0,
+    "over_cap": 0,
+}
+
+
+def review_spans(traced: Traced, role: str) -> list[dict[str, Any]]:
+    spans = traced.spans(SpanName.REVIEW)
+    named = (dict(read_attributes(span)) for span in spans)
+    return [attributes for attributes in named if attributes["orbit.role"] == role]
+
+
+def pick(attributes: dict[str, Any], prefix: str) -> dict[str, Any]:
+    return {key: value for key, value in attributes.items() if key.startswith(prefix)}
+
+
+async def test_a_proven_findings_prover_and_merge_pass_spans_record_its_proof() -> None:
+    traced = Traced()
+    replies: list[Reply] = []
+    steps, copy, store = ProofSteps(), ProverCopy(), FakeStore()
+    cast = Cast(
+        {
+            "Make it faster": [codes],
+            f"as {BUGS}": [reports(("Crash on empty input", "normal", OTHER_KIND))],
+            f"as {FIT}": [reports(MISFIT)],
+            prove_cue("F1"): [attaches(copy, replies, attach_test())],
+        }
+    )
+    session, launcher = proving_session(
+        cast,
+        claims_done,
+        store=store,
+        verification=checking((LINT,), steps),
+        habitat_checkouts=HabitatCheckouts(copy.checkouts, LOCAL_MIRROR, copy.spec_copies),
+        telemetry=traced.telemetry,
+    )
+    launcher.usages = [(Usage(),), (Usage(),), (Usage(),), (PROVER_COST,)]
+    await run_through(session)
+
+    [prover] = review_spans(traced, PROVER)
+    assert pick(prover, "orbit.proof") == {
+        "orbit.proof.lens": BUGS,
+        "orbit.proof.finding_kind": OTHER_KIND,
+        "orbit.proof.kind": "test",
+        "orbit.proof.ending": "proven",
+    }
+    assert (prover["orbit.cost.usd"], prover["gen_ai.usage.input_tokens"]) == (0.25, 7)
+    [merge] = review_spans(traced, REVIEWER)
+    assert pick(merge, "orbit.proofs.") == {
+        **{f"orbit.proofs.{BUGS}.{name}": count for name, count in NO_PROOFS.items()},
+        f"orbit.proofs.{BUGS}.proven_test": 1,
+        **{f"orbit.proofs.{FIT}.{name}": count for name, count in NO_PROOFS.items()},
+        f"orbit.proofs.{FIT}.not_applicable": 1,
+    }
+    lenses = review_spans(traced, BUGS) + review_spans(traced, FIT)
+    assert not [key for span in lenses for key in pick(span, "orbit.proof")]
+
+
+async def test_a_merge_pass_span_counts_unproven_findings_apart_from_those_over_the_cap() -> None:
+    traced = Traced()
+    found: tuple[Found, ...] = (
+        ("Bug 1", "normal", OTHER_KIND),
+        ("Bug 2", "normal", OTHER_KIND),
+    )
+    cast = Cast(
+        {
+            "Make it faster": [codes],
+            f"as {BUGS}": [reports(*found)],
+            f"as {FIT}": [reports()],
+            prove_cue("F1"): [cannot_prove("F1")],
+        }
+    )
+    session, _ = proving_session(
+        cast,
+        claims_done,
+        review_limits=ReviewLimits(slots=1, proofs=1),
+        telemetry=traced.telemetry,
+    )
+    await run_through(session)
+
+    [prover] = review_spans(traced, PROVER)
+    assert pick(prover, "orbit.proof") == {
+        "orbit.proof.lens": BUGS,
+        "orbit.proof.finding_kind": OTHER_KIND,
+        "orbit.proof.ending": "unproven",
+    }
+    [merge] = review_spans(traced, REVIEWER)
+    assert pick(merge, "orbit.proofs.") == {
+        f"orbit.proofs.{BUGS}.{name}": count
+        for name, count in (NO_PROOFS | {"unproven": 1, "over_cap": 1}).items()
+    }
+
+
+async def test_a_merge_pass_of_a_review_that_proved_nothing_records_no_proof_counts() -> None:
+    traced = Traced()
+    cast = Cast(
+        {
+            "Make it faster": [codes],
+            f"as {BUGS}": [reports()],
+            f"as {FIT}": [reports(MISFIT)],
+        }
+    )
+    session, _ = proving_session(cast, claims_done, telemetry=traced.telemetry)
+    await run_through(session)
+
+    [merge] = review_spans(traced, REVIEWER)
+    assert not pick(merge, "orbit.proof")
+    assert review_spans(traced, PROVER) == []
+
+
+class GatedStore(FakeStore):
+    """A fake store whose proofs wait for :attr:`gate` before they're saved, once :attr:`saving`
+    says a save has started."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.gate = asyncio.Event()
+        self.saving = asyncio.Event()
+
+    async def save_proof(self, proof: Proof) -> int:
+        self.saving.set()
+        await self.gate.wait()
+        return await super().save_proof(proof)
+
+
+def ends_unproven_while_saving(
+    copy: ProverCopy, hosts: list[WorkspaceHost], store: GatedStore
+) -> Play:
+    """F1's prover whose confirmed proof, while orbit saves it, the lane is told it can't prove."""
+
+    async def prove(call: Call) -> TurnEndReason:
+        lane = lane_of(hosts[0])
+        attachment = ProofByTest("F1", (TEST_FILE,), PYTEST, folder_command=FOLDER_PYTEST)
+        confirming = asyncio.ensure_future(lane.attach_proof("4", attachment, copy.fill()))
+        await asyncio.wait_for(store.saving.wait(), 5)
+        await lane.cannot_prove("4", CannotProve("F1", "Changed its mind."))
+        store.gate.set()
+        await confirming
+        return "completed"
+
+    return prove
+
+
+async def test_a_proof_saved_after_its_finding_moved_on_is_recorded_unproven() -> None:
+    traced = Traced()
+    hosts: list[WorkspaceHost] = []
+    steps, copy, store = ProofSteps(), ProverCopy(), GatedStore()
+    prover = ends_unproven_while_saving(copy, hosts, store)
+    session, _ = proof_session(prover, steps, copy, store, telemetry=traced.telemetry)
+    hosts.append(session)
+    await run_through(session)
+
+    [prover_span] = review_spans(traced, PROVER)
+    assert prover_span["orbit.proof.ending"] == "unproven"
+    assert "orbit.proof.kind" not in prover_span
+    [merge] = review_spans(traced, REVIEWER)
+    assert pick(merge, f"orbit.proofs.{BUGS}.") == {
+        f"orbit.proofs.{BUGS}.{name}": count
+        for name, count in (NO_PROOFS | {"unproven": 1}).items()
+    }

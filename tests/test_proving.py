@@ -9,6 +9,7 @@ from orbit.agent.domain.proving import (
     FinishProving,
     MergeReview,
     ProofChoice,
+    ProvingRecord,
     QueueProvers,
     ReviewStep,
     add_prover,
@@ -16,12 +17,18 @@ from orbit.agent.domain.proving import (
     can_say_unproven,
     choose_findings_to_prove,
     choose_review_step,
+    count_proofs,
+    find_proved_finding,
     finish_proving,
+    is_proven_by,
     is_proving_done,
     is_review_due,
+    mark_proven,
     mark_unproven,
     read_cannot_prove,
+    record_proof_kind,
     start_proving,
+    start_proving_record,
 )
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.reviews import (
@@ -325,3 +332,61 @@ def test_finishing_proving_leaves_a_finding_already_unproven_with_its_own_note()
     group = mark_unproven(proving(PENDING), "F1", "The case can't happen.")
     finished = finish_proving(group, {"7": prover("completed")})
     assert proofs(finished) == [("F1", "unproven", "The case can't happen.", "7")]
+
+
+SECURITY = "security-reviewer"
+LOGIC = "logic-reviewer"
+NO_PROOFS = {
+    "proven_test": 0,
+    "proven_rule": 0,
+    "unproven": 0,
+    "not_applicable": 0,
+    "over_cap": 0,
+}
+
+
+def test_proving_counts_each_lenses_findings_by_the_kind_of_proof_or_how_they_went_unproven() -> (
+    None
+):
+    group = reviewed(
+        replace(found(1), proof="proven", prover="7"),
+        replace(found(2, role=SECURITY), proof="proven", prover="8"),
+        replace(found(3, role=LOGIC), proof="unproven", prover="9"),
+        replace(found(4, role=LOGIC), proof="unproven"),
+        replace(found(5, role=FIT), proof="not_applicable"),
+    )
+    started = start_proving_record(ProofChoice(prove=("F1", "F2", "F3"), over_cap=("F4",)))
+    record = record_proof_kind(record_proof_kind(started, "F1", "test"), "F2", "rule")
+
+    assert count_proofs(group, record) == {
+        BUGS: NO_PROOFS | {"proven_test": 1},
+        SECURITY: NO_PROOFS | {"proven_rule": 1},
+        LOGIC: NO_PROOFS | {"unproven": 1, "over_cap": 1},
+        FIT: NO_PROOFS | {"not_applicable": 1},
+    }
+
+
+def test_a_review_proving_never_reached_counts_no_proofs() -> None:
+    assert count_proofs(reviewed(found(1), found(2, role=FIT)), ProvingRecord()) == {}
+
+
+def test_a_proven_finding_whose_kind_isnt_recorded_counts_as_neither_kind() -> None:
+    group = reviewed(
+        replace(found(1), proof="proven", prover="7"), replace(found(2), proof="pending")
+    )
+    assert count_proofs(group, ProvingRecord()) == {BUGS: NO_PROOFS}
+
+
+def test_a_finding_is_proven_by_its_own_prover_only_once_proven() -> None:
+    group = proving(PENDING, replace(found(2), proof="pending", prover="8"), provers=("7", "8"))
+    proven = mark_proven(group, "7", "F1", "Proved by a test.")
+    assert is_proven_by(proven, "7", "F1")
+    assert not is_proven_by(group, "7", "F1")
+    assert not is_proven_by(proven, "8", "F1")
+    assert not is_proven_by(proven, "8", "F2")
+
+
+def test_a_provers_finding_is_the_one_it_was_booked_for() -> None:
+    group = add_prover(reviewed(found(1), found(2)), "F2", "7")
+    assert find_proved_finding(group, "7") == replace(found(2), prover="7")
+    assert find_proved_finding(group, "8") is None

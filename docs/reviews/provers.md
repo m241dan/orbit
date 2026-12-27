@@ -113,6 +113,11 @@ proof choice and provers: queue provers when findings were chosen and it has non
 proving once its provers have all ended, and otherwise merge. `is_review_due` says when a review is
 due: its lenses have all ended, or its provers have.
 
+Each prover's task is traced on an `orbit.review` span with its finding's lens and kind, the kind
+of proof Orbit confirmed and how it ended, and the merge pass's span counts the review's findings
+by lens and how proving left them, `count_proofs` in `orbit.agent.domain.proving` counting them
+(see [Review spans](../telemetry/review-spans.md)).
+
 ## Attaching a proof
 
 `attach_proof(finding, kind, files, command, place, note, folder_command, hidden)` hands orbit a proof of the finding

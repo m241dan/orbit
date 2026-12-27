@@ -69,9 +69,11 @@ span: it goes to log records tied to spans by trace and span id (see
   asking turn's: who asked whom, how long it waited in line and how it ended. The asker's turn
   hearing the replies starts its own trace too, linked to each consultation's span (see
   [Planner and consultation spans](planner-spans.md)).
-- Each review, a reviewer's or a super reviewer's, is one span, `orbit.review`, starting its own
-  trace: who queued it, the commits, round and batch it reviewed, its cap, the suggestions it made
-  and had refused, and what it cost (see [Review spans](review-spans.md)).
+- Each review, a reviewer's, a super reviewer's or a prover's, is one span, `orbit.review`,
+  starting its own trace: who queued it, the commits, round and batch it reviewed, its cap, the
+  suggestions it made and had refused, for a prover its finding's lens and kind and how its proof
+  ended, for a merge pass its review's proofs counted by lens, and what it cost (see
+  [Review spans](review-spans.md)).
 - Each agent process is one span, `orbit.agent.process`, under the task's run, the planner's turn
   or the review it works for: its role, the skills its instructions delivered, how it exited, its
   turns, the tools it called, as sorted names with their counts, and the skills' files it read

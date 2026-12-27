@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Review spans
-description: The orbit.review span of each review the review lane runs, a reviewer's, a lens's or a merge pass's, with its counts and cost.
+description: The orbit.review span of each review the review lane runs, a reviewer's, a lens's, a prover's or a merge pass's, with its counts and cost.
 covers:
   - src/orbit/agent/application/review_trace.py
   - src/orbit/tracing/names.py
@@ -11,8 +11,9 @@ covers:
 
 ## `orbit.review`
 
-One span for each review the review lane runs, a reviewer's or a super review lens's, and each
-finding role's (a lens's) task booked into a review that runs there, from when it starts until
+One span for each review the review lane runs, a reviewer's or a super review lens's, each
+finding role's (a lens's) task booked into a review that runs there, and each prover's task
+proving a finding (see [Provers](../reviews/provers.md)), from when it starts until
 it's followed up: its batch's review queued, if that's due, or the work lane asked to run its
 suggestions. Each starts its own trace: it's a root span, linked to what queued it (see
 [How traces connect](traces.md)). The span is current while the review runs and is followed up; the reviewer's
@@ -37,6 +38,15 @@ suggestions. Each starts its own trace: it's a root span, linked to what queued 
 | `orbit.findings.merged` | int | For a merge pass, how many stood `merged` into another finding's task. |
 | `orbit.findings.dismissed` | int | For a merge pass, how many stood `dismissed`. |
 | `orbit.findings.unanswered` | int | For a merge pass, how many it left undecided as it ended, recorded `unanswered`. |
+| `orbit.proof.lens` | string | For a prover's task, the lens that raised the finding it proves, such as `bugs-reviewer`; absent for any other review. |
+| `orbit.proof.finding_kind` | string | For a prover's task, its finding's kind, such as `unhandled_failure`; absent when the finding has none. |
+| `orbit.proof.kind` | string | For a prover's task whose finding it proved, the kind of proof Orbit confirmed: `test` or `rule`; absent while it isn't proven. |
+| `orbit.proof.ending` | string | For a prover's task, how its finding stood as it ended: `proven`, or `unproven` (it said it can't, or ended without proving it). |
+| `orbit.proofs.<lens>.proven_test` | int | For a merge pass of a review that proved findings, how many of that lens's findings, such as `orbit.proofs.bugs-reviewer.proven_test`'s, a test proved; absent for a review that proved none. |
+| `orbit.proofs.<lens>.proven_rule` | int | For that merge pass, how many of the lens's findings a lint rule proved. |
+| `orbit.proofs.<lens>.unproven` | int | How many of them its prover couldn't prove, or had no prover queued. |
+| `orbit.proofs.<lens>.not_applicable` | int | How many weren't to be proved: of a lens that isn't `provable`, or of a skipped kind. |
+| `orbit.proofs.<lens>.over_cap` | int | How many were past `proofs_per_review`, left unproven. |
 | `gen_ai.usage.input_tokens` | int | Input tokens over every turn of the review's agent. |
 | `gen_ai.usage.output_tokens` | int | Output tokens over those turns. |
 | `gen_ai.usage.cache_creation.input_tokens` | int | Input tokens written to the cache over those turns. |
@@ -48,6 +58,13 @@ A review the user queued, rather than orbit, reviews no particular commits: it h
 `orbit.review.commits`, `orbit.review.round`, `orbit.review.batch` or `orbit.review.cap`. The
 findings' counts carry no finding's title, body or reason. The
 usage is the task list's as the span ends; a review removed from it by then has none.
+
+A prover's span carries its finding's lens and kind and its proof's kind, never the finding's
+title or body, the proof's files, its command or output, or the prover's note. Each lens of a
+review that proved findings has all five of its `orbit.proofs.<lens>.*` counts on the merge pass's
+span, as its `orbit.findings.*` are; Orbit keeps which findings were over the cap and which kind
+of proof proved each only while it runs, so a finding proven before Orbit restarted counts as
+neither `proven_test` nor `proven_rule`, and one over the cap then counts as `unproven`.
 
 A review that ends in error, or whose run breaks on a bug, has the span's error status with its
 reason as the message, and an `exception` event with that message.

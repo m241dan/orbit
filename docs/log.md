@@ -2,6 +2,12 @@
 
 ## 2026-12-27
 
+- A prover's `orbit.review` span now records its finding's lens and kind, the kind of proof Orbit
+  confirmed and how it ended (`orbit.proof.lens`, `orbit.proof.finding_kind`, `orbit.proof.kind`,
+  `orbit.proof.ending`), beside its duration and cost, and a merge pass's span counts its review's
+  findings by lens: proven by test, proven by rule, unproven, not applicable and over the cap
+  (`orbit.proofs.<lens>.*`), counted by `count_proofs` (plan
+  [Proven findings](plans/00106-feature-proven-findings.md); [Review spans](telemetry/review-spans.md)).
 - A coder may appeal a spec test as `repair` as well as `behaviour`, and the planner may answer
   `change` as well as `keep` and `remove`: either queues a `prover` task of origin `appeal` that
   repairs the test in a copy at a commit holding the coder's work, which Orbit keeps under
