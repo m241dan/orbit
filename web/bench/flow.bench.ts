@@ -5,6 +5,7 @@ import { type Flow, NO_FLOW } from "../src/state/flow";
 import { drawFlow, type FlowSource, isFlowMoving, listLandedCard } from "../src/state/flow-view";
 import type { FlowTab } from "../src/view/flow/filters";
 import { makeReviewedSession } from "./reviewedSession";
+import { makeScenarios } from "./scenarios";
 
 const T0 = Date.parse("2026-12-01T09:00:00Z");
 const NOW = T0 + 1_800 * 60_000;
@@ -20,6 +21,7 @@ function stampTimes(task: TaskState, index: number): TaskState {
 }
 
 const tasks = makeReviewedSession().map(stampTimes);
+const scenarios = makeScenarios(tasks.map((task) => task.id));
 
 function readSource(flow: Flow): FlowSource {
   return {
@@ -28,7 +30,7 @@ function readSource(flow: Flow): FlowSource {
     waitingToMerge: [],
     mergeHolds: [],
     held: [],
-    scenarios: [],
+    scenarios: [...scenarios],
     agents: [],
   };
 }

@@ -9,6 +9,7 @@ import {
   layOrbitalArea,
   ORBITAL_RINGS,
 } from "../src/view/flow/orbital";
+import { makeScenarios } from "./scenarios";
 
 const NOW = Date.parse("2026-12-01T09:00:00Z");
 const SIZE = { width: 1200, height: 800 };
@@ -28,7 +29,7 @@ function listSpokes(count: number): readonly LabelledSpoke[] {
     waitingToMerge: [],
     mergeHolds: [],
     held: [],
-    scenarios: [],
+    scenarios: makeScenarios(tasks.map((task) => task.id)),
     agents: [],
   };
   const drawing = drawFlow(source, NOW);
