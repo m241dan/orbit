@@ -417,6 +417,11 @@ same order from the Trace last drawn, as its `items` read no clock.
   `landed`, first in the `items`, and selecting it opens the Landed card listing those tasks, as
   Orbital's landed spoke does; a failed task keeps its own group however long ago it ended.
   Session keeps every task's groups.
+  The waterfall draws no hidden-scenario spans: a scenario shows in Trace only in the Gates
+  card's Scen. column, since the protocol carries no times for a scenario's run (`ScenarioChanged`
+  and the Snapshot's `scenarios` carry its state, never when it ran), a hidden set's output being
+  kept from events and spans (decision 27 of
+  [hidden scenarios](../plans/00112-feature-hidden-scenarios.md)).
   The ETA chips wait for their feature.
 
 `TraceDrawing` in `web/src/ui/flow/TraceDrawing.tsx` draws the Gates card, a grid of coloured
